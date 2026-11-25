@@ -174,6 +174,16 @@ describe('a session of the engine', () => {
     expect(engine.options).not.toHaveProperty('resume');
   });
 
+  it('the rules the project denies go to the engine as rules it never lets through', () => {
+    const { engine } = start({ deniedRules: ['Bash(git push:*)', 'WebFetch'] });
+    expect(engine.options.disallowedTools).toEqual(['Bash(git push:*)', 'WebFetch']);
+  });
+
+  it('a project without denied rules asks the engine to deny nothing', () => {
+    expect(start().engine.options).not.toHaveProperty('disallowedTools');
+    expect(start({ deniedRules: [] }).engine.options).not.toHaveProperty('disallowedTools');
+  });
+
   it('resumes the previous conversation when there is one', () => {
     const { engine } = start({ resumeClaudeSessionId: 'claude-42' });
     expect(engine.options.resume).toBe('claude-42');

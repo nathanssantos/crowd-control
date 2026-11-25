@@ -1,9 +1,9 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MAX_WORK_ACTIONS } from '@crowd-control/protocol';
+import { MAX_DENY_RULES, MAX_WORK_ACTIONS } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
-import { readProjectConfig, readWorkActions } from './project-config.ts';
+import { readPermissionPolicy, readProjectConfig, readWorkActions } from './project-config.ts';
 
 function projectWith(content: string | null): string {
   const project = mkdtempSync(join(tmpdir(), 'crowd-control-config-'));
@@ -94,6 +94,85 @@ describe('the actions a project declares', () => {
     expect(readProjectConfig(declaring([], { heavy: ['make ci'] })).config).toEqual({
       actions: [],
       heavy: ['make ci'],
+    });
+  });
+});
+
+describe('the permission policy a project declares', () => {
+  function policy(permissions: unknown) {
+    return readPermissionPolicy(projectWith(JSON.stringify({ permissions })));
+  }
+
+  it('without the file or the block there is no policy and nothing wrong', () => {
+    expect(readPermissionPolicy(projectWith(null))).toEqual({
+      declared: false,
+      initialMode: null,
+      deny: [],
+      problems: [],
+    });
+    expect(readPermissionPolicy(declaring([])).declared).toBe(false);
+  });
+
+  it('says the initial mode and the rules that are always denied', () => {
+    expect(policy({ initialMode: 'plan', deny: ['Bash(git push:*)', 'WebFetch'] })).toEqual({
+      declared: true,
+      initialMode: 'plan',
+      deny: ['Bash(git push:*)', 'WebFetch'],
+      problems: [],
+    });
+  });
+
+  it('a mode the panel does not know is not applied, and it is said', () => {
+    expect(policy({ initialMode: 'bypassPermissions' })).toMatchObject({
+      initialMode: null,
+      problems: [{ code: 'invalid_mode', detail: 'bypassPermissions' }],
+    });
+  });
+
+  it('a rule that is not a rule is left out and named by its position, and the others stay', () => {
+    expect(policy({ deny: ['Bash(rm -rf:*)', 'not a rule', '', 42, 'Edit(.env)'] })).toMatchObject({
+      deny: ['Bash(rm -rf:*)', 'Edit(.env)'],
+      problems: [
+        { code: 'invalid_rule', position: 2 },
+        { code: 'invalid_rule', position: 3 },
+        { code: 'invalid_rule', position: 4 },
+      ],
+    });
+  });
+
+  it('a rule written twice is kept once', () => {
+    expect(policy({ deny: ['WebFetch', 'WebFetch'] }).deny).toEqual(['WebFetch']);
+  });
+
+  it('past the limit the rest is left out, and it is said', () => {
+    const many = Array.from(
+      { length: MAX_DENY_RULES + 3 },
+      (_, index) => `Bash(tool${String(index)}:*)`,
+    );
+    expect(policy({ deny: many })).toMatchObject({
+      problems: [{ code: 'too_many_rules', detail: String(MAX_DENY_RULES + 3) }],
+    });
+    expect(policy({ deny: many }).deny).toHaveLength(MAX_DENY_RULES);
+  });
+
+  it('a block that is not an object, or rules that are not a list, are problems and deny nothing', () => {
+    expect(policy('deny everything')).toMatchObject({
+      declared: true,
+      deny: [],
+      problems: [{ code: 'invalid_permissions' }],
+    });
+    expect(policy({ deny: 'WebFetch' })).toMatchObject({
+      deny: [],
+      problems: [{ code: 'invalid_rule', position: null }],
+    });
+  });
+
+  it('a file that cannot be read is a problem, and the policy says nothing it does not know', () => {
+    expect(readPermissionPolicy(projectWith('{ not json'))).toMatchObject({
+      declared: false,
+      initialMode: null,
+      deny: [],
+      problems: [{ code: 'not_readable' }],
     });
   });
 });

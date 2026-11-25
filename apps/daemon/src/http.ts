@@ -51,6 +51,7 @@ import { NotFound, Refused, type SessionManager } from './session-manager.ts';
 import { type SetupCheck, SetupCheckFailed } from './setup-check.ts';
 import { listSkills } from './skills-catalog.ts';
 import { WorkCollectionFailed, type WorkReader } from './work.ts';
+import { registerOfficeRoutes } from './office-routes.ts';
 import { registerWorkRoutes } from './work-routes.ts';
 
 const REQUEST_BODY_LIMIT = 120 * 1024 * 1024; // 120 MB
@@ -313,6 +314,7 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
   );
 
   registerWorkRoutes(server, { config, work, manager });
+  registerOfficeRoutes(server, { manager });
 
   server.get<{ Params: { projectId: string } }>(
     `${API_PREFIX}/projects/:projectId/loops`,

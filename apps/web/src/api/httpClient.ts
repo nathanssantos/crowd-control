@@ -26,6 +26,7 @@ import {
   setupResponseSchema,
   skillsResponseSchema,
   workActionsResponseSchema,
+  permissionPolicySchema,
   workItemHoursSchema,
   workItemResponseSchema,
   workResponseSchema,
@@ -175,6 +176,8 @@ export function createHttpClient({ onUnauthorized }: HttpClientOptions): ApiClie
     },
     boardRules: async (projectId) =>
       boardRulesResponseSchema.parse(await getJson(`${projectPath(projectId)}/work/board`)),
+    permissionPolicy: async (projectId) =>
+      permissionPolicySchema.parse(await getJson(`${projectPath(projectId)}/permission-policy`)),
     workActions: async (projectId) =>
       workActionsResponseSchema.parse(await getJson(`${projectPath(projectId)}/work/actions`)),
     workItem: async (projectId, key) =>

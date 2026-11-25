@@ -31,6 +31,7 @@ export function fakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
     work: unexpected('work'),
     refreshWork: unexpected('refreshWork'),
     boardRules: unexpected('boardRules'),
+    permissionPolicy: unexpected('permissionPolicy'),
     workActions: unexpected('workActions'),
     workItem: unexpected('workItem'),
     workItemHours: unexpected('workItemHours'),

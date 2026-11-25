@@ -17,6 +17,7 @@ cookie da instalação e devolve JSON. Erro devolve `{ error, message }` com o c
 | `GET /api/projects/:projectId/skills` | `SkillsResponse`: as skills do projeto e as pessoais, com nome e descrição. A cópia pessoal vence a do projeto |
 | `GET /api/projects/:projectId/work` | `WorkResponse`: a última coleta de afazeres do projeto, ou `snapshot: null` antes da primeira |
 | `GET /api/projects/:projectId/work/board` | `BoardRulesResponse`: as colunas do board, as que estão fechadas e por quê, e como a skill move um card neste projeto |
+| `GET /api/projects/:projectId/permission-policy` | `PermissionPolicy`: o modo inicial e as regras de negação de `.claude/crowd-control.json`, e o que nele não valeu |
 | `GET /api/projects/:projectId/work/actions` | `WorkActionsResponse`: as ações de `.claude/crowd-control.json`, e o que nele não foi entendido |
 | `GET /api/projects/:projectId/work/items/:key` | `WorkItemResponse`: o card lido no board agora, com as revisões, o registro de entregas e os entregáveis das sessões que o citam. `fromTheBoard: false` quando o board não respondeu e vale a última coleta |
 | `GET /api/projects/:projectId/work/items/:key/hours` | `WorkItemHours`: as horas já lançadas no card |

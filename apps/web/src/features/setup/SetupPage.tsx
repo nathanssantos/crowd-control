@@ -22,6 +22,7 @@ import { useApiClient } from '../../panelContext.ts';
 import { UnknownProject } from '../projects/UnknownProject.tsx';
 import { useRouteProject } from '../projects/useRouteProject.ts';
 import { useCreateRequest } from '../requests/useCreateRequest.ts';
+import { PermissionPolicySection } from './PermissionPolicySection.tsx';
 
 function Region({ title, children }: { title: string; children: ReactNode }) {
   const headingId = useId();
@@ -185,6 +186,7 @@ function SetupOfProject({ projectId, projectName }: { projectId: string; project
             </div>
           </>
         )}
+        <PermissionPolicySection projectId={projectId} />
       </div>
     </div>
   );

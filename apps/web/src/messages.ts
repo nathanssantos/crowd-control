@@ -754,7 +754,7 @@ export const messages = {
 
   setup: {
     menu: 'Configuração',
-    menuDescription: 'O que falta nesta máquina para trabalhar no projeto.',
+    menuDescription: 'A máquina, a política de permissão e o adaptador do projeto.',
     title: (project: string) => `Configuração de ${project}`,
     checking: 'Conferindo a máquina…',
     checkAgain: 'Conferir de novo',
@@ -775,6 +775,35 @@ export const messages = {
     solveRequest: '/setup-project',
     failed: 'Não deu para conferir a máquina.',
     solveFailed: 'O pedido não chegou ao serviço.',
+  },
+
+  policy: {
+    title: 'Política de permissão',
+    loading: 'Lendo a política do projeto…',
+    failed: 'Não deu para ler a política do projeto.',
+    none: 'Este projeto não declara uma política. As sessões começam no modo padrão do painel.',
+    howToDeclare: (file: string) =>
+      `Para declarar, o projeto escreve o bloco "permissions" em ${file}, versionado com o código.`,
+    file: 'Arquivo',
+    initialMode: 'Modo inicial',
+    initialModeNone: 'O modo padrão do painel',
+    initialModeNote: 'Toda sessão nova deste projeto começa neste modo.',
+    deny: 'Sempre barrado',
+    denyNone: 'Nenhuma regra.',
+    denyNote:
+      'Vale em todo modo. Nem "Permitir sempre", nem o modo automático, nem uma aprovação passam por cima.',
+    nextStart: 'Uma mudança no arquivo vale a partir do próximo início do agente.',
+    problems: 'O que não vale',
+    problemKinds: {
+      not_readable: 'O arquivo não pôde ser lido.',
+      invalid_permissions: 'O bloco "permissions" não é um objeto.',
+      invalid_mode: (detail: string) => `"${detail}" não é um modo que o painel conhece.`,
+      invalid_rule: (position: number | null, detail: string) =>
+        position === null
+          ? 'As regras precisam ser uma lista.'
+          : `A regra ${position} ("${detail}") não é uma regra.`,
+      too_many_rules: (count: number) => `O arquivo tem ${count} regras. Valem as 100 primeiras.`,
+    },
   },
 
   removeProject: {

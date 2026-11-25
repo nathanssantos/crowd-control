@@ -10,6 +10,7 @@ import type {
   LoopsResponse,
   LoopSummary,
   Pending,
+  PermissionPolicy,
   SetupResponse,
   SkillEntry,
   WorkActionsResponse,
@@ -725,3 +726,10 @@ export function demoTimings(now: number): Timings {
   ];
   return Object.fromEntries(timings.map((timing) => [timing.key, timing]));
 }
+
+export const DEMO_POLICY: PermissionPolicy = {
+  declared: true,
+  initialMode: 'default',
+  deny: ['Bash(git push --force:*)', 'Bash(rm -rf:*)', 'Read(./.env.local)'],
+  problems: [],
+};

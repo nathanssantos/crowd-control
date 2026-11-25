@@ -30,6 +30,7 @@ import type {
   SetupResponse,
   SkillEntry,
   WorkActionsResponse,
+  PermissionPolicy,
   WorkItemDetail,
   WorkItemHours,
   WorkResponse,
@@ -82,6 +83,7 @@ export interface ApiClient {
   refreshWork: (projectId: string) => Promise<WorkResponse>;
   boardRules: (projectId: string) => Promise<BoardRulesResponse>;
   workActions: (projectId: string) => Promise<WorkActionsResponse>;
+  permissionPolicy: (projectId: string) => Promise<PermissionPolicy>;
   workItem: (projectId: string, key: string) => Promise<WorkItemDetail>;
   workItemHours: (projectId: string, key: string) => Promise<WorkItemHours>;
   checkCardMove: (projectId: string, key: string, move: MoveCardBody) => Promise<MoveCheck>;

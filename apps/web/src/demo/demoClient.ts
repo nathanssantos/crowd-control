@@ -23,6 +23,7 @@ import {
   type DomainEvent,
   type EventEnvelope,
   INTERRUPTED_OUTCOME,
+  NO_PERMISSION_POLICY,
   type Pending,
   PROTOCOL_VERSION,
   sessionStream,
@@ -46,6 +47,7 @@ import {
 } from './demoScript.ts';
 import {
   DEMO_ACTIONS,
+  DEMO_POLICY,
   DEMO_BOARD_RULES,
   DEMO_NEEDS_FIELDS_COLUMN,
   DEMO_SKILLS,
@@ -552,6 +554,10 @@ export function createDemoClient({ paceMs = DEFAULT_PACE_MS }: DemoOptions = {})
       return projectId === LOJA_PROJECT_ID
         ? { available: true, rules: DEMO_BOARD_RULES }
         : { available: false, rules: null };
+    },
+    permissionPolicy: async (projectId) => {
+      await sleep(LATENCY_MS);
+      return projectId === LOJA_PROJECT_ID ? DEMO_POLICY : NO_PERMISSION_POLICY;
     },
     workActions: async (projectId) => {
       await sleep(LATENCY_MS);

@@ -44,7 +44,8 @@ um controle remoto da máquina. Por isso a segurança entra na primeira fase, n�
 ### Permissões dos agentes
 
 - A sessão herda as regras de permissão do projeto. O Crowd Control não afrouxa nenhuma.
-- Cada projeto tem uma política no painel: o modo inicial e as regras de negação que valem sempre.
+- Cada projeto declara uma política em `.claude/crowd-control.json`: o modo inicial e as regras de negação que valem
+  sempre. As regras vão para o motor como negação, em todo modo (ADR-0028, `escritorio.md`).
 - O modo sem permissão não aparece na tela por padrão. Ligá-lo é uma decisão por projeto, com aviso.
 - O cartão de permissão mostra o comando ou o arquivo exato, e marca quando a ação sai da máquina ou não tem volta.
 - "Aprovar sempre" cria uma regra visível numa lista, que pode ser desfeita.

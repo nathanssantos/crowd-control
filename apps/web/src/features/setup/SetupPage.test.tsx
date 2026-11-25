@@ -1,4 +1,8 @@
-import type { SetupReport, SetupResponse } from '@crowd-control/protocol';
+import {
+  NO_PERMISSION_POLICY,
+  type SetupReport,
+  type SetupResponse,
+} from '@crowd-control/protocol';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -42,7 +46,10 @@ function renderSetup(overrides: Partial<ApiClient>, path = '/projects/p1/setup')
   const store = createPanelStore();
   for (const event of envelopes(shopStarted)) store.getState().applyEvent(event);
   renderWithPanel(<SetupPage />, {
-    client: fakeClient(overrides),
+    client: fakeClient({
+      permissionPolicy: () => Promise.resolve(NO_PERMISSION_POLICY),
+      ...overrides,
+    }),
     store,
     path,
     routePattern: '/projects/:projectId/setup',
@@ -97,7 +104,9 @@ describe('setup of a project', () => {
   it('a machine with everything says it is ready and shows no empty region', async () => {
     renderSetup({ checkSetup: () => Promise.resolve(report(READY)) });
     expect(await screen.findByText('Tudo pronto para trabalhar.')).toBeVisible();
-    expect(screen.queryByRole('region')).toBeNull();
+    const [only, ...others] = screen.getAllByRole('region');
+    expect(others).toEqual([]);
+    expect(only).toBe(screen.getByRole('region', { name: 'Política de permissão' }));
   });
 
   it('a project without the setup skill says so and offers nothing to solve', async () => {

@@ -78,7 +78,8 @@ Um projeto declara os botões dos cards num arquivo versionado, `.claude/crowd-c
 - Sem o arquivo, ou sem `actions`, há uma ação só: "Pedir a um agente".
 - O painel mostra até 12 ações. Uma ação escrita errado fica de fora, e a tela diz qual e por quê. As outras seguem.
 - O texto do card entra no pedido como dado. Um título com `{key}` escrito nele não é trocado de novo.
-- O arquivo pode ter outras chaves, de outras partes do painel. Elas não atrapalham as ações.
+- O arquivo pode ter outras chaves, de outras partes do painel. Elas não atrapalham as ações. A política de permissão,
+  no bloco `permissions`, está em [`escritorio.md`](escritorio.md).
 
 O contrato está em `packages/protocol/src/project-config.ts`.
 
