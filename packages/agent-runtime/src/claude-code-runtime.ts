@@ -57,7 +57,7 @@ const PARENT_SESSION_VARIABLES: ReadonlySet<string> = new Set([
 ]);
 
 const MAX_STDERR_CHARS = 4_000;
-export const HELD_CALL_WAIT_SECONDS = 60 * 60 * 12; // 12 h
+const HELD_CALL_WAIT_SECONDS = 60 * 60 * 12; // 12 h
 
 export function environmentForSession(
   parent: NodeJS.ProcessEnv,
@@ -189,7 +189,7 @@ export function createEffortObserver(sessionId: string): (input: HookInput) => D
   };
 }
 
-export function heldUntilFree(
+function heldUntilFree(
   handlers: Pick<SessionHandlers, 'onToolAboutToRun'>,
   hookInput: Extract<HookInput, { hook_event_name: 'PreToolUse' }>,
   signal: AbortSignal,
@@ -205,7 +205,7 @@ export function heldUntilFree(
   return handlers.onToolAboutToRun(call, signal);
 }
 
-export function withNoteToTheAgent(note: string | null): HookJSONOutput {
+function withNoteToTheAgent(note: string | null): HookJSONOutput {
   if (note === null) return { continue: true };
   return { hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: note } };
 }

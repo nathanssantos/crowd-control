@@ -67,7 +67,7 @@ interface Listed {
   missing: boolean;
 }
 
-export const runGit: RunGit = (directory, argumentsList) =>
+const runGit: RunGit = (directory, argumentsList) =>
   new Promise((resolve, reject) => {
     execFile(
       'git',
