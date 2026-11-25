@@ -79,7 +79,7 @@ function Warnings({ status }: { status: ObservationStatus }) {
 
 function WhatIsWritten({ status }: { status: ObservationStatus }) {
   return (
-    <Region title={words.whatTitle}>
+    <Region title={status.state === 'installed' ? words.writtenTitle : words.whatTitle}>
       <dl className="flex flex-col divide-y divide-line rounded-lg border border-line bg-surface">
         <PathLine
           label={words.whatWhere}

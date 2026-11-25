@@ -81,6 +81,7 @@ describe('before anything is written', () => {
     expect(screen.getByText(/Sessões novas do terminal já aparecem/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Desfazer' })).toBeInTheDocument();
     expect(screen.getByText(/Nenhum aviso recebido ainda/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'O que está gravado' })).toBeInTheDocument();
     expect(screen.getByText('Última cópia: /backups/settings-1.json')).toBeInTheDocument();
   });
 

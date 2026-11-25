@@ -1049,6 +1049,7 @@ export const messages = {
     loading: 'Lendo a configuração…',
     loadFailed: 'Não deu para ler a configuração do Claude Code.',
     whatTitle: 'O que será gravado',
+    writtenTitle: 'O que está gravado',
     whatWhere: 'Arquivo',
     newFile: 'Ele ainda não existe e será criado.',
     keepsYours: (count: number) =>
