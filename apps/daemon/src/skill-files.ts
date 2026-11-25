@@ -29,12 +29,14 @@ export function skillDirectoryWith(
   return candidates.find((candidate) => existsSync(join(candidate, file))) ?? null;
 }
 
+const NO_BYTECODE = '-B';
+
 export function pythonRunner(python: string | (() => string)): RunPython {
   return (argumentsList, { cwd, timeoutMs, answersWithExitCode }) =>
     new Promise((resolve, reject) => {
       execFile(
         typeof python === 'string' ? python : python(),
-        argumentsList,
+        argumentsList.includes(NO_BYTECODE) ? argumentsList : [NO_BYTECODE, ...argumentsList],
         {
           cwd,
           timeout: timeoutMs,
