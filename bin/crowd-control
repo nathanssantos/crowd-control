@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+WANTED="$(tr -d '[:space:]' < "$ROOT/.nvmrc")"
+NVM_NODE="${NVM_DIR:-$HOME/.nvm}/versions/node/v$WANTED/bin"
+
+if [ -x "$NVM_NODE/node" ]; then
+  PATH="$NVM_NODE:$PATH"
+fi
+
+FOUND="$(node --version 2>/dev/null || true)"
+if [ "${FOUND#v}" != "$WANTED" ]; then
+  echo "O Crowd Control precisa do Node $WANTED. Encontrei: ${FOUND:-nenhum}." >&2
+  echo "Instale com: nvm install $WANTED" >&2
+  exit 1
+fi
+
+if ! command -v pnpm >/dev/null 2>&1; then
+  echo "O pnpm não está instalado neste Node. Instale com: npm install --global pnpm" >&2
+  exit 1
+fi
+
+MACHINE_SETTINGS="${CROWD_CONTROL_HOME:-$HOME/.crowd-control}/env"
+if [ -f "$MACHINE_SETTINGS" ]; then
+  while IFS='=' read -r name value; do
+    case "$name" in
+      CROWD_CONTROL_*) export "$name=$value" ;;
+    esac
+  done < "$MACHINE_SETTINGS"
+fi
+
+cd "$ROOT"
+exec pnpm start

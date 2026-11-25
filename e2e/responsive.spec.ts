@@ -1,0 +1,32 @@
+import { expect, test } from '@playwright/test';
+import { expectNoHorizontalScroll, signInWithProject } from './support.ts';
+
+test('on a phone the whole request flow works by touch, without sideways scroll', async ({
+  page,
+}) => {
+  await signInWithProject(page);
+  await expectNoHorizontalScroll(page);
+
+  await page
+    .getByRole('button', { name: /^Novo pedido/ })
+    .first()
+    .tap();
+  const dialog = page.getByRole('dialog', { name: 'Novo pedido' });
+  await dialog.getByLabel('Pedido', { exact: true }).fill('Termina isso aqui');
+  await dialog.getByRole('radio', { name: /Sessão nova/ }).tap();
+  await dialog.getByRole('button', { name: 'Enviar' }).tap();
+  await expect(page).toHaveURL(/\/sessions\//);
+  await expectNoHorizontalScroll(page);
+
+  await page.getByRole('button', { name: 'Permitir', exact: true }).tap();
+  await page.getByRole('radio', { name: /2 hours/ }).tap();
+  await page.getByRole('button', { name: 'Responder', exact: true }).tap();
+  await expect(page.getByText('Done. The write was allowed and I will log 2 hours.')).toBeVisible();
+  await expectNoHorizontalScroll(page);
+});
+
+test('on a phone the projects are reached through the menu', async ({ page }) => {
+  await signInWithProject(page);
+  await page.getByRole('button', { name: 'Abrir o menu' }).tap();
+  await expect(page.getByRole('dialog', { name: 'Crowd Control' })).toContainText('Loja');
+});
