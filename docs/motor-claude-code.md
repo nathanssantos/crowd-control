@@ -253,12 +253,15 @@ Medido em 25/11/2026, numa revisão real com cinco revisores em paralelo:
 - **O motor tem uma lista das mensagens que significam "limite atingido".** O painel usa essa lista para reconhecer
   um turno que parou no limite, além da leitura de limite.
 
-## A ferramenta que o painel acrescenta
+## As ferramentas que o painel acrescenta
 
 O painel dá ao agente uma ferramenta própria, a de entregar (ADR-0019). Ela entra como um servidor de ferramentas
 dentro do processo do serviço, e é liberada sem pedir permissão. Medido em 25/11/2026: com só as instruções do painel,
 o agente escreveu um relatório e o entregou pela ferramenta, sem o pedido mencionar a ferramenta. As ferramentas e os
 servidores do projeto continuam os mesmos.
+
+A segunda ferramenta é a de dizer quanto falta: o agente chama quando o plano de um pedido longo fica claro, e de novo
+quando o tempo muda muito. A tela mostra a hora prevista do pedido. Provado com o motor real em 25/11/2026: num pedido com uma espera de 7 minutos, o agente disse 7,5 minutos sem o pedido falar disso (`pnpm proof:engine estimate`).
 
 ## Modelo, esforço e tipo que valeram
 

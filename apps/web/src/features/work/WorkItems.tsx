@@ -46,7 +46,6 @@ function CardControls({ projectId, item, rules, actions, onMove }: CardControlsP
           label={messages.board.action(first.label, item.key)}
           variant="outline"
           size="sm"
-          className="max-shell:size-11"
           onClick={() => {
             first.start(item);
           }}

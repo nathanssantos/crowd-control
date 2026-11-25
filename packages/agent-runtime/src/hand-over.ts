@@ -1,7 +1,12 @@
 import { statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
-import { HAND_OVER_TOOL_NAME, PANEL_TOOL_SERVER } from '@crowd-control/protocol';
+import {
+  ESTIMATE_TOOL_NAME,
+  HAND_OVER_TOOL_NAME,
+  LONGEST_ESTIMATE_MINUTES,
+  PANEL_TOOL_SERVER,
+} from '@crowd-control/protocol';
 import { z } from 'zod';
 
 const DESCRIPTION = [
@@ -37,7 +42,16 @@ export function checkHandOver(cwd: string, input: HandOverInput): HandOverCheck 
   return { ok: true };
 }
 
-export function createPanelTools(cwd: string) {
+const ESTIMATE_DESCRIPTION = [
+  'Tell the person how long the rest of their request will take, in minutes from now, counting the waits and the agents you will launch.',
+  'Call it once the plan is clear, and again only when it changes by a quarter or more. Use the measured times of this machine when you have them.',
+].join(' ');
+
+export interface PanelToolHandlers {
+  onEstimate: (minutes: number, note: string) => void;
+}
+
+export function createPanelTools(cwd: string, handlers: PanelToolHandlers) {
   return createSdkMcpServer({
     name: PANEL_TOOL_SERVER,
     tools: [
@@ -68,6 +82,26 @@ export function createPanelTools(cwd: string) {
               ? { content: [{ type: 'text' as const, text: `Handed over: ${input.title}` }] }
               : { content: [{ type: 'text' as const, text: check.message }], isError: true },
           );
+        },
+      ),
+      tool(
+        ESTIMATE_TOOL_NAME,
+        ESTIMATE_DESCRIPTION,
+        {
+          minutes: z
+            .number()
+            .positive()
+            .max(LONGEST_ESTIMATE_MINUTES)
+            .describe('Minutes from now until the request is done.'),
+          note: z
+            .string()
+            .max(160)
+            .optional()
+            .describe('In the language of the person: what weighs the most, in one line.'),
+        },
+        (input) => {
+          handlers.onEstimate(input.minutes, input.note ?? '');
+          return Promise.resolve({ content: [{ type: 'text' as const, text: 'Noted.' }] });
         },
       ),
     ],

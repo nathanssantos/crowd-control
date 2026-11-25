@@ -34,7 +34,6 @@ export function CardMenu({ projectId, subject, actions, destinations, onMove }: 
         <IconButton
           label={words.menu(subject.key)}
           size="sm"
-          className="max-shell:size-11"
           {...{ [CARD_MENU_ATTRIBUTE]: subject.key }}
         >
           <MoreIcon />

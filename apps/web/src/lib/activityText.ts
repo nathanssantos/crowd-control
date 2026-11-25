@@ -4,34 +4,61 @@ import { formatTokens } from './format.ts';
 
 const MS_PER_SECOND = 1000;
 
-export function activityText(activity: OngoingActivity): string {
+export interface ActivityWords {
+  words: string;
+  figures: string | null;
+}
+
+export function toolActivityWords(toolName: string, seconds: number): ActivityWords {
+  return {
+    words: messages.activity.toolSince(toolName),
+    figures: messages.activity.toolSeconds(Math.round(seconds)),
+  };
+}
+
+export function activityWords(activity: OngoingActivity): ActivityWords {
   switch (activity.kind) {
     case 'compacting':
-      return messages.activity.compacting;
+      return { words: messages.activity.compacting, figures: null };
     case 'requesting':
-      return messages.activity.requesting;
+      return { words: messages.activity.requesting, figures: null };
     case 'thinking':
-      return activity.tokens > 0
-        ? messages.activity.thinkingTokens(formatTokens(activity.tokens))
-        : messages.activity.thinking;
+      return {
+        words: messages.activity.thinking,
+        figures:
+          activity.tokens > 0
+            ? messages.activity.thinkingTokens(formatTokens(activity.tokens))
+            : null,
+      };
     case 'tool_progress':
-      return messages.activity.tool(activity.toolName, Math.round(activity.elapsedSeconds));
+      return toolActivityWords(activity.toolName, activity.elapsedSeconds);
     case 'api_retry':
-      return messages.activity.retry(
-        activity.status,
-        Math.round(activity.retryDelayMs / MS_PER_SECOND),
-        activity.attempt,
-        activity.maxRetries,
-      );
+      return {
+        words: messages.activity.retry(activity.status),
+        figures: messages.activity.retryFigures(
+          Math.round(activity.retryDelayMs / MS_PER_SECOND),
+          activity.attempt,
+          activity.maxRetries,
+        ),
+      };
     case 'hook':
-      return messages.activity.hook(activity.name, activity.event);
+      return { words: messages.activity.hook(activity.name, activity.event), figures: null };
     case 'notification':
-      return activity.text;
+      return { words: activity.text, figures: null };
   }
+}
+
+export function activityText(activity: OngoingActivity): string {
+  const { words, figures } = activityWords(activity);
+  return figures === null ? words : `${words} ${figures}`;
 }
 
 export function countsItsOwnTime(activity: OngoingActivity): boolean {
   return activity.kind === 'tool_progress' || activity.kind === 'api_retry';
+}
+
+export function saysTheAgentWorks(activity: OngoingActivity): boolean {
+  return activity.kind !== 'notification';
 }
 
 export function activitySpokenText(activity: OngoingActivity): string {

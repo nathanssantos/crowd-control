@@ -19,7 +19,7 @@ export function LoopModeMenu({ ledger, actions, locked }: LoopModeMenuProps) {
       heading={words.changeMode}
       trigger={
         <Button size="sm" disabled={locked || actions.changing !== null}>
-          {changing ? words.changing : words.mode(ledger.mode)}
+          {changing ? words.changing : words.modeControl(ledger.mode)}
           <ChooseIcon size="small" />
         </Button>
       }

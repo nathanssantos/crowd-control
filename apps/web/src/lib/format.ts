@@ -46,6 +46,16 @@ export function formatDuration(durationMs: number): string {
   return `${seconds} s`;
 }
 
+export function formatRoughDuration(durationMs: number): string {
+  const totalSeconds = Math.max(0, Math.round(durationMs / MS_PER_SECOND));
+  if (totalSeconds < SECONDS_PER_MINUTE) return `${totalSeconds} s`;
+  const totalMinutes = Math.round(totalSeconds / SECONDS_PER_MINUTE);
+  const minutes = totalMinutes % MINUTES_PER_HOUR;
+  const hours = Math.floor(totalMinutes / MINUTES_PER_HOUR);
+  if (hours === 0) return `${minutes} min`;
+  return minutes === 0 ? `${hours} h` : `${hours} h ${minutes} min`;
+}
+
 const weekdayFormat = new Intl.DateTimeFormat(LOCALE, { weekday: 'short' });
 
 export function formatWeekday(isoTime: string): string | null {

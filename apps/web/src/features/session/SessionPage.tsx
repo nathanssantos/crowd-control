@@ -22,9 +22,12 @@ import { messages } from '../../messages.ts';
 import { usePanelStore } from '../../panelContext.ts';
 import { AttentionCard } from '../attention/AttentionCard.tsx';
 import { wantedAttentionId } from '../attention/attentionTarget.ts';
+import { useEngineChoice } from '../engine/useEngineChoice.ts';
 import { Composer } from '../requests/Composer.tsx';
 import { ShellActionsContext } from '../shell/shellActions.ts';
-import { FLOW_WORDS } from '../flow/flowWords.ts';
+import { TimingsContext } from '../timings/timingsContext.ts';
+import { useProjectTimings } from '../timings/useProjectTimings.ts';
+import { SESSION_FLOW_WORDS } from '../flow/flowWords.ts';
 import { Conversation, type ItemToReveal } from './Conversation.tsx';
 import { roomForThePinned } from './pinnedRoom.ts';
 import { SessionFlow } from './SessionFlow.tsx';
@@ -65,8 +68,18 @@ function SessionView({ sessionId }: { sessionId: string }) {
   const flowLine = useMemo(() => {
     if (loadedTranscript === null) return '';
     const flow = sessionFlow(loadedTranscript, Object.values(workspace.attention));
-    return flowSummaryParts(flowSummary(flow), FLOW_WORDS).join(' · ');
+    return flowSummaryParts(flowSummary(flow), SESSION_FLOW_WORDS).join(' · ');
   }, [loadedTranscript, workspace.attention]);
+  const engineChoice = useEngineChoice(
+    session === undefined
+      ? null
+      : {
+          sessionId,
+          chosenModel: session.chosenModel,
+          chosenEffort: session.chosenEffort,
+        },
+  );
+  const timings = useProjectTimings(session?.projectId ?? null, loadedTranscript);
   useDocumentTitle(session?.title ?? messages.session.notFoundTitle);
 
   useEffect(
@@ -94,7 +107,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
             }
           />
         ) : (
-          <SkeletonRows label={messages.loading} rows={5} className="w-full max-w-3xl" />
+          <SkeletonRows label={messages.loading} rows={5} className="w-full" />
         )}
       </div>
     );
@@ -135,135 +148,136 @@ function SessionView({ sessionId }: { sessionId: string }) {
     );
 
   return (
-    <div className="flex h-full min-h-0">
-      <section className="flex min-w-0 flex-1 flex-col">
-        <SessionHeader
-          session={session}
-          {...(projectName === undefined ? {} : { projectName })}
-          {...(transcript === null ? {} : { observedAgent: transcript.main })}
-          flowLine={flowLine}
-          onOpenFlow={openFlowView}
-          {...(shell === null
-            ? {}
-            : {
-                onOpenHistory: () => {
-                  shell.openHistory(session.projectId);
-                },
-              })}
-          {...(panelBesideConversation
-            ? {}
-            : {
-                onOpenPanel: () => {
-                  setPanelDrawerOpen(true);
-                },
-              })}
-        />
-        {transcript === null ? (
-          <div className="flex min-h-40 flex-1 items-center justify-center p-6">
-            {history.failed ? (
-              <FailureNotice
-                summary={messages.session.loadFailed}
-                error={history.error}
-                onRetry={history.retry}
-              />
-            ) : (
-              <SkeletonRows
-                label={messages.session.loadingConversation}
-                rows={6}
-                className="w-full max-w-3xl self-start"
-              />
-            )}
-          </div>
-        ) : (
-          <Tabs
-            value={view}
-            onValueChange={(value) => {
-              if (value === FLOW_VIEW) openFlowView();
-              else if (isSessionView(value)) setView(value);
-            }}
-            className={cx('flex-1', view === FLOW_VIEW ? 'min-h-72' : pinnedRoom.conversation)}
-          >
-            <TabList label={messages.session.views}>
-              <Tab value={CONVERSATION_VIEW}>{messages.session.viewConversation}</Tab>
-              <Tab value={FLOW_VIEW} tourTarget="tab-flow">
-                {messages.session.viewFlow}
-              </Tab>
-            </TabList>
-            <TabPanel value={CONVERSATION_VIEW} flush>
-              <Conversation
-                transcript={transcript}
-                workingSince={session.state === 'working' ? session.lastActivityAt : null}
-                reveal={itemToReveal}
-              />
-            </TabPanel>
-            <TabPanel value={FLOW_VIEW} flush>
-              <SessionFlow
-                transcript={transcript}
-                onShowAgent={showAgent}
-                onShowInConversation={showInConversation}
-                onShowSteps={showSteps}
-              />
-            </TabPanel>
-          </Tabs>
-        )}
-        <div className="flex min-h-0 shrink flex-col border-t border-line bg-surface px-4 py-3">
-          <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-col gap-3">
-            {attention.length > 0 ? (
-              <section
-                aria-label={messages.session.pinnedAttention}
-                className={cx(
-                  'relative flex min-h-0 shrink flex-col gap-3 overflow-y-auto',
-                  pinnedRoom.area,
-                )}
-              >
-                {attention.map((item) => (
-                  <AttentionCard
-                    key={item.id}
-                    item={item}
-                    showOrigin={false}
-                    pinned
-                    fitted={attention.length === 1}
-                    collapsible={view === FLOW_VIEW}
-                    focusRequest={item.id === attentionToFocus ? location.key : null}
-                  />
-                ))}
-              </section>
-            ) : null}
-            <div data-tour="composer" className="shrink-0">
-              <Composer
-                sessionId={session.id}
-                projectId={session.projectId}
-                working={session.state === 'working'}
-                compact={attention.length > 0 && !roomy}
-                engine={{
-                  chosenModel: session.chosenModel,
-                  chosenEffort: session.chosenEffort,
-                }}
-              />
+    <TimingsContext value={timings}>
+      <div className="flex h-full min-h-0">
+        <section className="flex min-w-0 flex-1 flex-col">
+          <SessionHeader
+            session={session}
+            {...(projectName === undefined ? {} : { projectName })}
+            {...(transcript === null ? {} : { observedAgent: transcript.main })}
+            engineChoice={engineChoice}
+            {...(transcript === null ? {} : { transcript })}
+            flowLine={flowLine}
+            onOpenFlow={openFlowView}
+            {...(shell === null
+              ? {}
+              : {
+                  onOpenHistory: () => {
+                    shell.openHistory(session.projectId);
+                  },
+                })}
+            {...(panelBesideConversation
+              ? {}
+              : {
+                  onOpenPanel: () => {
+                    setPanelDrawerOpen(true);
+                  },
+                })}
+          />
+          {transcript === null ? (
+            <div className="flex min-h-40 flex-1 items-center justify-center p-6">
+              {history.failed ? (
+                <FailureNotice
+                  summary={messages.session.loadFailed}
+                  error={history.error}
+                  onRetry={history.retry}
+                />
+              ) : (
+                <SkeletonRows
+                  label={messages.session.loadingConversation}
+                  rows={6}
+                  className="w-full self-start"
+                />
+              )}
+            </div>
+          ) : (
+            <Tabs
+              value={view}
+              onValueChange={(value) => {
+                if (value === FLOW_VIEW) openFlowView();
+                else if (isSessionView(value)) setView(value);
+              }}
+              className={cx('flex-1', view === FLOW_VIEW ? 'min-h-72' : pinnedRoom.conversation)}
+            >
+              <TabList label={messages.session.views}>
+                <Tab value={CONVERSATION_VIEW}>{messages.session.viewConversation}</Tab>
+                <Tab value={FLOW_VIEW} tourTarget="tab-flow">
+                  {messages.session.viewFlow}
+                </Tab>
+              </TabList>
+              <TabPanel value={CONVERSATION_VIEW} flush>
+                <Conversation
+                  transcript={transcript}
+                  workingSince={session.state === 'working' ? session.lastActivityAt : null}
+                  reveal={itemToReveal}
+                />
+              </TabPanel>
+              <TabPanel value={FLOW_VIEW} flush>
+                <SessionFlow
+                  transcript={transcript}
+                  onShowAgent={showAgent}
+                  onShowInConversation={showInConversation}
+                  onShowSteps={showSteps}
+                />
+              </TabPanel>
+            </Tabs>
+          )}
+          <div className="flex min-h-0 shrink flex-col border-t border-line bg-surface px-4 py-3">
+            <div className="flex min-h-0 w-full flex-col gap-3">
+              {attention.length > 0 ? (
+                <section
+                  aria-label={messages.session.pinnedAttention}
+                  className={cx(
+                    'relative flex min-h-0 shrink flex-col gap-3 overflow-y-auto',
+                    pinnedRoom.area,
+                  )}
+                >
+                  {attention.map((item) => (
+                    <AttentionCard
+                      key={item.id}
+                      item={item}
+                      showOrigin={false}
+                      pinned
+                      fitted={attention.length === 1}
+                      collapsible={view === FLOW_VIEW}
+                      focusRequest={item.id === attentionToFocus ? location.key : null}
+                    />
+                  ))}
+                </section>
+              ) : null}
+              <div data-tour="composer" className="shrink-0">
+                <Composer
+                  sessionId={session.id}
+                  projectId={session.projectId}
+                  working={session.state === 'working'}
+                  compact={attention.length > 0 && !roomy}
+                  engineChoice={engineChoice}
+                />
+              </div>
             </div>
           </div>
-        </div>
-      </section>
-      {panelBesideConversation ? (
-        <aside
-          aria-label={messages.session.panelTitle}
-          className="flex w-panel shrink-0 flex-col border-l border-line bg-canvas"
-        >
-          {panel}
-        </aside>
-      ) : (
-        <Dialog
-          open={panelDrawerOpen}
-          onOpenChange={setPanelDrawerOpen}
-          title={messages.session.panelTitle}
-          closeLabel={messages.close}
-          placement="right"
-          flush
-        >
-          {panel}
-        </Dialog>
-      )}
-    </div>
+        </section>
+        {panelBesideConversation ? (
+          <aside
+            aria-label={messages.session.panelTitle}
+            className="flex w-panel shrink-0 flex-col border-l border-line bg-canvas"
+          >
+            {panel}
+          </aside>
+        ) : (
+          <Dialog
+            open={panelDrawerOpen}
+            onOpenChange={setPanelDrawerOpen}
+            title={messages.session.panelTitle}
+            closeLabel={messages.close}
+            placement="right"
+            flush
+          >
+            {panel}
+          </Dialog>
+        )}
+      </div>
+    </TimingsContext>
   );
 }
 

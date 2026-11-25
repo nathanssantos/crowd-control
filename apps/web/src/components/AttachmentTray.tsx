@@ -1,4 +1,4 @@
-import { CloseIcon, IconButton, ProblemIcon } from '@crowd-control/ui';
+import { CloseIcon, cx, IconButton, ProblemIcon } from '@crowd-control/ui';
 import { type AttachmentRefusal, MAX_ATTACHMENT_MEGABYTES } from '../lib/attachments.ts';
 import type { AttachmentDraft } from '../lib/useAttachments.ts';
 import { messages } from '../messages.ts';
@@ -27,7 +27,13 @@ export function AttachmentTray({ draft }: AttachmentTrayProps) {
   return (
     <div className="flex flex-col gap-2">
       {attachments.length > 0 ? (
-        <ul aria-label={messages.attachments.listLabel} className="flex flex-wrap gap-3 pt-2">
+        <ul
+          aria-label={messages.attachments.listLabel}
+          className={cx(
+            'flex flex-wrap gap-3 pt-2',
+            'max-shell:gap-6 max-shell:pt-5 max-shell:pr-5 pointer-coarse:gap-6 pointer-coarse:pt-5 pointer-coarse:pr-5',
+          )}
+        >
           {attachments.map((attachment) => (
             <li key={attachment.id} className="relative">
               <img
@@ -40,7 +46,10 @@ export function AttachmentTray({ draft }: AttachmentTrayProps) {
                 size="sm"
                 variant="outline"
                 tooltip={false}
-                className="absolute -top-2 -right-2 rounded-full"
+                className={cx(
+                  'absolute -top-2 -right-2 rounded-full',
+                  'max-shell:-top-5 max-shell:-right-5 pointer-coarse:-top-5 pointer-coarse:-right-5',
+                )}
                 onClick={() => {
                   remove(attachment.id);
                 }}

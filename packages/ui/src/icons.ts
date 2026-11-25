@@ -58,6 +58,7 @@ import {
   QuestionIcon as QuestionGlyph,
   RepeatIcon as RepeatGlyph,
   RobotIcon as RobotGlyph,
+  RocketIcon as RocketGlyph,
   ShieldWarningIcon as ShieldWarningGlyph,
   SidebarSimpleIcon as SidebarSimpleGlyph,
   SlidersHorizontalIcon as SlidersHorizontalGlyph,
@@ -432,6 +433,10 @@ export function SubagentIcon(props: IconProps) {
 
 export function TasksIcon(props: IconProps) {
   return createElement(Drawn, { glyph: KanbanGlyph, ...props });
+}
+
+export function LoopFinishedIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: RocketGlyph, ...props });
 }
 
 export function LoopIcon(props: IconProps) {

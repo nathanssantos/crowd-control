@@ -43,6 +43,8 @@ export const eventPayloadSchemas = {
 
   'pendings.changed': z.object({ projectId: z.string(), pendings: z.array(pendingSchema) }),
   'board.card_moved': cardMovedSchema,
+  'waiting.dismissed': z.object({ key: z.string(), signature: z.string() }),
+  'waiting.restored': z.object({ key: z.string() }),
 
   'request.created': z.object({ request: requestSchema }),
   'request.state_changed': z.object({ requestId: z.string(), state: requestStateSchema }),
@@ -148,6 +150,11 @@ export const eventPayloadSchemas = {
     model: z.string().nullable(),
     effort: z.string().nullable(),
     agentType: z.string().nullable().optional(),
+  }),
+  'session.estimated': z.object({
+    ...sessionScoped,
+    minutes: z.number().positive(),
+    note: z.string(),
   }),
   'loop.finished': z.object({
     ...sessionScoped,

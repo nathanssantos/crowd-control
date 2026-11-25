@@ -1,4 +1,4 @@
-import type { WorkspaceState } from '@crowd-control/core';
+import type { Timings, WorkspaceState } from '@crowd-control/core';
 import {
   accountResponseSchema,
   accountSchema,
@@ -158,6 +158,12 @@ export function createHttpClient({ onUnauthorized }: HttpClientOptions): ApiClie
     setLoopMode: async (projectId, scope, mode) => {
       const response = await post(`${loopPath(projectId, scope)}/mode`, { mode });
       return loopResponseSchema.parse(await response.json()).ledger;
+    },
+    timings: async (projectId) => {
+      const { timings } = (await getJson(`${projectPath(projectId)}/timings`)) as {
+        timings: Timings;
+      };
+      return timings;
     },
     skills: async (projectId) =>
       skillsResponseSchema.parse(await getJson(`${projectPath(projectId)}/skills`)).skills,

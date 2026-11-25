@@ -26,6 +26,7 @@ export function fakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
     pauseLoop: unexpected('pauseLoop'),
     resumeLoop: unexpected('resumeLoop'),
     setLoopMode: unexpected('setLoopMode'),
+    timings: unexpected('timings'),
     skills: unexpected('skills'),
     work: unexpected('work'),
     refreshWork: unexpected('refreshWork'),

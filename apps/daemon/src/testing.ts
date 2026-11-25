@@ -114,6 +114,7 @@ export interface TestBench {
   liveSent: LiveFrame[];
   alerts: Alert[];
   clock: { advance: (milliseconds: number) => void };
+  holdLive(): void;
   attachments: AttachmentStore;
   fake: FakeRuntime;
   projectPath: string;
@@ -131,8 +132,9 @@ export function createTestBench(): TestBench {
   const fake = createFakeRuntime();
   const liveSent: LiveFrame[] = [];
   const alerts: Alert[] = [];
+  let liveHeld = false;
   const live = createLiveBroadcast((flush) => {
-    flush();
+    if (!liveHeld) flush();
   });
   live.subscribe((piece) => liveSent.push(piece));
   const accountFolders = createAccountFolders({
@@ -145,6 +147,9 @@ export function createTestBench(): TestBench {
     live,
     liveSent,
     alerts,
+    holdLive: () => {
+      liveHeld = true;
+    },
     clock: {
       advance: (milliseconds) => {
         offset += milliseconds;
@@ -159,6 +164,7 @@ export function createTestBench(): TestBench {
         alerter: { alert: (alert) => alerts.push(alert) },
         accountFolders,
         publishLive: live.publish,
+        flushLive: live.flush,
         newId: () => `id-${String(++nextId)}`,
         now,
       }),

@@ -6,11 +6,12 @@ import {
   OutsideLinkIcon,
   ReviewIcon,
   TextLink,
+  Tooltip,
   WebIcon,
 } from '@crowd-control/ui';
 import type { ReactNode } from 'react';
 import { messages } from '../../messages.ts';
-import { addressOf } from './deliverableWords.ts';
+import { addressOf, fileNameOf } from './deliverableWords.ts';
 
 const KIND_ICONS: Record<DeliverableKind, (props: IconProps) => ReactNode> = {
   page: WebIcon,
@@ -22,6 +23,19 @@ const KIND_ICONS: Record<DeliverableKind, (props: IconProps) => ReactNode> = {
 export function DeliverableKindIcon({ kind }: { kind: DeliverableKind }) {
   const Icon = KIND_ICONS[kind];
   return <Icon />;
+}
+
+export function DeliverableFileName({ deliverable }: { deliverable: Deliverable }) {
+  const fileName = fileNameOf(deliverable);
+  if (fileName === null) return null;
+  return (
+    <Tooltip content={deliverable.path}>
+      <p className="self-start font-mono text-xs break-all">
+        {fileName}
+        <span className="sr-only">, {deliverable.path}</span>
+      </p>
+    </Tooltip>
+  );
 }
 
 export function DeliverableLink({ deliverable }: { deliverable: Deliverable }) {
@@ -40,9 +54,9 @@ export function DeliverableLink({ deliverable }: { deliverable: Deliverable }) {
       href={deliverable.url}
       target="_blank"
       rel="noopener noreferrer"
-      className={titled ? 'self-start text-dense' : 'self-start font-mono text-xs break-all'}
+      className={titled ? 'self-start text-dense' : 'self-start text-dense break-all'}
     >
-      {titled ? messages.deliverables.open(deliverable.title) : deliverable.url}
+      {messages.deliverables.open(titled ? deliverable.title : deliverable.url)}
       <OutsideLinkIcon size="small" />
       <span className="sr-only">{messages.deliverables.opensInNewTab}</span>
     </TextLink>

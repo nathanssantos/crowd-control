@@ -103,6 +103,9 @@ export const pendingSchema = z.object({
 });
 export type Pending = z.infer<typeof pendingSchema>;
 
+export const waitingItemBodySchema = z.object({ key: z.string().min(1) });
+export type WaitingItemBody = z.infer<typeof waitingItemBodySchema>;
+
 export const foundPendingSchema = pendingSchema.omit({ projectId: true, stale: true });
 export type FoundPending = z.infer<typeof foundPendingSchema>;
 

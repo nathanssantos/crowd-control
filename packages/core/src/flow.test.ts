@@ -8,6 +8,7 @@ import {
   loopsInOrder,
   loopStatus,
   loopWaitsForPerson,
+  loopName,
   openLoopQuestions,
   SESSION_LANES,
   sessionFlow,
@@ -491,5 +492,39 @@ describe('the state of a loop as the person should read it', () => {
       'nothing',
       'done',
     ]);
+  });
+});
+
+describe('the questions of a loop that wait for the person', () => {
+  const note = {
+    text: 'Closed by the user; a build waits',
+    pauseNote: true,
+    blocking: true,
+    askedAt: FIXTURE_TIME,
+    answeredAt: null,
+  };
+  const asked = {
+    text: 'Which cloud?',
+    blocking: true,
+    askedAt: FIXTURE_TIME,
+    answeredAt: null,
+  };
+
+  it('the note the skill writes when it pauses gives way to a question that was really asked', () => {
+    expect(openLoopQuestions({ questions: [note, asked] })).toEqual([asked]);
+  });
+
+  it('with no other question, the note is what the person sees', () => {
+    expect(openLoopQuestions({ questions: [note] })).toEqual([note]);
+  });
+
+  it('an answered question does not wait', () => {
+    expect(openLoopQuestions({ questions: [{ ...asked, answeredAt: FIXTURE_TIME }] })).toEqual([]);
+  });
+
+  it('the name of a loop does not repeat its key', () => {
+    expect(loopName({ scope: 'epic-9', title: 'epic-9 — Supplier form' })).toBe('Supplier form');
+    expect(loopName({ scope: 'epic-9', title: 'epic-9: Supplier form' })).toBe('Supplier form');
+    expect(loopName({ scope: 'epic-9', title: 'Supplier form' })).toBe('Supplier form');
   });
 });

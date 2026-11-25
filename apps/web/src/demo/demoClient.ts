@@ -54,6 +54,7 @@ import {
   demoLoops,
   demoPendings,
   demoSetup,
+  demoTimings,
   demoWork,
   demoWorkItem,
 } from './demoSources.ts';
@@ -508,6 +509,10 @@ export function createDemoClient({ paceMs = DEFAULT_PACE_MS }: DemoOptions = {})
     setLoopMode: async (projectId, scope, mode) => {
       await sleep(LATENCY_MS);
       return changeLoop(projectId, scope, { mode });
+    },
+    timings: async (projectId) => {
+      await sleep(LATENCY_MS);
+      return projectId === LOJA_PROJECT_ID ? demoTimings(Date.now()) : {};
     },
     skills: async (projectId) => {
       await sleep(LATENCY_MS);

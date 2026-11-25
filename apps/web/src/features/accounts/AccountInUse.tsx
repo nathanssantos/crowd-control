@@ -2,7 +2,7 @@ import { accountInUse, limitsInEffect, type UsageLimit } from '@crowd-control/co
 import { DEFAULT_ACCOUNT_SWITCHING } from '@crowd-control/protocol';
 import { Button, cx, FOCUS_RING, WarningIcon } from '@crowd-control/ui';
 import { useState } from 'react';
-import { useNow } from '../../lib/useNow.ts';
+import { useCurrentTime } from '../../lib/useNow.ts';
 import { messages } from '../../messages.ts';
 import { useApiClient, usePanelStore } from '../../panelContext.ts';
 import {
@@ -91,8 +91,7 @@ export function AccountInUse({ onOpen }: { onOpen: () => void }) {
   const client = useApiClient();
   const reading = useAccountChanges();
   const [askedToRead, setAskedToRead] = useState(false);
-  const [mountedAt] = useState(() => Date.now());
-  const now = useNow() ?? mountedAt;
+  const now = useCurrentTime();
   const moment = new Date(now);
   const account = accountInUse(workspace, moment);
   if (account === null) return null;

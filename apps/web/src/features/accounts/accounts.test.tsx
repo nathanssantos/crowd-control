@@ -11,6 +11,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ApiClient } from '../../api/client.ts';
 import { ApiError } from '../../api/errors.ts';
 import { createPanelStore } from '../../store/panelStore.ts';
+import { sizesOfControls } from '../../testing/controlSizes.ts';
 import { fakeClient } from '../../testing/fakeClient.ts';
 import { envelopes, shopStarted } from '../../testing/fixtures.ts';
 import { renderWithPanel } from '../../testing/renderWithPanel.tsx';
@@ -332,6 +333,8 @@ describe('accounts dialog', () => {
       screen.getByRole('button', { name: 'Projetos em que Pessoal pode trabalhar' }),
     );
     const name = within(rowOf('Pessoal')).getByRole('textbox', { name: 'Nome de Pessoal' });
+    const save = within(rowOf('Pessoal')).getByRole('button', { name: 'Gravar o nome' });
+    expect(sizesOfControls([name, save])).toEqual(['md']);
     expect(within(rowOf('Pessoal')).getByRole('button', { name: 'Gravar o nome' })).toBeDisabled();
     await user.clear(name);
     await user.type(name, '  Casa  {Enter}');

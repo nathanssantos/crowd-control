@@ -196,6 +196,7 @@ describe('reading the loops of a project', () => {
     const paused = await createLoopReader(options).pause(project, 'epic-9', 'Which tax rule?');
     expect(paused.status).toBe('PAUSED');
     expect(paused.questions[0]).toEqual({
+      pauseNote: true,
       text: 'Which tax rule?',
       blocking: true,
       askedAt: '2026-11-25T12:00:00Z',

@@ -20,6 +20,7 @@ const SUMMARY_ORDER: FlowNodeState[] = [
   'queued',
   'blocked',
   'failed',
+  'skipped',
 ];
 
 export function flowNodeName(

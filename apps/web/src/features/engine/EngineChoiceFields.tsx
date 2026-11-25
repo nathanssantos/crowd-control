@@ -37,7 +37,6 @@ export function EngineChoiceFields({
     <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
       <Select
         label={modelLabel}
-        size="sm"
         value={value.model ?? ENGINE_DEFAULT}
         options={modelOptions(models, value.model)}
         disabled={disabled}
@@ -48,7 +47,6 @@ export function EngineChoiceFields({
       {levels.length === 0 ? null : (
         <Select
           label={effortLabel}
-          size="sm"
           value={value.effort ?? ENGINE_DEFAULT}
           options={[
             { value: ENGINE_DEFAULT, label: messages.engine.defaultEffort },

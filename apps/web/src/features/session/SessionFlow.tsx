@@ -1,4 +1,11 @@
-import { flowSummary, SESSION_LANES, sessionFlow, type TranscriptState } from '@crowd-control/core';
+import {
+  agentTimingKey,
+  backgroundTimingKey,
+  flowSummary,
+  SESSION_LANES,
+  sessionFlow,
+  type TranscriptState,
+} from '@crowd-control/core';
 import type { FlowNode } from '@crowd-control/protocol';
 import { EmptyState, FlowIcon, FlowSummaryLine } from '@crowd-control/ui';
 import { useMemo } from 'react';
@@ -7,10 +14,11 @@ import { identityInOneLine, identityOfAgent } from '../../lib/agentIdentity.ts';
 import { useKnownModels } from '../../lib/useKnownModels.ts';
 import { messages } from '../../messages.ts';
 import { usePanelStore } from '../../panelContext.ts';
-import { FLOW_WORDS } from '../flow/flowWords.ts';
+import { SESSION_FLOW_WORDS } from '../flow/flowWords.ts';
 import { FlowView } from '../flow/FlowView.tsx';
 import { PresentationChoice } from '../flow/PresentationChoice.tsx';
 import { useFlowPresentation } from '../flow/useFlowPresentation.ts';
+import { RunForecast } from '../timings/RunForecast.tsx';
 
 const LANE_NAMES: Partial<Record<string, string>> = {
   [SESSION_LANES.skills]: messages.flow.sessionLanes.skills,
@@ -80,11 +88,27 @@ export function SessionFlow({
     );
   };
 
+  const forecastOfNode = (node: FlowNode) => {
+    if (node.startedAt === null || node.endedAt !== null) return null;
+    const agent =
+      node.refs.agentId === undefined ? undefined : transcript.agents[node.refs.agentId];
+    if (agent) {
+      return <RunForecast timingKey={agentTimingKey(agent.agentType)} startedAt={node.startedAt} />;
+    }
+    if (node.lane !== SESSION_LANES.background) return null;
+    return (
+      <RunForecast
+        timingKey={backgroundTimingKey(transcript, node.refs.toolUseId ?? null)}
+        startedAt={node.startedAt}
+      />
+    );
+  };
+
   const bar = (
     <div className="flex min-w-0 grow flex-wrap items-center justify-between gap-x-3 gap-y-1">
       <FlowSummaryLine
         summary={flowSummary(flow)}
-        words={FLOW_WORDS}
+        words={SESSION_FLOW_WORDS}
         className="min-w-0 text-dense text-ink-muted"
       />
       {view.canChoose ? (
@@ -100,6 +124,8 @@ export function SessionFlow({
     onSelect: select,
     laneLabel: laneName,
     identityOf,
+    noteOf: forecastOfNode,
+    words: SESSION_FLOW_WORDS,
   };
 
   return (

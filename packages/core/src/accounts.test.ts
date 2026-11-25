@@ -32,6 +32,7 @@ function sessionOn(accountId: string): SessionSummary {
     profile: null,
     chosenModel: null,
     chosenEffort: null,
+    estimate: null,
   };
 }
 

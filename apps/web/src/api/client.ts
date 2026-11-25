@@ -1,4 +1,4 @@
-import type { WorkspaceState } from '@crowd-control/core';
+import type { Timings, WorkspaceState } from '@crowd-control/core';
 import type {
   Pending,
   Account,
@@ -76,6 +76,7 @@ export interface ApiClient {
   pauseLoop: (projectId: string, scope: string, question: string) => Promise<LoopLedger>;
   resumeLoop: (projectId: string, scope: string) => Promise<LoopLedger>;
   setLoopMode: (projectId: string, scope: string, mode: string) => Promise<LoopLedger>;
+  timings: (projectId: string) => Promise<Timings>;
   skills: (projectId: string) => Promise<SkillEntry[]>;
   work: (projectId: string) => Promise<WorkResponse>;
   refreshWork: (projectId: string) => Promise<WorkResponse>;

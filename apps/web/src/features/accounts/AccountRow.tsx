@@ -216,11 +216,7 @@ export function AccountRow({
               }}
             />
           </div>
-          <Button
-            type="submit"
-            size="sm"
-            disabled={busy || typedName === '' || typedName === account.label}
-          >
+          <Button type="submit" disabled={busy || typedName === '' || typedName === account.label}>
             {words.saveName}
           </Button>
         </form>

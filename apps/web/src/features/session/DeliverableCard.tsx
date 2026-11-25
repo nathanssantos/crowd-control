@@ -1,7 +1,9 @@
 import type { Deliverable } from '@crowd-control/core';
 import { messages } from '../../messages.ts';
-import { DeliverableKindIcon, DeliverableLink } from './DeliverablePieces.tsx';
-import { deliverableTitle, fileNameOf } from './deliverableWords.ts';
+import { DeliverableFileName, DeliverableKindIcon, DeliverableLink } from './DeliverablePieces.tsx';
+import { deliverableTitle } from './deliverableWords.ts';
+
+const words = messages.deliverables;
 
 export interface DeliverableCardProps {
   deliverable: Deliverable;
@@ -9,27 +11,23 @@ export interface DeliverableCardProps {
 }
 
 export function DeliverableCard({ deliverable, isUpdate }: DeliverableCardProps) {
-  const title = deliverableTitle(deliverable);
-  const fileName = fileNameOf(deliverable);
   return (
     <div
       role="group"
-      aria-label={messages.deliverables.cardName(title)}
-      className="flex max-w-reading flex-col gap-1.5 rounded-lg border border-line bg-surface p-3"
+      aria-label={words.cardName(deliverableTitle(deliverable))}
+      className="flex flex-col gap-1.5 rounded-lg border border-line bg-surface p-3"
     >
-      <p className="flex flex-wrap items-center gap-x-1.5 text-xs font-semibold tracking-label text-ink-muted uppercase">
+      <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-ink-muted">
         <DeliverableKindIcon kind={deliverable.kind} />
-        {messages.deliverables.kinds[deliverable.kind]}
-        {isUpdate ? (
-          <span className="font-medium tracking-normal normal-case">
-            · {messages.deliverables.updated}
-          </span>
-        ) : null}
+        <span className="font-semibold tracking-label uppercase">
+          {(isUpdate ? words.updatedKinds : words.kinds)[deliverable.kind]}
+        </span>
+        {deliverable.byMainAgent ? null : <span>· {words.bySubagent}</span>}
       </p>
       {deliverable.title === '' ? null : (
-        <p className="text-sm font-medium wrap-break-word">{deliverable.title}</p>
+        <p className="text-sm font-semibold wrap-break-word">{deliverable.title}</p>
       )}
-      {fileName === null ? null : <p className="font-mono text-xs break-all">{fileName}</p>}
+      <DeliverableFileName deliverable={deliverable} />
       {deliverable.note === '' ? null : (
         <p className="text-dense wrap-break-word whitespace-pre-wrap text-ink-muted">
           {deliverable.note}

@@ -9,6 +9,7 @@ import {
 } from '@anthropic-ai/claude-agent-sdk';
 import {
   type DomainEvent,
+  ESTIMATE_TOOL,
   HAND_OVER_TOOL,
   PANEL_TOOL_SERVER,
   permissionModeSchema,
@@ -243,8 +244,14 @@ export function createClaudeCodeRuntime(startQuery: StartQuery = query): AgentRu
         ...(options.instructions ? { append: options.instructions } : {}),
       },
       tools: { type: 'preset', preset: 'claude_code' },
-      mcpServers: { [PANEL_TOOL_SERVER]: createPanelTools(options.cwd) },
-      allowedTools: [...TASK_LIST_TOOLS, HAND_OVER_TOOL],
+      mcpServers: {
+        [PANEL_TOOL_SERVER]: createPanelTools(options.cwd, {
+          onEstimate: (minutes, note) => {
+            handlers.onEvent({ type: 'session.estimated', payload: { sessionId, minutes, note } });
+          },
+        }),
+      },
+      allowedTools: [...TASK_LIST_TOOLS, HAND_OVER_TOOL, ESTIMATE_TOOL],
       forwardSubagentText: true,
       includePartialMessages: true,
       env: environmentForSession(process.env, options.configDirectory),

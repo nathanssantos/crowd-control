@@ -38,6 +38,7 @@ const manager = new SessionManager({
     primaryConfigDirectory: config.claudeConfigDirectory,
   }),
   publishLive: live.publish,
+  flushLive: live.flush,
   newId: randomUUID,
   now,
 });

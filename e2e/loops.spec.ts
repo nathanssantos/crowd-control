@@ -81,9 +81,9 @@ test('a stopped loop is given another mode, paused with a question and resumed f
   await page.getByRole('menuitem', { name: 'Loops' }).click();
   await page.getByRole('link', { name: /to-steer — Loop to steer/ }).click();
 
-  await page.getByRole('button', { name: 'modo equilibrado' }).click();
+  await page.getByRole('button', { name: 'Modo · equilibrado' }).click();
   await page.getByRole('menuitemradio', { name: /econômico/ }).click();
-  await expect(page.getByRole('button', { name: 'modo econômico' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Modo · econômico' })).toBeVisible();
   await expect(page.getByText('até 1 em desenvolvimento')).toBeVisible();
 
   await page.getByRole('button', { name: 'Pausar o loop' }).click();

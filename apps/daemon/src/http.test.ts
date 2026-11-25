@@ -343,7 +343,7 @@ describe('commands', () => {
       settings: {
         defaultPermissionMode: 'default',
         alertsEnabled: false,
-        profiles: { complex: { model: 'opus', effort: 'xhigh' } },
+        profiles: { complex: { model: 'opus', effort: 'high' } },
       },
     });
   });
@@ -705,5 +705,114 @@ describe('changing a loop from the panel', () => {
       payload: { status: 'done' },
     });
     expect(noLoop.statusCode).toBe(404);
+  });
+});
+
+describe('what the person marks as handled', () => {
+  function post(server: FastifyInstance, url: string, payload: unknown) {
+    return server.inject({
+      method: 'POST',
+      url,
+      headers: { ...SIGNED_IN, origin: ORIGIN },
+      payload: payload as object,
+    });
+  }
+
+  it('is refused when nothing with that key waits, and when nothing with it was marked', async () => {
+    const { server } = await startServer();
+    expect((await post(server, '/api/waiting/dismiss', { key: 'p1:nothing' })).statusCode).toBe(
+      404,
+    );
+    expect((await post(server, '/api/waiting/restore', { key: 'p1:nothing' })).statusCode).toBe(
+      404,
+    );
+    expect((await post(server, '/api/waiting/dismiss', { key: '' })).statusCode).toBe(400);
+  });
+
+  it('a failed session leaves the list when marked, and comes back when restored', async () => {
+    const { server, bench } = await startServer();
+    const registered = await post(server, '/api/projects', {
+      path: bench.projectPath,
+      name: 'Shop',
+    });
+    const projectId = registered.json<{ project: { id: string } }>().project.id;
+    const created = await post(server, '/api/requests', {
+      projectId,
+      text: 'Finish this',
+      attachments: [],
+    });
+    const { sessionId } = created.json<{ sessionId: string }>();
+    bench.fake.latest().options.handlers.onEvent({
+      type: 'session.failed',
+      payload: { sessionId, message: 'boom' },
+    });
+    const key = `session_failed:${sessionId}`;
+    expect((await post(server, '/api/waiting/dismiss', { key })).statusCode).toBe(204);
+    const workspace = await server.inject({ url: '/api/workspace', headers: SIGNED_IN });
+    expect(Object.keys(workspace.json<{ dismissed: Record<string, string> }>().dismissed)).toEqual([
+      key,
+    ]);
+    expect((await post(server, '/api/waiting/restore', { key })).statusCode).toBe(204);
+  });
+});
+
+describe('the files of the panel', () => {
+  async function serverWithWeb(): Promise<{ server: FastifyInstance; web: string }> {
+    const bench = createTestBench();
+    const web = mkdtempSync(join(tmpdir(), 'panel-web-'));
+    writeFileSync(join(web, 'index.html'), '<title>first</title>');
+    const config: DaemonConfig = {
+      port: DEFAULT_PORT,
+      dataDirectory: bench.projectPath,
+      webDistDirectory: web,
+      developmentOrigins: [],
+      engine: 'claude-code',
+      systemAlerts: false,
+      watchesSources: false,
+      browseRoot: bench.projectPath,
+      personalSkillsDirectory: `${bench.projectPath}/none`,
+      claudeConfigDirectory: `${bench.projectPath}/claude-home`,
+      python: 'python3',
+    };
+    const manager = bench.newManager();
+    const loops = createLoopReader(loopReaderOptions(config));
+    const work = createWorkReader(workReaderOptions(config, () => new Date()));
+    server = await buildServer({
+      config,
+      access: createAccessPolicy(TOKEN, DEFAULT_PORT, []),
+      store: bench.store,
+      manager,
+      attachments: bench.attachments,
+      live: bench.live,
+      loops,
+      work,
+      pendings: createPendingWatcher({ manager, work, loops, now: () => new Date() }),
+      setup: createSetupCheck(setupCheckOptions(config, () => new Date())),
+    });
+    return { server, web };
+  }
+
+  it('a new build placed on disk is served without restarting the service', async () => {
+    const { server, web } = await serverWithWeb();
+    mkdirSync(join(web, 'assets'), { recursive: true });
+    writeFileSync(join(web, 'assets', 'index-new.js'), 'export {}');
+    writeFileSync(join(web, 'index.html'), '<title>second</title>');
+    const page = await server.inject({ url: '/', headers: SIGNED_IN });
+    expect(page.body).toContain('second');
+    const script = await server.inject({ url: '/assets/index-new.js', headers: SIGNED_IN });
+    expect(script.headers['content-type']).toMatch(/javascript/);
+  });
+
+  it('a file that is not there is not found, never the page in its place', async () => {
+    const { server } = await serverWithWeb();
+    const missing = await server.inject({ url: '/assets/index-old.js', headers: SIGNED_IN });
+    expect(missing.statusCode).toBe(404);
+  });
+
+  it('a screen of the panel opened by its address is the page', async () => {
+    const { server } = await serverWithWeb();
+    const screen = await server.inject({ url: '/sessions/abc', headers: SIGNED_IN });
+    expect(screen.statusCode).toBe(200);
+    expect(screen.body).toContain('first');
   });
 });

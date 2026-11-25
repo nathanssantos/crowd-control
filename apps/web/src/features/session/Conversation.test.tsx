@@ -516,6 +516,22 @@ describe('what the engine is doing now', () => {
     expect(screen.queryByRole('region', { name: 'O agente está escrevendo' })).toBeNull();
   });
 
+  it('the tail of a message that arrives after it does not show the message twice', () => {
+    const store = renderLive({ text: ['Writing the '] });
+    const [finalMessage] = envelopes([assistantSaid('m1', 'Writing the summary.')]);
+    if (!finalMessage) throw new Error('fixture without the message');
+    act(() => {
+      store.getState().applyEvent(finalMessage);
+      store
+        .getState()
+        .applyLive(
+          { live: 'text', sessionId: 's1', agentToolUseId: null, kind: 'text', text: 'summary.' },
+          0,
+        );
+    });
+    expect(screen.queryByRole('region', { name: 'O agente está escrevendo' })).toBeNull();
+  });
+
   it('the status line says what the engine does instead of only thinking', () => {
     renderLive({ activity: [{ kind: 'requesting' }] });
     expect(screen.getByRole('status')).toHaveTextContent('Chamando o modelo…');
@@ -563,7 +579,47 @@ describe('what the engine is doing now', () => {
     });
     expect(screen.getByRole('button', { name: /sleep 60/ })).toHaveTextContent('35 s');
     expect(screen.getByRole('status')).toHaveTextContent('Rodando Bash');
-    expect(screen.getByText('Rodando Bash há 35 s')).toBeInTheDocument();
+    const words = screen.getByText('Rodando Bash há');
+    expect(words.parentElement).toHaveTextContent(/^Rodando Bash há35 s$/);
+  });
+
+  it.each([
+    ['thinking', { kind: 'thinking', tokens: 1240 }, 'Pensando…'],
+    [
+      'a tool',
+      { kind: 'tool_progress', toolUseId: 't1', toolName: 'Bash', elapsedSeconds: 35 },
+      'Rodando Bash há',
+    ],
+    ['a compaction', { kind: 'compacting', phase: 'started' }, 'Compactando o contexto…'],
+    [
+      'a retry',
+      { kind: 'api_retry', attempt: 2, maxRetries: 10, retryDelayMs: 4000, status: 529 },
+      'A chamada falhou (erro 529). Tentando de novo em',
+    ],
+  ] as const)('%s shines in its words, and its figures stay plain', (_case, activity, words) => {
+    renderLive({ activity: [activity] });
+    const [shining, ...plain] = [
+      ...(screen
+        .getAllByText(words)
+        .find((element) => element.closest('[aria-hidden="true"]') !== null)?.parentElement
+        ?.children ?? []),
+    ];
+    expect(shining).toHaveTextContent(words);
+    expect(shining).toHaveClass('text-shimmer');
+    expect(shining).not.toHaveTextContent(/35 s|1,2|tentativa/);
+    for (const figures of plain) {
+      expect(figures).toHaveClass('tabular-nums');
+      expect(figures).not.toHaveClass('text-shimmer');
+    }
+  });
+
+  it('a notice of the engine does not shine: it is not work', () => {
+    renderLive({
+      activity: [{ kind: 'notification', text: 'A new version is out', priority: 'low' }],
+    });
+    for (const element of screen.getAllByText('A new version is out')) {
+      expect(element).not.toHaveClass('text-shimmer');
+    }
   });
 
   it('the activity of another session is not shown here', () => {

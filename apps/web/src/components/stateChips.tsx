@@ -61,9 +61,10 @@ function labelOf(labels: Partial<Record<string, string>>, state: string): string
 export interface SessionStateChipProps {
   state: SessionState;
   compact?: boolean;
+  plain?: boolean;
 }
 
-export function SessionStateChip({ state, compact = false }: SessionStateChipProps) {
+export function SessionStateChip({ state, compact = false, plain = false }: SessionStateChipProps) {
   const look = lookOf(SESSION_LOOKS, state);
   return (
     <StateChip
@@ -71,6 +72,7 @@ export function SessionStateChip({ state, compact = false }: SessionStateChipPro
       icon={look.icon}
       label={labelOf(messages.sessionStates, state)}
       compact={compact}
+      plain={plain}
     />
   );
 }

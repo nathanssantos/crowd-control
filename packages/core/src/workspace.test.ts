@@ -12,12 +12,14 @@ import {
   applyToWorkspace,
   attentionInOrder,
   emptyWorkspace,
+  dismissedPendings,
   engineInForce,
   limitsInEffect,
   panelWaiting,
   pendingsInOrder,
   PREVIEW_LENGTH,
   waitingCount,
+  waitingSignature,
 } from './workspace.ts';
 
 const project: Project = { id: 'p1', name: 'Shop', path: '/repos/shop', createdAt: FIXTURE_TIME };
@@ -228,7 +230,7 @@ describe('settings and adopted conversations', () => {
       defaultPermissionMode: 'default',
       alertsEnabled: true,
       profiles: {
-        complex: { model: 'opus', effort: 'xhigh' },
+        complex: { model: 'opus', effort: 'high' },
         simple: { model: 'opus', effort: 'medium' },
       },
       defaultProfile: 'complex',
@@ -886,5 +888,137 @@ describe('the engine in force for a session', () => {
       effort: null,
       effortObserved: false,
     });
+  });
+});
+
+describe('what the person marks as handled in the waiting list', () => {
+  const project: DomainEvent = {
+    type: 'project.registered',
+    payload: { project: { id: 'p1', name: 'Shop', path: '/repos/shop', createdAt: FIXTURE_TIME } },
+  };
+
+  function review(parts: Partial<Pending> = {}): Pending {
+    return {
+      id: 'code:review_requested:shop:7',
+      projectId: 'p1',
+      source: 'code',
+      kind: 'review_requested',
+      reference: '#7',
+      title: 'Add the discount',
+      url: 'https://code.test/7',
+      count: null,
+      detail: null,
+      stale: false,
+      ...parts,
+    };
+  }
+
+  function found(...pendings: Pending[]): DomainEvent {
+    return { type: 'pendings.changed', payload: { projectId: 'p1', pendings } };
+  }
+
+  function dismissed(state: ReturnType<typeof workspaceAfter>, key: string): DomainEvent {
+    return {
+      type: 'waiting.dismissed',
+      payload: { key, signature: waitingSignature(state, key) ?? '' },
+    };
+  }
+
+  const key = 'p1:code:review_requested:shop:7';
+
+  it('leaves the list and the count, and is kept apart to be brought back', () => {
+    const before = workspaceAfter([project, found(review())]);
+    const state = workspaceAfter([project, found(review()), dismissed(before, key)]);
+    expect(pendingsInOrder(state)).toEqual([]);
+    expect(waitingCount(state)).toBe(0);
+    expect(dismissedPendings(state)).toEqual([review()]);
+    const restored = workspaceAfter([
+      project,
+      found(review()),
+      dismissed(before, key),
+      { type: 'waiting.restored', payload: { key } },
+    ]);
+    expect(pendingsInOrder(restored)).toEqual([review()]);
+  });
+
+  it('comes back by itself when it changes, for example with more open threads', () => {
+    const before = workspaceAfter([project, found(review({ count: 1 }))]);
+    const state = workspaceAfter([
+      project,
+      found(review({ count: 1 })),
+      dismissed(before, key),
+      found(review({ count: 2 })),
+    ]);
+    expect(pendingsInOrder(state).map((pending) => pending.count)).toEqual([2]);
+  });
+
+  it('a source that failed to answer does not bring it back', () => {
+    const before = workspaceAfter([project, found(review())]);
+    const state = workspaceAfter([
+      project,
+      found(review()),
+      dismissed(before, key),
+      found(review({ stale: true })),
+    ]);
+    expect(pendingsInOrder(state)).toEqual([]);
+  });
+
+  it('gone from the source, it is forgotten: the same item later waits again', () => {
+    const before = workspaceAfter([project, found(review())]);
+    const state = workspaceAfter([
+      project,
+      found(review()),
+      dismissed(before, key),
+      found(),
+      found(review()),
+    ]);
+    expect(pendingsInOrder(state)).toEqual([review()]);
+  });
+
+  it('an item that is not in the list has no signature to dismiss', () => {
+    expect(waitingSignature(workspaceAfter([project]), 'p1:nothing')).toBeNull();
+  });
+});
+
+describe('how long the agent says its request will take', () => {
+  const started: DomainEvent = {
+    type: 'session.started',
+    payload: {
+      sessionId: 's1',
+      projectId: 'p1',
+      title: 'Shop',
+      main: true,
+      startedAt: FIXTURE_TIME,
+      claudeSessionId: null,
+      forkOnResume: false,
+    },
+  };
+
+  function estimated(minutes: number, note = ''): DomainEvent {
+    return { type: 'session.estimated', payload: { sessionId: 's1', minutes, note } };
+  }
+
+  function state(name: 'working' | 'waiting' | 'idle' | 'failed'): DomainEvent {
+    return { type: 'session.state_changed', payload: { sessionId: 's1', state: name } };
+  }
+
+  it('is kept with the time it should end, and the latest one wins', () => {
+    const session = workspaceAfter([
+      started,
+      state('working'),
+      estimated(20),
+      estimated(45, 'Gate.'),
+    ]).sessions.s1;
+    expect(session?.estimate).toMatchObject({ minutes: 45, note: 'Gate.' });
+    const { saidAt = '', endsAt = '' } = session?.estimate ?? {};
+    expect(Date.parse(endsAt) - Date.parse(saidAt)).toBe(45 * 60_000);
+  });
+
+  it('a question does not end it, the end of the work does', () => {
+    const estimateAfter = (event: DomainEvent) =>
+      workspaceAfter([started, estimated(20), event]).sessions.s1?.estimate ?? null;
+    expect(estimateAfter(state('waiting'))?.minutes).toBe(20);
+    expect(estimateAfter(state('idle'))).toBeNull();
+    expect(estimateAfter(state('failed'))).toBeNull();
   });
 });

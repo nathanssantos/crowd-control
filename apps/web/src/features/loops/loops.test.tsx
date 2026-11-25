@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ApiClient } from '../../api/client.ts';
 import { ApiError } from '../../api/errors.ts';
 import { createPanelStore } from '../../store/panelStore.ts';
+import { sizesOfControls } from '../../testing/controlSizes.ts';
 import { fakeClient } from '../../testing/fakeClient.ts';
 import { envelopes, shopStarted } from '../../testing/fixtures.ts';
 import { renderWithPanel } from '../../testing/renderWithPanel.tsx';
@@ -484,9 +485,11 @@ describe('one loop', () => {
 
   it('one button goes to the first item that runs or can start', async () => {
     const { user } = renderLoop({ loop: () => Promise.resolve(ledger()) });
-    await user.click(
-      await screen.findByRole('button', { name: 'Ir para o que roda ou pode começar' }),
-    );
+    const goToActive = await screen.findByRole('button', {
+      name: 'Ir para o que roda ou pode começar',
+    });
+    expect(sizesOfControls([goToActive])).toEqual(['md']);
+    await user.click(goToActive);
     expect(screen.getByRole('button', { name: '2 · API, rodando' })).toHaveFocus();
   });
 
@@ -812,19 +815,19 @@ describe('pausing, resuming and changing the mode of a loop', () => {
       .fn<ApiClient['setLoopMode']>()
       .mockResolvedValue({ ...stalled(), mode: 'economic' });
     const { user } = renderLoop({ loop: () => Promise.resolve(stalled()), setLoopMode });
-    await user.click(await screen.findByRole('button', { name: 'modo equilibrado' }));
+    await user.click(await screen.findByRole('button', { name: 'Modo · equilibrado' }));
     const economic = screen.getByRole('menuitemradio', { name: /econômico/ });
     expect(economic).toHaveTextContent('até 1 em desenvolvimento, 1 por frente, 3 revisores');
     expect(screen.getByRole('menuitemradio', { name: /equilibrado/ })).toBeChecked();
     await user.click(economic);
     expect(setLoopMode).toHaveBeenCalledWith('p1', 'epic-9', 'economic');
-    expect(await screen.findByRole('button', { name: 'modo econômico' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Modo · econômico' })).toBeVisible();
   });
 
   it('choosing the mode it already has changes nothing', async () => {
     const setLoopMode = vi.fn<ApiClient['setLoopMode']>();
     const { user } = renderLoop({ loop: () => Promise.resolve(stalled()), setLoopMode });
-    await user.click(await screen.findByRole('button', { name: 'modo equilibrado' }));
+    await user.click(await screen.findByRole('button', { name: 'Modo · equilibrado' }));
     await user.click(screen.getByRole('menuitemradio', { name: /equilibrado/ }));
     expect(setLoopMode).not.toHaveBeenCalled();
   });
@@ -841,7 +844,7 @@ describe('pausing, resuming and changing the mode of a loop', () => {
         Promise.resolve(ledger({ status: 'RUNNING', lastTick: ago(1), modes, mode: 'balanced' })),
     });
     expect(await screen.findByRole('button', { name: 'Pausar o loop' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'modo equilibrado' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Modo · equilibrado' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Retomar o loop' })).toBeNull();
   });
 

@@ -83,6 +83,7 @@ export type LoopItem = z.infer<typeof loopItemSchema>;
 
 export const loopQuestionSchema = z.object({
   text: z.string(),
+  pauseNote: z.boolean().optional(),
   blocking: z.boolean(),
   askedAt: z.string().nullable(),
   answeredAt: z.string().nullable(),

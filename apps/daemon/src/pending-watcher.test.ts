@@ -76,7 +76,7 @@ describe('what the service finds waiting for the person, by itself', () => {
       {
         id: 'loops:loop_paused:epic-9',
         kind: 'loop_paused',
-        title: 'epic-9 — Supplier form',
+        title: 'Supplier form',
         detail: 'Which centre?',
         count: 1,
       },

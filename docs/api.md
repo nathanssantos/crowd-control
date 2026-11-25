@@ -45,6 +45,8 @@ cookie da instalação e devolve JSON. Erro devolve `{ error, message }` com o c
 | `POST /api/projects/:projectId/work/items/:key/move` | `MoveCardBody` | `MoveOutcome`: `moved`, `stopped` (parou no meio do caminho) ou `refused`, com o código e o motivo da skill. O estado devolvido é o relido no board. Escreve no board: a tela só chama depois do sim da pessoa |
 | `POST /api/projects/:projectId/deliveries/measure` | — | `DeliveriesResponse`: roda a medição da skill, que lê a hospedagem, roda `git fetch` e grava o registro local |
 | `GET /api/projects/:projectId/timings` | — | `{ timings }`: quanto cada tipo de agente e cada comando longo levou neste projeto, com o tempo típico, o menor, o maior e quantas rodadas |
+| `POST /api/waiting/dismiss` | `{ key }` | 204: a pendência sai da lista até mudar. `key` é `<projeto>:<id>` para pendência de fonte (`pendingKey`), ou o id do item do painel |
+| `POST /api/waiting/restore` | `{ key }` | 204: a pendência volta para a lista |
 | `GET /api/deliverables/:toolUseId` | — | O arquivo que um agente entregou naquela chamada. Só serve entrega registrada; página e desenho abrem sem poder rodar script (ADR-0019) |
 | `POST /api/projects/:projectId/pendings/check` | — | `{ pendings }`: confere agora as fontes e os loops do projeto e devolve o que pede ação da pessoa |
 | `POST /api/projects/:projectId/setup-check` | — | `SetupResponse`: roda o diagnóstico da skill de setup. Devolve o que falta, o conserto de cada item e o nome das chaves, nunca o valor |
@@ -83,6 +85,12 @@ lê a cada 5 minutos e em `POST /api/accounts/:accountId/check`.
 
 `board.card_moved` registra cada card movido pelo painel: o projeto, o card, de onde, para onde, onde ficou e se
 chegou. Um card que a skill recusou mover não gera evento.
+
+`session.estimated` é o que o agente disse que falta para o pedido acabar. `sessions[id].estimate` traz os minutos, a
+nota e a hora prevista. Ela some quando a sessão fica ociosa, parada ou com erro.
+
+`waiting.dismissed` guarda a assinatura do item no momento em que a pessoa o deu como resolvido. Se o item mudar
+(outra thread, outro texto), ele volta sozinho. Se sumir da fonte e voltar, também.
 
 `loop.finished` registra, na sessão que encerrou um loop, o título, a contagem de itens, as datas e o link do
 relatório. A conversa ganha um cartão de conclusão.

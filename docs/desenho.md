@@ -27,7 +27,8 @@ interface continuar coerente quando crescer.
 
 - Pesos: 400 no texto, 500 em rótulos e botões, 600 em títulos.
 - Todo número que muda ou se compara usa algarismos de largura fixa: custo, tokens, duração, contadores.
-- A linha da conversa tem no máximo cerca de 72 caracteres.
+- A conversa cresce com a janela. O texto, os blocos de agente, o campo de mensagem e os separadores de turno ocupam a
+  largura toda, com a mesma margem lateral da página. Não há coluna central.
 
 ## Ícones
 
@@ -85,6 +86,17 @@ interface continuar coerente quando crescer.
 ## Acabamento
 
 - Grade de espaçamento de 4 px. Tudo que está numa linha divide a mesma linha de base.
+- **Uma escala de altura para os controles.** Botão, seletor, campo, botão de ícone e escolha segmentada seguem a mesma:
+
+| Tamanho | Altura | Onde |
+|---|---|---|
+| Pequeno | 32 px | Linhas densas: o cabeçalho da sessão, as ações de uma linha de lista |
+| Normal | 36 px | O resto: formulários, rodapé de diálogo, o campo de mensagem, barras com escolha segmentada |
+| Toque | 44 px | Todo controle, em tela estreita ou com o dedo |
+
+- **Uma linha tem um tamanho só.** Controles lado a lado têm a mesma altura. A escolha segmentada e o campo só existem no
+  tamanho normal: quem divide a linha com eles também é normal.
+- **O controle diz o que escolhe dentro dele** ("Modo · Automático"), quando o rótulo ao lado só repetiria o espaço.
 - Todo controle tem os estados de passar o mouse, pressionado, foco visível e desabilitado.
 - Movimento curto e com motivo (150 a 200 ms), e nenhum quando a pessoa pediu menos movimento.
 - Caminho e comando longos são cortados com o valor inteiro numa dica. Bloco de código rola dentro de si mesmo.
