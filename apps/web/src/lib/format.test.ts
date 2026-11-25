@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBytes, formatFullDate, formatRelativeTime } from './format.ts';
+import { formatBytes, formatFullDate, formatRelativeTime, formatRoughDuration } from './format.ts';
 
 const NOW = Date.parse('2026-11-25T12:00:00.000Z');
 
@@ -31,6 +31,21 @@ describe('time and size written for a person', () => {
   it('the full date names the day, the month, the year and the time', () => {
     expect(formatFullDate('2026-11-25T12:00:00.000Z')).toMatch(/25 de novembro de 2026/);
   });
+
+  it.each([
+    [0, '0 s'],
+    [45_400, '45 s'],
+    [59_600, '1 min'],
+    [12 * MINUTE + 20_000, '12 min'],
+    [59 * MINUTE + 40_000, '1 h'],
+    [2 * HOUR, '2 h'],
+    [HOUR + 20 * MINUTE, '1 h 20 min'],
+  ])(
+    'a usual time of %i ms reads as %s, without the seconds that say nothing',
+    (spent, expected) => {
+      expect(formatRoughDuration(spent)).toBe(expected);
+    },
+  );
 
   it.each([
     [0, '0 B'],

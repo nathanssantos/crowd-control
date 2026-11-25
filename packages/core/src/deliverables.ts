@@ -104,6 +104,7 @@ export function withDeliverable(deliverables: Deliverable[], made: Deliverable):
     note: made.note || known.note,
     url: made.url,
     toolUseId: made.toolUseId,
+    byMainAgent: made.byMainAgent,
     updatedAt: made.at,
   };
   return {

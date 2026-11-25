@@ -41,6 +41,7 @@ const manager = new SessionManager({
   }),
   publishLive: live.publish,
   readAttachment: attachments.stored,
+  flushLive: live.flush,
   newId: randomUUID,
   now,
 });

@@ -30,6 +30,17 @@ test('what the reviews, the cards and the loops ask from the person shows in the
       .getByRole('button', { name: `${String(total)} pendências esperam você` }),
   ).toBeVisible();
 
+  await item('#9').getByRole('button', { name: 'Dar como resolvida: #9' }).click();
+  await expect(item('#9')).toHaveCount(0);
+  await expect(
+    page
+      .getByRole('banner')
+      .getByRole('button', { name: `${String(total - 1)} pendências esperam você` }),
+  ).toBeVisible();
+  await waiting.getByRole('button', { name: '1 resolvida' }).click();
+  await waiting.getByRole('button', { name: 'Trazer de volta: #9' }).click();
+  await expect(item('#9')).toContainText('Revisão pedida a você');
+
   await waiting.getByRole('button', { name: 'Pedir a um agente: #12' }).click();
   const request = page
     .getByRole('dialog', { name: 'Novo pedido' })

@@ -92,6 +92,7 @@ async function startService(): Promise<{ server: FastifyInstance; manager: Sessi
       primaryConfigDirectory: join(homedir(), '.claude'),
     }),
     publishLive: live.publish,
+    flushLive: () => undefined,
     newId: randomUUID,
     now,
   });
@@ -280,7 +281,7 @@ async function proveAgentLevels(projectId: string): Promise<void> {
   );
   record(
     'the project agent chooses a level for each subagent it launches',
-    efforts.length === 2 && efforts.includes('medium') && efforts.includes('xhigh'),
+    efforts.length === 2 && efforts.includes('medium') && efforts.includes('high'),
     `efforts asked for the two subagents: ${efforts.join(', ')}`,
   );
 }
@@ -357,6 +358,28 @@ async function proveHandOver(projectId: string): Promise<void> {
     'a file made for the person is handed over without the request asking, and the panel serves it',
     accepted && !asked && body.trim().length > 0,
     `handed over: ${handed?.type === 'tool.started' ? JSON.stringify(handed.payload.input) : 'no'}; asked permission: ${String(asked)}; served ${String(body.length)} character(s)`,
+  );
+}
+
+async function proveEstimate(projectId: string): Promise<void> {
+  const after = await lastEventId();
+  const { sessionId } = await ask({
+    projectId,
+    target: { kind: 'new' },
+    text: 'Proof run. Run `sleep 420` with Bash in the background and, when it ends, write done.txt with the word done. Then answer "finished".',
+  });
+  const events = await until(
+    sessionId,
+    after,
+    (seen) => seen.some((event) => event.type === 'session.estimated') || turnsIn(seen) >= 1,
+  );
+  await call('POST', `/api/sessions/${sessionId}/interrupt`);
+  const said = events.find((event) => event.type === 'session.estimated');
+  const minutes = said?.type === 'session.estimated' ? said.payload.minutes : null;
+  record(
+    'a long request gets an estimate from the agent without the request asking',
+    minutes !== null && minutes >= 5 && minutes <= 30,
+    `estimate: ${minutes === null ? 'none' : `${String(minutes)} min`}`,
   );
 }
 
@@ -634,6 +657,8 @@ async function main(): Promise<void> {
     await proveSkillChoice(project.id);
   } else if (ONLY === 'deliver') {
     await proveHandOver(project.id);
+  } else if (ONLY === 'estimate') {
+    await proveEstimate(project.id);
   } else if (ONLY === 'rearm') {
     const watched = await armWatcher(project.id);
     service.manager.shutdown();
@@ -661,6 +686,7 @@ async function main(): Promise<void> {
     await proveStepsWithoutAsking(project.id);
     await proveSkillChoice(project.id);
     await proveHandOver(project.id);
+    await proveEstimate(project.id);
     await proveBackgroundWake(project.id);
     await proveTerminalConversation(project.id);
     const watched = await armWatcher(project.id);

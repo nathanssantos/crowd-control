@@ -78,9 +78,9 @@ describe('answer to an attention item', () => {
 });
 
 describe('engine profiles', () => {
-  it('out of the box a complex task runs on opus at xhigh and a simple one on opus at medium', () => {
+  it('out of the box a complex task runs on opus at high and a simple one on opus at medium', () => {
     expect(DEFAULT_WORKSPACE_SETTINGS.profiles).toEqual({
-      complex: { model: 'opus', effort: 'xhigh' },
+      complex: { model: 'opus', effort: 'high' },
       simple: { model: 'opus', effort: 'medium' },
     });
     expect(DEFAULT_WORKSPACE_SETTINGS.defaultProfile).toBe('complex');

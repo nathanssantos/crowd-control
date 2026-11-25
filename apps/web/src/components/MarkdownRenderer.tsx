@@ -88,7 +88,7 @@ export function MarkdownRenderer({ text, preview = false }: MarkdownRendererProp
       className={
         preview
           ? 'line-clamp-4 min-w-0 text-xs wrap-break-word text-ink-muted'
-          : 'flex max-w-reading min-w-0 flex-col gap-3 text-prose wrap-break-word'
+          : 'flex min-w-0 flex-col gap-3 text-prose wrap-break-word'
       }
     >
       <ReactMarkdown

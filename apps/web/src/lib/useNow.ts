@@ -2,6 +2,11 @@ import { useEffect, useState } from 'react';
 
 const TICK_MS = 1000;
 
+export function useCurrentTime(): number {
+  const [mountedAt] = useState(() => Date.now());
+  return useNow() ?? mountedAt;
+}
+
 export function useNow(): number | null {
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {

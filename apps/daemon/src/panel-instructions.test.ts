@@ -11,7 +11,12 @@ describe('what the panel adds to the instructions of a session', () => {
   const text = panelInstructions(DEFAULT_ENGINE_PROFILES);
 
   it('keeps the levels for the agents the session launches', () => {
-    expect(text).toContain('model "opus", effort "xhigh"');
+    expect(text).toContain('model "opus", effort "high"');
+  });
+
+  it('asks for the time the request will take, only when it is long', () => {
+    expect(text).toContain('mcp__crowd-control__estimate');
+    expect(text).toContain('more than about five minutes');
   });
 
   it('tells the agent to hand over what it produces, and what not to hand over', () => {

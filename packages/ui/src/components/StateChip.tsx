@@ -9,6 +9,7 @@ export interface StateChipProps {
   label: string;
   compact?: boolean;
   outlined?: boolean;
+  plain?: boolean;
   className?: string;
 }
 
@@ -18,6 +19,7 @@ export function StateChip({
   label,
   compact = false,
   outlined = false,
+  plain = false,
   className,
 }: StateChipProps) {
   if (compact) {
@@ -41,10 +43,10 @@ export function StateChip({
   return (
     <span
       className={cx(
-        'inline-flex shrink-0 items-center gap-1.5 rounded-sm px-1.5 py-0.5 text-xs font-medium whitespace-nowrap',
-        outlined
-          ? cx('ring-1 ring-current/60 ring-inset', TONE_INK_CLASSES[tone])
-          : TONE_CLASSES[tone],
+        'inline-flex shrink-0 items-center gap-1.5 text-xs font-medium whitespace-nowrap',
+        !plain && 'rounded-sm px-1.5 py-0.5',
+        outlined && 'ring-1 ring-current/60 ring-inset',
+        outlined || plain ? TONE_INK_CLASSES[tone] : TONE_CLASSES[tone],
         className,
       )}
     >

@@ -21,7 +21,9 @@ import {
   type RequestView,
   type Timings,
   timingsOf,
+  waitingSignature,
   workToRelaunch,
+  type Deliverable,
   type SessionSummary,
   type TranscriptState,
   type WorkspaceState,
@@ -32,6 +34,7 @@ import {
   type AccountSwitchReason,
   type AttentionItem,
   type AttentionResolution,
+  type CardMoved,
   type Conversation,
   type CreateRequestResponse,
   DEFAULT_ACCOUNT,
@@ -66,7 +69,8 @@ import {
 } from '@crowd-control/protocol';
 import { type AccountFolders, maskedEmail, withEmailsMasked } from './account-folders.ts';
 import { heldCallNote, heavyWorkInstructions } from './fleet/heavy-work-instructions.ts';
-import { heavyMatchOf, readHeavyWork } from './fleet/heavy-commands.ts';
+import { heavyMatchOf } from './fleet/heavy-commands.ts';
+import { readHeavyWork } from './project-config.ts';
 import { createHeavyWorkGate, type HeavyWorkGate } from './fleet/heavy-work-gate.ts';
 import { oneLine } from './observation/masked-text.ts';
 import {
@@ -161,6 +165,7 @@ export interface SessionManagerDependencies {
   accountFolders: AccountFolders;
   publishLive(frame: LiveFrame): void;
   readAttachment?(attachmentId: string): StoredAttachment | null;
+  flushLive(): void;
   newId(): string;
   now(): Date;
 }
@@ -369,6 +374,17 @@ export class SessionManager {
     }
   }
 
+  dismissWaiting(key: string): void {
+    const signature = waitingSignature(this.workspace, key);
+    if (signature === null) throw new NotFound(`waiting item ${key}`);
+    this.emit({ type: 'waiting.dismissed', payload: { key, signature } });
+  }
+
+  restoreWaiting(key: string): void {
+    if (this.workspace.dismissed[key] === undefined) throw new NotFound(`waiting item ${key}`);
+    this.emit({ type: 'waiting.restored', payload: { key } });
+  }
+
   projectPath(projectId: string): string {
     return this.requireProject(projectId).path;
   }
@@ -466,6 +482,18 @@ export class SessionManager {
     if (!this.isInLine(requestId)) throw new Refused('this request is not waiting in line');
     this.line = this.line.filter((delivery) => delivery.requestId !== requestId);
     this.emit({ type: 'request.state_changed', payload: { requestId, state: 'cancelled' } });
+  }
+
+  deliverablesOf(sessionIds: string[]): { sessionId: string; deliverables: Deliverable[] }[] {
+    return sessionIds.map((sessionId) => ({
+      sessionId,
+      deliverables: this.transcripts.get(sessionId)?.deliverables ?? [],
+    }));
+  }
+
+  recordCardMoved(moved: CardMoved): void {
+    this.requireProject(moved.projectId);
+    this.emit({ type: 'board.card_moved', payload: moved });
   }
 
   projectOfSession(sessionId: string): { id: string; path: string } | null {
@@ -1054,6 +1082,7 @@ export class SessionManager {
 
   private fromRuntime(sessionId: string, event: DomainEvent): void {
     if (this.shutDown) return;
+    this.dependencies.flushLive();
     const live = this.live.get(sessionId);
     if (event.type === 'session.state_changed') {
       if (live) live.reportsOwnState = true;

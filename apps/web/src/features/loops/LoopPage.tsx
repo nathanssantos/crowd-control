@@ -39,14 +39,24 @@ import { PresentationChoice } from '../flow/PresentationChoice.tsx';
 import { useFlowPresentation } from '../flow/useFlowPresentation.ts';
 import { ShellActionsContext } from '../shell/shellActions.ts';
 import { ConcludeLoopDialog } from './ConcludeLoopDialog.tsx';
-import { limitsSentence, loopQueryKey, LOOPS_REFRESH_MS, loopsPath } from './loopStatus.ts';
+import { LoopModeMenu } from './LoopModeMenu.tsx';
+import {
+  limitsSentence,
+  loopQueryKey,
+  LOOPS_REFRESH_MS,
+  loopsPath,
+  nameBesideTheKey,
+  openItemsOf,
+  STATES_CLOSED,
+} from './loopStatus.ts';
 import { LoopStatusChip } from './LoopStatusChip.tsx';
+import { PauseLoopDialog } from './PauseLoopDialog.tsx';
+import { ResumeLoopDialog } from './ResumeLoopDialog.tsx';
 import { type LoopActions, useLoopActions } from './useLoopActions.ts';
 
 const QUESTIONS_SHOWN_WHOLE = 2;
 const STATES_THAT_MOVE: readonly FlowNode['state'][] = ['running', 'waiting', 'ready'];
 const STATES_STILL_OPEN: readonly FlowNode['state'][] = ['ready', 'blocked', 'pending'];
-const STATES_CLOSED: readonly FlowNode['state'][] = ['done', 'skipped'];
 
 function itemLabel(node: FlowNode): string {
   const { itemNumber } = node.refs;
@@ -252,11 +262,12 @@ function LoopBody({ projectId, ledger, now }: LoopBodyProps) {
   const questions = openLoopQuestions(ledger);
   const ready = inOrder.filter((node) => node.state === 'ready');
   const firstThatMoves = inOrder.find((node) => STATES_THAT_MOVE.includes(node.state));
-  const openItems = flow.nodes.filter((node) => !STATES_CLOSED.includes(node.state)).length;
+  const openItems = openItemsOf(ledger);
+  const name = nameBesideTheKey(ledger);
   const view = useFlowPresentation();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [reveal, setReveal] = useState<FlowNodeToReveal | null>(null);
-  const [concluding, setConcluding] = useState(false);
+  const [asking, setAsking] = useState<'conclude' | 'pause' | 'resume' | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const revealCount = useRef(0);
   const selected = flow.nodes.find((node) => node.id === selectedId) ?? null;
@@ -264,6 +275,12 @@ function LoopBody({ projectId, ledger, now }: LoopBodyProps) {
   const stalledSince = status.since === null ? null : formatRelativeTime(status.since, now);
   const done = status.kind === 'done';
   const running = status.kind === 'running';
+  const paused = status.kind === 'waiting' || status.kind === 'paused';
+  const pausable = running || status.kind === 'stalled' || status.kind === 'other';
+  const modes = ledger.modes ?? [];
+  const closeDialog = () => {
+    setAsking(null);
+  };
   const report =
     ledger.reportUrl !== null && isExternalHref(ledger.reportUrl) ? ledger.reportUrl : null;
 
@@ -279,11 +296,16 @@ function LoopBody({ projectId, ledger, now }: LoopBodyProps) {
     <>
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
-          <Tooltip content={ledger.title}>
-            <h1 className="line-clamp-2 min-w-0 flex-1 basis-64 text-xl font-semibold tracking-title wrap-break-word">
-              {ledger.title}
-            </h1>
-          </Tooltip>
+          <div className="flex min-w-0 flex-1 basis-64 flex-col">
+            {name === null ? null : (
+              <p className="font-mono text-xs text-ink-muted">{ledger.scope}</p>
+            )}
+            <Tooltip content={ledger.title}>
+              <h1 className="line-clamp-2 text-xl font-semibold tracking-title wrap-break-word">
+                {name ?? ledger.scope}
+              </h1>
+            </Tooltip>
+          </div>
           <span className="flex flex-wrap items-center gap-2">
             {done || shell === null ? null : (
               <Button
@@ -298,6 +320,29 @@ function LoopBody({ projectId, ledger, now }: LoopBodyProps) {
               >
                 {messages.loops.drive}
               </Button>
+            )}
+            {paused ? (
+              <Button
+                size="sm"
+                onClick={() => {
+                  setAsking('resume');
+                }}
+              >
+                {messages.loops.resume}
+              </Button>
+            ) : pausable ? (
+              <Button
+                size="sm"
+                disabled={running}
+                onClick={() => {
+                  setAsking('pause');
+                }}
+              >
+                {messages.loops.pause}
+              </Button>
+            ) : null}
+            {done || modes.length === 0 ? null : (
+              <LoopModeMenu ledger={ledger} actions={actions} locked={running} />
             )}
             {done ? (
               <Button
@@ -316,7 +361,7 @@ function LoopBody({ projectId, ledger, now }: LoopBodyProps) {
                 size="sm"
                 disabled={running}
                 onClick={() => {
-                  setConcluding(true);
+                  setAsking('conclude');
                 }}
               >
                 {messages.loops.conclude}
@@ -326,7 +371,7 @@ function LoopBody({ projectId, ledger, now }: LoopBodyProps) {
         </div>
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-dense text-ink-muted">
           <LoopStatusChip loop={ledger} now={now} />
-          <Badge>{messages.loops.mode(ledger.mode)}</Badge>
+          {done || modes.length === 0 ? <Badge>{messages.loops.mode(ledger.mode)}</Badge> : null}
           <span>{limitsSentence(ledger.limits)}</span>
           {lastTick === null ? null : (
             <span className="tabular-nums">{messages.loops.lastTick(lastTick)}</span>
@@ -392,7 +437,6 @@ function LoopBody({ projectId, ledger, now }: LoopBodyProps) {
         <div className="flex flex-wrap items-center justify-end gap-2">
           {firstThatMoves === undefined ? null : (
             <Button
-              size="sm"
               variant="ghost"
               onClick={() => {
                 goTo(firstThatMoves);
@@ -441,16 +485,31 @@ function LoopBody({ projectId, ledger, now }: LoopBodyProps) {
           />
         )}
       </div>
-      {concluding ? (
+      {asking === 'pause' ? (
+        <PauseLoopDialog
+          projectId={projectId}
+          scope={ledger.scope}
+          title={ledger.title}
+          onClose={closeDialog}
+        />
+      ) : null}
+      {asking === 'resume' ? (
+        <ResumeLoopDialog
+          projectId={projectId}
+          scope={ledger.scope}
+          title={ledger.title}
+          itemsInProgress={flow.nodes.filter((node) => node.state === 'running').length}
+          onClose={closeDialog}
+        />
+      ) : null}
+      {asking === 'conclude' ? (
         <ConcludeLoopDialog
           projectId={projectId}
           scope={ledger.scope}
           title={ledger.title}
           openItems={openItems}
           running={running}
-          onClose={() => {
-            setConcluding(false);
-          }}
+          onClose={closeDialog}
         />
       ) : null}
     </>

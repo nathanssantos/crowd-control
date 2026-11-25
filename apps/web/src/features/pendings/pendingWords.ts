@@ -1,4 +1,7 @@
+import type { PanelWaiting } from '@crowd-control/core';
 import type { Pending } from '@crowd-control/protocol';
+import { accountLabel } from '../accounts/accountWords.ts';
+import { nameBesideTheKey } from '../loops/loopStatus.ts';
 import { messages } from '../../messages.ts';
 
 const words = messages.pendings;
@@ -10,6 +13,18 @@ export function pendingChip(pending: Pick<Pending, 'kind' | 'count'>): string {
 
 export function pendingReference(pending: Pick<Pending, 'kind' | 'source' | 'reference'>): string {
   return pending.kind === 'source_failed' ? words.sources[pending.source] : pending.reference;
+}
+
+export function panelWaitingTitle(waiting: PanelWaiting): string {
+  return waiting.kind === 'session_failed' ? waiting.title : accountLabel({ label: waiting.label });
+}
+
+export function pendingTitle(
+  pending: Pick<Pending, 'kind' | 'reference' | 'title'>,
+): string | null {
+  return pending.kind === 'loop_paused'
+    ? nameBesideTheKey({ scope: pending.reference, title: pending.title })
+    : pending.title;
 }
 
 export function pendingRequest(

@@ -113,6 +113,30 @@ describe('app shell', () => {
     expect(project).not.toHaveTextContent('não informado');
   });
 
+  it('the name of a project has its own line, whole, with the state and the background work below', () => {
+    renderShell([
+      ...shopStarted,
+      { type: 'session.state_changed', payload: { sessionId: 's1', state: 'working' } },
+      ...['t1', 't2'].map((taskId): DomainEvent => ({
+        type: 'background.started',
+        payload: {
+          sessionId: 's1',
+          taskId,
+          toolUseId: null,
+          description: 'gate',
+          taskType: null,
+        },
+      })),
+    ]);
+    const navigation = screen.getByRole('navigation', { name: 'Navegação' });
+    const name = within(navigation).getByText('Shop');
+    expect(name).not.toHaveClass('truncate');
+    expect(name.parentElement).toHaveTextContent(/^Shop$/);
+    expect(within(navigation).getByText('Trabalhando').parentElement).toHaveTextContent(
+      /^Trabalhando2 em segundo plano$/,
+    );
+  });
+
   it('the sidebar shows the engine asked for while the agent has not confirmed it', () => {
     renderShell([
       ...shopStarted,

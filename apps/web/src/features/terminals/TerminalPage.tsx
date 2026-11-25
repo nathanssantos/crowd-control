@@ -50,7 +50,7 @@ function TerminalConversation({ terminal }: { terminal: TerminalSession }) {
             }}
           />
         ) : (
-          <SkeletonRows label={words.loading} rows={6} className="w-full max-w-3xl self-start" />
+          <SkeletonRows label={words.loading} rows={6} className="w-full self-start" />
         )}
       </div>
     );
@@ -85,7 +85,7 @@ function TerminalView({ terminal }: { terminal: TerminalSession }) {
         <TerminalConversation terminal={terminal} />
       </div>
       <div className="flex shrink-0 flex-col gap-3 border-t border-line bg-surface px-4 py-3">
-        <div className="mx-auto flex max-h-80 w-full max-w-3xl flex-col gap-3 overflow-y-auto">
+        <div className="flex max-h-80 w-full flex-col gap-3 overflow-y-auto">
           {terminal.waiting === null ? null : (
             <section
               aria-label={waitKind(terminal.waiting)}

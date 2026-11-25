@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { HeavyCommand } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
-import { heavyMatchOf, matchesPattern, readHeavyWork } from './heavy-commands.ts';
+import { readHeavyWork } from '../project-config.ts';
+import { heavyMatchOf, matchesPattern } from './heavy-commands.ts';
 
 const declared: HeavyCommand[] = [
   { label: 'Gate', command: 'yarn ci', resources: [] },

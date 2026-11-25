@@ -68,6 +68,9 @@ export const loopLimitsSchema = z.object({
 });
 export type LoopLimits = z.infer<typeof loopLimitsSchema>;
 
+export const loopModeSchema = z.object({ name: z.string(), limits: loopLimitsSchema });
+export type LoopMode = z.infer<typeof loopModeSchema>;
+
 export const loopItemSchema = z.object({
   number: z.string(),
   title: z.string(),
@@ -80,6 +83,7 @@ export type LoopItem = z.infer<typeof loopItemSchema>;
 
 export const loopQuestionSchema = z.object({
   text: z.string(),
+  pauseNote: z.boolean().optional(),
   blocking: z.boolean(),
   askedAt: z.string().nullable(),
   answeredAt: z.string().nullable(),
@@ -127,6 +131,7 @@ export const loopLedgerSchema = z.object({
   schemaVersion: z.literal(LOOP_LEDGER_SCHEMA_VERSION),
   ...loopHeader,
   limits: loopLimitsSchema,
+  modes: z.array(loopModeSchema).optional(),
   startedAt: z.string().nullable(),
   endedAt: z.string().nullable(),
   items: z.array(loopItemSchema),
@@ -162,6 +167,21 @@ export type LoopClosing = z.infer<typeof loopClosingSchema>;
 
 export const setLoopStatusBodySchema = z.object({ status: loopClosingSchema });
 export type SetLoopStatusBody = z.infer<typeof setLoopStatusBodySchema>;
+
+export const MAX_LOOP_QUESTION_LENGTH = 300;
+
+export const pauseLoopBodySchema = z.object({
+  question: z
+    .string()
+    .trim()
+    .min(1)
+    .max(MAX_LOOP_QUESTION_LENGTH)
+    .regex(/^[^\r\n|]+$/),
+});
+export type PauseLoopBody = z.infer<typeof pauseLoopBodySchema>;
+
+export const setLoopModeBodySchema = z.object({ mode: z.string().regex(/^[\w-]{1,40}$/) });
+export type SetLoopModeBody = z.infer<typeof setLoopModeBodySchema>;
 
 export const loopResponseSchema = z.object({ ledger: loopLedgerSchema });
 export type LoopResponse = z.infer<typeof loopResponseSchema>;

@@ -1,0 +1,12 @@
+{
+  "project": "shop",
+  "tasks": {
+    "provider": "movable",
+    "write_secret": { "file": ".env.fixture", "key": "BOARD_TOKEN" },
+    "secret": { "file": ".env.fixture", "key": "BOARD_TOKEN" },
+    "statuses": ["backlog", "ready to start", "development", "review", "done"],
+    "final_statuses": ["done"],
+    "claim": { "path": ["ready to start", "development"] }
+  },
+  "time_tracking": { "provider": "movable" }
+}

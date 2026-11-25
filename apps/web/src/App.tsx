@@ -11,6 +11,7 @@ import {
   observationPage,
   setupPage,
   terminalPage,
+  workItemPage,
   workPage,
   worktreesPage,
 } from './pages.ts';
@@ -44,6 +45,7 @@ export function App({ client, store }: PanelServices) {
                 <Route path="terminals/:terminalId" element={<terminalPage.Host />} />
                 <Route path="observation" element={<observationPage.Host />} />
                 <Route path="work" element={<workPage.Host />} />
+                <Route path="projects/:projectId/work/:key" element={<workItemPage.Host />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Route>
             </Routes>

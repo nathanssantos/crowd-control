@@ -1,5 +1,5 @@
 import { terminalsOf } from '@crowd-control/core';
-import { cx, FOCUS_RING, TerminalIcon } from '@crowd-control/ui';
+import { cx, FOCUS_RING, TerminalIcon, TOUCH_TARGET } from '@crowd-control/ui';
 import { useMemo } from 'react';
 import { Link, NavLink } from 'react-router';
 import { messages } from '../../messages.ts';
@@ -11,7 +11,8 @@ const SHOWN_IN_THE_TREE = 3;
 
 const ITEM_CLASSES = cx(
   'flex min-h-8 items-center gap-2 rounded-md py-1 pr-2.5 pl-5 text-dense text-ink-muted',
-  'transition-colors duration-150 hover:bg-raised max-shell:min-h-11',
+  'transition-colors duration-150 hover:bg-raised',
+  TOUCH_TARGET,
   FOCUS_RING,
 );
 

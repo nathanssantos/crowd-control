@@ -28,15 +28,21 @@ if (!process.env.CROWD_CONTROL_E2E_PREPARED) {
   mkdirSync(join(projectClaude, 'loops'), { recursive: true });
   mkdirSync(E2E_PERSONAL_SKILLS, { recursive: true });
   writeFileSync(join(projectClaude, 'skills', 'deliver', 'SKILL.md'), DELIVER_SKILL);
-  for (const skill of ['workflow-loop', 'queue', 'setup-project']) {
+  for (const skill of ['workflow-loop', 'queue', 'setup-project', 'log-time']) {
     cpSync(join(DAEMON_FIXTURES, skill), join(projectClaude, 'skills', skill), { recursive: true });
   }
-  writeFileSync(join(projectClaude, 'projeto.json'), '{}');
+  for (const file of ['projeto.json', 'deliveries.json']) {
+    cpSync(join(DAEMON_FIXTURES, file), join(projectClaude, file));
+  }
+  writeFileSync(
+    join(E2E_PROJECTS, E2E_PROJECT_NAME, '.env.fixture'),
+    'BOARD_TOKEN=fixture-board-token\n',
+  );
   writeFileSync(
     join(E2E_PROJECTS, E2E_PROJECT_NAME, 'report.md'),
     '# Review report\n\nBoth reviewers read the change.\n',
   );
-  for (const scope of [E2E_LOOP_SCOPE, 'to-close', 'to-finish']) {
+  for (const scope of [E2E_LOOP_SCOPE, 'to-close', 'to-finish', 'to-steer']) {
     cpSync(
       join(DAEMON_FIXTURES, 'loops', `${scope}.md`),
       join(projectClaude, 'loops', `${scope}.md`),

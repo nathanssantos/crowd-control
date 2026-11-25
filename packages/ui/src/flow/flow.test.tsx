@@ -278,6 +278,17 @@ describe('words of a flow', () => {
     ]);
   });
 
+  it('what was skipped comes last, and only where there is a word for it', () => {
+    const skipped = { ...loop, nodes: [...loop.nodes, node('old', { state: 'skipped' })] };
+    expect(flowSummaryParts(flowSummary(skipped), words).join(' · ')).not.toContain('skipped');
+    expect(
+      flowSummaryParts(flowSummary(skipped), {
+        ...words,
+        counted: { ...words.counted, skipped: (count) => `${count} skipped` },
+      }).at(-1),
+    ).toBe('1 skipped');
+  });
+
   it('the summary line joins the parts, and an empty flow shows nothing', () => {
     const { container, rerender } = render(
       <FlowSummaryLine summary={flowSummary(loop)} words={words} />,
@@ -313,6 +324,20 @@ describe('flow as a list', () => {
       '# Screen',
       '# Orphan',
     ]);
+  });
+
+  it('a row can carry a note under its identity', () => {
+    render(
+      <FlowList
+        flow={loop}
+        layout={layout}
+        label="Items with notes"
+        words={words}
+        noteOf={(item) => (item.state === 'running' ? <span>ends soon</span> : null)}
+      />,
+    );
+    const list = screen.getByRole('list', { name: 'Items with notes' });
+    expect(within(list).getAllByText('ends soon')).toHaveLength(1);
   });
 
   it('each lane is named once, above its rows and outside of them', () => {

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ApiClient } from '../../api/client.ts';
 import { ApiError } from '../../api/errors.ts';
 import { createPanelStore } from '../../store/panelStore.ts';
+import { sizesOfControls } from '../../testing/controlSizes.ts';
 import { fakeClient } from '../../testing/fakeClient.ts';
 import { envelopes, shopStarted } from '../../testing/fixtures.ts';
 import { renderWithPanel } from '../../testing/renderWithPanel.tsx';
@@ -135,8 +136,11 @@ describe('loops of a project', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Loops de Shop' }),
     ).toBeInTheDocument();
-    const link = await screen.findByRole('link', { name: /epic-9 — Supplier form/ });
+    const link = await screen.findByRole('link', { name: /epic-9.*Supplier form/ });
     expect(screen.getAllByRole('link')).toHaveLength(1);
+    expect(within(link).getByText('epic-9')).toHaveClass('font-mono');
+    expect(within(link).getByText('Supplier form')).toBeVisible();
+    expect(link).not.toHaveTextContent('—');
     expect(link).toHaveAttribute('href', '/projects/p1/loops/epic-9');
     expect(link).toHaveTextContent('Rodando');
     expect(link).toHaveTextContent('modo performance');
@@ -238,7 +242,7 @@ describe('loops of a project', () => {
     expect(report).toHaveAttribute('href', 'https://example.test/reports/epic-9');
     expect(report).toHaveAttribute('target', '_blank');
     expect(report).toHaveAttribute('rel', 'noopener noreferrer');
-    const loop = screen.getByRole('link', { name: /epic-9 — Supplier form/ });
+    const loop = screen.getByRole('link', { name: /epic-9.*Supplier form/ });
     expect(loop.contains(report)).toBe(false);
   });
 
@@ -379,11 +383,18 @@ describe('closing a loop from the list', () => {
 });
 
 describe('one loop', () => {
+  it('a loop whose title is only its key shows the key once, as the title', async () => {
+    renderLoop({ loop: () => Promise.resolve(ledger({ title: 'epic-9' })) });
+    expect(await screen.findByRole('heading', { level: 1, name: 'epic-9' })).toBeVisible();
+    expect(screen.getAllByText('epic-9')).toHaveLength(1);
+  });
+
   it('opens with its title, state, mode, limits and last beat', async () => {
     renderLoop({ loop: () => Promise.resolve(ledger()) });
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'epic-9 — Supplier form' }),
+      await screen.findByRole('heading', { level: 1, name: 'Supplier form' }),
     ).toBeInTheDocument();
+    expect(screen.getByText('epic-9')).toHaveClass('font-mono');
     expect(screen.getByText('Pausado · espera você')).toBeVisible();
     expect(screen.getByText('modo performance')).toBeVisible();
     expect(screen.getByText('até 5 em desenvolvimento, 1 por frente, 5 revisores')).toBeVisible();
@@ -484,9 +495,11 @@ describe('one loop', () => {
 
   it('one button goes to the first item that runs or can start', async () => {
     const { user } = renderLoop({ loop: () => Promise.resolve(ledger()) });
-    await user.click(
-      await screen.findByRole('button', { name: 'Ir para o que roda ou pode começar' }),
-    );
+    const goToActive = await screen.findByRole('button', {
+      name: 'Ir para o que roda ou pode começar',
+    });
+    expect(sizesOfControls([goToActive])).toEqual(['md']);
+    await user.click(goToActive);
     expect(screen.getByRole('button', { name: '2 · API, rodando' })).toHaveFocus();
   });
 
@@ -628,7 +641,9 @@ describe('one loop', () => {
     const { user } = renderLoop({ loop });
     expect(await screen.findByText('The ledger script failed.')).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Tentar de novo' }));
-    expect(await screen.findByRole('heading', { level: 1, name: /epic-9/ })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Supplier form' }),
+    ).toBeInTheDocument();
   });
 });
 
@@ -726,6 +741,133 @@ describe('changing an item of a loop', () => {
     await user.click(screen.getByRole('button', { name: '3 · Screen, pode começar' }));
     expect(screen.getByRole('button', { name: 'Marcar como concluído' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Descartar item' })).toBeDisabled();
+  });
+});
+
+describe('pausing, resuming and changing the mode of a loop', () => {
+  const modes: LoopLedger['modes'] = [
+    { name: 'economic', limits: { devTotal: 1, devPerLane: 1, reviewers: 3 } },
+    { name: 'balanced', limits: { devTotal: 5, devPerLane: 1, reviewers: 5 } },
+  ];
+  const stalled = () => ledger({ status: 'RUNNING', lastTick: ago(90), modes, mode: 'balanced' });
+
+  it('a stalled loop is paused with the question that waits, in one line the skill accepts', async () => {
+    const pauseLoop = vi.fn<ApiClient['pauseLoop']>().mockResolvedValue(ledger());
+    const { user } = renderLoop({ loop: () => Promise.resolve(stalled()), pauseLoop });
+    await user.click(await screen.findByRole('button', { name: 'Pausar o loop' }));
+    const dialog = screen.getByRole('dialog', { name: 'Pausar o loop' });
+    const confirm = within(dialog).getByRole('button', { name: 'Pausar o loop' });
+    expect(confirm).toBeDisabled();
+    const field = within(dialog).getByRole('textbox', { name: 'O que o loop espera?' });
+    await user.type(field, 'Qual centro? | urgente{Enter}hoje');
+    expect(field).toHaveValue('Qual centro?   urgente hoje');
+    await user.click(confirm);
+    expect(pauseLoop).toHaveBeenCalledWith('p1', 'epic-9', 'Qual centro?   urgente hoje');
+    expect(await screen.findByRole('button', { name: 'Retomar o loop' })).toBeVisible();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('a blank question pauses nothing', async () => {
+    const { user } = renderLoop({ loop: () => Promise.resolve(stalled()) });
+    await user.click(await screen.findByRole('button', { name: 'Pausar o loop' }));
+    const dialog = screen.getByRole('dialog', { name: 'Pausar o loop' });
+    await user.type(within(dialog).getByRole('textbox'), '   ');
+    expect(within(dialog).getByRole('button', { name: 'Pausar o loop' })).toBeDisabled();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('resuming says that no agent starts by itself and what an item in progress means', async () => {
+    const resumeLoop = vi
+      .fn<ApiClient['resumeLoop']>()
+      .mockResolvedValue(ledger({ status: 'RUNNING', lastTick: ago(0) }));
+    const { user, actions } = renderLoop({ loop: () => Promise.resolve(ledger()), resumeLoop });
+    await user.click(await screen.findByRole('button', { name: 'Retomar o loop' }));
+    const dialog = screen.getByRole('dialog', { name: 'Retomar o loop' });
+    expect(dialog).toHaveTextContent('Nenhum agente começa sozinho.');
+    expect(dialog).toHaveTextContent('Há 1 item em curso.');
+    expect(within(dialog).getByRole('button', { name: 'Cancelar' })).toHaveFocus();
+    await user.click(within(dialog).getByRole('button', { name: 'Só retomar' }));
+    expect(resumeLoop).toHaveBeenCalledWith('p1', 'epic-9');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(actions.openRequestDialog).not.toHaveBeenCalled();
+  });
+
+  it('resuming may go on to a request for an agent, written and not sent', async () => {
+    const { user, actions } = renderLoop({
+      loop: () => Promise.resolve(ledger()),
+      resumeLoop: () => Promise.resolve(ledger({ status: 'RUNNING', lastTick: ago(0) })),
+    });
+    await user.click(await screen.findByRole('button', { name: 'Retomar o loop' }));
+    await user.click(screen.getByRole('button', { name: 'Retomar e pedir ao agente' }));
+    await waitFor(() => {
+      expect(actions.openRequestDialog).toHaveBeenCalledWith({
+        projectId: 'p1',
+        text: '/workflow-loop resume o loop epic-9',
+        inNewSession: true,
+      });
+    });
+  });
+
+  it('a resume the service refuses says why, keeps the dialog and opens no request', async () => {
+    const { user, actions } = renderLoop({
+      loop: () => Promise.resolve(ledger()),
+      resumeLoop: () => Promise.reject(new ApiError(400, 'refused', 'This loop is running now.')),
+    });
+    await user.click(await screen.findByRole('button', { name: 'Retomar o loop' }));
+    await user.click(screen.getByRole('button', { name: 'Retomar e pedir ao agente' }));
+    expect(await screen.findByText('This loop is running now.')).toBeVisible();
+    expect(actions.openRequestDialog).not.toHaveBeenCalled();
+  });
+
+  it('the mode changes to another of the skill, each with what it allows', async () => {
+    const setLoopMode = vi
+      .fn<ApiClient['setLoopMode']>()
+      .mockResolvedValue({ ...stalled(), mode: 'economic' });
+    const { user } = renderLoop({ loop: () => Promise.resolve(stalled()), setLoopMode });
+    await user.click(await screen.findByRole('button', { name: 'Modo · equilibrado' }));
+    const economic = screen.getByRole('menuitemradio', { name: /econômico/ });
+    expect(economic).toHaveTextContent('até 1 em desenvolvimento, 1 por frente, 3 revisores');
+    expect(screen.getByRole('menuitemradio', { name: /equilibrado/ })).toBeChecked();
+    await user.click(economic);
+    expect(setLoopMode).toHaveBeenCalledWith('p1', 'epic-9', 'economic');
+    expect(await screen.findByRole('button', { name: 'Modo · econômico' })).toBeVisible();
+  });
+
+  it('choosing the mode it already has changes nothing', async () => {
+    const setLoopMode = vi.fn<ApiClient['setLoopMode']>();
+    const { user } = renderLoop({ loop: () => Promise.resolve(stalled()), setLoopMode });
+    await user.click(await screen.findByRole('button', { name: 'Modo · equilibrado' }));
+    await user.click(screen.getByRole('menuitemradio', { name: /equilibrado/ }));
+    expect(setLoopMode).not.toHaveBeenCalled();
+  });
+
+  it('a skill that does not list its modes shows the mode without offering another', async () => {
+    renderLoop({ loop: () => Promise.resolve(ledger()) });
+    expect(await screen.findByText('modo performance')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'modo performance' })).toBeNull();
+  });
+
+  it('a loop that runs right now can be neither paused nor given another mode', async () => {
+    renderLoop({
+      loop: () =>
+        Promise.resolve(ledger({ status: 'RUNNING', lastTick: ago(1), modes, mode: 'balanced' })),
+    });
+    expect(await screen.findByRole('button', { name: 'Pausar o loop' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Modo · equilibrado' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Retomar o loop' })).toBeNull();
+  });
+
+  it.each([
+    ['done', 'DONE'],
+    ['planned', 'PLANEJADO'],
+  ])('a loop that is %s is neither paused nor resumed', async (_kind, status) => {
+    renderLoop({ loop: () => Promise.resolve(ledger({ status, modes })) });
+    await screen.findByRole('heading', { level: 1 });
+    expect(screen.queryByRole('button', { name: 'Pausar o loop' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Retomar o loop' })).toBeNull();
   });
 });
 

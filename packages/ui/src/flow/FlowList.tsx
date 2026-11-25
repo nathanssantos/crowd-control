@@ -2,7 +2,8 @@ import type { FlowLayout } from '@crowd-control/core';
 import type { Flow, FlowNode } from '@crowd-control/protocol';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { cx } from '../cx.ts';
-import { FOCUS_RING, TOUCH_TARGET } from '../focusRing.ts';
+import { TOUCH_TARGET } from '../controlSize.ts';
+import { FOCUS_RING } from '../focusRing.ts';
 import { inReadingOrder } from './flowGeometry.ts';
 import type { FlowNodeToReveal } from './FlowGraph.tsx';
 import { FLOW_NODE_ATTRIBUTE } from './FlowNodeCard.tsx';
@@ -21,6 +22,7 @@ export interface FlowListProps {
   nodeLabel?: (node: FlowNode) => string;
   laneLabel?: (lane: string | null) => string | null;
   identityOf?: (node: FlowNode) => ReactNode;
+  noteOf?: (node: FlowNode) => ReactNode;
   reveal?: FlowNodeToReveal | null;
   className?: string;
 }
@@ -36,6 +38,7 @@ export function FlowList({
   nodeLabel = (node) => node.label,
   laneLabel = () => null,
   identityOf = () => null,
+  noteOf = () => null,
   reveal = null,
   className,
 }: FlowListProps) {
@@ -124,6 +127,7 @@ export function FlowList({
                     ) : null}
                   </span>
                   {identityOf(node)}
+                  {noteOf(node)}
                   {node.detail === null ? null : (
                     <span className="text-dense wrap-break-word text-ink-muted">{node.detail}</span>
                   )}

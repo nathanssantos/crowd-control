@@ -46,6 +46,9 @@ export interface LoopReader {
     state: LoopItemState,
   ) => Promise<LoopLedger>;
   setStatus: (projectPath: string, scope: string, status: LoopClosing) => Promise<LoopLedger>;
+  pause: (projectPath: string, scope: string, question: string) => Promise<LoopLedger>;
+  resume: (projectPath: string, scope: string) => Promise<LoopLedger>;
+  setMode: (projectPath: string, scope: string, mode: string) => Promise<LoopLedger>;
 }
 
 export function loopReaderOptions(
@@ -114,6 +117,18 @@ export function createLoopReader(options: LoopReaderOptions): LoopReader {
 
     setStatus(projectPath, scope, status) {
       return changed(projectPath, scope, ['status', scope, LEDGER_STATUS[status]], options.now());
+    },
+
+    pause(projectPath, scope, question) {
+      return changed(projectPath, scope, ['pause', scope, question], options.now());
+    },
+
+    resume(projectPath, scope) {
+      return changed(projectPath, scope, ['resume', scope], options.now());
+    },
+
+    setMode(projectPath, scope, mode) {
+      return changed(projectPath, scope, ['mode', scope, mode], options.now());
     },
 
     async list(projectPath) {

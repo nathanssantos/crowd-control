@@ -14,6 +14,14 @@ function idsOfSession(store: ReturnType<typeof createPanelStore>): string[] {
   return store.getState().sessionFeeds.s1?.transcript.items.map((item) => item.id) ?? [];
 }
 
+function eventsInto(store: ReturnType<typeof createPanelStore>) {
+  let nextId = 1;
+  return (...events: DomainEvent[]) => {
+    for (const event of envelopes(events, nextId)) store.getState().applyEvent(event);
+    nextId += events.length;
+  };
+}
+
 describe('panel store', () => {
   it('a live event that arrives while the history loads is applied after it', () => {
     const store = createPanelStore();
@@ -129,6 +137,138 @@ describe('panel store', () => {
     store.getState().applyEvent(turnEnd);
     expect(Object.keys(store.getState().activity)).toEqual(['s2']);
     expect(Object.values(store.getState().liveText)).toEqual(['b']);
+  });
+
+  describe('live text that arrives after the final message it belongs to', () => {
+    const main = { sessionId: 's1', agentToolUseId: null, kind: 'text' } as const;
+    const helper = { sessionId: 's1', agentToolUseId: 't1', kind: 'text' } as const;
+
+    function workingStore() {
+      const store = createPanelStore();
+      const working: DomainEvent = {
+        type: 'session.state_changed',
+        payload: { sessionId: 's1', state: 'working' },
+      };
+      const apply = eventsInto(store);
+      apply(...shopStarted, working);
+      return {
+        store,
+        apply,
+        says: (text: string, from: typeof main | typeof helper = main) => {
+          store.getState().applyLive({ live: 'text', ...from, text }, 0);
+        },
+        finalMessage: (text: string, from: typeof main | typeof helper = main) => {
+          apply({ type: 'message.assistant', payload: { ...from, messageId: text, text } });
+        },
+        drafts: () => Object.values(store.getState().liveText),
+      };
+    }
+
+    function turnEnd(sessionId: string): DomainEvent {
+      return {
+        type: 'turn.finished',
+        payload: {
+          sessionId,
+          outcome: 'success',
+          isError: false,
+          result: '',
+          costUsd: 0,
+          durationMs: 0,
+          turns: 1,
+          inputTokens: 0,
+          outputTokens: 0,
+        },
+      };
+    }
+
+    it('the tail of the message starts no new draft', () => {
+      const { says, finalMessage, drafts } = workingStore();
+      says('The review ');
+      finalMessage('The review is done.');
+      says('is done.');
+      expect(drafts()).toEqual([]);
+    });
+
+    it('a short message that arrives whole after its final event starts no new draft', () => {
+      const { says, finalMessage, drafts } = workingStore();
+      finalMessage('Done.');
+      says('Done.');
+      expect(drafts()).toEqual([]);
+    });
+
+    it('a tail that also carries the beginning of the next message keeps only the beginning', () => {
+      const { says, finalMessage, drafts } = workingStore();
+      says('The review ');
+      finalMessage('The review is done.');
+      says('is done.Now the gate');
+      says(' runs.');
+      expect(drafts()).toEqual(['Now the gate runs.']);
+    });
+
+    it('two messages that finish before any of their text arrives leave no draft', () => {
+      const { says, finalMessage, drafts } = workingStore();
+      says('The review ');
+      finalMessage('The review is done.');
+      finalMessage('Now the gate runs.');
+      says('is done.Now the gate runs.');
+      expect(drafts()).toEqual([]);
+    });
+
+    it('the next message is written as it comes', () => {
+      const { says, finalMessage, drafts } = workingStore();
+      says('The review is done.');
+      finalMessage('The review is done.');
+      says('The review');
+      expect(drafts()).toEqual(['The review']);
+    });
+
+    it('a message seen from the middle still knows its own tail', () => {
+      const { says, finalMessage, drafts } = workingStore();
+      says('review is ');
+      finalMessage('The review is done.');
+      says('done.');
+      expect(drafts()).toEqual([]);
+    });
+
+    it('the tail of a subagent says nothing about the text of the main agent', () => {
+      const { says, finalMessage, drafts } = workingStore();
+      finalMessage('Done.', helper);
+      says('Done.');
+      expect(drafts()).toEqual(['Done.']);
+    });
+
+    it('a draft whose final message never came leaves when the turn ends, and does not come back', () => {
+      const { apply, says, drafts } = workingStore();
+      says('Half a tho');
+      apply(turnEnd('s1'));
+      expect(drafts()).toEqual([]);
+      apply({ type: 'session.state_changed', payload: { sessionId: 's1', state: 'idle' } });
+      says('ught');
+      expect(drafts()).toEqual([]);
+    });
+
+    it('a session that stops while it writes leaves no draft', () => {
+      const { apply, says, drafts } = workingStore();
+      says('Half a tho');
+      apply({ type: 'session.state_changed', payload: { sessionId: 's1', state: 'stopped' } });
+      expect(drafts()).toEqual([]);
+    });
+
+    it('an agent that waits for an answer may still be writing', () => {
+      const { apply, says, drafts } = workingStore();
+      apply({ type: 'session.state_changed', payload: { sessionId: 's1', state: 'waiting' } });
+      says('Meanwhile');
+      expect(drafts()).toEqual(['Meanwhile']);
+    });
+
+    it('the next turn writes again', () => {
+      const { apply, says, drafts } = workingStore();
+      apply(turnEnd('s1'));
+      apply({ type: 'session.state_changed', payload: { sessionId: 's1', state: 'idle' } });
+      apply({ type: 'session.state_changed', payload: { sessionId: 's1', state: 'working' } });
+      says('Back to it');
+      expect(drafts()).toEqual(['Back to it']);
+    });
   });
 
   it('the latest activity replaces the one before, and idle clears it', () => {

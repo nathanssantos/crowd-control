@@ -1,7 +1,10 @@
 import type {
+  BoardBlock,
+  ColumnClosedReason,
   EngineProfileName,
   FlowNodeState,
   LoadedInstruction,
+  MoveRefusal,
   PermissionMode,
   RequestState,
   SessionState,
@@ -82,6 +85,53 @@ const PIPELINE_WORDS: Partial<Record<string, string>> = {
   failure: 'pipeline falhou',
   running: 'pipeline rodando',
   pending: 'pipeline na fila',
+};
+
+const COLUMN_CLOSED_WORDS: Record<ColumnClosedReason, string> = {
+  final_status: 'Estado final: o painel não move para cá.',
+  past_the_last_of_ours: 'Depois do último estado que é nosso.',
+};
+
+const BOARD_BLOCK_WORDS: Record<BoardBlock, string> = {
+  provider_cannot_move: 'A skill deste projeto ainda não sabe mover card neste board.',
+  no_write_secret: 'Falta, nesta máquina, a chave de escrita do board.',
+  board_not_configured: 'O projeto não declara um board.',
+};
+
+const MOVE_REFUSAL_WORDS: Record<MoveRefusal, string> = {
+  ...COLUMN_CLOSED_WORDS,
+  ...BOARD_BLOCK_WORDS,
+  outside_the_claim_path: 'Neste board a skill sabe só assumir um card, e este passo não é esse.',
+  unknown_column: 'O board não tem essa coluna.',
+  already_there: 'O card já está nessa coluna.',
+  moved_meanwhile: 'O card mudou de coluna no board enquanto isso.',
+  said_by_the_skill: 'A skill recusou.',
+};
+
+const DELIVERY_STAGE_WORDS: Partial<Record<string, string>> = {
+  review_draft: 'Rascunho',
+  awaiting_approval: 'Espera aprovação',
+  approved: 'Aprovada',
+  merged: 'Mesclada',
+  in_staging: 'Em homologação',
+  in_production: 'Em produção',
+  closed: 'Fechada sem mesclar',
+};
+
+const DELIVERY_ACTION_WORDS: Partial<Record<string, string>> = {
+  merge: 'mesclar',
+  needs_reviewer: 'pedir revisor',
+  nag: 'cobrar a revisão',
+  pipeline_red: 'consertar o pipeline',
+  validate_staging: 'validar em homologação',
+  card_ahead_of_code: 'o card está à frente do código',
+  log_hours: 'lançar horas',
+};
+
+const LOOP_MODE_WORDS: Partial<Record<string, string>> = {
+  economic: 'econômico',
+  balanced: 'equilibrado',
+  performance: 'performance',
 };
 
 function plural(count: number, one: string, many: string): string {
@@ -226,6 +276,8 @@ export const messages = {
       blocked: (count: number) => plural(count, 'bloqueado', 'bloqueados'),
       failed: (count: number) => (count === 1 ? '1 falhou' : `${count} falharam`),
     },
+    interrupted: 'Interrompido',
+    interruptedCount: (count: number) => plural(count, 'interrompido', 'interrompidos'),
     presentation: 'Apresentação',
     graph: 'Grafo',
     list: 'Lista',
@@ -265,14 +317,35 @@ export const messages = {
         `${counts.inProgress} em curso`,
         plural(counts.blocked, 'bloqueado', 'bloqueados'),
       ].join(' · '),
-    mode: (mode: string) => `modo ${mode}`,
+    mode: (mode: string) => `modo ${LOOP_MODE_WORDS[mode] ?? mode}`,
+    modeName: (mode: string) => LOOP_MODE_WORDS[mode] ?? mode,
+    modeControl: (mode: string) => `Modo · ${LOOP_MODE_WORDS[mode] ?? mode}`,
+    changeMode: 'Trocar o modo',
+    pause: 'Pausar o loop',
+    pauseQuestion: 'O que o loop espera?',
+    pauseHint:
+      'A skill grava como pergunta aberta, que bloqueia o loop. Uma linha, sem barra vertical.',
+    pauseDescription: 'O registro fica pausado até alguém retomar.',
+    pausing: 'Pausando…',
+    resume: 'Retomar o loop',
+    resumeDescription:
+      'O registro volta a rodando, com a batida de agora. Nenhum agente começa sozinho.',
+    resumeItemsInProgress: (count: number) =>
+      count === 1
+        ? 'Há 1 item em curso. A skill só deixa outro agente assumir depois de alguns minutos sem batida.'
+        : `Há ${count} itens em curso. A skill só deixa outro agente assumir depois de alguns minutos sem batida.`,
+    resumeOnly: 'Só retomar',
+    resumeAndAsk: 'Retomar e pedir ao agente',
+    resuming: 'Retomando…',
     finished: {
       kind: 'Loop concluído',
       cardName: (title: string) => `Loop concluído: ${title}`,
       done: (count: number) => plural(count, 'item concluído', 'itens concluídos'),
       dropped: (count: number) => plural(count, 'descartado', 'descartados'),
-      endedAt: (when: string) => `fechado em ${when}`,
+      open: (count: number) => `${count} em aberto`,
+      took: (duration: string) => `levou ${duration}`,
       openReport: 'Abrir o relatório',
+      noReport: 'Relatório ainda não publicado',
       seeLoop: 'Ver o loop',
     },
     updated: (when: string) => `atualizado ${when}`,
@@ -318,6 +391,8 @@ export const messages = {
     runningHint: 'O loop está rodando agora. Peça ao agente que o conduz.',
     changeFailed: 'O registro do loop não mudou.',
     conclude: 'Concluir o loop',
+    concludeNamed: (scope: string) => `Concluir o loop: ${scope}`,
+    readingItems: 'Lendo os itens do loop…',
     concludeQuestion: (title: string) => `Dar ${title} como concluído?`,
     concludeOpenItems: (count: number) =>
       count === 1
@@ -454,7 +529,16 @@ export const messages = {
     sources: { code: 'revisões', tasks: 'tarefas', loops: 'loops' },
     openAtSource: 'Abrir na origem',
     openLoop: 'Abrir o loop',
-    ask: (reference: string) => `Pedir a um agente: ${reference}`,
+    ask: 'Pedir a um agente',
+    askAbout: (reference: string) => `Pedir a um agente: ${reference}`,
+    resolve: 'Dar como resolvida',
+    resolveNamed: (reference: string) => `Dar como resolvida: ${reference}`,
+    resolveHint: 'Sai da lista. Volta sozinha se mudar.',
+    resolveFailed: 'Não deu para dar como resolvida.',
+    resolvedCount: (count: number) => plural(count, 'resolvida', 'resolvidas'),
+    restore: 'Trazer de volta',
+    restoreNamed: (reference: string) => `Trazer de volta: ${reference}`,
+    restoreFailed: 'Não deu para trazer de volta.',
     stale: 'da última leitura',
     checkAgain: 'Conferir de novo',
     checkNow: 'Conferir as fontes agora',
@@ -536,11 +620,136 @@ export const messages = {
     draft: 'Rascunho',
     youReview: 'Você revisa',
     pipelines: PIPELINE_WORDS,
-    ask: (key: string) => `Pedir a um agente: ${key}`,
+    askAction: 'Pedir a um agente',
     requestText: (key: string, title: string, url: string | null) =>
       url === null ? `${key} — ${title}` : `${key} — ${title}\n${url}`,
     homeCount: (project: string, count: number) => `${project}: ${plural(count, 'card', 'cards')}`,
     homeLabel: 'Tarefas',
+  },
+
+  board: {
+    moveTo: 'Mover para…',
+    details: 'Ver detalhes',
+    menu: (key: string) => `Opções de ${key}`,
+    action: (label: string, key: string) => `${label}: ${key}`,
+    card: (key: string, title: string) => `${key}, ${title}`,
+    nowhereToGo: 'Deste estado a skill não move o card.',
+    closed: COLUMN_CLOSED_WORDS,
+    blockedBy: BOARD_BLOCK_WORDS,
+    claimOnly: (from: string, to: string) =>
+      `Neste board a skill sabe só assumir um card: de ${from} para ${to}.`,
+    rulesFailed: 'Não deu para ler as regras do board. Por isso, mover está desligado.',
+    moved: (key: string, status: string) => `${key} está em "${status}" no board.`,
+    drag: {
+      pickedUp: (card: string) => `Você pegou o card ${card}.`,
+      over: (card: string, column: string) => `Solte para mover ${card} para ${column}.`,
+      notHere: (card: string, column: string) => `${card} não pode ir para ${column}.`,
+      dropped: (card: string, column: string) =>
+        `Confirme na janela para mover ${card} para ${column}.`,
+      cancelled: (card: string) => `${card} ficou onde estava.`,
+    },
+    actionsProblem: {
+      title: (file: string) => `O arquivo ${file} tem algo que o painel não entendeu.`,
+      not_readable: (detail: string) => `Não deu para ler o arquivo: ${detail}`,
+      invalid_action: (position: number, detail: string) => `Ação ${position}: ${detail}`,
+      unknown_icon: (position: number, icon: string) =>
+        `Ação ${position}: o ícone "${icon}" não existe. Ficou o ícone padrão.`,
+      too_many_actions: (limit: number, written: string) =>
+        `O arquivo tem ${written} ações. O painel mostra as ${limit} primeiras.`,
+    },
+  },
+
+  moveCard: {
+    title: (key: string) => `Mover ${key}`,
+    current: 'Está em',
+    destination: 'Mover para',
+    whatHappens: (key: string, from: string, to: string) =>
+      `${key} sai de "${from}" e vai para "${to}".`,
+    outward: 'A mudança é escrita no board na hora. Quem usa o board vê.',
+    assigns: 'A skill também põe o card no seu nome, se ele estiver sem responsável.',
+    checking: 'Conferindo com a skill…',
+    confirmed: 'A skill conferiu: este passo existe.',
+    willCheck: 'A skill confere o passo na hora de mover.',
+    checkFailed: 'Não deu para conferir com a skill.',
+    cancel: 'Cancelar',
+    confirm: (to: string) => `Mover para ${to}`,
+    moving: 'Movendo…',
+    failed: 'O card não se moveu.',
+    stopped: (status: string) => `O card parou em "${status}", antes do destino.`,
+    stoppedUnknown:
+      'O card parou antes do destino, e o board não respondeu em que estado ele está.',
+    steps: (steps: string) => `Passos dados: ${steps}.`,
+    needsFields: (fields: string) => `Campos que faltam no card: ${fields}.`,
+    refusals: MOVE_REFUSAL_WORDS,
+    movedMeanwhile: (status: string) => `No board, este card já está em "${status}".`,
+  },
+
+  workItem: {
+    back: 'Todas as tarefas',
+    loading: 'Lendo o card…',
+    loadFailed: 'Não deu para ler o card.',
+    notFound: 'O board não respondeu por este card, e a última coleta não o tem.',
+    openAtSource: 'Abrir no board',
+    notLive: (when: string) =>
+      `O board não respondeu agora. Isto é o que a última coleta, ${when}, trouxe.`,
+    readAt: (when: string) => `lido no board ${when}`,
+    readAgain: 'Ler de novo',
+    reading: 'Lendo…',
+    owner: (name: string) => `com ${name}`,
+    description: 'Descrição',
+    noDescription: 'O card não tem descrição.',
+    family: 'Pai e filhos',
+    parent: 'Pai',
+    children: 'Filhos',
+    noFamily: 'Este card não tem pai nem filhos.',
+    code: 'Branch e revisão',
+    noCode: 'Nenhuma revisão liga a este card.',
+    inRegistry: (review: string) => `Entrega registrada na revisão #${review}`,
+    branch: (name: string) => `branch ${name}`,
+    sessions: 'Sessões que citam este card',
+    noSessions: 'Nenhum pedido citou este card ainda.',
+    lastRequest: (when: string) => `último pedido ${when}`,
+    requestCount: (count: number) => plural(count, 'pedido', 'pedidos'),
+    hours: 'Horas lançadas',
+    hoursTotal: (hours: string) => `${hours} h no total`,
+    hoursEntry: (hours: string) => `${hours} h`,
+    hoursLoading: 'Lendo as horas…',
+    hoursFailed: 'Não deu para ler as horas lançadas.',
+    hoursUnavailable: 'Este projeto não lê horas lançadas para este card.',
+    noHours: 'Nenhuma hora lançada.',
+    hoursInRegistry: 'No registro de entregas',
+    deliverables: 'Entregáveis',
+    noDeliverables: 'Nenhuma sessão deste card entregou algo ainda.',
+  },
+
+  deliveries: {
+    title: (project: string) => `Entregas em voo de ${project}`,
+    measure: (project: string) => `Medir entregas de ${project}`,
+    measuring: 'Medindo na hospedagem de código…',
+    measured: (when: string) => `medido ${when}`,
+    whatItDoes:
+      'Medir lê cada revisão na hospedagem de código, busca as branches com git fetch e atualiza o registro local de entregas. Nada é escrito fora da máquina.',
+    never: 'Ainda não medi as entregas deste projeto.',
+    none: 'Nenhuma entrega em voo.',
+    untitled: 'Revisão sem título lido',
+    loadFailed: 'Não deu para ler as entregas.',
+    measureFailed: 'A medição falhou.',
+    stages: DELIVERY_STAGE_WORDS,
+    missing: (what: string) => `Falta: ${what}`,
+    turnOf: (who: string) => `vez de ${who}`,
+    myTurn: 'sua vez',
+    hours: (hours: string) => `${hours} h lançadas`,
+    card: (key: string) => `card ${key}`,
+    actions: {
+      update_base: (behind: number | null) =>
+        behind === null
+          ? 'atualizar com a base'
+          : `atualizar com a base (${plural(behind, 'commit', 'commits')} atrás)`,
+      move_card: (to: string | null) =>
+        to === null ? 'mover o card' : `mover o card para "${to}"`,
+      others: DELIVERY_ACTION_WORDS,
+    },
+    problem: (what: string) => `A medição desta entrega falhou: ${what}`,
   },
 
   skills: {
@@ -614,9 +823,9 @@ export const messages = {
     effortHints: {
       low: 'Consulta e ajuste pequeno',
       medium: 'Tarefa simples',
-      high: 'Trabalho comum',
-      xhigh: 'Tarefa complexa',
-      max: 'O problema difícil',
+      high: 'Tarefa complexa',
+      xhigh: 'Trabalho longo e difícil',
+      max: 'O problema mais difícil',
     },
     button: 'Motor',
     buttonName: (model: string, effort: string) => `Motor: ${model} · ${effort}`,
@@ -664,11 +873,13 @@ export const messages = {
     compactingBanner: 'Compactando o contexto. O agente fica parado enquanto isso.',
     requesting: 'Chamando o modelo…',
     thinking: 'Pensando…',
-    thinkingTokens: (tokens: string) => `Pensando… ${tokens} tokens`,
-    tool: (name: string, seconds: number) => `Rodando ${name} há ${seconds} s`,
+    thinkingTokens: (tokens: string) => `${tokens} tokens`,
+    toolSince: (name: string) => `Rodando ${name} há`,
     toolName: (name: string) => `Rodando ${name}`,
-    retry: (status: number | null, seconds: number, attempt: number, maxRetries: number) =>
-      `A chamada falhou${status === null ? '' : ` (erro ${status})`}. Tentando de novo em ${seconds} s, tentativa ${attempt} de ${maxRetries}`,
+    retry: (status: number | null) =>
+      `A chamada falhou${status === null ? '' : ` (erro ${status})`}. Tentando de novo em`,
+    retryFigures: (seconds: number, attempt: number, maxRetries: number) =>
+      `${seconds} s, tentativa ${attempt} de ${maxRetries}`,
     hook: (name: string, event: string) => `Rodando o hook ${name} (${event})…`,
     toolSeconds: (seconds: number) => `${seconds} s`,
   },
@@ -798,6 +1009,7 @@ export const messages = {
     conversation: 'Conversa',
     emptyConversation: 'A conversa aparece aqui quando o agente começar.',
     permissionMode: 'Modo de permissão',
+    permissionModeInside: 'Modo',
     permissionModeFailed: 'Não deu para trocar o modo.',
     appliesAtNextStep: 'Vale a partir do próximo passo do agente.',
     interrupt: 'Interromper',
@@ -880,6 +1092,21 @@ export const messages = {
     details: 'Detalhes',
   },
 
+  timings: {
+    usual: (duration: string) => `costuma levar ${duration}`,
+    endsAt: (clock: string) => `previsto para ${clock}`,
+    over: (duration: string) => `passou do costume (${duration})`,
+    unmeasured: 'sem tempo medido ainda',
+    agent: (clock: string) => `Previsão do agente: ${clock}`,
+    agentOver: (clock: string) => `passou da previsão do agente (${clock})`,
+    stage: (clock: string) => `Previsão desta etapa: ${clock}`,
+    stageOver: 'Previsão desta etapa: passou do previsto',
+    measuredOf: (measured: number, total: number) => `(${measured} de ${total} com tempo medido)`,
+    title: 'Tempos medidos nesta máquina',
+    range: (shortest: string, longest: string) => `de ${shortest} a ${longest}`,
+    runs: (count: number) => plural(count, 'rodada', 'rodadas'),
+  },
+
   steps: {
     emptyTitle: 'Nenhum passo ainda',
     emptyDescription: 'Os passos aparecem quando o agente planeja o trabalho em lista.',
@@ -912,14 +1139,21 @@ export const messages = {
     emptyTitle: 'Nenhum entregável ainda',
     emptyDescription: 'O que o agente fez para você abrir aparece aqui: página, revisão, arquivo.',
     kinds: {
-      page: 'Página publicada',
+      page: 'Página',
       review: 'Revisão',
       document: 'Documento',
       file: 'Arquivo',
     },
+    updatedKinds: {
+      page: 'Página atualizada',
+      review: 'Revisão atualizada',
+      document: 'Documento atualizado',
+      file: 'Arquivo atualizado',
+    },
     cardName: (title: string) => `Entregável: ${title}`,
     open: (title: string) => `Abrir ${title}`,
-    updated: 'atualizado',
+    updatedAt: (clock: string) => `atualizado às ${clock}`,
+    bySubagent: 'entregue por um subagente',
     opensInNewTab: 'Abre em outra aba',
     unsafeLink: 'Endereço fora do padrão. Copie com cuidado.',
   },
@@ -1345,7 +1579,15 @@ export const messages = {
       ),
       present: step(
         'Quadro ou lista',
-        'Escolha como ver. O botão de cada card abre um pedido com a chave e o link já escritos.',
+        'Escolha como ver. O botão de cada card abre um pedido já escrito. O título abre o card inteiro.',
+      ),
+      move: step(
+        'Mova um card',
+        'Arraste o card para outra coluna, ou use "Mover para…" no menu dele. O painel só escreve no board depois do seu sim.',
+      ),
+      measure: step(
+        'Entregas em voo',
+        'Este botão mede em que estágio está cada entrega e o que falta nela.',
       ),
     },
     whatWaits: {

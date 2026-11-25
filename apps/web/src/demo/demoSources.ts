@@ -1,4 +1,8 @@
+import type { Timing, Timings } from '@crowd-control/core';
 import type {
+  BoardRules,
+  CardReference,
+  DeliveriesSnapshot,
   LoopClosing,
   LoopItem,
   LoopItemState,
@@ -8,6 +12,9 @@ import type {
   Pending,
   SetupResponse,
   SkillEntry,
+  WorkActionsResponse,
+  WorkItemDetail,
+  WorkItemHours,
   WorkSnapshot,
 } from '@crowd-control/protocol';
 
@@ -70,7 +77,7 @@ function demoLedgers(now: number): LoopLedger[] {
       scope: 'epic-12',
       title: 'epic-12 — Cadastro de fornecedor',
       status: 'PAUSED',
-      mode: 'equilibrado',
+      mode: 'balanced',
       lastTick: minutesAgo(now, 4),
       startedAt: minutesAgo(now, 190),
       limits: { devTotal: 5, devPerLane: 1, reviewers: 5 },
@@ -103,7 +110,7 @@ function demoLedgers(now: number): LoopLedger[] {
       scope: 'divida-td-061',
       title: 'divida-td-061 — Filial e sucursal',
       status: 'RUNNING',
-      mode: 'econômico',
+      mode: 'economic',
       lastTick: minutesAgo(now, 1),
       startedAt: minutesAgo(now, 55),
       limits: { devTotal: null, devPerLane: null, reviewers: null },
@@ -121,7 +128,7 @@ function demoLedgers(now: number): LoopLedger[] {
       scope: 'epic-14',
       title: 'epic-14 — Relatório de compras',
       status: 'RUNNING',
-      mode: 'equilibrado',
+      mode: 'balanced',
       lastTick: minutesAgo(now, MINUTES_PER_DAY * 19),
       startedAt: minutesAgo(now, MINUTES_PER_DAY * 21),
       limits: { devTotal: 3, devPerLane: 1, reviewers: 3 },
@@ -139,7 +146,7 @@ function demoLedgers(now: number): LoopLedger[] {
       scope: 'epic-15',
       title: 'epic-15 — Aprovação em dois níveis',
       status: 'PLANEJADO',
-      mode: 'econômico',
+      mode: 'economic',
       lastTick: null,
       startedAt: null,
       limits: { devTotal: null, devPerLane: null, reviewers: null },
@@ -193,8 +200,17 @@ function demoLedgers(now: number): LoopLedger[] {
 
 export interface DemoLoopChange {
   status?: LoopClosing;
+  running?: boolean;
+  mode?: string;
+  question?: string;
   items: Record<string, LoopItemState>;
 }
+
+const DEMO_MODES: NonNullable<LoopLedger['modes']> = [
+  { name: 'economic', limits: { devTotal: 1, devPerLane: 1, reviewers: 3 } },
+  { name: 'balanced', limits: { devTotal: 5, devPerLane: 1, reviewers: 5 } },
+  { name: 'performance', limits: { devTotal: null, devPerLane: null, reviewers: null } },
+];
 
 const CLOSING_WORDS: Record<LoopClosing, string> = { done: 'DONE', paused: 'PAUSED' };
 
@@ -210,10 +226,26 @@ function withChange(
   }));
   const done = new Set(items.filter((entry) => entry.state === DONE).map((entry) => entry.number));
   const moment = new Date(now).toISOString();
+  const status = change.status === undefined ? ledger.status : CLOSING_WORDS[change.status];
+  const asked: LoopLedger['questions'] =
+    change.question === undefined
+      ? []
+      : [
+          {
+            pauseNote: true,
+            text: change.question,
+            blocking: true,
+            askedAt: moment,
+            answeredAt: null,
+          },
+        ];
   return {
     ...ledger,
     items,
-    status: change.status === undefined ? ledger.status : CLOSING_WORDS[change.status],
+    status: change.running === true ? 'RUNNING' : status,
+    mode: change.mode ?? ledger.mode,
+    limits: DEMO_MODES.find(({ name }) => name === change.mode)?.limits ?? ledger.limits,
+    questions: [...asked, ...ledger.questions],
     lastTick: moment,
     ready: items
       .filter(
@@ -230,7 +262,9 @@ export function demoLedgersWith(
   now: number,
   changes: ReadonlyMap<string, DemoLoopChange>,
 ): LoopLedger[] {
-  return demoLedgers(now).map((ledger) => withChange(ledger, changes.get(ledger.scope), now));
+  return demoLedgers(now).map((ledger) =>
+    withChange({ ...ledger, modes: DEMO_MODES }, changes.get(ledger.scope), now),
+  );
 }
 
 export function demoLoops(ledgers: LoopLedger[], now: number): LoopsResponse {
@@ -441,4 +475,253 @@ export function demoPendings(projectId: string): Pending[] {
       detail: 'A importação por planilha vale para qual centro de responsabilidade?',
     }),
   ];
+}
+
+export const DEMO_BOARD_RULES: BoardRules = {
+  columns: [
+    { name: 'backlog', closed: null },
+    { name: 'ready to start', closed: null },
+    { name: 'desenvolvimento', closed: null },
+    { name: 'revisão', closed: null },
+    { name: 'testes', closed: 'final_status' },
+  ],
+  mover: 'move',
+  claimPath: ['ready to start', 'desenvolvimento'],
+  blockedBy: null,
+};
+
+export const DEMO_NEEDS_FIELDS_COLUMN = 'revisão';
+
+export const DEMO_ACTIONS: WorkActionsResponse = {
+  declared: true,
+  problems: [],
+  actions: [
+    {
+      label: 'Implementar',
+      icon: 'build',
+      request: '/implement {key}\n{title}\n{url}',
+      to: 'new_session',
+    },
+    { label: 'Revisar', icon: 'review', request: '/review {key}', to: 'project_agent' },
+    {
+      label: 'Lançar horas',
+      icon: 'time',
+      request: '/log-time no card {key}',
+      to: 'project_agent',
+    },
+  ],
+};
+
+const DEMO_DESCRIPTION = `Como comprador, quero cadastrar um fornecedor para usá-lo numa requisição.
+
+Critérios de aceite
+1. O CNPJ é único por unidade.
+2. O formulário avisa quando o CNPJ já existe.
+3. A listagem mostra o fornecedor novo no topo.`;
+
+export function demoWorkItem(
+  snapshot: WorkSnapshot,
+  key: string,
+  now: number,
+): WorkItemDetail | null {
+  const item = snapshot.items.find((candidate) => candidate.key === key);
+  if (!item) return null;
+  const child = (number: string, title: string, status: string): CardReference => ({
+    key: `LOJA-${number}`,
+    title,
+    status,
+    url: `https://example.test/t/LOJA-${number}`,
+  });
+  const isTheForm = key === 'LOJA-31';
+  return {
+    card: {
+      key,
+      title: item.title,
+      status: item.status,
+      url: item.url,
+      owner: isTheForm ? 'você' : null,
+      type: 'História',
+      description: item.hasDescription === true ? DEMO_DESCRIPTION : null,
+      parent:
+        item.parentKey === null
+          ? null
+          : {
+              key: item.parentKey,
+              title: 'Cadastro de fornecedores',
+              status: 'desenvolvimento',
+              url: `https://example.test/t/${item.parentKey}`,
+            },
+      children: isTheForm
+        ? [
+            child('41', '[BACK] Endpoint de cadastro', 'desenvolvimento'),
+            child('42', '[FRONT] Formulário', 'ready to start'),
+          ]
+        : [],
+    },
+    readAt: new Date(now).toISOString(),
+    fromTheBoard: item.url !== null,
+    problem: item.url === null ? 'HTTP 503 — Service Unavailable' : null,
+    reviews: isTheForm ? snapshot.reviews.filter((review) => review.number === 12) : [],
+    deliveries: isTheForm
+      ? [
+          {
+            review: '12',
+            stage: 'review_draft',
+            branch: 'feat/cadastro-fornecedor',
+            hoursCard: null,
+            hours: [],
+          },
+        ]
+      : [],
+    deliverables: isTheForm
+      ? [
+          {
+            sessionId: 'session-demo',
+            id: 'delivered-demo',
+            kind: 'page',
+            title: 'Relatório da revisão do cadastro',
+            url: 'https://example.test/relatorios/cadastro',
+            path: null,
+            note: 'Os dois revisores leram a mudança.',
+            at: minutesAgo(now, 50),
+          },
+        ]
+      : [],
+  };
+}
+
+export function demoHours(key: string, now: number): WorkItemHours {
+  if (key !== 'LOJA-31') return { available: true, card: key, entries: [], totalHours: 0 };
+  return {
+    available: true,
+    card: key,
+    totalHours: 2.25,
+    entries: [
+      { at: minutesAgo(now, 60 * 26), hours: 1.5, description: 'Campos e validação do formulário' },
+      { at: minutesAgo(now, 60 * 4), hours: 0.75, description: 'Aviso de CNPJ repetido' },
+    ],
+  };
+}
+
+export function demoDeliveries(now: number): DeliveriesSnapshot {
+  const base = {
+    target: 'main',
+    pipeline: null,
+    behindBase: null,
+    tag: null,
+    cardStatus: null,
+    cardShouldBe: null,
+    problem: null,
+  };
+  return {
+    measuredAt: new Date(now).toISOString(),
+    warnings: [],
+    deliveries: [
+      {
+        ...base,
+        review: '12',
+        title: 'feat: cadastro de fornecedor',
+        url: 'https://example.test/loja/pull/12',
+        branch: 'feat/cadastro-fornecedor',
+        stage: 'review_draft',
+        turnOf: 'mim',
+        missing: 'motivo do rascunho não registrado',
+        actions: ['update_base', 'log_hours'],
+        pipeline: 'success',
+        behindBase: 3,
+        card: 'LOJA-31',
+        hoursLogged: 2.25,
+      },
+      {
+        ...base,
+        review: '11',
+        title: 'feat: filtro da listagem',
+        url: 'https://example.test/loja/pull/11',
+        branch: 'feat/filtro',
+        stage: 'awaiting_approval',
+        turnOf: 'revisor',
+        missing: null,
+        actions: ['nag'],
+        pipeline: 'success',
+        card: 'LOJA-32',
+        hoursLogged: 0,
+      },
+      {
+        ...base,
+        review: '8',
+        title: 'fix: total do carrinho',
+        url: 'https://example.test/loja/pull/8',
+        branch: 'fix/total',
+        stage: 'in_staging',
+        turnOf: 'mim',
+        missing: 'abrir a feature em staging e marcar como validada',
+        actions: ['validate_staging', 'move_card'],
+        tag: 'v1.4.0',
+        card: 'LOJA-27',
+        cardStatus: 'revisão',
+        cardShouldBe: 'testes',
+        hoursLogged: 1,
+      },
+      {
+        ...base,
+        review: '5',
+        title: null,
+        url: null,
+        branch: null,
+        stage: 'merged',
+        turnOf: null,
+        missing: null,
+        actions: [],
+        card: null,
+        hoursLogged: 0,
+        problem: 'não consegui ler a revisão',
+      },
+    ],
+  };
+}
+
+function demoTiming(
+  kind: Timing['kind'],
+  label: string,
+  minutes: { typical: number; shortest: number; longest: number },
+  runs: number,
+  lastAt: string,
+): Timing {
+  return {
+    key: `${kind}:${label}`,
+    kind,
+    label,
+    typicalMs: minutes.typical * MS_PER_MINUTE,
+    shortestMs: minutes.shortest * MS_PER_MINUTE,
+    longestMs: minutes.longest * MS_PER_MINUTE,
+    runs,
+    lastAt,
+  };
+}
+
+export function demoTimings(now: number): Timings {
+  const timings = [
+    demoTiming(
+      'agent',
+      'code-review',
+      { typical: 9, shortest: 6, longest: 14 },
+      5,
+      minutesAgo(now, 90),
+    ),
+    demoTiming(
+      'agent',
+      'general-purpose',
+      { typical: 12, shortest: 4, longest: 21 },
+      5,
+      minutesAgo(now, 40),
+    ),
+    demoTiming(
+      'command',
+      'yarn ci',
+      { typical: 4, shortest: 4, longest: 4 },
+      1,
+      minutesAgo(now, 200),
+    ),
+  ];
+  return Object.fromEntries(timings.map((timing) => [timing.key, timing]));
 }

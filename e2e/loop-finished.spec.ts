@@ -14,6 +14,7 @@ test('a loop that finishes in a session shows a completion card in the conversat
   await expect(card).toBeVisible();
   await expect(card).toContainText('2 itens concluídos');
   await expect(card).toContainText('1 descartado');
+  await expect(card).toContainText('levou');
   await expect(card.getByRole('link', { name: 'Abrir o relatório' })).toHaveAttribute(
     'href',
     'https://example.test/reports/to-finish',

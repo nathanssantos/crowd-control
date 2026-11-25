@@ -27,6 +27,7 @@ function service(home: string) {
       primaryConfigDirectory: join(home, 'claude-home'),
     }),
     publishLive: () => undefined,
+    flushLive: () => undefined,
     readAttachment: attachments.stored,
     newId: () => `${run}-${String(++nextId)}`,
     now: () => new Date(),

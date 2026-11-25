@@ -1,4 +1,4 @@
-import type { MainAgent, SessionSummary } from '@crowd-control/core';
+import type { MainAgent, SessionSummary, TranscriptState } from '@crowd-control/core';
 import { type PermissionMode, permissionModeSchema } from '@crowd-control/protocol';
 import {
   Badge,
@@ -12,6 +12,7 @@ import {
   PanelIcon,
   Popover,
   Select,
+  TOUCH_TARGET,
 } from '@crowd-control/ui';
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
@@ -24,6 +25,10 @@ import { formatCost } from '../../lib/format.ts';
 import { useBreakpoint } from '../../lib/useBreakpoint.ts';
 import { useBriefNotice } from '../../lib/useBriefNotice.ts';
 import { useSessionAccountName } from '../accounts/useSessionAccountName.ts';
+import { AgentEstimate } from '../timings/AgentEstimate.tsx';
+import { StageForecast } from '../timings/StageForecast.tsx';
+import { EngineButton } from '../engine/EngineButton.tsx';
+import type { EngineChoiceState } from '../engine/useEngineChoice.ts';
 import { messages } from '../../messages.ts';
 import { useApiClient, usePanelStore } from '../../panelContext.ts';
 
@@ -38,20 +43,24 @@ export interface SessionHeaderProps {
   session: SessionSummary;
   projectName?: string;
   observedAgent?: MainAgent;
+  engineChoice?: EngineChoiceState;
   onOpenPanel?: () => void;
   onOpenHistory?: () => void;
   flowLine?: string;
   onOpenFlow?: () => void;
+  transcript?: TranscriptState;
 }
 
 export function SessionHeader({
   session,
   projectName,
   observedAgent,
+  engineChoice,
   onOpenPanel,
   onOpenHistory,
   flowLine = '',
   onOpenFlow,
+  transcript,
 }: SessionHeaderProps) {
   const client = useApiClient();
   const roomy = useBreakpoint('sm');
@@ -116,7 +125,12 @@ export function SessionHeader({
   );
   const panelButton =
     onOpenPanel === undefined ? null : (
-      <IconButton label={messages.session.openPanel} variant="outline" onClick={onOpenPanel}>
+      <IconButton
+        label={messages.session.openPanel}
+        variant="outline"
+        size="sm"
+        onClick={onOpenPanel}
+      >
         <PanelIcon size="button" />
       </IconButton>
     );
@@ -136,8 +150,9 @@ export function SessionHeader({
   const modeSelect = (
     <Select
       label={messages.session.permissionMode}
+      labelHidden
+      prefix={messages.session.permissionModeInside}
       size="sm"
-      {...(roomy ? { labelBeside: true, labelClassName: '@max-3xl:sr-only' } : {})}
       value={knownMode.success ? knownMode.data : ''}
       options={PERMISSION_MODE_OPTIONS}
       disabled={modeChange.isPending}
@@ -147,6 +162,14 @@ export function SessionHeader({
       }}
       {...modePlaceholder}
     />
+  );
+  const engineButton =
+    engineChoice === undefined ? null : <EngineButton choice={engineChoice} size="sm" keepsModel />;
+  const forecast = (
+    <>
+      <AgentEstimate estimate={session.estimate} />
+      {transcript === undefined ? null : <StageForecast transcript={transcript} />}
+    </>
   );
   const notices = (
     <>
@@ -175,6 +198,7 @@ export function SessionHeader({
               <IconButton
                 label={messages.session.interrupt}
                 variant="outline"
+                size="sm"
                 disabled={interruption.isPending}
                 onClick={interrupt}
               >
@@ -187,12 +211,13 @@ export function SessionHeader({
             open={optionsOpen}
             onOpenChange={setOptionsOpen}
             trigger={
-              <IconButton label={messages.session.moreOptions} variant="outline">
+              <IconButton label={messages.session.moreOptions} variant="outline" size="sm">
                 <MoreIcon size="button" />
               </IconButton>
             }
           >
             {cost}
+            {engineButton}
             <div data-tour="permission-mode">{modeSelect}</div>
             {onOpenHistory === undefined ? null : (
               <Button
@@ -210,6 +235,7 @@ export function SessionHeader({
           {panelButton}
         </div>
         {identity}
+        {forecast}
         {notices}
       </header>
     );
@@ -233,6 +259,7 @@ export function SessionHeader({
           <IconButton
             label={messages.session.openHistory}
             variant="outline"
+            size="sm"
             onClick={onOpenHistory}
           >
             <HistoryIcon size="button" />
@@ -240,25 +267,32 @@ export function SessionHeader({
         )}
         {panelButton}
       </div>
-      <div className="@container flex flex-wrap items-center gap-x-3 gap-y-2">
-        {identity}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="min-w-0 flex-1 basis-64">{identity}</div>
+        <span className="ml-auto inline-flex flex-wrap items-center justify-end gap-2">
+          {engineButton}
+          <span data-tour="permission-mode" className="inline-flex">
+            {modeSelect}
+          </span>
+        </span>
+      </div>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 empty:hidden">
         {flowLine === '' || onOpenFlow === undefined ? null : (
           <button
             type="button"
             data-tour="flow-summary"
             onClick={onOpenFlow}
             className={cx(
-              'min-w-0 truncate rounded-sm text-xs text-ink-muted tabular-nums underline-offset-2',
-              'hover:text-ink hover:underline',
+              'inline-flex min-h-6 min-w-0 items-center rounded-sm text-left text-xs text-ink-muted',
+              'tabular-nums underline-offset-2 hover:text-ink hover:underline',
+              TOUCH_TARGET,
               FOCUS_RING,
             )}
           >
             {messages.session.openFlow(flowLine)}
           </button>
         )}
-        <div data-tour="permission-mode" className="ml-auto">
-          {modeSelect}
-        </div>
+        {forecast}
       </div>
       {notices}
     </header>

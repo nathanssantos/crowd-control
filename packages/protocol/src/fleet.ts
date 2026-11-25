@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { heavyCommandSchema } from './project-config.ts';
 
 export const OBSERVATION_ROUTE = '/hooks/observation';
 export const OBSERVATION_SECRET_HEADER = 'x-crowd-control-hook';
@@ -86,21 +87,6 @@ export const heavyWorkSchema = z.object({
 export type HeavyWork = z.infer<typeof heavyWorkSchema>;
 
 export const MACHINE_RESOURCE = 'machine';
-const MAX_HEAVY_COMMANDS = 40;
-const MAX_HEAVY_TEXT = 200;
-const MAX_RESOURCES = 20;
-const heavyText = z.string().trim().min(1).max(MAX_HEAVY_TEXT);
-
-export const heavyCommandSchema = z.object({
-  label: heavyText,
-  command: heavyText,
-  resources: z.array(heavyText).max(MAX_RESOURCES).default([]),
-});
-export type HeavyCommand = z.infer<typeof heavyCommandSchema>;
-
-export const heavyWorkDeclarationSchema = z.object({
-  heavyWork: z.array(heavyCommandSchema).max(MAX_HEAVY_COMMANDS).default([]),
-});
 
 export const heavyWorkResponseSchema = z.object({
   commands: z.array(heavyCommandSchema),

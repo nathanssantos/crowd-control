@@ -30,3 +30,21 @@ test('on a phone the projects are reached through the menu', async ({ page }) =>
   await page.getByRole('button', { name: 'Abrir o menu' }).tap();
   await expect(page.getByRole('dialog', { name: 'Crowd Control' })).toContainText('Loja');
 });
+
+test('on a phone a card opens and moves by touch, without sideways scroll', async ({ page }) => {
+  await signInWithProject(page);
+  await page.getByRole('button', { name: 'Abrir o menu' }).tap();
+  await page.getByRole('link', { name: 'Tarefas' }).tap();
+  await page.getByRole('button', { name: 'Atualizar tarefas de Loja' }).tap();
+  await page.getByRole('link', { name: 'Supplier screen' }).tap();
+  await expect(page.getByRole('heading', { level: 1, name: 'Supplier screen' })).toBeVisible();
+  await expectNoHorizontalScroll(page);
+
+  await page.getByRole('button', { name: 'Mover para…' }).tap();
+  const dialog = page.getByRole('dialog', { name: 'Mover SHOP-3' });
+  await dialog.getByRole('radio', { name: 'backlog' }).tap();
+  await expect(dialog.getByRole('button', { name: 'Mover para backlog' })).toBeEnabled();
+  await expectNoHorizontalScroll(page);
+  await dialog.getByRole('button', { name: 'Cancelar' }).tap();
+  await expect(dialog).toBeHidden();
+});

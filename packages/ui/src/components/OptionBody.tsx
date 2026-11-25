@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { CLAMPED_TEXT_ATTRIBUTE, TOUCH_TARGET } from '../focusRing.ts';
+import { CLAMPED_TEXT_ATTRIBUTE } from '../focusRing.ts';
+import { TOUCH_TARGET } from '../controlSize.ts';
 import { cx } from '../cx.ts';
 import { OptionTag } from './OptionTag.tsx';
 

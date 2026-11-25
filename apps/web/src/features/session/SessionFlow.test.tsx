@@ -99,6 +99,28 @@ describe('flow of a session', () => {
     expect(screen.getByRole('tab', { name: 'Fluxo' })).toHaveAttribute('aria-selected', 'true');
   });
 
+  it('an agent that was interrupted counts in the line, and says so in the flow', async () => {
+    const user = renderSession([
+      ...worked,
+      {
+        type: 'agent.finished',
+        payload: { sessionId: 's1', agentId: 'ag1', status: 'stopped', summary: '' },
+      },
+    ]);
+    const flow = await openFlow(user);
+    expect(
+      within(flow).getByText('0 de 3 concluídos · 1 rodando · 1 pode começar · 1 interrompido'),
+    ).toBeVisible();
+    expect(
+      within(flow).getByRole('button', { name: 'work of ag1, interrompido' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', {
+        name: 'Fluxo: 0 de 3 concluídos · 1 rodando · 1 pode começar · 1 interrompido',
+      }),
+    ).toBeInTheDocument();
+  });
+
   it('what waits for the person and the composer stay under the flow', async () => {
     const user = renderSession([
       ...worked,

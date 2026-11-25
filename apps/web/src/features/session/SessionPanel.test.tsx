@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { emptyWorkspace } from '@crowd-control/core';
+import { DEFAULT_ENGINE_PROFILES } from '@crowd-control/protocol';
 import { createPanelStore } from '../../store/panelStore.ts';
 import { agentSpawned, toolFinished, toolStarted, transcriptOf } from '../../testing/events.ts';
 import { envelopes, shopStarted } from '../../testing/fixtures.ts';
@@ -167,7 +168,11 @@ describe('level the project agent chose for a subagent', () => {
   });
 
   it('a subagent on the effort of the complex profile is tagged as complex', () => {
-    const { panel } = renderPanel('agents', toolStarted('ta', 'Agent', {}), spawnedOn('xhigh'));
+    const { panel } = renderPanel(
+      'agents',
+      toolStarted('ta', 'Agent', {}),
+      spawnedOn(DEFAULT_ENGINE_PROFILES.complex.effort),
+    );
     expect(within(panel).getByText('complexa')).toBeInTheDocument();
   });
 
@@ -205,7 +210,7 @@ describe('deliverables of a session', () => {
         structured: { url: 'https://example.test/artifact/1', title: 'Delivery report' },
       }),
     );
-    expect(within(panel).getByText('Página publicada')).toBeInTheDocument();
+    expect(within(panel).getByText('Página')).toBeInTheDocument();
     expect(within(panel).getByText('Delivery report')).toBeInTheDocument();
   });
 

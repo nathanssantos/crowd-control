@@ -547,6 +547,32 @@ describe('a turn that ends with agents still working in the background', () => {
   });
 });
 
+describe('what is still being written live', () => {
+  it('goes out before the event that ends it, so no piece arrives after the final message', () => {
+    const { bench, manager, projectId } = benchWithProject();
+    const { sessionId } = ask(manager, projectId);
+    const { handlers } = bench.fake.latest().options;
+    const order: string[] = [];
+    bench.live.subscribe(() => order.push('live'));
+    bench.store.subscribe((event) => {
+      if (event.type === 'message.assistant') order.push('final');
+    });
+    bench.holdLive();
+    handlers.onLive({
+      live: 'text',
+      sessionId,
+      agentToolUseId: null,
+      kind: 'text',
+      text: 'Checking',
+    });
+    handlers.onEvent({
+      type: 'message.assistant',
+      payload: { sessionId, messageId: 'm1', agentToolUseId: null, kind: 'text', text: 'Checking' },
+    });
+    expect(order).toEqual(['live', 'final']);
+  });
+});
+
 describe('how long things took in a project', () => {
   function agentRun(sessionId: string, agentId: string): DomainEvent[] {
     return [

@@ -3,6 +3,7 @@ import re
 LIVE_TICK_SECONDS = 6 * 60
 
 MODE_LIMITS = {
+    "economic": {"dev_total": 1, "dev_per_lane": 1, "reviewers": 3},
     "balanced": {"dev_total": 5, "dev_per_lane": 1, "reviewers": 5},
     "performance": {"dev_total": None, "dev_per_lane": None, "reviewers": None},
 }
@@ -87,3 +88,29 @@ def mark(scope, number, new_state, commit=""):
             print("item %s -> %s" % (number, new_state))
             return
     raise SystemExit("item %s não encontrado no ledger" % number)
+
+
+MODE_BY_ALIAS = {"economic": "economic", "balanced": "balanced", "performance": "performance"}
+
+
+def set_mode(scope, raw):
+    mode = MODE_BY_ALIAS.get(raw.lower())
+    if not mode:
+        raise SystemExit("modo desconhecido: %s (economic, balanced, performance)" % raw)
+    write(scope, set_field(read(scope), "mode", mode))
+    print("modo: %s" % mode)
+
+
+def pause(scope, question):
+    text = set_field(read(scope), "status", "PAUSED")
+    text = set_field(text, "last tick", now())
+    header = re.compile(r"^## Questions\n\|[^\n]*\n\|---\|---\|---\|---\|---\|", re.M)
+    text = header.sub(lambda m: "%s\n| Q | %s | sim | %s | — |" % (m.group(0), question, now()), text, count=1)
+    write(scope, text)
+    print("PAUSADO.")
+
+
+def resume(scope):
+    text = set_field(read(scope), "status", "RUNNING")
+    write(scope, set_field(text, "last tick", now()))
+    print("RUNNING.")

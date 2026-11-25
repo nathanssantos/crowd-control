@@ -9,8 +9,10 @@ import {
 import {
   type EngineActivity,
   type EventEnvelope,
+  type EventPayload,
   type LiveFrame,
   liveTextKey,
+  type SessionState,
 } from '@crowd-control/protocol';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 
@@ -37,6 +39,7 @@ export interface PanelState {
   workspace: WorkspaceState;
   sessionFeeds: Record<string, SessionFeed>;
   liveText: Record<string, string>;
+  finalTextNotYetLive: Record<string, string>;
   activity: Record<string, SessionActivity>;
   setConnection: (connection: ConnectionStatus) => void;
   seedWorkspace: (workspace: WorkspaceState) => void;
@@ -48,10 +51,10 @@ export interface PanelState {
 
 export type PanelStore = StoreApi<PanelState>;
 
-type Live = Pick<PanelState, 'liveText' | 'activity'>;
+type Live = Pick<PanelState, 'liveText' | 'finalTextNotYetLive' | 'activity'>;
 
-function liveOf({ liveText, activity }: PanelState): Live {
-  return { liveText, activity };
+function liveOf({ liveText, finalTextNotYetLive, activity }: PanelState): Live {
+  return { liveText, finalTextNotYetLive, activity };
 }
 
 function without<Value>(record: Record<string, Value>, key: string): Record<string, Value> {
@@ -66,10 +69,56 @@ function withoutSessionText(liveText: Record<string, string>, sessionId: string)
   return kept.length === Object.keys(liveText).length ? liveText : Object.fromEntries(kept);
 }
 
+function afterTheDraft(finalText: string, draft: string): string {
+  const start = finalText.startsWith(draft) ? 0 : finalText.lastIndexOf(draft);
+  return start === -1 ? '' : finalText.slice(start + draft.length);
+}
+
+function liveAfterFinalMessage(live: Live, message: EventPayload<'message.assistant'>): Live {
+  const key = liveTextKey(message);
+  const draft = live.liveText[key] ?? '';
+  const notYetLive = draft === '' ? message.text : afterTheDraft(message.text, draft);
+  return {
+    ...live,
+    liveText: without(live.liveText, key),
+    finalTextNotYetLive:
+      notYetLive === ''
+        ? without(live.finalTextNotYetLive, key)
+        : { ...live.finalTextNotYetLive, [key]: notYetLive },
+  };
+}
+
+function newTextOf(arrived: string, notYetLive: string): string {
+  if (notYetLive === '') return arrived;
+  if (notYetLive.endsWith(arrived) || arrived.endsWith(notYetLive)) return '';
+  return arrived.startsWith(notYetLive) ? arrived.slice(notYetLive.length) : arrived;
+}
+
+const STATES_THAT_WRITE: readonly SessionState[] = ['working', 'waiting'];
+
+function canStillWrite(workspace: WorkspaceState, sessionId: string): boolean {
+  const session = workspace.sessions[sessionId];
+  return session === undefined || STATES_THAT_WRITE.includes(session.state);
+}
+
+function liveAfterStateChange(
+  live: Live,
+  { sessionId, state }: EventPayload<'session.state_changed'>,
+): Live {
+  if (state === 'working') return live;
+  const activity = without(live.activity, sessionId);
+  if (STATES_THAT_WRITE.includes(state)) return { ...live, activity };
+  return {
+    liveText: withoutSessionText(live.liveText, sessionId),
+    finalTextNotYetLive: withoutSessionText(live.finalTextNotYetLive, sessionId),
+    activity,
+  };
+}
+
 function liveAfterEvent(live: Live, event: EventEnvelope): Live {
   switch (event.type) {
     case 'message.assistant':
-      return { ...live, liveText: without(live.liveText, liveTextKey(event.payload)) };
+      return liveAfterFinalMessage(live, event.payload);
     case 'tool.finished': {
       const current = live.activity[event.payload.sessionId];
       const finishedTool =
@@ -84,13 +133,12 @@ function liveAfterEvent(live: Live, event: EventEnvelope): Live {
     }
     case 'turn.finished':
       return {
+        ...live,
         liveText: withoutSessionText(live.liveText, event.payload.sessionId),
         activity: without(live.activity, event.payload.sessionId),
       };
     case 'session.state_changed':
-      return event.payload.state === 'working'
-        ? live
-        : { ...live, activity: without(live.activity, event.payload.sessionId) };
+      return liveAfterStateChange(live, event.payload);
     default:
       return live;
   }
@@ -104,10 +152,15 @@ function hasEnded(activity: OngoingActivity): boolean {
 function liveAfterFrame(live: Live, frame: LiveFrame, receivedAt: number): Live {
   if (frame.live === 'text') {
     const key = liveTextKey(frame);
-    return {
-      ...live,
-      liveText: { ...live.liveText, [key]: (live.liveText[key] ?? '') + frame.text },
-    };
+    const text = newTextOf(frame.text, live.finalTextNotYetLive[key] ?? '');
+    const finalTextNotYetLive = without(live.finalTextNotYetLive, key);
+    return text === ''
+      ? { ...live, finalTextNotYetLive }
+      : {
+          ...live,
+          finalTextNotYetLive,
+          liveText: { ...live.liveText, [key]: (live.liveText[key] ?? '') + text },
+        };
   }
   const { activity, sessionId } = frame;
   if (activity.kind === 'idle') return { ...live, activity: without(live.activity, sessionId) };
@@ -131,6 +184,7 @@ export function createPanelStore(): PanelStore {
     workspace: emptyWorkspace(),
     sessionFeeds: {},
     liveText: {},
+    finalTextNotYetLive: {},
     activity: {},
     setConnection: (connection) => {
       set({ connection });
@@ -149,7 +203,11 @@ export function createPanelStore(): PanelStore {
       }));
     },
     applyLive: (frame, receivedAt) => {
-      set((state) => liveAfterFrame(liveOf(state), frame, receivedAt));
+      set((state) =>
+        frame.live === 'text' && !canStillWrite(state.workspace, frame.sessionId)
+          ? state
+          : liveAfterFrame(liveOf(state), frame, receivedAt),
+      );
     },
     beginSession: (sessionId) => {
       set((state) => {

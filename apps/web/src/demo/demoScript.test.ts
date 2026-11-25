@@ -120,13 +120,34 @@ describe('demo script', () => {
     expect(workspace.sessions[LOJA_SESSION_ID]?.state).toBe('waiting');
   });
 
-  it('an allowed session ends with a review and a published page as deliverables', () => {
+  it('an allowed session ends with a file, a review and a page as deliverables', () => {
     const transcript = played(ALLOWED).reduce(applyToTranscript, emptyTranscript(LOJA_SESSION_ID));
     expect(transcript.deliverables.map((deliverable) => deliverable.kind)).toEqual([
+      'file',
       'review',
       'page',
     ]);
     expect(transcript.tasks.find((task) => task.id === '1')?.status).toBe('completed');
+  });
+
+  it('a file is delivered by a subagent and delivered again by the main agent', () => {
+    const transcript = played(ALLOWED).reduce(applyToTranscript, emptyTranscript(LOJA_SESSION_ID));
+    const cards = transcript.items.flatMap((item) =>
+      item.kind === 'deliverable' && item.deliverable.kind === 'file'
+        ? [{ isUpdate: item.isUpdate, byMainAgent: item.deliverable.byMainAgent }]
+        : [],
+    );
+    expect(cards).toEqual([
+      { isUpdate: false, byMainAgent: false },
+      { isUpdate: true, byMainAgent: true },
+    ]);
+  });
+
+  it('a loop finishes in the session, with its report', () => {
+    const transcript = played(ALLOWED).reduce(applyToTranscript, emptyTranscript(LOJA_SESSION_ID));
+    expect(transcript.items.find((item) => item.kind === 'loop_finished')).toMatchObject({
+      loop: { scope: 'epic-9', reportUrl: 'https://example.test/relatorios/epic-9' },
+    });
   });
 
   it('a denied permission leaves the first step unfinished and the tool failed', () => {

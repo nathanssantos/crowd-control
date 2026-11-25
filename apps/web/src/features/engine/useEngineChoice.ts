@@ -11,6 +11,7 @@ import {
   type EnginePick,
   modelsToOffer,
   whatChanged,
+  withoutTheSent,
   withPickedModel,
 } from './engineChoice.ts';
 
@@ -23,7 +24,7 @@ export interface EngineChoiceState {
   changed: EnginePick;
   pickModel: (model: string) => void;
   pickEffort: (effort: EffortLevel) => void;
-  forget: () => void;
+  forget: (sent: EnginePick) => void;
 }
 
 export interface SessionEngineSource {
@@ -58,8 +59,8 @@ export function useEngineChoice(session: SessionEngineSource | null): EngineChoi
     pickEffort: (effort) => {
       setPick((current) => ({ ...current, effort }));
     },
-    forget: () => {
-      setPick({});
+    forget: (sent) => {
+      setPick((current) => withoutTheSent(current, sent));
     },
   };
 }

@@ -34,7 +34,7 @@ A primeira fatia corta as fases 0 e 1 no caminho mais curto até o caso real de 
   lista de passos do agente, árvore de agentes, entregáveis, tema escuro e claro, e layout responsivo.
 - O botão de ajuda, com o menu das funções e os guias que conduzem pela interface, e os primeiros passos na
   primeira execução.
-- Os perfis de tarefa: complexa em Opus no esforço `xhigh`, simples em Opus no `medium`, escolhidos a cada pedido, e a
+- Os perfis de tarefa: complexa em Opus no esforço `high`, simples em Opus no `medium`, escolhidos a cada pedido, e a
   troca de modelo e esforço por sessão.
 - O modo automático como padrão dos agentes, com o que o classificador barra chegando como pedido de autorização.
 - O histórico de conversas de cada projeto: continuar uma conversa do terminal, ou trabalhar numa cópia.
@@ -45,7 +45,6 @@ A primeira fatia corta as fases 0 e 1 no caminho mais curto até o caso real de 
 **O que ela ainda não tem**
 
 - O grafo de fluxo. Os passos aparecem em lista.
-- Os afazeres das fontes, o kanban e os botões de skill.
 - O assistente de setup, o terminal embutido e a casca de aplicativo.
 - Sessões abertas no terminal, ao vivo. Uma conversa do terminal já pode ser retomada, depois de fechada lá.
 
@@ -119,8 +118,8 @@ A segunda fatia entrega o desenho do trabalho: o grafo de fluxo.
   abertas. A leitura é pela ponte da ADR-0017.
 - O resumo de uma linha do fluxo, no cabeçalho da sessão.
 
-Ela ainda não tem: o fluxo declarado pela skill (`flow.json`), os passos de dentro de um item do loop, e os botões de
-pausar, retomar e trocar o modo.
+Ela ainda não tem: o fluxo declarado pela skill (`flow.json`) e os passos de dentro de um item do loop. Os botões de
+pausar, retomar e trocar o modo entraram depois ([ADR-0021](decisions/adr-0021-pausar-retomar-e-trocar-o-modo-pela-tela.md)).
 
 ## Quarta fatia — vigias e pendências das fontes
 
@@ -253,6 +252,27 @@ Várias contas do Claude, com ordem de preferência e troca automática (ADR-001
 - Entregáveis no cartão da tarefa, no detalhe do item e na tela do loop. Os declarados no `flow.json` e os do
   registro de entregas entram aqui.
 - Pendências vindas das fontes: revisão pedida, pipeline que falhou, comentário novo.
+
+**Situação em 25/11/2026** (o uso está em [`tarefas.md`](tarefas.md)):
+
+| Item | Situação |
+|---|---|
+| Ponte, lista e quadro com as colunas reais | Pronto |
+| Mover por arrasto ou por "Mover para…", com confirmação | Pronto. Num board ClickUp, só assumir card, até a skill saber mover ([ADR-0020](decisions/adr-0020-mover-um-card-pelo-provedor-da-skill.md)) |
+| Página do card: descrição, pai e filhos, branch, revisão, sessões, horas, entregáveis | Pronto |
+| Ações por card, de `.claude/crowd-control.json` | Pronto, sem formulário e sem filtro por estado |
+| "Pedir a um agente" em qualquer card | Pronto. Falta sugerir a sessão que já cuidou dele: a página do card a lista |
+| Tela de loop com pausar, retomar e trocar o modo | Pronto |
+| Entregas em voo, com o que falta em cada uma | Pronto |
+| Pendências das fontes | Pronto |
+| Filtros da lista por fonte, projeto, status e prazo | Falta |
+| Fluxo declarado pelas skills, e entregáveis declarados no `flow.json` | Falta, e começa no repositório das skills |
+
+**Provado em 25/11/2026, sem escrever em board nenhum:** a ponte rodou contra os provedores de verdade do projeto de
+referência, com a rede trocada por respostas gravadas. No Jira, o ensaio respondeu, o passo foi dado, o campo
+obrigatório vazio e o card que não volta foram recusados com o motivo do provedor. No ClickUp, o card foi assumido
+pelo caminho, e as outras colunas não foram oferecidas. Pausar, retomar e trocar o modo rodaram numa cópia de um
+registro de loop real. **Falta** a prova no board de verdade, com um card de teste e o sim da pessoa.
 
 **Prova**
 

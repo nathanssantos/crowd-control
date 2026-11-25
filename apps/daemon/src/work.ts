@@ -1,5 +1,4 @@
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   type FoundPending,
@@ -14,7 +13,13 @@ import {
 } from '@crowd-control/protocol';
 import { z } from 'zod';
 import type { DaemonConfig } from './config.ts';
-import { pythonRunner, type RunPython, skillDirectoryWith } from './skill-files.ts';
+import { createSavedSnapshots } from './saved-snapshots.ts';
+import {
+  pythonRunner,
+  type RunPython,
+  type SkillFolders,
+  skillDirectoryWith,
+} from './skill-files.ts';
 
 const QUEUE_SKILL = 'queue';
 const COLLECT_SCRIPT = 'collect.py';
@@ -65,6 +70,8 @@ const collectedReviewSchema = z.object({
   merge_state: z.string().nullish(),
   approved_by: z.array(z.string()).default([]),
   open_threads: z.array(z.unknown()).default([]),
+  delivery_tasks: z.array(z.string()).nullish(),
+  cited_tasks: z.array(z.string()).nullish(),
 });
 type CollectedReview = z.infer<typeof collectedReviewSchema>;
 
@@ -86,6 +93,12 @@ export interface WorkReaderOptions {
 export interface WorkReader {
   latest: (projectPath: string) => WorkResponse;
   refresh: (projectPath: string) => Promise<WorkResponse>;
+  cardIsNow: (projectPath: string, key: string, status: string) => void;
+}
+
+export function queueSkillOf(folders: SkillFolders, projectPath: string): string | null {
+  if (!existsSync(join(projectPath, TEAM_ADAPTER))) return null;
+  return skillDirectoryWith(folders, projectPath, QUEUE_SKILL, COLLECT_SCRIPT);
 }
 
 export function workReaderOptions(
@@ -102,36 +115,13 @@ export function workReaderOptions(
 
 export function createWorkReader(options: WorkReaderOptions): WorkReader {
   const run = options.run ?? pythonRunner(options.python);
-  const snapshots = new Map<string, WorkSnapshot>();
+  const saved = createSavedSnapshots(options.snapshotsDirectory, workSnapshotSchema);
   const running = new Map<string, Promise<WorkResponse>>();
 
-  function collectScript(projectPath: string): string | null {
-    if (!existsSync(join(projectPath, TEAM_ADAPTER))) return null;
-    const skill = skillDirectoryWith(options, projectPath, QUEUE_SKILL, COLLECT_SCRIPT);
-    return skill ? join(skill, COLLECT_SCRIPT) : null;
-  }
-
-  function snapshotFile(projectPath: string): string {
-    const name = createHash('sha256').update(projectPath).digest('hex').slice(0, 24);
-    return join(options.snapshotsDirectory, `${name}.json`);
-  }
-
-  function savedSnapshot(projectPath: string): WorkSnapshot | null {
-    const file = snapshotFile(projectPath);
-    if (!existsSync(file)) return null;
-    try {
-      const saved = workSnapshotSchema.parse(JSON.parse(readFileSync(file, 'utf8')));
-      snapshots.set(projectPath, saved);
-      return saved;
-    } catch {
-      return null;
-    }
-  }
-
-  async function collect(projectPath: string, script: string): Promise<WorkResponse> {
+  async function collect(projectPath: string, skill: string): Promise<WorkResponse> {
     let collected: z.infer<typeof collectedSchema>;
     try {
-      const output = await run([script, ...COLLECTED_SOURCES], {
+      const output = await run([join(skill, COLLECT_SCRIPT), ...COLLECTED_SOURCES], {
         cwd: projectPath,
         timeoutMs: COLLECT_TIMEOUT_MS,
       });
@@ -143,26 +133,33 @@ export function createWorkReader(options: WorkReaderOptions): WorkReader {
       });
     }
     const snapshot = snapshotOf(collected, options.now().toISOString());
-    snapshots.set(projectPath, snapshot);
-    mkdirSync(options.snapshotsDirectory, { recursive: true });
-    writeFileSync(snapshotFile(projectPath), JSON.stringify(snapshot));
+    saved.keep(projectPath, snapshot);
     return { available: true, snapshot };
   }
 
   return {
     latest(projectPath) {
       return {
-        available: collectScript(projectPath) !== null,
-        snapshot: snapshots.get(projectPath) ?? savedSnapshot(projectPath),
+        available: queueSkillOf(options, projectPath) !== null,
+        snapshot: saved.latest(projectPath),
       };
     },
 
+    cardIsNow(projectPath, key, status) {
+      const snapshot = saved.latest(projectPath);
+      if (!snapshot) return;
+      saved.keep(projectPath, {
+        ...snapshot,
+        items: snapshot.items.map((item) => (item.key === key ? { ...item, status } : item)),
+      });
+    },
+
     refresh(projectPath) {
-      const script = collectScript(projectPath);
-      if (!script) return Promise.resolve({ available: false, snapshot: null });
+      const skill = queueSkillOf(options, projectPath);
+      if (!skill) return Promise.resolve({ available: false, snapshot: null });
       const inFlight = running.get(projectPath);
       if (inFlight) return inFlight;
-      const started = collect(projectPath, script).finally(() => {
+      const started = collect(projectPath, skill).finally(() => {
         running.delete(projectPath);
       });
       running.set(projectPath, started);
@@ -241,6 +238,7 @@ function reviewOf(
   review: z.infer<typeof collectedReviewSchema>,
   role: ReviewRole,
 ): Review {
+  const cardKeys = cardsDeliveredBy(review);
   return {
     repository,
     number: review.number,
@@ -250,7 +248,13 @@ function reviewOf(
     draft: review.draft ?? null,
     pipeline: review.pipeline ?? null,
     role,
+    ...(cardKeys.length === 0 ? {} : { cardKeys }),
   };
+}
+
+function cardsDeliveredBy(review: CollectedReview): string[] {
+  const delivered = review.delivery_tasks ?? [];
+  return delivered.length > 0 ? delivered : (review.cited_tasks ?? []);
 }
 
 const CHANGES_REQUESTED = 'requested_changes';

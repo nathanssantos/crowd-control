@@ -16,6 +16,12 @@ const compactFormat = new Intl.NumberFormat(LOCALE, {
 const integerFormat = new Intl.NumberFormat(LOCALE);
 const clockFormat = new Intl.DateTimeFormat(LOCALE, { hour: '2-digit', minute: '2-digit' });
 
+const hoursFormat = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 2 });
+
+export function formatHours(hours: number): string {
+  return hoursFormat.format(hours);
+}
+
 export function formatCost(costUsd: number): string {
   return costFormat.format(costUsd);
 }
@@ -38,6 +44,16 @@ export function formatDuration(durationMs: number): string {
   if (hours > 0) return `${hours} h ${minutes} min`;
   if (minutes > 0) return `${minutes} min ${seconds} s`;
   return `${seconds} s`;
+}
+
+export function formatRoughDuration(durationMs: number): string {
+  const totalSeconds = Math.max(0, Math.round(durationMs / MS_PER_SECOND));
+  if (totalSeconds < SECONDS_PER_MINUTE) return `${totalSeconds} s`;
+  const totalMinutes = Math.round(totalSeconds / SECONDS_PER_MINUTE);
+  const minutes = totalMinutes % MINUTES_PER_HOUR;
+  const hours = Math.floor(totalMinutes / MINUTES_PER_HOUR);
+  if (hours === 0) return `${minutes} min`;
+  return minutes === 0 ? `${hours} h` : `${hours} h ${minutes} min`;
 }
 
 const weekdayFormat = new Intl.DateTimeFormat(LOCALE, { weekday: 'short' });

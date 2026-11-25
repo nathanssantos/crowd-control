@@ -28,6 +28,7 @@ export const reviewSchema = z.object({
   draft: z.boolean().nullable(),
   pipeline: z.string().nullable(),
   role: reviewRoleSchema,
+  cardKeys: z.array(z.string()).optional(),
 });
 export type Review = z.infer<typeof reviewSchema>;
 
@@ -101,6 +102,9 @@ export const pendingSchema = z.object({
   stale: z.boolean(),
 });
 export type Pending = z.infer<typeof pendingSchema>;
+
+export const waitingItemBodySchema = z.object({ key: z.string().min(1) });
+export type WaitingItemBody = z.infer<typeof waitingItemBodySchema>;
 
 export const foundPendingSchema = pendingSchema.omit({ projectId: true, stale: true });
 export type FoundPending = z.infer<typeof foundPendingSchema>;

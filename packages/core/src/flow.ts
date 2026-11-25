@@ -370,7 +370,17 @@ export function loopWaitsForPerson(loop: LoopStatusSource, now: Date = new Date(
 }
 
 export function openLoopQuestions(ledger: Pick<LoopLedger, 'questions'>): LoopLedger['questions'] {
-  return ledger.questions.filter((question) => question.answeredAt === null);
+  const open = ledger.questions.filter((question) => question.answeredAt === null);
+  const asked = open.filter((question) => question.pauseNote !== true);
+  return asked.length > 0 ? asked : open;
+}
+
+export function loopName(loop: Pick<LoopLedger, 'scope' | 'title'>): string {
+  const separators = [' — ', ' – ', ' - ', ': '];
+  const prefix = separators
+    .map((separator) => loop.scope + separator)
+    .find((candidate) => loop.title.startsWith(candidate));
+  return prefix ? loop.title.slice(prefix.length) : loop.title;
 }
 
 export type FlowSummary = Record<FlowNodeState, number> & { total: number };

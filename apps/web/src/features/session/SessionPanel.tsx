@@ -3,6 +3,8 @@ import {
   type AgentNode,
   agentsRunningFirst,
   type AgentTask,
+  agentTimingKey,
+  backgroundTimingKey,
   type BackgroundWork,
   readyTaskIds,
   type TranscriptState,
@@ -35,16 +37,17 @@ import {
   identityOfSession,
   takesNoEffortLevel,
 } from '../../lib/agentIdentity.ts';
-import { formatCount, formatDuration, formatTokens } from '../../lib/format.ts';
+import { formatClock, formatCount, formatDuration, formatTokens } from '../../lib/format.ts';
 import { useKnownModels } from '../../lib/useKnownModels.ts';
 import { messages } from '../../messages.ts';
 import { instructionPath } from './instructionPath.ts';
 import { usePanelStore } from '../../panelContext.ts';
 import { useSessionAccountName } from '../accounts/useSessionAccountName.ts';
 import { AgentHandback } from './AgentHandback.tsx';
-import { DeliverableKindIcon, DeliverableLink } from './DeliverablePieces.tsx';
-import { fileNameOf } from './deliverableWords.ts';
+import { DeliverableFileName, DeliverableKindIcon, DeliverableLink } from './DeliverablePieces.tsx';
 import { ElapsedSince } from '../pendings/ElapsedSince.tsx';
+import { MeasuredTimes } from '../timings/MeasuredTimes.tsx';
+import { RunForecast } from '../timings/RunForecast.tsx';
 
 export type SessionPanelTab = 'steps' | 'agents' | 'deliverables' | 'details';
 
@@ -181,6 +184,14 @@ function AgentBranch({ agent, agents, reveal }: AgentBranchProps) {
             <AgentFact label={messages.agents.agentType}>{agent.agentType}</AgentFact>
           )}
         </dl>
+        {agent.status === 'running' ? (
+          <RunForecast
+            timingKey={agentTimingKey(agent.agentType)}
+            startedAt={agent.startedAt}
+            saysWhenUnmeasured
+            className="pl-6"
+          />
+        ) : null}
         {agent.background ? (
           <p className="pl-6 text-xs text-ink-muted">{messages.agents.background}</p>
         ) : null}
@@ -209,7 +220,7 @@ const BACKGROUND_TONES: Record<BackgroundWork['status'], Tone> = {
   stopped: 'muted',
 };
 
-function BackgroundRow({ work }: { work: BackgroundWork }) {
+function BackgroundRow({ work, timingKey }: { work: BackgroundWork; timingKey: string | null }) {
   return (
     <li className="flex flex-col gap-1 py-3">
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -221,8 +232,9 @@ function BackgroundRow({ work }: { work: BackgroundWork }) {
         </Badge>
       </span>
       {work.status === 'running' ? (
-        <span className="text-xs text-ink-muted">
+        <span className="flex flex-wrap gap-x-2 text-xs text-ink-muted">
           <ElapsedSince startedAt={Date.parse(work.startedAt)} />
+          <RunForecast timingKey={timingKey} startedAt={work.startedAt} saysWhenUnmeasured />
         </span>
       ) : work.summary === '' ? null : (
         <span className="text-dense wrap-break-word whitespace-pre-wrap text-ink-muted">
@@ -267,7 +279,11 @@ function AgentsTab({ transcript, reveal }: AgentsTabProps) {
           </h3>
           <ul className="flex flex-col divide-y divide-line">
             {background.map((work) => (
-              <BackgroundRow key={work.id} work={work} />
+              <BackgroundRow
+                key={work.id}
+                work={work}
+                timingKey={backgroundTimingKey(transcript, work.toolUseId)}
+              />
             ))}
           </ul>
         </section>
@@ -289,17 +305,23 @@ function DeliverablesTab({ transcript }: { transcript: TranscriptState }) {
   return (
     <ul className="-my-3 flex flex-col divide-y divide-line">
       {transcript.deliverables.map((deliverable) => {
-        const fileName = fileNameOf(deliverable);
+        const updatedAt =
+          deliverable.updatedAt === null ? null : formatClock(deliverable.updatedAt);
         return (
           <li key={deliverable.id} className="flex flex-col gap-1 py-3">
-            <p className={cx('flex items-center gap-1.5', SECTION_LABEL_CLASSES)}>
+            <p className={cx('flex flex-wrap items-center gap-x-1.5', SECTION_LABEL_CLASSES)}>
               <DeliverableKindIcon kind={deliverable.kind} />
               {messages.deliverables.kinds[deliverable.kind]}
+              {updatedAt === null ? null : (
+                <span className="font-normal tabular-nums">
+                  · {messages.deliverables.updatedAt(updatedAt)}
+                </span>
+              )}
             </p>
             {deliverable.title === '' ? null : (
               <p className="text-dense font-medium wrap-break-word">{deliverable.title}</p>
             )}
-            {fileName === null ? null : <p className="font-mono text-xs break-all">{fileName}</p>}
+            <DeliverableFileName deliverable={deliverable} />
             {deliverable.note === '' ? null : (
               <p className="text-xs wrap-break-word whitespace-pre-wrap text-ink-muted">
                 {deliverable.note}
@@ -380,6 +402,9 @@ function DetailsTab({ transcript }: { transcript: TranscriptState }) {
           ) : null}
         </DetailRow>
       )}
+      <DetailRow label={messages.timings.title}>
+        <MeasuredTimes />
+      </DetailRow>
       <DetailRow label={messages.details.cwd}>
         <span className="font-mono text-xs break-all">{details.cwd}</span>
       </DetailRow>

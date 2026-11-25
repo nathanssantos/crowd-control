@@ -21,6 +21,7 @@ import {
   OBSERVATION_SECRET_HEADER,
   openSessionBodySchema,
   orderAccountsBodySchema,
+  pauseLoopBodySchema,
   PROTOCOL_VERSION,
   registerProjectBodySchema,
   resolveAttentionBodySchema,
@@ -28,7 +29,9 @@ import {
   SESSION_COOKIE,
   sessionStream,
   setEngineBodySchema,
+  setLoopModeBodySchema,
   setLoopStatusBodySchema,
+  waitingItemBodySchema,
   setPermissionModeBodySchema,
   settingsBodySchema,
   updateAccountBodySchema,
@@ -40,7 +43,7 @@ import { deliveredFileAt, dispositionOf, SANDBOX_POLICY } from './delivered-file
 import type { DaemonConfig } from './config.ts';
 import { listDirectory, NotADirectory } from './directories.ts';
 import type { EventStore } from './event-store.ts';
-import { readHeavyWork } from './fleet/heavy-commands.ts';
+import { readHeavyWork } from './project-config.ts';
 import type { FleetServices } from './fleet/fleet-services.ts';
 import { PruneRefused, WorktreesFailed } from './fleet/worktrees.ts';
 import type { LiveBroadcast } from './live-broadcast.ts';
@@ -58,6 +61,7 @@ import { NotFound, Refused, type SessionManager } from './session-manager.ts';
 import { type SetupCheck, SetupCheckFailed } from './setup-check.ts';
 import { listSkills } from './skills-catalog.ts';
 import { WorkCollectionFailed, type WorkReader } from './work.ts';
+import { registerWorkRoutes } from './work-routes.ts';
 
 const REQUEST_BODY_LIMIT = 120 * 1024 * 1024; // 120 MB
 const COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365; // 1 year
@@ -333,6 +337,8 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
     (request) => work.refresh(manager.projectPath(request.params.projectId)),
   );
 
+  registerWorkRoutes(server, { config, work, manager });
+
   server.get<{ Params: { projectId: string } }>(
     `${API_PREFIX}/projects/:projectId/loops`,
     (request) => loops.list(manager.projectPath(request.params.projectId)),
@@ -359,14 +365,56 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
 
   server.post<{ Params: { projectId: string; scope: string } }>(
     `${API_PREFIX}/projects/:projectId/loops/:scope/status`,
+    async (request) => {
+      const { projectId, scope } = request.params;
+      const { status } = setLoopStatusBodySchema.parse(request.body);
+      const ledger = await loops.setStatus(manager.projectPath(projectId), scope, status);
+      await pendings.check(projectId, { collect: false });
+      return { ledger };
+    },
+  );
+
+  server.post<{ Params: { projectId: string; scope: string } }>(
+    `${API_PREFIX}/projects/:projectId/loops/:scope/pause`,
     async (request) => ({
-      ledger: await loops.setStatus(
+      ledger: await loops.pause(
         manager.projectPath(request.params.projectId),
         request.params.scope,
-        setLoopStatusBodySchema.parse(request.body).status,
+        pauseLoopBodySchema.parse(request.body).question,
       ),
     }),
   );
+
+  server.post<{ Params: { projectId: string; scope: string } }>(
+    `${API_PREFIX}/projects/:projectId/loops/:scope/resume`,
+    async (request) => ({
+      ledger: await loops.resume(
+        manager.projectPath(request.params.projectId),
+        request.params.scope,
+      ),
+    }),
+  );
+
+  server.post<{ Params: { projectId: string; scope: string } }>(
+    `${API_PREFIX}/projects/:projectId/loops/:scope/mode`,
+    async (request) => ({
+      ledger: await loops.setMode(
+        manager.projectPath(request.params.projectId),
+        request.params.scope,
+        setLoopModeBodySchema.parse(request.body).mode,
+      ),
+    }),
+  );
+
+  server.post(`${API_PREFIX}/waiting/dismiss`, async (request, reply) => {
+    manager.dismissWaiting(waitingItemBodySchema.parse(request.body).key);
+    return reply.status(204).send();
+  });
+
+  server.post(`${API_PREFIX}/waiting/restore`, async (request, reply) => {
+    manager.restoreWaiting(waitingItemBodySchema.parse(request.body).key);
+    return reply.status(204).send();
+  });
 
   server.get<{ Params: { projectId: string } }>(
     `${API_PREFIX}/projects/:projectId/conversations`,
@@ -520,9 +568,13 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
   });
 
   if (existsSync(config.webDistDirectory)) {
-    await server.register(fastifyStatic, { root: config.webDistDirectory, wildcard: false });
+    await server.register(fastifyStatic, { root: config.webDistDirectory });
     server.setNotFoundHandler((request, reply) => {
-      if (request.method !== 'GET' || request.url.startsWith(`${API_PREFIX}/`)) {
+      const isPage =
+        request.method === 'GET' &&
+        !request.url.startsWith(`${API_PREFIX}/`) &&
+        !request.url.startsWith('/assets/');
+      if (!isPage) {
         return refuse(reply, 404, 'not_found', 'There is nothing at this address.');
       }
       return reply.sendFile('index.html');

@@ -64,7 +64,7 @@ export const engineProfilesSchema = z.object({
 export type EngineProfiles = z.infer<typeof engineProfilesSchema>;
 
 export const DEFAULT_ENGINE_PROFILES: EngineProfiles = {
-  complex: { model: 'opus', effort: 'xhigh' },
+  complex: { model: 'opus', effort: 'high' },
   simple: { model: 'opus', effort: 'medium' },
 };
 
@@ -233,3 +233,6 @@ export const PANEL_TOOL_SERVER = 'crowd-control';
 export const HAND_OVER_TOOL_NAME = 'deliver';
 export const HAND_OVER_TOOL = `mcp__${PANEL_TOOL_SERVER}__${HAND_OVER_TOOL_NAME}`;
 export const DELIVERED_FILE_ROUTE = '/api/deliverables';
+export const ESTIMATE_TOOL_NAME = 'estimate';
+export const ESTIMATE_TOOL = `mcp__${PANEL_TOOL_SERVER}__${ESTIMATE_TOOL_NAME}`;
+export const LONGEST_ESTIMATE_MINUTES = 60 * 24 * 7; // 10080 min

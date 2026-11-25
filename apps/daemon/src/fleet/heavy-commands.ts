@@ -1,30 +1,10 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { commandSteps } from '@crowd-control/core';
-import {
-  type HeavyCommand,
-  heavyWorkDeclarationSchema,
-  type HeavyWorkResponse,
-  MACHINE_RESOURCE,
-} from '@crowd-control/protocol';
+import { type HeavyCommand, MACHINE_RESOURCE } from '@crowd-control/protocol';
 
-export const PROJECT_PANEL_FILE = join('.claude', 'crowd-control.json');
 const MAX_COMMAND_READ = 4_000;
 const ANY_TEXT = '*';
 const RUNS_ANOTHER_COMMAND =
   /^(?:[({]\s*|(?:time|nohup|exec|command|env|sudo|caffeinate|nice)\s+(?:-\w+\s+)*|timeout\s+\S+\s+)/;
-
-export function readHeavyWork(projectPath: string): HeavyWorkResponse {
-  const file = join(projectPath, PROJECT_PANEL_FILE);
-  if (!existsSync(file)) return { commands: [], problem: null };
-  try {
-    const declared = heavyWorkDeclarationSchema.parse(JSON.parse(readFileSync(file, 'utf8')));
-    return { commands: declared.heavyWork, problem: null };
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : 'unknown failure';
-    return { commands: [], problem: reason };
-  }
-}
 
 export function matchesPattern(pattern: string, text: string): boolean {
   let patternAt = 0;

@@ -1,5 +1,5 @@
 import type { Timing, Timings, WorkToRelaunch } from '@crowd-control/core';
-import { type EngineProfiles, HAND_OVER_TOOL } from '@crowd-control/protocol';
+import { type EngineProfiles, ESTIMATE_TOOL, HAND_OVER_TOOL } from '@crowd-control/protocol';
 import { agentLevelInstructions } from './agent-levels.ts';
 
 const FOLLOWABLE_STEPS = [
@@ -21,8 +21,19 @@ const HAND_OVER = [
   'A page you publish with the Artifact tool and a review you open with gh or glab are picked up by the panel on their own: do not hand those over again. Source files you edited are not deliverables.',
 ].join('\n');
 
+const SAY_HOW_LONG = [
+  '# Crowd Control: say how long it will take',
+  `When a request will take more than about five minutes, call the ${ESTIMATE_TOOL} tool as soon as the plan is clear, with the minutes until it is done, and again only when that changes by a quarter or more. The panel shows the person the time you expect to finish. Waiting for an answer of the person does not count.`,
+].join('\n');
+
 export function panelInstructions(profiles: EngineProfiles): string {
-  return [agentLevelInstructions(profiles), SKILLS_FIRST, FOLLOWABLE_STEPS, HAND_OVER].join('\n\n');
+  return [
+    agentLevelInstructions(profiles),
+    SKILLS_FIRST,
+    FOLLOWABLE_STEPS,
+    HAND_OVER,
+    SAY_HOW_LONG,
+  ].join('\n\n');
 }
 
 const TIMINGS_LISTED = 20;

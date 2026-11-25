@@ -1,6 +1,6 @@
 import type { DomainEvent, RequestState } from '@crowd-control/protocol';
 import { screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ApiClient } from '../../api/client.ts';
 import { createPanelStore } from '../../store/panelStore.ts';
 import { fakeClient } from '../../testing/fakeClient.ts';
@@ -184,6 +184,27 @@ describe('home page', () => {
       'href',
       '/sessions/s1',
     );
+  });
+
+  it('a request in progress says when its agent expects to finish, and a finished one does not', () => {
+    const estimated: DomainEvent = {
+      type: 'session.estimated',
+      payload: { sessionId: 's1', minutes: 30, note: 'Gate and review.' },
+    };
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse(FIXTURE_TIME) });
+    renderHome([
+      ...shopStarted,
+      { type: 'session.state_changed', payload: { sessionId: 's1', state: 'working' } },
+      ...request('running', 1, 'running'),
+      ...request('done', 0, 'done'),
+      estimated,
+    ]);
+    const cards = within(section('Pedidos em andamento')).getAllByRole('listitem');
+    const running = cards.find((card) => card.textContent.includes('request running'));
+    const done = cards.find((card) => card.textContent.includes('request done'));
+    expect(running).toHaveTextContent(/Previsão do agente: \d{2}:\d{2} \(Gate and review\.\)/);
+    expect(done).not.toHaveTextContent('Previsão do agente');
+    vi.useRealTimers();
   });
 
   it('a request card shows the task profile of its session', () => {

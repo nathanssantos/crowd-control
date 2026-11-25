@@ -6,11 +6,17 @@ import { loopQueryKey, loopsQueryKey } from './loopStatus.ts';
 
 type LoopChange =
   | { kind: 'item'; itemNumber: string; state: LoopItemState }
-  | { kind: 'status'; status: LoopClosing };
+  | { kind: 'status'; status: LoopClosing }
+  | { kind: 'pause'; question: string }
+  | { kind: 'resume' }
+  | { kind: 'mode'; mode: string };
 
 export interface LoopActions {
   markItem: (itemNumber: string, state: LoopItemState) => void;
   setStatus: (status: LoopClosing, onChanged?: () => void) => void;
+  pause: (question: string, onChanged: () => void) => void;
+  resume: (onChanged: () => void) => void;
+  setMode: (mode: string) => void;
   changing: LoopChange | null;
   failed: boolean;
   error: unknown;
@@ -21,10 +27,20 @@ export function useLoopActions(projectId: string, scope: string): LoopActions {
   const queryClient = useQueryClient();
   const changeInFlight = useRef(false);
   const change = useMutation({
-    mutationFn: (wanted: LoopChange): Promise<LoopLedger> =>
-      wanted.kind === 'item'
-        ? client.markLoopItem(projectId, scope, wanted.itemNumber, wanted.state)
-        : client.setLoopStatus(projectId, scope, wanted.status),
+    mutationFn: (wanted: LoopChange): Promise<LoopLedger> => {
+      switch (wanted.kind) {
+        case 'item':
+          return client.markLoopItem(projectId, scope, wanted.itemNumber, wanted.state);
+        case 'status':
+          return client.setLoopStatus(projectId, scope, wanted.status);
+        case 'pause':
+          return client.pauseLoop(projectId, scope, wanted.question);
+        case 'resume':
+          return client.resumeLoop(projectId, scope);
+        case 'mode':
+          return client.setLoopMode(projectId, scope, wanted.mode);
+      }
+    },
     onSuccess: (ledger) => {
       queryClient.setQueryData(loopQueryKey(projectId, scope), ledger);
       void queryClient.invalidateQueries({ queryKey: loopsQueryKey(projectId) });
@@ -46,6 +62,15 @@ export function useLoopActions(projectId: string, scope: string): LoopActions {
     },
     setStatus: (status, onChanged) => {
       start({ kind: 'status', status }, onChanged);
+    },
+    pause: (question, onChanged) => {
+      start({ kind: 'pause', question }, onChanged);
+    },
+    resume: (onChanged) => {
+      start({ kind: 'resume' }, onChanged);
+    },
+    setMode: (mode) => {
+      start({ kind: 'mode', mode });
     },
     changing: change.isPending ? change.variables : null,
     failed: change.isError,

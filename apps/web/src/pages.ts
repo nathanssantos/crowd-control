@@ -13,6 +13,12 @@ export const workPage = lazyPage(() =>
   import('./features/work/WorkPage.tsx').then((module) => () => createElement(module.WorkPage)),
 );
 
+export const workItemPage = lazyPage(() =>
+  import('./features/work/WorkItemPage.tsx').then(
+    (module) => () => createElement(module.WorkItemPage),
+  ),
+);
+
 export const setupPage = lazyPage(() =>
   import('./features/setup/SetupPage.tsx').then((module) => () => createElement(module.SetupPage)),
 );

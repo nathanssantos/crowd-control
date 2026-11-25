@@ -1,4 +1,4 @@
-import { emptyWorkspace } from '@crowd-control/core';
+import { emptyWorkspace, type SessionSummary } from '@crowd-control/core';
 import type { DomainEvent, EngineProfiles, ModelOption } from '@crowd-control/protocol';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -10,13 +10,16 @@ import { envelopes, shopStarted } from '../../testing/fixtures.ts';
 import { renderWithPanel } from '../../testing/renderWithPanel.tsx';
 import { Composer } from '../requests/Composer.tsx';
 import { RequestDialog } from '../requests/RequestDialog.tsx';
+import { EngineButton } from './EngineButton.tsx';
 import {
   effortsLowestFirst,
   modelsToOffer,
   nearestEffort,
   whatChanged,
+  withoutTheSent,
   withPickedModel,
 } from './engineChoice.ts';
+import { useEngineChoice } from './useEngineChoice.ts';
 
 const MODELS: ModelOption[] = [
   {
@@ -75,6 +78,17 @@ describe('choice of model and effort', () => {
     });
   });
 
+  it('what was sent is spent, and what was picked after it stays', () => {
+    expect(withoutTheSent({ effort: 'max' }, { effort: 'max' })).toEqual({});
+    expect(withoutTheSent({ model: 'sonnet', effort: 'low' }, { effort: 'max' })).toEqual({
+      model: 'sonnet',
+      effort: 'low',
+    });
+    expect(
+      withoutTheSent({ model: 'sonnet', effort: 'low' }, { model: 'sonnet', effort: 'max' }),
+    ).toEqual({ effort: 'low' });
+  });
+
   it('before a session reports its models, the models of the two task profiles are offered', () => {
     expect(modelsToOffer(MODELS, PROFILES)).toBe(MODELS);
     expect(
@@ -86,11 +100,30 @@ describe('choice of model and effort', () => {
   });
 });
 
+function workspaceWithProfiles() {
+  const workspace = emptyWorkspace();
+  return { ...workspace, settings: { ...workspace.settings, profiles: PROFILES } };
+}
+
 function engineChosen(model: string, effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max') {
   return {
     type: 'session.engine_chosen',
     payload: { sessionId: 's1', profile: 'custom', model, effort },
   } satisfies DomainEvent;
+}
+
+function ButtonAndComposer({ session }: { session: SessionSummary }) {
+  const choice = useEngineChoice({
+    sessionId: session.id,
+    chosenModel: session.chosenModel,
+    chosenEffort: session.chosenEffort,
+  });
+  return (
+    <>
+      <EngineButton choice={choice} />
+      <Composer sessionId="s1" projectId="p1" working={false} engineChoice={choice} />
+    </>
+  );
 }
 
 function renderComposer(events: DomainEvent[] = []) {
@@ -100,7 +133,7 @@ function renderComposer(events: DomainEvent[] = []) {
     ...events,
   ]);
   const store = createPanelStore();
-  store.getState().seedWorkspace(emptyWorkspace());
+  store.getState().seedWorkspace(workspaceWithProfiles());
   for (const event of history) store.getState().applyEvent(event);
   store.getState().beginSession('s1');
   store.getState().hydrateSession('s1', history);
@@ -109,15 +142,10 @@ function renderComposer(events: DomainEvent[] = []) {
   const createRequest = vi
     .fn<ApiClient['createRequest']>()
     .mockResolvedValue({ requestId: 'r1', sessionId: 's1' });
-  renderWithPanel(
-    <Composer
-      sessionId="s1"
-      projectId="p1"
-      working={false}
-      engine={{ chosenModel: session.chosenModel, chosenEffort: session.chosenEffort }}
-    />,
-    { store, client: fakeClient({ createRequest }) },
-  );
+  renderWithPanel(<ButtonAndComposer session={session} />, {
+    store,
+    client: fakeClient({ createRequest }),
+  });
   return {
     createRequest,
     store,
@@ -132,7 +160,7 @@ function itemTitles(group: HTMLElement): string[] {
     .map((item) => item.textContent);
 }
 
-describe('engine button of the composer', () => {
+describe('engine button of a session', () => {
   it('says the model and the effort of the next request, and names itself with them', () => {
     renderComposer();
     const button = screen.getByRole('button', { name: 'Motor: opus · xhigh' });
@@ -152,9 +180,9 @@ describe('engine button of the composer', () => {
     expect(itemTitles(efforts)).toEqual([
       'lowConsulta e ajuste pequeno',
       'mediumtarefa simplesTarefa simples',
-      'highTrabalho comum',
-      'xhightarefa complexaTarefa complexa',
-      'maxO problema difícil',
+      'highTarefa complexa',
+      'xhightarefa complexaTrabalho longo e difícil',
+      'maxO problema mais difícil',
     ]);
     expect(within(efforts).getByRole('menuitemradio', { name: /^xhigh/ })).toBeChecked();
     const models = within(menu).getByRole('group', { name: 'Modelo' });
@@ -233,7 +261,7 @@ describe('engine button of the composer', () => {
     expect(itemTitles(efforts)).toEqual([
       'lowConsulta e ajuste pequeno',
       'mediumtarefa simplesTarefa simples',
-      'highTrabalho comum',
+      'highTarefa complexa',
     ]);
     expect(within(efforts).getByRole('menuitemradio', { name: /^high/ })).toBeChecked();
     await user.keyboard('{Escape}');
@@ -284,7 +312,7 @@ describe('engine button of the composer', () => {
 describe('engine button of the new request', () => {
   function renderDialog(events: DomainEvent[] = []) {
     const store = createPanelStore();
-    store.getState().seedWorkspace(emptyWorkspace());
+    store.getState().seedWorkspace(workspaceWithProfiles());
     for (const event of envelopes([...shopStarted, ...events])) store.getState().applyEvent(event);
     const createRequest = vi
       .fn<ApiClient['createRequest']>()

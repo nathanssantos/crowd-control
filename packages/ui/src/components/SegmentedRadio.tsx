@@ -1,7 +1,8 @@
 import { RadioGroup as RadixRadioGroup } from 'radix-ui';
 import { useId } from 'react';
+import { TOUCH_TARGET } from '../controlSize.ts';
 import { cx } from '../cx.ts';
-import { FOCUS_RING, TOUCH_TARGET } from '../focusRing.ts';
+import { FOCUS_RING } from '../focusRing.ts';
 
 export interface Segment {
   value: string;
@@ -41,7 +42,10 @@ export function SegmentedRadio({
         value={value ?? ''}
         onValueChange={onValueChange}
         disabled={disabled}
-        className="inline-flex gap-1 self-start rounded-md border border-line-strong bg-surface p-0.5"
+        className={cx(
+          'relative inline-flex gap-1 self-start rounded-md bg-surface p-0.5 max-shell:p-0 pointer-coarse:p-0',
+          'after:pointer-events-none after:absolute after:inset-0 after:rounded-md after:border after:border-line-strong',
+        )}
       >
         {segments.map((segment) => {
           const detailId = `${detailPrefix}-${segment.value}`;

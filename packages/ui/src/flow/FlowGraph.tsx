@@ -68,6 +68,7 @@ export interface FlowGraphProps {
   nodeLabel?: (node: FlowNode) => string;
   laneLabel?: (lane: string | null) => string | null;
   identityOf?: (node: FlowNode) => ReactNode;
+  noteOf?: (node: FlowNode) => ReactNode;
   toolbar?: ReactNode;
   reveal?: FlowNodeToReveal | null;
   className?: string;
@@ -79,6 +80,7 @@ interface CardSetup {
   childCountOf: (nodeId: string) => number;
   labelOf: (node: FlowNode) => string;
   identityOf: (node: FlowNode) => ReactNode;
+  noteOf: (node: FlowNode) => ReactNode;
   select: (node: FlowNode) => void;
   reportHeight: (nodeId: string, height: number) => void;
 }
@@ -137,6 +139,7 @@ function StepNodeView({ data }: NodeProps<StepNode>) {
         childCount={setup.childCountOf(node.id)}
         cardRef={card}
         {...(identity === null || identity === undefined ? {} : { identity })}
+        note={setup.noteOf(node)}
         onSelect={() => {
           setup.select(node);
         }}
@@ -218,7 +221,6 @@ function ViewControls({ words, fit, toolbar }: ViewControlsProps) {
       <div className="flex min-w-0 flex-1 items-center">{toolbar}</div>
       <IconButton
         label={words.zoomIn}
-        size="sm"
         onClick={() => {
           void zoomIn();
         }}
@@ -227,7 +229,6 @@ function ViewControls({ words, fit, toolbar }: ViewControlsProps) {
       </IconButton>
       <IconButton
         label={words.zoomOut}
-        size="sm"
         onClick={() => {
           void zoomOut();
         }}
@@ -236,7 +237,6 @@ function ViewControls({ words, fit, toolbar }: ViewControlsProps) {
       </IconButton>
       <IconButton
         label={words.fitAll}
-        size="sm"
         onClick={() => {
           void fitView(fit);
         }}
@@ -300,6 +300,7 @@ export function FlowGraph({
   nodeLabel,
   laneLabel,
   identityOf,
+  noteOf,
   toolbar = null,
   reveal = null,
   className,
@@ -381,10 +382,11 @@ export function FlowGraph({
       childCountOf: (nodeId) => flow.nodes.filter((node) => node.parentId === nodeId).length,
       labelOf: nodeLabel ?? ((node) => node.label),
       identityOf: identityOf ?? (() => null),
+      noteOf: noteOf ?? (() => null),
       select: onSelect ?? (() => undefined),
       reportHeight,
     }),
-    [flow.nodes, identityOf, nodeLabel, onSelect, reportHeight, selectedId, words],
+    [flow.nodes, identityOf, nodeLabel, noteOf, onSelect, reportHeight, selectedId, words],
   );
 
   return (
