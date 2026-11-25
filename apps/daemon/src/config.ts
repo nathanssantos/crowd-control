@@ -1,0 +1,61 @@
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const DEFAULT_PORT = 4317;
+export const LOOPBACK_HOST = '127.0.0.1';
+
+const ENGINES = ['claude-code', 'scripted'] as const;
+export type Engine = (typeof ENGINES)[number];
+
+export interface DaemonConfig {
+  port: number;
+  engine: Engine;
+  systemAlerts: boolean;
+  watchesSources: boolean;
+  browseRoot: string;
+  dataDirectory: string;
+  webDistDirectory: string;
+  developmentOrigins: string[];
+  personalSkillsDirectory: string;
+  claudeConfigDirectory: string;
+  python: string;
+}
+
+export function configFromEnvironment(environment: NodeJS.ProcessEnv): DaemonConfig {
+  const port = Number(environment.CROWD_CONTROL_PORT ?? DEFAULT_PORT);
+  if (!Number.isInteger(port) || port < 1 || port > 65_535) {
+    throw new Error(
+      `CROWD_CONTROL_PORT is not a valid port: ${environment.CROWD_CONTROL_PORT ?? ''}`,
+    );
+  }
+  const engine = environment.CROWD_CONTROL_ENGINE ?? 'claude-code';
+  if (!isEngine(engine)) {
+    throw new Error(`CROWD_CONTROL_ENGINE is not one of ${ENGINES.join(', ')}: ${engine}`);
+  }
+  return {
+    port,
+    engine,
+    systemAlerts: environment.CROWD_CONTROL_SYSTEM_ALERTS !== 'off',
+    watchesSources: environment.CROWD_CONTROL_SOURCE_WATCH !== 'off',
+    browseRoot: resolve(environment.CROWD_CONTROL_BROWSE_ROOT ?? homedir()),
+    dataDirectory: resolve(environment.CROWD_CONTROL_HOME ?? join(homedir(), '.crowd-control')),
+    webDistDirectory: resolve(
+      environment.CROWD_CONTROL_WEB_DIST ??
+        fileURLToPath(new URL('../../web/dist', import.meta.url)),
+    ),
+    personalSkillsDirectory: resolve(
+      environment.CROWD_CONTROL_PERSONAL_SKILLS ?? join(homedir(), '.claude', 'skills'),
+    ),
+    claudeConfigDirectory: resolve(environment.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude')),
+    python: environment.CROWD_CONTROL_PYTHON ?? 'python3',
+    developmentOrigins: (environment.CROWD_CONTROL_DEV_ORIGINS ?? '')
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter((origin) => origin.length > 0),
+  };
+}
+
+function isEngine(value: string): value is Engine {
+  return (ENGINES as readonly string[]).includes(value);
+}
