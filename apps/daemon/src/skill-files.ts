@@ -35,7 +35,13 @@ export function pythonRunner(python: string | (() => string)): RunPython {
       execFile(
         typeof python === 'string' ? python : python(),
         argumentsList,
-        { cwd, timeout: timeoutMs, maxBuffer: OUTPUT_LIMIT, encoding: 'utf8' },
+        {
+          cwd,
+          timeout: timeoutMs,
+          maxBuffer: OUTPUT_LIMIT,
+          encoding: 'utf8',
+          env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' },
+        },
         (error, stdout) => {
           const answered =
             !error ||
