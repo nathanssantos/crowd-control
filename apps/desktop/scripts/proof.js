@@ -37,6 +37,16 @@ const app = await electron.launch({
 });
 try {
   const page = await app.firstWindow({ timeout: 120_000 });
+  const failedFiles = [];
+  page.on('response', (response) => {
+    if (
+      response.url().startsWith(ORIGIN) &&
+      response.status() >= 400 &&
+      !response.url().includes('/api/')
+    ) {
+      failedFiles.push(`${String(response.status())} ${response.url()}`);
+    }
+  });
   await page.waitForLoadState('domcontentloaded');
   await page
     .getByRole('heading', { name: 'Precisa de você' })
@@ -49,6 +59,33 @@ try {
     page.url(),
   );
   check('the address never carries the token', !page.url().includes('token'), page.url());
+
+  const firstSteps = page.getByRole('button', { name: 'Agora não' });
+  if (await firstSteps.isVisible().catch(() => false)) await firstSteps.click();
+  await page.getByRole('button', { name: 'Configurações' }).click();
+  await page.getByRole('link', { name: 'Configuração da máquina' }).click();
+  const machine = page.getByRole('heading', { level: 1, name: 'Configuração desta máquina' });
+  await machine.waitFor({ timeout: 30_000 });
+  await page.getByRole('tab', { name: 'Terminal' }).click();
+  check(
+    'the setup of the machine opens inside the window, with its lazy files',
+    await machine.isVisible(),
+  );
+  await page.reload();
+  await machine.waitFor({ timeout: 30_000 });
+  check(
+    'every file of the panel is served, also after a reload on an inner page',
+    failedFiles.length === 0,
+    failedFiles.join(', '),
+  );
+  const missing = await page.evaluate(() =>
+    fetch('/assets/not-there.js').then((response) => response.status),
+  );
+  check(
+    'a missing file of the panel is told as missing, not as the page',
+    missing === 404,
+    String(missing),
+  );
 
   const preferences = await app.evaluate(({ BrowserWindow }) => {
     const [window] = BrowserWindow.getAllWindows();
