@@ -52,6 +52,7 @@ projeto. É uma sessão do Claude Code como as outras, e só sugere. Ela entra n
 | **O agente do projeto** | É o padrão |
 | **A sessão que já cuidou do assunto** | O pedido cita um item que tem sessão ligada. O painel oferece "continuar na sessão que fez esta revisão" |
 | **Sessão nova, em paralelo** | O agente do projeto está ocupado e o pedido não pode esperar |
+| **Uma conversa do histórico** | A pessoa quer continuar uma conversa que já existia no terminal (ADR-0014) |
 
 Quando o destino está trabalhando, a pessoa escolhe:
 
@@ -93,7 +94,8 @@ perguntar nada a mais:
 
 1. **O pedido vira um cartão** em "Pedidos em andamento", no início, com a frase, a miniatura do anexo e o destino.
 2. **O que o agente entendeu aparece como fluxo.** O agente monta a lista de tarefas a partir do anexo, e ela vira os
-   passos do pedido (`docs/fluxos.md`). No exemplo: tirar do rascunho, pedir a aprovação, mesclar, mover o cartão,
+   passos do pedido (`docs/fluxos.md`). O painel pede essa lista nas instruções da sessão, para todo pedido de três
+   passos ou mais. Uma skill que já guarda os próprios passos continua sendo a fonte deles. No exemplo: tirar do rascunho, pedir a aprovação, mesclar, mover o cartão,
    lançar as horas.
 3. **Cada passo que sai da máquina vira uma pendência** na caixa de atenção, com o comando exato.
 4. **No fim, o cartão traz o resumo:** o que foi feito, o que ficou de fora e os links.
@@ -148,9 +150,9 @@ informação sobre a mensagem. Não é ordem para o agente, nem autorização.
 
 ## Ainda não confirmado
 
-- Se uma mensagem enviada no meio de um turno entra na hora, pela entrada contínua do SDK, ou só quando o turno acaba.
-  Se só entrar no fim, "mandar agora" e "pôr na fila" viram a mesma opção.
-- Os formatos e o tamanho máximo de imagem que a entrada do SDK aceita.
+- O efeito, na prática, da prioridade `now` ("mandar agora"). As outras duas foram provadas em 25/11/2026: `next`
+  entra na primeira brecha do turno, e `later` espera o turno acabar.
+- O tamanho máximo de imagem que a entrada do SDK aceita. Um PNG de 250 KB foi lido sem problema.
 - Como a referência a arquivo com `@`, do terminal, se comporta pelo SDK.
 
 Cada item entra como verificação na fase 0 (`docs/plano.md`).

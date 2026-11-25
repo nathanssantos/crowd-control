@@ -49,6 +49,8 @@ um controle remoto da máquina. Por isso a segurança entra na primeira fase, n�
 - O cartão de permissão mostra o comando ou o arquivo exato, e marca quando a ação sai da máquina ou não tem volta.
 - "Aprovar sempre" cria uma regra visível numa lista, que pode ser desfeita.
 - Toda aprovação e toda recusa ficam no histórico de auditoria: o que foi pedido, a resposta e a hora.
+- No modo automático, o que o classificador nega vira pedido de autorização. A aprovação vale para aquela ação, uma
+  vez. O que uma regra de negação do projeto barrou não tem aprovação (ADR-0013).
 
 ### Conteúdo de fora é dado
 
@@ -60,6 +62,12 @@ um controle remoto da máquina. Por isso a segurança entra na primeira fase, n�
   (`docs/pedidos.md`).
 - Rotina automática não aceita como gatilho um texto escrito por terceiros.
 
+### Avisos do sistema
+
+- O serviço chama o comando de notificação do sistema com o texto como argumento separado. Nenhum texto vindo de
+  projeto, de agente ou de fora entra no script.
+- A notificação traz só o nome do projeto e o tipo do pedido. O comando e a pergunta ficam no painel.
+
 ### Dados no disco
 
 - O banco e o registro de eventos ficam numa pasta do usuário, com acesso só para ele.
@@ -67,7 +75,43 @@ um controle remoto da máquina. Por isso a segurança entra na primeira fase, n�
 - Mensagens de chat são de outras pessoas. O painel guarda o mínimo (quem, quando, um trecho) e por pouco tempo.
 - Anexo de pedido, como um print, pode trazer nome e foto de terceiros. Fica numa pasta local, por pedido, com prazo.
   Não vai para nenhuma fonte de tarefa.
+- A última coleta de tarefas de cada projeto fica guardada na pasta de dados: chave, título, coluna e link de cada
+  card, e as revisões abertas. Ela serve para a tela abrir sem esperar uma coleta nova.
 - Há um prazo de retenção configurável, e um botão para apagar tudo de um projeto.
+
+### Contas do Claude
+
+- O painel guarda o caminho da pasta de cada conta, nunca uma credencial. O login de cada conta é feito pela pessoa,
+  no Claude Code, e fica onde o Claude Code guarda (ADR-0018).
+- A pasta de uma conta tem acesso só para o dono. Ela recebe ligações para as skills, as regras e as conversas da
+  pessoa. O login de outra conta nunca é copiado.
+- O e-mail de uma conta aparece mascarado, e é assim que fica gravado.
+- Remover uma conta apaga só a pasta que o painel criou para ela.
+- Cada conta tem a lista dos projetos em que pode trabalhar. É o controle para o código de um projeto não passar por
+  uma conta que não devia.
+
+### Arquivo entregue por um agente
+
+- O painel só serve o arquivo que um agente entregou pela ferramenta de entrega. O endereço leva o identificador da
+  chamada, nunca um caminho (ADR-0019).
+- Uma página ou um desenho escrito pelo agente abre isolado: sem rodar script e sem alcançar a API do painel.
+- A pasta de dados do painel e as pastas de chave do usuário nunca são servidas.
+
+### Scripts das skills
+
+- O serviço roda scripts das skills do projeto para ler dados: a coleta de tarefas, o diagnóstico e o registro do
+  loop. São os mesmos scripts que o agente roda no terminal, na pasta do mesmo projeto.
+- A chamada é direta, sem shell, com tempo limite. O nome de um loop vindo da tela é conferido antes de virar
+  argumento.
+- O serviço roda os scripts para ler. A única escrita é no registro de um loop, que é um arquivo local do projeto,
+  e só quando a pessoa clica: dar um item ou o loop como concluído, reabrir, descartar. Ela passa pelo código da
+  skill, e o painel recusa quando o loop está rodando. O que sai da máquina, como mover um card ou lançar horas,
+  continua sendo um pedido a um agente, com as permissões dele.
+- O diagnóstico devolve o nome das chaves, nunca o valor.
+- O vigia das fontes roda a coleta sozinho, de tempo em tempo, com as chaves que a skill já usa. Ele só lê. O
+  intervalo é uma configuração e dá para desligar.
+- Uma pendência que vem de uma fonte nunca inicia um agente. Ela oferece o botão de pedir a um agente, e quem clica é
+  a pessoa.
 
 ### Dependências
 

@@ -85,6 +85,37 @@ Os processos das sessões são filhos do serviço. Se ele cai, as sessões param
 eventos, marca as sessões como `parada` e oferece retomar cada uma pelo id. O histórico não se perde, porque
 está no disco.
 
+## O que o motor está fazendo, ao vivo
+
+Além das mensagens, o Claude Code avisa o que está fazendo a cada instante. O painel mostra isso numa linha de estado
+da sessão, sem gravar no registro de eventos:
+
+| Aviso do SDK | Na tela |
+|---|---|
+| `status` com `compacting`, e depois o resultado | "Compactando o contexto", e se deu certo |
+| `status` com `requesting` | "Chamando o modelo" |
+| `thinking_tokens` | "Pensando", com a contagem |
+| `tool_progress` | Há quanto tempo uma ferramenta está rodando |
+| `api_retry` | Qual tentativa, de quantas, e a espera |
+| `hook_started` e `hook_response` | Qual hook está rodando e como terminou |
+| `notification` | O aviso que o terminal mostraria |
+
+O que precisa ficar na história vira aviso gravado na conversa: troca de modelo depois de uma recusa, compactação que
+falhou, memórias consultadas e mensagens do próprio motor.
+
+## Modo automático
+
+O modo de permissão padrão das sessões é configuração do painel. No modo automático, o que o classificador não decide
+chega pela função de permissão, como qualquer pedido. O que ele nega chega pelo hook `PermissionDenied`: o painel
+segura o hook, mostra o pedido e, se a pessoa aprovar, devolve "tentar de novo" e deixa passar aquela chamada, uma
+vez. O detalhe e os limites estão no ADR-0013.
+
+## Conversas que já existem
+
+`listSessions()` lista as conversas da pasta do projeto, e `resume` continua qualquer uma. Com `forkSession`, a sessão
+começa numa cópia. O painel importa as mensagens recentes por `getSessionMessages()` para desenhar a conversa. A regra
+de continuar ou copiar está no ADR-0014.
+
 ## A árvore de agentes
 
 A árvore é montada só com o que o Claude Code emite:
@@ -125,7 +156,8 @@ estiver com ela, o Crowd Control oferece bifurcar.
 | `cwd`, `additionalDirectories` | O projeto, e a worktree quando a tarefa tem uma |
 | `permissionMode` | Vem da política do projeto. Nunca nasce em modo sem permissão |
 | `disallowedTools` | Regras de negação da política. Valem em todos os modos |
-| `model`, `effort`, `maxTurns`, `maxBudgetUsd` | Padrões por projeto, ajustáveis por sessão |
+| `model`, `effort` | Vêm do perfil de tarefa do pedido, ou da escolha feita na sessão (ADR-0016). No meio da sessão, `setModel()` e `applyFlagSettings()` trocam os dois |
+| `maxTurns`, `maxBudgetUsd` | Padrões por projeto, numa fase posterior |
 | `mcpServers` | Os do projeto, mais o servidor do próprio Crowd Control (abaixo) |
 | `env` | O ambiente do processo. O SDK substitui o ambiente inteiro, então o Crowd Control repassa o da máquina |
 | `hooks` | Funções do serviço local para registrar eventos, sem mexer nos hooks do projeto |
@@ -177,6 +209,91 @@ O SDK muda rápido. Em 25/11/2026 a versão era a 0.3.332, e vários campos usad
 - Só um pacote do Crowd Control importa o SDK (`packages/agent-runtime`). O resto fala com eventos do Crowd Control.
 - Um conjunto de fluxos gravados serve de teste de contrato: subir a versão roda os mesmos fluxos e compara os eventos.
 
+## Confirmado na prática
+
+Em 25/11/2026, com o SDK 0.3.332 e o Claude Code 2.1.332, o serviço local dirigiu uma sessão real numa pasta de
+rascunho. Ficou provado:
+
+- a sessão carrega as skills, os agentes e os servidores MCP da máquina;
+- pedido de permissão e pergunta com opções chegam por `canUseTool` e voltam com a resposta;
+- uma imagem enviada pela entrada contínua é lida pelo agente;
+- `resume` continua a mesma conversa depois de o serviço reiniciar;
+- as mudanças de estado da sessão chegam sozinhas, com a variável de ambiente ligada;
+- o modelo de cada agente vem nas mensagens dele, e o esforço vem na entrada do hook `PreToolUse`.
+
+Dos tipos do SDK, sem exercitar ainda: a mensagem do usuário tem `priority` (`now`, `next`, `later`), e uma tarefa em
+segundo plano traz `workflow_name` quando é um fluxo determinístico.
+
+## O que a sessão informa além da conversa
+
+- **As instruções que carregou.** O hook `InstructionsLoaded` diz cada arquivo lido (`CLAUDE.md`, o local, as regras
+  e a memória), de onde vem e por quê. A aba de detalhes da sessão lista esses arquivos. É a prova, por sessão, de
+  que o agente do painel lê o mesmo que o do terminal.
+- **O motivo de um pedido de permissão.** `canUseTool` recebe `decisionReason`. O painel guarda e mostra no cartão.
+- **O modo de permissão em vigor.** A troca de modo responde com o modo que ficou valendo, que pode não ser o pedido.
+  O painel grava a resposta. Trocar o modo com o agente trabalhando vale a partir do próximo passo (ADR-0013).
+
+## O que o motor faz ao reabrir uma conversa
+
+- O que a conversa tinha em segundo plano não volta: morreu com o processo antigo.
+- Antes do turno de verdade, o motor emite um resultado vazio: nenhum passo, nenhum token, poucos milissegundos. Ele
+  não é o fim de um turno. O serviço ignora esse resultado, para não dar o pedido por concluído antes da hora. Isso
+  foi medido em 25/11/2026 e virou teste.
+
+## O fim de um turno não é o fim do trabalho
+
+Medido em 25/11/2026, numa revisão real com cinco revisores em paralelo:
+
+- **Um turno pode acabar com agentes ainda rodando.** O agente principal lança os subagentes em segundo plano,
+  responde e encerra o turno. Quando um deles termina, a sessão acorda sozinha e abre outro turno, sem mensagem da
+  pessoa. O pedido só está concluído quando termina um turno sem agente rodando.
+- **O custo informado é o total corrido da conversa,** não o do turno. Cada resultado traz o total até ali, e uma
+  conversa reaberta continua do total que o histórico guardou. O painel grava, por turno, só o que aquele turno
+  acrescentou.
+- **O motor tem uma lista das mensagens que significam "limite atingido".** O painel usa essa lista para reconhecer
+  um turno que parou no limite, além da leitura de limite.
+
+## A ferramenta que o painel acrescenta
+
+O painel dá ao agente uma ferramenta própria, a de entregar (ADR-0019). Ela entra como um servidor de ferramentas
+dentro do processo do serviço, e é liberada sem pedir permissão. Medido em 25/11/2026: com só as instruções do painel,
+o agente escreveu um relatório e o entregou pela ferramenta, sem o pedido mencionar a ferramenta. As ferramentas e os
+servidores do projeto continuam os mesmos.
+
+## Modelo, esforço e tipo que valeram
+
+O painel nunca mostra "não informado" quando o valor pode ser resolvido. A regra mora no núcleo, e toda tela lê dali.
+
+| O quê | De onde vem, em ordem |
+|---|---|
+| Esforço do agente principal | O que o motor aplicou em cada chamada de ferramenta; senão o que o motor disse ao iniciar; senão o que a pessoa escolheu para a sessão, marcado como previsto |
+| Modelo de um subagente | O que respondeu de fato; senão o que foi pedido ao lançar; senão o que o tipo do agente declara; senão o de quem o lançou |
+| Esforço de um subagente | O que o motor aplicou; senão o que foi pedido ao lançar; senão o de quem o lançou |
+| Tipo de um subagente | O que foi pedido; senão o que o motor resolveu |
+
+Medido em 25/11/2026:
+
+- O gancho de cada chamada de ferramenta traz o esforço aplicado naquele turno e, dentro de um subagente, o
+  identificador e o tipo dele. É a fonte do valor final.
+- **Uma conversa que acorda ou é reaberta avisa o início sem dizer o esforço.** O painel guarda o último esforço
+  visto, em vez de apagá-lo.
+- Um modelo sem nível de esforço não informa esforço nenhum. A tela diz "sem nível de esforço", que é a resposta
+  certa, e não uma falta.
+
+## Quanto as coisas levam nesta máquina
+
+O painel mede, pelo próprio registro, quanto cada coisa longa levou neste projeto e nesta máquina:
+
+- **Cada tipo de agente,** pelas rodadas que terminaram bem. Na revisão real de 25/11/2026: o revisor de correção levou
+  de 20 a 37 minutos, o de lições de 14 a 21, o de isolamento de 11 a 15.
+- **Cada comando longo do agente principal** (mais de um minuto), pelo comando que faz o trabalho, sem a pasta, as
+  variáveis e o redirecionamento. Comando de subagente não entra: é ruído.
+
+O tempo típico é o do meio das cinco últimas rodadas. Com ele a tela mostra, para o que está rodando, quanto costuma
+levar e a hora prevista de término, e a sessão mostra a previsão da etapa em andamento. O agente recebe a mesma
+tabela ao abrir a sessão, para dizer a duração e a hora prevista quando começa algo longo. Onde o projeto guarda o
+próprio tempo medido, vale o do projeto. Sem tempo medido, a tela e o agente dizem que ainda não há.
+
 ## Ainda não confirmado
 
 - Campos de entrada dos hooks `SubagentStart`, `SubagentStop`, `Stop`, `Notification` e `SessionEnd`.
@@ -186,10 +303,9 @@ O SDK muda rápido. Em 25/11/2026 a versão era a 0.3.332, e vários campos usad
 - Se um hook `PreToolUse` consegue mandar um comando já liberado de volta para `canUseTool`. A fila de trabalho
   pesado entre projetos depende disso (`docs/arquitetura.md`).
 - Se a decisão `defer` funciona na sessão de entrada contínua do SDK.
-- Se uma mensagem enviada no meio de um turno entra na hora ou só quando o turno acaba.
 - Se uma ferramenta do servidor dentro do processo chega também aos subagentes.
-- Garantia de retomar no CLI uma sessão criada pelo SDK, e o contrário. A documentação descreve um só armazenamento,
-  mas não promete os dois sentidos.
+- Retomar no terminal uma conversa criada pelo painel. O sentido contrário, continuar no painel uma conversa do
+  terminal, foi provado em 25/11/2026.
 
 Cada item vira uma verificação na fase 0 do plano.
 

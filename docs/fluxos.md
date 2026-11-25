@@ -121,6 +121,10 @@ marcou, e cada dependência vira uma seta. É a fonte genérica do "o que vem de
 
 Essas ferramentas vêm ligadas por padrão só em alguns modelos. Nas sessões que o painel gerencia, ele as liga sempre.
 
+A lista muda durante o trabalho, e o desenho acompanha: tarefa criada, renomeada, concluída ou apagada, e
+dependência nova. Quando o agente consulta a própria lista (`TaskList`), a resposta do motor substitui a lista do
+painel. Assim o desenho nunca fica preso à primeira versão do plano.
+
 ### 3. Fluxo declarado pela skill
 
 A skill descreve os próprios passos num arquivo `flow.json`, ao lado do `SKILL.md`. O arquivo mora no repositório das
@@ -245,6 +249,50 @@ flowchart LR
 O modo do loop e o limite de agentes aparecem no topo do grafo. Pausar, retomar e trocar o modo são botões que chamam
 o script do loop.
 
+## Entregáveis
+
+Várias skills terminam em algo feito para uma pessoa abrir: o relatório de entrega do loop, a revisão aberta, o
+documento de levantamento, a nota de release. No painel isso é um **entregável**, e ele não fica perdido no meio da
+conversa.
+
+Um entregável tem tipo (página, revisão, documento ou arquivo), título e endereço. Ele nasce de quatro jeitos:
+
+| Origem | Exemplo |
+|---|---|
+| **Observado na sessão** | O agente publicou uma página e recebeu o link. O agente abriu uma revisão e o comando devolveu o endereço |
+| **Entregue pelo agente** | O agente fez um arquivo para a pessoa e o entregou pela ferramenta do painel (ADR-0019) |
+| **Declarado pela skill** | Um passo do `flow.json` diz o que produz, com `produces` |
+| **Lido do estado da skill** | O registro de entregas do projeto já lista cada revisão aberta, com o cartão dela |
+
+```json
+{
+  "id": "report",
+  "label": "Relatório de entrega",
+  "anchor": "## The delivery report",
+  "needs": ["deliver"],
+  "uses": "delivery-report",
+  "produces": [{ "kind": "report", "title": "Relatório de entrega", "from": { "tool": "Artifact" } }]
+}
+```
+
+`from` usa os mesmos sinais dos passos: uma ferramenta, um comando com o endereço na saída, ou um arquivo escrito.
+
+O link aparece em todo lugar onde a pessoa procuraria:
+
+| Lugar | Como aparece |
+|---|---|
+| O passo do fluxo que o produziu | Um selo no nó, que abre o entregável |
+| O cartão da tarefa, na lista e no kanban | Um ícone por tipo. O relatório de um loop fica a um clique do cartão |
+| O detalhe do item de trabalho | A lista de tudo que já foi produzido para aquele item |
+| O pedido | No resumo final, junto do que foi feito |
+| A tela do loop | No topo do grafo, quando o loop fecha |
+| A conversa | Um cartão no ponto em que a entrega aconteceu, com o link |
+| A sessão | Na lateral, na ordem em que apareceram |
+| O projeto | Uma lista de entregáveis, com filtro por tipo |
+
+O painel guarda o endereço, não o conteúdo. Link de fora abre fora. Arquivo entregue abre pelo painel, do jeito
+seguro descrito na ADR-0019.
+
 ## O setup também é um fluxo
 
 O assistente de configuração é o fluxo declarado da skill de setup, desenhado como passos de formulário. Não há um
@@ -253,8 +301,8 @@ segundo mecanismo de passos no painel.
 ## Como entra na arquitetura
 
 - **Módulo novo no serviço local, "Fluxos".** Ele lê as quatro fontes e mantém um fluxo por sessão e um por loop.
-- **Eventos novos:** `flow.defined`, `flow.structure_changed`, `flow.node_changed`. O fluxo é uma projeção do registro
-  de eventos, como a árvore de agentes.
+- **Eventos novos:** `flow.defined`, `flow.structure_changed`, `flow.node_changed`, `deliverable.recorded`. O fluxo é
+  uma projeção do registro de eventos, como a árvore de agentes.
 - **A árvore de agentes e o fluxo são a mesma informação vista de dois jeitos.** A árvore responde "quem está
   rodando". O fluxo responde "em que ponto do trabalho estamos".
 - **Na tela:** React Flow (`@xyflow/react`) para o grafo, com o elkjs calculando a posição das caixas. O grafo não é
@@ -263,7 +311,7 @@ segundo mecanismo de passos no painel.
 ## O que muda no repositório das skills
 
 1. `ledger.py <escopo> flow --json`: itens, raias, dependências, estados, perguntas e o que pode começar agora.
-2. Um `flow.json` para as skills de loop, construção, revisão, entrega e setup.
+2. Um `flow.json` para as skills de loop, construção, revisão, entrega e setup, com o `produces` de cada entregável.
 3. Um teste que confere cada `anchor` contra os títulos do `SKILL.md`.
 4. Um marcador explícito, pequeno, para o passo que não tem sinal natural.
 
@@ -272,9 +320,9 @@ Nenhuma dessas mudanças altera o que a skill faz no terminal.
 ## Ainda não confirmado
 
 A documentação oficial foi conferida em 25/11/2026. Ela confirma que as ferramentas de tarefa, a chamada de skill e
-os subagentes existem como descrito. Estes pontos ela não detalha:
+os subagentes existem como descrito. Os tipos do SDK trazem os campos das ferramentas de tarefa (`subject`, `status`,
+`addBlocks`, `addBlockedBy`), e o painel já os lê. Estes pontos seguem em aberto:
 
-- Os nomes exatos dos campos das ferramentas de tarefa, em especial o de dependência.
 - Se um subagente comum divide a lista de tarefas com a sessão que o criou.
 - Os campos de entrada da ferramenta `Skill` e dos hooks de tarefa e de expansão de comando.
 - Se os fluxos determinísticos do próprio Claude Code, que declaram fases, expõem o progresso para o programa

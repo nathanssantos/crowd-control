@@ -31,6 +31,22 @@ Várias skills têm scripts que respondem em JSON. Eles são a porta de dados do
 | `queue/deliveries.py measure` | As entregas em voo e o que falta em cada uma |
 | `log-time/log_time.py entries` | As horas já lançadas num card |
 
+## O que já está ligado (25/11/2026)
+
+| O que a tela mostra | De onde vem | Rota |
+|---|---|---|
+| As skills do projeto, no menu que abre com `/` | O cabeçalho de cada `SKILL.md`, do projeto e pessoal | `GET …/skills` |
+| As tarefas, o quadro e as revisões abertas | `queue/collect.py tasks code` | `POST …/work/refresh` |
+| Os loops e o grafo de cada um | O `ledger.py` do loop, pela ponte da ADR-0017 | `GET …/loops` |
+| O diagnóstico de configuração | `setup-project/doctor.py --json` | `POST …/setup-check` |
+
+Os quatro foram conferidos contra o projeto de referência, só de leitura: 21 skills, 47 loops, o diagnóstico, e a
+coleta de tarefas. A coleta mostrou o caso da fonte que falha: o Python novo recusou o certificado da rede, a fonte
+de tarefas apareceu com esse erro e a de revisões respondeu normalmente. O conserto é da máquina
+(`CROWD_CONTROL_PYTHON`, no `README.md`).
+
+Um `/skill` enviado como pedido roda a skill, como no terminal. Isso foi provado no motor real.
+
 ## Três usos de uma skill
 
 1. **Como ação.** O Crowd Control inicia uma sessão do Claude Code com a skill e os argumentos. É o caminho para

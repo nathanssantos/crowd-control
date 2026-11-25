@@ -1,7 +1,7 @@
 # CLAUDE.md — como trabalhar neste repositório
 
-O Crowd Control é um painel local que junta os afazeres de várias fontes e dirige o Claude Code pela tela. O projeto
-está na fase de plano: ainda não há código. Comece por `docs/README.md`.
+O Crowd Control é um painel local que junta os afazeres de várias fontes e dirige o Claude Code pela tela. A primeira
+fatia está construída (`docs/plano.md`). Comece por `docs/README.md`.
 
 ## Onde cada coisa mora
 
@@ -10,6 +10,12 @@ está na fase de plano: ainda não há código. Comece por `docs/README.md`.
 - **Plano por fases:** `docs/plano.md`. Cada fase tem o que entrega e como se prova.
 - **Decisões:** `docs/decisions/`, uma por arquivo, numeradas. Exceção a uma decisão vira decisão nova.
 - **Pesquisa e fontes:** `docs/pesquisa.md`. Fato sobre ferramenta de fora tem link e data de conferência.
+- **Portões:** `docs/qualidade.md`. O portão inteiro é `pnpm gate`, uma vez, no estado final. Nunca `pnpm ci`: esse é um
+  comando do próprio pnpm, que reinstala as dependências e não confere nada.
+- **Desenho:** `docs/desenho.md`. Mudança de tela se confere olhando, nas três larguras e nos dois temas.
+- **Código:** `packages/protocol` (contrato), `packages/core` (projeções), `packages/agent-runtime` (motor),
+  `apps/daemon` (serviço local), `packages/ui` (componentes) e `apps/web` (painel).
+- **Node 24 e pnpm.** A versão do Node está em `.nvmrc`.
 
 ## Regras que valem sempre
 

@@ -73,7 +73,7 @@ lista de sessões, a árvore de agentes, a caixa de atenção, o quadro de taref
 | Sessão | `session.started`, `session.state_changed`, `session.ended`, `usage.reported` |
 | Conversa | `message.user`, `message.assistant`, `tool.started`, `tool.finished` |
 | Agentes | `agent.spawned`, `agent.progress`, `agent.finished` |
-| Fluxos | `flow.defined`, `flow.structure_changed`, `flow.node_changed` |
+| Fluxos | `flow.defined`, `flow.structure_changed`, `flow.node_changed`, `deliverable.recorded` |
 | Atenção | `attention.raised`, `attention.resolved` |
 | Fontes | `source.sync_started`, `source.synced`, `source.failed` |
 | Trabalho | `workitem.upserted`, `workitem.removed`, `plan.changed` |
@@ -126,6 +126,7 @@ erDiagram
 | Sessão | Uma conversa do Claude Code. Cada projeto tem uma principal, o agente do projeto | O Claude Code |
 | Nó de agente | O agente principal, um subagente ou uma tarefa em segundo plano | O Claude Code |
 | Fluxo | Os passos de um trabalho, com estado, ordem e paralelismo (`docs/fluxos.md`) | A skill e o Claude Code |
+| Entregável | O que uma skill produz para uma pessoa abrir: relatório, revisão, documento. O painel guarda o endereço | Quem publicou |
 | Pendência de atenção | Algo que espera a pessoa | O painel |
 | Registro de auditoria | Uma decisão tomada na tela | O painel |
 

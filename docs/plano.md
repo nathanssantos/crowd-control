@@ -18,6 +18,162 @@ estimativa das seguintes sai dessa medição. O tamanho relativo de cada fase es
 
 As fases 1 e 2 dependem só do contrato definido na fase 0. Elas podem andar em paralelo.
 
+## Primeira fatia
+
+A primeira fatia corta as fases 0 e 1 no caminho mais curto até o caso real de referência (`docs/pedidos.md`): mandar
+"termina isso aqui", com um print, para o agente de um projeto, pela tela.
+
+**O que ela tem**
+
+- O contrato (`packages/protocol`) e as projeções (`packages/core`).
+- O motor (`packages/agent-runtime`): sessão de entrada contínua, imagem, permissão, pergunta com opções, retomada,
+  e o nome, o modelo e o esforço de cada agente.
+- O serviço local (`apps/daemon`): registro de eventos, anexos, agente do projeto, caixa de atenção e a proteção de
+  acesso.
+- O painel (`apps/web` e `packages/ui`): início, sessão, caixa de pedido com anexo, pendências respondidas no lugar,
+  lista de passos do agente, árvore de agentes, entregáveis, tema escuro e claro, e layout responsivo.
+- O botão de ajuda, com o menu das funções e os guias que conduzem pela interface, e os primeiros passos na
+  primeira execução.
+- Os perfis de tarefa: complexa em Opus no esforço `xhigh`, simples em Opus no `medium`, escolhidos a cada pedido, e a
+  troca de modelo e esforço por sessão.
+- O modo automático como padrão dos agentes, com o que o classificador barra chegando como pedido de autorização.
+- O histórico de conversas de cada projeto: continuar uma conversa do terminal, ou trabalhar numa cópia.
+- A atividade do motor ao vivo: compactação, raciocínio, ferramenta demorada, nova tentativa de chamada e hooks.
+- Som e notificação do sistema quando um agente espera a pessoa, com o sino no cabeçalho.
+- Os portões de `docs/qualidade.md`.
+
+**O que ela ainda não tem**
+
+- O grafo de fluxo. Os passos aparecem em lista.
+- Os afazeres das fontes, o kanban e os botões de skill.
+- O assistente de setup, o terminal embutido e a casca de aplicativo.
+- Sessões abertas no terminal, ao vivo. Uma conversa do terminal já pode ser retomada, depois de fechada lá.
+
+**Prova feita em 25/11/2026**, com o Agent SDK 0.3.332 e o Claude Code 2.1.332, numa pasta de rascunho:
+
+| O que se provou | Resultado |
+|---|---|
+| A sessão carrega a configuração da máquina | Sim: as skills, os agentes e os servidores MCP do usuário apareceram |
+| Pedido de permissão vira pendência e a resposta libera a ferramenta | Sim, numa escrita de arquivo |
+| Pergunta com opções vira pendência e a resposta volta ao agente | Sim |
+| O agente lê uma imagem anexada ao pedido | Sim, com o print do caso real |
+| A conversa é retomada depois de o serviço reiniciar | Sim, na mesma sessão do Claude Code |
+| O estado da sessão (trabalhando, esperando, ociosa) chega sozinho | Sim |
+| O modelo e o esforço de um agente são observados | Sim: o modelo pela mensagem, o esforço pelo uso de ferramenta |
+| Dois subagentes em paralelo aparecem como nós próprios | Sim, cada um com o nome, o modelo e o esforço pedidos, e com as mensagens dele separadas |
+| A lista de tarefas do agente vira passos, com dependência | Sim: três tarefas, uma bloqueada pela outra, uma concluída |
+| Interromper para o turno e a sessão segue utilizável | Sim. O turno fica registrado como interrompido, não como falha |
+| Encerrar o serviço com sessão trabalhando | Sim: a sessão fica como parada, o pedido como cancelado, e nenhum processo sobra |
+| Uma tarefa marcada como simples roda no modelo e no esforço do perfil simples | Sim: o motor informou Opus 5.5 com esforço `medium` |
+| O agente do projeto escolhe o nível de cada subagente | Sim: `medium` para a tarefa trivial e `xhigh` para a que pedia julgamento, sem o pedido dizer |
+| O modo automático barra uma ação, a pessoa aprova e a ação roda | Sim, num experimento direto no SDK: o agente esperou 8 s, repetiu a chamada e ela passou |
+| Listar as conversas de um projeto e importar o histórico de uma | Sim, com o projeto de referência: 4 conversas, e as últimas 300 de 650 mensagens em 10 s, num histórico de 1,6 GB |
+| Mensagem enviada no meio de um turno | Sim. "Depois deste passo" entra na primeira brecha do turno. "No fim" espera o turno acabar e abre o seguinte. O pedido deixado para o fim só fecha no turno dele |
+
+| Trocar para o automático no meio de um turno | Sim, a partir do próximo passo. A chamada que o modelo já escrevia ainda pediu permissão, com o motivo. A seguinte passou sem pedido |
+| Um pedido de vários passos vira lista de tarefas sem o pedido citar | Sim: 3 tarefas criadas e 8 atualizações, num pedido de três passos. O painel acrescenta essa orientação às instruções da sessão |
+| Um `/skill` enviado como pedido roda a skill do projeto | Sim, com uma skill criada na pasta de prova |
+| O agente do projeto escolhe a skill que cabe em cada pedido, sem o pedido citar | Sim: `workflow-loop` para um épico de ponta a ponta e `implement` para um card acompanhado fase a fase, com duas skills de prova |
+| Continuar no painel uma conversa nascida no terminal | Sim: a conversa aberta pelo `claude` do terminal foi listada, o histórico veio para a tela, e o agente respondeu com o que tinha sido dito antes, na mesma conversa do Claude Code |
+| Um comando em segundo plano acorda a sessão quando termina | Sim: segundo turno 8 s depois, sem pedido novo |
+| Sessão reaberta religa o vigia que tinha | Sim: com o vigia armado, o serviço foi reiniciado e um "continua" bastou. O agente disse que o vigia tinha parado com o processo e o lançou de novo. O painel entrega ao agente a lista do que estava em segundo plano |
+| Ler os loops de um projeto com o código da própria skill | Sim, no projeto de referência: 47 loops em 0,15 s, e um loop de 50 itens, 3 raias e 28 dependências |
+
+Ainda falta provar na prática: a prioridade "mandar agora".
+
+**Limite conhecido:** o texto de uma resposta aparece inteiro, quando o agente termina de escrevê-la. O serviço já
+pede o texto aos poucos e tem o canal para repassá-lo, mas a medição de 25/11/2026 mostrou que, com o modelo atual, o
+motor entrega os pedaços todos juntos no fim da mensagem. Enquanto isso, a tela mostra "pensando" com o tempo
+decorrido. A tela passa a mostrar o texto ao vivo quando o motor entregá-lo aos poucos.
+
+As provas acima viraram o script `pnpm proof:engine` (`docs/qualidade.md`), que passou em 10 de 10 pontos nessa data. Depois dela o script ganhou quatro
+provas: a troca de modo no meio do turno, o `/skill` como pedido, a lista de tarefas sem pedir e a escolha entre
+duas skills.
+
+**O caso real passou em 25/11/2026.** O pedido "termina isso aqui", com o print, foi enviado pela tela ao agente do
+projeto de referência. O agente conferiu o que o print afirmava, fez três perguntas num cartão só e terminou a
+tarefa em 378 s. O que o caso ensinou virou ajuste: comando de shell acompanhado deixou de aparecer como subagente,
+a opção recomendada ganhou etiqueta, e a tela passou a listar as instruções que a sessão carregou.
+
+**O segundo caso real, em 25/11/2026,** foi a revisão de uma revisão grande de outro autor: 144 arquivos, 220
+commits atrás da branch de integração e com conflito. O pedido foi feito pela tela. O que ele mostrou funcionando: o
+agente chamou a skill de revisão do projeto por conta própria, a pergunta dele chegou ao cabeçalho com a opção
+recomendada marcada, a resposta dada na tela voltou ao agente, os cinco revisores apareceram em paralelo no grafo de
+fluxo, e a sessão acordou sozinha quando o primeiro revisor terminou. O que ele ensinou virou conserto, cada um com
+teste:
+
+| O que o caso mostrou | Conserto |
+|---|---|
+| O pedido apareceu como concluído com os revisores ainda rodando, e o aviso tocou | O pedido segue em andamento enquanto um agente lançado trabalha, e o painel não chama antes disso |
+| A skill apareceu como concluída no grafo com os agentes dela rodando | O fim de um turno não fecha a skill enquanto um agente dela roda |
+| Um turno de 4 segundos apareceu custando o total da conversa | O custo de um turno é o que ele acrescentou ao total |
+| O cartão de uma pergunta longa escondia as opções abaixo da dobra | As opções aparecem sempre; é o texto da pergunta que encolhe |
+| A barra lateral dizia "esforço não informado" com o cabeçalho dizendo o esforço | As duas usam a mesma regra |
+
+## Segunda fatia
+
+A segunda fatia entrega o desenho do trabalho: o grafo de fluxo.
+
+- O fluxo de cada sessão, em grafo e em lista, com as skills chamadas, os subagentes em ondas e a lista de tarefas.
+- Os loops de cada projeto: a lista, e o grafo de um loop com raias, dependências, o que pode começar e as perguntas
+  abertas. A leitura é pela ponte da ADR-0017.
+- O resumo de uma linha do fluxo, no cabeçalho da sessão.
+
+Ela ainda não tem: o fluxo declarado pela skill (`flow.json`), os passos de dentro de um item do loop, e os botões de
+pausar, retomar e trocar o modo.
+
+## Quarta fatia — vigias e pendências das fontes
+
+No terminal, o trabalho já em andamento é acompanhado por vigias: scripts das skills que rodam em segundo plano dentro
+de uma sessão, ficam calados enquanto nada muda e acordam o agente na primeira mudança. O painel precisa dos mesmos
+vigias, e precisa mostrar o que eles acham mesmo sem sessão aberta.
+
+| Vigia de hoje | O que acompanha | De onde vem |
+|---|---|---|
+| Revisões | Thread nova ou resposta, aprovação, estado do revisor, mescla, conflito, pipeline que falhou, pipeline verde numa revisão já aprovada | `watch-reviews/watch_reviews.py` e a coleta da skill de fila |
+| Entrega até o ambiente | Mescla, tag, deploy do ambiente, pronto para validar | `land/watch.py` |
+| Batida do loop | O loop que segue sozinho entre um passo e outro | `workflow-loop` |
+| Manutenção | Revisões, pares, cards e branches que saíram do lugar | `upkeep` |
+
+**O que entra**
+
+- **Vigia dentro da sessão, como no terminal.** O agente lança o script em segundo plano, e a sessão acorda sozinha
+  quando ele termina. O painel mostra o que está rodando em segundo plano em cada sessão, e trata o turno que
+  começa sozinho como qualquer outro: conversa, pendência e aviso.
+- **Vigia do painel, sem sessão.** O serviço roda a coleta das fontes de tempo em tempo, por projeto, e compara com a
+  anterior. O que espera a pessoa vira pendência em "Precisa de você", junto das dos agentes: revisão pedida a você,
+  thread aberta numa revisão sua, mudança pedida, pipeline que falhou, conflito, revisão aprovada e pronta para
+  mesclar, card rejeitado, card atrás do código.
+- **Sessão reaberta religa os vigias.** Quando o processo de uma sessão fecha, o que ela tinha em segundo plano
+  morre junto. Ao reabrir, por reinício do serviço, por troca de conta ou por uma conversa vinda do histórico, o
+  painel diz isso ao agente e entrega a lista do que estava rodando, com o comando de cada um. O agente religa o que
+  ainda faz falta, do jeito que a skill manda. Para uma conversa que veio do terminal o painel não tem a lista, e o
+  agente confere pela conversa.
+- **Cada pendência de fonte tem o link da origem e o botão "Pedir a um agente",** com o pedido já escrito.
+- **Uma pendência de fonte nunca inicia um agente sozinha** (`docs/seguranca.md`). Quem inicia é a pessoa.
+- O intervalo da coleta é uma configuração, e dá para desligar.
+
+**Situação em 25/11/2026:** o serviço está pronto. Ele registra o que cada sessão deixa em segundo plano, confere os
+loops a cada minuto e as fontes a cada 10 minutos, e publica as pendências. Falta a tela mostrar a lista única.
+
+**Prova**
+
+- Um script lançado em segundo plano por uma sessão do painel termina, e a sessão acorda sem pedido novo. **Provado
+  no motor real:** o agente respondeu num segundo turno, 8 s depois, sem pedido.
+- Uma thread aberta numa revisão aparece em "Precisa de você" sem ninguém clicar em atualizar. Conferido no
+  projeto de referência, só de leitura: o vigia achou um loop pausado com duas perguntas abertas, e nenhuma pendência
+  de revisão ou de card, que é o estado real do dia.
+- Uma pendência resolvida na origem some na coleta seguinte.
+- Uma fonte fora do ar não apaga as pendências que já estavam na tela: elas ficam marcadas como da última leitura.
+
+## Terceira fatia
+
+Várias contas do Claude, com ordem de preferência e troca automática (ADR-0018).
+
+- O serviço está pronto: contas como pastas de configuração, a ordem, os projetos de cada conta, os limites por
+  conta, a troca no fim do turno, a continuação no meio do turno e a volta para a conta preferida.
+- Falta a tela das contas, e a prova com duas contas reais, que depende de a pessoa entrar na segunda conta.
+
 ## Fase 0 — Fundação e provas
 
 **Entrega**
@@ -61,6 +217,8 @@ As fases 1 e 2 dependem só do contrato definido na fase 0. Elas podem andar em 
 - Fluxo de cada sessão, em grafo e em lista, com as duas fontes que não pedem configuração: a estrutura observada e
   a lista de tarefas do agente.
 - Uso e custo por sessão, e o aviso de limite do plano.
+- Entregáveis observados na sessão (página publicada, revisão aberta), com link na sessão, no passo do fluxo e no
+  pedido.
 - Histórico de auditoria das aprovações.
 
 **Prova**
@@ -92,6 +250,8 @@ As fases 1 e 2 dependem só do contrato definido na fase 0. Elas podem andar em 
   de dentro.
 - No repositório das skills: o fluxo do loop em JSON, os arquivos `flow.json` e o teste que os confere.
 - Entregas em voo, com o que falta em cada uma.
+- Entregáveis no cartão da tarefa, no detalhe do item e na tela do loop. Os declarados no `flow.json` e os do
+  registro de entregas entram aqui.
 - Pendências vindas das fontes: revisão pedida, pipeline que falhou, comentário novo.
 
 **Prova**
@@ -103,6 +263,7 @@ As fases 1 e 2 dependem só do contrato definido na fase 0. Elas podem andar em 
 - Num loop real com itens em raias diferentes, o grafo mostra os que rodam em paralelo e os que podem começar. A
   lista do que pode começar é igual à que o script do loop responde.
 - Um passo sem sinal aparece como "sem sinal", e nunca como feito.
+- O relatório de entrega de um loop abre a partir do cartão da tarefa, do grafo do loop e da lista do projeto.
 
 ## Fase 3 — Setup pela tela
 
@@ -112,6 +273,8 @@ As fases 1 e 2 dependem só do contrato definido na fase 0. Elas podem andar em 
 - Assistente do projeto, com os passos da skill de setup: diagnóstico, ferramentas, chaves, identidade, notas, prova.
   Os passos vêm do fluxo declarado da skill.
 - Terminal embutido, para login interativo.
+- Casca de aplicativo em Electron: instalador, ícone na bandeja que sobe o serviço e abre o painel. O serviço
+  continua um processo à parte dentro do aplicativo.
 - Cofre de segredos e a tela de conexões, com o estado de cada fonte.
 - No repositório das skills: versão nas saídas JSON e a tabela inteira do diagnóstico.
 - Primeira rodada em Windows.
@@ -170,8 +333,7 @@ As fases 1 e 2 dependem só do contrato definido na fase 0. Elas podem andar em 
 
 **Entrega**
 
-- Instalação por um comando, e um ícone na bandeja que sobe e abre o painel.
-- Atualização do painel sem perder dados.
+- Aplicativo assinado, para instalar sem aviso de segurança, e atualização automática sem perder dados.
 - Modo guiado, para quem não programa: fluxos com formulário no lugar da conversa, e resumo em linguagem comum do que
   o agente fez.
 - Assistente de projeto novo, gerado do esquema do adaptador.
@@ -195,6 +357,7 @@ Estas decisões são suas, ou do escritório. Nenhuma trava a fase 0.
 | 3 | Onde o repositório mora quando outros devs entrarem | A fase 6 | Manter na conta pessoal até o piloto. Mover para a organização do escritório quando houver mais de um mantenedor |
 | 4 | Se haverá um servidor de time | Nada, por enquanto | Não construir até alguém pedir uma visão compartilhada |
 | 5 | Licença do código | A fase 6 | Decidir junto com o item 3 |
+| 6 | Quando entra a casca Electron | A fase 3 | Na fase 3, junto do assistente de setup. A assinatura do aplicativo fica para a fase 6, quando outros devs forem instalar |
 
 ## Riscos
 

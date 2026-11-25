@@ -42,6 +42,24 @@ títulos do `SKILL.md`.
 - A lista de tarefas do agente depende de ferramentas que não vêm ligadas em todo modelo. O painel as liga nas
   sessões que gerencia.
 
+## O que está construído (25/11/2026)
+
+- O modelo do fluxo está em `packages/protocol` (`flow.ts`).
+- O fluxo de uma sessão sai da conversa, em `packages/core` (`sessionFlow`). Ele junta as duas fontes que não pedem
+  nada: skills chamadas, subagentes e a lista de tarefas. Não há evento novo: o fluxo é uma projeção.
+- Subagentes que rodaram juntos formam uma onda. A onda seguinte recebe as setas da anterior. É assim que uma revisão
+  aparece com os revisores em paralelo e o consolidador depois.
+- O fluxo de um loop sai do registro do loop (`loopFlow`), lido pela ponte da ADR-0017.
+- **O desenho mostra sempre o plano atual.** Na sessão, cada mudança da lista de tarefas chega como evento e o
+  fluxo é refeito: passo novo, renomeado, concluído, apagado ou com dependência nova. Quando o agente consulta a
+  própria lista, o painel troca a dele pela do motor, que é a oficial. Isso também conserta a lista de uma conversa
+  retomada do histórico. No loop, a tela relê o registro a cada poucos segundos, e o serviço sempre lê o arquivo como
+  está.
+- O painel pede ao agente, nas instruções da sessão, que mude a lista assim que o plano mudar.
+- **A posição das caixas é calculada em `packages/core`** (`layoutFlow`): a coluna é a profundidade da dependência, e
+  cada raia é uma faixa. O cálculo é uma função pura, com teste. O React Flow só desenha. O elkjs fica de fora
+  enquanto esse cálculo bastar: ele pesa mais de 1 MB e não é determinístico o bastante para teste simples.
+
 ## Alternativas descartadas
 
 - **Uma tela feita à mão para cada skill.** Fica bonita para o loop e não serve ao resto. Cada skill nova pediria

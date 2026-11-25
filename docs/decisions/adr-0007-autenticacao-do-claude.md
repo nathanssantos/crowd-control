@@ -18,7 +18,8 @@ Nenhuma delas trata, com essas palavras, de uma ferramenta interna que cada dev 
 ## Decisão
 
 1. **O painel nunca lida com credencial do Claude.** Ele não pede login, não guarda token e não repassa requisição. A
-   autenticação é a que já está configurada na máquina.
+   autenticação é a que já está configurada na máquina. Com mais de uma conta, cada uma é uma pasta de configuração
+   do Claude Code, e o login continua sendo feito pela pessoa, no fluxo oficial (ADR-0018).
 2. **No uso próprio, vale o login de plano.** É o que as fontes descrevem como funcionando hoje.
 3. **Para o escritório, a escolha fica em aberto** até o piloto da fase 6: login de plano de cada dev, ou chave de API.
    Ela se decide com a regra conferida de novo na época e, na dúvida, com resposta escrita da Anthropic.

@@ -14,6 +14,9 @@ Leia nesta ordem na primeira vez:
 
 Para consultar:
 
+- [`desenho.md`](desenho.md): as escolhas de desenho da interface.
+- [`qualidade.md`](qualidade.md): os portões do repositório.
+- [`api.md`](api.md): as rotas do serviço local.
 - [`pesquisa.md`](pesquisa.md): o levantamento, com as fontes e a data de conferência.
 - [`decisions/`](decisions/): as decisões registradas.
 

@@ -1,0 +1,112 @@
+# API do serviço local
+
+O contrato tipado está em `packages/protocol`. Este documento lista os endereços. Toda rota fica em `/api`, exige o
+cookie da instalação e devolve JSON. Erro devolve `{ error, message }` com o código HTTP correspondente.
+
+## Consultas
+
+| Rota | Devolve |
+|---|---|
+| `GET /api/info` | `ServerInfo`: versão do protocolo, versão do Claude Code, o último evento e `webBuildId`, a marca da versão da tela que o serviço serve. A tela aberta compara essa marca e pede para recarregar quando ela muda |
+| `GET /api/workspace` | `WorkspaceState` (`packages/core`): projetos, sessões, pedidos e pendências abertas |
+| `GET /api/sessions/:sessionId/events?after=<id>` | `{ events: EventEnvelope[] }`: os eventos daquela sessão, em ordem |
+| `GET /api/directories?path=<pasta>` | `DirectoryListing`: as subpastas, para escolher um projeto. Sem `path`, a pasta do usuário |
+| `GET /api/attachments/:attachmentId` | O arquivo do anexo, com o tipo dele |
+| `GET /api/projects/:projectId/conversations` | `ConversationList`: as conversas do Claude Code na pasta do projeto, da mais recente para a mais antiga |
+| `GET /api/projects/:projectId/loops` | `LoopsResponse`: os loops do projeto, do mais recente para o mais antigo, com a contagem de itens. `available: false` quando o projeto não tem a skill do loop |
+| `GET /api/projects/:projectId/skills` | `SkillsResponse`: as skills do projeto e as pessoais, com nome e descrição. A cópia pessoal vence a do projeto |
+| `GET /api/projects/:projectId/work` | `WorkResponse`: a última coleta de afazeres do projeto, ou `snapshot: null` antes da primeira |
+| `GET /api/projects/:projectId/loops/:scope` | `LoopResponse`: o registro de um loop. `loopFlow`, de `packages/core`, transforma em fluxo |
+
+## Comandos
+
+| Rota | Corpo | Devolve |
+|---|---|---|
+| `POST /api/projects` | `RegisterProjectBody` | `{ project }` |
+| `DELETE /api/projects/:projectId` | — | 204 |
+| `POST /api/requests` | `CreateRequestBody` | `CreateRequestResponse` |
+| `POST /api/sessions/:sessionId/interrupt` | — | 204 |
+| `POST /api/sessions/:sessionId/permission-mode` | `SetPermissionModeBody` | 204 |
+| `POST /api/sessions/:sessionId/engine` | `SetEngineBody`: o nome de um perfil, ou um modelo e um esforço | 204 |
+| `POST /api/attention/:attentionId/resolve` | `ResolveAttentionBody` | 204 |
+| `POST /api/projects/:projectId/conversations/adopt` | `AdoptConversationBody` | `AdoptConversationResponse` |
+| `POST /api/projects/:projectId/work/refresh` | — | `WorkResponse`: roda a coleta da skill de fila e devolve cards, colunas do board e revisões abertas. Cada fonte diz se respondeu, se não está configurada ou se falhou |
+| `POST /api/projects/:projectId/loops/:scope/items/:itemNumber` | `MarkLoopItemBody`: `done`, `open` ou `dropped` | `LoopResponse`, com o registro depois da mudança. 400 quando o loop está rodando ou a skill recusa |
+| `POST /api/projects/:projectId/loops/:scope/status` | `SetLoopStatusBody`: `done` ou `paused` | `LoopResponse`. Dá o loop como concluído, ou o reabre como pausado |
+| `GET /api/projects/:projectId/timings` | — | `{ timings }`: quanto cada tipo de agente e cada comando longo levou neste projeto, com o tempo típico, o menor, o maior e quantas rodadas |
+| `GET /api/deliverables/:toolUseId` | — | O arquivo que um agente entregou naquela chamada. Só serve entrega registrada; página e desenho abrem sem poder rodar script (ADR-0019) |
+| `POST /api/projects/:projectId/pendings/check` | — | `{ pendings }`: confere agora as fontes e os loops do projeto e devolve o que pede ação da pessoa |
+| `POST /api/projects/:projectId/setup-check` | — | `SetupResponse`: roda o diagnóstico da skill de setup. Devolve o que falta, o conserto de cada item e o nome das chaves, nunca o valor |
+| `POST /api/accounts` | `AddAccountBody`: o nome da conta | `AccountResponse`: a conta e o comando que a pessoa roda para entrar nela |
+| `POST /api/accounts/:accountId` | `UpdateAccountBody`: nome, ligada ou não, e os projetos em que pode trabalhar | `{ account }` |
+| `POST /api/accounts/order` | `OrderAccountsBody`: os ids na ordem de preferência | `{ accountIds }` |
+| `POST /api/accounts/:accountId/check` | — | `AccountResponse`: quem está logado naquela conta, ou `identity: null`. Também lê o consumo da conta e grava `account.usage_read` |
+| `DELETE /api/accounts/:accountId` | — | 204. A conta desta máquina não se remove |
+| `POST /api/settings` | `SettingsBody`, com só os campos que mudam | `{ settings }` |
+| `POST /api/alerts/test` | — | 204 |
+
+As rotas de skills, afazeres, loops e diagnóstico respondem `available: false` quando o projeto não tem a skill
+correspondente. Se a skill falha ou responde em outro formato, a rota devolve 502 e a tela mostra o erro. Ela nunca
+mostra dado velho como se fosse novo.
+
+Um pedido leva os anexos em base64, no próprio corpo. Mandar uma mensagem numa sessão que já existe é um pedido com
+`target: { kind: 'session', sessionId }`.
+
+## Eventos
+
+`GET /api/events?after=<id>` abre um WebSocket. Cada mensagem é um `EventEnvelope` em JSON, de qualquer sessão. O
+serviço envia primeiro os eventos gravados depois de `after`, e segue com os novos.
+
+Com `&live=1`, o mesmo WebSocket envia também quadros ao vivo (`LiveFrame`), que não têm `id` e não são gravados: o
+texto de uma mensagem enquanto ela é escrita, e o que o motor está fazendo naquele instante (compactando, pensando,
+rodando uma ferramenta, tentando de novo uma chamada).
+
+As contas, a ordem delas e a última leitura de cada limite, por conta, vêm em `GET /api/workspace` (`accounts`,
+`accountOrder` e `limits`). `session.account_changed` registra cada troca de conta de uma sessão, com o motivo. Um
+turno que parou no limite e continuou em outra conta termina com `outcome: 'usage_limit'`. O aviso
+`accounts_exhausted` aparece quando todas as contas estão no limite, com a hora em que a primeira volta.
+
+`account.usage_read` traz as janelas de consumo de uma conta, como o `/usage` do Claude Code as mostra, e atualiza
+`limits`: `five_hour` é a sessão de 5 horas, `seven_day` a semana, e `model:<nome>` a janela de um modelo. O serviço
+lê a cada 5 minutos e em `POST /api/accounts/:accountId/check`.
+
+`loop.finished` registra, na sessão que encerrou um loop, o título, a contagem de itens, as datas e o link do
+relatório. A conversa ganha um cartão de conclusão.
+
+`agent.observed` traz o que o motor confirmou de um agente: o modelo, o esforço e, quando o agente foi lançado sem
+tipo, o tipo que o motor resolveu (`agentType`). A regra de qual valor aparece está em `docs/motor-claude-code.md`.
+
+`turn.finished.costUsd` é o que aquele turno acrescentou, não o total da conversa. O total é a soma, e vem em
+`sessions[id].costUsd`. Um turno que termina com um agente lançado ainda rodando não fecha o pedido: o pedido segue
+`running`, a sessão segue `working`, e o painel não chama a pessoa. O pedido fecha no fim do turno que vem depois.
+
+O que pede ação da pessoa fora dos agentes vem em `pendings`, por projeto, em `GET /api/workspace`: revisão pedida,
+thread aberta, mudança pedida, pipeline que falhou, conflito, revisão pronta para mesclar, card rejeitado, card atrás
+do código, loop pausado e fonte fora do ar. O evento `pendings.changed` troca a lista inteira de um projeto. O vigia
+do serviço confere os loops a cada minuto e as fontes a cada `sourceWatchMinutes` das configurações (10 por padrão, 0
+desliga). `background.started` e `background.finished` dizem o que uma sessão deixou rodando em segundo plano.
+
+Uma pendência (`AttentionItem`) traz em `reason` o motivo que o motor deu para pedir. O evento
+`session.instructions_loaded` lista cada arquivo de instrução que a sessão carregou. O aviso `mode_not_applied`
+aparece quando o motor não aplicou o modo de permissão pedido.
+
+O painel aplica cada evento com as funções de `packages/core`: `applyToWorkspace` para o estado geral e
+`applyToTranscript` para a sessão aberta. O serviço usa as mesmas funções para montar `GET /api/workspace`.
+
+## Configuração do serviço
+
+| Variável | Para quê | Padrão |
+|---|---|---|
+| `CROWD_CONTROL_PORT` | A porta do serviço | 4317 |
+| `CROWD_CONTROL_HOME` | A pasta dos dados: banco, anexos e token | `~/.crowd-control` |
+| `CROWD_CONTROL_ENGINE` | `claude-code`, ou `scripted` para o motor simulado dos testes | `claude-code` |
+| `CROWD_CONTROL_SYSTEM_ALERTS` | `off` cala o som e a notificação do sistema | ligado |
+| `CROWD_CONTROL_BROWSE_ROOT` | A pasta em que o navegador de pastas começa | A pasta do usuário |
+| `CROWD_CONTROL_DEV_ORIGINS` | Origens extras aceitas, para o painel em modo de desenvolvimento | nenhuma |
+| `CROWD_CONTROL_PYTHON` | O Python que roda os scripts das skills e a ponte do loop (ADR-0017) | `python3` |
+| `CROWD_CONTROL_SOURCE_WATCH` | `off` desliga o vigia das fontes | ligado |
+| `CROWD_CONTROL_PERSONAL_SKILLS` | A pasta das skills pessoais | `~/.claude/skills` |
+
+## Entrada
+
+`GET /auth?token=<token>` grava o cookie e redireciona para `/`. O token aparece no terminal quando o serviço sobe.

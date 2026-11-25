@@ -17,7 +17,36 @@ Um painel local que junta os afazeres de várias fontes e dirige o Claude Code p
 
 ## Situação
 
-O projeto está na fase de plano. Ainda não há código. O próximo passo é a fase 0 de [`docs/plano.md`](docs/plano.md).
+A primeira fatia está construída e foi usada numa tarefa real: pedir algo ao agente de um projeto, com um print, e
+acompanhar e responder pela tela. A segunda fatia, com o grafo de fluxo, os loops e as tarefas das fontes, está em
+construção. O que ela tem e o que falta está em [`docs/plano.md`](docs/plano.md).
+
+## Como rodar
+
+Precisa do Node da versão em `.nvmrc`, do pnpm e do Claude Code instalado e com login feito.
+
+```
+pnpm install
+./bin/crowd-control
+```
+
+O comando escolhe o Node certo, constrói o painel e sobe o serviço em `127.0.0.1:4317`. Ele imprime um link com o
+token da instalação. Abra esse link uma vez: ele grava o acesso no navegador. Depois, adicione a pasta de um projeto
+e faça o primeiro pedido, ou continue uma conversa que já existia no terminal, pelo histórico de conversas.
+
+Para continuar no painel uma conversa do terminal, feche-a no terminal antes. Uma conversa não pode ficar aberta nos
+dois lugares.
+
+O que é próprio da máquina fica em `~/.crowd-control/env`, uma variável por linha (`docs/api.md` lista todas). O
+caso mais comum: numa rede que troca o certificado das conexões, o Python novo recusa o certificado e a coleta de
+tarefas falha. Aponte o Python do sistema:
+
+```
+CROWD_CONTROL_PYTHON=/usr/bin/python3
+```
+
+Para desenvolver, `pnpm dev` sobe o serviço e o painel com recarga. O portão inteiro é `pnpm gate`
+([`docs/qualidade.md`](docs/qualidade.md)).
 
 ## Por onde ler
 
@@ -30,7 +59,10 @@ O projeto está na fase de plano. Ainda não há código. O próximo passo é a 
 | [`docs/pedidos.md`](docs/pedidos.md) | Como pedir algo ao agente de um projeto, com uma frase e um anexo |
 | [`docs/fluxos.md`](docs/fluxos.md) | Como o painel mostra em que passo cada trabalho está, o que vem depois e o que é paralelo |
 | [`docs/conectores.md`](docs/conectores.md) | O contrato de conector e o que se sabe de cada fonte |
+| [`docs/desenho.md`](docs/desenho.md) | A fonte, as cores de estado e o peso de cada coisa na tela |
 | [`docs/seguranca.md`](docs/seguranca.md) | As ameaças e os controles |
+| [`docs/qualidade.md`](docs/qualidade.md) | Os portões: formatação, lint, fronteiras, testes e análise estática |
+| [`docs/api.md`](docs/api.md) | As rotas do serviço local |
 | [`docs/plano.md`](docs/plano.md) | As fases, a prova de cada uma, as decisões em aberto e os riscos |
 | [`docs/pesquisa.md`](docs/pesquisa.md) | O que já existe, o que as fontes dizem e os links |
 | [`docs/decisions/`](docs/decisions/) | As decisões registradas, uma por arquivo |
@@ -62,3 +94,11 @@ flowchart LR
 | [0008](docs/decisions/adr-0008-varios-projetos-numa-maquina.md) | Vários projetos numa máquina: isolamento por projeto, arbitragem pela máquina |
 | [0009](docs/decisions/adr-0009-fluxo-generico-de-varias-fontes.md) | Fluxo genérico: um modelo, várias fontes |
 | [0010](docs/decisions/adr-0010-pedido-agente-do-projeto-e-anexo.md) | Pedido: o agente do projeto recebe, a frase instrui, o anexo descreve |
+| [0011](docs/decisions/adr-0011-entregavel-como-entidade.md) | Entregável é uma entidade, com link em todo lugar que fizer sentido |
+| [0012](docs/decisions/adr-0012-guias-declarados-sobre-a-propria-interface.md) | Guias: passos declarados, que conduzem a pessoa pela própria interface |
+| [0013](docs/decisions/adr-0013-modo-automatico-e-o-que-o-classificador-barra.md) | Modo automático como padrão, e o que o classificador barra vira pedido de autorização |
+| [0014](docs/decisions/adr-0014-retomar-conversa-continuar-ou-copiar.md) | Retomar uma conversa existente: continuar ou copiar |
+| [0015](docs/decisions/adr-0015-avisos-que-chamam-a-pessoa.md) | Avisos que chamam a pessoa |
+| [0016](docs/decisions/adr-0016-perfis-de-modelo-e-esforco.md) | Perfis de tarefa: qual modelo e qual esforço |
+| [0017](docs/decisions/adr-0017-loop-lido-pela-ponte.md) | O loop é lido por uma ponte, com o código da própria skill |
+| [0018](docs/decisions/adr-0018-varias-contas-e-troca-automatica.md) | Várias contas do Claude, com ordem de preferência e troca automática |

@@ -60,7 +60,8 @@ Estes princípios decidem os casos de dúvida. Uma proposta que quebra um deles 
 - Lista única de itens de trabalho, com filtro por fonte, projeto, status e prazo.
 - Kanban com as colunas reais do board de origem. Arrastar um cartão muda o status na fonte.
 - Plano dos próximos dias: ordem, estimativa e o que entra em cada dia. Esses campos são só do Crowd Control.
-- Cada item mostra o que está ligado a ele: branch, revisão, sessões de agente, horas lançadas.
+- Cada item mostra o que está ligado a ele: branch, revisão, sessões de agente, horas lançadas e os entregáveis, como
+  o relatório de entrega.
 
 ### Agentes
 
@@ -74,12 +75,30 @@ Estes princípios decidem os casos de dúvida. Uma proposta que quebra um deles 
   Vale para qualquer skill com mais de um passo, e principalmente para o loop.
 - Ações prontas que rodam as skills do projeto: "Implementar", "Revisar", "Entregar", "Lançar horas".
 - Sessões abertas no terminal também aparecem, em modo de observação.
+- O histórico de conversas de cada projeto. Uma conversa antiga do terminal continua no painel, com todo o contexto,
+  ou vira uma cópia.
+- Cada pedido diz se a tarefa é complexa ou simples, e isso define o modelo e o esforço: por padrão, Opus no esforço
+  `xhigh` para a complexa e Opus no `medium` para a simples. Os dois perfis são editáveis.
+- O agente do projeto escolhe, entre esses dois níveis, o de cada subagente que lança, como a thread principal faz no
+  terminal.
+- Os agentes podem ficar sempre no modo automático. O que o classificador barrar chega como pedido de autorização, e
+  o agente espera.
+- O que o motor está fazendo aparece na hora: compactando o contexto, pensando, rodando uma ferramenta demorada,
+  tentando de novo uma chamada.
 
 ### Atenção
 
 - Uma caixa única com tudo que espera você: pergunta de agente (com as opções para clicar), pedido de permissão,
   loop pausado, revisão pedida, menção, pipeline que falhou.
-- Notificação no navegador e contador sempre visível.
+- Som e notificação do sistema quando um agente passa a esperar você, mesmo com o painel fechado. Um sino no
+  cabeçalho liga e desliga.
+- Contador sempre visível, inclusive no título da aba.
+
+### Ajuda e primeiros passos
+
+- Um botão "?" no cabeçalho abre o menu do que o painel faz.
+- Cada entrada inicia um guia, que conduz a pessoa pela interface até ela disparar a função escolhida.
+- Na primeira vez, o guia de primeiros passos se oferece sozinho: adicionar um projeto e fazer o primeiro pedido.
 
 ### Configuração
 
@@ -123,3 +142,5 @@ Estes princípios decidem os casos de dúvida. Uma proposta que quebra um deles 
 | Agente do projeto | A sessão principal de um projeto. Recebe os pedidos e dispara os outros agentes |
 | Ação | Um botão que roda uma skill com os argumentos certos |
 | Fluxo | Os passos de um trabalho, com o estado de cada um e a ordem entre eles |
+| Entregável | O que uma skill produz para uma pessoa abrir: um relatório, uma revisão, um documento |
+| Guia | Uma sequência de passos que conduz a pessoa pela interface até ela usar uma função |

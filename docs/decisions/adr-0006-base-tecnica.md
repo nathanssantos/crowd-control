@@ -21,12 +21,16 @@ sem trabalho extra. O front com Tailwind e Radix foi pedido do projeto.
 | Kanban | dnd-kit, mais o menu "Mover para…" |
 | Árvore | React Aria Tree, isolada em `packages/ui` (a confirmar) |
 | Grafo de fluxo | React Flow (`@xyflow/react`) com elkjs |
+| Fontes | Geist e Geist Mono, embutidas no painel (`docs/desenho.md`) |
+| Ícones | Phosphor, uma família só, por `packages/ui` |
+| Lint e formatação | ESLint tipado e estrito, e Prettier (`docs/qualidade.md`) |
 | Formulários | React Hook Form e Zod |
 | Terminal | xterm.js e node-pty |
 | Segredos | `@napi-rs/keyring` (a confirmar) |
 | Testes | Vitest, Playwright e testes de contrato |
 
-As telas importam só de `packages/ui`. Nenhuma importa Radix, dnd-kit, React Aria ou React Flow direto.
+As telas importam só de `packages/ui`. Nenhuma importa Radix, dnd-kit, React Aria, React Flow ou a biblioteca de
+ícones direto.
 
 ## Consequências
 
@@ -46,6 +50,8 @@ As telas importam só de `packages/ui`. Nenhuma importa Radix, dnd-kit, React Ar
   ficam nossos, num pacote.
 - **Biblioteca de arrastar da Atlassian.** Deixa teclado e leitor de tela por conta de quem usa.
 - **`node:sqlite`.** Ainda é candidato a estável.
+- **O agregador react-icons.** Traz dezenas de famílias no mesmo pacote e convida a misturá-las. Uma família
+  instalada direto é mais leve e dá acesso aos pesos dela.
 - **dagre para posicionar o grafo.** A documentação do React Flow registra um defeito aberto com grupos ligados a nós
   de fora. O loop tem exatamente esse desenho.
 - **Banco Postgres embutido desde o início.** Só compensa se o servidor de time for certo, e ele não é.
