@@ -16,6 +16,11 @@ cookie da instalação e devolve JSON. Erro devolve `{ error, message }` com o c
 | `GET /api/projects/:projectId/loops` | `LoopsResponse`: os loops do projeto, do mais recente para o mais antigo, com a contagem de itens. `available: false` quando o projeto não tem a skill do loop |
 | `GET /api/projects/:projectId/skills` | `SkillsResponse`: as skills do projeto e as pessoais, com nome e descrição. A cópia pessoal vence a do projeto |
 | `GET /api/projects/:projectId/work` | `WorkResponse`: a última coleta de afazeres do projeto, ou `snapshot: null` antes da primeira |
+| `GET /api/projects/:projectId/work/board` | `BoardRulesResponse`: as colunas do board, as que estão fechadas e por quê, e como a skill move um card neste projeto |
+| `GET /api/projects/:projectId/work/actions` | `WorkActionsResponse`: as ações de `.claude/crowd-control.json`, e o que nele não foi entendido |
+| `GET /api/projects/:projectId/work/items/:key` | `WorkItemResponse`: o card lido no board agora, com as revisões, o registro de entregas e os entregáveis das sessões que o citam. `fromTheBoard: false` quando o board não respondeu e vale a última coleta |
+| `GET /api/projects/:projectId/work/items/:key/hours` | `WorkItemHours`: as horas já lançadas no card |
+| `GET /api/projects/:projectId/deliveries` | `DeliveriesResponse`: a última medição das entregas em voo. Não mede nada |
 | `GET /api/projects/:projectId/loops/:scope` | `LoopResponse`: o registro de um loop. `loopFlow`, de `packages/core`, transforma em fluxo |
 
 ## Comandos
@@ -33,6 +38,12 @@ cookie da instalação e devolve JSON. Erro devolve `{ error, message }` com o c
 | `POST /api/projects/:projectId/work/refresh` | — | `WorkResponse`: roda a coleta da skill de fila e devolve cards, colunas do board e revisões abertas. Cada fonte diz se respondeu, se não está configurada ou se falhou |
 | `POST /api/projects/:projectId/loops/:scope/items/:itemNumber` | `MarkLoopItemBody`: `done`, `open` ou `dropped` | `LoopResponse`, com o registro depois da mudança. 400 quando o loop está rodando ou a skill recusa |
 | `POST /api/projects/:projectId/loops/:scope/status` | `SetLoopStatusBody`: `done` ou `paused` | `LoopResponse`. Dá o loop como concluído, ou o reabre como pausado |
+| `POST /api/projects/:projectId/loops/:scope/pause` | `PauseLoopBody`: a pergunta que o loop espera, numa linha | `LoopResponse` |
+| `POST /api/projects/:projectId/loops/:scope/resume` | — | `LoopResponse`. Volta o registro a rodando. Não inicia agente |
+| `POST /api/projects/:projectId/loops/:scope/mode` | `SetLoopModeBody`: um dos `modes` do registro | `LoopResponse`. As três recusam com 400 quando o loop está rodando ou a skill recusa |
+| `POST /api/projects/:projectId/work/items/:key/move/check` | `MoveCardBody`: de onde e para onde | `MoveCheck`: se o passo existe, pelo ensaio da skill. Não escreve nada |
+| `POST /api/projects/:projectId/work/items/:key/move` | `MoveCardBody` | `MoveOutcome`: `moved`, `stopped` (parou no meio do caminho) ou `refused`, com o código e o motivo da skill. O estado devolvido é o relido no board. Escreve no board: a tela só chama depois do sim da pessoa |
+| `POST /api/projects/:projectId/deliveries/measure` | — | `DeliveriesResponse`: roda a medição da skill, que lê a hospedagem, roda `git fetch` e grava o registro local |
 | `GET /api/projects/:projectId/timings` | — | `{ timings }`: quanto cada tipo de agente e cada comando longo levou neste projeto, com o tempo típico, o menor, o maior e quantas rodadas |
 | `GET /api/deliverables/:toolUseId` | — | O arquivo que um agente entregou naquela chamada. Só serve entrega registrada; página e desenho abrem sem poder rodar script (ADR-0019) |
 | `POST /api/projects/:projectId/pendings/check` | — | `{ pendings }`: confere agora as fontes e os loops do projeto e devolve o que pede ação da pessoa |
@@ -69,6 +80,9 @@ turno que parou no limite e continuou em outra conta termina com `outcome: 'usag
 `account.usage_read` traz as janelas de consumo de uma conta, como o `/usage` do Claude Code as mostra, e atualiza
 `limits`: `five_hour` é a sessão de 5 horas, `seven_day` a semana, e `model:<nome>` a janela de um modelo. O serviço
 lê a cada 5 minutos e em `POST /api/accounts/:accountId/check`.
+
+`board.card_moved` registra cada card movido pelo painel: o projeto, o card, de onde, para onde, onde ficou e se
+chegou. Um card que a skill recusou mover não gera evento.
 
 `loop.finished` registra, na sessão que encerrou um loop, o título, a contagem de itens, as datas e o link do
 relatório. A conversa ganha um cartão de conclusão.

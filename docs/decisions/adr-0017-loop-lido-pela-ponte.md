@@ -23,7 +23,8 @@ depende do modo e do limite por raia.
 4. **A ponte lê, e escreve só o que a pessoa clicou.** Dar um item como concluído, reabrir ou descartar um item usa o
    comando `mark` da skill. Dar o loop inteiro como concluído grava `status: DONE` e a hora do fim com as funções de
    escrita da própria skill; reabrir grava `PAUSED`. O painel nunca edita o arquivo por conta própria. Pausar com
-   pergunta, retomar e trocar o modo continuam sendo comandos da skill, numa sessão.
+   pergunta, retomar e trocar o modo passaram para a tela, com a mesma trava, na
+   [ADR-0021](adr-0021-pausar-retomar-e-trocar-o-modo-pela-tela.md).
 5. **Loop que está rodando não se altera pela tela.** Se a última batida é recente, pelo limite que a skill declara, o
    painel recusa a mudança: há uma sessão conduzindo aquele registro.
 6. **O serviço lê de novo só quando um registro muda.** A lista fica guardada por nome, data e tamanho de cada arquivo.
@@ -50,7 +51,7 @@ numa função só (`loopStatus`, em `packages/core`), usada pela lista, pela tel
 ## Consequências
 
 - O grafo do loop funciona hoje, sem mudar o repositório das skills.
-- A ponte depende do nome de nove funções e de duas constantes do `ledger.py`. Se a skill renomear uma, a ponte falha com erro claro, e a
+- A ponte depende do nome de doze funções e de duas constantes do `ledger.py`. Se a skill renomear uma, a ponte falha com erro claro, e a
   tela mostra "a skill do loop não respondeu como esperado". Ela nunca mostra dado errado em silêncio.
 - O serviço passa a precisar de `python3`, que a própria skill já exige.
 - Medido no projeto de referência: 47 loops listados em 0,15 s.
