@@ -1,0 +1,24 @@
+# Documentação
+
+Leia nesta ordem na primeira vez:
+
+1. [`visao.md`](visao.md): o problema, o que o painel faz e os princípios.
+2. [`arquitetura.md`](arquitetura.md): as peças e como se falam.
+3. [`motor-claude-code.md`](motor-claude-code.md): como o Claude Code é dirigido por fora.
+4. [`skills-e-setup.md`](skills-e-setup.md): a ligação com as skills e o setup pela tela.
+5. [`conectores.md`](conectores.md): as fontes de tarefa.
+6. [`seguranca.md`](seguranca.md): ameaças e controles.
+7. [`plano.md`](plano.md): as fases e o que falta decidir.
+
+Para consultar:
+
+- [`pesquisa.md`](pesquisa.md): o levantamento, com as fontes e a data de conferência.
+- [`decisions/`](decisions/): as decisões registradas.
+
+## Como escrever aqui
+
+- Português, com frase curta e voz ativa.
+- Fato sobre ferramenta de fora leva link e data. O que não foi conferido leva a marca **não confirmado**.
+- Decisão nova, ou exceção a uma decisão, vira um arquivo em `decisions/`, com o próximo número.
+- Um documento descreve o estado atual. O que mudou e por quê fica na decisão registrada.
+- Nenhum nome de pessoa.

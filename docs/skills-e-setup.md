@@ -1,0 +1,172 @@
+# Skills e configuração
+
+O Crowd Control trabalha com a estrutura de skills que os projetos já têm. Ele não copia a lógica de nenhuma skill e
+não cria um segundo lugar de configuração. Este documento diz o que ele lê, como transforma skill em botão e como o
+setup vira um assistente de passos.
+
+## O que os projetos já têm
+
+| Peça | Onde mora | O que é |
+|---|---|---|
+| Skills | `<repo>/skills`, ligada em `<repo>/.claude/skills`; cópia pessoal em `~/.claude/skills` | O ciclo de trabalho: levantar, construir, revisar, entregar, lançar horas, publicar |
+| Agentes | `<repo>/.claude/agents` | Os papéis de revisão e de construção |
+| Adaptador do time | `<repo>/.claude/projeto.json` (versionado) | Hospedagem de código, board, horas, portões, revisores, deploy. Sem segredo dentro |
+| Configuração da máquina | `<repo>/.claude/projeto.local.json` (não versionado) | Identidade, caminhos da máquina, tempos medidos, sobrescritas |
+| Chaves | Arquivo de ambiente do projeto (`.env.local`, por padrão) | Tokens das fontes e contas de teste |
+| Registro do loop | `<repo>/.claude/loops/<escopo>.md` | Itens, modo, estado e perguntas de cada loop |
+| Registro de entregas | `<repo>/.claude/deliveries.json` | Cada revisão aberta, com card, horas e estágio |
+
+Quando existem as duas cópias de uma skill, o Claude Code carrega a pessoal. O Crowd Control mostra esse aviso na tela
+do projeto, como o diagnóstico já faz.
+
+Várias skills têm scripts que respondem em JSON. Eles são a porta de dados do Crowd Control:
+
+| Script | O que devolve |
+|---|---|
+| `setup-project/doctor.py --json` | O que falta na máquina: ferramentas, chaves, o conserto de cada item |
+| `setup-project/conflicts.py --json` | Linhas das notas pessoais que contradizem o processo do time |
+| `queue/collect.py [fonte...]` | Revisões, cards, horas, comentários de desenho e estado do git, por fonte |
+| `queue/providers/*` | Um provedor por serviço: ClickUp, Jira, Linear, GitHub, GitLab, Figma |
+| `workflow-loop/ledger.py <escopo> state` | O estado de um loop: itens, modo, veredito, perguntas |
+| `queue/deliveries.py measure` | As entregas em voo e o que falta em cada uma |
+| `log-time/log_time.py entries` | As horas já lançadas num card |
+
+## Três usos de uma skill
+
+1. **Como ação.** O Crowd Control inicia uma sessão do Claude Code com a skill e os argumentos. É o caminho para
+   trabalho que pede julgamento: construir, revisar, entregar.
+2. **Como dado.** O Crowd Control chama o script da skill direto e lê o JSON. É o caminho para leitura: fila,
+   diagnóstico, estado do loop. Não gasta token, responde rápido e usa o mesmo código que a skill usa.
+3. **Como catálogo.** O Crowd Control lista as skills do projeto pelo que a sessão informa ao iniciar e pelo cabeçalho
+   de cada `SKILL.md` (nome e descrição).
+
+A regra que segura isso: **o Crowd Control nunca reimplementa o que um script de skill faz.** Se a tela precisa de um
+dado que o script não devolve em JSON, o conserto é no script, no repositório das skills.
+
+## De skill a botão
+
+Sem configuração nenhuma, toda skill do projeto aparece na paleta de comandos, com um campo de texto livre. Isso já dá
+paridade com digitar `/skill` no terminal.
+
+Para virar botão no lugar certo, o projeto declara ações num arquivo versionado, `.claude/crowd-control.json`:
+
+```json
+{
+  "actions": [
+    {
+      "id": "implement",
+      "label": "Implementar",
+      "skill": "implement",
+      "on": "work-item",
+      "when": { "status_in": "todo" },
+      "args": "{{item.key}}"
+    },
+    {
+      "id": "log-time",
+      "label": "Lançar horas",
+      "skill": "log-time",
+      "on": "work-item",
+      "form": [
+        { "name": "hours", "label": "Horas", "type": "number", "step": 0.25 },
+        { "name": "description", "label": "O que foi feito", "type": "text" }
+      ],
+      "args": "{{form.hours}} horas no card {{item.key}}: {{form.description}}"
+    },
+    {
+      "id": "deploy",
+      "label": "Publicar release",
+      "skill": "deploy",
+      "on": "project",
+      "confirm": "outward"
+    }
+  ]
+}
+```
+
+- `on` diz onde o botão aparece: num item de trabalho, numa entrega, no projeto.
+- `when` filtra por estado do item, usando os nomes que o adaptador do time já define.
+- `form` desenha um formulário antes de iniciar. Os valores entram no pedido.
+- `confirm` marca a ação que sai da máquina ou não tem volta. Ela sempre pede um sim explícito.
+
+O arquivo é opcional e só descreve botões. A skill continua sendo a única dona do comportamento.
+
+Mapa inicial, para o ciclo que existe hoje:
+
+| Skill | Onde aparece |
+|---|---|
+| `queue` | Botão "Atualizar" da tela de tarefas |
+| `standup` | "Resumo para reunião", no início |
+| `survey` | Num épico |
+| `implement` | Num item a fazer |
+| `workflow-loop` | "Rodar de ponta a ponta", num item, com a escolha do modo |
+| `self-review`, `review` | Num item com branch |
+| `deliver` | Num item com branch pronta |
+| `land`, `walkthrough` | Numa entrega que já entrou |
+| `log-time` | Num item, com formulário |
+| `deploy`, `hotfix` | No projeto, com confirmação |
+| `upkeep`, `watch-reviews` | Rotinas em segundo plano |
+| `delivery-report` | Numa entrega encerrada |
+| `setup-project` | O assistente de configuração do projeto |
+
+## Loops
+
+Um loop já guarda o próprio estado num arquivo. O Crowd Control mostra esse arquivo como tela:
+
+- os itens e o estado de cada um;
+- o modo (econômico, equilibrado ou performance) e quantos agentes ele permite;
+- as perguntas abertas. Cada uma vira uma pendência na caixa de atenção, marcada como bloqueante ou não.
+
+Responder a pergunta na tela manda a resposta para a sessão do loop. Se a sessão não está mais no ar, o Crowd Control
+retoma o loop numa sessão nova.
+
+## Setup pela tela
+
+São dois assistentes. Os dois podem ser reabertos a qualquer hora, e cada passo pode rodar de novo sem estrago.
+
+### Assistente da máquina (primeira execução)
+
+| Passo | O que faz |
+|---|---|
+| 1. Claude Code | Confere se está instalado, a versão e qual autenticação está ativa |
+| 2. Projetos | A pessoa aponta as pastas. O assistente reconhece as que têm `.claude/projeto.json` |
+| 3. Conexões | Liga as fontes que não dependem de projeto, como o Microsoft Teams |
+| 4. Observação | Mostra os hooks que serão gravados em `~/.claude/settings.json` e pede o sim antes de gravar |
+| 5. Notificações | Pede a permissão do navegador e testa uma notificação |
+
+### Assistente do projeto
+
+Faz na tela o que a skill de setup faz no terminal, passo por passo:
+
+| Passo da skill | Na tela | Quem executa |
+|---|---|---|
+| Diagnóstico | Lista de conferência, com o que está certo e o que falta | O serviço local roda `doctor.py --json` |
+| Ferramentas | Cada item que falta, com as opções e a recomendada primeiro | O serviço local roda o conserto escolhido. Login interativo abre o terminal embutido |
+| Chaves | Um campo de senha por chave, com o texto de onde obter | O serviço local grava no arquivo de ambiente. O valor nunca chega ao agente |
+| Identidade | Formulário já preenchido com a conta e os e-mails encontrados | O serviço local mescla em `projeto.local.json` |
+| Notas pessoais | Cada linha em conflito, a regra do time ao lado, e as opções: remover, manter, mover | O serviço local aplica só o que foi escolhido |
+| Prova | Uma varredura real por fonte, com o resultado de cada uma | O serviço local roda `collect.py` |
+| Próximo passo | As opções do que fazer agora | — |
+
+Duas regras da skill valem igual na tela:
+
+- **Segredo nunca aparece.** Depois de gravar, a tela mostra só o nome da chave e "gravada".
+- **Antes de gravar uma chave, conferir que o arquivo de ambiente está fora do git.** Se não estiver, o assistente
+  para.
+
+Para o que não cabe em formulário, o assistente tem o botão "Resolver com o agente". Ele abre uma sessão com a skill
+de setup, e as perguntas dela aparecem como cartões. Assim o assistente nunca fica atrás da skill.
+
+### Projeto novo, sem adaptador
+
+Um repositório sem `projeto.json` ainda não usa as skills. Para ele, o Crowd Control oferece um formulário que escreve
+o adaptador. O formulário é gerado de um esquema (JSON Schema) do `projeto.json`, então um bloco novo no esquema vira
+um campo novo na tela, sem código. Esse esquema ainda não existe e é uma das melhorias pedidas abaixo.
+
+## Melhorias pedidas no repositório das skills
+
+São pequenas e não quebram quem usa as skills no terminal. Cada uma entra como tarefa no plano.
+
+1. Um campo `schema_version` em toda saída JSON, para o Crowd Control saber o que está lendo.
+2. Um JSON Schema do `projeto.json`, versionado junto das skills.
+3. No `doctor.py --json`, a tabela inteira, linha por linha, e não só o que falta.
+4. Saída JSON nos scripts que hoje só escrevem texto para pessoas.
