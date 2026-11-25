@@ -106,6 +106,17 @@ describe('logging hours from the panel', () => {
     ).toBeInTheDocument();
   });
 
+  it('the second click of a double click on "Conferir" does not post: the person reads first', async () => {
+    const user = userEvent.setup();
+    const { logHours } = renderHours();
+    const dialog = await fillAndCheck(user);
+    const post = await within(dialog).findByRole('button', { name: 'Lançar 1,25 h' });
+    fireEvent.click(post, { detail: 2 });
+    expect(logHours).not.toHaveBeenCalled();
+    await user.click(post);
+    expect(logHours).toHaveBeenCalledTimes(1);
+  });
+
   it('two clicks on the confirmation before the screen redraws post one entry', async () => {
     const user = userEvent.setup();
     let release: () => void = () => undefined;

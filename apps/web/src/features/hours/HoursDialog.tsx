@@ -14,6 +14,8 @@ import {
 } from '@crowd-control/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
+
+const SINGLE_CLICK = 1;
 import { FailureNotice } from '../../components/FailureNotice.tsx';
 import { formatHours, formatRoughDuration } from '../../lib/format.ts';
 import { messages } from '../../messages.ts';
@@ -98,7 +100,15 @@ export function HoursDialog({ projectId, cardKey, cardTitle, onClose }: HoursDia
       >
         {words.back}
       </Button>
-      <Button variant="primary" className="ml-auto" disabled={post.isPending} onClick={confirm}>
+      <Button
+        variant="primary"
+        className="ml-auto"
+        disabled={post.isPending}
+        onClick={(event) => {
+          if (event.detail > SINGLE_CLICK) return;
+          confirm();
+        }}
+      >
         <TimeIcon size="button" />
         {post.isPending ? words.posting : words.post(formatHours(checked.body.hours))}
       </Button>
