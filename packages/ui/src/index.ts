@@ -90,6 +90,13 @@ export {
   MODAL_DIALOG_ATTRIBUTE,
   TOUCH_TARGET,
 } from './focusRing.ts';
+export {
+  Terminal,
+  type TerminalLink,
+  type TerminalProps,
+  type TerminalScreen,
+  type TerminalSize,
+} from './terminal/Terminal.tsx';
 export { TONE_RAIL_CLASSES, type Tone } from './tone.ts';
 export {
   ActionsIcon,
