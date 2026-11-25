@@ -206,6 +206,15 @@ export function createHookInstaller(options: HookInstallerOptions): HookInstalle
       settingsFileExists: file.text !== null,
       fingerprint: file.fingerprint,
       hooks: observationHooks(secretFile),
+      adds: JSON.stringify(
+        {
+          hooks: Object.fromEntries(
+            observationGroups(secretFile).map(([event, group]) => [event, [group]]),
+          ),
+        },
+        null,
+        DEFAULT_INDENT,
+      ),
       otherHooks: file.hooks ? countOf(file.hooks, (entry) => !isOurs(entry)) : 0,
       rewritesLayout:
         file.text !== null &&

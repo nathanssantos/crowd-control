@@ -57,6 +57,7 @@ export const observationStatusSchema = z.object({
   settingsFileExists: z.boolean(),
   fingerprint: z.string(),
   hooks: z.array(observationHookSchema),
+  adds: z.string(),
   otherHooks: z.number().int().nonnegative(),
   rewritesLayout: z.boolean(),
   secretFile: z.string(),

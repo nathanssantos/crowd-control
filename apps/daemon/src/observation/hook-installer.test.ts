@@ -130,6 +130,13 @@ describe('installing', () => {
     expect(written).toEqual(shown.map(({ event, command }) => ({ event, command })));
   });
 
+  it('in a file that had nothing, writes the text it showed and nothing else', async () => {
+    const { installer, install, text } = bench();
+    const { adds } = await installer.status();
+    await install();
+    expect(text()).toBe(`${adds}\n`);
+  });
+
   it('never blocks the terminal: every hook runs apart, except the goodbye, and none can fail', async () => {
     const { install, settings } = bench();
     await install();
