@@ -1,5 +1,5 @@
 import type { HoursCardsResponse, HoursPreview } from '@crowd-control/protocol';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../api/errors.ts';
@@ -112,7 +112,9 @@ describe('logging hours from the panel', () => {
     const dialog = await fillAndCheck(user);
     const post = await within(dialog).findByRole('button', { name: 'Lançar 1,25 h' });
     fireEvent.click(post, { detail: 2 });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(logHours).not.toHaveBeenCalled();
+    expect(post).toBeEnabled();
     await user.click(post);
     expect(logHours).toHaveBeenCalledTimes(1);
   });
