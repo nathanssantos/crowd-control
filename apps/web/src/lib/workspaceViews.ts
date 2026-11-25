@@ -1,5 +1,11 @@
-import type { ProjectView, RequestView, SessionSummary, WorkspaceState } from '@crowd-control/core';
-import type { RequestState } from '@crowd-control/protocol';
+import {
+  type ProjectView,
+  type RequestView,
+  type SessionSummary,
+  terminalsOf,
+  type WorkspaceState,
+} from '@crowd-control/core';
+import type { RequestState, TerminalSession } from '@crowd-control/protocol';
 
 const OPEN_REQUEST_STATES: readonly RequestState[] = ['queued', 'running', 'waiting'];
 const RECENT_FINISHED_REQUESTS = 5;
@@ -30,6 +36,7 @@ export function requestBoard(workspace: WorkspaceState): RequestBoard {
 export interface ProjectSessions {
   project: ProjectView;
   sessions: SessionSummary[];
+  terminals: TerminalSession[];
 }
 
 function mainFirstThenRecent(a: SessionSummary, b: SessionSummary): number {
@@ -42,10 +49,11 @@ export function sessionsByProject(workspace: WorkspaceState): ProjectSessions[] 
   for (const session of Object.values(workspace.sessions)) {
     groups.set(session.projectId, [...(groups.get(session.projectId) ?? []), session]);
   }
-  return [...groups.entries()]
-    .flatMap(([projectId, sessions]) => {
-      const project = workspace.projects[projectId];
-      return project ? [{ project, sessions: sessions.sort(mainFirstThenRecent) }] : [];
+  return Object.values(workspace.projects)
+    .flatMap((project) => {
+      const sessions = (groups.get(project.id) ?? []).sort(mainFirstThenRecent);
+      const terminals = terminalsOf(workspace, project.id);
+      return sessions.length + terminals.length > 0 ? [{ project, sessions, terminals }] : [];
     })
     .sort((a, b) => a.project.name.localeCompare(b.project.name, 'pt-BR'));
 }

@@ -7,6 +7,7 @@ import { messages } from '../../messages.ts';
 import { usePanelStore } from '../../panelContext.ts';
 import { accountLabel } from '../accounts/accountWords.ts';
 import { useShellActions } from '../shell/shellActions.ts';
+import { TerminalWaits } from '../terminals/TerminalWaits.tsx';
 import { PendingRow } from './PendingRow.tsx';
 
 const words = messages.pendings;
@@ -92,6 +93,7 @@ export function WaitingList({ checking, onCheckAgain, onFollow }: WaitingListPro
 
   return (
     <>
+      <TerminalWaits {...(onFollow === undefined ? {} : { onFollow })} />
       {groups.map((group) => (
         <div key={group.projectId} className="flex flex-col gap-2">
           <h3 className="text-xs font-semibold tracking-label text-ink-muted uppercase">

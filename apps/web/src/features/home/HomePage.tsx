@@ -32,10 +32,13 @@ import { requestBoard, sessionsByProject } from '../../lib/workspaceViews.ts';
 import { messages } from '../../messages.ts';
 import { usePanelStore } from '../../panelContext.ts';
 import { AttentionCard } from '../attention/AttentionCard.tsx';
+import { MachineNow } from '../fleet/MachineNow.tsx';
+import { ProjectsOverview } from '../fleet/ProjectsOverview.tsx';
 import { ElapsedSince } from '../pendings/ElapsedSince.tsx';
 import { useSourceCheck } from '../pendings/useSourceCheck.ts';
 import { WaitingList } from '../pendings/WaitingList.tsx';
 import { useShellActions } from '../shell/shellActions.ts';
+import { TerminalRow } from '../terminals/TerminalRow.tsx';
 import { WorkSummary } from '../work/WorkSummary.tsx';
 
 function sessionPath(sessionId: string): string {
@@ -239,6 +242,10 @@ export function HomePage() {
           ) : null}
         </HomeSection>
 
+        <ProjectsOverview />
+
+        <MachineNow />
+
         <WorkSummary />
 
         <HomeSection title={messages.home.requestsTitle}>
@@ -310,6 +317,9 @@ export function HomePage() {
                   <ul className="flex flex-col divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
                     {group.sessions.map((session) => (
                       <SessionRow key={session.id} session={session} />
+                    ))}
+                    {group.terminals.map((terminal) => (
+                      <TerminalRow key={terminal.id} terminal={terminal} />
                     ))}
                   </ul>
                 </div>

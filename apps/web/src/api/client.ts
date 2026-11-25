@@ -27,6 +27,7 @@ import type {
   WorkResponse,
   WorkspaceSettings,
 } from '@crowd-control/protocol';
+import type { FleetClient } from './fleetClient.ts';
 
 export interface EventStreamHandlers {
   onOpen: () => void;
@@ -40,6 +41,7 @@ export interface EventStream {
 }
 
 export interface ApiClient {
+  fleet: FleetClient;
   info: () => Promise<ServerInfo>;
   workspace: () => Promise<WorkspaceState>;
   sessionEvents: (sessionId: string) => Promise<EventEnvelope[]>;

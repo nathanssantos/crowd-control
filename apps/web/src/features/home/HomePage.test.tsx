@@ -99,7 +99,13 @@ describe('home page', () => {
     expect(await screen.findByRole('link', { name: 'Shop: 0 cards' })).toBeInTheDocument();
     expect(
       screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
-    ).toEqual(['Precisa de você', 'Tarefas', 'Pedidos em andamento', 'Sessões']);
+    ).toEqual([
+      'Precisa de você',
+      'Todos os projetos',
+      'Tarefas',
+      'Pedidos em andamento',
+      'Sessões',
+    ]);
   });
 
   it('open attention items appear oldest first and can be answered in place', () => {

@@ -270,6 +270,7 @@ describe('demo client', () => {
 
   it('a new turn of a session that already exists reports its details again without losing them', async () => {
     const { client, heard } = await playUntilItWaits();
+    const sessionsBefore = Object.keys(heard.workspace().sessions);
     await resolved(client.setPermissionMode('session-estoque-main', 'plan'));
     const sent = client.createRequest({ projectId: 'project-estoque', text: 'Count again' });
     await vi.advanceTimersByTimeAsync(WHOLE_SCRIPT_MS);
@@ -281,7 +282,7 @@ describe('demo client', () => {
     );
     expect(reports).toHaveLength(2);
     expect(reports[1]).toMatchObject({ permissionMode: 'plan', skills: reports[0]?.skills });
-    expect(Object.keys(heard.workspace().sessions)).toHaveLength(3);
+    expect(Object.keys(heard.workspace().sessions)).toEqual(sessionsBefore);
   });
 
   it('the script also sends live frames, which are not events', async () => {

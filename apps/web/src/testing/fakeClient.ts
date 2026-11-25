@@ -1,11 +1,30 @@
 import type { ApiClient } from '../api/client.ts';
+import type { FleetClient } from '../api/fleetClient.ts';
 
 function unexpected(method: string) {
   return () => Promise.reject(new Error(`the test did not expect a call to ${method}`));
 }
 
+export function fakeFleetClient(overrides: Partial<FleetClient> = {}): FleetClient {
+  return {
+    observation: unexpected('fleet.observation'),
+    installObservation: unexpected('fleet.installObservation'),
+    uninstallObservation: unexpected('fleet.uninstallObservation'),
+    terminalEvents: unexpected('fleet.terminalEvents'),
+    resumeSession: unexpected('fleet.resumeSession'),
+    leaveLine: unexpected('fleet.leaveLine'),
+    heavyWork: unexpected('fleet.heavyWork'),
+    worktrees: unexpected('fleet.worktrees'),
+    prunePlan: unexpected('fleet.prunePlan'),
+    prune: unexpected('fleet.prune'),
+    openSession: unexpected('fleet.openSession'),
+    ...overrides,
+  };
+}
+
 export function fakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
   return {
+    fleet: fakeFleetClient(),
     info: unexpected('info'),
     workspace: unexpected('workspace'),
     sessionEvents: unexpected('sessionEvents'),
