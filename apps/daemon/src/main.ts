@@ -8,6 +8,7 @@ import { createSystemAlerter, silentAlerter } from './alerter.ts';
 import { createAttachmentStore } from './attachments.ts';
 import { configFromEnvironment, LOOPBACK_HOST } from './config.ts';
 import { createEventStore } from './event-store.ts';
+import { createFleetServices } from './fleet/fleet-services.ts';
 import { buildServer } from './http.ts';
 import { createLiveBroadcast } from './live-broadcast.ts';
 import { createLoopFinishWatcher } from './loop-finish-watcher.ts';
@@ -33,20 +34,23 @@ const now = () => new Date();
 const store = createEventStore(database, now);
 const attachments = createAttachmentStore(database, join(config.dataDirectory, 'attachments'));
 const live = createLiveBroadcast();
+const runtime = config.engine === 'scripted' ? createScriptedRuntime() : claudeCodeRuntime;
 const accountFolders = createAccountFolders({
   root: join(config.dataDirectory, 'claude-accounts'),
   primaryConfigDirectory: config.claudeConfigDirectory,
 });
 const manager = new SessionManager({
   store,
-  runtime: config.engine === 'scripted' ? createScriptedRuntime() : claudeCodeRuntime,
+  runtime,
   alerter: config.systemAlerts ? createSystemAlerter() : silentAlerter,
   accountFolders,
   publishLive: live.publish,
+  readAttachment: attachments.stored,
   flushLive: live.flush,
   newId: randomUUID,
   now,
 });
+const fleet = createFleetServices({ config, manager, runtime, now });
 const access = createAccessPolicy(token, config.port, config.developmentOrigins);
 const runPython = pythonRunner(() => manager.snapshot().settings.skillsPython ?? config.python);
 const loops = createLoopReader({ ...loopReaderOptions(config), run: runPython });
@@ -89,7 +93,10 @@ const server = await buildServer({
   setup,
   setupServices,
   pendings,
+  fleet,
 });
+fleet.hooks.refreshDelivery();
+const stopWatchingTerminals = fleet.terminals.start();
 const stopWatching = config.watchesSources ? pendings.start() : () => undefined;
 const usageTimer = setInterval(() => void manager.refreshAccounts(), ACCOUNT_REFRESH_MS);
 usageTimer.unref();
@@ -110,6 +117,7 @@ async function stop(): Promise<void> {
   if (stopping) return;
   stopping = true;
   stopWatching();
+  stopWatchingTerminals();
   clearInterval(usageTimer);
   withdrawService(config.dataDirectory, process.pid);
   setupServices.terminals.closeAll();

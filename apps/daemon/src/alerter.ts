@@ -22,6 +22,7 @@ export type AlertReason =
   | 'failed'
   | 'accounts_exhausted'
   | 'source'
+  | 'terminal'
   | 'test';
 
 export interface Alert {
@@ -41,6 +42,7 @@ const REASON_TEXT: Record<AlertReason, string> = {
   failed: 'o agente parou com erro',
   accounts_exhausted: 'todas as contas chegaram ao limite e o agente parou',
   source: 'há pendência nova nas suas revisões, cards ou loops',
+  terminal: 'uma sessão do terminal espera você',
   test: 'este é um aviso de teste',
 };
 

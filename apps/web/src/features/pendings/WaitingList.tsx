@@ -7,6 +7,7 @@ import { usePanelStore } from '../../panelContext.ts';
 import { ConcludeLoopByKey } from '../loops/ConcludeLoopByKey.tsx';
 import { useShellActions } from '../shell/shellActions.ts';
 import { PanelRow } from './PanelRow.tsx';
+import { TerminalWaits } from '../terminals/TerminalWaits.tsx';
 import { PendingRow } from './PendingRow.tsx';
 import { panelWaitingTitle, pendingReference, pendingTitle } from './pendingWords.ts';
 import type { ResolvedItem } from './ResolvedItems.tsx';
@@ -71,6 +72,7 @@ export function WaitingList({
 
   return (
     <>
+      <TerminalWaits {...(onFollow === undefined ? {} : { onFollow })} />
       {groups.map((group) => (
         <WaitingGroup
           key={group.projectId}

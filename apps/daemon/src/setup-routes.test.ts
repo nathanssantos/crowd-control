@@ -16,6 +16,7 @@ import { createAccessPolicy } from './security.ts';
 import { createSetupCheck, setupCheckOptions } from './setup-check.ts';
 import { createSetupServices } from './setup-services.ts';
 import { SHOP_ADAPTER, shopProject } from './setup-testing.ts';
+import { createFleetServices } from './fleet/fleet-services.ts';
 import { pythonRunner } from './skill-files.ts';
 import { createTestBench, TEST_DATABASE_FILE, type TestBench } from './testing.ts';
 import { createWorkReader, workReaderOptions } from './work.ts';
@@ -76,6 +77,7 @@ async function start(projectPath = shopProject()): Promise<Started> {
     work,
     pendings: createPendingWatcher({ manager, work, loops, now }),
     setup,
+    fleet: createFleetServices({ config, manager, runtime: bench.fake.runtime, now }),
     setupServices: createSetupServices({
       config,
       manager,

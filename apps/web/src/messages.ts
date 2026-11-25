@@ -138,6 +138,12 @@ function plural(count: number, one: string, many: string): string {
   return count === 1 ? `1 ${one}` : `${count} ${many}`;
 }
 
+const RESOURCE_NAMES: Partial<Record<string, string>> = { machine: 'a máquina inteira' };
+
+function resourceName(resource: string): string {
+  return RESOURCE_NAMES[resource] ?? resource;
+}
+
 const PERMISSION_TITLES: Partial<Record<string, string>> = {
   Bash: 'Rodar comando',
   Write: 'Escrever arquivo',
@@ -1356,6 +1362,211 @@ export const messages = {
     agentTypesHelp:
       'O modelo e o esforço de cada tipo de agente vêm do arquivo dele em .claude/agents.',
     agentTypeInherits: 'herda do agente principal',
+  },
+
+  fleet: {
+    title: 'Todos os projetos',
+    agents: (running: number, limit: number | null) =>
+      limit === null
+        ? plural(running, 'agente rodando', 'agentes rodando')
+        : `${running} de ${plural(limit, 'agente rodando', 'agentes rodando')}`,
+    weekCost: (cost: string) => `${cost} nesta semana`,
+    weekCostHint: 'O que os turnos custaram desde segunda-feira.',
+    projectAgents: (count: number) => plural(count, 'agente', 'agentes'),
+    working: (count: number) => `${count} trabalhando`,
+    waiting: (count: number) => (count === 1 ? '1 espera você' : `${count} esperam você`),
+    failed: (count: number) => (count === 1 ? '1 falhou' : `${count} falharam`),
+    queued: (count: number) => `${count} na fila`,
+    stopped: (count: number) => plural(count, 'parada', 'paradas'),
+    inTerminal: (count: number) => `${count} no terminal`,
+    nothingRuns: 'Nada rodando',
+    stoppedRow: 'Parou no meio do trabalho',
+    resume: 'Retomar',
+    resumeOf: (title: string) => `Retomar ${title}`,
+    resuming: 'Retomando…',
+    resumeFailed: 'Não deu para retomar a sessão.',
+    stoppedNotice: 'Esta sessão parou no meio do trabalho. A conversa está inteira.',
+    failedNotice: 'Esta sessão parou com erro. A conversa está inteira.',
+    machineTitle: 'Agora na máquina',
+    heavyListLabel: 'Trabalho pesado',
+    lineListLabel: 'Pedidos na fila',
+    heavyRunning: 'Rodando',
+    heavyWaiting: 'Na fila',
+    heavyUses: (resources: string[]) => `usa ${resources.map(resourceName).join(', ')}`,
+    heavyWaitsFor: (holders: string) => `espera ${holders}`,
+    heavyHolder: (label: string, project: string) => `${label} (${project})`,
+    heavyWaitsItsTurn: 'espera a vez',
+    heldInThisSession: (label: string) => `${label} espera a vez na máquina.`,
+    heldBy: (holders: string) => `Quem segura agora: ${holders}. O comando começa sozinho.`,
+    heldNobody: 'O comando começa sozinho.',
+    inLineTitle: 'Na fila da máquina',
+    inLine: (running: number, limit: number | null) =>
+      limit === null
+        ? 'O pedido começa sozinho.'
+        : `${running} de ${plural(limit, 'agente rodando', 'agentes rodando')}. O pedido começa sozinho quando abrir vaga.`,
+    leaveLine: 'Tirar da fila',
+    leaveLineOf: (text: string) => `Tirar da fila: ${text}`,
+    leaveLineFailed: 'Não deu para tirar o pedido da fila.',
+    limitTitle: 'Agentes ao mesmo tempo',
+    limitLabel: 'Agentes ao mesmo tempo, somando todos os projetos',
+    limitNone: 'sem limite',
+    limitOf: (count: number) => plural(count, 'agente', 'agentes'),
+    limitNote:
+      'Com o limite cheio, um pedido novo espera na fila e começa sozinho quando abrir vaga. O painel nunca para um agente por causa do limite. Uma sessão que espera você não ocupa vaga.',
+    heavyProblem: (project: string) =>
+      `${project}: o arquivo .claude/crowd-control.json não pôde ser lido. A fila de trabalho pesado não vale para este projeto.`,
+  },
+
+  terminals: {
+    group: 'No terminal',
+    states: {
+      working: 'Trabalhando',
+      waiting: 'Espera você',
+      idle: 'Pronta',
+      failed: 'Falhou',
+      unknown: 'Sem notícia',
+    },
+    untitled: 'Sessão do terminal',
+    readOnly: 'Só leitura',
+    badge: 'terminal',
+    lastActivity: (when: string) => `última atividade ${when}`,
+    agents: (count: number) => plural(count, 'subagente rodando', 'subagentes rodando'),
+    waitKinds: {
+      question: 'Pergunta no terminal',
+      permission: 'Permissão no terminal',
+      other: 'Espera no terminal',
+    },
+    answerThere: 'Responda no terminal',
+    options: 'Opções',
+    seeConversation: 'Ver a conversa',
+    directory: 'Pasta',
+    readOnlyNote:
+      'Esta sessão roda no seu terminal. O painel só acompanha: para responder ou pedir algo, use o terminal.',
+    loading: 'Lendo a conversa…',
+    loadFailed: 'Não deu para ler a conversa.',
+    closedTitle: 'Esta sessão não está mais aberta no terminal',
+    closedDescription: 'Para continuar de onde ela parou, abra as conversas do projeto.',
+    openHistory: 'Ver as conversas do projeto',
+    more: (count: number) => `mais ${count} no terminal`,
+  },
+
+  observation: {
+    title: 'Sessões do terminal',
+    open: 'Sessões do terminal…',
+    intro:
+      'O Claude Code do terminal pode avisar o painel do que acontece: sessão que começa, espera você ou termina. A sessão aparece aqui, só para leitura.',
+    states: {
+      not_installed: 'Desligada',
+      installed: 'Ligada',
+      outdated: 'Desatualizada',
+      unreadable: 'Arquivo não lido',
+    },
+    loading: 'Lendo a configuração…',
+    loadFailed: 'Não deu para ler a configuração do Claude Code.',
+    whatTitle: 'O que será gravado',
+    writtenTitle: 'O que está gravado',
+    whatWhere: 'Arquivo',
+    newFile: 'Ele ainda não existe e será criado.',
+    keepsYours: (count: number) =>
+      count === 0
+        ? 'Nada do que já está no arquivo muda.'
+        : count === 1
+          ? 'O hook que você já tem fica como está.'
+          : `Os ${count} hooks que você já tem ficam como estão.`,
+    addsTitle: 'Texto que entra no arquivo',
+    secretTitle: 'Segredo do painel',
+    secretNote:
+      'Fica fora do arquivo acima, num arquivo que só você lê. Ele só serve para avisar o painel.',
+    backupTitle: 'Cópia de segurança',
+    backupNote: 'Antes de gravar, o painel guarda o arquivo como está nesta pasta.',
+    limitsTitle: 'O que o painel faz com os avisos',
+    limits: [
+      'Só guarda sessões das pastas dos seus projetos. O resto é descartado.',
+      'Guarda o título, o estado e a pergunta que espera você. Senha e token são mascarados.',
+      'Um aviso nunca inicia agente, aprova permissão ou responde pergunta.',
+      'Com o painel fechado, o terminal segue igual: o aviso se perde e nada aparece.',
+    ],
+    install: 'Gravar os hooks',
+    update: 'Gravar a versão nova',
+    installing: 'Gravando…',
+    installNote: 'O painel grava só depois deste clique. Dá para desfazer.',
+    installed: 'Gravado. Sessões novas do terminal já aparecem no painel.',
+    undone: 'Desfeito. O arquivo não tem mais nada do painel.',
+    uninstall: 'Desfazer',
+    uninstalling: 'Desfazendo…',
+    uninstallNote: 'Tira só os hooks do painel. O que você mudou depois no arquivo fica como está.',
+    lastEvent: (when: string) => `Último aviso recebido ${when}.`,
+    noEvent: 'Nenhum aviso recebido ainda. Abra uma sessão nova no terminal.',
+    lastBackup: (path: string) => `Última cópia: ${path}`,
+    changeFailed: 'Nada foi gravado.',
+    reload: 'Ler de novo',
+    unreadable:
+      'O arquivo não está no formato esperado. O painel não mexe nele. Conserte o arquivo e leia de novo.',
+    hooksDisabled:
+      'Este arquivo desliga todos os hooks (disableAllHooks). Os avisos só chegam se você ligar de novo.',
+    rewritesLayout:
+      'A formatação do arquivo muda: espaços e quebras de linha. O conteúdo fica igual, e o desfazer devolve o original.',
+    tooOld: (version: string, oldest: string) =>
+      `O seu Claude Code é o ${version}. Estes hooks pedem o ${oldest} ou mais novo.`,
+    unknownVersion:
+      'Não achei o Claude Code para conferir a versão. Confirme que ele está atualizado antes de gravar.',
+    outdated: 'Os hooks gravados são de outra versão do painel.',
+  },
+
+  worktrees: {
+    menu: 'Worktrees',
+    menuDescription: 'As pastas de trabalho deste repositório.',
+    title: (project: string) => `Worktrees de ${project}`,
+    loading: 'Lendo as worktrees…',
+    listLabel: 'Worktrees do projeto',
+    unavailable: 'Esta pasta não é um repositório git.',
+    loadFailed: 'Não deu para ler as worktrees.',
+    refresh: 'Atualizar',
+    main: 'principal',
+    locked: 'travada',
+    detached: 'sem branch',
+    states: {
+      clean: 'Limpa',
+      changed: 'Com alteração',
+      missing: 'A pasta sumiu',
+      unknown: 'Não consegui ler',
+    },
+    changedFiles: (count: number) => plural(count, 'arquivo sem commit', 'arquivos sem commit'),
+    lastCommit: (when: string) => `último commit ${when}`,
+    created: (when: string) => `criada ${when}`,
+    sessions: (count: number) => plural(count, 'sessão aqui', 'sessões aqui'),
+    openSession: 'Abrir sessão nesta worktree',
+    openSessionOf: (name: string) => `Abrir sessão na worktree ${name}`,
+    opening: 'Abrindo…',
+    openFailed: 'Não deu para abrir a sessão.',
+    planOpen: 'Ver o que dá para limpar',
+    planning: 'Conferindo…',
+    planFailed: 'Não deu para conferir o que limpar.',
+    planTitle: 'O que dá para limpar',
+    planNothing: 'Nada para limpar agora.',
+    planGoes: 'Saem',
+    planGone: 'Saíram',
+    planStays: 'Ficam',
+    planActions: {
+      remove: 'pasta removida',
+      prune: 'só o registro sai: a pasta já não existe',
+      keep: 'fica',
+    },
+    apply: (count: number) => (count === 1 ? 'Limpar 1 worktree…' : `Limpar ${count} worktrees…`),
+    confirmTitle: 'Limpar worktrees',
+    confirmQuestion: (count: number) =>
+      count === 1
+        ? 'Esta worktree sai da sua máquina:'
+        : `Estas ${count} worktrees saem da sua máquina:`,
+    confirmKept:
+      'O último commit de cada uma fica guardado em refs/backup, e os arquivos ignorados da .claude vão para .claude/archive. A branch continua no repositório.',
+    confirm: 'Limpar',
+    applying: 'Limpando…',
+    cancel: 'Cancelar',
+    applyFailed: 'A limpeza não aconteceu.',
+    applied: (count: number) => plural(count, 'worktree limpa', 'worktrees limpas'),
+    backupAt: (reference: string) => `commit guardado em ${reference}`,
+    archivedAt: (path: string) => `arquivos guardados em ${path}`,
   },
 
   markdown: {

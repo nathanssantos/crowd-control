@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { accountSchema, accountSwitchReasonSchema } from './accounts.ts';
+import { heavyWorkSchema, terminalSessionSchema } from './fleet.ts';
 import { cardMovedSchema } from './board.ts';
 import { finishedLoopSchema } from './flow.ts';
 import { pendingSchema } from './work.ts';
@@ -17,6 +18,7 @@ import {
   noticeLevelSchema,
   permissionModeSchema,
   projectSchema,
+  requestInLineSchema,
   requestSchema,
   requestStateSchema,
   sessionProfileSchema,
@@ -66,7 +68,7 @@ export const eventPayloadSchemas = {
     file: z.string(),
   }),
 
-  'request.created': z.object({ request: requestSchema }),
+  'request.created': z.object({ request: requestSchema, inLine: requestInLineSchema.optional() }),
   'request.state_changed': z.object({ requestId: z.string(), state: requestStateSchema }),
 
   'session.started': z.object({
@@ -77,6 +79,7 @@ export const eventPayloadSchemas = {
     startedAt: z.string(),
     claudeSessionId: z.string().nullable().optional(),
     forkOnResume: z.boolean().optional(),
+    directory: z.string().optional(),
   }),
   'session.initialized': z.object({
     ...sessionScoped,
@@ -211,6 +214,13 @@ export const eventPayloadSchemas = {
     processEnded: z.boolean().optional(),
   }),
   'session.reopened': z.object({ ...sessionScoped }),
+
+  'heavy.queued': heavyWorkSchema,
+  'heavy.started': heavyWorkSchema,
+  'heavy.finished': z.object({ ...sessionScoped, toolUseId: z.string() }),
+
+  'terminal.session_seen': z.object({ session: terminalSessionSchema }),
+  'terminal.session_closed': z.object({ terminalId: z.string() }),
 
   'attention.raised': z.object({ item: attentionItemSchema }),
   'attention.resolved': z.object({

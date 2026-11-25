@@ -1,6 +1,7 @@
 export * from './accounts.ts';
 export * from './board.ts';
 export * from './deliverables.ts';
+export * from './fleet.ts';
 export * from './flow-layout.ts';
 export * from './flow.ts';
 export * from './models.ts';

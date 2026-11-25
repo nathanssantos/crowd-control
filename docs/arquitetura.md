@@ -22,7 +22,7 @@ flowchart LR
   servico --> banco
   servico --> cofre
   servico <-->|"Agent SDK"| gerenciada
-  terminal -->|"hooks http"| servico
+  terminal -->|"hooks"| servico
   servico -->|"executa e lê JSON"| scripts
   scripts <--> fontes
   servico <-->|"conectores"| fontes
@@ -185,11 +185,11 @@ Como funciona:
 - **Fila de trabalho pesado.** Os comandos pesados de um projeto já estão no adaptador do time: os portões, o teste de
   ponta a ponta, a análise estática. O serviço local reconhece esses comandos nas sessões que ele gerencia e segura a
   chamada até o recurso ficar livre. Na árvore, o nó aparece como "na fila da máquina".
-- **Sessão aberta no terminal não entra na fila.** O painel não controla essa sessão. Ele só avisa da colisão.
+- **Sessão aberta no terminal não entra na fila.** O painel não controla essa sessão.
 
-A chamada fica presa na função de permissão, que não tem prazo documentado. Falta confirmar, na fase 0, o desvio do
-comando pesado para essa função (`docs/motor-claude-code.md`). A fila entra na fase 4. A decisão está em
-[ADR-0008](decisions/adr-0008-varios-projetos-numa-maquina.md).
+A chamada fica presa num hook `PreToolUse` do serviço, com prazo de 12 h. Uma sessão que espera a pessoa não ocupa
+vaga no orçamento. As decisões estão em [ADR-0008](decisions/adr-0008-varios-projetos-numa-maquina.md) e
+[ADR-0023](decisions/adr-0023-orcamento-da-maquina-e-fila-de-trabalho-pesado.md).
 
 ## Fluxos
 

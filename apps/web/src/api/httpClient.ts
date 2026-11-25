@@ -39,6 +39,7 @@ import {
 import { z } from 'zod';
 import type { ApiClient, EventStream, EventStreamHandlers } from './client.ts';
 import { ApiError } from './errors.ts';
+import { createFleetClient } from './fleetClient.ts';
 import { openTerminalSocket } from './terminalSocket.ts';
 
 const registeredProjectSchema = z.object({ project: projectSchema });
@@ -88,6 +89,7 @@ export function createHttpClient({ onUnauthorized }: HttpClientOptions): ApiClie
   }
 
   return {
+    fleet: createFleetClient({ getJson, post }),
     info: async () => serverInfoSchema.parse(await getJson('/info')),
     workspace: async () => (await getJson('/workspace')) as WorkspaceState,
     sessionEvents: async (sessionId) => {

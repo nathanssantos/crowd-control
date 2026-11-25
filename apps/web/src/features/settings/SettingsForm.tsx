@@ -14,6 +14,8 @@ import { engineSummary, PROFILE_NAMES } from '../../lib/engine.ts';
 import { messages } from '../../messages.ts';
 import { usePanelStore } from '../../panelContext.ts';
 import { EngineChoiceFields } from '../engine/EngineChoiceFields.tsx';
+import { MachineLimitSetting } from '../fleet/MachineLimitSetting.tsx';
+import { ObservationLink } from '../observation/ObservationLink.tsx';
 import { useKnownModels } from '../../lib/useKnownModels.ts';
 import { MACHINE_PATH } from '../setup/setupPath.ts';
 import { ShellActionsContext } from '../shell/shellActions.ts';
@@ -139,9 +141,13 @@ export function SettingsForm() {
         />
         <p className="text-xs text-pretty text-ink-muted">{messages.pendings.watchNote}</p>
       </Section>
+      <Section title={messages.fleet.limitTitle}>
+        <MachineLimitSetting />
+      </Section>
       {saver.failed ? (
         <FailureNotice summary={messages.settings.saveFailed} error={saver.error} />
       ) : null}
+      {shell === null ? null : <ObservationLink />}
       {shell === null ? null : (
         <div className="flex flex-wrap gap-2">
           <Button

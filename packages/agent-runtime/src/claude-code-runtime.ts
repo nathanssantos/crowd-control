@@ -2,6 +2,7 @@ import { tmpdir } from 'node:os';
 import {
   type AccountInfo,
   type HookInput,
+  type HookJSONOutput,
   type Options,
   query,
   type SDKControlGetUsageResponse,
@@ -11,12 +12,13 @@ import {
   type DomainEvent,
   ESTIMATE_TOOL,
   HAND_OVER_TOOL,
+  MANAGED_SESSION_VARIABLE,
   PANEL_TOOL_SERVER,
   permissionModeSchema,
 } from '@crowd-control/protocol';
 import { createPanelTools } from './hand-over.ts';
 import { InputQueue } from './input-queue.ts';
-import { listConversations, readHistory } from './conversations.ts';
+import { conversationTitle, listConversations, readHistory } from './conversations.ts';
 import { liveFrameOf } from './live.ts';
 import { AUTO_DENIED_WAIT_SECONDS, createPermissionGate } from './permission-gate.ts';
 import type {
@@ -27,7 +29,9 @@ import type {
   RuntimeSession,
   RuntimeUsage,
   RuntimeUsageWindow,
+  SessionHandlers,
   StartSessionOptions,
+  ToolAboutToRun,
 } from './runtime.ts';
 import { createSdkMessageMapper } from './sdk-message-mapper.ts';
 
@@ -53,6 +57,7 @@ const PARENT_SESSION_VARIABLES: ReadonlySet<string> = new Set([
 ]);
 
 const MAX_STDERR_CHARS = 4_000;
+export const HELD_CALL_WAIT_SECONDS = 60 * 60 * 12; // 12 h
 
 export function environmentForSession(
   parent: NodeJS.ProcessEnv,
@@ -66,6 +71,7 @@ export function environmentForSession(
     ...environment,
     CLAUDE_AGENT_SDK_CLIENT_APP: CLIENT_APP,
     CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1',
+    [MANAGED_SESSION_VARIABLE]: '1',
     ...(configDirectory ? { [CONFIG_DIRECTORY_VARIABLE]: configDirectory } : {}),
   };
 }
@@ -183,10 +189,31 @@ export function createEffortObserver(sessionId: string): (input: HookInput) => D
   };
 }
 
+export function heldUntilFree(
+  handlers: Pick<SessionHandlers, 'onToolAboutToRun'>,
+  hookInput: Extract<HookInput, { hook_event_name: 'PreToolUse' }>,
+  signal: AbortSignal,
+): Promise<string | null> {
+  if (!handlers.onToolAboutToRun) return Promise.resolve(null);
+  const { tool_input: input } = hookInput;
+  const call: ToolAboutToRun = {
+    toolUseId: hookInput.tool_use_id,
+    toolName: hookInput.tool_name,
+    agentId: hookInput.agent_id ?? null,
+    input: typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : {},
+  };
+  return handlers.onToolAboutToRun(call, signal);
+}
+
+export function withNoteToTheAgent(note: string | null): HookJSONOutput {
+  if (note === null) return { continue: true };
+  return { hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: note } };
+}
+
 export type StartQuery = typeof query;
 
 export function createClaudeCodeRuntime(startQuery: StartQuery = query): AgentRuntime {
-  return { startSession, inspectAccount, listConversations, readHistory };
+  return { startSession, inspectAccount, listConversations, conversationTitle, readHistory };
 
   async function inspectAccount(configDirectory: string | null): Promise<AccountInspection> {
     const input = new InputQueue<SDKUserMessage>();
@@ -260,15 +287,15 @@ export function createClaudeCodeRuntime(startQuery: StartQuery = query): AgentRu
       hooks: {
         PreToolUse: [
           {
+            timeout: HELD_CALL_WAIT_SECONDS,
             hooks: [
-              (hookInput) => {
+              async (hookInput, _toolUseId, { signal }) => {
                 const event = observeEffort(hookInput);
                 if (event) handlers.onEvent(event);
-                const approval =
-                  hookInput.hook_event_name === 'PreToolUse'
-                    ? gate.preApproval(hookInput.tool_name, hookInput.tool_input)
-                    : null;
-                return Promise.resolve(approval ?? { continue: true });
+                if (hookInput.hook_event_name !== 'PreToolUse') return { continue: true };
+                const note = await heldUntilFree(handlers, hookInput, signal);
+                const approval = gate.preApproval(hookInput.tool_name, hookInput.tool_input);
+                return approval ?? withNoteToTheAgent(note);
               },
             ],
           },

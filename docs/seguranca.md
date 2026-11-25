@@ -40,7 +40,14 @@ um controle remoto da máquina. Por isso a segurança entra na primeira fase, n�
 
 - O endereço que recebe os hooks é separado da API de comando.
 - Ele aceita só eventos de observação. Nenhum evento recebido ali inicia agente, aprova permissão ou responde pergunta.
-- Cada chamada traz um segredo próprio no cabeçalho, diferente do token do painel.
+- Cada chamada traz um segredo próprio no cabeçalho, diferente do token do painel. O segredo fica num arquivo do painel,
+  só para o dono, e nunca no `settings.json`. O pedido que vem de um navegador é recusado.
+- O comando do hook não passa por proxy e nunca falha: com o painel fechado, o terminal segue igual.
+- As sessões que o próprio painel conduz não mandam aviso.
+- Só se guardam sessões das pastas dos projetos registrados. Título, pergunta e comando passam pelo filtro que mascara
+  senha e token.
+- A instalação mostra o arquivo e o texto exato antes, grava só no clique, junta com os hooks da pessoa, guarda uma
+  cópia e desfaz (ADR-0022).
 
 ### Segredos
 
@@ -121,7 +128,10 @@ um controle remoto da máquina. Por isso a segurança entra na primeira fase, n�
     rodando;
   - **no registro de entregas,** também local: a medição grava o estágio lido e roda `git fetch`;
   - **no board: mover um card.** Sai da máquina. Passa pelo provedor da skill, com uma confirmação que diz o card, de
-    onde sai e para onde vai (ADR-0020). Cada mudança fica no registro de eventos.
+    onde sai e para onde vai (ADR-0020). Cada mudança fica no registro de eventos;
+  - **nas worktrees: limpar as que já entraram.** Roda o `prune_worktrees.py` da skill de fila. A lista do que sai
+    aparece antes, e a remoção só acontece depois de uma confirmação que lista cada pasta. Se a lista mudou desde
+    então, nada é removido.
 
   O resto do que sai da máquina, como lançar horas ou abrir uma revisão, continua sendo um pedido a um agente, com as
   permissões dele.

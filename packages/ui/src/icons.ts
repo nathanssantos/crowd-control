@@ -5,6 +5,7 @@ import {
   ArrowsClockwiseIcon as ArrowsClockwiseGlyph,
   ArrowsInSimpleIcon as ArrowsInSimpleGlyph,
   ArrowsLeftRightIcon as ArrowsLeftRightGlyph,
+  BarbellIcon as BarbellGlyph,
   BellIcon as BellGlyph,
   BellRingingIcon as BellRingingGlyph,
   BellSlashIcon as BellSlashGlyph,
@@ -24,6 +25,7 @@ import {
   ClockCounterClockwiseIcon as ClockCounterClockwiseGlyph,
   CloudSlashIcon as CloudSlashGlyph,
   CpuIcon as CpuGlyph,
+  DesktopTowerIcon as DesktopTowerGlyph,
   DotsThreeIcon as DotsThreeGlyph,
   FilePlusIcon as FilePlusGlyph,
   FileTextIcon as FileTextGlyph,
@@ -34,6 +36,7 @@ import {
   GaugeIcon as GaugeGlyph,
   GearSixIcon as GearSixGlyph,
   GitBranchIcon as GitBranchGlyph,
+  GitForkIcon as GitForkGlyph,
   GitPullRequestIcon as GitPullRequestGlyph,
   GlobeIcon as GlobeGlyph,
   HandPalmIcon as HandPalmGlyph,
@@ -52,6 +55,7 @@ import {
   PaperPlaneRightIcon as PaperPlaneRightGlyph,
   PaperclipIcon as PaperclipGlyph,
   PencilSimpleLineIcon as PencilSimpleLineGlyph,
+  PlayIcon as PlayGlyph,
   PlugsIcon as PlugsGlyph,
   PlusIcon as PlusGlyph,
   ProhibitIcon as ProhibitGlyph,
@@ -67,6 +71,7 @@ import {
   StopIcon as StopGlyph,
   StopCircleIcon as StopCircleGlyph,
   SunIcon as SunGlyph,
+  TerminalIcon as TerminalGlyph,
   TerminalWindowIcon as TerminalWindowGlyph,
   TimerIcon as TimerGlyph,
   TrashIcon as TrashGlyph,
@@ -453,6 +458,26 @@ export function RefreshIcon(props: IconProps) {
 
 export function CheckStepIcon(props: IconProps) {
   return createElement(Drawn, { glyph: ChecksGlyph, ...props });
+}
+
+export function TerminalIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: TerminalGlyph, ...props });
+}
+
+export function WorktreeIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: GitForkGlyph, ...props });
+}
+
+export function MachineIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: DesktopTowerGlyph, ...props });
+}
+
+export function HeavyWorkIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: BarbellGlyph, ...props });
+}
+
+export function ResumeIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: PlayGlyph, ...props });
 }
 
 export function MoveIcon(props: IconProps) {

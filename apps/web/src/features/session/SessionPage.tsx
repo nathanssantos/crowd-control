@@ -22,6 +22,7 @@ import { messages } from '../../messages.ts';
 import { usePanelStore } from '../../panelContext.ts';
 import { AttentionCard } from '../attention/AttentionCard.tsx';
 import { wantedAttentionId } from '../attention/attentionTarget.ts';
+import { SessionNotices } from '../fleet/SessionNotices.tsx';
 import { useEngineChoice } from '../engine/useEngineChoice.ts';
 import { Composer } from '../requests/Composer.tsx';
 import { ShellActionsContext } from '../shell/shellActions.ts';
@@ -245,6 +246,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
                   ))}
                 </section>
               ) : null}
+              <SessionNotices session={session} />
               <div data-tour="composer" className="shrink-0">
                 <Composer
                   sessionId={session.id}

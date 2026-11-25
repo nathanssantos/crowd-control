@@ -13,4 +13,5 @@ export type {
   RuntimeUsageWindow,
   SessionHandlers,
   StartSessionOptions,
+  ToolAboutToRun,
 } from './runtime.ts';

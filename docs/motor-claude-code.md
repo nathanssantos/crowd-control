@@ -76,8 +76,9 @@ ferramenta e a sessão volta depois, do ponto em que parou. Ela só vale no modo
 ferramenta no turno. Se ela serve à sessão de entrada contínua do SDK ainda precisa de teste. Esse caminho entra numa
 fase posterior (`docs/plano.md`).
 
-As funções de hook dentro do processo têm prazo, de duração não documentada, e estourar o prazo num `PreToolUse`
-bloqueia a chamada. Por isso o painel nunca segura nada num hook. Quem segura é `canUseTool`.
+As funções de hook dentro do processo têm prazo, e estourar o prazo num `PreToolUse` bloqueia a chamada. O prazo se
+define por grupo de hooks. A fila de trabalho pesado segura a chamada num `PreToolUse` com prazo de 12 h; medido em
+25/11/2026, uma chamada ficou segura 75 s e rodou depois (ADR-0023).
 
 ### Se o serviço local cair
 
@@ -137,9 +138,11 @@ trabalho atual, em que só o orquestrador fala com a pessoa.
 
 Quem preferir o terminal continua usando. O Crowd Control mostra essas sessões em modo de observação, por três caminhos:
 
-1. **Hooks no nível do usuário.** O assistente de configuração grava hooks do tipo `http` em `~/.claude/settings.json`.
-   Eles avisam o serviço local nos eventos que importam: início e fim de sessão, início e fim de subagente,
-   notificação de espera, fim de turno. Todo evento traz o id da sessão, o caminho do histórico e o diretório.
+1. **Hooks no nível do usuário.** A tela "Sessões do terminal" grava hooks de comando em `~/.claude/settings.json`,
+   depois do clique da pessoa. Eles avisam o serviço local nos eventos que importam: início e fim de sessão, pedido
+   da pessoa, pedido de permissão, fim de lote de ferramentas, notificação, fim de turno, início e fim de subagente.
+   Todo evento traz o id da sessão, o caminho do histórico e o diretório. Por que comando e não `http` está em
+   [ADR-0022](decisions/adr-0022-observacao-por-hooks-de-comando.md).
 2. **Leitura do histórico.** `listSessions()` e `getSessionMessages()` leem as sessões da máquina pela API do SDK. A
    Crowd Control não interpreta o arquivo `.jsonl` direto, porque o formato dele não é documentado.
 3. **`claude agents --json`.** Lista as sessões em segundo plano com estado e o que cada uma espera. É prévia de
@@ -299,12 +302,12 @@ próprio tempo medido, vale o do projeto. Sem tempo medido, a tela e o agente di
 
 ## Ainda não confirmado
 
-- Campos de entrada dos hooks `SubagentStart`, `SubagentStop`, `Stop`, `Notification` e `SessionEnd`.
+- Campos de entrada de `SubagentStart` e `SubagentStop` num subagente real do terminal. Os de `SessionStart`,
+  `UserPromptSubmit`, `PermissionRequest`, `PostToolBatch`, `Notification`, `Stop` e `SessionEnd` foram vistos em
+  25/11/2026 (ADR-0022).
 - Quais eventos de hook existem como função dentro do processo, e quais só na configuração.
 - Como o login OAuth de um servidor MCP (o `/mcp` do terminal) aparece para o programa hospedeiro.
 - O protocolo de `--input-format stream-json`, caso o CLI direto vire alternativa ao SDK.
-- Se um hook `PreToolUse` consegue mandar um comando já liberado de volta para `canUseTool`. A fila de trabalho
-  pesado entre projetos depende disso (`docs/arquitetura.md`).
 - Se a decisão `defer` funciona na sessão de entrada contínua do SDK.
 - Se uma ferramenta do servidor dentro do processo chega também aos subagentes.
 - Retomar no terminal uma conversa criada pelo painel. O sentido contrário, continuar no painel uma conversa do

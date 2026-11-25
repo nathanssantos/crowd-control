@@ -344,6 +344,36 @@ tabela inteira do diagnóstico seguem pedidas.
 - Cinco sessões em três projetos, ao mesmo tempo, com a árvore certa em cada uma.
 - Dois projetos pedem o portão pesado ao mesmo tempo. Um roda, o outro espera na fila e roda em seguida.
 
+**Situação em 25/11/2026** ([ADR-0022](decisions/adr-0022-observacao-por-hooks-de-comando.md) e
+[ADR-0023](decisions/adr-0023-orcamento-da-maquina-e-fila-de-trabalho-pesado.md)):
+
+| Entrega | Situação |
+|---|---|
+| Instalação dos hooks de observação | Pronta. A tela mostra o arquivo, o texto exato, o segredo e a cópia; grava só no clique, junta com os hooks da pessoa e desfaz |
+| Sessões do terminal na árvore, só para leitura | Prontas: estado, título, projeto, última atividade, a conversa e a pergunta em "Precisa de você" como "responda no terminal" |
+| Visão de todos os projetos | Pronta no início: o que roda, espera, falhou, parou e está na fila, os agentes e o custo da semana |
+| Orçamento da máquina | Pronto: o teto de agentes, a fila de pedidos que anda sozinha e sobrevive a um reinício |
+| Fila de trabalho pesado | Pronta para as sessões do painel, com os recursos que cada projeto declara |
+| Worktrees por tarefa | Prontas: a lista com branch, idade e estado, abrir sessão numa delas e limpar pela skill de fila, com confirmação |
+| Recuperação depois de o serviço cair | Pronta: a sessão aparece parada com "Retomar", e a conversa continua |
+| Notificação no navegador | Não feita. O aviso do sistema (ADR-0015) já toca para a sessão do terminal que espera |
+| Assumir e bifurcar uma sessão do terminal | Não feito. O histórico de conversas já continua ou copia uma conversa fechada no terminal |
+| Espera longa pelo caminho de adiar | Não feita |
+| Pedido com o agente ocupado: mandar agora, fila ou paralelo numa worktree | Em parte: a sessão nova e a sessão numa worktree existem; a escolha no pedido, não |
+| Aviso de colisão de uma sessão do terminal com um trabalho pesado | Não feito |
+
+**Prova feita em 25/11/2026**
+
+| O que se provou | Resultado |
+|---|---|
+| Uma sessão aberta no terminal aparece no painel e a pergunta dela chega à caixa de atenção | Sim, com o `claude` 2.1.332 numa pasta pessoal temporária e uma API simulada: o pedido de permissão apareceu com o comando exato, saiu depois da resposta, a pergunta apareceu com as opções e a sessão sumiu ao sair. Nenhum login e nenhum token |
+| Desfazer devolve o `settings.json` como estava | Sim, byte a byte |
+| As sessões do painel não se veem como sessões do terminal | Sim: com os hooks instalados, uma sessão do painel no motor real não mandou nenhum aviso |
+| Um comando pesado fica seguro mais de um minuto e roda depois | Sim, no motor real: 75 s seguro, depois a permissão e o comando |
+| Derrubar o serviço no meio de uma sessão e subir de novo | Sim, com `kill -9` no serviço: a sessão voltou parada, o pedido cancelado, e "Retomar" continuou a mesma conversa |
+| Dois projetos pedem o portão ao mesmo tempo | Sim no teste de ponta a ponta, com o motor simulado: um roda, o outro espera e roda em seguida |
+| Cinco sessões em três projetos | Não provado ainda |
+
 ## Fase 5 — Fontes nativas e planejamento
 
 **Entrega**

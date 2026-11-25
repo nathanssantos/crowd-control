@@ -601,3 +601,76 @@ describe('who is signed in to an account, and how much of the plan is used', () 
     });
   });
 });
+
+describe('a call that waits for its turn on the machine', () => {
+  const heavyCall = {
+    hook_event_name: 'PreToolUse',
+    session_id: 'claude-1',
+    transcript_path: '/t.jsonl',
+    cwd: '/repos/shop',
+    tool_name: 'Bash',
+    tool_input: { command: 'yarn ci' },
+    tool_use_id: 'tool-1',
+  } as const;
+
+  function holding(harnessOptions: {
+    onToolAboutToRun?: StartSessionOptions['handlers']['onToolAboutToRun'];
+  }) {
+    const { engine } = start({
+      handlers: {
+        onEvent: () => undefined,
+        onLive: () => undefined,
+        onPermissionRequest: () => Promise.resolve({ decision: 'deny', message: '' }),
+        onPermissionAborted: () => undefined,
+        onClosed: () => undefined,
+        ...harnessOptions,
+      },
+    });
+    const matcher = engine.options.hooks?.PreToolUse?.[0];
+    const run = (signal = new AbortController().signal) =>
+      matcher!.hooks[0]!(heavyCall, 'tool-1', { signal });
+    return { matcher, run };
+  }
+
+  it('runs only after the panel lets it, and the agent is told why it took long', async () => {
+    let letIn: (note: string | null) => void = () => undefined;
+    const asked: unknown[] = [];
+    const { run } = holding({
+      onToolAboutToRun: (call) => {
+        asked.push(call);
+        return new Promise((resolve) => {
+          letIn = resolve;
+        });
+      },
+    });
+    let decided = false;
+    const decision = run().then((output) => {
+      decided = true;
+      return output;
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(decided).toBe(false);
+    expect(asked).toEqual([
+      { toolUseId: 'tool-1', toolName: 'Bash', agentId: null, input: { command: 'yarn ci' } },
+    ]);
+    letIn('held for 3 min');
+    expect(await decision).toEqual({
+      hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: 'held for 3 min' },
+    });
+  });
+
+  it('a call let in right away carries no note and decides nothing about permission', async () => {
+    const { run } = holding({ onToolAboutToRun: () => Promise.resolve(null) });
+    expect(await run()).toEqual({ continue: true });
+  });
+
+  it('without anyone to ask, no call is held', async () => {
+    const { run } = holding({});
+    expect(await run()).toEqual({ continue: true });
+  });
+
+  it('may be held for hours before the engine gives up', () => {
+    const { matcher } = holding({});
+    expect(matcher?.timeout).toBeGreaterThanOrEqual(60 * 60 * 6); // 6 h
+  });
+});

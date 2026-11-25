@@ -10,6 +10,7 @@ export const E2E_DIRECTORY = join(
   process.env.CROWD_CONTROL_E2E_NAME ?? 'e2e',
 );
 export const E2E_HOME = join(E2E_DIRECTORY, 'home');
+export const E2E_CLAUDE_HOME = join(E2E_DIRECTORY, 'claude-home');
 export const E2E_PROJECTS = join(E2E_DIRECTORY, 'projects');
 export const E2E_PROJECT_NAME = 'loja';
 export const E2E_LOOP_SCOPE = 'epic-9';
@@ -43,6 +44,7 @@ const FAKE_PROGRAMS: Record<string, string> = {
 if (!process.env.CROWD_CONTROL_E2E_PREPARED) {
   rmSync(E2E_DIRECTORY, { recursive: true, force: true });
   mkdirSync(E2E_HOME, { recursive: true });
+  mkdirSync(E2E_CLAUDE_HOME, { recursive: true });
   const projectClaude = join(E2E_PROJECTS, E2E_PROJECT_NAME, '.claude');
   mkdirSync(join(projectClaude, 'skills', 'deliver'), { recursive: true });
   mkdirSync(join(projectClaude, 'loops'), { recursive: true });
@@ -114,6 +116,7 @@ export default defineConfig({
     env: {
       CROWD_CONTROL_PORT: String(E2E_PORT),
       CROWD_CONTROL_HOME: E2E_HOME,
+      CLAUDE_CONFIG_DIR: E2E_CLAUDE_HOME,
       CROWD_CONTROL_ENGINE: 'scripted',
       CROWD_CONTROL_SYSTEM_ALERTS: 'off',
       CROWD_CONTROL_SOURCE_WATCH: 'off',
