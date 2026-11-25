@@ -69,6 +69,11 @@ function createFakeRuntime(): FakeRuntime {
         });
       },
       listConversations: () => Promise.resolve(conversations),
+      conversationTitle: (_directory, claudeSessionId) =>
+        Promise.resolve(
+          conversations.find((conversation) => conversation.claudeSessionId === claudeSessionId)
+            ?.title ?? null,
+        ),
       readHistory: () => Promise.resolve(history),
       startSession(options) {
         const session: StartedSession = {
@@ -135,6 +140,7 @@ export function createTestBench(): TestBench {
     flush();
   });
   live.subscribe((piece) => liveSent.push(piece));
+  const attachments = createAttachmentStore(database, join(directory, 'attachments'));
   const accountFolders = createAccountFolders({
     root: join(directory, 'claude-accounts'),
     primaryConfigDirectory: join(directory, 'claude-home'),
@@ -150,7 +156,7 @@ export function createTestBench(): TestBench {
         offset += milliseconds;
       },
     },
-    attachments: createAttachmentStore(database, join(directory, 'attachments')),
+    attachments,
     projectPath: directory,
     newManager: () =>
       new SessionManager({
@@ -159,6 +165,7 @@ export function createTestBench(): TestBench {
         alerter: { alert: (alert) => alerts.push(alert) },
         accountFolders,
         publishLive: live.publish,
+        readAttachment: attachments.stored,
         newId: () => `id-${String(++nextId)}`,
         now,
       }),

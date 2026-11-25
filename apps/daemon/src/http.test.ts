@@ -6,6 +6,7 @@ import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type DaemonConfig, DEFAULT_PORT } from './config.ts';
 import { buildServer, webBuildIdOf } from './http.ts';
+import { createFleetServices } from './fleet/fleet-services.ts';
 import { createLoopReader, loopReaderOptions } from './loops.ts';
 import { createPendingWatcher } from './pending-watcher.ts';
 import { createAccessPolicy } from './security.ts';
@@ -28,7 +29,7 @@ async function startServer(): Promise<{ server: FastifyInstance; bench: TestBenc
     dataDirectory: bench.projectPath,
     webDistDirectory: `${bench.projectPath}/no-web-build`,
     developmentOrigins: [DEV_ORIGIN],
-    engine: 'claude-code',
+    engine: 'scripted',
     systemAlerts: false,
     watchesSources: false,
     browseRoot: bench.projectPath,
@@ -50,6 +51,12 @@ async function startServer(): Promise<{ server: FastifyInstance; bench: TestBenc
     work,
     pendings: createPendingWatcher({ manager, work, loops, now: () => new Date() }),
     setup: createSetupCheck(setupCheckOptions(config, () => new Date())),
+    fleet: createFleetServices({
+      config,
+      manager,
+      runtime: bench.fake.runtime,
+      now: () => new Date(),
+    }),
   });
   return { server, bench };
 }

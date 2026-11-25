@@ -23,6 +23,7 @@ import { silentAlerter } from '../src/alerter.ts';
 import { createAttachmentStore } from '../src/attachments.ts';
 import { type DaemonConfig, LOOPBACK_HOST } from '../src/config.ts';
 import { createEventStore } from '../src/event-store.ts';
+import { createFleetServices } from '../src/fleet/fleet-services.ts';
 import { buildServer } from '../src/http.ts';
 import { createLiveBroadcast } from '../src/live-broadcast.ts';
 import { createLoopReader, loopReaderOptions } from '../src/loops.ts';
@@ -120,6 +121,7 @@ async function startService(): Promise<{ server: FastifyInstance; manager: Sessi
     work,
     pendings: createPendingWatcher({ manager, work, loops, now }),
     setup: createSetupCheck(setupCheckOptions(config, now)),
+    fleet: createFleetServices({ config, manager, runtime: claudeCodeRuntime, now }),
   });
   await server.listen({ host: LOOPBACK_HOST, port: PORT });
   return { server, manager };

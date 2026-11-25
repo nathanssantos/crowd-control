@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import fastifyCookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
 import fastifyWebsocket from '@fastify/websocket';
@@ -8,12 +8,18 @@ import {
   addAccountBodySchema,
   adoptConversationBodySchema,
   API_PREFIX,
+  applyPruneBodySchema,
+  changeObservationBodySchema,
   DELIVERED_FILE_ROUTE,
   createRequestBodySchema,
   type ErrorResponse,
   EVENTS_SOCKET_PATH,
   LIVE_QUERY_PARAMETER,
   markLoopItemBodySchema,
+  OBSERVATION_PID_HEADER,
+  OBSERVATION_ROUTE,
+  OBSERVATION_SECRET_HEADER,
+  openSessionBodySchema,
   orderAccountsBodySchema,
   PROTOCOL_VERSION,
   registerProjectBodySchema,
@@ -34,6 +40,9 @@ import { deliveredFileAt, dispositionOf, SANDBOX_POLICY } from './delivered-file
 import type { DaemonConfig } from './config.ts';
 import { listDirectory, NotADirectory } from './directories.ts';
 import type { EventStore } from './event-store.ts';
+import { readHeavyWork } from './fleet/heavy-commands.ts';
+import type { FleetServices } from './fleet/fleet-services.ts';
+import { PruneRefused, WorktreesFailed } from './fleet/worktrees.ts';
 import type { LiveBroadcast } from './live-broadcast.ts';
 import {
   LoopBridgeFailed,
@@ -42,6 +51,7 @@ import {
   type LoopReader,
   LoopSkillMissing,
 } from './loops.ts';
+import { ObservationRefused } from './observation/hook-installer.ts';
 import type { PendingWatcher } from './pending-watcher.ts';
 import type { AccessPolicy } from './security.ts';
 import { NotFound, Refused, type SessionManager } from './session-manager.ts';
@@ -54,6 +64,7 @@ const COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365; // 1 year
 const AUTH_PATH = '/auth';
 const SOCKET_OPEN = 1;
 const WEB_BUILD_ID_LENGTH = 16;
+const OBSERVATION_BODY_LIMIT = 16 * 1024 * 1024; // 16 MB
 
 const afterQuerySchema = z.object({ after: z.coerce.number().int().nonnegative().default(0) });
 const eventsQuerySchema = afterQuerySchema.extend({
@@ -73,11 +84,13 @@ export interface ServerDependencies {
   work: WorkReader;
   setup: SetupCheck;
   pendings: Pick<PendingWatcher, 'check'>;
+  fleet: FleetServices;
 }
 
 export async function buildServer(dependencies: ServerDependencies): Promise<FastifyInstance> {
   const { config, access, store, manager, attachments, live, loops, work, setup, pendings } =
     dependencies;
+  const { terminals, hooks, holdsHookSecret, worktrees } = dependencies.fleet;
   const server = Fastify({ logger: false });
   await server.register(fastifyCookie);
   await server.register(fastifyWebsocket);
@@ -129,7 +142,8 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
     if (
       error instanceof LoopBridgeFailed ||
       error instanceof WorkCollectionFailed ||
-      error instanceof SetupCheckFailed
+      error instanceof SetupCheckFailed ||
+      error instanceof WorktreesFailed
     ) {
       return refuse(reply, 502, 'failed', error.message);
     }
@@ -138,6 +152,8 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
       error instanceof AttachmentRefused ||
       error instanceof NotADirectory ||
       error instanceof LoopChangeRefused ||
+      error instanceof ObservationRefused ||
+      error instanceof PruneRefused ||
       error instanceof z.ZodError
     ) {
       return refuse(reply, 400, 'refused', error.message);
@@ -147,6 +163,15 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
     return status >= 400 && status < 500
       ? refuse(reply, status, 'refused', message)
       : refuse(reply, 500, 'failed', message);
+  });
+
+  server.post(OBSERVATION_ROUTE, { bodyLimit: OBSERVATION_BODY_LIMIT }, async (request, reply) => {
+    const fromABrowser = request.headers.origin !== undefined;
+    if (fromABrowser || !holdsHookSecret(headerOf(request.headers[OBSERVATION_SECRET_HEADER]))) {
+      return refuse(reply, 403, 'not_a_hook', 'Only the hooks of this installation report here.');
+    }
+    terminals.receive(request.body, pidOf(headerOf(request.headers[OBSERVATION_PID_HEADER])));
+    return reply.code(204).send();
   });
 
   server.get(AUTH_PATH, async (request, reply) => {
@@ -414,6 +439,70 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
     },
   );
 
+  server.get(`${API_PREFIX}/observation`, () => hooks.status());
+
+  server.post(`${API_PREFIX}/observation/install`, (request) =>
+    hooks.install(changeObservationBodySchema.parse(request.body).fingerprint),
+  );
+
+  server.post(`${API_PREFIX}/observation/uninstall`, (request) =>
+    hooks.uninstall(changeObservationBodySchema.parse(request.body).fingerprint),
+  );
+
+  server.get<{ Params: { terminalId: string } }>(
+    `${API_PREFIX}/terminals/:terminalId/events`,
+    async (request) => ({ events: await manager.terminalHistory(request.params.terminalId) }),
+  );
+
+  server.post<{ Params: { sessionId: string } }>(
+    `${API_PREFIX}/sessions/:sessionId/resume`,
+    (request) => manager.resume(request.params.sessionId),
+  );
+
+  server.post<{ Params: { requestId: string } }>(
+    `${API_PREFIX}/requests/:requestId/leave-line`,
+    async (request, reply) => {
+      manager.leaveLine(request.params.requestId);
+      return reply.code(204).send();
+    },
+  );
+
+  server.get<{ Params: { projectId: string } }>(
+    `${API_PREFIX}/projects/:projectId/heavy-work`,
+    (request) => readHeavyWork(manager.projectPath(request.params.projectId)),
+  );
+
+  server.get<{ Params: { projectId: string } }>(
+    `${API_PREFIX}/projects/:projectId/worktrees`,
+    (request) => worktrees.list(manager.projectPath(request.params.projectId)),
+  );
+
+  server.post<{ Params: { projectId: string } }>(
+    `${API_PREFIX}/projects/:projectId/worktrees/prune-plan`,
+    (request) => worktrees.prunePlan(manager.projectPath(request.params.projectId)),
+  );
+
+  server.post<{ Params: { projectId: string } }>(
+    `${API_PREFIX}/projects/:projectId/worktrees/prune`,
+    (request) =>
+      worktrees.prune(
+        manager.projectPath(request.params.projectId),
+        applyPruneBodySchema.parse(request.body).paths,
+      ),
+  );
+
+  server.post<{ Params: { projectId: string } }>(
+    `${API_PREFIX}/projects/:projectId/sessions`,
+    async (request) => {
+      const { projectId } = request.params;
+      const { worktree: path } = openSessionBodySchema.parse(request.body);
+      const worktree = await worktrees.find(manager.projectPath(projectId), path);
+      if (!worktree) throw new NotFound(`worktree ${path}`);
+      const title = worktree.branch ?? basename(worktree.path);
+      return { sessionId: manager.openSessionIn(projectId, worktree.path, title) };
+    },
+  );
+
   server.get(EVENTS_SOCKET_PATH, { websocket: true }, (socket, request) => {
     const query = eventsQuerySchema.parse(request.query);
     const send = (event: unknown) => {
@@ -450,6 +539,15 @@ export function webBuildIdOf(webDistDirectory: string): string | null {
     .update(readFileSync(entry))
     .digest('hex')
     .slice(0, WEB_BUILD_ID_LENGTH);
+}
+
+function headerOf(value: string | string[] | undefined): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
+function pidOf(value: string | undefined): number | null {
+  const pid = Number(value);
+  return Number.isSafeInteger(pid) && pid > 1 ? pid : null;
 }
 
 function statusOf(error: unknown): number {
