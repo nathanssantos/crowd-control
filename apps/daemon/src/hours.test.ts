@@ -78,6 +78,9 @@ describe('logging hours', () => {
       'Validation',
     ]);
     expect(posted(service)).toEqual([]);
+    expect(
+      existsSync(join(service.project.path, '.claude', 'skills', 'log-time', '__pycache__')),
+    ).toBe(false);
   });
 
   it('an entry that was never checked is refused, and nothing is posted', async () => {
