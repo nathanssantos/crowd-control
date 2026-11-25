@@ -46,6 +46,7 @@ import {
   demoLoops,
   demoPendings,
   demoSetup,
+  demoTimings,
   demoWork,
 } from './demoSources.ts';
 import { placeholderScreenshot } from './placeholderPng.ts';
@@ -460,6 +461,10 @@ export function createDemoClient({ paceMs = DEFAULT_PACE_MS }: DemoOptions = {})
       const change = loopChanges.get(scope) ?? { items: {} };
       loopChanges.set(scope, { ...change, status });
       return ledgerOf(projectId, scope);
+    },
+    timings: async (projectId) => {
+      await sleep(LATENCY_MS);
+      return projectId === LOJA_PROJECT_ID ? demoTimings(Date.now()) : {};
     },
     skills: async (projectId) => {
       await sleep(LATENCY_MS);

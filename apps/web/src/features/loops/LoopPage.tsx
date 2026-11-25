@@ -392,7 +392,6 @@ function LoopBody({ projectId, ledger, now }: LoopBodyProps) {
         <div className="flex flex-wrap items-center justify-end gap-2">
           {firstThatMoves === undefined ? null : (
             <Button
-              size="sm"
               variant="ghost"
               onClick={() => {
                 goTo(firstThatMoves);

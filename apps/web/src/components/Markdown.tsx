@@ -14,7 +14,7 @@ export const Markdown = memo(function Markdown({ text, preview = false }: Markdo
       className={
         preview
           ? 'line-clamp-4 min-w-0 text-xs wrap-break-word whitespace-pre-wrap text-ink-muted'
-          : 'max-w-reading min-w-0 text-prose wrap-break-word whitespace-pre-wrap'
+          : 'min-w-0 text-prose wrap-break-word whitespace-pre-wrap'
       }
     >
       {text}

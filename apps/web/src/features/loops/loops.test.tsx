@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ApiClient } from '../../api/client.ts';
 import { ApiError } from '../../api/errors.ts';
 import { createPanelStore } from '../../store/panelStore.ts';
+import { sizesOfControls } from '../../testing/controlSizes.ts';
 import { fakeClient } from '../../testing/fakeClient.ts';
 import { envelopes, shopStarted } from '../../testing/fixtures.ts';
 import { renderWithPanel } from '../../testing/renderWithPanel.tsx';
@@ -484,9 +485,11 @@ describe('one loop', () => {
 
   it('one button goes to the first item that runs or can start', async () => {
     const { user } = renderLoop({ loop: () => Promise.resolve(ledger()) });
-    await user.click(
-      await screen.findByRole('button', { name: 'Ir para o que roda ou pode começar' }),
-    );
+    const goToActive = await screen.findByRole('button', {
+      name: 'Ir para o que roda ou pode começar',
+    });
+    expect(sizesOfControls([goToActive])).toEqual(['md']);
+    await user.click(goToActive);
     expect(screen.getByRole('button', { name: '2 · API, rodando' })).toHaveFocus();
   });
 

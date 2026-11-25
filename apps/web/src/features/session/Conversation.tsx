@@ -1,5 +1,6 @@
 import {
   agentOfToolUse,
+  agentTimingKey,
   type NoticeCode,
   type TranscriptItem,
   type TranscriptState,
@@ -47,7 +48,14 @@ import { AgentIdentityLine } from '../../components/AgentIdentityLine.tsx';
 import { AttachmentThumbnails } from '../../components/AttachmentThumbnails.tsx';
 import { Markdown } from '../../components/Markdown.tsx';
 import { AgentStatusChip } from '../../components/stateChips.tsx';
-import { activitySpokenText, activityText, countsItsOwnTime } from '../../lib/activityText.ts';
+import {
+  activitySpokenText,
+  type ActivityWords,
+  activityWords,
+  countsItsOwnTime,
+  saysTheAgentWorks,
+  toolActivityWords,
+} from '../../lib/activityText.ts';
 import { identityOfAgent } from '../../lib/agentIdentity.ts';
 import { AGENT_TONES } from '../../lib/agentTone.ts';
 import { formatClock, formatCost, formatDuration } from '../../lib/format.ts';
@@ -61,6 +69,7 @@ import {
   conversationSegments,
   conversationTree,
 } from './conversationTree.ts';
+import { RunForecast } from '../timings/RunForecast.tsx';
 import { DeliverableCard } from './DeliverableCard.tsx';
 import { LoopFinishedCard } from './LoopFinishedCard.tsx';
 import { toolIconOf } from './toolIcon.ts';
@@ -108,7 +117,7 @@ const PREVIEW_CLASSES: Record<PreviewKind, string> = {
 
 function UserMessage({ item }: { item: ItemOf<'user'> }) {
   return (
-    <article className="flex max-w-xl flex-col gap-2 self-end rounded-lg bg-accent-soft px-4 py-3">
+    <article className="flex flex-col gap-2 self-end rounded-lg bg-accent-soft px-4 py-3 sm:max-w-5/6">
       <p className="flex items-baseline gap-2 text-xs text-ink-muted">
         <span className="font-semibold text-accent-ink">{messages.session.you}</span>
         <span className="tabular-nums">{formatClock(item.at)}</span>
@@ -133,7 +142,7 @@ function ThinkingBlock({ item }: { item: ItemOf<'thinking'> }) {
         </span>
       }
     >
-      <p className="max-w-reading text-sm wrap-break-word whitespace-pre-wrap text-pretty text-ink-muted">
+      <p className="text-sm wrap-break-word whitespace-pre-wrap text-pretty text-ink-muted">
         {item.text}
       </p>
     </Collapsible>
@@ -325,6 +334,12 @@ function SubagentBlock({
             {agent === null ? null : (
               <AgentIdentityLine identity={identityOfAgent(agent, profiles)} />
             )}
+            {agent?.status === 'running' ? (
+              <RunForecast
+                timingKey={agentTimingKey(agent.agentType)}
+                startedAt={agent.startedAt}
+              />
+            ) : null}
           </span>
         }
       >
@@ -540,8 +555,8 @@ interface StatusLineProps {
   runningTool: ItemOf<'tool'> | null;
 }
 
-interface Status {
-  text: string;
+interface Status extends ActivityWords {
+  alive: boolean;
   spoken: string;
   since: number | null;
 }
@@ -550,7 +565,8 @@ function statusOf({ activity, workingSince, runningTool }: StatusLineProps, now:
   const latest = activity?.latest ?? null;
   if (activity && latest !== null) {
     return {
-      text: activityText(latest),
+      ...activityWords(latest),
+      alive: saysTheAgentWorks(latest),
       spoken: activitySpokenText(latest),
       since: countsItsOwnTime(latest) ? null : activity.since,
     } satisfies Status;
@@ -559,17 +575,18 @@ function statusOf({ activity, workingSince, runningTool }: StatusLineProps, now:
   if (runningTool !== null) {
     const started = Date.parse(runningTool.at);
     const seconds =
-      now === null || Number.isNaN(started)
-        ? 0
-        : Math.max(0, Math.round((now - started) / MS_PER_SECOND));
+      now === null || Number.isNaN(started) ? 0 : Math.max(0, (now - started) / MS_PER_SECOND);
     return {
-      text: messages.activity.tool(runningTool.name, seconds),
+      ...toolActivityWords(runningTool.name, seconds),
+      alive: true,
       spoken: messages.activity.toolName(runningTool.name),
       since: null,
     } satisfies Status;
   }
   return {
-    text: messages.session.stillThinking,
+    words: messages.session.stillThinking,
+    figures: null,
+    alive: true,
     spoken: messages.session.stillThinking,
     since: Date.parse(workingSince),
   } satisfies Status;
@@ -586,7 +603,10 @@ function StatusLine(props: StatusLineProps) {
     <div className="flex items-center gap-2 px-1.5 text-dense text-ink-muted">
       <PulseDot className="text-accent-ink" />
       <p aria-hidden="true" className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-        <span className="wrap-break-word">{status.text}</span>
+        <span className={cx('wrap-break-word', status.alive && 'text-shimmer')}>
+          {status.words}
+        </span>
+        {status.figures === null ? null : <span className="tabular-nums">{status.figures}</span>}
         {elapsed === null ? null : <span className="tabular-nums">{formatDuration(elapsed)}</span>}
       </p>
       <p role="status" className="sr-only">
@@ -655,7 +675,7 @@ export function Conversation({
         onScroll={onScroll}
         className="relative h-full overflow-y-auto px-4 py-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
       >
-        <div ref={contentRef} className="mx-auto flex max-w-3xl flex-col gap-4">
+        <div ref={contentRef} className="flex flex-col gap-4">
           {nodes.length === 0 ? (
             <EmptyState icon={<ConversationIcon />} title={messages.session.emptyConversation} />
           ) : (

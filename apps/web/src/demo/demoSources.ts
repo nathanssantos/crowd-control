@@ -1,3 +1,4 @@
+import type { Timing, Timings } from '@crowd-control/core';
 import type {
   LoopClosing,
   LoopItem,
@@ -441,4 +442,50 @@ export function demoPendings(projectId: string): Pending[] {
       detail: 'A importação por planilha vale para qual centro de responsabilidade?',
     }),
   ];
+}
+
+function demoTiming(
+  kind: Timing['kind'],
+  label: string,
+  minutes: { typical: number; shortest: number; longest: number },
+  runs: number,
+  lastAt: string,
+): Timing {
+  return {
+    key: `${kind}:${label}`,
+    kind,
+    label,
+    typicalMs: minutes.typical * MS_PER_MINUTE,
+    shortestMs: minutes.shortest * MS_PER_MINUTE,
+    longestMs: minutes.longest * MS_PER_MINUTE,
+    runs,
+    lastAt,
+  };
+}
+
+export function demoTimings(now: number): Timings {
+  const timings = [
+    demoTiming(
+      'agent',
+      'code-review',
+      { typical: 9, shortest: 6, longest: 14 },
+      5,
+      minutesAgo(now, 90),
+    ),
+    demoTiming(
+      'agent',
+      'general-purpose',
+      { typical: 12, shortest: 4, longest: 21 },
+      5,
+      minutesAgo(now, 40),
+    ),
+    demoTiming(
+      'command',
+      'yarn ci',
+      { typical: 4, shortest: 4, longest: 4 },
+      1,
+      minutesAgo(now, 200),
+    ),
+  ];
+  return Object.fromEntries(timings.map((timing) => [timing.key, timing]));
 }

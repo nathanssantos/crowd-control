@@ -369,6 +369,24 @@ describe('http client of the local service', () => {
     });
   });
 
+  it('the times measured in a project come by their key', async () => {
+    const timing = {
+      key: 'agent:code-review',
+      kind: 'agent',
+      label: 'code-review',
+      typicalMs: 720000,
+      shortestMs: 480000,
+      longestMs: 900000,
+      runs: 3,
+      lastAt: '2026-11-25T12:00:00.000Z',
+    };
+    fetchMock.mockResolvedValue(Response.json({ timings: { [timing.key]: timing } }));
+    expect(await createHttpClient({ onUnauthorized }).timings('p1')).toEqual({
+      [timing.key]: timing,
+    });
+    expect(lastCall().path).toBe('/api/projects/p1/timings');
+  });
+
   it('the skills of a project come as a plain list', async () => {
     const skill = {
       name: 'deliver',

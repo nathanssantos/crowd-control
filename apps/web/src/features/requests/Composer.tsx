@@ -7,8 +7,7 @@ import { FailureNotice } from '../../components/FailureNotice.tsx';
 import { imageFilesOf, toUpload } from '../../lib/attachments.ts';
 import { useAttachments } from '../../lib/useAttachments.ts';
 import { messages } from '../../messages.ts';
-import { EngineButton } from '../engine/EngineButton.tsx';
-import { type SessionEngineSource, useEngineChoice } from '../engine/useEngineChoice.ts';
+import type { EngineChoiceState } from '../engine/useEngineChoice.ts';
 import { SkillMenu } from '../skills/SkillMenu.tsx';
 import { useSkillMenu } from '../skills/useSkillMenu.ts';
 import { useCreateRequest } from './useCreateRequest.ts';
@@ -29,7 +28,7 @@ export interface ComposerProps {
   sessionId: string;
   projectId: string;
   working: boolean;
-  engine?: Omit<SessionEngineSource, 'sessionId'>;
+  engineChoice?: EngineChoiceState;
   compact?: boolean;
 }
 
@@ -37,21 +36,16 @@ export function Composer({
   sessionId,
   projectId,
   working,
-  engine,
+  engineChoice,
   compact = false,
 }: ComposerProps) {
   const [text, setText] = useState('');
-  const engineChoice = useEngineChoice({
-    sessionId,
-    chosenModel: engine?.chosenModel ?? null,
-    chosenEffort: engine?.chosenEffort ?? null,
-  });
   const [priority, setPriority] = useState<MessagePriority>(DEFAULT_PRIORITY);
   const draft = useAttachments();
-  const request = useCreateRequest(() => {
+  const request = useCreateRequest((_response, sent) => {
     setText('');
     draft.clear();
-    engineChoice.forget();
+    engineChoice?.forget(sent);
   });
   const skillMenu = useSkillMenu({ projectId, text, onText: setText });
   const hasContent = text.trim() !== '' || draft.attachments.length > 0;
@@ -64,7 +58,7 @@ export function Composer({
       text,
       target: { kind: 'session', sessionId },
       ...(working ? { priority } : {}),
-      ...engineChoice.changed,
+      ...engineChoice?.changed,
       attachments: draft.attachments.map(toUpload),
     });
   };
@@ -110,7 +104,7 @@ export function Composer({
   const sendButton = (
     <Button
       variant="primary"
-      className={compact ? 'px-3' : 'ml-auto max-sm:px-3'}
+      className={compact ? 'px-3' : 'max-sm:px-3'}
       disabled={!canSend}
       onClick={submit}
     >
@@ -141,23 +135,23 @@ export function Composer({
       ) : (
         <>
           {field}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <AttachButton onFiles={draft.add} />
-            {working ? (
-              <Select
-                label={messages.composer.priorityLabel}
-                labelHidden
-                size="md"
-                className="w-48"
-                value={priority}
-                options={PRIORITY_OPTIONS}
-                onValueChange={(value) => {
-                  if (isPriority(value)) setPriority(value);
-                }}
-              />
-            ) : null}
-            <EngineButton choice={engineChoice} disabled={request.sending} />
-            {sendButton}
+            <span className="inline-flex items-center gap-2">
+              {working ? (
+                <Select
+                  label={messages.composer.priorityLabel}
+                  labelHidden
+                  className="w-48"
+                  value={priority}
+                  options={PRIORITY_OPTIONS}
+                  onValueChange={(value) => {
+                    if (isPriority(value)) setPriority(value);
+                  }}
+                />
+              ) : null}
+              {sendButton}
+            </span>
           </div>
         </>
       )}

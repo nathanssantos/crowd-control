@@ -11,13 +11,15 @@ export interface RequestSender {
   failed: boolean;
 }
 
-export function useCreateRequest(onSent: (response: CreateRequestResponse) => void): RequestSender {
+export function useCreateRequest(
+  onSent: (response: CreateRequestResponse, sent: CreateRequestBody) => void,
+): RequestSender {
   const client = useApiClient();
   const requestInFlight = useRef(false);
   const creation = useMutation({
     mutationFn: (body: CreateRequestBody) => client.createRequest(body),
-    onSuccess: (response) => {
-      onSent(response);
+    onSuccess: (response, sent) => {
+      onSent(response, sent);
       signalGuide('request-sent');
     },
     onSettled: () => {

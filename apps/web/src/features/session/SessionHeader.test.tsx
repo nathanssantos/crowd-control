@@ -7,10 +7,12 @@ import type { ApiClient } from '../../api/client.ts';
 import { ApiError } from '../../api/errors.ts';
 import { prepareForGuide } from '../../guides/signals.ts';
 import { fakeClient } from '../../testing/fakeClient.ts';
+import { sizesOfControls } from '../../testing/controlSizes.ts';
 import { envelopes, shopStarted } from '../../testing/fixtures.ts';
 import { renderWithPanel } from '../../testing/renderWithPanel.tsx';
 import { restoreViewport, stubViewportNarrowerThan } from '../../testing/viewport.ts';
-import { SessionHeader } from './SessionHeader.tsx';
+import { useEngineChoice } from '../engine/useEngineChoice.ts';
+import { SessionHeader, type SessionHeaderProps } from './SessionHeader.tsx';
 
 function sessionAfter(events: DomainEvent[]): SessionSummary {
   const workspace = envelopes([...shopStarted, ...events]).reduce(
@@ -35,6 +37,11 @@ function renderHeader(session: SessionSummary, overrides: Partial<ApiClient> = {
     { client: fakeClient({ interruptSession, setPermissionMode, ...overrides }) },
   );
   return { interruptSession, setPermissionMode, onOpenPanel, user: userEvent.setup() };
+}
+
+function HeaderWithEngine(props: Omit<SessionHeaderProps, 'engineChoice'>) {
+  const choice = useEngineChoice(null);
+  return <SessionHeader {...props} engineChoice={choice} />;
 }
 
 describe('header of a session', () => {
@@ -236,10 +243,40 @@ describe('header of a session', () => {
     vi.useRealTimers();
   });
 
-  it('the header shows what the session uses and has no control for the engine', () => {
-    renderHeader({ ...sessionAfter([inState('idle')]), model: 'model-x', effort: 'high' });
-    expect(screen.queryByRole('button', { name: /^Motor/ })).toBeNull();
+  it('the engine of the next request is right before the mode, apart from what the session uses', () => {
+    const session = { ...sessionAfter([inState('idle')]), model: 'model-x', effort: 'high' };
+    renderWithPanel(<HeaderWithEngine session={session} />);
+    const engine = screen.getByRole('button', { name: /^Motor: opus · / });
+    const mode = screen.getByRole('combobox', { name: 'Modo de permissão' });
+    expect(engine.compareDocumentPosition(mode)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getByText('model-x')).toBeInTheDocument();
     expect(screen.getByText(/esforço/)).toBeInTheDocument();
+  });
+
+  it('the mode says what it is inside the control, without a label of its own', () => {
+    renderHeader({ ...sessionAfter([inState('idle')]), permissionMode: 'auto' });
+    expect(screen.getByRole('combobox', { name: 'Modo de permissão' })).toHaveTextContent(
+      /^Modo · Automático$/,
+    );
+    expect(screen.getByText('Modo de permissão')).toHaveClass('sr-only');
+  });
+
+  it('every control of the header has the small size', () => {
+    renderWithPanel(
+      <HeaderWithEngine
+        session={sessionAfter([inState('working')])}
+        onOpenHistory={vi.fn()}
+        onOpenPanel={vi.fn()}
+        flowLine="1 de 2 concluído"
+        onOpenFlow={vi.fn()}
+      />,
+    );
+    const controls = [
+      ...screen.getAllByRole('button', { name: /^(?!Fluxo: )/ }),
+      screen.getByRole('combobox'),
+    ];
+    expect(controls).toHaveLength(5);
+    expect(sizesOfControls(controls)).toEqual(['sm']);
   });
 
   it('a mode changed while the agent is not working shows no such hint', async () => {
@@ -269,7 +306,7 @@ describe('header of a session on a phone', () => {
     expect(screen.getByRole('button', { name: 'Interromper' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Mais opções da sessão' })).toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Modo de permissão' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Motor' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Motor/ })).toBeNull();
     expect(screen.queryByText(/Custo acumulado/)).toBeNull();
   });
 
@@ -279,11 +316,11 @@ describe('header of a session on a phone', () => {
     expect(interruptSession).toHaveBeenCalledWith('s1');
   });
 
-  it('the options hold the cost, the mode and the history, and no engine control', async () => {
+  it('the options hold the cost, the engine, the mode and the history', async () => {
     const onOpenHistory = vi.fn<() => void>();
     const setPermissionMode = vi.fn<ApiClient['setPermissionMode']>().mockResolvedValue(undefined);
     renderWithPanel(
-      <SessionHeader
+      <HeaderWithEngine
         session={sessionAfter([inState('idle')])}
         projectName="Shop project"
         onOpenHistory={onOpenHistory}
@@ -294,7 +331,9 @@ describe('header of a session on a phone', () => {
     await user.click(screen.getByRole('button', { name: 'Mais opções da sessão' }));
     const options = screen.getByRole('dialog', { name: 'Opções da sessão' });
     expect(options).toHaveTextContent('Custo acumulado');
-    expect(within(options).queryByRole('button', { name: /^Motor/ })).toBeNull();
+    expect(within(options).getByRole('button', { name: /^Motor: opus · / })).toHaveTextContent(
+      /^opus · /,
+    );
 
     await user.click(within(options).getByRole('combobox', { name: 'Modo de permissão' }));
     await user.click(screen.getByRole('option', { name: 'Só planejar' }));

@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ApiClient } from '../../api/client.ts';
 import { ApiError } from '../../api/errors.ts';
 import { createPanelStore } from '../../store/panelStore.ts';
+import { sizesOfControls } from '../../testing/controlSizes.ts';
 import { fakeClient } from '../../testing/fakeClient.ts';
 import { envelopes } from '../../testing/fixtures.ts';
 import { renderWithPanel } from '../../testing/renderWithPanel.tsx';
@@ -58,6 +59,14 @@ describe('settings of the panel', () => {
       ),
     ).toBeInTheDocument();
     expect(within(popover).getByText('O agente só lê e planeja. Não muda nada.')).toBeVisible();
+  });
+
+  it('every select and button of the form has the normal size', async () => {
+    const { popover } = await openSettings();
+    const controls = within(popover);
+    expect(
+      sizesOfControls([...controls.getAllByRole('combobox'), ...controls.getAllByRole('button')]),
+    ).toEqual(['md']);
   });
 
   it('choosing the default mode saves only the mode', async () => {
