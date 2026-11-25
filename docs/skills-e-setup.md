@@ -39,8 +39,13 @@ Várias skills têm scripts que respondem em JSON. Eles são a porta de dados do
 | As tarefas, o quadro e as revisões abertas | `queue/collect.py tasks code` | `POST …/work/refresh` |
 | Os loops e o grafo de cada um | O `ledger.py` do loop, pela ponte da ADR-0017 | `GET …/loops` |
 | O diagnóstico de configuração | `setup-project/doctor.py --json` | `POST …/setup-check` |
+| Pausar, retomar e trocar o modo de um loop | `pause`, `resume` e `set_mode` do `ledger.py`, pela mesma ponte (ADR-0021) | `POST …/loops/:scope/pause` |
+| Um card inteiro, e para onde ele pode ir | O provedor da skill de fila, pela ponte da ADR-0020 | `GET …/work/items/:key` |
+| Mover um card | `move_to` ou `claim` do provedor, com confirmação (ADR-0020) | `POST …/work/items/:key/move` |
+| As horas de um card | `log-time/log_time.py entries` | `GET …/work/items/:key/hours` |
+| As entregas em voo | `queue/deliveries.py measure` | `POST …/deliveries/measure` |
 
-Os quatro foram conferidos contra o projeto de referência, só de leitura: 21 skills, 47 loops, o diagnóstico, e a
+Os quatro primeiros foram conferidos contra o projeto de referência, só de leitura: 21 skills, 47 loops, o diagnóstico, e a
 coleta de tarefas. A coleta mostrou o caso da fonte que falha: o Python novo recusou o certificado da rede, a fonte
 de tarefas apareceu com esse erro e a de revisões respondeu normalmente. O conserto é da máquina
 (`CROWD_CONTROL_PYTHON`, no `README.md`).
@@ -64,47 +69,12 @@ dado que o script não devolve em JSON, o conserto é no script, no repositório
 Sem configuração nenhuma, toda skill do projeto aparece na paleta de comandos, com um campo de texto livre. Isso já dá
 paridade com digitar `/skill` no terminal.
 
-Para virar botão no lugar certo, o projeto declara ações num arquivo versionado, `.claude/crowd-control.json`:
+Para virar botão num card, o projeto declara ações num arquivo versionado, `.claude/crowd-control.json`: o texto do
+botão, o ícone, o pedido que ele escreve e para onde o pedido vai. Clicar abre "Novo pedido" já escrito, e nunca envia
+sozinho. O formato e as regras estão em [`tarefas.md`](tarefas.md).
 
-```json
-{
-  "actions": [
-    {
-      "id": "implement",
-      "label": "Implementar",
-      "skill": "implement",
-      "on": "work-item",
-      "when": { "status_in": "todo" },
-      "args": "{{item.key}}"
-    },
-    {
-      "id": "log-time",
-      "label": "Lançar horas",
-      "skill": "log-time",
-      "on": "work-item",
-      "form": [
-        { "name": "hours", "label": "Horas", "type": "number", "step": 0.25 },
-        { "name": "description", "label": "O que foi feito", "type": "text" }
-      ],
-      "args": "{{form.hours}} horas no card {{item.key}}: {{form.description}}"
-    },
-    {
-      "id": "deploy",
-      "label": "Publicar release",
-      "skill": "deploy",
-      "on": "project",
-      "confirm": "outward"
-    }
-  ]
-}
-```
-
-- `on` diz onde o botão aparece: num item de trabalho, numa entrega, no projeto.
-- `when` filtra por estado do item, usando os nomes que o adaptador do time já define.
-- `form` desenha um formulário antes de iniciar. Os valores entram no pedido.
-- `confirm` marca a ação que sai da máquina ou não tem volta. Ela sempre pede um sim explícito.
-
-O arquivo é opcional e só descreve botões. A skill continua sendo a única dona do comportamento.
+O arquivo é opcional e só descreve botões. A skill continua sendo a única dona do comportamento. Botão no projeto,
+formulário antes do pedido e filtro por estado ainda não existem.
 
 Mapa inicial, para o ciclo que existe hoje:
 
@@ -189,4 +159,6 @@ São pequenas e não quebram quem usa as skills no terminal. Cada uma entra como
 4. Saída JSON nos scripts que hoje só escrevem texto para pessoas.
 5. O fluxo do loop em JSON (`ledger.py <escopo> flow --json`): itens, raias, dependências, perguntas e o que pode
    começar agora.
-6. Um `flow.json` ao lado das skills de vários passos, e um teste que o confere contra os títulos do `SKILL.md`.
+6. No provedor do ClickUp, `move_to(block, email, token, key, destination, dry_run=False)` e `status_of`, com o mesmo
+   contrato do Jira. Sem eles, num board ClickUp o painel só assume card (ADR-0020).
+7. Um `flow.json` ao lado das skills de vários passos, e um teste que o confere contra os títulos do `SKILL.md`.

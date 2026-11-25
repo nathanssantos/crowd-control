@@ -27,15 +27,13 @@ function bench(first: LoopSummary[]) {
   let fails = false;
   let ended = 'first-end';
   const records: { sessionId: string; loop: FinishedLoop }[] = [];
-  const loops: LoopReader = {
+  const loops: Pick<LoopReader, 'list' | 'read'> = {
     list: () =>
       fails
         ? Promise.reject(new Error('the bridge failed'))
         : Promise.resolve({ available: true, loops: current, unreadable: [] }),
     read: () =>
       Promise.resolve({ startedAt: '2026-11-20T10:00:00Z', endedAt: ended } as LoopLedger),
-    markItem: () => Promise.reject(new Error('not used')),
-    setStatus: () => Promise.reject(new Error('not used')),
   };
   const watcher = createLoopFinishWatcher({
     loops,

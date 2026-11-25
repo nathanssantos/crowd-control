@@ -12,7 +12,7 @@ export interface RecordedFinish {
 }
 
 export interface LoopFinishWatcherOptions {
-  loops: LoopReader;
+  loops: Pick<LoopReader, 'list' | 'read'>;
   now: () => Date;
   projectOfSession: (sessionId: string) => { id: string; path: string } | null;
   recorded: (projectId: string, scope: string, endedAt: string | null) => RecordedFinish | null;

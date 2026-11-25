@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { accountSchema, accountSwitchReasonSchema } from './accounts.ts';
+import { cardMovedSchema } from './board.ts';
 import { finishedLoopSchema } from './flow.ts';
 import { pendingSchema } from './work.ts';
 import {
@@ -41,6 +42,7 @@ export const eventPayloadSchemas = {
   'accounts.ordered': z.object({ accountIds: z.array(z.string()) }),
 
   'pendings.changed': z.object({ projectId: z.string(), pendings: z.array(pendingSchema) }),
+  'board.card_moved': cardMovedSchema,
   'waiting.dismissed': z.object({ key: z.string(), signature: z.string() }),
   'waiting.restored': z.object({ key: z.string() }),
 

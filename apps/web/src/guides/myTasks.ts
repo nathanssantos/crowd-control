@@ -26,5 +26,19 @@ export const myTasks: Guide = {
       ...text.present,
       advance: 'next',
     },
+    {
+      id: 'move',
+      target: 'work-items',
+      ...text.move,
+      optional: true,
+      advance: 'next',
+    },
+    {
+      id: 'measure',
+      target: 'work-measure',
+      ...text.measure,
+      optional: true,
+      advance: 'next',
+    },
   ],
 };

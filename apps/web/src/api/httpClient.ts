@@ -4,8 +4,10 @@ import {
   accountSchema,
   adoptConversationResponseSchema,
   API_PREFIX,
+  boardRulesResponseSchema,
   conversationListSchema,
   createRequestResponseSchema,
+  deliveriesResponseSchema,
   directoryListingSchema,
   errorResponseSchema,
   type EventEnvelope,
@@ -14,6 +16,8 @@ import {
   liveFrameSchema,
   loopResponseSchema,
   loopsResponseSchema,
+  moveCheckSchema,
+  moveOutcomeSchema,
   orderAccountsBodySchema,
   parseEnvelope,
   pendingSchema,
@@ -21,6 +25,9 @@ import {
   serverInfoSchema,
   setupResponseSchema,
   skillsResponseSchema,
+  workActionsResponseSchema,
+  workItemHoursSchema,
+  workItemResponseSchema,
   workResponseSchema,
   workspaceSettingsSchema,
 } from '@crowd-control/protocol';
@@ -55,6 +62,14 @@ export function createHttpClient({ onUnauthorized }: HttpClientOptions): ApiClie
 
   function projectPath(projectId: string): string {
     return `/projects/${encodeURIComponent(projectId)}`;
+  }
+
+  function loopPath(projectId: string, scope: string): string {
+    return `${projectPath(projectId)}/loops/${encodeURIComponent(scope)}`;
+  }
+
+  function cardPath(projectId: string, key: string): string {
+    return `${projectPath(projectId)}/work/items/${encodeURIComponent(key)}`;
   }
 
   async function post(path: string, body?: unknown): Promise<Response> {
@@ -132,6 +147,18 @@ export function createHttpClient({ onUnauthorized }: HttpClientOptions): ApiClie
       );
       return loopResponseSchema.parse(await response.json()).ledger;
     },
+    pauseLoop: async (projectId, scope, question) => {
+      const response = await post(`${loopPath(projectId, scope)}/pause`, { question });
+      return loopResponseSchema.parse(await response.json()).ledger;
+    },
+    resumeLoop: async (projectId, scope) => {
+      const response = await post(`${loopPath(projectId, scope)}/resume`);
+      return loopResponseSchema.parse(await response.json()).ledger;
+    },
+    setLoopMode: async (projectId, scope, mode) => {
+      const response = await post(`${loopPath(projectId, scope)}/mode`, { mode });
+      return loopResponseSchema.parse(await response.json()).ledger;
+    },
     timings: async (projectId) => {
       const { timings } = (await getJson(`${projectPath(projectId)}/timings`)) as {
         timings: Timings;
@@ -145,6 +172,28 @@ export function createHttpClient({ onUnauthorized }: HttpClientOptions): ApiClie
     refreshWork: async (projectId) => {
       const response = await post(`${projectPath(projectId)}/work/refresh`);
       return workResponseSchema.parse(await response.json());
+    },
+    boardRules: async (projectId) =>
+      boardRulesResponseSchema.parse(await getJson(`${projectPath(projectId)}/work/board`)),
+    workActions: async (projectId) =>
+      workActionsResponseSchema.parse(await getJson(`${projectPath(projectId)}/work/actions`)),
+    workItem: async (projectId, key) =>
+      workItemResponseSchema.parse(await getJson(cardPath(projectId, key))).item,
+    workItemHours: async (projectId, key) =>
+      workItemHoursSchema.parse(await getJson(`${cardPath(projectId, key)}/hours`)),
+    checkCardMove: async (projectId, key, move) => {
+      const response = await post(`${cardPath(projectId, key)}/move/check`, move);
+      return moveCheckSchema.parse(await response.json());
+    },
+    moveCard: async (projectId, key, move) => {
+      const response = await post(`${cardPath(projectId, key)}/move`, move);
+      return moveOutcomeSchema.parse(await response.json());
+    },
+    deliveries: async (projectId) =>
+      deliveriesResponseSchema.parse(await getJson(`${projectPath(projectId)}/deliveries`)),
+    measureDeliveries: async (projectId) => {
+      const response = await post(`${projectPath(projectId)}/deliveries/measure`);
+      return deliveriesResponseSchema.parse(await response.json());
     },
     checkSetup: async (projectId) => {
       const response = await post(`${projectPath(projectId)}/setup-check`);

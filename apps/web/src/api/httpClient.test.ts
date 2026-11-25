@@ -331,6 +331,107 @@ describe('http client of the local service', () => {
     expect(sentBody()).toEqual({ status: 'done' });
   });
 
+  it('a loop is paused, resumed and given another mode at its own addresses', async () => {
+    const ledger = {
+      schemaVersion: 1,
+      scope: 'epic 9',
+      title: 'epic 9',
+      status: 'PAUSED',
+      mode: 'balanced',
+      lastTick: null,
+      reportUrl: null,
+      limits: { devTotal: null, devPerLane: null, reviewers: null },
+      startedAt: null,
+      endedAt: null,
+      items: [],
+      ready: [],
+      stuck: {},
+      unreadableLines: 0,
+      questions: [],
+    };
+    const client = createHttpClient({ onUnauthorized });
+    fetchMock.mockImplementation(() => Promise.resolve(answer({ ledger })));
+    expect(await client.pauseLoop('p1', 'epic 9', 'Which rule?')).toEqual(ledger);
+    expect(lastCall().path).toBe('/api/projects/p1/loops/epic%209/pause');
+    expect(sentBody()).toEqual({ question: 'Which rule?' });
+    expect(await client.resumeLoop('p1', 'epic 9')).toEqual(ledger);
+    expect(lastCall().path).toBe('/api/projects/p1/loops/epic%209/resume');
+    expect(await client.setLoopMode('p1', 'epic 9', 'economic')).toEqual(ledger);
+    expect(lastCall().path).toBe('/api/projects/p1/loops/epic%209/mode');
+    expect(sentBody()).toEqual({ mode: 'economic' });
+  });
+
+  it('the board, the actions, a card, its hours and the deliveries come from their own addresses', async () => {
+    const client = createHttpClient({ onUnauthorized });
+    const rules = { available: false, rules: null };
+    fetchMock.mockResolvedValue(answer(rules));
+    expect(await client.boardRules('p/1')).toEqual(rules);
+    expect(lastCall().path).toBe('/api/projects/p%2F1/work/board');
+
+    const actions = { declared: false, actions: [], problems: [] };
+    fetchMock.mockResolvedValue(answer(actions));
+    expect(await client.workActions('p1')).toEqual(actions);
+    expect(lastCall().path).toBe('/api/projects/p1/work/actions');
+
+    const item = {
+      card: {
+        key: 'A 1',
+        title: 'Card',
+        status: 'todo',
+        url: null,
+        owner: null,
+        type: null,
+        description: null,
+        parent: null,
+        children: [],
+      },
+      readAt: FIXTURE_TIME,
+      fromTheBoard: true,
+      problem: null,
+      reviews: [],
+      deliveries: [],
+      deliverables: [],
+    };
+    fetchMock.mockResolvedValue(answer({ item }));
+    expect(await client.workItem('p1', 'A 1')).toEqual(item);
+    expect(lastCall().path).toBe('/api/projects/p1/work/items/A%201');
+
+    const hours = { available: true, card: 'A 1', entries: [], totalHours: 0 };
+    fetchMock.mockResolvedValue(answer(hours));
+    expect(await client.workItemHours('p1', 'A 1')).toEqual(hours);
+    expect(lastCall().path).toBe('/api/projects/p1/work/items/A%201/hours');
+
+    const deliveries = { available: true, snapshot: null };
+    fetchMock.mockImplementation(() => Promise.resolve(answer(deliveries)));
+    expect(await client.deliveries('p1')).toEqual(deliveries);
+    expect(lastCall().init?.method).toBe('GET');
+    expect(await client.measureDeliveries('p1')).toEqual(deliveries);
+    expect(lastCall().path).toBe('/api/projects/p1/deliveries/measure');
+    expect(lastCall().init?.method).toBe('POST');
+  });
+
+  it('checking and making a move send the same from and to, to different addresses', async () => {
+    const client = createHttpClient({ onUnauthorized });
+    const move = { from: 'todo', to: 'doing' };
+    const check = {
+      state: 'allowed',
+      status: 'todo',
+      nextStep: null,
+      checkedByTheSkill: true,
+      assignsToMe: false,
+    };
+    fetchMock.mockResolvedValue(answer(check));
+    expect(await client.checkCardMove('p1', 'A-1', move)).toEqual(check);
+    expect(lastCall().path).toBe('/api/projects/p1/work/items/A-1/move/check');
+    expect(sentBody()).toEqual(move);
+
+    const moved = { state: 'moved', status: 'doing', steps: [] };
+    fetchMock.mockResolvedValue(answer(moved));
+    expect(await client.moveCard('p1', 'A-1', move)).toEqual(moved);
+    expect(lastCall().path).toBe('/api/projects/p1/work/items/A-1/move');
+    expect(sentBody()).toEqual(move);
+  });
+
   it('the loops of a project come from its own address', async () => {
     const listing = { available: true, loops: [], unreadable: ['broken.md'] };
     fetchMock.mockResolvedValue(Response.json(listing));

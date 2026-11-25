@@ -12,7 +12,10 @@ import {
   DEFAULT_ACCOUNT_ID,
   DEFAULT_WORKSPACE_SETTINGS,
   type LoopLedger,
+  type DeliveriesSnapshot,
   type LiveFrame,
+  type MoveCardBody,
+  type MoveCheck,
   type WorkSnapshot,
   type AttentionResolution,
   attentionResolutionSchema,
@@ -42,7 +45,12 @@ import {
   LOJA_PROJECT_ID,
 } from './demoScript.ts';
 import {
+  DEMO_ACTIONS,
+  DEMO_BOARD_RULES,
+  DEMO_NEEDS_FIELDS_COLUMN,
   DEMO_SKILLS,
+  demoDeliveries,
+  demoHours,
   type DemoLoopChange,
   demoLedgersWith,
   demoLoops,
@@ -50,6 +58,7 @@ import {
   demoSetup,
   demoTimings,
   demoWork,
+  demoWorkItem,
 } from './demoSources.ts';
 import { placeholderScreenshot } from './placeholderPng.ts';
 
@@ -150,6 +159,7 @@ export function createDemoClient({ paceMs = DEFAULT_PACE_MS }: DemoOptions = {})
   const liveListeners = new Set<(frame: LiveFrame) => void>();
   const adopted = new Map<string, string>();
   let workSnapshot: WorkSnapshot | null = null;
+  let measuredDeliveries: DeliveriesSnapshot | null = null;
   const loopChanges = new Map<string, DemoLoopChange>();
   const accountsCheckedOnce = new Set<string>();
 
@@ -164,6 +174,35 @@ export function createDemoClient({ paceMs = DEFAULT_PACE_MS }: DemoOptions = {})
         : undefined;
     if (!ledger) throw new ApiError(NOT_FOUND, 'not_found', 'Loop não encontrado.');
     return ledger;
+  }
+
+  function changeLoop(
+    projectId: string,
+    scope: string,
+    wanted: Partial<DemoLoopChange>,
+  ): LoopLedger {
+    refuseWhileItRuns(ledgerOf(projectId, scope));
+    loopChanges.set(scope, { ...(loopChanges.get(scope) ?? { items: {} }), ...wanted });
+    return ledgerOf(projectId, scope);
+  }
+
+  function cardMoveCheck(move: MoveCardBody): MoveCheck {
+    if (move.to === DEMO_NEEDS_FIELDS_COLUMN) {
+      return {
+        state: 'refused',
+        code: 'said_by_the_skill',
+        reason: `para entrar em "${move.to}" falta o campo Notas de teste`,
+        status: move.from,
+        needsFields: ['Notas de teste'],
+      };
+    }
+    return {
+      state: 'allowed',
+      status: move.from,
+      nextStep: `${move.from} -> ${move.to}`,
+      checkedByTheSkill: true,
+      assignsToMe: false,
+    };
   }
 
   function refuseWhileItRuns(ledger: LoopLedger): void {
@@ -470,11 +509,21 @@ export function createDemoClient({ paceMs = DEFAULT_PACE_MS }: DemoOptions = {})
     },
     setLoopStatus: async (projectId, scope, status) => {
       await sleep(LATENCY_MS);
-      refuseWhileItRuns(ledgerOf(projectId, scope));
-      const change = loopChanges.get(scope) ?? { items: {} };
-      loopChanges.set(scope, { ...change, status });
+      const changed = changeLoop(projectId, scope, { status, running: false });
       if (workspace().pendings[projectId] !== undefined) findPendings(projectId);
-      return ledgerOf(projectId, scope);
+      return changed;
+    },
+    pauseLoop: async (projectId, scope, question) => {
+      await sleep(LATENCY_MS);
+      return changeLoop(projectId, scope, { status: 'paused', running: false, question });
+    },
+    resumeLoop: async (projectId, scope) => {
+      await sleep(LATENCY_MS);
+      return changeLoop(projectId, scope, { running: true });
+    },
+    setLoopMode: async (projectId, scope, mode) => {
+      await sleep(LATENCY_MS);
+      return changeLoop(projectId, scope, { mode });
     },
     timings: async (projectId) => {
       await sleep(LATENCY_MS);
@@ -497,6 +546,58 @@ export function createDemoClient({ paceMs = DEFAULT_PACE_MS }: DemoOptions = {})
       if (projectId !== LOJA_PROJECT_ID) return { available: false, snapshot: null };
       workSnapshot = demoWork(Date.now());
       return { available: true, snapshot: workSnapshot };
+    },
+    boardRules: async (projectId) => {
+      await sleep(LATENCY_MS);
+      return projectId === LOJA_PROJECT_ID
+        ? { available: true, rules: DEMO_BOARD_RULES }
+        : { available: false, rules: null };
+    },
+    workActions: async (projectId) => {
+      await sleep(LATENCY_MS);
+      return projectId === LOJA_PROJECT_ID
+        ? DEMO_ACTIONS
+        : { declared: false, actions: [], problems: [] };
+    },
+    workItem: async (_projectId, key) => {
+      await sleep(LATENCY_MS);
+      workSnapshot ??= demoWork(Date.now());
+      const item = demoWorkItem(workSnapshot, key, Date.now());
+      if (!item) throw new ApiError(NOT_FOUND, 'not_found', 'Card não encontrado.');
+      return item;
+    },
+    workItemHours: async (_projectId, key) => {
+      await sleep(paceMs);
+      return demoHours(key, Date.now());
+    },
+    checkCardMove: async (_projectId, _key, move) => {
+      await sleep(paceMs);
+      return cardMoveCheck(move);
+    },
+    moveCard: async (_projectId, key, move) => {
+      await sleep(paceMs);
+      const check = cardMoveCheck(move);
+      if (check.state === 'refused') return check;
+      workSnapshot ??= demoWork(Date.now());
+      workSnapshot = {
+        ...workSnapshot,
+        items: workSnapshot.items.map((item) =>
+          item.key === key ? { ...item, status: move.to } : item,
+        ),
+      };
+      return { state: 'moved', status: move.to, steps: [`${move.from} -> ${move.to}`] };
+    },
+    deliveries: async (projectId) => {
+      await sleep(LATENCY_MS);
+      return projectId === LOJA_PROJECT_ID
+        ? { available: true, snapshot: measuredDeliveries }
+        : { available: false, snapshot: null };
+    },
+    measureDeliveries: async (projectId) => {
+      await sleep(paceMs * COLLECT_STEPS);
+      if (projectId !== LOJA_PROJECT_ID) return { available: false, snapshot: null };
+      measuredDeliveries = demoDeliveries(Date.now());
+      return { available: true, snapshot: measuredDeliveries };
     },
     checkSetup: async (projectId) => {
       await sleep(paceMs * COLLECT_STEPS);

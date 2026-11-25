@@ -28,6 +28,7 @@ export const reviewSchema = z.object({
   draft: z.boolean().nullable(),
   pipeline: z.string().nullable(),
   role: reviewRoleSchema,
+  cardKeys: z.array(z.string()).optional(),
 });
 export type Review = z.infer<typeof reviewSchema>;
 
