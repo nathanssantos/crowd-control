@@ -45,6 +45,10 @@ tarefas falha. Aponte o Python do sistema:
 CROWD_CONTROL_PYTHON=/usr/bin/python3
 ```
 
+Para usar como aplicativo, com ícone na bandeja: `pnpm --filter @crowd-control/desktop dev` abre a casca em modo de
+desenvolvimento. `pnpm --filter @crowd-control/desktop dist:mac` gera um `.dmg` sem assinatura, em
+`apps/desktop/release` ([ADR-0026](docs/decisions/adr-0026-casca-electron.md)).
+
 Para desenvolver, `pnpm dev` sobe o serviço e o painel com recarga. O portão inteiro é `pnpm gate`
 ([`docs/qualidade.md`](docs/qualidade.md)).
 
@@ -102,3 +106,6 @@ flowchart LR
 | [0016](docs/decisions/adr-0016-perfis-de-modelo-e-esforco.md) | Perfis de tarefa: qual modelo e qual esforço |
 | [0017](docs/decisions/adr-0017-loop-lido-pela-ponte.md) | O loop é lido por uma ponte, com o código da própria skill |
 | [0018](docs/decisions/adr-0018-varias-contas-e-troca-automatica.md) | Várias contas do Claude, com ordem de preferência e troca automática |
+| [0024](docs/decisions/adr-0024-terminal-embutido.md) | Terminal embutido só para o que o painel propõe |
+| [0025](docs/decisions/adr-0025-segredo-e-escritas-do-setup.md) | Segredo digitado na tela e as escritas do setup |
+| [0026](docs/decisions/adr-0026-casca-electron.md) | A casca Electron: bandeja, serviço à parte e janela trancada |

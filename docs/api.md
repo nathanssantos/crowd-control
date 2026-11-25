@@ -17,6 +17,9 @@ cookie da instalação e devolve JSON. Erro devolve `{ error, message }` com o c
 | `GET /api/projects/:projectId/skills` | `SkillsResponse`: as skills do projeto e as pessoais, com nome e descrição. A cópia pessoal vence a do projeto |
 | `GET /api/projects/:projectId/work` | `WorkResponse`: a última coleta de afazeres do projeto, ou `snapshot: null` antes da primeira |
 | `GET /api/projects/:projectId/loops/:scope` | `LoopResponse`: o registro de um loop. `loopFlow`, de `packages/core`, transforma em fluxo |
+| `GET /api/projects/:projectId/setup` | `SetupDetailsResponse`: as chaves que o projeto pede (nome, de onde obter, se está gravada, se tem padrão), a identidade e as notas em conflito. Diz se o git ignora cada arquivo. Nunca traz um valor |
+| `GET /api/projects/:projectId/connections` | `ConnectionsResponse`: a última prova das fontes, ou `checkedAt: null` antes da primeira |
+| `GET /api/terminals` | `{ openings }`: a auditoria do terminal, da abertura mais nova para a mais antiga |
 
 ## Comandos
 
@@ -46,6 +49,18 @@ cookie da instalação e devolve JSON. Erro devolve `{ error, message }` com o c
 | `DELETE /api/accounts/:accountId` | — | 204. A conta desta máquina não se remove |
 | `POST /api/settings` | `SettingsBody`, com só os campos que mudam | `{ settings }` |
 | `POST /api/alerts/test` | — | 204 |
+| `POST /api/projects/:projectId/setup/keys/:name` | `{ value }` ou `{ useDefault: true }` | 204. Grava a chave no arquivo de ambiente do projeto, com 0600. 400 quando o git não ignora o arquivo ou o valor não é uma linha; 404 para chave que o projeto não pede. A recusa nunca repete o valor |
+| `POST /api/projects/:projectId/setup/identity` | `{ login, emails }` | 204. Mescla em `.claude/projeto.local.json` |
+| `POST /api/projects/:projectId/setup/notes` | `{ line, text, decision }`: `remove` ou `move` | 204. Recusa se a linha mudou desde a leitura |
+| `POST /api/projects/:projectId/connections/check` | — | `ConnectionsResponse`: roda a coleta da skill de fila com as fontes do projeto. Cada fonte vem com o estado e, quando falhou, o conserto: a chave que falta, a chave recusada ou o certificado |
+| `POST /api/machine-check` | — | `MachineCheck`: o Claude Code, os Pythons achados, a pasta dos projetos e as subpastas com adaptador |
+| `POST /api/machine/python` | `{ path }` | `{ settings }`. Só aceita um Python que a conferência achou e que serve às skills |
+| `POST /api/machine/projects-folder` | `{ path }` | `{ settings }`. A pasta em que o navegador de pastas começa |
+| `POST /api/terminals` | `{ purpose }`: `account_login` com `accountId`, ou `setup_fix` com `projectId` e `item` | `OpenedTerminal`: o id, o comando e a pasta. O comando nasce no serviço; a tela nunca manda um |
+
+O terminal abre em `GET /api/terminals/:terminalId/socket?columns=<n>&rows=<n>`, um WebSocket. O id vale uma vez e
+por 30 segundos. A tela manda `{ type: 'input', data }` e `{ type: 'resize', size }`; o serviço manda
+`{ type: 'output', data }` e, no fim, `{ type: 'exit', exitCode }`. Fechar o WebSocket encerra o comando.
 
 As rotas de skills, afazeres, loops e diagnóstico respondem `available: false` quando o projeto não tem a skill
 correspondente. Se a skill falha ou responde em outro formato, a rota devolve 502 e a tela mostra o erro. Ela nunca
@@ -77,6 +92,10 @@ nota e a hora prevista. Ela some quando a sessão fica ociosa, parada ou com err
 
 `waiting.dismissed` guarda a assinatura do item no momento em que a pessoa o deu como resolvido. Se o item mudar
 (outra thread, outro texto), ele volta sozinho. Se sumir da fonte e voltar, também.
+
+`terminal.opened` e `terminal.closed` são a auditoria do terminal: para que era, o comando, a pasta e como terminou
+(`exited`, `panel_closed` ou `service_stopped`). Ficam no fluxo `terminals`. `setup.saved` diz que o assistente
+gravou uma chave, a identidade ou uma nota: o nome e o arquivo, nunca o valor.
 
 `loop.finished` registra, na sessão que encerrou um loop, o título, a contagem de itens, as datas e o link do
 relatório. A conversa ganha um cartão de conclusão.
@@ -114,6 +133,13 @@ O painel aplica cada evento com as funções de `packages/core`: `applyToWorkspa
 | `CROWD_CONTROL_PYTHON` | O Python que roda os scripts das skills e a ponte do loop (ADR-0017) | `python3` |
 | `CROWD_CONTROL_SOURCE_WATCH` | `off` desliga o vigia das fontes | ligado |
 | `CROWD_CONTROL_PERSONAL_SKILLS` | A pasta das skills pessoais | `~/.claude/skills` |
+| `CROWD_CONTROL_TERMINAL_SHELL` | O shell que roda os comandos do terminal embutido | `SHELL` |
+
+O Python escolhido na configuração da máquina vence `CROWD_CONTROL_PYTHON`. A pasta dos projetos escolhida lá vence
+`CROWD_CONTROL_BROWSE_ROOT`.
+
+Enquanto roda, o serviço deixa `service.json` na pasta de dados, com o pid e a porta. A casca de aplicativo usa esse
+arquivo para saber se o serviço no ar é o dela.
 
 ## Entrada
 
