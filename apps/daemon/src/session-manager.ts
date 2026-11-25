@@ -17,6 +17,7 @@ import {
   type ProjectView,
   type Timings,
   timingsOf,
+  waitingSignature,
   workToRelaunch,
   type SessionSummary,
   type TranscriptState,
@@ -129,6 +130,7 @@ export interface SessionManagerDependencies {
   alerter: Alerter;
   accountFolders: AccountFolders;
   publishLive(frame: LiveFrame): void;
+  flushLive(): void;
   newId(): string;
   now(): Date;
 }
@@ -320,6 +322,17 @@ export class SessionManager {
     if (hasNews && this.workspace.settings.alertsEnabled) {
       this.dependencies.alerter.alert(alertFor(project.name, 'source'));
     }
+  }
+
+  dismissWaiting(key: string): void {
+    const signature = waitingSignature(this.workspace, key);
+    if (signature === null) throw new NotFound(`waiting item ${key}`);
+    this.emit({ type: 'waiting.dismissed', payload: { key, signature } });
+  }
+
+  restoreWaiting(key: string): void {
+    if (this.workspace.dismissed[key] === undefined) throw new NotFound(`waiting item ${key}`);
+    this.emit({ type: 'waiting.restored', payload: { key } });
   }
 
   projectPath(projectId: string): string {
@@ -800,6 +813,7 @@ export class SessionManager {
 
   private fromRuntime(sessionId: string, event: DomainEvent): void {
     if (this.shutDown) return;
+    this.dependencies.flushLive();
     const live = this.live.get(sessionId);
     if (event.type === 'session.state_changed') {
       if (live) live.reportsOwnState = true;

@@ -23,6 +23,7 @@ import {
   sessionStream,
   setEngineBodySchema,
   setLoopStatusBodySchema,
+  waitingItemBodySchema,
   setPermissionModeBodySchema,
   settingsBodySchema,
   updateAccountBodySchema,
@@ -334,14 +335,24 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
 
   server.post<{ Params: { projectId: string; scope: string } }>(
     `${API_PREFIX}/projects/:projectId/loops/:scope/status`,
-    async (request) => ({
-      ledger: await loops.setStatus(
-        manager.projectPath(request.params.projectId),
-        request.params.scope,
-        setLoopStatusBodySchema.parse(request.body).status,
-      ),
-    }),
+    async (request) => {
+      const { projectId, scope } = request.params;
+      const { status } = setLoopStatusBodySchema.parse(request.body);
+      const ledger = await loops.setStatus(manager.projectPath(projectId), scope, status);
+      await pendings.check(projectId, { collect: false });
+      return { ledger };
+    },
   );
+
+  server.post(`${API_PREFIX}/waiting/dismiss`, async (request, reply) => {
+    manager.dismissWaiting(waitingItemBodySchema.parse(request.body).key);
+    return reply.status(204).send();
+  });
+
+  server.post(`${API_PREFIX}/waiting/restore`, async (request, reply) => {
+    manager.restoreWaiting(waitingItemBodySchema.parse(request.body).key);
+    return reply.status(204).send();
+  });
 
   server.get<{ Params: { projectId: string } }>(
     `${API_PREFIX}/projects/:projectId/conversations`,
@@ -431,9 +442,13 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
   });
 
   if (existsSync(config.webDistDirectory)) {
-    await server.register(fastifyStatic, { root: config.webDistDirectory, wildcard: false });
+    await server.register(fastifyStatic, { root: config.webDistDirectory });
     server.setNotFoundHandler((request, reply) => {
-      if (request.method !== 'GET' || request.url.startsWith(`${API_PREFIX}/`)) {
+      const isPage =
+        request.method === 'GET' &&
+        !request.url.startsWith(`${API_PREFIX}/`) &&
+        !request.url.startsWith('/assets/');
+      if (!isPage) {
         return refuse(reply, 404, 'not_found', 'There is nothing at this address.');
       }
       return reply.sendFile('index.html');

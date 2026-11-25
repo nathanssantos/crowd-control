@@ -12,12 +12,14 @@ import {
   applyToWorkspace,
   attentionInOrder,
   emptyWorkspace,
+  dismissedPendings,
   engineInForce,
   limitsInEffect,
   panelWaiting,
   pendingsInOrder,
   PREVIEW_LENGTH,
   waitingCount,
+  waitingSignature,
 } from './workspace.ts';
 
 const project: Project = { id: 'p1', name: 'Shop', path: '/repos/shop', createdAt: FIXTURE_TIME };
@@ -886,5 +888,94 @@ describe('the engine in force for a session', () => {
       effort: null,
       effortObserved: false,
     });
+  });
+});
+
+describe('what the person marks as handled in the waiting list', () => {
+  const project: DomainEvent = {
+    type: 'project.registered',
+    payload: { project: { id: 'p1', name: 'Shop', path: '/repos/shop', createdAt: FIXTURE_TIME } },
+  };
+
+  function review(parts: Partial<Pending> = {}): Pending {
+    return {
+      id: 'code:review_requested:shop:7',
+      projectId: 'p1',
+      source: 'code',
+      kind: 'review_requested',
+      reference: '#7',
+      title: 'Add the discount',
+      url: 'https://code.test/7',
+      count: null,
+      detail: null,
+      stale: false,
+      ...parts,
+    };
+  }
+
+  function found(...pendings: Pending[]): DomainEvent {
+    return { type: 'pendings.changed', payload: { projectId: 'p1', pendings } };
+  }
+
+  function dismissed(state: ReturnType<typeof workspaceAfter>, key: string): DomainEvent {
+    return {
+      type: 'waiting.dismissed',
+      payload: { key, signature: waitingSignature(state, key) ?? '' },
+    };
+  }
+
+  const key = 'p1:code:review_requested:shop:7';
+
+  it('leaves the list and the count, and is kept apart to be brought back', () => {
+    const before = workspaceAfter([project, found(review())]);
+    const state = workspaceAfter([project, found(review()), dismissed(before, key)]);
+    expect(pendingsInOrder(state)).toEqual([]);
+    expect(waitingCount(state)).toBe(0);
+    expect(dismissedPendings(state)).toEqual([review()]);
+    const restored = workspaceAfter([
+      project,
+      found(review()),
+      dismissed(before, key),
+      { type: 'waiting.restored', payload: { key } },
+    ]);
+    expect(pendingsInOrder(restored)).toEqual([review()]);
+  });
+
+  it('comes back by itself when it changes, for example with more open threads', () => {
+    const before = workspaceAfter([project, found(review({ count: 1 }))]);
+    const state = workspaceAfter([
+      project,
+      found(review({ count: 1 })),
+      dismissed(before, key),
+      found(review({ count: 2 })),
+    ]);
+    expect(pendingsInOrder(state).map((pending) => pending.count)).toEqual([2]);
+  });
+
+  it('a source that failed to answer does not bring it back', () => {
+    const before = workspaceAfter([project, found(review())]);
+    const state = workspaceAfter([
+      project,
+      found(review()),
+      dismissed(before, key),
+      found(review({ stale: true })),
+    ]);
+    expect(pendingsInOrder(state)).toEqual([]);
+  });
+
+  it('gone from the source, it is forgotten: the same item later waits again', () => {
+    const before = workspaceAfter([project, found(review())]);
+    const state = workspaceAfter([
+      project,
+      found(review()),
+      dismissed(before, key),
+      found(),
+      found(review()),
+    ]);
+    expect(pendingsInOrder(state)).toEqual([review()]);
+  });
+
+  it('an item that is not in the list has no signature to dismiss', () => {
+    expect(waitingSignature(workspaceAfter([project]), 'p1:nothing')).toBeNull();
   });
 });

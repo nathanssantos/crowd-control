@@ -43,6 +43,9 @@ def title_of(text, scope):
     return first.lstrip("#").strip() or scope
 
 
+PAUSE_NOTE_MARK = "Q"
+
+
 def questions_of(ledger, text):
     title = QUESTIONS_TITLE.search(text)
     if not title:
@@ -57,6 +60,7 @@ def questions_of(ledger, text):
         if len(cells) < 5:
             continue
         found.append({
+            "pauseNote": cells[0].strip() == PAUSE_NOTE_MARK,
             "text": cells[1],
             "blocking": cells[2].strip().lower() in TRUE_MARKS,
             "askedAt": none_if_empty(cells[3]),

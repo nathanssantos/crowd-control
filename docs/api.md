@@ -34,6 +34,8 @@ cookie da instalação e devolve JSON. Erro devolve `{ error, message }` com o c
 | `POST /api/projects/:projectId/loops/:scope/items/:itemNumber` | `MarkLoopItemBody`: `done`, `open` ou `dropped` | `LoopResponse`, com o registro depois da mudança. 400 quando o loop está rodando ou a skill recusa |
 | `POST /api/projects/:projectId/loops/:scope/status` | `SetLoopStatusBody`: `done` ou `paused` | `LoopResponse`. Dá o loop como concluído, ou o reabre como pausado |
 | `GET /api/projects/:projectId/timings` | — | `{ timings }`: quanto cada tipo de agente e cada comando longo levou neste projeto, com o tempo típico, o menor, o maior e quantas rodadas |
+| `POST /api/waiting/dismiss` | `{ key }` | 204: a pendência sai da lista até mudar. `key` é `<projeto>:<id>` para pendência de fonte (`pendingKey`), ou o id do item do painel |
+| `POST /api/waiting/restore` | `{ key }` | 204: a pendência volta para a lista |
 | `GET /api/deliverables/:toolUseId` | — | O arquivo que um agente entregou naquela chamada. Só serve entrega registrada; página e desenho abrem sem poder rodar script (ADR-0019) |
 | `POST /api/projects/:projectId/pendings/check` | — | `{ pendings }`: confere agora as fontes e os loops do projeto e devolve o que pede ação da pessoa |
 | `POST /api/projects/:projectId/setup-check` | — | `SetupResponse`: roda o diagnóstico da skill de setup. Devolve o que falta, o conserto de cada item e o nome das chaves, nunca o valor |
@@ -69,6 +71,9 @@ turno que parou no limite e continuou em outra conta termina com `outcome: 'usag
 `account.usage_read` traz as janelas de consumo de uma conta, como o `/usage` do Claude Code as mostra, e atualiza
 `limits`: `five_hour` é a sessão de 5 horas, `seven_day` a semana, e `model:<nome>` a janela de um modelo. O serviço
 lê a cada 5 minutos e em `POST /api/accounts/:accountId/check`.
+
+`waiting.dismissed` guarda a assinatura do item no momento em que a pessoa o deu como resolvido. Se o item mudar
+(outra thread, outro texto), ele volta sozinho. Se sumir da fonte e voltar, também.
 
 `loop.finished` registra, na sessão que encerrou um loop, o título, a contagem de itens, as datas e o link do
 relatório. A conversa ganha um cartão de conclusão.

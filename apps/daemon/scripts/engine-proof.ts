@@ -91,6 +91,7 @@ async function startService(): Promise<{ server: FastifyInstance; manager: Sessi
       primaryConfigDirectory: join(homedir(), '.claude'),
     }),
     publishLive: live.publish,
+    flushLive: () => undefined,
     newId: randomUUID,
     now,
   });

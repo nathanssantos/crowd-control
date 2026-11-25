@@ -41,6 +41,8 @@ export const eventPayloadSchemas = {
   'accounts.ordered': z.object({ accountIds: z.array(z.string()) }),
 
   'pendings.changed': z.object({ projectId: z.string(), pendings: z.array(pendingSchema) }),
+  'waiting.dismissed': z.object({ key: z.string(), signature: z.string() }),
+  'waiting.restored': z.object({ key: z.string() }),
 
   'request.created': z.object({ request: requestSchema }),
   'request.state_changed': z.object({ requestId: z.string(), state: requestStateSchema }),

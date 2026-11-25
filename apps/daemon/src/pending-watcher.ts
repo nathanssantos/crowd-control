@@ -5,7 +5,7 @@ import {
   type PendingSource,
   type WorkSourceState,
 } from '@crowd-control/protocol';
-import { loopWaitsForPerson } from '@crowd-control/core';
+import { loopName, loopWaitsForPerson, openLoopQuestions } from '@crowd-control/core';
 import type { LoopReader } from './loops.ts';
 import type { SessionManager } from './session-manager.ts';
 import type { WorkReader } from './work.ts';
@@ -87,14 +87,14 @@ export function createPendingWatcher(dependencies: PendingWatcherDependencies): 
       return await Promise.all(
         paused.map(async (loop): Promise<Pending> => {
           const ledger = await loops.read(project.path, loop.scope);
-          const open = ledger.questions.filter((question) => question.answeredAt === null);
+          const open = openLoopQuestions(ledger);
           return {
             id: `loops:loop_paused:${loop.scope}`,
             projectId: project.id,
             source: 'loops',
             kind: 'loop_paused',
             reference: loop.scope,
-            title: loop.title,
+            title: loopName(loop),
             url: null,
             count: open.length > 0 ? open.length : null,
             detail: open[0]?.text ?? null,

@@ -82,6 +82,7 @@ export interface WorkspaceState {
   accounts: Record<string, Account>;
   accountOrder: string[];
   pendings: Record<string, Pending[]>;
+  dismissed: Record<string, string>;
   limits: Record<string, Record<string, UsageLimit>>;
 }
 
@@ -121,6 +122,7 @@ export function emptyWorkspace(): WorkspaceState {
     accounts: { [DEFAULT_ACCOUNT_ID]: DEFAULT_ACCOUNT },
     accountOrder: [DEFAULT_ACCOUNT_ID],
     pendings: {},
+    dismissed: {},
     limits: {},
   };
 }
@@ -161,13 +163,25 @@ function reduce(state: WorkspaceState, event: EventEnvelope): WorkspaceState {
         ),
       };
     }
-    case 'pendings.changed':
-      return state.projects[event.payload.projectId]
-        ? {
-            ...state,
-            pendings: { ...state.pendings, [event.payload.projectId]: event.payload.pendings },
-          }
-        : state;
+    case 'pendings.changed': {
+      const { projectId, pendings } = event.payload;
+      if (!state.projects[projectId]) return state;
+      const gone = (state.pendings[projectId] ?? [])
+        .map(pendingKey)
+        .filter((key) => !pendings.some((pending) => pendingKey(pending) === key));
+      return {
+        ...state,
+        pendings: { ...state.pendings, [projectId]: pendings },
+        dismissed: withoutKeys(state.dismissed, gone),
+      };
+    }
+    case 'waiting.dismissed':
+      return {
+        ...state,
+        dismissed: { ...state.dismissed, [event.payload.key]: event.payload.signature },
+      };
+    case 'waiting.restored':
+      return { ...state, dismissed: withoutKeys(state.dismissed, [event.payload.key]) };
     case 'request.created': {
       const { request } = event.payload;
       return {
@@ -449,10 +463,33 @@ export function accountsInOrder(
   });
 }
 
-export function pendingsInOrder(state: Pick<WorkspaceState, 'pendings' | 'projects'>): Pending[] {
+export function pendingKey(pending: Pick<Pending, 'projectId' | 'id'>): string {
+  return `${pending.projectId}:${pending.id}`;
+}
+
+export function pendingSignature(pending: Pending): string {
+  const { kind, reference, title, count, detail } = pending;
+  return JSON.stringify([kind, reference, title, count, detail]);
+}
+
+function isDismissed(state: Pick<WorkspaceState, 'dismissed'>, pending: Pending): boolean {
+  return state.dismissed[pendingKey(pending)] === pendingSignature(pending);
+}
+
+type WithPendings = Pick<WorkspaceState, 'pendings' | 'projects' | 'dismissed'>;
+
+function everyPending(state: Pick<WorkspaceState, 'pendings' | 'projects'>): Pending[] {
   return Object.values(state.projects)
     .sort((a, b) => a.name.localeCompare(b.name))
     .flatMap((project) => state.pendings[project.id] ?? []);
+}
+
+export function pendingsInOrder(state: WithPendings): Pending[] {
+  return everyPending(state).filter((pending) => !isDismissed(state, pending));
+}
+
+export function dismissedPendings(state: WithPendings): Pending[] {
+  return everyPending(state).filter((pending) => isDismissed(state, pending));
 }
 
 export type PanelWaiting =
@@ -462,6 +499,23 @@ export type PanelWaiting =
 const SESSION_FAILED: SessionState = 'failed';
 
 export function panelWaiting(
+  state: Pick<WorkspaceState, 'sessions' | 'accounts' | 'accountOrder' | 'dismissed'>,
+): PanelWaiting[] {
+  return everyPanelWaiting(state).filter(
+    (waiting) => state.dismissed[waiting.id] !== panelWaitingSignature(waiting, state),
+  );
+}
+
+export function panelWaitingSignature(
+  waiting: PanelWaiting,
+  state: Pick<WorkspaceState, 'sessions'>,
+): string {
+  return waiting.kind === 'session_failed'
+    ? (state.sessions[waiting.sessionId]?.lastActivityAt ?? '')
+    : waiting.label;
+}
+
+function everyPanelWaiting(
   state: Pick<WorkspaceState, 'sessions' | 'accounts' | 'accountOrder'>,
 ): PanelWaiting[] {
   const failed = Object.values(state.sessions)
@@ -485,9 +539,25 @@ export function panelWaiting(
   return [...failed, ...signedOut];
 }
 
+export function waitingSignature(state: WorkspaceState, key: string): string | null {
+  const pending = everyPending(state).find((candidate) => pendingKey(candidate) === key);
+  if (pending) return pendingSignature(pending);
+  const waiting = everyPanelWaiting(state).find((candidate) => candidate.id === key);
+  return waiting ? panelWaitingSignature(waiting, state) : null;
+}
+
 export function waitingCount(
-  state: Pick<WorkspaceState, 'attention' | 'pendings' | 'sessions' | 'accounts' | 'accountOrder'>,
+  state: Pick<
+    WorkspaceState,
+    'attention' | 'pendings' | 'projects' | 'sessions' | 'accounts' | 'accountOrder' | 'dismissed'
+  >,
 ): number {
-  const fromSources = Object.values(state.pendings).reduce((total, list) => total + list.length, 0);
-  return Object.keys(state.attention).length + fromSources + panelWaiting(state).length;
+  return (
+    Object.keys(state.attention).length + pendingsInOrder(state).length + panelWaiting(state).length
+  );
+}
+
+function withoutKeys(record: Record<string, string>, keys: string[]): Record<string, string> {
+  if (keys.length === 0) return record;
+  return Object.fromEntries(Object.entries(record).filter(([key]) => !keys.includes(key)));
 }
