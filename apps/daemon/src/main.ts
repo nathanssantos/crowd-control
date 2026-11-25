@@ -26,12 +26,13 @@ const database = new Database(join(config.dataDirectory, 'crowd-control.sqlite')
 database.pragma('journal_mode = WAL');
 
 const now = () => new Date();
+const runtime = config.engine === 'scripted' ? createScriptedRuntime() : claudeCodeRuntime;
 const store = createEventStore(database, now);
 const attachments = createAttachmentStore(database, join(config.dataDirectory, 'attachments'));
 const live = createLiveBroadcast();
 const manager = new SessionManager({
   store,
-  runtime: config.engine === 'scripted' ? createScriptedRuntime() : claudeCodeRuntime,
+  runtime,
   alerter: config.systemAlerts ? createSystemAlerter() : silentAlerter,
   accountFolders: createAccountFolders({
     root: join(config.dataDirectory, 'claude-accounts'),
@@ -69,6 +70,7 @@ const server = await buildServer({
   work,
   setup: createSetupCheck(setupCheckOptions(config, now)),
   pendings,
+  planning: { runtime },
 });
 const stopWatching = config.watchesSources ? pendings.start() : () => undefined;
 const usageTimer = setInterval(() => void manager.refreshAccounts(), ACCOUNT_REFRESH_MS);

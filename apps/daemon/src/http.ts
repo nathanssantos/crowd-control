@@ -78,7 +78,7 @@ export interface ServerDependencies {
   work: WorkReader;
   setup: SetupCheck;
   pendings: Pick<PendingWatcher, 'check'>;
-  planning?: Pick<PlanningRoutesDependencies, 'connectors'>;
+  planning?: Pick<PlanningRoutesDependencies, 'connectors' | 'now' | 'runtime'>;
 }
 
 export async function buildServer(dependencies: ServerDependencies): Promise<FastifyInstance> {

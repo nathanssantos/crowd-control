@@ -1,6 +1,7 @@
 import {
   type DomainEvent,
   type EventEnvelope,
+  type EventType,
   parseEnvelope,
   sessionStream,
   WORKSPACE_STREAM,
@@ -13,6 +14,7 @@ export interface EventStore {
   append(event: DomainEvent): EventEnvelope;
   readAfter(eventId: number): EventEnvelope[];
   readStream(stream: string, afterEventId: number): EventEnvelope[];
+  readTypesSince(types: EventType[], since: string): EventEnvelope[];
   lastEventId(): number;
   subscribe(listener: EventListener): () => void;
 }
@@ -51,6 +53,9 @@ export function createEventStore(database: Database, now: () => Date): EventStor
   const selectStream = database.prepare<[string, number], EventRow>(
     'SELECT id, at, stream, type, payload FROM events WHERE stream = ? AND id > ? ORDER BY id',
   );
+  const selectTypesSince = database.prepare<[string, string], EventRow>(
+    'SELECT id, at, stream, type, payload FROM events WHERE at >= ? AND type IN (SELECT value FROM json_each(?)) ORDER BY id',
+  );
   const selectLast = database.prepare<[], { id: number | null }>(
     'SELECT MAX(id) AS id FROM events',
   );
@@ -80,6 +85,9 @@ export function createEventStore(database: Database, now: () => Date): EventStor
     },
     readStream(stream, afterEventId) {
       return toEnvelopes(selectStream.all(stream, afterEventId));
+    },
+    readTypesSince(types, since) {
+      return toEnvelopes(selectTypesSince.all(since, JSON.stringify(types)));
     },
     lastEventId() {
       return selectLast.get()?.id ?? 0;

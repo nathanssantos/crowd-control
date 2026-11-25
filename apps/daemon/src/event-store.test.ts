@@ -64,4 +64,15 @@ describe('event store', () => {
     store.append(stateChanged('s1'));
     expect(store.readAfter(0).map((event) => event.type)).toEqual(['session.state_changed']);
   });
+
+  it('reading by type since a moment returns only those types from that moment on', () => {
+    const { database, store } = newStore();
+    database
+      .prepare('INSERT INTO events (at, stream, type, payload) VALUES (?, ?, ?, ?)')
+      .run('2026-11-20T12:00:00.000Z', 'workspace', 'project.removed', '{"projectId":"old"}');
+    store.append({ type: 'project.removed', payload: { projectId: 'p1' } });
+    store.append(stateChanged('s1'));
+    const read = store.readTypesSince(['project.removed'], '2026-11-24T00:00:00.000Z');
+    expect(read.map((event) => event.payload)).toEqual([{ projectId: 'p1' }]);
+  });
 });

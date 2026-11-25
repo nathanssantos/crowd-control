@@ -80,7 +80,10 @@ import type { StoredAttachment } from './attachments.ts';
 import { isDirectory } from './directories.ts';
 import type { EventStore } from './event-store.ts';
 
-export type WorkspaceEvent = Extract<DomainEvent, { type: 'plan.day_ordered' | 'plan.estimated' }>;
+export type WorkspaceEvent = Extract<
+  DomainEvent,
+  { type: 'plan.day_ordered' | 'plan.estimated' | 'hours.logged' | 'triage.finished' }
+>;
 
 export class NotFound extends Error {}
 export class Refused extends Error {}

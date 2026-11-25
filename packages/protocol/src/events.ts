@@ -2,7 +2,9 @@ import { z } from 'zod';
 import { accountSchema, accountSwitchReasonSchema } from './accounts.ts';
 import { cardMovedSchema } from './board.ts';
 import { finishedLoopSchema } from './flow.ts';
+import { hoursLoggedEventSchema } from './hours.ts';
 import { estimatePlanItemBodySchema, orderPlanDayBodySchema } from './plan.ts';
+import { triageFinishedSchema } from './triage.ts';
 import { pendingSchema } from './work.ts';
 import {
   agentStatusSchema,
@@ -48,6 +50,8 @@ export const eventPayloadSchemas = {
   'waiting.restored': z.object({ key: z.string() }),
   'plan.day_ordered': orderPlanDayBodySchema,
   'plan.estimated': estimatePlanItemBodySchema,
+  'hours.logged': hoursLoggedEventSchema,
+  'triage.finished': triageFinishedSchema,
 
   'request.created': z.object({ request: requestSchema }),
   'request.state_changed': z.object({ requestId: z.string(), state: requestStateSchema }),

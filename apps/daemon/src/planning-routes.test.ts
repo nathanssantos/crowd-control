@@ -1,46 +1,17 @@
 import type { Connector } from '@crowd-control/connector-kit';
 import {
+  type MeetingSummary,
   type PlanResponse,
   type ProjectSources,
-  SESSION_COOKIE,
   WORKSPACE_STREAM,
 } from '@crowd-control/protocol';
-import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
-import { type DaemonConfig, DEFAULT_PORT } from './config.ts';
-import { buildServer } from './http.ts';
-import { createLoopReader, loopReaderOptions } from './loops.ts';
-import { createPendingWatcher } from './pending-watcher.ts';
-import { createAccessPolicy } from './security.ts';
-import type { SessionManager } from './session-manager.ts';
-import { createSetupCheck, setupCheckOptions } from './setup-check.ts';
-import { createTestBench, type TestBench } from './testing.ts';
-import { createWorkProject, type WorkProject } from './work-fixtures.ts';
-import { createWorkReader, workReaderOptions } from './work.ts';
+import {
+  closePlanningServices,
+  startPlanningService as startService,
+} from './planning-fixtures.ts';
 
-const TOKEN = 'a-token-that-is-long-enough-for-the-test-0123456789';
-const HOST = `127.0.0.1:${String(DEFAULT_PORT)}`;
-const ORIGIN = `http://${HOST}`;
-const SIGNED_IN = { host: HOST, cookie: `${SESSION_COOKIE}=${TOKEN}` };
 const TODAY = '2026-11-25';
-
-const servers: FastifyInstance[] = [];
-
-interface Service {
-  bench: TestBench;
-  manager: SessionManager;
-  project: WorkProject;
-  projectId: string;
-  request: (
-    method: 'GET' | 'POST',
-    path: string,
-    payload?: object,
-    headers?: object,
-  ) => Promise<{
-    status: number;
-    body: unknown;
-  }>;
-}
 
 const notesConnector: Connector = {
   manifest: {
@@ -75,65 +46,7 @@ const notesConnector: Connector = {
   sync: () => Promise.reject(new Error('the notes are offline')),
 };
 
-async function startService(
-  options: { bench?: TestBench; project?: WorkProject; connectors?: Connector[] } = {},
-): Promise<Service> {
-  const bench = options.bench ?? createTestBench();
-  const project = options.project ?? createWorkProject();
-  const config: DaemonConfig = {
-    port: DEFAULT_PORT,
-    dataDirectory: project.dataDirectory,
-    webDistDirectory: `${bench.projectPath}/no-web-build`,
-    developmentOrigins: [],
-    engine: 'scripted',
-    systemAlerts: false,
-    watchesSources: false,
-    browseRoot: bench.projectPath,
-    personalSkillsDirectory: project.personalSkillsDirectory,
-    claudeConfigDirectory: `${bench.projectPath}/claude-home`,
-    python: 'python3',
-  };
-  const manager = bench.newManager();
-  const loops = createLoopReader(loopReaderOptions(config));
-  const work = createWorkReader(workReaderOptions(config, () => new Date()));
-  const server = await buildServer({
-    config,
-    access: createAccessPolicy(TOKEN, DEFAULT_PORT, []),
-    store: bench.store,
-    manager,
-    attachments: bench.attachments,
-    live: bench.live,
-    loops,
-    work,
-    pendings: createPendingWatcher({ manager, work, loops, now: () => new Date() }),
-    setup: createSetupCheck(setupCheckOptions(config, () => new Date())),
-    ...(options.connectors ? { planning: { connectors: options.connectors } } : {}),
-  });
-  servers.push(server);
-  const known = Object.values(manager.snapshot().projects).find(
-    (each) => each.path === project.path,
-  );
-  const projectId = known?.id ?? manager.registerProject(project.path, 'Shop').id;
-  return {
-    bench,
-    manager,
-    project,
-    projectId,
-    request: async (method, path, payload, headers) => {
-      const response = await server.inject({
-        method,
-        url: path,
-        headers: { ...SIGNED_IN, ...(method === 'POST' ? { origin: ORIGIN } : {}), ...headers },
-        ...(payload === undefined ? {} : { payload }),
-      });
-      return { status: response.statusCode, body: response.json() };
-    },
-  };
-}
-
-afterEach(async () => {
-  await Promise.all(servers.splice(0).map((server) => server.close()));
-});
+afterEach(closePlanningServices);
 
 function planOf(answer: { body: unknown }): PlanResponse {
   return answer.body as PlanResponse;
@@ -277,5 +190,46 @@ describe('the plan', () => {
     const view = planOf(await request('GET', '/api/plan'));
     expect(view.items.find((item) => item.reference === 'SHOP-3')?.workedMinutes).toBe(25);
     expect(view.projects[0]?.typical).toEqual({ minutes: 25, measuredItems: 1 });
+  });
+});
+
+describe('the summary for the meeting', () => {
+  it('a card moved on the panel since yesterday is in what moved', async () => {
+    const { request, manager, projectId } = await startService();
+    manager.recordCardMoved({
+      projectId,
+      key: 'SHOP-3',
+      title: 'Supplier screen',
+      from: 'ready to start',
+      to: 'development',
+      status: 'development',
+      reached: true,
+    });
+    const answer = await request('GET', '/api/summary?since=2026-11-24T00:00:00.000Z');
+    const summary = answer.body as MeetingSummary;
+    expect(summary.moved).toMatchObject([
+      { kind: 'card_moved', reference: 'SHOP-3', from: 'ready to start', to: 'development' },
+    ]);
+    expect(summary.projects).toEqual({ [projectId]: 'Shop' });
+  });
+
+  it('a summary further back than a month is cut to a month', async () => {
+    const { request } = await startService();
+    const summary = (await request('GET', '/api/summary?since=2020-01-01T00:00:00.000Z'))
+      .body as MeetingSummary;
+    expect(summary.since).toBe('2026-10-25T18:00:00.000Z');
+  });
+
+  it('a moment that is not a date is refused', async () => {
+    const { request } = await startService();
+    expect((await request('GET', '/api/summary?since=yesterday')).status).toBe(400);
+  });
+
+  it('the summary without the installation cookie is refused', async () => {
+    const { request } = await startService();
+    const answer = await request('GET', '/api/summary?since=2026-11-24T00:00:00.000Z', undefined, {
+      cookie: '',
+    });
+    expect(answer.status).toBe(401);
   });
 });
