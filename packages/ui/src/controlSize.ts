@@ -1,8 +1,14 @@
 export type ControlSize = 'sm' | 'md';
+export type ButtonSizeName = ControlSize | 'lg';
 
 export const CONTROL_HEIGHTS: Record<ControlSize, string> = {
   sm: 'min-h-8',
   md: 'min-h-9',
+};
+
+export const BUTTON_HEIGHTS: Record<ButtonSizeName, string> = {
+  ...CONTROL_HEIGHTS,
+  lg: 'min-h-11',
 };
 
 export const CONTROL_SQUARES: Record<ControlSize, string> = {

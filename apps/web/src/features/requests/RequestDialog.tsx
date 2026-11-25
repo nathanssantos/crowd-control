@@ -1,4 +1,5 @@
 import type { ProjectView } from '@crowd-control/core';
+import type { CreateRequestResponse, WorkAction } from '@crowd-control/protocol';
 import {
   AddProjectIcon,
   Button,
@@ -27,6 +28,7 @@ import { imageFilesOf, toUpload } from '../../lib/attachments.ts';
 import { readLastProjectId, rememberLastProjectId } from '../../lib/lastProject.ts';
 import { commandKeyLabel, isCommandKey } from '../../lib/platform.ts';
 import { useAttachments } from '../../lib/useAttachments.ts';
+import { useGuidedMode } from '../../lib/useGuidedMode.ts';
 import { projectsInOrder } from '../../lib/workspaceViews.ts';
 import { messages } from '../../messages.ts';
 import { usePanelStore } from '../../panelContext.ts';
@@ -35,6 +37,9 @@ import { useEngineChoice } from '../engine/useEngineChoice.ts';
 import type { RequestDraft } from '../shell/shellActions.ts';
 import { SkillMenu } from '../skills/SkillMenu.tsx';
 import { useSkillMenu } from '../skills/useSkillMenu.ts';
+import { CommonRequests } from './CommonRequests.tsx';
+import { GuidedActionForm } from './GuidedActionForm.tsx';
+import { useCommonRequests } from './useCommonRequests.ts';
 import { useCreateRequest } from './useCreateRequest.ts';
 
 type Destination = 'main' | 'new';
@@ -90,11 +95,15 @@ export function RequestDialog({ onClose, onAddProject, draft: given }: RequestDi
       : null,
   );
   const draft = useAttachments();
-  const request = useCreateRequest((response) => {
+  const guided = useGuidedMode();
+  const commonRequests = useCommonRequests(guided ? projectId : '');
+  const [chosen, setChosen] = useState<WorkAction | null>(null);
+  const openTheSession = (response: CreateRequestResponse) => {
     rememberLastProjectId(projectId);
     onClose();
     void navigate(`/sessions/${encodeURIComponent(response.sessionId)}`);
-  });
+  };
+  const request = useCreateRequest(openTheSession);
 
   useEffect(() => {
     signalGuide('request-dialog-opened');
@@ -134,24 +143,36 @@ export function RequestDialog({ onClose, onAddProject, draft: given }: RequestDi
   };
 
   const hasProjects = projects.length > 0;
-  const footer = hasProjects
-    ? {
-        footer: (
-          <>
-            <span data-tour="request-attach" className="inline-flex">
-              <AttachButton onFiles={draft.add} />
-            </span>
-            <EngineButton choice={engineChoice} disabled={request.sending} />
-            <span data-tour="request-send" className="ml-auto inline-flex">
-              <Button variant="primary" disabled={!canSend} onClick={submit}>
-                {request.sending ? messages.requestDialog.sending : messages.requestDialog.send}
-                <Kbd tone="inherit">{commandKeyLabel()} ↵</Kbd>
-              </Button>
-            </span>
-          </>
-        ),
-      }
-    : {};
+  const projectSelect = (
+    <Select
+      label={messages.requestDialog.projectLabel}
+      value={projectId}
+      options={projects.map((project) => ({ value: project.id, label: project.name }))}
+      onValueChange={(picked) => {
+        setProjectId(picked);
+        setChosen(null);
+      }}
+    />
+  );
+  const footer =
+    hasProjects && chosen === null
+      ? {
+          footer: (
+            <>
+              <span data-tour="request-attach" className="inline-flex">
+                <AttachButton onFiles={draft.add} />
+              </span>
+              {guided ? null : <EngineButton choice={engineChoice} disabled={request.sending} />}
+              <span data-tour="request-send" className="ml-auto inline-flex">
+                <Button variant="primary" disabled={!canSend} onClick={submit}>
+                  {request.sending ? messages.requestDialog.sending : messages.requestDialog.send}
+                  <Kbd tone="inherit">{commandKeyLabel()} ↵</Kbd>
+                </Button>
+              </span>
+            </>
+          ),
+        }
+      : {};
 
   return (
     <Dialog
@@ -160,7 +181,7 @@ export function RequestDialog({ onClose, onAddProject, draft: given }: RequestDi
         if (!open) onClose();
       }}
       title={messages.requestDialog.title}
-      description={messages.requestDialog.description}
+      description={guided ? messages.guided.requestDescription : messages.requestDialog.description}
       closeLabel={messages.close}
       onPaste={attachPasted}
       onDrop={attachDropped}
@@ -175,8 +196,27 @@ export function RequestDialog({ onClose, onAddProject, draft: given }: RequestDi
       }}
       {...footer}
     >
-      {hasProjects ? (
+      {hasProjects && chosen !== null ? (
+        <GuidedActionForm
+          projectId={projectId}
+          action={chosen}
+          target={{ kind: chosen.to === 'new_session' ? 'new' : 'main' }}
+          onSent={openTheSession}
+          onBack={() => {
+            setChosen(null);
+          }}
+        />
+      ) : hasProjects ? (
         <div className="flex flex-col gap-4">
+          {guided ? (
+            <>
+              {projectSelect}
+              <CommonRequests actions={commonRequests} onChoose={setChosen} />
+              {commonRequests.length === 0 ? null : (
+                <p className="text-sm font-medium">{messages.guided.otherRequest}</p>
+              )}
+            </>
+          ) : null}
           <div data-tour="request-text" className="relative">
             <TextArea
               label={messages.requestDialog.textLabel}
@@ -197,12 +237,7 @@ export function RequestDialog({ onClose, onAddProject, draft: given }: RequestDi
           </div>
           <AttachmentTray draft={draft} />
           <div data-tour="request-destination" className="flex flex-col gap-4">
-            <Select
-              label={messages.requestDialog.projectLabel}
-              value={projectId}
-              options={projects.map((project) => ({ value: project.id, label: project.name }))}
-              onValueChange={setProjectId}
-            />
+            {guided ? null : projectSelect}
             <RadioGroup
               label={messages.requestDialog.targetLabel}
               value={destination}

@@ -211,6 +211,7 @@ export interface QuestionFormProps {
   actionsClassName?: string;
   partOfTheCardColumn?: boolean;
   collapsed?: boolean;
+  big?: boolean;
 }
 
 export function QuestionForm({
@@ -220,7 +221,9 @@ export function QuestionForm({
   actionsClassName,
   partOfTheCardColumn = false,
   collapsed = false,
+  big = false,
 }: QuestionFormProps) {
+  const buttonSize = collapsed ? 'sm' : big ? 'lg' : 'md';
   const [drafts, setDrafts] = useState<Partial<Record<number, AnswerDraft>>>({});
   const hintId = useId();
   const answers = answersFrom(questions, drafts);
@@ -257,7 +260,7 @@ export function QuestionForm({
       </div>
       <div className={cx(ACTION_ROW_CLASSES, actionsClassName)}>
         <Button
-          size={collapsed ? 'sm' : 'md'}
+          size={buttonSize}
           variant="primary"
           disabled={busy || answers === null}
           {...(hint === null ? {} : { 'aria-describedby': hintId })}
@@ -268,7 +271,7 @@ export function QuestionForm({
           {messages.attention.answer}
         </Button>
         <Button
-          size={collapsed ? 'sm' : 'md'}
+          size={buttonSize}
           variant="ghost"
           disabled={busy}
           onClick={() => {

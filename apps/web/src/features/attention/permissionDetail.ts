@@ -50,3 +50,26 @@ export function attentionTitle(
     messages.attention.permissionTitles[item.toolName] ?? messages.attention.permissionFallbackTitle
   );
 }
+
+const MCP_TOOL = /^mcp__([^_]+(?:_[^_]+)*)__(.+)$/;
+const PATH_SEPARATOR = /[\\/]/u;
+const CREATES_A_FILE: readonly string[] = ['Write'];
+
+function fileNameOf(path: string): string {
+  return path.split(PATH_SEPARATOR).filter(Boolean).at(-1) ?? path;
+}
+
+export function plainConsequence(item: Pick<AttentionItem, 'toolName' | 'input'>): string {
+  const will = messages.guided.willDo;
+  const detail = permissionDetail(item);
+  if (detail.kind === 'command') return will.command;
+  if (detail.kind === 'file') {
+    const name = fileNameOf(detail.text);
+    return CREATES_A_FILE.includes(item.toolName) ? will.createFile(name) : will.changeFile(name);
+  }
+  if (item.toolName === 'WebFetch') return will.openPage;
+  if (item.toolName === 'WebSearch') return will.searchWeb;
+  const [, service, tool] = MCP_TOOL.exec(item.toolName) ?? [];
+  if (service !== undefined && tool !== undefined) return will.useService(tool, service);
+  return will.useTool(item.toolName);
+}

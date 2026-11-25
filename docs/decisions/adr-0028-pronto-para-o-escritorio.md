@@ -1,4 +1,4 @@
-# ADR-0028 — Pronto para o escritório: a política do projeto vale no motor
+# ADR-0028 — Pronto para o escritório: a política do projeto vale no motor, e o modo guiado só muda a tela
 
 - **Estado:** aceita
 - **Data:** 25/11/2026
@@ -24,12 +24,20 @@ projeto, e faltava a garantia de que nada na tela passa por cima disso.
 6. **O que está errado no arquivo não vale, e a tela diz.** Nada de "melhor esforço" silencioso numa regra de
    segurança.
 
+7. **O modo guiado é uma configuração do painel, de quem usa.** Ele muda a tela: palavras comuns no lugar da
+   conversa técnica, formulários para os pedidos comuns, botões grandes para responder. Ele não muda o que o agente
+   pode fazer, nem a política do projeto.
+8. **Os formulários vêm das ações do projeto.** Cada lacuna do pedido vira um campo. O texto montado aparece antes do
+   envio, e só o clique envia. Não há formulário sem ação declarada: o projeto decide o que é comum.
+
 ## Consequências
 
 - Uma regra escrita no repositório protege toda máquina que roda o painel, sem configurar nada na máquina.
 - Uma sessão que já está com o agente no ar segue com as regras do início dele. A tela diz que a mudança vale a partir
   do próximo início.
 - O formato das regras é o do Claude Code. Se ele mudar, muda para o terminal também.
+- No modo guiado a pessoa não vê o comando antes de aprovar, a não ser que abra os detalhes. A frase diz o tipo de
+  ação e o arquivo. Quem precisa do comando usa o modo completo.
 
 ## Alternativas descartadas
 

@@ -69,6 +69,17 @@ function conversation(extra: Partial<ConversationInfo> = {}): ConversationInfo {
   };
 }
 
+describe('the guided mode', () => {
+  it('is a setting of the panel, kept with the others', () => {
+    const { manager } = benchWithProject();
+    manager.updateSettings({ interfaceMode: 'guided' });
+    expect(manager.snapshot().settings).toMatchObject({
+      interfaceMode: 'guided',
+      defaultPermissionMode: 'default',
+    });
+  });
+});
+
 describe('default permission mode', () => {
   it('a new session starts in the mode the person chose as default', () => {
     const { bench, manager, projectId } = benchWithProject();

@@ -107,6 +107,15 @@ export function SettingsForm() {
           ))}
         </dl>
       </div>
+      <Checkbox
+        label={messages.guided.setting}
+        description={messages.guided.settingDescription}
+        checked={settings.interfaceMode === 'guided'}
+        disabled={saver.saving}
+        onCheckedChange={(guided) => {
+          saver.save({ interfaceMode: guided ? 'guided' : 'full' });
+        }}
+      />
       <Section title={messages.settings.alertsTitle}>
         <Checkbox
           label={messages.settings.alertsToggle}

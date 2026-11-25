@@ -91,6 +91,13 @@ export interface ActionSubject {
 
 const PLACEHOLDER = /\{(key|title|url)\}/g;
 
+export type ActionPlaceholder = 'key' | 'title' | 'url';
+
+export function placeholdersOf(template: string): ActionPlaceholder[] {
+  const found = [...template.matchAll(PLACEHOLDER)].map((match) => match[1] as ActionPlaceholder);
+  return [...new Set(found)];
+}
+
 export function requestOfAction(template: string, subject: ActionSubject): string {
   return template
     .replaceAll(PLACEHOLDER, (_whole, name: 'key' | 'title' | 'url') => subject[name] ?? '')

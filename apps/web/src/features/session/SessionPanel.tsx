@@ -38,6 +38,7 @@ import {
   takesNoEffortLevel,
 } from '../../lib/agentIdentity.ts';
 import { formatClock, formatCount, formatDuration, formatTokens } from '../../lib/format.ts';
+import { useGuidedMode } from '../../lib/useGuidedMode.ts';
 import { useKnownModels } from '../../lib/useKnownModels.ts';
 import { messages } from '../../messages.ts';
 import { instructionPath } from './instructionPath.ts';
@@ -146,6 +147,7 @@ interface AgentBranchProps {
 }
 
 function AgentBranch({ agent, agents, reveal }: AgentBranchProps) {
+  const guided = useGuidedMode();
   const profiles = usePanelStore((state) => state.workspace.settings.profiles);
   const children = agents.filter((other) => other.parentAgentId === agent.id);
   const row = useRef<HTMLDivElement>(null);
@@ -172,18 +174,24 @@ function AgentBranch({ agent, agents, reveal }: AgentBranchProps) {
           </p>
           <AgentStatusChip status={agent.status} />
         </div>
-        <AgentIdentityLine identity={identityOfAgent(agent, profiles)} className="pl-6" />
-        <dl className="flex flex-wrap gap-x-3 gap-y-0.5 pl-6 text-xs text-ink-muted tabular-nums">
-          <AgentFact label={messages.agents.tokens}>{formatTokens(agent.totalTokens)}</AgentFact>
-          <AgentFact label={messages.agents.toolUses}>{formatCount(agent.toolUses)}</AgentFact>
-          <AgentFact label={messages.agents.duration}>{formatDuration(agent.durationMs)}</AgentFact>
-          {agent.lastToolName === null ? null : (
-            <AgentFact label={messages.agents.lastTool}>{agent.lastToolName}</AgentFact>
-          )}
-          {agent.agentType === null || agent.agentType === label ? null : (
-            <AgentFact label={messages.agents.agentType}>{agent.agentType}</AgentFact>
-          )}
-        </dl>
+        {guided ? null : (
+          <AgentIdentityLine identity={identityOfAgent(agent, profiles)} className="pl-6" />
+        )}
+        {guided ? null : (
+          <dl className="flex flex-wrap gap-x-3 gap-y-0.5 pl-6 text-xs text-ink-muted tabular-nums">
+            <AgentFact label={messages.agents.tokens}>{formatTokens(agent.totalTokens)}</AgentFact>
+            <AgentFact label={messages.agents.toolUses}>{formatCount(agent.toolUses)}</AgentFact>
+            <AgentFact label={messages.agents.duration}>
+              {formatDuration(agent.durationMs)}
+            </AgentFact>
+            {agent.lastToolName === null ? null : (
+              <AgentFact label={messages.agents.lastTool}>{agent.lastToolName}</AgentFact>
+            )}
+            {agent.agentType === null || agent.agentType === label ? null : (
+              <AgentFact label={messages.agents.agentType}>{agent.agentType}</AgentFact>
+            )}
+          </dl>
+        )}
         {agent.status === 'running' ? (
           <RunForecast
             timingKey={agentTimingKey(agent.agentType)}
@@ -500,9 +508,11 @@ export function SessionPanel({
   onTabChange,
   revealAgent = null,
 }: SessionPanelProps) {
+  const guided = useGuidedMode();
+  const shownTab = guided && tab === 'details' ? 'steps' : tab;
   return (
     <Tabs
-      value={tab}
+      value={shownTab}
       onValueChange={(value) => {
         if (!isPanelTab(value)) return;
         onTabChange(value);
@@ -520,7 +530,7 @@ export function SessionPanel({
         <Tab value="deliverables" tourTarget="tab-deliverables">
           {messages.panel.deliverables}
         </Tab>
-        <Tab value="details">{messages.panel.details}</Tab>
+        {guided ? null : <Tab value="details">{messages.panel.details}</Tab>}
       </TabList>
       <TabPanel value="steps">
         <StepsTab tasks={transcript.tasks} />
@@ -531,9 +541,11 @@ export function SessionPanel({
       <TabPanel value="deliverables">
         <DeliverablesTab transcript={transcript} />
       </TabPanel>
-      <TabPanel value="details">
-        <DetailsTab transcript={transcript} />
-      </TabPanel>
+      {guided ? null : (
+        <TabPanel value="details">
+          <DetailsTab transcript={transcript} />
+        </TabPanel>
+      )}
     </Tabs>
   );
 }

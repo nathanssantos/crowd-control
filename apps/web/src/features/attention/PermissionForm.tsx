@@ -1,5 +1,5 @@
 import type { AttentionItem, ResolveAttentionBody } from '@crowd-control/protocol';
-import { Button, cx, ScrollArea, TextArea } from '@crowd-control/ui';
+import { Button, Collapsible, cx, ScrollArea, TextArea } from '@crowd-control/ui';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { messages } from '../../messages.ts';
 import { ACTION_ROW_CLASSES } from './actionRow.ts';
@@ -7,6 +7,7 @@ import {
   isBlockedByAutoMode,
   permissionDetail,
   type PermissionDetailKind,
+  plainConsequence,
 } from './permissionDetail.ts';
 
 const DETAIL_LABELS: Record<PermissionDetailKind, string> = {
@@ -36,6 +37,7 @@ export interface PermissionFormProps {
   actionsClassName?: string;
   collapsed?: boolean;
   onExpand?: () => void;
+  guided?: boolean;
 }
 
 interface AskedPermissionActionsProps extends PermissionFormProps {
@@ -133,7 +135,95 @@ function AskedPermissionActions({
   );
 }
 
+function GuidedPermissionForm({
+  item,
+  busy,
+  onResolve,
+  actionsClassName,
+}: Omit<PermissionFormProps, 'guided' | 'collapsed' | 'onExpand'>) {
+  const words = messages.guided;
+  const denyButton = useRef<HTMLButtonElement>(null);
+  const detail = permissionDetail(item);
+  const blocked = isBlockedByAutoMode(item);
+
+  useEffect(() => {
+    if (item.startsOnDecline && !isTyping(document.activeElement)) denyButton.current?.focus();
+  }, [item.startsOnDecline]);
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1">
+        {blocked ? <p className="text-base font-medium">{words.blockedBecause}</p> : null}
+        <p className="text-base">{plainConsequence(item)}</p>
+      </div>
+      <Collapsible
+        summary={words.technicalDetails}
+        triggerClassName="min-h-8 text-dense text-ink-muted max-shell:min-h-11"
+        contentClassName="pt-1.5"
+      >
+        <pre className="rounded-md border border-line bg-surface p-3 font-mono text-dense break-all whitespace-pre-wrap">
+          {detail.text}
+        </pre>
+      </Collapsible>
+      <div className={cx(ACTION_ROW_CLASSES, actionsClassName)}>
+        <Button
+          size="lg"
+          variant={item.startsOnDecline ? 'secondary' : 'primary'}
+          disabled={busy}
+          onClick={() => {
+            onResolve({ decision: 'allow' });
+          }}
+        >
+          {blocked ? words.allowBlocked : words.allow}
+        </Button>
+        <Button
+          size="lg"
+          ref={denyButton}
+          variant={item.startsOnDecline ? 'primary' : 'secondary'}
+          disabled={busy}
+          onClick={() => {
+            onResolve({ decision: 'deny' });
+          }}
+        >
+          {blocked ? words.keepBlocked : words.deny}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export function PermissionForm({
+  item,
+  busy,
+  onResolve,
+  actionsClassName,
+  collapsed = false,
+  onExpand,
+  guided = false,
+}: PermissionFormProps) {
+  if (guided && !collapsed) {
+    return (
+      <GuidedPermissionForm
+        item={item}
+        busy={busy}
+        onResolve={onResolve}
+        {...(actionsClassName === undefined ? {} : { actionsClassName })}
+      />
+    );
+  }
+  return (
+    <FullPermissionForm
+      item={item}
+      busy={busy}
+      onResolve={onResolve}
+      collapsed={collapsed}
+      {...(actionsClassName === undefined ? {} : { actionsClassName })}
+      {...(onExpand === undefined ? {} : { onExpand })}
+    />
+  );
+}
+
+function FullPermissionForm({
   item,
   busy,
   onResolve,

@@ -23,6 +23,7 @@ import { onGuidePreparation, signalGuide } from '../../guides/signals.ts';
 import { identityOfSession } from '../../lib/agentIdentity.ts';
 import { formatCost } from '../../lib/format.ts';
 import { useBreakpoint } from '../../lib/useBreakpoint.ts';
+import { useGuidedMode } from '../../lib/useGuidedMode.ts';
 import { useBriefNotice } from '../../lib/useBriefNotice.ts';
 import { useSessionAccountName } from '../accounts/useSessionAccountName.ts';
 import { AgentEstimate } from '../timings/AgentEstimate.tsx';
@@ -63,6 +64,7 @@ export function SessionHeader({
   transcript,
 }: SessionHeaderProps) {
   const client = useApiClient();
+  const guided = useGuidedMode();
   const roomy = useBreakpoint('sm');
   const [optionsOpen, setOptionsOpen] = useState(false);
   const interruptInFlight = useRef(false);
@@ -216,9 +218,13 @@ export function SessionHeader({
               </IconButton>
             }
           >
-            {cost}
-            {engineButton}
-            <div data-tour="permission-mode">{modeSelect}</div>
+            {guided ? null : (
+              <>
+                {cost}
+                {engineButton}
+                <div data-tour="permission-mode">{modeSelect}</div>
+              </>
+            )}
             {onOpenHistory === undefined ? null : (
               <Button
                 size="sm"
@@ -234,7 +240,7 @@ export function SessionHeader({
           </Popover>
           {panelButton}
         </div>
-        {identity}
+        {guided ? null : identity}
         {forecast}
         {notices}
       </header>
@@ -245,7 +251,7 @@ export function SessionHeader({
     <header className="flex flex-col gap-2 border-b border-line bg-surface px-4 py-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         {title}
-        {cost}
+        {guided ? null : cost}
         <SessionStateChip state={session.state} />
         <span data-tour="interrupt" className="inline-flex empty:hidden">
           {interruptible ? (
@@ -267,15 +273,17 @@ export function SessionHeader({
         )}
         {panelButton}
       </div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <div className="min-w-0 flex-1 basis-64">{identity}</div>
-        <span className="ml-auto inline-flex flex-wrap items-center justify-end gap-2">
-          {engineButton}
-          <span data-tour="permission-mode" className="inline-flex">
-            {modeSelect}
+      {guided ? null : (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div className="min-w-0 flex-1 basis-64">{identity}</div>
+          <span className="ml-auto inline-flex flex-wrap items-center justify-end gap-2">
+            {engineButton}
+            <span data-tour="permission-mode" className="inline-flex">
+              {modeSelect}
+            </span>
           </span>
-        </span>
-      </div>
+        </div>
+      )}
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 empty:hidden">
         {flowLine === '' || onOpenFlow === undefined ? null : (
           <button

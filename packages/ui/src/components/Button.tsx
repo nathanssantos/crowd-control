@@ -1,11 +1,11 @@
 import { Slot } from 'radix-ui';
 import type { ComponentProps } from 'react';
-import { CONTROL_HEIGHTS, type ControlSize, TOUCH_TARGET } from '../controlSize.ts';
+import { BUTTON_HEIGHTS, type ButtonSizeName, TOUCH_TARGET } from '../controlSize.ts';
 import { cx } from '../cx.ts';
 import { FOCUS_RING } from '../focusRing.ts';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
-export type ButtonSize = ControlSize;
+export type ButtonSize = ButtonSizeName;
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
@@ -19,6 +19,7 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
 const SIZE_CLASSES: Record<ButtonSize, string> = {
   sm: 'gap-1.5 px-2.5 text-dense',
   md: 'gap-2 px-3.5 text-sm',
+  lg: 'gap-2 px-5 text-base',
 };
 
 export interface ButtonProps extends ComponentProps<'button'> {
@@ -41,7 +42,7 @@ export function Button({
     FOCUS_RING,
     TOUCH_TARGET,
     VARIANT_CLASSES[variant],
-    CONTROL_HEIGHTS[size],
+    BUTTON_HEIGHTS[size],
     SIZE_CLASSES[size],
     className,
   );

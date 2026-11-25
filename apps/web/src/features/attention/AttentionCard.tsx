@@ -7,6 +7,7 @@ import { AgentIdentityLine } from '../../components/AgentIdentityLine.tsx';
 import { FailureNotice } from '../../components/FailureNotice.tsx';
 import { signalGuide } from '../../guides/signals.ts';
 import { identityOfAsker } from '../../lib/agentIdentity.ts';
+import { useGuidedMode } from '../../lib/useGuidedMode.ts';
 import { messages } from '../../messages.ts';
 import { useApiClient, usePanelStore } from '../../panelContext.ts';
 import { ACTIONS_IN_REACH_CLASSES } from './actionRow.ts';
@@ -50,6 +51,7 @@ export function AttentionCard({
   collapsible = false,
 }: AttentionCardProps) {
   const client = useApiClient();
+  const guided = useGuidedMode();
   const session = usePanelStore((state) => state.workspace.sessions[item.sessionId]);
   const requestInFlight = useRef(false);
   const card = useRef<HTMLElement>(null);
@@ -158,6 +160,7 @@ export function AttentionCard({
           actionsClassName={actionsClassName}
           partOfTheCardColumn={fitted}
           collapsed={collapsed}
+          big={guided}
         />
       ) : (
         <PermissionForm
@@ -166,6 +169,7 @@ export function AttentionCard({
           onResolve={resolve}
           actionsClassName={actionsClassName}
           collapsed={collapsed}
+          guided={guided}
           onExpand={() => {
             setOpened(true);
           }}

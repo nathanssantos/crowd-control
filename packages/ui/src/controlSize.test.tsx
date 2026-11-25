@@ -5,7 +5,13 @@ import { IconButton } from './components/IconButton.tsx';
 import { SegmentedRadio } from './components/SegmentedRadio.tsx';
 import { Select } from './components/Select.tsx';
 import { TextField } from './components/TextField.tsx';
-import { CONTROL_HEIGHTS, CONTROL_SQUARES, TOUCH_SQUARE, TOUCH_TARGET } from './controlSize.ts';
+import {
+  BUTTON_HEIGHTS,
+  CONTROL_HEIGHTS,
+  CONTROL_SQUARES,
+  TOUCH_SQUARE,
+  TOUCH_TARGET,
+} from './controlSize.ts';
 
 const SIZES = ['sm', 'md'] as const;
 const ONE_OPTION = [{ value: 'a', label: 'A' }];
@@ -46,6 +52,12 @@ describe('height of the controls', () => {
       CONTROL_SQUARES[size],
       TOUCH_SQUARE,
     );
+  });
+
+  it('the large button, for the answers of the guided mode, is always 44 px', () => {
+    expect(BUTTON_HEIGHTS.lg).toBe('min-h-11');
+    render(<Button size="lg">Sim, pode</Button>);
+    expect(screen.getByRole('button', { name: 'Sim, pode' })).toHaveClass('min-h-11', 'text-base');
   });
 
   it('a text field has the normal height', () => {

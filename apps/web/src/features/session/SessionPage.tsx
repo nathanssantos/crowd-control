@@ -18,12 +18,14 @@ import { FailureNotice } from '../../components/FailureNotice.tsx';
 import { onGuidePreparation, signalGuide } from '../../guides/signals.ts';
 import { useBreakpoint } from '../../lib/useBreakpoint.ts';
 import { useDocumentTitle } from '../../lib/useDocumentTitle.ts';
+import { useGuidedMode } from '../../lib/useGuidedMode.ts';
 import { messages } from '../../messages.ts';
 import { usePanelStore } from '../../panelContext.ts';
 import { AttentionCard } from '../attention/AttentionCard.tsx';
 import { wantedAttentionId } from '../attention/attentionTarget.ts';
 import { useEngineChoice } from '../engine/useEngineChoice.ts';
 import { Composer } from '../requests/Composer.tsx';
+import { GuidedSessionRequests } from '../requests/GuidedSessionRequests.tsx';
 import { ShellActionsContext } from '../shell/shellActions.ts';
 import { TimingsContext } from '../timings/timingsContext.ts';
 import { useProjectTimings } from '../timings/useProjectTimings.ts';
@@ -58,6 +60,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
   const pinnedRoom = roomForThePinned(attention);
   const panelBesideConversation = useBreakpoint('panel');
   const roomy = useBreakpoint('sm');
+  const guided = useGuidedMode();
   const [panelTab, setPanelTab] = useState<SessionPanelTab>('steps');
   const [panelDrawerOpen, setPanelDrawerOpen] = useState(false);
   const [view, setView] = useState<SessionViewName>(CONVERSATION_VIEW);
@@ -244,6 +247,9 @@ function SessionView({ sessionId }: { sessionId: string }) {
                     />
                   ))}
                 </section>
+              ) : null}
+              {guided ? (
+                <GuidedSessionRequests projectId={session.projectId} sessionId={session.id} />
               ) : null}
               <div data-tour="composer" className="shrink-0">
                 <Composer
