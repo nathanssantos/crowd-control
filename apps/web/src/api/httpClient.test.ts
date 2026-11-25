@@ -369,6 +369,17 @@ describe('http client of the local service', () => {
     });
   });
 
+  it.each([
+    ['dismiss', 'dismissWaiting'],
+    ['restore', 'restoreWaiting'],
+  ] as const)('an item of the waiting list goes to %s by its key', async (path, method) => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    await createHttpClient({ onUnauthorized })[method]('p1:code:review_requested:shop:7');
+    expect(lastCall().path).toBe(`/api/waiting/${path}`);
+    expect(lastCall().init?.method).toBe('POST');
+    expect(lastCall().init?.body).toBe(JSON.stringify({ key: 'p1:code:review_requested:shop:7' }));
+  });
+
   it('the times measured in a project come by their key', async () => {
     const timing = {
       key: 'agent:code-review',

@@ -1,8 +1,15 @@
 import type { TranscriptItem } from '@crowd-control/core';
+import { ESTIMATE_TOOL, HAND_OVER_TOOL } from '@crowd-control/protocol';
 
 export interface ConversationNode {
   item: TranscriptItem;
   children: ConversationNode[];
+}
+
+const TOOLS_OF_THE_PANEL: readonly string[] = [ESTIMATE_TOOL, HAND_OVER_TOOL];
+
+export function isToldElsewhere(item: TranscriptItem): boolean {
+  return item.kind === 'tool' && item.status !== 'failed' && TOOLS_OF_THE_PANEL.includes(item.name);
 }
 
 function spawningToolOf(item: TranscriptItem): string | null {
@@ -13,6 +20,7 @@ export function conversationTree(items: TranscriptItem[]): ConversationNode[] {
   const toolNodes = new Map<string, ConversationNode>();
   const roots: ConversationNode[] = [];
   for (const item of items) {
+    if (isToldElsewhere(item)) continue;
     const node: ConversationNode = { item, children: [] };
     if (item.kind === 'tool') toolNodes.set(item.id, node);
     const spawningTool = spawningToolOf(item);

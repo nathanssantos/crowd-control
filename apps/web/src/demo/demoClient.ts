@@ -2,6 +2,7 @@ import {
   applyToWorkspace,
   emptyWorkspace,
   loopStatus,
+  waitingSignature,
   type WorkspaceState,
 } from '@crowd-control/core';
 import {
@@ -19,6 +20,7 @@ import {
   type DomainEvent,
   type EventEnvelope,
   INTERRUPTED_OUTCOME,
+  type Pending,
   PROTOCOL_VERSION,
   sessionStream,
   WORKSPACE_STREAM,
@@ -214,6 +216,17 @@ export function createDemoClient({ paceMs = DEFAULT_PACE_MS }: DemoOptions = {})
 
   function wakeWaiters(): void {
     for (const check of [...resolutionWaiters]) check();
+  }
+
+  function findPendings(projectId: string): Pending[] {
+    const concluded = (pending: Pending) =>
+      pending.kind === 'loop_paused' && loopChanges.get(pending.reference)?.status === 'done';
+    const pendings =
+      projectId === LOJA_PROJECT_ID
+        ? demoPendings(projectId).filter((pending) => !concluded(pending))
+        : [];
+    record({ type: 'pendings.changed', payload: { projectId, pendings } });
+    return pendings;
   }
 
   async function play(steps: DemoStep[]): Promise<void> {
@@ -460,6 +473,7 @@ export function createDemoClient({ paceMs = DEFAULT_PACE_MS }: DemoOptions = {})
       refuseWhileItRuns(ledgerOf(projectId, scope));
       const change = loopChanges.get(scope) ?? { items: {} };
       loopChanges.set(scope, { ...change, status });
+      if (workspace().pendings[projectId] !== undefined) findPendings(projectId);
       return ledgerOf(projectId, scope);
     },
     timings: async (projectId) => {
@@ -492,9 +506,19 @@ export function createDemoClient({ paceMs = DEFAULT_PACE_MS }: DemoOptions = {})
     },
     checkPendings: async (projectId) => {
       await sleep(paceMs * COLLECT_STEPS);
-      const pendings = projectId === LOJA_PROJECT_ID ? demoPendings(projectId) : [];
-      record({ type: 'pendings.changed', payload: { projectId, pendings } });
-      return pendings;
+      return findPendings(projectId);
+    },
+    dismissWaiting: async (key) => {
+      await sleep(LATENCY_MS);
+      const signature = waitingSignature(workspace(), key);
+      if (signature === null) {
+        throw new ApiError(NOT_FOUND, 'not_found', 'Pendência não encontrada.');
+      }
+      record({ type: 'waiting.dismissed', payload: { key, signature } });
+    },
+    restoreWaiting: async (key) => {
+      await sleep(LATENCY_MS);
+      record({ type: 'waiting.restored', payload: { key } });
     },
     updateSettings: async (body) => {
       await sleep(LATENCY_MS);

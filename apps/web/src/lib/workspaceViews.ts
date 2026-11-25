@@ -1,4 +1,12 @@
-import type { ProjectView, RequestView, SessionSummary, WorkspaceState } from '@crowd-control/core';
+import {
+  dismissedPendings,
+  panelWaiting,
+  type PanelWaiting,
+  type ProjectView,
+  type RequestView,
+  type SessionSummary,
+  type WorkspaceState,
+} from '@crowd-control/core';
 import type { RequestState } from '@crowd-control/protocol';
 
 const OPEN_REQUEST_STATES: readonly RequestState[] = ['queued', 'running', 'waiting'];
@@ -48,4 +56,15 @@ export function sessionsByProject(workspace: WorkspaceState): ProjectSessions[] 
       return project ? [{ project, sessions: sessions.sort(mainFirstThenRecent) }] : [];
     })
     .sort((a, b) => a.project.name.localeCompare(b.project.name, 'pt-BR'));
+}
+
+export function dismissedPanelWaiting(workspace: WorkspaceState): PanelWaiting[] {
+  const stillWaiting = new Set(panelWaiting(workspace).map((waiting) => waiting.id));
+  return panelWaiting({ ...workspace, dismissed: {} }).filter(
+    (waiting) => !stillWaiting.has(waiting.id),
+  );
+}
+
+export function dismissedCount(workspace: WorkspaceState): number {
+  return dismissedPendings(workspace).length + dismissedPanelWaiting(workspace).length;
 }

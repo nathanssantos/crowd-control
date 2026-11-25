@@ -71,6 +71,8 @@ export interface ApiClient {
   refreshWork: (projectId: string) => Promise<WorkResponse>;
   checkSetup: (projectId: string) => Promise<SetupResponse>;
   checkPendings: (projectId: string) => Promise<Pending[]>;
+  dismissWaiting: (key: string) => Promise<void>;
+  restoreWaiting: (key: string) => Promise<void>;
   updateSettings: (body: SettingsBody) => Promise<WorkspaceSettings>;
   testAlert: () => Promise<void>;
   createRequest: (body: CreateRequestBody) => Promise<CreateRequestResponse>;

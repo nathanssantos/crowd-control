@@ -1,4 +1,4 @@
-import type { DomainEvent, EngineActivity } from '@crowd-control/protocol';
+import { type DomainEvent, type EngineActivity, ESTIMATE_TOOL } from '@crowd-control/protocol';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -10,7 +10,7 @@ import {
   transcriptOf,
 } from '../../testing/events.ts';
 import { createPanelStore } from '../../store/panelStore.ts';
-import { envelopes } from '../../testing/fixtures.ts';
+import { envelopes, FIXTURE_TIME } from '../../testing/fixtures.ts';
 import { renderWithPanel } from '../../testing/renderWithPanel.tsx';
 import { Conversation } from './Conversation.tsx';
 
@@ -530,6 +530,17 @@ describe('what the engine is doing now', () => {
         );
     });
     expect(screen.queryByRole('region', { name: 'O agente está escrevendo' })).toBeNull();
+  });
+
+  it('a panel tool that runs is not told as the work of the moment', () => {
+    renderWithPanel(
+      <Conversation
+        transcript={transcriptOf([toolStarted('t1', ESTIMATE_TOOL, { minutes: 20 })])}
+        workingSince={FIXTURE_TIME}
+      />,
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('Pensando…');
+    expect(screen.queryByText(/mcp__/)).toBeNull();
   });
 
   it('the status line says what the engine does instead of only thinking', () => {

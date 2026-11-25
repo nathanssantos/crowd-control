@@ -68,6 +68,7 @@ import {
   type ConversationNode,
   conversationSegments,
   conversationTree,
+  isToldElsewhere,
 } from './conversationTree.ts';
 import { RunForecast } from '../timings/RunForecast.tsx';
 import { DeliverableCard } from './DeliverableCard.tsx';
@@ -640,7 +641,7 @@ export function Conversation({
   );
   const runningTool = useMemo(() => {
     const running = transcript.items.findLast(
-      (item) => item.kind === 'tool' && item.status === 'running',
+      (item) => item.kind === 'tool' && item.status === 'running' && !isToldElsewhere(item),
     );
     return running?.kind === 'tool' ? running : null;
   }, [transcript.items]);

@@ -154,6 +154,12 @@ export function createHttpClient({ onUnauthorized }: HttpClientOptions): ApiClie
       const response = await post(`${projectPath(projectId)}/pendings/check`);
       return checkedPendingsSchema.parse(await response.json()).pendings;
     },
+    dismissWaiting: async (key) => {
+      await post('/waiting/dismiss', { key });
+    },
+    restoreWaiting: async (key) => {
+      await post('/waiting/restore', { key });
+    },
     updateSettings: async (body) => {
       const response = await post('/settings', body);
       return settingsResponseSchema.parse(await response.json()).settings;

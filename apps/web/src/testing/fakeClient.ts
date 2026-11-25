@@ -29,6 +29,8 @@ export function fakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
     refreshWork: unexpected('refreshWork'),
     checkSetup: unexpected('checkSetup'),
     checkPendings: unexpected('checkPendings'),
+    dismissWaiting: unexpected('dismissWaiting'),
+    restoreWaiting: unexpected('restoreWaiting'),
     updateSettings: unexpected('updateSettings'),
     testAlert: unexpected('testAlert'),
     createRequest: unexpected('createRequest'),

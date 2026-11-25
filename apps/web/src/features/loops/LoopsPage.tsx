@@ -34,7 +34,7 @@ import { useApiClient } from '../../panelContext.ts';
 import { UnknownProject } from '../projects/UnknownProject.tsx';
 import { useRouteProject } from '../projects/useRouteProject.ts';
 import { ConcludeLoopDialog } from './ConcludeLoopDialog.tsx';
-import { loopPath, LOOPS_REFRESH_MS, loopsQueryKey } from './loopStatus.ts';
+import { loopPath, LOOPS_REFRESH_MS, loopsQueryKey, nameBesideTheKey } from './loopStatus.ts';
 import { LoopStatusChip } from './LoopStatusChip.tsx';
 import { useLoopActions } from './useLoopActions.ts';
 
@@ -47,6 +47,7 @@ interface LoopRowProps {
 
 function LoopRow({ projectId, loop, now, onConclude }: LoopRowProps) {
   const actions = useLoopActions(projectId, loop.scope);
+  const name = nameBesideTheKey(loop);
   const updated = formatRelativeTime(loop.updatedAt, now);
   const done = loopStatus(loop, new Date(now)).kind === 'done';
   const report = loop.reportUrl !== null && isExternalHref(loop.reportUrl) ? loop.reportUrl : null;
@@ -60,7 +61,12 @@ function LoopRow({ projectId, loop, now, onConclude }: LoopRowProps) {
         )}
       >
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="min-w-0 flex-1 text-sm font-medium wrap-break-word">{loop.title}</span>
+          <span className="flex min-w-0 flex-1 flex-col">
+            {name === null ? null : (
+              <span className="font-mono text-xs text-ink-muted">{loop.scope}</span>
+            )}
+            <span className="text-sm font-medium wrap-break-word">{name ?? loop.scope}</span>
+          </span>
           <LoopStatusChip loop={loop} now={now} />
         </span>
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted tabular-nums">

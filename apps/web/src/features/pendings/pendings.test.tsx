@@ -1,5 +1,5 @@
-import { emptyWorkspace } from '@crowd-control/core';
-import type { DomainEvent, Pending } from '@crowd-control/protocol';
+import { emptyWorkspace, waitingSignature } from '@crowd-control/core';
+import type { DomainEvent, LoopLedger, Pending } from '@crowd-control/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -64,6 +64,28 @@ const FROM_SOURCES: Pending[] = [
     detail: 'Which centre?',
   }),
 ];
+
+const LOOP_WAITING: LoopLedger = {
+  schemaVersion: 1,
+  scope: 'epic-9',
+  title: 'epic-9 — Supplier form',
+  status: 'PAUSED',
+  mode: 'performance',
+  lastTick: FIXTURE_TIME,
+  reportUrl: null,
+  limits: { devTotal: null, devPerLane: null, reviewers: null },
+  startedAt: FIXTURE_TIME,
+  endedAt: null,
+  items: [
+    { number: '1', title: 'Survey', state: 'done', lane: 'docs', deps: [], badDeps: [] },
+    { number: '2', title: 'API', state: 'open', lane: 'back', deps: ['1'], badDeps: [] },
+  ],
+  ready: [],
+  stuck: {},
+  unreadableLines: 0,
+  questions: [],
+};
+const LOOP_DONE: LoopLedger = { ...LOOP_WAITING, status: 'DONE' };
 
 describe('words of a source item', () => {
   it.each([
@@ -190,7 +212,9 @@ describe('one list of what waits for the person', () => {
   it('"Pedir a um agente" opens a request for that project with the item written, and sends nothing', async () => {
     const createRequest = vi.fn<ApiClient['createRequest']>();
     const { actions, user } = renderHome([found(FROM_SOURCES)], { createRequest });
-    await user.click(screen.getByRole('button', { name: 'Pedir a um agente: #12' }));
+    const ask = screen.getByRole('button', { name: 'Pedir a um agente: #12' });
+    expect(ask).toHaveTextContent(/^Pedir a um agente$/);
+    await user.click(ask);
     expect(actions.openRequestDialog).toHaveBeenCalledWith({
       projectId: 'p1',
       text: 'Responde as threads abertas da #12: https://example.test/shop/pull/12',
@@ -258,6 +282,147 @@ describe('one list of what waits for the person', () => {
     expect(within(region).getByText('Conta sem login')).toBeVisible();
     await user.click(within(region).getByRole('button', { name: 'Entrar na conta Pessoal' }));
     expect(actions.openAccounts).toHaveBeenCalledWith('acc-2');
+  });
+});
+
+describe('what the person marks as handled', () => {
+  const REVIEW_KEY = 'p1:review-9';
+
+  function renderDismissing(events: DomainEvent[] = [found(FROM_SOURCES)]) {
+    const dismissWaiting = vi.fn<ApiClient['dismissWaiting']>().mockResolvedValue(undefined);
+    const restoreWaiting = vi.fn<ApiClient['restoreWaiting']>().mockResolvedValue(undefined);
+    const rendered = renderHome(events, { dismissWaiting, restoreWaiting });
+    const markedAsHandled = (key: string) => {
+      const signature = waitingSignature(rendered.store.getState().workspace, key) ?? '';
+      const [event] = envelopes([{ type: 'waiting.dismissed', payload: { key, signature } }], 100);
+      if (!event) throw new Error('fixture without the event');
+      act(() => {
+        rendered.store.getState().applyEvent(event);
+      });
+    };
+    return { ...rendered, dismissWaiting, restoreWaiting, markedAsHandled };
+  }
+
+  it('every source row offers to give it as handled, named by its reference, with what happens next', async () => {
+    const { dismissWaiting, user } = renderDismissing();
+    for (const reference of ['#12', '#9', 'SHOP-2', 'epic-9']) {
+      expect(
+        within(itemOf(reference)).getByRole('button', {
+          name: `Dar como resolvida: ${reference}`,
+        }),
+      ).toHaveTextContent(/^Dar como resolvida$/);
+    }
+    const resolve = within(itemOf('#9')).getByRole('button', { name: 'Dar como resolvida: #9' });
+    await user.hover(resolve);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'Sai da lista. Volta sozinha se mudar.',
+    );
+    await user.click(resolve);
+    expect(dismissWaiting).toHaveBeenCalledWith(REVIEW_KEY);
+  });
+
+  it('a row given as handled leaves the list and waits at the foot of its group, to be brought back', async () => {
+    const { markedAsHandled, restoreWaiting, user } = renderDismissing();
+    markedAsHandled(REVIEW_KEY);
+    const region = waitingRegion();
+    expect(within(region).queryByRole('button', { name: 'Pedir a um agente: #9' })).toBeNull();
+    await user.click(within(region).getByRole('button', { name: '1 resolvida' }));
+    await user.click(within(region).getByRole('button', { name: 'Trazer de volta: #9' }));
+    expect(restoreWaiting).toHaveBeenCalledWith(REVIEW_KEY);
+  });
+
+  it('after it leaves, the focus stays in its group', async () => {
+    const { markedAsHandled, user } = renderDismissing();
+    await user.click(screen.getByRole('button', { name: 'Dar como resolvida: #9' }));
+    markedAsHandled(REVIEW_KEY);
+    await waitFor(() => {
+      expect(
+        within(waitingRegion()).getByRole('heading', { level: 3, name: 'Shop' }),
+      ).toHaveFocus();
+    });
+  });
+
+  it('with everything handled the section still offers to bring each one back', async () => {
+    const only = [pending('review_requested', { id: 'review-9', reference: '#9' })];
+    const { markedAsHandled, user } = renderDismissing([found(only)]);
+    markedAsHandled(REVIEW_KEY);
+    const region = waitingRegion();
+    expect(within(region).getByText('Nada espera você agora')).toBeVisible();
+    await user.click(within(region).getByRole('button', { name: '1 resolvida' }));
+    expect(within(region).getByRole('button', { name: 'Trazer de volta: #9' })).toBeVisible();
+  });
+
+  it('a mark the service refused says so in the row', async () => {
+    const { user } = renderHome([found(FROM_SOURCES)], {
+      dismissWaiting: () => Promise.reject(new ApiError(404, 'not_found', 'Gone.')),
+    });
+    await user.click(screen.getByRole('button', { name: 'Dar como resolvida: #9' }));
+    expect(await within(itemOf('#9')).findByRole('alert')).toHaveTextContent(
+      'Não deu para dar como resolvida.',
+    );
+  });
+
+  it('what the panel itself asks can be given as handled too, and brought back', async () => {
+    const { dismissWaiting, markedAsHandled, user } = renderDismissing([
+      { type: 'session.state_changed', payload: { sessionId: 's1', state: 'failed' } },
+    ]);
+    await user.click(screen.getByRole('button', { name: 'Dar como resolvida: Shop' }));
+    expect(dismissWaiting).toHaveBeenCalledWith('session_failed:s1');
+    markedAsHandled('session_failed:s1');
+    expect(screen.queryByText('Sessão parou com erro')).toBeNull();
+    await user.click(screen.getByRole('button', { name: '1 resolvida' }));
+    expect(screen.getByRole('button', { name: 'Trazer de volta: Shop' })).toBeVisible();
+  });
+
+  it('the loop row names the loop without repeating its key, and concludes it after asking', async () => {
+    const setLoopStatus = vi.fn<ApiClient['setLoopStatus']>().mockResolvedValue(LOOP_DONE);
+    const { user } = renderHome([found(FROM_SOURCES)], {
+      loop: () => Promise.resolve(LOOP_WAITING),
+      setLoopStatus,
+    });
+    const row = itemOf('epic-9');
+    expect(row).toHaveTextContent('Supplier form');
+    expect(row).not.toHaveTextContent('epic-9 — Supplier form');
+    await user.click(within(row).getByRole('button', { name: 'Concluir o loop: epic-9' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Concluir o loop' });
+    expect(
+      await within(dialog).findByText('Este loop ainda tem 1 item aberto. Ele fica como está.'),
+    ).toBeVisible();
+    await user.click(within(dialog).getByRole('button', { name: 'Concluir' }));
+    expect(setLoopStatus).toHaveBeenCalledWith('p1', 'epic-9', 'done');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+  });
+
+  it('the loop cannot be concluded before its items are read', async () => {
+    const { user } = renderHome([found(FROM_SOURCES)], {
+      loop: () => new Promise(() => undefined),
+    });
+    await user.click(screen.getByRole('button', { name: 'Concluir o loop: epic-9' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Concluir o loop' });
+    expect(within(dialog).getByRole('status')).toHaveTextContent('Lendo os itens do loop…');
+    expect(within(dialog).getByRole('button', { name: 'Concluir' })).toBeDisabled();
+  });
+
+  it('in the header the action is one icon, named by the reference', async () => {
+    const store = createPanelStore();
+    store.getState().seedWorkspace(emptyWorkspace());
+    for (const event of envelopes([...shopStarted, found(FROM_SOURCES)])) {
+      store.getState().applyEvent(event);
+    }
+    renderWithPanel(
+      <ShellActionsContext value={shellActionsOfTheTest()}>
+        <AttentionInbox />
+      </ShellActionsContext>,
+      { store },
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: '4 pendências esperam você' }));
+    const inbox = screen.getByRole('dialog', { name: 'Precisa de você' });
+    expect(within(inbox).getByRole('button', { name: 'Dar como resolvida: #9' })).toHaveTextContent(
+      /^$/,
+    );
   });
 });
 

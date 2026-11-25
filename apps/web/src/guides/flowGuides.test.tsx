@@ -137,7 +137,7 @@ describe('guide of following a loop, walked by a person', () => {
     expect(await coachmark('Escolha o loop')).toHaveTextContent('Passo 2 de 3');
     expect(loop).not.toHaveBeenCalled();
 
-    await user.click(await screen.findByRole('link', { name: /epic-9 — Supplier form/ }));
+    await user.click(await screen.findByRole('link', { name: /epic-9.*Supplier form/ }));
     const last = await coachmark('Leia o grafo');
     expect(last).toHaveTextContent('Passo 3 de 3');
     await user.click(within(last).getByRole('button', { name: 'Concluir' }));

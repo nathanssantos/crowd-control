@@ -39,14 +39,21 @@ import { PresentationChoice } from '../flow/PresentationChoice.tsx';
 import { useFlowPresentation } from '../flow/useFlowPresentation.ts';
 import { ShellActionsContext } from '../shell/shellActions.ts';
 import { ConcludeLoopDialog } from './ConcludeLoopDialog.tsx';
-import { limitsSentence, loopQueryKey, LOOPS_REFRESH_MS, loopsPath } from './loopStatus.ts';
+import {
+  limitsSentence,
+  loopQueryKey,
+  LOOPS_REFRESH_MS,
+  loopsPath,
+  nameBesideTheKey,
+  openItemsOf,
+  STATES_CLOSED,
+} from './loopStatus.ts';
 import { LoopStatusChip } from './LoopStatusChip.tsx';
 import { type LoopActions, useLoopActions } from './useLoopActions.ts';
 
 const QUESTIONS_SHOWN_WHOLE = 2;
 const STATES_THAT_MOVE: readonly FlowNode['state'][] = ['running', 'waiting', 'ready'];
 const STATES_STILL_OPEN: readonly FlowNode['state'][] = ['ready', 'blocked', 'pending'];
-const STATES_CLOSED: readonly FlowNode['state'][] = ['done', 'skipped'];
 
 function itemLabel(node: FlowNode): string {
   const { itemNumber } = node.refs;
@@ -252,7 +259,8 @@ function LoopBody({ projectId, ledger, now }: LoopBodyProps) {
   const questions = openLoopQuestions(ledger);
   const ready = inOrder.filter((node) => node.state === 'ready');
   const firstThatMoves = inOrder.find((node) => STATES_THAT_MOVE.includes(node.state));
-  const openItems = flow.nodes.filter((node) => !STATES_CLOSED.includes(node.state)).length;
+  const openItems = openItemsOf(ledger);
+  const name = nameBesideTheKey(ledger);
   const view = useFlowPresentation();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [reveal, setReveal] = useState<FlowNodeToReveal | null>(null);
@@ -279,11 +287,16 @@ function LoopBody({ projectId, ledger, now }: LoopBodyProps) {
     <>
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
-          <Tooltip content={ledger.title}>
-            <h1 className="line-clamp-2 min-w-0 flex-1 basis-64 text-xl font-semibold tracking-title wrap-break-word">
-              {ledger.title}
-            </h1>
-          </Tooltip>
+          <div className="flex min-w-0 flex-1 basis-64 flex-col">
+            {name === null ? null : (
+              <p className="font-mono text-xs text-ink-muted">{ledger.scope}</p>
+            )}
+            <Tooltip content={ledger.title}>
+              <h1 className="line-clamp-2 text-xl font-semibold tracking-title wrap-break-word">
+                {name ?? ledger.scope}
+              </h1>
+            </Tooltip>
+          </div>
           <span className="flex flex-wrap items-center gap-2">
             {done || shell === null ? null : (
               <Button

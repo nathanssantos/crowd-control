@@ -985,6 +985,14 @@ export function demoScript(startedAt: string, screenshotBytes: number): DemoStep
       progressed('agent-descritor-pagamento', 4200, 1, 5000, 'Edit'),
     ),
     emit(
+      {
+        type: 'session.estimated',
+        payload: {
+          sessionId: LOJA_SESSION_ID,
+          minutes: 25,
+          note: 'Faltam a aprovação, a mescla e o lançamento das horas.',
+        },
+      },
       toolStarted(READY_TOOL_ID, 'Bash', {
         command: 'gh pr ready 12',
         description: 'Tira a revisão 12 do rascunho',
