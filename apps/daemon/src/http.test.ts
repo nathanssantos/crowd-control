@@ -343,7 +343,7 @@ describe('commands', () => {
       settings: {
         defaultPermissionMode: 'default',
         alertsEnabled: false,
-        profiles: { complex: { model: 'opus', effort: 'xhigh' } },
+        profiles: { complex: { model: 'opus', effort: 'high' } },
       },
     });
   });

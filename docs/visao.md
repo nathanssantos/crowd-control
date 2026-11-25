@@ -78,7 +78,7 @@ Estes princípios decidem os casos de dúvida. Uma proposta que quebra um deles 
 - O histórico de conversas de cada projeto. Uma conversa antiga do terminal continua no painel, com todo o contexto,
   ou vira uma cópia.
 - Cada pedido diz se a tarefa é complexa ou simples, e isso define o modelo e o esforço: por padrão, Opus no esforço
-  `xhigh` para a complexa e Opus no `medium` para a simples. Os dois perfis são editáveis.
+  `high` para a complexa e Opus no `medium` para a simples. Os dois perfis são editáveis.
 - O agente do projeto escolhe, entre esses dois níveis, o de cada subagente que lança, como a thread principal faz no
   terminal.
 - Os agentes podem ficar sempre no modo automático. O que o classificador barrar chega como pedido de autorização, e

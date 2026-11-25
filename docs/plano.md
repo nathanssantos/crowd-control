@@ -34,7 +34,7 @@ A primeira fatia corta as fases 0 e 1 no caminho mais curto até o caso real de 
   lista de passos do agente, árvore de agentes, entregáveis, tema escuro e claro, e layout responsivo.
 - O botão de ajuda, com o menu das funções e os guias que conduzem pela interface, e os primeiros passos na
   primeira execução.
-- Os perfis de tarefa: complexa em Opus no esforço `xhigh`, simples em Opus no `medium`, escolhidos a cada pedido, e a
+- Os perfis de tarefa: complexa em Opus no esforço `high`, simples em Opus no `medium`, escolhidos a cada pedido, e a
   troca de modelo e esforço por sessão.
 - O modo automático como padrão dos agentes, com o que o classificador barra chegando como pedido de autorização.
 - O histórico de conversas de cada projeto: continuar uma conversa do terminal, ou trabalhar numa cópia.

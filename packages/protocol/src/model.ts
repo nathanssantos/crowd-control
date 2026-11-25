@@ -63,7 +63,7 @@ export const engineProfilesSchema = z.object({
 export type EngineProfiles = z.infer<typeof engineProfilesSchema>;
 
 export const DEFAULT_ENGINE_PROFILES: EngineProfiles = {
-  complex: { model: 'opus', effort: 'xhigh' },
+  complex: { model: 'opus', effort: 'high' },
   simple: { model: 'opus', effort: 'medium' },
 };
 

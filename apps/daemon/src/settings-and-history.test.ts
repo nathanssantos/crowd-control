@@ -127,14 +127,14 @@ describe('default permission mode', () => {
 });
 
 describe('engine profiles', () => {
-  it('a first request is a complex task: opus at xhigh', () => {
+  it('a first request is a complex task: opus at high', () => {
     const { bench, manager, projectId } = benchWithProject();
     const { sessionId } = ask(manager, projectId);
-    expect(bench.fake.latest().options).toMatchObject({ model: 'opus', effort: 'xhigh' });
+    expect(bench.fake.latest().options).toMatchObject({ model: 'opus', effort: 'high' });
     expect(manager.snapshot().sessions[sessionId]).toMatchObject({
       profile: 'complex',
       chosenModel: 'opus',
-      chosenEffort: 'xhigh',
+      chosenEffort: 'high',
     });
   });
 
@@ -208,7 +208,7 @@ describe('engine profiles', () => {
       model: 'haiku',
       attachments: [],
     });
-    expect(bench.fake.latest().options).toMatchObject({ model: 'haiku', effort: 'xhigh' });
+    expect(bench.fake.latest().options).toMatchObject({ model: 'haiku', effort: 'high' });
     expect(manager.snapshot().sessions[sessionId]).toMatchObject({
       profile: 'custom',
       chosenModel: 'haiku',
@@ -237,13 +237,13 @@ describe('engine profiles', () => {
       target: { kind: 'session', sessionId },
       priority: 'next',
       model: 'opus',
-      effort: 'xhigh',
+      effort: 'high',
       attachments: [],
     });
     expect(manager.snapshot().sessions[sessionId]).toMatchObject({
       profile: 'complex',
       chosenModel: 'opus',
-      chosenEffort: 'xhigh',
+      chosenEffort: 'high',
     });
   });
 

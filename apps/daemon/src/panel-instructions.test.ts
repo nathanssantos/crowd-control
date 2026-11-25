@@ -11,7 +11,7 @@ describe('what the panel adds to the instructions of a session', () => {
   const text = panelInstructions(DEFAULT_ENGINE_PROFILES);
 
   it('keeps the levels for the agents the session launches', () => {
-    expect(text).toContain('model "opus", effort "xhigh"');
+    expect(text).toContain('model "opus", effort "high"');
   });
 
   it('asks for the time the request will take, only when it is long', () => {

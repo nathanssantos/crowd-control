@@ -279,7 +279,7 @@ async function proveAgentLevels(projectId: string): Promise<void> {
   );
   record(
     'the project agent chooses a level for each subagent it launches',
-    efforts.length === 2 && efforts.includes('medium') && efforts.includes('xhigh'),
+    efforts.length === 2 && efforts.includes('medium') && efforts.includes('high'),
     `efforts asked for the two subagents: ${efforts.join(', ')}`,
   );
 }
