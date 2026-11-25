@@ -1,5 +1,5 @@
 import { applyToTranscript, emptyTranscript } from '@crowd-control/core';
-import type { DomainEvent } from '@crowd-control/protocol';
+import { type DomainEvent, ESTIMATE_TOOL, HAND_OVER_TOOL } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import { envelopes } from '../../testing/fixtures.ts';
 import { type ConversationNode, conversationTree } from './conversationTree.ts';
@@ -58,6 +58,32 @@ describe('conversation tree', () => {
   it('text written by a subagent goes inside its tool call too', () => {
     const tree = treeOf([tool('agent-a', 'Agent', null), said('m1', 'agent-a')]);
     expect(tree[0]?.children.map((child) => child.item.kind)).toEqual(['assistant']);
+  });
+
+  it.each([ESTIMATE_TOOL, HAND_OVER_TOOL])(
+    'a call of the panel tool %s has no line: the header and the card already say it',
+    (name) => {
+      const tree = treeOf([tool('t1', 'Bash', null), tool('t2', name, null)]);
+      expect(outline(tree)).toEqual(['t1']);
+    },
+  );
+
+  it('a call of a panel tool that failed keeps its line, so the failure shows', () => {
+    const tree = treeOf([
+      tool('t1', HAND_OVER_TOOL, null),
+      {
+        type: 'tool.finished',
+        payload: {
+          sessionId: 's1',
+          toolUseId: 't1',
+          isError: true,
+          output: 'No such file.',
+          truncated: false,
+          structured: null,
+        },
+      },
+    ]);
+    expect(outline(tree)).toEqual(['t1']);
   });
 
   it('an item whose spawning tool call is unknown stays at the top', () => {

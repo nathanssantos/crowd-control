@@ -10,11 +10,21 @@ import {
   type Pending,
   type Project,
   type Request,
+  type RequestInLine,
   type RequestState,
   type SessionProfile,
   type SessionState,
+  type TerminalSession,
   type WorkspaceSettings,
 } from '@crowd-control/protocol';
+import {
+  type CostsByHour,
+  type HeavyWorkView,
+  terminalsWithout,
+  withCost,
+  withHeavyWork,
+  withoutKey,
+} from './fleet-records.ts';
 
 export interface ProjectView extends Project {
   mainSessionId: string | null;
@@ -45,6 +55,7 @@ export interface SessionSummary {
   rateLimit: RateLimitNotice | null;
   accountId: string | null;
   forkOnResume: boolean;
+  directory?: string | null;
   profile: SessionProfile | null;
   chosenModel: string | null;
   chosenEffort: EffortLevel | null;
@@ -78,6 +89,7 @@ export function engineInForce(
 
 export interface RequestView extends Request {
   state: RequestState;
+  inLine?: RequestInLine;
 }
 
 export interface WorkspaceState {
@@ -92,6 +104,9 @@ export interface WorkspaceState {
   pendings: Record<string, Pending[]>;
   dismissed: Record<string, string>;
   limits: Record<string, Record<string, UsageLimit>>;
+  terminals: Record<string, TerminalSession>;
+  heavyWork: Record<string, HeavyWorkView>;
+  costs: Record<string, CostsByHour>;
 }
 
 export interface UsageLimit {
@@ -134,6 +149,9 @@ export function emptyWorkspace(): WorkspaceState {
     pendings: {},
     dismissed: {},
     limits: {},
+    terminals: {},
+    heavyWork: {},
+    costs: {},
   };
 }
 
@@ -171,6 +189,9 @@ function reduce(state: WorkspaceState, event: EventEnvelope): WorkspaceState {
         pendings: Object.fromEntries(
           Object.entries(state.pendings).filter(([id]) => id !== projectId),
         ),
+        terminals: terminalsWithout(state.terminals, projectId),
+        heavyWork: without(state.heavyWork, (work) => work.projectId === projectId),
+        costs: withoutKey(state.costs, projectId),
       };
     }
     case 'pendings.changed': {
@@ -193,11 +214,9 @@ function reduce(state: WorkspaceState, event: EventEnvelope): WorkspaceState {
     case 'waiting.restored':
       return { ...state, dismissed: withoutKeys(state.dismissed, [event.payload.key]) };
     case 'request.created': {
-      const { request } = event.payload;
-      return {
-        ...state,
-        requests: { ...state.requests, [request.id]: { ...request, state: 'queued' } },
-      };
+      const { request, inLine } = event.payload;
+      const view: RequestView = { ...request, state: 'queued', ...(inLine ? { inLine } : {}) };
+      return { ...state, requests: { ...state.requests, [request.id]: view } };
     }
     case 'request.state_changed': {
       const request = state.requests[event.payload.requestId];
@@ -210,6 +229,7 @@ function reduce(state: WorkspaceState, event: EventEnvelope): WorkspaceState {
     case 'session.started': {
       const { sessionId, projectId, title, main, startedAt, claudeSessionId, forkOnResume } =
         event.payload;
+      const { directory } = event.payload;
       const session: SessionSummary = {
         id: sessionId,
         projectId,
@@ -230,6 +250,7 @@ function reduce(state: WorkspaceState, event: EventEnvelope): WorkspaceState {
         rateLimit: null,
         accountId: null,
         forkOnResume: forkOnResume === true,
+        directory: directory ?? null,
         profile: null,
         chosenModel: null,
         chosenEffort: null,
@@ -333,8 +354,31 @@ function reduce(state: WorkspaceState, event: EventEnvelope): WorkspaceState {
     case 'turn.finished': {
       const session = state.sessions[event.payload.sessionId];
       if (!session) return state;
-      return patchSession(state, event, { costUsd: session.costUsd + event.payload.costUsd });
+      return {
+        ...patchSession(state, event, { costUsd: session.costUsd + event.payload.costUsd }),
+        costs: withCost(state.costs, session.projectId, event.at, event.payload.costUsd),
+      };
     }
+    case 'heavy.queued':
+      return {
+        ...state,
+        heavyWork: withHeavyWork(state.heavyWork, event.payload, 'waiting', event.at),
+      };
+    case 'heavy.started':
+      return {
+        ...state,
+        heavyWork: withHeavyWork(state.heavyWork, event.payload, 'running', event.at),
+      };
+    case 'heavy.finished':
+      return { ...state, heavyWork: withoutKey(state.heavyWork, event.payload.toolUseId) };
+    case 'terminal.session_seen': {
+      const { session } = event.payload;
+      return state.projects[session.projectId]
+        ? { ...state, terminals: { ...state.terminals, [session.id]: session } }
+        : state;
+    }
+    case 'terminal.session_closed':
+      return { ...state, terminals: withoutKey(state.terminals, event.payload.terminalId) };
     case 'usage.rate_limited': {
       const limitType = event.payload.limitType ?? UNKNOWN_LIMIT;
       const accountId =
@@ -572,11 +616,24 @@ export function waitingSignature(state: WorkspaceState, key: string): string | n
 export function waitingCount(
   state: Pick<
     WorkspaceState,
-    'attention' | 'pendings' | 'projects' | 'sessions' | 'accounts' | 'accountOrder' | 'dismissed'
+    | 'attention'
+    | 'pendings'
+    | 'projects'
+    | 'sessions'
+    | 'accounts'
+    | 'accountOrder'
+    | 'dismissed'
+    | 'terminals'
   >,
 ): number {
+  const fromTerminals = Object.values(state.terminals).filter(
+    (terminal) => terminal.waiting !== null,
+  ).length;
   return (
-    Object.keys(state.attention).length + pendingsInOrder(state).length + panelWaiting(state).length
+    Object.keys(state.attention).length +
+    pendingsInOrder(state).length +
+    fromTerminals +
+    panelWaiting(state).length
   );
 }
 

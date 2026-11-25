@@ -14,6 +14,7 @@ import { createSetupCheck, setupCheckOptions } from './setup-check.ts';
 import { createTestBench, type TestBench } from './testing.ts';
 import { createWorkProject, FIXTURE_TOKEN, type WorkProject } from './work-fixtures.ts';
 import { createWorkReader, workReaderOptions } from './work.ts';
+import { createFleetServices } from './fleet/fleet-services.ts';
 
 const TOKEN = 'a-token-that-is-long-enough-for-the-test-0123456789';
 const HOST = `127.0.0.1:${String(DEFAULT_PORT)}`;
@@ -68,6 +69,12 @@ async function startService(): Promise<Service> {
     work,
     pendings: createPendingWatcher({ manager, work, loops, now: () => new Date() }),
     setup: createSetupCheck(setupCheckOptions(config, () => new Date())),
+    fleet: createFleetServices({
+      config,
+      manager,
+      runtime: bench.fake.runtime,
+      now: () => new Date(),
+    }),
   });
   server = started;
   const { id } = manager.registerProject(project.path, 'Shop');

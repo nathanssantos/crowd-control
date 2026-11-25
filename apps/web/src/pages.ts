@@ -23,6 +23,30 @@ export const setupPage = lazyPage(() =>
   import('./features/setup/SetupPage.tsx').then((module) => () => createElement(module.SetupPage)),
 );
 
+export const terminalPage = lazyPage(() =>
+  import('./features/terminals/TerminalPage.tsx').then(
+    (module) => () => createElement(module.TerminalPage),
+  ),
+);
+
+export const observationPage = lazyPage(() =>
+  import('./features/observation/ObservationPage.tsx').then(
+    (module) => () => createElement(module.ObservationPage),
+  ),
+);
+
+export const worktreesPage = lazyPage(() =>
+  import('./features/worktrees/WorktreesPage.tsx').then(
+    (module) => () => createElement(module.WorktreesPage),
+  ),
+);
+
+export const machinePage = lazyPage(() =>
+  import('./features/machine/MachinePage.tsx').then(
+    (module) => () => createElement(module.MachinePage),
+  ),
+);
+
 export const planningPage = lazyPage(() =>
   import('./features/planning/PlanningPage.tsx').then(
     (module) => () => createElement(module.PlanningPage),

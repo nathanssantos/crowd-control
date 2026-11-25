@@ -424,11 +424,14 @@ export function demoSetup(now: number): SetupResponse {
     available: true,
     report: {
       checkedAt: new Date(now).toISOString(),
-      missingRequired: ['java 21'],
+      missingRequired: ['gh', 'java 21'],
       missingOptional: ['docker'],
       missingKeys: ['BOARD_API_TOKEN'],
       presentKeys: ['GITHUB_TOKEN', 'DEV_USER_ADMIN'],
+      commands: { gh: 'gh auth login' },
+      codeHostLogin: 'dev-loja',
       fixes: {
+        gh: 'gh auth login',
         'java 21': 'Instale o JDK 21 e aponte o JAVA_HOME para ele.',
         docker: 'Abra o Docker Desktop.',
       },

@@ -1,4 +1,5 @@
 import {
+  getSessionInfo,
   getSessionMessages,
   listSessions,
   type SDKMessage,
@@ -28,6 +29,15 @@ export async function listConversations(directory: string): Promise<Conversation
       gitBranch: session.gitBranch ?? null,
       sizeBytes: session.fileSize ?? null,
     }));
+}
+
+export async function conversationTitle(
+  directory: string,
+  claudeSessionId: string,
+): Promise<string | null> {
+  const session = await getSessionInfo(claudeSessionId, { dir: directory });
+  if (!session) return null;
+  return clip(session.customTitle ?? (session.summary || session.firstPrompt || '')) || null;
 }
 
 export async function readHistory(request: HistoryRequest): Promise<DomainEvent[]> {

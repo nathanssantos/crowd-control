@@ -1,4 +1,9 @@
-import { emptyWorkspace, type Timing, type Timings } from '@crowd-control/core';
+import {
+  emptyWorkspace,
+  type RequestEstimate,
+  type Timing,
+  type Timings,
+} from '@crowd-control/core';
 import type { DomainEvent } from '@crowd-control/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -11,8 +16,10 @@ import { fakeClient } from '../../testing/fakeClient.ts';
 import { envelopes, FIXTURE_TIME, shopStarted } from '../../testing/fixtures.ts';
 import { renderWithPanel } from '../../testing/renderWithPanel.tsx';
 import { restoreViewport, stubViewportNarrowerThan } from '../../testing/viewport.ts';
+import { SessionHeader } from '../session/SessionHeader.tsx';
 import { SessionPage } from '../session/SessionPage.tsx';
 import { SessionPanel } from '../session/SessionPanel.tsx';
+import { AgentEstimate } from './AgentEstimate.tsx';
 import { MeasuredTimes } from './MeasuredTimes.tsx';
 import { RunForecast } from './RunForecast.tsx';
 import { StageForecast } from './StageForecast.tsx';
@@ -156,6 +163,70 @@ describe('forecast of what the session has running', () => {
     expect(renderStage(REVIEW)).toBeEmptyDOMElement();
     expect(renderStage(REVIEW, agentSpawned('ag1', 't1'), agentEnded('ag1'))).toBeEmptyDOMElement();
     expect(renderStage({}, agentSpawned('ag1', 't1'))).toBeEmptyDOMElement();
+  });
+});
+
+describe('what the agent said about the whole request', () => {
+  function renderEstimate(estimate: RequestEstimate | null) {
+    const { container } = renderWithPanel(<AgentEstimate estimate={estimate} />);
+    return container;
+  }
+
+  const SAID: RequestEstimate = {
+    minutes: 20,
+    note: 'Gate and review.',
+    saidAt: STARTED_AT,
+    endsAt: new Date(minutesAfterTheStart(20)).toISOString(),
+  };
+
+  it('says when it should end, with the note in the tooltip', async () => {
+    const container = renderEstimate(SAID);
+    expect(container).toHaveTextContent(`Previsão do agente: ${clockAfter(20)}`);
+    await userEvent
+      .setup({ advanceTimers: vi.advanceTimersByTime })
+      .hover(screen.getByText(/^Previsão do agente/));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Gate and review.');
+  });
+
+  it('past it, it says so with the time it had said', () => {
+    vi.setSystemTime(minutesAfterTheStart(21));
+    expect(renderEstimate(SAID)).toHaveTextContent(
+      `passou da previsão do agente (${clockAfter(20)})`,
+    );
+  });
+
+  it('without a note there is no tooltip, and without an estimate nothing', () => {
+    expect(renderEstimate({ ...SAID, note: '' })).toHaveTextContent(
+      /^Previsão do agente: \d{2}:\d{2}$/,
+    );
+    expect(renderEstimate(null)).toBeEmptyDOMElement();
+  });
+
+  it('comes before the forecast of the stage in the header of the session', () => {
+    const history = envelopes([
+      ...shopStarted,
+      { type: 'session.state_changed', payload: { sessionId: 's1', state: 'working' } },
+      { type: 'session.estimated', payload: { sessionId: 's1', minutes: 20, note: '' } },
+    ]);
+    const store = createPanelStore();
+    store.getState().seedWorkspace(emptyWorkspace());
+    for (const event of history) store.getState().applyEvent(event);
+    const session = store.getState().workspace.sessions.s1;
+    if (!session) throw new Error('fixture without the session');
+    renderWithPanel(
+      <TimingsContext value={REVIEW}>
+        <SessionHeader
+          session={session}
+          transcript={transcriptOf([agentSpawned('ag1', 't1')])}
+          flowLine="0 de 1 concluído"
+          onOpenFlow={vi.fn()}
+        />
+      </TimingsContext>,
+      { store },
+    );
+    expect(screen.getByText(/^Previsão do agente/).parentElement).toHaveTextContent(
+      /Previsão do agente: .*Previsão desta etapa: /,
+    );
   });
 });
 

@@ -49,6 +49,8 @@ export type TranscriptItem =
       output: string;
       truncated: boolean;
       finishedAt: string | null;
+      heldInLine?: boolean;
+      ranSince?: string;
     }
   | { kind: 'deliverable'; id: string; at: string; deliverable: Deliverable; isUpdate: boolean }
   | { kind: 'loop_finished'; id: string; at: string; loop: FinishedLoop }
@@ -224,6 +226,10 @@ function reduce(state: TranscriptState, event: EventEnvelope): TranscriptState {
     }
     case 'tool.finished':
       return withFinishedTool(state, event);
+    case 'heavy.queued':
+      return withTool(state, event.payload.toolUseId, { heldInLine: true });
+    case 'heavy.started':
+      return withTool(state, event.payload.toolUseId, { heldInLine: false, ranSince: event.at });
     case 'agent.spawned': {
       const {
         sessionId: _sessionId,
@@ -393,6 +399,19 @@ function reduce(state: TranscriptState, event: EventEnvelope): TranscriptState {
     default:
       return state;
   }
+}
+
+function withTool(
+  state: TranscriptState,
+  toolUseId: string,
+  patch: { heldInLine: boolean; ranSince?: string },
+): TranscriptState {
+  const index = state.toolIndex[toolUseId];
+  const item = index === undefined ? undefined : state.items[index];
+  if (index === undefined || item?.kind !== 'tool') return state;
+  const items = state.items.slice();
+  items[index] = { ...item, ...patch };
+  return { ...state, items };
 }
 
 function withFinishedTool(

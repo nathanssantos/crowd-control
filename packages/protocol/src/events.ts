@@ -1,11 +1,13 @@
 import { z } from 'zod';
 import { accountSchema, accountSwitchReasonSchema } from './accounts.ts';
+import { heavyWorkSchema, terminalSessionSchema } from './fleet.ts';
 import { cardMovedSchema } from './board.ts';
 import { finishedLoopSchema } from './flow.ts';
 import { hoursLoggedEventSchema } from './hours.ts';
 import { estimatePlanItemBodySchema, orderPlanDayBodySchema } from './plan.ts';
 import { triageFinishedSchema } from './triage.ts';
 import { pendingSchema } from './work.ts';
+import { terminalEndSchema, terminalPurposeSchema } from './terminal.ts';
 import {
   agentStatusSchema,
   agentTypeSchema,
@@ -19,6 +21,7 @@ import {
   noticeLevelSchema,
   permissionModeSchema,
   projectSchema,
+  requestInLineSchema,
   requestSchema,
   requestStateSchema,
   sessionProfileSchema,
@@ -27,6 +30,7 @@ import {
 } from './model.ts';
 
 export const WORKSPACE_STREAM = 'workspace';
+export const TERMINALS_STREAM = 'terminals';
 export const INTERRUPTED_OUTCOME = 'interrupted';
 export const USAGE_LIMIT_OUTCOME = 'usage_limit';
 
@@ -53,7 +57,25 @@ export const eventPayloadSchemas = {
   'hours.logged': hoursLoggedEventSchema,
   'triage.finished': triageFinishedSchema,
 
-  'request.created': z.object({ request: requestSchema }),
+  'terminal.opened': z.object({
+    terminalId: z.string(),
+    purpose: terminalPurposeSchema,
+    command: z.string(),
+    directory: z.string(),
+  }),
+  'terminal.closed': z.object({
+    terminalId: z.string(),
+    end: terminalEndSchema,
+    exitCode: z.number().nullable(),
+  }),
+  'setup.saved': z.object({
+    projectId: z.string(),
+    what: z.enum(['key', 'identity', 'note']),
+    name: z.string(),
+    file: z.string(),
+  }),
+
+  'request.created': z.object({ request: requestSchema, inLine: requestInLineSchema.optional() }),
   'request.state_changed': z.object({ requestId: z.string(), state: requestStateSchema }),
 
   'session.started': z.object({
@@ -64,6 +86,7 @@ export const eventPayloadSchemas = {
     startedAt: z.string(),
     claudeSessionId: z.string().nullable().optional(),
     forkOnResume: z.boolean().optional(),
+    directory: z.string().optional(),
   }),
   'session.initialized': z.object({
     ...sessionScoped,
@@ -198,6 +221,13 @@ export const eventPayloadSchemas = {
     processEnded: z.boolean().optional(),
   }),
   'session.reopened': z.object({ ...sessionScoped }),
+
+  'heavy.queued': heavyWorkSchema,
+  'heavy.started': heavyWorkSchema,
+  'heavy.finished': z.object({ ...sessionScoped, toolUseId: z.string() }),
+
+  'terminal.session_seen': z.object({ session: terminalSessionSchema }),
+  'terminal.session_closed': z.object({ terminalId: z.string() }),
 
   'attention.raised': z.object({ item: attentionItemSchema }),
   'attention.resolved': z.object({

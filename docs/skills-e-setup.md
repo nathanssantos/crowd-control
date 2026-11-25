@@ -30,6 +30,7 @@ Várias skills têm scripts que respondem em JSON. Eles são a porta de dados do
 | `workflow-loop/ledger.py <escopo> state` | O estado de um loop: itens com raia e dependências, modo, veredito, perguntas |
 | `queue/deliveries.py measure` | As entregas em voo e o que falta em cada uma |
 | `log-time/log_time.py entries` | As horas já lançadas num card |
+| `queue/prune_worktrees.py [--apply]` | As worktrees que já podem sair, e por quê; com `--apply`, remove |
 
 ## O que já está ligado (25/11/2026)
 
@@ -39,6 +40,9 @@ Várias skills têm scripts que respondem em JSON. Eles são a porta de dados do
 | As tarefas, o quadro e as revisões abertas | `queue/collect.py tasks code` | `POST …/work/refresh` |
 | Os loops e o grafo de cada um | O `ledger.py` do loop, pela ponte da ADR-0017 | `GET …/loops` |
 | O diagnóstico de configuração | `setup-project/doctor.py --json` | `POST …/setup-check` |
+| As chaves, a identidade e as fontes do projeto | O `doctor.py` e o `config.py` da skill, pela ponte `apps/daemon/bridge/setup_project.py` | `GET …/setup` |
+| As notas pessoais que contradizem o time | `setup-project/conflicts.py --json` | `GET …/setup` |
+| As conexões, uma leitura real por fonte | `queue/collect.py`, com as fontes que o projeto declara | `POST …/connections/check` |
 | Pausar, retomar e trocar o modo de um loop | `pause`, `resume` e `set_mode` do `ledger.py`, pela mesma ponte (ADR-0021) | `POST …/loops/:scope/pause` |
 | Um card inteiro, e para onde ele pode ir | O provedor da skill de fila, pela ponte da ADR-0020 | `GET …/work/items/:key` |
 | Mover um card | `move_to` ou `claim` do provedor, com confirmação (ADR-0020) | `POST …/work/items/:key/move` |
@@ -76,6 +80,20 @@ sozinho. O formato e as regras estão em [`tarefas.md`](tarefas.md).
 O arquivo é opcional e só descreve botões. A skill continua sendo a única dona do comportamento. Botão no projeto,
 formulário antes do pedido e filtro por estado ainda não existem.
 
+O mesmo arquivo declara os comandos pesados do projeto, para a fila da máquina (ADR-0023):
+
+```json
+{
+  "heavyWork": [
+    { "label": "Portão da tela", "command": "yarn ci" },
+    { "label": "Smoke", "command": "yarn e2e", "resources": ["porta-8099", "porta-5433"] }
+  ]
+}
+```
+
+- `command` é o começo do comando. `*` aceita qualquer texto.
+- `resources` são os nomes do que o comando usa sozinho. Sem a lista, ele usa a máquina inteira.
+
 Mapa inicial, para o ciclo que existe hoje:
 
 | Skill | Onde aparece |
@@ -107,38 +125,50 @@ retoma o loop numa sessão nova.
 
 ## Setup pela tela
 
-São dois assistentes. Os dois podem ser reabertos a qualquer hora, e cada passo pode rodar de novo sem estrago.
+São dois assistentes. Os dois podem ser reabertos a qualquer hora, e cada passo pode rodar de novo sem estrago. Os
+dois têm uma aba de terminal, para o que exige digitar num prompt ([ADR-0024](decisions/adr-0024-terminal-embutido.md)).
 
-### Assistente da máquina (primeira execução)
+### Assistente da máquina
+
+Fica em `/setup`, pelo botão "Configuração da máquina" das configurações.
 
 | Passo | O que faz |
 |---|---|
-| 1. Claude Code | Confere se está instalado, a versão e qual autenticação está ativa |
-| 2. Projetos | A pessoa aponta as pastas. O assistente reconhece as que têm `.claude/projeto.json` |
-| 3. Conexões | Liga as fontes que não dependem de projeto, como o Microsoft Teams |
-| 4. Observação | Mostra os hooks que serão gravados em `~/.claude/settings.json` e pede o sim antes de gravar |
-| 5. Notificações | Pede a permissão do navegador e testa uma notificação |
+| 1. Claude Code | Diz se o `claude` está instalado e a versão. Lista as contas, quem entrou em cada uma, e abre o login de uma conta no terminal do painel |
+| 2. Projetos | Mostra a pasta dos projetos, que pode ser trocada. Lista as subpastas com `.claude/projeto.json` e adiciona cada uma com um clique |
+| 3. Avisos | Liga os avisos e manda um aviso de teste |
+| 4. Python das skills | Mostra o Python que roda as skills e os outros achados na máquina. A pessoa escolhe um da lista, e ele passa a valer sem reiniciar |
+
+Ficam para a fase 4: as conexões que não dependem de projeto e a instalação dos hooks de observação.
 
 ### Assistente do projeto
 
-Faz na tela o que a skill de setup faz no terminal, passo por passo. Os passos são o fluxo declarado da própria skill
-(`docs/fluxos.md`), desenhado como formulário:
+Fica em `/projects/<id>/setup`, pelo menu do projeto. Faz na tela o que a skill de setup faz no terminal, passo por
+passo. Os passos seguem o `SKILL.md` da skill; quando ela declarar o próprio fluxo (`flow.json`), a tela passa a
+lê-lo. O estado de cada passo é uma regra do núcleo (`packages/core/src/setup.ts`), e o primeiro que falta abre
+sozinho.
 
 | Passo da skill | Na tela | Quem executa |
 |---|---|---|
-| Diagnóstico | Lista de conferência, com o que está certo e o que falta | O serviço local roda `doctor.py --json` |
-| Ferramentas | Cada item que falta, com as opções e a recomendada primeiro | O serviço local roda o conserto escolhido. Login interativo abre o terminal embutido |
-| Chaves | Um campo de senha por chave, com o texto de onde obter | O serviço local grava no arquivo de ambiente. O valor nunca chega ao agente |
-| Identidade | Formulário já preenchido com a conta e os e-mails encontrados | O serviço local mescla em `projeto.local.json` |
-| Notas pessoais | Cada linha em conflito, a regra do time ao lado, e as opções: remover, manter, mover | O serviço local aplica só o que foi escolhido |
-| Prova | Uma varredura real por fonte, com o resultado de cada uma | O serviço local roda `collect.py` |
-| Próximo passo | As opções do que fazer agora | — |
+| Ferramentas | Cada item que falta, obrigatório e opcional, com o conserto que a skill deu. Quando o conserto é um comando de setup, ele aparece com o botão "Abrir no terminal" | O serviço local roda `doctor.py --json` e monta o comando |
+| Chaves | Um campo mascarado por chave, com o texto de onde obter e o "Usar o padrão do ambiente local" quando o projeto tem um | O serviço local grava no arquivo de ambiente, com 0600 ([ADR-0025](decisions/adr-0025-segredo-e-escritas-do-setup.md)) |
+| Quem é você | O usuário no host de código e os e-mails, já preenchidos com o que a máquina sabe | O serviço local mescla em `projeto.local.json` |
+| Notas pessoais | Cada linha em conflito, a regra do time ao lado. Remover ou mover para `.claude/notas/pessoal.md`; manter é não fazer nada | O serviço local aplica só o que foi escolhido, no arquivo do projeto. O arquivo global é só mostrado |
+| Prova | Uma leitura real por fonte, com o resultado de cada uma | O serviço local roda `collect.py` |
+| Próximo passo | Fazer um pedido, ver as tarefas ou resolver com o agente | — |
+
+A aba **Conexões** mostra a última prova e roda outra. Cada fonte diz se respondeu, falhou ou não está configurada.
+Uma chave que falta, ou que a fonte recusou, leva ao campo dela. Um certificado que o Python recusou leva à escolha
+do Python, na configuração da máquina.
 
 Duas regras da skill valem igual na tela:
 
 - **Segredo nunca aparece.** Depois de gravar, a tela mostra só o nome da chave e "gravada".
 - **Antes de gravar uma chave, conferir que o arquivo de ambiente está fora do git.** Se não estiver, o assistente
-  para.
+  para, e diz por quê antes de a pessoa digitar.
+
+O `doctor.py` sai com código 1 quando falta algo. O serviço lê a resposta assim mesmo: é a máquina que precisa do
+assistente.
 
 Para o que não cabe em formulário, o assistente tem o botão "Resolver com o agente". Ele abre uma sessão com a skill
 de setup, e as perguntas dela aparecem como cartões. Assim o assistente nunca fica atrás da skill.
@@ -155,7 +185,8 @@ São pequenas e não quebram quem usa as skills no terminal. Cada uma entra como
 
 1. Um campo `schema_version` em toda saída JSON, para o Crowd Control saber o que está lendo.
 2. Um JSON Schema do `projeto.json`, versionado junto das skills.
-3. No `doctor.py --json`, a tabela inteira, linha por linha, e não só o que falta.
+3. No `doctor.py --json`, a tabela inteira, linha por linha, e não só o que falta. Hoje a tela mostra só o que falta,
+   e a ponte do setup lê as chaves pelo `env_keys` do script.
 4. Saída JSON nos scripts que hoje só escrevem texto para pessoas.
 5. O fluxo do loop em JSON (`ledger.py <escopo> flow --json`): itens, raias, dependências, perguntas e o que pode
    começar agora.

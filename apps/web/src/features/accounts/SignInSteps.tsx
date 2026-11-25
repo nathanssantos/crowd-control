@@ -1,6 +1,8 @@
-import { Button, CheckIcon } from '@crowd-control/ui';
+import { Button, CheckIcon, TextLink } from '@crowd-control/ui';
 import { useEffect, useId, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { messages } from '../../messages.ts';
+import { MACHINE_PATH } from '../setup/setupPath.ts';
 
 const words = messages.accounts;
 
@@ -10,9 +12,10 @@ export interface SignInStepsProps {
   label: string;
   command: string;
   takesFocus?: boolean;
+  onLeave: () => void;
 }
 
-export function SignInSteps({ label, command, takesFocus = false }: SignInStepsProps) {
+export function SignInSteps({ label, command, takesFocus = false, onLeave }: SignInStepsProps) {
   const headingId = useId();
   const region = useRef<HTMLElement>(null);
 
@@ -69,6 +72,11 @@ export function SignInSteps({ label, command, takesFocus = false }: SignInStepsP
         <li>{words.stepSignIn(label)}</li>
         <li>{words.stepCheck(label)}</li>
       </ol>
+      <TextLink asChild className="self-start text-dense max-shell:min-h-11">
+        <Link to={MACHINE_PATH} onClick={onLeave}>
+          {words.signInHere}
+        </Link>
+      </TextLink>
       <p className="text-xs text-ink-muted">{words.noSecrets}</p>
       <p className="text-xs text-ink-muted">{words.mcpAgain}</p>
     </section>

@@ -60,7 +60,9 @@ export const setEngineBodySchema = z.union([
 ]);
 export type SetEngineBody = z.infer<typeof setEngineBodySchema>;
 
-export const settingsBodySchema = workspaceSettingsSchema.partial();
+export const settingsBodySchema = workspaceSettingsSchema
+  .omit({ skillsPython: true, projectsFolder: true })
+  .partial();
 export type SettingsBody = z.infer<typeof settingsBodySchema>;
 
 export const conversationListSchema = z.object({ conversations: z.array(conversationSchema) });

@@ -2,6 +2,7 @@ import type { Connector } from '@crowd-control/connector-kit';
 import { SESSION_COOKIE } from '@crowd-control/protocol';
 import type { FastifyInstance } from 'fastify';
 import { type DaemonConfig, DEFAULT_PORT } from './config.ts';
+import { createFleetServices } from './fleet/fleet-services.ts';
 import { buildServer } from './http.ts';
 import { createLoopReader, loopReaderOptions } from './loops.ts';
 import { createPendingWatcher } from './pending-watcher.ts';
@@ -73,6 +74,12 @@ export async function startPlanningService(
     work,
     pendings: createPendingWatcher({ manager, work, loops, now: () => new Date() }),
     setup: createSetupCheck(setupCheckOptions(config, () => new Date())),
+    fleet: createFleetServices({
+      config,
+      manager,
+      runtime: bench.fake.runtime,
+      now: () => new Date(),
+    }),
     planning: {
       now: SERVICE_NOW,
       runtime: bench.fake.runtime,

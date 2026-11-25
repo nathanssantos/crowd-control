@@ -1,4 +1,4 @@
-import { attentionInOrder, waitingCount } from '@crowd-control/core';
+import { attentionInOrder, waitingCount, waitingTerminals } from '@crowd-control/core';
 import type { AttentionItem } from '@crowd-control/protocol';
 import { CheckIcon, cx, FOCUS_RING, Popover, PulseDot } from '@crowd-control/ui';
 import { useMemo, useState } from 'react';
@@ -90,7 +90,7 @@ export function AttentionInbox() {
   const waiting = waitingCount(workspace);
   const sources = useSourceCheck();
   const [open, setOpen] = useState(false);
-  const agentsAsk = items.length > 0;
+  const agentsAsk = items.length > 0 || waitingTerminals(workspace).length > 0;
   const close = () => {
     setOpen(false);
   };
@@ -130,9 +130,10 @@ export function AttentionInbox() {
       }
     >
       <div className="flex flex-col gap-3">
-        {agentsAsk ? <InboxRows items={items} onFollow={close} /> : null}
+        {items.length > 0 ? <InboxRows items={items} onFollow={close} /> : null}
         <WaitingList
           checking={sources.checking}
+          iconActions
           onCheckAgain={(projectId) => {
             sources.check([projectId]);
           }}

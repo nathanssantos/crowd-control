@@ -2,6 +2,7 @@ import {
   applyToWorkspace,
   emptyWorkspace,
   loopStatus,
+  waitingSignature,
   type WorkspaceState,
 } from '@crowd-control/core';
 import {
@@ -16,12 +17,14 @@ import {
   type MoveCardBody,
   type MoveCheck,
   type WorkSnapshot,
+  type WorkspaceSettings,
   type AttentionResolution,
   attentionResolutionSchema,
   createRequestBodySchema,
   type DomainEvent,
   type EventEnvelope,
   INTERRUPTED_OUTCOME,
+  type Pending,
   PROTOCOL_VERSION,
   sessionStream,
   WORKSPACE_STREAM,
@@ -31,6 +34,7 @@ import { ApiError } from '../api/errors.ts';
 import { folderNameOf } from '../features/projects/breadcrumb.ts';
 import { profileMatching } from '../lib/engine.ts';
 import { demoDirectoryListing } from './demoDirectories.ts';
+import { createDemoFleet, demoFleetPrelude } from './demoFleet.ts';
 import { createDemoPlanning } from './demoPlanning.ts';
 import {
   DEMO_CLAUDE_CODE_VERSION,
@@ -59,6 +63,7 @@ import {
   demoWork,
   demoWorkItem,
 } from './demoSources.ts';
+import { createDemoSetup } from './demoSetup.ts';
 import { placeholderScreenshot } from './placeholderPng.ts';
 
 const DEFAULT_PACE_MS = 450;
@@ -256,6 +261,17 @@ export function createDemoClient({ paceMs = DEFAULT_PACE_MS }: DemoOptions = {})
     for (const check of [...resolutionWaiters]) check();
   }
 
+  function findPendings(projectId: string): Pending[] {
+    const concluded = (pending: Pending) =>
+      pending.kind === 'loop_paused' && loopChanges.get(pending.reference)?.status === 'done';
+    const pendings =
+      projectId === LOJA_PROJECT_ID
+        ? demoPendings(projectId).filter((pending) => !concluded(pending))
+        : [];
+    record({ type: 'pendings.changed', payload: { projectId, pendings } });
+    return pendings;
+  }
+
   async function play(steps: DemoStep[]): Promise<void> {
     for (const step of steps) {
       if (step.kind === 'wait') await allResolved(step.attentionIds);
@@ -320,7 +336,26 @@ export function createDemoClient({ paceMs = DEFAULT_PACE_MS }: DemoOptions = {})
     record({ type: 'request.state_changed', payload: { requestId, state: 'done' } });
   }
 
+  function saveSettings(patch: Partial<WorkspaceSettings>): WorkspaceSettings {
+    const settings = { ...DEFAULT_WORKSPACE_SETTINGS, ...workspace().settings, ...patch };
+    record({ type: 'workspace.settings_changed', payload: { settings } });
+    return settings;
+  }
+
+  const setup = createDemoSetup({
+    sleep: (steps) => sleep(paceMs * steps),
+    latency: () => sleep(LATENCY_MS),
+    nextId,
+    saveSettings,
+    settings: () => workspace().settings,
+    loginCommandOf: (accountId) => {
+      const account = workspace().accounts[accountId];
+      return account ? loginCommandOf(account) : 'claude';
+    },
+  });
+
   demoPrelude(startedAt).forEach(record);
+  demoFleetPrelude(Date.now()).forEach(record);
   void play(demoScript(startedAt, screenshot.size));
 
   const planning = createDemoPlanning({
@@ -333,6 +368,8 @@ export function createDemoClient({ paceMs = DEFAULT_PACE_MS }: DemoOptions = {})
   });
 
   return {
+    fleet: createDemoFleet({ record, workspace, nextId, wait: () => sleep(LATENCY_MS) }),
+    ...setup,
     ...planning,
     info: async () => {
       await sleep(LATENCY_MS);
@@ -507,7 +544,9 @@ export function createDemoClient({ paceMs = DEFAULT_PACE_MS }: DemoOptions = {})
     },
     setLoopStatus: async (projectId, scope, status) => {
       await sleep(LATENCY_MS);
-      return changeLoop(projectId, scope, { status, running: false });
+      const changed = changeLoop(projectId, scope, { status, running: false });
+      if (workspace().pendings[projectId] !== undefined) findPendings(projectId);
+      return changed;
     },
     pauseLoop: async (projectId, scope, question) => {
       await sleep(LATENCY_MS);
@@ -603,15 +642,24 @@ export function createDemoClient({ paceMs = DEFAULT_PACE_MS }: DemoOptions = {})
     },
     checkPendings: async (projectId) => {
       await sleep(paceMs * COLLECT_STEPS);
-      const pendings = projectId === LOJA_PROJECT_ID ? demoPendings(projectId) : [];
-      record({ type: 'pendings.changed', payload: { projectId, pendings } });
-      return pendings;
+      return findPendings(projectId);
+    },
+    dismissWaiting: async (key) => {
+      await sleep(LATENCY_MS);
+      const signature = waitingSignature(workspace(), key);
+      if (signature === null) {
+        throw new ApiError(NOT_FOUND, 'not_found', 'Pendência não encontrada.');
+      }
+      record({ type: 'waiting.dismissed', payload: { key, signature } });
+    },
+    restoreWaiting: async (key) => {
+      await sleep(LATENCY_MS);
+      record({ type: 'waiting.restored', payload: { key } });
     },
     updateSettings: async (body) => {
       await sleep(LATENCY_MS);
       const state = workspace();
-      const settings = { ...DEFAULT_WORKSPACE_SETTINGS, ...state.settings, ...body };
-      record({ type: 'workspace.settings_changed', payload: { settings } });
+      const settings = saveSettings(body);
       if (body.defaultPermissionMode !== undefined) {
         for (const sessionId of Object.keys(state.sessions)) {
           record({

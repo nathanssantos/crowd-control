@@ -1,5 +1,5 @@
 import { Button, Dialog } from '@crowd-control/ui';
-import { useRef } from 'react';
+import { type ReactNode, useRef } from 'react';
 import { FailureNotice } from '../../components/FailureNotice.tsx';
 import { messages } from '../../messages.ts';
 import { useLoopActions } from './useLoopActions.ts';
@@ -10,7 +10,9 @@ export interface ConcludeLoopDialogProps {
   title: string;
   openItems: number;
   running: boolean;
+  unknown?: boolean;
   onClose: () => void;
+  children?: ReactNode;
 }
 
 export function ConcludeLoopDialog({
@@ -19,7 +21,9 @@ export function ConcludeLoopDialog({
   title,
   openItems,
   running,
+  unknown = false,
   onClose,
+  children,
 }: ConcludeLoopDialogProps) {
   const actions = useLoopActions(projectId, scope);
   const cancel = useRef<HTMLButtonElement>(null);
@@ -45,7 +49,7 @@ export function ConcludeLoopDialog({
           </Button>
           <Button
             variant="primary"
-            disabled={concluding || running}
+            disabled={concluding || running || unknown}
             onClick={() => {
               actions.setStatus('done', onClose);
             }}
@@ -56,6 +60,7 @@ export function ConcludeLoopDialog({
       }
     >
       <div className="flex flex-col gap-3">
+        {children}
         {openItems > 0 ? (
           <p className="text-sm text-ink-muted">{messages.loops.concludeOpenItems(openItems)}</p>
         ) : null}

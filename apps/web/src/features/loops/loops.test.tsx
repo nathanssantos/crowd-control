@@ -136,8 +136,11 @@ describe('loops of a project', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Loops de Shop' }),
     ).toBeInTheDocument();
-    const link = await screen.findByRole('link', { name: /epic-9 — Supplier form/ });
+    const link = await screen.findByRole('link', { name: /epic-9.*Supplier form/ });
     expect(screen.getAllByRole('link')).toHaveLength(1);
+    expect(within(link).getByText('epic-9')).toHaveClass('font-mono');
+    expect(within(link).getByText('Supplier form')).toBeVisible();
+    expect(link).not.toHaveTextContent('—');
     expect(link).toHaveAttribute('href', '/projects/p1/loops/epic-9');
     expect(link).toHaveTextContent('Rodando');
     expect(link).toHaveTextContent('modo performance');
@@ -239,7 +242,7 @@ describe('loops of a project', () => {
     expect(report).toHaveAttribute('href', 'https://example.test/reports/epic-9');
     expect(report).toHaveAttribute('target', '_blank');
     expect(report).toHaveAttribute('rel', 'noopener noreferrer');
-    const loop = screen.getByRole('link', { name: /epic-9 — Supplier form/ });
+    const loop = screen.getByRole('link', { name: /epic-9.*Supplier form/ });
     expect(loop.contains(report)).toBe(false);
   });
 
@@ -380,11 +383,18 @@ describe('closing a loop from the list', () => {
 });
 
 describe('one loop', () => {
+  it('a loop whose title is only its key shows the key once, as the title', async () => {
+    renderLoop({ loop: () => Promise.resolve(ledger({ title: 'epic-9' })) });
+    expect(await screen.findByRole('heading', { level: 1, name: 'epic-9' })).toBeVisible();
+    expect(screen.getAllByText('epic-9')).toHaveLength(1);
+  });
+
   it('opens with its title, state, mode, limits and last beat', async () => {
     renderLoop({ loop: () => Promise.resolve(ledger()) });
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'epic-9 — Supplier form' }),
+      await screen.findByRole('heading', { level: 1, name: 'Supplier form' }),
     ).toBeInTheDocument();
+    expect(screen.getByText('epic-9')).toHaveClass('font-mono');
     expect(screen.getByText('Pausado · espera você')).toBeVisible();
     expect(screen.getByText('modo performance')).toBeVisible();
     expect(screen.getByText('até 5 em desenvolvimento, 1 por frente, 5 revisores')).toBeVisible();
@@ -631,7 +641,9 @@ describe('one loop', () => {
     const { user } = renderLoop({ loop });
     expect(await screen.findByText('The ledger script failed.')).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Tentar de novo' }));
-    expect(await screen.findByRole('heading', { level: 1, name: /epic-9/ })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Supplier form' }),
+    ).toBeInTheDocument();
   });
 });
 

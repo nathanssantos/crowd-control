@@ -16,6 +16,7 @@ import {
   SetupIcon,
   PlanIcon,
   TasksIcon,
+  WorktreeIcon,
 } from '@crowd-control/ui';
 import { useMemo } from 'react';
 import { NavLink, useNavigate } from 'react-router';
@@ -28,8 +29,10 @@ import { messages } from '../../messages.ts';
 import { usePanelStore } from '../../panelContext.ts';
 import { signalGuide } from '../../guides/signals.ts';
 import { AccountInUse } from '../accounts/AccountInUse.tsx';
+import { worktreesPath } from '../fleet/fleetPaths.ts';
 import { loopsPath } from '../loops/loopStatus.ts';
 import { setupPath } from '../setup/setupPath.ts';
+import { TerminalNav } from '../terminals/TerminalNav.tsx';
 import { workPath } from '../work/workViews.ts';
 import { useShellActions } from './shellActions.ts';
 
@@ -84,6 +87,15 @@ function ProjectMenu({ project, onNavigate }: ProjectItemProps) {
           onNavigate();
           signalGuide('loops-opened');
           void navigate(loopsPath(project.id));
+        }}
+      />
+      <MenuItem
+        title={messages.worktrees.menu}
+        description={messages.worktrees.menuDescription}
+        leading={<WorktreeIcon />}
+        onSelect={() => {
+          onNavigate();
+          void navigate(worktreesPath(project.id));
         }}
       />
       <MenuItem
@@ -146,6 +158,7 @@ function ProjectItem({ project, onNavigate }: ProjectItemProps) {
         </div>
       )}
       <ProjectMenu project={project} onNavigate={onNavigate} />
+      <TerminalNav projectId={project.id} projectName={project.name} onNavigate={onNavigate} />
     </li>
   );
 }

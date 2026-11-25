@@ -25,6 +25,7 @@ import { formatCost } from '../../lib/format.ts';
 import { useBreakpoint } from '../../lib/useBreakpoint.ts';
 import { useBriefNotice } from '../../lib/useBriefNotice.ts';
 import { useSessionAccountName } from '../accounts/useSessionAccountName.ts';
+import { AgentEstimate } from '../timings/AgentEstimate.tsx';
 import { StageForecast } from '../timings/StageForecast.tsx';
 import { EngineButton } from '../engine/EngineButton.tsx';
 import type { EngineChoiceState } from '../engine/useEngineChoice.ts';
@@ -164,7 +165,12 @@ export function SessionHeader({
   );
   const engineButton =
     engineChoice === undefined ? null : <EngineButton choice={engineChoice} size="sm" keepsModel />;
-  const forecast = transcript === undefined ? null : <StageForecast transcript={transcript} />;
+  const forecast = (
+    <>
+      <AgentEstimate estimate={session.estimate} />
+      {transcript === undefined ? null : <StageForecast transcript={transcript} />}
+    </>
+  );
   const notices = (
     <>
       {midTurnNotice.shown ? (

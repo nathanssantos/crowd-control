@@ -1,0 +1,402 @@
+import { mkdirSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { TerminalSession } from '@crowd-control/protocol';
+import { describe, expect, it } from 'vitest';
+import { createTerminalWatch, WAIT_BEFORE_CALLING_MS } from './terminal-watch.ts';
+
+const MINUTE = 1000 * 60; // 1 min
+const HOUR = 1000 * 60 * 60; // 1 h
+const PID = 4242;
+
+function bench() {
+  const root = mkdtempSync(join(tmpdir(), 'crowd-control-watch-'));
+  const shop = join(root, 'shop');
+  const elsewhere = join(root, 'elsewhere');
+  const transcriptsRoot = join(root, 'claude', 'projects');
+  for (const directory of [shop, elsewhere, transcriptsRoot]) {
+    mkdirSync(directory, { recursive: true });
+  }
+  let time = Date.UTC(2026, 10, 25, 12, 0, 0);
+  const sessions: Record<string, TerminalSession> = {};
+  const recorded: TerminalSession[] = [];
+  const called: string[] = [];
+  const titles = new Map<string, string>();
+  const alive = new Set<number>([PID]);
+  const written = new Map<string, number>();
+  const driven = new Set<string>();
+  let scheduled: { delayMs: number; task: () => void; stopped: boolean }[] = [];
+  const watch = createTerminalWatch({
+    projects: () => [{ id: 'p1', path: shop }],
+    known: () => sessions,
+    drivenByThePanel: (id) => driven.has(id),
+    record: (session) => {
+      sessions[session.id] = session;
+      recorded.push(session);
+    },
+    forget: (id) => {
+      Reflect.deleteProperty(sessions, id);
+    },
+    call: (projectId) => called.push(projectId),
+    titleOf: (_directory, id) => Promise.resolve(titles.get(id) ?? null),
+    isAlive: (pid) => alive.has(pid),
+    modifiedAt: (path) => written.get(path) ?? null,
+    transcriptsRoot,
+    now: () => new Date(time),
+    later: (delayMs, task) => {
+      const entry = { delayMs, task, stopped: false };
+      scheduled.push(entry);
+      return () => {
+        entry.stopped = true;
+      };
+    },
+  });
+  return {
+    watch,
+    shop,
+    elsewhere,
+    transcriptsRoot,
+    sessions,
+    recorded,
+    called,
+    titles,
+    alive,
+    written,
+    driven,
+    pass: (milliseconds: number) => {
+      time += milliseconds;
+    },
+    runScheduled: () => {
+      const due = scheduled;
+      scheduled = [];
+      for (const entry of due) if (!entry.stopped) entry.task();
+    },
+    scheduledDelays: () => scheduled.map((entry) => entry.delayMs),
+    hook: (event: string, fields: Record<string, unknown> = {}, pid: number | null = PID) => {
+      watch.receive({ hook_event_name: event, session_id: 't1', cwd: shop, ...fields }, pid);
+    },
+    session: () => sessions.t1,
+  };
+}
+
+const question = {
+  tool_name: 'AskUserQuestion',
+  tool_input: {
+    questions: [{ question: 'Which base?', options: [{ label: 'main' }, { label: 'develop' }] }],
+  },
+};
+
+describe('a session opened in a terminal', () => {
+  it('appears in the project of its folder as soon as it starts', () => {
+    const { hook, session, shop } = bench();
+    hook('SessionStart', { source: 'startup' });
+    expect(session()).toMatchObject({
+      projectId: 'p1',
+      directory: shop,
+      state: 'idle',
+      waiting: null,
+    });
+  });
+
+  it('works while the person waits for the answer, and is ready when the turn ends', () => {
+    const { hook, session } = bench();
+    hook('SessionStart');
+    hook('UserPromptSubmit', { prompt: 'Fix the   build' });
+    expect(session()).toMatchObject({ state: 'working', title: 'Fix the build' });
+    hook('Stop', { background_tasks: [] });
+    expect(session()?.state).toBe('idle');
+  });
+
+  it('a session that was already running when the panel started appears on its next event', () => {
+    const { hook, session } = bench();
+    hook('PostToolBatch');
+    expect(session()?.state).toBe('working');
+  });
+
+  it('a turn the api failed is shown as failed', () => {
+    const { hook, session } = bench();
+    hook('UserPromptSubmit', { prompt: 'Go' });
+    hook('StopFailure', { error: 'server_error' });
+    expect(session()?.state).toBe('failed');
+  });
+
+  it('leaves the tree when it ends, and a late event does not bring it back', () => {
+    const { hook, session } = bench();
+    hook('SessionStart');
+    hook('SessionEnd', { reason: 'prompt_input_exit' });
+    hook('Stop');
+    expect(session()).toBeUndefined();
+    hook('SessionStart', { source: 'resume' });
+    expect(session()?.state).toBe('idle');
+  });
+
+  it('leaves the tree when its process is gone without saying goodbye', () => {
+    const { hook, session, alive, watch } = bench();
+    hook('SessionStart');
+    hook('UserPromptSubmit', { prompt: 'Go' });
+    alive.delete(PID);
+    watch.tick();
+    expect(session()).toBeUndefined();
+  });
+
+  it('a process number seen only once is not trusted to end the session', () => {
+    const { hook, session, alive, watch } = bench();
+    hook('SessionStart');
+    alive.delete(PID);
+    watch.tick();
+    expect(session()).toBeDefined();
+  });
+
+  it('a folder that is not a project of the panel is never recorded', () => {
+    const { hook, recorded, elsewhere } = bench();
+    hook('SessionStart', { cwd: elsewhere });
+    hook('UserPromptSubmit', { cwd: elsewhere, prompt: 'private' });
+    expect(recorded).toEqual([]);
+  });
+
+  it('a session the panel itself drives is not shown twice', () => {
+    const { hook, driven, recorded } = bench();
+    driven.add('t1');
+    hook('UserPromptSubmit', { prompt: 'Go' });
+    expect(recorded).toEqual([]);
+  });
+
+  it('stays in its project when it walks into another folder', () => {
+    const { hook, session, elsewhere, shop } = bench();
+    hook('SessionStart');
+    hook('UserPromptSubmit', { prompt: 'Go', cwd: elsewhere });
+    expect(session()).toMatchObject({ projectId: 'p1', directory: shop, state: 'working' });
+  });
+
+  it('counts the subagents that run in it', () => {
+    const { hook, session } = bench();
+    hook('SubagentStart', { agent_id: 'a1', agent_type: 'code-review' });
+    hook('SubagentStart', { agent_id: 'a2', agent_type: 'lessons' });
+    hook('SubagentStop', { agent_id: 'a1' });
+    expect(session()?.agents).toEqual([{ id: 'a2', agentType: 'lessons' }]);
+    hook('Stop', { background_tasks: [] });
+    expect(session()?.agents).toEqual([]);
+  });
+});
+
+describe('a session of the terminal that asks something', () => {
+  it('shows the question and its options', () => {
+    const { hook, session } = bench();
+    hook('UserPromptSubmit', { prompt: 'Go' });
+    hook('PermissionRequest', question);
+    expect(session()).toMatchObject({
+      state: 'waiting',
+      waiting: { kind: 'question', text: 'Which base?', options: ['main', 'develop'] },
+    });
+  });
+
+  it('shows the exact command of a permission, with any secret masked', () => {
+    const { hook, session } = bench();
+    hook('PermissionRequest', {
+      tool_name: 'Bash',
+      tool_input: { command: 'curl -H "Authorization: Bearer abc123def456" https://x.test' },
+    });
+    expect(session()?.waiting).toMatchObject({ kind: 'permission', toolName: 'Bash' });
+    expect(session()?.waiting?.text).toContain('https://x.test');
+    expect(session()?.waiting?.text).not.toContain('abc123def456');
+  });
+
+  it('works again when the person answers in the terminal', () => {
+    const { hook, session } = bench();
+    hook('UserPromptSubmit', { prompt: 'Go' });
+    hook('PermissionRequest', question);
+    hook('PostToolBatch');
+    expect(session()).toMatchObject({ state: 'working', waiting: null });
+  });
+
+  it('what another agent did does not hide the question that is still open', () => {
+    const { hook, session } = bench();
+    hook('PermissionRequest', { tool_name: 'Bash', tool_input: { command: 'rm x' } });
+    hook('PostToolBatch', { agent_id: 'a1', agent_type: 'code-review' });
+    expect(session()?.waiting?.text).toBe('rm x');
+  });
+
+  it('shows first the question that waits longest', () => {
+    const { hook, session, pass } = bench();
+    hook('PermissionRequest', {
+      agent_id: 'a1',
+      tool_name: 'Bash',
+      tool_input: { command: 'first' },
+    });
+    pass(1000);
+    hook('PermissionRequest', { tool_name: 'Bash', tool_input: { command: 'second' } });
+    expect(session()?.waiting?.text).toBe('first');
+    hook('PostToolBatch', { agent_id: 'a1' });
+    expect(session()?.waiting?.text).toBe('second');
+  });
+
+  it('an answer that arrives after the end of the turn does not make it look busy', () => {
+    const { hook, session } = bench();
+    hook('UserPromptSubmit', { prompt: 'Go' });
+    hook('Stop');
+    hook('PostToolBatch');
+    expect(session()?.state).toBe('idle');
+  });
+
+  it('a question the person refused leaves when the terminal goes idle', () => {
+    const { hook, session } = bench();
+    hook('UserPromptSubmit', { prompt: 'Go' });
+    hook('PermissionRequest', question);
+    hook('Notification', { notification_type: 'idle_prompt', message: 'Waiting for your input' });
+    expect(session()).toMatchObject({ state: 'idle', waiting: null });
+  });
+
+  it('a reminder of a wait nobody described still shows that it waits', () => {
+    const { hook, session } = bench();
+    hook('Notification', {
+      notification_type: 'permission_prompt',
+      message: 'Claude needs your permission',
+    });
+    expect(session()?.waiting).toMatchObject({
+      kind: 'other',
+      text: 'Claude needs your permission',
+    });
+  });
+
+  it('a notification that asks for nothing changes nothing', () => {
+    const { hook, session } = bench();
+    hook('UserPromptSubmit', { prompt: 'Go' });
+    hook('Notification', { notification_type: 'auth_success', message: 'Signed in' });
+    expect(session()).toMatchObject({ state: 'working', waiting: null });
+  });
+
+  it('calls the person only when the wait goes on for a while', () => {
+    const { hook, called, runScheduled, scheduledDelays } = bench();
+    hook('PermissionRequest', question);
+    expect(scheduledDelays()).toEqual([WAIT_BEFORE_CALLING_MS]);
+    runScheduled();
+    expect(called).toEqual(['p1']);
+  });
+
+  it('a question answered right away calls nobody', () => {
+    const { hook, called, runScheduled } = bench();
+    hook('PermissionRequest', question);
+    hook('PostToolBatch');
+    runScheduled();
+    expect(called).toEqual([]);
+  });
+
+  it('the same wait reported twice calls once', () => {
+    const { hook, called, runScheduled } = bench();
+    hook('PermissionRequest', question);
+    hook('Notification', { notification_type: 'permission_prompt', message: 'Waiting' });
+    runScheduled();
+    expect(called).toEqual(['p1']);
+  });
+});
+
+describe('the title of a terminal session', () => {
+  it('is the one the person gave, before anything else', () => {
+    const { hook, session } = bench();
+    hook('UserPromptSubmit', { prompt: 'Fix the build', session_title: 'Release 12' });
+    expect(session()?.title).toBe('Release 12');
+  });
+
+  it('becomes the one claude code gave the conversation, once it exists', async () => {
+    const { hook, session, titles } = bench();
+    hook('UserPromptSubmit', { prompt: 'Fix the build please' });
+    titles.set('t1', 'Build fix');
+    hook('Stop');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(session()?.title).toBe('Build fix');
+  });
+
+  it('a message of the engine is not a title', () => {
+    const { hook, session } = bench();
+    hook('UserPromptSubmit', { prompt: '<task-notification>done</task-notification>' });
+    expect(session()?.title).toBeNull();
+  });
+});
+
+describe('the last activity', () => {
+  it('follows what the transcript file says while a long step runs', () => {
+    const { hook, session, pass, watch, written, transcriptsRoot } = bench();
+    const path = join(transcriptsRoot, 'shop', 't1.jsonl');
+    hook('UserPromptSubmit', { prompt: 'Go', transcript_path: path });
+    const before = Date.parse(session()?.lastActivityAt ?? '');
+    pass(5 * MINUTE);
+    written.set(path, before + 4 * MINUTE);
+    watch.tick();
+    expect(Date.parse(session()?.lastActivityAt ?? '')).toBe(before + 4 * MINUTE);
+  });
+
+  it('a transcript path outside the folder of conversations is never looked at', () => {
+    const { hook, session, pass, watch, written, elsewhere } = bench();
+    const path = join(elsewhere, 't1.jsonl');
+    hook('UserPromptSubmit', { prompt: 'Go', transcript_path: path });
+    const before = session()?.lastActivityAt;
+    pass(5 * MINUTE);
+    written.set(path, Date.parse(before ?? '') + 4 * MINUTE);
+    watch.tick();
+    expect(session()?.lastActivityAt).toBe(before);
+  });
+
+  it('a busy session with no news for long is shown without news, not as working', () => {
+    const { hook, session, pass, watch } = bench();
+    hook('UserPromptSubmit', { prompt: 'Go' }, null);
+    pass(31 * MINUTE);
+    watch.tick();
+    expect(session()?.state).toBe('unknown');
+  });
+
+  it('a session nobody heard of for a day leaves the tree', () => {
+    const { hook, session, pass, watch } = bench();
+    hook('SessionStart', {}, null);
+    pass(25 * HOUR);
+    watch.tick();
+    expect(session()).toBeUndefined();
+  });
+
+  it('small steps of the same turn are not recorded one by one', () => {
+    const { hook, recorded, pass } = bench();
+    hook('UserPromptSubmit', { prompt: 'Go' });
+    for (let step = 0; step < 5; step += 1) {
+      pass(1000);
+      hook('PostToolBatch');
+    }
+    expect(recorded).toHaveLength(1);
+    pass(MINUTE);
+    hook('PostToolBatch');
+    expect(recorded).toHaveLength(2);
+  });
+});
+
+describe('when the service starts again', () => {
+  it('a session of before is shown without news until it speaks', () => {
+    const { hook, session, watch } = bench();
+    hook('UserPromptSubmit', { prompt: 'Go' });
+    hook('PermissionRequest', question);
+    const stop = watch.start();
+    expect(session()).toMatchObject({ state: 'unknown', waiting: null });
+    hook('PostToolBatch');
+    expect(session()?.state).toBe('working');
+    stop();
+  });
+});
+
+describe('what the endpoint hands over', () => {
+  it.each([
+    ['nothing', undefined],
+    ['a text', 'hello'],
+    ['an event this version does not follow', { hook_event_name: 'PreCompact', session_id: 't1' }],
+    ['an event without a session', { hook_event_name: 'Stop', cwd: '/x' }],
+    ['a broken event', { hook_event_name: 'UserPromptSubmit', session_id: 't1', cwd: '/x' }],
+  ])('%s changes nothing', (_what, raw) => {
+    const { watch, recorded } = bench();
+    watch.receive(raw, null);
+    expect(recorded).toEqual([]);
+    expect(watch.lastEventAt()).toBeNull();
+  });
+
+  it('says when the last event arrived', () => {
+    const { hook, watch } = bench();
+    hook('SessionStart');
+    expect(watch.lastEventAt()).toBe('2026-11-25T12:00:00.000Z');
+  });
+});

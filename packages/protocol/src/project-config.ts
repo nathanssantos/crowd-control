@@ -30,8 +30,23 @@ export const workActionSchema = z.object({
 });
 export type WorkAction = z.infer<typeof workActionSchema>;
 
+const MAX_HEAVY_COMMANDS = 40;
+const MAX_HEAVY_TEXT = 200;
+const MAX_RESOURCES = 20;
+const heavyText = z.string().trim().min(1).max(MAX_HEAVY_TEXT);
+
+export const heavyCommandSchema = z.object({
+  label: heavyText,
+  command: heavyText,
+  resources: z.array(heavyText).max(MAX_RESOURCES).default([]),
+});
+export type HeavyCommand = z.infer<typeof heavyCommandSchema>;
+
+export const heavyCommandsSchema = z.array(heavyCommandSchema).max(MAX_HEAVY_COMMANDS);
+
 export const projectConfigSchema = z.looseObject({
   actions: z.array(z.unknown()).optional(),
+  heavyWork: z.unknown().optional(),
 });
 export type ProjectConfig = z.infer<typeof projectConfigSchema>;
 

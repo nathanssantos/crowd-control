@@ -2,11 +2,26 @@ import importlib.util
 import json
 import os
 
+ADAPTER = os.path.join(".claude", "projeto.json")
+OVERLAY = os.path.join(".claude", "projeto.local.json")
+
+
+class ConfigMissing(Exception):
+    pass
+
+
+def read_json(path):
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)
+
 
 def load(start=None):
     root = os.path.abspath(start or os.getcwd())
-    with open(os.path.join(root, ".claude", "projeto.json"), encoding="utf-8") as handle:
-        cfg = json.load(handle)
+    if not os.path.isfile(os.path.join(root, ADAPTER)):
+        raise ConfigMissing("no adapter")
+    cfg = read_json(os.path.join(root, ADAPTER))
+    if os.path.isfile(os.path.join(root, OVERLAY)):
+        cfg.update(read_json(os.path.join(root, OVERLAY)))
     cfg["root"] = root
     return cfg
 
@@ -28,7 +43,7 @@ def secret(cfg, spec):
         for line in handle:
             name, _, value = line.strip().partition("=")
             if name == spec["key"]:
-                return value
+                return value.strip() or None
     return None
 
 

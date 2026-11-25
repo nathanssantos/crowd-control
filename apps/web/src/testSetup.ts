@@ -7,7 +7,7 @@ import { settingsForm } from './features/settings/settingsFormLoader.ts';
 import { shellDialogs } from './features/shell/shellDialogsLoader.ts';
 import { flowGraph } from './features/flow/flowGraphLoader.ts';
 import { guideLayer } from './guides/guideLayerLoader.ts';
-import { loopPage, loopsPage, setupPage, workPage } from './pages.ts';
+import { loopPage, loopsPage, machinePage, setupPage, workPage } from './pages.ts';
 
 class InertResizeObserver {
   observe() {
@@ -38,6 +38,7 @@ await Promise.all([
   loopPage.load(),
   workPage.load(),
   setupPage.load(),
+  machinePage.load(),
 ]);
 
 afterEach(() => {

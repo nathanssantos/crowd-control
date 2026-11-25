@@ -30,7 +30,7 @@ export const LOJA_SESSION_ID = 'session-loja-main';
 export const SCREENSHOT_ATTACHMENT_ID = 'attachment-print-revisao';
 
 export const LOJA_PROJECT_ID = 'project-loja';
-const ESTOQUE_PROJECT_ID = 'project-estoque';
+export const ESTOQUE_PROJECT_ID = 'project-estoque';
 const ESTOQUE_SESSION_ID = 'session-estoque-main';
 const VITRINE_SESSION_ID = 'session-loja-vitrine';
 const LOJA_REQUEST_ID = 'request-loja-revisao';
@@ -985,6 +985,14 @@ export function demoScript(startedAt: string, screenshotBytes: number): DemoStep
       progressed('agent-descritor-pagamento', 4200, 1, 5000, 'Edit'),
     ),
     emit(
+      {
+        type: 'session.estimated',
+        payload: {
+          sessionId: LOJA_SESSION_ID,
+          minutes: 25,
+          note: 'Faltam a aprovação, a mescla e o lançamento das horas.',
+        },
+      },
       toolStarted(READY_TOOL_ID, 'Bash', {
         command: 'gh pr ready 12',
         description: 'Tira a revisão 12 do rascunho',

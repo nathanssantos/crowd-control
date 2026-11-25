@@ -11,7 +11,7 @@ import type {
 } from '@crowd-control/agent-runtime';
 import type { DomainEvent, EngineChoice, LiveFrame, PermissionMode } from '@crowd-control/protocol';
 import Database from 'better-sqlite3';
-import { createAccountFolders } from './account-folders.ts';
+import { type AccountFolders, createAccountFolders } from './account-folders.ts';
 import type { Alert } from './alerter.ts';
 import { type AttachmentStore, createAttachmentStore } from './attachments.ts';
 import { createEventStore, type EventStore } from './event-store.ts';
@@ -69,6 +69,11 @@ function createFakeRuntime(): FakeRuntime {
         });
       },
       listConversations: () => Promise.resolve(conversations),
+      conversationTitle: (_directory, claudeSessionId) =>
+        Promise.resolve(
+          conversations.find((conversation) => conversation.claudeSessionId === claudeSessionId)
+            ?.title ?? null,
+        ),
       readHistory: () => Promise.resolve(history),
       startSession(options) {
         const session: StartedSession = {
@@ -116,14 +121,21 @@ export interface TestBench {
   clock: { advance: (milliseconds: number) => void };
   holdLive(): void;
   attachments: AttachmentStore;
+  accountFolders: AccountFolders;
   fake: FakeRuntime;
   projectPath: string;
   newManager(): SessionManager;
 }
 
-export function createTestBench(): TestBench {
+export interface TestBenchOptions {
+  databaseOnDisk?: boolean;
+}
+
+export const TEST_DATABASE_FILE = 'crowd-control.sqlite';
+
+export function createTestBench({ databaseOnDisk = false }: TestBenchOptions = {}): TestBench {
   const directory = mkdtempSync(join(tmpdir(), 'crowd-control-test-'));
-  const database = new Database(':memory:');
+  const database = new Database(databaseOnDisk ? join(directory, TEST_DATABASE_FILE) : ':memory:');
   let tick = 0;
   let offset = 0;
   const now = () => new Date(Date.UTC(2026, 10, 25, 12, 0, tick++) + offset);
@@ -137,6 +149,7 @@ export function createTestBench(): TestBench {
     if (!liveHeld) flush();
   });
   live.subscribe((piece) => liveSent.push(piece));
+  const attachments = createAttachmentStore(database, join(directory, 'attachments'));
   const accountFolders = createAccountFolders({
     root: join(directory, 'claude-accounts'),
     primaryConfigDirectory: join(directory, 'claude-home'),
@@ -155,7 +168,8 @@ export function createTestBench(): TestBench {
         offset += milliseconds;
       },
     },
-    attachments: createAttachmentStore(database, join(directory, 'attachments')),
+    attachments,
+    accountFolders,
     projectPath: directory,
     newManager: () =>
       new SessionManager({
@@ -164,6 +178,7 @@ export function createTestBench(): TestBench {
         alerter: { alert: (alert) => alerts.push(alert) },
         accountFolders,
         publishLive: live.publish,
+        readAttachment: attachments.stored,
         flushLive: live.flush,
         newId: () => `id-${String(++nextId)}`,
         now,
