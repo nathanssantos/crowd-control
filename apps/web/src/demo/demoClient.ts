@@ -13,6 +13,7 @@ import {
   type LoopLedger,
   type LiveFrame,
   type WorkSnapshot,
+  type WorkspaceSettings,
   type AttentionResolution,
   attentionResolutionSchema,
   createRequestBodySchema,
@@ -48,6 +49,7 @@ import {
   demoSetup,
   demoWork,
 } from './demoSources.ts';
+import { createDemoSetup } from './demoSetup.ts';
 import { placeholderScreenshot } from './placeholderPng.ts';
 
 const DEFAULT_PACE_MS = 450;
@@ -279,10 +281,29 @@ export function createDemoClient({ paceMs = DEFAULT_PACE_MS }: DemoOptions = {})
     record({ type: 'request.state_changed', payload: { requestId, state: 'done' } });
   }
 
+  function saveSettings(patch: Partial<WorkspaceSettings>): WorkspaceSettings {
+    const settings = { ...DEFAULT_WORKSPACE_SETTINGS, ...workspace().settings, ...patch };
+    record({ type: 'workspace.settings_changed', payload: { settings } });
+    return settings;
+  }
+
+  const setup = createDemoSetup({
+    sleep: (steps) => sleep(paceMs * steps),
+    latency: () => sleep(LATENCY_MS),
+    nextId,
+    saveSettings,
+    settings: () => workspace().settings,
+    loginCommandOf: (accountId) => {
+      const account = workspace().accounts[accountId];
+      return account ? loginCommandOf(account) : 'claude';
+    },
+  });
+
   demoPrelude(startedAt).forEach(record);
   void play(demoScript(startedAt, screenshot.size));
 
   return {
+    ...setup,
     info: async () => {
       await sleep(LATENCY_MS);
       return {
@@ -494,8 +515,7 @@ export function createDemoClient({ paceMs = DEFAULT_PACE_MS }: DemoOptions = {})
     updateSettings: async (body) => {
       await sleep(LATENCY_MS);
       const state = workspace();
-      const settings = { ...DEFAULT_WORKSPACE_SETTINGS, ...state.settings, ...body };
-      record({ type: 'workspace.settings_changed', payload: { settings } });
+      const settings = saveSettings(body);
       if (body.defaultPermissionMode !== undefined) {
         for (const sessionId of Object.keys(state.sessions)) {
           record({

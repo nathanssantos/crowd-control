@@ -16,3 +16,9 @@ export const workPage = lazyPage(() =>
 export const setupPage = lazyPage(() =>
   import('./features/setup/SetupPage.tsx').then((module) => () => createElement(module.SetupPage)),
 );
+
+export const machinePage = lazyPage(() =>
+  import('./features/machine/MachinePage.tsx').then(
+    (module) => () => createElement(module.MachinePage),
+  ),
+);

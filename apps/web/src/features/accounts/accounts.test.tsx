@@ -431,6 +431,17 @@ describe('adding an account and signing in to it', () => {
     expect(rowOf('Casa')).toHaveTextContent('max · p•••@home.test');
   });
 
+  it('the sign-in can also happen in the terminal of the panel, and the dialog leaves the way', async () => {
+    const rendered = adding();
+    const steps = await add(rendered);
+    const link = within(steps).getByRole('link', {
+      name: 'Ou entre pelo terminal do painel, na configuração da máquina',
+    });
+    expect(link).toHaveAttribute('href', '/setup');
+    await rendered.user.click(link);
+    expect(rendered.onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('an account the service refuses to add shows why', async () => {
     const addAccount = vi
       .fn<ApiClient['addAccount']>()
