@@ -369,7 +369,8 @@ tabela inteira do diagnóstico seguem pedidas.
 
 **Entrega**
 
-- Aplicativo assinado, para instalar sem aviso de segurança, e atualização automática sem perder dados.
+- Aplicativo sem assinatura da Apple (decisão de 25/11/2026): o guia de entrada mostra como liberar a abertura, e a
+  atualização é instalar a imagem nova por cima, sem perder dados. O serviço sai do modo de rodar como Node.
 - Modo guiado, para quem não programa: fluxos com formulário no lugar da conversa, e resumo em linguagem comum do que
   o agente fez.
 - Assistente de projeto novo, gerado do esquema do adaptador.
@@ -393,7 +394,7 @@ Estas decisões são suas, ou do escritório. Nenhuma trava a fase 0.
 | 3 | Onde o repositório mora quando outros devs entrarem | A fase 6 | Manter na conta pessoal até o piloto. Mover para a organização do escritório quando houver mais de um mantenedor |
 | 4 | Se haverá um servidor de time | Nada, por enquanto | Não construir até alguém pedir uma visão compartilhada |
 | 5 | Licença do código | A fase 6 | Decidir junto com o item 3 |
-| 6 | Quando entra a casca Electron | A fase 3 | Na fase 3, junto do assistente de setup. A assinatura do aplicativo fica para a fase 6, quando outros devs forem instalar |
+| 6 | Quando entra a casca Electron | A fase 3 | Decidido: entrou na fase 3. O aplicativo não terá assinatura da Apple |
 
 ## Riscos
 

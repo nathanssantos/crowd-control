@@ -1,6 +1,6 @@
 # ADR-0026 — A casca Electron: bandeja, serviço à parte e janela trancada
 
-- **Estado:** aceita. Sem assinatura, só macOS por enquanto
+- **Estado:** aceita. Sem assinatura da Apple, por decisão; só macOS por enquanto
 - **Data:** 25/11/2026
 
 ## Contexto
@@ -36,9 +36,14 @@ serviço num processo à parte. A janela da casca carrega o painel, que conversa
 ## Consequências
 
 - O aplicativo passa de 800 MB, quase tudo o binário do Claude Code que vem com o Agent SDK. O `.dmg` tem 320 MB.
-- O binário aceita rodar como Node (`ELECTRON_RUN_AS_NODE`). Com assinatura, na fase 6, vale rever: o serviço pode ir
-  para um `utilityProcess`, e o fusível de rodar como Node sai.
-- Sem assinatura, o macOS avisa ao abrir uma imagem baixada. Uma imagem gerada na própria máquina abre normalmente.
+- O binário aceita rodar como Node (`ELECTRON_RUN_AS_NODE`). Para tirar isso, o serviço vai para um `utilityProcess`
+  e o fusível de rodar como Node sai. Isso não depende de assinatura da Apple: a assinatura local do próprio
+  empacotador basta. Fica como item da fase 6.
+- **O aplicativo não terá assinatura da Apple** (decisão de 25/11/2026). Uma imagem gerada na própria máquina abre
+  normalmente. Uma imagem baixada de outro lugar abre só depois de a pessoa liberar em Ajustes do Sistema, Privacidade
+  e Segurança, "Abrir mesmo assim". O guia de entrada explica esse passo. Sem assinatura também não há atualização
+  automática pelo mecanismo do macOS: a atualização é instalar a imagem nova por cima, e os dados ficam na pasta do
+  usuário, fora do aplicativo.
 - O download do Electron e do que o empacotador baixa usa os certificados do sistema (`--use-system-ca`). Numa rede
   que inspeciona o TLS, o Node não confia na autoridade da empresa sem isso. A soma de verificação do Electron é a
   fixada no pacote.
