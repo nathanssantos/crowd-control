@@ -31,7 +31,14 @@ um controle remoto da máquina. Por isso a segurança entra na primeira fase, n�
 
 - O endereço que recebe os hooks é separado da API de comando.
 - Ele aceita só eventos de observação. Nenhum evento recebido ali inicia agente, aprova permissão ou responde pergunta.
-- Cada chamada traz um segredo próprio no cabeçalho, diferente do token do painel.
+- Cada chamada traz um segredo próprio no cabeçalho, diferente do token do painel. O segredo fica num arquivo do painel,
+  só para o dono, e nunca no `settings.json`. O pedido que vem de um navegador é recusado.
+- O comando do hook não passa por proxy e nunca falha: com o painel fechado, o terminal segue igual.
+- As sessões que o próprio painel conduz não mandam aviso.
+- Só se guardam sessões das pastas dos projetos registrados. Título, pergunta e comando passam pelo filtro que mascara
+  senha e token.
+- A instalação mostra o arquivo e o texto exato antes, grava só no clique, junta com os hooks da pessoa, guarda uma
+  cópia e desfaz (ADR-0022).
 
 ### Segredos
 
@@ -105,7 +112,9 @@ um controle remoto da máquina. Por isso a segurança entra na primeira fase, n�
   argumento.
 - O serviço roda os scripts para ler. A única escrita é no registro de um loop, que é um arquivo local do projeto,
   e só quando a pessoa clica: dar um item ou o loop como concluído, reabrir, descartar. Ela passa pelo código da
-  skill, e o painel recusa quando o loop está rodando. O que sai da máquina, como mover um card ou lançar horas,
+  skill, e o painel recusa quando o loop está rodando.
+- Limpar worktrees roda o `prune_worktrees.py` da skill de fila. A lista do que sai aparece antes, e a remoção só
+  acontece depois de uma confirmação que lista cada pasta. Se a lista mudou desde então, nada é removido. O que sai da máquina, como mover um card ou lançar horas,
   continua sendo um pedido a um agente, com as permissões dele.
 - O diagnóstico devolve o nome das chaves, nunca o valor.
 - O vigia das fontes roda a coleta sozinho, de tempo em tempo, com as chaves que a skill já usa. Ele só lê. O

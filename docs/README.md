@@ -18,7 +18,9 @@ Para consultar:
 - [`qualidade.md`](qualidade.md): os portões do repositório.
 - [`api.md`](api.md): as rotas do serviço local.
 - [`pesquisa.md`](pesquisa.md): o levantamento, com as fontes e a data de conferência.
-- [`decisions/`](decisions/): as decisões registradas.
+- [`decisions/`](decisions/): as decisões registradas. As sessões do terminal estão na
+  [ADR-0022](decisions/adr-0022-observacao-por-hooks-de-comando.md); o orçamento da máquina e a fila de trabalho
+  pesado, na [ADR-0023](decisions/adr-0023-orcamento-da-maquina-e-fila-de-trabalho-pesado.md).
 
 ## Como escrever aqui
 

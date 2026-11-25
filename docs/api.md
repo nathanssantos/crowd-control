@@ -17,6 +17,10 @@ cookie da instalação e devolve JSON. Erro devolve `{ error, message }` com o c
 | `GET /api/projects/:projectId/skills` | `SkillsResponse`: as skills do projeto e as pessoais, com nome e descrição. A cópia pessoal vence a do projeto |
 | `GET /api/projects/:projectId/work` | `WorkResponse`: a última coleta de afazeres do projeto, ou `snapshot: null` antes da primeira |
 | `GET /api/projects/:projectId/loops/:scope` | `LoopResponse`: o registro de um loop. `loopFlow`, de `packages/core`, transforma em fluxo |
+| `GET /api/observation` | `ObservationStatus`: se os hooks do terminal estão gravados, o arquivo, o texto exato que entra (`adds`), quantos hooks da pessoa ficam, onde fica o segredo e a cópia, a versão do Claude Code e o último aviso. Nunca o resto do arquivo |
+| `GET /api/terminals/:terminalId/events` | `{ events }`: a conversa de uma sessão do terminal que o painel acompanha, lida pela API do SDK. 404 para outra |
+| `GET /api/projects/:projectId/heavy-work` | `HeavyWorkResponse`: os comandos pesados que o projeto declara, e o problema do arquivo, se houver |
+| `GET /api/projects/:projectId/worktrees` | `WorktreesResponse`: as worktrees, com branch, estado, arquivos sem commit, último commit, criação e as sessões do painel em cada uma |
 
 ## Comandos
 
@@ -44,6 +48,19 @@ cookie da instalação e devolve JSON. Erro devolve `{ error, message }` com o c
 | `DELETE /api/accounts/:accountId` | — | 204. A conta desta máquina não se remove |
 | `POST /api/settings` | `SettingsBody`, com só os campos que mudam | `{ settings }` |
 | `POST /api/alerts/test` | — | 204 |
+| `POST /api/observation/install` | `{ fingerprint }`, a impressão do arquivo mostrado | `ObservationStatus`. 400 se o arquivo mudou, se não está no formato esperado ou se o Claude Code é velho demais |
+| `POST /api/observation/uninstall` | `{ fingerprint }` | `ObservationStatus`. Devolve o arquivo original quando ninguém mexeu nele; senão, tira só os hooks do painel |
+| `POST /api/sessions/:sessionId/resume` | — | `CreateRequestResponse`. Só para sessão parada ou que falhou. Sem conversa ainda, manda de novo o último pedido |
+| `POST /api/requests/:requestId/leave-line` | — | 204. Tira da fila um pedido que espera vaga |
+| `POST /api/projects/:projectId/worktrees/prune-plan` | — | `PruneResponse`: o que o `prune_worktrees.py` da skill tiraria, sem tirar nada |
+| `POST /api/projects/:projectId/worktrees/prune` | `{ paths }`, o que a pessoa confirmou | `PruneResponse`. 400 se a lista do que sai mudou desde a confirmação |
+| `POST /api/projects/:projectId/sessions` | `{ worktree }`, o caminho de uma worktree do projeto | `{ sessionId }`: uma sessão nova, parada, nessa pasta. Nenhum agente começa |
+
+## Avisos dos hooks do terminal
+
+`POST /hooks/observation` fica fora de `/api`. Ele não pede o cookie: pede o segredo dos hooks no cabeçalho
+`x-crowd-control-hook`, recusa pedido com `Origin` e responde sempre 204, sem corpo. O cabeçalho `x-crowd-control-pid`
+traz o processo do `claude`. O que chega ali só muda o estado das sessões do terminal (ADR-0022).
 
 As rotas de skills, afazeres, loops e diagnóstico respondem `available: false` quando o projeto não tem a skill
 correspondente. Se a skill falha ou responde em outro formato, a rota devolve 502 e a tela mostra o erro. Ela nunca
@@ -93,6 +110,18 @@ aparece quando o motor não aplicou o modo de permissão pedido.
 O painel aplica cada evento com as funções de `packages/core`: `applyToWorkspace` para o estado geral e
 `applyToTranscript` para a sessão aberta. O serviço usa as mesmas funções para montar `GET /api/workspace`.
 
+As sessões do terminal vêm em `terminals`, em `GET /api/workspace`. `terminal.session_seen` traz a sessão inteira:
+estado (`working`, `waiting`, `idle`, `failed`, `unknown`), título, projeto, pasta, subagentes, a espera
+(`waiting`, com o tipo, a ferramenta, o texto e as opções) e a última atividade. `terminal.session_closed` a tira.
+
+O trabalho pesado vem em `heavyWork`. `heavy.queued` diz que um comando espera a vez, `heavy.started` que ele roda, e
+`heavy.finished` que a vaga voltou. Cada um traz o comando, o nome que o projeto deu e os recursos. O custo de cada
+hora fica em `costs`, por projeto, por cerca de duas semanas, para o custo da semana no início.
+
+Um pedido que espera vaga nasce com `request.created.inLine` e fica no estado `queued`. `maxAgentsAtOnce`, nas
+configurações, é o teto de agentes da máquina; `null` tira o teto. Uma sessão aberta numa worktree traz
+`session.started.directory`.
+
 ## Configuração do serviço
 
 | Variável | Para quê | Padrão |
@@ -106,6 +135,7 @@ O painel aplica cada evento com as funções de `packages/core`: `applyToWorkspa
 | `CROWD_CONTROL_PYTHON` | O Python que roda os scripts das skills e a ponte do loop (ADR-0017) | `python3` |
 | `CROWD_CONTROL_SOURCE_WATCH` | `off` desliga o vigia das fontes | ligado |
 | `CROWD_CONTROL_PERSONAL_SKILLS` | A pasta das skills pessoais | `~/.claude/skills` |
+| `CLAUDE_CONFIG_DIR` | A pasta do Claude Code: o `settings.json` dos hooks e as conversas | `~/.claude` |
 
 ## Entrada
 

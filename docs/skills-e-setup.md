@@ -30,6 +30,7 @@ Várias skills têm scripts que respondem em JSON. Eles são a porta de dados do
 | `workflow-loop/ledger.py <escopo> state` | O estado de um loop: itens com raia e dependências, modo, veredito, perguntas |
 | `queue/deliveries.py measure` | As entregas em voo e o que falta em cada uma |
 | `log-time/log_time.py entries` | As horas já lançadas num card |
+| `queue/prune_worktrees.py [--apply]` | As worktrees que já podem sair, e por quê; com `--apply`, remove |
 
 ## O que já está ligado (25/11/2026)
 
@@ -105,6 +106,20 @@ Para virar botão no lugar certo, o projeto declara ações num arquivo versiona
 - `confirm` marca a ação que sai da máquina ou não tem volta. Ela sempre pede um sim explícito.
 
 O arquivo é opcional e só descreve botões. A skill continua sendo a única dona do comportamento.
+
+O mesmo arquivo declara os comandos pesados do projeto, para a fila da máquina (ADR-0023):
+
+```json
+{
+  "heavyWork": [
+    { "label": "Portão da tela", "command": "yarn ci" },
+    { "label": "Smoke", "command": "yarn e2e", "resources": ["porta-8099", "porta-5433"] }
+  ]
+}
+```
+
+- `command` é o começo do comando. `*` aceita qualquer texto.
+- `resources` são os nomes do que o comando usa sozinho. Sem a lista, ele usa a máquina inteira.
 
 Mapa inicial, para o ciclo que existe hoje:
 
