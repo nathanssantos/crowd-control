@@ -1,0 +1,21 @@
+{
+  "name": "@crowd-control/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@crowd-control/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.1"
+  }
+}
