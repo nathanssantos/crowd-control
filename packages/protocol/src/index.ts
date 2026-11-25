@@ -5,5 +5,7 @@ export * from './events.ts';
 export * from './flow.ts';
 export * from './live.ts';
 export * from './model.ts';
+export * from './plan.ts';
 export * from './project-config.ts';
+export * from './sources.ts';
 export * from './work.ts';

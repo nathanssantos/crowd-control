@@ -99,7 +99,7 @@ export default tseslint.config(
     languageOptions: { globals: globals.node },
   },
   {
-    files: ['packages/{protocol,core}/src/**/*.ts'],
+    files: ['packages/{protocol,core,connector-kit,connector-skills-bridge}/src/**/*.ts'],
     ...typeChecked,
     rules: {
       ...typeChecked.rules,
