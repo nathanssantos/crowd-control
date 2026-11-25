@@ -18,6 +18,7 @@ cookie da instalação e devolve JSON. Erro devolve `{ error, message }` com o c
 | `GET /api/projects/:projectId/work` | `WorkResponse`: a última coleta de afazeres do projeto, ou `snapshot: null` antes da primeira |
 | `GET /api/projects/:projectId/work/board` | `BoardRulesResponse`: as colunas do board, as que estão fechadas e por quê, e como a skill move um card neste projeto |
 | `GET /api/projects/:projectId/permission-policy` | `PermissionPolicy`: o modo inicial e as regras de negação de `.claude/crowd-control.json`, e o que nele não valeu |
+| `GET /api/projects/:projectId/adapter` | `AdapterResponse`: o `.claude/projeto.json` do projeto, a versão dele e o esquema que as skills trazem |
 | `GET /api/projects/:projectId/work/actions` | `WorkActionsResponse`: as ações de `.claude/crowd-control.json`, e o que nele não foi entendido |
 | `GET /api/projects/:projectId/work/items/:key` | `WorkItemResponse`: o card lido no board agora, com as revisões, o registro de entregas e os entregáveis das sessões que o citam. `fromTheBoard: false` quando o board não respondeu e vale a última coleta |
 | `GET /api/projects/:projectId/work/items/:key/hours` | `WorkItemHours`: as horas já lançadas no card |
@@ -51,6 +52,8 @@ cookie da instalação e devolve JSON. Erro devolve `{ error, message }` com o c
 | `GET /api/deliverables/:toolUseId` | — | O arquivo que um agente entregou naquela chamada. Só serve entrega registrada; página e desenho abrem sem poder rodar script (ADR-0019) |
 | `POST /api/projects/:projectId/pendings/check` | — | `{ pendings }`: confere agora as fontes e os loops do projeto e devolve o que pede ação da pessoa |
 | `POST /api/projects/:projectId/setup-check` | — | `SetupResponse`: roda o diagnóstico da skill de setup. Devolve o que falta, o conserto de cada item e o nome das chaves, nunca o valor |
+| `POST /api/projects/:projectId/adapter/preview` | `AdapterDraftBody`: `{ values }` | `AdapterPreview`: o texto exato que seria gravado, as chaves que ficam como estão e o que não segue o esquema. Não escreve nada |
+| `POST /api/projects/:projectId/adapter` | `WriteAdapterBody`: `{ values, version }` | `AdapterWritten`: o texto gravado e a versão nova. 409 se o arquivo mudou desde a versão lida, 400 se não segue o esquema ou se não há esquema. A tela só chama depois da confirmação |
 | `POST /api/accounts` | `AddAccountBody`: o nome da conta | `AccountResponse`: a conta e o comando que a pessoa roda para entrar nela |
 | `POST /api/accounts/:accountId` | `UpdateAccountBody`: nome, ligada ou não, e os projetos em que pode trabalhar | `{ account }` |
 | `POST /api/accounts/order` | `OrderAccountsBody`: os ids na ordem de preferência | `{ accountIds }` |

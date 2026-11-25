@@ -314,7 +314,7 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
   );
 
   registerWorkRoutes(server, { config, work, manager });
-  registerOfficeRoutes(server, { manager });
+  registerOfficeRoutes(server, { config, manager });
 
   server.get<{ Params: { projectId: string } }>(
     `${API_PREFIX}/projects/:projectId/loops`,

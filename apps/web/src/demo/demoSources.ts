@@ -1,4 +1,5 @@
 import type { Timing, Timings } from '@crowd-control/core';
+import type { AdapterValues, SchemaNode } from '@crowd-control/protocol';
 import type {
   BoardRules,
   CardReference,
@@ -732,4 +733,59 @@ export const DEMO_POLICY: PermissionPolicy = {
   initialMode: 'default',
   deny: ['Bash(git push --force:*)', 'Bash(rm -rf:*)', 'Read(./.env.local)'],
   problems: [],
+};
+
+export const DEMO_ADAPTER_SCHEMA: SchemaNode = {
+  type: 'object',
+  required: ['project'],
+  properties: {
+    project: { type: 'string', title: 'Projeto', description: 'O nome curto do projeto.' },
+    code: {
+      type: 'object',
+      title: 'Hospedagem do código',
+      description: 'Onde moram as revisões.',
+      required: ['provider'],
+      properties: {
+        provider: { type: 'string', title: 'Serviço', enum: ['github', 'gitlab'] },
+        repositories: {
+          type: 'array',
+          title: 'Repositórios',
+          description: 'No formato dono/nome.',
+          items: { type: 'string' },
+        },
+      },
+    },
+    tasks: {
+      type: 'object',
+      title: 'Board',
+      description: 'Onde moram os cards.',
+      required: ['provider'],
+      properties: {
+        provider: {
+          type: 'string',
+          title: 'Serviço',
+          enum: ['clickup', 'github', 'gitlab', 'jira', 'linear'],
+        },
+        statuses: {
+          type: 'array',
+          title: 'Colunas',
+          description: 'Na ordem do board.',
+          items: { type: 'string' },
+        },
+      },
+    },
+    time_tracking: {
+      type: 'object',
+      title: 'Horas',
+      properties: {
+        rounding_minutes: { type: 'integer', title: 'Arredondar para', description: 'Em minutos.' },
+      },
+    },
+  },
+};
+
+export const DEMO_ADAPTER: AdapterValues = {
+  project: 'loja',
+  code: { provider: 'github', repositories: ['loja/loja-web'] },
+  review: { roster: '.claude/agents' },
 };

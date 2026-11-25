@@ -5,7 +5,7 @@ import { HomePage } from './features/home/HomePage.tsx';
 import { SessionPageHost } from './features/session/SessionPageHost.tsx';
 import { AppShell } from './features/shell/AppShell.tsx';
 import { ConnectionGate } from './features/shell/ConnectionGate.tsx';
-import { loopPage, loopsPage, setupPage, workItemPage, workPage } from './pages.ts';
+import { adapterPage, loopPage, loopsPage, setupPage, workItemPage, workPage } from './pages.ts';
 import { PanelContext, type PanelServices } from './panelContext.ts';
 import { startEventFeed } from './store/eventFeed.ts';
 
@@ -32,6 +32,7 @@ export function App({ client, store }: PanelServices) {
                 <Route path="projects/:projectId/loops" element={<loopsPage.Host />} />
                 <Route path="projects/:projectId/loops/:scope" element={<loopPage.Host />} />
                 <Route path="projects/:projectId/setup" element={<setupPage.Host />} />
+                <Route path="projects/:projectId/adapter" element={<adapterPage.Host />} />
                 <Route path="work" element={<workPage.Host />} />
                 <Route path="projects/:projectId/work/:key" element={<workItemPage.Host />} />
                 <Route path="*" element={<Navigate to="/" replace />} />

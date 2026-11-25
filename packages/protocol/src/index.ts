@@ -1,4 +1,5 @@
 export * from './accounts.ts';
+export * from './adapter.ts';
 export * from './api.ts';
 export * from './board.ts';
 export * from './events.ts';

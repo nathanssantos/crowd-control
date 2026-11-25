@@ -27,6 +27,9 @@ import {
   skillsResponseSchema,
   workActionsResponseSchema,
   permissionPolicySchema,
+  adapterPreviewSchema,
+  adapterResponseSchema,
+  adapterWrittenSchema,
   workItemHoursSchema,
   workItemResponseSchema,
   workResponseSchema,
@@ -176,6 +179,16 @@ export function createHttpClient({ onUnauthorized }: HttpClientOptions): ApiClie
     },
     boardRules: async (projectId) =>
       boardRulesResponseSchema.parse(await getJson(`${projectPath(projectId)}/work/board`)),
+    adapter: async (projectId) =>
+      adapterResponseSchema.parse(await getJson(`${projectPath(projectId)}/adapter`)),
+    previewAdapter: async (projectId, values) => {
+      const response = await post(`${projectPath(projectId)}/adapter/preview`, { values });
+      return adapterPreviewSchema.parse(await response.json());
+    },
+    writeAdapter: async (projectId, body) => {
+      const response = await post(`${projectPath(projectId)}/adapter`, body);
+      return adapterWrittenSchema.parse(await response.json());
+    },
     permissionPolicy: async (projectId) =>
       permissionPolicySchema.parse(await getJson(`${projectPath(projectId)}/permission-policy`)),
     workActions: async (projectId) =>

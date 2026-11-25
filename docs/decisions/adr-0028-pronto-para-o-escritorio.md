@@ -30,12 +30,20 @@ projeto, e faltava a garantia de que nada na tela passa por cima disso.
 8. **Os formulários vêm das ações do projeto.** Cada lacuna do pedido vira um campo. O texto montado aparece antes do
    envio, e só o clique envia. Não há formulário sem ação declarada: o projeto decide o que é comum.
 
+9. **O assistente do adaptador lê o esquema das skills,** em `setup-project/projeto.schema.json`. O painel não guarda
+   uma cópia do formato do `projeto.json`: quem conhece o formato são as skills, e o esquema anda com elas. Sem
+   esquema, o painel não escreve o arquivo.
+10. **O serviço monta o arquivo e a tela o mostra inteiro antes de gravar.** A gravação leva a versão lida e é recusada
+    se o arquivo mudou. As chaves que o esquema não descreve ficam como estão. Nada vai para o git sem a pessoa.
+
 ## Consequências
 
 - Uma regra escrita no repositório protege toda máquina que roda o painel, sem configurar nada na máquina.
 - Uma sessão que já está com o agente no ar segue com as regras do início dele. A tela diz que a mudança vale a partir
   do próximo início.
 - O formato das regras é o do Claude Code. Se ele mudar, muda para o terminal também.
+- Enquanto as skills não publicarem o esquema, o assistente do adaptador não aparece para nenhum projeto real. O
+  esquema de exemplo do painel serve de proposta.
 - No modo guiado a pessoa não vê o comando antes de aprovar, a não ser que abra os detalhes. A frase diz o tipo de
   ação e o arquivo. Quem precisa do comando usa o modo completo.
 
@@ -45,4 +53,8 @@ projeto, e faltava a garantia de que nada na tela passa por cima disso.
   sem perguntar, e seria reimplementar o reconhecimento de regras do Claude Code.
 - **Gravar as regras em `.claude/settings.json` do projeto.** Mexe num arquivo que é do Claude Code e do time, e a
   regra passaria a valer também fora do painel, sem o time ter pedido.
+- **Escrever o formato do `projeto.json` dentro do painel.** Ficaria para trás das skills na primeira mudança delas, e
+  o painel passaria a inventar campos.
+- **Rodar a skill `setup-project` para gravar.** Ela conversa com a pessoa no terminal e não tem um comando que
+  receba os valores prontos. O painel só monta e grava o JSON que o esquema descreve, sem reimplementar o diagnóstico.
 - **Tratar o modo inicial como teto.** Fica como pergunta aberta: hoje a pessoa ainda pode trocar o modo de uma sessão.

@@ -52,3 +52,30 @@ Uma configuração do painel, "Modo guiado", para quem não programa. Ela muda a
 - **Nada é enviado sem o clique em "Enviar pedido".** O formulário só monta o texto.
 - **A política do projeto vale igual.** O modo guiado não muda permissão nenhuma.
 - Um projeto sem ações declaradas fica com o texto livre.
+
+## Assistente do adaptador
+
+O adaptador do time é o `.claude/projeto.json`: o arquivo que diz às skills onde moram o board, as revisões, as horas e
+o resto. A página de configuração do projeto tem a seção "Adaptador do time", com "Criar o adaptador" ou "Editar o
+adaptador".
+
+- **O formulário vem do esquema das skills.** O painel procura `setup-project/projeto.schema.json` nas skills do
+  projeto (as pessoais primeiro, depois as de `.claude/skills`). É um JSON Schema. Sem ele, o painel não escreve o
+  arquivo e diz por quê: não há como saber o que cada campo pode ser.
+- **Cada bloco do esquema é um passo.** Os campos soltos do topo formam o passo "Geral". Texto vira campo de texto,
+  lista de textos vira um campo com um item por linha, `enum` vira uma lista de escolha, número e sim ou não têm o
+  campo deles. O que o painel não sabe desenhar vira um campo de JSON, com aviso quando o texto não é JSON.
+- **Nada é inventado.** Um arquivo novo começa vazio. Um arquivo que existe começa com o que ele tem. Só entra no
+  arquivo o que a pessoa preencheu: campo vazio, lista vazia e bloco vazio ficam de fora.
+- **O arquivo aparece inteiro antes de gravar.** O serviço monta o texto exato que vai gravar. Se algo não segue o
+  esquema (falta um obrigatório, um valor fora da lista, um tipo errado), a tela nomeia o campo pelo título e não
+  deixa gravar.
+- **Gravar pede confirmação,** que diz o arquivo e lembra que ele é versionado. A mudança aparece no git do projeto,
+  para a pessoa revisar e enviar. O painel não faz commit.
+- **O que o esquema não descreve fica como está,** e a prévia nomeia essas chaves.
+- **O painel não grava por cima de uma mudança que não viu.** A leitura leva a versão do arquivo. Se o arquivo mudou
+  no disco desde então, o serviço recusa, e a tela oferece ler de novo.
+- **Um arquivo que não é JSON não se edita pela tela.** A pessoa conserta à mão.
+
+O contrato está em `packages/protocol/src/adapter.ts`, e a leitura e a escrita em `apps/daemon/src/adapter.ts`. Um
+esquema de exemplo, usado nos testes, está em `apps/daemon/fixtures/setup-project/projeto.schema.json`.

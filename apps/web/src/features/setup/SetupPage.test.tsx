@@ -48,6 +48,15 @@ function renderSetup(overrides: Partial<ApiClient>, path = '/projects/p1/setup')
   renderWithPanel(<SetupPage />, {
     client: fakeClient({
       permissionPolicy: () => Promise.resolve(NO_PERMISSION_POLICY),
+      adapter: () =>
+        Promise.resolve({
+          file: '.claude/projeto.json',
+          schema: null,
+          schemaPath: null,
+          current: null,
+          version: null,
+          problems: [],
+        }),
       ...overrides,
     }),
     store,
@@ -104,9 +113,9 @@ describe('setup of a project', () => {
   it('a machine with everything says it is ready and shows no empty region', async () => {
     renderSetup({ checkSetup: () => Promise.resolve(report(READY)) });
     expect(await screen.findByText('Tudo pronto para trabalhar.')).toBeVisible();
-    const [only, ...others] = screen.getAllByRole('region');
-    expect(others).toEqual([]);
-    expect(only).toBe(screen.getByRole('region', { name: 'Política de permissão' }));
+    expect(
+      screen.getAllByRole('region').map((region) => region.querySelector('h2')?.textContent),
+    ).toEqual(['Política de permissão', 'Adaptador do time']);
   });
 
   it('a project without the setup skill says so and offers nothing to solve', async () => {
