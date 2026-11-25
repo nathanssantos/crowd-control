@@ -6,6 +6,8 @@
     "**/node_modules/**",
     "**/dist/**",
     "**/coverage/**",
+    "**/release/**",
+    "**/stage/**",
     "**/*.test.ts",
     "**/*.test.tsx",
     "**/demo/**"
