@@ -81,7 +81,7 @@ test('a stopped loop is given another mode, paused with a question and resumed f
   await signInWithProject(page);
   await page.getByRole('button', { name: 'Opções de Loja' }).click();
   await page.getByRole('menuitem', { name: 'Loops' }).click();
-  await page.getByRole('link', { name: /to-steer — Loop to steer/ }).click();
+  await page.getByRole('link', { name: /to-steer.*Loop to steer/ }).click();
 
   await page.getByRole('button', { name: 'Modo · equilibrado' }).click();
   await page.getByRole('menuitemradio', { name: /econômico/ }).click();
