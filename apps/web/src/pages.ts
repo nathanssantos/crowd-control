@@ -1,0 +1,18 @@
+import { createElement } from 'react';
+import { lazyPage } from './lib/lazyPage.ts';
+
+export const loopsPage = lazyPage(() =>
+  import('./features/loops/LoopsPage.tsx').then((module) => () => createElement(module.LoopsPage)),
+);
+
+export const loopPage = lazyPage(() =>
+  import('./features/loops/LoopPage.tsx').then((module) => () => createElement(module.LoopPage)),
+);
+
+export const workPage = lazyPage(() =>
+  import('./features/work/WorkPage.tsx').then((module) => () => createElement(module.WorkPage)),
+);
+
+export const setupPage = lazyPage(() =>
+  import('./features/setup/SetupPage.tsx').then((module) => () => createElement(module.SetupPage)),
+);

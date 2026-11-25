@@ -1,0 +1,12 @@
+@import 'tailwindcss';
+@import '@crowd-control/ui/theme.css';
+
+@source '../../../packages/ui/src';
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+}

@@ -1,0 +1,51 @@
+import type { ProjectView, RequestView, SessionSummary, WorkspaceState } from '@crowd-control/core';
+import type { RequestState } from '@crowd-control/protocol';
+
+const OPEN_REQUEST_STATES: readonly RequestState[] = ['queued', 'running', 'waiting'];
+const RECENT_FINISHED_REQUESTS = 5;
+
+export function projectsInOrder(workspace: WorkspaceState): ProjectView[] {
+  return Object.values(workspace.projects).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+}
+
+function newestFirst(a: { createdAt: string }, b: { createdAt: string }): number {
+  return b.createdAt.localeCompare(a.createdAt);
+}
+
+export interface RequestBoard {
+  open: RequestView[];
+  recentlyFinished: RequestView[];
+}
+
+export function requestBoard(workspace: WorkspaceState): RequestBoard {
+  const requests = Object.values(workspace.requests).sort(newestFirst);
+  return {
+    open: requests.filter((request) => OPEN_REQUEST_STATES.includes(request.state)),
+    recentlyFinished: requests
+      .filter((request) => !OPEN_REQUEST_STATES.includes(request.state))
+      .slice(0, RECENT_FINISHED_REQUESTS),
+  };
+}
+
+export interface ProjectSessions {
+  project: ProjectView;
+  sessions: SessionSummary[];
+}
+
+function mainFirstThenRecent(a: SessionSummary, b: SessionSummary): number {
+  if (a.main !== b.main) return a.main ? -1 : 1;
+  return b.lastActivityAt.localeCompare(a.lastActivityAt);
+}
+
+export function sessionsByProject(workspace: WorkspaceState): ProjectSessions[] {
+  const groups = new Map<string, SessionSummary[]>();
+  for (const session of Object.values(workspace.sessions)) {
+    groups.set(session.projectId, [...(groups.get(session.projectId) ?? []), session]);
+  }
+  return [...groups.entries()]
+    .flatMap(([projectId, sessions]) => {
+      const project = workspace.projects[projectId];
+      return project ? [{ project, sessions: sessions.sort(mainFirstThenRecent) }] : [];
+    })
+    .sort((a, b) => a.project.name.localeCompare(b.project.name, 'pt-BR'));
+}
