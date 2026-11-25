@@ -1,7 +1,7 @@
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import type { CanUseTool, Options } from '@anthropic-ai/claude-agent-sdk';
 
-export const READ_ONLY_TOOLS = ['Read', 'Glob', 'Grep'];
+const READ_ONLY_TOOLS = ['Read', 'Glob', 'Grep'];
 
 export const NEVER_WHILE_READING = [
   'Bash',

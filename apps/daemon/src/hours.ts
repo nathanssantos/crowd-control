@@ -27,7 +27,7 @@ const LOG_TIME_SKILL = 'log-time';
 const LOG_TIME_SCRIPT = 'log_time.py';
 const NO_START = '-';
 
-export class HoursFailed extends WorkCollectionFailed {}
+class HoursFailed extends WorkCollectionFailed {}
 
 const refusedSchema = z.object({ refused: z.string() });
 const failedSchema = z.object({ failed: z.string() });
