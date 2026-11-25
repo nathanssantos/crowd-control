@@ -29,6 +29,10 @@ cookie da instalação e devolve JSON. Erro devolve `{ error, message }` com o c
 | `GET /api/projects/:projectId/setup` | `SetupDetailsResponse`: as chaves que o projeto pede (nome, de onde obter, se está gravada, se tem padrão), a identidade e as notas em conflito. Diz se o git ignora cada arquivo. Nunca traz um valor |
 | `GET /api/projects/:projectId/connections` | `ConnectionsResponse`: a última prova das fontes, ou `checkedAt: null` antes da primeira |
 | `GET /api/terminals` | `{ openings }`: a auditoria do terminal, da abertura mais nova para a mais antiga |
+| `GET /api/projects/:projectId/sources` | `ProjectSources`: os conectores que valem para o projeto, o estado de cada fonte e os itens da última leitura, no formato comum. Não lê a fonte |
+| `GET /api/plan` | `PlanResponse`: o plano (dias e estimativas), os itens de todas as fontes de todos os projetos, com o tempo trabalhado em cada um, e o tempo típico de um card por projeto. `planLayout`, de `packages/core`, monta os dias |
+| `GET /api/summary?since=<momento>` | `MeetingSummary`: o que andou desde `since` (no máximo um mês), o que espera e quem, o que trava e o que roda agora |
+| `GET /api/projects/:projectId/work/items/:key/hours/cards` | `HoursCardsResponse`: o card de horas sugerido, os que a skill acha pela chave e o tempo medido desde o último lançamento |
 
 ## Comandos
 
@@ -50,6 +54,13 @@ cookie da instalação e devolve JSON. Erro devolve `{ error, message }` com o c
 | `POST /api/projects/:projectId/loops/:scope/mode` | `SetLoopModeBody`: um dos `modes` do registro | `LoopResponse`. As três recusam com 400 quando o loop está rodando ou a skill recusa |
 | `POST /api/projects/:projectId/work/items/:key/move/check` | `MoveCardBody`: de onde e para onde | `MoveCheck`: se o passo existe, pelo ensaio da skill. Não escreve nada |
 | `POST /api/projects/:projectId/work/items/:key/move` | `MoveCardBody` | `MoveOutcome`: `moved`, `stopped` (parou no meio do caminho) ou `refused`, com o código e o motivo da skill. O estado devolvido é o relido no board. Escreve no board: a tela só chama depois do sim da pessoa |
+| `POST /api/projects/:projectId/sources/sync` | — | `ProjectSources`: lê de novo cada fonte do projeto. Uma fonte que falha guarda os itens da leitura anterior, com o erro |
+| `POST /api/plan/sync` | — | `PlanResponse`: lê de novo as fontes de todos os projetos |
+| `POST /api/plan/day` | `OrderPlanDayBody`: o dia (ou `null`, para tirar do plano) e a ordem das chaves | `PlanResponse`. As chaves que entram num dia saem de qualquer outro. Grava `plan.day_ordered` |
+| `POST /api/plan/estimate` | `EstimatePlanItemBody`: a chave e os minutos, ou `null` | `PlanResponse`. Grava `plan.estimated` |
+| `POST /api/projects/:projectId/work/items/:key/hours/preview` | `HoursEntryBody`: o card de horas, as horas, a descrição e o início | `HoursPreview`: o que a skill enviaria, pelo `--dry-run`, e o que já está lançado, com o id da conferência. Não escreve nada |
+| `POST /api/projects/:projectId/work/items/:key/hours/log` | `LogHoursBody`: o mesmo corpo e o id da conferência | `HoursLogged`: se a skill achou o lançamento ao reler. Escreve no controle de horas: recusa sem conferência, com dados diferentes, ou pela segunda vez. Grava `hours.logged` |
+| `POST /api/triage` | `TriageBody`: o texto e os anexos de um pedido | `TriageSuggestion`: o projeto sugerido (ou `null`), o motivo e o custo. Roda uma sessão do Claude Code só de leitura. Grava `triage.finished` |
 | `POST /api/projects/:projectId/deliveries/measure` | — | `DeliveriesResponse`: roda a medição da skill, que lê a hospedagem, roda `git fetch` e grava o registro local |
 | `GET /api/projects/:projectId/timings` | — | `{ timings }`: quanto cada tipo de agente e cada comando longo levou neste projeto, com o tempo típico, o menor, o maior e quantas rodadas |
 | `POST /api/waiting/dismiss` | `{ key }` | 204: a pendência sai da lista até mudar. `key` é `<projeto>:<id>` para pendência de fonte (`pendingKey`), ou o id do item do painel |
@@ -114,6 +125,13 @@ turno que parou no limite e continuou em outra conta termina com `outcome: 'usag
 `account.usage_read` traz as janelas de consumo de uma conta, como o `/usage` do Claude Code as mostra, e atualiza
 `limits`: `five_hour` é a sessão de 5 horas, `seven_day` a semana, e `model:<nome>` a janela de um modelo. O serviço
 lê a cada 5 minutos e em `POST /api/accounts/:accountId/check`.
+
+`plan.day_ordered` guarda a ordem de um dia do plano, e `plan.estimated` o número da pessoa para um item. O plano é a
+dobra desses eventos, por `applyToPlan`, de `packages/core`.
+
+`hours.logged` registra cada lançamento de horas feito pelo formulário: o projeto, o card, o card de horas, as horas, a
+descrição e se a skill achou o lançamento ao reler. `triage.finished` registra cada triagem: o projeto sugerido, o
+custo e a duração. O texto do pedido não vai para o evento.
 
 `board.card_moved` registra cada card movido pelo painel: o projeto, o card, de onde, para onde, onde ficou e se
 chegou. Um card que a skill recusou mover não gera evento.

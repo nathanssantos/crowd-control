@@ -3,6 +3,9 @@ import { accountSchema, accountSwitchReasonSchema } from './accounts.ts';
 import { heavyWorkSchema, terminalSessionSchema } from './fleet.ts';
 import { cardMovedSchema } from './board.ts';
 import { finishedLoopSchema } from './flow.ts';
+import { hoursLoggedEventSchema } from './hours.ts';
+import { estimatePlanItemBodySchema, orderPlanDayBodySchema } from './plan.ts';
+import { triageFinishedSchema } from './triage.ts';
 import { pendingSchema } from './work.ts';
 import { terminalEndSchema, terminalPurposeSchema } from './terminal.ts';
 import {
@@ -49,6 +52,10 @@ export const eventPayloadSchemas = {
   'board.card_moved': cardMovedSchema,
   'waiting.dismissed': z.object({ key: z.string(), signature: z.string() }),
   'waiting.restored': z.object({ key: z.string() }),
+  'plan.day_ordered': orderPlanDayBodySchema,
+  'plan.estimated': estimatePlanItemBodySchema,
+  'hours.logged': hoursLoggedEventSchema,
+  'triage.finished': triageFinishedSchema,
 
   'terminal.opened': z.object({
     terminalId: z.string(),

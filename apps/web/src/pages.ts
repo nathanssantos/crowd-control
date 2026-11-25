@@ -46,3 +46,9 @@ export const machinePage = lazyPage(() =>
     (module) => () => createElement(module.MachinePage),
   ),
 );
+
+export const planningPage = lazyPage(() =>
+  import('./features/planning/PlanningPage.tsx').then(
+    (module) => () => createElement(module.PlanningPage),
+  ),
+);

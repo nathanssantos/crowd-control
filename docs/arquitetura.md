@@ -76,7 +76,7 @@ lista de sessões, a árvore de agentes, a caixa de atenção, o quadro de taref
 | Fluxos | `flow.defined`, `flow.structure_changed`, `flow.node_changed`, `deliverable.recorded` |
 | Atenção | `attention.raised`, `attention.resolved` |
 | Fontes | `source.sync_started`, `source.synced`, `source.failed` |
-| Trabalho | `workitem.upserted`, `workitem.removed`, `plan.changed` |
+| Trabalho | `board.card_moved`, `plan.day_ordered`, `plan.estimated`, `hours.logged`, `triage.finished` |
 | Auditoria | `audit.recorded` |
 
 O que esse desenho dá:
@@ -233,10 +233,8 @@ packages/
   core/                domínio e projeções, sem dependência de biblioteca de fora
   agent-runtime/       o único pacote que importa o Agent SDK
   agent-runtime-fake/  motor simulado, que reproduz fluxos gravados
-  connector-kit/       o contrato de conector e os testes que todo conector passa
-  connectors/
-    skills-bridge/     lê as fontes pelos scripts das skills
-    teams/             Microsoft Teams
+  connector-kit/       o contrato de conector e as regras que todo conector passa
+  connector-skills-bridge/  lê as fontes pelos scripts das skills
   ui/                  os componentes do painel, sobre Radix e Tailwind
 docs/
 ```

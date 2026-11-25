@@ -18,6 +18,7 @@ import {
   OutsideLinkIcon,
   RefreshIcon,
   SkeletonRows,
+  TimeIcon,
   TextLink,
   MoveIcon,
 } from '@crowd-control/ui';
@@ -34,6 +35,8 @@ import { useDocumentTitle } from '../../lib/useDocumentTitle.ts';
 import { useNow } from '../../lib/useNow.ts';
 import { messages } from '../../messages.ts';
 import { useApiClient, usePanelStore } from '../../panelContext.ts';
+import { HoursDialog } from '../hours/HoursDialog.tsx';
+import { workItemHoursQueryKey } from '../hours/hoursQueries.ts';
 import { UnknownProject } from '../projects/UnknownProject.tsx';
 import { useRouteProject } from '../projects/useRouteProject.ts';
 import { DeliverableKindIcon, DeliverableLink } from '../session/DeliverablePieces.tsx';
@@ -252,14 +255,38 @@ function Hours({
   now: number;
 }) {
   const client = useApiClient();
+  const [logging, setLogging] = useState(false);
   const hours = useQuery({
-    queryKey: ['work-item-hours', projectId, detail.card.key],
+    queryKey: workItemHoursQueryKey(projectId, detail.card.key),
     queryFn: () => client.workItemHours(projectId, detail.card.key),
     retry: retryOnlyWhenTheServiceDidNotAnswer,
   });
   const registered = detail.deliveries.flatMap((delivery) => delivery.hours);
   return (
     <Region title={words.hours}>
+      {hours.data?.available === true ? (
+        <span className="flex">
+          <Button
+            size="sm"
+            onClick={() => {
+              setLogging(true);
+            }}
+          >
+            <TimeIcon size="button" />
+            {messages.planning.logHours}
+          </Button>
+        </span>
+      ) : null}
+      {logging ? (
+        <HoursDialog
+          projectId={projectId}
+          cardKey={detail.card.key}
+          cardTitle={detail.card.title}
+          onClose={() => {
+            setLogging(false);
+          }}
+        />
+      ) : null}
       {hours.isPending ? (
         <SkeletonRows label={words.hoursLoading} rows={1} />
       ) : hours.isError ? (

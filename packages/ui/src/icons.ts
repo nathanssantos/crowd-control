@@ -11,7 +11,10 @@ import {
   BellSlashIcon as BellSlashGlyph,
   BrainIcon as BrainGlyph,
   BroadcastIcon as BroadcastGlyph,
+  CalendarDotsIcon as CalendarDotsGlyph,
+  CaretDownIcon as CaretDownGlyph,
   CaretRightIcon as CaretRightGlyph,
+  CaretUpIcon as CaretUpGlyph,
   CaretUpDownIcon as CaretUpDownGlyph,
   ChatCircleDotsIcon as ChatCircleDotsGlyph,
   ChatsCircleIcon as ChatsCircleGlyph,
@@ -24,6 +27,8 @@ import {
   ClockIcon as ClockGlyph,
   ClockCounterClockwiseIcon as ClockCounterClockwiseGlyph,
   CloudSlashIcon as CloudSlashGlyph,
+  CompassIcon as CompassGlyph,
+  CopySimpleIcon as CopySimpleGlyph,
   CpuIcon as CpuGlyph,
   DesktopTowerIcon as DesktopTowerGlyph,
   DotsThreeIcon as DotsThreeGlyph,
@@ -486,4 +491,24 @@ export function MoveIcon(props: IconProps) {
 
 export function TimeIcon(props: IconProps) {
   return createElement(Drawn, { glyph: TimerGlyph, ...props });
+}
+
+export function PlanIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: CalendarDotsGlyph, ...props });
+}
+
+export function CopyIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: CopySimpleGlyph, ...props });
+}
+
+export function EarlierIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: CaretUpGlyph, ...props });
+}
+
+export function LaterIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: CaretDownGlyph, ...props });
+}
+
+export function DestinationIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: CompassGlyph, ...props });
 }

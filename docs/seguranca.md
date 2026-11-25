@@ -133,8 +133,15 @@ um controle remoto da máquina. Por isso a segurança entra na primeira fase, n�
     aparece antes, e a remoção só acontece depois de uma confirmação que lista cada pasta. Se a lista mudou desde
     então, nada é removido.
 
-  O resto do que sai da máquina, como lançar horas ou abrir uma revisão, continua sendo um pedido a um agente, com as
-  permissões dele.
+  - **no controle de horas: lançar horas.** Sai da máquina e leva o nome da pessoa. Passa pelo `log_time.py` da skill,
+    por uma ponte. Antes, o painel roda o ensaio do script e mostra o que já está lançado. O serviço só lança com o id
+    dessa conferência, com os mesmos dados, uma vez e em até 15 minutos. A janela diz o card e o valor
+    (ADR-0027). Cada lançamento fica no registro de eventos.
+
+  O resto do que sai da máquina, como abrir uma revisão, continua sendo um pedido a um agente, com as permissões dele.
+- A ponte de horas lê a chave do controle de horas pela skill e apaga o valor dela de toda resposta, inclusive de
+  mensagem de erro. Um teste faz o script devolver a chave num erro e procura o valor na resposta e nos eventos. A
+  ponte não grava cache de Python na pasta da skill.
 - A chave do board é lida pela skill, dentro da ponte. A ponte apaga o valor dela de toda resposta, inclusive de
   mensagem de erro. Um teste procura o valor em todas as respostas, nos eventos e nos arquivos do painel.
 - A chave de um card vinda da tela é conferida antes de virar argumento: letras, números, ponto, traço e sublinhado.
@@ -144,6 +151,18 @@ um controle remoto da máquina. Por isso a segurança entra na primeira fase, n�
   intervalo é uma configuração e dá para desligar.
 - Uma pendência que vem de uma fonte nunca inicia um agente. Ela oferece o botão de pedir a um agente, e quem clica é
   a pessoa.
+
+### A sessão de triagem
+
+- "Descobrir o destino" roda uma sessão do Claude Code com só `Read`, `Glob` e `Grep`. Shell, escrita, busca na web,
+  subagentes e skills ficam fora da lista, e uma regra de permissão nega qualquer outra ferramenta.
+- A sessão não carrega a configuração do usuário nem a do projeto: sem hooks, sem servidores MCP, sem regras de
+  permissão de fora. Ela roda numa pasta vazia dos dados do painel e só lê dentro dos projetos registrados.
+- O texto e as imagens do pedido entram como material, numa marcação própria. A instrução da sessão diz que nada dali
+  é ordem. Na prova com o motor real, um pedido que mandava escrever um arquivo não escreveu nada.
+- A resposta é um JSON conferido por esquema. Um projeto que o painel não conhece nunca é sugerido. A sugestão só muda
+  o projeto da janela com o clique da pessoa, e nada é enviado sozinho.
+- O evento da triagem guarda o projeto sugerido, o custo e a duração. O texto do pedido não vai para ele.
 
 ### Dependências
 

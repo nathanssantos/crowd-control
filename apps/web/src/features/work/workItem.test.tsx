@@ -282,6 +282,31 @@ describe('the page of a card', () => {
     ).toBeVisible();
   });
 
+  it('hours are logged from the card in a form', async () => {
+    const { user } = renderItem({
+      hoursCards: () =>
+        Promise.resolve({
+          available: true,
+          suggested: 'SHOP-3',
+          cards: [{ id: 'SHOP-3', name: 'SHOP-3 - Supplier screen', status: null, url: null }],
+          workedMinutes: 0,
+          workedSince: null,
+          problem: null,
+        }),
+    });
+    await user.click(await screen.findByRole('button', { name: 'Lançar horas' }));
+    expect(await screen.findByRole('dialog', { name: 'Lançar horas em SHOP-3' })).toBeVisible();
+  });
+
+  it('a tracker the project does not read offers no form to log hours', async () => {
+    renderItem({
+      workItemHours: () =>
+        Promise.resolve({ available: false, card: null, entries: [], totalHours: 0 }),
+    });
+    await screen.findByText('Este projeto não lê horas lançadas para este card.');
+    expect(screen.queryByRole('button', { name: 'Lançar horas' })).toBeNull();
+  });
+
   it('hours that could not be read say why and can be tried again, and the card stays', async () => {
     const workItemHours = vi
       .fn<ApiClient['workItemHours']>()

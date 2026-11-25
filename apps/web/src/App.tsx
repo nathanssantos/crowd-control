@@ -10,6 +10,7 @@ import {
   loopsPage,
   machinePage,
   observationPage,
+  planningPage,
   setupPage,
   terminalPage,
   workItemPage,
@@ -47,6 +48,7 @@ export function App({ client, store }: PanelServices) {
                 <Route path="observation" element={<observationPage.Host />} />
                 <Route path="setup" element={<machinePage.Host />} />
                 <Route path="work" element={<workPage.Host />} />
+                <Route path="plan" element={<planningPage.Host />} />
                 <Route path="projects/:projectId/work/:key" element={<workItemPage.Host />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Route>

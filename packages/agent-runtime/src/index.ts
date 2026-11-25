@@ -7,6 +7,7 @@ export type {
   ImageInput,
   OutgoingMessage,
   PermissionRequest,
+  ReadOnlyToolset,
   RuntimeAccount,
   RuntimeSession,
   RuntimeUsage,

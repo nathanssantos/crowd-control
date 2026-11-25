@@ -14,6 +14,7 @@ import {
   MoreIcon,
   RemoveIcon,
   SetupIcon,
+  PlanIcon,
   TasksIcon,
   WorktreeIcon,
 } from '@crowd-control/ui';
@@ -197,6 +198,16 @@ export function Sidebar({ onNavigate }: SidebarProps) {
               <>
                 <TasksIcon active={isActive} />
                 {messages.shell.work}
+              </>
+            )}
+          </NavLink>
+        </li>
+        <li>
+          <NavLink to="/plan" onClick={onNavigate} className={navItemClasses}>
+            {({ isActive }) => (
+              <>
+                <PlanIcon active={isActive} />
+                {messages.planning.nav}
               </>
             )}
           </NavLink>

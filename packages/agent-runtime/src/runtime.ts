@@ -53,6 +53,11 @@ export interface SessionHandlers {
   onClosed(): void;
 }
 
+export interface ReadOnlyToolset {
+  kind: 'read_only';
+  roots: string[];
+}
+
 export interface StartSessionOptions {
   sessionId: string;
   cwd: string;
@@ -65,6 +70,7 @@ export interface StartSessionOptions {
   configDirectory: string | null;
   costSoFarUsd: number;
   handlers: SessionHandlers;
+  toolset?: ReadOnlyToolset;
 }
 
 export interface RuntimeSession {

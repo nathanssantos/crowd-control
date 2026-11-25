@@ -47,6 +47,7 @@ import type {
   WorkspaceSettings,
 } from '@crowd-control/protocol';
 import type { FleetClient } from './fleetClient.ts';
+import type { PlanningApi } from './planningClient.ts';
 
 export interface EventStreamHandlers {
   onOpen: () => void;
@@ -70,7 +71,7 @@ export interface TerminalConnection {
   close: () => void;
 }
 
-export interface ApiClient {
+export interface ApiClient extends PlanningApi {
   fleet: FleetClient;
   info: () => Promise<ServerInfo>;
   workspace: () => Promise<WorkspaceState>;

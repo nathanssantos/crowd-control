@@ -94,6 +94,7 @@ const server = await buildServer({
   setupServices,
   pendings,
   fleet,
+  planning: { runtime },
 });
 fleet.hooks.refreshDelivery();
 const stopWatchingTerminals = fleet.terminals.start();

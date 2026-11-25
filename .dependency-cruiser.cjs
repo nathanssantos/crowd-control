@@ -33,6 +33,25 @@ module.exports = {
       to: { pathNot: ['^packages/core/src', '^packages/protocol/src'] },
     },
     {
+      name: 'connector-kit-depends-only-on-the-contract',
+      comment:
+        'The connector contract carries no runtime: a connector gets what it needs injected.',
+      severity: 'error',
+      from: { path: '^packages/connector-kit/src', pathNot: TESTS },
+      to: {
+        pathNot: ['^packages/connector-kit/src', '^packages/protocol/src', 'node_modules/zod'],
+      },
+    },
+    {
+      name: 'connectors-depend-only-on-the-kit',
+      comment: 'A connector speaks the kit and the contract, never the service or the panel.',
+      severity: 'error',
+      from: { path: '^packages/connector-(?!kit/)[^/]+/src', pathNot: TESTS },
+      to: {
+        pathNot: ['^packages/connector-[^/]+/src', '^packages/protocol/src', 'node_modules/zod'],
+      },
+    },
+    {
       name: 'packages-never-depend-on-apps',
       comment: 'Apps assemble packages, never the other way around.',
       severity: 'error',

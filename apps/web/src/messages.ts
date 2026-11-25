@@ -1858,4 +1858,165 @@ export const messages = {
       ),
     },
   },
+  planning: {
+    title: 'Planejamento',
+    nav: 'Planejamento',
+    noProjects: 'Adicione um projeto para planejar os próximos dias.',
+    loading: 'Lendo o plano…',
+    loadFailed: 'Não deu para ler o plano.',
+    sync: 'Atualizar fontes',
+    syncing: 'Lendo as fontes… pode levar alguns minutos.',
+    syncFailed: 'Não deu para ler as fontes.',
+    changeFailed: 'Não deu para mudar o plano.',
+    sources: 'Fontes',
+    sourceOk: (source: string) => `${source} lido`,
+    sourceNeverRead: (source: string) => `${source} ainda não lido`,
+    sourceFailed: (source: string) => `${source} falhou`,
+    sourceNotConfigured: (source: string) => `${source} não configurado`,
+    readAt: (when: string) => `lido ${when}`,
+    today: 'Hoje',
+    tomorrow: 'Amanhã',
+    day: (name: string, date: string) => `${name}, ${date}`,
+    overdue: 'Atrasados',
+    overdueHint: 'Planejados para um dia que passou e ainda abertos.',
+    later: 'Mais adiante',
+    unplanned: 'A planejar',
+    unplannedEmpty: 'Tudo o que está aberto já tem dia.',
+    noItems: 'Nenhum item nas fontes. Atualize as fontes para ler de novo.',
+    dayEmpty: 'Nada planejado para este dia.',
+    remaining: (duration: string) => `${duration} restantes`,
+    unestimated: (count: number) => `${count} sem estimativa`,
+    estimateLabel: (reference: string) => `Estimativa de ${reference}, em horas`,
+    measuredEstimate: (duration: string) => `estimativa medida: ${duration}`,
+    worked: (duration: string) => `${duration} trabalhadas`,
+    moveTo: 'Mover para…',
+    planFor: 'Planejar para…',
+    unplan: 'Tirar do plano',
+    moveUp: (reference: string) => `Subir ${reference}`,
+    moveDown: (reference: string) => `Descer ${reference}`,
+    menu: (reference: string) => `Opções de ${reference}`,
+    gone: 'Fora da última leitura',
+    goneHint: 'O item saiu da fonte, ou mudou de lugar nela. Ele fica no plano até você tirá-lo.',
+    logHours: 'Lançar horas',
+    kinds: {
+      task: 'Tarefa',
+      epic: 'Épico',
+      review: 'Revisão',
+      mention: 'Menção',
+      pipeline: 'Pipeline',
+    },
+    summary: 'Resumo para a reunião',
+  },
+
+  meeting: {
+    title: 'Resumo para a reunião',
+    description: 'Do último dia útil até agora, com o registro do painel e as pendências.',
+    loading: 'Montando o resumo…',
+    failed: 'Não deu para montar o resumo.',
+    copy: 'Copiar o resumo',
+    copied: 'Resumo copiado.',
+    copyFailed: 'Não deu para copiar. Selecione o texto e copie à mão.',
+    heading: (date: string) => `Resumo desde ${date}`,
+    moved: 'O que andou',
+    waiting: 'O que espera, e quem',
+    blockers: 'O que trava',
+    running: 'Rodando agora',
+    nothing: 'Nada.',
+    cardMoved: (project: string, card: string, title: string, from: string, to: string) =>
+      `${project}: ${card} (${title}) foi de "${from}" para "${to}".`,
+    cardStopped: (project: string, card: string, title: string, from: string, to: string) =>
+      `${project}: ${card} (${title}) saiu de "${from}" para "${to}" e parou no meio do caminho.`,
+    requestFinished: (project: string, title: string) => `${project}: pedido concluído — ${title}.`,
+    loopFinished: (project: string, title: string, done: number) =>
+      `${project}: o loop "${title}" foi concluído, com ${plural(done, 'item feito', 'itens feitos')}.`,
+    hoursLogged: (project: string, card: string, hours: string) =>
+      `${project}: ${hours} h lançadas em ${card}.`,
+    waitsForYou: {
+      question: (project: string, where: string) =>
+        `${project}: um agente fez uma pergunta em "${where}" e espera você.`,
+      permission: (project: string, where: string) =>
+        `${project}: um agente pede permissão em "${where}" e espera você.`,
+      review_requested: (project: string, reference: string, title: string) =>
+        `${project}: a revisão ${reference} (${title}) espera a sua revisão.`,
+      open_threads: (project: string, reference: string, title: string) =>
+        `${project}: a revisão ${reference} (${title}) tem threads abertas para você responder.`,
+      changes_requested: (project: string, reference: string, title: string) =>
+        `${project}: a revisão ${reference} (${title}) pede mudanças a você.`,
+      ready_to_merge: (project: string, reference: string, title: string) =>
+        `${project}: a revisão ${reference} (${title}) está aprovada e espera você mesclar.`,
+      card_rejected: (project: string, reference: string, title: string) =>
+        `${project}: o card ${reference} (${title}) voltou e espera você.`,
+      card_to_move: (project: string, reference: string, title: string) =>
+        `${project}: o card ${reference} (${title}) está atrás do código e espera você movê-lo.`,
+      loop_paused: (project: string, reference: string) =>
+        `${project}: o loop ${reference} está pausado com uma pergunta para você.`,
+      other: (project: string, reference: string, title: string) =>
+        `${project}: ${reference} (${title}) espera você.`,
+    },
+    waitsForOthers: (project: string, reference: string, title: string) =>
+      `${project}: a revisão ${reference} (${title}) espera a revisão de outra pessoa.`,
+    blocked: {
+      pipeline_failed: (project: string, reference: string) =>
+        `${project}: o pipeline da revisão ${reference} falhou.`,
+      conflicts: (project: string, reference: string) =>
+        `${project}: a revisão ${reference} tem conflito com a base.`,
+      source_failed: (project: string, reference: string) =>
+        `${project}: a fonte ${reference} falhou na última leitura.`,
+      session_failed: (project: string, reference: string) =>
+        `${project}: a sessão "${reference}" falhou.`,
+    },
+    runningNow: (project: string, title: string) => `${project}: um agente trabalha em "${title}".`,
+  },
+
+  hours: {
+    title: (card: string) => `Lançar horas em ${card}`,
+    description:
+      'O lançamento sai no seu nome, no controle de horas do projeto. Nada é enviado antes da sua confirmação.',
+    loading: 'Procurando o card de horas…',
+    loadFailed: 'Não deu para achar o card de horas.',
+    unavailable: 'Este projeto não tem a skill de horas.',
+    cardLabel: 'Card de horas',
+    suggested: (name: string) => `${name} (o da entrega)`,
+    noCards: 'A skill não achou um card de horas para este card.',
+    searchProblem: 'A busca de cards de horas falhou. Vale o card da entrega.',
+    hoursLabel: 'Horas',
+    measured: (duration: string) => `Medido nas sessões que citam o card: ${duration}.`,
+    measuredSince: (duration: string) =>
+      `Medido nas sessões que citam o card, desde o último lançamento: ${duration}.`,
+    useMeasured: (hours: string) => `Usar ${hours} h`,
+    descriptionLabel: 'O que foi feito',
+    descriptionHint: 'Uma ou duas frases, na primeira pessoa, sem nome de ninguém.',
+    startLabel: 'Início (opcional)',
+    startHint: 'Sem início, o lançamento termina agora.',
+    check: 'Conferir',
+    checking: 'Conferindo com a skill…',
+    checkFailed: 'A skill não aceitou o lançamento.',
+    alreadyLogged: 'Já lançado neste card',
+    nothingLogged: 'Nada lançado ainda neste card.',
+    entry: (hours: string, description: string) => `${hours} h — ${description}`,
+    confirm: (hours: string, card: string) => `Lançar ${hours} h no card ${card}?`,
+    confirmStart: (start: string) => `Início: ${start}.`,
+    confirmEndsNow: 'O lançamento termina agora.',
+    confirmWarning: 'A entrada sai no seu nome. Apagar depois deixa rastro.',
+    post: (hours: string) => `Lançar ${hours} h`,
+    posting: 'Lançando…',
+    back: 'Voltar e editar',
+    logged: (hours: string, card: string) => `${hours} h lançadas no card ${card}.`,
+    notConfirmed:
+      'A skill enviou, mas não achou o lançamento ao reler. Confira no controle de horas antes de lançar de novo.',
+    failed: 'Não deu para lançar.',
+  },
+
+  triage: {
+    find: 'Descobrir o destino',
+    finding: 'Lendo o pedido…',
+    hint: 'Um agente que só lê compara o pedido com os projetos e sugere o destino. Você confirma.',
+    needsContent: 'Escreva o pedido ou anexe algo antes.',
+    suggestion: (project: string) => `Sugestão: ${project}`,
+    noProject: 'Nenhum projeto se encaixa. Escolha o destino.',
+    use: 'Usar este projeto',
+    dismiss: 'Ignorar',
+    cost: (cost: string) => `A leitura custou ${cost}.`,
+    failed: 'Não deu para descobrir o destino.',
+  },
 } as const;

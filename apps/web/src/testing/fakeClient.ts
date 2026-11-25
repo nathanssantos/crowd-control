@@ -1,5 +1,6 @@
 import type { ApiClient } from '../api/client.ts';
 import type { FleetClient } from '../api/fleetClient.ts';
+import { PLANNING_API_METHODS, type PlanningApi } from '../api/planningClient.ts';
 
 function unexpected(method: string) {
   return () => Promise.reject(new Error(`the test did not expect a call to ${method}`));
@@ -22,9 +23,16 @@ export function fakeFleetClient(overrides: Partial<FleetClient> = {}): FleetClie
   };
 }
 
+function unexpectedPlanning(): PlanningApi {
+  return Object.fromEntries(
+    PLANNING_API_METHODS.map((method) => [method, unexpected(method)]),
+  ) as unknown as PlanningApi;
+}
+
 export function fakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
   return {
     fleet: fakeFleetClient(),
+    ...unexpectedPlanning(),
     info: unexpected('info'),
     workspace: unexpected('workspace'),
     sessionEvents: unexpected('sessionEvents'),

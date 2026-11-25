@@ -35,6 +35,7 @@ import { folderNameOf } from '../features/projects/breadcrumb.ts';
 import { profileMatching } from '../lib/engine.ts';
 import { demoDirectoryListing } from './demoDirectories.ts';
 import { createDemoFleet, demoFleetPrelude } from './demoFleet.ts';
+import { createDemoPlanning } from './demoPlanning.ts';
 import {
   DEMO_CLAUDE_CODE_VERSION,
   DEMO_MODEL,
@@ -357,9 +358,19 @@ export function createDemoClient({ paceMs = DEFAULT_PACE_MS }: DemoOptions = {})
   demoFleetPrelude(Date.now()).forEach(record);
   void play(demoScript(startedAt, screenshot.size));
 
+  const planning = createDemoPlanning({
+    log: () => log,
+    workspace,
+    work: () => (workSnapshot ??= demoWork(Date.now())),
+    record,
+    wait: sleep,
+    paceMs,
+  });
+
   return {
     fleet: createDemoFleet({ record, workspace, nextId, wait: () => sleep(LATENCY_MS) }),
     ...setup,
+    ...planning,
     info: async () => {
       await sleep(LATENCY_MS);
       return {
