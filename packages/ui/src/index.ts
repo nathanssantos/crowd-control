@@ -31,6 +31,13 @@ export {
 } from './components/Dialog.tsx';
 export { EmptyState, type EmptyStateProps } from './components/EmptyState.tsx';
 export { IconButton, type IconButtonProps } from './components/IconButton.tsx';
+export {
+  Kanban,
+  type KanbanCard,
+  type KanbanColumn,
+  type KanbanProps,
+  type KanbanWords,
+} from './components/Kanban.tsx';
 export { Kbd, type KbdProps } from './components/Kbd.tsx';
 export {
   Menu,
@@ -130,6 +137,7 @@ export {
   LoopIcon,
   MenuIcon,
   MoreIcon,
+  MoveIcon,
   NewRequestIcon,
   NotFoundIcon,
   OfflineIcon,
@@ -162,6 +170,7 @@ export {
   ThemeDarkIcon,
   ThemeLightIcon,
   ThinkingIcon,
+  TimeIcon,
   ToolIcon,
   UpLevelIcon,
   WaitingIcon,

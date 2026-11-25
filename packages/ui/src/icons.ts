@@ -4,6 +4,7 @@ import {
   ArrowSquareOutIcon as ArrowSquareOutGlyph,
   ArrowsClockwiseIcon as ArrowsClockwiseGlyph,
   ArrowsInSimpleIcon as ArrowsInSimpleGlyph,
+  ArrowsLeftRightIcon as ArrowsLeftRightGlyph,
   BellIcon as BellGlyph,
   BellRingingIcon as BellRingingGlyph,
   BellSlashIcon as BellSlashGlyph,
@@ -66,6 +67,7 @@ import {
   StopCircleIcon as StopCircleGlyph,
   SunIcon as SunGlyph,
   TerminalWindowIcon as TerminalWindowGlyph,
+  TimerIcon as TimerGlyph,
   TrashIcon as TrashGlyph,
   TrayIcon as TrayGlyph,
   TreeStructureIcon as TreeStructureGlyph,
@@ -446,4 +448,12 @@ export function RefreshIcon(props: IconProps) {
 
 export function CheckStepIcon(props: IconProps) {
   return createElement(Drawn, { glyph: ChecksGlyph, ...props });
+}
+
+export function MoveIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: ArrowsLeftRightGlyph, ...props });
+}
+
+export function TimeIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: TimerGlyph, ...props });
 }

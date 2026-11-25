@@ -68,6 +68,7 @@
   --spacing-graph: 60dvh;
   --spacing-pinned-question: calc((100dvh - 3.5rem) * 0.7);
   --spacing-board-column: 17rem;
+  --spacing-board-column-empty: 10rem;
 
   --breakpoint-sm: 40rem;
   --breakpoint-md: 48rem;
