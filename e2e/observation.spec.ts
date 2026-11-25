@@ -62,6 +62,10 @@ test('the hooks are shown, written after the click, report a terminal session an
   expect(settings().hooks.Stop?.[0]?.hooks[0]?.command).toBe('true');
 
   terminalSays('SessionStart', { source: 'startup' }, { CROWD_CONTROL_MANAGED: '1' });
+  const quiet = (await (await page.request.get('/api/workspace')).json()) as {
+    terminals: Record<string, unknown>;
+  };
+  expect(quiet.terminals).toEqual({});
   terminalSays('SessionStart', { source: 'startup' });
   terminalSays('UserPromptSubmit', { prompt: 'Fix the total of the cart' });
   await page.getByRole('link', { name: 'Início' }).click();
