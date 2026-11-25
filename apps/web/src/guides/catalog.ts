@@ -4,6 +4,7 @@ import { askAnAgent } from './askAnAgent.ts';
 import { automaticMode } from './automaticMode.ts';
 import { changePermissionMode } from './changePermissionMode.ts';
 import { changeTheme } from './changeTheme.ts';
+import { entryGuide } from './entryGuide.ts';
 import { firstSteps } from './firstSteps.ts';
 import { followALoop } from './followALoop.ts';
 import { followTheWork } from './followTheWork.ts';
@@ -17,6 +18,7 @@ import type { Guide } from './types.ts';
 
 export const GUIDES: Guide[] = [
   firstSteps,
+  entryGuide,
   askAnAgent,
   answerAnAgent,
   followTheWork,

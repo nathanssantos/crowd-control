@@ -21,7 +21,7 @@ export function AdapterSection({ projectId }: { projectId: string }) {
   });
   const { data } = adapter;
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-2">
+    <section data-tour="setup-adapter" aria-labelledby={headingId} className="flex flex-col gap-2">
       <h2 id={headingId} className="text-base font-semibold tracking-title">
         {words.section}
       </h2>

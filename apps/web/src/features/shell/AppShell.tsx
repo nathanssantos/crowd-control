@@ -95,6 +95,7 @@ export function AppShell() {
     () =>
       onGuidePreparation((preparation) => {
         if (preparation === 'open-sidebar' && !sidebarBesideContent) setDrawerOpen(true);
+        if (preparation === 'close-sidebar') setDrawerOpen(false);
       }),
     [sidebarBesideContent],
   );

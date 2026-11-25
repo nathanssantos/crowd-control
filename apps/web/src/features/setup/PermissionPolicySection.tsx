@@ -74,7 +74,7 @@ export function PermissionPolicySection({ projectId }: { projectId: string }) {
     retry: retryOnlyWhenTheServiceDidNotAnswer,
   });
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-2">
+    <section data-tour="setup-policy" aria-labelledby={headingId} className="flex flex-col gap-2">
       <h2 id={headingId} className="text-base font-semibold tracking-title">
         {words.title}
       </h2>

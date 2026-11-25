@@ -79,3 +79,18 @@ adaptador".
 
 O contrato está em `packages/protocol/src/adapter.ts`, e a leitura e a escrita em `apps/daemon/src/adapter.ts`. Um
 esquema de exemplo, usado nos testes, está em `apps/daemon/fixtures/setup-project/projeto.schema.json`.
+
+## Guia de entrada
+
+Para quem chega no time. Ele está no menu de ajuda, logo depois de "Primeiros passos", e passa por:
+
+1. o que é o painel;
+2. a configuração do projeto: o que falta na máquina, a política de permissão e o adaptador;
+3. a conta do Claude em uso, com o lembrete de que o login fica no Claude Code;
+4. onde pedir a um agente, com o guia "Pedir a um agente" oferecido ali;
+5. o que espera a pessoa, e os outros guias.
+
+Sem projeto, o guia aponta para "Adicionar projeto" e espera a pasta. Como os outros guias, ele avança com o que a
+pessoa faz e não roda nada sozinho: não confere a máquina, não envia pedido e não grava arquivo.
+
+A instalação numa máquina nova, antes do painel existir, está no `README`, em "Instalar do zero".

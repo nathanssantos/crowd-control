@@ -1516,6 +1516,52 @@ export const messages = {
         'Cada faixa é uma frente. As setas são dependências. Clique num item para ver do que ele depende e por que está bloqueado.',
       ),
     },
+    entryGuide: {
+      summary: summary(
+        'Guia de entrada',
+        'Para quem chega no time: a máquina, as regras do projeto e o primeiro pedido.',
+      ),
+      welcome: step(
+        'Bem-vindo ao painel',
+        'O painel conduz o Claude Code pela tela, com as skills e as regras de cada projeto. Este guia passa pelo que você precisa no primeiro dia: a sua máquina, as regras do projeto, a conta do Claude e onde pedir e responder.',
+      ),
+      noProject: step(
+        'Primeiro, a pasta do projeto',
+        'O resto do guia acontece dentro de um projeto. Adicione a pasta do repositório que você clonou e volte aqui.',
+      ),
+      openSetup: step(
+        'Abra a configuração do projeto',
+        'Clique nos três pontos ao lado do projeto e escolha "Configuração".',
+      ),
+      check: step(
+        'O que falta na sua máquina',
+        'A skill de setup do projeto confere as ferramentas e as chaves. Cada item traz o conserto. "Resolver com o agente" pede ajuda a um agente.',
+      ),
+      policy: step(
+        'O que o projeto não deixa fazer',
+        'O modo em que todo agente começa e o que ele nunca faz neste projeto. Vale para todo mundo do time, e o painel não afrouxa.',
+      ),
+      adapter: step(
+        'Onde as skills acham as coisas',
+        'O adaptador diz onde moram o board, as revisões e as horas. Ele já vem no repositório. Se faltar, crie por aqui.',
+      ),
+      accounts: step(
+        'A sua conta do Claude',
+        'O login é feito no Claude Code, no terminal, e fica lá. O painel nunca guarda senha. Aqui você vê a conta em uso e quanto do limite dela já foi. Um clique abre as contas.',
+      ),
+      ask: step(
+        'Peça a um agente',
+        'Uma frase, com um print se ajudar, para o agente do projeto. O guia "Pedir a um agente" mostra cada parte.',
+      ),
+      waits: step(
+        'O que espera você',
+        'Perguntas dos agentes, pedidos de permissão, revisões e loops parados caem aqui. Nada sai da máquina sem o seu sim.',
+      ),
+      help: step(
+        'Os outros guias',
+        'Cada tarefa do dia a dia tem um guia aqui: tarefas, loops, contas, modo de permissão.',
+      ),
+    },
     myTasks: {
       summary: summary('Ver minhas tarefas', 'Cards do board e revisões abertas, por projeto.'),
       open: step('Abra as tarefas', 'Clique em "Tarefas".'),

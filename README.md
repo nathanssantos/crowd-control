@@ -21,9 +21,63 @@ A primeira fatia está construída e foi usada numa tarefa real: pedir algo ao a
 acompanhar e responder pela tela. A segunda fatia, com o grafo de fluxo, os loops e as tarefas das fontes, está em
 construção. O que ela tem e o que falta está em [`docs/plano.md`](docs/plano.md).
 
+## Instalar do zero
+
+Para quem chega com uma máquina nova. Os passos são do macOS, num terminal.
+
+1. **As ferramentas da Apple.** Trazem o `git` e o Python que as skills usam.
+
+   ```
+   xcode-select --install
+   ```
+
+2. **O Node.** O painel usa a versão de `.nvmrc`. O jeito mais simples é o nvm:
+
+   ```
+   curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash
+   ```
+
+   Feche e abra o terminal, e instale a versão do painel:
+
+   ```
+   nvm install 24.18.0
+   ```
+
+3. **O pnpm**, no Node que você acabou de instalar:
+
+   ```
+   npm install --global pnpm
+   ```
+
+4. **O Claude Code, com login.** O painel usa o login que o Claude Code guarda na máquina, e nunca pede senha.
+
+   ```
+   npm install --global @anthropic-ai/claude-code
+   claude
+   ```
+
+   Faça o login quando ele pedir, e feche com `/exit`.
+
+5. **O painel.** Clone este repositório, entre na pasta e suba:
+
+   ```
+   pnpm install
+   ./bin/crowd-control
+   ```
+
+   Abra o link que ele imprime. O resto acontece na tela.
+
+6. **O projeto do time.** Clone o repositório do projeto. No painel, "Adicionar projeto" e escolha a pasta. Depois
+   abra o menu de ajuda (o ponto de interrogação, no topo) e siga o **Guia de entrada**: ele passa pelo que falta na
+   sua máquina, pelas regras do projeto e pelo primeiro pedido.
+
+As skills do projeto vêm com o repositório dele, em `.claude/skills`. As suas, se tiver, ficam em `~/.claude/skills`
+e valem para todo projeto.
+
 ## Como rodar
 
-Precisa do Node da versão em `.nvmrc`, do pnpm e do Claude Code instalado e com login feito.
+Precisa do Node da versão em `.nvmrc`, do pnpm e do Claude Code instalado e com login feito. Numa máquina nova, siga
+"Instalar do zero" acima.
 
 ```
 pnpm install

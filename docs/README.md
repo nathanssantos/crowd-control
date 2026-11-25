@@ -10,7 +10,8 @@ Leia nesta ordem na primeira vez:
 6. [`fluxos.md`](fluxos.md): como o painel mostra os passos de um trabalho.
 7. [`tarefas.md`](tarefas.md): o quadro, a página de um card, as ações e as entregas em voo.
 8. [`conectores.md`](conectores.md): as fontes de tarefa.
-9. [`escritorio.md`](escritorio.md): a política de permissão do projeto e o que o time usa no dia a dia.
+9. [`escritorio.md`](escritorio.md): a política de permissão do projeto, o modo guiado, o assistente do adaptador e
+   o guia de entrada.
 10. [`seguranca.md`](seguranca.md): ameaças e controles.
 11. [`plano.md`](plano.md): as fases e o que falta decidir.
 

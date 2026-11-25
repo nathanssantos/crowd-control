@@ -10,9 +10,10 @@ import {
   WarningIcon,
 } from '@crowd-control/ui';
 import { useQuery } from '@tanstack/react-query';
-import { type ReactNode, useId } from 'react';
+import { type ReactNode, useEffect, useId } from 'react';
 import { useNavigate } from 'react-router';
 import { FailureNotice } from '../../components/FailureNotice.tsx';
+import { signalGuide } from '../../guides/signals.ts';
 import { retryOnlyWhenTheServiceDidNotAnswer } from '../../lib/apiFailure.ts';
 import { formatRelativeTime } from '../../lib/format.ts';
 import { useDocumentTitle } from '../../lib/useDocumentTitle.ts';
@@ -123,6 +124,10 @@ function SetupOfProject({ projectId, projectName }: { projectId: string; project
   });
   useDocumentTitle(messages.setup.title(projectName));
 
+  useEffect(() => {
+    signalGuide('setup-opened');
+  }, []);
+
   const now = useNow() ?? check.dataUpdatedAt;
   const report = check.data?.report ?? null;
   const checked = report === null ? null : formatRelativeTime(report.checkedAt, now);
@@ -151,42 +156,44 @@ function SetupOfProject({ projectId, projectName }: { projectId: string; project
             {messages.setup.checkAgain}
           </Button>
         </div>
-        {check.isFetching ? (
-          <SkeletonRows label={messages.setup.checking} rows={4} />
-        ) : check.isError ? (
-          <FailureNotice
-            summary={messages.setup.failed}
-            error={check.error}
-            onRetry={() => {
-              void check.refetch();
-            }}
-          />
-        ) : !available || report === null ? (
-          <EmptyState icon={<SetupIcon />} title={messages.setup.unavailable} />
-        ) : (
-          <>
-            <Report report={report} />
-            <div className="flex flex-col gap-2">
-              <Button
-                variant="primary"
-                className="self-start"
-                disabled={request.sending}
-                onClick={() => {
-                  request.send({
-                    projectId,
-                    text: messages.setup.solveRequest,
-                    target: { kind: 'new' },
-                  });
-                }}
-              >
-                {request.sending ? messages.setup.solving : messages.setup.solve}
-              </Button>
-              {request.failed ? (
-                <FailureNotice summary={messages.setup.solveFailed} error={request.error} />
-              ) : null}
-            </div>
-          </>
-        )}
+        <div data-tour="setup-check" className="flex flex-col gap-5">
+          {check.isFetching ? (
+            <SkeletonRows label={messages.setup.checking} rows={4} />
+          ) : check.isError ? (
+            <FailureNotice
+              summary={messages.setup.failed}
+              error={check.error}
+              onRetry={() => {
+                void check.refetch();
+              }}
+            />
+          ) : !available || report === null ? (
+            <EmptyState icon={<SetupIcon />} title={messages.setup.unavailable} />
+          ) : (
+            <>
+              <Report report={report} />
+              <div className="flex flex-col gap-2">
+                <Button
+                  variant="primary"
+                  className="self-start"
+                  disabled={request.sending}
+                  onClick={() => {
+                    request.send({
+                      projectId,
+                      text: messages.setup.solveRequest,
+                      target: { kind: 'new' },
+                    });
+                  }}
+                >
+                  {request.sending ? messages.setup.solving : messages.setup.solve}
+                </Button>
+                {request.failed ? (
+                  <FailureNotice summary={messages.setup.solveFailed} error={request.error} />
+                ) : null}
+              </div>
+            </>
+          )}
+        </div>
         <PermissionPolicySection projectId={projectId} />
         <AdapterSection projectId={projectId} />
       </div>

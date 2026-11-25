@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes, useParams } from 'react-router';
 import type { ApiClient } from '../../api/client.ts';
+import { prepareForGuide } from '../../guides/signals.ts';
 import { PanelContext } from '../../panelContext.ts';
 import { createPanelStore } from '../../store/panelStore.ts';
 import { fakeClient } from '../../testing/fakeClient.ts';
@@ -236,6 +237,21 @@ describe('app shell', () => {
     await user.click(screen.getByRole('button', { name: 'Abrir o menu' }));
     const drawer = screen.getByRole('dialog', { name: 'Crowd Control' });
     expect(within(drawer).getByRole('link', { name: /Shop/ })).toBeInTheDocument();
+  });
+
+  it('a guide opens the drawer for a step in it and closes it for a step in the header', async () => {
+    stubViewportNarrowerThan('shell');
+    renderShell();
+    act(() => {
+      prepareForGuide('open-sidebar');
+    });
+    expect(screen.getByRole('dialog', { name: 'Crowd Control' })).toBeInTheDocument();
+    act(() => {
+      prepareForGuide('close-sidebar');
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Crowd Control' })).toBeNull();
+    });
   });
 
   it('following a link of the drawer closes it', async () => {
