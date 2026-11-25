@@ -4,4 +4,6 @@ export * from './events.ts';
 export * from './flow.ts';
 export * from './live.ts';
 export * from './model.ts';
+export * from './setup.ts';
+export * from './terminal.ts';
 export * from './work.ts';
