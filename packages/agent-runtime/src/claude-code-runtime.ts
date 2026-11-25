@@ -19,6 +19,7 @@ import { InputQueue } from './input-queue.ts';
 import { listConversations, readHistory } from './conversations.ts';
 import { liveFrameOf } from './live.ts';
 import { AUTO_DENIED_WAIT_SECONDS, createPermissionGate } from './permission-gate.ts';
+import { withReadOnlyToolset } from './read-only.ts';
 import type {
   AccountInspection,
   AgentRuntime,
@@ -296,7 +297,12 @@ export function createClaudeCodeRuntime(startQuery: StartQuery = query): AgentRu
         : {}),
     };
 
-    const running = startQuery({ prompt: input, options: sdkOptions });
+    const running = startQuery({
+      prompt: input,
+      options: options.toolset
+        ? withReadOnlyToolset(sdkOptions, options.toolset.roots)
+        : sdkOptions,
+    });
 
     const consume = async () => {
       try {

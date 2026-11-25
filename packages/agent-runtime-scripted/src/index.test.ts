@@ -3,6 +3,7 @@ import {
   type AttentionResolution,
   type DomainEvent,
   HAND_OVER_TOOL,
+  triageCandidateLine,
 } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -18,6 +19,7 @@ import {
   SCRIPTED_LOGIN_FILE,
   SCRIPTED_REPORT,
   SCRIPTED_REPORT_POINTER,
+  scriptedTriageAnswer,
   SLOW_REQUEST_MARKER,
 } from './index.ts';
 
@@ -269,5 +271,29 @@ describe('a scripted loop that ends', () => {
     const edit = events.find((event) => event.type === 'tool.started');
     expect(edit).toMatchObject({ payload: { name: 'Edit', input: { file_path: ledger } } });
     expect(texts(events).at(-1)).toBe('The loop is finished.');
+  });
+});
+
+describe('a scripted triage', () => {
+  const instructions = [
+    'Registered projects:',
+    triageCandidateLine({ id: 'p-shop', name: 'Loja', path: '/projects/loja' }),
+    triageCandidateLine({ id: 'p-stock', name: 'Estoque', path: '/projects/estoque' }),
+  ].join('\n');
+
+  it('names the project the request cites, and the turn ends with that answer', () => {
+    expect(
+      JSON.parse(scriptedTriageAnswer(instructions, 'O relatório do estoque quebrou')),
+    ).toEqual({
+      projectId: 'p-stock',
+      reason: 'O pedido cita Estoque.',
+    });
+  });
+
+  it('names no project when the request cites none', () => {
+    expect(JSON.parse(scriptedTriageAnswer(instructions, 'Arruma isso'))).toEqual({
+      projectId: null,
+      reason: 'O pedido não cita nenhum projeto registrado.',
+    });
   });
 });

@@ -174,6 +174,18 @@ describe('a session of the engine', () => {
     expect(engine.options).not.toHaveProperty('resume');
   });
 
+  it('a session asked to only read starts with the reading tools and none of the configuration', () => {
+    const { engine } = start({ toolset: { kind: 'read_only', roots: ['/repos/shop'] } });
+    expect(engine.options).toMatchObject({
+      cwd: '/repos/shop',
+      settingSources: [],
+      tools: ['Read', 'Glob', 'Grep'],
+      mcpServers: {},
+      additionalDirectories: ['/repos/shop'],
+    });
+    expect(engine.options.hooks).toBeUndefined();
+  });
+
   it('resumes the previous conversation when there is one', () => {
     const { engine } = start({ resumeClaudeSessionId: 'claude-42' });
     expect(engine.options.resume).toBe('claude-42');

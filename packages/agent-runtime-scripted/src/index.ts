@@ -14,6 +14,7 @@ import {
   type AttentionResolution,
   type DomainEvent,
   HAND_OVER_TOOL,
+  parseTriageCandidate,
 } from '@crowd-control/protocol';
 
 export const SCRIPTED_MODEL = 'scripted-model';
@@ -239,7 +240,11 @@ function startScriptedSession(options: StartSessionOptions, stepDelayMs: number)
       },
     });
 
-    const finished = await workOf(message, turnId);
+    const triage = options.toolset
+      ? scriptedTriageAnswer(options.instructions, message.text)
+      : null;
+    if (triage !== null) say(turnId, triage);
+    const finished = triage !== null || (await workOf(message, turnId));
 
     emit({
       type: 'turn.finished',
@@ -247,7 +252,7 @@ function startScriptedSession(options: StartSessionOptions, stepDelayMs: number)
         sessionId,
         outcome: finished ? 'success' : 'error_during_execution',
         isError: !finished,
-        result: finished ? 'done' : 'interrupted',
+        result: triage ?? (finished ? 'done' : 'interrupted'),
         costUsd: 0.01,
         durationMs: 100,
         turns: 1,
@@ -280,6 +285,19 @@ function startScriptedSession(options: StartSessionOptions, stepDelayMs: number)
       handlers.onClosed();
     },
   };
+}
+
+export function scriptedTriageAnswer(instructions: string | null, text: string): string {
+  const candidates = (instructions ?? '')
+    .split('\n')
+    .flatMap((line) => parseTriageCandidate(line) ?? []);
+  const asked = text.toLowerCase();
+  const cited = candidates.find((candidate) => asked.includes(candidate.name.toLowerCase()));
+  return JSON.stringify(
+    cited
+      ? { projectId: cited.id, reason: `O pedido cita ${cited.name}.` }
+      : { projectId: null, reason: 'O pedido não cita nenhum projeto registrado.' },
+  );
 }
 
 function closeScriptedLoop(
