@@ -31,6 +31,7 @@ import { ApiError } from '../api/errors.ts';
 import { folderNameOf } from '../features/projects/breadcrumb.ts';
 import { profileMatching } from '../lib/engine.ts';
 import { demoDirectoryListing } from './demoDirectories.ts';
+import { createDemoPlanning } from './demoPlanning.ts';
 import {
   DEMO_CLAUDE_CODE_VERSION,
   DEMO_MODEL,
@@ -322,7 +323,17 @@ export function createDemoClient({ paceMs = DEFAULT_PACE_MS }: DemoOptions = {})
   demoPrelude(startedAt).forEach(record);
   void play(demoScript(startedAt, screenshot.size));
 
+  const planning = createDemoPlanning({
+    log: () => log,
+    workspace,
+    work: () => (workSnapshot ??= demoWork(Date.now())),
+    record,
+    wait: sleep,
+    paceMs,
+  });
+
   return {
+    ...planning,
     info: async () => {
       await sleep(LATENCY_MS);
       return {

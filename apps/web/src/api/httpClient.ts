@@ -34,6 +34,7 @@ import {
 import { z } from 'zod';
 import type { ApiClient, EventStream, EventStreamHandlers } from './client.ts';
 import { ApiError } from './errors.ts';
+import { planningHttpMethods } from './planningClient.ts';
 
 const registeredProjectSchema = z.object({ project: projectSchema });
 const savedAccountSchema = z.object({ account: accountSchema });
@@ -82,6 +83,13 @@ export function createHttpClient({ onUnauthorized }: HttpClientOptions): ApiClie
   }
 
   return {
+    ...planningHttpMethods({
+      getJson,
+      postJson: async (path, body) => {
+        const answer: unknown = await (await post(path, body)).json();
+        return answer;
+      },
+    }),
     info: async () => serverInfoSchema.parse(await getJson('/info')),
     workspace: async () => (await getJson('/workspace')) as WorkspaceState,
     sessionEvents: async (sessionId) => {

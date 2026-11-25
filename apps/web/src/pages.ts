@@ -22,3 +22,9 @@ export const workItemPage = lazyPage(() =>
 export const setupPage = lazyPage(() =>
   import('./features/setup/SetupPage.tsx').then((module) => () => createElement(module.SetupPage)),
 );
+
+export const planningPage = lazyPage(() =>
+  import('./features/planning/PlanningPage.tsx').then(
+    (module) => () => createElement(module.PlanningPage),
+  ),
+);

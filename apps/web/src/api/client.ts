@@ -35,6 +35,7 @@ import type {
   WorkResponse,
   WorkspaceSettings,
 } from '@crowd-control/protocol';
+import type { PlanningApi } from './planningClient.ts';
 
 export interface EventStreamHandlers {
   onOpen: () => void;
@@ -47,7 +48,7 @@ export interface EventStream {
   close: () => void;
 }
 
-export interface ApiClient {
+export interface ApiClient extends PlanningApi {
   info: () => Promise<ServerInfo>;
   workspace: () => Promise<WorkspaceState>;
   sessionEvents: (sessionId: string) => Promise<EventEnvelope[]>;

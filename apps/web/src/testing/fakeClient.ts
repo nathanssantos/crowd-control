@@ -1,11 +1,19 @@
 import type { ApiClient } from '../api/client.ts';
+import { PLANNING_API_METHODS, type PlanningApi } from '../api/planningClient.ts';
 
 function unexpected(method: string) {
   return () => Promise.reject(new Error(`the test did not expect a call to ${method}`));
 }
 
+function unexpectedPlanning(): PlanningApi {
+  return Object.fromEntries(
+    PLANNING_API_METHODS.map((method) => [method, unexpected(method)]),
+  ) as unknown as PlanningApi;
+}
+
 export function fakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
   return {
+    ...unexpectedPlanning(),
     info: unexpected('info'),
     workspace: unexpected('workspace'),
     sessionEvents: unexpected('sessionEvents'),
