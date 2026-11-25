@@ -45,9 +45,11 @@ serviço num processo à parte. A janela da casca carrega o painel, que conversa
 
 ## Como se prova
 
-`pnpm --filter @crowd-control/desktop proof` abre a casca com o motor simulado numa pasta de rascunho e confere onze
-pontos: a janela abre o painel, sem token no endereço, isolada e sem Node, sem alcançar fora da máquina, sem navegar
-para fora, com o serviço noutro processo, a segunda cópia cede à primeira, fechar a janela mantém o serviço e sair
+`pnpm --filter @crowd-control/desktop proof` abre a casca com o motor simulado numa pasta de rascunho e confere catorze
+pontos: a janela abre o painel, sem token no endereço, abre a configuração da máquina com os arquivos carregados sob
+demanda, todo arquivo do painel é servido (também depois de recarregar numa tela interna), um arquivo que falta
+responde 404, a janela é isolada e sem Node, não alcança fora da máquina, não navega para fora, o serviço roda noutro
+processo, a segunda cópia cede à primeira, fechar a janela mantém o serviço e sair
 para o serviço que ela iniciou. Com `CROWD_CONTROL_PROOF_APP` apontando o binário do `.app`, confere o aplicativo
 empacotado.
 
