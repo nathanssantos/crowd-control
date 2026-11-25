@@ -3,6 +3,7 @@ import {
   type EventEnvelope,
   parseEnvelope,
   sessionStream,
+  TERMINALS_STREAM,
   WORKSPACE_STREAM,
 } from '@crowd-control/protocol';
 import type { Database } from 'better-sqlite3';
@@ -28,6 +29,7 @@ interface EventRow {
 function streamOf(event: DomainEvent): string {
   if (event.type === 'attention.raised') return sessionStream(event.payload.item.sessionId);
   if (event.type === 'request.created') return sessionStream(event.payload.request.sessionId);
+  if ('terminalId' in event.payload) return TERMINALS_STREAM;
   return 'sessionId' in event.payload ? sessionStream(event.payload.sessionId) : WORKSPACE_STREAM;
 }
 

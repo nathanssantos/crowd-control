@@ -4,6 +4,7 @@ import sys
 
 FAILING_MARK = os.path.join(".claude", "collect-fails")
 BROKEN_MARK = os.path.join(".claude", "collect-broken")
+DESIGN_KEY = "DESIGN_API_KEY="
 
 SNAPSHOT = {
     "project": "shop",
@@ -97,6 +98,14 @@ SNAPSHOT = {
 }
 
 
+def design():
+    if os.path.isfile(".env.local"):
+        with open(".env.local", encoding="utf-8") as handle:
+            if DESIGN_KEY in handle.read():
+                return {"threads": []}
+    return {"error": "sem credencial para o provedor de design"}
+
+
 def main():
     if os.path.exists(BROKEN_MARK):
         sys.stdout.write("not json")
@@ -104,6 +113,10 @@ def main():
     snapshot = dict(SNAPSHOT)
     if os.path.exists(FAILING_MARK):
         snapshot["code"] = {"error": "HTTP 401 — Unauthorized"}
+    if "time_tracking" in sys.argv:
+        snapshot["time_tracking"] = {"not_configured": True}
+    if "design" in sys.argv:
+        snapshot["design"] = design()
     json.dump(snapshot, sys.stdout)
 
 
