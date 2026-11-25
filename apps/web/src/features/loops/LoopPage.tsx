@@ -39,8 +39,11 @@ import { PresentationChoice } from '../flow/PresentationChoice.tsx';
 import { useFlowPresentation } from '../flow/useFlowPresentation.ts';
 import { ShellActionsContext } from '../shell/shellActions.ts';
 import { ConcludeLoopDialog } from './ConcludeLoopDialog.tsx';
+import { LoopModeMenu } from './LoopModeMenu.tsx';
 import { limitsSentence, loopQueryKey, LOOPS_REFRESH_MS, loopsPath } from './loopStatus.ts';
 import { LoopStatusChip } from './LoopStatusChip.tsx';
+import { PauseLoopDialog } from './PauseLoopDialog.tsx';
+import { ResumeLoopDialog } from './ResumeLoopDialog.tsx';
 import { type LoopActions, useLoopActions } from './useLoopActions.ts';
 
 const QUESTIONS_SHOWN_WHOLE = 2;
@@ -256,7 +259,7 @@ function LoopBody({ projectId, ledger, now }: LoopBodyProps) {
   const view = useFlowPresentation();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [reveal, setReveal] = useState<FlowNodeToReveal | null>(null);
-  const [concluding, setConcluding] = useState(false);
+  const [asking, setAsking] = useState<'conclude' | 'pause' | 'resume' | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const revealCount = useRef(0);
   const selected = flow.nodes.find((node) => node.id === selectedId) ?? null;
@@ -264,6 +267,12 @@ function LoopBody({ projectId, ledger, now }: LoopBodyProps) {
   const stalledSince = status.since === null ? null : formatRelativeTime(status.since, now);
   const done = status.kind === 'done';
   const running = status.kind === 'running';
+  const paused = status.kind === 'waiting' || status.kind === 'paused';
+  const pausable = running || status.kind === 'stalled' || status.kind === 'other';
+  const modes = ledger.modes ?? [];
+  const closeDialog = () => {
+    setAsking(null);
+  };
   const report =
     ledger.reportUrl !== null && isExternalHref(ledger.reportUrl) ? ledger.reportUrl : null;
 
@@ -299,6 +308,29 @@ function LoopBody({ projectId, ledger, now }: LoopBodyProps) {
                 {messages.loops.drive}
               </Button>
             )}
+            {paused ? (
+              <Button
+                size="sm"
+                onClick={() => {
+                  setAsking('resume');
+                }}
+              >
+                {messages.loops.resume}
+              </Button>
+            ) : pausable ? (
+              <Button
+                size="sm"
+                disabled={running}
+                onClick={() => {
+                  setAsking('pause');
+                }}
+              >
+                {messages.loops.pause}
+              </Button>
+            ) : null}
+            {done || modes.length === 0 ? null : (
+              <LoopModeMenu ledger={ledger} actions={actions} locked={running} />
+            )}
             {done ? (
               <Button
                 size="sm"
@@ -316,7 +348,7 @@ function LoopBody({ projectId, ledger, now }: LoopBodyProps) {
                 size="sm"
                 disabled={running}
                 onClick={() => {
-                  setConcluding(true);
+                  setAsking('conclude');
                 }}
               >
                 {messages.loops.conclude}
@@ -326,7 +358,7 @@ function LoopBody({ projectId, ledger, now }: LoopBodyProps) {
         </div>
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-dense text-ink-muted">
           <LoopStatusChip loop={ledger} now={now} />
-          <Badge>{messages.loops.mode(ledger.mode)}</Badge>
+          {done || modes.length === 0 ? <Badge>{messages.loops.mode(ledger.mode)}</Badge> : null}
           <span>{limitsSentence(ledger.limits)}</span>
           {lastTick === null ? null : (
             <span className="tabular-nums">{messages.loops.lastTick(lastTick)}</span>
@@ -441,16 +473,31 @@ function LoopBody({ projectId, ledger, now }: LoopBodyProps) {
           />
         )}
       </div>
-      {concluding ? (
+      {asking === 'pause' ? (
+        <PauseLoopDialog
+          projectId={projectId}
+          scope={ledger.scope}
+          title={ledger.title}
+          onClose={closeDialog}
+        />
+      ) : null}
+      {asking === 'resume' ? (
+        <ResumeLoopDialog
+          projectId={projectId}
+          scope={ledger.scope}
+          title={ledger.title}
+          itemsInProgress={flow.nodes.filter((node) => node.state === 'running').length}
+          onClose={closeDialog}
+        />
+      ) : null}
+      {asking === 'conclude' ? (
         <ConcludeLoopDialog
           projectId={projectId}
           scope={ledger.scope}
           title={ledger.title}
           openItems={openItems}
           running={running}
-          onClose={() => {
-            setConcluding(false);
-          }}
+          onClose={closeDialog}
         />
       ) : null}
     </>
