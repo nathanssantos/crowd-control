@@ -1589,7 +1589,6 @@ export const messages = {
     alreadyLogged: 'Já lançado neste card',
     nothingLogged: 'Nada lançado ainda neste card.',
     entry: (hours: string, description: string) => `${hours} h — ${description}`,
-    confirmTitle: 'Confirme o lançamento',
     confirm: (hours: string, card: string) => `Lançar ${hours} h no card ${card}?`,
     confirmStart: (start: string) => `Início: ${start}.`,
     confirmEndsNow: 'O lançamento termina agora.',

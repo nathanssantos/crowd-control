@@ -125,7 +125,7 @@ export function PlanEntryRow(props: PlanEntryRowProps) {
         )}
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
           {item === null ? (
-            <Badge tone="attention">{words.gone}</Badge>
+            <Badge>{words.gone}</Badge>
           ) : (
             <>
               {item.url !== null && isExternalHref(item.url) ? (

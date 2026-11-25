@@ -146,21 +146,21 @@ export function HoursDialog({ projectId, cardKey, cardTitle, onClose }: HoursDia
               {words.logged(formatHours(checked?.body.hours ?? 0), cardName)}
             </Banner>
           ) : (
-            <Banner tone="attention" icon={<WarningIcon />}>
+            <Banner tone="danger" icon={<WarningIcon active />}>
               {words.notConfirmed}
             </Banner>
           )}
         </span>
       ) : checked ? (
         <div className="flex flex-col gap-4">
-          <section aria-label={words.confirmTitle} className="flex flex-col gap-1.5">
-            <p className="text-sm font-semibold">
+          <Banner tone="neutral" icon={<TimeIcon />}>
+            <p className="font-medium">
               {words.confirm(formatHours(checked.body.hours), cardName)}
             </p>
-            <p className="text-dense text-pretty">{checked.preview.description}</p>
-            <p className="text-xs text-ink-muted">{words.confirmEndsNow}</p>
-            <p className="text-xs text-attention-ink">{words.confirmWarning}</p>
-          </section>
+            <p className="text-pretty">{checked.preview.description}</p>
+            <p className="text-xs">{words.confirmEndsNow}</p>
+            <p className="text-xs">{words.confirmWarning}</p>
+          </Banner>
           <section aria-label={words.alreadyLogged} className="flex flex-col gap-1">
             <h3 className="text-xs font-semibold tracking-label text-ink-muted uppercase">
               {words.alreadyLogged}
