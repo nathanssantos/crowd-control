@@ -4,6 +4,9 @@ import { cx } from '../cx.ts';
 import { FOCUS_RING } from '../focusRing.ts';
 import { IconScope } from '../icons.ts';
 
+const INSET_FOCUS_RING =
+  'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus';
+
 const SelectedTabContext = createContext<string | null>(null);
 
 export interface TabsProps {
@@ -57,7 +60,7 @@ export function Tab({ value, children, tourTarget }: TabProps) {
         '-mb-px inline-flex min-h-10 shrink-0 items-center gap-1.5 border-b-2 border-transparent px-2 text-dense max-shell:min-h-11',
         'font-medium text-ink-muted transition-colors duration-150 hover:text-ink',
         'data-[state=active]:border-accent data-[state=active]:text-ink',
-        FOCUS_RING,
+        INSET_FOCUS_RING,
       )}
     >
       <IconScope selected={selected}>{children}</IconScope>
