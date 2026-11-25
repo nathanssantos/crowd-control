@@ -1,0 +1,61 @@
+import type { ReactNode } from 'react';
+import { CLAMPED_TEXT_ATTRIBUTE, TOUCH_TARGET } from '../focusRing.ts';
+import { cx } from '../cx.ts';
+import { OptionTag } from './OptionTag.tsx';
+
+export interface OptionBodyProps {
+  controlId: string;
+  control: ReactNode;
+  label: string;
+  tag?: string | undefined;
+  description?: string | undefined;
+  descriptionId: string;
+  descriptionClamped: boolean;
+  onChooseOutsideTheLabel: () => void;
+}
+
+function isOutsideTheLabel(target: EventTarget): boolean {
+  return target instanceof Element && target.closest('label, button') === null;
+}
+
+export function OptionBody({
+  controlId,
+  control,
+  label,
+  tag,
+  description,
+  descriptionId,
+  descriptionClamped,
+  onChooseOutsideTheLabel,
+}: OptionBodyProps) {
+  return (
+    <div
+      className={cx('flex flex-col justify-center gap-0.5', TOUCH_TARGET)}
+      onClick={(event) => {
+        if (isOutsideTheLabel(event.target)) onChooseOutsideTheLabel();
+      }}
+    >
+      <label htmlFor={controlId} className="flex items-center gap-2.5 text-sm leading-6 text-ink">
+        {control}
+        <span className="min-w-0">
+          {label}
+          {tag === undefined ? null : (
+            <>
+              {' '}
+              <OptionTag>{tag}</OptionTag>
+            </>
+          )}
+        </span>
+      </label>
+      {description ? (
+        <span
+          id={descriptionId}
+          className={cx('pl-7.5 text-xs text-ink-muted', descriptionClamped && 'line-clamp-2')}
+          {...(descriptionClamped ? { [CLAMPED_TEXT_ATTRIBUTE]: '' } : {})}
+        >
+          {description}
+        </span>
+      ) : null}
+    </div>
+  );
+}

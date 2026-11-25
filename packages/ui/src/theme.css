@@ -1,0 +1,187 @@
+@theme static {
+  --color-*: initial;
+  --color-canvas: light-dark(oklch(0.968 0.004 265), oklch(0.168 0.012 265));
+  --color-surface: light-dark(oklch(0.995 0.001 265), oklch(0.205 0.013 265));
+  --color-raised: light-dark(oklch(0.952 0.006 265), oklch(0.242 0.015 265));
+  --color-overlay: light-dark(oklch(1 0 0), oklch(0.262 0.016 265));
+  --color-scrim: light-dark(oklch(0.25 0.02 265 / 0.42), oklch(0.07 0.01 265 / 0.68));
+  --color-line: light-dark(oklch(0.9 0.006 265), oklch(0.3 0.016 265));
+  --color-line-strong: light-dark(oklch(0.59 0.016 265), oklch(0.6 0.02 265));
+  --color-ink: light-dark(oklch(0.225 0.02 265), oklch(0.955 0.005 265));
+  --color-ink-muted: light-dark(oklch(0.44 0.018 265), oklch(0.76 0.014 265));
+  --color-accent: light-dark(oklch(0.5 0.19 272), oklch(0.74 0.12 272));
+  --color-accent-hover: light-dark(oklch(0.44 0.19 272), oklch(0.8 0.1 272));
+  --color-accent-contrast: light-dark(oklch(1 0 0), oklch(0.168 0.012 265));
+  --color-accent-soft: light-dark(oklch(0.94 0.032 272), oklch(0.295 0.062 272));
+  --color-accent-ink: light-dark(oklch(0.42 0.18 272), oklch(0.84 0.085 272));
+  --color-attention: light-dark(oklch(0.6 0.15 64), oklch(0.8 0.15 80));
+  --color-attention-soft: light-dark(oklch(0.972 0.035 90), oklch(0.238 0.032 80));
+  --color-attention-ink: light-dark(oklch(0.39 0.1 62), oklch(0.87 0.13 86));
+  --color-success: light-dark(oklch(0.55 0.14 152), oklch(0.76 0.15 152));
+  --color-success-soft: light-dark(oklch(0.945 0.045 152), oklch(0.28 0.055 152));
+  --color-success-ink: light-dark(oklch(0.38 0.1 152), oklch(0.84 0.13 152));
+  --color-danger: light-dark(oklch(0.52 0.2 27), oklch(0.7 0.16 27));
+  --color-danger-hover: light-dark(oklch(0.45 0.19 27), oklch(0.77 0.13 27));
+  --color-danger-contrast: light-dark(oklch(1 0 0), oklch(0.168 0.012 265));
+  --color-danger-soft: light-dark(oklch(0.95 0.03 27), oklch(0.29 0.06 27));
+  --color-danger-ink: light-dark(oklch(0.44 0.18 27), oklch(0.84 0.1 27));
+  --color-focus: light-dark(oklch(0.52 0.21 272), oklch(0.8 0.12 272));
+
+  --radius-*: initial;
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.875rem;
+
+  --font-sans:
+    'Geist Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono:
+    'Geist Mono Variable', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
+
+  --text-*: initial;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-dense: 0.8125rem;
+  --text-dense--line-height: 1.25rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-prose: 0.9375rem;
+  --text-prose--line-height: 1.5rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+
+  --tracking-*: initial;
+  --tracking-title: -0.01em;
+  --tracking-label: 0.04em;
+
+  --container-reading: 72ch;
+
+  --spacing-sidebar: 16rem;
+  --spacing-panel: 21rem;
+  --spacing-thumbnail: 4.5rem;
+  --spacing-detail: 14rem;
+  --spacing-pinned: 40dvh;
+  --spacing-pinned-phone: 55dvh;
+  --spacing-coachmark: 22rem;
+  --spacing-graph: 60dvh;
+  --spacing-pinned-question: calc((100dvh - 3.5rem) * 0.7);
+  --spacing-board-column: 17rem;
+
+  --breakpoint-sm: 40rem;
+  --breakpoint-md: 48rem;
+  --breakpoint-lg: 64rem;
+  --breakpoint-shell: 56.25rem;
+  --breakpoint-panel: 72rem;
+
+  --animate-fade-in: fade-in 160ms ease-out;
+  --animate-pop-in: pop-in 180ms ease-out;
+  --animate-expand: expand 180ms ease-out;
+  --animate-collapse: collapse 160ms ease-out;
+  --animate-calm-ping: calm-ping 1.8s ease-out infinite;
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      transform: translateY(0.25rem) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes expand {
+    from {
+      height: 0;
+      opacity: 0;
+    }
+    to {
+      height: var(--radix-collapsible-content-height);
+      opacity: 1;
+    }
+  }
+
+  @keyframes collapse {
+    from {
+      height: var(--radix-collapsible-content-height);
+      opacity: 1;
+    }
+    to {
+      height: 0;
+      opacity: 0;
+    }
+  }
+
+  @keyframes calm-ping {
+    0% {
+      transform: scale(1);
+      opacity: 0.55;
+    }
+    70%,
+    100% {
+      transform: scale(2.4);
+      opacity: 0;
+    }
+  }
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  :root[data-theme='light'] {
+    color-scheme: light;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line) transparent;
+  }
+
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background-color: var(--color-accent-soft);
+    color: var(--color-ink);
+  }
+
+  button:not(:disabled),
+  summary,
+  label[for],
+  [role='tab'],
+  [role='option'],
+  [role='menuitem'] {
+    cursor: pointer;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
