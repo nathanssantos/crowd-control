@@ -18,6 +18,7 @@ import {
   type Timings,
   timingsOf,
   workToRelaunch,
+  type Deliverable,
   type SessionSummary,
   type TranscriptState,
   type WorkspaceState,
@@ -28,6 +29,7 @@ import {
   type AccountSwitchReason,
   type AttentionItem,
   type AttentionResolution,
+  type CardMoved,
   type Conversation,
   type CreateRequestResponse,
   DEFAULT_ACCOUNT,
@@ -324,6 +326,18 @@ export class SessionManager {
 
   projectPath(projectId: string): string {
     return this.requireProject(projectId).path;
+  }
+
+  deliverablesOf(sessionIds: string[]): { sessionId: string; deliverables: Deliverable[] }[] {
+    return sessionIds.map((sessionId) => ({
+      sessionId,
+      deliverables: this.transcripts.get(sessionId)?.deliverables ?? [],
+    }));
+  }
+
+  recordCardMoved(moved: CardMoved): void {
+    this.requireProject(moved.projectId);
+    this.emit({ type: 'board.card_moved', payload: moved });
   }
 
   projectOfSession(sessionId: string): { id: string; path: string } | null {

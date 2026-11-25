@@ -83,6 +83,7 @@ describe('the work of a project, read through its queue skill', () => {
           draft: true,
           pipeline: 'success',
           role: 'mine',
+          cardKeys: ['SHOP-3'],
         },
         {
           repository: 'shop',
@@ -196,6 +197,50 @@ describe('the work of a project, read through its queue skill', () => {
     const { snapshot } = await createWorkReader({ ...options, run }).refresh(project);
     expect(snapshot?.sources.tasks).toEqual({ state: 'not_configured' });
     expect(snapshot?.sources.code).toMatchObject({ state: 'error' });
+  });
+});
+
+describe('the cards a review delivers', () => {
+  async function cardKeysOf(review: Record<string, unknown>): Promise<string[] | undefined> {
+    const { project, options } = workspace();
+    const run: RunPython = () =>
+      Promise.resolve(JSON.stringify({ code: { shop: { mine: [{ number: 7, ...review }] } } }));
+    const { snapshot } = await createWorkReader({ ...options, run }).refresh(project);
+    return snapshot?.reviews[0]?.cardKeys;
+  }
+
+  it('are the ones its title or branch name; a card it only cites counts when it names none', async () => {
+    expect(await cardKeysOf({ delivery_tasks: ['A-1'], cited_tasks: ['A-1', 'A-2'] })).toEqual([
+      'A-1',
+    ]);
+    expect(await cardKeysOf({ delivery_tasks: [], cited_tasks: ['A-2'] })).toEqual(['A-2']);
+    expect(await cardKeysOf({})).toBeUndefined();
+  });
+});
+
+describe('the status of a card after a move', () => {
+  it('is the one read back, also after a restart, and other cards stay as they were', async () => {
+    const { project, options } = workspace();
+    const reader = createWorkReader(options);
+    await reader.refresh(project);
+    reader.cardIsNow(project, 'SHOP-3', 'development');
+    const statuses = (snapshot: ReturnType<typeof reader.latest>['snapshot']) =>
+      snapshot?.items.map((item) => [item.key, item.status]);
+    expect(statuses(reader.latest(project).snapshot)).toEqual([
+      ['SHOP-3', 'development'],
+      ['SHOP-2', 'development'],
+    ]);
+    expect(statuses(createWorkReader(options).latest(project).snapshot)?.[0]).toEqual([
+      'SHOP-3',
+      'development',
+    ]);
+  });
+
+  it('before any collection there is nothing to update', () => {
+    const { project, options } = workspace();
+    const reader = createWorkReader(options);
+    reader.cardIsNow(project, 'SHOP-3', 'development');
+    expect(reader.latest(project).snapshot).toBeNull();
   });
 });
 
