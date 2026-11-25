@@ -1,5 +1,11 @@
 import type { Deliverable } from '@crowd-control/core';
-import type { CardMoved, CardReading, MoveOutcome, WorkSnapshot } from '@crowd-control/protocol';
+import type {
+  CardMoved,
+  CardReading,
+  MoveCheck,
+  MoveOutcome,
+  WorkSnapshot,
+} from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import { NotFound } from './session-manager.ts';
 import { createWorkItems, type SessionDeliverables } from './work-items.ts';
@@ -59,16 +65,19 @@ const PAGE: Deliverable = {
 interface BenchOptions {
   reading?: CardReading;
   outcome?: MoveOutcome;
+  check?: MoveCheck;
   snapshot?: WorkSnapshot | null;
 }
 
-function bench({ reading = NO_CARD, outcome, snapshot = collected() }: BenchOptions = {}) {
+function bench({ reading = NO_CARD, outcome, check, snapshot = collected() }: BenchOptions = {}) {
   const recorded: CardMoved[] = [];
   const statuses: [string, string][] = [];
   const asked: string[][] = [];
   const items = createWorkItems({
     board: {
       read: () => Promise.resolve(reading),
+      checkMove: () =>
+        check ? Promise.resolve(check) : Promise.reject(new Error('no check was expected')),
       move: () =>
         outcome ? Promise.resolve(outcome) : Promise.reject(new Error('no move was expected')),
     },
@@ -235,6 +244,21 @@ describe('moving a card from the panel', () => {
     });
     await items.move('p1', 'SHOP-3', move);
     expect(recorded).toMatchObject([{ status: 'half', reached: false }]);
+  });
+
+  it('a check that finds the card elsewhere keeps the status it read, and records no move', async () => {
+    const { items, statuses, recorded } = bench({
+      check: {
+        state: 'refused',
+        code: 'moved_meanwhile',
+        status: 'elsewhere',
+        reason: null,
+        needsFields: [],
+      },
+    });
+    expect(await items.checkMove('p1', 'SHOP-3', move)).toMatchObject({ code: 'moved_meanwhile' });
+    expect(statuses).toEqual([['SHOP-3', 'elsewhere']]);
+    expect(recorded).toEqual([]);
   });
 
   it('a refused move changes nothing on the board, so nothing is recorded, but a status read is kept', async () => {

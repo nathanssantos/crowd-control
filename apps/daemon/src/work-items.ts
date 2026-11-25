@@ -5,6 +5,7 @@ import type {
   CardReading,
   CardReference,
   MoveCardBody,
+  MoveCheck,
   MoveOutcome,
   Review,
   WorkItem,
@@ -28,7 +29,7 @@ export interface WorkItemsManager {
 }
 
 export interface WorkItemsOptions {
-  board: Pick<Board, 'read' | 'move'>;
+  board: Pick<Board, 'read' | 'checkMove' | 'move'>;
   work: Pick<WorkReader, 'latest' | 'cardIsNow'>;
   manager: WorkItemsManager;
   now: () => Date;
@@ -36,6 +37,7 @@ export interface WorkItemsOptions {
 
 export interface WorkItems {
   detail: (projectId: string, key: string) => Promise<WorkItemDetail>;
+  checkMove: (projectId: string, key: string, move: MoveCardBody) => Promise<MoveCheck>;
   move: (projectId: string, key: string, move: MoveCardBody) => Promise<MoveOutcome>;
 }
 
@@ -71,6 +73,13 @@ export function createWorkItems({ board, work, manager, now }: WorkItemsOptions)
             })),
           ),
       };
+    },
+
+    async checkMove(projectId, key, move) {
+      const projectPath = manager.projectPath(projectId);
+      const check = await board.checkMove(projectPath, key, move);
+      if (check.status !== null) work.cardIsNow(projectPath, key, check.status);
+      return check;
     },
 
     async move(projectId, key, move) {

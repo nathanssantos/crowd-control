@@ -12,9 +12,9 @@ export const workActionIcons = [
   'survey',
   'write',
   'time',
-  'fix',
   'document',
   'branch',
+  'skill',
 ] as const;
 export const workActionIconSchema = z.enum(workActionIcons);
 export type WorkActionIcon = z.infer<typeof workActionIconSchema>;

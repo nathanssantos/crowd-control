@@ -11,6 +11,7 @@ def resolve_status(name, actual):
 
 
 def claim(block, email, token, key, path):
+    print("claiming %s" % key)
     if block.get("owned_by"):
         return {"key": key, "claimed": False, "code": "owned_by_someone_else",
                 "reason": "o card ja esta com %s" % block["owned_by"]}

@@ -310,8 +310,10 @@ def answer(arguments):
 
 
 def main():
+    sys.stdout.reconfigure(encoding="utf-8")
     try:
-        result = answer(sys.argv[1:])
+        with contextlib.redirect_stdout(io.StringIO()):
+            result = answer(sys.argv[1:])
     except Exception as error:
         result = {"failed": said_by(error)}
     sys.stdout.write(without_secrets(json.dumps(result, ensure_ascii=False)))

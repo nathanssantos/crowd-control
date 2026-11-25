@@ -6,7 +6,7 @@ import type { BoardOptions } from './board.ts';
 import { createWorkReader, type WorkReader } from './work.ts';
 
 export const FIXTURE_TOKEN = 'fixture-board-token-0123456789';
-export const COLLECTED_AT = '2026-11-25T12:00:00.000Z';
+const COLLECTED_AT = '2026-11-25T12:00:00.000Z';
 
 const FIXTURES = fileURLToPath(new URL('../fixtures', import.meta.url));
 const BOARD_BRIDGE = fileURLToPath(new URL('../bridge/board_card.py', import.meta.url));

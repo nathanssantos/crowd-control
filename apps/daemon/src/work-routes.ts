@@ -50,8 +50,8 @@ export function registerWorkRoutes(
   );
 
   server.post<OfCard>(`${card}/move/check`, (request) =>
-    board.checkMove(
-      manager.projectPath(request.params.projectId),
+    items.checkMove(
+      request.params.projectId,
       request.params.key,
       moveCardBodySchema.parse(request.body),
     ),
