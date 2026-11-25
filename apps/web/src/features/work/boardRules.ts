@@ -11,10 +11,14 @@ export interface BoardRulesReading {
   error: unknown;
 }
 
+export function boardRulesQueryKey(projectId: string): string[] {
+  return ['board-rules', projectId];
+}
+
 export function useBoardRules(projectId: string, enabled: boolean): BoardRulesReading {
   const client = useApiClient();
   const reading = useQuery({
-    queryKey: ['board-rules', projectId],
+    queryKey: boardRulesQueryKey(projectId),
     queryFn: () => client.boardRules(projectId),
     enabled,
     retry: retryOnlyWhenTheServiceDidNotAnswer,

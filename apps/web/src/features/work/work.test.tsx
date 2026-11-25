@@ -181,6 +181,30 @@ describe('tasks page', () => {
     expect(refreshWork).toHaveBeenCalledWith('p1');
   });
 
+  it('a collection reads the rules of the board and the actions of the project again', async () => {
+    const boardRules = vi
+      .fn<ApiClient['boardRules']>()
+      .mockResolvedValue({ available: false, rules: null });
+    const workActions = vi
+      .fn<ApiClient['workActions']>()
+      .mockResolvedValue({ declared: false, actions: [], problems: [] });
+    const { user } = renderWork({
+      work: () => Promise.resolve(collected()),
+      refreshWork: () => Promise.resolve(collected()),
+      boardRules,
+      workActions,
+    });
+    await screen.findByText('Title of SHOP-2');
+    await waitFor(() => {
+      expect(boardRules).toHaveBeenCalledTimes(1);
+    });
+    await user.click(screen.getByRole('button', { name: 'Atualizar tarefas de Shop' }));
+    await waitFor(() => {
+      expect(boardRules).toHaveBeenCalledTimes(2);
+    });
+    expect(workActions).toHaveBeenCalledTimes(2);
+  });
+
   it('a long collection keeps the last cards on screen and counts the seconds', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const refreshWork = vi

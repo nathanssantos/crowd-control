@@ -201,6 +201,17 @@ describe('moving a card', () => {
     expect(screen.getByText('SHOP-3 está em "development" no board.')).toBeVisible();
   });
 
+  it('the focus follows the card to its new column', async () => {
+    const { user } = renderWork();
+    const dialog = await chooseDevelopment(user);
+    await user.click(await within(dialog).findByRole('button', { name: 'Mover para development' }));
+    const development = await screen.findByRole('list', { name: 'development' });
+    await within(development).findByText('Supplier screen');
+    await waitFor(() => {
+      expect(within(development).getByRole('button', { name: 'Opções de SHOP-3' })).toHaveFocus();
+    });
+  });
+
   it('nothing is written before the skill checked, nor when the person cancels', async () => {
     const { user, moveCard } = renderWork({
       checkCardMove: () => new Promise(() => undefined),

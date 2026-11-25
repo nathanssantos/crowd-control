@@ -109,6 +109,9 @@ test('with the keyboard, "Mover para…" does the same, and the skill may refuse
   await confirm.focus();
   await page.keyboard.press('Enter');
   await expect(column(page, 'development')).toContainText('Supplier screen');
+  await expect(
+    column(page, 'development').getByRole('button', { name: 'Opções de SHOP-3' }),
+  ).toBeFocused();
 });
 
 test('a card that moved on the board meanwhile is not moved from where the person saw it', async ({

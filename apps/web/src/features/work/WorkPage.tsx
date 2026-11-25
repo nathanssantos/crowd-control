@@ -24,12 +24,13 @@ import { messages } from '../../messages.ts';
 import { useApiClient, usePanelStore } from '../../panelContext.ts';
 import { useBriefNotice } from '../../lib/useBriefNotice.ts';
 import { ActionsProblem } from './ActionsProblem.tsx';
-import { useBoardRules, whatTheBoardAllows } from './boardRules.ts';
+import { boardRulesQueryKey, useBoardRules, whatTheBoardAllows } from './boardRules.ts';
 import { Deliveries } from './Deliveries.tsx';
 import { MoveCardDialog } from './MoveCardDialog.tsx';
 import { OpenReviews } from './OpenReviews.tsx';
 import { SourceNotice } from './SourceNotice.tsx';
-import { useCardActions } from './workActions.ts';
+import { useFocusAfterMove } from './useFocusAfterMove.ts';
+import { useCardActions, workActionsQueryKey } from './workActions.ts';
 import { useWorkPresentation } from './useWorkPresentation.ts';
 import { WorkBoard, WorkTable } from './WorkItems.tsx';
 import { isWorkPresentation, type WorkPresentation, workQueryKey } from './workViews.ts';
@@ -50,6 +51,7 @@ function ProjectWork({ project, presentation }: ProjectWorkProps) {
   const client = useApiClient();
   const queryClient = useQueryClient();
   const headingId = useId();
+  const section = useRef<HTMLElement>(null);
   const collecting = useRef(false);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [wanted, setWanted] = useState<WantedMove | null>(null);
@@ -65,6 +67,8 @@ function ProjectWork({ project, presentation }: ProjectWorkProps) {
     mutationFn: () => client.refreshWork(project.id),
     onSuccess: (response: WorkResponse) => {
       queryClient.setQueryData(workQueryKey(project.id), response);
+      void queryClient.invalidateQueries({ queryKey: boardRulesQueryKey(project.id) });
+      void queryClient.invalidateQueries({ queryKey: workActionsQueryKey(project.id) });
     },
     onSettled: () => {
       collecting.current = false;
@@ -80,6 +84,7 @@ function ProjectWork({ project, presentation }: ProjectWorkProps) {
 
   const now = useNow() ?? last.dataUpdatedAt;
   const snapshot = last.data?.snapshot ?? null;
+  const focusAfterMove = useFocusAfterMove(section, snapshot);
   const available = last.data?.available ?? true;
   const collected = snapshot === null ? null : formatRelativeTime(snapshot.collectedAt, now);
   const Items = presentation === 'board' ? WorkBoard : WorkTable;
@@ -88,7 +93,7 @@ function ProjectWork({ project, presentation }: ProjectWorkProps) {
   const allowed = whatTheBoardAllows(board.rules);
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3">
+    <section ref={section} aria-labelledby={headingId} className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h2 id={headingId} className="text-base font-semibold tracking-title">
           {project.name}
@@ -195,6 +200,7 @@ function ProjectWork({ project, presentation }: ProjectWorkProps) {
           }}
           onMoved={(status) => {
             setMoved({ key: wanted.item.key, status });
+            focusAfterMove(wanted.item.key);
             movedNotice.show();
           }}
         />

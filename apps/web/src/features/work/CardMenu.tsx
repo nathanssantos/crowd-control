@@ -10,6 +10,7 @@ import {
 } from '@crowd-control/ui';
 import { useNavigate } from 'react-router';
 import { messages } from '../../messages.ts';
+import { CARD_MENU_ATTRIBUTE } from './useFocusAfterMove.ts';
 import { ACTION_ICONS, type ActionSubject, type CardAction } from './workActions.ts';
 import { workItemPath } from './workViews.ts';
 
@@ -21,24 +22,21 @@ export interface CardMenuProps {
   actions: CardAction[];
   destinations: string[];
   onMove: () => void;
-  withDetails?: boolean;
 }
 
-export function CardMenu({
-  projectId,
-  subject,
-  actions,
-  destinations,
-  onMove,
-  withDetails = true,
-}: CardMenuProps) {
+export function CardMenu({ projectId, subject, actions, destinations, onMove }: CardMenuProps) {
   const navigate = useNavigate();
   return (
     <Menu
       heading={subject.key}
       namedByHeading
       trigger={
-        <IconButton label={words.menu(subject.key)} size="sm" className="max-shell:size-11">
+        <IconButton
+          label={words.menu(subject.key)}
+          size="sm"
+          className="max-shell:size-11"
+          {...{ [CARD_MENU_ATTRIBUTE]: subject.key }}
+        >
           <MoreIcon />
         </IconButton>
       }
@@ -62,15 +60,13 @@ export function CardMenu({
       ) : (
         <MenuItem title={words.moveTo} leading={<MoveIcon />} onSelect={onMove} />
       )}
-      {withDetails ? (
-        <MenuItem
-          title={words.details}
-          leading={<DetailsIcon />}
-          onSelect={() => {
-            void navigate(workItemPath(projectId, subject.key));
-          }}
-        />
-      ) : null}
+      <MenuItem
+        title={words.details}
+        leading={<DetailsIcon />}
+        onSelect={() => {
+          void navigate(workItemPath(projectId, subject.key));
+        }}
+      />
     </Menu>
   );
 }

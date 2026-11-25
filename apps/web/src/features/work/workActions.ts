@@ -47,6 +47,10 @@ export const ACTION_ICONS: Record<WorkActionIcon, (props: IconProps) => ReactNod
   skill: SkillIcon,
 };
 
+export function workActionsQueryKey(projectId: string): string[] {
+  return ['work-actions', projectId];
+}
+
 export interface CardActions {
   actions: CardAction[];
   problems: WorkActionsResponse['problems'];
@@ -56,7 +60,7 @@ export function useCardActions(projectId: string): CardActions {
   const client = useApiClient();
   const { openRequestDialog } = useShellActions();
   const declared = useQuery({
-    queryKey: ['work-actions', projectId],
+    queryKey: workActionsQueryKey(projectId),
     queryFn: () => client.workActions(projectId),
     retry: retryOnlyWhenTheServiceDidNotAnswer,
   });
