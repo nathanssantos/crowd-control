@@ -20,12 +20,13 @@ sem trabalho extra. O front com Tailwind e Radix foi pedido do projeto.
 | Componentes | Radix Primitives, embrulhado em `packages/ui` |
 | Kanban | dnd-kit, mais o menu "Mover para…" |
 | Árvore | React Aria Tree, isolada em `packages/ui` (a confirmar) |
+| Grafo de fluxo | React Flow (`@xyflow/react`) com elkjs |
 | Formulários | React Hook Form e Zod |
 | Terminal | xterm.js e node-pty |
 | Segredos | `@napi-rs/keyring` (a confirmar) |
 | Testes | Vitest, Playwright e testes de contrato |
 
-As telas importam só de `packages/ui`. Nenhuma importa Radix, dnd-kit ou React Aria direto.
+As telas importam só de `packages/ui`. Nenhuma importa Radix, dnd-kit, React Aria ou React Flow direto.
 
 ## Consequências
 
@@ -45,4 +46,6 @@ As telas importam só de `packages/ui`. Nenhuma importa Radix, dnd-kit ou React 
   ficam nossos, num pacote.
 - **Biblioteca de arrastar da Atlassian.** Deixa teclado e leitor de tela por conta de quem usa.
 - **`node:sqlite`.** Ainda é candidato a estável.
+- **dagre para posicionar o grafo.** A documentação do React Flow registra um defeito aberto com grupos ligados a nós
+  de fora. O loop tem exatamente esse desenho.
 - **Banco Postgres embutido desde o início.** Só compensa se o servidor de time for certo, e ele não é.

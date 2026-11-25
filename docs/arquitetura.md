@@ -33,16 +33,18 @@ local é quem os mantém vivos. O painel pode abrir, fechar e recarregar sem der
 
 ## O serviço local
 
-É um processo Node que fica rodando. Ele tem seis responsabilidades, cada uma num módulo:
+É um processo Node que fica rodando. Ele tem oito responsabilidades, cada uma num módulo:
 
 | Módulo | O que faz |
 |---|---|
-| Sessões | Cria e conduz as sessões do Claude Code. Guarda cada pedido pendente até a pessoa responder |
+| Sessões | Cria e conduz as sessões do Claude Code, inclusive a sessão principal de cada projeto. Recebe os pedidos, resolve o destino e guarda cada pendência até a pessoa responder |
 | Observação | Recebe os hooks das sessões abertas no terminal e lista as sessões da máquina |
 | Fontes | Agenda e roda a sincronização de cada conector. Escreve de volta na fonte |
 | Atenção | Junta tudo que espera a pessoa numa caixa só, com ordem de prioridade |
 | Projetos e setup | Registra os repositórios, lê a configuração deles e roda os assistentes |
 | Terminal | Mantém o terminal embutido, para o que exige digitar num prompt |
+| Agenda da máquina | Aplica o orçamento de sessões e a fila de trabalho pesado entre os projetos |
+| Fluxos | Monta o fluxo de cada sessão e de cada loop: o que roda, o que vem depois, o que é paralelo |
 
 ## O painel
 
@@ -67,9 +69,11 @@ lista de sessões, a árvore de agentes, a caixa de atenção, o quadro de taref
 
 | Família | Eventos |
 |---|---|
+| Pedido | `request.created`, `request.delivered`, `request.state_changed` |
 | Sessão | `session.started`, `session.state_changed`, `session.ended`, `usage.reported` |
 | Conversa | `message.user`, `message.assistant`, `tool.started`, `tool.finished` |
 | Agentes | `agent.spawned`, `agent.progress`, `agent.finished` |
+| Fluxos | `flow.defined`, `flow.structure_changed`, `flow.node_changed` |
 | Atenção | `attention.raised`, `attention.resolved` |
 | Fontes | `source.sync_started`, `source.synced`, `source.failed` |
 | Trabalho | `workitem.upserted`, `workitem.removed`, `plan.changed` |
@@ -91,8 +95,8 @@ auditoria e uso.
 
 O painel e o serviço local falam por um contrato único, definido em `packages/protocol` com esquemas Zod:
 
-- **Comandos**, do painel para o serviço, por HTTP: iniciar sessão, enviar mensagem, interromper, resolver pendência,
-  mover item, rodar ação, sincronizar fonte.
+- **Comandos**, do painel para o serviço, por HTTP: enviar pedido, iniciar sessão, enviar mensagem, interromper,
+  resolver pendência, mover item, rodar ação, sincronizar fonte.
 - **Eventos**, do serviço para o painel, por WebSocket.
 - **Consultas**, por HTTP: o retrato atual de cada projeção.
 
@@ -118,8 +122,10 @@ erDiagram
 | Fonte | Uma conexão com um sistema de fora | O painel (a conexão), o sistema (o conteúdo) |
 | Item de trabalho | Tarefa, épico, revisão, menção ou pipeline, num formato comum | A fonte |
 | Entrada de plano | Ordem, dia, estimativa e nota de um item | O painel |
-| Sessão | Uma conversa do Claude Code | O Claude Code |
+| Pedido | Uma instrução da pessoa, com anexos, destino e estado (`docs/pedidos.md`) | O painel |
+| Sessão | Uma conversa do Claude Code. Cada projeto tem uma principal, o agente do projeto | O Claude Code |
 | Nó de agente | O agente principal, um subagente ou uma tarefa em segundo plano | O Claude Code |
+| Fluxo | Os passos de um trabalho, com estado, ordem e paralelismo (`docs/fluxos.md`) | A skill e o Claude Code |
 | Pendência de atenção | Algo que espera a pessoa | O painel |
 | Registro de auditoria | Uma decisão tomada na tela | O painel |
 
@@ -141,6 +147,55 @@ Uma caixa, vários produtores:
 
 A ordem é fixa: primeiro o que trava um agente, depois o que trava outra pessoa, depois o resto. Cada pendência se
 resolve no lugar, sem trocar de tela, quando a resposta cabe num clique.
+
+## Vários projetos ao mesmo tempo
+
+O painel orquestra vários projetos de uma vez. Isso está no modelo desde a primeira fase: o projeto é uma entidade, e
+toda sessão, item e pendência sabe a que projeto pertence.
+
+**O que é de cada projeto**
+
+- As sessões. Cada uma nasce no diretório do projeto e carrega só a configuração dele: skills, agentes, regras, hooks.
+- A política de permissão e os padrões de modelo e esforço.
+- As fontes de tarefa, lidas do adaptador do time.
+- Os botões de ação, os loops, as entregas e as worktrees.
+
+**O que é um só, para todos**
+
+- A caixa de atenção. Cada pendência diz de que projeto vem.
+- A árvore de agentes, agrupada por projeto.
+- A lista de tarefas e o plano. O plano de um dia mistura projetos.
+- As conexões que não são de projeto, como o Microsoft Teams.
+
+**O que a máquina arbitra**
+
+Os projetos disputam a mesma máquina e o mesmo plano do Claude. Sem arbitragem, dois projetos travam um ao outro.
+
+| Recurso disputado | O que dá errado | Como o painel trata |
+|---|---|---|
+| Limite do plano do Claude | Todas as sessões, de todos os projetos, gastam o mesmo limite | Um indicador único, e um teto de sessões e de agentes somando todos os projetos |
+| Processador e memória | Dois portões inteiros ao mesmo tempo deixam a máquina lenta e os dois demoram mais | Fila de trabalho pesado: um por vez, por padrão |
+| Portas e contêineres | O teste de ponta a ponta de dois projetos usa as mesmas portas | Cada projeto declara os recursos exclusivos. Dois trabalhos que colidem não rodam juntos |
+
+Como funciona:
+
+- **Orçamento da máquina.** A pessoa define quantas sessões e quantos agentes rodam ao mesmo tempo, no total. O modo
+  de cada loop continua valendo dentro do loop. O orçamento vale por cima, somando tudo.
+- **Fila de trabalho pesado.** Os comandos pesados de um projeto já estão no adaptador do time: os portões, o teste de
+  ponta a ponta, a análise estática. O serviço local reconhece esses comandos nas sessões que ele gerencia e segura a
+  chamada até o recurso ficar livre. Na árvore, o nó aparece como "na fila da máquina".
+- **Sessão aberta no terminal não entra na fila.** O painel não controla essa sessão. Ele só avisa da colisão.
+
+A chamada fica presa na função de permissão, que não tem prazo documentado. Falta confirmar, na fase 0, o desvio do
+comando pesado para essa função (`docs/motor-claude-code.md`). A fila entra na fase 4. A decisão está em
+[ADR-0008](decisions/adr-0008-varios-projetos-numa-maquina.md).
+
+## Fluxos
+
+Todo trabalho com mais de um passo aparece como um fluxo: caixas e setas que mostram o que roda, o que vem depois e o
+que é paralelo. O modelo é um só para qualquer skill, e o fluxo é mais uma projeção do registro de eventos. A árvore
+de agentes responde "quem está rodando". O fluxo responde "em que ponto do trabalho estamos". O detalhe está em
+`docs/fluxos.md`.
 
 ## Fontes e conectores
 
@@ -196,6 +251,7 @@ docs/
 | Componentes | Pacote próprio (`packages/ui`) em cima do Radix | As telas não importam o Radix direto. Trocar a base depois fica contido |
 | Kanban | dnd-kit, mais um menu "Mover para…" | Teclado e leitor de tela já vêm. O menu é o caminho sem arrastar |
 | Árvore | React Aria Tree, isolada em `packages/ui` | Acessível e virtualizada. A escolha se confirma com protótipo na fase 1 |
+| Grafo de fluxo | React Flow (`@xyflow/react`) com elkjs | Licença MIT, teclado por padrão, grupos dentro de grupos. O elkjs posiciona as caixas |
 | Formulários | React Hook Form e Zod | Um esquema por passo do assistente, juntado no fim |
 | Dados no painel | TanStack Query, mais um armazenamento alimentado pelo WebSocket | Retrato por consulta, atualização por evento |
 | Terminal | xterm.js e node-pty | Um terminal de verdade no navegador. As ferramentas parecidas usam node-pty |

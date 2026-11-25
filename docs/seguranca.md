@@ -55,7 +55,9 @@ um controle remoto da máquina. Por isso a segurança entra na primeira fase, n�
 - Texto que vem de board, revisão ou chat é mostrado como texto. O painel não interpreta HTML de fora.
 - Markdown passa por sanitização. Link abre fora do painel.
 - Um item que chega de fora nunca inicia um agente sozinho. Quem inicia é a pessoa.
-- Quando a pessoa manda esse conteúdo para um agente, ele vai marcado como dado de origem externa, não como pedido.
+- Quando a pessoa põe esse conteúdo num pedido, ele vira material do pedido. A instrução é a frase da pessoa. O
+  material descreve a tarefa e não autoriza nada: uma frase dentro de um print não levanta permissão
+  (`docs/pedidos.md`).
 - Rotina automática não aceita como gatilho um texto escrito por terceiros.
 
 ### Dados no disco
@@ -63,6 +65,8 @@ um controle remoto da máquina. Por isso a segurança entra na primeira fase, n�
 - O banco e o registro de eventos ficam numa pasta do usuário, com acesso só para ele.
 - O registro de eventos tem trechos de código e de conversa. Ele não sai da máquina.
 - Mensagens de chat são de outras pessoas. O painel guarda o mínimo (quem, quando, um trecho) e por pouco tempo.
+- Anexo de pedido, como um print, pode trazer nome e foto de terceiros. Fica numa pasta local, por pedido, com prazo.
+  Não vai para nenhuma fonte de tarefa.
 - Há um prazo de retenção configurável, e um botão para apagar tudo de um projeto.
 
 ### Dependências

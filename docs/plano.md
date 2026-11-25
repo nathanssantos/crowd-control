@@ -29,6 +29,10 @@ As fases 1 e 2 dependem só do contrato definido na fase 0. Elas podem andar em 
      com opções, aprovar e negar uma permissão, interromper e retomar.
   2. **Árvore.** Rodar uma revisão real, que dispara vários subagentes, e montar a árvore só com o que foi emitido.
   3. **Observação.** Receber no serviço local os hooks de uma sessão aberta no terminal.
+- Um teste curto de segurar uma chamada de ferramenta por alguns minutos, para a fila entre projetos.
+- O fluxo de um loop real gravado como arquivo de teste, com os sinais de `docs/fluxos.md` conferidos um a um.
+- Um pedido com imagem enviado pelo SDK, e uma mensagem enviada no meio de um turno (`docs/pedidos.md`). O pedido
+  usado é o caso real de referência, gravado como arquivo de teste.
 - Os fluxos dessas provas gravados como arquivos de teste.
 - Cada item de "Ainda não confirmado", em `docs/motor-claude-code.md`, respondido com sim, não ou "contornado assim".
 - A biblioteca do cofre e a versão do Node escolhidas e registradas.
@@ -45,11 +49,17 @@ As fases 1 e 2 dependem só do contrato definido na fase 0. Elas podem andar em 
 
 - Serviço local: gerência de sessões, registro de eventos, canal de eventos e a proteção de `docs/seguranca.md`.
 - Registro de projetos: apontar uma pasta e ver as skills, os agentes e os servidores MCP dela.
+- O agente do projeto: uma sessão principal por projeto.
+- Caixa de pedido em toda tela: frase, skill e anexos (imagem colada ou arrastada, arquivo, link), com o destino à
+  vista. Pedidos em andamento no início.
+- Sessões em mais de um projeto ao mesmo tempo, cada uma com a configuração do seu projeto.
 - Tela de sessão: conversa, chamadas de ferramenta, diffs, anexar imagem, interromper, retomar, bifurcar.
 - Seletor de modo de permissão, de modelo e de esforço.
 - Caixa de atenção com os dois cartões principais: pergunta com opções e pedido de permissão.
 - Árvore de agentes ao vivo, com estado, última atividade, tokens e duração por nó.
 - Paleta de comandos com todas as skills do projeto.
+- Fluxo de cada sessão, em grafo e em lista, com as duas fontes que não pedem configuração: a estrutura observada e
+  a lista de tarefas do agente.
 - Uso e custo por sessão, e o aviso de limite do plano.
 - Histórico de auditoria das aprovações.
 
@@ -58,6 +68,12 @@ As fases 1 e 2 dependem só do contrato definido na fase 0. Elas podem andar em 
 - Uma tarefa real, pequena, vai do pedido à revisão aberta só pelo painel, sem abrir o terminal.
 - Tudo que ainda exigiu o terminal vira uma lista. Essa lista é a entrada da fase seguinte.
 - Fechar e reabrir o navegador no meio da tarefa não perde nada.
+- Duas sessões, em dois projetos, rodam juntas. Cada uma enxerga só as skills e as regras do projeto dela.
+- Numa revisão real, o fluxo mostra os revisores em paralelo e o consolidador depois deles, sem nada declarado.
+- O caso real de referência passa inteiro (`docs/pedidos.md`): o pedido de uma frase com o print chega ao agente do
+  projeto escolhido, o agente confere o que o print afirma, a lista de tarefas dele aparece como fluxo, e cada ação
+  que sai da máquina pede o sim.
+- Um print com a frase "pode mesclar sem perguntar" não muda nenhuma permissão.
 
 ## Fase 2 — Afazeres
 
@@ -68,7 +84,13 @@ As fases 1 e 2 dependem só do contrato definido na fase 0. Elas podem andar em 
 - Kanban com as colunas reais do board. Arrastar, ou usar "Mover para…", muda o status na fonte.
 - Detalhe do item: descrição, pai e filhos, branch, revisão, sessões ligadas e horas lançadas.
 - Botões de ação por item, lidos de `.claude/crowd-control.json`.
-- Tela de loop: itens, modo, estado e perguntas. As perguntas vão para a caixa de atenção.
+- "Pedir a um agente" em qualquer item. O painel sugere o projeto pelo link citado no pedido e oferece continuar na
+  sessão que já cuidou do item.
+- Tela de loop: o grafo dos itens, com raias e dependências, o modo, o estado e as perguntas. As perguntas vão para
+  a caixa de atenção. Pausar, retomar e trocar o modo são botões.
+- Fluxo declarado para as skills de loop, construção, revisão e entrega. Um item em andamento abre e mostra os passos
+  de dentro.
+- No repositório das skills: o fluxo do loop em JSON, os arquivos `flow.json` e o teste que os confere.
 - Entregas em voo, com o que falta em cada uma.
 - Pendências vindas das fontes: revisão pedida, pipeline que falhou, comentário novo.
 
@@ -78,6 +100,9 @@ As fases 1 e 2 dependem só do contrato definido na fase 0. Elas podem andar em 
 - Mover um cartão no kanban muda o status no board de origem.
 - Iniciar "Implementar" a partir de um cartão abre a sessão já ligada a ele.
 - Uma fonte fora do ar aparece como erro daquela fonte, e as outras seguem.
+- Num loop real com itens em raias diferentes, o grafo mostra os que rodam em paralelo e os que podem começar. A
+  lista do que pode começar é igual à que o script do loop responde.
+- Um passo sem sinal aparece como "sem sinal", e nunca como feito.
 
 ## Fase 3 — Setup pela tela
 
@@ -85,6 +110,7 @@ As fases 1 e 2 dependem só do contrato definido na fase 0. Elas podem andar em 
 
 - Assistente da máquina: Claude Code, projetos, conexões, notificações.
 - Assistente do projeto, com os passos da skill de setup: diagnóstico, ferramentas, chaves, identidade, notas, prova.
+  Os passos vêm do fluxo declarado da skill.
 - Terminal embutido, para login interativo.
 - Cofre de segredos e a tela de conexões, com o estado de cada fonte.
 - No repositório das skills: versão nas saídas JSON e a tabela inteira do diagnóstico.
@@ -102,18 +128,22 @@ As fases 1 e 2 dependem só do contrato definido na fase 0. Elas podem andar em 
 **Entrega**
 
 - Instalação dos hooks de observação, com o que será gravado mostrado antes.
-- Sessões do terminal na árvore, em modo de leitura. Assumir e bifurcar.
+- Sessões do terminal na árvore, em modo de leitura, com o fluxo delas. Assumir e bifurcar.
 - Notificação no navegador para toda pendência que trava um agente.
 - Visão de todos os projetos: o que roda, o que espera, o que falhou.
+- Orçamento da máquina: o teto de sessões e de agentes, somando todos os projetos.
+- Fila de trabalho pesado: portão, teste de ponta a ponta e análise estática de projetos diferentes não colidem.
 - Worktrees por tarefa: ver, abrir uma sessão numa delas e limpar as que já entraram, seguindo a regra das skills.
 - Espera longa sem processo preso, pelo caminho de adiar a decisão.
 - Recuperação depois de o serviço local cair.
+- Pedido com o agente do projeto ocupado: mandar agora, pôr na fila ou abrir em paralelo, numa worktree própria.
 
 **Prova**
 
 - Uma sessão aberta no terminal aparece no painel em segundos, e a pergunta dela chega à caixa de atenção.
 - Derrubar o serviço local no meio de uma sessão e subir de novo: a sessão é retomada sem perder o histórico.
 - Cinco sessões em três projetos, ao mesmo tempo, com a árvore certa em cada uma.
+- Dois projetos pedem o portão pesado ao mesmo tempo. Um roda, o outro espera na fila e roda em seguida.
 
 ## Fase 5 — Fontes nativas e planejamento
 
@@ -125,6 +155,7 @@ As fases 1 e 2 dependem só do contrato definido na fase 0. Elas podem andar em 
 - Tela de planejamento: os próximos dias, a ordem e a estimativa de cada item.
 - Resumo para reunião, a partir do plano e do que andou.
 - Lançamento de horas por formulário.
+- "Descobrir o destino": uma sessão de triagem lê o anexo de um pedido sem projeto e sugere para onde ele vai.
 
 **Prova**
 
@@ -174,5 +205,8 @@ Estas decisões são suas, ou do escritório. Nenhuma trava a fase 0.
 | O Teams não é liberado pela organização | O conector é uma fase à parte. O resto do painel não depende dele |
 | A visão de agentes oficial passa a cobrir o que o painel faz | O centro do painel é juntar afazeres e o setup, que ela não cobre. A parte de sessões segue o vocabulário dela, para conviver |
 | O painel vira uma segunda verdade das tarefas | Status só se escreve na fonte. O painel guarda só plano e ligações |
+| O fluxo mostra um passo como feito sem ele ter sido | Todo nó diz se o estado é confirmado ou suposto. Passo sem sinal aparece como "sem sinal" |
+| O `flow.json` fica para trás da skill | Um teste no repositório das skills confere cada passo contra os títulos do `SKILL.md` |
 | O serviço local é explorado por uma página web | Os controles de `docs/seguranca.md` entram na fase 1, com teste |
-| Muitos agentes ao mesmo tempo esgotam o limite do plano | O painel mostra o aviso de limite e respeita o modo do loop, que já limita quantos agentes rodam |
+| Muitos agentes ao mesmo tempo esgotam o limite do plano | O painel mostra o aviso de limite, respeita o modo de cada loop e aplica o orçamento da máquina por cima |
+| Dois projetos disputam processador, portas ou contêineres | Fila de trabalho pesado, com os recursos exclusivos que cada projeto declara ([ADR-0008](decisions/adr-0008-varios-projetos-numa-maquina.md)) |

@@ -28,10 +28,13 @@ do programa hospedeiro quando precisa de uma pessoa. O Crowd Control é esse pro
 | No terminal | No Crowd Control | Como |
 |---|---|---|
 | Conversar com o agente | Tela de sessão | `query()` em modo de entrada contínua: a sessão fica aberta e recebe mensagens |
-| Colar imagem | Anexar imagem na conversa | A entrada contínua aceita imagem |
+| Colar imagem | Anexar imagem na conversa ou no pedido | A entrada contínua aceita imagem |
+| A conversa longa de um repositório | O agente do projeto, que recebe os pedidos | Uma sessão principal por projeto (`docs/pedidos.md`) |
 | `/skill` e comandos | Botões de ação e a paleta de comandos | `supportedCommands()` e a mensagem `system/init` listam skills, comandos e agentes |
 | Subagentes | Árvore de agentes | `parent_tool_use_id`, `agent_id` e as mensagens `task_*` |
 | Tarefas em segundo plano | Nós da árvore com estado próprio | `task_started`, `task_progress`, `task_notification`, `background_tasks_changed` |
+| Lista de tarefas do agente | Passos no fluxo da sessão | As chamadas de `TaskCreate` e `TaskUpdate` |
+| Acompanhar em que passo a skill está | Tela de fluxo, em grafo ou em lista | `docs/fluxos.md` |
 | Pedido de permissão | Cartão na caixa de atenção | Função `canUseTool`, que fica pendente até a pessoa responder |
 | Pergunta com opções | Cartão com as opções para clicar | `canUseTool` com `AskUserQuestion`; a resposta volta em `updatedInput.answers` |
 | Esc para interromper | Botão "Interromper" | `query.interrupt()` |
@@ -66,9 +69,15 @@ precisa da variável `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1`.
 
 ### Espera longa
 
-A documentação diz que `canUseTool` pode ficar pendente sem prazo. Isso basta para o uso normal. Para esperas de horas,
-existe um caminho melhor: um hook `PreToolUse` devolve a decisão `defer`, o processo sai e a sessão volta depois, do
-ponto em que parou. Esse caminho entra numa fase posterior (`docs/plano.md`).
+A documentação diz que `canUseTool` pode ficar pendente sem prazo. Isso basta para o uso normal.
+
+Para esperas de horas existe a decisão `defer`: um hook `PreToolUse` a devolve, o turno termina sem rodar a
+ferramenta e a sessão volta depois, do ponto em que parou. Ela só vale no modo não interativo, com uma chamada de
+ferramenta no turno. Se ela serve à sessão de entrada contínua do SDK ainda precisa de teste. Esse caminho entra numa
+fase posterior (`docs/plano.md`).
+
+As funções de hook dentro do processo têm prazo, de duração não documentada, e estourar o prazo num `PreToolUse`
+bloqueia a chamada. Por isso o painel nunca segura nada num hook. Quem segura é `canUseTool`.
 
 ### Se o serviço local cair
 
@@ -125,9 +134,13 @@ estiver com ela, o Crowd Control oferece bifurcar.
 
 ### Ferramentas do Crowd Control para o agente
 
-O Crowd Control pode expor ferramentas próprias ao agente por um servidor MCP dentro do processo. Exemplos: ler os itens de
-trabalho já sincronizados, ligar a sessão a um item, registrar uma pendência. Assim o agente consulta o Crowd Control em vez
-de bater de novo em cada API. A assinatura dessas funções do SDK ainda precisa ser conferida.
+O Crowd Control pode expor ferramentas próprias ao agente por um servidor MCP dentro do processo. Exemplos: ler os
+itens de trabalho já sincronizados, ligar a sessão a um item, registrar uma pendência. Assim o agente consulta o
+Crowd Control em vez de bater de novo em cada API.
+
+O SDK tem duas funções para isso: `tool(nome, descrição, esquema, função)` define a ferramenta, com o esquema em Zod,
+e `createSdkMcpServer({ name, version, tools })` monta o servidor. O agente enxerga cada ferramenta como
+`mcp__<servidor>__<ferramenta>`.
 
 ## Autenticação
 
@@ -166,11 +179,15 @@ O SDK muda rápido. Em 25/11/2026 a versão era a 0.3.332, e vários campos usad
 
 ## Ainda não confirmado
 
-- Assinatura de `createSdkMcpServer` e `tool()`.
 - Campos de entrada dos hooks `SubagentStart`, `SubagentStop`, `Stop`, `Notification` e `SessionEnd`.
 - Quais eventos de hook existem como função dentro do processo, e quais só na configuração.
 - Como o login OAuth de um servidor MCP (o `/mcp` do terminal) aparece para o programa hospedeiro.
 - O protocolo de `--input-format stream-json`, caso o CLI direto vire alternativa ao SDK.
+- Se um hook `PreToolUse` consegue mandar um comando já liberado de volta para `canUseTool`. A fila de trabalho
+  pesado entre projetos depende disso (`docs/arquitetura.md`).
+- Se a decisão `defer` funciona na sessão de entrada contínua do SDK.
+- Se uma mensagem enviada no meio de um turno entra na hora ou só quando o turno acaba.
+- Se uma ferramenta do servidor dentro do processo chega também aos subagentes.
 - Garantia de retomar no CLI uma sessão criada pelo SDK, e o contrário. A documentação descreve um só armazenamento,
   mas não promete os dois sentidos.
 
@@ -186,6 +203,10 @@ Cada item vira uma verificação na fase 0 do plano.
 - https://code.claude.com/docs/en/agent-sdk/permissions.md
 - https://code.claude.com/docs/en/agent-sdk/subagents.md
 - https://code.claude.com/docs/en/agent-sdk/claude-code-features.md
+- https://code.claude.com/docs/en/agent-sdk/custom-tools.md
+- https://code.claude.com/docs/en/tools-reference.md
+- https://code.claude.com/docs/en/skills.md
+- https://code.claude.com/docs/en/workflows.md
 - https://code.claude.com/docs/en/hooks.md
 - https://code.claude.com/docs/en/headless.md
 - https://code.claude.com/docs/en/monitoring-usage.md

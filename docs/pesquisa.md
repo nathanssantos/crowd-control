@@ -83,6 +83,20 @@ Leitura para este projeto: usar o painel na própria máquina, com o próprio lo
 plano da pessoa. A regra já esteve para mudar, então a decisão para o escritório fica registrada à parte
 (`docs/decisions/adr-0007-autenticacao-do-claude.md`).
 
+### Sinais de progresso
+
+O que o Claude Code emite e serve para desenhar o fluxo de um trabalho (`docs/fluxos.md`):
+
+| Sinal | O que a documentação diz |
+|---|---|
+| Lista de tarefas do agente | As ferramentas são `TaskCreate`, `TaskGet`, `TaskList` e `TaskUpdate`. As tarefas têm três estados e podem depender umas das outras. Os nomes dos campos **não estão documentados**. Elas vêm ligadas por padrão só em alguns modelos |
+| Chamada de skill | O agente chama a ferramenta `Skill`. Quando a pessoa digita o comando, o texto da skill entra como uma mensagem, e o hook `UserPromptExpansion` dispara com o nome do comando |
+| Fim de uma skill | Não há sinal para a skill que roda na conversa principal. A skill em contexto separado tem resultado próprio |
+| Subagentes | Marca do pai em cada mensagem e mensagens de tarefa em segundo plano |
+| Fluxos determinísticos do Claude Code | Documentados, com fases declaradas no script. A exposição do progresso a um programa hospedeiro **não está documentada** |
+| Metadado próprio no cabeçalho da skill | Chaves desconhecidas são ignoradas, e não há indicação de que cheguem ao programa hospedeiro. Por isso o fluxo fica num arquivo à parte |
+| Segurar uma chamada | `canUseTool` pode ficar pendente sem prazo. As funções de hook têm prazo, de duração não informada |
+
 ## 3. APIs das fontes
 
 O detalhe e as consequências estão em `docs/conectores.md`.
@@ -114,6 +128,7 @@ O detalhe e as consequências estão em `docs/conectores.md`.
 | Estilo | Tailwind v4 é a versão atual | Tailwind v4 |
 | Arrastar | O dnd-kit traz teclado e leitor de tela prontos. A biblioteca da Atlassian deixa a acessibilidade por conta de quem usa | dnd-kit, mais o menu "Mover para…" |
 | Árvore | O React Aria Tree é acessível e virtualizado | React Aria Tree, a confirmar com protótipo |
+| Grafo de fluxo | O React Flow (`@xyflow/react`, MIT) traz teclado e foco por padrão e aceita nós dentro de nós. A documentação dele aponta um defeito aberto do dagre com grupos ligados a nós de fora, e apresenta o elkjs como a opção mais capaz | React Flow com elkjs |
 | Assistente de passos | O React Hook Form documenta formulário de vários passos com um esquema por passo | React Hook Form e Zod |
 | Segredos | O keytar foi arquivado em 2022. O `@napi-rs/keyring` traz binários prontos (manutenção **não confirmada**) | `@napi-rs/keyring`, a confirmar na fase 0 |
 | Contrato de plugin | Grafana pede `query` e `testDatasource`. Raycast desenha as preferências a partir do manifesto. n8n separa a credencial do nó | Manifesto com esquema de configuração, teste de conexão, sincronização com cursor |
@@ -139,6 +154,10 @@ O detalhe e as consequências estão em `docs/conectores.md`.
 - https://code.claude.com/docs/en/agent-sdk/overview
 - https://code.claude.com/docs/en/agent-sdk/user-input
 - https://code.claude.com/docs/en/legal-and-compliance.md
+- https://code.claude.com/docs/en/tools-reference.md
+- https://code.claude.com/docs/en/skills.md
+- https://code.claude.com/docs/en/workflows.md
+- https://code.claude.com/docs/en/agent-teams.md
 - https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan
 
 ### APIs
@@ -164,5 +183,9 @@ O detalhe e as consequências estão em `docs/conectores.md`.
 - https://raw.githubusercontent.com/clauderic/dnd-kit/main/README.md
 - https://atlassian.design/components/pragmatic-drag-and-drop/accessibility-guidelines/
 - https://react-aria.adobe.com/Tree
+- https://reactflow.dev/learn/advanced-use/accessibility
+- https://reactflow.dev/learn/layouting/sub-flows
+- https://reactflow.dev/learn/layouting/layouting
+- https://www.npmjs.com/package/@xyflow/react
 - https://react-hook-form.com/advanced-usage
 - https://www.npmjs.com/package/keytar

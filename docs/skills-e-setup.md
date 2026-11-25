@@ -27,7 +27,7 @@ Várias skills têm scripts que respondem em JSON. Eles são a porta de dados do
 | `setup-project/conflicts.py --json` | Linhas das notas pessoais que contradizem o processo do time |
 | `queue/collect.py [fonte...]` | Revisões, cards, horas, comentários de desenho e estado do git, por fonte |
 | `queue/providers/*` | Um provedor por serviço: ClickUp, Jira, Linear, GitHub, GitLab, Figma |
-| `workflow-loop/ledger.py <escopo> state` | O estado de um loop: itens, modo, veredito, perguntas |
+| `workflow-loop/ledger.py <escopo> state` | O estado de um loop: itens com raia e dependências, modo, veredito, perguntas |
 | `queue/deliveries.py measure` | As entregas em voo e o que falta em cada uma |
 | `log-time/log_time.py entries` | As horas já lançadas num card |
 
@@ -112,7 +112,7 @@ Mapa inicial, para o ciclo que existe hoje:
 
 Um loop já guarda o próprio estado num arquivo. O Crowd Control mostra esse arquivo como tela:
 
-- os itens e o estado de cada um;
+- os itens e o estado de cada um, desenhados como um grafo com raias e dependências (`docs/fluxos.md`);
 - o modo (econômico, equilibrado ou performance) e quantos agentes ele permite;
 - as perguntas abertas. Cada uma vira uma pendência na caixa de atenção, marcada como bloqueante ou não.
 
@@ -135,7 +135,8 @@ São dois assistentes. Os dois podem ser reabertos a qualquer hora, e cada passo
 
 ### Assistente do projeto
 
-Faz na tela o que a skill de setup faz no terminal, passo por passo:
+Faz na tela o que a skill de setup faz no terminal, passo por passo. Os passos são o fluxo declarado da própria skill
+(`docs/fluxos.md`), desenhado como formulário:
 
 | Passo da skill | Na tela | Quem executa |
 |---|---|---|
@@ -170,3 +171,6 @@ São pequenas e não quebram quem usa as skills no terminal. Cada uma entra como
 2. Um JSON Schema do `projeto.json`, versionado junto das skills.
 3. No `doctor.py --json`, a tabela inteira, linha por linha, e não só o que falta.
 4. Saída JSON nos scripts que hoje só escrevem texto para pessoas.
+5. O fluxo do loop em JSON (`ledger.py <escopo> flow --json`): itens, raias, dependências, perguntas e o que pode
+   começar agora.
+6. Um `flow.json` ao lado das skills de vários passos, e um teste que o confere contra os títulos do `SKILL.md`.

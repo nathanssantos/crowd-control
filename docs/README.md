@@ -6,9 +6,11 @@ Leia nesta ordem na primeira vez:
 2. [`arquitetura.md`](arquitetura.md): as peças e como se falam.
 3. [`motor-claude-code.md`](motor-claude-code.md): como o Claude Code é dirigido por fora.
 4. [`skills-e-setup.md`](skills-e-setup.md): a ligação com as skills e o setup pela tela.
-5. [`conectores.md`](conectores.md): as fontes de tarefa.
-6. [`seguranca.md`](seguranca.md): ameaças e controles.
-7. [`plano.md`](plano.md): as fases e o que falta decidir.
+5. [`pedidos.md`](pedidos.md): como pedir algo ao agente de um projeto.
+6. [`fluxos.md`](fluxos.md): como o painel mostra os passos de um trabalho.
+7. [`conectores.md`](conectores.md): as fontes de tarefa.
+8. [`seguranca.md`](seguranca.md): ameaças e controles.
+9. [`plano.md`](plano.md): as fases e o que falta decidir.
 
 Para consultar:
 

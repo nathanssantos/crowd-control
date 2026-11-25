@@ -50,6 +50,8 @@ Estes princípios decidem os casos de dúvida. Uma proposta que quebra um deles 
 7. **Segredo não passa pelo modelo.** Token e senha vão da tela direto para o cofre local. O agente recebe só o nome
    da chave.
 8. **A tela não inventa permissão.** Ação destrutiva ou que sai da máquina pede o seu sim, como no terminal.
+9. **Vários projetos, uma tela.** O painel orquestra vários projetos ao mesmo tempo. Cada sessão carrega as skills e
+   as regras do projeto dela. A caixa de atenção, a árvore de agentes e o plano são um só para todos.
 
 ## O que o Crowd Control faz
 
@@ -62,10 +64,14 @@ Estes princípios decidem os casos de dúvida. Uma proposta que quebra um deles 
 
 ### Agentes
 
-- Iniciar, retomar, interromper e encerrar sessões do Claude Code, por projeto.
+- Pedir com uma frase e um anexo, de qualquer tela: "termina isso aqui", mais um print. O pedido vai para o agente
+  do projeto escolhido.
+- Iniciar, retomar, interromper e encerrar sessões do Claude Code, em vários projetos ao mesmo tempo.
 - Árvore ao vivo: sessão, agente principal, subagentes, tarefas em segundo plano. Cada nó mostra estado, o que está
   fazendo, tempo e custo.
 - A conversa completa de cada sessão: mensagens, chamadas de ferramenta, diffs, resultados.
+- O fluxo de cada trabalho, em caixas e setas: o passo que roda agora, o que vem depois e o que roda em paralelo.
+  Vale para qualquer skill com mais de um passo, e principalmente para o loop.
 - Ações prontas que rodam as skills do projeto: "Implementar", "Revisar", "Entregar", "Lançar horas".
 - Sessões abertas no terminal também aparecem, em modo de observação.
 
@@ -92,11 +98,12 @@ Estes princípios decidem os casos de dúvida. Uma proposta que quebra um deles 
 
 | Tela | Para quê |
 |---|---|
-| Início | A caixa de atenção, o que está rodando agora e o plano de hoje |
+| Início | A caixa de atenção, os pedidos em andamento, o que está rodando agora e o plano de hoje |
 | Tarefas | Lista e kanban de todas as fontes |
 | Planejamento | Os próximos dias e a ordem do que vem |
 | Agentes | A árvore de sessões e subagentes de todos os projetos |
-| Sessão | A conversa com um agente, com as perguntas e permissões dele |
+| Sessão | A conversa com um agente, com as perguntas e permissões dele, e o fluxo do trabalho |
+| Loop | O grafo dos itens de um loop, com raias, dependências e o que pode começar agora |
 | Projetos | Os repositórios registrados, as skills e a saúde da configuração de cada um |
 | Conexões | As fontes ligadas e o estado de cada uma |
 | Configuração | Os assistentes de setup, as políticas de permissão e as notificações |
@@ -112,4 +119,7 @@ Estes princípios decidem os casos de dúvida. Uma proposta que quebra um deles 
 | Sessão gerenciada | Sessão iniciada pelo Crowd Control. Ele controla tudo |
 | Sessão observada | Sessão iniciada no terminal. O Crowd Control só mostra |
 | Pendência de atenção | Qualquer coisa que espera uma resposta sua |
+| Pedido | Uma instrução da pessoa a um agente: uma frase, com ou sem anexo |
+| Agente do projeto | A sessão principal de um projeto. Recebe os pedidos e dispara os outros agentes |
 | Ação | Um botão que roda uma skill com os argumentos certos |
+| Fluxo | Os passos de um trabalho, com o estado de cada um e a ordem entre eles |
