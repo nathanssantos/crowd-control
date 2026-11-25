@@ -90,6 +90,12 @@ export function createScriptedRuntime(options: ScriptedRuntimeOptions = {}): Age
       return Promise.resolve({ account, usage: account ? scriptedUsage(configDirectory) : null });
     },
     listConversations: () => Promise.resolve(SCRIPTED_CONVERSATIONS),
+    conversationTitle: (_directory, claudeSessionId) =>
+      Promise.resolve(
+        SCRIPTED_CONVERSATIONS.find(
+          (conversation) => conversation.claudeSessionId === claudeSessionId,
+        )?.title ?? null,
+      ),
     readHistory: ({ sessionId, claudeSessionId }) =>
       Promise.resolve(scriptedHistory(sessionId, claudeSessionId)),
   };
