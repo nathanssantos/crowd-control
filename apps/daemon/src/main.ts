@@ -14,6 +14,7 @@ import { createLoopFinishWatcher } from './loop-finish-watcher.ts';
 import { createLoopReader, loopReaderOptions } from './loops.ts';
 import { createPendingWatcher } from './pending-watcher.ts';
 import { createAccessPolicy, loadOrCreateToken } from './security.ts';
+import { announceService, withdrawService } from './service-file.ts';
 import { SessionManager } from './session-manager.ts';
 import { createSetupCheck, setupCheckOptions } from './setup-check.ts';
 import { createSetupServices } from './setup-services.ts';
@@ -95,6 +96,11 @@ usageTimer.unref();
 void manager.refreshAccounts();
 
 await server.listen({ host: LOOPBACK_HOST, port: config.port });
+announceService(config.dataDirectory, {
+  pid: process.pid,
+  port: config.port,
+  startedAt: now().toISOString(),
+});
 process.stdout.write(
   `Crowd Control is running (engine: ${config.engine}).\nOpen: http://${LOOPBACK_HOST}:${config.port}/auth?token=${token}\n`,
 );
@@ -105,6 +111,7 @@ async function stop(): Promise<void> {
   stopping = true;
   stopWatching();
   clearInterval(usageTimer);
+  withdrawService(config.dataDirectory, process.pid);
   setupServices.terminals.closeAll();
   manager.shutdown();
   await server.close();

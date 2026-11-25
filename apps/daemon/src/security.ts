@@ -1,6 +1,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { TOKEN_FILE } from '@crowd-control/protocol';
 import { LOOPBACK_HOST } from './config.ts';
 
 const TOKEN_BYTES = 32;
@@ -19,7 +20,7 @@ export interface AccessPolicy {
 export function loadOrCreateToken(dataDirectory: string): string {
   mkdirSync(dataDirectory, { recursive: true, mode: OWNER_ONLY_DIRECTORY });
   chmodSync(dataDirectory, OWNER_ONLY_DIRECTORY);
-  const file = join(dataDirectory, 'token');
+  const file = join(dataDirectory, TOKEN_FILE);
   if (existsSync(file)) {
     const stored = readFileSync(file, 'utf8').trim();
     if (stored.length >= TOKEN_BYTES) return stored;
