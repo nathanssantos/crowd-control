@@ -7,7 +7,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "turbo run dev --parallel",
+    "dev": "turbo run dev --parallel --filter=!@crowd-control/desktop",
     "start": "pnpm --filter @crowd-control/web build && pnpm --filter @crowd-control/daemon start",
     "build": "turbo run build",
     "format": "prettier --write .",

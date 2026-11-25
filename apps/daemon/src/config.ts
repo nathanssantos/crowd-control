@@ -1,9 +1,9 @@
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DATA_FOLDER, DEFAULT_PORT } from '@crowd-control/protocol';
 
-export const DEFAULT_PORT = 4317;
-export const LOOPBACK_HOST = '127.0.0.1';
+export { DEFAULT_PORT, LOOPBACK_HOST } from '@crowd-control/protocol';
 
 const ENGINES = ['claude-code', 'scripted'] as const;
 export type Engine = (typeof ENGINES)[number];
@@ -39,7 +39,7 @@ export function configFromEnvironment(environment: NodeJS.ProcessEnv): DaemonCon
     systemAlerts: environment.CROWD_CONTROL_SYSTEM_ALERTS !== 'off',
     watchesSources: environment.CROWD_CONTROL_SOURCE_WATCH !== 'off',
     browseRoot: resolve(environment.CROWD_CONTROL_BROWSE_ROOT ?? homedir()),
-    dataDirectory: resolve(environment.CROWD_CONTROL_HOME ?? join(homedir(), '.crowd-control')),
+    dataDirectory: resolve(environment.CROWD_CONTROL_HOME ?? join(homedir(), DATA_FOLDER)),
     webDistDirectory: resolve(
       environment.CROWD_CONTROL_WEB_DIST ??
         fileURLToPath(new URL('../../web/dist', import.meta.url)),

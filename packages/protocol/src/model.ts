@@ -74,6 +74,8 @@ export const workspaceSettingsSchema = z.object({
   defaultProfile: engineProfileNameSchema.default('complex'),
   accountSwitching: accountSwitchingSchema.optional(),
   sourceWatchMinutes: z.number().int().min(0).max(1440).optional(),
+  skillsPython: z.string().optional(),
+  projectsFolder: z.string().optional(),
 });
 export type WorkspaceSettings = z.infer<typeof workspaceSettingsSchema>;
 

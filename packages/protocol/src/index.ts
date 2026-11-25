@@ -6,4 +6,7 @@ export * from './flow.ts';
 export * from './live.ts';
 export * from './model.ts';
 export * from './project-config.ts';
+export * from './service.ts';
+export * from './setup.ts';
+export * from './terminal.ts';
 export * from './work.ts';

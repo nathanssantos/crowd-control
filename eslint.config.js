@@ -84,6 +84,8 @@ export default tseslint.config(
       '**/node_modules',
       '.local',
       '.turbo',
+      'apps/desktop/release',
+      'apps/desktop/stage',
       'playwright-report',
       'test-results',
     ],
@@ -128,6 +130,23 @@ export default tseslint.config(
       ...typeChecked.rules,
       'no-restricted-imports': ['error', { patterns: [AGENT_SDK, COMPONENT_LIBRARIES] }],
     },
+  },
+  {
+    files: ['apps/desktop/src/**/*.ts', 'apps/desktop/vite.config.ts'],
+    ...typeChecked,
+    languageOptions: { ...typeChecked.languageOptions, globals: globals.node },
+    rules: {
+      ...typeChecked.rules,
+      'no-restricted-imports': ['error', { patterns: [AGENT_SDK, COMPONENT_LIBRARIES] }],
+    },
+  },
+  {
+    files: ['apps/desktop/scripts/**/*.js'],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+  },
+  {
+    files: ['apps/desktop/scripts/**/*.cjs'],
+    languageOptions: { sourceType: 'commonjs', globals: globals.node },
   },
   {
     files: ['packages/ui/src/**/*.{ts,tsx}'],

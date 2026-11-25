@@ -56,7 +56,6 @@ import {
   sessionStream,
   type SessionState,
   type SetEngineBody,
-  type SettingsBody,
   type UpdateAccountBody,
   USAGE_LIMIT_OUTCOME,
   type WorkspaceSettings,
@@ -177,7 +176,7 @@ export class SessionManager {
     return project;
   }
 
-  updateSettings(patch: SettingsBody): WorkspaceSettings {
+  updateSettings(patch: Partial<WorkspaceSettings>): WorkspaceSettings {
     const before = this.workspace.settings;
     const settings: WorkspaceSettings = { ...before, ...patch };
     this.emit({ type: 'workspace.settings_changed', payload: { settings } });

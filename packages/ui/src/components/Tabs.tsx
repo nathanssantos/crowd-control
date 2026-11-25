@@ -69,18 +69,26 @@ export interface TabPanelProps {
   value: string;
   children: ReactNode;
   flush?: boolean;
+  keepMounted?: boolean;
   className?: string;
 }
 
-export function TabPanel({ value, children, flush = false, className }: TabPanelProps) {
+export function TabPanel({
+  value,
+  children,
+  flush = false,
+  keepMounted = false,
+  className,
+}: TabPanelProps) {
   return (
     <RadixTabs.Content
       value={value}
+      {...(keepMounted ? { forceMount: true } : {})}
       className={cx(
         'relative min-h-0 flex-1',
         flush
           ? 'flex flex-col overflow-hidden data-[state=inactive]:hidden'
-          : 'overflow-y-auto p-4',
+          : 'overflow-y-auto p-4 data-[state=inactive]:hidden',
         FOCUS_RING,
         className,
       )}

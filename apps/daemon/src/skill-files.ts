@@ -8,10 +8,13 @@ export interface SkillFolders {
   personalSkillsDirectory: string;
 }
 
-export type RunPython = (
-  argumentsList: string[],
-  options: { cwd: string; timeoutMs: number },
-) => Promise<string>;
+export interface RunPythonOptions {
+  cwd: string;
+  timeoutMs: number;
+  answersWithExitCode?: number;
+}
+
+export type RunPython = (argumentsList: string[], options: RunPythonOptions) => Promise<string>;
 
 export function skillDirectoryWith(
   folders: SkillFolders,
@@ -26,16 +29,21 @@ export function skillDirectoryWith(
   return candidates.find((candidate) => existsSync(join(candidate, file))) ?? null;
 }
 
-export function pythonRunner(python: string): RunPython {
-  return (argumentsList, { cwd, timeoutMs }) =>
+export function pythonRunner(python: string | (() => string)): RunPython {
+  return (argumentsList, { cwd, timeoutMs, answersWithExitCode }) =>
     new Promise((resolve, reject) => {
       execFile(
-        python,
+        typeof python === 'string' ? python : python(),
         argumentsList,
         { cwd, timeout: timeoutMs, maxBuffer: OUTPUT_LIMIT, encoding: 'utf8' },
         (error, stdout) => {
-          if (error) reject(new Error(error.message, { cause: error }));
-          else resolve(stdout);
+          const answered =
+            !error ||
+            (answersWithExitCode !== undefined &&
+              error.code === answersWithExitCode &&
+              stdout.trim().length > 0);
+          if (answered) resolve(stdout);
+          else reject(new Error(error.message, { cause: error }));
         },
       );
     });

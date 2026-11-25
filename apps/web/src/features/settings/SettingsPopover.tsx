@@ -1,5 +1,6 @@
 import { IconButton, Popover, SettingsIcon, SkeletonRows } from '@crowd-control/ui';
 import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router';
 import { onGuidePreparation, signalGuide } from '../../guides/signals.ts';
 import { messages } from '../../messages.ts';
 import { settingsForm } from './settingsFormLoader.ts';
@@ -10,12 +11,13 @@ function SettingsFormHost() {
 }
 
 export function SettingsPopover() {
-  const [open, setOpen] = useState(false);
+  const { pathname } = useLocation();
+  const [openOn, setOpenOn] = useState<string | null>(null);
 
   useEffect(
     () =>
       onGuidePreparation((preparation) => {
-        if (preparation === 'close-settings') setOpen(false);
+        if (preparation === 'close-settings') setOpenOn(null);
       }),
     [],
   );
@@ -23,9 +25,9 @@ export function SettingsPopover() {
   return (
     <Popover
       title={messages.settings.title}
-      open={open}
+      open={openOn === pathname}
       onOpenChange={(isOpen) => {
-        setOpen(isOpen);
+        setOpenOn(isOpen ? pathname : null);
         if (isOpen) signalGuide('settings-opened');
       }}
       trigger={

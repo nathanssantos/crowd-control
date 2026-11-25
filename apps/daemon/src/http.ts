@@ -49,6 +49,8 @@ import type { PendingWatcher } from './pending-watcher.ts';
 import type { AccessPolicy } from './security.ts';
 import { NotFound, Refused, type SessionManager } from './session-manager.ts';
 import { type SetupCheck, SetupCheckFailed } from './setup-check.ts';
+import { registerSetupRoutes } from './setup-routes.ts';
+import type { SetupServices } from './setup-services.ts';
 import { listSkills } from './skills-catalog.ts';
 import { WorkCollectionFailed, type WorkReader } from './work.ts';
 import { registerWorkRoutes } from './work-routes.ts';
@@ -76,6 +78,7 @@ export interface ServerDependencies {
   loops: LoopReader;
   work: WorkReader;
   setup: SetupCheck;
+  setupServices?: SetupServices;
   pendings: Pick<PendingWatcher, 'check'>;
 }
 
@@ -186,7 +189,10 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
   );
 
   server.get(`${API_PREFIX}/directories`, (request) =>
-    listDirectory(directoryQuerySchema.parse(request.query).path, config.browseRoot),
+    listDirectory(
+      directoryQuerySchema.parse(request.query).path,
+      manager.snapshot().settings.projectsFolder ?? config.browseRoot,
+    ),
   );
 
   server.get<{ Params: { attachmentId: string } }>(
@@ -461,6 +467,10 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
       return reply.code(204).send();
     },
   );
+
+  if (dependencies.setupServices) {
+    registerSetupRoutes(server, { manager, services: dependencies.setupServices });
+  }
 
   server.get(EVENTS_SOCKET_PATH, { websocket: true }, (socket, request) => {
     const query = eventsQuerySchema.parse(request.query);

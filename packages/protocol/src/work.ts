@@ -62,6 +62,8 @@ export const setupReportSchema = z.object({
   missingKeys: z.array(z.string()),
   presentKeys: z.array(z.string()),
   fixes: z.record(z.string(), z.string()),
+  commands: z.record(z.string(), z.string()).optional(),
+  codeHostLogin: z.string().nullable().optional(),
   keysFile: z.string().nullable(),
 });
 export type SetupReport = z.infer<typeof setupReportSchema>;
