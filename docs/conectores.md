@@ -17,65 +17,82 @@ agente, não passa por conector. Ela chega na hora, direto do motor.
 
 ## O contrato
 
-Todo conector entrega cinco coisas:
+O contrato mora em `packages/connector-kit`. Todo conector entrega quatro coisas:
 
 ```ts
 interface Connector {
   manifest: ConnectorManifest;
-  testConnection(context: ConnectorContext): Promise<ConnectionCheck>;
+  appliesTo(context: ConnectorContext): boolean;
+  latest(context: ConnectorContext): SyncResult | null;
   sync(context: ConnectorContext, cursor: SyncCursor | null): Promise<SyncResult>;
-  actions?: ConnectorActions;
 }
 
 interface ConnectorManifest {
   id: string;
   name: string;
-  authKinds: AuthKind[];
-  configSchema: JsonSchema;
-  capabilities: Capability[];
+  sources: { id: string; name: string }[];
+  capabilities: ('read' | 'move' | 'log_time')[];
   pollIntervalSeconds: number;
 }
 
 interface SyncResult {
-  items: WorkItem[];
+  states: Record<string, WorkSourceState>;
+  items: SourceItem[];
   removedIds: string[];
   nextCursor: SyncCursor;
-}
-
-interface ConnectorActions {
-  transition?(itemId: string, toStatus: string): Promise<void>;
-  comment?(itemId: string, text: string): Promise<void>;
-  logTime?(itemId: string, entry: TimeEntry): Promise<void>;
+  readAt: string;
 }
 ```
 
-- **O manifesto** descreve o conector. O `configSchema` desenha o passo dele no assistente de conexões, sem código de
-  tela próprio.
-- **`testConnection`** responde se a credencial funciona, com uma mensagem que a pessoa entende.
-- **`sync`** devolve itens no formato comum e um cursor. Na chamada seguinte, o cursor diz de onde continuar.
-- **As ações** são opcionais. A tela só mostra o controle que o conector declara em `capabilities`.
-- **O conector não guarda credencial.** Quem guarda é o serviço local, no cofre do sistema, e entrega pelo contexto.
+- **O manifesto** descreve o conector e as fontes dele. Uma ponte pode ter mais de uma fonte: a das skills tem o board
+  e as revisões.
+- **`appliesTo`** diz se o conector vale para aquele projeto. A ponte das skills vale onde existe a skill de fila e o
+  adaptador do time.
+- **`latest`** devolve a última leitura sem perguntar à fonte, para a tela abrir na hora.
+- **`sync`** devolve itens no formato comum, o estado de cada fonte e um cursor. Na chamada seguinte, o cursor diz de
+  onde continuar.
+- **As capacidades** dizem o que a tela oferece: `read` sempre, `move` para mover um card, `log_time` para lançar
+  horas.
+- **O conector não guarda credencial.** Quem guarda é o serviço local, ou a skill que o conector chama.
+- O serviço chama todo conector pelo `runSync` do kit. Exceção e resposta fora do contrato viram erro de cada fonte do
+  conector, com o motivo.
 
-Regras que o conjunto de testes do `connector-kit` cobra de todo conector:
+O conjunto de testes do kit é uma função, `checkConformance`, que roda o conector em quatro cenários (saudável, em
+falha, falha parcial e título com marcação) e diz qual regra falhou:
 
-1. Erro numa fonte vira estado de erro daquela fonte. Ele não derruba as outras e não vira "lista vazia".
-2. O formato comum não perde o que a fonte tem de próprio: o nome real do status e o link de origem vão sempre.
-3. Um conector respeita o limite de requisições da fonte e recua quando recebe o aviso de excesso.
-4. Texto de fora sai do conector como texto, sem HTML interpretado.
+| Regra | O que cobra |
+|---|---|
+| `manifest_is_complete` | Identificador, nome, fontes sem repetição, `read` entre as capacidades e leitura a cada 60 s ou mais |
+| `result_follows_the_contract` | A leitura saudável traz itens, e as fontes respondem |
+| `every_declared_source_has_a_state` | Toda fonte do manifesto tem estado |
+| `ids_are_unique` | Nenhum identificador se repete |
+| `ids_name_their_source` | Todo identificador começa pela fonte, e a fonte é do manifesto |
+| `ids_are_stable` | Duas leituras dos mesmos dados dão os mesmos identificadores |
+| `status_and_link_are_kept` | Todo item tem o nome real do status e o link de origem |
+| `failure_is_a_state_not_an_empty_list` | A falha vira erro das fontes, nunca lista vazia |
+| `failure_stays_in_its_source` | A falha de uma fonte não derruba as outras |
+| `text_stays_text` | Um título com marcação sai igual, sem HTML interpretado |
+| `cursor_moves_on` | Uma leitura que continua do cursor funciona |
+| `latest_needs_no_source` | A última leitura existe sem perguntar à fonte |
+
+Uma fonte que falha guarda os itens da leitura anterior. O erro fica na fonte, com o motivo.
 
 ## O formato comum
 
 | Campo | O que traz |
 |---|---|
-| `id` | Fonte mais o identificador de lá |
+| `id` | A fonte mais o identificador de lá, como `tasks:SHOP-3` |
+| `source` | A fonte do manifesto que trouxe o item |
 | `kind` | `task`, `epic`, `review`, `mention`, `pipeline` |
+| `reference` | Como a pessoa chama o item: a chave do card, o número da revisão |
 | `title`, `url` | O título e o link de origem |
-| `status.raw`, `status.category` | O nome real da coluna, e a categoria comum |
-| `mine` | Como o item é meu: responsável, revisor, mencionado, autor |
-| `project` | O projeto registrado a que pertence, quando há |
-| `parent` | O item pai, para épico, história e subtarefa |
-| `due`, `updatedAt` | Prazo e última mudança |
-| `links` | Branch, revisão, sessões e outros itens ligados |
+| `status.raw`, `status.category` | O nome real da coluna, e a categoria comum: `todo`, `in_progress`, `in_review`, `done` |
+| `parentId` | O item pai, para épico, história e subtarefa |
+| `updatedAt`, `due` | Última mudança e prazo |
+| `boardKey` | A chave do card no board do projeto, quando a página do card no painel sabe abri-lo |
+
+O serviço acrescenta o projeto, o conector e a chave estável `projeto/conector/item`. É por ela que o plano guarda um
+item.
 
 ## Ordem de entrada das fontes
 
@@ -84,7 +101,8 @@ Regras que o conjunto de testes do `connector-kit` cobra de todo conector:
 Os projetos já têm scripts que leem board, revisões, horas e comentários de desenho, com provedores para ClickUp, Jira,
 Linear, GitHub, GitLab e Figma. Eles leem a configuração do time e já resolvem as regras de status de cada projeto.
 
-O primeiro conector é uma ponte: ele chama esses scripts e converte a saída para o formato comum.
+O primeiro conector é uma ponte (`packages/connector-skills-bridge`): ele chama esses scripts e converte a saída para
+o formato comum. O leitor de tarefas do serviço usa o mesmo código, e a coleta continua uma só.
 
 - **Configuração zero.** Registrou o projeto, as fontes dele aparecem.
 - **Uma regra só.** O que o painel mostra é o que a skill de fila mostra.
@@ -137,11 +155,15 @@ sessão. Para sincronizar afazeres eles não servem bem:
 
 ## Escrever um conector novo
 
-1. Criar o pacote em `packages/connectors/<nome>`, com o manifesto.
-2. Implementar `testConnection` e `sync`.
-3. Passar o conjunto de testes do `connector-kit`, com respostas gravadas da API.
-4. Declarar as ações que o conector suporta.
-5. Registrar o conector no serviço local.
+1. Criar o pacote em `packages/connector-<nome>`, com o manifesto. Ele depende só do kit, do contrato e do Zod: a
+   fronteira de pacotes confere.
+2. Implementar `appliesTo`, `latest` e `sync`. O que fala com a rede ou roda script chega por injeção.
+3. Passar `checkConformance` no teste do pacote, com respostas gravadas.
+4. Declarar as capacidades que o conector tem.
+5. Registrar o conector em `daemonConnectors`, no serviço local.
 
-Nenhuma tela muda. O passo do assistente nasce do `configSchema`, e os controles de cada item nascem das
-`capabilities`.
+Nenhuma tela muda: os itens e o estado das fontes aparecem na tela de planejamento, e os controles de cada item
+nascem das capacidades. O teste do serviço prova isso com um conector de exemplo.
+
+**Ainda falta:** o passo do conector no assistente de conexões, a partir de um esquema de configuração, e o recuo
+quando a fonte avisa de excesso de requisições. Nenhum conector nativo existe ainda.

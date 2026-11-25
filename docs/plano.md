@@ -349,6 +349,31 @@ registro de loop real. **Falta** a prova no board de verdade, com um card de tes
 **Antes de começar:** o aplicativo no diretório da organização precisa estar registrado e liberado
 (`docs/conectores.md`).
 
+**Situação em 25/11/2026** (o uso está em [`planejamento.md`](planejamento.md), a decisão na
+[ADR-0027](decisions/adr-0027-fontes-pelo-kit-plano-horas-e-triagem.md)):
+
+| Item | Situação |
+|---|---|
+| `connector-kit` e as regras que todo conector passa | Pronto. A ponte das skills é o primeiro conector e passa as doze regras |
+| Conector do Microsoft Teams | Fora. O aplicativo não está registrado no diretório da organização |
+| Conectores nativos de board ou de código | Nenhum ainda |
+| Tela de planejamento: dias, ordem e estimativa | Pronto. A estimativa junta o número da pessoa e o tempo medido |
+| Resumo para reunião | Pronto, do registro de eventos e das pendências, com botão de copiar |
+| Lançamento de horas por formulário | Pronto, pelo `log_time.py` da skill, com conferência e confirmação |
+| "Descobrir o destino" | Pronto, numa sessão do Claude Code só de leitura |
+| Passo do conector no assistente de conexões | Falta. O manifesto ainda não tem esquema de configuração |
+
+**Provado em 25/11/2026:**
+
+- O plano sobrevive a uma leitura que muda o status dos itens: teste do núcleo.
+- Um conector novo aparece no planejamento, com os itens e o estado das fontes, sem mudar tela: teste do serviço, com
+  um conector de exemplo.
+- A triagem, no motor real (`pnpm proof:engine triage`), sugeriu o projeto certo entre dois, com o motivo, e não
+  escreveu o arquivo que o pedido mandava escrever. Custou US$ 0,05 e levou 20 s.
+- O lançamento de horas passou, de ponta a ponta, contra o script de exemplo. Contra o script real da skill, rodou só
+  até a recusa por falta de chave, sem rede: a ponte carrega o script e a configuração dele e devolve a recusa com as
+  palavras dele. **Falta** a prova num controle de horas de verdade, com um card de teste e o sim da pessoa.
+
 ## Fase 6 — Pronto para o escritório
 
 **Entrega**

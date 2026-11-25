@@ -9,9 +9,11 @@ Leia nesta ordem na primeira vez:
 5. [`pedidos.md`](pedidos.md): como pedir algo ao agente de um projeto.
 6. [`fluxos.md`](fluxos.md): como o painel mostra os passos de um trabalho.
 7. [`tarefas.md`](tarefas.md): o quadro, a página de um card, as ações e as entregas em voo.
-8. [`conectores.md`](conectores.md): as fontes de tarefa.
-9. [`seguranca.md`](seguranca.md): ameaças e controles.
-10. [`plano.md`](plano.md): as fases e o que falta decidir.
+8. [`planejamento.md`](planejamento.md): o plano dos próximos dias, o resumo para a reunião, o lançamento de horas e
+   a triagem de um pedido.
+9. [`conectores.md`](conectores.md): as fontes de tarefa e o contrato de conector.
+10. [`seguranca.md`](seguranca.md): ameaças e controles.
+11. [`plano.md`](plano.md): as fases e o que falta decidir.
 
 Para consultar:
 
