@@ -359,6 +359,28 @@ async function proveHandOver(projectId: string): Promise<void> {
   );
 }
 
+async function proveEstimate(projectId: string): Promise<void> {
+  const after = await lastEventId();
+  const { sessionId } = await ask({
+    projectId,
+    target: { kind: 'new' },
+    text: 'Proof run. Run `sleep 420` with Bash in the background and, when it ends, write done.txt with the word done. Then answer "finished".',
+  });
+  const events = await until(
+    sessionId,
+    after,
+    (seen) => seen.some((event) => event.type === 'session.estimated') || turnsIn(seen) >= 1,
+  );
+  await call('POST', `/api/sessions/${sessionId}/interrupt`);
+  const said = events.find((event) => event.type === 'session.estimated');
+  const minutes = said?.type === 'session.estimated' ? said.payload.minutes : null;
+  record(
+    'a long request gets an estimate from the agent without the request asking',
+    minutes !== null && minutes >= 5 && minutes <= 30,
+    `estimate: ${minutes === null ? 'none' : `${String(minutes)} min`}`,
+  );
+}
+
 async function skillChosenFor(projectId: string, text: string): Promise<string> {
   const after = await lastEventId();
   const { sessionId } = await ask({ projectId, target: { kind: 'new' }, profile: 'simple', text });
@@ -633,6 +655,8 @@ async function main(): Promise<void> {
     await proveSkillChoice(project.id);
   } else if (ONLY === 'deliver') {
     await proveHandOver(project.id);
+  } else if (ONLY === 'estimate') {
+    await proveEstimate(project.id);
   } else if (ONLY === 'rearm') {
     const watched = await armWatcher(project.id);
     service.manager.shutdown();
@@ -660,6 +684,7 @@ async function main(): Promise<void> {
     await proveStepsWithoutAsking(project.id);
     await proveSkillChoice(project.id);
     await proveHandOver(project.id);
+    await proveEstimate(project.id);
     await proveBackgroundWake(project.id);
     await proveTerminalConversation(project.id);
     const watched = await armWatcher(project.id);

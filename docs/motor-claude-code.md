@@ -261,7 +261,7 @@ o agente escreveu um relatório e o entregou pela ferramenta, sem o pedido menci
 servidores do projeto continuam os mesmos.
 
 A segunda ferramenta é a de dizer quanto falta: o agente chama quando o plano de um pedido longo fica claro, e de novo
-quando o tempo muda muito. A tela mostra a hora prevista do pedido. Ainda não foi provada com o motor real.
+quando o tempo muda muito. A tela mostra a hora prevista do pedido. Provado com o motor real em 25/11/2026: num pedido com uma espera de 7 minutos, o agente disse 7,5 minutos sem o pedido falar disso (`pnpm proof:engine estimate`).
 
 ## Modelo, esforço e tipo que valeram
 
