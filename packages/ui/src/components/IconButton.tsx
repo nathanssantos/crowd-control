@@ -1,20 +1,16 @@
 import type { ComponentProps, ReactNode } from 'react';
+import { CONTROL_SQUARES, type ControlSize, TOUCH_SQUARE } from '../controlSize.ts';
 import { cx } from '../cx.ts';
 import { FOCUS_RING } from '../focusRing.ts';
 import { IconScope } from '../icons.ts';
 import { Tooltip } from './Tooltip.tsx';
 
 export type IconButtonVariant = 'ghost' | 'outline';
-export type IconButtonSize = 'sm' | 'md';
+export type IconButtonSize = ControlSize;
 
 const VARIANT_CLASSES: Record<IconButtonVariant, string> = {
   ghost: 'border-transparent bg-transparent hover:bg-raised active:bg-line',
   outline: 'border-line-strong bg-surface hover:bg-raised active:bg-line',
-};
-
-const SIZE_CLASSES: Record<IconButtonSize, string> = {
-  sm: 'size-7',
-  md: 'size-9 max-shell:size-11 pointer-coarse:size-11',
 };
 
 export interface IconButtonProps extends Omit<ComponentProps<'button'>, 'aria-label' | 'children'> {
@@ -44,7 +40,8 @@ export function IconButton({
         'transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60',
         FOCUS_RING,
         VARIANT_CLASSES[variant],
-        SIZE_CLASSES[size],
+        CONTROL_SQUARES[size],
+        TOUCH_SQUARE,
         className,
       )}
       {...rest}

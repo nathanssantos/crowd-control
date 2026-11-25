@@ -87,7 +87,8 @@ um controle remoto da máquina. Por isso a segurança entra na primeira fase, n�
 - Anexo de pedido, como um print, pode trazer nome e foto de terceiros. Fica numa pasta local, por pedido, com prazo.
   Não vai para nenhuma fonte de tarefa.
 - A última coleta de tarefas de cada projeto fica guardada na pasta de dados: chave, título, coluna e link de cada
-  card, e as revisões abertas. Ela serve para a tela abrir sem esperar uma coleta nova.
+  card, e as revisões abertas. Ela serve para a tela abrir sem esperar uma coleta nova. A última medição das entregas
+  fica guardada do mesmo jeito. A descrição de um card não é guardada: ela é lida no board quando a página dele abre.
 - Há um prazo de retenção configurável, e um botão para apagar tudo de um projeto.
 
 ### Contas do Claude
@@ -114,10 +115,20 @@ um controle remoto da máquina. Por isso a segurança entra na primeira fase, n�
   loop. São os mesmos scripts que o agente roda no terminal, na pasta do mesmo projeto.
 - A chamada é direta, sem shell, com tempo limite. O nome de um loop vindo da tela é conferido antes de virar
   argumento.
-- O serviço roda os scripts para ler. A única escrita é no registro de um loop, que é um arquivo local do projeto,
-  e só quando a pessoa clica: dar um item ou o loop como concluído, reabrir, descartar. Ela passa pelo código da
-  skill, e o painel recusa quando o loop está rodando. O que sai da máquina, como mover um card ou lançar horas,
-  continua sendo um pedido a um agente, com as permissões dele.
+- O serviço roda os scripts para ler. As escritas são poucas, e cada uma só acontece quando a pessoa clica:
+  - **no registro de um loop,** que é um arquivo local do projeto: dar um item ou o loop como concluído, reabrir,
+    descartar, pausar, retomar, trocar o modo. Passa pelo código da skill, e o painel recusa quando o loop está
+    rodando;
+  - **no registro de entregas,** também local: a medição grava o estágio lido e roda `git fetch`;
+  - **no board: mover um card.** Sai da máquina. Passa pelo provedor da skill, com uma confirmação que diz o card, de
+    onde sai e para onde vai (ADR-0020). Cada mudança fica no registro de eventos.
+
+  O resto do que sai da máquina, como lançar horas ou abrir uma revisão, continua sendo um pedido a um agente, com as
+  permissões dele.
+- A chave do board é lida pela skill, dentro da ponte. A ponte apaga o valor dela de toda resposta, inclusive de
+  mensagem de erro. Um teste procura o valor em todas as respostas, nos eventos e nos arquivos do painel.
+- A chave de um card vinda da tela é conferida antes de virar argumento: letras, números, ponto, traço e sublinhado.
+  Ela nunca vira outro endereço da API do board.
 - O diagnóstico devolve o nome das chaves, nunca o valor.
 - O vigia das fontes roda a coleta sozinho, de tempo em tempo, com as chaves que a skill já usa. Ele só lê. O
   intervalo é uma configuração e dá para desligar.

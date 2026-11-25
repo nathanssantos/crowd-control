@@ -9,7 +9,8 @@ import { fakeClient } from '../../testing/fakeClient.ts';
 import { envelopes, FIXTURE_TIME, shopStarted } from '../../testing/fixtures.ts';
 import { renderWithPanel } from '../../testing/renderWithPanel.tsx';
 import { restoreViewport, stubViewportNarrowerThan } from '../../testing/viewport.ts';
-import { type ShellActions, ShellActionsContext } from '../shell/shellActions.ts';
+import { shellActionsOfTheTest } from '../../testing/shellActions.ts';
+import { ShellActionsContext } from '../shell/shellActions.ts';
 import { WorkPage } from './WorkPage.tsx';
 import { WorkSummary } from './WorkSummary.tsx';
 import { boardColumns, inBoardOrder } from './workViews.ts';
@@ -78,18 +79,21 @@ function shopStore() {
 }
 
 function renderWork(overrides: Partial<ApiClient>) {
-  const actions: ShellActions = {
-    openRequestDialog: vi.fn<ShellActions['openRequestDialog']>(),
-    openAddProject: vi.fn<() => void>(),
-    openAccounts: vi.fn<() => void>(),
-    openHistory: vi.fn<(projectId: string) => void>(),
-    openRemoveProject: vi.fn<(projectId: string) => void>(),
-  };
+  const actions = shellActionsOfTheTest();
   renderWithPanel(
     <ShellActionsContext value={actions}>
       <WorkPage />
     </ShellActionsContext>,
-    { client: fakeClient(overrides), store: shopStore(), path: '/work' },
+    {
+      client: fakeClient({
+        boardRules: () => Promise.resolve({ available: false, rules: null }),
+        workActions: () => Promise.resolve({ declared: false, actions: [], problems: [] }),
+        deliveries: () => Promise.resolve({ available: false, snapshot: null }),
+        ...overrides,
+      }),
+      store: shopStore(),
+      path: '/work',
+    },
   );
   return { actions, user: userEvent.setup() };
 }
@@ -177,6 +181,30 @@ describe('tasks page', () => {
     expect(refreshWork).toHaveBeenCalledWith('p1');
   });
 
+  it('a collection reads the rules of the board and the actions of the project again', async () => {
+    const boardRules = vi
+      .fn<ApiClient['boardRules']>()
+      .mockResolvedValue({ available: false, rules: null });
+    const workActions = vi
+      .fn<ApiClient['workActions']>()
+      .mockResolvedValue({ declared: false, actions: [], problems: [] });
+    const { user } = renderWork({
+      work: () => Promise.resolve(collected()),
+      refreshWork: () => Promise.resolve(collected()),
+      boardRules,
+      workActions,
+    });
+    await screen.findByText('Title of SHOP-2');
+    await waitFor(() => {
+      expect(boardRules).toHaveBeenCalledTimes(1);
+    });
+    await user.click(screen.getByRole('button', { name: 'Atualizar tarefas de Shop' }));
+    await waitFor(() => {
+      expect(boardRules).toHaveBeenCalledTimes(2);
+    });
+    expect(workActions).toHaveBeenCalledTimes(2);
+  });
+
   it('a long collection keeps the last cards on screen and counts the seconds', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const refreshWork = vi
@@ -184,7 +212,7 @@ describe('tasks page', () => {
       .mockReturnValue(new Promise<WorkResponse>(() => undefined));
     const { user } = renderWork({ work: () => Promise.resolve(collected()), refreshWork });
     await user.click(await screen.findByRole('button', { name: 'Atualizar tarefas de Shop' }));
-    const busy = await screen.findByRole('status');
+    const busy = await screen.findByText(/^Coletando…/);
     expect(busy).toHaveTextContent('Coletando… costuma levar cerca de um minuto.');
     await act(() => vi.advanceTimersByTimeAsync(1000 * 68));
     expect(busy).toHaveTextContent(/1 ?min 0?8 ?s|68 ?s/);
@@ -320,6 +348,19 @@ describe('cards as a list', () => {
     expect(rows[1]).toHaveTextContent('development');
   });
 
+  it('on a phone each row keeps its key, its state and its controls, without sideways columns', async () => {
+    stubViewportNarrowerThan('md', 'shell', 'lg', 'panel');
+    renderWork({ work: () => Promise.resolve(collected()) });
+    const table = await screen.findByRole('table', { name: 'Tarefas de Shop' });
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(2);
+    const row = within(table)
+      .getAllByRole('row')
+      .find((line) => line.textContent.includes('SHOP-3'));
+    expect(row).toHaveTextContent('ready to start');
+    expect(within(row!).getByRole('link', { name: 'SHOP-3' })).toBeVisible();
+    expect(within(row!).getByRole('button', { name: 'Opções de SHOP-3' })).toBeVisible();
+  });
+
   it('the key links to the card outside the panel, and a card without address is text', async () => {
     const { user } = renderWork({ work: () => Promise.resolve(collected()) });
     await user.click(await screen.findByRole('radio', { name: 'Lista' }));
@@ -401,6 +442,70 @@ describe('handing a card to an agent', () => {
     },
   );
 
+  it('the actions of the project replace the default one, and the rest are in the menu of the card', async () => {
+    const { actions, user } = renderWork({
+      work: () => Promise.resolve(collected()),
+      workActions: () =>
+        Promise.resolve({
+          declared: true,
+          problems: [],
+          actions: [
+            { label: 'Implementar', icon: 'build', request: '/implement {key}', to: 'new_session' },
+            { label: 'Revisar', icon: 'review', request: '/review {url}', to: 'project_agent' },
+          ],
+        }),
+    });
+    await user.click(await screen.findByRole('button', { name: 'Implementar: SHOP-3' }));
+    expect(actions.openRequestDialog).toHaveBeenLastCalledWith({
+      projectId: 'p1',
+      text: '/implement SHOP-3',
+      inNewSession: true,
+    });
+    expect(screen.queryByRole('button', { name: 'Pedir a um agente: SHOP-3' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Opções de SHOP-3' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Revisar' }));
+    expect(actions.openRequestDialog).toHaveBeenLastCalledWith({
+      projectId: 'p1',
+      text: '/review https://example.test/t/SHOP-3',
+      inNewSession: false,
+    });
+  });
+
+  it('what the panel did not understand in the file of the project is said, with its position', async () => {
+    renderWork({
+      work: () => Promise.resolve(collected()),
+      workActions: () =>
+        Promise.resolve({
+          declared: true,
+          actions: [],
+          problems: [
+            { code: 'invalid_action', position: 2, detail: 'request: required' },
+            { code: 'unknown_icon', position: 3, detail: 'rocket' },
+            { code: 'too_many_actions', position: null, detail: '20' },
+          ],
+        }),
+    });
+    expect(await screen.findByText('Ação 2: request: required')).toBeVisible();
+    expect(
+      screen.getByText('Ação 3: o ícone "rocket" não existe. Ficou o ícone padrão.'),
+    ).toBeVisible();
+    expect(screen.getByText(/O arquivo tem 20 ações/)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Pedir a um agente: SHOP-3' })).toBeVisible();
+  });
+
+  it('a file that cannot be read says why', async () => {
+    renderWork({
+      work: () => Promise.resolve(collected()),
+      workActions: () =>
+        Promise.resolve({
+          declared: true,
+          actions: [],
+          problems: [{ code: 'not_readable', position: null, detail: 'Unexpected end' }],
+        }),
+    });
+    expect(await screen.findByText('Não deu para ler o arquivo: Unexpected end')).toBeVisible();
+  });
+
   it('a card without address goes with its key and title only', async () => {
     const { actions, user } = renderWork({ work: () => Promise.resolve(collected()) });
     await user.click(await screen.findByRole('button', { name: 'Pedir a um agente: SHOP-9' }));
@@ -408,6 +513,17 @@ describe('handing a card to an agent', () => {
       projectId: 'p1',
       text: 'SHOP-9 — Title of SHOP-9',
     });
+  });
+});
+
+describe('the detail of a card', () => {
+  it.each(['Lista', 'Quadro'])('in %s, the title of a card leads to its page', async (mode) => {
+    const { user } = renderWork({ work: () => Promise.resolve(collected()) });
+    await user.click(await screen.findByRole('radio', { name: mode }));
+    expect(screen.getByRole('link', { name: 'Title of SHOP-3' })).toHaveAttribute(
+      'href',
+      '/projects/p1/work/SHOP-3',
+    );
   });
 });
 

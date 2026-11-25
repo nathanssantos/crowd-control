@@ -5,6 +5,7 @@ import sys
 FAILING_MARK = os.path.join(".claude", "collect-fails")
 BROKEN_MARK = os.path.join(".claude", "collect-broken")
 DESIGN_KEY = "DESIGN_API_KEY="
+BOARD_STATE = os.path.join(".claude", "board-state.json")
 
 SNAPSHOT = {
     "project": "shop",
@@ -21,6 +22,8 @@ SNAPSHOT = {
                     "conflicts": False,
                     "merge_state": "clean",
                     "approved_by": [],
+                    "delivery_tasks": ["SHOP-3"],
+                    "cited_tasks": ["SHOP-1", "SHOP-3"],
                     "open_threads": [
                         {"id": 1, "file": "src/form.ts", "line": 10, "text": "Rename this", "replies": 0},
                         {"id": 2, "file": "src/form.ts", "line": 31, "text": "Missing test", "replies": 0},
@@ -106,11 +109,23 @@ def design():
     return {"error": "sem credencial para o provedor de design"}
 
 
+def with_board_state(tasks):
+    if not os.path.exists(BOARD_STATE):
+        return tasks
+    with open(BOARD_STATE, encoding="utf-8") as handle:
+        moved = json.load(handle)
+
+    def now(card):
+        return {**card, "status": moved.get(card["key"], card["status"])}
+
+    return {**tasks, "todo": [now(card) for card in tasks["todo"]], "in_flight": [now(card) for card in tasks["in_flight"]]}
+
+
 def main():
     if os.path.exists(BROKEN_MARK):
         sys.stdout.write("not json")
         return
-    snapshot = dict(SNAPSHOT)
+    snapshot = dict(SNAPSHOT, tasks=with_board_state(SNAPSHOT["tasks"]))
     if os.path.exists(FAILING_MARK):
         snapshot["code"] = {"error": "HTTP 401 — Unauthorized"}
     if "time_tracking" in sys.argv:

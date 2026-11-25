@@ -4,6 +4,7 @@ import {
   ArrowSquareOutIcon as ArrowSquareOutGlyph,
   ArrowsClockwiseIcon as ArrowsClockwiseGlyph,
   ArrowsInSimpleIcon as ArrowsInSimpleGlyph,
+  ArrowsLeftRightIcon as ArrowsLeftRightGlyph,
   BellIcon as BellGlyph,
   BellRingingIcon as BellRingingGlyph,
   BellSlashIcon as BellSlashGlyph,
@@ -57,6 +58,7 @@ import {
   QuestionIcon as QuestionGlyph,
   RepeatIcon as RepeatGlyph,
   RobotIcon as RobotGlyph,
+  RocketIcon as RocketGlyph,
   ShieldWarningIcon as ShieldWarningGlyph,
   SidebarSimpleIcon as SidebarSimpleGlyph,
   SlidersHorizontalIcon as SlidersHorizontalGlyph,
@@ -66,6 +68,7 @@ import {
   StopCircleIcon as StopCircleGlyph,
   SunIcon as SunGlyph,
   TerminalWindowIcon as TerminalWindowGlyph,
+  TimerIcon as TimerGlyph,
   TrashIcon as TrashGlyph,
   TrayIcon as TrayGlyph,
   TreeStructureIcon as TreeStructureGlyph,
@@ -432,6 +435,10 @@ export function TasksIcon(props: IconProps) {
   return createElement(Drawn, { glyph: KanbanGlyph, ...props });
 }
 
+export function LoopFinishedIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: RocketGlyph, ...props });
+}
+
 export function LoopIcon(props: IconProps) {
   return createElement(Drawn, { glyph: RepeatGlyph, ...props });
 }
@@ -446,4 +453,12 @@ export function RefreshIcon(props: IconProps) {
 
 export function CheckStepIcon(props: IconProps) {
   return createElement(Drawn, { glyph: ChecksGlyph, ...props });
+}
+
+export function MoveIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: ArrowsLeftRightGlyph, ...props });
+}
+
+export function TimeIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: TimerGlyph, ...props });
 }

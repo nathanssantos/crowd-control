@@ -21,7 +21,7 @@ nível. Ele pediu esforço `medium` para ler um título e `xhigh` para avaliar u
 
    | Perfil | Modelo | Esforço |
    |---|---|---|
-   | Tarefa complexa | Opus | `xhigh` |
+   | Tarefa complexa | Opus | `high` |
    | Tarefa simples | Opus | `medium` |
 
    Os dois são editáveis. O perfil padrão de um pedido novo é o complexo.
@@ -64,3 +64,8 @@ nível. Ele pediu esforço `medium` para ler um título e `xhigh` para avaliar u
 - **Só o seletor de modelo e esforço, sem perfis.** Obriga a pensar em dois campos a cada pedido.
 - **O painel fixar o modelo e o esforço de cada tipo de subagente.** Criaria uma segunda fonte para o que os arquivos
   do projeto já definem, e tiraria do agente principal a decisão que é dele.
+
+## Mudança em 25/11/2026
+
+O esforço padrão da tarefa complexa passou de `xhigh` para `high`. Quem quer mais esforço num pedido escolhe no botão do
+motor. As provas de antes desta data citam `xhigh`, que era o padrão então.

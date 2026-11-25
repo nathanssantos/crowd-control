@@ -1,6 +1,7 @@
 import { effortLevelSchema } from '@crowd-control/protocol';
 import {
   Button,
+  type ControlSize,
   EngineIcon,
   Menu,
   MenuNote,
@@ -18,9 +19,16 @@ const words = messages.engine;
 export interface EngineButtonProps {
   choice: EngineChoiceState;
   disabled?: boolean;
+  size?: ControlSize;
+  keepsModel?: boolean;
 }
 
-export function EngineButton({ choice, disabled = false }: EngineButtonProps) {
+export function EngineButton({
+  choice,
+  disabled = false,
+  size = 'md',
+  keepsModel = false,
+}: EngineButtonProps) {
   const { engine, models, profiles } = choice;
   const model = engine.model ?? words.defaultShort;
   const effort = engine.effort ?? words.defaultShort;
@@ -40,7 +48,7 @@ export function EngineButton({ choice, disabled = false }: EngineButtonProps) {
       align="start"
       trigger={
         <Button
-          size="md"
+          size={size}
           disabled={disabled}
           data-tour="engine"
           aria-label={words.buttonName(model, effort)}
@@ -48,7 +56,7 @@ export function EngineButton({ choice, disabled = false }: EngineButtonProps) {
         >
           <EngineIcon size="button" />
           <span>
-            <span className="max-sm:hidden">{model} · </span>
+            <span className={keepsModel ? '' : 'max-sm:hidden'}>{model} · </span>
             {effort}
           </span>
         </Button>

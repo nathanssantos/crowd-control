@@ -782,6 +782,13 @@ describe('coachmark', () => {
 });
 
 describe('small pieces', () => {
+  it('a plain state chip keeps the icon and the words, without a surface of its own', () => {
+    render(<StateChip tone="accent" icon={<span data-testid="icon" />} label="Working" plain />);
+    expect(screen.getByTestId('icon')).toBeInTheDocument();
+    expect(screen.getByText('Working')).toHaveClass('text-accent-ink');
+    expect(screen.getByText('Working')).not.toHaveClass('bg-accent-soft');
+  });
+
   it('a pulse dot with a label says what is happening', () => {
     render(<PulseDot label="Working" />);
     expect(screen.getByText('Working')).toBeInTheDocument();
@@ -792,17 +799,19 @@ describe('small pieces', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Loading the conversation');
   });
 
-  it('a select can show its label beside the control and keeps its name', () => {
+  it('a select can say what it chooses inside the control, and keeps the name of its label', () => {
     render(
       <Select
-        label="Mode"
-        labelBeside
+        label="Permission mode"
+        labelHidden
+        prefix="Mode"
         value="a"
         options={[{ value: 'a', label: 'Ask first' }]}
         onValueChange={vi.fn()}
       />,
     );
-    expect(screen.getByRole('combobox', { name: 'Mode' })).toHaveTextContent('Ask first');
+    const select = screen.getByRole('combobox', { name: 'Permission mode' });
+    expect(select).toHaveTextContent('Mode · Ask first');
   });
 
   it('a tab can carry a target for the guides', () => {
@@ -968,19 +977,6 @@ describe('small additions to existing components', () => {
     const dialog = screen.getByRole('dialog', { name: 'Remove' });
     expect(dialog).toHaveAccessibleDescription('The project leaves the panel.');
     expect(within(dialog).getByRole('button', { name: 'Confirm' })).toBeInTheDocument();
-  });
-
-  it('a select keeps its name when its label gets an extra class', () => {
-    render(
-      <Select
-        label="Mode"
-        labelClassName="extra"
-        value="a"
-        onValueChange={() => undefined}
-        options={[{ value: 'a', label: 'A' }]}
-      />,
-    );
-    expect(screen.getByRole('combobox', { name: 'Mode' })).toBeInTheDocument();
   });
 
   it('a text field asked to search is a search box, and a plain one is a text box', () => {

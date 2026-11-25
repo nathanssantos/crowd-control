@@ -137,7 +137,7 @@ describe('guide of following a loop, walked by a person', () => {
     expect(await coachmark('Escolha o loop')).toHaveTextContent('Passo 2 de 3');
     expect(loop).not.toHaveBeenCalled();
 
-    await user.click(await screen.findByRole('link', { name: /epic-9 — Supplier form/ }));
+    await user.click(await screen.findByRole('link', { name: /epic-9.*Supplier form/ }));
     const last = await coachmark('Leia o grafo');
     expect(last).toHaveTextContent('Passo 3 de 3');
     await user.click(within(last).getByRole('button', { name: 'Concluir' }));
@@ -159,13 +159,18 @@ describe('guide of the tasks, walked by a person', () => {
     const { refreshWork, user } = renderPanel(shopStarted);
     await startGuide(user, /Ver minhas tarefas/);
     const first = await coachmark('Abra as tarefas');
-    expect(first).toHaveTextContent('Passo 1 de 3');
+    expect(first).toHaveTextContent('Passo 1 de 5');
     expect(within(first).queryByRole('button', { name: 'Próximo' })).toBeNull();
 
     await user.click(screen.getByRole('link', { name: 'Tarefas' }));
     const second = await coachmark('Colete os cards');
     await user.click(within(second).getByRole('button', { name: 'Próximo' }));
-    const last = await coachmark('Quadro ou lista');
+    const third = await coachmark('Quadro ou lista');
+    await user.click(within(third).getByRole('button', { name: 'Próximo' }));
+    const fourth = await coachmark('Mova um card');
+    expect(fourth).toHaveTextContent('só escreve no board depois do seu sim');
+    await user.click(within(fourth).getByRole('button', { name: 'Próximo' }));
+    const last = await coachmark('Entregas em voo');
     await user.click(within(last).getByRole('button', { name: 'Concluir' }));
     expect(refreshWork).not.toHaveBeenCalled();
     await waitFor(() => {

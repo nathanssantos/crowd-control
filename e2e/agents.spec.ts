@@ -19,6 +19,7 @@ test('the agents tab lists who still runs first and shows the report each agent 
   await expect(agents).toHaveCount(2);
   await expect(agents.nth(0)).toContainText('lessons');
   await expect(agents.nth(0)).toContainText('Rodando');
+  await expect(agents.nth(0)).toContainText('sem tempo medido ainda');
   await expect(agents.nth(1)).toContainText('correctness');
   await expect(agents.nth(1)).toContainText('Concluído');
 

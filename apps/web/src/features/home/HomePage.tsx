@@ -4,6 +4,7 @@ import {
   type SessionSummary,
   waitingCount,
 } from '@crowd-control/core';
+import type { RequestState } from '@crowd-control/protocol';
 import {
   Badge,
   Button,
@@ -28,7 +29,7 @@ import { identityOfSession } from '../../lib/agentIdentity.ts';
 import { sessionEngineLabel } from '../../lib/engine.ts';
 import { formatCost } from '../../lib/format.ts';
 import { useDocumentTitle } from '../../lib/useDocumentTitle.ts';
-import { requestBoard, sessionsByProject } from '../../lib/workspaceViews.ts';
+import { dismissedCount, requestBoard, sessionsByProject } from '../../lib/workspaceViews.ts';
 import { messages } from '../../messages.ts';
 import { usePanelStore } from '../../panelContext.ts';
 import { AttentionCard } from '../attention/AttentionCard.tsx';
@@ -36,7 +37,10 @@ import { ElapsedSince } from '../pendings/ElapsedSince.tsx';
 import { useSourceCheck } from '../pendings/useSourceCheck.ts';
 import { WaitingList } from '../pendings/WaitingList.tsx';
 import { useShellActions } from '../shell/shellActions.ts';
+import { AgentEstimate } from '../timings/AgentEstimate.tsx';
 import { WorkSummary } from '../work/WorkSummary.tsx';
+
+const STATES_IN_PROGRESS: readonly RequestState[] = ['running', 'waiting'];
 
 function sessionPath(sessionId: string): string {
   return `/sessions/${encodeURIComponent(sessionId)}`;
@@ -113,6 +117,9 @@ function RequestCard({ request, projectName }: RequestCardProps) {
       </div>
       <AttachmentThumbnails attachments={request.attachments} />
       {session ? <AgentIdentityLine identity={identityOfSession(session)} /> : null}
+      {session && STATES_IN_PROGRESS.includes(request.state) ? (
+        <AgentEstimate estimate={session.estimate} />
+      ) : null}
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
         {projectName === undefined ? null : <span>{projectName}</span>}
         {session?.profile ? <Badge>{sessionEngineLabel(session)}</Badge> : null}
@@ -174,6 +181,7 @@ export function HomePage() {
   const projectNameOf = (projectId: string) => workspace.projects[projectId]?.name;
   const hasRequests = board.open.length + board.recentlyFinished.length > 0;
   const waiting = waitingCount(workspace);
+  const resolved = dismissedCount(workspace);
   const projectIds = Object.keys(workspace.projects);
   const sources = useSourceCheck();
 
@@ -185,7 +193,7 @@ export function HomePage() {
         <HomeSection
           title={messages.home.attentionTitle}
           prominent={waiting > 0}
-          quiet={waiting === 0}
+          quiet={waiting === 0 && resolved === 0}
           tourTarget="attention-section"
           action={
             <span className="flex flex-wrap items-center gap-2">
@@ -215,25 +223,21 @@ export function HomePage() {
               <DoneIcon className="text-success-ink" />
               {messages.home.attentionEmptyTitle}
             </p>
-          ) : (
-            <>
-              {attention.length === 0 ? null : (
-                <ul className="flex flex-col gap-3">
-                  {attention.map((item) => (
-                    <li key={item.id}>
-                      <AttentionCard item={item} />
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <WaitingList
-                checking={sources.checking}
-                onCheckAgain={(projectId) => {
-                  sources.check([projectId]);
-                }}
-              />
-            </>
+          ) : attention.length === 0 ? null : (
+            <ul className="flex flex-col gap-3">
+              {attention.map((item) => (
+                <li key={item.id}>
+                  <AttentionCard item={item} />
+                </li>
+              ))}
+            </ul>
           )}
+          <WaitingList
+            checking={sources.checking}
+            onCheckAgain={(projectId) => {
+              sources.check([projectId]);
+            }}
+          />
           {sources.failed ? (
             <FailureNotice summary={messages.pendings.checkFailed} error={sources.error} />
           ) : null}

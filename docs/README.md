@@ -8,9 +8,10 @@ Leia nesta ordem na primeira vez:
 4. [`skills-e-setup.md`](skills-e-setup.md): a ligação com as skills e o setup pela tela.
 5. [`pedidos.md`](pedidos.md): como pedir algo ao agente de um projeto.
 6. [`fluxos.md`](fluxos.md): como o painel mostra os passos de um trabalho.
-7. [`conectores.md`](conectores.md): as fontes de tarefa.
-8. [`seguranca.md`](seguranca.md): ameaças e controles.
-9. [`plano.md`](plano.md): as fases e o que falta decidir.
+7. [`tarefas.md`](tarefas.md): o quadro, a página de um card, as ações e as entregas em voo.
+8. [`conectores.md`](conectores.md): as fontes de tarefa.
+9. [`seguranca.md`](seguranca.md): ameaças e controles.
+10. [`plano.md`](plano.md): as fases e o que falta decidir.
 
 Para consultar:
 

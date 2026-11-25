@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ApiClient } from '../../api/client.ts';
 import { ApiError } from '../../api/errors.ts';
+import { sizesOfControls } from '../../testing/controlSizes.ts';
 import { fakeClient } from '../../testing/fakeClient.ts';
 import { oversizedPngFile, PNG_BASE64, pngFile } from '../../testing/files.ts';
 import { renderWithPanel } from '../../testing/renderWithPanel.tsx';
@@ -165,6 +166,27 @@ describe('composer of a session', () => {
     renderComposer(false);
     expect(screen.queryByRole('combobox', { name: 'Quando entregar' })).toBeNull();
   });
+
+  it('holds the attachment, the delivery and the sending, in this order, and no engine', () => {
+    renderComposer(true);
+    expect(screen.queryByRole('button', { name: /^Motor: / })).toBeNull();
+    const attach = screen.getByRole('button', { name: 'Anexar imagem' });
+    const delivery = screen.getByRole('combobox', { name: 'Quando entregar' });
+    const send = screen.getByRole('button', { name: 'Enviar' });
+    expect(attach.compareDocumentPosition(delivery)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(delivery.compareDocumentPosition(send)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('the attachment, the delivery and the sending have one size', () => {
+    renderComposer(true);
+    expect(
+      sizesOfControls([
+        screen.getByRole('button', { name: 'Anexar imagem' }),
+        screen.getByRole('combobox', { name: 'Quando entregar' }),
+        screen.getByRole('button', { name: 'Enviar' }),
+      ]),
+    ).toEqual(['md']);
+  });
 });
 
 describe('composer squeezed to one line', () => {
@@ -178,7 +200,7 @@ describe('composer squeezed to one line', () => {
     return { createRequest, user: userEvent.setup() };
   }
 
-  it('keeps the field, the attachment and the sending, and drops the choice of engine', () => {
+  it('keeps the field, the attachment and the sending', () => {
     renderCompact();
     expect(screen.getByRole('textbox', { name: 'Mensagem para o agente' })).toHaveAttribute(
       'rows',
@@ -186,7 +208,6 @@ describe('composer squeezed to one line', () => {
     );
     expect(screen.getByRole('button', { name: 'Anexar imagem' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Enviar' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Motor: / })).toBeNull();
   });
 
   it('still sends the message, leaving the engine of the session as it is', async () => {
@@ -228,6 +249,5 @@ describe('composer squeezed to one line', () => {
     expect(screen.getByRole('textbox', { name: 'Mensagem para o agente' })).toHaveValue(
       'Half a thought',
     );
-    expect(screen.getByRole('button', { name: /^Motor: / })).toBeInTheDocument();
   });
 });

@@ -4,6 +4,7 @@ import {
   type FlowGraphProps,
   FlowList,
   type FlowNodeToReveal,
+  type FlowWords,
   SkeletonRows,
 } from '@crowd-control/ui';
 import { type ReactNode, useMemo } from 'react';
@@ -31,8 +32,10 @@ export interface FlowViewProps {
   nodeLabel?: (node: FlowNode) => string;
   laneLabel?: (lane: string | null) => string | null;
   identityOf?: (node: FlowNode) => ReactNode;
+  noteOf?: (node: FlowNode) => ReactNode;
   graphToolbar?: ReactNode;
   reveal?: FlowNodeToReveal | null;
+  words?: FlowWords;
 }
 
 export function FlowView({
@@ -45,19 +48,22 @@ export function FlowView({
   nodeLabel,
   laneLabel,
   identityOf,
+  noteOf,
   graphToolbar,
   reveal,
+  words = FLOW_WORDS,
 }: FlowViewProps) {
   const layout = useMemo(() => layoutFlow(flow), [flow]);
   const shared = {
     flow,
     layout,
-    words: FLOW_WORDS,
+    words,
     selectedId,
     ...(onSelect === undefined ? {} : { onSelect }),
     ...(nodeLabel === undefined ? {} : { nodeLabel }),
     ...(laneLabel === undefined ? {} : { laneLabel }),
     ...(identityOf === undefined ? {} : { identityOf }),
+    ...(noteOf === undefined ? {} : { noteOf }),
     ...(reveal === undefined ? {} : { reveal }),
   };
   return presentation === 'list' ? (

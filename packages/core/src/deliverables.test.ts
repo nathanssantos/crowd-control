@@ -150,6 +150,11 @@ describe('the same thing delivered again', () => {
     expect(deliverables.map((entry) => entry.id)).toEqual(['t1', 't2']);
   });
 
+  it('an update says who made the update', () => {
+    const again = { ...first, id: 't2', toolUseId: 't2', byMainAgent: false, at: 'later' };
+    expect(withDeliverable([first], again).delivered.byMainAgent).toBe(false);
+  });
+
   it('a file and a page never count as the same thing', () => {
     const file = { ...first, id: 't2', toolUseId: 't2', kind: 'file' as const, path: 'a.pdf' };
     expect(withDeliverable([first], file).isUpdate).toBe(false);

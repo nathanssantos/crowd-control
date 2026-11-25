@@ -1,4 +1,4 @@
-import { DEFAULT_ACCOUNT, DEFAULT_ACCOUNT_ID } from '@crowd-control/protocol';
+import { DEFAULT_ACCOUNT, DEFAULT_ACCOUNT_ID, HAND_OVER_TOOL } from '@crowd-control/protocol';
 import type {
   AgentIdentity,
   AttentionItem,
@@ -38,6 +38,8 @@ const READY_ATTENTION_ID = 'attention-pr-ready';
 const HOURS_ATTENTION_ID = 'attention-horas';
 const BLOCKED_ATTENTION_ID = 'attention-push-barrado';
 const BLOCKED_TOOL_ID = 'tool-push-forcado';
+const REVIEWERS_FILE = '/home/dev/projetos/loja/relatorios/revisores.md';
+const LOOP_LASTED_MS = 1000 * 60 * 60 * 10; // 10 h
 const READY_TOOL_ID = 'tool-pr-ready';
 const HOURS_TOOL_ID = 'tool-perguntar-horas';
 const REVIEWS_AGENT_TOOL_ID = 'tool-agente-relatorios';
@@ -886,6 +888,17 @@ export function demoScript(startedAt: string, screenshotBytes: number): DemoStep
         'agent-relatorios',
         'Revisores fecharam. Ressalvas registradas como dívida.',
       ),
+      toolStarted(
+        'tool-entrega-revisores',
+        HAND_OVER_TOOL,
+        {
+          title: 'Relatório dos revisores',
+          path: REVIEWERS_FILE,
+          note: 'O que cada revisor achou, com o commit conferido.',
+        },
+        REVIEWS_AGENT_TOOL_ID,
+      ),
+      toolFinished('tool-entrega-revisores', 'Entregue.'),
       toolFinished(REVIEWS_AGENT_TOOL_ID, 'Revisores fecharam. Ressalvas registradas como dívida.'),
     ),
     emit(
@@ -972,6 +985,14 @@ export function demoScript(startedAt: string, screenshotBytes: number): DemoStep
       progressed('agent-descritor-pagamento', 4200, 1, 5000, 'Edit'),
     ),
     emit(
+      {
+        type: 'session.estimated',
+        payload: {
+          sessionId: LOJA_SESSION_ID,
+          minutes: 25,
+          note: 'Faltam a aprovação, a mescla e o lançamento das horas.',
+        },
+      },
       toolStarted(READY_TOOL_ID, 'Bash', {
         command: 'gh pr ready 12',
         description: 'Tira a revisão 12 do rascunho',
@@ -1070,6 +1091,29 @@ export function demoScript(startedAt: string, screenshotBytes: number): DemoStep
         url: REPORT_URL,
         title: 'Relatório de entrega',
       }),
+    ),
+    emit(
+      toolStarted('tool-entrega-revisores-2', HAND_OVER_TOOL, {
+        title: 'Relatório dos revisores',
+        path: REVIEWERS_FILE,
+        note: 'Agora com o descritor de pagamento corrigido.',
+      }),
+      toolFinished('tool-entrega-revisores-2', 'Entregue.'),
+      {
+        type: 'loop.finished',
+        payload: {
+          sessionId: LOJA_SESSION_ID,
+          loop: {
+            projectId: LOJA_PROJECT_ID,
+            scope: 'epic-9',
+            title: 'epic-9 — Centros de responsabilidade',
+            reportUrl: 'https://example.test/relatorios/epic-9',
+            counts: { done: 12, open: 1, inProgress: 0, blocked: 0, dropped: 2 },
+            startedAt: new Date(Date.parse(startedAt) - LOOP_LASTED_MS).toISOString(),
+            endedAt: startedAt,
+          },
+        },
+      },
     ),
     writing('### Resumo\n\n'),
     writing('Escrevendo o resumo do que foi feito…'),

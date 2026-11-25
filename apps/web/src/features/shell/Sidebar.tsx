@@ -120,14 +120,16 @@ function ProjectItem({ project, onNavigate }: ProjectItemProps) {
           onClick={onNavigate}
           className={(link) => cx(navItemClasses(link), 'flex-col items-stretch gap-0.5 py-1.5')}
         >
-          <span className="flex min-h-7 items-center gap-2 pr-9 max-shell:pr-11">
-            <span className="min-w-0 flex-1 truncate">{project.name}</span>
+          <span className="flex min-h-7 items-center pr-9 max-shell:min-h-8 max-shell:pr-11">
+            <span className="min-w-0 flex-1 wrap-break-word">{project.name}</span>
+          </span>
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pb-0.5">
+            <SessionStateChip state={mainSession.state} plain />
             {mainSession.runningBackgroundIds.length === 0 ? null : (
               <span className="text-xs font-normal text-ink-muted tabular-nums">
                 {messages.pendings.inBackground(mainSession.runningBackgroundIds.length)}
               </span>
             )}
-            <SessionStateChip state={mainSession.state} compact />
           </span>
           <AgentIdentityLine
             identity={identityOfSession(mainSession)}
@@ -138,7 +140,7 @@ function ProjectItem({ project, onNavigate }: ProjectItemProps) {
         </NavLink>
       ) : (
         <div className="flex min-h-11 flex-col justify-center px-2.5 pr-11">
-          <span className="truncate text-sm font-medium">{project.name}</span>
+          <span className="text-sm font-medium wrap-break-word">{project.name}</span>
           <span className="text-xs text-ink-muted">{messages.shell.projectWithoutSession}</span>
         </div>
       )}

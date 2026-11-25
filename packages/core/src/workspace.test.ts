@@ -230,7 +230,7 @@ describe('settings and adopted conversations', () => {
       defaultPermissionMode: 'default',
       alertsEnabled: true,
       profiles: {
-        complex: { model: 'opus', effort: 'xhigh' },
+        complex: { model: 'opus', effort: 'high' },
         simple: { model: 'opus', effort: 'medium' },
       },
       defaultProfile: 'complex',

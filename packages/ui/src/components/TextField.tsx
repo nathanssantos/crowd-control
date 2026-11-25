@@ -1,4 +1,5 @@
 import { type ComponentProps, useId } from 'react';
+import { CONTROL_HEIGHTS, TOUCH_TARGET } from '../controlSize.ts';
 import { cx } from '../cx.ts';
 import { FOCUS_RING } from '../focusRing.ts';
 
@@ -40,10 +41,12 @@ export function TextField({
         type={secret ? 'password' : search ? 'search' : 'text'}
         {...describedBy}
         className={cx(
-          'min-h-9 w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-ink max-shell:min-h-11 max-shell:text-base',
+          'w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-ink max-shell:text-base',
           'placeholder:text-ink-muted disabled:cursor-not-allowed disabled:opacity-60',
           '[&::-webkit-search-cancel-button]:appearance-none',
           FOCUS_RING,
+          CONTROL_HEIGHTS.md,
+          TOUCH_TARGET,
           className,
         )}
         {...(secret ? SECRET_INPUT : {})}

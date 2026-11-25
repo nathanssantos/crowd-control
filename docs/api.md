@@ -16,6 +16,11 @@ cookie da instalação e devolve JSON. Erro devolve `{ error, message }` com o c
 | `GET /api/projects/:projectId/loops` | `LoopsResponse`: os loops do projeto, do mais recente para o mais antigo, com a contagem de itens. `available: false` quando o projeto não tem a skill do loop |
 | `GET /api/projects/:projectId/skills` | `SkillsResponse`: as skills do projeto e as pessoais, com nome e descrição. A cópia pessoal vence a do projeto |
 | `GET /api/projects/:projectId/work` | `WorkResponse`: a última coleta de afazeres do projeto, ou `snapshot: null` antes da primeira |
+| `GET /api/projects/:projectId/work/board` | `BoardRulesResponse`: as colunas do board, as que estão fechadas e por quê, e como a skill move um card neste projeto |
+| `GET /api/projects/:projectId/work/actions` | `WorkActionsResponse`: as ações de `.claude/crowd-control.json`, e o que nele não foi entendido |
+| `GET /api/projects/:projectId/work/items/:key` | `WorkItemResponse`: o card lido no board agora, com as revisões, o registro de entregas e os entregáveis das sessões que o citam. `fromTheBoard: false` quando o board não respondeu e vale a última coleta |
+| `GET /api/projects/:projectId/work/items/:key/hours` | `WorkItemHours`: as horas já lançadas no card |
+| `GET /api/projects/:projectId/deliveries` | `DeliveriesResponse`: a última medição das entregas em voo. Não mede nada |
 | `GET /api/projects/:projectId/loops/:scope` | `LoopResponse`: o registro de um loop. `loopFlow`, de `packages/core`, transforma em fluxo |
 | `GET /api/projects/:projectId/setup` | `SetupDetailsResponse`: as chaves que o projeto pede (nome, de onde obter, se está gravada, se tem padrão), a identidade e as notas em conflito. Diz se o git ignora cada arquivo. Nunca traz um valor |
 | `GET /api/projects/:projectId/connections` | `ConnectionsResponse`: a última prova das fontes, ou `checkedAt: null` antes da primeira |
@@ -36,6 +41,12 @@ cookie da instalação e devolve JSON. Erro devolve `{ error, message }` com o c
 | `POST /api/projects/:projectId/work/refresh` | — | `WorkResponse`: roda a coleta da skill de fila e devolve cards, colunas do board e revisões abertas. Cada fonte diz se respondeu, se não está configurada ou se falhou |
 | `POST /api/projects/:projectId/loops/:scope/items/:itemNumber` | `MarkLoopItemBody`: `done`, `open` ou `dropped` | `LoopResponse`, com o registro depois da mudança. 400 quando o loop está rodando ou a skill recusa |
 | `POST /api/projects/:projectId/loops/:scope/status` | `SetLoopStatusBody`: `done` ou `paused` | `LoopResponse`. Dá o loop como concluído, ou o reabre como pausado |
+| `POST /api/projects/:projectId/loops/:scope/pause` | `PauseLoopBody`: a pergunta que o loop espera, numa linha | `LoopResponse` |
+| `POST /api/projects/:projectId/loops/:scope/resume` | — | `LoopResponse`. Volta o registro a rodando. Não inicia agente |
+| `POST /api/projects/:projectId/loops/:scope/mode` | `SetLoopModeBody`: um dos `modes` do registro | `LoopResponse`. As três recusam com 400 quando o loop está rodando ou a skill recusa |
+| `POST /api/projects/:projectId/work/items/:key/move/check` | `MoveCardBody`: de onde e para onde | `MoveCheck`: se o passo existe, pelo ensaio da skill. Não escreve nada |
+| `POST /api/projects/:projectId/work/items/:key/move` | `MoveCardBody` | `MoveOutcome`: `moved`, `stopped` (parou no meio do caminho) ou `refused`, com o código e o motivo da skill. O estado devolvido é o relido no board. Escreve no board: a tela só chama depois do sim da pessoa |
+| `POST /api/projects/:projectId/deliveries/measure` | — | `DeliveriesResponse`: roda a medição da skill, que lê a hospedagem, roda `git fetch` e grava o registro local |
 | `GET /api/projects/:projectId/timings` | — | `{ timings }`: quanto cada tipo de agente e cada comando longo levou neste projeto, com o tempo típico, o menor, o maior e quantas rodadas |
 | `POST /api/waiting/dismiss` | `{ key }` | 204: a pendência sai da lista até mudar. `key` é `<projeto>:<id>` para pendência de fonte (`pendingKey`), ou o id do item do painel |
 | `POST /api/waiting/restore` | `{ key }` | 204: a pendência volta para a lista |
@@ -86,6 +97,9 @@ turno que parou no limite e continuou em outra conta termina com `outcome: 'usag
 `account.usage_read` traz as janelas de consumo de uma conta, como o `/usage` do Claude Code as mostra, e atualiza
 `limits`: `five_hour` é a sessão de 5 horas, `seven_day` a semana, e `model:<nome>` a janela de um modelo. O serviço
 lê a cada 5 minutos e em `POST /api/accounts/:accountId/check`.
+
+`board.card_moved` registra cada card movido pelo painel: o projeto, o card, de onde, para onde, onde ficou e se
+chegou. Um card que a skill recusou mover não gera evento.
 
 `session.estimated` é o que o agente disse que falta para o pedido acabar. `sessions[id].estimate` traz os minutos, a
 nota e a hora prevista. Ela some quando a sessão fica ociosa, parada ou com erro.

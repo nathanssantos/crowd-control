@@ -1,28 +1,68 @@
-import type { WorkItem, WorkSnapshot } from '@crowd-control/protocol';
-import { Badge, IconButton, NewRequestIcon, OutsideLinkIcon, TextLink } from '@crowd-control/ui';
+import type { BoardRules, WorkItem, WorkSnapshot } from '@crowd-control/protocol';
+import {
+  Badge,
+  cx,
+  FOCUS_RING,
+  IconButton,
+  Kanban,
+  type KanbanCard,
+  OutsideLinkIcon,
+  TextLink,
+} from '@crowd-control/ui';
+import { Link } from 'react-router';
 import { formatRelativeTime } from '../../lib/format.ts';
 import { isExternalHref } from '../../lib/links.ts';
+import { useBreakpoint } from '../../lib/useBreakpoint.ts';
 import { messages } from '../../messages.ts';
-import { boardColumns, inBoardOrder } from './workViews.ts';
+import { destinationsOf } from './boardRules.ts';
+import { CardMenu } from './CardMenu.tsx';
+import { ACTION_ICONS, type CardAction } from './workActions.ts';
+import { boardColumns, inBoardOrder, workItemPath } from './workViews.ts';
 
-interface AskProps {
-  item: WorkItem;
-  onAsk: (item: WorkItem) => void;
+export interface WorkItemsProps {
+  projectId: string;
+  projectName: string;
+  snapshot: WorkSnapshot;
+  rules: BoardRules | null;
+  actions: CardAction[];
+  now: number;
+  onMove: (item: WorkItem, destination?: string) => void;
 }
 
-function AskButton({ item, onAsk }: AskProps) {
+interface CardControlsProps extends Pick<
+  WorkItemsProps,
+  'projectId' | 'rules' | 'actions' | 'onMove'
+> {
+  item: WorkItem;
+}
+
+function CardControls({ projectId, item, rules, actions, onMove }: CardControlsProps) {
+  const [first] = actions;
+  const Icon = first === undefined ? null : ACTION_ICONS[first.icon];
   return (
-    <IconButton
-      label={messages.work.ask(item.key)}
-      variant="outline"
-      size="sm"
-      className="max-shell:size-11"
-      onClick={() => {
-        onAsk(item);
-      }}
-    >
-      <NewRequestIcon />
-    </IconButton>
+    <span className="inline-flex shrink-0 items-center gap-1">
+      {first === undefined || Icon === null ? null : (
+        <IconButton
+          label={messages.board.action(first.label, item.key)}
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            first.start(item);
+          }}
+        >
+          <Icon />
+        </IconButton>
+      )}
+      <CardMenu
+        projectId={projectId}
+        subject={item}
+        actions={actions}
+        destinations={destinationsOf(rules, item.status)}
+        onMove={() => {
+          onMove(item);
+        }}
+      />
+    </span>
   );
 }
 
@@ -43,6 +83,18 @@ function ItemKey({ item }: { item: WorkItem }) {
   );
 }
 
+function ItemTitle({ projectId, item }: { projectId: string; item: WorkItem }) {
+  return (
+    <Link
+      to={workItemPath(projectId, item.key)}
+      draggable={false}
+      className={cx('rounded-sm font-medium wrap-break-word hover:underline', FOCUS_RING)}
+    >
+      {item.title}
+    </Link>
+  );
+}
+
 function ItemFacts({ item }: { item: WorkItem }) {
   return (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
@@ -58,66 +110,91 @@ function ItemFacts({ item }: { item: WorkItem }) {
   );
 }
 
-export interface WorkItemsProps {
-  snapshot: WorkSnapshot;
-  projectName: string;
-  now: number;
-  onAsk: (item: WorkItem) => void;
-}
-
-export function WorkBoard({ snapshot, onAsk }: WorkItemsProps) {
+export function WorkBoard({ projectId, snapshot, rules, actions, onMove }: WorkItemsProps) {
+  const columns = boardColumns(snapshot);
+  const closedNote = (name: string) => {
+    const closed = rules?.columns.find((column) => column.name === name)?.closed ?? null;
+    return rules === null || rules.mover === 'none' || closed === null
+      ? {}
+      : { note: messages.board.closed[closed] };
+  };
+  const cards = columns.flatMap((column) =>
+    column.items.map((item): KanbanCard => ({
+      id: item.key,
+      columnId: column.id,
+      label: messages.board.card(item.key, item.title),
+      movable: destinationsOf(rules, item.status).length > 0,
+      content: (
+        <>
+          <span className="flex items-start justify-between gap-2">
+            <ItemKey item={item} />
+            <CardControls
+              projectId={projectId}
+              item={item}
+              rules={rules}
+              actions={actions}
+              onMove={onMove}
+            />
+          </span>
+          <span className="text-dense">
+            <ItemTitle projectId={projectId} item={item} />
+          </span>
+          <ItemFacts item={item} />
+        </>
+      ),
+    })),
+  );
+  const itemOf = (key: string) => snapshot.items.find((item) => item.key === key);
   return (
-    <div className="relative overflow-x-auto pb-2">
-      <div className="flex min-w-max gap-3">
-        {boardColumns(snapshot).map((column) => (
-          <div
-            key={column.name}
-            className="flex w-board-column shrink-0 flex-col gap-2 rounded-lg bg-surface p-2"
-          >
-            <p className="flex items-baseline justify-between gap-2 px-1 text-xs font-semibold tracking-label text-ink-muted uppercase">
-              <span className="min-w-0 truncate">{column.name}</span>
-              <span className="tabular-nums">{column.items.length}</span>
-            </p>
-            <ul aria-label={column.name} className="flex min-h-8 flex-col gap-2">
-              {column.items.map((item) => (
-                <li
-                  key={item.key}
-                  className="flex flex-col gap-1.5 rounded-md border border-line bg-canvas p-2.5"
-                >
-                  <span className="flex items-start justify-between gap-2">
-                    <ItemKey item={item} />
-                    <AskButton item={item} onAsk={onAsk} />
-                  </span>
-                  <span className="text-dense font-medium wrap-break-word">{item.title}</span>
-                  <ItemFacts item={item} />
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
-      </div>
-    </div>
+    <Kanban
+      columns={columns.map(({ id, name }) => ({ id, name, ...closedNote(name) }))}
+      cards={cards}
+      accepts={(key, columnId) => {
+        const item = itemOf(key);
+        return item !== undefined && destinationsOf(rules, item.status).includes(columnId);
+      }}
+      onDropCard={(key, columnId) => {
+        const item = itemOf(key);
+        if (item !== undefined) onMove(item, columnId);
+      }}
+      words={messages.board.drag}
+    />
   );
 }
 
-export function WorkTable({ snapshot, projectName, now, onAsk }: WorkItemsProps) {
+export function WorkTable({
+  projectId,
+  projectName,
+  snapshot,
+  rules,
+  actions,
+  now,
+  onMove,
+}: WorkItemsProps) {
+  const roomForEveryColumn = useBreakpoint('md');
   return (
     <div className="relative overflow-x-auto rounded-lg border border-line bg-surface">
       <table aria-label={messages.work.table(projectName)} className="w-full text-left text-dense">
         <thead>
           <tr className="border-b border-line text-xs text-ink-muted">
-            <th scope="col" className="px-3 py-2 font-medium">
-              {messages.work.columnKey}
-            </th>
+            {roomForEveryColumn ? (
+              <th scope="col" className="px-3 py-2 font-medium">
+                {messages.work.columnKey}
+              </th>
+            ) : null}
             <th scope="col" className="px-3 py-2 font-medium">
               {messages.work.columnTitle}
             </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              {messages.work.columnStatus}
-            </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              {messages.work.columnUpdated}
-            </th>
+            {roomForEveryColumn ? (
+              <>
+                <th scope="col" className="px-3 py-2 font-medium">
+                  {messages.work.columnStatus}
+                </th>
+                <th scope="col" className="px-3 py-2 font-medium">
+                  {messages.work.columnUpdated}
+                </th>
+              </>
+            ) : null}
             <th scope="col" className="px-3 py-2 font-medium">
               <span className="sr-only">{messages.work.columnAction}</span>
             </th>
@@ -126,23 +203,41 @@ export function WorkTable({ snapshot, projectName, now, onAsk }: WorkItemsProps)
         <tbody>
           {inBoardOrder(snapshot).map((item) => (
             <tr key={item.key} className="border-b border-line align-top last:border-b-0">
-              <td className="px-3 py-2 whitespace-nowrap">
-                <ItemKey item={item} />
-              </td>
+              {roomForEveryColumn ? (
+                <td className="px-3 py-2 whitespace-nowrap">
+                  <ItemKey item={item} />
+                </td>
+              ) : null}
               <td className="px-3 py-2">
-                <span className="flex min-w-48 flex-col gap-1">
-                  <span className="font-medium wrap-break-word">{item.title}</span>
+                <span className="flex flex-col gap-1 md:min-w-48">
+                  {roomForEveryColumn ? null : (
+                    <span className="flex flex-wrap items-center gap-2">
+                      <ItemKey item={item} />
+                      <Badge>{item.status}</Badge>
+                    </span>
+                  )}
+                  <ItemTitle projectId={projectId} item={item} />
                   <ItemFacts item={item} />
                 </span>
               </td>
-              <td className="px-3 py-2 whitespace-nowrap">{item.status}</td>
-              <td className="px-3 py-2 whitespace-nowrap text-ink-muted tabular-nums">
-                {item.updatedOn === null
-                  ? null
-                  : (formatRelativeTime(item.updatedOn, now) ?? item.updatedOn)}
-              </td>
+              {roomForEveryColumn ? (
+                <>
+                  <td className="px-3 py-2 whitespace-nowrap">{item.status}</td>
+                  <td className="px-3 py-2 whitespace-nowrap text-ink-muted tabular-nums">
+                    {item.updatedOn === null
+                      ? null
+                      : (formatRelativeTime(item.updatedOn, now) ?? item.updatedOn)}
+                  </td>
+                </>
+              ) : null}
               <td className="px-3 py-2 text-right">
-                <AskButton item={item} onAsk={onAsk} />
+                <CardControls
+                  projectId={projectId}
+                  item={item}
+                  rules={rules}
+                  actions={actions}
+                  onMove={onMove}
+                />
               </td>
             </tr>
           ))}

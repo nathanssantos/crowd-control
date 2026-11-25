@@ -16,7 +16,6 @@ export function TestAlertButton() {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Button
-        size="sm"
         disabled={test.isPending}
         onClick={() => {
           if (requestInFlight.current) return;

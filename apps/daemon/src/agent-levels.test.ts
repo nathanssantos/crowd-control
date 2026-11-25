@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { agentLevelInstructions } from './agent-levels.ts';
 
 describe('levels handed to the project agent', () => {
-  it('out of the box the agent is told opus at xhigh for complex work and opus at medium for simple work', () => {
+  it('out of the box the agent is told opus at high for complex work and opus at medium for simple work', () => {
     const text = agentLevelInstructions(DEFAULT_ENGINE_PROFILES);
     expect(text).toContain('Complex work');
-    expect(text).toContain('model "opus", effort "xhigh"');
+    expect(text).toContain('model "opus", effort "high"');
     expect(text).toContain('model "opus", effort "medium"');
   });
 

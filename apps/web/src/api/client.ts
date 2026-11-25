@@ -1,4 +1,4 @@
-import type { WorkspaceState } from '@crowd-control/core';
+import type { Timings, WorkspaceState } from '@crowd-control/core';
 import type {
   Pending,
   Account,
@@ -11,6 +11,8 @@ import type {
   CreateRequestBody,
   CreateRequestResponse,
   DecideSetupNoteBody,
+  BoardRulesResponse,
+  DeliveriesResponse,
   DirectoryListing,
   EventEnvelope,
   LiveFrame,
@@ -20,6 +22,9 @@ import type {
   LoopsResponse,
   MachineCheck,
   OpenedTerminal,
+  MoveCardBody,
+  MoveCheck,
+  MoveOutcome,
   PermissionMode,
   Project,
   RegisterProjectBody,
@@ -35,6 +40,9 @@ import type {
   TerminalPurpose,
   TerminalServerMessage,
   TerminalSize,
+  WorkActionsResponse,
+  WorkItemDetail,
+  WorkItemHours,
   WorkResponse,
   WorkspaceSettings,
 } from '@crowd-control/protocol';
@@ -87,9 +95,21 @@ export interface ApiClient {
     state: LoopItemState,
   ) => Promise<LoopLedger>;
   setLoopStatus: (projectId: string, scope: string, status: LoopClosing) => Promise<LoopLedger>;
+  pauseLoop: (projectId: string, scope: string, question: string) => Promise<LoopLedger>;
+  resumeLoop: (projectId: string, scope: string) => Promise<LoopLedger>;
+  setLoopMode: (projectId: string, scope: string, mode: string) => Promise<LoopLedger>;
+  timings: (projectId: string) => Promise<Timings>;
   skills: (projectId: string) => Promise<SkillEntry[]>;
   work: (projectId: string) => Promise<WorkResponse>;
   refreshWork: (projectId: string) => Promise<WorkResponse>;
+  boardRules: (projectId: string) => Promise<BoardRulesResponse>;
+  workActions: (projectId: string) => Promise<WorkActionsResponse>;
+  workItem: (projectId: string, key: string) => Promise<WorkItemDetail>;
+  workItemHours: (projectId: string, key: string) => Promise<WorkItemHours>;
+  checkCardMove: (projectId: string, key: string, move: MoveCardBody) => Promise<MoveCheck>;
+  moveCard: (projectId: string, key: string, move: MoveCardBody) => Promise<MoveOutcome>;
+  deliveries: (projectId: string) => Promise<DeliveriesResponse>;
+  measureDeliveries: (projectId: string) => Promise<DeliveriesResponse>;
   checkSetup: (projectId: string) => Promise<SetupResponse>;
   setupDetails: (projectId: string) => Promise<SetupDetailsResponse>;
   saveSetupKey: (projectId: string, name: string, body: SaveSetupKeyBody) => Promise<void>;
@@ -108,6 +128,8 @@ export interface ApiClient {
     handlers: TerminalHandlers,
   ) => TerminalConnection;
   checkPendings: (projectId: string) => Promise<Pending[]>;
+  dismissWaiting: (key: string) => Promise<void>;
+  restoreWaiting: (key: string) => Promise<void>;
   updateSettings: (body: SettingsBody) => Promise<WorkspaceSettings>;
   testAlert: () => Promise<void>;
   createRequest: (body: CreateRequestBody) => Promise<CreateRequestResponse>;

@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 
@@ -23,7 +23,6 @@ const DELIVER_SKILL =
 const E2E_KEY_FILE = '.env.local';
 const E2E_ADAPTER = {
   code: { provider: 'github', secret: { file: E2E_KEY_FILE, key: 'GITHUB_TOKEN' } },
-  tasks: { provider: 'board', secret: { file: E2E_KEY_FILE, key: 'BOARD_API_TOKEN' } },
   design: { provider: 'canvas', secret: { file: E2E_KEY_FILE, key: 'DESIGN_API_KEY' } },
   local_env: {
     file: E2E_KEY_FILE,
@@ -49,10 +48,21 @@ if (!process.env.CROWD_CONTROL_E2E_PREPARED) {
   mkdirSync(join(projectClaude, 'loops'), { recursive: true });
   mkdirSync(E2E_PERSONAL_SKILLS, { recursive: true });
   writeFileSync(join(projectClaude, 'skills', 'deliver', 'SKILL.md'), DELIVER_SKILL);
-  for (const skill of ['workflow-loop', 'queue', 'setup-project']) {
+  for (const skill of ['workflow-loop', 'queue', 'setup-project', 'log-time']) {
     cpSync(join(DAEMON_FIXTURES, skill), join(projectClaude, 'skills', skill), { recursive: true });
   }
-  writeFileSync(join(projectClaude, 'projeto.json'), JSON.stringify(E2E_ADAPTER));
+  const fixtureAdapter = JSON.parse(
+    readFileSync(join(DAEMON_FIXTURES, 'projeto.json'), 'utf8'),
+  ) as Record<string, unknown>;
+  writeFileSync(
+    join(projectClaude, 'projeto.json'),
+    JSON.stringify({ ...fixtureAdapter, ...E2E_ADAPTER }),
+  );
+  cpSync(join(DAEMON_FIXTURES, 'deliveries.json'), join(projectClaude, 'deliveries.json'));
+  writeFileSync(
+    join(E2E_PROJECTS, E2E_PROJECT_NAME, '.env.fixture'),
+    'BOARD_TOKEN=fixture-board-token\n',
+  );
   writeFileSync(join(E2E_PROJECTS, E2E_PROJECT_NAME, E2E_KEY_FILE), 'GITHUB_TOKEN=from-before\n');
   mkdirSync(E2E_PROGRAMS, { recursive: true });
   for (const [name, body] of Object.entries(FAKE_PROGRAMS)) {
@@ -62,7 +72,7 @@ if (!process.env.CROWD_CONTROL_E2E_PREPARED) {
     join(E2E_PROJECTS, E2E_PROJECT_NAME, 'report.md'),
     '# Review report\n\nBoth reviewers read the change.\n',
   );
-  for (const scope of [E2E_LOOP_SCOPE, 'to-close', 'to-finish']) {
+  for (const scope of [E2E_LOOP_SCOPE, 'to-close', 'to-finish', 'to-steer']) {
     cpSync(
       join(DAEMON_FIXTURES, 'loops', `${scope}.md`),
       join(projectClaude, 'loops', `${scope}.md`),

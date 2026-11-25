@@ -15,6 +15,7 @@ import {
   LIVE_QUERY_PARAMETER,
   markLoopItemBodySchema,
   orderAccountsBodySchema,
+  pauseLoopBodySchema,
   PROTOCOL_VERSION,
   registerProjectBodySchema,
   resolveAttentionBodySchema,
@@ -22,6 +23,7 @@ import {
   SESSION_COOKIE,
   sessionStream,
   setEngineBodySchema,
+  setLoopModeBodySchema,
   setLoopStatusBodySchema,
   waitingItemBodySchema,
   setPermissionModeBodySchema,
@@ -51,6 +53,7 @@ import { registerSetupRoutes } from './setup-routes.ts';
 import type { SetupServices } from './setup-services.ts';
 import { listSkills } from './skills-catalog.ts';
 import { WorkCollectionFailed, type WorkReader } from './work.ts';
+import { registerWorkRoutes } from './work-routes.ts';
 
 const REQUEST_BODY_LIMIT = 120 * 1024 * 1024; // 120 MB
 const COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365; // 1 year
@@ -315,6 +318,8 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
     (request) => work.refresh(manager.projectPath(request.params.projectId)),
   );
 
+  registerWorkRoutes(server, { config, work, manager });
+
   server.get<{ Params: { projectId: string } }>(
     `${API_PREFIX}/projects/:projectId/loops`,
     (request) => loops.list(manager.projectPath(request.params.projectId)),
@@ -348,6 +353,38 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
       await pendings.check(projectId, { collect: false });
       return { ledger };
     },
+  );
+
+  server.post<{ Params: { projectId: string; scope: string } }>(
+    `${API_PREFIX}/projects/:projectId/loops/:scope/pause`,
+    async (request) => ({
+      ledger: await loops.pause(
+        manager.projectPath(request.params.projectId),
+        request.params.scope,
+        pauseLoopBodySchema.parse(request.body).question,
+      ),
+    }),
+  );
+
+  server.post<{ Params: { projectId: string; scope: string } }>(
+    `${API_PREFIX}/projects/:projectId/loops/:scope/resume`,
+    async (request) => ({
+      ledger: await loops.resume(
+        manager.projectPath(request.params.projectId),
+        request.params.scope,
+      ),
+    }),
+  );
+
+  server.post<{ Params: { projectId: string; scope: string } }>(
+    `${API_PREFIX}/projects/:projectId/loops/:scope/mode`,
+    async (request) => ({
+      ledger: await loops.setMode(
+        manager.projectPath(request.params.projectId),
+        request.params.scope,
+        setLoopModeBodySchema.parse(request.body).mode,
+      ),
+    }),
   );
 
   server.post(`${API_PREFIX}/waiting/dismiss`, async (request, reply) => {

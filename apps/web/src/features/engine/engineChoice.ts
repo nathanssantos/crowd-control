@@ -55,6 +55,13 @@ export function whatChanged(base: EngineChoice, pick: EnginePick): EnginePick {
   };
 }
 
+export function withoutTheSent(pick: EnginePick, sent: EnginePick): EnginePick {
+  return {
+    ...(pick.model === undefined || pick.model === sent.model ? {} : { model: pick.model }),
+    ...(pick.effort === undefined || pick.effort === sent.effort ? {} : { effort: pick.effort }),
+  };
+}
+
 export function modelsToOffer(reported: ModelOption[], profiles: EngineProfiles): ModelOption[] {
   if (reported.length > 0) return reported;
   const ofProfiles = [...new Set(PROFILE_NAMES.map((name) => profiles[name].model))].filter(

@@ -31,6 +31,13 @@ export {
 } from './components/Dialog.tsx';
 export { EmptyState, type EmptyStateProps } from './components/EmptyState.tsx';
 export { IconButton, type IconButtonProps } from './components/IconButton.tsx';
+export {
+  Kanban,
+  type KanbanCard,
+  type KanbanColumn,
+  type KanbanProps,
+  type KanbanWords,
+} from './components/Kanban.tsx';
 export { Kbd, type KbdProps } from './components/Kbd.tsx';
 export {
   Menu,
@@ -84,12 +91,8 @@ export { FlowList, type FlowListProps } from './flow/FlowList.tsx';
 export { FlowStateChip, type FlowStateChipProps } from './flow/FlowStateChip.tsx';
 export { FlowSummaryLine, type FlowSummaryLineProps } from './flow/FlowSummaryLine.tsx';
 export { flowSummaryParts, type FlowWords } from './flow/flowWords.ts';
-export {
-  CLAMPED_TEXT_ATTRIBUTE,
-  FOCUS_RING,
-  MODAL_DIALOG_ATTRIBUTE,
-  TOUCH_TARGET,
-} from './focusRing.ts';
+export { type ControlSize, TOUCH_TARGET } from './controlSize.ts';
+export { CLAMPED_TEXT_ATTRIBUTE, FOCUS_RING, MODAL_DIALOG_ATTRIBUTE } from './focusRing.ts';
 export {
   Terminal,
   type TerminalLink,
@@ -134,9 +137,11 @@ export {
   IdleIcon,
   InterruptIcon,
   JumpToEndIcon,
+  LoopFinishedIcon,
   LoopIcon,
   MenuIcon,
   MoreIcon,
+  MoveIcon,
   NewRequestIcon,
   NotFoundIcon,
   OfflineIcon,
@@ -169,6 +174,7 @@ export {
   ThemeDarkIcon,
   ThemeLightIcon,
   ThinkingIcon,
+  TimeIcon,
   ToolIcon,
   UpLevelIcon,
   WaitingIcon,

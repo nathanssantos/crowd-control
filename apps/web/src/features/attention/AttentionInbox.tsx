@@ -133,6 +133,7 @@ export function AttentionInbox() {
         {agentsAsk ? <InboxRows items={items} onFollow={close} /> : null}
         <WaitingList
           checking={sources.checking}
+          iconActions
           onCheckAgain={(projectId) => {
             sources.check([projectId]);
           }}

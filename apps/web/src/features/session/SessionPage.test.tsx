@@ -1,6 +1,6 @@
 import { emptyWorkspace } from '@crowd-control/core';
 import type { DomainEvent, EventEnvelope } from '@crowd-control/protocol';
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ApiClient } from '../../api/client.ts';
@@ -133,7 +133,6 @@ describe('session page', () => {
       'rows',
       '1',
     );
-    expect(screen.queryByRole('button', { name: /^Motor: / })).toBeNull();
     const [answered] = envelopes(
       [
         {
@@ -151,7 +150,6 @@ describe('session page', () => {
       'rows',
       '2',
     );
-    expect(screen.getByRole('button', { name: /^Motor: / })).toBeInTheDocument();
   });
 
   it('on a wide screen a pinned card leaves the composer whole', async () => {
@@ -159,7 +157,28 @@ describe('session page', () => {
       envelopes([...shopStarted, { type: 'attention.raised', payload: { item: attentionItem() } }]),
     );
     await screen.findByRole('article', { name: 'Leave draft' });
-    expect(screen.getByRole('button', { name: /^Motor: / })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Mensagem para o agente' })).toHaveAttribute(
+      'rows',
+      '2',
+    );
+  });
+
+  it('the effort picked in the header goes with the next message, and only with it', async () => {
+    const createRequest = vi
+      .fn<ApiClient['createRequest']>()
+      .mockResolvedValue({ requestId: 'r1', sessionId: 's1' });
+    const { user } = renderSession(envelopes(shopStarted), { createRequest });
+    await user.click(screen.getByRole('button', { name: /^Motor: / }));
+    await user.click(screen.getByRole('menuitemradio', { name: /^max/ }));
+    await user.keyboard('{Escape}');
+    const field = screen.getByRole('textbox', { name: 'Mensagem para o agente' });
+    await user.type(field, 'Think{Enter}');
+    await waitFor(() => {
+      expect(field).toHaveValue('');
+    });
+    await user.type(field, 'Go on{Enter}');
+    expect(createRequest.mock.calls[0]?.[0]).toMatchObject({ text: 'Think', effort: 'max' });
+    expect(createRequest.mock.calls[1]?.[0]).not.toHaveProperty('effort');
   });
 
   it('a session without open attention pins nothing', async () => {
