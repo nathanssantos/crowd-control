@@ -1,0 +1,26 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": ["tools/eslint/*.js", "e2e/*.spec.ts"],
+      "project": ["tools/**/*.js", "e2e/**/*.ts"]
+    },
+    "apps/daemon": {
+      "project": ["src/**/*.ts", "scripts/**/*.ts"],
+      "ignoreDependencies": ["@types/ws"],
+      "entry": ["scripts/*.ts"],
+      "ignoreBinaries": ["afplay"]
+    },
+    "apps/web": {
+      "project": ["src/**/*.{ts,tsx}"],
+      "ignoreDependencies": ["@fontsource-variable/geist", "@fontsource-variable/geist-mono"]
+    },
+    "packages/*": {
+      "project": ["src/**/*.{ts,tsx}"]
+    }
+  },
+  "rules": {
+    "types": "off",
+    "enumMembers": "off"
+  }
+}

@@ -1,0 +1,87 @@
+const TESTS = '\\.test\\.tsx?$';
+
+module.exports = {
+  forbidden: [
+    {
+      name: 'no-circular',
+      comment: 'A cycle between files hides which one owns the rule.',
+      severity: 'error',
+      from: {},
+      to: { circular: true },
+    },
+    {
+      name: 'agent-sdk-only-in-agent-runtime',
+      comment: 'Only packages/agent-runtime talks to the Agent SDK (ADR-0001).',
+      severity: 'error',
+      from: { pathNot: '^packages/agent-runtime/' },
+      to: { path: 'node_modules/@anthropic-ai/claude-agent-sdk' },
+    },
+    {
+      name: 'protocol-depends-only-on-zod',
+      comment:
+        'The contract is shared by the panel and the service: it carries no runtime of either.',
+      severity: 'error',
+      from: { path: '^packages/protocol/src', pathNot: TESTS },
+      to: { pathNot: ['^packages/protocol/src', 'node_modules/zod'] },
+    },
+    {
+      name: 'core-stays-pure',
+      comment:
+        'The domain and its projections depend on the contract and nothing else (docs/arquitetura.md).',
+      severity: 'error',
+      from: { path: '^packages/core/src', pathNot: TESTS },
+      to: { pathNot: ['^packages/core/src', '^packages/protocol/src'] },
+    },
+    {
+      name: 'packages-never-depend-on-apps',
+      comment: 'Apps assemble packages, never the other way around.',
+      severity: 'error',
+      from: { path: '^packages/' },
+      to: { path: '^apps/' },
+    },
+    {
+      name: 'apps-never-depend-on-each-other',
+      comment: 'The panel and the service only meet through the contract.',
+      severity: 'error',
+      from: { path: '^apps/([^/]+)/' },
+      to: { path: '^apps/', pathNot: '^apps/$1/' },
+    },
+    {
+      name: 'panel-never-reaches-the-engine',
+      comment: 'The panel talks to the service over the contract, never to the agent runtime.',
+      severity: 'error',
+      from: { path: '^(apps/web|packages/ui)/' },
+      to: { path: '^packages/agent-runtime(-scripted)?/' },
+    },
+    {
+      name: 'component-libraries-only-in-ui',
+      comment:
+        'Screens import components from @crowd-control/ui, never the library underneath (ADR-0006).',
+      severity: 'error',
+      from: { pathNot: '^packages/ui/' },
+      to: {
+        path: 'node_modules/(radix-ui|@radix-ui|@dnd-kit|react-aria-components|@xyflow|@phosphor-icons)/',
+      },
+    },
+    {
+      name: 'one-icon-family',
+      comment: 'Every icon comes from Phosphor, through @crowd-control/ui (docs/desenho.md).',
+      severity: 'error',
+      from: {},
+      to: {
+        path: 'node_modules/(lucide-react|react-icons|@tabler/icons-react|@heroicons|@remixicon)/',
+      },
+    },
+  ],
+  options: {
+    doNotFollow: { path: 'node_modules' },
+    exclude: { path: '(^|/)(dist|coverage|\\.local|\\.turbo)/' },
+    tsPreCompilationDeps: true,
+    tsConfig: { fileName: 'tsconfig.base.json' },
+    enhancedResolveOptions: {
+      exportsFields: ['exports'],
+      conditionNames: ['import', 'default', 'types'],
+      extensions: ['.ts', '.tsx', '.js', '.mjs', '.cjs', '.json'],
+    },
+  },
+};

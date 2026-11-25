@@ -1,0 +1,46 @@
+{
+  "name": "crowd-control",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.20.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "turbo run dev --parallel",
+    "start": "pnpm --filter @crowd-control/web build && pnpm --filter @crowd-control/daemon start",
+    "build": "turbo run build",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "eslint .",
+    "typecheck": "turbo run typecheck",
+    "depcruise": "depcruise apps packages --config .dependency-cruiser.cjs",
+    "test": "turbo run test",
+    "test:coverage": "turbo run test:coverage",
+    "static": "knip && jscpd && pnpm audit --prod",
+    "gate": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm typecheck:e2e && pnpm depcruise && pnpm test:coverage && pnpm build",
+    "proof:engine": "pnpm --filter @crowd-control/daemon proof:engine",
+    "e2e": "pnpm --filter @crowd-control/web build && playwright test",
+    "typecheck:e2e": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.63.0",
+    "@types/node": "^26.6.6",
+    "@vitest/coverage-v8": "^5.1.1",
+    "@vitest/eslint-plugin": "^1.6.28",
+    "dependency-cruiser": "^18.9.0",
+    "eslint": "^10.15.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "eslint-plugin-regexp": "^3.3.3",
+    "globals": "^17.14.0",
+    "jscpd": "^5.4.3",
+    "knip": "^6.48.0",
+    "prettier": "^3.10.1",
+    "turbo": "^2.0.0",
+    "typescript": "^5.9.0",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.1"
+  }
+}

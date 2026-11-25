@@ -1,0 +1,17 @@
+{
+  "path": ["apps", "packages"],
+  "minTokens": 100,
+  "minLines": 10,
+  "ignore": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/coverage/**",
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "**/demo/**"
+  ],
+  "ignorePattern": ["(?m)^import\\s[^;]*;"],
+  "reporters": ["console"],
+  "threshold": 2,
+  "absolute": true
+}
