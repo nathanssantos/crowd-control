@@ -52,6 +52,7 @@ import { type SetupCheck, SetupCheckFailed } from './setup-check.ts';
 import { listSkills } from './skills-catalog.ts';
 import { WorkCollectionFailed, type WorkReader } from './work.ts';
 import { registerWorkRoutes } from './work-routes.ts';
+import { type PlanningRoutesDependencies, registerPlanningRoutes } from './planning-routes.ts';
 
 const REQUEST_BODY_LIMIT = 120 * 1024 * 1024; // 120 MB
 const COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365; // 1 year
@@ -77,6 +78,7 @@ export interface ServerDependencies {
   work: WorkReader;
   setup: SetupCheck;
   pendings: Pick<PendingWatcher, 'check'>;
+  planning?: Pick<PlanningRoutesDependencies, 'connectors'>;
 }
 
 export async function buildServer(dependencies: ServerDependencies): Promise<FastifyInstance> {
@@ -313,6 +315,7 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
   );
 
   registerWorkRoutes(server, { config, work, manager });
+  registerPlanningRoutes(server, { config, work, manager, store, ...dependencies.planning });
 
   server.get<{ Params: { projectId: string } }>(
     `${API_PREFIX}/projects/:projectId/loops`,

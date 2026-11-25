@@ -22,6 +22,7 @@ import {
   type Deliverable,
   type SessionSummary,
   type TranscriptState,
+  type WorkedTurn,
   type WorkspaceState,
 } from '@crowd-control/core';
 import {
@@ -78,6 +79,8 @@ import {
 import type { StoredAttachment } from './attachments.ts';
 import { isDirectory } from './directories.ts';
 import type { EventStore } from './event-store.ts';
+
+export type WorkspaceEvent = Extract<DomainEvent, { type: 'plan.day_ordered' | 'plan.estimated' }>;
 
 export class NotFound extends Error {}
 export class Refused extends Error {}
@@ -346,6 +349,18 @@ export class SessionManager {
       sessionId,
       deliverables: this.transcripts.get(sessionId)?.deliverables ?? [],
     }));
+  }
+
+  workedTurnsOf(sessionIds: string[]): WorkedTurn[] {
+    return sessionIds.flatMap((sessionId) =>
+      (this.transcripts.get(sessionId)?.items ?? []).flatMap((item) =>
+        item.kind === 'turn' ? [{ at: item.at, durationMs: item.durationMs }] : [],
+      ),
+    );
+  }
+
+  recordWorkspaceEvent(event: WorkspaceEvent): void {
+    this.emit(event);
   }
 
   recordCardMoved(moved: CardMoved): void {

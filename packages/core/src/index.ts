@@ -4,6 +4,7 @@ export * from './deliverables.ts';
 export * from './flow-layout.ts';
 export * from './flow.ts';
 export * from './models.ts';
+export * from './plan.ts';
 export * from './tasks.ts';
 export * from './timings.ts';
 export * from './transcript.ts';
