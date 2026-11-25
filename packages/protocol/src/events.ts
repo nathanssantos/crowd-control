@@ -4,6 +4,7 @@ import { heavyWorkSchema, terminalSessionSchema } from './fleet.ts';
 import { cardMovedSchema } from './board.ts';
 import { finishedLoopSchema } from './flow.ts';
 import { pendingSchema } from './work.ts';
+import { terminalEndSchema, terminalPurposeSchema } from './terminal.ts';
 import {
   agentStatusSchema,
   agentTypeSchema,
@@ -26,6 +27,7 @@ import {
 } from './model.ts';
 
 export const WORKSPACE_STREAM = 'workspace';
+export const TERMINALS_STREAM = 'terminals';
 export const INTERRUPTED_OUTCOME = 'interrupted';
 export const USAGE_LIMIT_OUTCOME = 'usage_limit';
 
@@ -47,6 +49,24 @@ export const eventPayloadSchemas = {
   'board.card_moved': cardMovedSchema,
   'waiting.dismissed': z.object({ key: z.string(), signature: z.string() }),
   'waiting.restored': z.object({ key: z.string() }),
+
+  'terminal.opened': z.object({
+    terminalId: z.string(),
+    purpose: terminalPurposeSchema,
+    command: z.string(),
+    directory: z.string(),
+  }),
+  'terminal.closed': z.object({
+    terminalId: z.string(),
+    end: terminalEndSchema,
+    exitCode: z.number().nullable(),
+  }),
+  'setup.saved': z.object({
+    projectId: z.string(),
+    what: z.enum(['key', 'identity', 'note']),
+    name: z.string(),
+    file: z.string(),
+  }),
 
   'request.created': z.object({ request: requestSchema, inLine: requestInLineSchema.optional() }),
   'request.state_changed': z.object({ requestId: z.string(), state: requestStateSchema }),

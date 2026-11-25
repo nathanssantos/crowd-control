@@ -281,14 +281,14 @@ describe('the conversation of a terminal session', () => {
       payload: hook('SessionStart', started.projectPath),
     });
     const read = await started.server.inject({
-      url: '/api/terminals/t1/events',
+      url: '/api/terminal-sessions/t1/events',
       headers: READING,
     });
     expect(read.json<{ events: unknown[] }>().events).toMatchObject([
       { id: 1, type: 'message.assistant', payload: { text: 'Fixed.' } },
     ]);
     const unknown = await started.server.inject({
-      url: '/api/terminals/another/events',
+      url: '/api/terminal-sessions/another/events',
       headers: READING,
     });
     expect(unknown.statusCode).toBe(404);

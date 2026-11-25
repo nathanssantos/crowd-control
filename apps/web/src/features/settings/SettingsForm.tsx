@@ -6,18 +6,20 @@ import {
   permissionModeSchema,
 } from '@crowd-control/protocol';
 import { Button, Checkbox, RadioGroup, RadioOption, Select } from '@crowd-control/ui';
-import { useMutation } from '@tanstack/react-query';
-import { type ReactNode, use, useId, useRef } from 'react';
+import { type ReactNode, use, useId } from 'react';
+import { Link } from 'react-router';
 import { FailureNotice } from '../../components/FailureNotice.tsx';
 import { signalGuide } from '../../guides/signals.ts';
 import { engineSummary, PROFILE_NAMES } from '../../lib/engine.ts';
 import { messages } from '../../messages.ts';
-import { useApiClient, usePanelStore } from '../../panelContext.ts';
+import { usePanelStore } from '../../panelContext.ts';
 import { EngineChoiceFields } from '../engine/EngineChoiceFields.tsx';
 import { MachineLimitSetting } from '../fleet/MachineLimitSetting.tsx';
 import { ObservationLink } from '../observation/ObservationLink.tsx';
 import { useKnownModels } from '../../lib/useKnownModels.ts';
+import { MACHINE_PATH } from '../setup/setupPath.ts';
 import { ShellActionsContext } from '../shell/shellActions.ts';
+import { TestAlertButton } from './TestAlertButton.tsx';
 import { useSaveSettings } from './useSaveSettings.ts';
 
 const SOURCE_WATCH_MINUTES = [5, 10, 30, 60, 0];
@@ -36,41 +38,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       </h3>
       {children}
     </section>
-  );
-}
-
-function TestAlertButton() {
-  const client = useApiClient();
-  const requestInFlight = useRef(false);
-  const test = useMutation({
-    mutationFn: () => client.testAlert(),
-    onSettled: () => {
-      requestInFlight.current = false;
-    },
-  });
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Button
-        disabled={test.isPending}
-        onClick={() => {
-          if (requestInFlight.current) return;
-          requestInFlight.current = true;
-          test.mutate();
-        }}
-      >
-        {messages.settings.testAlert}
-      </Button>
-      {test.isSuccess ? (
-        <span role="status" className="text-xs text-ink-muted">
-          {messages.settings.testAlertSent}
-        </span>
-      ) : null}
-      {test.isError ? (
-        <span role="alert" className="text-xs text-danger-ink">
-          {messages.settings.testAlertFailed}
-        </span>
-      ) : null}
-    </div>
   );
 }
 
@@ -182,15 +149,19 @@ export function SettingsForm() {
       ) : null}
       {shell === null ? null : <ObservationLink />}
       {shell === null ? null : (
-        <Button
-          data-tour="accounts-open"
-          className="self-start"
-          onClick={() => {
-            shell.openAccounts();
-          }}
-        >
-          {messages.accounts.open}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            data-tour="accounts-open"
+            onClick={() => {
+              shell.openAccounts();
+            }}
+          >
+            {messages.accounts.open}
+          </Button>
+          <Button asChild>
+            <Link to={MACHINE_PATH}>{messages.machine.open}</Link>
+          </Button>
+        </div>
       )}
     </>
   );

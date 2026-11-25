@@ -287,6 +287,22 @@ registro de loop real. **Falta** a prova no board de verdade, com um card de tes
 
 ## Fase 3 — Setup pela tela
 
+**Situação em 25/11/2026:** construída e provada com o motor simulado, menos o cofre, a primeira rodada em Windows e
+a prova numa conta limpa.
+
+| O que entrou | Prova |
+|---|---|
+| Terminal embutido, só para o que o painel propõe, com auditoria ([ADR-0024](decisions/adr-0024-terminal-embutido.md)) | Testes do serviço com um terminal de verdade e comandos de mentira; ponta a ponta com o teclado, o F6, o fechar da aba e o WebSocket vindo de outro site |
+| Assistente da máquina: Claude Code e contas, pasta dos projetos, avisos, Python das skills | Testes da tela e ponta a ponta, com o login de uma conta pelo terminal |
+| Assistente do projeto: ferramentas, chaves, identidade, notas, prova | Testes da tela e ponta a ponta. A ponte leu o projeto de referência, só de leitura: nomes das chaves, identidade e fontes, sem valor |
+| Chave digitada na tela gravada só no arquivo do projeto ([ADR-0025](decisions/adr-0025-segredo-e-escritas-do-setup.md)) | Busca do valor no banco, nos dados, nas respostas, nos quadros, na saída e no console; ponta a ponta com a busca nos arquivos e no navegador |
+| Tela de conexões, com o conserto de cada fonte | Testes do serviço e ponta a ponta |
+| Casca Electron, com bandeja, serviço à parte e `.dmg` local ([ADR-0026](decisions/adr-0026-casca-electron.md)) | `pnpm --filter @crowd-control/desktop proof`: 14 de 14 em desenvolvimento e no aplicativo empacotado |
+
+Falta: o cofre de segredos dos conectores (vai com o conector-kit), a primeira rodada em Windows, a prova numa conta
+de usuário limpa e o teste com uma pessoa do escritório. No repositório das skills, a versão nas saídas JSON e a
+tabela inteira do diagnóstico seguem pedidas.
+
 **Entrega**
 
 - Assistente da máquina: Claude Code, projetos, conexões, notificações.

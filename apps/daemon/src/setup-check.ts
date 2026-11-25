@@ -1,5 +1,6 @@
 import { join } from 'node:path';
-import type { SetupResponse } from '@crowd-control/protocol';
+import { setupCommandIn } from '@crowd-control/core';
+import type { SetupReport, SetupResponse } from '@crowd-control/protocol';
 import { z } from 'zod';
 import type { DaemonConfig } from './config.ts';
 import { pythonRunner, type RunPython, skillDirectoryWith } from './skill-files.ts';
@@ -7,6 +8,7 @@ import { pythonRunner, type RunPython, skillDirectoryWith } from './skill-files.
 const SETUP_SKILL = 'setup-project';
 const DOCTOR_SCRIPT = 'doctor.py';
 const DOCTOR_TIMEOUT_MS = 1000 * 60 * 2; // 2 min
+const EXIT_CODE_WHEN_SOMETHING_IS_MISSING = 1;
 
 export class SetupCheckFailed extends Error {}
 
@@ -17,6 +19,7 @@ const doctorSchema = z.object({
   env_present: z.array(z.string()).default([]),
   fix: z.record(z.string(), z.string()).default({}),
   env_file: z.string().nullish(),
+  gh_login: z.string().nullish(),
 });
 
 export interface SetupCheckOptions {
@@ -28,6 +31,7 @@ export interface SetupCheckOptions {
 
 export interface SetupCheck {
   check: (projectPath: string) => Promise<SetupResponse>;
+  commandFor: (projectPath: string, item: string) => Promise<string | null>;
 }
 
 export function setupCheckOptions(
@@ -39,34 +43,54 @@ export function setupCheckOptions(
 
 export function createSetupCheck(options: SetupCheckOptions): SetupCheck {
   const run = options.run ?? pythonRunner(options.python);
+  const lastReports = new Map<string, SetupReport>();
+
+  async function check(projectPath: string): Promise<SetupResponse> {
+    const skill = skillDirectoryWith(options, projectPath, SETUP_SKILL, DOCTOR_SCRIPT);
+    if (!skill) return { available: false, report: null };
+    try {
+      const output = await run([join(skill, DOCTOR_SCRIPT), '--json'], {
+        cwd: projectPath,
+        timeoutMs: DOCTOR_TIMEOUT_MS,
+        answersWithExitCode: EXIT_CODE_WHEN_SOMETHING_IS_MISSING,
+      });
+      const doctor = doctorSchema.parse(JSON.parse(output));
+      const report: SetupReport = {
+        checkedAt: options.now().toISOString(),
+        missingRequired: doctor.missing_required,
+        missingOptional: doctor.missing_optional,
+        missingKeys: doctor.env_missing,
+        presentKeys: doctor.env_present,
+        fixes: doctor.fix,
+        commands: commandsIn(doctor.fix),
+        codeHostLogin: doctor.gh_login ?? null,
+        keysFile: doctor.env_file ?? null,
+      };
+      lastReports.set(projectPath, report);
+      return { available: true, report };
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'unknown failure';
+      throw new SetupCheckFailed(`The setup skill did not answer as expected: ${reason}`, {
+        cause: error,
+      });
+    }
+  }
+
   return {
-    async check(projectPath) {
-      const skill = skillDirectoryWith(options, projectPath, SETUP_SKILL, DOCTOR_SCRIPT);
-      if (!skill) return { available: false, report: null };
-      try {
-        const output = await run([join(skill, DOCTOR_SCRIPT), '--json'], {
-          cwd: projectPath,
-          timeoutMs: DOCTOR_TIMEOUT_MS,
-        });
-        const doctor = doctorSchema.parse(JSON.parse(output));
-        return {
-          available: true,
-          report: {
-            checkedAt: options.now().toISOString(),
-            missingRequired: doctor.missing_required,
-            missingOptional: doctor.missing_optional,
-            missingKeys: doctor.env_missing,
-            presentKeys: doctor.env_present,
-            fixes: doctor.fix,
-            keysFile: doctor.env_file ?? null,
-          },
-        };
-      } catch (error) {
-        const reason = error instanceof Error ? error.message : 'unknown failure';
-        throw new SetupCheckFailed(`The setup skill did not answer as expected: ${reason}`, {
-          cause: error,
-        });
-      }
+    check,
+    async commandFor(projectPath, item) {
+      const report = lastReports.get(projectPath) ?? (await check(projectPath)).report;
+      const commands = new Map(Object.entries(report?.commands ?? {}));
+      return commands.get(item) ?? null;
     },
   };
+}
+
+function commandsIn(fixes: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(fixes).flatMap(([item, fix]) => {
+      const command = setupCommandIn(fix);
+      return command === null ? [] : [[item, command]];
+    }),
+  );
 }

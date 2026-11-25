@@ -227,6 +227,7 @@ O que deixa o estágio 3 possível sem reescrever:
 apps/
   web/                 o painel
   daemon/              o serviço local
+  desktop/             a casca Electron: bandeja, janela e o serviço num processo à parte
 packages/
   protocol/            contrato: comandos, eventos, consultas (Zod)
   core/                domínio e projeções, sem dependência de biblioteca de fora

@@ -59,7 +59,7 @@ export function createFleetClient({ getJson, post }: FleetTransport): FleetClien
       observationStatusSchema.parse(await answerTo('/observation/uninstall', { fingerprint })),
     terminalEvents: async (terminalId) =>
       terminalEventsSchema
-        .parse(await getJson(`/terminals/${encodeURIComponent(terminalId)}/events`))
+        .parse(await getJson(`/terminal-sessions/${encodeURIComponent(terminalId)}/events`))
         .events.flatMap(knownEnvelope),
     resumeSession: async (sessionId) =>
       createRequestResponseSchema.parse(

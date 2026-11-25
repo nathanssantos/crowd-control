@@ -1,6 +1,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { TOKEN_FILE } from '@crowd-control/protocol';
 import { LOOPBACK_HOST } from './config.ts';
 
 const TOKEN_BYTES = 32;
@@ -16,7 +17,7 @@ export interface AccessPolicy {
   needsOrigin(method: string, isSocketUpgrade: boolean): boolean;
 }
 
-const PANEL_TOKEN_FILE = 'token';
+const PANEL_TOKEN_FILE = TOKEN_FILE;
 const HOOK_SECRET_FILE = 'hook-secret';
 
 export function loadOrCreateToken(dataDirectory: string): string {

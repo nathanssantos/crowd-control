@@ -93,6 +93,13 @@ export { FlowSummaryLine, type FlowSummaryLineProps } from './flow/FlowSummaryLi
 export { flowSummaryParts, type FlowWords } from './flow/flowWords.ts';
 export { type ControlSize, TOUCH_TARGET } from './controlSize.ts';
 export { CLAMPED_TEXT_ATTRIBUTE, FOCUS_RING, MODAL_DIALOG_ATTRIBUTE } from './focusRing.ts';
+export {
+  Terminal,
+  type TerminalLink,
+  type TerminalProps,
+  type TerminalScreen,
+  type TerminalSize,
+} from './terminal/Terminal.tsx';
 export { TONE_RAIL_CLASSES, type Tone } from './tone.ts';
 export {
   ActionsIcon,

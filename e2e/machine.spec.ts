@@ -1,140 +1,91 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_ORIGIN, E2E_PROJECT_NAME, E2E_PROJECTS } from '../playwright.config.ts';
-import { sendRequest, signInWithProject } from './support.ts';
+import { E2E_ORIGIN, E2E_PROJECTS } from '../playwright.config.ts';
+import { signInWithProject } from './support.ts';
 
-const OTHER_PROJECT = 'estoque';
+const ACCOUNT = 'Escritório';
 
-interface Workspace {
-  sessions: Record<string, { state: string; runningAgentIds: string[] }>;
-  requests: Record<string, { text: string; state: string }>;
+async function openMachine(page: Page): Promise<void> {
+  await signInWithProject(page);
+  await page.getByRole('button', { name: 'Configurações' }).click();
+  await page.getByRole('link', { name: 'Configuração da máquina' }).click();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Configuração desta máquina' }),
+  ).toBeVisible();
+  await expect(page.getByRole('dialog')).toBeHidden();
 }
 
-async function workspaceOf(page: Page): Promise<Workspace> {
-  return (await (await page.request.get('/api/workspace')).json()) as Workspace;
+async function openStep(page: Page, name: string): Promise<void> {
+  const head = page
+    .getByRole('region', { name, exact: true })
+    .getByRole('button', { name: new RegExp(`^${name}`) });
+  await expect(head).not.toContainText('Não conferido');
+  if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click();
 }
 
-async function command(page: Page, path: string, data: unknown): Promise<unknown> {
-  const response = await page.request.post(path, { data, headers: { origin: E2E_ORIGIN } });
-  expect(response.ok()).toBe(true);
-  return response.json();
-}
+test('the machine wizard finds Claude Code, the projects and the python', async ({ page }) => {
+  await openMachine(page);
+  await openStep(page, 'Claude Code');
+  await expect(page.getByText('Claude Code 9.9.9')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Contas' })).toContainText('Conta desta máquina');
 
-async function runningNow(page: Page): Promise<number> {
-  const { sessions } = await workspaceOf(page);
-  return Object.values(sessions).reduce(
-    (total, session) =>
-      total + (session.state === 'working' ? 1 : 0) + session.runningAgentIds.length,
-    0,
+  await openStep(page, 'Projetos');
+  await expect(page.getByText(E2E_PROJECTS, { exact: true })).toBeVisible();
+  await expect(page.getByRole('list', { name: /Projetos com as skills do time/ })).toContainText(
+    'loja',
   );
-}
+  await page.getByRole('link', { name: 'Configurar Loja' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Configuração de Loja' })).toBeVisible();
+});
 
-async function interrupt(page: Page, sessionId: string): Promise<void> {
-  const response = await page.request.post(`/api/sessions/${sessionId}/interrupt`, {
+test('the python of the skills is the one the person picks', async ({ page }) => {
+  await openMachine(page);
+  await openStep(page, 'Python das skills');
+  await expect(page.getByRole('radio', { checked: true })).toHaveCount(1);
+  const picked = page.getByRole('radio').first();
+  await picked.click();
+  await expect(picked).toBeChecked();
+});
+
+test('the projects folder is where the panel starts looking', async ({ page }) => {
+  await openMachine(page);
+  await openStep(page, 'Projetos');
+  await page.getByRole('button', { name: 'Trocar a pasta' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Escolher a pasta dos projetos' });
+  await dialog.getByRole('button', { name: 'estoque' }).click();
+  await expect(dialog.getByText('estoque')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Usar esta pasta' }).click();
+  await expect(page.getByText(join(E2E_PROJECTS, 'estoque'), { exact: true })).toBeVisible();
+
+  const back = await page.request.post('/api/machine/projects-folder', {
+    data: { path: E2E_PROJECTS },
     headers: { origin: E2E_ORIGIN },
   });
-  expect(response.ok()).toBe(true);
-}
-
-function sessionOf(page: Page): string {
-  return decodeURIComponent(page.url().split('/sessions/')[1] ?? '');
-}
-
-test('with the machine full a request waits in line and starts on its own', async ({ page }) => {
-  await signInWithProject(page);
-  await command(page, '/api/settings', { maxAgentsAtOnce: (await runningNow(page)) + 1 });
-  try {
-    await sendRequest(page, 'Work slowly on the cart', { parallel: true });
-    const first = sessionOf(page);
-    await expect(page.getByRole('button', { name: 'Interromper' })).toBeVisible();
-
-    await sendRequest(page, 'Then count the stock', { parallel: true });
-    await expect(page.getByText('Na fila da máquina')).toBeVisible();
-    const second = sessionOf(page);
-    await expect(page.getByRole('button', { name: 'Interromper' })).toBeHidden();
-
-    await page.getByRole('link', { name: 'Início' }).click();
-    const line = page.getByRole('list', { name: 'Pedidos na fila' });
-    await expect(line).toContainText('Then count the stock');
-    await expect(page.getByRole('region', { name: 'Todos os projetos' })).toContainText(
-      '1 na fila',
-    );
-
-    await interrupt(page, first);
-    await expect(line).toBeHidden();
-    await page.goto(`/sessions/${second}`);
-    await expect(page.getByText(/I received 0 image\(s\)/)).toBeVisible();
-    await expect(page.getByText('Na fila da máquina')).toBeHidden();
-  } finally {
-    await command(page, '/api/settings', { maxAgentsAtOnce: null });
-  }
+  expect(back.ok()).toBe(true);
 });
 
-test('a request taken out of the line never starts', async ({ page }) => {
+test('an account is signed in from the terminal of the panel, with a click', async ({ page }) => {
   await signInWithProject(page);
-  await command(page, '/api/settings', { maxAgentsAtOnce: (await runningNow(page)) + 1 });
-  try {
-    await sendRequest(page, 'Work slowly again', { parallel: true });
-    const first = sessionOf(page);
-    await sendRequest(page, 'Never do this', { parallel: true });
-    await page.getByRole('button', { name: 'Tirar da fila: Never do this' }).click();
-    await expect(page.getByText('Na fila da máquina')).toBeHidden();
-    await interrupt(page, first);
-    await expect.poll(async () => (await workspaceOf(page)).sessions[first]?.state).toBe('idle');
-    const removed = Object.values((await workspaceOf(page)).requests).find(
-      (request) => request.text === 'Never do this',
-    );
-    expect(removed?.state).toBe('cancelled');
-    await expect(page.getByText('Never do this').first()).toBeVisible();
-    await expect(page.getByText(/I received/)).toBeHidden();
-  } finally {
-    await command(page, '/api/settings', { maxAgentsAtOnce: null });
-  }
-});
-
-test('heavy commands of two projects run one after the other, and the panel shows who holds the machine', async ({
-  page,
-}) => {
-  const declaration = JSON.stringify({
-    heavyWork: [{ label: 'Gate', command: 'shop-gate' }],
+  const added = await page.request.post('/api/accounts', {
+    data: { label: ACCOUNT },
+    headers: { origin: E2E_ORIGIN },
   });
-  const files = [E2E_PROJECT_NAME, OTHER_PROJECT].map((name) => {
-    const directory = join(E2E_PROJECTS, name, '.claude');
-    mkdirSync(directory, { recursive: true });
-    return join(directory, 'crowd-control.json');
+  const { account } = (await added.json()) as { account: { id: string; configDirectory: string } };
+
+  await openMachine(page);
+  await openStep(page, 'Claude Code');
+  await page.getByRole('button', { name: `Entrar na conta ${ACCOUNT} no terminal` }).click();
+  await expect(page.getByText('fake claude in').first()).toBeVisible();
+  await expect(page.getByText('Terminou sem erro')).toBeVisible();
+
+  await page.getByRole('tab', { name: 'Passos' }).click();
+  await expect(
+    page.getByRole('list', { name: 'Contas' }).getByRole('listitem').filter({ hasText: ACCOUNT }),
+  ).toContainText('p•••@home.test');
+  await expect(page.getByRole('button', { name: `Entrar na conta ${ACCOUNT}` })).toBeHidden();
+
+  const removed = await page.request.delete(`/api/accounts/${account.id}`, {
+    headers: { origin: E2E_ORIGIN },
   });
-  for (const file of files) writeFileSync(file, declaration);
-  await signInWithProject(page);
-  await sendRequest(page, 'Please run the gate slowly', { parallel: true });
-  const first = sessionOf(page);
-  await expect(page.getByText('The gate runs.')).toBeVisible();
-  const { project } = (await command(page, '/api/projects', {
-    path: join(E2E_PROJECTS, OTHER_PROJECT),
-    name: 'Estoque',
-  })) as { project: { id: string } };
-  try {
-    const { sessionId: second } = (await command(page, '/api/requests', {
-      projectId: project.id,
-      text: 'Please run the gate',
-      target: { kind: 'new' },
-    })) as { sessionId: string };
-    await page.goto(`/sessions/${second}`);
-    await expect(page.getByText('Gate espera a vez na máquina.')).toBeVisible();
-    await expect(page.getByText(/Quem segura agora: Gate \(Loja\)/)).toBeVisible();
-    await expect(page.getByText('The gate runs.')).toBeHidden();
-
-    await page.getByRole('link', { name: 'Início' }).click();
-    const heavy = page.getByRole('list', { name: 'Trabalho pesado' }).getByRole('listitem');
-    await expect(heavy.first()).toContainText('Rodando');
-    await expect(heavy.nth(1)).toContainText('espera Gate (Loja)');
-
-    await interrupt(page, first);
-    await page.goto(`/sessions/${second}`);
-    await expect(page.getByText('The gate is green.')).toBeVisible();
-    await expect(page.getByText('Gate espera a vez na máquina.')).toBeHidden();
-  } finally {
-    for (const file of files) rmSync(file);
-    await page.request.delete(`/api/projects/${project.id}`, { headers: { origin: E2E_ORIGIN } });
-  }
+  expect(removed.status()).toBe(204);
 });

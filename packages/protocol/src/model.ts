@@ -76,6 +76,8 @@ export const workspaceSettingsSchema = z.object({
   accountSwitching: accountSwitchingSchema.optional(),
   sourceWatchMinutes: z.number().int().min(0).max(1440).optional(),
   maxAgentsAtOnce: z.number().int().min(1).max(MAX_AGENTS_AT_ONCE).nullable().optional(),
+  skillsPython: z.string().optional(),
+  projectsFolder: z.string().optional(),
 });
 export type WorkspaceSettings = z.infer<typeof workspaceSettingsSchema>;
 

@@ -4,6 +4,7 @@ import {
   accountSchema,
   adoptConversationResponseSchema,
   API_PREFIX,
+  connectionsResponseSchema,
   boardRulesResponseSchema,
   conversationListSchema,
   createRequestResponseSchema,
@@ -16,6 +17,8 @@ import {
   liveFrameSchema,
   loopResponseSchema,
   loopsResponseSchema,
+  machineCheckSchema,
+  openedTerminalSchema,
   moveCheckSchema,
   moveOutcomeSchema,
   orderAccountsBodySchema,
@@ -23,8 +26,10 @@ import {
   pendingSchema,
   projectSchema,
   serverInfoSchema,
+  setupDetailsResponseSchema,
   setupResponseSchema,
   skillsResponseSchema,
+  terminalOpeningsSchema,
   workActionsResponseSchema,
   workItemHoursSchema,
   workItemResponseSchema,
@@ -35,6 +40,7 @@ import { z } from 'zod';
 import type { ApiClient, EventStream, EventStreamHandlers } from './client.ts';
 import { ApiError } from './errors.ts';
 import { createFleetClient } from './fleetClient.ts';
+import { openTerminalSocket } from './terminalSocket.ts';
 
 const registeredProjectSchema = z.object({ project: projectSchema });
 const savedAccountSchema = z.object({ account: accountSchema });
@@ -201,6 +207,42 @@ export function createHttpClient({ onUnauthorized }: HttpClientOptions): ApiClie
       const response = await post(`${projectPath(projectId)}/setup-check`);
       return setupResponseSchema.parse(await response.json());
     },
+    setupDetails: async (projectId) =>
+      setupDetailsResponseSchema.parse(await getJson(`${projectPath(projectId)}/setup`)),
+    saveSetupKey: async (projectId, name, body) => {
+      await post(`${projectPath(projectId)}/setup/keys/${encodeURIComponent(name)}`, body);
+    },
+    saveSetupIdentity: async (projectId, body) => {
+      await post(`${projectPath(projectId)}/setup/identity`, body);
+    },
+    decideSetupNote: async (projectId, body) => {
+      await post(`${projectPath(projectId)}/setup/notes`, body);
+    },
+    connections: async (projectId) =>
+      connectionsResponseSchema.parse(await getJson(`${projectPath(projectId)}/connections`)),
+    checkConnections: async (projectId) => {
+      const response = await post(`${projectPath(projectId)}/connections/check`);
+      return connectionsResponseSchema.parse(await response.json());
+    },
+    checkMachine: async () => {
+      const response = await post('/machine-check');
+      return machineCheckSchema.parse(await response.json());
+    },
+    choosePython: async (path) => {
+      const response = await post('/machine/python', { path });
+      return settingsResponseSchema.parse(await response.json()).settings;
+    },
+    chooseProjectsFolder: async (path) => {
+      const response = await post('/machine/projects-folder', { path });
+      return settingsResponseSchema.parse(await response.json()).settings;
+    },
+    openTerminal: async (purpose) => {
+      const response = await post('/terminals', { purpose });
+      return openedTerminalSchema.parse(await response.json());
+    },
+    terminalOpenings: async () =>
+      terminalOpeningsSchema.parse(await getJson('/terminals')).openings,
+    connectTerminal: openTerminalSocket,
     checkPendings: async (projectId) => {
       const response = await post(`${projectPath(projectId)}/pendings/check`);
       return checkedPendingsSchema.parse(await response.json()).pendings;

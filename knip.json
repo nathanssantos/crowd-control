@@ -11,6 +11,11 @@
       "entry": ["scripts/*.ts"],
       "ignoreBinaries": ["afplay"]
     },
+    "apps/desktop": {
+      "entry": ["src/main.ts", "scripts/*.js"],
+      "project": ["src/**/*.ts", "scripts/**/*.js"],
+      "ignoreDependencies": ["electron-builder"]
+    },
     "apps/web": {
       "project": ["src/**/*.{ts,tsx}"],
       "ignoreDependencies": ["@fontsource-variable/geist", "@fontsource-variable/geist-mono"]

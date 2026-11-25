@@ -40,3 +40,9 @@ export const worktreesPage = lazyPage(() =>
     (module) => () => createElement(module.WorktreesPage),
   ),
 );
+
+export const machinePage = lazyPage(() =>
+  import('./features/machine/MachinePage.tsx').then(
+    (module) => () => createElement(module.MachinePage),
+  ),
+);

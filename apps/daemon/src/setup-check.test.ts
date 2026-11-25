@@ -50,9 +50,43 @@ describe('the setup check of a project', () => {
           'java 21': 'install JDK 21 and point JAVA_HOME at it',
           docker: 'open Docker Desktop',
         },
+        commands: {},
+        codeHostLogin: 'someone',
         keysFile: '/repos/shop/.env.local',
       },
     });
+  });
+
+  it('offers as a command only what the skill said and the panel recognises as one', async () => {
+    const { project, options } = workspace();
+    writeFileSync(
+      join(project, '.claude', 'projeto.json'),
+      JSON.stringify({ fixture_fixes: { gh: 'gh auth login', chained: 'gh auth login; echo' } }),
+    );
+    const setup = createSetupCheck(options);
+    const { report } = await setup.check(project);
+    expect(report?.commands).toEqual({ gh: 'gh auth login' });
+    expect(await setup.commandFor(project, 'gh')).toBe('gh auth login');
+    expect(await setup.commandFor(project, 'chained')).toBeNull();
+    expect(await setup.commandFor(project, 'constructor')).toBeNull();
+  });
+
+  it('a command asked before any check runs the check first', async () => {
+    const { project, options } = workspace();
+    writeFileSync(
+      join(project, '.claude', 'projeto.json'),
+      JSON.stringify({ fixture_fixes: { gh: 'gh auth login' } }),
+    );
+    expect(await createSetupCheck(options).commandFor(project, 'gh')).toBe('gh auth login');
+  });
+
+  it('a doctor that breaks before answering is a failure, even though its exit code is the one of something missing', async () => {
+    const { project, options } = workspace();
+    const run: SetupCheckOptions['run'] = (_arguments, { answersWithExitCode }) =>
+      answersWithExitCode === 1 ? Promise.resolve('') : Promise.reject(new Error('exit 1'));
+    await expect(createSetupCheck({ ...options, run }).check(project)).rejects.toBeInstanceOf(
+      SetupCheckFailed,
+    );
   });
 
   it('an answer that is not the expected one is a failure of the check, not a clean result', async () => {

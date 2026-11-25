@@ -3,7 +3,9 @@ packages:
   - packages/*
 allowBuilds:
   better-sqlite3: true
+  electron-winstaller: false
   esbuild: true
+  node-pty: true
 minimumReleaseAgeExclude:
   - '@anthropic-ai/claude-agent-sdk-darwin-arm64@0.3.332'
   - '@anthropic-ai/claude-agent-sdk-darwin-x64@0.3.332'

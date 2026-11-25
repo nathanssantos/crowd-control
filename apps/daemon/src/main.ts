@@ -15,8 +15,12 @@ import { createLoopFinishWatcher } from './loop-finish-watcher.ts';
 import { createLoopReader, loopReaderOptions } from './loops.ts';
 import { createPendingWatcher } from './pending-watcher.ts';
 import { createAccessPolicy, loadOrCreateToken } from './security.ts';
+import { announceService, withdrawService } from './service-file.ts';
 import { SessionManager } from './session-manager.ts';
 import { createSetupCheck, setupCheckOptions } from './setup-check.ts';
+import { createSetupServices } from './setup-services.ts';
+import { pythonRunner } from './skill-files.ts';
+import { spawnNodePty } from './pty.ts';
 import { createWorkReader, workReaderOptions } from './work.ts';
 
 const ACCOUNT_REFRESH_MS = 1000 * 60 * 5; // 5 min
@@ -31,14 +35,15 @@ const store = createEventStore(database, now);
 const attachments = createAttachmentStore(database, join(config.dataDirectory, 'attachments'));
 const live = createLiveBroadcast();
 const runtime = config.engine === 'scripted' ? createScriptedRuntime() : claudeCodeRuntime;
+const accountFolders = createAccountFolders({
+  root: join(config.dataDirectory, 'claude-accounts'),
+  primaryConfigDirectory: config.claudeConfigDirectory,
+});
 const manager = new SessionManager({
   store,
   runtime,
   alerter: config.systemAlerts ? createSystemAlerter() : silentAlerter,
-  accountFolders: createAccountFolders({
-    root: join(config.dataDirectory, 'claude-accounts'),
-    primaryConfigDirectory: config.claudeConfigDirectory,
-  }),
+  accountFolders,
   publishLive: live.publish,
   readAttachment: attachments.stored,
   flushLive: live.flush,
@@ -47,8 +52,22 @@ const manager = new SessionManager({
 });
 const fleet = createFleetServices({ config, manager, runtime, now });
 const access = createAccessPolicy(token, config.port, config.developmentOrigins);
-const loops = createLoopReader(loopReaderOptions(config));
-const work = createWorkReader(workReaderOptions(config, now));
+const runPython = pythonRunner(() => manager.snapshot().settings.skillsPython ?? config.python);
+const loops = createLoopReader({ ...loopReaderOptions(config), run: runPython });
+const work = createWorkReader({ ...workReaderOptions(config, now), run: runPython });
+const setup = createSetupCheck({ ...setupCheckOptions(config, now), run: runPython });
+const setupServices = createSetupServices({
+  config,
+  manager,
+  store,
+  setup,
+  accountFolders,
+  runPython,
+  spawnPty: spawnNodePty,
+  parentEnvironment: process.env,
+  newId: randomUUID,
+  now,
+});
 const pendings = createPendingWatcher({ manager, work, loops, now });
 const loopFinishes = createLoopFinishWatcher({
   loops,
@@ -71,7 +90,8 @@ const server = await buildServer({
   live,
   loops,
   work,
-  setup: createSetupCheck(setupCheckOptions(config, now)),
+  setup,
+  setupServices,
   pendings,
   fleet,
 });
@@ -83,6 +103,11 @@ usageTimer.unref();
 void manager.refreshAccounts();
 
 await server.listen({ host: LOOPBACK_HOST, port: config.port });
+announceService(config.dataDirectory, {
+  pid: process.pid,
+  port: config.port,
+  startedAt: now().toISOString(),
+});
 process.stdout.write(
   `Crowd Control is running (engine: ${config.engine}).\nOpen: http://${LOOPBACK_HOST}:${config.port}/auth?token=${token}\n`,
 );
@@ -94,6 +119,8 @@ async function stop(): Promise<void> {
   stopWatching();
   stopWatchingTerminals();
   clearInterval(usageTimer);
+  withdrawService(config.dataDirectory, process.pid);
+  setupServices.terminals.closeAll();
   manager.shutdown();
   await server.close();
   database.close();

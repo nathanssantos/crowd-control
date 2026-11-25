@@ -1,4 +1,4 @@
-import type { SetupReport } from '@crowd-control/protocol';
+import { firstStepToDo, setupSteps, type SetupStepId } from '@crowd-control/core';
 import {
   Banner,
   Button,
@@ -9,9 +9,9 @@ import {
   SkeletonRows,
   WarningIcon,
 } from '@crowd-control/ui';
-import { useQuery } from '@tanstack/react-query';
-import { type ReactNode, useId } from 'react';
-import { useNavigate } from 'react-router';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { type ReactNode, useId, useState } from 'react';
+import { Link, useNavigate } from 'react-router';
 import { FailureNotice } from '../../components/FailureNotice.tsx';
 import { retryOnlyWhenTheServiceDidNotAnswer } from '../../lib/apiFailure.ts';
 import { formatRelativeTime } from '../../lib/format.ts';
@@ -22,93 +22,67 @@ import { useApiClient } from '../../panelContext.ts';
 import { UnknownProject } from '../projects/UnknownProject.tsx';
 import { useRouteProject } from '../projects/useRouteProject.ts';
 import { useCreateRequest } from '../requests/useCreateRequest.ts';
+import { useShellActions } from '../shell/shellActions.ts';
+import { workPath } from '../work/workViews.ts';
+import { Checklist } from './Checklist.tsx';
+import { ConnectionList } from './ConnectionList.tsx';
+import { ConnectionsPanel } from './ConnectionsPanel.tsx';
+import { type SetupTab, SetupTabs } from './SetupTabs.tsx';
+import { IdentityStep } from './steps/IdentityStep.tsx';
+import { type AskedKey, KeysStep } from './steps/KeysStep.tsx';
+import { NotesStep } from './steps/NotesStep.tsx';
+import { ToolsStep } from './steps/ToolsStep.tsx';
+import { useOnceAtATime } from './steps/useOnceAtATime.ts';
+import { useTerminalDesk } from './terminal/useTerminalDesk.ts';
+import { useOpenedSteps } from './useOpenedSteps.ts';
 
-function Region({ title, children }: { title: string; children: ReactNode }) {
+const words = messages.setup;
+
+function NextStep({ projectId }: { projectId: string }) {
   const headingId = useId();
+  const navigate = useNavigate();
+  const { openRequestDialog } = useShellActions();
+  const request = useCreateRequest((response) => {
+    void navigate(`/sessions/${encodeURIComponent(response.sessionId)}`);
+  });
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
       <h2 id={headingId} className="text-base font-semibold tracking-title">
-        {title}
+        {words.next}
       </h2>
-      {children}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          variant="primary"
+          onClick={() => {
+            openRequestDialog({ projectId, text: '' });
+          }}
+        >
+          {words.nextRequest}
+        </Button>
+        <Button asChild>
+          <Link to={workPath()}>{words.nextTasks}</Link>
+        </Button>
+        <Button
+          variant="ghost"
+          disabled={request.sending}
+          onClick={() => {
+            request.send({ projectId, text: words.solveRequest, target: { kind: 'new' } });
+          }}
+        >
+          {request.sending ? words.solving : words.solve}
+        </Button>
+      </div>
+      <p className="text-xs text-pretty text-ink-muted">{words.solveHint}</p>
+      {request.failed ? <FailureNotice summary={words.solveFailed} error={request.error} /> : null}
     </section>
   );
 }
 
-function MissingItems({ names, fixes }: { names: string[]; fixes: SetupReport['fixes'] }) {
-  return (
-    <ul className="flex flex-col divide-y divide-line rounded-lg border border-line bg-surface">
-      {names.map((name) => (
-        <li key={name} className="flex flex-col gap-0.5 px-4 py-3">
-          <span className="font-mono text-dense font-medium">{name}</span>
-          <span className="text-dense wrap-break-word text-ink-muted">
-            {fixes[name] ?? messages.setup.noFix}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function KeyNames({ names }: { names: string[] }) {
-  return (
-    <ul className="flex flex-wrap gap-2">
-      {names.map((name) => (
-        <li key={name} className="rounded-sm bg-raised px-1.5 py-0.5 font-mono text-xs">
-          {name}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function Report({ report }: { report: SetupReport }) {
-  const missing = report.missingRequired.length;
-  return (
-    <>
-      {missing === 0 ? (
-        <Banner tone="success" role="status" icon={<DoneIcon />}>
-          {messages.setup.allReady}
-        </Banner>
-      ) : (
-        <Banner tone="neutral" role="status" icon={<WarningIcon active />}>
-          {messages.setup.missing(missing)}
-        </Banner>
-      )}
-      {missing === 0 ? null : (
-        <Region title={messages.setup.required}>
-          <MissingItems names={report.missingRequired} fixes={report.fixes} />
-        </Region>
-      )}
-      {report.missingOptional.length === 0 ? null : (
-        <Region title={messages.setup.optional}>
-          <MissingItems names={report.missingOptional} fixes={report.fixes} />
-        </Region>
-      )}
-      {report.missingKeys.length === 0 ? null : (
-        <Region title={messages.setup.missingKeys}>
-          <KeyNames names={report.missingKeys} />
-        </Region>
-      )}
-      {report.presentKeys.length === 0 ? null : (
-        <Region title={messages.setup.presentKeys}>
-          <p className="text-dense text-ink-muted">{messages.setup.keysNote}</p>
-          <KeyNames names={report.presentKeys} />
-          {report.keysFile === null ? null : (
-            <p className="text-xs text-ink-muted">
-              {messages.setup.keysFile}:{' '}
-              <span className="font-mono break-all text-ink">{report.keysFile}</span>
-            </p>
-          )}
-        </Region>
-      )}
-    </>
-  );
-}
-
-function SetupOfProject({ projectId, projectName }: { projectId: string; projectName: string }) {
+function useProjectSetup(projectId: string) {
   const client = useApiClient();
-  const navigate = useNavigate();
+  const queries = useQueryClient();
+  const detailsKey = ['setup-details', projectId];
+  const connectionsKey = ['connections', projectId];
   const check = useQuery({
     queryKey: ['setup', projectId],
     queryFn: () => client.checkSetup(projectId),
@@ -116,77 +90,225 @@ function SetupOfProject({ projectId, projectName }: { projectId: string; project
     staleTime: Infinity,
     gcTime: 0,
   });
-  const request = useCreateRequest((response) => {
-    void navigate(`/sessions/${encodeURIComponent(response.sessionId)}`);
+  const details = useQuery({
+    queryKey: detailsKey,
+    queryFn: () => client.setupDetails(projectId),
+    retry: retryOnlyWhenTheServiceDidNotAnswer,
+    gcTime: 0,
   });
-  useDocumentTitle(messages.setup.title(projectName));
+  const connections = useQuery({
+    queryKey: connectionsKey,
+    queryFn: () => client.connections(projectId),
+    retry: retryOnlyWhenTheServiceDidNotAnswer,
+    gcTime: 0,
+  });
+  const checkingConnections = useOnceAtATime();
+  const readDetailsAgain = () => queries.refetchQueries({ queryKey: detailsKey });
+  return {
+    check,
+    details,
+    connections,
+    checkingConnections,
+    checkConnections: () => {
+      checkingConnections.run(async () => {
+        queries.setQueryData(connectionsKey, await client.checkConnections(projectId));
+      });
+    },
+    saveKey: async (name: string, body: Parameters<typeof client.saveSetupKey>[2]) => {
+      await client.saveSetupKey(projectId, name, body);
+      await readDetailsAgain();
+    },
+    saveIdentity: async (body: Parameters<typeof client.saveSetupIdentity>[1]) => {
+      await client.saveSetupIdentity(projectId, body);
+      await readDetailsAgain();
+    },
+    decideNote: async (body: Parameters<typeof client.decideSetupNote>[1]) => {
+      await client.decideSetupNote(projectId, body);
+      await readDetailsAgain();
+    },
+  };
+}
+
+function SetupOfProject({ projectId, projectName }: { projectId: string; projectName: string }) {
+  const setup = useProjectSetup(projectId);
+  const { check, details, connections, checkingConnections } = setup;
+  const [tab, setTab] = useState<SetupTab>('steps');
+  const openedSteps = useOpenedSteps();
+  const [askedKey, setAskedKey] = useState<AskedKey | null>(null);
+  const desk = useTerminalDesk(() => {
+    void check.refetch();
+  });
+  useDocumentTitle(words.title(projectName));
 
   const now = useNow() ?? check.dataUpdatedAt;
   const report = check.data?.report ?? null;
-  const checked = report === null ? null : formatRelativeTime(report.checkedAt, now);
+  const known = details.data?.details ?? null;
+  const checkedConnections =
+    connections.data?.checkedAt == null ? null : connections.data.connections;
+  const steps = setupSteps({ report, details: known, connections: checkedConnections });
+  const missing = steps.filter((step) => step.state === 'missing').length;
+  const everyStepRead = report !== null && known !== null;
+  const checkedWhen = report === null ? null : formatRelativeTime(report.checkedAt, now);
   const available = check.data?.available ?? true;
 
-  return (
-    <div className="relative h-full overflow-y-auto">
-      <div className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-6">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <h1 className="min-w-0 basis-full text-xl font-semibold tracking-title wrap-break-word sm:flex-1 sm:basis-0">
-            {messages.setup.title(projectName)}
-          </h1>
-          {checked === null || check.isFetching ? null : (
-            <span className="text-xs text-ink-muted tabular-nums">
-              {messages.setup.checked(checked)}
-            </span>
-          )}
-          <Button
-            size="sm"
-            disabled={check.isFetching}
-            onClick={() => {
-              void check.refetch();
-            }}
-          >
-            <RefreshIcon size="button" />
-            {messages.setup.checkAgain}
-          </Button>
-        </div>
-        {check.isFetching ? (
-          <SkeletonRows label={messages.setup.checking} rows={4} />
-        ) : check.isError ? (
+  const goToKey = (name: string) => {
+    setTab('steps');
+    openedSteps.onToggle('keys', true);
+    setAskedKey((before) => ({ name, times: (before?.times ?? 0) + 1 }));
+  };
+
+  const detailsOr = (content: (found: NonNullable<typeof known>) => ReactNode): ReactNode => {
+    if (known !== null) return content(known);
+    if (details.isError) {
+      return (
+        <FailureNotice
+          summary={words.detailsFailed}
+          error={details.error}
+          onRetry={() => {
+            void details.refetch();
+          }}
+        />
+      );
+    }
+    if (details.data?.available === false) {
+      return <p className="text-dense text-ink-muted">{words.noAdapter}</p>;
+    }
+    return <SkeletonRows label={messages.loading} rows={3} />;
+  };
+
+  const contentOf: Record<SetupStepId, () => ReactNode> = {
+    tools: () => {
+      if (check.isError) {
+        return (
           <FailureNotice
-            summary={messages.setup.failed}
+            summary={words.failed}
             error={check.error}
             onRetry={() => {
               void check.refetch();
             }}
           />
-        ) : !available || report === null ? (
-          <EmptyState icon={<SetupIcon />} title={messages.setup.unavailable} />
-        ) : (
-          <>
-            <Report report={report} />
-            <div className="flex flex-col gap-2">
-              <Button
-                variant="primary"
-                className="self-start"
-                disabled={request.sending}
-                onClick={() => {
-                  request.send({
-                    projectId,
-                    text: messages.setup.solveRequest,
-                    target: { kind: 'new' },
-                  });
-                }}
-              >
-                {request.sending ? messages.setup.solving : messages.setup.solve}
-              </Button>
-              {request.failed ? (
-                <FailureNotice summary={messages.setup.solveFailed} error={request.error} />
-              ) : null}
-            </div>
-          </>
+        );
+      }
+      if (report === null) return <SkeletonRows label={words.checking} rows={4} />;
+      return (
+        <ToolsStep
+          report={report}
+          busy={desk.busy}
+          onRun={(item) => {
+            setTab('terminal');
+            desk.open({ kind: 'setup_fix', projectId, item });
+          }}
+        />
+      );
+    },
+    keys: () =>
+      detailsOr((found) => <KeysStep keys={found.keys} asked={askedKey} save={setup.saveKey} />),
+    identity: () =>
+      detailsOr((found) => (
+        <IdentityStep
+          identity={found.identity}
+          foundLogin={report?.codeHostLogin ?? null}
+          save={setup.saveIdentity}
+        />
+      )),
+    notes: () => detailsOr((found) => <NotesStep notes={found.notes} decide={setup.decideNote} />),
+    proof: () => (
+      <>
+        <p className="text-dense text-pretty text-ink-muted">{words.proofIntro}</p>
+        {checkingConnections.busy ? (
+          <SkeletonRows label={words.proofRunning} rows={3} />
+        ) : checkedConnections === null ? null : (
+          <ConnectionList connections={checkedConnections} onGoToKey={goToKey} />
         )}
-      </div>
+        {checkingConnections.failure === null ? null : (
+          <FailureNotice
+            summary={messages.connections.failed}
+            error={checkingConnections.failure}
+          />
+        )}
+        <Button
+          className="self-start"
+          disabled={checkingConnections.busy}
+          onClick={setup.checkConnections}
+        >
+          {checkingConnections.busy ? words.proofRunning : words.proofRun}
+        </Button>
+      </>
+    ),
+  };
+
+  const header = (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <h1 className="min-w-0 basis-full text-xl font-semibold tracking-title wrap-break-word sm:flex-1 sm:basis-0">
+        {words.title(projectName)}
+      </h1>
+      {checkedWhen === null || check.isFetching ? null : (
+        <span className="text-xs text-ink-muted tabular-nums">{words.checked(checkedWhen)}</span>
+      )}
+      <Button
+        size="sm"
+        disabled={check.isFetching}
+        onClick={() => {
+          void check.refetch();
+          void details.refetch();
+        }}
+      >
+        <RefreshIcon size="button" />
+        {words.checkAgain}
+      </Button>
     </div>
+  );
+
+  return (
+    <SetupTabs
+      tab={tab}
+      onTabChange={setTab}
+      header={header}
+      desk={desk}
+      steps={
+        available ? (
+          <>
+            {everyStepRead ? (
+              <Banner
+                tone={missing === 0 ? 'success' : 'neutral'}
+                role="status"
+                icon={missing === 0 ? <DoneIcon /> : <WarningIcon active />}
+              >
+                {missing === 0 ? words.allReady : words.missing(missing)}
+              </Banner>
+            ) : null}
+            {check.isFetching ? (
+              <span role="status" className="text-xs text-ink-muted">
+                {words.checking}
+              </span>
+            ) : null}
+            <Checklist
+              label={words.stepsLabel}
+              suggestedId={firstStepToDo(steps)}
+              {...openedSteps}
+              steps={steps.map((step) => ({
+                id: step.id,
+                title: words.stepNames[step.id],
+                state: step.state,
+                content: contentOf[step.id](),
+              }))}
+            />
+            <NextStep projectId={projectId} />
+          </>
+        ) : (
+          <EmptyState icon={<SetupIcon />} title={words.unavailable} />
+        )
+      }
+      connections={
+        <ConnectionsPanel
+          response={connections.data}
+          loadFailure={connections.error}
+          checking={checkingConnections}
+          onCheck={setup.checkConnections}
+          onGoToKey={goToKey}
+        />
+      }
+    />
   );
 }
 

@@ -157,6 +157,7 @@ export function AccountsDialog({ onClose, signInTo }: AccountsDialogProps) {
               label={accountLabel(account)}
               command={command}
               takesFocus={account.id === signInTo}
+              onLeave={onClose}
             />
           );
         })}
