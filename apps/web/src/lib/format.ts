@@ -16,6 +16,12 @@ const compactFormat = new Intl.NumberFormat(LOCALE, {
 const integerFormat = new Intl.NumberFormat(LOCALE);
 const clockFormat = new Intl.DateTimeFormat(LOCALE, { hour: '2-digit', minute: '2-digit' });
 
+const hoursFormat = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 2 });
+
+export function formatHours(hours: number): string {
+  return hoursFormat.format(hours);
+}
+
 export function formatCost(costUsd: number): string {
   return costFormat.format(costUsd);
 }

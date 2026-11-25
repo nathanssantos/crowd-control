@@ -22,6 +22,27 @@ function ReviewTitle({ review }: { review: Review }) {
   );
 }
 
+export function OpenReviewRow({ review }: { review: Review }) {
+  return (
+    <li className="flex flex-col gap-1 px-3 py-2.5 text-dense">
+      <span className="flex flex-wrap items-baseline gap-x-2">
+        <span className="font-mono text-xs text-ink-muted tabular-nums">
+          {messages.work.reviewNumber(review.number)}
+        </span>
+        <ReviewTitle review={review} />
+      </span>
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
+        {review.branch === null ? null : <span className="font-mono">{review.branch}</span>}
+        {review.draft === true ? <Badge>{messages.work.draft}</Badge> : null}
+        {review.pipeline === null ? null : (
+          <span>{messages.work.pipelines[review.pipeline] ?? review.pipeline}</span>
+        )}
+        {review.role === 'reviewer' ? <Badge tone="accent">{messages.work.youReview}</Badge> : null}
+      </span>
+    </li>
+  );
+}
+
 export interface OpenReviewsProps {
   projectName: string;
   reviews: Review[];
@@ -41,27 +62,7 @@ export function OpenReviews({ projectName, reviews, source }: OpenReviewsProps) 
       ) : (
         <ul className="flex flex-col divide-y divide-line rounded-lg border border-line bg-surface">
           {reviews.map((review) => (
-            <li
-              key={`${review.repository}#${review.number}`}
-              className="flex flex-col gap-1 px-3 py-2.5 text-dense"
-            >
-              <span className="flex flex-wrap items-baseline gap-x-2">
-                <span className="font-mono text-xs text-ink-muted tabular-nums">
-                  {messages.work.reviewNumber(review.number)}
-                </span>
-                <ReviewTitle review={review} />
-              </span>
-              <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
-                {review.branch === null ? null : <span className="font-mono">{review.branch}</span>}
-                {review.draft === true ? <Badge>{messages.work.draft}</Badge> : null}
-                {review.pipeline === null ? null : (
-                  <span>{messages.work.pipelines[review.pipeline] ?? review.pipeline}</span>
-                )}
-                {review.role === 'reviewer' ? (
-                  <Badge tone="accent">{messages.work.youReview}</Badge>
-                ) : null}
-              </span>
-            </li>
+            <OpenReviewRow key={`${review.repository}#${review.number}`} review={review} />
           ))}
         </ul>
       )}

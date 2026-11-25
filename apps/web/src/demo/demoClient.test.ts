@@ -53,6 +53,17 @@ async function resolved(command: Promise<unknown>): Promise<void> {
   await command;
 }
 
+async function answerOf<T>(command: Promise<T>): Promise<T> {
+  const answer = command.then(
+    (value) => ({ value }),
+    (error: unknown) => ({ error }),
+  );
+  await vi.advanceTimersByTimeAsync(WHOLE_SCRIPT_MS);
+  const settled = await answer;
+  if ('error' in settled) throw settled.error as Error;
+  return settled.value;
+}
+
 function openAttentionIds(heard: Listening): string[] {
   return Object.keys(heard.workspace().attention);
 }
@@ -499,6 +510,72 @@ describe('demo client', () => {
     const other = client.work('project-estoque');
     await resolved(other);
     expect(await other).toEqual({ available: false, snapshot: null });
+  });
+
+  it('a card of the shop opens with its hours, moves, and a column that asks for fields refuses', async () => {
+    const client = createDemoClient({ paceMs: PACE_MS });
+    const { rules } = await answerOf(client.boardRules(LOJA_PROJECT_ID));
+    expect(rules?.columns.at(-1)?.closed).toBe('final_status');
+    expect((await answerOf(client.workActions(LOJA_PROJECT_ID))).actions).not.toEqual([]);
+    expect(
+      (await answerOf(client.workItem(LOJA_PROJECT_ID, 'LOJA-31'))).card.children,
+    ).toHaveLength(2);
+    expect((await answerOf(client.workItemHours(LOJA_PROJECT_ID, 'LOJA-31'))).totalHours).toBe(
+      2.25,
+    );
+    expect((await answerOf(client.workItemHours(LOJA_PROJECT_ID, 'LOJA-32'))).entries).toEqual([]);
+    await expect(answerOf(client.workItem(LOJA_PROJECT_ID, 'NADA-1'))).rejects.toMatchObject({
+      status: 404,
+    });
+
+    const move = { from: 'ready to start', to: 'desenvolvimento' };
+    expect(await answerOf(client.checkCardMove(LOJA_PROJECT_ID, 'LOJA-32', move))).toMatchObject({
+      state: 'allowed',
+    });
+    expect(await answerOf(client.moveCard(LOJA_PROJECT_ID, 'LOJA-32', move))).toMatchObject({
+      state: 'moved',
+    });
+    expect((await answerOf(client.workItem(LOJA_PROJECT_ID, 'LOJA-32'))).card.status).toBe(
+      'desenvolvimento',
+    );
+    expect(
+      await answerOf(client.moveCard(LOJA_PROJECT_ID, 'LOJA-32', { ...move, to: 'revisão' })),
+    ).toMatchObject({ state: 'refused', needsFields: ['Notas de teste'] });
+  });
+
+  it('a card that is out of reach comes from the last collection, and the other project has no board', async () => {
+    const client = createDemoClient({ paceMs: PACE_MS });
+    expect(await answerOf(client.workItem(LOJA_PROJECT_ID, 'LOJA-19'))).toMatchObject({
+      fromTheBoard: false,
+    });
+    expect(await answerOf(client.boardRules('other'))).toEqual({ available: false, rules: null });
+    expect(await answerOf(client.workActions('other'))).toMatchObject({ declared: false });
+  });
+
+  it('the deliveries of the shop appear when measured, and the other project has none', async () => {
+    const client = createDemoClient({ paceMs: PACE_MS });
+    expect((await answerOf(client.deliveries(LOJA_PROJECT_ID))).snapshot).toBeNull();
+    const measured = await answerOf(client.measureDeliveries(LOJA_PROJECT_ID));
+    expect(measured.snapshot?.deliveries.length).toBeGreaterThan(2);
+    expect(await answerOf(client.deliveries(LOJA_PROJECT_ID))).toEqual(measured);
+    expect(await answerOf(client.deliveries('other'))).toMatchObject({ available: false });
+    expect(await answerOf(client.measureDeliveries('other'))).toMatchObject({ available: false });
+  });
+
+  it('a loop of the shop is paused, resumed and given another mode', async () => {
+    const client = createDemoClient({ paceMs: PACE_MS });
+    expect(
+      await answerOf(client.setLoopMode(LOJA_PROJECT_ID, 'epic-14', 'economic')),
+    ).toMatchObject({
+      mode: 'economic',
+      limits: { devTotal: 1 },
+    });
+    const { loops } = await answerOf(client.loops(LOJA_PROJECT_ID));
+    const paused = loops.find((loop) => loop.status === 'PAUSED');
+    const resumed = await answerOf(client.resumeLoop(LOJA_PROJECT_ID, paused?.scope ?? ''));
+    expect(resumed.status).toBe('RUNNING');
+    const asked = await answerOf(client.pauseLoop(LOJA_PROJECT_ID, 'epic-15', 'Qual alçada?'));
+    expect(asked).toMatchObject({ status: 'PAUSED', questions: [{ text: 'Qual alçada?' }] });
   });
 
   it('a project without the queue skill collects nothing', async () => {

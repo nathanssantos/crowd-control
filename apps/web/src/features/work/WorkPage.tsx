@@ -1,7 +1,9 @@
 import type { ProjectView } from '@crowd-control/core';
 import type { WorkItem, WorkResponse } from '@crowd-control/protocol';
 import {
+  Banner,
   Button,
+  DoneIcon,
   EmptyState,
   RefreshIcon,
   SegmentedRadio,
@@ -20,14 +22,24 @@ import { useNow } from '../../lib/useNow.ts';
 import { projectsInOrder } from '../../lib/workspaceViews.ts';
 import { messages } from '../../messages.ts';
 import { useApiClient, usePanelStore } from '../../panelContext.ts';
-import { useShellActions } from '../shell/shellActions.ts';
+import { useBriefNotice } from '../../lib/useBriefNotice.ts';
+import { ActionsProblem } from './ActionsProblem.tsx';
+import { useBoardRules, whatTheBoardAllows } from './boardRules.ts';
+import { Deliveries } from './Deliveries.tsx';
+import { MoveCardDialog } from './MoveCardDialog.tsx';
 import { OpenReviews } from './OpenReviews.tsx';
 import { SourceNotice } from './SourceNotice.tsx';
+import { useCardActions } from './workActions.ts';
 import { useWorkPresentation } from './useWorkPresentation.ts';
 import { WorkBoard, WorkTable } from './WorkItems.tsx';
 import { isWorkPresentation, type WorkPresentation, workQueryKey } from './workViews.ts';
 
 const SHORTEST_ELAPSED_MS = 1000;
+
+interface WantedMove {
+  item: WorkItem;
+  destination?: string;
+}
 
 interface ProjectWorkProps {
   project: ProjectView;
@@ -37,10 +49,13 @@ interface ProjectWorkProps {
 function ProjectWork({ project, presentation }: ProjectWorkProps) {
   const client = useApiClient();
   const queryClient = useQueryClient();
-  const { openRequestDialog } = useShellActions();
   const headingId = useId();
   const collecting = useRef(false);
   const [startedAt, setStartedAt] = useState<number | null>(null);
+  const [wanted, setWanted] = useState<WantedMove | null>(null);
+  const [moved, setMoved] = useState<{ key: string; status: string } | null>(null);
+  const movedNotice = useBriefNotice();
+  const cardActions = useCardActions(project.id);
   const last = useQuery({
     queryKey: workQueryKey(project.id),
     queryFn: () => client.work(project.id),
@@ -63,18 +78,14 @@ function ProjectWork({ project, presentation }: ProjectWorkProps) {
     collection.mutate();
   };
 
-  const ask = (item: WorkItem) => {
-    openRequestDialog({
-      projectId: project.id,
-      text: messages.work.requestText(item.key, item.title, item.url),
-    });
-  };
-
   const now = useNow() ?? last.dataUpdatedAt;
   const snapshot = last.data?.snapshot ?? null;
   const available = last.data?.available ?? true;
   const collected = snapshot === null ? null : formatRelativeTime(snapshot.collectedAt, now);
   const Items = presentation === 'board' ? WorkBoard : WorkTable;
+  const hasCards = snapshot?.sources.tasks.state === 'ok' && snapshot.items.length > 0;
+  const board = useBoardRules(project.id, available && hasCards);
+  const allowed = whatTheBoardAllows(board.rules);
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
@@ -136,10 +147,34 @@ function ProjectWork({ project, presentation }: ProjectWorkProps) {
       ) : (
         <>
           <SourceNotice name={messages.work.sources.tasks} source={snapshot.sources.tasks} />
+          <ActionsProblem problems={cardActions.problems} />
+          <span role="status" className="contents">
+            {movedNotice.shown && moved !== null ? (
+              <Banner tone="success" icon={<DoneIcon />}>
+                {messages.board.moved(moved.key, moved.status)}
+              </Banner>
+            ) : null}
+          </span>
+          {board.failed ? (
+            <FailureNotice summary={messages.board.rulesFailed} error={board.error} />
+          ) : null}
+          {allowed === null ? null : <p className="text-xs text-ink-muted">{allowed}</p>}
           {snapshot.sources.tasks.state !== 'ok' ? null : snapshot.items.length === 0 ? (
             <p className="text-dense text-ink-muted">{messages.work.noItems}</p>
           ) : (
-            <Items snapshot={snapshot} projectName={project.name} now={now} onAsk={ask} />
+            <div data-tour="work-items">
+              <Items
+                projectId={project.id}
+                projectName={project.name}
+                snapshot={snapshot}
+                rules={board.rules}
+                actions={cardActions.actions}
+                now={now}
+                onMove={(item, destination) => {
+                  setWanted(destination === undefined ? { item } : { item, destination });
+                }}
+              />
+            </div>
           )}
           <OpenReviews
             projectName={project.name}
@@ -147,6 +182,22 @@ function ProjectWork({ project, presentation }: ProjectWorkProps) {
             source={snapshot.sources.code}
           />
         </>
+      )}
+      {available && !last.isPending ? <Deliveries project={project} now={now} /> : null}
+      {wanted === null || board.rules === null ? null : (
+        <MoveCardDialog
+          projectId={project.id}
+          card={wanted.item}
+          rules={board.rules}
+          {...(wanted.destination === undefined ? {} : { destination: wanted.destination })}
+          onClose={() => {
+            setWanted(null);
+          }}
+          onMoved={(status) => {
+            setMoved({ key: wanted.item.key, status });
+            movedNotice.show();
+          }}
+        />
       )}
     </section>
   );

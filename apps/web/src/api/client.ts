@@ -6,9 +6,11 @@ import type {
   UpdateAccountBody,
   AdoptConversationBody,
   AdoptConversationResponse,
+  BoardRulesResponse,
   Conversation,
   CreateRequestBody,
   CreateRequestResponse,
+  DeliveriesResponse,
   DirectoryListing,
   EventEnvelope,
   LiveFrame,
@@ -16,6 +18,9 @@ import type {
   LoopItemState,
   LoopLedger,
   LoopsResponse,
+  MoveCardBody,
+  MoveCheck,
+  MoveOutcome,
   PermissionMode,
   Project,
   RegisterProjectBody,
@@ -24,6 +29,9 @@ import type {
   SettingsBody,
   SetupResponse,
   SkillEntry,
+  WorkActionsResponse,
+  WorkItemDetail,
+  WorkItemHours,
   WorkResponse,
   WorkspaceSettings,
 } from '@crowd-control/protocol';
@@ -65,9 +73,20 @@ export interface ApiClient {
     state: LoopItemState,
   ) => Promise<LoopLedger>;
   setLoopStatus: (projectId: string, scope: string, status: LoopClosing) => Promise<LoopLedger>;
+  pauseLoop: (projectId: string, scope: string, question: string) => Promise<LoopLedger>;
+  resumeLoop: (projectId: string, scope: string) => Promise<LoopLedger>;
+  setLoopMode: (projectId: string, scope: string, mode: string) => Promise<LoopLedger>;
   skills: (projectId: string) => Promise<SkillEntry[]>;
   work: (projectId: string) => Promise<WorkResponse>;
   refreshWork: (projectId: string) => Promise<WorkResponse>;
+  boardRules: (projectId: string) => Promise<BoardRulesResponse>;
+  workActions: (projectId: string) => Promise<WorkActionsResponse>;
+  workItem: (projectId: string, key: string) => Promise<WorkItemDetail>;
+  workItemHours: (projectId: string, key: string) => Promise<WorkItemHours>;
+  checkCardMove: (projectId: string, key: string, move: MoveCardBody) => Promise<MoveCheck>;
+  moveCard: (projectId: string, key: string, move: MoveCardBody) => Promise<MoveOutcome>;
+  deliveries: (projectId: string) => Promise<DeliveriesResponse>;
+  measureDeliveries: (projectId: string) => Promise<DeliveriesResponse>;
   checkSetup: (projectId: string) => Promise<SetupResponse>;
   checkPendings: (projectId: string) => Promise<Pending[]>;
   updateSettings: (body: SettingsBody) => Promise<WorkspaceSettings>;
