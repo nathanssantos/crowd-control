@@ -48,6 +48,14 @@ export interface SessionSummary {
   profile: SessionProfile | null;
   chosenModel: string | null;
   chosenEffort: EffortLevel | null;
+  estimate: RequestEstimate | null;
+}
+
+export interface RequestEstimate {
+  minutes: number;
+  note: string;
+  saidAt: string;
+  endsAt: string;
 }
 
 export interface EngineInForce {
@@ -97,6 +105,8 @@ export interface UsageLimit {
 }
 
 export const UNKNOWN_LIMIT = 'unknown';
+const MINUTE_MS = 1000 * 60; // 1 min
+const WORK_IS_OVER: ReadonlySet<SessionState> = new Set(['idle', 'stopped', 'failed']);
 export const LIMIT_REACHED = 'rejected';
 const LIMIT_HAS_ROOM = 'allowed';
 const WINDOW_WITHOUT_RESET_TIME_MS = 1000 * 60 * 60; // 1 h
@@ -223,6 +233,7 @@ function reduce(state: WorkspaceState, event: EventEnvelope): WorkspaceState {
         profile: null,
         chosenModel: null,
         chosenEffort: null,
+        estimate: null,
       };
       const project = state.projects[projectId];
       const projects =
@@ -241,7 +252,19 @@ function reduce(state: WorkspaceState, event: EventEnvelope): WorkspaceState {
         authentication: event.payload.authentication,
       });
     case 'session.state_changed':
-      return patchSession(state, event, { state: event.payload.state });
+      return patchSession(state, event, {
+        state: event.payload.state,
+        ...(WORK_IS_OVER.has(event.payload.state) ? { estimate: null } : {}),
+      });
+    case 'session.estimated':
+      return patchSession(state, event, {
+        estimate: {
+          minutes: event.payload.minutes,
+          note: event.payload.note,
+          saidAt: event.at,
+          endsAt: new Date(Date.parse(event.at) + event.payload.minutes * MINUTE_MS).toISOString(),
+        },
+      });
     case 'session.permission_mode_changed':
       return patchSession(state, event, { permissionMode: event.payload.mode });
     case 'session.engine_chosen':

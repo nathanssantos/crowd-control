@@ -72,6 +72,9 @@ turno que parou no limite e continuou em outra conta termina com `outcome: 'usag
 `limits`: `five_hour` é a sessão de 5 horas, `seven_day` a semana, e `model:<nome>` a janela de um modelo. O serviço
 lê a cada 5 minutos e em `POST /api/accounts/:accountId/check`.
 
+`session.estimated` é o que o agente disse que falta para o pedido acabar. `sessions[id].estimate` traz os minutos, a
+nota e a hora prevista. Ela some quando a sessão fica ociosa, parada ou com erro.
+
 `waiting.dismissed` guarda a assinatura do item no momento em que a pessoa o deu como resolvido. Se o item mudar
 (outra thread, outro texto), ele volta sozinho. Se sumir da fonte e voltar, também.
 

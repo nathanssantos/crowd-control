@@ -149,6 +149,11 @@ export const eventPayloadSchemas = {
     effort: z.string().nullable(),
     agentType: z.string().nullable().optional(),
   }),
+  'session.estimated': z.object({
+    ...sessionScoped,
+    minutes: z.number().positive(),
+    note: z.string(),
+  }),
   'loop.finished': z.object({
     ...sessionScoped,
     loop: finishedLoopSchema,

@@ -979,3 +979,46 @@ describe('what the person marks as handled in the waiting list', () => {
     expect(waitingSignature(workspaceAfter([project]), 'p1:nothing')).toBeNull();
   });
 });
+
+describe('how long the agent says its request will take', () => {
+  const started: DomainEvent = {
+    type: 'session.started',
+    payload: {
+      sessionId: 's1',
+      projectId: 'p1',
+      title: 'Shop',
+      main: true,
+      startedAt: FIXTURE_TIME,
+      claudeSessionId: null,
+      forkOnResume: false,
+    },
+  };
+
+  function estimated(minutes: number, note = ''): DomainEvent {
+    return { type: 'session.estimated', payload: { sessionId: 's1', minutes, note } };
+  }
+
+  function state(name: 'working' | 'waiting' | 'idle' | 'failed'): DomainEvent {
+    return { type: 'session.state_changed', payload: { sessionId: 's1', state: name } };
+  }
+
+  it('is kept with the time it should end, and the latest one wins', () => {
+    const session = workspaceAfter([
+      started,
+      state('working'),
+      estimated(20),
+      estimated(45, 'Gate.'),
+    ]).sessions.s1;
+    expect(session?.estimate).toMatchObject({ minutes: 45, note: 'Gate.' });
+    const { saidAt = '', endsAt = '' } = session?.estimate ?? {};
+    expect(Date.parse(endsAt) - Date.parse(saidAt)).toBe(45 * 60_000);
+  });
+
+  it('a question does not end it, the end of the work does', () => {
+    const estimateAfter = (event: DomainEvent) =>
+      workspaceAfter([started, estimated(20), event]).sessions.s1?.estimate ?? null;
+    expect(estimateAfter(state('waiting'))?.minutes).toBe(20);
+    expect(estimateAfter(state('idle'))).toBeNull();
+    expect(estimateAfter(state('failed'))).toBeNull();
+  });
+});
