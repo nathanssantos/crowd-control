@@ -1,5 +1,5 @@
 import type { FlowNode } from '@crowd-control/protocol';
-import type { ReactNode, Ref } from 'react';
+import { type ReactNode, type Ref, useId } from 'react';
 import { Tooltip } from '../components/Tooltip.tsx';
 import { cx } from '../cx.ts';
 import { FOCUS_RING } from '../focusRing.ts';
@@ -17,6 +17,7 @@ export interface FlowNodeCardProps {
   selected: boolean;
   childCount: number;
   identity?: ReactNode;
+  note?: ReactNode;
   cardRef?: Ref<HTMLButtonElement>;
   onSelect: () => void;
 }
@@ -28,9 +29,11 @@ export function FlowNodeCard({
   selected,
   childCount,
   identity,
+  note = null,
   cardRef,
   onSelect,
 }: FlowNodeCardProps) {
+  const noteId = useId();
   const assumed = node.certainty === 'assumed';
   const stateWord = words.states[node.state];
   const named = assumed ? `${label} (${words.assumed})` : label;
@@ -43,6 +46,7 @@ export function FlowNodeCard({
         type="button"
         {...{ [FLOW_NODE_ATTRIBUTE]: node.id }}
         aria-label={flowNodeName(label, node, words)}
+        {...(note === null ? {} : { 'aria-describedby': noteId })}
         aria-current={selected ? 'true' : undefined}
         onClick={onSelect}
         className={cx(
@@ -81,6 +85,11 @@ export function FlowNodeCard({
             <span className="shrink-0 text-ink-muted tabular-nums">{words.inside(childCount)}</span>
           ) : null}
         </span>
+        {note === null ? null : (
+          <span id={noteId} className="block min-w-0 pl-5.5 empty:hidden">
+            {note}
+          </span>
+        )}
       </button>
     </Tooltip>
   );

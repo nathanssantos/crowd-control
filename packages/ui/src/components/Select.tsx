@@ -1,8 +1,9 @@
 import { CheckIcon, ChooseIcon } from '../icons.ts';
 import { Select as RadixSelect } from 'radix-ui';
 import { useId } from 'react';
+import { CONTROL_HEIGHTS, type ControlSize, TOUCH_TARGET } from '../controlSize.ts';
 import { cx } from '../cx.ts';
-import { FOCUS_RING, TOUCH_TARGET } from '../focusRing.ts';
+import { FOCUS_RING } from '../focusRing.ts';
 
 export interface SelectOption {
   value: string;
@@ -10,11 +11,11 @@ export interface SelectOption {
   disabled?: boolean;
 }
 
-export type SelectSize = 'sm' | 'md';
+export type SelectSize = ControlSize;
 
 const SIZE_CLASSES: Record<SelectSize, string> = {
-  sm: 'min-h-8 px-2 text-dense',
-  md: 'min-h-9 px-3 text-sm',
+  sm: 'px-2 text-dense',
+  md: 'px-3 text-sm',
 };
 
 const LABEL_CLASSES: Record<SelectSize, string> = {
@@ -31,8 +32,7 @@ export interface SelectProps {
   placeholder?: string;
   disabled?: boolean;
   size?: SelectSize;
-  labelBeside?: boolean;
-  labelClassName?: string;
+  prefix?: string;
   className?: string;
 }
 
@@ -45,27 +45,13 @@ export function Select({
   placeholder,
   disabled = false,
   size = 'md',
-  labelBeside = false,
-  labelClassName,
+  prefix,
   className,
 }: SelectProps) {
   const triggerId = useId();
   return (
-    <div
-      className={cx(
-        'flex min-w-0',
-        labelBeside ? 'items-center gap-2' : 'flex-col gap-0.5',
-        className,
-      )}
-    >
-      <label
-        htmlFor={triggerId}
-        className={cx(
-          labelHidden ? 'sr-only' : LABEL_CLASSES[size],
-          labelBeside && 'shrink-0',
-          labelClassName,
-        )}
-      >
+    <div className={cx('flex min-w-0 flex-col gap-0.5', className)}>
+      <label htmlFor={triggerId} className={labelHidden ? 'sr-only' : LABEL_CLASSES[size]}>
         {label}
       </label>
       <RadixSelect.Root value={value} onValueChange={onValueChange} disabled={disabled}>
@@ -77,10 +63,16 @@ export function Select({
             'disabled:cursor-not-allowed disabled:opacity-60 data-placeholder:text-ink-muted',
             FOCUS_RING,
             TOUCH_TARGET,
+            CONTROL_HEIGHTS[size],
             SIZE_CLASSES[size],
           )}
         >
           <span className="min-w-0 truncate">
+            {prefix === undefined ? null : (
+              <span className="text-ink-muted">
+                {prefix} <span aria-hidden="true">·</span>{' '}
+              </span>
+            )}
             <RadixSelect.Value {...(placeholder === undefined ? {} : { placeholder })} />
           </span>
           <RadixSelect.Icon className="shrink-0 text-ink-muted">

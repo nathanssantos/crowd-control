@@ -84,12 +84,8 @@ export { FlowList, type FlowListProps } from './flow/FlowList.tsx';
 export { FlowStateChip, type FlowStateChipProps } from './flow/FlowStateChip.tsx';
 export { FlowSummaryLine, type FlowSummaryLineProps } from './flow/FlowSummaryLine.tsx';
 export { flowSummaryParts, type FlowWords } from './flow/flowWords.ts';
-export {
-  CLAMPED_TEXT_ATTRIBUTE,
-  FOCUS_RING,
-  MODAL_DIALOG_ATTRIBUTE,
-  TOUCH_TARGET,
-} from './focusRing.ts';
+export { type ControlSize, TOUCH_TARGET } from './controlSize.ts';
+export { CLAMPED_TEXT_ATTRIBUTE, FOCUS_RING, MODAL_DIALOG_ATTRIBUTE } from './focusRing.ts';
 export { TONE_RAIL_CLASSES, type Tone } from './tone.ts';
 export {
   ActionsIcon,
@@ -127,6 +123,7 @@ export {
   IdleIcon,
   InterruptIcon,
   JumpToEndIcon,
+  LoopFinishedIcon,
   LoopIcon,
   MenuIcon,
   MoreIcon,
