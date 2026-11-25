@@ -93,13 +93,17 @@ function piecesOf(command: string): Piece[] {
 
 const STARTS_A_STEP = new Set(['&&', '||', ';', '\n', '']);
 
-export function commandLabel(command: string): string | null {
+export function commandSteps(command: string): string[] {
   const pieces = piecesOf(withoutHeredocBodies(command));
-  const steps = pieces
+  return pieces
     .filter((_, index) => STARTS_A_STEP.has(index === 0 ? '' : (pieces[index - 1]?.endedBy ?? '')))
     .map((piece) => withoutAssignments(piece.text.trim().replace(/\s\d$/, '')).trim())
-    .filter((step) => step.length > 0 && !SETS_THE_SCENE.test(`${step} `));
-  const label = steps.at(-1)?.replace(/\s+/g, ' ');
+    .filter((step) => step.length > 0 && !SETS_THE_SCENE.test(`${step} `))
+    .map((step) => step.replace(/\s+/g, ' '));
+}
+
+export function commandLabel(command: string): string | null {
+  const label = commandSteps(command).at(-1);
   return label ? label.slice(0, COMMAND_KEY_LENGTH) : null;
 }
 
@@ -140,7 +144,7 @@ function runsOf(transcript: TranscriptState): Run[] {
       key: `command:${label}`,
       kind: 'command',
       label,
-      durationMs: elapsed(item.at, item.finishedAt),
+      durationMs: elapsed(item.ranSince ?? item.at, item.finishedAt),
       at: item.finishedAt,
     });
   }
