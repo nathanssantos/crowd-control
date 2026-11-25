@@ -187,6 +187,54 @@ describe('reading the loops of a project', () => {
     expect((await reader.setStatus(project, 'epic-9', 'paused')).status).toBe('PAUSED');
   });
 
+  it('a loop is paused with the question that waits, through the command of the skill', async () => {
+    const { project, options } = workspace();
+    installSkill(join(project, '.claude', 'skills'));
+    writeLedger(project, 'epic-9');
+    const file = join(project, '.claude', 'loops', 'epic-9.md');
+    writeFileSync(file, readFileSync(file, 'utf8').replace('status:  PAUSED', 'status:  RUNNING'));
+    const paused = await createLoopReader(options).pause(project, 'epic-9', 'Which tax rule?');
+    expect(paused.status).toBe('PAUSED');
+    expect(paused.questions[0]).toEqual({
+      text: 'Which tax rule?',
+      blocking: true,
+      askedAt: '2026-11-25T12:00:00Z',
+      answeredAt: null,
+    });
+  });
+
+  it('a paused loop is resumed, and its heartbeat starts again', async () => {
+    const { project, options } = workspace();
+    installSkill(join(project, '.claude', 'skills'));
+    writeLedger(project, 'epic-9');
+    const resumed = await createLoopReader(options).resume(project, 'epic-9');
+    expect(resumed).toMatchObject({ status: 'RUNNING', lastTick: '2026-11-25T12:00:00Z' });
+  });
+
+  it('a loop offers the modes of the skill, and changes to one of them', async () => {
+    const { project, options } = workspace();
+    installSkill(join(project, '.claude', 'skills'));
+    writeLedger(project, 'epic-9');
+    const reader = createLoopReader(options);
+    const before = await reader.read(project, 'epic-9');
+    expect(before.modes).toEqual([
+      { name: 'economic', limits: { devTotal: 1, devPerLane: 1, reviewers: 3 } },
+      { name: 'balanced', limits: { devTotal: 5, devPerLane: 1, reviewers: 5 } },
+      { name: 'performance', limits: { devTotal: null, devPerLane: null, reviewers: null } },
+    ]);
+    const changed = await reader.setMode(project, 'epic-9', 'economic');
+    expect(changed).toMatchObject({ mode: 'economic', limits: { devTotal: 1 } });
+  });
+
+  it('a mode the skill does not know is refused with what it said', async () => {
+    const { project, options } = workspace();
+    installSkill(join(project, '.claude', 'skills'));
+    writeLedger(project, 'epic-9');
+    await expect(createLoopReader(options).setMode(project, 'epic-9', 'turbo')).rejects.toThrow(
+      'modo desconhecido: turbo',
+    );
+  });
+
   it('a loop that is running right now is not changed from the panel', async () => {
     const { project, options } = workspace();
     installSkill(join(project, '.claude', 'skills'));
@@ -201,6 +249,13 @@ describe('reading the loops of a project', () => {
       LoopChangeRefused,
     );
     await expect(whileItBeats.setStatus(project, 'epic-9', 'done')).rejects.toBeInstanceOf(
+      LoopChangeRefused,
+    );
+    await expect(whileItBeats.pause(project, 'epic-9', 'Why?')).rejects.toBeInstanceOf(
+      LoopChangeRefused,
+    );
+    await expect(whileItBeats.resume(project, 'epic-9')).rejects.toBeInstanceOf(LoopChangeRefused);
+    await expect(whileItBeats.setMode(project, 'epic-9', 'economic')).rejects.toBeInstanceOf(
       LoopChangeRefused,
     );
     const longAfter = createLoopReader({ ...options, now: () => new Date('2026-11-25T11:02:00Z') });

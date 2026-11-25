@@ -115,19 +115,24 @@ def list_loops(ledger):
     return {"schemaVersion": SCHEMA_VERSION, "loops": loops, "unreadable": unreadable}
 
 
+def limits_of(ledger, mode):
+    limits = ledger.MODE_LIMITS[mode]
+    return {
+        "devTotal": limits["dev_total"],
+        "devPerLane": limits["dev_per_lane"],
+        "reviewers": limits["reviewers"],
+    }
+
+
 def show_loop(ledger, scope):
     text = ledger.read(scope)
     rows = ledger.items(text)
     mode = ledger.mode_of(text)
-    limits = ledger.MODE_LIMITS[mode]
     shown = header_of(ledger, scope, text)
     shown.update({
         "schemaVersion": SCHEMA_VERSION,
-        "limits": {
-            "devTotal": limits["dev_total"],
-            "devPerLane": limits["dev_per_lane"],
-            "reviewers": limits["reviewers"],
-        },
+        "limits": limits_of(ledger, mode),
+        "modes": [{"name": name, "limits": limits_of(ledger, name)} for name in ledger.MODE_LIMITS],
         "startedAt": none_if_empty(ledger.field(text, "started")),
         "endedAt": none_if_empty(ledger.field(text, "ended")),
         "items": [
@@ -159,11 +164,6 @@ def quietly(change, *arguments):
     return None
 
 
-def mark_item(ledger, scope, number, state):
-    refused = quietly(ledger.mark, scope, number, state)
-    return {"refused": refused} if refused else show_loop(ledger, scope)
-
-
 def set_status(ledger, scope, status):
     text = ledger.read(scope)
     text = ledger.set_field(text, "status", status)
@@ -173,15 +173,26 @@ def set_status(ledger, scope, status):
     return show_loop(ledger, scope)
 
 
+def run_by_the_skill(ledger, scope, change, *arguments):
+    refused = quietly(change, scope, *arguments)
+    return {"refused": refused} if refused else show_loop(ledger, scope)
+
+
 def main():
     skill_directory, action = sys.argv[1], sys.argv[2]
     ledger = load_ledger(skill_directory)
     if action == "list":
         result = list_loops(ledger)
     elif action == "mark":
-        result = mark_item(ledger, sys.argv[3], sys.argv[4], sys.argv[5])
+        result = run_by_the_skill(ledger, sys.argv[3], ledger.mark, sys.argv[4], sys.argv[5])
     elif action == "status":
         result = set_status(ledger, sys.argv[3], sys.argv[4])
+    elif action == "pause":
+        result = run_by_the_skill(ledger, sys.argv[3], ledger.pause, sys.argv[4])
+    elif action == "resume":
+        result = run_by_the_skill(ledger, sys.argv[3], ledger.resume)
+    elif action == "mode":
+        result = run_by_the_skill(ledger, sys.argv[3], ledger.set_mode, sys.argv[4])
     else:
         result = show_loop(ledger, sys.argv[3])
     json.dump(result, sys.stdout, ensure_ascii=False)
