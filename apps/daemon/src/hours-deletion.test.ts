@@ -222,6 +222,38 @@ describe('deleting an entry', () => {
     expect(answer.status).toBe(404);
   });
 
+  it('a failure before the delete comes back with the skill saying nothing was deleted', async () => {
+    const service = await startPlanningService();
+    service.project.mark('hours-fails-before-delete');
+    const answer = await service.request(
+      'POST',
+      entryPath(service, FORM_LAYOUT.id, 'delete-preview'),
+      ON_THE_CARD,
+    );
+    expect(answer).toEqual({
+      status: 400,
+      body: {
+        error: 'refused',
+        message: 'GET /team/1/time_entries?task_id=SHOP-3 → 503: nada foi apagado',
+      },
+    });
+    expect(deletedIds(service)).toEqual([]);
+  });
+
+  it('a failure after the delete comes back with the skill asking to check the tracker', async () => {
+    const service = await startPlanningService();
+    const { previewId } = await previewDeletion(service);
+    service.project.mark('hours-fails-after-delete');
+    const answer = await deleteEntry(service, FORM_LAYOUT.id, previewId);
+    expect(answer.status).toBe(400);
+    expect((answer.body as { message: string }).message).toMatch(
+      /: o lançamento pode já ter sido apagado: confira no controle de horas antes de tentar de novo$/,
+    );
+    expect(deletedIds(service)).toEqual(['1']);
+    const again = await deleteEntry(service, FORM_LAYOUT.id, previewId);
+    expect(again.status).toBe(400);
+  });
+
   it('an entry still on the card after the delete is not confirmed', async () => {
     const service = await startPlanningService();
     service.project.mark('hours-keeps-deleted');
