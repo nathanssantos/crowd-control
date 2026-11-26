@@ -206,7 +206,8 @@ describe('deleting an entry', () => {
       status: 400,
       body: {
         error: 'refused',
-        message: 'o lançamento 999 não está no card SHOP-3: nada foi apagado',
+        message:
+          'o lançamento 999 não está entre os seus lançamentos do card SHOP-3: nada foi apagado',
       },
     });
   });

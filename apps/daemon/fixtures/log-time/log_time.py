@@ -67,7 +67,7 @@ def entries(card):
 def delete(card, entry, dry_run):
     found = next((row for row in entries(card) if row["id"] == entry), None)
     if found is None:
-        exit_with({"error": f"o lançamento {entry} não está no card {card}: nada foi apagado"}, 1)
+        exit_with({"error": f"o lançamento {entry} não está entre os seus lançamentos do card {card}: nada foi apagado"}, 1)
     if dry_run:
         exit_with({"dry_run": True, "card": card, "entry": found})
     if not os.path.exists(KEEPS_DELETED):

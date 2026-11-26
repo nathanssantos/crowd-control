@@ -63,7 +63,7 @@ export function createDemoPlanning(dependencies: DemoPlanningDependencies): Plan
       throw new ApiError(
         BAD_REQUEST,
         'refused',
-        `o lançamento ${entryId} não está no card ${hoursCard}: nada foi apagado`,
+        `o lançamento ${entryId} não está entre os seus lançamentos do card ${hoursCard}: nada foi apagado`,
       );
     }
     return entry;

@@ -600,14 +600,18 @@ describe('deleting an entry from the hours of a card', () => {
     const { user } = renderDeletion({
       deleteHoursEntry: () =>
         Promise.reject(
-          new ApiError(400, 'refused', 'o lançamento 1 não está no card SHOP-3: nada foi apagado'),
+          new ApiError(
+            400,
+            'refused',
+            'o lançamento 1 não está entre os seus lançamentos do card SHOP-3: nada foi apagado',
+          ),
         ),
     });
     const dialog = await openTheConfirmation(user);
     await user.click(within(dialog).getByRole('button', { name: 'Apagar' }));
     const row = screen.getByRole('button', { name: DELETE_FORM_LAYOUT }).closest('li');
     expect(await within(row as HTMLElement).findByRole('alert')).toHaveTextContent(
-      'o lançamento 1 não está no card SHOP-3: nada foi apagado',
+      'o lançamento 1 não está entre os seus lançamentos do card SHOP-3: nada foi apagado',
     );
     expect(screen.getByText('2,25 h no total')).toBeVisible();
   });

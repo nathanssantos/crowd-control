@@ -72,7 +72,8 @@ Cada lançamento se apaga sozinho, pelo id dele. O botão "Apagar" aparece em ca
 em "Já lançado neste card", na janela de lançar horas.
 
 1. **Conferir.** O clique roda o script da skill com `delete --dry-run`. Nada é apagado nesse passo. O script lê os
-   lançamentos do card e recusa um lançamento que não está nele.
+   lançamentos do card e recusa um lançamento que não está entre os da pessoa nesse card. O controle de horas lista
+   só os lançamentos do dono da chave, então o de um colega no mesmo card também é recusado.
 2. **Confirmar.** Uma janela diz a data, as horas e a descrição, como a skill leu. Ela avisa que o lançamento não volta
    e que a exclusão fica registrada no card, no nome da pessoa. O foco começa em "Cancelar". O segundo clique de um
    duplo clique em "Apagar" não conta.
@@ -81,7 +82,7 @@ em "Já lançado neste card", na janela de lançar horas.
 
 - Uma recusa aparece na linha do lançamento, com as palavras da skill.
 - Se a skill ainda acha o lançamento depois de apagar, a linha pede para conferir no controle de horas antes de tentar
-  de novo.
+  de novo. Um erro depois do pedido de apagar também aparece na linha, com as palavras da skill, que pedem o mesmo.
 - Uma skill de horas sem o comando `delete` não oferece o botão. Pedido direto ao serviço recebe "a skill de horas
   deste projeto ainda não sabe apagar".
 - Cada exclusão fica no evento `hours.deleted`, sem a chave do controle de horas.
