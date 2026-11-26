@@ -11,6 +11,10 @@ LEAKS = os.path.join(".claude", "hours-leaks")
 DELETED = os.path.join(".claude", "hours-deleted.json")
 WITHOUT_DELETE = os.path.join(".claude", "hours-without-delete")
 KEEPS_DELETED = os.path.join(".claude", "hours-keeps-deleted")
+FAILS_BEFORE_DELETE = os.path.join(".claude", "hours-fails-before-delete")
+FAILS_AFTER_DELETE = os.path.join(".claude", "hours-fails-after-delete")
+NOTHING_DELETED = "nada foi apagado"
+MAY_BE_DELETED = "o lançamento pode já ter sido apagado: confira no controle de horas antes de tentar de novo"
 SECRET_FILE = ".env.fixture"
 SECRET_KEY = "HOURS_TOKEN"
 
@@ -64,16 +68,24 @@ def entries(card):
     return [row for row in rows if row["id"] not in gone]
 
 
+def listing_failed(card, outcome):
+    exit_with({"error": f"GET /team/1/time_entries?task_id={card} → 503: {outcome}"}, 1)
+
+
 def delete(card, entry, dry_run):
+    if os.path.exists(FAILS_BEFORE_DELETE):
+        listing_failed(card, NOTHING_DELETED)
     found = next((row for row in entries(card) if row["id"] == entry), None)
     if found is None:
-        exit_with({"error": f"o lançamento {entry} não está entre os seus lançamentos do card {card}: nada foi apagado"}, 1)
+        exit_with({"error": f"o lançamento {entry} não está entre os seus lançamentos do card {card}: {NOTHING_DELETED}"}, 1)
     if dry_run:
         exit_with({"dry_run": True, "card": card, "entry": found})
     if not os.path.exists(KEEPS_DELETED):
         earlier = read_list(DELETED)
         with open(DELETED, "w", encoding="utf-8") as file:
             json.dump(earlier + [entry], file)
+    if os.path.exists(FAILS_AFTER_DELETE):
+        listing_failed(card, MAY_BE_DELETED)
     gone = all(row["id"] != entry for row in entries(card))
     exit_with({"deleted": gone, "entry": found}, 0 if gone else 1)
 
