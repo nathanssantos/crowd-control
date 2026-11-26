@@ -7,10 +7,12 @@ export type {
   ImageInput,
   OutgoingMessage,
   PermissionRequest,
+  ReadOnlyToolset,
   RuntimeAccount,
   RuntimeSession,
   RuntimeUsage,
   RuntimeUsageWindow,
   SessionHandlers,
   StartSessionOptions,
+  ToolAboutToRun,
 } from './runtime.ts';

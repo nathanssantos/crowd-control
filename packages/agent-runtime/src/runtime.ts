@@ -37,12 +37,25 @@ export interface PermissionRequest {
   startsOnDecline: boolean;
 }
 
+export interface ToolAboutToRun {
+  toolUseId: string;
+  toolName: string;
+  agentId: string | null;
+  input: Record<string, unknown>;
+}
+
 export interface SessionHandlers {
   onEvent(event: DomainEvent): void;
   onLive(frame: LiveFrame): void;
   onPermissionRequest(request: PermissionRequest): Promise<AttentionResolution>;
   onPermissionAborted(requestId: string): void;
+  onToolAboutToRun?(call: ToolAboutToRun, signal: AbortSignal): Promise<string | null>;
   onClosed(): void;
+}
+
+export interface ReadOnlyToolset {
+  kind: 'read_only';
+  roots: string[];
 }
 
 export interface StartSessionOptions {
@@ -58,6 +71,7 @@ export interface StartSessionOptions {
   configDirectory: string | null;
   costSoFarUsd: number;
   handlers: SessionHandlers;
+  toolset?: ReadOnlyToolset;
 }
 
 export interface RuntimeSession {
@@ -104,5 +118,6 @@ export interface AgentRuntime {
   startSession(options: StartSessionOptions): RuntimeSession;
   inspectAccount(configDirectory: string | null): Promise<AccountInspection>;
   listConversations(directory: string): Promise<ConversationInfo[]>;
+  conversationTitle(directory: string, claudeSessionId: string): Promise<string | null>;
   readHistory(request: HistoryRequest): Promise<DomainEvent[]>;
 }

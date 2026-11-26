@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import {
   denyRuleSchema,
   MAX_DENY_RULES,
+  heavyCommandsSchema,
+  type HeavyWorkResponse,
   MAX_WORK_ACTIONS,
   NO_PERMISSION_POLICY,
   permissionModeSchema,
@@ -128,4 +130,15 @@ export function readPermissionPolicy(projectPath: string): PermissionPolicy {
     deny: [...new Set(deny)],
     problems: found,
   };
+}
+
+export function readHeavyWork(projectPath: string): HeavyWorkResponse {
+  const { config, problems } = readProjectConfig(projectPath);
+  const [unreadable] = problems;
+  if (unreadable) return { commands: [], problem: unreadable.detail };
+  if (config.heavyWork === undefined) return { commands: [], problem: null };
+  const declared = heavyCommandsSchema.safeParse(config.heavyWork);
+  return declared.success
+    ? { commands: declared.data, problem: null }
+    : { commands: [], problem: z.prettifyError(declared.error) };
 }

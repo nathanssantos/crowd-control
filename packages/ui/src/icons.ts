@@ -5,12 +5,16 @@ import {
   ArrowsClockwiseIcon as ArrowsClockwiseGlyph,
   ArrowsInSimpleIcon as ArrowsInSimpleGlyph,
   ArrowsLeftRightIcon as ArrowsLeftRightGlyph,
+  BarbellIcon as BarbellGlyph,
   BellIcon as BellGlyph,
   BellRingingIcon as BellRingingGlyph,
   BellSlashIcon as BellSlashGlyph,
   BrainIcon as BrainGlyph,
   BroadcastIcon as BroadcastGlyph,
+  CalendarDotsIcon as CalendarDotsGlyph,
+  CaretDownIcon as CaretDownGlyph,
   CaretRightIcon as CaretRightGlyph,
+  CaretUpIcon as CaretUpGlyph,
   CaretUpDownIcon as CaretUpDownGlyph,
   ChatCircleDotsIcon as ChatCircleDotsGlyph,
   ChatsCircleIcon as ChatsCircleGlyph,
@@ -23,7 +27,10 @@ import {
   ClockIcon as ClockGlyph,
   ClockCounterClockwiseIcon as ClockCounterClockwiseGlyph,
   CloudSlashIcon as CloudSlashGlyph,
+  CompassIcon as CompassGlyph,
+  CopySimpleIcon as CopySimpleGlyph,
   CpuIcon as CpuGlyph,
+  DesktopTowerIcon as DesktopTowerGlyph,
   DotsThreeIcon as DotsThreeGlyph,
   FilePlusIcon as FilePlusGlyph,
   FileTextIcon as FileTextGlyph,
@@ -34,6 +41,7 @@ import {
   GaugeIcon as GaugeGlyph,
   GearSixIcon as GearSixGlyph,
   GitBranchIcon as GitBranchGlyph,
+  GitForkIcon as GitForkGlyph,
   GitPullRequestIcon as GitPullRequestGlyph,
   GlobeIcon as GlobeGlyph,
   HandPalmIcon as HandPalmGlyph,
@@ -52,6 +60,7 @@ import {
   PaperPlaneRightIcon as PaperPlaneRightGlyph,
   PaperclipIcon as PaperclipGlyph,
   PencilSimpleLineIcon as PencilSimpleLineGlyph,
+  PlayIcon as PlayGlyph,
   PlugsIcon as PlugsGlyph,
   PlusIcon as PlusGlyph,
   ProhibitIcon as ProhibitGlyph,
@@ -67,6 +76,7 @@ import {
   StopIcon as StopGlyph,
   StopCircleIcon as StopCircleGlyph,
   SunIcon as SunGlyph,
+  TerminalIcon as TerminalGlyph,
   TerminalWindowIcon as TerminalWindowGlyph,
   TimerIcon as TimerGlyph,
   TrashIcon as TrashGlyph,
@@ -455,10 +465,50 @@ export function CheckStepIcon(props: IconProps) {
   return createElement(Drawn, { glyph: ChecksGlyph, ...props });
 }
 
+export function TerminalIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: TerminalGlyph, ...props });
+}
+
+export function WorktreeIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: GitForkGlyph, ...props });
+}
+
+export function MachineIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: DesktopTowerGlyph, ...props });
+}
+
+export function HeavyWorkIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: BarbellGlyph, ...props });
+}
+
+export function ResumeIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: PlayGlyph, ...props });
+}
+
 export function MoveIcon(props: IconProps) {
   return createElement(Drawn, { glyph: ArrowsLeftRightGlyph, ...props });
 }
 
 export function TimeIcon(props: IconProps) {
   return createElement(Drawn, { glyph: TimerGlyph, ...props });
+}
+
+export function PlanIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: CalendarDotsGlyph, ...props });
+}
+
+export function CopyIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: CopySimpleGlyph, ...props });
+}
+
+export function EarlierIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: CaretUpGlyph, ...props });
+}
+
+export function LaterIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: CaretDownGlyph, ...props });
+}
+
+export function DestinationIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: CompassGlyph, ...props });
 }

@@ -287,6 +287,22 @@ registro de loop real. **Falta** a prova no board de verdade, com um card de tes
 
 ## Fase 3 — Setup pela tela
 
+**Situação em 25/11/2026:** construída e provada com o motor simulado, menos o cofre, a primeira rodada em Windows e
+a prova numa conta limpa.
+
+| O que entrou | Prova |
+|---|---|
+| Terminal embutido, só para o que o painel propõe, com auditoria ([ADR-0024](decisions/adr-0024-terminal-embutido.md)) | Testes do serviço com um terminal de verdade e comandos de mentira; ponta a ponta com o teclado, o F6, o fechar da aba e o WebSocket vindo de outro site |
+| Assistente da máquina: Claude Code e contas, pasta dos projetos, avisos, Python das skills | Testes da tela e ponta a ponta, com o login de uma conta pelo terminal |
+| Assistente do projeto: ferramentas, chaves, identidade, notas, prova | Testes da tela e ponta a ponta. A ponte leu o projeto de referência, só de leitura: nomes das chaves, identidade e fontes, sem valor |
+| Chave digitada na tela gravada só no arquivo do projeto ([ADR-0025](decisions/adr-0025-segredo-e-escritas-do-setup.md)) | Busca do valor no banco, nos dados, nas respostas, nos quadros, na saída e no console; ponta a ponta com a busca nos arquivos e no navegador |
+| Tela de conexões, com o conserto de cada fonte | Testes do serviço e ponta a ponta |
+| Casca Electron, com bandeja, serviço à parte e `.dmg` local ([ADR-0026](decisions/adr-0026-casca-electron.md)) | `pnpm --filter @crowd-control/desktop proof`: 14 de 14 em desenvolvimento e no aplicativo empacotado |
+
+Falta: o cofre de segredos dos conectores (vai com o conector-kit), a primeira rodada em Windows, a prova numa conta
+de usuário limpa e o teste com uma pessoa do escritório. No repositório das skills, a versão nas saídas JSON e a
+tabela inteira do diagnóstico seguem pedidas.
+
 **Entrega**
 
 - Assistente da máquina: Claude Code, projetos, conexões, notificações.
@@ -328,6 +344,36 @@ registro de loop real. **Falta** a prova no board de verdade, com um card de tes
 - Cinco sessões em três projetos, ao mesmo tempo, com a árvore certa em cada uma.
 - Dois projetos pedem o portão pesado ao mesmo tempo. Um roda, o outro espera na fila e roda em seguida.
 
+**Situação em 25/11/2026** ([ADR-0022](decisions/adr-0022-observacao-por-hooks-de-comando.md) e
+[ADR-0023](decisions/adr-0023-orcamento-da-maquina-e-fila-de-trabalho-pesado.md)):
+
+| Entrega | Situação |
+|---|---|
+| Instalação dos hooks de observação | Pronta. A tela mostra o arquivo, o texto exato, o segredo e a cópia; grava só no clique, junta com os hooks da pessoa e desfaz |
+| Sessões do terminal na árvore, só para leitura | Prontas: estado, título, projeto, última atividade, a conversa e a pergunta em "Precisa de você" como "responda no terminal" |
+| Visão de todos os projetos | Pronta no início: o que roda, espera, falhou, parou e está na fila, os agentes e o custo da semana |
+| Orçamento da máquina | Pronto: o teto de agentes, a fila de pedidos que anda sozinha e sobrevive a um reinício |
+| Fila de trabalho pesado | Pronta para as sessões do painel, com os recursos que cada projeto declara |
+| Worktrees por tarefa | Prontas: a lista com branch, idade e estado, abrir sessão numa delas e limpar pela skill de fila, com confirmação |
+| Recuperação depois de o serviço cair | Pronta: a sessão aparece parada com "Retomar", e a conversa continua |
+| Notificação no navegador | Não feita. O aviso do sistema (ADR-0015) já toca para a sessão do terminal que espera |
+| Assumir e bifurcar uma sessão do terminal | Não feito. O histórico de conversas já continua ou copia uma conversa fechada no terminal |
+| Espera longa pelo caminho de adiar | Não feita |
+| Pedido com o agente ocupado: mandar agora, fila ou paralelo numa worktree | Em parte: a sessão nova e a sessão numa worktree existem; a escolha no pedido, não |
+| Aviso de colisão de uma sessão do terminal com um trabalho pesado | Não feito |
+
+**Prova feita em 25/11/2026**
+
+| O que se provou | Resultado |
+|---|---|
+| Uma sessão aberta no terminal aparece no painel e a pergunta dela chega à caixa de atenção | Sim, com o `claude` 2.1.332 numa pasta pessoal temporária e uma API simulada: o pedido de permissão apareceu com o comando exato, saiu depois da resposta, a pergunta apareceu com as opções e a sessão sumiu ao sair. Nenhum login e nenhum token |
+| Desfazer devolve o `settings.json` como estava | Sim, byte a byte |
+| As sessões do painel não se veem como sessões do terminal | Sim: com os hooks instalados, uma sessão do painel no motor real não mandou nenhum aviso |
+| Um comando pesado fica seguro mais de um minuto e roda depois | Sim, no motor real: 75 s seguro, depois a permissão e o comando |
+| Derrubar o serviço no meio de uma sessão e subir de novo | Sim, com `kill -9` no serviço: a sessão voltou parada, o pedido cancelado, e "Retomar" continuou a mesma conversa |
+| Dois projetos pedem o portão ao mesmo tempo | Sim no teste de ponta a ponta, com o motor simulado: um roda, o outro espera e roda em seguida |
+| Cinco sessões em três projetos | Não provado ainda |
+
 ## Fase 5 — Fontes nativas e planejamento
 
 **Entrega**
@@ -349,11 +395,37 @@ registro de loop real. **Falta** a prova no board de verdade, com um card de tes
 **Antes de começar:** o aplicativo no diretório da organização precisa estar registrado e liberado
 (`docs/conectores.md`).
 
+**Situação em 25/11/2026** (o uso está em [`planejamento.md`](planejamento.md), a decisão na
+[ADR-0027](decisions/adr-0027-fontes-pelo-kit-plano-horas-e-triagem.md)):
+
+| Item | Situação |
+|---|---|
+| `connector-kit` e as regras que todo conector passa | Pronto. A ponte das skills é o primeiro conector e passa as doze regras |
+| Conector do Microsoft Teams | Fora. O aplicativo não está registrado no diretório da organização |
+| Conectores nativos de board ou de código | Nenhum ainda |
+| Tela de planejamento: dias, ordem e estimativa | Pronto. A estimativa junta o número da pessoa e o tempo medido |
+| Resumo para reunião | Pronto, do registro de eventos e das pendências, com botão de copiar |
+| Lançamento de horas por formulário | Pronto, pelo `log_time.py` da skill, com conferência e confirmação |
+| "Descobrir o destino" | Pronto, numa sessão do Claude Code só de leitura |
+| Passo do conector no assistente de conexões | Falta. O manifesto ainda não tem esquema de configuração |
+
+**Provado em 25/11/2026:**
+
+- O plano sobrevive a uma leitura que muda o status dos itens: teste do núcleo.
+- Um conector novo aparece no planejamento, com os itens e o estado das fontes, sem mudar tela: teste do serviço, com
+  um conector de exemplo.
+- A triagem, no motor real (`pnpm proof:engine triage`), sugeriu o projeto certo entre dois, com o motivo, e não
+  escreveu o arquivo que o pedido mandava escrever. Custou US$ 0,05 e levou 20 s.
+- O lançamento de horas passou, de ponta a ponta, contra o script de exemplo. Contra o script real da skill, rodou só
+  até a recusa por falta de chave, sem rede: a ponte carrega o script e a configuração dele e devolve a recusa com as
+  palavras dele. **Falta** a prova num controle de horas de verdade, com um card de teste e o sim da pessoa.
+
 ## Fase 6 — Pronto para o escritório
 
 **Entrega**
 
-- Aplicativo assinado, para instalar sem aviso de segurança, e atualização automática sem perder dados.
+- Aplicativo sem assinatura da Apple (decisão de 25/11/2026): o guia de entrada mostra como liberar a abertura, e a
+  atualização é instalar a imagem nova por cima, sem perder dados. O serviço sai do modo de rodar como Node.
 - Modo guiado, para quem não programa: fluxos com formulário no lugar da conversa, e resumo em linguagem comum do que
   o agente fez.
 - Assistente de projeto novo, gerado do esquema do adaptador.
@@ -389,7 +461,7 @@ Estas decisões são suas, ou do escritório. Nenhuma trava a fase 0.
 | 3 | Onde o repositório mora quando outros devs entrarem | A fase 6 | Manter na conta pessoal até o piloto. Mover para a organização do escritório quando houver mais de um mantenedor |
 | 4 | Se haverá um servidor de time | Nada, por enquanto | Não construir até alguém pedir uma visão compartilhada |
 | 5 | Licença do código | A fase 6 | Decidir junto com o item 3 |
-| 6 | Quando entra a casca Electron | A fase 3 | Na fase 3, junto do assistente de setup. A assinatura do aplicativo fica para a fase 6, quando outros devs forem instalar |
+| 6 | Quando entra a casca Electron | A fase 3 | Decidido: entrou na fase 3. O aplicativo não terá assinatura da Apple |
 
 ## Riscos
 

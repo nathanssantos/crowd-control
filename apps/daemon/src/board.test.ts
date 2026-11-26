@@ -355,16 +355,27 @@ describe('reading a card', () => {
 });
 
 describe('the hours of a card', () => {
-  it('come from the time tracking skill, with their total', async () => {
+  it('come from the time tracking skill, with their total and the id of each entry', async () => {
     const project = await collectedProject();
     expect(await createBoard(project.boardOptions).hours(project.path, 'SHOP-3')).toEqual({
       available: true,
       card: 'SHOP-3',
       entries: [
-        { at: '2026-11-24T09:00', hours: 1.5, description: 'Form layout' },
-        { at: '2026-11-24T14:00', hours: 0.75, description: 'Validation' },
+        { id: '1', at: '2026-11-24T09:00', hours: 1.5, description: 'Form layout' },
+        { id: '2', at: '2026-11-24T14:00', hours: 0.75, description: 'Validation' },
       ],
       totalHours: 2.25,
+      canDelete: true,
+    });
+  });
+
+  it('a time tracking skill that cannot delete yet offers no deletion', async () => {
+    const project = await collectedProject();
+    project.mark('hours-without-delete');
+    expect(await createBoard(project.boardOptions).hours(project.path, 'SHOP-3')).toMatchObject({
+      available: true,
+      totalHours: 2.25,
+      canDelete: false,
     });
   });
 
@@ -376,6 +387,7 @@ describe('the hours of a card', () => {
       card: null,
       entries: [],
       totalHours: 0,
+      canDelete: false,
     });
     const registry = join(project.path, '.claude', 'deliveries.json');
     writeFileSync(

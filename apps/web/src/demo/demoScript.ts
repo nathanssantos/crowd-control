@@ -30,7 +30,7 @@ export const LOJA_SESSION_ID = 'session-loja-main';
 export const SCREENSHOT_ATTACHMENT_ID = 'attachment-print-revisao';
 
 export const LOJA_PROJECT_ID = 'project-loja';
-const ESTOQUE_PROJECT_ID = 'project-estoque';
+export const ESTOQUE_PROJECT_ID = 'project-estoque';
 const ESTOQUE_SESSION_ID = 'session-estoque-main';
 const VITRINE_SESSION_ID = 'session-loja-vitrine';
 const LOJA_REQUEST_ID = 'request-loja-revisao';

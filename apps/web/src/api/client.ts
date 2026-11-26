@@ -6,10 +6,12 @@ import type {
   UpdateAccountBody,
   AdoptConversationBody,
   AdoptConversationResponse,
-  BoardRulesResponse,
+  ConnectionsResponse,
   Conversation,
   CreateRequestBody,
   CreateRequestResponse,
+  DecideSetupNoteBody,
+  BoardRulesResponse,
   DeliveriesResponse,
   DirectoryListing,
   EventEnvelope,
@@ -18,6 +20,8 @@ import type {
   LoopItemState,
   LoopLedger,
   LoopsResponse,
+  MachineCheck,
+  OpenedTerminal,
   MoveCardBody,
   MoveCheck,
   MoveOutcome,
@@ -25,10 +29,17 @@ import type {
   Project,
   RegisterProjectBody,
   ResolveAttentionBody,
+  SaveSetupIdentityBody,
+  SaveSetupKeyBody,
   ServerInfo,
   SettingsBody,
+  SetupDetailsResponse,
   SetupResponse,
   SkillEntry,
+  TerminalOpening,
+  TerminalPurpose,
+  TerminalServerMessage,
+  TerminalSize,
   WorkActionsResponse,
   PermissionPolicy,
   AdapterPreview,
@@ -41,6 +52,8 @@ import type {
   WorkResponse,
   WorkspaceSettings,
 } from '@crowd-control/protocol';
+import type { FleetClient } from './fleetClient.ts';
+import type { PlanningApi } from './planningClient.ts';
 
 export interface EventStreamHandlers {
   onOpen: () => void;
@@ -53,7 +66,19 @@ export interface EventStream {
   close: () => void;
 }
 
-export interface ApiClient {
+export interface TerminalHandlers {
+  onMessage: (message: TerminalServerMessage) => void;
+  onClose: () => void;
+}
+
+export interface TerminalConnection {
+  input: (data: string) => void;
+  resize: (size: TerminalSize) => void;
+  close: () => void;
+}
+
+export interface ApiClient extends PlanningApi {
+  fleet: FleetClient;
   info: () => Promise<ServerInfo>;
   workspace: () => Promise<WorkspaceState>;
   sessionEvents: (sessionId: string) => Promise<EventEnvelope[]>;
@@ -99,6 +124,22 @@ export interface ApiClient {
   deliveries: (projectId: string) => Promise<DeliveriesResponse>;
   measureDeliveries: (projectId: string) => Promise<DeliveriesResponse>;
   checkSetup: (projectId: string) => Promise<SetupResponse>;
+  setupDetails: (projectId: string) => Promise<SetupDetailsResponse>;
+  saveSetupKey: (projectId: string, name: string, body: SaveSetupKeyBody) => Promise<void>;
+  saveSetupIdentity: (projectId: string, body: SaveSetupIdentityBody) => Promise<void>;
+  decideSetupNote: (projectId: string, body: DecideSetupNoteBody) => Promise<void>;
+  connections: (projectId: string) => Promise<ConnectionsResponse>;
+  checkConnections: (projectId: string) => Promise<ConnectionsResponse>;
+  checkMachine: () => Promise<MachineCheck>;
+  choosePython: (path: string) => Promise<WorkspaceSettings>;
+  chooseProjectsFolder: (path: string) => Promise<WorkspaceSettings>;
+  openTerminal: (purpose: TerminalPurpose) => Promise<OpenedTerminal>;
+  terminalOpenings: () => Promise<TerminalOpening[]>;
+  connectTerminal: (
+    terminalId: string,
+    size: TerminalSize,
+    handlers: TerminalHandlers,
+  ) => TerminalConnection;
   checkPendings: (projectId: string) => Promise<Pending[]>;
   dismissWaiting: (key: string) => Promise<void>;
   restoreWaiting: (key: string) => Promise<void>;

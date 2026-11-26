@@ -158,10 +158,11 @@ describe('environment of a session', () => {
     });
   });
 
-  it('identifies the panel and asks for session state events', () => {
+  it('identifies the panel, asks for session state events and tells the hooks of the terminal to stay quiet', () => {
     expect(environmentForSession({})).toEqual({
       CLAUDE_AGENT_SDK_CLIENT_APP: CLIENT_APP,
       CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1',
+      CROWD_CONTROL_MANAGED: '1',
     });
   });
 });

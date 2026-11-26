@@ -4,6 +4,7 @@ import type {
   BoardRules,
   CardReference,
   DeliveriesSnapshot,
+  EventEnvelope,
   LoopClosing,
   LoopItem,
   LoopItemState,
@@ -426,11 +427,14 @@ export function demoSetup(now: number): SetupResponse {
     available: true,
     report: {
       checkedAt: new Date(now).toISOString(),
-      missingRequired: ['java 21'],
+      missingRequired: ['gh', 'java 21'],
       missingOptional: ['docker'],
       missingKeys: ['BOARD_API_TOKEN'],
       presentKeys: ['GITHUB_TOKEN', 'DEV_USER_ADMIN'],
+      commands: { gh: 'gh auth login' },
+      codeHostLogin: 'dev-loja',
       fixes: {
+        gh: 'gh auth login',
         'java 21': 'Instale o JDK 21 e aponte o JAVA_HOME para ele.',
         docker: 'Abra o Docker Desktop.',
       },
@@ -592,16 +596,45 @@ export function demoWorkItem(
   };
 }
 
-export function demoHours(key: string, now: number): WorkItemHours {
-  if (key !== 'LOJA-31') return { available: true, card: key, entries: [], totalHours: 0 };
+export function demoDeletedEntries(log: readonly EventEnvelope[]): Set<string> {
+  return new Set(
+    log.flatMap((envelope) =>
+      envelope.type === 'hours.deleted' && envelope.payload.deleted
+        ? [envelope.payload.entryId]
+        : [],
+    ),
+  );
+}
+
+export function demoHours(
+  key: string,
+  now: number,
+  deleted: ReadonlySet<string> = new Set(),
+): WorkItemHours {
+  const logged =
+    key === 'LOJA-31'
+      ? [
+          {
+            id: `${key}-1`,
+            at: minutesAgo(now, 60 * 26),
+            hours: 1.5,
+            description: 'Campos e validação do formulário',
+          },
+          {
+            id: `${key}-2`,
+            at: minutesAgo(now, 60 * 4),
+            hours: 0.75,
+            description: 'Aviso de CNPJ repetido',
+          },
+        ]
+      : [];
+  const entries = logged.filter((entry) => !deleted.has(entry.id));
   return {
     available: true,
     card: key,
-    totalHours: 2.25,
-    entries: [
-      { at: minutesAgo(now, 60 * 26), hours: 1.5, description: 'Campos e validação do formulário' },
-      { at: minutesAgo(now, 60 * 4), hours: 0.75, description: 'Aviso de CNPJ repetido' },
-    ],
+    totalHours: entries.reduce((total, entry) => total + entry.hours, 0),
+    entries,
+    canDelete: true,
   };
 }
 

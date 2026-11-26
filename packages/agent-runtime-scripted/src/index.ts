@@ -14,6 +14,7 @@ import {
   type AttentionResolution,
   type DomainEvent,
   HAND_OVER_TOOL,
+  parseTriageCandidate,
 } from '@crowd-control/protocol';
 import { deniedByRuleMessage, ruleThatDenies } from './deny-rules.ts';
 
@@ -28,6 +29,8 @@ export const HOURS_QUESTION = 'How many hours should I log?';
 export const SLOW_REQUEST_MARKER = 'slowly';
 export const LIMIT_REQUEST_MARKER = 'until the limit';
 export const REVIEW_REQUEST_MARKER = 'with reviewers';
+export const GATE_REQUEST_MARKER = 'run the gate';
+export const SCRIPTED_GATE_COMMAND = 'shop-gate --all';
 export const SCRIPTED_PAGE_URL = 'https://pages.test/review';
 export const FINISH_LOOP_MARKER = 'finish the loop';
 export const SCRIPTED_LOOP_TO_FINISH = 'to-finish';
@@ -91,6 +94,12 @@ export function createScriptedRuntime(options: ScriptedRuntimeOptions = {}): Age
       return Promise.resolve({ account, usage: account ? scriptedUsage(configDirectory) : null });
     },
     listConversations: () => Promise.resolve(SCRIPTED_CONVERSATIONS),
+    conversationTitle: (_directory, claudeSessionId) =>
+      Promise.resolve(
+        SCRIPTED_CONVERSATIONS.find(
+          (conversation) => conversation.claudeSessionId === claudeSessionId,
+        )?.title ?? null,
+      ),
     readHistory: ({ sessionId, claudeSessionId }) =>
       Promise.resolve(scriptedHistory(sessionId, claudeSessionId)),
   };
@@ -184,7 +193,36 @@ function startScriptedSession(options: StartSessionOptions, stepDelayMs: number)
     });
   }
 
+  async function runTheGate(message: OutgoingMessage, turnId: string): Promise<boolean> {
+    const call = `${sessionId}-${turnId}-gate`;
+    emit(toolStarted(sessionId, call, 'Bash', { command: SCRIPTED_GATE_COMMAND }));
+    const interruption = new AbortController();
+    cancelCurrentTurn = () => {
+      interruption.abort();
+    };
+    await handlers.onToolAboutToRun?.(
+      {
+        toolUseId: call,
+        toolName: 'Bash',
+        agentId: null,
+        input: { command: SCRIPTED_GATE_COMMAND },
+      },
+      interruption.signal,
+    );
+    if (interruption.signal.aborted) {
+      emit(toolFinished(sessionId, call, 'interrupted', null, true));
+      return false;
+    }
+    say(turnId, 'The gate runs.');
+    const slow = message.text.includes(SLOW_REQUEST_MARKER);
+    const finished = await pause(slow ? SLOW_STEP_DELAY_MS : stepDelayMs);
+    emit(toolFinished(sessionId, call, finished ? 'green' : 'interrupted', null, !finished));
+    if (finished) say(turnId, 'The gate is green.');
+    return finished;
+  }
+
   async function workOf(message: OutgoingMessage, turnId: string): Promise<boolean> {
+    if (message.text.includes(GATE_REQUEST_MARKER)) return runTheGate(message, turnId);
     if (message.text.includes(SLOW_REQUEST_MARKER)) return pause(SLOW_STEP_DELAY_MS);
     if (message.text.includes(CONTINUATION_MARKER)) {
       say(turnId, 'Continuing on the other account. Nothing was left to do.');
@@ -248,7 +286,11 @@ function startScriptedSession(options: StartSessionOptions, stepDelayMs: number)
       },
     });
 
-    const finished = await workOf(message, turnId);
+    const triage = options.toolset
+      ? scriptedTriageAnswer(options.instructions, message.text)
+      : null;
+    if (triage !== null) say(turnId, triage);
+    const finished = triage !== null || (await workOf(message, turnId));
 
     emit({
       type: 'turn.finished',
@@ -256,7 +298,7 @@ function startScriptedSession(options: StartSessionOptions, stepDelayMs: number)
         sessionId,
         outcome: finished ? 'success' : 'error_during_execution',
         isError: !finished,
-        result: finished ? 'done' : 'interrupted',
+        result: triage ?? (finished ? 'done' : 'interrupted'),
         costUsd: 0.01,
         durationMs: 100,
         turns: 1,
@@ -289,6 +331,19 @@ function startScriptedSession(options: StartSessionOptions, stepDelayMs: number)
       handlers.onClosed();
     },
   };
+}
+
+export function scriptedTriageAnswer(instructions: string | null, text: string): string {
+  const candidates = (instructions ?? '')
+    .split('\n')
+    .flatMap((line) => parseTriageCandidate(line) ?? []);
+  const asked = text.toLowerCase();
+  const cited = candidates.find((candidate) => asked.includes(candidate.name.toLowerCase()));
+  return JSON.stringify(
+    cited
+      ? { projectId: cited.id, reason: `O pedido cita ${cited.name}.` }
+      : { projectId: null, reason: 'O pedido não cita nenhum projeto registrado.' },
+  );
 }
 
 function closeScriptedLoop(

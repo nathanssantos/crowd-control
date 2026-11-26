@@ -5,7 +5,19 @@ import { HomePage } from './features/home/HomePage.tsx';
 import { SessionPageHost } from './features/session/SessionPageHost.tsx';
 import { AppShell } from './features/shell/AppShell.tsx';
 import { ConnectionGate } from './features/shell/ConnectionGate.tsx';
-import { adapterPage, loopPage, loopsPage, setupPage, workItemPage, workPage } from './pages.ts';
+import {
+  adapterPage,
+  loopPage,
+  loopsPage,
+  machinePage,
+  observationPage,
+  planningPage,
+  setupPage,
+  terminalPage,
+  workItemPage,
+  workPage,
+  worktreesPage,
+} from './pages.ts';
 import { PanelContext, type PanelServices } from './panelContext.ts';
 import { startEventFeed } from './store/eventFeed.ts';
 
@@ -33,7 +45,12 @@ export function App({ client, store }: PanelServices) {
                 <Route path="projects/:projectId/loops/:scope" element={<loopPage.Host />} />
                 <Route path="projects/:projectId/setup" element={<setupPage.Host />} />
                 <Route path="projects/:projectId/adapter" element={<adapterPage.Host />} />
+                <Route path="projects/:projectId/worktrees" element={<worktreesPage.Host />} />
+                <Route path="terminals/:terminalId" element={<terminalPage.Host />} />
+                <Route path="observation" element={<observationPage.Host />} />
+                <Route path="setup" element={<machinePage.Host />} />
                 <Route path="work" element={<workPage.Host />} />
+                <Route path="plan" element={<planningPage.Host />} />
                 <Route path="projects/:projectId/work/:key" element={<workItemPage.Host />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Route>

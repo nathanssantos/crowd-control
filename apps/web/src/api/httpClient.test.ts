@@ -1,7 +1,7 @@
 import { emptyWorkspace } from '@crowd-control/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { envelopes, FIXTURE_TIME, shopStarted } from '../testing/fixtures.ts';
-import type { EventStreamHandlers } from './client.ts';
+import type { ApiClient, EventStreamHandlers } from './client.ts';
 import { ApiError } from './errors.ts';
 import { createHttpClient } from './httpClient.ts';
 
@@ -396,7 +396,7 @@ describe('http client of the local service', () => {
     expect(await client.workItem('p1', 'A 1')).toEqual(item);
     expect(lastCall().path).toBe('/api/projects/p1/work/items/A%201');
 
-    const hours = { available: true, card: 'A 1', entries: [], totalHours: 0 };
+    const hours = { available: true, card: 'A 1', entries: [], totalHours: 0, canDelete: true };
     fetchMock.mockResolvedValue(answer(hours));
     expect(await client.workItemHours('p1', 'A 1')).toEqual(hours);
     expect(lastCall().path).toBe('/api/projects/p1/work/items/A%201/hours');
@@ -408,6 +408,29 @@ describe('http client of the local service', () => {
     expect(await client.measureDeliveries('p1')).toEqual(deliveries);
     expect(lastCall().path).toBe('/api/projects/p1/deliveries/measure');
     expect(lastCall().init?.method).toBe('POST');
+  });
+
+  it('the dry run and the deletion of a time entry go to the address of that entry', async () => {
+    const client = createHttpClient({ onUnauthorized });
+    const entry = { id: '9 1', at: null, hours: 1, description: 'Form' };
+    const checked = { previewId: 'deletion-1', hoursCard: 'A-1', entry };
+    fetchMock.mockResolvedValue(answer(checked));
+    expect(await client.previewHoursDeletion('p1', 'A 1', '9 1', { hoursCard: 'A-1' })).toEqual(
+      checked,
+    );
+    expect(lastCall().path).toBe(
+      '/api/projects/p1/work/items/A%201/hours/entries/9%201/delete-preview',
+    );
+    expect(lastCall().init?.method).toBe('POST');
+    expect(lastCall().init?.body).toBe(JSON.stringify({ hoursCard: 'A-1' }));
+
+    fetchMock.mockResolvedValue(answer({ deleted: true, entry }));
+    expect(await client.deleteHoursEntry('p1', 'A 1', '9 1', { previewId: 'deletion-1' })).toEqual({
+      deleted: true,
+      entry,
+    });
+    expect(lastCall().path).toBe('/api/projects/p1/work/items/A%201/hours/entries/9%201/delete');
+    expect(lastCall().init?.body).toBe(JSON.stringify({ previewId: 'deletion-1' }));
   });
 
   it('checking and making a move send the same from and to, to different addresses', async () => {
@@ -589,6 +612,82 @@ describe('http client of the local service', () => {
     await createHttpClient({ onUnauthorized }).testAlert();
     expect(lastCall().path).toBe('/api/alerts/test');
     expect(lastCall().init?.body).toBeUndefined();
+  });
+
+  it.each([
+    [
+      'saveSetupKey',
+      (client: ApiClient) => client.saveSetupKey('p 1', 'BOARD_API_TOKEN', { value: 'x' }),
+      '/api/projects/p%201/setup/keys/BOARD_API_TOKEN',
+      { value: 'x' },
+    ],
+    [
+      'saveSetupIdentity',
+      (client: ApiClient) => client.saveSetupIdentity('p1', { login: 'a', emails: ['a@b.test'] }),
+      '/api/projects/p1/setup/identity',
+      { login: 'a', emails: ['a@b.test'] },
+    ],
+    [
+      'decideSetupNote',
+      (client: ApiClient) => client.decideSetupNote('p1', { line: 2, text: 'x', decision: 'move' }),
+      '/api/projects/p1/setup/notes',
+      { line: 2, text: 'x', decision: 'move' },
+    ],
+  ])('%s is a post with the body and no answer', async (_name, call, path, body) => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    await call(createHttpClient({ onUnauthorized }));
+    expect(lastCall().path).toBe(path);
+    expect(lastCall().init?.method).toBe('POST');
+    expect(sentBody()).toEqual(body);
+  });
+
+  it('the setup of a project and its connections are read without running anything', async () => {
+    fetchMock.mockResolvedValueOnce(answer({ available: false, details: null }));
+    const client = createHttpClient({ onUnauthorized });
+    expect(await client.setupDetails('p1')).toEqual({ available: false, details: null });
+    expect(lastCall()).toMatchObject({ path: '/api/projects/p1/setup', init: { method: 'GET' } });
+    const never = { available: true, checkedAt: null, connections: [] };
+    fetchMock.mockResolvedValueOnce(answer(never));
+    expect(await client.connections('p1')).toEqual(never);
+    expect(lastCall()).toMatchObject({ init: { method: 'GET' } });
+    fetchMock.mockResolvedValueOnce(answer(never));
+    expect(await client.checkConnections('p1')).toEqual(never);
+    expect(lastCall()).toMatchObject({
+      path: '/api/projects/p1/connections/check',
+      init: { method: 'POST' },
+    });
+  });
+
+  it('the machine is checked and changed by its own routes', async () => {
+    const check = {
+      checkedAt: FIXTURE_TIME,
+      claudeCode: { path: null, version: null },
+      python: { inUse: 'python3', found: null, candidates: [] },
+      projectsFolder: { path: '/repos', chosen: false },
+      adaptedProjects: [],
+    };
+    const client = createHttpClient({ onUnauthorized });
+    fetchMock.mockResolvedValueOnce(answer(check));
+    expect(await client.checkMachine()).toEqual(check);
+    const { settings } = emptyWorkspace();
+    fetchMock.mockResolvedValueOnce(answer({ settings }));
+    expect(await client.choosePython('/usr/bin/python3')).toEqual(settings);
+    expect(lastCall().path).toBe('/api/machine/python');
+    expect(sentBody()).toEqual({ path: '/usr/bin/python3' });
+    fetchMock.mockResolvedValueOnce(answer({ settings }));
+    expect(await client.chooseProjectsFolder('/repos')).toEqual(settings);
+    expect(lastCall().path).toBe('/api/machine/projects-folder');
+  });
+
+  it('a terminal is opened by what it is for, never by a command', async () => {
+    const opened = { terminalId: 't1', command: 'claude', directory: '/home/dev' };
+    fetchMock.mockResolvedValueOnce(answer(opened));
+    const client = createHttpClient({ onUnauthorized });
+    const purpose = { kind: 'account_login', accountId: 'a1' } as const;
+    expect(await client.openTerminal(purpose)).toEqual(opened);
+    expect(sentBody()).toEqual({ purpose });
+    fetchMock.mockResolvedValueOnce(answer({ openings: [] }));
+    expect(await client.terminalOpenings()).toEqual([]);
   });
 
   it('the address of an attachment is relative to the same origin', () => {

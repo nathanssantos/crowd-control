@@ -1,0 +1,25 @@
+{
+  "name": "@crowd-control/desktop",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/main.js",
+  "scripts": {
+    "dev": "node scripts/dev.js",
+    "bundle": "vite build --ssr src/main.ts",
+    "proof": "node scripts/proof.js",
+    "dist:mac": "node scripts/dist-mac.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  },
+  "devDependencies": {
+    "@crowd-control/protocol": "workspace:*",
+    "zod": "^4.6.7",
+    "@types/node": "^26.6.6",
+    "electron": "45.3.0",
+    "electron-builder": "26.18.0",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.1"
+  }
+}

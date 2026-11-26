@@ -24,6 +24,7 @@ export interface StoredAttachment extends Attachment {
 export interface AttachmentStore {
   save(upload: AttachmentUpload): StoredAttachment;
   read(attachmentId: string): { attachment: Attachment; bytes: Buffer } | null;
+  stored: (attachmentId: string) => StoredAttachment | null;
 }
 
 interface AttachmentRow {
@@ -54,6 +55,15 @@ export function createAttachmentStore(database: Database, directory: string): At
     'SELECT id, name, media_type, size FROM attachments WHERE id = ?',
   );
 
+  function read(attachmentId: string): { attachment: Attachment; bytes: Buffer } | null {
+    const row = select.get(attachmentId);
+    if (!row) return null;
+    return {
+      attachment: { id: row.id, name: row.name, mediaType: row.media_type, size: row.size },
+      bytes: readFileSync(join(directory, row.id)),
+    };
+  }
+
   return {
     save(upload) {
       if (!IMAGE_MEDIA_TYPES.has(upload.mediaType)) {
@@ -77,13 +87,14 @@ export function createAttachmentStore(database: Database, directory: string): At
         dataBase64: upload.dataBase64,
       };
     },
-    read(attachmentId) {
-      const row = select.get(attachmentId);
-      if (!row) return null;
-      return {
-        attachment: { id: row.id, name: row.name, mediaType: row.media_type, size: row.size },
-        bytes: readFileSync(join(directory, row.id)),
-      };
+    read,
+    stored(attachmentId) {
+      try {
+        const found = read(attachmentId);
+        return found ? { ...found.attachment, dataBase64: found.bytes.toString('base64') } : null;
+      } catch {
+        return null;
+      }
     },
   };
 }

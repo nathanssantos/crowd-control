@@ -8,13 +8,23 @@ export interface TextFieldProps extends Omit<ComponentProps<'input'>, 'id' | 'ty
   labelHidden?: boolean;
   hint?: string;
   search?: boolean;
+  secret?: boolean;
 }
+
+const SECRET_INPUT = {
+  autoComplete: 'off',
+  autoCapitalize: 'off',
+  spellCheck: false,
+  'data-1p-ignore': '',
+  'data-lpignore': 'true',
+} as const;
 
 export function TextField({
   label,
   labelHidden = false,
   hint,
   search = false,
+  secret = false,
   className,
   ...rest
 }: TextFieldProps) {
@@ -28,7 +38,7 @@ export function TextField({
       </label>
       <input
         id={fieldId}
-        type={search ? 'search' : 'text'}
+        type={secret ? 'password' : search ? 'search' : 'text'}
         {...describedBy}
         className={cx(
           'w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-ink max-shell:text-base',
@@ -39,6 +49,7 @@ export function TextField({
           TOUCH_TARGET,
           className,
         )}
+        {...(secret ? SECRET_INPUT : {})}
         {...rest}
       />
       {hint ? (

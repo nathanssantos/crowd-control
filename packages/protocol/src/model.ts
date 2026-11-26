@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { accountSwitchingSchema } from './accounts.ts';
+import { MAX_AGENTS_AT_ONCE } from './fleet.ts';
 
 export const PROTOCOL_VERSION = 1;
 
@@ -78,6 +79,9 @@ export const workspaceSettingsSchema = z.object({
   accountSwitching: accountSwitchingSchema.optional(),
   sourceWatchMinutes: z.number().int().min(0).max(1440).optional(),
   interfaceMode: interfaceModeSchema.optional(),
+  maxAgentsAtOnce: z.number().int().min(1).max(MAX_AGENTS_AT_ONCE).nullable().optional(),
+  skillsPython: z.string().optional(),
+  projectsFolder: z.string().optional(),
 });
 export type WorkspaceSettings = z.infer<typeof workspaceSettingsSchema>;
 
@@ -186,6 +190,12 @@ export const requestSchema = z.object({
   createdAt: z.string(),
 });
 export type Request = z.infer<typeof requestSchema>;
+
+export const requestInLineSchema = z.object({
+  messageId: z.string(),
+  priority: messagePrioritySchema,
+});
+export type RequestInLine = z.infer<typeof requestInLineSchema>;
 
 export const agentStatusSchema = z.enum(['running', 'completed', 'failed', 'stopped']);
 

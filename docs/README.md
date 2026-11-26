@@ -9,11 +9,13 @@ Leia nesta ordem na primeira vez:
 5. [`pedidos.md`](pedidos.md): como pedir algo ao agente de um projeto.
 6. [`fluxos.md`](fluxos.md): como o painel mostra os passos de um trabalho.
 7. [`tarefas.md`](tarefas.md): o quadro, a página de um card, as ações e as entregas em voo.
-8. [`conectores.md`](conectores.md): as fontes de tarefa.
-9. [`escritorio.md`](escritorio.md): a política de permissão do projeto, o modo guiado, o assistente do adaptador e
-   o guia de entrada.
-10. [`seguranca.md`](seguranca.md): ameaças e controles.
-11. [`plano.md`](plano.md): as fases e o que falta decidir.
+8. [`planejamento.md`](planejamento.md): o plano dos próximos dias, o resumo para a reunião, o lançamento de horas e
+   a triagem de um pedido.
+9. [`conectores.md`](conectores.md): as fontes de tarefa e o contrato de conector.
+10. [`escritorio.md`](escritorio.md): a política de permissão do projeto, o modo guiado, o assistente do adaptador e
+    o guia de entrada.
+11. [`seguranca.md`](seguranca.md): ameaças e controles.
+12. [`plano.md`](plano.md): as fases e o que falta decidir.
 
 Para consultar:
 
@@ -22,7 +24,9 @@ Para consultar:
 - [`qualidade.md`](qualidade.md): os portões do repositório.
 - [`api.md`](api.md): as rotas do serviço local.
 - [`pesquisa.md`](pesquisa.md): o levantamento, com as fontes e a data de conferência.
-- [`decisions/`](decisions/): as decisões registradas.
+- [`decisions/`](decisions/): as decisões registradas. As sessões do terminal estão na
+  [ADR-0022](decisions/adr-0022-observacao-por-hooks-de-comando.md); o orçamento da máquina e a fila de trabalho
+  pesado, na [ADR-0023](decisions/adr-0023-orcamento-da-maquina-e-fila-de-trabalho-pesado.md).
 
 ## Como escrever aqui
 

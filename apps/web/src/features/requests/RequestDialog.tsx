@@ -40,6 +40,7 @@ import { useSkillMenu } from '../skills/useSkillMenu.ts';
 import { CommonRequests } from './CommonRequests.tsx';
 import { GuidedActionForm } from './GuidedActionForm.tsx';
 import { useCommonRequests } from './useCommonRequests.ts';
+import { DestinationFinder } from '../triage/DestinationFinder.tsx';
 import { useCreateRequest } from './useCreateRequest.ts';
 
 type Destination = 'main' | 'new';
@@ -238,6 +239,15 @@ export function RequestDialog({ onClose, onAddProject, draft: given }: RequestDi
           <AttachmentTray draft={draft} />
           <div data-tour="request-destination" className="flex flex-col gap-4">
             {guided ? null : projectSelect}
+            {projects.length > 1 ? (
+              <DestinationFinder
+                text={text}
+                uploads={() => draft.attachments.map(toUpload)}
+                hasAttachments={draft.attachments.length > 0}
+                projects={projects}
+                onUse={setProjectId}
+              />
+            ) : null}
             <RadioGroup
               label={messages.requestDialog.targetLabel}
               value={destination}

@@ -44,7 +44,7 @@ A decisão, e o que cada provedor sabe fazer, está na
 | Branch e revisão | A coleta, pelo card que a revisão nomeia, e o registro de entregas |
 | Sessões | Os pedidos do projeto que citam a chave ou o endereço do card. A chave vale como palavra inteira: `SHOP-3` não é `SHOP-31` |
 | Entregáveis | O que essas sessões entregaram |
-| Horas lançadas | `log-time/log_time.py entries`. Quando o projeto não lê horas para aquele card, as do registro de entregas |
+| Horas lançadas | `log-time/log_time.py entries`. Quando o projeto não lê horas para aquele card, as do registro de entregas. O botão "Lançar horas" abre o formulário ([`planejamento.md`](planejamento.md)) |
 
 A descrição aparece como texto. Nada dela é interpretado como HTML.
 

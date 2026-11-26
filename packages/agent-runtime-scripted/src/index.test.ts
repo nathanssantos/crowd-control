@@ -3,6 +3,7 @@ import {
   type AttentionResolution,
   type DomainEvent,
   HAND_OVER_TOOL,
+  triageCandidateLine,
 } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -12,12 +13,15 @@ import {
   createScriptedRuntime,
   HOURS_QUESTION,
   FINISH_LOOP_MARKER,
+  GATE_REQUEST_MARKER,
   LIMIT_REQUEST_MARKER,
   REVIEW_REQUEST_MARKER,
+  SCRIPTED_GATE_COMMAND,
   SCRIPTED_LOOP_TO_FINISH,
   SCRIPTED_LOGIN_FILE,
   SCRIPTED_REPORT,
   SCRIPTED_REPORT_POINTER,
+  scriptedTriageAnswer,
   SLOW_REQUEST_MARKER,
 } from './index.ts';
 
@@ -308,5 +312,99 @@ describe('a scripted loop that ends', () => {
     const edit = events.find((event) => event.type === 'tool.started');
     expect(edit).toMatchObject({ payload: { name: 'Edit', input: { file_path: ledger } } });
     expect(texts(events).at(-1)).toBe('The loop is finished.');
+  });
+});
+
+describe('a scripted triage', () => {
+  const instructions = [
+    'Registered projects:',
+    triageCandidateLine({ id: 'p-shop', name: 'Loja', path: '/projects/loja' }),
+    triageCandidateLine({ id: 'p-stock', name: 'Estoque', path: '/projects/estoque' }),
+  ].join('\n');
+
+  it('names the project the request cites, and the turn ends with that answer', () => {
+    expect(
+      JSON.parse(scriptedTriageAnswer(instructions, 'O relatório do estoque quebrou')),
+    ).toEqual({
+      projectId: 'p-stock',
+      reason: 'O pedido cita Estoque.',
+    });
+  });
+
+  it('names no project when the request cites none', () => {
+    expect(JSON.parse(scriptedTriageAnswer(instructions, 'Arruma isso'))).toEqual({
+      projectId: null,
+      reason: 'O pedido não cita nenhum projeto registrado.',
+    });
+  });
+});
+
+describe('a scripted command that the panel may hold', () => {
+  function startGate() {
+    const events: DomainEvent[] = [];
+    let letIn: () => void = () => undefined;
+    let held: { command: unknown; signal: AbortSignal } | null = null;
+    const session = createScriptedRuntime({ stepDelayMs: 0 }).startSession({
+      sessionId: 's1',
+      cwd: '/repos/shop',
+      permissionMode: 'default',
+      resumeClaudeSessionId: null,
+      forkConversation: false,
+      model: null,
+      effort: null,
+      instructions: null,
+      configDirectory: null,
+      costSoFarUsd: 0,
+      handlers: {
+        onEvent: (event) => events.push(event),
+        onLive: () => undefined,
+        onPermissionRequest: () => Promise.resolve({ decision: 'deny', message: '' }),
+        onPermissionAborted: () => undefined,
+        onToolAboutToRun: (call, signal) => {
+          held = { command: call.input.command, signal };
+          return new Promise((resolve) => {
+            letIn = () => {
+              resolve(null);
+            };
+            signal.addEventListener('abort', () => {
+              resolve(null);
+            });
+          });
+        },
+        onClosed: () => undefined,
+      },
+    });
+    session.send(message(`Please ${GATE_REQUEST_MARKER}`));
+    const outputOf = () =>
+      events.flatMap((event) => (event.type === 'tool.finished' ? [event.payload.output] : []));
+    return {
+      session,
+      held: () => held,
+      letIn: () => {
+        letIn();
+      },
+      outputOf,
+    };
+  }
+
+  const aMoment = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+  it('runs only after it is let in', async () => {
+    const { held, letIn, outputOf } = startGate();
+    await aMoment();
+    expect(held()?.command).toBe(SCRIPTED_GATE_COMMAND);
+    expect(outputOf()).toEqual([]);
+    letIn();
+    await aMoment();
+    expect(outputOf()).toEqual(['green']);
+  });
+
+  it('leaves the line when it is interrupted', async () => {
+    const { session, held, outputOf } = startGate();
+    await aMoment();
+    await session.interrupt();
+    await aMoment();
+    expect(held()?.signal.aborted).toBe(true);
+    expect(outputOf()).toEqual(['interrupted']);
   });
 });

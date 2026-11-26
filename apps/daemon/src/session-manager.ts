@@ -4,6 +4,7 @@ import type {
   PermissionRequest,
   RuntimeSession,
   RuntimeUsageWindow,
+  ToolAboutToRun,
 } from '@crowd-control/agent-runtime';
 import {
   applyToTranscript,
@@ -13,8 +14,11 @@ import {
   emptyWorkspace,
   identityOf,
   LIMIT_REACHED,
+  machineBudget,
   pickAccountFor,
   type ProjectView,
+  requestsInLine,
+  type RequestView,
   type Timings,
   timingsOf,
   waitingSignature,
@@ -22,6 +26,7 @@ import {
   type Deliverable,
   type SessionSummary,
   type TranscriptState,
+  type WorkedTurn,
   type WorkspaceState,
 } from '@crowd-control/core';
 import {
@@ -43,6 +48,7 @@ import {
   type EventEnvelope,
   type FinishedLoop,
   type EventPayload,
+  type HeavyWork,
   INTERRUPTED_OUTCOME,
   type LiveFrame,
   type MessagePriority,
@@ -58,12 +64,17 @@ import {
   sessionStream,
   type SessionState,
   type SetEngineBody,
-  type SettingsBody,
+  type TerminalSession,
   type UpdateAccountBody,
   USAGE_LIMIT_OUTCOME,
   type WorkspaceSettings,
 } from '@crowd-control/protocol';
 import { type AccountFolders, maskedEmail, withEmailsMasked } from './account-folders.ts';
+import { heldCallNote, heavyWorkInstructions } from './fleet/heavy-work-instructions.ts';
+import { heavyMatchOf } from './fleet/heavy-commands.ts';
+import { readHeavyWork } from './project-config.ts';
+import { createHeavyWorkGate, type HeavyWorkGate } from './fleet/heavy-work-gate.ts';
+import { oneLine } from './observation/masked-text.ts';
 import {
   measuredTimesInstructions,
   panelInstructions,
@@ -82,12 +93,32 @@ import { isDirectory } from './directories.ts';
 import { readPermissionPolicy } from './project-config.ts';
 import type { EventStore } from './event-store.ts';
 
+export type WorkspaceEvent = Extract<
+  DomainEvent,
+  {
+    type:
+      'plan.day_ordered' | 'plan.estimated' | 'hours.logged' | 'hours.deleted' | 'triage.finished';
+  }
+>;
+
 export class NotFound extends Error {}
 export class Refused extends Error {}
 
 const SESSION_TITLE_LENGTH = 60;
 
 const QUESTION_TOOL = 'AskUserQuestion';
+const SHELL_TOOL = 'Bash';
+const HEAVY_COMMAND_LENGTH = 200;
+const RESUMABLE_STATES: readonly SessionState[] = ['stopped', 'failed'];
+const CONTINUE_WHERE_IT_STOPPED = 'Continue de onde você parou.';
+const EVENTS_THAT_MAY_FREE_A_PLACE: ReadonlySet<DomainEvent['type']> = new Set([
+  'session.state_changed',
+  'session.failed',
+  'agent.finished',
+  'turn.finished',
+  'workspace.settings_changed',
+  'project.removed',
+]);
 const RECENTLY_ACTIVE_MS = 1000 * 60 * 2; // 2 min
 const HISTORY_LIMIT = 300;
 const DEFAULT_PERMISSION_MODE: PermissionMode = 'default';
@@ -118,6 +149,15 @@ interface LiveSession {
   limitReachedInTurn: boolean;
 }
 
+interface Delivery {
+  requestId: string;
+  sessionId: string;
+  messageId: string;
+  text: string;
+  images: { mediaType: string; dataBase64: string }[];
+  priority: MessagePriority;
+}
+
 export interface NewRequest {
   projectId: string;
   text: string;
@@ -135,6 +175,7 @@ export interface SessionManagerDependencies {
   alerter: Alerter;
   accountFolders: AccountFolders;
   publishLive(frame: LiveFrame): void;
+  readAttachment?(attachmentId: string): StoredAttachment | null;
   flushLive(): void;
   newId(): string;
   now(): Date;
@@ -146,11 +187,26 @@ export class SessionManager {
   private readonly live = new Map<string, LiveSession>();
   private readonly pending = new Map<string, PendingAttention>();
   private readonly requestOfMessage = new Map<string, string>();
+  private readonly heavyWork: HeavyWorkGate;
+  private line: Delivery[] = [];
+  private lineWillAdvance = false;
   private shutDown = false;
 
   constructor(private readonly dependencies: SessionManagerDependencies) {
+    this.heavyWork = createHeavyWorkGate({
+      onQueued: (work) => {
+        this.emit({ type: 'heavy.queued', payload: work });
+      },
+      onStarted: (work) => {
+        this.emit({ type: 'heavy.started', payload: work });
+      },
+      onFinished: ({ sessionId, toolUseId }) => {
+        this.emit({ type: 'heavy.finished', payload: { sessionId, toolUseId } });
+      },
+    });
     for (const event of dependencies.store.readAfter(0)) this.remember(event);
     this.closeWhatThePreviousRunLeftOpen();
+    this.rebuildLine();
   }
 
   snapshot(): WorkspaceState {
@@ -180,7 +236,7 @@ export class SessionManager {
     return project;
   }
 
-  updateSettings(patch: SettingsBody): WorkspaceSettings {
+  updateSettings(patch: Partial<WorkspaceSettings>): WorkspaceSettings {
     const before = this.workspace.settings;
     const settings: WorkspaceSettings = { ...before, ...patch };
     this.emit({ type: 'workspace.settings_changed', payload: { settings } });
@@ -345,11 +401,118 @@ export class SessionManager {
     return this.requireProject(projectId).path;
   }
 
+  knownProjects(): { id: string; path: string }[] {
+    return Object.values(this.workspace.projects).map(({ id, path }) => ({ id, path }));
+  }
+
+  drivesConversation(claudeSessionId: string): boolean {
+    return [...this.live.keys()].some(
+      (sessionId) => this.workspace.sessions[sessionId]?.claudeSessionId === claudeSessionId,
+    );
+  }
+
+  recordTerminal(session: TerminalSession): void {
+    this.emit({ type: 'terminal.session_seen', payload: { session } });
+  }
+
+  forgetTerminal(terminalId: string): void {
+    this.emit({ type: 'terminal.session_closed', payload: { terminalId } });
+  }
+
+  callForTerminal(projectId: string): void {
+    if (!this.workspace.settings.alertsEnabled) return;
+    const projectName = this.workspace.projects[projectId]?.name ?? ALERT_TITLE;
+    this.dependencies.alerter.alert(alertFor(projectName, 'terminal'));
+  }
+
+  async terminalHistory(terminalId: string): Promise<EventEnvelope[]> {
+    const terminal = this.workspace.terminals[terminalId];
+    if (!terminal) throw new NotFound(`terminal session ${terminalId}`);
+    const history = await this.dependencies.runtime.readHistory({
+      sessionId: terminalId,
+      directory: terminal.directory,
+      claudeSessionId: terminalId,
+      limit: HISTORY_LIMIT,
+    });
+    return history.map((event, index) => ({
+      ...event,
+      id: index + 1,
+      at: terminal.lastActivityAt,
+      stream: sessionStream(terminalId),
+    }));
+  }
+
+  sessionsIn(directory: string): string[] {
+    return Object.values(this.workspace.sessions)
+      .filter((session) => this.directoryOf(session) === directory)
+      .map((session) => session.id);
+  }
+
+  openSessionIn(projectId: string, directory: string, title: string): string {
+    const project = this.requireProject(projectId);
+    if (!isDirectory(directory)) throw new Refused(`not a directory: ${directory}`);
+    const sessionId = this.dependencies.newId();
+    this.emit({
+      type: 'session.started',
+      payload: {
+        sessionId,
+        projectId: project.id,
+        title,
+        main: false,
+        startedAt: this.dependencies.now().toISOString(),
+        directory,
+      },
+    });
+    return sessionId;
+  }
+
+  resume(sessionId: string): CreateRequestResponse {
+    const session = this.workspace.sessions[sessionId];
+    if (!session) throw new NotFound(`session ${sessionId}`);
+    if (!RESUMABLE_STATES.includes(session.state)) {
+      throw new Refused('only a stopped session can be resumed');
+    }
+    const neverStarted = session.claudeSessionId === null;
+    const last = neverStarted
+      ? Object.values(this.workspace.requests)
+          .filter((request) => request.sessionId === sessionId)
+          .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+          .at(-1)
+      : undefined;
+    return this.createRequest({
+      projectId: session.projectId,
+      text: last?.text ?? CONTINUE_WHERE_IT_STOPPED,
+      target: { kind: 'session', sessionId },
+      priority: 'next',
+      attachments: this.storedAttachmentsOf(last),
+    });
+  }
+
+  leaveLine(requestId: string): void {
+    const request = this.workspace.requests[requestId];
+    if (!request) throw new NotFound(`request ${requestId}`);
+    if (!this.isInLine(requestId)) throw new Refused('this request is not waiting in line');
+    this.line = this.line.filter((delivery) => delivery.requestId !== requestId);
+    this.emit({ type: 'request.state_changed', payload: { requestId, state: 'cancelled' } });
+  }
+
   deliverablesOf(sessionIds: string[]): { sessionId: string; deliverables: Deliverable[] }[] {
     return sessionIds.map((sessionId) => ({
       sessionId,
       deliverables: this.transcripts.get(sessionId)?.deliverables ?? [],
     }));
+  }
+
+  workedTurnsOf(sessionIds: string[]): WorkedTurn[] {
+    return sessionIds.flatMap((sessionId) =>
+      (this.transcripts.get(sessionId)?.items ?? []).flatMap((item) =>
+        item.kind === 'turn' ? [{ at: item.at, durationMs: item.durationMs }] : [],
+      ),
+    );
+  }
+
+  recordWorkspaceEvent(event: WorkspaceEvent): void {
+    this.emit(event);
   }
 
   recordCardMoved(moved: CardMoved): void {
@@ -395,7 +558,9 @@ export class SessionManager {
       );
       const session = this.workspace.sessions[sessionId];
       const project = session ? this.workspace.projects[session.projectId] : undefined;
-      if (delivered?.path && project) return { projectPath: project.path, path: delivered.path };
+      if (session && delivered?.path && project) {
+        return { projectPath: this.directoryOf(session), path: delivered.path };
+      }
     }
     return null;
   }
@@ -411,7 +576,9 @@ export class SessionManager {
     const conversations = await this.dependencies.runtime.listConversations(project.path);
     return conversations.map((conversation) => ({
       ...conversation,
-      recentlyActive: now - Date.parse(conversation.lastModifiedAt) < RECENTLY_ACTIVE_MS,
+      recentlyActive:
+        this.workspace.terminals[conversation.claudeSessionId] !== undefined ||
+        now - Date.parse(conversation.lastModifiedAt) < RECENTLY_ACTIVE_MS,
       adoptedSessionId: adopted.get(conversation.claudeSessionId) ?? null,
     }));
   }
@@ -469,11 +636,12 @@ export class SessionManager {
       effort: request.effort,
       model: request.model,
     });
-    const live = this.liveSessionOf(session, project);
+    const live = this.mustWaitInLine(session.id) ? null : this.liveSessionOf(session, project);
     const requestId = this.dependencies.newId();
     const attachments = request.attachments.map(
       ({ dataBase64: _data, ...attachment }) => attachment,
     );
+    const messageId = this.dependencies.newId();
     this.emit({
       type: 'request.created',
       payload: {
@@ -485,9 +653,9 @@ export class SessionManager {
           attachments,
           createdAt: this.dependencies.now().toISOString(),
         },
+        ...(live ? {} : { inLine: { messageId, priority: request.priority } }),
       },
     });
-    const messageId = this.dependencies.newId();
     this.requestOfMessage.set(messageId, requestId);
     this.emit({
       type: 'message.user',
@@ -499,19 +667,114 @@ export class SessionManager {
         attachments,
       },
     });
-    const deliver = () => {
-      live.runtime.send({
-        messageId,
-        text: request.text,
-        images: request.attachments.map(({ mediaType, dataBase64 }) => ({ mediaType, dataBase64 })),
-        priority: request.priority,
-      });
+    const delivery: Delivery = {
+      requestId,
+      sessionId: session.id,
+      messageId,
+      text: request.text,
+      images: request.attachments.map(({ mediaType, dataBase64 }) => ({ mediaType, dataBase64 })),
+      priority: request.priority,
     };
-    if (sameEngine(live.appliedEngine, this.engineOf(session))) deliver();
-    else void this.applyEngine(session.id).then(deliver, deliver);
+    if (live) {
+      this.deliver(delivery, live, session);
+    } else {
+      this.line.push(delivery);
+      this.advanceLineSoon();
+    }
+    return { requestId, sessionId: session.id };
+  }
+
+  private deliver(delivery: Delivery, live: LiveSession, session: SessionSummary): void {
+    const { requestId, messageId, text, images, priority } = delivery;
+    const send = () => {
+      live.runtime.send({ messageId, text, images, priority });
+    };
+    if (sameEngine(live.appliedEngine, this.engineOf(session))) send();
+    else void this.applyEngine(session.id).then(send, send);
     this.emit({ type: 'request.state_changed', payload: { requestId, state: 'running' } });
     this.setSessionState(session.id, 'working');
-    return { requestId, sessionId: session.id };
+  }
+
+  private isInLine(requestId: string): boolean {
+    return this.line.some((delivery) => delivery.requestId === requestId);
+  }
+
+  private mustWaitInLine(sessionId: string): boolean {
+    const behindAnother = this.line.some((delivery) => delivery.sessionId === sessionId);
+    if (behindAnother) return true;
+    if (this.isBusy(sessionId)) return false;
+    return this.line.length > 0 || machineBudget(this.workspace).full;
+  }
+
+  private storedAttachmentsOf(request: RequestView | undefined): StoredAttachment[] {
+    return (request?.attachments ?? []).flatMap(
+      ({ id }) => this.dependencies.readAttachment?.(id) ?? [],
+    );
+  }
+
+  private deliveryOf(request: RequestView): Delivery | null {
+    if (!request.inLine) return null;
+    const { messageId, priority } = request.inLine;
+    this.requestOfMessage.set(messageId, request.id);
+    return {
+      requestId: request.id,
+      sessionId: request.sessionId,
+      messageId,
+      text: request.text,
+      images: this.storedAttachmentsOf(request).map(({ mediaType, dataBase64 }) => ({
+        mediaType,
+        dataBase64,
+      })),
+      priority,
+    };
+  }
+
+  private rebuildLine(): void {
+    for (const request of requestsInLine(this.workspace)) {
+      const delivery = this.deliveryOf(request);
+      if (delivery) {
+        this.line.push(delivery);
+      } else {
+        this.emit({
+          type: 'request.state_changed',
+          payload: { requestId: request.id, state: 'cancelled' },
+        });
+      }
+    }
+    this.advanceLineSoon();
+  }
+
+  private advanceLineSoon(): void {
+    if (this.line.length === 0 || this.lineWillAdvance) return;
+    this.lineWillAdvance = true;
+    queueMicrotask(() => {
+      this.lineWillAdvance = false;
+      this.advanceLine();
+    });
+  }
+
+  private advanceLine(): void {
+    if (this.shutDown) return;
+    for (const delivery of [...this.line]) {
+      const session = this.workspace.sessions[delivery.sessionId];
+      const project = session ? this.workspace.projects[session.projectId] : undefined;
+      const stillWaits = this.workspace.requests[delivery.requestId]?.state === 'queued';
+      const mayStart = !session || this.isBusy(session.id) || !machineBudget(this.workspace).full;
+      if (stillWaits && !mayStart) continue;
+      this.line = this.line.filter((other) => other !== delivery);
+      if (!stillWaits || !session || !project) continue;
+      try {
+        this.deliver(delivery, this.liveSessionOf(session, project), session);
+      } catch {
+        const { requestId } = delivery;
+        this.emit({ type: 'request.state_changed', payload: { requestId, state: 'failed' } });
+        this.alert(session.id, 'failed');
+      }
+    }
+  }
+
+  private directoryOf(session: SessionSummary): string {
+    return session.directory ?? this.workspace.projects[session.projectId]?.path ?? '';
   }
 
   resolveAttention(attentionId: string, resolution: AttentionResolution): void {
@@ -588,6 +851,10 @@ export class SessionManager {
   }
 
   private liveSessionOf(session: SessionSummary, project: Project): LiveSession {
+    const directory = session.directory ?? project.path;
+    if (session.directory && !isDirectory(directory)) {
+      throw new Refused(`the folder of this session is gone: ${directory}`);
+    }
     const account = this.accountFor(session);
     const existing = this.live.get(session.id);
     if (existing) {
@@ -610,7 +877,7 @@ export class SessionManager {
       limitReachedInTurn: false,
       runtime: this.dependencies.runtime.startSession({
         sessionId: session.id,
-        cwd: project.path,
+        cwd: directory,
         permissionMode: mode.success ? mode.data : DEFAULT_PERMISSION_MODE,
         deniedRules: this.policyOf(project.id).deny,
         resumeClaudeSessionId: session.claudeSessionId,
@@ -629,8 +896,12 @@ export class SessionManager {
           },
           onPermissionRequest: (request) =>
             stillTheLiveOne()
-              ? this.raiseAttention(session, request)
+              ? this.askWithoutHoldingThePlace(session, request)
               : Promise.resolve({ decision: 'deny', message: '' }),
+          onToolAboutToRun: (call, signal) =>
+            stillTheLiveOne()
+              ? this.waitForTheMachine(session.id, call, signal)
+              : Promise.resolve(null),
           onPermissionAborted: (runtimeRequestId) => {
             this.abortAttention(session.id, runtimeRequestId);
           },
@@ -670,8 +941,12 @@ export class SessionManager {
 
   private instructionsFor(session: SessionSummary): string {
     const measured = measuredTimesInstructions(this.timingsOf(session.projectId));
+    const heavy = heavyWorkInstructions(
+      readHeavyWork(this.projectPath(session.projectId)).commands,
+    );
     const forEverySession = [
       panelInstructions(this.workspace.settings.profiles),
+      ...(heavy === null ? [] : [heavy]),
       ...(measured === null ? [] : [measured]),
     ].join('\n\n');
     if (session.claudeSessionId === null) return forEverySession;
@@ -757,7 +1032,7 @@ export class SessionManager {
 
   private retire(sessionId: string, live: LiveSession): void {
     this.live.delete(sessionId);
-    this.stopBackgroundWorkOf(sessionId);
+    this.stopWhatRunsIn(sessionId);
     for (const pending of [...this.pending.values()]) {
       if (pending.item.sessionId === sessionId) this.closeAttention(pending, null, 'session_ended');
     }
@@ -870,6 +1145,7 @@ export class SessionManager {
       return;
     }
     this.emit(event);
+    this.giveThePlaceBack(sessionId, event);
     if (event.type === 'session.failed') {
       this.setRequestsOf(sessionId, OPEN_REQUEST_STATES, 'failed');
       this.alert(sessionId, 'failed');
@@ -882,6 +1158,7 @@ export class SessionManager {
     payload: EventPayload<'turn.finished'>,
   ): void {
     if (isEngineHousekeeping(payload)) return;
+    this.giveBackFinishedPlaces(sessionId);
     const interrupted = payload.isError && live?.interruptRequested === true;
     if (live && payload.limitReached === true && !live.limitReachedInTurn) {
       this.emit({
@@ -1005,6 +1282,90 @@ export class SessionManager {
     });
   }
 
+  private async waitForTheMachine(
+    sessionId: string,
+    call: ToolAboutToRun,
+    signal: AbortSignal,
+  ): Promise<string | null> {
+    const work = this.heavyWorkOf(sessionId, call);
+    if (!work) return null;
+    const askedAt = this.dependencies.now().getTime();
+    await this.heavyWork.enter(work, signal);
+    return heldCallNote(work, this.dependencies.now().getTime() - askedAt);
+  }
+
+  private heavyWorkOf(sessionId: string, call: ToolAboutToRun): HeavyWork | null {
+    const { command } = call.input;
+    const project = this.projectOfSession(sessionId);
+    if (call.toolName !== SHELL_TOOL || typeof command !== 'string' || !project) return null;
+    const match = heavyMatchOf(command, readHeavyWork(project.path).commands);
+    if (!match) return null;
+    return {
+      toolUseId: call.toolUseId,
+      sessionId,
+      projectId: project.id,
+      agentId: call.agentId,
+      command: oneLine(command, HEAVY_COMMAND_LENGTH),
+      ...match,
+    };
+  }
+
+  private async askWithoutHoldingThePlace(
+    session: SessionSummary,
+    request: PermissionRequest,
+  ): Promise<AttentionResolution> {
+    const work = this.heavyWork.leave(request.toolUseId);
+    const resolution = await this.raiseAttention(session, request);
+    if (work && resolution.decision === 'allow' && this.live.has(session.id)) {
+      await this.heavyWork.enter(work, new AbortController().signal);
+    }
+    return resolution;
+  }
+
+  private giveThePlaceBack(sessionId: string, event: DomainEvent): void {
+    if (event.type === 'tool.finished') {
+      this.leaveUnlessInBackground(sessionId, event.payload.toolUseId);
+    } else if (event.type === 'background.finished') {
+      const call = this.transcripts.get(sessionId)?.background[event.payload.taskId]?.toolUseId;
+      if (call) this.heavyWork.leave(call);
+    } else if (event.type === 'agent.finished') {
+      for (const work of this.heavyWork.heldBy(sessionId)) {
+        if (work.agentId === event.payload.agentId) {
+          this.leaveUnlessInBackground(sessionId, work.toolUseId);
+        }
+      }
+    }
+  }
+
+  private leaveUnlessInBackground(sessionId: string, toolUseId: string): void {
+    if (!this.heavyWork.holds(toolUseId)) return;
+    const transcript = this.transcripts.get(sessionId);
+    const index = transcript?.toolIndex[toolUseId];
+    const call = index === undefined ? undefined : transcript?.items[index];
+    const sentToBackground = call?.kind === 'tool' && call.input.run_in_background === true;
+    if (sentToBackground || this.runsInBackground(sessionId, toolUseId)) return;
+    this.heavyWork.leave(toolUseId);
+  }
+
+  private runsInBackground(sessionId: string, toolUseId: string): boolean {
+    const { background = {} } = this.transcripts.get(sessionId) ?? {};
+    return Object.values(background).some(
+      (work) => work.toolUseId === toolUseId && work.status === 'running',
+    );
+  }
+
+  private giveBackFinishedPlaces(sessionId: string): void {
+    const transcript = this.transcripts.get(sessionId);
+    for (const { toolUseId } of this.heavyWork.heldBy(sessionId)) {
+      const index = transcript?.toolIndex[toolUseId];
+      const call = index === undefined ? undefined : transcript?.items[index];
+      const stillRuns = call?.kind === 'tool' && call.status === 'running';
+      if (!stillRuns && !this.runsInBackground(sessionId, toolUseId)) {
+        this.heavyWork.leave(toolUseId);
+      }
+    }
+  }
+
   private abortAttention(sessionId: string, runtimeRequestId: string): void {
     if (this.shutDown) return;
     for (const pending of this.pending.values()) {
@@ -1016,7 +1377,7 @@ export class SessionManager {
 
   private runtimeClosed(sessionId: string): void {
     if (this.shutDown || !this.live.delete(sessionId)) return;
-    this.stopBackgroundWorkOf(sessionId);
+    this.stopWhatRunsIn(sessionId);
     for (const pending of this.pending.values()) {
       if (pending.item.sessionId === sessionId) this.closeAttention(pending, null, 'session_ended');
     }
@@ -1027,7 +1388,14 @@ export class SessionManager {
     }
   }
 
-  private stopBackgroundWorkOf(sessionId: string): void {
+  private stopWhatRunsIn(sessionId: string): void {
+    this.heavyWork.leaveAllOf(sessionId);
+    for (const agentId of this.workspace.sessions[sessionId]?.runningAgentIds ?? []) {
+      this.emit({
+        type: 'agent.finished',
+        payload: { sessionId, agentId, status: 'stopped', summary: '' },
+      });
+    }
     for (const taskId of this.workspace.sessions[sessionId]?.runningBackgroundIds ?? []) {
       this.emit({
         type: 'background.finished',
@@ -1066,8 +1434,11 @@ export class SessionManager {
         },
       });
     }
+    for (const { sessionId, toolUseId } of Object.values(this.workspace.heavyWork)) {
+      this.emit({ type: 'heavy.finished', payload: { sessionId, toolUseId } });
+    }
     for (const session of Object.values(this.workspace.sessions)) {
-      this.stopBackgroundWorkOf(session.id);
+      this.stopWhatRunsIn(session.id);
       if (!BUSY_STATES.includes(session.state)) continue;
       this.setRequestsOf(session.id, OPEN_REQUEST_STATES, 'cancelled');
       this.setSessionState(session.id, 'stopped');
@@ -1081,6 +1452,8 @@ export class SessionManager {
 
   private setRequestsOf(sessionId: string, from: readonly RequestState[], to: RequestState): void {
     for (const request of Object.values(this.workspace.requests)) {
+      const waitsForAPlace = request.state === 'queued' && request.inLine !== undefined;
+      if (waitsForAPlace) continue;
       if (request.sessionId === sessionId && from.includes(request.state)) {
         this.emit({ type: 'request.state_changed', payload: { requestId: request.id, state: to } });
       }
@@ -1089,6 +1462,7 @@ export class SessionManager {
 
   private emit(event: DomainEvent): void {
     this.remember(this.dependencies.store.append(event));
+    if (EVENTS_THAT_MAY_FREE_A_PLACE.has(event.type)) this.advanceLineSoon();
   }
 
   private remember(event: EventEnvelope): void {

@@ -5,6 +5,7 @@ import { SESSION_COOKIE } from '@crowd-control/protocol';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type DaemonConfig, DEFAULT_PORT } from './config.ts';
+import { createFleetServices } from './fleet/fleet-services.ts';
 import { buildServer } from './http.ts';
 import { createLoopReader, loopReaderOptions } from './loops.ts';
 import { createPendingWatcher } from './pending-watcher.ts';
@@ -50,6 +51,12 @@ async function startService(): Promise<{ bench: TestBench; base: string }> {
     work,
     pendings: createPendingWatcher({ manager, work, loops, now: () => new Date() }),
     setup: createSetupCheck(setupCheckOptions(config, () => new Date())),
+    fleet: createFleetServices({
+      config,
+      manager,
+      runtime: bench.fake.runtime,
+      now: () => new Date(),
+    }),
   });
   const { id } = manager.registerProject(bench.projectPath, 'Shop');
   return { bench, base: `/api/projects/${id}` };

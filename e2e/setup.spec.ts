@@ -1,14 +1,41 @@
-import { expect, test } from '@playwright/test';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, type Page, test } from '@playwright/test';
+import { E2E_HOME, E2E_PROJECT_NAME, E2E_PROJECTS, E2E_SERVICE_LOG } from '../playwright.config.ts';
 import { signInWithProject } from './support.ts';
 
-test('the setup of a project says what is missing and hands the fix to an agent', async ({
-  page,
-}) => {
+const SECRET = 'e2e-typed-secret-90be17';
+const KEY_FILE = join(E2E_PROJECTS, E2E_PROJECT_NAME, '.env.local');
+
+async function openSetup(page: Page): Promise<void> {
   await signInWithProject(page);
   await page.getByRole('button', { name: 'Opções de Loja' }).click();
   await page.getByRole('menuitem', { name: 'Configuração' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Configuração de Loja' })).toBeVisible();
+}
 
+async function openStep(page: Page, name: string): Promise<void> {
+  const head = page
+    .getByRole('region', { name, exact: true })
+    .getByRole('button', { name: new RegExp(`^${name}`) });
+  if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click();
+}
+
+function filesUnder(directory: string): string[] {
+  return readdirSync(directory, { withFileTypes: true, recursive: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name));
+}
+
+function filesHolding(text: string, directory: string): string[] {
+  return filesUnder(directory).filter((file) => readFileSync(file).includes(text));
+}
+
+test('the setup of a project says what is missing, step by step, and hands the rest to an agent', async ({
+  page,
+}) => {
+  await openSetup(page);
+  await openStep(page, 'Ferramentas');
   const required = page.getByRole('region', { name: 'Falta para trabalhar' });
   await expect(required.getByRole('listitem').filter({ hasText: 'java 21' })).toContainText(
     'install JDK 21 and point JAVA_HOME at it',
@@ -19,14 +46,85 @@ test('the setup of a project says what is missing and hands the fix to an agent'
       .getByRole('listitem')
       .filter({ hasText: 'docker' }),
   ).toContainText('open Docker Desktop');
-  await expect(page.getByRole('region', { name: 'Chaves que faltam' })).toContainText(
-    'BOARD_API_TOKEN',
-  );
-  await expect(page.getByRole('region', { name: 'Chaves gravadas' })).toContainText('GITHUB_TOKEN');
 
   await page.getByRole('button', { name: 'Resolver com o agente' }).click();
   await expect(page).toHaveURL(/\/sessions\//);
   await expect(
     page.getByRole('region', { name: 'Conversa' }).getByText('/setup-project', { exact: true }),
   ).toBeVisible();
+});
+
+test('a key typed on the screen reaches only the key file of the project', async ({ page }) => {
+  await openSetup(page);
+  await openStep(page, 'Chaves');
+  const field = page.getByLabel('Valor de BOARD_API_TOKEN');
+  await expect(field).toHaveAttribute('type', 'password');
+  await field.fill(SECRET);
+  await page.getByRole('button', { name: 'Gravar BOARD_API_TOKEN' }).click();
+  await expect(page.getByText('BOARD_API_TOKEN gravada.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Trocar BOARD_API_TOKEN' })).toBeVisible();
+
+  expect(readFileSync(KEY_FILE, 'utf8')).toBe(
+    `GITHUB_TOKEN=from-before\nBOARD_API_TOKEN=${SECRET}\n`,
+  );
+  expect(statSync(KEY_FILE).mode & 0o777).toBe(0o600);
+
+  expect(filesHolding(SECRET, E2E_PROJECTS)).toEqual([KEY_FILE]);
+  expect(filesHolding('BOARD_API_TOKEN', E2E_HOME).length).toBeGreaterThan(0);
+  expect(filesHolding(SECRET, E2E_HOME)).toEqual([]);
+  expect(readFileSync(E2E_SERVICE_LOG, 'utf8')).not.toContain(SECRET);
+  expect(await page.content()).not.toContain(SECRET);
+  const kept = await page.evaluate(() =>
+    JSON.stringify([
+      Object.entries(localStorage),
+      Object.entries(sessionStorage),
+      history.state,
+      location.href,
+    ]),
+  );
+  expect(kept).not.toContain(SECRET);
+  for (const path of ['/api/workspace', '/api/terminals']) {
+    expect(await (await page.request.get(path)).text()).not.toContain(SECRET);
+  }
+});
+
+test('the connections say what each source answered and lead to the missing key', async ({
+  page,
+}) => {
+  await openSetup(page);
+  await page.getByRole('tab', { name: 'Conexões' }).click();
+  await page.getByRole('button', { name: 'Conferir agora' }).click();
+  const list = page.getByRole('list', { name: 'Conexões do projeto' });
+  const row = (source: string) => list.getByRole('listitem').filter({ hasText: source });
+  await expect(row('Revisões')).toContainText('Respondeu');
+  await expect(row('Tarefas')).toContainText('Respondeu');
+  await expect(row('Horas')).toContainText('Não configurada');
+  await expect(row('Desenho')).toContainText('Falta a chave DESIGN_API_KEY.');
+
+  await row('Desenho').getByRole('button', { name: 'Gravar DESIGN_API_KEY' }).click();
+  await expect(page.getByLabel('Valor de DESIGN_API_KEY')).toBeFocused();
+  await page.getByLabel('Valor de DESIGN_API_KEY').fill('design-key');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('DESIGN_API_KEY gravada.')).toBeVisible();
+
+  await page.getByRole('tab', { name: 'Conexões' }).click();
+  await page.getByRole('button', { name: 'Conferir agora' }).click();
+  await expect(row('Desenho')).toContainText('Respondeu');
+});
+
+test('who the person is goes to the machine configuration of the project', async ({ page }) => {
+  await openSetup(page);
+  await openStep(page, 'Quem é você');
+  await page.getByLabel('Usuário no github').fill('person');
+  await page.getByLabel('E-mails dos seus commits').fill('person@company.test');
+  await page.getByRole('button', { name: 'Gravar identidade' }).click();
+  await expect(page.getByText('Identidade gravada.')).toBeVisible();
+  const overlay = readFileSync(
+    join(E2E_PROJECTS, E2E_PROJECT_NAME, '.claude', 'projeto.local.json'),
+    'utf8',
+  );
+  expect(JSON.parse(overlay)).toEqual({
+    me: { github: 'person' },
+    my_emails: ['person@company.test'],
+  });
 });
