@@ -107,7 +107,7 @@ describe('the worktrees of a project', () => {
     const user = renderPage({ openSession });
     const [, fix] = await rows();
     await user.click(
-      within(fix!).getByRole('button', { name: 'Abrir sessão na worktree fix/total' }),
+      within(fix!).getByRole('button', { name: 'Abrir sessão nesta worktree, fix/total' }),
     );
     expect(openSession).toHaveBeenCalledWith('p1', '/repos/shop-fix');
     expect(await screen.findByText('session page of the test router')).toBeInTheDocument();

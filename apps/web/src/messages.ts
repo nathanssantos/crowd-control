@@ -1693,7 +1693,7 @@ export const messages = {
     created: (when: string) => `criada ${when}`,
     sessions: (count: number) => plural(count, 'sessão aqui', 'sessões aqui'),
     openSession: 'Abrir sessão nesta worktree',
-    openSessionOf: (name: string) => `Abrir sessão na worktree ${name}`,
+    openSessionOf: (name: string) => `Abrir sessão nesta worktree, ${name}`,
     opening: 'Abrindo…',
     openFailed: 'Não deu para abrir a sessão.',
     planOpen: 'Ver o que dá para limpar',
@@ -1917,6 +1917,10 @@ export const messages = {
         'Bem-vindo ao painel',
         'O painel conduz o Claude Code pela tela, com as skills e as regras de cada projeto. Este guia passa pelo que você precisa no primeiro dia: a sua máquina, as regras do projeto, a conta do Claude e onde pedir e responder.',
       ),
+      desktopApp: step(
+        'O aplicativo, sem assinatura da Apple',
+        'Se você recebeu o aplicativo de outra pessoa, o macOS recusa a primeira abertura. Abra Ajustes do Sistema, Privacidade e Segurança, e clique em "Abrir mesmo assim". Um aplicativo gerado na sua máquina abre direto. Para atualizar, instale a imagem nova por cima: os seus dados ficam na sua pasta de usuário.',
+      ),
       noProject: step(
         'Primeiro, a pasta do projeto',
         'O resto do guia acontece dentro de um projeto. Adicione a pasta do repositório que você clonou e volte aqui.',
@@ -1927,7 +1931,7 @@ export const messages = {
       ),
       check: step(
         'O que falta na sua máquina',
-        'A skill de setup do projeto confere as ferramentas e as chaves. Cada item traz o conserto. "Resolver com o agente" pede ajuda a um agente.',
+        'A skill de setup do projeto confere as ferramentas, as chaves e quem é você. Cada passo diz o que falta, e o conserto abre no terminal da própria página.',
       ),
       policy: step(
         'O que o projeto não deixa fazer',

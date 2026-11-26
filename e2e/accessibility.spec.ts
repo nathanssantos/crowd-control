@@ -18,6 +18,12 @@ const CARDS_NAMED_BY_TITLE: AcceptedFinding[] = [
 ];
 
 async function settled(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+      }),
+  );
   await page.waitForFunction(() =>
     document
       .getAnimations()
@@ -40,7 +46,10 @@ async function problemsOn(page: Page, screen: string): Promise<string[]> {
             (accepted) => accepted.rule === violation.id && accepted.html.test(node.html),
           ),
       )
-      .map((node) => `${screen}: ${violation.id} at ${node.target.join(' ')}`),
+      .map(
+        (node) =>
+          `${screen}: ${violation.id} at ${node.target.join(' ')} (${node.failureSummary?.split('\n')[1]?.trim() ?? ''})`,
+      ),
   );
 }
 
@@ -129,11 +138,22 @@ for (const theme of THEMES) {
       expect(problems).toEqual([]);
     });
 
-    test('the setup of a project and its adapter pass the scan', async ({ page }) => {
+    test('the setup of a project, its tabs and its adapter pass the scan', async ({ page }) => {
       await page.getByRole('button', { name: 'Opções de Loja' }).click();
       await page.getByRole('menuitem', { name: /^Configuração/ }).click();
       await expect(page.getByRole('region', { name: 'Adaptador do time' })).toBeVisible();
       const problems = await problemsOn(page, 'setup');
+      const tools = page
+        .getByRole('region', { name: 'Ferramentas', exact: true })
+        .getByRole('button', { name: /^Ferramentas/ });
+      await expect(tools).not.toContainText('Não conferido');
+      if ((await tools.getAttribute('aria-expanded')) !== 'true') await tools.click();
+      problems.push(...(await problemsOn(page, 'setup tools step')));
+      for (const tab of ['Conexões', 'Terminal']) {
+        await page.getByRole('tab', { name: new RegExp(`^${tab}`) }).click();
+        problems.push(...(await problemsOn(page, `setup tab ${tab}`)));
+      }
+      await page.getByRole('tab', { name: /^Passos/ }).click();
       await page.getByRole('link', { name: 'Editar o adaptador' }).click();
       problems.push(...(await problemsOn(page, 'adapter')));
       await page.getByRole('button', { name: /Conferir e gravar/ }).click();
@@ -141,6 +161,63 @@ for (const theme of THEMES) {
         page.getByRole('region', { name: 'O arquivo que vai ser gravado' }),
       ).toBeVisible();
       problems.push(...(await problemsOn(page, 'adapter review')));
+      expect(problems).toEqual([]);
+    });
+  });
+}
+
+for (const theme of THEMES) {
+  test.describe(`the screens of the machine, the fleet and the plan in the ${theme} theme`, () => {
+    test.beforeEach(async ({ page }) => {
+      await page.addInitScript((chosen) => {
+        window.localStorage.setItem('crowd-control:theme', chosen);
+      }, theme);
+      await signInWithProject(page);
+    });
+
+    test('the machine, the terminal sessions and the worktrees pass the scan', async ({ page }) => {
+      await page.getByRole('button', { name: 'Configurações' }).click();
+      await page.getByRole('link', { name: 'Configuração da máquina' }).click();
+      await expect(
+        page.getByRole('heading', { level: 1, name: 'Configuração desta máquina' }),
+      ).toBeVisible();
+      await expect(page.getByText('Não conferido')).toHaveCount(0);
+      const problems = await problemsOn(page, 'machine');
+      await page.getByRole('button', { name: 'Configurações' }).click();
+      await page.getByRole('link', { name: 'Sessões do terminal…' }).click();
+      await expect(
+        page.getByRole('heading', { level: 1, name: 'Sessões do terminal' }),
+      ).toBeVisible();
+      problems.push(...(await problemsOn(page, 'terminal sessions')));
+      await page.getByRole('button', { name: 'Opções de Loja' }).click();
+      await page.getByRole('menuitem', { name: /^Worktrees/ }).click();
+      await expect(
+        page.getByRole('heading', { level: 1, name: 'Worktrees de Loja' }),
+      ).toBeVisible();
+      problems.push(...(await problemsOn(page, 'worktrees')));
+      expect(problems).toEqual([]);
+    });
+
+    test('the plan, the meeting summary and the hours form pass the scan', async ({ page }) => {
+      await page.getByRole('link', { name: 'Planejamento' }).click();
+      await page.getByRole('button', { name: 'Atualizar fontes' }).click();
+      await expect(
+        page
+          .getByRole('region', { name: 'A planejar' })
+          .getByRole('link', { name: 'Supplier screen' }),
+      ).toBeVisible();
+      const problems = await problemsOn(page, 'plan');
+      await page.getByRole('button', { name: 'Resumo para a reunião' }).click();
+      await expect(page.getByRole('dialog', { name: 'Resumo para a reunião' })).toBeVisible();
+      problems.push(...(await problemsOn(page, 'meeting summary')));
+      await page.keyboard.press('Escape');
+      await page.getByRole('link', { name: 'Tarefas' }).click();
+      await page.getByRole('button', { name: 'Atualizar tarefas de Loja' }).click();
+      await page.getByRole('link', { name: 'Supplier screen' }).first().click();
+      await page.getByRole('button', { name: 'Lançar horas' }).click();
+      await expect(page.getByRole('dialog', { name: 'Lançar horas em SHOP-3' })).toBeVisible();
+      problems.push(...(await problemsOn(page, 'hours form')));
+      await page.keyboard.press('Escape');
       expect(problems).toEqual([]);
     });
   });

@@ -56,7 +56,7 @@ test('a session opens in a worktree, and a merged one goes away only after the c
     await expect(rows.nth(1)).toContainText('Limpa');
     await expectNoHorizontalScroll(page);
 
-    await page.getByRole('button', { name: 'Abrir sessão na worktree feat/stock' }).click();
+    await page.getByRole('button', { name: 'Abrir sessão nesta worktree, feat/stock' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'feat/stock' })).toBeVisible();
     await page.goBack();
     await expect(page.getByRole('link', { name: 'feat/stock' })).toBeVisible();
