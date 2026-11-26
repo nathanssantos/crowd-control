@@ -21,6 +21,7 @@ import { formatHours, formatRoughDuration } from '../../lib/format.ts';
 import { messages } from '../../messages.ts';
 import { useApiClient } from '../../panelContext.ts';
 import { hoursOf, minutesAsDuration } from '../planning/planDays.ts';
+import { DeleteHoursEntry } from './DeleteHoursEntry.tsx';
 import { formatEntryTime, workItemHoursQueryKey } from './hoursQueries.ts';
 
 const words = messages.hours;
@@ -46,6 +47,7 @@ export function HoursDialog({ projectId, cardKey, cardTitle, onClose }: HoursDia
   const [checked, setChecked] = useState<Checked | null>(null);
   const [logged, setLogged] = useState<HoursLogged | null>(null);
   const posting = useRef(false);
+  const alreadyLoggedHeading = useRef<HTMLHeadingElement>(null);
 
   const cards = useQuery({
     queryKey: ['hours-cards', projectId, cardKey],
@@ -78,6 +80,19 @@ export function HoursDialog({ projectId, cardKey, cardTitle, onClose }: HoursDia
       ? { hoursCard, hours, description: description.trim(), start: null }
       : null;
   const suggestion = found ? hoursToSuggest(found.workedMinutes) : 0;
+
+  const rereadAfterDeleting = (seen: Checked, entryId: string | null) => {
+    setChecked({
+      ...seen,
+      preview: {
+        ...seen.preview,
+        alreadyLogged: seen.preview.alreadyLogged.filter((entry) => entry.id !== entryId),
+      },
+    });
+    preview.mutate(seen.body);
+    void queryClient.invalidateQueries({ queryKey: workItemHoursQueryKey(projectId, cardKey) });
+    alreadyLoggedHeading.current?.focus();
+  };
 
   const confirm = () => {
     if (checked === null || posting.current) return;
@@ -172,7 +187,11 @@ export function HoursDialog({ projectId, cardKey, cardTitle, onClose }: HoursDia
             <p className="text-xs">{words.confirmWarning}</p>
           </Banner>
           <section aria-label={words.alreadyLogged} className="flex flex-col gap-1">
-            <h3 className="text-xs font-semibold tracking-label text-ink-muted uppercase">
+            <h3
+              ref={alreadyLoggedHeading}
+              tabIndex={-1}
+              className="text-xs font-semibold tracking-label text-ink-muted uppercase outline-none"
+            >
               {words.alreadyLogged}
             </h3>
             {checked.preview.alreadyLogged.length === 0 ? (
@@ -180,9 +199,26 @@ export function HoursDialog({ projectId, cardKey, cardTitle, onClose }: HoursDia
             ) : (
               <ul className="flex flex-col gap-1 text-dense">
                 {checked.preview.alreadyLogged.map((entry, index) => (
-                  <li key={`${String(index)}-${entry.at ?? ''}`} className="tabular-nums">
-                    {entry.at === null ? '' : `${formatEntryTime(entry.at)} · `}
-                    {words.entry(formatHours(entry.hours), entry.description)}
+                  <li
+                    key={entry.id ?? `${String(index)}-${entry.at ?? ''}`}
+                    className="flex flex-wrap items-baseline gap-x-2 gap-y-1 tabular-nums"
+                  >
+                    <span className="wrap-break-word">
+                      {entry.at === null ? '' : `${formatEntryTime(entry.at)} · `}
+                      {words.entry(formatHours(entry.hours), entry.description)}
+                    </span>
+                    {checked.preview.canDelete && entry.id !== null ? (
+                      <DeleteHoursEntry
+                        projectId={projectId}
+                        cardKey={cardKey}
+                        hoursCard={checked.preview.hoursCard}
+                        entryId={entry.id}
+                        entry={entry}
+                        onDeleted={() => {
+                          rereadAfterDeleting(checked, entry.id);
+                        }}
+                      />
+                    ) : null}
                   </li>
                 ))}
               </ul>
