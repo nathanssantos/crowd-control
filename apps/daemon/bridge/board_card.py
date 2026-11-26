@@ -8,6 +8,7 @@ import sys
 import unicodedata
 import urllib.error
 
+HERE = os.path.dirname(os.path.abspath(__file__))
 HIDDEN = "•••"
 SHORTEST_SECRET = 6
 NOT_READ = "o provedor deste board não lê um card"
@@ -258,7 +259,7 @@ def read_item(board, key):
 def logged_hours(board, log_time_directory, key):
     card = hours_card(board, key, registered(board, key))
     if card is None:
-        return {"available": False, "card": None, "entries": [], "totalHours": 0}
+        return {"available": False, "card": None, "entries": [], "totalHours": 0, "canDelete": False}
     script = os.path.join(log_time_directory, "log_time.py")
     log_time = load_module("crowd_control_log_time", script)
     said = io.StringIO()
@@ -268,15 +269,13 @@ def logged_hours(board, log_time_directory, key):
     told = json.loads(said.getvalue())
     if "error" in told:
         return {"failed": told["error"]}
+    time_entry = load_module("crowd_control_time_entry", os.path.join(HERE, "time_entry.py"))
     return {
         "available": True,
         "card": card,
-        "entries": [
-            {"at": text_or_none(entry.get("start")), "hours": entry["hours"],
-             "description": entry.get("description") or ""}
-            for entry in told.get("entries") or []
-        ],
+        "entries": [time_entry.entry_shown(entry) for entry in told.get("entries") or []],
         "totalHours": told.get("total_hours") or 0,
+        "canDelete": time_entry.knows(log_time, script, "delete"),
     }
 
 

@@ -43,7 +43,12 @@ export interface PlanningService {
 const SERVICE_NOW = () => new Date('2026-11-25T18:00:00.000Z');
 
 export async function startPlanningService(
-  options: { bench?: TestBench; project?: WorkProject; connectors?: Connector[] } = {},
+  options: {
+    bench?: TestBench;
+    project?: WorkProject;
+    connectors?: Connector[];
+    now?: () => Date;
+  } = {},
 ): Promise<PlanningService> {
   const bench = options.bench ?? createTestBench();
   const project = options.project ?? createWorkProject();
@@ -81,7 +86,7 @@ export async function startPlanningService(
       now: () => new Date(),
     }),
     planning: {
-      now: SERVICE_NOW,
+      now: options.now ?? SERVICE_NOW,
       runtime: bench.fake.runtime,
       ...(options.connectors ? { connectors: options.connectors } : {}),
     },

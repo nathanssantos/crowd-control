@@ -25,7 +25,8 @@ const PREVIEW: HoursPreview = {
   hours: 1.25,
   description: 'Built the form',
   start: '2026-11-25T10:00',
-  alreadyLogged: [{ at: '2026-11-24T09:00', hours: 1.5, description: 'Form layout' }],
+  alreadyLogged: [{ id: '1', at: '2026-11-24T09:00', hours: 1.5, description: 'Form layout' }],
+  canDelete: true,
 };
 
 function renderHours(overrides: Parameters<typeof fakeClient>[0] = {}) {

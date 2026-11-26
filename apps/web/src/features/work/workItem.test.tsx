@@ -121,9 +121,10 @@ function renderItem(overrides: Partial<ApiClient> = {}, path = '/projects/p1/wor
         card: 'SHOP-3',
         totalHours: 2.25,
         entries: [
-          { at: '2026-11-24T09:00', hours: 1.5, description: 'Form layout' },
-          { at: null, hours: 0.75, description: 'Validation' },
+          { id: '1', at: '2026-11-24T09:00', hours: 1.5, description: 'Form layout' },
+          { id: '2', at: null, hours: 0.75, description: 'Validation' },
         ],
+        canDelete: true,
       }),
     boardRules: () => Promise.resolve({ available: true, rules: RULES }),
     workActions: () => Promise.resolve({ declared: false, actions: [], problems: [] }),
@@ -242,7 +243,13 @@ describe('the page of a card', () => {
           ),
         ),
       workItemHours: () =>
-        Promise.resolve({ available: true, card: 'SHOP-77', entries: [], totalHours: 0 }),
+        Promise.resolve({
+          available: true,
+          card: 'SHOP-77',
+          entries: [],
+          totalHours: 0,
+          canDelete: true,
+        }),
     });
     for (const text of [
       'O card não tem descrição.',
@@ -270,7 +277,13 @@ describe('the page of a card', () => {
   it('a tracker the project does not read shows the hours of the registry instead', async () => {
     renderItem({
       workItemHours: () =>
-        Promise.resolve({ available: false, card: null, entries: [], totalHours: 0 }),
+        Promise.resolve({
+          available: false,
+          card: null,
+          entries: [],
+          totalHours: 0,
+          canDelete: false,
+        }),
     });
     expect(
       await screen.findByText('Este projeto não lê horas lançadas para este card.'),
@@ -301,7 +314,13 @@ describe('the page of a card', () => {
   it('a tracker the project does not read offers no form to log hours', async () => {
     renderItem({
       workItemHours: () =>
-        Promise.resolve({ available: false, card: null, entries: [], totalHours: 0 }),
+        Promise.resolve({
+          available: false,
+          card: null,
+          entries: [],
+          totalHours: 0,
+          canDelete: false,
+        }),
     });
     await screen.findByText('Este projeto não lê horas lançadas para este card.');
     expect(screen.queryByRole('button', { name: 'Lançar horas' })).toBeNull();
@@ -311,7 +330,13 @@ describe('the page of a card', () => {
     const workItemHours = vi
       .fn<ApiClient['workItemHours']>()
       .mockRejectedValueOnce(new ApiError(502, 'failed', 'The tracker refused.'))
-      .mockResolvedValue({ available: true, card: 'SHOP-3', entries: [], totalHours: 0 });
+      .mockResolvedValue({
+        available: true,
+        card: 'SHOP-3',
+        entries: [],
+        totalHours: 0,
+        canDelete: true,
+      });
     const { user } = renderItem({ workItemHours });
     expect(await screen.findByText('The tracker refused.')).toBeVisible();
     expect(screen.getByRole('heading', { level: 1, name: 'Supplier screen' })).toBeVisible();

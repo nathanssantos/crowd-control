@@ -92,7 +92,10 @@ import type { EventStore } from './event-store.ts';
 
 export type WorkspaceEvent = Extract<
   DomainEvent,
-  { type: 'plan.day_ordered' | 'plan.estimated' | 'hours.logged' | 'triage.finished' }
+  {
+    type:
+      'plan.day_ordered' | 'plan.estimated' | 'hours.logged' | 'hours.deleted' | 'triage.finished';
+  }
 >;
 
 export class NotFound extends Error {}

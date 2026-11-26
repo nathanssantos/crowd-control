@@ -3,6 +3,7 @@ import type {
   BoardRules,
   CardReference,
   DeliveriesSnapshot,
+  EventEnvelope,
   LoopClosing,
   LoopItem,
   LoopItemState,
@@ -593,16 +594,45 @@ export function demoWorkItem(
   };
 }
 
-export function demoHours(key: string, now: number): WorkItemHours {
-  if (key !== 'LOJA-31') return { available: true, card: key, entries: [], totalHours: 0 };
+export function demoDeletedEntries(log: readonly EventEnvelope[]): Set<string> {
+  return new Set(
+    log.flatMap((envelope) =>
+      envelope.type === 'hours.deleted' && envelope.payload.deleted
+        ? [envelope.payload.entryId]
+        : [],
+    ),
+  );
+}
+
+export function demoHours(
+  key: string,
+  now: number,
+  deleted: ReadonlySet<string> = new Set(),
+): WorkItemHours {
+  const logged =
+    key === 'LOJA-31'
+      ? [
+          {
+            id: `${key}-1`,
+            at: minutesAgo(now, 60 * 26),
+            hours: 1.5,
+            description: 'Campos e validação do formulário',
+          },
+          {
+            id: `${key}-2`,
+            at: minutesAgo(now, 60 * 4),
+            hours: 0.75,
+            description: 'Aviso de CNPJ repetido',
+          },
+        ]
+      : [];
+  const entries = logged.filter((entry) => !deleted.has(entry.id));
   return {
     available: true,
     card: key,
-    totalHours: 2.25,
-    entries: [
-      { at: minutesAgo(now, 60 * 26), hours: 1.5, description: 'Campos e validação do formulário' },
-      { at: minutesAgo(now, 60 * 4), hours: 0.75, description: 'Aviso de CNPJ repetido' },
-    ],
+    totalHours: entries.reduce((total, entry) => total + entry.hours, 0),
+    entries,
+    canDelete: true,
   };
 }
 

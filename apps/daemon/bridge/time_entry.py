@@ -10,6 +10,7 @@ sys.dont_write_bytecode = True
 HIDDEN = "•••"
 SHORTEST_SECRET = 6
 MS_PER_HOUR = 3600000
+CANNOT_DELETE = "a skill de horas deste projeto ainda não sabe apagar"
 
 secrets_in_use = set()
 
@@ -54,9 +55,21 @@ def told_by(log_time, script, arguments):
     return json.loads(said.getvalue())
 
 
+def knows(log_time, script, command):
+    sys.argv = [script, command, "--help"]
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        try:
+            log_time.main()
+        except SystemExit as stop:
+            return stop.code in (0, None)
+        except Exception:
+            return False
+    return False
+
+
 def entry_shown(entry):
-    return {"at": text_or_none(entry.get("start")), "hours": entry["hours"],
-            "description": entry.get("description") or ""}
+    return {"id": text_or_none(entry.get("id")), "at": text_or_none(entry.get("start")),
+            "hours": entry["hours"], "description": entry.get("description") or ""}
 
 
 def entry_arguments(card, hours, description, start):
@@ -64,11 +77,25 @@ def entry_arguments(card, hours, description, start):
     return arguments if start == "-" else [*arguments, f"--start={start}"]
 
 
+def deletion(log_time, script, action, card, entry):
+    if not knows(log_time, script, "delete"):
+        return {"refused": CANNOT_DELETE}
+    dry_run = ["--dry-run"] if action == "delete-preview" else []
+    told = told_by(log_time, script, ["delete", f"--card={card}", f"--entry={entry}", *dry_run])
+    if "error" in told:
+        return {"refused": told["error"]}
+    if action == "delete-preview":
+        return {"hoursCard": str(told.get("card") or card), "entry": entry_shown(told["entry"])}
+    return {"deleted": bool(told.get("deleted")), "entry": entry_shown(told["entry"])}
+
+
 def answer(arguments):
     log_time_directory, action = arguments[0], arguments[1]
     script = os.path.join(log_time_directory, "log_time.py")
     log_time = load_module("crowd_control_log_time", script)
     remember_the_secret(log_time)
+    if action in ("delete-preview", "delete"):
+        return deletion(log_time, script, action, arguments[2], arguments[3])
     if action == "cards":
         told = told_by(log_time, script, ["cards", f"--search={arguments[2]}"])
         if "error" in told:
@@ -86,7 +113,8 @@ def answer(arguments):
                 "hours": round(int(body.get("duration") or 0) / MS_PER_HOUR, 2),
                 "description": body.get("description") or "",
                 "start": text_or_none(told.get("start")),
-                "alreadyLogged": [entry_shown(entry) for entry in told.get("already_logged") or []]}
+                "alreadyLogged": [entry_shown(entry) for entry in told.get("already_logged") or []],
+                "canDelete": knows(log_time, script, "delete")}
     if action == "log":
         told = told_by(log_time, script, entry_arguments(card, hours, description, start))
         if "error" in told:

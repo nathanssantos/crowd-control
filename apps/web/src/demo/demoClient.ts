@@ -52,6 +52,7 @@ import {
   DEMO_BOARD_RULES,
   DEMO_NEEDS_FIELDS_COLUMN,
   DEMO_SKILLS,
+  demoDeletedEntries,
   demoDeliveries,
   demoHours,
   type DemoLoopChange,
@@ -603,7 +604,7 @@ export function createDemoClient({ paceMs = DEFAULT_PACE_MS }: DemoOptions = {})
     },
     workItemHours: async (_projectId, key) => {
       await sleep(paceMs);
-      return demoHours(key, Date.now());
+      return demoHours(key, Date.now(), demoDeletedEntries(log));
     },
     checkCardMove: async (_projectId, _key, move) => {
       await sleep(paceMs);

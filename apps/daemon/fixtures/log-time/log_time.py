@@ -8,6 +8,9 @@ REFUSED = os.path.join(".claude", "hours-refused")
 LOGGED = os.path.join(".claude", "hours-logged.json")
 POSTED = os.path.join(".claude", "hours-posted.json")
 LEAKS = os.path.join(".claude", "hours-leaks")
+DELETED = os.path.join(".claude", "hours-deleted.json")
+WITHOUT_DELETE = os.path.join(".claude", "hours-without-delete")
+KEEPS_DELETED = os.path.join(".claude", "hours-keeps-deleted")
 SECRET_FILE = ".env.fixture"
 SECRET_KEY = "HOURS_TOKEN"
 
@@ -44,23 +47,40 @@ def exit_with(obj, code=0):
     sys.exit(code)
 
 
-def logged():
-    if not os.path.exists(LOGGED):
+def read_list(path):
+    if not os.path.exists(path):
         return []
-    with open(LOGGED, encoding="utf-8") as file:
+    with open(path, encoding="utf-8") as file:
         return json.load(file)
 
 
+def logged():
+    return read_list(LOGGED)
+
+
 def entries(card):
-    return ENTRIES.get(card, []) + [row for row in logged() if row.pop("card", card) == card]
+    gone = set(read_list(DELETED))
+    rows = ENTRIES.get(card, []) + [row for row in logged() if row.pop("card", card) == card]
+    return [row for row in rows if row["id"] not in gone]
+
+
+def delete(card, entry, dry_run):
+    found = next((row for row in entries(card) if row["id"] == entry), None)
+    if found is None:
+        exit_with({"error": f"o lançamento {entry} não está no card {card}: nada foi apagado"}, 1)
+    if dry_run:
+        exit_with({"dry_run": True, "card": card, "entry": found})
+    if not os.path.exists(KEEPS_DELETED):
+        earlier = read_list(DELETED)
+        with open(DELETED, "w", encoding="utf-8") as file:
+            json.dump(earlier + [entry], file)
+    gone = all(row["id"] != entry for row in entries(card))
+    exit_with({"deleted": gone, "entry": found}, 0 if gone else 1)
 
 
 def main():
     if os.path.exists(REFUSED):
         exit_with({"error": "projeto.json sem o bloco time_tracking"}, 1)
-    if os.path.exists(LEAKS):
-        root, tracking = load_config()
-        exit_with({"error": f"POST /time_entries → 401 with Authorization {token(root, tracking['secret'])}"}, 1)
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("cards").add_argument("--search", required=True)
@@ -71,7 +91,15 @@ def main():
     c.add_argument("--description", required=True)
     c.add_argument("--start")
     c.add_argument("--dry-run", action="store_true")
+    if not os.path.exists(WITHOUT_DELETE):
+        c = sub.add_parser("delete")
+        c.add_argument("--card", required=True)
+        c.add_argument("--entry", required=True)
+        c.add_argument("--dry-run", action="store_true")
     a = parser.parse_args()
+    if os.path.exists(LEAKS):
+        root, tracking = load_config()
+        exit_with({"error": f"POST /time_entries → 401 with Authorization {token(root, tracking['secret'])}"}, 1)
 
     if a.cmd == "cards":
         found = [{"id": t["id"], "name": t["name"], "status": t["status"]["status"], "url": t["url"]}
@@ -80,6 +108,8 @@ def main():
     if a.cmd == "entries":
         rows = entries(a.card)
         exit_with({"entries": rows, "total_hours": round(sum(row["hours"] for row in rows), 2)})
+    if a.cmd == "delete":
+        delete(a.card, a.entry, a.dry_run)
     if not a.description.strip():
         exit_with({"error": "descrição vazia: todo lançamento diz o que foi feito no tempo lançado"}, 1)
     if a.hours <= 0 or a.hours > 12:

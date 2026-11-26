@@ -5,8 +5,10 @@ import type { Connector } from '@crowd-control/connector-kit';
 import { meetingSummaryOf } from '@crowd-control/core';
 import {
   API_PREFIX,
+  deleteHoursBodySchema,
   estimatePlanItemBodySchema,
   type EventType,
+  hoursDeletionBodySchema,
   hoursEntryBodySchema,
   logHoursBodySchema,
   type MeetingSummary,
@@ -43,6 +45,10 @@ interface OfProject {
 
 interface OfCard {
   Params: { projectId: string; key: string };
+}
+
+interface OfTimeEntry {
+  Params: { projectId: string; key: string; entryId: string };
 }
 
 export interface PlanningRoutesDependencies {
@@ -115,6 +121,24 @@ export function registerPlanningRoutes(
 
   server.post<OfCard>(`${card}/hours/log`, (request) =>
     hours.log(request.params.projectId, request.params.key, logHoursBodySchema.parse(request.body)),
+  );
+
+  server.post<OfTimeEntry>(`${card}/hours/entries/:entryId/delete-preview`, (request) =>
+    hours.previewDeletion(
+      request.params.projectId,
+      request.params.key,
+      request.params.entryId,
+      hoursDeletionBodySchema.parse(request.body),
+    ),
+  );
+
+  server.post<OfTimeEntry>(`${card}/hours/entries/:entryId/delete`, (request) =>
+    hours.deleteEntry(
+      request.params.projectId,
+      request.params.key,
+      request.params.entryId,
+      deleteHoursBodySchema.parse(request.body),
+    ),
   );
 
   server.get<OfProject>(`${project}/sources`, (request) =>
