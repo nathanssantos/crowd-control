@@ -39,6 +39,28 @@ describe('the permission policy of a project', () => {
     expect(manager.snapshot().sessions[sessionId]?.permissionMode).toBe('plan');
   });
 
+  it('a session opened in a worktree of the project starts in its mode too', () => {
+    const { manager, projectId, bench } = benchWithPolicy({ initialMode: 'plan' });
+    manager.updateSettings({ defaultPermissionMode: 'auto' });
+    const sessionId = manager.openSessionIn(projectId, bench.projectPath, 'feat/stock');
+    expect(manager.snapshot().sessions[sessionId]?.permissionMode).toBe('plan');
+  });
+
+  it('a conversation of the terminal taken over by the panel starts in its mode too', async () => {
+    const { manager, projectId, bench } = benchWithPolicy({ initialMode: 'plan' });
+    bench.fake.conversations.push({
+      claudeSessionId: 'claude-old',
+      title: 'Release checks',
+      firstPrompt: 'Run the release checks',
+      lastModifiedAt: '2026-11-20T10:00:00.000Z',
+      createdAt: null,
+      gitBranch: null,
+      sizeBytes: 1000,
+    });
+    const sessionId = await manager.adoptConversation(projectId, 'claude-old', 'continue', true);
+    expect(manager.snapshot().sessions[sessionId]?.permissionMode).toBe('plan');
+  });
+
   it('every session of the project, also a parallel one, gets the rules it always denies', () => {
     const { bench, manager, projectId } = benchWithPolicy({ deny: ['Bash(git push:*)'] });
     ask(manager, projectId);

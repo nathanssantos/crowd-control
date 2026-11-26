@@ -463,6 +463,7 @@ export class SessionManager {
         directory,
       },
     });
+    this.startInTheModeOfTheProject(sessionId, project.id);
     return sessionId;
   }
 
@@ -608,6 +609,7 @@ export class SessionManager {
         forkOnResume: mode === 'fork',
       },
     });
+    this.startInTheModeOfTheProject(sessionId, project.id);
     const history = await this.dependencies.runtime.readHistory({
       sessionId,
       directory: project.path,
@@ -838,13 +840,7 @@ export class SessionManager {
         startedAt: this.dependencies.now().toISOString(),
       },
     });
-    const { initialMode } = this.policyOf(project.id);
-    if (initialMode !== null) {
-      this.emit({
-        type: 'session.permission_mode_changed',
-        payload: { sessionId, mode: initialMode },
-      });
-    }
+    this.startInTheModeOfTheProject(sessionId, project.id);
     const started = this.workspace.sessions[sessionId];
     if (!started) throw new Error(`session ${sessionId} was not recorded`);
     return started;
@@ -924,6 +920,15 @@ export class SessionManager {
   permissionPolicyOf(projectId: string): PermissionPolicy {
     this.requireProject(projectId);
     return this.policyOf(projectId);
+  }
+
+  private startInTheModeOfTheProject(sessionId: string, projectId: string): void {
+    const { initialMode } = this.policyOf(projectId);
+    if (initialMode === null) return;
+    this.emit({
+      type: 'session.permission_mode_changed',
+      payload: { sessionId, mode: initialMode },
+    });
   }
 
   private policyOf(projectId: string): PermissionPolicy {
