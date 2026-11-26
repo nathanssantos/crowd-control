@@ -99,6 +99,9 @@ interface continuar coerente quando crescer.
   tamanho normal: quem divide a linha com eles também é normal.
 - **O controle diz o que escolhe dentro dele** ("Modo · Automático"), quando o rótulo ao lado só repetiria o espaço.
 - Todo controle tem os estados de passar o mouse, pressionado, foco visível e desabilitado.
+- **Alvo de no mínimo 24 px,** mesmo para um link de texto pequeno fora de uma frase.
+- **Nada rola para o lado a 320 px.** Quando o cabeçalho tem menos de 320 px de conteúdo, o botão de avisos sai dele.
+  A mesma chave fica em Configurações.
 - Movimento curto e com motivo (150 a 200 ms), e nenhum quando a pessoa pediu menos movimento.
 - Caminho e comando longos são cortados com o valor inteiro numa dica. Bloco de código rola dentro de si mesmo.
 - Estado vazio: um ícone, uma frase, uma ação. Carregando: linhas de esqueleto.

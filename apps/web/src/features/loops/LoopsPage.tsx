@@ -112,7 +112,7 @@ function LoopRow({ projectId, loop, now, onConclude }: LoopRowProps) {
               href={report}
               target="_blank"
               rel="noopener noreferrer"
-              className="self-start text-xs max-shell:min-h-11"
+              className="self-start min-h-6 text-xs max-shell:min-h-11"
             >
               <DeliverableIcon size="small" />
               {messages.loops.report}

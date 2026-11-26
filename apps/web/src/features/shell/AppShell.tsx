@@ -127,7 +127,7 @@ export function AppShell() {
           </aside>
         ) : null}
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line bg-surface px-4 max-sm:px-2">
+          <header className="@container flex h-14 shrink-0 items-center gap-2 border-b border-line bg-surface px-4 max-sm:px-2">
             {sidebarBesideContent ? null : (
               <>
                 <IconButton
@@ -143,7 +143,9 @@ export function AppShell() {
             )}
             <div className="ml-auto flex items-center gap-2 max-sm:gap-1">
               <AttentionInbox />
-              <AlertsToggle />
+              <span className="contents @max-xs:hidden">
+                <AlertsToggle />
+              </span>
               <HelpMenu completed={guides.state.completed} onStart={guides.start} />
               <ThemeToggle />
               <SettingsPopover />

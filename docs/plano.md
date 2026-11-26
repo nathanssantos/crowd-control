@@ -361,6 +361,18 @@ registro de loop real. **Falta** a prova no board de verdade, com um card de tes
 - Guia de entrada para um dev novo.
 - Auditoria de acessibilidade das telas.
 
+**Situação em 25/11/2026** (o uso está em [`escritorio.md`](escritorio.md), e a auditoria em
+[`acessibilidade.md`](acessibilidade.md)):
+
+| Item | Situação |
+|---|---|
+| Política de permissão por projeto, aplicada pelo motor | Pronto. Falta a prova com o Claude Code de verdade, que gasta tokens |
+| Modo guiado: formulário dos pedidos comuns, progresso em palavras comuns, botões grandes | Pronto |
+| Assistente do adaptador, gerado do esquema | Pronto no painel. Falta o esquema no repositório das skills: sem ele, o assistente não aparece num projeto real |
+| Guia de entrada e instalação do zero no `README` | Pronto |
+| Auditoria de acessibilidade | Pronta, com os defeitos consertados. Falta leitor de tela de verdade, Firefox e Safari |
+| Aplicativo assinado e atualização automática | Falta |
+
 **Prova**
 
 - Dois ou três devs usam por uma semana. O que travou vira lista priorizada.

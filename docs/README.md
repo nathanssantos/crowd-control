@@ -17,6 +17,7 @@ Leia nesta ordem na primeira vez:
 
 Para consultar:
 
+- [`acessibilidade.md`](acessibilidade.md): a auditoria das telas, o que foi consertado e o que ficou aceito.
 - [`desenho.md`](desenho.md): as escolhas de desenho da interface.
 - [`qualidade.md`](qualidade.md): os portões do repositório.
 - [`api.md`](api.md): as rotas do serviço local.

@@ -563,7 +563,7 @@ describe('account in use, at the foot of the sidebar', () => {
 
   it('names the first account with room, with its plan, who is in and each window used', () => {
     renderFoot(WITH_ROOM);
-    const foot = screen.getByRole('button', { name: 'Conta em uso: Conta desta máquina' });
+    const foot = screen.getByRole('button', { name: 'Conta em uso: Conta desta máquina · team' });
     expect(foot).toHaveTextContent('Conta desta máquina · team');
     expect(foot).toHaveTextContent('d•••@shop.test');
     expect(within(foot).getByRole('progressbar', { name: 'Sessão de 5 h' })).toHaveAttribute(
@@ -578,9 +578,17 @@ describe('account in use, at the foot of the sidebar', () => {
     expect(foot).toHaveTextContent('18%');
   });
 
+  it('is named by the title it shows, and described by who is in and each window used', () => {
+    renderFoot(WITH_ROOM);
+    const foot = screen.getByRole('button', { name: /^Conta em uso:/ });
+    expect(foot).toHaveAccessibleName('Conta em uso: Conta desta máquina · team');
+    expect(foot).toHaveAccessibleDescription(/^d•••@shop\.test Sessão de 5 h\s*42%/);
+    expect(foot).toHaveAccessibleDescription(/Semana\s*18%/);
+  });
+
   it('each window says when it comes back, the week with its day', () => {
     renderFoot(WITH_ROOM);
-    const foot = screen.getByRole('button', { name: 'Conta em uso: Conta desta máquina' });
+    const foot = screen.getByRole('button', { name: 'Conta em uso: Conta desta máquina · team' });
     expect(foot).toHaveTextContent(/volta às \d{2}:\d{2}/);
     expect(foot).toHaveTextContent(/volta [a-zç]+\.? às \d{2}:\d{2}/);
   });
@@ -668,7 +676,7 @@ describe('account in use, at the foot of the sidebar', () => {
 
   it('an account near its limit gives the place to the next one with room', () => {
     renderFoot(TWO_ACCOUNTS);
-    const foot = screen.getByRole('button', { name: 'Conta em uso: Pessoal' });
+    const foot = screen.getByRole('button', { name: 'Conta em uso: Pessoal · max' });
     expect(foot).toHaveTextContent('Pessoal · max');
   });
 
@@ -686,7 +694,7 @@ describe('account in use, at the foot of the sidebar', () => {
 
   it('an account without a reading shows no bar, says so and offers to read', () => {
     renderFoot([saved(MACHINE)]);
-    const foot = screen.getByRole('button', { name: 'Conta em uso: Conta desta máquina' });
+    const foot = screen.getByRole('button', { name: 'Conta em uso: Conta desta máquina · team' });
     expect(within(foot).queryByRole('progressbar')).toBeNull();
     expect(foot).toHaveTextContent('Consumo ainda não lido');
     expect(screen.getByRole('button', { name: 'Ler consumo' })).toBeEnabled();
@@ -764,7 +772,7 @@ describe('account in use, at the foot of the sidebar', () => {
       },
       { type: 'session.state_changed', payload: { sessionId: 's1', state: 'working' } },
     ]);
-    expect(screen.getByRole('button', { name: 'Conta em uso: Pessoal' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Conta em uso: Pessoal · max' })).toBeVisible();
   });
 
   it('a click opens the accounts', async () => {

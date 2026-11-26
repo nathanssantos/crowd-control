@@ -1,7 +1,7 @@
 import { accountInUse, limitsInEffect, type UsageLimit } from '@crowd-control/core';
 import { DEFAULT_ACCOUNT_SWITCHING } from '@crowd-control/protocol';
 import { Button, cx, FOCUS_RING, WarningIcon } from '@crowd-control/ui';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useCurrentTime } from '../../lib/useNow.ts';
 import { messages } from '../../messages.ts';
 import { useApiClient, usePanelStore } from '../../panelContext.ts';
@@ -91,6 +91,8 @@ export function AccountInUse({ onOpen }: { onOpen: () => void }) {
   const client = useApiClient();
   const reading = useAccountChanges();
   const [askedToRead, setAskedToRead] = useState(false);
+  const emailId = useId();
+  const usageId = useId();
   const now = useCurrentTime();
   const moment = new Date(now);
   const account = accountInUse(workspace, moment);
@@ -101,6 +103,7 @@ export function AccountInUse({ onOpen }: { onOpen: () => void }) {
   const { sessionThreshold } = workspace.settings.accountSwitching ?? DEFAULT_ACCOUNT_SWITCHING;
   const label = accountLabel(account);
   const { identity } = account;
+  const title = identity?.plan ? `${label} · ${identity.plan}` : label;
   const unread = limits.length === 0;
   const minutes = unread ? 0 : minutesSinceTheReading(limits, now);
   const busy = reading.busyKey === READ_USAGE;
@@ -112,7 +115,8 @@ export function AccountInUse({ onOpen }: { onOpen: () => void }) {
     >
       <button
         type="button"
-        aria-label={words.inUseName(label)}
+        aria-label={words.inUseName(title)}
+        aria-describedby={`${emailId} ${usageId}`}
         onClick={onOpen}
         className={cx(
           'flex flex-col gap-2 rounded-sm px-1.5 py-1 text-left',
@@ -121,23 +125,26 @@ export function AccountInUse({ onOpen }: { onOpen: () => void }) {
         )}
       >
         <span className="flex flex-col">
-          <span className="truncate text-xs font-medium">
-            {identity?.plan ? `${label} · ${identity.plan}` : label}
-          </span>
-          <span className={cx('truncate text-xs text-ink-muted', identity?.email && 'font-mono')}>
+          <span className="truncate text-xs font-medium">{title}</span>
+          <span
+            id={emailId}
+            className={cx('truncate text-xs text-ink-muted', identity?.email && 'font-mono')}
+          >
             {identity?.email ? identity.email : words.nobodySignedIn}
           </span>
         </span>
-        {limits.map((limit) => (
-          <UsageRow key={limit.limitType} limit={limit} sessionThreshold={sessionThreshold} />
-        ))}
-        {unread ? (
-          <span className="text-xs text-ink-muted">
-            {askedToRead && !busy && !failed ? words.usageNotInformed : words.usageUnread}
-          </span>
-        ) : minutes >= STALE_AFTER_MINUTES ? (
-          <span className="text-xs text-ink-muted tabular-nums">{words.readAgo(minutes)}</span>
-        ) : null}
+        <span id={usageId} className="flex flex-col gap-2">
+          {limits.map((limit) => (
+            <UsageRow key={limit.limitType} limit={limit} sessionThreshold={sessionThreshold} />
+          ))}
+          {unread ? (
+            <span className="text-xs text-ink-muted">
+              {askedToRead && !busy && !failed ? words.usageNotInformed : words.usageUnread}
+            </span>
+          ) : minutes >= STALE_AFTER_MINUTES ? (
+            <span className="text-xs text-ink-muted tabular-nums">{words.readAgo(minutes)}</span>
+          ) : null}
+        </span>
       </button>
       {unread ? (
         <Button

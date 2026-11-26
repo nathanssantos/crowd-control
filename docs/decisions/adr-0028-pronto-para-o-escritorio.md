@@ -35,6 +35,9 @@ projeto, e faltava a garantia de que nada na tela passa por cima disso.
    esquema, o painel não escreve o arquivo.
 10. **O serviço monta o arquivo e a tela o mostra inteiro antes de gravar.** A gravação leva a versão lida e é recusada
     se o arquivo mudou. As chaves que o esquema não descreve ficam como estão. Nada vai para o git sem a pessoa.
+11. **A acessibilidade se mede por uma varredura automática no ponta a ponta,** nos dois temas, mais provas de teclado.
+    Uma exceção à varredura nomeia a regra e o elemento, nunca a regra inteira, e tem um teste que prova o motivo
+    (`docs/acessibilidade.md`).
 
 ## Consequências
 
