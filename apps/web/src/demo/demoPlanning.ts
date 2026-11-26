@@ -5,13 +5,16 @@ import {
   type EventEnvelope,
   type PlannableItem,
   type PlanResponse,
+  type TrackedHours,
   type WorkItem,
   type WorkSnapshot,
 } from '@crowd-control/protocol';
+import { ApiError } from '../api/errors.ts';
 import type { PlanningApi } from '../api/planningClient.ts';
 import { LOJA_PROJECT_ID } from './demoScript.ts';
-import { demoHours } from './demoSources.ts';
+import { demoDeletedEntries, demoHours } from './demoSources.ts';
 
+const BAD_REQUEST = 400;
 const CONNECTOR = 'skills-bridge';
 const WORKED_MINUTES: Record<string, number> = { 'LOJA-31': 140, 'LOJA-32': 35 };
 const TYPICAL = { minutes: 150, measuredItems: 4 };
@@ -49,6 +52,22 @@ function itemOf(card: WorkItem): PlannableItem {
 
 export function createDemoPlanning(dependencies: DemoPlanningDependencies): PlanningApi {
   const { log, workspace, work, record, wait, paceMs } = dependencies;
+
+  function hoursOf(key: string) {
+    return demoHours(key, Date.now(), demoDeletedEntries(log()));
+  }
+
+  function loggedEntry(key: string, entryId: string, hoursCard: string): TrackedHours {
+    const entry = hoursOf(key).entries.find((each) => each.id === entryId);
+    if (!entry) {
+      throw new ApiError(
+        BAD_REQUEST,
+        'refused',
+        `o lançamento ${entryId} não está no card ${hoursCard}: nada foi apagado`,
+      );
+    }
+    return entry;
+  }
 
   function view(): PlanResponse {
     const snapshot = work();
@@ -143,8 +162,35 @@ export function createDemoPlanning(dependencies: DemoPlanningDependencies): Plan
         hours: body.hours,
         description: body.description.trim(),
         start: body.start,
-        alreadyLogged: demoHours(key, Date.now()).entries,
+        alreadyLogged: hoursOf(key).entries,
+        canDelete: true,
       };
+    },
+    previewHoursDeletion: async (_projectId, key, entryId, body) => {
+      await wait(paceMs);
+      return {
+        previewId: `deletion-${String(Date.now())}`,
+        hoursCard: body.hoursCard,
+        entry: loggedEntry(key, entryId, body.hoursCard),
+      };
+    },
+    deleteHoursEntry: async (projectId, key, entryId) => {
+      await wait(paceMs * 2);
+      const entry = loggedEntry(key, entryId, key);
+      record({
+        type: 'hours.deleted',
+        payload: {
+          projectId,
+          cardKey: key,
+          hoursCard: key,
+          entryId,
+          at: entry.at,
+          hours: entry.hours,
+          description: entry.description,
+          deleted: true,
+        },
+      });
+      return { deleted: true, entry };
     },
     logHours: async (projectId, key, body) => {
       await wait(paceMs * 2);

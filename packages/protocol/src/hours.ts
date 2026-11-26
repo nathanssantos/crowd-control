@@ -1,9 +1,10 @@
 import { z } from 'zod';
-import { CARD_KEY_PATTERN, loggedHoursSchema } from './board.ts';
+import { CARD_KEY_PATTERN, loggedHoursSchema, trackedHoursSchema } from './board.ts';
 
 export const LONGEST_HOURS_DESCRIPTION = 2000;
 export const MOST_HOURS_IN_AN_ENTRY = 24;
 export const ENTRY_START_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+export const TIME_ENTRY_ID_PATTERN = CARD_KEY_PATTERN;
 
 export const hoursCardSchema = z.object({
   id: z.string(),
@@ -37,7 +38,8 @@ export const hoursPreviewSchema = z.object({
   hours: z.number(),
   description: z.string(),
   start: z.string().nullable(),
-  alreadyLogged: z.array(loggedHoursSchema),
+  alreadyLogged: z.array(trackedHoursSchema),
+  canDelete: z.boolean(),
 });
 export type HoursPreview = z.infer<typeof hoursPreviewSchema>;
 
@@ -59,3 +61,31 @@ export const hoursLoggedEventSchema = z.object({
   logged: z.boolean(),
 });
 export type HoursLoggedEvent = z.infer<typeof hoursLoggedEventSchema>;
+
+export const hoursDeletionBodySchema = z.object({
+  hoursCard: z.string().regex(CARD_KEY_PATTERN),
+});
+export type HoursDeletionBody = z.infer<typeof hoursDeletionBodySchema>;
+
+export const hoursDeletionPreviewSchema = z.object({
+  previewId: z.string(),
+  hoursCard: z.string(),
+  entry: trackedHoursSchema,
+});
+export type HoursDeletionPreview = z.infer<typeof hoursDeletionPreviewSchema>;
+
+export const deleteHoursBodySchema = z.object({ previewId: z.string().min(1) });
+export type DeleteHoursBody = z.infer<typeof deleteHoursBodySchema>;
+
+export const hoursDeletedSchema = z.object({
+  deleted: z.boolean(),
+  entry: trackedHoursSchema,
+});
+export type HoursDeleted = z.infer<typeof hoursDeletedSchema>;
+
+export const hoursDeletedEventSchema = hoursLoggedEventSchema.omit({ logged: true }).extend({
+  entryId: z.string(),
+  at: z.string().nullable(),
+  deleted: z.boolean(),
+});
+export type HoursDeletedEvent = z.infer<typeof hoursDeletedEventSchema>;

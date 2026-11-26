@@ -25,7 +25,8 @@ const PREVIEW: HoursPreview = {
   hours: 1.25,
   description: 'Built the form',
   start: '2026-11-25T10:00',
-  alreadyLogged: [{ at: '2026-11-24T09:00', hours: 1.5, description: 'Form layout' }],
+  alreadyLogged: [{ id: '1', at: '2026-11-24T09:00', hours: 1.5, description: 'Form layout' }],
+  canDelete: true,
 };
 
 function renderHours(overrides: Parameters<typeof fakeClient>[0] = {}) {
@@ -181,5 +182,70 @@ describe('logging hours from the panel', () => {
       await within(dialog).findByText('Este projeto não tem a skill de horas.'),
     ).toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: 'Conferir' })).toBeNull();
+  });
+});
+
+describe('deleting from what is already logged on the card', () => {
+  const DELETE_FORM_LAYOUT = 'Apagar o lançamento de 24 de nov., 09:00 (1,5 h)';
+  const FORM_LAYOUT = PREVIEW.alreadyLogged[0]!;
+
+  function renderWithDeletion(overrides: Parameters<typeof fakeClient>[0] = {}) {
+    const previewHours = vi
+      .fn<() => Promise<HoursPreview>>()
+      .mockResolvedValueOnce(PREVIEW)
+      .mockResolvedValue({ ...PREVIEW, previewId: 'preview-2', alreadyLogged: [] });
+    const deleteHoursEntry = vi.fn(() => Promise.resolve({ deleted: true, entry: FORM_LAYOUT }));
+    const used = renderHours({
+      previewHours,
+      previewHoursDeletion: () =>
+        Promise.resolve({ previewId: 'deletion-1', hoursCard: 'SHOP-3', entry: FORM_LAYOUT }),
+      deleteHoursEntry,
+      ...overrides,
+    });
+    return { ...used, previewHours, deleteHoursEntry };
+  }
+
+  it('each entry already logged offers a delete, and the confirmation is its own dialog', async () => {
+    const user = userEvent.setup();
+    renderWithDeletion();
+    const dialog = await fillAndCheck(user);
+    const logged = within(dialog).getByRole('region', { name: 'Já lançado neste card' });
+    await user.click(await within(logged).findByRole('button', { name: DELETE_FORM_LAYOUT }));
+    const confirmation = await screen.findByRole('dialog', { name: 'Apagar o lançamento' });
+    expect(confirmation).toHaveTextContent('Form layout');
+    expect(within(confirmation).getByRole('button', { name: 'Cancelar' })).toHaveFocus();
+  });
+
+  it('after deleting, the list is read again from the skill and the entry to log is kept', async () => {
+    const user = userEvent.setup();
+    const { previewHours, deleteHoursEntry, logHours } = renderWithDeletion();
+    const dialog = await fillAndCheck(user);
+    await user.click(await within(dialog).findByRole('button', { name: DELETE_FORM_LAYOUT }));
+    const confirmation = await screen.findByRole('dialog', { name: 'Apagar o lançamento' });
+    await user.click(within(confirmation).getByRole('button', { name: 'Apagar' }));
+    expect(deleteHoursEntry).toHaveBeenCalledWith('p1', 'SHOP-3', '1', { previewId: 'deletion-1' });
+    expect(await within(dialog).findByText('Nada lançado ainda neste card.')).toBeVisible();
+    expect(previewHours).toHaveBeenCalledTimes(2);
+    expect(previewHours).toHaveBeenLastCalledWith('p1', 'SHOP-3', {
+      hoursCard: 'SHOP-3',
+      hours: 1.25,
+      description: 'Built the form',
+      start: null,
+    });
+    expect(within(dialog).getByRole('heading', { name: 'Já lançado neste card' })).toHaveFocus();
+    await user.click(within(dialog).getByRole('button', { name: 'Lançar 1,25 h' }));
+    expect(logHours).toHaveBeenCalledWith(
+      'p1',
+      'SHOP-3',
+      expect.objectContaining({ previewId: 'preview-2' }),
+    );
+  });
+
+  it('a skill that cannot delete yet offers no delete in the list', async () => {
+    const user = userEvent.setup();
+    renderHours({ previewHours: () => Promise.resolve({ ...PREVIEW, canDelete: false }) });
+    const dialog = await fillAndCheck(user);
+    await within(dialog).findByText(/1,5 h — Form layout/);
+    expect(within(dialog).queryByRole('button', { name: /^Apagar/ })).toBeNull();
   });
 });

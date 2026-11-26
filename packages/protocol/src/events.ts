@@ -3,7 +3,7 @@ import { accountSchema, accountSwitchReasonSchema } from './accounts.ts';
 import { heavyWorkSchema, terminalSessionSchema } from './fleet.ts';
 import { cardMovedSchema } from './board.ts';
 import { finishedLoopSchema } from './flow.ts';
-import { hoursLoggedEventSchema } from './hours.ts';
+import { hoursDeletedEventSchema, hoursLoggedEventSchema } from './hours.ts';
 import { estimatePlanItemBodySchema, orderPlanDayBodySchema } from './plan.ts';
 import { triageFinishedSchema } from './triage.ts';
 import { pendingSchema } from './work.ts';
@@ -55,6 +55,7 @@ export const eventPayloadSchemas = {
   'plan.day_ordered': orderPlanDayBodySchema,
   'plan.estimated': estimatePlanItemBodySchema,
   'hours.logged': hoursLoggedEventSchema,
+  'hours.deleted': hoursDeletedEventSchema,
   'triage.finished': triageFinishedSchema,
 
   'terminal.opened': z.object({

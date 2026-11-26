@@ -4,6 +4,7 @@ import type {
   DeliveredByASession,
   LoggedHours,
   RegisteredDelivery,
+  TrackedHours,
   WorkItemDetail,
 } from '@crowd-control/protocol';
 import {
@@ -23,7 +24,7 @@ import {
   MoveIcon,
 } from '@crowd-control/ui';
 import { useQuery } from '@tanstack/react-query';
-import { type ReactNode, useId, useState } from 'react';
+import { type ReactNode, useId, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { FailureNotice } from '../../components/FailureNotice.tsx';
 import { SessionStateChip } from '../../components/stateChips.tsx';
@@ -35,6 +36,7 @@ import { useDocumentTitle } from '../../lib/useDocumentTitle.ts';
 import { useNow } from '../../lib/useNow.ts';
 import { messages } from '../../messages.ts';
 import { useApiClient, usePanelStore } from '../../panelContext.ts';
+import { DeleteHoursEntry } from '../hours/DeleteHoursEntry.tsx';
 import { HoursDialog } from '../hours/HoursDialog.tsx';
 import { workItemHoursQueryKey } from '../hours/hoursQueries.ts';
 import { UnknownProject } from '../projects/UnknownProject.tsx';
@@ -213,14 +215,16 @@ function Sessions({
   );
 }
 
-function HoursRows({
+function HoursRows<Entry extends LoggedHours>({
   label,
   entries,
   now,
+  actionOf,
 }: {
   label: string;
-  entries: LoggedHours[];
+  entries: Entry[];
   now: number;
+  actionOf?: (entry: Entry) => ReactNode;
 }) {
   return (
     <Rows label={label}>
@@ -238,6 +242,7 @@ function HoursRows({
             {when === null ? null : (
               <span className="text-xs text-ink-muted tabular-nums">{when}</span>
             )}
+            {actionOf?.(entry)}
           </li>
         );
       })}
@@ -256,17 +261,34 @@ function Hours({
 }) {
   const client = useApiClient();
   const [logging, setLogging] = useState(false);
+  const logButton = useRef<HTMLButtonElement>(null);
   const hours = useQuery({
     queryKey: workItemHoursQueryKey(projectId, detail.card.key),
     queryFn: () => client.workItemHours(projectId, detail.card.key),
     retry: retryOnlyWhenTheServiceDidNotAnswer,
   });
   const registered = detail.deliveries.flatMap((delivery) => delivery.hours);
+  const hoursCard = hours.data?.canDelete === true ? hours.data.card : null;
+  const deletionOf = (entry: TrackedHours) =>
+    hoursCard === null || entry.id === null ? null : (
+      <DeleteHoursEntry
+        projectId={projectId}
+        cardKey={detail.card.key}
+        hoursCard={hoursCard}
+        entryId={entry.id}
+        entry={entry}
+        onDeleted={() => {
+          void hours.refetch();
+          logButton.current?.focus();
+        }}
+      />
+    );
   return (
     <Region title={words.hours}>
       {hours.data?.available === true ? (
         <span className="flex">
           <Button
+            ref={logButton}
             size="sm"
             onClick={() => {
               setLogging(true);
@@ -306,7 +328,12 @@ function Hours({
           <p className="text-xs text-ink-muted tabular-nums">
             {words.hoursTotal(formatHours(hours.data.totalHours))}
           </p>
-          <HoursRows label={words.hours} entries={hours.data.entries} now={now} />
+          <HoursRows
+            label={words.hours}
+            entries={hours.data.entries}
+            now={now}
+            actionOf={deletionOf}
+          />
         </>
       )}
       {registered.length === 0 || hours.data?.available === true ? null : (

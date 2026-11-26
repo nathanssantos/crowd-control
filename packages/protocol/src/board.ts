@@ -117,6 +117,9 @@ export const loggedHoursSchema = z.object({
 });
 export type LoggedHours = z.infer<typeof loggedHoursSchema>;
 
+export const trackedHoursSchema = loggedHoursSchema.extend({ id: z.string().nullable() });
+export type TrackedHours = z.infer<typeof trackedHoursSchema>;
+
 export const registeredDeliverySchema = z.object({
   review: z.string(),
   stage: z.string().nullable(),
@@ -163,8 +166,9 @@ export type WorkItemResponse = z.infer<typeof workItemResponseSchema>;
 export const workItemHoursSchema = z.object({
   available: z.boolean(),
   card: z.string().nullable(),
-  entries: z.array(loggedHoursSchema),
+  entries: z.array(trackedHoursSchema),
   totalHours: z.number(),
+  canDelete: z.boolean(),
 });
 export type WorkItemHours = z.infer<typeof workItemHoursSchema>;
 

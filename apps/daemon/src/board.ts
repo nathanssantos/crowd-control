@@ -22,7 +22,13 @@ import { queueSkillOf, WorkCollectionFailed, type WorkReader } from './work.ts';
 const BRIDGE_TIMEOUT_MS = 1000 * 90; // 90 s
 const LOG_TIME_SKILL = 'log-time';
 const LOG_TIME_SCRIPT = 'log_time.py';
-const NO_HOURS: WorkItemHours = { available: false, card: null, entries: [], totalHours: 0 };
+const NO_HOURS: WorkItemHours = {
+  available: false,
+  card: null,
+  entries: [],
+  totalHours: 0,
+  canDelete: false,
+};
 
 const failedSchema = z.object({ failed: z.string() });
 

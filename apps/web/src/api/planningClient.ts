@@ -1,7 +1,13 @@
 import {
+  type DeleteHoursBody,
   type EstimatePlanItemBody,
   type HoursCardsResponse,
   hoursCardsResponseSchema,
+  type HoursDeleted,
+  hoursDeletedSchema,
+  type HoursDeletionBody,
+  type HoursDeletionPreview,
+  hoursDeletionPreviewSchema,
   type HoursEntryBody,
   type HoursLogged,
   hoursLoggedSchema,
@@ -27,6 +33,18 @@ export interface PlanningApi {
   hoursCards: (projectId: string, key: string) => Promise<HoursCardsResponse>;
   previewHours: (projectId: string, key: string, body: HoursEntryBody) => Promise<HoursPreview>;
   logHours: (projectId: string, key: string, body: LogHoursBody) => Promise<HoursLogged>;
+  previewHoursDeletion: (
+    projectId: string,
+    key: string,
+    entryId: string,
+    body: HoursDeletionBody,
+  ) => Promise<HoursDeletionPreview>;
+  deleteHoursEntry: (
+    projectId: string,
+    key: string,
+    entryId: string,
+    body: DeleteHoursBody,
+  ) => Promise<HoursDeleted>;
   suggestDestination: (body: TriageBody) => Promise<TriageSuggestion>;
 }
 
@@ -39,6 +57,8 @@ export const PLANNING_API_METHODS = [
   'hoursCards',
   'previewHours',
   'logHours',
+  'previewHoursDeletion',
+  'deleteHoursEntry',
   'suggestDestination',
 ] as const satisfies readonly (keyof PlanningApi)[];
 
@@ -49,6 +69,10 @@ interface Transport {
 
 function cardPath(projectId: string, key: string): string {
   return `/projects/${encodeURIComponent(projectId)}/work/items/${encodeURIComponent(key)}`;
+}
+
+function entryPath(projectId: string, key: string, entryId: string): string {
+  return `${cardPath(projectId, key)}/hours/entries/${encodeURIComponent(entryId)}`;
 }
 
 export function planningHttpMethods({ getJson, postJson }: Transport): PlanningApi {
@@ -66,6 +90,14 @@ export function planningHttpMethods({ getJson, postJson }: Transport): PlanningA
       hoursPreviewSchema.parse(await postJson(`${cardPath(projectId, key)}/hours/preview`, body)),
     logHours: async (projectId, key, body) =>
       hoursLoggedSchema.parse(await postJson(`${cardPath(projectId, key)}/hours/log`, body)),
+    previewHoursDeletion: async (projectId, key, entryId, body) =>
+      hoursDeletionPreviewSchema.parse(
+        await postJson(`${entryPath(projectId, key, entryId)}/delete-preview`, body),
+      ),
+    deleteHoursEntry: async (projectId, key, entryId, body) =>
+      hoursDeletedSchema.parse(
+        await postJson(`${entryPath(projectId, key, entryId)}/delete`, body),
+      ),
     suggestDestination: async (body) =>
       triageSuggestionSchema.parse(await postJson('/triage', body)),
   };

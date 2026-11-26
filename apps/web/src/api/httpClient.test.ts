@@ -396,7 +396,7 @@ describe('http client of the local service', () => {
     expect(await client.workItem('p1', 'A 1')).toEqual(item);
     expect(lastCall().path).toBe('/api/projects/p1/work/items/A%201');
 
-    const hours = { available: true, card: 'A 1', entries: [], totalHours: 0 };
+    const hours = { available: true, card: 'A 1', entries: [], totalHours: 0, canDelete: true };
     fetchMock.mockResolvedValue(answer(hours));
     expect(await client.workItemHours('p1', 'A 1')).toEqual(hours);
     expect(lastCall().path).toBe('/api/projects/p1/work/items/A%201/hours');
@@ -408,6 +408,29 @@ describe('http client of the local service', () => {
     expect(await client.measureDeliveries('p1')).toEqual(deliveries);
     expect(lastCall().path).toBe('/api/projects/p1/deliveries/measure');
     expect(lastCall().init?.method).toBe('POST');
+  });
+
+  it('the dry run and the deletion of a time entry go to the address of that entry', async () => {
+    const client = createHttpClient({ onUnauthorized });
+    const entry = { id: '9 1', at: null, hours: 1, description: 'Form' };
+    const checked = { previewId: 'deletion-1', hoursCard: 'A-1', entry };
+    fetchMock.mockResolvedValue(answer(checked));
+    expect(await client.previewHoursDeletion('p1', 'A 1', '9 1', { hoursCard: 'A-1' })).toEqual(
+      checked,
+    );
+    expect(lastCall().path).toBe(
+      '/api/projects/p1/work/items/A%201/hours/entries/9%201/delete-preview',
+    );
+    expect(lastCall().init?.method).toBe('POST');
+    expect(lastCall().init?.body).toBe(JSON.stringify({ hoursCard: 'A-1' }));
+
+    fetchMock.mockResolvedValue(answer({ deleted: true, entry }));
+    expect(await client.deleteHoursEntry('p1', 'A 1', '9 1', { previewId: 'deletion-1' })).toEqual({
+      deleted: true,
+      entry,
+    });
+    expect(lastCall().path).toBe('/api/projects/p1/work/items/A%201/hours/entries/9%201/delete');
+    expect(lastCall().init?.body).toBe(JSON.stringify({ previewId: 'deletion-1' }));
   });
 
   it('checking and making a move send the same from and to, to different addresses', async () => {

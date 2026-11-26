@@ -544,6 +544,33 @@ describe('demo client', () => {
     ).toMatchObject({ state: 'refused', needsFields: ['Notas de teste'] });
   });
 
+  it('an entry deleted in the demo leaves the hours of the card, and deleting it again is refused', async () => {
+    const client = createDemoClient({ paceMs: PACE_MS });
+    const before = await answerOf(client.workItemHours(LOJA_PROJECT_ID, 'LOJA-31'));
+    const first = before.entries[0];
+    if (!first?.id) throw new Error('the demo card has no entry to delete');
+    const checked = await answerOf(
+      client.previewHoursDeletion(LOJA_PROJECT_ID, 'LOJA-31', first.id, { hoursCard: 'LOJA-31' }),
+    );
+    const sameEntry = { id: first.id, hours: first.hours, description: first.description };
+    expect(checked.entry).toMatchObject(sameEntry);
+    expect(
+      await answerOf(
+        client.deleteHoursEntry(LOJA_PROJECT_ID, 'LOJA-31', first.id, {
+          previewId: checked.previewId,
+        }),
+      ),
+    ).toMatchObject({ deleted: true, entry: sameEntry });
+    const after = await answerOf(client.workItemHours(LOJA_PROJECT_ID, 'LOJA-31'));
+    expect(after.entries.map((entry) => entry.id)).not.toContain(first.id);
+    expect(after.totalHours).toBe(0.75);
+    await expect(
+      answerOf(
+        client.previewHoursDeletion(LOJA_PROJECT_ID, 'LOJA-31', first.id, { hoursCard: 'LOJA-31' }),
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
   it('a card that is out of reach comes from the last collection, and the other project has no board', async () => {
     const client = createDemoClient({ paceMs: PACE_MS });
     expect(await answerOf(client.workItem(LOJA_PROJECT_ID, 'LOJA-19'))).toMatchObject({

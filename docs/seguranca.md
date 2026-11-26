@@ -137,6 +137,10 @@ um controle remoto da máquina. Por isso a segurança entra na primeira fase, n�
     por uma ponte. Antes, o painel roda o ensaio do script e mostra o que já está lançado. O serviço só lança com o id
     dessa conferência, com os mesmos dados, uma vez e em até 15 minutos. A janela diz o card e o valor
     (ADR-0027). Cada lançamento fica no registro de eventos.
+  - **no controle de horas: apagar um lançamento.** Sai da máquina e deixa rastro no card. Passa pelo mesmo script e
+    pela mesma ponte. Antes, o painel roda o ensaio do `delete`, que recusa um lançamento de outro card. O serviço só
+    apaga com o id dessa conferência, para o mesmo lançamento, uma vez e em até 15 minutos. A janela diz a data, as
+    horas e a descrição. Cada exclusão fica no registro de eventos.
 
   O resto do que sai da máquina, como abrir uma revisão, continua sendo um pedido a um agente, com as permissões dele.
 - A ponte de horas lê a chave do controle de horas pela skill e apaga o valor dela de toda resposta, inclusive de

@@ -1,9 +1,15 @@
 import { fileURLToPath } from 'node:url';
 import {
   CARD_KEY_PATTERN,
+  type DeleteHoursBody,
   type HoursCard,
   hoursCardSchema,
   type HoursCardsResponse,
+  type HoursDeleted,
+  hoursDeletedSchema,
+  type HoursDeletionBody,
+  type HoursDeletionPreview,
+  hoursDeletionPreviewSchema,
   type HoursEntryBody,
   type HoursLogged,
   hoursLoggedSchema,
@@ -11,6 +17,7 @@ import {
   hoursPreviewSchema,
   type LoggedHours,
   type LogHoursBody,
+  TIME_ENTRY_ID_PATTERN,
 } from '@crowd-control/protocol';
 import { z } from 'zod';
 import type { Board } from './board.ts';
@@ -54,13 +61,35 @@ export interface Hours {
   cards: (projectId: string, key: string) => Promise<HoursCardsResponse>;
   preview: (projectId: string, key: string, body: HoursEntryBody) => Promise<HoursPreview>;
   log: (projectId: string, key: string, body: LogHoursBody) => Promise<HoursLogged>;
+  previewDeletion: (
+    projectId: string,
+    key: string,
+    entryId: string,
+    body: HoursDeletionBody,
+  ) => Promise<HoursDeletionPreview>;
+  deleteEntry: (
+    projectId: string,
+    key: string,
+    entryId: string,
+    body: DeleteHoursBody,
+  ) => Promise<HoursDeleted>;
 }
 
-interface Previewed {
+interface Expiring {
+  expiresAt: number;
+}
+
+interface Previewed extends Expiring {
   projectId: string;
   key: string;
   body: HoursEntryBody;
-  expiresAt: number;
+}
+
+interface DeletionPreviewed extends Expiring {
+  projectId: string;
+  key: string;
+  hoursCard: string;
+  entryId: string;
 }
 
 export function hoursOptions(
@@ -93,6 +122,7 @@ function endOfLastEntry(entries: LoggedHours[]): string | null {
 export function createHours(options: HoursOptions): Hours {
   const run = options.run ?? pythonRunner(options.python);
   const previews = new Map<string, Previewed>();
+  const deletionPreviews = new Map<string, DeletionPreviewed>();
   const posting = new Set<string>();
 
   function logTimeOf(
@@ -105,6 +135,17 @@ export function createHours(options: HoursOptions): Hours {
       projectPath,
       skill: skillDirectoryWith(options, projectPath, LOG_TIME_SKILL, LOG_TIME_SCRIPT),
     };
+  }
+
+  function deletionOf(
+    projectId: string,
+    key: string,
+    entryId: string,
+  ): { projectPath: string; skill: string } {
+    const { projectPath, skill } = logTimeOf(projectId, key);
+    if (!skill) throw new NotFound('time tracking skill');
+    if (!TIME_ENTRY_ID_PATTERN.test(entryId)) throw new NotFound('time entry');
+    return { projectPath, skill };
   }
 
   async function ask<T>(
@@ -143,9 +184,13 @@ export function createHours(options: HoursOptions): Hours {
     return [body.hoursCard, String(body.hours), body.description.trim(), body.start ?? NO_START];
   }
 
-  function forgetOldPreviews(): void {
+  function forgetExpired<T extends Expiring>(checked: Map<string, T>): void {
     const now = options.now().getTime();
-    for (const [id, previewed] of previews) if (previewed.expiresAt < now) previews.delete(id);
+    for (const [id, previewed] of checked) if (previewed.expiresAt < now) checked.delete(id);
+  }
+
+  function expiresAt(): number {
+    return options.now().getTime() + PREVIEW_LIFETIME_MS;
   }
 
   return {
@@ -209,21 +254,16 @@ export function createHours(options: HoursOptions): Hours {
         [skill, 'preview', ...entryArguments(body)],
         hoursPreviewSchema.omit({ previewId: true }),
       );
-      forgetOldPreviews();
+      forgetExpired(previews);
       const previewId = options.newId();
-      previews.set(previewId, {
-        projectId,
-        key,
-        body,
-        expiresAt: options.now().getTime() + PREVIEW_LIFETIME_MS,
-      });
+      previews.set(previewId, { projectId, key, body, expiresAt: expiresAt() });
       return { ...told, previewId };
     },
 
     async log(projectId, key, body) {
       const { projectPath, skill } = logTimeOf(projectId, key);
       if (!skill) throw new NotFound('time tracking skill');
-      forgetOldPreviews();
+      forgetExpired(previews);
       const previewed = previews.get(body.previewId);
       const checked =
         previewed?.projectId === projectId &&
@@ -257,6 +297,60 @@ export function createHours(options: HoursOptions): Hours {
       } finally {
         posting.delete(card);
       }
+    },
+
+    async previewDeletion(projectId, key, entryId, body) {
+      const { projectPath, skill } = deletionOf(projectId, key, entryId);
+      const told = await ask(
+        projectPath,
+        [skill, 'delete-preview', body.hoursCard, entryId],
+        hoursDeletionPreviewSchema.omit({ previewId: true }),
+      );
+      forgetExpired(deletionPreviews);
+      const previewId = options.newId();
+      deletionPreviews.set(previewId, {
+        projectId,
+        key,
+        hoursCard: body.hoursCard,
+        entryId,
+        expiresAt: expiresAt(),
+      });
+      return { ...told, previewId };
+    },
+
+    async deleteEntry(projectId, key, entryId, body) {
+      const { projectPath, skill } = deletionOf(projectId, key, entryId);
+      forgetExpired(deletionPreviews);
+      const previewed = deletionPreviews.get(body.previewId);
+      const checked =
+        previewed?.projectId === projectId &&
+        previewed.key === key &&
+        previewed.entryId === entryId;
+      if (!checked) {
+        throw new Refused(
+          'Check the entry again before deleting it: this deletion was not checked.',
+        );
+      }
+      deletionPreviews.delete(body.previewId);
+      const told = await ask(
+        projectPath,
+        [skill, 'delete', previewed.hoursCard, entryId],
+        hoursDeletedSchema,
+      );
+      options.manager.recordWorkspaceEvent({
+        type: 'hours.deleted',
+        payload: {
+          projectId,
+          cardKey: key,
+          hoursCard: previewed.hoursCard,
+          entryId,
+          at: told.entry.at,
+          hours: told.entry.hours,
+          description: told.entry.description,
+          deleted: told.deleted,
+        },
+      });
+      return told;
     },
   };
 }

@@ -76,7 +76,7 @@ lista de sessões, a árvore de agentes, a caixa de atenção, o quadro de taref
 | Fluxos | `flow.defined`, `flow.structure_changed`, `flow.node_changed`, `deliverable.recorded` |
 | Atenção | `attention.raised`, `attention.resolved` |
 | Fontes | `source.sync_started`, `source.synced`, `source.failed` |
-| Trabalho | `board.card_moved`, `plan.day_ordered`, `plan.estimated`, `hours.logged`, `triage.finished` |
+| Trabalho | `board.card_moved`, `plan.day_ordered`, `plan.estimated`, `hours.logged`, `hours.deleted`, `triage.finished` |
 | Auditoria | `audit.recorded` |
 
 O que esse desenho dá:

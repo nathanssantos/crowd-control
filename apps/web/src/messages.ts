@@ -2005,6 +2005,19 @@ export const messages = {
     notConfirmed:
       'A skill enviou, mas não achou o lançamento ao reler. Confira no controle de horas antes de lançar de novo.',
     failed: 'Não deu para lançar.',
+    deleteAction: 'Apagar',
+    deleteEntry: (time: string, hours: string) => `Apagar o lançamento de ${time} (${hours} h)`,
+    deleteUndatedEntry: (hours: string) => `Apagar o lançamento de ${hours} h`,
+    deleteChecking: 'Conferindo…',
+    deleteTitle: 'Apagar o lançamento',
+    deleteDescription:
+      'O lançamento sai do controle de horas e não volta. A exclusão fica registrada no card, no seu nome.',
+    deleteConfirm: 'Apagar',
+    deleting: 'Apagando…',
+    deleteCancel: 'Cancelar',
+    deleteNotConfirmed:
+      'A skill pediu para apagar, mas o lançamento continua no card. Confira no controle de horas antes de tentar de novo.',
+    deleteFailed: 'Não deu para apagar.',
   },
 
   triage: {

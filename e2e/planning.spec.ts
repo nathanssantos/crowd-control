@@ -7,6 +7,7 @@ import { signInWithProject } from './support.ts';
 const PROJECT_CLAUDE = join(E2E_PROJECTS, E2E_PROJECT_NAME, '.claude');
 const LOGGED_HOURS = join(PROJECT_CLAUDE, 'hours-logged.json');
 const POSTED_HOURS = join(PROJECT_CLAUDE, 'hours-posted.json');
+const DELETED_HOURS = join(PROJECT_CLAUDE, 'hours-deleted.json');
 
 test('a card is planned for today with an estimate, and the plan is there after a reload', async ({
   page,
@@ -90,6 +91,47 @@ test('hours are checked with the skill, logged only on the confirmation, and rea
   } finally {
     rmSync(LOGGED_HOURS, { force: true });
     rmSync(POSTED_HOURS, { force: true });
+  }
+});
+
+test('an entry logged from the card is deleted after its dry run and leaves the card', async ({
+  page,
+}) => {
+  try {
+    await signInWithProject(page);
+    await page.getByRole('link', { name: 'Tarefas' }).click();
+    await page.getByRole('button', { name: 'Atualizar tarefas de Loja' }).click();
+    await page.getByRole('link', { name: 'Supplier screen' }).click();
+    const hours = page.getByRole('region', { name: 'Horas lançadas' });
+    await hours.getByRole('button', { name: 'Lançar horas' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Lançar horas em SHOP-3' });
+    await dialog.getByLabel('Horas', { exact: true }).fill('1,5');
+    await dialog.getByLabel('O que foi feito').fill('Built the supplier form.');
+    await dialog.getByRole('button', { name: 'Conferir' }).click();
+    await dialog.getByRole('button', { name: 'Lançar 1,5 h' }).click();
+    await expect(
+      dialog.getByText('1,5 h lançadas no card SHOP-3 - Supplier screen.'),
+    ).toBeVisible();
+    await dialog.getByRole('button', { name: 'Fechar' }).first().click();
+    await expect(hours).toContainText('3,75 h no total');
+
+    await hours
+      .getByRole('button', { name: 'Apagar o lançamento de 25 de nov., 10:00 (1,5 h)' })
+      .click();
+    const confirmation = page.getByRole('dialog', { name: 'Apagar o lançamento' });
+    await expect(confirmation).toContainText('Built the supplier form.');
+    await expect(confirmation.getByRole('button', { name: 'Cancelar' })).toBeFocused();
+    expect(existsSync(DELETED_HOURS)).toBe(false);
+
+    await confirmation.getByRole('button', { name: 'Apagar' }).click();
+    await expect(confirmation).toBeHidden();
+    await expect(hours).toContainText('2,25 h no total');
+    await expect(hours).not.toContainText('Built the supplier form.');
+    expect(JSON.parse(readFileSync(DELETED_HOURS, 'utf8'))).toEqual(['100']);
+  } finally {
+    rmSync(LOGGED_HOURS, { force: true });
+    rmSync(POSTED_HOURS, { force: true });
+    rmSync(DELETED_HOURS, { force: true });
   }
 });
 

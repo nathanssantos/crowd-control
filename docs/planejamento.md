@@ -66,6 +66,26 @@ O formulário abre na página de um card ("Lançar horas") e no menu de um card 
 O lançamento termina na hora em que é enviado. As regras do script valem como são: descrição vazia e mais de 12 horas
 são recusadas com as palavras dele.
 
+## Apagar um lançamento
+
+Cada lançamento se apaga sozinho, pelo id dele. O botão "Apagar" aparece em cada linha das horas da página do card e
+em "Já lançado neste card", na janela de lançar horas.
+
+1. **Conferir.** O clique roda o script da skill com `delete --dry-run`. Nada é apagado nesse passo. O script lê os
+   lançamentos do card e recusa um lançamento que não está nele.
+2. **Confirmar.** Uma janela diz a data, as horas e a descrição, como a skill leu. Ela avisa que o lançamento não volta
+   e que a exclusão fica registrada no card, no nome da pessoa. O foco começa em "Cancelar". O segundo clique de um
+   duplo clique em "Apagar" não conta.
+3. **Apagar.** O serviço só apaga com o id da conferência do mesmo lançamento, do mesmo card e do mesmo projeto, uma
+   vez e em até 15 minutos. Depois, a skill relê o card. A lista é lida de novo do controle de horas.
+
+- Uma recusa aparece na linha do lançamento, com as palavras da skill.
+- Se a skill ainda acha o lançamento depois de apagar, a linha pede para conferir no controle de horas antes de tentar
+  de novo.
+- Uma skill de horas sem o comando `delete` não oferece o botão. Pedido direto ao serviço recebe "a skill de horas
+  deste projeto ainda não sabe apagar".
+- Cada exclusão fica no evento `hours.deleted`, sem a chave do controle de horas.
+
 ## Descobrir o destino
 
 Na janela "Novo pedido", com mais de um projeto registrado, "Descobrir o destino" entrega o texto e as imagens do
