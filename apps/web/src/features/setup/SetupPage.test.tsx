@@ -1,4 +1,9 @@
-import type { Connection, ConnectionsResponse, SetupResponse } from '@crowd-control/protocol';
+import {
+  type Connection,
+  type ConnectionsResponse,
+  NO_PERMISSION_POLICY,
+  type SetupResponse,
+} from '@crowd-control/protocol';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -48,6 +53,16 @@ function renderSetup(overrides: Partial<ApiClient> = {}, path = '/projects/p1/se
         setupDetails: () => Promise.resolve({ available: true, details: setupDetails() }),
         connections: () => Promise.resolve(NEVER_CHECKED),
         terminalOpenings: () => Promise.resolve([]),
+        permissionPolicy: () => Promise.resolve(NO_PERMISSION_POLICY),
+        adapter: () =>
+          Promise.resolve({
+            file: '.claude/projeto.json',
+            schema: null,
+            schemaPath: null,
+            current: null,
+            version: null,
+            problems: [],
+          }),
         ...overrides,
       }),
       store,
@@ -72,6 +87,13 @@ const READY_CLIENT: Partial<ApiClient> = {
 };
 
 describe('the steps of a project setup', () => {
+  it('the policy and the adapter of the project come after the steps, even without the setup skill', async () => {
+    renderSetup({ checkSetup: () => Promise.resolve({ available: false, report: null }) });
+    expect(await screen.findByText('Este projeto não tem a skill de configuração.')).toBeVisible();
+    expect(await screen.findByRole('region', { name: 'Política de permissão' })).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Adaptador do time' })).toBeVisible();
+  });
+
   it('checks the machine on opening and names the page by the project', async () => {
     const checkSetup = vi.fn<ApiClient['checkSetup']>().mockResolvedValue(answering());
     renderSetup({ checkSetup });

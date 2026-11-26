@@ -41,6 +41,12 @@ import type {
   TerminalServerMessage,
   TerminalSize,
   WorkActionsResponse,
+  PermissionPolicy,
+  AdapterPreview,
+  AdapterResponse,
+  AdapterValues,
+  AdapterWritten,
+  WriteAdapterBody,
   WorkItemDetail,
   WorkItemHours,
   WorkResponse,
@@ -107,6 +113,10 @@ export interface ApiClient extends PlanningApi {
   refreshWork: (projectId: string) => Promise<WorkResponse>;
   boardRules: (projectId: string) => Promise<BoardRulesResponse>;
   workActions: (projectId: string) => Promise<WorkActionsResponse>;
+  permissionPolicy: (projectId: string) => Promise<PermissionPolicy>;
+  adapter: (projectId: string) => Promise<AdapterResponse>;
+  previewAdapter: (projectId: string, values: AdapterValues) => Promise<AdapterPreview>;
+  writeAdapter: (projectId: string, body: WriteAdapterBody) => Promise<AdapterWritten>;
   workItem: (projectId: string, key: string) => Promise<WorkItemDetail>;
   workItemHours: (projectId: string, key: string) => Promise<WorkItemHours>;
   checkCardMove: (projectId: string, key: string, move: MoveCardBody) => Promise<MoveCheck>;

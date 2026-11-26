@@ -1,6 +1,7 @@
 import { messages } from '../messages.ts';
 import type { OngoingActivity } from '../store/panelStore.ts';
 import { formatTokens } from './format.ts';
+import { categoryOf } from './toolCategory.ts';
 
 const MS_PER_SECOND = 1000;
 
@@ -65,4 +66,26 @@ export function activitySpokenText(activity: OngoingActivity): string {
   if (activity.kind === 'thinking') return messages.activity.thinking;
   if (activity.kind === 'tool_progress') return messages.activity.toolName(activity.toolName);
   return activityText(activity);
+}
+
+export function plainActivityWords(activity: OngoingActivity): ActivityWords {
+  switch (activity.kind) {
+    case 'requesting':
+      return { words: messages.guided.requesting, figures: null };
+    case 'compacting':
+      return { words: messages.guided.compacting, figures: null };
+    case 'hook':
+      return { words: messages.guided.hook, figures: null };
+    case 'tool_progress':
+      return plainToolActivityWords(activity.toolName, activity.elapsedSeconds);
+    default:
+      return activityWords(activity);
+  }
+}
+
+export function plainToolActivityWords(toolName: string, seconds: number): ActivityWords {
+  return {
+    words: messages.guided.doing[categoryOf(toolName)],
+    figures: messages.activity.toolSeconds(Math.round(seconds)),
+  };
 }

@@ -53,12 +53,16 @@ import {
   type ActivityWords,
   activityWords,
   countsItsOwnTime,
+  plainActivityWords,
+  plainToolActivityWords,
   saysTheAgentWorks,
   toolActivityWords,
 } from '../../lib/activityText.ts';
 import { identityOfAgent } from '../../lib/agentIdentity.ts';
 import { AGENT_TONES } from '../../lib/agentTone.ts';
 import { formatClock, formatCost, formatDuration } from '../../lib/format.ts';
+import { plainFailures, plainProgress } from '../../lib/plainProgress.ts';
+import { useGuidedMode } from '../../lib/useGuidedMode.ts';
 import { useNow } from '../../lib/useNow.ts';
 import { messages } from '../../messages.ts';
 import { accountChangeSentence, allExhaustedSentence } from '../accounts/accountWords.ts';
@@ -358,6 +362,67 @@ function SubagentBlock({
   );
 }
 
+function GuidedTurnSeparator({ item }: { item: ItemOf<'turn'> }) {
+  if (item.isError) {
+    return (
+      <Banner tone="danger" icon={<FailedIcon />}>
+        <p className="font-medium">{messages.guided.turnFailed}</p>
+      </Banner>
+    );
+  }
+  const interrupted = item.outcome === INTERRUPTED_OUTCOME;
+  const Icon = interrupted ? StoppedIcon : CheckIcon;
+  return (
+    <div className="flex items-center gap-3 text-xs text-ink-muted">
+      <span aria-hidden="true" className="h-px flex-1 bg-line" />
+      <span className="inline-flex items-center gap-1.5">
+        <Icon size="small" />
+        {interrupted ? messages.guided.turnStopped : messages.guided.turnDone}
+      </span>
+      <span aria-hidden="true" className="h-px flex-1 bg-line" />
+    </div>
+  );
+}
+
+function PlainProgressLine({ tools }: { tools: ItemOf<'tool'>[] }) {
+  const failures = plainFailures(tools);
+  const running = tools.some((tool) => tool.status === 'running');
+  return (
+    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1.5 text-dense text-ink-muted">
+      <ActionsIcon />
+      <span>{plainProgress(tools)}</span>
+      {failures === null ? null : (
+        <span className="inline-flex items-center gap-1 text-danger-ink">
+          <FailedIcon size="small" />
+          {failures}
+        </span>
+      )}
+      {running ? (
+        <PulseDot label={messages.session.toolRunning} className="text-accent-ink" />
+      ) : null}
+    </p>
+  );
+}
+
+function GuidedHelper({ transcript, item }: { transcript: TranscriptState; item: ItemOf<'tool'> }) {
+  const agent = agentOfToolUse(transcript, item.id);
+  const rail = agent === null ? 'border-line-strong' : TONE_RAIL_CLASSES[AGENT_TONES[agent.status]];
+  return (
+    <div className={cx('flex flex-col gap-1 border-l-2 py-1 pl-3', rail)}>
+      <span className="flex flex-wrap items-center gap-2">
+        <SubagentIcon className="text-ink-muted" />
+        <span className="min-w-0 flex-1 text-sm font-medium wrap-break-word">
+          {messages.guided.helper(toolSummary(item.name, item.input))}
+        </span>
+        {agent === null ? <ToolState item={item} /> : <AgentStatusChip status={agent.status} />}
+      </span>
+      {agent?.status === 'running' ? (
+        <RunForecast timingKey={agentTimingKey(agent.agentType)} startedAt={agent.startedAt} />
+      ) : null}
+    </div>
+  );
+}
+
 function TurnSeparator({ item }: { item: ItemOf<'turn'> }) {
   if (item.isError) {
     return (
@@ -498,7 +563,18 @@ function ConversationItem({
   node: ConversationNode;
   transcript: TranscriptState;
 }) {
+  const guided = useGuidedMode();
   const { item } = node;
+  if (guided) {
+    if (item.kind === 'tool') {
+      return spawnsAgent(node, transcript) ? (
+        <GuidedHelper transcript={transcript} item={item} />
+      ) : (
+        <PlainProgressLine tools={[item]} />
+      );
+    }
+    if (item.kind === 'turn') return <GuidedTurnSeparator item={item} />;
+  }
   switch (item.kind) {
     case 'user':
       return <UserMessage item={item} />;
@@ -528,7 +604,9 @@ function spawnsAgent(node: ConversationNode, transcript: TranscriptState): boole
 }
 
 function ConversationNodes({ nodes, transcript }: NodesProps) {
-  const segments = conversationSegments(nodes, (node) => spawnsAgent(node, transcript));
+  const guided = useGuidedMode();
+  const shown = guided ? nodes.filter((node) => node.item.kind !== 'thinking') : nodes;
+  const segments = conversationSegments(shown, (node) => spawnsAgent(node, transcript));
   return segments.map((segment) =>
     segment.kind === 'actions' ? (
       <div
@@ -536,7 +614,13 @@ function ConversationNodes({ nodes, transcript }: NodesProps) {
         {...{ [ITEMS_ATTRIBUTE]: segment.nodes.map((node) => node.item.id).join(ID_SEPARATOR) }}
         className={REVEALABLE_CLASSES}
       >
-        <ActionGroup nodes={segment.nodes} />
+        {guided ? (
+          <PlainProgressLine
+            tools={segment.nodes.flatMap((node) => (node.item.kind === 'tool' ? [node.item] : []))}
+          />
+        ) : (
+          <ActionGroup nodes={segment.nodes} />
+        )}
       </div>
     ) : (
       <div
@@ -562,11 +646,15 @@ interface Status extends ActivityWords {
   since: number | null;
 }
 
-function statusOf({ activity, workingSince, runningTool }: StatusLineProps, now: number | null) {
+function statusOf(
+  { activity, workingSince, runningTool }: StatusLineProps,
+  now: number | null,
+  guided: boolean,
+) {
   const latest = activity?.latest ?? null;
   if (activity && latest !== null) {
     return {
-      ...activityWords(latest),
+      ...(guided ? plainActivityWords(latest) : activityWords(latest)),
       alive: saysTheAgentWorks(latest),
       spoken: activitySpokenText(latest),
       since: countsItsOwnTime(latest) ? null : activity.since,
@@ -578,7 +666,9 @@ function statusOf({ activity, workingSince, runningTool }: StatusLineProps, now:
     const seconds =
       now === null || Number.isNaN(started) ? 0 : Math.max(0, (now - started) / MS_PER_SECOND);
     return {
-      ...toolActivityWords(runningTool.name, seconds),
+      ...(guided
+        ? plainToolActivityWords(runningTool.name, seconds)
+        : toolActivityWords(runningTool.name, seconds)),
       alive: true,
       spoken: messages.activity.toolName(runningTool.name),
       since: null,
@@ -595,7 +685,8 @@ function statusOf({ activity, workingSince, runningTool }: StatusLineProps, now:
 
 function StatusLine(props: StatusLineProps) {
   const now = useNow();
-  const status = statusOf(props, now);
+  const guided = useGuidedMode();
+  const status = statusOf(props, now, guided);
   if (status === null) return null;
   const { since } = status;
   const elapsed =

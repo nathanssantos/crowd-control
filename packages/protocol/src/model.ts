@@ -68,6 +68,9 @@ export const DEFAULT_ENGINE_PROFILES: EngineProfiles = {
   simple: { model: 'opus', effort: 'medium' },
 };
 
+export const interfaceModeSchema = z.enum(['full', 'guided']);
+export type InterfaceMode = z.infer<typeof interfaceModeSchema>;
+
 export const workspaceSettingsSchema = z.object({
   defaultPermissionMode: permissionModeSchema,
   alertsEnabled: z.boolean(),
@@ -75,6 +78,7 @@ export const workspaceSettingsSchema = z.object({
   defaultProfile: engineProfileNameSchema.default('complex'),
   accountSwitching: accountSwitchingSchema.optional(),
   sourceWatchMinutes: z.number().int().min(0).max(1440).optional(),
+  interfaceMode: interfaceModeSchema.optional(),
   maxAgentsAtOnce: z.number().int().min(1).max(MAX_AGENTS_AT_ONCE).nullable().optional(),
   skillsPython: z.string().optional(),
   projectsFolder: z.string().optional(),

@@ -522,6 +522,13 @@ describe('http client of the local service', () => {
     expect(lastCall().path).toBe('/api/projects/p1/timings');
   });
 
+  it('the permission policy of a project is read and checked', async () => {
+    const policy = { declared: true, initialMode: 'plan', deny: ['WebFetch'], problems: [] };
+    fetchMock.mockResolvedValue(Response.json(policy));
+    expect(await createHttpClient({ onUnauthorized }).permissionPolicy('p1')).toEqual(policy);
+    expect(lastCall().path).toBe('/api/projects/p1/permission-policy');
+  });
+
   it('the skills of a project come as a plain list', async () => {
     const skill = {
       name: 'deliver',

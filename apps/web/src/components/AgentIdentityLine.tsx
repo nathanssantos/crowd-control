@@ -1,6 +1,7 @@
 import { Badge, cx, Tooltip } from '@crowd-control/ui';
 import type { ReactNode } from 'react';
 import { type AgentIdentityView, takesNoEffortLevel } from '../lib/agentIdentity.ts';
+import { useGuidedMode } from '../lib/useGuidedMode.ts';
 import { useKnownModels } from '../lib/useKnownModels.ts';
 import { messages } from '../messages.ts';
 
@@ -43,6 +44,10 @@ export function AgentIdentityLine({
   className,
 }: AgentIdentityLineProps) {
   const models = useKnownModels();
+  const guided = useGuidedMode();
+  if (guided) {
+    return <span className={cx('text-xs font-medium text-ink', className)}>{identity.name}</span>;
+  }
   const model = <span className="font-mono text-ink">{identity.model}</span>;
   const effort = (
     <span>

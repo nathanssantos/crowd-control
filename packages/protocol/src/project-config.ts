@@ -46,6 +46,7 @@ export const heavyCommandsSchema = z.array(heavyCommandSchema).max(MAX_HEAVY_COM
 
 export const projectConfigSchema = z.looseObject({
   actions: z.array(z.unknown()).optional(),
+  permissions: z.unknown().optional(),
   heavyWork: z.unknown().optional(),
 });
 export type ProjectConfig = z.infer<typeof projectConfigSchema>;

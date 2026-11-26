@@ -24,6 +24,7 @@ import {
   type DomainEvent,
   type EventEnvelope,
   INTERRUPTED_OUTCOME,
+  NO_PERMISSION_POLICY,
   type Pending,
   PROTOCOL_VERSION,
   sessionStream,
@@ -49,6 +50,9 @@ import {
 } from './demoScript.ts';
 import {
   DEMO_ACTIONS,
+  DEMO_ADAPTER,
+  DEMO_ADAPTER_SCHEMA,
+  DEMO_POLICY,
   DEMO_BOARD_RULES,
   DEMO_NEEDS_FIELDS_COLUMN,
   DEMO_SKILLS,
@@ -125,6 +129,12 @@ function demoConversations(now: number, adopted: Map<string, string>): Conversat
   ];
 }
 
+const JSON_INDENT = 2;
+
+function demoAdapterText(values: Record<string, unknown>): string {
+  return `${JSON.stringify({ ...DEMO_ADAPTER, ...values }, null, JSON_INDENT)}\n`;
+}
+
 export interface DemoOptions {
   paceMs?: number;
 }
@@ -166,6 +176,7 @@ export function createDemoClient({ paceMs = DEFAULT_PACE_MS }: DemoOptions = {})
   let workSnapshot: WorkSnapshot | null = null;
   let measuredDeliveries: DeliveriesSnapshot | null = null;
   const loopChanges = new Map<string, DemoLoopChange>();
+  const demoAdapter = { values: DEMO_ADAPTER, version: 1 };
   const accountsCheckedOnce = new Set<string>();
 
   function loginCommandOf(account: Account): string {
@@ -588,6 +599,32 @@ export function createDemoClient({ paceMs = DEFAULT_PACE_MS }: DemoOptions = {})
       return projectId === LOJA_PROJECT_ID
         ? { available: true, rules: DEMO_BOARD_RULES }
         : { available: false, rules: null };
+    },
+    adapter: async (projectId) => {
+      await sleep(LATENCY_MS);
+      const known = projectId === LOJA_PROJECT_ID;
+      return {
+        file: '.claude/projeto.json',
+        schema: known ? DEMO_ADAPTER_SCHEMA : null,
+        schemaPath: known ? '.claude/skills/setup-project/projeto.schema.json' : null,
+        current: known ? demoAdapter.values : null,
+        version: known ? String(demoAdapter.version) : null,
+        problems: [],
+      };
+    },
+    previewAdapter: async (_projectId, values) => {
+      await sleep(LATENCY_MS);
+      return { text: demoAdapterText(values), keptKeys: ['review'], invalid: [] };
+    },
+    writeAdapter: async (_projectId, { values }) => {
+      await sleep(LATENCY_MS);
+      demoAdapter.values = { ...demoAdapter.values, ...values };
+      demoAdapter.version += 1;
+      return { text: demoAdapterText(values), version: String(demoAdapter.version) };
+    },
+    permissionPolicy: async (projectId) => {
+      await sleep(LATENCY_MS);
+      return projectId === LOJA_PROJECT_ID ? DEMO_POLICY : NO_PERMISSION_POLICY;
     },
     workActions: async (projectId) => {
       await sleep(LATENCY_MS);

@@ -10,9 +10,10 @@ import {
   WarningIcon,
 } from '@crowd-control/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useId, useState } from 'react';
+import { type ReactNode, useEffect, useId, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { FailureNotice } from '../../components/FailureNotice.tsx';
+import { signalGuide } from '../../guides/signals.ts';
 import { retryOnlyWhenTheServiceDidNotAnswer } from '../../lib/apiFailure.ts';
 import { formatRelativeTime } from '../../lib/format.ts';
 import { useDocumentTitle } from '../../lib/useDocumentTitle.ts';
@@ -24,9 +25,11 @@ import { useRouteProject } from '../projects/useRouteProject.ts';
 import { useCreateRequest } from '../requests/useCreateRequest.ts';
 import { useShellActions } from '../shell/shellActions.ts';
 import { workPath } from '../work/workViews.ts';
+import { AdapterSection } from './AdapterSection.tsx';
 import { Checklist } from './Checklist.tsx';
 import { ConnectionList } from './ConnectionList.tsx';
 import { ConnectionsPanel } from './ConnectionsPanel.tsx';
+import { PermissionPolicySection } from './PermissionPolicySection.tsx';
 import { type SetupTab, SetupTabs } from './SetupTabs.tsx';
 import { IdentityStep } from './steps/IdentityStep.tsx';
 import { type AskedKey, KeysStep } from './steps/KeysStep.tsx';
@@ -139,6 +142,10 @@ function SetupOfProject({ projectId, projectName }: { projectId: string; project
     void check.refetch();
   });
   useDocumentTitle(words.title(projectName));
+
+  useEffect(() => {
+    signalGuide('setup-opened');
+  }, []);
 
   const now = useNow() ?? check.dataUpdatedAt;
   const report = check.data?.report ?? null;
@@ -266,38 +273,44 @@ function SetupOfProject({ projectId, projectName }: { projectId: string; project
       header={header}
       desk={desk}
       steps={
-        available ? (
-          <>
-            {everyStepRead ? (
-              <Banner
-                tone={missing === 0 ? 'success' : 'neutral'}
-                role="status"
-                icon={missing === 0 ? <DoneIcon /> : <WarningIcon active />}
-              >
-                {missing === 0 ? words.allReady : words.missing(missing)}
-              </Banner>
-            ) : null}
-            {check.isFetching ? (
-              <span role="status" className="text-xs text-ink-muted">
-                {words.checking}
-              </span>
-            ) : null}
-            <Checklist
-              label={words.stepsLabel}
-              suggestedId={firstStepToDo(steps)}
-              {...openedSteps}
-              steps={steps.map((step) => ({
-                id: step.id,
-                title: words.stepNames[step.id],
-                state: step.state,
-                content: contentOf[step.id](),
-              }))}
-            />
-            <NextStep projectId={projectId} />
-          </>
-        ) : (
-          <EmptyState icon={<SetupIcon />} title={words.unavailable} />
-        )
+        <>
+          {available ? (
+            <div data-tour="setup-check" className="flex flex-col gap-5">
+              {everyStepRead ? (
+                <Banner
+                  tone={missing === 0 ? 'success' : 'neutral'}
+                  role="status"
+                  icon={missing === 0 ? <DoneIcon /> : <WarningIcon active />}
+                >
+                  {missing === 0 ? words.allReady : words.missing(missing)}
+                </Banner>
+              ) : null}
+              {check.isFetching ? (
+                <span role="status" className="text-xs text-ink-muted">
+                  {words.checking}
+                </span>
+              ) : null}
+              <Checklist
+                label={words.stepsLabel}
+                suggestedId={firstStepToDo(steps)}
+                {...openedSteps}
+                steps={steps.map((step) => ({
+                  id: step.id,
+                  title: words.stepNames[step.id],
+                  state: step.state,
+                  content: contentOf[step.id](),
+                }))}
+              />
+              <NextStep projectId={projectId} />
+            </div>
+          ) : (
+            <div data-tour="setup-check">
+              <EmptyState icon={<SetupIcon />} title={words.unavailable} />
+            </div>
+          )}
+          <PermissionPolicySection projectId={projectId} />
+          <AdapterSection projectId={projectId} />
+        </>
       }
       connections={
         <ConnectionsPanel

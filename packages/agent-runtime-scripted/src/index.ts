@@ -16,6 +16,7 @@ import {
   HAND_OVER_TOOL,
   parseTriageCandidate,
 } from '@crowd-control/protocol';
+import { deniedByRuleMessage, ruleThatDenies } from './deny-rules.ts';
 
 export const SCRIPTED_MODEL = 'scripted-model';
 export const SCRIPTED_EFFORT = 'high';
@@ -251,7 +252,15 @@ function startScriptedSession(options: StartSessionOptions, stepDelayMs: number)
       say(turnId, 'The loop is finished.');
       return true;
     }
-    return scriptedWork(sessionId, turnId, message, handlers, emit, () => pause(stepDelayMs));
+    return scriptedWork({
+      sessionId,
+      turnId,
+      message,
+      handlers,
+      emit,
+      step: () => pause(stepDelayMs),
+      deniedRules: options.deniedRules ?? [],
+    });
   }
 
   async function runTurn(message: OutgoingMessage): Promise<void> {
@@ -503,14 +512,25 @@ async function scriptedReview(
   return true;
 }
 
-async function scriptedWork(
-  sessionId: string,
-  turnId: string,
-  message: OutgoingMessage,
-  handlers: SessionHandlers,
-  emit: (event: DomainEvent) => void,
-  step: () => Promise<boolean>,
-): Promise<boolean> {
+interface ScriptedWork {
+  sessionId: string;
+  turnId: string;
+  message: OutgoingMessage;
+  handlers: SessionHandlers;
+  emit: (event: DomainEvent) => void;
+  step: () => Promise<boolean>;
+  deniedRules: readonly string[];
+}
+
+async function scriptedWork({
+  sessionId,
+  turnId,
+  message,
+  handlers,
+  emit,
+  step,
+  deniedRules,
+}: ScriptedWork): Promise<boolean> {
   const say = (text: string, agentToolUseId: string | null = null) => {
     emit({
       type: 'message.assistant',
@@ -570,20 +590,29 @@ async function scriptedWork(
   if (!(await step())) return false;
 
   const writeCall = `${turnId}-${WRITE_TOOL_USE_ID}`;
-  emit(toolStarted(sessionId, writeCall, 'Write', { file_path: 'notes.txt', content: 'hello' }));
-  const permission = await ask(handlers, {
-    requestId: `${turnId}-permission`,
-    toolName: 'Write',
-    toolUseId: writeCall,
-    title: '',
-    input: { file_path: 'notes.txt', content: 'hello' },
-    canRemember: true,
-  });
+  const writeInput = { file_path: 'notes.txt', content: 'hello' };
+  emit(toolStarted(sessionId, writeCall, 'Write', writeInput));
+  const denyingRule = ruleThatDenies(deniedRules, 'Write', writeInput);
+  const permission: AttentionResolution =
+    denyingRule === null
+      ? await ask(handlers, {
+          requestId: `${turnId}-permission`,
+          toolName: 'Write',
+          toolUseId: writeCall,
+          title: '',
+          input: writeInput,
+          canRemember: true,
+        })
+      : { decision: 'deny', message: '' };
   emit(
     toolFinished(
       sessionId,
       writeCall,
-      permission.decision === 'allow' ? 'File created.' : 'The person declined.',
+      denyingRule !== null
+        ? deniedByRuleMessage('Write', denyingRule)
+        : permission.decision === 'allow'
+          ? 'File created.'
+          : 'The person declined.',
       null,
       permission.decision !== 'allow',
     ),

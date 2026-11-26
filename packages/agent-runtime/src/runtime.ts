@@ -62,6 +62,7 @@ export interface StartSessionOptions {
   sessionId: string;
   cwd: string;
   permissionMode: PermissionMode;
+  deniedRules?: readonly string[];
   resumeClaudeSessionId: string | null;
   forkConversation: boolean;
   model: string | null;

@@ -1,4 +1,5 @@
 export * from './accounts.ts';
+export * from './adapter.ts';
 export * from './api.ts';
 export * from './board.ts';
 export * from './events.ts';
@@ -9,6 +10,7 @@ export * from './live.ts';
 export * from './meeting.ts';
 export * from './model.ts';
 export * from './plan.ts';
+export * from './permission-policy.ts';
 export * from './project-config.ts';
 export * from './service.ts';
 export * from './setup.ts';

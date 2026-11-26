@@ -19,6 +19,7 @@ export type GuideSignal =
   | 'loops-opened'
   | 'loop-opened'
   | 'work-opened'
+  | 'setup-opened'
   | 'accounts-opened'
   | 'tab-changed:steps'
   | 'tab-changed:agents'
@@ -29,7 +30,11 @@ export type GuideCondition =
   'has-project' | 'no-project' | 'has-session' | 'no-session' | 'has-attention' | 'no-attention';
 export type GuideRoute = 'home' | 'session';
 export type GuidePreparation =
-  'open-sidebar' | 'open-session-panel' | 'open-session-options' | 'close-settings';
+  | 'open-sidebar'
+  | 'close-sidebar'
+  | 'open-session-panel'
+  | 'open-session-options'
+  | 'close-settings';
 export type GuideAdvance = 'next' | 'target-click' | { signal: GuideSignal };
 export type GuideFacts = Record<GuideCondition, boolean>;
 

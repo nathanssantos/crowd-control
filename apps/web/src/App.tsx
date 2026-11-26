@@ -6,6 +6,7 @@ import { SessionPageHost } from './features/session/SessionPageHost.tsx';
 import { AppShell } from './features/shell/AppShell.tsx';
 import { ConnectionGate } from './features/shell/ConnectionGate.tsx';
 import {
+  adapterPage,
   loopPage,
   loopsPage,
   machinePage,
@@ -43,6 +44,7 @@ export function App({ client, store }: PanelServices) {
                 <Route path="projects/:projectId/loops" element={<loopsPage.Host />} />
                 <Route path="projects/:projectId/loops/:scope" element={<loopPage.Host />} />
                 <Route path="projects/:projectId/setup" element={<setupPage.Host />} />
+                <Route path="projects/:projectId/adapter" element={<adapterPage.Host />} />
                 <Route path="projects/:projectId/worktrees" element={<worktreesPage.Host />} />
                 <Route path="terminals/:terminalId" element={<terminalPage.Host />} />
                 <Route path="observation" element={<observationPage.Host />} />

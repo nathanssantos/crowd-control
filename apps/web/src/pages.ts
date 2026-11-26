@@ -19,6 +19,12 @@ export const workItemPage = lazyPage(() =>
   ),
 );
 
+export const adapterPage = lazyPage(() =>
+  import('./features/adapter/AdapterPage.tsx').then(
+    (module) => () => createElement(module.AdapterPage),
+  ),
+);
+
 export const setupPage = lazyPage(() =>
   import('./features/setup/SetupPage.tsx').then((module) => () => createElement(module.SetupPage)),
 );

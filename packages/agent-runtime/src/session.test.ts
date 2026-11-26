@@ -174,6 +174,16 @@ describe('a session of the engine', () => {
     expect(engine.options).not.toHaveProperty('resume');
   });
 
+  it('the rules the project denies go to the engine as rules it never lets through', () => {
+    const { engine } = start({ deniedRules: ['Bash(git push:*)', 'WebFetch'] });
+    expect(engine.options.disallowedTools).toEqual(['Bash(git push:*)', 'WebFetch']);
+  });
+
+  it('a project without denied rules asks the engine to deny nothing', () => {
+    expect(start().engine.options).not.toHaveProperty('disallowedTools');
+    expect(start({ deniedRules: [] }).engine.options).not.toHaveProperty('disallowedTools');
+  });
+
   it('a session asked to only read starts with the reading tools and none of the configuration', () => {
     const { engine } = start({ toolset: { kind: 'read_only', roots: ['/repos/shop'] } });
     expect(engine.options).toMatchObject({

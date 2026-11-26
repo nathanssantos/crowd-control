@@ -63,6 +63,7 @@ import { registerSetupRoutes } from './setup-routes.ts';
 import type { SetupServices } from './setup-services.ts';
 import { listSkills } from './skills-catalog.ts';
 import { WorkCollectionFailed, type WorkReader } from './work.ts';
+import { registerOfficeRoutes } from './office-routes.ts';
 import { registerWorkRoutes } from './work-routes.ts';
 import { type PlanningRoutesDependencies, registerPlanningRoutes } from './planning-routes.ts';
 
@@ -346,6 +347,7 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
   );
 
   registerWorkRoutes(server, { config, work, manager });
+  registerOfficeRoutes(server, { config, manager });
   registerPlanningRoutes(server, { config, work, manager, store, ...dependencies.planning });
 
   server.get<{ Params: { projectId: string } }>(

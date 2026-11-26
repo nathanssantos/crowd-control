@@ -1142,6 +1142,8 @@ export function demoScript(startedAt: string, screenshotBytes: number): DemoStep
         sessionId: LOJA_SESSION_ID,
         status: 'allowed_warning',
         resetsAt: new Date(Date.parse(startedAt) + RATE_LIMIT_RESET_MS).toISOString(),
+        limitType: 'five_hour',
+        utilization: 0.86,
       },
     }),
   ];

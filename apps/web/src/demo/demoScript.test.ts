@@ -11,6 +11,7 @@ import {
 } from '@crowd-control/core';
 import {
   type AttentionResolution,
+  DEFAULT_ACCOUNT_ID,
   type DomainEvent,
   type EventEnvelope,
   liveFrameSchema,
@@ -164,6 +165,14 @@ describe('demo script', () => {
     const transcript = events.reduce(applyToTranscript, emptyTranscript(LOJA_SESSION_ID));
     expect(workspace.sessions[LOJA_SESSION_ID]).toMatchObject({ state: 'idle', costUsd: 0.42 });
     expect(transcript.items.at(-1)).toMatchObject({ kind: 'notice', code: 'rate_limited' });
+  });
+
+  it('the warning at the end names its window and how much of it was used', () => {
+    const workspace = played(ALLOWED).reduce(applyToWorkspace, emptyWorkspace());
+    expect(workspace.limits[DEFAULT_ACCOUNT_ID]).toMatchObject({
+      five_hour: { status: 'allowed_warning', utilization: 0.86 },
+    });
+    expect(workspace.limits[DEFAULT_ACCOUNT_ID]).not.toHaveProperty('unknown');
   });
 
   it('every live frame of the script matches the protocol', () => {

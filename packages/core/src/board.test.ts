@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   citesCard,
   moveDestinations,
+  placeholdersOf,
   requestOfAction,
   sameColumn,
   sessionsCiting,
@@ -126,6 +127,16 @@ describe('a request that cites a card', () => {
 });
 
 describe('the request of an action', () => {
+  it('names the blanks its text has, each once, in the order they appear', () => {
+    expect(placeholdersOf('/implement {key}\n{title} — {url} ({key})')).toEqual([
+      'key',
+      'title',
+      'url',
+    ]);
+    expect(placeholdersOf('Tenho uma dúvida.')).toEqual([]);
+    expect(placeholdersOf('{name} {key}')).toEqual(['key']);
+  });
+
   const subject = { key: 'SHOP-3', title: 'Supplier screen', url: 'https://example.test/t/SHOP-3' };
 
   it('fills the key, the title and the address, every time they appear', () => {

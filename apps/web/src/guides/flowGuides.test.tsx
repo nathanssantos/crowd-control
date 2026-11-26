@@ -1,5 +1,10 @@
 import { emptyWorkspace } from '@crowd-control/core';
-import type { DomainEvent, LoopLedger, LoopsResponse } from '@crowd-control/protocol';
+import {
+  type DomainEvent,
+  type LoopLedger,
+  type LoopsResponse,
+  NO_PERMISSION_POLICY,
+} from '@crowd-control/protocol';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -8,7 +13,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import type { ApiClient } from '../api/client.ts';
 import { SessionPageHost } from '../features/session/SessionPageHost.tsx';
 import { AppShell } from '../features/shell/AppShell.tsx';
-import { loopPage, loopsPage, workPage } from '../pages.ts';
+import { loopPage, loopsPage, setupPage, workPage } from '../pages.ts';
 import { PanelContext } from '../panelContext.ts';
 import { createPanelStore } from '../store/panelStore.ts';
 import { fakeClient } from '../testing/fakeClient.ts';
@@ -61,6 +66,17 @@ function renderPanel(events: DomainEvent[], overrides: Partial<ApiClient> = {}) 
     loops: () => Promise.resolve(LISTING),
     loop: () => Promise.resolve(LEDGER),
     work: () => Promise.resolve({ available: true, snapshot: null }),
+    checkSetup: () => Promise.resolve({ available: false, report: null }),
+    permissionPolicy: () => Promise.resolve(NO_PERMISSION_POLICY),
+    adapter: () =>
+      Promise.resolve({
+        file: '.claude/projeto.json',
+        schema: null,
+        schemaPath: null,
+        current: null,
+        version: null,
+        problems: [],
+      }),
     refreshWork,
     ...overrides,
   });
@@ -75,6 +91,7 @@ function renderPanel(events: DomainEvent[], overrides: Partial<ApiClient> = {}) 
               <Route path="projects/:projectId/loops" element={<loopsPage.Host />} />
               <Route path="projects/:projectId/loops/:scope" element={<loopPage.Host />} />
               <Route path="work" element={<workPage.Host />} />
+              <Route path="projects/:projectId/setup" element={<setupPage.Host />} />
             </Route>
           </Routes>
         </MemoryRouter>
@@ -232,5 +249,62 @@ describe('guide of what waits for the person, walked by a person', () => {
     await waitFor(() => {
       expect(readCompletedGuides()).toEqual(['what-waits']);
     });
+  });
+});
+
+describe('entry guide, walked by a person who just joined the team', () => {
+  it('goes through the machine, the rules of the project and where to ask, and does nothing by itself', async () => {
+    const createRequest = vi.fn<ApiClient['createRequest']>();
+    const { user } = renderPanel(shopStarted, { createRequest });
+    await startGuide(user, /Guia de entrada/);
+    const welcome = await coachmark('Bem-vindo ao painel');
+    expect(welcome).toHaveTextContent('Passo 1 de 10');
+    await user.click(within(welcome).getByRole('button', { name: 'Próximo' }));
+    const desktopApp = await coachmark('O aplicativo, sem assinatura da Apple');
+    expect(desktopApp).toHaveTextContent('Abrir mesmo assim');
+    expect(desktopApp).toHaveTextContent('instale a imagem nova por cima');
+    await user.click(within(desktopApp).getByRole('button', { name: 'Próximo' }));
+
+    const openSetup = await coachmark('Abra a configuração do projeto');
+    expect(within(openSetup).queryByRole('button', { name: 'Próximo' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Opções de Shop' }));
+    await user.click(screen.getByRole('menuitem', { name: /^Configuração/ }));
+
+    for (const title of [
+      'O que falta na sua máquina',
+      'O que o projeto não deixa fazer',
+      'Onde as skills acham as coisas',
+      'A sua conta do Claude',
+    ]) {
+      await user.click(within(await coachmark(title)).getByRole('button', { name: 'Próximo' }));
+    }
+    const ask = await coachmark('Peça a um agente');
+    expect(within(ask).getByRole('button', { name: 'Começar este guia' })).toBeVisible();
+    await user.click(within(ask).getByRole('button', { name: 'Próximo' }));
+    await user.click(
+      within(await coachmark('O que espera você')).getByRole('button', { name: 'Próximo' }),
+    );
+    const last = await coachmark('Os outros guias');
+    await user.click(within(last).getByRole('button', { name: 'Concluir' }));
+    expect(createRequest).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(readCompletedGuides()).toEqual(['entry-guide']);
+    });
+  });
+
+  it('without a project it points at adding the folder first', async () => {
+    const { user } = renderPanel([]);
+    await user.click(screen.getByRole('button', { name: 'Agora não' }));
+    await startGuide(user, /Guia de entrada/);
+    await user.click(
+      within(await coachmark('Bem-vindo ao painel')).getByRole('button', { name: 'Próximo' }),
+    );
+    await user.click(
+      within(await coachmark('O aplicativo, sem assinatura da Apple')).getByRole('button', {
+        name: 'Próximo',
+      }),
+    );
+    const folder = await coachmark('Primeiro, a pasta do projeto');
+    expect(within(folder).queryByRole('button', { name: 'Próximo' })).toBeNull();
   });
 });

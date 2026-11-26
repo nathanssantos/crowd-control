@@ -280,6 +280,7 @@ export function createClaudeCodeRuntime(startQuery: StartQuery = query): AgentRu
         }),
       },
       allowedTools: [...TASK_LIST_TOOLS, HAND_OVER_TOOL, ESTIMATE_TOOL],
+      ...(options.deniedRules?.length ? { disallowedTools: [...options.deniedRules] } : {}),
       forwardSubagentText: true,
       includePartialMessages: true,
       env: environmentForSession(process.env, options.configDirectory),

@@ -34,7 +34,7 @@ function message(text: string, images = 0): OutgoingMessage {
   };
 }
 
-function start(answers: AttentionResolution[]) {
+function start(answers: AttentionResolution[], deniedRules: string[] = []) {
   const events: DomainEvent[] = [];
   let finished: () => void = () => undefined;
   const turnEnded = new Promise<void>((resolve) => {
@@ -62,6 +62,7 @@ function start(answers: AttentionResolution[]) {
     instructions: null,
     configDirectory: null,
     costSoFarUsd: 0,
+    deniedRules,
     handlers,
   });
   return { session, events, turnEnded };
@@ -97,6 +98,44 @@ describe('scripted engine', () => {
     expect(write).toBeDefined();
     expect(texts(events).at(-1)).toContain('declined');
   });
+
+  it.each([['Write'], ['Write(notes.txt)'], ['Write(note:*)']])(
+    'a write the project denies with %s fails without asking the person',
+    async (rule) => {
+      const { session, events, turnEnded } = start(
+        [{ decision: 'allow', remember: false, answers: { [HOURS_QUESTION]: '1 hour' } }],
+        [rule],
+      );
+      session.send(message('Finish this'));
+      await turnEnded;
+      const write = events.find(
+        (event) => event.type === 'tool.finished' && event.payload.toolUseId.endsWith('write'),
+      );
+      expect(write).toMatchObject({
+        payload: {
+          isError: true,
+          output: `Permission to use Write has been denied by the project rule ${rule}.`,
+        },
+      });
+      expect(texts(events).at(-1)).toBe('Done. The write was declined and I will log 1 hour.');
+    },
+  );
+
+  it.each([['Bash(git push:*)'], ['Write(other.txt)'], ['Read']])(
+    'a rule that does not reach the write, %s, leaves it to the person',
+    async (rule) => {
+      const { session, events, turnEnded } = start(
+        [
+          { decision: 'allow', remember: false, answers: {} },
+          { decision: 'allow', remember: false, answers: { [HOURS_QUESTION]: '1 hour' } },
+        ],
+        [rule],
+      );
+      session.send(message('Finish this'));
+      await turnEnded;
+      expect(texts(events).at(-1)).toBe('Done. The write was allowed and I will log 1 hour.');
+    },
+  );
 
   it('a subagent appears with the name, model and effort asked for it', async () => {
     const { session, events, turnEnded } = start([]);

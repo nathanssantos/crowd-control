@@ -61,7 +61,7 @@ function LoopRow({ projectId, loop, now, onConclude }: LoopRowProps) {
         )}
       >
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex min-w-0 flex-1 basis-40 flex-col">
             {name === null ? null : (
               <span className="font-mono text-xs text-ink-muted">{loop.scope}</span>
             )}
@@ -112,7 +112,7 @@ function LoopRow({ projectId, loop, now, onConclude }: LoopRowProps) {
               href={report}
               target="_blank"
               rel="noopener noreferrer"
-              className="self-start text-xs max-shell:min-h-11"
+              className="self-start min-h-6 text-xs max-shell:min-h-11"
             >
               <DeliverableIcon size="small" />
               {messages.loops.report}

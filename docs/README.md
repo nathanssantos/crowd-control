@@ -12,11 +12,14 @@ Leia nesta ordem na primeira vez:
 8. [`planejamento.md`](planejamento.md): o plano dos próximos dias, o resumo para a reunião, o lançamento de horas e
    a triagem de um pedido.
 9. [`conectores.md`](conectores.md): as fontes de tarefa e o contrato de conector.
-10. [`seguranca.md`](seguranca.md): ameaças e controles.
-11. [`plano.md`](plano.md): as fases e o que falta decidir.
+10. [`escritorio.md`](escritorio.md): a política de permissão do projeto, o modo guiado, o assistente do adaptador e
+    o guia de entrada.
+11. [`seguranca.md`](seguranca.md): ameaças e controles.
+12. [`plano.md`](plano.md): as fases e o que falta decidir.
 
 Para consultar:
 
+- [`acessibilidade.md`](acessibilidade.md): a auditoria das telas, o que foi consertado e o que ficou aceito.
 - [`desenho.md`](desenho.md): as escolhas de desenho da interface.
 - [`qualidade.md`](qualidade.md): os portões do repositório.
 - [`api.md`](api.md): as rotas do serviço local.

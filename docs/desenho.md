@@ -93,11 +93,15 @@ interface continuar coerente quando crescer.
 | Pequeno | 32 px | Linhas densas: o cabeçalho da sessão, as ações de uma linha de lista |
 | Normal | 36 px | O resto: formulários, rodapé de diálogo, o campo de mensagem, barras com escolha segmentada |
 | Toque | 44 px | Todo controle, em tela estreita ou com o dedo |
+| Grande | 44 px | Só botão: as respostas e o envio do modo guiado |
 
 - **Uma linha tem um tamanho só.** Controles lado a lado têm a mesma altura. A escolha segmentada e o campo só existem no
   tamanho normal: quem divide a linha com eles também é normal.
 - **O controle diz o que escolhe dentro dele** ("Modo · Automático"), quando o rótulo ao lado só repetiria o espaço.
 - Todo controle tem os estados de passar o mouse, pressionado, foco visível e desabilitado.
+- **Alvo de no mínimo 24 px,** mesmo para um link de texto pequeno fora de uma frase.
+- **Nada rola para o lado a 320 px.** Quando o cabeçalho tem menos de 320 px de conteúdo, o botão de avisos sai dele.
+  A mesma chave fica em Configurações.
 - Movimento curto e com motivo (150 a 200 ms), e nenhum quando a pessoa pediu menos movimento.
 - Caminho e comando longos são cortados com o valor inteiro numa dica. Bloco de código rola dentro de si mesmo.
 - Estado vazio: um ícone, uma frase, uma ação. Carregando: linhas de esqueleto.
@@ -105,6 +109,19 @@ interface continuar coerente quando crescer.
 - **Um degradê só, e com motivo:** o texto da linha de atividade ao vivo ("Pensando…", "Rodando…") tem um brilho que
   atravessa a palavra e muda de tom, enquanto o agente trabalha. Ele diz "está vivo". Os números da linha ficam
   parados. Com menos movimento pedido, a linha fica em texto comum.
+
+## Modo guiado
+
+Para quem não programa, uma configuração do painel troca a conversa técnica por palavras comuns
+([`escritorio.md`](escritorio.md)):
+
+- O trabalho vira uma frase por trecho: "O agente leu 2 arquivos, mudou 1 arquivo e rodou 1 comando." Comando,
+  caminho, saída de ferramenta e raciocínio não aparecem.
+- A linha ao vivo diz o tipo de trabalho, não o nome da ferramenta: "Rodando um comando há 12 s".
+- O pedido de permissão diz o que vai acontecer, em uma frase, e o comando fica atrás de "Ver os detalhes técnicos".
+  As respostas são dois botões grandes.
+- Os pedidos comuns do projeto viram formulários: cada lacuna do pedido vira um campo, e o texto que vai para o agente
+  aparece antes do envio.
 
 ## Responsivo
 

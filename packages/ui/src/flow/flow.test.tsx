@@ -437,6 +437,19 @@ describe('flow as a graph', () => {
     );
   });
 
+  it('a node is named by its title and state, and described by the rest of what it shows', () => {
+    const { graph } = renderGraph();
+    expect(within(graph).getByRole('button', { name: 'API, running' })).toHaveAccessibleDescription(
+      '1 inside',
+    );
+    expect(
+      within(graph).getByRole('button', { name: 'Orphan, blocked' }),
+    ).toHaveAccessibleDescription('needs item 99');
+    expect(within(graph).getByRole('button', { name: /^Docs,/ })).toHaveAccessibleDescription(
+      'assumed',
+    );
+  });
+
   it('the view has named controls to zoom and to fit', () => {
     const { graph } = renderGraph();
     for (const name of ['Zoom in', 'Zoom out', 'Fit all']) {

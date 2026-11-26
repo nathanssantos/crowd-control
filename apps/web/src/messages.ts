@@ -761,7 +761,7 @@ export const messages = {
 
   setup: {
     menu: 'Configuração',
-    menuDescription: 'O que falta nesta máquina para trabalhar no projeto.',
+    menuDescription: 'O que falta nesta máquina, a política de permissão e o adaptador do projeto.',
     title: (project: string) => `Configuração de ${project}`,
     tabs: 'Partes da configuração',
     stepsTab: 'Passos',
@@ -858,6 +858,163 @@ export const messages = {
       'Para o que não cabe nestes passos, um agente roda a skill de configuração com você.',
     failed: 'Não deu para conferir a máquina.',
     solveFailed: 'O pedido não chegou ao serviço.',
+  },
+
+  guided: {
+    setting: 'Modo guiado',
+    settingDescription:
+      'Para quem não programa: pedidos por formulário, o andamento em palavras comuns e botões grandes para responder. Os detalhes técnicos ficam escondidos.',
+    did: {
+      read: (count: number) => (count === 1 ? 'leu 1 arquivo' : `leu ${count} arquivos`),
+      search: (count: number) => (count === 1 ? 'fez 1 busca' : `fez ${count} buscas`),
+      change: (count: number) => (count === 1 ? 'mudou 1 arquivo' : `mudou ${count} arquivos`),
+      command: (count: number) => (count === 1 ? 'rodou 1 comando' : `rodou ${count} comandos`),
+      web: (count: number) =>
+        count === 1 ? 'consultou a internet' : `consultou a internet ${count} vezes`,
+      plan: () => 'organizou os passos',
+      ask: (count: number) => (count === 1 ? 'fez 1 pergunta' : `fez ${count} perguntas`),
+      other: (count: number) => (count === 1 ? 'usou 1 ferramenta' : `usou ${count} ferramentas`),
+    },
+    progress: (parts: string) => `O agente ${parts}.`,
+    failed: (count: number) =>
+      count === 1 ? '1 coisa não deu certo' : `${count} coisas não deram certo`,
+    doing: {
+      read: 'Lendo um arquivo há',
+      search: 'Buscando há',
+      change: 'Mudando um arquivo há',
+      command: 'Rodando um comando há',
+      web: 'Consultando a internet há',
+      plan: 'Organizando os passos há',
+      ask: 'Esperando a sua resposta há',
+      other: 'Trabalhando há',
+    },
+    requesting: 'Pensando…',
+    compacting: 'Organizando a memória da conversa…',
+    hook: 'Preparando o próximo passo…',
+    helper: (task: string) => `Um ajudante: ${task}`,
+    willDo: {
+      command: 'O agente vai rodar um comando no seu computador.',
+      createFile: (name: string) => `O agente vai criar ou substituir o arquivo ${name}.`,
+      changeFile: (name: string) => `O agente vai mudar o arquivo ${name}.`,
+      openPage: 'O agente vai abrir uma página da internet.',
+      searchWeb: 'O agente vai buscar na internet.',
+      useService: (tool: string, service: string) =>
+        `O agente vai usar a ferramenta ${tool} do serviço ${service}.`,
+      useTool: (tool: string) => `O agente vai usar a ferramenta ${tool}.`,
+    },
+    blockedBecause: 'O modo automático barrou esta ação porque ela pode ser arriscada.',
+    allow: 'Sim, pode',
+    deny: 'Não',
+    allowBlocked: 'Deixar fazer mesmo assim',
+    keepBlocked: 'Manter barrado',
+    technicalDetails: 'Ver os detalhes técnicos',
+    commonRequests: 'Pedidos comuns',
+    requestDescription:
+      'Escolha um pedido comum, ou escreva o que você precisa com as suas palavras.',
+    commonRequestsHint: 'Escolha um pedido e preencha o que ele pede.',
+    fields: {
+      key: 'Chave do card',
+      title: 'Título',
+      url: 'Endereço do card',
+    },
+    fieldHints: {
+      key: 'Como aparece no board, por exemplo LOJA-27.',
+      title: 'Uma frase que diga o que é.',
+      url: 'O endereço que abre o card no navegador.',
+    },
+    details: 'Mais detalhes (opcional)',
+    preview: 'O que vai para o agente',
+    send: 'Enviar pedido',
+    sending: 'Enviando…',
+    back: 'Voltar',
+    sendFailed: 'O pedido não chegou ao serviço.',
+    otherRequest: 'Ou escreva do seu jeito:',
+    turnDone: 'Pronto',
+    turnStopped: 'Parado por você',
+    turnFailed: 'Algo deu errado e o agente parou.',
+    and: ' e ',
+  },
+
+  adapter: {
+    section: 'Adaptador do time',
+    sectionLoading: 'Lendo o adaptador…',
+    sectionFailed: 'Não deu para ler o adaptador.',
+    fileExists: (file: string) => `O projeto tem o ${file}.`,
+    fileMissing: (file: string) =>
+      `O projeto ainda não tem o ${file}. Sem ele, as skills não sabem onde moram o board, as revisões e as horas.`,
+    noSchema: (file: string) =>
+      `As skills deste projeto não trazem o esquema do adaptador (${file}). Sem ele, o painel não escreve o arquivo: não há como saber o que cada campo pode ser.`,
+    create: 'Criar o adaptador',
+    edit: 'Editar o adaptador',
+    fileProblem: 'O arquivo não é um JSON válido. Conserte à mão antes de editar pela tela.',
+    schemaProblem: 'O esquema do adaptador não pôde ser lido.',
+    title: (project: string) => `Adaptador de ${project}`,
+    intro:
+      'Cada passo é um bloco do adaptador. Só entra no arquivo o que você preencher. Antes de gravar, o painel mostra o arquivo inteiro.',
+    backToSetup: 'Configuração do projeto',
+    steps: 'Passos',
+    general: 'Geral',
+    review: 'Conferir e gravar',
+    previous: 'Anterior',
+    next: 'Próximo',
+    noValue: 'Sem valor',
+    yes: 'Sim',
+    no: 'Não',
+    linesHint: 'Um por linha.',
+    jsonHint: 'Este campo é editado como JSON.',
+    jsonInvalid: 'Isto não é um JSON válido. O campo fica com o valor anterior.',
+    required: 'obrigatório',
+    previewTitle: 'O arquivo que vai ser gravado',
+    previewLoading: 'Montando o arquivo…',
+    previewFailed: 'Não deu para montar o arquivo.',
+    kept: (keys: string) => `Ficam como estão, porque o esquema não as descreve: ${keys}.`,
+    invalidTitle: 'Falta corrigir antes de gravar',
+    invalidKinds: {
+      required: 'é obrigatório',
+      wrong_type: 'não tem o tipo que o esquema pede',
+      not_allowed: 'não é um dos valores que o esquema aceita',
+    },
+    write: 'Gravar o adaptador',
+    confirmTitle: 'Gravar o adaptador',
+    confirmText: (file: string) =>
+      `O painel grava ${file} com o texto acima. O arquivo é versionado: a mudança aparece no git do projeto, para você revisar e enviar.`,
+    confirm: 'Gravar',
+    writing: 'Gravando…',
+    cancel: 'Cancelar',
+    written: (file: string) => `${file} gravado.`,
+    writeFailed: 'O adaptador não foi gravado.',
+    changedOnDisk:
+      'O arquivo mudou no disco desde que a página abriu. Leia de novo antes de gravar.',
+    readAgain: 'Ler de novo',
+  },
+
+  policy: {
+    title: 'Política de permissão',
+    loading: 'Lendo a política do projeto…',
+    failed: 'Não deu para ler a política do projeto.',
+    none: 'Este projeto não declara uma política. As sessões começam no modo padrão do painel.',
+    howToDeclare: (file: string) =>
+      `Para declarar, o projeto escreve o bloco "permissions" em ${file}, versionado com o código.`,
+    file: 'Arquivo',
+    initialMode: 'Modo inicial',
+    initialModeNone: 'O modo padrão do painel',
+    initialModeNote: 'Toda sessão nova deste projeto começa neste modo.',
+    deny: 'Sempre barrado',
+    denyNone: 'Nenhuma regra.',
+    denyNote:
+      'Vale em todo modo. Nem "Permitir sempre", nem o modo automático, nem uma aprovação passam por cima.',
+    nextStart: 'Uma mudança no arquivo vale a partir do próximo início do agente.',
+    problems: 'O que não vale',
+    problemKinds: {
+      not_readable: 'O arquivo não pôde ser lido.',
+      invalid_permissions: 'O bloco "permissions" não é um objeto.',
+      invalid_mode: (detail: string) => `"${detail}" não é um modo que o painel conhece.`,
+      invalid_rule: (position: number | null, detail: string) =>
+        position === null
+          ? 'As regras precisam ser uma lista.'
+          : `A regra ${position} ("${detail}") não é uma regra.`,
+      too_many_rules: (count: number) => `O arquivo tem ${count} regras. Valem as 100 primeiras.`,
+    },
   },
 
   connections: {
@@ -1536,7 +1693,7 @@ export const messages = {
     created: (when: string) => `criada ${when}`,
     sessions: (count: number) => plural(count, 'sessão aqui', 'sessões aqui'),
     openSession: 'Abrir sessão nesta worktree',
-    openSessionOf: (name: string) => `Abrir sessão na worktree ${name}`,
+    openSessionOf: (name: string) => `Abrir sessão nesta worktree, ${name}`,
     opening: 'Abrindo…',
     openFailed: 'Não deu para abrir a sessão.',
     planOpen: 'Ver o que dá para limpar',
@@ -1749,6 +1906,56 @@ export const messages = {
       graph: step(
         'Leia o grafo',
         'Cada faixa é uma frente. As setas são dependências. Clique num item para ver do que ele depende e por que está bloqueado.',
+      ),
+    },
+    entryGuide: {
+      summary: summary(
+        'Guia de entrada',
+        'Para quem chega no time: a máquina, as regras do projeto e o primeiro pedido.',
+      ),
+      welcome: step(
+        'Bem-vindo ao painel',
+        'O painel conduz o Claude Code pela tela, com as skills e as regras de cada projeto. Este guia passa pelo que você precisa no primeiro dia: a sua máquina, as regras do projeto, a conta do Claude e onde pedir e responder.',
+      ),
+      desktopApp: step(
+        'O aplicativo, sem assinatura da Apple',
+        'Se você recebeu o aplicativo de outra pessoa, o macOS recusa a primeira abertura. Abra Ajustes do Sistema, Privacidade e Segurança, e clique em "Abrir mesmo assim". Um aplicativo gerado na sua máquina abre direto. Para atualizar, instale a imagem nova por cima: os seus dados ficam na sua pasta de usuário.',
+      ),
+      noProject: step(
+        'Primeiro, a pasta do projeto',
+        'O resto do guia acontece dentro de um projeto. Adicione a pasta do repositório que você clonou e volte aqui.',
+      ),
+      openSetup: step(
+        'Abra a configuração do projeto',
+        'Clique nos três pontos ao lado do projeto e escolha "Configuração".',
+      ),
+      check: step(
+        'O que falta na sua máquina',
+        'A skill de setup do projeto confere as ferramentas, as chaves e quem é você. Cada passo diz o que falta, e o conserto abre no terminal da própria página.',
+      ),
+      policy: step(
+        'O que o projeto não deixa fazer',
+        'O modo em que todo agente começa e o que ele nunca faz neste projeto. Vale para todo mundo do time, e o painel não afrouxa.',
+      ),
+      adapter: step(
+        'Onde as skills acham as coisas',
+        'O adaptador diz onde moram o board, as revisões e as horas. Ele já vem no repositório. Se faltar, crie por aqui.',
+      ),
+      accounts: step(
+        'A sua conta do Claude',
+        'O login é feito no Claude Code, no terminal, e fica lá. O painel nunca guarda senha. Aqui você vê a conta em uso e quanto do limite dela já foi. Um clique abre as contas.',
+      ),
+      ask: step(
+        'Peça a um agente',
+        'Uma frase, com um print se ajudar, para o agente do projeto. O guia "Pedir a um agente" mostra cada parte.',
+      ),
+      waits: step(
+        'O que espera você',
+        'Perguntas dos agentes, pedidos de permissão, revisões e loops parados caem aqui. Nada sai da máquina sem o seu sim.',
+      ),
+      help: step(
+        'Os outros guias',
+        'Cada tarefa do dia a dia tem um guia aqui: tarefas, loops, contas, modo de permissão.',
       ),
     },
     myTasks: {

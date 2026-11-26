@@ -54,7 +54,9 @@ import {
   type MessagePriority,
   type Pending,
   type PermissionMode,
+  NO_PERMISSION_POLICY,
   permissionModeSchema,
+  type PermissionPolicy,
   type Project,
   type RequestState,
   type RequestTarget,
@@ -88,6 +90,7 @@ import {
 } from './alerter.ts';
 import type { StoredAttachment } from './attachments.ts';
 import { isDirectory } from './directories.ts';
+import { readPermissionPolicy } from './project-config.ts';
 import type { EventStore } from './event-store.ts';
 
 export type WorkspaceEvent = Extract<
@@ -239,6 +242,7 @@ export class SessionManager {
     this.emit({ type: 'workspace.settings_changed', payload: { settings } });
     if (settings.defaultPermissionMode !== before.defaultPermissionMode) {
       for (const session of Object.values(this.workspace.sessions)) {
+        if (this.policyOf(session.projectId).initialMode !== null) continue;
         void this.setPermissionMode(session.id, settings.defaultPermissionMode);
       }
     }
@@ -459,6 +463,7 @@ export class SessionManager {
         directory,
       },
     });
+    this.startInTheModeOfTheProject(sessionId, project.id);
     return sessionId;
   }
 
@@ -604,6 +609,7 @@ export class SessionManager {
         forkOnResume: mode === 'fork',
       },
     });
+    this.startInTheModeOfTheProject(sessionId, project.id);
     const history = await this.dependencies.runtime.readHistory({
       sessionId,
       directory: project.path,
@@ -834,6 +840,7 @@ export class SessionManager {
         startedAt: this.dependencies.now().toISOString(),
       },
     });
+    this.startInTheModeOfTheProject(sessionId, project.id);
     const started = this.workspace.sessions[sessionId];
     if (!started) throw new Error(`session ${sessionId} was not recorded`);
     return started;
@@ -868,6 +875,7 @@ export class SessionManager {
         sessionId: session.id,
         cwd: directory,
         permissionMode: mode.success ? mode.data : DEFAULT_PERMISSION_MODE,
+        deniedRules: this.policyOf(project.id).deny,
         resumeClaudeSessionId: session.claudeSessionId,
         forkConversation: session.forkOnResume,
         model: engine.model,
@@ -907,6 +915,25 @@ export class SessionManager {
       this.emit({ type: 'session.reopened', payload: { sessionId: session.id } });
     }
     return live;
+  }
+
+  permissionPolicyOf(projectId: string): PermissionPolicy {
+    this.requireProject(projectId);
+    return this.policyOf(projectId);
+  }
+
+  private startInTheModeOfTheProject(sessionId: string, projectId: string): void {
+    const { initialMode } = this.policyOf(projectId);
+    if (initialMode === null) return;
+    this.emit({
+      type: 'session.permission_mode_changed',
+      payload: { sessionId, mode: initialMode },
+    });
+  }
+
+  private policyOf(projectId: string): PermissionPolicy {
+    const project = this.workspace.projects[projectId];
+    return project ? readPermissionPolicy(project.path) : NO_PERMISSION_POLICY;
   }
 
   timingsOf(projectId: string): Timings {
