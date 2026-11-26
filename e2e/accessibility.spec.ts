@@ -44,6 +44,13 @@ async function problemsOn(page: Page, screen: string): Promise<string[]> {
   );
 }
 
+async function finishSession(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Permitir', exact: true }).click();
+  await page.getByRole('radio', { name: /2 hours/ }).click();
+  await page.getByRole('button', { name: 'Responder', exact: true }).click();
+  await expect(page.getByText('Done. The write was allowed and I will log 2 hours.')).toBeVisible();
+}
+
 async function openSession(page: Page): Promise<void> {
   await page
     .getByRole('button', { name: /^Novo pedido/ })
@@ -88,13 +95,17 @@ for (const theme of THEMES) {
       expect(problems).toEqual([]);
     });
 
-    test('a session, its questions and every tab of its panel pass the scan', async ({ page }) => {
+    test('a session, its questions, its flow and every tab of its panel pass the scan', async ({
+      page,
+    }) => {
       await openSession(page);
       const problems = await problemsOn(page, 'session waiting');
-      for (const tab of ['Fluxo', 'Agentes', 'Entregáveis', 'Detalhes']) {
+      for (const tab of ['Fluxo', 'Passos', 'Agentes', 'Entregáveis', 'Detalhes']) {
         await page.getByRole('tab', { name: new RegExp(`^${tab}`) }).click();
         problems.push(...(await problemsOn(page, `session tab ${tab}`)));
       }
+      await page.getByRole('tab', { name: 'Conversa', exact: true }).click();
+      await finishSession(page);
       expect(problems).toEqual([]);
     });
 
@@ -148,6 +159,8 @@ test.describe('on a phone', () => {
     problems.push(...(await problemsOn(page, 'session')));
     await page.getByRole('tab', { name: 'Fluxo', exact: true }).click();
     problems.push(...(await problemsOn(page, 'flow')));
+    await page.getByRole('tab', { name: 'Conversa', exact: true }).click();
+    await finishSession(page);
     expect(problems).toEqual([]);
   });
 });
@@ -160,6 +173,7 @@ test.describe('at 320 px wide, as at a zoom of 400%', () => {
     await expectNoHorizontalScroll(page);
     await openSession(page);
     await expectNoHorizontalScroll(page);
+    await finishSession(page);
     await page.getByRole('button', { name: 'Abrir o menu' }).click();
     await page.getByRole('link', { name: 'Tarefas' }).click();
     await page.getByRole('button', { name: 'Atualizar tarefas de Loja' }).click();

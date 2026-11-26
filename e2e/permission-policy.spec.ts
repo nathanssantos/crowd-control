@@ -7,6 +7,14 @@ import { signIn } from './support.ts';
 const GUARDED = join(E2E_PROJECTS, 'estoque');
 const DENIED_WRITE = 'Write(notes.txt)';
 
+let registeredId: string | null = null;
+
+test.afterEach(async ({ page }) => {
+  if (registeredId === null) return;
+  await page.request.delete(`/api/projects/${registeredId}`, { headers: { origin: E2E_ORIGIN } });
+  registeredId = null;
+});
+
 test('a project that denies a write never asks for it, starts in its own mode and shows its policy', async ({
   page,
 }) => {
@@ -21,6 +29,7 @@ test('a project that denies a write never asks for it, starts in its own mode an
     headers: { origin: E2E_ORIGIN },
   });
   expect(registered.ok()).toBe(true);
+  registeredId = ((await registered.json()) as { project: { id: string } }).project.id;
   await page.reload();
 
   await page

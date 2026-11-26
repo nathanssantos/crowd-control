@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { E2E_ORIGIN, E2E_PROJECTS } from '../playwright.config.ts';
@@ -8,9 +8,18 @@ const WORKSHOP = join(E2E_PROJECTS, 'oficina');
 const ADAPTER = join(WORKSHOP, '.claude', 'projeto.json');
 const SETUP_SKILL = join(import.meta.dirname, '..', 'apps', 'daemon', 'fixtures', 'setup-project');
 
+let registeredId: string | null = null;
+
+test.afterEach(async ({ page }) => {
+  if (registeredId === null) return;
+  await page.request.delete(`/api/projects/${registeredId}`, { headers: { origin: E2E_ORIGIN } });
+  registeredId = null;
+});
+
 test('a new project gets its adapter from the schema, and the file is shown before it is written', async ({
   page,
 }) => {
+  rmSync(ADAPTER, { force: true });
   mkdirSync(join(WORKSHOP, '.claude', 'skills'), { recursive: true });
   cpSync(SETUP_SKILL, join(WORKSHOP, '.claude', 'skills', 'setup-project'), { recursive: true });
   await signIn(page);
@@ -19,6 +28,7 @@ test('a new project gets its adapter from the schema, and the file is shown befo
     headers: { origin: E2E_ORIGIN },
   });
   expect(registered.ok()).toBe(true);
+  registeredId = ((await registered.json()) as { project: { id: string } }).project.id;
   await page.reload();
 
   await page.getByRole('button', { name: 'Opções de Oficina' }).click();
