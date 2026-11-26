@@ -19,7 +19,7 @@ cookie da instalação e devolve JSON. Erro devolve `{ error, message }` com o c
 | `GET /api/projects/:projectId/work/board` | `BoardRulesResponse`: as colunas do board, as que estão fechadas e por quê, e como a skill move um card neste projeto |
 | `GET /api/projects/:projectId/work/actions` | `WorkActionsResponse`: as ações de `.claude/crowd-control.json`, e o que nele não foi entendido |
 | `GET /api/projects/:projectId/work/items/:key` | `WorkItemResponse`: o card lido no board agora, com as revisões, o registro de entregas e os entregáveis das sessões que o citam. `fromTheBoard: false` quando o board não respondeu e vale a última coleta |
-| `GET /api/projects/:projectId/work/items/:key/hours` | `WorkItemHours`: as horas já lançadas no card |
+| `GET /api/projects/:projectId/work/items/:key/hours` | `WorkItemHours`: as horas já lançadas no card, com o id de cada lançamento, e `canDelete`: se a skill de horas do projeto sabe apagar |
 | `GET /api/projects/:projectId/deliveries` | `DeliveriesResponse`: a última medição das entregas em voo. Não mede nada |
 | `GET /api/projects/:projectId/loops/:scope` | `LoopResponse`: o registro de um loop. `loopFlow`, de `packages/core`, transforma em fluxo |
 | `GET /api/observation` | `ObservationStatus`: se os hooks do terminal estão gravados, o arquivo, o texto exato que entra (`adds`), quantos hooks da pessoa ficam, onde fica o segredo e a cópia, a versão do Claude Code e o último aviso. Nunca o resto do arquivo |
@@ -58,8 +58,10 @@ cookie da instalação e devolve JSON. Erro devolve `{ error, message }` com o c
 | `POST /api/plan/sync` | — | `PlanResponse`: lê de novo as fontes de todos os projetos |
 | `POST /api/plan/day` | `OrderPlanDayBody`: o dia (ou `null`, para tirar do plano) e a ordem das chaves | `PlanResponse`. As chaves que entram num dia saem de qualquer outro. Grava `plan.day_ordered` |
 | `POST /api/plan/estimate` | `EstimatePlanItemBody`: a chave e os minutos, ou `null` | `PlanResponse`. Grava `plan.estimated` |
-| `POST /api/projects/:projectId/work/items/:key/hours/preview` | `HoursEntryBody`: o card de horas, as horas, a descrição e o início | `HoursPreview`: o que a skill enviaria, pelo `--dry-run`, e o que já está lançado, com o id da conferência. Não escreve nada |
+| `POST /api/projects/:projectId/work/items/:key/hours/preview` | `HoursEntryBody`: o card de horas, as horas, a descrição e o início | `HoursPreview`: o que a skill enviaria, pelo `--dry-run`, e o que já está lançado, com o id da conferência e `canDelete`. Não escreve nada |
 | `POST /api/projects/:projectId/work/items/:key/hours/log` | `LogHoursBody`: o mesmo corpo e o id da conferência | `HoursLogged`: se a skill achou o lançamento ao reler. Escreve no controle de horas: recusa sem conferência, com dados diferentes, ou pela segunda vez. Grava `hours.logged` |
+| `POST /api/projects/:projectId/work/items/:key/hours/entries/:entryId/delete-preview` | `HoursDeletionBody`: o card de horas | `HoursDeletionPreview`: o lançamento como a skill o lê, pelo `delete --dry-run`, com o id da conferência. Não apaga nada. 400 com as palavras da skill quando o lançamento não está no card, ou quando a skill ainda não sabe apagar |
+| `POST /api/projects/:projectId/work/items/:key/hours/entries/:entryId/delete` | `DeleteHoursBody`: o id da conferência | `HoursDeleted`: se a skill deixou de achar o lançamento ao reler o card. Apaga no controle de horas: recusa sem conferência, com a conferência de outro lançamento, de outro card ou de outro projeto, pela segunda vez, ou depois de 15 minutos. Grava `hours.deleted` |
 | `POST /api/triage` | `TriageBody`: o texto e os anexos de um pedido | `TriageSuggestion`: o projeto sugerido (ou `null`), o motivo e o custo. Roda uma sessão do Claude Code só de leitura. Grava `triage.finished` |
 | `POST /api/projects/:projectId/deliveries/measure` | — | `DeliveriesResponse`: roda a medição da skill, que lê a hospedagem, roda `git fetch` e grava o registro local |
 | `GET /api/projects/:projectId/timings` | — | `{ timings }`: quanto cada tipo de agente e cada comando longo levou neste projeto, com o tempo típico, o menor, o maior e quantas rodadas |
@@ -130,7 +132,8 @@ lê a cada 5 minutos e em `POST /api/accounts/:accountId/check`.
 dobra desses eventos, por `applyToPlan`, de `packages/core`.
 
 `hours.logged` registra cada lançamento de horas feito pelo formulário: o projeto, o card, o card de horas, as horas, a
-descrição e se a skill achou o lançamento ao reler. `triage.finished` registra cada triagem: o projeto sugerido, o
+descrição e se a skill achou o lançamento ao reler. `hours.deleted` registra cada lançamento apagado pelo painel: os
+mesmos campos, o id e a hora do lançamento, e se a skill deixou de achá-lo ao reler. `triage.finished` registra cada triagem: o projeto sugerido, o
 custo e a duração. O texto do pedido não vai para o evento.
 
 `board.card_moved` registra cada card movido pelo painel: o projeto, o card, de onde, para onde, onde ficou e se
