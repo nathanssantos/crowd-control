@@ -34,11 +34,20 @@ export function FlowNodeCard({
   onSelect,
 }: FlowNodeCardProps) {
   const noteId = useId();
+  const secondId = useId();
+  const insideId = useId();
+  const assumedId = useId();
   const assumed = node.certainty === 'assumed';
   const stateWord = words.states[node.state];
   const named = assumed ? `${label} (${words.assumed})` : label;
   const hint = node.detail === null ? named : `${named} — ${node.detail}`;
   const secondLine = node.detail ?? identity ?? null;
+  const describedBy = [
+    secondLine === null ? null : secondId,
+    childCount > 0 ? insideId : null,
+    assumed ? assumedId : null,
+    note === null ? null : noteId,
+  ].filter((id) => id !== null);
   return (
     <Tooltip content={hint}>
       <button
@@ -46,7 +55,7 @@ export function FlowNodeCard({
         type="button"
         {...{ [FLOW_NODE_ATTRIBUTE]: node.id }}
         aria-label={flowNodeName(label, node, words)}
-        {...(note === null ? {} : { 'aria-describedby': noteId })}
+        {...(describedBy.length === 0 ? {} : { 'aria-describedby': describedBy.join(' ') })}
         aria-current={selected ? 'true' : undefined}
         onClick={onSelect}
         className={cx(
@@ -67,7 +76,10 @@ export function FlowNodeCard({
           </span>
         </span>
         {secondLine === null ? null : (
-          <span className="block min-w-0 truncate pl-5.5 text-xs leading-4 text-ink-muted">
+          <span
+            id={secondId}
+            className="block min-w-0 truncate pl-5.5 text-xs leading-4 text-ink-muted"
+          >
             {secondLine}
           </span>
         )}
@@ -82,9 +94,16 @@ export function FlowNodeCard({
             <span className="truncate">{stateWord}</span>
           </span>
           {childCount > 0 ? (
-            <span className="shrink-0 text-ink-muted tabular-nums">{words.inside(childCount)}</span>
+            <span id={insideId} className="shrink-0 text-ink-muted tabular-nums">
+              {words.inside(childCount)}
+            </span>
           ) : null}
         </span>
+        {assumed ? (
+          <span id={assumedId} hidden>
+            {words.assumed}
+          </span>
+        ) : null}
         {note === null ? null : (
           <span id={noteId} className="block min-w-0 pl-5.5 empty:hidden">
             {note}

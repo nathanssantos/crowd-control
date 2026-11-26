@@ -51,6 +51,7 @@ const ID_SEPARATOR = '\u0000';
 const TAKES_THE_POINTER = { pointerEvents: 'all' } as const;
 const PANE_ATTRIBUTE = 'data-flow-pane';
 const HIDDEN_HANDLE = 'pointer-events-none! border-0! bg-transparent! opacity-0';
+const ATTRIBUTION_CLASSES = String.raw`[&_.react-flow\_\_attribution]:bg-surface! [&_.react-flow\_\_attribution_a]:text-ink-muted!`;
 
 export interface FlowNodeToReveal {
   nodeId: string;
@@ -404,6 +405,7 @@ export function FlowGraph({
             )}
             <div {...{ [PANE_ATTRIBUTE]: '' }} className="relative min-w-0 flex-1">
               <ReactFlow
+                className={ATTRIBUTION_CLASSES}
                 nodes={nodes}
                 edges={edges}
                 nodeTypes={NODE_TYPES}
