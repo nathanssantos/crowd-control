@@ -23,7 +23,7 @@ que prova o motivo.
 | Adicionar projeto e Conversas anteriores | Sem defeito | Sem defeito |
 | Sessão, com pergunta e permissão, e as abas Fluxo, Agentes, Entregáveis e Detalhes | Um defeito, consertado | Sem defeito |
 | Tarefas, em lista e em quadro, e a página do card | Sem defeito | Sem defeito |
-| Loops e a página do loop | Dois defeitos, consertados | Sem defeito |
+| Loops e a página do loop | Dois defeitos, consertados, e um de reflow | Sem defeito |
 | Configuração do projeto e o assistente do adaptador | Sem defeito | Sem defeito |
 | Menu de ajuda e os guias | Aceito, ver abaixo | Sem defeito |
 | Gaveta do menu, no celular | Sem defeito | Sem defeito |
@@ -37,6 +37,7 @@ que prova o motivo.
 | A conta em uso, no rodapé da barra lateral, só dizia o nome da conta. O e-mail e o consumo não chegavam ao leitor de tela | 1.3.1 | O nome traz o título que aparece, com o plano. O e-mail e cada janela de consumo viram a descrição do botão |
 | Um passo do fluxo só dizia o título e o estado. O detalhe, quantos passos tem dentro e o "suposto" (que só aparecia na borda tracejada) não chegavam ao leitor de tela | 1.3.1 | Esses três viram a descrição do botão |
 | A 320 px de largura, o cabeçalho passava 28 px da tela e a página rolava para o lado | 1.4.10 | Quando o cabeçalho tem menos de 320 px de conteúdo, o botão de avisos sai dele. A mesma chave está em Configurações, em "Avisos" |
+| A 320 px de largura, o título de um loop na lista quebrava no meio da palavra, espremido pelo estado ao lado | 1.4.10 | O estado desce para a linha de baixo quando o título não cabe |
 
 ## O que ficou aceito, e por quê
 
