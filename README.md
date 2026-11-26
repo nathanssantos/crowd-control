@@ -74,6 +74,18 @@ Para quem chega com uma máquina nova. Os passos são do macOS, num terminal.
 As skills do projeto vêm com o repositório dele, em `.claude/skills`. As suas, se tiver, ficam em `~/.claude/skills`
 e valem para todo projeto.
 
+### Como aplicativo, com ícone na bandeja
+
+O aplicativo não tem assinatura da Apple. Isso muda só a primeira abertura de uma imagem que veio de outro lugar.
+
+- **Gerado na sua máquina:** `pnpm --filter @crowd-control/desktop dist:mac` cria o `.dmg` em `apps/desktop/release`.
+  Ele abre direto.
+- **Recebido de outra pessoa, ou baixado:** arraste o aplicativo do `.dmg` para Aplicativos e abra. O macOS recusa da
+  primeira vez. Abra Ajustes do Sistema, Privacidade e Segurança, e clique em "Abrir mesmo assim" (em inglês: System
+  Settings, Privacy & Security, "Open Anyway"). Confirme. Das próximas vezes ele abre direto.
+- **Para atualizar,** instale a imagem nova por cima da antiga: arraste para Aplicativos e escolha substituir. Os dados
+  ficam em `~/.crowd-control`, fora do aplicativo, e continuam lá. Uma imagem recebida pede a liberação de novo.
+
 ## Como rodar
 
 Precisa do Node da versão em `.nvmrc`, do pnpm e do Claude Code instalado e com login feito. Numa máquina nova, siga

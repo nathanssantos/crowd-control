@@ -9,6 +9,7 @@ export const entryGuide: Guide = {
   ...text.summary,
   steps: [
     { id: 'welcome', target: null, ...text.welcome, advance: 'next' },
+    { id: 'desktop-app', target: null, ...text.desktopApp, advance: 'next' },
     {
       id: 'no-project',
       target: 'add-project',

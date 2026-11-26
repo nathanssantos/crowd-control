@@ -438,12 +438,12 @@ tabela inteira do diagnóstico seguem pedidas.
 
 | Item | Situação |
 |---|---|
-| Política de permissão por projeto, aplicada pelo motor | Pronto. Falta a prova com o Claude Code de verdade, que gasta tokens |
+| Política de permissão por projeto, aplicada pelo motor | Pronto. A negação foi provada no Claude Code de verdade, nos modos padrão, automático e sem permissão ([ADR-0028](decisions/adr-0028-pronto-para-o-escritorio.md)) |
 | Modo guiado: formulário dos pedidos comuns, progresso em palavras comuns, botões grandes | Pronto |
-| Assistente do adaptador, gerado do esquema | Pronto no painel. Falta o esquema no repositório das skills: sem ele, o assistente não aparece num projeto real |
-| Guia de entrada e instalação do zero no `README` | Pronto |
+| Assistente do adaptador, gerado do esquema | Pronto no painel. O esquema entra no repositório das skills, em revisão: até lá, o assistente não aparece num projeto real |
+| Guia de entrada e instalação do zero no `README`, com a abertura e a atualização do aplicativo sem assinatura | Pronto |
 | Auditoria de acessibilidade | Pronta, com os defeitos consertados. Falta leitor de tela de verdade, Firefox e Safari |
-| Aplicativo assinado e atualização automática | Falta |
+| Serviço do aplicativo fora do modo de rodar como Node | Falta, e pede uma decisão antes: um `utilityProcess` é filho da casca e para junto com ela, e a [ADR-0026](decisions/adr-0026-casca-electron.md) diz que o serviço sobrevive à casca |
 
 **Prova**
 

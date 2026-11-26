@@ -32,12 +32,21 @@ projeto, e faltava a garantia de que nada na tela passa por cima disso.
 
 9. **O assistente do adaptador lê o esquema das skills,** em `setup-project/projeto.schema.json`. O painel não guarda
    uma cópia do formato do `projeto.json`: quem conhece o formato são as skills, e o esquema anda com elas. Sem
-   esquema, o painel não escreve o arquivo.
+   esquema, o painel não escreve o arquivo. O dono do produto confirmou em 25/11/2026: o esquema mora no repositório
+   das skills.
 10. **O serviço monta o arquivo e a tela o mostra inteiro antes de gravar.** A gravação leva a versão lida e é recusada
     se o arquivo mudou. As chaves que o esquema não descreve ficam como estão. Nada vai para o git sem a pessoa.
 11. **A acessibilidade se mede por uma varredura automática no ponta a ponta,** nos dois temas, mais provas de teclado.
     Uma exceção à varredura nomeia a regra e o elemento, nunca a regra inteira, e tem um teste que prova o motivo
     (`docs/acessibilidade.md`).
+
+## Como se prova
+
+- **A negação no motor de verdade, provada em 25/11/2026,** com o Agent SDK 0.3.332 numa pasta de rascunho. Com
+  `disallowedTools: ['Bash(echo:*)']`, o Claude Code recusou o comando `echo` nos modos `default`, `auto` e
+  `bypassPermissions`. Nos três, a resposta foi "Permission to use Bash with command … has been denied.", e a função
+  de permissão do painel nunca foi chamada.
+- O resto se prova pelos testes do serviço, do motor simulado e pelo ponta a ponta (`e2e/permission-policy.spec.ts`).
 
 ## Consequências
 
@@ -60,4 +69,6 @@ projeto, e faltava a garantia de que nada na tela passa por cima disso.
   o painel passaria a inventar campos.
 - **Rodar a skill `setup-project` para gravar.** Ela conversa com a pessoa no terminal e não tem um comando que
   receba os valores prontos. O painel só monta e grava o JSON que o esquema descreve, sem reimplementar o diagnóstico.
-- **Tratar o modo inicial como teto.** Fica como pergunta aberta: hoje a pessoa ainda pode trocar o modo de uma sessão.
+- **Tratar o modo inicial como teto.** Recusado pelo dono do produto em 25/11/2026: o modo inicial é só o começo, e a
+  pessoa troca o modo de uma sessão pelo cabeçalho. Uma chave `maxMode` pode entrar mais tarde, se o time pedir um
+  teto.

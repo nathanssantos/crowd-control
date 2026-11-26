@@ -258,8 +258,12 @@ describe('entry guide, walked by a person who just joined the team', () => {
     const { user } = renderPanel(shopStarted, { createRequest });
     await startGuide(user, /Guia de entrada/);
     const welcome = await coachmark('Bem-vindo ao painel');
-    expect(welcome).toHaveTextContent('Passo 1 de 9');
+    expect(welcome).toHaveTextContent('Passo 1 de 10');
     await user.click(within(welcome).getByRole('button', { name: 'Próximo' }));
+    const desktopApp = await coachmark('O aplicativo, sem assinatura da Apple');
+    expect(desktopApp).toHaveTextContent('Abrir mesmo assim');
+    expect(desktopApp).toHaveTextContent('instale a imagem nova por cima');
+    await user.click(within(desktopApp).getByRole('button', { name: 'Próximo' }));
 
     const openSetup = await coachmark('Abra a configuração do projeto');
     expect(within(openSetup).queryByRole('button', { name: 'Próximo' })).toBeNull();
@@ -294,6 +298,11 @@ describe('entry guide, walked by a person who just joined the team', () => {
     await startGuide(user, /Guia de entrada/);
     await user.click(
       within(await coachmark('Bem-vindo ao painel')).getByRole('button', { name: 'Próximo' }),
+    );
+    await user.click(
+      within(await coachmark('O aplicativo, sem assinatura da Apple')).getByRole('button', {
+        name: 'Próximo',
+      }),
     );
     const folder = await coachmark('Primeiro, a pasta do projeto');
     expect(within(folder).queryByRole('button', { name: 'Próximo' })).toBeNull();
