@@ -14,6 +14,8 @@ Opções:
   --session <id>     o id da sessão simulada (padrão: sim-1)
   --cwd <pasta>      a pasta da sessão, dentro de um projeto do serviço (padrão: a pasta atual)
   --pid <número>     o processo que a sessão diz ser (padrão: nenhum)
+  --config-dir <p>   a pasta de configuração do Claude Code da sessão (padrão: nenhuma)
+  --term-program <n> o programa de terminal da sessão (padrão: vscode)
   --pause <ms>       a pausa entre os passos do cenário (padrão: 1500)`;
 
 const { values, positionals } = parseArgs({
@@ -24,6 +26,8 @@ const { values, positionals } = parseArgs({
     session: { type: 'string', default: 'sim-1' },
     cwd: { type: 'string' },
     pid: { type: 'string' },
+    'config-dir': { type: 'string' },
+    'term-program': { type: 'string', default: 'vscode' },
     pause: { type: 'string', default: '1500' },
     help: { type: 'boolean', default: false },
   },
@@ -40,7 +44,9 @@ const target = targetOf(home, values.port === undefined ? undefined : Number(val
 const session = {
   sessionId: values.session,
   cwd: resolve(values.cwd ?? process.cwd()),
+  termProgram: values['term-program'],
   ...(values.pid === undefined ? {} : { pid: Number(values.pid) }),
+  ...(values['config-dir'] === undefined ? {} : { configDirectory: resolve(values['config-dir']) }),
 };
 await runScenario(target, session, scenario, {
   pauseMs: Number(values.pause),
