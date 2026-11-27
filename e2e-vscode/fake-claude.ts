@@ -17,6 +17,8 @@ const LOG_VARIABLE = 'FAKE_CLAUDE_LOG';
 const log = process.env[LOG_VARIABLE];
 const home = process.env.CROWD_CONTROL_HOME ?? DATA_FOLDER;
 const argv = process.argv.slice(2);
+const subcommand = argv[0] !== undefined && !argv[0].startsWith('-');
+if (subcommand) process.exit(0);
 const resumeAt = argv.indexOf('--resume');
 const sessionId = (resumeAt >= 0 ? argv[resumeAt + 1] : undefined) ?? `fake-${String(process.pid)}`;
 const configDirectory = process.env.CLAUDE_CONFIG_DIR ?? null;

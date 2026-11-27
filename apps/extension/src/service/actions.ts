@@ -1,6 +1,18 @@
-import type { AccountChangedBody, AccountSwitching } from '@crowd-control/protocol';
+import {
+  type AccountChangedBody,
+  type AccountSwitching,
+  type CloseTerminalBody,
+  loopResponseSchema,
+  type LoopLedger,
+  type LoopsResponse,
+  loopsResponseSchema,
+  type OpenedTerminal,
+  openedTerminalSchema,
+  type SetupResponse,
+  setupResponseSchema,
+} from '@crowd-control/protocol';
 import type { ConnectionState } from './supervisor.ts';
-import { type Fetcher, postToService, type ServiceAddress } from './service-client.ts';
+import { askService, type Fetcher, postToService, type ServiceAddress } from './service-client.ts';
 
 export interface ServiceActions {
   dismiss: (key: string) => Promise<void>;
@@ -11,6 +23,15 @@ export interface ServiceActions {
   orderAccounts: (accountIds: string[]) => Promise<void>;
   setAccountEnabled: (accountId: string, enabled: boolean) => Promise<void>;
   reportAccountChange: (sessionId: string, change: AccountChangedBody) => Promise<void>;
+  loops: (projectId: string) => Promise<LoopsResponse>;
+  ledger: (projectId: string, scope: string) => Promise<LoopLedger>;
+  checkSetup: (projectId: string) => Promise<SetupResponse>;
+  terminalOpening: (terminalId: string) => Promise<OpenedTerminal>;
+  terminalClosed: (terminalId: string, body: CloseTerminalBody) => Promise<void>;
+}
+
+function ofProject(projectId: string): string {
+  return `/projects/${encodeURIComponent(projectId)}`;
 }
 
 export function serviceActions(address: ServiceAddress, fetcher: Fetcher): ServiceActions {
@@ -33,6 +54,29 @@ export function serviceActions(address: ServiceAddress, fetcher: Fetcher): Servi
         change,
         fetcher,
       ),
+    loops: async (projectId) =>
+      loopsResponseSchema.parse(
+        await askService(address, `${ofProject(projectId)}/loops`, 'GET', fetcher),
+      ),
+    ledger: async (projectId, scope) =>
+      loopResponseSchema.parse(
+        await askService(
+          address,
+          `${ofProject(projectId)}/loops/${encodeURIComponent(scope)}`,
+          'GET',
+          fetcher,
+        ),
+      ).ledger,
+    checkSetup: async (projectId) =>
+      setupResponseSchema.parse(
+        await askService(address, `${ofProject(projectId)}/setup-check`, 'POST', fetcher),
+      ),
+    terminalOpening: async (terminalId) =>
+      openedTerminalSchema.parse(
+        await askService(address, `/terminals/${encodeURIComponent(terminalId)}`, 'GET', fetcher),
+      ),
+    terminalClosed: (terminalId, body) =>
+      postToService(address, `/terminals/${encodeURIComponent(terminalId)}/closed`, body, fetcher),
   };
 }
 

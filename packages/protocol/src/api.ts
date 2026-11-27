@@ -10,6 +10,7 @@ export const EVENTS_TICKET_ROUTE = '/api/events/ticket';
 export const EVENTS_TICKET_PARAMETER = 'ticket';
 export const EVENTS_TICKET_LIFE_MS = 1000 * 30; // 30 s
 export const WEBVIEW_FRAME_ANCESTOR = 'vscode-webview:';
+export const VSCODE_WORKBENCH_FRAME_ANCESTOR = 'vscode-file://vscode-app';
 
 export const eventsTicketSchema = z.object({ ticket: z.string(), expiresAt: z.string() });
 export type EventsTicket = z.infer<typeof eventsTicketSchema>;

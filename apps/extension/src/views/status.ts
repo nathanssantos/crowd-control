@@ -2,7 +2,8 @@ import { SERVICE_FILE, TOKEN_FILE } from '@crowd-control/protocol';
 import { originOf } from '../service/service-client.ts';
 import type { ConnectionState, Problem, Snapshot } from '../service/supervisor.ts';
 import { TEXTS } from './labels.ts';
-import { needsYouNodes, waitingCount } from './needs-you.ts';
+import { loopsNodes, type ProjectLoops } from './loops.ts';
+import { needsYouNodes, type SetupNeeds, waitingCount } from './needs-you.ts';
 import { sessionsNodes } from './sessions.ts';
 import { type Clock, clockTime, fullTime, type ViewNode } from './view-node.ts';
 import type { Warner } from './labels.ts';
@@ -26,6 +27,7 @@ export interface Screen {
   alertsEnabled: boolean;
   needsYou: TreeView;
   sessions: TreeView;
+  loops: TreeView;
 }
 
 export interface ScreenInput {
@@ -33,17 +35,27 @@ export interface ScreenInput {
   clock: Clock;
   log: Warner;
   folders: readonly string[];
+  setupNeeds?: SetupNeeds;
+  loops?: readonly ProjectLoops[] | null;
 }
 
-export function screenOf({ snapshot, clock, log, folders }: ScreenInput): Screen {
+export function screenOf({
+  snapshot,
+  clock,
+  log,
+  folders,
+  setupNeeds = {},
+  loops = null,
+}: ScreenInput): Screen {
   const { workspace, connection } = snapshot;
-  const needsYou = workspace ? needsYouNodes(workspace, log) : [];
+  const needsYou = workspace ? needsYouNodes(workspace, log, setupNeeds) : [];
+  const loopNodes = loops === null ? [] : loopsNodes(loops, clock.now, log);
   const sessions = workspace ? sessionsNodes(workspace, clock, log) : [];
   const alertsEnabled = workspace?.settings.alertsEnabled ?? true;
   return {
     statusBar: statusBarOf({
       connection,
-      waiting: workspace ? waitingCount(workspace) : 0,
+      waiting: workspace ? waitingCount(workspace, setupNeeds) : 0,
       alertsEnabled,
       clock,
     }),
@@ -55,6 +67,13 @@ export function screenOf({ snapshot, clock, log, folders }: ScreenInput): Screen
     alertsEnabled,
     needsYou: { nodes: needsYou, message: messageOf(connection, needsYou, TEXTS.nothingWaits) },
     sessions: { nodes: sessions, message: messageOf(connection, sessions, TEXTS.noSessions) },
+    loops: {
+      nodes: loopNodes,
+      message:
+        connection.kind === 'connected' && loops === null
+          ? TEXTS.readingLoops
+          : messageOf(connection, loopNodes, TEXTS.noLoops),
+    },
   };
 }
 

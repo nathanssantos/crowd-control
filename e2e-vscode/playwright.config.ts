@@ -19,6 +19,8 @@ export const ACCOUNTS_E2E_PORT = 4343;
 export const ACCOUNTS_E2E_HOME = join(VSCODE_E2E_DIRECTORY, 'home-accounts');
 export const ACCOUNTS_E2E_CLAUDE_HOME = join(VSCODE_E2E_DIRECTORY, 'claude-home-accounts');
 export const ACCOUNTS_E2E_PROJECT = join(VSCODE_E2E_DIRECTORY, 'projects', 'caixa');
+export const EMBEDDED_E2E_PROJECT = join(VSCODE_E2E_DIRECTORY, 'projects', 'oficina');
+export const EMBEDDED_E2E_LEDGER = join(EMBEDDED_E2E_PROJECT, '.claude', 'loops', 'epic-9.md');
 export const FAKE_CLAUDE_LOG = join(VSCODE_E2E_DIRECTORY, 'fake-claude.jsonl');
 const DAEMON_FIXTURES = join(REPOSITORY, 'apps', 'daemon', 'fixtures');
 const PROJECT_CLAUDE = join(VSCODE_E2E_PROJECT, '.claude');
@@ -48,6 +50,7 @@ if (!process.env.CROWD_CONTROL_VSCODE_E2E_PREPARED) {
     ACCOUNTS_E2E_CLAUDE_HOME,
     ACCOUNTS_E2E_PROJECT,
     join(PROJECT_CLAUDE, 'loops'),
+    join(EMBEDDED_E2E_PROJECT, '.claude', 'loops'),
   ]) {
     mkdirSync(directory, { recursive: true });
   }
@@ -60,6 +63,12 @@ if (!process.env.CROWD_CONTROL_VSCODE_E2E_PREPARED) {
     });
   }
   cpSync(join(DAEMON_FIXTURES, 'projeto.json'), join(PROJECT_CLAUDE, 'projeto.json'));
+  cpSync(
+    join(DAEMON_FIXTURES, 'workflow-loop'),
+    join(EMBEDDED_E2E_PROJECT, '.claude', 'skills', 'workflow-loop'),
+    { recursive: true },
+  );
+  cpSync(join(DAEMON_FIXTURES, 'loops', 'epic-9.md'), EMBEDDED_E2E_LEDGER);
   cpSync(join(DAEMON_FIXTURES, 'loops', 'epic-9.md'), join(PROJECT_CLAUDE, 'loops', 'epic-9.md'));
   for (const [home, port] of [
     [VSCODE_E2E_HOME, VSCODE_E2E_PORT],

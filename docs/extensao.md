@@ -60,7 +60,7 @@ inteiro.
 Dispensar e restaurar usam `POST /api/waiting/dismiss` e `POST /api/waiting/restore`, com a chave `<projeto>:<id>`.
 Uma sessão do terminal não se dispensa: ela sai da lista quando a pessoa responde.
 
-Os loops e as telas embutidas ficam para a fase 4 (`docs/plano.md`).
+Os loops e as telas embutidas estão em "As telas embutidas", abaixo.
 
 ## O aviso na janela
 
@@ -148,6 +148,63 @@ A prova automática usa um `claude` de mentira. A prova com o Claude Code de ver
 4. Ponha a outra conta primeiro, ou espere a primeira passar da marca da sessão de 5 h. No fim do turno, o `claude`
    fecha e reabre com `--resume` na outra conta, e a conversa segue com o histórico.
 
+## As telas embutidas
+
+Os loops, a configuração do projeto, o adaptador, a configuração da máquina, as contas, os ajustes e a observação são
+telas do serviço (`apps/web`). A extensão abre cada uma num painel do VS Code, um painel por tela. Abrir de novo
+mostra o painel que já existe.
+
+| Tela | Endereço | Como abrir |
+|---|---|---|
+| Loops de um projeto | `/projects/:id/loops` | "Crowd Control: Abrir loops" |
+| Um loop | `/projects/:id/loops/:scope` | Clicar no loop na lista "Loops", ou na pendência do loop em "Precisa de você" |
+| Configuração do projeto | `/projects/:id/setup` | "Crowd Control: Configurar o projeto", ou o item "Configurar o projeto" em "Precisa de você" |
+| Adaptador | `/projects/:id/adapter` | "Crowd Control: Adaptador" |
+| Configuração da máquina | `/setup` | "Crowd Control: Configurar a máquina" |
+| Contas | `/accounts` | "Crowd Control: Contas", ou "Abrir a tela de contas" na lista de contas |
+| Ajustes | `/settings` | "Crowd Control: Ajustes" |
+| Observação | `/observation` | "Crowd Control: Observação" |
+
+Uma tela de projeto usa o projeto da janela. Com mais de um, a extensão pergunta qual.
+
+### O painel
+
+- O painel tem um `iframe` com a tela do serviço. O tema vai na consulta (`?theme=dark` ou `?theme=light`), pelo tema
+  do VS Code. Quando o tema muda, o painel recarrega a tela no tema novo.
+- O token vai no fragmento (`#token=…`), nunca na consulta. A tela lê o token, tira o fragmento do endereço, guarda o
+  token só em memória e o manda em `Authorization: Bearer` em toda chamada. O canal de eventos abre com um bilhete de
+  `POST /api/events/ticket`. Aberta num navegador, a tela segue com o cookie, como antes.
+- A política do painel só deixa emoldurar a origem do serviço e só roda o script dele, com um `nonce`.
+- O serviço só se deixa emoldurar pelo VS Code: `frame-ancestors 'self' vscode-webview: vscode-file://vscode-app`.
+
+### O terminal pedido pela tela
+
+Entrar numa conta e consertar um item do setup rodam num terminal do VS Code:
+
+1. A tela abre a abertura no serviço (`POST /api/terminals`) e manda ao painel `{ type: 'crowd-control:open-terminal',
+   terminalId }`.
+2. O painel só repassa a mensagem que vem da origem do serviço. A extensão confere de novo a origem e a forma do id.
+3. A extensão busca a abertura (`GET /api/terminals/:terminalId`): o comando e a pasta. Ela abre um terminal do VS Code
+   nessa pasta, rodando esse comando por `/bin/sh -c`.
+4. Quando o terminal fecha, a extensão avisa o serviço (`POST /api/terminals/:terminalId/closed`): `exited`, com o
+   código, quando o comando terminou; `panel_closed` quando a pessoa fechou o terminal.
+
+O botão "Conferir" da tela segue como estava. A extensão nunca roda um comando que não veio do serviço.
+
+### A lista "Loops"
+
+A terceira lista mostra os loops de cada projeto, pelo `GET /api/projects/:id/loops`: o nome, o estado (espera você,
+rodando, pausado, concluído) e o modo. Um loop que espera você mostra as perguntas abertas, lidas do registro dele.
+A lista se lê de novo quando um projeto entra ou sai, quando uma pendência de loop muda, quando um painel de tela
+fecha, a cada minuto e pelo botão "Atualizar os loops". Uma mudança no registro do loop não gera evento no serviço:
+sem um desses gatilhos, a lista leva até um minuto para mostrar.
+
+### O setup em "Precisa de você"
+
+A extensão roda o diagnóstico (`POST /api/projects/:id/setup-check`) dos projetos da janela: ao conectar, a cada
+troca de pasta e em "Atualizar". Um projeto com item obrigatório ou chave faltando aparece em "Precisa de você", com
+"Configurar o projeto" e quantos itens faltam. Clicar abre a configuração do projeto.
+
 ## Como rodar em desenvolvimento
 
 O serviço que a extensão usa é o da pasta de dados. Para não usar o seu, aponte `CROWD_CONTROL_HOME` para outra pasta
@@ -196,10 +253,18 @@ pnpm e2e:vscode
   e manda os hooks com o próprio processo. A prova confere a conta do terminal novo, a troca no fim do turno, a espera
   pelo agente, a continuação depois do limite, a sessão de fora e o aviso de todas no limite. Antes de digitar
   `claude`, ela confere que o `claude` do terminal é o de mentira.
+- Uma quarta usa o mesmo serviço da terceira, num projeto com o loop das fixtures. Ela confere a lista "Loops" com a
+  pergunta aberta, a tela do loop com o grafo dentro do painel, trocar o modo, retomar e pausar pela tela (o registro
+  do loop muda), a tela seguindo a troca de tema e a entrada numa conta pela configuração da máquina, que abre um
+  terminal do VS Code com o comando do serviço e registra como ele terminou.
+- Todo terminal da prova tem o `claude` de mentira primeiro no PATH, por `terminal.integrated.env`, e o VS Code da
+  prova roda com `--force-disable-user-env`, sem ler o ambiente do shell de quem roda. Sem isso, um terminal aberto
+  por `/bin/sh -c` chegava ao `claude` de verdade.
+- O `pnpm e2e:vscode` constrói as telas antes, porque o serviço da prova as serve.
 - As capturas ficam em `.local/shots/vscode/`.
 - Fecha só o VS Code que abriu e confere que nenhum processo com aquela pasta de usuário ficou.
 
-Uma janela do VS Code aparece na tela durante a prova. Leva cerca de 25 s nesta máquina, com as dezessete provas.
+Uma janela do VS Code aparece na tela durante a prova. Leva cerca de 30 s nesta máquina, com as vinte e duas provas.
 
 ## O simulador de sessões
 

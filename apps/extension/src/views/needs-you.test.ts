@@ -220,4 +220,40 @@ describe('Precisa de você', () => {
     ]);
     expect(dismissed?.children[0]?.action).toBeUndefined();
   });
+
+  it('shows a project whose setup check fails, counted, opening its setup screen', () => {
+    const workspace = workspaceWith({});
+    const nodes = needsYouNodes(workspace, silentLog, { 'p-shop': 2, 'p-stock': 0, gone: 3 });
+    expect(nodes.map((node) => node.label)).toEqual(['Loja']);
+    expect(nodes[0]?.children[0]).toMatchObject({
+      id: 'setup:p-shop',
+      label: 'Configurar o projeto',
+      description: '2 itens faltam',
+      icon: 'tools',
+      action: { kind: 'open_screen', screen: { kind: 'project_setup', projectId: 'p-shop' } },
+    });
+    expect(needsYouNodes(workspace, silentLog, { 'p-shop': 1 })[0]?.children[0]?.description).toBe(
+      '1 item falta',
+    );
+    expect(waitingCount(workspace, { 'p-shop': 2, 'p-stock': 0, gone: 3 })).toBe(1);
+  });
+
+  it('opens the loop page from a loop pending, paused or finished', () => {
+    const workspace = workspaceWith({
+      pendings: [
+        pending({ id: 'a', source: 'loops', kind: 'loop_paused', reference: 'epic-9', url: null }),
+        pending({
+          id: 'b',
+          source: 'loops',
+          kind: 'loop_finished',
+          reference: 'epic-8',
+          url: 'https://r',
+        }),
+      ],
+    });
+    expect(needsYouNodes(workspace, silentLog)[0]?.children.map((node) => node.action)).toEqual([
+      { kind: 'open_screen', screen: { kind: 'loop', projectId: 'p-shop', scope: 'epic-9' } },
+      { kind: 'open_screen', screen: { kind: 'loop', projectId: 'p-shop', scope: 'epic-8' } },
+    ]);
+  });
 });

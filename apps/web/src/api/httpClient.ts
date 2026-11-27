@@ -11,6 +11,8 @@ import {
   errorResponseSchema,
   type EventEnvelope,
   EVENTS_SOCKET_PATH,
+  EVENTS_TICKET_PARAMETER,
+  eventsTicketSchema,
   loopResponseSchema,
   loopsResponseSchema,
   machineCheckSchema,
@@ -22,6 +24,7 @@ import {
   serverInfoSchema,
   setupDetailsResponseSchema,
   setupResponseSchema,
+  TOKEN_HEADER,
   workspaceSettingsSchema,
 } from '@crowd-control/protocol';
 import { z } from 'zod';
@@ -34,11 +37,21 @@ const settingsResponseSchema = z.object({ settings: workspaceSettingsSchema });
 
 export interface HttpClientOptions {
   onUnauthorized: () => void;
+  token?: string | null;
 }
 
-export function createHttpClient({ onUnauthorized }: HttpClientOptions): ApiClient {
+const EVENTS_TICKET_PATH = '/events/ticket';
+
+export function createHttpClient({ onUnauthorized, token = null }: HttpClientOptions): ApiClient {
+  const authorization: Record<string, string> =
+    token === null ? {} : { [TOKEN_HEADER]: `Bearer ${token}` };
+
   async function send(path: string, init: RequestInit): Promise<Response> {
-    const response = await fetch(`${API_PREFIX}${path}`, { ...init, credentials: 'same-origin' });
+    const response = await fetch(`${API_PREFIX}${path}`, {
+      ...init,
+      headers: { ...authorization, ...(init.headers as Record<string, string> | undefined) },
+      credentials: 'same-origin',
+    });
     if (response.ok) return response;
     const failure = await failureOf(response);
     if (failure.status === 401) onUnauthorized();
@@ -157,7 +170,37 @@ export function createHttpClient({ onUnauthorized }: HttpClientOptions): ApiClie
       observationStatusSchema.parse(await answerTo('/observation/install', { fingerprint })),
     uninstallObservation: async (fingerprint) =>
       observationStatusSchema.parse(await answerTo('/observation/uninstall', { fingerprint })),
-    openEvents: openEventSocket,
+    openEvents: (after, handlers) =>
+      token === null
+        ? openEventSocket(after, handlers, null)
+        : openTicketedSocket(
+            after,
+            handlers,
+            async () => eventsTicketSchema.parse(await answerTo(EVENTS_TICKET_PATH)).ticket,
+          ),
+  };
+}
+
+function openTicketedSocket(
+  after: number,
+  handlers: EventStreamHandlers,
+  ticket: () => Promise<string>,
+): EventStream {
+  let closed = false;
+  let stream: EventStream | null = null;
+  ticket().then(
+    (granted) => {
+      if (!closed) stream = openEventSocket(after, handlers, granted);
+    },
+    () => {
+      if (!closed) handlers.onClose();
+    },
+  );
+  return {
+    close: () => {
+      closed = true;
+      stream?.close();
+    },
   };
 }
 
@@ -177,10 +220,16 @@ function knownEnvelope(raw: unknown): EventEnvelope[] {
   }
 }
 
-function openEventSocket(after: number, handlers: EventStreamHandlers): EventStream {
+function openEventSocket(
+  after: number,
+  handlers: EventStreamHandlers,
+  ticket: string | null,
+): EventStream {
   const scheme = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const ticketed =
+    ticket === null ? '' : `&${EVENTS_TICKET_PARAMETER}=${encodeURIComponent(ticket)}`;
   const socket = new WebSocket(
-    `${scheme}//${window.location.host}${EVENTS_SOCKET_PATH}?after=${String(after)}`,
+    `${scheme}//${window.location.host}${EVENTS_SOCKET_PATH}?after=${String(after)}${ticketed}`,
   );
   socket.addEventListener('open', handlers.onOpen);
   socket.addEventListener('close', handlers.onClose);

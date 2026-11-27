@@ -85,6 +85,23 @@ export async function postToService(
   }
 }
 
+export async function askService(
+  address: ServiceAddress,
+  path: string,
+  method: 'GET' | 'POST',
+  fetcher: Fetcher,
+): Promise<unknown> {
+  const response = await fetcher(`${originOf(address.port)}${API_PREFIX}${path}`, {
+    method,
+    headers: serviceHeaders(address),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  if (!response.ok) {
+    throw new Error(`the service answered ${String(response.status)}`);
+  }
+  return response.json();
+}
+
 export function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }

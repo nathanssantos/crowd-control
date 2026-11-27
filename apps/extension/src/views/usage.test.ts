@@ -4,6 +4,7 @@ import { limit, withAccounts } from '../testing/accounts.ts';
 import { workspaceWith } from '../testing/workspaces.ts';
 import {
   accountPickItems,
+  projectsOfFolders,
   levelText,
   projectOfFolders,
   usageBarOf,
@@ -153,5 +154,16 @@ describe('the project of a window', () => {
         ['/work/loja/pkg/src'],
       ),
     ).toBe('inner');
+  });
+});
+
+describe('the projects of a window', () => {
+  it('are every project that holds one of its folders, by id', () => {
+    const { projects } = workspaceWith({});
+    expect(projectsOfFolders(projects, ['/work/loja/src', '/work/estoque', '/tmp'])).toEqual([
+      'p-shop',
+      'p-stock',
+    ]);
+    expect(projectsOfFolders(projects, [])).toEqual([]);
   });
 });

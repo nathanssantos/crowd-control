@@ -10,9 +10,20 @@ import { createSupervisor, type Snapshot } from '../service/supervisor.ts';
 import type { WorkspaceState } from '@crowd-control/core';
 import { addressWhenConnected, type ServiceActions, serviceActions } from '../service/actions.ts';
 import { screenOf, serviceReport } from '../views/status.ts';
-import { accountPickItems, projectOfFolders } from '../views/usage.ts';
+import { accountPickItems, projectOfFolders, projectsOfFolders } from '../views/usage.ts';
 import type { ViewNode } from '../views/view-node.ts';
-import { GO_TO_TERMINAL_COMMAND, NodeTree, OPEN_PENDING_COMMAND } from './node-tree.ts';
+import {
+  GO_TO_TERMINAL_COMMAND,
+  NodeTree,
+  OPEN_PENDING_COMMAND,
+  OPEN_SCREEN_COMMAND,
+} from './node-tree.ts';
+import { startScreenPanels } from './screen-panels.ts';
+import { startTerminalOpenings } from './terminal-openings.ts';
+import { loopWaitsForPerson, openLoopQuestions } from '@crowd-control/core';
+import type { Screen } from '../screens/screens.ts';
+import { missingInSetup } from '../screens/setup-needs.ts';
+import { loopsRefreshKey, type ProjectLoops } from '../views/loops.ts';
 import { focusTerminalOf } from './terminal-focus.ts';
 import { startWindowAlerts } from './window-alerts.ts';
 import { startWindowPresence } from './window-presence.ts';
@@ -29,11 +40,22 @@ import {
   environmentDescription,
   terminalEnvironmentFor,
 } from '../accounts/terminal-account.ts';
-import { originOf } from '../service/service-client.ts';
 
 const SECTION = 'crowdControl';
 const CLOCK_TICK_MS = 1000 * 30; // 30 s
 const STATUS_PRIORITY = 100;
+const LOOPS_REFRESH_MS = 1000 * 60; // 1 min
+const PROJECT_SCREENS = [
+  ['crowdControl.openLoops', 'loops'],
+  ['crowdControl.openProjectSetup', 'project_setup'],
+  ['crowdControl.openAdapter', 'adapter'],
+] as const;
+const MACHINE_SCREENS = [
+  ['crowdControl.openMachine', 'machine'],
+  ['crowdControl.openAccounts', 'accounts'],
+  ['crowdControl.openSettings', 'settings'],
+  ['crowdControl.openObservation', 'observation'],
+] as const;
 const USAGE_PRIORITY = 99;
 
 function workspaceFolders(): string[] {
@@ -63,6 +85,9 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
   const settings = () => vscode.workspace.getConfiguration(SECTION);
   const needsYou = new NodeTree('crowdControl.needsYou');
   const sessions = new NodeTree('crowdControl.sessions');
+  const loopsTree = new NodeTree('crowdControl.loops');
+  let loops: ProjectLoops[] | null = null;
+  let setupNeeds: Record<string, number> = {};
   const statusBar = vscode.window.createStatusBarItem(
     'crowdControl.status',
     vscode.StatusBarAlignment.Left,
@@ -85,6 +110,8 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
       clock: { now: new Date() },
       log,
       folders: workspaceFolders(),
+      setupNeeds,
+      loops,
     });
     statusBar.text = screen.statusBar.text;
     statusBar.tooltip = screen.statusBar.tooltip;
@@ -94,6 +121,7 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
       : undefined;
     needsYou.show(screen.needsYou);
     sessions.show(screen.sessions);
+    loopsTree.show(screen.loops);
     if (screen.usageBar === null) {
       usageBar.hide();
     } else {
@@ -139,9 +167,68 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
       lastWorkspace = snapshot.workspace;
       applyEnvironment(snapshot.workspace);
       registerFolders();
+      followLoopsAndSetup(snapshot);
       render(snapshot);
     },
   });
+
+  let loopsKey = '';
+  let setupKey = '';
+  const connected = () => addressWhenConnected(supervisor.snapshot().connection) !== null;
+  const refreshLoops = () => {
+    if (!connected()) return;
+    void withService(async (actions) => {
+      const workspace = supervisor.snapshot().workspace;
+      if (workspace === null) return;
+      loops = await Promise.all(
+        Object.values(workspace.projects).map(async (project) => {
+          const listing = await actions.loops(project.id).catch(() => null);
+          const found = listing?.available ? listing.loops : [];
+          const waiting = found.filter((loop) => loopWaitsForPerson(loop, new Date()));
+          const asked = await Promise.all(
+            waiting.map(async (loop) => {
+              const ledger = await actions.ledger(project.id, loop.scope).catch(() => null);
+              return [loop.scope, ledger ? openLoopQuestions(ledger) : []] as const;
+            }),
+          );
+          return { project, loops: found, questions: Object.fromEntries(asked) };
+        }),
+      );
+      render(supervisor.snapshot());
+    });
+  };
+  const refreshSetup = () => {
+    if (!connected()) return;
+    void withService(async (actions) => {
+      const workspace = supervisor.snapshot().workspace;
+      if (workspace === null) return;
+      const mine = projectsOfFolders(workspace.projects, workspaceFolders());
+      const checked = await Promise.all(
+        mine.map(async (projectId) => {
+          const response = await actions.checkSetup(projectId).catch(() => null);
+          return [projectId, response === null ? 0 : missingInSetup(response)] as const;
+        }),
+      );
+      setupNeeds = Object.fromEntries(checked);
+      render(supervisor.snapshot());
+    });
+  };
+  const followLoopsAndSetup = (snapshot: Snapshot) => {
+    if (snapshot.connection.kind !== 'connected' || snapshot.workspace === null) return;
+    const nextLoopsKey = loopsRefreshKey(snapshot.workspace);
+    if (nextLoopsKey !== loopsKey) {
+      loopsKey = nextLoopsKey;
+      refreshLoops();
+    }
+    const nextSetupKey = JSON.stringify(
+      projectsOfFolders(snapshot.workspace.projects, workspaceFolders()),
+    );
+    if (nextSetupKey !== setupKey) {
+      setupKey = nextSetupKey;
+      refreshSetup();
+    }
+  };
+  const loopsTimer = setInterval(refreshLoops, LOOPS_REFRESH_MS);
 
   const goToTerminal = (terminalId: string) =>
     focusTerminalOf(terminalId, supervisor.snapshot().workspace, log);
@@ -198,6 +285,42 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
     }
   };
 
+  const openings = startTerminalOpenings({ withService, log });
+  const panels = startScreenPanels({
+    address: () => addressWhenConnected(supervisor.snapshot().connection),
+    openTerminal: openings.open,
+    onClosed: () => {
+      refreshLoops();
+      refreshSetup();
+    },
+    log,
+  });
+  const projectNameOf = (screen: Screen): string | null => {
+    if (!('projectId' in screen)) return null;
+    return supervisor.snapshot().workspace?.projects[screen.projectId]?.name ?? null;
+  };
+  const openScreen = (screen: Screen) => {
+    panels.open(screen, projectNameOf(screen));
+  };
+  const chooseProject = async (): Promise<string | null> => {
+    const workspace = supervisor.snapshot().workspace;
+    if (workspace === null) {
+      void vscode.window.showWarningMessage('Sem conexão com o serviço do Crowd Control.');
+      return null;
+    }
+    const mine = projectsOfFolders(workspace.projects, workspaceFolders());
+    if (mine.length === 1) return mine[0] ?? null;
+    const picked = await vscode.window.showQuickPick(
+      Object.values(workspace.projects).map((project) => ({
+        label: project.name,
+        description: project.path,
+        projectId: project.id,
+      })),
+      { title: 'Qual projeto?' },
+    );
+    return picked?.projectId ?? null;
+  };
+
   const clock = setInterval(() => {
     render(supervisor.snapshot());
   }, CLOCK_TICK_MS);
@@ -213,6 +336,14 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
     },
     usageBar,
     { dispose: presence.dispose },
+    loopsTree,
+    { dispose: panels.dispose },
+    { dispose: openings.dispose },
+    {
+      dispose: () => {
+        clearInterval(loopsTimer);
+      },
+    },
     { dispose: supervisor.dispose },
     vscode.commands.registerCommand('crowdControl.showAccounts', async () => {
       const workspace = supervisor.snapshot().workspace;
@@ -245,14 +376,7 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
           actions.setAccountEnabled(account.id, chosen.action === 'enable'),
         );
       }
-      if (chosen?.action === 'open_screen') {
-        const connection = supervisor.snapshot().connection;
-        if (connection.kind === 'connected') {
-          await vscode.env.openExternal(
-            vscode.Uri.parse(`${originOf(connection.service.address.port)}/accounts`),
-          );
-        }
-      }
+      if (chosen?.action === 'open_screen') panels.open({ kind: 'accounts' }, null);
     }),
     vscode.commands.registerCommand('crowdControl.toggleAccountSwitching', async () => {
       const workspace = supervisor.snapshot().workspace;
@@ -288,7 +412,27 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
       const terminalId = terminalIdOf(target);
       if (terminalId !== null) await goToTerminal(terminalId);
     }),
+    vscode.commands.registerCommand(OPEN_SCREEN_COMMAND, (screen: Screen) => {
+      openScreen(screen);
+    }),
+    ...PROJECT_SCREENS.map(([command, kind]) =>
+      vscode.commands.registerCommand(command, async () => {
+        const projectId = await chooseProject();
+        if (projectId !== null) openScreen({ kind, projectId });
+      }),
+    ),
+    ...MACHINE_SCREENS.map(([command, kind]) =>
+      vscode.commands.registerCommand(command, () => {
+        openScreen({ kind });
+      }),
+    ),
+    vscode.commands.registerCommand('crowdControl.refreshLoops', () => {
+      refreshLoops();
+      refreshSetup();
+    }),
     vscode.commands.registerCommand('crowdControl.refresh', () => {
+      refreshLoops();
+      refreshSetup();
       supervisor.refresh();
     }),
     vscode.commands.registerCommand('crowdControl.showService', () => {

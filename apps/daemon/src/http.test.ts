@@ -229,7 +229,7 @@ describe('where the screens may be framed', () => {
     for (const url of ['/', '/api/info']) {
       const response = await server.inject({ url, headers: SIGNED_IN });
       expect(response.headers['content-security-policy']).toBe(
-        "frame-ancestors 'self' vscode-webview:",
+        "frame-ancestors 'self' vscode-webview: vscode-file://vscode-app",
       );
       expect(response.headers['x-frame-options']).toBeUndefined();
     }

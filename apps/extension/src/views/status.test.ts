@@ -249,3 +249,34 @@ describe('accessible names', () => {
     );
   });
 });
+
+describe('the Loops view message', () => {
+  it('says it is reading until the loops arrive, then lists them or says there are none', () => {
+    const snapshot = { connection: CONNECTED, workspace: workspaceWith({}) };
+    expect(screenOf({ snapshot, clock: CLOCK, log: silentLog, folders: [] }).loops).toEqual({
+      nodes: [],
+      message: 'Lendo os loops…',
+    });
+    expect(
+      screenOf({ snapshot, clock: CLOCK, log: silentLog, folders: [], loops: [] }).loops,
+    ).toEqual({
+      nodes: [],
+      message: 'Nenhum loop nos projetos.',
+    });
+    const searching = {
+      connection: { kind: 'searching' as const, folder: FOLDER },
+      workspace: null,
+    };
+    expect(
+      screenOf({ snapshot: searching, clock: CLOCK, log: silentLog, folders: [] }).loops.message,
+    ).toBe('Procurando o serviço…');
+  });
+
+  it('counts a project that needs setup in the status bar', () => {
+    const snapshot = { connection: CONNECTED, workspace: workspaceWith({}) };
+    expect(
+      screenOf({ snapshot, clock: CLOCK, log: silentLog, folders: [], setupNeeds: { 'p-shop': 1 } })
+        .statusBar.accessibleLabel,
+    ).toBe('Crowd Control: 1 coisa espera por você.');
+  });
+});

@@ -17,6 +17,7 @@ export interface FakeService {
   workspace: WorkspaceState;
   infoBody: unknown;
   posted: { path: string; body: unknown }[];
+  answers: Record<string, unknown>;
   close: () => Promise<void>;
 }
 
@@ -34,6 +35,7 @@ export async function startFakeService(): Promise<FakeService> {
     workspace: { ...emptyWorkspace(), lastEventId: 7 },
     infoBody: { protocolVersion: PROTOCOL_VERSION, lastEventId: 7, webBuildId: null },
     posted: [],
+    answers: {},
     close: async () => {
       for (const socket of sockets) socket.terminate();
       events.close();
@@ -57,13 +59,24 @@ export async function startFakeService(): Promise<FakeService> {
       let text = '';
       request.on('data', (chunk: Buffer) => (text += chunk.toString()));
       request.on('end', () => {
-        state.posted.push({ path, body: JSON.parse(text) as unknown });
+        state.posted.push({ path, body: text === '' ? null : (JSON.parse(text) as unknown) });
+        const answer = state.answers[path];
+        if (answer !== undefined) {
+          response
+            .writeHead(200, { 'content-type': 'application/json' })
+            .end(JSON.stringify(answer));
+          return;
+        }
         response.writeHead(path.endsWith('/nowhere') ? 404 : 204).end();
       });
       return;
     }
     const body =
-      path === '/api/info' ? state.infoBody : path === '/api/workspace' ? state.workspace : null;
+      path === '/api/info'
+        ? state.infoBody
+        : path === '/api/workspace'
+          ? state.workspace
+          : (state.answers[path] ?? null);
     if (body === null) {
       response.writeHead(404).end();
       return;

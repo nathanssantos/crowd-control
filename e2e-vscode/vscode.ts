@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   _electron,
@@ -9,8 +9,10 @@ import {
   type Page,
 } from '@playwright/test';
 import {
+  FAKE_CLAUDE_LOG,
   REPOSITORY,
   VSCODE_E2E_EXTENSIONS,
+  VSCODE_E2E_PROGRAMS,
   VSCODE_E2E_SHELL_HOME,
   VSCODE_E2E_USER_DATA,
   VSCODE_SHOTS,
@@ -42,6 +44,10 @@ const USER_SETTINGS = {
     e2e: { path: '/bin/zsh', env: { ZDOTDIR: VSCODE_E2E_SHELL_HOME } },
   },
   'terminal.integrated.defaultProfile.osx': 'e2e',
+  'terminal.integrated.env.osx': {
+    PATH: `${VSCODE_E2E_PROGRAMS}:\${env:PATH}`,
+    FAKE_CLAUDE_LOG,
+  },
   'terminal.integrated.enablePersistentSessions': false,
 };
 
@@ -90,10 +96,15 @@ export async function launchEditor(options: {
       '--skip-release-notes',
       '--disable-telemetry',
       '--disable-updates',
+      '--force-disable-user-env',
       '--new-window',
       options.folder,
     ],
-    env: cleanEnvironment(options.environment),
+    env: cleanEnvironment({
+      PATH: [VSCODE_E2E_PROGRAMS, process.env.PATH ?? ''].join(':'),
+      FAKE_CLAUDE_LOG,
+      ...options.environment,
+    }),
     timeout: LAUNCH_TIMEOUT_MS,
   });
   const window = await app.firstWindow();
@@ -131,7 +142,9 @@ export function escaped(text: string): string {
 
 export async function runCommand(window: Page, title: string): Promise<void> {
   await window.keyboard.press('F1');
-  await window.keyboard.type(title);
+  const input = window.getByRole('textbox', { name: 'Type the name of a command to run.' });
+  await expect(input).toBeFocused();
+  await input.fill(`>${title}`);
   await window
     .getByRole('option', { name: new RegExp(`^${escaped(title)}`) })
     .first()
@@ -144,4 +157,10 @@ export async function openTerminal(window: Page, number: number): Promise<Locato
   const input = window.getByRole('textbox', { name: new RegExp(`^Terminal ${String(number)}, `) });
   await expect(input).toBeFocused();
   return input;
+}
+
+export function changeUserSetting(key: string, value: unknown): void {
+  const file = join(VSCODE_E2E_USER_DATA, 'User', 'settings.json');
+  const current = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+  writeFileSync(file, JSON.stringify({ ...current, [key]: value }, null, 2));
 }
