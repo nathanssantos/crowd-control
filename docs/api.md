@@ -1,7 +1,7 @@
 # API do serviço local
 
 O contrato tipado está em `packages/protocol`. Este documento lista os endereços. Toda rota fica em `/api`, exige o
-cookie da instalação e devolve JSON. Erro devolve `{ error, message }` com o código HTTP correspondente.
+token da instalação (no cookie ou no cabeçalho `Authorization: Bearer <token>`) e devolve JSON. Erro devolve `{ error, message }` com o código HTTP correspondente.
 
 O serviço não dirige o Claude Code ([ADR-0029](decisions/adr-0029-extensao-do-vscode.md)). Ele guarda os projetos, as
 contas e os ajustes, observa as sessões do terminal, lê os loops e as fontes e chama a pessoa.
@@ -26,7 +26,7 @@ contas e os ajustes, observa as sessões do terminal, lê os loops e as fontes e
 
 | Rota | Corpo | Devolve |
 |---|---|---|
-| `POST /api/projects` | `RegisterProjectBody` | `{ project }`. A mesma pasta registrada de novo devolve o projeto que já existe |
+| `POST /api/projects` | `RegisterProjectBody` | `{ project }`. A mesma pasta registrada de novo, escrita de outro jeito (barra no fim, link), devolve o projeto que já existe, sem erro |
 | `DELETE /api/projects/:projectId` | — | 204 |
 | `POST /api/settings` | `SettingsBody`, com só os campos que mudam | `{ settings }`. Campo que não é dos ajustes é ignorado |
 | `POST /api/alerts/test` | — | 204 |
@@ -56,6 +56,8 @@ contas e os ajustes, observa as sessões do terminal, lê os loops e as fontes e
 | `POST /api/observation/install` | `{ fingerprint }`, a impressão do arquivo mostrado | `ObservationStatus`. 400 se o arquivo mudou, se não está no formato esperado ou se o Claude Code é velho demais |
 | `POST /api/observation/uninstall` | `{ fingerprint }` | `ObservationStatus`. Devolve o arquivo original quando ninguém mexeu nele; senão, tira só os hooks do painel |
 | `POST /api/terminals` | `{ purpose }`: `account_login` com `accountId`, ou `setup_fix` com `projectId` e `item` | `OpenedTerminal`: `{ terminalId, command, directory }`. Grava `terminal.opened`. O comando nasce no serviço; a tela nunca manda um. No máximo quatro esperam ser buscados ao mesmo tempo |
+| `POST /api/terminal-sessions/:terminalId/account-changed` | `AccountChangedBody`: `{ fromAccountId, toAccountId, reason }` | 204. A extensão diz que reabriu a sessão em outra conta. Grava `terminal.account_changed`, que aparece na sessão e nunca toca aviso. 404 para conta de destino que não existe |
+| `POST /api/events/ticket` | — | `EventsTicket`: `{ ticket, expiresAt }`. Um bilhete para abrir o canal de eventos uma vez, em até 30 segundos |
 | `POST /api/terminals/:terminalId/closed` | `CloseTerminalBody`: `{ end: 'exited', exitCode }` ou `{ end: 'panel_closed' }` | 204. Grava `terminal.closed`. 404 para terminal que não foi aberto, 400 para o que já terminou |
 
 ## O terminal
@@ -72,8 +74,16 @@ reiniciar.
 ## Avisos dos hooks do terminal
 
 `POST /hooks/observation` fica fora de `/api`. Ele não pede o cookie: pede o segredo dos hooks no cabeçalho
-`x-crowd-control-hook`, recusa pedido com `Origin` e responde sempre 204, sem corpo. O cabeçalho `x-crowd-control-pid`
-traz o processo do `claude`. O que chega ali só muda o estado das sessões do terminal (ADR-0022).
+`x-crowd-control-hook`, recusa pedido com `Origin` e responde sempre 204, sem corpo. O que chega ali só muda o estado
+das sessões do terminal (ADR-0022). Três cabeçalhos dizem de onde o hook vem:
+
+| Cabeçalho | O que traz |
+|---|---|
+| `x-crowd-control-pid` | O processo do `claude` |
+| `x-crowd-control-config-dir` | A pasta de configuração do `claude` (`CLAUDE_CONFIG_DIR`). Sem ele, a pasta desta máquina |
+| `x-crowd-control-term-program` | O programa do terminal (`TERM_PROGRAM`), como `vscode` |
+
+Um hook de uma pasta que não é projeto também vira sessão, sem projeto.
 
 As rotas de loops e de diagnóstico respondem `available: false` quando o projeto não tem a skill correspondente. Se a
 skill falha ou responde em outro formato, a rota devolve 502 e a tela mostra o erro. Ela nunca mostra dado velho como
@@ -82,7 +92,8 @@ se fosse novo.
 ## Eventos
 
 `GET /api/events?after=<id>` abre um WebSocket. Cada mensagem é um `EventEnvelope` em JSON. O serviço envia primeiro os
-eventos gravados depois de `after`, e segue com os novos.
+eventos gravados depois de `after`, e segue com os novos. Quem não tem o cookie, como uma tela embutida no VS Code,
+abre com `&ticket=<bilhete>`, de `POST /api/events/ticket`. O bilhete vale uma vez e vence em 30 segundos.
 
 | Evento | O que registra |
 |---|---|
@@ -96,6 +107,7 @@ eventos gravados depois de `after`, e segue com os novos.
 | `terminal.opened`, `terminal.closed` | A auditoria dos terminais: para que era, o comando, a pasta e como terminou |
 | `setup.saved` | O setup gravou uma chave, a identidade ou uma nota: o nome e o arquivo, nunca o valor |
 | `terminal.session_seen`, `terminal.session_closed` | Uma sessão do terminal, inteira, e a saída dela |
+| `terminal.account_changed` | A extensão reabriu uma sessão em outra conta: de qual, para qual e por quê |
 
 Um banco gravado por uma versão anterior abre do mesmo jeito. O evento de um tipo que esta versão não conhece é pulado
 ao ler, e o campo que deixou de existir é ignorado.
@@ -120,12 +132,34 @@ O painel e o serviço aplicam cada evento com `applyToWorkspace`, de `packages/c
   Um loop que terminou há menos de 10 minutos é gravado em `loop.finished` e fica na lista enquanto continuar
   concluído.
 - **`dismissed`:** os itens que a pessoa deu como resolvidos, com a assinatura. Se o item mudar, ele volta sozinho.
-- **`terminals`:** as sessões do terminal, por id: estado (`working`, `waiting`, `idle`, `failed`, `unknown`), título,
-  projeto, pasta, subagentes, a espera (`waiting`, com o tipo, a ferramenta, o texto e as opções) e a última
-  atividade.
+- **`terminals`:** as sessões do terminal, por id. O id é o da sessão do Claude Code, o que `claude --resume` recebe.
+  Cada uma traz o estado (`working`, `waiting`, `idle`, `failed`, `unknown`), o título, o projeto (`projectId`, `null`
+  para pasta de fora dos projetos), a pasta em que o `claude` roda (`directory`), os subagentes, a espera (`waiting`,
+  com o tipo, a ferramenta, o texto e as opções) e a última atividade. Também traz, quando o hook diz: `pid`, o
+  processo do `claude`; `configDirectory`, a pasta de configuração (`null` para a desta máquina); `accountId`, a conta
+  dessa pasta (`null` para uma pasta que não é de conta nenhuma); `termProgram`, o programa do terminal; e
+  `accountChange`, a última troca de conta que a extensão fez, com o motivo e a hora. Tirar um projeto deixa as
+  sessões dele sem projeto.
 
 Cada pendência nova toca o aviso do sistema uma vez, e uma sessão do terminal que espera 10 segundos também
-([ADR-0015](decisions/adr-0015-avisos-que-chamam-a-pessoa.md)). Com `alertsEnabled` desligado, nada toca.
+([ADR-0015](decisions/adr-0015-avisos-que-chamam-a-pessoa.md)). Quando nenhuma conta tem folga para um projeto com
+sessão aberta, o aviso toca uma vez, e só volta a tocar depois que isso deixou de ser verdade. Com `alertsEnabled`
+desligado, nada toca.
+
+## A conta das sessões do terminal
+
+As regras ficam em funções puras de `packages/core`, que a extensão e o serviço usam
+([ADR-0018](decisions/adr-0018-varias-contas-e-troca-automatica.md), item 8 da ADR-0029):
+
+| Função | Diz |
+|---|---|
+| `leaveReasonOf(limits, now, policy)` | Por que sair de uma conta: `session_near_limit` (sessão de 5 horas na marca), `weekly_limit` (semana atingida), `usage_credits` (gastando créditos de uso) ou `limit_reached` (outro limite atingido). `null` quando a conta tem folga. Um limite sem hora de volta prende a conta por uma hora |
+| `accountForProject(state, projectId, now)` | A conta que vale para um projeto: a primeira da ordem que está ligada, pode trabalhar no projeto e tem folga. Para `projectId: null`, só conta que vale para qualquer projeto. `null` quando nenhuma tem folga |
+| `accountMoveFor(state, session, now)` | Se a sessão sai da conta: `{ fromAccountId, toAccountId, reason, when }`. `when` é `turn_end` enquanto ela trabalha, espera a pessoa ou tem subagente rodando, e `now` quando está pronta, ou quando falhou com a conta no limite. `null` quando a conta ainda tem folga (a conta preferida que voltou serve só para terminal novo), com a troca desligada, sem outra conta com folga para o projeto, ou com a conta da sessão desconhecida |
+| `everyAccountAtLimit(state, now)` | `{ projectIds, firstBackAt }` quando nenhuma conta tem folga para um projeto com sessão aberta, com a hora em que a primeira volta. `null` no resto |
+
+Quando um turno termina, o serviço lê o consumo da conta daquela sessão, no máximo uma vez por minuto por conta. A
+leitura de 5 em 5 minutos continua.
 
 ## Configuração do serviço
 
@@ -149,6 +183,10 @@ Enquanto roda, o serviço deixa `service.json` na pasta de dados, com o pid, a p
 usar o serviço no ar confere esse arquivo para saber se ele é o desta instalação.
 
 ## Entrada
+
+Uma tela embutida num painel do VS Code recebe o token no fragmento do endereço e o manda em
+`Authorization: Bearer <token>`. As respostas trazem `Content-Security-Policy: frame-ancestors 'self' vscode-webview:`:
+as telas só abrem dentro de um painel do VS Code ou do próprio serviço.
 
 `GET /auth?token=<token>` grava o cookie e redireciona para `/`. O token aparece no terminal quando o serviço sobe e
 fica no arquivo `token` da pasta de dados, que só o dono abre.

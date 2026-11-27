@@ -22,6 +22,14 @@ um controle remoto da máquina. Por isso a segurança entra na primeira fase, n�
 - Escuta só em `127.0.0.1`. Nunca em todas as interfaces.
 - Toda requisição pede o token da instalação, guardado num cookie `HttpOnly` e `SameSite=Strict`. O token nasce na
   instalação, e o comando que abre o painel faz o primeiro acesso.
+- Uma tela embutida no VS Code não tem o cookie. Ela recebe o token no fragmento do endereço, que não vai ao servidor
+  nem ao histórico, e o manda no cabeçalho `Authorization: Bearer <token>`. O cabeçalho vale o mesmo que o cookie, e
+  nada mais: as conferências de `Host` e `Origin` seguem iguais.
+- O canal de eventos é um WebSocket, e o navegador não deixa pôr cabeçalho nele. A tela pede antes um bilhete em
+  `POST /api/events/ticket`, autenticada. O bilhete abre o canal uma vez só e vence em 30 segundos. Ele não abre
+  nenhuma outra rota.
+- As respostas só podem ser mostradas dentro de um painel do VS Code ou do próprio serviço:
+  `Content-Security-Policy: frame-ancestors 'self' vscode-webview:`. Outro site não consegue emoldurar as telas.
 - O serviço confere os cabeçalhos `Host` e `Origin` contra uma lista fechada. Isso barra o ataque em que um domínio de
   fora passa a apontar para `127.0.0.1`.
 - Não há CORS liberado. O canal de eventos em tempo real passa pelas mesmas conferências.
@@ -43,9 +51,11 @@ um controle remoto da máquina. Por isso a segurança entra na primeira fase, n�
 - Cada chamada traz um segredo próprio no cabeçalho, diferente do token do painel. O segredo fica num arquivo do painel,
   só para o dono, e nunca no `settings.json`. O pedido que vem de um navegador é recusado.
 - O comando do hook não passa por proxy e nunca falha: com o painel fechado, o terminal segue igual.
-- As sessões que o próprio painel conduz não mandam aviso.
-- Só se guardam sessões das pastas dos projetos registrados. Título, pergunta e comando passam pelo filtro que mascara
-  senha e token.
+- A leitura de conta do serviço, que abre o Claude Code pelo Agent SDK, não manda aviso.
+- A sessão de qualquer pasta é guardada, e a de fora dos projetos fica sem projeto. Título, pergunta e comando passam
+  pelo filtro que mascara senha e token.
+- O hook manda também a pasta de configuração do `claude` (`CLAUDE_CONFIG_DIR`) e o programa do terminal
+  (`TERM_PROGRAM`). É um caminho e um nome, nunca uma credencial.
 - A instalação mostra o arquivo e o texto exato antes, grava só no clique, junta com os hooks da pessoa, guarda uma
   cópia e desfaz (ADR-0022).
 
