@@ -28,7 +28,7 @@ import { messages } from '../../messages.ts';
 import { useApiClient } from '../../panelContext.ts';
 import { UnknownProject } from '../projects/UnknownProject.tsx';
 import { useRouteProject } from '../projects/useRouteProject.ts';
-import { setupPath } from '../setup/setupPath.ts';
+import { setupPath } from '../../screenPaths.ts';
 import { adapterQueryKey } from './adapterQuery.ts';
 import { SchemaField } from './SchemaField.tsx';
 import { describedValues, labelOfPath, stepsOf } from './schemaFields.ts';

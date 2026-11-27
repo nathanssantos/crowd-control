@@ -5,7 +5,7 @@ import {
   DEFAULT_ACCOUNT,
   type DomainEvent,
 } from '@crowd-control/protocol';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { ApiClient } from '../../api/client.ts';
@@ -13,18 +13,10 @@ import { ApiError } from '../../api/errors.ts';
 import { createPanelStore } from '../../store/panelStore.ts';
 import { sizesOfControls } from '../../testing/controlSizes.ts';
 import { fakeClient } from '../../testing/fakeClient.ts';
-import { envelopes, shopStarted } from '../../testing/fixtures.ts';
+import { envelopes, shopRegistered } from '../../testing/fixtures.ts';
 import { renderWithPanel } from '../../testing/renderWithPanel.tsx';
-import { AccountInUse } from './AccountInUse.tsx';
-import { AccountsDialog } from './AccountsDialog.tsx';
-import {
-  accountChangeSentence,
-  accountLabel,
-  allExhaustedSentence,
-  availabilityWord,
-  identityLine,
-  limitSentence,
-} from './accountWords.ts';
+import { AccountsPage } from './AccountsPage.tsx';
+import { accountLabel, availabilityWord, identityLine, limitSentence } from './accountWords.ts';
 
 const MS_PER_MINUTE = 1000 * 60; // 60 s
 
@@ -108,62 +100,21 @@ describe('words of an account', () => {
     expect(limitSentence(limit({ usingOverage: true }))).toBe('Gastando créditos de uso');
     expect(limitSentence(limit({ utilization: null, resetsAt: null }))).toBe('Sessão de 5 h');
   });
-
-  it('a change of account says where the session went and why', () => {
-    const accounts = { default: MACHINE, 'acc-2': PERSONAL };
-    const change = {
-      accountId: 'acc-2',
-      previousAccountId: 'default',
-      limitType: 'five_hour',
-      resetsAt: fromNow(60),
-    };
-    expect(accountChangeSentence({ ...change, reason: 'limit_reached' }, accounts)).toMatch(
-      /^O painel passou esta sessão para a conta Pessoal: a conta Conta desta máquina atingiu o limite da sessão, que volta às \d{2}:\d{2}\.$/,
-    );
-    expect(
-      accountChangeSentence({ ...change, reason: 'near_limit', limitType: 'seven_day' }, accounts),
-    ).toMatch(/está perto do limite da semana, que volta às \d{2}:\d{2}\.$/);
-    expect(
-      accountChangeSentence(
-        { ...change, reason: 'limit_reached', limitType: 'weird', resetsAt: null },
-        accounts,
-      ),
-    ).toBe(
-      'O painel passou esta sessão para a conta Pessoal: a conta Conta desta máquina atingiu o limite de uso.',
-    );
-    expect(accountChangeSentence({ ...change, reason: 'preferred_back' }, accounts)).toBe(
-      'A sessão voltou para a conta Pessoal, que tem folga de novo.',
-    );
-    expect(accountChangeSentence({ ...change, reason: 'not_available' }, accounts)).toBe(
-      'O painel passou esta sessão para a conta Pessoal: a conta Conta desta máquina não pode mais trabalhar neste projeto.',
-    );
-    expect(
-      accountChangeSentence({ ...change, reason: 'not_available' }, { 'acc-2': PERSONAL }),
-    ).toContain('a conta uma conta removida não pode mais');
-  });
-
-  it('every account at its limit says when the first comes back, when it is known', () => {
-    expect(allExhaustedSentence(fromNow(30))).toMatch(
-      /^Todas as contas estão no limite\. A primeira volta às \d{2}:\d{2}\.$/,
-    );
-    expect(allExhaustedSentence('')).toBe('Todas as contas estão no limite.');
-  });
 });
 
 function saved(account: Account): DomainEvent {
   return { type: 'account.saved', payload: { account } };
 }
 
-function renderDialog(events: DomainEvent[] = [], overrides: Partial<ApiClient> = {}) {
+function renderPage(events: DomainEvent[] = [], overrides: Partial<ApiClient> = {}) {
   const store = createPanelStore();
   store.getState().seedWorkspace(emptyWorkspace());
-  for (const event of envelopes([...shopStarted, ...events])) store.getState().applyEvent(event);
+  for (const event of envelopes([...shopRegistered, ...events])) store.getState().applyEvent(event);
   const checkAccount = vi.fn<ApiClient['checkAccount']>((accountId) => {
     const account = store.getState().workspace.accounts[accountId] ?? DEFAULT_ACCOUNT;
     return Promise.resolve({ account, loginCommand: null });
   });
-  const onClose = vi.fn<() => void>();
-  renderWithPanel(<AccountsDialog onClose={onClose} />, {
+  renderWithPanel(<AccountsPage />, {
     store,
     client: fakeClient({ checkAccount, ...overrides }),
   });
@@ -171,7 +122,7 @@ function renderDialog(events: DomainEvent[] = [], overrides: Partial<ApiClient> 
     const [envelope] = envelopes([event], id);
     if (envelope) store.getState().applyEvent(envelope);
   };
-  return { store, checkAccount, onClose, apply, user: userEvent.setup() };
+  return { store, checkAccount, apply, user: userEvent.setup() };
 }
 
 function rows(): HTMLElement[] {
@@ -201,23 +152,21 @@ const TWO_ACCOUNTS: DomainEvent[] = [
   },
 ];
 
-describe('accounts dialog', () => {
-  it('opens named "Contas do Claude", says how the order works and shows the two cautions', () => {
-    renderDialog();
-    const dialog = screen.getByRole('dialog', { name: 'Contas do Claude' });
-    expect(dialog).toHaveTextContent(
+describe('accounts screen', () => {
+  it('is a page titled "Contas do Claude", says how the order works and shows the caution', () => {
+    renderPage();
+    expect(screen.getByRole('heading', { level: 1, name: 'Contas do Claude' })).toBeInTheDocument();
+    expect(document.title).toBe('Contas do Claude · Crowd Control');
+    expect(document.body).toHaveTextContent(
       'A primeira conta da lista trabalha enquanto tem folga. Perto do limite da sessão, ou com o limite da semana atingido, o painel passa as sessões para a seguinte, sozinho.',
     );
-    expect(dialog).toHaveTextContent(
+    expect(document.body).toHaveTextContent(
       'O código dos projetos em que uma conta trabalha passa por ela. Numa conta pessoal, confira a opção de treino da conta e a regra da sua empresa.',
-    );
-    expect(dialog).toHaveTextContent(
-      'Os termos do Claude não tratam da troca de conta ao atingir um limite. Ligar a troca automática é uma decisão sua.',
     );
   });
 
   it('on opening it checks every account, so who is signed in is fresh', async () => {
-    const { checkAccount } = renderDialog(TWO_ACCOUNTS);
+    const { checkAccount } = renderPage(TWO_ACCOUNTS);
     await waitFor(() => {
       expect(checkAccount).toHaveBeenCalledTimes(2);
     });
@@ -225,7 +174,7 @@ describe('accounts dialog', () => {
   });
 
   it('lists the accounts in the order of use, with who is in, the room and the readings', () => {
-    renderDialog(TWO_ACCOUNTS);
+    renderPage(TWO_ACCOUNTS);
     const [machine, personal] = rows();
     expect(machine).toHaveTextContent('Conta desta máquina');
     expect(machine).toHaveTextContent('team · Shop Inc · d•••@shop.test');
@@ -238,7 +187,7 @@ describe('accounts dialog', () => {
   });
 
   it('a reading that says neither how much nor until when is left out', () => {
-    renderDialog([
+    renderPage([
       saved(MACHINE),
       {
         type: 'usage.rate_limited',
@@ -254,13 +203,13 @@ describe('accounts dialog', () => {
   });
 
   it('an account nobody signed in to says so', () => {
-    renderDialog([saved({ ...PERSONAL, identity: null })]);
+    renderPage([saved({ ...PERSONAL, identity: null })]);
     expect(rowOf('Pessoal')).toHaveTextContent('Ninguém entrou nesta conta ainda');
   });
 
   it('the arrows change the order, and the ends cannot go further', async () => {
     const orderAccounts = vi.fn<ApiClient['orderAccounts']>().mockResolvedValue([]);
-    const { user } = renderDialog(TWO_ACCOUNTS, { orderAccounts });
+    const { user } = renderPage(TWO_ACCOUNTS, { orderAccounts });
     expect(screen.getByRole('button', { name: 'Subir Conta desta máquina' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Descer Pessoal' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Subir Pessoal' }));
@@ -271,7 +220,7 @@ describe('accounts dialog', () => {
     const updateAccount = vi
       .fn<ApiClient['updateAccount']>()
       .mockRejectedValue(new ApiError(400, 'last_account', 'One account must stay on.'));
-    const { user } = renderDialog(TWO_ACCOUNTS, { updateAccount });
+    const { user } = renderPage(TWO_ACCOUNTS, { updateAccount });
     await user.click(screen.getByRole('switch', { name: 'Usar Pessoal' }));
     expect(updateAccount).toHaveBeenCalledWith('acc-2', { enabled: false });
     expect(await within(rowOf('Pessoal')).findByText('One account must stay on.')).toBeVisible();
@@ -282,7 +231,7 @@ describe('accounts dialog', () => {
 
   it('the machine account cannot be removed, and another asks first with the focus on cancel', async () => {
     const removeAccount = vi.fn<ApiClient['removeAccount']>().mockResolvedValue(undefined);
-    const { user } = renderDialog(TWO_ACCOUNTS, { removeAccount });
+    const { user } = renderPage(TWO_ACCOUNTS, { removeAccount });
     expect(screen.queryByRole('button', { name: 'Remover Conta desta máquina' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Remover Pessoal' }));
     const confirm = screen.getByRole('dialog', { name: 'Remover a conta' });
@@ -302,7 +251,7 @@ describe('accounts dialog', () => {
     const removeAccount = vi
       .fn<ApiClient['removeAccount']>()
       .mockRejectedValue(new ApiError(400, 'account_busy', 'A session is working on it.'));
-    const { user } = renderDialog(TWO_ACCOUNTS, { removeAccount });
+    const { user } = renderPage(TWO_ACCOUNTS, { removeAccount });
     await user.click(screen.getByRole('button', { name: 'Remover Pessoal' }));
     const confirm = screen.getByRole('dialog', { name: 'Remover a conta' });
     await user.click(within(confirm).getByRole('button', { name: 'Remover' }));
@@ -311,7 +260,7 @@ describe('accounts dialog', () => {
 
   it('an account works in every project, or only in the ones marked', async () => {
     const updateAccount = vi.fn<ApiClient['updateAccount']>().mockResolvedValue(PERSONAL);
-    const { apply, user } = renderDialog(TWO_ACCOUNTS, { updateAccount });
+    const { apply, user } = renderPage(TWO_ACCOUNTS, { updateAccount });
     await user.click(
       screen.getByRole('button', { name: 'Projetos em que Pessoal pode trabalhar' }),
     );
@@ -328,7 +277,7 @@ describe('accounts dialog', () => {
 
   it('an account can be renamed, and an unchanged or empty name saves nothing', async () => {
     const updateAccount = vi.fn<ApiClient['updateAccount']>().mockResolvedValue(PERSONAL);
-    const { user } = renderDialog(TWO_ACCOUNTS, { updateAccount });
+    const { user } = renderPage(TWO_ACCOUNTS, { updateAccount });
     await user.click(
       screen.getByRole('button', { name: 'Projetos em que Pessoal pode trabalhar' }),
     );
@@ -350,7 +299,7 @@ describe('adding an account and signing in to it', () => {
     const addAccount = vi
       .fn<ApiClient['addAccount']>()
       .mockResolvedValue({ account: fresh, loginCommand: command });
-    const rendered = renderDialog([], { addAccount, ...overrides });
+    const rendered = renderPage([], { addAccount, ...overrides });
     return { ...rendered, addAccount };
   }
 
@@ -423,7 +372,7 @@ describe('adding an account and signing in to it', () => {
           loginCommand: accountId === 'acc-3' ? command : null,
         }),
       );
-    const { apply, user } = renderDialog([saved(fresh)], { checkAccount });
+    const { apply, user } = renderPage([saved(fresh)], { checkAccount });
     expect(await screen.findByRole('region', { name: 'Como entrar na conta Casa' })).toBeVisible();
     checkAccount.mockResolvedValue({ account: signedIn, loginCommand: null });
     await user.click(screen.getByRole('button', { name: 'Conferir Casa' }));
@@ -434,361 +383,20 @@ describe('adding an account and signing in to it', () => {
     expect(rowOf('Casa')).toHaveTextContent('max · p•••@home.test');
   });
 
-  it('the sign-in can also happen in the terminal of the panel, and the dialog leaves the way', async () => {
-    const rendered = adding();
-    const steps = await add(rendered);
-    const link = within(steps).getByRole('link', {
-      name: 'Ou entre pelo terminal do painel, na configuração da máquina',
-    });
-    expect(link).toHaveAttribute('href', '/setup');
-    await rendered.user.click(link);
-    expect(rendered.onClose).toHaveBeenCalledTimes(1);
+  it('the sign-in can also start from the setup of the machine', async () => {
+    const steps = await add(adding());
+    expect(
+      within(steps).getByRole('link', { name: 'Ou entre pela configuração da máquina' }),
+    ).toHaveAttribute('href', '/setup');
   });
 
   it('an account the service refuses to add shows why', async () => {
     const addAccount = vi
       .fn<ApiClient['addAccount']>()
       .mockRejectedValue(new ApiError(400, 'invalid', 'This name is taken.'));
-    const { user } = renderDialog([], { addAccount });
+    const { user } = renderPage([], { addAccount });
     await user.type(screen.getByRole('textbox', { name: 'Nome da conta' }), 'Casa');
     await user.click(screen.getByRole('button', { name: 'Adicionar conta' }));
     expect(await screen.findByText('This name is taken.')).toBeVisible();
-  });
-});
-
-describe('switching of accounts', () => {
-  it('is on by default at 90%, and both controls save the pair', async () => {
-    const updateSettings = vi.fn<ApiClient['updateSettings']>().mockResolvedValue({
-      ...emptyWorkspace().settings,
-    });
-    const { user } = renderDialog([], { updateSettings });
-    expect(screen.getByRole('switch', { name: 'Trocar de conta sozinho' })).toBeChecked();
-    const threshold = screen.getByRole('combobox', {
-      name: 'Trocar quando a sessão de 5 h passar de',
-    });
-    expect(threshold).toHaveTextContent('90%');
-    await user.click(threshold);
-    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
-      '75%',
-      '80%',
-      '85%',
-      '90%',
-      '95%',
-    ]);
-    await user.click(screen.getByRole('option', { name: '80%' }));
-    expect(updateSettings).toHaveBeenCalledWith({
-      accountSwitching: { automatic: true, sessionThreshold: 0.8 },
-    });
-  });
-
-  it('turned off, it saves that and the threshold cannot be chosen', async () => {
-    const updateSettings = vi.fn<ApiClient['updateSettings']>().mockResolvedValue({
-      ...emptyWorkspace().settings,
-    });
-    const { apply, store, user } = renderDialog([], { updateSettings });
-    await user.click(screen.getByRole('switch', { name: 'Trocar de conta sozinho' }));
-    expect(updateSettings).toHaveBeenCalledWith({
-      accountSwitching: { automatic: false, sessionThreshold: 0.9 },
-    });
-    apply(
-      {
-        type: 'workspace.settings_changed',
-        payload: {
-          settings: {
-            ...store.getState().workspace.settings,
-            accountSwitching: { automatic: false, sessionThreshold: 0.9 },
-          },
-        },
-      },
-      90,
-    );
-    await waitFor(() => {
-      expect(
-        screen.getByRole('combobox', { name: 'Trocar quando a sessão de 5 h passar de' }),
-      ).toBeDisabled();
-    });
-  });
-});
-
-describe('account in use, at the foot of the sidebar', () => {
-  const READ_NOW = 0;
-
-  function renderFoot(
-    events: DomainEvent[],
-    {
-      minutesAgo = READ_NOW,
-      client = fakeClient(),
-    }: { minutesAgo?: number; client?: ApiClient } = {},
-  ) {
-    const store = createPanelStore();
-    store.getState().seedWorkspace(emptyWorkspace());
-    const at = fromNow(-minutesAgo);
-    for (const event of envelopes([...shopStarted, ...events])) {
-      store.getState().applyEvent({ ...event, at });
-    }
-    const onOpen = vi.fn<() => void>();
-    renderWithPanel(<AccountInUse onOpen={onOpen} />, { store, client });
-    return { onOpen, user: userEvent.setup(), store };
-  }
-
-  function read(
-    windows: { limitType: string; label?: string; utilization: number }[],
-  ): DomainEvent {
-    return {
-      type: 'account.usage_read',
-      payload: {
-        accountId: 'default',
-        windows: windows.map((window) => ({
-          limitType: window.limitType,
-          label: window.label ?? null,
-          utilization: window.utilization,
-          resetsAt: fromNow(window.limitType === 'five_hour' ? 70 : 60 * 50),
-        })),
-      },
-    };
-  }
-
-  const WORKING_ON_THE_MACHINE_ACCOUNT: DomainEvent[] = [
-    {
-      type: 'session.account_changed',
-      payload: {
-        sessionId: 's1',
-        accountId: 'default',
-        previousAccountId: null,
-        reason: 'started',
-        limitType: null,
-        resetsAt: null,
-      },
-    },
-    { type: 'session.state_changed', payload: { sessionId: 's1', state: 'working' } },
-  ];
-
-  const WITH_ROOM: DomainEvent[] = [
-    saved(MACHINE),
-    saved(PERSONAL),
-    read([
-      { limitType: 'five_hour', utilization: 0.42 },
-      { limitType: 'seven_day', utilization: 0.18 },
-    ]),
-  ];
-
-  it('names the first account with room, with its plan, who is in and each window used', () => {
-    renderFoot(WITH_ROOM);
-    const foot = screen.getByRole('button', { name: 'Conta em uso: Conta desta máquina · team' });
-    expect(foot).toHaveTextContent('Conta desta máquina · team');
-    expect(foot).toHaveTextContent('d•••@shop.test');
-    expect(within(foot).getByRole('progressbar', { name: 'Sessão de 5 h' })).toHaveAttribute(
-      'aria-valuenow',
-      '42',
-    );
-    expect(within(foot).getByRole('progressbar', { name: 'Semana' })).toHaveAttribute(
-      'aria-valuenow',
-      '18',
-    );
-    expect(foot).toHaveTextContent('42%');
-    expect(foot).toHaveTextContent('18%');
-  });
-
-  it('is named by the title it shows, and described by who is in and each window used', () => {
-    renderFoot(WITH_ROOM);
-    const foot = screen.getByRole('button', { name: /^Conta em uso:/ });
-    expect(foot).toHaveAccessibleName('Conta em uso: Conta desta máquina · team');
-    expect(foot).toHaveAccessibleDescription(/^d•••@shop\.test Sessão de 5 h\s*42%/);
-    expect(foot).toHaveAccessibleDescription(/Semana\s*18%/);
-  });
-
-  it('each window says when it comes back, the week with its day', () => {
-    renderFoot(WITH_ROOM);
-    const foot = screen.getByRole('button', { name: 'Conta em uso: Conta desta máquina · team' });
-    expect(foot).toHaveTextContent(/volta às \d{2}:\d{2}/);
-    expect(foot).toHaveTextContent(/volta [a-zç]+\.? às \d{2}:\d{2}/);
-  });
-
-  it('a week that counts one model alone is named after it', () => {
-    renderFoot([
-      saved(MACHINE),
-      read([
-        { limitType: 'seven_day', utilization: 0.18 },
-        { limitType: 'model:Opus', label: 'Opus', utilization: 0.64 },
-        { limitType: 'seven_day_sonnet', utilization: 0.07 },
-      ]),
-    ]);
-    const foot = screen.getByRole('button', { name: /^Conta em uso:/ });
-    expect(within(foot).getByRole('progressbar', { name: 'Semana (Opus)' })).toHaveAttribute(
-      'aria-valuenow',
-      '64',
-    );
-    expect(within(foot).getByRole('progressbar', { name: 'Semana (sonnet)' })).toHaveAttribute(
-      'aria-valuenow',
-      '7',
-    );
-    expect(within(foot).getAllByRole('progressbar')).toHaveLength(3);
-  });
-
-  it('only the windows the account reported get a row', () => {
-    renderFoot([saved(MACHINE), read([{ limitType: 'seven_day', utilization: 0.18 }])]);
-    const foot = screen.getByRole('button', { name: /^Conta em uso:/ });
-    expect(within(foot).getAllByRole('progressbar')).toHaveLength(1);
-    expect(foot).not.toHaveTextContent('Sessão de 5 h');
-  });
-
-  it('a session window past the threshold says it is near the limit, and a week never does', () => {
-    renderFoot([
-      saved(MACHINE),
-      read([
-        { limitType: 'five_hour', utilization: 0.93 },
-        { limitType: 'seven_day', utilization: 0.95 },
-      ]),
-      ...WORKING_ON_THE_MACHINE_ACCOUNT,
-    ]);
-    const foot = screen.getByRole('button', { name: /^Conta em uso:/ });
-    expect(within(foot).getAllByText('perto do limite')).toHaveLength(1);
-    expect(foot).not.toHaveTextContent('no limite');
-  });
-
-  it('a window used up says it is at the limit', () => {
-    renderFoot([
-      saved(MACHINE),
-      read([
-        { limitType: 'five_hour', utilization: 0.2 },
-        { limitType: 'seven_day', utilization: 1 },
-      ]),
-      ...WORKING_ON_THE_MACHINE_ACCOUNT,
-    ]);
-    const foot = screen.getByRole('button', { name: /^Conta em uso:/ });
-    expect(within(foot).getAllByText('no limite')).toHaveLength(1);
-    expect(within(foot).getByRole('progressbar', { name: 'Semana' })).toHaveAttribute(
-      'aria-valuenow',
-      '100',
-    );
-  });
-
-  it('an account that spends usage credits says so', () => {
-    renderFoot([
-      saved(MACHINE),
-      ...WORKING_ON_THE_MACHINE_ACCOUNT,
-      {
-        type: 'usage.rate_limited',
-        payload: {
-          sessionId: 's1',
-          status: 'allowed',
-          resetsAt: fromNow(70),
-          limitType: 'five_hour',
-          utilization: 0.5,
-          usingOverage: true,
-          accountId: 'default',
-        },
-      },
-    ]);
-    expect(screen.getByRole('button', { name: /^Conta em uso:/ })).toHaveTextContent(
-      'gastando créditos de uso',
-    );
-  });
-
-  it('an account near its limit gives the place to the next one with room', () => {
-    renderFoot(TWO_ACCOUNTS);
-    const foot = screen.getByRole('button', { name: 'Conta em uso: Pessoal · max' });
-    expect(foot).toHaveTextContent('Pessoal · max');
-  });
-
-  it('a reading older than a quarter of an hour says how old it is', () => {
-    renderFoot(WITH_ROOM, { minutesAgo: 20 });
-    expect(screen.getByRole('button', { name: /^Conta em uso:/ })).toHaveTextContent(
-      'lido há 20 min',
-    );
-  });
-
-  it('a recent reading does not say its age', () => {
-    renderFoot(WITH_ROOM, { minutesAgo: 5 });
-    expect(screen.getByRole('button', { name: /^Conta em uso:/ })).not.toHaveTextContent('lido há');
-  });
-
-  it('an account without a reading shows no bar, says so and offers to read', () => {
-    renderFoot([saved(MACHINE)]);
-    const foot = screen.getByRole('button', { name: 'Conta em uso: Conta desta máquina · team' });
-    expect(within(foot).queryByRole('progressbar')).toBeNull();
-    expect(foot).toHaveTextContent('Consumo ainda não lido');
-    expect(screen.getByRole('button', { name: 'Ler consumo' })).toBeEnabled();
-  });
-
-  it('an account with a reading does not offer to read', () => {
-    renderFoot(WITH_ROOM);
-    expect(screen.queryByRole('button', { name: 'Ler consumo' })).toBeNull();
-  });
-
-  it('two clicks on reading before the foot renders again ask the service once', async () => {
-    const checkAccount = vi.fn<ApiClient['checkAccount']>(() => new Promise(() => undefined));
-    renderFoot([saved(MACHINE)], { client: fakeClient({ checkAccount }) });
-    const readUsage = screen.getByRole('button', { name: 'Ler consumo' });
-    act(() => {
-      readUsage.click();
-      readUsage.click();
-    });
-    await waitFor(() => {
-      expect(checkAccount).toHaveBeenCalledWith('default');
-    });
-    expect(checkAccount).toHaveBeenCalledTimes(1);
-  });
-
-  it('while the reading runs the button says so and cannot be clicked', async () => {
-    const checkAccount = vi.fn<ApiClient['checkAccount']>(() => new Promise(() => undefined));
-    const { user } = renderFoot([saved(MACHINE)], { client: fakeClient({ checkAccount }) });
-    await user.click(screen.getByRole('button', { name: 'Ler consumo' }));
-    expect(await screen.findByRole('button', { name: 'Lendo…' })).toBeDisabled();
-  });
-
-  it('a reading the service refused says so and can be asked again', async () => {
-    const checkAccount = vi
-      .fn<ApiClient['checkAccount']>()
-      .mockRejectedValue(new ApiError(500, 'internal', 'No answer.'));
-    const { user } = renderFoot([saved(MACHINE)], { client: fakeClient({ checkAccount }) });
-    await user.click(screen.getByRole('button', { name: 'Ler consumo' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Não deu para ler o consumo.');
-    expect(screen.getByRole('button', { name: 'Ler consumo' })).toBeEnabled();
-  });
-
-  it('a reading that brings nothing says the account did not inform its use', async () => {
-    const checkAccount = vi
-      .fn<ApiClient['checkAccount']>()
-      .mockResolvedValue({ account: MACHINE, loginCommand: null });
-    const { user } = renderFoot([saved(MACHINE)], { client: fakeClient({ checkAccount }) });
-    await user.click(screen.getByRole('button', { name: 'Ler consumo' }));
-    expect(await screen.findByText('A conta não informou o consumo.')).toBeInTheDocument();
-  });
-
-  it('the reading that arrives takes the offer away', async () => {
-    const { store } = renderFoot([saved(MACHINE)]);
-    const [arrived] = envelopes([read([{ limitType: 'five_hour', utilization: 0.42 }])], 900);
-    if (!arrived) throw new Error('fixture without the reading');
-    act(() => {
-      store.getState().applyEvent({ ...arrived, at: fromNow(0) });
-    });
-    expect(await screen.findByRole('progressbar', { name: 'Sessão de 5 h' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Ler consumo' })).toBeNull();
-  });
-
-  it('follows the account of the session that is working', () => {
-    renderFoot([
-      ...TWO_ACCOUNTS,
-      {
-        type: 'session.account_changed',
-        payload: {
-          sessionId: 's1',
-          accountId: 'acc-2',
-          previousAccountId: null,
-          reason: 'started',
-          limitType: null,
-          resetsAt: null,
-        },
-      },
-      { type: 'session.state_changed', payload: { sessionId: 's1', state: 'working' } },
-    ]);
-    expect(screen.getByRole('button', { name: 'Conta em uso: Pessoal · max' })).toBeVisible();
-  });
-
-  it('a click opens the accounts', async () => {
-    const { onOpen, user } = renderFoot(TWO_ACCOUNTS);
-    await user.click(screen.getByRole('button', { name: /^Conta em uso:/ }));
-    expect(onOpen).toHaveBeenCalledTimes(1);
   });
 });

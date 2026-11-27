@@ -3,7 +3,7 @@ import type { DomainEvent, EventEnvelope } from '@crowd-control/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiClient, EventStreamHandlers } from '../api/client.ts';
 import { ApiError } from '../api/errors.ts';
-import { envelopes, shopStarted } from '../testing/fixtures.ts';
+import { envelopes, projectRegistered, shopRegistered } from '../testing/fixtures.ts';
 import { startEventFeed } from './eventFeed.ts';
 import { createPanelStore } from './panelStore.ts';
 
@@ -15,28 +15,8 @@ interface OpenedSocket {
   closed: boolean;
 }
 
-function turnThatCost(costUsd: number): DomainEvent {
-  return {
-    type: 'turn.finished',
-    payload: {
-      sessionId: 's1',
-      outcome: 'success',
-      isError: false,
-      result: '',
-      costUsd,
-      durationMs: 1000,
-      turns: 1,
-      inputTokens: 10,
-      outputTokens: 10,
-    },
-  };
-}
-
-function userSaid(messageId: string, text: string): DomainEvent {
-  return {
-    type: 'message.user',
-    payload: { sessionId: 's1', messageId, requestId: null, text, attachments: [] },
-  };
+function projectRemoved(projectId: string): DomainEvent {
+  return { type: 'project.removed', payload: { projectId } };
 }
 
 function connectedFeed(overrides: Partial<Pick<ApiClient, 'info' | 'workspace'>> = {}) {
@@ -97,46 +77,46 @@ describe('event feed of the panel', () => {
   it('after a reconnect the socket asks for the events after the last one applied', async () => {
     const feed = connectedFeed();
     await settle();
-    feed.deliver(0, envelopes([...shopStarted, userSaid('m1', 'first')]));
+    feed.deliver(0, envelopes([...shopRegistered, projectRegistered('p2', 'Stock')]));
     await dropAndReconnect(feed, 0);
     expect(feed.sockets).toHaveLength(2);
-    expect(feed.socketAt(1).after).toBe(3);
+    expect(feed.socketAt(1).after).toBe(2);
   });
 
   it('events replayed after a reconnect are applied once', async () => {
     const feed = connectedFeed();
     await settle();
-    const events = envelopes([...shopStarted, turnThatCost(0.25), turnThatCost(0.5)]);
-    feed.deliver(0, events.slice(0, 3));
+    const events = envelopes([
+      ...shopRegistered,
+      projectRegistered('p2', 'Stock'),
+      projectRegistered('p3', 'Office'),
+    ]);
+    feed.deliver(0, events.slice(0, 2));
     await dropAndReconnect(feed, 0);
-    feed.deliver(1, events.slice(2));
-    expect(feed.store.getState().workspace.sessions.s1?.costUsd).toBe(0.75);
-    expect(feed.store.getState().workspace.lastEventId).toBe(4);
+    feed.deliver(1, events.slice(1));
+    expect(Object.keys(feed.store.getState().workspace.projects)).toEqual(['p1', 'p2', 'p3']);
+    expect(feed.store.getState().workspace.lastEventId).toBe(3);
   });
 
   it('events that arrive after a reconnect are applied in the order they were sent', async () => {
     const feed = connectedFeed();
     await settle();
-    feed.store.getState().hydrateSession('s1', []);
     const events = envelopes([
-      ...shopStarted,
-      userSaid('m1', 'first'),
-      userSaid('m2', 'second'),
-      userSaid('m3', 'third'),
+      projectRegistered('p2', 'Stock'),
+      projectRemoved('p2'),
+      projectRegistered('p2', 'Store'),
     ]);
-    feed.deliver(0, events.slice(0, 3));
+    feed.deliver(0, events.slice(0, 2));
     await dropAndReconnect(feed, 0);
-    feed.deliver(1, events.slice(2));
-    const transcript = feed.store.getState().sessionFeeds.s1?.transcript;
-    expect(transcript?.items.map((item) => item.id)).toEqual(['m1', 'm2', 'm3']);
-    expect(feed.store.getState().workspace.sessions.s1?.preview).toBe('third');
+    feed.deliver(1, events.slice(1));
+    expect(feed.store.getState().workspace.projects.p2?.name).toBe('Store');
   });
 
   it('an event of a socket that was replaced is ignored', async () => {
     const feed = connectedFeed();
     await settle();
     await dropAndReconnect(feed, 0);
-    feed.deliver(0, envelopes(shopStarted));
+    feed.deliver(0, envelopes(shopRegistered));
     expect(feed.store.getState().workspace.projects).toEqual({});
   });
 

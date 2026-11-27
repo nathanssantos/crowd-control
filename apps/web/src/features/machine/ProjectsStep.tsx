@@ -6,7 +6,7 @@ import { Link } from 'react-router';
 import { FailureNotice } from '../../components/FailureNotice.tsx';
 import { messages } from '../../messages.ts';
 import { useApiClient } from '../../panelContext.ts';
-import { setupPath } from '../setup/setupPath.ts';
+import { setupPath } from '../../screenPaths.ts';
 import { useOnceAtATime } from '../setup/steps/useOnceAtATime.ts';
 import { ProjectsFolderDialog } from './ProjectsFolderDialog.tsx';
 

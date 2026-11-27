@@ -3,8 +3,8 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../api/errors.ts';
-import type { FleetClient } from '../../api/fleetClient.ts';
-import { fakeClient, fakeFleetClient } from '../../testing/fakeClient.ts';
+import type { ApiClient } from '../../api/client.ts';
+import { fakeClient } from '../../testing/fakeClient.ts';
 import { renderWithPanel } from '../../testing/renderWithPanel.tsx';
 import { ObservationPage } from './ObservationPage.tsx';
 
@@ -30,11 +30,9 @@ function status(overrides: Partial<ObservationStatus> = {}): ObservationStatus {
   };
 }
 
-function renderPage(shown: ObservationStatus, fleet: Partial<FleetClient> = {}) {
+function renderPage(shown: ObservationStatus, calls: Partial<ApiClient> = {}) {
   renderWithPanel(<ObservationPage />, {
-    client: fakeClient({
-      fleet: fakeFleetClient({ observation: () => Promise.resolve(shown), ...fleet }),
-    }),
+    client: fakeClient({ observation: () => Promise.resolve(shown), ...calls }),
   });
   return userEvent.setup();
 }
@@ -58,7 +56,7 @@ describe('before anything is written', () => {
 
   it('writes only after the click, once, on the file that was shown', async () => {
     const installObservation = vi
-      .fn<FleetClient['installObservation']>()
+      .fn<ApiClient['installObservation']>()
       .mockReturnValue(new Promise(() => undefined));
     renderPage(status(), { installObservation });
     const button = await screen.findByRole('button', { name: 'Gravar os hooks' });
@@ -133,7 +131,7 @@ describe('what the page warns about', () => {
 describe('undoing', () => {
   it('takes the hooks out of the file that was shown and says so', async () => {
     const uninstallObservation = vi
-      .fn<FleetClient['uninstallObservation']>()
+      .fn<ApiClient['uninstallObservation']>()
       .mockResolvedValue(status({ fingerprint: 'clean' }));
     const user = renderPage(status({ state: 'installed', fingerprint: 'with-hooks' }), {
       uninstallObservation,

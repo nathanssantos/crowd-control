@@ -20,7 +20,7 @@ import { useDocumentTitle } from '../../lib/useDocumentTitle.ts';
 import { useNow } from '../../lib/useNow.ts';
 import { messages } from '../../messages.ts';
 import { useApiClient } from '../../panelContext.ts';
-import { useSingleMutation } from '../fleet/useSingleMutation.ts';
+import { useSingleMutation } from './useSingleMutation.ts';
 
 const words = messages.observation;
 const STATUS_KEY = ['observation'];
@@ -140,11 +140,11 @@ function ObservationControls({ status, onChange, onChanged }: ObservationControl
     onChanged(note);
   };
   const install = useSingleMutation(
-    (fingerprint: string) => client.fleet.installObservation(fingerprint),
+    (fingerprint: string) => client.installObservation(fingerprint),
     changed(words.installed),
   );
   const uninstall = useSingleMutation(
-    (fingerprint: string) => client.fleet.uninstallObservation(fingerprint),
+    (fingerprint: string) => client.uninstallObservation(fingerprint),
     changed(words.undone),
   );
   const mayInstall = status.state === 'not_installed' || status.state === 'outdated';
@@ -201,7 +201,7 @@ export function ObservationPage() {
   const [done, setDone] = useState<string | null>(null);
   const status = useQuery({
     queryKey: STATUS_KEY,
-    queryFn: () => client.fleet.observation(),
+    queryFn: () => client.observation(),
     refetchInterval: STATUS_REFRESH_MS,
     retry: retryOnlyWhenTheServiceDidNotAnswer,
   });

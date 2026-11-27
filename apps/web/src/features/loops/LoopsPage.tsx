@@ -20,10 +20,9 @@ import {
   WarningIcon,
 } from '@crowd-control/ui';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { FailureNotice } from '../../components/FailureNotice.tsx';
-import { signalGuide } from '../../guides/signals.ts';
 import { retryOnlyWhenTheServiceDidNotAnswer } from '../../lib/apiFailure.ts';
 import { formatRelativeTime } from '../../lib/format.ts';
 import { isExternalHref } from '../../lib/links.ts';
@@ -145,10 +144,6 @@ function LoopsOfProject({ projectId, projectName }: { projectId: string; project
   const shown = showDone ? loops : loops.filter((loop) => !isDone(loop));
   useDocumentTitle(messages.loops.title(projectName));
 
-  useEffect(() => {
-    signalGuide('loops-opened');
-  }, []);
-
   return (
     <div className="relative h-full overflow-y-auto">
       <div className="mx-auto flex max-w-4xl flex-col gap-5 px-4 py-6">
@@ -195,11 +190,7 @@ function LoopsOfProject({ projectId, projectName }: { projectId: string; project
             {shown.length === 0 ? (
               <p className="text-dense text-ink-muted">{messages.loops.allDone}</p>
             ) : (
-              <ul
-                aria-label={messages.loops.listLabel}
-                data-tour="loops-list"
-                className="flex flex-col gap-3"
-              >
+              <ul aria-label={messages.loops.listLabel} className="flex flex-col gap-3">
                 {shown.map((loop) => (
                   <LoopRow
                     key={loop.scope}
