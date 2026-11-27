@@ -68,8 +68,8 @@ export function workspaceWith(parts: {
   return {
     ...workspace,
     projects: {
-      [SHOP.id]: { ...SHOP, mainSessionId: null },
-      [STOCK.id]: { ...STOCK, mainSessionId: null },
+      [SHOP.id]: SHOP,
+      [STOCK.id]: STOCK,
     },
     terminals: Object.fromEntries((parts.terminals ?? []).map((each) => [each.id, each])),
     pendings,

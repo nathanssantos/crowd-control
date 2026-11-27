@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { rmSync, writeFileSync } from 'node:fs';
+import { PROTOCOL_VERSION } from '@crowd-control/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 import { announce, type FakeService, startFakeService, TOKEN } from '../testing/fake-service.ts';
 import { openWebSocket } from './event-socket.ts';
@@ -37,7 +38,7 @@ describe('finding the service by its folder', () => {
       service: {
         folder: fake.folder,
         address: { port: fake.port, token: TOKEN },
-        info: { claudeCodeVersion: '9.9.9', lastEventId: 7 },
+        info: { protocolVersion: PROTOCOL_VERSION, lastEventId: 7 },
       },
     });
   });
@@ -94,7 +95,7 @@ describe('finding the service by its folder', () => {
   it('does not use a service that speaks another protocol version', async () => {
     const fake = await service();
     announce(fake.folder, { pid: process.pid, port: fake.port });
-    fake.infoBody = { protocolVersion: 99, claudeCodeVersion: null, lastEventId: 0 };
+    fake.infoBody = { protocolVersion: 99, lastEventId: 0 };
     expect(await locateService(fake.folder, locating)).toEqual({
       kind: 'absent',
       reason: { kind: 'incompatible', port: fake.port, protocolVersion: 99 },

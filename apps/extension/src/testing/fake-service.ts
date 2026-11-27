@@ -31,7 +31,7 @@ export async function startFakeService(): Promise<FakeService> {
     sockets,
     socketQueries,
     workspace: { ...emptyWorkspace(), lastEventId: 7 },
-    infoBody: { protocolVersion: PROTOCOL_VERSION, claudeCodeVersion: '9.9.9', lastEventId: 7 },
+    infoBody: { protocolVersion: PROTOCOL_VERSION, lastEventId: 7, webBuildId: null },
     close: async () => {
       for (const socket of sockets) socket.terminate();
       events.close();

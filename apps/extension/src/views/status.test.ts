@@ -13,7 +13,7 @@ const SERVICE: FoundService = {
   folder: FOLDER,
   record: { pid: 321, port: 4341, startedAt: '2026-11-27T14:00:00.000Z' },
   address: { port: 4341, token: 'secret-token' },
-  info: { protocolVersion: PROTOCOL_VERSION, claudeCodeVersion: '2.1.400', lastEventId: 9 },
+  info: { protocolVersion: PROTOCOL_VERSION, lastEventId: 9 },
 };
 const CONNECTED: ConnectionState = { kind: 'connected', service: SERVICE };
 
@@ -121,7 +121,7 @@ describe('the report of "mostrar o serviço"', () => {
       'Pasta de dados: /data/cc',
       'Endereço: http://127.0.0.1:4341',
       'Processo: 321, no ar desde 27/11/2026, 14:00:00',
-      'Protocolo: 1. Claude Code: 2.1.400.',
+      'Protocolo: 2. Último evento: 9.',
       'Estado: conectado.',
     ]);
   });
@@ -131,18 +131,18 @@ describe('the report of "mostrar o serviço"', () => {
     expect(lines).not.toContain('secret-token');
   });
 
-  it('says when the connection dropped, and when Claude Code was not found', () => {
+  it('says when the connection dropped and when it tries again', () => {
     const dropped = serviceReport(
       {
         kind: 'reconnecting',
-        service: { ...SERVICE, info: { ...SERVICE.info, claudeCodeVersion: null } },
+        service: SERVICE,
         message: 'closed with 1006',
         retryAt: RETRY_AT,
       },
       CLOCK,
     );
     expect(dropped.slice(3)).toEqual([
-      'Protocolo: 1. Claude Code: não encontrado.',
+      'Protocolo: 2. Último evento: 9.',
       'Estado: Sem conexão com o serviço. closed with 1006. Nova tentativa às 15:00.',
     ]);
   });

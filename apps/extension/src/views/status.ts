@@ -150,7 +150,7 @@ export function serviceReport(connection: ConnectionState, clock: Clock): string
         `Pasta de dados: ${service.folder}`,
         `Endereço: ${originOf(service.address.port)}`,
         `Processo: ${String(service.record.pid)}, no ar desde ${fullTime(service.record.startedAt, clock)}`,
-        `Protocolo: ${String(service.info.protocolVersion)}. Claude Code: ${service.info.claudeCodeVersion ?? 'não encontrado'}.`,
+        `Protocolo: ${String(service.info.protocolVersion)}. Último evento: ${String(service.info.lastEventId)}.`,
         `Estado: ${state}`,
       ];
     }

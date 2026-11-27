@@ -1,10 +1,16 @@
-import type { WorkspaceState } from '@crowd-control/core';
-import type { Pending, TerminalSession, TerminalWait } from '@crowd-control/protocol';
+import {
+  pendingKey,
+  pendingsInOrder,
+  waitingTerminals,
+  type WaitingTerminal,
+  type WorkspaceState,
+} from '@crowd-control/core';
+import type { Pending, TerminalWait } from '@crowd-control/protocol';
 import { lookUp, PENDING_KINDS, sentences, TEXTS, WAIT_KINDS, type Warner } from './labels.ts';
 import { PlaceGroups, placeOfProject, placeOfSession } from './places.ts';
 import type { ViewNode } from './view-node.ts';
 
-type NeedsYouState = Pick<WorkspaceState, 'projects' | 'pendings' | 'terminals'>;
+type NeedsYouState = Pick<WorkspaceState, 'projects' | 'pendings' | 'terminals' | 'dismissed'>;
 
 const WAIT_ICONS: Readonly<Record<TerminalWait['kind'], string>> = {
   question: 'question',
@@ -20,38 +26,26 @@ const PENDING_ICONS: Readonly<Record<Pending['source'], string>> = {
 
 const FALLBACK_ICON = 'bell';
 
-function waitingSessions(workspace: Pick<WorkspaceState, 'terminals'>): WaitingSession[] {
-  return Object.values(workspace.terminals)
-    .filter((session): session is WaitingSession => session.waiting !== null)
-    .sort((a, b) => a.waiting.since.localeCompare(b.waiting.since));
-}
-
-function pendingsOfProjects(workspace: Pick<WorkspaceState, 'projects' | 'pendings'>): Pending[] {
-  return Object.keys(workspace.projects).flatMap(
-    (projectId) => workspace.pendings[projectId] ?? [],
-  );
-}
-
 export function waitingCount(workspace: NeedsYouState): number {
-  return waitingSessions(workspace).length + pendingsOfProjects(workspace).length;
+  return waitingTerminals(workspace).length + pendingsInOrder(workspace).length;
 }
 
 export function needsYouNodes(workspace: NeedsYouState, log: Warner): ViewNode[] {
   const groups = new PlaceGroups();
-  for (const session of waitingSessions(workspace)) {
+  for (const session of waitingTerminals(workspace)) {
     groups.add(placeOfSession(session, workspace), waitingNode(session, log));
   }
+  const shown = new Set(pendingsInOrder(workspace).map(pendingKey));
   for (const project of Object.values(workspace.projects)) {
     for (const pending of workspace.pendings[project.id] ?? []) {
-      groups.add(placeOfProject(project), pendingNode(pending, log));
+      if (shown.has(pendingKey(pending)))
+        groups.add(placeOfProject(project), pendingNode(pending, log));
     }
   }
   return groups.nodes(TEXTS.waitingInPlace);
 }
 
-type WaitingSession = TerminalSession & { waiting: TerminalWait };
-
-function waitingNode(session: WaitingSession, log: Warner): ViewNode {
+function waitingNode(session: WaitingTerminal, log: Warner): ViewNode {
   const { waiting } = session;
   const kind = lookUp(WAIT_KINDS, waiting.kind, WAIT_KINDS.other, log);
   const title = session.title ?? TEXTS.untitledSession;

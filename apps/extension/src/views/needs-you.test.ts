@@ -1,3 +1,4 @@
+import { pendingKey, pendingSignature } from '@crowd-control/core';
 import { describe, expect, it } from 'vitest';
 import {
   pending,
@@ -163,5 +164,28 @@ describe('Precisa de você', () => {
   it('is empty when nothing waits', () => {
     expect(needsYouNodes(workspaceWith({ terminals: [terminal()] }), silentLog)).toEqual([]);
     expect(waitingCount(workspaceWith({}))).toBe(0);
+  });
+
+  it('hides a pending the person dismissed, until it changes', () => {
+    const dismissedOne = pending({ id: 'pr-1', title: 'Dispensada' });
+    const workspace = workspaceWith({ pendings: [dismissedOne, pending({ id: 'pr-2' })] });
+    workspace.dismissed = { [pendingKey(dismissedOne)]: pendingSignature(dismissedOne) };
+    const titles = () => needsYouNodes(workspace, silentLog)[0]?.children.map((node) => node.label);
+    expect(titles()).toEqual(['Ajusta o frete']);
+    expect(waitingCount(workspace)).toBe(1);
+    workspace.pendings[dismissedOne.projectId] = [
+      { ...dismissedOne, title: 'Dispensada, com outra thread' },
+      pending({ id: 'pr-2' }),
+    ];
+    expect(titles()).toEqual(['Dispensada, com outra thread', 'Ajusta o frete']);
+  });
+
+  it('names a finished loop', () => {
+    const workspace = workspaceWith({
+      pendings: [pending({ source: 'loops', kind: 'loop_finished', reference: 'epic-9' })],
+    });
+    expect(needsYouNodes(workspace, silentLog)[0]?.children[0]?.description).toBe(
+      'Loop terminou · epic-9',
+    );
   });
 });

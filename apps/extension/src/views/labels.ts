@@ -22,6 +22,7 @@ export const PENDING_KINDS = {
   card_rejected: 'Card rejeitado',
   card_to_move: 'Card atrás do código',
   loop_paused: 'Loop pausado',
+  loop_finished: 'Loop terminou',
   source_failed: 'Fonte fora do ar',
 } as const;
 

@@ -22,7 +22,7 @@ function serviceOf(pid = 10): FoundService {
     folder: FOLDER,
     record: { pid, port: 4341, startedAt: `2026-11-27T12:00:0${String(pid % 10)}.000Z` },
     address: { port: 4341, token: 'the-token' },
-    info: { protocolVersion: PROTOCOL_VERSION, claudeCodeVersion: '2.1.400', lastEventId: 3 },
+    info: { protocolVersion: PROTOCOL_VERSION, lastEventId: 3 },
   };
 }
 

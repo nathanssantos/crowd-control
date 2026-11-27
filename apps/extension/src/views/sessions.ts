@@ -1,7 +1,7 @@
-import type { WorkspaceState } from '@crowd-control/core';
+import { terminalsOf, type WorkspaceState } from '@crowd-control/core';
 import type { TerminalSession } from '@crowd-control/protocol';
 import { lookUp, sentences, SESSION_STATES, TEXTS, type Warner } from './labels.ts';
-import { PlaceGroups, placeOfSession } from './places.ts';
+import { PlaceGroups, placeOfProject, placeOfSession } from './places.ts';
 import { type Clock, clockTime, fullTime, type ViewNode } from './view-node.ts';
 
 const STATE_ICONS: Readonly<Record<TerminalSession['state'], string>> = {
@@ -18,12 +18,16 @@ export function sessionsNodes(
   log: Warner,
 ): ViewNode[] {
   const groups = new PlaceGroups();
-  const latestFirst = Object.values(workspace.terminals).sort((a, b) =>
-    b.lastActivityAt.localeCompare(a.lastActivityAt),
-  );
-  for (const session of latestFirst) {
-    const place = placeOfSession(session, workspace);
-    groups.add(place, sessionNode(session, clock, log));
+  for (const project of Object.values(workspace.projects)) {
+    for (const session of terminalsOf(workspace, project.id)) {
+      groups.add(placeOfProject(project), sessionNode(session, clock, log));
+    }
+  }
+  const outsideProjects = Object.values(workspace.terminals)
+    .filter((session) => !Object.hasOwn(workspace.projects, session.projectId))
+    .sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
+  for (const session of outsideProjects) {
+    groups.add(placeOfSession(session, workspace), sessionNode(session, clock, log));
   }
   return groups.nodes(TEXTS.sessionsInPlace);
 }

@@ -86,6 +86,30 @@ describe('Sessões', () => {
     expect(warnings).toHaveLength(2);
   });
 
+  it('puts sessions outside the projects under their folder, the latest first', () => {
+    const workspace = workspaceWith({
+      terminals: [
+        terminal({
+          id: 'a',
+          projectId: 'none',
+          directory: '/tmp/rascunho',
+          title: 'Antes',
+          lastActivityAt: '2026-11-27T10:00:00.000Z',
+        }),
+        terminal({
+          id: 'b',
+          projectId: 'none',
+          directory: '/tmp/rascunho',
+          title: 'Depois',
+          lastActivityAt: '2026-11-27T11:00:00.000Z',
+        }),
+      ],
+    });
+    const [folder] = sessionsNodes(workspace, CLOCK, silentLog);
+    expect(folder).toMatchObject({ id: 'folder:/tmp/rascunho', label: 'rascunho', icon: 'folder' });
+    expect(folder?.children.map((node) => node.label)).toEqual(['Depois', 'Antes']);
+  });
+
   it('is empty without sessions', () => {
     expect(sessionsNodes(workspaceWith({}), CLOCK, silentLog)).toEqual([]);
   });
