@@ -102,7 +102,7 @@ export async function orderAccounts(accountIds: string[], target: ServiceTarget)
   await call(target, 'POST', '/accounts/order', { accountIds });
 }
 
-export async function checkAccount(accountId: string, target: ServiceTarget): Promise<void> {
+async function checkAccount(accountId: string, target: ServiceTarget): Promise<void> {
   await call(target, 'POST', `/accounts/${accountId}/check`);
 }
 

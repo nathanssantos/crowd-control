@@ -179,6 +179,9 @@ test('crossing the threshold while it works waits for the turn, then reopens in 
       .getByRole('treeitem', { name: /troca para Conta desta máquina no fim do turno\.$/ }),
   ).toBeVisible();
   expect(stopsOf(before.pid ?? 0)).toEqual([]);
+  await expect(
+    window().getByRole('textbox', { name: /^Terminal 1 environment is stale/ }),
+  ).toHaveCount(1);
   await saveShot(window(), 'accounts-waits-for-the-turn');
 
   await simulate(before, 'finish');
@@ -248,6 +251,11 @@ test('a session outside VS Code is never touched and gets the command, once', as
   });
   await expect(notice).toBeVisible();
   await expect(notice.getByRole('button', { name: 'Copiar comando' })).toBeVisible();
+  await expect(
+    window()
+      .getByRole('tree', { name: 'Sessões' })
+      .getByRole('treeitem', { name: 'caixa. 2 sessões.' }),
+  ).toBeVisible();
   await saveShot(window(), 'accounts-outside');
   await simulate(outside, 'work');
   await expect
