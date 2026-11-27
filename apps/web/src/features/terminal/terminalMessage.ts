@@ -1,0 +1,18 @@
+export const OPEN_TERMINAL_MESSAGE_TYPE = 'crowd-control:open-terminal';
+
+export interface OpenTerminalMessage {
+  type: typeof OPEN_TERMINAL_MESSAGE_TYPE;
+  terminalId: string;
+}
+
+export function openTerminalMessage(terminalId: string): OpenTerminalMessage {
+  return { type: OPEN_TERMINAL_MESSAGE_TYPE, terminalId };
+}
+
+export function embeddingWindow(page: Window): Window | null {
+  return page.parent === page ? null : page.parent;
+}
+
+export function askToOpenTerminal(embedder: Window, terminalId: string): void {
+  embedder.postMessage(openTerminalMessage(terminalId), '*');
+}

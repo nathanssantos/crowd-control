@@ -9,8 +9,7 @@
     "**/release/**",
     "**/stage/**",
     "**/*.test.ts",
-    "**/*.test.tsx",
-    "**/demo/**"
+    "**/*.test.tsx"
   ],
   "ignorePattern": ["(?m)^import\\s[^;]*;"],
   "reporters": ["console"],

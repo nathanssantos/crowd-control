@@ -38,7 +38,6 @@ export function renderWithPanel(
         <MemoryRouter initialEntries={[{ pathname: path, state: locationState }]}>
           <Routes>
             <Route path={routePattern} element={ui} />
-            <Route path="/sessions/:sessionId" element={<p>session page of the test router</p>} />
           </Routes>
         </MemoryRouter>
       </PanelContext>

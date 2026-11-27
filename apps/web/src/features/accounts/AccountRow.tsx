@@ -1,5 +1,5 @@
-import type { ProjectView, UsageLimit } from '@crowd-control/core';
-import { type Account, DEFAULT_ACCOUNT_ID } from '@crowd-control/protocol';
+import type { UsageLimit } from '@crowd-control/core';
+import { type Account, DEFAULT_ACCOUNT_ID, type Project } from '@crowd-control/protocol';
 import {
   Button,
   Checkbox,
@@ -26,7 +26,6 @@ import {
   availabilityWord,
   identityLine,
   limitSentence,
-  saysSomething,
 } from './accountWords.ts';
 import type { AccountChanges } from './useAccountChanges.ts';
 
@@ -57,7 +56,7 @@ export interface AccountRowProps {
   limits: UsageLimit[];
   now: number;
   sessionThreshold: number;
-  projects: ProjectView[];
+  projects: Project[];
   changes: AccountChanges;
   actions: AccountRowActions;
 }
@@ -100,7 +99,7 @@ export function AccountRow({
             />
           </span>
           <span className="text-xs wrap-break-word text-ink-muted">{identityLine(account)}</span>
-          {limits.filter(saysSomething).map((limit) => (
+          {limits.map((limit) => (
             <span key={limit.limitType} className="text-xs text-ink-muted tabular-nums">
               {limitSentence(limit)}
             </span>

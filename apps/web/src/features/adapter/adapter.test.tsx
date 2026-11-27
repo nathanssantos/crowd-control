@@ -6,7 +6,7 @@ import type { ApiClient } from '../../api/client.ts';
 import { ApiError } from '../../api/errors.ts';
 import { createPanelStore } from '../../store/panelStore.ts';
 import { fakeClient } from '../../testing/fakeClient.ts';
-import { envelopes, shopStarted } from '../../testing/fixtures.ts';
+import { envelopes, shopRegistered } from '../../testing/fixtures.ts';
 import { renderWithPanel } from '../../testing/renderWithPanel.tsx';
 import { AdapterSection } from '../setup/AdapterSection.tsx';
 import { AdapterPage } from './AdapterPage.tsx';
@@ -50,7 +50,7 @@ function adapter(overrides: Partial<AdapterResponse> = {}): AdapterResponse {
 
 function renderPage(overrides: Partial<ApiClient>) {
   const store = createPanelStore();
-  for (const event of envelopes(shopStarted)) store.getState().applyEvent(event);
+  for (const event of envelopes(shopRegistered)) store.getState().applyEvent(event);
   renderWithPanel(<AdapterPage />, {
     client: fakeClient(overrides),
     store,

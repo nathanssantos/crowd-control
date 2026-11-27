@@ -50,7 +50,7 @@ if (!process.env.CROWD_CONTROL_E2E_PREPARED) {
   mkdirSync(join(projectClaude, 'loops'), { recursive: true });
   mkdirSync(E2E_PERSONAL_SKILLS, { recursive: true });
   writeFileSync(join(projectClaude, 'skills', 'deliver', 'SKILL.md'), DELIVER_SKILL);
-  for (const skill of ['workflow-loop', 'queue', 'setup-project', 'log-time']) {
+  for (const skill of ['workflow-loop', 'queue', 'setup-project']) {
     cpSync(join(DAEMON_FIXTURES, skill), join(projectClaude, 'skills', skill), { recursive: true });
   }
   const fixtureAdapter = JSON.parse(
@@ -60,7 +60,6 @@ if (!process.env.CROWD_CONTROL_E2E_PREPARED) {
     join(projectClaude, 'projeto.json'),
     JSON.stringify({ ...fixtureAdapter, ...E2E_ADAPTER }),
   );
-  cpSync(join(DAEMON_FIXTURES, 'deliveries.json'), join(projectClaude, 'deliveries.json'));
   writeFileSync(
     join(E2E_PROJECTS, E2E_PROJECT_NAME, '.env.fixture'),
     'BOARD_TOKEN=fixture-board-token\n',
@@ -125,7 +124,6 @@ export default defineConfig({
         ? { CROWD_CONTROL_WEB_DIST: process.env.CROWD_CONTROL_E2E_WEB_DIST }
         : {}),
       CROWD_CONTROL_BROWSE_ROOT: E2E_PROJECTS,
-      CROWD_CONTROL_TERMINAL_SHELL: '/bin/sh',
       PATH: [E2E_PROGRAMS, process.env.PATH ?? ''].join(delimiter),
     },
   },

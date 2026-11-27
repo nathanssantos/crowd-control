@@ -33,7 +33,7 @@ export function FolderBrowser({ listing, openFolder }: FolderListing) {
   return (
     <>
       {folder === undefined ? null : (
-        <div data-tour="project-browser" className="flex flex-col gap-4">
+        <div className="flex flex-col gap-4">
           <nav aria-label={messages.addProject.breadcrumb}>
             <ol className="flex flex-wrap items-center gap-0.5">
               <li>

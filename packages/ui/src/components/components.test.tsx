@@ -6,15 +6,12 @@ import { cx } from '../cx.ts';
 import { CLAMPED_TEXT_ATTRIBUTE } from '../focusRing.ts';
 import { Banner } from './Banner.tsx';
 import { Button } from './Button.tsx';
-import { Card, CardTitle } from './Card.tsx';
 import { Checkbox } from './Checkbox.tsx';
-import { Coachmark } from './Coachmark.tsx';
 import { Collapsible } from './Collapsible.tsx';
 import { Dialog } from './Dialog.tsx';
 import { EmptyState } from './EmptyState.tsx';
 import { IconButton } from './IconButton.tsx';
 import { Menu, MenuItem, MenuSeparator } from './Menu.tsx';
-import { Popover } from './Popover.tsx';
 import { PulseDot } from './PulseDot.tsx';
 import { RadioGroup, RadioOption } from './RadioGroup.tsx';
 import { ScrollArea } from './ScrollArea.tsx';
@@ -107,32 +104,6 @@ describe('state chip', () => {
   it('in compact form keeps the label for who cannot see the icon', () => {
     render(<StateChip tone="success" icon={<svg />} label="Done" compact />);
     expect(screen.getByText('Done')).toBeInTheDocument();
-  });
-});
-
-describe('card', () => {
-  it('rendered as its child keeps the semantics of that element', () => {
-    render(
-      <Card asChild>
-        <article aria-label="Request">
-          <CardTitle asChild>
-            <h2>Title</h2>
-          </CardTitle>
-        </article>
-      </Card>,
-    );
-    expect(
-      within(screen.getByRole('article', { name: 'Request' })).getByRole('heading', { level: 2 }),
-    ).toHaveTextContent('Title');
-  });
-
-  it('by default titles with a level three heading', () => {
-    render(
-      <Card>
-        <CardTitle>Title</CardTitle>
-      </Card>,
-    );
-    expect(screen.getByRole('heading', { level: 3, name: 'Title' })).toBeInTheDocument();
   });
 });
 
@@ -649,138 +620,6 @@ describe('menu', () => {
   });
 });
 
-describe('coachmark', () => {
-  const viewport = { width: 1280, height: 800 };
-
-  function renderCoachmark(extra: Partial<Parameters<typeof Coachmark>[0]> = {}) {
-    const onEscape = vi.fn<() => void>();
-    const onTabOut = vi.fn<() => void>();
-    render(
-      <>
-        <button type="button">Outside</button>
-        <Coachmark
-          target={{ top: 100, left: 200, width: 120, height: 40 }}
-          viewport={viewport}
-          sheet={false}
-          title="Open the request"
-          progress="Step 1 of 3"
-          takeFocus={() => true}
-          onEscape={onEscape}
-          onTabOut={onTabOut}
-          actions={
-            <>
-              <button type="button">Leave</button>
-              <button type="button">Next</button>
-            </>
-          }
-          {...extra}
-        >
-          <p>Click the button.</p>
-        </Coachmark>
-      </>,
-    );
-    return { onEscape, onTabOut, user: userEvent.setup({ pointerEventsCheck: 0 }) };
-  }
-
-  it('is a dialog named by the step, described by its text, with the progress', () => {
-    renderCoachmark();
-    const step = screen.getByRole('dialog', { name: 'Open the request' });
-    expect(step).toHaveAccessibleDescription('Click the button.');
-    expect(step).toHaveTextContent('Step 1 of 3');
-  });
-
-  it('takes the focus when the step opens, unless it is told not to', () => {
-    renderCoachmark();
-    expect(screen.getByRole('dialog')).toHaveFocus();
-  });
-
-  it('leaves the focus where it is when the target already holds it', () => {
-    renderCoachmark({ takeFocus: () => false });
-    expect(screen.getByRole('dialog')).not.toHaveFocus();
-  });
-
-  it('cuts a hole around the target, with a margin, and dims the four sides', () => {
-    renderCoachmark();
-    const cutout = document.querySelector<HTMLElement>('[data-guide-cutout]');
-    expect(cutout?.style).toMatchObject({
-      top: '94px',
-      left: '194px',
-      width: '132px',
-      height: '52px',
-    });
-    expect(document.querySelectorAll('div[data-guide-layer].fixed')).toHaveLength(4);
-  });
-
-  it('without a target it dims everything and cuts no hole', () => {
-    renderCoachmark({ target: null });
-    expect(document.querySelector('[data-guide-cutout]')).toBeNull();
-    expect(document.querySelectorAll('div[data-guide-layer].fixed')).toHaveLength(1);
-  });
-
-  it('Escape asks to leave', async () => {
-    const { onEscape, user } = renderCoachmark();
-    await user.keyboard('{Escape}');
-    expect(onEscape).toHaveBeenCalledTimes(1);
-  });
-
-  it('Tab past the last button hands the focus to the target', async () => {
-    const { onTabOut, user } = renderCoachmark();
-    screen.getByRole('button', { name: 'Next' }).focus();
-    await user.tab();
-    expect(onTabOut).toHaveBeenCalledTimes(1);
-  });
-
-  it('Tab between its buttons stays inside', async () => {
-    const { onTabOut, user } = renderCoachmark();
-    screen.getByRole('button', { name: 'Leave' }).focus();
-    await user.tab();
-    expect(screen.getByRole('button', { name: 'Next' })).toHaveFocus();
-    expect(onTabOut).not.toHaveBeenCalled();
-  });
-
-  it('with no target Tab wraps around its own buttons', async () => {
-    const { user } = renderCoachmark({ target: null, onTabOut: null });
-    screen.getByRole('button', { name: 'Next' }).focus();
-    await user.tab();
-    expect(screen.getByRole('button', { name: 'Leave' })).toHaveFocus();
-    await user.tab({ shift: true });
-    expect(screen.getByRole('button', { name: 'Next' })).toHaveFocus();
-  });
-
-  it('as a sheet it still shows the step', () => {
-    renderCoachmark({ sheet: true });
-    expect(screen.getByRole('dialog', { name: 'Open the request' })).toBeInTheDocument();
-  });
-
-  it('a dialog that opens with the guide neither hides it nor closes when it is clicked', async () => {
-    const onOpenChange = vi.fn<(open: boolean) => void>();
-    render(
-      <>
-        <Dialog open onOpenChange={onOpenChange} title="New request" closeLabel="Close">
-          <input aria-label="Request text" />
-        </Dialog>
-        <Coachmark
-          target={null}
-          viewport={viewport}
-          sheet={false}
-          title="Write"
-          progress="Step 2 of 3"
-          takeFocus={() => false}
-          onEscape={vi.fn<() => void>()}
-          onTabOut={null}
-          actions={<button type="button">Next</button>}
-        >
-          <p>Write it.</p>
-        </Coachmark>
-      </>,
-    );
-    await userEvent
-      .setup({ pointerEventsCheck: 0 })
-      .click(screen.getByRole('button', { name: 'Next' }));
-    expect(onOpenChange).not.toHaveBeenCalled();
-  });
-});
-
 describe('small pieces', () => {
   it('a plain state chip keeps the icon and the words, without a surface of its own', () => {
     render(<StateChip tone="accent" icon={<span data-testid="icon" />} label="Working" plain />);
@@ -812,76 +651,6 @@ describe('small pieces', () => {
     );
     const select = screen.getByRole('combobox', { name: 'Permission mode' });
     expect(select).toHaveTextContent('Mode · Ask first');
-  });
-
-  it('a tab can carry a target for the guides', () => {
-    render(
-      <Tabs value="steps" onValueChange={vi.fn()}>
-        <TabList label="Panel">
-          <Tab value="steps" tourTarget="tab-steps">
-            Steps
-          </Tab>
-        </TabList>
-        <TabPanel value="steps">content</TabPanel>
-      </Tabs>,
-    );
-    expect(screen.getByRole('tab', { name: 'Steps' })).toHaveAttribute('data-tour', 'tab-steps');
-  });
-});
-
-describe('popover', () => {
-  function renderPopover(onOpenChange = vi.fn<(open: boolean) => void>()) {
-    render(
-      <Popover
-        title="Settings"
-        onOpenChange={onOpenChange}
-        trigger={<Button>Open settings</Button>}
-      >
-        <Button>Inside</Button>
-      </Popover>,
-    );
-    return { onOpenChange, user: userEvent.setup() };
-  }
-
-  it('opens from its trigger as a dialog named by its title, and tells who listens', async () => {
-    const { onOpenChange, user } = renderPopover();
-    expect(screen.queryByRole('dialog')).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Open settings' }));
-    const popover = screen.getByRole('dialog', { name: 'Settings' });
-    expect(within(popover).getByRole('heading', { name: 'Settings' })).toBeInTheDocument();
-    expect(within(popover).getByRole('button', { name: 'Inside' })).toBeInTheDocument();
-    expect(onOpenChange).toHaveBeenLastCalledWith(true);
-  });
-
-  it('Escape closes it and gives the focus back to the trigger', async () => {
-    const { onOpenChange, user } = renderPopover();
-    await user.click(screen.getByRole('button', { name: 'Open settings' }));
-    await user.keyboard('{Escape}');
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(onOpenChange).toHaveBeenLastCalledWith(false);
-    expect(screen.getByRole('button', { name: 'Open settings' })).toHaveFocus();
-  });
-
-  it('a controlled popover follows who controls it', () => {
-    function Controlled({ open }: { open: boolean }) {
-      return (
-        <Popover title="Settings" open={open} trigger={<Button>Open settings</Button>}>
-          content
-        </Popover>
-      );
-    }
-    const { rerender } = render(<Controlled open />);
-    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeInTheDocument();
-    rerender(<Controlled open={false} />);
-    expect(screen.queryByRole('dialog')).toBeNull();
-  });
-
-  it('a click on the guide layer does not close it', async () => {
-    const { user } = renderPopover();
-    render(<div data-guide-layer="">guide</div>);
-    await user.click(screen.getByRole('button', { name: 'Open settings' }));
-    await user.click(screen.getByText('guide'));
-    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeInTheDocument();
   });
 });
 

@@ -20,10 +20,6 @@ export function useApiClient(): ApiClient {
   return usePanelServices().client;
 }
 
-export function usePanelStoreApi(): PanelStore {
-  return usePanelServices().store;
-}
-
 export function usePanelStore<T>(selector: (state: PanelState) => T): T {
   return useStore(usePanelServices().store, selector);
 }

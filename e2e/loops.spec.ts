@@ -1,13 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { signInWithProject } from './support.ts';
+import { openProjectScreen, signInWithProject } from './support.ts';
 
 const LOOP_NAME = 'Supplier form';
 const LOOP_LINK = /epic-9.*Supplier form/;
 
 test('the loops of a project are listed and one opens as a flow', async ({ page }) => {
   await signInWithProject(page);
-  await page.getByRole('button', { name: 'Opções de Loja' }).click();
-  await page.getByRole('menuitem', { name: 'Loops' }).click();
+  await openProjectScreen(page, 'Loops');
 
   await expect(page.getByRole('heading', { level: 1, name: 'Loops de Loja' })).toBeVisible();
   const loop = page.getByRole('link', { name: LOOP_LINK });
@@ -33,8 +32,7 @@ test('the loops of a project are listed and one opens as a flow', async ({ page 
 
 test('the same loop reads as a list, with what each item waits for', async ({ page }) => {
   await signInWithProject(page);
-  await page.getByRole('button', { name: 'Opções de Loja' }).click();
-  await page.getByRole('menuitem', { name: 'Loops' }).click();
+  await openProjectScreen(page, 'Loops');
   await page.getByRole('link', { name: LOOP_LINK }).click();
 
   await page.getByRole('radio', { name: 'Lista' }).click();
@@ -50,10 +48,9 @@ test('the same loop reads as a list, with what each item waits for', async ({ pa
   );
 });
 
-test('an item and then the whole loop are given as done from the panel', async ({ page }) => {
+test('an item and then the whole loop are given as done from the screen', async ({ page }) => {
   await signInWithProject(page);
-  await page.getByRole('button', { name: 'Opções de Loja' }).click();
-  await page.getByRole('menuitem', { name: 'Loops' }).click();
+  await openProjectScreen(page, 'Loops');
   await page.getByRole('link', { name: /to-close.*Loop to close/ }).click();
 
   await page.getByRole('button', { name: '2 · Second step, pode começar' }).click();
@@ -75,12 +72,11 @@ test('an item and then the whole loop are given as done from the panel', async (
   );
 });
 
-test('a stopped loop is given another mode, paused with a question and resumed from the panel', async ({
+test('a stopped loop is given another mode, paused with a question and resumed from the screen', async ({
   page,
 }) => {
   await signInWithProject(page);
-  await page.getByRole('button', { name: 'Opções de Loja' }).click();
-  await page.getByRole('menuitem', { name: 'Loops' }).click();
+  await openProjectScreen(page, 'Loops');
   await page.getByRole('link', { name: /to-steer.*Loop to steer/ }).click();
 
   await page.getByRole('button', { name: 'Modo · equilibrado' }).click();
@@ -97,11 +93,8 @@ test('a stopped loop is given another mode, paused with a question and resumed f
   );
 
   await page.getByRole('button', { name: 'Retomar o loop' }).click();
-  await page.getByRole('button', { name: 'Retomar e pedir ao agente' }).click();
-  const request = page.getByRole('dialog', { name: 'Novo pedido' });
-  await expect(request.getByLabel('Pedido', { exact: true })).toHaveValue(
-    '/workflow-loop resume o loop to-steer',
-  );
-  await request.getByRole('button', { name: 'Fechar' }).click();
+  const resuming = page.getByRole('dialog', { name: 'Retomar o loop' });
+  await expect(resuming.getByRole('button', { name: 'Retomar e pedir ao agente' })).toHaveCount(0);
+  await resuming.getByRole('button', { name: 'Só retomar' }).click();
   await expect(page.getByRole('button', { name: 'Retomar o loop' })).toBeHidden();
 });

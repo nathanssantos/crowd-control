@@ -58,16 +58,7 @@
 
   --spacing-sidebar: 16rem;
   --spacing-panel: 21rem;
-  --spacing-thumbnail: 4.5rem;
-  --spacing-detail: 14rem;
-  --spacing-pinned: 40dvh;
-  --spacing-pinned-phone: 55dvh;
-  --spacing-coachmark: 22rem;
   --spacing-graph: 60dvh;
-  --spacing-pinned-question: calc((100dvh - 3.5rem) * 0.7);
-  --spacing-board-column: 17rem;
-  --spacing-board-column-empty: 10rem;
-  --spacing-terminal: 24rem;
 
   --breakpoint-sm: 40rem;
   --breakpoint-md: 48rem;
@@ -80,7 +71,6 @@
   --animate-expand: expand 180ms ease-out;
   --animate-collapse: collapse 160ms ease-out;
   --animate-calm-ping: calm-ping 1.8s ease-out infinite;
-  --animate-shimmer: shimmer 2s linear infinite;
 
   @keyframes fade-in {
     from {
@@ -124,15 +114,6 @@
     }
   }
 
-  @keyframes shimmer {
-    from {
-      background-position: 200% 0;
-    }
-    to {
-      background-position: 0% 0;
-    }
-  }
-
   @keyframes calm-ping {
     0% {
       transform: scale(1);
@@ -143,23 +124,6 @@
       transform: scale(2.4);
       opacity: 0;
     }
-  }
-}
-
-@utility text-shimmer {
-  @media (prefers-reduced-motion: no-preference) {
-    background-image: linear-gradient(
-      100deg in oklch,
-      var(--color-ink-muted) 0% 30%,
-      oklch(from var(--color-accent-ink) l c calc(h - 60)) 42%,
-      var(--color-accent-ink) 50%,
-      oklch(from var(--color-accent-ink) l c calc(h + 60)) 58%,
-      var(--color-ink-muted) 70% 100%
-    );
-    background-size: 200% 100%;
-    background-clip: text;
-    color: transparent;
-    animation: var(--animate-shimmer);
   }
 }
 

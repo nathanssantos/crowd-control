@@ -11,7 +11,7 @@ import {
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { messages } from '../../messages.ts';
-import { MACHINE_PATH } from './setupPath.ts';
+import { MACHINE_PATH } from '../../screenPaths.ts';
 import { connectionSentence } from './connectionWords.ts';
 
 const words = messages.connections;

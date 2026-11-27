@@ -22,10 +22,9 @@ import {
   WarningIcon,
 } from '@crowd-control/ui';
 import { useQuery } from '@tanstack/react-query';
-import { type ReactNode, use, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { FailureNotice } from '../../components/FailureNotice.tsx';
-import { signalGuide } from '../../guides/signals.ts';
 import { isNotFound, retryOnlyWhenTheServiceDidNotAnswer } from '../../lib/apiFailure.ts';
 import { formatRelativeTime } from '../../lib/format.ts';
 import { isExternalHref } from '../../lib/links.ts';
@@ -37,7 +36,6 @@ import { FLOW_WORDS } from '../flow/flowWords.ts';
 import { FlowView } from '../flow/FlowView.tsx';
 import { PresentationChoice } from '../flow/PresentationChoice.tsx';
 import { useFlowPresentation } from '../flow/useFlowPresentation.ts';
-import { ShellActionsContext } from '../shell/shellActions.ts';
 import { ConcludeLoopDialog } from './ConcludeLoopDialog.tsx';
 import { LoopModeMenu } from './LoopModeMenu.tsx';
 import {
@@ -254,7 +252,6 @@ interface LoopBodyProps {
 }
 
 function LoopBody({ projectId, ledger, now }: LoopBodyProps) {
-  const shell = use(ShellActionsContext);
   const actions = useLoopActions(projectId, ledger.scope);
   const flow = useMemo(() => loopFlow(ledger), [ledger]);
   const inOrder = useMemo(() => inReadingOrder(flow.nodes, layoutFlow(flow)), [flow]);
@@ -307,20 +304,6 @@ function LoopBody({ projectId, ledger, now }: LoopBodyProps) {
             </Tooltip>
           </div>
           <span className="flex flex-wrap items-center gap-2">
-            {done || shell === null ? null : (
-              <Button
-                size="sm"
-                onClick={() => {
-                  shell.openRequestDialog({
-                    projectId,
-                    text: messages.loops.driveRequest(ledger.scope),
-                    inNewSession: true,
-                  });
-                }}
-              >
-                {messages.loops.drive}
-              </Button>
-            )}
             {paused ? (
               <Button
                 size="sm"
@@ -450,7 +433,6 @@ function LoopBody({ projectId, ledger, now }: LoopBodyProps) {
           ) : null}
         </div>
         <div
-          data-tour="loop-flow"
           className={
             view.presentation === 'graph'
               ? 'flex min-h-graph flex-1 flex-col overflow-hidden rounded-lg border border-line bg-canvas'
@@ -526,10 +508,6 @@ function LoopOfProject({ projectId, scope }: { projectId: string; scope: string 
   });
   const now = useNow() ?? loop.dataUpdatedAt;
   useDocumentTitle(loop.data?.title ?? scope);
-
-  useEffect(() => {
-    signalGuide('loop-opened');
-  }, []);
 
   return (
     <div className="relative h-full overflow-y-auto">

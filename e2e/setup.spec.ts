@@ -2,15 +2,19 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { E2E_HOME, E2E_PROJECT_NAME, E2E_PROJECTS, E2E_SERVICE_LOG } from '../playwright.config.ts';
-import { signInWithProject } from './support.ts';
+import {
+  removeFakeAnswers,
+  openInsideAnEditor,
+  openProjectScreen,
+  signInWithProject,
+} from './support.ts';
 
 const SECRET = 'e2e-typed-secret-90be17';
 const KEY_FILE = join(E2E_PROJECTS, E2E_PROJECT_NAME, '.env.local');
 
 async function openSetup(page: Page): Promise<void> {
   await signInWithProject(page);
-  await page.getByRole('button', { name: 'Opções de Loja' }).click();
-  await page.getByRole('menuitem', { name: 'Configuração' }).click();
+  await openProjectScreen(page, 'Configuração do projeto');
   await expect(page.getByRole('heading', { level: 1, name: 'Configuração de Loja' })).toBeVisible();
 }
 
@@ -31,9 +35,7 @@ function filesHolding(text: string, directory: string): string[] {
   return filesUnder(directory).filter((file) => readFileSync(file).includes(text));
 }
 
-test('the setup of a project says what is missing, step by step, and hands the rest to an agent', async ({
-  page,
-}) => {
+test('the setup of a project says what is missing, step by step', async ({ page }) => {
   await openSetup(page);
   await openStep(page, 'Ferramentas');
   const required = page.getByRole('region', { name: 'Falta para trabalhar' });
@@ -46,12 +48,68 @@ test('the setup of a project says what is missing, step by step, and hands the r
       .getByRole('listitem')
       .filter({ hasText: 'docker' }),
   ).toContainText('open Docker Desktop');
+  await expect(page.getByRole('button', { name: 'Resolver com o agente' })).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: /Terminal/ })).toHaveCount(0);
+});
 
-  await page.getByRole('button', { name: 'Resolver com o agente' }).click();
-  await expect(page).toHaveURL(/\/sessions\//);
-  await expect(
-    page.getByRole('region', { name: 'Conversa' }).getByText('/setup-project', { exact: true }),
-  ).toBeVisible();
+test('in a browser of its own, a fix shows where and what to run, copies it, and checks again', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openSetup(page);
+  await openStep(page, 'Ferramentas');
+  await page.getByRole('button', { name: 'Abrir no terminal: gh' }).click();
+  const yours = page.getByRole('region', { name: 'Rode o comando num terminal' });
+  await expect(yours).toContainText(join(E2E_PROJECTS, E2E_PROJECT_NAME));
+  await expect(yours.locator('pre')).toHaveText('gh auth login');
+  await yours.getByRole('button', { name: 'Copiar comando' }).click();
+  await expect(yours.getByText('Comando copiado.')).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('gh auth login');
+
+  const checkedAgain = page.waitForResponse(
+    (response) => response.url().endsWith('/setup-check') && response.ok(),
+  );
+  await yours.getByRole('button', { name: 'Conferir' }).click();
+  await checkedAgain;
+  await yours.getByRole('button', { name: 'Fechar' }).click();
+  await expect(yours).toBeHidden();
+});
+
+test('inside the editor, a fix posts only the id of the opening to the window around it', async ({
+  page,
+}) => {
+  await signInWithProject(page);
+  const workspace = (await (await page.request.get('/api/workspace')).json()) as {
+    projects: Record<string, { name: string }>;
+  };
+  const [projectId] = Object.entries(workspace.projects).find(
+    ([, project]) => project.name === 'Loja',
+  ) ?? [''];
+  const editor = await openInsideAnEditor(page, `/projects/${projectId}/setup`);
+  try {
+    const tools = editor.screen
+      .getByRole('region', { name: 'Ferramentas', exact: true })
+      .getByRole('button', { name: /^Ferramentas/ });
+    await expect(tools).not.toContainText('Não conferido');
+    if ((await tools.getAttribute('aria-expanded')) !== 'true') await tools.click();
+    await editor.screen.getByRole('button', { name: 'Abrir no terminal: gh' }).click();
+    const sent = editor.screen.getByRole('region', { name: 'Terminal aberto no VS Code' });
+    await expect(sent).toBeVisible();
+    await expect(sent).not.toContainText('gh auth login');
+    const messages = await editor.messages();
+    expect(messages).toEqual([
+      { type: 'crowd-control:open-terminal', terminalId: expect.any(String) },
+    ]);
+    const [{ terminalId }] = messages as [{ terminalId: string }];
+    const fetched = (await (await page.request.get(`/api/terminals/${terminalId}`)).json()) as {
+      command: string;
+    };
+    expect(fetched.command).toBe('gh auth login');
+    expect(JSON.stringify(messages)).not.toContain('gh auth login');
+  } finally {
+    await removeFakeAnswers(page);
+  }
 });
 
 test('a key typed on the screen reaches only the key file of the project', async ({ page }) => {
@@ -83,9 +141,7 @@ test('a key typed on the screen reaches only the key file of the project', async
     ]),
   );
   expect(kept).not.toContain(SECRET);
-  for (const path of ['/api/workspace', '/api/terminals']) {
-    expect(await (await page.request.get(path)).text()).not.toContain(SECRET);
-  }
+  expect(await (await page.request.get('/api/workspace')).text()).not.toContain(SECRET);
 });
 
 test('the connections say what each source answered and lead to the missing key', async ({

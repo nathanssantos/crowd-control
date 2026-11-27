@@ -1,35 +1,23 @@
-import {
-  CommandIcon,
-  ConnectorIcon,
-  PulseDot,
-  StepsIcon,
-  Tab,
-  TabList,
-  TabPanel,
-  Tabs,
-} from '@crowd-control/ui';
+import { ConnectorIcon, StepsIcon, Tab, TabList, TabPanel, Tabs } from '@crowd-control/ui';
 import type { ReactNode } from 'react';
 import { messages } from '../../messages.ts';
-import { TerminalPanel } from './terminal/TerminalPanel.tsx';
-import type { TerminalDesk } from './terminal/useTerminalDesk.ts';
 
 const words = messages.setup;
 
-export type SetupTab = 'steps' | 'connections' | 'terminal';
+export type SetupTab = 'steps' | 'connections';
 
 export interface SetupTabsProps {
   tab: SetupTab;
   onTabChange: (tab: SetupTab) => void;
   header: ReactNode;
   steps: ReactNode;
-  connections?: ReactNode;
-  desk: TerminalDesk;
+  connections: ReactNode;
 }
 
-const TABS: readonly SetupTab[] = ['steps', 'connections', 'terminal'];
+const TABS: readonly SetupTab[] = ['steps', 'connections'];
 const COLUMN = 'mx-auto flex w-full max-w-3xl flex-col gap-5';
 
-export function SetupTabs({ tab, onTabChange, header, steps, connections, desk }: SetupTabsProps) {
+export function SetupTabs({ tab, onTabChange, header, steps, connections }: SetupTabsProps) {
   return (
     <Tabs
       className="h-full"
@@ -47,16 +35,9 @@ export function SetupTabs({ tab, onTabChange, header, steps, connections, desk }
               <StepsIcon />
               {words.stepsTab}
             </Tab>
-            {connections === undefined ? null : (
-              <Tab value="connections">
-                <ConnectorIcon />
-                {words.connectionsTab}
-              </Tab>
-            )}
-            <Tab value="terminal">
-              <CommandIcon />
-              {words.terminalTab}
-              {desk.busy ? <PulseDot className="text-accent-ink" /> : null}
+            <Tab value="connections">
+              <ConnectorIcon />
+              {words.connectionsTab}
             </Tab>
           </TabList>
         </div>
@@ -64,16 +45,20 @@ export function SetupTabs({ tab, onTabChange, header, steps, connections, desk }
       <TabPanel value="steps">
         <div className={COLUMN}>{steps}</div>
       </TabPanel>
-      {connections === undefined ? null : (
-        <TabPanel value="connections">
-          <div className={COLUMN}>{connections}</div>
-        </TabPanel>
-      )}
-      <TabPanel value="terminal" keepMounted>
-        <div className={COLUMN}>
-          <TerminalPanel desk={desk} />
-        </div>
+      <TabPanel value="connections">
+        <div className={COLUMN}>{connections}</div>
       </TabPanel>
     </Tabs>
+  );
+}
+
+export function SetupColumn({ header, steps }: { header: ReactNode; steps: ReactNode }) {
+  return (
+    <div className="h-full overflow-y-auto px-4 py-6">
+      <div className={COLUMN}>
+        {header}
+        {steps}
+      </div>
+    </div>
   );
 }

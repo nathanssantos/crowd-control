@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { EmptyState } from './components/EmptyState.tsx';
 import { IconButton } from './components/IconButton.tsx';
 import { Tab, TabList, Tabs } from './components/Tabs.tsx';
-import { AlertsOnIcon, HomeIcon, IconScope, StepsIcon } from './icons.ts';
+import { FolderIcon, IconScope, RefreshIcon, StepsIcon } from './icons.ts';
 
 function drawing(icon: ReactNode): {
   markup: string;
@@ -28,12 +28,12 @@ function drawingInside(node: ReactNode): string {
   return svg.innerHTML;
 }
 
-const regular = () => drawing(<HomeIcon />).markup;
-const filled = () => drawing(<HomeIcon active />).markup;
+const regular = () => drawing(<FolderIcon />).markup;
+const filled = () => drawing(<FolderIcon active />).markup;
 
 describe('icons of the panel', () => {
   it('an icon is decoration: it stays out of the reading of the screen', () => {
-    expect(drawing(<HomeIcon />).hidden).toBe('true');
+    expect(drawing(<FolderIcon />).hidden).toBe('true');
   });
 
   it.each([
@@ -43,11 +43,11 @@ describe('icons of the panel', () => {
     ['header', '20'],
     ['illustration', '36'],
   ] as const)('the %s size draws at %s px', (size, pixels) => {
-    expect(drawing(<HomeIcon size={size} />).pixels).toBe(pixels);
+    expect(drawing(<FolderIcon size={size} />).pixels).toBe(pixels);
   });
 
   it('without a size an icon is the one of dense rows', () => {
-    expect(drawing(<HomeIcon />).pixels).toBe('16');
+    expect(drawing(<FolderIcon />).pixels).toBe('16');
   });
 
   it('what is on or selected is drawn filled, which is another drawing', () => {
@@ -55,22 +55,22 @@ describe('icons of the panel', () => {
   });
 
   it('a small icon is drawn bolder so it does not thin out', () => {
-    const small = drawing(<HomeIcon size="small" />).markup;
+    const small = drawing(<FolderIcon size="small" />).markup;
     expect(small).not.toBe(regular());
     expect(small).not.toBe(filled());
   });
 
   it('an illustration is drawn in two tones, selected or not', () => {
-    const illustration = drawing(<HomeIcon size="illustration" />).markup;
+    const illustration = drawing(<FolderIcon size="illustration" />).markup;
     expect(illustration).toContain('opacity="0.2"');
-    expect(drawing(<HomeIcon size="illustration" active />).markup).toBe(illustration);
+    expect(drawing(<FolderIcon size="illustration" active />).markup).toBe(illustration);
   });
 
   it('a scope that is selected fills the icons inside it', () => {
     expect(
       drawingInside(
         <IconScope selected>
-          <HomeIcon />
+          <FolderIcon />
         </IconScope>,
       ),
     ).toBe(filled());
@@ -79,8 +79,8 @@ describe('icons of the panel', () => {
   it('a scope gives its size to the icons that name none', () => {
     const { container } = render(
       <IconScope size="header">
-        <HomeIcon />
-        <HomeIcon size="small" />
+        <FolderIcon />
+        <FolderIcon size="small" />
       </IconScope>,
     );
     const widths = [...container.querySelectorAll('svg')].map((svg) => svg.getAttribute('width'));
@@ -91,7 +91,7 @@ describe('icons of the panel', () => {
     expect(
       drawingInside(
         <IconScope selected>
-          <HomeIcon active={false} />
+          <FolderIcon active={false} />
         </IconScope>,
       ),
     ).toBe(regular());
@@ -100,16 +100,16 @@ describe('icons of the panel', () => {
   it('a pressed icon button fills its icon, and a released one does not', () => {
     const pressed = drawingInside(
       <IconButton label="Alerts" aria-pressed={true} tooltip={false}>
-        <AlertsOnIcon />
+        <RefreshIcon />
       </IconButton>,
     );
     const released = drawingInside(
       <IconButton label="Alerts" aria-pressed={false} tooltip={false}>
-        <AlertsOnIcon />
+        <RefreshIcon />
       </IconButton>,
     );
-    expect(pressed).toBe(drawing(<AlertsOnIcon active />).markup);
-    expect(released).toBe(drawing(<AlertsOnIcon />).markup);
+    expect(pressed).toBe(drawing(<RefreshIcon active />).markup);
+    expect(released).toBe(drawing(<RefreshIcon />).markup);
   });
 
   it('the icon of an empty state is an illustration without being told', () => {
@@ -126,7 +126,7 @@ describe('icons of the panel', () => {
             Steps
           </Tab>
           <Tab value="home">
-            <HomeIcon />
+            <FolderIcon />
             Home
           </Tab>
         </TabList>

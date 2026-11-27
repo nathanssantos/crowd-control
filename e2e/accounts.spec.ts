@@ -1,8 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_ORIGIN } from '../playwright.config.ts';
-import { sendRequest, signInWithProject } from './support.ts';
+import { signInWithProject } from './support.ts';
 
 const SCRIPTED_LOGIN_FILE = 'scripted-login';
 const ACCOUNT = 'Pessoal';
@@ -21,44 +20,42 @@ async function accountNamed(page: Page, label: string): Promise<AccountView> {
   return account;
 }
 
-test('a second account is added, signed in to, and takes over when the first reaches its limit', async ({
+test('a second account is added on its own screen, signed in to, moved up and removed', async ({
   page,
 }) => {
   await signInWithProject(page);
-  await page.getByRole('button', { name: 'Configurações' }).click();
-  await page.getByRole('button', { name: 'Contas do Claude' }).click();
-  const accounts = page.getByRole('dialog', { name: 'Contas do Claude' });
-  const order = accounts.getByRole('list', { name: 'Ordem de uso' });
+  await page.getByRole('link', { name: 'Contas do Claude' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Contas do Claude' })).toBeVisible();
+  await expect(page).toHaveURL(/\/accounts$/);
+  const order = page.getByRole('list', { name: 'Ordem de uso' });
   await expect(order.getByRole('listitem')).toHaveCount(1);
   await expect(order.getByRole('listitem').first()).toContainText('Conta desta máquina');
 
-  await accounts.getByLabel('Nome da conta').fill(ACCOUNT);
-  await accounts.getByRole('button', { name: 'Adicionar conta' }).click();
-  await expect(
-    accounts.getByRole('region', { name: `Como entrar na conta ${ACCOUNT}` }),
-  ).toContainText('CLAUDE_CONFIG_DIR=');
+  await page.getByLabel('Nome da conta').fill(ACCOUNT);
+  await page.getByRole('button', { name: 'Adicionar conta' }).click();
+  await expect(page.getByRole('region', { name: `Como entrar na conta ${ACCOUNT}` })).toContainText(
+    'CLAUDE_CONFIG_DIR=',
+  );
   const added = order.getByRole('listitem').filter({ hasText: ACCOUNT });
-  await accounts.getByRole('button', { name: `Conferir ${ACCOUNT}` }).click();
+  await page.getByRole('button', { name: `Conferir ${ACCOUNT}` }).click();
   await expect(added).toContainText('Ninguém entrou nesta conta ainda');
 
   const account = await accountNamed(page, ACCOUNT);
   writeFileSync(join(account.configDirectory ?? '', SCRIPTED_LOGIN_FILE), '');
-  await accounts.getByRole('button', { name: `Conferir ${ACCOUNT}` }).click();
+  await page.getByRole('button', { name: `Conferir ${ACCOUNT}` }).click();
   await expect(added).toContainText('max');
   await expect(added).toContainText('p•••@home.test');
-  await page.keyboard.press('Escape');
+  await expect(page.getByRole('region', { name: `Como entrar na conta ${ACCOUNT}` })).toBeHidden();
 
-  await sendRequest(page, 'Work until the limit', { parallel: true });
-  await expect(
-    page.getByText('Continuing on the other account. Nothing was left to do.'),
-  ).toBeVisible();
-  await expect(
-    page.getByText(new RegExp(`passou esta sessão para a conta ${ACCOUNT}`)),
-  ).toBeVisible();
-  await expect(page.getByText(/atingiu o limite da sessão/)).toBeVisible();
+  await page.getByRole('button', { name: `Subir ${ACCOUNT}` }).click();
+  await expect(order.getByRole('listitem').first()).toContainText(ACCOUNT);
+  await page.getByRole('button', { name: `Descer ${ACCOUNT}` }).click();
+  await expect(order.getByRole('listitem').first()).toContainText('Conta desta máquina');
 
-  const removed = await page.request.delete(`/api/accounts/${account.id}`, {
-    headers: { origin: E2E_ORIGIN },
-  });
-  expect(removed.status()).toBe(204);
+  await page.getByRole('button', { name: `Remover ${ACCOUNT}` }).click();
+  await page
+    .getByRole('dialog', { name: 'Remover a conta' })
+    .getByRole('button', { name: 'Remover', exact: true })
+    .click();
+  await expect(order.getByRole('listitem')).toHaveCount(1);
 });

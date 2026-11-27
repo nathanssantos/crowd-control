@@ -9,16 +9,6 @@ export const loopPage = lazyPage(() =>
   import('./features/loops/LoopPage.tsx').then((module) => () => createElement(module.LoopPage)),
 );
 
-export const workPage = lazyPage(() =>
-  import('./features/work/WorkPage.tsx').then((module) => () => createElement(module.WorkPage)),
-);
-
-export const workItemPage = lazyPage(() =>
-  import('./features/work/WorkItemPage.tsx').then(
-    (module) => () => createElement(module.WorkItemPage),
-  ),
-);
-
 export const adapterPage = lazyPage(() =>
   import('./features/adapter/AdapterPage.tsx').then(
     (module) => () => createElement(module.AdapterPage),
@@ -29,21 +19,9 @@ export const setupPage = lazyPage(() =>
   import('./features/setup/SetupPage.tsx').then((module) => () => createElement(module.SetupPage)),
 );
 
-export const terminalPage = lazyPage(() =>
-  import('./features/terminals/TerminalPage.tsx').then(
-    (module) => () => createElement(module.TerminalPage),
-  ),
-);
-
 export const observationPage = lazyPage(() =>
   import('./features/observation/ObservationPage.tsx').then(
     (module) => () => createElement(module.ObservationPage),
-  ),
-);
-
-export const worktreesPage = lazyPage(() =>
-  import('./features/worktrees/WorktreesPage.tsx').then(
-    (module) => () => createElement(module.WorktreesPage),
   ),
 );
 
@@ -53,8 +31,14 @@ export const machinePage = lazyPage(() =>
   ),
 );
 
-export const planningPage = lazyPage(() =>
-  import('./features/planning/PlanningPage.tsx').then(
-    (module) => () => createElement(module.PlanningPage),
+export const accountsPage = lazyPage(() =>
+  import('./features/accounts/AccountsPage.tsx').then(
+    (module) => () => createElement(module.AccountsPage),
+  ),
+);
+
+export const settingsPage = lazyPage(() =>
+  import('./features/settings/SettingsPage.tsx').then(
+    (module) => () => createElement(module.SettingsPage),
   ),
 );
