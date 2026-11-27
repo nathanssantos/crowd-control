@@ -5,7 +5,7 @@ fases. Cada fase termina com uma prova, e só fecha quando a prova passa.
 
 | Fase | Entrega | Situação |
 |---|---|---|
-| 1. Enxugar e pôr a casca de pé | O que saiu do escopo sai do código; a extensão abre num VS Code de verdade, com os meios de teste | Em andamento |
+| 1. Enxugar e pôr a casca de pé | O que saiu do escopo sai do código; a extensão abre num VS Code de verdade, com os meios de teste | Feita |
 | 2. O que é nativo | Barra de status, Precisa de você, Sessões e os avisos | A fazer |
 | 3. Contas no terminal | A conta em uso nos terminais novos e a troca que reabre a conversa | A fazer |
 | 4. Loops e setup | As telas embutidas, as pendências das fontes e os avisos dos loops | A fazer |

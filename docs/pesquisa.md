@@ -3,6 +3,10 @@
 Levantamento feito em 25/11/2026. Cada fato tem a fonte. O que não foi confirmado numa fonte primária está marcado
 como **não confirmado** e precisa de conferência antes de virar decisão.
 
+O levantamento é do tempo do painel que dirigia o Claude Code pela tela. Desde a
+[ADR-0029](decisions/adr-0029-extensao-do-vscode.md), nada aqui dirige o Claude Code. As seções 1 e 2 ficam como o
+registro do que levou à decisão anterior. Valem ainda: a autenticação e o plano, as APIs das fontes e a base técnica.
+
 ## 1. O que já existe para dirigir o Claude Code por uma tela
 
 | Ferramenta | Licença e base | Como fala com o Claude Code | Worktree por tarefa | Quadro de tarefas | Fontes de fora | Situação |
@@ -58,7 +62,8 @@ A decisão é construir a base própria e aproveitar as ideias.
 
 ## 2. Como dirigir o Claude Code por fora
 
-O detalhe está em `docs/motor-claude-code.md`. Os pontos que decidiram a arquitetura:
+O detalhe ficou no repositório `crowd-control-classic`, em `docs/motor-claude-code.md`. Os pontos que decidiram a
+arquitetura do painel antigo:
 
 - O pacote é `@anthropic-ai/claude-agent-sdk`, versão 0.3.332 em 25/11/2026.
 - Sem opção extra, a sessão pelo SDK lê a mesma configuração do CLI: projeto, usuário e local.
@@ -79,13 +84,13 @@ O detalhe está em `docs/motor-claude-code.md`. Os pontos que decidiram a arquit
   `claude -p`, com login de plano, seguem consumindo os limites da assinatura. Desde 07/10/2026, os planos Max, Ultra e
   Team incluem créditos mensais de API, usados com chave.
 
-Leitura para este projeto: usar o painel na própria máquina, com o próprio login, funciona hoje e consome o limite do
-plano da pessoa. A regra já esteve para mudar, então a decisão para o escritório fica registrada à parte
-(`docs/decisions/adr-0007-autenticacao-do-claude.md`).
+Leitura para este projeto: usar o Claude Code na própria máquina, com o próprio login, funciona hoje e consome o limite
+do plano da pessoa. O Crowd Control só lê a conta e o consumo. A regra já esteve para mudar, então a decisão para o
+escritório fica registrada à parte (`docs/decisions/adr-0007-autenticacao-do-claude.md`).
 
 ### Sinais de progresso
 
-O que o Claude Code emite e serve para desenhar o fluxo de um trabalho (`docs/fluxos.md`):
+O que o Claude Code emite e servia, no painel antigo, para desenhar o fluxo de uma sessão:
 
 | Sinal | O que a documentação diz |
 |---|---|

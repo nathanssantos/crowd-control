@@ -1,23 +1,33 @@
 # Fontes e conectores
 
-Uma fonte é um sistema de onde vêm afazeres: um board, uma hospedagem de código, um chat. Um conector é o plugin que
-fala com uma fonte. Este documento define o contrato de conector, a ordem em que as fontes entram e o que se sabe de
-cada API.
+Uma fonte é um sistema de onde vêm pendências: um board, uma hospedagem de código. Um conector é o plugin que fala com
+uma fonte. Este documento diz como o serviço lê as fontes hoje e define o contrato de conector.
 
 Os fatos sobre as APIs foram conferidos em 25/11/2026. Os links estão em `docs/pesquisa.md`.
+
+## O que as fontes dão aqui
+
+O Crowd Control não mostra afazeres. Das fontes, ele tira só o que pede ação da pessoa: revisão pedida, thread
+aberta, mudança pedida, pipeline que falhou, conflito, revisão pronta para mesclar, card rejeitado, card atrás do
+código e fonte fora do ar. Os loops somam o loop pausado com pergunta e o loop que terminou. Cada pendência entra em
+"Precisa de você", na extensão.
+
+O serviço confere as fontes de cada projeto a cada `sourceWatchMinutes` (10 por padrão; 0 desliga), e os loops a cada
+minuto. A tela de configurações muda o intervalo.
 
 ## Nenhuma fonte exige endereço público
 
 O Crowd Control roda na máquina de cada pessoa, sem endereço na internet. Webhook pede endereço público em todas as
-fontes pesquisadas. Por isso **todo conector funciona por consulta periódica**, a cada 60 a 120 segundos, pedindo só o
-que mudou desde a última vez.
+fontes pesquisadas. Por isso **toda fonte é lida por consulta periódica**.
 
-Isso basta para o uso: um afazer novo aparece em até dois minutos. A pendência que não pode esperar, a pergunta de um
-agente, não passa por conector. Ela chega na hora, direto do motor.
+A pendência que não pode esperar, a sessão do terminal que espera você, não passa por conector. Ela chega na hora,
+pelos hooks do terminal.
 
 ## O contrato
 
-O contrato mora em `packages/connector-kit`. Todo conector entrega quatro coisas:
+O contrato mora em `packages/connector-kit` ([ADR-0004](decisions/adr-0004-conector-com-contrato-e-ponte-para-as-skills.md)).
+Hoje o serviço lê as fontes só pela ponte para as skills, abaixo. O contrato fica pronto para o primeiro conector
+nativo. Todo conector entrega quatro coisas:
 
 ```ts
 interface Connector {
@@ -51,10 +61,9 @@ interface SyncResult {
 - **`latest`** devolve a última leitura sem perguntar à fonte, para a tela abrir na hora.
 - **`sync`** devolve itens no formato comum, o estado de cada fonte e um cursor. Na chamada seguinte, o cursor diz de
   onde continuar.
-- **As capacidades** dizem o que a tela oferece: `read` sempre, `move` para mover um card, `log_time` para lançar
-  horas.
+- **As capacidades** dizem o que o conector sabe fazer. `read` é obrigatória. As telas daqui só leem.
 - **O conector não guarda credencial.** Quem guarda é o serviço local, ou a skill que o conector chama.
-- O serviço chama todo conector pelo `runSync` do kit. Exceção e resposta fora do contrato viram erro de cada fonte do
+- Quem chama um conector usa o `runSync` do kit. Exceção e resposta fora do contrato viram erro de cada fonte do
   conector, com o motivo.
 
 O conjunto de testes do kit é uma função, `checkConformance`, que roda o conector em quatro cenários (saudável, em
@@ -89,69 +98,33 @@ Uma fonte que falha guarda os itens da leitura anterior. O erro fica na fonte, c
 | `status.raw`, `status.category` | O nome real da coluna, e a categoria comum: `todo`, `in_progress`, `in_review`, `done` |
 | `parentId` | O item pai, para épico, história e subtarefa |
 | `updatedAt`, `due` | Última mudança e prazo |
-| `boardKey` | A chave do card no board do projeto, quando a página do card no painel sabe abri-lo |
+| `boardKey` | A chave do card no board do projeto |
 
-O serviço acrescenta o projeto, o conector e a chave estável `projeto/conector/item`. É por ela que o plano guarda um
-item.
+O serviço acrescenta o projeto, o conector e a chave estável `projeto/conector/item`.
 
-## Ordem de entrada das fontes
+## A ponte para as skills
 
-### 1. Ponte para as skills (primeira)
-
-Os projetos já têm scripts que leem board, revisões, horas e comentários de desenho, com provedores para ClickUp, Jira,
+Os projetos já têm scripts que leem board, revisões e comentários de desenho, com provedores para ClickUp, Jira,
 Linear, GitHub, GitLab e Figma. Eles leem a configuração do time e já resolvem as regras de status de cada projeto.
 
-O primeiro conector é uma ponte (`packages/connector-skills-bridge`): ele chama esses scripts e converte a saída para
-o formato comum. O leitor de tarefas do serviço usa o mesmo código, e a coleta continua uma só.
+A ponte (`packages/connector-skills-bridge`) chama a coleta da skill de fila (`queue/collect.py tasks code`) e
+converte a saída para o formato comum. O serviço tira dali as pendências.
 
-- **Configuração zero.** Registrou o projeto, as fontes dele aparecem.
-- **Uma regra só.** O que o painel mostra é o que a skill de fila mostra.
-- **Escrita pelo mesmo caminho.** Mover um cartão chama o script que a skill usa para mover.
+- **Configuração zero.** Registrou o projeto, as fontes dele são lidas.
+- **Uma regra só.** O que a pendência diz é o que a skill de fila diz.
+- **Skill nunca se reimplementa** ([ADR-0005](decisions/adr-0005-skill-nunca-se-reimplementa.md)). Falta um dado: o
+  conserto é no script da skill.
 
 Limite: a ponte só enxerga o que pertence a um projeto com adaptador.
-
-### 2. Microsoft Teams (primeiro conector nativo)
-
-É a fonte que as skills não cobrem, e a mais difícil:
-
-- **Leitura de conversas:** permissão delegada `Chat.Read`, sem precisar de consentimento do administrador. Só conta
-  de trabalho ou escola.
-- **Menções:** não existe um endereço "minhas menções". Cada mensagem traz a lista de mencionados, e o conector filtra
-  do lado dele.
-- **Canais:** ler mensagens de canal pede `ChannelMessage.Read.All`, que exige consentimento do administrador. Canal
-  entra como opcional.
-- **Aviso em tempo real:** exige endereço público ou serviço do Azure. Fica de fora.
-- **Enviar mensagem:** existe a permissão `ChatMessage.Send`. O painel só envia com o sim da pessoa, a cada mensagem.
-- **Servidor MCP oficial:** existe em prévia, com dúvida sobre a licença exigida. Não é base para o conector.
-
-Como funciona: a cada 60 a 120 segundos, o conector lista as conversas, busca as mensagens só das que mudaram e separa
-as que mencionam a pessoa.
-
-Dependência de fora: o conector precisa de um aplicativo registrado no diretório da organização, e a organização pode
-restringir quem consente. Isso se resolve com o administrador antes de a fase começar.
-
-O que o painel guarda de uma mensagem é o mínimo: quem, quando, um trecho e o link. Mensagem de chat nunca vai para um
-agente sem a pessoa mandar.
-
-### 3. Conectores nativos de board e código (só onde a ponte não alcança)
-
-Entram quando houver afazer fora de projeto com adaptador: um board pessoal, um repositório sem as skills.
-
-| Fonte | Como consultar | Limite que pesa |
-|---|---|---|
-| Jira Cloud | Busca por JQL com token de API, a cada 1 a 2 minutos | O token de API escapa da cota horária por pontos, que vale para aplicativos OAuth. Webhook criado por API vence em 30 dias |
-| ClickUp | Tarefas alteradas desde a última consulta, de 100 em 100 | 100 requisições por minuto por token, na maioria dos planos |
-| GitHub | Consulta condicional com ETag | Resposta "não mudou" não conta na cota. A busca permite 30 requisições por minuto |
-| GitLab | Consulta a cada 60 segundos | O limite muda por plano, e a documentação traz dois números. Conferir na implementação |
 
 ## Por que não usar os servidores MCP como conector
 
 Jira, ClickUp, GitHub e GitLab têm servidor MCP oficial. Eles continuam sendo o caminho **do agente**, dentro de uma
-sessão. Para sincronizar afazeres eles não servem bem:
+sessão. Para ler pendências eles não servem bem:
 
-- foram feitos para um modelo chamar, não para sincronizar com cursor;
+- foram feitos para um modelo chamar, não para ler com cursor;
 - alguns só aceitam OAuth, o que complica um serviço sem tela própria de login;
-- o painel dependeria de uma segunda camada para ler dado que a API já entrega.
+- o serviço dependeria de uma segunda camada para ler dado que a API já entrega.
 
 ## Escrever um conector novo
 
@@ -160,10 +133,8 @@ sessão. Para sincronizar afazeres eles não servem bem:
 2. Implementar `appliesTo`, `latest` e `sync`. O que fala com a rede ou roda script chega por injeção.
 3. Passar `checkConformance` no teste do pacote, com respostas gravadas.
 4. Declarar as capacidades que o conector tem.
-5. Registrar o conector em `daemonConnectors`, no serviço local.
+5. Ligar o conector no serviço local. Hoje o serviço só chama a ponte: o primeiro conector nativo traz o registro de
+   conectores junto.
 
-Nenhuma tela muda: os itens e o estado das fontes aparecem na tela de planejamento, e os controles de cada item
-nascem das capacidades. O teste do serviço prova isso com um conector de exemplo.
-
-**Ainda falta:** o passo do conector no assistente de conexões, a partir de um esquema de configuração, e o recuo
-quando a fonte avisa de excesso de requisições. Nenhum conector nativo existe ainda.
+**Ainda falta:** o passo do conector na tela de conexões, a partir de um esquema de configuração, e o recuo quando a
+fonte avisa de excesso de requisições. Nenhum conector nativo existe ainda.
