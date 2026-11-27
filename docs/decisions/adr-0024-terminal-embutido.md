@@ -1,6 +1,8 @@
 # ADR-0024 — Terminal embutido só para o que o painel propõe
 
 - **Estado:** aceita
+- **Não vale neste repositório desde a ADR-0029**, menos a regra de onde nasce o comando: a tela manda o id, e o
+  comando nasce no serviço
 - **Data:** 25/11/2026
 
 ## Contexto

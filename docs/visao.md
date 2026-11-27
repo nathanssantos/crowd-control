@@ -2,145 +2,98 @@
 
 ## O problema
 
-Hoje o trabalho acontece em vários lugares ao mesmo tempo:
+O trabalho com o Claude Code acontece no terminal, e é lá que ele deve ficar. O que falta fica fora do terminal:
 
-- As tarefas estão no board (ClickUp, Jira), nas revisões de código (GitHub, GitLab) e nas conversas (Microsoft Teams).
-- O trabalho em si acontece no terminal, conversando com o Claude Code e rodando as skills do projeto.
-- Os agentes rodam em segundo plano. Quando um deles para com uma dúvida, só vê quem está olhando aquele terminal.
-- O planejamento do que vem depois fica na cabeça, ou num arquivo solto.
-
-O terminal é poderoso, mas esconde o estado. Não dá para ver de relance o que está rodando, o que está parado e o que
-espera uma resposta. E ele afasta quem não é programador.
+- Vários agentes rodam ao mesmo tempo, em terminais e projetos diferentes. Quando um para com uma dúvida, só vê quem
+  está olhando aquele terminal.
+- Não dá para ver de relance o que está rodando, o que está parado e o que espera uma resposta.
+- Uma conta do Claude bate no limite no meio do trabalho, e a troca de conta é à mão.
+- Os loops, o setup da máquina e o do projeto vivem em arquivos e scripts que pouca gente lê.
+- As pendências das fontes (revisão pedida, pipeline que falhou) ficam em outras abas.
 
 ## O que é o Crowd Control
 
-O Crowd Control é um painel único para o trabalho do dia. Ele faz três coisas:
+O Crowd Control é uma extensão do VS Code que acompanha o Claude Code do terminal
+([ADR-0029](decisions/adr-0029-extensao-do-vscode.md)). Ele não tem chat: a conversa fica no terminal. Ele faz quatro
+coisas:
 
-1. **Junta os afazeres.** Tarefas, revisões, menções e pendências de todas as fontes aparecem numa lista só, ou num
-   kanban.
-2. **Dirige o Claude Code pela tela.** Tudo que hoje se faz no terminal se faz na interface, com o mesmo motor e o
-   mesmo poder: as mesmas skills, os mesmos agentes, as mesmas ferramentas.
-3. **Mostra o que precisa de você.** Pergunta de agente, pedido de permissão, revisão esperando, loop pausado: tudo
-   isso vai para um lugar só, no topo da tela.
+1. **Chama você quando um agente espera.** Som, notificação e uma lista "Precisa de você", com o botão para ir ao
+   terminal certo.
+2. **Mostra as sessões do terminal**, de todos os projetos, com o estado de cada uma.
+3. **Cuida das contas.** A conta em uso vale para os terminais novos, e a troca perto do limite reabre a conversa na
+   próxima conta, sozinha.
+4. **Põe em tela o que hoje é arquivo:** os loops, o setup da máquina e do projeto, o adaptador do time e os hooks de
+   observação.
+
+O que já existe e o que falta, fase por fase, está em [`plano.md`](plano.md).
 
 ## Para quem
 
 | Perfil | O que ganha |
 |---|---|
-| Dev que já usa o Claude Code no terminal | Vê todos os agentes de uma vez, responde dúvidas sem caçar a aba certa, planeja o dia num lugar |
-| Dev novo no escritório | Configura a máquina por um assistente de passos, em vez de ler um manual |
-| Pessoa que não programa (futuro) | Pede e acompanha um trabalho por botões e formulários, sem saber o que é um terminal |
+| Dev que já usa o Claude Code no terminal | Vê todas as sessões de uma vez, sabe quem espera sem caçar a aba, não para no limite da conta |
+| Dev novo no escritório | Configura a máquina e o projeto por telas de passos, em vez de ler um manual |
 
 ## Princípios
 
 Estes princípios decidem os casos de dúvida. Uma proposta que quebra um deles precisa de uma decisão registrada
 (`docs/decisions/`).
 
-1. **O motor é o Claude Code.** O Crowd Control não reimplementa agente, ferramenta nem permissão. Ele hospeda sessões do
-   Claude Code e desenha na tela o que ele emite.
-2. **Paridade com o terminal.** Se dá para fazer no CLI, dá para fazer no Crowd Control. Quando a tela ainda não tem um
-   controle próprio, a conversa livre com o agente cobre o caso.
+1. **A conversa é do terminal.** Nada aqui dirige o Claude Code: não há motor, pedido nem resposta pela tela.
+2. **O VS Code faz o que é dele.** A barra de status, as listas, os avisos e os terminais são nativos. Só vira tela o
+   que precisa de desenho próprio: o grafo de um loop, os assistentes, as contas e os ajustes.
 3. **A fonte continua sendo a fonte.** O board manda no status da tarefa. O repositório manda nas skills e na
-   configuração. O Crowd Control lê, mostra e escreve de volta na fonte. Ele nunca vira uma segunda verdade.
-4. **O que pede você vem primeiro.** Nenhuma dúvida de agente fica escondida. A caixa de atenção é a primeira coisa
-   da tela, e é o que dispara notificação.
-5. **Local primeiro, time depois.** Os agentes rodam na máquina de cada pessoa, com os repositórios e as credenciais
-   dela. O que é do time (visão compartilhada, políticas) entra depois, sem reescrever a base.
-6. **Fonte de tarefa é plugin.** Entrar com uma fonte nova não mexe no núcleo.
-7. **Segredo não passa pelo modelo.** Token e senha vão da tela direto para o cofre local. O agente recebe só o nome
-   da chave.
-8. **A tela não inventa permissão.** Ação destrutiva ou que sai da máquina pede o seu sim, como no terminal.
-9. **Vários projetos, uma tela.** O painel orquestra vários projetos ao mesmo tempo. Cada sessão carrega as skills e
-   as regras do projeto dela. A caixa de atenção, a árvore de agentes e o plano são um só para todos.
+   configuração. O Crowd Control lê e mostra. Ele nunca vira uma segunda verdade.
+4. **Skill nunca se reimplementa.** Falta um dado na tela: o conserto é no script da skill
+   ([ADR-0005](decisions/adr-0005-skill-nunca-se-reimplementa.md)).
+5. **O que pede você vem primeiro.** Nenhuma espera de agente fica escondida, e o aviso toca uma vez por máquina.
+6. **Local primeiro.** O serviço e os agentes rodam na máquina de cada pessoa, com os repositórios e as credenciais
+   dela.
+7. **Segredo não passa pelo modelo.** Uma chave vai da tela direto para o arquivo do projeto. A tela nunca manda um
+   comando: manda o id, e o comando nasce no serviço.
+8. **Vários projetos, um serviço.** Um serviço atende todos os projetos e todas as janelas do VS Code. Cada pendência e
+   cada sessão diz de que projeto vem.
 
-## O que o Crowd Control faz
+## O que fica e o que saiu
 
-### Afazeres e planejamento
+O escopo é a tabela da ADR-0029. Saíram a conversa pela tela, o motor sobre o Agent SDK, os afazeres, o planejamento,
+as horas, as worktrees, a casca Electron, o terminal embutido e os guias. O painel antigo segue parado no repositório
+`crowd-control-classic`.
 
-- Lista única de itens de trabalho, com filtro por fonte, projeto, status e prazo.
-- Kanban com as colunas reais do board de origem. Arrastar um cartão muda o status na fonte.
-- Plano dos próximos dias: ordem, estimativa e o que entra em cada dia. Esses campos são só do Crowd Control.
-- Cada item mostra o que está ligado a ele: branch, revisão, sessões de agente, horas lançadas e os entregáveis, como
-  o relatório de entrega.
+## Onde cada coisa aparece
 
-### Agentes
-
-- Pedir com uma frase e um anexo, de qualquer tela: "termina isso aqui", mais um print. O pedido vai para o agente
-  do projeto escolhido.
-- Iniciar, retomar, interromper e encerrar sessões do Claude Code, em vários projetos ao mesmo tempo.
-- Árvore ao vivo: sessão, agente principal, subagentes, tarefas em segundo plano. Cada nó mostra estado, o que está
-  fazendo, tempo e custo.
-- A conversa completa de cada sessão: mensagens, chamadas de ferramenta, diffs, resultados.
-- O fluxo de cada trabalho, em caixas e setas: o passo que roda agora, o que vem depois e o que roda em paralelo.
-  Vale para qualquer skill com mais de um passo, e principalmente para o loop.
-- Ações prontas que rodam as skills do projeto: "Implementar", "Revisar", "Entregar", "Lançar horas".
-- Sessões abertas no terminal também aparecem, em modo de observação.
-- O histórico de conversas de cada projeto. Uma conversa antiga do terminal continua no painel, com todo o contexto,
-  ou vira uma cópia.
-- Cada pedido diz se a tarefa é complexa ou simples, e isso define o modelo e o esforço: por padrão, Opus no esforço
-  `high` para a complexa e Opus no `medium` para a simples. Os dois perfis são editáveis.
-- O agente do projeto escolhe, entre esses dois níveis, o de cada subagente que lança, como a thread principal faz no
-  terminal.
-- Os agentes podem ficar sempre no modo automático. O que o classificador barrar chega como pedido de autorização, e
-  o agente espera.
-- O que o motor está fazendo aparece na hora: compactando o contexto, pensando, rodando uma ferramenta demorada,
-  tentando de novo uma chamada.
-
-### Atenção
-
-- Uma caixa única com tudo que espera você: pergunta de agente (com as opções para clicar), pedido de permissão,
-  loop pausado, revisão pedida, menção, pipeline que falhou.
-- Som e notificação do sistema quando um agente passa a esperar você, mesmo com o painel fechado. Um sino no
-  cabeçalho liga e desliga.
-- Contador sempre visível, inclusive no título da aba.
-
-### Ajuda e primeiros passos
-
-- Um botão "?" no cabeçalho abre o menu do que o painel faz.
-- Cada entrada inicia um guia, que conduz a pessoa pela interface até ela disparar a função escolhida.
-- Na primeira vez, o guia de primeiros passos se oferece sozinho: adicionar um projeto e fazer o primeiro pedido.
-
-### Configuração
-
-- Assistente de primeira execução: confere o Claude Code, conecta as fontes, registra os projetos.
-- Assistente por projeto: faz na tela o que a skill de setup faz no terminal (ferramentas, chaves, identidade, notas).
-- Tela de conexões: estado de cada fonte, último sincronismo, erro quando houver.
-
-## Fora do escopo, por enquanto
-
-- Rodar agentes em servidor compartilhado. Os agentes rodam na máquina de quem pediu.
-- Substituir o board. O Crowd Control não cria fluxo de status próprio.
-- Outro motor de agente que não o Claude Code.
-- Aplicativo de celular.
-
-## Mapa de telas
-
-| Tela | Para quê |
+| Lugar | O que mostra |
 |---|---|
-| Início | A caixa de atenção, os pedidos em andamento, o que está rodando agora e o plano de hoje |
-| Tarefas | Lista e kanban de todas as fontes |
-| Planejamento | Os próximos dias e a ordem do que vem |
-| Agentes | A árvore de sessões e subagentes de todos os projetos |
-| Sessão | A conversa com um agente, com as perguntas e permissões dele, e o fluxo do trabalho |
-| Loop | O grafo dos itens de um loop, com raias, dependências e o que pode começar agora |
-| Projetos | Os repositórios registrados, as skills e a saúde da configuração de cada um |
-| Conexões | As fontes ligadas e o estado de cada uma |
-| Configuração | Os assistentes de setup, as políticas de permissão e as notificações |
+| Barra de status do VS Code | A conexão com o serviço e quantas coisas esperam você. Depois, a conta em uso e o consumo |
+| Lista "Precisa de você" | A sessão que espera, a pendência das fontes e a do loop |
+| Lista "Sessões" | As sessões do terminal, por projeto |
+| Tela: lista das telas (`/`) | Os links para cada tela, por projeto |
+| Tela: loops | Os loops de um projeto e o grafo de cada um, com pausar, retomar, trocar o modo e concluir |
+| Tela: configuração da máquina | O Claude Code e as contas, a pasta dos projetos e o Python das skills |
+| Tela: configuração do projeto | Ferramentas, chaves, identidade, notas, prova e conexões |
+| Tela: adaptador | O `.claude/projeto.json` do time, em passos |
+| Tela: sessões do terminal | Os hooks de observação: o texto exato, gravar e desfazer |
+| Tela: contas | A ordem, os projetos de cada conta, conferir, entrar e remover |
+| Tela: configurações | Avisos, intervalo das fontes e troca automática de conta |
+
+As telas abrem num navegador hoje. Na fase 4, a extensão abre cada uma num painel do VS Code.
+
+## Fora do escopo
+
+- Conversar com o agente fora do terminal.
+- Rodar agentes em servidor compartilhado.
+- Substituir o board.
+- Outro motor de agente que não o Claude Code.
 
 ## Vocabulário
 
 | Termo | Significado |
 |---|---|
-| Item de trabalho | Uma tarefa, revisão ou pendência vinda de uma fonte |
-| Fonte | Um sistema de onde vêm itens: board, hospedagem de código, chat |
+| Serviço | O processo local, um por máquina. A extensão e as telas são clientes dele |
+| Sessão do terminal | Um `claude` aberto num terminal, observado pelos hooks |
+| Pendência | Algo de uma fonte ou de um loop que pede ação da pessoa |
+| Fonte | Um sistema de onde vêm pendências: board, hospedagem de código |
 | Conector | O plugin que fala com uma fonte |
-| Sessão | Uma conversa do Claude Code, com o histórico dela |
-| Sessão gerenciada | Sessão iniciada pelo Crowd Control. Ele controla tudo |
-| Sessão observada | Sessão iniciada no terminal. O Crowd Control só mostra |
-| Pendência de atenção | Qualquer coisa que espera uma resposta sua |
-| Pedido | Uma instrução da pessoa a um agente: uma frase, com ou sem anexo |
-| Agente do projeto | A sessão principal de um projeto. Recebe os pedidos e dispara os outros agentes |
-| Ação | Um botão que roda uma skill com os argumentos certos |
-| Fluxo | Os passos de um trabalho, com o estado de cada um e a ordem entre eles |
-| Entregável | O que uma skill produz para uma pessoa abrir: um relatório, uma revisão, um documento |
-| Guia | Uma sequência de passos que conduz a pessoa pela interface até ela usar uma função |
+| Loop | Um trabalho de vários itens, conduzido pela skill do loop, com registro próprio |
+| Adaptador do time | O `.claude/projeto.json` de um projeto |
+| Abertura de terminal | O pedido de um terminal para entrar numa conta ou consertar o setup. A tela pede, o serviço guarda o comando, a extensão abre |

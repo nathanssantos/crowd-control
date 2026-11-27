@@ -2,240 +2,143 @@
 
 ## Visão geral
 
-O Crowd Control roda inteiro na máquina de quem usa. São duas peças: um **serviço local**, que é dono dos agentes e
-dos dados, e um **painel web**, que desenha o estado e envia comandos.
+O Crowd Control roda inteiro na máquina de quem usa. São três peças
+([ADR-0029](decisions/adr-0029-extensao-do-vscode.md)):
+
+- **O serviço local** (`apps/daemon`), um por máquina. É o dono dos dados.
+- **As telas** (`apps/web`), servidas pelo serviço. Cada uma abre sozinha, num navegador ou num painel do VS Code.
+- **A extensão do VS Code** (`apps/extension`), cliente do serviço.
 
 ```mermaid
 flowchart LR
   subgraph maquina["Máquina da pessoa"]
-    painel["Painel web<br/>React, Tailwind, Radix"]
-    servico["Serviço local<br/>Node, TypeScript"]
-    banco[("SQLite<br/>eventos, itens, plano")]
-    cofre[("Cofre do sistema<br/>tokens")]
-    gerenciada["Claude Code<br/>sessão gerenciada"]
-    terminal["Claude Code<br/>aberto no terminal"]
+    extensao["Extensão do VS Code"]
+    telas["Telas<br/>React, Tailwind, Radix"]
+    servico["Serviço local<br/>Node, Fastify"]
+    banco[("SQLite<br/>registro de eventos")]
+    terminal["Claude Code<br/>nos terminais"]
     scripts["Scripts das skills<br/>do projeto"]
   end
-  fontes["ClickUp, Jira, GitHub,<br/>GitLab, Microsoft Teams"]
+  fontes["Board e hospedagem<br/>de código"]
 
-  painel <-->|"comandos por HTTP,<br/>eventos por WebSocket"| servico
+  extensao <-->|"HTTP e WebSocket"| servico
+  telas <-->|"HTTP e WebSocket"| servico
+  extensao -->|"abre"| terminal
   servico --> banco
-  servico --> cofre
-  servico <-->|"Agent SDK"| gerenciada
   terminal -->|"hooks"| servico
   servico -->|"executa e lê JSON"| scripts
   scripts <--> fontes
-  servico <-->|"conectores"| fontes
 ```
 
-Por que duas peças, e não um aplicativo só: os agentes precisam continuar rodando quando a janela fecha. O serviço
-local é quem os mantém vivos. O painel pode abrir, fechar e recarregar sem derrubar nada.
+Por que um serviço à parte: o VS Code roda a extensão de novo em cada janela. Com o serviço, duas janelas usam o mesmo
+estado, o aviso toca uma vez e o consumo de uma conta é lido uma vez.
+
+Nada aqui dirige o Claude Code. O serviço só lê: as sessões do terminal chegam pelos hooks
+([ADR-0022](decisions/adr-0022-observacao-por-hooks-de-comando.md)), e o Agent SDK serve só para ler quem está logado
+numa conta e quanto ela consumiu (`packages/account-probe`).
 
 ## O serviço local
 
-É um processo Node que fica rodando. Ele tem oito responsabilidades, cada uma num módulo:
+É um processo Node de longa vida. As rotas estão em [`api.md`](api.md).
 
-| Módulo | O que faz |
+| Parte | O que faz |
 |---|---|
-| Sessões | Cria e conduz as sessões do Claude Code, inclusive a sessão principal de cada projeto. Recebe os pedidos, resolve o destino e guarda cada pendência até a pessoa responder |
-| Observação | Recebe os hooks das sessões abertas no terminal e lista as sessões da máquina |
-| Fontes | Agenda e roda a sincronização de cada conector. Escreve de volta na fonte |
-| Atenção | Junta tudo que espera a pessoa numa caixa só, com ordem de prioridade |
-| Projetos e setup | Registra os repositórios, lê a configuração deles e roda os assistentes |
-| Terminal | Mantém o terminal embutido, para o que exige digitar num prompt |
-| Agenda da máquina | Aplica o orçamento de sessões e a fila de trabalho pesado entre os projetos |
-| Fluxos | Monta o fluxo de cada sessão e de cada loop: o que roda, o que vem depois, o que é paralelo |
+| Espaço de trabalho | Guarda os projetos, as contas, a ordem delas e os ajustes, como eventos |
+| Observação | Recebe os avisos dos hooks do terminal e mantém o estado de cada sessão |
+| Contas | Lê a identidade e o consumo de cada conta, ao subir, a cada 5 minutos e quando pedem |
+| Pendências | Confere as fontes e os loops de cada projeto e guarda o que pede ação da pessoa |
+| Loops | Lê e muda o registro de um loop pela ponte da skill ([ADR-0017](decisions/adr-0017-loop-lido-pela-ponte.md)) |
+| Setup | Roda o diagnóstico da skill de setup, grava chaves, identidade e notas, e confere as conexões |
+| Adaptador | Lê o esquema que as skills trazem e grava o `.claude/projeto.json` |
+| Terminais | Guarda o comando de cada abertura de terminal. A extensão busca o comando pelo id |
+| Avisos | Toca o som e a notificação do sistema, uma vez por máquina ([ADR-0015](decisions/adr-0015-avisos-que-chamam-a-pessoa.md)) |
 
-## O painel
-
-É uma aplicação de página única. Ela não guarda regra de negócio. Tudo que ela mostra vem do serviço local, em dois
-movimentos:
-
-1. Ao abrir uma tela, ela pede o retrato atual por HTTP.
-2. Depois, ela recebe os eventos novos pelo WebSocket, a partir do último que já viu.
-
-Se a conexão cai, o painel reconecta e pede "tudo depois do evento tal". Nada se perde.
+Enquanto roda, o serviço deixa `service.json` na pasta de dados, com o processo e a porta. A extensão confere esse
+arquivo e o token antes de usar um serviço que já está no ar.
 
 ## O registro de eventos
 
-Todo fato que o painel precisa saber vira um evento, gravado em ordem e nunca alterado:
+Todo fato vira um evento, gravado em ordem e nunca alterado
+([ADR-0003](decisions/adr-0003-registro-de-eventos-e-canal.md)). O estado é uma projeção desse registro, feita por
+`applyToWorkspace`, de `packages/core`. O serviço, as telas e a extensão aplicam a mesma função.
 
-```
-{ id, at, stream, type, payload, schema_version }
-```
-
-`stream` diz a quem o evento pertence: uma sessão, uma fonte, um projeto. As telas são projeções desse registro: a
-lista de sessões, a árvore de agentes, a caixa de atenção, o quadro de tarefas.
-
-| Família | Eventos |
-|---|---|
-| Pedido | `request.created`, `request.delivered`, `request.state_changed` |
-| Sessão | `session.started`, `session.state_changed`, `session.ended`, `usage.reported` |
-| Conversa | `message.user`, `message.assistant`, `tool.started`, `tool.finished` |
-| Agentes | `agent.spawned`, `agent.progress`, `agent.finished` |
-| Fluxos | `flow.defined`, `flow.structure_changed`, `flow.node_changed`, `deliverable.recorded` |
-| Atenção | `attention.raised`, `attention.resolved` |
-| Fontes | `source.sync_started`, `source.synced`, `source.failed` |
-| Trabalho | `board.card_moved`, `plan.day_ordered`, `plan.estimated`, `hours.logged`, `hours.deleted`, `triage.finished` |
-| Auditoria | `audit.recorded` |
+O estado tem exatamente: `lastEventId`, `settings`, `projects`, `accounts`, `accountOrder`, `pendings`, `dismissed`,
+`limits` e `terminals`. Os eventos estão listados em [`api.md`](api.md).
 
 O que esse desenho dá:
 
-- **Recarregar não perde estado.** O painel refaz a tela a partir do registro.
-- **Várias abas veem a mesma coisa.**
-- **Teste sem gastar token.** Um fluxo gravado de uma sessão real vira teste: o motor simulado o reproduz, e a tela é
-  conferida contra ele.
-- **Auditoria de graça.** Quem aprovou o quê, e quando, já está no registro.
-
-A conversa completa de uma sessão já fica guardada pelo próprio Claude Code. O Crowd Control lê esse histórico pela
-API do SDK em vez de copiar tudo. O registro de eventos guarda o que é do painel: estado, árvore, pendências,
-auditoria e uso.
+- **Recarregar não perde estado.** O cliente lê o retrato e segue os eventos depois do último que viu.
+- **Várias janelas veem a mesma coisa.**
+- **Um banco antigo abre do mesmo jeito.** Evento de um tipo que esta versão não conhece é pulado.
 
 ## O protocolo
 
-O painel e o serviço local falam por um contrato único, definido em `packages/protocol` com esquemas Zod:
+As peças falam por um contrato único, em `packages/protocol`, com esquemas Zod:
 
-- **Comandos**, do painel para o serviço, por HTTP: enviar pedido, iniciar sessão, enviar mensagem, interromper,
-  resolver pendência, mover item, rodar ação, sincronizar fonte.
-- **Eventos**, do serviço para o painel, por WebSocket.
-- **Consultas**, por HTTP: o retrato atual de cada projeção.
+- **Consultas**, por HTTP: o retrato do espaço de trabalho, os loops, o setup, o adaptador, a observação.
+- **Comandos**, por HTTP: ajustes, contas, loops, setup, aberturas de terminal.
+- **Eventos**, do serviço para os clientes, por WebSocket.
 
-O contrato tem número de versão. O painel e o serviço conferem a versão ao conectar.
+O contrato tem número de versão. Os clientes conferem a versão ao conectar.
 
-## Modelo de domínio
+## As telas
 
-```mermaid
-erDiagram
-  PROJECT ||--o{ SESSION : "tem"
-  PROJECT ||--o{ WORK_ITEM : "agrupa"
-  SOURCE ||--o{ WORK_ITEM : "origina"
-  SESSION ||--o{ AGENT_NODE : "contém"
-  SESSION ||--o{ ATTENTION_ITEM : "levanta"
-  WORK_ITEM ||--o{ ATTENTION_ITEM : "levanta"
-  WORK_ITEM ||--o| PLAN_ENTRY : "é planejado em"
-  WORK_ITEM }o--o{ SESSION : "ligado a"
-```
+Cada tela é uma rota da mesma aplicação de página única. Ela não guarda regra de negócio: lê o retrato por HTTP e
+segue os eventos pelo WebSocket. A moldura é só o título e o conteúdo, mais as faixas de conexão. As rotas:
 
-| Entidade | O que é | Quem é o dono do dado |
-|---|---|---|
-| Projeto | Um repositório registrado, com a configuração dele | O repositório |
-| Fonte | Uma conexão com um sistema de fora | O painel (a conexão), o sistema (o conteúdo) |
-| Item de trabalho | Tarefa, épico, revisão, menção ou pipeline, num formato comum | A fonte |
-| Entrada de plano | Ordem, dia, estimativa e nota de um item | O painel |
-| Pedido | Uma instrução da pessoa, com anexos, destino e estado (`docs/pedidos.md`) | O painel |
-| Sessão | Uma conversa do Claude Code. Cada projeto tem uma principal, o agente do projeto | O Claude Code |
-| Nó de agente | O agente principal, um subagente ou uma tarefa em segundo plano | O Claude Code |
-| Fluxo | Os passos de um trabalho, com estado, ordem e paralelismo (`docs/fluxos.md`) | A skill e o Claude Code |
-| Entregável | O que uma skill produz para uma pessoa abrir: relatório, revisão, documento. O painel guarda o endereço | Quem publicou |
-| Pendência de atenção | Algo que espera a pessoa | O painel |
-| Registro de auditoria | Uma decisão tomada na tela | O painel |
-
-Um item de trabalho guarda duas formas do status: o nome real da coluna na fonte, e uma categoria comum (`a fazer`,
-`em andamento`, `em revisão`, `feito`). A categoria serve para filtrar e juntar fontes. O nome real é o que aparece no
-kanban e o que volta para a fonte.
-
-## A caixa de atenção
-
-Uma caixa, vários produtores:
-
-| Produtor | O que levanta |
+| Rota | Tela |
 |---|---|
-| Sessões | Pergunta com opções, pedido de permissão, sessão que falhou |
-| Observação | Sessão do terminal esperando resposta |
-| Loops | Pergunta aberta no registro de um loop |
-| Fontes | Revisão pedida, menção, pipeline que falhou, comentário novo numa revisão sua |
-| Setup | Chave que falta, ferramenta que parou de responder |
+| `/` | A lista das telas, por projeto |
+| `/setup` | A configuração da máquina |
+| `/accounts` | As contas do Claude |
+| `/settings` | As configurações |
+| `/observation` | Os hooks de observação do terminal |
+| `/projects/:projectId/loops` e `/projects/:projectId/loops/:scope` | Os loops e um loop |
+| `/projects/:projectId/setup` | A configuração do projeto |
+| `/projects/:projectId/adapter` | O adaptador do time |
 
-A ordem é fixa: primeiro o que trava um agente, depois o que trava outra pessoa, depois o resto. Cada pendência se
-resolve no lugar, sem trocar de tela, quando a resposta cabe num clique.
+`?theme=dark` ou `?theme=light`, em qualquer rota, força o tema. O VS Code passa o dele.
+
+**O terminal por mensagem.** Uma tela que precisa de um terminal (entrar numa conta, consertar o setup) pede a
+abertura em `POST /api/terminals` e recebe o id. Dentro do VS Code, ela manda à janela de fora a mensagem
+`{ type: 'crowd-control:open-terminal', terminalId }`. A extensão busca o comando pelo id e abre o terminal. Num
+navegador, a tela mostra a pasta e o comando, com o botão de copiar. Nos dois casos, a tela oferece "Conferir".
+
+## A extensão
+
+Os detalhes estão em [`extensao.md`](extensao.md). Em resumo: ela acha ou sobe o serviço, segue os eventos, e mostra a
+barra de status, a lista "Precisa de você" e a lista "Sessões". Só `src/vscode` importa a API do VS Code; as regras com
+decisão são TypeScript puro.
 
 ## Vários projetos ao mesmo tempo
 
-O painel orquestra vários projetos de uma vez. Isso está no modelo desde a primeira fase: o projeto é uma entidade, e
-toda sessão, item e pendência sabe a que projeto pertence.
+O projeto é uma entidade desde o início: toda pendência e toda sessão do terminal sabe a que projeto pertence. Hoje um
+projeto entra pela configuração da máquina. Pela ADR-0029, as pastas abertas no VS Code vão virar projetos sozinhas.
+Os loops, as fontes e o setup são lidos por projeto. As contas valem para
+todos, com a lista de projetos de cada uma ([ADR-0008](decisions/adr-0008-varios-projetos-numa-maquina.md),
+[ADR-0018](decisions/adr-0018-varias-contas-e-troca-automatica.md)).
 
-**O que é de cada projeto**
+## Fontes
 
-- As sessões. Cada uma nasce no diretório do projeto e carrega só a configuração dele: skills, agentes, regras, hooks.
-- A política de permissão e os padrões de modelo e esforço.
-- As fontes de tarefa, lidas do adaptador do time.
-- Os botões de ação, os loops, as entregas e as worktrees.
-
-**O que é um só, para todos**
-
-- A caixa de atenção. Cada pendência diz de que projeto vem.
-- A árvore de agentes, agrupada por projeto.
-- A lista de tarefas e o plano. O plano de um dia mistura projetos.
-- As conexões que não são de projeto, como o Microsoft Teams.
-
-**O que a máquina arbitra**
-
-Os projetos disputam a mesma máquina e o mesmo plano do Claude. Sem arbitragem, dois projetos travam um ao outro.
-
-| Recurso disputado | O que dá errado | Como o painel trata |
-|---|---|---|
-| Limite do plano do Claude | Todas as sessões, de todos os projetos, gastam o mesmo limite | Um indicador único, e um teto de sessões e de agentes somando todos os projetos |
-| Processador e memória | Dois portões inteiros ao mesmo tempo deixam a máquina lenta e os dois demoram mais | Fila de trabalho pesado: um por vez, por padrão |
-| Portas e contêineres | O teste de ponta a ponta de dois projetos usa as mesmas portas | Cada projeto declara os recursos exclusivos. Dois trabalhos que colidem não rodam juntos |
-
-Como funciona:
-
-- **Orçamento da máquina.** A pessoa define quantas sessões e quantos agentes rodam ao mesmo tempo, no total. O modo
-  de cada loop continua valendo dentro do loop. O orçamento vale por cima, somando tudo.
-- **Fila de trabalho pesado.** Os comandos pesados de um projeto já estão no adaptador do time: os portões, o teste de
-  ponta a ponta, a análise estática. O serviço local reconhece esses comandos nas sessões que ele gerencia e segura a
-  chamada até o recurso ficar livre. Na árvore, o nó aparece como "na fila da máquina".
-- **Sessão aberta no terminal não entra na fila.** O painel não controla essa sessão.
-
-A chamada fica presa num hook `PreToolUse` do serviço, com prazo de 12 h. Uma sessão que espera a pessoa não ocupa
-vaga no orçamento. As decisões estão em [ADR-0008](decisions/adr-0008-varios-projetos-numa-maquina.md) e
-[ADR-0023](decisions/adr-0023-orcamento-da-maquina-e-fila-de-trabalho-pesado.md).
-
-## Fluxos
-
-Todo trabalho com mais de um passo aparece como um fluxo: caixas e setas que mostram o que roda, o que vem depois e o
-que é paralelo. O modelo é um só para qualquer skill, e o fluxo é mais uma projeção do registro de eventos. A árvore
-de agentes responde "quem está rodando". O fluxo responde "em que ponto do trabalho estamos". O detalhe está em
-`docs/fluxos.md`.
-
-## Fontes e conectores
-
-Os detalhes estão em `docs/conectores.md`. Em resumo:
-
-- Todo conector entrega itens no mesmo formato e declara o que sabe fazer.
-- As fontes de um projeto vêm da configuração que o projeto já tem. Registrar o projeto basta.
-- As fontes que não são de projeto, como o Microsoft Teams, se ligam na tela de conexões.
-
-## Como isso cresce
-
-| Estágio | Como funciona | O que muda na base |
-|---|---|---|
-| 1. Uma pessoa | Tudo na máquina dela | — |
-| 2. O escritório | Cada dev instala o seu. A configuração comum viaja pelo repositório de cada projeto | Nada. Não há servidor central |
-| 3. Visão de time (opcional) | Um servidor recebe o resumo que cada painel aceita compartilhar | Troca do armazenamento e uma camada de identidade |
-
-O que deixa o estágio 3 possível sem reescrever:
-
-- O núcleo fala com **portas**, não com bibliotecas: armazenamento de eventos, cofre, relógio, motor de agente,
-  conector. Trocar SQLite por Postgres é escrever outra implementação da porta.
-- O contrato entre painel e serviço é versionado.
-- A tela não tem regra de negócio.
+As pendências das fontes vêm dos scripts das skills do projeto, pela ponte `packages/connector-skills-bridge`. O
+contrato de conector fica em `packages/connector-kit`. Os detalhes estão em [`conectores.md`](conectores.md).
 
 ## Estrutura do repositório
 
 ```
 apps/
-  web/                 o painel
-  daemon/              o serviço local
-  desktop/             a casca Electron: bandeja, janela e o serviço num processo à parte
+  daemon/                   o serviço local
+  web/                      as telas
+  extension/                a extensão do VS Code
 packages/
-  protocol/            contrato: comandos, eventos, consultas (Zod)
-  core/                domínio e projeções, sem dependência de biblioteca de fora
-  agent-runtime/       o único pacote que importa o Agent SDK
-  agent-runtime-fake/  motor simulado, que reproduz fluxos gravados
-  connector-kit/       o contrato de conector e as regras que todo conector passa
+  protocol/                 o contrato: eventos, rotas e esquemas (Zod)
+  core/                     o estado e as projeções, sem dependência de fora
+  account-probe/            a leitura de conta e consumo; o único pacote que importa o Agent SDK
+  connector-kit/            o contrato de conector e as regras que todo conector passa
   connector-skills-bridge/  lê as fontes pelos scripts das skills
-  ui/                  os componentes do painel, sobre Radix e Tailwind
+  ui/                       os componentes das telas, sobre Radix e Tailwind
+e2e/                        as telas num navegador, contra o serviço simulado
+e2e-vscode/                 a extensão num VS Code de verdade, e o simulador de sessões
 docs/
 ```
 
@@ -243,39 +146,27 @@ docs/
 
 | Camada | Escolha | Por quê |
 |---|---|---|
-| Linguagem | TypeScript, no painel e no serviço | O Agent SDK é TypeScript. Um contrato só para os dois lados |
+| Linguagem | TypeScript em todas as peças | Um contrato só para todos os lados |
 | Serviço | Node, com Fastify | Processo de longa vida, validação por esquema, WebSocket |
-| Banco | SQLite (`better-sqlite3`) com Drizzle, atrás de uma porta | Zero instalação. A porta guarda a troca futura |
-| Tempo real | WebSocket para eventos, HTTP para comandos | O HTTP/1.1 limita a 6 conexões por domínio, e um fluxo aberto por aba esgotaria esse limite |
-| Painel | React, Vite, Tailwind v4, Radix Primitives | Pedido do projeto. O Radix segue mantido |
-| Componentes | Pacote próprio (`packages/ui`) em cima do Radix | As telas não importam o Radix direto. Trocar a base depois fica contido |
-| Kanban | dnd-kit, mais um menu "Mover para…" | Teclado e leitor de tela já vêm. O menu é o caminho sem arrastar |
-| Árvore | React Aria Tree, isolada em `packages/ui` | Acessível e virtualizada. A escolha se confirma com protótipo na fase 1 |
-| Grafo de fluxo | React Flow (`@xyflow/react`) com elkjs | Licença MIT, teclado por padrão, grupos dentro de grupos. O elkjs posiciona as caixas |
-| Formulários | React Hook Form e Zod | Um esquema por passo do assistente, juntado no fim |
-| Dados no painel | TanStack Query, mais um armazenamento alimentado pelo WebSocket | Retrato por consulta, atualização por evento |
-| Terminal | xterm.js e node-pty | Um terminal de verdade no navegador. As ferramentas parecidas usam node-pty |
-| Segredos | `@napi-rs/keyring` | Cofre do sistema. O keytar está arquivado |
+| Banco | SQLite (`better-sqlite3`) | Zero instalação |
+| Tempo real | WebSocket para eventos, HTTP para comandos | Um canal por cliente, retomado do último evento |
+| Telas | React, Vite, Tailwind v4, Radix Primitives | O Radix segue mantido |
+| Componentes | Pacote próprio (`packages/ui`) em cima do Radix | As telas não importam o Radix direto |
+| Grafo do loop | React Flow (`@xyflow/react`), dentro de `packages/ui` | Licença MIT e teclado por padrão |
+| Dados nas telas | TanStack Query, mais um armazenamento alimentado pelo WebSocket | Retrato por consulta, atualização por evento |
+| Extensão | API do VS Code, com `ws` para os eventos | Cliente do mesmo contrato |
 | Repositório | pnpm e Turborepo | Vários pacotes, um comando |
-| Testes | Vitest, Playwright, testes de contrato | Ver abaixo |
+| Testes | Vitest e Playwright | O Playwright abre o navegador e o VS Code de verdade |
 
-As fontes de cada escolha estão em `docs/pesquisa.md`. As decisões estão em `docs/decisions/`.
+As fontes de cada escolha estão em [`pesquisa.md`](pesquisa.md). As decisões estão em [`decisions/`](decisions/).
 
 ## Qualidade
 
-- **TypeScript estrito** em todos os pacotes.
-- **Teste de unidade** no núcleo: toda projeção e toda regra de prioridade.
-- **Teste de contrato do motor:** fluxos gravados de sessões reais, reproduzidos a cada mudança de versão do SDK.
-- **Teste de contrato de conector:** um conjunto único que todo conector passa (formato dos itens, erro que não
-  derruba os outros, cursor que avança).
-- **Teste de ponta a ponta** do painel contra o motor simulado. Nenhum teste automático gasta token.
-- **Acessibilidade** conferida por tela: teclado, foco e leitor de tela.
-- **Fronteiras entre pacotes** conferidas por ferramenta: só `agent-runtime` importa o SDK, e o núcleo não importa
-  nada de fora.
-- **Integração contínua** roda lint, tipos, testes e as fronteiras a cada revisão.
+Os portões estão em [`qualidade.md`](qualidade.md). Em resumo: TypeScript estrito, lint sem comentário, fronteiras
+entre pacotes conferidas por ferramenta, testes com cobertura, as telas num navegador e a extensão num VS Code de
+verdade. Nenhum teste automático gasta token.
 
 ## Plataformas
 
-O serviço e o painel precisam rodar em macOS e em Windows, porque as skills já rodam nos dois. As peças nativas
-(terminal e cofre) têm versão para os dois sistemas. A prova em Windows entra na fase de setup, que é onde as
-diferenças aparecem.
+O serviço e as telas precisam rodar em macOS e em Windows, porque as skills rodam nos dois. A prova em Windows ainda
+não foi feita.

@@ -1,6 +1,7 @@
 # ADR-0010 — Pedido: o agente do projeto recebe, a frase instrui, o anexo descreve
 
 - **Estado:** aceita
+- **Não vale neste repositório desde a ADR-0029**
 - **Data:** 25/11/2026
 
 ## Contexto

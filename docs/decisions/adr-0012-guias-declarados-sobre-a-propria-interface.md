@@ -1,6 +1,7 @@
 # ADR-0012 — Guias: passos declarados, que conduzem a pessoa pela própria interface
 
 - **Estado:** aceita
+- **Não vale neste repositório desde a ADR-0029**
 - **Data:** 25/11/2026
 
 ## Contexto

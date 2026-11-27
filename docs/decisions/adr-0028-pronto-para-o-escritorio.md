@@ -1,6 +1,7 @@
 # ADR-0028 — Pronto para o escritório: a política do projeto vale no motor, e o modo guiado só muda a tela
 
 - **Estado:** aceita
+- **Não vale neste repositório desde a ADR-0029**, menos o assistente do adaptador
 - **Data:** 25/11/2026
 
 ## Contexto

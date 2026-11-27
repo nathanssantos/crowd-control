@@ -1,7 +1,7 @@
 # Qualidade
 
-Os portões deste repositório seguem o mesmo molde dos projetos que o painel vai dirigir: formatação, lint tipado e
-estrito, fronteiras entre pacotes, testes com cobertura, e uma análise estática à parte. Nenhum deles depende de alguém
+Os portões deste repositório seguem o mesmo molde dos projetos que o Crowd Control acompanha: formatação, lint tipado
+e estrito, fronteiras entre pacotes, testes com cobertura, e uma análise estática à parte. Nenhum deles depende de alguém
 lembrar: cada regra tem um comando que falha.
 
 ## O portão inteiro
@@ -20,9 +20,10 @@ Roda, nesta ordem, e para no primeiro vermelho:
 | Formatação | `pnpm format:check` | Arquivo fora do padrão do Prettier |
 | Lint | `pnpm lint` | As regras abaixo |
 | Tipos | `pnpm typecheck` | TypeScript estrito, com acesso a índice conferido |
+| Tipos das provas | `pnpm typecheck:e2e` | Os tipos de `e2e`, `e2e-vscode` e da configuração do Playwright |
 | Fronteiras | `pnpm depcruise` | Import que cruza uma fronteira de pacote |
 | Testes | `pnpm test:coverage` | Qualquer teste vermelho, em todos os pacotes |
-| Build | `pnpm build` | O painel que não compila |
+| Build | `pnpm build` | As telas ou a extensão que não compilam |
 
 O portão roda uma vez, no estado final, antes de abrir uma revisão. Durante o trabalho roda só o teste do que mudou.
 
@@ -47,9 +48,9 @@ O portão roda uma vez, no estado final, antes de abrir uma revisão. Durante o 
 |---|---|
 | Só `account-probe` importa o Agent SDK | ADR-0029 |
 | `protocol` depende só do Zod | O contrato não carrega o ambiente de nenhum dos lados |
-| `core` depende só de `protocol` | O domínio é puro, e roda igual no painel e no serviço |
+| `core` depende só de `protocol` | O domínio é puro, e roda igual nas telas, na extensão e no serviço |
 | Pacote nunca importa aplicativo | Aplicativo monta pacote, não o contrário |
-| O painel e o serviço não se importam | Eles só se encontram no contrato |
+| Um aplicativo nunca importa outro | As telas, a extensão e o serviço só se encontram no contrato |
 | As telas nunca alcançam o `account-probe` | A tela fala com o serviço, não com o Claude Code |
 | Biblioteca de componente só em `ui` | ADR-0006 |
 | Nenhum ciclo | Ciclo esconde quem é o dono da regra |
@@ -60,8 +61,20 @@ O portão roda uma vez, no estado final, antes de abrir uma revisão. Durante o 
 - **Leitura da conta:** a conversão do que o Agent SDK responde é função pura, testada com respostas no formato real.
 - **Serviço:** o gerente do espaço de trabalho roda contra uma leitura de conta simulada. As rotas rodam com
   requisições de verdade, inclusive as de acesso negado.
-- **Painel:** comportamento, não classe de CSS. A tela se desenvolve contra o modo de demonstração, que reproduz uma
-  sessão gravada. Nenhum teste automático gasta token.
+- **Telas:** comportamento, não classe de CSS. O teste de unidade usa um cliente simulado. Nenhum teste automático
+  gasta token.
+- **Extensão:** as regras com decisão são TypeScript puro, testadas sem o VS Code.
+
+## As telas de ponta a ponta
+
+```
+pnpm e2e
+```
+
+Constrói as telas e sobe o serviço simulado (`CROWD_CONTROL_ENGINE=scripted`) numa pasta de dados própria, em
+`.local/`. O Playwright abre cada tela no Chromium, nas larguras de desktop e de telefone, com a varredura de
+acessibilidade. Fica fora do `pnpm gate`. Duas rodadas ao mesmo tempo, em worktrees diferentes, pedem nome e porta
+próprios: `CROWD_CONTROL_E2E_NAME` e `CROWD_CONTROL_E2E_PORT`.
 - **Teste instável não fica.** Conserta a causa. Nada de repetir, esperar mais ou pular.
 
 ## Análise estática

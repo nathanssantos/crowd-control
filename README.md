@@ -1,29 +1,38 @@
 # Crowd Control
 
-Um painel local que junta os afazeres de várias fontes e dirige o Claude Code pela tela.
+Uma extensão do VS Code que acompanha o Claude Code do terminal. A conversa fica no terminal, com o próprio Claude
+Code. O Crowd Control mostra o que fica fora dele: quem espera você, as sessões abertas, as contas e os loops.
 
-- **Afazeres num lugar só.** Tarefas, revisões e menções do board, da hospedagem de código e do chat, em lista ou em
-  kanban, com o plano dos próximos dias.
-- **O Claude Code, com o mesmo poder do terminal.** As mesmas skills, os mesmos agentes e as mesmas ferramentas, com a
-  árvore de agentes e subagentes ao vivo.
-- **Pedir como no terminal.** Uma frase e um print colado, para o agente do projeto que você escolher.
-- **O fluxo de cada trabalho.** Caixas e setas mostram o passo que roda, o que vem depois e o que roda em paralelo,
-  para qualquer skill de vários passos.
-- **Vários projetos ao mesmo tempo.** Cada sessão com as skills do projeto dela, e a máquina dividida entre eles sem
-  colisão.
-- **O que espera você, no topo.** Pergunta de agente, pedido de permissão, revisão pedida e loop pausado caem numa
-  caixa só.
-- **Setup por assistente.** O que hoje se configura no terminal se configura em passos, na tela.
+O que ele faz quando as cinco fases fecharem:
+
+- **Avisos de agente esperando.** Uma sessão que pergunta ou pede permissão chama você, com som e notificação.
+- **As sessões do terminal, de todos os projetos.** Cada uma com o estado, o título e a última atividade.
+- **Contas do Claude.** Ordem de uso, projetos de cada conta, consumo e troca automática perto do limite.
+- **O consumo à vista**, na barra de status.
+- **"Precisa de você".** A sessão que espera, a pendência das fontes e o loop pausado, numa lista só.
+- **Loops em tela.** A lista, o grafo dos itens, pausar, retomar e trocar o modo.
+- **Setup pela tela.** A máquina, o projeto, as conexões e o adaptador do time.
+
+A decisão está na [ADR-0029](docs/decisions/adr-0029-extensao-do-vscode.md).
 
 ## Situação
 
-A primeira fatia está construída e foi usada numa tarefa real: pedir algo ao agente de um projeto, com um print, e
-acompanhar e responder pela tela. A segunda fatia, com o grafo de fluxo, os loops e as tarefas das fontes, está em
-construção. O que ela tem e o que falta está em [`docs/plano.md`](docs/plano.md).
+A fase 1 está feita: o que saiu do escopo saiu do código, e a extensão abre num VS Code de verdade. Hoje a extensão
+mostra a barra de status, a lista "Sessões" e a lista "Precisa de você". As telas de loops, setup, contas, ajustes e
+observação abrem num navegador. Dentro do VS Code, elas chegam na fase 4. O que falta está em
+[`docs/plano.md`](docs/plano.md).
+
+## As três peças
+
+| Peça | Onde | O que faz |
+|---|---|---|
+| Serviço local | `apps/daemon` | Um por máquina. Guarda os projetos, as contas e os ajustes, observa as sessões do terminal, lê os loops e as fontes e toca os avisos |
+| Telas | `apps/web` | Loops, setup, adaptador, observação, contas e ajustes. O serviço serve as telas, e cada uma abre sozinha |
+| Extensão | `apps/extension` | Cliente do serviço. A barra de status e as listas da barra lateral. Nas próximas fases, os avisos, os terminais e as telas embutidas |
 
 ## Instalar do zero
 
-Para quem chega com uma máquina nova. Os passos são do macOS, num terminal.
+Os passos são do macOS, num terminal.
 
 1. **As ferramentas da Apple.** Trazem o `git` e o Python que as skills usam.
 
@@ -31,15 +40,10 @@ Para quem chega com uma máquina nova. Os passos são do macOS, num terminal.
    xcode-select --install
    ```
 
-2. **O Node.** O painel usa a versão de `.nvmrc`. O jeito mais simples é o nvm:
+2. **O Node**, na versão de `.nvmrc`. O jeito mais simples é o nvm. Feche e abra o terminal depois de instalar o nvm.
 
    ```
    curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash
-   ```
-
-   Feche e abra o terminal, e instale a versão do painel:
-
-   ```
    nvm install 24.18.0
    ```
 
@@ -49,7 +53,7 @@ Para quem chega com uma máquina nova. Os passos são do macOS, num terminal.
    npm install --global pnpm
    ```
 
-4. **O Claude Code, com login.** O painel usa o login que o Claude Code guarda na máquina, e nunca pede senha.
+4. **O Claude Code, com login.** O Crowd Control lê o login que o Claude Code guarda na máquina. Ele nunca pede senha.
 
    ```
    npm install --global @anthropic-ai/claude-code
@@ -58,120 +62,120 @@ Para quem chega com uma máquina nova. Os passos são do macOS, num terminal.
 
    Faça o login quando ele pedir, e feche com `/exit`.
 
-5. **O painel.** Clone este repositório, entre na pasta e suba:
+5. **O VS Code**, na versão 1.146 ou mais nova.
+
+6. **Este repositório.** Clone e instale as dependências:
 
    ```
    pnpm install
-   ./bin/crowd-control
    ```
-
-   Abra o link que ele imprime. O resto acontece na tela.
-
-6. **O projeto do time.** Clone o repositório do projeto. No painel, "Adicionar projeto" e escolha a pasta. Depois
-   abra o menu de ajuda (o ponto de interrogação, no topo) e siga o **Guia de entrada**: ele passa pelo que falta na
-   sua máquina, pelas regras do projeto e pelo primeiro pedido.
-
-As skills do projeto vêm com o repositório dele, em `.claude/skills`. As suas, se tiver, ficam em `~/.claude/skills`
-e valem para todo projeto.
-
-### Como aplicativo, com ícone na bandeja
-
-O aplicativo não tem assinatura da Apple. Isso muda só a primeira abertura de uma imagem que veio de outro lugar.
-
-- **Gerado na sua máquina:** `pnpm --filter @crowd-control/desktop dist:mac` cria o `.dmg` em `apps/desktop/release`.
-  Ele abre direto.
-- **Recebido de outra pessoa, ou baixado:** arraste o aplicativo do `.dmg` para Aplicativos e abra. O macOS recusa da
-  primeira vez. Abra Ajustes do Sistema, Privacidade e Segurança, e clique em "Abrir mesmo assim" (em inglês: System
-  Settings, Privacy & Security, "Open Anyway"). Confirme. Das próximas vezes ele abre direto.
-- **Para atualizar,** instale a imagem nova por cima da antiga: arraste para Aplicativos e escolha substituir. Os dados
-  ficam em `~/.crowd-control`, fora do aplicativo, e continuam lá. Uma imagem recebida pede a liberação de novo.
 
 ## Como rodar
 
-Precisa do Node da versão em `.nvmrc`, do pnpm e do Claude Code instalado e com login feito. Numa máquina nova, siga
-"Instalar do zero" acima.
+**O serviço.** Ele sobe sozinho com a extensão. Para subir à mão:
 
 ```
-pnpm install
 ./bin/crowd-control
 ```
 
-O comando escolhe o Node certo, constrói o painel e sobe o serviço em `127.0.0.1:4317`. Ele imprime um link com o
-token da instalação. Abra esse link uma vez: ele grava o acesso no navegador. Depois, adicione a pasta de um projeto
-e faça o primeiro pedido, ou continue uma conversa que já existia no terminal, pelo histórico de conversas.
+O comando escolhe o Node certo, constrói as telas e sobe o serviço em `127.0.0.1:4317`. Ele imprime um link com o
+token da instalação. Abra esse link uma vez no navegador: ele grava o acesso e abre a lista das telas.
 
-Para continuar no painel uma conversa do terminal, feche-a no terminal antes. Uma conversa não pode ficar aberta nos
-dois lugares.
+**A extensão, em desenvolvimento.** Ela ainda não tem pacote para instalar: o pacote vem na fase 5. Abra a pasta
+`apps/extension` no VS Code e aperte F5. Ou rode:
 
-O que é próprio da máquina fica em `~/.crowd-control/env`, uma variável por linha (`docs/api.md` lista todas). O
-caso mais comum: numa rede que troca o certificado das conexões, o Python novo recusa o certificado e a coleta de
-tarefas falha. Aponte o Python do sistema:
+```
+pnpm --filter crowd-control build
+code --extensionDevelopmentPath="$PWD/apps/extension" <pasta de um projeto>
+```
+
+A extensão acha o serviço pela pasta de dados (`~/.crowd-control`). Sem serviço no ar, ela sobe um. Os detalhes estão
+em [`docs/extensao.md`](docs/extensao.md).
+
+**O projeto do time.** Abra a configuração da máquina, pela lista das telas. Ela acha os projetos com o adaptador do
+time na pasta dos projetos e adiciona cada um com um clique. Depois, a configuração do projeto mostra o que falta.
+
+As skills do projeto vêm com o repositório dele, em `.claude/skills`. As suas ficam em `~/.claude/skills`.
+
+O que é próprio da máquina fica em `~/.crowd-control/env`, uma variável por linha. [`docs/api.md`](docs/api.md) lista
+todas. O caso mais comum: numa rede que troca o certificado das conexões, o Python novo recusa o certificado, e a
+leitura das fontes falha. Aponte o Python do sistema:
 
 ```
 CROWD_CONTROL_PYTHON=/usr/bin/python3
 ```
 
-Para usar como aplicativo, com ícone na bandeja: `pnpm --filter @crowd-control/desktop dev` abre a casca em modo de
-desenvolvimento. `pnpm --filter @crowd-control/desktop dist:mac` gera um `.dmg` sem assinatura, em
-`apps/desktop/release` ([ADR-0026](docs/decisions/adr-0026-casca-electron.md)).
+Para desenvolver as telas, `pnpm dev` sobe o serviço e as telas com recarga.
 
-Para desenvolver, `pnpm dev` sobe o serviço e o painel com recarga. O portão inteiro é `pnpm gate`
-([`docs/qualidade.md`](docs/qualidade.md)).
+## Como testar
+
+| Comando | O que prova |
+|---|---|
+| `pnpm gate` | O portão inteiro: formatação, lint, tipos, fronteiras, testes com cobertura e build ([`docs/qualidade.md`](docs/qualidade.md)) |
+| `pnpm e2e` | As telas num navegador, contra o serviço simulado |
+| `pnpm e2e:vscode` | A extensão num VS Code de verdade, aberto pelo Playwright |
+| `pnpm sim:session <cenário>` | Manda os avisos de uma sessão simulada para o serviço, sem `claude` e sem gastar token |
+
+Nenhum teste automático gasta token nem toca a sua configuração.
+
+## Mapa do código
+
+| Pasta | O que tem |
+|---|---|
+| `packages/protocol` | O contrato entre as peças: eventos, rotas e esquemas Zod |
+| `packages/core` | O estado do espaço de trabalho, montado a partir dos eventos. Puro, sem biblioteca de fora |
+| `packages/account-probe` | Lê quem está logado numa conta e quanto ela consumiu. O único pacote que importa o Agent SDK |
+| `packages/connector-kit` | O contrato de conector de fonte e o teste que todo conector passa |
+| `packages/connector-skills-bridge` | Lê as fontes pelos scripts das skills do projeto |
+| `apps/daemon` | O serviço local |
+| `packages/ui` | Os componentes e os ícones das telas, sobre Radix e Tailwind |
+| `apps/web` | As telas |
+| `apps/extension` | A extensão do VS Code |
+| `e2e` | Os testes de ponta a ponta das telas |
+| `e2e-vscode` | A prova num VS Code de verdade e o simulador de sessões |
+| `bin/crowd-control` | Sobe o serviço com o Node certo |
+| `tools` | A regra de lint que recusa comentário |
 
 ## Por onde ler
 
 | Documento | Responde |
 |---|---|
 | [`docs/visao.md`](docs/visao.md) | O que é, para quem e os princípios que decidem as dúvidas |
-| [`docs/arquitetura.md`](docs/arquitetura.md) | As peças, o modelo de dados, a estrutura do repositório e a base técnica |
-| [`docs/motor-claude-code.md`](docs/motor-claude-code.md) | Como o painel dirige o Claude Code e mantém a paridade com o terminal |
-| [`docs/skills-e-setup.md`](docs/skills-e-setup.md) | Como as skills viram botões e como o setup vira assistente |
-| [`docs/pedidos.md`](docs/pedidos.md) | Como pedir algo ao agente de um projeto, com uma frase e um anexo |
-| [`docs/fluxos.md`](docs/fluxos.md) | Como o painel mostra em que passo cada trabalho está, o que vem depois e o que é paralelo |
-| [`docs/conectores.md`](docs/conectores.md) | O contrato de conector e o que se sabe de cada fonte |
-| [`docs/desenho.md`](docs/desenho.md) | A fonte, as cores de estado e o peso de cada coisa na tela |
+| [`docs/arquitetura.md`](docs/arquitetura.md) | As peças, como se falam e a base técnica |
+| [`docs/extensao.md`](docs/extensao.md) | A extensão, a prova num VS Code de verdade e o simulador de sessões |
+| [`docs/skills-e-setup.md`](docs/skills-e-setup.md) | O que o Crowd Control lê das skills e como o setup vira tela |
+| [`docs/fluxos.md`](docs/fluxos.md) | Como o grafo de um loop é montado |
+| [`docs/conectores.md`](docs/conectores.md) | O contrato de conector e a ponte para as skills |
+| [`docs/desenho.md`](docs/desenho.md) | A fonte, as cores de estado e o peso de cada coisa nas telas |
+| [`docs/acessibilidade.md`](docs/acessibilidade.md) | A auditoria das telas |
 | [`docs/seguranca.md`](docs/seguranca.md) | As ameaças e os controles |
-| [`docs/qualidade.md`](docs/qualidade.md) | Os portões: formatação, lint, fronteiras, testes e análise estática |
+| [`docs/qualidade.md`](docs/qualidade.md) | Os portões do repositório |
 | [`docs/api.md`](docs/api.md) | As rotas do serviço local |
-| [`docs/plano.md`](docs/plano.md) | As fases, a prova de cada uma, as decisões em aberto e os riscos |
-| [`docs/pesquisa.md`](docs/pesquisa.md) | O que já existe, o que as fontes dizem e os links |
+| [`docs/plano.md`](docs/plano.md) | As fases e a prova de cada uma |
+| [`docs/pesquisa.md`](docs/pesquisa.md) | O levantamento, com as fontes |
 | [`docs/decisions/`](docs/decisions/) | As decisões registradas, uma por arquivo |
 
-## A ideia em uma figura
-
-```mermaid
-flowchart LR
-  fontes["Board, código, chat"] --> painel
-  subgraph maquina["Sua máquina"]
-    painel["Crowd Control"]
-    agentes["Sessões do Claude Code<br/>com as skills do projeto"]
-    painel <--> agentes
-  end
-  painel --> voce["O que espera você"]
-```
-
-## Decisões já tomadas
+## Decisões que valem aqui
 
 | # | Decisão |
 |---|---|
-| [0001](docs/decisions/adr-0001-motor-claude-code-pelo-agent-sdk.md) | O motor é o Claude Code, dirigido pelo Agent SDK |
-| [0002](docs/decisions/adr-0002-servico-local-e-painel-web.md) | Serviço local separado do painel web |
-| [0003](docs/decisions/adr-0003-registro-de-eventos-e-canal.md) | Registro de eventos como fonte do estado da tela |
-| [0004](docs/decisions/adr-0004-conector-com-contrato-e-ponte-para-as-skills.md) | Fonte de tarefa é conector, e o primeiro é a ponte para as skills |
+| [0002](docs/decisions/adr-0002-servico-local-e-painel-web.md) | Serviço local separado da tela |
+| [0003](docs/decisions/adr-0003-registro-de-eventos-e-canal.md) | Registro de eventos como fonte do estado |
+| [0004](docs/decisions/adr-0004-conector-com-contrato-e-ponte-para-as-skills.md) | Fonte é conector, e o primeiro é a ponte para as skills |
 | [0005](docs/decisions/adr-0005-skill-nunca-se-reimplementa.md) | Skill nunca se reimplementa |
 | [0006](docs/decisions/adr-0006-base-tecnica.md) | Base técnica |
 | [0007](docs/decisions/adr-0007-autenticacao-do-claude.md) | Autenticação do Claude (em aberto para o escritório) |
-| [0008](docs/decisions/adr-0008-varios-projetos-numa-maquina.md) | Vários projetos numa máquina: isolamento por projeto, arbitragem pela máquina |
+| [0008](docs/decisions/adr-0008-varios-projetos-numa-maquina.md) | Vários projetos numa máquina |
 | [0009](docs/decisions/adr-0009-fluxo-generico-de-varias-fontes.md) | Fluxo genérico: um modelo, várias fontes |
-| [0010](docs/decisions/adr-0010-pedido-agente-do-projeto-e-anexo.md) | Pedido: o agente do projeto recebe, a frase instrui, o anexo descreve |
-| [0011](docs/decisions/adr-0011-entregavel-como-entidade.md) | Entregável é uma entidade, com link em todo lugar que fizer sentido |
-| [0012](docs/decisions/adr-0012-guias-declarados-sobre-a-propria-interface.md) | Guias: passos declarados, que conduzem a pessoa pela própria interface |
-| [0013](docs/decisions/adr-0013-modo-automatico-e-o-que-o-classificador-barra.md) | Modo automático como padrão, e o que o classificador barra vira pedido de autorização |
-| [0014](docs/decisions/adr-0014-retomar-conversa-continuar-ou-copiar.md) | Retomar uma conversa existente: continuar ou copiar |
 | [0015](docs/decisions/adr-0015-avisos-que-chamam-a-pessoa.md) | Avisos que chamam a pessoa |
-| [0016](docs/decisions/adr-0016-perfis-de-modelo-e-esforco.md) | Perfis de tarefa: qual modelo e qual esforço |
 | [0017](docs/decisions/adr-0017-loop-lido-pela-ponte.md) | O loop é lido por uma ponte, com o código da própria skill |
 | [0018](docs/decisions/adr-0018-varias-contas-e-troca-automatica.md) | Várias contas do Claude, com ordem de preferência e troca automática |
-| [0024](docs/decisions/adr-0024-terminal-embutido.md) | Terminal embutido só para o que o painel propõe |
+| [0021](docs/decisions/adr-0021-pausar-retomar-e-trocar-o-modo-pela-tela.md) | A tela pausa, retoma e troca o modo de um loop parado |
+| [0022](docs/decisions/adr-0022-observacao-por-hooks-de-comando.md) | Sessões do terminal observadas por hooks de comando |
+| [0024](docs/decisions/adr-0024-terminal-embutido.md) | Só a regra de onde nasce o comando do terminal |
 | [0025](docs/decisions/adr-0025-segredo-e-escritas-do-setup.md) | Segredo digitado na tela e as escritas do setup |
-| [0026](docs/decisions/adr-0026-casca-electron.md) | A casca Electron: bandeja, serviço à parte e janela trancada |
+| [0027](docs/decisions/adr-0027-fontes-pelo-kit-plano-horas-e-triagem.md) | Só o kit de conectores |
+| [0028](docs/decisions/adr-0028-pronto-para-o-escritorio.md) | Só o assistente do adaptador |
+| [0029](docs/decisions/adr-0029-extensao-do-vscode.md) | O Crowd Control vira uma extensão do VS Code, sem chat |
+
+As outras decisões valem no repositório `crowd-control-classic`, onde o painel antigo ficou parado.

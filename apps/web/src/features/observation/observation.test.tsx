@@ -49,6 +49,18 @@ describe('before anything is written', () => {
     expect(screen.getByText('Desligada')).toBeInTheDocument();
   });
 
+  it('says the sessions show in the Sessões list of VS Code, and that a stopped service loses the notice', async () => {
+    renderPage(status());
+    expect(
+      await screen.findByText(/A sessão aparece na lista "Sessões" do VS Code, só para leitura\./),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'Com o serviço fora do ar, o terminal segue igual: o aviso se perde e nada aparece.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('a file that does not exist yet is announced as new', async () => {
     renderPage(status({ settingsFileExists: false }));
     expect(await screen.findByText(/será criado/)).toBeInTheDocument();
@@ -76,7 +88,11 @@ describe('before anything is written', () => {
     });
     await user.click(await screen.findByRole('button', { name: 'Gravar os hooks' }));
     expect(await screen.findByText('Ligada')).toBeInTheDocument();
-    expect(screen.getByText(/Sessões novas do terminal já aparecem/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Gravado. Sessões novas do terminal já aparecem na lista "Sessões" do VS Code.',
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Desfazer' })).toBeInTheDocument();
     expect(screen.getByText(/Nenhum aviso recebido ainda/)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'O que está gravado' })).toBeInTheDocument();
