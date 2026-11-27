@@ -32,6 +32,12 @@ const USER_SETTINGS = {
   'security.workspace.trust.enabled': false,
 };
 
+type WindowBounds = typeof WINDOW;
+
+interface EditorMainProcess {
+  BrowserWindow: { getAllWindows: () => { setBounds: (bounds: WindowBounds) => void }[] };
+}
+
 export interface LaunchedEditor {
   app: ElectronApplication;
   window: Page;
@@ -78,7 +84,7 @@ export async function launchEditor(options: {
     timeout: LAUNCH_TIMEOUT_MS,
   });
   const window = await app.firstWindow();
-  await app.evaluate(({ BrowserWindow }, bounds) => {
+  await app.evaluate(({ BrowserWindow }: EditorMainProcess, bounds: WindowBounds) => {
     for (const each of BrowserWindow.getAllWindows()) each.setBounds(bounds);
   }, WINDOW);
   await window.waitForLoadState('domcontentloaded');
