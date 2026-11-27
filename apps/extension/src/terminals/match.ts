@@ -12,7 +12,7 @@ export type TerminalMatch<Handle> =
   | { kind: 'by_folder'; handle: Handle }
   | { kind: 'outside'; directory: string };
 
-export const VSCODE_TERM_PROGRAM = 'vscode';
+const VSCODE_TERM_PROGRAM = 'vscode';
 
 export function processOfSession(session: Pick<TerminalSession, 'pid'>): number | null {
   return session.pid ?? null;

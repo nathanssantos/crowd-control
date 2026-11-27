@@ -9,7 +9,7 @@ export interface WindowRecord {
   seenAt: string;
 }
 
-export const WINDOW_RECORD_LIFETIME_MS = 1000 * 90; // 90 s
+const WINDOW_RECORD_LIFETIME_MS = 1000 * 90; // 90 s
 
 export function isCurrent(record: WindowRecord, now: Date): boolean {
   return now.getTime() - Date.parse(record.seenAt) < WINDOW_RECORD_LIFETIME_MS;

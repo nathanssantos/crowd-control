@@ -31,7 +31,7 @@ const WEEK_LIMIT = 'seven_day';
 const MODEL_LIMIT_PREFIX = 'model:';
 const WHOLE = 100;
 
-export const USAGE_TEXTS = {
+const USAGE_TEXTS = {
   machineAccount: 'Conta desta máquina',
   sessionWindow: 'Sessão de 5 h',
   sessionShort: '5 h',
@@ -62,7 +62,7 @@ export interface AccountUsage {
   windows: UsageWindowView[];
 }
 
-export function accountName(account: Pick<Account, 'label'>): string {
+function accountName(account: Pick<Account, 'label'>): string {
   return account.label.trim() === '' ? USAGE_TEXTS.machineAccount : account.label;
 }
 
@@ -95,11 +95,7 @@ function byWindowOrder(a: UsageWindowView, b: UsageWindowView): number {
   return rank(a) - rank(b) || a.name.localeCompare(b.name, 'pt-BR');
 }
 
-export function accountsUsage(
-  workspace: UsageState,
-  now: Date,
-  projectId: string | null,
-): AccountUsage[] {
+function accountsUsage(workspace: UsageState, now: Date, projectId: string | null): AccountUsage[] {
   const current = accountForProject(workspace, projectId, now);
   return accountsInOrder(workspace).map((account) => ({
     accountId: account.id,
@@ -126,7 +122,7 @@ export function windowSentence(window: UsageWindowView, clock: Clock): string {
   return `${window.name}: ${level}${back}`;
 }
 
-export function shortLevels(usage: AccountUsage): string {
+function shortLevels(usage: AccountUsage): string {
   if (usage.windows.length === 0) return USAGE_TEXTS.unread;
   const session = usage.windows.find((window) => window.limitType === SESSION_LIMIT);
   const week = usage.windows.find((window) => window.limitType === WEEK_LIMIT);
