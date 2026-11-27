@@ -137,6 +137,11 @@ test('the embedded page follows a switch of the VS Code theme', async () => {
   await tab.hover();
   await tab.getByRole('button', { name: /^Close/ }).click();
   await expect(window().getByRole('tab', { name: /^Loop epic-9/ })).toHaveCount(0);
+  await expect(
+    window()
+      .getByRole('tree', { name: 'Loops' })
+      .getByRole('treeitem', { name: 'Pergunta: Qual centro de custo? Trava o loop.' }),
+  ).toBeVisible();
 });
 
 test('signing in from the embedded machine setup runs the command of the service in a VS Code terminal', async () => {

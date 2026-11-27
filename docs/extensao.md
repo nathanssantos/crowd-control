@@ -195,8 +195,9 @@ O botão "Conferir" da tela segue como estava. A extensão nunca roda um comando
 
 A terceira lista mostra os loops de cada projeto, pelo `GET /api/projects/:id/loops`: o nome, o estado (espera você,
 rodando, pausado, concluído) e o modo. Um loop que espera você mostra as perguntas abertas, lidas do registro dele.
-A lista se lê de novo quando um projeto entra ou sai, quando uma pendência de loop muda, a cada minuto e pelo botão
-"Atualizar os loops".
+A lista se lê de novo quando um projeto entra ou sai, quando uma pendência de loop muda, quando um painel de tela
+fecha, a cada minuto e pelo botão "Atualizar os loops". Uma mudança no registro do loop não gera evento no serviço:
+sem um desses gatilhos, a lista leva até um minuto para mostrar.
 
 ### O setup em "Precisa de você"
 
