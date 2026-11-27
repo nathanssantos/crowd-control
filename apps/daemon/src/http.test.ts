@@ -10,6 +10,7 @@ import {
   SIGNED_IN,
   startTestServer,
   TEST_HOST,
+  TEST_ORIGIN,
   TEST_TOKEN,
   type TestServerOptions,
 } from './server-testing.ts';
@@ -129,6 +130,109 @@ describe('who may talk to the service', () => {
     const response = await server.inject({ url: '/auth?token=nope', headers: { host: TEST_HOST } });
     expect(response.statusCode).toBe(401);
     expect(response.headers['set-cookie']).toBeUndefined();
+  });
+});
+
+describe('the token in a header, for a screen inside the editor', () => {
+  it('opens the api like the cookie does', async () => {
+    const { server } = await startServer();
+    const response = await server.inject({
+      url: '/api/workspace',
+      headers: { host: TEST_HOST, authorization: `Bearer ${TEST_TOKEN}` },
+    });
+    expect(response.statusCode).toBe(200);
+  });
+
+  it('a wrong token, or one without its scheme, is not accepted', async () => {
+    const { server } = await startServer();
+    for (const authorization of ['Bearer not-the-token', TEST_TOKEN, `Basic ${TEST_TOKEN}`]) {
+      const response = await server.inject({
+        url: '/api/workspace',
+        headers: { host: TEST_HOST, authorization },
+      });
+      expect(response.statusCode).toBe(401);
+    }
+  });
+
+  it('the right token from another site is still refused for a command', async () => {
+    const { server, bench } = await startServer();
+    const response = await server.inject({
+      method: 'POST',
+      url: '/api/projects',
+      headers: {
+        host: TEST_HOST,
+        authorization: `Bearer ${TEST_TOKEN}`,
+        origin: 'https://evil.example',
+      },
+      payload: { path: bench.projectPath },
+    });
+    expect(response.statusCode).toBe(403);
+  });
+});
+
+describe('a ticket for the events of a screen inside the editor', () => {
+  async function ticketOf(target: FastifyInstance): Promise<string> {
+    const response = await target.inject({
+      method: 'POST',
+      url: '/api/events/ticket',
+      headers: { host: TEST_HOST, authorization: `Bearer ${TEST_TOKEN}`, origin: TEST_ORIGIN },
+    });
+    return response.json<{ ticket: string }>().ticket;
+  }
+
+  function openEvents(target: FastifyInstance, ticket: string) {
+    return target.injectWS(`/api/events?after=0&ticket=${ticket}`, {
+      headers: { host: TEST_HOST, origin: TEST_ORIGIN },
+    });
+  }
+
+  it('opens the events once; the same ticket again is refused', async () => {
+    const { server } = await startServer();
+    await server.ready();
+    const ticket = await ticketOf(server);
+    const socket = await openEvents(server, ticket);
+    socket.terminate();
+    await expect(openEvents(server, ticket)).rejects.toThrow(/401/);
+  });
+
+  it('a ticket older than 30 seconds is refused', async () => {
+    let time = Date.parse('2026-11-25T12:00:00.000Z');
+    const { server } = await startServer({ now: () => new Date(time) });
+    await server.ready();
+    const ticket = await ticketOf(server);
+    time += 1000 * 30;
+    await expect(openEvents(server, ticket)).rejects.toThrow(/401/);
+  });
+
+  it('is handed out only to who is signed in, and opens nothing but the events', async () => {
+    const { server } = await startServer();
+    const stranger = await server.inject({
+      method: 'POST',
+      url: '/api/events/ticket',
+      headers: { host: TEST_HOST, origin: TEST_ORIGIN },
+    });
+    expect(stranger.statusCode).toBe(401);
+    const ticket = await ticketOf(server);
+    const elsewhere = await server.inject({
+      url: `/api/workspace?ticket=${ticket}`,
+      headers: { host: TEST_HOST },
+    });
+    expect(elsewhere.statusCode).toBe(401);
+  });
+});
+
+describe('where the screens may be framed', () => {
+  it('only inside the editor webview and the service itself', async () => {
+    const web = mkdtempSync(join(tmpdir(), 'panel-web-'));
+    writeFileSync(join(web, 'index.html'), '<title>first</title>');
+    const { server } = await startServer({ config: { webDistDirectory: web } });
+    for (const url of ['/', '/api/info']) {
+      const response = await server.inject({ url, headers: SIGNED_IN });
+      expect(response.headers['content-security-policy']).toBe(
+        "frame-ancestors 'self' vscode-webview:",
+      );
+      expect(response.headers['x-frame-options']).toBeUndefined();
+    }
   });
 });
 

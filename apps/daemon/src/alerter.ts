@@ -12,7 +12,7 @@ const NOTIFICATION_SCRIPT = [
   'end run',
 ];
 
-export type AlertReason = 'source' | 'terminal' | 'test';
+export type AlertReason = 'source' | 'terminal' | 'accounts_exhausted' | 'test';
 
 export interface Alert {
   title: string;
@@ -26,6 +26,7 @@ export interface Alerter {
 const REASON_TEXT: Record<AlertReason, string> = {
   source: 'há pendência nova nas suas revisões, cards ou loops',
   terminal: 'uma sessão do terminal espera você',
+  accounts_exhausted: 'todas as contas chegaram ao limite',
   test: 'este é um aviso de teste',
 };
 

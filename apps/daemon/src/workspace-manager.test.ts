@@ -1,9 +1,11 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
+import type { UsageWindow } from '@crowd-control/account-probe';
 import type { FinishedLoop, Pending, TerminalSession } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import { NotFound, Refused } from './errors.ts';
-import { createTestBench, type TestBench } from './testing.ts';
+import { createTestBench, MACHINE_LOGIN, type TestBench } from './testing.ts';
+import { USAGE_READ_AFTER_TURN_MS } from './workspace-manager.ts';
 
 const SEEN_AT = '2026-11-25T12:00:00.000Z';
 
@@ -117,6 +119,20 @@ describe('the projects', () => {
     expect(manager.knownProjects()).toEqual([{ id: first.id, path: bench.projectPath }]);
   });
 
+  it('a folder already registered, written another way, answers with the project it already is', () => {
+    const bench = createTestBench();
+    const manager = bench.newManager();
+    const folder = join(bench.projectPath, 'shop');
+    mkdirSync(folder);
+    symlinkSync(folder, join(bench.projectPath, 'link-to-shop'));
+    const first = manager.registerProject(folder, 'Shop');
+    expect(manager.registerProject(`${folder}/`, 'Other')).toEqual(first);
+    expect(manager.registerProject(join(bench.projectPath, 'link-to-shop'), undefined)).toEqual(
+      first,
+    );
+    expect(Object.keys(manager.snapshot().projects)).toEqual([first.id]);
+  });
+
   it('a path that is not a folder is refused, and an unknown project is not found', () => {
     const bench = createTestBench();
     const manager = bench.newManager();
@@ -203,7 +219,7 @@ describe('the sessions of the terminal', () => {
     const { id } = manager.registerProject(bench.projectPath, 'Shop');
     manager.recordTerminal(terminal(id, true));
     expect(manager.snapshot().terminals.t1?.state).toBe('waiting');
-    manager.callForTerminal(id);
+    manager.callForTerminal(id, '/repos/shop');
     expect(bench.alerts.map((alert) => alert.body)).toEqual([
       'Shop: uma sessão do terminal espera você.',
     ]);
@@ -216,7 +232,149 @@ describe('the sessions of the terminal', () => {
     const manager = bench.newManager();
     const { id } = manager.registerProject(bench.projectPath, 'Shop');
     manager.updateSettings({ alertsEnabled: false });
-    manager.callForTerminal(id);
+    manager.callForTerminal(id, '/repos/shop');
+    expect(bench.alerts).toEqual([]);
+  });
+});
+
+describe('a session of a folder that is no project', () => {
+  it('calls the person by the name of its folder', () => {
+    const bench = createTestBench();
+    const manager = bench.newManager();
+    manager.recordTerminal({ ...terminal('ignored', true), projectId: null });
+    expect(manager.snapshot().terminals.t1?.projectId).toBeNull();
+    manager.callForTerminal(null, '/home/person/scratch');
+    expect(bench.alerts.map((alert) => alert.body)).toEqual([
+      'scratch: uma sessão do terminal espera você.',
+    ]);
+  });
+});
+
+describe('the usage read when a turn ends', () => {
+  it('reads the account of the session, at most once a minute per account', async () => {
+    const bench = createTestBench();
+    const manager = bench.newManager();
+    manager.readUsageAfterTurn('default');
+    manager.readUsageAfterTurn('default');
+    await Promise.resolve();
+    expect(bench.fake.asked).toEqual([null]);
+    bench.clock.advance(USAGE_READ_AFTER_TURN_MS);
+    manager.readUsageAfterTurn('default');
+    expect(bench.fake.asked).toEqual([null, null]);
+  });
+
+  it('an unknown account, or none, reads nothing', () => {
+    const bench = createTestBench();
+    const manager = bench.newManager();
+    manager.readUsageAfterTurn(null);
+    manager.readUsageAfterTurn('removed');
+    expect(bench.fake.asked).toEqual([]);
+  });
+
+  it('the regular reading counts as the reading of the minute', async () => {
+    const bench = createTestBench();
+    const manager = bench.newManager();
+    await manager.refreshAccounts();
+    manager.readUsageAfterTurn('default');
+    expect(bench.fake.asked).toEqual([null]);
+  });
+});
+
+describe('a reopen the extension reports', () => {
+  it('is recorded on the session, moves it to the new account and calls nobody', () => {
+    const bench = createTestBench();
+    const manager = bench.newManager();
+    const { id } = manager.registerProject(bench.projectPath, 'Shop');
+    const { account } = manager.addAccount('Home');
+    manager.recordTerminal({ ...terminal(id), accountId: 'default' });
+    manager.recordAccountChange('t1', {
+      fromAccountId: 'default',
+      toAccountId: account.id,
+      reason: 'session_near_limit',
+    });
+    expect(manager.snapshot().terminals.t1).toMatchObject({
+      accountId: account.id,
+      accountChange: { fromAccountId: 'default', toAccountId: account.id },
+    });
+    expect(bench.alerts).toEqual([]);
+  });
+
+  it('to an account the service does not know is not found', () => {
+    const bench = createTestBench();
+    const manager = bench.newManager();
+    expect(() => {
+      manager.recordAccountChange('t1', {
+        fromAccountId: 'default',
+        toAccountId: 'nobody',
+        reason: 'limit_reached',
+      });
+    }).toThrow(NotFound);
+  });
+});
+
+describe('every account at the limit', () => {
+  const reached = (utilization: number): UsageWindow[] => [
+    { limitType: 'five_hour', label: null, utilization, resetsAt: '2026-11-25T17:00:00.000Z' },
+  ];
+
+  it('rings once when it happens, not again while it lasts, and again after it stopped', async () => {
+    const bench = createTestBench();
+    const manager = bench.newManager();
+    const { id } = manager.registerProject(bench.projectPath, 'Shop');
+    bench.fake.signedIn.set(MACHINE_LOGIN, {
+      organization: null,
+      plan: 'max',
+      email: null,
+      authentication: null,
+    });
+    manager.recordTerminal(terminal(id));
+    bench.fake.usage.set(MACHINE_LOGIN, reached(1));
+    await manager.checkAccount('default');
+    const exhausted = 'Crowd Control: todas as contas chegaram ao limite.';
+    expect(bench.alerts.map((alert) => alert.body)).toEqual([exhausted]);
+    manager.recordTerminal({ ...terminal(id), title: 'still at the limit' });
+    expect(bench.alerts).toHaveLength(1);
+    bench.fake.usage.set(MACHINE_LOGIN, reached(0.3));
+    await manager.checkAccount('default');
+    bench.fake.usage.set(MACHINE_LOGIN, reached(1));
+    await manager.checkAccount('default');
+    expect(bench.alerts.map((alert) => alert.body)).toEqual([exhausted, exhausted]);
+  });
+
+  it('with no live session nothing rings, and a restart does not ring for what was already true', async () => {
+    const bench = createTestBench();
+    const manager = bench.newManager();
+    const { id } = manager.registerProject(bench.projectPath, 'Shop');
+    bench.fake.signedIn.set(MACHINE_LOGIN, {
+      organization: null,
+      plan: 'max',
+      email: null,
+      authentication: null,
+    });
+    bench.fake.usage.set(MACHINE_LOGIN, reached(1));
+    await manager.checkAccount('default');
+    expect(bench.alerts).toEqual([]);
+    manager.recordTerminal(terminal(id));
+    expect(bench.alerts).toHaveLength(1);
+    const restarted = bench.newManager();
+    restarted.recordTerminal({ ...terminal(id), title: 'again' });
+    expect(bench.alerts).toHaveLength(1);
+  });
+
+  it('with the alerts turned off it rings nothing', async () => {
+    const bench = createTestBench();
+    const manager = bench.newManager();
+    const { id } = manager.registerProject(bench.projectPath, 'Shop');
+    manager.updateSettings({ alertsEnabled: false });
+    bench.fake.signedIn.set(MACHINE_LOGIN, {
+      organization: null,
+      plan: 'max',
+      email: null,
+      authentication: null,
+    });
+    bench.fake.usage.set(MACHINE_LOGIN, reached(1));
+    await manager.checkAccount('default');
+    manager.recordTerminal(terminal(id));
     expect(bench.alerts).toEqual([]);
   });
 });

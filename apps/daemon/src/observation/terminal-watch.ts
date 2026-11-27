@@ -17,7 +17,9 @@ export interface TerminalWatchDependencies {
   known: () => Readonly<Record<string, TerminalSession>>;
   record: (session: TerminalSession) => void;
   forget: (terminalId: string) => void;
-  call: (projectId: string) => void;
+  call: (session: TerminalSession) => void;
+  turnEnded: (session: TerminalSession) => void;
+  accountOf: (configDirectory: string | null) => string | null;
   isAlive: (pid: number) => boolean;
   modifiedAt: (path: string) => number | null;
   transcriptsRoot: string;
@@ -25,8 +27,14 @@ export interface TerminalWatchDependencies {
   later: (delayMs: number, task: () => void) => () => void;
 }
 
+export interface ProcessOfHook {
+  pid: number | null;
+  configDirectory: string | null;
+  termProgram: string | null;
+}
+
 export interface TerminalWatch {
-  receive: (raw: unknown, pid: number | null) => void;
+  receive: (raw: unknown, process: ProcessOfHook) => void;
   tick: () => void;
   start: () => () => void;
   lastEventAt: () => string | null;
@@ -83,13 +91,15 @@ export function createTerminalWatch(dependencies: TerminalWatchDependencies): Te
     if (inside && path.endsWith(TRANSCRIPT_SUFFIX)) follow.transcriptPath = resolve(path);
   }
 
-  function firstSight(observation: Observation): TerminalSession | null {
-    const project = projectOfDirectory(observation.directory, dependencies.projects());
-    if (!project) return null;
+  function projectIdOf(directory: string): string | null {
+    return projectOfDirectory(directory, dependencies.projects())?.id ?? null;
+  }
+
+  function firstSight(observation: Observation): TerminalSession {
     const at = now().toISOString();
     return {
       id: observation.terminalId,
-      projectId: project.id,
+      projectId: projectIdOf(observation.directory),
       directory: observation.directory,
       title: null,
       state: 'unknown',
@@ -204,11 +214,27 @@ export function createTerminalWatch(dependencies: TerminalWatchDependencies): Te
     follow.stopCalling();
     follow.stopCalling = dependencies.later(WAIT_BEFORE_CALLING_MS, () => {
       follow.stopCalling = nothingToStop;
-      if (known()[session.id]?.waiting) dependencies.call(session.projectId);
+      const current = known()[session.id];
+      if (current?.waiting) dependencies.call(current);
     });
   }
 
-  function receive(raw: unknown, pid: number | null): void {
+  function withProcess(
+    session: TerminalSession,
+    follow: Followed,
+    process: ProcessOfHook,
+  ): TerminalSession {
+    return {
+      ...session,
+      projectId: session.projectId ?? projectIdOf(session.directory),
+      pid: follow.pid,
+      configDirectory: process.configDirectory,
+      accountId: dependencies.accountOf(process.configDirectory),
+      termProgram: process.termProgram,
+    };
+  }
+
+  function receive(raw: unknown, process: ProcessOfHook): void {
     const observation = observationOf(raw);
     if (!observation) return;
     const { terminalId, happened } = observation;
@@ -222,10 +248,9 @@ export function createTerminalWatch(dependencies: TerminalWatchDependencies): Te
     else if (ended.has(terminalId)) return;
     const before = known()[terminalId];
     const start = before ?? firstSight(observation);
-    if (!start) return;
     const follow = followedOf(terminalId);
-    rememberWhereItRuns(follow, observation, pid);
-    const next = after(start, observation, follow);
+    rememberWhereItRuns(follow, observation, process.pid);
+    const next = withProcess(after(start, observation, follow), follow, process);
     const startedWaiting = next.waiting !== null && before?.waiting == null;
     if (next.waiting === null) {
       follow.stopCalling();
@@ -233,6 +258,7 @@ export function createTerminalWatch(dependencies: TerminalWatchDependencies): Te
     }
     if (worthRecording(before, next)) record(next);
     if (startedWaiting) callWhenItKeepsWaiting(next, follow);
+    if (happened.kind === 'finished') dependencies.turnEnded(next);
   }
 
   function processIsGone(follow: Followed | undefined): boolean {

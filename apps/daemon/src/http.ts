@@ -7,13 +7,20 @@ import fastifyWebsocket from '@fastify/websocket';
 import {
   addAccountBodySchema,
   API_PREFIX,
+  accountChangedBodySchema,
   changeObservationBodySchema,
   type ErrorResponse,
   EVENTS_SOCKET_PATH,
+  EVENTS_TICKET_LIFE_MS,
+  EVENTS_TICKET_PARAMETER,
+  EVENTS_TICKET_ROUTE,
+  type EventsTicket,
   markLoopItemBodySchema,
+  OBSERVATION_CONFIG_DIRECTORY_HEADER,
   OBSERVATION_PID_HEADER,
   OBSERVATION_ROUTE,
   OBSERVATION_SECRET_HEADER,
+  OBSERVATION_TERM_PROGRAM_HEADER,
   orderAccountsBodySchema,
   pauseLoopBodySchema,
   PROTOCOL_VERSION,
@@ -23,8 +30,11 @@ import {
   setLoopModeBodySchema,
   setLoopStatusBodySchema,
   settingsBodySchema,
+  TERMINAL_SESSIONS_ROUTE,
+  TOKEN_HEADER,
   updateAccountBodySchema,
   waitingItemBodySchema,
+  WEBVIEW_FRAME_ANCESTOR,
 } from '@crowd-control/protocol';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { z } from 'zod';
@@ -43,7 +53,8 @@ import {
 import { ObservationRefused } from './observation/hook-installer.ts';
 import type { ObservationServices } from './observation/observation-services.ts';
 import type { PendingWatcher } from './pending-watcher.ts';
-import type { AccessPolicy } from './security.ts';
+import type { ProcessOfHook } from './observation/terminal-watch.ts';
+import { type AccessPolicy, bearerTokenOf, createTicketBox } from './security.ts';
 import { type SetupCheck, SetupCheckFailed } from './setup-check.ts';
 import { registerSetupRoutes } from './setup-routes.ts';
 import type { SetupServices } from './setup-services.ts';
@@ -54,16 +65,20 @@ const AUTH_PATH = '/auth';
 const SOCKET_OPEN = 1;
 const WEB_BUILD_ID_LENGTH = 16;
 const OBSERVATION_BODY_LIMIT = 16 * 1024 * 1024; // 16 MB
+const HOOK_HEADER_LENGTH = 4_096;
+const FRAME_POLICY = `frame-ancestors 'self' ${WEBVIEW_FRAME_ANCESTOR}`;
 
 const eventsQuerySchema = z.object({ after: z.coerce.number().int().nonnegative().default(0) });
 const directoryQuerySchema = z.object({ path: z.string().optional() });
 const authQuerySchema = z.object({ token: z.string().optional() });
+const ticketQuerySchema = z.object({ [EVENTS_TICKET_PARAMETER]: z.string().optional() });
 
 export interface ServerDependencies {
   config: DaemonConfig;
   access: AccessPolicy;
   store: EventStore;
   manager: WorkspaceManager;
+  now?: () => Date;
   loops: LoopReader;
   setup: SetupCheck;
   setupServices?: SetupServices;
@@ -82,6 +97,7 @@ interface OfLoop {
 export async function buildServer(dependencies: ServerDependencies): Promise<FastifyInstance> {
   const { config, access, store, manager, loops, setup, pendings } = dependencies;
   const { terminals, hooks, holdsHookSecret } = dependencies.observation;
+  const tickets = createTicketBox(EVENTS_TICKET_LIFE_MS, dependencies.now);
   const server = Fastify({ logger: false });
   await server.register(fastifyCookie);
   await server.register(fastifyWebsocket);
@@ -105,7 +121,16 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
     }
     const path = request.url.split('?')[0] ?? '';
     if (!path.startsWith(`${API_PREFIX}/`)) return;
-    if (!access.holdsToken(request.cookies[SESSION_COOKIE])) {
+    const isSocketUpgrade = request.headers.upgrade?.toLowerCase() === 'websocket';
+    const signedIn =
+      access.holdsToken(request.cookies[SESSION_COOKIE]) ||
+      access.holdsToken(bearerTokenOf(headerOf(request.headers[TOKEN_HEADER])));
+    const holdsTicket =
+      !signedIn &&
+      isSocketUpgrade &&
+      path === EVENTS_SOCKET_PATH &&
+      tickets.redeem(ticketQuerySchema.safeParse(request.query).data?.[EVENTS_TICKET_PARAMETER]);
+    if (!signedIn && !holdsTicket) {
       return refuse(
         reply,
         401,
@@ -113,13 +138,19 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
         'Open the link the service printed when it started.',
       );
     }
-    const isSocketUpgrade = request.headers.upgrade?.toLowerCase() === 'websocket';
     if (
       access.needsOrigin(request.method, isSocketUpgrade) &&
       !access.isTrustedOrigin(request.headers.origin)
     ) {
       return refuse(reply, 403, 'untrusted_origin', 'This request did not come from the panel.');
     }
+  });
+
+  server.addHook('onSend', async (_request, reply, payload) => {
+    if (!reply.hasHeader('content-security-policy')) {
+      void reply.header('content-security-policy', FRAME_POLICY);
+    }
+    return payload;
   });
 
   server.setErrorHandler((error, _request, reply) => {
@@ -154,7 +185,7 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
     if (fromABrowser || !holdsHookSecret(headerOf(request.headers[OBSERVATION_SECRET_HEADER]))) {
       return refuse(reply, 403, 'not_a_hook', 'Only the hooks of this installation report here.');
     }
-    terminals.receive(request.body, pidOf(headerOf(request.headers[OBSERVATION_PID_HEADER])));
+    terminals.receive(request.body, processOfHook(request.headers));
     return reply.code(204).send();
   });
 
@@ -180,6 +211,19 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
   }));
 
   server.get(`${API_PREFIX}/workspace`, () => manager.snapshot());
+
+  server.post(EVENTS_TICKET_ROUTE, (): EventsTicket => tickets.issue());
+
+  server.post<{ Params: { terminalId: string } }>(
+    `${TERMINAL_SESSIONS_ROUTE}/:terminalId/account-changed`,
+    async (request, reply) => {
+      manager.recordAccountChange(
+        request.params.terminalId,
+        accountChangedBodySchema.parse(request.body),
+      );
+      return reply.code(204).send();
+    },
+  );
 
   server.get(`${API_PREFIX}/directories`, (request) =>
     listDirectory(
@@ -360,6 +404,19 @@ export function webBuildIdOf(webDistDirectory: string): string | null {
 
 function headerOf(value: string | string[] | undefined): string | undefined {
   return typeof value === 'string' ? value : undefined;
+}
+
+function textOfHeader(value: string | undefined): string | null {
+  if (value === undefined || value.trim() === '') return null;
+  return Buffer.from(value, 'latin1').toString('utf8').slice(0, HOOK_HEADER_LENGTH);
+}
+
+function processOfHook(headers: Record<string, string | string[] | undefined>): ProcessOfHook {
+  return {
+    pid: pidOf(headerOf(headers[OBSERVATION_PID_HEADER])),
+    configDirectory: textOfHeader(headerOf(headers[OBSERVATION_CONFIG_DIRECTORY_HEADER])),
+    termProgram: textOfHeader(headerOf(headers[OBSERVATION_TERM_PROGRAM_HEADER])),
+  };
 }
 
 function pidOf(value: string | undefined): number | null {

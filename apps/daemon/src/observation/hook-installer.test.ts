@@ -9,6 +9,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -322,6 +323,72 @@ describe('hooks of an older version of the panel', () => {
     expect((await install()).state).toBe('installed');
     expect(Object.keys(settings().hooks)).not.toContain('PreCompact');
     expect(Object.keys(settings().hooks)).toContain('PostToolBatch');
+  });
+});
+
+describe('hooks written by the version before the folder and terminal headers', () => {
+  const OLDER_COMMAND = (secretFile: string) =>
+    `if [ -n "$CROWD_CONTROL_MANAGED" ]; then cat >/dev/null; else curl -q --config '${secretFile}' --header "x-crowd-control-pid: $PPID" --data-binary @- >/dev/null 2>&1; fi; true`;
+
+  async function installedByTheOlderVersion(original: string) {
+    const installed = bench(original);
+    await installed.install();
+    const older = installed
+      .text()
+      .replaceAll(
+        JSON.stringify((await installed.installer.status()).hooks[0]!.command),
+        JSON.stringify(OLDER_COMMAND(installed.secretFile)),
+      );
+    writeFileSync(installed.settingsFile, older);
+    const record = join(installed.dataDirectory, 'hooks', 'installed.json');
+    const { backup } = JSON.parse(readFileSync(record, 'utf8')) as { backup: string | null };
+    writeFileSync(
+      record,
+      JSON.stringify({
+        writtenFingerprint: createHash('sha256').update(older).digest('hex'),
+        backup,
+      }),
+    );
+    return installed;
+  }
+
+  function oursPerEvent(settings: { hooks: Record<string, { hooks?: { command?: string }[] }[]> }) {
+    return Object.fromEntries(
+      Object.entries(settings.hooks).map(([event, groups]) => [
+        event,
+        groups
+          .flatMap((group) => group.hooks ?? [])
+          .filter((entry) => entry.command?.includes('observation.curl')).length,
+      ]),
+    );
+  }
+
+  it('are recognised as installed in an older version', async () => {
+    const { installer, text } = await installedByTheOlderVersion(JSON.stringify(PERSON_SETTINGS));
+    expect(text()).not.toContain('x-crowd-control-config-dir');
+    expect((await installer.status()).state).toBe('outdated');
+  });
+
+  it('are replaced on install, never added twice, and the hooks of the person stay', async () => {
+    const { install, settings, text, secretFile } = await installedByTheOlderVersion(
+      JSON.stringify(PERSON_SETTINGS),
+    );
+    expect(text()).toContain(JSON.stringify(OLDER_COMMAND(secretFile)));
+    expect((await install()).state).toBe('installed');
+    expect(text()).not.toContain(JSON.stringify(OLDER_COMMAND(secretFile)));
+    const counts = oursPerEvent(settings());
+    expect(Object.values(counts).filter((count) => count > 0)).toEqual(Array(10).fill(1));
+    expect(settings().hooks.Stop).toContainEqual({
+      hooks: [{ type: 'command', command: 'say done' }],
+    });
+  });
+
+  it('undo after the replacement still gives back the file as it was, byte for byte', async () => {
+    const original = JSON.stringify(PERSON_SETTINGS);
+    const { install, uninstall, text } = await installedByTheOlderVersion(original);
+    await install();
+    expect((await uninstall()).state).toBe('not_installed');
+    expect(text()).toBe(original);
   });
 });
 
