@@ -1,15 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+  HOOK_SECRET_FILE,
   LOOPBACK_HOST,
+  OBSERVATION_CONFIG_DIRECTORY_HEADER,
   OBSERVATION_PID_HEADER,
   OBSERVATION_ROUTE,
   OBSERVATION_SECRET_HEADER,
+  OBSERVATION_TERM_PROGRAM_HEADER,
   SERVICE_FILE,
   serviceRecordSchema,
 } from '@crowd-control/protocol';
-
-const HOOK_SECRET_FILE = 'hook-secret';
 
 export interface SimulatorTarget {
   home: string;
@@ -20,6 +21,9 @@ export interface SimulatedSession {
   sessionId: string;
   cwd: string;
   pid?: number;
+  configDirectory?: string;
+  termProgram?: string;
+  prompt?: string;
 }
 
 export type HookPayload = Record<string, unknown> & { hook_event_name: string };
@@ -72,7 +76,8 @@ export function targetOf(home: string, port?: number): SimulatorTarget {
 }
 
 function payloadOf(step: Step, session: SimulatedSession): HookPayload {
-  return { ...STEPS[step], session_id: session.sessionId, cwd: session.cwd };
+  const prompt = step === 'work' && session.prompt !== undefined ? { prompt: session.prompt } : {};
+  return { ...STEPS[step], ...prompt, session_id: session.sessionId, cwd: session.cwd };
 }
 
 export async function sendStep(
@@ -89,6 +94,12 @@ export async function sendStep(
         'content-type': 'application/json',
         [OBSERVATION_SECRET_HEADER]: secret,
         ...(session.pid === undefined ? {} : { [OBSERVATION_PID_HEADER]: String(session.pid) }),
+        ...(session.configDirectory === undefined
+          ? {}
+          : { [OBSERVATION_CONFIG_DIRECTORY_HEADER]: session.configDirectory }),
+        ...(session.termProgram === undefined
+          ? {}
+          : { [OBSERVATION_TERM_PROGRAM_HEADER]: session.termProgram }),
       },
       body: JSON.stringify(payloadOf(step, session)),
     },

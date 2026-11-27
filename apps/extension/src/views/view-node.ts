@@ -1,3 +1,8 @@
+export type NodeAction =
+  { kind: 'open_url'; url: string } | { kind: 'go_to_terminal'; terminalId: string };
+
+export type NodeRole = 'pending' | 'dismissed_pending' | 'waiting_session' | 'dismissed_group';
+
 export interface ViewNode {
   id: string;
   label: string;
@@ -6,6 +11,10 @@ export interface ViewNode {
   accessibleLabel: string;
   icon: string;
   children: ViewNode[];
+  role?: NodeRole;
+  action?: NodeAction;
+  waitingKey?: string;
+  collapsed?: boolean;
 }
 
 export interface Clock {

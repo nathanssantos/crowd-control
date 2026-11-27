@@ -65,14 +65,88 @@
         "command": "crowdControl.showService",
         "title": "Mostrar o serviço",
         "category": "Crowd Control"
+      },
+      {
+        "command": "crowdControl.showAccounts",
+        "title": "Mostrar as contas",
+        "category": "Crowd Control"
+      },
+      {
+        "command": "crowdControl.toggleAlerts",
+        "title": "Ligar ou desligar os avisos",
+        "category": "Crowd Control",
+        "icon": "$(bell)"
+      },
+      {
+        "command": "crowdControl.dismiss",
+        "title": "Dispensar",
+        "category": "Crowd Control",
+        "icon": "$(close)"
+      },
+      {
+        "command": "crowdControl.restore",
+        "title": "Restaurar",
+        "category": "Crowd Control",
+        "icon": "$(discard)"
+      },
+      {
+        "command": "crowdControl.goToTerminal",
+        "title": "Ir para o terminal",
+        "category": "Crowd Control",
+        "icon": "$(terminal)"
+      },
+      {
+        "command": "crowdControl.openPending",
+        "title": "Abrir na origem",
+        "category": "Crowd Control"
       }
     ],
     "menus": {
+      "commandPalette": [
+        {
+          "command": "crowdControl.dismiss",
+          "when": "false"
+        },
+        {
+          "command": "crowdControl.restore",
+          "when": "false"
+        },
+        {
+          "command": "crowdControl.goToTerminal",
+          "when": "false"
+        },
+        {
+          "command": "crowdControl.openPending",
+          "when": "false"
+        }
+      ],
       "view/title": [
+        {
+          "command": "crowdControl.toggleAlerts",
+          "when": "view == crowdControl.needsYou",
+          "group": "navigation"
+        },
         {
           "command": "crowdControl.refresh",
           "when": "view == crowdControl.sessions",
           "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "crowdControl.dismiss",
+          "when": "view == crowdControl.needsYou && viewItem == pending",
+          "group": "inline"
+        },
+        {
+          "command": "crowdControl.restore",
+          "when": "view == crowdControl.needsYou && viewItem == dismissed_pending",
+          "group": "inline"
+        },
+        {
+          "command": "crowdControl.goToTerminal",
+          "when": "view == crowdControl.needsYou && viewItem == waiting_session",
+          "group": "inline"
         }
       ]
     }
@@ -86,7 +160,8 @@
   "dependencies": {
     "@crowd-control/core": "workspace:*",
     "@crowd-control/protocol": "workspace:*",
-    "ws": "^8.18.0"
+    "ws": "^8.18.0",
+    "zod": "^4.0.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

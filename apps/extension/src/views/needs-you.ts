@@ -1,4 +1,5 @@
 import {
+  dismissedPendings,
   pendingKey,
   pendingsInOrder,
   waitingTerminals,
@@ -38,11 +39,34 @@ export function needsYouNodes(workspace: NeedsYouState, log: Warner): ViewNode[]
   const shown = new Set(pendingsInOrder(workspace).map(pendingKey));
   for (const project of Object.values(workspace.projects)) {
     for (const pending of workspace.pendings[project.id] ?? []) {
-      if (shown.has(pendingKey(pending)))
+      if (shown.has(pendingKey(pending))) {
         groups.add(placeOfProject(project), pendingNode(pending, log));
+      }
     }
   }
-  return groups.nodes(TEXTS.waitingInPlace);
+  const nodes = groups.nodes(TEXTS.waitingInPlace);
+  const dismissedKeys = new Set(dismissedPendings(workspace).map(pendingKey));
+  const dismissed = Object.values(workspace.projects).flatMap((project) =>
+    (workspace.pendings[project.id] ?? [])
+      .filter((pending) => dismissedKeys.has(pendingKey(pending)))
+      .map((pending) => dismissedNode(pending, project.name, log)),
+  );
+  if (dismissed.length === 0) return nodes;
+  const description = String(dismissed.length);
+  return [
+    ...nodes,
+    {
+      id: 'dismissed',
+      label: TEXTS.dismissedGroup,
+      description,
+      tooltip: TEXTS.dismissedHint,
+      accessibleLabel: sentences([TEXTS.dismissedGroup, description]),
+      icon: 'eye-closed',
+      role: 'dismissed_group',
+      collapsed: true,
+      children: dismissed,
+    },
+  ];
 }
 
 function waitingNode(session: WaitingTerminal, log: Warner): ViewNode {
@@ -60,6 +84,8 @@ function waitingNode(session: WaitingTerminal, log: Warner): ViewNode {
     accessibleLabel: sentences([`${kind}: ${label}`, ...options, `Sessão ${title}`]),
     icon: lookUp(WAIT_ICONS, waiting.kind, FALLBACK_ICON, log),
     children: [],
+    role: 'waiting_session',
+    action: { kind: 'go_to_terminal', terminalId: session.id },
   };
 }
 
@@ -74,5 +100,19 @@ function pendingNode(pending: Pending, log: Warner): ViewNode {
     accessibleLabel: `${kind}: ${pending.title}, ${pending.reference}`,
     icon: lookUp(PENDING_ICONS, pending.source, FALLBACK_ICON, log),
     children: [],
+    role: 'pending',
+    waitingKey: pendingKey(pending),
+    ...(pending.url === null ? {} : { action: { kind: 'open_url', url: pending.url } as const }),
+  };
+}
+
+function dismissedNode(pending: Pending, projectName: string, log: Warner): ViewNode {
+  const node = pendingNode(pending, log);
+  return {
+    ...node,
+    id: `dismissed:${pending.projectId}:${pending.id}`,
+    description: `${projectName} · ${node.description}`,
+    accessibleLabel: sentences([node.accessibleLabel, projectName, TEXTS.dismissedOne]),
+    role: 'dismissed_pending',
   };
 }

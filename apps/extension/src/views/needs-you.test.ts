@@ -188,4 +188,36 @@ describe('Precisa de você', () => {
       'Loop terminou · epic-9',
     );
   });
+
+  it('opens the source of a pending, takes a waiting session to its terminal, and keeps the dismissed apart', () => {
+    const dismissedOne = pending({ id: 'pr-1', title: 'Dispensada', url: null });
+    const workspace = workspaceWith({
+      terminals: [terminal({ waiting: waitingFor() })],
+      pendings: [dismissedOne, pending({ id: 'pr-2' })],
+    });
+    workspace.dismissed = { [pendingKey(dismissedOne)]: pendingSignature(dismissedOne) };
+    const [shop, dismissed] = needsYouNodes(workspace, silentLog);
+    expect(shop?.children.map((node) => [node.role, node.action, node.waitingKey])).toEqual([
+      ['waiting_session', { kind: 'go_to_terminal', terminalId: 't1' }, undefined],
+      ['pending', { kind: 'open_url', url: 'https://example.test/12' }, 'p-shop:pr-2'],
+    ]);
+    expect(dismissed).toMatchObject({
+      id: 'dismissed',
+      label: 'Dispensadas',
+      description: '1',
+      role: 'dismissed_group',
+      collapsed: true,
+      accessibleLabel: 'Dispensadas. 1.',
+    });
+    expect(dismissed?.children).toEqual([
+      expect.objectContaining({
+        id: 'dismissed:p-shop:pr-1',
+        description: 'Loja · Revisão pedida a você · #12',
+        role: 'dismissed_pending',
+        waitingKey: 'p-shop:pr-1',
+        accessibleLabel: 'Revisão pedida a você: Dispensada, #12. Loja. Dispensada.',
+      }),
+    ]);
+    expect(dismissed?.children[0]?.action).toBeUndefined();
+  });
 });

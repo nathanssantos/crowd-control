@@ -5,6 +5,7 @@ import { _electron, type ElectronApplication, type Locator, type Page } from '@p
 import {
   REPOSITORY,
   VSCODE_E2E_EXTENSIONS,
+  VSCODE_E2E_SHELL_HOME,
   VSCODE_E2E_USER_DATA,
   VSCODE_SHOTS,
 } from './playwright.config.ts';
@@ -30,6 +31,11 @@ const USER_SETTINGS = {
   'chat.disableAIFeatures': true,
   'git.enabled': false,
   'security.workspace.trust.enabled': false,
+  'terminal.integrated.profiles.osx': {
+    e2e: { path: '/bin/zsh', env: { ZDOTDIR: VSCODE_E2E_SHELL_HOME } },
+  },
+  'terminal.integrated.defaultProfile.osx': 'e2e',
+  'terminal.integrated.enablePersistentSessions': false,
 };
 
 type WindowBounds = typeof WINDOW;

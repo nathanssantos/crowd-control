@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { defineConfig } from '@playwright/test';
 
@@ -14,6 +14,9 @@ export const VSCODE_E2E_STARTED_PORT = 4342;
 export const VSCODE_E2E_STARTED_HOME = join(VSCODE_E2E_DIRECTORY, 'home-started');
 export const VSCODE_E2E_CLAUDE_HOME = join(VSCODE_E2E_DIRECTORY, 'claude-home');
 export const VSCODE_E2E_PROGRAMS = join(VSCODE_E2E_DIRECTORY, 'bin');
+export const VSCODE_E2E_SHELL_HOME = join(VSCODE_E2E_DIRECTORY, 'shell-home');
+const DAEMON_FIXTURES = join(REPOSITORY, 'apps', 'daemon', 'fixtures');
+const PROJECT_CLAUDE = join(VSCODE_E2E_PROJECT, '.claude');
 const SERVICE_LOG = join(VSCODE_E2E_DIRECTORY, 'service.log');
 const FAKE_CLAUDE =
   'if [ "$1" = --version ]; then echo "9.9.9 (Claude Code)"; exit 0; fi; echo "fake claude"';
@@ -28,10 +31,20 @@ if (!process.env.CROWD_CONTROL_VSCODE_E2E_PREPARED) {
     VSCODE_E2E_CLAUDE_HOME,
     VSCODE_E2E_PROGRAMS,
     VSCODE_SHOTS,
+    VSCODE_E2E_SHELL_HOME,
+    join(PROJECT_CLAUDE, 'loops'),
   ]) {
     mkdirSync(directory, { recursive: true });
   }
   writeFileSync(join(VSCODE_E2E_PROJECT, 'README.md'), '# Loja\n');
+  writeFileSync(join(VSCODE_E2E_SHELL_HOME, '.zshrc'), "PROMPT='%1~ %# '\n");
+  for (const skill of ['queue', 'workflow-loop']) {
+    cpSync(join(DAEMON_FIXTURES, skill), join(PROJECT_CLAUDE, 'skills', skill), {
+      recursive: true,
+    });
+  }
+  cpSync(join(DAEMON_FIXTURES, 'projeto.json'), join(PROJECT_CLAUDE, 'projeto.json'));
+  cpSync(join(DAEMON_FIXTURES, 'loops', 'epic-9.md'), join(PROJECT_CLAUDE, 'loops', 'epic-9.md'));
   writeFileSync(
     join(VSCODE_E2E_HOME, 'env'),
     `CROWD_CONTROL_PORT=${String(VSCODE_E2E_PORT)}\nCROWD_CONTROL_ENGINE=scripted\n`,

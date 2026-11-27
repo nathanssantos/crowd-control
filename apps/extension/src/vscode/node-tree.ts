@@ -2,6 +2,9 @@ import * as vscode from 'vscode';
 import type { TreeView as TreeContent } from '../views/status.ts';
 import type { ViewNode } from '../views/view-node.ts';
 
+export const OPEN_PENDING_COMMAND = 'crowdControl.openPending';
+export const GO_TO_TERMINAL_COMMAND = 'crowdControl.goToTerminal';
+
 export class NodeTree implements vscode.TreeDataProvider<ViewNode>, vscode.Disposable {
   private nodes: ViewNode[] = [];
   private readonly changed = new vscode.EventEmitter<undefined>();
@@ -23,17 +26,33 @@ export class NodeTree implements vscode.TreeDataProvider<ViewNode>, vscode.Dispo
   }
 
   getTreeItem(node: ViewNode): vscode.TreeItem {
-    const item = new vscode.TreeItem(
-      node.label,
-      node.children.length > 0
-        ? vscode.TreeItemCollapsibleState.Expanded
-        : vscode.TreeItemCollapsibleState.None,
-    );
+    const collapsible =
+      node.children.length === 0
+        ? vscode.TreeItemCollapsibleState.None
+        : node.collapsed
+          ? vscode.TreeItemCollapsibleState.Collapsed
+          : vscode.TreeItemCollapsibleState.Expanded;
+    const item = new vscode.TreeItem(node.label, collapsible);
     item.id = node.id;
     item.description = node.description;
     item.tooltip = node.tooltip;
     item.iconPath = new vscode.ThemeIcon(node.icon);
     item.accessibilityInformation = { label: node.accessibleLabel };
+    if (node.role) item.contextValue = node.role;
+    if (node.action?.kind === 'open_url') {
+      item.command = {
+        command: OPEN_PENDING_COMMAND,
+        title: 'Abrir',
+        arguments: [node.action.url],
+      };
+    }
+    if (node.action?.kind === 'go_to_terminal') {
+      item.command = {
+        command: GO_TO_TERMINAL_COMMAND,
+        title: 'Ir para o terminal',
+        arguments: [node.action.terminalId],
+      };
+    }
     return item;
   }
 
