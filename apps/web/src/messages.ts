@@ -477,7 +477,7 @@ export const messages = {
     title: 'Configurações',
     alertsTitle: 'Avisos',
     alertsToggle: 'Avisar quando um agente espera você',
-    alertsToggleDescription: 'O Mac toca e mostra uma notificação, mesmo com esta aba fechada.',
+    alertsToggleDescription: 'O Mac toca e mostra uma notificação, mesmo com esta tela fechada.',
     testAlert: 'Testar aviso',
     testAlertSent: 'Aviso enviado.',
     testAlertFailed: 'O aviso de teste não saiu.',
@@ -516,7 +516,7 @@ export const messages = {
   observation: {
     title: 'Sessões do terminal',
     intro:
-      'O Claude Code do terminal pode avisar o painel do que acontece: sessão que começa, espera você ou termina. A sessão aparece aqui, só para leitura.',
+      'O Claude Code do terminal pode avisar o painel do que acontece: sessão que começa, espera você ou termina. A sessão aparece na lista "Sessões" do VS Code, só para leitura.',
     states: {
       not_installed: 'Desligada',
       installed: 'Ligada',
@@ -546,13 +546,13 @@ export const messages = {
       'Só guarda sessões das pastas dos seus projetos. O resto é descartado.',
       'Guarda o título, o estado e a pergunta que espera você. Senha e token são mascarados.',
       'Um aviso nunca inicia agente, aprova permissão ou responde pergunta.',
-      'Com o painel fechado, o terminal segue igual: o aviso se perde e nada aparece.',
+      'Com o serviço fora do ar, o terminal segue igual: o aviso se perde e nada aparece.',
     ],
     install: 'Gravar os hooks',
     update: 'Gravar a versão nova',
     installing: 'Gravando…',
     installNote: 'O painel grava só depois deste clique. Dá para desfazer.',
-    installed: 'Gravado. Sessões novas do terminal já aparecem no painel.',
+    installed: 'Gravado. Sessões novas do terminal já aparecem na lista "Sessões" do VS Code.',
     undone: 'Desfeito. O arquivo não tem mais nada do painel.',
     uninstall: 'Desfazer',
     uninstalling: 'Desfazendo…',
