@@ -30,7 +30,7 @@ const now = () => new Date();
 const store = createEventStore(database, now);
 const probe: AccountProbe =
   config.engine === 'scripted'
-    ? createScriptedProbe(now)
+    ? createScriptedProbe(now, config.claudeConfigDirectory)
     : (await import('@crowd-control/account-probe')).createClaudeCodeProbe();
 const accountFolders = createAccountFolders({
   root: join(config.dataDirectory, 'claude-accounts'),
