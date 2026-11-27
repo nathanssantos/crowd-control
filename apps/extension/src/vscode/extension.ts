@@ -6,12 +6,28 @@ import { locateService, processIsAlive } from '../service/locate.ts';
 import { fetchWorkspace, messageOf } from '../service/service-client.ts';
 import { serviceCommandOf, startService } from '../service/starter.ts';
 import { createSupervisor, type Snapshot } from '../service/supervisor.ts';
+import type { WorkspaceState } from '@crowd-control/core';
+import { addressWhenConnected, type ServiceActions, serviceActions } from '../service/actions.ts';
 import { screenOf, serviceReport } from '../views/status.ts';
-import { NodeTree } from './node-tree.ts';
+import { accountPickItems, projectOfFolders } from '../views/usage.ts';
+import type { ViewNode } from '../views/view-node.ts';
+import { GO_TO_TERMINAL_COMMAND, NodeTree, OPEN_PENDING_COMMAND } from './node-tree.ts';
+import { focusTerminalOf } from './terminal-focus.ts';
+import { startWindowAlerts } from './window-alerts.ts';
 
 const SECTION = 'crowdControl';
 const CLOCK_TICK_MS = 1000 * 30; // 30 s
 const STATUS_PRIORITY = 100;
+const USAGE_PRIORITY = 99;
+
+function workspaceFolders(): string[] {
+  return (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
+}
+
+function terminalIdOf(target: string | ViewNode): string | null {
+  if (typeof target === 'string') return target;
+  return target.action?.kind === 'go_to_terminal' ? target.action.terminalId : null;
+}
 
 export function activate(context: vscode.ExtensionContext): void {
   const log = vscode.window.createOutputChannel('Crowd Control', { log: true });
@@ -39,9 +55,21 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
   statusBar.name = 'Crowd Control';
   statusBar.command = 'crowdControl.showService';
   statusBar.show();
+  const usageBar = vscode.window.createStatusBarItem(
+    'crowdControl.usage',
+    vscode.StatusBarAlignment.Left,
+    USAGE_PRIORITY,
+  );
+  usageBar.name = 'Crowd Control: consumo';
+  usageBar.command = 'crowdControl.showAccounts';
 
   const render = (snapshot: Snapshot) => {
-    const screen = screenOf(snapshot, { now: new Date() }, log);
+    const screen = screenOf({
+      snapshot,
+      clock: { now: new Date() },
+      log,
+      folders: workspaceFolders(),
+    });
     statusBar.text = screen.statusBar.text;
     statusBar.tooltip = screen.statusBar.tooltip;
     statusBar.accessibilityInformation = { label: screen.statusBar.accessibleLabel };
@@ -50,15 +78,26 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
       : undefined;
     needsYou.show(screen.needsYou);
     sessions.show(screen.sessions);
+    if (screen.usageBar === null) {
+      usageBar.hide();
+    } else {
+      usageBar.text = screen.usageBar.text;
+      usageBar.tooltip = screen.usageBar.tooltip;
+      usageBar.accessibilityInformation = { label: screen.usageBar.accessibleLabel };
+      usageBar.show();
+    }
   };
 
+  let lastWorkspace: WorkspaceState | null = null;
+  const dataFolder = () =>
+    dataFolderOf({
+      environment: process.env,
+      setting: settings().get<string>('home') ?? '',
+      homeDirectory: homedir(),
+    });
+
   const supervisor = createSupervisor({
-    folder: () =>
-      dataFolderOf({
-        environment: process.env,
-        setting: settings().get<string>('home') ?? '',
-        homeDirectory: homedir(),
-      }),
+    folder: dataFolder,
     serviceCommand: () =>
       serviceCommandOf(settings().get<string>('serviceCommand') ?? '', context.extensionPath),
     environment: process.env,
@@ -78,8 +117,29 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
         setTimeout(resolve, delayMs);
       }),
     log,
-    onChange: render,
+    onChange: (snapshot) => {
+      alerts.observe(lastWorkspace, snapshot.workspace);
+      lastWorkspace = snapshot.workspace;
+      render(snapshot);
+    },
   });
+
+  const goToTerminal = (terminalId: string) =>
+    focusTerminalOf(terminalId, supervisor.snapshot().workspace, log);
+  const alerts = startWindowAlerts({ dataFolder, log, goToTerminal });
+
+  const withService = async (act: (actions: ServiceActions) => Promise<void>) => {
+    const address = addressWhenConnected(supervisor.snapshot().connection);
+    if (address === null) {
+      void vscode.window.showWarningMessage('Sem conexão com o serviço do Crowd Control.');
+      return;
+    }
+    try {
+      await act(serviceActions(address, fetch));
+    } catch (error) {
+      void vscode.window.showErrorMessage(`O serviço recusou o pedido: ${messageOf(error)}`);
+    }
+  };
 
   const clock = setInterval(() => {
     render(supervisor.snapshot());
@@ -94,7 +154,47 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
         clearInterval(clock);
       },
     },
+    usageBar,
+    alerts,
     { dispose: supervisor.dispose },
+    vscode.commands.registerCommand('crowdControl.showAccounts', async () => {
+      const workspace = supervisor.snapshot().workspace;
+      if (workspace === null) {
+        void vscode.window.showWarningMessage('Sem conexão com o serviço do Crowd Control.');
+        return;
+      }
+      const items = accountPickItems(
+        workspace,
+        { now: new Date() },
+        projectOfFolders(workspace.projects, workspaceFolders()),
+      );
+      await vscode.window.showQuickPick(items, {
+        title: 'Contas do Claude',
+        placeHolder: 'O consumo de cada conta, na ordem de uso',
+      });
+    }),
+    vscode.commands.registerCommand('crowdControl.toggleAlerts', () =>
+      withService((actions) =>
+        actions.setAlerts(!(supervisor.snapshot().workspace?.settings.alertsEnabled ?? true)),
+      ),
+    ),
+    vscode.commands.registerCommand('crowdControl.dismiss', (node: ViewNode) =>
+      withService((actions) =>
+        node.waitingKey === undefined ? Promise.resolve() : actions.dismiss(node.waitingKey),
+      ),
+    ),
+    vscode.commands.registerCommand('crowdControl.restore', (node: ViewNode) =>
+      withService((actions) =>
+        node.waitingKey === undefined ? Promise.resolve() : actions.restore(node.waitingKey),
+      ),
+    ),
+    vscode.commands.registerCommand(OPEN_PENDING_COMMAND, (url: string) =>
+      vscode.env.openExternal(vscode.Uri.parse(url)),
+    ),
+    vscode.commands.registerCommand(GO_TO_TERMINAL_COMMAND, async (target: string | ViewNode) => {
+      const terminalId = terminalIdOf(target);
+      if (terminalId !== null) await goToTerminal(terminalId);
+    }),
     vscode.commands.registerCommand('crowdControl.refresh', () => {
       supervisor.refresh();
     }),

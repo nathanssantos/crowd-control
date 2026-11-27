@@ -68,6 +68,23 @@ export async function fetchWorkspace(
   return (await response.json()) as WorkspaceState;
 }
 
+export async function postToService(
+  address: ServiceAddress,
+  path: string,
+  body: unknown,
+  fetcher: Fetcher,
+): Promise<void> {
+  const response = await fetcher(`${originOf(address.port)}${API_PREFIX}${path}`, {
+    method: 'POST',
+    headers: { ...serviceHeaders(address), 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  if (!response.ok) {
+    throw new Error(`the service answered ${String(response.status)}`);
+  }
+}
+
 export function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }

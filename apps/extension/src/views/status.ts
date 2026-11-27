@@ -6,6 +6,7 @@ import { needsYouNodes, waitingCount } from './needs-you.ts';
 import { sessionsNodes } from './sessions.ts';
 import { type Clock, clockTime, fullTime, type ViewNode } from './view-node.ts';
 import type { Warner } from './labels.ts';
+import { projectOfFolders, type UsageBarView, usageBarOf } from './usage.ts';
 
 export interface StatusBarView {
   text: string;
@@ -21,16 +22,37 @@ export interface TreeView {
 
 export interface Screen {
   statusBar: StatusBarView;
+  usageBar: UsageBarView | null;
+  alertsEnabled: boolean;
   needsYou: TreeView;
   sessions: TreeView;
 }
 
-export function screenOf(snapshot: Snapshot, clock: Clock, log: Warner): Screen {
+export interface ScreenInput {
+  snapshot: Snapshot;
+  clock: Clock;
+  log: Warner;
+  folders: readonly string[];
+}
+
+export function screenOf({ snapshot, clock, log, folders }: ScreenInput): Screen {
   const { workspace, connection } = snapshot;
   const needsYou = workspace ? needsYouNodes(workspace, log) : [];
   const sessions = workspace ? sessionsNodes(workspace, clock, log) : [];
+  const alertsEnabled = workspace?.settings.alertsEnabled ?? true;
   return {
-    statusBar: statusBarOf(connection, workspace ? waitingCount(workspace) : 0, clock),
+    statusBar: statusBarOf({
+      connection,
+      waiting: workspace ? waitingCount(workspace) : 0,
+      alertsEnabled,
+      clock,
+    }),
+    usageBar: usageBarOf(
+      workspace,
+      clock,
+      workspace ? projectOfFolders(workspace.projects, folders) : null,
+    ),
+    alertsEnabled,
     needsYou: { nodes: needsYou, message: messageOf(connection, needsYou, TEXTS.nothingWaits) },
     sessions: { nodes: sessions, message: messageOf(connection, sessions, TEXTS.noSessions) },
   };
@@ -54,11 +76,19 @@ function messageOf(
   }
 }
 
-export function statusBarOf(
-  connection: ConnectionState,
-  waiting: number,
-  clock: Clock,
-): StatusBarView {
+export interface StatusBarInput {
+  connection: ConnectionState;
+  waiting: number;
+  alertsEnabled: boolean;
+  clock: Clock;
+}
+
+export function statusBarOf({
+  connection,
+  waiting,
+  alertsEnabled,
+  clock,
+}: StatusBarInput): StatusBarView {
   const name = TEXTS.product;
   switch (connection.kind) {
     case 'searching':
@@ -66,10 +96,16 @@ export function statusBarOf(
     case 'starting':
       return quiet('$(loading~spin)', TEXTS.starting);
     case 'connected': {
-      if (waiting === 0) return quiet('$(pass)', TEXTS.nothingWaits);
-      const sentence = `${TEXTS.waitingCount(waiting)}.`;
+      const silenced = alertsEnabled ? '' : ` ${TEXTS.alertsOff}`;
+      if (waiting === 0) {
+        return quiet(
+          alertsEnabled ? '$(pass)' : '$(bell-slash)',
+          `${TEXTS.nothingWaits}${silenced}`,
+        );
+      }
+      const sentence = `${TEXTS.waitingCount(waiting)}.${silenced}`;
       return {
-        text: `$(bell-dot) ${name}: ${String(waiting)}`,
+        text: `${alertsEnabled ? '$(bell-dot)' : '$(bell-slash)'} ${name}: ${String(waiting)}`,
         tooltip: sentence,
         accessibleLabel: `${name}: ${sentence}`,
         alarming: false,

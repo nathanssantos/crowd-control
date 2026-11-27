@@ -7,6 +7,12 @@ import { emptyWorkspace, type WorkspaceState } from '@crowd-control/core';
 import { PROTOCOL_VERSION, SESSION_COOKIE } from '@crowd-control/protocol';
 import { WebSocketServer, type WebSocket } from 'ws';
 
+const POSTS_ANSWERED: ReadonlySet<string> = new Set([
+  '/api/waiting/dismiss',
+  '/api/waiting/restore',
+  '/api/settings',
+]);
+
 export const TOKEN = 'a-token-long-enough-for-the-service-0123456789';
 
 export interface FakeService {
@@ -16,6 +22,7 @@ export interface FakeService {
   socketQueries: string[];
   workspace: WorkspaceState;
   infoBody: unknown;
+  posted: { path: string; body: unknown }[];
   close: () => Promise<void>;
 }
 
@@ -32,6 +39,7 @@ export async function startFakeService(): Promise<FakeService> {
     socketQueries,
     workspace: { ...emptyWorkspace(), lastEventId: 7 },
     infoBody: { protocolVersion: PROTOCOL_VERSION, lastEventId: 7, webBuildId: null },
+    posted: [],
     close: async () => {
       for (const socket of sockets) socket.terminate();
       events.close();
@@ -50,7 +58,16 @@ export async function startFakeService(): Promise<FakeService> {
       response.writeHead(refusal).end();
       return;
     }
-    const path = (request.url ?? '').split('?')[0];
+    const path = (request.url ?? '').split('?')[0] ?? '';
+    if (request.method === 'POST') {
+      let text = '';
+      request.on('data', (chunk: Buffer) => (text += chunk.toString()));
+      request.on('end', () => {
+        state.posted.push({ path, body: JSON.parse(text) as unknown });
+        response.writeHead(POSTS_ANSWERED.has(path) ? 204 : 404).end();
+      });
+      return;
+    }
     const body =
       path === '/api/info' ? state.infoBody : path === '/api/workspace' ? state.workspace : null;
     if (body === null) {

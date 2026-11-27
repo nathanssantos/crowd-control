@@ -1,7 +1,7 @@
 import { PROTOCOL_VERSION } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import type { FoundService } from '../service/locate.ts';
-import type { ConnectionState, Problem } from '../service/supervisor.ts';
+import type { ConnectionState, Problem, Snapshot } from '../service/supervisor.ts';
 import { pending, silentLog, terminal, waitingFor, workspaceWith } from '../testing/workspaces.ts';
 import { sentences } from './labels.ts';
 import { problemText, screenOf, serviceReport, statusBarOf } from './status.ts';
@@ -17,18 +17,24 @@ const SERVICE: FoundService = {
 };
 const CONNECTED: ConnectionState = { kind: 'connected', service: SERVICE };
 
+function bar(connection: ConnectionState, waiting: number, alertsEnabled = true) {
+  return statusBarOf({ connection, waiting, alertsEnabled, clock: CLOCK });
+}
+
+function screenFor(snapshot: Snapshot, folders: string[] = []) {
+  return screenOf({ snapshot, clock: CLOCK, log: silentLog, folders });
+}
+
 describe('the status bar item', () => {
   it('says how many things wait once connected', () => {
-    expect(statusBarOf(CONNECTED, 0, CLOCK)).toEqual({
+    expect(bar(CONNECTED, 0)).toEqual({
       text: '$(pass) Crowd Control',
       tooltip: 'Nada espera por você.',
       accessibleLabel: 'Crowd Control: Nada espera por você.',
       alarming: false,
     });
-    expect(statusBarOf(CONNECTED, 1, CLOCK).accessibleLabel).toBe(
-      'Crowd Control: 1 coisa espera por você.',
-    );
-    expect(statusBarOf(CONNECTED, 3, CLOCK)).toEqual({
+    expect(bar(CONNECTED, 1).accessibleLabel).toBe('Crowd Control: 1 coisa espera por você.');
+    expect(bar(CONNECTED, 3)).toEqual({
       text: '$(bell-dot) Crowd Control: 3',
       tooltip: '3 coisas esperam por você.',
       accessibleLabel: 'Crowd Control: 3 coisas esperam por você.',
@@ -36,22 +42,33 @@ describe('the status bar item', () => {
     });
   });
 
+  it('shows the alerts are off, with or without something waiting', () => {
+    expect(bar(CONNECTED, 0, false)).toEqual({
+      text: '$(bell-slash) Crowd Control',
+      tooltip: 'Nada espera por você. Avisos desligados.',
+      accessibleLabel: 'Crowd Control: Nada espera por você. Avisos desligados.',
+      alarming: false,
+    });
+    expect(bar(CONNECTED, 2, false)).toEqual({
+      text: '$(bell-slash) Crowd Control: 2',
+      tooltip: '2 coisas esperam por você. Avisos desligados.',
+      accessibleLabel: 'Crowd Control: 2 coisas esperam por você. Avisos desligados.',
+      alarming: false,
+    });
+  });
+
   it('says it is looking for or starting the service', () => {
-    expect(statusBarOf({ kind: 'searching', folder: FOLDER }, 0, CLOCK).accessibleLabel).toBe(
+    expect(bar({ kind: 'searching', folder: FOLDER }, 0).accessibleLabel).toBe(
       'Crowd Control: Procurando o serviço…',
     );
-    expect(statusBarOf({ kind: 'starting', folder: FOLDER, logFile: 'x' }, 0, CLOCK).text).toBe(
+    expect(bar({ kind: 'starting', folder: FOLDER, logFile: 'x' }, 0).text).toBe(
       '$(loading~spin) Crowd Control',
     );
   });
 
   it('says the connection dropped and when it tries again', () => {
     expect(
-      statusBarOf(
-        { kind: 'reconnecting', service: SERVICE, message: 'closed', retryAt: RETRY_AT },
-        2,
-        CLOCK,
-      ),
+      bar({ kind: 'reconnecting', service: SERVICE, message: 'closed', retryAt: RETRY_AT }, 2),
     ).toEqual({
       text: '$(debug-disconnect) Crowd Control',
       tooltip: 'Sem conexão com o serviço. Nova tentativa às 15:00.',
@@ -62,10 +79,9 @@ describe('the status bar item', () => {
 
   it('says the service is down, with the reason in the tooltip', () => {
     expect(
-      statusBarOf(
+      bar(
         { kind: 'unreachable', folder: FOLDER, problem: { kind: 'no_command' }, retryAt: RETRY_AT },
         0,
-        CLOCK,
       ),
     ).toEqual({
       text: '$(error) Crowd Control',
@@ -178,8 +194,10 @@ describe('the whole screen', () => {
       terminals: [terminal({ waiting: waitingFor(), state: 'waiting' })],
       pendings: [pending()],
     });
-    const screen = screenOf({ connection: CONNECTED, workspace }, CLOCK, silentLog);
+    const screen = screenFor({ connection: CONNECTED, workspace });
     expect(screen.statusBar.text).toBe('$(bell-dot) Crowd Control: 2');
+    expect(screen.alertsEnabled).toBe(true);
+    expect(screen.usageBar?.text).toBe('$(dashboard) Sem leitura ainda');
     expect(screen.needsYou.message).toBeUndefined();
     expect(screen.needsYou.nodes).toHaveLength(1);
     expect(screen.sessions.message).toBeUndefined();
@@ -187,53 +205,39 @@ describe('the whole screen', () => {
   });
 
   it('says the views are empty when connected and nothing is there', () => {
-    const screen = screenOf(
-      { connection: CONNECTED, workspace: workspaceWith({}) },
-      CLOCK,
-      silentLog,
-    );
+    const screen = screenFor({ connection: CONNECTED, workspace: workspaceWith({}) });
     expect(screen.needsYou.message).toBe('Nada espera por você.');
     expect(screen.sessions.message).toBe('Nenhuma sessão aberta no terminal.');
   });
 
   it('keeps the last state it read, under a message, while disconnected', () => {
     const workspace = workspaceWith({ terminals: [terminal()] });
-    const reconnecting = screenOf(
-      {
-        connection: { kind: 'reconnecting', service: SERVICE, message: 'x', retryAt: RETRY_AT },
-        workspace,
-      },
-      CLOCK,
-      silentLog,
-    );
+    const reconnecting = screenFor({
+      connection: { kind: 'reconnecting', service: SERVICE, message: 'x', retryAt: RETRY_AT },
+      workspace,
+    });
     expect(reconnecting.sessions.nodes).toHaveLength(1);
     expect(reconnecting.sessions.message).toBe('Sem conexão com o serviço.');
-    const searching = screenOf(
-      { connection: { kind: 'searching', folder: FOLDER }, workspace: null },
-      CLOCK,
-      silentLog,
-    );
+    const searching = screenFor({
+      connection: { kind: 'searching', folder: FOLDER },
+      workspace: null,
+    });
     expect(searching.needsYou).toEqual({ nodes: [], message: 'Procurando o serviço…' });
     expect(searching.statusBar.text).toBe('$(loading~spin) Crowd Control');
-    const starting = screenOf(
-      { connection: { kind: 'starting', folder: FOLDER, logFile: 'x' }, workspace: null },
-      CLOCK,
-      silentLog,
-    );
+    const starting = screenFor({
+      connection: { kind: 'starting', folder: FOLDER, logFile: 'x' },
+      workspace: null,
+    });
     expect(starting.sessions.message).toBe('Subindo o serviço…');
-    const unreachable = screenOf(
-      {
-        connection: {
-          kind: 'unreachable',
-          folder: FOLDER,
-          problem: { kind: 'no_record' },
-          retryAt: RETRY_AT,
-        },
-        workspace: null,
+    const unreachable = screenFor({
+      connection: {
+        kind: 'unreachable',
+        folder: FOLDER,
+        problem: { kind: 'no_record' },
+        retryAt: RETRY_AT,
       },
-      CLOCK,
-      silentLog,
-    );
+      workspace: null,
+    });
     expect(unreachable.needsYou.message).toBe('Sem conexão com o serviço.');
   });
 });
