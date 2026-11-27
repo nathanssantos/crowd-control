@@ -476,4 +476,80 @@ describe('http client of the local service', () => {
     createHttpClient({ onUnauthorized }).openEvents(0, listeners()).close();
     expect(onlySocket().closed).toBe(true);
   });
+
+  it('without a token, no request carries an Authorization header', async () => {
+    fetchMock.mockResolvedValue(answer(emptyWorkspace()));
+    await createHttpClient({ onUnauthorized }).workspace();
+    expect(lastCall().init?.headers).toEqual({ Accept: 'application/json' });
+  });
+
+  it('with the token of an embedding, every request carries it as a bearer', async () => {
+    fetchMock.mockResolvedValue(
+      answer({ project: { id: 'p1', name: 'Loja', path: '/w/loja', createdAt: FIXTURE_TIME } }),
+    );
+    const client = createHttpClient({ onUnauthorized, token: 'the-token' });
+    await client.registerProject({ path: '/w/loja' });
+    expect(lastCall().init?.headers).toEqual({
+      authorization: 'Bearer the-token',
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    });
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    await client.testAlert();
+    expect(lastCall().init?.headers).toEqual({ authorization: 'Bearer the-token' });
+  });
+
+  it('with a token, the event socket opens with a ticket asked first', async () => {
+    fetchMock.mockResolvedValue(answer({ ticket: 'tk 1', expiresAt: FIXTURE_TIME }));
+    createHttpClient({ onUnauthorized, token: 'the-token' }).openEvents(41, listeners());
+    expect(FakeSocket.opened).toHaveLength(0);
+    expect(lastCall().path).toBe('/api/events/ticket');
+    expect(lastCall().init).toMatchObject({ method: 'POST' });
+    await vi.waitFor(() => {
+      expect(onlySocket().url).toBe(
+        `ws://${window.location.host}/api/events?after=41&ticket=tk%201`,
+      );
+    });
+  });
+
+  it('a stream closed before its ticket arrives never opens a socket', async () => {
+    let grant: (response: Response) => void = () => undefined;
+    fetchMock.mockReturnValue(new Promise((resolve) => (grant = resolve)));
+    const stream = createHttpClient({ onUnauthorized, token: 'the-token' }).openEvents(
+      0,
+      listeners(),
+    );
+    stream.close();
+    grant(answer({ ticket: 'late', expiresAt: FIXTURE_TIME }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(FakeSocket.opened).toHaveLength(0);
+  });
+
+  it('a refused ticket ends the stream, so the panel tries again', async () => {
+    fetchMock.mockResolvedValue(answer({ error: 'not_signed_in', message: 'no' }, 401));
+    const handlers = listeners();
+    createHttpClient({ onUnauthorized, token: 'wrong' }).openEvents(0, handlers);
+    await vi.waitFor(() => {
+      expect(handlers.onClose).toHaveBeenCalledTimes(1);
+    });
+    expect(FakeSocket.opened).toHaveLength(0);
+  });
+
+  it('closing a ticketed stream closes its socket, and a refusal after closing is quiet', async () => {
+    fetchMock.mockResolvedValue(answer({ ticket: 'tk', expiresAt: FIXTURE_TIME }));
+    const stream = createHttpClient({ onUnauthorized, token: 'the-token' }).openEvents(
+      0,
+      listeners(),
+    );
+    await vi.waitFor(() => {
+      expect(FakeSocket.opened).toHaveLength(1);
+    });
+    stream.close();
+    expect(onlySocket().closed).toBe(true);
+    fetchMock.mockResolvedValue(answer({ error: 'x', message: 'y' }, 500));
+    const handlers = listeners();
+    createHttpClient({ onUnauthorized, token: 'the-token' }).openEvents(0, handlers).close();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(handlers.onClose).not.toHaveBeenCalled();
+  });
 });
