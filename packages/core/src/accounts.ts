@@ -93,15 +93,9 @@ function resetTime(availability: AccountAvailability): number {
 }
 
 export function accountInUse(
-  state: Pick<WorkspaceState, 'accounts' | 'accountOrder' | 'limits' | 'settings' | 'sessions'>,
+  state: Pick<WorkspaceState, 'accounts' | 'accountOrder' | 'limits' | 'settings'>,
   now: Date,
 ): Account | null {
-  const working = Object.values(state.sessions)
-    .filter((session) => session.state === 'working' || session.state === 'waiting')
-    .sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt))
-    .flatMap((session) => (session.accountId ? [state.accounts[session.accountId]] : []))
-    .find((account) => account !== undefined);
-  if (working) return working;
   const switching = state.settings.accountSwitching ?? DEFAULT_ACCOUNT_SWITCHING;
   const accounts = accountsInOrder(state);
   const limitsByAccount = Object.fromEntries(
