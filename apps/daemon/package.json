@@ -8,13 +8,10 @@
     "start": "tsx src/main.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage",
-    "proof:engine": "tsx scripts/engine-proof.ts"
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@crowd-control/agent-runtime": "workspace:*",
-    "@crowd-control/agent-runtime-scripted": "workspace:*",
-    "@crowd-control/connector-kit": "workspace:*",
+    "@crowd-control/account-probe": "workspace:*",
     "@crowd-control/connector-skills-bridge": "workspace:*",
     "@crowd-control/core": "workspace:*",
     "@crowd-control/protocol": "workspace:*",
@@ -23,7 +20,6 @@
     "@fastify/websocket": "^11.3.7",
     "better-sqlite3": "^13.2.0",
     "fastify": "^5.12.8",
-    "node-pty": "1.1.0",
     "tsx": "^4.23.15",
     "zod": "^4.6.7"
   },

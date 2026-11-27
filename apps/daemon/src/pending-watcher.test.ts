@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Pending } from '@crowd-control/protocol';
@@ -32,7 +32,6 @@ function setup(skills: string[] = ['queue', 'workflow-loop']) {
     manager,
     work: createWorkReader({
       ...options,
-      snapshotsDirectory: join(bench.projectPath, 'saved-work'),
       now: () => new Date(clock.now),
     }),
     loops: createLoopReader(loopReaderOptions(options)),
@@ -45,8 +44,21 @@ function setup(skills: string[] = ['queue', 'workflow-loop']) {
     utimesSync(file, touched, touched);
     return file;
   };
+  const finishLoop = (
+    scope: string,
+    { ageMs = 0, ended = '2026-11-25T11:55:00Z', report = true } = {},
+  ) => {
+    const file = join(claude, 'loops', `${scope}.md`);
+    const text = readFileSync(join(FIXTURES, 'loops', 'to-finish.md'), 'utf8')
+      .replaceAll('to-finish', scope)
+      .replace('status:  RUNNING', 'status:  DONE')
+      .replace('ended:   —', `ended:   ${ended}`);
+    writeFileSync(file, report ? text : text.replace(/^report:.*\n/m, ''));
+    const touched = new Date(clock.now - ageMs);
+    utimesSync(file, touched, touched);
+  };
   const pendings = (): Pending[] => manager.snapshot().pendings[projectId] ?? [];
-  return { bench, claude, manager, projectId, clock, watcher, pauseLoop, pendings };
+  return { bench, claude, manager, projectId, clock, watcher, pauseLoop, finishLoop, pendings };
 }
 
 function kinds(pendings: Pending[]): string[] {
@@ -138,6 +150,82 @@ describe('what the service finds waiting for the person, by itself', () => {
   it('a check of a project the panel does not know finds nothing', async () => {
     const { watcher } = setup();
     expect(await watcher.check('nope', { collect: true })).toEqual([]);
+  });
+});
+
+describe('a loop that finished', () => {
+  it('waits for the person once it ends, with the link of its report, and is recorded for the project', async () => {
+    const { watcher, projectId, pendings, finishLoop, manager } = setup();
+    finishLoop('epic-7');
+    await watcher.check(projectId, { collect: false });
+    expect(pendings()).toEqual([
+      {
+        id: 'loops:loop_finished:epic-7',
+        projectId,
+        source: 'loops',
+        kind: 'loop_finished',
+        reference: 'epic-7',
+        title: 'Loop about to finish',
+        url: 'https://example.test/reports/epic-7',
+        count: null,
+        detail: null,
+        stale: false,
+      },
+    ]);
+    expect(manager.finishedLoop(projectId, 'epic-7')).toMatchObject({
+      endedAt: '2026-11-25T11:55:00Z',
+    });
+  });
+
+  it('rings once, and stays in the list while the loop stays done', async () => {
+    const { watcher, projectId, pendings, finishLoop, bench, clock } = setup();
+    finishLoop('epic-7');
+    await watcher.check(projectId, { collect: false });
+    clock.now += MINUTE_MS * 30;
+    await watcher.check(projectId, { collect: false });
+    expect(kinds(pendings())).toEqual(['loop_finished:epic-7']);
+    expect(bench.alerts).toHaveLength(1);
+    expect(bench.store.readAfter(0).filter((event) => event.type === 'loop.finished')).toHaveLength(
+      1,
+    );
+  });
+
+  it('a loop that finished long before the service looked is not announced', async () => {
+    const { watcher, projectId, pendings, finishLoop } = setup();
+    finishLoop('epic-7', { ageMs: MINUTE_MS * 11 });
+    await watcher.check(projectId, { collect: false });
+    expect(pendings()).toEqual([]);
+  });
+
+  it('the report published after the end reaches the same item, without ringing again', async () => {
+    const { watcher, projectId, pendings, finishLoop, bench } = setup();
+    finishLoop('epic-7', { report: false });
+    await watcher.check(projectId, { collect: false });
+    expect(pendings()[0]?.url).toBeNull();
+    finishLoop('epic-7');
+    await watcher.check(projectId, { collect: false });
+    expect(pendings()[0]?.url).toBe('https://example.test/reports/epic-7');
+    expect(bench.alerts).toHaveLength(1);
+  });
+
+  it('a loop reopened and finished again is recorded again', async () => {
+    const { watcher, projectId, finishLoop, manager, clock } = setup();
+    finishLoop('epic-7');
+    await watcher.check(projectId, { collect: false });
+    clock.now += MINUTE_MS * 60;
+    finishLoop('epic-7', { ended: '2026-11-25T12:55:00Z' });
+    await watcher.check(projectId, { collect: false });
+    expect(manager.finishedLoop(projectId, 'epic-7')?.endedAt).toBe('2026-11-25T12:55:00Z');
+  });
+
+  it('a loop that left the list takes its item with it, and the record survives a restart', async () => {
+    const { watcher, projectId, pendings, finishLoop, claude, bench } = setup();
+    finishLoop('epic-7');
+    await watcher.check(projectId, { collect: false });
+    expect(bench.newManager().finishedLoop(projectId, 'epic-7')).not.toBeNull();
+    rmSync(join(claude, 'loops', 'epic-7.md'));
+    await watcher.check(projectId, { collect: false });
+    expect(pendings()).toEqual([]);
   });
 });
 

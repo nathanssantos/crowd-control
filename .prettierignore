@@ -3,8 +3,6 @@ dist
 coverage
 .turbo
 .local
-apps/desktop/release
-apps/desktop/stage
 pnpm-lock.yaml
 playwright-report
 test-results

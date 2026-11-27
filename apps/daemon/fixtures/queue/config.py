@@ -1,4 +1,3 @@
-import importlib.util
 import json
 import os
 
@@ -45,11 +44,3 @@ def secret(cfg, spec):
             if name == spec["key"]:
                 return value.strip() or None
     return None
-
-
-def load_provider(family, name):
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "providers", "%s.py" % name)
-    spec = importlib.util.spec_from_file_location("provider_%s" % name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module

@@ -1,9 +1,8 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { snapshotOfCollected } from '@crowd-control/connector-skills-bridge';
-import { type WorkResponse, type WorkSnapshot, workSnapshotSchema } from '@crowd-control/protocol';
+import type { WorkResponse, WorkSnapshot } from '@crowd-control/protocol';
 import type { DaemonConfig } from './config.ts';
-import { createSavedSnapshots } from './saved-snapshots.ts';
 import {
   pythonRunner,
   type RunPython,
@@ -22,37 +21,32 @@ export class WorkCollectionFailed extends Error {}
 export interface WorkReaderOptions {
   python: string;
   personalSkillsDirectory: string;
-  snapshotsDirectory: string;
   now: () => Date;
   run?: RunPython;
 }
 
 export interface WorkReader {
-  latest: (projectPath: string) => WorkResponse;
   refresh: (projectPath: string) => Promise<WorkResponse>;
-  cardIsNow: (projectPath: string, key: string, status: string) => void;
 }
 
-export function queueSkillOf(folders: SkillFolders, projectPath: string): string | null {
+function queueSkillOf(folders: SkillFolders, projectPath: string): string | null {
   if (!existsSync(join(projectPath, TEAM_ADAPTER))) return null;
   return skillDirectoryWith(folders, projectPath, QUEUE_SKILL, COLLECT_SCRIPT);
 }
 
 export function workReaderOptions(
-  config: Pick<DaemonConfig, 'python' | 'personalSkillsDirectory' | 'dataDirectory'>,
+  config: Pick<DaemonConfig, 'python' | 'personalSkillsDirectory'>,
   now: () => Date,
 ): WorkReaderOptions {
   return {
     python: config.python,
     personalSkillsDirectory: config.personalSkillsDirectory,
-    snapshotsDirectory: join(config.dataDirectory, 'work'),
     now,
   };
 }
 
 export function createWorkReader(options: WorkReaderOptions): WorkReader {
   const run = options.run ?? pythonRunner(options.python);
-  const saved = createSavedSnapshots(options.snapshotsDirectory, workSnapshotSchema);
   const running = new Map<string, Promise<WorkResponse>>();
 
   async function collect(projectPath: string, skill: string): Promise<WorkResponse> {
@@ -69,27 +63,10 @@ export function createWorkReader(options: WorkReaderOptions): WorkReader {
         cause: error,
       });
     }
-    saved.keep(projectPath, snapshot);
     return { available: true, snapshot };
   }
 
   return {
-    latest(projectPath) {
-      return {
-        available: queueSkillOf(options, projectPath) !== null,
-        snapshot: saved.latest(projectPath),
-      };
-    },
-
-    cardIsNow(projectPath, key, status) {
-      const snapshot = saved.latest(projectPath);
-      if (!snapshot) return;
-      saved.keep(projectPath, {
-        ...snapshot,
-        items: snapshot.items.map((item) => (item.key === key ? { ...item, status } : item)),
-      });
-    },
-
     refresh(projectPath) {
       const skill = queueSkillOf(options, projectPath);
       if (!skill) return Promise.resolve({ available: false, snapshot: null });
