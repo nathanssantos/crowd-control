@@ -4,7 +4,7 @@ import { delimiter, isAbsolute, join } from 'node:path';
 import type { MachineCheck, PythonCandidate } from '@crowd-control/protocol';
 import { z } from 'zod';
 import { isDirectory, listDirectory } from './directories.ts';
-import { Refused } from './session-manager.ts';
+import { Refused } from './errors.ts';
 
 const PROBE_TIMEOUT_MS = 1000 * 15; // 15 s
 const CLAUDE_PROGRAM = 'claude';

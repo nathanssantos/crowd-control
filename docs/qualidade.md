@@ -36,7 +36,7 @@ O portão roda uma vez, no estado final, antes de abrir uma revisão. Durante o 
 - **Nenhum teste pulado ou focado.**
 - **Hooks do React** e exportação compatível com a recarga rápida.
 - **Expressões regulares** sem grupo morto e sem retrocesso explosivo.
-- **Imports proibidos:** o Agent SDK fora de `packages/agent-runtime`, e as bibliotecas de componente fora de
+- **Imports proibidos:** o Agent SDK fora de `packages/account-probe`, e as bibliotecas de componente fora de
   `packages/ui`.
 
 ## Fronteiras entre pacotes
@@ -45,21 +45,21 @@ O portão roda uma vez, no estado final, antes de abrir uma revisão. Durante o 
 
 | Regra | Por quê |
 |---|---|
-| Só `agent-runtime` importa o Agent SDK | ADR-0001 |
+| Só `account-probe` importa o Agent SDK | ADR-0029 |
 | `protocol` depende só do Zod | O contrato não carrega o ambiente de nenhum dos lados |
 | `core` depende só de `protocol` | O domínio é puro, e roda igual no painel e no serviço |
 | Pacote nunca importa aplicativo | Aplicativo monta pacote, não o contrário |
 | O painel e o serviço não se importam | Eles só se encontram no contrato |
-| O painel nunca alcança o motor | A tela fala com o serviço, não com o Claude Code |
+| As telas nunca alcançam o `account-probe` | A tela fala com o serviço, não com o Claude Code |
 | Biblioteca de componente só em `ui` | ADR-0006 |
 | Nenhum ciclo | Ciclo esconde quem é o dono da regra |
 
 ## Testes
 
 - **Núcleo e contrato:** toda projeção e toda regra de prioridade têm teste. O nome do teste diz a regra.
-- **Motor:** a conversão das mensagens do Claude Code em eventos é função pura, testada com mensagens no formato real.
-- **Serviço:** o gerente de sessões roda contra um motor simulado. As rotas rodam com requisições de verdade,
-  inclusive as de acesso negado.
+- **Leitura da conta:** a conversão do que o Agent SDK responde é função pura, testada com respostas no formato real.
+- **Serviço:** o gerente do espaço de trabalho roda contra uma leitura de conta simulada. As rotas rodam com
+  requisições de verdade, inclusive as de acesso negado.
 - **Painel:** comportamento, não classe de CSS. A tela se desenvolve contra o modo de demonstração, que reproduz uma
   sessão gravada. Nenhum teste automático gasta token.
 - **Teste instável não fica.** Conserta a causa. Nada de repetir, esperar mais ou pular.
@@ -72,22 +72,6 @@ pnpm static
 
 Roda `knip` (código e dependência sem uso), `jscpd` (duplicação) e a auditoria de dependências. Ela responde uma
 pergunta: o que vai sair trouxe problema novo, ou dependência com falha conhecida?
-
-## Prova contra o Claude Code de verdade
-
-Os testes automáticos não iniciam o Claude Code. A prova real é um script à parte:
-
-```
-pnpm proof:engine
-```
-
-Ele sobe o serviço numa pasta temporária, dirige sessões reais e confere dez pontos: a sessão inicia, a permissão
-libera a ferramenta, a pergunta volta respondida, o modelo e o esforço são observados, a tarefa simples roda no perfil
-simples, o agente principal escolhe o nível de cada subagente, dois subagentes aparecem com nome, a lista de tarefas chega com dependência, interromper para o turno, e a conversa é retomada depois de
-reiniciar.
-
-Ele gasta do limite do plano e leva de 3 a 4 minutos. Por isso não entra no portão. Roda a cada subida de versão do
-SDK, e o resultado fica em `docs/plano.md`, com a versão.
 
 ## Prova num VS Code de verdade
 

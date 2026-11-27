@@ -1,16 +1,13 @@
 import { resolve, sep } from 'node:path';
 import type { TerminalSession, TerminalWait } from '@crowd-control/protocol';
-import { oneLine } from './masked-text.ts';
 import { type Observation, observationOf } from './hook-payload.ts';
 import { type KnownProject, projectOfDirectory } from './project-of-directory.ts';
 
 export const WAIT_BEFORE_CALLING_MS = 1000 * 10; // 10 s
 const TICK_MS = 1000 * 15; // 15 s
 const ACTIVITY_WORTH_RECORDING_MS = 1000 * 30; // 30 s
-const TITLE_LOOKUP_EVERY_MS = 1000 * 60 * 2; // 2 min
 const FORGET_AFTER_MS = 1000 * 60 * 60 * 24; // 24 h
 const QUIET_AFTER_MS = 1000 * 60 * 30; // 30 min
-const TITLE_LENGTH = 120;
 const MAIN_AGENT = '';
 const EVENTS_THAT_CONFIRM_THE_PROCESS = 2;
 const TRANSCRIPT_SUFFIX = '.jsonl';
@@ -18,11 +15,9 @@ const TRANSCRIPT_SUFFIX = '.jsonl';
 export interface TerminalWatchDependencies {
   projects: () => readonly KnownProject[];
   known: () => Readonly<Record<string, TerminalSession>>;
-  drivenByThePanel: (terminalId: string) => boolean;
   record: (session: TerminalSession) => void;
   forget: (terminalId: string) => void;
   call: (projectId: string) => void;
-  titleOf: (directory: string, terminalId: string) => Promise<string | null>;
   isAlive: (pid: number) => boolean;
   modifiedAt: (path: string) => number | null;
   transcriptsRoot: string;
@@ -43,7 +38,6 @@ interface Followed {
   transcriptPath: string | null;
   waits: Map<string, TerminalWait>;
   stopCalling: () => void;
-  titleLookedUpAt: number;
 }
 
 const nothingToStop = () => undefined;
@@ -63,7 +57,6 @@ export function createTerminalWatch(dependencies: TerminalWatchDependencies): Te
       transcriptPath: null,
       waits: new Map(),
       stopCalling: nothingToStop,
-      titleLookedUpAt: 0,
     };
     followed.set(terminalId, fresh);
     return fresh;
@@ -215,24 +208,10 @@ export function createTerminalWatch(dependencies: TerminalWatchDependencies): Te
     });
   }
 
-  function lookUpTitle(session: TerminalSession, follow: Followed): void {
-    if (now().getTime() - follow.titleLookedUpAt < TITLE_LOOKUP_EVERY_MS) return;
-    follow.titleLookedUpAt = now().getTime();
-    dependencies
-      .titleOf(session.directory, session.id)
-      .then((found) => {
-        const current = known()[session.id];
-        const title = found === null ? '' : oneLine(found, TITLE_LENGTH);
-        if (current && title !== '' && title !== current.title) record({ ...current, title });
-      })
-      .catch(nothingToStop);
-  }
-
   function receive(raw: unknown, pid: number | null): void {
     const observation = observationOf(raw);
     if (!observation) return;
     const { terminalId, happened } = observation;
-    if (dependencies.drivenByThePanel(terminalId)) return;
     lastEventAt = now().toISOString();
     if (happened.kind === 'ended') {
       ended.set(terminalId, now().getTime());
@@ -254,7 +233,6 @@ export function createTerminalWatch(dependencies: TerminalWatchDependencies): Te
     }
     if (worthRecording(before, next)) record(next);
     if (startedWaiting) callWhenItKeepsWaiting(next, follow);
-    if (happened.kind === 'finished' || happened.kind === 'started') lookUpTitle(next, follow);
   }
 
   function processIsGone(follow: Followed | undefined): boolean {

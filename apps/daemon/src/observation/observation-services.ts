@@ -1,0 +1,69 @@
+import { join } from 'node:path';
+import { OBSERVATION_ROUTE, OBSERVATION_SECRET_HEADER } from '@crowd-control/protocol';
+import { type DaemonConfig, LOOPBACK_HOST } from '../config.ts';
+import { holdsSecret, loadOrCreateHookSecret } from '../security.ts';
+import type { WorkspaceManager } from '../workspace-manager.ts';
+import { createHookInstaller, type HookInstaller } from './hook-installer.ts';
+import { claudeVersionOnPath, isAlive, later, modifiedAt } from './machine.ts';
+import { OLDEST_CLAUDE_VERSION } from './observation-hooks.ts';
+import { createTerminalWatch, type TerminalWatch } from './terminal-watch.ts';
+
+const CONVERSATIONS_FOLDER = 'projects';
+const SETTINGS_FILE = 'settings.json';
+
+export interface ObservationServices {
+  terminals: TerminalWatch;
+  hooks: HookInstaller;
+  holdsHookSecret: (candidate: string | undefined) => boolean;
+}
+
+export interface ObservationServicesOptions {
+  config: DaemonConfig;
+  manager: WorkspaceManager;
+  now: () => Date;
+}
+
+export function createObservationServices({
+  config,
+  manager,
+  now,
+}: ObservationServicesOptions): ObservationServices {
+  const hookSecret = loadOrCreateHookSecret(config.dataDirectory);
+  const terminals = createTerminalWatch({
+    projects: () => manager.knownProjects(),
+    known: () => manager.snapshot().terminals,
+    record: (session) => {
+      manager.recordTerminal(session);
+    },
+    forget: (terminalId) => {
+      manager.forgetTerminal(terminalId);
+    },
+    call: (projectId) => {
+      manager.callForTerminal(projectId);
+    },
+    isAlive,
+    modifiedAt,
+    transcriptsRoot: join(config.claudeConfigDirectory, CONVERSATIONS_FOLDER),
+    now,
+    later,
+  });
+  return {
+    terminals,
+    hooks: createHookInstaller({
+      settingsFile: join(config.claudeConfigDirectory, SETTINGS_FILE),
+      dataDirectory: config.dataDirectory,
+      delivery: {
+        address: `http://${LOOPBACK_HOST}:${config.port}${OBSERVATION_ROUTE}`,
+        secretHeader: OBSERVATION_SECRET_HEADER,
+        secret: hookSecret,
+      },
+      now,
+      claudeVersion:
+        config.engine === 'scripted'
+          ? () => Promise.resolve(OLDEST_CLAUDE_VERSION)
+          : claudeVersionOnPath,
+      lastEventAt: terminals.lastEventAt,
+    }),
+    holdsHookSecret: holdsSecret(hookSecret),
+  };
+}

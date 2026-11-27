@@ -6,15 +6,9 @@
       "project": ["tools/**/*.js", "e2e/**/*.ts", "e2e-vscode/**/*.ts"]
     },
     "apps/daemon": {
-      "project": ["src/**/*.ts", "scripts/**/*.ts"],
+      "project": ["src/**/*.ts"],
       "ignoreDependencies": ["@types/ws"],
-      "entry": ["scripts/*.ts"],
       "ignoreBinaries": ["afplay"]
-    },
-    "apps/desktop": {
-      "entry": ["src/main.ts", "scripts/*.js"],
-      "project": ["src/**/*.ts", "scripts/**/*.js"],
-      "ignoreDependencies": ["electron-builder"]
     },
     "apps/extension": {
       "project": ["src/**/*.ts"]

@@ -1,31 +1,17 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import {
-  SESSION_COOKIE,
-  type TerminalServerMessage,
-  terminalSocketPath,
-} from '@crowd-control/protocol';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { type DaemonConfig, DEFAULT_PORT } from './config.ts';
-import { buildServer } from './http.ts';
-import { createLoopReader, loopReaderOptions } from './loops.ts';
-import { createPendingWatcher } from './pending-watcher.ts';
-import { spawnNodePty } from './pty.ts';
-import { createAccessPolicy } from './security.ts';
-import { createSetupCheck, setupCheckOptions } from './setup-check.ts';
-import { createSetupServices } from './setup-services.ts';
+import {
+  FROM_THE_PANEL,
+  SIGNED_IN,
+  startTestServer,
+  TEST_HOST,
+  TEST_ORIGIN,
+} from './server-testing.ts';
 import { SHOP_ADAPTER, shopProject } from './setup-testing.ts';
-import { createFleetServices } from './fleet/fleet-services.ts';
-import { pythonRunner } from './skill-files.ts';
 import { createTestBench, TEST_DATABASE_FILE, type TestBench } from './testing.ts';
-import { createWorkReader, workReaderOptions } from './work.ts';
 
-const TOKEN = 'a-token-that-is-long-enough-for-the-test-0123456789';
-const HOST = `127.0.0.1:${String(DEFAULT_PORT)}`;
-const ORIGIN = `http://${HOST}`;
-const SIGNED_IN = { host: HOST, cookie: `${SESSION_COOKIE}=${TOKEN}` };
-const FROM_THE_PANEL = { ...SIGNED_IN, origin: ORIGIN };
 const SECRET = 'typed-secret-7d41e0b2';
 
 interface Started {
@@ -39,64 +25,10 @@ let running: FastifyInstance | undefined;
 
 async function start(projectPath = shopProject()): Promise<Started> {
   const bench = createTestBench({ databaseOnDisk: true });
-  const dataDirectory = bench.projectPath;
-  const config: DaemonConfig = {
-    port: DEFAULT_PORT,
-    dataDirectory,
-    webDistDirectory: join(dataDirectory, 'no-web-build'),
-    developmentOrigins: [],
-    engine: 'scripted',
-    systemAlerts: false,
-    watchesSources: false,
-    browseRoot: dataDirectory,
-    personalSkillsDirectory: join(dataDirectory, 'no-personal-skills'),
-    claudeConfigDirectory: join(dataDirectory, 'claude-home'),
-    python: 'python3',
-  };
-  const now = () => new Date();
-  const manager = bench.newManager();
-  const loops = createLoopReader(loopReaderOptions(config));
-  const work = createWorkReader(workReaderOptions(config, now));
-  const setup = createSetupCheck(setupCheckOptions(config, now));
-  const bin = join(dataDirectory, 'bin');
-  mkdirSync(bin);
-  writeFileSync(
-    join(bin, 'gh'),
-    '#!/bin/sh\necho "fake sign in, $*"; read answer; echo "answered ${#answer}"; exit 4\n',
-    { mode: 0o755 },
-  );
-  let nextId = 0;
-  running = await buildServer({
-    config,
-    access: createAccessPolicy(TOKEN, DEFAULT_PORT, []),
-    store: bench.store,
-    manager,
-    attachments: bench.attachments,
-    live: bench.live,
-    loops,
-    work,
-    pendings: createPendingWatcher({ manager, work, loops, now }),
-    setup,
-    fleet: createFleetServices({ config, manager, runtime: bench.fake.runtime, now }),
-    setupServices: createSetupServices({
-      config,
-      manager,
-      store: bench.store,
-      setup,
-      accountFolders: bench.accountFolders,
-      runPython: pythonRunner('python3'),
-      spawnPty: spawnNodePty,
-      parentEnvironment: {
-        PATH: `${bin}:/usr/bin:/bin`,
-        CROWD_CONTROL_TERMINAL_SHELL: '/bin/sh',
-      },
-      newId: () => `terminal-${String(++nextId)}`,
-      now,
-      runProgram: () => Promise.resolve(null),
-    }),
-  });
+  const { server, manager } = await startTestServer(bench);
+  running = server;
   const { id } = manager.registerProject(projectPath, 'Shop');
-  return { server: running, bench, projectId: id, projectPath };
+  return { server, bench, projectId: id, projectPath };
 }
 
 afterEach(async () => {
@@ -118,37 +50,6 @@ const SETUP_FIX_ADAPTER = {
   fixture_fixes: { gh: 'gh auth login', tricky: 'gh auth login; echo no' },
 };
 
-type PanelSocket = Awaited<ReturnType<FastifyInstance['injectWS']>>;
-
-async function attached(
-  server: FastifyInstance,
-  terminalId: string,
-): Promise<{ socket: PanelSocket; said: () => string; end: Promise<TerminalServerMessage[]> }> {
-  await server.ready();
-  const messages: TerminalServerMessage[] = [];
-  let finish: (messages: TerminalServerMessage[]) => void = () => undefined;
-  const end = new Promise<TerminalServerMessage[]>((resolve) => {
-    finish = resolve;
-  });
-  const socket = await server.injectWS(
-    `${terminalSocketPath(terminalId)}?columns=80&rows=24`,
-    { headers: FROM_THE_PANEL },
-    {
-      onInit: (client) => {
-        client.on('message', (raw: Buffer) => {
-          messages.push(JSON.parse(raw.toString('utf8')) as TerminalServerMessage);
-        });
-        client.on('close', () => {
-          finish(messages);
-        });
-      },
-    },
-  );
-  const said = () =>
-    messages.map((message) => (message.type === 'output' ? message.data : '')).join('');
-  return { socket, said, end };
-}
-
 describe('who may use the setup', () => {
   it.each([
     ['GET', '/api/projects/p1/setup'],
@@ -162,9 +63,11 @@ describe('who may use the setup', () => {
     ['POST', '/api/machine/projects-folder'],
     ['GET', '/api/terminals'],
     ['POST', '/api/terminals'],
+    ['GET', '/api/terminals/terminal-1'],
+    ['POST', '/api/terminals/terminal-1/closed'],
   ] as const)('%s %s asks for the cookie and refuses another host', async (method, url) => {
     const { server } = await start();
-    const withoutCookie = await server.inject({ method, url, headers: { host: HOST } });
+    const withoutCookie = await server.inject({ method, url, headers: { host: TEST_HOST } });
     expect(withoutCookie.statusCode).toBe(401);
     const otherHost = await server.inject({
       method,
@@ -181,46 +84,41 @@ describe('who may use the setup', () => {
   });
 
   it.each([
-    ['without the cookie', { host: HOST, origin: ORIGIN }],
-    ['from another site', { ...SIGNED_IN, origin: 'https://evil.example' }],
-    ['without an origin', SIGNED_IN],
+    ['without the cookie', { host: TEST_HOST, origin: TEST_ORIGIN }],
     ['addressed to another host', { ...FROM_THE_PANEL, host: 'evil.example' }],
-  ])('a terminal is not reached %s', async (_who, headers) => {
-    const { server, bench, projectId } = await start(shopProject({ adapter: SETUP_FIX_ADAPTER }));
+  ])('the command of a terminal is not handed out %s', async (_who, headers) => {
+    const { server, projectId } = await start(shopProject({ adapter: SETUP_FIX_ADAPTER }));
     const opened = await post(server, '/api/terminals', {
       purpose: { kind: 'setup_fix', projectId, item: 'gh' },
     });
     const { terminalId } = opened.json<{ terminalId: string }>();
-    await server.ready();
-    await expect(
-      server.injectWS(`${terminalSocketPath(terminalId)}?columns=80&rows=24`, { headers }),
-    ).rejects.toThrow();
-    expect(eventsOf(bench, 'terminal.opened')).toEqual([]);
+    const stranger = await server.inject({ url: `/api/terminals/${terminalId}`, headers });
+    expect(stranger.body).not.toContain('gh auth login');
+    const owner = await server.inject({ url: `/api/terminals/${terminalId}`, headers: SIGNED_IN });
+    expect(owner.json()).toMatchObject({ command: 'gh auth login' });
   });
 });
 
 describe('the terminal over the api', () => {
-  it('runs the command the skill proposed, talks both ways and is audited without what was typed', async () => {
-    const { server, bench, projectId, projectPath } = await start(
+  it('the command the skill proposed is born in the service, fetched once by its id and audited', async () => {
+    const { server, projectId, projectPath } = await start(
       shopProject({ adapter: SETUP_FIX_ADAPTER }),
     );
     const opened = await post(server, '/api/terminals', {
       purpose: { kind: 'setup_fix', projectId, item: 'gh' },
     });
-    expect(opened.json()).toEqual({
-      terminalId: 'terminal-1',
-      command: 'gh auth login',
-      directory: projectPath,
-    });
-    const { socket, said, end } = await attached(server, 'terminal-1');
-    await vi.waitFor(() => {
-      expect(said()).toContain('fake sign in, auth login');
-    });
-    socket.send(JSON.stringify({ type: 'input', data: `${SECRET}\r` }));
-    const messages = await end;
-    expect(said()).toContain(`answered ${String(SECRET.length)}`);
-    expect(messages.at(-1)).toEqual({ type: 'exit', exitCode: 4 });
+    const expected = { terminalId: 'terminal-1', command: 'gh auth login', directory: projectPath };
+    expect(opened.json()).toEqual(expected);
+    const fetched = await server.inject({ url: '/api/terminals/terminal-1', headers: SIGNED_IN });
+    expect(fetched.json()).toEqual(expected);
+    const again = await server.inject({ url: '/api/terminals/terminal-1', headers: SIGNED_IN });
+    expect(again.statusCode).toBe(404);
 
+    const ended = await post(server, '/api/terminals/terminal-1/closed', {
+      end: 'exited',
+      exitCode: 4,
+    });
+    expect(ended.statusCode).toBe(204);
     const audit = await server.inject({ url: '/api/terminals', headers: SIGNED_IN });
     expect(audit.json()).toMatchObject({
       openings: [
@@ -233,7 +131,6 @@ describe('the terminal over the api', () => {
         },
       ],
     });
-    expect(JSON.stringify(bench.store.readAfter(0))).not.toContain(SECRET);
   });
 
   it('a command that is not in the report cannot be opened, whoever asks', async () => {
@@ -256,20 +153,23 @@ describe('the terminal over the api', () => {
     const { server, bench } = await start();
     const added = await post(server, '/api/accounts', { label: 'Second' });
     const { account } = added.json<{ account: { id: string; configDirectory: string } }>();
-    writeFileSync(
-      join(bench.projectPath, 'bin', 'claude'),
-      '#!/bin/sh\necho "folder=$CLAUDE_CONFIG_DIR"\n',
-      { mode: 0o755 },
-    );
     const opened = await post(server, '/api/terminals', {
       purpose: { kind: 'account_login', accountId: account.id },
     });
-    expect(opened.json()).toMatchObject({
+    expect(opened.json()).toEqual({
+      terminalId: 'terminal-1',
       command: `CLAUDE_CONFIG_DIR='${account.configDirectory}' claude`,
+      directory: join(bench.projectPath, 'data', 'terminal'),
     });
-    const { said, end } = await attached(server, 'terminal-1');
-    await end;
-    expect(said()).toContain(`folder=${account.configDirectory}`);
+    expect(existsSync(join(bench.projectPath, 'data', 'terminal'))).toBe(true);
+  });
+
+  it('the account of the machine signs in with the plain command', async () => {
+    const { server } = await start();
+    const opened = await post(server, '/api/terminals', {
+      purpose: { kind: 'account_login', accountId: 'default' },
+    });
+    expect(opened.json()).toMatchObject({ command: 'claude' });
   });
 
   it('an account that does not exist has nowhere to sign in', async () => {
@@ -280,45 +180,26 @@ describe('the terminal over the api', () => {
     expect(refused.statusCode).toBe(404);
   });
 
-  it('closing the screen ends the command', async () => {
+  it('only the end of a terminal that was opened is recorded, and only once', async () => {
     const { server, bench, projectId } = await start(shopProject({ adapter: SETUP_FIX_ADAPTER }));
+    const unknown = await post(server, '/api/terminals/terminal-9/closed', { end: 'panel_closed' });
+    expect(unknown.statusCode).toBe(404);
     await post(server, '/api/terminals', {
       purpose: { kind: 'setup_fix', projectId, item: 'gh' },
     });
-    const { socket, said } = await attached(server, 'terminal-1');
-    await vi.waitFor(() => {
-      expect(said()).toContain('fake sign in');
+    const wrong = await post(server, '/api/terminals/terminal-1/closed', {
+      end: 'service_stopped',
     });
-    socket.terminate();
-    await vi.waitFor(() => {
-      expect(eventsOf(bench, 'terminal.closed')).toMatchObject([
-        { payload: { terminalId: 'terminal-1', end: 'panel_closed' } },
-      ]);
-    });
-  });
-
-  it('a terminal nobody opened closes at once', async () => {
-    const { server, bench } = await start();
-    const { end } = await attached(server, 'terminal-99');
-    expect(await end).toEqual([]);
-    expect(eventsOf(bench, 'terminal.opened')).toEqual([]);
-  });
-
-  it('a message that is not of the protocol is ignored', async () => {
-    const { server, projectId } = await start(shopProject({ adapter: SETUP_FIX_ADAPTER }));
-    await post(server, '/api/terminals', {
-      purpose: { kind: 'setup_fix', projectId, item: 'gh' },
-    });
-    const { socket, said, end } = await attached(server, 'terminal-1');
-    await vi.waitFor(() => {
-      expect(said()).toContain('fake sign in');
-    });
-    socket.send('not json');
-    socket.send(JSON.stringify({ type: 'input' }));
-    socket.send(JSON.stringify({ type: 'resize', size: { columns: 0, rows: 9000 } }));
-    socket.send(JSON.stringify({ type: 'input', data: 'ok\r' }));
-    await end;
-    expect(said()).toContain('answered 2');
+    expect(wrong.statusCode).toBe(400);
+    expect(
+      (await post(server, '/api/terminals/terminal-1/closed', { end: 'panel_closed' })).statusCode,
+    ).toBe(204);
+    expect(
+      (await post(server, '/api/terminals/terminal-1/closed', { end: 'panel_closed' })).statusCode,
+    ).toBe(400);
+    expect(eventsOf(bench, 'terminal.closed')).toMatchObject([
+      { payload: { terminalId: 'terminal-1', end: 'panel_closed', exitCode: null } },
+    ]);
   });
 });
 
@@ -345,7 +226,7 @@ describe('a secret typed on the screen', () => {
     }
     await server.ready();
     const events = await server.injectWS(
-      '/api/events?after=0&live=1',
+      '/api/events?after=0',
       { headers: FROM_THE_PANEL },
       {
         onInit: (client) => {
@@ -373,7 +254,7 @@ describe('a secret typed on the screen', () => {
       await post(server, '/api/settings', { alertsEnabled: true }),
       await post(server, `/api/projects/${projectId}/setup-check`),
       await post(server, `/api/projects/${projectId}/connections/check`),
-      await post(server, `/api/projects/${projectId}/work/refresh`),
+      await post(server, `/api/projects/${projectId}/pendings/check`),
     ];
     for (const read of [
       '/api/info',
@@ -381,8 +262,6 @@ describe('a secret typed on the screen', () => {
       '/api/terminals',
       `/api/projects/${projectId}/setup`,
       `/api/projects/${projectId}/connections`,
-      `/api/projects/${projectId}/work`,
-      `/api/projects/${projectId}/skills`,
     ]) {
       answers.push(await server.inject({ url: read, headers: SIGNED_IN }));
     }

@@ -31,15 +31,6 @@ export const DEFAULT_ACCOUNT: Account = {
   identity: null,
 };
 
-export const accountSwitchReasonSchema = z.enum([
-  'started',
-  'near_limit',
-  'limit_reached',
-  'preferred_back',
-  'not_available',
-]);
-export type AccountSwitchReason = z.infer<typeof accountSwitchReasonSchema>;
-
 export const accountSwitchingSchema = z.object({
   automatic: z.boolean(),
   sessionThreshold: z.number().min(0.5).max(1),

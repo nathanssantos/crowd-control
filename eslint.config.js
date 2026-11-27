@@ -9,7 +9,7 @@ import noComments from './tools/eslint/no-comments.js';
 
 const AGENT_SDK = {
   group: ['@anthropic-ai/claude-agent-sdk', '@anthropic-ai/claude-agent-sdk/*'],
-  message: 'Only packages/agent-runtime talks to the Agent SDK (ADR-0001).',
+  message: 'Only packages/account-probe talks to the Agent SDK (ADR-0029).',
 };
 
 const COMPONENT_LIBRARIES = {
@@ -89,8 +89,6 @@ export default tseslint.config(
       '**/node_modules',
       '.local',
       '.turbo',
-      'apps/desktop/release',
-      'apps/desktop/stage',
       'playwright-report',
       'test-results',
     ],
@@ -114,44 +112,18 @@ export default tseslint.config(
     },
   },
   {
-    files: ['packages/agent-runtime/src/**/*.ts'],
+    files: ['packages/account-probe/src/**/*.ts'],
     ...typeChecked,
     languageOptions: { ...typeChecked.languageOptions, globals: globals.node },
   },
   {
-    files: ['packages/agent-runtime-scripted/src/**/*.ts'],
-    ...typeChecked,
-    languageOptions: { ...typeChecked.languageOptions, globals: globals.node },
-    rules: {
-      ...typeChecked.rules,
-      'no-restricted-imports': ['error', { patterns: [AGENT_SDK, COMPONENT_LIBRARIES] }],
-    },
-  },
-  {
-    files: ['apps/daemon/{src,scripts}/**/*.ts'],
+    files: ['apps/daemon/src/**/*.ts'],
     ...typeChecked,
     languageOptions: { ...typeChecked.languageOptions, globals: globals.node },
     rules: {
       ...typeChecked.rules,
       'no-restricted-imports': ['error', { patterns: [AGENT_SDK, COMPONENT_LIBRARIES] }],
     },
-  },
-  {
-    files: ['apps/desktop/src/**/*.ts', 'apps/desktop/vite.config.ts'],
-    ...typeChecked,
-    languageOptions: { ...typeChecked.languageOptions, globals: globals.node },
-    rules: {
-      ...typeChecked.rules,
-      'no-restricted-imports': ['error', { patterns: [AGENT_SDK, COMPONENT_LIBRARIES] }],
-    },
-  },
-  {
-    files: ['apps/desktop/scripts/**/*.js'],
-    languageOptions: { globals: { ...globals.node, ...globals.browser } },
-  },
-  {
-    files: ['apps/desktop/scripts/**/*.cjs'],
-    languageOptions: { sourceType: 'commonjs', globals: globals.node },
   },
   {
     files: ['apps/extension/src/**/*.ts'],

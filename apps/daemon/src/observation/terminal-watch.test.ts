@@ -21,15 +21,12 @@ function bench() {
   const sessions: Record<string, TerminalSession> = {};
   const recorded: TerminalSession[] = [];
   const called: string[] = [];
-  const titles = new Map<string, string>();
   const alive = new Set<number>([PID]);
   const written = new Map<string, number>();
-  const driven = new Set<string>();
   let scheduled: { delayMs: number; task: () => void; stopped: boolean }[] = [];
   const watch = createTerminalWatch({
     projects: () => [{ id: 'p1', path: shop }],
     known: () => sessions,
-    drivenByThePanel: (id) => driven.has(id),
     record: (session) => {
       sessions[session.id] = session;
       recorded.push(session);
@@ -38,7 +35,6 @@ function bench() {
       Reflect.deleteProperty(sessions, id);
     },
     call: (projectId) => called.push(projectId),
-    titleOf: (_directory, id) => Promise.resolve(titles.get(id) ?? null),
     isAlive: (pid) => alive.has(pid),
     modifiedAt: (path) => written.get(path) ?? null,
     transcriptsRoot,
@@ -59,10 +55,8 @@ function bench() {
     sessions,
     recorded,
     called,
-    titles,
     alive,
     written,
-    driven,
     pass: (milliseconds: number) => {
       time += milliseconds;
     },
@@ -151,13 +145,6 @@ describe('a session opened in a terminal', () => {
     const { hook, recorded, elsewhere } = bench();
     hook('SessionStart', { cwd: elsewhere });
     hook('UserPromptSubmit', { cwd: elsewhere, prompt: 'private' });
-    expect(recorded).toEqual([]);
-  });
-
-  it('a session the panel itself drives is not shown twice', () => {
-    const { hook, driven, recorded } = bench();
-    driven.add('t1');
-    hook('UserPromptSubmit', { prompt: 'Go' });
     expect(recorded).toEqual([]);
   });
 
@@ -297,14 +284,12 @@ describe('the title of a terminal session', () => {
     expect(session()?.title).toBe('Release 12');
   });
 
-  it('becomes the one claude code gave the conversation, once it exists', async () => {
-    const { hook, session, titles } = bench();
+  it('without a name, it is the first request, and the end of the turn keeps it', () => {
+    const { hook, session } = bench();
     hook('UserPromptSubmit', { prompt: 'Fix the build please' });
-    titles.set('t1', 'Build fix');
     hook('Stop');
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(session()?.title).toBe('Build fix');
+    hook('UserPromptSubmit', { prompt: 'Now the tests' });
+    expect(session()?.title).toBe('Fix the build please');
   });
 
   it('a message of the engine is not a title', () => {

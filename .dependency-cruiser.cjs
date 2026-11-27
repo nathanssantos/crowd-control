@@ -10,10 +10,10 @@ module.exports = {
       to: { circular: true },
     },
     {
-      name: 'agent-sdk-only-in-agent-runtime',
-      comment: 'Only packages/agent-runtime talks to the Agent SDK (ADR-0001).',
+      name: 'agent-sdk-only-in-account-probe',
+      comment: 'Only packages/account-probe talks to the Agent SDK (ADR-0029).',
       severity: 'error',
-      from: { pathNot: '^packages/agent-runtime/' },
+      from: { pathNot: '^packages/account-probe/' },
       to: { path: 'node_modules/@anthropic-ai/claude-agent-sdk' },
     },
     {
@@ -66,11 +66,11 @@ module.exports = {
       to: { path: '^apps/', pathNot: '^apps/$1/' },
     },
     {
-      name: 'panel-never-reaches-the-engine',
-      comment: 'The panel talks to the service over the contract, never to the agent runtime.',
+      name: 'screens-never-reach-the-account-probe',
+      comment: 'The screens talk to the service over the contract, never to the Agent SDK.',
       severity: 'error',
       from: { path: '^(apps/web|packages/ui)/' },
-      to: { path: '^packages/agent-runtime(-scripted)?/' },
+      to: { path: '^packages/account-probe/' },
     },
     {
       name: 'component-libraries-only-in-ui',

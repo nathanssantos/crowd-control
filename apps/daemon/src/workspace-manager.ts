@@ -1,0 +1,278 @@
+import { basename } from 'node:path';
+import type { AccountProbe, UsageWindow } from '@crowd-control/account-probe';
+import {
+  applyToWorkspace,
+  emptyWorkspace,
+  waitingSignature,
+  type WorkspaceState,
+} from '@crowd-control/core';
+import {
+  type Account,
+  type AccountResponse,
+  DEFAULT_ACCOUNT_ID,
+  type DomainEvent,
+  type EventEnvelope,
+  type FinishedLoop,
+  type Pending,
+  type Project,
+  type TerminalSession,
+  type UpdateAccountBody,
+  type WorkspaceSettings,
+} from '@crowd-control/protocol';
+import { type AccountFolders, maskedEmail, withEmailsMasked } from './account-folders.ts';
+import { ALERT_TITLE, type AlertReason, type Alerter, alertFor } from './alerter.ts';
+import { isDirectory } from './directories.ts';
+import { NotFound, Refused } from './errors.ts';
+import type { EventStore } from './event-store.ts';
+
+export interface WorkspaceManagerDependencies {
+  store: EventStore;
+  probe: AccountProbe;
+  alerter: Alerter;
+  accountFolders: AccountFolders;
+  newId(): string;
+  now(): Date;
+}
+
+type Identity = Omit<NonNullable<Account['identity']>, 'checkedAt'>;
+
+export class WorkspaceManager {
+  private workspace: WorkspaceState = emptyWorkspace();
+  private readonly finishedLoops = new Map<string, FinishedLoop>();
+
+  constructor(private readonly dependencies: WorkspaceManagerDependencies) {
+    for (const event of dependencies.store.readAfter(0)) this.remember(event);
+  }
+
+  snapshot(): WorkspaceState {
+    return this.workspace;
+  }
+
+  registerProject(path: string, name: string | undefined): Project {
+    if (!isDirectory(path)) throw new Refused(`not a directory: ${path}`);
+    const existing = Object.values(this.workspace.projects).find(
+      (project) => project.path === path,
+    );
+    if (existing) return existing;
+    const project: Project = {
+      id: this.dependencies.newId(),
+      name: name?.trim() || basename(path),
+      path,
+      createdAt: this.dependencies.now().toISOString(),
+    };
+    this.emit({ type: 'project.registered', payload: { project } });
+    return project;
+  }
+
+  removeProject(projectId: string): void {
+    this.requireProject(projectId);
+    this.emit({ type: 'project.removed', payload: { projectId } });
+  }
+
+  projectPath(projectId: string): string {
+    return this.requireProject(projectId).path;
+  }
+
+  knownProjects(): { id: string; path: string }[] {
+    return Object.values(this.workspace.projects).map(({ id, path }) => ({ id, path }));
+  }
+
+  updateSettings(patch: Partial<WorkspaceSettings>): WorkspaceSettings {
+    const settings: WorkspaceSettings = { ...this.workspace.settings, ...patch };
+    this.emit({ type: 'workspace.settings_changed', payload: { settings } });
+    return settings;
+  }
+
+  testAlert(): void {
+    this.dependencies.alerter.alert(alertFor(ALERT_TITLE, 'test'));
+  }
+
+  addAccount(label: string): AccountResponse {
+    const id = this.dependencies.newId();
+    const configDirectory = this.dependencies.accountFolders.create(id);
+    const account: Account = {
+      id,
+      label,
+      configDirectory,
+      enabled: true,
+      allowedProjectIds: null,
+      identity: null,
+    };
+    this.emit({ type: 'account.saved', payload: { account } });
+    return {
+      account,
+      loginCommand: this.dependencies.accountFolders.loginCommand(configDirectory),
+    };
+  }
+
+  updateAccount(accountId: string, patch: UpdateAccountBody): Account {
+    const before = this.requireAccount(accountId);
+    const account: Account = {
+      ...before,
+      label: patch.label ?? before.label,
+      enabled: patch.enabled ?? before.enabled,
+      allowedProjectIds:
+        patch.allowedProjectIds === undefined ? before.allowedProjectIds : patch.allowedProjectIds,
+    };
+    const othersEnabled = Object.values(this.workspace.accounts).some(
+      (other) => other.id !== accountId && other.enabled,
+    );
+    if (!account.enabled && !othersEnabled) {
+      throw new Refused('at least one account has to stay enabled');
+    }
+    this.emit({ type: 'account.saved', payload: { account } });
+    return account;
+  }
+
+  removeAccount(accountId: string): void {
+    const account = this.requireAccount(accountId);
+    if (accountId === DEFAULT_ACCOUNT_ID) {
+      throw new Refused('the account of this machine cannot be removed');
+    }
+    this.emit({ type: 'account.removed', payload: { accountId } });
+    if (account.configDirectory) this.dependencies.accountFolders.remove(account.configDirectory);
+  }
+
+  orderAccounts(accountIds: string[]): string[] {
+    this.emit({ type: 'accounts.ordered', payload: { accountIds } });
+    return this.workspace.accountOrder;
+  }
+
+  async checkAccount(accountId: string): Promise<AccountResponse> {
+    const before = this.requireAccount(accountId);
+    const { account: found, windows } = await this.dependencies.probe.inspect(
+      before.configDirectory,
+    );
+    const current = this.requireAccount(accountId);
+    const who: Identity | null = found
+      ? {
+          organization: withEmailsMasked(found.organization),
+          plan: found.plan,
+          email: maskedEmail(found.email),
+          authentication: found.authentication,
+        }
+      : null;
+    const account: Account = {
+      ...current,
+      identity: who ? { ...who, checkedAt: this.dependencies.now().toISOString() } : null,
+    };
+    if (!sameIdentity(current.identity, who)) {
+      this.emit({ type: 'account.saved', payload: { account } });
+    }
+    if (windows && !this.sameUsage(accountId, windows)) {
+      this.emit({ type: 'account.usage_read', payload: { accountId, windows } });
+    }
+    return {
+      account: this.workspace.accounts[accountId] ?? account,
+      loginCommand: account.configDirectory
+        ? this.dependencies.accountFolders.loginCommand(account.configDirectory)
+        : null,
+    };
+  }
+
+  async refreshAccounts(): Promise<void> {
+    for (const account of Object.values(this.workspace.accounts)) {
+      if (!account.enabled) continue;
+      await this.checkAccount(account.id).catch(() => undefined);
+    }
+  }
+
+  recordPendings(projectId: string, pendings: Pending[]): void {
+    const project = this.requireProject(projectId);
+    const before = this.workspace.pendings[projectId] ?? [];
+    if (JSON.stringify(before) === JSON.stringify(pendings)) return;
+    this.emit({ type: 'pendings.changed', payload: { projectId, pendings } });
+    const known = new Set(before.map((pending) => pending.id));
+    const hasNews = pendings.some((pending) => !pending.stale && !known.has(pending.id));
+    if (hasNews) this.alert(project.name, 'source');
+  }
+
+  dismissWaiting(key: string): void {
+    const signature = waitingSignature(this.workspace, key);
+    if (signature === null) throw new NotFound(`waiting item ${key}`);
+    this.emit({ type: 'waiting.dismissed', payload: { key, signature } });
+  }
+
+  restoreWaiting(key: string): void {
+    if (this.workspace.dismissed[key] === undefined) throw new NotFound(`waiting item ${key}`);
+    this.emit({ type: 'waiting.restored', payload: { key } });
+  }
+
+  finishedLoop(projectId: string, scope: string): FinishedLoop | null {
+    return this.finishedLoops.get(loopKey(projectId, scope)) ?? null;
+  }
+
+  recordLoopFinished(loop: FinishedLoop): void {
+    if (!this.workspace.projects[loop.projectId]) return;
+    this.emit({ type: 'loop.finished', payload: { loop } });
+  }
+
+  recordTerminal(session: TerminalSession): void {
+    this.emit({ type: 'terminal.session_seen', payload: { session } });
+  }
+
+  forgetTerminal(terminalId: string): void {
+    this.emit({ type: 'terminal.session_closed', payload: { terminalId } });
+  }
+
+  callForTerminal(projectId: string): void {
+    this.alert(this.workspace.projects[projectId]?.name ?? ALERT_TITLE, 'terminal');
+  }
+
+  private alert(projectName: string, reason: AlertReason): void {
+    if (!this.workspace.settings.alertsEnabled) return;
+    this.dependencies.alerter.alert(alertFor(projectName, reason));
+  }
+
+  private sameUsage(accountId: string, windows: UsageWindow[]): boolean {
+    const known = this.workspace.limits[accountId] ?? {};
+    return windows.every((window) => {
+      const earlier = known[window.limitType];
+      return earlier?.utilization === window.utilization && earlier.resetsAt === window.resetsAt;
+    });
+  }
+
+  private requireProject(projectId: string): Project {
+    const project = this.workspace.projects[projectId];
+    if (!project) throw new NotFound(`project ${projectId}`);
+    return project;
+  }
+
+  private requireAccount(accountId: string): Account {
+    const account = this.workspace.accounts[accountId];
+    if (!account) throw new NotFound(`account ${accountId}`);
+    return account;
+  }
+
+  private emit(event: DomainEvent): void {
+    this.remember(this.dependencies.store.append(event));
+  }
+
+  private remember(event: EventEnvelope): void {
+    this.workspace = applyToWorkspace(this.workspace, event);
+    if (event.type === 'loop.finished') {
+      const { loop } = event.payload;
+      this.finishedLoops.set(loopKey(loop.projectId, loop.scope), loop);
+    }
+    if (event.type === 'project.removed') {
+      const prefix = loopKey(event.payload.projectId, '');
+      for (const key of [...this.finishedLoops.keys()]) {
+        if (key.startsWith(prefix)) this.finishedLoops.delete(key);
+      }
+    }
+  }
+}
+
+function loopKey(projectId: string, scope: string): string {
+  return `${projectId}\u0000${scope}`;
+}
+
+function sameIdentity(before: Account['identity'], now: Identity | null): boolean {
+  if (before === null || now === null) return before === now;
+  return (
+    before.organization === now.organization &&
+    before.plan === now.plan &&
+    before.email === now.email &&
+    before.authentication === now.authentication
+  );
+}

@@ -21,7 +21,7 @@ import {
   writeOwnerOnlyFile,
   writeTextFile,
 } from './private-files.ts';
-import { NotFound, Refused } from './session-manager.ts';
+import { NotFound, Refused } from './errors.ts';
 import type { DescribedSetup, NoteConflict, SetupBridge } from './setup-bridge.ts';
 
 const PROJECT_NOTES = 'CLAUDE.local.md';

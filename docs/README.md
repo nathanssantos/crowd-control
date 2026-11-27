@@ -6,16 +6,13 @@ Leia nesta ordem na primeira vez:
 2. [`arquitetura.md`](arquitetura.md): as peças e como se falam.
 3. [`motor-claude-code.md`](motor-claude-code.md): como o Claude Code é dirigido por fora.
 4. [`skills-e-setup.md`](skills-e-setup.md): a ligação com as skills e o setup pela tela.
-5. [`pedidos.md`](pedidos.md): como pedir algo ao agente de um projeto.
-6. [`fluxos.md`](fluxos.md): como o painel mostra os passos de um trabalho.
-7. [`tarefas.md`](tarefas.md): o quadro, a página de um card, as ações e as entregas em voo.
-8. [`planejamento.md`](planejamento.md): o plano dos próximos dias, o resumo para a reunião, o lançamento de horas e
-   a triagem de um pedido.
-9. [`conectores.md`](conectores.md): as fontes de tarefa e o contrato de conector.
-10. [`escritorio.md`](escritorio.md): a política de permissão do projeto, o modo guiado, o assistente do adaptador e
-    o guia de entrada.
-11. [`seguranca.md`](seguranca.md): ameaças e controles.
-12. [`plano.md`](plano.md): as fases e o que falta decidir.
+5. [`fluxos.md`](fluxos.md): como o painel mostra os passos de um trabalho.
+6. [`tarefas.md`](tarefas.md): o quadro, a página de um card, as ações e as entregas em voo.
+7. [`conectores.md`](conectores.md): as fontes de tarefa e o contrato de conector.
+8. [`escritorio.md`](escritorio.md): a política de permissão do projeto, o modo guiado, o assistente do adaptador e
+   o guia de entrada.
+9. [`seguranca.md`](seguranca.md): ameaças e controles.
+10. [`plano.md`](plano.md): as fases e o que falta decidir.
 
 Para consultar:
 

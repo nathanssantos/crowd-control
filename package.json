@@ -7,7 +7,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "turbo run dev --parallel --filter=!@crowd-control/desktop",
+    "dev": "turbo run dev --parallel",
     "start": "pnpm --filter @crowd-control/web build && pnpm --filter @crowd-control/daemon start",
     "build": "turbo run build",
     "format": "prettier --write .",
@@ -19,7 +19,6 @@
     "test:coverage": "turbo run test:coverage",
     "static": "knip && jscpd && pnpm audit --prod",
     "gate": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm typecheck:e2e && pnpm depcruise && pnpm test:coverage && pnpm build",
-    "proof:engine": "pnpm --filter @crowd-control/daemon proof:engine",
     "e2e": "pnpm --filter @crowd-control/web build && playwright test",
     "typecheck:e2e": "tsc --noEmit -p tsconfig.json",
     "e2e:vscode": "pnpm --filter crowd-control build && playwright test --config e2e-vscode/playwright.config.ts",

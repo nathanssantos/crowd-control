@@ -1,18 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { alertFor, createSystemAlerter, reasonOfAttention, silentAlerter } from './alerter.ts';
+import { alertFor, createSystemAlerter, silentAlerter } from './alerter.ts';
 
 describe('alert text', () => {
-  it('names the project and says what the agent needs', () => {
-    expect(alertFor('Loja', 'question')).toEqual({
+  it('names the project and says what waits, without the content', () => {
+    expect(alertFor('Loja', 'terminal')).toEqual({
       title: 'Crowd Control',
-      body: 'Loja: o agente fez uma pergunta.',
+      body: 'Loja: uma sessão do terminal espera você.',
     });
-  });
-
-  it('a question, a permission and a block by the automatic mode have different reasons', () => {
-    expect(reasonOfAttention({ kind: 'question' })).toBe('question');
-    expect(reasonOfAttention({ kind: 'permission' })).toBe('permission');
-    expect(reasonOfAttention({ kind: 'permission', origin: 'auto_denied' })).toBe('auto_denied');
+    expect(alertFor('Loja', 'source').body).toBe(
+      'Loja: há pendência nova nas suas revisões, cards ou loops.',
+    );
   });
 });
 
