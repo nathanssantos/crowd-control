@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { terminal, workspaceWith } from '../testing/workspaces.ts';
 import type { EventSocketHandlers } from './event-socket.ts';
 import type { FoundService, Location } from './locate.ts';
+import type { StartPlan } from './start-plan.ts';
 import {
   createSupervisor,
   LONGEST_RETRY_MS,
@@ -48,14 +49,16 @@ function valueOf<T>(lazy: Lazy<T>): T {
 function bench(options: {
   locations: Lazy<Location | Error>[];
   workspaces?: Lazy<WorkspaceState | Error>[];
-  command?: string | null;
+  plan?: StartPlan;
   start?: () => string;
+  lockHeldElsewhere?: boolean;
 }) {
   let time = Date.UTC(2026, 10, 27, 12, 0, 0);
   const timers: { at: number; task: () => void; cancelled: boolean }[] = [];
   const sockets: OpenedSocket[] = [];
   const snapshots: Snapshot[] = [];
   const events: string[] = [];
+  const locks: string[] = [];
   const warnings: string[] = [];
   const started: string[] = [];
   const workspaces = options.workspaces ?? [workspaceWith({})];
@@ -63,7 +66,16 @@ function bench(options: {
   let located = 0;
   const dependencies: SupervisorDependencies = {
     folder: () => FOLDER,
-    serviceCommand: () => (options.command === undefined ? 'crowd-control' : options.command),
+    startPlan: () => options.plan ?? { kind: 'command', command: 'crowd-control' },
+    claimStart: (folder) => {
+      expect(folder).toBe(FOLDER);
+      locks.push('claim');
+      return options.lockHeldElsewhere !== true;
+    },
+    releaseStart: (folder) => {
+      expect(folder).toBe(FOLDER);
+      locks.push('release');
+    },
     environment: { PATH: '/bin' },
     locate: (folder) => {
       expect(folder).toBe(FOLDER);
@@ -117,6 +129,7 @@ function bench(options: {
     sockets,
     snapshots,
     events,
+    locks,
     warnings,
     started,
     timers,
@@ -297,9 +310,51 @@ describe('when there is no service to trust', () => {
     bed.supervisor.start();
     await bed.settle();
     expect(bed.started).toEqual(['crowd-control']);
+    expect(bed.locks).toEqual(['claim', 'release']);
     expect(bed.snapshots.map((snapshot) => snapshot.connection.kind)).toContain('starting');
     bed.lastSocket().handlers.onOpen();
     expect(bed.connection().kind).toBe('connected');
+  });
+
+  it('waits for the service another window is starting, without starting one', async () => {
+    const bed = bench({
+      locations: [absent({ kind: 'no_record' }), absent({ kind: 'no_record' }), found()],
+      lockHeldElsewhere: true,
+    });
+    bed.supervisor.start();
+    await bed.settle();
+    expect(bed.started).toEqual([]);
+    expect(bed.locks).toEqual(['claim']);
+    expect(bed.snapshots.map((snapshot) => snapshot.connection)).toContainEqual({
+      kind: 'starting',
+      folder: FOLDER,
+      logFile: null,
+    });
+    expect(bed.sockets).toHaveLength(1);
+  });
+
+  it('gives up on the other window after the deadline', async () => {
+    const bed = bench({ locations: [absent({ kind: 'no_record' })], lockHeldElsewhere: true });
+    bed.supervisor.start();
+    await bed.settle();
+    expect(bed.connection()).toMatchObject({
+      kind: 'unreachable',
+      problem: { kind: 'start_timeout', logFile: null },
+    });
+  });
+
+  it('says which Node is missing instead of starting', async () => {
+    const bed = bench({
+      locations: [absent({ kind: 'no_record' })],
+      plan: { kind: 'no_node', wanted: '24.18.0' },
+    });
+    bed.supervisor.start();
+    await bed.settle();
+    expect(bed.connection()).toMatchObject({
+      kind: 'unreachable',
+      problem: { kind: 'no_node', wanted: '24.18.0' },
+    });
+    expect(bed.locks).toEqual([]);
   });
 
   it('starts the service again when the announced process is gone', async () => {
@@ -310,7 +365,7 @@ describe('when there is no service to trust', () => {
   });
 
   it('says so when it does not know how to start the service', async () => {
-    const bed = bench({ locations: [absent({ kind: 'no_record' })], command: null });
+    const bed = bench({ locations: [absent({ kind: 'no_record' })], plan: { kind: 'no_command' } });
     bed.supervisor.start();
     await bed.settle();
     expect(bed.connection()).toMatchObject({
@@ -332,6 +387,7 @@ describe('when there is no service to trust', () => {
       kind: 'unreachable',
       problem: { kind: 'start_failed', message: 'EACCES' },
     });
+    expect(bed.locks).toEqual(['claim', 'release']);
   });
 
   it('gives up waiting for a started service after the deadline, pointing to its log', async () => {

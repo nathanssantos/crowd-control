@@ -1,34 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { serviceCommandOf, spawnDetached, startService, type StartRequest } from './starter.ts';
+import { spawnDetached, startService, type StartRequest } from './starter.ts';
 
 function sandbox(): string {
   return mkdtempSync(join(tmpdir(), 'crowd-control-start-'));
 }
-
-describe('the command that starts the service', () => {
-  it('is the one in the setting when there is one', () => {
-    expect(serviceCommandOf('  crowd-control --quiet ', '/nowhere/apps/extension')).toBe(
-      'crowd-control --quiet',
-    );
-  });
-
-  it('is the launcher of the repository the extension runs from, quoted for the shell', () => {
-    const repository = join(sandbox(), "the team's repo");
-    mkdirSync(join(repository, 'bin'), { recursive: true });
-    mkdirSync(join(repository, 'apps', 'extension'), { recursive: true });
-    writeFileSync(join(repository, 'bin', 'crowd-control'), '#!/bin/sh\n');
-    expect(serviceCommandOf('', join(repository, 'apps', 'extension'))).toBe(
-      `'${repository.replace("'", `'\\''`)}/bin/crowd-control'`,
-    );
-  });
-
-  it('does not exist outside the repository and without a setting', () => {
-    expect(serviceCommandOf('', join(sandbox(), 'installed-extension'))).toBeNull();
-  });
-});
 
 describe('starting the service', () => {
   it('creates the data folder, only for its owner, and logs into it', () => {

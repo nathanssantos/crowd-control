@@ -5,7 +5,9 @@ import { openWebSocket } from '../service/event-socket.ts';
 import { locateService, processIsAlive } from '../service/locate.ts';
 import { fetchWorkspace, messageOf } from '../service/service-client.ts';
 import type { AccountActionItem } from '../accounts/account-actions.ts';
-import { serviceCommandOf, startService } from '../service/starter.ts';
+import { startService } from '../service/starter.ts';
+import { machineView, startPlanOf } from '../service/start-plan.ts';
+import { claimStart, releaseStart } from '../service/start-lock.ts';
 import { createSupervisor, type Snapshot } from '../service/supervisor.ts';
 import type { WorkspaceState } from '@crowd-control/core';
 import { addressWhenConnected, type ServiceActions, serviceActions } from '../service/actions.ts';
@@ -42,6 +44,7 @@ import {
 } from '../accounts/terminal-account.ts';
 
 const SECTION = 'crowdControl';
+const PACKAGED_REPOSITORY = process.env.CROWD_CONTROL_PACKAGED_REPOSITORY ?? null;
 const CLOCK_TICK_MS = 1000 * 30; // 30 s
 const STATUS_PRIORITY = 100;
 const LOOPS_REFRESH_MS = 1000 * 60; // 1 min
@@ -142,8 +145,19 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
 
   const supervisor = createSupervisor({
     folder: dataFolder,
-    serviceCommand: () =>
-      serviceCommandOf(settings().get<string>('serviceCommand') ?? '', context.extensionPath),
+    startPlan: () =>
+      startPlanOf({
+        commandSetting: settings().get<string>('serviceCommand') ?? '',
+        repositorySetting: settings().get<string>('repository') ?? '',
+        packagedRepository: PACKAGED_REPOSITORY,
+        extensionPath: context.extensionPath,
+        machine: machineView(process.env),
+      }),
+    claimStart: (folder) =>
+      claimStart(folder, { pid: process.pid, now: () => new Date(), isAlive: processIsAlive }),
+    releaseStart: (folder) => {
+      releaseStart(folder, process.pid);
+    },
     environment: process.env,
     locate: (folder) => locateService(folder, { isAlive: processIsAlive, fetcher: fetch }),
     start: (request) => startService(request),

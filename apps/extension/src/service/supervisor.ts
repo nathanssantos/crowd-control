@@ -8,19 +8,21 @@ import {
   type ServiceAddress,
   serviceHeaders,
 } from './service-client.ts';
+import type { StartPlan } from './start-plan.ts';
 import type { StartRequest } from './starter.ts';
 
 export type Problem =
   | AbsentReason
   | { kind: 'no_command' }
+  | { kind: 'no_node'; wanted: string }
   | { kind: 'start_failed'; message: string }
-  | { kind: 'start_timeout'; logFile: string }
+  | { kind: 'start_timeout'; logFile: string | null }
   | { kind: 'workspace_failed'; message: string }
   | { kind: 'unexpected'; message: string };
 
 export type ConnectionState =
   | { kind: 'searching'; folder: string }
-  | { kind: 'starting'; folder: string; logFile: string }
+  | { kind: 'starting'; folder: string; logFile: string | null }
   | { kind: 'connected'; service: FoundService }
   | { kind: 'reconnecting'; service: FoundService; message: string; retryAt: Date }
   | { kind: 'unreachable'; folder: string; problem: Problem; retryAt: Date };
@@ -37,7 +39,9 @@ export interface Logger {
 
 export interface SupervisorDependencies {
   folder: () => string;
-  serviceCommand: () => string | null;
+  startPlan: () => StartPlan;
+  claimStart: (folder: string) => boolean;
+  releaseStart: (folder: string) => void;
   environment: Readonly<Record<string, string | undefined>>;
   locate: (folder: string) => Promise<Location>;
   start: (request: StartRequest) => string;
@@ -188,19 +192,40 @@ export function createSupervisor(dependencies: SupervisorDependencies): Supervis
       fail(folder, location.reason);
       return null;
     }
-    const command = dependencies.serviceCommand();
-    if (command === null) {
-      fail(folder, { kind: 'no_command' });
+    const plan = dependencies.startPlan();
+    if (plan.kind !== 'command') {
+      fail(folder, plan);
       return null;
+    }
+    if (!dependencies.claimStart(folder)) {
+      log.info('Outra janela está subindo o serviço. Espero ele responder.');
+      return waitUntilStarted(folder, null, ofThisGeneration);
     }
     let logFile: string;
     try {
-      logFile = dependencies.start({ command, folder, environment: dependencies.environment });
+      logFile = dependencies.start({
+        command: plan.command,
+        folder,
+        environment: dependencies.environment,
+      });
     } catch (error) {
+      dependencies.releaseStart(folder);
       fail(folder, { kind: 'start_failed', message: messageOf(error) });
       return null;
     }
-    log.info(`Subi o serviço com: ${command}`);
+    log.info(`Subi o serviço com: ${plan.command}`);
+    try {
+      return await waitUntilStarted(folder, logFile, ofThisGeneration);
+    } finally {
+      dependencies.releaseStart(folder);
+    }
+  }
+
+  async function waitUntilStarted(
+    folder: string,
+    logFile: string | null,
+    ofThisGeneration: number,
+  ): Promise<FoundService | null> {
     become({ kind: 'starting', folder, logFile });
     const started = await waitForTheStartedService(folder, ofThisGeneration);
     if (started === null) return null;
