@@ -83,16 +83,32 @@ export interface SignedInAccount {
   configDirectory: string;
 }
 
-export async function addSignedInAccount(
-  label: string,
-  target: ServiceTarget,
-): Promise<SignedInAccount> {
+export async function addAccount(label: string, target: ServiceTarget): Promise<SignedInAccount> {
   const { account } = await call<{ account: { id: string; configDirectory: string } }>(
     target,
     'POST',
     '/accounts',
     { label },
   );
+  return account;
+}
+
+export interface OpeningSeen {
+  terminalId: string;
+  command: string;
+  end: string | null;
+  exitCode: number | null;
+}
+
+export async function terminalOpenings(target: ServiceTarget): Promise<OpeningSeen[]> {
+  return (await call<{ openings: OpeningSeen[] }>(target, 'GET', '/terminals')).openings;
+}
+
+export async function addSignedInAccount(
+  label: string,
+  target: ServiceTarget,
+): Promise<SignedInAccount> {
+  const account = await addAccount(label, target);
   writeFileSync(join(account.configDirectory, SCRIPTED_LOGIN_FILE), '');
   await checkAccount(account.id, target);
   return account;

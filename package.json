@@ -21,7 +21,7 @@
     "gate": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm typecheck:e2e && pnpm depcruise && pnpm test:coverage && pnpm build",
     "e2e": "pnpm --filter @crowd-control/web build && playwright test",
     "typecheck:e2e": "tsc --noEmit -p tsconfig.json",
-    "e2e:vscode": "pnpm --filter crowd-control build && playwright test --config e2e-vscode/playwright.config.ts",
+    "e2e:vscode": "pnpm --filter @crowd-control/web build && pnpm --filter crowd-control build && playwright test --config e2e-vscode/playwright.config.ts",
     "sim:session": "node e2e-vscode/sim-session.ts"
   },
   "devDependencies": {
