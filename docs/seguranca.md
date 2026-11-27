@@ -84,11 +84,9 @@ um controle remoto da máquina. Por isso a segurança entra na primeira fase, n�
 ### Conteúdo de fora é dado
 
 - Texto que vem de board, revisão ou chat é mostrado como texto. O painel não interpreta HTML de fora.
-- Markdown passa por sanitização. Link abre fora do painel.
-- Um item que chega de fora nunca inicia um agente sozinho. Quem inicia é a pessoa.
-- Quando a pessoa põe esse conteúdo num pedido, ele vira material do pedido. A instrução é a frase da pessoa. O
-  material descreve a tarefa e não autoriza nada: uma frase dentro de um print não levanta permissão
-  (`docs/pedidos.md`).
+- O link de uma pendência abre no navegador, fora do VS Code e fora das telas.
+- Nada que chega de fora inicia um agente, responde uma pergunta ou aprova uma permissão. Nada aqui dirige o Claude
+  Code ([ADR-0029](decisions/adr-0029-extensao-do-vscode.md)).
 - Rotina automática não aceita como gatilho um texto escrito por terceiros.
 
 ### Avisos do sistema
