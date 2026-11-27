@@ -50,7 +50,7 @@ export function createLoopWatch(dependencies: LoopWatchDependencies): LoopWatch 
   const settling = new Map<string, () => void>();
 
   function changed(projectId: string, fileName: string | null): void {
-    if (fileName === null || !fileName.endsWith(LEDGER_SUFFIX)) return;
+    if (!fileName?.endsWith(LEDGER_SUFFIX)) return;
     const scope = fileName.slice(0, -LEDGER_SUFFIX.length);
     const key = `${projectId}\u0000${scope}`;
     settling.get(key)?.();
