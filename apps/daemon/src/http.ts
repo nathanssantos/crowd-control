@@ -34,6 +34,7 @@ import {
   TOKEN_HEADER,
   updateAccountBodySchema,
   waitingItemBodySchema,
+  VSCODE_WORKBENCH_FRAME_ANCESTOR,
   WEBVIEW_FRAME_ANCESTOR,
 } from '@crowd-control/protocol';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
@@ -66,7 +67,7 @@ const SOCKET_OPEN = 1;
 const WEB_BUILD_ID_LENGTH = 16;
 const OBSERVATION_BODY_LIMIT = 16 * 1024 * 1024; // 16 MB
 const HOOK_HEADER_LENGTH = 4_096;
-const FRAME_POLICY = `frame-ancestors 'self' ${WEBVIEW_FRAME_ANCESTOR}`;
+const FRAME_POLICY = `frame-ancestors 'self' ${WEBVIEW_FRAME_ANCESTOR} ${VSCODE_WORKBENCH_FRAME_ANCESTOR}`;
 
 const eventsQuerySchema = z.object({ after: z.coerce.number().int().nonnegative().default(0) });
 const directoryQuerySchema = z.object({ path: z.string().optional() });

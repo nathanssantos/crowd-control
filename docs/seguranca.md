@@ -29,7 +29,7 @@ um controle remoto da máquina. Por isso a segurança entra na primeira fase, n�
   `POST /api/events/ticket`, autenticada. O bilhete abre o canal uma vez só e vence em 30 segundos. Ele não abre
   nenhuma outra rota.
 - As respostas só podem ser mostradas dentro de um painel do VS Code ou do próprio serviço:
-  `Content-Security-Policy: frame-ancestors 'self' vscode-webview:`. Outro site não consegue emoldurar as telas.
+  `Content-Security-Policy: frame-ancestors 'self' vscode-webview: vscode-file://vscode-app`. Outro site não consegue emoldurar as telas. O `vscode-file://vscode-app` é a janela do VS Code, a mais externa: a regra confere todos os ancestrais, e sem ela o painel não mostra a tela.
 - O serviço confere os cabeçalhos `Host` e `Origin` contra uma lista fechada. Isso barra o ataque em que um domínio de
   fora passa a apontar para `127.0.0.1`.
 - Não há CORS liberado. O canal de eventos em tempo real passa pelas mesmas conferências.

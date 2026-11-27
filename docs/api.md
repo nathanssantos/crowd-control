@@ -185,7 +185,7 @@ usar o serviço no ar confere esse arquivo para saber se ele é o desta instala�
 ## Entrada
 
 Uma tela embutida num painel do VS Code recebe o token no fragmento do endereço e o manda em
-`Authorization: Bearer <token>`. As respostas trazem `Content-Security-Policy: frame-ancestors 'self' vscode-webview:`:
+`Authorization: Bearer <token>`. As respostas trazem `Content-Security-Policy: frame-ancestors 'self' vscode-webview: vscode-file://vscode-app`:
 as telas só abrem dentro de um painel do VS Code ou do próprio serviço.
 
 `GET /auth?token=<token>` grava o cookie e redireciona para `/`. O token aparece no terminal quando o serviço sobe e
