@@ -56,6 +56,14 @@ export function pending(overrides: Partial<Pending> = {}): Pending {
   };
 }
 
+export const SIGNED_IN = {
+  organization: null,
+  plan: 'max',
+  email: 'person@home.test',
+  authentication: null,
+  checkedAt: '2026-11-27T12:00:00.000Z',
+};
+
 export function workspaceWith(parts: {
   terminals?: TerminalSession[];
   pendings?: Pending[];
@@ -67,6 +75,12 @@ export function workspaceWith(parts: {
   }
   return {
     ...workspace,
+    accounts: Object.fromEntries(
+      Object.entries(workspace.accounts).map(([id, account]) => [
+        id,
+        { ...account, identity: SIGNED_IN },
+      ]),
+    ),
     projects: {
       [SHOP.id]: SHOP,
       [STOCK.id]: STOCK,

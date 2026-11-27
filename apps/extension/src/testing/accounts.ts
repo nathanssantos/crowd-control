@@ -1,5 +1,5 @@
 import type { UsageLimit, WorkspaceState } from '@crowd-control/core';
-import { workspaceWith } from './workspaces.ts';
+import { SIGNED_IN, workspaceWith } from './workspaces.ts';
 
 const RESET = '2026-11-27T16:00:00.000Z';
 
@@ -31,7 +31,7 @@ export function withAccounts(): WorkspaceState {
         configDirectory: null,
         enabled: true,
         allowedProjectIds: null,
-        identity: null,
+        identity: SIGNED_IN,
       },
       work: {
         id: 'work',
@@ -39,7 +39,7 @@ export function withAccounts(): WorkspaceState {
         configDirectory: '/accounts/work',
         enabled: true,
         allowedProjectIds: ['p-stock'],
-        identity: null,
+        identity: SIGNED_IN,
       },
       off: {
         id: 'off',
