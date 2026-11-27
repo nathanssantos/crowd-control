@@ -50,8 +50,43 @@ describe('sessions open in a terminal', () => {
     expect(terminalsOf(state, 'p2')).toEqual([]);
   });
 
-  it('a session of a folder that is not a project of the panel is not shown', () => {
+  it('a session of any folder is shown, with no project; one that names an unknown project is not', () => {
+    expect(after([seen({ projectId: null })]).terminals.t1?.projectId).toBeNull();
     expect(after([seen({ projectId: 'elsewhere' })]).terminals).toEqual({});
+  });
+
+  it('an account change the extension reported moves the session to the new account, and says why', () => {
+    const state = after([
+      project('p1', 'Shop'),
+      seen({ accountId: 'default' }),
+      {
+        type: 'terminal.account_changed',
+        payload: {
+          terminalId: 't1',
+          fromAccountId: 'default',
+          toAccountId: 'personal',
+          reason: 'session_near_limit',
+        },
+      },
+      {
+        type: 'terminal.account_changed',
+        payload: {
+          terminalId: 'gone',
+          fromAccountId: 'default',
+          toAccountId: 'personal',
+          reason: 'limit_reached',
+        },
+      },
+    ]);
+    expect(state.terminals.t1).toMatchObject({
+      accountId: 'personal',
+      accountChange: {
+        fromAccountId: 'default',
+        toAccountId: 'personal',
+        reason: 'session_near_limit',
+      },
+    });
+    expect(Object.keys(state.terminals)).toEqual(['t1']);
   });
 
   it('the one that waits for an answer counts as waiting for the person', () => {
@@ -70,7 +105,7 @@ describe('sessions open in a terminal', () => {
     expect(waitingCount(state)).toBe(1);
   });
 
-  it('leaves the tree when it closes, and when its project leaves the panel', () => {
+  it('leaves the tree when it closes, and stays without a project when its project leaves', () => {
     const closed = after([
       project('p1', 'Shop'),
       seen(),
@@ -82,6 +117,6 @@ describe('sessions open in a terminal', () => {
       seen(),
       { type: 'project.removed', payload: { projectId: 'p1' } },
     ]);
-    expect(removed.terminals).toEqual({});
+    expect(removed.terminals.t1?.projectId).toBeNull();
   });
 });

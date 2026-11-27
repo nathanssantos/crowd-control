@@ -109,7 +109,7 @@ describe('a new workspace', () => {
 });
 
 describe('removing a project', () => {
-  it('takes its pending items and its terminal sessions, and leaves the other projects alone', () => {
+  it('takes its pending items, keeps its terminal sessions without a project, and leaves the other projects alone', () => {
     const other: Project = { ...project, id: 'p2', name: 'Stock', path: '/repos/stock' };
     const session = {
       id: 't1',
@@ -135,7 +135,7 @@ describe('removing a project', () => {
     ]);
     expect(Object.keys(state.projects)).toEqual(['p2']);
     expect(Object.keys(state.pendings)).toEqual(['p2']);
-    expect(state.terminals).toEqual({});
+    expect(state.terminals.t1?.projectId).toBeNull();
   });
 });
 
