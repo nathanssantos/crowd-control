@@ -17,10 +17,10 @@ A decisão está na [ADR-0029](docs/decisions/adr-0029-extensao-do-vscode.md).
 
 ## Situação
 
-A fase 1 está feita: o que saiu do escopo saiu do código, e a extensão abre num VS Code de verdade. Hoje a extensão
-mostra a barra de status, a lista "Sessões" e a lista "Precisa de você". As telas de loops, setup, contas, ajustes e
-observação abrem num navegador. Dentro do VS Code, elas chegam na fase 4. O que falta está em
-[`docs/plano.md`](docs/plano.md).
+As fases 1 a 4 estão feitas. A extensão mostra a barra de status com o consumo, as listas "Precisa de você",
+"Sessões" e "Loops", os avisos na janela, a conta em uso nos terminais novos e a troca de conta que reabre a conversa.
+As telas de loops, setup, contas, ajustes e observação abrem em painéis do VS Code, e também num navegador. Falta a
+fase 5, o pacote para instalar, e a prova com duas contas reais. O que falta está em [`docs/plano.md`](docs/plano.md).
 
 ## As três peças
 
@@ -28,7 +28,7 @@ observação abrem num navegador. Dentro do VS Code, elas chegam na fase 4. O qu
 |---|---|---|
 | Serviço local | `apps/daemon` | Um por máquina. Guarda os projetos, as contas e os ajustes, observa as sessões do terminal, lê os loops e as fontes e toca os avisos |
 | Telas | `apps/web` | Loops, setup, adaptador, observação, contas e ajustes. O serviço serve as telas, e cada uma abre sozinha |
-| Extensão | `apps/extension` | Cliente do serviço. A barra de status e as listas da barra lateral. Nas próximas fases, os avisos, os terminais e as telas embutidas |
+| Extensão | `apps/extension` | Cliente do serviço. A barra de status, as listas da barra lateral, os avisos na janela, a conta nos terminais e as telas embutidas em painéis |
 
 ## Instalar do zero
 

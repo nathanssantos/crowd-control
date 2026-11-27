@@ -33,9 +33,18 @@ um controle remoto da máquina. Por isso a segurança entra na primeira fase, n�
 - O serviço confere os cabeçalhos `Host` e `Origin` contra uma lista fechada. Isso barra o ataque em que um domínio de
   fora passa a apontar para `127.0.0.1`.
 - Não há CORS liberado. O canal de eventos em tempo real passa pelas mesmas conferências.
-- O terminal embutido usa a mesma autenticação e fica registrado no histórico de auditoria. A tela pede o terminal
-  pelo propósito (entrar numa conta, consertar um item do diagnóstico), nunca por um comando. Ele fecha com o painel
-  e nunca grava o que foi digitado ([ADR-0024](decisions/adr-0024-terminal-embutido.md)).
+- A tela tira o token do fragmento assim que o lê: ela troca o endereço por um sem fragmento e guarda o token só em
+  memória. O token nunca vai na consulta (`?`), que chegaria ao servidor e aos registros. Aberta num navegador, sem
+  fragmento, a tela segue com o cookie.
+- O painel do VS Code só emoldura a origem do serviço (`frame-src`) e só roda o script dele, com um `nonce` novo a
+  cada vez. Ele repassa à extensão só a mensagem que vem da origem do serviço. A extensão confere de novo a origem, o
+  tipo da mensagem e a forma do id, e recusa o resto.
+- O terminal nasce no serviço e roda no VS Code. A tela pede o terminal pelo propósito (entrar numa conta, consertar
+  um item do diagnóstico), nunca por um comando. A mensagem da tela leva só o id da abertura. A extensão busca o
+  comando e a pasta no serviço (`GET /api/terminals/:id`, que vale uma vez, nos 30 segundos depois da abertura), roda
+  esse comando num terminal do VS Code e avisa o serviço como ele terminou. Um comando que não veio do serviço nunca
+  roda ([ADR-0024](decisions/adr-0024-terminal-embutido.md), regra mantida pela
+  [ADR-0029](decisions/adr-0029-extensao-do-vscode.md)).
 
 ### A casca de aplicativo
 

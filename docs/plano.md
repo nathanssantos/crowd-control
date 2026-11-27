@@ -6,9 +6,9 @@ fases. Cada fase termina com uma prova, e só fecha quando a prova passa.
 | Fase | Entrega | Situação |
 |---|---|---|
 | 1. Enxugar e pôr a casca de pé | O que saiu do escopo sai do código; a extensão abre num VS Code de verdade, com os meios de teste | Feita |
-| 2. O que é nativo | Barra de status, Precisa de você, Sessões e os avisos | A fazer |
-| 3. Contas no terminal | A conta em uso nos terminais novos e a troca que reabre a conversa | A fazer |
-| 4. Loops e setup | As telas embutidas, as pendências das fontes e os avisos dos loops | A fazer |
+| 2. O que é nativo | Barra de status, Precisa de você, Sessões e os avisos | Feita |
+| 3. Contas no terminal | A conta em uso nos terminais novos e a troca que reabre a conversa | Feita, menos a prova com duas contas reais |
+| 4. Loops e setup | As telas embutidas, as pendências das fontes e os avisos dos loops | Feita |
 | 5. Instalar | O pacote da extensão, o serviço que sobe com ela e as provas com o Claude Code de verdade | A fazer |
 
 ## Fase 1 — Enxugar e pôr a casca de pé
@@ -64,9 +64,12 @@ Três frentes, em paralelo.
 
 **Prova**
 
-- O grafo de um loop real abre embutido, e pausar muda o registro.
-- Uma chave digitada no setup não aparece em banco, log nem resposta.
-- Um loop pausado com pergunta aparece em "Precisa de você" e toca uma vez.
+- O grafo de um loop real abre embutido, e pausar muda o registro. Provado pelo `pnpm e2e:vscode`, que também troca o
+  modo e retoma pela tela embutida.
+- Uma chave digitada no setup não aparece em banco, log nem resposta. Provado pelos testes do serviço
+  (`apps/daemon/src/setup-routes.test.ts`).
+- Um loop pausado com pergunta aparece em "Precisa de você" e toca uma vez. A lista é provada pelo `pnpm e2e:vscode`;
+  o toque único, pelos testes do serviço (`apps/daemon/src/pending-watcher.test.ts`).
 
 ## Fase 5 — Instalar
 
