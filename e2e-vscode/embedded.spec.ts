@@ -133,10 +133,9 @@ test('the embedded page follows a switch of the VS Code theme', async () => {
   await saveShot(window(), 'embedded-loop-light');
   changeUserSetting('workbench.colorTheme', 'Default Dark Modern');
   await expect(embedded().locator('html')).toHaveAttribute('data-theme', 'dark');
-  await window()
-    .getByRole('tab', { name: /^Loop epic-9/ })
-    .click();
-  await runCommand(window(), 'View: Close Editor');
+  const tab = window().getByRole('tab', { name: /^Loop epic-9/ });
+  await tab.hover();
+  await tab.getByRole('button', { name: /^Close/ }).click();
   await expect(window().getByRole('tab', { name: /^Loop epic-9/ })).toHaveCount(0);
 });
 
