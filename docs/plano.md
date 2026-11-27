@@ -73,21 +73,30 @@ Três frentes, em paralelo.
 
 ## Fase 5 — Instalar
 
-- O pacote `.vsix`, instalado no VS Code da pessoa.
-- O serviço sobe com a extensão, no Node certo, e uma segunda janela usa o mesmo.
-- As provas com o Claude Code de verdade: os hooks num terminal do VS Code, e a troca com duas contas.
+- O pacote `.vsix` (`pnpm --filter crowd-control package`), que aponta para a checkout
+  ([ADR-0031](decisions/adr-0031-pacote-aponta-para-a-checkout.md)).
+- O serviço sobe com a extensão, no Node de `.nvmrc`. Sem o Node, a barra de status diz o que falta.
+- Duas janelas sobem um serviço só, por uma trava na pasta de dados.
+- As provas com o Claude Code de verdade ficam com a pessoa, pela lista de `docs/extensao.md`.
 
 **Prova**
 
-- Num VS Code limpo, instalar o pacote e abrir uma pasta basta para ver as sessões.
-- Fechar e abrir o VS Code não perde nada.
+- Num VS Code limpo, instalar o pacote e abrir uma pasta basta para ver as sessões. Provado pelo `pnpm e2e:vscode`,
+  que instala o pacote numa pasta de extensões só da prova.
+- Fechar e abrir o VS Code não perde nada. Provado pelo mesmo caso: o serviço fica no ar e a sessão volta.
+- Duas janelas abertas no mesmo instante terminam com um serviço. Provado pelo mesmo caso. Sem a trava, a segunda
+  subida quebra com o banco ocupado, e a prova falha.
+
+**Falta:** as provas com o Claude Code de verdade (os hooks num terminal do VS Code e a troca com duas contas).
 
 ## Decisões em aberto
 
 | # | Decisão | Trava |
 |---|---|---|
-| 1 | Quando o serviço para: nunca, ou depois de um tempo sem janela e sem sessão | A fase 5 |
 | 2 | Publicar a extensão num marketplace, ou seguir só com o pacote local | Nada, por enquanto |
+
+**Fechada:** o serviço nunca para sozinho. Ele fica no ar depois que a última janela fecha (ADR-0029, item 11, e
+ADR-0031).
 
 ## Riscos
 

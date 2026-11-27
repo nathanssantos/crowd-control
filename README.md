@@ -17,10 +17,11 @@ A decisão está na [ADR-0029](docs/decisions/adr-0029-extensao-do-vscode.md).
 
 ## Situação
 
-As fases 1 a 4 estão feitas. A extensão mostra a barra de status com o consumo, as listas "Precisa de você",
+As cinco fases estão feitas. A extensão mostra a barra de status com o consumo, as listas "Precisa de você",
 "Sessões" e "Loops", os avisos na janela, a conta em uso nos terminais novos e a troca de conta que reabre a conversa.
-As telas de loops, setup, contas, ajustes e observação abrem em painéis do VS Code, e também num navegador. Falta a
-fase 5, o pacote para instalar, e a prova com duas contas reais. O que falta está em [`docs/plano.md`](docs/plano.md).
+As telas de loops, setup, contas, ajustes e observação abrem em painéis do VS Code, e também num navegador. Ela se
+instala por um pacote `.vsix`. Faltam as provas com o Claude Code de verdade: os hooks num terminal do VS Code e a troca
+com duas contas. A lista está em [`docs/extensao.md`](docs/extensao.md) e o resto em [`docs/plano.md`](docs/plano.md).
 
 ## As três peças
 
@@ -70,6 +71,22 @@ Os passos são do macOS, num terminal.
    pnpm install
    ```
 
+## Instalar
+
+O pacote leva só a extensão. O serviço sobe deste repositório, no Node de `.nvmrc`
+([ADR-0031](docs/decisions/adr-0031-pacote-aponta-para-a-checkout.md)).
+
+```
+pnpm --filter crowd-control package
+code --install-extension apps/extension/dist/crowd-control.vsix
+```
+
+Abra uma pasta de projeto no VS Code. A extensão sobe o serviço, se ele não estiver no ar, e a pasta vira projeto.
+Sem o Node certo, a barra de status diz qual falta. Duas janelas usam o mesmo serviço, e fechar o VS Code não o para.
+
+Mudou o repositório de lugar? Ajuste `crowdControl.repository`, ou gere o pacote de novo. As provas com o Claude Code
+de verdade estão em [`docs/extensao.md`](docs/extensao.md).
+
 ## Como rodar
 
 **O serviço.** Ele sobe sozinho com a extensão. Para subir à mão:
@@ -81,8 +98,7 @@ Os passos são do macOS, num terminal.
 O comando escolhe o Node certo, constrói as telas e sobe o serviço em `127.0.0.1:4317`. Ele imprime um link com o
 token da instalação. Abra esse link uma vez no navegador: ele grava o acesso e abre a lista das telas.
 
-**A extensão, em desenvolvimento.** Ela ainda não tem pacote para instalar: o pacote vem na fase 5. Abra a pasta
-`apps/extension` no VS Code e aperte F5. Ou rode:
+**A extensão, em desenvolvimento.** Abra a pasta `apps/extension` no VS Code e aperte F5. Ou rode:
 
 ```
 pnpm --filter crowd-control build
@@ -177,5 +193,7 @@ Nenhum teste automático gasta token nem toca a sua configuração.
 | [0027](docs/decisions/adr-0027-fontes-pelo-kit-plano-horas-e-triagem.md) | Só o kit de conectores |
 | [0028](docs/decisions/adr-0028-pronto-para-o-escritorio.md) | Só o assistente do adaptador |
 | [0029](docs/decisions/adr-0029-extensao-do-vscode.md) | O Crowd Control vira uma extensão do VS Code, sem chat |
+| [0030](docs/decisions/adr-0030-qual-janela-avisa-e-age.md) | Qual janela do VS Code avisa e age |
+| [0031](docs/decisions/adr-0031-pacote-aponta-para-a-checkout.md) | O pacote da extensão aponta para a checkout, sem levar o serviço |
 
 As outras decisões valem no repositório `crowd-control-classic`, onde o painel antigo ficou parado.

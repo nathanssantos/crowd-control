@@ -10,14 +10,22 @@ serviço sabe. Não conversa com o Claude Code: a conversa fica no terminal. O c
 2. **O anúncio.** O serviço grava `service.json` na pasta, com o processo e a porta. O token fica em `token`.
 3. **A prova.** A extensão só confia num serviço se o processo existe e se `GET /api/info` responde com o token
    daquela pasta, na versão de protocolo que ela lê.
-4. **A subida.** Sem anúncio, ou com o processo morto, a extensão sobe o serviço. O comando vem do ajuste
-   `crowdControl.serviceCommand`. Vazio, vale o `bin/crowd-control` do repositório de onde a extensão roda. O
-   comando roda solto do VS Code, na pasta de dados, com `CROWD_CONTROL_HOME` apontando para ela. A saída vai para
-   `service.log`, na mesma pasta. A extensão espera até 1 minuto pela primeira resposta.
+4. **A subida.** Sem anúncio, ou com o processo morto, a extensão sobe o serviço
+   ([ADR-0031](decisions/adr-0031-pacote-aponta-para-a-checkout.md)). O comando vem do ajuste
+   `crowdControl.serviceCommand`. Vazio, vale o `bin/crowd-control` do repositório: o do ajuste
+   `crowdControl.repository`, senão o gravado no pacote, senão o de onde a extensão roda. O comando roda solto do VS
+   Code, na pasta de dados, com `CROWD_CONTROL_HOME` apontando para ela. A saída vai para `service.log`, na mesma
+   pasta. A extensão espera até 1 minuto pela primeira resposta.
+   - **O Node.** Antes de subir, a extensão procura o Node de `.nvmrc` como o `bin/crowd-control` procura: na pasta do
+     nvm, ou o `node` do PATH na mesma versão. Sem ele, a barra de status diz qual Node falta e o comando para
+     instalar. Nada sobe.
+   - **Uma subida por vez.** A janela que vai subir cria `service.lock` na pasta de dados, de forma exclusiva. Outra
+     janela que acha o arquivo espera o serviço responder. Um arquivo de processo morto, ou de mais de um minuto, vale
+     como abandonado.
 5. **Quem responde e não prova.** Um serviço que recusa o token, que fala outro protocolo, ou um endereço que não é o
    serviço: a extensão não sobe outro por cima. Ela diz o motivo e tenta de novo.
 
-Fechar o VS Code não para o serviço. Duas janelas usam o mesmo serviço.
+Fechar o VS Code não para o serviço, nem quando a última janela fecha. Duas janelas usam o mesmo serviço.
 
 ## Como ela fica em dia
 
@@ -145,8 +153,11 @@ A prova automática usa um `claude` de mentira. A prova com o Claude Code de ver
    mostra (`CLAUDE_CONFIG_DIR='<pasta>' claude`, depois `/login`).
 2. Confira as duas contas na lista ("Conferir").
 3. Abra um terminal do VS Code numa pasta de projeto, rode `claude` e mande um pedido.
-4. Ponha a outra conta primeiro, ou espere a primeira passar da marca da sessão de 5 h. No fim do turno, o `claude`
-   fecha e reabre com `--resume` na outra conta, e a conversa segue com o histórico.
+4. Nos ajustes, baixe a marca da sessão de 5 h para menos que o uso atual da primeira conta. No fim do turno, o
+   `claude` fecha e reabre com `--resume` na outra conta, e a conversa segue com o histórico. Pôr a outra conta
+   primeiro não move a sessão: a conta dela ainda tem folga.
+
+Uma conta sem ninguém conectado nunca é a conta em uso, nunca recebe a troca e não conta como conta com folga.
 
 ## As telas embutidas
 
@@ -222,7 +233,44 @@ pnpm --filter crowd-control build
 code --extensionDevelopmentPath="$PWD/apps/extension" <pasta de um projeto>
 ```
 
-Nenhum dos dois instala a extensão no seu VS Code. O pacote `.vsix` vem na fase 5.
+Nenhum dos dois instala a extensão no seu VS Code.
+
+## O pacote
+
+```
+pnpm --filter crowd-control package
+```
+
+Gera `apps/extension/dist/crowd-control.vsix`, com o `@vscode/vsce`. O pacote leva só a extensão e grava a pasta do
+repositório de onde saiu ([ADR-0031](decisions/adr-0031-pacote-aponta-para-a-checkout.md)). Para instalar no seu VS
+Code:
+
+```
+code --install-extension apps/extension/dist/crowd-control.vsix
+```
+
+Mudou o repositório de lugar? Ajuste `crowdControl.repository`, ou gere o pacote de novo.
+
+## As provas com o Claude Code de verdade
+
+A prova automática nunca roda o `claude` de verdade. Estas ficam com você, depois de instalar o pacote.
+
+**Os hooks e a lista "Sessões"**
+
+1. Abra a tela de observação (comando "Crowd Control: Observação") e instale os hooks.
+2. Abra um terminal do VS Code numa pasta de projeto e rode `claude`.
+3. Mande um pedido. A sessão aparece em "Sessões", dentro do projeto, com o estado.
+4. Peça algo que precise de permissão. A sessão aparece em "Precisa de você", e o aviso chama na janela.
+
+**A troca entre duas contas**
+
+1. Na tela de contas, adicione a segunda conta e faça o login pelo comando que a tela mostra.
+2. Confira as duas na lista ("Conferir"). As duas precisam mostrar quem entrou.
+3. Abra um terminal do VS Code, rode `claude` e mande um pedido.
+4. Nos ajustes, baixe a marca da sessão de 5 h para menos que o uso atual da primeira conta.
+5. No fim do turno, o `claude` fecha e reabre com `--resume` na outra conta. A conversa segue com o histórico.
+
+Pôr a outra conta primeiro não basta: uma sessão cuja conta ainda tem folga fica onde está.
 
 As regras com decisão (o que a barra diz, que itens a lista tem) são TypeScript puro, em `src/service` e `src/views`,
 testadas com `pnpm --filter crowd-control test:coverage`. Só `src/vscode` importa o `vscode`, e o lint recusa o
@@ -260,11 +308,18 @@ pnpm e2e:vscode
 - Todo terminal da prova tem o `claude` de mentira primeiro no PATH, por `terminal.integrated.env`, e o VS Code da
   prova roda com `--force-disable-user-env`, sem ler o ambiente do shell de quem roda. Sem isso, um terminal aberto
   por `/bin/sh -c` chegava ao `claude` de verdade.
-- O `pnpm e2e:vscode` constrói as telas antes, porque o serviço da prova as serve.
+- Uma quinta instala o pacote `.vsix` numa pasta de extensões só da prova (`code --install-extension` com
+  `--extensions-dir`), sem o modo de desenvolvimento. Duas janelas abertas no mesmo instante, cada uma com a própria
+  pasta de usuário, sobem um serviço só, na porta 4344: uma sobe e a outra espera. A pasta da janela vira projeto, a
+  sessão simulada aparece em "Sessões", e fechar as duas janelas deixa o serviço no ar. A janela reaberta mostra a
+  mesma sessão.
+- Toda janela da prova confere, antes de abrir, que o `claude` do PATH dela é o de mentira. Se o de verdade puder ser
+  alcançado, a prova falha.
+- O `pnpm e2e:vscode` constrói as telas e o pacote antes, porque o serviço da prova serve as telas.
 - As capturas ficam em `.local/shots/vscode/`.
 - Fecha só o VS Code que abriu e confere que nenhum processo com aquela pasta de usuário ficou.
 
-Uma janela do VS Code aparece na tela durante a prova. Leva cerca de 30 s nesta máquina, com as vinte e duas provas.
+Janelas do VS Code aparecem na tela durante a prova.
 
 ## O simulador de sessões
 
