@@ -19,6 +19,7 @@ import {
 } from './playwright.config.ts';
 
 const INSTALLED_VSCODE = '/Applications/Visual Studio Code.app/Contents/MacOS/Code';
+const INSTALLED_VSCODE_CLI = '/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code';
 const EXTENSION = join(REPOSITORY, 'apps', 'extension');
 const WINDOW = { x: 40, y: 40, width: 1280, height: 820 };
 const INHERITED_BY_THE_EDITOR =
@@ -74,12 +75,60 @@ function cleanEnvironment(extra: Record<string, string>): Record<string, string>
   return { ...Object.fromEntries(kept), ...extra };
 }
 
+export interface EditorProfile {
+  userData: string;
+  extensions: string;
+  development: boolean;
+}
+
+const DEVELOPMENT_PROFILE: EditorProfile = {
+  userData: VSCODE_E2E_USER_DATA,
+  extensions: VSCODE_E2E_EXTENSIONS,
+  development: true,
+};
+
+const FAKE_CLAUDE = join(VSCODE_E2E_PROGRAMS, 'claude');
+
+export function editorEnvironment(extra: Record<string, string>): Record<string, string> {
+  const environment = cleanEnvironment({
+    PATH: [VSCODE_E2E_PROGRAMS, process.env.PATH ?? ''].join(':'),
+    FAKE_CLAUDE_LOG,
+    ...extra,
+  });
+  const found = execFileSync('/bin/sh', ['-c', 'command -v claude'], {
+    env: environment,
+    encoding: 'utf8',
+  }).trim();
+  if (found !== FAKE_CLAUDE) {
+    throw new Error(`the real claude could be reached from the editor: ${found}`);
+  }
+  return environment;
+}
+
+export function installPackagedExtension(vsix: string, profile: EditorProfile): number {
+  const started = Date.now();
+  execFileSync(
+    process.env.CROWD_CONTROL_VSCODE_CLI ?? INSTALLED_VSCODE_CLI,
+    [
+      '--install-extension',
+      vsix,
+      '--force',
+      `--extensions-dir=${profile.extensions}`,
+      `--user-data-dir=${profile.userData}`,
+    ],
+    { env: editorEnvironment({}), stdio: 'pipe' },
+  );
+  return Date.now() - started;
+}
+
 export async function launchEditor(options: {
   folder: string;
   environment: Record<string, string>;
   settings?: Record<string, unknown>;
+  profile?: EditorProfile;
 }): Promise<LaunchedEditor> {
-  const settingsFolder = join(VSCODE_E2E_USER_DATA, 'User');
+  const profile = options.profile ?? DEVELOPMENT_PROFILE;
+  const settingsFolder = join(profile.userData, 'User');
   mkdirSync(settingsFolder, { recursive: true });
   writeFileSync(
     join(settingsFolder, 'settings.json'),
@@ -88,9 +137,9 @@ export async function launchEditor(options: {
   const app = await _electron.launch({
     executablePath: editorExecutable(),
     args: [
-      `--extensionDevelopmentPath=${EXTENSION}`,
-      `--user-data-dir=${VSCODE_E2E_USER_DATA}`,
-      `--extensions-dir=${VSCODE_E2E_EXTENSIONS}`,
+      ...(profile.development ? [`--extensionDevelopmentPath=${EXTENSION}`] : []),
+      `--user-data-dir=${profile.userData}`,
+      `--extensions-dir=${profile.extensions}`,
       '--disable-workspace-trust',
       '--skip-welcome',
       '--skip-release-notes',
@@ -100,11 +149,7 @@ export async function launchEditor(options: {
       '--new-window',
       options.folder,
     ],
-    env: cleanEnvironment({
-      PATH: [VSCODE_E2E_PROGRAMS, process.env.PATH ?? ''].join(':'),
-      FAKE_CLAUDE_LOG,
-      ...options.environment,
-    }),
+    env: editorEnvironment(options.environment),
     timeout: LAUNCH_TIMEOUT_MS,
   });
   const window = await app.firstWindow();
@@ -119,11 +164,9 @@ export async function closeEditor(editor: LaunchedEditor | undefined): Promise<v
   if (editor) await editor.app.close();
 }
 
-export function processesOfTheTestEditor(): string[] {
+export function processesOfTheTestEditor(userData: string = VSCODE_E2E_USER_DATA): string[] {
   const listing = execFileSync('ps', ['-axww', '-o', 'pid=,command='], { encoding: 'utf8' });
-  return listing
-    .split('\n')
-    .filter((line) => line.includes(`--user-data-dir=${VSCODE_E2E_USER_DATA}`));
+  return listing.split('\n').filter((line) => line.includes(`--user-data-dir=${userData}`));
 }
 
 export async function saveShot(window: Page, name: string): Promise<string> {

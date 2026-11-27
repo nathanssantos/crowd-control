@@ -378,3 +378,15 @@ describe('every account at the limit', () => {
     expect(bench.alerts).toEqual([]);
   });
 });
+
+describe('a loop ledger that changed', () => {
+  it('is recorded as an event for a known project only', () => {
+    const bench = createTestBench();
+    const manager = bench.newManager();
+    const { id } = manager.registerProject(bench.projectPath, 'Shop');
+    const before = manager.snapshot().lastEventId;
+    manager.recordLoopChanged(id, 'epic-9');
+    manager.recordLoopChanged('gone', 'epic-9');
+    expect(manager.snapshot().lastEventId).toBe(before + 1);
+  });
+});

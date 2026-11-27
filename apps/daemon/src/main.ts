@@ -9,6 +9,7 @@ import { createEventStore } from './event-store.ts';
 import { buildServer } from './http.ts';
 import { createLoopReader, loopReaderOptions } from './loops.ts';
 import { createObservationServices } from './observation/observation-services.ts';
+import { createLoopWatch } from './loop-watch.ts';
 import { createPendingWatcher } from './pending-watcher.ts';
 import { createScriptedProbe } from './scripted-probe.ts';
 import { createAccessPolicy, loadOrCreateToken } from './security.ts';
@@ -20,6 +21,7 @@ import { createWorkReader, workReaderOptions } from './work.ts';
 import { WorkspaceManager } from './workspace-manager.ts';
 
 const ACCOUNT_REFRESH_MS = 1000 * 60 * 5; // 5 min
+const LOOP_FOLDERS_CHECK_MS = 1000 * 60; // 1 min
 
 const config = configFromEnvironment(process.env);
 const token = loadOrCreateToken(config.dataDirectory);
@@ -62,6 +64,21 @@ const setupServices = createSetupServices({
   now,
 });
 const pendings = createPendingWatcher({ manager, work, loops, now });
+const loopWatch = createLoopWatch({
+  projects: () => Object.values(manager.snapshot().projects),
+  onChange: (projectId, scope) => {
+    manager.recordLoopChanged(projectId, scope);
+    void pendings.check(projectId, { collect: false }).catch(() => undefined);
+  },
+});
+store.subscribe((event) => {
+  if (event.type === 'project.registered' || event.type === 'project.removed') {
+    setImmediate(loopWatch.sync);
+  }
+});
+loopWatch.sync();
+const loopFoldersTimer = setInterval(loopWatch.sync, LOOP_FOLDERS_CHECK_MS);
+loopFoldersTimer.unref();
 const server = await buildServer({
   config,
   access,
@@ -96,6 +113,8 @@ async function stop(): Promise<void> {
   stopping = true;
   stopWatching();
   stopWatchingTerminals();
+  loopWatch.stop();
+  clearInterval(loopFoldersTimer);
   clearInterval(usageTimer);
   withdrawService(config.dataDirectory, process.pid);
   setupServices.terminals.closeAll();

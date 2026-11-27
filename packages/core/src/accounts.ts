@@ -200,8 +200,15 @@ export function leaveReasonOf(
   return blocking.length > 0 ? 'session_near_limit' : null;
 }
 
+export function isSignedIn(account: Pick<Account, 'identity'>): boolean {
+  return account.identity !== null;
+}
+
 function hasRoom(state: AccountState, account: Account, now: Date): boolean {
-  return leaveReasonOf(limitsOf(state, account.id), now, policyOf(state.settings)) === null;
+  return (
+    isSignedIn(account) &&
+    leaveReasonOf(limitsOf(state, account.id), now, policyOf(state.settings)) === null
+  );
 }
 
 export function accountForProject(
@@ -264,11 +271,15 @@ export function everyAccountAtLimit(
   const projectIds = [
     ...new Set(Object.values(state.terminals).map((terminal) => terminal.projectId ?? null)),
   ];
-  const blocked = projectIds.filter((projectId) => !accountForProject(state, projectId, now));
-  if (blocked.length === 0) return null;
-  const waitedFor = accountsInOrder(state).filter(
-    (account) => account.enabled && blocked.some((projectId) => mayWorkOn(account, projectId)),
+  const usableFor = (projectId: string | null) =>
+    accountsInOrder(state).filter(
+      (account) => account.enabled && isSignedIn(account) && mayWorkOn(account, projectId),
+    );
+  const blocked = projectIds.filter(
+    (projectId) => usableFor(projectId).length > 0 && !accountForProject(state, projectId, now),
   );
+  if (blocked.length === 0) return null;
+  const waitedFor = [...new Set(blocked.flatMap(usableFor))];
   const soonest = Math.min(...waitedFor.map((account) => backAt(state, account, now)));
   return {
     projectIds: blocked,

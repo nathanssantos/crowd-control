@@ -120,6 +120,14 @@ describe('why the service is not reachable', () => {
       'O serviço não respondeu depois de subir. O registro está em /data/cc/service.log.',
     ],
     [
+      { kind: 'start_timeout', logFile: null },
+      'Outra janela subiu o serviço, e ele não respondeu.',
+    ],
+    [
+      { kind: 'no_node', wanted: '24.18.0' },
+      'O serviço precisa do Node 24.18.0. Instale com: nvm install 24.18.0',
+    ],
+    [
       { kind: 'workspace_failed', message: 'the service answered 500' },
       'O serviço respondeu, mas não entregou o estado: the service answered 500',
     ],
@@ -174,6 +182,11 @@ describe('the report of "mostrar o serviço"', () => {
       'Pasta de dados: /data/cc',
       'Estado: Subindo o serviço…',
       'Registro do serviço: /data/cc/service.log',
+    ]);
+    expect(serviceReport({ kind: 'starting', folder: FOLDER, logFile: null }, CLOCK)).toEqual([
+      'Pasta de dados: /data/cc',
+      'Estado: Subindo o serviço…',
+      'Outra janela está subindo o serviço.',
     ]);
     expect(
       serviceReport(

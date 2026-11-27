@@ -35,8 +35,18 @@ const WEEK_REACHED = limit('seven_day', {
   resetsAt: IN_THREE_DAYS,
 });
 
+const SIGNED_IN = {
+  organization: null,
+  plan: 'max',
+  email: 'person@home.test',
+  authentication: null,
+  checkedAt: TEN_MINUTES_AGO,
+};
+
+const machine: Account = { ...DEFAULT_ACCOUNT, identity: SIGNED_IN };
 const personal: Account = {
   ...DEFAULT_ACCOUNT,
+  identity: SIGNED_IN,
   id: 'personal',
   label: 'Personal',
   configDirectory: '/accounts/personal',
@@ -51,7 +61,7 @@ function workspace(
   return {
     ...base,
     accounts: {
-      ...base.accounts,
+      [machine.id]: machine,
       ...Object.fromEntries(accounts.map((account) => [account.id, account])),
     },
     accountOrder: [...base.accountOrder, ...accounts.map((account) => account.id)],
@@ -222,13 +232,65 @@ describe('every account at the limit', () => {
     });
   });
 
-  it('with every account turned off nobody comes back', () => {
+  it('is not said when no account could work at all: every one off, or nobody signed in', () => {
     const base = workspace({}, []);
-    const state = {
+    const off = {
       ...base,
-      accounts: { default: { ...DEFAULT_ACCOUNT, enabled: false } },
+      accounts: { default: { ...machine, enabled: false } },
       terminals: { t1: session() },
     };
-    expect(everyAccountAtLimit(state, NOW)).toEqual({ projectIds: ['p1'], firstBackAt: null });
+    expect(everyAccountAtLimit(off, NOW)).toBeNull();
+    const nobodyIn = {
+      ...base,
+      accounts: { default: DEFAULT_ACCOUNT },
+      terminals: { t1: session() },
+    };
+    expect(everyAccountAtLimit(nobodyIn, NOW)).toBeNull();
+    expect(accountForProject(nobodyIn, 'p1', NOW)).toBeNull();
+  });
+});
+
+describe('an account nobody signed into', () => {
+  const unsigned: Account = { ...spare, id: 'unsigned', label: 'Unsigned', identity: null };
+
+  it('is never the account in use, even with room and first in the order', () => {
+    const state = workspace({}, [unsigned, personal]);
+    state.accountOrder = ['unsigned', 'default', 'personal'];
+    expect(accountForProject(state, 'p1', NOW)?.id).toBe('default');
+    const unsignedMachine = { ...state, accounts: { ...state.accounts, default: DEFAULT_ACCOUNT } };
+    expect(accountForProject(unsignedMachine, 'p1', NOW)?.id).toBe('personal');
+  });
+
+  it('is never where a session moves to', () => {
+    const state = workspace({ default: [NEAR] }, [unsigned, personal]);
+    state.accountOrder = ['default', 'unsigned', 'personal'];
+    expect(
+      accountMoveFor(state, session({ accountId: 'default', state: 'idle' }), NOW),
+    ).toMatchObject({ toAccountId: 'personal' });
+    const onlyUnsigned = workspace({ default: [NEAR] }, [unsigned]);
+    expect(
+      accountMoveFor(onlyUnsigned, session({ accountId: 'default', state: 'idle' }), NOW),
+    ).toBeNull();
+  });
+
+  it('does not count as room when every signed-in account is at its limit, nor hide when one comes back', () => {
+    const state = {
+      ...workspace({ default: [SESSION_REACHED] }, [unsigned]),
+      terminals: { t1: session() },
+    };
+    expect(everyAccountAtLimit(state, NOW)).toEqual({
+      projectIds: ['p1'],
+      firstBackAt: IN_ONE_HOUR,
+    });
+  });
+
+  it('counts once its check found who is in', () => {
+    const signed = { ...unsigned, identity: machine.identity };
+    const state = {
+      ...workspace({ default: [SESSION_REACHED] }, [signed]),
+      terminals: { t1: session() },
+    };
+    expect(accountForProject(state, 'p1', NOW)?.id).toBe('unsigned');
+    expect(everyAccountAtLimit(state, NOW)).toBeNull();
   });
 });

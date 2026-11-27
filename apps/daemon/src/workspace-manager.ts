@@ -231,6 +231,11 @@ export class WorkspaceManager {
     this.emit({ type: 'loop.finished', payload: { loop } });
   }
 
+  recordLoopChanged(projectId: string, scope: string): void {
+    if (!this.workspace.projects[projectId]) return;
+    this.emit({ type: 'loop.changed', payload: { projectId, scope } });
+  }
+
   recordTerminal(session: TerminalSession): void {
     this.emit({ type: 'terminal.session_seen', payload: { session } });
   }

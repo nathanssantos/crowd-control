@@ -65,6 +65,15 @@ describe('consumption in the status bar', () => {
     expect(usageBarOf(nothing, CLOCK, null)?.tooltip).toBe('Nenhuma conta ligada');
   });
 
+  it('never shows an account nobody signed into as the one in use', () => {
+    const workspace = withAccounts();
+    workspace.accounts.off = { ...workspace.accounts.off!, enabled: true, identity: null };
+    workspace.accountOrder = ['off', 'default'];
+    expect(usageBarOf(workspace, CLOCK, 'p-shop')?.accessibleLabel).toBe(
+      'Consumo de Conta desta máquina: 5 h 42% · semana 18%.',
+    );
+  });
+
   it('is absent before the first state arrives', () => {
     expect(usageBarOf(null, CLOCK, null)).toBeNull();
   });

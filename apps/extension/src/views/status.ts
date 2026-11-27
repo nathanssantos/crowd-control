@@ -175,8 +175,12 @@ export function problemText(problem: Problem, folder: string): string {
       return 'Não sei como subir o serviço. Ajuste crowdControl.serviceCommand.';
     case 'start_failed':
       return `Não consegui subir o serviço: ${problem.message}`;
+    case 'no_node':
+      return `O serviço precisa do Node ${problem.wanted}. Instale com: nvm install ${problem.wanted}`;
     case 'start_timeout':
-      return `O serviço não respondeu depois de subir. O registro está em ${problem.logFile}.`;
+      return problem.logFile === null
+        ? 'Outra janela subiu o serviço, e ele não respondeu.'
+        : `O serviço não respondeu depois de subir. O registro está em ${problem.logFile}.`;
     case 'workspace_failed':
       return `O serviço respondeu, mas não entregou o estado: ${problem.message}`;
     case 'unexpected':
@@ -192,7 +196,9 @@ export function serviceReport(connection: ConnectionState, clock: Clock): string
       return [
         `Pasta de dados: ${connection.folder}`,
         `Estado: ${TEXTS.starting}`,
-        `Registro do serviço: ${connection.logFile}`,
+        connection.logFile === null
+          ? 'Outra janela está subindo o serviço.'
+          : `Registro do serviço: ${connection.logFile}`,
       ];
     case 'connected':
     case 'reconnecting': {

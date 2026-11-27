@@ -1,0 +1,4 @@
+**
+!dist/extension.cjs
+!media/**
+!package.json

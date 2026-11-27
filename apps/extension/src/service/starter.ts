@@ -1,20 +1,11 @@
 import { spawn } from 'node:child_process';
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync } from 'node:fs';
+import { appendFileSync, closeSync, mkdirSync, openSync } from 'node:fs';
 import { join } from 'node:path';
-import { quotedForShell } from '../accounts/shell.ts';
 import { HOME_VARIABLE } from './data-folder.ts';
 
 const SERVICE_LOG_FILE = 'service.log';
 const OWNER_ONLY_DIRECTORY = 0o700;
 const OWNER_ONLY_FILE = 0o600;
-const REPOSITORY_LAUNCHER = ['..', '..', 'bin', 'crowd-control'];
-
-export function serviceCommandOf(setting: string, extensionPath: string): string | null {
-  const configured = setting.trim();
-  if (configured !== '') return configured;
-  const launcher = join(extensionPath, ...REPOSITORY_LAUNCHER);
-  return existsSync(launcher) ? quotedForShell(launcher) : null;
-}
 
 export interface StartRequest {
   command: string;

@@ -104,6 +104,7 @@ abre com `&ticket=<bilhete>`, de `POST /api/events/ticket`. O bilhete vale uma v
 | `pendings.changed` | A lista inteira do que pede ação da pessoa num projeto |
 | `waiting.dismissed`, `waiting.restored` | Um item que a pessoa deu como resolvido, com a assinatura do momento, e a volta dele |
 | `loop.finished` | Um loop que terminou, por projeto: o título, a contagem, as datas e o link do relatório |
+| `loop.changed` | O registro de um loop mudou no disco: o projeto e o nome do loop. O serviço vigia a pasta `.claude/loops` de cada projeto, espera 300 ms as escritas assentarem e confere de novo as pendências dos loops do projeto |
 | `terminal.opened`, `terminal.closed` | A auditoria dos terminais: para que era, o comando, a pasta e como terminou |
 | `setup.saved` | O setup gravou uma chave, a identidade ou uma nota: o nome e o arquivo, nunca o valor |
 | `terminal.session_seen`, `terminal.session_closed` | Uma sessão do terminal, inteira, e a saída dela |

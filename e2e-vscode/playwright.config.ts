@@ -22,6 +22,17 @@ export const ACCOUNTS_E2E_PROJECT = join(VSCODE_E2E_DIRECTORY, 'projects', 'caix
 export const EMBEDDED_E2E_PROJECT = join(VSCODE_E2E_DIRECTORY, 'projects', 'oficina');
 export const EMBEDDED_E2E_LEDGER = join(EMBEDDED_E2E_PROJECT, '.claude', 'loops', 'epic-9.md');
 export const FAKE_CLAUDE_LOG = join(VSCODE_E2E_DIRECTORY, 'fake-claude.jsonl');
+export const PACKAGED_E2E_PORT = 4344;
+export const PACKAGED_E2E_DIRECTORY = join(VSCODE_E2E_DIRECTORY, 'packaged');
+export const PACKAGED_E2E_HOME = join(PACKAGED_E2E_DIRECTORY, 'home');
+export const PACKAGED_E2E_EXTENSIONS = join(PACKAGED_E2E_DIRECTORY, 'extensions');
+export const PACKAGED_E2E_CLAUDE_HOME = join(PACKAGED_E2E_DIRECTORY, 'claude-home');
+export const PACKAGED_E2E_USER_DATA = [
+  join(VSCODE_E2E_DIRECTORY, 'ud-1'),
+  join(VSCODE_E2E_DIRECTORY, 'ud-2'),
+] as const;
+export const PACKAGED_E2E_PROJECT = join(VSCODE_E2E_DIRECTORY, 'projects', 'balcao');
+export const PACKAGED_VSIX = join(REPOSITORY, 'apps', 'extension', 'dist', 'crowd-control.vsix');
 const DAEMON_FIXTURES = join(REPOSITORY, 'apps', 'daemon', 'fixtures');
 const PROJECT_CLAUDE = join(VSCODE_E2E_PROJECT, '.claude');
 const FAKE_CLAUDE_SCRIPT = join(REPOSITORY, 'e2e-vscode', 'fake-claude.ts');
@@ -51,6 +62,10 @@ if (!process.env.CROWD_CONTROL_VSCODE_E2E_PREPARED) {
     ACCOUNTS_E2E_PROJECT,
     join(PROJECT_CLAUDE, 'loops'),
     join(EMBEDDED_E2E_PROJECT, '.claude', 'loops'),
+    PACKAGED_E2E_HOME,
+    PACKAGED_E2E_EXTENSIONS,
+    PACKAGED_E2E_CLAUDE_HOME,
+    PACKAGED_E2E_PROJECT,
   ]) {
     mkdirSync(directory, { recursive: true });
   }
@@ -79,6 +94,19 @@ if (!process.env.CROWD_CONTROL_VSCODE_E2E_PREPARED) {
       `CROWD_CONTROL_PORT=${String(port)}\nCROWD_CONTROL_ENGINE=scripted\n`,
     );
   }
+  writeFileSync(
+    join(PACKAGED_E2E_HOME, 'env'),
+    [
+      `CROWD_CONTROL_PORT=${String(PACKAGED_E2E_PORT)}`,
+      'CROWD_CONTROL_ENGINE=scripted',
+      'CROWD_CONTROL_SYSTEM_ALERTS=off',
+      'CROWD_CONTROL_SOURCE_WATCH=off',
+      `CROWD_CONTROL_PERSONAL_SKILLS=${join(VSCODE_E2E_DIRECTORY, 'personal-skills')}`,
+      `CROWD_CONTROL_BROWSE_ROOT=${join(VSCODE_E2E_DIRECTORY, 'projects')}`,
+      '',
+    ].join('\n'),
+  );
+  writeFileSync(join(PACKAGED_E2E_PROJECT, 'README.md'), '# Balcão\n');
   writeFileSync(join(VSCODE_E2E_PROGRAMS, 'claude'), `#!/bin/sh\n${FAKE_CLAUDE}\n`, {
     mode: 0o755,
   });
