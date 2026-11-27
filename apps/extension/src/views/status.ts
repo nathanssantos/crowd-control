@@ -1,0 +1,164 @@
+import { SERVICE_FILE, TOKEN_FILE } from '@crowd-control/protocol';
+import { originOf } from '../service/service-client.ts';
+import type { ConnectionState, Problem, Snapshot } from '../service/supervisor.ts';
+import { TEXTS } from './labels.ts';
+import { needsYouNodes, waitingCount } from './needs-you.ts';
+import { sessionsNodes } from './sessions.ts';
+import { type Clock, clockTime, fullTime, type ViewNode } from './view-node.ts';
+import type { Warner } from './labels.ts';
+
+export interface StatusBarView {
+  text: string;
+  tooltip: string;
+  accessibleLabel: string;
+  alarming: boolean;
+}
+
+export interface TreeView {
+  nodes: ViewNode[];
+  message: string | undefined;
+}
+
+export interface Screen {
+  statusBar: StatusBarView;
+  needsYou: TreeView;
+  sessions: TreeView;
+}
+
+export function screenOf(snapshot: Snapshot, clock: Clock, log: Warner): Screen {
+  const { workspace, connection } = snapshot;
+  const needsYou = workspace ? needsYouNodes(workspace, log) : [];
+  const sessions = workspace ? sessionsNodes(workspace, clock, log) : [];
+  return {
+    statusBar: statusBarOf(connection, workspace ? waitingCount(workspace) : 0, clock),
+    needsYou: { nodes: needsYou, message: messageOf(connection, needsYou, TEXTS.nothingWaits) },
+    sessions: { nodes: sessions, message: messageOf(connection, sessions, TEXTS.noSessions) },
+  };
+}
+
+function messageOf(
+  connection: ConnectionState,
+  nodes: ViewNode[],
+  whenEmpty: string,
+): string | undefined {
+  switch (connection.kind) {
+    case 'searching':
+      return TEXTS.searching;
+    case 'starting':
+      return TEXTS.starting;
+    case 'reconnecting':
+    case 'unreachable':
+      return TEXTS.disconnected;
+    case 'connected':
+      return nodes.length === 0 ? whenEmpty : undefined;
+  }
+}
+
+export function statusBarOf(
+  connection: ConnectionState,
+  waiting: number,
+  clock: Clock,
+): StatusBarView {
+  const name = TEXTS.product;
+  switch (connection.kind) {
+    case 'searching':
+      return quiet('$(loading~spin)', TEXTS.searching);
+    case 'starting':
+      return quiet('$(loading~spin)', TEXTS.starting);
+    case 'connected': {
+      if (waiting === 0) return quiet('$(pass)', TEXTS.nothingWaits);
+      const sentence = `${TEXTS.waitingCount(waiting)}.`;
+      return {
+        text: `$(bell-dot) ${name}: ${String(waiting)}`,
+        tooltip: sentence,
+        accessibleLabel: `${name}: ${sentence}`,
+        alarming: false,
+      };
+    }
+    case 'reconnecting': {
+      const sentence = `${TEXTS.disconnected} Nova tentativa às ${clockTime(connection.retryAt.toISOString(), clock)}.`;
+      return { ...quiet('$(debug-disconnect)', sentence), alarming: true };
+    }
+    case 'unreachable': {
+      const sentence = `Serviço fora do ar. Nova tentativa às ${clockTime(connection.retryAt.toISOString(), clock)}.`;
+      return {
+        text: `$(error) ${name}`,
+        tooltip: `${sentence}\n${problemText(connection.problem, connection.folder)}`,
+        accessibleLabel: `${name}: ${sentence}`,
+        alarming: true,
+      };
+    }
+  }
+
+  function quiet(icon: string, sentence: string): StatusBarView {
+    return {
+      text: `${icon} ${name}`,
+      tooltip: sentence,
+      accessibleLabel: `${name}: ${sentence}`,
+      alarming: false,
+    };
+  }
+}
+
+export function problemText(problem: Problem, folder: string): string {
+  switch (problem.kind) {
+    case 'no_record':
+      return `Nenhum serviço anunciado em ${folder}/${SERVICE_FILE}.`;
+    case 'process_gone':
+      return `O processo ${String(problem.pid)} anunciado em ${SERVICE_FILE} não existe mais.`;
+    case 'no_token':
+      return `Falta o arquivo ${folder}/${TOKEN_FILE}.`;
+    case 'not_answering':
+      return `O serviço não respondeu em ${originOf(problem.port)}: ${problem.message}`;
+    case 'refused':
+      return `O serviço em ${originOf(problem.port)} recusou o token desta pasta (${String(problem.status)}).`;
+    case 'not_the_service':
+      return `O endereço ${originOf(problem.port)} responde, mas não é o serviço do Crowd Control.`;
+    case 'incompatible':
+      return `O serviço em ${originOf(problem.port)} fala o protocolo ${String(problem.protocolVersion)}, que esta extensão não lê.`;
+    case 'no_command':
+      return 'Não sei como subir o serviço. Ajuste crowdControl.serviceCommand.';
+    case 'start_failed':
+      return `Não consegui subir o serviço: ${problem.message}`;
+    case 'start_timeout':
+      return `O serviço não respondeu depois de subir. O registro está em ${problem.logFile}.`;
+    case 'workspace_failed':
+      return `O serviço respondeu, mas não entregou o estado: ${problem.message}`;
+    case 'unexpected':
+      return `Falha inesperada: ${problem.message}`;
+  }
+}
+
+export function serviceReport(connection: ConnectionState, clock: Clock): string[] {
+  switch (connection.kind) {
+    case 'searching':
+      return [`Pasta de dados: ${connection.folder}`, `Estado: ${TEXTS.searching}`];
+    case 'starting':
+      return [
+        `Pasta de dados: ${connection.folder}`,
+        `Estado: ${TEXTS.starting}`,
+        `Registro do serviço: ${connection.logFile}`,
+      ];
+    case 'connected':
+    case 'reconnecting': {
+      const { service } = connection;
+      const state =
+        connection.kind === 'connected'
+          ? 'conectado.'
+          : `${TEXTS.disconnected} ${connection.message}. Nova tentativa às ${clockTime(connection.retryAt.toISOString(), clock)}.`;
+      return [
+        `Pasta de dados: ${service.folder}`,
+        `Endereço: ${originOf(service.address.port)}`,
+        `Processo: ${String(service.record.pid)}, no ar desde ${fullTime(service.record.startedAt, clock)}`,
+        `Protocolo: ${String(service.info.protocolVersion)}. Claude Code: ${service.info.claudeCodeVersion ?? 'não encontrado'}.`,
+        `Estado: ${state}`,
+      ];
+    }
+    case 'unreachable':
+      return [
+        `Pasta de dados: ${connection.folder}`,
+        `Estado: serviço fora do ar. Nova tentativa às ${clockTime(connection.retryAt.toISOString(), clock)}.`,
+        problemText(connection.problem, connection.folder),
+      ];
+  }
+}

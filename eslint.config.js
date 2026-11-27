@@ -39,6 +39,11 @@ const OTHER_ICON_FAMILIES = {
     'One icon family for the whole panel: Phosphor, through @crowd-control/ui (docs/desenho.md).',
 };
 
+const VSCODE_OUTSIDE_THE_ADAPTER = {
+  name: 'vscode',
+  message: 'Only apps/extension/src/vscode talks to the VS Code API; decisions stay testable.',
+};
+
 const typeChecked = {
   extends: [tseslint.configs.strictTypeChecked, tseslint.configs.stylisticTypeChecked],
   languageOptions: {
@@ -147,6 +152,27 @@ export default tseslint.config(
   {
     files: ['apps/desktop/scripts/**/*.cjs'],
     languageOptions: { sourceType: 'commonjs', globals: globals.node },
+  },
+  {
+    files: ['apps/extension/src/**/*.ts'],
+    ...typeChecked,
+    languageOptions: { ...typeChecked.languageOptions, globals: globals.node },
+    rules: {
+      ...typeChecked.rules,
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [VSCODE_OUTSIDE_THE_ADAPTER],
+          patterns: [AGENT_SDK, COMPONENT_LIBRARIES],
+        },
+      ],
+    },
+  },
+  {
+    files: ['apps/extension/src/vscode/**/*.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [AGENT_SDK, COMPONENT_LIBRARIES] }],
+    },
   },
   {
     files: ['packages/ui/src/**/*.{ts,tsx}'],

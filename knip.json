@@ -16,6 +16,9 @@
       "project": ["src/**/*.ts", "scripts/**/*.js"],
       "ignoreDependencies": ["electron-builder"]
     },
+    "apps/extension": {
+      "project": ["src/**/*.ts"]
+    },
     "apps/web": {
       "project": ["src/**/*.{ts,tsx}"],
       "ignoreDependencies": ["@fontsource-variable/geist", "@fontsource-variable/geist-mono"]
