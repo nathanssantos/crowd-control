@@ -1,21 +1,15 @@
-import {
-  type Connection,
-  type ConnectionsResponse,
-  NO_PERMISSION_POLICY,
-  type SetupResponse,
-} from '@crowd-control/protocol';
+import type { Connection, ConnectionsResponse, SetupResponse } from '@crowd-control/protocol';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ApiClient } from '../../api/client.ts';
 import { ApiError } from '../../api/errors.ts';
 import { createPanelStore } from '../../store/panelStore.ts';
 import { fakeClient } from '../../testing/fakeClient.ts';
-import { envelopes, FIXTURE_TIME, shopStarted } from '../../testing/fixtures.ts';
+import { envelopes, FIXTURE_TIME, shopRegistered } from '../../testing/fixtures.ts';
 import { renderWithPanel } from '../../testing/renderWithPanel.tsx';
 import { readyDetails, SETUP_READY, setupDetails, setupReport } from '../../testing/setup.ts';
-import { shellActionsOfTheTest } from '../../testing/shellActions.ts';
-import { ShellActionsContext } from '../shell/shellActions.ts';
+import { embedPage } from '../../testing/embedding.ts';
 import { SetupPage } from './SetupPage.tsx';
 
 const NEVER_CHECKED: ConnectionsResponse = { available: true, checkedAt: null, connections: [] };
@@ -41,36 +35,28 @@ function answering(report = setupReport()): SetupResponse {
 
 function renderSetup(overrides: Partial<ApiClient> = {}, path = '/projects/p1/setup') {
   const store = createPanelStore();
-  for (const event of envelopes(shopStarted)) store.getState().applyEvent(event);
-  const actions = shellActionsOfTheTest();
-  renderWithPanel(
-    <ShellActionsContext value={actions}>
-      <SetupPage />
-    </ShellActionsContext>,
-    {
-      client: fakeClient({
-        checkSetup: () => Promise.resolve(answering()),
-        setupDetails: () => Promise.resolve({ available: true, details: setupDetails() }),
-        connections: () => Promise.resolve(NEVER_CHECKED),
-        terminalOpenings: () => Promise.resolve([]),
-        permissionPolicy: () => Promise.resolve(NO_PERMISSION_POLICY),
-        adapter: () =>
-          Promise.resolve({
-            file: '.claude/projeto.json',
-            schema: null,
-            schemaPath: null,
-            current: null,
-            version: null,
-            problems: [],
-          }),
-        ...overrides,
-      }),
-      store,
-      path,
-      routePattern: '/projects/:projectId/setup',
-    },
-  );
-  return { user: userEvent.setup(), actions };
+  for (const event of envelopes(shopRegistered)) store.getState().applyEvent(event);
+  renderWithPanel(<SetupPage />, {
+    client: fakeClient({
+      checkSetup: () => Promise.resolve(answering()),
+      setupDetails: () => Promise.resolve({ available: true, details: setupDetails() }),
+      connections: () => Promise.resolve(NEVER_CHECKED),
+      adapter: () =>
+        Promise.resolve({
+          file: '.claude/projeto.json',
+          schema: null,
+          schemaPath: null,
+          current: null,
+          version: null,
+          problems: [],
+        }),
+      ...overrides,
+    }),
+    store,
+    path,
+    routePattern: '/projects/:projectId/setup',
+  });
+  return { user: userEvent.setup() };
 }
 
 function stepNamed(name: string) {
@@ -87,11 +73,11 @@ const READY_CLIENT: Partial<ApiClient> = {
 };
 
 describe('the steps of a project setup', () => {
-  it('the policy and the adapter of the project come after the steps, even without the setup skill', async () => {
+  it('the adapter of the project comes after the steps, even without the setup skill', async () => {
     renderSetup({ checkSetup: () => Promise.resolve({ available: false, report: null }) });
     expect(await screen.findByText('Este projeto não tem a skill de configuração.')).toBeVisible();
-    expect(await screen.findByRole('region', { name: 'Política de permissão' })).toBeVisible();
-    expect(screen.getByRole('region', { name: 'Adaptador do time' })).toBeVisible();
+    expect(await screen.findByRole('region', { name: 'Adaptador do time' })).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'Política de permissão' })).toBeNull();
   });
 
   it('checks the machine on opening and names the page by the project', async () => {
@@ -420,51 +406,96 @@ describe('the proof and the connections', () => {
   });
 });
 
-describe('what comes after the setup', () => {
-  it('"Resolver com o agente" asks the setup skill in a new session and goes there', async () => {
-    const createRequest = vi
-      .fn<ApiClient['createRequest']>()
-      .mockResolvedValue({ requestId: 'r1', sessionId: 's7' });
-    const { user } = renderSetup({ createRequest });
-    await user.click(await screen.findByRole('button', { name: 'Resolver com o agente' }));
-    expect(createRequest).toHaveBeenCalledWith(
-      expect.objectContaining({
-        projectId: 'p1',
-        text: '/setup-project',
-        target: { kind: 'new' },
-      }),
-    );
-    expect(await screen.findByText('session page of the test router')).toBeVisible();
+describe('fixing a tool in a terminal', () => {
+  const opened = { terminalId: 't-9', command: 'gh auth login', directory: '/repos/p1' };
+
+  function fixing(overrides: Partial<ApiClient> = {}) {
+    const openTerminal = vi.fn<ApiClient['openTerminal']>().mockResolvedValue(opened);
+    const checkSetup = vi.fn<ApiClient['checkSetup']>().mockResolvedValue(answering());
+    const rendered = renderSetup({ openTerminal, checkSetup, ...overrides });
+    return { ...rendered, openTerminal, checkSetup };
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
-  it('two clicks before the screen redraws ask once', async () => {
-    const createRequest = vi
-      .fn<ApiClient['createRequest']>()
-      .mockReturnValue(new Promise(() => undefined));
-    renderSetup({ createRequest });
-    const solve = await screen.findByRole('button', { name: 'Resolver com o agente' });
-    solve.click();
-    solve.click();
-    await waitFor(() => {
-      expect(createRequest).toHaveBeenCalledTimes(1);
+  it('asks the service for an opening by what it fixes, never by a command', async () => {
+    const { user, openTerminal } = fixing();
+    await user.click(await screen.findByRole('button', { name: 'Abrir no terminal: gh' }));
+    expect(openTerminal).toHaveBeenCalledExactlyOnceWith({
+      kind: 'setup_fix',
+      projectId: 'p1',
+      item: 'gh',
     });
-    await screen.findByRole('button', { name: 'Abrindo a sessão…' });
-    expect(createRequest).toHaveBeenCalledTimes(1);
   });
 
-  it('a request that does not reach the service says so and can be tried again', async () => {
-    const createRequest = vi
-      .fn<ApiClient['createRequest']>()
-      .mockRejectedValue(new ApiError(500, 'internal', 'The engine is not installed.'));
-    const { user } = renderSetup({ createRequest });
-    await user.click(await screen.findByRole('button', { name: 'Resolver com o agente' }));
-    expect(await screen.findByText('The engine is not installed.')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Resolver com o agente' })).toBeEnabled();
+  it('inside the editor it posts the id of the opening to the window around the page', async () => {
+    const { postMessage } = embedPage();
+    const { user } = fixing();
+    await user.click(await screen.findByRole('button', { name: 'Abrir no terminal: gh' }));
+    const sent = await screen.findByRole('region', { name: 'Terminal aberto no VS Code' });
+    expect(postMessage).toHaveBeenCalledExactlyOnceWith(
+      { type: 'crowd-control:open-terminal', terminalId: 't-9' },
+      '*',
+    );
+    expect(sent).not.toHaveTextContent('gh auth login');
   });
 
-  it('a new request starts in this project', async () => {
-    const { user, actions } = renderSetup();
-    await user.click(await screen.findByRole('button', { name: 'Fazer um pedido' }));
-    expect(actions.openRequestDialog).toHaveBeenCalledWith({ projectId: 'p1', text: '' });
+  it('in a browser of its own it shows the folder and the command to copy', async () => {
+    const { user } = fixing();
+    await user.click(await screen.findByRole('button', { name: 'Abrir no terminal: gh' }));
+    const yours = await screen.findByRole('region', { name: 'Rode o comando num terminal' });
+    expect(within(yours).getByText('/repos/p1')).toBeVisible();
+    expect(within(yours).getByText('gh auth login')).toBeVisible();
+    expect(within(yours).getByRole('button', { name: 'Copiar comando' })).toBeEnabled();
+  });
+
+  it('"Conferir" runs the check of the machine again, and "Fechar" takes the steps away', async () => {
+    const { user, checkSetup } = fixing();
+    await user.click(await screen.findByRole('button', { name: 'Abrir no terminal: gh' }));
+    const yours = await screen.findByRole('region', { name: 'Rode o comando num terminal' });
+    await waitFor(() => {
+      expect(checkSetup).toHaveBeenCalledTimes(1);
+    });
+    await user.click(within(yours).getByRole('button', { name: 'Conferir' }));
+    await waitFor(() => {
+      expect(checkSetup).toHaveBeenCalledTimes(2);
+    });
+    await user.click(within(yours).getByRole('button', { name: 'Fechar' }));
+    expect(screen.queryByRole('region', { name: 'Rode o comando num terminal' })).toBeNull();
+  });
+
+  it('two clicks before the screen redraws ask for one opening', async () => {
+    const openTerminal = vi
+      .fn<ApiClient['openTerminal']>()
+      .mockReturnValue(new Promise(() => undefined));
+    fixing({ openTerminal });
+    const run = await screen.findByRole('button', { name: 'Abrir no terminal: gh' });
+    run.click();
+    run.click();
+    await waitFor(() => {
+      expect(openTerminal).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('an opening the service refuses says why, and can be asked again', async () => {
+    const openTerminal = vi
+      .fn<ApiClient['openTerminal']>()
+      .mockRejectedValueOnce(new ApiError(400, 'refused', 'Too many terminals are open.'))
+      .mockResolvedValueOnce(opened);
+    const { user } = fixing({ openTerminal });
+    await user.click(await screen.findByRole('button', { name: 'Abrir no terminal: gh' }));
+    expect(await screen.findByText('O terminal não abriu.')).toBeVisible();
+    expect(screen.getByText('Too many terminals are open.')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Tentar de novo' }));
+    expect(
+      await screen.findByRole('region', { name: 'Rode o comando num terminal' }),
+    ).toBeVisible();
+    expect(openTerminal).toHaveBeenLastCalledWith({
+      kind: 'setup_fix',
+      projectId: 'p1',
+      item: 'gh',
+    });
   });
 });

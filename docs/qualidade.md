@@ -73,6 +73,16 @@ pnpm static
 Roda `knip` (código e dependência sem uso), `jscpd` (duplicação) e a auditoria de dependências. Ela responde uma
 pergunta: o que vai sair trouxe problema novo, ou dependência com falha conhecida?
 
+## Prova num VS Code de verdade
+
+```
+pnpm e2e:vscode
+```
+
+Abre o VS Code instalado pelo Playwright, com a extensão, o serviço simulado e sessões simuladas por hooks. Precisa de
+uma área de trabalho, por isso fica fora do `pnpm gate`. Roda antes de abrir uma revisão que mexe em `apps/extension`
+ou em `e2e-vscode`. Leva de 11 a 16 s nesta máquina. Como funciona: `docs/extensao.md`.
+
 ## Integração contínua
 
 `.github/workflows/ci.yml` roda o portão e a análise estática em toda revisão aberta contra a `main`, e por disparo

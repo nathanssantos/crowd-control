@@ -7,10 +7,9 @@ import { ApiError } from '../../api/errors.ts';
 import { createPanelStore } from '../../store/panelStore.ts';
 import { sizesOfControls } from '../../testing/controlSizes.ts';
 import { fakeClient } from '../../testing/fakeClient.ts';
-import { envelopes, shopStarted } from '../../testing/fixtures.ts';
+import { envelopes, shopRegistered } from '../../testing/fixtures.ts';
 import { renderWithPanel } from '../../testing/renderWithPanel.tsx';
 import { restoreViewport, stubViewportNarrowerThan } from '../../testing/viewport.ts';
-import { type ShellActions, ShellActionsContext } from '../shell/shellActions.ts';
 import { LoopPage } from './LoopPage.tsx';
 import { limitsSentence, LOOPS_REFRESH_MS } from './loopStatus.ts';
 import { LoopsPage } from './LoopsPage.tsx';
@@ -76,7 +75,7 @@ function question(text: string, blocking: boolean): LoopLedger['questions'][numb
 
 function shopStore() {
   const store = createPanelStore();
-  for (const event of envelopes(shopStarted)) store.getState().applyEvent(event);
+  for (const event of envelopes(shopRegistered)) store.getState().applyEvent(event);
   return store;
 }
 
@@ -91,25 +90,13 @@ function renderLoops(overrides: Partial<ApiClient>, path = '/projects/p1/loops')
 }
 
 function renderLoop(overrides: Partial<ApiClient>, path = '/projects/p1/loops/epic-9') {
-  const actions: ShellActions = {
-    openRequestDialog: vi.fn<ShellActions['openRequestDialog']>(),
-    openAddProject: vi.fn<() => void>(),
-    openAccounts: vi.fn<() => void>(),
-    openHistory: vi.fn<(projectId: string) => void>(),
-    openRemoveProject: vi.fn<(projectId: string) => void>(),
-  };
-  renderWithPanel(
-    <ShellActionsContext value={actions}>
-      <LoopPage />
-    </ShellActionsContext>,
-    {
-      client: fakeClient(overrides),
-      store: shopStore(),
-      path,
-      routePattern: '/projects/:projectId/loops/:scope',
-    },
-  );
-  return { actions, user: userEvent.setup() };
+  renderWithPanel(<LoopPage />, {
+    client: fakeClient(overrides),
+    store: shopStore(),
+    path,
+    routePattern: '/projects/:projectId/loops/:scope',
+  });
+  return { user: userEvent.setup() };
 }
 
 afterEach(() => {
@@ -781,7 +768,7 @@ describe('pausing, resuming and changing the mode of a loop', () => {
     const resumeLoop = vi
       .fn<ApiClient['resumeLoop']>()
       .mockResolvedValue(ledger({ status: 'RUNNING', lastTick: ago(0) }));
-    const { user, actions } = renderLoop({ loop: () => Promise.resolve(ledger()), resumeLoop });
+    const { user } = renderLoop({ loop: () => Promise.resolve(ledger()), resumeLoop });
     await user.click(await screen.findByRole('button', { name: 'Retomar o loop' }));
     const dialog = screen.getByRole('dialog', { name: 'Retomar o loop' });
     expect(dialog).toHaveTextContent('Nenhum agente começa sozinho.');
@@ -792,34 +779,25 @@ describe('pausing, resuming and changing the mode of a loop', () => {
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
-    expect(actions.openRequestDialog).not.toHaveBeenCalled();
   });
 
-  it('resuming may go on to a request for an agent, written and not sent', async () => {
-    const { user, actions } = renderLoop({
-      loop: () => Promise.resolve(ledger()),
-      resumeLoop: () => Promise.resolve(ledger({ status: 'RUNNING', lastTick: ago(0) })),
-    });
+  it('resuming offers no request to an agent: the conversation lives in the terminal', async () => {
+    const { user } = renderLoop({ loop: () => Promise.resolve(ledger()) });
     await user.click(await screen.findByRole('button', { name: 'Retomar o loop' }));
-    await user.click(screen.getByRole('button', { name: 'Retomar e pedir ao agente' }));
-    await waitFor(() => {
-      expect(actions.openRequestDialog).toHaveBeenCalledWith({
-        projectId: 'p1',
-        text: '/workflow-loop resume o loop epic-9',
-        inNewSession: true,
-      });
-    });
+    const dialog = screen.getByRole('dialog', { name: 'Retomar o loop' });
+    expect(within(dialog).getByRole('button', { name: 'Só retomar' })).toBeEnabled();
+    expect(within(dialog).queryByRole('button', { name: 'Retomar e pedir ao agente' })).toBeNull();
   });
 
-  it('a resume the service refuses says why, keeps the dialog and opens no request', async () => {
-    const { user, actions } = renderLoop({
+  it('a resume the service refuses says why and keeps the dialog', async () => {
+    const { user } = renderLoop({
       loop: () => Promise.resolve(ledger()),
       resumeLoop: () => Promise.reject(new ApiError(400, 'refused', 'This loop is running now.')),
     });
     await user.click(await screen.findByRole('button', { name: 'Retomar o loop' }));
-    await user.click(screen.getByRole('button', { name: 'Retomar e pedir ao agente' }));
+    await user.click(screen.getByRole('button', { name: 'Só retomar' }));
     expect(await screen.findByText('This loop is running now.')).toBeVisible();
-    expect(actions.openRequestDialog).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Retomar o loop' })).toBeVisible();
   });
 
   it('the mode changes to another of the skill, each with what it allows', async () => {
@@ -871,7 +849,7 @@ describe('pausing, resuming and changing the mode of a loop', () => {
   });
 });
 
-describe('closing and driving a loop from its page', () => {
+describe('closing a loop from its page', () => {
   it('concluding asks first, says how many items stay open, and then offers to reopen', async () => {
     const setLoopStatus = vi
       .fn<ApiClient['setLoopStatus']>()
@@ -913,21 +891,9 @@ describe('closing and driving a loop from its page', () => {
     expect(await screen.findByRole('button', { name: 'Concluir o loop' })).toBeVisible();
   });
 
-  it('the loop can be handed to an agent: the request comes written, for a new session, unsent', async () => {
-    const createRequest = vi.fn<ApiClient['createRequest']>();
-    const { actions, user } = renderLoop({ loop: () => Promise.resolve(ledger()), createRequest });
-    await user.click(await screen.findByRole('button', { name: 'Tocar este loop com o agente' }));
-    expect(actions.openRequestDialog).toHaveBeenCalledWith({
-      projectId: 'p1',
-      text: '/workflow-loop resume o loop epic-9',
-      inNewSession: true,
-    });
-    expect(createRequest).not.toHaveBeenCalled();
-  });
-
-  it('a finished loop does not offer to be driven', async () => {
-    renderLoop({ loop: () => Promise.resolve(ledger({ status: 'DONE' })) });
-    await screen.findByRole('button', { name: 'Reabrir o loop' });
+  it('a loop page offers no request to an agent', async () => {
+    renderLoop({ loop: () => Promise.resolve(ledger()) });
+    await screen.findByRole('button', { name: 'Concluir o loop' });
     expect(screen.queryByRole('button', { name: 'Tocar este loop com o agente' })).toBeNull();
   });
 });

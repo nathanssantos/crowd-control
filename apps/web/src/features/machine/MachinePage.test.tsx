@@ -1,15 +1,14 @@
 import { type Account, DEFAULT_ACCOUNT_ID, type MachineCheck } from '@crowd-control/protocol';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ApiClient } from '../../api/client.ts';
 import { ApiError } from '../../api/errors.ts';
 import { createPanelStore } from '../../store/panelStore.ts';
 import { fakeClient } from '../../testing/fakeClient.ts';
-import { envelopes, FIXTURE_TIME, shopStarted } from '../../testing/fixtures.ts';
+import { embedPage } from '../../testing/embedding.ts';
+import { envelopes, FIXTURE_TIME, shopRegistered } from '../../testing/fixtures.ts';
 import { renderWithPanel } from '../../testing/renderWithPanel.tsx';
-import { shellActionsOfTheTest } from '../../testing/shellActions.ts';
-import { ShellActionsContext } from '../shell/shellActions.ts';
 import { MachinePage } from './MachinePage.tsx';
 
 const SYSTEM_PYTHON = { path: '/usr/bin/python3', version: '3.9.6', supported: true };
@@ -60,28 +59,18 @@ function renderMachine(
     identity,
   };
   const events = envelopes([
-    ...(withProject ? shopStarted : []),
+    ...(withProject ? shopRegistered : []),
     { type: 'account.saved', payload: { account } },
   ]);
   for (const event of events) store.getState().applyEvent(event);
-  const actions = shellActionsOfTheTest();
   const checkMachine = vi.fn<ApiClient['checkMachine']>().mockResolvedValue(machine());
-  renderWithPanel(
-    <ShellActionsContext value={actions}>
-      <MachinePage />
-    </ShellActionsContext>,
-    {
-      client: fakeClient({
-        checkMachine,
-        terminalOpenings: () => Promise.resolve([]),
-        ...overrides,
-      }),
-      store,
-      path: '/setup',
-      routePattern: '/setup',
-    },
-  );
-  return { user: userEvent.setup(), actions, checkMachine };
+  renderWithPanel(<MachinePage />, {
+    client: fakeClient({ checkMachine, ...overrides }),
+    store,
+    path: '/setup',
+    routePattern: '/setup',
+  });
+  return { user: userEvent.setup(), checkMachine };
 }
 
 function headOf(name: string) {
@@ -104,7 +93,8 @@ describe('the setup of the machine', () => {
     await waitFor(() => {
       expect(headOf('Claude Code')).toHaveTextContent('Pronto');
     });
-    for (const name of ['Projetos', 'Avisos', 'Python das skills']) {
+    expect(screen.queryByRole('button', { name: /^Avisos/ })).toBeNull();
+    for (const name of ['Projetos', 'Python das skills']) {
       expect(headOf(name)).toHaveTextContent('Pronto');
     }
   });
@@ -121,7 +111,7 @@ describe('the setup of the machine', () => {
     expect(link).toHaveAttribute('rel', 'noreferrer');
   });
 
-  it('an account nobody signed in to is signed in from the terminal, on a click', async () => {
+  it('an account nobody signed in to asks the service for a sign-in opening, on a click', async () => {
     const openTerminal = vi
       .fn<ApiClient['openTerminal']>()
       .mockReturnValue(new Promise(() => undefined));
@@ -136,7 +126,10 @@ describe('the setup of the machine', () => {
       kind: 'account_login',
       accountId: DEFAULT_ACCOUNT_ID,
     });
-    expect(screen.getByRole('tab', { name: /Terminal/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Abrindo o terminal…')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Entrar na conta Conta desta máquina no terminal' }),
+    ).toBeDisabled();
   });
 
   it('an account already signed in offers no sign-in, only the check', async () => {
@@ -223,14 +216,6 @@ describe('the setup of the machine', () => {
     expect(screen.getAllByRole('radio')).toHaveLength(1);
   });
 
-  it('alerts are switched and tested here too', async () => {
-    const testAlert = vi.fn<ApiClient['testAlert']>().mockResolvedValue(undefined);
-    const { user } = renderMachine({ testAlert });
-    await openStep(user, 'Avisos');
-    await user.click(screen.getByRole('button', { name: 'Testar aviso' }));
-    expect(testAlert).toHaveBeenCalledTimes(1);
-  });
-
   it('a check that fails says so and tries again on request', async () => {
     const checkMachine = vi
       .fn<ApiClient['checkMachine']>()
@@ -241,5 +226,104 @@ describe('the setup of the machine', () => {
     await waitFor(() => {
       expect(headOf('Claude Code')).toHaveTextContent('Pronto');
     });
+  });
+});
+
+describe('signing in to an account in a terminal', () => {
+  const opened = {
+    terminalId: 't-3',
+    command: 'CLAUDE_CONFIG_DIR=/home/dev/.crowd-control/accounts/default claude',
+    directory: '/home/dev',
+  };
+  const signIn = { name: 'Entrar na conta Conta desta máquina no terminal' };
+
+  function signingIn() {
+    const openTerminal = vi.fn<ApiClient['openTerminal']>().mockResolvedValue(opened);
+    const checkAccount = vi.fn<ApiClient['checkAccount']>().mockImplementation((accountId) =>
+      Promise.resolve({
+        account: {
+          id: accountId,
+          label: '',
+          configDirectory: null,
+          enabled: true,
+          allowedProjectIds: null,
+          identity: SIGNED_IN,
+        },
+        loginCommand: null,
+      }),
+    );
+    const rendered = renderMachine({ openTerminal, checkAccount }, { identity: null });
+    return { ...rendered, openTerminal, checkAccount };
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('inside the editor the id goes to the window around the page, and the command stays out', async () => {
+    const { postMessage } = embedPage();
+    const { user } = signingIn();
+    await openStep(user, 'Claude Code');
+    await user.click(screen.getByRole('button', signIn));
+    const sent = await screen.findByRole('region', { name: 'Terminal aberto no VS Code' });
+    expect(postMessage).toHaveBeenCalledExactlyOnceWith(
+      { type: 'crowd-control:open-terminal', terminalId: 't-3' },
+      '*',
+    );
+    expect(sent).not.toHaveTextContent('claude');
+    expect(sent).toHaveFocus();
+  });
+
+  it('in a browser of its own it shows where and what to run, with a copy button', async () => {
+    const { user } = signingIn();
+    await openStep(user, 'Claude Code');
+    await user.click(screen.getByRole('button', signIn));
+    const yours = await screen.findByRole('region', { name: 'Rode o comando num terminal' });
+    expect(
+      within(yours)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual([
+      'Abra um terminal nesta pasta:/home/dev',
+      expect.stringContaining(`Rode este comando:${opened.command}`),
+    ]);
+    const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    await user.click(within(yours).getByRole('button', { name: 'Copiar comando' }));
+    expect(writeText).toHaveBeenCalledWith(opened.command);
+    expect(await within(yours).findByText('Comando copiado.')).toBeVisible();
+    vi.unstubAllGlobals();
+  });
+
+  it('"Conferir" reads who is in the account and checks the machine again', async () => {
+    const { user, checkAccount, checkMachine } = signingIn();
+    await openStep(user, 'Claude Code');
+    await user.click(screen.getByRole('button', signIn));
+    const yours = await screen.findByRole('region', { name: 'Rode o comando num terminal' });
+    const checksBefore = checkMachine.mock.calls.length;
+    await user.click(within(yours).getByRole('button', { name: 'Conferir' }));
+    expect(checkAccount).toHaveBeenCalledWith(DEFAULT_ACCOUNT_ID);
+    await waitFor(() => {
+      expect(checkMachine.mock.calls.length).toBe(checksBefore + 1);
+    });
+  });
+
+  it('a check after the terminal that fails says so', async () => {
+    const { user, checkAccount } = signingIn();
+    checkAccount.mockRejectedValue(new ApiError(500, 'failed', 'The account did not answer.'));
+    await openStep(user, 'Claude Code');
+    await user.click(screen.getByRole('button', signIn));
+    const yours = await screen.findByRole('region', { name: 'Rode o comando num terminal' });
+    await user.click(within(yours).getByRole('button', { name: 'Conferir' }));
+    expect(await screen.findByText('The account did not answer.')).toBeVisible();
+  });
+
+  it('the other accounts are one link away', async () => {
+    const { user } = renderMachine();
+    await openStep(user, 'Claude Code');
+    expect(screen.getByRole('link', { name: 'Contas do Claude' })).toHaveAttribute(
+      'href',
+      '/accounts',
+    );
   });
 });

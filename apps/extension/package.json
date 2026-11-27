@@ -1,0 +1,98 @@
+{
+  "name": "crowd-control",
+  "displayName": "Crowd Control",
+  "description": "Mostra as sessões do Claude Code e o que espera por você, pelo serviço local do Crowd Control.",
+  "version": "0.0.0",
+  "private": true,
+  "publisher": "crowd-control",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "vscode": "^1.146.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./dist/extension.cjs",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "configuration": {
+      "title": "Crowd Control",
+      "properties": {
+        "crowdControl.home": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "A pasta de dados do serviço. Vazio usa `CROWD_CONTROL_HOME` ou `~/.crowd-control`."
+        },
+        "crowdControl.serviceCommand": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "O comando que sobe o serviço quando ele não está no ar. Vazio usa o `bin/crowd-control` do repositório."
+        }
+      }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "crowdControl",
+          "title": "Crowd Control",
+          "icon": "media/crowd-control.svg"
+        }
+      ]
+    },
+    "views": {
+      "crowdControl": [
+        {
+          "id": "crowdControl.needsYou",
+          "name": "Precisa de você"
+        },
+        {
+          "id": "crowdControl.sessions",
+          "name": "Sessões"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "crowdControl.refresh",
+        "title": "Atualizar",
+        "category": "Crowd Control",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "crowdControl.showService",
+        "title": "Mostrar o serviço",
+        "category": "Crowd Control"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "crowdControl.refresh",
+          "when": "view == crowdControl.sessions",
+          "group": "navigation"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "build": "esbuild src/vscode/extension.ts --bundle --platform=node --format=cjs --target=node22 --external:vscode --external:bufferutil --external:utf-8-validate --sourcemap --outfile=dist/extension.cjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@crowd-control/core": "workspace:*",
+    "@crowd-control/protocol": "workspace:*",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/vscode": "1.146.0",
+    "@types/ws": "^8.18.2",
+    "esbuild": "^0.28.2",
+    "vitest": "^5.1.1"
+  }
+}

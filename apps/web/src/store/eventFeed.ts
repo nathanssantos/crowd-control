@@ -42,9 +42,6 @@ export function startEventFeed({
       onEvent: (event) => {
         if (stream === opened) store.getState().applyEvent(event);
       },
-      onLive: (frame) => {
-        if (stream === opened) store.getState().applyLive(frame, Date.now());
-      },
       onClose: () => {
         if (stopped || stream !== opened) return;
         stream = null;

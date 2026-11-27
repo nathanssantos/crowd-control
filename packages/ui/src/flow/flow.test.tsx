@@ -1,4 +1,4 @@
-import { flowSummary, layoutFlow } from '@crowd-control/core';
+import { layoutFlow } from '@crowd-control/core';
 import type { Flow, FlowNode } from '@crowd-control/protocol';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -13,8 +13,7 @@ import {
 } from './flowGeometry.ts';
 import { FlowGraph } from './FlowGraph.tsx';
 import { FlowList } from './FlowList.tsx';
-import { FlowSummaryLine } from './FlowSummaryLine.tsx';
-import { flowNodeName, flowSummaryParts, type FlowWords } from './flowWords.ts';
+import { flowNodeName, type FlowWords } from './flowWords.ts';
 
 const words: FlowWords = {
   states: {
@@ -34,12 +33,6 @@ const words: FlowWords = {
   zoomIn: 'Zoom in',
   zoomOut: 'Zoom out',
   fitAll: 'Fit all',
-  doneOf: (done, total) => `${done} of ${total} done`,
-  counted: {
-    running: (count) => `${count} running`,
-    waiting: (count) => `${count} waits for you`,
-    blocked: (count) => `${count} blocked`,
-  },
 };
 
 function node(id: string, overrides: Partial<FlowNode> = {}): FlowNode {
@@ -268,34 +261,6 @@ describe('bringing a card into the view', () => {
 describe('words of a flow', () => {
   it('a node is named by its label and its state in lower case', () => {
     expect(flowNodeName('3 · Screen', { state: 'ready' }, words)).toBe('3 · Screen, can start');
-  });
-
-  it('the summary says how many are done, then what moves and what waits', () => {
-    expect(flowSummaryParts(flowSummary(loop), words)).toEqual([
-      '1 of 5 done',
-      '1 running',
-      '1 blocked',
-    ]);
-  });
-
-  it('what was skipped comes last, and only where there is a word for it', () => {
-    const skipped = { ...loop, nodes: [...loop.nodes, node('old', { state: 'skipped' })] };
-    expect(flowSummaryParts(flowSummary(skipped), words).join(' · ')).not.toContain('skipped');
-    expect(
-      flowSummaryParts(flowSummary(skipped), {
-        ...words,
-        counted: { ...words.counted, skipped: (count) => `${count} skipped` },
-      }).at(-1),
-    ).toBe('1 skipped');
-  });
-
-  it('the summary line joins the parts, and an empty flow shows nothing', () => {
-    const { container, rerender } = render(
-      <FlowSummaryLine summary={flowSummary(loop)} words={words} />,
-    );
-    expect(container).toHaveTextContent('1 of 5 done · 1 running · 1 blocked');
-    rerender(<FlowSummaryLine summary={flowSummary({ ...loop, nodes: [] })} words={words} />);
-    expect(container).toBeEmptyDOMElement();
   });
 });
 

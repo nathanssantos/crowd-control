@@ -1,8 +1,7 @@
 import { Button, Dialog } from '@crowd-control/ui';
-import { use, useRef } from 'react';
+import { useRef } from 'react';
 import { FailureNotice } from '../../components/FailureNotice.tsx';
 import { messages } from '../../messages.ts';
-import { ShellActionsContext } from '../shell/shellActions.ts';
 import { useLoopActions } from './useLoopActions.ts';
 
 const words = messages.loops;
@@ -22,7 +21,6 @@ export function ResumeLoopDialog({
   itemsInProgress,
   onClose,
 }: ResumeLoopDialogProps) {
-  const shell = use(ShellActionsContext);
   const actions = useLoopActions(projectId, scope);
   const cancel = useRef<HTMLButtonElement>(null);
   const resuming = actions.changing !== null;
@@ -53,24 +51,6 @@ export function ResumeLoopDialog({
           >
             {resuming ? words.resuming : words.resumeOnly}
           </Button>
-          {shell === null ? null : (
-            <Button
-              variant="primary"
-              disabled={resuming}
-              onClick={() => {
-                actions.resume(() => {
-                  onClose();
-                  shell.openRequestDialog({
-                    projectId,
-                    text: words.driveRequest(scope),
-                    inNewSession: true,
-                  });
-                });
-              }}
-            >
-              {words.resumeAndAsk}
-            </Button>
-          )}
         </>
       }
     >

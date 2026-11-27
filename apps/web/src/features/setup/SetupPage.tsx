@@ -10,10 +10,8 @@ import {
   WarningIcon,
 } from '@crowd-control/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useEffect, useId, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { type ReactNode, useState } from 'react';
 import { FailureNotice } from '../../components/FailureNotice.tsx';
-import { signalGuide } from '../../guides/signals.ts';
 import { retryOnlyWhenTheServiceDidNotAnswer } from '../../lib/apiFailure.ts';
 import { formatRelativeTime } from '../../lib/format.ts';
 import { useDocumentTitle } from '../../lib/useDocumentTitle.ts';
@@ -22,64 +20,21 @@ import { messages } from '../../messages.ts';
 import { useApiClient } from '../../panelContext.ts';
 import { UnknownProject } from '../projects/UnknownProject.tsx';
 import { useRouteProject } from '../projects/useRouteProject.ts';
-import { useCreateRequest } from '../requests/useCreateRequest.ts';
-import { useShellActions } from '../shell/shellActions.ts';
-import { workPath } from '../work/workViews.ts';
+import { TerminalHandoffPanel } from '../terminal/TerminalHandoffPanel.tsx';
+import { useTerminalHandoff } from '../terminal/useTerminalHandoff.ts';
 import { AdapterSection } from './AdapterSection.tsx';
 import { Checklist } from './Checklist.tsx';
 import { ConnectionList } from './ConnectionList.tsx';
 import { ConnectionsPanel } from './ConnectionsPanel.tsx';
-import { PermissionPolicySection } from './PermissionPolicySection.tsx';
 import { type SetupTab, SetupTabs } from './SetupTabs.tsx';
 import { IdentityStep } from './steps/IdentityStep.tsx';
 import { type AskedKey, KeysStep } from './steps/KeysStep.tsx';
 import { NotesStep } from './steps/NotesStep.tsx';
 import { ToolsStep } from './steps/ToolsStep.tsx';
 import { useOnceAtATime } from './steps/useOnceAtATime.ts';
-import { useTerminalDesk } from './terminal/useTerminalDesk.ts';
 import { useOpenedSteps } from './useOpenedSteps.ts';
 
 const words = messages.setup;
-
-function NextStep({ projectId }: { projectId: string }) {
-  const headingId = useId();
-  const navigate = useNavigate();
-  const { openRequestDialog } = useShellActions();
-  const request = useCreateRequest((response) => {
-    void navigate(`/sessions/${encodeURIComponent(response.sessionId)}`);
-  });
-  return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-2">
-      <h2 id={headingId} className="text-base font-semibold tracking-title">
-        {words.next}
-      </h2>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          variant="primary"
-          onClick={() => {
-            openRequestDialog({ projectId, text: '' });
-          }}
-        >
-          {words.nextRequest}
-        </Button>
-        <Button asChild>
-          <Link to={workPath()}>{words.nextTasks}</Link>
-        </Button>
-        <Button
-          variant="ghost"
-          disabled={request.sending}
-          onClick={() => {
-            request.send({ projectId, text: words.solveRequest, target: { kind: 'new' } });
-          }}
-        >
-          {request.sending ? words.solving : words.solve}
-        </Button>
-      </div>
-      <p className="text-xs text-pretty text-ink-muted">{words.solveHint}</p>
-      {request.failed ? <FailureNotice summary={words.solveFailed} error={request.error} /> : null}
-    </section>
-  );
-}
 
 function useProjectSetup(projectId: string) {
   const client = useApiClient();
@@ -138,14 +93,8 @@ function SetupOfProject({ projectId, projectName }: { projectId: string; project
   const [tab, setTab] = useState<SetupTab>('steps');
   const openedSteps = useOpenedSteps();
   const [askedKey, setAskedKey] = useState<AskedKey | null>(null);
-  const desk = useTerminalDesk(() => {
-    void check.refetch();
-  });
+  const handoff = useTerminalHandoff();
   useDocumentTitle(words.title(projectName));
-
-  useEffect(() => {
-    signalGuide('setup-opened');
-  }, []);
 
   const now = useNow() ?? check.dataUpdatedAt;
   const report = check.data?.report ?? null;
@@ -198,14 +147,22 @@ function SetupOfProject({ projectId, projectName }: { projectId: string; project
       }
       if (report === null) return <SkeletonRows label={words.checking} rows={4} />;
       return (
-        <ToolsStep
-          report={report}
-          busy={desk.busy}
-          onRun={(item) => {
-            setTab('terminal');
-            desk.open({ kind: 'setup_fix', projectId, item });
-          }}
-        />
+        <>
+          <ToolsStep
+            report={report}
+            busy={handoff.busy}
+            onRun={(item) => {
+              handoff.open({ kind: 'setup_fix', projectId, item });
+            }}
+          />
+          <TerminalHandoffPanel
+            handoff={handoff}
+            checking={check.isFetching}
+            onCheck={() => {
+              void check.refetch();
+            }}
+          />
+        </>
       );
     },
     keys: () =>
@@ -271,11 +228,10 @@ function SetupOfProject({ projectId, projectName }: { projectId: string; project
       tab={tab}
       onTabChange={setTab}
       header={header}
-      desk={desk}
       steps={
         <>
           {available ? (
-            <div data-tour="setup-check" className="flex flex-col gap-5">
+            <div className="flex flex-col gap-5">
               {everyStepRead ? (
                 <Banner
                   tone={missing === 0 ? 'success' : 'neutral'}
@@ -301,14 +257,12 @@ function SetupOfProject({ projectId, projectName }: { projectId: string; project
                   content: contentOf[step.id](),
                 }))}
               />
-              <NextStep projectId={projectId} />
             </div>
           ) : (
-            <div data-tour="setup-check">
+            <div>
               <EmptyState icon={<SetupIcon />} title={words.unavailable} />
             </div>
           )}
-          <PermissionPolicySection projectId={projectId} />
           <AdapterSection projectId={projectId} />
         </>
       }

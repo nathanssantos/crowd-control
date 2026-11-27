@@ -1,61 +1,32 @@
-import { render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ThemeToggle } from '../components/ThemeToggle.tsx';
-import { onGuideSignal } from '../guides/signals.ts';
-import { applyTheme, storedTheme } from './theme.ts';
+import { afterEach, describe, expect, it } from 'vitest';
+import { showThemeAskedBy, themeAskedBy } from './theme.ts';
 
 afterEach(() => {
-  vi.restoreAllMocks();
   window.localStorage.clear();
   document.documentElement.removeAttribute('data-theme');
 });
 
-describe('theme of the panel', () => {
-  it('is dark until the person chooses', () => {
-    expect(storedTheme()).toBe('dark');
-    render(<ThemeToggle />);
-    expect(screen.getByRole('button', { name: 'Usar o tema claro' })).toBeInTheDocument();
+describe('theme asked by the address', () => {
+  it('reads dark and light from the theme parameter', () => {
+    expect(themeAskedBy('?theme=dark')).toBe('dark');
+    expect(themeAskedBy('?project=p1&theme=light')).toBe('light');
   });
 
-  it('the toggle switches to light, marks the page and remembers the choice', async () => {
-    render(<ThemeToggle />);
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Usar o tema claro' }));
+  it('ignores an address without the parameter or with another value', () => {
+    expect(themeAskedBy('')).toBeNull();
+    expect(themeAskedBy('?theme=sepia')).toBeNull();
+  });
+
+  it('the asked theme marks the page and is not remembered', () => {
+    document.documentElement.dataset.theme = 'dark';
+    showThemeAskedBy('?theme=light');
     expect(document.documentElement.dataset.theme).toBe('light');
-    expect(window.localStorage.getItem('crowd-control:theme')).toBe('light');
-    expect(storedTheme()).toBe('light');
-    expect(screen.getByRole('button', { name: 'Usar o tema escuro' })).toBeInTheDocument();
+    expect(window.localStorage.getItem('crowd-control:theme')).toBeNull();
   });
 
-  it('the toggle switches back to dark', async () => {
-    applyTheme('light');
-    render(<ThemeToggle />);
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Usar o tema escuro' }));
-    expect(document.documentElement.dataset.theme).toBe('dark');
-    expect(window.localStorage.getItem('crowd-control:theme')).toBe('dark');
-  });
-
-  it('a browser that blocks storage still switches the theme of the page', () => {
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new DOMException('blocked', 'SecurityError');
-    });
-    applyTheme('light');
+  it('without a theme in the address the page keeps the one it has', () => {
+    document.documentElement.dataset.theme = 'light';
+    showThemeAskedBy('?theme=');
     expect(document.documentElement.dataset.theme).toBe('light');
-  });
-
-  it('a browser that blocks storage reads as dark', () => {
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-      throw new DOMException('blocked', 'SecurityError');
-    });
-    expect(storedTheme()).toBe('dark');
-  });
-
-  it('switching the theme tells the guides', async () => {
-    const heard: string[] = [];
-    const stop = onGuideSignal((signal) => heard.push(signal));
-    render(<ThemeToggle />);
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Usar o tema claro' }));
-    stop();
-    expect(heard).toEqual(['theme-changed']);
   });
 });
