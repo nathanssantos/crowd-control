@@ -23,6 +23,7 @@ Para consultar:
 - [`desenho.md`](desenho.md): as escolhas de desenho da interface.
 - [`qualidade.md`](qualidade.md): os portões do repositório.
 - [`api.md`](api.md): as rotas do serviço local.
+- [`extensao.md`](extensao.md): a extensão do VS Code, a prova num VS Code de verdade e o simulador de sessões.
 - [`pesquisa.md`](pesquisa.md): o levantamento, com as fontes e a data de conferência.
 - [`decisions/`](decisions/): as decisões registradas. As sessões do terminal estão na
   [ADR-0022](decisions/adr-0022-observacao-por-hooks-de-comando.md); o orçamento da máquina e a fila de trabalho
