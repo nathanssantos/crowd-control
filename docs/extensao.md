@@ -96,7 +96,7 @@ pnpm e2e:vscode
 - As capturas ficam em `.local/shots/vscode/`.
 - Fecha só o VS Code que abriu e confere que nenhum processo com aquela pasta de usuário ficou.
 
-Uma janela do VS Code aparece na tela durante a prova. Leva cerca de 11 s nesta máquina.
+Uma janela do VS Code aparece na tela durante a prova. Leva de 11 a 16 s nesta máquina.
 
 ## O simulador de sessões
 

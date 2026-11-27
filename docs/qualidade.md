@@ -81,7 +81,7 @@ pnpm e2e:vscode
 
 Abre o VS Code instalado pelo Playwright, com a extensão, o serviço simulado e sessões simuladas por hooks. Precisa de
 uma área de trabalho, por isso fica fora do `pnpm gate`. Roda antes de abrir uma revisão que mexe em `apps/extension`
-ou em `e2e-vscode`. Leva cerca de 11 s. Como funciona: `docs/extensao.md`.
+ou em `e2e-vscode`. Leva de 11 a 16 s nesta máquina. Como funciona: `docs/extensao.md`.
 
 ## Integração contínua
 
