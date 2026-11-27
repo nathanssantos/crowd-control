@@ -1,5 +1,9 @@
+import type { Screen } from '../screens/screens.ts';
+
 export type NodeAction =
-  { kind: 'open_url'; url: string } | { kind: 'go_to_terminal'; terminalId: string };
+  | { kind: 'open_url'; url: string }
+  | { kind: 'go_to_terminal'; terminalId: string }
+  | { kind: 'open_screen'; screen: Screen };
 
 export type NodeRole = 'pending' | 'dismissed_pending' | 'waiting_session' | 'dismissed_group';
 

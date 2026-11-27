@@ -13,6 +13,20 @@ import { type Clock, clockTime } from './view-node.ts';
 
 type UsageState = Pick<WorkspaceState, 'accounts' | 'accountOrder' | 'limits' | 'settings'>;
 
+export function projectsOfFolders(
+  projects: WorkspaceState['projects'],
+  folders: readonly string[],
+): string[] {
+  return Object.values(projects)
+    .filter((project) =>
+      folders.some(
+        (folder) => folder === project.path || folder.startsWith(`${project.path}${sep}`),
+      ),
+    )
+    .map((project) => project.id)
+    .sort();
+}
+
 export function projectOfFolders(
   projects: WorkspaceState['projects'],
   folders: readonly string[],

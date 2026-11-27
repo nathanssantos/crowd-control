@@ -6,6 +6,24 @@ import { postToService } from './service-client.ts';
 
 const services: FakeService[] = [];
 
+const ledgerFixture = {
+  schemaVersion: 1,
+  scope: 'epic-9',
+  title: 'Supplier form',
+  status: 'PAUSED',
+  mode: 'performance',
+  lastTick: null,
+  reportUrl: null,
+  limits: { devTotal: null, devPerLane: null, reviewers: null },
+  startedAt: null,
+  endedAt: null,
+  items: [],
+  ready: [],
+  stuck: {},
+  unreadableLines: 0,
+  questions: [],
+};
+
 afterEach(async () => {
   for (const service of services.splice(0)) await service.close();
 });
@@ -51,6 +69,30 @@ describe('what the extension asks the service to change', () => {
         body: { fromAccountId: 'work', toAccountId: 'default', reason: 'limit_reached' },
       },
     ]);
+  });
+
+  it('reads loops, a ledger, the setup check and a terminal opening, and reports the close', async () => {
+    const fake = await startFakeService();
+    services.push(fake);
+    const listing = { available: true, loops: [], unreadable: [] };
+    const report = { available: false, report: null };
+    const opening = { terminalId: 't-1', command: 'claude', directory: '/home/login' };
+    fake.answers['/api/projects/p%201/loops'] = listing;
+    fake.answers['/api/projects/p1/loops/epic%2F9'] = { ledger: ledgerFixture };
+    fake.answers['/api/projects/p1/setup-check'] = report;
+    fake.answers['/api/terminals/t-1'] = opening;
+    const actions = serviceActions({ port: fake.port, token: TOKEN }, fetch);
+    expect(await actions.loops('p 1')).toEqual(listing);
+    expect((await actions.ledger('p1', 'epic/9')).scope).toBe('epic-9');
+    expect(await actions.checkSetup('p1')).toEqual(report);
+    expect(await actions.terminalOpening('t-1')).toEqual(opening);
+    await actions.terminalClosed('t-1', { end: 'exited', exitCode: 0 });
+    expect(fake.posted.map((each) => each.path)).toEqual([
+      '/api/projects/p1/setup-check',
+      '/api/terminals/t-1/closed',
+    ]);
+    expect(fake.posted[1]?.body).toEqual({ end: 'exited', exitCode: 0 });
+    await expect(actions.terminalOpening('unknown')).rejects.toThrow('the service answered 404');
   });
 
   it('fails loudly when the service refuses', async () => {

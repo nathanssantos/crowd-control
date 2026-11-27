@@ -27,12 +27,32 @@ const PENDING_ICONS: Readonly<Record<Pending['source'], string>> = {
 
 const FALLBACK_ICON = 'bell';
 
-export function waitingCount(workspace: NeedsYouState): number {
-  return waitingTerminals(workspace).length + pendingsInOrder(workspace).length;
+export type SetupNeeds = Readonly<Record<string, number>>;
+
+function projectsNeedingSetup(workspace: NeedsYouState, setupNeeds: SetupNeeds) {
+  return Object.values(workspace.projects).flatMap((project) => {
+    const missing = setupNeeds[project.id] ?? 0;
+    return missing > 0 ? [{ project, missing }] : [];
+  });
 }
 
-export function needsYouNodes(workspace: NeedsYouState, log: Warner): ViewNode[] {
+export function waitingCount(workspace: NeedsYouState, setupNeeds: SetupNeeds = {}): number {
+  return (
+    waitingTerminals(workspace).length +
+    pendingsInOrder(workspace).length +
+    projectsNeedingSetup(workspace, setupNeeds).length
+  );
+}
+
+export function needsYouNodes(
+  workspace: NeedsYouState,
+  log: Warner,
+  setupNeeds: SetupNeeds = {},
+): ViewNode[] {
   const groups = new PlaceGroups();
+  for (const { project, missing } of projectsNeedingSetup(workspace, setupNeeds)) {
+    groups.add(placeOfProject(project), setupNode(project.id, missing));
+  }
   for (const session of waitingTerminals(workspace)) {
     groups.add(placeOfSession(session, workspace), waitingNode(session, log));
   }
@@ -102,7 +122,33 @@ function pendingNode(pending: Pending, log: Warner): ViewNode {
     children: [],
     role: 'pending',
     waitingKey: pendingKey(pending),
-    ...(pending.url === null ? {} : { action: { kind: 'open_url', url: pending.url } as const }),
+    ...actionOfPending(pending),
+  };
+}
+
+function actionOfPending(pending: Pending): Pick<ViewNode, 'action'> {
+  if (pending.source === 'loops') {
+    return {
+      action: {
+        kind: 'open_screen',
+        screen: { kind: 'loop', projectId: pending.projectId, scope: pending.reference },
+      },
+    };
+  }
+  return pending.url === null ? {} : { action: { kind: 'open_url', url: pending.url } };
+}
+
+function setupNode(projectId: string, missing: number): ViewNode {
+  const description = missing === 1 ? '1 item falta' : `${String(missing)} itens faltam`;
+  return {
+    id: `setup:${projectId}`,
+    label: TEXTS.setupNeeded,
+    description,
+    tooltip: `${TEXTS.setupNeeded}: ${description}.`,
+    accessibleLabel: sentences([TEXTS.setupNeeded, description]),
+    icon: 'tools',
+    action: { kind: 'open_screen', screen: { kind: 'project_setup', projectId } },
+    children: [],
   };
 }
 

@@ -4,6 +4,7 @@ import type { ViewNode } from '../views/view-node.ts';
 
 export const OPEN_PENDING_COMMAND = 'crowdControl.openPending';
 export const GO_TO_TERMINAL_COMMAND = 'crowdControl.goToTerminal';
+export const OPEN_SCREEN_COMMAND = 'crowdControl.openScreen';
 
 export class NodeTree implements vscode.TreeDataProvider<ViewNode>, vscode.Disposable {
   private nodes: ViewNode[] = [];
@@ -51,6 +52,13 @@ export class NodeTree implements vscode.TreeDataProvider<ViewNode>, vscode.Dispo
         command: GO_TO_TERMINAL_COMMAND,
         title: 'Ir para o terminal',
         arguments: [node.action.terminalId],
+      };
+    }
+    if (node.action?.kind === 'open_screen') {
+      item.command = {
+        command: OPEN_SCREEN_COMMAND,
+        title: 'Abrir a tela',
+        arguments: [node.action.screen],
       };
     }
     return item;

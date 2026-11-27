@@ -51,6 +51,10 @@
         {
           "id": "crowdControl.sessions",
           "name": "Sessões"
+        },
+        {
+          "id": "crowdControl.loops",
+          "name": "Loops"
         }
       ]
     },
@@ -104,6 +108,52 @@
         "command": "crowdControl.openPending",
         "title": "Abrir na origem",
         "category": "Crowd Control"
+      },
+      {
+        "command": "crowdControl.openLoops",
+        "title": "Abrir loops",
+        "category": "Crowd Control"
+      },
+      {
+        "command": "crowdControl.openProjectSetup",
+        "title": "Configurar o projeto",
+        "category": "Crowd Control"
+      },
+      {
+        "command": "crowdControl.openAdapter",
+        "title": "Adaptador",
+        "category": "Crowd Control"
+      },
+      {
+        "command": "crowdControl.openMachine",
+        "title": "Configurar a máquina",
+        "category": "Crowd Control"
+      },
+      {
+        "command": "crowdControl.openAccounts",
+        "title": "Contas",
+        "category": "Crowd Control"
+      },
+      {
+        "command": "crowdControl.openSettings",
+        "title": "Ajustes",
+        "category": "Crowd Control"
+      },
+      {
+        "command": "crowdControl.openObservation",
+        "title": "Observação",
+        "category": "Crowd Control"
+      },
+      {
+        "command": "crowdControl.refreshLoops",
+        "title": "Atualizar os loops",
+        "category": "Crowd Control",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "crowdControl.openScreen",
+        "title": "Abrir a tela",
+        "category": "Crowd Control"
       }
     ],
     "menus": {
@@ -123,6 +173,10 @@
         {
           "command": "crowdControl.openPending",
           "when": "false"
+        },
+        {
+          "command": "crowdControl.openScreen",
+          "when": "false"
         }
       ],
       "view/title": [
@@ -134,6 +188,11 @@
         {
           "command": "crowdControl.refresh",
           "when": "view == crowdControl.sessions",
+          "group": "navigation"
+        },
+        {
+          "command": "crowdControl.refreshLoops",
+          "when": "view == crowdControl.loops",
           "group": "navigation"
         }
       ],
