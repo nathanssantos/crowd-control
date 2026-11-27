@@ -78,6 +78,11 @@
         "icon": "$(bell)"
       },
       {
+        "command": "crowdControl.toggleAccountSwitching",
+        "title": "Ligar ou desligar a troca automática de conta",
+        "category": "Crowd Control"
+      },
+      {
         "command": "crowdControl.dismiss",
         "title": "Dispensar",
         "category": "Crowd Control",

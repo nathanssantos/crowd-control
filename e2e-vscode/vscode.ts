@@ -1,7 +1,13 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { _electron, type ElectronApplication, type Locator, type Page } from '@playwright/test';
+import {
+  _electron,
+  type ElectronApplication,
+  expect,
+  type Locator,
+  type Page,
+} from '@playwright/test';
 import {
   REPOSITORY,
   VSCODE_E2E_EXTENSIONS,
@@ -13,7 +19,8 @@ import {
 const INSTALLED_VSCODE = '/Applications/Visual Studio Code.app/Contents/MacOS/Code';
 const EXTENSION = join(REPOSITORY, 'apps', 'extension');
 const WINDOW = { x: 40, y: 40, width: 1280, height: 820 };
-const INHERITED_BY_THE_EDITOR = /^(?:VSCODE_|ELECTRON_|TERM_PROGRAM|CROWD_CONTROL_)/;
+const INHERITED_BY_THE_EDITOR =
+  /^(?:VSCODE_|ELECTRON_|TERM_PROGRAM|CROWD_CONTROL_|CLAUDE_CONFIG_DIR$)/;
 const LAUNCH_TIMEOUT_MS = 1000 * 60; // 1 min
 
 const USER_SETTINGS = {
@@ -116,4 +123,25 @@ export async function saveShot(window: Page, name: string): Promise<string> {
 
 export function crowdControlStatus(window: Page): Locator {
   return window.getByRole('status').getByRole('button', { name: /^Crowd Control:/ });
+}
+
+export function escaped(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export async function runCommand(window: Page, title: string): Promise<void> {
+  await window.keyboard.press('F1');
+  await window.keyboard.type(title);
+  await window
+    .getByRole('option', { name: new RegExp(`^${escaped(title)}`) })
+    .first()
+    .waitFor();
+  await window.keyboard.press('Enter');
+}
+
+export async function openTerminal(window: Page, number: number): Promise<Locator> {
+  await runCommand(window, 'Terminal: Create New Terminal');
+  const input = window.getByRole('textbox', { name: new RegExp(`^Terminal ${String(number)}, `) });
+  await expect(input).toBeFocused();
+  return input;
 }

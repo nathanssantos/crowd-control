@@ -23,6 +23,7 @@ function record(overrides: Partial<WindowRecord>): WindowRecord {
     focused: false,
     focusedAt: null,
     seenAt: '2026-11-27T14:59:50.000Z',
+    terminalPids: [],
     ...overrides,
   };
 }

@@ -57,6 +57,14 @@ const STEPS = {
   },
   answer: { hook_event_name: 'PostToolBatch' },
   finish: { hook_event_name: 'Stop', stop_hook_active: false, background_tasks: [] },
+  agent_start: { hook_event_name: 'SubagentStart', agent_id: 'agent-1', agent_type: 'reviewer' },
+  agent_stop: { hook_event_name: 'SubagentStop', agent_id: 'agent-1' },
+  finish_busy: {
+    hook_event_name: 'Stop',
+    stop_hook_active: false,
+    background_tasks: [{ id: 'agent-1' }],
+  },
+  fail: { hook_event_name: 'StopFailure' },
   end: { hook_event_name: 'SessionEnd', reason: 'prompt_input_exit' },
 } satisfies Record<string, HookPayload>;
 

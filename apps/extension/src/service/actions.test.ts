@@ -25,6 +25,34 @@ describe('what the extension asks the service to change', () => {
     ]);
   });
 
+  it('registers folders, orders and switches accounts, and reports a change of account', async () => {
+    const fake = await startFakeService();
+    services.push(fake);
+    const actions = serviceActions({ port: fake.port, token: TOKEN }, fetch);
+    await actions.registerProject('/work/caixa', 'caixa');
+    await actions.orderAccounts(['work', 'default']);
+    await actions.setAccountEnabled('a b', false);
+    await actions.setSwitching({ automatic: false, sessionThreshold: 0.9 });
+    await actions.reportAccountChange('t 1', {
+      fromAccountId: 'work',
+      toAccountId: 'default',
+      reason: 'limit_reached',
+    });
+    expect(fake.posted).toEqual([
+      { path: '/api/projects', body: { path: '/work/caixa', name: 'caixa' } },
+      { path: '/api/accounts/order', body: { accountIds: ['work', 'default'] } },
+      { path: '/api/accounts/a%20b', body: { enabled: false } },
+      {
+        path: '/api/settings',
+        body: { accountSwitching: { automatic: false, sessionThreshold: 0.9 } },
+      },
+      {
+        path: '/api/terminal-sessions/t%201/account-changed',
+        body: { fromAccountId: 'work', toAccountId: 'default', reason: 'limit_reached' },
+      },
+    ]);
+  });
+
   it('fails loudly when the service refuses', async () => {
     const fake = await startFakeService();
     services.push(fake);

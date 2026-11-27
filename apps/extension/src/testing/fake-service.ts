@@ -7,12 +7,6 @@ import { emptyWorkspace, type WorkspaceState } from '@crowd-control/core';
 import { PROTOCOL_VERSION, SESSION_COOKIE } from '@crowd-control/protocol';
 import { WebSocketServer, type WebSocket } from 'ws';
 
-const POSTS_ANSWERED: ReadonlySet<string> = new Set([
-  '/api/waiting/dismiss',
-  '/api/waiting/restore',
-  '/api/settings',
-]);
-
 export const TOKEN = 'a-token-long-enough-for-the-service-0123456789';
 
 export interface FakeService {
@@ -64,7 +58,7 @@ export async function startFakeService(): Promise<FakeService> {
       request.on('data', (chunk: Buffer) => (text += chunk.toString()));
       request.on('end', () => {
         state.posted.push({ path, body: JSON.parse(text) as unknown });
-        response.writeHead(POSTS_ANSWERED.has(path) ? 204 : 404).end();
+        response.writeHead(path.endsWith('/nowhere') ? 404 : 204).end();
       });
       return;
     }

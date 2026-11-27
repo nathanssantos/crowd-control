@@ -19,6 +19,9 @@ import {
 import {
   closeEditor,
   crowdControlStatus,
+  escaped,
+  openTerminal as openTerminalIn,
+  runCommand as runCommandIn,
   launchEditor,
   type LaunchedEditor,
   processesOfTheTestEditor,
@@ -65,23 +68,12 @@ async function simulate(session: SimulatedSession, ...steps: Step[]): Promise<vo
   for (const step of steps) await sendStep(TARGET, session, step);
 }
 
-async function runCommand(title: string): Promise<void> {
-  await window().keyboard.press('F1');
-  await window().keyboard.type(title);
-  await window()
-    .getByRole('option', { name: new RegExp(`^${escaped(title)}`) })
-    .first()
-    .waitFor();
-  await window().keyboard.press('Enter');
+function runCommand(title: string): Promise<void> {
+  return runCommandIn(window(), title);
 }
 
-async function openTerminal(number: number): Promise<Locator> {
-  await runCommand('Terminal: Create New Terminal');
-  const input = window().getByRole('textbox', {
-    name: new RegExp(`^Terminal ${String(number)}, `),
-  });
-  await expect(input).toBeFocused();
-  return input;
+function openTerminal(number: number): Promise<Locator> {
+  return openTerminalIn(window(), number);
 }
 
 test.beforeAll(async () => {
@@ -254,7 +246,3 @@ test('with two windows open, only the window that holds the folder shows the not
   await saveShot(other, 'two-windows-second');
   await simulate(both, 'end');
 });
-
-function escaped(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}

@@ -7,6 +7,7 @@ export interface WindowRecord {
   focused: boolean;
   focusedAt: string | null;
   seenAt: string;
+  terminalPids: number[];
 }
 
 const WINDOW_RECORD_LIFETIME_MS = 1000 * 90; // 90 s
@@ -40,4 +41,15 @@ export function windowToAlert(records: readonly WindowRecord[], directory: strin
     .map((candidate) => candidate.record)
     .sort(byFocus);
   return pool[0]?.windowId ?? null;
+}
+
+export function ownerOfProcesses(
+  records: readonly WindowRecord[],
+  processChain: readonly number[],
+): string | null {
+  for (const pid of processChain) {
+    const owner = records.find((record) => record.terminalPids.includes(pid));
+    if (owner) return owner.windowId;
+  }
+  return null;
 }
