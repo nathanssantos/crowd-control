@@ -96,13 +96,34 @@ test('clicking the loop opens its page embedded, with the graph', async () => {
   await saveShot(window(), 'embedded-loop-dark');
 });
 
-test('changing the mode from the embedded page changes the ledger', async () => {
+test('changing the mode, resuming and pausing from the embedded page change the ledger', async () => {
   await embedded().getByRole('button', { name: 'Modo · performance' }).click();
   await embedded()
     .getByRole('menuitemradio', { name: /econômico/ })
     .click();
   await expect(embedded().getByRole('button', { name: 'Modo · econômico' })).toBeVisible();
   expect(readFileSync(EMBEDDED_E2E_LEDGER, 'utf8')).toMatch(/^mode:\s+economic$/m);
+
+  await embedded().getByRole('button', { name: 'Retomar o loop' }).click();
+  await embedded()
+    .getByRole('dialog', { name: 'Retomar o loop' })
+    .getByRole('button', { name: 'Só retomar' })
+    .click();
+  await expect(embedded().getByRole('button', { name: 'Pausar o loop' })).toBeVisible();
+  expect(readFileSync(EMBEDDED_E2E_LEDGER, 'utf8')).toMatch(/^status:\s+RUNNING/m);
+
+  await embedded().getByRole('button', { name: 'Pausar o loop' }).click();
+  const pausing = embedded().getByRole('dialog', { name: 'Pausar o loop' });
+  await pausing
+    .getByRole('textbox', { name: 'O que o loop espera?' })
+    .fill('Qual centro de custo?');
+  await pausing.getByRole('button', { name: 'Pausar o loop' }).click();
+  await expect(embedded().getByRole('region', { name: 'Perguntas abertas' })).toContainText(
+    'Qual centro de custo?',
+  );
+  const ledger = readFileSync(EMBEDDED_E2E_LEDGER, 'utf8');
+  expect(ledger).toMatch(/^status:\s+PAUSED/m);
+  expect(ledger).toContain('Qual centro de custo?');
 });
 
 test('the embedded page follows a switch of the VS Code theme', async () => {
