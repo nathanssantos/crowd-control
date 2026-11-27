@@ -47,15 +47,13 @@ export function TabList({ label, children }: TabListProps) {
 export interface TabProps {
   value: string;
   children: ReactNode;
-  tourTarget?: string;
 }
 
-export function Tab({ value, children, tourTarget }: TabProps) {
+export function Tab({ value, children }: TabProps) {
   const selected = useContext(SelectedTabContext) === value;
   return (
     <RadixTabs.Trigger
       value={value}
-      {...(tourTarget === undefined ? {} : { 'data-tour': tourTarget })}
       className={cx(
         '-mb-px inline-flex min-h-10 shrink-0 items-center gap-1.5 border-b-2 border-transparent px-2 text-dense max-shell:min-h-11',
         'font-medium text-ink-muted transition-colors duration-150 hover:text-ink',
