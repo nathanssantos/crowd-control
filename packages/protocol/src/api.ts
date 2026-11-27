@@ -4,6 +4,15 @@ import { workspaceSettingsSchema } from './model.ts';
 export const API_PREFIX = '/api';
 export const EVENTS_SOCKET_PATH = '/api/events';
 export const SESSION_COOKIE = 'crowd_control_session';
+export const TOKEN_HEADER = 'authorization';
+export const TOKEN_SCHEME = 'Bearer';
+export const EVENTS_TICKET_ROUTE = '/api/events/ticket';
+export const EVENTS_TICKET_PARAMETER = 'ticket';
+export const EVENTS_TICKET_LIFE_MS = 1000 * 30; // 30 s
+export const WEBVIEW_FRAME_ANCESTOR = 'vscode-webview:';
+
+export const eventsTicketSchema = z.object({ ticket: z.string(), expiresAt: z.string() });
+export type EventsTicket = z.infer<typeof eventsTicketSchema>;
 
 export const registerProjectBodySchema = z.object({
   path: z.string().min(1),

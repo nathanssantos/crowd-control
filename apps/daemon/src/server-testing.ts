@@ -29,6 +29,7 @@ export interface TestServer {
 export interface TestServerOptions {
   config?: Partial<DaemonConfig>;
   setup?: Partial<SetupServicesOptions> | false;
+  now?: () => Date;
 }
 
 function testConfig(bench: TestBench, extra: Partial<DaemonConfig> = {}): DaemonConfig {
@@ -53,7 +54,7 @@ export async function startTestServer(
   options: TestServerOptions = {},
 ): Promise<TestServer> {
   const config = testConfig(bench, options.config);
-  const now = () => new Date();
+  const now = options.now ?? (() => new Date());
   const manager = bench.newManager();
   const loops = createLoopReader(loopReaderOptions(config));
   const work = createWorkReader(workReaderOptions(config, now));
@@ -64,6 +65,7 @@ export async function startTestServer(
     access: createAccessPolicy(TEST_TOKEN, config.port, config.developmentOrigins),
     store: bench.store,
     manager,
+    now,
     loops,
     setup,
     pendings: createPendingWatcher({ manager, work, loops, now }),

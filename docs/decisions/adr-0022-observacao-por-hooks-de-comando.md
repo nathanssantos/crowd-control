@@ -47,8 +47,9 @@ gastar token:
 7. **O endereço só recebe.** `POST /hooks/observation` fica fora da API, pede o segredo dos hooks, recusa pedido de
    navegador (com `Origin`) e responde sempre vazio. Nada que chega ali inicia agente, aprova permissão ou responde
    pergunta.
-8. **Só os projetos do painel.** Um aviso de pasta que não é de um projeto registrado, nem de uma worktree dele, é
-   descartado sem ser gravado. O título, a pergunta e o comando passam por um filtro que mascara senha e token.
+8. **Qualquer pasta.** Desde a [ADR-0029](adr-0029-extensao-do-vscode.md), a sessão de uma pasta que não é de um
+   projeto registrado, nem de uma worktree dele, também é gravada, sem projeto e com a pasta. Ela ganha o projeto
+   quando a pasta é registrada. O título, a pergunta e o comando passam por um filtro que mascara senha e token.
 9. **A instalação mostra antes e grava só no clique.** A tela mostra o arquivo, o texto exato que entra, quantos hooks
    da pessoa ficam, onde fica o segredo e onde fica a cópia. Gravar pede a impressão do arquivo mostrado: se o arquivo
    mudou desde então, nada é gravado.
@@ -57,6 +58,16 @@ gastar token:
     só os hooks do painel e deixa o resto.
 11. **Versão mínima.** O painel recusa instalar num Claude Code mais velho que o 2.1.332, a versão em que os eventos
     foram provados. Uma versão que não conhece um evento pode descartar o arquivo de configuração inteiro.
+12. **A pasta da conta e o terminal vão junto.** Além do processo (`x-crowd-control-pid`), o comando manda dois
+    cabeçalhos, lidos na hora em que o hook roda: `x-crowd-control-config-dir` com `${CLAUDE_CONFIG_DIR:-}` e
+    `x-crowd-control-term-program` com `${TERM_PROGRAM:-}`. Vazio, o `curl` não manda o cabeçalho, e a sessão fica na
+    conta desta máquina. O serviço traduz a pasta na conta que tem aquela pasta. É assim que a extensão sabe em que
+    conta cada `claude` roda e em que terminal ele está.
+13. **Uma instalação antiga é reconhecida e trocada.** Um hook que cita o arquivo de segredo do painel é do painel,
+    qualquer que seja o resto do texto. Se o texto é de uma versão anterior, a tela diz "instalado, versão antiga"
+    (`outdated`). Instalar de novo troca os hooks antigos pelos novos, sem duplicar nenhum. A cópia guardada continua
+    sendo a do arquivo antes da primeira instalação, e desfazer ainda devolve esse arquivo byte a byte quando ninguém
+    mexeu nele depois.
 
 ## Como o estado de uma sessão do terminal é lido
 
@@ -76,7 +87,8 @@ gastar token:
 - Depois de 30 minutos sem notícia e sem processo conferido, a sessão aparece como "sem notícia". Depois de um dia,
   sai.
 - Quando o serviço volta, as sessões que ele conhecia aparecem como "sem notícia" até o próximo aviso.
-- O título vem do nome que a pessoa deu, depois do resumo do Claude Code, depois do primeiro pedido.
+- O título vem do nome que a pessoa deu, depois do primeiro pedido. O resumo do Claude Code não é lido: ele viria
+  pelo Agent SDK, que ficou só para a leitura das contas (ADR-0029).
 - A pergunta entra em "Precisa de você" na hora, como "responda no terminal", sem nenhum botão que responda. O aviso
   do sistema só toca se a espera durar 10 s: quem está no terminal responde antes, e o painel não toca à toa.
 

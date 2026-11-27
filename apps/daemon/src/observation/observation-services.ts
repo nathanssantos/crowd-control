@@ -3,6 +3,7 @@ import { OBSERVATION_ROUTE, OBSERVATION_SECRET_HEADER } from '@crowd-control/pro
 import { type DaemonConfig, LOOPBACK_HOST } from '../config.ts';
 import { holdsSecret, loadOrCreateHookSecret } from '../security.ts';
 import type { WorkspaceManager } from '../workspace-manager.ts';
+import { accountOfFolder } from './account-of-folder.ts';
 import { createHookInstaller, type HookInstaller } from './hook-installer.ts';
 import { claudeVersionOnPath, isAlive, later, modifiedAt } from './machine.ts';
 import { OLDEST_CLAUDE_VERSION } from './observation-hooks.ts';
@@ -38,9 +39,18 @@ export function createObservationServices({
     forget: (terminalId) => {
       manager.forgetTerminal(terminalId);
     },
-    call: (projectId) => {
-      manager.callForTerminal(projectId);
+    call: (session) => {
+      manager.callForTerminal(session.projectId ?? null, session.directory);
     },
+    turnEnded: (session) => {
+      manager.readUsageAfterTurn(session.accountId ?? null);
+    },
+    accountOf: (configDirectory) =>
+      accountOfFolder(
+        configDirectory,
+        config.claudeConfigDirectory,
+        Object.values(manager.snapshot().accounts),
+      ),
     isAlive,
     modifiedAt,
     transcriptsRoot: join(config.claudeConfigDirectory, CONVERSATIONS_FOLDER),

@@ -1,7 +1,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { TOKEN_FILE } from '@crowd-control/protocol';
+import { HOOK_SECRET_FILE, TOKEN_FILE, TOKEN_SCHEME } from '@crowd-control/protocol';
 import { LOOPBACK_HOST } from './config.ts';
 
 const TOKEN_BYTES = 32;
@@ -18,7 +18,6 @@ export interface AccessPolicy {
 }
 
 const PANEL_TOKEN_FILE = TOKEN_FILE;
-const HOOK_SECRET_FILE = 'hook-secret';
 
 export function loadOrCreateToken(dataDirectory: string): string {
   return loadOrCreateSecret(dataDirectory, PANEL_TOKEN_FILE);
@@ -67,4 +66,36 @@ export function createAccessPolicy(
     holdsToken: holdsSecret(token),
     needsOrigin: (method, isSocketUpgrade) => isSocketUpgrade || !SAFE_METHODS.has(method),
   };
+}
+
+export interface TicketBox {
+  issue: () => { ticket: string; expiresAt: string };
+  redeem: (candidate: string | undefined) => boolean;
+}
+
+export function createTicketBox(lifeMs: number, now: () => Date = () => new Date()): TicketBox {
+  const tickets = new Map<string, number>();
+  return {
+    issue() {
+      const issuedAt = now().getTime();
+      for (const [ticket, expiresAt] of tickets) {
+        if (expiresAt <= issuedAt) tickets.delete(ticket);
+      }
+      const ticket = randomBytes(TOKEN_BYTES).toString('base64url');
+      const expiresAt = issuedAt + lifeMs;
+      tickets.set(ticket, expiresAt);
+      return { ticket, expiresAt: new Date(expiresAt).toISOString() };
+    },
+    redeem(candidate) {
+      if (candidate === undefined) return false;
+      const expiresAt = tickets.get(candidate);
+      tickets.delete(candidate);
+      return expiresAt !== undefined && expiresAt > now().getTime();
+    },
+  };
+}
+
+export function bearerTokenOf(header: string | undefined): string | undefined {
+  const [scheme, token, ...rest] = (header ?? '').trim().split(/\s+/);
+  return scheme === TOKEN_SCHEME && token !== undefined && rest.length === 0 ? token : undefined;
 }

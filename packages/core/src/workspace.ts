@@ -36,12 +36,14 @@ export const LIMIT_REACHED = 'rejected';
 const LIMIT_HAS_ROOM = 'allowed';
 const WINDOW_WITHOUT_RESET_TIME_MS = 1000 * 60 * 60; // 1 h
 
+export function limitEndsAt(limit: UsageLimit): number {
+  return limit.resetsAt === null
+    ? Date.parse(limit.observedAt) + WINDOW_WITHOUT_RESET_TIME_MS
+    : Date.parse(limit.resetsAt);
+}
+
 export function limitStillCounts(limit: UsageLimit, now: Date): boolean {
-  const until =
-    limit.resetsAt === null
-      ? Date.parse(limit.observedAt) + WINDOW_WITHOUT_RESET_TIME_MS
-      : Date.parse(limit.resetsAt);
-  return until > now.getTime();
+  return limitEndsAt(limit) > now.getTime();
 }
 
 export function emptyWorkspace(): WorkspaceState {
@@ -75,7 +77,12 @@ function reduce(state: WorkspaceState, event: EventEnvelope): WorkspaceState {
         ...state,
         projects: withoutKey(state.projects, projectId),
         pendings: withoutKey(state.pendings, projectId),
-        terminals: without(state.terminals, (terminal) => terminal.projectId === projectId),
+        terminals: Object.fromEntries(
+          Object.entries(state.terminals).map(([id, terminal]) => [
+            id,
+            terminal.projectId === projectId ? { ...terminal, projectId: null } : terminal,
+          ]),
+        ),
       };
     }
     case 'workspace.settings_changed':
@@ -101,9 +108,23 @@ function reduce(state: WorkspaceState, event: EventEnvelope): WorkspaceState {
       return { ...state, dismissed: withoutKeys(state.dismissed, [event.payload.key]) };
     case 'terminal.session_seen': {
       const { session } = event.payload;
-      return state.projects[session.projectId]
+      const placed = session.projectId === null || state.projects[session.projectId] !== undefined;
+      return placed
         ? { ...state, terminals: { ...state.terminals, [session.id]: session } }
         : state;
+    }
+    case 'terminal.account_changed': {
+      const { terminalId, fromAccountId, toAccountId, reason } = event.payload;
+      const session = state.terminals[terminalId];
+      if (!session) return state;
+      const accountChange = { fromAccountId, toAccountId, reason, at: event.at };
+      return {
+        ...state,
+        terminals: {
+          ...state.terminals,
+          [terminalId]: { ...session, accountId: toAccountId, accountChange },
+        },
+      };
     }
     case 'terminal.session_closed':
       return { ...state, terminals: withoutKey(state.terminals, event.payload.terminalId) };
@@ -155,13 +176,6 @@ function reduce(state: WorkspaceState, event: EventEnvelope): WorkspaceState {
     default:
       return state;
   }
-}
-
-function without<T>(
-  records: Record<string, T>,
-  removed: (record: T) => boolean,
-): Record<string, T> {
-  return Object.fromEntries(Object.entries(records).filter(([, record]) => !removed(record)));
 }
 
 function withoutKey<T>(records: Record<string, T>, key: string): Record<string, T> {

@@ -1,6 +1,8 @@
 import {
   MANAGED_SESSION_VARIABLE,
+  OBSERVATION_CONFIG_DIRECTORY_HEADER,
   OBSERVATION_PID_HEADER,
+  OBSERVATION_TERM_PROGRAM_HEADER,
   type ObservationHook,
 } from '@crowd-control/protocol';
 
@@ -38,8 +40,17 @@ function shellQuoted(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
+function headerAtRunTime(name: string, variable: string): string {
+  return `--header "${name}: $` + `{${variable}:-}"`;
+}
+
 export function observationCommand(curlConfigFile: string): string {
-  const send = `curl -q --config ${shellQuoted(curlConfigFile)} --header "${OBSERVATION_PID_HEADER}: $PPID" --data-binary @-`;
+  const headers = [
+    `--header "${OBSERVATION_PID_HEADER}: $PPID"`,
+    headerAtRunTime(OBSERVATION_CONFIG_DIRECTORY_HEADER, 'CLAUDE_CONFIG_DIR'),
+    headerAtRunTime(OBSERVATION_TERM_PROGRAM_HEADER, 'TERM_PROGRAM'),
+  ].join(' ');
+  const send = `curl -q --config ${shellQuoted(curlConfigFile)} ${headers} --data-binary @-`;
   return `if [ -n "$${MANAGED_SESSION_VARIABLE}" ]; then cat >/dev/null; else ${send} >/dev/null 2>&1; fi; true`;
 }
 

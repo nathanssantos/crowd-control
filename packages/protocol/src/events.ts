@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { accountSchema } from './accounts.ts';
 import { finishedLoopSchema } from './flow.ts';
 import { projectSchema, workspaceSettingsSchema } from './model.ts';
-import { terminalSessionSchema } from './observation.ts';
+import { accountLeaveReasonSchema, terminalSessionSchema } from './observation.ts';
 import { terminalEndSchema, terminalPurposeSchema } from './terminal.ts';
 import { pendingSchema } from './work.ts';
 
@@ -54,6 +54,12 @@ export const eventPayloadSchemas = {
 
   'terminal.session_seen': z.object({ session: terminalSessionSchema }),
   'terminal.session_closed': z.object({ terminalId: z.string() }),
+  'terminal.account_changed': z.object({
+    terminalId: z.string(),
+    fromAccountId: z.string(),
+    toAccountId: z.string(),
+    reason: accountLeaveReasonSchema,
+  }),
 } as const;
 
 export type EventType = keyof typeof eventPayloadSchemas;

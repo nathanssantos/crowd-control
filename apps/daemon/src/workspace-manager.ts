@@ -1,13 +1,16 @@
-import { basename } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { basename, resolve } from 'node:path';
 import type { AccountProbe, UsageWindow } from '@crowd-control/account-probe';
 import {
   applyToWorkspace,
   emptyWorkspace,
+  everyAccountAtLimit,
   waitingSignature,
   type WorkspaceState,
 } from '@crowd-control/core';
 import {
   type Account,
+  type AccountChangedBody,
   type AccountResponse,
   DEFAULT_ACCOUNT_ID,
   type DomainEvent,
@@ -36,22 +39,29 @@ export interface WorkspaceManagerDependencies {
 
 type Identity = Omit<NonNullable<Account['identity']>, 'checkedAt'>;
 
+export const USAGE_READ_AFTER_TURN_MS = 1000 * 60; // 1 min
+
 export class WorkspaceManager {
   private workspace: WorkspaceState = emptyWorkspace();
   private readonly finishedLoops = new Map<string, FinishedLoop>();
+  private readonly usageReadAt = new Map<string, number>();
+  private everyAccountWasAtLimit: boolean;
 
   constructor(private readonly dependencies: WorkspaceManagerDependencies) {
     for (const event of dependencies.store.readAfter(0)) this.remember(event);
+    this.everyAccountWasAtLimit = this.everyAccountIsAtLimit();
   }
 
   snapshot(): WorkspaceState {
     return this.workspace;
   }
 
-  registerProject(path: string, name: string | undefined): Project {
-    if (!isDirectory(path)) throw new Refused(`not a directory: ${path}`);
+  registerProject(requestedPath: string, name: string | undefined): Project {
+    if (!isDirectory(requestedPath)) throw new Refused(`not a directory: ${requestedPath}`);
+    const path = resolve(requestedPath);
+    const real = realOf(path);
     const existing = Object.values(this.workspace.projects).find(
-      (project) => project.path === path,
+      (project) => realOf(project.path) === real,
     );
     if (existing) return existing;
     const project: Project = {
@@ -140,6 +150,7 @@ export class WorkspaceManager {
 
   async checkAccount(accountId: string): Promise<AccountResponse> {
     const before = this.requireAccount(accountId);
+    this.usageReadAt.set(accountId, this.dependencies.now().getTime());
     const { account: found, windows } = await this.dependencies.probe.inspect(
       before.configDirectory,
     );
@@ -175,6 +186,19 @@ export class WorkspaceManager {
       if (!account.enabled) continue;
       await this.checkAccount(account.id).catch(() => undefined);
     }
+  }
+
+  readUsageAfterTurn(accountId: string | null): void {
+    if (accountId === null || !this.workspace.accounts[accountId]) return;
+    const last = this.usageReadAt.get(accountId);
+    const now = this.dependencies.now().getTime();
+    if (last !== undefined && now - last < USAGE_READ_AFTER_TURN_MS) return;
+    void this.checkAccount(accountId).catch(() => undefined);
+  }
+
+  recordAccountChange(terminalId: string, change: AccountChangedBody): void {
+    this.requireAccount(change.toAccountId);
+    this.emit({ type: 'terminal.account_changed', payload: { terminalId, ...change } });
   }
 
   recordPendings(projectId: string, pendings: Pending[]): void {
@@ -215,8 +239,19 @@ export class WorkspaceManager {
     this.emit({ type: 'terminal.session_closed', payload: { terminalId } });
   }
 
-  callForTerminal(projectId: string): void {
-    this.alert(this.workspace.projects[projectId]?.name ?? ALERT_TITLE, 'terminal');
+  callForTerminal(projectId: string | null, directory: string): void {
+    const project = projectId === null ? undefined : this.workspace.projects[projectId];
+    this.alert(project?.name ?? (basename(directory) || ALERT_TITLE), 'terminal');
+  }
+
+  private everyAccountIsAtLimit(): boolean {
+    return everyAccountAtLimit(this.workspace, this.dependencies.now()) !== null;
+  }
+
+  private callWhenEveryAccountIsAtLimit(): void {
+    const atLimit = this.everyAccountIsAtLimit();
+    if (atLimit && !this.everyAccountWasAtLimit) this.alert(ALERT_TITLE, 'accounts_exhausted');
+    this.everyAccountWasAtLimit = atLimit;
   }
 
   private alert(projectName: string, reason: AlertReason): void {
@@ -246,6 +281,7 @@ export class WorkspaceManager {
 
   private emit(event: DomainEvent): void {
     this.remember(this.dependencies.store.append(event));
+    this.callWhenEveryAccountIsAtLimit();
   }
 
   private remember(event: EventEnvelope): void {
@@ -260,6 +296,14 @@ export class WorkspaceManager {
         if (key.startsWith(prefix)) this.finishedLoops.delete(key);
       }
     }
+  }
+}
+
+function realOf(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
   }
 }
 

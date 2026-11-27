@@ -3,7 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TerminalSession } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
-import { createTerminalWatch, WAIT_BEFORE_CALLING_MS } from './terminal-watch.ts';
+import {
+  createTerminalWatch,
+  type ProcessOfHook,
+  WAIT_BEFORE_CALLING_MS,
+} from './terminal-watch.ts';
 
 const MINUTE = 1000 * 60; // 1 min
 const HOUR = 1000 * 60 * 60; // 1 h
@@ -20,12 +24,15 @@ function bench() {
   let time = Date.UTC(2026, 10, 25, 12, 0, 0);
   const sessions: Record<string, TerminalSession> = {};
   const recorded: TerminalSession[] = [];
-  const called: string[] = [];
+  const called: (string | null)[] = [];
+  const turnsEnded: TerminalSession[] = [];
+  const accounts = new Map<string, string>([['/accounts/home', 'home']]);
   const alive = new Set<number>([PID]);
   const written = new Map<string, number>();
   let scheduled: { delayMs: number; task: () => void; stopped: boolean }[] = [];
+  const projects = [{ id: 'p1', path: shop }];
   const watch = createTerminalWatch({
-    projects: () => [{ id: 'p1', path: shop }],
+    projects: () => projects,
     known: () => sessions,
     record: (session) => {
       sessions[session.id] = session;
@@ -34,7 +41,9 @@ function bench() {
     forget: (id) => {
       Reflect.deleteProperty(sessions, id);
     },
-    call: (projectId) => called.push(projectId),
+    call: (session) => called.push(session.projectId),
+    turnEnded: (session) => turnsEnded.push(session),
+    accountOf: (folder) => (folder === null ? 'default' : (accounts.get(folder) ?? null)),
     isAlive: (pid) => alive.has(pid),
     modifiedAt: (path) => written.get(path) ?? null,
     transcriptsRoot,
@@ -51,10 +60,12 @@ function bench() {
     watch,
     shop,
     elsewhere,
+    projects,
     transcriptsRoot,
     sessions,
     recorded,
     called,
+    turnsEnded,
     alive,
     written,
     pass: (milliseconds: number) => {
@@ -66,8 +77,16 @@ function bench() {
       for (const entry of due) if (!entry.stopped) entry.task();
     },
     scheduledDelays: () => scheduled.map((entry) => entry.delayMs),
-    hook: (event: string, fields: Record<string, unknown> = {}, pid: number | null = PID) => {
-      watch.receive({ hook_event_name: event, session_id: 't1', cwd: shop, ...fields }, pid);
+    hook: (
+      event: string,
+      fields: Record<string, unknown> = {},
+      pid: number | null = PID,
+      process: Partial<ProcessOfHook> = {},
+    ) => {
+      watch.receive(
+        { hook_event_name: event, session_id: 't1', cwd: shop, ...fields },
+        { pid, configDirectory: null, termProgram: null, ...process },
+      );
     },
     session: () => sessions.t1,
   };
@@ -141,11 +160,43 @@ describe('a session opened in a terminal', () => {
     expect(session()).toBeDefined();
   });
 
-  it('a folder that is not a project of the panel is never recorded', () => {
-    const { hook, recorded, elsewhere } = bench();
+  it('a folder that is not a project is recorded too, with no project and its folder', () => {
+    const { hook, session, elsewhere } = bench();
     hook('SessionStart', { cwd: elsewhere });
     hook('UserPromptSubmit', { cwd: elsewhere, prompt: 'private' });
-    expect(recorded).toEqual([]);
+    expect(session()).toMatchObject({ projectId: null, directory: elsewhere, state: 'working' });
+  });
+
+  it('a session with no project joins the project once its folder is registered', () => {
+    const { hook, session, elsewhere, projects } = bench();
+    hook('SessionStart', { cwd: elsewhere });
+    projects.push({ id: 'p2', path: elsewhere });
+    hook('UserPromptSubmit', { cwd: elsewhere, prompt: 'Go' });
+    expect(session()?.projectId).toBe('p2');
+  });
+
+  it('carries the process of claude, its folder of configuration resolved to the account, and the terminal', () => {
+    const { hook, session } = bench();
+    hook('SessionStart', {}, PID, { configDirectory: '/accounts/home', termProgram: 'vscode' });
+    expect(session()).toMatchObject({
+      id: 't1',
+      pid: PID,
+      configDirectory: '/accounts/home',
+      accountId: 'home',
+      termProgram: 'vscode',
+    });
+    hook('UserPromptSubmit', { prompt: 'Go' });
+    expect(session()).toMatchObject({ configDirectory: null, accountId: 'default' });
+    hook('UserPromptSubmit', { prompt: 'Go' }, PID, { configDirectory: '/somewhere/else' });
+    expect(session()?.accountId).toBeNull();
+  });
+
+  it('tells when a turn ends, with the session as it is then', () => {
+    const { hook, turnsEnded } = bench();
+    hook('UserPromptSubmit', { prompt: 'Go' }, PID, { configDirectory: '/accounts/home' });
+    expect(turnsEnded).toEqual([]);
+    hook('Stop', { background_tasks: [] }, PID, { configDirectory: '/accounts/home' });
+    expect(turnsEnded).toMatchObject([{ id: 't1', state: 'idle', accountId: 'home' }]);
   });
 
   it('stays in its project when it walks into another folder', () => {
@@ -374,7 +425,7 @@ describe('what the endpoint hands over', () => {
     ['a broken event', { hook_event_name: 'UserPromptSubmit', session_id: 't1', cwd: '/x' }],
   ])('%s changes nothing', (_what, raw) => {
     const { watch, recorded } = bench();
-    watch.receive(raw, null);
+    watch.receive(raw, { pid: null, configDirectory: null, termProgram: null });
     expect(recorded).toEqual([]);
     expect(watch.lastEventAt()).toBeNull();
   });

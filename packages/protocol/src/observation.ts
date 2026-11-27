@@ -3,7 +3,10 @@ import { z } from 'zod';
 export const OBSERVATION_ROUTE = '/hooks/observation';
 export const OBSERVATION_SECRET_HEADER = 'x-crowd-control-hook';
 export const OBSERVATION_PID_HEADER = 'x-crowd-control-pid';
+export const OBSERVATION_CONFIG_DIRECTORY_HEADER = 'x-crowd-control-config-dir';
+export const OBSERVATION_TERM_PROGRAM_HEADER = 'x-crowd-control-term-program';
 export const MANAGED_SESSION_VARIABLE = 'CROWD_CONTROL_MANAGED';
+export const TERMINAL_SESSIONS_ROUTE = '/api/terminal-sessions';
 
 export const terminalStateSchema = z.enum(['working', 'waiting', 'idle', 'failed', 'unknown']);
 export type TerminalState = z.infer<typeof terminalStateSchema>;
@@ -23,9 +26,30 @@ export const terminalAgentSchema = z.object({
 });
 export type TerminalAgent = z.infer<typeof terminalAgentSchema>;
 
+export const accountLeaveReasonSchema = z.enum([
+  'session_near_limit',
+  'weekly_limit',
+  'usage_credits',
+  'limit_reached',
+]);
+export type AccountLeaveReason = z.infer<typeof accountLeaveReasonSchema>;
+
+export const terminalAccountChangeSchema = z.object({
+  fromAccountId: z.string(),
+  toAccountId: z.string(),
+  reason: accountLeaveReasonSchema,
+  at: z.string(),
+});
+export type TerminalAccountChange = z.infer<typeof terminalAccountChangeSchema>;
+
+export const accountChangedBodySchema = terminalAccountChangeSchema
+  .omit({ at: true })
+  .extend({ fromAccountId: z.string().min(1), toAccountId: z.string().min(1) });
+export type AccountChangedBody = z.infer<typeof accountChangedBodySchema>;
+
 export const terminalSessionSchema = z.object({
   id: z.string(),
-  projectId: z.string(),
+  projectId: z.string().nullable(),
   directory: z.string(),
   title: z.string().nullable(),
   state: terminalStateSchema,
@@ -33,6 +57,11 @@ export const terminalSessionSchema = z.object({
   agents: z.array(terminalAgentSchema),
   startedAt: z.string(),
   lastActivityAt: z.string(),
+  pid: z.number().int().positive().nullable().optional(),
+  configDirectory: z.string().nullable().optional(),
+  accountId: z.string().nullable().optional(),
+  termProgram: z.string().nullable().optional(),
+  accountChange: terminalAccountChangeSchema.nullable().optional(),
 });
 export type TerminalSession = z.infer<typeof terminalSessionSchema>;
 

@@ -1,7 +1,13 @@
-import { type Account, DEFAULT_ACCOUNT_SWITCHING } from '@crowd-control/protocol';
+import {
+  type Account,
+  type AccountLeaveReason,
+  DEFAULT_ACCOUNT_SWITCHING,
+  type TerminalSession,
+} from '@crowd-control/protocol';
 import {
   accountsInOrder,
   LIMIT_REACHED,
+  limitEndsAt,
   limitStillCounts,
   type UsageLimit,
   type WorkspaceState,
@@ -123,4 +129,149 @@ export function pickAccountFor(
   return pickAccount(allowed, limitsByAccount, now, {
     sessionThreshold: switching.sessionThreshold,
   });
+}
+
+const WEEKLY_LIMIT_PREFIX = 'seven_day';
+const AT_THE_LIMIT: ReadonlySet<AccountLeaveReason> = new Set([
+  'weekly_limit',
+  'usage_credits',
+  'limit_reached',
+]);
+
+export type AccountLeaveWhen = 'turn_end' | 'now';
+
+export interface AccountMove {
+  fromAccountId: string;
+  toAccountId: string;
+  reason: AccountLeaveReason;
+  when: AccountLeaveWhen;
+}
+
+export interface EveryAccountAtLimit {
+  projectIds: (string | null)[];
+  firstBackAt: string | null;
+}
+
+type AccountState = Pick<WorkspaceState, 'accounts' | 'accountOrder' | 'limits' | 'settings'>;
+
+function policyOf(settings: WorkspaceState['settings']): SwitchPolicy {
+  const switching = settings.accountSwitching ?? DEFAULT_ACCOUNT_SWITCHING;
+  return { sessionThreshold: switching.sessionThreshold };
+}
+
+function limitsOf(state: Pick<WorkspaceState, 'limits'>, accountId: string): UsageLimit[] {
+  return Object.values(state.limits[accountId] ?? {});
+}
+
+function mayWorkOn(account: Account, projectId: string | null): boolean {
+  if (account.allowedProjectIds === null) return true;
+  return projectId !== null && account.allowedProjectIds.includes(projectId);
+}
+
+function isNearTheSessionLimit(limit: UsageLimit, policy: SwitchPolicy): boolean {
+  return (
+    limit.limitType === SESSION_LIMIT &&
+    (limit.status === NEAR_LIMIT_STATUS || (limit.utilization ?? 0) >= policy.sessionThreshold)
+  );
+}
+
+function blockingLimits(limits: UsageLimit[], now: Date, policy: SwitchPolicy): UsageLimit[] {
+  return limits.filter(
+    (limit) =>
+      limitStillCounts(limit, now) &&
+      (limit.usingOverage ||
+        limit.status === LIMIT_REACHED ||
+        isNearTheSessionLimit(limit, policy)),
+  );
+}
+
+export function leaveReasonOf(
+  limits: UsageLimit[],
+  now: Date,
+  policy: SwitchPolicy,
+): AccountLeaveReason | null {
+  const blocking = blockingLimits(limits, now, policy);
+  if (blocking.some((limit) => limit.usingOverage)) return 'usage_credits';
+  const reached = blocking.filter((limit) => limit.status === LIMIT_REACHED);
+  if (reached.some((limit) => limit.limitType.startsWith(WEEKLY_LIMIT_PREFIX))) {
+    return 'weekly_limit';
+  }
+  if (reached.length > 0) return 'limit_reached';
+  return blocking.length > 0 ? 'session_near_limit' : null;
+}
+
+function hasRoom(state: AccountState, account: Account, now: Date): boolean {
+  return leaveReasonOf(limitsOf(state, account.id), now, policyOf(state.settings)) === null;
+}
+
+export function accountForProject(
+  state: AccountState,
+  projectId: string | null,
+  now: Date,
+): Account | null {
+  return (
+    accountsInOrder(state).find(
+      (account) => account.enabled && mayWorkOn(account, projectId) && hasRoom(state, account, now),
+    ) ?? null
+  );
+}
+
+function whenToLeave(
+  session: Pick<TerminalSession, 'state' | 'agents'>,
+  reason: AccountLeaveReason,
+): AccountLeaveWhen {
+  if (session.state === 'failed') return AT_THE_LIMIT.has(reason) ? 'now' : 'turn_end';
+  return session.state === 'idle' && session.agents.length === 0 ? 'now' : 'turn_end';
+}
+
+export function accountMoveFor(
+  state: AccountState,
+  session: Pick<TerminalSession, 'projectId' | 'state' | 'agents' | 'accountId'>,
+  now: Date,
+): AccountMove | null {
+  const switching = state.settings.accountSwitching ?? DEFAULT_ACCOUNT_SWITCHING;
+  if (!switching.automatic) return null;
+  const current = session.accountId ? state.accounts[session.accountId] : undefined;
+  if (!current) return null;
+  const reason = leaveReasonOf(limitsOf(state, current.id), now, policyOf(state.settings));
+  if (reason === null) return null;
+  const projectId = session.projectId ?? null;
+  const next = accountsInOrder(state).find(
+    (account) =>
+      account.id !== current.id &&
+      account.enabled &&
+      mayWorkOn(account, projectId) &&
+      hasRoom(state, account, now),
+  );
+  if (!next) return null;
+  return {
+    fromAccountId: current.id,
+    toAccountId: next.id,
+    reason,
+    when: whenToLeave(session, reason),
+  };
+}
+
+function backAt(state: AccountState, account: Account, now: Date): number {
+  const blocking = blockingLimits(limitsOf(state, account.id), now, policyOf(state.settings));
+  return Math.max(...blocking.map(limitEndsAt));
+}
+
+export function everyAccountAtLimit(
+  state: AccountState & Pick<WorkspaceState, 'terminals'>,
+  now: Date,
+): EveryAccountAtLimit | null {
+  const projectIds = [
+    ...new Set(Object.values(state.terminals).map((terminal) => terminal.projectId ?? null)),
+  ];
+  const blocked = projectIds.filter((projectId) => !accountForProject(state, projectId, now));
+  if (blocked.length === 0) return null;
+  const waitedFor = accountsInOrder(state).filter(
+    (account) => account.enabled && blocked.some((projectId) => mayWorkOn(account, projectId)),
+  );
+  const soonest = Math.min(...waitedFor.map((account) => backAt(state, account, now)));
+  return {
+    projectIds: blocked,
+    firstBackAt: Number.isFinite(soonest) ? new Date(soonest).toISOString() : null,
+  };
 }

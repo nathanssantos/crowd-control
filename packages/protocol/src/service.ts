@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 export const SERVICE_FILE = 'service.json';
 export const TOKEN_FILE = 'token';
+export const HOOK_SECRET_FILE = 'hook-secret';
 export const DATA_FOLDER = '.crowd-control';
 export const MACHINE_SETTINGS_FILE = 'env';
 export const DEFAULT_PORT = 4317;

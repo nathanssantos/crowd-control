@@ -77,6 +77,24 @@ describe('the command the hooks of the terminal run', () => {
     expect(received[0]?.headers['content-type']).toBe('application/json');
   });
 
+  it('names, at run time, the folder of configuration and the terminal program of claude code', async () => {
+    const { address, received } = await panel();
+    await runHook(observationCommand(hookConfig(address)), '{}', {
+      CLAUDE_CONFIG_DIR: "/accounts/a b's",
+      TERM_PROGRAM: 'vscode',
+    });
+    expect(received[0]?.headers['x-crowd-control-config-dir']).toBe("/accounts/a b's");
+    expect(received[0]?.headers['x-crowd-control-term-program']).toBe('vscode');
+  });
+
+  it('leaves both out when claude code runs with the default folder outside a known terminal', async () => {
+    const { address, received } = await panel();
+    await runHook(observationCommand(hookConfig(address)), '{}');
+    expect(received).toHaveLength(1);
+    expect(received[0]?.headers).not.toHaveProperty('x-crowd-control-config-dir');
+    expect(received[0]?.headers).not.toHaveProperty('x-crowd-control-term-program');
+  });
+
   it('stays quiet in a session the panel itself drives', async () => {
     const { address, received } = await panel();
     const result = await runHook(observationCommand(hookConfig(address)), '{}', {
