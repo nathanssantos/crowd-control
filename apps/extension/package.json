@@ -26,6 +26,11 @@
           "default": "",
           "markdownDescription": "A pasta de dados do serviço. Vazio usa `CROWD_CONTROL_HOME` ou `~/.crowd-control`."
         },
+        "crowdControl.repository": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "A pasta do repositório do Crowd Control, de onde o serviço sobe. Vazio usa a pasta gravada no pacote."
+        },
         "crowdControl.serviceCommand": {
           "type": "string",
           "default": "",
@@ -219,7 +224,8 @@
     "build": "esbuild src/vscode/extension.ts --bundle --platform=node --format=cjs --target=node22 --external:vscode --external:bufferutil --external:utf-8-validate --sourcemap --outfile=dist/extension.cjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "package": "node scripts/package.ts"
   },
   "dependencies": {
     "@crowd-control/core": "workspace:*",
@@ -231,6 +237,7 @@
     "@types/node": "^26.6.6",
     "@types/vscode": "1.146.0",
     "@types/ws": "^8.18.2",
+    "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
     "vitest": "^5.1.1"
   }
