@@ -138,7 +138,7 @@ test('a simulated session appears under Sessões, inside its project', async () 
 test('a question raises a notification whose action focuses the terminal of the session', async () => {
   await openTerminal(1);
   const second = await openTerminal(2);
-  await window().keyboard.type(`cd /tmp && echo $$ > '${SHELL_PID_FILE}'`);
+  await window().keyboard.type('echo $$ > ../../terminal-2.pid && cd /tmp');
   await window().keyboard.press('Enter');
   await expect
     .poll(() => existsSync(SHELL_PID_FILE) && readFileSync(SHELL_PID_FILE, 'utf8'))

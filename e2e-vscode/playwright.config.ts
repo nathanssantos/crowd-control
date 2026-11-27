@@ -37,6 +37,7 @@ if (!process.env.CROWD_CONTROL_VSCODE_E2E_PREPARED) {
     mkdirSync(directory, { recursive: true });
   }
   writeFileSync(join(VSCODE_E2E_PROJECT, 'README.md'), '# Loja\n');
+  writeFileSync(join(VSCODE_E2E_SHELL_HOME, '.zshrc'), "PROMPT='%1~ %# '\n");
   for (const skill of ['queue', 'workflow-loop']) {
     cpSync(join(DAEMON_FIXTURES, skill), join(PROJECT_CLAUDE, 'skills', skill), {
       recursive: true,
