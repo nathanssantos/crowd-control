@@ -1,6 +1,7 @@
 # ADR-0019 — O agente entrega pela ferramenta do painel, e a entrega aparece na conversa
 
 - **Estado:** aceita
+- **Não vale neste repositório desde a ADR-0029**
 - **Data:** 25/11/2026
 
 ## Contexto

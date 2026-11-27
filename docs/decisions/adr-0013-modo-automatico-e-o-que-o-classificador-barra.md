@@ -1,6 +1,7 @@
 # ADR-0013 — Modo automático como padrão, e o que o classificador barra vira pedido de autorização
 
 - **Estado:** aceita
+- **Não vale neste repositório desde a ADR-0029**
 - **Data:** 25/11/2026
 
 ## Contexto

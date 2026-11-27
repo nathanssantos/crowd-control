@@ -1,6 +1,7 @@
 # ADR-0016 — Perfis de tarefa: qual modelo e qual esforço
 
 - **Estado:** aceita
+- **Não vale neste repositório desde a ADR-0029**
 - **Data:** 25/11/2026
 
 ## Contexto

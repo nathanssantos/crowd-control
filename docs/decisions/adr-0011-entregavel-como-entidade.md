@@ -1,6 +1,7 @@
 # ADR-0011 — Entregável é uma entidade, com link em todo lugar que fizer sentido
 
 - **Estado:** aceita
+- **Não vale neste repositório desde a ADR-0029**
 - **Data:** 25/11/2026
 
 ## Contexto

@@ -1,6 +1,7 @@
 # ADR-0026 — A casca Electron: bandeja, serviço à parte e janela trancada
 
 - **Estado:** aceita. Sem assinatura da Apple, por decisão; só macOS por enquanto
+- **Não vale neste repositório desde a ADR-0029**
 - **Data:** 25/11/2026
 
 ## Contexto

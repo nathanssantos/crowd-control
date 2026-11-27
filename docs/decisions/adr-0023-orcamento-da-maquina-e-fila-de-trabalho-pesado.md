@@ -1,6 +1,7 @@
 # ADR-0023 — Orçamento de agentes da máquina e fila de trabalho pesado
 
 - **Estado:** aceita
+- **Não vale neste repositório desde a ADR-0029**
 - **Data:** 25/11/2026
 
 ## Contexto

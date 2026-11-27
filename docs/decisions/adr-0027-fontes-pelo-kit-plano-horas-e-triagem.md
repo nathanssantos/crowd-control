@@ -1,6 +1,7 @@
 # ADR-0027 — Fontes pelo kit de conectores, plano do painel, horas pelo script da skill e triagem só de leitura
 
 - **Estado:** aceita. Substitui, em `docs/seguranca.md`, a frase que deixava lançar horas só como pedido a um agente
+- **Não vale neste repositório desde a ADR-0029**, menos o `connector-kit`
 - **Data:** 25/11/2026
 
 ## Contexto

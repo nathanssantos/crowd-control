@@ -1,6 +1,7 @@
 # ADR-0020 — Mover um card passa pelo provedor da skill, com confirmação
 
 - **Estado:** aceita. Num board ClickUp, falta a skill saber mover para qualquer coluna
+- **Não vale neste repositório desde a ADR-0029**
 - **Data:** 25/11/2026
 
 ## Contexto
