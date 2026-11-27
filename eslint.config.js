@@ -200,7 +200,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['e2e/**/*.ts', 'playwright.config.ts'],
+    files: ['e2e/**/*.ts', 'e2e-vscode/**/*.ts', 'playwright.config.ts'],
     ...typeChecked,
     languageOptions: { ...typeChecked.languageOptions, globals: globals.node },
   },
