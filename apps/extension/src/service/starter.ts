@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync } from 'node:fs';
 import { join } from 'node:path';
+import { quotedForShell } from '../accounts/shell.ts';
 import { HOME_VARIABLE } from './data-folder.ts';
 
 const SERVICE_LOG_FILE = 'service.log';
@@ -47,8 +48,4 @@ export function spawnDetached(request: StartRequest, logFile: string): void {
   } finally {
     closeSync(log);
   }
-}
-
-function quotedForShell(path: string): string {
-  return `'${path.replaceAll("'", `'\\''`)}'`;
 }

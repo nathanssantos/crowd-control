@@ -1,8 +1,14 @@
-import { terminalsOf, type WorkspaceState } from '@crowd-control/core';
+import { accountMoveFor, terminalsOf, type WorkspaceState } from '@crowd-control/core';
 import type { TerminalSession } from '@crowd-control/protocol';
 import { lookUp, sentences, SESSION_STATES, TEXTS, type Warner } from './labels.ts';
 import { PlaceGroups, placeOfProject, placeOfSession } from './places.ts';
+import { accountName } from './usage.ts';
 import { type Clock, clockTime, fullTime, type ViewNode } from './view-node.ts';
+
+type SessionsState = Pick<
+  WorkspaceState,
+  'projects' | 'terminals' | 'accounts' | 'accountOrder' | 'limits' | 'settings'
+>;
 
 const STATE_ICONS: Readonly<Record<TerminalSession['state'], string>> = {
   working: 'sync~spin',
@@ -12,15 +18,11 @@ const STATE_ICONS: Readonly<Record<TerminalSession['state'], string>> = {
   unknown: 'question',
 };
 
-export function sessionsNodes(
-  workspace: Pick<WorkspaceState, 'projects' | 'terminals'>,
-  clock: Clock,
-  log: Warner,
-): ViewNode[] {
+export function sessionsNodes(workspace: SessionsState, clock: Clock, log: Warner): ViewNode[] {
   const groups = new PlaceGroups();
   for (const project of Object.values(workspace.projects)) {
     for (const session of terminalsOf(workspace, project.id)) {
-      groups.add(placeOfProject(project), sessionNode(session, clock, log));
+      groups.add(placeOfProject(project), sessionNode(session, workspace, clock, log));
     }
   }
   const outsideProjects = Object.values(workspace.terminals)
@@ -30,13 +32,29 @@ export function sessionsNodes(
     )
     .sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
   for (const session of outsideProjects) {
-    groups.add(placeOfSession(session, workspace), sessionNode(session, clock, log));
+    groups.add(placeOfSession(session, workspace), sessionNode(session, workspace, clock, log));
   }
   return groups.nodes(TEXTS.sessionsInPlace);
 }
 
-function sessionNode(session: TerminalSession, clock: Clock, log: Warner): ViewNode {
+function moveOf(session: TerminalSession, workspace: SessionsState, now: Date): string[] {
+  const move = accountMoveFor(workspace, session, now);
+  const target = move ? workspace.accounts[move.toAccountId] : undefined;
+  if (!move || !target) return [];
+  const name = accountName(target);
+  return [
+    move.when === 'turn_end' ? `troca para ${name} no fim do turno` : `trocando para ${name}`,
+  ];
+}
+
+function sessionNode(
+  session: TerminalSession,
+  workspace: SessionsState,
+  clock: Clock,
+  log: Warner,
+): ViewNode {
   const state = lookUp(SESSION_STATES, session.state, SESSION_STATES.unknown, log);
+  const move = moveOf(session, workspace, clock.now);
   const title = session.title ?? TEXTS.untitledSession;
   const when = clockTime(session.lastActivityAt, clock);
   const agents = session.agents.length > 0 ? [TEXTS.subagents(session.agents.length)] : [];
@@ -44,10 +62,10 @@ function sessionNode(session: TerminalSession, clock: Clock, log: Warner): ViewN
   return {
     id: `session:${session.id}`,
     label: title,
-    description: [state, when, ...agents].join(' · '),
+    description: [state, when, ...agents, ...move].join(' · '),
     tooltip: [
       title,
-      [state, ...agents].join(' · '),
+      [state, ...agents, ...move].join(' · '),
       ...waiting,
       `${TEXTS.lastActivity}: ${fullTime(session.lastActivityAt, clock)}`,
       `${TEXTS.folder}: ${session.directory}`,
@@ -58,6 +76,7 @@ function sessionNode(session: TerminalSession, clock: Clock, log: Warner): ViewN
       ...waiting,
       `${TEXTS.lastActivity} ${when}`,
       ...agents,
+      ...move,
     ]),
     icon: lookUp(STATE_ICONS, session.state, STATE_ICONS.unknown, log),
     children: [],

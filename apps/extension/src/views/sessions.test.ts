@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { silentLog, STOCK, terminal, waitingFor, workspaceWith } from '../testing/workspaces.ts';
+import { limit, withAccounts } from '../testing/accounts.ts';
 import { sessionsNodes } from './sessions.ts';
 import { clockTime } from './view-node.ts';
 
@@ -108,6 +109,30 @@ describe('Sessões', () => {
     const [folder] = sessionsNodes(workspace, CLOCK, silentLog);
     expect(folder).toMatchObject({ id: 'folder:/tmp/rascunho', label: 'rascunho', icon: 'folder' });
     expect(folder?.children.map((node) => node.label)).toEqual(['Depois', 'Antes']);
+  });
+
+  it('says when a session will change account, at the end of the turn or now', () => {
+    const workspace = withAccounts();
+    workspace.accounts.work = { ...workspace.accounts.work!, allowedProjectIds: null };
+    workspace.limits.work = { five_hour: limit('five_hour', 0.95) };
+    workspace.terminals = {
+      busy: terminal({ id: 'busy', accountId: 'work', state: 'working', title: 'Ocupada' }),
+      calm: terminal({
+        id: 'calm',
+        accountId: 'work',
+        state: 'idle',
+        title: 'Parada',
+        lastActivityAt: '2026-11-27T12:00:00.000Z',
+      }),
+    };
+    const [shop] = sessionsNodes(workspace, CLOCK, silentLog);
+    expect(shop?.children.map((node) => node.description)).toEqual([
+      'Trabalhando · 12:05 · troca para Conta desta máquina no fim do turno',
+      'Pronta · 12:00 · trocando para Conta desta máquina',
+    ]);
+    expect(shop?.children[0]?.accessibleLabel).toContain(
+      'troca para Conta desta máquina no fim do turno.',
+    );
   });
 
   it('is empty without sessions', () => {

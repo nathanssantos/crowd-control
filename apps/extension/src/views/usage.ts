@@ -62,7 +62,7 @@ export interface AccountUsage {
   windows: UsageWindowView[];
 }
 
-function accountName(account: Pick<Account, 'label'>): string {
+export function accountName(account: Pick<Account, 'label'>): string {
   return account.label.trim() === '' ? USAGE_TEXTS.machineAccount : account.label;
 }
 

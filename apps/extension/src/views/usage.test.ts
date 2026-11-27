@@ -1,5 +1,6 @@
-import type { UsageLimit, WorkspaceState } from '@crowd-control/core';
+import type { UsageLimit } from '@crowd-control/core';
 import { describe, expect, it } from 'vitest';
+import { limit, withAccounts } from '../testing/accounts.ts';
 import { workspaceWith } from '../testing/workspaces.ts';
 import {
   accountPickItems,
@@ -10,60 +11,6 @@ import {
 } from './usage.ts';
 
 const CLOCK = { now: new Date('2026-11-27T15:00:00.000Z'), timeZone: 'UTC' };
-const RESET = '2026-11-27T16:00:00.000Z';
-
-function limit(
-  limitType: string,
-  utilization: number | null,
-  extra: Partial<UsageLimit> = {},
-): UsageLimit {
-  return {
-    limitType,
-    status: 'allowed',
-    utilization,
-    resetsAt: RESET,
-    usingOverage: false,
-    observedAt: '2026-11-27T14:59:00.000Z',
-    label: null,
-    ...extra,
-  };
-}
-
-function withAccounts(): WorkspaceState {
-  const workspace = workspaceWith({});
-  return {
-    ...workspace,
-    accounts: {
-      default: { ...workspace.accounts.default!, label: '' },
-      work: {
-        id: 'work',
-        label: 'Trabalho',
-        configDirectory: '/accounts/work',
-        enabled: true,
-        allowedProjectIds: ['p-stock'],
-        identity: null,
-      },
-      off: {
-        id: 'off',
-        label: 'Reserva',
-        configDirectory: '/accounts/off',
-        enabled: false,
-        allowedProjectIds: null,
-        identity: null,
-      },
-    },
-    accountOrder: ['work', 'default', 'off'],
-    limits: {
-      default: {
-        five_hour: limit('five_hour', 0.42),
-        seven_day: limit('seven_day', 0.18),
-        'model:Opus': limit('model:Opus', 0.64, { label: 'Opus' }),
-      },
-      work: { five_hour: limit('five_hour', 0.07) },
-    },
-  };
-}
-
 describe('consumption in the status bar', () => {
   it('shows the account in use for the project of the window, with its 5 h and week levels', () => {
     const bar = usageBarOf(withAccounts(), CLOCK, 'p-shop');
