@@ -1,22 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import {
-  createRequestBodySchema,
-  MAX_ATTACHMENTS_PER_REQUEST,
-  setEngineBodySchema,
-} from './api.ts';
-import { isEventType, parseEnvelope, sessionStream } from './events.ts';
-import {
-  attentionResolutionSchema,
-  DEFAULT_WORKSPACE_SETTINGS,
-  workspaceSettingsSchema,
-} from './model.ts';
+import { settingsBodySchema } from './api.ts';
+import { isEventType, parseEnvelope, WORKSPACE_STREAM } from './events.ts';
+import { workspaceSettingsSchema } from './model.ts';
+import { closeTerminalBodySchema } from './terminal.ts';
 
 const envelope = {
   id: 7,
   at: '2026-11-25T12:00:00.000Z',
-  stream: sessionStream('s1'),
-  type: 'session.state_changed',
-  payload: { sessionId: 's1', state: 'waiting' },
+  stream: WORKSPACE_STREAM,
+  type: 'waiting.restored',
+  payload: { key: 'p1:code:review_requested:shop#12' },
 };
 
 describe('event envelope', () => {
@@ -25,83 +18,78 @@ describe('event envelope', () => {
   });
 
   it('an event of a type this version does not know is rejected', () => {
-    expect(() => parseEnvelope({ ...envelope, type: 'future.event' })).toThrow(
+    expect(() => parseEnvelope({ ...envelope, type: 'request.created' })).toThrow(
       /unknown event type/,
     );
   });
 
   it('a payload that breaks the contract of its type is rejected', () => {
-    expect(() =>
-      parseEnvelope({ ...envelope, payload: { sessionId: 's1', state: 'napping' } }),
-    ).toThrow();
+    expect(() => parseEnvelope({ ...envelope, payload: { key: 7 } })).toThrow();
   });
 
   it('a name inherited from every object is not an event type', () => {
     expect(isEventType('toString')).toBe(false);
   });
-});
 
-describe('request body', () => {
-  it('a request without destination goes to the project agent after the current step', () => {
-    const body = createRequestBodySchema.parse({ projectId: 'p1', text: 'Finish this' });
-    expect(body).toMatchObject({ target: { kind: 'main' }, priority: 'next', attachments: [] });
-  });
-
-  it('a request with more attachments than the limit is rejected', () => {
-    const attachment = { name: 'a.png', mediaType: 'image/png', dataBase64: 'AAAA' };
-    const attachments = Array.from({ length: MAX_ATTACHMENTS_PER_REQUEST + 1 }, () => attachment);
-    expect(() =>
-      createRequestBodySchema.parse({ projectId: 'p1', text: '', attachments }),
-    ).toThrow();
-  });
-});
-
-describe('answer to an attention item', () => {
-  it('an approval is for this time only unless the person says otherwise', () => {
-    expect(attentionResolutionSchema.parse({ decision: 'allow' })).toEqual({
-      decision: 'allow',
-      remember: false,
-      answers: {},
-    });
-  });
-
-  it('a denial needs no reason', () => {
-    expect(attentionResolutionSchema.parse({ decision: 'deny' })).toEqual({
-      decision: 'deny',
-      message: '',
-    });
-  });
-
-  it('an answer that is neither approval nor denial is rejected', () => {
-    expect(() => attentionResolutionSchema.parse({ decision: 'maybe' })).toThrow();
+  it('a loop finished recorded on a session before still reads, without the session', () => {
+    const loop = {
+      projectId: 'p1',
+      scope: 'epic-9',
+      title: 'Epic 9',
+      reportUrl: null,
+      counts: { done: 3, open: 0, inProgress: 0, blocked: 0, dropped: 1 },
+      startedAt: null,
+      endedAt: '2026-11-25T11:00:00.000Z',
+    };
+    expect(
+      parseEnvelope({
+        ...envelope,
+        stream: 'session:s1',
+        type: 'loop.finished',
+        payload: { sessionId: 's1', loop },
+      }).payload,
+    ).toEqual({ loop });
   });
 });
 
-describe('engine profiles', () => {
-  it('out of the box a complex task runs on opus at high and a simple one on opus at medium', () => {
-    expect(DEFAULT_WORKSPACE_SETTINGS.profiles).toEqual({
-      complex: { model: 'opus', effort: 'high' },
-      simple: { model: 'opus', effort: 'medium' },
-    });
-    expect(DEFAULT_WORKSPACE_SETTINGS.defaultProfile).toBe('complex');
+describe('settings', () => {
+  it('settings recorded by an older version keep only what still has a reader', () => {
+    expect(
+      workspaceSettingsSchema.parse({
+        defaultPermissionMode: 'auto',
+        alertsEnabled: false,
+        profiles: { complex: { model: 'opus', effort: 'high' } },
+        interfaceMode: 'guided',
+        maxAgentsAtOnce: 3,
+        sourceWatchMinutes: 5,
+      }),
+    ).toEqual({ alertsEnabled: false, sourceWatchMinutes: 5 });
   });
 
-  it('settings recorded before the profiles existed are read with the default profiles', () => {
-    const settings = workspaceSettingsSchema.parse({
-      defaultPermissionMode: 'auto',
-      alertsEnabled: true,
+  it('the general settings cannot choose the program of the skills nor the folder of the projects', () => {
+    expect(
+      settingsBodySchema.parse({
+        alertsEnabled: true,
+        skillsPython: '/bin/sh',
+        projectsFolder: '/',
+      }),
+    ).toEqual({ alertsEnabled: true });
+  });
+});
+
+describe('how a terminal ended', () => {
+  it('a command that exited says its code, a terminal the person closed says nothing more', () => {
+    expect(closeTerminalBodySchema.parse({ end: 'exited', exitCode: 1 })).toEqual({
+      end: 'exited',
+      exitCode: 1,
     });
-    expect(settings.profiles).toEqual(DEFAULT_WORKSPACE_SETTINGS.profiles);
-    expect(settings.defaultProfile).toBe('complex');
+    expect(closeTerminalBodySchema.parse({ end: 'panel_closed' })).toEqual({
+      end: 'panel_closed',
+    });
   });
 
-  it('the engine of a session is set by a profile name or by an explicit model and effort', () => {
-    expect(setEngineBodySchema.parse({ profile: 'simple' })).toEqual({ profile: 'simple' });
-    expect(setEngineBodySchema.parse({ model: 'haiku', effort: 'low' })).toEqual({
-      model: 'haiku',
-      effort: 'low',
-    });
-    expect(() => setEngineBodySchema.parse({ profile: 'huge' })).toThrow();
-    expect(() => setEngineBodySchema.parse({ model: 'opus', effort: 'ultra' })).toThrow();
+  it('only the program that ran it can say how it ended, never the service', () => {
+    expect(() => closeTerminalBodySchema.parse({ end: 'service_stopped' })).toThrow();
+    expect(() => closeTerminalBodySchema.parse({ end: 'never_fetched' })).toThrow();
   });
 });

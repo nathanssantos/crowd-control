@@ -3,7 +3,6 @@ import {
   type EventEnvelope,
   type EventType,
   parseEnvelope,
-  sessionStream,
   TERMINALS_STREAM,
   WORKSPACE_STREAM,
 } from '@crowd-control/protocol';
@@ -15,7 +14,6 @@ export interface EventStore {
   append(event: DomainEvent): EventEnvelope;
   readAfter(eventId: number): EventEnvelope[];
   readStream(stream: string, afterEventId: number): EventEnvelope[];
-  readTypesSince(types: EventType[], since: string): EventEnvelope[];
   lastEventId(): number;
   subscribe(listener: EventListener): () => void;
 }
@@ -28,11 +26,10 @@ interface EventRow {
   payload: string;
 }
 
+const TERMINAL_AUDIT: ReadonlySet<EventType> = new Set(['terminal.opened', 'terminal.closed']);
+
 function streamOf(event: DomainEvent): string {
-  if (event.type === 'attention.raised') return sessionStream(event.payload.item.sessionId);
-  if (event.type === 'request.created') return sessionStream(event.payload.request.sessionId);
-  if ('terminalId' in event.payload) return TERMINALS_STREAM;
-  return 'sessionId' in event.payload ? sessionStream(event.payload.sessionId) : WORKSPACE_STREAM;
+  return TERMINAL_AUDIT.has(event.type) ? TERMINALS_STREAM : WORKSPACE_STREAM;
 }
 
 export function createEventStore(database: Database, now: () => Date): EventStore {
@@ -54,9 +51,6 @@ export function createEventStore(database: Database, now: () => Date): EventStor
   );
   const selectStream = database.prepare<[string, number], EventRow>(
     'SELECT id, at, stream, type, payload FROM events WHERE stream = ? AND id > ? ORDER BY id',
-  );
-  const selectTypesSince = database.prepare<[string, string], EventRow>(
-    'SELECT id, at, stream, type, payload FROM events WHERE at >= ? AND type IN (SELECT value FROM json_each(?)) ORDER BY id',
   );
   const selectLast = database.prepare<[], { id: number | null }>(
     'SELECT MAX(id) AS id FROM events',
@@ -87,9 +81,6 @@ export function createEventStore(database: Database, now: () => Date): EventStor
     },
     readStream(stream, afterEventId) {
       return toEnvelopes(selectStream.all(stream, afterEventId));
-    },
-    readTypesSince(types, since) {
-      return toEnvelopes(selectTypesSince.all(since, JSON.stringify(types)));
     },
     lastEventId() {
       return selectLast.get()?.id ?? 0;

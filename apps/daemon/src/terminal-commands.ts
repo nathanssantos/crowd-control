@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import type { WorkspaceState } from '@crowd-control/core';
 import type { TerminalPurpose } from '@crowd-control/protocol';
 import type { AccountFolders } from './account-folders.ts';
-import { NotFound, Refused } from './session-manager.ts';
+import { NotFound, Refused } from './errors.ts';
 import type { SetupCheck } from './setup-check.ts';
 import type { TerminalCommand } from './terminals.ts';
 
@@ -27,13 +27,11 @@ export function terminalCommands(
       const { configDirectory } = account;
       mkdirSync(options.loginDirectory, { recursive: true, mode: OWNER_ONLY });
       return {
-        shown:
+        command:
           configDirectory === null
             ? LOGIN_PROGRAM
             : options.accountFolders.loginCommand(configDirectory),
-        run: LOGIN_PROGRAM,
         directory: options.loginDirectory,
-        environment: loginEnvironment(configDirectory),
       };
     }
     const directory = options.projectPath(purpose.projectId);
@@ -41,10 +39,6 @@ export function terminalCommands(
     if (command === null) {
       throw new Refused(`The setup skill offers no command for "${purpose.item}".`);
     }
-    return { shown: command, run: command, directory, environment: {} };
+    return { command, directory };
   };
-}
-
-function loginEnvironment(configDirectory: string | null): Record<string, string> {
-  return configDirectory === null ? {} : { CLAUDE_CONFIG_DIR: configDirectory };
 }

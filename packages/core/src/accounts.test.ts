@@ -1,40 +1,7 @@
 import { type Account, DEFAULT_ACCOUNT, DEFAULT_SESSION_THRESHOLD } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import { accountInUse, availabilityOf, pickAccount, pickAccountFor } from './accounts.ts';
-import {
-  emptyWorkspace,
-  type SessionSummary,
-  type UsageLimit,
-  type WorkspaceState,
-} from './workspace.ts';
-
-function sessionOn(accountId: string): SessionSummary {
-  return {
-    id: 's1',
-    projectId: 'p1',
-    title: 'Shop',
-    main: true,
-    state: 'idle',
-    startedAt: '2026-11-25T14:00:00.000Z',
-    lastActivityAt: '2026-11-25T14:30:00.000Z',
-    claudeSessionId: null,
-    model: null,
-    effort: null,
-    permissionMode: null,
-    authentication: null,
-    costUsd: 0,
-    preview: '',
-    runningAgentIds: [],
-    runningBackgroundIds: [],
-    rateLimit: null,
-    accountId,
-    forkOnResume: false,
-    profile: null,
-    chosenModel: null,
-    chosenEffort: null,
-    estimate: null,
-  };
-}
+import { emptyWorkspace, type UsageLimit, type WorkspaceState } from './workspace.ts';
 
 const NOW = new Date('2026-11-25T15:00:00.000Z');
 const IN_ONE_HOUR = '2026-11-25T16:00:00.000Z';
@@ -258,7 +225,7 @@ describe('the account in use right now', () => {
     };
   }
 
-  it('with nothing working, it is the account the next request would take', () => {
+  it('is the first account of the order that has room', () => {
     expect(accountInUse(workspaceWithBoth(), NOW)?.id).toBe('default');
     const reached = {
       ...workspaceWithBoth(),
@@ -267,17 +234,27 @@ describe('the account in use right now', () => {
     expect(accountInUse(reached, NOW)?.id).toBe('personal');
   });
 
-  it('with a session working, it is the account that session runs on', () => {
-    const base = workspaceWithBoth();
-    const state: WorkspaceState = {
-      ...base,
-      sessions: {
-        s1: {
-          ...sessionOn('personal'),
-          state: 'working',
-        },
-      },
+  it('the threshold of the settings decides when the session window counts as near its end', () => {
+    const near = {
+      ...workspaceWithBoth(),
+      limits: { default: { five_hour: limit('five_hour', { utilization: 0.8 }) } },
     };
-    expect(accountInUse(state, NOW)?.id).toBe('personal');
+    expect(accountInUse(near, NOW)?.id).toBe('default');
+    const stricter = {
+      ...near,
+      settings: { ...near.settings, accountSwitching: { automatic: true, sessionThreshold: 0.75 } },
+    };
+    expect(accountInUse(stricter, NOW)?.id).toBe('personal');
+  });
+
+  it('with every account turned off there is no account in use', () => {
+    const state = workspaceWithBoth();
+    const off = {
+      ...state,
+      accounts: Object.fromEntries(
+        Object.entries(state.accounts).map(([id, account]) => [id, { ...account, enabled: false }]),
+      ),
+    };
+    expect(accountInUse(off, NOW)).toBeNull();
   });
 });

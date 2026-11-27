@@ -1,27 +1,23 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { claudeCodeRuntime } from '@crowd-control/agent-runtime';
-import { createScriptedRuntime } from '@crowd-control/agent-runtime-scripted';
+import type { AccountProbe } from '@crowd-control/account-probe';
 import Database from 'better-sqlite3';
 import { createAccountFolders } from './account-folders.ts';
 import { createSystemAlerter, silentAlerter } from './alerter.ts';
-import { createAttachmentStore } from './attachments.ts';
 import { configFromEnvironment, LOOPBACK_HOST } from './config.ts';
 import { createEventStore } from './event-store.ts';
-import { createFleetServices } from './fleet/fleet-services.ts';
 import { buildServer } from './http.ts';
-import { createLiveBroadcast } from './live-broadcast.ts';
-import { createLoopFinishWatcher } from './loop-finish-watcher.ts';
 import { createLoopReader, loopReaderOptions } from './loops.ts';
+import { createObservationServices } from './observation/observation-services.ts';
 import { createPendingWatcher } from './pending-watcher.ts';
+import { createScriptedProbe } from './scripted-probe.ts';
 import { createAccessPolicy, loadOrCreateToken } from './security.ts';
 import { announceService, withdrawService } from './service-file.ts';
-import { SessionManager } from './session-manager.ts';
 import { createSetupCheck, setupCheckOptions } from './setup-check.ts';
 import { createSetupServices } from './setup-services.ts';
 import { pythonRunner } from './skill-files.ts';
-import { spawnNodePty } from './pty.ts';
 import { createWorkReader, workReaderOptions } from './work.ts';
+import { WorkspaceManager } from './workspace-manager.ts';
 
 const ACCOUNT_REFRESH_MS = 1000 * 60 * 5; // 5 min
 
@@ -32,25 +28,23 @@ database.pragma('journal_mode = WAL');
 
 const now = () => new Date();
 const store = createEventStore(database, now);
-const attachments = createAttachmentStore(database, join(config.dataDirectory, 'attachments'));
-const live = createLiveBroadcast();
-const runtime = config.engine === 'scripted' ? createScriptedRuntime() : claudeCodeRuntime;
+const probe: AccountProbe =
+  config.engine === 'scripted'
+    ? createScriptedProbe(now)
+    : (await import('@crowd-control/account-probe')).createClaudeCodeProbe();
 const accountFolders = createAccountFolders({
   root: join(config.dataDirectory, 'claude-accounts'),
   primaryConfigDirectory: config.claudeConfigDirectory,
 });
-const manager = new SessionManager({
+const manager = new WorkspaceManager({
   store,
-  runtime,
+  probe,
   alerter: config.systemAlerts ? createSystemAlerter() : silentAlerter,
   accountFolders,
-  publishLive: live.publish,
-  readAttachment: attachments.stored,
-  flushLive: live.flush,
   newId: randomUUID,
   now,
 });
-const fleet = createFleetServices({ config, manager, runtime, now });
+const observation = createObservationServices({ config, manager, now });
 const access = createAccessPolicy(token, config.port, config.developmentOrigins);
 const runPython = pythonRunner(() => manager.snapshot().settings.skillsPython ?? config.python);
 const loops = createLoopReader({ ...loopReaderOptions(config), run: runPython });
@@ -63,41 +57,24 @@ const setupServices = createSetupServices({
   setup,
   accountFolders,
   runPython,
-  spawnPty: spawnNodePty,
   parentEnvironment: process.env,
   newId: randomUUID,
   now,
 });
 const pendings = createPendingWatcher({ manager, work, loops, now });
-const loopFinishes = createLoopFinishWatcher({
-  loops,
-  now,
-  projectOfSession: (sessionId) => manager.projectOfSession(sessionId),
-  recorded: (projectId, scope, endedAt) => manager.loopFinishRecorded(projectId, scope, endedAt),
-  record: (sessionId, loop) => {
-    manager.recordLoopFinished(sessionId, loop);
-  },
-});
-store.subscribe((event) => {
-  loopFinishes.observe(event);
-});
 const server = await buildServer({
   config,
   access,
   store,
   manager,
-  attachments,
-  live,
   loops,
-  work,
   setup,
   setupServices,
   pendings,
-  fleet,
-  planning: { runtime },
+  observation,
 });
-fleet.hooks.refreshDelivery();
-const stopWatchingTerminals = fleet.terminals.start();
+observation.hooks.refreshDelivery();
+const stopWatchingTerminals = observation.terminals.start();
 const stopWatching = config.watchesSources ? pendings.start() : () => undefined;
 const usageTimer = setInterval(() => void manager.refreshAccounts(), ACCOUNT_REFRESH_MS);
 usageTimer.unref();
@@ -122,7 +99,6 @@ async function stop(): Promise<void> {
   clearInterval(usageTimer);
   withdrawService(config.dataDirectory, process.pid);
   setupServices.terminals.closeAll();
-  manager.shutdown();
   await server.close();
   database.close();
 }

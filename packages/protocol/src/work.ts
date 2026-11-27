@@ -84,6 +84,7 @@ export const pendingKindSchema = z.enum([
   'card_rejected',
   'card_to_move',
   'loop_paused',
+  'loop_finished',
   'source_failed',
 ]);
 export type PendingKind = z.infer<typeof pendingKindSchema>;
