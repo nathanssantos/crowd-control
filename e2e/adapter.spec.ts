@@ -2,7 +2,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { E2E_ORIGIN, E2E_PROJECTS } from '../playwright.config.ts';
-import { signIn } from './support.ts';
+import { openProjectScreen, signIn } from './support.ts';
 
 const WORKSHOP = join(E2E_PROJECTS, 'oficina');
 const ADAPTER = join(WORKSHOP, '.claude', 'projeto.json');
@@ -29,10 +29,8 @@ test('a new project gets its adapter from the schema, and the file is shown befo
   });
   expect(registered.ok()).toBe(true);
   registeredId = ((await registered.json()) as { project: { id: string } }).project.id;
-  await page.reload();
 
-  await page.getByRole('button', { name: 'Opções de Oficina' }).click();
-  await page.getByRole('menuitem', { name: 'Configuração' }).click();
+  await openProjectScreen(page, 'Configuração do projeto', 'Oficina');
   const section = page.getByRole('region', { name: 'Adaptador do time' });
   await expect(section).toContainText('ainda não tem o .claude/projeto.json');
   await section.getByRole('link', { name: 'Criar o adaptador' }).click();

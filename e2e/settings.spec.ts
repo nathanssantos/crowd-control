@@ -1,40 +1,54 @@
 import { expect, test } from '@playwright/test';
-import { sendRequest, signInWithProject } from './support.ts';
+import { signIn } from './support.ts';
 
-test('the bell turns the alerts off and the choice survives a reload', async ({ page }) => {
-  await signInWithProject(page);
-  const bell = page.getByRole('button', { name: 'Avisos sonoros e notificações' });
-  await expect(bell).toHaveAttribute('aria-pressed', 'true');
-
-  await bell.click();
-  await expect(bell).toHaveAttribute('aria-pressed', 'false');
+test('the alerts are turned off on their own screen, tested, and the choice survives a reload', async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.getByRole('link', { name: 'Configurações' }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+  const alerts = page.getByRole('checkbox', { name: 'Avisar quando um agente espera você' });
+  await expect(alerts).toBeChecked();
+  await alerts.click();
+  await expect(alerts).not.toBeChecked();
   await page.reload();
-  await expect(bell).toHaveAttribute('aria-pressed', 'false');
+  await expect(alerts).not.toBeChecked();
+  await alerts.click();
+  await expect(alerts).toBeChecked();
 
-  await bell.click();
-  await expect(bell).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Testar aviso' }).click();
+  await expect(page.getByText('Aviso enviado.')).toBeVisible();
 });
 
-test('with the automatic mode as the default, a new session starts in it', async ({ page }) => {
-  await signInWithProject(page);
-  await page.getByRole('button', { name: 'Configurações' }).click();
-  await page.getByRole('combobox', { name: 'Modo padrão dos agentes' }).click();
-  await page.getByRole('option', { name: /Automático/ }).click();
-  await page.keyboard.press('Escape');
+test('the watch of the sources and the switch of accounts are saved from the screen', async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto('/settings');
+  const watch = page.getByRole('combobox', { name: 'Conferir as fontes sozinho' });
+  await watch.click();
+  await page.getByRole('option', { name: 'a cada hora' }).click();
+  await expect(watch).toContainText('a cada hora');
 
-  await sendRequest(page, 'Pedido no automático', { parallel: true });
-  await expect(page.getByRole('combobox', { name: 'Modo de permissão' })).toContainText(
-    'Automático',
-  );
+  const automatic = page.getByRole('switch', { name: 'Trocar de conta sozinho' });
+  const threshold = page.getByRole('combobox', { name: 'Trocar quando a sessão de 5 h passar de' });
+  await expect(automatic).toBeChecked();
+  await threshold.click();
+  await page.getByRole('option', { name: '80%' }).click();
+  await expect(threshold).toContainText('80%');
+  await automatic.click();
+  await expect(threshold).toBeDisabled();
 
-  await page.getByRole('button', { name: 'Configurações' }).click();
-  await page.getByRole('combobox', { name: 'Modo padrão dos agentes' }).click();
-  await page.getByRole('option', { name: /Perguntar antes de agir/ }).click();
-});
+  await page.reload();
+  await expect(watch).toContainText('a cada hora');
+  await expect(automatic).not.toBeChecked();
+  await expect(threshold).toContainText('80%');
 
-test('the tab title counts what waits for the person', async ({ page }) => {
-  await signInWithProject(page);
-  await sendRequest(page, 'Pedido com pendência', { parallel: true });
-  await expect(page.getByRole('button', { name: 'Permitir', exact: true })).toBeVisible();
-  await expect(page).toHaveTitle(/^\(\d+\) /);
+  await automatic.click();
+  await expect(threshold).toBeEnabled();
+  await threshold.click();
+  await page.getByRole('option', { name: '90%' }).click();
+  await watch.click();
+  await page.getByRole('option', { name: 'a cada 10 min' }).click();
+  await expect(watch).toContainText('a cada 10 min');
 });

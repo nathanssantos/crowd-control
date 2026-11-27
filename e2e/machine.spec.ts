@@ -1,14 +1,35 @@
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { E2E_ORIGIN, E2E_PROJECTS } from '../playwright.config.ts';
-import { signInWithProject } from './support.ts';
+import { removeFakeAnswers, openInsideAnEditor, signInWithProject } from './support.ts';
 
 const ACCOUNT = 'Escritório';
+const SCRIPTED_LOGIN_FILE = 'scripted-login';
+
+interface AddedAccount {
+  id: string;
+  configDirectory: string;
+}
+
+async function addAccount(page: Page, label: string): Promise<AddedAccount> {
+  const added = await page.request.post('/api/accounts', {
+    data: { label },
+    headers: { origin: E2E_ORIGIN },
+  });
+  return ((await added.json()) as { account: AddedAccount }).account;
+}
+
+async function removeAccount(page: Page, account: AddedAccount): Promise<void> {
+  const removed = await page.request.delete(`/api/accounts/${account.id}`, {
+    headers: { origin: E2E_ORIGIN },
+  });
+  expect(removed.status()).toBe(204);
+}
 
 async function openMachine(page: Page): Promise<void> {
   await signInWithProject(page);
-  await page.getByRole('button', { name: 'Configurações' }).click();
-  await page.getByRole('link', { name: 'Configuração da máquina' }).click();
+  await page.getByRole('link', { name: 'Configuração desta máquina' }).click();
   await expect(
     page.getByRole('heading', { level: 1, name: 'Configuração desta máquina' }),
   ).toBeVisible();
@@ -64,28 +85,58 @@ test('the projects folder is where the panel starts looking', async ({ page }) =
   expect(back.ok()).toBe(true);
 });
 
-test('an account is signed in from the terminal of the panel, with a click', async ({ page }) => {
+test('in a browser of its own, signing in shows the command, and Conferir reads who is in', async ({
+  page,
+}) => {
   await signInWithProject(page);
-  const added = await page.request.post('/api/accounts', {
-    data: { label: ACCOUNT },
-    headers: { origin: E2E_ORIGIN },
-  });
-  const { account } = (await added.json()) as { account: { id: string; configDirectory: string } };
+  const account = await addAccount(page, ACCOUNT);
+  try {
+    await openMachine(page);
+    await openStep(page, 'Claude Code');
+    await page.getByRole('button', { name: `Entrar na conta ${ACCOUNT} no terminal` }).click();
+    const yours = page.getByRole('region', { name: 'Rode o comando num terminal' });
+    await expect(yours.locator('pre')).toContainText(`CLAUDE_CONFIG_DIR=`);
+    await expect(yours.locator('pre')).toContainText('claude');
 
-  await openMachine(page);
-  await openStep(page, 'Claude Code');
-  await page.getByRole('button', { name: `Entrar na conta ${ACCOUNT} no terminal` }).click();
-  await expect(page.getByText('fake claude in').first()).toBeVisible();
-  await expect(page.getByText('Terminou sem erro')).toBeVisible();
+    writeFileSync(join(account.configDirectory, SCRIPTED_LOGIN_FILE), '');
+    await yours.getByRole('button', { name: 'Conferir' }).click();
+    await expect(
+      page.getByRole('list', { name: 'Contas' }).getByRole('listitem').filter({ hasText: ACCOUNT }),
+    ).toContainText('p•••@home.test');
+    await expect(
+      page.getByRole('button', { name: `Entrar na conta ${ACCOUNT} no terminal` }),
+    ).toBeHidden();
+  } finally {
+    await removeAccount(page, account);
+  }
+});
 
-  await page.getByRole('tab', { name: 'Passos' }).click();
-  await expect(
-    page.getByRole('list', { name: 'Contas' }).getByRole('listitem').filter({ hasText: ACCOUNT }),
-  ).toContainText('p•••@home.test');
-  await expect(page.getByRole('button', { name: `Entrar na conta ${ACCOUNT}` })).toBeHidden();
-
-  const removed = await page.request.delete(`/api/accounts/${account.id}`, {
-    headers: { origin: E2E_ORIGIN },
-  });
-  expect(removed.status()).toBe(204);
+test('inside the editor, signing in posts only the id of the opening to the window around it', async ({
+  page,
+}) => {
+  await signInWithProject(page);
+  const account = await addAccount(page, ACCOUNT);
+  const editor = await openInsideAnEditor(page, '/setup');
+  try {
+    const head = editor.screen
+      .getByRole('region', { name: 'Claude Code', exact: true })
+      .getByRole('button', { name: /^Claude Code/ });
+    await expect(head).not.toContainText('Não conferido');
+    if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click();
+    await editor.screen
+      .getByRole('button', { name: `Entrar na conta ${ACCOUNT} no terminal` })
+      .click();
+    const sent = editor.screen.getByRole('region', { name: 'Terminal aberto no VS Code' });
+    await expect(sent).toBeVisible();
+    await expect(sent).not.toContainText('CLAUDE_CONFIG_DIR');
+    const messages = await editor.messages();
+    expect(messages).toEqual([
+      { type: 'crowd-control:open-terminal', terminalId: expect.any(String) },
+    ]);
+    expect(JSON.stringify(messages)).not.toContain('CLAUDE_CONFIG_DIR');
+    await expect(sent.getByRole('button', { name: 'Conferir' })).toBeEnabled();
+  } finally {
+    await removeFakeAnswers(page);
+    await removeAccount(page, account);
+  }
 });
