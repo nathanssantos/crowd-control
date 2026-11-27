@@ -1,0 +1,126 @@
+import { describe, expect, it } from 'vitest';
+import { silentLog, STOCK, terminal, waitingFor, workspaceWith } from '../testing/workspaces.ts';
+import { sessionsNodes } from './sessions.ts';
+import { clockTime } from './view-node.ts';
+
+const CLOCK = { now: new Date('2026-11-27T15:00:00.000Z'), timeZone: 'UTC' };
+
+describe('Sessões', () => {
+  it('groups every terminal session by project, the latest activity first', () => {
+    const workspace = workspaceWith({
+      terminals: [
+        terminal({
+          id: 'old',
+          title: 'Antiga',
+          state: 'idle',
+          lastActivityAt: '2026-11-27T10:00:00.000Z',
+        }),
+        terminal({
+          id: 'new',
+          title: 'Nova',
+          state: 'working',
+          lastActivityAt: '2026-11-27T14:30:00.000Z',
+        }),
+        terminal({ id: 'stock', projectId: STOCK.id, directory: STOCK.path, state: 'failed' }),
+      ],
+    });
+    const nodes = sessionsNodes(workspace, CLOCK, silentLog);
+    expect(nodes.map((node) => [node.label, node.description])).toEqual([
+      ['Estoque', '1 sessão'],
+      ['Loja', '2 sessões'],
+    ]);
+    expect(nodes[0]?.accessibleLabel).toBe('Estoque. 1 sessão.');
+    expect(nodes[1]?.children.map((node) => [node.label, node.description, node.icon])).toEqual([
+      ['Nova', 'Trabalhando · 14:30', 'sync~spin'],
+      ['Antiga', 'Pronta · 10:00', 'check'],
+    ]);
+    expect(nodes[0]?.children[0]?.icon).toBe('error');
+  });
+
+  it('describes a waiting session with what it waits for, its agents and where it runs', () => {
+    const workspace = workspaceWith({
+      terminals: [
+        terminal({
+          title: null,
+          state: 'waiting',
+          waiting: waitingFor(),
+          agents: [
+            { id: 'a1', agentType: 'reviewer' },
+            { id: 'a2', agentType: null },
+          ],
+          lastActivityAt: '2026-11-26T09:15:00.000Z',
+        }),
+      ],
+    });
+    const [session] = sessionsNodes(workspace, CLOCK, silentLog)[0]?.children ?? [];
+    expect(session).toMatchObject({
+      id: 'session:t1',
+      label: 'Sessão sem título',
+      description: 'Espera você · 26/11 09:15 · 2 subagentes',
+      icon: 'bell-dot',
+      accessibleLabel:
+        'Sessão sem título. Espera você. Para cima ou para baixo? Última atividade 26/11 09:15. 2 subagentes.',
+    });
+    expect(session?.tooltip).toBe(
+      'Sessão sem título\nEspera você · 2 subagentes\nPara cima ou para baixo?\nÚltima atividade: 26/11/2026, 09:15:00\nPasta: /work/loja',
+    );
+  });
+
+  it('says one subagent in the singular and marks a session without news', () => {
+    const workspace = workspaceWith({
+      terminals: [terminal({ state: 'unknown', agents: [{ id: 'a1', agentType: null }] })],
+    });
+    const [session] = sessionsNodes(workspace, CLOCK, silentLog)[0]?.children ?? [];
+    expect(session?.description).toBe('Sem notícia · 12:05 · 1 subagente');
+    expect(session?.icon).toBe('question');
+  });
+
+  it('warns and shows "Sem notícia" for a state it does not know', () => {
+    const warnings: string[] = [];
+    const workspace = workspaceWith({ terminals: [terminal({ state: 'paused' as 'idle' })] });
+    const [session] =
+      sessionsNodes(workspace, CLOCK, { warn: (message) => warnings.push(message) })[0]?.children ??
+      [];
+    expect(session?.description).toBe('Sem notícia · 12:05');
+    expect(session?.icon).toBe('question');
+    expect(warnings).toHaveLength(2);
+  });
+
+  it('puts sessions outside the projects under their folder, the latest first', () => {
+    const workspace = workspaceWith({
+      terminals: [
+        terminal({
+          id: 'a',
+          projectId: 'none',
+          directory: '/tmp/rascunho',
+          title: 'Antes',
+          lastActivityAt: '2026-11-27T10:00:00.000Z',
+        }),
+        terminal({
+          id: 'b',
+          projectId: 'none',
+          directory: '/tmp/rascunho',
+          title: 'Depois',
+          lastActivityAt: '2026-11-27T11:00:00.000Z',
+        }),
+      ],
+    });
+    const [folder] = sessionsNodes(workspace, CLOCK, silentLog);
+    expect(folder).toMatchObject({ id: 'folder:/tmp/rascunho', label: 'rascunho', icon: 'folder' });
+    expect(folder?.children.map((node) => node.label)).toEqual(['Depois', 'Antes']);
+  });
+
+  it('is empty without sessions', () => {
+    expect(sessionsNodes(workspaceWith({}), CLOCK, silentLog)).toEqual([]);
+  });
+});
+
+describe('the time shown next to an activity', () => {
+  it('is the clock time on the same day, and the day too on another day', () => {
+    expect(clockTime('2026-11-27T08:04:00.000Z', CLOCK)).toBe('08:04');
+    expect(clockTime('2026-11-26T23:59:00.000Z', CLOCK)).toBe('26/11 23:59');
+    expect(clockTime('2026-11-27T08:04:00.000Z', { ...CLOCK, timeZone: 'America/Sao_Paulo' })).toBe(
+      '05:04',
+    );
+  });
+});

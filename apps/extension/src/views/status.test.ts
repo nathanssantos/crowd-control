@@ -1,0 +1,247 @@
+import { PROTOCOL_VERSION } from '@crowd-control/protocol';
+import { describe, expect, it } from 'vitest';
+import type { FoundService } from '../service/locate.ts';
+import type { ConnectionState, Problem } from '../service/supervisor.ts';
+import { pending, silentLog, terminal, waitingFor, workspaceWith } from '../testing/workspaces.ts';
+import { sentences } from './labels.ts';
+import { problemText, screenOf, serviceReport, statusBarOf } from './status.ts';
+
+const CLOCK = { now: new Date('2026-11-27T15:00:00.000Z'), timeZone: 'UTC' };
+const FOLDER = '/data/cc';
+const RETRY_AT = new Date('2026-11-27T15:00:08.000Z');
+const SERVICE: FoundService = {
+  folder: FOLDER,
+  record: { pid: 321, port: 4341, startedAt: '2026-11-27T14:00:00.000Z' },
+  address: { port: 4341, token: 'secret-token' },
+  info: { protocolVersion: PROTOCOL_VERSION, lastEventId: 9 },
+};
+const CONNECTED: ConnectionState = { kind: 'connected', service: SERVICE };
+
+describe('the status bar item', () => {
+  it('says how many things wait once connected', () => {
+    expect(statusBarOf(CONNECTED, 0, CLOCK)).toEqual({
+      text: '$(pass) Crowd Control',
+      tooltip: 'Nada espera por você.',
+      accessibleLabel: 'Crowd Control: Nada espera por você.',
+      alarming: false,
+    });
+    expect(statusBarOf(CONNECTED, 1, CLOCK).accessibleLabel).toBe(
+      'Crowd Control: 1 coisa espera por você.',
+    );
+    expect(statusBarOf(CONNECTED, 3, CLOCK)).toEqual({
+      text: '$(bell-dot) Crowd Control: 3',
+      tooltip: '3 coisas esperam por você.',
+      accessibleLabel: 'Crowd Control: 3 coisas esperam por você.',
+      alarming: false,
+    });
+  });
+
+  it('says it is looking for or starting the service', () => {
+    expect(statusBarOf({ kind: 'searching', folder: FOLDER }, 0, CLOCK).accessibleLabel).toBe(
+      'Crowd Control: Procurando o serviço…',
+    );
+    expect(statusBarOf({ kind: 'starting', folder: FOLDER, logFile: 'x' }, 0, CLOCK).text).toBe(
+      '$(loading~spin) Crowd Control',
+    );
+  });
+
+  it('says the connection dropped and when it tries again', () => {
+    expect(
+      statusBarOf(
+        { kind: 'reconnecting', service: SERVICE, message: 'closed', retryAt: RETRY_AT },
+        2,
+        CLOCK,
+      ),
+    ).toEqual({
+      text: '$(debug-disconnect) Crowd Control',
+      tooltip: 'Sem conexão com o serviço. Nova tentativa às 15:00.',
+      accessibleLabel: 'Crowd Control: Sem conexão com o serviço. Nova tentativa às 15:00.',
+      alarming: true,
+    });
+  });
+
+  it('says the service is down, with the reason in the tooltip', () => {
+    expect(
+      statusBarOf(
+        { kind: 'unreachable', folder: FOLDER, problem: { kind: 'no_command' }, retryAt: RETRY_AT },
+        0,
+        CLOCK,
+      ),
+    ).toEqual({
+      text: '$(error) Crowd Control',
+      tooltip:
+        'Serviço fora do ar. Nova tentativa às 15:00.\nNão sei como subir o serviço. Ajuste crowdControl.serviceCommand.',
+      accessibleLabel: 'Crowd Control: Serviço fora do ar. Nova tentativa às 15:00.',
+      alarming: true,
+    });
+  });
+});
+
+describe('why the service is not reachable', () => {
+  const cases: [Problem, string][] = [
+    [{ kind: 'no_record' }, 'Nenhum serviço anunciado em /data/cc/service.json.'],
+    [{ kind: 'process_gone', pid: 77 }, 'O processo 77 anunciado em service.json não existe mais.'],
+    [{ kind: 'no_token' }, 'Falta o arquivo /data/cc/token.'],
+    [
+      { kind: 'not_answering', port: 4341, message: 'ECONNREFUSED' },
+      'O serviço não respondeu em http://127.0.0.1:4341: ECONNREFUSED',
+    ],
+    [
+      { kind: 'refused', port: 4341, status: 401 },
+      'O serviço em http://127.0.0.1:4341 recusou o token desta pasta (401).',
+    ],
+    [
+      { kind: 'not_the_service', port: 4341 },
+      'O endereço http://127.0.0.1:4341 responde, mas não é o serviço do Crowd Control.',
+    ],
+    [
+      { kind: 'incompatible', port: 4341, protocolVersion: 2 },
+      'O serviço em http://127.0.0.1:4341 fala o protocolo 2, que esta extensão não lê.',
+    ],
+    [{ kind: 'start_failed', message: 'EACCES' }, 'Não consegui subir o serviço: EACCES'],
+    [
+      { kind: 'start_timeout', logFile: '/data/cc/service.log' },
+      'O serviço não respondeu depois de subir. O registro está em /data/cc/service.log.',
+    ],
+    [
+      { kind: 'workspace_failed', message: 'the service answered 500' },
+      'O serviço respondeu, mas não entregou o estado: the service answered 500',
+    ],
+    [{ kind: 'unexpected', message: 'boom' }, 'Falha inesperada: boom'],
+  ];
+
+  it.each(cases)('explains %j', (problem, text) => {
+    expect(problemText(problem, FOLDER)).toBe(text);
+  });
+});
+
+describe('the report of "mostrar o serviço"', () => {
+  it('says where the service is and its state when connected', () => {
+    expect(serviceReport(CONNECTED, CLOCK)).toEqual([
+      'Pasta de dados: /data/cc',
+      'Endereço: http://127.0.0.1:4341',
+      'Processo: 321, no ar desde 27/11/2026, 14:00:00',
+      'Protocolo: 2. Último evento: 9.',
+      'Estado: conectado.',
+    ]);
+  });
+
+  it('never prints the token', () => {
+    const lines = serviceReport(CONNECTED, CLOCK).join('\n');
+    expect(lines).not.toContain('secret-token');
+  });
+
+  it('says when the connection dropped and when it tries again', () => {
+    const dropped = serviceReport(
+      {
+        kind: 'reconnecting',
+        service: SERVICE,
+        message: 'closed with 1006',
+        retryAt: RETRY_AT,
+      },
+      CLOCK,
+    );
+    expect(dropped.slice(3)).toEqual([
+      'Protocolo: 2. Último evento: 9.',
+      'Estado: Sem conexão com o serviço. closed with 1006. Nova tentativa às 15:00.',
+    ]);
+  });
+
+  it('says what it is doing before it connects', () => {
+    expect(serviceReport({ kind: 'searching', folder: FOLDER }, CLOCK)).toEqual([
+      'Pasta de dados: /data/cc',
+      'Estado: Procurando o serviço…',
+    ]);
+    expect(
+      serviceReport({ kind: 'starting', folder: FOLDER, logFile: '/data/cc/service.log' }, CLOCK),
+    ).toEqual([
+      'Pasta de dados: /data/cc',
+      'Estado: Subindo o serviço…',
+      'Registro do serviço: /data/cc/service.log',
+    ]);
+    expect(
+      serviceReport(
+        { kind: 'unreachable', folder: FOLDER, problem: { kind: 'no_token' }, retryAt: RETRY_AT },
+        CLOCK,
+      ),
+    ).toEqual([
+      'Pasta de dados: /data/cc',
+      'Estado: serviço fora do ar. Nova tentativa às 15:00.',
+      'Falta o arquivo /data/cc/token.',
+    ]);
+  });
+});
+
+describe('the whole screen', () => {
+  it('shows the trees and the count when connected', () => {
+    const workspace = workspaceWith({
+      terminals: [terminal({ waiting: waitingFor(), state: 'waiting' })],
+      pendings: [pending()],
+    });
+    const screen = screenOf({ connection: CONNECTED, workspace }, CLOCK, silentLog);
+    expect(screen.statusBar.text).toBe('$(bell-dot) Crowd Control: 2');
+    expect(screen.needsYou.message).toBeUndefined();
+    expect(screen.needsYou.nodes).toHaveLength(1);
+    expect(screen.sessions.message).toBeUndefined();
+    expect(screen.sessions.nodes).toHaveLength(1);
+  });
+
+  it('says the views are empty when connected and nothing is there', () => {
+    const screen = screenOf(
+      { connection: CONNECTED, workspace: workspaceWith({}) },
+      CLOCK,
+      silentLog,
+    );
+    expect(screen.needsYou.message).toBe('Nada espera por você.');
+    expect(screen.sessions.message).toBe('Nenhuma sessão aberta no terminal.');
+  });
+
+  it('keeps the last state it read, under a message, while disconnected', () => {
+    const workspace = workspaceWith({ terminals: [terminal()] });
+    const reconnecting = screenOf(
+      {
+        connection: { kind: 'reconnecting', service: SERVICE, message: 'x', retryAt: RETRY_AT },
+        workspace,
+      },
+      CLOCK,
+      silentLog,
+    );
+    expect(reconnecting.sessions.nodes).toHaveLength(1);
+    expect(reconnecting.sessions.message).toBe('Sem conexão com o serviço.');
+    const searching = screenOf(
+      { connection: { kind: 'searching', folder: FOLDER }, workspace: null },
+      CLOCK,
+      silentLog,
+    );
+    expect(searching.needsYou).toEqual({ nodes: [], message: 'Procurando o serviço…' });
+    expect(searching.statusBar.text).toBe('$(loading~spin) Crowd Control');
+    const starting = screenOf(
+      { connection: { kind: 'starting', folder: FOLDER, logFile: 'x' }, workspace: null },
+      CLOCK,
+      silentLog,
+    );
+    expect(starting.sessions.message).toBe('Subindo o serviço…');
+    const unreachable = screenOf(
+      {
+        connection: {
+          kind: 'unreachable',
+          folder: FOLDER,
+          problem: { kind: 'no_record' },
+          retryAt: RETRY_AT,
+        },
+        workspace: null,
+      },
+      CLOCK,
+      silentLog,
+    );
+    expect(unreachable.needsYou.message).toBe('Sem conexão com o serviço.');
+  });
+});
+
+describe('accessible names', () => {
+  it('end every part as a sentence, without doubling the punctuation', () => {
+    expect(sentences(['Pergunta: Sim?', 'Loja', '  ', 'Pronta.', 'Opções:'])).toBe(
+      'Pergunta: Sim? Loja. Pronta. Opções:',
+    );
+  });
+});
