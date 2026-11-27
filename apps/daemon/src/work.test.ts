@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,7 +20,6 @@ function workspace(adapter = true): { project: string; options: WorkReaderOption
     options: {
       python: 'python3',
       personalSkillsDirectory: join(root, 'no-personal-skills'),
-      snapshotsDirectory: join(root, 'saved-work'),
       now: () => new Date(COLLECTED_AT),
     },
   };
@@ -30,13 +29,7 @@ describe('the work of a project, read through its queue skill', () => {
   it('a project without the team adapter has no work to collect', async () => {
     const { project, options } = workspace(false);
     const reader = createWorkReader(options);
-    expect(reader.latest(project)).toEqual({ available: false, snapshot: null });
     expect(await reader.refresh(project)).toEqual({ available: false, snapshot: null });
-  });
-
-  it('before the first collection there is nothing to show yet', () => {
-    const { project, options } = workspace();
-    expect(createWorkReader(options).latest(project)).toEqual({ available: true, snapshot: null });
   });
 
   it('a collection brings the cards once each, the board columns and the open reviews', async () => {
@@ -140,7 +133,6 @@ describe('the work of a project, read through its queue skill', () => {
         },
       ],
     });
-    expect(reader.latest(project).snapshot).toEqual(snapshot);
   });
 
   it('a source that failed is reported as failed, and the other one still arrives', async () => {
@@ -155,28 +147,12 @@ describe('the work of a project, read through its queue skill', () => {
     expect(snapshot?.reviews).toEqual([]);
   });
 
-  it('an answer that is not the expected one fails the collection and keeps the last good one', async () => {
+  it('an answer that is not the expected one fails the collection', async () => {
     const { project, options } = workspace();
-    const reader = createWorkReader(options);
-    const first = await reader.refresh(project);
     writeFileSync(join(project, '.claude', 'collect-broken'), '');
-    await expect(reader.refresh(project)).rejects.toBeInstanceOf(WorkCollectionFailed);
-    expect(reader.latest(project)).toEqual(first);
-  });
-
-  it('the last collection survives a restart of the service', async () => {
-    const { project, options } = workspace();
-    const { snapshot } = await createWorkReader(options).refresh(project);
-    expect(createWorkReader(options).latest(project)).toEqual({ available: true, snapshot });
-  });
-
-  it('a saved collection that can no longer be read counts as none', async () => {
-    const { project, options } = workspace();
-    await createWorkReader(options).refresh(project);
-    for (const name of readdirSync(options.snapshotsDirectory)) {
-      writeFileSync(join(options.snapshotsDirectory, name), '{"collectedAt":1}');
-    }
-    expect(createWorkReader(options).latest(project)).toEqual({ available: true, snapshot: null });
+    await expect(createWorkReader(options).refresh(project)).rejects.toBeInstanceOf(
+      WorkCollectionFailed,
+    );
   });
 
   it('two refreshes asked together run one collection', async () => {
@@ -215,32 +191,6 @@ describe('the cards a review delivers', () => {
     ]);
     expect(await cardKeysOf({ delivery_tasks: [], cited_tasks: ['A-2'] })).toEqual(['A-2']);
     expect(await cardKeysOf({})).toBeUndefined();
-  });
-});
-
-describe('the status of a card after a move', () => {
-  it('is the one read back, also after a restart, and other cards stay as they were', async () => {
-    const { project, options } = workspace();
-    const reader = createWorkReader(options);
-    await reader.refresh(project);
-    reader.cardIsNow(project, 'SHOP-3', 'development');
-    const statuses = (snapshot: ReturnType<typeof reader.latest>['snapshot']) =>
-      snapshot?.items.map((item) => [item.key, item.status]);
-    expect(statuses(reader.latest(project).snapshot)).toEqual([
-      ['SHOP-3', 'development'],
-      ['SHOP-2', 'development'],
-    ]);
-    expect(statuses(createWorkReader(options).latest(project).snapshot)?.[0]).toEqual([
-      'SHOP-3',
-      'development',
-    ]);
-  });
-
-  it('before any collection there is nothing to update', () => {
-    const { project, options } = workspace();
-    const reader = createWorkReader(options);
-    reader.cardIsNow(project, 'SHOP-3', 'development');
-    expect(reader.latest(project).snapshot).toBeNull();
   });
 });
 

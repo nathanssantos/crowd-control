@@ -2,26 +2,20 @@ import {
   API_PREFIX,
   choosePythonBodySchema,
   chooseProjectsFolderBodySchema,
+  closeTerminalBodySchema,
   decideSetupNoteBodySchema,
   openTerminalBodySchema,
   saveSetupIdentityBodySchema,
   saveSetupKeyBodySchema,
   TERMINALS_ROUTE,
-  terminalClientMessageSchema,
-  type TerminalServerMessage,
-  terminalSizeSchema,
 } from '@crowd-control/protocol';
 import type { FastifyInstance } from 'fastify';
-import { Refused, type SessionManager } from './session-manager.ts';
+import { NotFound, Refused } from './errors.ts';
 import type { SetupServices } from './setup-services.ts';
-
-const SOCKET_OPEN = 1;
-const CLOSED_NORMALLY = 1000;
-const UNKNOWN_TERMINAL = 4404;
-const TERMINAL_DID_NOT_START = 4500;
+import type { WorkspaceManager } from './workspace-manager.ts';
 
 export interface SetupRoutesDependencies {
-  manager: SessionManager;
+  manager: WorkspaceManager;
   services: SetupServices;
 }
 
@@ -91,48 +85,17 @@ export function registerSetupRoutes(
     terminals.open(openTerminalBodySchema.parse(request.body).purpose),
   );
 
-  server.get<{ Params: { terminalId: string } }>(
-    `${TERMINALS_ROUTE}/:terminalId/socket`,
-    { websocket: true },
-    (socket, request) => {
-      const send = (message: TerminalServerMessage) => {
-        if (socket.readyState !== SOCKET_OPEN) return;
-        socket.send(JSON.stringify(message));
-        if (message.type === 'exit') socket.close(CLOSED_NORMALLY);
-      };
-      const size = terminalSizeSchema.safeParse(request.query);
-      if (!size.success) {
-        socket.close(UNKNOWN_TERMINAL);
-        return;
-      }
-      let attached;
-      try {
-        attached = terminals.attach(request.params.terminalId, size.data, send);
-      } catch {
-        socket.close(TERMINAL_DID_NOT_START);
-        return;
-      }
-      if (!attached) {
-        socket.close(UNKNOWN_TERMINAL);
-        return;
-      }
-      const terminal = attached;
-      socket.on('message', (raw: Buffer) => {
-        const message = terminalClientMessageSchema.safeParse(jsonOrNull(raw.toString('utf8')));
-        if (!message.success) return;
-        if (message.data.type === 'input') terminal.write(message.data.data);
-        else terminal.resize(message.data.size);
-      });
-      socket.on('close', terminal.detach);
-      socket.on('error', terminal.detach);
+  server.get<{ Params: { terminalId: string } }>(`${TERMINALS_ROUTE}/:terminalId`, (request) => {
+    const opened = terminals.fetch(request.params.terminalId);
+    if (!opened) throw new NotFound(`terminal ${request.params.terminalId}`);
+    return opened;
+  });
+
+  server.post<{ Params: { terminalId: string } }>(
+    `${TERMINALS_ROUTE}/:terminalId/closed`,
+    async (request, reply) => {
+      terminals.close(request.params.terminalId, closeTerminalBodySchema.parse(request.body));
+      return reply.code(204).send();
     },
   );
-}
-
-function jsonOrNull(text: string): unknown {
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return null;
-  }
 }

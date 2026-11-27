@@ -1,22 +1,28 @@
-import type { Project } from '@crowd-control/protocol';
+import { loopName, loopStatus, loopWaitsForPerson, openLoopQuestions } from '@crowd-control/core';
 import {
   DEFAULT_SOURCE_WATCH_MINUTES,
+  type FinishedLoop,
+  type LoopSummary,
   type Pending,
   type PendingSource,
+  type Project,
   type WorkSourceState,
 } from '@crowd-control/protocol';
-import { loopName, loopWaitsForPerson, openLoopQuestions } from '@crowd-control/core';
 import type { LoopReader } from './loops.ts';
-import type { SessionManager } from './session-manager.ts';
 import type { WorkReader } from './work.ts';
+import type { WorkspaceManager } from './workspace-manager.ts';
 
 const TICK_MS = 1000 * 60; // 1 min
 const FIRST_TICK_MS = 1000 * 5; // 5 s
 const MINUTE_MS = 1000 * 60; // 1 min
 const COLLECTED_SOURCES: readonly PendingSource[] = ['code', 'tasks'];
+const FINISH_WORTH_TELLING_MS = 1000 * 60 * 10; // 10 min
 
 export interface PendingWatcherDependencies {
-  manager: Pick<SessionManager, 'snapshot' | 'recordPendings'>;
+  manager: Pick<
+    WorkspaceManager,
+    'snapshot' | 'recordPendings' | 'finishedLoop' | 'recordLoopFinished'
+  >;
   work: WorkReader;
   loops: LoopReader;
   now: () => Date;
@@ -80,28 +86,77 @@ export function createPendingWatcher(dependencies: PendingWatcherDependencies): 
     }
   }
 
+  async function pausedLoops(project: Project, loopsNow: LoopSummary[]): Promise<Pending[]> {
+    const paused = loopsNow.filter((loop) => loopWaitsForPerson(loop, now()));
+    return Promise.all(
+      paused.map(async (loop): Promise<Pending> => {
+        const ledger = await loops.read(project.path, loop.scope);
+        const open = openLoopQuestions(ledger);
+        return {
+          id: `loops:loop_paused:${loop.scope}`,
+          projectId: project.id,
+          source: 'loops',
+          kind: 'loop_paused',
+          reference: loop.scope,
+          title: loopName(loop),
+          url: null,
+          count: open.length > 0 ? open.length : null,
+          detail: open[0]?.text ?? null,
+          stale: false,
+        };
+      }),
+    );
+  }
+
+  async function recordFinish(project: Project, loop: LoopSummary): Promise<void> {
+    const changedMsAgo = now().getTime() - Date.parse(loop.updatedAt);
+    if (!(changedMsAgo < FINISH_WORTH_TELLING_MS)) return;
+    const ledger = await loops.read(project.path, loop.scope);
+    const known = manager.finishedLoop(project.id, loop.scope);
+    const sameEnd = known !== null && known.endedAt === ledger.endedAt;
+    if (sameEnd && (known.reportUrl !== null || loop.reportUrl === null)) return;
+    manager.recordLoopFinished({
+      projectId: project.id,
+      scope: loop.scope,
+      title: loop.title,
+      reportUrl: loop.reportUrl,
+      counts: loop.counts,
+      startedAt: ledger.startedAt,
+      endedAt: ledger.endedAt,
+    });
+  }
+
+  function finishedPending(loop: FinishedLoop): Pending {
+    return {
+      id: `loops:loop_finished:${loop.scope}`,
+      projectId: loop.projectId,
+      source: 'loops',
+      kind: 'loop_finished',
+      reference: loop.scope,
+      title: loopName(loop),
+      url: loop.reportUrl,
+      count: null,
+      detail: null,
+      stale: false,
+    };
+  }
+
+  async function finishedLoops(project: Project, loopsNow: LoopSummary[]): Promise<Pending[]> {
+    const done = loopsNow.filter((loop) => loopStatus(loop, now()).kind === 'done');
+    for (const loop of done) await recordFinish(project, loop);
+    return done.flatMap((loop) => {
+      const finished = manager.finishedLoop(project.id, loop.scope);
+      return finished ? [finishedPending(finished)] : [];
+    });
+  }
+
   async function fromLoops(project: Project, previous: Pending[]): Promise<Pending[]> {
     try {
       const listing = await loops.list(project.path);
-      const paused = listing.loops.filter((loop) => loopWaitsForPerson(loop, now()));
-      return await Promise.all(
-        paused.map(async (loop): Promise<Pending> => {
-          const ledger = await loops.read(project.path, loop.scope);
-          const open = openLoopQuestions(ledger);
-          return {
-            id: `loops:loop_paused:${loop.scope}`,
-            projectId: project.id,
-            source: 'loops',
-            kind: 'loop_paused',
-            reference: loop.scope,
-            title: loopName(loop),
-            url: null,
-            count: open.length > 0 ? open.length : null,
-            detail: open[0]?.text ?? null,
-            stale: false,
-          };
-        }),
-      );
+      return [
+        ...(await pausedLoops(project, listing.loops)),
+        ...(await finishedLoops(project, listing.loops)),
+      ];
     } catch (error) {
       const message = error instanceof Error ? error.message : 'the loops could not be read';
       return [...keptAsStale(previous, 'loops'), failed(project.id, 'loops', message)];

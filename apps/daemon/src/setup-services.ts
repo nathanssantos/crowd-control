@@ -5,14 +5,13 @@ import type { AccountFolders } from './account-folders.ts';
 import { type ConnectionsReader, createConnections } from './connections.ts';
 import type { EventStore } from './event-store.ts';
 import { createMachineChecker, type MachineChecker, type RunProgram } from './machine-check.ts';
-import type { SpawnPty } from './pty.ts';
-import type { SessionManager } from './session-manager.ts';
 import { createSetupBridge } from './setup-bridge.ts';
 import type { SetupCheck } from './setup-check.ts';
 import { createSetupDesk, type SetupDesk } from './setup-details.ts';
 import type { RunPython } from './skill-files.ts';
 import { terminalCommands } from './terminal-commands.ts';
-import { createTerminals, type Terminals, terminalShell } from './terminals.ts';
+import { createTerminals, type Terminals } from './terminals.ts';
+import type { WorkspaceManager } from './workspace-manager.ts';
 
 export interface SetupServices {
   desk: SetupDesk;
@@ -23,12 +22,11 @@ export interface SetupServices {
 
 export interface SetupServicesOptions {
   config: Pick<DaemonConfig, 'browseRoot' | 'dataDirectory' | 'personalSkillsDirectory' | 'python'>;
-  manager: SessionManager;
+  manager: WorkspaceManager;
   store: EventStore;
   setup: SetupCheck;
   accountFolders: Pick<AccountFolders, 'loginCommand'>;
   runPython: RunPython;
-  spawnPty: SpawnPty;
   parentEnvironment: NodeJS.ProcessEnv;
   newId: () => string;
   now: () => Date;
@@ -71,9 +69,6 @@ export function createSetupServices(options: SetupServicesOptions): SetupService
         setup: options.setup,
         loginDirectory: join(config.dataDirectory, 'terminal'),
       }),
-      spawn: options.spawnPty,
-      shell: terminalShell(options.parentEnvironment),
-      parentEnvironment: options.parentEnvironment,
       newId: options.newId,
       record: (event) => store.append(event),
       recorded: () => store.readStream(TERMINALS_STREAM, 0),

@@ -6,27 +6,23 @@ import {
 import type { FastifyInstance } from 'fastify';
 import { previewAdapter, readAdapter, writeAdapter } from './adapter.ts';
 import type { DaemonConfig } from './config.ts';
-import type { SessionManager } from './session-manager.ts';
+import type { WorkspaceManager } from './workspace-manager.ts';
 
 interface OfProject {
   Params: { projectId: string };
 }
 
-export interface OfficeRoutesDependencies {
+export interface AdapterRoutesDependencies {
   config: Pick<DaemonConfig, 'personalSkillsDirectory'>;
-  manager: SessionManager;
+  manager: WorkspaceManager;
 }
 
-export function registerOfficeRoutes(
+export function registerAdapterRoutes(
   server: FastifyInstance,
-  { config, manager }: OfficeRoutesDependencies,
+  { config, manager }: AdapterRoutesDependencies,
 ): void {
   const project = `${API_PREFIX}/projects/:projectId`;
   const folders = { personalSkillsDirectory: config.personalSkillsDirectory };
-
-  server.get<OfProject>(`${project}/permission-policy`, (request) =>
-    manager.permissionPolicyOf(request.params.projectId),
-  );
 
   server.get<OfProject>(`${project}/adapter`, (request) =>
     readAdapter(manager.projectPath(request.params.projectId), folders),
