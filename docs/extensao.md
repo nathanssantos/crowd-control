@@ -60,7 +60,7 @@ inteiro.
 Dispensar e restaurar usam `POST /api/waiting/dismiss` e `POST /api/waiting/restore`, com a chave `<projeto>:<id>`.
 Uma sessão do terminal não se dispensa: ela sai da lista quando a pessoa responde.
 
-A troca de conta, os loops e as telas embutidas ficam para as próximas fases (`docs/plano.md`).
+Os loops e as telas embutidas ficam para a fase 4 (`docs/plano.md`).
 
 ## O aviso na janela
 
@@ -71,24 +71,9 @@ continuam no serviço. A extensão nunca toca som.
 
 ### Qual janela avisa
 
-Avisa uma janela só:
-
-1. A janela cuja pasta aberta contém a pasta da sessão. Se duas contêm, vale a pasta mais funda.
-2. Se nenhuma contém, a janela com o foco.
-3. Se nenhuma tem o foco, a que teve o foco por último.
-
-Cada janela grava um registro em `<pasta de dados>/extension-windows/`: o processo, as pastas abertas, se tem o foco
-e quando teve. Ela regrava a cada 30 s, a cada troca de foco e a cada troca de pasta. Um registro de mais de 90 s, ou
-de processo morto, não conta. Todas as janelas recebem o mesmo evento e fazem a mesma conta. Só a escolhida tenta
-avisar.
-
-Para nunca serem duas, a escolhida cria um arquivo em `<pasta de dados>/extension-alerts/`, com o nome tirado da
-sessão e da hora em que ela começou a esperar. A criação é exclusiva (`O_EXCL`): se o arquivo já existe, ela não
-avisa. Arquivo com mais de um dia é apagado.
-
-Foi escolhido o arquivo na pasta de dados porque ele não pede nada novo ao serviço, e porque a pasta é a mesma para
-todas as janelas da máquina. Pedir ao serviço um campo de quem avisa fica como alternativa, se a conta das janelas
-divergir na prática.
+Avisa uma janela só: a que tem aberta a pasta da sessão, senão a que tem o foco, senão a que teve o foco por último.
+Cada janela se anuncia na pasta de dados, e uma reivindicação exclusiva garante que o aviso sai uma vez. A regra
+inteira, e o que ela não cobre, está na [ADR-0030](decisions/adr-0030-qual-janela-avisa-e-age.md).
 
 ### Ir para o terminal
 
@@ -100,6 +85,68 @@ A extensão procura, nesta ordem:
    terminal abriu.
 
 Sem nenhum, a extensão diz que a sessão está fora do VS Code e mostra a pasta.
+
+## As contas no terminal
+
+As regras de qual conta vale e de quando trocar são as do `packages/core` (`accountForProject`, `accountMoveFor`,
+`everyAccountAtLimit`), pela [ADR-0018](decisions/adr-0018-varias-contas-e-troca-automatica.md) e pelos itens 7 e 8
+da [ADR-0029](decisions/adr-0029-extensao-do-vscode.md). A extensão só aplica.
+
+### As pastas da janela viram projetos
+
+Ao ligar e a cada troca de pasta, a extensão registra cada pasta aberta (`POST /api/projects`). Uma pasta que já é
+projeto continua o mesmo projeto. Fechar uma janela nunca tira um projeto.
+
+### O terminal novo nasce na conta em uso
+
+A extensão põe `CLAUDE_CONFIG_DIR` no ambiente dos terminais novos do VS Code, com a pasta da conta que vale para o
+projeto da janela. Para a conta desta máquina, ela tira a variável: o `claude` usa a pasta de sempre. Quando a conta em
+uso muda, só os terminais novos mudam. Um terminal já aberto fica como estava, e o VS Code marca na aba que o ambiente
+dele ficou velho. Sem nenhuma conta com folga, os terminais ficam como estão.
+
+### A troca reabre a conversa
+
+Quando a regra manda uma sessão trocar de conta, a janela dona do terminal dela age:
+
+1. Espera a hora. Com a sessão trabalhando, ou com um agente rodando em segundo plano, espera o fim. A lista "Sessões"
+   mostra "troca para <conta> no fim do turno".
+2. Manda `SIGINT` ao `claude` da sessão. Se ele não sair em 3 s, manda `SIGTERM`. O shell nunca recebe sinal.
+3. Escreve no mesmo terminal `CLAUDE_CONFIG_DIR='<pasta>' claude --resume <sessão>`. Para a conta desta máquina,
+   escreve `env -u CLAUDE_CONFIG_DIR claude --resume <sessão>`, para não herdar a variável que o terminal já tenha.
+4. Quando a sessão volta com o processo novo, avisa o serviço (`POST /api/terminal-sessions/:id/account-changed`).
+5. Se o turno tinha parado no limite, escreve "A conta anterior chegou ao limite. Continue de onde parou.". Se havia
+   agente em segundo plano, a mesma frase diz que ele parou junto.
+
+A janela dona é a que tem o shell do terminal na cadeia de processos do `claude`. A pasta nunca basta para fechar um
+processo.
+
+### Fora do VS Code
+
+Uma sessão de outro programa de terminal, ou sem terminal casado, nunca é fechada. Uma janela mostra, uma vez por
+troca, o aviso com o comando para reabrir e o botão "Copiar comando".
+
+### Todas as contas no limite
+
+Quando todas as contas que servem às sessões chegam ao limite, uma janela avisa uma vez, com a hora em que a primeira
+volta. A barra de consumo diz "Todas as contas no limite".
+
+### A lista de contas
+
+Clicar no consumo lista as contas. Escolher uma oferece "Usar primeiro" (`POST /api/accounts/order`), "Ligar" ou
+"Desligar" (`POST /api/accounts/:id`) e "Abrir a tela de contas", que abre `/accounts` do serviço no navegador. O token
+nunca vai no endereço: se o navegador nunca abriu o link do serviço, a tela pede esse link. O comando "Crowd Control:
+Ligar ou desligar a troca automática de conta" troca `accountSwitching.automatic` (`POST /api/settings`).
+
+### A prova com duas contas de verdade
+
+A prova automática usa um `claude` de mentira. A prova com o Claude Code de verdade pede duas contas:
+
+1. Na lista de contas da tela do serviço, adicione a segunda conta e rode no terminal o comando de login que a tela
+   mostra (`CLAUDE_CONFIG_DIR='<pasta>' claude`, depois `/login`).
+2. Confira as duas contas na lista ("Conferir").
+3. Abra um terminal do VS Code numa pasta de projeto, rode `claude` e mande um pedido.
+4. Ponha a outra conta primeiro, ou espere a primeira passar da marca da sessão de 5 h. No fim do turno, o `claude`
+   fecha e reabre com `--resume` na outra conta, e a conversa segue com o histórico.
 
 ## Como rodar em desenvolvimento
 
@@ -143,10 +190,16 @@ pnpm e2e:vscode
 - Lê pendências das fixtures do serviço (`apps/daemon/fixtures`), dispensa uma e a restaura.
 - O terminal da prova é um zsh sem a configuração de quem roda (`ZDOTDIR` vazio).
 - Uma segunda prova deixa a extensão subir o próprio serviço, na porta 4342, e subir de novo quando ele morre.
+- Uma terceira usa outro serviço simulado, na porta 4343, com duas contas. O uso de uma conta se ajusta pelo arquivo
+  `scripted-usage.json` na pasta dela, que só o modo simulado lê. Um `claude` de mentira (`e2e-vscode/fake-claude.ts`),
+  primeiro no PATH do terminal da prova, grava os argumentos e a pasta da conta em `.local/e2e-vscode/fake-claude.jsonl`
+  e manda os hooks com o próprio processo. A prova confere a conta do terminal novo, a troca no fim do turno, a espera
+  pelo agente, a continuação depois do limite, a sessão de fora e o aviso de todas no limite. Antes de digitar
+  `claude`, ela confere que o `claude` do terminal é o de mentira.
 - As capturas ficam em `.local/shots/vscode/`.
 - Fecha só o VS Code que abriu e confere que nenhum processo com aquela pasta de usuário ficou.
 
-Uma janela do VS Code aparece na tela durante a prova. Leva de 17 a 18 s nesta máquina, com as dez provas.
+Uma janela do VS Code aparece na tela durante a prova. Leva cerca de 25 s nesta máquina, com as dezessete provas.
 
 ## O simulador de sessões
 
