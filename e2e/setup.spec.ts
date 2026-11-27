@@ -101,6 +101,11 @@ test('inside the editor, a fix posts only the id of the opening to the window ar
     expect(messages).toEqual([
       { type: 'crowd-control:open-terminal', terminalId: expect.any(String) },
     ]);
+    const [{ terminalId }] = messages as [{ terminalId: string }];
+    const fetched = (await (await page.request.get(`/api/terminals/${terminalId}`)).json()) as {
+      command: string;
+    };
+    expect(fetched.command).toBe('gh auth login');
     expect(JSON.stringify(messages)).not.toContain('gh auth login');
   } finally {
     await removeFakeAnswers(page);

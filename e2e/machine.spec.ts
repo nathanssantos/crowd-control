@@ -133,6 +133,11 @@ test('inside the editor, signing in posts only the id of the opening to the wind
     expect(messages).toEqual([
       { type: 'crowd-control:open-terminal', terminalId: expect.any(String) },
     ]);
+    const [{ terminalId }] = messages as [{ terminalId: string }];
+    const fetched = (await (await page.request.get(`/api/terminals/${terminalId}`)).json()) as {
+      command: string;
+    };
+    expect(fetched.command).toBe(`CLAUDE_CONFIG_DIR='${account.configDirectory}' claude`);
     expect(JSON.stringify(messages)).not.toContain('CLAUDE_CONFIG_DIR');
     await expect(sent.getByRole('button', { name: 'Conferir' })).toBeEnabled();
   } finally {
