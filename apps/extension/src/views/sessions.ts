@@ -24,7 +24,10 @@ export function sessionsNodes(
     }
   }
   const outsideProjects = Object.values(workspace.terminals)
-    .filter((session) => !Object.hasOwn(workspace.projects, session.projectId))
+    .filter(
+      (session) =>
+        session.projectId === null || !Object.hasOwn(workspace.projects, session.projectId),
+    )
     .sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
   for (const session of outsideProjects) {
     groups.add(placeOfSession(session, workspace), sessionNode(session, clock, log));

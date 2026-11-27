@@ -91,7 +91,7 @@ describe('Sessões', () => {
       terminals: [
         terminal({
           id: 'a',
-          projectId: 'none',
+          projectId: null,
           directory: '/tmp/rascunho',
           title: 'Antes',
           lastActivityAt: '2026-11-27T10:00:00.000Z',

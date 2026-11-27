@@ -15,7 +15,7 @@ export function placeOfSession(
   session: Pick<TerminalSession, 'projectId' | 'directory'>,
   workspace: Pick<WorkspaceState, 'projects'>,
 ): Place {
-  const project = workspace.projects[session.projectId];
+  const project = session.projectId === null ? undefined : workspace.projects[session.projectId];
   if (project) return placeOfProject(project);
   return {
     id: `folder:${session.directory}`,
