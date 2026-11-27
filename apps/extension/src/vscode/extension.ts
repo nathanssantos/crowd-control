@@ -161,6 +161,9 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
         setTimeout(resolve, delayMs);
       }),
     log,
+    onEvent: (event) => {
+      if (event.type === 'loop.changed') refreshLoops();
+    },
     onChange: (snapshot) => {
       alerts.observe(lastWorkspace, snapshot.workspace);
       moves.observe(lastWorkspace, snapshot.workspace);

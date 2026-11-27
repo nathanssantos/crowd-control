@@ -33,6 +33,7 @@ export const eventPayloadSchemas = {
   'waiting.dismissed': z.object({ key: z.string(), signature: z.string() }),
   'waiting.restored': z.object({ key: z.string() }),
   'loop.finished': z.object({ loop: finishedLoopSchema }),
+  'loop.changed': z.object({ projectId: z.string(), scope: z.string() }),
 
   'terminal.opened': z.object({
     terminalId: z.string(),

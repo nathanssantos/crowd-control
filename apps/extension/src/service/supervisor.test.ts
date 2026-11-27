@@ -55,6 +55,7 @@ function bench(options: {
   const timers: { at: number; task: () => void; cancelled: boolean }[] = [];
   const sockets: OpenedSocket[] = [];
   const snapshots: Snapshot[] = [];
+  const events: string[] = [];
   const warnings: string[] = [];
   const started: string[] = [];
   const workspaces = options.workspaces ?? [workspaceWith({})];
@@ -108,12 +109,14 @@ function bench(options: {
     },
     log: { info: () => undefined, warn: (message) => warnings.push(message) },
     onChange: (snapshot) => snapshots.push(snapshot),
+    onEvent: (event) => events.push(event.type),
   };
   const supervisor = createSupervisor(dependencies);
   return {
     supervisor,
     sockets,
     snapshots,
+    events,
     warnings,
     started,
     timers,
@@ -175,7 +178,7 @@ describe('connecting to the service', () => {
   });
 
   it('folds each new event into the workspace and skips what it already has', async () => {
-    const { supervisor, lastSocket, settle } = bench({
+    const { supervisor, lastSocket, settle, events } = bench({
       locations: [found()],
       workspaces: [{ ...workspaceWith({}), lastEventId: 5 }],
     });
@@ -186,6 +189,7 @@ describe('connecting to the service', () => {
     lastSocket().handlers.onMessage(sessionSeen(5, 'Velho'));
     expect(supervisor.snapshot().workspace?.terminals.t1?.title).toBe('Primeiro');
     expect(supervisor.snapshot().workspace?.lastEventId).toBe(6);
+    expect(events).toEqual(['terminal.session_seen']);
   });
 
   it('warns about a message it cannot read and keeps going', async () => {

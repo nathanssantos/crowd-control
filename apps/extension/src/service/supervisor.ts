@@ -1,5 +1,5 @@
 import { applyToWorkspace, emptyWorkspace, type WorkspaceState } from '@crowd-control/core';
-import { parseEnvelope } from '@crowd-control/protocol';
+import { type EventEnvelope, parseEnvelope } from '@crowd-control/protocol';
 import type { OpenEventSocket, EventSocket } from './event-socket.ts';
 import { type AbsentReason, type FoundService, type Location, needsStarting } from './locate.ts';
 import {
@@ -48,6 +48,7 @@ export interface SupervisorDependencies {
   sleep: (delayMs: number) => Promise<void>;
   log: Logger;
   onChange: (snapshot: Snapshot) => void;
+  onEvent: (event: EventEnvelope) => void;
 }
 
 export interface Supervisor {
@@ -134,6 +135,7 @@ export function createSupervisor(dependencies: SupervisorDependencies): Supervis
     lastEventId = envelope.id;
     workspace = applyToWorkspace(workspace, envelope);
     emit();
+    dependencies.onEvent(envelope);
   }
 
   function follow(service: FoundService, ofThisGeneration: number): void {
