@@ -12,8 +12,7 @@ const SENTENCE = 'O painel foi atualizado. Recarregue para ver a versão nova.';
 
 function served(webBuildId: string | null | undefined): ServerInfo {
   return {
-    protocolVersion: 1,
-    claudeCodeVersion: null,
+    protocolVersion: 2,
     lastEventId: 0,
     ...(webBuildId === undefined ? {} : { webBuildId }),
   };

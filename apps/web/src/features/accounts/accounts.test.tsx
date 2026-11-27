@@ -186,22 +186,6 @@ describe('accounts screen', () => {
     expect(personal).toHaveTextContent('Sem leitura ainda');
   });
 
-  it('a reading that says neither how much nor until when is left out', () => {
-    renderPage([
-      saved(MACHINE),
-      {
-        type: 'usage.rate_limited',
-        payload: {
-          sessionId: 's1',
-          status: 'allowed_warning',
-          resetsAt: null,
-          accountId: 'default',
-        },
-      },
-    ]);
-    expect(rowOf('Conta desta máquina')).not.toHaveTextContent('Limite de uso');
-  });
-
   it('an account nobody signed in to says so', () => {
     renderPage([saved({ ...PERSONAL, identity: null })]);
     expect(rowOf('Pessoal')).toHaveTextContent('Ninguém entrou nesta conta ainda');

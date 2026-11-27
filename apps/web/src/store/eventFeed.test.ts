@@ -23,7 +23,7 @@ function connectedFeed(overrides: Partial<Pick<ApiClient, 'info' | 'workspace'>>
   const sockets: OpenedSocket[] = [];
   const store = createPanelStore();
   const client: Pick<ApiClient, 'info' | 'workspace' | 'openEvents'> = {
-    info: () => Promise.resolve({ protocolVersion: 1, claudeCodeVersion: null, lastEventId: 0 }),
+    info: () => Promise.resolve({ protocolVersion: 2, lastEventId: 0 }),
     workspace: () => Promise.resolve(emptyWorkspace()),
     openEvents: (after, handlers) => {
       const socket: OpenedSocket = { after, handlers, closed: false };
@@ -144,7 +144,7 @@ describe('event feed of the panel', () => {
     const feed = connectedFeed({
       info: () =>
         signedIn
-          ? Promise.resolve({ protocolVersion: 1, claudeCodeVersion: null, lastEventId: 0 })
+          ? Promise.resolve({ protocolVersion: 2, lastEventId: 0 })
           : Promise.reject(new ApiError(401, 'unauthorized', 'no cookie')),
     });
     await settle();
@@ -176,7 +176,7 @@ describe('event feed of the panel', () => {
     const feed = connectedFeed({
       info: () =>
         reachable
-          ? Promise.resolve({ protocolVersion: 1, claudeCodeVersion: null, lastEventId: 0 })
+          ? Promise.resolve({ protocolVersion: 2, lastEventId: 0 })
           : Promise.reject(new TypeError('network down')),
     });
     await settle();

@@ -1,5 +1,4 @@
-import type { ProjectView } from '@crowd-control/core';
-import type { MachineCheck } from '@crowd-control/protocol';
+import type { MachineCheck, Project } from '@crowd-control/protocol';
 import { Button, DoneIcon, StateChip, TextLink } from '@crowd-control/ui';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -14,7 +13,7 @@ const words = messages.machine;
 
 export interface ProjectsStepProps {
   check: MachineCheck;
-  projects: ProjectView[];
+  projects: Project[];
   onFolderChosen: () => void;
 }
 

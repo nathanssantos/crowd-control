@@ -61,15 +61,6 @@ function backAt(limit: UsageLimit): string | null {
   return words.backAt(day === null ? words.atClock(clock) : words.atDayAndClock(day, clock));
 }
 
-export function saysSomething(limit: UsageLimit): boolean {
-  return (
-    limit.usingOverage ||
-    limit.status === LIMIT_REACHED ||
-    limit.utilization !== null ||
-    limit.resetsAt !== null
-  );
-}
-
 export function limitSentence(limit: UsageLimit): string {
   const back = backAt(limit);
   if (limit.usingOverage) return words.usingOverage;

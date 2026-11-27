@@ -112,12 +112,11 @@ describe('http client of the local service', () => {
 
   it('the server info comes checked against the protocol', async () => {
     fetchMock.mockResolvedValue(
-      answer({ protocolVersion: 1, claudeCodeVersion: null, lastEventId: 3 }),
+      answer({ protocolVersion: 2, lastEventId: 3 }),
     );
     await expect(createHttpClient({ onUnauthorized }).info()).resolves.toEqual({
-      protocolVersion: 1,
-      claudeCodeVersion: null,
-      lastEventId: 3,
+      protocolVersion: 2,
+        lastEventId: 3,
     });
     expect(lastCall().path).toBe('/api/info');
   });
