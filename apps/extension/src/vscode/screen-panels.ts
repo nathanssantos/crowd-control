@@ -25,6 +25,7 @@ interface OpenPanel {
 export function startScreenPanels(options: {
   address: () => ServiceAddress | null;
   openTerminal: (terminalId: string) => Promise<void>;
+  onClosed: () => void;
   log: vscode.LogOutputChannel;
 }): ScreenPanels {
   const panels = new Map<string, OpenPanel>();
@@ -84,7 +85,10 @@ export function startScreenPanels(options: {
         }
         void options.openTerminal(terminalId);
       });
-      panel.onDidDispose(() => panels.delete(key));
+      panel.onDidDispose(() => {
+        panels.delete(key);
+        options.onClosed();
+      });
       render(open);
     },
     dispose: () => {

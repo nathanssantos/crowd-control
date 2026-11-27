@@ -289,6 +289,10 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
   const panels = startScreenPanels({
     address: () => addressWhenConnected(supervisor.snapshot().connection),
     openTerminal: openings.open,
+    onClosed: () => {
+      refreshLoops();
+      refreshSetup();
+    },
     log,
   });
   const projectNameOf = (screen: Screen): string | null => {
