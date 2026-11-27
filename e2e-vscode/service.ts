@@ -14,13 +14,25 @@ function headers(): Record<string, string> {
   };
 }
 
-export async function registerProject(path: string, name: string): Promise<void> {
+export async function registerProject(path: string, name: string): Promise<string> {
   const response = await fetch(`${ORIGIN}/api/projects`, {
     method: 'POST',
     headers: headers(),
     body: JSON.stringify({ path, name }),
   });
   if (!response.ok) throw new Error(`the project was not registered: ${String(response.status)}`);
+  const { project } = (await response.json()) as { project: { id: string } };
+  return project.id;
+}
+
+export async function checkPendings(projectId: string): Promise<{ id: string; title: string }[]> {
+  const response = await fetch(`${ORIGIN}/api/projects/${projectId}/pendings/check`, {
+    method: 'POST',
+    headers: headers(),
+  });
+  if (!response.ok) throw new Error(`the pendings were not checked: ${String(response.status)}`);
+  const { pendings } = (await response.json()) as { pendings: { id: string; title: string }[] };
+  return pendings;
 }
 
 export async function terminalSessionIds(): Promise<string[]> {

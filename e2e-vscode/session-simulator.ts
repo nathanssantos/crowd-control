@@ -23,6 +23,7 @@ export interface SimulatedSession {
   pid?: number;
   configDirectory?: string;
   termProgram?: string;
+  prompt?: string;
 }
 
 export type HookPayload = Record<string, unknown> & { hook_event_name: string };
@@ -75,7 +76,8 @@ export function targetOf(home: string, port?: number): SimulatorTarget {
 }
 
 function payloadOf(step: Step, session: SimulatedSession): HookPayload {
-  return { ...STEPS[step], session_id: session.sessionId, cwd: session.cwd };
+  const prompt = step === 'work' && session.prompt !== undefined ? { prompt: session.prompt } : {};
+  return { ...STEPS[step], ...prompt, session_id: session.sessionId, cwd: session.cwd };
 }
 
 export async function sendStep(
