@@ -284,6 +284,8 @@ pnpm e2e:vscode
 
 - Compila a extensão e sobe o serviço simulado (`CROWD_CONTROL_ENGINE=scripted`) na porta 4341, com a pasta de
   dados em `.local/e2e-vscode/home`.
+- As quatro portas da prova (4341 a 4344) saem de uma base só. Duas rodadas ao mesmo tempo, em worktrees diferentes,
+  pedem outra base: `CROWD_CONTROL_VSCODE_E2E_PORT_BASE=4361` usa de 4361 a 4364.
 - Abre o VS Code instalado pelo Playwright, com pasta de usuário e de extensões próprias em `.local/e2e-vscode/`. Outro
   executável: `CROWD_CONTROL_VSCODE`.
 - O ambiente do VS Code aberto vem limpo de `VSCODE_*`, `ELECTRON_*`, `TERM_PROGRAM*` e `CROWD_CONTROL_*`. Sem isso,
