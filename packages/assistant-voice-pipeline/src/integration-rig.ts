@@ -140,6 +140,8 @@ export class Rig {
   running!: RunningVoicePipeline;
   private clockOffsetNs = Number.POSITIVE_INFINITY;
 
+  constructor(private readonly settings: () => PipelineSettings = () => TEST_SETTINGS) {}
+
   helperNow(): number {
     return uptimeNs() - this.clockOffsetNs;
   }
@@ -160,7 +162,7 @@ export class Rig {
       repository,
       dataDirectory: join(this.root, 'd'),
       modelsDirectory,
-      settings: () => TEST_SETTINGS,
+      settings: this.settings,
       clock: realClock,
       hotkey: TEST_HOTKEY,
       helper: { mode: 'test', binary: helperBinary, captureFile: this.silence(1).path },

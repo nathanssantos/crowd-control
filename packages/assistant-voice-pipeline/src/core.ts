@@ -113,6 +113,9 @@ export interface VoicePipelineController extends VoicePipeline {
 export const DUCK_LEVEL = 0.3;
 export const TAP_MS = 350;
 export const TAP_TIMEOUT_SECONDS = 8;
+export const ECHO_TAIL_MS = 400;
+export const WAKE_REQUEST_WAIT_MS = 1000 * 8; // 8 s
+export const SHORTEST_FOLLOW_UP_MS = 1000;
 
 export type TalkAction = 'press' | 'release' | 'tap';
 export const NOISE_FLOOR_DBFS = -90;
@@ -141,6 +144,10 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
   let nextStartAt = 0;
   let permissionMissing = false;
   let cancelPermissionWatch: (() => void) | null = null;
+  let followUpUntil: number | null = null;
+  let followUpTap = false;
+  let cancelFollowUpOpen: (() => void) | null = null;
+  let cancelWakeWait: (() => void) | null = null;
   let silentSince: number | null = null;
   let cancelVoiceWait: (() => void) | null = null;
   const outputWatches = new Map<string, () => void>();
@@ -354,9 +361,38 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
     return callVoice('configure', body).then(() => undefined);
   };
 
+  const openFollowUp = () => {
+    cancelFollowUpOpen?.();
+    cancelFollowUpOpen = null;
+    if (followUpUntil === null || muted || pushToTalk === 'hold') return;
+    if (pending.size > 0 || cancelWakeWait !== null) return;
+    if (pushToTalk === 'tap' && !followUpTap) return;
+    cancelFollowUpOpen = clock.after(ECHO_TAIL_MS, () => {
+      cancelFollowUpOpen = null;
+      if (followUpUntil === null || pending.size > 0 || cancelWakeWait !== null) return;
+      const remainingMs = followUpUntil - clock.now().getTime();
+      if (remainingMs < SHORTEST_FOLLOW_UP_MS) {
+        followUpUntil = null;
+        return;
+      }
+      if (pushToTalk === 'tap') void callVoice('ptt.cancel');
+      followUpTap = true;
+      openPushToTalk('tap', Math.round(remainingMs / 100) / 10);
+    });
+  };
+
+  const closeFollowUp = () => {
+    followUpUntil = null;
+    cancelFollowUpOpen?.();
+    cancelFollowUpOpen = null;
+    if (followUpTap && pushToTalk === 'tap') endPushToTalk('ptt.cancel');
+    followUpTap = false;
+  };
+
   const finishSpeech = (speechId: string, completed: boolean) => {
     if (!pending.delete(speechId)) return;
     emit({ kind: 'spoken', speechId, completed });
+    if (pending.size === 0) openFollowUp();
   };
 
   const abandonSpeeches = () => {
@@ -435,6 +471,11 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
         void reconcileCapture();
         return;
       case 'wake':
+        cancelWakeWait?.();
+        cancelWakeWait = clock.after(WAKE_REQUEST_WAIT_MS, () => {
+          cancelWakeWait = null;
+          openFollowUp();
+        });
         emit({
           kind: 'wake',
           phrase: event.data.phrase,
@@ -451,10 +492,23 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
         speechOpen = false;
         emit({ kind: 'speech_ended', at: isoFromEpochMs(event.data.audioEndAt) });
         return;
-      case 'ptt.closed':
+      case 'ptt.closed': {
+        const wasFollowUp = followUpTap;
+        followUpTap = false;
         if (pushToTalk === 'tap') endPushToTalk(null);
+        if (wasFollowUp && event.data.reason !== 'speechEnded') openFollowUp();
         return;
+      }
       case 'utterance':
+        if (event.data.source !== 'pushToTalk') {
+          cancelWakeWait?.();
+          cancelWakeWait = null;
+        }
+        if (event.data.source === 'pushToTalk' && event.data.text.trim() === '') {
+          openFollowUp();
+        } else {
+          followUpUntil = null;
+        }
         emit({ kind: 'utterance', utterance: utteranceFrom(event.data) });
         return;
       case 'speak.finished':
@@ -664,10 +718,11 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
         return;
       case 'follow_up':
         if (command.seconds === null) {
-          if (pushToTalk === 'tap') endPushToTalk('ptt.cancel');
-        } else if (!muted && pushToTalk === 'none') {
-          openPushToTalk('tap', command.seconds);
+          closeFollowUp();
+          return;
         }
+        followUpUntil = clock.now().getTime() + command.seconds * 1000;
+        openFollowUp();
         return;
     }
   };
@@ -731,6 +786,8 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
       clearMicrophoneTimers();
       cancelPermissionWatch?.();
       cancelPermissionWatch = null;
+      cancelFollowUpOpen?.();
+      cancelWakeWait?.();
       for (const cancel of outputWatches.values()) cancel();
       outputWatches.clear();
     },

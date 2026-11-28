@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   CAPTURE_RETRY_DELAYS_MS,
+  ECHO_TAIL_MS,
   FIRST_AUDIO_MS,
+  WAKE_REQUEST_WAIT_MS,
   MICROPHONE_PERMISSION_REASON,
   PERMISSION_RECHECK_MS,
   SILENT_MICROPHONE_MS,
@@ -474,18 +476,122 @@ describe('levels, the microphone holder and the hotkey', () => {
 });
 
 describe('the talk and volume commands of the port', () => {
-  it('a follow-up listens for the next utterance as a tap with its seconds, and null cancels it', async () => {
-    const { voice, pipeline } = await started();
+  const finished = (speech: string) => ({
+    speech,
+    playedMs: 900,
+    outputEndUptimeNs: 30,
+    audibleUntilUptimeNs: 40,
+    outputLatencyNs: 0,
+    clock: 'offlineRender' as const,
+  });
+  const utterance = (source: 'wake' | 'pushToTalk', text: string) => ({
+    name: 'utterance' as const,
+    at: 4_000,
+    data: {
+      id: 'u1',
+      text,
+      source,
+      audioStartAt: 3_000,
+      audioEndAt: 4_000,
+      overlappedOwnSpeech: false,
+    },
+  });
+  const opens = (voice: { names: () => string[] }) =>
+    voice.names().filter((name) => name === 'ptt.open').length;
+
+  it('a follow-up listens as a tap for its seconds once the echo of the answer has passed, and null cancels it', async () => {
+    const { voice, pipeline, clock } = await started();
     pipeline.send({ kind: 'follow_up', seconds: 30 });
     await settle();
-    expect(voice.last('ptt.open')).toMatchObject({ mode: 'tap', timeoutSeconds: 30 });
-    pipeline.send({ kind: 'follow_up', seconds: 30 });
+    expect(opens(voice)).toBe(0);
+    clock.advance(ECHO_TAIL_MS);
     await settle();
-    expect(voice.names().filter((name) => name === 'ptt.open')).toHaveLength(1);
+    expect(voice.last('ptt.open')).toMatchObject({ mode: 'tap', timeoutSeconds: 29.6 });
     pipeline.send({ kind: 'follow_up', seconds: null });
     await settle();
     expect(voice.names().at(-1)).toBe('ptt.cancel');
     expect(pipeline.diagnostics().pushToTalk).toBe('none');
+  });
+
+  it('the window opened at the call waits for the answer, and restarts when the answer ends', async () => {
+    const { voice, helper, pipeline, clock } = await started();
+    voice.emit({ name: 'wake', at: 1_000, data: { phrase: 'ei Vega' } });
+    pipeline.send({ kind: 'follow_up', seconds: 30 });
+    clock.advance(ECHO_TAIL_MS);
+    await settle();
+    expect(opens(voice)).toBe(0);
+    voice.emit(utterance('wake', 'abre o loop'));
+    pipeline.send({ kind: 'speak', speechId: 'a1', text: 'Certo.', voice: 'pm_alex' });
+    clock.advance(ECHO_TAIL_MS);
+    await settle();
+    expect(opens(voice)).toBe(0);
+    helper.emit('play.finished', finished('a1'));
+    pipeline.send({ kind: 'follow_up', seconds: 30 });
+    clock.advance(ECHO_TAIL_MS);
+    await settle();
+    expect(voice.last('ptt.open')).toMatchObject({ mode: 'tap', timeoutSeconds: 29.6 });
+    clock.advance(10_000);
+    pipeline.send({ kind: 'follow_up', seconds: 30 });
+    clock.advance(ECHO_TAIL_MS);
+    await settle();
+    expect(opens(voice)).toBe(2);
+    expect(voice.names().filter((name) => name === 'ptt.cancel')).toHaveLength(1);
+    expect(voice.last('ptt.open')).toMatchObject({ timeoutSeconds: 29.6 });
+  });
+
+  it('a call said alone opens the window once the voice process stops waiting for the request', async () => {
+    const { voice, pipeline, clock } = await started();
+    voice.emit({ name: 'wake', at: 1_000, data: { phrase: 'ei Vega' } });
+    pipeline.send({ kind: 'follow_up', seconds: 30 });
+    clock.advance(WAKE_REQUEST_WAIT_MS - 1);
+    await settle();
+    expect(opens(voice)).toBe(0);
+    clock.advance(1);
+    clock.advance(ECHO_TAIL_MS);
+    await settle();
+    expect(opens(voice)).toBe(1);
+  });
+
+  it('a follow-up that ended on a timeout or on noise listens again for the time left, and a request ends it', async () => {
+    const { voice, pipeline, clock } = await started();
+    pipeline.send({ kind: 'follow_up', seconds: 30 });
+    clock.advance(ECHO_TAIL_MS);
+    await settle();
+    clock.advance(5_000);
+    voice.emit({ name: 'ptt.closed', at: 1, data: { id: 'p1', reason: 'timeout' } });
+    clock.advance(ECHO_TAIL_MS);
+    await settle();
+    expect(opens(voice)).toBe(2);
+    expect(voice.last('ptt.open')).toMatchObject({ timeoutSeconds: 24.2 });
+    voice.emit({ name: 'ptt.closed', at: 1, data: { id: 'p2', reason: 'speechEnded' } });
+    voice.emit(utterance('pushToTalk', ' '));
+    clock.advance(ECHO_TAIL_MS);
+    await settle();
+    expect(opens(voice)).toBe(3);
+    voice.emit({ name: 'ptt.closed', at: 1, data: { id: 'p3', reason: 'speechEnded' } });
+    voice.emit(utterance('pushToTalk', 'pausa o loop'));
+    clock.advance(ECHO_TAIL_MS);
+    await settle();
+    expect(opens(voice)).toBe(3);
+  });
+
+  it('a follow-up with less than a second left, while muted, or during a held talk opens nothing', async () => {
+    const { voice, pipeline, clock } = await started();
+    pipeline.send({ kind: 'follow_up', seconds: 0.5 });
+    clock.advance(ECHO_TAIL_MS);
+    await settle();
+    expect(opens(voice)).toBe(0);
+    pipeline.send({ kind: 'talk', action: 'press' });
+    pipeline.send({ kind: 'follow_up', seconds: 30 });
+    clock.advance(ECHO_TAIL_MS);
+    await settle();
+    expect(opens(voice)).toBe(1);
+    expect(voice.last('ptt.open')).toMatchObject({ mode: 'hold' });
+    pipeline.send({ kind: 'mute', muted: true });
+    pipeline.send({ kind: 'follow_up', seconds: 30 });
+    clock.advance(ECHO_TAIL_MS);
+    await settle();
+    expect(opens(voice)).toBe(1);
   });
 
   it('the talk command of the port is the talk of the pipeline', async () => {
