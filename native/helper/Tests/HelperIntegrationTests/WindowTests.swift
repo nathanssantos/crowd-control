@@ -55,6 +55,9 @@ private func code(_ reply: ControlReply) -> String? { reply.failure?.code }
             #expect(loaded.data["url"]?.stringValue == url.absoluteString)
             let hash = try client.send(CommandName.testWindowScript, ["script": "location.hash"]).unwrap()
             #expect(hash["result"]?.stringValue == "#token=\(secret)")
+            let all = try client.send(CommandName.windowList, ["layers": "all"]).unwrap()["windows"]?.arrayValue ?? []
+            #expect(all.allSatisfy { $0["layer"]?.intValue != nil })
+            #expect(code(try client.send(CommandName.windowList, ["layers": "some"])) == ErrorCode.invalidParam)
             let everything = String(decoding: try client.send(CommandName.windowState).unwrap().lineEncoded, as: UTF8.self)
             #expect(!everything.contains(secret))
             #expect(!process.log.contains(secret))

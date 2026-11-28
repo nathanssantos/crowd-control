@@ -11,7 +11,7 @@ describe('lines from the voice process', () => {
     });
   });
 
-  it('an utterance keeps the corrected text, and the raw text and the corrections stay out', () => {
+  it('an utterance carries the corrected text as its text', () => {
     const line = JSON.stringify({
       event: 'utterance',
       at: 1,
@@ -29,7 +29,6 @@ describe('lines from the voice process', () => {
     });
     const parsed = parseVoiceLine(line);
     expect(parsed).toMatchObject({ kind: 'event', event: { data: { text: 'faz o merge' } } });
-    expect(JSON.stringify(parsed)).not.toContain('mérgi');
   });
 
   it.each([

@@ -132,6 +132,26 @@ A meta do plano é 300 ms. Nos alto-falantes soma-se a latência do dispositivo,
 A janela soma cerca de 38 MB. A cara de verdade, com animação, deve pesar mais: a etapa 6b da sessão assistida mede com
 a janela à vista.
 
+## Rodada 4: a sessão ao vivo, com som e janela
+
+Rodado em 28/11/2026 com `pnpm assistant:live`, no modo de uso (app aberto pelo LaunchServices), sem o microfone.
+
+- **Uma frase** (`--say "O deploy da branch main terminou sem erro."`): o Kokoro (voz `pm_alex`) falou pelos
+  alto-falantes. O ajudante mediu 2.875 ms tocados e nível máximo de saída 0,114. A rodada inteira levou 10 s, contando
+  a subida dos dois processos.
+- **20 s com a janela** (`--no-microphone --window widget --seconds 20`):
+  - soaram "TARS está pronto, sem microfone." (2.425 ms) e, 20 s depois, "TARS parou de ouvir." (1.750 ms);
+  - a janela apareceu: a lista de janelas do sistema mostrou uma janela do ajudante no nível flutuante (camada 3),
+    360 × 140, no canto de baixo à direita da tela em que a pessoa estava;
+  - o app da frente era o Google Chrome antes e depois de a janela aparecer: ela não tirou o foco;
+  - depois de ocultada, a lista do sistema não tinha mais nenhuma janela do ajudante, e nenhum processo ficou no ar;
+  - memória no fim: ajudante 27 MB, processo de voz 1,4 GB, whisper pequeno 679 MB.
+- **Dois defeitos que só a rodada de verdade mostrou**, corrigidos:
+  - no modo de uso, o primeiro áudio de uma fala pedia o motor antes de a fala existir, e o motor não subia: nada
+    tocava. Em modo de teste o motor offline não tinha essa condição;
+  - o `launch.sh` abre o app escondido (`open -j`), e o macOS não mostra janela de app escondido. O ajudante agora
+    se mostra sem se ativar antes de abrir a janela.
+
 ## Ainda não medido: a sessão assistida
 
 `native/helper/measure-attended.sh` está pronto e não foi rodado. Ele precisa de alguém na frente do Mac. O roteiro

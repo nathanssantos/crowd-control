@@ -278,6 +278,31 @@ Três repetições de cada, voz Eddy, nome de teste "Vega".
 - O processador parado é o VAD, que roda em cada quadro de 32 ms. O whisper small só trabalha quando alguém fala.
 - O processo fica pronto (small e Kokoro carregados) em 4,7 s.
 
+### O ciclo inteiro, da fala da pessoa ao primeiro som da resposta
+
+A trilha do pipeline mediu, em 28/11/2026, o ciclo com este processo de voz, o ajudante em modo de teste e o runtime do
+assistente com um cérebro que responde na hora, sem modelo (`docs/assistente/medicoes-ajudante.md`, "Rodada 3"). Voz
+Eddy, nome de teste "Vega", 10 vezes cada caminho. Lado a lado com o que este documento mede sozinho:
+
+| Trecho | Pelo nome ("Ei, Vega, abre o loop da loja.") | Pelo botão de falar |
+|---|---|---|
+| Até o pedido transcrito (este processo, acima) | 1,44 s com o large carregado | 0,77 s depois de soltar a tecla |
+| Até o pedido transcrito (pipeline) | mediana 1,53 s (1,41 a 2,94) | mediana 0,78 s (0,76 a 1,50) |
+| Do pedido transcrito ao primeiro som da resposta (pipeline) | mediana 0,28 s (0,24 a 0,36) | mediana 0,25 s (0,19 a 0,34) |
+| Do `speak` ao primeiro áudio (este processo, acima) | 0,31 s | 0,31 s |
+| **Ciclo inteiro, do fim da fala ao primeiro som (pipeline)** | **mediana 1,83 s** (1,68 a 3,27) | **mediana 1,04 s** (0,95 a 1,74) |
+
+- O máximo de cada série é a primeira vez, quando o large carrega sob demanda.
+- Com o cérebro de verdade, soma-se o tempo até a primeira palavra dele: 1,1 s com Sonnet (plano, seção 13.1).
+
+### Quando o processo morre
+
+Cada `whisper-server` roda sob um vigia (`/bin/sh`) que lê um cano aberto pelo processo de voz. Se o processo morre,
+mesmo por SIGKILL, o cano fecha e o vigia derruba o servidor. Medido em 28/11/2026, com o small e o large carregados:
+depois do SIGKILL no processo de voz, os 4 processos filhos (2 vigias e 2 servidores) somem em 23 a 26 ms, em 3 de 3
+vezes. Sem o vigia, os dois servidores ficaram órfãos, o large segurando cerca de 1,6 GB; o teste
+`test_voice_process_children.py` reprovou assim e passa com ele. O `voice.hello` lista os pids dos filhos.
+
 ## Inglês no meio do português (seção 4.3 do plano)
 
 Medido em 28/11/2026, na mesma máquina. **As vozes são sintéticas, e a voz do dono decide.** As vozes em português do

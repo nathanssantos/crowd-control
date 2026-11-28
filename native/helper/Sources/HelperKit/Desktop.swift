@@ -56,10 +56,11 @@ final class Desktop {
         Desktop.describe(NSWorkspace.shared.frontmostApplication)
     }
 
-    func listWindows() -> JSONValue {
-        let windows = Desktop.onScreenWindows().map { window -> JSONValue in
+    func listWindows(allLayers: Bool = false) -> JSONValue {
+        let windows = Desktop.onScreenWindows(allLayers: allLayers).map { window -> JSONValue in
             [
                 "windowId": .number(window.id),
+                "layer": .number(window.layer),
                 "pid": .number(window.pid),
                 "app": .optional(window.owner),
                 "bundleId": .optional(NSRunningApplication(processIdentifier: window.pid)?.bundleIdentifier),
@@ -123,25 +124,27 @@ final class Desktop {
 
     private struct WindowInfo {
         let id: Int
+        let layer: Int
         let pid: pid_t
         let owner: String?
         let title: String?
         let bounds: CGRect
     }
 
-    private static func onScreenWindows() -> [WindowInfo] {
+    private static func onScreenWindows(allLayers: Bool = false) -> [WindowInfo] {
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
             return []
         }
         return list.compactMap { entry in
-            guard (entry[kCGWindowLayer as String] as? Int) == 0,
+            let layer = entry[kCGWindowLayer as String] as? Int ?? 0
+            guard allLayers || layer == 0,
                   let id = entry[kCGWindowNumber as String] as? Int,
                   let pid = entry[kCGWindowOwnerPID as String] as? Int
             else { return nil }
             let boundsDictionary = entry[kCGWindowBounds as String] as? NSDictionary
             let bounds = boundsDictionary.flatMap { CGRect(dictionaryRepresentation: $0) } ?? .zero
             let title = (entry[kCGWindowName as String] as? String).flatMap { $0.isEmpty ? nil : $0 }
-            return WindowInfo(id: id, pid: pid_t(pid), owner: entry[kCGWindowOwnerName as String] as? String, title: title, bounds: bounds)
+            return WindowInfo(id: id, layer: layer, pid: pid_t(pid), owner: entry[kCGWindowOwnerName as String] as? String, title: title, bounds: bounds)
         }
     }
 

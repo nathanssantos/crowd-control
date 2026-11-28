@@ -6,7 +6,16 @@ export default defineConfig({
     include: ['src/**/*.test.ts'],
     exclude: ['src/**/*.integration.test.ts'],
     coverage: {
-      include: ['src/core.ts', 'src/mapping.ts', 'src/voiceProtocol.ts'],
+      include: [
+        'src/core.ts',
+        'src/mapping.ts',
+        'src/voiceProtocol.ts',
+        'src/live/options.ts',
+        'src/live/liveLog.ts',
+        'src/live/permission.ts',
+        'src/live/echoBrain.ts',
+        'src/live/page.ts',
+      ],
       thresholds: { lines: 95, branches: 90, functions: 95, statements: 95 },
     },
   },

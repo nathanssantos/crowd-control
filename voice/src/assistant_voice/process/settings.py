@@ -30,6 +30,7 @@ class VoiceSettings:
     language: str = "pt"
     voice: str = DEFAULT_VOICE
     playback_sample_rate: int = 16000
+    playback_header: bool = True
     echo_cancelled: bool = False
     follow_up_seconds: float = 6.0
     large_idle_seconds: float = 90.0
@@ -79,6 +80,7 @@ class VoiceSettings:
             "language": self.language,
             "voice": self.voice,
             "playbackSampleRate": self.playback_sample_rate,
+            "playbackHeader": self.playback_header,
             "echoCancelled": self.echo_cancelled,
             "followUpSeconds": self.follow_up_seconds,
             "largeIdleSeconds": self.large_idle_seconds,
@@ -153,6 +155,10 @@ def configure(current: VoiceSettings, params: Mapping[str, object]) -> VoiceSett
         if rate not in SUPPORTED_PLAYBACK_RATES or isinstance(rate, bool):
             raise ConfigurationError("playbackSampleRate", f"must be one of {list(SUPPORTED_PLAYBACK_RATES)}")
         changes["playback_sample_rate"] = rate
+    if "playbackHeader" in params:
+        if not isinstance(params["playbackHeader"], bool):
+            raise ConfigurationError("playbackHeader", "must be true or false")
+        changes["playback_header"] = params["playbackHeader"]
     if "echoCancelled" in params:
         if not isinstance(params["echoCancelled"], bool):
             raise ConfigurationError("echoCancelled", "must be true or false")
@@ -161,7 +167,10 @@ def configure(current: VoiceSettings, params: Mapping[str, object]) -> VoiceSett
         changes["follow_up_seconds"] = _positive(params, "followUpSeconds")
     if "largeIdleSeconds" in params:
         changes["large_idle_seconds"] = _positive(params, "largeIdleSeconds")
-    return replace(current, **changes)
+    configured = replace(current, **changes)
+    if configured.playback_sample_rate != SUPPORTED_PLAYBACK_RATES[0] and not configured.playback_header:
+        raise ConfigurationError("playbackSampleRate", "rates other than 16000 need playbackHeader")
+    return configured
 
 
 CONFIGURE_FIELDS = frozenset(
@@ -176,6 +185,7 @@ CONFIGURE_FIELDS = frozenset(
         "language",
         "voice",
         "playbackSampleRate",
+        "playbackHeader",
         "echoCancelled",
         "followUpSeconds",
         "largeIdleSeconds",

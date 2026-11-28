@@ -394,7 +394,9 @@
       "request": {
         "id": "c17",
         "command": "window.list",
-        "params": {}
+        "params": {
+          "layers": "normal"
+        }
       },
       "response": {
         "id": "c17",
@@ -412,7 +414,8 @@
                 "y": 25,
                 "width": 800,
                 "height": 600
-              }
+              },
+              "layer": 0
             }
           ],
           "titlesNeed": "screenRecording",
@@ -574,6 +577,7 @@
         "ok": true,
         "result": {
           "visible": true,
+          "onScreen": true,
           "mode": "widget",
           "frame": {
             "x": 1056,
@@ -625,6 +629,7 @@
         "ok": true,
         "result": {
           "visible": true,
+          "onScreen": true,
           "mode": "widget",
           "frame": {
             "x": 1056,
@@ -681,6 +686,7 @@
         "ok": true,
         "result": {
           "visible": true,
+          "onScreen": true,
           "mode": "widget",
           "frame": {
             "x": 1056,
@@ -734,6 +740,7 @@
         "ok": true,
         "result": {
           "visible": true,
+          "onScreen": true,
           "mode": "widget",
           "frame": {
             "x": 1056,
@@ -787,6 +794,7 @@
         "ok": true,
         "result": {
           "visible": true,
+          "onScreen": true,
           "mode": "widget",
           "frame": {
             "x": 1056,
@@ -843,6 +851,7 @@
           "reason": "offscreenTestMode",
           "state": {
             "visible": true,
+            "onScreen": true,
             "mode": "widget",
             "frame": {
               "x": 1056,
@@ -917,6 +926,7 @@
         "ok": true,
         "result": {
           "visible": true,
+          "onScreen": true,
           "mode": "widget",
           "frame": {
             "x": 1056,
@@ -968,6 +978,7 @@
         "ok": true,
         "result": {
           "visible": true,
+          "onScreen": true,
           "mode": "widget",
           "frame": {
             "x": 1056,
@@ -1227,6 +1238,7 @@
         "uptimeNs": 123456789012,
         "data": {
           "visible": true,
+          "onScreen": true,
           "mode": "widget",
           "frame": {
             "x": 1056,

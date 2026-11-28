@@ -41,8 +41,8 @@ def main() -> None:
         list(speaker.speak(ANSWERS["two-sentences"]))
         resident_now = {
             "python_rss_mb": footprint_mb(psutil.Process()),
-            "whisper_large_rss_mb": footprint_mb(psutil.Process(large.process.pid).children()[0]),
-            "whisper_small_rss_mb": footprint_mb(psutil.Process(small.process.pid).children()[0]),
+            "whisper_large_rss_mb": footprint_mb(large.server_process()),
+            "whisper_small_rss_mb": footprint_mb(small.server_process()),
         }
     finally:
         large.stop()
