@@ -108,8 +108,8 @@ on the Mac, and it stops while the Mac sleeps).
 - The helper resamples every stream to the output device. A 24 000 Hz stream keeps its band up to 12 kHz.
 - **One stream at a time.** A second connection while one is open is closed right away, without reading, with the
   event `play.refused` (`reason: "busy"`).
-- One connection is one stream: `play.started` comes with the first audio, `play.finished` when the writer closed and
-  all audio was played. A stream that closes with no audio sends only `play.finished`.
+- One connection is one stream: `play.started` comes when its first sample reaches the output, `play.finished` when the
+  writer closed and the last sample left the output. A stream that closes with no audio sends only `play.finished`.
 - A new stream that opens while the previous one is still playing out plays after it.
 - `play.stop` cuts the sound, discards everything queued and closes the open stream. Writes after that fail
   (`EPIPE`): the writer must stop and open a new connection for the next utterance.
@@ -153,8 +153,13 @@ Permission states: `granted`, `denied`, `notDetermined`, `restricted` (microphon
 ### `play.stop` result
 
 ```json
-{"wasPlaying": true, "silencedAfterMs": 14.0, "method": "observedRenderedSilence", "droppedStream": true, "renderQuantumMs": 10}
+{"wasPlaying": true, "silencedAfterMs": 14.0, "method": "observedRenderedSilence", "droppedStream": true, "renderQuantumMs": 10,
+ "speech": "reply-42", "playedMs": 812.5, "outputEndUptimeNs": 123456789012, "audibleUntilUptimeNs": 123456789012,
+ "outputLatencyNs": 0, "clock": "offlineRender"}
 ```
+
+- `speech` and the timeline fields say where the speech was cut (see "The speech timeline"). They are null when nothing
+  was playing, or when the cut came before the first sample reached the output.
 
 - `method: "observedRenderedSilence"` (test mode): the time from the command to the first rendered output block that
   is silent. Measured.
@@ -162,6 +167,40 @@ Permission states: `granted`, `denied`, `notDetermined`, `restricted` (microphon
   buffer, plus its presentation latency, with each part in `stopCallMs`, `ioBufferMs` and `presentationLatencyMs`.
   Computed, not observed.
 - `method: "notPlaying"`: nothing was playing; `silencedAfterMs` is 0.
+
+### The speech timeline
+
+The voice process needs to know when the assistant's own voice is sounding, to tell the person's speech from it. Every
+time below is on the helper's clock (`uptimeNs`, the same clock as the events), in nanoseconds.
+
+**Output.** `play.started` and `play.finished` (or `play.stop`) carry, for one speech:
+
+- `outputStartUptimeNs` / `outputEndUptimeNs`: when the first sample entered the output and when the last one left it.
+  The helper takes them in the audio render callback, to the sample.
+- `outputLatencyNs`: the estimated time from the output to the speaker. Live: the output node's presentation latency
+  plus the device's I/O buffer. Test mode: 0, because there is no device.
+- `audibleFromUptimeNs` = start + latency, `audibleUntilUptimeNs` = end + latency: when the voice is estimated to sound.
+- `clock`: where the time came from. `renderHostTime` (live: the host time of the render cycle), `offlineRender` (test
+  mode: the offline output clock, which starts when rendering starts and advances 1/48 000 s per sample), or
+  `renderCallback` (live, when the cycle had no host time: the moment of the callback, less precise).
+- `offlineSinkFrame` (test mode only): the same instant as a frame index in the `--playback-sink` file.
+
+**Capture.** `capture.clock` maps capture frames to the same clock: frame `frame` of the capture stream (16 kHz,
+counted from the first byte since `capture.start`) entered the helper at `uptimeNs`. Live, that is the host time the
+audio tap gives for the first sample of the buffer. `inputLatencyNs` is the estimated time from the microphone to that
+point. The helper sends it when capture starts and then about once a second, so a client can correct drift.
+
+**Mapping.** Capture frame `k` was heard at about `uptimeNs + (k − frame) / 16000 s − inputLatencyNs`, using the latest
+`capture.clock` before `k`. The assistant's voice sounded from `audibleFromUptimeNs` to `audibleUntilUptimeNs`. A
+capture frame inside that window, plus a margin for the room echo, overlaps the assistant's own voice.
+
+**Precision.** In test mode both clocks are exact to the sample on their own virtual timelines; the rendered sound
+starts less than 1 ms after `outputStartUptimeNs` (the resampler's delay), and the virtual clock follows the real one
+within the render pacing (blocks of 10 ms). Live, the two latency estimates are not measured yet: the attended session
+measures the real loop from the speaker to the microphone and compares it with the estimate.
+
+A gap in a stream (the writer slower than real time) plays silence and does not end the speech: the window stays open
+until the stream ends or stops.
 
 ### Voice processing
 
@@ -178,9 +217,10 @@ completely. Keep voice processing off while only listening for the wake word.
 |---|---|---|
 | `capture.started` | same as the `capture.start` result | Capture started |
 | `capture.stopped` | `reason` (`command` or `sourceEnded`), `heldByThisProcess` | Capture ended. `sourceEnded` happens in test mode when the WAV ends |
-| `play.started` | `speech`, `sampleRate` | The first audio of a stream reached the output |
-| `play.finished` | `speech` | The stream closed and all its audio was played |
-| `play.stopped` | same as the `play.stop` result, plus `speech` (null when nothing was playing) | After `play.stop` |
+| `capture.clock` | `frame`, `uptimeNs`, `sampleRate` (16000), `inputLatencyNs` | When capture starts, then about once a second. See "The speech timeline" |
+| `play.started` | `speech`, `sampleRate`, `outputStartUptimeNs`, `audibleFromUptimeNs`, `outputLatencyNs`, `clock` | The first sample of a stream reached the output |
+| `play.finished` | `speech`, `playedMs`, `outputEndUptimeNs`, `audibleUntilUptimeNs`, `outputLatencyNs`, `clock` | The writer closed and the last sample left the output. For a stream with no audio, `playedMs` is 0 and the times and `clock` are null |
+| `play.stopped` | the `play.stop` result | After `play.stop` |
 | `play.refused` | `reason` (`busy` or `invalidHeader`) | A playback connection was closed without playing |
 | `levels` | `input`, `output` (RMS, 0…1), `inputDbfs`, `outputDbfs` (−120 for silence) | About 30 times per second while capture or playback is active, and once more after both end |
 | `mic.usersChanged` | `processes`, as in `mic.users` | The set of other processes capturing audio input changed |
