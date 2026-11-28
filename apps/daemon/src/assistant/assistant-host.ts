@@ -7,6 +7,7 @@ import {
   createScriptedVoice,
   type RuntimeClock,
   type ScriptedVoice,
+  withFrontMatter,
   type AnnounceOutcome,
   type TalkOutcome,
   VOICE_SIMULATIONS,
@@ -23,7 +24,10 @@ import {
   type AssistantWindowStatus,
   assistantSettingsOf,
   NO_WINDOW,
+  settingsWithIdentity,
   ROOT_ASSISTANT_ID,
+  type FolderAssistant,
+  type IdentityPatch,
   type PersonaView,
   type RestoredPersona,
   type SimulateBody,
@@ -35,11 +39,12 @@ import {
 } from '@crowd-control/protocol';
 import type { EventStore } from '../event-store.ts';
 import type { WorkspaceManager } from '../workspace-manager.ts';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { assistantHomeOf } from '../assistant-home.ts';
 import { dictationGlossary, generalGlossary } from './glossary.ts';
 import { createLevelsBroadcast, type LevelsBroadcast } from './levels-broadcast.ts';
-import { createPersonaFile, type PersonaFile, settingsWithIdentity } from './persona-file.ts';
+import { folderAssistants } from './folder-assistants.ts';
+import { createPersonaFile, type PersonaFile } from './persona-file.ts';
 import {
   CLICKS_PASS_MENU_ID,
   deferredVoice,
@@ -70,6 +75,8 @@ export interface AssistantHost {
   scriptedService: ScriptedService | null;
   persona: () => PersonaView;
   restorePersona: () => RestoredPersona;
+  changeIdentity: (patch: IdentityPatch) => PersonaView;
+  assistants: () => FolderAssistant[];
   levels: Pick<LevelsBroadcast, 'subscribe'>;
   start: () => void;
   stop: () => void;
@@ -97,6 +104,16 @@ const OWNER_ONLY_DIRECTORY = 0o700;
 const SIMULATED_SESSION = 'simulated';
 
 export const realClock: RuntimeClock = timerClock(() => new Date());
+
+function frontMatterOf(patch: IdentityPatch): Record<string, string> {
+  return {
+    ...(patch.name === undefined ? {} : { name: patch.name }),
+    ...(patch.wakePhrases === undefined ? {} : { wake: patch.wakePhrases.join(', ') }),
+    ...(patch.voice === undefined ? {} : { voice: patch.voice }),
+    ...(patch.color === undefined || patch.color === null ? {} : { color: patch.color }),
+    ...(patch.model === undefined ? {} : { model: patch.model }),
+  };
+}
 
 function timerClock(now: () => Date): RuntimeClock {
   return {
@@ -363,6 +380,21 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     scriptedService,
     persona: () => persona.reload(),
     restorePersona: () => persona.restore(),
+    changeIdentity: (patch) => {
+      persona.reload();
+      const file = persona.path();
+      writeFileSync(file, withFrontMatter(readFileSync(file, 'utf8'), frontMatterOf(patch)));
+      const view = persona.reload();
+      runtime.settingsChanged();
+      native?.settingsChanged();
+      return view;
+    },
+    assistants: () =>
+      folderAssistants({
+        projectsFolder: projectsFolder(),
+        rootName: settings().name,
+        projects: manager.knownProjects(),
+      }),
     levels,
     start: () => {
       watchPersona();

@@ -2,7 +2,6 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import {
-  type AssistantIdentity,
   DEFAULT_PERSONA_FILE,
   type Persona,
   type PersonaForTurn,
@@ -13,6 +12,7 @@ import {
   ASSISTANT_FILE,
   ASSISTANT_FILE_FOLDER,
   ASSISTANT_LOCAL_FILE,
+  type AssistantIdentity,
   type AssistantSettings,
   type PersonaProblem,
   type PersonaView,
@@ -40,20 +40,6 @@ export interface PersonaFileOptions {
   now: () => Date;
   onLoaded: (view: PersonaView) => void;
   defaultSource?: string;
-}
-
-export function settingsWithIdentity(
-  settings: AssistantSettings,
-  identity: AssistantIdentity,
-): AssistantSettings {
-  return {
-    ...settings,
-    ...(identity.name === undefined ? {} : { name: identity.name }),
-    ...(identity.wakePhrases === undefined ? {} : { wakePhrases: identity.wakePhrases }),
-    ...(identity.voice === undefined ? {} : { voice: identity.voice }),
-    ...(identity.color === undefined ? {} : { color: identity.color }),
-    ...(identity.model === undefined ? {} : { model: identity.model }),
-  };
 }
 
 function personaOf(source: string): Persona {
@@ -94,6 +80,7 @@ export function createPersonaFile(options: PersonaFileOptions): PersonaFile {
     humor: valid.humor,
     loadedAt,
     problem,
+    identity: valid.identity,
   });
 
   const reload = (): PersonaView => {

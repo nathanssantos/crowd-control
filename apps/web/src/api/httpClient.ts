@@ -200,6 +200,9 @@ export function createHttpClient({ onUnauthorized, token = null }: HttpClientOpt
     assistantAnswerItem: async (itemId, decision) => {
       await post(`/assistant/items/${encodeURIComponent(itemId)}/answer`, { decision });
     },
+    changeAssistantIdentity: async (patch) => {
+      await post('/assistant/identity', patch);
+    },
     openEvents: (after, handlers) =>
       withTicket((ticket) => openEventSocket(after, handlers, ticket), handlers.onClose),
     openAssistantLevels: (handlers) =>

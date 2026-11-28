@@ -63,6 +63,7 @@ describe('what the extension asks the service to change', () => {
       humor: 75,
       loadedAt: '2026-11-28T12:00:00.000Z',
       problem: null,
+      identity: {},
     };
     fake.answers['/api/assistant/persona'] = persona;
     fake.answers['/api/assistant/persona/restore'] = { path: persona.path, backup: '/data/b.md' };

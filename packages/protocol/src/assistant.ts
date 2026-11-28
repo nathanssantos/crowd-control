@@ -17,6 +17,9 @@ export const ASSISTANT_WINDOW_ROUTE = '/api/assistant/window';
 export const ASSISTANT_TURN_REPORT_PREFIX = 'assistant.turn ';
 export const ASSISTANT_DICTATE_ROUTE = '/api/assistant/dictate';
 export const ASSISTANT_ANNOUNCE_ROUTE = '/api/assistant/announce';
+export const ASSISTANTS_ROUTE = '/api/assistants';
+export const ASSISTANT_IDENTITY_ROUTE = '/api/assistant/identity';
+export const ASSISTANT_OF_WINDOW_ROUTE = '/api/assistant/window-assistant';
 export const ASSISTANT_HOME_FOLDER = 'assistant';
 export const ASSISTANT_FILE_FOLDER = '.claude';
 export const ASSISTANT_FILE = 'assistant.md';
@@ -248,12 +251,38 @@ export const personaProblemSchema = z.object({
 });
 export type PersonaProblem = z.infer<typeof personaProblemSchema>;
 
+export const assistantIdentitySchema = z.object({
+  name: z.string().optional(),
+  wakePhrases: z.array(z.string()).optional(),
+  voice: z.string().optional(),
+  color: z.string().optional(),
+  model: z.string().optional(),
+  conversation: z.string().optional(),
+  runs: z.enum(['service', 'terminal']).optional(),
+});
+export type AssistantIdentity = z.infer<typeof assistantIdentitySchema>;
+
+export function settingsWithIdentity(
+  settings: AssistantSettings,
+  identity: AssistantIdentity,
+): AssistantSettings {
+  return {
+    ...settings,
+    ...(identity.name === undefined ? {} : { name: identity.name }),
+    ...(identity.wakePhrases === undefined ? {} : { wakePhrases: identity.wakePhrases }),
+    ...(identity.voice === undefined ? {} : { voice: identity.voice }),
+    ...(identity.color === undefined ? {} : { color: identity.color }),
+    ...(identity.model === undefined ? {} : { model: identity.model }),
+  };
+}
+
 export const personaViewSchema = z.object({
   path: z.string(),
   honesty: z.number().int().min(0).max(100),
   humor: z.number().int().min(0).max(100),
   loadedAt: z.string(),
   problem: personaProblemSchema.nullable(),
+  identity: assistantIdentitySchema.default({}),
 });
 export type PersonaView = z.infer<typeof personaViewSchema>;
 
@@ -297,6 +326,21 @@ export type MuteBody = z.infer<typeof muteBodySchema>;
 
 export const windowBodySchema = z.object({ visible: z.boolean() });
 export type WindowBody = z.infer<typeof windowBodySchema>;
+
+export const folderAssistantSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  folder: z.string().min(1),
+});
+export type FolderAssistant = z.infer<typeof folderAssistantSchema>;
+
+export const assistantsResponseSchema = z.object({ assistants: z.array(folderAssistantSchema) });
+export type AssistantsResponse = z.infer<typeof assistantsResponseSchema>;
+
+export const identityPatchSchema = assistantSettingsObjectSchema
+  .pick({ name: true, wakePhrases: true, voice: true, color: true, model: true })
+  .partial();
+export type IdentityPatch = z.infer<typeof identityPatchSchema>;
 
 export const announceBodySchema = z.object({
   text: z.string().trim().min(1).max(ANNOUNCEMENT_LENGTH),

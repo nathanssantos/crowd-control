@@ -324,6 +324,7 @@ describe('the notices of the face', () => {
         humor: 75,
         loadedAt: AT,
         problem: { line: 3, problem: 'not_a_number', setting: 'humor' },
+        identity: {},
       },
     });
     expect(screen.getByRole('alert')).toHaveTextContent(
@@ -339,6 +340,7 @@ describe('the notices of the face', () => {
         humor: 75,
         loadedAt: AT,
         problem: { line: 0, problem: 'unreadable', setting: null },
+        identity: {},
       },
     });
     expect(screen.getByRole('alert')).toHaveTextContent('erro no arquivo');

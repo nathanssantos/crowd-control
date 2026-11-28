@@ -35,6 +35,7 @@ import type {
   UpdateAccountBody,
   WorkspaceSettings,
   WriteAdapterBody,
+  IdentityPatch,
 } from '@crowd-control/protocol';
 
 export interface EventStreamHandlers {
@@ -102,5 +103,6 @@ export interface ApiClient {
   terminalOpening: (terminalId: string) => Promise<OpenedTerminal>;
   assistantItemShown: (itemId: string) => Promise<void>;
   assistantAnswerItem: (itemId: string, decision: ItemDecision) => Promise<void>;
+  changeAssistantIdentity: (patch: IdentityPatch) => Promise<void>;
   openAssistantLevels: (handlers: LevelsStreamHandlers) => EventStream;
 }

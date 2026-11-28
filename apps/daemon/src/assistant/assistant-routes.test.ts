@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { manualClock } from '@crowd-control/assistant-runtime/testing';
 import type { AssistantSnapshot, AssistantStatus, LevelsFrame } from '@crowd-control/protocol';
@@ -229,6 +229,45 @@ describe('the routes of the assistant', () => {
     await server.inject({ method: 'GET', url: '/api/assistant/persona', headers: SIGNED_IN });
     expect((await snapshot()).settings.name).toBe('Hub');
     expect((await snapshot()).wakePhrases).toEqual(['ei Hub']);
+  });
+
+  it('a change of identity from the screen is written to the assistant file, and the rest of it stays', async () => {
+    const { post, snapshot, config, server } = await start();
+    await server.inject({ method: 'GET', url: '/api/assistant/persona', headers: SIGNED_IN });
+    const file = join(config.browseRoot, '.claude', 'assistant.md');
+    const before = readFileSync(file, 'utf8');
+    const answer = await post('/api/assistant/identity', {
+      name: 'Mestre',
+      wakePhrases: ['ei {nome}', 'oi {nome}'],
+    });
+    expect(answer.json()).toMatchObject({
+      persona: { identity: { name: 'Mestre', wakePhrases: ['ei {nome}', 'oi {nome}'] } },
+    });
+    const after = readFileSync(file, 'utf8');
+    expect(after).toContain('name: Mestre');
+    expect(after).toContain('wake: ei {nome}, oi {nome}');
+    expect(after.slice(after.lastIndexOf('---'))).toBe(before.slice(before.lastIndexOf('---')));
+    expect((await snapshot()).settings.name).toBe('Mestre');
+  });
+
+  it('the assistants are the one of the projects folder and one per project with its own file', async () => {
+    const { server, post, config } = await start();
+    const project = join(config.browseRoot, 'oficina');
+    mkdirSync(join(project, '.claude'), { recursive: true });
+    writeFileSync(
+      join(project, '.claude', 'assistant.md'),
+      '---\nname: Oficina\nhonestidade: 90\nhumor: 75\n---\n',
+    );
+    await post('/api/projects', { path: project });
+    const listed = await server.inject({
+      method: 'GET',
+      url: '/api/assistants',
+      headers: SIGNED_IN,
+    });
+    expect(listed.json<{ assistants: { name: string; folder: string }[] }>().assistants).toEqual([
+      expect.objectContaining({ id: 'root', folder: config.browseRoot }),
+      expect.objectContaining({ name: 'Oficina', folder: project }),
+    ]);
   });
 
   it('an announcement is spoken through the assistant and shows as speaking until it ends', async () => {

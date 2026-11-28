@@ -1,4 +1,5 @@
 import {
+  assistantSettingsOf,
   ASSISTANT_CAPTIONS_KEPT,
   type AssistantCaption,
   type AssistantView,
@@ -10,7 +11,12 @@ import {
   STARTING_ASSISTANT_STATUS,
 } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
-import { applyToAssistant, assistantViewOf, emptyAssistantView } from './assistant.ts';
+import {
+  applyToAssistant,
+  assistantViewOf,
+  effectiveAssistantSettings,
+  emptyAssistantView,
+} from './assistant.ts';
 import { applyToWorkspace, emptyWorkspace } from './workspace.ts';
 
 const AT = '2026-11-28T12:00:00.000Z';
@@ -38,6 +44,7 @@ const persona: PersonaView = {
   humor: 75,
   loadedAt: AT,
   problem: null,
+  identity: {},
 };
 
 describe('the view of the assistant', () => {
@@ -227,5 +234,20 @@ describe('the items that wait for authorization', () => {
   it('the workspace carries the items through its events', () => {
     const state = applyToWorkspace(emptyWorkspace(), proposed(5));
     expect(assistantViewOf(state).items).toHaveLength(1);
+  });
+});
+
+describe('the settings the assistant really has', () => {
+  it('are the stored ones, with what its file says on top, and the same object while nothing changes', () => {
+    const settings = { ...emptyWorkspace().settings };
+    const plain = { settings };
+    expect(effectiveAssistantSettings(plain)).toBe(assistantSettingsOf(settings));
+    const named = {
+      settings,
+      assistant: { persona: { ...persona, identity: { name: 'Oficina', voice: 'pm_santa' } } },
+    };
+    const first = effectiveAssistantSettings(named);
+    expect(first).toMatchObject({ name: 'Oficina', voice: 'pm_santa' });
+    expect(effectiveAssistantSettings(named)).toBe(first);
   });
 });

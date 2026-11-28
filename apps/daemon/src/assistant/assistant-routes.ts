@@ -1,10 +1,13 @@
 import {
   ASSISTANT_ANNOUNCE_ROUTE,
+  ASSISTANT_IDENTITY_ROUTE,
+  ASSISTANTS_ROUTE,
   ASSISTANT_DICTATE_ROUTE,
   ASSISTANT_LEVELS_SOCKET_PATH,
   ASSISTANT_ROUTE,
   ASSISTANT_WINDOW_ROUTE,
   announceBodySchema,
+  identityPatchSchema,
   dictateBodySchema,
   type ErrorResponse,
   muteBodySchema,
@@ -31,6 +34,12 @@ const ANNOUNCE_REFUSALS = {
 
 export function registerAssistantRoutes(server: FastifyInstance, assistant: AssistantHost): void {
   server.get(ASSISTANT_ROUTE, () => assistant.snapshot());
+
+  server.get(ASSISTANTS_ROUTE, () => ({ assistants: assistant.assistants() }));
+
+  server.post(ASSISTANT_IDENTITY_ROUTE, (request) => ({
+    persona: assistant.changeIdentity(identityPatchSchema.parse(request.body)),
+  }));
 
   server.post(`${ASSISTANT_ROUTE}/talk`, async (request, reply) => {
     const outcome = assistant.talk(talkBodySchema.parse(request.body).action);

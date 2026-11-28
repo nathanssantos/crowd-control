@@ -1,6 +1,11 @@
 import {
   ASSISTANT_CAPTIONS_KEPT,
   type AssistantCaption,
+  type AssistantIdentity,
+  type AssistantSettings,
+  assistantSettingsOf,
+  settingsWithIdentity,
+  type WorkspaceSettings,
   type AssistantView,
   type EventEnvelope,
   type ProposalItem,
@@ -20,6 +25,29 @@ export function assistantViewOf(state: { assistant?: Partial<AssistantView> }): 
   const empty = emptyAssistantView();
   const view = { ...empty, ...state.assistant };
   return { ...view, status: { ...empty.status, ...view.status } };
+}
+
+interface EffectiveMemo {
+  stored: AssistantSettings;
+  identity: AssistantIdentity;
+  result: AssistantSettings;
+}
+
+let lastEffective: EffectiveMemo | null = null;
+
+export function effectiveAssistantSettings(state: {
+  settings: WorkspaceSettings;
+  assistant?: Partial<AssistantView>;
+}): AssistantSettings {
+  const stored = assistantSettingsOf(state.settings);
+  const identity = state.assistant?.persona?.identity;
+  if (identity === undefined || Object.keys(identity).length === 0) return stored;
+  if (lastEffective?.stored === stored && lastEffective.identity === identity) {
+    return lastEffective.result;
+  }
+  const result = settingsWithIdentity(stored, identity);
+  lastEffective = { stored, identity, result };
+  return result;
 }
 
 function withoutItem(items: ProposalItem[], itemId: string | null): ProposalItem[] {

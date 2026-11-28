@@ -1,10 +1,9 @@
-import { assistantViewOf } from '@crowd-control/core';
+import { assistantViewOf, effectiveAssistantSettings } from '@crowd-control/core';
 import {
   type AssistantCaption,
   type AssistantSettings,
   type AssistantState,
   type AssistantStatus,
-  assistantSettingsOf,
   speaksAloud,
   type TalkAction,
   wakePhrasesOf,
@@ -272,7 +271,7 @@ function VolumePanel({
 
 export function AssistantPage() {
   const view = usePanelStore((state) => assistantViewOf(state.workspace));
-  const settings = usePanelStore((state) => assistantSettingsOf(state.workspace.settings));
+  const settings = usePanelStore((state) => effectiveAssistantSettings(state.workspace));
   const surface = useSurface();
   const levels = useAssistantLevels();
   const reducedMotion = useReducedMotion();
