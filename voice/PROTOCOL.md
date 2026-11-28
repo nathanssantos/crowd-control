@@ -60,7 +60,11 @@ every client receives every event; every command answers exactly once, on its ow
 |---|---|---|
 | `name` | `TARS` | The assistant's name. Changing it changes the phrases and every prompt at once |
 | `wakePhrases` | `["ei {nome}", "ô {nome}"]` | The phrases, each with `{nome}` |
-| `glossary` | `[]` | Words for every transcription: projects, sessions, people's terms |
+| `glossary` | `[]` | Extra words for every transcription, first in the prompt |
+| `skills` | `[]` | Skill names, as written (`workflow-loop`). Put the skills of the project in focus first |
+| `projects` | `[]` | Project names (`web-port`, `crowd-control`) |
+| `sessions` | `[]` | Session titles. They go into the prompt, but are never spoken as English |
+| `focusProject` | `""` | The project in focus: it goes first in the prompt |
 | `language` | `pt` | The transcription language |
 | `voice` | `pm_alex` | `pm_alex`, `pm_santa` or `pf_dora` |
 | `playbackSampleRate` | `16000` | `24000` only when the helper's `helper.hello` lists it in `playbackSampleRates`. Then every stream starts with the header `CCPCM/1 rate=24000 speech=<id>` |
@@ -78,9 +82,9 @@ every client receives every event; every command answers exactly once, on its ow
 | `speech.started` | `audioAt`, `overAssistant` | Speech started while the process is attending: push-to-talk open, waiting for the request after a phrase, or over the assistant. Not sent while it only listens for the phrase |
 | `speech.ended` | `audioStartAt`, `audioEndAt` | The speech announced by `speech.started` ended (400 ms of silence) |
 | `wake` | `phrase`, `text` (what the small whisper heard), `heard`, `confidence` (0 to 1), `audioStartAt`, `audioEndAt`, `overAssistant`, `utteranceId` (when the request came in the same breath), `awaitingRequestUntil` (when the phrase came alone) | A wake phrase was found in the transcription. The transcription itself is the check |
-| `utterance` | `id`, `text`, `source` (`wake`, `followUp`, `pushToTalk`), `audioStartAt`, `audioEndAt`, `overlappedOwnSpeech`, `model` | A request, transcribed by the large whisper. With `source: wake` the phrase is stripped. A push-to-talk utterance always comes, even with empty text |
+| `utterance` | `id`, `text` (corrected), `rawText` (as the whisper wrote it), `corrections` [{`heard`, `term`, `rule`}], `source` (`wake`, `followUp`, `pushToTalk`), `audioStartAt`, `audioEndAt`, `overlappedOwnSpeech`, `model` | A request, transcribed by the large whisper. With `source: wake` the phrase is stripped. A push-to-talk utterance always comes, even with empty text |
 | `speak.started` | `id`, `sampleRate` | The first audio of a speech was written to `playback.sock` |
-| `speak.sentence` | `id`, `index`, `text`, `seconds` | One sentence was written |
+| `speak.sentence` | `id`, `index`, `text` (the original, for the caption), `spoken` (what the voice said), `seconds` | One sentence was written |
 | `speak.finished` | `id`, `reason` (`done`, `stopped`, `failed`), `playsUntil` | All audio was written, or the speech stopped. The helper's `play.finished` says when it was heard |
 | `error` | `code` (`transcription.failed`, `speech.failed`), `message`, and `source` or `speechId` | Something failed; the process keeps running |
 
@@ -97,6 +101,19 @@ every client receives every event; every command answers exactly once, on its ow
   helper's own times.
 - **Large whisper.** Loaded on demand: on `ptt.open`, after a phrase said alone, and when a request needs it. Unloaded
   after `largeIdleSeconds` unused. The small whisper stays loaded for the phrase.
+- **Vocabulary.** Every request is transcribed with a prompt built from the vocabulary, cut at 700 characters (the
+  measured best): the push-to-talk `glossary`, the name, `glossary`, the project in focus and the other projects,
+  `skills` in the order given, `sessions`, then the shipped development terms
+  (`voice/src/assistant_voice/data/development_terms.txt`). The language stays `pt`: automatic detection switched
+  sentences to other languages.
+- **Correction.** After the transcription, a near miss comes back to its vocabulary term, and the utterance lists it in
+  `corrections` with its `rule`: `joinedSpelling` (the same letters with other breaks: "work flow loop" → `workflow-loop`),
+  `soundAlike` (sounds the same after normalizing; never a word with a Portuguese accent, never another vocabulary term,
+  never with an extra word) and `contextAlias` (a measured confusion, such as "lobby" → `loop`, only after a command verb).
+  The wake phrase is never corrected.
+- **Speaking.** The voice says text in a speakable form (`workflow-loop` → "workflow loop", `ABC-123`, `PR #480`, paths,
+  URLs, versions, times, percentages) and the vocabulary terms with English sounds, inside the Portuguese sentence. The
+  caption (`speak.sentence.text`) keeps the original. The name is never spelled out letter by letter.
 - **Audio format.** Capture is s16le, 16 kHz, mono. Speech is written at `playbackSampleRate`, s16le, mono.
 
 ## Error codes

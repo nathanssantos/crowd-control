@@ -278,6 +278,119 @@ Três repetições de cada, voz Eddy, nome de teste "Vega".
 - O processador parado é o VAD, que roda em cada quadro de 32 ms. O whisper small só trabalha quando alguém fala.
 - O processo fica pronto (small e Kokoro carregados) em 4,7 s.
 
+## Inglês no meio do português (seção 4.3 do plano)
+
+Medido em 28/11/2026, na mesma máquina. **As vozes são sintéticas, e a voz do dono decide.** As vozes em português do
+macOS e do Kokoro leem inglês pelas regras do português ("release" sai "reliase", "Heliase"), e cada uma de um jeito.
+Isso mede o caminho, não o acerto real com a fala do dono.
+
+**O conjunto.** 42 frases do tipo que o dono diz, com 81 termos em inglês ("roda o workflow-loop na ABC-123", "faz o
+deploy da release", "abre o pull request e pede review", "manda o standup"), e 40 frases sem termo nenhum. Quatro vozes
+(Eddy, Flo, `pm_alex`, `pm_santa`): 324 termos ditos. O vocabulário tem 68 termos: 17 skills, 2 projetos, 2 títulos de
+sessão e os 47 termos fixos de `voice/src/assistant_voice/data/development_terms.txt`. Um termo conta como certo quando
+sai na forma canônica (`workflow-loop`, `pull request`), sem contar maiúscula. O código: `measurement/bench_english.py`.
+
+**Os termos fixos.** A lista pedida (merge, deploy, pull request, branch, commit, rebase, review, release, loop, staging,
+hotfix, standup, rollback, build, pipeline, worktree) mais as palavras em inglês que aparecem nos documentos deste
+repositório e no `CLAUDE.md` do web-port (skill, token, script, hook, card, board, prompt, gate, lint, cache, main,
+develop, tag, webhook, issue, fix, timeout, smoke, schema, payload, mock, changelog, reviewer, frontend, backend,
+feature, bug, ticket, pull, push, log). Ficaram de fora as que o dono fala em português ("teste", "agente").
+
+### Ao ouvir: termos certos de 324
+
+| Etapa | whisper large | whisper small |
+|---|---|---|
+| Sem glossário | 97 (30%) | 69 (21%) |
+| Com o vocabulário no prompt | 167 (52%) | 154 (48%) |
+| Vocabulário + correção | **211 (65%)** | **197 (61%)** |
+| Correções erradas, nas frases com termo | 0 | 2 |
+| Correções nas 40 frases sem termo (160 falas) | **0** | **0** |
+
+Por voz, large com vocabulário e correção: Eddy 51 de 81, Flo 35, `pm_alex` 65, `pm_santa` 60.
+
+**Cada regra da correção, sozinha, sobre o large com vocabulário** (167 sem correção):
+
+| Regra | Termos certos | Correções erradas | Ficou? |
+|---|---|---|---|
+| Mesmo termo com outra separação ("work flow loop", "Workflow Loop", "web port", "front-end") | 184 (+17) | 0 | sim |
+| Som parecido ("reliase", "standupi", "pool request"): até 1 letra de diferença a cada 4, depois de normalizar o som | 193 (+26) | 0 | sim |
+| Confusão medida com contexto ("lobby" ou "lope" vira `loop` só depois de "roda", "pausa", "retoma", "abre"…) | 168 (+1) | 0 | sim, por um termo e nenhum erro |
+| As três juntas | 211 (+44) | 0 | |
+
+O som parecido nasceu errando, e cada trava saiu de uma medição (sempre junto com a regra da separação, sem o alias):
+
+| Versão do som parecido | large | erradas | small | erradas |
+|---|---|---|---|---|
+| Só som igual | 190 | 4 ("comitê" virava `commit`) | 186 | 5 |
+| Até 1 letra a cada 4, sem trava | 214 | 9 | 199 | 17 |
+| + nunca troca um termo por outro ("review" virava `reviewer`) | 219 | 4 | 205 | 11 |
+| + nunca corrige palavra com acento do português | 218 | 0 | 204 | 6 |
+| + nunca junta uma palavra a mais ("Build a" virava `build`, "Web-port de" virava `web-port`) | **210** | **0** | **196** | **2** |
+| A mesma, com 1 letra a cada 5 | 207 | 0 | 196 | 2 |
+| A mesma, com 1 letra a cada 6 | 199 | 0 | 188 | 2 |
+
+- A última trava custa 8 termos no large e tira 4 correções erradas do small. Ficou, porque a correção tem de ser
+  conservadora.
+- Os limites mais justos (1 letra a cada 5 ou 6) pegam menos termos e não erram menos: ficou 1 a cada 4.
+- Joguei fora o alias "lupe" para `loop`: nenhuma transcrição o mostrou.
+- As regras foram ajustadas sobre este mesmo conjunto, sem um conjunto separado para conferir. O número é otimista
+  também por isso: a medição com a voz do dono é a que vale.
+
+**O idioma.** Com `pt` fixo, o large acertou 167 termos; com o idioma automático, 170. Mas o automático trocou frases
+inteiras para árabe, russo e japonês, e o erro nas frases sem termo subiu de 5,5% para 6,9%. **Fica `pt` fixo.**
+
+### O tamanho do prompt
+
+Large, 42 frases com termo e 20 sem, vozes Eddy e `pm_alex` (162 termos ditos). O prompt cresce com termos que não
+estão nas frases:
+
+| Termos no prompt | Caracteres | Termos certos | Com correção | Erro nas frases sem termo |
+|---|---|---|---|---|
+| 0 | 0 | 54 | 93 | 2,6% |
+| 20 | 315 | 85 | 108 | 2,2% |
+| 40 | 496 | 89 | 112 | 2,6% |
+| 66 | 687 | **93** | **118** | 2,6% |
+| 100 | 978 | 77 | 109 | 2,9% |
+| 150 | 1.503 | 60 | 103 | 2,9% |
+
+- Até uns 700 caracteres, cada termo a mais ajuda. Passando disso, piora: o whisper guarda só o fim de um prompt longo,
+  e o começo, onde estão os termos do projeto em foco, cai fora.
+- **O prompt para em 700 caracteres** (`VOCABULARY_PROMPT_BUDGET`), cerca de 66 termos. A ordem: as palavras do pedido
+  (no push-to-talk), o nome do assistente, o glossário livre, o projeto em foco e os outros projetos, as skills na ordem
+  que o serviço manda, os títulos de sessão e os termos fixos.
+
+### Ao falar: o termo em inglês com som de inglês
+
+O Kokoro lê a frase pelo fonemizador do português. Para cada termo do vocabulário, a fala usa os fonemas do inglês, do
+dicionário americano que vem com o próprio Kokoro (`misaki`, `us_gold` e `us_silver`), dentro da frase em português. A
+frase passa inteira pelo fonemizador com uma palavra no lugar de cada termo, para o português não perder o contexto (o
+"o" antes de um termo virava "ó"). Palavra que falta no dicionário vira composta ("worktree" = "work" + "tree") ou
+plural; se nem assim, o termo sai lido em português, como antes. Dos 66 termos falados do vocabulário, todos têm
+fonemas em inglês.
+
+A fala da `pm_alex` transcrita de volta pelo large (81 termos ditos):
+
+| Como a voz diz o termo | Sem glossário | Com vocabulário | Com vocabulário + correção |
+|---|---|---|---|
+| Em português (antes) | 30 | 47 | 65 |
+| Em inglês (depois) | **58** | **67** | **75** |
+
+O texto falável vale nos dois casos: `workflow-loop` vira "workflow loop", `ABC-123` vira "á bê cê cento e vinte e três",
+`PR #480` vira "pê erre quatrocentos e oitenta", `v1.0.0-rc.21` vira "versão um ponto zero ponto zero, erre cê vinte e
+um", `14:30` vira "catorze e trinta". A legenda mantém o original. "Ô" e "Ei" agora saem certos ("Oh", "Êi").
+
+**As amostras, para ouvir** (`pm_alex`, 24 kHz; "antes" lê o termo em português, "depois" em inglês; as frases estão em
+`frases.txt` na mesma pasta):
+
+- `.local/assistant-samples/english-terms/1-antes.wav` e `1-depois.wav`: "Roda o
+  workflow-loop na ABC-123."
+- `.local/assistant-samples/english-terms/2-antes.wav` e `2-depois.wav`: "Faz o
+  deploy da release v1.0.0-rc.21 hoje às 14:30."
+- `.local/assistant-samples/english-terms/3-antes.wav` e `3-depois.wav`: "Abre o
+  pull request e pede review."
+- `.local/assistant-samples/english-terms/4-antes.wav` e `4-depois.wav`: "Manda o
+  standup e depois faz o rollback do hotfix."
+
 ## O que isso diz ao plano
 
 - **O large cabe nesta máquina,** com folga de processador: 0,8 a 1,1 s por fala. Com o Kokoro, o detector e o small,
@@ -293,6 +406,9 @@ Três repetições de cada, voz Eddy, nome de teste "Vega".
 - **O processo de voz parado pesa 1,7 GB e 3,3% de um núcleo,** com o large descarregado. Um pedido chega ao serviço
   1,4 s depois que a pessoa para de falar, com o large carregado, e 2,8 s com ele descarregado. O push-to-talk chega em
   0,8 s nos dois casos.
+- **Inglês no meio do português:** com o vocabulário no prompt e a correção, o large acerta 65% dos termos ditos por
+  vozes sintéticas que leem inglês em português, contra 30% sem nada, e não corrige nenhuma palavra comum. Falando, o
+  termo com som de inglês sobrevive à transcrição em 58 de 81 casos, contra 30.
 - **O ditado das sessões** pode usar o large com um glossário de termos de código: 13% de erro com voz sintética, 0,9 s
   por pedido.
 

@@ -54,7 +54,16 @@ Os números estão em `docs/assistente/medicoes-voz.md`. Fatos que pesam:
    chamada. Medido de ponta a ponta com o ajudante em modo de teste: o pedido chega 1,4 s depois do fim da fala (2,8 s
    com o large descarregado), a voz começa 0,31 s depois do `speak`, e a fala da pessoa sobre a voz dele é avisada em
    46 ms. Parado, o processo pesa 1,7 GB e 3,3% de um núcleo.
-8. **O modelo treinado da frase vem depois,** treinado no próprio Mac, com falas do Kokoro e do Piper em português. A
+8. **Inglês no meio do português, nos dois sentidos** (plano, seção 4.3).
+   - **Ao ouvir:** um vocabulário que o serviço manda (skills, projetos, sessões) mais 47 termos fixos num arquivo de
+     dados vira o prompt do whisper, cortado em 700 caracteres, o melhor medido. Depois, uma correção conservadora traz
+     o termo de volta à forma certa. Com vozes sintéticas, o large foi de 30% dos termos certos (sem nada) a 52% (com o
+     vocabulário) e 65% (com a correção), sem corrigir nenhuma palavra das 160 falas sem termo. O idioma fica `pt`
+     fixo: o automático trocou frases para outros idiomas.
+   - **Ao falar:** o termo do vocabulário sai com os fonemas do inglês, do dicionário que vem com o Kokoro, dentro da
+     frase em português, na mesma voz. Transcrita de volta, a fala manteve 58 de 81 termos, contra 30 lidos em
+     português. Texto que não se lê como está vira texto falável; a legenda mantém o original.
+9. **O modelo treinado da frase vem depois,** treinado no próprio Mac, com falas do Kokoro e do Piper em português. A
    pesquisa e a lista do que baixar estão em `docs/assistente/medicoes-voz.md`. Ele não foi treinado nesta fase.
 
 ## Consequências

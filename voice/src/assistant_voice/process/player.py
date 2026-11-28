@@ -118,9 +118,13 @@ class SpeechPlayer:
 
     def _play(self, request: SpeechRequest, generation: int) -> None:
         speaker = self._kokoro.speaker(KOKORO_READY_TIMEOUT_SECONDS)
-        rate = self._settings().playback_sample_rate
+        settings = self._settings()
+        rate = settings.playback_sample_rate
         connection: socket.socket | None = None
-        for index, spoken in enumerate(speaker.speak(request.text, voice=request.voice)):
+        sentences = speaker.speak(
+            request.text, voice=request.voice, english_terms=settings.english_terms, keep_words=(settings.name,)
+        )
+        for index, spoken in enumerate(sentences):
             self._check(generation)
             pcm: Pcm = resample(spoken.pcm, rate)
             if connection is None:
@@ -140,7 +144,13 @@ class SpeechPlayer:
                 self._emit("speak.started", {"id": request.speech_id, "sampleRate": rate})
             self._emit(
                 "speak.sentence",
-                {"id": request.speech_id, "index": index, "text": spoken.sentence, "seconds": round(pcm.seconds, 3)},
+                {
+                    "id": request.speech_id,
+                    "index": index,
+                    "text": spoken.sentence,
+                    "spoken": spoken.spoken,
+                    "seconds": round(pcm.seconds, 3),
+                },
             )
         self._check(generation)
         if connection is not None:

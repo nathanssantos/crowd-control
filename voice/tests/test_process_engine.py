@@ -131,6 +131,8 @@ def test_push_to_talk_transcribes_everything_between_open_and_close_with_its_ter
     assert rig.data("utterance") | {"audioStartAt": 0, "audioEndAt": 0} == {
         "id": "ptt-1",
         "text": "Refatora o useEffect.",
+        "rawText": "Refatora o useEffect.",
+        "corrections": [],
         "source": "pushToTalk",
         "audioStartAt": 0,
         "audioEndAt": 0,
@@ -181,3 +183,32 @@ def test_a_failed_transcription_becomes_an_error_event():
     rig.engine.process_pending()
     assert rig.names() == ["error"]
     assert rig.data("error")["code"] == "transcription.failed"
+
+
+def test_the_utterance_brings_the_corrected_text_the_raw_text_and_each_correction():
+    rig = Rig(large=["Roda o work flow loop no web port."])
+    rig.engine.configure({"skills": ["workflow-loop"], "projects": ["web-port"]})
+    rig.engine.open_push_to_talk("ptt-2", ())
+    rig.feed(1.0)
+    rig.engine.close_push_to_talk()
+    rig.engine.process_pending()
+    utterance = rig.data("utterance")
+    assert utterance["text"] == "Roda o workflow-loop no web-port."
+    assert utterance["rawText"] == "Roda o work flow loop no web port."
+    assert utterance["corrections"] == [
+        {"heard": "work flow loop", "term": "workflow-loop", "rule": "joinedSpelling"},
+        {"heard": "web port", "term": "web-port", "rule": "joinedSpelling"},
+    ]
+
+
+def test_push_to_talk_terms_are_corrected_only_for_that_utterance():
+    rig = Rig(large=["Chama o use effect.", "Chama o use effect."])
+    rig.engine.open_push_to_talk("a", ("useEffect",))
+    rig.feed(1.0)
+    rig.engine.close_push_to_talk()
+    rig.engine.open_push_to_talk("b", ())
+    rig.feed(1.0)
+    rig.engine.close_push_to_talk()
+    rig.engine.process_pending()
+    texts = [data["text"] for name, data in rig.events if name == "utterance"]
+    assert texts == ["Chama o useEffect.", "Chama o use effect."]
