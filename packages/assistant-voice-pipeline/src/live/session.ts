@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -135,6 +135,11 @@ export async function runLiveSession(
     appendFileSync(logPath, `${line}\n`);
   }, Date.now);
   print(`Log desta sessão: ${logPath}`);
+  if (!existsSync(join(repository, 'apps', 'web', 'dist', 'index.html'))) {
+    print('Falta o build da página do serviço: rode pnpm --filter @crowd-control/web build.');
+    log.entry('unavailable', { reason: 'web_build_missing' });
+    return { exitCode: EXIT_UNAVAILABLE, logPath };
+  }
   const dataFolder = mkdtempSync(join(tmpdir(), 'ccl-'));
   const projectsFolder =
     options.brain === 'real'
