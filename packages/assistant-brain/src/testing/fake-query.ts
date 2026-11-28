@@ -11,13 +11,14 @@ export interface FakeRun {
   models: (string | undefined)[];
   closes: number;
   failWith: Error | null;
+  statuses: unknown[][];
 }
 
 export function sdk(message: Record<string, unknown>): SDKMessage {
   return { uuid: UUID, session_id: 'claude-1', ...message } as unknown as SDKMessage;
 }
 
-export function createFakeTransport() {
+export function createFakeTransport(preset: { statuses?: unknown[][] } = {}) {
   const runs: FakeRun[] = [];
   const startQuery = (parameters: {
     prompt: string | AsyncIterable<SDKUserMessage>;
@@ -31,6 +32,7 @@ export function createFakeTransport() {
       models: [],
       closes: 0,
       failWith: null,
+      statuses: [...(preset.statuses ?? [])],
     };
     runs.push(run);
     const messages = run.output[Symbol.asyncIterator]();
@@ -50,6 +52,9 @@ export function createFakeTransport() {
       setModel(model?: string) {
         run.models.push(model);
         return Promise.resolve();
+      },
+      mcpServerStatus() {
+        return Promise.resolve(run.statuses.length > 1 ? run.statuses.shift() : run.statuses[0]);
       },
       close() {
         run.closes += 1;

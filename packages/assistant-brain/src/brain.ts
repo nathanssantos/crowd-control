@@ -1,5 +1,6 @@
 import {
   BUILTIN_TOOL_NAMES,
+  type McpClaudeAIProxyServerConfig,
   type McpServerConfig,
   type Options,
   query,
@@ -22,12 +23,21 @@ export type StartQuery = typeof query;
 const GATE_HOOK_TIMEOUT_SECONDS = 60 * 2; // 120 s
 const MAX_STDERR_CHARS = 4_000;
 
+export type AssistantMcpServer = McpServerConfig | McpClaudeAIProxyServerConfig;
+
+export interface AccountTools {
+  configDirectory: string | null;
+  mcpServers: Record<string, AssistantMcpServer>;
+  chrome: boolean;
+}
+
 export interface SessionSettings {
   dataDirectory: string;
   configDirectory: string | null;
   model: string;
   persona: Persona;
-  mcpServers: Record<string, McpServerConfig>;
+  mcpServers: Record<string, AssistantMcpServer>;
+  chrome: boolean;
   gate: GatePort;
   factsOf: FactsOf | null;
   parentEnvironment: NodeJS.ProcessEnv;
@@ -44,8 +54,9 @@ export function assistantSessionOptions(settings: SessionSettings): Options {
     tools: [],
     allowedTools: [],
     disallowedTools: [...BUILTIN_TOOL_NAMES],
-    mcpServers: settings.mcpServers,
+    mcpServers: settings.mcpServers as Record<string, McpServerConfig>,
     strictMcpConfig: true,
+    ...(settings.chrome ? { extraArgs: { chrome: null } } : {}),
     settingSources: [],
     skills: [],
     permissionMode: 'default',
@@ -102,7 +113,8 @@ export interface AssistantBrainOptions {
   configDirectory: string | null;
   model: string;
   persona: Persona;
-  mcpServers?: Record<string, McpServerConfig>;
+  mcpServers?: Record<string, AssistantMcpServer>;
+  chrome?: boolean;
   gate: GatePort;
   factsOf?: FactsOf;
   parentEnvironment?: NodeJS.ProcessEnv;
@@ -116,6 +128,7 @@ export interface AssistantBrain {
   cancel(): Promise<void>;
   changeModel(model: string): Promise<void>;
   changePersona(persona: Persona): void;
+  changeAccount(account: AccountTools): void;
   close(): void;
 }
 
@@ -160,8 +173,13 @@ export function createAssistantBrain(options: AssistantBrainOptions): AssistantB
   const { handlers, gate } = options;
   let persona = options.persona;
   let model = options.model;
+  let account: AccountTools = {
+    configDirectory: options.configDirectory,
+    mcpServers: options.mcpServers ?? {},
+    chrome: options.chrome ?? false,
+  };
   let sessionId = options.resume ?? null;
-  let personaChanged = false;
+  let restartPending = false;
   let closed = false;
   let current = start();
 
@@ -172,10 +190,11 @@ export function createAssistantBrain(options: AssistantBrainOptions): AssistantB
       options: {
         ...assistantSessionOptions({
           dataDirectory: options.dataDirectory,
-          configDirectory: options.configDirectory,
+          configDirectory: account.configDirectory,
           model,
           persona,
-          mcpServers: options.mcpServers ?? {},
+          mcpServers: account.mcpServers,
+          chrome: account.chrome,
           gate,
           factsOf: options.factsOf ?? null,
           parentEnvironment: options.parentEnvironment ?? process.env,
@@ -238,19 +257,19 @@ export function createAssistantBrain(options: AssistantBrainOptions): AssistantB
     if (message.type === 'result') handlers.onTurnEnd(turnResultOf(message));
   }
 
-  function restartWithNewPersona(): void {
+  function restart(): void {
     const previous = current;
     previous.replaced = true;
     previous.input.end();
     previous.running.close();
     current = start();
-    personaChanged = false;
+    restartPending = false;
   }
 
   return {
     send(turn) {
       if (closed) return;
-      if (personaChanged) restartWithNewPersona();
+      if (restartPending) restart();
       gate.startTurn(turn.utterance);
       current.input.push(userMessage(turnText(turn)));
     },
@@ -263,7 +282,11 @@ export function createAssistantBrain(options: AssistantBrainOptions): AssistantB
     },
     changePersona(next) {
       persona = next;
-      personaChanged = true;
+      restartPending = true;
+    },
+    changeAccount(next) {
+      account = next;
+      restartPending = true;
     },
     close() {
       if (closed) return;

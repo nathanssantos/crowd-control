@@ -10,10 +10,12 @@ import {
 } from '@anthropic-ai/claude-agent-sdk';
 import type { GatePort } from '../src/guard.ts';
 import {
+  allowedConnectors,
   assistantSessionOptions,
   type BrainInit,
   type BrainTurnResult,
   createAssistantBrain,
+  listAccountMcpServers,
 } from '../src/index.ts';
 import { InputQueue } from '../src/input-queue.ts';
 
@@ -21,18 +23,24 @@ const STATUS_WAIT_MS = 1000 * 20; // 20 s
 const STATUS_POLL_MS = 500;
 const TURN_WAIT_MS = 1000 * 60 * 3; // 3 min
 const PIECES_SPREAD_MS = 200;
+const DESCRIPTION_CHARS = 90;
+const CHROME_SERVER = 'claude-in-chrome';
+const DEFAULT_UTTERANCE = 'Diga só: tudo certo.';
 
 const { values } = parseArgs({
   options: {
     model: { type: 'string', default: 'opus' },
     'config-dir': { type: 'string' },
+    utterance: { type: 'string', default: DEFAULT_UTTERANCE },
+    'turn-only': { type: 'boolean', default: false },
     check: { type: 'boolean', default: false },
   },
 });
 const model = values.model;
+const utterance = values.utterance;
 const configDirectory = values['config-dir'] ?? process.env.CLAUDE_CONFIG_DIR ?? null;
 
-const PERSONA = { name: 'Assistente', text: 'Responda curto, em português.', traits: {} };
+const PERSONA = { name: 'Assistente', text: 'Responda em português.', traits: {} };
 const REFUSE_EVERYTHING: GatePort = {
   startTurn: () => undefined,
   screen: () => Promise.resolve({ verdict: 'refused', reason: 'unknown_tool' }),
@@ -42,18 +50,22 @@ function line(label: string, value: unknown): void {
   console.log(`${label}: ${typeof value === 'string' ? value : JSON.stringify(value)}`);
 }
 
+function failure(error: unknown): string {
+  return `falhou: ${error instanceof Error ? error.message : String(error)}`;
+}
+
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, ms);
   });
 }
 
-async function serversOf(label: string, options: Options): Promise<void> {
+async function statusesOf(options: Options): Promise<McpServerStatus[]> {
   const prompt = new InputQueue<SDKUserMessage>();
   const running = query({ prompt, options });
   const started = Date.now();
   try {
-    let servers: McpServerStatus[] = await running.mcpServerStatus();
+    let servers = await running.mcpServerStatus();
     while (
       servers.some((server) => server.status === 'pending') &&
       Date.now() - started < STATUS_WAIT_MS
@@ -61,22 +73,70 @@ async function serversOf(label: string, options: Options): Promise<void> {
       await wait(STATUS_POLL_MS);
       servers = await running.mcpServerStatus();
     }
-    line(
-      `Servidores MCP (${label})`,
-      servers.map((server) => ({
-        name: server.name,
-        status: server.status,
-        scope: server.scope ?? null,
-      })),
-    );
-  } catch (error) {
-    line(
-      `Servidores MCP (${label})`,
-      `falhou: ${error instanceof Error ? error.message : String(error)}`,
-    );
+    return servers;
   } finally {
     prompt.end();
     running.close();
+  }
+}
+
+function printServers(label: string, servers: readonly McpServerStatus[]): void {
+  line(
+    `Servidores MCP (${label})`,
+    servers.map((server) => ({
+      name: server.name,
+      status: server.status,
+      scope: server.scope ?? null,
+    })),
+  );
+}
+
+function printTools(server: McpServerStatus): void {
+  const tools = server.tools ?? [];
+  console.log(`Ferramentas de ${server.name} (${String(tools.length)}):`);
+  for (const tool of tools) {
+    const description = (tool.description ?? '').split('\n')[0] ?? '';
+    console.log(
+      `  ${tool.name} ${JSON.stringify(tool.annotations ?? {})} ${description.slice(0, DESCRIPTION_CHARS)}`,
+    );
+  }
+}
+
+async function listings(dataDirectory: string, assistantOptions: Options): Promise<void> {
+  try {
+    printServers('sessão do assistente', await statusesOf(assistantOptions));
+  } catch (error) {
+    line('Servidores MCP (sessão do assistente)', failure(error));
+  }
+  let accountServers: McpServerStatus[] = [];
+  try {
+    accountServers = await listAccountMcpServers({ configDirectory, dataDirectory });
+    printServers('com as configurações do usuário', accountServers);
+  } catch (error) {
+    line('Servidores MCP (com as configurações do usuário)', failure(error));
+  }
+  try {
+    const servers = await statusesOf({ ...assistantOptions, extraArgs: { chrome: null } });
+    printServers('com o Claude in Chrome', servers);
+    servers.filter((server) => server.name === CHROME_SERVER).forEach(printTools);
+  } catch (error) {
+    line('Servidores MCP (com o Claude in Chrome)', failure(error));
+  }
+  const connectors = allowedConnectors(
+    accountServers,
+    new Set(accountServers.map((server) => server.name)),
+  );
+  line('Conectores passados um a um', Object.keys(connectors));
+  if (Object.keys(connectors).length === 0) return;
+  try {
+    const servers = await statusesOf({
+      ...assistantOptions,
+      mcpServers: connectors as unknown as Options['mcpServers'],
+    });
+    printServers('sessão do assistente com os conectores passados um a um', servers);
+    servers.filter((server) => server.status === 'connected').forEach(printTools);
+  } catch (error) {
+    line('Servidores MCP (com os conectores passados um a um)', failure(error));
   }
 }
 
@@ -88,9 +148,10 @@ interface TurnSeen {
   init: BrainInit | null;
   result: BrainTurnResult | null;
   failure: string | null;
+  text: string;
 }
 
-async function oneShortTurn(dataDirectory: string): Promise<void> {
+async function oneTurn(dataDirectory: string): Promise<void> {
   const seen: TurnSeen = {
     sentAt: 0,
     deltas: [],
@@ -99,6 +160,7 @@ async function oneShortTurn(dataDirectory: string): Promise<void> {
     init: null,
     result: null,
     failure: null,
+    text: '',
   };
   let finish: () => void = () => undefined;
   const finished = new Promise<void>((resolve) => {
@@ -118,8 +180,12 @@ async function oneShortTurn(dataDirectory: string): Promise<void> {
       onText: (text) => {
         const at = Date.now() - seen.sentAt;
         seen.firstText ??= at;
-        if (text.kind === 'delta') seen.deltas.push(at);
-        else seen.messageAt ??= at;
+        if (text.kind === 'delta') {
+          seen.deltas.push(at);
+          return;
+        }
+        seen.messageAt ??= at;
+        seen.text += text.text;
       },
       onTurnEnd: (result) => {
         seen.result = result;
@@ -140,7 +206,7 @@ async function oneShortTurn(dataDirectory: string): Promise<void> {
     utterance: {
       id: 'proof-1',
       source: 'microphone',
-      text: 'Diga só: tudo certo.',
+      text: utterance,
       capturedAt: new Date().toISOString(),
       overlapsAssistantSpeech: false,
     },
@@ -152,9 +218,21 @@ async function oneShortTurn(dataDirectory: string): Promise<void> {
   const lastDelta = seen.deltas.at(-1) ?? null;
   const inPieces =
     firstDelta !== null && lastDelta !== null && lastDelta - firstDelta >= PIECES_SPREAD_MS;
+  const { init } = seen;
   line('Modelo pedido', model);
+  line('Fala enviada', utterance);
   line('Falha', seen.failure ?? 'nenhuma');
-  line('Sessão (init)', seen.init);
+  line(
+    'Sessão (init)',
+    init === null
+      ? null
+      : {
+          model: init.model,
+          tools: init.tools.length,
+          mcpServers: init.mcpServers.map((server) => `${server.name}:${server.status}`),
+        },
+  );
+  line('Resposta', seen.text);
   line('Tempo até o primeiro texto (ms)', seen.firstText);
   line('Pedaços de texto recebidos', seen.deltas.length);
   line('Primeiro e último pedaço (ms)', { firstDelta, lastDelta, messageAt: seen.messageAt });
@@ -176,20 +254,15 @@ async function main(): Promise<void> {
       model,
       persona: PERSONA,
       mcpServers: {},
+      chrome: false,
       gate: REFUSE_EVERYTHING,
       factsOf: null,
       parentEnvironment: process.env,
       resume: null,
       persistSession: false,
     });
-    await serversOf('sessão do assistente', assistantOptions);
-    await serversOf('com as configurações do usuário', {
-      ...assistantOptions,
-      settingSources: ['user'],
-      strictMcpConfig: false,
-    });
-    await serversOf('com o Claude in Chrome', { ...assistantOptions, extraArgs: { chrome: null } });
-    await oneShortTurn(dataDirectory);
+    if (!values['turn-only']) await listings(dataDirectory, assistantOptions);
+    await oneTurn(dataDirectory);
   } finally {
     rmSync(dataDirectory, { recursive: true, force: true });
   }

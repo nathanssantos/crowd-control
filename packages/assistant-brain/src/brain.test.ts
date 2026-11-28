@@ -299,8 +299,10 @@ describe('what the model reads when a call is not released', () => {
     summary: 'Mudar o modelo',
     state: 'approved' as const,
     proposedAt: '2026-11-28T12:00:00.000Z',
+    shownAt: null,
     readOutEndedAt: '2026-11-28T12:00:01.000Z',
     expiresAt: '2026-11-28T12:02:00.000Z',
+    ceilingAt: '2026-11-28T12:10:00.000Z',
     replaces: null,
     setting: null,
     undo: true,
@@ -471,6 +473,38 @@ describe('controlling the session', () => {
       'A pessoa disse: “como estão os projetos?”',
     ]);
     expect(seen.closes).toBe(0);
+  });
+
+  it('an account change restarts the session on the next turn, with the tools of the new account', async () => {
+    const { brain, transport, seen } = startBrain();
+    transport
+      .last()
+      .output.push(
+        sdk({ type: 'system', subtype: 'init', model: 'm', tools: [], mcp_servers: [] }),
+      );
+    await flush();
+    const connector = { type: 'claudeai-proxy' as const, url: 'https://mcp.example/x', id: 'c1' };
+    brain.changeAccount({
+      configDirectory: '/accounts/personal',
+      mcpServers: { 'claude.ai Gmail': connector },
+      chrome: true,
+    });
+    expect(transport.runs).toHaveLength(1);
+    brain.send({ situation: null, utterance: SAID, notice: null });
+    await flush();
+    const { options } = transport.last();
+    expect(transport.runs).toHaveLength(2);
+    expect(options.env).toMatchObject({ CLAUDE_CONFIG_DIR: '/accounts/personal' });
+    expect(options.mcpServers).toEqual({ 'claude.ai Gmail': connector });
+    expect(options.extraArgs).toEqual({ chrome: null });
+    expect(options.strictMcpConfig).toBe(true);
+    expect(options.resume).toBe('claude-1');
+    expect(seen.closes).toBe(0);
+  });
+
+  it('without Claude in Chrome, no extra argument reaches the session', () => {
+    const { transport } = startBrain();
+    expect(transport.last().options.extraArgs).toBeUndefined();
   });
 
   it('a failure reports the reason with the end of stderr, and the session closes', async () => {
