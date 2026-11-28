@@ -35,6 +35,10 @@ const loopScope = name;
 const nothing = z.object({});
 const loopTarget = z.object({ projectId, scope: loopScope });
 
+export const MEMORY_TITLE_LENGTH = 60;
+export const SECRET_FILE_MODES = ['names', 'read'] as const;
+export type SecretFileMode = (typeof SECRET_FILE_MODES)[number];
+
 export const browserFieldKindSchema = z.enum(['password', 'one_time_code', 'payment', 'other']);
 export type BrowserFieldKind = z.infer<typeof browserFieldKindSchema>;
 
@@ -44,7 +48,26 @@ export const assistantToolInputSchemas = {
   read_loop: loopTarget,
   read_pendings: z.object({ projectId }),
   read_setup: z.object({ projectId: projectId.nullable() }),
-  read_memory: nothing,
+  read_memory: z.object({ note: name.nullable() }),
+  read_project_card: z.object({ project: name }),
+  read_env_names: z.object({ project: name }),
+  read_rule_source: z.object({
+    source: z.enum(['owner_rules', 'project_memory']),
+    project: name.optional(),
+    file: name.optional(),
+  }),
+  open_session: z.object({ project: name, worktree: name.optional(), request: name }),
+  read_file: z.object({
+    path: name,
+    fromLine: z.number().int().positive().optional(),
+    toLine: z.number().int().positive().optional(),
+  }),
+  list_folder: z.object({ path: name }),
+  search_files: z.object({
+    path: name,
+    name: name.optional(),
+    content: name.optional(),
+  }),
   slack_read: z.object({ channel: name }),
   teams_read: z.object({ chat: name }),
   open_app: z.object({ app: name }),
@@ -65,7 +88,14 @@ export const assistantToolInputSchemas = {
   publish: z.object({ projectId, target: name }),
   merge: z.object({ projectId, pullRequest: name }),
   log_hours: z.object({ card: name, minutes: z.number().int().positive(), note: name }),
-  memory_write: z.object({ entries: z.array(name).min(1) }),
+  memory_write: z.object({
+    title: z.string().trim().min(1).max(MEMORY_TITLE_LENGTH),
+    quote: name,
+    utteranceId: name,
+  }),
+  memory_correct: z.object({ note: name, quote: name, utteranceId: name }),
+  memory_remove: z.object({ note: name }),
+  memory_undo: nothing,
   setting_change: z.object({ key: name, value: z.json() }),
   setting_undo: nothing,
   loop_set_mode: z.object({ projectId, scope: loopScope, mode: name }),
@@ -156,6 +186,8 @@ export const gateRefusalReasonSchema = z.enum([
   'voice_on_screen_only',
   'not_awaiting',
   'unknown_item',
+  'not_from_the_person',
+  'secret_file',
 ]);
 export type GateRefusalReason = z.infer<typeof gateRefusalReasonSchema>;
 

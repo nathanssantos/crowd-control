@@ -15,10 +15,10 @@ export const assistantCommandSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('focus_terminal'), sessionId: name }),
   z.object({
     kind: z.literal('open_session'),
-    projectId: name,
+    projectId: name.nullable(),
     directory: name,
     request: name,
-    accountId: name,
+    accountId: name.nullable(),
   }),
 ]);
 export type AssistantCommand = z.infer<typeof assistantCommandSchema>;
@@ -50,6 +50,9 @@ export const assistantServiceEventPayloadSchemas = {
   'assistant.handed_over': handOverSchema,
   'assistant.taken_back': z.object({ sessionId: name, reason: takeBackReasonSchema }),
   'assistant.asked_you': z.object({ what: name }),
+  'assistant.secret_files_changed': z.object({
+    secretFiles: z.record(name, z.enum(['names', 'read'])),
+  }),
   'assistant.command_requested': z.object({
     commandId: name,
     command: assistantCommandSchema,

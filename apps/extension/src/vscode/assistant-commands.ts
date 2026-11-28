@@ -41,7 +41,7 @@ export function startAssistantCommands(options: {
       if (!(await actions.claimCommand(commandId, presence.windowId))) return;
       const session = newSessionCommand(workspace, command);
       if (session.kind === 'unknown_account') {
-        await finished(actions, commandId, `Não conheço a conta ${command.accountId}.`);
+        await finished(actions, commandId, `Não conheço a conta ${String(command.accountId)}.`);
         return;
       }
       const terminal = vscode.window.createTerminal({ name: session.name, cwd: session.directory });

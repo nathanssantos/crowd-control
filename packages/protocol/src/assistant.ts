@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { DEFAULT_ASSISTANT_VALUES } from './assistant-defaults.ts';
-import { proposalItemSchema } from './assistant-gate.ts';
+import { proposalItemSchema, SECRET_FILE_MODES } from './assistant-gate.ts';
 import {
   ASSISTANT_ITEMS_ROUTE,
   assistantCommandSchema,
@@ -58,6 +58,7 @@ export const assistantSettingsObjectSchema = z.object({
   listeningHours: listeningHoursSchema,
   teamsSending: z.boolean(),
   allowedConnectors: z.array(z.string().trim().min(1).max(PHRASE_LENGTH)).nullable(),
+  secretFiles: z.record(z.string().trim().min(1).max(PHRASE_LENGTH), z.enum(SECRET_FILE_MODES)),
 });
 
 function fromStored(value: unknown): unknown {

@@ -26,7 +26,17 @@ const SETTING_RULES: Readonly<Record<AssistantSettingKey, SettingRule>> = Object
   listeningHours: { label: 'o horário de escuta' },
   teamsSending: { label: 'o envio no Teams' },
   allowedConnectors: { label: 'os conectores liberados' },
+  secretFiles: {
+    label: 'a leitura dos arquivos de segredo',
+    hearsLess: (before, after) => !grantsReading(before, after),
+  },
 });
+
+function grantsReading(before: unknown, after: unknown): boolean {
+  const was = (before ?? {}) as Record<string, string>;
+  const now = (after ?? {}) as Record<string, string>;
+  return Object.entries(now).some(([project, mode]) => mode === 'read' && was[project] !== 'read');
+}
 
 export function isSettingKey(key: string): key is AssistantSettingKey {
   return Object.hasOwn(assistantSettingSchemas, key);

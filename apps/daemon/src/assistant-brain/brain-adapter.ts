@@ -2,6 +2,8 @@ import {
   type AssistantBrain,
   type AssistantBrainOptions,
   type AssistantMcpServer,
+  type BeforeGate,
+  type FactsOf,
   type GatePort,
   type Persona,
   type SituationInput,
@@ -30,6 +32,12 @@ export interface BrainAdapterOptions {
   utteranceFor: (text: string) => UserUtterance | null;
   noticeFor: (utterance: UserUtterance) => Promise<string | null>;
   waitsForYou: () => boolean;
+  factsOf?: FactsOf;
+  beforeGate?: BeforeGate;
+  context?: () => Promise<string>;
+  attach?: (words: string) => Promise<string | null>;
+  compacted?: () => void;
+  mask?: (text: string) => string;
 }
 
 export interface BrainAdapter extends Brain {
@@ -71,6 +79,8 @@ function heldIds(items: readonly ProposalItem[]): Set<string> {
 
 export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
   const listeners = new Set<(event: BrainEvent) => void>();
+  const mask = options.mask ?? ((text: string) => text);
+  let lastContext: string | null = null;
   let running: Running | null = null;
   let previous: SituationInput | null = null;
   let released = false;
@@ -84,7 +94,7 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
 
   const piece = (text: string) => {
     if (turn === null) return;
-    emit({ kind: 'piece', turnId: turn.id, text: turn.spoken ? ` ${text}` : text });
+    emit({ kind: 'piece', turnId: turn.id, text: mask(turn.spoken ? ` ${text}` : text) });
     turn.spoken = true;
   };
 
@@ -101,7 +111,7 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
 
   const fail = (turnId: string, reason: string) => {
     if (turn?.id === turnId) turn = null;
-    emit({ kind: 'failed', turnId, reason });
+    emit({ kind: 'failed', turnId, reason: mask(reason) });
   };
 
   const mcpServers = async (configDirectory: string | null) => ({
@@ -120,6 +130,8 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
         persona: turnPersona,
         mcpServers: await mcpServers(configDirectory),
         gate: options.gate,
+        ...(options.factsOf ? { factsOf: options.factsOf } : {}),
+        ...(options.beforeGate ? { beforeGate: options.beforeGate } : {}),
         resume: options.storedSession(),
         handlers: {
           onText: (text) => {
@@ -134,6 +146,10 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
           },
           onClosed: () => {
             running = null;
+          },
+          onCompacted: () => {
+            lastContext = null;
+            options.compacted?.();
           },
         },
       });
@@ -164,7 +180,10 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
     const input = await options.situation();
     const text = previous === null ? situationText(input) : situationDelta(previous, input);
     previous = input;
-    return text;
+    const context = options.context ? await options.context() : null;
+    const changed = context !== null && context !== lastContext;
+    lastContext = context;
+    return mask(changed ? `${text}\n\n${context}` : text);
   }
 
   async function deliver(
@@ -181,7 +200,10 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
       const brain = await brainFor(persona, model);
       const situation = await situationNow();
       const decided = words.utterance === null ? null : await options.noticeFor(words.utterance);
-      const notice = [words.notice, decided].filter((part) => part !== null).join('\n') || null;
+      const spoken = words.utterance?.text ?? words.notice;
+      const cards = spoken !== null && options.attach ? await options.attach(spoken) : null;
+      const notice =
+        [words.notice, decided, cards].filter((part) => part !== null).join('\n\n') || null;
       turn = { id: turnId, spoken: false, heldBefore: heldIds(options.gate.items()) };
       brain.send({ situation, utterance: words.utterance, notice });
     } catch (error) {
@@ -229,6 +251,7 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
       running?.brain.close();
       running = null;
       previous = null;
+      lastContext = null;
     },
     resume: () => {
       released = false;

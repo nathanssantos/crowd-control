@@ -73,6 +73,12 @@ describe('a session the assistant opens', () => {
     expect(newSessionCommand(workspace, { ...asked, accountId: 'nobody' })).toEqual({
       kind: 'unknown_account',
     });
+    expect(
+      newSessionCommand(workspace, { ...asked, projectId: null, accountId: null }),
+    ).toMatchObject({
+      name: 'Claude Code',
+      command: `env -u CLAUDE_CONFIG_DIR claude 'corrige o '\\''total'\\'''`,
+    });
   });
 });
 
