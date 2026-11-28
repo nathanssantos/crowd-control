@@ -44,10 +44,24 @@ final class SpeechSource {
     private var pulledFrames = 0
     private var offlineEpochNanoseconds: UInt64?
     private var offlineSinkFrames = 0
+    private var activeGeneration = 0
+    private var nextGeneration = 0
 
-    func makeNode() -> AVAudioSourceNode {
-        AVAudioSourceNode(format: SpeechSource.format) { [unowned self] isSilence, timestamp, frameCount, bufferList in
-            self.render(isSilence: isSilence, timestamp: timestamp, frameCount: Int(frameCount), bufferList: bufferList)
+    func makeNode() -> (node: AVAudioSourceNode, generation: Int) {
+        let generation = withLock { () -> Int in
+            nextGeneration += 1
+            return nextGeneration
+        }
+        let node = AVAudioSourceNode(format: SpeechSource.format) { [unowned self] isSilence, timestamp, frameCount, bufferList in
+            self.render(generation: generation, isSilence: isSilence, timestamp: timestamp, frameCount: Int(frameCount), bufferList: bufferList)
+        }
+        return (node, generation)
+    }
+
+    func activate(generation: Int) {
+        withLock {
+            activeGeneration = generation
+            pulledFrames = 0
         }
     }
 
@@ -132,7 +146,7 @@ final class SpeechSource {
         return body()
     }
 
-    private func render(isSilence: UnsafeMutablePointer<ObjCBool>, timestamp: UnsafePointer<AudioTimeStamp>, frameCount: Int, bufferList: UnsafeMutablePointer<AudioBufferList>) -> OSStatus {
+    private func render(generation: Int, isSilence: UnsafeMutablePointer<ObjCBool>, timestamp: UnsafePointer<AudioTimeStamp>, frameCount: Int, bufferList: UnsafeMutablePointer<AudioBufferList>) -> OSStatus {
         let buffers = UnsafeMutableAudioBufferListPointer(bufferList)
         guard let output = buffers.first?.mData?.assumingMemoryBound(to: Float.self) else { return noErr }
         output.initialize(repeating: 0, count: frameCount)
@@ -141,6 +155,10 @@ final class SpeechSource {
             return noErr
         }
         defer { os_unfair_lock_unlock(&lock) }
+        guard generation == activeGeneration else {
+            isSilence.pointee = true
+            return noErr
+        }
         let cycle = cycleClock(timestamp.pointee)
         pulledFrames += frameCount
         if let stopped = pendingStop {
