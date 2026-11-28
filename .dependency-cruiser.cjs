@@ -33,6 +33,16 @@ module.exports = {
       to: { pathNot: ['^packages/core/src', '^packages/protocol/src'] },
     },
     {
+      name: 'assistant-gate-stays-pure',
+      comment:
+        'The authorization rules depend on the contract and zod only: no I/O, no Agent SDK (ADR-0034).',
+      severity: 'error',
+      from: { path: '^packages/assistant-gate/src', pathNot: TESTS },
+      to: {
+        pathNot: ['^packages/assistant-gate/src', '^packages/protocol/src', 'node_modules/zod'],
+      },
+    },
+    {
       name: 'connector-kit-depends-only-on-the-contract',
       comment:
         'The connector contract carries no runtime: a connector gets what it needs injected.',
