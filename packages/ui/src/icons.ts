@@ -28,6 +28,7 @@ import {
   RepeatIcon as RepeatGlyph,
   SlidersHorizontalIcon as SlidersHorizontalGlyph,
   SparkleIcon as SparkleGlyph,
+  SpeakerHighIcon as SpeakerHighGlyph,
   SpeakerSlashIcon as SpeakerSlashGlyph,
   StopCircleIcon as StopCircleGlyph,
   TerminalWindowIcon as TerminalWindowGlyph,
@@ -257,4 +258,8 @@ export function MutedIcon(props: IconProps) {
 
 export function SilenceIcon(props: IconProps) {
   return createElement(Drawn, { glyph: SpeakerSlashGlyph, ...props });
+}
+
+export function VolumeIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: SpeakerHighGlyph, ...props });
 }

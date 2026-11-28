@@ -8,6 +8,7 @@ import type {
   AdapterWritten,
   AssistantSnapshot,
   AssistantStatus,
+  ItemDecision,
   ConnectionsResponse,
   DecideSetupNoteBody,
   DirectoryListing,
@@ -96,5 +97,8 @@ export interface ApiClient {
   assistantTalk: (action: TalkAction) => Promise<void>;
   assistantMute: (muted: boolean) => Promise<AssistantStatus>;
   assistantStop: () => Promise<void>;
+  assistantOpenInClaudeCode: () => Promise<OpenedTerminal>;
+  assistantItemShown: (itemId: string) => Promise<void>;
+  assistantAnswerItem: (itemId: string, decision: ItemDecision) => Promise<void>;
   openAssistantLevels: (handlers: LevelsStreamHandlers) => EventStream;
 }

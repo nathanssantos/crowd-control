@@ -1,9 +1,11 @@
 import { assistantViewOf } from '@crowd-control/core';
 import {
   type AssistantCaption,
+  type AssistantSettings,
   type AssistantState,
   type AssistantStatus,
   assistantSettingsOf,
+  speaksAloud,
   type TalkAction,
   wakePhrasesOf,
 } from '@crowd-control/protocol';
@@ -17,14 +19,17 @@ import {
   ProblemIcon,
   PulseDot,
   SilenceIcon,
+  Slider,
   Switch,
   TalkIcon,
+  VolumeIcon,
   WarningIcon,
 } from '@crowd-control/ui';
 import {
   type PointerEvent,
   type ReactNode,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -34,11 +39,16 @@ import { useDocumentTitle } from '../../lib/useDocumentTitle.ts';
 import { messages } from '../../messages.ts';
 import { useApiClient, usePanelStore } from '../../panelContext.ts';
 import { useSaveSettings } from '../settings/useSaveSettings.ts';
+import { HandedOverNotice, OpeningNotice, OpenInClaudeCodeButton } from './HandOver.tsx';
 import { OscilloscopeLine } from './OscilloscopeLine.tsx';
+import { type Surface, useSurface } from './useSurface.ts';
 import { useAssistantLevels } from './useAssistantLevels.ts';
+import { useOpenInClaudeCode } from './useOpenInClaudeCode.ts';
 import { useReducedMotion } from './useReducedMotion.ts';
+import { WaitingItems } from './WaitingItems.tsx';
 
 const words = messages.assistant;
+const WHOLE = 100;
 
 const STATE_TONES: Record<AssistantState, string> = {
   idle: 'text-ink-muted',
@@ -47,7 +57,14 @@ const STATE_TONES: Record<AssistantState, string> = {
   speaking: 'text-accent-ink',
   waiting: 'text-attention-ink',
   muted: 'text-ink-muted',
+  handed_over: 'text-accent-ink',
   unavailable: 'text-ink-muted',
+};
+
+const LINE_HEIGHTS: Record<Surface, string> = {
+  panel: 'h-36',
+  'widget-compact': 'h-24',
+  'widget-full': 'h-72',
 };
 
 const LIVELY: ReadonlySet<AssistantState> = new Set(['listening', 'speaking', 'waiting']);
@@ -78,6 +95,9 @@ function Notices({ status, wakeByVoice }: { status: AssistantStatus; wakeByVoice
         {words.unavailable[status.reason]}
       </Banner>,
     );
+  }
+  if (status.handedOverTo !== null) {
+    notices.push(<HandedOverNotice key="handed" terminalId={status.handedOverTo} />);
   }
   if (persona?.problem) {
     notices.push(
@@ -167,7 +187,7 @@ function Captions({ captions, name }: { captions: AssistantCaption[]; name: stri
   );
 }
 
-function useTalk() {
+function useAssistantActions() {
   const client = useApiClient();
   const queue = useRef<Promise<void>>(Promise.resolve());
   const [failure, setFailure] = useState<unknown>(null);
@@ -195,16 +215,67 @@ function useTalk() {
   };
 }
 
+function VolumePanel({
+  id,
+  settings,
+  saving,
+  save,
+}: {
+  id: string;
+  settings: AssistantSettings;
+  saving: boolean;
+  save: (patch: Partial<AssistantSettings>) => void;
+}) {
+  const [moving, setMoving] = useState<number | null>(null);
+  const percent = Math.round((moving ?? settings.speechVolume) * WHOLE);
+  return (
+    <div id={id} className="flex flex-col gap-3 rounded-lg bg-surface px-3 py-3">
+      <Slider
+        label={words.volume}
+        value={percent}
+        valueText={words.percent(percent)}
+        disabled={saving}
+        onValueChange={(value) => {
+          setMoving(value / WHOLE);
+        }}
+        onValueCommit={(value) => {
+          setMoving(null);
+          save({ speechVolume: value / WHOLE });
+        }}
+      />
+      <Switch
+        label={words.voiceOn}
+        description={words.voiceOnDescription}
+        checked={settings.voiceOn}
+        disabled={saving}
+        onCheckedChange={(voiceOn) => {
+          save({ voiceOn });
+        }}
+      />
+    </div>
+  );
+}
+
 export function AssistantPage() {
   const view = usePanelStore((state) => assistantViewOf(state.workspace));
   const settings = usePanelStore((state) => assistantSettingsOf(state.workspace.settings));
+  const surface = useSurface();
   const levels = useAssistantLevels();
   const reducedMotion = useReducedMotion();
   const saver = useSaveSettings();
-  const actions = useTalk();
+  const actions = useAssistantActions();
+  const handOver = useOpenInClaudeCode();
   const holding = useRef(false);
+  const volumeId = useId();
+  const [volumeOpen, setVolumeOpen] = useState(false);
+  const [captionOpen, setCaptionOpen] = useState(false);
   const { status } = view;
-  const blocked = status.muted || status.reason !== null;
+  const blocked = status.muted || status.reason !== null || status.handedOverTo !== null;
+  const compact = surface === 'widget-compact';
+  const silent = !speaksAloud(settings);
+  const save = (assistant: Partial<AssistantSettings>) => {
+    saver.save({ assistant });
+  };
   useDocumentTitle(settings.name);
 
   useEffect(() => {
@@ -224,18 +295,38 @@ export function AssistantPage() {
   };
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex h-full min-h-104 max-w-xl flex-col gap-3 px-3 py-3">
+    <div className={cx('h-full', compact ? 'overflow-hidden' : 'overflow-y-auto')}>
+      <div
+        className={cx(
+          'mx-auto flex h-full flex-col gap-3 px-3 py-3',
+          compact ? 'max-w-sm' : surface === 'widget-full' ? 'max-w-3xl' : 'min-h-104 max-w-xl',
+        )}
+      >
         <header className="flex items-center justify-between gap-3">
           <h1 className="min-w-0 truncate text-base font-semibold tracking-title">
             {settings.name}
           </h1>
-          <StateLine name={settings.name} state={status.state} />
+          <div className="flex items-center gap-2">
+            <StateLine name={settings.name} state={status.state} />
+            {compact ? null : (
+              <OpenInClaudeCodeButton
+                onOpen={handOver.open}
+                disabled={handOver.opening.kind === 'opening' || status.handedOverTo !== null}
+              />
+            )}
+          </div>
         </header>
-        <div className="relative h-36 shrink-0 overflow-hidden rounded-xl bg-surface">
+        <div
+          className={cx(
+            'relative shrink-0 overflow-hidden rounded-xl',
+            LINE_HEIGHTS[surface],
+            compact ? 'bg-transparent' : 'bg-surface',
+          )}
+        >
           <OscilloscopeLine state={status.state} levels={levels} reducedMotion={reducedMotion} />
         </div>
-        <Notices status={status} wakeByVoice={settings.wakeByVoice} />
+        {compact ? null : <Notices status={status} wakeByVoice={settings.wakeByVoice} />}
+        {compact ? null : <OpeningNotice opening={handOver.opening} />}
         <div className="flex items-center gap-2">
           <Button
             variant="primary"
@@ -264,45 +355,72 @@ export function AssistantPage() {
           >
             <MutedIcon />
           </IconButton>
-          <IconButton
-            label={words.stop}
-            variant="outline"
-            disabled={status.state !== 'speaking'}
-            onClick={actions.stop}
-          >
-            <SilenceIcon />
-          </IconButton>
+          {compact ? null : (
+            <>
+              <IconButton
+                label={words.stop}
+                variant="outline"
+                disabled={status.state !== 'speaking'}
+                onClick={actions.stop}
+              >
+                <SilenceIcon />
+              </IconButton>
+              <IconButton
+                label={words.volumeButton}
+                variant="outline"
+                className="aria-expanded:bg-raised"
+                aria-expanded={volumeOpen}
+                aria-controls={volumeId}
+                onClick={() => {
+                  setVolumeOpen((open) => !open);
+                }}
+              >
+                <VolumeIcon />
+              </IconButton>
+            </>
+          )}
         </div>
-        <p className="text-xs text-pretty text-ink-muted">
-          {status.muted ? words.mutedHint : words.talkHint}
-        </p>
-        <div className="flex flex-col gap-2.5">
+        {volumeOpen && !compact ? (
+          <VolumePanel id={volumeId} settings={settings} saving={saver.saving} save={save} />
+        ) : null}
+        {compact ? null : (
+          <p className="text-xs text-pretty text-ink-muted">
+            {status.muted ? words.mutedHint : silent ? words.voiceOff : words.talkHint}
+          </p>
+        )}
+        {compact ? null : (
           <Switch
             label={words.wakeByVoice}
             description={words.wakeByVoiceDescription(wakePhrasesOf(settings)[0] ?? settings.name)}
             checked={settings.wakeByVoice}
             disabled={saver.saving}
             onCheckedChange={(wakeByVoice) => {
-              saver.save({ assistant: { wakeByVoice } });
+              save({ wakeByVoice });
             }}
           />
-          <Switch
-            label={words.silent}
-            description={words.silentDescription}
-            checked={settings.speech === 'silent'}
-            disabled={saver.saving}
-            onCheckedChange={(silent) => {
-              saver.save({ assistant: { speech: silent ? 'silent' : 'voice' } });
-            }}
-          />
-        </div>
+        )}
+        {compact ? null : <WaitingItems items={view.items} />}
         {actions.failure === null ? null : (
           <FailureNotice summary={words.actionFailed} error={actions.failure} />
         )}
         {saver.failed ? (
           <FailureNotice summary={messages.settings.saveFailed} error={saver.error} />
         ) : null}
-        <Captions captions={view.captions} name={settings.name} />
+        {compact ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-expanded={captionOpen}
+            onClick={() => {
+              setCaptionOpen((open) => !open);
+            }}
+          >
+            {captionOpen ? words.hideCaption : words.showCaption}
+          </Button>
+        ) : null}
+        {!compact || captionOpen ? (
+          <Captions captions={view.captions} name={settings.name} />
+        ) : null}
       </div>
     </div>
   );

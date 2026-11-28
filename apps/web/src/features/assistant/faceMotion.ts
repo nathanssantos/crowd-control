@@ -19,7 +19,7 @@ const REDUCED_MOTION_PACE = 0.25;
 const REDUCED_LEVEL_SHARE = 0.55;
 
 export function lookOf(state: AssistantState): FaceLook {
-  return state === 'unavailable' ? 'muted' : state;
+  return state === 'unavailable' || state === 'handed_over' ? 'muted' : state;
 }
 
 export function weightsFor(look: FaceLook): FaceWeights {

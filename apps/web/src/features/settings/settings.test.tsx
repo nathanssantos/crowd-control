@@ -246,8 +246,8 @@ describe('the assistant in the settings', () => {
     await user.click(within(region()).getByRole('switch', { name: 'Chamada por voz' }));
     expect(saved(updateSettings)).toEqual({ assistant: { wakeByVoice: true } });
     await settle();
-    await user.click(within(region()).getByRole('switch', { name: 'Falar em voz alta' }));
-    expect(saved(updateSettings)).toEqual({ assistant: { speech: 'silent' } });
+    await user.click(within(region()).getByRole('switch', { name: 'Voz' }));
+    expect(saved(updateSettings)).toEqual({ assistant: { voiceOn: false } });
     await settle();
     await choose(user, 'Modelo', 'Haiku');
     expect(saved(updateSettings)).toEqual({ assistant: { model: 'haiku' } });
@@ -258,11 +258,11 @@ describe('the assistant in the settings', () => {
 
   it('a model or a voice the list does not have is still shown as chosen', () => {
     renderSettings({
-      assistant: { ...assistant, model: 'outro', voice: 'pf_dora', speech: 'silent' },
+      assistant: { ...assistant, model: 'outro', voice: 'pf_dora', voiceOn: false },
     });
     expect(within(region()).getByRole('combobox', { name: 'Modelo' })).toHaveTextContent('outro');
     expect(within(region()).getByRole('combobox', { name: 'Voz' })).toHaveTextContent('pf_dora');
-    expect(within(region()).getByRole('switch', { name: 'Falar em voz alta' })).not.toBeChecked();
+    expect(within(region()).getByRole('switch', { name: 'Voz' })).not.toBeChecked();
   });
 
   it('an empty persona path goes back to the default file', async () => {
@@ -324,5 +324,33 @@ describe('the assistant in the settings', () => {
       assistant: { ...assistant, listeningHours: { ...assistant.listeningHours, start: '08:15' } },
     });
     expect(within(region()).getByRole('combobox', { name: 'Das' })).toHaveTextContent('08:15');
+  });
+
+  it('the volume of the voice is a slider in percent, operated by keyboard, saved when it stops', async () => {
+    const { updateSettings, user } = renderSettings({
+      assistant: { ...assistant, speechVolume: 0.5 },
+    });
+    const slider = within(region()).getByRole('slider', { name: 'Volume da voz' });
+    expect(slider).toHaveAttribute('aria-valuetext', '50%');
+    slider.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(saved(updateSettings)).toEqual({ assistant: { speechVolume: 0.51 } });
+  });
+
+  it('the home folder and the sending in Teams are settings too', async () => {
+    const { updateSettings, user } = renderSettings({ assistant: { ...assistant, home: '/casa' } });
+    await user.clear(within(region()).getByRole('textbox', { name: 'Pasta da casa' }));
+    await user.tab();
+    expect(saved(updateSettings)).toEqual({ assistant: { home: null } });
+    await settle();
+    await user.clear(within(region()).getByRole('textbox', { name: 'Pasta da casa' }));
+    await user.type(
+      within(region()).getByRole('textbox', { name: 'Pasta da casa' }),
+      '/outra{Enter}',
+    );
+    expect(saved(updateSettings)).toEqual({ assistant: { home: '/outra' } });
+    await settle();
+    await user.click(within(region()).getByRole('switch', { name: 'Enviar mensagens no Teams' }));
+    expect(saved(updateSettings)).toEqual({ assistant: { teamsSending: true } });
   });
 });

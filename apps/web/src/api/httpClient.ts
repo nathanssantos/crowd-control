@@ -189,6 +189,14 @@ export function createHttpClient({ onUnauthorized, token = null }: HttpClientOpt
     assistantStop: async () => {
       await post('/assistant/stop');
     },
+    assistantOpenInClaudeCode: async () =>
+      openedTerminalSchema.parse(await answerTo('/assistant/open-in-claude-code')),
+    assistantItemShown: async (itemId) => {
+      await post(`/assistant/items/${encodeURIComponent(itemId)}/shown`);
+    },
+    assistantAnswerItem: async (itemId, decision) => {
+      await post(`/assistant/items/${encodeURIComponent(itemId)}/answer`, { decision });
+    },
     openEvents: (after, handlers) =>
       withTicket((ticket) => openEventSocket(after, handlers, ticket), handlers.onClose),
     openAssistantLevels: (handlers) =>

@@ -41,6 +41,7 @@ export {
 } from './components/SegmentedRadio.tsx';
 export { Select, type SelectOption, type SelectProps } from './components/Select.tsx';
 export { SkeletonRows, type SkeletonRowsProps } from './components/Skeleton.tsx';
+export { Slider, type SliderProps } from './components/Slider.tsx';
 export { Spinner, type SpinnerProps } from './components/Spinner.tsx';
 export { StateChip, type StateChipProps } from './components/StateChip.tsx';
 export {
@@ -105,6 +106,7 @@ export {
   SubagentIcon,
   TalkIcon,
   UpLevelIcon,
+  VolumeIcon,
   WaitingIcon,
   WarningIcon,
   WorkingIcon,

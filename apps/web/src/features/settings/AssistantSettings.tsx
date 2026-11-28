@@ -11,6 +11,7 @@ import {
   CloseIcon,
   IconButton,
   Select,
+  Slider,
   Switch,
   TextField,
   WarningIcon,
@@ -69,6 +70,34 @@ function CommitField({ label, value, hint, placeholder, disabled, onCommit }: Co
       onBlur={commit}
       onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
         if (event.key === 'Enter') commit();
+      }}
+    />
+  );
+}
+
+const WHOLE = 100;
+
+function VolumeSlider({
+  volume,
+  saving,
+  save,
+}: {
+  volume: number;
+  saving: boolean;
+  save: (patch: AssistantSettingsPatch) => void;
+}) {
+  const [moving, setMoving] = useState<number | null>(null);
+  const percent = moving ?? Math.round(volume * WHOLE);
+  return (
+    <Slider
+      label={words.speechVolume}
+      value={percent}
+      valueText={words.percent(percent)}
+      disabled={saving}
+      onValueChange={setMoving}
+      onValueCommit={(value) => {
+        setMoving(null);
+        save({ speechVolume: value / WHOLE });
       }}
     />
   );
@@ -171,14 +200,15 @@ export function AssistantSettings({ settings, saving, save }: AssistantSettingsP
         }}
       />
       <Switch
-        label={words.speech}
-        description={words.speechDescription}
-        checked={settings.speech === 'voice'}
+        label={words.voiceOn}
+        description={words.voiceOnDescription}
+        checked={settings.voiceOn}
         disabled={saving}
-        onCheckedChange={(spoken) => {
-          save({ speech: spoken ? 'voice' : 'silent' });
+        onCheckedChange={(voiceOn) => {
+          save({ voiceOn });
         }}
       />
+      <VolumeSlider volume={settings.speechVolume} saving={saving} save={save} />
       <Select
         label={words.model}
         value={settings.model}
@@ -198,12 +228,30 @@ export function AssistantSettings({ settings, saving, save }: AssistantSettingsP
         }}
       />
       <CommitField
+        label={words.home}
+        hint={words.homeHint}
+        value={settings.home ?? ''}
+        disabled={saving}
+        onCommit={(path) => {
+          save({ home: path.trim() === '' ? null : path.trim() });
+        }}
+      />
+      <CommitField
         label={words.personaPath}
         hint={words.personaPathHint}
         value={settings.personaPath ?? ''}
         disabled={saving}
         onCommit={(path) => {
           save({ personaPath: path.trim() === '' ? null : path.trim() });
+        }}
+      />
+      <Switch
+        label={words.teamsSending}
+        description={words.teamsSendingDescription}
+        checked={settings.teamsSending}
+        disabled={saving}
+        onCheckedChange={(teamsSending) => {
+          save({ teamsSending });
         }}
       />
       <Switch
