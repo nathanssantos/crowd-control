@@ -25,6 +25,8 @@ import { createSentenceCutter, cutSentences } from './sentences.ts';
 
 const GATE_HOOK_TIMEOUT_SECONDS = 60 * 2; // 120 s
 const MAX_STDERR_CHARS = 4_000;
+const TOOL_SEARCH = 'ToolSearch';
+const TOOL_SEARCH_VARIABLE = 'ENABLE_TOOL_SEARCH';
 
 export type AssistantMcpServer = McpServerConfig | McpClaudeAIProxyServerConfig;
 
@@ -52,12 +54,15 @@ export interface SessionSettings {
 export function assistantSessionOptions(settings: SessionSettings): Options {
   return {
     cwd: settings.dataDirectory,
-    env: probeEnvironment(settings.parentEnvironment, settings.configDirectory),
+    env: {
+      ...probeEnvironment(settings.parentEnvironment, settings.configDirectory),
+      [TOOL_SEARCH_VARIABLE]: 'true',
+    },
     model: settings.model,
     systemPrompt: systemPrompt(settings.persona),
-    tools: [],
+    tools: [TOOL_SEARCH],
     allowedTools: [],
-    disallowedTools: [...BUILTIN_TOOL_NAMES],
+    disallowedTools: BUILTIN_TOOL_NAMES.filter((name) => name !== TOOL_SEARCH),
     mcpServers: settings.mcpServers as Record<string, McpServerConfig>,
     strictMcpConfig: true,
     ...(settings.chrome ? { extraArgs: { chrome: null } } : {}),
@@ -131,7 +136,14 @@ export interface AssistantBrainOptions {
   handlers: BrainHandlers;
 }
 
+export interface ContextUsage {
+  totalTokens: number;
+  categories: { name: string; tokens: number; kind: string }[];
+  mcpTools: { name: string; serverName: string; tokens: number; loaded: boolean }[];
+}
+
 export interface AssistantBrain {
+  contextUsage: () => Promise<ContextUsage>;
   send(turn: AssistantTurn): void;
   cancel(): Promise<void>;
   changeModel(model: string): Promise<void>;
@@ -187,6 +199,7 @@ export function createAssistantBrain(options: AssistantBrainOptions): AssistantB
     chrome: options.chrome ?? false,
   };
   let sessionId = options.resume ?? null;
+  const reportedText = new Map<string, string>();
   let restartPending = false;
   const cutter = createSentenceCutter();
   let sawDeltas = false;
@@ -224,9 +237,19 @@ export function createAssistantBrain(options: AssistantBrainOptions): AssistantB
     return session;
   }
 
+  function newTextOf(message: Extract<SDKMessage, { type: 'assistant' }>): string | null {
+    const text = messageText(message);
+    const id = message.message.id as string | undefined;
+    if (text === null || id === undefined) return text;
+    const before = reportedText.get(id) ?? '';
+    reportedText.set(id, text);
+    const fresh = text.startsWith(before) ? text.slice(before.length) : text;
+    return fresh.length > 0 ? fresh : null;
+  }
+
   function handConnectorToolsToTheGate(session: { running: Query; replaced: boolean }): void {
     const connectors = Object.entries(account.mcpServers)
-      .filter(([, server]) => server.type === 'claudeai-proxy')
+      .filter(([, server]) => server.type !== 'sdk')
       .map(([name]) => name);
     gate.setConnectorTools(connectors, []);
     if (connectors.length === 0) return;
@@ -283,7 +306,7 @@ export function createAssistantBrain(options: AssistantBrainOptions): AssistantB
       return;
     }
     if (message.type === 'assistant') {
-      const text = messageText(message);
+      const text = newTextOf(message);
       if (text === null || silenced) return;
       handlers.onText({ kind: 'message', text });
       speak(sawDeltas ? cutter.flush() : cutSentences(text));
@@ -318,6 +341,19 @@ export function createAssistantBrain(options: AssistantBrainOptions): AssistantB
       if (restartPending) restart();
       gate.startTurn(turn.utterance);
       current.input.push(userMessage(turnText(turn)));
+    },
+    async contextUsage() {
+      const usage = await current.running.getContextUsage();
+      return {
+        totalTokens: usage.totalTokens,
+        categories: usage.categories.map(({ name, tokens, kind }) => ({ name, tokens, kind })),
+        mcpTools: usage.mcpTools.map((tool) => ({
+          name: tool.name,
+          serverName: tool.serverName,
+          tokens: tool.tokens,
+          loaded: tool.isLoaded !== false,
+        })),
+      };
     },
     async cancel() {
       if (closed) return;

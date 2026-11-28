@@ -185,3 +185,15 @@ describe('rule sources and new sessions', () => {
     expect(classOf(await invented.screen('open_session'))).toBe('authorize');
   });
 });
+
+describe('tool search', () => {
+  it('searching for a tool is free, and loading one does not run it', async () => {
+    const harness = createHarness();
+    const outcome = await harness.gate.screen({
+      toolName: 'ToolSearch',
+      input: { query: 'merge', max_results: 5 },
+    });
+    expect(outcome).toEqual({ verdict: 'run', gateClass: 'free', itemId: null });
+    expect(classOf(await harness.screen('merge'))).toBe('authorize');
+  });
+});

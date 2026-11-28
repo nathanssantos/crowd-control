@@ -29,11 +29,25 @@ const SETTING_RULES: Readonly<Record<AssistantSettingKey, SettingRule>> = Object
   teamsSending: { label: 'o envio no Teams' },
   color: { label: 'a cor da linha' },
   allowedConnectors: { label: 'os conectores liberados' },
+  allowedMcpServers: {
+    label: 'os servidores MCP liberados',
+    hearsLess: (before, after) => onlyNarrows(before, after),
+  },
+  claudeInChrome: {
+    label: 'o Claude in Chrome',
+    hearsLess: (before, after) => before === true && after === false,
+  },
   secretFiles: {
     label: 'a leitura dos arquivos de segredo',
     hearsLess: (before, after) => !grantsReading(before, after),
   },
 });
+
+function onlyNarrows(before: unknown, after: unknown): boolean {
+  if (!Array.isArray(after)) return false;
+  if (!Array.isArray(before)) return true;
+  return after.every((name) => before.includes(name));
+}
 
 function grantsReading(before: unknown, after: unknown): boolean {
   const was = (before ?? {}) as Record<string, string>;

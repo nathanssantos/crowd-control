@@ -3,8 +3,11 @@ import { join } from 'node:path';
 import {
   API_PREFIX,
   ASSISTANT_ROUTE,
+  ASSISTANTS_ROUTE,
   type AssistantSettingsPatch,
   type AssistantSnapshot,
+  type AssistantsResponse,
+  type FolderAssistant,
   LOOPBACK_HOST,
   SESSION_COOKIE,
   type SimulateBody,
@@ -44,6 +47,11 @@ async function call(
     );
   }
   return response.status === 204 ? null : ((await response.json()) as unknown);
+}
+
+export async function assistantsOf(target: SimulatorTarget): Promise<FolderAssistant[]> {
+  return ((await call(target, 'GET', ASSISTANTS_ROUTE, undefined, '')) as AssistantsResponse)
+    .assistants;
 }
 
 export async function assistantOf(target: SimulatorTarget): Promise<AssistantSnapshot> {

@@ -20,6 +20,7 @@ import { watchOwner } from './owner-watch.ts';
 import { createAccessPolicy, loadOrCreateToken } from './security.ts';
 import { announceService, withdrawService } from './service-file.ts';
 import { createSetupCheck, setupCheckOptions } from './setup-check.ts';
+import { assistantSettingsOf } from '@crowd-control/protocol';
 import { Refused } from './errors.ts';
 import { createSetupServices } from './setup-services.ts';
 import { pythonRunner } from './skill-files.ts';
@@ -158,6 +159,13 @@ const server = await buildServer({
 });
 observation.hooks.refreshDelivery();
 assistant.start();
+void assistantBrain
+  ?.warm({
+    name: assistantSettingsOf(manager.snapshot().settings).name,
+    model: assistantSettingsOf(manager.snapshot().settings).model,
+    persona: assistant.personaForTurn(),
+  })
+  .catch(() => undefined);
 void assistantBrain?.start().catch((error: unknown) => {
   process.stderr.write(`The assistant home could not be prepared: ${String(error)}\n`);
 });

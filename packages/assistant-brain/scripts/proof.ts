@@ -11,10 +11,13 @@ import {
 import type { GatePort } from '../src/guard.ts';
 import {
   allowedConnectors,
+  allowedUserServers,
   assistantSessionOptions,
+  connectedUserServers,
   type BrainInit,
   type BrainTurnResult,
   createAssistantBrain,
+  createAssistantToolServer,
   listAccountMcpServers,
 } from '../src/index.ts';
 import { InputQueue } from '../src/input-queue.ts';
@@ -35,6 +38,8 @@ const { values } = parseArgs({
     'config-dir': { type: 'string' },
     utterance: { type: 'string', default: DEFAULT_UTTERANCE },
     'turn-only': { type: 'boolean', default: false },
+    'no-connectors': { type: 'boolean', default: false },
+    'no-chrome': { type: 'boolean', default: false },
     check: { type: 'boolean', default: false },
   },
 });
@@ -115,6 +120,9 @@ async function listings(dataDirectory: string, assistantOptions: Options): Promi
   try {
     accountServers = await listAccountMcpServers({ configDirectory, dataDirectory });
     printServers('com as configurações do usuário', accountServers);
+    accountServers
+      .filter((server) => server.scope === 'user' && server.status === 'connected')
+      .forEach(printTools);
   } catch (error) {
     line('Servidores MCP (com as configurações do usuário)', failure(error));
   }
@@ -154,6 +162,17 @@ interface TurnSeen {
   text: string;
 }
 
+async function sessionServers(dataDirectory: string) {
+  const toolServer = createAssistantToolServer(() =>
+    Promise.resolve({ text: 'Recusado na medição.', isError: true }),
+  );
+  if (values['no-connectors']) return { assistant: toolServer };
+  const servers = await listAccountMcpServers({ configDirectory, dataDirectory }).catch(() => []);
+  const connectors = allowedConnectors(servers, new Set(servers.map((server) => server.name)));
+  const userServers = allowedUserServers(servers, new Set(connectedUserServers(servers)));
+  return { ...connectors, ...userServers, assistant: toolServer };
+}
+
 async function oneTurn(dataDirectory: string): Promise<void> {
   const seen: TurnSeen = {
     sentAt: 0,
@@ -169,7 +188,11 @@ async function oneTurn(dataDirectory: string): Promise<void> {
   const finished = new Promise<void>((resolve) => {
     finish = resolve;
   });
+  const mcpServers = await sessionServers(dataDirectory);
+  line('Servidores na sessão medida', Object.keys(mcpServers));
   const brain = createAssistantBrain({
+    mcpServers,
+    chrome: !values['no-chrome'],
     dataDirectory,
     configDirectory,
     model,
@@ -187,6 +210,7 @@ async function oneTurn(dataDirectory: string): Promise<void> {
           seen.deltas.push(at);
           return;
         }
+        if (text.kind !== 'message') return;
         seen.messageAt ??= at;
         seen.text += text.text;
       },
@@ -205,7 +229,7 @@ async function oneTurn(dataDirectory: string): Promise<void> {
   });
   seen.sentAt = Date.now();
   brain.send({
-    situation: 'Nenhum projeto aberto.',
+    context: null,
     utterance: {
       id: 'proof-1',
       source: 'microphone',
@@ -216,6 +240,7 @@ async function oneTurn(dataDirectory: string): Promise<void> {
     notice: null,
   });
   await Promise.race([finished, wait(TURN_WAIT_MS)]);
+  const usage = await brain.contextUsage().catch((error: unknown) => failure(error));
   brain.close();
   const firstDelta = seen.deltas.at(0) ?? null;
   const lastDelta = seen.deltas.at(-1) ?? null;
@@ -241,6 +266,23 @@ async function oneTurn(dataDirectory: string): Promise<void> {
   line('Primeiro e último pedaço (ms)', { firstDelta, lastDelta, messageAt: seen.messageAt });
   line('O texto chegou', inPieces ? 'aos poucos' : 'inteiro no fim');
   line('Tokens e custo do turno', seen.result);
+  if (typeof usage === 'string') {
+    line('Contexto por parte', usage);
+    return;
+  }
+  line('Contexto total (tokens)', usage.totalTokens);
+  line('Contexto por parte', usage.categories);
+  const byServer = new Map<string, { loaded: number; deferred: number }>();
+  for (const tool of usage.mcpTools) {
+    const server = byServer.get(tool.serverName) ?? { loaded: 0, deferred: 0 };
+    if (tool.loaded) server.loaded += tool.tokens;
+    else server.deferred += tool.tokens;
+    byServer.set(tool.serverName, server);
+  }
+  line(
+    'Ferramentas MCP por servidor (tokens no prompt e atrás da busca)',
+    Object.fromEntries(byServer),
+  );
 }
 
 async function main(): Promise<void> {

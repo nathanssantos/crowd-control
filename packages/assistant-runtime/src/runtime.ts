@@ -25,6 +25,7 @@ import type {
 } from './ports.ts';
 
 const MS_PER_SECOND = 1000;
+export const HEALTH_SETTLE_MS = 1000;
 export const TAP_MS = 350;
 export const LISTEN_TIMEOUT_MS = 1000 * 8; // 8 s
 export const TRANSCRIPTION_GRACE_MS = 1000 * 5; // 5 s
@@ -34,6 +35,7 @@ export const VOLUME_STEP = 0.2;
 const VOLUME_STEPS = 100;
 
 export type TalkOutcome = 'accepted' | 'muted' | 'unavailable' | 'handed_over';
+export type AnnounceOutcome = 'spoken' | 'voice_off' | 'muted' | 'unavailable';
 
 export interface DictationTarget {
   sessionId: string;
@@ -94,6 +96,7 @@ export interface AssistantRuntime {
   setVoiceProblem: (problem: VoiceProblem | null) => void;
   setConversationTitle: (title: string | null) => void;
   stopSpeaking: () => void;
+  announce: (text: string) => AnnounceOutcome;
   settingsChanged: () => void;
   status: () => AssistantStatus;
   dispose: () => void;
@@ -107,18 +110,22 @@ function unavailableReasonOf(
   return brain === null ? 'no_brain' : null;
 }
 
+type MicrophoneProblem = 'microphone_silent' | 'microphone_permission';
+
 export function createAssistantRuntime(options: AssistantRuntimeOptions): AssistantRuntime {
   const { voice, brain, clock, settings } = options;
   const assistantId = options.assistantId ?? ROOT_ASSISTANT_ID;
   let reason = unavailableReasonOf(voice, brain);
   let hostProblem: VoiceProblem | null = null;
-  let microphoneProblem: 'microphone_silent' | 'microphone_permission' | null = null;
+  let microphoneProblem: MicrophoneProblem | null = null;
+  let reportedProblem: MicrophoneProblem | null = null;
   let phase: Phase = 'idle';
   let muted = false;
   let takenBy: string | null = null;
   let talk: Talk = 'none';
   let conversation: Conversation = 'asleep';
   let conversationTitle: string | null = null;
+  const announcements = new Set<string>();
   let pressedAt = 0;
   let ducked = false;
   let microphoneOpen = false;
@@ -290,6 +297,19 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     if (options.tone && speaksAloud(settings())) send({ kind: 'tone', tone: 'asleep' });
   }
 
+  const healthReported = (problem: MicrophoneProblem | null) => {
+    reportedProblem = problem;
+    if (problem === microphoneProblem) {
+      cancelTimer('health');
+      return;
+    }
+    if (timers.has('health')) return;
+    arm('health', HEALTH_SETTLE_MS, () => {
+      microphoneProblem = reportedProblem;
+      changeReason();
+    });
+  };
+
   const leaveConversation = () => {
     silenceTurn();
     phase = 'idle';
@@ -318,6 +338,13 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     unduck();
     if (foreground) phase = waits ? 'waiting' : 'idle';
     if (speaksAloud(settings())) armWindow();
+  };
+
+  const speechAlreadyEnded = () => {
+    if (turn === null || !turn.done || turn.pending.length === 0) return;
+    turn.pending = [];
+    showTurn({ voiced: turn.caption.text.length });
+    finishTurn();
   };
 
   const openTurn = (id: string) => {
@@ -429,6 +456,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
       unduck();
       return;
     }
+    if (!overlapsOwnVoice) speechAlreadyEnded();
     cancelTimer('noise');
     cancelTimer('listen');
     cancelTimer('transcription');
@@ -533,12 +561,13 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
         takenBy = null;
         break;
       case 'microphone_health':
-        microphoneProblem = event.delivering
-          ? null
-          : event.problem === 'permission'
-            ? 'microphone_permission'
-            : 'microphone_silent';
-        changeReason();
+        healthReported(
+          event.delivering
+            ? null
+            : event.problem === 'permission'
+              ? 'microphone_permission'
+              : 'microphone_silent',
+        );
         break;
       case 'push_to_talk':
         talkFrom(event.pressed ? 'press' : 'release');
@@ -548,6 +577,10 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
   };
 
   const onSpoken = (speechId: string, completed: boolean) => {
+    if (announcements.delete(speechId)) {
+      if (announcements.size === 0 && turn === null && phase === 'speaking') phase = 'idle';
+      return;
+    }
     if (turn === null) return;
     const piece = turn.pending.find((each) => each.speechId === speechId);
     if (piece === undefined) return;
@@ -683,6 +716,17 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     setWindow: (next) => {
       windowState = next;
       publish();
+    },
+    announce: (text) => {
+      if (reason !== null) return 'unavailable';
+      if (muted) return 'muted';
+      if (!speaksAloud(settings())) return 'voice_off';
+      const speechId = options.newId();
+      announcements.add(speechId);
+      send({ kind: 'speak', speechId, text, voice: settings().voice });
+      if (phase === 'idle') phase = 'speaking';
+      publish();
+      return 'spoken';
     },
     setConversationTitle: (title) => {
       conversationTitle = title;

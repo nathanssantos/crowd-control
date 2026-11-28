@@ -12,6 +12,7 @@ import {
 } from '@crowd-control/protocol';
 import type { LoopReader } from '../loops.ts';
 import type { CommandChannel } from './command-channel.ts';
+import type { AssistantDesktop } from './desktop.ts';
 import type { Memory } from './memory.ts';
 import type { ProjectCards } from './project-cards.ts';
 import type { ProjectFiles } from './project-files.ts';
@@ -35,6 +36,8 @@ export interface ToolExecutorDependencies {
   files: ProjectFiles;
   saidAt: (utteranceId: string) => string;
   openSession: (input: AssistantToolInput<'open_session'>) => Promise<ToolAnswer>;
+  desktop: () => AssistantDesktop | null;
+  realBrowser: () => string | null;
   readRuleSource: (input: AssistantToolInput<'read_rule_source'>) => string;
 }
 
@@ -63,6 +66,13 @@ export function createToolExecutors(dependencies: ToolExecutorDependencies): Too
 
   const session = (sessionId: string) => workspace().terminals[sessionId] ?? null;
 
+  const onDesktop = async (
+    act: (desktop: AssistantDesktop) => Promise<string>,
+  ): Promise<ToolAnswer> => {
+    const desktop = dependencies.desktop();
+    return desktop === null ? refused(NOT_AVAILABLE_YET) : said(await act(desktop));
+  };
+
   const typed = async (sessionId: string, text: string): Promise<ToolAnswer> => {
     const result = await commands.run({ kind: 'type_into_session', sessionId, text });
     return result.outcome === 'done'
@@ -72,6 +82,34 @@ export function createToolExecutors(dependencies: ToolExecutorDependencies): Too
 
   return {
     read_situation: async () => said(situationText(await dependencies.situation())),
+    browser_navigate: ({ url }) => {
+      const browser = dependencies.realBrowser();
+      if (browser !== null) {
+        return Promise.resolve(
+          refused(`Há um navegador de verdade nesta sessão: use ${browser} para abrir ${url}.`),
+        );
+      }
+      return onDesktop(async (desktop) => {
+        await desktop.openAddress(url);
+        return `Abri ${url} no navegador.`;
+      });
+    },
+    open_app: ({ app }) =>
+      onDesktop(async (desktop) => {
+        await desktop.openApp(app);
+        return `Abri ${app}.`;
+      }),
+    focus_window: ({ windowId }) =>
+      onDesktop(async (desktop) => {
+        await desktop.focus({ windowId });
+        return 'A janela está na frente.';
+      }),
+    list_windows: () => onDesktop(async (desktop) => asJson(await desktop.listWindows())),
+    notify: ({ title, body }) =>
+      onDesktop(async (desktop) => {
+        await desktop.notify(title, body);
+        return 'Aviso mostrado.';
+      }),
     read_session: ({ sessionId }) => {
       const found = session(sessionId);
       return Promise.resolve(

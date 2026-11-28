@@ -1,7 +1,12 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { manualClock } from '@crowd-control/assistant-runtime/testing';
-import type { AssistantSnapshot, AssistantStatus, LevelsFrame } from '@crowd-control/protocol';
+import {
+  type AssistantSnapshot,
+  type AssistantStatus,
+  DEFAULT_ASSISTANT_SETTINGS,
+  type LevelsFrame,
+} from '@crowd-control/protocol';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FROM_THE_PANEL, SIGNED_IN, startTestServer } from '../server-testing.ts';
@@ -11,6 +16,7 @@ import { createLevelsBroadcast } from './levels-broadcast.ts';
 
 const DEFAULT_PERSONA = '---\nhonestidade: 90\nhumor: 75\n---\nVocê é {nome}.\n';
 const LONG = 1000 * 60; // 1 min
+const DEFAULT_NAME = DEFAULT_ASSISTANT_SETTINGS.name;
 
 let running: { server: FastifyInstance; host: AssistantHost } | null = null;
 
@@ -229,6 +235,96 @@ describe('the routes of the assistant', () => {
     await server.inject({ method: 'GET', url: '/api/assistant/persona', headers: SIGNED_IN });
     expect((await snapshot()).settings.name).toBe('Hub');
     expect((await snapshot()).wakePhrases).toEqual(['ei Hub']);
+  });
+
+  it('a change of identity from the screen is written to the assistant file, and the rest of it stays', async () => {
+    const { post, snapshot, config, server } = await start();
+    await server.inject({ method: 'GET', url: '/api/assistant/persona', headers: SIGNED_IN });
+    const file = join(config.browseRoot, '.claude', 'assistant.md');
+    const before = readFileSync(file, 'utf8');
+    const answer = await post('/api/assistant/identity', {
+      name: 'Mestre',
+      wakePhrases: ['ei {nome}', 'oi {nome}'],
+    });
+    expect(answer.json()).toMatchObject({
+      persona: { identity: { name: 'Mestre', wakePhrases: ['ei {nome}', 'oi {nome}'] } },
+    });
+    const after = readFileSync(file, 'utf8');
+    expect(after).toContain('name: Mestre');
+    expect(after).toContain('wake: ei {nome}, oi {nome}');
+    expect(after.slice(after.lastIndexOf('---'))).toBe(before.slice(before.lastIndexOf('---')));
+    expect((await snapshot()).settings.name).toBe('Mestre');
+  });
+
+  it('the assistants are the one of the projects folder and one per project with its own file', async () => {
+    const { server, post, config } = await start();
+    const project = join(config.browseRoot, 'oficina');
+    mkdirSync(join(project, '.claude'), { recursive: true });
+    writeFileSync(
+      join(project, '.claude', 'assistant.md'),
+      '---\nname: Oficina\nhonestidade: 90\nhumor: 75\n---\n',
+    );
+    await post('/api/projects', { path: project });
+    const listed = await server.inject({
+      method: 'GET',
+      url: '/api/assistants',
+      headers: SIGNED_IN,
+    });
+    expect(listed.json<{ assistants: { name: string; folder: string }[] }>().assistants).toEqual([
+      expect.objectContaining({ id: 'root', folder: config.browseRoot }),
+      expect.objectContaining({ name: 'Oficina', folder: project }),
+    ]);
+  });
+
+  it('a window on another folder changes the assistant, and the change waits for the end of a turn', async () => {
+    const { post, config, store, say, clock } = await start();
+    const project = join(config.browseRoot, 'oficina');
+    mkdirSync(join(project, '.claude'), { recursive: true });
+    writeFileSync(
+      join(project, '.claude', 'assistant.md'),
+      '---\nname: Oficina\nhonestidade: 90\nhumor: 75\n---\n',
+    );
+    await post('/api/projects', { path: project });
+    const changes = () =>
+      store
+        .readAfter(0)
+        .flatMap((event) =>
+          event.type === 'assistant.window_assistant_changed'
+            ? [[event.payload.from.name, event.payload.to.name]]
+            : [],
+        );
+    const first = await post('/api/assistant/window-assistant', { folders: [project] });
+    expect(first.json()).toMatchObject({ assistant: { name: 'Oficina', folder: project } });
+    expect(changes()).toEqual([]);
+    await post('/api/assistant/window-assistant', { folders: [], windowId: 'w2' });
+    expect(changes()).toEqual([['Oficina', DEFAULT_NAME]]);
+    expect(
+      store.readAfter(0).findLast((event) => event.type === 'assistant.window_assistant_changed'),
+    ).toMatchObject({ payload: { windowId: 'w2' } });
+    await post('/api/assistant/talk', { action: 'tap' });
+    await say('conta uma história');
+    clock.advance(1000);
+    await post('/api/assistant/window-assistant', { folders: [project] });
+    expect(changes()).toHaveLength(1);
+    clock.advance(LONG);
+    expect(changes()).toEqual([
+      ['Oficina', DEFAULT_NAME],
+      [DEFAULT_NAME, 'Oficina'],
+    ]);
+  });
+
+  it('an announcement is spoken through the assistant and shows as speaking until it ends', async () => {
+    const { post, snapshot, clock } = await start();
+    expect((await post('/api/assistant/announce', { text: 'Estou ouvindo.' })).statusCode).toBe(
+      204,
+    );
+    expect((await snapshot()).view.status.state).toBe('speaking');
+    clock.advance(LONG);
+    expect((await snapshot()).view.status.state).toBe('idle');
+    await post('/api/settings', { assistant: { voiceOn: false } });
+    const refused = await post('/api/assistant/announce', { text: 'Estou ouvindo.' });
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json()).toMatchObject({ error: 'voice_off' });
   });
 
   it('the native window is unavailable without the helper; with it, the button shows and hides it', async () => {

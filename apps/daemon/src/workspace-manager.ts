@@ -53,7 +53,8 @@ type AssistantDomainEvent = Extract<
       | `assistant.gate.${string}`
       | `assistant.command_${string}`
       | 'assistant.handed_over'
-      | 'assistant.taken_back';
+      | 'assistant.taken_back'
+      | 'assistant.window_assistant_changed';
   }
 >;
 

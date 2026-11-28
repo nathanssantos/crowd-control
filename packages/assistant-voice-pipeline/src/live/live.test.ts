@@ -388,6 +388,7 @@ describe('following the service', () => {
         reason,
         muted: false,
         microphoneOpen: true,
+        conversation: 'open',
         window: { visible: true, mode: 'widget', fullScreen: false, size: null },
       },
     },
@@ -414,6 +415,7 @@ describe('following the service', () => {
     follower.event(status('idle'));
     follower.event(status('speaking'));
     expect(lines.find((line) => line.kind === 'turn.firstSentence')).toMatchObject({ ms: 1400 });
+    expect(lines.find((line) => line.kind === 'status')).toMatchObject({ conversation: 'open' });
     expect(kinds(lines).filter((kind) => kind === 'turn.firstSentence')).toHaveLength(1);
     expect(follower.assistantSpoke).toBe(true);
     expect(follower.summary()).toMatchObject({ turns: 1, medianFirstSentenceMs: 1400 });

@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type {
+  AccountTools,
   AssistantBrainOptions,
   AssistantTurn,
   RunAssistantTool,
@@ -42,7 +43,11 @@ function setup(verdict: JudgeVerdict['verdict'] = 'approve', assistantHome?: str
   const dataDirectory = mkdtempSync(join(tmpdir(), 'crowd-control-data-'));
   const claudeHome = mkdtempSync(join(tmpdir(), 'crowd-control-claude-'));
   const cardsWritten: string[] = [];
-  const sessions: { options: AssistantBrainOptions; sent: AssistantTurn[] }[] = [];
+  const sessions: {
+    options: AssistantBrainOptions;
+    sent: AssistantTurn[];
+    accounts: AccountTools[];
+  }[] = [];
   const terminals: TerminalPurpose[] = [];
   const gitCalls: string[][] = [];
   const muted = { count: 0 };
@@ -83,14 +88,15 @@ function setup(verdict: JudgeVerdict['verdict'] = 'approve', assistantHome?: str
     now: () => new Date(clock.at),
     newId: () => `id-${String((ids += 1))}`,
     createBrain: (options) => {
-      const session = { options, sent: [] as AssistantTurn[] };
+      const session = { options, sent: [] as AssistantTurn[], accounts: [] as AccountTools[] };
       sessions.push(session);
       return {
         send: (turn) => session.sent.push(turn),
+        contextUsage: () => Promise.resolve({ totalTokens: 0, categories: [], mcpTools: [] }),
         cancel: () => Promise.resolve(),
         changeModel: () => Promise.resolve(),
         changePersona: () => undefined,
-        changeAccount: () => undefined,
+        changeAccount: (account) => session.accounts.push(account),
         close: () => undefined,
       };
     },
@@ -156,6 +162,9 @@ function setup(verdict: JudgeVerdict['verdict'] = 'approve', assistantHome?: str
     claudeHome,
     cardsWritten,
     registerShop: () => manager.registerProject(join(projects, 'shop'), 'shop').id,
+    seeSession: (event: { payload: { session: Parameters<typeof manager.recordTerminal>[0] } }) => {
+      manager.recordTerminal(event.payload.session);
+    },
     commandsSent: () =>
       bench.store
         .readStream(ASSISTANT_STREAM, 0)
@@ -178,7 +187,11 @@ describe('the assistant brain, wired in the service', () => {
         assistant: { type: 'http', url: 'http://in-process' },
       },
     });
-    expect(sessions[0]!.options.mcpServers).not.toHaveProperty('figma');
+    expect(sessions[0]!.options.mcpServers).toHaveProperty('figma', {
+      type: 'http',
+      url: 'https://f',
+    });
+    expect(sessions[0]!.options.chrome).toBe(true);
   });
 
   it('a private home set by the live tool holds the session, and the projects folder stays untouched', async () => {
@@ -417,13 +430,11 @@ describe('memory, cards, files and secrets, wired in the service', () => {
     const { services, sessions, settle } = await withProject();
     services.brain.send(TURN);
     await settle();
-    expect(sessions[0]!.sent[0]!.situation).toContain(
-      'Memória (o que a pessoa pediu para lembrar):',
-    );
-    expect(sessions[0]!.sent[0]!.situation).toContain('- shop: sem cartão ainda');
+    expect(sessions[0]!.sent[0]!.context).toContain('Memória (o que a pessoa pediu para lembrar):');
+    expect(sessions[0]!.sent[0]!.context).toContain('- shop: sem cartão ainda');
     services.brain.send({ ...TURN, turnId: 'turn-2' });
     await settle();
-    expect(sessions[0]!.sent[1]!.situation).not.toContain('Memória');
+    expect(sessions[0]!.sent[1]!.context).toBeNull();
   });
 
   it('a file outside the projects folder waits for authorization; inside it is read at once', async () => {
@@ -454,7 +465,7 @@ describe('memory, cards, files and secrets, wired in the service', () => {
     expect(outcome).toEqual({ verdict: 'refused', reason: 'not_from_the_person' });
   });
 
-  it('a secret value the session read is masked in speech, events and the situation', async () => {
+  it('a secret value the session read is masked in speech and events', async () => {
     const { services, sessions, settle, bench, run } = await withProject();
     services.mask.remember(['sk-live-9f8a7b6c5d4e']);
     services.brain.send(TURN);
@@ -624,7 +635,7 @@ describe('each project rules, delivered by the service', () => {
     writeFileSync(join(claudeHome, 'CLAUDE.md'), '# Regras\n- Escreva simples.\n');
     services.brain.send(TURN);
     await settle();
-    expect(sessions[0]!.sent[0]!.situation).toContain('Regras gerais da pessoa (valem sempre):');
+    expect(sessions[0]!.sent[0]!.context).toContain('Regras gerais da pessoa (valem sempre):');
   });
 
   it('the rule sources are read by name, outside the projects folder', async () => {
@@ -649,5 +660,120 @@ describe('each project rules, delivered by the service', () => {
         })
       ).isError,
     ).toBe(true);
+  });
+});
+
+describe('the assistant speaks first only for something new', () => {
+  const PERSONA_SHAPE = {
+    name: 'Case',
+    model: 'sonnet',
+    persona: { prompt: 'Fala curta.', honesty: 90, humor: 75 },
+  };
+
+  function waiting(id: string, since: string) {
+    return {
+      type: 'terminal.session_seen' as const,
+      payload: {
+        session: {
+          id,
+          projectId: null,
+          directory: '/repos/shop',
+          title: `Trabalho ${id}`,
+          state: 'waiting' as const,
+          waiting: { kind: 'question' as const, toolName: null, text: 'Qual?', options: [], since },
+          agents: [],
+          startedAt: since,
+          lastActivityAt: since,
+        },
+      },
+    };
+  }
+
+  it('a session that starts waiting reaches the brain once, as a notice, when nobody is speaking', async () => {
+    const { services, sessions, seeSession, status, settle } = setup();
+    seeSession(waiting('old', '2026-11-28T11:00:00.000Z'));
+    await services.warm(PERSONA_SHAPE);
+    await services.start();
+    status('speaking');
+    seeSession(waiting('new', '2026-11-28T12:01:00.000Z'));
+    await settle();
+    expect(sessions[0]!.sent).toEqual([]);
+    status('idle');
+    await settle();
+    expect(sessions[0]!.sent).toHaveLength(1);
+    expect(sessions[0]!.sent[0]!.notice).toContain(
+      'A sessão "Trabalho new" começou a esperar você',
+    );
+    expect(sessions[0]!.sent[0]!.notice).not.toContain('Trabalho old');
+    seeSession(waiting('new', '2026-11-28T12:01:00.000Z'));
+    status('waiting');
+    await settle();
+    expect(sessions[0]!.sent).toHaveLength(1);
+  });
+
+  it('a notice waits while a turn is running', async () => {
+    const { services, sessions, seeSession, status, settle } = setup();
+    await services.warm(PERSONA_SHAPE);
+    await services.start();
+    services.brain.send(TURN);
+    await settle();
+    status('idle');
+    seeSession(waiting('new', '2026-11-28T12:01:00.000Z'));
+    await settle();
+    expect(sessions[0]!.sent).toHaveLength(1);
+    sessions[0]!.options.handlers.onTurnEnd({
+      isError: false,
+      durationMs: 1,
+      inputTokens: 0,
+      outputTokens: 0,
+      cacheReadTokens: 0,
+      cacheCreationTokens: 0,
+      costUsd: 0,
+    });
+    status('waiting');
+    await settle();
+    expect(sessions[0]!.sent[1]!.notice).toContain('Trabalho new');
+  });
+
+  it('with no persona yet, a notice is kept until it can be said', async () => {
+    const { services, sessions, seeSession, status, settle } = setup();
+    await services.start();
+    seeSession(waiting('new', '2026-11-28T12:01:00.000Z'));
+    status('idle');
+    await settle();
+    expect(sessions).toHaveLength(0);
+    await services.warm(PERSONA_SHAPE);
+    status('waiting');
+    await settle();
+    expect(sessions[0]!.sent[0]!.notice).toContain('Trabalho new');
+  });
+});
+
+describe('the person’s own servers and browsers, wired in the service', () => {
+  it('a server switched off in the settings does not enter the session', async () => {
+    const { services, sessions, settle, manager } = setup();
+    manager.updateSettings({ assistant: { allowedMcpServers: [], claudeInChrome: false } });
+    services.brain.send(TURN);
+    await settle();
+    expect(sessions[0]!.options.mcpServers).not.toHaveProperty('figma');
+    expect(sessions[0]!.options.chrome).toBe(false);
+  });
+
+  it('turning Claude in Chrome off reaches the running session', async () => {
+    const { services, sessions, settle, manager } = setup();
+    services.brain.send(TURN);
+    await settle();
+    manager.updateSettings({ assistant: { claudeInChrome: false } });
+    services.brain.send({ ...TURN, turnId: 'turn-2' });
+    await settle();
+    expect(sessions[0]!.accounts.at(-1)).toMatchObject({ chrome: false });
+  });
+
+  it('with Chrome on, opening an address points to the real browser', async () => {
+    const { services } = setup();
+    const answer = await services.routes.tools.run('browser_navigate', {
+      url: 'https://www.youtube.com',
+    });
+    expect(answer.text).toContain('mcp__claude-in-chrome__navigate');
   });
 });

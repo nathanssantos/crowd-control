@@ -14,6 +14,7 @@ interface StatusView {
   reason: string | null;
   muted: boolean;
   microphoneOpen: boolean;
+  conversation?: string;
   window: { visible: boolean; mode: string; fullScreen: boolean; size: unknown };
 }
 
@@ -167,6 +168,7 @@ export class ServiceFollower {
       reason: status.reason,
       muted: status.muted,
       microphoneOpen: status.microphoneOpen,
+      conversation: status.conversation ?? null,
       window: {
         visible: status.window.visible,
         mode: status.window.mode,

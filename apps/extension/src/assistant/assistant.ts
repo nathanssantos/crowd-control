@@ -1,7 +1,10 @@
-import { assistantViewOf, type WorkspaceState } from '@crowd-control/core';
+import {
+  assistantViewOf,
+  effectiveAssistantSettings,
+  type WorkspaceState,
+} from '@crowd-control/core';
 import {
   type AssistantStatus,
-  assistantSettingsOf,
   DEFAULT_ASSISTANT_SETTINGS,
   STARTING_ASSISTANT_STATUS,
 } from '@crowd-control/protocol';
@@ -41,7 +44,7 @@ const STATE_ICONS: Record<AssistantStatus['state'], string> = {
 export function assistantNameOf(workspace: WorkspaceState | null): string {
   return workspace === null
     ? DEFAULT_ASSISTANT_SETTINGS.name
-    : assistantSettingsOf(workspace.settings).name;
+    : effectiveAssistantSettings(workspace).name;
 }
 
 export function assistantStatusOf(workspace: WorkspaceState | null): AssistantStatus {

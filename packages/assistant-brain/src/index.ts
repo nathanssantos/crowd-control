@@ -8,11 +8,15 @@ export {
   type BrainInit,
   type BrainText,
   type BrainTurnResult,
+  type ContextUsage,
   createAssistantBrain,
   type SessionSettings,
 } from './brain.ts';
 export {
   allowedConnectors,
+  allowedUserServers,
+  connectedUserServers,
+  type UserServerConfig,
   listAccountMcpServers,
   type ListMcpServersOptions,
 } from './connectors.ts';
@@ -35,6 +39,7 @@ export { type StartQuery } from './start-query.ts';
 export { createSentenceCutter, cutSentences, type SentenceCutter } from './sentences.ts';
 export { type SituationInput, situationDelta, situationText } from './situation.ts';
 export {
+  ALWAYS_LOADED_TOOLS,
   ASSISTANT_TOOL_DESCRIPTIONS,
   ASSISTANT_TOOL_NAMES,
   createAssistantToolServer,

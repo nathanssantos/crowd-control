@@ -1,3 +1,4 @@
+import { effectiveAssistantSettings } from '@crowd-control/core';
 import { TextLink } from '@crowd-control/ui';
 import { type ReactNode, useId, useMemo } from 'react';
 import { Link } from 'react-router';
@@ -5,7 +6,6 @@ import { useDocumentTitle } from '../../lib/useDocumentTitle.ts';
 import { projectsInOrder } from '../../lib/workspaceViews.ts';
 import { messages } from '../../messages.ts';
 import { usePanelStore } from '../../panelContext.ts';
-import { assistantSettingsOf } from '@crowd-control/protocol';
 import {
   ACCOUNTS_PATH,
   ASSISTANT_PATH,
@@ -60,7 +60,7 @@ export function ScreenList(): ReactNode {
             { to: ACCOUNTS_PATH, label: messages.accounts.title },
             { to: SETTINGS_PATH, label: messages.settings.title },
             { to: OBSERVATION_PATH, label: messages.observation.title },
-            { to: ASSISTANT_PATH, label: assistantSettingsOf(workspace.settings).name },
+            { to: ASSISTANT_PATH, label: effectiveAssistantSettings(workspace).name },
           ]}
         />
         {projects.length === 0 ? (

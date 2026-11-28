@@ -16,6 +16,8 @@ export const DEFAULT_ASSISTANT_VALUES = {
   listeningHours: { enabled: false, start: '08:00', end: '19:00', days: [1, 2, 3, 4, 5] },
   teamsSending: false,
   allowedConnectors: null,
+  allowedMcpServers: null,
+  claudeInChrome: true,
   secretFiles: {},
   color: null,
 };

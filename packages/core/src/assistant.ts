@@ -1,6 +1,11 @@
 import {
   ASSISTANT_CAPTIONS_KEPT,
   type AssistantCaption,
+  type AssistantIdentity,
+  type AssistantSettings,
+  assistantSettingsOf,
+  settingsWithIdentity,
+  type WorkspaceSettings,
   type AssistantView,
   type EventEnvelope,
   type ProposalItem,
@@ -8,7 +13,13 @@ import {
 } from '@crowd-control/protocol';
 
 export function emptyAssistantView(): AssistantView {
-  return { status: STARTING_ASSISTANT_STATUS, captions: [], persona: null, items: [] };
+  return {
+    status: STARTING_ASSISTANT_STATUS,
+    captions: [],
+    persona: null,
+    items: [],
+    assistantChange: null,
+  };
 }
 
 function isWhole(view: Partial<AssistantView> | undefined): view is AssistantView {
@@ -20,6 +31,29 @@ export function assistantViewOf(state: { assistant?: Partial<AssistantView> }): 
   const empty = emptyAssistantView();
   const view = { ...empty, ...state.assistant };
   return { ...view, status: { ...empty.status, ...view.status } };
+}
+
+interface EffectiveMemo {
+  stored: AssistantSettings;
+  identity: AssistantIdentity;
+  result: AssistantSettings;
+}
+
+let lastEffective: EffectiveMemo | null = null;
+
+export function effectiveAssistantSettings(state: {
+  settings: WorkspaceSettings;
+  assistant?: Partial<AssistantView>;
+}): AssistantSettings {
+  const stored = assistantSettingsOf(state.settings);
+  const identity = state.assistant?.persona?.identity;
+  if (identity === undefined || Object.keys(identity).length === 0) return stored;
+  if (lastEffective?.stored === stored && lastEffective.identity === identity) {
+    return lastEffective.result;
+  }
+  const result = settingsWithIdentity(stored, identity);
+  lastEffective = { stored, identity, result };
+  return result;
 }
 
 function withoutItem(items: ProposalItem[], itemId: string | null): ProposalItem[] {
@@ -42,6 +76,8 @@ export function applyToAssistant(view: AssistantView, event: EventEnvelope): Ass
       return { ...view, captions: withCaption(view.captions, event.payload.caption) };
     case 'assistant.persona_loaded':
       return { ...view, persona: event.payload.persona };
+    case 'assistant.window_assistant_changed':
+      return { ...view, assistantChange: { ...event.payload, at: event.at } };
     case 'assistant.gate.proposed':
       return {
         ...view,

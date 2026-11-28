@@ -130,7 +130,10 @@ def configure(current: VoiceSettings, params: Mapping[str, object]) -> VoiceSett
             raise ConfigurationError("wakePhrases", "must have at least one phrase")
         missing = [phrase for phrase in phrases if NAME_PLACEHOLDER not in phrase]
         if missing:
-            raise ConfigurationError("wakePhrases", f"every phrase needs {NAME_PLACEHOLDER}: {missing}")
+            raise ConfigurationError(
+                "wakePhrases",
+                f"every phrase is a template with {NAME_PLACEHOLDER}, and the name goes in name: {missing}",
+            )
         changes["wake_phrases"] = phrases
     for field, attribute in (("glossary", "glossary"), ("skills", "skills"), ("projects", "projects"), ("sessions", "sessions")):
         if field in params:
