@@ -1,5 +1,4 @@
 export const SECRET_MASK = '••••••';
-const MINIMUM_LENGTH = 8;
 const MINIMUM_ENTROPY_BITS = 3;
 const LONG_WORD = 20;
 const LETTERS_ONLY = /^\p{L}+$/u;
@@ -28,7 +27,6 @@ export function entropyBits(value: string): number {
 
 export function isMaskable(value: string): boolean {
   const candidate = value.trim();
-  if (candidate.length < MINIMUM_LENGTH) return false;
   if (DIGITS_AND_SEPARATORS.test(candidate)) return false;
   if (LETTERS_ONLY.test(candidate) && candidate.length < LONG_WORD) return false;
   return entropyBits(candidate) >= MINIMUM_ENTROPY_BITS;
