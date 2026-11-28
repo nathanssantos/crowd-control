@@ -16,4 +16,11 @@
   :root[data-surface='widget-compact'] body {
     background-color: transparent;
   }
+
+  :root[data-surface='widget-compact'] header {
+    text-shadow:
+      0 0 3px var(--color-canvas),
+      0 0 6px var(--color-canvas),
+      0 0 12px var(--color-canvas);
+  }
 }

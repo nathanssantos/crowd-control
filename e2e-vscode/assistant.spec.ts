@@ -209,6 +209,9 @@ test('an item that waits is shown, the service hears it was shown, and a click a
   await expect(waiting.getByRole('listitem', { name: 'Mudar o modelo para o Opus' })).toContainText(
     'De sonnet para opus',
   );
+  await waiting
+    .getByRole('listitem', { name: 'Mudar o modelo para o Opus' })
+    .scrollIntoViewIfNeeded();
   await expect.poll(async () => (await assistantOf(TARGET)).view.items[0]?.state).toBe('shown');
   await saveShot(window(), 'assistant-items');
   await waiting.getByRole('button', { name: 'Aprovar: Mudar o modelo para o Opus' }).click();

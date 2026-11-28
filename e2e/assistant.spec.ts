@@ -273,7 +273,7 @@ async function openWidget(page: Page, theme: 'dark' | 'light', backdrop: string)
   await page.route(`${E2E_ORIGIN}/widget-backdrop`, (route) =>
     route.fulfill({
       contentType: 'text/html',
-      body: `<!doctype html><html><body style="margin:0;background:${backdrop}">
+      body: `<!doctype html><html style="color-scheme:${theme}"><body style="margin:0;background:${backdrop}">
 <iframe title="widget" src="/assistant?surface=widget&theme=${theme}" style="width:100vw;height:100vh;border:0;background:transparent" allowtransparency="true"></iframe>
 </body></html>`,
     }),
@@ -406,8 +406,12 @@ test('the new parts are captured in both themes: the volume open, the voice off,
     await openFace(page, theme);
     await page.getByRole('button', { name: 'Volume e voz' }).click();
     await page.screenshot({ path: join(SHOTS, `${theme}-sidebar-volume-open.png`) });
-    await page.getByRole('switch', { name: 'Voz', exact: true }).click();
+    const voice = page.getByRole('switch', { name: 'Voz', exact: true });
+    await voice.click();
     await expect(page.getByText('Sem voz: a resposta vem só em texto.')).toBeVisible();
+    await expect(voice).not.toBeChecked();
+    await expect(voice).toBeEnabled();
+    await page.waitForTimeout(400);
     await page.screenshot({ path: join(SHOTS, `${theme}-sidebar-voice-off.png`) });
     await call(page, 'POST', '/settings', { assistant: { voiceOn: true } });
     await simulate(page, {
