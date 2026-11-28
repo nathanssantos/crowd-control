@@ -210,6 +210,7 @@ async function oneTurn(dataDirectory: string): Promise<void> {
           seen.deltas.push(at);
           return;
         }
+        if (text.kind !== 'message') return;
         seen.messageAt ??= at;
         seen.text += text.text;
       },
