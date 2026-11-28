@@ -142,3 +142,16 @@ def test_speech_reports_the_caption_and_what_the_voice_said(rig):
     assert sentence.message["data"]["text"] == "Abre o PR #480 e faz o deploy."
     assert sentence.message["data"]["spoken"] == "Abre o pê erre quatrocentos e oitenta e faz o deploy."
     client.wait_event("speak.finished", 30, after=marker, where=lambda d: d["id"] == "say-2")
+
+
+def test_a_tap_gives_the_utterance_when_the_person_stops_speaking(rig):
+    client = voice_client(rig)
+    spoken = spoken_file(rig.audio_dir, "tap", [0.5, "Pausa o loop do crowd control.", 1.5])
+    marker = uptime_ns()
+    assert client.request("ptt.open", {"id": "tap-1", "mode": "tap", "timeoutSeconds": 5})["ok"]
+    rig.play_as_microphone(spoken)
+    closed = client.wait_event("ptt.closed", 30, after=marker, where=lambda d: d["id"] == "tap-1")
+    assert closed.message["data"]["reason"] == "speechEnded"
+    utterance = client.wait_event("utterance", 60, after=marker, where=lambda d: d["id"] == "tap-1")
+    assert utterance.message["data"]["source"] == "pushToTalk"
+    assert client.request("ptt.close")["error"]["code"] == "ptt.notOpen"
