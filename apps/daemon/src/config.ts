@@ -12,11 +12,16 @@ export { DEFAULT_PORT, LOOPBACK_HOST } from '@crowd-control/protocol';
 
 const ENGINES = ['claude-code', 'scripted'] as const;
 export type Engine = (typeof ENGINES)[number];
+const ASSISTANT_BRAINS = ['real', 'echo'] as const;
+export type AssistantBrainChoice = (typeof ASSISTANT_BRAINS)[number];
 
 export interface DaemonConfig {
   port: number;
   engine: Engine;
   assistant: AssistantMode;
+  assistantBrain: AssistantBrainChoice;
+  assistantHome: string | null;
+  helperBinary: string | null;
   systemAlerts: boolean;
   watchesSources: boolean;
   browseRoot: string;
@@ -46,10 +51,19 @@ export function configFromEnvironment(environment: NodeJS.ProcessEnv): DaemonCon
       `CROWD_CONTROL_ASSISTANT is not one of ${ASSISTANT_MODES.join(', ')}: ${assistant}`,
     );
   }
+  const assistantBrain = environment.CROWD_CONTROL_ASSISTANT_BRAIN ?? 'real';
+  if (!isAssistantBrain(assistantBrain)) {
+    throw new Error(
+      `CROWD_CONTROL_ASSISTANT_BRAIN is not one of ${ASSISTANT_BRAINS.join(', ')}: ${assistantBrain}`,
+    );
+  }
   return {
     port,
     engine,
     assistant,
+    assistantBrain,
+    assistantHome: optionalPath(environment.CROWD_CONTROL_ASSISTANT_HOME),
+    helperBinary: optionalPath(environment.CROWD_CONTROL_HELPER_BINARY),
     systemAlerts: environment.CROWD_CONTROL_SYSTEM_ALERTS !== 'off',
     watchesSources: environment.CROWD_CONTROL_SOURCE_WATCH !== 'off',
     browseRoot: resolve(environment.CROWD_CONTROL_BROWSE_ROOT ?? homedir()),
@@ -68,6 +82,14 @@ export function configFromEnvironment(environment: NodeJS.ProcessEnv): DaemonCon
       .map((origin) => origin.trim())
       .filter((origin) => origin.length > 0),
   };
+}
+
+function optionalPath(value: string | undefined): string | null {
+  return value === undefined || value === '' ? null : resolve(value);
+}
+
+function isAssistantBrain(value: string): value is AssistantBrainChoice {
+  return (ASSISTANT_BRAINS as readonly string[]).includes(value);
 }
 
 function isEngine(value: string): value is Engine {

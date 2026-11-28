@@ -189,6 +189,24 @@ describe('the real brain behind the runtime port', () => {
     ]);
   });
 
+  it('the result of each turn, with its tokens and cost, is reported to whoever asked', async () => {
+    const reported: unknown[] = [];
+    const { adapter, brains, settle } = harness({ turnEnded: (result) => reported.push(result) });
+    adapter.send(turn());
+    await settle();
+    const result = {
+      isError: false,
+      durationMs: 900,
+      inputTokens: 1200,
+      outputTokens: 80,
+      cacheReadTokens: 30_000,
+      cacheCreationTokens: 0,
+      costUsd: 0.012,
+    };
+    brains[0]!.options.handlers.onTurnEnd(result);
+    expect(reported).toEqual([result]);
+  });
+
   it('an item that already waited before the turn is not read out again', async () => {
     const { adapter, brains, events, items, settle } = harness();
     items.push(item('old', 'proposed'));

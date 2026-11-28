@@ -1,6 +1,7 @@
 import { DEFAULT_ASSISTANT_SETTINGS } from '@crowd-control/protocol';
 
 export type LiveWindow = 'widget' | 'window' | 'none';
+export type LiveBrain = 'echo' | 'real';
 
 export interface LiveOptions {
   name: string;
@@ -10,9 +11,10 @@ export interface LiveOptions {
   durationSeconds: number;
   microphone: boolean;
   window: LiveWindow;
-  say: string | null;
-  page: string | null;
-  modelsDirectory: string | null;
+  brain: LiveBrain;
+  projectsFolder: string | null;
+  projects: string[];
+  snapshots: boolean;
   helperBinary: string | null;
 }
 
@@ -31,9 +33,11 @@ export const LIVE_USAGE = `pnpm assistant:live [opções]
   --seconds <segundos>     quanto tempo a sessão dura (padrão: ${String(DEFAULT_DURATION_SECONDS)})
   --no-microphone          só fala e mostra a janela
   --window widget|window|none
-  --say "<texto>"          fala uma frase e sai
-  --page <url>             a página da janela (padrão: uma página local que desenha os níveis)
-  --models <pasta>         a pasta dos modelos de voz
+                           widget: a janela compacta; window: maximizada pelo comando do menu
+  --brain echo|real        echo (padrão): repete o que ouviu; real: o Claude Code da conta em uso
+  --projects <pasta>       a pasta dos projetos, só lida (padrão: a pasta pessoal)
+  --project <pasta>        um projeto que o assistente conhece; repita para mais de um
+  --snapshots              fotografa a janela, compacta e maximizada, enquanto uma frase toca
   --helper-binary <path>   desenvolvimento: sobe o ajudante como processo filho (ele herda a permissão do app que o abriu)`;
 
 function numberOf(flag: string, value: string, minimum: number, maximum: number): number {
@@ -55,9 +59,10 @@ export function parseLiveOptions(argv: readonly string[]): LiveOptions {
     durationSeconds: DEFAULT_DURATION_SECONDS,
     microphone: true,
     window: 'widget',
-    say: null,
-    page: null,
-    modelsDirectory: null,
+    brain: 'echo',
+    projectsFolder: null,
+    projects: [],
+    snapshots: false,
     helperBinary: null,
   };
   const rest = [...argv];
@@ -103,14 +108,22 @@ export function parseLiveOptions(argv: readonly string[]): LiveOptions {
         options.window = value;
         break;
       }
-      case '--say':
-        options.say = valueFor(flag);
+      case '--brain': {
+        const value = valueFor(flag);
+        if (value !== 'echo' && value !== 'real') {
+          throw new LiveOptionsError('--brain aceita echo ou real');
+        }
+        options.brain = value;
         break;
-      case '--page':
-        options.page = valueFor(flag);
+      }
+      case '--projects':
+        options.projectsFolder = valueFor(flag);
         break;
-      case '--models':
-        options.modelsDirectory = valueFor(flag);
+      case '--project':
+        options.projects.push(valueFor(flag));
+        break;
+      case '--snapshots':
+        options.snapshots = true;
         break;
       case '--helper-binary':
         options.helperBinary = valueFor(flag);
@@ -121,5 +134,8 @@ export function parseLiveOptions(argv: readonly string[]): LiveOptions {
   }
   if (options.wakePhrases.length === 0)
     options.wakePhrases = [...DEFAULT_ASSISTANT_SETTINGS.wakePhrases];
+  if (options.snapshots && options.window === 'none') {
+    throw new LiveOptionsError('--snapshots precisa de uma janela');
+  }
   return options;
 }

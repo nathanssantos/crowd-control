@@ -115,7 +115,10 @@ export const TAP_MS = 350;
 export const TAP_TIMEOUT_SECONDS = 8;
 
 export type TalkAction = 'press' | 'release' | 'tap';
-export const CONVERSATION_IDLE_MS = 1000 * 8; // 8 s
+export const NOISE_FLOOR_DBFS = -90;
+export const MICROPHONE_SILENT_REASON = 'the microphone delivers only silence';
+export const MICROPHONE_WENT_SILENT_REASON = 'the microphone went silent';
+export const SILENT_MICROPHONE_MS = 1000 * 5; // 5 s
 export const CAPTURE_RETRY_DELAYS_MS = [500, 1000, 2000, 4000, 8000];
 export const FIRST_AUDIO_MS = 3000;
 export const VOICE_CAPTURE_WAIT_MS = 1000 * 10; // 10 s
@@ -131,6 +134,9 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
   let retryAttempt = 0;
   let cancelRetry: (() => void) | null = null;
   let cancelFirstAudio: (() => void) | null = null;
+  let heardSilenceOnly = false;
+  let microphoneDelivering = true;
+  let silentSince: number | null = null;
   let cancelVoiceWait: (() => void) | null = null;
   const outputWatches = new Map<string, () => void>();
   const windowListeners = new Set<(event: WindowEvent) => void>();
@@ -143,7 +149,7 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
   let wakeEnabled = false;
   let capturing = false;
   let voiceCaptureConnected = false;
-  let voiceProcessing = false;
+  const voiceProcessing = true;
   let pushToTalk: 'none' | 'hold' | 'tap' = 'none';
   let pressedAt = 0;
   let speechOpen = false;
@@ -151,7 +157,6 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
   let playbackSampleRate = 16_000;
   let configured = '';
   let captureChain: Promise<void> = Promise.resolve();
-  let cancelIdle: (() => void) | null = null;
 
   const emit = (event: VoiceEvent) => {
     for (const listener of [...listeners]) listener(event);
@@ -180,6 +185,11 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
     microphoneState = state;
     microphoneReason = reason;
     for (const listener of [...healthListeners]) listener({ kind: 'microphone', state, reason });
+    const delivering = state !== 'failed';
+    if (delivering !== microphoneDelivering) {
+      microphoneDelivering = delivering;
+      emit({ kind: 'microphone_health', delivering });
+    }
   };
 
   const setOutput = (state: 'live' | 'failed', reason: string | null = null) => {
@@ -208,17 +218,25 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
     });
   };
 
+  const restartCapture = (reason: string) => {
+    setMicrophone('failed', reason);
+    captureChain = captureChain.then(async () => {
+      await callHelper('capture.stop');
+      capturing = false;
+      scheduleRetry();
+    });
+  };
+
   const awaitFirstAudio = () => {
     cancelFirstAudio?.();
+    heardSilenceOnly = false;
+    silentSince = null;
     cancelFirstAudio = clock.after(FIRST_AUDIO_MS, () => {
       cancelFirstAudio = null;
       if (!capturing || microphoneState === 'live') return;
-      setMicrophone('failed', 'the microphone started but no audio arrived');
-      captureChain = captureChain.then(async () => {
-        await callHelper('capture.stop');
-        capturing = false;
-        scheduleRetry();
-      });
+      restartCapture(
+        heardSilenceOnly ? MICROPHONE_SILENT_REASON : 'the microphone started but no audio arrived',
+      );
     });
   };
 
@@ -288,25 +306,9 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
     return callVoice('configure', body).then(() => undefined);
   };
 
-  const setVoiceProcessing = (enabled: boolean) => {
-    if (voiceProcessing === enabled) return;
-    voiceProcessing = enabled;
-    void callHelper('capture.setVoiceProcessing', { voiceProcessing: enabled });
-    void configureVoice();
-  };
-
-  const conversationIdleCheck = () => {
-    cancelIdle?.();
-    cancelIdle = clock.after(CONVERSATION_IDLE_MS, () => {
-      cancelIdle = null;
-      if (pending.size === 0 && !speechOpen && pushToTalk === 'none') setVoiceProcessing(false);
-    });
-  };
-
   const finishSpeech = (speechId: string, completed: boolean) => {
     if (!pending.delete(speechId)) return;
     emit({ kind: 'spoken', speechId, completed });
-    if (pending.size === 0) conversationIdleCheck();
   };
 
   const abandonSpeeches = () => {
@@ -317,7 +319,6 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
     pushToTalk = 'none';
     if (command !== null) void callVoice(command);
     void reconcileCapture();
-    conversationIdleCheck();
   };
 
   const openPushToTalk = (mode: 'hold' | 'tap') => {
@@ -377,7 +378,6 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
   const speechStarted = (audioAt: number, overlapsAssistant: boolean) => {
     if (speechOpen) return;
     speechOpen = true;
-    cancelIdle?.();
     emit({ kind: 'speech_started', at: isoFromEpochMs(audioAt), overlapsAssistant });
   };
 
@@ -404,7 +404,6 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
       case 'speech.ended':
         speechOpen = false;
         emit({ kind: 'speech_ended', at: isoFromEpochMs(event.data.audioEndAt) });
-        conversationIdleCheck();
         return;
       case 'ptt.closed':
         if (pushToTalk === 'tap') endPushToTalk(null);
@@ -496,12 +495,25 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
       }),
       helper.on('hotkey.pressed', pressed),
       helper.on('hotkey.released', released),
-      helper.on('capture.clock', () => {
+      helper.on('levels', (data) => {
         if (!capturing) return;
-        cancelFirstAudio?.();
-        cancelFirstAudio = null;
-        retryAttempt = 0;
-        setMicrophone('live');
+        if (data.inputDbfs > NOISE_FLOOR_DBFS) {
+          heardSilenceOnly = false;
+          silentSince = null;
+          if (microphoneState !== 'live') {
+            cancelFirstAudio?.();
+            cancelFirstAudio = null;
+            retryAttempt = 0;
+            setMicrophone('live');
+          }
+          return;
+        }
+        heardSilenceOnly = true;
+        if (microphoneState !== 'live') return;
+        silentSince ??= clock.now().getTime();
+        if (clock.now().getTime() - silentSince < SILENT_MICROPHONE_MS) return;
+        silentSince = null;
+        restartCapture(MICROPHONE_WENT_SILENT_REASON);
       }),
       helper.on('play.started', (data) => {
         outputWatches.get(data.speech)?.();
@@ -584,8 +596,6 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
         return;
       case 'speak':
         pending.add(command.speechId);
-        cancelIdle?.();
-        setVoiceProcessing(true);
         void voice
           .command('speak', { id: command.speechId, text: command.text, voice: command.voice })
           .catch((error: unknown) => {
@@ -662,7 +672,6 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
     }),
     dispose: () => {
       for (const unsubscribe of subscriptions.splice(0)) unsubscribe();
-      cancelIdle?.();
       listeners.clear();
       windowListeners.clear();
       healthListeners.clear();

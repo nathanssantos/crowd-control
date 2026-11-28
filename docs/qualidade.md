@@ -150,15 +150,19 @@ ASSISTANT_VOICE_MODELS=<pasta dos modelos> pnpm assistant:pipeline:test
 - Precisa do ambiente do processo de voz em `.local/voice-venv` (`voice/scripts/uv.sh sync`).
 - Leva cerca de 3 min nesta máquina, com as medições do caminho inteiro (`PIPELINE_MEASURE_RUNS`, 5 por padrão).
 
-**A sessão ao vivo.** `pnpm assistant:live` não é teste nem portão: é uma sessão assistida, com o app de verdade, os
-alto-falantes, o microfone, a janela e um cérebro que só repete o que entendeu (sem modelo). Ela não pede nada digitado,
-para no fim sozinha e grava um log em `.local/assistant-live/`. As opções estão em `pnpm assistant:live --help`; as
-partes puras dela (opções, log, permissão, cérebro de eco, menu) têm testes de unidade no portão.
+**A sessão ao vivo.** `pnpm assistant:live` não é teste nem portão: é uma sessão assistida com o produto de verdade,
+menos o modelo. Ela sobe o serviço no modo `native`, numa porta e numa pasta próprias (nunca a 4317, nunca
+`~/.crowd-control`), com o pipeline de voz, a cara do serviço na janela nativa e um cérebro que só repete o que
+entendeu. Com `--brain real`, o serviço usa o Claude Code da conta em uso, com a casa do assistente dentro da pasta da
+sessão. Ela não pede nada digitado, para no fim sozinha e grava um log em `.local/assistant-live/`. As opções estão em
+`pnpm assistant:live --help`; as partes puras dela (opções, log, ambiente do serviço, eventos do serviço, permissão,
+cérebro de eco) têm testes de unidade no portão.
 
 **Os dispositivos de verdade.** `pnpm helper:devices:test` liga o ajudante como processo filho e usa o microfone e os
 alto-falantes de verdade, com sons de teste baixos e curtos, sem gravar áudio. Ele não pede permissão: só roda se o
-processo já tiver o microfone liberado (herdado do app que abriu o terminal). Prova a captura começando durante uma fala
-e a fala começando durante a captura, com e sem o modo de voz, o modo de voz trocado durante as duas, a soltura do
+processo já tiver o microfone liberado (herdado do app que abriu o terminal). Cada prova mede o nível do que chegou e
+falha abaixo de -90 dBFS. Prova a captura começando durante uma fala e a fala começando durante a captura, com e sem o
+modo de voz, quanto a própria fala sobe no microfone, o modo de voz trocado durante as duas, a soltura do
 microfone conferida por um segundo processo, e 20 ciclos de ligar e desligar. Fica fora do portão e leva cerca de 1 min
 30 s. O modo de teste do ajudante não tem motor de áudio de verdade, e foi por isso que a falha da rodada 5 passou pelos
 outros testes.

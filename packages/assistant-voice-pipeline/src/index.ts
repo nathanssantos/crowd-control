@@ -1,5 +1,8 @@
 export {
-  CONVERSATION_IDLE_MS,
+  MICROPHONE_SILENT_REASON,
+  MICROPHONE_WENT_SILENT_REASON,
+  NOISE_FLOOR_DBFS,
+  SILENT_MICROPHONE_MS,
   createPipelineCore,
   DUCK_LEVEL,
   type HelperPort,
@@ -27,6 +30,7 @@ export {
   type VoicePipelineOptions,
   type VoicePipelineStart,
 } from './factory.ts';
+export { createEchoBrain, echoAnswer } from './live/echoBrain.ts';
 export { holderOf, isoFromEpochMs, utteranceFrom } from './mapping.ts';
 export { VoiceCommandError, VoiceProcessClient, type VoiceProcessLaunch } from './voiceProcess.ts';
 export {

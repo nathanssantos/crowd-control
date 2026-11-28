@@ -234,3 +234,16 @@ causa estão em `docs/assistente/medicoes-ajudante.md`, seção "Rodada 5". Deci
   assistida. Se abaixar, a saída é o abaixamento mínimo, já o padrão, ou voltar a trocar de motor só fora das falas.
 - **A fala troca de motor sem buraco**, e o microfone só conta como ligado quando entrega áudio. Uma falha volta como
   estado ao pipeline e em voz alta na sessão, nunca em silêncio.
+
+## Rodada 6: o canal 0 e o motor simples de volta
+
+A unidade desviada da rodada 5 parecia funcionar, mas o microfone entregava só zeros. As medidas estão em
+`docs/assistente/medicoes-ajudante.md`, seção "Rodada 6". Decidido:
+
+- **A captura converte só o canal 0** quando o motor entrega mais de 2 canais. A unidade de voz entrega 9 canais iguais,
+  e o conversor não sabe misturar 9 canais sem mapa.
+- **Sem o modo de voz, a captura volta ao motor simples de entrada.** Desviada, a unidade entrega o som 35 dB mais baixo.
+  Trocar o modo de voz volta a trocar de motor, com uma pausa de cerca de 0,6 s na fala. Por isso o pipeline deixa o
+  modo de voz sempre ligado com o microfone aberto.
+- **Ligado quer dizer som.** O ajudante recusa um início cujo primeiro trecho fica abaixo de -90 dBFS, e o pipeline só
+  chama o microfone de ligado com níveis acima disso. O teste dos dispositivos mede o nível, nunca bytes.

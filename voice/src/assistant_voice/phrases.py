@@ -59,10 +59,15 @@ class MatchTolerance:
     name_alone_at_start: bool = True
     word_glued_to_name: bool = True
     inserted_vowels_in_name: bool = True
+    name_spelled_letter_by_letter: bool = True
 
 
 STRICT = MatchTolerance(
-    word_spellings={}, name_alone_at_start=False, word_glued_to_name=False, inserted_vowels_in_name=False
+    word_spellings={},
+    name_alone_at_start=False,
+    word_glued_to_name=False,
+    inserted_vowels_in_name=False,
+    name_spelled_letter_by_letter=False,
 )
 
 
@@ -152,7 +157,16 @@ class WakePhraseMatcher:
             if len(spelling) == 1 and (prefix := spelling[0])
         )
 
+    def _spelled_name_span(self, heard: list[str], position: int) -> int | None:
+        letters = len(self._name_key)
+        spelled = heard[position : position + letters]
+        if len(spelled) == letters and all(len(word) == 1 for word in spelled) and "".join(spelled) == self._name_key:
+            return letters
+        return None
+
     def _name_span(self, heard: list[str], position: int) -> int | None:
+        if self._tolerance.name_spelled_letter_by_letter and (spelled := self._spelled_name_span(heard, position)):
+            return spelled
         for size in sorted({len(self._name_words), 1}, reverse=True):
             if position + size <= len(heard) and self._is_name("".join(heard[position : position + size])):
                 return size

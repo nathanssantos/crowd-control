@@ -104,6 +104,7 @@ def test_rename_changes_the_phrase_at_once(rig):
     client = voice_client(rig)
     assert client.request("configure", {"name": RENAMED})["result"]["settings"]["phrases"] == [
         f"ei {RENAMED}",
+        f"oi {RENAMED}",
         f"ô {RENAMED}",
     ]
     spoken = spoken_file(

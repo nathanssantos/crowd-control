@@ -58,8 +58,23 @@ final class CaptureSink {
         self.clock = clock
     }
 
-    func consume(_ buffer: AVAudioPCMBuffer, firstSampleUptimeNanoseconds: UInt64) {
-        guard buffer.frameLength > 0, buffer.format.sampleRate > 0 else { return }
+    static let channelsDownmixedByTheConverter: AVAudioChannelCount = 2
+
+    static func firstChannel(of buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+        guard buffer.format.channelCount > channelsDownmixedByTheConverter,
+              let source = buffer.floatChannelData,
+              let mono = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: buffer.format.sampleRate, channels: 1, interleaved: false),
+              let copy = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: buffer.frameLength),
+              let destination = copy.floatChannelData
+        else { return nil }
+        copy.frameLength = buffer.frameLength
+        destination[0].update(from: source[0], count: Int(buffer.frameLength))
+        return copy
+    }
+
+    func consume(_ incoming: AVAudioPCMBuffer, firstSampleUptimeNanoseconds: UInt64) {
+        guard incoming.frameLength > 0, incoming.format.sampleRate > 0 else { return }
+        let buffer = CaptureSink.firstChannel(of: incoming) ?? incoming
         if converterInputFormat != buffer.format {
             converter = AVAudioConverter(from: buffer.format, to: CaptureSink.streamFormat)
             converter?.downmix = true

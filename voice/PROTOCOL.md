@@ -61,7 +61,7 @@ every client receives every event; every command answers exactly once, on its ow
 | Field | Default | Meaning |
 |---|---|---|
 | `name` | `TARS` | The assistant's name. Changing it changes the phrases and every prompt at once |
-| `wakePhrases` | `["ei {nome}", "ô {nome}"]` | The phrases, each with `{nome}` |
+| `wakePhrases` | `["ei {nome}", "oi {nome}", "ô {nome}"]` | The phrases, each with `{nome}` |
 | `glossary` | `[]` | Extra words for every transcription, first in the prompt |
 | `skills` | `[]` | Skill names, as written (`workflow-loop`). Put the skills of the project in focus first |
 | `projects` | `[]` | Project names (`web-port`, `crowd-control`) |

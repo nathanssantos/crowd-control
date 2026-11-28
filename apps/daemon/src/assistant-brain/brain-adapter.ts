@@ -3,6 +3,7 @@ import {
   type AssistantBrainOptions,
   type AssistantMcpServer,
   type BeforeGate,
+  type BrainTurnResult,
   type FactsOf,
   type GatePort,
   type Persona,
@@ -38,6 +39,7 @@ export interface BrainAdapterOptions {
   attach?: (words: string) => Promise<string | null>;
   compacted?: () => void;
   mask?: (text: string) => string;
+  turnEnded?: (result: BrainTurnResult) => void;
 }
 
 export interface BrainAdapter extends Brain {
@@ -140,7 +142,10 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
           onInit: (init) => {
             if (init.sessionId !== options.storedSession()) options.sessionStarted(init.sessionId);
           },
-          onTurnEnd: finish,
+          onTurnEnd: (result) => {
+            options.turnEnded?.(result);
+            finish();
+          },
           onFailed: (reason) => {
             if (turn !== null) fail(turn.id, reason);
           },
