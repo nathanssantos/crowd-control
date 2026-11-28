@@ -259,3 +259,68 @@ def test_a_tap_that_heard_speech_does_not_time_out_while_the_person_talks():
 def test_an_unknown_push_to_talk_mode_is_refused():
     with pytest.raises(PushToTalkError):
         Rig().engine.open_push_to_talk("x", (), mode="latch")
+
+
+def test_a_lone_phrase_whatever_its_spelling_wakes_and_brings_no_request():
+    rig = Rig(small=["E aí, Vega."])
+    rig.feed(1.0)
+    rig.engine.process_pending()
+    assert rig.names() == ["wake"]
+    assert rig.data("wake")["utteranceId"] is None
+    assert rig.data("wake")["awaitingRequestUntil"] is not None
+    assert rig.preloads == 1
+
+
+def test_the_large_transcript_with_only_interjections_after_the_phrase_is_dropped():
+    rig = Rig(small=["Ei, Vega, e aí tudo."], large=["Ei, Vega, e aí?"])
+    rig.feed(1.0)
+    rig.engine.process_pending()
+    assert rig.names() == ["wake", "utterance.dropped"]
+    assert rig.data("utterance.dropped")["reason"] == "wakePhraseOnly"
+
+
+def test_the_phrase_alone_in_a_push_to_talk_is_a_wake_and_a_dropped_utterance():
+    rig = Rig(large=["E aí, Vega."])
+    rig.engine.open_push_to_talk("ptt-9", ())
+    rig.feed(1.0)
+    rig.engine.close_push_to_talk()
+    rig.engine.process_pending()
+    assert [name for name in rig.names() if name not in ("speech.started", "speech.ended")] == ["wake", "utterance.dropped"]
+    assert rig.data("wake")["source"] == "pushToTalk"
+    assert rig.data("utterance.dropped") == {
+        "id": "ptt-9",
+        "source": "pushToTalk",
+        "reason": "wakePhraseOnly",
+        "rawText": "E aí, Vega.",
+    }
+
+
+def test_a_push_to_talk_that_starts_with_the_phrase_has_it_stripped():
+    rig = Rig(large=["Ei, Vega, pausa o loop."])
+    rig.engine.open_push_to_talk("ptt-10", ())
+    rig.feed(1.0)
+    rig.engine.close_push_to_talk()
+    rig.engine.process_pending()
+    assert rig.data("utterance")["text"] == "pausa o loop."
+
+
+def test_an_interjection_alone_in_a_follow_up_is_silent_and_the_window_stays_open():
+    rig = Rig(small=["Ô, Vega."], large=["E aí?", "Abre o loop."])
+    rig.feed(0.5)
+    rig.engine.process_pending()
+    rig.feed(0.5)
+    rig.engine.process_pending()
+    rig.feed(1.0)
+    rig.engine.process_pending()
+    utterances = [data["text"] for name, data in rig.events if name == "utterance"]
+    assert utterances == ["Abre o loop."]
+    assert "utterance.dropped" not in rig.names()
+
+
+def test_a_real_short_sentence_in_a_follow_up_passes():
+    rig = Rig(small=["Ô, Vega."], large=["E aí, tudo certo?"])
+    rig.feed(0.5)
+    rig.engine.process_pending()
+    rig.feed(1.0)
+    rig.engine.process_pending()
+    assert rig.data("utterance")["text"] == "E aí, tudo certo?"
