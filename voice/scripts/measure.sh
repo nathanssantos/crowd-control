@@ -32,3 +32,5 @@ module assistant_voice.measurement.bench_wake listener --name "$name" --label wa
 module assistant_voice.measurement.bench_wake check --model large --name "$name" --glossary "$@"
 module assistant_voice.measurement.bench_wake check --model small --name "$name" --glossary "$@"
 measured combined assistant_voice.measurement.bench_combined
+module assistant_voice.measurement.bench_dictation
+module assistant_voice.measurement.bench_playback_rate
