@@ -29,6 +29,31 @@ afterEach(async () => {
 });
 
 describe('what the extension asks the service to change', () => {
+  it('dictates for a session, shows the window, opens the conversation and claims and finishes a command', async () => {
+    const fake = await startFakeService();
+    services.push(fake);
+    fake.answers['/api/assistant/open-in-claude-code'] = { terminalId: 't1', sessionId: 's1' };
+    const actions = serviceActions({ port: fake.port, token: TOKEN }, fetch);
+    await actions.dictate('s1', 'tap');
+    await actions.showAssistantWindow(true);
+    expect(await actions.openInClaudeCode()).toEqual({ terminalId: 't1', sessionId: 's1' });
+    expect(await actions.claimCommand('c 1', 'w1')).toBe(true);
+    fake.answers['/api/assistant/commands/c2/claim'] = { refused: true };
+    expect(await actions.claimCommand('c2', 'w1')).toBe(false);
+    await actions.finishCommand('c 1', { windowId: 'w1', ok: true, message: null });
+    expect(fake.posted).toEqual([
+      { path: '/api/assistant/dictate', body: { sessionId: 's1', action: 'tap' } },
+      { path: '/api/assistant/window', body: { visible: true } },
+      { path: '/api/assistant/open-in-claude-code', body: null },
+      { path: '/api/assistant/commands/c%201/claim', body: { windowId: 'w1' } },
+      { path: '/api/assistant/commands/c2/claim', body: { windowId: 'w1' } },
+      {
+        path: '/api/assistant/commands/c%201/result',
+        body: { windowId: 'w1', ok: true, message: null },
+      },
+    ]);
+  });
+
   it('talks to the assistant, mutes it, silences it, changes it and reads and restores its persona', async () => {
     const fake = await startFakeService();
     services.push(fake);

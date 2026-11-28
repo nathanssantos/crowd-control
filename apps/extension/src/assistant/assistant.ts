@@ -6,7 +6,7 @@ import {
   STARTING_ASSISTANT_STATUS,
 } from '@crowd-control/protocol';
 
-export type FaceTarget = 'view' | 'floating';
+export type FaceButtonAction = { kind: 'focus_view' } | { kind: 'toggle_window'; visible: boolean };
 export type TalkRefusal = 'muted' | 'unavailable' | 'offline';
 
 export interface AssistantBar {
@@ -23,6 +23,7 @@ const STATE_WORDS: Record<AssistantStatus['state'], string> = {
   speaking: 'falando',
   waiting: 'espera você',
   muted: 'no mudo',
+  handed_over: 'no Claude Code',
   unavailable: 'indisponível',
 };
 
@@ -33,6 +34,7 @@ const STATE_ICONS: Record<AssistantStatus['state'], string> = {
   speaking: '$(unmute)',
   waiting: '$(bell-dot)',
   muted: '$(mute)',
+  handed_over: '$(terminal)',
   unavailable: '$(circle-slash)',
 };
 
@@ -67,8 +69,10 @@ export function assistantBar(workspace: WorkspaceState | null): AssistantBar {
   };
 }
 
-export function faceTarget(viewVisible: boolean): FaceTarget {
-  return viewVisible ? 'view' : 'floating';
+export function faceButtonAction(window: AssistantStatus['window']): FaceButtonAction {
+  return window.available
+    ? { kind: 'toggle_window', visible: !window.visible }
+    : { kind: 'focus_view' };
 }
 
 export function talkRefusal(workspace: WorkspaceState | null): TalkRefusal | null {

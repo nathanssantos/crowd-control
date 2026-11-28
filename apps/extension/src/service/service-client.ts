@@ -85,6 +85,22 @@ export async function postToService(
   }
 }
 
+export async function postForStatus(
+  address: ServiceAddress,
+  path: string,
+  body: unknown,
+  fetcher: Fetcher,
+): Promise<number> {
+  const response = await fetcher(`${originOf(address.port)}${API_PREFIX}${path}`, {
+    method: 'POST',
+    headers: { ...serviceHeaders(address), 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  await response.body?.cancel();
+  return response.status;
+}
+
 export async function askService(
   address: ServiceAddress,
   path: string,

@@ -4,6 +4,9 @@ import {
   type AssistantView,
   type EventEnvelope,
   type PersonaView,
+  NO_WINDOW,
+  type ProposalItem,
+  ROOT_ASSISTANT_ID,
   STARTING_ASSISTANT_STATUS,
 } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
@@ -17,7 +20,16 @@ function envelope(id: number, event: Pick<EventEnvelope, 'type' | 'payload'>): E
 }
 
 function caption(id: string, text: string): AssistantCaption {
-  return { id, role: 'person', text, at: AT, voiced: 0, cut: false, outcome: 'done' };
+  return {
+    id,
+    assistantId: ROOT_ASSISTANT_ID,
+    role: 'person',
+    text,
+    at: AT,
+    voiced: 0,
+    cut: false,
+    outcome: 'done',
+  };
 }
 
 const persona: PersonaView = {
@@ -34,6 +46,7 @@ describe('the view of the assistant', () => {
       status: STARTING_ASSISTANT_STATUS,
       captions: [],
       persona: null,
+      items: [],
     });
   });
 
@@ -108,5 +121,111 @@ describe('the view of the assistant', () => {
     );
     expect(assistantViewOf(state).persona).toEqual(persona);
     expect(state.lastEventId).toBe(4);
+  });
+
+  it('a whole view is read as it is, so a screen that selects it sees the same object', () => {
+    const state = applyToWorkspace(
+      emptyWorkspace(),
+      envelope(1, { type: 'assistant.persona_loaded', payload: { persona } }),
+    );
+    expect(assistantViewOf(state)).toBe(assistantViewOf(state));
+  });
+
+  it('a view kept by an older service gets the new parts with their starting values', () => {
+    const { items: _items, ...older } = emptyAssistantView();
+    const { window: _window, ...olderStatus } = STARTING_ASSISTANT_STATUS;
+    const view = assistantViewOf({ assistant: { ...older, status: olderStatus as never } });
+    expect(view.items).toEqual([]);
+    expect(view.status.window).toEqual(NO_WINDOW);
+  });
+});
+
+describe('the items that wait for authorization', () => {
+  const item: ProposalItem = {
+    id: 'i1',
+    assistantId: ROOT_ASSISTANT_ID,
+    toolName: 'mcp__assistant__merge',
+    gateClass: 'authorize',
+    payload: {},
+    payloadDigest: 'd',
+    summary: 'Mesclar a revisão #480',
+    state: 'proposed',
+    proposedAt: AT,
+    shownAt: null,
+    readOutEndedAt: null,
+    expiresAt: AT,
+    ceilingAt: AT,
+    replaces: null,
+    setting: null,
+    undo: false,
+  };
+  const proposed = (id: number, which = item) =>
+    envelope(id, { type: 'assistant.gate.proposed', payload: { item: which } });
+
+  it('a proposed item waits, and proposing it again replaces it', () => {
+    let view = applyToAssistant(emptyAssistantView(), proposed(1));
+    view = applyToAssistant(view, proposed(2, { ...item, summary: 'Outro' }));
+    expect(view.items.map((each) => each.summary)).toEqual(['Outro']);
+  });
+
+  it('shown and read out are marked on the item', () => {
+    let view = applyToAssistant(emptyAssistantView(), proposed(1));
+    view = applyToAssistant(
+      view,
+      envelope(2, { type: 'assistant.gate.shown', payload: { itemIds: ['i1'], shownAt: AT } }),
+    );
+    expect(view.items[0]).toMatchObject({ state: 'shown', shownAt: AT });
+    view = applyToAssistant(
+      view,
+      envelope(3, { type: 'assistant.gate.read_out', payload: { itemIds: ['x'], endedAt: AT } }),
+    );
+    expect(view.items[0]?.state).toBe('shown');
+    view = applyToAssistant(
+      view,
+      envelope(4, { type: 'assistant.gate.read_out', payload: { itemIds: ['i1'], endedAt: AT } }),
+    );
+    expect(view.items[0]).toMatchObject({ state: 'read_out', readOutEndedAt: AT });
+  });
+
+  it.each([
+    [
+      'decided',
+      {
+        type: 'assistant.gate.decided',
+        payload: {
+          itemId: 'i1',
+          decision: 'approved',
+          utteranceId: 'u',
+          source: 'click',
+          replacementItemId: null,
+        },
+      },
+    ],
+    ['expired', { type: 'assistant.gate.expired', payload: { itemId: 'i1' } }],
+    [
+      'executed',
+      {
+        type: 'assistant.gate.executed',
+        payload: {
+          itemId: 'i1',
+          toolName: 't',
+          gateClass: 'authorize',
+          payloadDigest: 'd',
+          summary: 's',
+          setting: null,
+        },
+      },
+    ],
+  ] as const)('a %s item stops waiting', (_name, event) => {
+    const view = applyToAssistant(
+      applyToAssistant(emptyAssistantView(), proposed(1)),
+      envelope(2, event),
+    );
+    expect(view.items).toEqual([]);
+  });
+
+  it('the workspace carries the items through its events', () => {
+    const state = applyToWorkspace(emptyWorkspace(), proposed(5));
+    expect(assistantViewOf(state).items).toHaveLength(1);
   });
 });

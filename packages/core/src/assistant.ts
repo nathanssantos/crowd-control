@@ -3,15 +3,35 @@ import {
   type AssistantCaption,
   type AssistantView,
   type EventEnvelope,
+  type ProposalItem,
   STARTING_ASSISTANT_STATUS,
 } from '@crowd-control/protocol';
 
 export function emptyAssistantView(): AssistantView {
-  return { status: STARTING_ASSISTANT_STATUS, captions: [], persona: null };
+  return { status: STARTING_ASSISTANT_STATUS, captions: [], persona: null, items: [] };
 }
 
-export function assistantViewOf(state: { assistant?: AssistantView }): AssistantView {
-  return state.assistant ?? emptyAssistantView();
+function isWhole(view: Partial<AssistantView> | undefined): view is AssistantView {
+  return view?.items !== undefined && view.status?.window !== undefined;
+}
+
+export function assistantViewOf(state: { assistant?: Partial<AssistantView> }): AssistantView {
+  if (isWhole(state.assistant)) return state.assistant;
+  const empty = emptyAssistantView();
+  const view = { ...empty, ...state.assistant };
+  return { ...view, status: { ...empty.status, ...view.status } };
+}
+
+function withoutItem(items: ProposalItem[], itemId: string | null): ProposalItem[] {
+  return items.filter((item) => item.id !== itemId);
+}
+
+function marked(
+  items: ProposalItem[],
+  itemIds: string[],
+  change: Pick<ProposalItem, 'state'> & Partial<ProposalItem>,
+): ProposalItem[] {
+  return items.map((item) => (itemIds.includes(item.id) ? { ...item, ...change } : item));
 }
 
 export function applyToAssistant(view: AssistantView, event: EventEnvelope): AssistantView {
@@ -22,6 +42,31 @@ export function applyToAssistant(view: AssistantView, event: EventEnvelope): Ass
       return { ...view, captions: withCaption(view.captions, event.payload.caption) };
     case 'assistant.persona_loaded':
       return { ...view, persona: event.payload.persona };
+    case 'assistant.gate.proposed':
+      return {
+        ...view,
+        items: [...withoutItem(view.items, event.payload.item.id), event.payload.item],
+      };
+    case 'assistant.gate.shown':
+      return {
+        ...view,
+        items: marked(view.items, event.payload.itemIds, {
+          state: 'shown',
+          shownAt: event.payload.shownAt,
+        }),
+      };
+    case 'assistant.gate.read_out':
+      return {
+        ...view,
+        items: marked(view.items, event.payload.itemIds, {
+          state: 'read_out',
+          readOutEndedAt: event.payload.endedAt,
+        }),
+      };
+    case 'assistant.gate.decided':
+    case 'assistant.gate.expired':
+    case 'assistant.gate.executed':
+      return { ...view, items: withoutItem(view.items, event.payload.itemId) };
     default:
       return view;
   }

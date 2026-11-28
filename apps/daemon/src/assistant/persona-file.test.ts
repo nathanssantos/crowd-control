@@ -16,7 +16,7 @@ function bench(settings: Partial<AssistantSettings> = {}) {
   const loaded: PersonaView[] = [];
   let tick = 0;
   const file = createPersonaFile({
-    dataDirectory,
+    home: () => dataDirectory,
     settings: () => ({ ...DEFAULT_ASSISTANT_SETTINGS, name: 'Case', ...settings }),
     now: () => new Date(Date.UTC(2026, 10, 28, 12, 0, tick++)),
     onLoaded: (view) => loaded.push(view),
@@ -29,14 +29,14 @@ function bench(settings: Partial<AssistantSettings> = {}) {
 }
 
 describe('the persona file in the data folder', () => {
-  it('is created from the default persona on first use, and the prompt carries the name', () => {
+  it('is created in the home of the assistant from the default persona, and the prompt carries the name', () => {
     const { file, dataDirectory } = bench();
     expect(file.current()).toEqual({
       honesty: 90,
       humor: 75,
       prompt: 'Você é Case, com humor 75.',
     });
-    expect(file.path()).toBe(join(dataDirectory, 'assistant', 'persona.md'));
+    expect(file.path()).toBe(join(dataDirectory, 'persona.md'));
     expect(readFileSync(file.path(), 'utf8')).toBe(DEFAULT);
   });
 
@@ -80,7 +80,7 @@ describe('the persona file in the data folder', () => {
     expect(file.view().problem).toEqual({ line: 0, problem: 'unreadable', setting: null });
   });
 
-  it('another persona is another file: a relative path is inside the data folder', () => {
+  it('another persona is another file: a relative path is inside the home of the assistant', () => {
     const { file, dataDirectory } = bench({ personaPath: 'outra.md' });
     file.current();
     expect(file.path()).toBe(join(dataDirectory, 'outra.md'));
@@ -111,7 +111,7 @@ describe('the persona file in the data folder', () => {
   it('a default persona that does not read stops the service at once', () => {
     expect(() =>
       createPersonaFile({
-        dataDirectory: tmpdir(),
+        home: () => tmpdir(),
         settings: () => DEFAULT_ASSISTANT_SETTINGS,
         now: () => new Date(),
         onLoaded: () => undefined,
@@ -123,7 +123,7 @@ describe('the persona file in the data folder', () => {
   it('the default persona of the package is the one used when none is given', () => {
     const dataDirectory = mkdtempSync(join(tmpdir(), 'persona-'));
     const file = createPersonaFile({
-      dataDirectory,
+      home: () => dataDirectory,
       settings: () => ({ ...DEFAULT_ASSISTANT_SETTINGS, name: 'Case' }),
       now: () => new Date(),
       onLoaded: () => undefined,

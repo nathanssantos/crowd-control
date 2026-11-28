@@ -2,13 +2,14 @@ import { emptyWorkspace, type WorkspaceState } from '@crowd-control/core';
 import {
   type AssistantStatus,
   DEFAULT_ASSISTANT_SETTINGS,
+  NO_WINDOW,
   STARTING_ASSISTANT_STATUS,
 } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import {
   assistantBar,
   assistantNameOf,
-  faceTarget,
+  faceButtonAction,
   muteNotice,
   restoredPersonaNotice,
   talkRefusal,
@@ -27,6 +28,7 @@ function workspaceWith(status: Partial<AssistantStatus>, name = NAME): Workspace
       status: { ...STARTING_ASSISTANT_STATUS, state: 'idle', reason: null, ...status },
       captions: [],
       persona: null,
+      items: [],
     },
   };
 }
@@ -71,9 +73,24 @@ describe('the assistant in the editor', () => {
     });
   });
 
-  it('the face opens in the view when it is visible, and in a floating window when not', () => {
-    expect(faceTarget(true)).toBe('view');
-    expect(faceTarget(false)).toBe('floating');
+  it('the button shows or hides the native window when the helper has one, and focuses the view when not', () => {
+    expect(faceButtonAction({ ...NO_WINDOW, available: false, visible: false })).toEqual({
+      kind: 'focus_view',
+    });
+    expect(faceButtonAction({ ...NO_WINDOW, available: true, visible: false })).toEqual({
+      kind: 'toggle_window',
+      visible: true,
+    });
+    expect(faceButtonAction({ ...NO_WINDOW, available: true, visible: true })).toEqual({
+      kind: 'toggle_window',
+      visible: false,
+    });
+  });
+
+  it('handed over to Claude Code shows on the button', () => {
+    expect(assistantBar(workspaceWith({ state: 'handed_over', handedOverTo: 't' })).text).toBe(
+      '$(terminal) Case',
+    );
   });
 
   it('talking is refused when muted, unavailable or without the service, and the notice uses the name', () => {

@@ -216,7 +216,7 @@ export class Rig {
         resolve(data.startedAtUptimeNs ?? 0);
       });
     });
-    pipeline.send({ kind: 'open_microphone' });
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
     return started;
   }
 

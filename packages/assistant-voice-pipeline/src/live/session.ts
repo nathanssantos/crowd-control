@@ -348,7 +348,8 @@ export async function runLiveSession(
       },
       onCaption: () => undefined,
       onLevels: () => undefined,
-      requestSpeech: () => undefined,
+      changeSettings: () => undefined,
+      onDictation: () => undefined,
     });
     const watch = watchHealth(pipeline, log, print);
     subscriptions.push(watch.leave);

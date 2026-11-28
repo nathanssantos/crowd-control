@@ -16,6 +16,7 @@ import {
   type AssistantState,
   type JudgeVerdict,
   OPEN_IN_CLAUDE_CODE_ROUTE,
+  assistantSettingsOf,
   STARTING_ASSISTANT_STATUS,
   TAKE_BACK_ROUTE,
   type TerminalPurpose,
@@ -133,6 +134,7 @@ function setup(verdict: JudgeVerdict['verdict'] = 'approve') {
   registerAssistantBrainRoutes(server, services.routes);
   return {
     bench,
+    manager,
     services,
     sessions,
     terminals,
@@ -171,6 +173,15 @@ describe('the assistant brain, wired in the service', () => {
       },
     });
     expect(sessions[0]!.options.mcpServers).not.toHaveProperty('figma');
+  });
+
+  it('with a list of allowed connectors, only those reach the session', async () => {
+    const { services, sessions, settle, manager } = setup();
+    manager.updateSettings({ assistant: { allowedConnectors: [] } });
+    await services.start();
+    services.brain.send(TURN);
+    await settle();
+    expect(sessions[0]!.options.mcpServers).not.toHaveProperty('claude.ai Gmail');
   });
 
   it('a held call becomes an event, is read out at the end of the turn, and a spoken yes runs it once', async () => {
@@ -441,7 +452,7 @@ describe('memory, cards, files and secrets, wired in the service', () => {
     expect(recorded).toContain('confira ••••••');
   });
 
-  it('letting a project read its secret files is kept in the events and read back on restart', async () => {
+  it('letting a project read its secret files is kept in the settings and read back on restart', async () => {
     const { services, bench, projects, run } = await withProject();
     expect(
       (await run('setting_change', { key: 'secretFiles', value: { shop: 'read' } })).isError,
@@ -473,6 +484,38 @@ describe('memory, cards, files and secrets, wired in the service', () => {
       toolServer: () => ({ type: 'http', url: 'http://x' }),
     });
     expect((await again.routes.tools.run('read_file', { path: 'shop/.env' })).isError).toBe(false);
+  });
+
+  it('a reading allowed before the setting existed moves into the settings once', () => {
+    const bench = createTestBench();
+    bench.store.append({
+      type: 'assistant.secret_files_changed',
+      payload: { secretFiles: { shop: 'read' } },
+    });
+    const manager = bench.newManager();
+    createAssistantBrainServices({
+      config: {
+        dataDirectory: mkdtempSync(join(tmpdir(), 'crowd-control-data-')),
+        port: 4999,
+        browseRoot: mkdtempSync(join(tmpdir(), 'crowd-control-projects-')),
+        claudeConfigDirectory: '/no/claude',
+      },
+      manager,
+      store: bench.store,
+      loops: {
+        list: () => Promise.reject(new Error('unused')),
+        read: () => Promise.reject(new Error('unused')),
+        pause: () => Promise.reject(new Error('unused')),
+        resume: () => Promise.reject(new Error('unused')),
+        setMode: () => Promise.reject(new Error('unused')),
+      },
+      openTerminal: () => Promise.reject(new Error('unused')),
+      host: () => ({ setMuted: () => STARTING_ASSISTANT_STATUS, stopSpeaking: () => undefined }),
+      now: () => new Date(),
+      newId: () => 'x',
+      toolServer: () => ({ type: 'http', url: 'http://x' }),
+    });
+    expect(assistantSettingsOf(manager.snapshot().settings).secretFiles).toEqual({ shop: 'read' });
   });
 });
 

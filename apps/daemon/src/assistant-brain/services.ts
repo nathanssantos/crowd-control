@@ -135,7 +135,7 @@ export function createAssistantBrainServices(
   const settings = () => assistantSettingsOf(manager.snapshot().settings);
   const home = () =>
     assistantHomeOf({
-      chosenHome: null,
+      chosenHome: settings().home,
       projectsFolder: projectsFolder(),
     });
   const configDirectory = () => accountInUse(manager.snapshot(), now())?.configDirectory ?? null;
@@ -145,7 +145,13 @@ export function createAssistantBrainServices(
   };
   const recorded = store.readStream(ASSISTANT_STREAM, 0);
   let sessionId = lastSessionIn(recorded);
-  let secretFiles = lastSecretFilesIn(recorded);
+  const secretFilesRecorded = lastSecretFilesIn(recorded);
+  if (
+    Object.keys(settings().secretFiles).length === 0 &&
+    Object.keys(secretFilesRecorded).length > 0
+  ) {
+    manager.updateSettings({ assistant: { secretFiles: secretFilesRecorded } });
+  }
   const projectsFolder = () => manager.snapshot().settings.projectsFolder ?? config.browseRoot;
 
   const modelCheck = () => ({
@@ -161,20 +167,14 @@ export function createAssistantBrainServices(
       createModelRelayCheck(modelCheck()).isFaithfulRelay(utterance, requestText),
   };
 
-  const gateSettings: Partial<Record<AssistantSettingKey, () => unknown>> = {
-    name: () => settings().name,
-    wakeByVoice: () => settings().wakeByVoice,
-    wakePhrases: () => settings().wakePhrases,
-    model: () => settings().model,
-    voice: () => settings().voice,
-    persona: () => settings().personaPath,
-    teamsSending: () => false,
-    secretFiles: () => secretFiles,
+  const gateSettings = (key: AssistantSettingKey): unknown => {
+    const stored: Record<string, unknown> = settings();
+    return stored[key];
   };
   const gate = createAssistantGate({
     judge,
     relay,
-    settings: { read: (key) => gateSettings[key]?.() },
+    settings: { read: gateSettings },
     record,
     now,
     newId,
@@ -202,7 +202,7 @@ export function createAssistantBrainServices(
   const files = createProjectFiles({
     projectsFolder,
     dataDirectory: config.dataDirectory,
-    secretMode: (project) => secretFiles[project] ?? 'names',
+    secretMode: (project) => settings().secretFiles[project] ?? 'names',
     mask,
   });
   const memory = createMemory({
@@ -328,10 +328,6 @@ export function createAssistantBrainServices(
     files,
     saidAt: (utteranceId) =>
       flowForTools?.utteranceById(utteranceId)?.capturedAt ?? now().toISOString(),
-    setSecretFiles: (next) => {
-      secretFiles = next;
-      record({ type: 'assistant.secret_files_changed', payload: { secretFiles: next } });
-    },
     openSession: (input) => launchSession(input),
     readRuleSource,
   });
@@ -347,7 +343,7 @@ export function createAssistantBrainServices(
     const connected = servers
       .filter((server) => server.scope === CLAUDE_AI_SCOPE)
       .map((server) => server.name);
-    return allowedConnectors(servers, new Set(connected));
+    return allowedConnectors(servers, new Set(settings().allowedConnectors ?? connected));
   };
 
   let flow: AuthorizationFlow | null = null;

@@ -9,6 +9,7 @@ import {
   type JudgeVerdict,
   type ProposalItem,
   type RelayAnswer,
+  ROOT_ASSISTANT_ID,
   type SettingChange,
   type UserUtterance,
   userUtteranceSchema,
@@ -28,7 +29,12 @@ import {
 } from './declarations.ts';
 import { callDigest, deepFreeze } from './digest.ts';
 import { narrows } from './narrowing.ts';
-import { hearsLess, isSettingKey, isValidSettingValue, settingSummary } from './settings.ts';
+import {
+  changesWithoutAuthorization,
+  isSettingKey,
+  isValidSettingValue,
+  settingSummary,
+} from './settings.ts';
 
 export interface ToolCall {
   toolName: string;
@@ -212,6 +218,7 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
     const ceilingAt = new Date(proposedAt.getTime() + ITEM_CEILING_MS).toISOString();
     const item = deepFreeze<ProposalItem>({
       id: newId(),
+      assistantId: ROOT_ASSISTANT_ID,
       toolName: held.toolName,
       gateClass: held.gateClass,
       payload: structuredClone(held.payload) as ProposalItem['payload'],
@@ -298,7 +305,7 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
       return refusedCall(SETTING_CHANGE_TOOL, 'invalid_input');
     }
     const setting = settingChange(key, payload.value);
-    if (hearsLess(key, setting.before, setting.after)) {
+    if (changesWithoutAuthorization(key, setting.before, setting.after)) {
       return runFree(
         SETTING_CHANGE_TOOL,
         payload,

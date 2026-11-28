@@ -38,11 +38,16 @@ ajuste pela mesma rota. A tela de ajustes tem a seção "Assistente".
 | `wakeByVoice` | Desligado na T1. Liga depois que a chamada passar na medição | Liga e desliga a chamada por voz. Desligada, o microfone fica solto e você fala com ele pelo botão ou pelo atalho (seção 11) |
 | `wakePhrases` | `ei {nome}` e `ô {nome}` | As formas de chamar. É uma lista: você põe, tira e troca frases (seção 4.1). A tela avisa, sem impedir, quando uma frase com o nome fica com uma palavra só ou menos de duas sílabas |
 | `stopPhrases` | `para`, `chega`, `quieto`, `silêncio` | O que faz ele calar enquanto fala (seção 10). A chamada também faz calar |
-| `personaPath` | Vazio: o arquivo padrão, `<pasta de dados>/assistant/persona.md` | O arquivo da personalidade. Caminho relativo fica dentro da pasta de dados; `~/` vale |
+| `home` | Vazio: `<pasta dos projetos>/assistant` | A casa do assistente: a personalidade, a memória e os cartões moram lá |
+| `personaPath` | Vazio: o `persona.md` da casa | O arquivo da personalidade. Caminho relativo fica dentro da casa; `~/` vale |
 | `model` | Sonnet | O modelo do cérebro |
 | `voice` | `pm_alex`, do Kokoro | A fala |
-| `speech` | `voice` | `silent` é o modo silencioso: ele responde só na tela |
+| `voiceOn` | Ligada | Desligada, ele não manda nada para sintetizar e responde só na legenda. Mudar não pede autorização |
+| `speechVolume` | 80% | O volume da voz, de 0 a 100%. Em 0 é o mesmo que a voz desligada. Mudar não pede autorização |
 | `listeningHours` | Desligado; das 08:00 às 19:00, de segunda a sexta | Fora do horário, a chamada por voz não acorda. O botão continua valendo |
+| `teamsSending` | Desligado | Ligado, ele pode enviar mensagens no Teams. Cada envio ainda pede autorização |
+| `allowedConnectors` | Vazio: todos os conectados | Os conectores do claude.ai que ele pode usar |
+| `secretFiles` | Vazio: só os nomes | Por projeto (o nome da pasta), `names` ou `read`. Liberar a leitura pede autorização; fechar não |
 
 - **Nomes no código:** `assistant` em tudo. O pacote é `packages/assistant-runtime`, as ferramentas são
   `assistant.*`, os eventos são `assistant.*`. Nenhum identificador, arquivo ou pasta se chama TARS.

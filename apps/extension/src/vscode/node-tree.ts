@@ -12,12 +12,16 @@ export class NodeTree implements vscode.TreeDataProvider<ViewNode>, vscode.Dispo
   readonly onDidChangeTreeData = this.changed.event;
   private readonly view: vscode.TreeView<ViewNode>;
   private recordingSessionId: string | null = null;
+  private shown = '';
 
   constructor(viewId: string) {
     this.view = vscode.window.createTreeView(viewId, { treeDataProvider: this });
   }
 
   show(content: TreeContent): void {
+    const signature = JSON.stringify(content);
+    if (signature === this.shown) return;
+    this.shown = signature;
     this.nodes = content.nodes;
     this.view.message = content.message;
     this.changed.fire(undefined);

@@ -1,10 +1,14 @@
 import {
   type AssistantCaption,
   type AssistantSettings,
-  type AssistantSpeech,
+  type AssistantSettingsPatch,
   type AssistantStatus,
+  NO_WINDOW,
+  ROOT_ASSISTANT_ID,
+  speaksAloud,
   type TalkAction,
   type UnavailableReason,
+  type VoiceProblem,
   wakePhrasesOf,
 } from '@crowd-control/protocol';
 import { withinListeningHours } from './hours.ts';
@@ -25,8 +29,26 @@ export const LISTEN_TIMEOUT_MS = 1000 * 8; // 8 s
 export const TRANSCRIPTION_GRACE_MS = 1000 * 5; // 5 s
 export const NOISE_GRACE_MS = 800;
 export const HOURS_CHECK_MS = 1000 * 60; // 1 min
+export const VOLUME_STEP = 0.2;
+const VOLUME_STEPS = 100;
 
-export type TalkOutcome = 'accepted' | 'muted' | 'unavailable';
+export type TalkOutcome = 'accepted' | 'muted' | 'unavailable' | 'handed_over';
+
+export interface DictationTarget {
+  sessionId: string;
+  glossary: string[];
+}
+
+export interface DictationHeard {
+  sessionId: string;
+  utteranceId: string;
+  text: string;
+}
+
+interface Dictation extends DictationTarget {
+  mode: 'hold' | 'tap';
+  pressedAt: number;
+}
 
 type Phase = 'idle' | 'listening' | 'thinking' | 'speaking' | 'waiting';
 type Talk = AssistantStatus['talk'];
@@ -45,6 +67,7 @@ interface Turn {
 }
 
 export interface AssistantRuntimeOptions {
+  assistantId?: string;
   voice: VoicePipeline | null;
   brain: Brain | null;
   settings: () => AssistantSettings;
@@ -54,14 +77,19 @@ export interface AssistantRuntimeOptions {
   onStatus: (status: AssistantStatus) => void;
   onCaption: (caption: AssistantCaption) => void;
   onLevels: (levels: { input: number; output: number }) => void;
-  requestSpeech: (speech: AssistantSpeech) => void;
+  changeSettings: (patch: AssistantSettingsPatch) => void;
+  onDictation: (heard: DictationHeard) => void;
   takeUtterance?: (utterance: MicrophoneUtterance) => boolean;
 }
 
 export interface AssistantRuntime {
   start: () => void;
   talk: (action: TalkAction) => TalkOutcome;
+  dictate: (action: TalkAction, target: DictationTarget) => TalkOutcome;
   setMuted: (muted: boolean) => void;
+  setHandedOver: (terminalId: string | null) => void;
+  setWindow: (window: AssistantStatus['window']) => void;
+  setVoiceProblem: (problem: VoiceProblem | null) => void;
   stopSpeaking: () => void;
   settingsChanged: () => void;
   status: () => AssistantStatus;
@@ -78,7 +106,10 @@ function unavailableReasonOf(
 
 export function createAssistantRuntime(options: AssistantRuntimeOptions): AssistantRuntime {
   const { voice, brain, clock, settings } = options;
-  const reason = unavailableReasonOf(voice, brain);
+  const assistantId = options.assistantId ?? ROOT_ASSISTANT_ID;
+  let reason = unavailableReasonOf(voice, brain);
+  let hostProblem: VoiceProblem | null = null;
+  let microphoneSilent = false;
   let phase: Phase = 'idle';
   let muted = false;
   let takenBy: string | null = null;
@@ -90,6 +121,12 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
   let turn: Turn | null = null;
   let publishedStatus = '';
   let wakeSent = '';
+  let microphoneSent = '';
+  let volumeSent: number | null = null;
+  let dictation: Dictation | null = null;
+  let awaitingDictation: string | null = null;
+  let handedOverTo: string | null = null;
+  let windowState: AssistantStatus['window'] = NO_WINDOW;
   const timers = new Map<string, () => void>();
   const subscriptions: (() => void)[] = [];
 
@@ -130,14 +167,34 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     const inConversation =
       (phase === 'thinking' || phase === 'speaking' || phase === 'waiting') && takenBy === null;
     const wanted =
-      reason === null && !muted && (talk !== 'none' || inConversation || wakeAllowed());
-    if (wanted === microphoneOpen) return;
+      reason === null &&
+      !muted &&
+      (talk !== 'none' || dictation !== null || inConversation || wakeAllowed());
+    const glossary = dictation?.glossary ?? [];
+    const signature = JSON.stringify(wanted ? glossary : null);
     microphoneOpen = wanted;
-    send({ kind: wanted ? 'open_microphone' : 'close_microphone' });
+    if (signature === microphoneSent) return;
+    microphoneSent = signature;
+    send(wanted ? { kind: 'open_microphone', glossary } : { kind: 'close_microphone' });
+  };
+
+  const syncVolume = () => {
+    const { speechVolume } = settings();
+    if (speechVolume === volumeSent) return;
+    volumeSent = speechVolume;
+    send({ kind: 'volume', volume: speechVolume });
   };
 
   const status = (): AssistantStatus => ({
-    state: reason === null ? (muted ? 'muted' : phase) : 'unavailable',
+    assistantId,
+    state:
+      reason !== null
+        ? 'unavailable'
+        : muted
+          ? 'muted'
+          : handedOverTo !== null
+            ? 'handed_over'
+            : phase,
     reason,
     muted,
     microphoneOpen,
@@ -145,11 +202,15 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     outsideListeningHours: outsideHours,
     ducked,
     talk,
+    dictatingFor: dictation?.sessionId ?? null,
+    handedOverTo,
+    window: windowState,
   });
 
   function publish(): void {
     syncWake();
     syncMicrophone();
+    syncVolume();
     const current = status();
     const signature = JSON.stringify(current);
     if (signature === publishedStatus) return;
@@ -181,6 +242,21 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     if (turn.done) turn = null;
   };
 
+  function changeReason(): boolean {
+    const next =
+      unavailableReasonOf(voice, brain) ??
+      hostProblem ??
+      (microphoneSilent ? 'microphone_silent' : null);
+    if (next === reason) return false;
+    if (next !== null) {
+      leaveConversation();
+      dictation = null;
+      awaitingDictation = null;
+    }
+    reason = next;
+    return true;
+  }
+
   const leaveConversation = () => {
     silenceTurn();
     phase = 'idle';
@@ -210,13 +286,12 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     if (foreground) phase = waits ? 'waiting' : 'idle';
   };
 
-  const startTurn = (text: string) => {
-    const id = options.newId();
-    const current = settings();
+  const openTurn = (id: string) => {
     turn = {
       id,
       caption: {
         id,
+        assistantId,
         role: 'assistant',
         text: '',
         at: clock.now().toISOString(),
@@ -229,6 +304,12 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
       waitsForYou: false,
     };
     phase = 'thinking';
+  };
+
+  const startTurn = (text: string) => {
+    const id = options.newId();
+    const current = settings();
+    openTurn(id);
     brain?.send({
       turnId: id,
       text,
@@ -238,7 +319,19 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     });
   };
 
-  const voiceOn = () => settings().speech === 'voice' && !muted;
+  const voiceOn = () => speaksAloud(settings()) && !muted;
+
+  const changeVolume = (step: number) => {
+    const current = settings();
+    const speechVolume =
+      Math.round(Math.min(1, Math.max(0, current.speechVolume + step)) * VOLUME_STEPS) /
+      VOLUME_STEPS;
+    options.changeSettings(
+      speechVolume > 0
+        ? { speechVolume, voiceOn: true }
+        : { speechVolume, voiceOn: current.voiceOn },
+    );
+  };
 
   const listenUntilQuiet = () => {
     arm('listen', LISTEN_TIMEOUT_MS, () => {
@@ -274,7 +367,20 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     });
   };
 
+  const deliverDictation = (text: string, id: string): boolean => {
+    const sessionId = dictation?.sessionId ?? awaitingDictation;
+    if (sessionId === null) return false;
+    if (text.trim() !== '') {
+      dictation = null;
+      awaitingDictation = null;
+      cancelTimer('dictation');
+      options.onDictation({ sessionId, utteranceId: id, text });
+    }
+    return true;
+  };
+
   const onUtterance = (text: string, id: string, at: string) => {
+    if (deliverDictation(text, id)) return;
     const addressed = phase !== 'idle' || talk !== 'none';
     if (!addressed || reason !== null || muted) return;
     const current = settings();
@@ -289,7 +395,16 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     cancelTimer('noise');
     cancelTimer('listen');
     cancelTimer('transcription');
-    options.onCaption({ id, role: 'person', text, at, voiced: 0, cut: false, outcome: 'done' });
+    options.onCaption({
+      id,
+      assistantId,
+      role: 'person',
+      text,
+      at,
+      voiced: 0,
+      cut: false,
+      outcome: 'done',
+    });
     if (kind === 'wake' && phase === 'listening') {
       listenUntilQuiet();
       return;
@@ -305,11 +420,16 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
         leaveConversation();
         return;
       case 'quiet':
-        options.requestSpeech('silent');
+        options.changeSettings({ voiceOn: false });
         leaveConversation();
         return;
       case 'voice_back':
-        options.requestSpeech('voice');
+        options.changeSettings({ voiceOn: true });
+        if (phase === 'listening' || phase === 'waiting') phase = 'idle';
+        return;
+      case 'louder':
+      case 'softer':
+        changeVolume(kind === 'louder' ? VOLUME_STEP : -VOLUME_STEP);
         if (phase === 'listening' || phase === 'waiting') phase = 'idle';
         return;
       default:
@@ -358,6 +478,10 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
       case 'microphone_released':
         takenBy = null;
         break;
+      case 'microphone_health':
+        microphoneSilent = !event.delivering;
+        changeReason();
+        break;
       case 'push_to_talk':
         talkFrom(event.pressed ? 'press' : 'release');
         break;
@@ -374,7 +498,15 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     if (turn.pending.length === 0 && turn.done) finishTurn();
   };
 
+  const adoptsServiceTurn = (event: BrainEvent) =>
+    event.kind === 'piece' &&
+    (turn === null || turn.done) &&
+    reason === null &&
+    handedOverTo === null &&
+    (phase === 'idle' || phase === 'waiting');
+
   const onBrain = (event: BrainEvent) => {
+    if (turn?.id !== event.turnId && adoptsServiceTurn(event)) openTurn(event.turnId);
     if (turn?.id !== event.turnId) return;
     switch (event.kind) {
       case 'piece':
@@ -405,9 +537,42 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     publish();
   };
 
+  const endDictation = (sessionId: string) => {
+    dictation = null;
+    awaitingDictation = sessionId;
+    arm('dictation', TRANSCRIPTION_GRACE_MS, () => {
+      awaitingDictation = null;
+    });
+  };
+
+  function dictateFrom(action: TalkAction, target: DictationTarget): TalkOutcome {
+    if (reason !== null) return 'unavailable';
+    if (muted) return 'muted';
+    const now = clock.now().getTime();
+    const start = (mode: Dictation['mode']) => {
+      if (phase === 'speaking') leaveConversation();
+      cancelTimer('dictation');
+      awaitingDictation = null;
+      dictation = { ...target, mode, pressedAt: now };
+    };
+    if (action === 'press') {
+      start('hold');
+    } else if (action === 'release') {
+      if (dictation?.mode !== 'hold') return 'accepted';
+      if (now - dictation.pressedAt < TAP_MS) dictation = { ...dictation, mode: 'tap' };
+      else endDictation(dictation.sessionId);
+    } else if (dictation === null) {
+      start('tap');
+    } else {
+      endDictation(dictation.sessionId);
+    }
+    return 'accepted';
+  }
+
   function talkFrom(action: TalkAction): TalkOutcome {
     if (reason !== null) return 'unavailable';
     if (muted) return 'muted';
+    if (handedOverTo !== null) return 'handed_over';
     const now = clock.now().getTime();
     if (action === 'press') {
       beginListening('hold');
@@ -441,11 +606,35 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     talk: (action) => {
       const outcome = talkFrom(action);
       publish();
+      if (outcome === 'accepted') send({ kind: 'talk', action });
       return outcome;
+    },
+    dictate: (action, target) => {
+      const outcome = dictateFrom(action, target);
+      publish();
+      if (outcome === 'accepted') send({ kind: 'talk', action });
+      return outcome;
+    },
+    setHandedOver: (terminalId) => {
+      if (terminalId !== null) leaveConversation();
+      handedOverTo = terminalId;
+      publish();
+    },
+    setWindow: (next) => {
+      windowState = next;
+      publish();
+    },
+    setVoiceProblem: (problem) => {
+      hostProblem = problem;
+      if (changeReason()) publish();
     },
     setMuted: (next) => {
       if (next === muted || reason !== null) return;
-      if (next) leaveConversation();
+      if (next) {
+        leaveConversation();
+        dictation = null;
+        awaitingDictation = null;
+      }
       muted = next;
       send({ kind: 'mute', muted: next });
       publish();
@@ -456,7 +645,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     },
     settingsChanged: () => {
       refreshHours();
-      if (settings().speech === 'silent' && phase === 'speaking') leaveConversation();
+      if (!speaksAloud(settings()) && phase === 'speaking') leaveConversation();
       if (phase === 'listening' && talk === 'none' && !wakeAllowed()) {
         phase = 'idle';
         cancelTimer('listen');

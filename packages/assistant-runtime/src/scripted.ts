@@ -33,8 +33,22 @@ const PERSON_SPREAD = 0.5;
 const VOICE_FLOOR = 0.3;
 const VOICE_SPREAD = 0.6;
 
+export type VoiceSimulation = Extract<
+  SimulateBody,
+  { kind: 'wake' | 'say' | 'noise' | 'microphone_taken' | 'microphone_released' | 'key' }
+>;
+
+export const VOICE_SIMULATIONS: readonly VoiceSimulation['kind'][] = [
+  'wake',
+  'say',
+  'noise',
+  'microphone_taken',
+  'microphone_released',
+  'key',
+];
+
 export interface ScriptedVoice extends VoicePipeline {
-  simulate: (body: SimulateBody) => SimulatedAnswer;
+  simulate: (body: VoiceSimulation) => SimulatedAnswer;
   commands: () => VoiceCommand[];
 }
 
@@ -57,6 +71,7 @@ export function createScriptedVoice(options: {
   let wakeEnabled = false;
   let wakePhrases: string[] = [];
   let ducked = false;
+  let volume = 1;
   let personUntil = 0;
   let ticking: (() => void) | null = null;
   let random = SEED;
@@ -83,7 +98,8 @@ export function createScriptedVoice(options: {
       current === null
         ? 0
         : (VOICE_FLOOR + VOICE_SPREAD * wave(VOICED_SYLLABLES_PER_SECOND) * nextRandom()) *
-          (ducked ? DUCKED_SHARE : 1);
+          (ducked ? DUCKED_SHARE : 1) *
+          volume;
     return { input: Math.min(input, 1), output: Math.min(output, 1) };
   };
 
@@ -172,7 +188,11 @@ export function createScriptedVoice(options: {
         case 'duck':
           ducked = command.ducked;
           break;
+        case 'volume':
+          volume = command.volume;
+          break;
         case 'mute':
+        case 'talk':
           break;
       }
     },

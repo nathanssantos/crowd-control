@@ -4,7 +4,6 @@ export * from './assistant-gate.ts';
 export * from './assistant-service.ts';
 export * from './api.ts';
 export * from './assistant.ts';
-export type { AssistantSettings } from './assistant.ts';
 export * from './events.ts';
 export * from './flow.ts';
 export * from './model.ts';

@@ -1,0 +1,100 @@
+import { emptyAssistantView } from '@crowd-control/core';
+import { STARTING_ASSISTANT_STATUS } from '@crowd-control/protocol';
+import { describe, expect, it } from 'vitest';
+import { terminal, workspaceWith } from '../testing/workspaces.ts';
+import { dictatingFor, dictationBar } from './dictation.ts';
+import { newSessionCommand } from './session-command.ts';
+import { pastedText } from './terminal-text.ts';
+
+const NOW = new Date('2026-11-28T12:00:00.000Z');
+
+function dictating(sessionId: string | null) {
+  const workspace = workspaceWith({ terminals: [terminal()] });
+  return {
+    ...workspace,
+    assistant: {
+      ...emptyAssistantView(),
+      status: { ...STARTING_ASSISTANT_STATUS, dictatingFor: sessionId },
+    },
+  };
+}
+
+describe('text typed into a terminal', () => {
+  it('goes as one paste, with Enter only when it is a request to send', () => {
+    expect(pastedText('corrige o total', { submit: false })).toBe(
+      '\u001b[200~corrige o total\u001b[201~',
+    );
+    expect(pastedText('roda os testes', { submit: true })).toBe(
+      '\u001b[200~roda os testes\u001b[201~\r',
+    );
+  });
+
+  it('an escape inside the text cannot end the paste early', () => {
+    expect(pastedText('a\u001b[201~b', { submit: false })).toBe('\u001b[200~a[201~b\u001b[201~');
+  });
+});
+
+describe('a session the assistant opens', () => {
+  const workspace = {
+    ...workspaceWith({}),
+    accounts: {
+      ...workspaceWith({}).accounts,
+      work: {
+        id: 'work',
+        label: 'Trabalho',
+        configDirectory: "/data/conta d'água",
+        enabled: true,
+        allowedProjectIds: null,
+        identity: null,
+      },
+    },
+  };
+  const asked = { projectId: 'p-shop', directory: '/work/loja', request: "corrige o 'total'" };
+
+  it('runs claude with the request as its first prompt, in the config folder of that account', () => {
+    expect(newSessionCommand(workspace, { ...asked, accountId: 'work' })).toEqual({
+      kind: 'ready',
+      command: `CLAUDE_CONFIG_DIR='/data/conta d'\\''água' claude 'corrige o '\\''total'\\'''`,
+      directory: '/work/loja',
+      name: 'Loja',
+    });
+  });
+
+  it('the account of the machine runs with no config folder inherited from the window', () => {
+    expect(newSessionCommand(workspace, { ...asked, accountId: 'default' })).toMatchObject({
+      command: `env -u CLAUDE_CONFIG_DIR claude 'corrige o '\\''total'\\'''`,
+    });
+  });
+
+  it('a project it does not know still opens in the folder asked, and an unknown account is refused', () => {
+    expect(
+      newSessionCommand(workspace, { ...asked, projectId: 'gone', accountId: 'default' }),
+    ).toMatchObject({ name: 'Claude Code', directory: '/work/loja' });
+    expect(newSessionCommand(workspace, { ...asked, accountId: 'nobody' })).toEqual({
+      kind: 'unknown_account',
+    });
+    expect(
+      newSessionCommand(workspace, { ...asked, projectId: null, accountId: null }),
+    ).toMatchObject({
+      name: 'Claude Code',
+      command: `env -u CLAUDE_CONFIG_DIR claude 'corrige o '\\''total'\\'''`,
+    });
+  });
+});
+
+describe('the dictation in the status bar', () => {
+  it('shows the session and its project while the service dictates for it', () => {
+    expect(dictationBar(dictating('t1'), NOW)?.text).toBe('● Gravando · Loja');
+    expect(dictatingFor(dictating('t1'))).toBe('t1');
+  });
+
+  it('a terminal with no session dictates as the terminal', () => {
+    expect(dictationBar(dictating('terminal-77'), NOW)?.text).toBe('● Gravando · terminal');
+  });
+
+  it('nothing shows when nothing is dictated or the service is away', () => {
+    expect(dictationBar(dictating(null), NOW)).toBeNull();
+    expect(dictationBar(null, NOW)).toBeNull();
+    expect(dictatingFor(null)).toBeNull();
+  });
+});

@@ -87,7 +87,7 @@ describe('starting the pipeline', () => {
 describe('the microphone', () => {
   it('opens and closes the capture when the runtime asks', async () => {
     const { helper, pipeline } = await started();
-    pipeline.send({ kind: 'open_microphone' });
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
     await settle();
     expect(helper.last('capture.start')).toEqual({ voiceProcessing: false });
     expect(pipeline.diagnostics().capturing).toBe(true);
@@ -99,7 +99,7 @@ describe('the microphone', () => {
 
   it('waits for the voice process to hear the capture socket before starting the capture', async () => {
     const { helper, voice, pipeline } = await started({ captureConnected: false });
-    pipeline.send({ kind: 'open_microphone' });
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
     await settle();
     expect(helper.names()).not.toContain('capture.start');
     voice.emit({ name: 'audio.capture', at: 1, data: { connected: true } });
@@ -109,12 +109,12 @@ describe('the microphone', () => {
 
   it('mute releases the device even while the runtime wants it, and unmute takes it again', async () => {
     const { helper, pipeline } = await started();
-    pipeline.send({ kind: 'open_microphone' });
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
     await settle();
     pipeline.send({ kind: 'mute', muted: true });
     await settle();
     expect(helper.names().at(-1)).toBe('capture.stop');
-    pipeline.send({ kind: 'open_microphone' });
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
     await settle();
     expect(helper.names().at(-1)).toBe('capture.stop');
     pipeline.send({ kind: 'mute', muted: false });
@@ -125,14 +125,14 @@ describe('the microphone', () => {
   it('a capture that is already running counts as running, and another failure is logged', async () => {
     const { helper, pipeline, warnings } = await started();
     helper.failures.set('capture.start', { code: 'capture.alreadyRunning', message: 'running' });
-    pipeline.send({ kind: 'open_microphone' });
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
     await settle();
     expect(pipeline.diagnostics().capturing).toBe(true);
     expect(warnings).toEqual([]);
     pipeline.send({ kind: 'close_microphone' });
     await settle();
     helper.failures.set('capture.start', { code: 'capture.failed', message: 'no device' });
-    pipeline.send({ kind: 'open_microphone' });
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
     await settle();
     expect(pipeline.diagnostics().capturing).toBe(false);
     expect(warnings).toEqual(['capture.start: no device']);
@@ -140,11 +140,11 @@ describe('the microphone', () => {
 
   it('a capture the helper ended on its own starts again on the next open', async () => {
     const { helper, pipeline } = await started();
-    pipeline.send({ kind: 'open_microphone' });
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
     await settle();
     helper.emit('capture.stopped', { reason: 'sourceEnded', heldByThisProcess: false });
     expect(pipeline.diagnostics().capturing).toBe(false);
-    pipeline.send({ kind: 'open_microphone' });
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
     await settle();
     expect(helper.names().filter((name) => name === 'capture.start')).toHaveLength(2);
   });
@@ -498,10 +498,32 @@ describe('levels, the microphone holder and the hotkey', () => {
   });
 });
 
+describe('the talk and volume commands of the port', () => {
+  it('the talk command of the port is the talk of the pipeline', async () => {
+    const { voice, pipeline, events, clock } = await started();
+    pipeline.send({ kind: 'talk', action: 'press' });
+    clock.advance(TAP_MS + 1);
+    pipeline.send({ kind: 'talk', action: 'release' });
+    await settle();
+    expect(voice.names().slice(-2)).toEqual(['ptt.open', 'ptt.close']);
+    pipeline.send({ kind: 'talk', action: 'tap' });
+    await settle();
+    expect(voice.last('ptt.open')?.mode).toBe('tap');
+    expect(events.filter((event) => event.kind === 'push_to_talk')).toEqual([]);
+  });
+
+  it('the volume command sets the speech volume of the helper', async () => {
+    const { helper, pipeline } = await started();
+    pipeline.send({ kind: 'volume', volume: 0.4 });
+    await settle();
+    expect(helper.last('play.setVolume')).toEqual({ volume: 0.4 });
+  });
+});
+
 describe('a process that restarts', () => {
   it('a helper that goes away cuts the pending speeches and gets its state back when it returns', async () => {
     const { helper, voice, pipeline, events } = await started();
-    pipeline.send({ kind: 'open_microphone' });
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
     pipeline.send({ kind: 'duck', ducked: true });
     pipeline.send({ kind: 'speak', speechId: 'a1', text: 'x', voice: 'pm_alex' });
     await settle();
@@ -571,7 +593,7 @@ describe('failures and listeners', () => {
 
   it('the capture counts as running until the helper confirmed it stopped', async () => {
     const { pipeline } = await started();
-    pipeline.send({ kind: 'open_microphone' });
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
     await settle();
     pipeline.send({ kind: 'close_microphone' });
     expect(pipeline.diagnostics().capturing).toBe(true);

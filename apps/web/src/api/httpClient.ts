@@ -16,6 +16,7 @@ import {
   EVENTS_SOCKET_PATH,
   EVENTS_TICKET_PARAMETER,
   eventsTicketSchema,
+  handOverSchema,
   levelsFrameSchema,
   loopResponseSchema,
   loopsResponseSchema,
@@ -188,6 +189,16 @@ export function createHttpClient({ onUnauthorized, token = null }: HttpClientOpt
       mutedSchema.parse(await answerTo('/assistant/mute', { muted })).status,
     assistantStop: async () => {
       await post('/assistant/stop');
+    },
+    assistantOpenInClaudeCode: async () =>
+      handOverSchema.parse(await answerTo('/assistant/open-in-claude-code')),
+    terminalOpening: async (terminalId) =>
+      openedTerminalSchema.parse(await getJson(`/terminals/${encodeURIComponent(terminalId)}`)),
+    assistantItemShown: async (itemId) => {
+      await post(`/assistant/items/${encodeURIComponent(itemId)}/shown`);
+    },
+    assistantAnswerItem: async (itemId, decision) => {
+      await post(`/assistant/items/${encodeURIComponent(itemId)}/answer`, { decision });
     },
     openEvents: (after, handlers) =>
       withTicket((ticket) => openEventSocket(after, handlers, ticket), handlers.onClose),

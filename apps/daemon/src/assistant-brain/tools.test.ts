@@ -37,7 +37,6 @@ async function setup(result: CommandResult = { outcome: 'done', message: null })
   writeFileSync(join(root, 'shop', 'README.md'), '# Loja\n');
   writeFileSync(join(root, 'shop', '.env'), 'API_KEY=sk-live-9f8a7b6c5d4e\n');
   const mask = createSecretMask();
-  const secretFilesSet: unknown[] = [];
   const state: WorkspaceState = emptyWorkspace();
   state.projects.shop = { id: 'shop', name: 'shop', path: '/repos/shop', createdAt: '' };
   state.terminals.idle = session('idle');
@@ -126,13 +125,12 @@ async function setup(result: CommandResult = { outcome: 'done', message: null })
       mask,
     }),
     saidAt: () => '2026-11-28T12:00:00.000Z',
-    setSecretFiles: (value) => secretFilesSet.push(value),
     openSession: (input) => Promise.resolve({ text: `aberta em ${input.project}`, isError: false }),
     readRuleSource: (input) => `regras de ${input.source}`,
   });
   const run = (name: Parameters<typeof executeTool>[1], input: Record<string, unknown>) =>
     executeTool(executors, name, input);
-  return { run, sent, loopCalls, patches, asked, host, secretFilesSet };
+  return { run, sent, loopCalls, patches, asked, host };
 }
 
 describe('the memory, card, file and secret tools', () => {
@@ -175,15 +173,15 @@ describe('the memory, card, file and secret tools', () => {
     );
   });
 
-  it('a change of the secret files setting is kept by the service', async () => {
-    const { run, secretFilesSet } = await setup();
+  it('a change of the secret files setting goes into the settings like any other', async () => {
+    const { run, patches } = await setup();
     expect(
       (await run('setting_change', { key: 'secretFiles', value: { shop: 'read' } })).isError,
     ).toBe(false);
     expect(
       (await run('setting_change', { key: 'secretFiles', value: { shop: 'all' } })).isError,
     ).toBe(true);
-    expect(secretFilesSet).toEqual([{ shop: 'read' }]);
+    expect(patches).toEqual([{ secretFiles: { shop: 'read' } }]);
   });
 });
 
@@ -258,19 +256,27 @@ describe('the tools the service runs', () => {
     expect(loopCalls.map((call) => call[0])).toEqual(['pause', 'resume', 'mode']);
   });
 
-  it('changes one of its own settings, by the name the service uses', async () => {
+  it('changes any of its own stored settings, by the one name every part uses', async () => {
     const { run, patches } = await setup();
     expect((await run('setting_change', { key: 'model', value: 'opus' })).isError).toBe(false);
-    await run('setting_change', { key: 'persona', value: '/home/persona.md' });
+    await run('setting_change', { key: 'personaPath', value: '/home/persona.md' });
+    await run('setting_change', { key: 'teamsSending', value: true });
+    await run('setting_change', { key: 'speechVolume', value: 0.4 });
     expect((await run('setting_change', { key: 'name', value: '' })).isError).toBe(true);
-    expect(await run('setting_change', { key: 'teamsSending', value: true })).toEqual({
+    expect((await run('setting_change', { key: 'persona', value: 'x' })).isError).toBe(true);
+    expect(await run('setting_change', { key: 'personaText', value: 'Outro' })).toEqual({
       text: NOT_AVAILABLE_YET,
       isError: true,
     });
-    expect(patches).toEqual([{ model: 'opus' }, { personaPath: '/home/persona.md' }]);
+    expect(patches).toEqual([
+      { model: 'opus' },
+      { personaPath: '/home/persona.md' },
+      { teamsSending: true },
+      { speechVolume: 0.4 },
+    ]);
   });
 
-  it('hears and speaks less, asks the person, and turns the silent mode on and off', async () => {
+  it('hears and speaks less, asks the person, and turns the voice off and on', async () => {
     const { run, host, patches, asked } = await setup();
     await run('mute', {});
     await run('stop_speaking', {});
@@ -278,7 +284,7 @@ describe('the tools the service runs', () => {
     await run('quiet_mode', { on: false });
     await run('ask_you', { what: 'Entrar no portal', windowId: null });
     expect(host).toEqual({ muted: 1, stopped: 1 });
-    expect(patches).toEqual([{ speech: 'silent' }, { speech: 'voice' }]);
+    expect(patches).toEqual([{ voiceOn: false }, { voiceOn: true }]);
     expect(asked).toEqual(['Entrar no portal']);
   });
 

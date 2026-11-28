@@ -3,6 +3,7 @@ import {
   type AssistantSettings as Settings,
   type AssistantSettingsPatch,
   phraseWithName,
+  type SecretFileMode,
 } from '@crowd-control/protocol';
 import {
   Banner,
@@ -10,7 +11,9 @@ import {
   Checkbox,
   CloseIcon,
   IconButton,
+  SegmentedRadio,
   Select,
+  Slider,
   Switch,
   TextField,
   WarningIcon,
@@ -34,6 +37,55 @@ const HALF_HOURS = Array.from({ length: 48 }, (_, index) => {
   return { value: time, label: time };
 });
 const NEW_PHRASE = 'ei {nome}';
+
+const SECRET_FILE_SEGMENTS: { value: SecretFileMode; label: string }[] = [
+  { value: 'names', label: words.secretFilesNames },
+  { value: 'read', label: words.secretFilesRead },
+];
+
+function folderName(path: string): string {
+  return (
+    path
+      .split('/')
+      .filter((part) => part !== '')
+      .at(-1) ?? path
+  );
+}
+
+function SecretFiles({
+  projects,
+  secretFiles,
+  saving,
+  save,
+}: {
+  projects: { id: string; name: string; path: string }[];
+  secretFiles: Settings['secretFiles'];
+  saving: boolean;
+  save: (patch: AssistantSettingsPatch) => void;
+}) {
+  if (projects.length === 0) return null;
+  return (
+    <fieldset className="flex flex-col gap-3" disabled={saving}>
+      <legend className="text-sm font-medium">{words.secretFiles}</legend>
+      <p className="text-xs text-ink-muted">{words.secretFilesHint}</p>
+      {projects.map((project) => {
+        const folder = folderName(project.path);
+        return (
+          <SegmentedRadio
+            key={project.id}
+            label={words.secretFilesOf(project.name)}
+            value={secretFiles[folder] ?? 'names'}
+            disabled={saving}
+            segments={SECRET_FILE_SEGMENTS}
+            onValueChange={(mode) => {
+              save({ secretFiles: { ...secretFiles, [folder]: mode as SecretFileMode } });
+            }}
+          />
+        );
+      })}
+    </fieldset>
+  );
+}
 
 function withOption(options: { value: string; label: string }[], value: string) {
   return options.some((option) => option.value === value)
@@ -74,13 +126,42 @@ function CommitField({ label, value, hint, placeholder, disabled, onCommit }: Co
   );
 }
 
+const WHOLE = 100;
+
+function VolumeSlider({
+  volume,
+  saving,
+  save,
+}: {
+  volume: number;
+  saving: boolean;
+  save: (patch: AssistantSettingsPatch) => void;
+}) {
+  const [moving, setMoving] = useState<number | null>(null);
+  const percent = moving ?? Math.round(volume * WHOLE);
+  return (
+    <Slider
+      label={words.speechVolume}
+      value={percent}
+      valueText={words.percent(percent)}
+      disabled={saving}
+      onValueChange={setMoving}
+      onValueCommit={(value) => {
+        setMoving(null);
+        save({ speechVolume: value / WHOLE });
+      }}
+    />
+  );
+}
+
 export interface AssistantSettingsProps {
   settings: Settings;
+  projects: { id: string; name: string; path: string }[];
   saving: boolean;
   save: (patch: AssistantSettingsPatch) => void;
 }
 
-export function AssistantSettings({ settings, saving, save }: AssistantSettingsProps) {
+export function AssistantSettings({ settings, projects, saving, save }: AssistantSettingsProps) {
   const hours = settings.listeningHours;
   const shortPhrases = settings.wakePhrases
     .map((template) => phraseWithName(template, settings.name))
@@ -171,14 +252,15 @@ export function AssistantSettings({ settings, saving, save }: AssistantSettingsP
         }}
       />
       <Switch
-        label={words.speech}
-        description={words.speechDescription}
-        checked={settings.speech === 'voice'}
+        label={words.voiceOn}
+        description={words.voiceOnDescription}
+        checked={settings.voiceOn}
         disabled={saving}
-        onCheckedChange={(spoken) => {
-          save({ speech: spoken ? 'voice' : 'silent' });
+        onCheckedChange={(voiceOn) => {
+          save({ voiceOn });
         }}
       />
+      <VolumeSlider volume={settings.speechVolume} saving={saving} save={save} />
       <Select
         label={words.model}
         value={settings.model}
@@ -198,6 +280,15 @@ export function AssistantSettings({ settings, saving, save }: AssistantSettingsP
         }}
       />
       <CommitField
+        label={words.home}
+        hint={words.homeHint}
+        value={settings.home ?? ''}
+        disabled={saving}
+        onCommit={(path) => {
+          save({ home: path.trim() === '' ? null : path.trim() });
+        }}
+      />
+      <CommitField
         label={words.personaPath}
         hint={words.personaPathHint}
         value={settings.personaPath ?? ''}
@@ -205,6 +296,34 @@ export function AssistantSettings({ settings, saving, save }: AssistantSettingsP
         onCommit={(path) => {
           save({ personaPath: path.trim() === '' ? null : path.trim() });
         }}
+      />
+      <Switch
+        label={words.teamsSending}
+        description={words.teamsSendingDescription}
+        checked={settings.teamsSending}
+        disabled={saving}
+        onCheckedChange={(teamsSending) => {
+          save({ teamsSending });
+        }}
+      />
+      <CommitField
+        label={words.allowedConnectors}
+        hint={words.allowedConnectorsHint}
+        value={settings.allowedConnectors?.join(', ') ?? ''}
+        disabled={saving}
+        onCommit={(text) => {
+          const names = text
+            .split(',')
+            .map((each) => each.trim())
+            .filter((each) => each !== '');
+          save({ allowedConnectors: names.length === 0 ? null : names });
+        }}
+      />
+      <SecretFiles
+        projects={projects}
+        secretFiles={settings.secretFiles}
+        saving={saving}
+        save={save}
       />
       <Switch
         label={words.listeningHours}

@@ -1,4 +1,4 @@
-import type { UserUtterance } from '@crowd-control/protocol';
+import type { TalkAction, UserUtterance } from '@crowd-control/protocol';
 
 export type MicrophoneUtterance = Extract<UserUtterance, { source: 'microphone' }>;
 
@@ -11,16 +11,19 @@ export type VoiceEvent =
   | { kind: 'spoken'; speechId: string; completed: boolean }
   | { kind: 'microphone_taken'; by: string }
   | { kind: 'microphone_released' }
-  | { kind: 'push_to_talk'; pressed: boolean };
+  | { kind: 'push_to_talk'; pressed: boolean }
+  | { kind: 'microphone_health'; delivering: boolean };
 
 export type VoiceCommand =
-  | { kind: 'open_microphone' }
+  | { kind: 'open_microphone'; glossary: string[] }
   | { kind: 'close_microphone' }
   | { kind: 'wake_by_voice'; enabled: boolean; phrases: string[] }
   | { kind: 'mute'; muted: boolean }
   | { kind: 'speak'; speechId: string; text: string; voice: string }
   | { kind: 'stop_speaking' }
-  | { kind: 'duck'; ducked: boolean };
+  | { kind: 'duck'; ducked: boolean }
+  | { kind: 'volume'; volume: number }
+  | { kind: 'talk'; action: TalkAction };
 
 export interface VoicePipeline {
   listen: (listener: (event: VoiceEvent) => void) => () => void;

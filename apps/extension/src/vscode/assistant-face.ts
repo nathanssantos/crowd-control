@@ -6,30 +6,32 @@ import {
   assistantBar,
   assistantNameOf,
   assistantStatusOf,
-  faceTarget,
+  faceButtonAction,
   muteNotice,
   restoredPersonaNotice,
   talkRefusal,
   talkRefusedNotice,
   wakeByVoiceNotice,
 } from '../assistant/assistant.ts';
-import { embeddedUrl, themeOfColorKind, webviewHtml } from '../screens/screens.ts';
+import {
+  embeddedUrl,
+  terminalRequestOf,
+  themeOfColorKind,
+  webviewHtml,
+} from '../screens/screens.ts';
 import type { ServiceActions } from '../service/actions.ts';
 import { originOf, type ServiceAddress } from '../service/service-client.ts';
+import type { TerminalOpenings } from './terminal-openings.ts';
 
 export const ASSISTANT_VIEW = 'crowdControl.assistant';
-const FACE_PANEL = 'crowdControl.assistantFace';
+const FOCUS_VIEW_COMMAND = `${ASSISTANT_VIEW}.focus`;
 const BAR_PRIORITY = 1000;
-const FLOATING_WINDOW_COMMANDS = [
-  'workbench.action.moveEditorToNewWindow',
-  'workbench.action.enableWindowAlwaysOnTop',
-  'workbench.action.enableCompactAuxiliaryWindow',
-] as const;
 
 export interface AssistantFaceOptions {
   address: () => ServiceAddress | null;
   workspace: () => WorkspaceState | null;
   withService: (act: (actions: ServiceActions) => Promise<void>) => Promise<void>;
+  openings: Pick<TerminalOpenings, 'open' | 'show'>;
   log: vscode.LogOutputChannel;
 }
 
@@ -55,7 +57,6 @@ function faceHtml(address: ServiceAddress, title: string): string {
 
 export function startAssistantFace(options: AssistantFaceOptions): AssistantFace {
   let view: vscode.WebviewView | null = null;
-  let panel: vscode.WebviewPanel | null = null;
   let shownAt = '';
   const name = () => assistantNameOf(options.workspace());
 
@@ -75,54 +76,27 @@ export function startAssistantFace(options: AssistantFaceOptions): AssistantFace
   };
 
   const render = () => {
-    const workspace = options.workspace();
-    const shown = assistantBar(workspace);
+    const shown = assistantBar(options.workspace());
     bar.text = shown.text;
     bar.tooltip = shown.tooltip;
     bar.accessibilityInformation = { label: shown.accessibleLabel };
     bar.backgroundColor = shown.alarming
       ? new vscode.ThemeColor('statusBarItem.warningBackground')
       : undefined;
-    const title = name();
-    if (view !== null) view.title = title;
-    if (panel !== null) panel.title = title;
+    if (view !== null) view.title = name();
     const address = options.address();
     const at = address === null ? '' : `${String(address.port)}:${address.token}`;
     if (at !== shownAt && address !== null) {
       shownAt = at;
       if (view !== null) fill(view.webview);
-      if (panel !== null) fill(panel.webview);
     }
   };
 
-  const openFloating = async () => {
-    if (panel !== null) {
-      panel.reveal(undefined, false);
-      return;
-    }
-    if (options.address() === null) {
-      void vscode.window.showWarningMessage('Sem conexão com o serviço do Crowd Control.');
-      return;
-    }
-    const opened = vscode.window.createWebviewPanel(
-      FACE_PANEL,
-      name(),
-      { viewColumn: vscode.ViewColumn.Active, preserveFocus: false },
-      { enableScripts: true, retainContextWhenHidden: true },
-    );
-    panel = opened;
-    opened.onDidDispose(() => {
-      panel = null;
+  const openInClaudeCode = () =>
+    options.withService(async (actions) => {
+      const { terminalId } = await actions.openInClaudeCode();
+      await options.openings.open(terminalId);
     });
-    fill(opened.webview);
-    for (const command of FLOATING_WINDOW_COMMANDS) {
-      try {
-        await vscode.commands.executeCommand(command);
-      } catch (error) {
-        options.log.warn(`A janela flutuante não aceitou ${command}: ${String(error)}`);
-      }
-    }
-  };
 
   const talk = (action: TalkAction) => {
     const refusal = talkRefusal(options.workspace());
@@ -135,7 +109,6 @@ export function startAssistantFace(options: AssistantFaceOptions): AssistantFace
 
   const themeChanges = vscode.window.onDidChangeActiveColorTheme(() => {
     if (view !== null) fill(view.webview);
-    if (panel !== null) fill(panel.webview);
   });
 
   const disposables: { dispose: () => unknown }[] = [
@@ -148,6 +121,21 @@ export function startAssistantFace(options: AssistantFaceOptions): AssistantFace
           view = resolved;
           resolved.webview.options = { enableScripts: true };
           resolved.title = name();
+          resolved.webview.onDidReceiveMessage((message: unknown) => {
+            const address = options.address();
+            const request =
+              address === null ? null : terminalRequestOf(message, originOf(address.port));
+            if (request === null) {
+              options.log.warn('Recusei uma mensagem da cara que não veio da tela do serviço.');
+              return;
+            }
+            if (request.kind === 'open') void options.openings.open(request.terminalId);
+            else if (!options.openings.show(request.terminalId)) {
+              void vscode.window.showInformationMessage(
+                'O terminal da conversa não está nesta janela.',
+              );
+            }
+          });
           resolved.onDidDispose(() => {
             view = null;
           });
@@ -157,13 +145,14 @@ export function startAssistantFace(options: AssistantFaceOptions): AssistantFace
       { webviewOptions: { retainContextWhenHidden: true } },
     ),
     vscode.commands.registerCommand('crowdControl.assistant.openFace', async () => {
-      if (faceTarget(view?.visible ?? false) === 'view' && view !== null) {
-        view.show(false);
+      const action = faceButtonAction(assistantStatusOf(options.workspace()).window);
+      if (action.kind === 'focus_view') {
+        await vscode.commands.executeCommand(FOCUS_VIEW_COMMAND);
         return;
       }
-      await openFloating();
+      await options.withService((actions) => actions.showAssistantWindow(action.visible));
     }),
-    vscode.commands.registerCommand('crowdControl.assistant.openFloating', openFloating),
+    vscode.commands.registerCommand('crowdControl.assistant.openInClaudeCode', openInClaudeCode),
     vscode.commands.registerCommand('crowdControl.assistant.talk', () => talk('tap')),
     vscode.commands.registerCommand('crowdControl.assistant.toggleMute', async () => {
       const muted = !assistantStatusOf(options.workspace()).muted;
@@ -203,7 +192,6 @@ export function startAssistantFace(options: AssistantFaceOptions): AssistantFace
     render,
     dispose: () => {
       for (const disposable of disposables) disposable.dispose();
-      panel?.dispose();
     },
   };
 }

@@ -1,15 +1,16 @@
 import { assistantViewOf } from '@crowd-control/core';
 import {
   type AssistantCaption,
+  type AssistantSettings,
   type AssistantState,
   type AssistantStatus,
   assistantSettingsOf,
+  speaksAloud,
   type TalkAction,
   wakePhrasesOf,
 } from '@crowd-control/protocol';
 import {
   Banner,
-  Button,
   cx,
   FOCUS_RING,
   IconButton,
@@ -17,14 +18,18 @@ import {
   ProblemIcon,
   PulseDot,
   SilenceIcon,
-  Switch,
+  Slider,
   TalkIcon,
+  VoiceIcon,
+  VolumeIcon,
+  WakeIcon,
   WarningIcon,
 } from '@crowd-control/ui';
 import {
   type PointerEvent,
   type ReactNode,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -34,11 +39,17 @@ import { useDocumentTitle } from '../../lib/useDocumentTitle.ts';
 import { messages } from '../../messages.ts';
 import { useApiClient, usePanelStore } from '../../panelContext.ts';
 import { useSaveSettings } from '../settings/useSaveSettings.ts';
+import { HandedOverNotice, OpeningNotice, OpenInClaudeCodeButton } from './HandOver.tsx';
 import { OscilloscopeLine } from './OscilloscopeLine.tsx';
+import { THEME_LINE_COLOR } from './tokenColors.ts';
+import { useSurface } from './useSurface.ts';
 import { useAssistantLevels } from './useAssistantLevels.ts';
+import { useOpenInClaudeCode } from './useOpenInClaudeCode.ts';
 import { useReducedMotion } from './useReducedMotion.ts';
+import { WaitingItems } from './WaitingItems.tsx';
 
 const words = messages.assistant;
+const WHOLE = 100;
 
 const STATE_TONES: Record<AssistantState, string> = {
   idle: 'text-ink-muted',
@@ -47,8 +58,13 @@ const STATE_TONES: Record<AssistantState, string> = {
   speaking: 'text-accent-ink',
   waiting: 'text-attention-ink',
   muted: 'text-ink-muted',
+  handed_over: 'text-accent-ink',
   unavailable: 'text-ink-muted',
 };
+
+const LINE_HEIGHT = 'h-36';
+const PRESSED = 'aria-pressed:text-accent';
+const RECORDING = 'aria-pressed:text-accent aria-pressed:ring-2 aria-pressed:ring-accent';
 
 const LIVELY: ReadonlySet<AssistantState> = new Set(['listening', 'speaking', 'waiting']);
 
@@ -78,6 +94,9 @@ function Notices({ status, wakeByVoice }: { status: AssistantStatus; wakeByVoice
         {words.unavailable[status.reason]}
       </Banner>,
     );
+  }
+  if (status.handedOverTo !== null) {
+    notices.push(<HandedOverNotice key="handed" terminalId={status.handedOverTo} />);
   }
   if (persona?.problem) {
     notices.push(
@@ -167,7 +186,7 @@ function Captions({ captions, name }: { captions: AssistantCaption[]; name: stri
   );
 }
 
-function useTalk() {
+function useAssistantActions() {
   const client = useApiClient();
   const queue = useRef<Promise<void>>(Promise.resolve());
   const [failure, setFailure] = useState<unknown>(null);
@@ -195,16 +214,71 @@ function useTalk() {
   };
 }
 
+function VolumePanel({
+  id,
+  settings,
+  saving,
+  save,
+}: {
+  id: string;
+  settings: AssistantSettings;
+  saving: boolean;
+  save: (patch: Partial<AssistantSettings>) => void;
+}) {
+  const [moving, setMoving] = useState<number | null>(null);
+  const percent = Math.round((moving ?? settings.speechVolume) * WHOLE);
+  return (
+    <div id={id} className="flex items-end gap-2 rounded-lg bg-surface px-3 py-3">
+      <Slider
+        className="min-w-0 flex-1"
+        label={words.volume}
+        value={percent}
+        valueText={words.percent(percent)}
+        disabled={saving}
+        onValueChange={(value) => {
+          setMoving(value / WHOLE);
+        }}
+        onValueCommit={(value) => {
+          setMoving(null);
+          save({ speechVolume: value / WHOLE });
+        }}
+      />
+      <IconButton
+        label={words.voiceOn}
+        tooltip={words.voiceOnDescription}
+        size="sm"
+        className={PRESSED}
+        aria-pressed={settings.voiceOn}
+        disabled={saving}
+        onClick={() => {
+          save({ voiceOn: !settings.voiceOn });
+        }}
+      >
+        <VoiceIcon />
+      </IconButton>
+    </div>
+  );
+}
+
 export function AssistantPage() {
   const view = usePanelStore((state) => assistantViewOf(state.workspace));
   const settings = usePanelStore((state) => assistantSettingsOf(state.workspace.settings));
+  const surface = useSurface();
   const levels = useAssistantLevels();
   const reducedMotion = useReducedMotion();
   const saver = useSaveSettings();
-  const actions = useTalk();
+  const actions = useAssistantActions();
+  const handOver = useOpenInClaudeCode();
   const holding = useRef(false);
+  const volumeId = useId();
+  const [volumeOpen, setVolumeOpen] = useState(false);
   const { status } = view;
-  const blocked = status.muted || status.reason !== null;
+  const blocked = status.muted || status.reason !== null || status.handedOverTo !== null;
+  const compact = surface === 'widget-compact';
+  const silent = !speaksAloud(settings);
+  const save = (assistant: Partial<AssistantSettings>) => {
+    saver.save({ assistant });
+  };
   useDocumentTitle(settings.name);
 
   useEffect(() => {
@@ -223,85 +297,150 @@ export function AssistantPage() {
     actions.talk('release');
   };
 
+  const line = (
+    <OscilloscopeLine
+      state={status.state}
+      levels={levels}
+      reducedMotion={reducedMotion}
+      lineColor={settings.color ?? THEME_LINE_COLOR}
+    />
+  );
+  const talkButton = (
+    <IconButton
+      label={words.talk}
+      tooltip={words.talkHint}
+      size="sm"
+      className={cx('touch-none select-none', RECORDING)}
+      aria-pressed={status.talk !== 'none'}
+      disabled={blocked}
+      onPointerDown={press}
+      onPointerUp={release}
+      onPointerCancel={release}
+      onClick={(event) => {
+        if (event.detail === 0) actions.talk('tap');
+      }}
+    >
+      <TalkIcon />
+    </IconButton>
+  );
+  const muteButton = (
+    <IconButton
+      label={words.mute}
+      size="sm"
+      className={PRESSED}
+      aria-pressed={status.muted}
+      disabled={status.reason !== null}
+      onClick={() => {
+        actions.mute(!status.muted);
+      }}
+    >
+      <MutedIcon />
+    </IconButton>
+  );
+  const failures = (
+    <>
+      {actions.failure === null ? null : (
+        <FailureNotice summary={words.actionFailed} error={actions.failure} />
+      )}
+      {saver.failed ? (
+        <FailureNotice summary={messages.settings.saveFailed} error={saver.error} />
+      ) : null}
+    </>
+  );
+
+  if (compact) {
+    return (
+      <div className="relative h-full overflow-hidden rounded-xl bg-surface">
+        <div className={cx('absolute inset-x-0 top-1/2 -translate-y-1/2', LINE_HEIGHT)}>{line}</div>
+        <div className="relative flex h-full flex-col justify-between gap-2 p-2.5">
+          <header className="flex items-center justify-between gap-3">
+            <h1 className="min-w-0 truncate text-base font-semibold tracking-title">
+              {settings.name}
+            </h1>
+            <StateLine name={settings.name} state={status.state} />
+          </header>
+          {failures}
+          <div className="flex items-center justify-end gap-1">
+            {talkButton}
+            {muteButton}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex h-full min-h-104 max-w-xl flex-col gap-3 px-3 py-3">
+      <div
+        className={cx(
+          'mx-auto flex h-full flex-col gap-3 px-3 py-3',
+          surface === 'widget-full' ? 'max-w-3xl' : 'min-h-104 max-w-xl',
+        )}
+      >
         <header className="flex items-center justify-between gap-3">
           <h1 className="min-w-0 truncate text-base font-semibold tracking-title">
             {settings.name}
           </h1>
-          <StateLine name={settings.name} state={status.state} />
+          <div className="flex items-center gap-2">
+            <StateLine name={settings.name} state={status.state} />
+            <OpenInClaudeCodeButton
+              onOpen={handOver.open}
+              disabled={handOver.opening.kind === 'opening' || status.handedOverTo !== null}
+            />
+          </div>
         </header>
-        <div className="relative h-36 shrink-0 overflow-hidden rounded-xl bg-surface">
-          <OscilloscopeLine state={status.state} levels={levels} reducedMotion={reducedMotion} />
+        <div className={cx('relative shrink-0 overflow-hidden rounded-xl bg-surface', LINE_HEIGHT)}>
+          {line}
         </div>
         <Notices status={status} wakeByVoice={settings.wakeByVoice} />
-        <div className="flex items-center gap-2">
-          <Button
-            variant="primary"
-            className="min-w-0 flex-1 touch-none select-none aria-pressed:bg-accent-hover"
-            aria-pressed={status.talk !== 'none'}
-            disabled={blocked}
-            onPointerDown={press}
-            onPointerUp={release}
-            onPointerCancel={release}
-            onClick={(event) => {
-              if (event.detail === 0) actions.talk('tap');
-            }}
-          >
-            <TalkIcon size="button" />
-            {words.talk}
-          </Button>
-          <IconButton
-            label={words.mute}
-            variant="outline"
-            className="aria-pressed:bg-raised"
-            aria-pressed={status.muted}
-            disabled={status.reason !== null}
-            onClick={() => {
-              actions.mute(!status.muted);
-            }}
-          >
-            <MutedIcon />
-          </IconButton>
+        <OpeningNotice opening={handOver.opening} />
+        <div className="flex items-center justify-center gap-1">
+          {talkButton}
+          {muteButton}
           <IconButton
             label={words.stop}
-            variant="outline"
+            size="sm"
             disabled={status.state !== 'speaking'}
             onClick={actions.stop}
           >
             <SilenceIcon />
           </IconButton>
-        </div>
-        <p className="text-xs text-pretty text-ink-muted">
-          {status.muted ? words.mutedHint : words.talkHint}
-        </p>
-        <div className="flex flex-col gap-2.5">
-          <Switch
+          <IconButton
+            label={words.volumeButton}
+            size="sm"
+            className="aria-expanded:text-accent"
+            aria-expanded={volumeOpen}
+            aria-controls={volumeId}
+            onClick={() => {
+              setVolumeOpen((open) => !open);
+            }}
+          >
+            <VolumeIcon />
+          </IconButton>
+          <IconButton
             label={words.wakeByVoice}
-            description={words.wakeByVoiceDescription(wakePhrasesOf(settings)[0] ?? settings.name)}
-            checked={settings.wakeByVoice}
+            tooltip={words.wakeByVoiceDescription(wakePhrasesOf(settings)[0] ?? settings.name)}
+            size="sm"
+            className={PRESSED}
+            aria-pressed={settings.wakeByVoice}
             disabled={saver.saving}
-            onCheckedChange={(wakeByVoice) => {
-              saver.save({ assistant: { wakeByVoice } });
+            onClick={() => {
+              save({ wakeByVoice: !settings.wakeByVoice });
             }}
-          />
-          <Switch
-            label={words.silent}
-            description={words.silentDescription}
-            checked={settings.speech === 'silent'}
-            disabled={saver.saving}
-            onCheckedChange={(silent) => {
-              saver.save({ assistant: { speech: silent ? 'silent' : 'voice' } });
-            }}
-          />
+          >
+            <WakeIcon />
+          </IconButton>
         </div>
-        {actions.failure === null ? null : (
-          <FailureNotice summary={words.actionFailed} error={actions.failure} />
-        )}
-        {saver.failed ? (
-          <FailureNotice summary={messages.settings.saveFailed} error={saver.error} />
+        {volumeOpen ? (
+          <VolumePanel id={volumeId} settings={settings} saving={saver.saving} save={save} />
         ) : null}
+        {status.muted || silent ? (
+          <p className="text-xs text-pretty text-ink-muted">
+            {status.muted ? words.mutedHint : words.voiceOff}
+          </p>
+        ) : null}
+        <WaitingItems items={view.items} />
+        {failures}
         <Captions captions={view.captions} name={settings.name} />
       </div>
     </div>

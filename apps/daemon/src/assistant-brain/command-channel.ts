@@ -4,6 +4,7 @@ import {
   type CommandOutcome,
   type CommandResultBody,
   type DomainEvent,
+  ROOT_ASSISTANT_ID,
 } from '@crowd-control/protocol';
 
 export interface CommandResult {
@@ -73,7 +74,7 @@ export function createEventCommandChannel(
         pending.set(commandId, { claimedBy: null, settle, cancelDeadline });
         options.record({
           type: 'assistant.command_requested',
-          payload: { commandId, command, deadline },
+          payload: { commandId, assistantId: ROOT_ASSISTANT_ID, command, deadline },
         });
       });
     },

@@ -1,13 +1,15 @@
 import {
   type AssistantCaption,
   type AssistantSettings,
-  type AssistantSpeech,
+  type AssistantSettingsPatch,
   type AssistantStatus,
   DEFAULT_ASSISTANT_SETTINGS,
+  NO_WINDOW,
 } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import type {
   Brain,
+  BrainEvent,
   MicrophoneUtterance,
   PersonaForTurn,
   VoiceCommand,
@@ -16,6 +18,7 @@ import type {
 } from './ports.ts';
 import {
   createAssistantRuntime,
+  type DictationHeard,
   HOURS_CHECK_MS,
   LISTEN_TIMEOUT_MS,
   NOISE_GRACE_MS,
@@ -87,7 +90,8 @@ function bench(
   const statuses: AssistantStatus[] = [];
   const captions = new Map<string, AssistantCaption>();
   const levels: { input: number; output: number }[] = [];
-  const speechAsked: AssistantSpeech[] = [];
+  const changes: AssistantSettingsPatch[] = [];
+  const dictated: DictationHeard[] = [];
   const runtime = createAssistantRuntime({
     voice,
     brain,
@@ -99,11 +103,12 @@ function bench(
     onCaption: (caption) => captions.set(caption.id, caption),
     onLevels: (frame) => levels.push(frame),
     ...(parts.take === undefined ? {} : { takeUtterance: parts.take }),
-    requestSpeech: (speech) => {
-      speechAsked.push(speech);
-      settings = { ...settings, speech };
+    changeSettings: (patch) => {
+      changes.push(patch);
+      settings = { ...settings, ...patch };
       runtime.settingsChanged();
     },
+    onDictation: (heard) => dictated.push(heard),
   });
   runtime.start();
   const commands = () => (parts.voice ? parts.voice.voice.commands() : scriptedVoice.commands());
@@ -113,7 +118,8 @@ function bench(
     voice: scriptedVoice,
     statuses,
     levels,
-    speechAsked,
+    changes,
+    dictated,
     state: () => runtime.status().state,
     commands,
     kinds: () => commands().map((command) => command.kind),
@@ -163,6 +169,63 @@ describe('when the assistant cannot run', () => {
     expect(rig.kinds()).not.toContain('open_microphone');
     rig.runtime.setMuted(true);
     expect(rig.runtime.status().muted).toBe(false);
+  });
+
+  it('a voice that is still starting or failed is unavailable with its reason, and comes back when fixed', () => {
+    const rig = bench({ wakeByVoice: true });
+    rig.runtime.setVoiceProblem('voice_starting');
+    expect(rig.runtime.status()).toMatchObject({ state: 'unavailable', reason: 'voice_starting' });
+    expect(rig.runtime.talk('tap')).toBe('unavailable');
+    expect(rig.commands().at(-1)).toEqual({ kind: 'close_microphone' });
+    rig.runtime.setVoiceProblem(null);
+    expect(rig.runtime.status()).toMatchObject({
+      state: 'idle',
+      reason: null,
+      microphoneOpen: true,
+    });
+  });
+
+  it('a voice problem that comes in the middle of an answer ends the turn', () => {
+    const rig = bench();
+    askAndHearTheStory(rig);
+    rig.runtime.setVoiceProblem('voice_start_failed');
+    rig.runtime.setVoiceProblem('voice_start_failed');
+    expect(rig.state()).toBe('unavailable');
+    expect(rig.kinds()).toContain('stop_speaking');
+    expect(rig.statuses.filter((status) => status.reason === 'voice_start_failed')).toHaveLength(1);
+  });
+
+  it('a microphone that delivers no audio is unavailable with its reason, never listening', () => {
+    const raw = rawVoice();
+    const rig = bench({}, { voice: raw });
+    rig.runtime.talk('tap');
+    expect(rig.state()).toBe('listening');
+    raw.emit({ kind: 'microphone_health', delivering: false });
+    expect(rig.runtime.status()).toMatchObject({
+      state: 'unavailable',
+      reason: 'microphone_silent',
+      talk: 'none',
+    });
+    expect(rig.runtime.talk('tap')).toBe('unavailable');
+    expect(rig.statuses.at(-1)?.reason).toBe('microphone_silent');
+    raw.emit({ kind: 'microphone_health', delivering: true });
+    expect(rig.runtime.status()).toMatchObject({ state: 'idle', reason: null });
+  });
+
+  it('a problem of the host wins over a silent microphone, and the silence shows once it clears', () => {
+    const raw = rawVoice();
+    const rig = bench({}, { voice: raw });
+    raw.emit({ kind: 'microphone_health', delivering: false });
+    rig.runtime.setVoiceProblem('voice_start_failed');
+    expect(rig.runtime.status().reason).toBe('voice_start_failed');
+    rig.runtime.setVoiceProblem(null);
+    expect(rig.runtime.status().reason).toBe('microphone_silent');
+  });
+
+  it('without a brain, a voice that recovers still leaves it unavailable for the brain', () => {
+    const rig = bench({}, { voice: rawVoice(), brain: null });
+    rig.runtime.setVoiceProblem(null);
+    expect(rig.runtime.status().reason).toBe('no_brain');
   });
 });
 
@@ -283,6 +346,21 @@ describe('push-to-talk', () => {
     rig.clock.advance(TAP_MS);
     rig.voice.simulate({ kind: 'key', pressed: false });
     expect(rig.runtime.status().talk).toBe('none');
+    expect(rig.kinds()).not.toContain('talk');
+  });
+
+  it('the button tells the pipeline to open its push-to-talk, and a refused talk tells it nothing', () => {
+    const rig = bench();
+    rig.runtime.talk('press');
+    rig.clock.advance(TAP_MS);
+    rig.runtime.talk('release');
+    expect(rig.commands().filter((command) => command.kind === 'talk')).toEqual([
+      { kind: 'talk', action: 'press' },
+      { kind: 'talk', action: 'release' },
+    ]);
+    rig.runtime.setMuted(true);
+    rig.runtime.talk('tap');
+    expect(rig.commands().filter((command) => command.kind === 'talk')).toHaveLength(2);
   });
 
   it('pressing while it speaks silences it, and the rest of the answer goes to the caption', () => {
@@ -552,7 +630,7 @@ describe('being told to stop', () => {
     const rig = bench();
     askAndHearTheStory(rig);
     rig.say('fica quieto', 300);
-    expect(rig.speechAsked).toEqual(['silent']);
+    expect(rig.changes).toEqual([{ voiceOn: false }]);
     const spokenBeforeTheSilence = rig.kinds().filter((kind) => kind === 'speak').length;
     rig.runtime.talk('tap');
     rig.say('oi');
@@ -563,10 +641,10 @@ describe('being told to stop', () => {
   });
 
   it('asking for the voice back turns the silent mode off', () => {
-    const rig = bench({ speech: 'silent' });
+    const rig = bench({ voiceOn: false });
     rig.runtime.talk('tap');
     rig.say('pode falar');
-    expect(rig.speechAsked).toEqual(['voice']);
+    expect(rig.changes).toEqual([{ voiceOn: true }]);
     expect(rig.state()).toBe('idle');
   });
 
@@ -639,7 +717,7 @@ describe('being told to stop', () => {
   it('switching to silent mode in the settings while it speaks cuts the voice', () => {
     const rig = bench();
     askAndHearTheStory(rig);
-    rig.change({ speech: 'silent' });
+    rig.change({ voiceOn: false });
     expect(rig.state()).toBe('idle');
     expect(rig.kinds()).toContain('stop_speaking');
   });
@@ -778,6 +856,56 @@ describe('where a phrase goes', () => {
   });
 });
 
+describe('a turn the service starts', () => {
+  function serviceBrain() {
+    const listeners: ((event: BrainEvent) => void)[] = [];
+    const brain: Brain = {
+      listen: (listener) => {
+        listeners.push(listener);
+        return () => undefined;
+      },
+      send: () => undefined,
+      interrupt: () => undefined,
+    };
+    const emit = (event: BrainEvent) => {
+      for (const listener of listeners) listener(event);
+    };
+    return { brain, emit };
+  }
+
+  it('after a click approves an item, the answer the service asks for is spoken and captioned', () => {
+    const { brain, emit } = serviceBrain();
+    const rig = bench({}, { brain });
+    emit({ kind: 'piece', turnId: 'service-1', text: 'Mesclei a revisão.' });
+    expect(rig.state()).toBe('speaking');
+    expect(rig.said()).toEqual([
+      expect.objectContaining({ id: 'service-1', text: 'Mesclei a revisão.' }),
+    ]);
+    emit({ kind: 'done', turnId: 'service-1', waitsForYou: false });
+    rig.clock.advance(LONG);
+    expect(rig.state()).toBe('idle');
+  });
+
+  it('never takes over a conversation under way, nor one handed over to Claude Code', () => {
+    const { brain, emit } = serviceBrain();
+    const rig = bench({}, { brain });
+    rig.runtime.talk('tap');
+    emit({ kind: 'piece', turnId: 'service-1', text: 'x' });
+    expect(rig.said()).toEqual([]);
+    rig.runtime.talk('tap');
+    rig.runtime.setHandedOver('t');
+    emit({ kind: 'piece', turnId: 'service-2', text: 'y' });
+    expect(rig.said()).toEqual([]);
+  });
+
+  it('the end of a turn it does not know changes nothing', () => {
+    const { brain, emit } = serviceBrain();
+    const rig = bench({}, { brain });
+    emit({ kind: 'done', turnId: 'nobody', waitsForYou: true });
+    expect(rig.state()).toBe('idle');
+  });
+});
+
 describe('the levels and the lifetime', () => {
   it('the sound levels reach the listener and never the status', () => {
     const rig = bench();
@@ -803,5 +931,176 @@ describe('the levels and the lifetime', () => {
     rig.runtime.dispose();
     raw.emit({ kind: 'push_to_talk', pressed: true });
     expect(rig.state()).toBe('idle');
+  });
+});
+
+describe('the voice and its volume', () => {
+  it('with the voice off, nothing reaches the speech engine and the answer is only text', () => {
+    const rig = bench({ voiceOn: false });
+    rig.runtime.talk('tap');
+    rig.say('oi');
+    rig.clock.advance(LONG);
+    expect(rig.kinds()).not.toContain('speak');
+    expect(rig.said()[0]).toMatchObject({ text: 'Ouvi: oi.', voiced: 0, outcome: 'done' });
+  });
+
+  it('volume zero is the same as the voice off', () => {
+    const rig = bench({ speechVolume: 0 });
+    rig.runtime.talk('tap');
+    rig.say('oi');
+    rig.clock.advance(LONG);
+    expect(rig.kinds()).not.toContain('speak');
+  });
+
+  it('the volume goes to the pipeline at the start and on every change', () => {
+    const rig = bench({ speechVolume: 0.6 });
+    expect(rig.commands()).toContainEqual({ kind: 'volume', volume: 0.6 });
+    rig.change({ speechVolume: 0.3 });
+    expect(rig.commands().at(-1)).toEqual({ kind: 'volume', volume: 0.3 });
+    const count = rig.commands().length;
+    rig.change({ name: 'Plex' });
+    expect(rig.commands().filter((command) => command.kind === 'volume')).toHaveLength(2);
+    expect(rig.commands().length).toBeGreaterThanOrEqual(count);
+  });
+
+  it('"fala mais baixo" and "fala mais alto" change the volume a step, with no authorization', () => {
+    const rig = bench({ speechVolume: 0.6 });
+    rig.runtime.talk('tap');
+    rig.say('fala mais baixo');
+    expect(rig.changes.at(-1)).toEqual({ speechVolume: 0.4, voiceOn: true });
+    rig.runtime.talk('tap');
+    rig.say('ei Case, fala mais alto');
+    expect(rig.changes.at(-1)?.speechVolume).toBe(0.6);
+    expect(rig.state()).toBe('idle');
+  });
+
+  it('the volume stops at zero and at the top, and coming up from zero turns the voice on', () => {
+    const rig = bench({ speechVolume: 0.1, voiceOn: false });
+    rig.runtime.talk('tap');
+    rig.say('mais baixo');
+    expect(rig.changes.at(-1)).toEqual({ speechVolume: 0, voiceOn: false });
+    rig.runtime.talk('tap');
+    rig.say('mais alto');
+    expect(rig.changes.at(-1)).toEqual({ speechVolume: 0.2, voiceOn: true });
+    const loud = bench({ speechVolume: 0.95 });
+    loud.runtime.talk('tap');
+    loud.say('aumenta o volume');
+    expect(loud.changes.at(-1)).toEqual({ speechVolume: 1, voiceOn: true });
+  });
+
+  it('turning the voice off while it speaks cuts the voice', () => {
+    const rig = bench();
+    askAndHearTheStory(rig);
+    rig.change({ speechVolume: 0 });
+    expect(rig.state()).toBe('idle');
+    expect(rig.kinds()).toContain('stop_speaking');
+  });
+});
+
+describe('dictation into a session', () => {
+  const TARGET = { sessionId: 's1', glossary: ['loja', 'workflow-loop'] };
+
+  it('opens the microphone with the glossary of the session, and the phrase goes to the session', () => {
+    const rig = bench();
+    expect(rig.runtime.dictate('tap', TARGET)).toBe('accepted');
+    const sent = rig.commands();
+    expect(sent.slice(-2)).toEqual([
+      { kind: 'open_microphone', glossary: TARGET.glossary },
+      { kind: 'talk', action: 'tap' },
+    ]);
+    expect(rig.runtime.status()).toMatchObject({ dictatingFor: 's1', state: 'idle' });
+    rig.say('roda o workflow-loop');
+    expect(rig.dictated).toEqual([
+      { sessionId: 's1', utteranceId: 'heard-1', text: 'roda o workflow-loop' },
+    ]);
+    expect(rig.captions()).toEqual([]);
+    expect(rig.runtime.status()).toMatchObject({ dictatingFor: null, microphoneOpen: false });
+  });
+
+  it('a held key dictates while held, and the release sends what was said', () => {
+    const rig = bench();
+    rig.runtime.dictate('press', TARGET);
+    rig.voice.simulate({ kind: 'say', text: 'corrige o total', durationMs: 3000 });
+    rig.clock.advance(TAP_MS + 100);
+    rig.runtime.dictate('release', TARGET);
+    expect(rig.dictated.map((heard) => heard.text)).toEqual(['corrige o total']);
+  });
+
+  it('a quick release keeps dictating as a tap, and a second tap ends it', () => {
+    const rig = bench();
+    rig.runtime.dictate('press', TARGET);
+    rig.runtime.dictate('release', TARGET);
+    expect(rig.runtime.status().dictatingFor).toBe('s1');
+    rig.runtime.dictate('tap', TARGET);
+    expect(rig.runtime.status()).toMatchObject({ dictatingFor: null, microphoneOpen: false });
+  });
+
+  it('a phrase that arrives soon after the end still goes to the session; a late one does not', () => {
+    const raw = rawVoice();
+    const rig = bench({}, { voice: raw });
+    rig.runtime.dictate('tap', TARGET);
+    rig.runtime.dictate('tap', TARGET);
+    raw.emit(spoken('primeira'));
+    rig.runtime.dictate('tap', TARGET);
+    rig.runtime.dictate('tap', TARGET);
+    rig.clock.advance(TRANSCRIPTION_GRACE_MS);
+    raw.emit(spoken('tarde demais'));
+    expect(rig.dictated.map((heard) => heard.text)).toEqual(['primeira']);
+    expect(rig.heard()).toEqual([]);
+  });
+
+  it('noise while dictating keeps waiting for the phrase', () => {
+    const raw = rawVoice();
+    const rig = bench({}, { voice: raw });
+    rig.runtime.dictate('tap', TARGET);
+    raw.emit(spoken('  '));
+    expect(rig.runtime.status().dictatingFor).toBe('s1');
+  });
+
+  it('a release without a press changes nothing', () => {
+    const rig = bench();
+    rig.runtime.dictate('release', TARGET);
+    expect(rig.runtime.status().dictatingFor).toBeNull();
+  });
+
+  it('mute blocks the dictation and ends one under way; without a pipeline it is refused', () => {
+    const rig = bench();
+    rig.runtime.dictate('tap', TARGET);
+    rig.runtime.setMuted(true);
+    expect(rig.runtime.status().dictatingFor).toBeNull();
+    expect(rig.runtime.dictate('tap', TARGET)).toBe('muted');
+    expect(bench({}, { voice: null }).runtime.dictate('tap', TARGET)).toBe('unavailable');
+  });
+
+  it('dictating while it speaks silences the voice first', () => {
+    const rig = bench();
+    askAndHearTheStory(rig);
+    rig.runtime.dictate('tap', TARGET);
+    expect(rig.kinds()).toContain('stop_speaking');
+    expect(rig.state()).toBe('idle');
+  });
+});
+
+describe('the conversation opened in Claude Code and the window', () => {
+  it('handed over, the state says so and talking is refused until it comes back', () => {
+    const rig = bench();
+    askAndHearTheStory(rig);
+    rig.runtime.setHandedOver('terminal-1');
+    expect(rig.runtime.status()).toMatchObject({
+      state: 'handed_over',
+      handedOverTo: 'terminal-1',
+    });
+    expect(rig.kinds()).toContain('stop_speaking');
+    expect(rig.runtime.talk('tap')).toBe('handed_over');
+    rig.runtime.setHandedOver(null);
+    expect(rig.runtime.status()).toMatchObject({ state: 'idle', handedOverTo: null });
+    expect(rig.runtime.talk('tap')).toBe('accepted');
+  });
+
+  it('the native window, available or not, shown or not, is part of the status', () => {
+    const rig = bench();
+    expect(rig.runtime.status().window).toEqual(NO_WINDOW);
+    rig.runtime.setWindow({ ...NO_WINDOW, available: true, visible: true });
+    expect(rig.statuses.at(-1)?.window).toMatchObject({ available: true, visible: true });
   });
 });

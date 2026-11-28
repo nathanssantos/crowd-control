@@ -1,0 +1,272 @@
+import {
+  createScriptedBrain,
+  type VoiceCommand,
+  type VoiceEvent,
+} from '@crowd-control/assistant-runtime';
+import { manualClock } from '@crowd-control/assistant-runtime/testing';
+import type { PipelineSettings, WindowEvent } from '@crowd-control/assistant-voice-pipeline';
+import { assistantViewOf } from '@crowd-control/core';
+import { DEFAULT_ASSISTANT_SETTINGS } from '@crowd-control/protocol';
+import { afterEach, describe, expect, it } from 'vitest';
+import { createTestBench } from '../testing.ts';
+import { type AssistantHost, createAssistantHost } from './assistant-host.ts';
+import {
+  CLICKS_PASS_MENU_ID,
+  deferredVoice,
+  type NativeVoice,
+  type NativeVoiceStart,
+  type NativeWindowState,
+  voiceProblemOf,
+  windowMenu,
+} from './native-voice.ts';
+
+const FACE = { url: 'http://127.0.0.1:4999/assistant?surface=widget', token: 'secret' };
+
+interface FakeVoice extends NativeVoice {
+  sent: VoiceCommand[];
+  calls: string[];
+  menus: unknown[];
+  window: (event: WindowEvent) => void;
+  hear: (event: VoiceEvent) => void;
+  stopped: boolean;
+}
+
+function windowState(overrides: Partial<NativeWindowState> = {}): NativeWindowState {
+  return {
+    visible: true,
+    onScreen: true,
+    mode: 'widget',
+    frame: { x: 0, y: 0, width: 360, height: 220 },
+    interactive: true,
+    alwaysOnTop: true,
+    fullScreen: false,
+    url: FACE.url,
+    offscreen: false,
+    menu: [],
+    ...overrides,
+  };
+}
+
+function fakeVoice(): FakeVoice {
+  const voiceListeners = new Set<(event: VoiceEvent) => void>();
+  const windowListeners = new Set<(event: WindowEvent) => void>();
+  const fake: FakeVoice = {
+    sent: [],
+    calls: [],
+    menus: [],
+    stopped: false,
+    listen: (listener) => {
+      voiceListeners.add(listener);
+      return () => voiceListeners.delete(listener);
+    },
+    send: (command) => {
+      fake.sent.push(command);
+    },
+    settingsChanged: () => {
+      fake.calls.push('settingsChanged');
+    },
+    showWindow: (shown) => {
+      fake.calls.push(`show ${shown.url} ${shown.token}`);
+      return Promise.resolve(undefined);
+    },
+    hideWindow: () => {
+      fake.calls.push('hide');
+      return Promise.resolve(undefined);
+    },
+    setWindowInteractive: (interactive) => {
+      fake.calls.push(`interactive ${String(interactive)}`);
+      return Promise.resolve(undefined);
+    },
+    setWindowMenu: (items) => {
+      fake.menus.push(items);
+      return Promise.resolve(undefined);
+    },
+    listenWindow: (listener) => {
+      windowListeners.add(listener);
+      return () => windowListeners.delete(listener);
+    },
+    stop: () => {
+      fake.stopped = true;
+      return Promise.resolve();
+    },
+    window: (event) => {
+      for (const listener of windowListeners) listener(event);
+    },
+    hear: (event) => {
+      for (const listener of voiceListeners) listener(event);
+    },
+  };
+  return fake;
+}
+
+let host: AssistantHost | null = null;
+
+afterEach(() => {
+  host?.stop();
+  host = null;
+});
+
+function settle() {
+  return new Promise((resolve) => {
+    setImmediate(resolve);
+  });
+}
+
+function start(startVoice: (settings: () => PipelineSettings) => Promise<NativeVoiceStart>) {
+  const bench = createTestBench();
+  const manager = bench.newManager();
+  const clock = manualClock();
+  const logged: string[] = [];
+  let ids = 0;
+  host = createAssistantHost({
+    mode: 'native',
+    browseRoot: bench.projectPath,
+    manager,
+    store: bench.store,
+    newId: () => `id-${String((ids += 1))}`,
+    now: clock.now,
+    clock,
+    brain: createScriptedBrain({ clock }),
+    startVoice,
+    faceAddress: () => FACE,
+    log: (message) => logged.push(message),
+  });
+  host.start();
+  const status = () => assistantViewOf(manager.snapshot()).status;
+  return { host, manager, status, logged };
+}
+
+describe('the real voice pipeline in the native mode', () => {
+  it('is unavailable while it starts, then the commands sent meanwhile reach it in order', async () => {
+    const voice = fakeVoice();
+    let finish: (started: NativeVoiceStart) => void = () => undefined;
+    const seen: { settings: (() => PipelineSettings) | null } = { settings: null };
+    const { status, host: running } = start((settings) => {
+      seen.settings = settings;
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    });
+    expect(status()).toMatchObject({ state: 'unavailable', reason: 'voice_starting' });
+    expect(running.talk('tap')).toBe('unavailable');
+    finish({ available: true, voice });
+    await settle();
+    expect(status()).toMatchObject({ state: 'idle', reason: null });
+    expect(status().window).toMatchObject({ available: true, visible: false });
+    expect(voice.sent.map((command) => command.kind)).toContain('volume');
+    expect(seen.settings?.()).toMatchObject({
+      name: DEFAULT_ASSISTANT_SETTINGS.name,
+      voice: DEFAULT_ASSISTANT_SETTINGS.voice,
+    });
+    expect(seen.settings?.().glossary).toContain('merge');
+    expect(running.talk('tap')).toBe('accepted');
+    expect(voice.sent.at(-1)).toEqual({ kind: 'talk', action: 'tap' });
+  });
+
+  it('each reason the pipeline gives becomes the reason of the assistant, and the detail is logged', async () => {
+    const { status, logged } = start(() =>
+      Promise.resolve({ available: false, reason: 'models_missing', detail: 'run voice:setup' }),
+    );
+    await settle();
+    expect(status()).toMatchObject({ state: 'unavailable', reason: 'models_missing' });
+    expect(logged.join('\n')).toContain('run voice:setup');
+    expect(voiceProblemOf('start_failed')).toBe('voice_start_failed');
+    expect(voiceProblemOf('helper_missing')).toBe('helper_missing');
+    expect(voiceProblemOf('voice_environment_missing')).toBe('voice_environment_missing');
+  });
+
+  it('a start that throws counts as a failed start', async () => {
+    const { status } = start(() => Promise.reject(new Error('no socket')));
+    await settle();
+    expect(status().reason).toBe('voice_start_failed');
+  });
+
+  it('the window opens on the face page with the token, takes clicks and gets the menu', async () => {
+    const voice = fakeVoice();
+    const { status, host: running } = start(() => Promise.resolve({ available: true, voice }));
+    await settle();
+    expect(running.showWindow(true)).toBe('shown');
+    await settle();
+    expect(voice.calls).toEqual([`show ${FACE.url} ${FACE.token}`, 'interactive true']);
+    expect(voice.menus).toEqual([windowMenu(null)]);
+    voice.window({ kind: 'changed', state: windowState() });
+    expect(status().window).toEqual({
+      available: true,
+      visible: true,
+      mode: 'widget',
+      fullScreen: false,
+      size: { width: 360, height: 220 },
+      clicksPass: false,
+    });
+    expect(voice.menus.at(-1)).toEqual(windowMenu(windowState()));
+    voice.window({
+      kind: 'changed',
+      state: windowState({ frame: { x: 9, y: 9, width: 1280, height: 800 } }),
+    });
+    expect(voice.menus).toHaveLength(2);
+    expect(status().window.size).toEqual({ width: 1280, height: 800 });
+    expect(running.showWindow(false)).toBe('hidden');
+    await settle();
+    expect(voice.calls.at(-1)).toBe('hide');
+  });
+
+  it('letting clicks pass is a menu entry that flips the window and shows checked', async () => {
+    const voice = fakeVoice();
+    const { status } = start(() => Promise.resolve({ available: true, voice }));
+    await settle();
+    voice.window({ kind: 'changed', state: windowState() });
+    voice.window({ kind: 'menu_selected', id: CLICKS_PASS_MENU_ID });
+    expect(voice.calls.at(-1)).toBe('interactive false');
+    voice.window({ kind: 'changed', state: windowState({ interactive: false }) });
+    expect(status().window.clicksPass).toBe(true);
+    const menu = voice.menus.at(-1) as { id?: string; checked?: boolean }[];
+    expect(menu.find((entry) => entry.id === CLICKS_PASS_MENU_ID)?.checked).toBe(true);
+    voice.window({ kind: 'menu_selected', id: 'window.maximize' });
+    voice.window({ kind: 'loaded', url: FACE.url });
+    expect(voice.calls.at(-1)).toBe('interactive false');
+  });
+
+  it('a settings change reaches the pipeline, and stopping the service stops it', async () => {
+    const voice = fakeVoice();
+    const { manager } = start(() => Promise.resolve({ available: true, voice }));
+    await settle();
+    manager.updateSettings({ assistant: { voice: 'pf_dora' } });
+    await settle();
+    expect(voice.calls).toContain('settingsChanged');
+    host?.stop();
+    host = null;
+    await settle();
+    expect(voice.stopped).toBe(true);
+  });
+
+  it('a pipeline that finishes starting after the service stopped is stopped at once', async () => {
+    const voice = fakeVoice();
+    let finish: (started: NativeVoiceStart) => void = () => undefined;
+    start(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    host?.stop();
+    host = null;
+    finish({ available: true, voice });
+    await settle();
+    expect(voice.stopped).toBe(true);
+  });
+
+  it('a deferred voice drops what waited once the start failed', () => {
+    const waiting = deferredVoice();
+    waiting.pipeline.send({ kind: 'mute', muted: true });
+    waiting.drop();
+    const voice = fakeVoice();
+    waiting.attach(voice);
+    expect(voice.sent).toEqual([]);
+    const heard: VoiceEvent[] = [];
+    const leave = waiting.pipeline.listen((event) => heard.push(event));
+    voice.hear({ kind: 'microphone_released' });
+    leave();
+    voice.hear({ kind: 'microphone_released' });
+    expect(heard).toEqual([{ kind: 'microphone_released' }]);
+  });
+});

@@ -10,6 +10,7 @@ import { machineView, startPlanOf } from '../service/start-plan.ts';
 import { claimStart, releaseStart } from '../service/start-lock.ts';
 import { createSupervisor, type Snapshot } from '../service/supervisor.ts';
 import type { WorkspaceState } from '@crowd-control/core';
+import type { EventEnvelope } from '@crowd-control/protocol';
 import { addressWhenConnected, type ServiceActions, serviceActions } from '../service/actions.ts';
 import { screenOf, serviceReport } from '../views/status.ts';
 import { accountPickItems, projectOfFolders, projectsOfFolders } from '../views/usage.ts';
@@ -28,6 +29,7 @@ import { missingInSetup } from '../screens/setup-needs.ts';
 import { loopsRefreshKey, type ProjectLoops } from '../views/loops.ts';
 import { focusTerminalOf } from './terminal-focus.ts';
 import { startDictation } from './dictation.ts';
+import { startAssistantCommands } from './assistant-commands.ts';
 import { startAssistantFace } from './assistant-face.ts';
 import { startWindowAlerts } from './window-alerts.ts';
 import { startWindowPresence } from './window-presence.ts';
@@ -110,6 +112,7 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
   usageBar.command = 'crowdControl.showAccounts';
 
   let renderAssistant: () => void = () => undefined;
+  let followAssistant: (event: EventEnvelope) => void = () => undefined;
   const render = (snapshot: Snapshot) => {
     renderAssistant();
     const screen = screenOf({
@@ -181,6 +184,7 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
     log,
     onEvent: (event) => {
       if (event.type === 'loop.changed') refreshLoops();
+      followAssistant(event);
     },
     onChange: (snapshot) => {
       alerts.observe(lastWorkspace, snapshot.workspace);
@@ -349,9 +353,29 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
     address: () => addressWhenConnected(supervisor.snapshot().connection),
     workspace: () => supervisor.snapshot().workspace,
     withService,
+    openings,
     log,
   });
-  renderAssistant = assistant.render;
+  const dictation = startDictation({
+    workspace: () => supervisor.snapshot().workspace,
+    trees: [needsYou, sessions],
+    withService,
+    log,
+  });
+  const assistantCommands = startAssistantCommands({
+    presence,
+    workspace: () => supervisor.snapshot().workspace,
+    withService,
+    log,
+  });
+  renderAssistant = () => {
+    assistant.render();
+    dictation.render();
+  };
+  followAssistant = (event) => {
+    dictation.onEvent(event);
+    assistantCommands.onEvent(event);
+  };
 
   context.subscriptions.push(
     needsYou,
@@ -365,11 +389,7 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
     usageBar,
     { dispose: presence.dispose },
     loopsTree,
-    startDictation({
-      workspace: () => supervisor.snapshot().workspace,
-      trees: [needsYou, sessions],
-      log,
-    }),
+    dictation,
     assistant,
     { dispose: panels.dispose },
     { dispose: openings.dispose },

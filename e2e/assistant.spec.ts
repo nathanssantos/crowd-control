@@ -18,8 +18,13 @@ const STATE_WORDS: Record<AssistantState, string> = {
   speaking: 'Falando',
   waiting: 'Esperando você',
   muted: 'No mudo',
+  handed_over: 'No Claude Code',
   unavailable: 'Indisponível',
 };
+const WIDGET_COMPACT = { width: 360, height: 140 };
+const WIDGET_FULL = { width: 1280, height: 800 };
+const TAB_FOR_THE_WIDGET = { width: 384, height: 600 };
+const BACKDROPS = { dark: '#0b0d12', light: '#f4f1ea' } as const;
 
 test.describe.configure({ mode: 'serial' });
 
@@ -49,6 +54,7 @@ async function reach(page: Page, state: AssistantState): Promise<void> {
 }
 
 async function calm(page: Page): Promise<void> {
+  await simulate(page, { kind: 'hand_over', terminalId: null });
   await call(page, 'POST', '/assistant/mute', { muted: true });
   await call(page, 'POST', '/assistant/mute', { muted: false });
   await reach(page, 'idle');
@@ -71,7 +77,7 @@ async function ask(page: Page, text: string): Promise<void> {
 test.beforeEach(async ({ page }) => {
   await signIn(page);
   await call(page, 'POST', '/settings', {
-    assistant: { name: NAME, wakeByVoice: false, speech: 'voice' },
+    assistant: { name: NAME, wakeByVoice: false, voiceOn: true, speechVolume: 0.8 },
   });
   await calm(page);
 });
@@ -160,23 +166,150 @@ test('with the call by voice off a wake does nothing; turned on in the face, a w
   await openFace(page);
   expect(await simulate(page, { kind: 'wake' })).toBe(false);
   await expect(stateLine(page)).toContainText('Pronto');
-  await page.getByRole('switch', { name: 'Chamada por voz' }).click();
-  await expect(page.getByRole('switch', { name: 'Chamada por voz' })).toBeChecked();
+  await page.getByRole('button', { name: 'Chamada por voz' }).click();
+  await expect(page.getByRole('button', { name: 'Chamada por voz' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await expect.poll(async () => (await assistantOf(page)).view.status.microphoneOpen).toBe(true);
   expect(await simulate(page, { kind: 'wake' })).toBe(true);
   await expect(stateLine(page)).toContainText('Ouvindo');
 });
 
-test('the silent mode answers on the screen only', async ({ page }) => {
+test('the speaker button opens the volume in percent, moved by keyboard, and the voice switch next to it', async ({
+  page,
+}) => {
   await openFace(page);
-  await page.getByRole('switch', { name: 'Modo silencioso' }).click();
-  await expect(page.getByRole('switch', { name: 'Modo silencioso' })).toBeChecked();
+  const button = page.getByRole('button', { name: 'Volume e voz' });
+  await button.click();
+  await expect(button).toHaveAttribute('aria-expanded', 'true');
+  const slider = page.getByRole('slider', { name: 'Volume da voz' });
+  await expect(slider).toHaveAttribute('aria-valuetext', '80%');
+  await slider.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(async () => (await assistantOf(page)).settings.speechVolume).toBe(0.81);
+  await expect(slider).toHaveAttribute('aria-valuetext', '81%');
+});
+
+test('with the voice off, nothing is spoken and the answer comes only as text', async ({
+  page,
+}) => {
+  await openFace(page);
+  await page.getByRole('button', { name: 'Volume e voz' }).click();
+  await page.getByRole('button', { name: 'Voz', exact: true }).click();
+  await expect(page.getByText('Sem voz: a resposta vem só em texto.')).toBeVisible();
   await ask(page, 'oi de novo');
   await expect(page.getByRole('region', { name: 'Legenda' })).toContainText('Ouvi: oi de novo.');
   await expect
     .poll(async () => (await assistantOf(page)).view.captions.at(-1))
     .toMatchObject({ role: 'assistant', voiced: 0, outcome: 'done' });
   await expect(stateLine(page)).toContainText('Pronto');
+});
+
+test('items that wait show their class and change, are marked as shown, and a click answers each', async ({
+  page,
+}) => {
+  await openFace(page);
+  await simulate(page, {
+    kind: 'propose',
+    summary: 'Mudar o modelo para o Opus',
+    gateClass: 'authorize',
+    setting: { key: 'model', before: 'sonnet', after: 'opus' },
+  });
+  await simulate(page, {
+    kind: 'propose',
+    summary: 'Publicar em produção',
+    gateClass: 'screen_only',
+  });
+  const waiting = page.getByRole('region', { name: 'Esperando a sua autorização' });
+  await expect(waiting.getByRole('listitem', { name: 'Mudar o modelo para o Opus' })).toContainText(
+    'De sonnet para opus',
+  );
+  await expect(waiting.getByRole('listitem', { name: 'Publicar em produção' })).toContainText(
+    'Só na tela',
+  );
+  await expect
+    .poll(async () => (await assistantOf(page)).view.items.map((item) => item.state))
+    .toEqual(['shown', 'shown']);
+  await waiting.getByRole('button', { name: 'Negar: Publicar em produção' }).click();
+  await waiting.getByRole('button', { name: 'Aprovar: Mudar o modelo para o Opus' }).click();
+  await expect(waiting).toBeHidden();
+  expect((await assistantOf(page)).view.items).toEqual([]);
+});
+
+test('handed over to Claude Code, the face says so and blocks talking until it comes back', async ({
+  page,
+}) => {
+  await openFace(page);
+  await simulate(page, { kind: 'hand_over', terminalId: 'terminal-x' });
+  await expect(stateLine(page)).toContainText('No Claude Code');
+  await expect(
+    page.getByText('Aberto no Claude Code. A conversa continua no terminal.'),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Falar' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Abrir no Claude Code' })).toBeDisabled();
+  await simulate(page, { kind: 'hand_over', terminalId: null });
+  await expect(stateLine(page)).toContainText('Pronto');
+});
+
+test('in a browser, the button shows the command that opens the conversation in Claude Code', async ({
+  page,
+}) => {
+  await page.route(`${E2E_ORIGIN}/api/assistant/open-in-claude-code`, (route) =>
+    route.fulfill({ json: { terminalId: 'terminal-y', sessionId: 'conversa-1' } }),
+  );
+  await page.route(`${E2E_ORIGIN}/api/terminals/terminal-y`, (route) =>
+    route.fulfill({
+      json: {
+        terminalId: 'terminal-y',
+        command: 'claude --resume conversa-1',
+        directory: '/dev/assistant',
+      },
+    }),
+  );
+  await openFace(page);
+  await page.getByRole('button', { name: 'Abrir no Claude Code' }).click();
+  await expect(page.getByText('claude --resume conversa-1')).toBeVisible();
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+async function openWidget(page: Page, theme: 'dark' | 'light', backdrop: string): Promise<void> {
+  await page.route(`${E2E_ORIGIN}/widget-backdrop`, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html><html style="color-scheme:${theme}"><body style="margin:0;background:${backdrop}">
+<iframe title="widget" src="/assistant?surface=widget&theme=${theme}" style="width:100vw;height:100vh;border:0;background:transparent" allowtransparency="true"></iframe>
+</body></html>`,
+    }),
+  );
+  await page.goto('/widget-backdrop');
+  await expect(
+    page.frameLocator('iframe[title="widget"]').getByRole('heading', { level: 1, name: NAME }),
+  ).toBeVisible();
+}
+
+test('the native window: compact and transparent when small, the whole face when large', async ({
+  page,
+}) => {
+  await page.setViewportSize(WIDGET_COMPACT);
+  await openWidget(page, 'dark', BACKDROPS.dark);
+  const widget = page.frameLocator('iframe[title="widget"]');
+  await expect(widget.locator('html')).toHaveAttribute('data-surface', 'widget-compact');
+  await expect(widget.getByRole('button', { name: 'Falar' })).toBeVisible();
+  await expect(widget.getByRole('button', { name: 'Mudo' })).toBeVisible();
+  await expect(widget.getByRole('region', { name: 'Legenda' })).toHaveCount(0);
+  const background = await widget
+    .locator('body')
+    .evaluate((body) => getComputedStyle(body).backgroundColor);
+  expect(background).toBe('rgba(0, 0, 0, 0)');
+  await page.setViewportSize(WIDGET_FULL);
+  await expect(widget.locator('html')).toHaveAttribute('data-surface', 'widget-full');
+  await expect(widget.getByRole('button', { name: 'Volume e voz' })).toBeVisible();
+  const opaque = await widget
+    .locator('body')
+    .evaluate((body) => getComputedStyle(body).backgroundColor);
+  expect(opaque).not.toBe('rgba(0, 0, 0, 0)');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('the light theme comes from the address, and less motion calms the line', async ({ page }) => {
@@ -206,6 +339,10 @@ for (const theme of ['dark', 'light'] as const) {
 }
 
 const POSES: Record<Exclude<AssistantState, 'unavailable'>, (page: Page) => Promise<void>> = {
+  handed_over: async (page) => {
+    await simulate(page, { kind: 'hand_over', terminalId: 'terminal-x' });
+    await page.waitForTimeout(600);
+  },
   idle: (page) => page.waitForTimeout(400),
   listening: async (page) => {
     await call(page, 'POST', '/assistant/talk', { action: 'tap' });
@@ -249,9 +386,110 @@ test('every state is captured in both themes, in the sidebar and in the floating
         await calm(page);
         await pose(page);
         await expect(stateLine(page)).toContainText(STATE_WORDS[state as AssistantState]);
-        await expect(page.locator('canvas')).toHaveAttribute('data-look', state);
+        await expect(page.locator('canvas')).toHaveAttribute(
+          'data-look',
+          state === 'handed_over' ? 'muted' : state,
+        );
         await page.screenshot({ path: join(SHOTS, `${theme}-${size}-${state}.png`) });
       }
     }
+  }
+});
+
+test('the new parts are captured in both themes: the volume open, the voice off, items waiting, handed over', async ({
+  page,
+}) => {
+  test.setTimeout(1000 * 120);
+  mkdirSync(SHOTS, { recursive: true });
+  for (const theme of ['dark', 'light'] as const) {
+    await page.setViewportSize(SIDEBAR);
+    await calm(page);
+    await call(page, 'POST', '/settings', { assistant: { voiceOn: true, speechVolume: 0.8 } });
+    await openFace(page, theme);
+    await page.getByRole('button', { name: 'Volume e voz' }).click();
+    await page.screenshot({ path: join(SHOTS, `${theme}-sidebar-volume-open.png`) });
+    const voice = page.getByRole('button', { name: 'Voz', exact: true });
+    await voice.click();
+    await expect(page.getByText('Sem voz: a resposta vem só em texto.')).toBeVisible();
+    await expect(voice).toHaveAttribute('aria-pressed', 'false');
+    await expect(voice).toBeEnabled();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: join(SHOTS, `${theme}-sidebar-voice-off.png`) });
+    await call(page, 'POST', '/settings', { assistant: { voiceOn: true } });
+    await simulate(page, {
+      kind: 'propose',
+      summary: 'Mudar o modelo para o Opus',
+      gateClass: 'authorize',
+      setting: { key: 'model', before: 'sonnet', after: 'opus' },
+    });
+    await simulate(page, {
+      kind: 'propose',
+      summary: 'Publicar em produção',
+      gateClass: 'screen_only',
+    });
+    await expect(page.getByRole('region', { name: 'Esperando a sua autorização' })).toBeVisible();
+    await page
+      .getByRole('region', { name: 'Esperando a sua autorização' })
+      .scrollIntoViewIfNeeded();
+    await page.screenshot({ path: join(SHOTS, `${theme}-sidebar-items.png`) });
+    for (const item of (await assistantOf(page)).view.items) {
+      await call(page, 'POST', `/assistant/items/${item.id}/answer`, { decision: 'deny' });
+    }
+    await simulate(page, { kind: 'hand_over', terminalId: 'terminal-x' });
+    await expect(stateLine(page)).toContainText('No Claude Code');
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+      document.querySelector('main div')?.scrollTo(0, 0);
+    });
+    await page.screenshot({ path: join(SHOTS, `${theme}-sidebar-handed-over.png`) });
+    await simulate(page, { kind: 'hand_over', terminalId: null });
+  }
+  for (const theme of ['dark', 'light'] as const) {
+    for (const [name, backdrop] of Object.entries(BACKDROPS)) {
+      await page.setViewportSize(WIDGET_COMPACT);
+      await calm(page);
+      await openWidget(page, theme, backdrop);
+      await ask(page, 'conta uma história');
+      await reach(page, 'speaking');
+      await page.waitForTimeout(1200);
+      await page.screenshot({ path: join(SHOTS, `${theme}-widget-compact-on-${name}.png`) });
+      await page.setViewportSize(WIDGET_FULL);
+      await page.waitForTimeout(800);
+      await page.screenshot({ path: join(SHOTS, `${theme}-widget-full-on-${name}.png`) });
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+    }
+  }
+});
+
+test('the widget draws the same line as the tab, in every state, side by side', async ({
+  page,
+}) => {
+  test.setTimeout(1000 * 150);
+  mkdirSync(SHOTS, { recursive: true });
+  const sizeOf = (canvas: ReturnType<Page['locator']>) =>
+    canvas.evaluate((element) => ({
+      width: element.clientWidth,
+      height: element.clientHeight,
+      renderer: (element as HTMLCanvasElement).dataset.renderer,
+      look: (element as HTMLCanvasElement).dataset.look,
+    }));
+  for (const [state, pose] of Object.entries(POSES)) {
+    await page.setViewportSize(TAB_FOR_THE_WIDGET);
+    await calm(page);
+    await openFace(page, 'dark');
+    await pose(page);
+    const tab = page.locator('canvas');
+    const inTab = await sizeOf(tab);
+    await tab.screenshot({ path: join(SHOTS, `line-${state}-tab.png`) });
+    await page.setViewportSize(WIDGET_COMPACT);
+    await calm(page);
+    await openWidget(page, 'dark', BACKDROPS.light);
+    await pose(page);
+    const widget = page.frameLocator('iframe[title="widget"]').locator('canvas');
+    const inWidget = await sizeOf(widget);
+    await widget.screenshot({ path: join(SHOTS, `line-${state}-widget.png`) });
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    expect(inWidget).toEqual(inTab);
+    expect(inTab.renderer).toBe('webgl');
   }
 });

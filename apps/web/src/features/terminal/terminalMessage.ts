@@ -1,4 +1,5 @@
 export const OPEN_TERMINAL_MESSAGE_TYPE = 'crowd-control:open-terminal';
+export const SHOW_TERMINAL_MESSAGE_TYPE = 'crowd-control:show-terminal';
 
 export interface OpenTerminalMessage {
   type: typeof OPEN_TERMINAL_MESSAGE_TYPE;
@@ -15,4 +16,8 @@ export function embeddingWindow(page: Window): Window | null {
 
 export function askToOpenTerminal(embedder: Window, terminalId: string): void {
   embedder.postMessage(openTerminalMessage(terminalId), '*');
+}
+
+export function askToShowTerminal(embedder: Window, terminalId: string): void {
+  embedder.postMessage({ type: SHOW_TERMINAL_MESSAGE_TYPE, terminalId }, '*');
 }

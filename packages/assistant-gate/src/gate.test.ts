@@ -758,18 +758,37 @@ describe('own settings', () => {
 
   it('the settings a tool can change are exactly the ones of the plan', () => {
     expect(Object.keys(assistantSettingSchemas).sort()).toEqual([
+      'allowedConnectors',
+      'color',
+      'home',
       'listeningHours',
       'model',
       'name',
-      'persona',
+      'personaPath',
       'personaText',
       'personaTraits',
       'secretFiles',
+      'speechVolume',
+      'stopPhrases',
       'teamsSending',
       'voice',
+      'voiceOn',
       'wakeByVoice',
       'wakePhrases',
     ]);
+  });
+
+  it('changing the volume or turning the voice off or on needs no authorization', async () => {
+    const harness = createHarness({ settings: { speechVolume: 0.8, voiceOn: true } });
+    expect(
+      await harness.screen('setting_change', { key: 'speechVolume', value: 0.3 }),
+    ).toMatchObject({
+      verdict: 'run',
+    });
+    expect(await harness.screen('setting_change', { key: 'voiceOn', value: false })).toMatchObject({
+      verdict: 'run',
+    });
+    expect(harness.gate.items()).toEqual([]);
   });
 
   it('an item lives for the fixed time, whatever was asked before', async () => {

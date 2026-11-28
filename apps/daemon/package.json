@@ -15,6 +15,7 @@
     "@crowd-control/assistant-brain": "workspace:*",
     "@crowd-control/assistant-gate": "workspace:*",
     "@crowd-control/assistant-runtime": "workspace:*",
+    "@crowd-control/assistant-voice-pipeline": "workspace:*",
     "@crowd-control/connector-skills-bridge": "workspace:*",
     "@crowd-control/core": "workspace:*",
     "@crowd-control/protocol": "workspace:*",

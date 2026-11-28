@@ -8,9 +8,7 @@ import {
   type AssistantSettingsPatch,
   type AssistantToolInput,
   type AssistantToolName,
-  assistantSettingSchemas,
   assistantSettingsPatchSchema,
-  type SecretFileMode,
 } from '@crowd-control/protocol';
 import type { LoopReader } from '../loops.ts';
 import type { CommandChannel } from './command-channel.ts';
@@ -36,7 +34,6 @@ export interface ToolExecutorDependencies {
   cards: Pick<ProjectCards, 'read'>;
   files: ProjectFiles;
   saidAt: (utteranceId: string) => string;
-  setSecretFiles: (secretFiles: Record<string, SecretFileMode>) => void;
   openSession: (input: AssistantToolInput<'open_session'>) => Promise<ToolAnswer>;
   readRuleSource: (input: AssistantToolInput<'read_rule_source'>) => string;
 }
@@ -44,14 +41,10 @@ export interface ToolExecutorDependencies {
 type Executor<N extends AssistantToolName> = (input: AssistantToolInput<N>) => Promise<ToolAnswer>;
 export type ToolExecutors = { [N in AssistantToolName]?: Executor<N> };
 
-const SETTING_KEYS_OF_THE_SERVICE: Readonly<Record<string, string>> = {
-  name: 'name',
-  wakeByVoice: 'wakeByVoice',
-  wakePhrases: 'wakePhrases',
-  model: 'model',
-  voice: 'voice',
-  persona: 'personaPath',
-};
+const SETTINGS_KEPT_IN_THE_PERSONA_FILE: ReadonlySet<string> = new Set([
+  'personaText',
+  'personaTraits',
+]);
 
 function said(text: string): ToolAnswer {
   return { text, isError: false };
@@ -138,20 +131,14 @@ export function createToolExecutors(dependencies: ToolExecutorDependencies): Too
       return Promise.resolve(said('Parei de falar.'));
     },
     quiet_mode: ({ on }) => {
-      dependencies.updateAssistantSettings({ speech: on ? 'silent' : 'voice' });
-      return Promise.resolve(said(on ? 'Modo silencioso ligado.' : 'Voz de volta.'));
+      dependencies.updateAssistantSettings({ voiceOn: !on });
+      return Promise.resolve(said(on ? 'Sem voz: respondo só em texto.' : 'Voz de volta.'));
     },
     setting_change: ({ key, value }) => {
-      if (key === 'secretFiles') {
-        const secretFiles = assistantSettingSchemas.secretFiles.safeParse(value);
-        if (!secretFiles.success)
-          return Promise.resolve(refused('O valor não serve para secretFiles.'));
-        dependencies.setSecretFiles(secretFiles.data);
-        return Promise.resolve(said('Leitura dos arquivos de segredo ajustada.'));
+      if (SETTINGS_KEPT_IN_THE_PERSONA_FILE.has(key)) {
+        return Promise.resolve(refused(NOT_AVAILABLE_YET));
       }
-      const serviceKey = SETTING_KEYS_OF_THE_SERVICE[key];
-      if (serviceKey === undefined) return Promise.resolve(refused(NOT_AVAILABLE_YET));
-      const patch = assistantSettingsPatchSchema.safeParse({ [serviceKey]: value });
+      const patch = assistantSettingsPatchSchema.strict().safeParse({ [key]: value });
       if (!patch.success) return Promise.resolve(refused(`O valor não serve para ${key}.`));
       dependencies.updateAssistantSettings(patch.data);
       return Promise.resolve(said(`Ajuste ${key} mudado.`));

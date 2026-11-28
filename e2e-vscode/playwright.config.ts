@@ -1,5 +1,4 @@
-import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { defineConfig } from '@playwright/test';
 
@@ -12,13 +11,7 @@ export const VSCODE_E2E_PROJECT = join(VSCODE_E2E_DIRECTORY, 'projects', 'loja')
 export const VSCODE_E2E_USER_DATA = join(VSCODE_E2E_DIRECTORY, 'ud0');
 export const VSCODE_E2E_EXTENSIONS = join(VSCODE_E2E_DIRECTORY, 'extensions');
 export const VSCODE_SHOTS = join(REPOSITORY, '.local', 'shots', 'vscode');
-export const DICTATION_CACHE =
-  process.env.CROWD_CONTROL_DICTATION_CACHE ?? join(REPOSITORY, '.local', 'dictation-cache');
-export const DICTATION_MODELS = join(DICTATION_CACHE, 'models');
-export const DICTATION_RUNTIME = join(DICTATION_CACHE, 'runtime');
 export const DICTATION_PROJECT = join(VSCODE_E2E_DIRECTORY, 'projects', 'mesa');
-export const DICTATION_PHRASE = 'fix the total of the cart';
-export const DICTATION_WAV = join(VSCODE_E2E_DIRECTORY, 'dictation.wav');
 export const VSCODE_E2E_STARTED_PORT = PORT_BASE + 1;
 export const VSCODE_E2E_STARTED_HOME = join(VSCODE_E2E_DIRECTORY, 'home-started');
 export const VSCODE_E2E_CLAUDE_HOME = join(VSCODE_E2E_DIRECTORY, 'claude-home');
@@ -79,21 +72,8 @@ if (!process.env.CROWD_CONTROL_VSCODE_E2E_PREPARED) {
     mkdirSync(directory, { recursive: true });
   }
   writeFileSync(join(VSCODE_E2E_PROJECT, 'README.md'), '# Loja\n');
-  mkdirSync(DICTATION_MODELS, { recursive: true });
-  mkdirSync(DICTATION_RUNTIME, { recursive: true });
   mkdirSync(DICTATION_PROJECT, { recursive: true });
   writeFileSync(join(DICTATION_PROJECT, 'README.md'), '# Mesa\n');
-  symlinkSync(DICTATION_MODELS, join(VSCODE_E2E_USER_DATA, 'chatDictationModels'));
-  symlinkSync(DICTATION_RUNTIME, join(VSCODE_E2E_USER_DATA, 'chatDictationRuntime'));
-  execFileSync('say', [
-    '-v',
-    'Samantha',
-    '--file-format=WAVE',
-    '--data-format=LEI16@16000',
-    '-o',
-    DICTATION_WAV,
-    `${DICTATION_PHRASE} [[slnc 1000]]`,
-  ]);
   writeFileSync(join(ACCOUNTS_E2E_PROJECT, 'README.md'), '# Caixa\n');
   writeFileSync(join(VSCODE_E2E_SHELL_HOME, '.zshrc'), `${TEST_SHELL}\n`);
   for (const skill of ['queue', 'workflow-loop']) {

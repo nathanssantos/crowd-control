@@ -5,6 +5,7 @@ import {
   screenPath,
   screenTitle,
   terminalAskedBy,
+  terminalRequestOf,
   themeOfColorKind,
   webviewHtml,
 } from './screens.ts';
@@ -92,6 +93,16 @@ describe('a terminal asked by the embedded page', () => {
     expect(asked(ORIGIN, { type: 'crowd-control:open-terminal', terminalId: '' })).toBeNull();
     expect(terminalAskedBy(null, ORIGIN)).toBeNull();
     expect(terminalAskedBy('message', ORIGIN)).toBeNull();
+  });
+
+  it('the face can also ask to show the terminal of the conversation, never to open it that way', () => {
+    const show = { type: 'crowd-control:show-terminal', terminalId: 'term-1' };
+    expect(terminalRequestOf({ origin: ORIGIN, data: show }, ORIGIN)).toEqual({
+      kind: 'show',
+      terminalId: 'term-1',
+    });
+    expect(asked(ORIGIN, show)).toBeNull();
+    expect(terminalRequestOf({ origin: 'http://x', data: show }, ORIGIN)).toBeNull();
   });
 });
 

@@ -74,7 +74,8 @@ beforeAll(async () => {
     onStatus: () => undefined,
     onCaption: () => undefined,
     onLevels: () => undefined,
-    requestSpeech: () => undefined,
+    changeSettings: () => undefined,
+    onDictation: () => undefined,
   });
   runtime.start();
   for (const name of [

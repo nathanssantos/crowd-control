@@ -10,3 +10,10 @@
     height: 100%;
   }
 }
+
+@layer base {
+  :root[data-surface='widget-compact'],
+  :root[data-surface='widget-compact'] body {
+    background-color: transparent;
+  }
+}

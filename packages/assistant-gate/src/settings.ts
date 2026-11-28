@@ -4,6 +4,7 @@ import { canonicalJson } from './digest.ts';
 interface SettingRule {
   label: string;
   hearsLess?: (before: unknown, after: unknown) => boolean;
+  free?: true;
 }
 
 const SETTING_RULES: Readonly<Record<AssistantSettingKey, SettingRule>> = Object.freeze({
@@ -13,13 +14,19 @@ const SETTING_RULES: Readonly<Record<AssistantSettingKey, SettingRule>> = Object
     hearsLess: (before, after) => before === true && after === false,
   },
   wakePhrases: { label: 'as formas de chamar' },
-  persona: { label: 'o arquivo da personalidade' },
+  stopPhrases: { label: 'as palavras que fazem calar' },
+  home: { label: 'a pasta da casa' },
+  personaPath: { label: 'o arquivo da personalidade' },
   personaText: { label: 'o texto da personalidade' },
   personaTraits: { label: 'os ajustes da personalidade' },
   model: { label: 'o modelo' },
   voice: { label: 'a voz' },
+  voiceOn: { label: 'a voz ligada', free: true },
+  speechVolume: { label: 'o volume da voz', free: true },
   listeningHours: { label: 'o horário de escuta' },
   teamsSending: { label: 'o envio no Teams' },
+  color: { label: 'a cor da linha' },
+  allowedConnectors: { label: 'os conectores liberados' },
   secretFiles: {
     label: 'a leitura dos arquivos de segredo',
     hearsLess: (before, after) => !grantsReading(before, after),
@@ -40,8 +47,13 @@ export function isValidSettingValue(key: AssistantSettingKey, value: unknown): b
   return assistantSettingSchemas[key].safeParse(value).success;
 }
 
-export function hearsLess(key: AssistantSettingKey, before: unknown, after: unknown): boolean {
-  return SETTING_RULES[key].hearsLess?.(before, after) ?? false;
+export function changesWithoutAuthorization(
+  key: AssistantSettingKey,
+  before: unknown,
+  after: unknown,
+): boolean {
+  const rule = SETTING_RULES[key];
+  return rule.free === true || (rule.hearsLess?.(before, after) ?? false);
 }
 
 function shown(value: unknown): string {

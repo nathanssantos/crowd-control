@@ -8,6 +8,7 @@ export interface FakeClaudeRecord {
   sessionId: string;
   argv?: string[];
   configDirectory?: string | null;
+  directory?: string;
   text?: string;
   signal?: string;
 }
@@ -16,8 +17,8 @@ const LOG_VARIABLE = 'FAKE_CLAUDE_LOG';
 const log = process.env[LOG_VARIABLE];
 const home = process.env.CROWD_CONTROL_HOME ?? DATA_FOLDER;
 const argv = process.argv.slice(2);
-const subcommand = argv[0] !== undefined && !argv[0].startsWith('-');
-if (subcommand) process.exit(0);
+const SUBCOMMANDS: ReadonlySet<string> = new Set(['mcp', 'config', 'doctor', 'update', 'install']);
+if (argv[0] !== undefined && SUBCOMMANDS.has(argv[0])) process.exit(0);
 const resumeAt = argv.indexOf('--resume');
 const sessionId = (resumeAt >= 0 ? argv[resumeAt + 1] : undefined) ?? `fake-${String(process.pid)}`;
 const configDirectory = process.env.CLAUDE_CONFIG_DIR ?? null;
@@ -48,20 +49,23 @@ async function stop(signal: string): Promise<void> {
 process.on('SIGINT', () => void stop('SIGINT'));
 process.on('SIGTERM', () => void stop('SIGTERM'));
 
-record({ event: 'started', argv, configDirectory });
+record({ event: 'started', argv, configDirectory, directory: process.cwd() });
 await sendStep(target, session, 'start');
 process.stdout.write(`fake claude ${sessionId} > `);
 const ENTER = '\r';
 const NEW_LINE = '\n';
 const INTERRUPT = '\u0003';
 const ERASE = '\u007f';
+const PASTE_START = '\u001b[200~';
+const PASTE_END = '\u001b[201~';
 
 function readKeystrokes(): void {
   let line = '';
   let previous = '';
   process.stdin.setRawMode(true);
   process.stdin.setEncoding('utf8');
-  process.stdin.on('data', (chunk: string) => {
+  process.stdin.on('data', (received: string) => {
+    const chunk = received.replaceAll(PASTE_START, '').replaceAll(PASTE_END, '');
     for (const character of chunk) {
       const afterEnter = character === NEW_LINE && previous === ENTER;
       previous = character;

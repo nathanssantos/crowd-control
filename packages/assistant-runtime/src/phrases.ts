@@ -1,8 +1,10 @@
 export type Interruption =
-  'noise' | 'wake' | 'stop' | 'cancel' | 'quiet' | 'voice_back' | 'request';
+  'noise' | 'wake' | 'stop' | 'cancel' | 'quiet' | 'voice_back' | 'louder' | 'softer' | 'request';
 
 export const CANCEL_PHRASES = ['cancela', 'cancelar', 'cancela isso'];
 export const QUIET_PHRASES = ['fica quieto', 'fique quieto', 'fica quieta', 'fique quieta'];
+export const LOUDER_PHRASES = ['fala mais alto', 'mais alto', 'aumenta o volume'];
+export const SOFTER_PHRASES = ['fala mais baixo', 'mais baixo', 'abaixa o volume'];
 export const VOICE_BACK_PHRASES = [
   'pode falar',
   'volta a falar',
@@ -39,6 +41,8 @@ export function interruptionOf(
   if (QUIET_PHRASES.includes(rest)) return 'quiet';
   if (CANCEL_PHRASES.includes(rest)) return 'cancel';
   if (VOICE_BACK_PHRASES.includes(rest)) return 'voice_back';
+  if (LOUDER_PHRASES.includes(rest)) return 'louder';
+  if (SOFTER_PHRASES.includes(rest)) return 'softer';
   if (phrases.stopPhrases.map(folded).includes(rest)) return 'stop';
   return 'request';
 }

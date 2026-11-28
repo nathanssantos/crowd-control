@@ -7,6 +7,7 @@ import {
   type FinishedLoop,
   type Pending,
   type PersonaView,
+  ROOT_ASSISTANT_ID,
   STARTING_ASSISTANT_STATUS,
   type TerminalSession,
 } from '@crowd-control/protocol';
@@ -459,6 +460,7 @@ describe('the assistant in the workspace', () => {
     const bench = createTestBench();
     bench.newManager().recordAssistantCaption({
       id: 'u1',
+      assistantId: ROOT_ASSISTANT_ID,
       role: 'person',
       text: 'oi',
       at: SEEN_AT,

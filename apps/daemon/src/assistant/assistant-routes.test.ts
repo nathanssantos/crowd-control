@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { manualClock } from '@crowd-control/assistant-runtime/testing';
 import type { AssistantSnapshot, AssistantStatus, LevelsFrame } from '@crowd-control/protocol';
@@ -20,7 +20,10 @@ afterEach(async () => {
   running = null;
 });
 
-async function start(mode: 'scripted' | 'native' = 'scripted') {
+async function start(
+  mode: 'scripted' | 'native' = 'scripted',
+  commit?: (home: string, message: string) => Promise<boolean>,
+) {
   const bench = createTestBench();
   const clock = manualClock();
   const built: AssistantHost[] = [];
@@ -29,7 +32,7 @@ async function start(mode: 'scripted' | 'native' = 'scripted') {
     assistant: (owner, settings) => {
       const host = createAssistantHost({
         mode,
-        dataDirectory: settings.dataDirectory,
+        browseRoot: settings.browseRoot,
         manager: owner,
         store: bench.store,
         newId: () => `id-${String((ids += 1))}`,
@@ -41,6 +44,7 @@ async function start(mode: 'scripted' | 'native' = 'scripted') {
           },
         }),
         defaultPersona: DEFAULT_PERSONA,
+        ...(commit === undefined ? {} : { commit }),
       });
       built.push(host);
       return host;
@@ -70,7 +74,7 @@ async function start(mode: 'scripted' | 'native' = 'scripted') {
     await post('/api/assistant/simulate', { kind: 'say', text, durationMs: 300 });
     clock.advance(300);
   };
-  return { server, manager, config, clock, post, snapshot, settle, say };
+  return { server, manager, config, clock, post, snapshot, settle, say, store: bench.store };
 }
 
 describe('the routes of the assistant', () => {
@@ -135,7 +139,7 @@ describe('the routes of the assistant', () => {
     await say('conta uma história');
     clock.advance(700);
     await say('fica quieto');
-    expect(manager.snapshot().settings.assistant?.speech).toBe('silent');
+    expect(manager.snapshot().settings.assistant?.voiceOn).toBe(false);
     expect((await snapshot()).view.status.state).toBe('idle');
   });
 
@@ -181,7 +185,7 @@ describe('the routes of the assistant', () => {
     expect(readFileSync(restored.backup, 'utf8')).toContain('Meu.');
   });
 
-  it('the persona file lives in the data folder of the service', async () => {
+  it('the persona file lives in the home of the assistant, inside the folder of the projects', async () => {
     const { server, config } = await start();
     const persona = await server.inject({
       method: 'GET',
@@ -189,8 +193,100 @@ describe('the routes of the assistant', () => {
       headers: SIGNED_IN,
     });
     expect(persona.json<{ path: string }>().path).toBe(
-      join(config.dataDirectory, 'assistant', 'persona.md'),
+      join(config.browseRoot, 'assistant', 'persona.md'),
     );
+  });
+
+  it('the home of the assistant is a setting, and its folder is created when missing', async () => {
+    const { server, post, config } = await start();
+    const home = join(config.browseRoot, 'outra-casa');
+    await post('/api/settings', { assistant: { home } });
+    const persona = await server.inject({
+      method: 'GET',
+      url: '/api/assistant/persona',
+      headers: SIGNED_IN,
+    });
+    expect(persona.json<{ path: string }>().path).toBe(join(home, 'persona.md'));
+    expect(existsSync(join(home, 'persona.md'))).toBe(true);
+  });
+
+  it('the native window is unavailable without the helper; with it, the button shows and hides it', async () => {
+    const { post } = await start();
+    const refused = await post('/api/assistant/window', { visible: true });
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json()).toMatchObject({ error: 'unavailable' });
+    await post('/api/assistant/simulate', { kind: 'helper', installed: true });
+    const shown = await post('/api/assistant/window', { visible: true });
+    expect(shown.json<{ status: AssistantStatus }>().status.window).toMatchObject({
+      available: true,
+      visible: true,
+    });
+
+    const hidden = await post('/api/assistant/window', { visible: false });
+    expect(hidden.json<{ status: AssistantStatus }>().status.window.visible).toBe(false);
+    await post('/api/assistant/simulate', { kind: 'helper', installed: false });
+    expect((await post('/api/assistant/window', { visible: false })).statusCode).toBe(409);
+  });
+
+  it('a dictation for a session sends the phrase to that session and not to the assistant', async () => {
+    const { post, snapshot, clock, store } = await start();
+    expect(
+      (await post('/api/assistant/dictate', { sessionId: 's1', action: 'tap' })).statusCode,
+    ).toBe(204);
+    expect((await snapshot()).view.status.dictatingFor).toBe('s1');
+    await post('/api/assistant/simulate', {
+      kind: 'say',
+      text: 'corrige o total',
+      durationMs: 300,
+    });
+    clock.advance(300);
+    const heard = store
+      .readAfter(0)
+      .flatMap((event) => (event.type === 'assistant.dictation_heard' ? [event.payload] : []));
+    expect(heard).toEqual([expect.objectContaining({ sessionId: 's1', text: 'corrige o total' })]);
+    expect((await snapshot()).view.captions).toEqual([]);
+  });
+
+  it('a dictation while muted is refused with the reason', async () => {
+    const { post } = await start();
+    await post('/api/assistant/mute', { muted: true });
+    const refused = await post('/api/assistant/dictate', { sessionId: 's1', action: 'tap' });
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json()).toMatchObject({ error: 'muted' });
+  });
+
+  it('the scripted source proposes items that wait, with their class and the setting change', async () => {
+    const { post, snapshot } = await start();
+    await post('/api/assistant/simulate', {
+      kind: 'propose',
+      summary: 'Mudar o modelo',
+      gateClass: 'authorize',
+      setting: { key: 'model', before: 'sonnet', after: 'opus' },
+    });
+    await post('/api/assistant/simulate', {
+      kind: 'propose',
+      summary: 'Publicar',
+      gateClass: 'screen_only',
+    });
+    const items = (await snapshot()).view.items;
+    expect(items.map((item) => [item.summary, item.gateClass, item.state])).toEqual([
+      ['Mudar o modelo', 'authorize', 'proposed'],
+      ['Publicar', 'screen_only', 'proposed'],
+    ]);
+    expect(items[0]?.setting).toEqual({ key: 'model', before: 'sonnet', after: 'opus' });
+  });
+
+  it('handed over to Claude Code, the state says so and talking is refused until it comes back', async () => {
+    const { post, snapshot } = await start();
+    await post('/api/assistant/simulate', { kind: 'hand_over', terminalId: 'terminal-7' });
+    expect((await snapshot()).view.status).toMatchObject({
+      state: 'handed_over',
+      handedOverTo: 'terminal-7',
+    });
+    const refused = await post('/api/assistant/talk', { action: 'tap' });
+    expect(refused.json()).toMatchObject({ error: 'handed_over' });
+    await post('/api/assistant/simulate', { kind: 'hand_over', terminalId: null });
+    expect((await snapshot()).view.status.state).toBe('idle');
   });
 
   it('without a real pipeline it is unavailable, and the simulation route does not exist', async () => {
@@ -252,5 +348,176 @@ describe('the routes of the assistant', () => {
         headers: { host: SIGNED_IN.host, origin: FROM_THE_PANEL.origin },
       }),
     ).rejects.toThrow(/401/);
+  });
+
+  it('the persona written in a home with its own history is committed there; elsewhere nothing is committed', async () => {
+    const commits: [string, string][] = [];
+    const commit = (home: string, message: string) => {
+      commits.push([home, message]);
+      return Promise.resolve(true);
+    };
+    const plain = await start('scripted', commit);
+    expect(commits).toEqual([]);
+    await plain.server.close();
+    const bench = createTestBench();
+    const home = join(bench.projectPath, 'assistant');
+    mkdirSync(join(home, '.git'), { recursive: true });
+    const clock = manualClock();
+    const host = createAssistantHost({
+      mode: 'scripted',
+      browseRoot: bench.projectPath,
+      manager: bench.newManager(),
+      store: bench.store,
+      newId: () => 'id',
+      now: clock.now,
+      clock,
+      defaultPersona: DEFAULT_PERSONA,
+      commit,
+    });
+    host.start();
+    host.restorePersona();
+    host.stop();
+    expect(commits).toEqual([
+      [home, 'Create the persona from the default'],
+      [home, 'Restore the default persona'],
+    ]);
+  });
+
+  it('the hand-over recorded by the service before a restart is still in force after it', () => {
+    const bench = createTestBench();
+    const manager = bench.newManager();
+    manager.recordAssistantEvent({
+      type: 'assistant.handed_over',
+      payload: { terminalId: 'terminal-9', sessionId: 's' },
+    });
+    const clock = manualClock();
+    const host = createAssistantHost({
+      mode: 'scripted',
+      browseRoot: bench.projectPath,
+      manager,
+      store: bench.store,
+      newId: () => 'id',
+      now: clock.now,
+      clock,
+      defaultPersona: DEFAULT_PERSONA,
+    });
+    host.start();
+    expect(host.snapshot().view.status).toMatchObject({
+      state: 'handed_over',
+      handedOverTo: 'terminal-9',
+    });
+    manager.recordAssistantEvent({
+      type: 'assistant.taken_back',
+      payload: { sessionId: 's', reason: 'terminal_closed' },
+    });
+    expect(host.snapshot().view.status.handedOverTo).toBeNull();
+    host.stop();
+  });
+
+  it('in the simulated mode, an item can be marked as shown and answered by a click', async () => {
+    const { post, snapshot, store } = await start();
+    await post('/api/assistant/simulate', {
+      kind: 'propose',
+      summary: 'Mesclar',
+      gateClass: 'authorize',
+    });
+    const [waiting] = (await snapshot()).view.items;
+    if (waiting === undefined) throw new Error('nothing waits');
+    expect((await post(`/api/assistant/items/${waiting.id}/shown`)).statusCode).toBe(204);
+    expect((await snapshot()).view.items[0]?.state).toBe('shown');
+    const answered = await post(`/api/assistant/items/${waiting.id}/answer`, { decision: 'deny' });
+    expect(answered.json()).toEqual({ refusal: null, approved: [], denied: [waiting.id] });
+    expect((await snapshot()).view.items).toEqual([]);
+    expect(
+      store
+        .readAfter(0)
+        .flatMap((event) =>
+          event.type === 'assistant.gate.decided' ? [event.payload.decision] : [],
+        ),
+    ).toEqual(['denied']);
+    expect(
+      (await post(`/api/assistant/items/${waiting.id}/answer`, { decision: 'approve' })).statusCode,
+    ).toBe(404);
+    expect((await post('/api/assistant/items/nothing/shown')).statusCode).toBe(404);
+  });
+
+  it('an approved item leaves the list with the approval', async () => {
+    const { post, snapshot } = await start();
+    await post('/api/assistant/simulate', {
+      kind: 'propose',
+      summary: 'Mesclar',
+      gateClass: 'authorize',
+    });
+    const id = (await snapshot()).view.items[0]?.id ?? '';
+    expect(
+      (await post(`/api/assistant/items/${id}/answer`, { decision: 'approve' })).json(),
+    ).toEqual({
+      refusal: null,
+      approved: [id],
+      denied: [],
+    });
+  });
+
+  it('in the simulated mode, a command goes out, the first window claims it and finishes it', async () => {
+    const { post, store } = await start();
+    await post('/api/assistant/simulate', {
+      kind: 'command',
+      command: { kind: 'focus_terminal', sessionId: 's1' },
+    });
+    const requested = store
+      .readAfter(0)
+      .flatMap((event) => (event.type === 'assistant.command_requested' ? [event.payload] : []));
+    const commandId = requested[0]?.commandId ?? '';
+    expect(requested[0]?.command).toEqual({ kind: 'focus_terminal', sessionId: 's1' });
+    expect(
+      (await post(`/api/assistant/commands/${commandId}/claim`, { windowId: 'w1' })).statusCode,
+    ).toBe(204);
+    expect(
+      (await post(`/api/assistant/commands/${commandId}/claim`, { windowId: 'w2' })).statusCode,
+    ).toBe(409);
+    expect(
+      (await post(`/api/assistant/commands/${commandId}/result`, { windowId: 'w2', ok: true }))
+        .statusCode,
+    ).toBe(404);
+    expect(
+      (
+        await post(`/api/assistant/commands/${commandId}/result`, {
+          windowId: 'w1',
+          ok: false,
+          message: 'no',
+        })
+      ).statusCode,
+    ).toBe(204);
+    expect(
+      store
+        .readAfter(0)
+        .flatMap((event) => (event.type === 'assistant.command_finished' ? [event.payload] : [])),
+    ).toEqual([{ commandId, outcome: 'failed', message: 'no' }]);
+    expect(
+      (await post('/api/assistant/commands/nobody/claim', { windowId: 'w1' })).statusCode,
+    ).toBe(404);
+  });
+
+  it('a command carried out reports done', async () => {
+    const { post, store } = await start();
+    await post('/api/assistant/simulate', {
+      kind: 'command',
+      command: { kind: 'type_into_session', sessionId: 's1', text: 'oi' },
+    });
+    const commandId =
+      store
+        .readAfter(0)
+        .flatMap((event) =>
+          event.type === 'assistant.command_requested' ? [event.payload.commandId] : [],
+        )[0] ?? '';
+    await post(`/api/assistant/commands/${commandId}/claim`, { windowId: 'w1' });
+    await post(`/api/assistant/commands/${commandId}/result`, { windowId: 'w1', ok: true });
+    expect(
+      store
+        .readAfter(0)
+        .flatMap((event) =>
+          event.type === 'assistant.command_finished' ? [event.payload.outcome] : [],
+        ),
+    ).toEqual(['done']);
   });
 });

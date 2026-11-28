@@ -36,6 +36,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 export function SettingsPage() {
   const settings = usePanelStore((state) => state.workspace.settings);
+  const projects = usePanelStore((state) => state.workspace.projects);
   const switching = settings.accountSwitching ?? DEFAULT_ACCOUNT_SWITCHING;
   const saver = useSaveSettings();
   useDocumentTitle(words.title);
@@ -102,6 +103,7 @@ export function SettingsPage() {
         <Section title={words.assistantTitle}>
           <AssistantSettings
             settings={assistantSettingsOf(settings)}
+            projects={Object.values(projects)}
             saving={saver.saving}
             save={(assistant) => {
               saver.save({ assistant });

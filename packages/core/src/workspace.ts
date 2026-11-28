@@ -180,6 +180,12 @@ function reduce(state: WorkspaceState, event: EventEnvelope): WorkspaceState {
     case 'assistant.status_changed':
     case 'assistant.caption':
     case 'assistant.persona_loaded':
+    case 'assistant.gate.proposed':
+    case 'assistant.gate.shown':
+    case 'assistant.gate.read_out':
+    case 'assistant.gate.decided':
+    case 'assistant.gate.expired':
+    case 'assistant.gate.executed':
       return { ...state, assistant: applyToAssistant(assistantViewOf(state), event) };
     default:
       return state;

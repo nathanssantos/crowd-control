@@ -46,6 +46,17 @@ export interface WorkspaceManagerDependencies {
 
 type Identity = Omit<NonNullable<Account['identity']>, 'checkedAt'>;
 
+type AssistantDomainEvent = Extract<
+  DomainEvent,
+  {
+    type:
+      | `assistant.gate.${string}`
+      | `assistant.command_${string}`
+      | 'assistant.handed_over'
+      | 'assistant.taken_back';
+  }
+>;
+
 export type SettingsPatch = Partial<Omit<WorkspaceSettings, 'assistant'>> & {
   assistant?: AssistantSettingsPatch;
 };
@@ -119,6 +130,14 @@ export class WorkspaceManager {
 
   recordAssistantCaption(caption: AssistantCaption): void {
     this.emit({ type: 'assistant.caption', payload: { caption } });
+  }
+
+  recordDictation(heard: { sessionId: string; utteranceId: string; text: string }): void {
+    this.emit({ type: 'assistant.dictation_heard', payload: heard });
+  }
+
+  recordAssistantEvent(event: AssistantDomainEvent): void {
+    this.emit(event);
   }
 
   recordPersona(persona: PersonaView): void {

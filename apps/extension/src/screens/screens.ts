@@ -13,6 +13,7 @@ export type Theme = 'dark' | 'light';
 
 const LIGHT_COLOR_KINDS: ReadonlySet<number> = new Set([1, 4]);
 const OPEN_TERMINAL_MESSAGE_TYPE = 'crowd-control:open-terminal';
+const SHOW_TERMINAL_MESSAGE_TYPE = 'crowd-control:show-terminal';
 const TERMINAL_ID = /^[\w-]{1,100}$/u;
 
 function projectPath(projectId: string): string {
@@ -86,13 +87,25 @@ export interface RelayedMessage {
   data: unknown;
 }
 
-export function terminalAskedBy(message: unknown, serviceOrigin: string): string | null {
+export interface TerminalRequest {
+  kind: 'open' | 'show';
+  terminalId: string;
+}
+
+export function terminalRequestOf(message: unknown, serviceOrigin: string): TerminalRequest | null {
   if (typeof message !== 'object' || message === null) return null;
   const { origin, data } = message as RelayedMessage;
   if (origin !== serviceOrigin || typeof data !== 'object' || data === null) return null;
   const { type, terminalId } = data as { type?: unknown; terminalId?: unknown };
-  if (type !== OPEN_TERMINAL_MESSAGE_TYPE || typeof terminalId !== 'string') return null;
-  return TERMINAL_ID.test(terminalId) ? terminalId : null;
+  if (typeof terminalId !== 'string' || !TERMINAL_ID.test(terminalId)) return null;
+  if (type === OPEN_TERMINAL_MESSAGE_TYPE) return { kind: 'open', terminalId };
+  if (type === SHOW_TERMINAL_MESSAGE_TYPE) return { kind: 'show', terminalId };
+  return null;
+}
+
+export function terminalAskedBy(message: unknown, serviceOrigin: string): string | null {
+  const request = terminalRequestOf(message, serviceOrigin);
+  return request?.kind === 'open' ? request.terminalId : null;
 }
 
 function escapedAttribute(text: string): string {

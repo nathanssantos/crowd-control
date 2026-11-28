@@ -8,32 +8,65 @@ import {
   type RuntimeClock,
   type ScriptedVoice,
   type TalkOutcome,
+  VOICE_SIMULATIONS,
+  type VoiceSimulation,
 } from '@crowd-control/assistant-runtime';
+import type { PipelineSettings } from '@crowd-control/assistant-voice-pipeline';
 import { assistantViewOf } from '@crowd-control/core';
 import {
+  ASSISTANT_STREAM,
   type AssistantMode,
+  type EventEnvelope,
   type AssistantSnapshot,
   type AssistantStatus,
+  type AssistantWindowStatus,
   assistantSettingsOf,
+  NO_WINDOW,
+  ROOT_ASSISTANT_ID,
   type PersonaView,
   type RestoredPersona,
   type SimulateBody,
   type SimulatedAnswer,
+  ITEM_LIFE_MS,
+  type ProposalItem,
   type TalkAction,
   wakePhrasesOf,
 } from '@crowd-control/protocol';
 import type { EventStore } from '../event-store.ts';
 import type { WorkspaceManager } from '../workspace-manager.ts';
+import { existsSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { assistantHomeOf, commitHomeChange } from '../assistant-home.ts';
+import { dictationGlossary, generalGlossary } from './glossary.ts';
 import { createLevelsBroadcast, type LevelsBroadcast } from './levels-broadcast.ts';
 import { createPersonaFile, type PersonaFile } from './persona-file.ts';
+import {
+  CLICKS_PASS_MENU_ID,
+  deferredVoice,
+  menuSignature,
+  type NativeVoice,
+  type NativeVoiceStart,
+  type NativeWindowState,
+  voiceProblemOf,
+  windowMenu,
+  windowStatusOf,
+} from './native-voice.ts';
+import { createScriptedService, type ScriptedService } from './scripted-service.ts';
+
+export type WindowOutcome = 'shown' | 'hidden' | 'unavailable';
 
 export interface AssistantHost {
   mode: AssistantMode;
   snapshot: () => AssistantSnapshot;
   talk: (action: TalkAction) => TalkOutcome;
+  dictate: (action: TalkAction, sessionId: string) => TalkOutcome;
+  showWindow: (visible: boolean) => WindowOutcome;
+  handOver: (terminalId: string | null) => void;
+  home: () => string;
   setMuted: (muted: boolean) => AssistantStatus;
   stopSpeaking: () => void;
   simulate: ((body: SimulateBody) => SimulatedAnswer) | null;
+  scriptedService: ScriptedService | null;
   persona: () => PersonaView;
   restorePersona: () => RestoredPersona;
   levels: Pick<LevelsBroadcast, 'subscribe'>;
@@ -43,9 +76,13 @@ export interface AssistantHost {
 
 export interface AssistantHostOptions {
   mode: AssistantMode;
-  dataDirectory: string;
+  browseRoot: string;
+  startVoice?: (settings: () => PipelineSettings) => Promise<NativeVoiceStart>;
+  faceAddress?: () => { url: string; token: string };
+  log?: (message: string) => void;
   manager: WorkspaceManager;
-  store: Pick<EventStore, 'subscribe'>;
+  store: Pick<EventStore, 'subscribe' | 'readStream'>;
+  commit?: (home: string, message: string) => Promise<boolean>;
   newId: () => string;
   now: () => Date;
   clock?: RuntimeClock;
@@ -54,6 +91,11 @@ export interface AssistantHostOptions {
   brain?: Brain | null;
   takeUtterance?: (utterance: MicrophoneUtterance) => boolean;
 }
+
+const OWNER_ONLY_DIRECTORY = 0o700;
+const SIMULATED_SESSION = 'simulated';
+
+export const realClock: RuntimeClock = timerClock(() => new Date());
 
 function timerClock(now: () => Date): RuntimeClock {
   return {
@@ -75,17 +117,40 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
   const levels = options.levels ?? createLevelsBroadcast();
   const scripted = options.mode === 'scripted';
   const voice: ScriptedVoice | null = scripted ? createScriptedVoice({ clock, newId }) : null;
+  const scriptedService = scripted ? createScriptedService({ manager, newId, now }) : null;
+  const deferred = !scripted && options.startVoice !== undefined ? deferredVoice() : null;
+  const log = options.log ?? ((message: string) => process.stderr.write(`${message}\n`));
+  let native: NativeVoice | null = null;
+  let stopped = false;
+  let windowStatus: AssistantWindowStatus = NO_WINDOW;
+  let nativeWindow: NativeWindowState | null = null;
+  let menuSent = '';
+  const home = () => {
+    const workspaceSettings = manager.snapshot().settings;
+    const folder = assistantHomeOf({
+      chosenHome: assistantSettingsOf(workspaceSettings).home,
+      projectsFolder: workspaceSettings.projectsFolder ?? options.browseRoot,
+    });
+    mkdirSync(folder, { recursive: true, mode: OWNER_ONLY_DIRECTORY });
+    return folder;
+  };
+  const commitToHome = (message: string) => {
+    const folder = home();
+    if (!existsSync(join(folder, '.git'))) return;
+    void (options.commit ?? commitHomeChange)(folder, message).catch(() => undefined);
+  };
   const persona: PersonaFile = createPersonaFile({
-    dataDirectory: options.dataDirectory,
+    home,
     settings,
     now,
     onLoaded: (view) => {
       manager.recordPersona(view);
     },
+    onWritten: commitToHome,
     ...(options.defaultPersona === undefined ? {} : { defaultSource: options.defaultPersona }),
   });
   const runtime: AssistantRuntime = createAssistantRuntime({
-    voice,
+    voice: voice ?? deferred?.pipeline ?? null,
     brain: scripted ? createScriptedBrain({ clock }) : (options.brain ?? null),
     ...(options.takeUtterance ? { takeUtterance: options.takeUtterance } : {}),
     settings,
@@ -101,12 +166,157 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     onLevels: (frame) => {
       levels.publish(frame);
     },
-    requestSpeech: (speech) => {
-      manager.updateSettings({ assistant: { speech } });
+    changeSettings: (patch) => {
+      manager.updateSettings({ assistant: patch });
+    },
+    onDictation: (heard) => {
+      manager.recordDictation(heard);
     },
   });
+
+  const followHandOver = (event: EventEnvelope) => {
+    if (event.type === 'assistant.handed_over') runtime.setHandedOver(event.payload.terminalId);
+    if (event.type === 'assistant.taken_back') runtime.setHandedOver(null);
+  };
+
+  const setWindow = (next: AssistantWindowStatus) => {
+    windowStatus = next;
+    runtime.setWindow(next);
+  };
+
+  const pipelineSettings = (): PipelineSettings => {
+    const current = settings();
+    const dictatingFor = runtime.status().dictatingFor;
+    const workspace = manager.snapshot();
+    return {
+      name: current.name,
+      wakePhrases: wakePhrasesOf(current),
+      voice: current.voice,
+      glossary:
+        dictatingFor === null
+          ? generalGlossary(workspace)
+          : dictationGlossary(workspace, dictatingFor),
+    };
+  };
+
+  const sendMenu = (state: NativeWindowState | null) => {
+    if (native === null) return;
+    const signature = state === null ? '' : menuSignature(state);
+    if (state !== null && signature === menuSent) return;
+    menuSent = signature;
+    void native.setWindowMenu(windowMenu(state)).catch(warn('window menu'));
+  };
+
+  const followWindow = (voiceRunning: NativeVoice) =>
+    voiceRunning.listenWindow((event) => {
+      if (event.kind === 'changed') {
+        nativeWindow = event.state;
+        setWindow(windowStatusOf(event.state));
+        sendMenu(event.state);
+      } else if (event.kind === 'menu_selected' && event.id === CLICKS_PASS_MENU_ID) {
+        const interactive = !(nativeWindow?.interactive ?? true);
+        void voiceRunning.setWindowInteractive(interactive).catch(warn('window clicks'));
+      }
+    });
+
+  const showNativeWindow = async (voiceRunning: NativeVoice, visible: boolean) => {
+    if (!visible) {
+      await voiceRunning.hideWindow();
+      return;
+    }
+    const address = options.faceAddress?.();
+    if (address === undefined) return;
+    await voiceRunning.showWindow({ url: address.url, token: address.token });
+    if (nativeWindow === null) await voiceRunning.setWindowInteractive(true);
+    menuSent = '';
+    sendMenu(nativeWindow);
+  };
+
+  function warn(what: string) {
+    return (error: unknown) => {
+      log(`The assistant voice could not do ${what}: ${String(error)}`);
+    };
+  }
+
+  const startNativeVoice = async (start: NonNullable<AssistantHostOptions['startVoice']>) => {
+    runtime.setVoiceProblem('voice_starting');
+    const started = await start(pipelineSettings).catch((error: unknown): NativeVoiceStart => ({
+      available: false,
+      reason: 'start_failed',
+      detail: String(error),
+    }));
+    if (!started.available) {
+      deferred?.drop();
+      log(`The assistant voice is unavailable (${started.reason}): ${started.detail}`);
+      runtime.setVoiceProblem(voiceProblemOf(started.reason));
+      return;
+    }
+    if (stopped) {
+      await started.voice.stop();
+      return;
+    }
+    native = started.voice;
+    deferred?.attach(started.voice);
+    stopFollowingWindow = followWindow(started.voice);
+    runtime.setVoiceProblem(null);
+    setWindow({ ...windowStatus, available: true });
+  };
+
+  const proposed = (body: Extract<SimulateBody, { kind: 'propose' }>): SimulatedAnswer => {
+    const at = now();
+    const item: ProposalItem = {
+      id: newId(),
+      assistantId: ROOT_ASSISTANT_ID,
+      toolName: 'simulated',
+      gateClass: body.gateClass,
+      payload: {},
+      payloadDigest: newId(),
+      summary: body.summary,
+      state: 'proposed',
+      proposedAt: at.toISOString(),
+      shownAt: null,
+      readOutEndedAt: null,
+      expiresAt: new Date(at.getTime() + ITEM_LIFE_MS).toISOString(),
+      ceilingAt: new Date(at.getTime() + ITEM_LIFE_MS).toISOString(),
+      replaces: null,
+      setting: body.setting ?? null,
+      undo: false,
+    };
+    manager.recordAssistantEvent({ type: 'assistant.gate.proposed', payload: { item } });
+    return { heard: true };
+  };
+
+  const simulate =
+    (scriptedVoice: ScriptedVoice) =>
+    (body: SimulateBody): SimulatedAnswer => {
+      if (isVoiceSimulation(body)) return scriptedVoice.simulate(body);
+      switch (body.kind) {
+        case 'propose':
+          return proposed(body);
+        case 'hand_over':
+          manager.recordAssistantEvent(
+            body.terminalId === null
+              ? {
+                  type: 'assistant.taken_back',
+                  payload: { sessionId: SIMULATED_SESSION, reason: 'asked' },
+                }
+              : {
+                  type: 'assistant.handed_over',
+                  payload: { terminalId: body.terminalId, sessionId: SIMULATED_SESSION },
+                },
+          );
+          return { heard: true };
+        case 'command':
+          scriptedService?.requestCommand(body.command);
+          return { heard: true };
+        case 'helper':
+          setWindow({ ...windowStatus, available: body.installed, visible: false });
+          return { heard: true };
+      }
+    };
   let stopWatching: () => void = () => undefined;
   let stopListening: () => void = () => undefined;
+  let stopFollowingWindow: () => void = () => undefined;
   let watchedPath = '';
 
   const watchPersona = () => {
@@ -129,6 +339,21 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
       };
     },
     talk: (action) => runtime.talk(action),
+    dictate: (action, sessionId) =>
+      runtime.dictate(action, {
+        sessionId,
+        glossary: dictationGlossary(manager.snapshot(), sessionId),
+      }),
+    showWindow: (visible) => {
+      if (!windowStatus.available) return 'unavailable';
+      if (native === null) setWindow({ ...windowStatus, visible });
+      else void showNativeWindow(native, visible).catch(warn('window'));
+      return visible ? 'shown' : 'hidden';
+    },
+    handOver: (terminalId) => {
+      runtime.setHandedOver(terminalId);
+    },
+    home,
     setMuted: (muted) => {
       runtime.setMuted(muted);
       return runtime.status();
@@ -136,25 +361,51 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     stopSpeaking: () => {
       runtime.stopSpeaking();
     },
-    simulate: voice === null ? null : (body) => voice.simulate(body),
+    simulate: voice === null ? null : simulate(voice),
+    scriptedService,
     persona: () => persona.reload(),
     restorePersona: () => persona.restore(),
     levels,
     start: () => {
       watchPersona();
       stopListening = options.store.subscribe((event) => {
+        if (event.type === 'assistant.handed_over' || event.type === 'assistant.taken_back') {
+          followHandOver(event);
+          return;
+        }
         if (event.type !== 'workspace.settings_changed') return;
         queueMicrotask(() => {
           watchPersona();
           runtime.settingsChanged();
+          native?.settingsChanged();
         });
       });
       runtime.start();
+      const lastHandOver = options.store
+        .readStream(ASSISTANT_STREAM, 0)
+        .filter(
+          (event) =>
+            event.type === 'assistant.handed_over' || event.type === 'assistant.taken_back',
+        )
+        .at(-1);
+      if (lastHandOver !== undefined) followHandOver(lastHandOver);
+      runtime.setWindow(windowStatus);
+      if (deferred !== null && options.startVoice !== undefined) {
+        void startNativeVoice(options.startVoice);
+      }
     },
     stop: () => {
+      stopped = true;
       stopListening();
       stopWatching();
+      stopFollowingWindow();
       runtime.dispose();
+      void native?.stop().catch(warn('stop'));
+      native = null;
     },
   };
+}
+
+function isVoiceSimulation(body: SimulateBody): body is VoiceSimulation {
+  return (VOICE_SIMULATIONS as readonly string[]).includes(body.kind);
 }

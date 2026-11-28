@@ -1,9 +1,12 @@
 import { emptyAssistantView, emptyWorkspace } from '@crowd-control/core';
 import {
   type AssistantCaption,
+  type AssistantSettings,
   type AssistantStatus,
   DEFAULT_ASSISTANT_SETTINGS,
   type PersonaView,
+  type ProposalItem,
+  ROOT_ASSISTANT_ID,
   STARTING_ASSISTANT_STATUS,
 } from '@crowd-control/protocol';
 import { act, fireEvent, screen, within } from '@testing-library/react';
@@ -13,6 +16,7 @@ import type { ApiClient, LevelsStreamHandlers } from '../../api/client.ts';
 import { ApiError } from '../../api/errors.ts';
 import { createPanelStore } from '../../store/panelStore.ts';
 import { fakeClient } from '../../testing/fakeClient.ts';
+import { embedPage } from '../../testing/embedding.ts';
 import { renderWithPanel } from '../../testing/renderWithPanel.tsx';
 import { AssistantPage } from './AssistantPage.tsx';
 
@@ -23,6 +27,7 @@ const IDLE: AssistantStatus = { ...STARTING_ASSISTANT_STATUS, state: 'idle', rea
 function caption(overrides: Partial<AssistantCaption>): AssistantCaption {
   return {
     id: 'c',
+    assistantId: ROOT_ASSISTANT_ID,
     role: 'person',
     text: '',
     at: AT,
@@ -38,6 +43,8 @@ interface Scene {
   captions?: AssistantCaption[];
   persona?: PersonaView | null;
   wakeByVoice?: boolean;
+  settings?: Partial<AssistantSettings>;
+  items?: ProposalItem[];
   client?: Partial<ApiClient>;
 }
 
@@ -51,6 +58,7 @@ function renderFace(scene: Scene = {}) {
         ...DEFAULT_ASSISTANT_SETTINGS,
         name: NAME,
         wakeByVoice: scene.wakeByVoice ?? false,
+        ...scene.settings,
       },
     },
     assistant: {
@@ -58,6 +66,7 @@ function renderFace(scene: Scene = {}) {
       status: { ...IDLE, ...scene.status },
       captions: scene.captions ?? [],
       persona: scene.persona ?? null,
+      items: scene.items ?? [],
     },
   });
   const assistantTalk = vi.fn<ApiClient['assistantTalk']>().mockResolvedValue(undefined);
@@ -190,20 +199,28 @@ describe('the face of the assistant', () => {
     expect(assistantStop).toHaveBeenCalledTimes(1);
   });
 
-  it('the switches change the call by voice and the silent mode in the settings', async () => {
+  it('the toggle of the call by voice saves the change in the settings', async () => {
     const { updateSettings, user } = renderFace();
-    await user.click(screen.getByRole('switch', { name: 'Chamada por voz' }));
+    const toggle = screen.getByRole('button', { name: 'Chamada por voz' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await user.click(toggle);
     expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { wakeByVoice: true } });
-    await vi.waitFor(() => {
-      expect(screen.getByRole('switch', { name: 'Modo silencioso' })).toBeEnabled();
-    });
-    await user.click(screen.getByRole('switch', { name: 'Modo silencioso' }));
-    expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { speech: 'silent' } });
   });
 
-  it('the switch of the call by voice shows the first phrase with the name', () => {
+  it('the toggle of the call by voice says the first phrase with the name in its tooltip', async () => {
     renderFace();
-    expect(screen.getByText('Ele ouve "ei Case" sem você apertar nada.')).toBeInTheDocument();
+    screen.getByRole('button', { name: 'Chamada por voz' }).focus();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'Ele ouve "ei Case" sem você apertar nada.',
+    );
+  });
+
+  it('every control of the face is a small icon with no label written on it', () => {
+    renderFace();
+    for (const name of ['Falar', 'Mudo', 'Calar', 'Volume e voz', 'Chamada por voz']) {
+      const control = screen.getByRole('button', { name });
+      expect(control).toHaveTextContent('');
+    }
   });
 
   it('a request the service refuses shows a notice', async () => {
@@ -272,6 +289,19 @@ describe('the notices of the face', () => {
     expect(screen.getByText('A voz ainda não está instalada nesta máquina.')).toBeInTheDocument();
     expect(talkButton()).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Mudo' })).toBeDisabled();
+  });
+
+  it.each([
+    ['voice_starting', 'A voz está ligando. Espere alguns segundos.'],
+    ['helper_missing', 'Falta o ajudante do Mac. Rode pnpm helper:build e reinicie o serviço.'],
+    ['models_missing', 'Faltam os modelos da voz. Rode pnpm voice:setup e reinicie o serviço.'],
+    [
+      'microphone_silent',
+      'O microfone não está mandando som. Confira a permissão do microfone para o ajudante e o dispositivo de entrada.',
+    ],
+  ] as const)('a voice that is %s says what to do', (reason, sentence) => {
+    renderFace({ status: { state: 'unavailable', reason } });
+    expect(screen.getByText(sentence)).toBeInTheDocument();
   });
 
   it('a broken persona header says the line and that the last valid one holds', () => {
@@ -359,5 +389,309 @@ describe('the levels of the line', () => {
     renderFace();
     expect(document.querySelector('canvas')).toHaveAttribute('data-reduced-motion', 'true');
     vi.unstubAllGlobals();
+  });
+});
+
+function item(overrides: Partial<ProposalItem> = {}): ProposalItem {
+  return {
+    id: 'i1',
+    assistantId: ROOT_ASSISTANT_ID,
+    toolName: 'mcp__assistant__setting_change',
+    gateClass: 'authorize',
+    payload: {},
+    payloadDigest: 'd',
+    summary: 'Mudar o modelo',
+    state: 'proposed',
+    proposedAt: AT,
+    shownAt: null,
+    readOutEndedAt: null,
+    expiresAt: AT,
+    ceilingAt: AT,
+    replaces: null,
+    setting: null,
+    undo: false,
+    ...overrides,
+  };
+}
+
+describe('the volume and the voice', () => {
+  it('the speaker button opens the volume, in percent, and the voice switch next to it', async () => {
+    const { user } = renderFace({ settings: { speechVolume: 0.5 } });
+    const button = screen.getByRole('button', { name: 'Volume e voz' });
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('slider')).toBeNull();
+    await user.click(button);
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('slider', { name: 'Volume da voz' })).toHaveAttribute(
+      'aria-valuetext',
+      '50%',
+    );
+    expect(screen.getByText('50%')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Voz' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('the keyboard moves the volume, and the change is saved when it stops', async () => {
+    const { updateSettings, user } = renderFace({ settings: { speechVolume: 0.5 } });
+    await user.click(screen.getByRole('button', { name: 'Volume e voz' }));
+    screen.getByRole('slider', { name: 'Volume da voz' }).focus();
+    await user.keyboard('{ArrowLeft}');
+    expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { speechVolume: 0.49 } });
+  });
+
+  it('the voice toggle turns the voice off', async () => {
+    const { updateSettings, user } = renderFace();
+    await user.click(screen.getByRole('button', { name: 'Volume e voz' }));
+    await user.click(screen.getByRole('button', { name: 'Voz' }));
+    expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { voiceOn: false } });
+  });
+
+  it.each([[{ voiceOn: false }], [{ speechVolume: 0 }]])(
+    'with %j the face says the answer comes only as text',
+    (settings) => {
+      renderFace({ settings });
+      expect(screen.getByText('Sem voz: a resposta vem só em texto.')).toBeInTheDocument();
+    },
+  );
+});
+
+describe('the items that wait for authorization', () => {
+  it('each shows its summary, its class, the setting change, and buttons to approve and deny', () => {
+    renderFace({
+      items: [
+        item({ setting: { key: 'model', before: 'sonnet', after: 'opus' } }),
+        item({ id: 'i2', summary: 'Publicar em produção', gateClass: 'screen_only' }),
+        item({
+          id: 'i3',
+          summary: 'Voz',
+          setting: { key: 'voiceOn', before: true, after: { a: 1 } },
+        }),
+      ],
+    });
+    const list = screen.getByRole('region', { name: 'Esperando a sua autorização' });
+    const first = within(list).getByRole('listitem', { name: 'Mudar o modelo' });
+    expect(first).toHaveTextContent('De sonnet para opus');
+    expect(first).toHaveTextContent('Pede autorização');
+    const second = within(list).getByRole('listitem', { name: 'Publicar em produção' });
+    expect(second).toHaveTextContent('Só na tela');
+    expect(second).toHaveTextContent('Por voz não vale: só o clique aprova.');
+    expect(within(list).getByRole('listitem', { name: 'Voz' })).toHaveTextContent(
+      'De ligado para {"a":1}',
+    );
+    expect(within(first).getByRole('button', { name: 'Aprovar: Mudar o modelo' })).toBeEnabled();
+    expect(within(first).getByRole('button', { name: 'Negar: Mudar o modelo' })).toBeEnabled();
+  });
+
+  it('with nothing waiting there is no list', () => {
+    renderFace();
+    expect(screen.queryByRole('region', { name: 'Esperando a sua autorização' })).toBeNull();
+  });
+
+  it('the service hears when an item was shown, once', async () => {
+    const assistantItemShown = vi.fn<ApiClient['assistantItemShown']>().mockResolvedValue();
+    renderFace({ items: [item()], client: { assistantItemShown } });
+    await vi.waitFor(() => {
+      expect(assistantItemShown).toHaveBeenCalledWith('i1');
+    });
+    expect(assistantItemShown).toHaveBeenCalledTimes(1);
+  });
+
+  it('with a way to see what is on screen, the item counts as shown only when it is visible', () => {
+    const observers: { callback: IntersectionObserverCallback; disconnect: () => void }[] = [];
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(callback: IntersectionObserverCallback) {
+          observers.push({ callback, disconnect: () => undefined });
+        }
+        observe() {
+          return undefined;
+        }
+        disconnect() {
+          return undefined;
+        }
+      },
+    );
+    const assistantItemShown = vi.fn<ApiClient['assistantItemShown']>().mockResolvedValue();
+    renderFace({ items: [item()], client: { assistantItemShown } });
+    const observer = observers[0];
+    if (observer === undefined) throw new Error('nothing watched the item');
+    observer.callback([{ isIntersecting: false } as IntersectionObserverEntry], {} as never);
+    expect(assistantItemShown).not.toHaveBeenCalled();
+    observer.callback([{ isIntersecting: true } as IntersectionObserverEntry], {} as never);
+    expect(assistantItemShown).toHaveBeenCalledWith('i1');
+    vi.unstubAllGlobals();
+  });
+
+  it('a failure to tell the service an item was shown is logged, not shown', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    renderFace({
+      items: [item()],
+      client: { assistantItemShown: () => Promise.reject(new Error('down')) },
+    });
+    await vi.waitFor(() => {
+      expect(warn).toHaveBeenCalled();
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('approving and denying send the decision for that item', async () => {
+    const assistantAnswerItem = vi.fn<ApiClient['assistantAnswerItem']>().mockResolvedValue();
+    const { user } = renderFace({
+      items: [item(), item({ id: 'i2', summary: 'Publicar' })],
+      client: { assistantAnswerItem },
+    });
+    await user.click(screen.getByRole('button', { name: 'Aprovar: Mudar o modelo' }));
+    await vi.waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Negar: Publicar' })).toBeEnabled();
+    });
+    await user.click(screen.getByRole('button', { name: 'Negar: Publicar' }));
+    expect(assistantAnswerItem.mock.calls).toEqual([
+      ['i1', 'approve'],
+      ['i2', 'deny'],
+    ]);
+  });
+
+  it('two clicks before the answer returns send one decision', () => {
+    const assistantAnswerItem = vi
+      .fn<ApiClient['assistantAnswerItem']>()
+      .mockReturnValue(new Promise(() => undefined));
+    renderFace({
+      items: [item(), item({ id: 'i2', summary: 'Publicar' })],
+      client: { assistantAnswerItem },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Aprovar: Mudar o modelo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Negar: Publicar' }));
+    expect(assistantAnswerItem).toHaveBeenCalledTimes(1);
+  });
+
+  it('a decision the service refuses shows a notice', async () => {
+    const { user } = renderFace({
+      items: [item()],
+      client: { assistantAnswerItem: () => Promise.reject(new ApiError(409, 'refused', 'no')) },
+    });
+    await user.click(screen.getByRole('button', { name: 'Aprovar: Mudar o modelo' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('A resposta não chegou ao serviço.');
+  });
+});
+
+describe('the conversation in Claude Code', () => {
+  const handOver = { terminalId: 't1', sessionId: 'abc' };
+  const opened = { terminalId: 't1', command: 'claude --resume abc', directory: '/dev/assistant' };
+
+  it('inside the editor, the button asks the editor to open the terminal of the conversation', async () => {
+    const { postMessage } = embedPage();
+    const assistantOpenInClaudeCode = vi
+      .fn<ApiClient['assistantOpenInClaudeCode']>()
+      .mockResolvedValue(handOver);
+    const { user } = renderFace({ client: { assistantOpenInClaudeCode } });
+    await user.click(screen.getByRole('button', { name: 'Abrir no Claude Code' }));
+    await vi.waitFor(() => {
+      expect(postMessage).toHaveBeenCalledWith(
+        { type: 'crowd-control:open-terminal', terminalId: 't1' },
+        '*',
+      );
+    });
+  });
+
+  it('in a browser, the face shows the command to run', async () => {
+    const { user } = renderFace({
+      client: {
+        assistantOpenInClaudeCode: () => Promise.resolve(handOver),
+        terminalOpening: (terminalId) => Promise.resolve({ ...opened, terminalId }),
+      },
+    });
+    await user.click(screen.getByRole('button', { name: 'Abrir no Claude Code' }));
+    expect(await screen.findByText('claude --resume abc')).toBeInTheDocument();
+  });
+
+  it('a hand-over the service refuses shows a notice', async () => {
+    const { user } = renderFace({
+      client: { assistantOpenInClaudeCode: () => Promise.reject(new ApiError(404, 'x', 'y')) },
+    });
+    await user.click(screen.getByRole('button', { name: 'Abrir no Claude Code' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'A conversa não abriu no Claude Code.',
+    );
+  });
+
+  it('handed over, the face says so, blocks talking, and offers the terminal back', async () => {
+    const { postMessage } = embedPage();
+    const { user } = renderFace({ status: { state: 'handed_over', handedOverTo: 't1' } });
+    expect(screen.getByRole('status')).toHaveTextContent(`${NAME}: No Claude Code`);
+    expect(
+      screen.getByText('Aberto no Claude Code. A conversa continua no terminal.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Feche o terminal para a conversa voltar para cá.'),
+    ).toBeInTheDocument();
+    expect(talkButton()).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Abrir no Claude Code' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Mostrar o terminal' }));
+    expect(postMessage).toHaveBeenCalledWith(
+      { type: 'crowd-control:show-terminal', terminalId: 't1' },
+      '*',
+    );
+  });
+
+  it('handed over in a browser, there is no terminal to show', () => {
+    renderFace({ status: { state: 'handed_over', handedOverTo: 't1' } });
+    expect(screen.queryByRole('button', { name: 'Mostrar o terminal' })).toBeNull();
+  });
+});
+
+describe('the native window of the helper', () => {
+  function resizeTo(width: number, height: number) {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
+    window.dispatchEvent(new Event('resize'));
+  }
+
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/assistant?surface=widget');
+  });
+
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    resizeTo(1024, 768);
+  });
+
+  it('small, it is compact: the same line, the state, talk and mute, and the caption waits for the large window', () => {
+    resizeTo(360, 140);
+    renderFace({ captions: [caption({ id: 'a', text: 'oi' })], items: [item()] });
+    expect(document.documentElement.dataset.surface).toBe('widget-compact');
+    expect(talkButton()).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Mudo' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Volume e voz' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Esperando a sua autorização' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Legenda' })).toBeNull();
+    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toBeInTheDocument();
+  });
+
+  it('maximized or in full screen, it shows the whole face on its themed background', () => {
+    resizeTo(1280, 800);
+    renderFace({ items: [item()] });
+    expect(document.documentElement.dataset.surface).toBe('widget-full');
+    expect(screen.getByRole('region', { name: 'Legenda' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Esperando a sua autorização' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Volume e voz' })).toBeInTheDocument();
+  });
+
+  it('follows its size as the window changes', () => {
+    resizeTo(1280, 800);
+    renderFace();
+    act(() => {
+      resizeTo(360, 200);
+    });
+    expect(document.documentElement.dataset.surface).toBe('widget-compact');
+  });
+
+  it('the side panel of the editor is never the widget, however narrow', () => {
+    window.history.replaceState(null, '', '/assistant');
+    resizeTo(300, 500);
+    const { unmount } = renderFace();
+    expect(document.documentElement.dataset.surface).toBe('panel');
+    unmount();
+    expect(document.documentElement.dataset.surface).toBeUndefined();
   });
 });

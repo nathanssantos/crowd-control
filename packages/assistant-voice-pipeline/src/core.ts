@@ -557,6 +557,11 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
     }
   };
 
+  const setSpeechVolume = async (volume: number) => {
+    speechVolume = Math.min(1, Math.max(0, volume));
+    await callHelper('play.setVolume', { volume: speechVolume });
+  };
+
   const send = (command: VoiceCommand) => {
     switch (command.kind) {
       case 'open_microphone':
@@ -594,6 +599,12 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
       case 'duck':
         ducked = command.ducked;
         void (ducked ? callHelper('play.duck', { level: DUCK_LEVEL }) : callHelper('play.unduck'));
+        return;
+      case 'volume':
+        void setSpeechVolume(command.volume);
+        return;
+      case 'talk':
+        talk(command.action);
         return;
     }
   };
@@ -635,10 +646,7 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
         windowListeners.delete(listener);
       };
     },
-    setSpeechVolume: async (volume) => {
-      speechVolume = Math.min(1, Math.max(0, volume));
-      await callHelper('play.setVolume', { volume: speechVolume });
-    },
+    setSpeechVolume,
     settingsChanged: () => {
       void configureVoice();
     },

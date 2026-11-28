@@ -328,6 +328,7 @@ describe('every tool call goes through the gate', () => {
 describe('what the model reads when a call is not released', () => {
   const item = {
     id: 'item-7',
+    assistantId: 'root',
     toolName: assistantToolId('setting_change'),
     gateClass: 'authorize' as const,
     payload: { key: 'model', value: 'opus' },
