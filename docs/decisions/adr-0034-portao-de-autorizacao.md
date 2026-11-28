@@ -17,8 +17,8 @@ morar no prompt: moram no código, entre o cérebro ([ADR-0033](adr-0033-sessao-
 
    | Classe | Ferramentas |
    |---|---|
-   | Livre | Ler situação, sessão, loop, pendências, setup, memória, Slack e Teams. Abrir app, listar e trazer janela, trazer terminal, aviso, "preciso de você". Pausar e retomar loop. Abrir e ler página. Mudo, parar de falar, ligar o modo silencioso, desligar a chamada por voz |
-   | Com autorização | Mandar no Slack e no Teams, publicar, mesclar, lançar horas, gravar memória, mudar e desfazer ajuste, trocar o modo de um loop, clicar, digitar e enviar no navegador, apagar com volta, desligar o modo silencioso |
+   | Livre | Ler situação, sessão, loop, pendências, setup, memória, Slack e Teams. Abrir app, listar e trazer janela, trazer terminal, aviso, "preciso de você". Pausar e retomar loop. Abrir e ler página. Mudo, parar de falar, entrar e sair do modo silencioso, desligar a chamada por voz |
+   | Com autorização | Mandar no Slack e no Teams, publicar, mesclar, lançar horas, gravar memória, mudar e desfazer ajuste, trocar o modo de um loop, clicar, digitar e enviar no navegador, apagar com volta |
    | Só na tela | Publicar em ambiente, apagar sem volta, pedido de permissão de agente |
    | Nunca | Digitar em campo de senha, de código ou de pagamento, ou um número de cartão em qualquer campo. Com o envio do Teams desligado: digitar, clicar ou enviar num endereço do Teams |
 
@@ -28,6 +28,13 @@ morar no prompt: moram no código, entre o cérebro ([ADR-0033](adr-0033-sessao-
    - Pedido a um agente, ou resposta a uma pergunta dele, é livre só quando a conferência de repasse diz "sim" e a fala
      é do turno atual. A voz do próprio assistente e um clique não contam como fala.
    - Com o envio do Teams desligado, a ferramenta de enviar não existe: ela some da lista e é recusada.
+   - Sair do modo silencioso é livre: voltar a falar não expõe nada. O que pede autorização é ouvir mais (ligar a
+     chamada por voz) e o que sai da máquina.
+   - **O Claude in Chrome é uma tabela de dados** (`CLAUDE_IN_CHROME_TOOLS`): ler e navegar são livres; clicar,
+     digitar, enviar arquivo, rodar script na página e qualquer coisa que envie pedem autorização; senha, código ou
+     cartão digitado é "nunca", pelos fatos da camada do navegador. A ferramenta `computer` decide pelo campo `action`,
+     e uma ação fora da lista pede autorização. Ferramenta do servidor que não está na tabela é recusada. Os nomes da
+     tabela vêm da medição.
 3. **O ponto de controle no SDK 0.3.332 é o hook `PreToolUse`**, registrado pelo serviço, com `onFailure: 'block'`.
    - Ele dispara em toda chamada de ferramenta, embutida ou MCP, inclusive dos conectores, na conversa e em subagentes,
      antes das regras de permissão. Uma negação dele vence qualquer regra que libere.
@@ -47,12 +54,17 @@ morar no prompt: moram no código, entre o cérebro ([ADR-0033](adr-0033-sessao-
 5. **A proposta.** Cada chamada que pede autorização vira um item, com o conteúdo exato congelado e um resumo em
    português para a leitura.
    - O item leva o SHA-256 do nome mais o JSON canônico do conteúdo. Só roda a chamada com o mesmo SHA-256.
-   - Uso único e vida de dois minutos, uma constante do código.
-   - Estados: proposto, lido, decidido (aprovado, negado, alterado), executado, expirado.
+   - Uso único.
+   - Estados: proposto, mostrado, lido, decidido (aprovado, negado, alterado), executado, expirado.
+   - **Dois momentos de apresentação:** mostrado na tela (`markShown`) e lido em voz alta (`markReadOut`).
+   - **A vida conta do fim da apresentação:** dois minutos depois do momento de que a resposta depende. O clique
+     depende do "mostrado"; a voz, do fim da leitura. Um teto de dez minutos, contado da proposta, vale sempre. Assim
+     uma leitura longa de vários itens não come os dois minutos. Item que ninguém apresentou expira no teto. As duas
+     durações são constantes do código.
    - Só o portão marca um item como aprovado. Nenhuma ferramenta e nenhuma chamada do cérebro faz isso.
 6. **A resposta da pessoa** é uma `UserUtterance`: id, texto, hora da captura, origem (`microphone` ou `click`) e a
-   marca de fala sobreposta à voz do assistente. Ela só conta depois do fim da leitura, sem a marca, e dentro da vida
-   do item. O clique nomeia o item pelo id. Item "só na tela" aceita só clique. Para o pedido de permissão de um agente,
+   marca de fala sobreposta à voz do assistente. A voz só conta depois do fim da leitura, sem a marca, dentro da vida
+   do item. O clique nomeia o item pelo id e conta assim que o item foi mostrado, sem esperar a leitura. Item "só na tela" aceita só clique. Para o pedido de permissão de um agente,
    o portão não guarda item: oferece uma ação, trazer o terminal para a frente.
 7. **O juiz** é uma porta: decide item por item, a partir da fala. O portão confere a resposta no código:
    - reduzir passa na hora, pelas listas que cada ferramenta declara (destinatários, entradas da memória);
@@ -71,7 +83,6 @@ morar no prompt: moram no código, entre o cérebro ([ADR-0033](adr-0033-sessao-
   o mesmo conteúdo. Só então ela roda.
 - Desfazer um ajuste aprovado roda pela ferramenta de mudar o ajuste, com o valor que o portão mostra.
 - Uma alteração de ajuste dita na resposta não muda o valor: conta como "não entendi", e o cérebro propõe de novo.
-- O "depois da leitura" vale também para o clique. A vida do item conta da proposta, não da leitura.
 - O portão não reconhece um código ou uma senha pelo texto. Depende do tipo do campo, que a camada do navegador dá.
 
 ## O que foi provado

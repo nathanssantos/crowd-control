@@ -1,6 +1,6 @@
 # ADR-0033 — A sessão do assistente: a exceção à ADR-0029, item 1
 
-- **Estado:** aceita. A medição com a conta real ainda falta
+- **Estado:** aceita. A medição dos conectores passados um a um ainda falta
 - **Data:** 28/11/2026
 
 ## Contexto
@@ -40,7 +40,22 @@ O motor do painel antigo (`crowd-control-classic/packages/agent-runtime`) já di
 6. **A situação dos projetos entra no turno**, junto com a fala da pessoa, e nunca no prompt de sistema. Assim o começo
    da conversa não muda. O turno sempre começa por um título, nunca por `/`: uma fala transcrita como "/clear" não vira
    comando.
-7. **O juiz e a conferência de repasse** do portão são chamadas de um turno só, sem ferramenta, sem servidor MCP e sem
+7. **Os conectores chegam um a um, pela conta.** Com `settingSources: []` e `strictMcpConfig`, a sessão não vê
+   conector nenhum (medido). O caminho é este:
+   - o serviço abre, sem turno, uma sessão com as configurações da conta (`settingSources: ['user']`) e lê os
+     servidores pelo `mcpServerStatus()`. Isso não chama o modelo (`listAccountMcpServers`);
+   - de cada conector do claude.ai conectado (`scope: 'claudeai'`), o SDK devolve a configuração
+     `{ type: 'claudeai-proxy', url, id }`;
+   - o serviço passa à sessão do assistente só os conectores permitidos, um a um, em `mcpServers`
+     (`allowedConnectors`). O resto da configuração da pessoa continua de fora;
+   - o Claude in Chrome entra pelo argumento `--chrome` (`chrome: true`), que liga o servidor embutido (medido);
+   - o tipo `claudeai-proxy` não está na lista de tipos aceitos em `mcpServers` no SDK 0.3.332, mas a documentação
+     do próprio SDK diz que ele pode ser passado ali. O script de medição confere isso.
+8. **A troca de conta reinicia a sessão.** Os conectores seguem a conta, e a conta pode trocar pela
+   [ADR-0018](adr-0018-varias-contas-e-troca-automatica.md). Na troca, o serviço lê os conectores da conta nova e
+   chama `changeAccount`. No turno seguinte, a sessão reabre a mesma conversa (`resume`) na pasta da conta nova, com a
+   lista nova de servidores.
+9. **O juiz e a conferência de repasse** do portão são chamadas de um turno só, sem ferramenta, sem servidor MCP e sem
    gravar a conversa. Cada uma vê só o que precisa: os itens e as palavras da pessoa, ou a fala e o pedido.
 
 ## Consequências
@@ -58,7 +73,10 @@ O motor do painel antigo (`crowd-control-classic/packages/agent-runtime`) já di
 |---|---|
 | A configuração da sessão, o prompt, o turno, o texto, o cancelamento e a troca de persona | Testes contra um transporte falso |
 | Toda chamada de ferramenta chega ao portão pelo hook, e é negada quando ele não libera | Testes, com o portão de verdade |
-| O tempo até o primeiro texto, se ele chega aos poucos, os servidores e os tokens de um turno | **Falta.** `pnpm proof:assistant-brain` mede, com o sim da pessoa |
+| Sem servidor MCP na sessão do assistente. Com as configurações da pessoa: `playwright` e `figma` (escopo do usuário) e os conectores do claude.ai da conta, sem Slack nesta conta. Com `--chrome`, o `claude-in-chrome` conecta | Medido em 28/11/2026, Opus, conta em uso |
+| Um turno curto: primeiro texto em 2152 ms, num pedaço só, 937 tokens de escrita no cache, 9 de saída, US$ 0,0077 | Medido em 28/11/2026. Uma resposta de duas palavras não mostra se o texto chega aos poucos |
+| Os conectores passados um a um aparecem na sessão do assistente | **Falta.** O script mede |
+| Se o texto chega aos poucos numa resposta de três frases, com Opus e com Sonnet | **Falta.** O script mede, com `--utterance` |
 
 ## Alternativas descartadas
 
