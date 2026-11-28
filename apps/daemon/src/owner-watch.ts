@@ -1,0 +1,27 @@
+export const OWNER_CHECK_MS = 1000;
+
+export function processIsAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+export function watchOwner(
+  pid: number,
+  ownerGone: () => void,
+  isAlive: (pid: number) => boolean = processIsAlive,
+  intervalMs = OWNER_CHECK_MS,
+): () => void {
+  const timer = setInterval(() => {
+    if (isAlive(pid)) return;
+    clearInterval(timer);
+    ownerGone();
+  }, intervalMs);
+  timer.unref();
+  return () => {
+    clearInterval(timer);
+  };
+}

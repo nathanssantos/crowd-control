@@ -16,6 +16,7 @@ import { createObservationServices } from './observation/observation-services.ts
 import { createLoopWatch } from './loop-watch.ts';
 import { createPendingWatcher } from './pending-watcher.ts';
 import { createScriptedProbe } from './scripted-probe.ts';
+import { watchOwner } from './owner-watch.ts';
 import { createAccessPolicy, loadOrCreateToken } from './security.ts';
 import { announceService, withdrawService } from './service-file.ts';
 import { createSetupCheck, setupCheckOptions } from './setup-check.ts';
@@ -182,7 +183,8 @@ async function stop(): Promise<void> {
   stopping = true;
   stopWatching();
   stopWatchingTerminals();
-  assistant.stop();
+  stopWatchingOwner();
+  await assistant.stop();
   assistantBrain?.stop();
   loopWatch.stop();
   clearInterval(loopFoldersTimer);
@@ -193,5 +195,12 @@ async function stop(): Promise<void> {
   database.close();
 }
 
-process.on('SIGINT', () => void stop());
-process.on('SIGTERM', () => void stop());
+function stopAndExit(): void {
+  void stop().finally(() => {
+    process.exit(0);
+  });
+}
+const stopWatchingOwner =
+  config.ownerPid === null ? () => undefined : watchOwner(config.ownerPid, stopAndExit);
+process.on('SIGINT', stopAndExit);
+process.on('SIGTERM', stopAndExit);
