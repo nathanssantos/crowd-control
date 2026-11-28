@@ -83,6 +83,7 @@ Interstellar. Nada no código depende disso.
 | Pedido a um agente | **Sem perguntar só quando repete o que você pediu (decidido).** Se a ideia veio dele, de uma mensagem, de uma página ou de outro agente, ele pede autorização |
 | Só na tela | **Produção, apagar sem volta e permissão de agente (decidido):** nunca só por voz. Ele traz a tela e você clica |
 | Calar | **Ele para de falar quando você manda (decidido).** Ver a seção 10 |
+| Inglês no meio do português | **Funciona normalmente, ao ouvir e ao falar (decidido):** nomes de skills, de projetos e termos como "merge" e "deploy". Ver a seção 4.3 |
 | Teams | **Pelo Teams na tela (decidido),** sem pedir registro ao administrador. Envio desligado por padrão |
 | Navegador | **Os dois, preferindo o seu Chrome (decidido)** |
 | Quando para de ouvir | **(decidido)** botão de mudo sempre à vista; para sozinho em reunião; fora do horário, com essa regra podendo ser ligada e desligada |
@@ -167,6 +168,32 @@ inventado não está lá. Isso é o comportamento conhecido da ferramenta, não 
   Code. Aberto pelo sistema, ele tem as próprias, com o nome dele. Com a assinatura simples, cada build de verdade troca
   a identidade e perde a permissão. A saída é um certificado local, que só a pessoa cria, no Acesso às Chaves. Que a
   permissão sobreviva a um build com esse certificado é **(a provar)**, na sessão com você presente.
+
+### 4.3 Inglês no meio do português
+
+Você fala nomes de skills, de projetos e termos em inglês no meio de uma frase em português ("roda o workflow-loop",
+"faz o deploy", "abre o pull request"). Isso tem de funcionar nos dois sentidos **(decidido)**.
+
+**Ao ouvir (proposta):**
+
+- **Um vocabulário vivo.** O serviço monta a lista do que você pode dizer: os nomes das skills de cada projeto e das
+  suas, os nomes dos projetos, os títulos das sessões e uma lista fixa de termos de desenvolvimento. A lista entra como
+  glossário em cada transcrição.
+- **Uma correção depois da transcrição.** O que o whisper escreveu perto de um termo conhecido volta para a forma certa
+  ("uorkflou lup" vira `workflow-loop`). A correção é conservadora: só troca quando a medição mostra que acerta mais do
+  que erra.
+- A legenda e o pedido que chega ao agente mostram o termo na forma certa.
+
+**Ao falar (proposta):**
+
+- **Termo em inglês com som de inglês, na mesma voz.** A voz em português lê inglês pelas regras do português. Para os
+  termos do vocabulário, a pronúncia vem do inglês, dentro da frase em português.
+- **Texto que não se lê como está vira texto falável:** `workflow-loop`, `ABC-123`, `PR #480`, um caminho de arquivo, um
+  endereço. A legenda mostra o original; a voz diz a forma falável.
+
+**Como se mede (seção 12):** um conjunto de frases em português com termos em inglês, dito por várias vozes. Ao ouvir,
+conta-se quantos termos chegam certos. Ao falar, a fala é transcrita de volta, e você ouve as amostras. A medição que
+vale é a com a sua voz.
 
 ## 5. A persona padrão
 
@@ -387,6 +414,8 @@ chamada.
 - **A chamada se mede com voz de verdade.** Um modelo treinado com voz sintética e testado com voz sintética dá um
   número otimista. A medição usa gravações suas dizendo cada frase, e áudio real em português sem a frase, para contar
   o disparo à toa. A meta fica escrita antes de medir.
+- **Inglês no meio do português:** o conjunto de frases da seção 4.3, ao ouvir e ao falar, com o número de termos
+  certos antes e depois de cada regra. Uma regra que não melhora o número sai.
 - **O portão, classe por classe:** ferramenta sem classe é recusada; uma mensagem simulada do Slack mandando mesclar
   não faz nada sair; uma ação "só na tela" não sai com voz.
 - **A autorização:** sem resposta, nada sai; "só os dois primeiros" faz sair dois; mudar o conteúdo faz ele ler de
