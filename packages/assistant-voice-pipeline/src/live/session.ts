@@ -5,12 +5,12 @@ import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { AssistantHelper } from '@crowd-control/assistant-helper-client';
 import { ASSISTANT_WIDGET_PATH, DEFAULT_ASSISTANT_SETTINGS } from '@crowd-control/protocol';
-import { playAnnouncement, renderAnnouncement } from './announce.ts';
 import { LiveLog } from './liveLog.ts';
 import type { LiveOptions } from './options.ts';
 import { ensureMicrophone } from './permission.ts';
 import { freePort, type PrivateService, ServiceClient, startPrivateService } from './service.ts';
 import { ServiceFollower } from './serviceLog.ts';
+import { type AssistantSpeaker, connectAssistantSpeaker } from './speaker.ts';
 
 const VOICE_READY_MS = 1000 * 120; // 2 min
 const MICROPHONE_WAIT_MS = 1000 * 20; // 20 s
@@ -22,6 +22,7 @@ const HELPER_FOLDER = 'h';
 export const EXIT_MICROPHONE_FAILED = 3;
 export const EXIT_OUTPUT_FAILED = 4;
 export const EXIT_UNAVAILABLE = 2;
+export const EXIT_STOPPED = 130;
 
 const VOICE_PROBLEM_LINES: Record<string, string> = {
   helper_missing: 'o ajudante nativo não está construído (pnpm helper:build)',
@@ -75,6 +76,7 @@ export interface LiveResult {
 interface Running {
   log: LiveLog;
   helper: AssistantHelper;
+  speaker: AssistantSpeaker;
   helperPid: number;
   print: (line: string) => void;
   snapshotFolder: string;
@@ -100,11 +102,9 @@ async function snapshot(running: Running, label: string): Promise<void> {
 }
 
 async function announce(running: Running, text: string, whilePlaying?: () => Promise<void>) {
-  const speech = `live-${String(Date.now())}`;
-  const pcm = await renderAnnouncement(text);
-  running.log.entry('announcement', { speech, text });
-  const playedMs = await playAnnouncement(running.helper, pcm, speech, whilePlaying);
-  running.log.entry('announcement.played', { speech, playedMs });
+  running.log.entry('announcement', { text });
+  const completed = await running.speaker.speak(text, whilePlaying);
+  running.log.entry('announcement.spoken', { completed });
 }
 
 async function snapshots(running: Running): Promise<void> {
@@ -126,6 +126,7 @@ export async function runLiveSession(
   options: LiveOptions,
   repository: string,
   print: (line: string) => void,
+  stop: AbortSignal = new AbortController().signal,
 ): Promise<LiveResult> {
   const logDirectory = join(repository, '.local', 'assistant-live');
   mkdirSync(logDirectory, { recursive: true });
@@ -152,8 +153,18 @@ export async function runLiveSession(
   const leave: (() => void)[] = [];
   let service: PrivateService | null = null;
   let helper: AssistantHelper | null = null;
+  const speakers: AssistantSpeaker[] = [];
   let page: string | null = null;
-  try {
+  const stopped = new Promise<LiveResult>((resolve) => {
+    const asked = () => {
+      print('Parando a sessão…');
+      log.entry('session.stopped');
+      resolve({ exitCode: EXIT_STOPPED, logPath });
+    };
+    if (stop.aborted) asked();
+    else stop.addEventListener('abort', asked, { once: true });
+  });
+  const live = async (): Promise<LiveResult> => {
     const port = await freePort();
     log.entry('session.start', { options: { ...options }, port, projectsFolder });
     service = await startPrivateService(
@@ -164,6 +175,7 @@ export async function runLiveSession(
         brain: options.brain,
         projectsFolder,
         helperBinary: options.helperBinary === null ? null : resolve(options.helperBinary),
+        ownerPid: process.pid,
       },
       (line) => {
         follower.stderr(line);
@@ -208,9 +220,12 @@ export async function runLiveSession(
       },
     });
     const hello = await helper.command('helper.hello');
+    const speaker = await connectAssistantSpeaker(dataFolder, options.voice);
+    speakers.push(speaker);
     const running: Running = {
       log,
       helper,
+      speaker,
       helperPid: hello.pid,
       print,
       snapshotFolder: logDirectory,
@@ -296,12 +311,16 @@ export async function runLiveSession(
     if (!outputHeard) print('Nenhuma fala chegou aos alto-falantes.');
     log.summary({ ...follower.summary(), page, memory, maximumOutput: follower.maximumOutput });
     return { exitCode: outputHeard ? 0 : EXIT_OUTPUT_FAILED, logPath };
+  };
+  try {
+    return await Promise.race([live(), stopped]);
   } catch (error) {
     log.entry('error', { message: (error as Error).message });
     print(`A sessão falhou: ${(error as Error).message}`);
     log.summary({ ...follower.summary(), page });
     return { exitCode: 1, logPath };
   } finally {
+    for (const each of speakers) each.close();
     await closeEverything({ options, log, print, helper, service, leave });
     rmSync(dataFolder, { recursive: true, force: true });
     log.entry('session.end');

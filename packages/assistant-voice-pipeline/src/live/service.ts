@@ -23,6 +23,7 @@ export interface PrivateServicePlan {
   brain: LiveBrain;
   projectsFolder: string;
   helperBinary: string | null;
+  ownerPid: number;
 }
 
 export function privateHome(dataFolder: string): string {
@@ -46,6 +47,7 @@ export function serviceEnvironment(
     CROWD_CONTROL_SYSTEM_ALERTS: 'off',
     CROWD_CONTROL_SOURCE_WATCH: 'off',
     CROWD_CONTROL_HELPER_BINARY: plan.helperBinary ?? '',
+    CROWD_CONTROL_OWNER_PID: String(plan.ownerPid),
   };
   delete environment.CROWD_CONTROL_DEV_ORIGINS;
   delete environment.CROWD_CONTROL_WEB_DIST;

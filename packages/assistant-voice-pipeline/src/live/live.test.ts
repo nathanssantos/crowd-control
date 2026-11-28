@@ -11,7 +11,6 @@ import {
   NOT_ASKING_LINE,
   TIMEOUT_LINE,
 } from './permission.ts';
-import { pcmOfWav } from './announce.ts';
 import { privateHome, serviceAddressOf, serviceEnvironment } from './service.ts';
 import { ServiceFollower, SOUND_LEVEL } from './serviceLog.ts';
 import { brainLine } from './session.ts';
@@ -310,6 +309,7 @@ describe('the private service', () => {
     brain: 'echo' as const,
     projectsFolder: '/private/data/projects',
     helperBinary: '/build/helper',
+    ownerPid: 777,
   };
 
   it('runs in native mode on its own port and folder, with the echo brain and no account of the person', () => {
@@ -330,6 +330,7 @@ describe('the private service', () => {
       CROWD_CONTROL_SYSTEM_ALERTS: 'off',
       CROWD_CONTROL_SOURCE_WATCH: 'off',
       CROWD_CONTROL_HELPER_BINARY: '/build/helper',
+      CROWD_CONTROL_OWNER_PID: '777',
       CLAUDE_CONFIG_DIR: '/private/data/claude',
     });
     expect(environment).not.toHaveProperty('CROWD_CONTROL_DEV_ORIGINS');
@@ -365,30 +366,6 @@ describe('the private service', () => {
     expect(brainLine({ brain: 'real' }, '/Users/someone/.claude')).toBe(
       `Cérebro: o Claude Code real, com a conta em uso (/Users/someone/.claude) e o modelo ${DEFAULT_ASSISTANT_SETTINGS.model}. Cada turno gasta o plano dessa conta.`,
     );
-  });
-});
-
-describe('the announcement audio', () => {
-  const chunk = (id: string, body: Buffer) => {
-    const header = Buffer.alloc(8);
-    header.write(id, 0, 'ascii');
-    header.writeUInt32LE(body.length, 4);
-    return Buffer.concat([header, body]);
-  };
-
-  it('takes the samples from the data chunk, after any other chunk', () => {
-    const wav = Buffer.concat([
-      Buffer.from('RIFF\0\0\0\0WAVE', 'latin1'),
-      chunk('fmt ', Buffer.alloc(16)),
-      chunk('FLLR', Buffer.alloc(3)),
-      Buffer.alloc(1),
-      chunk('data', Buffer.from([1, 2, 3, 4])),
-    ]);
-    expect([...pcmOfWav(wav)]).toEqual([1, 2, 3, 4]);
-  });
-
-  it('a WAV without data is refused', () => {
-    expect(() => pcmOfWav(Buffer.from('RIFF\0\0\0\0WAVE', 'latin1'))).toThrow(/no data/u);
   });
 });
 
