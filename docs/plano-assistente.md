@@ -73,7 +73,7 @@ Interstellar. Nada no código depende disso.
 | Quem acorda | **Só a sua voz (decidido).** Um verificador treinado com gravações suas |
 | Chamada por voz | **Liga e desliga (decidido).** Desligada, ele só ouve quando você aperta o botão ou o atalho |
 | Personalidade | **A do TARS de Interstellar (decidido),** como persona padrão, num prompt editável |
-| Voz | **Kokoro, local e grátis (decidido).** Vozes masculinas do Brasil: `pm_alex` e `pm_santa` |
+| Voz | **Kokoro, local e grátis, com a voz `pm_alex` (decidido,** depois de ouvir as duas amostras). A voz é um ajuste |
 | Modelo | **Sonnet na conversa (decidido, depois da medição da seção 13.1).** O trabalho pesado vai para os agentes dos projetos, que seguem em Opus. O modelo é um ajuste |
 | Ditado nas sessões | **Whisper local (decidido).** O ditado do VS Code não transcreveu português nas medições (ADR-0032) |
 | Treino da chamada | **Depois, com a sua voz medida (decidido).** Começa pela escuta por transcrição |
@@ -454,7 +454,7 @@ chamada são otimistas até a medição com a sua voz. O detalhe está em `docs/
    a personalidade.
 5. **O Slack.** A conta em uso não tem o conector. Ou você o conecta nela, ou ele vai pelo navegador.
 6. **O Teams pela tela** quebra quando o Teams muda a interface. A T5 mede se é usável.
-7. **A voz do Kokoro:** `pm_alex` ou `pm_santa`. A T0 traz uma amostra de cada.
+7. **A voz na conversa de verdade.** A `pm_alex` foi escolhida por amostras. A sessão com você presente confirma.
 8. **Windows e Linux.** O plano é só para o macOS: o ajudante é Swift. Fica para depois.
 9. **O gasto por hora de uso,** com a sessão do assistente aberta o dia todo. A T2 mede.
 
