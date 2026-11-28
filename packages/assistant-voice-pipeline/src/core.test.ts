@@ -866,7 +866,7 @@ describe('never silently deaf', () => {
     pipeline.send({ kind: 'open_microphone', glossary: [] });
     await settle();
     helper.emit('levels', silence);
-    helper.emit('levels', { ...silence, input: 0.00001, inputDbfs: -100 });
+    helper.emit('levels', { ...silence, input: 0.000001, inputDbfs: -115 });
     expect(pipeline.health().microphone).toBe('starting');
     clock.advance(FIRST_AUDIO_MS);
     await settle();

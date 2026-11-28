@@ -118,7 +118,7 @@ export const WAKE_REQUEST_WAIT_MS = 1000 * 8; // 8 s
 export const SHORTEST_FOLLOW_UP_MS = 1000;
 
 export type TalkAction = 'press' | 'release' | 'tap';
-export const NOISE_FLOOR_DBFS = -90;
+export const NOISE_FLOOR_DBFS = -110;
 export const MICROPHONE_SILENT_REASON = 'the microphone delivers only silence';
 export const MICROPHONE_WENT_SILENT_REASON = 'the microphone went silent';
 export const MICROPHONE_PERMISSION_REASON = 'the microphone permission is missing';
