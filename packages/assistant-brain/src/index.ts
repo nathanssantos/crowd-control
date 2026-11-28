@@ -16,9 +16,16 @@ export {
   listAccountMcpServers,
   type ListMcpServersOptions,
 } from './connectors.ts';
-export { type FactsOf, type GatePort } from './guard.ts';
+export { type FactsOf, type GatePort, messageForTheModel } from './guard.ts';
 export { createModelJudge, createModelRelayCheck, type ModelCheckOptions } from './judge.ts';
 export { type AssistantTurn, type Persona } from './prompt.ts';
 export { type StartQuery } from './start-query.ts';
 export { createSentenceCutter, cutSentences, type SentenceCutter } from './sentences.ts';
 export { type SituationInput, situationDelta, situationText } from './situation.ts';
+export {
+  ASSISTANT_TOOL_DESCRIPTIONS,
+  ASSISTANT_TOOL_NAMES,
+  createAssistantToolServer,
+  type RunAssistantTool,
+  type ToolAnswer,
+} from './tool-server.ts';
