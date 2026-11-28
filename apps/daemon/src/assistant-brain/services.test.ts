@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type {
@@ -35,7 +35,7 @@ const TURN = {
   persona: { prompt: 'Fala curta.', honesty: 90, humor: 75 },
 };
 
-function setup(verdict: JudgeVerdict['verdict'] = 'approve') {
+function setup(verdict: JudgeVerdict['verdict'] = 'approve', assistantHome?: string) {
   const bench = createTestBench();
   const manager = bench.newManager();
   const projects = mkdtempSync(join(tmpdir(), 'crowd-control-projects-'));
@@ -53,7 +53,13 @@ function setup(verdict: JudgeVerdict['verdict'] = 'approve') {
     items.map((item) => ({ itemId: item.id, verdict }) as JudgeVerdict),
   );
   const services = createAssistantBrainServices({
-    config: { dataDirectory, port: 4999, browseRoot: projects, claudeConfigDirectory: claudeHome },
+    config: {
+      dataDirectory,
+      port: 4999,
+      browseRoot: projects,
+      claudeConfigDirectory: claudeHome,
+      ...(assistantHome === undefined ? {} : { assistantHome }),
+    },
     manager,
     store: bench.store,
     loops: {
@@ -173,6 +179,20 @@ describe('the assistant brain, wired in the service', () => {
       },
     });
     expect(sessions[0]!.options.mcpServers).not.toHaveProperty('figma');
+  });
+
+  it('a private home set by the live tool holds the session, and the projects folder stays untouched', async () => {
+    const privateHome = join(
+      mkdtempSync(join(tmpdir(), 'crowd-control-private-')),
+      'assistant-home',
+    );
+    const { services, sessions, gitCalls, projects, settle } = setup('approve', privateHome);
+    await services.start();
+    services.brain.send(TURN);
+    await settle();
+    expect(gitCalls[0]).toEqual([privateHome, 'init', '-q']);
+    expect(sessions[0]!.options.dataDirectory).toBe(privateHome);
+    expect(readdirSync(projects)).toEqual([]);
   });
 
   it('with a list of allowed connectors, only those reach the session', async () => {
