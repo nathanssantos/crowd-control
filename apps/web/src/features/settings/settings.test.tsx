@@ -220,7 +220,9 @@ describe('the assistant in the settings', () => {
   it('removing a phrase keeps the others', async () => {
     const { updateSettings, user } = renderSettings({ assistant });
     await user.click(within(region()).getByRole('button', { name: 'Tirar "ô {nome}"' }));
-    expect(saved(updateSettings)).toEqual({ assistant: { wakePhrases: ['ei {nome}'] } });
+    expect(saved(updateSettings)).toEqual({
+      assistant: { wakePhrases: ['ei {nome}', 'oi {nome}'] },
+    });
   });
 
   it('emptying the only phrase saves nothing', async () => {

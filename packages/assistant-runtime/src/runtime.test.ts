@@ -238,7 +238,7 @@ describe('push-to-talk', () => {
     expect(rig.commands()).toContainEqual({
       kind: 'wake_by_voice',
       enabled: false,
-      phrases: ['ei Case', 'ô Case'],
+      phrases: ['ei Case', 'oi Case', 'ô Case'],
     });
   });
 
@@ -413,7 +413,7 @@ describe('the call by voice', () => {
     expect(rig.commands()).toContainEqual({
       kind: 'wake_by_voice',
       enabled: true,
-      phrases: ['ei Case', 'ô Case'],
+      phrases: ['ei Case', 'oi Case', 'ô Case'],
     });
   });
 
@@ -465,7 +465,7 @@ describe('the call by voice', () => {
     expect(rig.commands().at(-1)).toEqual({
       kind: 'wake_by_voice',
       enabled: true,
-      phrases: ['ei Plex', 'ô Plex'],
+      phrases: ['ei Plex', 'oi Plex', 'ô Plex'],
     });
   });
 
