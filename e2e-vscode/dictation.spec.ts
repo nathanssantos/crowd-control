@@ -19,6 +19,7 @@ import {
   runCommand,
   saveShot,
 } from './vscode.ts';
+import { terminalSessionIds } from './service.ts';
 
 const TRANSCRIPTION_MS = 1000 * 60 * 5; // 5 min
 const FAKE_MICROPHONE = [
@@ -97,6 +98,10 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
+  if (fakePid > 0) {
+    process.kill(fakePid, 'SIGTERM');
+    await expect.poll(terminalSessionIds).not.toContain(`fake-${String(fakePid)}`);
+  }
   await closeEditor(editor);
   editor = undefined;
   await expect.poll(processesOfTheTestEditor).toEqual([]);
