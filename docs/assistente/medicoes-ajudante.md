@@ -152,6 +152,46 @@ Rodado em 28/11/2026 com `pnpm assistant:live`, no modo de uso (app aberto pelo 
   - o `launch.sh` abre o app escondido (`open -j`), e o macOS não mostra janela de app escondido. O ajudante agora
     se mostra sem se ativar antes de abrir a janela.
 
+## Rodada 5: a falha do microfone e os dispositivos de verdade
+
+**O que aconteceu.** Na sessão ao vivo com a pessoa, a captura falhou com o erro -10875 ao inicializar a saída, e a
+sessão seguiu surda por 3 minutos sem dizer nada.
+
+**A causa, reproduzida aqui com o ajudante como processo filho (que herda a permissão do VS Code):**
+
+1. O ajudante ligava o modo de voz antes de montar o caminho da fala no motor. Com a saída já ligada ao modo de voz, a
+   unidade de saída não inicializa (-10875). Montar a fala primeiro e ligar o modo de voz depois resolve. Não tinha a ver
+   com a fala tocando, com taxas de amostragem nem com a ordem da permissão: a falha acontecia com a saída em silêncio.
+2. Logo depois de a unidade de voz parar, os dispositivos levam cerca de 1,1 s para assentar. Um motor ligado antes
+   disso falha ou liga sem entregar áudio.
+3. Ligar a unidade de voz pausa por cerca de 0,4 s qualquer outra saída do mesmo dispositivo (medido num motor à parte,
+   sem nada do ajudante). Por isso trocar o modo de voz no meio de uma fala abria um buraco de até 1,9 s.
+
+**O conserto:** a captura usa sempre a unidade de voz, e o `voiceProcessing` liga ou desvia o processamento na hora,
+sem mexer no motor. A fala troca de motor sem buraco: o motor novo liga com o velho ainda tocando, e a fala passa a ele
+só depois. O ajudante espera os dispositivos assentarem, confere que o microfone entregou o primeiro trecho de áudio e
+tenta de novo quando não entregou. O pipeline tenta de novo um `capture.start` que falhou, avisa quando o microfone não
+entrega áudio (`listenHealth`), e a sessão ao vivo fala em voz alta e termina com código 3 quando ele não volta.
+
+**`pnpm helper:devices:test`, 28/11/2026, nesta máquina** (alto-falantes e microfone do MacBook Pro, 48 kHz):
+
+| Prova | Resultado |
+|---|---|
+| A captura liga durante uma fala, sem o modo de voz | liga em 1,9 s; áudio chegando; a fala toca inteira (1.500 ms), com uma pausa de 601 ms |
+| A captura liga durante uma fala, com o modo de voz | liga em 2,5 s; áudio chegando; a fala toca inteira, com uma pausa de 674 ms |
+| Uma fala começa durante a captura, com e sem o modo de voz | a fala toca inteira (1.000 ms), sem pausa; a captura continua entregando áudio |
+| O modo de voz trocado três vezes durante captura e fala | cada troca em 17 a 39 ms; o áudio continua; a fala toca inteira, com 85 ms de pausa no total |
+| Parar solta o microfone | o ajudante e um segundo processo (pela lista do sistema) concordam: preso durante, solto depois |
+| 20 ciclos de ligar e desligar | 20 de 20; cada início em 2,9 s de mediana (1,6 s o primeiro) |
+
+**A sessão ao vivo pelo pipeline**, com o ajudante como processo filho, sem janela, 12 s: o microfone passou de
+"ligando" a "recebendo áudio" em 2,7 s, antes da saudação; a saudação tocou (3.850 ms); a linha "com o microfone
+recebendo áudio" só apareceu depois disso.
+
+**O que só a sessão com a pessoa prova:** o app aberto pelo LaunchServices com a permissão dele (cada build ad hoc pede o
+clique de novo), o ponto laranja, o abaixamento do som dos outros apps com a unidade de voz desviada, e a conversa com a
+voz dela.
+
 ## Ainda não medido: a sessão assistida
 
 `native/helper/measure-attended.sh` está pronto e não foi rodado. Ele precisa de alguém na frente do Mac. O roteiro

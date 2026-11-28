@@ -216,12 +216,23 @@ until the stream ends or stops.
 
 ### Voice processing
 
-`voiceProcessing: true` turns on the macOS voice-processing I/O (echo cancellation, noise suppression, automatic gain)
-on the microphone, and sends playback through the same audio engine, so the cancellation knows what the helper plays.
-While it is on, macOS lowers ("ducks") the sound of other apps. `otherAudioDuckingLevel` and `advancedDucking` set that
-ducking (`AVAudioInputNode.voiceProcessingOtherAudioDuckingConfiguration`, macOS 14+). The helper's default is `min`
-with advanced ducking on: the least ducking, applied only while someone speaks. No setting turns the ducking off
-completely. Keep voice processing off while only listening for the wake word.
+In live mode the capture always runs through the macOS voice-processing I/O, and playback goes through the same audio
+engine while the capture runs, so the echo cancellation knows what the helper plays. `voiceProcessing` switches the
+processing itself: `true` applies it (echo cancellation, noise suppression, automatic gain); `false` bypasses it
+(`isVoiceProcessingBypassed`). The switch is instant and never touches the engine, so it can change in the middle of a
+speech. `otherAudioDuckingLevel` and `advancedDucking` set how much macOS lowers ("ducks") other apps' sound while the
+unit runs (`voiceProcessingOtherAudioDuckingConfiguration`, macOS 14+). The default is `min` with advanced ducking on.
+Whether the bypassed unit still ducks other apps is for the attended session to measure.
+
+What the real devices showed (`pnpm helper:devices:test`, see `docs/assistente/medicoes-ajudante.md`):
+
+- `capture.start` answers when the microphone delivers its first buffer: about 1.7 s, and about 2.9 s when it comes
+  right after a `capture.stop` (the devices need about 1.1 s to settle after the unit stops). A start that delivers no
+  audio is retried inside the helper.
+- Starting the capture during a speech pauses that speech for about 0.6 s: macOS reconfigures the output device when the
+  voice-processing unit starts. Nothing of the speech is lost; it goes on where it stopped. Starting a speech during a
+  capture, and switching `voiceProcessing`, cause no pause.
+- Stopping the capture releases the microphone: `capture.status` and the system's process list agree.
 
 ## Events
 

@@ -239,24 +239,28 @@ public final class Helper {
                     "inputLatencyNs": .number(Double(self.backend.inputLatencyNanoseconds)),
                 ])
             })
-            try self.backend.startCapture(settings: settings, sink: sink) { [weak self] in
-                self?.captureEnded(reason: "sourceEnded")
-            }
             self.voiceProcessing = settings
-            self.updateActivity()
-            let description = self.captureDescription()
-            self.broadcast(EventName.captureStarted, description)
-            respond(.success(description))
+            self.backend.startCapture(settings: settings, sink: sink, ended: { [weak self] in
+                self?.captureEnded(reason: "sourceEnded")
+            }, completion: { [weak self] failure in
+                guard let self else { return }
+                if let failure { return respond(.failure(failure)) }
+                self.updateActivity()
+                let description = self.captureDescription()
+                self.broadcast(EventName.captureStarted, description)
+                respond(.success(description))
+            })
         }
         handlers[CommandName.captureStop] = { [unowned self] _, respond in
             let wasCapturing = self.backend.isCapturing
-            self.backend.stopCapture()
-            self.updateActivity()
-            self.waitForRelease(until: uptimeNanoseconds() + UInt64(Helper.releaseWaitSeconds * 1e9)) { held in
-                if wasCapturing {
-                    self.broadcast(EventName.captureStopped, ["reason": "command", "heldByThisProcess": .bool(held)])
+            self.backend.stopCapture {
+                self.updateActivity()
+                self.waitForRelease(until: uptimeNanoseconds() + UInt64(Helper.releaseWaitSeconds * 1e9)) { held in
+                    if wasCapturing {
+                        self.broadcast(EventName.captureStopped, ["reason": "command", "heldByThisProcess": .bool(held)])
+                    }
+                    respond(.success(["wasCapturing": .bool(wasCapturing), "heldByThisProcess": .bool(held), "released": .bool(!held)]))
                 }
-                respond(.success(["wasCapturing": .bool(wasCapturing), "heldByThisProcess": .bool(held), "released": .bool(!held)]))
             }
         }
         handlers[CommandName.captureStatus] = { [unowned self] _, respond in
@@ -269,13 +273,22 @@ public final class Helper {
         handlers[CommandName.captureSetVoiceProcessing] = { [unowned self] request, respond in
             let settings = try self.voiceProcessing.applying(request)
             let appliesNow = self.backend.isCapturing && self.backend.captureSource == "microphone"
-            if appliesNow { try self.backend.applyVoiceProcessing(settings) }
-            self.voiceProcessing = settings
-            respond(.success([
-                "voiceProcessing": settings.json,
-                "appliedToRunningCapture": .bool(appliesNow),
-                "source": .string(self.backend.captureSource),
-            ]))
+            let reply = {
+                self.voiceProcessing = settings
+                respond(.success([
+                    "voiceProcessing": settings.json,
+                    "appliedToRunningCapture": .bool(appliesNow),
+                    "source": .string(self.backend.captureSource),
+                ]))
+            }
+            guard appliesNow else { return reply() }
+            self.backend.applyVoiceProcessing(settings) { failure in
+                if let failure {
+                    respond(.failure(ControlFailure(code: ErrorCode.captureFailed, message: "Voice processing did not switch: \(failure.message)")))
+                    return
+                }
+                reply()
+            }
         }
     }
 

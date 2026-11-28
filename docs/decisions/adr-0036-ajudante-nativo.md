@@ -221,3 +221,16 @@ construído nem medido.
   parte. A memória que isso soma ao ajudante (hoje 9,8 MB) não foi medida.
 - **O que medir antes de construir:** se a janela fica acima de um app em tela cheia e em todo espaço; se o clique num
   painel que não ativa leva o foco do teclado para a página; e quanto o WebKit soma de memória.
+
+## Rodada 5: a captura sempre pela unidade de voz
+
+A sessão ao vivo com a pessoa mostrou a captura falhando (-10875) e o assistente surdo por 3 minutos. As medidas da
+causa estão em `docs/assistente/medicoes-ajudante.md`, seção "Rodada 5". Decidido:
+
+- **A captura sempre usa a unidade de voz do macOS.** O ajuste `voiceProcessing` liga ou desvia o processamento
+  (`isVoiceProcessingBypassed`), na hora, sem refazer o motor. Refazer o motor custava 1,5 s e uma pausa na fala. Isto
+  muda a seção 10 do plano, que deixava o modo de voz desligado na escuta da chamada: a unidade agora roda sempre que
+  o microfone está aberto, só desviada. Se a unidade desviada ainda abaixa o som dos outros apps é medida da sessão
+  assistida. Se abaixar, a saída é o abaixamento mínimo, já o padrão, ou voltar a trocar de motor só fora das falas.
+- **A fala troca de motor sem buraco**, e o microfone só conta como ligado quando entrega áudio. Uma falha volta como
+  estado ao pipeline e em voz alta na sessão, nunca em silêncio.

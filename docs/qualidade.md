@@ -155,6 +155,14 @@ alto-falantes, o microfone, a janela e um cérebro que só repete o que entendeu
 para no fim sozinha e grava um log em `.local/assistant-live/`. As opções estão em `pnpm assistant:live --help`; as
 partes puras dela (opções, log, permissão, cérebro de eco, menu) têm testes de unidade no portão.
 
+**Os dispositivos de verdade.** `pnpm helper:devices:test` liga o ajudante como processo filho e usa o microfone e os
+alto-falantes de verdade, com sons de teste baixos e curtos, sem gravar áudio. Ele não pede permissão: só roda se o
+processo já tiver o microfone liberado (herdado do app que abriu o terminal). Prova a captura começando durante uma fala
+e a fala começando durante a captura, com e sem o modo de voz, o modo de voz trocado durante as duas, a soltura do
+microfone conferida por um segundo processo, e 20 ciclos de ligar e desligar. Fica fora do portão e leva cerca de 1 min
+30 s. O modo de teste do ajudante não tem motor de áudio de verdade, e foi por isso que a falha da rodada 5 passou pelos
+outros testes.
+
 **Um formato, dois lados.** `native/helper/protocol/messages.json` tem um exemplo de cada mensagem. Os dois lados se
 conferem contra ele:
 

@@ -15,6 +15,7 @@ export default defineConfig({
         'src/live/permission.ts',
         'src/live/echoBrain.ts',
         'src/live/page.ts',
+        'src/live/servicePage.ts',
       ],
       thresholds: { lines: 95, branches: 90, functions: 95, statements: 95 },
     },
