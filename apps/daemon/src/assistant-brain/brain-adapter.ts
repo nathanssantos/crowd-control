@@ -271,7 +271,7 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
       const persona = personaOf({ ...shape, turnId: '', text: '' });
       lastPersona = persona;
       lastModel = shape.model;
-      if (released || running !== null) return;
+      if (released) return;
       await brainFor(persona, shape.model);
     },
     lastPersona: () =>
