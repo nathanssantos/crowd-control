@@ -22,7 +22,9 @@
     "e2e": "pnpm --filter @crowd-control/web build && playwright test",
     "typecheck:e2e": "tsc --noEmit -p tsconfig.json",
     "e2e:vscode": "pnpm --filter @crowd-control/web build && pnpm --filter crowd-control package && pnpm --filter crowd-control build && playwright test --config e2e-vscode/playwright.config.ts",
-    "sim:session": "node e2e-vscode/sim-session.ts"
+    "sim:session": "node e2e-vscode/sim-session.ts",
+    "voice:setup": "voice/scripts/uv.sh sync && voice/scripts/uv.sh run python -m assistant_voice.setup",
+    "voice:test": "voice/scripts/uv.sh run pytest"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",
