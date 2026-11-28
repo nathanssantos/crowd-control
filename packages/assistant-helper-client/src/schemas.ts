@@ -232,7 +232,11 @@ export const commandSchemas = {
   },
   'play.tone': {
     params: z.strictObject({ tone: z.literal('asleep').optional() }),
-    result: z.strictObject({ speech: z.string(), tone: z.literal('asleep'), durationMs: z.number() }),
+    result: z.strictObject({
+      speech: z.string(),
+      tone: z.literal('asleep'),
+      durationMs: z.number(),
+    }),
   },
   'url.open': {
     params: z.strictObject({ url: z.string() }),
