@@ -1,0 +1,104 @@
+import type { AnswerOutcome, AssistantGate } from '@crowd-control/assistant-gate';
+import type { MicrophoneUtterance } from '@crowd-control/assistant-runtime';
+import type { AssistantState, ProposalItem, UserUtterance } from '@crowd-control/protocol';
+
+const UTTERANCES_KEPT = 8;
+const PRESENTING: ReadonlySet<AssistantState> = new Set(['thinking', 'speaking']);
+
+export interface AuthorizationFlow {
+  takeUtterance: (utterance: MicrophoneUtterance) => boolean;
+  utteranceFor: (text: string) => UserUtterance | null;
+  noticeFor: (utterance: UserUtterance) => Promise<string | null>;
+  statusChanged: (state: AssistantState) => void;
+  shown: (itemId: string) => void;
+  click: (itemId: string, decision: 'approve' | 'deny') => Promise<AnswerOutcome>;
+  waitsForYou: () => boolean;
+}
+
+export interface AuthorizationFlowOptions {
+  gate: Pick<AssistantGate, 'answer' | 'markShown' | 'markReadOut' | 'items'>;
+  now: () => Date;
+  newId: () => string;
+  serviceTurn: (notice: string) => void;
+}
+
+function approvedNotice(item: ProposalItem): string {
+  return `A pessoa autorizou o item ${item.id} (${item.summary}). Chame agora ${item.toolName} com exatamente ${JSON.stringify(item.payload)}, uma vez só.`;
+}
+
+export function noticeOf(outcome: AnswerOutcome, items: readonly ProposalItem[]): string | null {
+  if (outcome.refusal !== null) return null;
+  const summaryOf = (itemId: string) => items.find((item) => item.id === itemId)?.summary ?? itemId;
+  const lines = [
+    ...outcome.approved.map(approvedNotice),
+    ...outcome.denied.map((itemId) => `A pessoa negou: ${summaryOf(itemId)}. Não faça.`),
+    ...outcome.reproposed.map(
+      (item) => `A pessoa mudou o pedido. A versão nova espera ser lida de novo: ${item.summary}.`,
+    ),
+    ...outcome.unclear.map(
+      (itemId) =>
+        `Não ficou claro o que a pessoa decidiu sobre: ${summaryOf(itemId)}. Pergunte de novo.`,
+    ),
+  ];
+  return lines.length > 0 ? lines.join('\n') : null;
+}
+
+export function createAuthorizationFlow(options: AuthorizationFlowOptions): AuthorizationFlow {
+  const { gate, now } = options;
+  const heard: UserUtterance[] = [];
+  const answers = new Map<string, Promise<AnswerOutcome>>();
+  let lastState: AssistantState | null = null;
+
+  const awaitingVoice = () =>
+    gate.items().some((item) => item.state === 'read_out' && item.gateClass === 'authorize');
+
+  return {
+    takeUtterance: (utterance) => {
+      heard.push(utterance);
+      if (heard.length > UTTERANCES_KEPT) heard.shift();
+      if (awaitingVoice()) answers.set(utterance.id, gate.answer(utterance));
+      return false;
+    },
+    utteranceFor: (text) => heard.findLast((utterance) => utterance.text === text) ?? null,
+    noticeFor: async (utterance) => {
+      const pending = answers.get(utterance.id);
+      if (pending === undefined) return null;
+      answers.delete(utterance.id);
+      return noticeOf(await pending, gate.items());
+    },
+    statusChanged: (state) => {
+      const leftPresenting =
+        lastState !== null && PRESENTING.has(lastState) && !PRESENTING.has(state);
+      lastState = state;
+      if (!leftPresenting) return;
+      const presented = gate
+        .items()
+        .filter((item) => item.state === 'proposed' || item.state === 'shown')
+        .map((item) => item.id);
+      if (presented.length > 0) gate.markReadOut(presented, now().toISOString());
+    },
+    shown: (itemId) => {
+      gate.markShown([itemId], now().toISOString());
+    },
+    click: async (itemId, decision) => {
+      const outcome = await gate.answer({
+        id: options.newId(),
+        source: 'click',
+        text: decision === 'approve' ? 'Autorizar' : 'Negar',
+        capturedAt: now().toISOString(),
+        itemId,
+        decision,
+      });
+      const notice = noticeOf(outcome, gate.items());
+      if (notice !== null) options.serviceTurn(notice);
+      return outcome;
+    },
+    waitsForYou: () =>
+      gate
+        .items()
+        .some(
+          (item) =>
+            item.state === 'proposed' || item.state === 'shown' || item.state === 'read_out',
+        ),
+  };
+}

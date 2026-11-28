@@ -9,6 +9,7 @@ export const terminalPurposeSchema = z.discriminatedUnion('kind', [
     projectId: z.string().min(1),
     item: z.string().min(1),
   }),
+  z.object({ kind: z.literal('assistant_conversation') }),
 ]);
 export type TerminalPurpose = z.infer<typeof terminalPurposeSchema>;
 

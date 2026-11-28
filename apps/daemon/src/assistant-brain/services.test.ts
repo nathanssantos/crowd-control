@@ -1,0 +1,356 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type {
+  AssistantBrainOptions,
+  AssistantTurn,
+  RunAssistantTool,
+} from '@crowd-control/assistant-brain';
+import { createScriptedJudge, createScriptedRelay } from '@crowd-control/assistant-gate';
+import type { BrainEvent } from '@crowd-control/assistant-runtime';
+import {
+  ASSISTANT_COMMANDS_ROUTE,
+  ASSISTANT_ITEMS_ROUTE,
+  ASSISTANT_STREAM,
+  assistantToolId,
+  type AssistantState,
+  type JudgeVerdict,
+  OPEN_IN_CLAUDE_CODE_ROUTE,
+  STARTING_ASSISTANT_STATUS,
+  TAKE_BACK_ROUTE,
+  type TerminalPurpose,
+} from '@crowd-control/protocol';
+import Fastify from 'fastify';
+import { describe, expect, it } from 'vitest';
+import { createTestBench } from '../testing.ts';
+import { registerAssistantBrainRoutes } from './routes.ts';
+import { createAssistantBrainServices } from './services.ts';
+
+const TURN = {
+  turnId: 'turn-1',
+  text: 'mescla o PR 12',
+  name: 'Case',
+  model: 'sonnet',
+  persona: { prompt: 'Fala curta.', honesty: 90, humor: 75 },
+};
+
+function setup(verdict: JudgeVerdict['verdict'] = 'approve') {
+  const bench = createTestBench();
+  const manager = bench.newManager();
+  const projects = mkdtempSync(join(tmpdir(), 'crowd-control-projects-'));
+  const dataDirectory = mkdtempSync(join(tmpdir(), 'crowd-control-data-'));
+  const sessions: { options: AssistantBrainOptions; sent: AssistantTurn[] }[] = [];
+  const terminals: TerminalPurpose[] = [];
+  const gitCalls: string[][] = [];
+  const muted = { count: 0 };
+  const clock = { at: Date.parse('2026-11-28T12:00:00.000Z') };
+  let ids = 0;
+  let run: RunAssistantTool = () => Promise.reject(new Error('no tool server'));
+  const judge = createScriptedJudge((items) =>
+    items.map((item) => ({ itemId: item.id, verdict }) as JudgeVerdict),
+  );
+  const services = createAssistantBrainServices({
+    config: { dataDirectory, port: 4999, browseRoot: projects },
+    manager,
+    store: bench.store,
+    loops: {
+      list: () => Promise.reject(new Error('no loop skill')),
+      read: () => Promise.reject(new Error('unused')),
+      pause: () => Promise.reject(new Error('unused')),
+      resume: () => Promise.reject(new Error('unused')),
+      setMode: () => Promise.reject(new Error('unused')),
+    },
+    openTerminal: (purpose) => {
+      terminals.push(purpose);
+      return Promise.resolve({ terminalId: 'terminal-1', command: '', directory: '' });
+    },
+    host: () => ({
+      setMuted: () => {
+        muted.count += 1;
+        return STARTING_ASSISTANT_STATUS;
+      },
+      stopSpeaking: () => undefined,
+    }),
+    now: () => new Date(clock.at),
+    newId: () => `id-${String((ids += 1))}`,
+    createBrain: (options) => {
+      const session = { options, sent: [] as AssistantTurn[] };
+      sessions.push(session);
+      return {
+        send: (turn) => session.sent.push(turn),
+        cancel: () => Promise.resolve(),
+        changeModel: () => Promise.resolve(),
+        changePersona: () => undefined,
+        changeAccount: () => undefined,
+        close: () => undefined,
+      };
+    },
+    judge,
+    relay: createScriptedRelay(() => 'no'),
+    listMcpServers: () =>
+      Promise.resolve([
+        {
+          name: 'claude.ai Gmail',
+          status: 'connected',
+          scope: 'claudeai',
+          config: { type: 'claudeai-proxy', url: 'https://g', id: 'g' },
+        },
+        {
+          name: 'figma',
+          status: 'connected',
+          scope: 'user',
+          config: { type: 'http', url: 'https://f' },
+        },
+      ]),
+    toolServer: (runTool) => {
+      run = runTool;
+      return { type: 'http', url: 'http://in-process' };
+    },
+    git: (directory, args) => {
+      gitCalls.push([directory, ...args]);
+      return Promise.resolve('');
+    },
+  });
+  const events: BrainEvent[] = [];
+  services.brain.listen((event) => events.push(event));
+  const status = (state: AssistantState) => {
+    bench.store.append({
+      type: 'assistant.status_changed',
+      payload: { status: { ...STARTING_ASSISTANT_STATUS, state, reason: null } },
+    });
+  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const server = Fastify();
+  registerAssistantBrainRoutes(server, services.routes);
+  return {
+    bench,
+    services,
+    sessions,
+    terminals,
+    gitCalls,
+    muted,
+    judge,
+    events,
+    status,
+    settle,
+    server,
+    projects,
+    clock,
+    run: (...args: Parameters<RunAssistantTool>) => run(...args),
+  };
+}
+
+describe('the assistant brain, wired in the service', () => {
+  it('prepares the home next to the projects and starts the session there', async () => {
+    const { services, sessions, gitCalls, projects, settle } = setup();
+    await services.start();
+    expect(gitCalls[0]).toEqual([join(projects, 'assistant'), 'init', '-q']);
+    services.brain.send(TURN);
+    await settle();
+    expect(sessions[0]!.options).toMatchObject({
+      dataDirectory: join(projects, 'assistant'),
+      mcpServers: {
+        'claude.ai Gmail': { type: 'claudeai-proxy', url: 'https://g', id: 'g' },
+        assistant: { type: 'http', url: 'http://in-process' },
+      },
+    });
+    expect(sessions[0]!.options.mcpServers).not.toHaveProperty('figma');
+  });
+
+  it('a held call becomes an event, is read out at the end of the turn, and a spoken yes runs it once', async () => {
+    const { services, sessions, bench, status, judge, settle } = setup();
+    await services.start();
+    services.brain.send(TURN);
+    await settle();
+    const { gate } = sessions[0]!.options;
+    const call = {
+      toolName: assistantToolId('merge'),
+      input: { projectId: 'shop', pullRequest: '#12' },
+    };
+    expect((await gate.screen(call)).verdict).toBe('held');
+    const recorded = bench.store.readStream(ASSISTANT_STREAM, 0).map((event) => event.type);
+    expect(recorded).toContain('assistant.gate.proposed');
+    status('speaking');
+    status('waiting');
+    expect(services.gate.items()[0]?.state).toBe('read_out');
+    const said = {
+      id: 'u-1',
+      source: 'microphone' as const,
+      text: 'pode',
+      capturedAt: '2026-11-28T12:00:01.000Z',
+      overlapsAssistantSpeech: false,
+    };
+    services.flow.takeUtterance(said);
+    services.brain.send({ ...TURN, turnId: 'turn-2', text: 'pode' });
+    await settle();
+    expect(judge.calls[0]?.utterance).toEqual(said);
+    expect(sessions[0]!.sent[1]!.notice).toContain('A pessoa autorizou o item');
+    expect(await gate.screen(call)).toMatchObject({ verdict: 'run' });
+    expect((await gate.screen(call)).verdict).toBe('held');
+  });
+
+  it('nothing outward runs without the gate, from the session or from a terminal', async () => {
+    const { services, run, server } = setup();
+    expect((await run('read_situation', {})).text).toContain('Situação às');
+    expect((await run('mute', {})).isError).toBe(false);
+    expect(services.gate.items()).toEqual([]);
+    const fromATerminal = await services.routes.tools.run('merge', {
+      projectId: 'shop',
+      pullRequest: '#12',
+    });
+    expect(fromATerminal.isError).toBe(true);
+    expect(services.gate.items()[0]?.state).toBe('proposed');
+    expect(
+      (await server.inject({ method: 'GET', url: ASSISTANT_ITEMS_ROUTE })).json(),
+    ).toMatchObject({
+      items: [{ toolName: 'mcp__assistant__merge' }],
+    });
+  });
+
+  it('a click on a shown item approves it through the item routes', async () => {
+    const { services, server, sessions, settle, clock } = setup();
+    services.brain.send(TURN);
+    await settle();
+    await services.routes.tools.run('merge', { projectId: 'shop', pullRequest: '#12' });
+    const itemId = services.gate.items()[0]!.id;
+    const answer = () =>
+      server.inject({
+        method: 'POST',
+        url: `${ASSISTANT_ITEMS_ROUTE}/${itemId}/answer`,
+        payload: { decision: 'approve' },
+      });
+    expect((await answer()).json()).toEqual({ refusal: 'before_shown', approved: [], denied: [] });
+    expect(
+      (await server.inject({ method: 'POST', url: `${ASSISTANT_ITEMS_ROUTE}/${itemId}/shown` }))
+        .statusCode,
+    ).toBe(204);
+    clock.at += 1000;
+    expect((await answer()).json()).toEqual({ refusal: null, approved: [itemId], denied: [] });
+    await settle();
+    expect(sessions[0]!.sent[1]!.notice).toContain(`A pessoa autorizou o item ${itemId}`);
+    expect(
+      await services.routes.tools.run('merge', { projectId: 'shop', pullRequest: '#12' }),
+    ).toMatchObject({
+      isError: true,
+      text: expect.stringContaining('não está disponível') as unknown,
+    });
+    expect(services.gate.items()[0]!.state).toBe('executed');
+    expect(
+      (await server.inject({ method: 'POST', url: `${ASSISTANT_ITEMS_ROUTE}/item-404/shown` }))
+        .statusCode,
+    ).not.toBe(204);
+  });
+
+  it('keeps the conversation id in the events, and opens it in Claude Code', async () => {
+    const { services, sessions, server, terminals, bench, settle } = setup();
+    services.brain.send(TURN);
+    await settle();
+    sessions[0]!.options.handlers.onInit({
+      sessionId: 'claude-7',
+      model: 'm',
+      tools: [],
+      mcpServers: [],
+    });
+    const opened = await server.inject({ method: 'POST', url: OPEN_IN_CLAUDE_CODE_ROUTE });
+    expect(opened.json()).toEqual({ terminalId: 'terminal-1', sessionId: 'claude-7' });
+    expect(terminals).toEqual([{ kind: 'assistant_conversation' }]);
+    expect((await server.inject({ method: 'GET', url: OPEN_IN_CLAUDE_CODE_ROUTE })).json()).toEqual(
+      {
+        handOver: { terminalId: 'terminal-1', sessionId: 'claude-7' },
+      },
+    );
+    const { command } = await services.handOver.commandFor();
+    expect(command).toContain("--resume 'claude-7'");
+    expect(command).toContain("--name 'Case'");
+    expect((await server.inject({ method: 'POST', url: TAKE_BACK_ROUTE })).json()).toEqual({
+      takenBack: true,
+    });
+    const types = bench.store.readStream(ASSISTANT_STREAM, 0).map((event) => event.type);
+    expect(types).toEqual(
+      expect.arrayContaining([
+        'assistant.conversation_started',
+        'assistant.handed_over',
+        'assistant.taken_back',
+      ]),
+    );
+  });
+
+  it('a terminal that closes gives the conversation back to the service', async () => {
+    const { services, sessions, bench, settle } = setup();
+    await services.start();
+    services.brain.send(TURN);
+    await settle();
+    sessions[0]!.options.handlers.onInit({
+      sessionId: 'claude-7',
+      model: 'm',
+      tools: [],
+      mcpServers: [],
+    });
+    await services.handOver.open();
+    bench.store.append({
+      type: 'terminal.closed',
+      payload: { terminalId: 'terminal-1', end: 'exited', exitCode: 0 },
+    });
+    expect(services.handOver.current()).toBeNull();
+    services.stop();
+  });
+
+  it('commands go out on the event stream and the owning window claims and finishes them', async () => {
+    const { services, server, bench } = setup();
+    const running = services.commands.run({ kind: 'focus_terminal', sessionId: 'shop-1' });
+    const requested = bench.store
+      .readStream(ASSISTANT_STREAM, 0)
+      .find((event) => event.type === 'assistant.command_requested');
+    const commandId =
+      requested?.type === 'assistant.command_requested' ? requested.payload.commandId : '';
+    const claim = (windowId: string) =>
+      server.inject({
+        method: 'POST',
+        url: `${ASSISTANT_COMMANDS_ROUTE}/${commandId}/claim`,
+        payload: { windowId },
+      });
+    expect((await claim('window-a')).statusCode).toBe(204);
+    expect((await claim('window-b')).statusCode).toBe(409);
+    const finish = (windowId: string) =>
+      server.inject({
+        method: 'POST',
+        url: `${ASSISTANT_COMMANDS_ROUTE}/${commandId}/result`,
+        payload: { windowId, ok: true },
+      });
+    expect((await finish('window-b')).statusCode).toBe(409);
+    expect((await finish('window-a')).statusCode).toBe(204);
+    expect(await running).toEqual({ outcome: 'done', message: null });
+  });
+
+  it('a service started again finds the last conversation in the events', () => {
+    const { bench } = setup();
+    bench.store.append({
+      type: 'assistant.conversation_started',
+      payload: { sessionId: 'claude-9' },
+    });
+    const again = createAssistantBrainServices({
+      config: {
+        dataDirectory: mkdtempSync(join(tmpdir(), 'crowd-control-data-')),
+        port: 4999,
+        browseRoot: '/tmp',
+      },
+      manager: bench.newManager(),
+      store: bench.store,
+      loops: {
+        list: () => Promise.reject(new Error('unused')),
+        read: () => Promise.reject(new Error('unused')),
+        pause: () => Promise.reject(new Error('unused')),
+        resume: () => Promise.reject(new Error('unused')),
+        setMode: () => Promise.reject(new Error('unused')),
+      },
+      openTerminal: () => Promise.reject(new Error('unused')),
+      host: () => ({ setMuted: () => STARTING_ASSISTANT_STATUS, stopSpeaking: () => undefined }),
+      now: () => new Date(),
+      newId: () => 'x',
+      toolServer: () => ({ type: 'http', url: 'http://x' }),
+    });
+    return expect(again.handOver.commandFor()).resolves.toMatchObject({
+      command: expect.stringContaining("--resume 'claude-9'") as unknown,
+    });
+  });
+});

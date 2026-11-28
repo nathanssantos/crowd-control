@@ -4,6 +4,7 @@ import type { AccountProbe } from '@crowd-control/account-probe';
 import Database from 'better-sqlite3';
 import { createAccountFolders } from './account-folders.ts';
 import { createAssistantHost } from './assistant/assistant-host.ts';
+import type { AssistantBrainServices } from './assistant-brain/services.ts';
 import { createSystemAlerter, silentAlerter } from './alerter.ts';
 import { configFromEnvironment, LOOPBACK_HOST } from './config.ts';
 import { createEventStore } from './event-store.ts';
@@ -16,6 +17,7 @@ import { createScriptedProbe } from './scripted-probe.ts';
 import { createAccessPolicy, loadOrCreateToken } from './security.ts';
 import { announceService, withdrawService } from './service-file.ts';
 import { createSetupCheck, setupCheckOptions } from './setup-check.ts';
+import { Refused } from './errors.ts';
 import { createSetupServices } from './setup-services.ts';
 import { pythonRunner } from './skill-files.ts';
 import { createWorkReader, workReaderOptions } from './work.ts';
@@ -49,6 +51,7 @@ const manager = new WorkspaceManager({
 });
 const observation = createObservationServices({ config, manager, now });
 const access = createAccessPolicy(token, config.port, config.developmentOrigins);
+let assistantBrain: AssistantBrainServices | null = null;
 const runPython = pythonRunner(() => manager.snapshot().settings.skillsPython ?? config.python);
 const loops = createLoopReader({ ...loopReaderOptions(config), run: runPython });
 const work = createWorkReader({ ...workReaderOptions(config, now), run: runPython });
@@ -63,6 +66,10 @@ const setupServices = createSetupServices({
   parentEnvironment: process.env,
   newId: randomUUID,
   now,
+  assistantConversation: () =>
+    assistantBrain === null
+      ? Promise.reject(new Refused('The assistant runs in simulated mode here.'))
+      : assistantBrain.handOver.commandFor(),
 });
 const pendings = createPendingWatcher({ manager, work, loops, now });
 const loopWatch = createLoopWatch({
@@ -80,6 +87,19 @@ store.subscribe((event) => {
 loopWatch.sync();
 const loopFoldersTimer = setInterval(loopWatch.sync, LOOP_FOLDERS_CHECK_MS);
 loopFoldersTimer.unref();
+if (config.assistant === 'native') {
+  const { createAssistantBrainServices } = await import('./assistant-brain/services.ts');
+  assistantBrain = createAssistantBrainServices({
+    config,
+    manager,
+    store,
+    loops,
+    openTerminal: (purpose) => setupServices.terminals.open(purpose),
+    host: () => assistant,
+    now,
+    newId: randomUUID,
+  });
+}
 const assistant = createAssistantHost({
   mode: config.assistant,
   dataDirectory: config.dataDirectory,
@@ -87,6 +107,8 @@ const assistant = createAssistantHost({
   store,
   newId: randomUUID,
   now,
+  brain: assistantBrain?.brain ?? null,
+  ...(assistantBrain ? { takeUtterance: assistantBrain.flow.takeUtterance } : {}),
 });
 const server = await buildServer({
   config,
@@ -99,9 +121,13 @@ const server = await buildServer({
   pendings,
   observation,
   assistant,
+  ...(assistantBrain ? { assistantBrain: assistantBrain.routes } : {}),
 });
 observation.hooks.refreshDelivery();
 assistant.start();
+void assistantBrain?.start().catch((error: unknown) => {
+  process.stderr.write(`The assistant home could not be prepared: ${String(error)}\n`);
+});
 const stopWatchingTerminals = observation.terminals.start();
 const stopWatching = config.watchesSources ? pendings.start() : () => undefined;
 const usageTimer = setInterval(() => void manager.refreshAccounts(), ACCOUNT_REFRESH_MS);
@@ -125,6 +151,7 @@ async function stop(): Promise<void> {
   stopWatching();
   stopWatchingTerminals();
   assistant.stop();
+  assistantBrain?.stop();
   loopWatch.stop();
   clearInterval(loopFoldersTimer);
   clearInterval(usageTimer);

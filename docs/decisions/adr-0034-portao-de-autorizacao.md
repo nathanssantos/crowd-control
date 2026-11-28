@@ -86,6 +86,15 @@ morar no prompt: moram no código, entre o cérebro ([ADR-0033](adr-0033-sessao-
    regras do portão não são ajustes: chave fora da lista é recusada, e a tabela e a vida do item são constantes.
 9. **O registro.** Proposta, leitura, decisão, execução, recusa, repasse para a tela e expiração viram eventos
    `assistant.gate.*`.
+10. **No serviço, o caminho é este:**
+    - o item segurado vira o evento `assistant.gate.proposed`;
+    - no fim do turno, o cérebro acrescenta à fala o resumo do próprio portão ("Espera sua autorização: …"), e não a
+      paráfrase do modelo. A leitura termina quando o estado do assistente sai de "falando";
+    - a cara marca o item como mostrado (`POST /api/assistant/items/:id/shown`) e manda o clique
+      (`POST /api/assistant/items/:id/answer`);
+    - a próxima fala do microfone, com um item lido, vai ao juiz. O turno leva ao cérebro a decisão, e ele chama de
+      novo com o conteúdo exato. Com o clique, o serviço abre um turno só para isso;
+    - uma chamada que chega por HTTP, de um terminal, passa pelo portão no próprio servidor de ferramentas.
 
 ## Consequências
 
@@ -102,6 +111,8 @@ morar no prompt: moram no código, entre o cérebro ([ADR-0033](adr-0033-sessao-
 - Um teste por regra, todos no `packages/assistant-gate`. Cada teste foi conferido revertendo a regra num estado
   commitado: sem a regra, ele falha.
 - O hook do cérebro nega o que o portão não libera, com o portão de verdade (`packages/assistant-brain`).
+- No serviço: a fala do microfone chega ao juiz, a voz do próprio assistente não chega, o clique aprova só um item
+  mostrado, e nada que sai da máquina roda sem o portão, nem pela sessão nem por HTTP (`apps/daemon`).
 
 ## Alternativas descartadas
 

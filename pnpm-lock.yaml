@@ -74,6 +74,12 @@ importers:
       '@crowd-control/account-probe':
         specifier: workspace:*
         version: link:../../packages/account-probe
+      '@crowd-control/assistant-brain':
+        specifier: workspace:*
+        version: link:../../packages/assistant-brain
+      '@crowd-control/assistant-gate':
+        specifier: workspace:*
+        version: link:../../packages/assistant-gate
       '@crowd-control/assistant-runtime':
         specifier: workspace:*
         version: link:../../packages/assistant-runtime

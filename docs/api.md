@@ -66,6 +66,15 @@ contas e os ajustes, observa as sessões do terminal, lê os loops e as fontes e
 | `POST /api/assistant/stop` | — | 204. Cala a voz. O resto da resposta vai para a legenda |
 | `POST /api/assistant/persona/restore` | — | `RestoredPersona`: `{ path, backup }`. Grava a persona padrão e guarda o texto anterior em `persona-<hora>.md`, ao lado. `backup` é `null` quando não havia arquivo |
 | `POST /api/assistant/simulate` | `SimulateBody`: `wake`, `say` (`text`, `durationMs`), `noise`, `microphone_taken` (`by`), `microphone_released` ou `key` (`pressed`) | `{ heard }`. Só existe no modo simulado. Faz o microfone de mentira ouvir. Com o microfone fechado, `heard` é `false` e nada acontece |
+| `GET /api/assistant/items` | — | `{ items }`: os itens do portão, com estado, resumo, conteúdo e prazos. Só no modo `native` |
+| `POST /api/assistant/items/:itemId/shown` | — | 204. A cara mostrou o item. O clique passa a valer. 404 para item que não existe |
+| `POST /api/assistant/items/:itemId/answer` | `ItemAnswerBody`: `{ decision }`, `approve` ou `deny` | `{ refusal, approved, denied }`. O clique decide o item pelo portão. Aprovado, o serviço avisa o cérebro, que chama de novo |
+| `GET /api/assistant/open-in-claude-code` | — | `{ handOver }`: `{ terminalId, sessionId }` com a conversa aberta no terminal, ou `null` |
+| `POST /api/assistant/open-in-claude-code` | — | `HandOver`: `{ terminalId, sessionId }`. Solta a conversa e abre um terminal (`purpose: assistant_conversation`) com `claude --resume` na casa do assistente. 400 sem conversa ou com ela já aberta |
+| `POST /api/assistant/take-back` | — | `{ takenBack }`. O serviço retoma a conversa que estava no terminal |
+| `POST /api/assistant/commands/:commandId/claim` | `{ windowId }` | 204 para a primeira janela. 409 se outra já pegou ou o comando terminou |
+| `POST /api/assistant/commands/:commandId/result` | `{ windowId, ok, message }` | 204. 409 se a janela não é a que pegou o comando |
+| `POST /mcp/assistant` | JSON-RPC do MCP: `initialize`, `ping`, `tools/list`, `tools/call` | O servidor das ferramentas do assistente, para um Claude Code num terminal. Fora de `/api`: pede `authorization: Bearer <segredo de assistant-tools.secret>` e recusa pedido com `Origin`. Cada chamada passa pelo portão |
 
 ## O terminal
 
@@ -134,6 +143,11 @@ abre com `&ticket=<bilhete>`, de `POST /api/events/ticket`. O bilhete vale uma v
 | `assistant.status_changed` | O estado do assistente, inteiro: `state` (`idle`, `listening`, `thinking`, `speaking`, `waiting`, `muted`, `unavailable`), o motivo, o mudo, se o microfone está aberto, quem mais o usa, se está fora do horário, se a voz está abaixada e o modo do botão de falar |
 | `assistant.caption` | Uma linha da legenda, nova ou atualizada pelo id: quem falou, o texto, quantos caracteres saíram em voz, se a voz foi cortada e como terminou (`open`, `done`, `failed`, `canceled`) |
 | `assistant.persona_loaded` | A persona lida: o caminho, os números válidos e o problema do arquivo atual |
+| `assistant.gate.*` | O portão: `proposed` (o item inteiro), `shown`, `read_out`, `decided`, `unclear`, `executed`, `refused`, `handed_off` e `expired` |
+| `assistant.conversation_started` | O id da conversa do assistente, gravada no Claude Code |
+| `assistant.handed_over`, `assistant.taken_back` | A conversa foi aberta num terminal, e voltou ao serviço: `session_ended`, `terminal_closed` ou `asked` |
+| `assistant.asked_you` | O assistente pede à pessoa uma coisa que só ela faz |
+| `assistant.command_requested`, `assistant.command_claimed`, `assistant.command_finished` | O canal de comandos: o comando (`type_into_session` ou `focus_terminal`) com o prazo, a janela que pegou, e o fim (`done`, `failed` ou `expired`) |
 
 Um banco gravado por uma versão anterior abre do mesmo jeito. O evento de um tipo que esta versão não conhece é pulado
 ao ler, e o campo que deixou de existir é ignorado.
