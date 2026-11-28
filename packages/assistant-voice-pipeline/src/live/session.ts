@@ -261,20 +261,15 @@ export async function runLiveSession(
     }
 
     if (microphone) {
-      const heard = await until(
-        () => follower.soundHeard || follower.microphoneSilent,
-        MICROPHONE_WAIT_MS,
-      );
-      if (!heard || !follower.soundHeard) {
-        const reason = follower.microphoneSilent ? 'ele só entrega silêncio' : 'nenhum som chegou';
+      const heard = await until(() => follower.soundHeard, MICROPHONE_WAIT_MS);
+      if (!heard) {
+        const reason =
+          follower.status?.reason === 'microphone_permission'
+            ? 'falta a permissão'
+            : 'nenhum som chegou em 20 s';
         print(`O microfone não ligou (${reason}). A sessão vai terminar.`);
-        log.entry('microphone.neverLive', { reason });
-        await announce(
-          running,
-          follower.microphoneSilent
-            ? 'O microfone só entrega silêncio. Vou parar.'
-            : 'Não consegui ligar o microfone. Vou parar.',
-        );
+        log.entry('microphone.neverLive', { reason, status: follower.status?.reason ?? null });
+        await announce(running, 'O microfone não está mandando som. Vou parar.');
         log.summary({ ...follower.summary(), page, microphone: 'never live' });
         return { exitCode: EXIT_MICROPHONE_FAILED, logPath };
       }
