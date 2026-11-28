@@ -64,7 +64,8 @@
         {
           "type": "webview",
           "id": "crowdControl.assistant",
-          "name": "Assistente"
+          "name": "Assistente",
+          "visibility": "collapsed"
         }
       ]
     },

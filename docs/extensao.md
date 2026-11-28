@@ -250,7 +250,7 @@ no título da aba, no botão da barra de status, nos avisos e na própria cara. 
 
 | Parte | O que faz |
 |---|---|
-| A aba "Assistente", no contêiner do Crowd Control | Mostra a cara, com o nome configurado no título. O tema segue o do VS Code |
+| A aba "Assistente", no contêiner do Crowd Control | Mostra a cara, com o nome configurado no título. O tema segue o do VS Code. Ela começa recolhida, para não tirar espaço das listas. Aberta uma vez, o VS Code lembra |
 | O botão na barra de status, à direita | O nome e o estado. No mudo ou esperando você, ganha o fundo de aviso. Com a aba visível, mostra a aba. Com a aba escondida, abre a cara numa janela flutuante, sempre na frente. Apertar de novo traz a janela para a frente |
 | "Crowd Control: Falar com o assistente" (⌃⌥A) | Um toque no botão de falar: começa a ouvir, e um segundo toque para. O VS Code não avisa quando a tecla sobe, então o atalho não segura |
 | "Crowd Control: Ligar ou desligar o mudo do assistente" (⌃⌥M) | Liga ou tira o mudo, com um aviso que usa o nome |

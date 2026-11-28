@@ -121,6 +121,7 @@ test.beforeAll(async () => {
     environment: { CROWD_CONTROL_HOME: VSCODE_E2E_HOME },
   });
   await window().getByRole('tab', { name: 'Crowd Control' }).click();
+  await window().getByRole('button', { name: 'Assistente Section' }).click();
 });
 
 test.afterAll(async () => {
