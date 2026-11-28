@@ -45,7 +45,7 @@ float softClip(float v) {
 }
 
 float envelope(float x) {
-  return pow(sin(PI * clamp(x, 0.0, 1.0)), 1.5);
+  return pow(max(sin(PI * clamp(x, 0.0, 1.0)), 0.0), 1.5);
 }
 
 float idleWave(float x, float t) {
