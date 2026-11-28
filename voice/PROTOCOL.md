@@ -60,7 +60,11 @@ every client receives every event; every command answers exactly once, on its ow
 |---|---|---|
 | `name` | `TARS` | The assistant's name. Changing it changes the phrases and every prompt at once |
 | `wakePhrases` | `["ei {nome}", "ô {nome}"]` | The phrases, each with `{nome}` |
-| `glossary` | `[]` | Words for every transcription: projects, sessions, people's terms |
+| `glossary` | `[]` | Extra words for every transcription, first in the prompt |
+| `skills` | `[]` | Skill names, as written (`workflow-loop`). Put the skills of the project in focus first |
+| `projects` | `[]` | Project names (`web-port`, `crowd-control`) |
+| `sessions` | `[]` | Session titles. They go into the prompt, but are never spoken as English |
+| `focusProject` | `""` | The project in focus: it goes first in the prompt |
 | `language` | `pt` | The transcription language |
 | `voice` | `pm_alex` | `pm_alex`, `pm_santa` or `pf_dora` |
 | `playbackSampleRate` | `16000` | `24000` only when the helper's `helper.hello` lists it in `playbackSampleRates`. Then every stream starts with the header `CCPCM/1 rate=24000 speech=<id>` |
@@ -78,9 +82,9 @@ every client receives every event; every command answers exactly once, on its ow
 | `speech.started` | `audioAt`, `overAssistant` | Speech started while the process is attending: push-to-talk open, waiting for the request after a phrase, or over the assistant. Not sent while it only listens for the phrase |
 | `speech.ended` | `audioStartAt`, `audioEndAt` | The speech announced by `speech.started` ended (400 ms of silence) |
 | `wake` | `phrase`, `text` (what the small whisper heard), `heard`, `confidence` (0 to 1), `audioStartAt`, `audioEndAt`, `overAssistant`, `utteranceId` (when the request came in the same breath), `awaitingRequestUntil` (when the phrase came alone) | A wake phrase was found in the transcription. The transcription itself is the check |
-| `utterance` | `id`, `text`, `source` (`wake`, `followUp`, `pushToTalk`), `audioStartAt`, `audioEndAt`, `overlappedOwnSpeech`, `model` | A request, transcribed by the large whisper. With `source: wake` the phrase is stripped. A push-to-talk utterance always comes, even with empty text |
+| `utterance` | `id`, `text` (corrected), `rawText` (as the whisper wrote it), `corrections` [{`heard`, `term`, `rule`}], `source` (`wake`, `followUp`, `pushToTalk`), `audioStartAt`, `audioEndAt`, `overlappedOwnSpeech`, `model` | A request, transcribed by the large whisper. With `source: wake` the phrase is stripped. A push-to-talk utterance always comes, even with empty text |
 | `speak.started` | `id`, `sampleRate` | The first audio of a speech was written to `playback.sock` |
-| `speak.sentence` | `id`, `index`, `text`, `seconds` | One sentence was written |
+| `speak.sentence` | `id`, `index`, `text` (the original, for the caption), `spoken` (what the voice said), `seconds` | One sentence was written |
 | `speak.finished` | `id`, `reason` (`done`, `stopped`, `failed`), `playsUntil` | All audio was written, or the speech stopped. The helper's `play.finished` says when it was heard |
 | `error` | `code` (`transcription.failed`, `speech.failed`), `message`, and `source` or `speechId` | Something failed; the process keeps running |
 
