@@ -4,7 +4,12 @@ const epochMs = z.number();
 
 export const voiceEventSchemas = {
   'audio.capture': z.object({ connected: z.boolean() }),
-  wake: z.object({ phrase: z.string(), audioEndAt: epochMs.optional() }),
+  wake: z.object({
+    phrase: z.string(),
+    audioEndAt: epochMs.optional(),
+    text: z.string().optional(),
+    confidence: z.number().optional(),
+  }),
   'speech.overAssistant': z.object({ speechId: z.string(), audioAt: epochMs }),
   'speech.started': z.object({ audioAt: epochMs, overAssistant: z.boolean() }),
   'speech.ended': z.object({ audioStartAt: epochMs, audioEndAt: epochMs }),
@@ -15,6 +20,8 @@ export const voiceEventSchemas = {
     audioStartAt: epochMs,
     audioEndAt: epochMs,
     overlappedOwnSpeech: z.boolean(),
+    rawText: z.string().optional(),
+    corrections: z.array(z.object({ heard: z.string(), term: z.string(), rule: z.string().optional() })).optional(),
   }),
   'speak.started': z.object({ id: z.string() }),
   'speak.finished': z.object({ id: z.string(), reason: z.enum(['done', 'stopped', 'failed']) }),

@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "test:integration": "vitest run --config vitest.integration.config.ts"
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "live": "node --experimental-transform-types --no-warnings src/live/main.ts"
   },
   "dependencies": {
     "@crowd-control/assistant-helper-client": "workspace:*",
