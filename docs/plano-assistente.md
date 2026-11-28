@@ -408,6 +408,8 @@ acessibilidade e automação (apps e janelas), gravação de tela (só se ele pr
   - **(a provar)** O comportamento sobre tela cheia, o foco do teclado e a memória que ela soma.
   - Windows e Linux ficam para depois: lá, um widget Electron faria o mesmo papel.
 - O botão de mudo fica na cara e na barra de status, e mostra se ele está ouvindo.
+- **Os botões da cara são discretos (decidido):** só o ícone, pequeno, sem rótulo e sem preenchimento, com a dica
+  ao passar o mouse. O nome de cada um continua existindo para leitor de tela.
 - A cara mostra o que espera autorização, item por item, com um botão em cada um, e o que só vale com clique.
 
 **Como ela é (proposta)**
@@ -641,7 +643,57 @@ chamada são otimistas até a medição com a sua voz. O detalhe está em `docs/
 **Quando entra (decidido):** depois da primeira conversa de verdade com o TARS. O que entra já é a forma dos ajustes:
 uma lista de assistentes, um por pasta, hoje com um só.
 
-**Como funciona (proposta):**
+### 15.1 A voz se prende a uma conversa
+
+**(decidido)** O assistente de conversa é genérico: pode ser qualquer conversa do Claude Code, de qualquer pasta, ou
+uma conversa nova. O que se escolhe é a qual conversa a voz se prende.
+
+**Um arquivo por pasta (proposta).** Cada pasta onde o VS Code roda pode ter o arquivo do assistente dela:
+`<pasta>/.claude/assistant.md`, e `<pasta>/.claude/assistant.local.md` para o que é só seu e não vai para o
+repositório do time. É o mesmo par que o Claude Code já usa com o `CLAUDE.md` e o `CLAUDE.local.md`.
+
+```
+---
+name: Case
+wake: ["ei {nome}"]
+voice: pm_alex
+color: "#8fa0ff"
+model: sonnet
+conversation: pinned
+runs: terminal
+---
+O texto daqui para baixo é a personalidade: como ele fala e para que serve.
+```
+
+- O cabeçalho é a identidade: nome, formas de chamar, voz, cor e modelo. O corpo é a personalidade.
+- `conversation` diz a qual conversa a voz se prende: `pinned` (a que você fixou), `latest` (a mais recente da pasta),
+  `new` (uma nova a cada vez) ou o id de uma conversa.
+- `runs` diz onde ela roda de saída: `service` ou `terminal`. O botão de trocar vale sempre.
+- O arquivo é lido de novo quando muda, sem reiniciar. Um cabeçalho com erro mantém o último válido e mostra onde está o
+  erro, como a personalidade já faz.
+- Quando ele muda um ajuste próprio pela voz, com a sua autorização, a mudança é escrita nesse arquivo.
+- **A raiz dos projetos tem o arquivo dela,** `~/Documents/dev/.claude/assistant.md`, que é o do TARS. A personalidade
+  dele passa a ser o corpo desse arquivo. A casa dele (seção 6.2) fica com a memória e os cartões. Esse arquivo não é
+  lido pelo Claude Code, então não vaza para os projetos, ao contrário de um `CLAUDE.md` na raiz.
+- **Pasta sem arquivo não tem assistente próprio.** A voz ali fala com o da raiz, que conhece o projeto pelo cartão.
+
+**Escolher a conversa, pela tela (proposta).**
+
+- A cara mostra o nome do assistente e o título da conversa presa. Um ícone abre a escolha: as sessões abertas da
+  pasta, as conversas do histórico e "conversa nova".
+- Em "Sessões", cada sessão tem a ação "prender a voz a esta conversa".
+- A escolha feita pela tela vira a conversa fixada da pasta. Ela fica guardada no serviço, e não no arquivo.
+- Sem conversa fixada e sem regra no arquivo, ele pergunta uma vez e lembra.
+
+**Mudar de pasta muda de assistente, e ele avisa (decidido).**
+
+- Se a pasta do VS Code muda com um assistente ativo, aparece um aviso: você passa a conversar com outro assistente,
+  por causa da mudança de pasta. O aviso diz o nome dos dois e a pasta de cada um.
+- A troca nunca acontece no meio de um turno. O assistente anterior termina de falar, ou você o cala.
+- A cara e a janela solta trocam o nome e a cor. Uma frase curta em voz alta diz com quem você fala agora.
+- O mesmo vale quando o foco passa para outra janela do VS Code, de outra pasta.
+
+**Como funciona o resto (proposta):**
 
 - **A cara mostra o assistente da janela.** A janela solta mostra quem está falando ou sendo chamado, com a cor dele.
 - **O nome decide com quem você fala.** Cada assistente tem a própria frase de chamada, e ela vale com qualquer janela
