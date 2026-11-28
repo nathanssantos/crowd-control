@@ -88,7 +88,7 @@ export function hostOf(url: string): string | null {
   return HOST_OF_URL.exec(url)?.[1]?.toLowerCase() ?? null;
 }
 
-export function isTeamsAddress(url: string | null): boolean {
+function isTeamsAddress(url: string | null): boolean {
   const host = url === null ? null : hostOf(url);
   if (host === null) return false;
   return TEAMS_HOSTS.some((teams) => host === teams || host.endsWith(`.${teams}`));
@@ -132,7 +132,7 @@ function quoted(text: string): string {
 
 export const SETTING_CHANGE_TOOL = assistantToolId('setting_change');
 export const SETTING_UNDO_TOOL = assistantToolId('setting_undo');
-export const FOCUS_TERMINAL_TOOL = assistantToolId('focus_terminal');
+const FOCUS_TERMINAL_TOOL = assistantToolId('focus_terminal');
 
 export const TOOL_DECLARATIONS: ReadonlyMap<string, ToolDeclaration> = new Map([
   declare('read_situation', { classify: 'free', summarize: () => 'Ler a situação dos projetos' }),

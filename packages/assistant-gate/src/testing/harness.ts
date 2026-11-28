@@ -10,7 +10,7 @@ import {
 import { type CallFacts, createAssistantGate, type JudgeItem, NO_FACTS } from '../index.ts';
 import { createScriptedJudge, createScriptedRelay } from '../scripted.ts';
 
-export const START = Date.parse('2026-11-28T12:00:00.000Z');
+const START = Date.parse('2026-11-28T12:00:00.000Z');
 
 export const SAMPLE_INPUTS: Readonly<Record<AssistantToolName, Record<string, unknown>>> = {
   read_situation: {},
