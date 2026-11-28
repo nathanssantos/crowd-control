@@ -129,8 +129,9 @@ prompting, and fails with `permission.missing` when it is not granted. Only `per
 | `capture.status` | — | — | `capturing`, `source`, `voiceProcessing`, `startedAtUptimeNs`, `format`, `captureClients`, `heldByThisProcess` (from Core Audio, not from the helper's own state) |
 | `capture.setVoiceProcessing` | same as `capture.start` | microphone | `voiceProcessing`, `appliedToRunningCapture`, `source`. Stored for the next `capture.start`; applied at once to a running microphone capture (the audio engine restarts, a short gap) |
 | `play.stop` | — | — | `wasPlaying`, `silencedAfterMs`, `method`, `droppedStream`, plus details. See below |
-| `play.duck` | `level` 0…1, default 0.25 | — | `playing`, `streamOpen`, `queuedMs`, `volume`, `ducked`. The volume changes at once |
+| `play.duck` | `level` 0…1, default 0.25 | — | `playing`, `streamOpen`, `queuedMs`, `volume` (the duck level), `ducked`, `speechVolume`. The volume changes at once |
 | `play.unduck` | — | — | same as `play.duck`, with `volume` 1 |
+| `play.setVolume` | `volume` 0…1, required | — | same as `play.duck`. Sets `speechVolume`, the master volume of the assistant's speech, at once. It stays across streams and is independent of the duck: the output gain is `speechVolume × volume` |
 | `play.status` | — | — | same as `play.duck` |
 | `mic.users` | — | — | `processes`: [{`pid`, `bundleId`, `executable`}] of the **other** processes capturing audio input now, and `excludesPid` (the helper) |
 | `hotkey.set` | `key`, `modifiers` (list of `command`, `option`, `control`, `shift`) | — | `hotkey` {`key`, `modifiers`}, `registered`. Replaces the previous hotkey |
@@ -144,6 +145,7 @@ prompting, and fails with `permission.missing` when it is not granted. Only `per
 | `permissions.status` | `automationTargets` (bundle ids, default `["com.apple.systemevents"]`), `includeNotifications` (default true) | — | `microphone`, `accessibility`, `screenRecording`, `automation` {bundle id: status}, `notifications`, `simulated`, `bundleIdentifier`. **Never prompts** |
 | `permissions.request` | `which`: `microphone`, `accessibility`, `automation`, `screenRecording`, `notifications`; `automationTarget` | — | `permission`, `result`. **Shows the system dialog.** Refused in test mode |
 | `test.injectHotkey` | `phase`: `pressed` or `released` | — | `injected`. Test mode only: sends a synthetic hotkey event through the same handler as the real key |
+| `test.setCaptureFile` | `path` | — | `captureFile`. Test mode only: the next `capture.start` plays this WAV. Fails with `capture.alreadyRunning` while a capture runs |
 
 Permission states: `granted`, `denied`, `notDetermined`, `restricted` (microphone); `granted`, `notGranted`
 (accessibility and screen recording: macOS does not tell "denied" from "never asked"); `granted`, `denied`,

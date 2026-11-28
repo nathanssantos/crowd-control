@@ -220,7 +220,8 @@
           "streamOpen": true,
           "queuedMs": 120,
           "volume": 0.25,
-          "ducked": true
+          "ducked": true,
+          "speechVolume": 1
         }
       }
     },
@@ -239,7 +240,8 @@
           "streamOpen": true,
           "queuedMs": 120,
           "volume": 1,
-          "ducked": false
+          "ducked": false,
+          "speechVolume": 1
         }
       }
     },
@@ -258,7 +260,8 @@
           "streamOpen": false,
           "queuedMs": 0,
           "volume": 1,
-          "ducked": false
+          "ducked": false,
+          "speechVolume": 1
         }
       }
     },
@@ -513,6 +516,45 @@
         "ok": true,
         "result": {
           "injected": "pressed"
+        }
+      }
+    },
+    "play.setVolume": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c23",
+        "command": "play.setVolume",
+        "params": {
+          "volume": 0.6
+        }
+      },
+      "response": {
+        "id": "c23",
+        "ok": true,
+        "result": {
+          "speechVolume": 0.6,
+          "playing": false,
+          "streamOpen": false,
+          "queuedMs": 0,
+          "volume": 1,
+          "ducked": false
+        }
+      }
+    },
+    "test.setCaptureFile": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c24",
+        "command": "test.setCaptureFile",
+        "params": {
+          "path": "/tmp/cc/input.wav"
+        }
+      },
+      "response": {
+        "id": "c24",
+        "ok": true,
+        "result": {
+          "captureFile": "/tmp/cc/input.wav"
         }
       }
     }
