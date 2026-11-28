@@ -35,7 +35,9 @@ estado, o aviso toca uma vez e o consumo de uma conta é lido uma vez.
 
 Nada aqui dirige o Claude Code. O serviço só lê: as sessões do terminal chegam pelos hooks
 ([ADR-0022](decisions/adr-0022-observacao-por-hooks-de-comando.md)), e o Agent SDK serve só para ler quem está logado
-numa conta e quanto ela consumiu (`packages/account-probe`).
+numa conta e quanto ela consumiu (`packages/account-probe`). A exceção é o assistente de voz: uma sessão dirigida pelo
+serviço (`packages/assistant-brain`, [ADR-0033](decisions/adr-0033-sessao-do-assistente.md)), atrás do portão de
+autorização ([ADR-0034](decisions/adr-0034-portao-de-autorizacao.md)).
 
 ## O serviço local
 
@@ -133,7 +135,9 @@ apps/
 packages/
   protocol/                 o contrato: eventos, rotas e esquemas (Zod)
   core/                     o estado e as projeções, sem dependência de fora
-  account-probe/            a leitura de conta e consumo; o único pacote que importa o Agent SDK
+  account-probe/            a leitura de conta e consumo, pelo Agent SDK
+  assistant-gate/           o portão de autorização do assistente, sem dependência de fora (ADR-0034)
+  assistant-brain/          a sessão do assistente, pelo Agent SDK (ADR-0033)
   connector-kit/            o contrato de conector e as regras que todo conector passa
   connector-skills-bridge/  lê as fontes pelos scripts das skills
   ui/                       os componentes das telas, sobre Radix e Tailwind
