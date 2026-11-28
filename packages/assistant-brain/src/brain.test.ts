@@ -1,0 +1,544 @@
+import {
+  type HookCallback,
+  type HookCallbackMatcher,
+  type HookInput,
+  SYSTEM_PROMPT_DYNAMIC_BOUNDARY,
+} from '@anthropic-ai/claude-agent-sdk';
+import {
+  type CallFacts,
+  createAssistantGate,
+  createScriptedJudge,
+  createScriptedRelay,
+  type ScreenOutcome,
+  type ToolCall,
+} from '@crowd-control/assistant-gate';
+import { assistantToolId, type UserUtterance } from '@crowd-control/protocol';
+import { describe, expect, it } from 'vitest';
+import {
+  type BrainInit,
+  type BrainText,
+  type BrainTurnResult,
+  createAssistantBrain,
+} from './brain.ts';
+import { messageForTheModel } from './guard.ts';
+import { FIXED_RULES, type Persona, turnText } from './prompt.ts';
+import { createFakeTransport, flush, sdk, sentTexts } from './testing/fake-query.ts';
+
+const PERSONA: Persona = {
+  name: 'Case',
+  text: 'Fala curta, humor seco.',
+  traits: { honestidade: 90, humor: 75 },
+};
+
+const SAID: UserUtterance = {
+  id: 'utterance-1',
+  source: 'microphone',
+  text: 'como estão os projetos?',
+  capturedAt: '2026-11-28T12:00:00.000Z',
+  overlapsAssistantSpeech: false,
+};
+
+interface StubGate {
+  turns: (UserUtterance | null)[];
+  calls: { call: ToolCall; facts: CallFacts | undefined }[];
+  next: ScreenOutcome;
+}
+
+function startBrain(
+  overrides: { gate?: Parameters<typeof createAssistantBrain>[0]['gate'] } = {},
+  factsOf?: (call: ToolCall) => Promise<CallFacts>,
+) {
+  const transport = createFakeTransport();
+  const stub: StubGate = {
+    turns: [],
+    calls: [],
+    next: { verdict: 'run', gateClass: 'free', itemId: null },
+  };
+  const seen = {
+    texts: [] as BrainText[],
+    inits: [] as BrainInit[],
+    results: [] as BrainTurnResult[],
+    failures: [] as string[],
+    closes: 0,
+  };
+  const brain = createAssistantBrain({
+    startQuery: transport.startQuery,
+    dataDirectory: '/data/assistant',
+    configDirectory: '/accounts/work',
+    model: 'opus',
+    persona: PERSONA,
+    gate: overrides.gate ?? {
+      startTurn: (utterance) => stub.turns.push(utterance),
+      screen: (call, facts) => {
+        stub.calls.push({ call, facts });
+        return Promise.resolve(stub.next);
+      },
+    },
+    ...(factsOf ? { factsOf } : {}),
+    parentEnvironment: { PATH: '/bin', CLAUDECODE: '1', CLAUDE_CONFIG_DIR: '/elsewhere' },
+    handlers: {
+      onText: (text) => seen.texts.push(text),
+      onInit: (init) => seen.inits.push(init),
+      onTurnEnd: (result) => seen.results.push(result),
+      onFailed: (message) => seen.failures.push(message),
+      onClosed: () => {
+        seen.closes += 1;
+      },
+    },
+  });
+  return { brain, transport, stub, seen };
+}
+
+function preToolUseHook(options: { hooks?: Partial<Record<string, HookCallbackMatcher[]>> }) {
+  const hook = options.hooks?.PreToolUse?.[0]?.hooks[0];
+  if (!hook) throw new Error('no PreToolUse hook');
+  return hook;
+}
+
+function callHook(hook: HookCallback, toolName: string, toolInput: unknown) {
+  const input = {
+    hook_event_name: 'PreToolUse',
+    session_id: 'claude-1',
+    transcript_path: '/t',
+    cwd: '/data/assistant',
+    tool_name: toolName,
+    tool_input: toolInput,
+    tool_use_id: 'toolu_1',
+  } as HookInput;
+  return hook(input, 'toolu_1', { signal: new AbortController().signal });
+}
+
+describe('the assistant session', () => {
+  it('runs with a closed tool list and no settings, skills or MCP servers from disk', () => {
+    const { transport } = startBrain();
+    const { options } = transport.last();
+    expect(options.tools).toEqual([]);
+    expect(options.allowedTools).toEqual([]);
+    expect(options.disallowedTools).toEqual(
+      expect.arrayContaining([
+        'Bash',
+        'Write',
+        'Edit',
+        'NotebookEdit',
+        'WebFetch',
+        'Agent',
+        'Skill',
+      ]),
+    );
+    expect(options.strictMcpConfig).toBe(true);
+    expect(options.settingSources).toEqual([]);
+    expect(options.skills).toEqual([]);
+    expect(options.permissionMode).toBe('default');
+    expect(options.cwd).toBe('/data/assistant');
+    expect(options.persistSession).toBe(true);
+    expect(options.mcpServers).toEqual({});
+  });
+
+  it('runs on the account in use, without the variables of the session that started it', () => {
+    const { transport } = startBrain();
+    const { env, model } = transport.last().options;
+    expect(env).toMatchObject({ PATH: '/bin', CLAUDE_CONFIG_DIR: '/accounts/work' });
+    expect(env).not.toHaveProperty('CLAUDECODE');
+    expect(model).toBe('opus');
+  });
+
+  it('assembles the system prompt from the fixed rules, the persona text and its numbers', () => {
+    const { transport } = startBrain();
+    const prompt = transport.last().options.systemPrompt as string[];
+    expect(prompt[0]).toBe(FIXED_RULES);
+    expect(prompt[1]).toBe(SYSTEM_PROMPT_DYNAMIC_BOUNDARY);
+    expect(prompt[2]).toBe(
+      'Seu nome é Case.\n\nFala curta, humor seco.\n\nAjustes da personalidade:\n- honestidade: 90%\n- humor: 75%',
+    );
+  });
+
+  it('a persona with no numbers has no section for them', () => {
+    const transport = createFakeTransport();
+    createAssistantBrain({
+      startQuery: transport.startQuery,
+      dataDirectory: '/data',
+      configDirectory: null,
+      model: 'opus',
+      persona: { name: 'Case', text: 'Seco.', traits: {} },
+      gate: { startTurn: () => undefined, screen: () => Promise.reject(new Error('unused')) },
+      handlers: {
+        onText: () => undefined,
+        onInit: () => undefined,
+        onTurnEnd: () => undefined,
+        onFailed: () => undefined,
+        onClosed: () => undefined,
+      },
+    });
+    expect((transport.last().options.systemPrompt as string[])[2]).toBe(
+      'Seu nome é Case.\n\nSeco.',
+    );
+    expect(transport.last().options.env).not.toHaveProperty('CLAUDE_CONFIG_DIR');
+  });
+
+  it('the situation of the projects goes in the user turn, never in the system prompt', async () => {
+    const { brain, transport, stub } = startBrain();
+    brain.send({ situation: 'shop: sessão parada esperando você', utterance: SAID, notice: null });
+    const [text] = await sentTexts(transport.last(), 1);
+    expect(text).toBe(
+      'Situação dos projetos:\nshop: sessão parada esperando você\n\nA pessoa disse: “como estão os projetos?”',
+    );
+    expect((transport.last().options.systemPrompt as string[]).join('\n')).not.toContain('shop');
+    expect(stub.turns).toEqual([SAID]);
+  });
+
+  it('a turn never starts with a slash, so words never become a command', () => {
+    const text = turnText({
+      situation: null,
+      utterance: { ...SAID, text: '/clear' },
+      notice: null,
+    });
+    expect(text.startsWith('/')).toBe(false);
+    expect(turnText({ situation: null, utterance: null, notice: null })).toBe(
+      'Nada mudou desde o último turno.',
+    );
+    expect(turnText({ situation: null, utterance: null, notice: 'Item item-1 aprovado.' })).toBe(
+      'Aviso do serviço:\nItem item-1 aprovado.',
+    );
+  });
+
+  it('a turn that came from an event starts a turn with no utterance in the gate', () => {
+    const { brain, stub } = startBrain();
+    brain.send({ situation: null, utterance: null, notice: 'Mensagem nova no Slack.' });
+    expect(stub.turns).toEqual([null]);
+  });
+});
+
+describe('every tool call goes through the gate', () => {
+  it('a call the gate releases is allowed', async () => {
+    const { transport, stub } = startBrain();
+    const result = await callHook(preToolUseHook(transport.last().options), 'mcp__x__y', { a: 1 });
+    expect(result).toMatchObject({ hookSpecificOutput: { permissionDecision: 'allow' } });
+    expect(stub.calls[0]?.call).toEqual({ toolName: 'mcp__x__y', input: { a: 1 } });
+  });
+
+  it('a call the gate does not release is denied with the reason for the model', async () => {
+    const { transport, stub } = startBrain();
+    stub.next = { verdict: 'refused', reason: 'unknown_tool' };
+    const result = await callHook(preToolUseHook(transport.last().options), 'Bash', {});
+    expect(result).toEqual({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: messageForTheModel('Bash', stub.next),
+      },
+    });
+  });
+
+  it('the facts of a call come from the tool layer, not from the model', async () => {
+    const facts: CallFacts = { pageUrl: 'https://example.com', field: 'password' };
+    const { transport, stub } = startBrain({}, () => Promise.resolve(facts));
+    await callHook(preToolUseHook(transport.last().options), 'mcp__assistant__browser_type', {});
+    expect(stub.calls[0]?.facts).toEqual(facts);
+  });
+
+  it('the hook blocks the call when it fails, and only answers tool calls', async () => {
+    const { transport } = startBrain();
+    const { options } = transport.last();
+    expect(options.hooks?.PreToolUse?.[0]?.onFailure).toBe('block');
+    const hook = preToolUseHook(options);
+    const other = { hook_event_name: 'Stop', session_id: 's' } as unknown as HookInput;
+    expect(await hook(other, undefined, { signal: new AbortController().signal })).toEqual({});
+  });
+
+  it('no permission prompt and no skill shell command is answered with a yes', async () => {
+    const { transport } = startBrain();
+    const { options } = transport.last();
+    const prompt = await options.canUseTool?.(
+      'Bash',
+      {},
+      { signal: new AbortController().signal, toolUseID: 't', requestId: 'r' },
+    );
+    expect(prompt).toMatchObject({ behavior: 'deny' });
+    const skillShell = options.hooks?.PreSkillShellCommand?.[0];
+    expect(skillShell?.onFailure).toBe('block');
+    const answer = await skillShell?.hooks[0]?.({} as HookInput, undefined, {
+      signal: new AbortController().signal,
+    });
+    expect(answer).toMatchObject({ hookSpecificOutput: { permissionDecision: 'deny' } });
+  });
+
+  it('with the real gate, an unknown tool is denied and an outward action is held', async () => {
+    const gate = createAssistantGate({
+      judge: createScriptedJudge(() => []),
+      relay: createScriptedRelay(() => 'no'),
+      settings: { read: () => undefined },
+      record: () => undefined,
+      now: () => new Date('2026-11-28T12:00:00.000Z'),
+      newId: () => 'item-1',
+    });
+    const { transport } = startBrain({ gate });
+    const hook = preToolUseHook(transport.last().options);
+    expect(await callHook(hook, 'Bash', { command: 'ls' })).toMatchObject({
+      hookSpecificOutput: { permissionDecision: 'deny' },
+    });
+    const merge = await callHook(hook, assistantToolId('merge'), {
+      projectId: 'shop',
+      pullRequest: '#12',
+    });
+    expect(merge).toMatchObject({
+      hookSpecificOutput: {
+        permissionDecision: 'deny',
+        permissionDecisionReason: expect.stringContaining('item-1') as unknown,
+      },
+    });
+  });
+});
+
+describe('what the model reads when a call is not released', () => {
+  const item = {
+    id: 'item-7',
+    toolName: assistantToolId('setting_change'),
+    gateClass: 'authorize' as const,
+    payload: { key: 'model', value: 'opus' },
+    payloadDigest: 'x'.repeat(64),
+    summary: 'Mudar o modelo',
+    state: 'approved' as const,
+    proposedAt: '2026-11-28T12:00:00.000Z',
+    shownAt: null,
+    readOutEndedAt: '2026-11-28T12:00:01.000Z',
+    expiresAt: '2026-11-28T12:02:00.000Z',
+    ceilingAt: '2026-11-28T12:10:00.000Z',
+    replaces: null,
+    setting: null,
+    undo: true,
+  };
+
+  it('an approved undo tells the exact call that runs it', () => {
+    expect(
+      messageForTheModel(assistantToolId('setting_undo'), { verdict: 'held', item }),
+    ).toContain(
+      `call ${assistantToolId('setting_change')} with exactly {"key":"model","value":"opus"}`,
+    );
+  });
+
+  it('a held item says that nothing the model writes approves it', () => {
+    expect(
+      messageForTheModel(item.toolName, { verdict: 'held', item: { ...item, state: 'proposed' } }),
+    ).toContain('Nothing you write approves it');
+  });
+
+  it('a hand-off names the call that brings the screen to the front', () => {
+    expect(
+      messageForTheModel('x', {
+        verdict: 'hand_off',
+        handOff: { toolName: 'mcp__assistant__focus_terminal', input: { sessionId: 's' } },
+      }),
+    ).toContain('mcp__assistant__focus_terminal');
+    expect(messageForTheModel('x', { verdict: 'run', gateClass: 'free', itemId: null })).toBe(
+      'Released by the assistant gate.',
+    );
+  });
+});
+
+describe('what the session reports', () => {
+  it('reports the tools and MCP servers the session started with', async () => {
+    const { transport, seen } = startBrain();
+    transport.last().output.push(
+      sdk({
+        type: 'system',
+        subtype: 'init',
+        model: 'claude-opus',
+        tools: ['mcp__assistant__merge'],
+        mcp_servers: [
+          { name: 'assistant', status: 'connected', source: 'sdk' },
+          { name: 'claude.ai Slack', status: 'needs-auth' },
+        ],
+      }),
+    );
+    await flush();
+    expect(seen.inits).toEqual([
+      {
+        sessionId: 'claude-1',
+        model: 'claude-opus',
+        tools: ['mcp__assistant__merge'],
+        mcpServers: [
+          { name: 'assistant', status: 'connected', source: 'sdk' },
+          { name: 'claude.ai Slack', status: 'needs-auth', source: null },
+        ],
+      },
+    ]);
+  });
+
+  it('reports text as it arrives, and the whole message when it ends', async () => {
+    const { transport, seen } = startBrain();
+    const delta = (text: string, parent: string | null = null, type = 'text_delta') =>
+      sdk({
+        type: 'stream_event',
+        parent_tool_use_id: parent,
+        event: { type: 'content_block_delta', index: 0, delta: { type, text } },
+      });
+    const { output } = transport.last();
+    output.push(delta('Tudo '));
+    output.push(delta('parado.'));
+    output.push(delta('', null));
+    output.push(delta('de outro agente', 'toolu_9'));
+    output.push(delta('pensando', null, 'thinking_delta'));
+    output.push(
+      sdk({ type: 'stream_event', parent_tool_use_id: null, event: { type: 'message_stop' } }),
+    );
+    output.push(
+      sdk({
+        type: 'assistant',
+        parent_tool_use_id: null,
+        message: { content: [{ type: 'text', text: 'Tudo parado.' }, { type: 'tool_use' }] },
+      }),
+    );
+    output.push(
+      sdk({
+        type: 'assistant',
+        parent_tool_use_id: null,
+        message: { content: [{ type: 'tool_use' }] },
+      }),
+    );
+    output.push(
+      sdk({
+        type: 'assistant',
+        parent_tool_use_id: 'toolu_9',
+        message: { content: [{ type: 'text', text: 'x' }] },
+      }),
+    );
+    output.push(sdk({ type: 'user', message: { content: [] } }));
+    await flush();
+    expect(seen.texts).toEqual([
+      { kind: 'delta', text: 'Tudo ' },
+      { kind: 'delta', text: 'parado.' },
+      { kind: 'message', text: 'Tudo parado.' },
+    ]);
+  });
+
+  it('reports the tokens and the time of each turn', async () => {
+    const { transport, seen } = startBrain();
+    transport.last().output.push(
+      sdk({
+        type: 'result',
+        subtype: 'success',
+        is_error: false,
+        duration_ms: 2400,
+        total_cost_usd: 0.03,
+        usage: {
+          input_tokens: 12,
+          output_tokens: 40,
+          cache_read_input_tokens: 3000,
+          cache_creation_input_tokens: 500,
+        },
+      }),
+    );
+    await flush();
+    expect(seen.results).toEqual([
+      {
+        isError: false,
+        durationMs: 2400,
+        inputTokens: 12,
+        outputTokens: 40,
+        cacheReadTokens: 3000,
+        cacheCreationTokens: 500,
+        costUsd: 0.03,
+      },
+    ]);
+  });
+});
+
+describe('controlling the session', () => {
+  it('cancel interrupts the turn, and a new model applies without restarting', async () => {
+    const { brain, transport } = startBrain();
+    await brain.cancel();
+    await brain.changeModel('sonnet');
+    expect(transport.last().interrupts).toBe(1);
+    expect(transport.last().models).toEqual(['sonnet']);
+    expect(transport.runs).toHaveLength(1);
+  });
+
+  it('a new persona applies from the next turn, resuming the same conversation', async () => {
+    const { brain, transport, seen } = startBrain();
+    transport
+      .last()
+      .output.push(
+        sdk({ type: 'system', subtype: 'init', model: 'm', tools: [], mcp_servers: [] }),
+      );
+    await flush();
+    brain.changePersona({ ...PERSONA, name: 'Outro' });
+    expect(transport.runs).toHaveLength(1);
+    brain.send({ situation: null, utterance: SAID, notice: null });
+    await flush();
+    expect(transport.runs).toHaveLength(2);
+    expect(transport.runs[0]?.closes).toBe(1);
+    expect(transport.last().options.resume).toBe('claude-1');
+    expect((transport.last().options.systemPrompt as string[])[2]).toContain('Seu nome é Outro.');
+    expect(await sentTexts(transport.last(), 1)).toEqual([
+      'A pessoa disse: “como estão os projetos?”',
+    ]);
+    expect(seen.closes).toBe(0);
+  });
+
+  it('an account change restarts the session on the next turn, with the tools of the new account', async () => {
+    const { brain, transport, seen } = startBrain();
+    transport
+      .last()
+      .output.push(
+        sdk({ type: 'system', subtype: 'init', model: 'm', tools: [], mcp_servers: [] }),
+      );
+    await flush();
+    const connector = { type: 'claudeai-proxy' as const, url: 'https://mcp.example/x', id: 'c1' };
+    brain.changeAccount({
+      configDirectory: '/accounts/personal',
+      mcpServers: { 'claude.ai Gmail': connector },
+      chrome: true,
+    });
+    expect(transport.runs).toHaveLength(1);
+    brain.send({ situation: null, utterance: SAID, notice: null });
+    await flush();
+    const { options } = transport.last();
+    expect(transport.runs).toHaveLength(2);
+    expect(options.env).toMatchObject({ CLAUDE_CONFIG_DIR: '/accounts/personal' });
+    expect(options.mcpServers).toEqual({ 'claude.ai Gmail': connector });
+    expect(options.extraArgs).toEqual({ chrome: null });
+    expect(options.strictMcpConfig).toBe(true);
+    expect(options.resume).toBe('claude-1');
+    expect(seen.closes).toBe(0);
+  });
+
+  it('without Claude in Chrome, no extra argument reaches the session', () => {
+    const { transport } = startBrain();
+    expect(transport.last().options.extraArgs).toBeUndefined();
+  });
+
+  it('a failure reports the reason with the end of stderr, and the session closes', async () => {
+    const { brain, transport, seen } = startBrain();
+    const run = transport.last();
+    run.options.stderr?.('auth expired\n');
+    run.failWith = new Error('process exited');
+    run.output.end();
+    await flush();
+    expect(seen.failures).toEqual(['process exited\nauth expired']);
+    expect(seen.closes).toBe(1);
+    brain.send({ situation: null, utterance: SAID, notice: null });
+    await brain.cancel();
+    await brain.changeModel('haiku');
+    expect(run.interrupts).toBe(0);
+    expect(run.models).toEqual([]);
+  });
+
+  it('a failure with nothing on stderr reports only the reason', async () => {
+    const { transport, seen } = startBrain();
+    transport.last().failWith = new Error('boom');
+    transport.last().output.end();
+    await flush();
+    expect(seen.failures).toEqual(['boom']);
+  });
+
+  it('closing ends the session once, with no failure reported', async () => {
+    const { brain, transport, seen } = startBrain();
+    transport.last().failWith = new Error('closed by us');
+    brain.close();
+    brain.close();
+    await flush();
+    expect(transport.last().closes).toBe(1);
+    expect(seen.failures).toEqual([]);
+    expect(seen.closes).toBe(1);
+  });
+});

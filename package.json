@@ -24,7 +24,8 @@
     "e2e:vscode": "pnpm --filter @crowd-control/web build && pnpm --filter crowd-control package && pnpm --filter crowd-control build && playwright test --config e2e-vscode/playwright.config.ts",
     "sim:session": "node e2e-vscode/sim-session.ts",
     "helper:build": "bash native/helper/scripts/build-app.sh",
-    "helper:test": "bash native/helper/scripts/test.sh"
+    "helper:test": "bash native/helper/scripts/test.sh",
+    "proof:assistant-brain": "pnpm --filter @crowd-control/assistant-brain proof"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",

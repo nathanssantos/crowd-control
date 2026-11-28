@@ -1,0 +1,573 @@
+import {
+  type AssistantGateEvent,
+  type AssistantSettingKey,
+  type GateClass,
+  type GateRefusalReason,
+  type HandOff,
+  ITEM_CEILING_MS,
+  ITEM_LIFE_MS,
+  type JudgeVerdict,
+  type ProposalItem,
+  type RelayAnswer,
+  type SettingChange,
+  type UserUtterance,
+  userUtteranceSchema,
+} from '@crowd-control/protocol';
+import {
+  type CallFacts,
+  type ClassifyContext,
+  NO_FACTS,
+  SETTING_CHANGE_TOOL,
+  SETTING_UNDO_TOOL,
+  TOOL_DECLARATIONS,
+  type ToolDeclaration,
+} from './declarations.ts';
+import { callDigest, deepFreeze } from './digest.ts';
+import { narrows } from './narrowing.ts';
+import { hearsLess, isSettingKey, isValidSettingValue, settingSummary } from './settings.ts';
+
+export interface ToolCall {
+  toolName: string;
+  input: unknown;
+}
+
+export type ScreenOutcome =
+  | { verdict: 'run'; gateClass: GateClass; itemId: string | null }
+  | { verdict: 'held'; item: ProposalItem }
+  | { verdict: 'refused'; reason: GateRefusalReason }
+  | { verdict: 'hand_off'; handOff: HandOff };
+
+export interface JudgeItem {
+  id: string;
+  toolName: string;
+  summary: string;
+  payload: Readonly<Record<string, unknown>>;
+}
+
+export interface Judge {
+  decide(items: readonly JudgeItem[], utterance: UserUtterance): Promise<readonly JudgeVerdict[]>;
+}
+
+export interface RelayCheck {
+  isFaithfulRelay(utterance: UserUtterance, requestText: string): Promise<RelayAnswer>;
+}
+
+export interface SettingsReader {
+  read(key: AssistantSettingKey): unknown;
+}
+
+export interface AnswerOutcome {
+  refusal: GateRefusalReason | null;
+  approved: ProposalItem[];
+  denied: string[];
+  reproposed: ProposalItem[];
+  unclear: string[];
+}
+
+export interface AssistantGate {
+  availableTools(): string[];
+  startTurn(utterance: UserUtterance | null): void;
+  screen(call: ToolCall, facts?: CallFacts): Promise<ScreenOutcome>;
+  markShown(itemIds: readonly string[], shownAt: string): void;
+  markReadOut(itemIds: readonly string[], endedAt: string): void;
+  answer(utterance: UserUtterance): Promise<AnswerOutcome>;
+  items(): ProposalItem[];
+  sweep(): void;
+}
+
+export interface AssistantGateDependencies {
+  judge: Judge;
+  relay: RelayCheck;
+  settings: SettingsReader;
+  record: (event: AssistantGateEvent) => void;
+  now: () => Date;
+  newId: () => string;
+}
+
+interface UndoEntry {
+  change: SettingChange;
+}
+
+interface HeldCall {
+  toolName: string;
+  payload: Record<string, unknown>;
+  gateClass: 'authorize' | 'screen_only';
+  summary: string;
+  setting: SettingChange | null;
+  undoOf: UndoEntry | null;
+}
+
+const OPEN_STATES: ReadonlySet<ProposalItem['state']> = new Set([
+  'proposed',
+  'shown',
+  'read_out',
+  'approved',
+]);
+
+const PRESENTABLE_STATES: ReadonlySet<ProposalItem['state']> = new Set([
+  'proposed',
+  'shown',
+  'read_out',
+]);
+
+function refusedAnswer(reason: GateRefusalReason): AnswerOutcome {
+  return { refusal: reason, approved: [], denied: [], reproposed: [], unclear: [] };
+}
+
+function at(timestamp: string): number {
+  return Date.parse(timestamp);
+}
+
+function answerWindowEnd(item: ProposalItem, presentedAt: string | null): number {
+  if (presentedAt === null) return Number.NEGATIVE_INFINITY;
+  return Math.min(at(presentedAt) + ITEM_LIFE_MS, at(item.ceilingAt));
+}
+
+function lifeEnd(item: ProposalItem): string {
+  const presented = [item.shownAt, item.readOutEndedAt].filter((moment) => moment !== null);
+  if (presented.length === 0) return item.ceilingAt;
+  const latest = Math.max(...presented.map((moment) => answerWindowEnd(item, moment)));
+  return new Date(latest).toISOString();
+}
+
+export function createAssistantGate(dependencies: AssistantGateDependencies): AssistantGate {
+  const { judge, relay, settings, record, now, newId } = dependencies;
+  const items = new Map<string, ProposalItem>();
+  const undoTargets = new Map<string, UndoEntry>();
+  const undoStack: UndoEntry[] = [];
+  let currentTurn: { utterance: UserUtterance | null } = { utterance: null };
+
+  function teamsSending(): boolean {
+    return settings.read('teamsSending') === true;
+  }
+
+  function isAvailable(declaration: ToolDeclaration): boolean {
+    return declaration.availability === 'always' || teamsSending();
+  }
+
+  function refuse(
+    reason: GateRefusalReason,
+    detail: { toolName?: string; itemId?: string; utteranceId?: string },
+  ): void {
+    record({
+      type: 'assistant.gate.refused',
+      payload: {
+        toolName: detail.toolName ?? null,
+        reason,
+        itemId: detail.itemId ?? null,
+        utteranceId: detail.utteranceId ?? null,
+      },
+    });
+  }
+
+  function refusedCall(toolName: string, reason: GateRefusalReason): ScreenOutcome {
+    refuse(reason, { toolName });
+    return { verdict: 'refused', reason };
+  }
+
+  function replace(item: ProposalItem, changes: Partial<ProposalItem>): ProposalItem {
+    const next = deepFreeze({ ...item, ...changes });
+    items.set(item.id, next);
+    return next;
+  }
+
+  function sweep(): void {
+    const moment = now().getTime();
+    for (const item of items.values()) {
+      if (OPEN_STATES.has(item.state) && at(item.expiresAt) <= moment) {
+        replace(item, { state: 'expired' });
+        record({ type: 'assistant.gate.expired', payload: { itemId: item.id } });
+      }
+    }
+  }
+
+  function propose(held: HeldCall, replaces: ProposalItem | null): ProposalItem {
+    const proposedAt = now();
+    const ceilingAt = new Date(proposedAt.getTime() + ITEM_CEILING_MS).toISOString();
+    const item = deepFreeze<ProposalItem>({
+      id: newId(),
+      toolName: held.toolName,
+      gateClass: held.gateClass,
+      payload: structuredClone(held.payload) as ProposalItem['payload'],
+      payloadDigest: callDigest(held.toolName, held.payload),
+      summary: held.summary,
+      state: 'proposed',
+      proposedAt: proposedAt.toISOString(),
+      shownAt: null,
+      readOutEndedAt: null,
+      expiresAt: replaces?.expiresAt ?? ceilingAt,
+      ceilingAt: replaces?.ceilingAt ?? ceilingAt,
+      replaces: replaces?.id ?? null,
+      setting: held.setting,
+      undo: held.undoOf !== null,
+    });
+    items.set(item.id, item);
+    if (held.undoOf) undoTargets.set(item.id, held.undoOf);
+    record({ type: 'assistant.gate.proposed', payload: { item } });
+    return item;
+  }
+
+  function execute(item: ProposalItem): ScreenOutcome {
+    replace(item, { state: 'executed' });
+    settle(item.id, item.setting);
+    record({
+      type: 'assistant.gate.executed',
+      payload: {
+        itemId: item.id,
+        toolName: item.toolName,
+        gateClass: item.gateClass,
+        payloadDigest: item.payloadDigest,
+        summary: item.summary,
+        setting: item.setting,
+      },
+    });
+    return { verdict: 'run', gateClass: item.gateClass, itemId: item.id };
+  }
+
+  function settle(itemId: string, setting: SettingChange | null): void {
+    const undone = undoTargets.get(itemId);
+    if (undone) {
+      undoStack.splice(undoStack.indexOf(undone), 1);
+      return;
+    }
+    if (setting) undoStack.push({ change: setting });
+  }
+
+  function runFree(
+    toolName: string,
+    payload: unknown,
+    summary: string,
+    setting: SettingChange | null,
+  ): ScreenOutcome {
+    if (setting) undoStack.push({ change: setting });
+    record({
+      type: 'assistant.gate.executed',
+      payload: {
+        itemId: null,
+        toolName,
+        gateClass: 'free',
+        payloadDigest: callDigest(toolName, payload),
+        summary,
+        setting,
+      },
+    });
+    return { verdict: 'run', gateClass: 'free', itemId: null };
+  }
+
+  function holdOrRun(held: HeldCall, runsWhenApproved: boolean): ScreenOutcome {
+    const digest = callDigest(held.toolName, held.payload);
+    const moment = now().getTime();
+    const open = [...items.values()].find(
+      (item) =>
+        item.payloadDigest === digest && OPEN_STATES.has(item.state) && at(item.expiresAt) > moment,
+    );
+    if (open?.state === 'approved' && runsWhenApproved) return execute(open);
+    return { verdict: 'held', item: open ?? propose(held, null) };
+  }
+
+  function screenSettingChange(payload: Record<string, unknown>): ScreenOutcome {
+    const key = payload.key as string;
+    if (!isSettingKey(key)) return refusedCall(SETTING_CHANGE_TOOL, 'unknown_setting');
+    if (!isValidSettingValue(key, payload.value)) {
+      return refusedCall(SETTING_CHANGE_TOOL, 'invalid_input');
+    }
+    const setting = settingChange(key, payload.value);
+    if (hearsLess(key, setting.before, setting.after)) {
+      return runFree(
+        SETTING_CHANGE_TOOL,
+        payload,
+        settingSummary(key, setting.before, setting.after),
+        setting,
+      );
+    }
+    return holdOrRun(settingCall(setting, null), true);
+  }
+
+  function screenSettingUndo(): ScreenOutcome {
+    const last = undoStack.at(-1);
+    if (!last) return refusedCall(SETTING_UNDO_TOOL, 'nothing_to_undo');
+    const key = last.change.key as AssistantSettingKey;
+    return holdOrRun(settingCall(settingChange(key, last.change.before), last), false);
+  }
+
+  function settingChange(key: AssistantSettingKey, after: unknown): SettingChange {
+    return deepFreeze({
+      key,
+      before: structuredClone(settings.read(key) ?? null) as SettingChange['before'],
+      after: structuredClone(after) as SettingChange['after'],
+    });
+  }
+
+  function settingCall(setting: SettingChange, undoOf: UndoEntry | null): HeldCall {
+    const key = setting.key as AssistantSettingKey;
+    return {
+      toolName: SETTING_CHANGE_TOOL,
+      payload: { key, value: setting.after },
+      gateClass: 'authorize',
+      summary: settingSummary(key, setting.before, setting.after),
+      setting,
+      undoOf,
+    };
+  }
+
+  function classifyContext(facts: CallFacts): ClassifyContext {
+    return {
+      facts,
+      teamsSending: teamsSending(),
+      relaysTheCurrentTurn: async (requestText) => {
+        const turn = currentTurn;
+        const { utterance } = turn;
+        if (utterance?.source !== 'microphone' || utterance.overlapsAssistantSpeech) return false;
+        const answer = await relay.isFaithfulRelay(utterance, requestText);
+        return answer === 'yes' && turn === currentTurn;
+      },
+    };
+  }
+
+  async function screen(call: ToolCall, facts: CallFacts = NO_FACTS): Promise<ScreenOutcome> {
+    sweep();
+    const { toolName } = call;
+    const declaration = TOOL_DECLARATIONS.get(toolName);
+    if (!declaration) return refusedCall(toolName, 'unknown_tool');
+    if (!isAvailable(declaration)) return refusedCall(toolName, 'tool_unavailable');
+    const payload = declaration.parse(call.input);
+    if (!payload) return refusedCall(toolName, 'invalid_input');
+    if (toolName === SETTING_CHANGE_TOOL) return screenSettingChange(payload);
+    if (toolName === SETTING_UNDO_TOOL) return screenSettingUndo();
+    const classification = await declaration.classify(payload, classifyContext(facts));
+    if (classification.gateClass === 'free') {
+      return runFree(toolName, payload, declaration.summarize(payload), null);
+    }
+    if (classification.gateClass === 'never') return refusedCall(toolName, 'never');
+    if (classification.gateClass === 'screen_only' && classification.handOff) {
+      record({
+        type: 'assistant.gate.handed_off',
+        payload: { toolName, handOff: classification.handOff },
+      });
+      return { verdict: 'hand_off', handOff: classification.handOff };
+    }
+    return holdOrRun(
+      {
+        toolName,
+        payload,
+        gateClass: classification.gateClass,
+        summary: declaration.summarize(payload),
+        setting: null,
+        undoOf: null,
+      },
+      true,
+    );
+  }
+
+  function present(
+    itemIds: readonly string[],
+    changes: (item: ProposalItem) => Partial<ProposalItem>,
+  ): string[] {
+    sweep();
+    return itemIds.flatMap((itemId) => {
+      const item = items.get(itemId);
+      if (!item || !PRESENTABLE_STATES.has(item.state)) return [];
+      const presented = { ...item, ...changes(item) };
+      replace(item, { ...changes(item), expiresAt: lifeEnd(presented) });
+      return [itemId];
+    });
+  }
+
+  function markShown(itemIds: readonly string[], shownAt: string): void {
+    const shown = present(itemIds, (item) => ({
+      state: item.state === 'read_out' ? 'read_out' : 'shown',
+      shownAt,
+    }));
+    if (shown.length > 0) {
+      record({ type: 'assistant.gate.shown', payload: { itemIds: shown, shownAt } });
+    }
+  }
+
+  function markReadOut(itemIds: readonly string[], endedAt: string): void {
+    const read = present(itemIds, () => ({ state: 'read_out', readOutEndedAt: endedAt }));
+    if (read.length > 0) {
+      record({ type: 'assistant.gate.read_out', payload: { itemIds: read, endedAt } });
+    }
+  }
+
+  function decide(
+    item: ProposalItem,
+    decision: 'approved' | 'denied' | 'altered',
+    utterance: UserUtterance,
+    replacement: ProposalItem | null,
+  ): ProposalItem {
+    const decided = replace(item, { state: decision });
+    record({
+      type: 'assistant.gate.decided',
+      payload: {
+        itemId: item.id,
+        decision,
+        utteranceId: utterance.id,
+        source: utterance.source,
+        replacementItemId: replacement?.id ?? null,
+      },
+    });
+    return decided;
+  }
+
+  function clickRefusal(
+    item: ProposalItem | undefined,
+    capturedAt: number,
+  ): GateRefusalReason | null {
+    if (!item) return 'unknown_item';
+    if (item.state === 'expired') return 'expired';
+    if (!PRESENTABLE_STATES.has(item.state)) return 'already_used';
+    if (item.shownAt === null || capturedAt <= at(item.shownAt)) return 'before_shown';
+    if (answerWindowEnd(item, item.shownAt) <= capturedAt) return 'expired';
+    return null;
+  }
+
+  function answerByClick(utterance: Extract<UserUtterance, { source: 'click' }>): AnswerOutcome {
+    const item = items.get(utterance.itemId);
+    const reason = clickRefusal(item, at(utterance.capturedAt));
+    if (reason !== null || !item) {
+      refuse(reason ?? 'unknown_item', { itemId: utterance.itemId, utteranceId: utterance.id });
+      return refusedAnswer(reason ?? 'unknown_item');
+    }
+    const approved = utterance.decision === 'approve';
+    const decided = decide(item, approved ? 'approved' : 'denied', utterance, null);
+    return {
+      refusal: null,
+      approved: approved ? [decided] : [],
+      denied: approved ? [] : [item.id],
+      reproposed: [],
+      unclear: [],
+    };
+  }
+
+  function voiceRefusal(capturedAt: number): GateRefusalReason {
+    const readOut = [...items.values()].filter((item) => item.readOutEndedAt !== null);
+    const waiting = readOut.filter((item) => item.state === 'read_out');
+    const voiceEnd = (item: ProposalItem) => answerWindowEnd(item, item.readOutEndedAt);
+    if (waiting.some((item) => item.gateClass === 'authorize' && voiceEnd(item) > capturedAt)) {
+      return 'before_read_out';
+    }
+    if (readOut.some((item) => item.state === 'expired' || voiceEnd(item) <= capturedAt)) {
+      return 'expired';
+    }
+    if (waiting.length > 0) return 'voice_on_screen_only';
+    return 'not_awaiting';
+  }
+
+  function applyVerdict(
+    item: ProposalItem,
+    verdict: JudgeVerdict,
+    utterance: UserUtterance,
+    outcome: AnswerOutcome,
+  ): void {
+    if (verdict.verdict === 'approve') {
+      outcome.approved.push(decide(item, 'approved', utterance, null));
+      return;
+    }
+    if (verdict.verdict === 'deny') {
+      decide(item, 'denied', utterance, null);
+      outcome.denied.push(item.id);
+      return;
+    }
+    const declaration = TOOL_DECLARATIONS.get(item.toolName);
+    const altered = verdict.verdict === 'alter' ? declaration?.parse(verdict.payload) : null;
+    if (!declaration || !altered || item.setting) {
+      outcome.unclear.push(item.id);
+      return;
+    }
+    const held: HeldCall = {
+      toolName: item.toolName,
+      payload: altered,
+      gateClass: item.gateClass,
+      summary: declaration.summarize(altered),
+      setting: null,
+      undoOf: null,
+    };
+    if (narrows(item.payload, altered, declaration.shrinkableLists)) {
+      const narrowed = propose(held, item);
+      decide(item, 'altered', utterance, narrowed);
+      outcome.approved.push(decide(narrowed, 'approved', utterance, null));
+      return;
+    }
+    const fresh = propose(held, null);
+    decide(item, 'altered', utterance, fresh);
+    outcome.reproposed.push(fresh);
+  }
+
+  async function answerByVoice(
+    utterance: Extract<UserUtterance, { source: 'microphone' }>,
+  ): Promise<AnswerOutcome> {
+    const capturedAt = at(utterance.capturedAt);
+    if (utterance.overlapsAssistantSpeech) {
+      refuse('own_voice', { utteranceId: utterance.id });
+      return refusedAnswer('own_voice');
+    }
+    const candidates = [...items.values()].filter(
+      (item) =>
+        item.state === 'read_out' &&
+        item.gateClass === 'authorize' &&
+        answerWindowEnd(item, item.readOutEndedAt) > capturedAt &&
+        capturedAt > at(item.readOutEndedAt ?? item.expiresAt),
+    );
+    if (candidates.length === 0) {
+      const reason = voiceRefusal(capturedAt);
+      refuse(reason, { utteranceId: utterance.id });
+      return refusedAnswer(reason);
+    }
+    const verdicts = await judge.decide(
+      candidates.map(({ id, toolName, summary, payload }) => ({ id, toolName, summary, payload })),
+      utterance,
+    );
+    const outcome: AnswerOutcome = {
+      refusal: null,
+      approved: [],
+      denied: [],
+      reproposed: [],
+      unclear: [],
+    };
+    const judged = new Set<string>();
+    for (const verdict of verdicts) {
+      const item = items.get(verdict.itemId);
+      const isCandidate = candidates.some((candidate) => candidate.id === verdict.itemId);
+      if (!item || !isCandidate || judged.has(item.id) || item.state !== 'read_out') {
+        const reason = item?.gateClass === 'screen_only' ? 'voice_on_screen_only' : 'unknown_item';
+        refuse(reason, { itemId: verdict.itemId, utteranceId: utterance.id });
+        continue;
+      }
+      judged.add(item.id);
+      applyVerdict(item, verdict, utterance, outcome);
+    }
+    for (const candidate of candidates) {
+      if (!judged.has(candidate.id)) outcome.unclear.push(candidate.id);
+    }
+    if (outcome.unclear.length > 0) {
+      record({
+        type: 'assistant.gate.unclear',
+        payload: { itemIds: outcome.unclear, utteranceId: utterance.id },
+      });
+    }
+    return outcome;
+  }
+
+  async function answer(raw: UserUtterance): Promise<AnswerOutcome> {
+    sweep();
+    const utterance = userUtteranceSchema.parse(raw);
+    return utterance.source === 'click' ? answerByClick(utterance) : answerByVoice(utterance);
+  }
+
+  return {
+    availableTools: () =>
+      [...TOOL_DECLARATIONS.entries()]
+        .filter(([, declaration]) => isAvailable(declaration))
+        .map(([toolName]) => toolName),
+    startTurn: (utterance) => {
+      currentTurn = { utterance: utterance === null ? null : userUtteranceSchema.parse(utterance) };
+    },
+    screen,
+    markShown,
+    markReadOut,
+    answer,
+    items: () => [...items.values()],
+    sweep,
+  };
+}

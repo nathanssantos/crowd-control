@@ -37,8 +37,8 @@ O portão roda uma vez, no estado final, antes de abrir uma revisão. Durante o 
 - **Nenhum teste pulado ou focado.**
 - **Hooks do React** e exportação compatível com a recarga rápida.
 - **Expressões regulares** sem grupo morto e sem retrocesso explosivo.
-- **Imports proibidos:** o Agent SDK fora de `packages/account-probe`, e as bibliotecas de componente fora de
-  `packages/ui`.
+- **Imports proibidos:** o Agent SDK fora de `packages/account-probe` e `packages/assistant-brain`, e as bibliotecas
+  de componente fora de `packages/ui`.
 
 ## Fronteiras entre pacotes
 
@@ -46,7 +46,8 @@ O portão roda uma vez, no estado final, antes de abrir uma revisão. Durante o 
 
 | Regra | Por quê |
 |---|---|
-| Só `account-probe` importa o Agent SDK | ADR-0029 |
+| Só `account-probe` e `assistant-brain` importam o Agent SDK | ADR-0029 e ADR-0033 |
+| `assistant-gate` depende só de `protocol` e do Zod | As regras de autorização são puras (ADR-0034) |
 | `protocol` depende só do Zod | O contrato não carrega o ambiente de nenhum dos lados |
 | `core` depende só de `protocol` | O domínio é puro, e roda igual nas telas, na extensão e no serviço |
 | Pacote nunca importa aplicativo | Aplicativo monta pacote, não o contrário |
