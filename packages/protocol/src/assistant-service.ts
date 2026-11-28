@@ -43,6 +43,9 @@ export const assistantServiceEventPayloadSchemas = {
   'assistant.handed_over': handOverSchema,
   'assistant.taken_back': z.object({ sessionId: name, reason: takeBackReasonSchema }),
   'assistant.asked_you': z.object({ what: name }),
+  'assistant.secret_files_changed': z.object({
+    secretFiles: z.record(name, z.enum(['names', 'read'])),
+  }),
   'assistant.command_requested': z.object({
     commandId: name,
     command: assistantCommandSchema,

@@ -116,6 +116,19 @@ const PRESENTABLE_STATES: ReadonlySet<ProposalItem['state']> = new Set([
   'read_out',
 ]);
 
+const UTTERANCES_KEPT = 20;
+const NOT_A_LETTER_OR_DIGIT = /[^\p{L}\p{N}]+/gu;
+const MARKS = /\p{M}/gu;
+
+export function folded(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(MARKS, '')
+    .toLowerCase()
+    .replace(NOT_A_LETTER_OR_DIGIT, ' ')
+    .trim();
+}
+
 function refusedAnswer(reason: GateRefusalReason): AnswerOutcome {
   return { refusal: reason, approved: [], denied: [], reproposed: [], unclear: [] };
 }
@@ -148,6 +161,7 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
     return TOOL_DECLARATIONS.get(toolName) ?? connectorTools.get(toolName);
   }
   let currentTurn: { utterance: UserUtterance | null } = { utterance: null };
+  const heard: UserUtterance[] = [];
 
   function teamsSending(): boolean {
     return settings.read('teamsSending') === true;
@@ -333,6 +347,11 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
         const answer = await relay.isFaithfulRelay(utterance, requestText);
         return answer === 'yes' && turn === currentTurn;
       },
+      personSaid: (utteranceId, quote) => {
+        const said = heard.find((utterance) => utterance.id === utteranceId);
+        const wanted = folded(quote);
+        return said !== undefined && wanted.length > 0 && folded(said.text).includes(wanted);
+      },
     };
   }
 
@@ -350,7 +369,9 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
     if (classification.gateClass === 'free') {
       return runFree(toolName, payload, declaration.summarize(payload), null);
     }
-    if (classification.gateClass === 'never') return refusedCall(toolName, 'never');
+    if (classification.gateClass === 'never') {
+      return refusedCall(toolName, classification.reason ?? 'never');
+    }
     if (classification.gateClass === 'screen_only' && classification.handOff) {
       record({
         type: 'assistant.gate.handed_off',
@@ -577,6 +598,10 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
     },
     startTurn: (utterance) => {
       currentTurn = { utterance: utterance === null ? null : userUtteranceSchema.parse(utterance) };
+      const spoken = currentTurn.utterance;
+      if (spoken?.source !== 'microphone' || spoken.overlapsAssistantSpeech) return;
+      heard.push(spoken);
+      if (heard.length > UTTERANCES_KEPT) heard.shift();
     },
     screen,
     markShown,

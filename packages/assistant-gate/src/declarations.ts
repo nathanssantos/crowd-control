@@ -9,24 +9,32 @@ import {
 import { z } from 'zod';
 import { canonicalJson } from './digest.ts';
 
+export interface PathFacts {
+  insideProjects: boolean;
+  secret: boolean;
+  secretReadable: boolean;
+}
+
 export interface CallFacts {
   pageUrl: string | null;
   field: BrowserFieldKind | null;
+  path?: PathFacts | null;
 }
 
-export const NO_FACTS: CallFacts = Object.freeze({ pageUrl: null, field: null });
+export const NO_FACTS: CallFacts = Object.freeze({ pageUrl: null, field: null, path: null });
 
 export interface ClassifyContext {
   facts: CallFacts;
   teamsSending: boolean;
   relaysTheCurrentTurn: (requestText: string) => Promise<boolean>;
+  personSaid: (utteranceId: string, quote: string) => boolean;
 }
 
 export type Classification =
   | { gateClass: 'free' }
   | { gateClass: 'authorize' }
   | { gateClass: 'screen_only'; handOff: HandOff | null }
-  | { gateClass: 'never' };
+  | { gateClass: 'never'; reason?: 'not_from_the_person' | 'secret_file' };
 
 export type Availability = 'always' | 'teams_sending';
 
@@ -123,6 +131,23 @@ function typing(text: string, context: ClassifyContext): Classification {
   return browserAction(context);
 }
 
+const NOT_FROM_THE_PERSON: Classification = { gateClass: 'never', reason: 'not_from_the_person' };
+const SECRET_FILE: Classification = { gateClass: 'never', reason: 'secret_file' };
+
+function fileAccess(context: ClassifyContext): Classification {
+  const path = context.facts.path ?? null;
+  if (path === null) return AUTHORIZE;
+  if (path.secret && !(path.secretReadable && path.insideProjects)) return SECRET_FILE;
+  return path.insideProjects ? FREE : AUTHORIZE;
+}
+
+function quotingThePerson(
+  input: { quote: string; utteranceId: string },
+  context: ClassifyContext,
+): Classification {
+  return context.personSaid(input.utteranceId, input.quote) ? AUTHORIZE : NOT_FROM_THE_PERSON;
+}
+
 async function relayOrAuthorize(text: string, context: ClassifyContext): Promise<Classification> {
   return (await context.relaysTheCurrentTurn(text)) ? FREE : AUTHORIZE;
 }
@@ -147,7 +172,31 @@ const ASSISTANT_TOOL_DECLARATIONS: [string, ToolDeclaration][] = [
     summarize: ({ projectId }) => `Ler as pendências do projeto ${projectId}`,
   }),
   declare('read_setup', { classify: 'free', summarize: () => 'Ler o diagnóstico do setup' }),
-  declare('read_memory', { classify: 'free', summarize: () => 'Ler a memória' }),
+  declare('read_memory', {
+    classify: 'free',
+    summarize: ({ note }) => (note === null ? 'Ler o índice da memória' : `Ler a memória ${note}`),
+  }),
+  declare('read_project_card', {
+    classify: 'free',
+    summarize: ({ project }) => `Ler o cartão do projeto ${project}`,
+  }),
+  declare('read_env_names', {
+    classify: 'free',
+    summarize: ({ project }) => `Ler os nomes das chaves de ambiente do projeto ${project}`,
+  }),
+  declare('read_file', {
+    classify: (_input, context) => fileAccess(context),
+    summarize: ({ path }) => `Ler o arquivo ${path}`,
+  }),
+  declare('list_folder', {
+    classify: (_input, context) => fileAccess(context),
+    summarize: ({ path }) => `Listar a pasta ${path}`,
+  }),
+  declare('search_files', {
+    classify: (_input, context) => fileAccess(context),
+    summarize: ({ path, name, content }) =>
+      `Procurar em ${path}${name === undefined ? '' : ` pelo nome ${quoted(name)}`}${content === undefined ? '' : ` pelo texto ${quoted(content)}`}`,
+  }),
   declare('slack_read', {
     classify: 'free',
     summarize: ({ channel }) => `Ler o Slack em ${channel}`,
@@ -208,9 +257,20 @@ const ASSISTANT_TOOL_DECLARATIONS: [string, ToolDeclaration][] = [
       `Lançar ${minutes} minutos no card ${card}: ${quoted(note)}`,
   }),
   declare('memory_write', {
+    classify: (input, context) => quotingThePerson(input, context),
+    summarize: ({ title, quote }) => `Guardar na memória, como ${quoted(title)}: ${quoted(quote)}`,
+  }),
+  declare('memory_correct', {
+    classify: (input, context) => quotingThePerson(input, context),
+    summarize: ({ note, quote }) => `Corrigir a memória ${note} para: ${quoted(quote)}`,
+  }),
+  declare('memory_remove', {
     classify: 'authorize',
-    summarize: ({ entries }) => `Guardar na memória: ${entries.map(quoted).join('; ')}`,
-    shrinkableLists: ['entries'],
+    summarize: ({ note }) => `Apagar a memória ${note}`,
+  }),
+  declare('memory_undo', {
+    classify: 'authorize',
+    summarize: () => 'Desfazer a última mudança da memória',
   }),
   declare('setting_change', {
     classify: 'authorize',
