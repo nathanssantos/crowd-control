@@ -28,6 +28,7 @@ import { missingInSetup } from '../screens/setup-needs.ts';
 import { loopsRefreshKey, type ProjectLoops } from '../views/loops.ts';
 import { focusTerminalOf } from './terminal-focus.ts';
 import { startDictation } from './dictation.ts';
+import { startAssistantFace } from './assistant-face.ts';
 import { startWindowAlerts } from './window-alerts.ts';
 import { startWindowPresence } from './window-presence.ts';
 import { startAccountMoves } from './account-moves.ts';
@@ -108,7 +109,9 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
   usageBar.name = 'Crowd Control: consumo';
   usageBar.command = 'crowdControl.showAccounts';
 
+  let renderAssistant: () => void = () => undefined;
   const render = (snapshot: Snapshot) => {
+    renderAssistant();
     const screen = screenOf({
       snapshot,
       clock: { now: new Date() },
@@ -342,6 +345,13 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
   const clock = setInterval(() => {
     render(supervisor.snapshot());
   }, CLOCK_TICK_MS);
+  const assistant = startAssistantFace({
+    address: () => addressWhenConnected(supervisor.snapshot().connection),
+    workspace: () => supervisor.snapshot().workspace,
+    withService,
+    log,
+  });
+  renderAssistant = assistant.render;
 
   context.subscriptions.push(
     needsYou,
@@ -360,6 +370,7 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
       trees: [needsYou, sessions],
       log,
     }),
+    assistant,
     { dispose: panels.dispose },
     { dispose: openings.dispose },
     {

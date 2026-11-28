@@ -31,6 +31,7 @@ describe('the address of each screen', () => {
     [{ kind: 'accounts' }, '/accounts', 'Contas do Claude'],
     [{ kind: 'settings' }, '/settings', 'Ajustes'],
     [{ kind: 'observation' }, '/observation', 'Sessões do terminal'],
+    [{ kind: 'assistant' }, '/assistant', 'Assistente'],
   ];
 
   it.each(cases)('%j is %s', (screen, path, title) => {

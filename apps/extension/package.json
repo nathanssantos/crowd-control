@@ -60,6 +60,12 @@
         {
           "id": "crowdControl.loops",
           "name": "Loops"
+        },
+        {
+          "type": "webview",
+          "id": "crowdControl.assistant",
+          "name": "Assistente",
+          "visibility": "collapsed"
         }
       ]
     },
@@ -182,6 +188,46 @@
         "command": "crowdControl.prepareDictation",
         "title": "Preparar o ditado",
         "category": "Crowd Control"
+      },
+      {
+        "command": "crowdControl.assistant.openFace",
+        "title": "Abrir a cara do assistente",
+        "category": "Crowd Control"
+      },
+      {
+        "command": "crowdControl.assistant.openFloating",
+        "title": "Abrir a cara do assistente numa janela flutuante",
+        "category": "Crowd Control"
+      },
+      {
+        "command": "crowdControl.assistant.talk",
+        "title": "Falar com o assistente",
+        "category": "Crowd Control"
+      },
+      {
+        "command": "crowdControl.assistant.toggleMute",
+        "title": "Ligar ou desligar o mudo do assistente",
+        "category": "Crowd Control"
+      },
+      {
+        "command": "crowdControl.assistant.stop",
+        "title": "Calar o assistente",
+        "category": "Crowd Control"
+      },
+      {
+        "command": "crowdControl.assistant.toggleWakeByVoice",
+        "title": "Ligar ou desligar a chamada por voz",
+        "category": "Crowd Control"
+      },
+      {
+        "command": "crowdControl.assistant.editPersona",
+        "title": "Editar a personalidade",
+        "category": "Crowd Control"
+      },
+      {
+        "command": "crowdControl.assistant.restorePersona",
+        "title": "Restaurar a personalidade padrão",
+        "category": "Crowd Control"
       }
     ],
     "menus": {
@@ -273,6 +319,21 @@
         "key": "ctrl+alt+v",
         "mac": "alt+cmd+v",
         "when": "terminalDictationInProgress"
+      },
+      {
+        "command": "crowdControl.assistant.talk",
+        "key": "ctrl+alt+a",
+        "mac": "ctrl+alt+a"
+      },
+      {
+        "command": "crowdControl.assistant.toggleMute",
+        "key": "ctrl+alt+m",
+        "mac": "ctrl+alt+m"
+      },
+      {
+        "command": "crowdControl.assistant.stop",
+        "key": "ctrl+alt+s",
+        "mac": "ctrl+alt+s"
       }
     ]
   },

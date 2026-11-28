@@ -1,0 +1,106 @@
+import { assistantViewOf, type WorkspaceState } from '@crowd-control/core';
+import {
+  type AssistantStatus,
+  assistantSettingsOf,
+  DEFAULT_ASSISTANT_SETTINGS,
+  STARTING_ASSISTANT_STATUS,
+} from '@crowd-control/protocol';
+
+export type FaceTarget = 'view' | 'floating';
+export type TalkRefusal = 'muted' | 'unavailable' | 'offline';
+
+export interface AssistantBar {
+  text: string;
+  tooltip: string;
+  accessibleLabel: string;
+  alarming: boolean;
+}
+
+const STATE_WORDS: Record<AssistantStatus['state'], string> = {
+  idle: 'pronto',
+  listening: 'ouvindo',
+  thinking: 'pensando',
+  speaking: 'falando',
+  waiting: 'espera você',
+  muted: 'no mudo',
+  unavailable: 'indisponível',
+};
+
+const STATE_ICONS: Record<AssistantStatus['state'], string> = {
+  idle: '$(mic)',
+  listening: '$(mic-filled)',
+  thinking: '$(loading~spin)',
+  speaking: '$(unmute)',
+  waiting: '$(bell-dot)',
+  muted: '$(mute)',
+  unavailable: '$(circle-slash)',
+};
+
+export function assistantNameOf(workspace: WorkspaceState | null): string {
+  return workspace === null
+    ? DEFAULT_ASSISTANT_SETTINGS.name
+    : assistantSettingsOf(workspace.settings).name;
+}
+
+export function assistantStatusOf(workspace: WorkspaceState | null): AssistantStatus {
+  return workspace === null ? STARTING_ASSISTANT_STATUS : assistantViewOf(workspace).status;
+}
+
+export function assistantBar(workspace: WorkspaceState | null): AssistantBar {
+  const name = assistantNameOf(workspace);
+  if (workspace === null) {
+    return {
+      text: `$(mic) ${name}`,
+      tooltip: `${name}: sem conexão com o serviço.`,
+      accessibleLabel: `${name}, sem conexão com o serviço`,
+      alarming: false,
+    };
+  }
+  const { state } = assistantStatusOf(workspace);
+  const word = STATE_WORDS[state];
+  const shown = state === 'muted' || state === 'waiting' ? ` · ${word}` : '';
+  return {
+    text: `${STATE_ICONS[state]} ${name}${shown}`,
+    tooltip: `${name}: ${word}. Clique para abrir a cara.`,
+    accessibleLabel: `${name}, ${word}. Abrir a cara.`,
+    alarming: state === 'muted' || state === 'waiting',
+  };
+}
+
+export function faceTarget(viewVisible: boolean): FaceTarget {
+  return viewVisible ? 'view' : 'floating';
+}
+
+export function talkRefusal(workspace: WorkspaceState | null): TalkRefusal | null {
+  if (workspace === null) return 'offline';
+  const status = assistantStatusOf(workspace);
+  if (status.reason !== null) return 'unavailable';
+  return status.muted ? 'muted' : null;
+}
+
+export function talkRefusedNotice(name: string, refusal: TalkRefusal): string {
+  switch (refusal) {
+    case 'muted':
+      return `${name} está no mudo. Tire do mudo para falar.`;
+    case 'unavailable':
+      return `${name} ainda não está disponível nesta máquina.`;
+    case 'offline':
+      return 'Sem conexão com o serviço do Crowd Control.';
+  }
+}
+
+export function muteNotice(name: string, muted: boolean): string {
+  return muted ? `${name} está no mudo. O microfone está solto.` : `${name} voltou a ouvir.`;
+}
+
+export function wakeByVoiceNotice(name: string, on: boolean): string {
+  return on
+    ? `${name} atende pela chamada por voz.`
+    : `Chamada por voz desligada. ${name} só ouve pelo botão ou pelo atalho.`;
+}
+
+export function restoredPersonaNotice(name: string, backup: string | null): string {
+  return backup === null
+    ? `A personalidade de ${name} voltou ao padrão.`
+    : `A personalidade de ${name} voltou ao padrão. O seu texto ficou em ${backup}.`;
+}

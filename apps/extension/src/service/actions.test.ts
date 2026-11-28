@@ -29,6 +29,37 @@ afterEach(async () => {
 });
 
 describe('what the extension asks the service to change', () => {
+  it('talks to the assistant, mutes it, silences it, changes it and reads and restores its persona', async () => {
+    const fake = await startFakeService();
+    services.push(fake);
+    const persona = {
+      path: '/data/assistant/persona.md',
+      honesty: 90,
+      humor: 75,
+      loadedAt: '2026-11-28T12:00:00.000Z',
+      problem: null,
+    };
+    fake.answers['/api/assistant/persona'] = persona;
+    fake.answers['/api/assistant/persona/restore'] = { path: persona.path, backup: '/data/b.md' };
+    const actions = serviceActions({ port: fake.port, token: TOKEN }, fetch);
+    await actions.assistantTalk('tap');
+    await actions.assistantMute(true);
+    await actions.assistantStop();
+    await actions.setAssistant({ wakeByVoice: true });
+    expect(await actions.assistantPersona()).toEqual(persona);
+    expect(await actions.restoreAssistantPersona()).toEqual({
+      path: persona.path,
+      backup: '/data/b.md',
+    });
+    expect(fake.posted).toEqual([
+      { path: '/api/assistant/talk', body: { action: 'tap' } },
+      { path: '/api/assistant/mute', body: { muted: true } },
+      { path: '/api/assistant/stop', body: {} },
+      { path: '/api/settings', body: { assistant: { wakeByVoice: true } } },
+      { path: '/api/assistant/persona/restore', body: null },
+    ]);
+  });
+
   it('dismisses and restores by key, and switches the alerts, with the cookie and the origin', async () => {
     const fake = await startFakeService();
     services.push(fake);
