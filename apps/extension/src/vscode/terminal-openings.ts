@@ -5,6 +5,7 @@ import { messageOf } from '../service/service-client.ts';
 
 export interface TerminalOpenings {
   open: (terminalId: string) => Promise<void>;
+  show: (terminalId: string) => boolean;
   dispose: () => void;
 }
 
@@ -41,6 +42,11 @@ export function startTerminalOpenings(options: {
         terminal.show();
         options.log.info(`Abri o terminal ${opening.terminalId} em ${opening.directory}.`);
       }),
+    show: (terminalId) => {
+      const terminal = [...opened].find(([, id]) => id === terminalId)?.[0];
+      terminal?.show(false);
+      return terminal !== undefined;
+    },
     dispose: () => {
       closing.dispose();
     },

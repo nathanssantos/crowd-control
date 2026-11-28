@@ -6,7 +6,7 @@ import {
   STARTING_ASSISTANT_STATUS,
 } from '@crowd-control/protocol';
 
-export type FaceTarget = 'view' | 'floating';
+export type FaceButtonAction = { kind: 'focus_view' } | { kind: 'toggle_window'; visible: boolean };
 export type TalkRefusal = 'muted' | 'unavailable' | 'offline';
 
 export interface AssistantBar {
@@ -69,8 +69,10 @@ export function assistantBar(workspace: WorkspaceState | null): AssistantBar {
   };
 }
 
-export function faceTarget(viewVisible: boolean): FaceTarget {
-  return viewVisible ? 'view' : 'floating';
+export function faceButtonAction(window: AssistantStatus['window']): FaceButtonAction {
+  return window.available
+    ? { kind: 'toggle_window', visible: !window.visible }
+    : { kind: 'focus_view' };
 }
 
 export function talkRefusal(workspace: WorkspaceState | null): TalkRefusal | null {

@@ -1,6 +1,13 @@
 import {
   type AccountChangedBody,
+  ASSISTANT_COMMANDS_ROUTE,
+  ASSISTANT_DICTATE_ROUTE,
+  ASSISTANT_WINDOW_ROUTE,
   type AssistantSettingsPatch,
+  type CommandResultBody,
+  type HandOver,
+  handOverSchema,
+  OPEN_IN_CLAUDE_CODE_ROUTE,
   type PersonaView,
   personaViewSchema,
   type RestoredPersona,
@@ -18,7 +25,20 @@ import {
   setupResponseSchema,
 } from '@crowd-control/protocol';
 import type { ConnectionState } from './supervisor.ts';
-import { askService, type Fetcher, postToService, type ServiceAddress } from './service-client.ts';
+import {
+  askService,
+  type Fetcher,
+  postForStatus,
+  postToService,
+  type ServiceAddress,
+} from './service-client.ts';
+
+const CLAIMED = 204;
+const ROUTE_PREFIX_LENGTH = '/api'.length;
+
+function underApi(route: string): string {
+  return route.slice(ROUTE_PREFIX_LENGTH);
+}
 
 export interface ServiceActions {
   dismiss: (key: string) => Promise<void>;
@@ -40,6 +60,11 @@ export interface ServiceActions {
   assistantPersona: () => Promise<PersonaView>;
   restoreAssistantPersona: () => Promise<RestoredPersona>;
   setAssistant: (patch: AssistantSettingsPatch) => Promise<void>;
+  dictate: (sessionId: string, action: TalkAction) => Promise<void>;
+  showAssistantWindow: (visible: boolean) => Promise<void>;
+  openInClaudeCode: () => Promise<HandOver>;
+  claimCommand: (commandId: string, windowId: string) => Promise<boolean>;
+  finishCommand: (commandId: string, body: CommandResultBody) => Promise<void>;
 }
 
 function ofProject(projectId: string): string {
@@ -99,6 +124,28 @@ export function serviceActions(address: ServiceAddress, fetcher: Fetcher): Servi
         await askService(address, '/assistant/persona/restore', 'POST', fetcher),
       ),
     setAssistant: (patch) => postToService(address, '/settings', { assistant: patch }, fetcher),
+    dictate: (sessionId, action) =>
+      postToService(address, underApi(ASSISTANT_DICTATE_ROUTE), { sessionId, action }, fetcher),
+    showAssistantWindow: (visible) =>
+      postToService(address, underApi(ASSISTANT_WINDOW_ROUTE), { visible }, fetcher),
+    openInClaudeCode: async () =>
+      handOverSchema.parse(
+        await askService(address, underApi(OPEN_IN_CLAUDE_CODE_ROUTE), 'POST', fetcher),
+      ),
+    claimCommand: async (commandId, windowId) =>
+      (await postForStatus(
+        address,
+        `${underApi(ASSISTANT_COMMANDS_ROUTE)}/${encodeURIComponent(commandId)}/claim`,
+        { windowId },
+        fetcher,
+      )) === CLAIMED,
+    finishCommand: (commandId, body) =>
+      postToService(
+        address,
+        `${underApi(ASSISTANT_COMMANDS_ROUTE)}/${encodeURIComponent(commandId)}/result`,
+        body,
+        fetcher,
+      ),
   };
 }
 

@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import {
   assistantBar,
   assistantNameOf,
-  faceTarget,
+  faceButtonAction,
   muteNotice,
   restoredPersonaNotice,
   talkRefusal,
@@ -72,9 +72,22 @@ describe('the assistant in the editor', () => {
     });
   });
 
-  it('the face opens in the view when it is visible, and in a floating window when not', () => {
-    expect(faceTarget(true)).toBe('view');
-    expect(faceTarget(false)).toBe('floating');
+  it('the button shows or hides the native window when the helper has one, and focuses the view when not', () => {
+    expect(faceButtonAction({ available: false, visible: false })).toEqual({ kind: 'focus_view' });
+    expect(faceButtonAction({ available: true, visible: false })).toEqual({
+      kind: 'toggle_window',
+      visible: true,
+    });
+    expect(faceButtonAction({ available: true, visible: true })).toEqual({
+      kind: 'toggle_window',
+      visible: false,
+    });
+  });
+
+  it('handed over to Claude Code shows on the button', () => {
+    expect(assistantBar(workspaceWith({ state: 'handed_over', handedOverTo: 't' })).text).toBe(
+      '$(terminal) Case',
+    );
   });
 
   it('talking is refused when muted, unavailable or without the service, and the notice uses the name', () => {

@@ -3,7 +3,6 @@ import type { TerminalSession } from '@crowd-control/protocol';
 import { runsInTheEditor } from '../terminals/match.ts';
 import { TEXTS } from '../views/labels.ts';
 
-export const RECORDING_LIMIT_MS = 1000 * 60 * 20; // 20 min
 const TERMINAL_PLACE = 'terminal';
 
 export interface Recording<Handle> {
@@ -12,31 +11,6 @@ export interface Recording<Handle> {
   title: string;
   place: string;
   startedAt: string;
-}
-
-export type RecordingEvent<Handle> =
-  | { kind: 'stopped' }
-  | { kind: 'active_terminal'; terminal: Handle | undefined }
-  | { kind: 'terminal_closed'; terminal: Handle }
-  | { kind: 'tick'; now: Date };
-
-export function recordingAfter<Handle>(
-  recording: Recording<Handle> | null,
-  event: RecordingEvent<Handle>,
-): Recording<Handle> | null {
-  if (recording === null) return null;
-  switch (event.kind) {
-    case 'stopped':
-      return null;
-    case 'active_terminal':
-      return event.terminal === recording.terminal ? recording : null;
-    case 'terminal_closed':
-      return event.terminal === recording.terminal ? null : recording;
-    case 'tick':
-      return event.now.getTime() - Date.parse(recording.startedAt) >= RECORDING_LIMIT_MS
-        ? null
-        : recording;
-  }
 }
 
 type RecordingWorkspace = Pick<WorkspaceState, 'projects' | 'terminals'>;
