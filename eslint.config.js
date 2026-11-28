@@ -106,7 +106,7 @@ export default tseslint.config(
   },
   {
     files: [
-      'packages/{protocol,core,connector-kit,connector-skills-bridge,assistant-gate}/src/**/*.ts',
+      'packages/{protocol,core,connector-kit,connector-skills-bridge,assistant-runtime,assistant-gate}/src/**/*.ts',
     ],
     ...typeChecked,
     rules: {

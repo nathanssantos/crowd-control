@@ -6,7 +6,8 @@ export type Screen =
   | { kind: 'machine' }
   | { kind: 'accounts' }
   | { kind: 'settings' }
-  | { kind: 'observation' };
+  | { kind: 'observation' }
+  | { kind: 'assistant' };
 
 export type Theme = 'dark' | 'light';
 
@@ -36,6 +37,8 @@ export function screenPath(screen: Screen): string {
       return '/settings';
     case 'observation':
       return '/observation';
+    case 'assistant':
+      return '/assistant';
   }
 }
 
@@ -58,6 +61,8 @@ export function screenTitle(screen: Screen, projectName: string | null): string 
       return 'Ajustes';
     case 'observation':
       return 'Sessões do terminal';
+    case 'assistant':
+      return 'Assistente';
   }
 }
 

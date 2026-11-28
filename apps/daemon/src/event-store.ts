@@ -1,4 +1,5 @@
 import {
+  ASSISTANT_STREAM,
   type DomainEvent,
   type EventEnvelope,
   type EventType,
@@ -29,6 +30,7 @@ interface EventRow {
 const TERMINAL_AUDIT: ReadonlySet<EventType> = new Set(['terminal.opened', 'terminal.closed']);
 
 function streamOf(event: DomainEvent): string {
+  if (event.type.startsWith('assistant.')) return ASSISTANT_STREAM;
   return TERMINAL_AUDIT.has(event.type) ? TERMINALS_STREAM : WORKSPACE_STREAM;
 }
 

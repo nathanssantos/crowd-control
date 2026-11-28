@@ -2,6 +2,8 @@ export * from './accounts.ts';
 export * from './adapter.ts';
 export * from './assistant-gate.ts';
 export * from './api.ts';
+export * from './assistant.ts';
+export type { AssistantSettings } from './assistant.ts';
 export * from './events.ts';
 export * from './flow.ts';
 export * from './model.ts';

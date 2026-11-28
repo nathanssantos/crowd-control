@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { AccountProbe } from '@crowd-control/account-probe';
 import Database from 'better-sqlite3';
 import { createAccountFolders } from './account-folders.ts';
+import { createAssistantHost } from './assistant/assistant-host.ts';
 import { createSystemAlerter, silentAlerter } from './alerter.ts';
 import { configFromEnvironment, LOOPBACK_HOST } from './config.ts';
 import { createEventStore } from './event-store.ts';
@@ -79,6 +80,14 @@ store.subscribe((event) => {
 loopWatch.sync();
 const loopFoldersTimer = setInterval(loopWatch.sync, LOOP_FOLDERS_CHECK_MS);
 loopFoldersTimer.unref();
+const assistant = createAssistantHost({
+  mode: config.assistant,
+  dataDirectory: config.dataDirectory,
+  manager,
+  store,
+  newId: randomUUID,
+  now,
+});
 const server = await buildServer({
   config,
   access,
@@ -89,8 +98,10 @@ const server = await buildServer({
   setupServices,
   pendings,
   observation,
+  assistant,
 });
 observation.hooks.refreshDelivery();
+assistant.start();
 const stopWatchingTerminals = observation.terminals.start();
 const stopWatching = config.watchesSources ? pendings.start() : () => undefined;
 const usageTimer = setInterval(() => void manager.refreshAccounts(), ACCOUNT_REFRESH_MS);
@@ -104,7 +115,7 @@ announceService(config.dataDirectory, {
   startedAt: now().toISOString(),
 });
 process.stdout.write(
-  `Crowd Control is running (engine: ${config.engine}).\nOpen: http://${LOOPBACK_HOST}:${config.port}/auth?token=${token}\n`,
+  `Crowd Control is running (engine: ${config.engine}, assistant: ${config.assistant}).\nOpen: http://${LOOPBACK_HOST}:${config.port}/auth?token=${token}\n`,
 );
 
 let stopping = false;
@@ -113,6 +124,7 @@ async function stop(): Promise<void> {
   stopping = true;
   stopWatching();
   stopWatchingTerminals();
+  assistant.stop();
   loopWatch.stop();
   clearInterval(loopFoldersTimer);
   clearInterval(usageTimer);

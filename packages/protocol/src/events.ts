@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { accountSchema } from './accounts.ts';
+import { assistantEventPayloadSchemas } from './assistant.ts';
 import { finishedLoopSchema } from './flow.ts';
 import { projectSchema, workspaceSettingsSchema } from './model.ts';
 import { accountLeaveReasonSchema, terminalSessionSchema } from './observation.ts';
@@ -8,6 +9,7 @@ import { pendingSchema } from './work.ts';
 
 export const WORKSPACE_STREAM = 'workspace';
 export const TERMINALS_STREAM = 'terminals';
+export const ASSISTANT_STREAM = 'assistant';
 
 export const eventPayloadSchemas = {
   'project.registered': z.object({ project: projectSchema }),
@@ -61,6 +63,8 @@ export const eventPayloadSchemas = {
     toAccountId: z.string(),
     reason: accountLeaveReasonSchema,
   }),
+
+  ...assistantEventPayloadSchemas,
 } as const;
 
 export type EventType = keyof typeof eventPayloadSchemas;

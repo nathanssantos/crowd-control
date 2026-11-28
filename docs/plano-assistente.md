@@ -27,21 +27,32 @@ aba da extensão e numa janela flutuante.
 **O código é genérico (decidido).** O nome que escolhemos para começar é **TARS**, com a personalidade do TARS de
 Interstellar. Nada no código depende disso.
 
-| Ajuste | Padrão | O que muda junto |
+Os ajustes moram no serviço, não no VS Code **(decidido na T1)**. Ficam em `assistant`, dentro dos ajustes do serviço
+(`POST /api/settings`, `docs/api.md`), e cada mudança vira um evento `workspace.settings_changed` no registro. Assim
+toda mudança tem o antes e o depois, vale para todas as janelas e para a cara, e o próprio assistente pode mudar um
+ajuste pela mesma rota. A tela de ajustes tem a seção "Assistente".
+
+| Ajuste (`assistant.…`) | Padrão | O que muda junto |
 |---|---|---|
-| `crowdControl.assistant.name` | `TARS` | Como ele se apresenta, o título da aba, o botão da barra de status e o texto dos avisos |
-| `crowdControl.assistant.wakeByVoice` | Ligado, depois que a chamada passar na medição | Liga e desliga a chamada por voz. Desligada, o microfone fica solto e você fala com ele pelo botão ou pelo atalho (seção 11) |
-| `crowdControl.assistant.wakePhrases` | `ei {nome}` e `ô {nome}` | As formas de chamar. É uma lista: você põe, tira e troca frases (seção 4.1) |
-| `crowdControl.assistant.persona` | O caminho do arquivo da personalidade (`~/.crowd-control/assistant/persona.md`) | O jeito de falar e os ajustes numéricos da persona |
-| `crowdControl.assistant.model` | Opus | O modelo do cérebro |
-| `crowdControl.assistant.voice` | Uma voz do Kokoro em português do Brasil | A fala |
+| `name` | `TARS` | Como ele se apresenta, o título da aba, o botão da barra de status e o texto dos avisos |
+| `wakeByVoice` | Desligado na T1. Liga depois que a chamada passar na medição | Liga e desliga a chamada por voz. Desligada, o microfone fica solto e você fala com ele pelo botão ou pelo atalho (seção 11) |
+| `wakePhrases` | `ei {nome}` e `ô {nome}` | As formas de chamar. É uma lista: você põe, tira e troca frases (seção 4.1). A tela avisa, sem impedir, quando uma frase com o nome fica com uma palavra só ou menos de duas sílabas |
+| `stopPhrases` | `para`, `chega`, `quieto`, `silêncio` | O que faz ele calar enquanto fala (seção 10). A chamada também faz calar |
+| `personaPath` | Vazio: o arquivo padrão, `<pasta de dados>/assistant/persona.md` | O arquivo da personalidade. Caminho relativo fica dentro da pasta de dados; `~/` vale |
+| `model` | Sonnet | O modelo do cérebro |
+| `voice` | `pm_alex`, do Kokoro | A fala |
+| `speech` | `voice` | `silent` é o modo silencioso: ele responde só na tela |
+| `listeningHours` | Desligado; das 08:00 às 19:00, de segunda a sexta | Fora do horário, a chamada por voz não acorda. O botão continua valendo |
 
 - **Nomes no código:** `assistant` em tudo. O pacote é `packages/assistant-runtime`, as ferramentas são
   `assistant.*`, os eventos são `assistant.*`. Nenhum identificador, arquivo ou pasta se chama TARS.
 - **A personalidade é um prompt que você edita (decidido).** Ela mora num arquivo Markdown na pasta de dados:
   - o texto do arquivo é o prompt da personalidade, escrito em português, do jeito que você quiser;
   - os ajustes numéricos (por exemplo, honestidade 90% e humor 75%) ficam num cabeçalho no topo do mesmo arquivo;
-  - na primeira vez, a extensão cria o arquivo a partir da persona padrão, que vem com ela;
+  - o cabeçalho fica entre duas linhas `---`, uma linha por ajuste (`honestidade: 90`, `humor: 75`). No texto,
+    `{nome}`, `{honestidade}` e `{humor}` viram o valor da hora;
+  - na primeira vez, o serviço cria o arquivo a partir da persona padrão, que vem no pacote
+    (`packages/assistant-runtime/src/default-persona.md`), com o nome no lugar de `{nome}`;
   - o comando "Editar a personalidade" abre o arquivo no VS Code, e a mudança vale a partir da próxima fala, sem
     reiniciar nada;
   - "Restaurar a personalidade padrão" volta ao texto original, guardando uma cópia do seu;
@@ -60,8 +71,10 @@ Interstellar. Nada no código depende disso.
     agente) que peça para ele mudar um ajuste não vira pedido.
   - As regras da seção 9 não são ajustes: ficam no código, e ele não consegue mudá-las, nem com a sua autorização.
   - Cada mudança vira evento no registro, com o valor de antes, o de depois e a sua autorização.
-- **Uma trava:** um teste falha se o nome padrão aparecer no código fora do arquivo de ajustes padrão e da persona
-  padrão. Isso pega o nome escrito à mão numa tela ou num aviso.
+- **Uma trava:** um teste falha se o nome padrão aparecer no código fora do arquivo de ajustes padrão
+  (`packages/protocol/src/assistant-defaults.ts`) e da persona padrão. Ele lê `apps/*/src`, `packages/*/src`, o manifesto
+  da extensão, `e2e` e `e2e-vscode`, inclusive os nomes de arquivo
+  (`packages/assistant-runtime/src/default-name.test.ts`). Isso pega o nome escrito à mão numa tela ou num aviso.
 - Neste documento, "o assistente" é ele com qualquer nome. "TARS" só aparece quando o assunto é o padrão.
 
 ## 3. Decisões já tomadas

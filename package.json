@@ -23,6 +23,7 @@
     "typecheck:e2e": "tsc --noEmit -p tsconfig.json",
     "e2e:vscode": "pnpm --filter @crowd-control/web build && pnpm --filter crowd-control package && pnpm --filter crowd-control build && playwright test --config e2e-vscode/playwright.config.ts",
     "sim:session": "node e2e-vscode/sim-session.ts",
+    "sim:assistant": "node e2e-vscode/sim-assistant.ts",
     "helper:build": "bash native/helper/scripts/build-app.sh",
     "helper:test": "bash native/helper/scripts/test.sh",
     "helper:client:test": "pnpm helper:build && swift build --package-path native/helper --product crowd-control-helper && pnpm --filter @crowd-control/assistant-helper-client test:integration",

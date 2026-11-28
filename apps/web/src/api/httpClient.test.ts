@@ -1,4 +1,9 @@
 import { emptyWorkspace } from '@crowd-control/core';
+import {
+  DEFAULT_ASSISTANT_SETTINGS,
+  type LevelsFrame,
+  STARTING_ASSISTANT_STATUS,
+} from '@crowd-control/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { envelopes, FIXTURE_TIME, shopRegistered } from '../testing/fixtures.ts';
 import type { ApiClient, EventStreamHandlers } from './client.ts';
@@ -551,5 +556,55 @@ describe('http client of the local service', () => {
     createHttpClient({ onUnauthorized, token: 'the-token' }).openEvents(0, handlers).close();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(handlers.onClose).not.toHaveBeenCalled();
+  });
+
+  it('reads the assistant, and the talk, mute and stop calls carry what the face asked', async () => {
+    const status = { ...STARTING_ASSISTANT_STATUS, state: 'muted', muted: true, reason: null };
+    const snapshot = {
+      mode: 'scripted',
+      settings: DEFAULT_ASSISTANT_SETTINGS,
+      wakePhrases: ['ei Case'],
+      view: { status, captions: [], persona: null },
+    };
+    const client = createHttpClient({ onUnauthorized });
+    fetchMock.mockResolvedValueOnce(answer(snapshot));
+    expect(await client.assistant()).toEqual(snapshot);
+    expect(lastCall().path).toBe('/api/assistant');
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await client.assistantTalk('press');
+    expect(lastCall().path).toBe('/api/assistant/talk');
+    expect(sentBody()).toEqual({ action: 'press' });
+    fetchMock.mockResolvedValueOnce(answer({ status }));
+    expect(await client.assistantMute(true)).toEqual(status);
+    expect(sentBody()).toEqual({ muted: true });
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await client.assistantStop();
+    expect(lastCall().path).toBe('/api/assistant/stop');
+  });
+
+  it('the levels come over their own socket, and a frame out of the contract is dropped', () => {
+    const onLevels = vi.fn<(frame: LevelsFrame) => void>();
+    const onClose = vi.fn<() => void>();
+    const stream = createHttpClient({ onUnauthorized }).openAssistantLevels({ onLevels, onClose });
+    expect(onlySocket().url).toBe(`ws://${window.location.host}/api/assistant/levels`);
+    onlySocket().receive(JSON.stringify({ input: 0.4, output: 0.1, at: 5 }));
+    onlySocket().receive(JSON.stringify({ input: 7 }));
+    onlySocket().receive(new ArrayBuffer(2));
+    expect(onLevels.mock.calls).toEqual([[{ input: 0.4, output: 0.1, at: 5 }]]);
+    onlySocket().dispatchEvent(new Event('close'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    stream.close();
+    expect(onlySocket().closed).toBe(true);
+  });
+
+  it('inside the editor, the levels socket opens with a ticket', async () => {
+    fetchMock.mockResolvedValue(answer({ ticket: 'tk', expiresAt: FIXTURE_TIME }));
+    createHttpClient({ onUnauthorized, token: 'the-token' }).openAssistantLevels({
+      onLevels: () => undefined,
+      onClose: () => undefined,
+    });
+    await vi.waitFor(() => {
+      expect(onlySocket().url).toBe(`ws://${window.location.host}/api/assistant/levels?ticket=tk`);
+    });
   });
 });

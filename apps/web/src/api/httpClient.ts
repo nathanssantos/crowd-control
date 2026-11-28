@@ -6,6 +6,9 @@ import {
   adapterResponseSchema,
   adapterWrittenSchema,
   API_PREFIX,
+  ASSISTANT_LEVELS_SOCKET_PATH,
+  assistantSnapshotSchema,
+  assistantStatusSchema,
   connectionsResponseSchema,
   directoryListingSchema,
   errorResponseSchema,
@@ -13,6 +16,7 @@ import {
   EVENTS_SOCKET_PATH,
   EVENTS_TICKET_PARAMETER,
   eventsTicketSchema,
+  levelsFrameSchema,
   loopResponseSchema,
   loopsResponseSchema,
   machineCheckSchema,
@@ -28,12 +32,18 @@ import {
   workspaceSettingsSchema,
 } from '@crowd-control/protocol';
 import { z } from 'zod';
-import type { ApiClient, EventStream, EventStreamHandlers } from './client.ts';
+import type {
+  ApiClient,
+  EventStream,
+  EventStreamHandlers,
+  LevelsStreamHandlers,
+} from './client.ts';
 import { ApiError } from './errors.ts';
 
 const registeredProjectSchema = z.object({ project: projectSchema });
 const savedAccountSchema = z.object({ account: accountSchema });
 const settingsResponseSchema = z.object({ settings: workspaceSettingsSchema });
+const mutedSchema = z.object({ status: assistantStatusSchema });
 
 export interface HttpClientOptions {
   onUnauthorized: () => void;
@@ -170,30 +180,44 @@ export function createHttpClient({ onUnauthorized, token = null }: HttpClientOpt
       observationStatusSchema.parse(await answerTo('/observation/install', { fingerprint })),
     uninstallObservation: async (fingerprint) =>
       observationStatusSchema.parse(await answerTo('/observation/uninstall', { fingerprint })),
+    assistant: async () => assistantSnapshotSchema.parse(await getJson('/assistant')),
+    assistantTalk: async (action) => {
+      await post('/assistant/talk', { action });
+    },
+    assistantMute: async (muted) =>
+      mutedSchema.parse(await answerTo('/assistant/mute', { muted })).status,
+    assistantStop: async () => {
+      await post('/assistant/stop');
+    },
     openEvents: (after, handlers) =>
-      token === null
-        ? openEventSocket(after, handlers, null)
-        : openTicketedSocket(
-            after,
-            handlers,
-            async () => eventsTicketSchema.parse(await answerTo(EVENTS_TICKET_PATH)).ticket,
-          ),
+      withTicket((ticket) => openEventSocket(after, handlers, ticket), handlers.onClose),
+    openAssistantLevels: (handlers) =>
+      withTicket((ticket) => openLevelsSocket(handlers, ticket), handlers.onClose),
   };
+
+  function withTicket(open: (ticket: string | null) => EventStream, onFailure: () => void) {
+    if (token === null) return open(null);
+    return openTicketedSocket(
+      open,
+      onFailure,
+      async () => eventsTicketSchema.parse(await answerTo(EVENTS_TICKET_PATH)).ticket,
+    );
+  }
 }
 
 function openTicketedSocket(
-  after: number,
-  handlers: EventStreamHandlers,
+  open: (ticket: string) => EventStream,
+  onFailure: () => void,
   ticket: () => Promise<string>,
 ): EventStream {
   let closed = false;
   let stream: EventStream | null = null;
   ticket().then(
     (granted) => {
-      if (!closed) stream = openEventSocket(after, handlers, granted);
+      if (!closed) stream = open(granted);
     },
     () => {
-      if (!closed) handlers.onClose();
+      if (!closed) onFailure();
     },
   );
   return {
@@ -225,17 +249,39 @@ function openEventSocket(
   handlers: EventStreamHandlers,
   ticket: string | null,
 ): EventStream {
-  const scheme = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const ticketed =
-    ticket === null ? '' : `&${EVENTS_TICKET_PARAMETER}=${encodeURIComponent(ticket)}`;
   const socket = new WebSocket(
-    `${scheme}//${window.location.host}${EVENTS_SOCKET_PATH}?after=${String(after)}${ticketed}`,
+    socketUrl(EVENTS_SOCKET_PATH, [`after=${String(after)}`, ...ticketParameter(ticket)]),
   );
   socket.addEventListener('open', handlers.onOpen);
   socket.addEventListener('close', handlers.onClose);
   socket.addEventListener('message', (message: MessageEvent<unknown>) => {
     if (typeof message.data !== 'string') return;
     for (const event of knownEnvelope(parseJson(message.data))) handlers.onEvent(event);
+  });
+  return {
+    close: () => {
+      socket.close();
+    },
+  };
+}
+
+function ticketParameter(ticket: string | null): string[] {
+  return ticket === null ? [] : [`${EVENTS_TICKET_PARAMETER}=${encodeURIComponent(ticket)}`];
+}
+
+function socketUrl(path: string, query: string[]): string {
+  const scheme = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const search = query.length === 0 ? '' : `?${query.join('&')}`;
+  return `${scheme}//${window.location.host}${path}${search}`;
+}
+
+function openLevelsSocket(handlers: LevelsStreamHandlers, ticket: string | null): EventStream {
+  const socket = new WebSocket(socketUrl(ASSISTANT_LEVELS_SOCKET_PATH, ticketParameter(ticket)));
+  socket.addEventListener('close', handlers.onClose);
+  socket.addEventListener('message', (message: MessageEvent<unknown>) => {
+    if (typeof message.data !== 'string') return;
+    const frame = levelsFrameSchema.safeParse(parseJson(message.data));
+    if (frame.success) handlers.onLevels(frame.data);
   });
   return {
     close: () => {

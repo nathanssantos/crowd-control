@@ -1,5 +1,11 @@
 import {
   type AccountChangedBody,
+  type AssistantSettingsPatch,
+  type PersonaView,
+  personaViewSchema,
+  type RestoredPersona,
+  restoredPersonaSchema,
+  type TalkAction,
   type AccountSwitching,
   type CloseTerminalBody,
   loopResponseSchema,
@@ -28,6 +34,12 @@ export interface ServiceActions {
   checkSetup: (projectId: string) => Promise<SetupResponse>;
   terminalOpening: (terminalId: string) => Promise<OpenedTerminal>;
   terminalClosed: (terminalId: string, body: CloseTerminalBody) => Promise<void>;
+  assistantTalk: (action: TalkAction) => Promise<void>;
+  assistantMute: (muted: boolean) => Promise<void>;
+  assistantStop: () => Promise<void>;
+  assistantPersona: () => Promise<PersonaView>;
+  restoreAssistantPersona: () => Promise<RestoredPersona>;
+  setAssistant: (patch: AssistantSettingsPatch) => Promise<void>;
 }
 
 function ofProject(projectId: string): string {
@@ -77,6 +89,16 @@ export function serviceActions(address: ServiceAddress, fetcher: Fetcher): Servi
       ),
     terminalClosed: (terminalId, body) =>
       postToService(address, `/terminals/${encodeURIComponent(terminalId)}/closed`, body, fetcher),
+    assistantTalk: (action) => postToService(address, '/assistant/talk', { action }, fetcher),
+    assistantMute: (muted) => postToService(address, '/assistant/mute', { muted }, fetcher),
+    assistantStop: () => postToService(address, '/assistant/stop', {}, fetcher),
+    assistantPersona: async () =>
+      personaViewSchema.parse(await askService(address, '/assistant/persona', 'GET', fetcher)),
+    restoreAssistantPersona: async () =>
+      restoredPersonaSchema.parse(
+        await askService(address, '/assistant/persona/restore', 'POST', fetcher),
+      ),
+    setAssistant: (patch) => postToService(address, '/settings', { assistant: patch }, fetcher),
   };
 }
 

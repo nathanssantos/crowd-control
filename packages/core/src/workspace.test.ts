@@ -1,6 +1,7 @@
 import type { Account, DomainEvent, Pending, Project } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import { envelopes, FIXTURE_TIME } from './fixtures.ts';
+import { emptyAssistantView } from './assistant.ts';
 import {
   accountsInOrder,
   applyToWorkspace,
@@ -62,7 +63,7 @@ const thread: Pending = {
 };
 
 describe('a new workspace', () => {
-  it('alerts the person, has the account of the machine and nothing else', () => {
+  it('alerts the person, has the account of the machine and an assistant not started yet', () => {
     expect(emptyWorkspace()).toEqual({
       lastEventId: 0,
       settings: { alertsEnabled: true },
@@ -82,6 +83,7 @@ describe('a new workspace', () => {
       dismissed: {},
       limits: {},
       terminals: {},
+      assistant: emptyAssistantView(),
     });
   });
 

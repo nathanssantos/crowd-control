@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { SESSION_COOKIE } from '@crowd-control/protocol';
 import type { FastifyInstance } from 'fastify';
 import { type DaemonConfig, DEFAULT_PORT } from './config.ts';
+import type { AssistantHost } from './assistant/assistant-host.ts';
 import { buildServer } from './http.ts';
 import { createLoopReader, loopReaderOptions } from './loops.ts';
 import { createObservationServices } from './observation/observation-services.ts';
@@ -30,6 +31,7 @@ export interface TestServerOptions {
   config?: Partial<DaemonConfig>;
   setup?: Partial<SetupServicesOptions> | false;
   now?: () => Date;
+  assistant?: (manager: WorkspaceManager, config: DaemonConfig) => AssistantHost;
 }
 
 function testConfig(bench: TestBench, extra: Partial<DaemonConfig> = {}): DaemonConfig {
@@ -39,6 +41,7 @@ function testConfig(bench: TestBench, extra: Partial<DaemonConfig> = {}): Daemon
     webDistDirectory: join(bench.projectPath, 'no-web-build'),
     developmentOrigins: [],
     engine: 'scripted',
+    assistant: 'scripted',
     systemAlerts: false,
     watchesSources: false,
     browseRoot: bench.projectPath,
@@ -70,6 +73,7 @@ export async function startTestServer(
     setup,
     pendings: createPendingWatcher({ manager, work, loops, now }),
     observation: createObservationServices({ config, manager, now }),
+    ...(options.assistant ? { assistant: options.assistant(manager, config) } : {}),
     ...(options.setup === false
       ? {}
       : {

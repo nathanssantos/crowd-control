@@ -42,6 +42,11 @@ export function fakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
     installObservation: unexpected('installObservation'),
     uninstallObservation: unexpected('uninstallObservation'),
     openEvents: () => ({ close: () => undefined }),
+    assistant: unexpected('assistant'),
+    assistantTalk: unexpected('assistantTalk'),
+    assistantMute: unexpected('assistantMute'),
+    assistantStop: unexpected('assistantStop'),
+    openAssistantLevels: () => ({ close: () => undefined }),
     ...overrides,
   };
 }

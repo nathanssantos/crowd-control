@@ -5,8 +5,10 @@ import { useDocumentTitle } from '../../lib/useDocumentTitle.ts';
 import { projectsInOrder } from '../../lib/workspaceViews.ts';
 import { messages } from '../../messages.ts';
 import { usePanelStore } from '../../panelContext.ts';
+import { assistantSettingsOf } from '@crowd-control/protocol';
 import {
   ACCOUNTS_PATH,
+  ASSISTANT_PATH,
   MACHINE_PATH,
   OBSERVATION_PATH,
   SETTINGS_PATH,
@@ -58,6 +60,7 @@ export function ScreenList(): ReactNode {
             { to: ACCOUNTS_PATH, label: messages.accounts.title },
             { to: SETTINGS_PATH, label: messages.settings.title },
             { to: OBSERVATION_PATH, label: messages.observation.title },
+            { to: ASSISTANT_PATH, label: assistantSettingsOf(workspace.settings).name },
           ]}
         />
         {projects.length === 0 ? (

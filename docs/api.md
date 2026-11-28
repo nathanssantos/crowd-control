@@ -21,6 +21,8 @@ contas e os ajustes, observa as sessões do terminal, lê os loops e as fontes e
 | `GET /api/observation` | `ObservationStatus`: se os hooks do terminal estão gravados, o arquivo, o texto exato que entra (`adds`), quantos hooks da pessoa ficam, onde fica o segredo e a cópia, a versão do Claude Code e o último aviso. Nunca o resto do arquivo |
 | `GET /api/terminals` | `{ openings }`: a auditoria dos terminais, da abertura mais nova para a mais antiga |
 | `GET /api/terminals/:terminalId` | `OpenedTerminal`: o id, o comando e a pasta de uma abertura. Vale uma vez, nos 30 segundos depois de `POST /api/terminals`. Depois, 404 |
+| `GET /api/assistant` | `AssistantSnapshot`: o modo (`scripted` ou `native`), os ajustes do assistente, as frases de chamada já com o nome e a vista (`status`, as últimas 30 legendas e a persona lida) |
+| `GET /api/assistant/persona` | `PersonaView`: o caminho do arquivo da personalidade, os números do último cabeçalho válido e o problema do arquivo atual (`line`, `problem`, `setting`), ou `null`. Cria o arquivo da persona padrão quando ele não existe |
 
 ## Comandos
 
@@ -59,6 +61,11 @@ contas e os ajustes, observa as sessões do terminal, lê os loops e as fontes e
 | `POST /api/terminal-sessions/:terminalId/account-changed` | `AccountChangedBody`: `{ fromAccountId, toAccountId, reason }` | 204. A extensão diz que reabriu a sessão em outra conta. Grava `terminal.account_changed`, que aparece na sessão e nunca toca aviso. 404 para conta de destino que não existe |
 | `POST /api/events/ticket` | — | `EventsTicket`: `{ ticket, expiresAt }`. Um bilhete para abrir o canal de eventos uma vez, em até 30 segundos |
 | `POST /api/terminals/:terminalId/closed` | `CloseTerminalBody`: `{ end: 'exited', exitCode }` ou `{ end: 'panel_closed' }` | 204. Grava `terminal.closed`. 404 para terminal que não foi aberto, 400 para o que já terminou |
+| `POST /api/assistant/talk` | `TalkBody`: `{ action }`, `press`, `release` ou `tap` | 204. 409 com `error: 'muted'` no mudo e `error: 'unavailable'` sem a voz ou o cérebro. Um `release` menos de 350 ms depois do `press` vira toque |
+| `POST /api/assistant/mute` | `MuteBody`: `{ muted }` | `{ status }`. O mudo solta o microfone, cala a voz e bloqueia o botão de falar |
+| `POST /api/assistant/stop` | — | 204. Cala a voz. O resto da resposta vai para a legenda |
+| `POST /api/assistant/persona/restore` | — | `RestoredPersona`: `{ path, backup }`. Grava a persona padrão e guarda o texto anterior em `persona-<hora>.md`, ao lado. `backup` é `null` quando não havia arquivo |
+| `POST /api/assistant/simulate` | `SimulateBody`: `wake`, `say` (`text`, `durationMs`), `noise`, `microphone_taken` (`by`), `microphone_released` ou `key` (`pressed`) | `{ heard }`. Só existe no modo simulado. Faz o microfone de mentira ouvir. Com o microfone fechado, `heard` é `false` e nada acontece |
 
 ## O terminal
 
@@ -70,6 +77,21 @@ da conta (`CLAUDE_CONFIG_DIR='<pasta>' claude`); a conta desta máquina entra co
 Uma abertura que ninguém busca em 30 segundos termina como `never_fetched`. Ao parar, o serviço encerra do mesmo jeito
 as que ainda esperavam. Uma abertura já buscada segue sem fim até a extensão avisar, mesmo depois de o serviço
 reiniciar.
+
+## O assistente
+
+O serviço hospeda a conversa do assistente (`packages/assistant-runtime`). A voz e o cérebro entram por duas portas:
+`VoicePipeline` e `Brain`. No modo simulado, as duas são de roteiro e se dirigem por `POST /api/assistant/simulate` ou
+por `pnpm sim:assistant`. No modo `native`, sem a voz de verdade instalada, o assistente fica `unavailable`, com o
+motivo.
+
+- **Os ajustes** ficam em `settings.assistant` e mudam por `POST /api/settings` com `{ assistant: { … } }`, só com os
+  campos que mudam. A lista está na seção 2 do `docs/plano-assistente.md`.
+- **A persona** é o arquivo `<pasta de dados>/assistant/persona.md`, ou o de `personaPath`. O serviço lê de novo a cada
+  fala e quando o arquivo muda. Um cabeçalho inválido mantém o último válido e grava o problema no evento.
+- **O nível do som** sai por `GET /api/assistant/levels`, um WebSocket separado do canal de eventos. Cada mensagem é um
+  `LevelsFrame` (`{ input, output, at }`, de 0 a 1), no máximo uma a cada 33 ms. Nada dele vai para o registro. Uma tela
+  embutida abre com `?ticket=`, o mesmo bilhete de `POST /api/events/ticket`.
 
 ## Avisos dos hooks do terminal
 
@@ -109,6 +131,9 @@ abre com `&ticket=<bilhete>`, de `POST /api/events/ticket`. O bilhete vale uma v
 | `setup.saved` | O setup gravou uma chave, a identidade ou uma nota: o nome e o arquivo, nunca o valor |
 | `terminal.session_seen`, `terminal.session_closed` | Uma sessão do terminal, inteira, e a saída dela |
 | `terminal.account_changed` | A extensão reabriu uma sessão em outra conta: de qual, para qual e por quê |
+| `assistant.status_changed` | O estado do assistente, inteiro: `state` (`idle`, `listening`, `thinking`, `speaking`, `waiting`, `muted`, `unavailable`), o motivo, o mudo, se o microfone está aberto, quem mais o usa, se está fora do horário, se a voz está abaixada e o modo do botão de falar |
+| `assistant.caption` | Uma linha da legenda, nova ou atualizada pelo id: quem falou, o texto, quantos caracteres saíram em voz, se a voz foi cortada e como terminou (`open`, `done`, `failed`, `canceled`) |
+| `assistant.persona_loaded` | A persona lida: o caminho, os números válidos e o problema do arquivo atual |
 
 Um banco gravado por uma versão anterior abre do mesmo jeito. O evento de um tipo que esta versão não conhece é pulado
 ao ler, e o campo que deixou de existir é ignorado.
@@ -117,7 +142,7 @@ O painel e o serviço aplicam cada evento com `applyToWorkspace`, de `packages/c
 
 ## O que vem em `GET /api/workspace`
 
-- **`settings`:** `alertsEnabled` (os avisos tocam ou não), `sourceWatchMinutes` (de quanto em quanto tempo as fontes
+- **`settings`:** `assistant` (os ajustes do assistente), `alertsEnabled` (os avisos tocam ou não), `sourceWatchMinutes` (de quanto em quanto tempo as fontes
   são lidas; 10 por padrão, 0 desliga), `accountSwitching` (`automatic` e `sessionThreshold`, a marca da sessão de 5
   horas), `skillsPython` (o Python das skills) e `projectsFolder` (onde o navegador de pastas começa). Os dois últimos
   só mudam pelas rotas da máquina.
@@ -133,6 +158,8 @@ O painel e o serviço aplicam cada evento com `applyToWorkspace`, de `packages/c
   Um loop que terminou há menos de 10 minutos é gravado em `loop.finished` e fica na lista enquanto continuar
   concluído.
 - **`dismissed`:** os itens que a pessoa deu como resolvidos, com a assinatura. Se o item mudar, ele volta sozinho.
+- **`assistant`:** a vista do assistente, montada pelos eventos `assistant.*`: o estado, as últimas 30 legendas e a
+  persona. Um banco de antes do assistente lê com a vista inicial.
 - **`terminals`:** as sessões do terminal, por id. O id é o da sessão do Claude Code, o que `claude --resume` recebe.
   Cada uma traz o estado (`working`, `waiting`, `idle`, `failed`, `unknown`), o título, o projeto (`projectId`, `null`
   para pasta de fora dos projetos), a pasta em que o `claude` roda (`directory`), os subagentes, a espera (`waiting`,
@@ -174,6 +201,7 @@ leitura de 5 em 5 minutos continua.
 | `CROWD_CONTROL_DEV_ORIGINS` | Origens extras aceitas, para as telas em modo de desenvolvimento | nenhuma |
 | `CROWD_CONTROL_PYTHON` | O Python que roda os scripts das skills e a ponte do loop (ADR-0017) | `python3` |
 | `CROWD_CONTROL_SOURCE_WATCH` | `off` desliga o vigia das fontes | ligado |
+| `CROWD_CONTROL_ASSISTANT` | `scripted` para a voz e o cérebro de roteiro, `native` para os de verdade. Sem eles instalados, o assistente fica indisponível | Segue `CROWD_CONTROL_ENGINE`: `scripted` com o motor simulado, `native` no resto |
 | `CROWD_CONTROL_PERSONAL_SKILLS` | A pasta das skills pessoais | `~/.claude/skills` |
 | `CLAUDE_CONFIG_DIR` | A pasta do Claude Code: o `settings.json` dos hooks e as conversas | `~/.claude` |
 

@@ -1,7 +1,12 @@
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DATA_FOLDER, DEFAULT_PORT } from '@crowd-control/protocol';
+import {
+  ASSISTANT_MODES,
+  type AssistantMode,
+  DATA_FOLDER,
+  DEFAULT_PORT,
+} from '@crowd-control/protocol';
 
 export { DEFAULT_PORT, LOOPBACK_HOST } from '@crowd-control/protocol';
 
@@ -11,6 +16,7 @@ export type Engine = (typeof ENGINES)[number];
 export interface DaemonConfig {
   port: number;
   engine: Engine;
+  assistant: AssistantMode;
   systemAlerts: boolean;
   watchesSources: boolean;
   browseRoot: string;
@@ -33,9 +39,17 @@ export function configFromEnvironment(environment: NodeJS.ProcessEnv): DaemonCon
   if (!isEngine(engine)) {
     throw new Error(`CROWD_CONTROL_ENGINE is not one of ${ENGINES.join(', ')}: ${engine}`);
   }
+  const assistant =
+    environment.CROWD_CONTROL_ASSISTANT ?? (engine === 'scripted' ? 'scripted' : 'native');
+  if (!isAssistantMode(assistant)) {
+    throw new Error(
+      `CROWD_CONTROL_ASSISTANT is not one of ${ASSISTANT_MODES.join(', ')}: ${assistant}`,
+    );
+  }
   return {
     port,
     engine,
+    assistant,
     systemAlerts: environment.CROWD_CONTROL_SYSTEM_ALERTS !== 'off',
     watchesSources: environment.CROWD_CONTROL_SOURCE_WATCH !== 'off',
     browseRoot: resolve(environment.CROWD_CONTROL_BROWSE_ROOT ?? homedir()),
@@ -58,4 +72,8 @@ export function configFromEnvironment(environment: NodeJS.ProcessEnv): DaemonCon
 
 function isEngine(value: string): value is Engine {
   return (ENGINES as readonly string[]).includes(value);
+}
+
+function isAssistantMode(value: string): value is AssistantMode {
+  return (ASSISTANT_MODES as readonly string[]).includes(value);
 }

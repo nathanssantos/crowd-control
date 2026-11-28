@@ -1,7 +1,15 @@
 import { mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import type { UsageWindow } from '@crowd-control/account-probe';
-import type { FinishedLoop, Pending, TerminalSession } from '@crowd-control/protocol';
+import {
+  ASSISTANT_STREAM,
+  DEFAULT_ASSISTANT_SETTINGS,
+  type FinishedLoop,
+  type Pending,
+  type PersonaView,
+  STARTING_ASSISTANT_STATUS,
+  type TerminalSession,
+} from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import { NotFound, Refused } from './errors.ts';
 import { createTestBench, MACHINE_LOGIN, type TestBench } from './testing.ts';
@@ -101,6 +109,7 @@ describe('a database written by the panel that drove sessions', () => {
       'dismissed',
       'limits',
       'terminals',
+      'assistant',
     ]);
     expect(state.projects.p1?.path).toBe(projectPath);
     expect(state.settings).toEqual({ alertsEnabled: false });
@@ -388,5 +397,80 @@ describe('a loop ledger that changed', () => {
     manager.recordLoopChanged(id, 'epic-9');
     manager.recordLoopChanged('gone', 'epic-9');
     expect(manager.snapshot().lastEventId).toBe(before + 1);
+  });
+});
+
+describe('the assistant in the workspace', () => {
+  const persona: PersonaView = {
+    path: '/data/assistant/persona.md',
+    honesty: 90,
+    humor: 75,
+    loadedAt: SEEN_AT,
+    problem: null,
+  };
+
+  it('a change of one setting of the assistant keeps the others, and an older value is the before', () => {
+    const bench = createTestBench();
+    const manager = bench.newManager();
+    manager.updateSettings({ assistant: { name: 'Case' } });
+    manager.updateSettings({ assistant: { wakeByVoice: true } });
+    expect(manager.snapshot().settings.assistant).toEqual({
+      ...DEFAULT_ASSISTANT_SETTINGS,
+      name: 'Case',
+      wakeByVoice: true,
+    });
+    const changes = bench.store
+      .readAfter(0)
+      .flatMap((event) =>
+        event.type === 'workspace.settings_changed' ? [event.payload.settings.assistant] : [],
+      );
+    expect(changes.map((assistant) => [assistant?.name, assistant?.wakeByVoice])).toEqual([
+      ['Case', false],
+      ['Case', true],
+    ]);
+  });
+
+  it('a change of other settings leaves the assistant as it was', () => {
+    const bench = createTestBench();
+    const manager = bench.newManager();
+    manager.updateSettings({ alertsEnabled: false });
+    expect(manager.snapshot().settings.assistant).toBeUndefined();
+  });
+
+  it('the same status twice is recorded once, on the stream of the assistant', () => {
+    const bench = createTestBench();
+    const manager = bench.newManager();
+    const status = { ...STARTING_ASSISTANT_STATUS, state: 'idle' as const, reason: null };
+    manager.recordAssistantStatus(status);
+    manager.recordAssistantStatus(status);
+    expect(bench.store.readStream(ASSISTANT_STREAM, 0)).toHaveLength(1);
+  });
+
+  it('a persona read again with the same content is not recorded again', () => {
+    const bench = createTestBench();
+    const manager = bench.newManager();
+    manager.recordPersona(persona);
+    manager.recordPersona({ ...persona, loadedAt: '2026-11-25T13:00:00.000Z' });
+    manager.recordPersona({ ...persona, humor: 60 });
+    expect(bench.store.readStream(ASSISTANT_STREAM, 0)).toHaveLength(2);
+  });
+
+  it('the captions of a conversation survive a restart of the service', () => {
+    const bench = createTestBench();
+    bench.newManager().recordAssistantCaption({
+      id: 'u1',
+      role: 'person',
+      text: 'oi',
+      at: SEEN_AT,
+      voiced: 0,
+      cut: false,
+      outcome: 'done',
+    });
+    expect(
+      bench
+        .newManager()
+        .snapshot()
+        .assistant?.captions.map((caption) => caption.text),
+    ).toEqual(['oi']);
   });
 });

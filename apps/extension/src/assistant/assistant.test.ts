@@ -1,0 +1,105 @@
+import { emptyWorkspace, type WorkspaceState } from '@crowd-control/core';
+import {
+  type AssistantStatus,
+  DEFAULT_ASSISTANT_SETTINGS,
+  STARTING_ASSISTANT_STATUS,
+} from '@crowd-control/protocol';
+import { describe, expect, it } from 'vitest';
+import {
+  assistantBar,
+  assistantNameOf,
+  faceTarget,
+  muteNotice,
+  restoredPersonaNotice,
+  talkRefusal,
+  talkRefusedNotice,
+  wakeByVoiceNotice,
+} from './assistant.ts';
+
+const NAME = 'Case';
+
+function workspaceWith(status: Partial<AssistantStatus>, name = NAME): WorkspaceState {
+  const base = emptyWorkspace();
+  return {
+    ...base,
+    settings: { ...base.settings, assistant: { ...DEFAULT_ASSISTANT_SETTINGS, name } },
+    assistant: {
+      status: { ...STARTING_ASSISTANT_STATUS, state: 'idle', reason: null, ...status },
+      captions: [],
+      persona: null,
+    },
+  };
+}
+
+describe('the assistant in the editor', () => {
+  it('goes by the name in the settings of the service, and by the default before it connects', () => {
+    expect(assistantNameOf(workspaceWith({}))).toBe(NAME);
+    expect(assistantNameOf(null)).toBe(DEFAULT_ASSISTANT_SETTINGS.name);
+  });
+
+  it('the status bar button carries the name and the state', () => {
+    expect(assistantBar(workspaceWith({}))).toEqual({
+      text: '$(mic) Case',
+      tooltip: 'Case: pronto. Clique para abrir a cara.',
+      accessibleLabel: 'Case, pronto. Abrir a cara.',
+      alarming: false,
+    });
+  });
+
+  it('muted shows on the button, and stands out', () => {
+    expect(assistantBar(workspaceWith({ state: 'muted', muted: true }))).toMatchObject({
+      text: '$(mute) Case · no mudo',
+      alarming: true,
+    });
+  });
+
+  it('waiting for the person stands out too', () => {
+    expect(assistantBar(workspaceWith({ state: 'waiting' }))).toMatchObject({
+      text: '$(bell-dot) Case · espera você',
+      alarming: true,
+    });
+  });
+
+  it('a renamed assistant changes the button', () => {
+    expect(assistantBar(workspaceWith({ state: 'speaking' }, 'Plex')).text).toBe('$(unmute) Plex');
+  });
+
+  it('without the service the button says so', () => {
+    expect(assistantBar(null)).toMatchObject({
+      tooltip: `${DEFAULT_ASSISTANT_SETTINGS.name}: sem conexão com o serviço.`,
+      alarming: false,
+    });
+  });
+
+  it('the face opens in the view when it is visible, and in a floating window when not', () => {
+    expect(faceTarget(true)).toBe('view');
+    expect(faceTarget(false)).toBe('floating');
+  });
+
+  it('talking is refused when muted, unavailable or without the service, and the notice uses the name', () => {
+    expect(talkRefusal(workspaceWith({}))).toBeNull();
+    expect(talkRefusal(workspaceWith({ muted: true, state: 'muted' }))).toBe('muted');
+    expect(talkRefusal(workspaceWith({ state: 'unavailable', reason: 'no_brain' }))).toBe(
+      'unavailable',
+    );
+    expect(talkRefusal(null)).toBe('offline');
+    expect(talkRefusedNotice(NAME, 'muted')).toBe('Case está no mudo. Tire do mudo para falar.');
+    expect(talkRefusedNotice(NAME, 'unavailable')).toBe(
+      'Case ainda não está disponível nesta máquina.',
+    );
+    expect(talkRefusedNotice(NAME, 'offline')).toBe('Sem conexão com o serviço do Crowd Control.');
+  });
+
+  it('the notices carry the configured name', () => {
+    expect(muteNotice(NAME, true)).toBe('Case está no mudo. O microfone está solto.');
+    expect(muteNotice(NAME, false)).toBe('Case voltou a ouvir.');
+    expect(wakeByVoiceNotice(NAME, true)).toBe('Case atende pela chamada por voz.');
+    expect(wakeByVoiceNotice(NAME, false)).toBe(
+      'Chamada por voz desligada. Case só ouve pelo botão ou pelo atalho.',
+    );
+    expect(restoredPersonaNotice(NAME, null)).toBe('A personalidade de Case voltou ao padrão.');
+    expect(restoredPersonaNotice(NAME, '/b.md')).toBe(
+      'A personalidade de Case voltou ao padrão. O seu texto ficou em /b.md.',
+    );
+  });
+});

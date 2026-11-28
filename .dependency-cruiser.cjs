@@ -34,6 +34,14 @@ module.exports = {
       to: { pathNot: ['^packages/core/src', '^packages/protocol/src'] },
     },
     {
+      name: 'assistant-runtime-depends-only-on-the-contract',
+      comment:
+        'The conversation of the assistant is pure: the voice and the brain arrive through its ports.',
+      severity: 'error',
+      from: { path: '^packages/assistant-runtime/src', pathNot: TESTS },
+      to: { pathNot: ['^packages/assistant-runtime/src', '^packages/protocol/src'] },
+    },
+    {
       name: 'assistant-gate-stays-pure',
       comment:
         'The authorization rules depend on the contract and zod only: no I/O, no Agent SDK (ADR-0034).',

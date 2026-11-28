@@ -35,6 +35,8 @@ O portão roda uma vez, no estado final, antes de abrir uma revisão. Durante o 
   supressão de lint com justificativa, `@ts-expect-error` com motivo, `MOCK:`, `TODO(TICKET-1)` e o resultado numérico
   de uma conta (`60 * 15 // 15 min`).
 - **Nenhum teste pulado ou focado.**
+- **O nome padrão do assistente só nos padrões.** Um teste de `packages/assistant-runtime` falha se o nome aparecer
+  no código, num nome de arquivo, no manifesto da extensão ou nas provas, fora dos ajustes padrão e da persona padrão.
 - **Hooks do React** e exportação compatível com a recarga rápida.
 - **Expressões regulares** sem grupo morto e sem retrocesso explosivo.
 - **Imports proibidos:** o Agent SDK fora de `packages/account-probe` e `packages/assistant-brain`, e as bibliotecas
@@ -48,6 +50,7 @@ O portão roda uma vez, no estado final, antes de abrir uma revisão. Durante o 
 |---|---|
 | Só `account-probe` e `assistant-brain` importam o Agent SDK | ADR-0029 e ADR-0033 |
 | `assistant-gate` depende só de `protocol` e do Zod | As regras de autorização são puras (ADR-0034) |
+| `assistant-runtime` depende só de `protocol` | A conversa é pura: a voz e o cérebro entram pelas portas |
 | `protocol` depende só do Zod | O contrato não carrega o ambiente de nenhum dos lados |
 | `core` depende só de `protocol` | O domínio é puro, e roda igual nas telas, na extensão e no serviço |
 | Pacote nunca importa aplicativo | Aplicativo monta pacote, não o contrário |
