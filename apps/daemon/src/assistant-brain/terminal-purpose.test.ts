@@ -2,7 +2,9 @@ import { emptyWorkspace } from '@crowd-control/core';
 import { describe, expect, it } from 'vitest';
 import { terminalCommands } from '../terminal-commands.ts';
 
-function commandsWith(assistantConversation?: () => Promise<{ command: string; directory: string }>) {
+function commandsWith(
+  assistantConversation?: () => Promise<{ command: string; directory: string }>,
+) {
   return terminalCommands({
     workspace: emptyWorkspace,
     projectPath: () => '/repos/shop',
