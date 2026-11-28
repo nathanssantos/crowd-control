@@ -74,6 +74,12 @@ function recordingStatus(): Locator {
     .getByRole('button', { name: /^Gravando para a sessão Sessão sem título, em mesa\./ });
 }
 
+async function heardTheWord(): Promise<void> {
+  await expect
+    .poll(() => liveTranscript(), { timeout: TRANSCRIPTION_MS })
+    .toMatch(new RegExp(`\\b${SPOKEN_WORD}\\b`, 'iu'));
+}
+
 async function liveTranscript(): Promise<string> {
   const texts = await window().locator('.xterm-decoration-container').allInnerTexts();
   return texts.join(' | ');
@@ -151,9 +157,7 @@ test('the microphone on the session focuses its terminal, and the spoken words l
   await expect(window().getByRole('textbox', { name: /^Terminal 1, / })).toBeFocused();
   await expect(dictationMark()).toBeVisible();
   await expect(recordingStatus()).toBeVisible();
-  await expect
-    .poll(() => liveTranscript(), { timeout: TRANSCRIPTION_MS })
-    .toMatch(new RegExp(`\\b${SPOKEN_WORD}\\b`, 'iu'));
+  await heardTheWord();
   await saveShot(window(), 'dictation-recording');
   await sessionAction('Parar de gravar');
   await expect(dictationMark()).toHaveCount(0);
@@ -169,12 +173,14 @@ test('the keys toggle the dictation in the focused terminal, and the status bar 
   await window().keyboard.press('Alt+Meta+V');
   await expect(dictationMark()).toBeVisible();
   await expect(recordingStatus()).toBeVisible();
+  await heardTheWord();
   await recordingStatus().click();
   await expect(dictationMark()).toHaveCount(0);
   await expect(recordingStatus()).toHaveCount(0);
   await terminal.focus();
   await window().keyboard.press('Alt+Meta+V');
   await expect(dictationMark()).toBeVisible();
+  await heardTheWord();
   await window().keyboard.press('Alt+Meta+V');
   await expect(dictationMark()).toHaveCount(0);
   await expect(recordingStatus()).toHaveCount(0);
