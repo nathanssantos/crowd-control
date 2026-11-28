@@ -1,4 +1,13 @@
-export { type CallFacts, NO_FACTS } from './declarations.ts';
+export {
+  type CallFacts,
+  CONNECTOR_OVERRIDES,
+  type ConnectorOverrides,
+  type ConnectorServer,
+  type ConnectorTool,
+  type ConnectorToolAnnotations,
+  mcpToolId,
+  NO_FACTS,
+} from './declarations.ts';
 export {
   type AnswerOutcome,
   type AssistantGate,

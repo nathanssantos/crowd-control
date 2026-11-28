@@ -16,6 +16,10 @@ import {
 import {
   type CallFacts,
   type ClassifyContext,
+  CONNECTOR_OVERRIDES,
+  type ConnectorOverrides,
+  type ConnectorServer,
+  connectorDeclarations,
   NO_FACTS,
   SETTING_CHANGE_TOOL,
   SETTING_UNDO_TOOL,
@@ -68,6 +72,7 @@ export interface AssistantGate {
   availableTools(): string[];
   startTurn(utterance: UserUtterance | null): void;
   screen(call: ToolCall, facts?: CallFacts): Promise<ScreenOutcome>;
+  setConnectorTools(allowed: readonly string[], servers: readonly ConnectorServer[]): void;
   markShown(itemIds: readonly string[], shownAt: string): void;
   markReadOut(itemIds: readonly string[], endedAt: string): void;
   answer(utterance: UserUtterance): Promise<AnswerOutcome>;
@@ -82,6 +87,7 @@ export interface AssistantGateDependencies {
   record: (event: AssistantGateEvent) => void;
   now: () => Date;
   newId: () => string;
+  connectorOverrides?: ConnectorOverrides;
 }
 
 interface UndoEntry {
@@ -135,6 +141,12 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
   const items = new Map<string, ProposalItem>();
   const undoTargets = new Map<string, UndoEntry>();
   const undoStack: UndoEntry[] = [];
+  const connectorOverrides = dependencies.connectorOverrides ?? CONNECTOR_OVERRIDES;
+  let connectorTools = new Map<string, ToolDeclaration>();
+
+  function declarationOf(toolName: string): ToolDeclaration | undefined {
+    return TOOL_DECLARATIONS.get(toolName) ?? connectorTools.get(toolName);
+  }
   let currentTurn: { utterance: UserUtterance | null } = { utterance: null };
 
   function teamsSending(): boolean {
@@ -327,7 +339,7 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
   async function screen(call: ToolCall, facts: CallFacts = NO_FACTS): Promise<ScreenOutcome> {
     sweep();
     const { toolName } = call;
-    const declaration = TOOL_DECLARATIONS.get(toolName);
+    const declaration = declarationOf(toolName);
     if (!declaration) return refusedCall(toolName, 'unknown_tool');
     if (!isAvailable(declaration)) return refusedCall(toolName, 'tool_unavailable');
     const payload = declaration.parse(call.input);
@@ -469,7 +481,7 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
       outcome.denied.push(item.id);
       return;
     }
-    const declaration = TOOL_DECLARATIONS.get(item.toolName);
+    const declaration = declarationOf(item.toolName);
     const altered = verdict.verdict === 'alter' ? declaration?.parse(verdict.payload) : null;
     if (!declaration || !altered || item.setting) {
       outcome.unclear.push(item.id);
@@ -557,9 +569,12 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
 
   return {
     availableTools: () =>
-      [...TOOL_DECLARATIONS.entries()]
+      [...TOOL_DECLARATIONS.entries(), ...connectorTools.entries()]
         .filter(([, declaration]) => isAvailable(declaration))
         .map(([toolName]) => toolName),
+    setConnectorTools: (allowed, servers) => {
+      connectorTools = connectorDeclarations(allowed, servers, connectorOverrides);
+    },
     startTurn: (utterance) => {
       currentTurn = { utterance: utterance === null ? null : userUtteranceSchema.parse(utterance) };
     },

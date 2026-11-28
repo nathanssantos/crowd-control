@@ -6,6 +6,7 @@ import {
 } from '@anthropic-ai/claude-agent-sdk';
 import {
   type CallFacts,
+  type ConnectorServer,
   createAssistantGate,
   createScriptedJudge,
   createScriptedRelay,
@@ -42,6 +43,7 @@ interface StubGate {
   turns: (UserUtterance | null)[];
   calls: { call: ToolCall; facts: CallFacts | undefined }[];
   next: ScreenOutcome;
+  connectorLists: { allowed: readonly string[]; servers: readonly ConnectorServer[] }[];
 }
 
 function startBrain(
@@ -53,6 +55,7 @@ function startBrain(
     turns: [],
     calls: [],
     next: { verdict: 'run', gateClass: 'free', itemId: null },
+    connectorLists: [],
   };
   const seen = {
     texts: [] as BrainText[],
@@ -69,6 +72,7 @@ function startBrain(
     persona: PERSONA,
     gate: overrides.gate ?? {
       startTurn: (utterance) => stub.turns.push(utterance),
+      setConnectorTools: (allowed, servers) => stub.connectorLists.push({ allowed, servers }),
       screen: (call, facts) => {
         stub.calls.push({ call, facts });
         return Promise.resolve(stub.next);
@@ -106,6 +110,34 @@ function callHook(hook: HookCallback, toolName: string, toolInput: unknown) {
     tool_use_id: 'toolu_1',
   } as HookInput;
   return hook(input, 'toolu_1', { signal: new AbortController().signal });
+}
+
+function textDelta(text: string) {
+  return sdk({
+    type: 'stream_event',
+    parent_tool_use_id: null,
+    event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } },
+  });
+}
+
+function resultMessage() {
+  return sdk({
+    type: 'result',
+    subtype: 'success',
+    is_error: false,
+    duration_ms: 1,
+    total_cost_usd: 0,
+    usage: {
+      input_tokens: 0,
+      output_tokens: 0,
+      cache_read_input_tokens: 0,
+      cache_creation_input_tokens: 0,
+    },
+  });
+}
+
+function sentences(texts: readonly BrainText[]): string[] {
+  return texts.flatMap((text) => (text.kind === 'sentence' ? [text.text] : []));
 }
 
 describe('the assistant session', () => {
@@ -160,7 +192,11 @@ describe('the assistant session', () => {
       configDirectory: null,
       model: 'opus',
       persona: { name: 'Case', text: 'Seco.', traits: {} },
-      gate: { startTurn: () => undefined, screen: () => Promise.reject(new Error('unused')) },
+      gate: {
+        startTurn: () => undefined,
+        screen: () => Promise.reject(new Error('unused')),
+        setConnectorTools: () => undefined,
+      },
       handlers: {
         onText: () => undefined,
         onInit: () => undefined,
@@ -408,7 +444,53 @@ describe('what the session reports', () => {
       { kind: 'delta', text: 'Tudo ' },
       { kind: 'delta', text: 'parado.' },
       { kind: 'message', text: 'Tudo parado.' },
+      { kind: 'sentence', text: 'Tudo parado.' },
     ]);
+  });
+
+  it('hands over each sentence as soon as it closes, before the message ends', async () => {
+    const { transport, seen } = startBrain();
+    const { output } = transport.last();
+    output.push(textDelta('O build passou. Quer que eu avi'));
+    await flush();
+    expect(sentences(seen.texts)).toEqual(['O build passou.']);
+    output.push(textDelta('se o time?'));
+    output.push(resultMessage());
+    await flush();
+    expect(sentences(seen.texts)).toEqual(['O build passou.', 'Quer que eu avise o time?']);
+  });
+
+  it('a message that arrives whole is cut into sentences at once', async () => {
+    const { transport, seen } = startBrain();
+    transport.last().output.push(
+      sdk({
+        type: 'assistant',
+        parent_tool_use_id: null,
+        message: { content: [{ type: 'text', text: 'O build passou. Quer que eu avise o time?' }] },
+      }),
+    );
+    await flush();
+    expect(sentences(seen.texts)).toEqual(['O build passou.', 'Quer que eu avise o time?']);
+  });
+
+  it('cancel drops what was not handed over, and the rest of that turn is not spoken', async () => {
+    const { brain, transport, seen } = startBrain();
+    const { output } = transport.last();
+    output.push(textDelta('O build passou. Ainda falta'));
+    await flush();
+    await brain.cancel();
+    output.push(textDelta(' muita coisa. E mais isto aqui.'));
+    output.push(
+      sdk({
+        type: 'assistant',
+        parent_tool_use_id: null,
+        message: { content: [{ type: 'text', text: 'O build passou. Ainda falta muita coisa.' }] },
+      }),
+    );
+    output.push(resultMessage());
+    output.push(textDelta('Turno novo começa aqui. '));
+    await flush();
+    expect(sentences(seen.texts)).toEqual(['O build passou.', 'Turno novo começa aqui.']);
   });
 
   it('reports the tokens and the time of each turn', async () => {
@@ -500,6 +582,58 @@ describe('controlling the session', () => {
     expect(options.strictMcpConfig).toBe(true);
     expect(options.resume).toBe('claude-1');
     expect(seen.closes).toBe(0);
+  });
+
+  it('the gate gets the tools of each connector, with their annotations, read at start', async () => {
+    const { brain, transport, stub } = startBrain();
+    expect(stub.connectorLists).toEqual([{ allowed: [], servers: [] }]);
+    const gmail = { type: 'claudeai-proxy' as const, url: 'https://mcp.example/gmail', id: 'g1' };
+    const tools = [{ name: 'search_threads', annotations: { readOnly: true } }];
+    brain.changeAccount({
+      configDirectory: '/accounts/personal',
+      mcpServers: { 'claude.ai Gmail': gmail, figma: { type: 'http', url: 'https://f' } },
+      chrome: false,
+    });
+    transport.next.statuses = [[{ name: 'claude.ai Gmail', status: 'connected', tools }]];
+    brain.send({ situation: null, utterance: SAID, notice: null });
+    await flush();
+    expect(stub.connectorLists.slice(1)).toEqual([
+      { allowed: ['claude.ai Gmail'], servers: [] },
+      {
+        allowed: ['claude.ai Gmail'],
+        servers: [{ name: 'claude.ai Gmail', status: 'connected', tools }],
+      },
+    ]);
+  });
+
+  it('a list that arrives after the session closed is not handed to the gate', async () => {
+    const transport = createFakeTransport({
+      statuses: [[{ name: 'claude.ai Gmail', status: 'connected' }]],
+    });
+    const lists: unknown[] = [];
+    const brain = createAssistantBrain({
+      startQuery: transport.startQuery,
+      dataDirectory: '/data',
+      configDirectory: null,
+      model: 'opus',
+      persona: PERSONA,
+      mcpServers: { 'claude.ai Gmail': { type: 'claudeai-proxy', url: 'https://x', id: 'g' } },
+      gate: {
+        startTurn: () => undefined,
+        screen: () => Promise.reject(new Error('unused')),
+        setConnectorTools: (allowed, servers) => lists.push({ allowed, servers }),
+      },
+      handlers: {
+        onText: () => undefined,
+        onInit: () => undefined,
+        onTurnEnd: () => undefined,
+        onFailed: () => undefined,
+        onClosed: () => undefined,
+      },
+    });
+    brain.close();
+    await flush();
+    expect(lists).toEqual([{ allowed: ['claude.ai Gmail'], servers: [] }]);
   });
 
   it('without Claude in Chrome, no extra argument reaches the session', () => {

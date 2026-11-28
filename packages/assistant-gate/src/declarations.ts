@@ -359,3 +359,86 @@ export const TOOL_DECLARATIONS: ReadonlyMap<string, ToolDeclaration> = new Map([
     declareExternal(CLAUDE_IN_CHROME_SERVER, toolName, tool),
   ),
 ]);
+
+export interface ConnectorToolAnnotations {
+  readOnly?: boolean;
+  destructive?: boolean;
+  openWorld?: boolean;
+}
+
+export interface ConnectorTool {
+  name?: string;
+  annotations?: ConnectorToolAnnotations;
+}
+
+export interface ConnectorServer {
+  name: string;
+  tools?: readonly ConnectorTool[];
+}
+
+export type ConnectorOverrides = Readonly<
+  Record<string, Readonly<Record<string, Classification['gateClass']>>>
+>;
+
+export const CONNECTOR_OVERRIDES: ConnectorOverrides = Object.freeze({});
+
+const MCP_NAME_UNSAFE = /[^\w-]/g;
+
+export function mcpToolId(server: string, tool: string): string {
+  return `mcp__${server.replace(MCP_NAME_UNSAFE, '_')}__${tool}`;
+}
+
+function connectorClass(
+  annotations: ConnectorToolAnnotations | undefined,
+  override: Classification['gateClass'] | undefined,
+): Classification | null {
+  if (override === 'screen_only') return { gateClass: 'screen_only', handOff: null };
+  if (override !== undefined) return { gateClass: override };
+  if (annotations === undefined) return null;
+  return annotations.readOnly === true && annotations.destructive !== true ? FREE : AUTHORIZE;
+}
+
+function declareConnectorTool(
+  server: string,
+  toolName: string,
+  classification: Classification,
+  destructive: boolean,
+): ToolDeclaration {
+  const warning = destructive ? 'Ação destrutiva. ' : '';
+  return Object.freeze({
+    parse: (raw: unknown) => {
+      const parsed = externalInput.safeParse(raw);
+      return parsed.success ? parsed.data : null;
+    },
+    classify: () => classification,
+    summarize: (input: Record<string, unknown>) =>
+      `${warning}${server}, ${toolName}: ${canonicalJson(input).slice(0, SUMMARY_DETAIL_CHARS)}`,
+    shrinkableLists: [],
+    availability: 'always' as const,
+  });
+}
+
+export function connectorDeclarations(
+  allowed: readonly string[],
+  servers: readonly ConnectorServer[],
+  overrides: ConnectorOverrides,
+): Map<string, ToolDeclaration> {
+  const declarations = new Map<string, ToolDeclaration>();
+  for (const server of servers) {
+    if (!allowed.includes(server.name)) continue;
+    const serverOverrides = overrides[server.name] ?? {};
+    for (const tool of server.tools ?? []) {
+      if (!tool.name) continue;
+      const id = mcpToolId(server.name, tool.name);
+      if (TOOL_DECLARATIONS.has(id)) continue;
+      const classification = connectorClass(tool.annotations, serverOverrides[tool.name]);
+      if (classification === null) continue;
+      const destructive = tool.annotations?.destructive === true;
+      declarations.set(
+        id,
+        declareConnectorTool(server.name, tool.name, classification, destructive),
+      );
+    }
+  }
+  return declarations;
+}

@@ -1,6 +1,7 @@
 import type { BrowserFieldKind } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import type { ScreenOutcome } from './gate.ts';
+import { CLAUDE_IN_CHROME_TOOLS } from './declarations.ts';
 import { createHarness } from './testing/harness.ts';
 
 function chrome(name: string): string {
@@ -28,7 +29,34 @@ async function screened(
   return classOf(await harness.gate.screen({ toolName: chrome(name), input }, callFacts));
 }
 
+const MEASURED_CHROME_TOOLS = [
+  'javascript_tool',
+  'read_page',
+  'find',
+  'form_input',
+  'computer',
+  'browser_batch',
+  'navigate',
+  'resize_window',
+  'gif_creator',
+  'upload_image',
+  'get_page_text',
+  'tabs_context_mcp',
+  'tabs_create_mcp',
+  'tabs_close_mcp',
+  'read_console_messages',
+  'read_network_requests',
+  'file_upload',
+  'switch_browser',
+  'list_connected_browsers',
+  'select_browser',
+];
+
 describe('Claude in Chrome', () => {
+  it('the table names exactly the tools the server listed on 28/11/2026', () => {
+    expect(Object.keys(CLAUDE_IN_CHROME_TOOLS).sort()).toEqual([...MEASURED_CHROME_TOOLS].sort());
+  });
+
   it('a tool of the server that is not in the table is refused', async () => {
     expect(await screened('evaluate_everything', {})).toBe('unknown_tool');
   });

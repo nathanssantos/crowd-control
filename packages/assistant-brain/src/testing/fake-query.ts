@@ -20,6 +20,7 @@ export function sdk(message: Record<string, unknown>): SDKMessage {
 
 export function createFakeTransport(preset: { statuses?: unknown[][] } = {}) {
   const runs: FakeRun[] = [];
+  const next = { statuses: preset.statuses ?? [] };
   const startQuery = (parameters: {
     prompt: string | AsyncIterable<SDKUserMessage>;
     options?: Options;
@@ -32,7 +33,7 @@ export function createFakeTransport(preset: { statuses?: unknown[][] } = {}) {
       models: [],
       closes: 0,
       failWith: null,
-      statuses: [...(preset.statuses ?? [])],
+      statuses: [...next.statuses],
     };
     runs.push(run);
     const messages = run.output[Symbol.asyncIterator]();
@@ -54,7 +55,9 @@ export function createFakeTransport(preset: { statuses?: unknown[][] } = {}) {
         return Promise.resolve();
       },
       mcpServerStatus() {
-        return Promise.resolve(run.statuses.length > 1 ? run.statuses.shift() : run.statuses[0]);
+        return Promise.resolve(
+          run.statuses.length > 1 ? run.statuses.shift() : (run.statuses[0] ?? []),
+        );
       },
       close() {
         run.closes += 1;
@@ -66,6 +69,7 @@ export function createFakeTransport(preset: { statuses?: unknown[][] } = {}) {
   return {
     startQuery,
     runs,
+    next,
     last(): FakeRun {
       const run = runs.at(-1);
       if (!run) throw new Error('no run started');

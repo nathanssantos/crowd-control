@@ -33,8 +33,18 @@ morar no prompt: moram no código, entre o cérebro ([ADR-0033](adr-0033-sessao-
    - **O Claude in Chrome é uma tabela de dados** (`CLAUDE_IN_CHROME_TOOLS`): ler e navegar são livres; clicar,
      digitar, enviar arquivo, rodar script na página e qualquer coisa que envie pedem autorização; senha, código ou
      cartão digitado é "nunca", pelos fatos da camada do navegador. A ferramenta `computer` decide pelo campo `action`,
-     e uma ação fora da lista pede autorização. Ferramenta do servidor que não está na tabela é recusada. Os nomes da
-     tabela vêm da medição.
+     e uma ação fora da lista pede autorização. Ferramenta do servidor que não está na tabela é recusada. A tabela tem
+     as 20 ferramentas que o servidor listou em 28/11/2026, e um teste avisa quando um nome muda.
+   - **As ferramentas de conector saem das marcas que o próprio servidor declara**, lidas pelo cérebro ao abrir a
+     sessão (`setConnectorTools`):
+     - só um conector permitido tem ferramentas; os outros não têm nenhuma;
+     - `readOnly` é livre; todo o resto pede autorização;
+     - `destructive` pede autorização e a leitura começa por "Ação destrutiva.";
+     - ferramenta sem nome ou sem marcas é recusada;
+     - uma tabela por conector (`CONNECTOR_OVERRIDES`) vence as marcas e pode mudar a classe de uma ferramenta, por
+       exemplo para "só na tela". Hoje ela está vazia;
+     - uma marca que vem dentro da chamada nunca é lida;
+     - a lista nova substitui a velha, como na troca de conta.
 3. **O ponto de controle no SDK 0.3.332 é o hook `PreToolUse`**, registrado pelo serviço, com `onFailure: 'block'`.
    - Ele dispara em toda chamada de ferramenta, embutida ou MCP, inclusive dos conectores, na conversa e em subagentes,
      antes das regras de permissão. Uma negação dele vence qualquer regra que libere.
@@ -79,6 +89,8 @@ morar no prompt: moram no código, entre o cérebro ([ADR-0033](adr-0033-sessao-
 
 ## Consequências
 
+- Uma ferramenta de conector que chega sem o campo de marcas fica recusada até entrar na tabela por conector. As de
+  criar e atualizar do Gmail vieram sem marca nenhuma: se o campo vier ausente, e não vazio, elas ficam recusadas.
 - O cérebro chama a ferramenta de verdade. Quando o item é aprovado, o serviço avisa o cérebro, e ele chama de novo com
   o mesmo conteúdo. Só então ela roda.
 - Desfazer um ajuste aprovado roda pela ferramenta de mudar o ajuste, com o valor que o portão mostra.

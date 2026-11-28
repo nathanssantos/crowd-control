@@ -4,6 +4,7 @@ import {
   type McpServerConfig,
   type Options,
   query,
+  type Query,
   type SDKMessage,
   type SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk';
@@ -15,10 +16,11 @@ import {
   refuseSkillShell,
   screenEveryToolCall,
 } from './guard.ts';
+import { settledMcpServers } from './connectors.ts';
 import { InputQueue } from './input-queue.ts';
+import type { StartQuery } from './start-query.ts';
 import { type AssistantTurn, type Persona, systemPrompt, turnText } from './prompt.ts';
-
-export type StartQuery = typeof query;
+import { createSentenceCutter, cutSentences } from './sentences.ts';
 
 const GATE_HOOK_TIMEOUT_SECONDS = 60 * 2; // 120 s
 const MAX_STDERR_CHARS = 4_000;
@@ -78,7 +80,7 @@ export function assistantSessionOptions(settings: SessionSettings): Options {
 }
 
 export interface BrainText {
-  kind: 'delta' | 'message';
+  kind: 'delta' | 'message' | 'sentence';
   text: string;
 }
 
@@ -180,6 +182,9 @@ export function createAssistantBrain(options: AssistantBrainOptions): AssistantB
   };
   let sessionId = options.resume ?? null;
   let restartPending = false;
+  const cutter = createSentenceCutter();
+  let sawDeltas = false;
+  let silenced = false;
   let closed = false;
   let current = start();
 
@@ -208,7 +213,21 @@ export function createAssistantBrain(options: AssistantBrainOptions): AssistantB
     });
     const session = { input, running, stderr: '', replaced: false };
     void consume(session);
+    handConnectorToolsToTheGate(session);
     return session;
+  }
+
+  function handConnectorToolsToTheGate(session: { running: Query; replaced: boolean }): void {
+    const connectors = Object.entries(account.mcpServers)
+      .filter(([, server]) => server.type === 'claudeai-proxy')
+      .map(([name]) => name);
+    gate.setConnectorTools(connectors, []);
+    if (connectors.length === 0) return;
+    settledMcpServers(session.running)
+      .then((servers) => {
+        if (!session.replaced && !closed) gate.setConnectorTools(connectors, servers);
+      })
+      .catch(() => undefined);
   }
 
   async function consume(session: ReturnType<typeof start>): Promise<void> {
@@ -246,15 +265,31 @@ export function createAssistantBrain(options: AssistantBrainOptions): AssistantB
     }
     if (message.type === 'stream_event') {
       const delta = textDelta(message);
-      if (delta !== null) handlers.onText({ kind: 'delta', text: delta });
+      if (delta === null || silenced) return;
+      sawDeltas = true;
+      handlers.onText({ kind: 'delta', text: delta });
+      speak(cutter.push(delta));
       return;
     }
     if (message.type === 'assistant') {
       const text = messageText(message);
-      if (text !== null) handlers.onText({ kind: 'message', text });
+      if (text === null || silenced) return;
+      handlers.onText({ kind: 'message', text });
+      speak(sawDeltas ? cutter.flush() : cutSentences(text));
+      sawDeltas = false;
       return;
     }
-    if (message.type === 'result') handlers.onTurnEnd(turnResultOf(message));
+    if (message.type === 'result') {
+      if (!silenced) speak(cutter.flush());
+      cutter.clear();
+      sawDeltas = false;
+      silenced = false;
+      handlers.onTurnEnd(turnResultOf(message));
+    }
+  }
+
+  function speak(sentences: readonly string[]): void {
+    for (const sentence of sentences) handlers.onText({ kind: 'sentence', text: sentence });
   }
 
   function restart(): void {
@@ -274,7 +309,10 @@ export function createAssistantBrain(options: AssistantBrainOptions): AssistantB
       current.input.push(userMessage(turnText(turn)));
     },
     async cancel() {
-      if (!closed) await current.running.interrupt();
+      if (closed) return;
+      cutter.clear();
+      silenced = true;
+      await current.running.interrupt();
     },
     async changeModel(next) {
       model = next;

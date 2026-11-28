@@ -1,11 +1,12 @@
 import type {
   McpClaudeAIProxyServerConfig,
   McpServerStatus,
+  Query,
   SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk';
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { probeEnvironment } from '@crowd-control/account-probe';
-import type { StartQuery } from './brain.ts';
+import type { StartQuery } from './start-query.ts';
 import { InputQueue } from './input-queue.ts';
 
 const CLAUDE_AI_SCOPE = 'claudeai';
@@ -28,6 +29,20 @@ function wait(ms: number): Promise<void> {
   });
 }
 
+export async function settledMcpServers(
+  running: Pick<Query, 'mcpServerStatus'>,
+  waitMs: number = STATUS_WAIT_MS,
+  pollMs: number = STATUS_POLL_MS,
+): Promise<McpServerStatus[]> {
+  const started = Date.now();
+  let servers = await running.mcpServerStatus();
+  while (servers.some((server) => server.status === 'pending') && Date.now() - started < waitMs) {
+    await wait(pollMs);
+    servers = await running.mcpServerStatus();
+  }
+  return servers;
+}
+
 export async function listAccountMcpServers(
   options: ListMcpServersOptions,
 ): Promise<McpServerStatus[]> {
@@ -43,15 +58,8 @@ export async function listAccountMcpServers(
       persistSession: false,
     },
   });
-  const waitMs = options.waitMs ?? STATUS_WAIT_MS;
-  const started = Date.now();
   try {
-    let servers = await running.mcpServerStatus();
-    while (servers.some((server) => server.status === 'pending') && Date.now() - started < waitMs) {
-      await wait(options.pollMs ?? STATUS_POLL_MS);
-      servers = await running.mcpServerStatus();
-    }
-    return servers;
+    return await settledMcpServers(running, options.waitMs, options.pollMs);
   } finally {
     prompt.end();
     running.close();
