@@ -3,6 +3,7 @@ import { settingsBodySchema } from './api.ts';
 import { isEventType, parseEnvelope, WORKSPACE_STREAM } from './events.ts';
 import { workspaceSettingsSchema } from './model.ts';
 import { closeTerminalBodySchema } from './terminal.ts';
+import { assistantToolId, userUtteranceSchema } from './assistant-gate.ts';
 
 const envelope = {
   id: 7,
@@ -91,5 +92,37 @@ describe('how a terminal ended', () => {
   it('only the program that ran it can say how it ended, never the service', () => {
     expect(() => closeTerminalBodySchema.parse({ end: 'service_stopped' })).toThrow();
     expect(() => closeTerminalBodySchema.parse({ end: 'never_fetched' })).toThrow();
+  });
+});
+
+describe('assistant gate shapes', () => {
+  const capturedAt = '2026-11-28T12:00:00.000Z';
+
+  it('a click names the item it decides', () => {
+    expect(
+      userUtteranceSchema.safeParse({ id: 'u1', source: 'click', text: 'Autorizar', capturedAt })
+        .success,
+    ).toBe(false);
+    expect(
+      userUtteranceSchema.safeParse({
+        id: 'u1',
+        source: 'click',
+        text: 'Autorizar',
+        capturedAt,
+        itemId: 'item-1',
+        decision: 'approve',
+      }).success,
+    ).toBe(true);
+  });
+
+  it('a microphone utterance says whether it overlaps the assistant own speech', () => {
+    expect(
+      userUtteranceSchema.safeParse({ id: 'u1', source: 'microphone', text: 'pode', capturedAt })
+        .success,
+    ).toBe(false);
+  });
+
+  it('the tools of the assistant live in its own tool server', () => {
+    expect(assistantToolId('merge')).toBe('mcp__assistant__merge');
   });
 });

@@ -9,7 +9,8 @@ import noComments from './tools/eslint/no-comments.js';
 
 const AGENT_SDK = {
   group: ['@anthropic-ai/claude-agent-sdk', '@anthropic-ai/claude-agent-sdk/*'],
-  message: 'Only packages/account-probe talks to the Agent SDK (ADR-0029).',
+  message:
+    'Only packages/account-probe and packages/assistant-brain talk to the Agent SDK (ADR-0029, ADR-0033).',
 };
 
 const COMPONENT_LIBRARIES = {
@@ -105,7 +106,7 @@ export default tseslint.config(
   },
   {
     files: [
-      'packages/{protocol,core,connector-kit,connector-skills-bridge,assistant-runtime}/src/**/*.ts',
+      'packages/{protocol,core,connector-kit,connector-skills-bridge,assistant-runtime,assistant-gate}/src/**/*.ts',
     ],
     ...typeChecked,
     rules: {
@@ -114,7 +115,10 @@ export default tseslint.config(
     },
   },
   {
-    files: ['packages/account-probe/src/**/*.ts'],
+    files: [
+      'packages/{account-probe,assistant-brain}/src/**/*.ts',
+      'packages/assistant-brain/scripts/**/*.ts',
+    ],
     ...typeChecked,
     languageOptions: { ...typeChecked.languageOptions, globals: globals.node },
   },

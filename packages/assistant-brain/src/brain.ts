@@ -1,0 +1,298 @@
+import {
+  BUILTIN_TOOL_NAMES,
+  type McpClaudeAIProxyServerConfig,
+  type McpServerConfig,
+  type Options,
+  query,
+  type SDKMessage,
+  type SDKUserMessage,
+} from '@anthropic-ai/claude-agent-sdk';
+import { probeEnvironment } from '@crowd-control/account-probe';
+import {
+  type FactsOf,
+  type GatePort,
+  refuseEveryPrompt,
+  refuseSkillShell,
+  screenEveryToolCall,
+} from './guard.ts';
+import { InputQueue } from './input-queue.ts';
+import { type AssistantTurn, type Persona, systemPrompt, turnText } from './prompt.ts';
+
+export type StartQuery = typeof query;
+
+const GATE_HOOK_TIMEOUT_SECONDS = 60 * 2; // 120 s
+const MAX_STDERR_CHARS = 4_000;
+
+export type AssistantMcpServer = McpServerConfig | McpClaudeAIProxyServerConfig;
+
+export interface AccountTools {
+  configDirectory: string | null;
+  mcpServers: Record<string, AssistantMcpServer>;
+  chrome: boolean;
+}
+
+export interface SessionSettings {
+  dataDirectory: string;
+  configDirectory: string | null;
+  model: string;
+  persona: Persona;
+  mcpServers: Record<string, AssistantMcpServer>;
+  chrome: boolean;
+  gate: GatePort;
+  factsOf: FactsOf | null;
+  parentEnvironment: NodeJS.ProcessEnv;
+  resume: string | null;
+  persistSession: boolean;
+}
+
+export function assistantSessionOptions(settings: SessionSettings): Options {
+  return {
+    cwd: settings.dataDirectory,
+    env: probeEnvironment(settings.parentEnvironment, settings.configDirectory),
+    model: settings.model,
+    systemPrompt: systemPrompt(settings.persona),
+    tools: [],
+    allowedTools: [],
+    disallowedTools: [...BUILTIN_TOOL_NAMES],
+    mcpServers: settings.mcpServers as Record<string, McpServerConfig>,
+    strictMcpConfig: true,
+    ...(settings.chrome ? { extraArgs: { chrome: null } } : {}),
+    settingSources: [],
+    skills: [],
+    permissionMode: 'default',
+    canUseTool: refuseEveryPrompt,
+    hooks: {
+      PreToolUse: [
+        {
+          timeout: GATE_HOOK_TIMEOUT_SECONDS,
+          onFailure: 'block',
+          hooks: [screenEveryToolCall(settings.gate, settings.factsOf)],
+        },
+      ],
+      PreSkillShellCommand: [{ onFailure: 'block', hooks: [refuseSkillShell] }],
+    },
+    includePartialMessages: true,
+    persistSession: settings.persistSession,
+    ...(settings.resume === null ? {} : { resume: settings.resume }),
+  };
+}
+
+export interface BrainText {
+  kind: 'delta' | 'message';
+  text: string;
+}
+
+export interface BrainInit {
+  sessionId: string;
+  model: string;
+  tools: string[];
+  mcpServers: { name: string; status: string; source: string | null }[];
+}
+
+export interface BrainTurnResult {
+  isError: boolean;
+  durationMs: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheCreationTokens: number;
+  costUsd: number;
+}
+
+export interface BrainHandlers {
+  onText(text: BrainText): void;
+  onInit(init: BrainInit): void;
+  onTurnEnd(result: BrainTurnResult): void;
+  onFailed(message: string): void;
+  onClosed(): void;
+}
+
+export interface AssistantBrainOptions {
+  startQuery?: StartQuery;
+  dataDirectory: string;
+  configDirectory: string | null;
+  model: string;
+  persona: Persona;
+  mcpServers?: Record<string, AssistantMcpServer>;
+  chrome?: boolean;
+  gate: GatePort;
+  factsOf?: FactsOf;
+  parentEnvironment?: NodeJS.ProcessEnv;
+  resume?: string | null;
+  persistSession?: boolean;
+  handlers: BrainHandlers;
+}
+
+export interface AssistantBrain {
+  send(turn: AssistantTurn): void;
+  cancel(): Promise<void>;
+  changeModel(model: string): Promise<void>;
+  changePersona(persona: Persona): void;
+  changeAccount(account: AccountTools): void;
+  close(): void;
+}
+
+function userMessage(text: string): SDKUserMessage {
+  return {
+    type: 'user',
+    message: { role: 'user', content: [{ type: 'text', text }] },
+    parent_tool_use_id: null,
+  };
+}
+
+function textDelta(message: Extract<SDKMessage, { type: 'stream_event' }>): string | null {
+  if (message.parent_tool_use_id !== null) return null;
+  const { event } = message;
+  if (event.type !== 'content_block_delta' || event.delta.type !== 'text_delta') return null;
+  return event.delta.text.length > 0 ? event.delta.text : null;
+}
+
+function messageText(message: Extract<SDKMessage, { type: 'assistant' }>): string | null {
+  if (message.parent_tool_use_id !== null) return null;
+  const text = message.message.content
+    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+    .join('');
+  return text.length > 0 ? text : null;
+}
+
+function turnResultOf(message: Extract<SDKMessage, { type: 'result' }>): BrainTurnResult {
+  const { usage } = message;
+  return {
+    isError: message.is_error,
+    durationMs: message.duration_ms,
+    inputTokens: usage.input_tokens,
+    outputTokens: usage.output_tokens,
+    cacheReadTokens: usage.cache_read_input_tokens,
+    cacheCreationTokens: usage.cache_creation_input_tokens,
+    costUsd: message.total_cost_usd,
+  };
+}
+
+export function createAssistantBrain(options: AssistantBrainOptions): AssistantBrain {
+  const startQuery = options.startQuery ?? query;
+  const { handlers, gate } = options;
+  let persona = options.persona;
+  let model = options.model;
+  let account: AccountTools = {
+    configDirectory: options.configDirectory,
+    mcpServers: options.mcpServers ?? {},
+    chrome: options.chrome ?? false,
+  };
+  let sessionId = options.resume ?? null;
+  let restartPending = false;
+  let closed = false;
+  let current = start();
+
+  function start() {
+    const input = new InputQueue<SDKUserMessage>();
+    const running = startQuery({
+      prompt: input,
+      options: {
+        ...assistantSessionOptions({
+          dataDirectory: options.dataDirectory,
+          configDirectory: account.configDirectory,
+          model,
+          persona,
+          mcpServers: account.mcpServers,
+          chrome: account.chrome,
+          gate,
+          factsOf: options.factsOf ?? null,
+          parentEnvironment: options.parentEnvironment ?? process.env,
+          resume: sessionId,
+          persistSession: options.persistSession ?? true,
+        }),
+        stderr: (chunk) => {
+          session.stderr = (session.stderr + chunk).slice(-MAX_STDERR_CHARS);
+        },
+      },
+    });
+    const session = { input, running, stderr: '', replaced: false };
+    void consume(session);
+    return session;
+  }
+
+  async function consume(session: ReturnType<typeof start>): Promise<void> {
+    try {
+      for await (const message of session.running) handle(message);
+    } catch (error) {
+      if (!closed && !session.replaced) {
+        const reason = error instanceof Error ? error.message : String(error);
+        const detail = session.stderr.trim();
+        handlers.onFailed(detail ? `${reason}\n${detail}` : reason);
+      }
+    } finally {
+      session.input.end();
+      if (!session.replaced) {
+        closed = true;
+        handlers.onClosed();
+      }
+    }
+  }
+
+  function handle(message: SDKMessage): void {
+    if (message.type === 'system' && message.subtype === 'init') {
+      sessionId = message.session_id;
+      handlers.onInit({
+        sessionId: message.session_id,
+        model: message.model,
+        tools: message.tools,
+        mcpServers: message.mcp_servers.map((server) => ({
+          name: server.name,
+          status: server.status,
+          source: server.source ?? null,
+        })),
+      });
+      return;
+    }
+    if (message.type === 'stream_event') {
+      const delta = textDelta(message);
+      if (delta !== null) handlers.onText({ kind: 'delta', text: delta });
+      return;
+    }
+    if (message.type === 'assistant') {
+      const text = messageText(message);
+      if (text !== null) handlers.onText({ kind: 'message', text });
+      return;
+    }
+    if (message.type === 'result') handlers.onTurnEnd(turnResultOf(message));
+  }
+
+  function restart(): void {
+    const previous = current;
+    previous.replaced = true;
+    previous.input.end();
+    previous.running.close();
+    current = start();
+    restartPending = false;
+  }
+
+  return {
+    send(turn) {
+      if (closed) return;
+      if (restartPending) restart();
+      gate.startTurn(turn.utterance);
+      current.input.push(userMessage(turnText(turn)));
+    },
+    async cancel() {
+      if (!closed) await current.running.interrupt();
+    },
+    async changeModel(next) {
+      model = next;
+      if (!closed) await current.running.setModel(next);
+    },
+    changePersona(next) {
+      persona = next;
+      restartPending = true;
+    },
+    changeAccount(next) {
+      account = next;
+      restartPending = true;
+    },
+    close() {
+      if (closed) return;
+      closed = true;
+      current.input.end();
+      current.running.close();
+    },
+  };
+}

@@ -37,8 +37,8 @@ O portão roda uma vez, no estado final, antes de abrir uma revisão. Durante o 
 - **Nenhum teste pulado ou focado.**
 - **Hooks do React** e exportação compatível com a recarga rápida.
 - **Expressões regulares** sem grupo morto e sem retrocesso explosivo.
-- **Imports proibidos:** o Agent SDK fora de `packages/account-probe`, e as bibliotecas de componente fora de
-  `packages/ui`.
+- **Imports proibidos:** o Agent SDK fora de `packages/account-probe` e `packages/assistant-brain`, e as bibliotecas
+  de componente fora de `packages/ui`.
 
 ## Fronteiras entre pacotes
 
@@ -46,7 +46,8 @@ O portão roda uma vez, no estado final, antes de abrir uma revisão. Durante o 
 
 | Regra | Por quê |
 |---|---|
-| Só `account-probe` importa o Agent SDK | ADR-0029 |
+| Só `account-probe` e `assistant-brain` importam o Agent SDK | ADR-0029 e ADR-0033 |
+| `assistant-gate` depende só de `protocol` e do Zod | As regras de autorização são puras (ADR-0034) |
 | `protocol` depende só do Zod | O contrato não carrega o ambiente de nenhum dos lados |
 | `core` depende só de `protocol` | O domínio é puro, e roda igual nas telas, na extensão e no serviço |
 | Pacote nunca importa aplicativo | Aplicativo monta pacote, não o contrário |
@@ -86,6 +87,19 @@ pnpm static
 Roda `knip` (código e dependência sem uso), `jscpd` (duplicação) e a auditoria de dependências. Ela responde uma
 pergunta: o que vai sair trouxe problema novo, ou dependência com falha conhecida?
 
+## A voz do assistente
+
+```
+pnpm voice:setup
+pnpm voice:test
+```
+
+A pasta `voice/` é um projeto Python, com o `uv`. O `voice:setup` cria o ambiente e baixa os modelos para `.local/`,
+com o tamanho de cada um antes de baixar. O `voice:test` roda o `pytest`: as funções puras e os componentes sobre
+arquivos pequenos, com os modelos de verdade. Os dois ficam fora do `pnpm gate`, porque pedem cerca de 3 GB de modelos.
+Rode o `voice:test` antes de abrir uma revisão que mexe em `voice/`. As medições estão em
+`docs/assistente/medicoes-voz.md`.
+
 ## Prova num VS Code de verdade
 
 ```
@@ -95,6 +109,19 @@ pnpm e2e:vscode
 Abre o VS Code instalado pelo Playwright, com a extensão, o serviço simulado e sessões simuladas por hooks. Precisa de
 uma área de trabalho, por isso fica fora do `pnpm gate`. Roda antes de abrir uma revisão que mexe em `apps/extension`
 ou em `e2e-vscode`. Leva cerca de 30 s nesta máquina, com as vinte e duas provas. Como funciona: `docs/extensao.md`.
+
+## O ajudante nativo
+
+```
+pnpm helper:build
+pnpm helper:test
+```
+
+O ajudante do assistente é Swift, em `native/helper/`, e fica fora do `pnpm gate`: o portão é de Node, e o Swift só
+existe no macOS. O `helper:test` usa o Swift Testing (as ferramentas de linha de comando não trazem o XCTest). Ele roda
+os testes de unidade e todos os comandos pelos sockets de verdade, com um WAV no lugar do microfone e a saída
+renderizada fora do dispositivo. Nenhum teste grava o microfone, toca nos alto-falantes ou abre um diálogo de
+permissão. Leva cerca de 18 s nesta máquina. Roda antes de abrir uma revisão que mexe em `native/helper`.
 
 ## Integração contínua
 

@@ -1,0 +1,154 @@
+import {
+  type AssistantGateEvent,
+  type AssistantSettingKey,
+  type AssistantToolName,
+  assistantToolId,
+  type JudgeVerdict,
+  type RelayAnswer,
+  type UserUtterance,
+} from '@crowd-control/protocol';
+import { type CallFacts, createAssistantGate, type JudgeItem, NO_FACTS } from '../index.ts';
+import { createScriptedJudge, createScriptedRelay } from '../scripted.ts';
+
+const START = Date.parse('2026-11-28T12:00:00.000Z');
+
+export const SAMPLE_INPUTS: Readonly<Record<AssistantToolName, Record<string, unknown>>> = {
+  read_situation: {},
+  read_session: { sessionId: 'shop-1' },
+  read_loop: { projectId: 'shop', scope: 'epic-9' },
+  read_pendings: { projectId: 'shop' },
+  read_setup: { projectId: null },
+  read_memory: {},
+  slack_read: { channel: '#deploys' },
+  teams_read: { chat: 'Plantão' },
+  open_app: { app: 'Calendar' },
+  list_windows: {},
+  focus_window: { windowId: 'w-1' },
+  focus_terminal: { sessionId: 'shop-1' },
+  notify: { title: 'Pronto', body: '' },
+  ask_you: { what: 'Entrar no portal', windowId: null },
+  loop_pause: { projectId: 'shop', scope: 'epic-9' },
+  loop_resume: { projectId: 'shop', scope: 'epic-9' },
+  browser_navigate: { url: 'https://example.com/board' },
+  browser_read: {},
+  mute: {},
+  stop_speaking: {},
+  quiet_mode: { on: true },
+  slack_send: { recipients: ['#deploys', '@revisor'], text: 'Subiu a versão' },
+  teams_send: { recipients: ['Plantão'], text: 'Subiu a versão' },
+  publish: { projectId: 'shop', target: 'relatório' },
+  merge: { projectId: 'shop', pullRequest: '#12' },
+  log_hours: { card: 'SHOP-7', minutes: 30, note: 'Revisão' },
+  memory_write: { entries: ['Canal de deploy é #deploys'] },
+  setting_change: { key: 'model', value: 'sonnet' },
+  setting_undo: {},
+  loop_set_mode: { projectId: 'shop', scope: 'epic-9', mode: 'economico' },
+  browser_click: { target: 'Salvar' },
+  browser_type: { target: 'Busca', text: 'relatório' },
+  browser_submit: { target: 'Formulário de busca' },
+  agent_request: { sessionId: 'shop-1', text: 'roda os testes' },
+  agent_answer: { sessionId: 'shop-1', answer: 'a segunda opção' },
+  agent_permission: { sessionId: 'shop-1', decision: 'allow' },
+  deploy: { projectId: 'shop', environment: 'produção' },
+  delete: { target: 'branch velha', recoverable: false },
+};
+
+export function tool(name: AssistantToolName): string {
+  return assistantToolId(name);
+}
+
+export interface HarnessOptions {
+  settings?: Partial<Record<AssistantSettingKey, unknown>>;
+  judge?: (items: readonly JudgeItem[], utterance: UserUtterance) => readonly JudgeVerdict[];
+  relay?: RelayAnswer | ((utterance: UserUtterance, requestText: string) => RelayAnswer);
+}
+
+export function createHarness(options: HarnessOptions = {}) {
+  let clock = START;
+  let nextId = 0;
+  let utteranceId = 0;
+  const events: AssistantGateEvent[] = [];
+  const settings: Partial<Record<AssistantSettingKey, unknown>> = {
+    name: 'Case',
+    wakeByVoice: true,
+    model: 'opus',
+    teamsSending: false,
+    ...options.settings,
+  };
+  const script = { judge: options.judge ?? (() => []) };
+  const relayAnswer = options.relay ?? 'no';
+  const judge = createScriptedJudge((items, utterance) => script.judge(items, utterance));
+  const relay = createScriptedRelay((utterance, requestText) =>
+    typeof relayAnswer === 'function' ? relayAnswer(utterance, requestText) : relayAnswer,
+  );
+  const gate = createAssistantGate({
+    judge,
+    relay,
+    settings: { read: (key) => settings[key] },
+    record: (event) => events.push(event),
+    now: () => new Date(clock),
+    newId: () => {
+      nextId += 1;
+      return `item-${String(nextId)}`;
+    },
+  });
+
+  const iso = (offsetMs = 0) => new Date(clock + offsetMs).toISOString();
+
+  return {
+    gate,
+    events,
+    settings,
+    judge,
+    relay,
+    script,
+    iso,
+    advance(ms: number) {
+      clock += ms;
+    },
+    screen(name: AssistantToolName, input?: Record<string, unknown>, facts: CallFacts = NO_FACTS) {
+      return gate.screen({ toolName: tool(name), input: input ?? SAMPLE_INPUTS[name] }, facts);
+    },
+    show(itemIds: string[]) {
+      gate.markShown(itemIds, iso());
+    },
+    readOut(itemIds: string[]) {
+      gate.markReadOut(itemIds, iso());
+    },
+    mic(text: string, options: { offsetMs?: number; overlaps?: boolean } = {}): UserUtterance {
+      utteranceId += 1;
+      return {
+        id: `utterance-${String(utteranceId)}`,
+        source: 'microphone',
+        text,
+        capturedAt: iso(options.offsetMs ?? 1000),
+        overlapsAssistantSpeech: options.overlaps ?? false,
+      };
+    },
+    click(
+      itemId: string,
+      decision: 'approve' | 'deny',
+      options: { offsetMs?: number } = {},
+    ): UserUtterance {
+      utteranceId += 1;
+      return {
+        id: `utterance-${String(utteranceId)}`,
+        source: 'click',
+        text: decision === 'approve' ? 'Autorizar' : 'Negar',
+        capturedAt: iso(options.offsetMs ?? 1000),
+        itemId,
+        decision,
+      };
+    },
+    executed() {
+      return events.flatMap((event) => (event.type === 'assistant.gate.executed' ? [event] : []));
+    },
+    eventsOf<T extends AssistantGateEvent['type']>(type: T) {
+      return events.filter(
+        (event): event is Extract<AssistantGateEvent, { type: T }> => event.type === type,
+      );
+    },
+  };
+}
+
+export type Harness = ReturnType<typeof createHarness>;

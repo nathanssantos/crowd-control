@@ -25,8 +25,9 @@ Comece por `README.md` e `docs/README.md`.
 ## Regras que valem sempre
 
 - **Nada aqui dirige o Claude Code.** A conversa fica no terminal. Nada de motor, pedido ou resposta pela tela.
-- **Só `packages/account-probe` importa o Agent SDK**, e só para ler a conta e o consumo. O resto fala com eventos do
-  `packages/protocol`.
+- **Só `packages/account-probe` e `packages/assistant-brain` importam o Agent SDK.** O primeiro só lê a conta e o
+  consumo. O segundo é a sessão do assistente, a única exceção à regra acima
+  ([ADR-0033](docs/decisions/adr-0033-sessao-do-assistente.md)). O resto fala com eventos do `packages/protocol`.
 - **Skill nunca se reimplementa** ([ADR-0005](docs/decisions/adr-0005-skill-nunca-se-reimplementa.md)). Falta um dado: o conserto é no script da skill.
 - **A fonte continua sendo a fonte.** O Crowd Control lê as fontes e guarda só o que é dele: projetos, contas,
   ajustes e o que a pessoa dispensou.

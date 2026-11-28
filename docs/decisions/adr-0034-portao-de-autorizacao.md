@@ -1,0 +1,99 @@
+# ADR-0034 — O portão de autorização do assistente
+
+- **Estado:** aceita
+- **Data:** 28/11/2026
+
+## Contexto
+
+O plano do assistente (`docs/plano-assistente.md`, seção 9) diz o que ele faz sozinho, o que pede e o que nunca faz.
+Essas regras valem para qualquer nome e qualquer personalidade, e a personalidade é texto livre. Por isso elas não podem
+morar no prompt: moram no código, entre o cérebro ([ADR-0033](adr-0033-sessao-do-assistente.md)) e toda ferramenta.
+
+## Decisão
+
+1. **Um pacote puro.** `packages/assistant-gate` depende só do contrato e do Zod. Não lê arquivo, não abre rede, não
+   conhece o SDK. O dependency-cruiser confere. O formato do fio está em `packages/protocol/src/assistant-gate.ts`.
+2. **Quatro classes**, cada ferramenta com a sua declaração:
+
+   | Classe | Ferramentas |
+   |---|---|
+   | Livre | Ler situação, sessão, loop, pendências, setup, memória, Slack e Teams. Abrir app, listar e trazer janela, trazer terminal, aviso, "preciso de você". Pausar e retomar loop. Abrir e ler página. Mudo, parar de falar, entrar e sair do modo silencioso, desligar a chamada por voz |
+   | Com autorização | Mandar no Slack e no Teams, publicar, mesclar, lançar horas, gravar memória, mudar e desfazer ajuste, trocar o modo de um loop, clicar, digitar e enviar no navegador, apagar com volta |
+   | Só na tela | Publicar em ambiente, apagar sem volta, pedido de permissão de agente |
+   | Nunca | Digitar em campo de senha, de código ou de pagamento, ou um número de cartão em qualquer campo. Com o envio do Teams desligado: digitar, clicar ou enviar num endereço do Teams |
+
+   - Ferramenta sem declaração é recusada.
+   - A classe sai do nome e dos parâmetros, e dos fatos que a camada de ferramenta dá (o endereço da página, o tipo do
+     campo). Nunca do que o cérebro diz.
+   - Pedido a um agente, ou resposta a uma pergunta dele, é livre só quando a conferência de repasse diz "sim" e a fala
+     é do turno atual. A voz do próprio assistente e um clique não contam como fala.
+   - Com o envio do Teams desligado, a ferramenta de enviar não existe: ela some da lista e é recusada.
+   - Sair do modo silencioso é livre: voltar a falar não expõe nada. O que pede autorização é ouvir mais (ligar a
+     chamada por voz) e o que sai da máquina.
+   - **O Claude in Chrome é uma tabela de dados** (`CLAUDE_IN_CHROME_TOOLS`): ler e navegar são livres; clicar,
+     digitar, enviar arquivo, rodar script na página e qualquer coisa que envie pedem autorização; senha, código ou
+     cartão digitado é "nunca", pelos fatos da camada do navegador. A ferramenta `computer` decide pelo campo `action`,
+     e uma ação fora da lista pede autorização. Ferramenta do servidor que não está na tabela é recusada. Os nomes da
+     tabela vêm da medição.
+3. **O ponto de controle no SDK 0.3.332 é o hook `PreToolUse`**, registrado pelo serviço, com `onFailure: 'block'`.
+   - Ele dispara em toda chamada de ferramenta, embutida ou MCP, inclusive dos conectores, na conversa e em subagentes,
+     antes das regras de permissão. Uma negação dele vence qualquer regra que libere.
+   - O `canUseTool` não serve como ponto único: ele só é chamado quando a decisão é "perguntar". Uma regra de liberar, o
+     modo ou o `allowedTools` decidem antes e o pulam. Ele fica como segunda linha, e nega tudo.
+   - O hook `PreSkillShellCommand` nega comando de shell de skill.
+4. **O que escapa ao hook:**
+   - o texto que o modelo escreve e fala, que não é chamada de ferramenta;
+   - o comando de shell que uma skill roda ao carregar, que não passa pelo `PreToolUse`. Cobrem: `skills: []` e o hook
+     `PreSkillShellCommand`;
+   - os hooks de comando das configurações da pessoa e os servidores MCP que sobem com a sessão. Cobrem:
+     `settingSources: []` e `strictMcpConfig`;
+   - o que uma ferramenta liberada faz por dentro: o portão vê os parâmetros, não o efeito. Por isso clicar no navegador
+     pede autorização;
+   - o pedido de dados de um servidor MCP (elicitação), que não é chamada de ferramenta;
+   - um hook que passa do prazo (120 s) não libera: a chamada é recusada.
+5. **A proposta.** Cada chamada que pede autorização vira um item, com o conteúdo exato congelado e um resumo em
+   português para a leitura.
+   - O item leva o SHA-256 do nome mais o JSON canônico do conteúdo. Só roda a chamada com o mesmo SHA-256.
+   - Uso único.
+   - Estados: proposto, mostrado, lido, decidido (aprovado, negado, alterado), executado, expirado.
+   - **Dois momentos de apresentação:** mostrado na tela (`markShown`) e lido em voz alta (`markReadOut`).
+   - **A vida conta do fim da apresentação:** dois minutos depois do momento de que a resposta depende. O clique
+     depende do "mostrado"; a voz, do fim da leitura. Um teto de dez minutos, contado da proposta, vale sempre. Assim
+     uma leitura longa de vários itens não come os dois minutos. Item que ninguém apresentou expira no teto. As duas
+     durações são constantes do código.
+   - Só o portão marca um item como aprovado. Nenhuma ferramenta e nenhuma chamada do cérebro faz isso.
+6. **A resposta da pessoa** é uma `UserUtterance`: id, texto, hora da captura, origem (`microphone` ou `click`) e a
+   marca de fala sobreposta à voz do assistente. A voz só conta depois do fim da leitura, sem a marca, dentro da vida
+   do item. O clique nomeia o item pelo id e conta assim que o item foi mostrado, sem esperar a leitura. Item "só na tela" aceita só clique. Para o pedido de permissão de um agente,
+   o portão não guarda item: oferece uma ação, trazer o terminal para a frente.
+7. **O juiz** é uma porta: decide item por item, a partir da fala. O portão confere a resposta no código:
+   - reduzir passa na hora, pelas listas que cada ferramenta declara (destinatários, entradas da memória);
+   - qualquer outra mudança vira um item novo, que é lido de novo;
+   - "não entendi" não executa nada e pede de novo, e um item sem resposta conta como "não entendi";
+   - resposta para um item que o juiz não recebeu é ignorada.
+8. **Os ajustes próprios** são uma lista fixa de chaves, no contrato. A mudança é uma proposta com o valor de antes e o
+   de depois. Ouvir menos é livre. Desfazer gera uma proposta nova, com o valor anterior, também com autorização. As
+   regras do portão não são ajustes: chave fora da lista é recusada, e a tabela e a vida do item são constantes.
+9. **O registro.** Proposta, leitura, decisão, execução, recusa, repasse para a tela e expiração viram eventos
+   `assistant.gate.*`.
+
+## Consequências
+
+- O cérebro chama a ferramenta de verdade. Quando o item é aprovado, o serviço avisa o cérebro, e ele chama de novo com
+  o mesmo conteúdo. Só então ela roda.
+- Desfazer um ajuste aprovado roda pela ferramenta de mudar o ajuste, com o valor que o portão mostra.
+- Uma alteração de ajuste dita na resposta não muda o valor: conta como "não entendi", e o cérebro propõe de novo.
+- O portão não reconhece um código ou uma senha pelo texto. Depende do tipo do campo, que a camada do navegador dá.
+
+## O que foi provado
+
+- Um teste por regra, todos no `packages/assistant-gate`. Cada teste foi conferido revertendo a regra num estado
+  commitado: sem a regra, ele falha.
+- O hook do cérebro nega o que o portão não libera, com o portão de verdade (`packages/assistant-brain`).
+
+## Alternativas descartadas
+
+- **O `canUseTool` como ponto único.** As regras de liberar e o modo o pulam.
+- **A classe dita pelo cérebro.** Um texto de fora pode mudar o que o cérebro diz.
+- **O juiz decidindo sozinho.** O juiz é um modelo e pode errar. O portão confere cada resposta no código.
+- **As regras no prompt.** A persona é texto livre, e qualquer texto pode desfazê-las.

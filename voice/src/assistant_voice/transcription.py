@@ -1,0 +1,150 @@
+import json
+import socket
+import subprocess
+import time
+import urllib.error
+import urllib.request
+import uuid
+from dataclasses import dataclass
+from pathlib import Path
+
+import psutil
+
+from assistant_voice.audio import Pcm, require_speech_rate, wav_bytes
+from assistant_voice.models import WHISPER_LARGE, ModelFile
+from assistant_voice.paths import whisper_server_binary
+
+TRANSCRIPTION_LANGUAGE = "pt"
+SERVER_HOST = "127.0.0.1"
+STARTUP_TIMEOUT_SECONDS = 120.0
+REQUEST_TIMEOUT_SECONDS = 120.0
+DEFAULT_THREADS = 4
+
+
+@dataclass(frozen=True)
+class Transcript:
+    text: str
+    seconds: float
+
+
+def free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind((SERVER_HOST, 0))
+        return int(probe.getsockname()[1])
+
+
+def multipart_body(fields: dict[str, str], file_field: str, file_name: str, file_content: bytes) -> tuple[bytes, str]:
+    boundary = f"----assistant-voice-{uuid.uuid4().hex}"
+    lines: list[bytes] = []
+    for name, value in fields.items():
+        lines += [
+            f"--{boundary}".encode(),
+            f'Content-Disposition: form-data; name="{name}"'.encode(),
+            b"",
+            value.encode(),
+        ]
+    lines += [
+        f"--{boundary}".encode(),
+        f'Content-Disposition: form-data; name="{file_field}"; filename="{file_name}"'.encode(),
+        b"Content-Type: audio/wav",
+        b"",
+        file_content,
+        f"--{boundary}--".encode(),
+        b"",
+    ]
+    return b"\r\n".join(lines), f"multipart/form-data; boundary={boundary}"
+
+
+class WhisperServer:
+    def __init__(
+        self,
+        model: ModelFile = WHISPER_LARGE,
+        *,
+        threads: int = DEFAULT_THREADS,
+        command_prefix: tuple[str, ...] = (),
+        log_path: Path | None = None,
+    ) -> None:
+        self.model = model
+        self.port = free_port()
+        self.load_seconds = 0.0
+        self._threads = threads
+        self._command_prefix = command_prefix
+        self._log_path = log_path
+        self._process: subprocess.Popen[bytes] | None = None
+
+    @property
+    def process(self) -> subprocess.Popen[bytes]:
+        if self._process is None:
+            raise RuntimeError("whisper server is not running")
+        return self._process
+
+    def start(self) -> "WhisperServer":
+        command = [
+            *self._command_prefix,
+            str(whisper_server_binary()),
+            "--model",
+            str(self.model.path),
+            "--language",
+            TRANSCRIPTION_LANGUAGE,
+            "--host",
+            SERVER_HOST,
+            "--port",
+            str(self.port),
+            "--threads",
+            str(self._threads),
+            "--no-timestamps",
+        ]
+        log = self._log_path.open("wb") if self._log_path else subprocess.DEVNULL
+        started = time.monotonic()
+        self._process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT)
+        self._wait_until_ready(started)
+        self.load_seconds = time.monotonic() - started
+        return self
+
+    def _wait_until_ready(self, started: float) -> None:
+        while time.monotonic() - started < STARTUP_TIMEOUT_SECONDS:
+            if self.process.poll() is not None:
+                raise RuntimeError(f"whisper server exited with {self.process.returncode}")
+            try:
+                with urllib.request.urlopen(f"http://{SERVER_HOST}:{self.port}/", timeout=1):
+                    return
+            except (urllib.error.URLError, ConnectionError, TimeoutError):
+                time.sleep(0.05)
+        self.stop()
+        raise TimeoutError("whisper server did not start in time")
+
+    def transcribe(self, pcm: Pcm, *, prompt: str = "") -> Transcript:
+        fields = {"response_format": "json", "language": TRANSCRIPTION_LANGUAGE, "temperature": "0.0"}
+        if prompt:
+            fields["prompt"] = prompt
+        body, content_type = multipart_body(fields, "file", "speech.wav", wav_bytes(require_speech_rate(pcm)))
+        request = urllib.request.Request(
+            f"http://{SERVER_HOST}:{self.port}/inference",
+            data=body,
+            headers={"Content-Type": content_type},
+            method="POST",
+        )
+        started = time.monotonic()
+        with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
+            payload = json.loads(response.read())
+        return Transcript(" ".join(str(payload.get("text", "")).split()), time.monotonic() - started)
+
+    def stop(self) -> None:
+        if self._process is None:
+            return
+        for child in psutil.Process(self._process.pid).children(recursive=True):
+            child.terminate()
+        if not self._command_prefix:
+            self._process.terminate()
+        try:
+            self._process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            self._process.kill()
+            self._process.wait()
+        self._process = None
+
+    def __enter__(self) -> "WhisperServer":
+        return self.start()
+
+    def __exit__(self, *_: object) -> None:
+        self.stop()

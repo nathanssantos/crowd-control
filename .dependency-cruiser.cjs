@@ -10,10 +10,11 @@ module.exports = {
       to: { circular: true },
     },
     {
-      name: 'agent-sdk-only-in-account-probe',
-      comment: 'Only packages/account-probe talks to the Agent SDK (ADR-0029).',
+      name: 'agent-sdk-only-in-account-probe-and-assistant-brain',
+      comment:
+        'Only packages/account-probe and packages/assistant-brain talk to the Agent SDK (ADR-0029, ADR-0033).',
       severity: 'error',
-      from: { pathNot: '^packages/account-probe/' },
+      from: { pathNot: '^packages/(account-probe|assistant-brain)/' },
       to: { path: 'node_modules/@anthropic-ai/claude-agent-sdk' },
     },
     {
@@ -39,6 +40,16 @@ module.exports = {
       severity: 'error',
       from: { path: '^packages/assistant-runtime/src', pathNot: TESTS },
       to: { pathNot: ['^packages/assistant-runtime/src', '^packages/protocol/src'] },
+    },
+    {
+      name: 'assistant-gate-stays-pure',
+      comment:
+        'The authorization rules depend on the contract and zod only: no I/O, no Agent SDK (ADR-0034).',
+      severity: 'error',
+      from: { path: '^packages/assistant-gate/src', pathNot: TESTS },
+      to: {
+        pathNot: ['^packages/assistant-gate/src', '^packages/protocol/src', 'node_modules/zod'],
+      },
     },
     {
       name: 'connector-kit-depends-only-on-the-contract',
@@ -74,11 +85,11 @@ module.exports = {
       to: { path: '^apps/', pathNot: '^apps/$1/' },
     },
     {
-      name: 'screens-never-reach-the-account-probe',
+      name: 'screens-never-reach-the-agent-sdk-packages',
       comment: 'The screens talk to the service over the contract, never to the Agent SDK.',
       severity: 'error',
       from: { path: '^(apps/web|packages/ui)/' },
-      to: { path: '^packages/account-probe/' },
+      to: { path: '^packages/(account-probe|assistant-brain)/' },
     },
     {
       name: 'component-libraries-only-in-ui',

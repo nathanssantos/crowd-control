@@ -1,0 +1,359 @@
+# Medições da voz — fase T0
+
+Medido em 28/11/2026, num Apple M3 Pro com 18 GB de memória, macOS 27.2. Cada número tem a sua data e a sua máquina:
+estes. Quem mede de novo roda `voice/scripts/measure.sh <nome> <frase> [frase…]` e lê os resultados em
+`.local/assistant-work/results/`.
+
+## Antes de ler: as vozes são sintéticas
+
+Todo o áudio de teste saiu de arquivo, nunca do microfone nem dos alto-falantes:
+
+- as vozes do macOS em português do Brasil, gravadas em arquivo com `say -o … --data-format=LEI16@16000` (Eddy, Flo,
+  Luciana, Reed, Rocko, Sandy, Shelley, Grandma e Grandpa);
+- o próprio Kokoro (`pm_alex`, `pm_santa` e `pf_dora`), reamostrado para 16 kHz.
+
+**Voz sintética dá número otimista em algumas coisas e pessimista em outras.** Ela é limpa, sem ruído e sem eco, o que
+favorece o reconhecimento. Mas as vozes em português leem mal as palavras em inglês ("Slack" sai "os like", "Teams" sai
+"tems"), e muitos erros abaixo são da voz, não do whisper. **A medição de verdade pede gravações do dono:** cada frase
+de chamada, os comandos do dia a dia e áudio real sem a frase, para contar o disparo à toa (plano, seção 12).
+
+## Downloads
+
+Tudo em `.local/assistant-models/`, no worktree. Fontes, tamanhos e somas conferidos pelo `pnpm voice:setup`, que grava
+`manifest.json` com a URL, o tamanho, o SHA-256 e o tempo de cada arquivo.
+
+| Arquivo | Fonte | Bytes | SHA-256 | Soma publicada conferida | Tempo |
+|---|---|---|---|---|---|
+| `ggml-large-v3-turbo.bin` | huggingface.co/ggerganov/whisper.cpp, revisão `5359861c` | 1.624.555.275 | `1fc70f77…e8e2bc69` | SHA-256 do Hugging Face e SHA-1 `4af2b29d…` do README do whisper.cpp | 212,3 s |
+| `ggml-small.bin` | o mesmo | 487.601.967 | `1be3a9b2…ffea987b` | SHA-256 do Hugging Face e SHA-1 `55356645…` do README | 45,9 s |
+| `kokoro-v1_0.pth` | huggingface.co/hexgrad/Kokoro-82M, revisão `f3ff3571` | 327.212.226 | `496dba11…f18ad1e4` | SHA-256 do Hugging Face | 32,6 s |
+| `config.json` (Kokoro) | o mesmo | 2.351 | `5abb01e2…9b43c17f` | SHA-1 do blob no git | 0,2 s |
+| `voices/pm_alex.pt` | o mesmo | 523.425 | `cf0ba8c5…b188a526` | SHA-256 do Hugging Face | 1,7 s |
+| `voices/pm_santa.pt` | o mesmo | 523.430 | `d4210316…d7198c29` | SHA-256 do Hugging Face | 1,5 s |
+| `voices/pf_dora.pt` | o mesmo | 523.425 | `07e4ff98…f51f5eb7` | SHA-256 do Hugging Face | 1,4 s |
+| `melspectrogram.onnx` | github.com/dscripka/openWakeWord, release v0.5.1 | 1.087.958 | `ba2b0e0f…65eb176f` | nenhuma publicada | 0,4 s |
+| `embedding_model.onnx` | o mesmo | 1.326.578 | `70d16429…d3075c1f` | nenhuma publicada | 0,4 s |
+| `hey_jarvis_v0.1.onnx` | o mesmo | 1.271.370 | `94a13cfe…2ee0d2cb` | nenhuma publicada | 0,4 s |
+| `silero_vad.onnx` | github.com/snakers4/silero-vad, tag v6.3 | 2.204.103 | `f6f4407b…48e09b31` | SHA-1 do blob no git | 0,5 s |
+| whisper.cpp | github.com/ggml-org/whisper.cpp, tag v1.9.6, commit `96ec4d98` conferido | 115 MB com o build | — | commit da tag | clone 2,7 s, build 32,4 s |
+| Pacotes Python | PyPI, travados em `voice/uv.lock` | cerca de 287 MB de wheels (cmake: 52 MB) | — | hashes do `uv.lock` | 28,6 s |
+
+- As somas completas estão em `voice/src/assistant_voice/models.py`: o setup recusa um arquivo que não bate.
+- O openWakeWord não publica soma dos seus modelos. O SHA-256 gravado é o do primeiro download.
+- O whisper.cpp compilou com Metal (`MTL : EMBED_LIBRARY = 1`), sem Xcode: a biblioteca do Metal vai embutida e compila
+  na primeira execução (menos de 0,1 s por biblioteca, medido no log).
+- O cmake veio do PyPI, pelo `uv`. Nada do Homebrew.
+
+**Tamanho em disco:** modelos 2,4 GB (whisper 2,0 GB, Kokoro 326 MB, o resto 6 MB); whisper.cpp com o build 115 MB;
+ambiente Python 1,3 GB (o PyTorch sozinho tem 569 MB); cache do `uv` 1,2 GB, que pode ser apagado. As wheels baixadas
+somam cerca de 0,3 GB, como previsto. Instaladas, ocupam 1,3 GB.
+
+## Transcrição (whisper.cpp com Metal, pelo `whisper-server`)
+
+| | large-v3-turbo | small |
+|---|---|---|
+| Carga, primeira vez depois do download (disco frio) | 6,6 s (uma medição) | não medido |
+| Carga, arquivo já no cache do sistema | 0,67 a 0,82 s | 0,30 a 0,35 s |
+| Primeira transcrição depois da carga | 0,78 s | 0,22 s |
+| Fala de 2,9 s (mediana de 3) | 0,78 s | 0,22 s |
+| Fala de 7,5 s | 0,86 a 0,93 s | 0,33 s |
+| Fala de 22,0 s | 1,08 s | 0,60 s |
+| Pico de memória do processo (`peak memory footprint`) | 2,0 GB | 0,87 GB |
+
+- O large tem um custo fixo de uns 0,7 s por pedido: o whisper sempre processa uma janela de 30 s. Uma fala curta
+  custa quase o mesmo que uma de 8 s.
+
+### Erros em 24 comandos do dia a dia, 4 vozes (96 falas)
+
+Taxa de erro por palavra, com acento, caixa e pontuação ignorados.
+
+| | Sem glossário | Com glossário |
+|---|---|---|
+| large-v3-turbo | 14,1% (50 de 96 frases com algum erro) | **7,1%** (30 de 96) |
+| small | 24,2% (62 de 96) | 15,1% (46 de 96) |
+
+Por voz, com glossário: large Eddy 8,4%, Flo 11,7%, `pm_alex` 2,2%, `pm_santa` 6,2%; small Eddy 16,2%, Flo 32,4%,
+`pm_alex` 5,6%, `pm_santa` 6,2%.
+
+O glossário usado: "Conversa de um desenvolvedor com o assistente. Termos usados: web-port, crowd control, loja, revisão
+do pull request da loja, testes do web-port, merge, deploy, loop, pull request, branch, build, commit, pipeline, card,
+Slack, Teams, VS Code, TARS."
+
+- O glossário corta o erro pela metade nos dois modelos. "Loop" deixa de virar "lobby" e "Lope", "web-port" deixa de
+  virar "UbiPort", "crowd control" deixa de virar "Cloud Control".
+- O que sobra é, na maior parte, a voz sintética lendo inglês: "Slack" → "os like", "Teams" → "TEMS", "para de
+  falar" → "Flajifalak".
+
+### Ditado de pedidos a um agente (8 pedidos de 2 a 3 frases, 4 vozes, falas de 6,2 a 8,9 s)
+
+O ditado do VS Code não transcreveu português aqui, segundo a medição da trilha do ajudante. O ditado das sessões tende
+a passar por este caminho. Pedidos como "Tem um memory leak no WebSocket do painel. Confere se o listener sai no cleanup
+do useEffect. Me mostra o diff antes do commit."
+
+| | Sem glossário | Glossário do projeto | Glossário do projeto + termos de código |
+|---|---|---|---|
+| large-v3-turbo | 20,4% | 18,4% | **13,0%** |
+| small | 35,9% | 29,9% | 24,6% |
+| Tempo por pedido (mediana) | large 0,85 a 0,90 s; small 0,33 a 0,44 s | | |
+
+- Os termos de código no glossário (hook, reducer, typecheck, payload, useEffect, AbortController…) valem mais que o
+  glossário do projeto.
+- As vozes do macOS leem os termos em inglês como palavras em português ("memory leak" sai "memorilha"), e nenhum
+  modelo conserta isso. Com o Kokoro, o large fica em 8,6% a 9,1%.
+- A conta conta "5" contra "cinco" e "package. Json" como erro. A taxa real de quem lê o texto é um pouco menor.
+
+## Fala (Kokoro na CPU)
+
+| | `pm_alex` | `pm_santa` |
+|---|---|---|
+| Carga do modelo (as duas vozes juntas) | 3,8 s | |
+| Primeira fala depois da carga | 0,39 s | 0,35 s |
+| Uma frase (3,1 s de áudio): primeiro áudio = áudio inteiro | 0,34 s | 0,36 s |
+| Duas frases (6,9 s de áudio): primeiro áudio | 0,45 s | 0,45 s |
+| Duas frases: áudio inteiro | 0,77 s | 0,77 s |
+| Pico de memória do processo | 1,74 GB | |
+
+- O Kokoro gera fala uns 9 vezes mais rápido que o tempo real, só na CPU. O Metal (MPS) não foi medido: a CPU já basta.
+- O pico de 1,74 GB é do processo Python inteiro (PyTorch, o modelo e o fonemizador).
+
+**As amostras, para escolher a voz** (24 kHz, a saída do Kokoro):
+
+- `.local/assistant-samples/pm_alex-one-sentence.wav`
+- `.local/assistant-samples/pm_alex-two-sentences.wav`
+- `.local/assistant-samples/pm_alex-persona.wav`
+- `.local/assistant-samples/pm_santa-one-sentence.wav`
+- `.local/assistant-samples/pm_santa-two-sentences.wav`
+- `.local/assistant-samples/pm_santa-persona.wav`
+
+As frases: "O loop da loja está parado esperando por você."; "O build do web-port passou e o pull request está pronto
+para o merge. Quer que eu avise o time no canal do deploy?"; "Honestidade em noventa por cento. Os testes falharam, e
+não fui eu." As mesmas, reamostradas para 16 kHz, estão em `.local/assistant-samples/16khz/`.
+
+### Tocar a 16 kHz custa pouco
+
+O ajudante toca PCM de 16 kHz. O Kokoro gera a 24 kHz. Reamostrar para 16 kHz:
+
+- leva de 0,6 a 1,1 ms para 3 a 7 s de fala;
+- corta a faixa de 8 a 12 kHz, que tem **de 0,6% a 0,9% da energia** da voz. É onde mora o chiado do "s" e do "x". A
+  diferença se ouve como uma voz um pouco mais abafada, não como erro;
+- o ajudante já toca a 48 kHz por dentro. Aceitar 24 kHz no `playback.sock` guardaria essa faixa sem custo. A
+  sugestão: o ajudante aceita a taxa da fala (16 ou 24 kHz). Até lá, 16 kHz funciona.
+
+## A chamada
+
+O fluxo da seção 4.1, sem o modelo treinado. Um arquivo de 589 s (9,8 min) junta 185 falas com pausas de 0,6 a 1,6 s e
+um ruído baixo: 96 comandos, 32 frases sem a chamada, 24 chamadas sozinhas ("Ei, Tars.", "Ô, Tars."), 24 chamadas
+seguidas de um pedido ("Ô, Tars, manda o agente do web-port rodar os testes.") e 9 "Hey Jarvis" em inglês.
+
+### Detector de base (openWakeWord, modelo pronto `hey_jarvis`)
+
+Ele valida o caminho e mede o custo. Ele não ouve "Ei, Tars".
+
+| | |
+|---|---|
+| Carga | 0,55 s |
+| Processador, rodando direto sobre os 589 s | 16,95 s de CPU: **2,9% de um núcleo** |
+| Memória do processo | 182 MB |
+| "Hey Jarvis" pegos | 8 de 9 |
+| Disparos à toa em 9,8 min | 0 |
+| Atraso do fim da frase até a detecção | mediana 27 ms, máximo 59 ms |
+
+### Escuta por transcrição (Silero VAD recorta, whisper small transcreve, a frase é procurada no texto)
+
+| | Com o nome no glossário | Sem glossário |
+|---|---|---|
+| Chamadas pegas | **36 de 48** | 32 de 48 |
+| Chamada seguida de pedido | **23 de 24** | 23 de 24 |
+| Chamada sozinha | 13 de 24 | 9 de 24 |
+| Aceites indevidos nas 137 falas sem a chamada | **0** | 0 |
+| Atraso do fim da frase até a decisão | mediana 0,61 s, máximo 0,63 s | mediana 0,61 s |
+| Processador (VAD + whisper, só CPU) | 5,9 s em 589 s: 1,0% de um núcleo | 0,9% |
+| Tempo de transcrição somado | 39 s em 589 s: o whisper fica ocupado 6,6% do tempo | 38 s |
+| Memória | VAD 139 MB + whisper small 0,87 GB | igual |
+
+- O atraso é a pausa que o VAD espera para fechar a fala (400 ms) mais a transcrição (0,2 s).
+- O processador não conta o trabalho do Metal, que roda na GPU. O tempo de transcrição somado diz quanto a GPU trabalha.
+- Por voz, com o nome no glossário: as três do Kokoro, Luciana e Reed pegaram 4 de 4; Eddy e Shelley, 3 de 4; Flo,
+  Grandma, Grandpa, Rocko e Sandy, 2 de 4. Os erros caem quase todos na chamada sozinha, uma fala de 0,85 s que o
+  whisper ouve como "Eita!", "O start", "Pull request" ou nada.
+
+### Conferência por transcrição (depois de uma detecção, transcreve a janela de 2 s antes e 0,3 s depois)
+
+Sem modelo treinado da frase, a detecção é simulada 0,1 s depois do fim de cada chamada sozinha. As janelas negativas
+terminam no fim de cada comando e de cada frase sem a chamada.
+
+| | large-v3-turbo | small |
+|---|---|---|
+| Chamadas aceitas | 14 de 24 | 16 de 24 |
+| Aceites indevidos em 128 janelas sem a chamada | 0 | 0 |
+| Tempo da conferência (mediana, máximo) | 0,76 s, 1,83 s | 0,21 s, 2,32 s |
+
+- O small aceita tanto quanto o large e custa um quarto do tempo. A conferência pode usar o small.
+- As chamadas perdidas são as mesmas da escuta: a fala curta e isolada.
+
+### Como o whisper escreve o nome padrão
+
+O texto dado às vozes foi "Tars". Grafias que apareceram, nos dois modelos:
+
+- **o nome:** Tars, TARS, Tarz, Tarst, Taras, Tarras, Tares, Taurus, Thals, Torres, "stars" (em "O stars"), SARS;
+- **colado na interjeição:** OTARS, Otares, Eitares, Eitaras, EITARAS;
+- **a interjeição de "ei":** Ei, E, E aí, Em, OK, Hey, ou nenhuma;
+- **a interjeição de "ô":** O, Oh, Ou, Ao, Opa, ou nenhuma;
+- **perdidas:** "Eita!", "O start", "All starts", "Pull request", "Four stars", "TORTS", "HOTERS", ou texto vazio.
+- O Kokoro lê "Ô" como "o circunflexo" e "Ei" como "A". Para gravar as chamadas, o texto foi escrito "Oh, Tars" e
+  "Êi, Tars". Ele também diz "Tars" como "Taras".
+
+A tolerância saiu dessas grafias (`voice/src/assistant_voice/phrases.py`). Cada regra pega casos que as outras não
+pegam. Contagem sobre as 48 transcrições de chamada:
+
+| Regra | large, com glossário | small, com glossário |
+|---|---|---|
+| Só igualdade, depois de tirar acento e caixa | 13 | 17 |
+| Todas as regras | **41** | **43** |
+| Sem as grafias da interjeição | 24 | 40 |
+| Sem o nome sozinho no começo | 32 | 29 |
+| Sem a interjeição colada no nome | 41 | 41 |
+| Sem a vogal inserida no nome | 40 | 42 |
+
+As regras: acento, caixa e pontuação ignorados; `th` vira `t`, `z` vira `s`, letra repetida vira uma; até 1 letra de
+diferença num nome de 4 a 7 letras (0 até 3, 2 a partir de 8); vogal inserida depois da primeira vogal ("Taras",
+"Taurus"); a interjeição colada no nome ("Eitares"); o nome sozinho no começo da fala; as grafias das interjeições.
+Nenhuma frase das 137 sem a chamada foi aceita, entre elas "e tá tudo certo com o deploy", "o tal do loop parou de
+novo" e "ei, tá pronto o café?".
+
+**Pôr o nome no glossário ajuda.** Sem ele, o whisper troca o nome por uma palavra conhecida: nos testes automáticos,
+com outro nome, "Juno" virou "joão" e "julho". O custo: em fala curta e confusa, o glossário às vezes vira texto
+inventado ("Pull request" no lugar de "Ô, Tars").
+
+## Tudo carregado ao mesmo tempo
+
+Kokoro, detector e VAD num processo Python; whisper large e whisper small cada um no seu servidor. Depois de transcrever
+5 falas nos dois, gerar uma fala de duas frases e rodar o detector e o VAD sobre 60 s:
+
+| Processo | Pico de memória | Residente depois do exercício |
+|---|---|---|
+| Python (Kokoro + detector + VAD) | 1,60 GB | 1,28 GB |
+| whisper large | 1,96 GB | 1,88 GB |
+| whisper small | 0,80 GB | 0,76 GB |
+| **Total com o large** | **3,56 GB** | 3,16 GB |
+| **Total com o large e o small** | **4,36 GB** | 3,92 GB |
+
+Carga de tudo, com os arquivos no cache do sistema: 10,9 s. A sessão do cérebro (Claude Code) não está na conta.
+
+## O que isso diz ao plano
+
+- **O large cabe nesta máquina,** com folga de processador: 0,8 a 1,1 s por fala. Com o Kokoro, o detector e o small,
+  o assistente pede uns 4,4 GB. Num Mac de 18 GB com 4,1 GB de swap já em uso (seção 4.2), isso pesa quando um portão
+  roda junto. A saída que o plano já previa: descarregar o large quando ninguém fala (ele volta em 0,7 s com o arquivo
+  no cache) e usar o small na escuta e na conferência.
+- **O primeiro áudio do Kokoro serve para conversa:** 0,35 a 0,45 s depois que o texto chega. O gargalo é o cérebro, não
+  a voz.
+- **A escuta por transcrição já funciona para a chamada seguida de pedido** (23 de 24), com 0 aceite indevido em 137
+  falas e 1% de um núcleo. A chamada sozinha e curta é o ponto fraco (13 de 24).
+- **O modelo treinado da frase vale o esforço** pelo atraso (27 ms contra 0,61 s) e pela chamada sozinha. O custo dele é
+  pequeno: 2,9% de um núcleo e 182 MB.
+- **O ditado das sessões** pode usar o large com um glossário de termos de código: 13% de erro com voz sintética, 0,9 s
+  por pedido.
+
+## Pesquisa: treinar o modelo da frase e o verificador (não executado)
+
+Fontes conferidas em 28/11/2026. Nada aqui foi baixado nem rodado.
+
+### O que o treino oficial pede
+
+O caminho oficial é o notebook `automatic_model_training.ipynb` do openWakeWord. Ele roda o `train.py` em três passos:
+gera as falas (`--generate_clips`), aumenta as falas com ruído e eco (`--augment_clips`) e treina (`--train_model`).
+
+| Peça | De onde vem | Tamanho |
+|---|---|---|
+| Falas sintéticas da frase | `piper-sample-generator`, com o modelo `en_US-libritts_r-medium.pt` (só inglês) | 204 MB o modelo |
+| Negativos pré-calculados (2.000 h do ACAV100M) | `davidscripka/openwakeword_features`, arquivo `openwakeword_features_ACAV100M_2000_hrs_16bit.npy` | **17,3 GB** |
+| Validação de disparo à toa (11 h) | o mesmo conjunto, `validation_set_features.npy` | 185 MB |
+| Eco de salas (MIT) | `davidscripka/MIT_environmental_impulse_responses` | 32 MB |
+| Ruído de fundo | um pedaço do AudioSet (`bal_train09.tar`) e 1 h do Free Music Archive | não confirmado (o AudioSet não respondeu à consulta de tamanho) |
+| Modelos de base | `melspectrogram.onnx` e `embedding_model.onnx` da v0.5.1 | já baixados nesta fase |
+
+- O notebook usa `n_samples = 1000`, `n_samples_val = 1000` e `steps = 10000`. O texto do próprio notebook fala em 5.000
+  exemplos: há uma divergência entre o texto e o código.
+- A geração das falas leva "~10 minutos" numa T4 do Colab, segundo o notebook. O README promete um modelo básico "em
+  menos de uma hora" no Colab.
+- O notebook diz que o treino automático "só é suportado no Linux", por causa do Piper. Ele não fala em CUDA no treino
+  em si: o modelo da frase é uma rede pequena sobre os embeddings, e o grosso do trabalho é gerar e aumentar as falas.
+
+### Roda neste Mac?
+
+- **Não há medição publicada do treino oficial no Apple silicon.** O que existe é relato de terceiros:
+  - o modelo `hey-claude` diz ter treinado um modelo do openWakeWord num MacBook Air M2, **só com CPU, em cerca de 8
+    minutos**, com 2.000 positivos, 7.600 negativos e 50.000 passos, e "cerca de uma hora de ponta a ponta". O
+    repositório ligado a ele mudou depois para outra técnica, e o passo a passo do Mac não está mais lá;
+  - o `openwakeword-train` (25/09/2026) treina localmente "em numpy", com falas do edge-tts. O edge-tts é um serviço da
+    Microsoft na rede, o que foge da regra de rodar tudo na máquina.
+- A leitura: o treino em si cabe neste Mac (é pequeno). O que trava é a pilha do notebook, feita para Linux (Piper com
+  `piper-phonemize`, TensorFlow para o `.tflite`). Sem o `.tflite`, o `.onnx` basta, porque aqui rodamos com
+  `onnxruntime`.
+- **(a provar)** O tempo real neste M3 Pro. A estimativa, pelos relatos: de 10 a 30 minutos para gerar 2.000 falas com
+  Kokoro (medido aqui: o Kokoro gera fala 9 vezes mais rápido que o tempo real na CPU), menos de 15 minutos de treino,
+  e algumas rodadas de ajuste por frase.
+
+### Vozes em português para as falas sintéticas
+
+- **Kokoro:** já está aqui, com três vozes em português (`pm_alex`, `pm_santa`, `pf_dora`). Para variar mais, o Kokoro
+  aceita misturar vozes (a média de dois pacotes de voz) e mudar a velocidade. Achado desta fase: o fonemizador do
+  Kokoro lê "Ô" como "o circunflexo" e "Ei" como "A". O texto da frase precisa ser escrito para a fala (`Oh`, `Êi`).
+  Ele também diz "Tars" como "Taras" (insere uma vogal).
+- **Piper:** tem vozes do português do Brasil (`pt_BR-faber-medium`, `pt_BR-cadu-medium`, `pt_BR-jeff-medium`,
+  `pt_BR-edresson-low`), cerca de 63 MB cada, no repositório `rhasspy/piper-voices`. O `piper-sample-generator` aceita
+  essas vozes `.onnx`. Só o gerador especial, que mistura falantes, é exclusivo do inglês.
+- Poucas vozes dão pouca variedade. O modelo `hey-claude` usou cerca de 1.030 falantes. Com 3 vozes do Kokoro e 4 do
+  Piper, a variedade vem de misturar vozes, mudar a velocidade e do aumento com ruído e eco.
+
+### O verificador da sua voz
+
+- É uma regressão logística sobre os mesmos embeddings do openWakeWord, treinada por
+  `openwakeword.train_custom_verifier(positive_reference_clips, negative_reference_clips, output_path, model_name)`.
+- **Gravações:** no mínimo 3 da pessoa dizendo a frase, no ambiente real, e no mínimo uns 10 segundos de fala da
+  pessoa sem a frase. Opcional: uns 5 segundos de ruído do ambiente e disparos à toa já coletados, que a documentação
+  chama de uma das formas mais eficazes de cortar disparo à toa.
+- **Limites ditos pela própria documentação:** ele não é verificação de locutor de verdade; vale para o ambiente onde
+  se gravou; e precisa de gravações de cada pessoa. O treino leva segundos: é uma regressão logística.
+- O verificador só roda quando o modelo da frase passa de `custom_verifier_threshold`. Ou seja, ele depende de um modelo
+  da frase treinado.
+
+### Recomendação
+
+1. **Começar pela escuta por transcrição**, que já existe e não pede treino (ver os números acima). Ela vale para
+   qualquer frase, na hora.
+2. **Treinar o modelo da frase aqui, no Mac, sem o notebook:** gerar as falas com o Kokoro (que já está aqui) e com as
+   quatro vozes do Piper, aumentar com o eco do MIT e com ruído, e treinar com o código de treino do openWakeWord
+   (`openwakeword.train`) em PyTorch na CPU, exportando `.onnx`. Sem TensorFlow.
+3. **O verificador vem depois do modelo da frase,** com as gravações do dono: 3 a 10 frases e 10 a 30 segundos de fala
+   sem a frase.
+4. **A medição de verdade usa as gravações do dono,** como diz a seção 12 do plano.
+
+### O que teria de ser baixado
+
+| Item | Fonte | Tamanho |
+|---|---|---|
+| Negativos pré-calculados (ACAV100M, 2.000 h) | `huggingface.co/datasets/davidscripka/openwakeword_features` | 17,28 GB |
+| Validação de disparo à toa | o mesmo conjunto, `validation_set_features.npy` | 184,8 MB |
+| Eco de salas do MIT | `huggingface.co/datasets/davidscripka/MIT_environmental_impulse_responses` | 31,9 MB |
+| Ruído de fundo (FMA, 1 h) | `huggingface.co/datasets/rudraml/fma`, configuração `small` | cerca de 0,5 GB para 1 h (estimado, não conferido) |
+| Vozes do Piper em português (4) | `huggingface.co/rhasspy/piper-voices`, `pt/pt_BR/*` | 63 MB cada, 253 MB no total |
+| `piper-sample-generator` | `github.com/rhasspy/piper-sample-generator` | pequeno |
+| Pacotes de treino do openWakeWord (`openwakeword[full]` sem TensorFlow: `torchaudio`, `torchmetrics`, `audiomentations`, `speechbrain`...) | PyPI | algumas centenas de MB (estimado) |
+
+O peso está nos negativos: 17,3 GB. Uma saída para economizar é usar só uma fatia dele (o `hey-claude` usou 27,8%),
+mas o arquivo é um só `.npy` e precisa ser baixado inteiro antes de recortar.
+
+**Quanto tempo (estimado, a provar):** meio dia para montar e rodar a primeira frase, contando o download de 17 GB
+(uns 35 minutos na velocidade medida aqui, cerca de 8 MB/s), e de 1 a 2 horas por frase nas rodadas seguintes.
+
+### Fontes
+
+- [Notebook de treino automático do openWakeWord](https://github.com/dscripka/openWakeWord/blob/main/notebooks/automatic_model_training.ipynb)
+- [Verificador por pessoa](https://github.com/dscripka/openWakeWord/blob/main/docs/custom_verifier_models.md)
+- [piper-sample-generator](https://github.com/rhasspy/piper-sample-generator)
+- [Vozes do Piper](https://huggingface.co/rhasspy/piper-voices)
+- [Modelo hey-claude (treino no M2, só CPU)](https://huggingface.co/gdiamos/hey-claude)
+- [openwakeword-train, fórum do Home Assistant](https://community.home-assistant.io/t/tool-openwakeword-train-train-your-own-wake-words-locally-tts-examples-real-mic-negatives-onnx-tflite-export/1026289)
+- Tamanhos dos arquivos: API do Hugging Face (`paths-info`) e do GitHub, consultadas em 28/11/2026.
