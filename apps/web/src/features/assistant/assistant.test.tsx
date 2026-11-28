@@ -588,7 +588,7 @@ describe('the conversation in Claude Code', () => {
   it('handed over, the face says so, blocks talking, and offers the terminal back', async () => {
     const { postMessage } = embedPage();
     const { user } = renderFace({ status: { state: 'handed_over', handedOverTo: 't1' } });
-    expect(screen.getAllByRole('status')[0]).toHaveTextContent(`${NAME}: No Claude Code`);
+    expect(screen.getByRole('status')).toHaveTextContent(`${NAME}: No Claude Code`);
     expect(
       screen.getByText('Aberto no Claude Code. A conversa continua no terminal.'),
     ).toBeInTheDocument();

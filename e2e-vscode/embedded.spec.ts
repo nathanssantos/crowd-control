@@ -33,7 +33,7 @@ function window(): Page {
 
 function embedded(): FrameLocator {
   return window()
-    .frameLocator('iframe.webview.ready')
+    .frameLocator('.part.editor iframe.webview.ready')
     .frameLocator('iframe#active-frame')
     .frameLocator('iframe#screen');
 }

@@ -73,14 +73,13 @@ function WaitingItem({
           {words.itemChange(shown(item.setting.before), shown(item.setting.after))}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge tone={screenOnly ? 'attention' : 'neutral'}>
-          {screenOnly ? words.itemScreenOnly : words.itemAuthorize}
-        </Badge>
-        <span className="flex-1" />
+      <div>
+        <Badge tone="neutral">{screenOnly ? words.itemScreenOnly : words.itemAuthorize}</Badge>
+      </div>
+      <div className="flex gap-2">
         <Button
           size="sm"
-          variant="ghost"
+          className="flex-1"
           aria-label={words.denyItem(item.summary)}
           disabled={answering}
           onClick={() => {
@@ -92,6 +91,7 @@ function WaitingItem({
         <Button
           size="sm"
           variant="primary"
+          className="flex-1"
           aria-label={words.approveItem(item.summary)}
           disabled={answering}
           onClick={() => {

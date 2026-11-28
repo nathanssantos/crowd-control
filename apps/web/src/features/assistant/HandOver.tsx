@@ -39,7 +39,6 @@ export function HandedOverNotice({ terminalId }: { terminalId: string }) {
   return (
     <Banner
       tone="accent"
-      role="status"
       icon={<CommandIcon />}
       {...(embedder === null
         ? {}

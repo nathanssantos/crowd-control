@@ -9,12 +9,7 @@ import {
   talk,
   untilState,
 } from './assistant-simulator.ts';
-import {
-  VSCODE_E2E_DIRECTORY,
-  VSCODE_E2E_HOME,
-  VSCODE_E2E_PORT,
-  VSCODE_SHOTS,
-} from './playwright.config.ts';
+import { VSCODE_E2E_DIRECTORY, VSCODE_E2E_HOME, VSCODE_E2E_PORT } from './playwright.config.ts';
 import {
   closeEditor,
   escaped,
@@ -30,27 +25,6 @@ const PROJECT = join(VSCODE_E2E_DIRECTORY, 'projects', 'estudio');
 const NAME = 'Case';
 const OTHER_NAME = 'Plex';
 
-interface WindowFacts {
-  id: number;
-  title: string;
-  alwaysOnTop: boolean;
-  bounds: { width: number; height: number };
-  minimumSize: number[];
-}
-
-interface EditorMain {
-  BrowserWindow: {
-    getAllWindows: () => {
-      id: number;
-      getTitle: () => string;
-      isAlwaysOnTop: () => boolean;
-      getBounds: () => { width: number; height: number };
-      getMinimumSize: () => number[];
-      close: () => void;
-    }[];
-  };
-}
-
 test.describe.configure({ mode: 'serial' });
 
 let editor: LaunchedEditor | undefined;
@@ -60,17 +34,12 @@ function window(): Page {
   return editor.window;
 }
 
-function faceIn(page: Page): FrameLocator {
-  return page
-    .locator('iframe.webview.ready')
-    .first()
+function face(): FrameLocator {
+  return window()
+    .locator('.part.sidebar iframe.webview.ready')
     .contentFrame()
     .frameLocator('iframe#active-frame')
     .frameLocator('iframe#screen');
-}
-
-function face(): FrameLocator {
-  return faceIn(window());
 }
 
 function assistantButton(name = NAME): Locator {
@@ -83,19 +52,6 @@ function notice(kind: 'Info' | 'Warning', text: string): Locator {
     .getByRole('dialog', { name: announced })
     .or(window().getByRole('alert').filter({ hasText: announced }))
     .first();
-}
-
-async function windowsOf(): Promise<WindowFacts[]> {
-  if (!editor) return [];
-  return editor.app.evaluate(({ BrowserWindow }: EditorMain) =>
-    BrowserWindow.getAllWindows().map((each) => ({
-      id: each.id,
-      title: each.getTitle(),
-      alwaysOnTop: each.isAlwaysOnTop(),
-      bounds: each.getBounds(),
-      minimumSize: each.getMinimumSize(),
-    })),
-  );
 }
 
 async function command(title: string): Promise<void> {
@@ -114,14 +70,18 @@ async function calm(): Promise<void> {
 test.beforeAll(async () => {
   mkdirSync(PROJECT, { recursive: true });
   writeFileSync(join(PROJECT, 'README.md'), '# Estúdio\n');
-  await changeAssistant(TARGET, { name: NAME, wakeByVoice: false, speech: 'voice' });
+  await changeAssistant(TARGET, {
+    name: NAME,
+    wakeByVoice: false,
+    voiceOn: true,
+    speechVolume: 0.8,
+  });
   await calm();
   editor = await launchEditor({
     folder: PROJECT,
     environment: { CROWD_CONTROL_HOME: VSCODE_E2E_HOME },
   });
   await window().getByRole('tab', { name: 'Crowd Control' }).click();
-  await window().getByRole('button', { name: 'Assistente Section' }).click();
 });
 
 test.afterAll(async () => {
@@ -130,8 +90,12 @@ test.afterAll(async () => {
   await expect.poll(processesOfTheTestEditor).toEqual([]);
 });
 
-test('the view in the Crowd Control container shows the face, titled with the configured name', async () => {
+test('the face is the first view of the container, open, titled with the configured name', async () => {
   await expect(face().getByRole('heading', { level: 1, name: NAME })).toBeVisible();
+  await expect(window().locator('.pane-header').first()).toHaveAttribute(
+    'aria-label',
+    new RegExp(`^${NAME}`),
+  );
   await expect(face().locator('canvas')).toHaveAttribute('data-renderer', 'webgl');
   await expect(window().getByRole('button', { name: `${NAME} Section` })).toBeVisible();
   await expect(assistantButton()).toBeVisible();
@@ -219,41 +183,64 @@ test('an edit of the persona reaches the next turn of the simulated brain, and a
   await calm();
 });
 
-test('with the view hidden, the button opens the face in a floating window that stays on top', async () => {
-  if (!editor) throw new Error('the editor did not open');
-  const before = await windowsOf();
+test('the volume opens from the speaker button, and the voice switch turns the voice off', async () => {
+  await face().getByRole('button', { name: 'Volume e voz' }).click();
+  const slider = face().getByRole('slider', { name: 'Volume da voz' });
+  await expect(slider).toHaveAttribute('aria-valuetext', '80%');
+  await slider.focus();
+  await window().keyboard.press('ArrowLeft');
+  await expect.poll(async () => (await assistantOf(TARGET)).settings.speechVolume).toBe(0.79);
+  await face().getByRole('switch', { name: 'Voz', exact: true }).click();
+  await expect.poll(async () => (await assistantOf(TARGET)).settings.voiceOn).toBe(false);
+  await expect(face().getByText('Sem voz: a resposta vem só em texto.')).toBeVisible();
+  await saveShot(window(), 'assistant-volume');
+  await changeAssistant(TARGET, { voiceOn: true, speechVolume: 0.8 });
+  await face().getByRole('button', { name: 'Volume e voz' }).click();
+});
+
+test('an item that waits is shown, the service hears it was shown, and a click approves it', async () => {
+  await simulate(TARGET, {
+    kind: 'propose',
+    summary: 'Mudar o modelo para o Opus',
+    gateClass: 'authorize',
+    setting: { key: 'model', before: 'sonnet', after: 'opus' },
+  });
+  const waiting = face().getByRole('region', { name: 'Esperando a sua autorização' });
+  await expect(waiting.getByRole('listitem', { name: 'Mudar o modelo para o Opus' })).toContainText(
+    'De sonnet para opus',
+  );
+  await expect.poll(async () => (await assistantOf(TARGET)).view.items[0]?.state).toBe('shown');
+  await saveShot(window(), 'assistant-items');
+  await waiting.getByRole('button', { name: 'Aprovar: Mudar o modelo para o Opus' }).click();
+  await expect.poll(async () => (await assistantOf(TARGET)).view.items).toEqual([]);
+});
+
+test('handed over to Claude Code, the face and the button say so until it comes back', async () => {
+  await simulate(TARGET, { kind: 'hand_over', terminalId: 'terminal-x' });
+  await expect(
+    face().getByText('Aberto no Claude Code. A conversa continua no terminal.'),
+  ).toBeVisible();
+  await expect(assistantButton()).toHaveAccessibleName(`${NAME}, no Claude Code. Abrir a cara.`);
+  await expect(face().getByRole('button', { name: 'Falar' })).toBeDisabled();
+  await saveShot(window(), 'assistant-handed-over');
+  await simulate(TARGET, { kind: 'hand_over', terminalId: null });
+  await expect(face().getByRole('status')).toContainText('Pronto');
+});
+
+test('without the helper the button brings the face back to the side bar; with it, it shows and hides the native window', async () => {
   await command('View: Close Primary Side Bar');
-  const opened = editor.app.waitForEvent('window');
+  await expect(face().getByRole('heading', { level: 1, name: NAME })).toBeHidden();
   await assistantButton().click();
-  const floating = await opened;
-  await expect(faceIn(floating).getByRole('heading', { level: 1, name: NAME })).toBeVisible();
-  await expect.poll(async () => (await windowsOf()).length).toBe(before.length + 1);
-  await expect
-    .poll(async () => (await windowsOf()).filter((each) => each.alwaysOnTop).length)
-    .toBe(1);
+  await expect(face().getByRole('heading', { level: 1, name: NAME })).toBeVisible();
+  await simulate(TARGET, { kind: 'helper', installed: true });
   await assistantButton().click();
-  await expect.poll(async () => (await windowsOf()).length).toBe(before.length + 1);
-  await saveShot(floating, 'assistant-floating');
-  const facts = await windowsOf();
-  const parent = facts.find((each) => before.some((earlier) => earlier.id === each.id));
-  const child = facts.find((each) => !before.some((earlier) => earlier.id === each.id));
-  await editor.app.evaluate(({ BrowserWindow }: EditorMain, id: number) => {
-    BrowserWindow.getAllWindows()
-      .find((each) => each.id === id)
-      ?.close();
-  }, parent?.id ?? -1);
   await expect
-    .poll(async () => (await windowsOf()).length, { timeout: 15_000 })
-    .toBeLessThan(facts.length);
-  const afterParentCloses = await windowsOf();
-  const measured = {
-    floating: child,
-    parent,
-    floatingAfterTheParentCloses: afterParentCloses.some((each) => each.id === child?.id),
-    windowsAfterTheParentCloses: afterParentCloses.length,
-  };
-  mkdirSync(VSCODE_SHOTS, { recursive: true });
-  writeFileSync(join(VSCODE_SHOTS, 'floating-window.json'), JSON.stringify(measured, null, 2));
-  console.log(`floating window: ${JSON.stringify(measured)}`);
-  expect(child?.alwaysOnTop).toBe(true);
+    .poll(async () => (await assistantOf(TARGET)).view.status.window)
+    .toEqual({
+      available: true,
+      visible: true,
+    });
+  await assistantButton().click();
+  await expect.poll(async () => (await assistantOf(TARGET)).view.status.window.visible).toBe(false);
+  await simulate(TARGET, { kind: 'helper', installed: false });
 });
