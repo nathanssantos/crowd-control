@@ -28,6 +28,9 @@ describe('the assistant home', () => {
       expect(existsSync(join(home, entry))).toBe(true);
     }
     expect(readFileSync(join(home, 'CLAUDE.md'), 'utf8')).toContain('persona.md');
+    expect(readFileSync(join(home, 'CLAUDE.md'), 'utf8')).toContain(
+      'Antes de agir num projeto, leia o cartão dele',
+    );
     expect(existsSync(join(projects, 'CLAUDE.md'))).toBe(false);
     writeFileSync(join(home, 'CLAUDE.md'), '# meu texto\n');
     await ensureAssistantHome(home);
