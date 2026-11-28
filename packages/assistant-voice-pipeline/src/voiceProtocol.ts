@@ -21,12 +21,15 @@ export const voiceEventSchemas = {
     audioEndAt: epochMs,
     overlappedOwnSpeech: z.boolean(),
     rawText: z.string().optional(),
-    corrections: z.array(z.object({ heard: z.string(), term: z.string(), rule: z.string().optional() })).optional(),
+    corrections: z
+      .array(z.object({ heard: z.string(), term: z.string(), rule: z.string().optional() }))
+      .optional(),
   }),
   'speak.started': z.object({ id: z.string() }),
   'speak.finished': z.object({ id: z.string(), reason: z.enum(['done', 'stopped', 'failed']) }),
   error: z.object({ code: z.string(), message: z.string(), speechId: z.string().optional() }),
   'model.state': z.object({ model: z.string(), state: z.string() }),
+  'ptt.closed': z.object({ id: z.string(), reason: z.string() }),
 } as const;
 
 export type VoiceEventName = keyof typeof voiceEventSchemas;
@@ -103,6 +106,7 @@ export const voiceHelloSchema = z.object({
   protocolVersion: z.number(),
   models: z.record(z.string(), z.string()),
   captureConnected: z.boolean(),
+  children: z.array(z.object({ model: z.string(), pid: z.number() })).optional(),
 });
 
 export const speakStopSchema = z.object({ stopped: z.array(z.string()) });

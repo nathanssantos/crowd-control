@@ -86,6 +86,7 @@ export type WindowEvent =
 
 export interface VoicePipelineController extends VoicePipeline {
   start: () => Promise<void>;
+  talk: (action: TalkAction) => void;
   showWindow: (window: ShowWindow) => Promise<WindowState | undefined>;
   hideWindow: () => Promise<WindowState | undefined>;
   setWindowInteractive: (interactive: boolean) => Promise<WindowState | undefined>;
@@ -99,7 +100,9 @@ export interface VoicePipelineController extends VoicePipeline {
 
 export const DUCK_LEVEL = 0.3;
 export const TAP_MS = 350;
-export const TAP_LISTEN_MS = 1000 * 8; // 8 s
+export const TAP_TIMEOUT_SECONDS = 8;
+
+export type TalkAction = 'press' | 'release' | 'tap';
 export const CONVERSATION_IDLE_MS = 1000 * 8; // 8 s
 
 export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineController {
@@ -123,7 +126,6 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
   let playbackSampleRate = 16_000;
   let configured = '';
   let captureChain: Promise<void> = Promise.resolve();
-  let cancelTap: (() => void) | null = null;
   let cancelIdle: (() => void) | null = null;
 
   const emit = (event: VoiceEvent) => {
@@ -210,37 +212,65 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
     for (const speechId of [...pending]) finishSpeech(speechId, false);
   };
 
-  const closeTap = (command: 'ptt.close' | 'ptt.cancel') => {
-    cancelTap?.();
-    cancelTap = null;
+  const endPushToTalk = (command: 'ptt.close' | 'ptt.cancel' | null) => {
     pushToTalk = 'none';
-    void callVoice(command);
+    if (command !== null) void callVoice(command);
     void reconcileCapture();
     conversationIdleCheck();
   };
 
+  const openPushToTalk = (mode: 'hold' | 'tap') => {
+    pushToTalk = mode;
+    const glossary = options.settings().glossary;
+    void callVoice(
+      'ptt.open',
+      mode === 'hold'
+        ? { glossary, mode }
+        : { glossary, mode, timeoutSeconds: TAP_TIMEOUT_SECONDS },
+    );
+    void reconcileCapture();
+  };
+
+  const holdStarted = () => {
+    if (muted) return;
+    if (pushToTalk !== 'none') void callVoice('ptt.cancel');
+    pressedAt = clock.now().getTime();
+    openPushToTalk('hold');
+  };
+
+  const holdEnded = () => {
+    if (pushToTalk !== 'hold') return;
+    if (clock.now().getTime() - pressedAt < TAP_MS) {
+      void callVoice('ptt.cancel');
+      openPushToTalk('tap');
+      return;
+    }
+    endPushToTalk('ptt.close');
+  };
+
+  const tapped = () => {
+    if (muted) return;
+    if (pushToTalk === 'none') {
+      openPushToTalk('tap');
+      return;
+    }
+    endPushToTalk('ptt.close');
+  };
+
+  const talk = (action: TalkAction) => {
+    if (action === 'press') holdStarted();
+    else if (action === 'release') holdEnded();
+    else tapped();
+  };
+
   const pressed = () => {
     emit({ kind: 'push_to_talk', pressed: true });
-    if (muted) return;
-    if (pushToTalk === 'tap') closeTap('ptt.cancel');
-    pushToTalk = 'hold';
-    pressedAt = clock.now().getTime();
-    void callVoice('ptt.open', { glossary: options.settings().glossary });
-    void reconcileCapture();
+    holdStarted();
   };
 
   const released = () => {
     emit({ kind: 'push_to_talk', pressed: false });
-    if (pushToTalk !== 'hold') return;
-    if (clock.now().getTime() - pressedAt < TAP_MS) {
-      pushToTalk = 'tap';
-      cancelTap = clock.after(TAP_LISTEN_MS, () => {
-        cancelTap = null;
-        if (pushToTalk === 'tap') closeTap('ptt.cancel');
-      });
-      return;
-    }
-    closeTap('ptt.close');
+    holdEnded();
   };
 
   const speechStarted = (audioAt: number, overlapsAssistant: boolean) => {
@@ -273,8 +303,10 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
       case 'speech.ended':
         speechOpen = false;
         emit({ kind: 'speech_ended', at: isoFromEpochMs(event.data.audioEndAt) });
-        if (pushToTalk === 'tap') closeTap('ptt.close');
-        else conversationIdleCheck();
+        conversationIdleCheck();
+        return;
+      case 'ptt.closed':
+        if (pushToTalk === 'tap') endPushToTalk(null);
         return;
       case 'utterance':
         emit({ kind: 'utterance', utterance: utteranceFrom(event.data) });
@@ -320,11 +352,7 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
     if (hello.success) voiceCaptureConnected = hello.data.captureConnected;
     await configureVoice(true);
     await callVoice('wake.set', { enabled: wakeEnabled });
-    if (pushToTalk !== 'none') {
-      cancelTap?.();
-      cancelTap = null;
-      pushToTalk = 'none';
-    }
+    pushToTalk = 'none';
     await reconcileCapture();
   };
 
@@ -414,7 +442,7 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
         return;
       case 'close_microphone':
         microphoneWanted = false;
-        if (pushToTalk !== 'none') closeTap('ptt.cancel');
+        if (pushToTalk !== 'none') endPushToTalk('ptt.cancel');
         void reconcileCapture();
         return;
       case 'wake_by_voice':
@@ -423,7 +451,7 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
         return;
       case 'mute':
         muted = command.muted;
-        if (muted && pushToTalk !== 'none') closeTap('ptt.cancel');
+        if (muted && pushToTalk !== 'none') endPushToTalk('ptt.cancel');
         void reconcileCapture();
         return;
       case 'speak':
@@ -455,6 +483,7 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
       };
     },
     send,
+    talk,
     start: async () => {
       subscribeHelper();
       subscribeVoice();
@@ -495,7 +524,6 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
     }),
     dispose: () => {
       for (const unsubscribe of subscriptions.splice(0)) unsubscribe();
-      cancelTap?.();
       cancelIdle?.();
       listeners.clear();
       windowListeners.clear();
