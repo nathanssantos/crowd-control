@@ -43,6 +43,10 @@ import { z } from 'zod';
 import { registerAdapterRoutes } from './adapter-routes.ts';
 import type { AssistantHost } from './assistant/assistant-host.ts';
 import { registerAssistantRoutes } from './assistant/assistant-routes.ts';
+import {
+  type AssistantBrainRoutes,
+  registerAssistantBrainRoutes,
+} from './assistant-brain/routes.ts';
 import type { DaemonConfig } from './config.ts';
 import { listDirectory, NotADirectory } from './directories.ts';
 import { NotFound, Refused } from './errors.ts';
@@ -93,6 +97,7 @@ export interface ServerDependencies {
   pendings: Pick<PendingWatcher, 'check'>;
   observation: ObservationServices;
   assistant?: AssistantHost;
+  assistantBrain?: AssistantBrainRoutes;
 }
 
 interface OfProject {
@@ -375,6 +380,9 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
   }
 
   if (dependencies.assistant) registerAssistantRoutes(server, dependencies.assistant);
+  if (dependencies.assistantBrain) {
+    registerAssistantBrainRoutes(server, dependencies.assistantBrain);
+  }
 
   server.get(EVENTS_SOCKET_PATH, { websocket: true }, (socket, request) => {
     const { after } = eventsQuerySchema.parse(request.query);

@@ -23,6 +23,7 @@ const STATE_WORDS: Record<AssistantStatus['state'], string> = {
   speaking: 'falando',
   waiting: 'espera você',
   muted: 'no mudo',
+  handed_over: 'no Claude Code',
   unavailable: 'indisponível',
 };
 
@@ -33,6 +34,7 @@ const STATE_ICONS: Record<AssistantStatus['state'], string> = {
   speaking: '$(unmute)',
   waiting: '$(bell-dot)',
   muted: '$(mute)',
+  handed_over: '$(terminal)',
   unavailable: '$(circle-slash)',
 };
 

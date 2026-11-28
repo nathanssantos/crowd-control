@@ -27,6 +27,7 @@ function workspaceWith(status: Partial<AssistantStatus>, name = NAME): Workspace
       status: { ...STARTING_ASSISTANT_STATUS, state: 'idle', reason: null, ...status },
       captions: [],
       persona: null,
+      items: [],
     },
   };
 }

@@ -1,15 +1,13 @@
 import { z } from 'zod';
 import { DEFAULT_ASSISTANT_VALUES } from './assistant-defaults.ts';
 import { proposalItemSchema } from './assistant-gate.ts';
-import { openedTerminalSchema } from './terminal.ts';
+import { ASSISTANT_ITEMS_ROUTE, type ItemAnswerBody } from './assistant-service.ts';
 
 export const ASSISTANT_NAME_PLACEHOLDER = '{nome}';
 export const ASSISTANT_ROUTE = '/api/assistant';
 export const ASSISTANT_LEVELS_SOCKET_PATH = '/api/assistant/levels';
 export const ASSISTANT_WINDOW_ROUTE = '/api/assistant/window';
 export const ASSISTANT_DICTATE_ROUTE = '/api/assistant/dictate';
-export const ASSISTANT_OPEN_IN_CLAUDE_CODE_ROUTE = '/api/assistant/open-in-claude-code';
-export const ASSISTANT_ITEMS_ROUTE = '/api/assistant/items';
 export const ASSISTANT_HOME_FOLDER = 'assistant';
 export const ASSISTANT_PERSONA_FILE = 'persona.md';
 
@@ -246,12 +244,7 @@ export const dictateBodySchema = z.object({
 });
 export type DictateBody = z.infer<typeof dictateBodySchema>;
 
-export const ITEM_DECISIONS = ['approve', 'deny'] as const;
-export const itemAnswerBodySchema = z.object({ decision: z.enum(ITEM_DECISIONS) });
-export type ItemAnswerBody = z.infer<typeof itemAnswerBodySchema>;
 export type ItemDecision = ItemAnswerBody['decision'];
-
-export const openedInClaudeCodeSchema = openedTerminalSchema;
 
 export const restoredPersonaSchema = z.object({ path: z.string(), backup: z.string().nullable() });
 export type RestoredPersona = z.infer<typeof restoredPersonaSchema>;

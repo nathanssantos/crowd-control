@@ -11,7 +11,12 @@ export function emptyAssistantView(): AssistantView {
   return { status: STARTING_ASSISTANT_STATUS, captions: [], persona: null, items: [] };
 }
 
+function isWhole(view: Partial<AssistantView> | undefined): view is AssistantView {
+  return view?.items !== undefined && view.status?.window !== undefined;
+}
+
 export function assistantViewOf(state: { assistant?: Partial<AssistantView> }): AssistantView {
+  if (isWhole(state.assistant)) return state.assistant;
   const empty = emptyAssistantView();
   const view = { ...empty, ...state.assistant };
   return { ...view, status: { ...empty.status, ...view.status } };

@@ -112,6 +112,14 @@ describe('the view of the assistant', () => {
     expect(state.lastEventId).toBe(4);
   });
 
+  it('a whole view is read as it is, so a screen that selects it sees the same object', () => {
+    const state = applyToWorkspace(
+      emptyWorkspace(),
+      envelope(1, { type: 'assistant.persona_loaded', payload: { persona } }),
+    );
+    expect(assistantViewOf(state)).toBe(assistantViewOf(state));
+  });
+
   it('a view kept by an older service gets the new parts with their starting values', () => {
     const { items: _items, ...older } = emptyAssistantView();
     const { window: _window, ...olderStatus } = STARTING_ASSISTANT_STATUS;

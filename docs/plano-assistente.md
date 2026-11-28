@@ -360,6 +360,12 @@ acessibilidade e automação (apps e janelas), gravação de tela (só se ele pr
   ajudante (decidido)**: sempre na frente, sobre um aplicativo em tela cheia e em todos os espaços, com tamanho livre,
   fundo transparente e sem roubar o foco do que você digita. Ela mostra a mesma página da aba, num formato compacto, e
   deixa o clique passar enquanto ele só ouve ou fala. Não depende de janela nenhuma do VS Code e não pede permissão.
+  - **O botão direito abre o menu da janela (decidido):** maximizar, tela cheia, voltar ao tamanho compacto, sempre
+    na frente e esconder. Em tela cheia ela ocupa um espaço próprio do macOS, como qualquer aplicativo: você passa
+    para ela e para as outras telas com os gestos. A conversa por voz não depende de a janela estar à vista.
+  - Maximizada ou em tela cheia, a página mostra o formato inteiro: a linha grande, a legenda, os controles e o que
+    espera autorização. Compacta, mostra só a linha, o estado, falar e mudo.
+  - O botão direito funciona sempre, mesmo quando a janela deixa o clique comum passar.
   - **(a provar)** O comportamento sobre tela cheia, o foco do teclado e a memória que ela soma.
   - Windows e Linux ficam para depois: lá, um widget Electron faria o mesmo papel.
 - O botão de mudo fica na cara e na barra de status, e mostra se ele está ouvindo.

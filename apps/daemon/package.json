@@ -12,6 +12,8 @@
   },
   "dependencies": {
     "@crowd-control/account-probe": "workspace:*",
+    "@crowd-control/assistant-brain": "workspace:*",
+    "@crowd-control/assistant-gate": "workspace:*",
     "@crowd-control/assistant-runtime": "workspace:*",
     "@crowd-control/connector-skills-bridge": "workspace:*",
     "@crowd-control/core": "workspace:*",
