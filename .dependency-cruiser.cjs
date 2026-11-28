@@ -33,6 +33,14 @@ module.exports = {
       to: { pathNot: ['^packages/core/src', '^packages/protocol/src'] },
     },
     {
+      name: 'assistant-runtime-depends-only-on-the-contract',
+      comment:
+        'The conversation of the assistant is pure: the voice and the brain arrive through its ports.',
+      severity: 'error',
+      from: { path: '^packages/assistant-runtime/src', pathNot: TESTS },
+      to: { pathNot: ['^packages/assistant-runtime/src', '^packages/protocol/src'] },
+    },
+    {
       name: 'connector-kit-depends-only-on-the-contract',
       comment:
         'The connector contract carries no runtime: a connector gets what it needs injected.',

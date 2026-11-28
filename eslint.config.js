@@ -104,7 +104,9 @@ export default tseslint.config(
     languageOptions: { globals: globals.node },
   },
   {
-    files: ['packages/{protocol,core,connector-kit,connector-skills-bridge}/src/**/*.ts'],
+    files: [
+      'packages/{protocol,core,connector-kit,connector-skills-bridge,assistant-runtime}/src/**/*.ts',
+    ],
     ...typeChecked,
     rules: {
       ...typeChecked.rules,

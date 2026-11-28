@@ -1,0 +1,60 @@
+export type VoiceEvent =
+  | { kind: 'wake'; phrase: string; at: string }
+  | { kind: 'speech_started'; at: string; overlapsAssistant: boolean }
+  | {
+      kind: 'utterance';
+      id: string;
+      text: string;
+      at: string;
+      overlappedAssistant: boolean;
+    }
+  | { kind: 'speech_ended'; at: string }
+  | { kind: 'levels'; input: number; output: number }
+  | { kind: 'spoken'; speechId: string; completed: boolean }
+  | { kind: 'microphone_taken'; by: string }
+  | { kind: 'microphone_released' }
+  | { kind: 'push_to_talk'; pressed: boolean };
+
+export type VoiceCommand =
+  | { kind: 'open_microphone' }
+  | { kind: 'close_microphone' }
+  | { kind: 'wake_by_voice'; enabled: boolean; phrases: string[] }
+  | { kind: 'mute'; muted: boolean }
+  | { kind: 'speak'; speechId: string; text: string; voice: string }
+  | { kind: 'stop_speaking' }
+  | { kind: 'duck'; ducked: boolean };
+
+export interface VoicePipeline {
+  listen: (listener: (event: VoiceEvent) => void) => () => void;
+  send: (command: VoiceCommand) => void;
+}
+
+export interface PersonaForTurn {
+  prompt: string;
+  honesty: number;
+  humor: number;
+}
+
+export interface BrainTurn {
+  turnId: string;
+  text: string;
+  name: string;
+  model: string;
+  persona: PersonaForTurn;
+}
+
+export type BrainEvent =
+  | { kind: 'piece'; turnId: string; text: string }
+  | { kind: 'done'; turnId: string; waitsForYou: boolean }
+  | { kind: 'failed'; turnId: string; reason: string };
+
+export interface Brain {
+  listen: (listener: (event: BrainEvent) => void) => () => void;
+  send: (turn: BrainTurn) => void;
+  interrupt: (turnId: string) => void;
+}
+
+export interface RuntimeClock {
+  now: () => Date;
+  after: (delayMs: number, task: () => void) => () => void;
+}
