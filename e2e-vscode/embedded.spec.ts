@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { expect, type FrameLocator, type Page, test } from '@playwright/test';
+import { expect, type Frame, type FrameLocator, type Page, test } from '@playwright/test';
 import type { FakeClaudeRecord } from './fake-claude.ts';
 import {
   ACCOUNTS_E2E_HOME,
@@ -25,6 +25,20 @@ test.describe.configure({ mode: 'serial' });
 
 let editor: LaunchedEditor | undefined;
 let unsigned: SignedInAccount = { id: '', configDirectory: '' };
+const frameEvents: string[] = [];
+const FRAME_URL_SHOWN = 160;
+const STATE_READ_MS = 1000 * 5; // 5 s
+
+function recordFrames(page: Page): void {
+  const note = (what: string) => (frame: Frame) => {
+    frameEvents.push(
+      `${new Date().toISOString()} ${what} ${frame.name()} ${frame.url().slice(0, FRAME_URL_SHOWN)}`,
+    );
+  };
+  page.on('frameattached', note('attached'));
+  page.on('framenavigated', note('navigated'));
+  page.on('framedetached', note('detached'));
+}
 
 function window(): Page {
   if (!editor) throw new Error('the editor did not open');
@@ -55,7 +69,40 @@ test.beforeAll(async () => {
     folder: EMBEDDED_E2E_PROJECT,
     environment: { CROWD_CONTROL_HOME: ACCOUNTS_E2E_HOME },
   });
+  recordFrames(window());
   await window().getByRole('tab', { name: 'Crowd Control' }).click();
+});
+
+test.afterEach(async ({ browserName: _browserName }, testInfo) => {
+  if (testInfo.status === testInfo.expectedStatus || !editor) return;
+  const page = await embedded()
+    .locator('html')
+    .evaluate(
+      () => ({
+        url: location.href,
+        loadedAt: new Date(performance.timeOrigin).toISOString(),
+        navigations: performance
+          .getEntriesByType('navigation')
+          .map((entry) => (entry as PerformanceNavigationTiming).type),
+        openMenus: Array.from(document.querySelectorAll('[role="menu"]'), (menu) => ({
+          state: menu.getAttribute('data-state'),
+          items: menu.querySelectorAll('[role^="menuitem"]').length,
+        })),
+        modeButton: document.querySelector('button[aria-haspopup="menu"]')?.outerHTML ?? null,
+        focused: document.activeElement?.outerHTML.slice(0, 300) ?? null,
+      }),
+      undefined,
+      { timeout: STATE_READ_MS },
+    )
+    .catch((error: unknown) => ({ unreadable: String(error) }));
+  await testInfo.attach('navegacoes-dos-frames', {
+    body: frameEvents.join('\n'),
+    contentType: 'text/plain',
+  });
+  await testInfo.attach('estado-da-pagina-e-do-menu', {
+    body: JSON.stringify(page, null, 2),
+    contentType: 'application/json',
+  });
 });
 
 test.afterAll(async () => {
