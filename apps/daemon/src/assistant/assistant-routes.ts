@@ -1,8 +1,10 @@
 import {
+  ASSISTANT_ANNOUNCE_ROUTE,
   ASSISTANT_DICTATE_ROUTE,
   ASSISTANT_LEVELS_SOCKET_PATH,
   ASSISTANT_ROUTE,
   ASSISTANT_WINDOW_ROUTE,
+  announceBodySchema,
   dictateBodySchema,
   type ErrorResponse,
   muteBodySchema,
@@ -21,6 +23,11 @@ const REFUSALS = {
   handed_over: 'The conversation is open in Claude Code. Close that terminal to talk here.',
 } as const;
 const NO_WINDOW = 'The native window of the helper is not installed.';
+const ANNOUNCE_REFUSALS = {
+  muted: REFUSALS.muted,
+  unavailable: REFUSALS.unavailable,
+  voice_off: 'The voice is off, so nothing is spoken.',
+} as const;
 
 export function registerAssistantRoutes(server: FastifyInstance, assistant: AssistantHost): void {
   server.get(ASSISTANT_ROUTE, () => assistant.snapshot());
@@ -29,6 +36,13 @@ export function registerAssistantRoutes(server: FastifyInstance, assistant: Assi
     const outcome = assistant.talk(talkBodySchema.parse(request.body).action);
     if (outcome === 'accepted') return reply.code(204).send();
     const body: ErrorResponse = { error: outcome, message: REFUSALS[outcome] };
+    return reply.code(409).send(body);
+  });
+
+  server.post(ASSISTANT_ANNOUNCE_ROUTE, async (request, reply) => {
+    const outcome = assistant.announce(announceBodySchema.parse(request.body).text);
+    if (outcome === 'spoken') return reply.code(204).send();
+    const body: ErrorResponse = { error: outcome, message: ANNOUNCE_REFUSALS[outcome] };
     return reply.code(409).send(body);
   });
 

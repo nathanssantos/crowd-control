@@ -16,6 +16,7 @@ export const ASSISTANT_WIDGET_PATH = '/assistant?surface=widget';
 export const ASSISTANT_WINDOW_ROUTE = '/api/assistant/window';
 export const ASSISTANT_TURN_REPORT_PREFIX = 'assistant.turn ';
 export const ASSISTANT_DICTATE_ROUTE = '/api/assistant/dictate';
+export const ASSISTANT_ANNOUNCE_ROUTE = '/api/assistant/announce';
 export const ASSISTANT_HOME_FOLDER = 'assistant';
 export const ASSISTANT_FILE_FOLDER = '.claude';
 export const ASSISTANT_FILE = 'assistant.md';
@@ -35,6 +36,7 @@ const PHRASE_LENGTH = 60;
 const MOST_PHRASES = 8;
 const SETTING_TEXT_LENGTH = 200;
 const LAST_WEEKDAY = 6;
+const ANNOUNCEMENT_LENGTH = 400;
 const MIN_CONVERSATION_SECONDS = 5;
 const MAX_CONVERSATION_SECONDS = 600;
 
@@ -295,6 +297,11 @@ export type MuteBody = z.infer<typeof muteBodySchema>;
 
 export const windowBodySchema = z.object({ visible: z.boolean() });
 export type WindowBody = z.infer<typeof windowBodySchema>;
+
+export const announceBodySchema = z.object({
+  text: z.string().trim().min(1).max(ANNOUNCEMENT_LENGTH),
+});
+export type AnnounceBody = z.infer<typeof announceBodySchema>;
 
 export const dictateBodySchema = z.object({
   sessionId: z.string().min(1),

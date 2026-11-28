@@ -19,6 +19,7 @@ import type {
 import {
   createAssistantRuntime,
   type DictationHeard,
+  HEALTH_SETTLE_MS,
   HOURS_CHECK_MS,
   LISTEN_TIMEOUT_MS,
   NOISE_GRACE_MS,
@@ -201,6 +202,7 @@ describe('when the assistant cannot run', () => {
     rig.runtime.talk('tap');
     expect(rig.state()).toBe('listening');
     raw.emit({ kind: 'microphone_health', delivering: false });
+    rig.clock.advance(HEALTH_SETTLE_MS);
     expect(rig.runtime.status()).toMatchObject({
       state: 'unavailable',
       reason: 'microphone_silent',
@@ -209,13 +211,31 @@ describe('when the assistant cannot run', () => {
     expect(rig.runtime.talk('tap')).toBe('unavailable');
     expect(rig.statuses.at(-1)?.reason).toBe('microphone_silent');
     raw.emit({ kind: 'microphone_health', delivering: true });
+    rig.clock.advance(HEALTH_SETTLE_MS);
     expect(rig.runtime.status()).toMatchObject({ state: 'idle', reason: null });
+  });
+
+  it('a health that flaps faster than it settles publishes no status at all', () => {
+    const raw = rawVoice();
+    const rig = bench({}, { voice: raw });
+    const before = rig.statuses.length;
+    for (let report = 0; report < 1000; report += 1) {
+      raw.emit({ kind: 'microphone_health', delivering: report % 2 === 1 });
+    }
+    rig.clock.advance(HEALTH_SETTLE_MS * 2);
+    expect(rig.statuses.length - before).toBe(0);
+    raw.emit({ kind: 'microphone_health', delivering: false });
+    raw.emit({ kind: 'microphone_health', delivering: false });
+    rig.clock.advance(HEALTH_SETTLE_MS);
+    expect(rig.statuses.length - before).toBe(1);
+    expect(rig.statuses.at(-1)?.reason).toBe('microphone_silent');
   });
 
   it('a problem of the host wins over a silent microphone, and the silence shows once it clears', () => {
     const raw = rawVoice();
     const rig = bench({}, { voice: raw });
     raw.emit({ kind: 'microphone_health', delivering: false });
+    rig.clock.advance(HEALTH_SETTLE_MS);
     rig.runtime.setVoiceProblem('voice_start_failed');
     expect(rig.runtime.status().reason).toBe('voice_start_failed');
     rig.runtime.setVoiceProblem(null);
@@ -1226,5 +1246,63 @@ describe('the conversation the voice is attached to', () => {
     expect(rig.statuses.at(-1)?.conversationTitle).toBe('Corrigir o frete');
     rig.runtime.setConversationTitle(null);
     expect(rig.runtime.status().conversationTitle).toBeNull();
+  });
+});
+
+describe('a caption is cut only when its speech was really interrupted', () => {
+  function answeredWithTheSpokenEventLate(): { raw: Rig; rig: Bench } {
+    const raw = rawVoice();
+    const rig = bench({}, { voice: raw });
+    rig.runtime.talk('tap');
+    raw.emit(spoken('oi'));
+    rig.clock.advance(LONG / 10);
+    expect(rig.kinds()).toContain('speak');
+    expect(rig.said()[0]?.outcome).toBe('done');
+    return { raw, rig };
+  }
+
+  function utterance(text: string, overlapsAssistantSpeech: boolean): VoiceEvent {
+    return {
+      kind: 'utterance',
+      utterance: { id: text, text, capturedAt: '', source: 'microphone', overlapsAssistantSpeech },
+    };
+  }
+
+  it('a new phrase that does not overlap its voice finds the answer finished, not cut', () => {
+    const { raw, rig } = answeredWithTheSpokenEventLate();
+    raw.emit(utterance('e aí', false));
+    expect(rig.said()[0]).toMatchObject({ cut: false, outcome: 'done', text: 'Ouvi: oi.' });
+    expect(rig.said()[0]?.voiced).toBe('Ouvi: oi.'.length);
+    expect(rig.kinds()).not.toContain('stop_speaking');
+  });
+
+  it('a phrase said over its voice does cut it', () => {
+    const { raw, rig } = answeredWithTheSpokenEventLate();
+    raw.emit(utterance('e aí', true));
+    expect(rig.said()[0]).toMatchObject({ cut: true });
+    expect(rig.kinds()).toContain('stop_speaking');
+  });
+});
+
+describe('an announcement spoken through the assistant', () => {
+  it('shows as speaking while it plays and goes back to rest when it ends', () => {
+    const raw = rawVoice();
+    const rig = bench({}, { voice: raw });
+    expect(rig.runtime.announce('Estou ouvindo.')).toBe('spoken');
+    expect(rig.state()).toBe('speaking');
+    const speak = rig.commands().find((command) => command.kind === 'speak');
+    if (speak?.kind !== 'speak') throw new Error('nothing was spoken');
+    expect(speak.text).toBe('Estou ouvindo.');
+    raw.emit({ kind: 'spoken', speechId: speak.speechId, completed: true });
+    expect(rig.state()).toBe('idle');
+    expect(rig.captions()).toEqual([]);
+  });
+
+  it('with the voice off, muted or unavailable it says why and speaks nothing', () => {
+    expect(bench({ voiceOn: false }).runtime.announce('oi')).toBe('voice_off');
+    const muted = bench();
+    muted.runtime.setMuted(true);
+    expect(muted.runtime.announce('oi')).toBe('muted');
+    expect(bench({}, { voice: null }).runtime.announce('oi')).toBe('unavailable');
   });
 });

@@ -24,6 +24,7 @@ export {
   createAssistantRuntime,
   type DictationHeard,
   type DictationTarget,
+  type AnnounceOutcome,
   type TalkOutcome,
 } from './runtime.ts';
 export {

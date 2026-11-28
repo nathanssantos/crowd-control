@@ -231,6 +231,20 @@ describe('the routes of the assistant', () => {
     expect((await snapshot()).wakePhrases).toEqual(['ei Hub']);
   });
 
+  it('an announcement is spoken through the assistant and shows as speaking until it ends', async () => {
+    const { post, snapshot, clock } = await start();
+    expect((await post('/api/assistant/announce', { text: 'Estou ouvindo.' })).statusCode).toBe(
+      204,
+    );
+    expect((await snapshot()).view.status.state).toBe('speaking');
+    clock.advance(LONG);
+    expect((await snapshot()).view.status.state).toBe('idle');
+    await post('/api/settings', { assistant: { voiceOn: false } });
+    const refused = await post('/api/assistant/announce', { text: 'Estou ouvindo.' });
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json()).toMatchObject({ error: 'voice_off' });
+  });
+
   it('the native window is unavailable without the helper; with it, the button shows and hides it', async () => {
     const { post } = await start();
     const refused = await post('/api/assistant/window', { visible: true });

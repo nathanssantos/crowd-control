@@ -7,6 +7,7 @@ import {
   createScriptedVoice,
   type RuntimeClock,
   type ScriptedVoice,
+  type AnnounceOutcome,
   type TalkOutcome,
   VOICE_SIMULATIONS,
   type VoiceSimulation,
@@ -59,6 +60,7 @@ export interface AssistantHost {
   snapshot: () => AssistantSnapshot;
   talk: (action: TalkAction) => TalkOutcome;
   dictate: (action: TalkAction, sessionId: string) => TalkOutcome;
+  announce: (text: string) => AnnounceOutcome;
   showWindow: (visible: boolean) => WindowOutcome;
   handOver: (terminalId: string | null) => void;
   home: () => string;
@@ -334,6 +336,7 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
       };
     },
     talk: (action) => runtime.talk(action),
+    announce: (text) => runtime.announce(text),
     dictate: (action, sessionId) =>
       runtime.dictate(action, {
         sessionId,
