@@ -12,7 +12,7 @@ export type VoiceEvent =
   | { kind: 'microphone_taken'; by: string }
   | { kind: 'microphone_released' }
   | { kind: 'push_to_talk'; pressed: boolean }
-  | { kind: 'microphone_health'; delivering: boolean };
+  | { kind: 'microphone_health'; delivering: boolean; problem?: 'silent' | 'permission' };
 
 export type VoiceCommand =
   | { kind: 'open_microphone'; glossary: string[] }

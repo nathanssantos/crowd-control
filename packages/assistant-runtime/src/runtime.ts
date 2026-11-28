@@ -112,7 +112,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
   const assistantId = options.assistantId ?? ROOT_ASSISTANT_ID;
   let reason = unavailableReasonOf(voice, brain);
   let hostProblem: VoiceProblem | null = null;
-  let microphoneSilent = false;
+  let microphoneProblem: 'microphone_silent' | 'microphone_permission' | null = null;
   let phase: Phase = 'idle';
   let muted = false;
   let takenBy: string | null = null;
@@ -254,10 +254,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
   };
 
   function changeReason(): boolean {
-    const next =
-      unavailableReasonOf(voice, brain) ??
-      hostProblem ??
-      (microphoneSilent ? 'microphone_silent' : null);
+    const next = unavailableReasonOf(voice, brain) ?? hostProblem ?? microphoneProblem;
     if (next === reason) return false;
     if (next !== null) {
       leaveConversation();
@@ -536,7 +533,11 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
         takenBy = null;
         break;
       case 'microphone_health':
-        microphoneSilent = !event.delivering;
+        microphoneProblem = event.delivering
+          ? null
+          : event.problem === 'permission'
+            ? 'microphone_permission'
+            : 'microphone_silent';
         changeReason();
         break;
       case 'push_to_talk':

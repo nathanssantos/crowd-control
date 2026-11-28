@@ -599,6 +599,8 @@ export const messages = {
       voice_start_failed: 'A voz não ligou. Veja o log do serviço e reinicie o serviço.',
       microphone_silent:
         'O microfone não está mandando som. Confira a permissão do microfone para o ajudante e o dispositivo de entrada.',
+      microphone_permission:
+        'Falta a permissão do microfone para o Crowd Control. Libere em Ajustes do Sistema > Privacidade e Segurança > Microfone.',
     },
     microphoneTaken: (by: string) =>
       `${by} está usando o microfone. A escuta volta quando ele soltar.`,

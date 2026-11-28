@@ -212,6 +212,18 @@ describe('when the assistant cannot run', () => {
     expect(rig.runtime.status()).toMatchObject({ state: 'idle', reason: null });
   });
 
+  it('a missing microphone permission is its own reason, and clears when the microphone delivers', () => {
+    const raw = rawVoice();
+    const rig = bench({}, { voice: raw });
+    raw.emit({ kind: 'microphone_health', delivering: false, problem: 'permission' });
+    expect(rig.runtime.status()).toMatchObject({
+      state: 'unavailable',
+      reason: 'microphone_permission',
+    });
+    raw.emit({ kind: 'microphone_health', delivering: true });
+    expect(rig.runtime.status().reason).toBeNull();
+  });
+
   it('a problem of the host wins over a silent microphone, and the silence shows once it clears', () => {
     const raw = rawVoice();
     const rig = bench({}, { voice: raw });
