@@ -417,6 +417,10 @@ acessibilidade e automação (apps e janelas), gravação de tela (só se ele pr
 - **Falando:** a linha segue o nível da voz dele, com distorção e um eco fantasma atrás.
 - **Esperando você:** a linha fica âmbar e pulsa.
 - **Mudo:** a linha fica reta e apagada.
+- **A linha é a mesma em todo lugar (decidido):** a aba do VS Code e a janela solta mostram a mesma página, com o mesmo
+  efeito. O formato compacto muda o que cabe em volta da linha, nunca o desenho dela.
+- **Para depois (decidido):** a cor da linha vira um ajuste. Cada assistente tem a própria cor, igual dentro e fora do
+  VS Code, e ela é a identidade visual daquele assistente. Por isso a cor é um parâmetro só do desenho, desde já.
 - Referências de partida: os componentes Siri Wave e Dither Orb (WebGL, licença a conferir) e o visualizador "aura" da
   LiveKit. A cor e a forma seguem os tokens do tema do VS Code.
 
@@ -620,8 +624,10 @@ chamada são otimistas até a medição com a sua voz. O detalhe está em `docs/
 5. **O Slack.** A conta em uso não tem o conector. Ou você o conecta nela, ou ele vai pelo navegador.
 6. **O Teams pela tela** quebra quando o Teams muda a interface. A T5 mede se é usável.
 7. **A voz na conversa de verdade.** A `pm_alex` foi escolhida por amostras. A sessão com você presente confirma.
-8. **Windows e Linux.** O plano é só para o macOS: o ajudante é Swift. Fica para depois.
-9. **O gasto por hora de uso,** com a sessão do assistente aberta o dia todo. A T2 mede.
+8. **Mais de um assistente.** A cor por assistente supõe que pode haver mais de um, cada um com nome, personalidade,
+   voz e cor. O plano é de um só. Quando vier, os ajustes viram uma lista.
+9. **Windows e Linux.** O plano é só para o macOS: o ajudante é Swift. Fica para depois.
+10. **O gasto por hora de uso,** com a sessão do assistente aberta o dia todo. A T2 mede.
 
 ## Fontes
 
