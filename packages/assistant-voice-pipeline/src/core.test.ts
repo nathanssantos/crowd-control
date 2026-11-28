@@ -594,6 +594,17 @@ describe('the talk and volume commands of the port', () => {
     expect(opens(voice)).toBe(1);
   });
 
+  it('the tone of falling asleep plays on the helper, never over a speech', async () => {
+    const { helper, pipeline } = await started();
+    pipeline.send({ kind: 'tone', tone: 'asleep' });
+    await settle();
+    expect(helper.last('play.tone')).toEqual({ tone: 'asleep' });
+    pipeline.send({ kind: 'speak', speechId: 'a1', text: 'Certo.', voice: 'pm_alex' });
+    pipeline.send({ kind: 'tone', tone: 'asleep' });
+    await settle();
+    expect(helper.names().filter((name) => name === 'play.tone')).toHaveLength(1);
+  });
+
   it('the talk command of the port is the talk of the pipeline', async () => {
     const { voice, pipeline, events, clock } = await started();
     pipeline.send({ kind: 'talk', action: 'press' });

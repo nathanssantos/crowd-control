@@ -724,6 +724,10 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
         followUpUntil = clock.now().getTime() + command.seconds * 1000;
         openFollowUp();
         return;
+      case 'tone':
+        if (pending.size > 0) return;
+        void callHelper('play.tone', { tone: command.tone });
+        return;
     }
   };
 
