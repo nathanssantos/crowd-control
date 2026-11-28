@@ -116,3 +116,30 @@ def test_rename_changes_the_phrase_at_once(rig):
     wakes = client.events("wake", after=marker)
     assert [wake.message["data"]["phrase"] for wake in wakes] == [f"ei {RENAMED}"]
     client.request("configure", {"name": TEST_NAME})
+
+
+def test_a_skill_said_aloud_arrives_written_as_the_skill(rig):
+    client = voice_client(rig)
+    assert client.request("configure", {"skills": ["workflow-loop"], "projects": ["web-port"]})["ok"]
+    spoken = spoken_file(rig.audio_dir, "skill", [0.5, "Roda o workflow loop no web port.", 1.0])
+    marker = uptime_ns()
+    client.request("ptt.open", {"id": "ptt-skill"})
+    rig.play_as_microphone(spoken)
+    client.wait_event("speech.ended", 30, after=marker)
+    client.request("ptt.close")
+    data = client.wait_event("utterance", 60, after=marker, where=lambda d: d["id"] == "ptt-skill").message["data"]
+    assert "workflow-loop" in data["text"], data
+    assert "web-port" in data["text"], data
+    assert data["rawText"] != data["text"]
+    assert {correction["term"] for correction in data["corrections"]} >= {"workflow-loop", "web-port"}
+
+
+def test_speech_reports_the_caption_and_what_the_voice_said(rig):
+    client = voice_client(rig)
+    rig.play_as_microphone(spoken_file(rig.audio_dir, "silent-2", [1.0]))
+    marker = uptime_ns()
+    client.request("speak", {"id": "say-2", "text": "Abre o PR #480 e faz o deploy."})
+    sentence = client.wait_event("speak.sentence", 30, after=marker, where=lambda d: d["id"] == "say-2")
+    assert sentence.message["data"]["text"] == "Abre o PR #480 e faz o deploy."
+    assert sentence.message["data"]["spoken"] == "Abre o pê erre quatrocentos e oitenta e faz o deploy."
+    client.wait_event("speak.finished", 30, after=marker, where=lambda d: d["id"] == "say-2")

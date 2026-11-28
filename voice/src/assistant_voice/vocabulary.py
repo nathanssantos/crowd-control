@@ -3,7 +3,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import cache
 
-from assistant_voice.glossary import PROMPT_CHARACTER_BUDGET, build_initial_prompt
+from assistant_voice.glossary import build_initial_prompt
 
 SKILL = "skill"
 PROJECT = "project"
@@ -11,6 +11,7 @@ SESSION = "session"
 DEVELOPMENT = "development"
 EXTRA = "extra"
 DEVELOPMENT_TERMS_FILE = "development_terms.txt"
+VOCABULARY_PROMPT_BUDGET = 700
 
 
 @dataclass(frozen=True)
@@ -71,7 +72,7 @@ class Vocabulary:
     def spoken_english_terms(self) -> tuple[Term, ...]:
         return tuple(term for term in self.terms if term.kind != SESSION)
 
-    def prompt(self, *, leading: Iterable[str] = (), character_budget: int = PROMPT_CHARACTER_BUDGET) -> str:
+    def prompt(self, *, leading: Iterable[str] = (), character_budget: int = VOCABULARY_PROMPT_BUDGET) -> str:
         return build_initial_prompt(
             extra_terms=(*leading, *self.canonical_terms()), character_budget=character_budget
         )
