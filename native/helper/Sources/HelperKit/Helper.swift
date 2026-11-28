@@ -33,6 +33,7 @@ public final class Helper {
     private var handlers: [String: Handler] = [:]
     private var voiceProcessing = VoiceProcessingSettings.listeningOnly
     private var volume = 1.0
+    private var speechVolume = 1.0
     private var levelTimer: DispatchSourceTimer?
     private var lockDescriptor: Int32 = -1
     private var lifetimeSources: [DispatchSourceProtocol] = []
@@ -216,6 +217,7 @@ public final class Helper {
         registerPlaybackHandlers()
         registerSystemHandlers()
         registerPermissionHandlers()
+        registerWindowHandlers()
     }
 
     private func registerCaptureHandlers() {
@@ -393,12 +395,19 @@ public final class Helper {
             let level = try request.number("level") ?? Helper.defaultDuckVolume
             guard (0...1).contains(level) else { throw ControlFailure.invalidParam("level", "must be between 0 and 1") }
             self.volume = level
-            self.backend.setVolume(Float(level))
+            self.applyVolume()
             respond(.success(self.playbackDescription()))
         }
         handlers[CommandName.playUnduck] = { [unowned self] _, respond in
             self.volume = 1
-            self.backend.setVolume(1)
+            self.applyVolume()
+            respond(.success(self.playbackDescription()))
+        }
+        handlers[CommandName.playSetVolume] = { [unowned self] request, respond in
+            guard let level = try request.number("volume") else { throw ControlFailure.missingParam("volume") }
+            guard (0...1).contains(level) else { throw ControlFailure.invalidParam("volume", "must be between 0 and 1") }
+            self.speechVolume = level
+            self.applyVolume()
             respond(.success(self.playbackDescription()))
         }
         handlers[CommandName.playStatus] = { [unowned self] _, respond in
@@ -406,8 +415,13 @@ public final class Helper {
         }
     }
 
+    private func applyVolume() {
+        backend.setVolume(Float(volume * speechVolume))
+    }
+
     private func playbackDescription() -> JSONValue {
         [
+            "speechVolume": .number(speechVolume),
             "playing": .bool(backend.speech.isActive),
             "streamOpen": .bool(playbackStream?.hasActiveStream ?? false),
             "queuedMs": .number(Double(backend.speech.queuedFrames) / SpeechSource.sampleRate * 1000),
@@ -445,6 +459,18 @@ public final class Helper {
                 self.hotkeys.unregister()
                 return ["cleared": .bool(had)]
             }
+        }
+        handlers[CommandName.testSetCaptureFile] = { [unowned self] request, respond in
+            let path = try request.requiredString("path")
+            guard FileManager.default.isReadableFile(atPath: path) else { throw ControlFailure.invalidParam("path", "must be a readable file") }
+            guard let testBackend = self.backend as? TestAudioBackend else {
+                throw ControlFailure(code: ErrorCode.testModeOnly, message: "Only the test backend reads a capture file.")
+            }
+            guard !testBackend.isCapturing else {
+                throw ControlFailure(code: ErrorCode.captureAlreadyRunning, message: "Stop the capture before changing its file.")
+            }
+            testBackend.captureFile = URL(fileURLWithPath: path)
+            respond(.success(["captureFile": .string(path)]))
         }
         handlers[CommandName.testInjectHotkey] = { [unowned self] request, respond in
             let phase = try request.requiredString("phase")
@@ -522,6 +548,107 @@ public final class Helper {
                 self.permissions.request(permission, automationTarget: target) { result in
                     respond(.success(["permission": .string(which), "result": .string(result)]))
                 }
+            }
+        }
+    }
+
+    private var assistantWindow: AssistantWindowController?
+
+    private func windowController() -> AssistantWindowController {
+        if let assistantWindow { return assistantWindow }
+        let created = AssistantWindowController(dataDirectory: options.dataDirectory, offscreen: options.testMode)
+        created.onChange = { [weak self] state in self?.broadcast(EventName.windowChanged, state) }
+        created.onMenuSelected = { [weak self] id in self?.broadcast(EventName.windowMenuSelected, ["id": .string(id)]) }
+        created.onLoaded = { [weak self] url in self?.broadcast(EventName.windowLoaded, ["url": .string(url)]) }
+        assistantWindow = created
+        return created
+    }
+
+    private func registerWindowHandlers() {
+        handlers[CommandName.windowShow] = { [unowned self] request, respond in
+            let address = try request.requiredString("url")
+            guard let url = URL(string: address), url.scheme != nil else { throw ControlFailure.invalidParam("url", "must be an absolute URL") }
+            let token = try request.string("token")
+            let mode = try request.string("mode").map { value -> WindowMode in
+                guard let parsed = WindowMode(rawValue: value) else { throw ControlFailure.invalidParam("mode", "must be widget or window") }
+                return parsed
+            }
+            self.onMain(respond) {
+                let controller = self.windowController()
+                if let mode { controller.setMode(mode) }
+                try controller.show(url: url, token: token)
+                return controller.state()
+            }
+        }
+        handlers[CommandName.windowHide] = { [unowned self] _, respond in
+            self.onMain(respond) {
+                let controller = self.windowController()
+                controller.hide()
+                return controller.state()
+            }
+        }
+        handlers[CommandName.windowSetFrame] = { [unowned self] request, respond in
+            let x = try request.number("x")
+            let y = try request.number("y")
+            let width = try request.number("width")
+            let height = try request.number("height")
+            self.onMain(respond) {
+                let controller = self.windowController()
+                controller.setFrame(x: x, y: y, width: width, height: height)
+                return controller.state()
+            }
+        }
+        handlers[CommandName.windowSetMode] = { [unowned self] request, respond in
+            guard let mode = WindowMode(rawValue: try request.requiredString("mode")) else {
+                throw ControlFailure.invalidParam("mode", "must be widget or window")
+            }
+            self.onMain(respond) {
+                let controller = self.windowController()
+                controller.setMode(mode)
+                return controller.state()
+            }
+        }
+        handlers[CommandName.windowSetInteractive] = { [unowned self] request, respond in
+            guard let interactive = try request.bool("interactive") else { throw ControlFailure.missingParam("interactive") }
+            self.onMain(respond) {
+                let controller = self.windowController()
+                controller.setInteractive(interactive)
+                return controller.state()
+            }
+        }
+        handlers[CommandName.windowPerform] = { [unowned self] request, respond in
+            guard let action = WindowAction(rawValue: try request.requiredString("action")) else {
+                throw ControlFailure.invalidParam("action", "must be one of \(WindowAction.allCases.map(\.rawValue).joined(separator: ", "))")
+            }
+            self.onMain(respond) { self.windowController().perform(action) }
+        }
+        handlers[CommandName.windowSetMenu] = { [unowned self] request, respond in
+            let items: [WindowMenuItem]
+            do {
+                items = try WindowMenuItem.parseList(request.params["items"])
+            } catch let error as WindowMenuItem.ParseError {
+                throw ControlFailure.invalidParam("items", error.description)
+            }
+            self.onMain(respond) {
+                let controller = self.windowController()
+                controller.setMenu(items)
+                return controller.state()
+            }
+        }
+        handlers[CommandName.windowState] = { [unowned self] _, respond in
+            self.onMain(respond) { self.windowController().state() }
+        }
+        handlers[CommandName.testMenuSelect] = { [unowned self] request, respond in
+            let id = try request.requiredString("id")
+            self.onMain(respond) {
+                try self.windowController().select(menuItem: id, requireEnabled: true)
+                return ["selected": .string(id)]
+            }
+        }
+        handlers[CommandName.testWindowScript] = { [unowned self] request, respond in
+            let script = try request.requiredString("script")
+            DispatchQueue.main.async {
+                self.windowController().evaluate(script) { respond($0) }
             }
         }
     }

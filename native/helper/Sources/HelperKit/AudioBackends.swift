@@ -54,7 +54,7 @@ final class TestAudioBackend: AudioBackend {
     let outputLatencyMethod = "offlineRenderHasNoDevice"
     private let queue: DispatchQueue
     private let captureQueue: DispatchQueue
-    private let captureFile: URL?
+    var captureFile: URL?
     private let meter: LevelMeter
     private let engine = AVAudioEngine()
     private let sourceNode: AVAudioSourceNode

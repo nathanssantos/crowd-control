@@ -9,7 +9,11 @@ private let helperBinary = HelperProcess.locateBinary(packageRoot: packageRoot)
 private let commandsCoveredHere: Set<String> = [
     CommandName.hello, CommandName.quit,
     CommandName.captureStart, CommandName.captureStop, CommandName.captureStatus, CommandName.captureSetVoiceProcessing,
-    CommandName.playStop, CommandName.playDuck, CommandName.playUnduck, CommandName.playStatus,
+    CommandName.playStop, CommandName.playDuck, CommandName.playUnduck, CommandName.playStatus, CommandName.playSetVolume,
+    CommandName.testSetCaptureFile,
+    CommandName.windowShow, CommandName.windowHide, CommandName.windowSetFrame, CommandName.windowSetMode,
+    CommandName.windowSetInteractive, CommandName.windowPerform, CommandName.windowSetMenu, CommandName.windowState,
+    CommandName.testMenuSelect, CommandName.testWindowScript,
     CommandName.micUsers, CommandName.hotkeySet, CommandName.hotkeyClear, CommandName.testInjectHotkey,
     CommandName.appOpen, CommandName.appActivate, CommandName.appFrontmost,
     CommandName.windowList, CommandName.windowFocus, CommandName.notificationShow,
@@ -470,6 +474,57 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
                 let uptime = clock.data["uptimeNs"]?.doubleValue ?? 0
                 #expect(abs((uptime - startedAt) / 1e6 - frame / 16) < 1)
             }
+        }
+    }
+
+    @Test func theSpeechVolumeScalesTheOutputTogetherWithTheDuck() throws {
+        try withHelper("volume") { session throws in
+            let tone = Signal.tone(frequency: 440, amplitude: 0.5, seconds: 4, sampleRate: 16_000)
+            let writer = try PlaybackWriter.stream(tone, to: session.process.playbackPath, closeWhenDone: false)
+            defer { writer.close() }
+            _ = try session.client.waitForEvent(EventName.playStarted, timeout: 3)
+            usleep(200_000)
+            let full = meanOutputLevel(session.client, seconds: 0.3)
+            let half = try session.client.send(CommandName.playSetVolume, ["volume": 0.5]).unwrap()
+            #expect(half["speechVolume"]?.doubleValue == 0.5)
+            #expect(half["volume"]?.doubleValue == 1)
+            usleep(60_000)
+            let halved = meanOutputLevel(session.client, seconds: 0.3)
+            try session.client.send(CommandName.playDuck, ["level": 0.5]).unwrap()
+            usleep(60_000)
+            let quartered = meanOutputLevel(session.client, seconds: 0.3)
+            try session.client.send(CommandName.playUnduck).unwrap()
+            usleep(60_000)
+            let stillHalved = meanOutputLevel(session.client, seconds: 0.3)
+            #expect(abs(halved / full - 0.5) < 0.05)
+            #expect(abs(quartered / full - 0.25) < 0.05)
+            #expect(abs(stillHalved / full - 0.5) < 0.05)
+            #expect(code(try session.client.send(CommandName.playSetVolume, ["volume": 1.5])) == ErrorCode.invalidParam)
+            #expect(code(try session.client.send(CommandName.playSetVolume)) == ErrorCode.missingParam)
+            try session.client.send(CommandName.playStop).unwrap()
+        }
+    }
+
+    @Test func aTestCanSwapTheCaptureFileBetweenCaptures() throws {
+        let first = Signal.tone(frequency: 300, amplitude: 0.3, seconds: 0.3, sampleRate: 16_000)
+        try withHelper("swapfile", files: { ["--capture-file", try writeWAV(first, sampleRate: 16_000, channels: 1, into: $0)] }) { session throws in
+            let second = try writeWAV(Signal.tone(frequency: 300, amplitude: 0.3, seconds: 1.0, sampleRate: 16_000), sampleRate: 16_000, channels: 1, into: session.directory, name: "second.wav")
+            #expect(try session.client.send(CommandName.testSetCaptureFile, ["path": .string(second)]).unwrap()["captureFile"]?.stringValue == second)
+            let reader = try CaptureReader(path: session.process.capturePath)
+            defer { reader.close() }
+            usleep(50_000)
+            try session.client.send(CommandName.captureStart).unwrap()
+            #expect(code(try session.client.send(CommandName.testSetCaptureFile, ["path": .string(second)])) == ErrorCode.captureAlreadyRunning)
+            _ = try session.client.waitForEvent(EventName.captureStopped, timeout: 3)
+            reader.read(for: 0.2)
+            #expect(abs(reader.data.count - 32_000) < 1_600)
+            #expect(code(try session.client.send(CommandName.testSetCaptureFile, ["path": "/nonexistent.wav"])) == ErrorCode.invalidParam)
+        }
+    }
+
+    @Test func liveModeRefusesToSwapTheCaptureFile() throws {
+        try withHelper("liveswap", testMode: false) { session throws in
+            #expect(code(try session.client.send(CommandName.testSetCaptureFile, ["path": "/etc/hosts"])) == ErrorCode.testModeOnly)
         }
     }
 }

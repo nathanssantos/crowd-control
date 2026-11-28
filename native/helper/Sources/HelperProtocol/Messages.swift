@@ -30,13 +30,17 @@ public enum ErrorCode {
     public static let windowFocusFailed = "window.focusFailed"
     public static let notificationUnavailable = "notification.unavailable"
     public static let notificationFailed = "notification.failed"
+    public static let windowMenuItemUnknown = "window.menuItemUnknown"
+    public static let windowMenuItemDisabled = "window.menuItemDisabled"
+    public static let windowScriptFailed = "window.scriptFailed"
     public static let internalFailure = "internal"
 
     public static let all = [
         invalidJSON, missingCommand, invalidParams, lineTooLong, unknownCommand, testModeOnly, missingParam, invalidParam,
         permissionMissing, refusedInTestMode, captureAlreadyRunning, captureNoSource, captureFailed, hotkeyUnknownKey,
         hotkeyUnknownModifier, hotkeyNeedsModifier, hotkeyRegistrationFailed, hotkeyNotSet, appNotFound, appNotRunning,
-        appOpenFailed, windowNotFound, windowFocusFailed, notificationUnavailable, notificationFailed, internalFailure,
+        appOpenFailed, windowNotFound, windowFocusFailed, notificationUnavailable, notificationFailed,
+        windowMenuItemUnknown, windowMenuItemDisabled, windowScriptFailed, internalFailure,
     ]
 }
 

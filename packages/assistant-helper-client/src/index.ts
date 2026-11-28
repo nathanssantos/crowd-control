@@ -43,4 +43,7 @@ export {
   type PermissionName,
   type PlaybackSampleRate,
   PROTOCOL_VERSION,
+  WINDOW_ACTIONS,
+  type WindowMenuEntry,
+  type WindowState,
 } from './schemas.ts';

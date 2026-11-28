@@ -1,0 +1,594 @@
+import { describe, expect, it } from 'vitest';
+import {
+  CONVERSATION_IDLE_MS,
+  createPipelineCore,
+  DUCK_LEVEL,
+  type PipelineSettings,
+  TAP_LISTEN_MS,
+  TAP_MS,
+} from './core.ts';
+import { collect, FakeHelper, FakeVoice, ManualClock, settle } from './testing-fakes.ts';
+
+const SETTINGS: PipelineSettings = {
+  name: 'Vega',
+  wakePhrases: ['ei {nome}', 'ô {nome}'],
+  voice: 'pm_santa',
+  glossary: ['loja'],
+};
+
+async function started(
+  options: { captureConnected?: boolean; hotkey?: boolean; rates?: number[] } = {},
+) {
+  const helper = new FakeHelper();
+  const voice = new FakeVoice();
+  const clock = new ManualClock();
+  const warnings: string[] = [];
+  if (options.rates !== undefined) helper.playbackSampleRates = options.rates;
+  voice.captureConnected = options.captureConnected ?? true;
+  let settings = SETTINGS;
+  const pipeline = createPipelineCore({
+    helper,
+    voice,
+    clock,
+    settings: () => settings,
+    logger: { warn: (message) => warnings.push(message) },
+    ...(options.hotkey === false
+      ? {}
+      : { hotkey: { key: 'F19', modifiers: ['control', 'option'] } }),
+  });
+  const events = collect(pipeline.listen);
+  await pipeline.start();
+  await settle();
+  return {
+    helper,
+    voice,
+    clock,
+    pipeline,
+    events,
+    warnings,
+    changeSettings: (next: Partial<PipelineSettings>) => {
+      settings = { ...settings, ...next };
+    },
+  };
+}
+
+describe('starting the pipeline', () => {
+  it('reads the helper, registers the hotkey and configures the voice at 24 kHz with the settings', async () => {
+    const { helper, voice } = await started();
+    expect(helper.names()).toEqual([
+      'helper.hello',
+      'hotkey.set',
+      'play.setVolume',
+      'capture.setVoiceProcessing',
+    ]);
+    expect(helper.last('hotkey.set')).toEqual({ key: 'F19', modifiers: ['control', 'option'] });
+    expect(voice.last('configure')).toEqual({
+      name: 'Vega',
+      wakePhrases: ['ei {nome}', 'ô {nome}'],
+      glossary: ['loja'],
+      voice: 'pm_santa',
+      playbackSampleRate: 24_000,
+      echoCancelled: false,
+    });
+    expect(voice.last('wake.set')).toEqual({ enabled: false });
+  });
+
+  it('a helper that plays only 16 kHz keeps the voice at 16 kHz, and no hotkey means none is set', async () => {
+    const { helper, voice } = await started({ rates: [16_000], hotkey: false });
+    expect(voice.last('configure')?.playbackSampleRate).toBe(16_000);
+    expect(helper.names()).not.toContain('hotkey.set');
+  });
+});
+
+describe('the microphone', () => {
+  it('opens and closes the capture when the runtime asks', async () => {
+    const { helper, pipeline } = await started();
+    pipeline.send({ kind: 'open_microphone' });
+    await settle();
+    expect(helper.last('capture.start')).toEqual({ voiceProcessing: false });
+    expect(pipeline.diagnostics().capturing).toBe(true);
+    pipeline.send({ kind: 'close_microphone' });
+    await settle();
+    expect(helper.names().at(-1)).toBe('capture.stop');
+    expect(pipeline.diagnostics().capturing).toBe(false);
+  });
+
+  it('waits for the voice process to hear the capture socket before starting the capture', async () => {
+    const { helper, voice, pipeline } = await started({ captureConnected: false });
+    pipeline.send({ kind: 'open_microphone' });
+    await settle();
+    expect(helper.names()).not.toContain('capture.start');
+    voice.emit({ name: 'audio.capture', at: 1, data: { connected: true } });
+    await settle();
+    expect(helper.names()).toContain('capture.start');
+  });
+
+  it('mute releases the device even while the runtime wants it, and unmute takes it again', async () => {
+    const { helper, pipeline } = await started();
+    pipeline.send({ kind: 'open_microphone' });
+    await settle();
+    pipeline.send({ kind: 'mute', muted: true });
+    await settle();
+    expect(helper.names().at(-1)).toBe('capture.stop');
+    pipeline.send({ kind: 'open_microphone' });
+    await settle();
+    expect(helper.names().at(-1)).toBe('capture.stop');
+    pipeline.send({ kind: 'mute', muted: false });
+    await settle();
+    expect(helper.names().at(-1)).toBe('capture.start');
+  });
+
+  it('a capture that is already running counts as running, and another failure is logged', async () => {
+    const { helper, pipeline, warnings } = await started();
+    helper.failures.set('capture.start', { code: 'capture.alreadyRunning', message: 'running' });
+    pipeline.send({ kind: 'open_microphone' });
+    await settle();
+    expect(pipeline.diagnostics().capturing).toBe(true);
+    expect(warnings).toEqual([]);
+    pipeline.send({ kind: 'close_microphone' });
+    await settle();
+    helper.failures.set('capture.start', { code: 'capture.failed', message: 'no device' });
+    pipeline.send({ kind: 'open_microphone' });
+    await settle();
+    expect(pipeline.diagnostics().capturing).toBe(false);
+    expect(warnings).toEqual(['capture.start: no device']);
+  });
+
+  it('a capture the helper ended on its own starts again on the next open', async () => {
+    const { helper, pipeline } = await started();
+    pipeline.send({ kind: 'open_microphone' });
+    await settle();
+    helper.emit('capture.stopped', { reason: 'sourceEnded', heldByThisProcess: false });
+    expect(pipeline.diagnostics().capturing).toBe(false);
+    pipeline.send({ kind: 'open_microphone' });
+    await settle();
+    expect(helper.names().filter((name) => name === 'capture.start')).toHaveLength(2);
+  });
+});
+
+describe('the wake phrase', () => {
+  it('turns the voice process wake on and off, and reconfigures only when the settings changed', async () => {
+    const { voice, pipeline, changeSettings } = await started();
+    const configures = () => voice.names().filter((name) => name === 'configure').length;
+    pipeline.send({ kind: 'wake_by_voice', enabled: true, phrases: ['ei Vega'] });
+    await settle();
+    expect(voice.last('wake.set')).toEqual({ enabled: true });
+    expect(configures()).toBe(1);
+    changeSettings({ name: 'Nina' });
+    pipeline.send({ kind: 'wake_by_voice', enabled: true, phrases: ['ei Nina'] });
+    await settle();
+    expect(configures()).toBe(2);
+    expect(voice.last('configure')?.name).toBe('Nina');
+    changeSettings({ glossary: ['loja', 'deploy'] });
+    pipeline.settingsChanged();
+    await settle();
+    expect(voice.last('configure')?.glossary).toEqual(['loja', 'deploy']);
+  });
+
+  it('voice events become port events with ISO times', async () => {
+    const { voice, events } = await started();
+    voice.emit({ name: 'wake', at: 1_000, data: { phrase: 'ei Vega', audioEndAt: 2_000 } });
+    voice.emit({ name: 'wake', at: 3_000, data: { phrase: 'ô Vega' } });
+    voice.emit({
+      name: 'utterance',
+      at: 4_000,
+      data: {
+        id: 'u1',
+        text: 'abre o loop',
+        source: 'wake',
+        audioStartAt: 3_000,
+        audioEndAt: 4_000,
+        overlappedOwnSpeech: true,
+      },
+    });
+    expect(events).toEqual([
+      { kind: 'wake', phrase: 'ei Vega', at: new Date(2_000).toISOString() },
+      { kind: 'wake', phrase: 'ô Vega', at: new Date(3_000).toISOString() },
+      {
+        kind: 'utterance',
+        utterance: {
+          id: 'u1',
+          text: 'abre o loop',
+          capturedAt: new Date(4_000).toISOString(),
+          source: 'microphone',
+          overlapsAssistantSpeech: true,
+        },
+      },
+    ]);
+  });
+
+  it('speech over the assistant is announced once, at once, and its end follows', async () => {
+    const { voice, events } = await started();
+    voice.emit({ name: 'speech.overAssistant', at: 1, data: { speechId: 's1', audioAt: 5_000 } });
+    voice.emit({ name: 'speech.started', at: 2, data: { audioAt: 5_000, overAssistant: true } });
+    voice.emit({ name: 'speech.ended', at: 3, data: { audioStartAt: 5_000, audioEndAt: 6_000 } });
+    voice.emit({ name: 'speech.started', at: 4, data: { audioAt: 7_000, overAssistant: false } });
+    expect(events).toEqual([
+      { kind: 'speech_started', at: new Date(5_000).toISOString(), overlapsAssistant: true },
+      { kind: 'speech_ended', at: new Date(6_000).toISOString() },
+      { kind: 'speech_started', at: new Date(7_000).toISOString(), overlapsAssistant: false },
+    ]);
+  });
+
+  it('events the pipeline does not use change nothing', async () => {
+    const { voice, events } = await started();
+    voice.emit({ name: 'speak.started', at: 1, data: { id: 's1' } });
+    voice.emit({ name: 'model.state', at: 1, data: { model: 'kokoro', state: 'ready' } });
+    voice.emit({ name: 'error', at: 1, data: { code: 'transcription.failed', message: 'x' } });
+    expect(events).toEqual([]);
+  });
+});
+
+describe('speaking', () => {
+  it('speak goes to the voice process, turns echo cancellation on, and the helper says when it was heard', async () => {
+    const { helper, voice, pipeline, events, clock } = await started();
+    pipeline.send({ kind: 'speak', speechId: 'a1', text: 'O build passou.', voice: 'pm_alex' });
+    await settle();
+    expect(voice.last('speak')).toEqual({ id: 'a1', text: 'O build passou.', voice: 'pm_alex' });
+    expect(helper.last('capture.setVoiceProcessing')).toEqual({ voiceProcessing: true });
+    expect(voice.last('configure')?.echoCancelled).toBe(true);
+    expect(pipeline.diagnostics().pendingSpeeches).toEqual(['a1']);
+    helper.emit('play.started', {
+      speech: 'a1',
+      sampleRate: 24_000,
+      outputStartUptimeNs: 10.4,
+      audibleFromUptimeNs: 20.6,
+      outputLatencyNs: 0,
+      clock: 'offlineRender',
+    });
+    helper.emit('play.finished', {
+      speech: 'a1',
+      playedMs: 900,
+      outputEndUptimeNs: 30,
+      audibleUntilUptimeNs: 40.2,
+      outputLatencyNs: 0,
+      clock: 'offlineRender',
+    });
+    await settle();
+    expect(
+      voice.sent.filter((each) => each.name === 'playback.timing').map((each) => each.params),
+    ).toEqual([
+      { speech: 'a1', audibleFromUptimeNs: 21 },
+      { speech: 'a1', audibleUntilUptimeNs: 40 },
+    ]);
+    expect(events).toEqual([{ kind: 'spoken', speechId: 'a1', completed: true }]);
+    clock.advance(CONVERSATION_IDLE_MS);
+    await settle();
+    expect(helper.last('capture.setVoiceProcessing')).toEqual({ voiceProcessing: false });
+    expect(voice.last('configure')?.echoCancelled).toBe(false);
+  });
+
+  it('echo cancellation stays on while the person still speaks after the answer', async () => {
+    const { helper, voice, pipeline, clock } = await started();
+    pipeline.send({ kind: 'speak', speechId: 'a1', text: 'Oi.', voice: 'pm_alex' });
+    helper.emit('play.finished', {
+      speech: 'a1',
+      playedMs: 900,
+      outputEndUptimeNs: 30,
+      audibleUntilUptimeNs: 40,
+      outputLatencyNs: 0,
+      clock: 'offlineRender',
+    });
+    voice.emit({ name: 'speech.started', at: 1, data: { audioAt: 1, overAssistant: false } });
+    clock.advance(CONVERSATION_IDLE_MS);
+    await settle();
+    expect(pipeline.diagnostics().voiceProcessing).toBe(true);
+    voice.emit({ name: 'speech.ended', at: 2, data: { audioStartAt: 1, audioEndAt: 2 } });
+    clock.advance(CONVERSATION_IDLE_MS);
+    await settle();
+    expect(pipeline.diagnostics().voiceProcessing).toBe(false);
+  });
+
+  it('a stop or a timing without a speech relays nothing', async () => {
+    const { helper, voice } = await started();
+    helper.emit('play.stopped', {
+      wasPlaying: false,
+      silencedAfterMs: 0,
+      method: 'notPlaying',
+      droppedStream: false,
+      speech: null,
+      playedMs: null,
+      outputEndUptimeNs: null,
+      audibleUntilUptimeNs: null,
+      outputLatencyNs: 0,
+      clock: null,
+    });
+    helper.emit('play.finished', {
+      speech: 's9',
+      playedMs: 0,
+      outputEndUptimeNs: null,
+      audibleUntilUptimeNs: null,
+      outputLatencyNs: 0,
+      clock: null,
+    });
+    await settle();
+    expect(voice.names()).not.toContain('playback.timing');
+  });
+
+  it('a stop relays where the speech was cut', async () => {
+    const { helper, voice } = await started();
+    helper.emit('play.stopped', {
+      wasPlaying: true,
+      silencedAfterMs: 5,
+      method: 'observedRenderedSilence',
+      droppedStream: true,
+      speech: 'a2',
+      playedMs: 300,
+      outputEndUptimeNs: 50,
+      audibleUntilUptimeNs: 60,
+      outputLatencyNs: 10,
+      clock: 'offlineRender',
+    });
+    await settle();
+    expect(voice.last('playback.timing')).toEqual({ speech: 'a2', audibleUntilUptimeNs: 60 });
+  });
+
+  it('stop_speaking stops synthesis and sound, and every cut speech is spoken(false)', async () => {
+    const { helper, voice, pipeline, events } = await started();
+    pipeline.send({ kind: 'speak', speechId: 'a1', text: 'Um.', voice: 'pm_alex' });
+    pipeline.send({ kind: 'speak', speechId: 'a2', text: 'Dois.', voice: 'pm_alex' });
+    voice.stopped = ['a2', 'a3'];
+    pipeline.send({ kind: 'stop_speaking' });
+    await settle();
+    expect(voice.names()).toContain('speak.stop');
+    expect(helper.names()).toContain('play.stop');
+    expect(events).toEqual([
+      { kind: 'spoken', speechId: 'a1', completed: false },
+      { kind: 'spoken', speechId: 'a2', completed: false },
+    ]);
+  });
+
+  it('a speech the voice process refuses, stops or fails is spoken(false)', async () => {
+    const { voice, pipeline, events, warnings } = await started();
+    voice.failures.add('speak');
+    pipeline.send({ kind: 'speak', speechId: 'f1', text: 'x', voice: 'pm_alex' });
+    await settle();
+    voice.failures.clear();
+    pipeline.send({ kind: 'speak', speechId: 'f2', text: 'y', voice: 'pm_alex' });
+    pipeline.send({ kind: 'speak', speechId: 'f3', text: 'z', voice: 'pm_alex' });
+    voice.emit({ name: 'speak.finished', at: 1, data: { id: 'f2', reason: 'stopped' } });
+    voice.emit({ name: 'speak.finished', at: 1, data: { id: 'f3', reason: 'done' } });
+    voice.emit({
+      name: 'error',
+      at: 1,
+      data: { code: 'speech.failed', message: 'x', speechId: 'f3' },
+    });
+    voice.emit({
+      name: 'error',
+      at: 1,
+      data: { code: 'speech.failed', message: 'x', speechId: 'unknown' },
+    });
+    expect(events).toEqual([
+      { kind: 'spoken', speechId: 'f1', completed: false },
+      { kind: 'spoken', speechId: 'f2', completed: false },
+      { kind: 'spoken', speechId: 'f3', completed: false },
+    ]);
+    expect(warnings).toEqual(['speak: speak failed']);
+  });
+
+  it('duck lowers and restores the speech, and the volume is clamped and independent', async () => {
+    const { helper, pipeline } = await started();
+    pipeline.send({ kind: 'duck', ducked: true });
+    await settle();
+    expect(helper.last('play.duck')).toEqual({ level: DUCK_LEVEL });
+    pipeline.send({ kind: 'duck', ducked: false });
+    await settle();
+    expect(helper.names().at(-1)).toBe('play.unduck');
+    await pipeline.setSpeechVolume(1.4);
+    expect(helper.last('play.setVolume')).toEqual({ volume: 1 });
+    await pipeline.setSpeechVolume(-1);
+    expect(helper.last('play.setVolume')).toEqual({ volume: 0 });
+  });
+});
+
+describe('levels, the microphone holder and the hotkey', () => {
+  it('levels pass through, and the other microphone holder is announced once per change', async () => {
+    const { helper, events } = await started();
+    helper.emit('levels', { input: 0.2, output: 0.1, inputDbfs: -14, outputDbfs: -20 });
+    helper.emit('mic.usersChanged', {
+      processes: [{ pid: 9, bundleId: 'com.google.Chrome', executable: null }],
+    });
+    helper.emit('mic.usersChanged', {
+      processes: [{ pid: 9, bundleId: 'com.google.Chrome', executable: '/x' }],
+    });
+    helper.emit('mic.usersChanged', { processes: [] });
+    expect(events).toEqual([
+      { kind: 'levels', input: 0.2, output: 0.1 },
+      { kind: 'microphone_taken', by: 'com.google.Chrome' },
+      { kind: 'microphone_released' },
+    ]);
+  });
+
+  it('holding the hotkey records a push-to-talk utterance and releasing it closes it', async () => {
+    const { helper, voice, pipeline, events, clock } = await started();
+    helper.emit('hotkey.pressed', { hotkey: { key: 'f19', modifiers: ['control'] } });
+    await settle();
+    expect(events).toEqual([{ kind: 'push_to_talk', pressed: true }]);
+    expect(voice.last('ptt.open')).toEqual({ glossary: ['loja'] });
+    expect(helper.names()).toContain('capture.start');
+    clock.advance(TAP_MS + 1);
+    helper.emit('hotkey.released', { hotkey: null });
+    await settle();
+    expect(events.at(-1)).toEqual({ kind: 'push_to_talk', pressed: false });
+    expect(voice.names().at(-1)).toBe('ptt.close');
+    expect(helper.names().at(-1)).toBe('capture.stop');
+    expect(pipeline.diagnostics().pushToTalk).toBe('none');
+  });
+
+  it('a short tap keeps listening until the speech ends, or gives up after the wait', async () => {
+    const { helper, voice, pipeline, clock } = await started();
+    helper.emit('hotkey.pressed', { hotkey: null });
+    helper.emit('hotkey.released', { hotkey: null });
+    expect(pipeline.diagnostics().pushToTalk).toBe('tap');
+    voice.emit({ name: 'speech.ended', at: 1, data: { audioStartAt: 1, audioEndAt: 2 } });
+    await settle();
+    expect(voice.names().at(-1)).toBe('ptt.close');
+    helper.emit('hotkey.pressed', { hotkey: null });
+    helper.emit('hotkey.released', { hotkey: null });
+    clock.advance(TAP_LISTEN_MS);
+    await settle();
+    expect(voice.names().at(-1)).toBe('ptt.cancel');
+    expect(pipeline.diagnostics().pushToTalk).toBe('none');
+  });
+
+  it('pressing again during a tap cancels it and opens a new one; releasing twice does nothing', async () => {
+    const { helper, voice } = await started();
+    helper.emit('hotkey.pressed', { hotkey: null });
+    helper.emit('hotkey.released', { hotkey: null });
+    helper.emit('hotkey.pressed', { hotkey: null });
+    await settle();
+    expect(voice.names().slice(-2)).toEqual(['ptt.cancel', 'ptt.open']);
+    helper.emit('hotkey.released', { hotkey: null });
+    helper.emit('hotkey.released', { hotkey: null });
+    expect(voice.names().filter((name) => name === 'ptt.cancel')).toHaveLength(1);
+  });
+
+  it('a muted pipeline only reports the key; closing the microphone or muting cancels a push-to-talk', async () => {
+    const { helper, voice, pipeline, events } = await started();
+    pipeline.send({ kind: 'mute', muted: true });
+    helper.emit('hotkey.pressed', { hotkey: null });
+    await settle();
+    expect(events).toEqual([{ kind: 'push_to_talk', pressed: true }]);
+    expect(voice.names()).not.toContain('ptt.open');
+    pipeline.send({ kind: 'mute', muted: false });
+    helper.emit('hotkey.pressed', { hotkey: null });
+    pipeline.send({ kind: 'close_microphone' });
+    await settle();
+    expect(voice.names().at(-1)).toBe('ptt.cancel');
+    helper.emit('hotkey.pressed', { hotkey: null });
+    pipeline.send({ kind: 'mute', muted: true });
+    await settle();
+    expect(voice.names().filter((name) => name === 'ptt.cancel')).toHaveLength(2);
+  });
+});
+
+describe('a process that restarts', () => {
+  it('a helper that goes away cuts the pending speeches and gets its state back when it returns', async () => {
+    const { helper, voice, pipeline, events } = await started();
+    pipeline.send({ kind: 'open_microphone' });
+    pipeline.send({ kind: 'duck', ducked: true });
+    pipeline.send({ kind: 'speak', speechId: 'a1', text: 'x', voice: 'pm_alex' });
+    await settle();
+    helper.connectionChanged('reconnecting');
+    expect(events).toEqual([{ kind: 'spoken', speechId: 'a1', completed: false }]);
+    helper.sent.length = 0;
+    helper.connectionChanged('connected');
+    await settle();
+    expect(helper.names()).toEqual([
+      'helper.hello',
+      'hotkey.set',
+      'play.setVolume',
+      'play.duck',
+      'capture.setVoiceProcessing',
+    ]);
+    voice.emit({ name: 'audio.capture', at: 1, data: { connected: true } });
+    await settle();
+    expect(helper.names().at(-1)).toBe('capture.start');
+  });
+
+  it('a voice process that comes back is configured again and its push-to-talk is forgotten', async () => {
+    const { helper, voice, pipeline, events } = await started();
+    pipeline.send({ kind: 'wake_by_voice', enabled: true, phrases: ['ei Vega'] });
+    pipeline.send({ kind: 'speak', speechId: 'a1', text: 'x', voice: 'pm_alex' });
+    helper.emit('hotkey.pressed', { hotkey: null });
+    await settle();
+    voice.connectionChanged('reconnecting');
+    expect(events.at(-1)).toEqual({ kind: 'spoken', speechId: 'a1', completed: false });
+    expect(pipeline.diagnostics().voiceCaptureConnected).toBe(false);
+    voice.sent.length = 0;
+    voice.connectionChanged('connected');
+    await settle();
+    expect(voice.names()).toEqual(['voice.hello', 'configure', 'wake.set']);
+    expect(voice.last('wake.set')).toEqual({ enabled: true });
+    expect(pipeline.diagnostics().pushToTalk).toBe('none');
+  });
+
+  it('dispose drops every subscription', async () => {
+    const { helper, pipeline, events } = await started();
+    pipeline.dispose();
+    expect(helper.listenerCount()).toBe(0);
+    helper.emit('levels', { input: 1, output: 1, inputDbfs: 0, outputDbfs: 0 });
+    expect(events).toEqual([]);
+  });
+});
+
+describe('failures and listeners', () => {
+  it('a helper or voice command that fails is logged and the pipeline goes on', async () => {
+    const { helper, voice, pipeline, warnings } = await started();
+    helper.failures.set('play.duck', { code: 'internal', message: 'helper broke' });
+    voice.failures.add('wake.set');
+    pipeline.send({ kind: 'duck', ducked: true });
+    pipeline.send({ kind: 'wake_by_voice', enabled: true, phrases: ['ei Vega'] });
+    await settle();
+    expect(warnings).toEqual(['play.duck: helper broke', 'wake.set: wake.set failed']);
+  });
+
+  it('a listener that leaves gets no more events', async () => {
+    const { helper, pipeline } = await started();
+    const seen: string[] = [];
+    const leave = pipeline.listen((event) => seen.push(event.kind));
+    helper.emit('levels', { input: 0, output: 0, inputDbfs: -120, outputDbfs: -120 });
+    leave();
+    helper.emit('levels', { input: 0, output: 0, inputDbfs: -120, outputDbfs: -120 });
+    expect(seen).toEqual(['levels']);
+  });
+
+  it('the capture counts as running until the helper confirmed it stopped', async () => {
+    const { pipeline } = await started();
+    pipeline.send({ kind: 'open_microphone' });
+    await settle();
+    pipeline.send({ kind: 'close_microphone' });
+    expect(pipeline.diagnostics().capturing).toBe(true);
+    await settle();
+    expect(pipeline.diagnostics().capturing).toBe(false);
+  });
+});
+
+describe('the window', () => {
+  it('shows, hides, makes interactive and replaces the menu through the helper', async () => {
+    const { helper, pipeline } = await started();
+    await pipeline.showWindow({
+      url: 'http://127.0.0.1:4317/assistant?surface=widget',
+      token: 'tk',
+    });
+    expect(helper.last('window.show')).toEqual({
+      url: 'http://127.0.0.1:4317/assistant?surface=widget',
+      token: 'tk',
+    });
+    await pipeline.showWindow({ url: 'http://x/assistant', token: 'tk', mode: 'window' });
+    expect(helper.last('window.show')?.mode).toBe('window');
+    await pipeline.setWindowInteractive(true);
+    expect(helper.last('window.setInteractive')).toEqual({ interactive: true });
+    await pipeline.setWindowMenu([{ id: 'ask.later', label: 'Perguntar depois' }]);
+    expect(helper.last('window.setMenu')).toEqual({
+      items: [{ id: 'ask.later', label: 'Perguntar depois' }],
+    });
+    await pipeline.hideWindow();
+    expect(helper.names().at(-1)).toBe('window.hide');
+  });
+
+  it('window events reach the window listeners and stop when they leave', async () => {
+    const { helper, pipeline } = await started();
+    const seen: string[] = [];
+    const leave = pipeline.listenWindow((event) =>
+      seen.push(event.kind === 'menu_selected' ? event.id : event.kind),
+    );
+    const state = {
+      visible: true,
+      mode: 'widget' as const,
+      frame: { x: 0, y: 0, width: 360, height: 140 },
+      interactive: false,
+      alwaysOnTop: true,
+      fullScreen: false,
+      url: null,
+      offscreen: true,
+      menu: [],
+    };
+    helper.emit('window.changed', state);
+    helper.emit('window.menuSelected', { id: 'ask.later' });
+    helper.emit('window.loaded', { url: 'http://x/' });
+    leave();
+    helper.emit('window.loaded', { url: 'http://x/' });
+    expect(seen).toEqual(['changed', 'ask.later', 'loaded']);
+  });
+});
