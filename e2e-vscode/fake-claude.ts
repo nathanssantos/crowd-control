@@ -1,10 +1,9 @@
 import { appendFileSync } from 'node:fs';
-import { createInterface } from 'node:readline';
 import { DATA_FOLDER } from '@crowd-control/protocol';
 import { type SimulatedSession, sendStep, targetOf } from './session-simulator.ts';
 
 export interface FakeClaudeRecord {
-  event: 'started' | 'input' | 'stopped';
+  event: 'started' | 'typed' | 'input' | 'stopped';
   pid: number;
   sessionId: string;
   argv?: string[];
@@ -52,6 +51,38 @@ process.on('SIGTERM', () => void stop('SIGTERM'));
 record({ event: 'started', argv, configDirectory });
 await sendStep(target, session, 'start');
 process.stdout.write(`fake claude ${sessionId} > `);
-createInterface({ input: process.stdin, terminal: false }).on('line', (text) => {
-  record({ event: 'input', text });
-});
+const ENTER = '\r';
+const NEW_LINE = '\n';
+const INTERRUPT = '\u0003';
+const ERASE = '\u007f';
+
+function readKeystrokes(): void {
+  let line = '';
+  let previous = '';
+  process.stdin.setRawMode(true);
+  process.stdin.setEncoding('utf8');
+  process.stdin.on('data', (chunk: string) => {
+    for (const character of chunk) {
+      const afterEnter = character === NEW_LINE && previous === ENTER;
+      previous = character;
+      if (afterEnter) continue;
+      if (character === ENTER || character === NEW_LINE) {
+        record({ event: 'input', text: line });
+        line = '';
+        process.stdout.write('\r\n');
+      } else if (character === INTERRUPT) {
+        void stop('SIGINT');
+        return;
+      } else if (character === ERASE) {
+        line = line.slice(0, -1);
+        process.stdout.write('\b \b');
+      } else {
+        line += character;
+        process.stdout.write(character);
+      }
+    }
+    if (line !== '') record({ event: 'typed', text: line });
+  });
+}
+
+readKeystrokes();
