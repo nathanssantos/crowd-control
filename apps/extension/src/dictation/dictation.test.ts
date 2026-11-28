@@ -69,7 +69,7 @@ describe('where the VS Code dictation runs', () => {
 describe('preparing the dictation', () => {
   const DEFAULTS = { dictationEnabled: true, language: 'auto', llmCleanup: true };
 
-  it('shows the state and offers Portuguese and no cleanup, each with what it writes', () => {
+  it('shows the state and offers to stop the cleanup, saying what it writes', () => {
     const setup = dictationSetup('builtin', DEFAULTS);
     expect(setup.lines).toEqual([
       'Ditado do VS Code: disponível nesta máquina, no próprio computador.',
@@ -78,13 +78,6 @@ describe('preparing the dictation', () => {
       'Limpeza do texto por um modelo (dictation.experimental.llmCleanup): ligada.',
     ]);
     expect(setup.offers).toEqual([
-      {
-        kind: 'setting',
-        label: 'Usar português no ditado',
-        detail: 'Grava agents.voice.language = pt: o modelo passa a esperar português.',
-        key: 'agents.voice.language',
-        value: 'pt',
-      },
       {
         kind: 'setting',
         label: 'Desligar a limpeza do texto',
@@ -96,10 +89,30 @@ describe('preparing the dictation', () => {
     ]);
   });
 
-  it('offers nothing that is already set', () => {
-    const setup = dictationSetup('builtin', { ...DEFAULTS, language: 'pt', llmCleanup: false });
+  it('warns that a Portuguese hint stalls the dictation and offers the automatic language back', () => {
+    for (const language of ['pt', 'pt-BR']) {
+      const setup = dictationSetup('builtin', { ...DEFAULTS, language, llmCleanup: false });
+      expect(setup.lines).toContain(
+        'Com a dica de português, o ditado embutido do VS Code não transcreve nada. Deixe em automático.',
+      );
+      expect(setup.offers).toEqual([
+        {
+          kind: 'setting',
+          label: 'Voltar o idioma para automático',
+          detail: 'Grava agents.voice.language = auto: o ditado volta a transcrever.',
+          key: 'agents.voice.language',
+          value: 'auto',
+        },
+      ]);
+    }
+    expect(dictationSetup('builtin', { ...DEFAULTS, language: 'pt' }).lines).toContain(
+      'Idioma (agents.voice.language): português.',
+    );
+  });
+
+  it('offers nothing that is already right', () => {
+    const setup = dictationSetup('builtin', { ...DEFAULTS, llmCleanup: false });
     expect(setup.offers).toEqual([]);
-    expect(setup.lines).toContain('Idioma (agents.voice.language): português.');
     expect(setup.lines).toContain(
       'Limpeza do texto por um modelo (dictation.experimental.llmCleanup): desligada.',
     );
@@ -109,12 +122,12 @@ describe('preparing the dictation', () => {
     const setup = dictationSetup('disabled', {
       ...DEFAULTS,
       dictationEnabled: false,
-      language: 'es',
+      language: 'en',
     });
     expect(setup.lines).toEqual([
       'Ditado do VS Code: desligado em dictation.enabled.',
       'Ditado ligado (dictation.enabled): não.',
-      'Idioma (agents.voice.language): es.',
+      'Idioma (agents.voice.language): en.',
       'Limpeza do texto por um modelo (dictation.experimental.llmCleanup): ligada.',
     ]);
   });

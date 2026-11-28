@@ -21,6 +21,12 @@ export interface DictationSetup {
 }
 
 const AUTOMATIC_LANGUAGE = 'auto';
+const PORTUGUESE_HINT_WARNING =
+  'Com a dica de português, o ditado embutido do VS Code não transcreve nada. Deixe em automático.';
+
+export function stallsTheDictation(language: string): boolean {
+  return language.toLowerCase().startsWith(PORTUGUESE_LANGUAGE_HINT);
+}
 
 function availabilityLine(availability: DictationAvailability): string {
   switch (availability) {
@@ -49,6 +55,7 @@ export function dictationSetup(
     availabilityLine(availability),
     `Ditado ligado (dictation.enabled): ${settings.dictationEnabled ? 'sim' : 'não'}.`,
     languageLine(settings.language),
+    ...(stallsTheDictation(settings.language) ? [PORTUGUESE_HINT_WARNING] : []),
     `Limpeza do texto por um modelo (dictation.experimental.llmCleanup): ${settings.llmCleanup ? 'ligada' : 'desligada'}.`,
   ];
   const offers: SetupOffer[] = [];
@@ -60,13 +67,13 @@ export function dictationSetup(
       extensionId: SPEECH_EXTENSION_ID,
     });
   }
-  if (settings.language !== PORTUGUESE_LANGUAGE_HINT) {
+  if (stallsTheDictation(settings.language)) {
     offers.push({
       kind: 'setting',
-      label: 'Usar português no ditado',
-      detail: 'Grava agents.voice.language = pt: o modelo passa a esperar português.',
+      label: 'Voltar o idioma para automático',
+      detail: 'Grava agents.voice.language = auto: o ditado volta a transcrever.',
       key: DICTATION_SETTINGS.language,
-      value: PORTUGUESE_LANGUAGE_HINT,
+      value: AUTOMATIC_LANGUAGE,
     });
   }
   if (settings.llmCleanup) {
