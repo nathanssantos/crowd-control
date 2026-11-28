@@ -1,0 +1,129 @@
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+
+from assistant_voice.audio import SPEECH_SAMPLE_RATE, Pcm, pcm16_to_float, require_speech_rate
+from assistant_voice.models import SILERO_VAD
+
+VAD_FRAME_SAMPLES = 512
+VAD_CONTEXT_SAMPLES = 64
+VAD_STATE_SHAPE = (2, 1, 128)
+
+
+@dataclass(frozen=True)
+class SegmenterSettings:
+    start_threshold: float = 0.5
+    end_threshold: float = 0.35
+    minimum_silence_ms: int = 400
+    minimum_speech_ms: int = 200
+    padding_ms: int = 150
+    frame_samples: int = VAD_FRAME_SAMPLES
+    sample_rate: int = SPEECH_SAMPLE_RATE
+
+    def frames_for(self, milliseconds: int) -> int:
+        return max(1, round(milliseconds * self.sample_rate / 1000 / self.frame_samples))
+
+
+@dataclass(frozen=True)
+class Utterance:
+    start_sample: int
+    end_sample: int
+    decided_at_sample: int
+
+
+@dataclass
+class UtteranceSegmenter:
+    settings: SegmenterSettings = field(default_factory=SegmenterSettings)
+    _frame_index: int = 0
+    _speech_start_frame: int | None = None
+    _last_speech_frame: int = 0
+    _silent_frames: int = 0
+
+    def push(self, speech_probability: float) -> Utterance | None:
+        frame = self._frame_index
+        self._frame_index += 1
+        if self._speech_start_frame is None:
+            if speech_probability >= self.settings.start_threshold:
+                self._speech_start_frame = frame
+                self._last_speech_frame = frame
+                self._silent_frames = 0
+            return None
+        if speech_probability >= self.settings.end_threshold:
+            self._last_speech_frame = frame
+            self._silent_frames = 0
+            return None
+        self._silent_frames += 1
+        if self._silent_frames < self.settings.frames_for(self.settings.minimum_silence_ms):
+            return None
+        return self._close(decided_at_frame=frame + 1)
+
+    def flush(self) -> Utterance | None:
+        if self._speech_start_frame is None:
+            return None
+        return self._close(decided_at_frame=self._frame_index)
+
+    def _close(self, decided_at_frame: int) -> Utterance | None:
+        start_frame = self._speech_start_frame
+        self._speech_start_frame = None
+        self._silent_frames = 0
+        if start_frame is None:
+            return None
+        speech_frames = self._last_speech_frame - start_frame + 1
+        if speech_frames < self.settings.frames_for(self.settings.minimum_speech_ms):
+            return None
+        frame_samples = self.settings.frame_samples
+        padding = round(self.settings.padding_ms * self.settings.sample_rate / 1000)
+        return Utterance(
+            start_sample=max(0, start_frame * frame_samples - padding),
+            end_sample=min(decided_at_frame * frame_samples, (self._last_speech_frame + 1) * frame_samples + padding),
+            decided_at_sample=decided_at_frame * frame_samples,
+        )
+
+
+class SileroVad:
+    def __init__(self, model_path: Path | None = None) -> None:
+        import onnxruntime
+
+        options = onnxruntime.SessionOptions()
+        options.inter_op_num_threads = 1
+        options.intra_op_num_threads = 1
+        self._session = onnxruntime.InferenceSession(
+            str(model_path or SILERO_VAD.path), sess_options=options, providers=["CPUExecutionProvider"]
+        )
+        self.reset()
+
+    def reset(self) -> None:
+        self._state = np.zeros(VAD_STATE_SHAPE, dtype=np.float32)
+        self._context = np.zeros((1, VAD_CONTEXT_SAMPLES), dtype=np.float32)
+
+    def probability(self, frame: np.ndarray) -> float:
+        if len(frame) != VAD_FRAME_SAMPLES:
+            raise ValueError(f"expected {VAD_FRAME_SAMPLES} samples, got {len(frame)}")
+        window = np.concatenate([self._context, pcm16_to_float(frame).reshape(1, -1)], axis=1)
+        output, self._state = self._session.run(
+            None,
+            {"input": window, "state": self._state, "sr": np.array(SPEECH_SAMPLE_RATE, dtype=np.int64)},
+        )
+        self._context = window[:, -VAD_CONTEXT_SAMPLES:]
+        return float(output[0][0])
+
+
+def frames(pcm: Pcm, frame_samples: int) -> Iterator[np.ndarray]:
+    for start in range(0, len(pcm.samples) - frame_samples + 1, frame_samples):
+        yield pcm.samples[start : start + frame_samples]
+
+
+def detect_utterances(pcm: Pcm, vad: SileroVad, settings: SegmenterSettings | None = None) -> list[Utterance]:
+    require_speech_rate(pcm)
+    vad.reset()
+    segmenter = UtteranceSegmenter(settings or SegmenterSettings())
+    utterances = [
+        utterance
+        for frame in frames(pcm, VAD_FRAME_SAMPLES)
+        if (utterance := segmenter.push(vad.probability(frame))) is not None
+    ]
+    if (last := segmenter.flush()) is not None:
+        utterances.append(last)
+    return utterances
