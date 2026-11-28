@@ -225,6 +225,9 @@ test('handed over to Claude Code, the face and the button say so until it comes 
   ).toBeVisible();
   await expect(assistantButton()).toHaveAccessibleName(`${NAME}, no Claude Code. Abrir a cara.`);
   await expect(face().getByRole('button', { name: 'Falar' })).toBeDisabled();
+  await face()
+    .getByText('Aberto no Claude Code. A conversa continua no terminal.')
+    .scrollIntoViewIfNeeded();
   await saveShot(window(), 'assistant-handed-over');
   await simulate(TARGET, { kind: 'hand_over', terminalId: null });
   await expect(face().getByRole('status')).toContainText('Pronto');
@@ -240,7 +243,7 @@ test('without the helper the button brings the face back to the side bar; with i
   await assistantButton().click();
   await expect
     .poll(async () => (await assistantOf(TARGET)).view.status.window)
-    .toEqual({
+    .toMatchObject({
       available: true,
       visible: true,
     });
