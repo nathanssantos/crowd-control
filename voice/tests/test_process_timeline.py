@@ -30,3 +30,12 @@ def test_the_echo_tail_counts_as_speaking():
     assert timeline.speech_at(11.5) is None
     assert timeline.overlaps(11.1, 12.0)
     assert not timeline.overlaps(11.4, 12.0)
+
+
+def test_the_helper_timing_corrects_the_estimated_interval():
+    timeline = PlaybackTimeline()
+    timeline.extend("a", now=10.0, seconds=2.0)
+    assert timeline.correct("a", start=10.2, end=12.4)
+    assert timeline.speech_at(12.6) == "a"
+    assert timeline.speech_at(10.1) is None
+    assert not timeline.correct("missing", start=1.0, end=2.0)

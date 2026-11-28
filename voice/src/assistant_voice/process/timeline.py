@@ -24,6 +24,14 @@ class PlaybackTimeline:
         self.intervals.append(PlaybackInterval(speech_id, start, start + seconds))
         self.intervals = [interval for interval in self.intervals if interval.end >= now - KEPT_HISTORY_SECONDS]
 
+    def correct(self, speech_id: str, start: float | None, end: float | None) -> bool:
+        for interval in self.intervals:
+            if interval.speech_id == speech_id:
+                interval.start = interval.start if start is None else start
+                interval.end = interval.end if end is None else max(end, interval.start)
+                return True
+        return False
+
     def stop(self, now: float) -> None:
         for interval in self.intervals:
             if interval.end > now:

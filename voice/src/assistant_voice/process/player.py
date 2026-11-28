@@ -1,4 +1,5 @@
 import queue
+import re
 import socket
 import threading
 import time
@@ -13,7 +14,17 @@ from assistant_voice.process.timeline import PlaybackTimeline
 
 Emit = Callable[[str, dict[str, object]], None]
 KOKORO_READY_TIMEOUT_SECONDS = 60.0
-BYTES_PER_SAMPLE = 2
+DEFAULT_HELPER_RATE = 16000
+HEADER_SPEECH_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
+
+
+def stream_header(speech_id: str, rate: int) -> bytes:
+    if rate == DEFAULT_HELPER_RATE:
+        return b""
+    fields = [f"rate={rate}"]
+    if HEADER_SPEECH_ID.fullmatch(speech_id):
+        fields.append(f"speech={speech_id}")
+    return ("CCPCM/1 " + " ".join(fields) + "\n").encode("ascii")
 
 
 @dataclass(frozen=True)
@@ -115,6 +126,7 @@ class SpeechPlayer:
             if connection is None:
                 connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
                 connection.connect(str(self._playback_path))
+                connection.sendall(stream_header(request.speech_id, rate))
                 with self._lock:
                     self._check(generation)
                     self._socket = connection

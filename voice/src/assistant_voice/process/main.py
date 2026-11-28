@@ -128,6 +128,13 @@ class VoiceProcess:
             speech_id = str(params.get("id") or uuid.uuid4().hex[:12])
             self.player.speak(SpeechRequest(speech_id, text, str(voice)))
             return {"id": speech_id}
+        if command.name == "playback.timing":
+            speech_id = params.get("speech")
+            if not isinstance(speech_id, str):
+                raise CommandError("param.missing", "speech is required", param="speech")
+            start = _uptime_to_epoch(params.get("audibleFromUptimeNs"))
+            end = _uptime_to_epoch(params.get("audibleUntilUptimeNs"))
+            return {"corrected": self.timeline.correct(speech_id, start, end)}
         if command.name == "speak.stop":
             return {"stopped": self.player.stop()}
         if command.name == "model.load":
@@ -156,6 +163,14 @@ class VoiceProcess:
         while not self._stopping.wait(OWNER_CHECK_SECONDS):
             if owner_pid is not None and not _alive(owner_pid):
                 self.stop()
+
+
+def _uptime_to_epoch(uptime_ns: object) -> float | None:
+    if uptime_ns is None:
+        return None
+    if isinstance(uptime_ns, bool) or not isinstance(uptime_ns, int):
+        raise CommandError("param.invalid", "uptime values are integer nanoseconds", param="uptimeNs")
+    return time.time() - (time.clock_gettime_ns(time.CLOCK_UPTIME_RAW) - uptime_ns) / 1e9
 
 
 def _alive(pid: int) -> bool:
