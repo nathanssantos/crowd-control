@@ -59,7 +59,7 @@ async function startTool(): Promise<{ tool: ChildProcess; tree: number[] }> {
     const timer = setTimeout(() => {
       reject(new Error('the live session did not start'));
     }, START_MS);
-    createInterface({ input: tool.stdout as NodeJS.ReadableStream }).on('line', (line) => {
+    createInterface({ input: tool.stdout }).on('line', (line) => {
       if (!line.includes(LIVE_LINE)) return;
       clearTimeout(timer);
       resolve();

@@ -247,3 +247,19 @@ A unidade desviada da rodada 5 parecia funcionar, mas o microfone entregava só 
   modo de voz sempre ligado com o microfone aberto.
 - **Ligado quer dizer som.** O ajudante recusa um início cujo primeiro trecho fica abaixo de -90 dBFS, e o pipeline só
   chama o microfone de ligado com níveis acima disso. O teste dos dispositivos mede o nível, nunca bytes.
+
+## Rodada 7: a conversa aberta e a vida dos processos
+
+As medidas estão em `docs/assistente/medicoes-ajudante.md`, seção "Rodada 7". Decidido:
+
+- **A janela de conversa é um toque de escuta que abre depois da resposta**, 400 ms depois do fim do som, e recomeça a
+  cada janela. Ele não abre enquanto o assistente fala nem enquanto o pedido da chamada ainda não chegou.
+- **Silêncio é silêncio digital.** O ajudante recusa só um início sem nenhuma amostra diferente de zero, e o pipeline
+  conta como som qualquer nível acima de -110 dBFS. O limite de -90 dBFS da rodada 6 recusava um microfone quieto.
+- **A permissão do microfone que falta é um estado**, com motivo próprio, conferido a cada 5 s. Nenhuma tentativa
+  repete sem espera.
+- **A árvore de processos segue o dono.** A ferramenta é dona do serviço, e o serviço é dono do ajudante e do
+  processo de voz. Cada um para quando o dono some, de qualquer jeito que ele suma.
+- **Dois comandos novos:** `play.tone`, um som curto gerado na hora, no volume da fala; e `url.open`, só para endereços
+  `http` e `https`. O pipeline exporta um objeto `desktop` com estes e os outros comandos da área de trabalho, com os
+  erros como resultado.

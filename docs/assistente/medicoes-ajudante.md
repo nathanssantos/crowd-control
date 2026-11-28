@@ -241,6 +241,38 @@ tocando: a linha da janela compacta (360 × 140) e a da maximizada (1800 × 1130
 navegador no mesmo tamanho: mesma espessura, mesmo brilho, mesma cor. A única diferença é um tique claro de 1 px na
 ponta direita da linha, que o WebKit desenha e o Chromium não.
 
+## Rodada 7: a conversa aberta, a enxurrada e o Ctrl+C
+
+Três falhas da primeira conversa com o cérebro real, e as causas:
+
+1. **A conversa não ficava aberta.** O runtime manda `follow_up` já na chamada, com a pessoa ainda falando o pedido.
+   O pipeline abria ali o toque de escuta, e ignorava o `follow_up` seguinte, o do fim da resposta, porque o toque
+   ainda estava aberto. O toque vencia contado da chamada, ou fechava no próprio pedido ou na cauda da fala do
+   assistente. Agora o toque abre só quando a resposta acabou e passaram 400 ms do eco, recomeça a cada janela, e
+   volta a ouvir pelo tempo que falta quando fecha por tempo ou por ruído. O teste de integração com o processo de
+   voz de verdade entrega a segunda frase, sem o nome, dentro da janela, e não entrega depois dela. No código da
+   rodada 6 a mesma prova falha: a segunda frase não chega.
+2. **A enxurrada.** Com o diálogo da permissão aberto, cada `capture.start` recusado virava "microfone falhou". O
+   runtime ficava indisponível e fechava o microfone. O pipeline zerava a espera e dizia "desligado". O runtime
+   voltava a querer o microfone, e o `capture.start` saía de novo, sem pausa: 12.815 tentativas em segundos. Agora a
+   permissão que falta é um estado (`microphone_permission`), conferido a cada 5 s, e nenhuma outra falha pula a sua
+   espera, mesmo com o microfone fechado e aberto de novo. As reconexões ao ajudante e ao processo de voz também
+   esperam mais a cada tentativa, até 5 s.
+3. **O Ctrl+C deixava tudo no ar.** A ferramenta morria sem parar o serviço, e o dono do ajudante e do processo de
+   voz é o serviço, que seguia vivo: por isso o `--owner-pid` não disparava. Agora a ferramenta para o serviço no
+   SIGINT e no SIGTERM e espera por ele. O serviço tem o próprio dono (`CROWD_CONTROL_OWNER_PID`, só da ferramenta) e
+   espera a voz parar antes de sair. O teste mata a ferramenta com SIGINT e com SIGKILL e não encontra nenhum
+   processo da árvore.
+
+**Outros achados desta rodada:**
+
+- O conversor de taxa do ajudante entregava só 256 quadros da cauda ao fim de um trecho grande. O resto se perdia (66
+  ms num trecho de 240 ms), o que podia cortar o fim de uma fala. Agora ele esvazia o conversor até o fim.
+- O `capture.start` com a unidade de voz passa de 5 s em aparelho de verdade. Os comandos do motor de áudio ganharam
+  20 s.
+- O início da captura recusava um microfone quieto demais (abaixo de -90 dBFS). Agora recusa só silêncio digital, e o
+  pipeline conta como som qualquer nível acima de -110 dBFS.
+
 ## Ainda não medido: a sessão assistida
 
 `native/helper/measure-attended.sh` está pronto e não foi rodado. Ele precisa de alguém na frente do Mac. O roteiro

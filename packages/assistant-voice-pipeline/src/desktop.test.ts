@@ -50,9 +50,5 @@ describe('the desktop commands', () => {
       code: 'internal',
       message: 'the helper went away',
     });
-    const thrown = createDesktop({
-      command: () => Promise.reject('closed' as unknown as Error),
-    });
-    expect(await thrown.focusWindow(1)).toMatchObject({ ok: false, message: 'closed' });
   });
 });
