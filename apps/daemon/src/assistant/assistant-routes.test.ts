@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { manualClock } from '@crowd-control/assistant-runtime/testing';
 import type { AssistantSnapshot, AssistantStatus, LevelsFrame } from '@crowd-control/protocol';
@@ -20,7 +20,10 @@ afterEach(async () => {
   running = null;
 });
 
-async function start(mode: 'scripted' | 'native' = 'scripted') {
+async function start(
+  mode: 'scripted' | 'native' = 'scripted',
+  commit?: (home: string, message: string) => Promise<boolean>,
+) {
   const bench = createTestBench();
   const clock = manualClock();
   const built: AssistantHost[] = [];
@@ -41,6 +44,7 @@ async function start(mode: 'scripted' | 'native' = 'scripted') {
           },
         }),
         defaultPersona: DEFAULT_PERSONA,
+        ...(commit === undefined ? {} : { commit }),
       });
       built.push(host);
       return host;
@@ -343,5 +347,69 @@ describe('the routes of the assistant', () => {
         headers: { host: SIGNED_IN.host, origin: FROM_THE_PANEL.origin },
       }),
     ).rejects.toThrow(/401/);
+  });
+
+  it('the persona written in a home with its own history is committed there; elsewhere nothing is committed', async () => {
+    const commits: [string, string][] = [];
+    const commit = (home: string, message: string) => {
+      commits.push([home, message]);
+      return Promise.resolve(true);
+    };
+    const plain = await start('scripted', commit);
+    expect(commits).toEqual([]);
+    await plain.server.close();
+    const bench = createTestBench();
+    const home = join(bench.projectPath, 'assistant');
+    mkdirSync(join(home, '.git'), { recursive: true });
+    const clock = manualClock();
+    const host = createAssistantHost({
+      mode: 'scripted',
+      browseRoot: bench.projectPath,
+      manager: bench.newManager(),
+      store: bench.store,
+      newId: () => 'id',
+      now: clock.now,
+      clock,
+      defaultPersona: DEFAULT_PERSONA,
+      commit,
+    });
+    host.start();
+    host.restorePersona();
+    host.stop();
+    expect(commits).toEqual([
+      [home, 'Create the persona from the default'],
+      [home, 'Restore the default persona'],
+    ]);
+  });
+
+  it('the hand-over recorded by the service before a restart is still in force after it', () => {
+    const bench = createTestBench();
+    const manager = bench.newManager();
+    manager.recordAssistantEvent({
+      type: 'assistant.handed_over',
+      payload: { terminalId: 'terminal-9', sessionId: 's' },
+    });
+    const clock = manualClock();
+    const host = createAssistantHost({
+      mode: 'scripted',
+      browseRoot: bench.projectPath,
+      manager,
+      store: bench.store,
+      newId: () => 'id',
+      now: clock.now,
+      clock,
+      defaultPersona: DEFAULT_PERSONA,
+    });
+    host.start();
+    expect(host.snapshot().view.status).toMatchObject({
+      state: 'handed_over',
+      handedOverTo: 'terminal-9',
+    });
+    manager.recordAssistantEvent({
+      type: 'assistant.taken_back',
+      payload: { sessionId: 's', reason: 'terminal_closed' },
+    });
+    expect(host.snapshot().view.status.handedOverTo).toBeNull();
+    host.stop();
   });
 });

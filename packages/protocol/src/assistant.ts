@@ -52,6 +52,7 @@ export const assistantSettingsObjectSchema = z.object({
   speechVolume: z.number().min(0).max(1),
   listeningHours: listeningHoursSchema,
   teamsSending: z.boolean(),
+  allowedConnectors: z.array(z.string().trim().min(1).max(PHRASE_LENGTH)).nullable(),
 });
 
 function fromStored(value: unknown): unknown {

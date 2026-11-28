@@ -262,9 +262,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     if (foreground) phase = waits ? 'waiting' : 'idle';
   };
 
-  const startTurn = (text: string) => {
-    const id = options.newId();
-    const current = settings();
+  const openTurn = (id: string) => {
     turn = {
       id,
       caption: {
@@ -281,6 +279,12 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
       waitsForYou: false,
     };
     phase = 'thinking';
+  };
+
+  const startTurn = (text: string) => {
+    const id = options.newId();
+    const current = settings();
+    openTurn(id);
     brain?.send({
       turnId: id,
       text,
@@ -456,7 +460,15 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     if (turn.pending.length === 0 && turn.done) finishTurn();
   };
 
+  const adoptsServiceTurn = (event: BrainEvent) =>
+    event.kind === 'piece' &&
+    (turn === null || turn.done) &&
+    reason === null &&
+    handedOverTo === null &&
+    (phase === 'idle' || phase === 'waiting');
+
   const onBrain = (event: BrainEvent) => {
+    if (turn?.id !== event.turnId && adoptsServiceTurn(event)) openTurn(event.turnId);
     if (turn?.id !== event.turnId) return;
     switch (event.kind) {
       case 'piece':

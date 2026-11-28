@@ -124,6 +124,7 @@ function setup(verdict: JudgeVerdict['verdict'] = 'approve') {
   registerAssistantBrainRoutes(server, services.routes);
   return {
     bench,
+    manager,
     services,
     sessions,
     terminals,
@@ -155,6 +156,15 @@ describe('the assistant brain, wired in the service', () => {
       },
     });
     expect(sessions[0]!.options.mcpServers).not.toHaveProperty('figma');
+  });
+
+  it('with a list of allowed connectors, only those reach the session', async () => {
+    const { services, sessions, settle, manager } = setup();
+    manager.updateSettings({ assistant: { allowedConnectors: [] } });
+    await services.start();
+    services.brain.send(TURN);
+    await settle();
+    expect(sessions[0]!.options.mcpServers).not.toHaveProperty('claude.ai Gmail');
   });
 
   it('a held call becomes an event, is read out at the end of the turn, and a spoken yes runs it once', async () => {

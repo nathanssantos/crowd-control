@@ -8,6 +8,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import type {
   Brain,
+  BrainEvent,
   MicrophoneUtterance,
   PersonaForTurn,
   VoiceCommand,
@@ -779,6 +780,56 @@ describe('where a phrase goes', () => {
     expect(rig.heard()).toEqual([]);
     rig.say('oi');
     expect(rig.heard()).toEqual(['oi']);
+  });
+});
+
+describe('a turn the service starts', () => {
+  function serviceBrain() {
+    const listeners: ((event: BrainEvent) => void)[] = [];
+    const brain: Brain = {
+      listen: (listener) => {
+        listeners.push(listener);
+        return () => undefined;
+      },
+      send: () => undefined,
+      interrupt: () => undefined,
+    };
+    const emit = (event: BrainEvent) => {
+      for (const listener of listeners) listener(event);
+    };
+    return { brain, emit };
+  }
+
+  it('after a click approves an item, the answer the service asks for is spoken and captioned', () => {
+    const { brain, emit } = serviceBrain();
+    const rig = bench({}, { brain });
+    emit({ kind: 'piece', turnId: 'service-1', text: 'Mesclei a revisão.' });
+    expect(rig.state()).toBe('speaking');
+    expect(rig.said()).toEqual([
+      expect.objectContaining({ id: 'service-1', text: 'Mesclei a revisão.' }),
+    ]);
+    emit({ kind: 'done', turnId: 'service-1', waitsForYou: false });
+    rig.clock.advance(LONG);
+    expect(rig.state()).toBe('idle');
+  });
+
+  it('never takes over a conversation under way, nor one handed over to Claude Code', () => {
+    const { brain, emit } = serviceBrain();
+    const rig = bench({}, { brain });
+    rig.runtime.talk('tap');
+    emit({ kind: 'piece', turnId: 'service-1', text: 'x' });
+    expect(rig.said()).toEqual([]);
+    rig.runtime.talk('tap');
+    rig.runtime.setHandedOver('t');
+    emit({ kind: 'piece', turnId: 'service-2', text: 'y' });
+    expect(rig.said()).toEqual([]);
+  });
+
+  it('the end of a turn it does not know changes nothing', () => {
+    const { brain, emit } = serviceBrain();
+    const rig = bench({}, { brain });
+    emit({ kind: 'done', turnId: 'nobody', waitsForYou: true });
+    expect(rig.state()).toBe('idle');
   });
 });
 

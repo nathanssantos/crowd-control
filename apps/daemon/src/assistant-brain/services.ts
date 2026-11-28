@@ -172,7 +172,7 @@ export function createAssistantBrainServices(
     const connected = servers
       .filter((server) => server.scope === CLAUDE_AI_SCOPE)
       .map((server) => server.name);
-    return allowedConnectors(servers, new Set(connected));
+    return allowedConnectors(servers, new Set(settings().allowedConnectors ?? connected));
   };
 
   let flow: AuthorizationFlow | null = null;

@@ -13,7 +13,9 @@ import {
 } from '@crowd-control/assistant-runtime';
 import { assistantViewOf } from '@crowd-control/core';
 import {
+  ASSISTANT_STREAM,
   type AssistantMode,
+  type EventEnvelope,
   type AssistantSnapshot,
   type AssistantStatus,
   assistantSettingsOf,
@@ -28,7 +30,9 @@ import {
 } from '@crowd-control/protocol';
 import type { EventStore } from '../event-store.ts';
 import type { WorkspaceManager } from '../workspace-manager.ts';
-import { assistantHomeOf, ensureAssistantHome } from './assistant-home.ts';
+import { existsSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { assistantHomeOf, commitHomeChange } from '../assistant-home.ts';
 import { dictationGlossary } from './glossary.ts';
 import { createLevelsBroadcast, type LevelsBroadcast } from './levels-broadcast.ts';
 import { createPersonaFile, type PersonaFile } from './persona-file.ts';
@@ -64,7 +68,8 @@ export interface AssistantHostOptions {
   browseRoot: string;
   window?: AssistantWindow;
   manager: WorkspaceManager;
-  store: Pick<EventStore, 'subscribe'>;
+  store: Pick<EventStore, 'subscribe' | 'readStream'>;
+  commit?: (home: string, message: string) => Promise<boolean>;
   newId: () => string;
   now: () => Date;
   clock?: RuntimeClock;
@@ -73,6 +78,9 @@ export interface AssistantHostOptions {
   brain?: Brain | null;
   takeUtterance?: (utterance: MicrophoneUtterance) => boolean;
 }
+
+const OWNER_ONLY_DIRECTORY = 0o700;
+const SIMULATED_SESSION = 'simulated';
 
 function timerClock(now: () => Date): RuntimeClock {
   return {
@@ -103,8 +111,20 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     },
   };
   const window = options.window ?? (scripted ? simulatedWindow : null);
-  const home = () =>
-    ensureAssistantHome(assistantHomeOf(manager.snapshot().settings, options.browseRoot));
+  const home = () => {
+    const workspaceSettings = manager.snapshot().settings;
+    const folder = assistantHomeOf({
+      chosenHome: assistantSettingsOf(workspaceSettings).home,
+      projectsFolder: workspaceSettings.projectsFolder ?? options.browseRoot,
+    });
+    mkdirSync(folder, { recursive: true, mode: OWNER_ONLY_DIRECTORY });
+    return folder;
+  };
+  const commitToHome = (message: string) => {
+    const folder = home();
+    if (!existsSync(join(folder, '.git'))) return;
+    void (options.commit ?? commitHomeChange)(folder, message).catch(() => undefined);
+  };
   const persona: PersonaFile = createPersonaFile({
     home,
     settings,
@@ -112,6 +132,7 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     onLoaded: (view) => {
       manager.recordPersona(view);
     },
+    onWritten: commitToHome,
     ...(options.defaultPersona === undefined ? {} : { defaultSource: options.defaultPersona }),
   });
   const runtime: AssistantRuntime = createAssistantRuntime({
@@ -139,6 +160,11 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     },
   });
 
+  const followHandOver = (event: EventEnvelope) => {
+    if (event.type === 'assistant.handed_over') runtime.setHandedOver(event.payload.terminalId);
+    if (event.type === 'assistant.taken_back') runtime.setHandedOver(null);
+  };
+
   const windowState = (): AssistantStatus['window'] => ({
     available: window?.available() ?? false,
     visible: window === simulatedWindow ? windowVisible && helperInstalled : windowVisible,
@@ -163,7 +189,7 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
       setting: body.setting ?? null,
       undo: false,
     };
-    manager.recordGateEvent({ type: 'assistant.gate.proposed', payload: { item } });
+    manager.recordAssistantEvent({ type: 'assistant.gate.proposed', payload: { item } });
     return { heard: true };
   };
 
@@ -175,7 +201,17 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
         case 'propose':
           return proposed(body);
         case 'hand_over':
-          runtime.setHandedOver(body.terminalId);
+          manager.recordAssistantEvent(
+            body.terminalId === null
+              ? {
+                  type: 'assistant.taken_back',
+                  payload: { sessionId: SIMULATED_SESSION, reason: 'asked' },
+                }
+              : {
+                  type: 'assistant.handed_over',
+                  payload: { terminalId: body.terminalId, sessionId: SIMULATED_SESSION },
+                },
+          );
           return { heard: true };
         case 'helper':
           helperInstalled = body.installed;
@@ -241,6 +277,10 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     start: () => {
       watchPersona();
       stopListening = options.store.subscribe((event) => {
+        if (event.type === 'assistant.handed_over' || event.type === 'assistant.taken_back') {
+          followHandOver(event);
+          return;
+        }
         if (event.type !== 'workspace.settings_changed') return;
         queueMicrotask(() => {
           watchPersona();
@@ -248,6 +288,14 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
         });
       });
       runtime.start();
+      const lastHandOver = options.store
+        .readStream(ASSISTANT_STREAM, 0)
+        .filter(
+          (event) =>
+            event.type === 'assistant.handed_over' || event.type === 'assistant.taken_back',
+        )
+        .at(-1);
+      if (lastHandOver !== undefined) followHandOver(lastHandOver);
       runtime.setWindow(windowState());
     },
     stop: () => {

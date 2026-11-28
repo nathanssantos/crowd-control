@@ -14,7 +14,6 @@ import {
   type AccountChangedBody,
   type AccountResponse,
   type AssistantCaption,
-  type AssistantGateEvent,
   type AssistantSettingsPatch,
   type AssistantStatus,
   assistantSettingsOf,
@@ -46,6 +45,11 @@ export interface WorkspaceManagerDependencies {
 }
 
 type Identity = Omit<NonNullable<Account['identity']>, 'checkedAt'>;
+
+type AssistantDomainEvent = Extract<
+  DomainEvent,
+  { type: `assistant.gate.${string}` | 'assistant.handed_over' | 'assistant.taken_back' }
+>;
 
 export type SettingsPatch = Partial<Omit<WorkspaceSettings, 'assistant'>> & {
   assistant?: AssistantSettingsPatch;
@@ -126,7 +130,7 @@ export class WorkspaceManager {
     this.emit({ type: 'assistant.dictation_heard', payload: heard });
   }
 
-  recordGateEvent(event: AssistantGateEvent): void {
+  recordAssistantEvent(event: AssistantDomainEvent): void {
     this.emit(event);
   }
 
