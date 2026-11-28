@@ -504,6 +504,10 @@ export const messages = {
       `"${phrase}" é curta demais. Uma frase de três ou quatro sílabas dispara menos à toa.`,
     stopPhrases: 'Palavras que fazem ele calar',
     stopPhrasesHint: 'Separadas por vírgula. A chamada também faz ele calar.',
+    closingPhrases: 'Palavras que encerram a conversa',
+    closingPhrasesHint: 'Separadas por vírgula. Ele volta a dormir na hora e não responde a elas.',
+    conversationIdle: 'Silêncio que encerra a conversa',
+    seconds: (seconds: number) => `${String(seconds)} s`,
     wakeByVoice: 'Chamada por voz',
     wakeByVoiceDescription: 'Desligada, ele só ouve quando você aperta o botão ou o atalho.',
     voiceOn: 'Voz',
@@ -512,7 +516,7 @@ export const messages = {
     home: 'Pasta da casa',
     homeHint:
       'Vazio usa a pasta "assistant" dentro da pasta dos projetos. A personalidade e a memória moram lá.',
-    personaPathHint: 'Vazio usa o persona.md da pasta da casa.',
+    personaPathHint: 'Vazio usa o .claude/assistant.md da pasta dos projetos.',
     allowedConnectors: 'Conectores liberados',
     allowedConnectorsHint:
       'Os conectores do claude.ai que ele usa, separados por vírgula. Vazio libera todos os conectados.',
@@ -581,6 +585,7 @@ export const messages = {
     you: 'Você',
     nothingYet: 'Nada ainda. Aperte Falar e diga alguma coisa.',
     cutHere: 'Parou de falar aqui. O resto ficou só na tela.',
+    conversationOpen: 'Em conversa, pode falar',
     failed: 'Não consegui responder.',
     canceled: 'Cancelado.',
     unavailable: {
@@ -604,12 +609,13 @@ export const messages = {
     personaProblems: {
       no_header: 'falta o cabeçalho entre as linhas ---.',
       unclosed_header: 'o cabeçalho não fecha com ---.',
-      not_a_setting: 'a linha não é "nome: número".',
+      not_a_setting: 'a linha não é "nome: valor".',
       unknown_setting: 'esse ajuste não existe.',
       repeated_setting: 'esse ajuste aparece duas vezes.',
       not_a_number: 'o valor precisa ser um número.',
       out_of_range: 'o valor vai de 0 a 100.',
       missing_setting: 'falta um ajuste.',
+      not_a_choice: 'esse valor não é uma das opções.',
       unreadable: 'não deu para ler o arquivo.',
     },
     actionFailed: 'O assistente não respondeu ao pedido.',

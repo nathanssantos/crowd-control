@@ -283,6 +283,18 @@ describe('the caption', () => {
   });
 });
 
+describe('the open conversation on the face', () => {
+  it('says the conversation is open while it waits for the next phrase, and ready when asleep', () => {
+    renderFace({ status: { state: 'idle', conversation: 'open' } });
+    expect(screen.getByRole('status')).toHaveTextContent('Em conversa, pode falar');
+  });
+
+  it('asleep it is ready, waiting for the call', () => {
+    renderFace({ status: { state: 'idle', conversation: 'asleep' } });
+    expect(screen.getByRole('status')).toHaveTextContent('Pronto');
+  });
+});
+
 describe('the notices of the face', () => {
   it('unavailable says what is missing', () => {
     renderFace({ status: { state: 'unavailable', reason: 'no_voice_pipeline' } });

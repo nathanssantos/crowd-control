@@ -759,7 +759,9 @@ describe('own settings', () => {
   it('the settings a tool can change are exactly the ones of the plan', () => {
     expect(Object.keys(assistantSettingSchemas).sort()).toEqual([
       'allowedConnectors',
+      'closingPhrases',
       'color',
+      'conversationIdleSeconds',
       'home',
       'listeningHours',
       'model',

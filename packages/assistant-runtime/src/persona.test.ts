@@ -13,7 +13,58 @@ describe('the persona file', () => {
         honesty: 90,
         humor: 75,
         text: 'Você é {nome}. Humor {humor}, honestidade {honestidade}.',
+        identity: {},
       },
+    });
+  });
+
+  it('the header of an assistant file also carries who it is', () => {
+    const file = [
+      '---',
+      'name: Hub',
+      'wake: ei {nome}, oi {nome}',
+      'voice: pm_santa',
+      'color: #3ba',
+      'model: opus',
+      'conversation: latest',
+      'runs: terminal',
+      'honestidade: 80',
+      'humor: 30',
+      '---',
+      'Você é {nome}.',
+    ].join('\n');
+    expect(readPersona(file)).toMatchObject({
+      ok: true,
+      persona: {
+        honesty: 80,
+        identity: {
+          name: 'Hub',
+          wakePhrases: ['ei {nome}', 'oi {nome}'],
+          voice: 'pm_santa',
+          color: '#3ba',
+          model: 'opus',
+          conversation: 'latest',
+          runs: 'terminal',
+        },
+      },
+    });
+  });
+
+  it.each([
+    ['runs: everywhere', 'runs'],
+    ['name:', 'name'],
+    ['wake: ,', 'wake'],
+  ])('"%s" is not one of the choices, and says where', (line, setting) => {
+    expect(readPersona(`---\n${line}\nhonestidade: 90\nhumor: 75\n---\n`)).toEqual({
+      ok: false,
+      problem: { line: 2, problem: 'not_a_choice', setting },
+    });
+  });
+
+  it('an identity key written twice says where', () => {
+    expect(readPersona('---\nname: A\nname: B\nhonestidade: 90\nhumor: 75\n---\n')).toEqual({
+      ok: false,
+      problem: { line: 3, problem: 'repeated_setting', setting: 'name' },
     });
   });
 

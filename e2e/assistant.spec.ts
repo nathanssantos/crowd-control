@@ -7,6 +7,7 @@ import { E2E_DIRECTORY, E2E_ORIGIN } from '../playwright.config.ts';
 import { signIn } from './support.ts';
 
 const NAME = 'Case';
+const AT_REST = /Pronto|Em conversa, pode falar/;
 const SHOTS = join(E2E_DIRECTORY, '..', 'shots', 'face');
 const SIDEBAR = { width: 300, height: 560 };
 const FLOATING = { width: 420, height: 320 };
@@ -103,7 +104,7 @@ test('a tap, a phrase and the answer: the states change and the caption shows bo
   await expect(page.getByRole('button', { name: 'Falar' })).toHaveAttribute('aria-pressed', 'true');
   await simulate(page, { kind: 'say', text: 'qual o seu humor', durationMs: 150 });
   await expect(stateLine(page)).toContainText('Falando');
-  await expect(stateLine(page)).toContainText('Pronto', { timeout: 15_000 });
+  await expect(stateLine(page)).toContainText(AT_REST, { timeout: 15_000 });
   const caption = page.getByRole('region', { name: 'Legenda' });
   await expect(caption).toContainText('qual o seu humor');
   await expect(caption).toContainText('Humor em 75 por cento.');
@@ -130,7 +131,7 @@ test('"para" over the voice stops it, and the rest of the answer stays in the ca
   await expect(stateLine(page)).toContainText('Falando');
   await expect(page.getByRole('button', { name: 'Calar' })).toBeEnabled();
   await simulate(page, { kind: 'say', text: 'para', durationMs: 150 });
-  await expect(stateLine(page)).toContainText('Pronto');
+  await expect(stateLine(page)).toContainText(AT_REST);
   const caption = page.getByRole('region', { name: 'Legenda' });
   await expect(caption).toContainText('Parou de falar aqui. O resto ficou só na tela.');
   await expect(caption).toContainText('O resto da história ficava escrito na tela', {
@@ -143,7 +144,7 @@ test('the stop button silences the voice', async ({ page }) => {
   await ask(page, 'conta uma história');
   await expect(stateLine(page)).toContainText('Falando');
   await page.getByRole('button', { name: 'Calar' }).click();
-  await expect(stateLine(page)).toContainText('Pronto');
+  await expect(stateLine(page)).toContainText(AT_REST);
 });
 
 test('mute blocks the talk button until it is lifted', async ({ page }) => {
@@ -156,7 +157,7 @@ test('mute blocks the talk button until it is lifted', async ({ page }) => {
   await expect(page.getByText('No mudo. Tire do mudo para falar.')).toBeVisible();
   expect((await assistantOf(page)).view.status.microphoneOpen).toBe(false);
   await mute.click();
-  await expect(stateLine(page)).toContainText('Pronto');
+  await expect(stateLine(page)).toContainText(AT_REST);
   await expect(page.getByRole('button', { name: 'Falar' })).toBeEnabled();
 });
 
@@ -165,7 +166,7 @@ test('with the call by voice off a wake does nothing; turned on in the face, a w
 }) => {
   await openFace(page);
   expect(await simulate(page, { kind: 'wake' })).toBe(false);
-  await expect(stateLine(page)).toContainText('Pronto');
+  await expect(stateLine(page)).toContainText(AT_REST);
   await page.getByRole('button', { name: 'Chamada por voz' }).click();
   await expect(page.getByRole('button', { name: 'Chamada por voz' })).toHaveAttribute(
     'aria-pressed',
@@ -203,7 +204,7 @@ test('with the voice off, nothing is spoken and the answer comes only as text', 
   await expect
     .poll(async () => (await assistantOf(page)).view.captions.at(-1))
     .toMatchObject({ role: 'assistant', voiced: 0, outcome: 'done' });
-  await expect(stateLine(page)).toContainText('Pronto');
+  await expect(stateLine(page)).toContainText(AT_REST);
 });
 
 test('items that wait show their class and change, are marked as shown, and a click answers each', async ({
@@ -249,7 +250,7 @@ test('handed over to Claude Code, the face says so and blocks talking until it c
   await expect(page.getByRole('button', { name: 'Falar' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Abrir no Claude Code' })).toBeDisabled();
   await simulate(page, { kind: 'hand_over', terminalId: null });
-  await expect(stateLine(page)).toContainText('Pronto');
+  await expect(stateLine(page)).toContainText(AT_REST);
 });
 
 test('in a browser, the button shows the command that opens the conversation in Claude Code', async ({

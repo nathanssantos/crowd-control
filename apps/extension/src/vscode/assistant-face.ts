@@ -107,7 +107,11 @@ export function startAssistantFace(options: AssistantFaceOptions): AssistantFace
     return options.withService((actions) => actions.assistantTalk(action));
   };
 
-  const themeChanges = vscode.window.onDidChangeActiveColorTheme(() => {
+  let shownTheme = themeOfColorKind(vscode.window.activeColorTheme.kind);
+  const themeChanges = vscode.window.onDidChangeActiveColorTheme((theme) => {
+    const next = themeOfColorKind(theme.kind);
+    if (next === shownTheme) return;
+    shownTheme = next;
     if (view !== null) fill(view.webview);
   });
 

@@ -23,6 +23,8 @@ import {
 const TARGET = { home: VSCODE_E2E_HOME, port: VSCODE_E2E_PORT };
 const PROJECT = join(VSCODE_E2E_DIRECTORY, 'projects', 'estudio');
 const NAME = 'Case';
+const AT_REST = /Pronto|Em conversa, pode falar/;
+const SHORT_PHRASE_MS = 150;
 const OTHER_NAME = 'Plex';
 
 test.describe.configure({ mode: 'serial' });
@@ -107,7 +109,7 @@ test('the talk shortcut and a simulated phrase show in the caption, and the stat
   await expect(face().getByRole('status')).toContainText('Ouvindo');
   await simulate(TARGET, { kind: 'say', text: 'qual o seu humor', durationMs: 150 });
   await expect(face().getByRole('status')).toContainText('Falando');
-  await expect(face().getByRole('status')).toContainText('Pronto', { timeout: 15_000 });
+  await expect(face().getByRole('status')).toContainText(AT_REST, { timeout: 15_000 });
   await expect(face().getByRole('region', { name: 'Legenda' })).toContainText(
     'Humor em 75 por cento.',
   );
@@ -119,7 +121,7 @@ test('"para" over the simulated voice stops it, and the rest goes to the caption
   await expect(face().getByRole('status')).toContainText('Falando');
   await saveShot(window(), 'assistant-speaking');
   await simulate(TARGET, { kind: 'say', text: 'para', durationMs: 150 });
-  await expect(face().getByRole('status')).toContainText('Pronto');
+  await expect(face().getByRole('status')).toContainText(AT_REST);
   const caption = face().getByRole('region', { name: 'Legenda' });
   await expect(caption).toContainText('Parou de falar aqui. O resto ficou só na tela.');
   await expect(caption).toContainText('O resto da história ficava escrito na tela', {
@@ -137,12 +139,12 @@ test('mute from the shortcut shows on the status bar, and talking says it is mut
   expect((await assistantOf(TARGET)).view.status.microphoneOpen).toBe(false);
   await window().keyboard.press('Control+Alt+KeyM');
   await expect(notice('Info', `${NAME} voltou a ouvir.`)).toBeVisible();
-  await expect(face().getByRole('status')).toContainText('Pronto');
+  await expect(face().getByRole('status')).toContainText(AT_REST);
 });
 
 test('with the call by voice off a simulated wake does nothing, and the talk button works', async () => {
   expect(await simulate(TARGET, { kind: 'wake' })).toBe(false);
-  await expect(face().getByRole('status')).toContainText('Pronto');
+  await expect(face().getByRole('status')).toContainText(AT_REST);
   await face().getByRole('button', { name: 'Falar' }).click();
   await expect(face().getByRole('status')).toContainText('Ouvindo');
   await calm();
@@ -163,7 +165,7 @@ test('renaming in the settings changes the title, the button, the face and the n
 
 test('an edit of the persona reaches the next turn of the simulated brain, and a broken header keeps the last valid one', async () => {
   await command('Crowd Control: Editar a personalidade');
-  await expect(window().getByRole('tab', { name: /^persona\.md/ })).toBeVisible();
+  await expect(window().getByRole('tab', { name: /^assistant\.md/ })).toBeVisible();
   const { persona } = (await assistantOf(TARGET)).view;
   if (persona === null) throw new Error('the service read no persona');
   writeFileSync(persona.path, '---\nhonestidade: 95\nhumor: 40\n---\nVocê é {nome}.\n');
@@ -230,7 +232,31 @@ test('handed over to Claude Code, the face and the button say so until it comes 
     .scrollIntoViewIfNeeded();
   await saveShot(window(), 'assistant-handed-over');
   await simulate(TARGET, { kind: 'hand_over', terminalId: null });
-  await expect(face().getByRole('status')).toContainText('Pronto');
+  await expect(face().getByRole('status')).toContainText(AT_REST);
+});
+
+test('after the call the conversation stays open: a second phrase needs no name, until the silence closes it', async () => {
+  await changeAssistant(TARGET, { wakeByVoice: true, conversationIdleSeconds: 5 });
+  await calm();
+  expect(await simulate(TARGET, { kind: 'wake' })).toBe(true);
+  await simulate(TARGET, { kind: 'say', text: 'qual é o placar', durationMs: 150 });
+  await expect(face().getByRole('status')).toContainText('Em conversa, pode falar');
+  await simulate(TARGET, { kind: 'say', text: 'e o tempo amanhã', durationMs: 150 });
+  await expect(face().getByRole('region', { name: 'Legenda' })).toContainText(
+    'Ouvi: e o tempo amanhã.',
+  );
+  await saveShot(window(), 'assistant-conversation-open');
+  await expect
+    .poll(async () => (await assistantOf(TARGET)).view.status.conversation, { timeout: 15_000 })
+    .toBe('asleep');
+  await simulate(TARGET, { kind: 'say', text: 'e depois de dormir', durationMs: SHORT_PHRASE_MS });
+  await window().waitForTimeout(SHORT_PHRASE_MS * 4);
+  await simulate(TARGET, { kind: 'wake' });
+  await simulate(TARGET, { kind: 'say', text: 'acordei de novo', durationMs: 150 });
+  const caption = face().getByRole('region', { name: 'Legenda' });
+  await expect(caption).toContainText('Ouvi: acordei de novo.');
+  await expect(caption).not.toContainText('e depois de dormir');
+  await changeAssistant(TARGET, { wakeByVoice: false, conversationIdleSeconds: 30 });
 });
 
 test('without the helper the button brings the face back to the side bar; with it, it shows and hides the native window', async () => {

@@ -17,7 +17,9 @@ export const ASSISTANT_WINDOW_ROUTE = '/api/assistant/window';
 export const ASSISTANT_TURN_REPORT_PREFIX = 'assistant.turn ';
 export const ASSISTANT_DICTATE_ROUTE = '/api/assistant/dictate';
 export const ASSISTANT_HOME_FOLDER = 'assistant';
-export const ASSISTANT_PERSONA_FILE = 'persona.md';
+export const ASSISTANT_FILE_FOLDER = '.claude';
+export const ASSISTANT_FILE = 'assistant.md';
+export const ASSISTANT_LOCAL_FILE = 'assistant.local.md';
 
 export function itemShownRoute(itemId: string): string {
   return `${ASSISTANT_ITEMS_ROUTE}/${encodeURIComponent(itemId)}/shown`;
@@ -33,6 +35,8 @@ const PHRASE_LENGTH = 60;
 const MOST_PHRASES = 8;
 const SETTING_TEXT_LENGTH = 200;
 const LAST_WEEKDAY = 6;
+const MIN_CONVERSATION_SECONDS = 5;
+const MAX_CONVERSATION_SECONDS = 600;
 
 const clockTimeSchema = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u);
 const phraseSchema = z.string().trim().min(1).max(PHRASE_LENGTH);
@@ -52,6 +56,12 @@ export const assistantSettingsObjectSchema = z.object({
   wakeByVoice: z.boolean(),
   wakePhrases: z.array(phraseSchema).min(1).max(MOST_PHRASES),
   stopPhrases: z.array(phraseSchema).max(MOST_PHRASES),
+  closingPhrases: z.array(phraseSchema).max(MOST_PHRASES),
+  conversationIdleSeconds: z
+    .number()
+    .int()
+    .min(MIN_CONVERSATION_SECONDS)
+    .max(MAX_CONVERSATION_SECONDS),
   home: z.string().trim().min(1).max(SETTING_TEXT_LENGTH).nullable(),
   personaPath: z.string().trim().min(1).max(SETTING_TEXT_LENGTH).nullable(),
   model: z.string().trim().min(1).max(PHRASE_LENGTH),
@@ -146,11 +156,14 @@ export const unavailableReasonSchema = z.enum(UNAVAILABLE_REASONS);
 export type UnavailableReason = z.infer<typeof unavailableReasonSchema>;
 
 export const TALK_MODES = ['none', 'hold', 'tap'] as const;
+export const CONVERSATION_STATES = ['asleep', 'open'] as const;
 export const WINDOW_MODES = ['widget', 'window'] as const;
 
 export const assistantStatusSchema = z.object({
   assistantId: z.string().default(ROOT_ASSISTANT_ID),
   state: assistantStateSchema,
+  conversation: z.enum(CONVERSATION_STATES).default('asleep'),
+  conversationTitle: z.string().nullable().default(null),
   reason: unavailableReasonSchema.nullable(),
   muted: z.boolean(),
   microphoneOpen: z.boolean(),
@@ -184,6 +197,8 @@ export const NO_WINDOW: AssistantWindowStatus = {
 export const STARTING_ASSISTANT_STATUS: AssistantStatus = {
   assistantId: ROOT_ASSISTANT_ID,
   state: 'unavailable',
+  conversation: 'asleep',
+  conversationTitle: null,
   reason: 'no_voice_pipeline',
   muted: false,
   microphoneOpen: false,
@@ -219,6 +234,7 @@ export const PERSONA_PROBLEMS = [
   'not_a_number',
   'out_of_range',
   'missing_setting',
+  'not_a_choice',
   'unreadable',
 ] as const;
 export type PersonaProblemKind = (typeof PERSONA_PROBLEMS)[number];

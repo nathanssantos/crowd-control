@@ -64,7 +64,7 @@ contas e os ajustes, observa as sessões do terminal, lê os loops e as fontes e
 | `POST /api/assistant/talk` | `TalkBody`: `{ action }`, `press`, `release` ou `tap` | 204. 409 com `error: 'muted'` no mudo e `error: 'unavailable'` sem a voz ou o cérebro. Um `release` menos de 350 ms depois do `press` vira toque |
 | `POST /api/assistant/mute` | `MuteBody`: `{ muted }` | `{ status }`. O mudo solta o microfone, cala a voz e bloqueia o botão de falar |
 | `POST /api/assistant/stop` | — | 204. Cala a voz. O resto da resposta vai para a legenda |
-| `POST /api/assistant/persona/restore` | — | `RestoredPersona`: `{ path, backup }`. Grava a persona padrão e guarda o texto anterior em `persona-<hora>.md`, ao lado. `backup` é `null` quando não havia arquivo |
+| `POST /api/assistant/persona/restore` | — | `RestoredPersona`: `{ path, backup }`. Grava a persona padrão e guarda o texto anterior em `assistant-<hora>.md`, ao lado. `backup` é `null` quando não havia arquivo |
 | `POST /api/assistant/simulate` | `SimulateBody`: `wake`, `say` (`text`, `durationMs`), `noise`, `microphone_taken` (`by`), `microphone_released`, `key` (`pressed`), `propose` (`summary`, `gateClass`, `setting`), `hand_over` (`terminalId` ou `null`), `helper` (`installed`) ou `command` (`command`) | `{ heard }`. Só existe no modo simulado. Faz o microfone de mentira ouvir, põe um item na fila, abre ou fecha a conversa no terminal, finge o ajudante do Mac ou manda um comando às janelas. Com o microfone fechado, `heard` é `false` e nada acontece |
 | `POST /api/assistant/dictate` | `DictateBody`: `{ sessionId, action }` | 204. O ditado de uma sessão: a próxima frase vai para o terminal dela, sem Enter, e grava `assistant.dictation_heard`. 409 com `error: 'muted'`, `'unavailable'` ou `'handed_over'` |
 | `POST /api/assistant/window` | `WindowBody`: `{ visible }` | `{ status }`. Mostra ou esconde a janela nativa da cara. 409 com `error: 'unavailable'` sem o ajudante do Mac |
@@ -111,8 +111,11 @@ Sem o cérebro, o motivo é `no_brain`.
 
 - **Os ajustes** ficam em `settings.assistant` e mudam por `POST /api/settings` com `{ assistant: { … } }`, só com os
   campos que mudam. A lista está na seção 2 do `docs/plano-assistente.md`.
-- **A persona** é o arquivo `persona.md` da casa do assistente (`home`, ou `<pasta dos projetos>/assistant`), ou o de
-  `personaPath`. Quando a casa é um repositório git, criar e restaurar a persona viram commits. O serviço lê de novo a cada
+- **O arquivo do assistente** é `<pasta dos projetos>/.claude/assistant.md`, ou o `assistant.local.md` ao lado, que
+  vale primeiro, ou o de `personaPath`. O cabeçalho traz `name`, `wake`, `voice`, `color`, `model`, `conversation`
+  (`pinned`, `latest`, `new` ou o id de uma sessão), `runs` (`service` ou `terminal`) e os números da personalidade. O
+  texto abaixo é a personalidade. O que o cabeçalho diz vence o ajuste guardado. A casa (`home`) guarda a memória e os
+  cartões. O serviço lê de novo a cada
   fala e quando o arquivo muda. Um cabeçalho inválido mantém o último válido e grava o problema no evento.
 - **O nível do som** sai por `GET /api/assistant/levels`, um WebSocket separado do canal de eventos. Cada mensagem é um
   `LevelsFrame` (`{ input, output, at }`, de 0 a 1), no máximo uma a cada 33 ms. Nada dele vai para o registro. Uma tela

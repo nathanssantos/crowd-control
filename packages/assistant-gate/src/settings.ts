@@ -15,6 +15,8 @@ const SETTING_RULES: Readonly<Record<AssistantSettingKey, SettingRule>> = Object
   },
   wakePhrases: { label: 'as formas de chamar' },
   stopPhrases: { label: 'as palavras que fazem calar' },
+  closingPhrases: { label: 'as palavras que encerram a conversa' },
+  conversationIdleSeconds: { label: 'o tempo de silêncio que encerra a conversa' },
   home: { label: 'a pasta da casa' },
   personaPath: { label: 'o arquivo da personalidade' },
   personaText: { label: 'o texto da personalidade' },

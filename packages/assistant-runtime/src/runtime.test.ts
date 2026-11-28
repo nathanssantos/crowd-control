@@ -276,7 +276,7 @@ describe('push-to-talk', () => {
     expect(rig.runtime.status()).toMatchObject({ state: 'thinking', talk: 'none' });
   });
 
-  it('a release with nobody speaking closes the microphone at once', () => {
+  it('a release with nobody speaking ends the hold, and the open conversation keeps listening', () => {
     const rig = bench();
     rig.runtime.talk('press');
     rig.clock.advance(TAP_MS + 100);
@@ -284,7 +284,8 @@ describe('push-to-talk', () => {
     expect(rig.runtime.status()).toMatchObject({
       state: 'listening',
       talk: 'none',
-      microphoneOpen: false,
+      conversation: 'open',
+      microphoneOpen: true,
     });
   });
 
@@ -295,7 +296,7 @@ describe('push-to-talk', () => {
     rig.runtime.talk('release');
     expect(rig.runtime.status()).toMatchObject({ state: 'listening', talk: 'tap' });
     rig.runtime.talk('tap');
-    expect(rig.runtime.status()).toMatchObject({ talk: 'none', microphoneOpen: false });
+    expect(rig.runtime.status()).toMatchObject({ talk: 'none', conversation: 'open' });
   });
 
   it('a release without a press changes nothing', () => {
@@ -473,7 +474,7 @@ describe('the call by voice', () => {
     const rig = bench({ wakeByVoice: true });
     rig.voice.simulate({ kind: 'wake' });
     rig.change({ wakeByVoice: false });
-    expect(rig.runtime.status()).toMatchObject({ state: 'idle', microphoneOpen: false });
+    expect(rig.runtime.status()).toMatchObject({ state: 'idle', conversation: 'open' });
   });
 
   it('turning it off keeps a push that is listening', () => {
@@ -637,7 +638,8 @@ describe('being told to stop', () => {
     rig.clock.advance(LONG);
     expect(rig.said().at(-1)).toMatchObject({ text: 'Ouvi: oi.', voiced: 0, outcome: 'done' });
     expect(rig.kinds().filter((kind) => kind === 'speak')).toHaveLength(spokenBeforeTheSilence);
-    expect(rig.statuses.map((status) => status.state).slice(-2)).toEqual(['thinking', 'idle']);
+    expect(rig.statuses.map((status) => status.state)).toContain('thinking');
+    expect(rig.state()).toBe('idle');
   });
 
   it('asking for the voice back turns the silent mode off', () => {
@@ -1102,5 +1104,127 @@ describe('the conversation opened in Claude Code and the window', () => {
     expect(rig.runtime.status().window).toEqual(NO_WINDOW);
     rig.runtime.setWindow({ ...NO_WINDOW, available: true, visible: true });
     expect(rig.statuses.at(-1)?.window).toMatchObject({ available: true, visible: true });
+  });
+});
+
+describe('the open conversation after a wake', () => {
+  const WINDOW = DEFAULT_ASSISTANT_SETTINGS.conversationIdleSeconds * 1000;
+
+  function wokenAndAnswered(overrides: Partial<AssistantSettings> = {}) {
+    const rig = bench({ wakeByVoice: true, ...overrides });
+    rig.voice.simulate({ kind: 'wake' });
+    rig.say('qual é o placar');
+    rig.clock.advance(LONG / 10);
+    return rig;
+  }
+
+  it('a second utterance with no name reaches the assistant inside the window', () => {
+    const rig = wokenAndAnswered();
+    expect(rig.runtime.status().conversation).toBe('open');
+    rig.clock.advance(WINDOW - LONG / 10);
+    rig.say('e o tempo amanhã');
+    expect(rig.heard()).toEqual(['qual é o placar', 'e o tempo amanhã']);
+    expect(rig.state()).toBe('thinking');
+  });
+
+  it('the same utterance after the window is not heard, and a tone marks the sleep', () => {
+    const rig = wokenAndAnswered();
+    rig.clock.advance(WINDOW + 1000);
+    expect(rig.runtime.status().conversation).toBe('asleep');
+    expect(rig.commands()).toContainEqual({ kind: 'tone', tone: 'asleep' });
+    expect(rig.commands()).toContainEqual({ kind: 'follow_up', seconds: null });
+    rig.say('e o tempo amanhã');
+    expect(rig.heard()).toEqual(['qual é o placar']);
+  });
+
+  it('the window counts from the end of its speech, not from the question', () => {
+    const rig = bench({ wakeByVoice: true });
+    rig.voice.simulate({ kind: 'wake' });
+    rig.say('conta uma história');
+    rig.clock.advance(1000);
+    expect(rig.state()).toBe('speaking');
+    let spoken = 0;
+    while (rig.state() === 'speaking' || rig.state() === 'thinking') {
+      rig.clock.advance(1000);
+      spoken += 1000;
+    }
+    expect(spoken).toBeGreaterThan(0);
+    rig.clock.advance(WINDOW - 2000);
+    expect(rig.runtime.status().conversation).toBe('open');
+    rig.clock.advance(3000);
+    expect(rig.runtime.status().conversation).toBe('asleep');
+  });
+
+  it('a closing word closes at once and is not sent to the brain', () => {
+    const rig = wokenAndAnswered();
+    const turns = rig.said().length;
+    rig.say('valeu');
+    expect(rig.runtime.status().conversation).toBe('asleep');
+    rig.clock.advance(LONG);
+    expect(rig.said()).toHaveLength(turns);
+    expect(rig.commands()).toContainEqual({ kind: 'tone', tone: 'asleep' });
+  });
+
+  it('its own voice heard back does not count as the person and does not extend the window', () => {
+    const raw = rawVoice();
+    const rig = bench({ voiceOn: false }, { voice: raw });
+    rig.runtime.talk('tap');
+    raw.emit(spoken('qual é o placar'));
+    rig.clock.advance(WINDOW - 2000);
+    raw.emit({ kind: 'speech_started', at: '', overlapsAssistant: true });
+    raw.emit({
+      kind: 'utterance',
+      utterance: {
+        id: 'eco',
+        text: 'o placar é dois a um',
+        capturedAt: '',
+        source: 'microphone',
+        overlapsAssistantSpeech: true,
+      },
+    });
+    expect(rig.heard()).toEqual(['qual é o placar']);
+    rig.clock.advance(3000);
+    expect(rig.runtime.status().conversation).toBe('asleep');
+  });
+
+  it('with the voice off the window counts from the person, and no tone sounds', () => {
+    const rig = bench({ wakeByVoice: true, voiceOn: false });
+    rig.voice.simulate({ kind: 'wake' });
+    rig.say('pensa devagar');
+    rig.clock.advance(WINDOW - 1000);
+    expect(rig.runtime.status().conversation).toBe('open');
+    rig.clock.advance(1500);
+    expect(rig.runtime.status().conversation).toBe('asleep');
+    expect(rig.kinds()).not.toContain('tone');
+  });
+
+  it('mute and another process on the microphone close the conversation', () => {
+    const muted = wokenAndAnswered();
+    muted.runtime.setMuted(true);
+    expect(muted.runtime.status().conversation).toBe('asleep');
+    const taken = wokenAndAnswered();
+    taken.voice.simulate({ kind: 'microphone_taken', by: 'zoom' });
+    expect(taken.runtime.status().conversation).toBe('asleep');
+  });
+
+  it('with the call by voice off, the button opens the conversation just the same', () => {
+    const rig = bench();
+    rig.runtime.talk('tap');
+    rig.say('primeira');
+    rig.clock.advance(LONG / 10);
+    expect(rig.runtime.status()).toMatchObject({ conversation: 'open', microphoneOpen: true });
+    rig.say('segunda');
+    expect(rig.heard()).toEqual(['primeira', 'segunda']);
+  });
+});
+
+describe('the conversation the voice is attached to', () => {
+  it('its title goes into the status, and none means no title', () => {
+    const rig = bench();
+    expect(rig.runtime.status().conversationTitle).toBeNull();
+    rig.runtime.setConversationTitle('Corrigir o frete');
+    expect(rig.statuses.at(-1)?.conversationTitle).toBe('Corrigir o frete');
+    rig.runtime.setConversationTitle(null);
+    expect(rig.runtime.status().conversationTitle).toBeNull();
   });
 });

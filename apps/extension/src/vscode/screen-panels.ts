@@ -29,6 +29,7 @@ export function startScreenPanels(options: {
   log: vscode.LogOutputChannel;
 }): ScreenPanels {
   const panels = new Map<string, OpenPanel>();
+  let shownTheme = themeOfColorKind(vscode.window.activeColorTheme.kind);
 
   const render = (open: OpenPanel) => {
     const address = options.address();
@@ -47,7 +48,15 @@ export function startScreenPanels(options: {
     });
   };
 
-  const themeChanges = vscode.window.onDidChangeActiveColorTheme(() => {
+  const themeChanges = vscode.window.onDidChangeActiveColorTheme((theme) => {
+    const next = themeOfColorKind(theme.kind);
+    if (next === shownTheme) {
+      options.log.info(
+        'O VS Code avisou uma troca de tema sem trocar o tema; as telas ficaram como estavam.',
+      );
+      return;
+    }
+    shownTheme = next;
     for (const open of panels.values()) render(open);
   });
 

@@ -68,19 +68,29 @@ const RECORDING = 'aria-pressed:text-accent aria-pressed:ring-2 aria-pressed:rin
 
 const LIVELY: ReadonlySet<AssistantState> = new Set(['listening', 'speaking', 'waiting']);
 
-function StateLine({ name, state }: { name: string; state: AssistantState }) {
+function StateLine({
+  name,
+  state,
+  conversation,
+}: {
+  name: string;
+  state: AssistantState;
+  conversation: AssistantStatus['conversation'];
+}) {
+  const open = conversation === 'open' && state === 'idle';
   return (
     <p
       role="status"
       aria-live="polite"
       className={cx('flex shrink-0 items-center gap-1.5 text-xs font-medium', STATE_TONES[state])}
     >
-      {LIVELY.has(state) ? (
+      {LIVELY.has(state) || open ? (
         <PulseDot />
       ) : (
         <span aria-hidden="true" className="size-2 rounded-full bg-current" />
       )}
-      <span className="sr-only">{`${name}:`}</span> {words.states[state]}
+      <span className="sr-only">{`${name}:`}</span>{' '}
+      {open ? words.conversationOpen : words.states[state]}
     </p>
   );
 }
@@ -357,7 +367,11 @@ export function AssistantPage() {
             <h1 className="min-w-0 truncate text-base font-semibold tracking-title">
               {settings.name}
             </h1>
-            <StateLine name={settings.name} state={status.state} />
+            <StateLine
+              name={settings.name}
+              state={status.state}
+              conversation={status.conversation}
+            />
           </header>
           {failures}
           <div className="flex items-center justify-end gap-1">
@@ -382,7 +396,11 @@ export function AssistantPage() {
             {settings.name}
           </h1>
           <div className="flex items-center gap-2">
-            <StateLine name={settings.name} state={status.state} />
+            <StateLine
+              name={settings.name}
+              state={status.state}
+              conversation={status.conversation}
+            />
             <OpenInClaudeCodeButton
               onOpen={handOver.open}
               disabled={handOver.opening.kind === 'opening' || status.handedOverTo !== null}

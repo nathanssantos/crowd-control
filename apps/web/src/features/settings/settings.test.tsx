@@ -373,6 +373,20 @@ describe('the assistant in the settings', () => {
     });
   });
 
+  it('the closing words are a list, and the silence that ends a conversation is chosen', async () => {
+    const { updateSettings, user } = renderSettings({ assistant });
+    const field = within(region()).getByRole('textbox', {
+      name: 'Palavras que encerram a conversa',
+    });
+    expect(field).toHaveValue('valeu, tchau, pode dormir, era isso');
+    await user.clear(field);
+    await user.type(field, 'valeu, até mais{Enter}');
+    expect(saved(updateSettings)).toEqual({ assistant: { closingPhrases: ['valeu', 'até mais'] } });
+    await settle();
+    await choose(user, 'Silêncio que encerra a conversa', '60 s');
+    expect(saved(updateSettings)).toEqual({ assistant: { conversationIdleSeconds: 60 } });
+  });
+
   it('the secret files are chosen per project, by the folder name, and start at only the names', async () => {
     const { updateSettings, store, user } = renderSettings({
       assistant: { ...assistant, secretFiles: { caixa: 'read' } },

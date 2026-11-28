@@ -27,7 +27,7 @@ describe('the assistant home', () => {
     for (const entry of ['CLAUDE.md', 'MEMORY.md', 'memory', 'projects', '.git']) {
       expect(existsSync(join(home, entry))).toBe(true);
     }
-    expect(readFileSync(join(home, 'CLAUDE.md'), 'utf8')).toContain('persona.md');
+    expect(readFileSync(join(home, 'CLAUDE.md'), 'utf8')).toContain('.claude/assistant.md');
     expect(readFileSync(join(home, 'CLAUDE.md'), 'utf8')).toContain(
       'Antes de agir num projeto, leia o cartão dele',
     );

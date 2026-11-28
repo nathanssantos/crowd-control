@@ -1,5 +1,6 @@
 import type { SimulateBody, SimulatedAnswer } from '@crowd-control/protocol';
 import { folded } from './phrases.ts';
+import { TAP_MS } from './runtime.ts';
 import type {
   Brain,
   BrainEvent,
@@ -72,6 +73,7 @@ export function createScriptedVoice(options: {
   let wakePhrases: string[] = [];
   let ducked = false;
   let volume = 1;
+  let pressedAt: number | null = null;
   let personUntil = 0;
   let ticking: (() => void) | null = null;
   let random = SEED;
@@ -191,8 +193,17 @@ export function createScriptedVoice(options: {
         case 'volume':
           volume = command.volume;
           break;
-        case 'mute':
         case 'talk':
+          if (command.action === 'press') pressedAt = clock.now().getTime();
+          if (command.action === 'release') {
+            const held = pressedAt === null ? 0 : clock.now().getTime() - pressedAt;
+            pressedAt = null;
+            if (held >= TAP_MS) personSpeaking?.();
+          }
+          break;
+        case 'follow_up':
+        case 'tone':
+        case 'mute':
           break;
       }
     },

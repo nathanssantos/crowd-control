@@ -7,7 +7,7 @@ import {
   type PersonaView,
 } from '@crowd-control/protocol';
 import { describe, expect, it, vi } from 'vitest';
-import { createPersonaFile } from './persona-file.ts';
+import { createPersonaFile, settingsWithIdentity } from './persona-file.ts';
 
 const DEFAULT = '---\nhonestidade: 90\nhumor: 75\n---\nVocê é {nome}, com humor {humor}.\n';
 
@@ -16,7 +16,7 @@ function bench(settings: Partial<AssistantSettings> = {}) {
   const loaded: PersonaView[] = [];
   let tick = 0;
   const file = createPersonaFile({
-    home: () => dataDirectory,
+    folder: () => dataDirectory,
     settings: () => ({ ...DEFAULT_ASSISTANT_SETTINGS, name: 'Case', ...settings }),
     now: () => new Date(Date.UTC(2026, 10, 28, 12, 0, tick++)),
     onLoaded: (view) => loaded.push(view),
@@ -28,16 +28,50 @@ function bench(settings: Partial<AssistantSettings> = {}) {
   return { dataDirectory, file, loaded, write };
 }
 
-describe('the persona file in the data folder', () => {
-  it('is created in the home of the assistant from the default persona, and the prompt carries the name', () => {
+describe('the assistant file of a folder', () => {
+  it('is created in the .claude folder of the folder from the default, and the prompt carries the name', () => {
     const { file, dataDirectory } = bench();
     expect(file.current()).toEqual({
       honesty: 90,
       humor: 75,
       prompt: 'Você é Case, com humor 75.',
     });
-    expect(file.path()).toBe(join(dataDirectory, 'persona.md'));
+    expect(file.path()).toBe(join(dataDirectory, '.claude', 'assistant.md'));
     expect(readFileSync(file.path(), 'utf8')).toBe(DEFAULT);
+  });
+
+  it('a local file beside it takes precedence, and the name in its header wins over the settings', () => {
+    const { file, dataDirectory } = bench();
+    file.current();
+    writeFileSync(
+      join(dataDirectory, '.claude', 'assistant.local.md'),
+      '---\nname: Hub\nhonestidade: 60\nhumor: 20\n---\nVocê é {nome}.\n',
+    );
+    expect(file.path()).toBe(join(dataDirectory, '.claude', 'assistant.local.md'));
+    expect(file.current()).toEqual({ honesty: 60, humor: 20, prompt: 'Você é Hub.' });
+    expect(file.identity()).toEqual({ name: 'Hub' });
+  });
+
+  it('the identity in the file wins over the settings, key by key', () => {
+    expect(
+      settingsWithIdentity(DEFAULT_ASSISTANT_SETTINGS, {
+        name: 'Hub',
+        wakePhrases: ['ei {nome}'],
+        voice: 'pm_santa',
+        color: '#3ba',
+        model: 'opus',
+      }),
+    ).toEqual({
+      ...DEFAULT_ASSISTANT_SETTINGS,
+      name: 'Hub',
+      wakePhrases: ['ei {nome}'],
+      voice: 'pm_santa',
+      color: '#3ba',
+      model: 'opus',
+    });
+    expect(settingsWithIdentity(DEFAULT_ASSISTANT_SETTINGS, {})).toEqual(
+      DEFAULT_ASSISTANT_SETTINGS,
+    );
   });
 
   it('a change of the same size is read too', () => {
@@ -111,7 +145,7 @@ describe('the persona file in the data folder', () => {
   it('a default persona that does not read stops the service at once', () => {
     expect(() =>
       createPersonaFile({
-        home: () => tmpdir(),
+        folder: () => tmpdir(),
         settings: () => DEFAULT_ASSISTANT_SETTINGS,
         now: () => new Date(),
         onLoaded: () => undefined,
@@ -123,7 +157,7 @@ describe('the persona file in the data folder', () => {
   it('the default persona of the package is the one used when none is given', () => {
     const dataDirectory = mkdtempSync(join(tmpdir(), 'persona-'));
     const file = createPersonaFile({
-      home: () => dataDirectory,
+      folder: () => dataDirectory,
       settings: () => ({ ...DEFAULT_ASSISTANT_SETTINGS, name: 'Case' }),
       now: () => new Date(),
       onLoaded: () => undefined,

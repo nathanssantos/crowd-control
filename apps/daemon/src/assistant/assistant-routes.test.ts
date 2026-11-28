@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { manualClock } from '@crowd-control/assistant-runtime/testing';
 import type { AssistantSnapshot, AssistantStatus, LevelsFrame } from '@crowd-control/protocol';
@@ -20,10 +20,7 @@ afterEach(async () => {
   running = null;
 });
 
-async function start(
-  mode: 'scripted' | 'native' = 'scripted',
-  commit?: (home: string, message: string) => Promise<boolean>,
-) {
+async function start(mode: 'scripted' | 'native' = 'scripted') {
   const bench = createTestBench();
   const clock = manualClock();
   const built: AssistantHost[] = [];
@@ -44,7 +41,6 @@ async function start(
           },
         }),
         defaultPersona: DEFAULT_PERSONA,
-        ...(commit === undefined ? {} : { commit }),
       });
       built.push(host);
       return host;
@@ -74,7 +70,18 @@ async function start(
     await post('/api/assistant/simulate', { kind: 'say', text, durationMs: 300 });
     clock.advance(300);
   };
-  return { server, manager, config, clock, post, snapshot, settle, say, store: bench.store };
+  return {
+    server,
+    manager,
+    config,
+    clock,
+    post,
+    snapshot,
+    settle,
+    say,
+    store: bench.store,
+    host: started,
+  };
 }
 
 describe('the routes of the assistant', () => {
@@ -193,12 +200,12 @@ describe('the routes of the assistant', () => {
       headers: SIGNED_IN,
     });
     expect(persona.json<{ path: string }>().path).toBe(
-      join(config.browseRoot, 'assistant', 'persona.md'),
+      join(config.browseRoot, '.claude', 'assistant.md'),
     );
   });
 
-  it('the home of the assistant is a setting, and its folder is created when missing', async () => {
-    const { server, post, config } = await start();
+  it('a change of the home keeps the assistant file in the projects folder, and the home is created', async () => {
+    const { server, post, config, host } = await start();
     const home = join(config.browseRoot, 'outra-casa');
     await post('/api/settings', { assistant: { home } });
     const persona = await server.inject({
@@ -206,8 +213,22 @@ describe('the routes of the assistant', () => {
       url: '/api/assistant/persona',
       headers: SIGNED_IN,
     });
-    expect(persona.json<{ path: string }>().path).toBe(join(home, 'persona.md'));
-    expect(existsSync(join(home, 'persona.md'))).toBe(true);
+    expect(persona.json<{ path: string }>().path).toBe(
+      join(config.browseRoot, '.claude', 'assistant.md'),
+    );
+    expect(host.home()).toBe(home);
+    expect(existsSync(home)).toBe(true);
+  });
+
+  it('the name in the assistant file is the name the assistant answers to', async () => {
+    const { server, config, snapshot } = await start();
+    writeFileSync(
+      join(config.browseRoot, '.claude', 'assistant.md'),
+      '---\nname: Hub\nwake: ei {nome}\nhonestidade: 90\nhumor: 75\n---\nVocê é {nome}.\n',
+    );
+    await server.inject({ method: 'GET', url: '/api/assistant/persona', headers: SIGNED_IN });
+    expect((await snapshot()).settings.name).toBe('Hub');
+    expect((await snapshot()).wakePhrases).toEqual(['ei Hub']);
   });
 
   it('the native window is unavailable without the helper; with it, the button shows and hides it', async () => {
@@ -348,39 +369,6 @@ describe('the routes of the assistant', () => {
         headers: { host: SIGNED_IN.host, origin: FROM_THE_PANEL.origin },
       }),
     ).rejects.toThrow(/401/);
-  });
-
-  it('the persona written in a home with its own history is committed there; elsewhere nothing is committed', async () => {
-    const commits: [string, string][] = [];
-    const commit = (home: string, message: string) => {
-      commits.push([home, message]);
-      return Promise.resolve(true);
-    };
-    const plain = await start('scripted', commit);
-    expect(commits).toEqual([]);
-    await plain.server.close();
-    const bench = createTestBench();
-    const home = join(bench.projectPath, 'assistant');
-    mkdirSync(join(home, '.git'), { recursive: true });
-    const clock = manualClock();
-    const host = createAssistantHost({
-      mode: 'scripted',
-      browseRoot: bench.projectPath,
-      manager: bench.newManager(),
-      store: bench.store,
-      newId: () => 'id',
-      now: clock.now,
-      clock,
-      defaultPersona: DEFAULT_PERSONA,
-      commit,
-    });
-    host.start();
-    host.restorePersona();
-    host.stop();
-    expect(commits).toEqual([
-      [home, 'Create the persona from the default'],
-      [home, 'Restore the default persona'],
-    ]);
   });
 
   it('the hand-over recorded by the service before a restart is still in force after it', () => {

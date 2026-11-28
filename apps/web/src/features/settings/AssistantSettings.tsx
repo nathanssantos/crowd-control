@@ -37,6 +37,10 @@ const HALF_HOURS = Array.from({ length: 48 }, (_, index) => {
   return { value: time, label: time };
 });
 const NEW_PHRASE = 'ei {nome}';
+const CONVERSATION_SECONDS = [15, 30, 60, 120].map((seconds) => ({
+  value: String(seconds),
+  label: words.seconds(seconds),
+}));
 
 const SECRET_FILE_SEGMENTS: { value: SecretFileMode; label: string }[] = [
   { value: 'names', label: words.secretFilesNames },
@@ -249,6 +253,29 @@ export function AssistantSettings({ settings, projects, saving, save }: Assistan
               .map((phrase) => phrase.trim())
               .filter((phrase) => phrase !== ''),
           });
+        }}
+      />
+      <CommitField
+        label={words.closingPhrases}
+        hint={words.closingPhrasesHint}
+        value={settings.closingPhrases.join(', ')}
+        disabled={saving}
+        onCommit={(text) => {
+          save({
+            closingPhrases: text
+              .split(',')
+              .map((phrase) => phrase.trim())
+              .filter((phrase) => phrase !== ''),
+          });
+        }}
+      />
+      <Select
+        label={words.conversationIdle}
+        value={String(settings.conversationIdleSeconds)}
+        disabled={saving}
+        options={withOption(CONVERSATION_SECONDS, String(settings.conversationIdleSeconds))}
+        onValueChange={(seconds) => {
+          save({ conversationIdleSeconds: Number(seconds) });
         }}
       />
       <Switch
