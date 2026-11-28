@@ -592,6 +592,8 @@ export const messages = {
         'Falta o ambiente da voz. Rode pnpm voice:setup e reinicie o serviço.',
       models_missing: 'Faltam os modelos da voz. Rode pnpm voice:setup e reinicie o serviço.',
       voice_start_failed: 'A voz não ligou. Veja o log do serviço e reinicie o serviço.',
+      microphone_silent:
+        'O microfone não está mandando som. Confira a permissão do microfone para o ajudante e o dispositivo de entrada.',
     },
     microphoneTaken: (by: string) =>
       `${by} está usando o microfone. A escuta volta quando ele soltar.`,

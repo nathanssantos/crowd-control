@@ -105,6 +105,8 @@ function unavailableReasonOf(
 export function createAssistantRuntime(options: AssistantRuntimeOptions): AssistantRuntime {
   const { voice, brain, clock, settings } = options;
   let reason = unavailableReasonOf(voice, brain);
+  let hostProblem: VoiceProblem | null = null;
+  let microphoneSilent = false;
   let phase: Phase = 'idle';
   let muted = false;
   let takenBy: string | null = null;
@@ -235,6 +237,21 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     if (speaking || !turn.done) showTurn({ cut: true });
     if (turn.done) turn = null;
   };
+
+  function changeReason(): boolean {
+    const next =
+      unavailableReasonOf(voice, brain) ??
+      hostProblem ??
+      (microphoneSilent ? 'microphone_silent' : null);
+    if (next === reason) return false;
+    if (next !== null) {
+      leaveConversation();
+      dictation = null;
+      awaitingDictation = null;
+    }
+    reason = next;
+    return true;
+  }
 
   const leaveConversation = () => {
     silenceTurn();
@@ -447,6 +464,10 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
       case 'microphone_released':
         takenBy = null;
         break;
+      case 'microphone_health':
+        microphoneSilent = !event.delivering;
+        changeReason();
+        break;
       case 'push_to_talk':
         talkFrom(event.pressed ? 'press' : 'release');
         break;
@@ -590,15 +611,8 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
       publish();
     },
     setVoiceProblem: (problem) => {
-      const next = unavailableReasonOf(voice, brain) ?? problem;
-      if (next === reason) return;
-      if (next !== null) {
-        leaveConversation();
-        dictation = null;
-        awaitingDictation = null;
-      }
-      reason = next;
-      publish();
+      hostProblem = problem;
+      if (changeReason()) publish();
     },
     setMuted: (next) => {
       if (next === muted || reason !== null) return;

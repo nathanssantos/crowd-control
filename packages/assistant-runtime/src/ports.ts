@@ -11,7 +11,8 @@ export type VoiceEvent =
   | { kind: 'spoken'; speechId: string; completed: boolean }
   | { kind: 'microphone_taken'; by: string }
   | { kind: 'microphone_released' }
-  | { kind: 'push_to_talk'; pressed: boolean };
+  | { kind: 'push_to_talk'; pressed: boolean }
+  | { kind: 'microphone_health'; delivering: boolean };
 
 export type VoiceCommand =
   | { kind: 'open_microphone'; glossary: string[] }

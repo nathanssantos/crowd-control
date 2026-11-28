@@ -280,6 +280,10 @@ describe('the notices of the face', () => {
     ['voice_starting', 'A voz está ligando. Espere alguns segundos.'],
     ['helper_missing', 'Falta o ajudante do Mac. Rode pnpm helper:build e reinicie o serviço.'],
     ['models_missing', 'Faltam os modelos da voz. Rode pnpm voice:setup e reinicie o serviço.'],
+    [
+      'microphone_silent',
+      'O microfone não está mandando som. Confira a permissão do microfone para o ajudante e o dispositivo de entrada.',
+    ],
   ] as const)('a voice that is %s says what to do', (reason, sentence) => {
     renderFace({ status: { state: 'unavailable', reason } });
     expect(screen.getByText(sentence)).toBeInTheDocument();

@@ -256,9 +256,12 @@ nos avisos e na própria cara. O manifesto só diz "Assistente".
 
 **A janela nativa** é do ajudante do Mac. Ela abre a página com `?surface=widget` e segue o próprio tamanho:
 
-- pequena, fica compacta: a linha, o estado, falar e o mudo, com fundo transparente. A legenda só aparece quando você
-  pede;
-- maximizada ou em tela cheia, mostra a cara inteira, com fundo do tema.
+- pequena, fica compacta: um cartão com a linha, o nome, o estado, falar e o mudo. Fora do cartão, a janela é
+  transparente;
+- maximizada ou em tela cheia, mostra a cara inteira, com a legenda, com fundo do tema.
+
+A linha é a mesma da aba, com o mesmo desenho e a mesma altura em todo lugar. Só muda o que fica em volta dela. A cor da
+linha é um parâmetro só, que hoje vem do tema.
 
 A janela flutuante do VS Code saiu, com os três comandos `workbench.action.*` que ela usava.
 

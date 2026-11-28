@@ -133,6 +133,7 @@ export const VOICE_PROBLEMS = [
   'voice_environment_missing',
   'models_missing',
   'voice_start_failed',
+  'microphone_silent',
 ] as const;
 export type VoiceProblem = (typeof VOICE_PROBLEMS)[number];
 

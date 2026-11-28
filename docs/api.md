@@ -96,7 +96,9 @@ O serviço hospeda a conversa do assistente (`packages/assistant-runtime`). A vo
 por `pnpm sim:assistant`. No modo `native`, o serviço liga a voz de verdade (`packages/assistant-voice-pipeline`) ao
 subir. Enquanto ela liga, o assistente fica `unavailable` com o motivo `voice_starting`. Se ela não ligar, o motivo diz o
 que falta: `helper_missing` (rode `pnpm helper:build`), `voice_environment_missing` ou `models_missing` (rode
-`pnpm voice:setup`) e `voice_start_failed` (veja o log do serviço). Sem o cérebro, o motivo é `no_brain`.
+`pnpm voice:setup`) e `voice_start_failed` (veja o log do serviço). Um microfone que não manda som deixa o
+assistente `unavailable` com `microphone_silent`, nunca ouvindo: a voz avisa pelo evento `microphone_health` da porta.
+Sem o cérebro, o motivo é `no_brain`.
 
 - **O botão Falar** abre o aperte-para-falar da voz pelo comando `talk` da porta. O atalho global do ajudante faz o
   mesmo, sem passar pelo serviço.

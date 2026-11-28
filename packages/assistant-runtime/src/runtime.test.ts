@@ -195,6 +195,33 @@ describe('when the assistant cannot run', () => {
     expect(rig.statuses.filter((status) => status.reason === 'voice_start_failed')).toHaveLength(1);
   });
 
+  it('a microphone that delivers no audio is unavailable with its reason, never listening', () => {
+    const raw = rawVoice();
+    const rig = bench({}, { voice: raw });
+    rig.runtime.talk('tap');
+    expect(rig.state()).toBe('listening');
+    raw.emit({ kind: 'microphone_health', delivering: false });
+    expect(rig.runtime.status()).toMatchObject({
+      state: 'unavailable',
+      reason: 'microphone_silent',
+      talk: 'none',
+    });
+    expect(rig.runtime.talk('tap')).toBe('unavailable');
+    expect(rig.statuses.at(-1)?.reason).toBe('microphone_silent');
+    raw.emit({ kind: 'microphone_health', delivering: true });
+    expect(rig.runtime.status()).toMatchObject({ state: 'idle', reason: null });
+  });
+
+  it('a problem of the host wins over a silent microphone, and the silence shows once it clears', () => {
+    const raw = rawVoice();
+    const rig = bench({}, { voice: raw });
+    raw.emit({ kind: 'microphone_health', delivering: false });
+    rig.runtime.setVoiceProblem('voice_start_failed');
+    expect(rig.runtime.status().reason).toBe('voice_start_failed');
+    rig.runtime.setVoiceProblem(null);
+    expect(rig.runtime.status().reason).toBe('microphone_silent');
+  });
+
   it('without a brain, a voice that recovers still leaves it unavailable for the brain', () => {
     const rig = bench({}, { voice: rawVoice(), brain: null });
     rig.runtime.setVoiceProblem(null);
