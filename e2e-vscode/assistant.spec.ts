@@ -62,8 +62,9 @@ function window(): Page {
 
 function faceIn(page: Page): FrameLocator {
   return page
-    .frameLocator('iframe.webview.ready')
+    .locator('iframe.webview.ready')
     .first()
+    .contentFrame()
     .frameLocator('iframe#active-frame')
     .frameLocator('iframe#screen');
 }
@@ -77,7 +78,11 @@ function assistantButton(name = NAME): Locator {
 }
 
 function notice(kind: 'Info' | 'Warning', text: string): Locator {
-  return window().getByRole('dialog', { name: new RegExp(`^${kind}: ${escaped(text)}`) });
+  const announced = new RegExp(`^${kind}: ${escaped(text)}`);
+  return window()
+    .getByRole('dialog', { name: announced })
+    .or(window().getByRole('alert').filter({ hasText: announced }))
+    .first();
 }
 
 async function windowsOf(): Promise<WindowFacts[]> {
@@ -91,6 +96,13 @@ async function windowsOf(): Promise<WindowFacts[]> {
       minimumSize: each.getMinimumSize(),
     })),
   );
+}
+
+async function command(title: string): Promise<void> {
+  await window()
+    .locator('.part.editor')
+    .click({ position: { x: 40, y: 40 } });
+  await runCommand(window(), title);
 }
 
 async function calm(): Promise<void> {
@@ -119,12 +131,8 @@ test.afterAll(async () => {
 
 test('the view in the Crowd Control container shows the face, titled with the configured name', async () => {
   await expect(face().getByRole('heading', { level: 1, name: NAME })).toBeVisible();
-  await expect(face().locator('canvas')).toHaveAttribute('data-renderer', /webgl|line/);
-  await expect(
-    window()
-      .locator('.pane-header')
-      .filter({ hasText: new RegExp(`^${NAME}$`, 'i') }),
-  ).toBeVisible();
+  await expect(face().locator('canvas')).toHaveAttribute('data-renderer', 'webgl');
+  await expect(window().getByRole('button', { name: `${NAME} Section` })).toBeVisible();
   await expect(assistantButton()).toBeVisible();
   await saveShot(window(), 'assistant-view');
 });
@@ -176,15 +184,12 @@ test('with the call by voice off a simulated wake does nothing, and the talk but
 });
 
 test('renaming in the settings changes the title, the button, the face and the notices', async () => {
+  await command('Notifications: Clear All Notifications');
   await changeAssistant(TARGET, { name: OTHER_NAME });
   await expect(assistantButton(OTHER_NAME)).toBeVisible();
-  await expect(
-    window()
-      .locator('.pane-header')
-      .filter({ hasText: new RegExp(`^${OTHER_NAME}$`, 'i') }),
-  ).toBeVisible();
+  await expect(window().getByRole('button', { name: `${OTHER_NAME} Section` })).toBeVisible();
   await expect(face().getByRole('heading', { level: 1, name: OTHER_NAME })).toBeVisible();
-  await runCommand(window(), 'Crowd Control: Ligar ou desligar o mudo do assistente');
+  await command('Crowd Control: Ligar ou desligar o mudo do assistente');
   await expect(notice('Info', `${OTHER_NAME} está no mudo. O microfone está solto.`)).toBeVisible();
   await calm();
   await changeAssistant(TARGET, { name: NAME });
@@ -192,7 +197,7 @@ test('renaming in the settings changes the title, the button, the face and the n
 });
 
 test('an edit of the persona reaches the next turn of the simulated brain, and a broken header keeps the last valid one', async () => {
-  await runCommand(window(), 'Crowd Control: Editar a personalidade');
+  await command('Crowd Control: Editar a personalidade');
   await expect(window().getByRole('tab', { name: /^persona\.md/ })).toBeVisible();
   const { persona } = (await assistantOf(TARGET)).view;
   if (persona === null) throw new Error('the service read no persona');
@@ -208,7 +213,7 @@ test('an edit of the persona reaches the next turn of the simulated brain, and a
   await simulate(TARGET, { kind: 'say', text: 'e o humor agora', durationMs: 150 });
   await expect(face().getByRole('listitem').last()).toContainText('Humor em 40 por cento.');
   await saveShot(window(), 'assistant-persona-problem');
-  await runCommand(window(), 'Crowd Control: Restaurar a personalidade padrão');
+  await command('Crowd Control: Restaurar a personalidade padrão');
   await expect(notice('Info', `A personalidade de ${NAME} voltou ao padrão.`)).toBeVisible();
   await calm();
 });
@@ -216,7 +221,7 @@ test('an edit of the persona reaches the next turn of the simulated brain, and a
 test('with the view hidden, the button opens the face in a floating window that stays on top', async () => {
   if (!editor) throw new Error('the editor did not open');
   const before = await windowsOf();
-  await runCommand(window(), 'View: Close Primary Side Bar');
+  await command('View: Close Primary Side Bar');
   const opened = editor.app.waitForEvent('window');
   await assistantButton().click();
   const floating = await opened;
