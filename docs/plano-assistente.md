@@ -91,6 +91,7 @@ ajuste pela mesma rota. A tela de ajustes tem a seção "Assistente".
 | Quem acorda | **Só a sua voz (decidido).** Um verificador treinado com gravações suas |
 | Conversa aberta | **A frase de chamada só acorda (decidido).** Depois dela você conversa sem repetir o nome, até ficar um tempo maior sem falar. Aí ele volta a dormir. Ver a seção 11 |
 | Chamada por voz | **Liga e desliga (decidido).** Desligada, ele só ouve quando você aperta o botão ou o atalho |
+| O que ele é | **Um assistente geral, por essência (decidido).** Ele também cuida dos projetos, mas não é um painel de status: só fala da situação dos projetos quando você pergunta. Ver a seção 6 |
 | Personalidade | **A do TARS de Interstellar (decidido),** como persona padrão, num prompt editável |
 | Voz | **Kokoro, local e grátis, com a voz `pm_alex` (decidido,** depois de ouvir as duas amostras). A voz é um ajuste |
 | Modelo | **Sonnet na conversa (decidido, depois da medição da seção 13.1).** O trabalho pesado vai para os agentes dos projetos, que seguem em Opus. O modelo é um ajuste |
@@ -249,7 +250,18 @@ prompt: as regras da seção 9 valem no código, com qualquer personalidade.
 
 Ele não recebe tudo de uma vez **(proposta)**:
 
-1. **A situação, em cada pedido seu.** Um resumo curto, gerado pelo serviço a partir do estado que ele já tem:
+**Ele é um assistente geral (decidido, depois da primeira conversa de verdade, em 28/11/2026).** Naquela conversa a
+situação dos projetos entrava em todo turno, e ele repetia o estado do web-port a cada resposta. A regra agora:
+
+- **A situação dos projetos é pedida, não empurrada.** Ela não entra mais nos turnos. Ele a busca por uma ferramenta
+  quando você pergunta dos projetos, das sessões ou do que espera você.
+- **Ele só toma a iniciativa por algo novo que precisa de você,** uma vez: uma sessão que passou a esperar, um loop
+  que parou com pergunta. Nunca repete o que já disse.
+- **Fora isso, ele responde ao que você falou,** sobre qualquer assunto, e faz o que você pediu.
+
+O que segue descreve o que ele consegue buscar:
+
+1. **A situação, quando você pede.** Um resumo curto, gerado pelo serviço a partir do estado que ele já tem:
    projetos, sessões e o estado de cada uma, o que espera você, loops, contas e consumo. Ele entra junto com a sua fala,
    no fim da conversa, e não no prompt de sistema: assim o começo da conversa não muda e não é cobrado de novo a cada
    turno. Depois do primeiro, cada pedido leva só o que mudou.
