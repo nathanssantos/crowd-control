@@ -21,7 +21,11 @@ protocol AudioBackend: AnyObject {
     var captureSource: String { get }
     var isCapturing: Bool { get }
     var captureStartedAtUptimeNanoseconds: UInt64? { get }
-    var feeder: PlayerFeeder { get }
+    var inputLatencyNanoseconds: UInt64 { get }
+    var outputLatencyNanoseconds: UInt64 { get }
+    var outputLatencyMethod: String { get }
+    var speech: SpeechSource { get }
+    var onSpeechMarks: (([SpeechMark]) -> Void)? { get set }
     func startCapture(settings: VoiceProcessingSettings, sink: CaptureSink, ended: @escaping () -> Void) throws
     func applyVoiceProcessing(_ settings: VoiceProcessingSettings) throws
     func stopCapture()
@@ -37,21 +41,25 @@ private func millisecondsSince(_ start: UInt64) -> Double {
 }
 
 final class TestAudioBackend: AudioBackend {
-    static let renderSampleRate = 48_000.0
     static let renderQuantumFrames: AVAudioFrameCount = 480
     static let maximumCatchUpFrames = 9_600
     static let silencePeak: Float = 1e-4
     static let idleDelaySeconds = 2.0
 
     let captureSource = "file"
-    let feeder: PlayerFeeder
+    let speech = SpeechSource()
+    var onSpeechMarks: (([SpeechMark]) -> Void)?
+    let inputLatencyNanoseconds: UInt64 = 0
+    let outputLatencyNanoseconds: UInt64 = 0
+    let outputLatencyMethod = "offlineRenderHasNoDevice"
     private let queue: DispatchQueue
     private let captureQueue: DispatchQueue
     private let captureFile: URL?
     private let meter: LevelMeter
     private let engine = AVAudioEngine()
-    private let player = AVAudioPlayerNode()
+    private let sourceNode: AVAudioSourceNode
     private var sinkWriter: WAVFileWriter?
+    private var sinkFrames = 0
     private var renderTimer: DispatchSourceTimer?
     private var renderStartUptime: UInt64 = 0
     private var renderedFrames = 0
@@ -64,13 +72,12 @@ final class TestAudioBackend: AudioBackend {
         self.captureQueue = captureQueue
         self.captureFile = captureFile
         self.meter = meter
-        feeder = PlayerFeeder(queue: queue)
-        let renderFormat = AVAudioFormat(standardFormatWithSampleRate: TestAudioBackend.renderSampleRate, channels: 1)!
-        try engine.enableManualRenderingMode(.offline, format: renderFormat, maximumFrameCount: 4096)
-        engine.attach(player)
-        engine.connect(player, to: engine.mainMixerNode, format: PlayerFeeder.format)
+        try engine.enableManualRenderingMode(.offline, format: SpeechSource.format, maximumFrameCount: 4096)
+        sourceNode = speech.makeNode()
+        engine.attach(sourceNode)
+        engine.connect(sourceNode, to: engine.mainMixerNode, format: SpeechSource.format)
         if let playbackSink {
-            sinkWriter = try WAVFileWriter(url: playbackSink, sampleRate: Int(TestAudioBackend.renderSampleRate), channels: 1)
+            sinkWriter = try WAVFileWriter(url: playbackSink, sampleRate: Int(SpeechSource.sampleRate), channels: 1)
         }
     }
 
@@ -94,7 +101,7 @@ final class TestAudioBackend: AudioBackend {
             audio: audio,
             chunkFrames: chunkFrames,
             queue: captureQueue,
-            deliver: { sink.consume($0) },
+            deliver: { buffer, heardAt in sink.consume(buffer, firstSampleUptimeNanoseconds: heardAt) },
             ended: { [weak self] in
                 self?.queue.async {
                     guard let self, let created, self.captureFeeder === created else { return }
@@ -119,10 +126,9 @@ final class TestAudioBackend: AudioBackend {
         idleCheck?.cancel()
         guard renderTimer == nil else { return }
         try engine.start()
-        player.play()
-        feeder.attach(player)
         renderStartUptime = uptimeNanoseconds()
         renderedFrames = 0
+        speech.useOfflineClock(epochNanoseconds: renderStartUptime, sinkFrames: sinkFrames)
         let timer = DispatchSource.makeTimerSource(flags: .strict, queue: queue)
         timer.schedule(deadline: .now(), repeating: .milliseconds(5), leeway: .microseconds(500))
         timer.setEventHandler { [weak self] in self?.renderDue() }
@@ -132,20 +138,17 @@ final class TestAudioBackend: AudioBackend {
 
     func stopPlayback(completion: @escaping (PlaybackStopReport) -> Void) {
         let startedAt = uptimeNanoseconds()
-        let wasPlaying = feeder.isActive
-        feeder.clear()
+        let wasPlaying = speech.isActive
+        _ = speech.stop()
         guard wasPlaying, renderTimer != nil else {
             completion(PlaybackStopReport(wasPlaying: false, silencedAfterMilliseconds: 0, method: "notPlaying", details: [:]))
             return
         }
-        player.stop()
-        player.play()
-        feeder.attach(player)
         silenceProbe = (startedAt, completion)
     }
 
     func setVolume(_ volume: Float) {
-        player.volume = volume
+        sourceNode.volume = volume
     }
 
     func scheduleIdleCheck() {
@@ -162,7 +165,7 @@ final class TestAudioBackend: AudioBackend {
     }
 
     private func idleIfPossible() {
-        guard !feeder.isActive, silenceProbe == nil else { return }
+        guard !speech.isActive, silenceProbe == nil else { return }
         stopRendering()
     }
 
@@ -170,16 +173,17 @@ final class TestAudioBackend: AudioBackend {
         guard let renderTimer else { return }
         renderTimer.cancel()
         self.renderTimer = nil
-        feeder.detach()
-        player.stop()
         engine.stop()
     }
 
     private func renderDue() {
         let elapsed = Double(uptimeNanoseconds() - renderStartUptime) / 1e9
-        var due = Int(elapsed * TestAudioBackend.renderSampleRate) - renderedFrames
+        var due = Int(elapsed * SpeechSource.sampleRate) - renderedFrames
         if due > TestAudioBackend.maximumCatchUpFrames {
-            renderedFrames += due - TestAudioBackend.maximumCatchUpFrames
+            let skipped = due - TestAudioBackend.maximumCatchUpFrames
+            renderedFrames += skipped
+            sinkFrames += skipped
+            speech.skipOfflineFrames(skipped)
             due = TestAudioBackend.maximumCatchUpFrames
         }
         let quantum = Int(TestAudioBackend.renderQuantumFrames)
@@ -187,6 +191,8 @@ final class TestAudioBackend: AudioBackend {
             renderQuantum()
             due -= quantum
         }
+        let marks = speech.drainMarks()
+        if !marks.isEmpty { onSpeechMarks?(marks) }
     }
 
     private func renderQuantum() {
@@ -199,6 +205,7 @@ final class TestAudioBackend: AudioBackend {
         meter.addOutput(buffer: buffer)
         let samples = Array(UnsafeBufferPointer(start: channel[0], count: Int(buffer.frameLength)))
         try? sinkWriter?.append(interleaved: samples)
+        sinkFrames += samples.count
         guard let probe = silenceProbe else { return }
         let peak = samples.reduce(Float(0)) { max($0, abs($1)) }
         guard peak < TestAudioBackend.silencePeak else { return }
@@ -207,7 +214,7 @@ final class TestAudioBackend: AudioBackend {
             wasPlaying: true,
             silencedAfterMilliseconds: millisecondsSince(probe.startedAt),
             method: "observedRenderedSilence",
-            details: ["renderQuantumMs": .number(Double(TestAudioBackend.renderQuantumFrames) / TestAudioBackend.renderSampleRate * 1000)]
+            details: ["renderQuantumMs": .number(Double(TestAudioBackend.renderQuantumFrames) / SpeechSource.sampleRate * 1000)]
         ))
         scheduleIdleCheck()
     }
@@ -215,27 +222,41 @@ final class TestAudioBackend: AudioBackend {
 
 final class LiveAudioBackend: AudioBackend {
     static let idleDelaySeconds = 2.0
+    static let markPollMilliseconds = 5
 
     let captureSource = "microphone"
-    let feeder: PlayerFeeder
+    let speech = SpeechSource()
+    var onSpeechMarks: (([SpeechMark]) -> Void)?
+    let outputLatencyMethod = "presentationLatencyPlusIOBuffer"
     private let queue: DispatchQueue
     private let meter: LevelMeter
     private var engine: AVAudioEngine?
-    private var player: AVAudioPlayerNode?
+    private var sourceNode: AVAudioSourceNode?
     private var inputTapInstalled = false
     private var captureSettings: VoiceProcessingSettings?
     private var captureSink: CaptureSink?
     private(set) var captureStartedAtUptimeNanoseconds: UInt64?
     private var volume: Float = 1
     private var idleCheck: DispatchWorkItem?
+    private var markTimer: DispatchSourceTimer?
 
     init(queue: DispatchQueue, meter: LevelMeter) {
         self.queue = queue
         self.meter = meter
-        feeder = PlayerFeeder(queue: queue)
     }
 
     var isCapturing: Bool { captureSettings != nil }
+
+    var inputLatencyNanoseconds: UInt64 {
+        guard let engine, inputTapInstalled else { return 0 }
+        return UInt64(max(0, engine.inputNode.presentationLatency) * 1e9)
+    }
+
+    var outputLatencyNanoseconds: UInt64 {
+        let presentation = engine.map { max(0, $0.outputNode.presentationLatency) } ?? 0
+        let ioBuffer = (OutputDevice.bufferMilliseconds() ?? 0) / 1000
+        return UInt64((presentation + ioBuffer) * 1e9)
+    }
 
     func startCapture(settings: VoiceProcessingSettings, sink: CaptureSink, ended: @escaping () -> Void) throws {
         captureSettings = settings
@@ -275,21 +296,18 @@ final class LiveAudioBackend: AudioBackend {
 
     func stopPlayback(completion: @escaping (PlaybackStopReport) -> Void) {
         let startedAt = uptimeNanoseconds()
-        let wasPlaying = feeder.isActive
-        feeder.clear()
-        guard wasPlaying, let player, let engine else {
+        let wasPlaying = speech.isActive
+        _ = speech.stop()
+        guard wasPlaying, let engine else {
             completion(PlaybackStopReport(wasPlaying: false, silencedAfterMilliseconds: 0, method: "notPlaying", details: [:]))
             return
         }
-        player.stop()
-        player.play()
-        feeder.attach(player)
         let stopCall = millisecondsSince(startedAt)
         let presentationLatency = engine.outputNode.presentationLatency * 1000
         let ioBuffer = OutputDevice.bufferMilliseconds() ?? 0
         completion(PlaybackStopReport(
             wasPlaying: true,
-            silencedAfterMilliseconds: stopCall + presentationLatency + ioBuffer,
+            silencedAfterMilliseconds: stopCall + ioBuffer + presentationLatency,
             method: "estimatedFromDeviceLatency",
             details: [
                 "stopCallMs": .number(stopCall),
@@ -302,13 +320,13 @@ final class LiveAudioBackend: AudioBackend {
 
     func setVolume(_ volume: Float) {
         self.volume = volume
-        player?.volume = volume
+        sourceNode?.volume = volume
     }
 
     func scheduleIdleCheck() {
         idleCheck?.cancel()
         let work = DispatchWorkItem { [weak self] in
-            guard let self, !self.feeder.isActive, self.captureSettings == nil else { return }
+            guard let self, !self.speech.isActive, self.captureSettings == nil else { return }
             self.tearDown()
         }
         idleCheck = work
@@ -323,7 +341,7 @@ final class LiveAudioBackend: AudioBackend {
 
     private func rebuild() throws {
         tearDown()
-        guard captureSettings != nil || feeder.isActive else { return }
+        guard captureSettings != nil || speech.isActive else { return }
         let engine = AVAudioEngine()
         if let settings = captureSettings, let sink = captureSink {
             let input = engine.inputNode
@@ -338,35 +356,52 @@ final class LiveAudioBackend: AudioBackend {
             guard format.sampleRate > 0, format.channelCount > 0 else {
                 throw ControlFailure(code: ErrorCode.captureFailed, message: "There is no input device.")
             }
-            input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in sink.consume(buffer) }
+            input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, time in
+                let heardAt = time.isHostTimeValid ? UInt64(AVAudioTime.seconds(forHostTime: time.hostTime) * 1e9) : uptimeNanoseconds()
+                sink.consume(buffer, firstSampleUptimeNanoseconds: heardAt)
+            }
             inputTapInstalled = true
         }
-        let player = AVAudioPlayerNode()
-        engine.attach(player)
-        engine.connect(player, to: engine.mainMixerNode, format: PlayerFeeder.format)
-        player.volume = volume
+        let sourceNode = speech.makeNode()
+        engine.attach(sourceNode)
+        engine.connect(sourceNode, to: engine.mainMixerNode, format: SpeechSource.format)
+        sourceNode.volume = volume
         let meter = self.meter
         engine.mainMixerNode.installTap(onBus: 0, bufferSize: 1024, format: nil) { buffer, _ in meter.addOutput(buffer: buffer) }
         engine.prepare()
         self.engine = engine
-        self.player = player
+        self.sourceNode = sourceNode
+        speech.useDeviceClock()
         try engine.start()
-        player.play()
-        feeder.attach(player)
+        startMarkTimer()
+    }
+
+    private func startMarkTimer() {
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now(), repeating: .milliseconds(LiveAudioBackend.markPollMilliseconds), leeway: .milliseconds(1))
+        timer.setEventHandler { [weak self] in
+            guard let self else { return }
+            let marks = self.speech.drainMarks()
+            if !marks.isEmpty { self.onSpeechMarks?(marks) }
+        }
+        timer.resume()
+        markTimer = timer
     }
 
     private func tearDown() {
-        feeder.detach()
+        markTimer?.cancel()
+        markTimer = nil
         guard let engine else { return }
         if inputTapInstalled {
             engine.inputNode.removeTap(onBus: 0)
             inputTapInstalled = false
         }
         engine.mainMixerNode.removeTap(onBus: 0)
-        player?.stop()
         engine.stop()
+        let marks = speech.drainMarks()
+        if !marks.isEmpty { onSpeechMarks?(marks) }
         self.engine = nil
-        player = nil
+        sourceNode = nil
     }
 }
 

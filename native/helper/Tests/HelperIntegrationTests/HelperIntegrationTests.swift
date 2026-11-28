@@ -72,6 +72,7 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
             #expect(hello["pid"]?.intValue == Int(session.process.process.processIdentifier))
             let names = hello["commands"]?.arrayValue?.compactMap { $0["name"]?.stringValue } ?? []
             #expect(names == CommandCatalog.all.map(\.name))
+            #expect(hello["playbackSampleRates"] == [16_000, 24_000])
             for socket in ["control", "capture", "playback"] {
                 let path = try #require(hello["sockets"]?[socket]?.stringValue)
                 let mode = try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? Int
@@ -225,6 +226,7 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
             let second = try UnixStreamSocket(path: session.process.playbackPath)
             defer { second.close() }
             #expect(second.read(timeout: 1) == nil)
+            #expect(try session.client.waitForEvent(EventName.playRefused, timeout: 1).data["reason"] == "busy")
             #expect(try session.client.send(CommandName.playStatus).unwrap()["streamOpen"] == true)
         }
     }
@@ -360,6 +362,114 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
             #expect(second.waitForExit(timeout: 3))
             #expect(second.process.terminationStatus != 0)
             #expect(try session.client.send(CommandName.hello).value != nil)
+        }
+    }
+
+    @Test func aTwentyFourKilohertzStreamKeepsTheBandAboveEightKilohertz() throws {
+        try withHelper("rate24", files: { ["--playback-sink", $0.appendingPathComponent("out.wav").path] }) { session throws in
+            let high = Signal.tone(frequency: 10_000, amplitude: 0.5, seconds: 0.6, sampleRate: 24_000)
+            let writer = try PlaybackWriter.stream(high, to: session.process.playbackPath, header: PlaybackHeader(sampleRate: 24_000, speech: "high-band"))
+            defer { writer.close() }
+            let started = try session.client.waitForEvent(EventName.playStarted, timeout: 3)
+            #expect(started.data["speech"] == "high-band")
+            #expect(started.data["sampleRate"]?.intValue == 24_000)
+            let finished = try session.client.waitForEvent(EventName.playFinished, timeout: 3)
+            #expect(finished.data["speech"] == "high-band")
+            let rendered = try WAVAudio.parse(Data(contentsOf: session.directory.appendingPathComponent("out.wav")))
+            let start = try #require(started.data["offlineSinkFrame"]?.intValue)
+            let window = rendered.interleavedSamples[(start + 4_800)..<(start + 19_200)]
+            #expect(abs(Goertzel.amplitude(of: 10_000, in: window, sampleRate: 48_000) - 0.5) < 0.05)
+        }
+    }
+
+    @Test func aRawStreamWithoutHeaderStaysSixteenKilohertz() throws {
+        try withHelper("rate16", files: { ["--playback-sink", $0.appendingPathComponent("out.wav").path] }) { session throws in
+            let tone = Signal.tone(frequency: 6_000, amplitude: 0.5, seconds: 0.6, sampleRate: 16_000)
+            let writer = try PlaybackWriter.stream(tone, to: session.process.playbackPath)
+            defer { writer.close() }
+            let started = try session.client.waitForEvent(EventName.playStarted, timeout: 3)
+            #expect(started.data["sampleRate"]?.intValue == 16_000)
+            #expect(started.data["speech"]?.stringValue?.hasPrefix("s") == true)
+            let finished = try session.client.waitForEvent(EventName.playFinished, timeout: 3)
+            #expect(abs((finished.data["playedMs"]?.doubleValue ?? 0) - 600) < 5)
+            let rendered = try WAVAudio.parse(Data(contentsOf: session.directory.appendingPathComponent("out.wav")))
+            let start = try #require(started.data["offlineSinkFrame"]?.intValue)
+            let window = rendered.interleavedSamples[(start + 4_800)..<(start + 19_200)]
+            #expect(abs(Goertzel.amplitude(of: 6_000, in: window, sampleRate: 48_000) - 0.5) < 0.05)
+        }
+    }
+
+    @Test func anInvalidHeaderClosesTheStreamAndSaysWhy() throws {
+        try withHelper("badheader") { session throws in
+            let socket = try UnixStreamSocket(path: session.process.playbackPath)
+            defer { socket.close() }
+            try socket.write(Data("CCPCM/1 rate=44100\n".utf8))
+            #expect(try session.client.waitForEvent(EventName.playRefused, timeout: 2).data["reason"] == "invalidHeader")
+            #expect(socket.read(timeout: 1) == nil)
+            #expect(session.client.events(named: EventName.playStarted).isEmpty)
+        }
+    }
+
+    @Test func theSpeechTimelineSaysWhenTheVoiceReachedAndLeftTheOutput() throws {
+        try withHelper("timeline", files: { ["--playback-sink", $0.appendingPathComponent("out.wav").path] }) { session throws in
+            let tone = Signal.tone(frequency: 440, amplitude: 0.5, seconds: 0.5, sampleRate: 24_000)
+            let openedAt = uptimeNanoseconds()
+            let writer = try PlaybackWriter.stream(tone, to: session.process.playbackPath, header: PlaybackHeader(sampleRate: 24_000, speech: "t1"))
+            defer { writer.close() }
+            let started = try session.client.waitForEvent(EventName.playStarted, timeout: 3)
+            let finished = try session.client.waitForEvent(EventName.playFinished, timeout: 3)
+            let start = try #require(started.data["outputStartUptimeNs"]?.doubleValue)
+            let end = try #require(finished.data["outputEndUptimeNs"]?.doubleValue)
+            #expect(start >= Double(openedAt))
+            #expect(start <= Double(started.receivedAtUptimeNanoseconds))
+            #expect(abs((end - start) / 1e6 - 500) < 1)
+            #expect(started.data["clock"] == "offlineRender")
+            #expect(started.data["outputLatencyNs"]?.doubleValue == 0)
+            #expect(started.data["audibleFromUptimeNs"]?.doubleValue == start)
+            #expect(finished.data["audibleUntilUptimeNs"]?.doubleValue == end)
+            let rendered = try WAVAudio.parse(Data(contentsOf: session.directory.appendingPathComponent("out.wav")))
+            let startFrame = try #require(started.data["offlineSinkFrame"]?.intValue)
+            let firstLoud = try #require(rendered.interleavedSamples.firstIndex { abs($0) > 0.01 })
+            #expect(firstLoud >= startFrame)
+            #expect(firstLoud - startFrame < 48)
+        }
+    }
+
+    @Test func aStopEndsTheTimelineWhereTheSoundWasCut() throws {
+        try withHelper("stoptimeline") { session throws in
+            let tone = Signal.tone(frequency: 440, amplitude: 0.5, seconds: 3, sampleRate: 16_000)
+            let writer = try PlaybackWriter.stream(tone, to: session.process.playbackPath, header: PlaybackHeader(speech: "cut"), closeWhenDone: false)
+            defer { writer.close() }
+            let started = try session.client.waitForEvent(EventName.playStarted, timeout: 3)
+            usleep(300_000)
+            let sentAt = uptimeNanoseconds()
+            let stop = try session.client.send(CommandName.playStop).unwrap()
+            #expect(stop["speech"] == "cut")
+            let end = try #require(stop["outputEndUptimeNs"]?.doubleValue)
+            let start = try #require(started.data["outputStartUptimeNs"]?.doubleValue)
+            #expect(end >= Double(sentAt) - 10_000_000)
+            #expect(end <= Double(stop.isNull ? 0 : uptimeNanoseconds()))
+            #expect(abs((stop["playedMs"]?.doubleValue ?? 0) - (end - start) / 1e6) < 1)
+        }
+    }
+
+    @Test func theCaptureClockMapsEverySixteenKilohertzFrameToTheHelperClock() throws {
+        let long = Signal.tone(frequency: 300, amplitude: 0.3, seconds: 2.5, sampleRate: 48_000)
+        try withHelper("clock", files: { ["--capture-file", try writeWAV(long, sampleRate: 48_000, channels: 1, into: $0)] }) { session throws in
+            let started = try session.client.send(CommandName.captureStart).unwrap()
+            let startedAt = try #require(started["startedAtUptimeNs"]?.doubleValue)
+            _ = try session.client.waitForEvent(EventName.captureStopped, timeout: 5)
+            let clocks = session.client.events(named: EventName.captureClock)
+            #expect(clocks.count >= 3)
+            let first = try #require(clocks.first)
+            #expect(first.data["frame"]?.intValue == 0)
+            #expect(first.data["sampleRate"]?.intValue == 16_000)
+            #expect(abs((first.data["uptimeNs"]?.doubleValue ?? 0) - startedAt) < 1)
+            for clock in clocks {
+                let frame = Double(clock.data["frame"]?.intValue ?? -1)
+                let uptime = clock.data["uptimeNs"]?.doubleValue ?? 0
+                #expect(abs((uptime - startedAt) / 1e6 - frame / 16) < 1)
+            }
         }
     }
 }

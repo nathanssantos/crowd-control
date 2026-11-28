@@ -37,6 +37,10 @@ public final class Helper {
     private var lockDescriptor: Int32 = -1
     private var lifetimeSources: [DispatchSourceProtocol] = []
     private var terminating = false
+    private var openSpeech: (speech: String, resampler: StreamResampler?)?
+    private var speechCounter = 0
+    private var pendingStopReplies: [String: (report: JSONValue, deliver: (JSONValue) -> Void)] = [:]
+    private static let stopMarkWaitSeconds = 0.25
 
     public init(options: HelperOptions) throws {
         self.options = options
@@ -70,17 +74,12 @@ public final class Helper {
             }
             captureStream = try CaptureStreamServer(path: path(Helper.captureSocketName), queue: queue)
             playbackStream = try PlaybackStreamServer(path: path(Helper.playbackSocketName), queue: queue, callbacks: .init(
-                streamOpened: { [weak self] in self?.playbackStreamOpened() },
-                samplesReceived: { [weak self] samples in self?.backend.feeder.append(samples) },
-                streamClosed: { [weak self] in self?.backend.feeder.closeStream() }
+                streamOpened: { [weak self] header in self?.playbackStreamOpened(header) },
+                samplesReceived: { [weak self] samples in self?.playbackSamplesReceived(samples) },
+                streamClosed: { [weak self] in self?.playbackStreamClosed() },
+                refused: { [weak self] reason in self?.broadcast(EventName.playRefused, ["reason": .string(reason)]) }
             ))
-            backend.feeder.onStarted = { [weak self] in self?.broadcast(EventName.playStarted, [:]) }
-            backend.feeder.onFinished = { [weak self] in
-                guard let self else { return }
-                self.broadcast(EventName.playFinished, [:])
-                self.backend.scheduleIdleCheck()
-                self.updateActivity()
-            }
+            backend.onSpeechMarks = { [weak self] marks in self?.handleSpeechMarks(marks) }
             processMonitor.start { [weak self] processes in
                 self?.broadcast(EventName.micUsersChanged, ["processes": .array(processes.map(\.json))])
             }
@@ -202,6 +201,7 @@ public final class Helper {
                 "playback": .string(path(Helper.playbackSocketName)),
             ],
             "audioFormat": StreamFormat.json,
+            "playbackSampleRates": .array(PlaybackHeader.sampleRates.map { .number($0) }),
             "commands": .array(CommandCatalog.all.map(\.json)),
         ]
     }
@@ -228,7 +228,15 @@ public final class Helper {
                 throw ControlFailure.permissionMissing(.microphone)
             }
             let stream = self.captureStream
-            let sink = CaptureSink(meter: self.meter) { data in stream?.broadcast(data) }
+            let sink = CaptureSink(meter: self.meter, deliver: { data in stream?.broadcast(data) }, clock: { [weak self] frame, uptime in
+                guard let self else { return }
+                self.broadcast(EventName.captureClock, [
+                    "frame": .number(frame),
+                    "uptimeNs": .number(Double(uptime)),
+                    "sampleRate": .number(StreamFormat.sampleRate),
+                    "inputLatencyNs": .number(Double(self.backend.inputLatencyNanoseconds)),
+                ])
+            })
             try self.backend.startCapture(settings: settings, sink: sink) { [weak self] in
                 self?.captureEnded(reason: "sourceEnded")
             }
@@ -289,26 +297,96 @@ public final class Helper {
         queue.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.waitForRelease(until: deadline, completion: completion) }
     }
 
-    private func playbackStreamOpened() {
+    private func playbackStreamOpened(_ header: PlaybackHeader) {
         do {
             try backend.playbackDemanded()
         } catch {
             FileHandle.standardError.write(Data("crowd-control-helper: playback did not start: \(error)\n".utf8))
         }
-        backend.feeder.openStream()
+        speechCounter += 1
+        let speech = header.speech ?? "s\(speechCounter)"
+        openSpeech = (speech, StreamResampler(inputSampleRate: header.sampleRate))
+        backend.speech.openSpeech(speech, sampleRate: header.sampleRate)
+        updateActivity()
+    }
+
+    private func playbackSamplesReceived(_ samples: [Float]) {
+        guard let resampler = openSpeech?.resampler else { return }
+        backend.speech.append(resampler.process(samples))
+    }
+
+    private func playbackStreamClosed() {
+        guard let open = openSpeech else { return }
+        openSpeech = nil
+        if let resampler = open.resampler { backend.speech.append(resampler.finish()) }
+        if backend.speech.closeSpeech() {
+            broadcast(EventName.playFinished, [
+                "speech": .string(open.speech),
+                "playedMs": 0,
+                "outputEndUptimeNs": .null,
+                "audibleUntilUptimeNs": .null,
+                "outputLatencyNs": .number(Double(backend.outputLatencyNanoseconds)),
+                "clock": .null,
+            ])
+            backend.scheduleIdleCheck()
+        }
+        updateActivity()
+    }
+
+    private func handleSpeechMarks(_ marks: [SpeechMark]) {
+        let latency = backend.outputLatencyNanoseconds
+        for mark in marks {
+            var fields: [String: JSONValue] = [
+                "speech": .string(mark.speech),
+                "outputLatencyNs": .number(Double(latency)),
+                "clock": .string(mark.clock),
+            ]
+            if let sinkFrame = mark.offlineSinkFrame { fields["offlineSinkFrame"] = .number(sinkFrame) }
+            switch mark.kind {
+            case .started:
+                fields["sampleRate"] = .number(mark.sampleRate)
+                fields["outputStartUptimeNs"] = .number(Double(mark.outputUptimeNanoseconds))
+                fields["audibleFromUptimeNs"] = .number(Double(mark.outputUptimeNanoseconds + latency))
+                broadcast(EventName.playStarted, .object(fields))
+            case .finished, .stopped:
+                fields["playedMs"] = .number(Double(mark.playedFrames) / SpeechSource.sampleRate * 1000)
+                fields["outputEndUptimeNs"] = .number(Double(mark.outputUptimeNanoseconds))
+                fields["audibleUntilUptimeNs"] = .number(Double(mark.outputUptimeNanoseconds + latency))
+                if mark.kind == .finished {
+                    broadcast(EventName.playFinished, .object(fields))
+                    backend.scheduleIdleCheck()
+                } else if let pending = pendingStopReplies.removeValue(forKey: mark.speech) {
+                    var merged = pending.report.objectValue ?? [:]
+                    merged.merge(fields) { _, timeline in timeline }
+                    pending.deliver(.object(merged))
+                }
+            }
+        }
         updateActivity()
     }
 
     private func registerPlaybackHandlers() {
         handlers[CommandName.playStop] = { [unowned self] _, respond in
             let droppedStream = self.playbackStream?.dropActiveStream() ?? false
-            self.backend.stopPlayback { report in
-                var fields = report.json.objectValue ?? [:]
-                fields["droppedStream"] = .bool(droppedStream)
-                let result = JSONValue.object(fields)
+            let speech = self.backend.speech.currentSpeech ?? self.openSpeech?.speech
+            self.openSpeech = nil
+            let deliver: (JSONValue) -> Void = { result in
                 self.updateActivity()
                 self.broadcast(EventName.playStopped, result)
                 respond(.success(result))
+            }
+            self.backend.stopPlayback { report in
+                var fields = report.json.objectValue ?? [:]
+                fields["droppedStream"] = .bool(droppedStream)
+                fields["speech"] = report.wasPlaying ? .optional(speech) : .null
+                for key in ["outputEndUptimeNs", "audibleUntilUptimeNs", "playedMs", "clock"] { fields[key] = .null }
+                fields["outputLatencyNs"] = .number(Double(self.backend.outputLatencyNanoseconds))
+                guard report.wasPlaying, let speech else { return deliver(.object(fields)) }
+                self.pendingStopReplies[speech] = (.object(fields), deliver)
+                self.queue.asyncAfter(deadline: .now() + Helper.stopMarkWaitSeconds) {
+                    guard let pending = self.pendingStopReplies.removeValue(forKey: speech) else { return }
+                    pending.deliver(pending.report)
+                }
             }
         }
         handlers[CommandName.playDuck] = { [unowned self] request, respond in
@@ -330,9 +408,9 @@ public final class Helper {
 
     private func playbackDescription() -> JSONValue {
         [
-            "playing": .bool(backend.feeder.isActive),
+            "playing": .bool(backend.speech.isActive),
             "streamOpen": .bool(playbackStream?.hasActiveStream ?? false),
-            "queuedMs": .number(Double(backend.feeder.queuedFrames) / Double(StreamFormat.sampleRate) * 1000),
+            "queuedMs": .number(Double(backend.speech.queuedFrames) / SpeechSource.sampleRate * 1000),
             "volume": .number(volume),
             "ducked": .bool(volume < 1),
         ]
@@ -449,7 +527,7 @@ public final class Helper {
     }
 
     private var audioActive: Bool {
-        backend.isCapturing || backend.feeder.isActive || (playbackStream?.hasActiveStream ?? false)
+        backend.isCapturing || backend.speech.isActive || (playbackStream?.hasActiveStream ?? false)
     }
 
     private func updateActivity() {

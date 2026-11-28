@@ -259,3 +259,49 @@ import Testing
         #expect(AudioInputProcess(json: entry.json) == entry)
     }
 }
+
+@Suite struct PlaybackHeaders {
+    @Test func aStreamThatDoesNotStartWithTheMagicIsRawSixteenKilohertz() {
+        #expect(PlaybackHeader.detect(Data([0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08])) == .raw)
+        #expect(PlaybackHeader.detect(Data("CCPCX".utf8)) == .raw)
+    }
+
+    @Test func aPartOfTheMagicWaitsForMoreBytesUnlessTheStreamEnded() {
+        #expect(PlaybackHeader.detect(Data("CCP".utf8)) == .needMoreBytes)
+        #expect(PlaybackHeader.detect(Data("CCP".utf8), streamEnded: true) == .raw)
+        #expect(PlaybackHeader.detect(Data(), streamEnded: true) == .raw)
+        #expect(PlaybackHeader.detect(Data("CCPCM/1 rate=24".utf8)) == .needMoreBytes)
+    }
+
+    @Test func aHeaderGivesTheRateTheSpeechAndHowManyBytesItTook() {
+        let bytes = Data("CCPCM/1 rate=24000 speech=reply-42\n".utf8) + Data([0x10, 0x20])
+        #expect(PlaybackHeader.detect(bytes) == .header(PlaybackHeader(sampleRate: 24_000, speech: "reply-42"), consumedBytes: bytes.count - 2))
+    }
+
+    @Test func theFieldsMayComeInAnyOrderAndRateDefaultsToSixteenKilohertz() {
+        #expect(PlaybackHeader.detect(Data("CCPCM/1 speech=a\n".utf8)) == .header(PlaybackHeader(sampleRate: 16_000, speech: "a"), consumedBytes: 17))
+        #expect(PlaybackHeader.detect(Data("CCPCM/1 speech=a rate=16000\n".utf8)) == .header(PlaybackHeader(sampleRate: 16_000, speech: "a"), consumedBytes: 28))
+    }
+
+    @Test func aWrongRateAnUnknownFieldOrABadSpeechIsInvalid() {
+        for line in ["CCPCM/1 rate=44100\n", "CCPCM/1 rate=24000 volume=2\n", "CCPCM/1 speech=has/slash\n", "CCPCM/1 rate\n", "CCPCM/1 \n"] {
+            guard case .invalid = PlaybackHeader.detect(Data(line.utf8)) else {
+                Issue.record("accepted \(line)")
+                continue
+            }
+        }
+    }
+
+    @Test func aHeaderWithoutNewlineInsideTheLimitIsInvalid() {
+        let long = Data("CCPCM/1 ".utf8) + Data(repeating: 0x61, count: PlaybackHeader.maximumBytes)
+        guard case .invalid = PlaybackHeader.detect(long) else {
+            Issue.record("accepted an endless header")
+            return
+        }
+    }
+
+    @Test func theLineAClientWritesParsesBack() {
+        let header = PlaybackHeader(sampleRate: 24_000, speech: "s.1")
+        #expect(PlaybackHeader.detect(header.line) == .header(header, consumedBytes: header.line.count))
+    }
+}
