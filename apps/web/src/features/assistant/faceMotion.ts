@@ -1,0 +1,100 @@
+import type { AssistantState } from '@crowd-control/protocol';
+
+export const FACE_LOOKS = [
+  'idle',
+  'listening',
+  'thinking',
+  'speaking',
+  'waiting',
+  'muted',
+] as const;
+export type FaceLook = (typeof FACE_LOOKS)[number];
+export type FaceWeights = Record<FaceLook, number>;
+
+const STATE_SETTLES_S = 0.18;
+const LEVEL_RISES_S = 0.04;
+const LEVEL_FALLS_S = 0.22;
+const ECHO_FOLLOWS_S = 0.35;
+const REDUCED_MOTION_PACE = 0.25;
+const REDUCED_LEVEL_SHARE = 0.55;
+
+export function lookOf(state: AssistantState): FaceLook {
+  return state === 'unavailable' ? 'muted' : state;
+}
+
+export function weightsFor(look: FaceLook): FaceWeights {
+  return {
+    idle: look === 'idle' ? 1 : 0,
+    listening: look === 'listening' ? 1 : 0,
+    thinking: look === 'thinking' ? 1 : 0,
+    speaking: look === 'speaking' ? 1 : 0,
+    waiting: look === 'waiting' ? 1 : 0,
+    muted: look === 'muted' ? 1 : 0,
+  };
+}
+
+function eased(current: number, target: number, elapsedS: number, settlesS: number): number {
+  return current + (target - current) * (1 - Math.exp(-elapsedS / settlesS));
+}
+
+export function weightsToward(
+  current: FaceWeights,
+  target: FaceWeights,
+  elapsedS: number,
+): FaceWeights {
+  return {
+    idle: eased(current.idle, target.idle, elapsedS, STATE_SETTLES_S),
+    listening: eased(current.listening, target.listening, elapsedS, STATE_SETTLES_S),
+    thinking: eased(current.thinking, target.thinking, elapsedS, STATE_SETTLES_S),
+    speaking: eased(current.speaking, target.speaking, elapsedS, STATE_SETTLES_S),
+    waiting: eased(current.waiting, target.waiting, elapsedS, STATE_SETTLES_S),
+    muted: eased(current.muted, target.muted, elapsedS, STATE_SETTLES_S),
+  };
+}
+
+export function levelToward(current: number, heard: number, elapsedS: number): number {
+  return eased(current, heard, elapsedS, heard > current ? LEVEL_RISES_S : LEVEL_FALLS_S);
+}
+
+export function echoToward(current: number, level: number, elapsedS: number): number {
+  return eased(current, level, elapsedS, ECHO_FOLLOWS_S);
+}
+
+export interface Motion {
+  pace: number;
+  levelShare: number;
+  glitches: number;
+}
+
+export function motionFor(reduced: boolean): Motion {
+  return reduced
+    ? { pace: REDUCED_MOTION_PACE, levelShare: REDUCED_LEVEL_SHARE, glitches: 0 }
+    : { pace: 1, levelShare: 1, glitches: 1 };
+}
+
+const ENVELOPE_POWER = 1.5;
+
+function envelope(x: number): number {
+  return Math.sin(Math.PI * Math.min(Math.max(x, 0), 1)) ** ENVELOPE_POWER;
+}
+
+export function fallbackHeight(
+  x: number,
+  time: number,
+  weights: FaceWeights,
+  levels: { input: number; output: number },
+): number {
+  const idle = 0.05 * (0.55 + 0.45 * Math.sin(time * 0.8)) * Math.sin(x * 7 + time * 0.6);
+  const listening = (0.05 + 0.6 * levels.input) * Math.sin(x * 11 + time * 3.2);
+  const thinking = 0.12 * Math.sin(x * 34 - time * 9) * Math.sin(x * 3 - time);
+  const speaking = (0.06 + 0.62 * levels.output) * Math.sin(x * 13 + time * 5.4);
+  const waiting = 0.06 * (0.5 + 0.5 * Math.sin(time * 3.4)) * Math.sin(x * 8 + time * 1.4);
+  return (
+    envelope(x) *
+    (weights.idle * idle +
+      weights.listening * listening +
+      weights.thinking * thinking +
+      weights.speaking * speaking +
+      weights.waiting * waiting)
+  );
+}

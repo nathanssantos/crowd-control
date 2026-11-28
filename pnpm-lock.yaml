@@ -160,6 +160,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@crowd-control/assistant-runtime':
+        specifier: workspace:*
+        version: link:../../packages/assistant-runtime
       '@crowd-control/core':
         specifier: workspace:*
         version: link:../../packages/core

@@ -7,6 +7,7 @@ import { ScreenList } from './features/screens/ScreenList.tsx';
 import {
   accountsPage,
   adapterPage,
+  assistantPage,
   loopPage,
   loopsPage,
   machinePage,
@@ -40,6 +41,7 @@ export function App({ client, store }: PanelServices) {
                 <Route path="accounts" element={<accountsPage.Host />} />
                 <Route path="settings" element={<settingsPage.Host />} />
                 <Route path="observation" element={<observationPage.Host />} />
+                <Route path="assistant" element={<assistantPage.Host />} />
                 <Route path="projects/:projectId/loops" element={<loopsPage.Host />} />
                 <Route path="projects/:projectId/loops/:scope" element={<loopPage.Host />} />
                 <Route path="projects/:projectId/setup" element={<setupPage.Host />} />

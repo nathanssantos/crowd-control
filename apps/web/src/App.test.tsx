@@ -1,3 +1,4 @@
+import { DEFAULT_ASSISTANT_SETTINGS } from '@crowd-control/protocol';
 import { emptyWorkspace } from '@crowd-control/core';
 import { act, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -41,6 +42,7 @@ describe('screens as a whole', () => {
       ['Contas do Claude', '/accounts'],
       ['Configurações', '/settings'],
       ['Sessões do terminal', '/observation'],
+      [DEFAULT_ASSISTANT_SETTINGS.name, '/assistant'],
     ]);
     expect(screen.getByText('Nenhum projeto ainda.')).toBeInTheDocument();
     expect(screen.queryByRole('navigation')).toBeNull();

@@ -42,3 +42,9 @@ export const settingsPage = lazyPage(() =>
     (module) => () => createElement(module.SettingsPage),
   ),
 );
+
+export const assistantPage = lazyPage(() =>
+  import('./features/assistant/AssistantPage.tsx').then(
+    (module) => () => createElement(module.AssistantPage),
+  ),
+);

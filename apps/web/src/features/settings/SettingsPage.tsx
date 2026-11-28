@@ -1,10 +1,15 @@
-import { DEFAULT_ACCOUNT_SWITCHING, DEFAULT_SOURCE_WATCH_MINUTES } from '@crowd-control/protocol';
+import {
+  assistantSettingsOf,
+  DEFAULT_ACCOUNT_SWITCHING,
+  DEFAULT_SOURCE_WATCH_MINUTES,
+} from '@crowd-control/protocol';
 import { Banner, Checkbox, Select, Switch, WarningIcon } from '@crowd-control/ui';
 import { type ReactNode, useId } from 'react';
 import { FailureNotice } from '../../components/FailureNotice.tsx';
 import { useDocumentTitle } from '../../lib/useDocumentTitle.ts';
 import { messages } from '../../messages.ts';
 import { usePanelStore } from '../../panelContext.ts';
+import { AssistantSettings } from './AssistantSettings.tsx';
 import { TestAlertButton } from './TestAlertButton.tsx';
 import { useSaveSettings } from './useSaveSettings.ts';
 
@@ -93,6 +98,15 @@ export function SettingsPage() {
           <Banner tone="neutral" icon={<WarningIcon />}>
             {words.cautionTerms}
           </Banner>
+        </Section>
+        <Section title={words.assistantTitle}>
+          <AssistantSettings
+            settings={assistantSettingsOf(settings)}
+            saving={saver.saving}
+            save={(assistant) => {
+              saver.save({ assistant });
+            }}
+          />
         </Section>
         {saver.failed ? <FailureNotice summary={words.saveFailed} error={saver.error} /> : null}
       </div>

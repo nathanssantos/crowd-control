@@ -1,6 +1,6 @@
 import { emptyWorkspace } from '@crowd-control/core';
-import type { WorkspaceSettings } from '@crowd-control/protocol';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { DEFAULT_ASSISTANT_SETTINGS, type WorkspaceSettings } from '@crowd-control/protocol';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { ApiClient } from '../../api/client.ts';
@@ -159,5 +159,170 @@ describe('settings screen', () => {
     await user.click(screen.getByRole('switch', { name: 'Trocar de conta sozinho' }));
     expect(await screen.findByText('Não deu para gravar a configuração.')).toBeInTheDocument();
     expect(screen.getByText('The settings file is read-only.')).toBeInTheDocument();
+  });
+});
+
+describe('the assistant in the settings', () => {
+  const assistant = { ...DEFAULT_ASSISTANT_SETTINGS, name: 'Case' };
+  const region = () => screen.getByRole('region', { name: 'Assistente' });
+  const saved = (updateSettings: ReturnType<typeof renderSettings>['updateSettings']) =>
+    updateSettings.mock.lastCall?.[0];
+
+  async function settle() {
+    await waitFor(() => {
+      expect(within(region()).getByRole('textbox', { name: 'Nome' })).toBeEnabled();
+    });
+  }
+
+  it('the name saves when the field is left, and an empty name is not saved', async () => {
+    const { updateSettings, user } = renderSettings({ assistant });
+    const name = within(region()).getByRole('textbox', { name: 'Nome' });
+    await user.clear(name);
+    await user.type(name, 'Plex');
+    await user.tab();
+    expect(saved(updateSettings)).toEqual({ assistant: { name: 'Plex' } });
+    await settle();
+    await user.clear(name);
+    await user.keyboard('{Enter}');
+    expect(updateSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('a field left unchanged saves nothing', async () => {
+    const { updateSettings, user } = renderSettings({ assistant });
+    await user.click(within(region()).getByRole('textbox', { name: 'Nome' }));
+    await user.tab();
+    expect(updateSettings).not.toHaveBeenCalled();
+  });
+
+  it('a wake phrase too short warns, and the warning never blocks the change', async () => {
+    const { updateSettings, user } = renderSettings({
+      assistant: { ...assistant, wakePhrases: ['ei {nome}', '{nome}'] },
+    });
+    expect(within(region()).getByText(/"Case" é curta demais/)).toBeInTheDocument();
+    expect(within(region()).queryByText(/"ei Case" é curta demais/)).toBeNull();
+    const second = within(region()).getByRole('textbox', { name: 'Forma de chamar 2' });
+    await user.clear(second);
+    await user.type(second, 'ô{Enter}');
+    expect(saved(updateSettings)).toEqual({ assistant: { wakePhrases: ['ei {nome}', 'ô'] } });
+  });
+
+  it('a phrase is added and removed, and the last one cannot go', async () => {
+    const { updateSettings, user } = renderSettings({
+      assistant: { ...assistant, wakePhrases: ['ei {nome}'] },
+    });
+    expect(within(region()).getByRole('button', { name: 'Tirar "ei {nome}"' })).toBeDisabled();
+    await user.click(within(region()).getByRole('button', { name: 'Adicionar forma de chamar' }));
+    expect(saved(updateSettings)).toEqual({
+      assistant: { wakePhrases: ['ei {nome}', 'ei {nome}'] },
+    });
+  });
+
+  it('removing a phrase keeps the others', async () => {
+    const { updateSettings, user } = renderSettings({ assistant });
+    await user.click(within(region()).getByRole('button', { name: 'Tirar "ô {nome}"' }));
+    expect(saved(updateSettings)).toEqual({ assistant: { wakePhrases: ['ei {nome}'] } });
+  });
+
+  it('emptying the only phrase saves nothing', async () => {
+    const { updateSettings, user } = renderSettings({
+      assistant: { ...assistant, wakePhrases: ['ei {nome}'] },
+    });
+    await user.clear(within(region()).getByRole('textbox', { name: 'Forma de chamar 1' }));
+    await user.tab();
+    expect(updateSettings).not.toHaveBeenCalled();
+  });
+
+  it('the stop words are a list separated by commas', async () => {
+    const { updateSettings, user } = renderSettings({ assistant });
+    const field = within(region()).getByRole('textbox', { name: 'Palavras que fazem ele calar' });
+    expect(field).toHaveValue('para, chega, quieto, silêncio');
+    await user.clear(field);
+    await user.type(field, 'para, , basta{Enter}');
+    expect(saved(updateSettings)).toEqual({ assistant: { stopPhrases: ['para', 'basta'] } });
+  });
+
+  it('the voice, the model, the speech and the call by voice save one at a time', async () => {
+    const { updateSettings, user } = renderSettings({ assistant });
+    await user.click(within(region()).getByRole('switch', { name: 'Chamada por voz' }));
+    expect(saved(updateSettings)).toEqual({ assistant: { wakeByVoice: true } });
+    await settle();
+    await user.click(within(region()).getByRole('switch', { name: 'Falar em voz alta' }));
+    expect(saved(updateSettings)).toEqual({ assistant: { speech: 'silent' } });
+    await settle();
+    await choose(user, 'Modelo', 'Sonnet');
+    expect(saved(updateSettings)).toEqual({ assistant: { model: 'sonnet' } });
+    await settle();
+    await choose(user, 'Voz', 'pm_santa');
+    expect(saved(updateSettings)).toEqual({ assistant: { voice: 'pm_santa' } });
+  });
+
+  it('a model or a voice the list does not have is still shown as chosen', () => {
+    renderSettings({
+      assistant: { ...assistant, model: 'outro', voice: 'pf_dora', speech: 'silent' },
+    });
+    expect(within(region()).getByRole('combobox', { name: 'Modelo' })).toHaveTextContent('outro');
+    expect(within(region()).getByRole('combobox', { name: 'Voz' })).toHaveTextContent('pf_dora');
+    expect(within(region()).getByRole('switch', { name: 'Falar em voz alta' })).not.toBeChecked();
+  });
+
+  it('an empty persona path goes back to the default file', async () => {
+    const { updateSettings, user } = renderSettings({
+      assistant: { ...assistant, personaPath: 'outra.md' },
+    });
+    await user.clear(within(region()).getByRole('textbox', { name: 'Arquivo da personalidade' }));
+    await user.tab();
+    expect(saved(updateSettings)).toEqual({ assistant: { personaPath: null } });
+  });
+
+  it('a persona path is saved as written', async () => {
+    const { updateSettings, user } = renderSettings({ assistant });
+    await user.type(
+      within(region()).getByRole('textbox', { name: 'Arquivo da personalidade' }),
+      ' ~/persona.md {Enter}',
+    );
+    expect(saved(updateSettings)).toEqual({ assistant: { personaPath: '~/persona.md' } });
+  });
+
+  it('the hours of listening: off, the times and days wait; on, they save', async () => {
+    const { updateSettings, user } = renderSettings({ assistant });
+    expect(within(region()).getByRole('combobox', { name: 'Das' })).toBeDisabled();
+    expect(within(region()).getByRole('checkbox', { name: 'seg' })).toBeDisabled();
+    await user.click(within(region()).getByRole('switch', { name: 'Ouvir só num horário' }));
+    expect(saved(updateSettings)).toEqual({
+      assistant: { listeningHours: { ...assistant.listeningHours, enabled: true } },
+    });
+  });
+
+  it('with the hours on, the times and the days save', async () => {
+    const hours = { ...assistant.listeningHours, enabled: true };
+    const { updateSettings, user } = renderSettings({
+      assistant: { ...assistant, listeningHours: hours },
+    });
+    await choose(user, 'Das', '09:30');
+    expect(saved(updateSettings)).toEqual({
+      assistant: { listeningHours: { ...hours, start: '09:30' } },
+    });
+    await settle();
+    await choose(user, 'Até', '18:00');
+    expect(saved(updateSettings)).toEqual({
+      assistant: { listeningHours: { ...hours, end: '18:00' } },
+    });
+    await settle();
+    await user.click(within(region()).getByRole('checkbox', { name: 'sáb' }));
+    expect(saved(updateSettings)).toEqual({
+      assistant: { listeningHours: { ...hours, days: [1, 2, 3, 4, 5, 6] } },
+    });
+    await settle();
+    await user.click(within(region()).getByRole('checkbox', { name: 'seg' }));
+    expect(saved(updateSettings)).toEqual({
+      assistant: { listeningHours: { ...hours, days: [2, 3, 4, 5] } },
+    });
+  });
+
+  it('a time saved outside the half hours is still shown', () => {
+    renderSettings({
+      assistant: { ...assistant, listeningHours: { ...assistant.listeningHours, start: '08:15' } },
+    });
+    expect(within(region()).getByRole('combobox', { name: 'Das' })).toHaveTextContent('08:15');
   });
 });

@@ -1,0 +1,259 @@
+import { wakePhraseIsShort } from '@crowd-control/assistant-runtime';
+import {
+  type AssistantSettings as Settings,
+  type AssistantSettingsPatch,
+  phraseWithName,
+} from '@crowd-control/protocol';
+import {
+  Banner,
+  Button,
+  Checkbox,
+  CloseIcon,
+  IconButton,
+  Select,
+  Switch,
+  TextField,
+  WarningIcon,
+} from '@crowd-control/ui';
+import { type KeyboardEvent, useState } from 'react';
+import { messages } from '../../messages.ts';
+
+const words = messages.settings;
+const MODELS = [
+  { value: 'opus', label: 'Opus' },
+  { value: 'sonnet', label: 'Sonnet' },
+  { value: 'haiku', label: 'Haiku' },
+];
+const VOICES = [
+  { value: 'pm_alex', label: 'pm_alex' },
+  { value: 'pm_santa', label: 'pm_santa' },
+];
+const HALF_HOURS = Array.from({ length: 48 }, (_, index) => {
+  const hours = String(Math.floor(index / 2)).padStart(2, '0');
+  const time = `${hours}:${index % 2 === 0 ? '00' : '30'}`;
+  return { value: time, label: time };
+});
+const NEW_PHRASE = 'ei {nome}';
+
+function withOption(options: { value: string; label: string }[], value: string) {
+  return options.some((option) => option.value === value)
+    ? options
+    : [...options, { value, label: value }];
+}
+
+interface CommitFieldProps {
+  label: string;
+  value: string;
+  hint?: string;
+  placeholder?: string;
+  disabled: boolean;
+  onCommit: (value: string) => void;
+}
+
+function CommitField({ label, value, hint, placeholder, disabled, onCommit }: CommitFieldProps) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft !== null && draft !== value) onCommit(draft);
+    setDraft(null);
+  };
+  return (
+    <TextField
+      label={label}
+      value={draft ?? value}
+      disabled={disabled}
+      {...(hint === undefined ? {} : { hint })}
+      {...(placeholder === undefined ? {} : { placeholder })}
+      onChange={(event) => {
+        setDraft(event.target.value);
+      }}
+      onBlur={commit}
+      onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
+        if (event.key === 'Enter') commit();
+      }}
+    />
+  );
+}
+
+export interface AssistantSettingsProps {
+  settings: Settings;
+  saving: boolean;
+  save: (patch: AssistantSettingsPatch) => void;
+}
+
+export function AssistantSettings({ settings, saving, save }: AssistantSettingsProps) {
+  const hours = settings.listeningHours;
+  const shortPhrases = settings.wakePhrases
+    .map((template) => phraseWithName(template, settings.name))
+    .filter(wakePhraseIsShort);
+  const changePhrase = (index: number, phrase: string) => {
+    const trimmed = phrase.trim();
+    const phrases = settings.wakePhrases.flatMap((each, position) =>
+      position === index ? (trimmed === '' ? [] : [trimmed]) : [each],
+    );
+    if (phrases.length > 0) save({ wakePhrases: phrases });
+  };
+
+  return (
+    <>
+      <CommitField
+        label={words.assistantName}
+        hint={words.assistantNameHint}
+        value={settings.name}
+        disabled={saving}
+        onCommit={(name) => {
+          if (name.trim() !== '') save({ name: name.trim() });
+        }}
+      />
+      <Switch
+        label={words.wakeByVoice}
+        description={words.wakeByVoiceDescription}
+        checked={settings.wakeByVoice}
+        disabled={saving}
+        onCheckedChange={(wakeByVoice) => {
+          save({ wakeByVoice });
+        }}
+      />
+      <fieldset className="flex flex-col gap-2">
+        <legend className="text-sm font-medium">{words.wakePhrases}</legend>
+        <p className="text-xs text-ink-muted">{words.wakePhrasesHint}</p>
+        {settings.wakePhrases.map((phrase, index) => (
+          <div key={`${String(index)}:${phrase}`} className="flex items-end gap-2">
+            <div className="min-w-0 flex-1">
+              <CommitField
+                label={words.wakePhrase(index + 1)}
+                value={phrase}
+                disabled={saving}
+                onCommit={(next) => {
+                  changePhrase(index, next);
+                }}
+              />
+            </div>
+            <IconButton
+              label={words.removeWakePhrase(phrase)}
+              variant="outline"
+              disabled={saving || settings.wakePhrases.length === 1}
+              onClick={() => {
+                changePhrase(index, '');
+              }}
+            >
+              <CloseIcon />
+            </IconButton>
+          </div>
+        ))}
+        <div>
+          <Button
+            disabled={saving}
+            onClick={() => {
+              save({ wakePhrases: [...settings.wakePhrases, NEW_PHRASE] });
+            }}
+          >
+            {words.addWakePhrase}
+          </Button>
+        </div>
+        {shortPhrases.map((phrase) => (
+          <Banner key={phrase} tone="attention" icon={<WarningIcon />}>
+            {words.shortWakePhrase(phrase)}
+          </Banner>
+        ))}
+      </fieldset>
+      <CommitField
+        label={words.stopPhrases}
+        hint={words.stopPhrasesHint}
+        value={settings.stopPhrases.join(', ')}
+        disabled={saving}
+        onCommit={(text) => {
+          save({
+            stopPhrases: text
+              .split(',')
+              .map((phrase) => phrase.trim())
+              .filter((phrase) => phrase !== ''),
+          });
+        }}
+      />
+      <Switch
+        label={words.speech}
+        description={words.speechDescription}
+        checked={settings.speech === 'voice'}
+        disabled={saving}
+        onCheckedChange={(spoken) => {
+          save({ speech: spoken ? 'voice' : 'silent' });
+        }}
+      />
+      <Select
+        label={words.model}
+        value={settings.model}
+        disabled={saving}
+        options={withOption(MODELS, settings.model)}
+        onValueChange={(model) => {
+          save({ model });
+        }}
+      />
+      <Select
+        label={words.voice}
+        value={settings.voice}
+        disabled={saving}
+        options={withOption(VOICES, settings.voice)}
+        onValueChange={(voice) => {
+          save({ voice });
+        }}
+      />
+      <CommitField
+        label={words.personaPath}
+        hint={words.personaPathHint}
+        value={settings.personaPath ?? ''}
+        disabled={saving}
+        onCommit={(path) => {
+          save({ personaPath: path.trim() === '' ? null : path.trim() });
+        }}
+      />
+      <Switch
+        label={words.listeningHours}
+        description={words.listeningHoursDescription}
+        checked={hours.enabled}
+        disabled={saving}
+        onCheckedChange={(enabled) => {
+          save({ listeningHours: { ...hours, enabled } });
+        }}
+      />
+      <div className="flex flex-wrap gap-3">
+        <Select
+          label={words.listeningFrom}
+          value={hours.start}
+          disabled={saving || !hours.enabled}
+          options={withOption(HALF_HOURS, hours.start)}
+          onValueChange={(start) => {
+            save({ listeningHours: { ...hours, start } });
+          }}
+        />
+        <Select
+          label={words.listeningTo}
+          value={hours.end}
+          disabled={saving || !hours.enabled}
+          options={withOption(HALF_HOURS, hours.end)}
+          onValueChange={(end) => {
+            save({ listeningHours: { ...hours, end } });
+          }}
+        />
+      </div>
+      <fieldset className="flex flex-col gap-2" disabled={saving || !hours.enabled}>
+        <legend className="text-sm font-medium">{words.weekdaysLabel}</legend>
+        <div className="flex flex-wrap gap-x-4 gap-y-2">
+          {words.weekdays.map((day, weekday) => (
+            <Checkbox
+              key={day}
+              label={day}
+              checked={hours.days.includes(weekday)}
+              disabled={saving || !hours.enabled}
+              onCheckedChange={(on) => {
+                const days = on
+                  ? [...hours.days, weekday].sort((a, b) => a - b)
+                  : hours.days.filter((each) => each !== weekday);
+                save({ listeningHours: { ...hours, days } });
+              }}
+            />
+          ))}
+        </div>
+      </fieldset>
+    </>
+  );
+}

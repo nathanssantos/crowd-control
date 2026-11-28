@@ -5,6 +5,7 @@ import { flowGraph } from './features/flow/flowGraphLoader.ts';
 import {
   accountsPage,
   adapterPage,
+  assistantPage,
   loopPage,
   loopsPage,
   machinePage,
@@ -41,6 +42,7 @@ await Promise.all([
   machinePage.load(),
   accountsPage.load(),
   settingsPage.load(),
+  assistantPage.load(),
 ]);
 
 afterEach(() => {

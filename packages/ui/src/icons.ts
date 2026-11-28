@@ -21,11 +21,14 @@ import {
   LightningIcon as LightningGlyph,
   ListChecksIcon as ListChecksGlyph,
   MagnifyingGlassIcon as MagnifyingGlassGlyph,
+  MicrophoneIcon as MicrophoneGlyph,
+  MicrophoneSlashIcon as MicrophoneSlashGlyph,
   PackageIcon as PackageGlyph,
   PlugsIcon as PlugsGlyph,
   RepeatIcon as RepeatGlyph,
   SlidersHorizontalIcon as SlidersHorizontalGlyph,
   SparkleIcon as SparkleGlyph,
+  SpeakerSlashIcon as SpeakerSlashGlyph,
   StopCircleIcon as StopCircleGlyph,
   TerminalWindowIcon as TerminalWindowGlyph,
   TrashIcon as TrashGlyph,
@@ -242,4 +245,16 @@ export function RefreshIcon(props: IconProps) {
 
 export function CheckStepIcon(props: IconProps) {
   return createElement(Drawn, { glyph: ChecksGlyph, ...props });
+}
+
+export function TalkIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: MicrophoneGlyph, ...props });
+}
+
+export function MutedIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: MicrophoneSlashGlyph, ...props });
+}
+
+export function SilenceIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: SpeakerSlashGlyph, ...props });
 }
