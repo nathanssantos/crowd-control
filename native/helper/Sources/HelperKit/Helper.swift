@@ -300,15 +300,15 @@ public final class Helper {
     }
 
     private func playbackStreamOpened(_ header: PlaybackHeader) {
+        speechCounter += 1
+        let speech = header.speech ?? "s\(speechCounter)"
+        openSpeech = (speech, StreamResampler(inputSampleRate: header.sampleRate))
+        backend.speech.openSpeech(speech, sampleRate: header.sampleRate)
         do {
             try backend.playbackDemanded()
         } catch {
             FileHandle.standardError.write(Data("crowd-control-helper: playback did not start: \(error)\n".utf8))
         }
-        speechCounter += 1
-        let speech = header.speech ?? "s\(speechCounter)"
-        openSpeech = (speech, StreamResampler(inputSampleRate: header.sampleRate))
-        backend.speech.openSpeech(speech, sampleRate: header.sampleRate)
         updateActivity()
     }
 
@@ -497,8 +497,10 @@ public final class Helper {
         handlers[CommandName.appFrontmost] = { [unowned self] _, respond in
             self.onMain(respond) { ["app": self.desktop.frontmostApp()] }
         }
-        handlers[CommandName.windowList] = { [unowned self] _, respond in
-            respond(.success(self.desktop.listWindows()))
+        handlers[CommandName.windowList] = { [unowned self] request, respond in
+            let layers = try request.string("layers") ?? "normal"
+            guard layers == "normal" || layers == "all" else { throw ControlFailure.invalidParam("layers", "must be normal or all") }
+            respond(.success(self.desktop.listWindows(allLayers: layers == "all")))
         }
         handlers[CommandName.windowFocus] = { [unowned self] request, respond in
             guard let windowId = try request.integer("windowId") else { throw ControlFailure.missingParam("windowId") }

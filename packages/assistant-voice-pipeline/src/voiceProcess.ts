@@ -1,4 +1,4 @@
-import { type ChildProcess, execFile, spawn } from 'node:child_process';
+import { type ChildProcess, spawn } from 'node:child_process';
 import { mkdirSync, openSync, rmSync, statSync } from 'node:fs';
 import { createConnection, type Socket } from 'node:net';
 import { join } from 'node:path';
@@ -44,8 +44,6 @@ const QUIT_TIMEOUT_MS = 1000 * 15; // 15 s
 const POLL_MS = 50;
 const RECONNECT_ATTEMPTS = 40;
 const RECONNECT_DELAY_MS = 250;
-const CHILD_WATCH_MS = 2_000;
-const ORPHAN_PARENT = '1';
 
 interface Pending {
   command: string;
@@ -62,9 +60,6 @@ export class VoiceProcessClient implements VoiceProcessPort {
   private readonly pending = new Map<string, Pending>();
   private readonly listeners = new Set<(event: VoiceProcessEvent) => void>();
   private readonly connectionListeners = new Set<(state: ConnectionState) => void>();
-  private voicePid: number | undefined;
-  private children = new Set<number>();
-  private childWatch: NodeJS.Timeout | undefined;
 
   private constructor(
     private readonly launch: VoiceProcessLaunch,
@@ -83,10 +78,6 @@ export class VoiceProcessClient implements VoiceProcessPort {
 
   get pid(): number | undefined {
     return this.child?.pid;
-  }
-
-  get processChildren(): number[] {
-    return [...this.children];
   }
 
   get socketPath(): string {
@@ -121,7 +112,6 @@ export class VoiceProcessClient implements VoiceProcessPort {
 
   async stop(): Promise<void> {
     this.closing = true;
-    clearInterval(this.childWatch);
     const pid = this.child?.pid;
     await this.command('voice.quit').catch(() => undefined);
     if (pid !== undefined && !(await waitForExit(pid, QUIT_TIMEOUT_MS)))
@@ -199,46 +189,13 @@ export class VoiceProcessClient implements VoiceProcessPort {
       if (!this.closing) void this.recover();
     });
     this.socket = socket;
-    this.watchChildren();
     for (const listener of this.connectionListeners) listener('connected');
-  }
-
-  private watchChildren(): void {
-    clearInterval(this.childWatch);
-    void this.command('voice.hello')
-      .then((hello) => {
-        const pid = (hello as { pid?: unknown }).pid;
-        if (typeof pid !== 'number') return;
-        this.voicePid = pid;
-        void this.snapshotChildren();
-        this.childWatch = setInterval(() => void this.snapshotChildren(), CHILD_WATCH_MS);
-        this.childWatch.unref();
-      })
-      .catch(() => undefined);
-  }
-
-  private async snapshotChildren(): Promise<void> {
-    const pid = this.voicePid;
-    if (pid === undefined || !isRunning(pid)) return;
-    const output = await run('pgrep', ['-P', String(pid)]);
-    this.children = new Set(output.split('\n').filter(Boolean).map(Number));
-  }
-
-  private async reapOrphans(): Promise<void> {
-    clearInterval(this.childWatch);
-    for (const child of this.children) {
-      if (!isRunning(child)) continue;
-      const parent = (await run('ps', ['-o', 'ppid=', '-p', String(child)])).trim();
-      if (parent === ORPHAN_PARENT) process.kill(child, 'SIGTERM');
-    }
-    this.children.clear();
   }
 
   private dispatch(text: string): void {
     const inbound = parseVoiceLine(text);
     if (inbound.kind === 'ignored') return;
     if (inbound.kind === 'event') {
-      if (inbound.event.name === 'model.state') void this.snapshotChildren();
       for (const listener of [...this.listeners]) listener(inbound.event);
       return;
     }
@@ -276,10 +233,7 @@ export class VoiceProcessClient implements VoiceProcessPort {
     for (let attempt = 0; attempt < RECONNECT_ATTEMPTS && !this.isClosing(); attempt += 1) {
       await delay(RECONNECT_DELAY_MS);
       try {
-        if (!this.processAlive()) {
-          await this.reapOrphans();
-          await this.spawnProcess();
-        }
+        if (!this.processAlive()) await this.spawnProcess();
         await this.connect();
         return;
       } catch (error) {
@@ -299,12 +253,4 @@ function socketExists(path: string): boolean {
   } catch {
     return false;
   }
-}
-
-function run(command: string, args: string[]): Promise<string> {
-  return new Promise((resolve) => {
-    execFile(command, args, (_error, stdout) => {
-      resolve(stdout);
-    });
-  });
 }

@@ -123,13 +123,12 @@ describe('the voice pipeline against the real helper and voice process, in test 
 
   it('the voice process comes back after it is killed, and speaks again', async () => {
     const { pipeline, voice } = rig.running;
-    const hello = z.object({ pid: z.number() }).parse(await voice.command('voice.hello'));
     const firstChild = voice.pid;
-    const whisperServers = await waitFor(
-      () => (voice.processChildren.length > 0 ? voice.processChildren : undefined),
-      10_000,
-      'the whisper servers of the voice process',
-    );
+    const hello = z
+      .object({ pid: z.number(), children: z.array(z.object({ pid: z.number() })) })
+      .parse(await voice.command('voice.hello'));
+    const whisperServers = hello.children.map((child) => child.pid);
+    expect(whisperServers.length).toBeGreaterThan(0);
     process.kill(hello.pid, 'SIGKILL');
     await waitFor(() => voice.pid !== firstChild, 30_000, 'a new voice process');
     await rig.modelsReady();

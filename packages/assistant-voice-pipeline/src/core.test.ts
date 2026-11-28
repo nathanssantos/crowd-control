@@ -4,8 +4,8 @@ import {
   createPipelineCore,
   DUCK_LEVEL,
   type PipelineSettings,
-  TAP_LISTEN_MS,
   TAP_MS,
+  TAP_TIMEOUT_SECONDS,
 } from './core.ts';
 import { collect, FakeHelper, FakeVoice, ManualClock, settle } from './testing-fakes.ts';
 
@@ -404,7 +404,7 @@ describe('levels, the microphone holder and the hotkey', () => {
     helper.emit('hotkey.pressed', { hotkey: { key: 'f19', modifiers: ['control'] } });
     await settle();
     expect(events).toEqual([{ kind: 'push_to_talk', pressed: true }]);
-    expect(voice.last('ptt.open')).toEqual({ glossary: ['loja'] });
+    expect(voice.last('ptt.open')).toEqual({ glossary: ['loja'], mode: 'hold' });
     expect(helper.names()).toContain('capture.start');
     clock.advance(TAP_MS + 1);
     helper.emit('hotkey.released', { hotkey: null });
@@ -415,32 +415,64 @@ describe('levels, the microphone holder and the hotkey', () => {
     expect(pipeline.diagnostics().pushToTalk).toBe('none');
   });
 
-  it('a short tap keeps listening until the speech ends, or gives up after the wait', async () => {
-    const { helper, voice, pipeline, clock } = await started();
+  it('a short press becomes a tap the voice process ends by itself', async () => {
+    const { helper, voice, pipeline } = await started();
     helper.emit('hotkey.pressed', { hotkey: null });
     helper.emit('hotkey.released', { hotkey: null });
+    await settle();
+    expect(voice.names().slice(-3)).toEqual(['ptt.open', 'ptt.cancel', 'ptt.open']);
+    expect(voice.last('ptt.open')).toEqual({
+      glossary: ['loja'],
+      mode: 'tap',
+      timeoutSeconds: TAP_TIMEOUT_SECONDS,
+    });
     expect(pipeline.diagnostics().pushToTalk).toBe('tap');
     voice.emit({ name: 'speech.ended', at: 1, data: { audioStartAt: 1, audioEndAt: 2 } });
+    expect(pipeline.diagnostics().pushToTalk).toBe('tap');
+    voice.emit({ name: 'ptt.closed', at: 2, data: { id: 'p1', reason: 'speechEnded' } });
     await settle();
-    expect(voice.names().at(-1)).toBe('ptt.close');
-    helper.emit('hotkey.pressed', { hotkey: null });
-    helper.emit('hotkey.released', { hotkey: null });
-    clock.advance(TAP_LISTEN_MS);
-    await settle();
-    expect(voice.names().at(-1)).toBe('ptt.cancel');
+    expect(pipeline.diagnostics().pushToTalk).toBe('none');
+    expect(helper.names().at(-1)).toBe('capture.stop');
+    voice.emit({ name: 'ptt.closed', at: 3, data: { id: 'p1', reason: 'timeout' } });
     expect(pipeline.diagnostics().pushToTalk).toBe('none');
   });
 
-  it('pressing again during a tap cancels it and opens a new one; releasing twice does nothing', async () => {
-    const { helper, voice } = await started();
+  it('pressing again during a tap cancels it and opens a new hold; releasing twice does nothing', async () => {
+    const { helper, voice, clock } = await started();
     helper.emit('hotkey.pressed', { hotkey: null });
     helper.emit('hotkey.released', { hotkey: null });
     helper.emit('hotkey.pressed', { hotkey: null });
     await settle();
     expect(voice.names().slice(-2)).toEqual(['ptt.cancel', 'ptt.open']);
+    expect(voice.last('ptt.open')?.mode).toBe('hold');
+    clock.advance(TAP_MS + 1);
     helper.emit('hotkey.released', { hotkey: null });
     helper.emit('hotkey.released', { hotkey: null });
-    expect(voice.names().filter((name) => name === 'ptt.cancel')).toHaveLength(1);
+    await settle();
+    expect(voice.names().filter((name) => name === 'ptt.close')).toHaveLength(1);
+  });
+
+  it('the runtime talk command drives the same push-to-talk without echoing the key', async () => {
+    const { voice, pipeline, events, clock } = await started();
+    pipeline.talk('press');
+    clock.advance(TAP_MS + 1);
+    pipeline.talk('release');
+    await settle();
+    expect(voice.names().slice(-2)).toEqual(['ptt.open', 'ptt.close']);
+    pipeline.talk('tap');
+    await settle();
+    expect(voice.last('ptt.open')?.mode).toBe('tap');
+    pipeline.talk('tap');
+    await settle();
+    expect(voice.names().at(-1)).toBe('ptt.close');
+    expect(pipeline.diagnostics().pushToTalk).toBe('none');
+    pipeline.send({ kind: 'mute', muted: true });
+    pipeline.talk('tap');
+    pipeline.talk('press');
+    pipeline.talk('release');
+    await settle();
+    expect(voice.names().at(-1)).toBe('ptt.close');
+    expect(events.filter((event) => event.kind === 'push_to_talk')).toEqual([]);
   });
 
   it('a muted pipeline only reports the key; closing the microphone or muting cancels a push-to-talk', async () => {
@@ -575,6 +607,7 @@ describe('the window', () => {
     );
     const state = {
       visible: true,
+      onScreen: true,
       mode: 'widget' as const,
       frame: { x: 0, y: 0, width: 360, height: 140 },
       interactive: false,
