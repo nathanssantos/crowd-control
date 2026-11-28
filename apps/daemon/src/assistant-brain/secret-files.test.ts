@@ -111,6 +111,9 @@ describe('the mask', () => {
     '10.0.0.1',
     'abcabcab',
     'sim',
+    'Zq8!v',
+    'aaaa1111',
+    '1029384756',
   ])('a short or plain value like %s is not masked, so the output stays readable', (value) => {
     expect(isMaskable(value)).toBe(false);
     const mask = createSecretMask();

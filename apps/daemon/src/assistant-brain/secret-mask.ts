@@ -4,14 +4,6 @@ const MINIMUM_ENTROPY_BITS = 3;
 const LONG_WORD = 20;
 const LETTERS_ONLY = /^\p{L}+$/u;
 const DIGITS_AND_SEPARATORS = /^[\d\s.:/-]+$/u;
-const PLAIN_VALUES: ReadonlySet<string> = new Set([
-  'true',
-  'false',
-  'null',
-  'undefined',
-  'localhost',
-]);
-
 export interface SecretMask {
   remember: (values: readonly string[]) => void;
   mask: (text: string) => string;
@@ -37,7 +29,6 @@ export function entropyBits(value: string): number {
 export function isMaskable(value: string): boolean {
   const candidate = value.trim();
   if (candidate.length < MINIMUM_LENGTH) return false;
-  if (PLAIN_VALUES.has(candidate.toLowerCase())) return false;
   if (DIGITS_AND_SEPARATORS.test(candidate)) return false;
   if (LETTERS_ONLY.test(candidate) && candidate.length < LONG_WORD) return false;
   return entropyBits(candidate) >= MINIMUM_ENTROPY_BITS;
