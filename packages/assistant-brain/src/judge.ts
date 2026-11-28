@@ -9,7 +9,7 @@ import {
 } from '@crowd-control/protocol';
 import { z } from 'zod';
 import { refuseEveryPrompt } from './guard.ts';
-import type { StartQuery } from './brain.ts';
+import type { StartQuery } from './start-query.ts';
 
 const ASK_TIMEOUT_MS = 1000 * 30; // 30 s
 const FENCE = '```';

@@ -18,10 +18,9 @@ import {
 } from './guard.ts';
 import { settledMcpServers } from './connectors.ts';
 import { InputQueue } from './input-queue.ts';
+import type { StartQuery } from './start-query.ts';
 import { type AssistantTurn, type Persona, systemPrompt, turnText } from './prompt.ts';
 import { createSentenceCutter, cutSentences } from './sentences.ts';
-
-export type StartQuery = typeof query;
 
 const GATE_HOOK_TIMEOUT_SECONDS = 60 * 2; // 120 s
 const MAX_STDERR_CHARS = 4_000;

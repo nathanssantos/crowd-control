@@ -6,7 +6,7 @@ import type {
 } from '@anthropic-ai/claude-agent-sdk';
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { probeEnvironment } from '@crowd-control/account-probe';
-import type { StartQuery } from './brain.ts';
+import type { StartQuery } from './start-query.ts';
 import { InputQueue } from './input-queue.ts';
 
 const CLAUDE_AI_SCOPE = 'claudeai';
