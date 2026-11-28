@@ -139,7 +139,7 @@ prompting, and fails with `permission.missing` when it is not granted. Only `per
 | `app.open` | `bundleId` or `path`, `activate` bool (default true) | — | `pid`, `bundleId`, `name`, `executable`, `active` |
 | `app.activate` | `bundleId` or `pid` | — | the app, plus `activated` (macOS may refuse to activate) |
 | `app.frontmost` | — | — | `app`: the frontmost app, or null |
-| `window.list` | — | screen recording for titles only | `windows`: [{`windowId`, `pid`, `app`, `bundleId`, `title`, `bounds` {`x`, `y`, `width`, `height`}}], `titlesNeed`, `screenRecording`. On-screen, normal-layer windows, front to back |
+| `window.list` | `layers`: `normal` (default) or `all` | screen recording for titles only | `windows`: [{`windowId`, `layer`, `pid`, `app`, `bundleId`, `title`, `bounds` {`x`, `y`, `width`, `height`}}], `titlesNeed`, `screenRecording`. On-screen windows, front to back: by default only the normal layer (0); with `all`, also floating panels such as the assistant's widget |
 | `window.focus` | `windowId` | accessibility | `windowId`, `raised`, `activated`. Checks the window first (`window.notFound`), then the permission |
 | `notification.show` | `title`, `body` | notifications | `notificationId`. Needs the app bundle (`notification.unavailable` outside it) |
 | `permissions.status` | `automationTargets` (bundle ids, default `["com.apple.systemevents"]`), `includeNotifications` (default true) | — | `microphone`, `accessibility`, `screenRecording`, `automation` {bundle id: status}, `notifications`, `simulated`, `bundleIdentifier`. **Never prompts** |
@@ -153,7 +153,7 @@ prompting, and fails with `permission.missing` when it is not granted. Only `per
 | `window.setInteractive` | `interactive` bool | — | the window state. Widget only: `true` takes every click, `false` lets ordinary clicks pass |
 | `window.perform` | `action`: one of the built-in menu ids | — | `performed`, `reason` (when not performed), `state` |
 | `window.setMenu` | `items`: the menu (below) | — | the window state. Replaces the whole menu |
-| `window.state` | — | — | `visible`, `mode`, `frame` {`x`, `y`, `width`, `height`}, `interactive`, `alwaysOnTop`, `fullScreen`, `url` (without the fragment), `offscreen`, `menu` |
+| `window.state` | — | — | `visible` (asked to show), `onScreen` (AppKit says the window is ordered in), `mode`, `frame` {`x`, `y`, `width`, `height`}, `interactive`, `alwaysOnTop`, `fullScreen`, `url` (without the fragment), `offscreen`, `menu` |
 | `test.menuSelect` | `id` | — | `selected`. Test mode only: the same path as a click on that menu item. Fails with `window.menuItemUnknown` or `window.menuItemDisabled` |
 | `test.windowScript` | `script` | — | `result` (a string or null). Test mode only: runs JavaScript in the page |
 
