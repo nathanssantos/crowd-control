@@ -2,6 +2,7 @@ import {
   type AssistantBrain,
   type AssistantBrainOptions,
   type AssistantMcpServer,
+  type BeforeGate,
   type FactsOf,
   type GatePort,
   type Persona,
@@ -32,7 +33,10 @@ export interface BrainAdapterOptions {
   noticeFor: (utterance: UserUtterance) => Promise<string | null>;
   waitsForYou: () => boolean;
   factsOf?: FactsOf;
-  context?: () => string;
+  beforeGate?: BeforeGate;
+  context?: () => Promise<string>;
+  attach?: (words: string) => Promise<string | null>;
+  compacted?: () => void;
   mask?: (text: string) => string;
 }
 
@@ -127,6 +131,7 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
         mcpServers: await mcpServers(configDirectory),
         gate: options.gate,
         ...(options.factsOf ? { factsOf: options.factsOf } : {}),
+        ...(options.beforeGate ? { beforeGate: options.beforeGate } : {}),
         resume: options.storedSession(),
         handlers: {
           onText: (text) => {
@@ -141,6 +146,10 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
           },
           onClosed: () => {
             running = null;
+          },
+          onCompacted: () => {
+            lastContext = null;
+            options.compacted?.();
           },
         },
       });
@@ -171,7 +180,7 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
     const input = await options.situation();
     const text = previous === null ? situationText(input) : situationDelta(previous, input);
     previous = input;
-    const context = options.context?.() ?? null;
+    const context = options.context ? await options.context() : null;
     const changed = context !== null && context !== lastContext;
     lastContext = context;
     return mask(changed ? `${text}\n\n${context}` : text);
@@ -191,7 +200,10 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
       const brain = await brainFor(persona, model);
       const situation = await situationNow();
       const decided = words.utterance === null ? null : await options.noticeFor(words.utterance);
-      const notice = [words.notice, decided].filter((part) => part !== null).join('\n') || null;
+      const spoken = words.utterance?.text ?? words.notice;
+      const cards = spoken !== null && options.attach ? await options.attach(spoken) : null;
+      const notice =
+        [words.notice, decided, cards].filter((part) => part !== null).join('\n\n') || null;
       turn = { id: turnId, spoken: false, heldBefore: heldIds(options.gate.items()) };
       brain.send({ situation, utterance: words.utterance, notice });
     } catch (error) {

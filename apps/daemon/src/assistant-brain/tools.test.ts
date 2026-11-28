@@ -127,6 +127,8 @@ async function setup(result: CommandResult = { outcome: 'done', message: null })
     }),
     saidAt: () => '2026-11-28T12:00:00.000Z',
     setSecretFiles: (value) => secretFilesSet.push(value),
+    openSession: (input) => Promise.resolve({ text: `aberta em ${input.project}`, isError: false }),
+    readRuleSource: (input) => `regras de ${input.source}`,
   });
   const run = (name: Parameters<typeof executeTool>[1], input: Record<string, unknown>) =>
     executeTool(executors, name, input);
@@ -161,6 +163,16 @@ describe('the memory, card, file and secret tools', () => {
     expect((await run('read_file', { path: 'shop/.env' })).isError).toBe(true);
     expect((await run('list_folder', { path: 'shop' })).text).toContain('README.md');
     expect((await run('search_files', { path: 'shop', name: 'read' })).text).toBe('shop/README.md');
+  });
+
+  it('opens a session and reads a rule source through the service', async () => {
+    const { run } = await setup();
+    expect((await run('open_session', { project: 'shop', request: 'roda os testes' })).text).toBe(
+      'aberta em shop',
+    );
+    expect((await run('read_rule_source', { source: 'owner_rules' })).text).toBe(
+      'regras de owner_rules',
+    );
   });
 
   it('a change of the secret files setting is kept by the service', async () => {

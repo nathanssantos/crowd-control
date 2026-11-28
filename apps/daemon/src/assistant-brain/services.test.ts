@@ -39,6 +39,8 @@ function setup(verdict: JudgeVerdict['verdict'] = 'approve') {
   const manager = bench.newManager();
   const projects = mkdtempSync(join(tmpdir(), 'crowd-control-projects-'));
   const dataDirectory = mkdtempSync(join(tmpdir(), 'crowd-control-data-'));
+  const claudeHome = mkdtempSync(join(tmpdir(), 'crowd-control-claude-'));
+  const cardsWritten: string[] = [];
   const sessions: { options: AssistantBrainOptions; sent: AssistantTurn[] }[] = [];
   const terminals: TerminalPurpose[] = [];
   const gitCalls: string[][] = [];
@@ -50,7 +52,7 @@ function setup(verdict: JudgeVerdict['verdict'] = 'approve') {
     items.map((item) => ({ itemId: item.id, verdict }) as JudgeVerdict),
   );
   const services = createAssistantBrainServices({
-    config: { dataDirectory, port: 4999, browseRoot: projects },
+    config: { dataDirectory, port: 4999, browseRoot: projects, claudeConfigDirectory: claudeHome },
     manager,
     store: bench.store,
     loops: {
@@ -110,6 +112,13 @@ function setup(verdict: JudgeVerdict['verdict'] = 'approve') {
       gitCalls.push([directory, ...args]);
       return Promise.resolve('');
     },
+    writeCard: (sources) => {
+      cardsWritten.push(sources.project);
+      return Promise.resolve(
+        `# ${sources.project} (versão ${String(cardsWritten.length)})\n\n## Como se escreve o que sai\nSem nomes. (CLAUDE.md)`,
+      );
+    },
+    writeOwnerCard: () => Promise.resolve('- Escreva simples. (CLAUDE.md)'),
   });
   const events: BrainEvent[] = [];
   services.brain.listen((event) => events.push(event));
@@ -136,6 +145,13 @@ function setup(verdict: JudgeVerdict['verdict'] = 'approve') {
     server,
     projects,
     clock,
+    claudeHome,
+    cardsWritten,
+    registerShop: () => manager.registerProject(join(projects, 'shop'), 'shop').id,
+    commandsSent: () =>
+      bench.store
+        .readStream(ASSISTANT_STREAM, 0)
+        .filter((event) => event.type === 'assistant.command_requested'),
     run: (...args: Parameters<RunAssistantTool>) => run(...args),
   };
 }
@@ -333,6 +349,7 @@ describe('the assistant brain, wired in the service', () => {
         dataDirectory: mkdtempSync(join(tmpdir(), 'crowd-control-data-')),
         port: 4999,
         browseRoot: '/tmp',
+        claudeConfigDirectory: '/no/claude',
       },
       manager: bench.newManager(),
       store: bench.store,
@@ -438,6 +455,7 @@ describe('memory, cards, files and secrets, wired in the service', () => {
         dataDirectory: mkdtempSync(join(tmpdir(), 'crowd-control-data-')),
         port: 4999,
         browseRoot: projects,
+        claudeConfigDirectory: '/no/claude',
       },
       manager: bench.newManager(),
       store: bench.store,
@@ -455,5 +473,118 @@ describe('memory, cards, files and secrets, wired in the service', () => {
       toolServer: () => ({ type: 'http', url: 'http://x' }),
     });
     expect((await again.routes.tools.run('read_file', { path: 'shop/.env' })).isError).toBe(false);
+  });
+});
+
+describe('each project rules, delivered by the service', () => {
+  async function withShop() {
+    const harness = setup();
+    await harness.services.start();
+    mkdirSync(join(harness.projects, 'shop'), { recursive: true });
+    writeFileSync(join(harness.projects, 'shop', 'CLAUDE.md'), '# shop\n');
+    return { ...harness, projectId: harness.registerShop() };
+  }
+
+  it('an utterance that names a project carries its card once, and again after the card changed', async () => {
+    const { services, sessions, settle, projects } = await withShop();
+    const named = { ...TURN, text: 'como está o shop?' };
+    services.brain.send(named);
+    await settle();
+    expect(sessions[0]!.sent[0]!.notice).toContain('Cartão do projeto shop');
+    services.brain.send({ ...named, turnId: 'turn-2' });
+    await settle();
+    expect(sessions[0]!.sent[1]!.notice ?? '').not.toContain('Cartão do projeto shop');
+    writeFileSync(join(projects, 'shop', 'CLAUDE.md'), '# shop\nNova regra.\n');
+    services.brain.send({ ...named, turnId: 'turn-3' });
+    await settle();
+    expect(sessions[0]!.sent[2]!.notice).toContain('shop (versão 2)');
+  });
+
+  it('after a compaction, the card of a named project goes again', async () => {
+    const { services, sessions, settle } = await withShop();
+    const named = { ...TURN, text: 'como está o shop?' };
+    services.brain.send(named);
+    await settle();
+    sessions[0]!.options.handlers.onCompacted?.();
+    services.brain.send({ ...named, turnId: 'turn-2' });
+    await settle();
+    expect(sessions[0]!.sent[1]!.notice).toContain('Cartão do projeto shop');
+  });
+
+  it('a tool that acts on a project with no card in the conversation answers with the card and does not act', async () => {
+    const { services, sessions, settle, projectId } = await withShop();
+    services.brain.send(TURN);
+    await settle();
+    const held = await sessions[0]!.options.beforeGate?.({
+      toolName: 'mcp__assistant__loop_pause',
+      input: { projectId, scope: 'epic-9' },
+    });
+    expect(held).toContain('Antes de agir no projeto shop, leia o cartão dele. Nada foi feito.');
+    const fromATerminal = await services.routes.tools.run('loop_resume', {
+      projectId,
+      scope: 'epic-9',
+    });
+    expect(fromATerminal.text).not.toContain('Antes de agir');
+    expect(services.gate.items()).toEqual([]);
+  });
+
+  it('a new session in a project first carries its card, and the session is not opened', async () => {
+    const { services, commandsSent } = await withShop();
+    const answer = await services.routes.tools.run('open_session', {
+      project: 'shop',
+      request: 'roda os testes',
+    });
+    expect(answer.text).toContain('Antes de agir no projeto shop');
+    expect(commandsSent()).toEqual([]);
+  });
+
+  it('a text for another person first carries the whole writing rules of the owner', async () => {
+    const { services, claudeHome } = await withShop();
+    writeFileSync(
+      join(claudeHome, 'CLAUDE.md'),
+      '# Regras\n\n1. Tudo que sai para outra pessoa se escreve simples. Frase curta.\n2. Rode os testes.\n',
+    );
+    const answer = await services.routes.tools.run('slack_send', {
+      recipients: ['#deploys'],
+      text: 'oi',
+    });
+    expect(answer.text).toContain('siga estas regras de escrita, inteiras');
+    expect(answer.text).toContain(
+      '1. Tudo que sai para outra pessoa se escreve simples. Frase curta.',
+    );
+    expect(answer.text).not.toContain('Rode os testes');
+    expect(services.gate.items()).toEqual([]);
+  });
+
+  it('the owner card is always in the session', async () => {
+    const { services, sessions, settle, claudeHome } = await withShop();
+    writeFileSync(join(claudeHome, 'CLAUDE.md'), '# Regras\n- Escreva simples.\n');
+    services.brain.send(TURN);
+    await settle();
+    expect(sessions[0]!.sent[0]!.situation).toContain('Regras gerais da pessoa (valem sempre):');
+  });
+
+  it('the rule sources are read by name, outside the projects folder', async () => {
+    const { services, claudeHome } = await withShop();
+    writeFileSync(join(claudeHome, 'CLAUDE.md'), '# Regras\n');
+    expect(
+      (await services.routes.tools.run('read_rule_source', { source: 'owner_rules' })).text,
+    ).toBe('# Regras\n');
+    expect(
+      (
+        await services.routes.tools.run('read_rule_source', {
+          source: 'project_memory',
+          project: 'shop',
+        })
+      ).text,
+    ).toBe('O projeto não tem memória do Claude.');
+    expect(
+      (
+        await services.routes.tools.run('read_rule_source', {
+          source: 'project_memory',
+          project: 'nope',
+        })
+      ).isError,
+    ).toBe(true);
   });
 });

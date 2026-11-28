@@ -37,6 +37,8 @@ export interface ToolExecutorDependencies {
   files: ProjectFiles;
   saidAt: (utteranceId: string) => string;
   setSecretFiles: (secretFiles: Record<string, SecretFileMode>) => void;
+  openSession: (input: AssistantToolInput<'open_session'>) => Promise<ToolAnswer>;
+  readRuleSource: (input: AssistantToolInput<'read_rule_source'>) => string;
 }
 
 type Executor<N extends AssistantToolName> = (input: AssistantToolInput<N>) => Promise<ToolAnswer>;
@@ -170,6 +172,8 @@ export function createToolExecutors(dependencies: ToolExecutorDependencies): Too
     memory_remove: async ({ note }) => said(`Memória ${await memory.remove(note)} apagada.`),
     memory_undo: async () => said(`Desfeito: ${await memory.undo()}.`),
     read_project_card: async ({ project }) => said(await dependencies.cards.read(project)),
+    read_rule_source: (input) => Promise.resolve(said(dependencies.readRuleSource(input))),
+    open_session: (input) => dependencies.openSession(input),
     read_env_names: ({ project }) => Promise.resolve(said(files.envNames(project))),
     read_file: (input) => Promise.resolve(said(files.readFile(input))),
     list_folder: ({ path }) => Promise.resolve(said(files.listFolder(path))),

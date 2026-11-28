@@ -9,6 +9,7 @@ export interface AuthorizationFlow {
   takeUtterance: (utterance: MicrophoneUtterance) => boolean;
   utteranceFor: (text: string) => UserUtterance | null;
   utteranceById: (id: string) => UserUtterance | null;
+  lastHeard: () => string | null;
   noticeFor: (utterance: UserUtterance) => Promise<string | null>;
   statusChanged: (state: AssistantState) => void;
   shown: (itemId: string) => void;
@@ -62,6 +63,7 @@ export function createAuthorizationFlow(options: AuthorizationFlowOptions): Auth
     },
     utteranceFor: (text) => heard.findLast((utterance) => utterance.text === text) ?? null,
     utteranceById: (id) => heard.find((utterance) => utterance.id === id) ?? null,
+    lastHeard: () => heard.at(-1)?.text ?? null,
     noticeFor: async (utterance) => {
       const pending = answers.get(utterance.id);
       if (pending === undefined) return null;
