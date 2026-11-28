@@ -1,0 +1,95 @@
+import type { AssistantGate } from '@crowd-control/assistant-gate';
+import {
+  ASSISTANT_COMMANDS_ROUTE,
+  ASSISTANT_ITEMS_ROUTE,
+  commandClaimBodySchema,
+  commandResultBodySchema,
+  type ErrorResponse,
+  itemAnswerBodySchema,
+  OPEN_IN_CLAUDE_CODE_ROUTE,
+  TAKE_BACK_ROUTE,
+} from '@crowd-control/protocol';
+import type { FastifyInstance, FastifyReply } from 'fastify';
+import { NotFound } from '../errors.ts';
+import type { AuthorizationFlow } from './authorization.ts';
+import type { EventCommandChannel } from './command-channel.ts';
+import type { HandOverService } from './hand-over.ts';
+import { registerToolHttp, type ToolHttpOptions } from './tool-http.ts';
+
+export interface AssistantBrainRoutes {
+  gate: Pick<AssistantGate, 'items'>;
+  flow: Pick<AuthorizationFlow, 'shown' | 'click'>;
+  handOver: Pick<HandOverService, 'open' | 'takeBack' | 'current'>;
+  commands: Pick<EventCommandChannel, 'claim' | 'finish'>;
+  tools: ToolHttpOptions;
+}
+
+interface OfItem {
+  Params: { itemId: string };
+}
+
+interface OfCommand {
+  Params: { commandId: string };
+}
+
+function conflict(reply: FastifyReply, message: string): FastifyReply {
+  const body: ErrorResponse = { error: 'conflict', message };
+  return reply.code(409).send(body);
+}
+
+export function registerAssistantBrainRoutes(
+  server: FastifyInstance,
+  routes: AssistantBrainRoutes,
+): void {
+  const knownItem = (itemId: string) => {
+    if (!routes.gate.items().some((item) => item.id === itemId)) {
+      throw new NotFound(`item ${itemId}`);
+    }
+  };
+
+  server.get(ASSISTANT_ITEMS_ROUTE, () => ({ items: routes.gate.items() }));
+
+  server.post<OfItem>(`${ASSISTANT_ITEMS_ROUTE}/:itemId/shown`, async (request, reply) => {
+    knownItem(request.params.itemId);
+    routes.flow.shown(request.params.itemId);
+    return reply.code(204).send();
+  });
+
+  server.post<OfItem>(`${ASSISTANT_ITEMS_ROUTE}/:itemId/answer`, async (request) => {
+    knownItem(request.params.itemId);
+    const { decision } = itemAnswerBodySchema.parse(request.body);
+    const outcome = await routes.flow.click(request.params.itemId, decision);
+    return {
+      refusal: outcome.refusal,
+      approved: outcome.approved.map((item) => item.id),
+      denied: outcome.denied,
+    };
+  });
+
+  server.get(OPEN_IN_CLAUDE_CODE_ROUTE, () => ({ handOver: routes.handOver.current() }));
+
+  server.post(OPEN_IN_CLAUDE_CODE_ROUTE, () => routes.handOver.open());
+
+  server.post(TAKE_BACK_ROUTE, () => ({ takenBack: routes.handOver.takeBack('asked') }));
+
+  server.post<OfCommand>(`${ASSISTANT_COMMANDS_ROUTE}/:commandId/claim`, async (request, reply) => {
+    const { windowId } = commandClaimBodySchema.parse(request.body);
+    if (!routes.commands.claim(request.params.commandId, windowId)) {
+      return conflict(reply, 'Another window claimed this command, or it already ended.');
+    }
+    return reply.code(204).send();
+  });
+
+  server.post<OfCommand>(
+    `${ASSISTANT_COMMANDS_ROUTE}/:commandId/result`,
+    async (request, reply) => {
+      const result = commandResultBodySchema.parse(request.body);
+      if (!routes.commands.finish(request.params.commandId, result)) {
+        return conflict(reply, 'This window does not hold this command.');
+      }
+      return reply.code(204).send();
+    },
+  );
+
+  registerToolHttp(server, routes.tools);
+}

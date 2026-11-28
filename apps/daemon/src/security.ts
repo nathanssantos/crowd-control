@@ -36,7 +36,7 @@ export function holdsSecret(secret: string): (candidate: string | undefined) => 
   };
 }
 
-function loadOrCreateSecret(dataDirectory: string, name: string): string {
+export function loadOrCreateSecret(dataDirectory: string, name: string): string {
   mkdirSync(dataDirectory, { recursive: true, mode: OWNER_ONLY_DIRECTORY });
   chmodSync(dataDirectory, OWNER_ONLY_DIRECTORY);
   const file = join(dataDirectory, name);

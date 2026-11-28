@@ -1,5 +1,7 @@
 import {
   type AssistantRuntime,
+  type Brain,
+  type MicrophoneUtterance,
   createAssistantRuntime,
   createScriptedBrain,
   createScriptedVoice,
@@ -49,6 +51,8 @@ export interface AssistantHostOptions {
   clock?: RuntimeClock;
   levels?: LevelsBroadcast;
   defaultPersona?: string;
+  brain?: Brain | null;
+  takeUtterance?: (utterance: MicrophoneUtterance) => boolean;
 }
 
 function timerClock(now: () => Date): RuntimeClock {
@@ -82,7 +86,8 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
   });
   const runtime: AssistantRuntime = createAssistantRuntime({
     voice,
-    brain: scripted ? createScriptedBrain({ clock }) : null,
+    brain: scripted ? createScriptedBrain({ clock }) : (options.brain ?? null),
+    ...(options.takeUtterance ? { takeUtterance: options.takeUtterance } : {}),
     settings,
     persona: () => persona.current(),
     clock,
