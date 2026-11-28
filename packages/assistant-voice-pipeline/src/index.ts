@@ -1,5 +1,6 @@
 export {
-  CONVERSATION_IDLE_MS,
+  NOISE_FLOOR_DBFS,
+  SILENT_MICROPHONE_MS,
   createPipelineCore,
   DUCK_LEVEL,
   type HelperPort,

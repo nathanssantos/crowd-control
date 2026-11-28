@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   CAPTURE_RETRY_DELAYS_MS,
-  CONVERSATION_IDLE_MS,
   FIRST_AUDIO_MS,
+  SILENT_MICROPHONE_MS,
   OUTPUT_START_MS,
   VOICE_CAPTURE_WAIT_MS,
   createPipelineCore,
@@ -72,7 +72,7 @@ describe('starting the pipeline', () => {
       glossary: ['loja'],
       voice: 'pm_santa',
       playbackSampleRate: 24_000,
-      echoCancelled: false,
+      echoCancelled: true,
     });
     expect(voice.last('wake.set')).toEqual({ enabled: false });
   });
@@ -89,7 +89,7 @@ describe('the microphone', () => {
     const { helper, pipeline } = await started();
     pipeline.send({ kind: 'open_microphone', glossary: [] });
     await settle();
-    expect(helper.last('capture.start')).toEqual({ voiceProcessing: false });
+    expect(helper.last('capture.start')).toEqual({ voiceProcessing: true });
     expect(pipeline.diagnostics().capturing).toBe(true);
     pipeline.send({ kind: 'close_microphone' });
     await settle();
@@ -224,13 +224,11 @@ describe('the wake phrase', () => {
 });
 
 describe('speaking', () => {
-  it('speak goes to the voice process, turns echo cancellation on, and the helper says when it was heard', async () => {
+  it('speak goes to the voice process, and the helper says when it was heard', async () => {
     const { helper, voice, pipeline, events, clock } = await started();
     pipeline.send({ kind: 'speak', speechId: 'a1', text: 'O build passou.', voice: 'pm_alex' });
     await settle();
     expect(voice.last('speak')).toEqual({ id: 'a1', text: 'O build passou.', voice: 'pm_alex' });
-    expect(helper.last('capture.setVoiceProcessing')).toEqual({ voiceProcessing: true });
-    expect(voice.last('configure')?.echoCancelled).toBe(true);
     expect(pipeline.diagnostics().pendingSpeeches).toEqual(['a1']);
     helper.emit('play.started', {
       speech: 'a1',
@@ -256,31 +254,6 @@ describe('speaking', () => {
       { speech: 'a1', audibleUntilUptimeNs: 40 },
     ]);
     expect(events).toEqual([{ kind: 'spoken', speechId: 'a1', completed: true }]);
-    clock.advance(CONVERSATION_IDLE_MS);
-    await settle();
-    expect(helper.last('capture.setVoiceProcessing')).toEqual({ voiceProcessing: false });
-    expect(voice.last('configure')?.echoCancelled).toBe(false);
-  });
-
-  it('echo cancellation stays on while the person still speaks after the answer', async () => {
-    const { helper, voice, pipeline, clock } = await started();
-    pipeline.send({ kind: 'speak', speechId: 'a1', text: 'Oi.', voice: 'pm_alex' });
-    helper.emit('play.finished', {
-      speech: 'a1',
-      playedMs: 900,
-      outputEndUptimeNs: 30,
-      audibleUntilUptimeNs: 40,
-      outputLatencyNs: 0,
-      clock: 'offlineRender',
-    });
-    voice.emit({ name: 'speech.started', at: 1, data: { audioAt: 1, overAssistant: false } });
-    clock.advance(CONVERSATION_IDLE_MS);
-    await settle();
-    expect(pipeline.diagnostics().voiceProcessing).toBe(true);
-    voice.emit({ name: 'speech.ended', at: 2, data: { audioStartAt: 1, audioEndAt: 2 } });
-    clock.advance(CONVERSATION_IDLE_MS);
-    await settle();
-    expect(pipeline.diagnostics().voiceProcessing).toBe(false);
   });
 
   it('a stop or a timing without a speech relays nothing', async () => {
@@ -653,16 +626,17 @@ describe('the window', () => {
 });
 
 describe('never silently deaf', () => {
-  const clockEvent = { frame: 0, uptimeNs: 1, sampleRate: 16_000 as const, inputLatencyNs: 0 };
+  const sound = { input: 0.002, output: 0, inputDbfs: -54, outputDbfs: -120 };
+  const silence = { input: 0, output: 0, inputDbfs: -120, outputDbfs: -120 };
 
-  it('the microphone is live only once audio arrives, and goes off when nobody wants it', async () => {
+  it('the microphone is live only once sound arrives, and goes off when nobody wants it', async () => {
     const { helper, pipeline } = await started();
     const states: string[] = [];
     pipeline.listenHealth((event) => states.push(`${event.kind}:${event.state}`));
     pipeline.send({ kind: 'open_microphone', glossary: [] });
     await settle();
     expect(pipeline.health().microphone).toBe('starting');
-    helper.emit('capture.clock', clockEvent);
+    helper.emit('levels', sound);
     expect(pipeline.health().microphone).toBe('live');
     pipeline.send({ kind: 'close_microphone' });
     await settle();
@@ -693,8 +667,50 @@ describe('never silently deaf', () => {
     clock.advance(1);
     await settle();
     expect(starts()).toBe(3);
-    helper.emit('capture.clock', clockEvent);
+    helper.emit('levels', sound);
     expect(pipeline.health().microphone).toBe('live');
+  });
+
+  it('a capture that delivers only digital silence is never live: it is stopped, reported and retried', async () => {
+    const { helper, pipeline, clock } = await started();
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
+    await settle();
+    helper.emit('levels', silence);
+    helper.emit('levels', { ...silence, input: 0.00001, inputDbfs: -100 });
+    expect(pipeline.health().microphone).toBe('starting');
+    clock.advance(FIRST_AUDIO_MS);
+    await settle();
+    expect(pipeline.health()).toMatchObject({ microphone: 'failed', microphoneReason: 'the microphone delivers only silence' });
+    expect(helper.names().at(-1)).toBe('capture.stop');
+  });
+
+  it('a live microphone that goes silent for five seconds is restarted', async () => {
+    const { helper, pipeline, clock } = await started();
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
+    await settle();
+    helper.emit('levels', sound);
+    helper.emit('levels', silence);
+    clock.advance(SILENT_MICROPHONE_MS - 1);
+    helper.emit('levels', silence);
+    expect(pipeline.health().microphone).toBe('live');
+    helper.emit('levels', sound);
+    clock.advance(SILENT_MICROPHONE_MS);
+    helper.emit('levels', silence);
+    expect(pipeline.health().microphone).toBe('live');
+    clock.advance(SILENT_MICROPHONE_MS);
+    helper.emit('levels', silence);
+    await settle();
+    expect(pipeline.health()).toMatchObject({ microphone: 'failed', microphoneReason: 'the microphone went silent' });
+    expect(helper.names().at(-1)).toBe('capture.stop');
+    clock.advance(CAPTURE_RETRY_DELAYS_MS[0] ?? 0);
+    await settle();
+    expect(helper.names().at(-1)).toBe('capture.start');
+  });
+
+  it('levels while not capturing change nothing', async () => {
+    const { helper, pipeline } = await started();
+    helper.emit('levels', sound);
+    expect(pipeline.health().microphone).toBe('off');
   });
 
   it('a capture that starts but sends no audio is stopped, reported and retried', async () => {
@@ -729,7 +745,7 @@ describe('never silently deaf', () => {
     const { helper, pipeline } = await started();
     pipeline.send({ kind: 'open_microphone', glossary: [] });
     await settle();
-    helper.emit('capture.clock', clockEvent);
+    helper.emit('levels', sound);
     helper.emit('capture.stopped', { reason: 'sourceEnded', heldByThisProcess: false });
     expect(pipeline.health()).toMatchObject({
       microphone: 'off',
