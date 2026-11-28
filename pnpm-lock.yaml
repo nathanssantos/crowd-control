@@ -252,6 +252,9 @@ importers:
       '@crowd-control/assistant-gate':
         specifier: workspace:*
         version: link:../assistant-gate
+      '@crowd-control/core':
+        specifier: workspace:*
+        version: link:../core
       '@crowd-control/protocol':
         specifier: workspace:*
         version: link:../protocol
