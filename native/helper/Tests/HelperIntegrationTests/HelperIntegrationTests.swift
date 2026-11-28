@@ -1,0 +1,363 @@
+import Foundation
+import HelperClient
+import HelperProtocol
+import Testing
+
+private let packageRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+private let helperBinary = HelperProcess.locateBinary(packageRoot: packageRoot)
+
+private let commandsCoveredHere: Set<String> = [
+    CommandName.hello, CommandName.quit,
+    CommandName.captureStart, CommandName.captureStop, CommandName.captureStatus, CommandName.captureSetVoiceProcessing,
+    CommandName.playStop, CommandName.playDuck, CommandName.playUnduck, CommandName.playStatus,
+    CommandName.micUsers, CommandName.hotkeySet, CommandName.hotkeyClear, CommandName.testInjectHotkey,
+    CommandName.appOpen, CommandName.appActivate, CommandName.appFrontmost,
+    CommandName.windowList, CommandName.windowFocus, CommandName.notificationShow,
+    CommandName.permissionsStatus, CommandName.permissionsRequest,
+]
+
+private struct Session {
+    let process: HelperProcess
+    let client: HelperClient
+
+    var directory: URL { process.dataDirectory }
+}
+
+private func withHelper(
+    _ label: String,
+    testMode: Bool = true,
+    files: (URL) throws -> [String] = { _ in [] },
+    _ body: (Session) throws -> Void
+) throws {
+    let directory = HelperProcess.temporaryDataDirectory(label: label)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let arguments = (testMode ? ["--test-mode"] : []) + (try files(directory))
+    let process = HelperProcess(binary: helperBinary, dataDirectory: directory, extraArguments: arguments)
+    try process.start()
+    defer {
+        process.stop()
+        process.removeDataDirectory()
+    }
+    let client = try process.connect()
+    defer { client.close() }
+    try body(Session(process: process, client: client))
+}
+
+private func writeWAV(_ samples: [Float], sampleRate: Int, channels: Int, into directory: URL, name: String = "input.wav") throws -> String {
+    let url = directory.appendingPathComponent(name)
+    try WAVAudio(sampleRate: sampleRate, channels: channels, interleavedSamples: samples).encodedInt16().write(to: url)
+    return url.path
+}
+
+private func code(_ reply: ControlReply) -> String? { reply.failure?.code }
+
+private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double {
+    client.discardEvents()
+    usleep(useconds_t(seconds * 1_000_000))
+    let values = client.events(named: EventName.levels).compactMap { $0.data["output"]?.doubleValue }
+    return values.isEmpty ? 0 : values.reduce(0, +) / Double(values.count)
+}
+
+@Suite(.serialized) struct HelperOverTheSockets {
+    @Test func everyCatalogCommandIsExercisedBySomeTestHere() {
+        #expect(Set(CommandCatalog.all.map(\.name)) == commandsCoveredHere)
+    }
+
+    @Test func helloNamesTheAppAndListsEveryCommandWithItsPermission() throws {
+        try withHelper("hello") { session throws in
+            let hello = try session.client.send(CommandName.hello).unwrap()
+            #expect(hello["name"] == "Crowd Control")
+            #expect(hello["protocolVersion"]?.intValue == ProtocolVersion.current)
+            #expect(hello["mode"] == "test")
+            #expect(hello["pid"]?.intValue == Int(session.process.process.processIdentifier))
+            let names = hello["commands"]?.arrayValue?.compactMap { $0["name"]?.stringValue } ?? []
+            #expect(names == CommandCatalog.all.map(\.name))
+            for socket in ["control", "capture", "playback"] {
+                let path = try #require(hello["sockets"]?[socket]?.stringValue)
+                let mode = try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? Int
+                #expect(mode == 0o600)
+            }
+        }
+    }
+
+    @Test func badLinesAndUnknownCommandsStillGetAnAnswer() throws {
+        try withHelper("badlines") { session throws in
+            try session.client.sendRawLine("not json")
+            let invalid = try session.client.waitForReply(id: .null, timeout: 3)
+            #expect(code(invalid) == ErrorCode.invalidJSON)
+            #expect(code(try session.client.send("does.not.exist")) == ErrorCode.unknownCommand)
+            #expect(code(try session.client.send(CommandName.windowFocus)) == ErrorCode.missingParam)
+            #expect(code(try session.client.send(CommandName.playDuck, ["level": "half"])) == ErrorCode.invalidParam)
+        }
+    }
+
+    @Test func aWAVFedAsTheMicrophoneArrivesAsSixteenKilohertzMonoWithLevels() throws {
+        let tone = Signal.tone(frequency: 440, amplitude: 0.5, seconds: 1, sampleRate: 48_000, channels: 2)
+        try withHelper("capture", files: { ["--capture-file", try writeWAV(tone, sampleRate: 48_000, channels: 2, into: $0)] }) { session throws in
+            let reader = try CaptureReader(path: session.process.capturePath)
+            defer { reader.close() }
+            usleep(50_000)
+            let started = try session.client.send(CommandName.captureStart).unwrap()
+            #expect(started["source"] == "file")
+            #expect(started["format"]?["sampleRate"]?.intValue == 16_000)
+            _ = try session.client.waitForEvent(EventName.captureStarted, timeout: 2)
+            usleep(300_000)
+            let status = try session.client.send(CommandName.captureStatus).unwrap()
+            #expect(status["capturing"] == true)
+            #expect(status["captureClients"]?.intValue == 1)
+            #expect(status["heldByThisProcess"] == false)
+            reader.read(for: 3) { $0.count >= 31_000 }
+            let stopped = try session.client.waitForEvent(EventName.captureStopped, timeout: 3)
+            #expect(stopped.data["reason"] == "sourceEnded")
+            reader.read(for: 0.2)
+            #expect(abs(reader.data.count - 32_000) < 1_600)
+            let level = PCM.rootMeanSquare(PCM.floats(fromInt16LittleEndian: reader.data))
+            #expect(abs(level - 0.5 / 2.0.squareRoot()) < 0.05)
+            let inputLevels = session.client.events(named: EventName.levels).compactMap { $0.data["input"]?.doubleValue }
+            #expect(inputLevels.count >= 20 && inputLevels.count <= 45)
+            #expect(inputLevels.contains { $0 > 0.2 })
+            #expect(try session.client.send(CommandName.captureStatus).unwrap()["capturing"] == false)
+        }
+    }
+
+    @Test func captureStopReleasesTheSourceAndASecondStartIsRefused() throws {
+        let long = Signal.tone(frequency: 300, amplitude: 0.3, seconds: 5, sampleRate: 16_000)
+        try withHelper("capstop", files: { ["--capture-file", try writeWAV(long, sampleRate: 16_000, channels: 1, into: $0)] }) { session throws in
+            try session.client.send(CommandName.captureStart).unwrap()
+            #expect(code(try session.client.send(CommandName.captureStart)) == ErrorCode.captureAlreadyRunning)
+            let stop = try session.client.send(CommandName.captureStop).unwrap()
+            #expect(stop["wasCapturing"] == true)
+            #expect(stop["released"] == true)
+            #expect(stop["heldByThisProcess"] == false)
+            #expect(try session.client.waitForEvent(EventName.captureStopped, timeout: 2).data["reason"] == "command")
+            #expect(try session.client.send(CommandName.captureStatus).unwrap()["capturing"] == false)
+            #expect(try session.client.send(CommandName.captureStop).unwrap()["wasCapturing"] == false)
+        }
+    }
+
+    @Test func testModeWithoutACaptureFileSaysThereIsNoSource() throws {
+        try withHelper("nosource") { session throws in
+            #expect(code(try session.client.send(CommandName.captureStart)) == ErrorCode.captureNoSource)
+        }
+    }
+
+    @Test func voiceProcessingIsASwitchThatTheNextCaptureCarries() throws {
+        try withHelper("voiceproc") { session throws in
+            let reply = try session.client.send(CommandName.captureSetVoiceProcessing, ["voiceProcessing": true, "otherAudioDuckingLevel": "mid"]).unwrap()
+            #expect(reply["voiceProcessing"]?["enabled"] == true)
+            #expect(reply["voiceProcessing"]?["otherAudioDucking"]?["level"] == "mid")
+            #expect(reply["appliedToRunningCapture"] == false)
+            #expect(code(try session.client.send(CommandName.captureSetVoiceProcessing, ["otherAudioDuckingLevel": "loud"])) == ErrorCode.invalidParam)
+            let status = try session.client.send(CommandName.captureStatus).unwrap()
+            #expect(status["voiceProcessing"]?["enabled"] == true)
+        }
+    }
+
+    @Test func aPlaybackStreamIsRenderedAndReportsStartAndFinish() throws {
+        try withHelper("playback", files: { ["--playback-sink", $0.appendingPathComponent("out.wav").path] }) { session throws in
+            let tone = Signal.tone(frequency: 440, amplitude: 0.5, seconds: 0.5, sampleRate: 16_000)
+            let writer = try PlaybackWriter.stream(tone, to: session.process.playbackPath)
+            defer { writer.close() }
+            _ = try session.client.waitForEvent(EventName.playStarted, timeout: 3)
+            #expect(try session.client.send(CommandName.playStatus).unwrap()["playing"] == true)
+            _ = try session.client.waitForEvent(EventName.playFinished, timeout: 3)
+            let outputLevels = session.client.events(named: EventName.levels).compactMap { $0.data["output"]?.doubleValue }
+            #expect(outputLevels.contains { $0 > 0.2 })
+            let rendered = try WAVAudio.parse(Data(contentsOf: session.directory.appendingPathComponent("out.wav")))
+            let loudFrames = rendered.interleavedSamples.filter { abs($0) > 0.3 }.count
+            #expect(loudFrames > Int(0.2 * 48_000))
+            #expect(try session.client.send(CommandName.playStatus).unwrap()["playing"] == false)
+        }
+    }
+
+    @Test func playStopSilencesWithinTheTargetAndClosesTheStream() throws {
+        try withHelper("playstop") { session throws in
+            let idle = try session.client.send(CommandName.playStop).unwrap()
+            #expect(idle["wasPlaying"] == false)
+            let tone = Signal.tone(frequency: 440, amplitude: 0.5, seconds: 3, sampleRate: 16_000)
+            let writer = try PlaybackWriter.stream(tone, to: session.process.playbackPath, closeWhenDone: false)
+            defer { writer.close() }
+            _ = try session.client.waitForEvent(EventName.playStarted, timeout: 3)
+            usleep(300_000)
+            let stop = try session.client.send(CommandName.playStop).unwrap()
+            #expect(stop["wasPlaying"] == true)
+            #expect(stop["droppedStream"] == true)
+            #expect(stop["method"] == "observedRenderedSilence")
+            let silenced = try #require(stop["silencedAfterMs"]?.doubleValue)
+            #expect(silenced < 300)
+            _ = try session.client.waitForEvent(EventName.playStopped, timeout: 1)
+            #expect(writer.read(timeout: 1) == nil)
+            #expect(try session.client.send(CommandName.playStatus).unwrap()["playing"] == false)
+            #expect(session.client.events(named: EventName.playFinished).isEmpty)
+        }
+    }
+
+    @Test func duckLowersTheOutputAtOnceAndUnduckRestoresIt() throws {
+        try withHelper("duck") { session throws in
+            let tone = Signal.tone(frequency: 440, amplitude: 0.5, seconds: 4, sampleRate: 16_000)
+            let writer = try PlaybackWriter.stream(tone, to: session.process.playbackPath, closeWhenDone: false)
+            defer { writer.close() }
+            _ = try session.client.waitForEvent(EventName.playStarted, timeout: 3)
+            usleep(200_000)
+            let full = meanOutputLevel(session.client, seconds: 0.4)
+            let ducked = try session.client.send(CommandName.playDuck, ["level": 0.25]).unwrap()
+            #expect(ducked["volume"]?.doubleValue == 0.25)
+            #expect(ducked["ducked"] == true)
+            usleep(60_000)
+            let low = meanOutputLevel(session.client, seconds: 0.4)
+            #expect(try session.client.send(CommandName.playUnduck).unwrap()["ducked"] == false)
+            usleep(60_000)
+            let restored = meanOutputLevel(session.client, seconds: 0.4)
+            #expect(full > 0.3)
+            #expect(abs(low / full - 0.25) < 0.05)
+            #expect(abs(restored / full - 1) < 0.1)
+            #expect(code(try session.client.send(CommandName.playDuck, ["level": 2])) == ErrorCode.invalidParam)
+            try session.client.send(CommandName.playStop).unwrap()
+        }
+    }
+
+    @Test func aSecondPlaybackConnectionIsClosedWhileTheFirstIsOpen() throws {
+        try withHelper("busy") { session throws in
+            let tone = Signal.tone(frequency: 440, amplitude: 0.5, seconds: 2, sampleRate: 16_000)
+            let first = try PlaybackWriter.stream(tone, to: session.process.playbackPath, closeWhenDone: false)
+            defer { first.close() }
+            _ = try session.client.waitForEvent(EventName.playStarted, timeout: 3)
+            let second = try UnixStreamSocket(path: session.process.playbackPath)
+            defer { second.close() }
+            #expect(second.read(timeout: 1) == nil)
+            #expect(try session.client.send(CommandName.playStatus).unwrap()["streamOpen"] == true)
+        }
+    }
+
+    @Test func micUsersListsOnlyOtherProcesses() throws {
+        try withHelper("micusers") { session throws in
+            let reply = try session.client.send(CommandName.micUsers).unwrap()
+            let processes = try #require(reply["processes"]?.arrayValue)
+            let ownPid = Int(session.process.process.processIdentifier)
+            #expect(reply["excludesPid"]?.intValue == ownPid)
+            #expect(processes.allSatisfy { $0["pid"]?.intValue != ownPid && $0["pid"]?.intValue != nil })
+        }
+    }
+
+    @Test func theHotkeyRegistersAndItsPressAndReleaseBecomeEvents() throws {
+        try withHelper("hotkey") { session throws in
+            #expect(code(try session.client.send(CommandName.testInjectHotkey, ["phase": "pressed"])) == ErrorCode.hotkeyNotSet)
+            #expect(code(try session.client.send(CommandName.hotkeySet, ["key": "hyper"])) == ErrorCode.hotkeyUnknownKey)
+            #expect(code(try session.client.send(CommandName.hotkeySet, ["key": "a"])) == ErrorCode.hotkeyNeedsModifier)
+            #expect(code(try session.client.send(CommandName.hotkeySet, ["key": "f19", "modifiers": ["fn"]])) == ErrorCode.hotkeyUnknownModifier)
+            let set = try session.client.send(CommandName.hotkeySet, ["key": "F19", "modifiers": ["control", "option", "command", "shift"]]).unwrap()
+            #expect(set["registered"] == true)
+            #expect(set["hotkey"]?["key"] == "f19")
+            try session.client.send(CommandName.testInjectHotkey, ["phase": "pressed"]).unwrap()
+            let pressed = try session.client.waitForEvent(EventName.hotkeyPressed, timeout: 2)
+            #expect(pressed.data["hotkey"]?["key"] == "f19")
+            try session.client.send(CommandName.testInjectHotkey, ["phase": "released"]).unwrap()
+            _ = try session.client.waitForEvent(EventName.hotkeyReleased, timeout: 2)
+            #expect(code(try session.client.send(CommandName.testInjectHotkey, ["phase": "held"])) == ErrorCode.invalidParam)
+            #expect(try session.client.send(CommandName.hotkeyClear).unwrap()["cleared"] == true)
+            #expect(code(try session.client.send(CommandName.testInjectHotkey, ["phase": "pressed"])) == ErrorCode.hotkeyNotSet)
+        }
+    }
+
+    @Test func appCommandsAnswerWithoutTakingFocusFromThePerson() throws {
+        try withHelper("apps") { session throws in
+            let front = try session.client.send(CommandName.appFrontmost).unwrap()["app"]
+            if let pid = front?["pid"]?.intValue {
+                let activated = try session.client.send(CommandName.appActivate, ["pid": .number(pid)]).unwrap()
+                #expect(activated["pid"]?.intValue == pid)
+            }
+            #expect(code(try session.client.send(CommandName.appActivate, ["pid": 999_999])) == ErrorCode.appNotRunning)
+            #expect(code(try session.client.send(CommandName.appActivate)) == ErrorCode.missingParam)
+            #expect(code(try session.client.send(CommandName.appOpen, ["bundleId": "local.crowd-control.absent-app"])) == ErrorCode.appNotFound)
+            #expect(code(try session.client.send(CommandName.appOpen, ["path": "/Applications/Absent Crowd Control Fixture.app"])) == ErrorCode.appNotFound)
+            #expect(code(try session.client.send(CommandName.appOpen)) == ErrorCode.missingParam)
+        }
+    }
+
+    @Test func windowListGivesIdsAndFocusRefusesAWindowThatDoesNotExist() throws {
+        try withHelper("windows") { session throws in
+            let list = try session.client.send(CommandName.windowList).unwrap()
+            let windows = try #require(list["windows"]?.arrayValue)
+            #expect(windows.allSatisfy { $0["windowId"]?.intValue != nil && $0["pid"]?.intValue != nil })
+            #expect(list["titlesNeed"] == "screenRecording")
+            #expect(code(try session.client.send(CommandName.windowFocus, ["windowId": 0])) == ErrorCode.windowNotFound)
+        }
+    }
+
+    @Test func withPermissionsDeniedTheCommandsThatNeedThemSaySo() throws {
+        try withHelper("denied", files: { _ in ["--deny-all-permissions"] }) { session throws in
+            let status = try session.client.send(CommandName.permissionsStatus).unwrap()
+            #expect(status["simulated"] == true)
+            for key in ["microphone", "accessibility", "screenRecording", "notifications"] { #expect(status[key] == "denied") }
+            #expect(status["automation"]?["com.apple.systemevents"] == "denied")
+            let windows = try session.client.send(CommandName.windowList).unwrap()["windows"]?.arrayValue ?? []
+            if let first = windows.first?["windowId"]?.intValue {
+                let focus = try session.client.send(CommandName.windowFocus, ["windowId": .number(first)])
+                #expect(code(focus) == ErrorCode.permissionMissing)
+                #expect(focus.failure?.permission == "accessibility")
+            }
+            let notification = try session.client.send(CommandName.notificationShow, ["title": "t"])
+            #expect(code(notification) == ErrorCode.permissionMissing)
+            #expect(notification.failure?.permission == "notifications")
+        }
+    }
+
+    @Test func notificationsNeedTheAppBundle() throws {
+        try withHelper("notify") { session throws in
+            #expect(code(try session.client.send(CommandName.notificationShow, ["title": "t", "body": "b"])) == ErrorCode.notificationUnavailable)
+            #expect(code(try session.client.send(CommandName.notificationShow)) == ErrorCode.missingParam)
+        }
+    }
+
+    @Test func permissionStatusReportsWithoutPromptingAndTestModeRefusesToRequest() throws {
+        try withHelper("perms") { session throws in
+            let status = try session.client.send(CommandName.permissionsStatus, ["automationTargets": ["com.apple.finder"]]).unwrap()
+            #expect(status["simulated"] == false)
+            let allowed: Set<String> = ["granted", "denied", "restricted", "notDetermined", "notGranted"]
+            for key in ["microphone", "accessibility", "screenRecording"] {
+                #expect(allowed.contains(status[key]?.stringValue ?? ""))
+            }
+            #expect(status["automation"]?["com.apple.finder"]?.stringValue != nil)
+            #expect(status["notifications"] == "unavailableOutsideBundle")
+            #expect(code(try session.client.send(CommandName.permissionsRequest, ["which": "microphone"])) == ErrorCode.refusedInTestMode)
+            #expect(code(try session.client.send(CommandName.permissionsRequest, ["which": "camera"])) == ErrorCode.invalidParam)
+        }
+    }
+
+    @Test func liveModeRefusesTheTestOnlyCommand() throws {
+        try withHelper("live", testMode: false) { session throws in
+            #expect(try session.client.send(CommandName.hello).unwrap()["mode"] == "live")
+            #expect(code(try session.client.send(CommandName.testInjectHotkey, ["phase": "pressed"])) == ErrorCode.testModeOnly)
+        }
+    }
+
+    @Test func quitEndsTheProcessAndRemovesTheSockets() throws {
+        try withHelper("quit") { session throws in
+            #expect(try session.client.send(CommandName.quit).unwrap()["quitting"] == true)
+            #expect(session.process.waitForExit(timeout: 3))
+            #expect(session.process.process.terminationStatus == 0)
+            #expect(!FileManager.default.fileExists(atPath: session.process.controlPath))
+        }
+    }
+
+    @Test func theHelperStopsWhenItsOwnerExits() throws {
+        let owner = Process()
+        owner.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        owner.arguments = ["1"]
+        try owner.run()
+        try withHelper("owner", files: { _ in ["--owner-pid", "\(owner.processIdentifier)"] }) { session throws in
+            #expect(session.process.waitForExit(timeout: 5))
+            #expect(session.process.log.contains("owner"))
+        }
+    }
+
+    @Test func aSecondHelperOnTheSameFolderRefusesToStart() throws {
+        try withHelper("single") { session throws in
+            let second = HelperProcess(binary: helperBinary, dataDirectory: session.directory, extraArguments: ["--test-mode"])
+            try second.start()
+            #expect(second.waitForExit(timeout: 3))
+            #expect(second.process.terminationStatus != 0)
+            #expect(try session.client.send(CommandName.hello).value != nil)
+        }
+    }
+}
