@@ -44,7 +44,7 @@ every client receives every event; every command answers exactly once, on its ow
 | Command | Params | Result |
 |---|---|---|
 | `voice.hello` | — | `protocolVersion`, `pid`, `models` {`vad`, `whisperSmall`, `whisperLarge`, `kokoro`: `loading`/`ready`/`unloaded`/`failed`}, `settings`, `wakeListening`, `captureConnected`, `children` [{`model`, `pid`}]: the watchdog and the `whisper-server` of each loaded whisper |
-| `configure` | any of the settings below | `settings`. Applies at once, without restart. Unknown or invalid fields fail with `param.invalid` and change nothing |
+| `configure` | any of the settings below | `settings`. Applies at once, without restart. Unknown or invalid fields fail with `param.invalid`, change nothing, and also emit the event `error` with `code: configure.refused` and the `field` |
 | `wake.set` | `enabled` bool | `wakeListening`. Off by default: until the service turns it on, speech that is not push-to-talk is not transcribed |
 | `ptt.open` | `id` (optional), `glossary` (optional list of words for this utterance only, such as code terms), `mode` (`hold`, the default, or `tap`), `timeoutSeconds` (tap only, default 8) | `id`, `mode`. Starts recording everything from the capture, with no wake phrase. Starts loading the large whisper. **`hold`** (press and release): it records until `ptt.close`. **`tap`**: it ends by itself when the person stops speaking (400 ms of silence), with `ptt.closed` and the `utterance`; with no speech before `timeoutSeconds`, it ends with `ptt.closed` (`timeout`) and no utterance; it never records more than 60 s. `ptt.close` and `ptt.cancel` also end a tap. Fails with `ptt.alreadyOpen` |
 | `ptt.close` | — | `id`. The `utterance` event follows. Fails with `ptt.notOpen` |
@@ -61,7 +61,7 @@ every client receives every event; every command answers exactly once, on its ow
 | Field | Default | Meaning |
 |---|---|---|
 | `name` | `TARS` | The assistant's name. Changing it changes the phrases and every prompt at once |
-| `wakePhrases` | `["ei {nome}", "oi {nome}", "ô {nome}"]` | The phrases, each with `{nome}` |
+| `wakePhrases` | `["ei {nome}", "oi {nome}", "ô {nome}"]` | **Templates, never phrases with the name written in:** each holds `{nome}`, and the name travels apart in `name`; a phrase without `{nome}` is refused |
 | `glossary` | `[]` | Extra words for every transcription, first in the prompt |
 | `skills` | `[]` | Skill names, as written (`workflow-loop`). Put the skills of the project in focus first |
 | `projects` | `[]` | Project names (`web-port`, `crowd-control`) |
@@ -85,18 +85,26 @@ every client receives every event; every command answers exactly once, on its ow
 | `speech.started` | `audioAt`, `overAssistant` | Speech started while the process is attending: push-to-talk open, waiting for the request after a phrase, or over the assistant. Not sent while it only listens for the phrase |
 | `speech.ended` | `audioStartAt`, `audioEndAt` | The speech announced by `speech.started` ended (400 ms of silence) |
 | `ptt.closed` | `id`, `reason` (`speechEnded`, `timeout`, `maximumLength`) | A tap ended by itself. With `speechEnded` and `maximumLength`, the `utterance` with the same `id` follows |
-| `wake` | `phrase`, `text` (what the small whisper heard), `heard`, `confidence` (0 to 1), `audioStartAt`, `audioEndAt`, `overAssistant`, `utteranceId` (when the request came in the same breath), `awaitingRequestUntil` (when the phrase came alone) | A wake phrase was found in the transcription. The transcription itself is the check |
-| `utterance` | `id`, `text` (corrected), `rawText` (as the whisper wrote it), `corrections` [{`heard`, `term`, `rule`}], `source` (`wake`, `followUp`, `pushToTalk`), `audioStartAt`, `audioEndAt`, `overlappedOwnSpeech`, `model` | A request, transcribed by the large whisper. With `source: wake` the phrase is stripped. A push-to-talk utterance always comes, even with empty text |
+| `wake` | `phrase`, `text` (what the small whisper heard), `heard`, `confidence` (0 to 1), `audioStartAt`, `audioEndAt`, `overAssistant`, `utteranceId` (when the request came in the same breath), `awaitingRequestUntil` (when the phrase came alone), `source` (`wake`, `followUp`, `pushToTalk`: where the phrase was heard) | A wake phrase was found in the transcription. The transcription itself is the check. Inside a conversation or a push-to-talk, a speech that is only the phrase is reported as a `wake` too |
+| `utterance` | `id`, `text` (corrected), `rawText` (as the whisper wrote it), `corrections` [{`heard`, `term`, `rule`}], `source` (`wake`, `followUp`, `pushToTalk`), `audioStartAt`, `audioEndAt`, `overlappedOwnSpeech`, `model` | A request, transcribed by the large whisper. A wake phrase at its start is stripped, in every source. A push-to-talk always ends with an `utterance` or an `utterance.dropped` |
+| `utterance.dropped` | `id`, `source`, `reason` (`wakePhraseOnly`, `interjectionOnly`, `empty`), `rawText` | What was said is not a request. Sent for every push-to-talk without a request, and when a request promised by `wake.utteranceId` turned out to be only the phrase. A follow-up made only of interjections is dropped without an event |
 | `speak.started` | `id`, `sampleRate` | The first audio of a speech was written to `playback.sock` |
 | `speak.sentence` | `id`, `index`, `text` (the original, for the caption), `spoken` (what the voice said), `seconds` | One sentence was written |
 | `speak.finished` | `id`, `reason` (`done`, `stopped`, `failed`), `playsUntil` | All audio was written, or the speech stopped. The helper's `play.finished` says when it was heard |
-| `error` | `code` (`transcription.failed`, `speech.failed`), `message`, and `source` or `speechId` | Something failed; the process keeps running |
+| `error` | `code` (`transcription.failed`, `speech.failed`, `configure.refused`), `message`, and `source`, `speechId` or `field` | Something failed; the process keeps running |
 
 ## Rules
 
 - **Confidence.** 1.0 when the phrase is heard as configured. Each tolerance lowers it: an interjection written another
   way (−0.1), the interjection glued to the name (−0.1), the name a letter off or with an inserted vowel (−0.15), the
   interjection missing at the start (−0.25).
+- **A request is what comes after the phrase.** The phrase is stripped from the front of every transcript (after
+  leading interjections such as "hum" or "ou"), in any of its tolerated spellings: "Ei", "E", "E aí", "Em", "OK", "Hey"
+  for "ei"; "Ô", "O", "Oh", "Ou", "Ao", "Opa" for "ô"; and the name as the tolerance allows. If nothing is left, or only
+  interjections ("e aí", "oi", "ô", "opa", "hum", "eita"…), there is no request: a lone phrase is a `wake` and nothing
+  else. Words that can be a reply ("tá", "ok", "sim", "não", "isso", "pode", "vai", "manda", "é") are never dropped, and
+  "E aí, tudo certo?" passes. Inside a conversation or a push-to-talk, the name alone at the start ("Vega, abre o loop")
+  is kept in the request.
 - **One breath.** "ei Vega, abre o loop" gives one `wake` and one `utterance` with `text: "abre o loop"`. The large
   whisper transcribes the whole utterance again, and the phrase is stripped from its text; when the large whisper loses
   the phrase, the request comes from the small one.

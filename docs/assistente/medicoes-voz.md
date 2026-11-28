@@ -416,6 +416,39 @@ um", `14:30` vira "catorze e trinta". A legenda mantém o original. "Ô" e "Ei" 
 - `.local/assistant-samples/english-terms/4-antes.wav` e `4-depois.wav`: "Manda o
   standup e depois faz o rollback do hotfix."
 
+## A chamada sozinha não vira pedido
+
+Na primeira conversa de verdade (28/11/2026, `sessao-2026-11-28T22-53-02-001Z.jsonl`), o dono disse só a chamada para
+pedir atenção, e três vezes em dois minutos o que chegou ao cérebro como pedido foi "E aí?" ou "E aí": o whisper escreveu
+"E aí" para "Ei", e o nome se perdeu ou ficou de fora. O cérebro respondeu com a situação dos projetos.
+
+**A regra.** O pedido é o que vem depois da chamada. A chamada sai do começo de toda transcrição, em qualquer caminho
+(chamada, continuação da conversa, botão de falar), com as grafias toleradas e depois de interjeições soltas ("hum",
+"ou"). Se não sobra nada, ou só interjeições, não há pedido: a chamada sozinha é um `wake` e nada mais. As grafias vêm do
+registro ("E aí") e das medições da rodada 1 ("Ei", "E", "E aí", "Em", "OK", "Hey", "Ô", "O", "Oh", "Ou", "Ao", "Opa",
+"Eita").
+
+**A interjeição sem o nome.** Uma fala que é só interjeição ("E aí?", "Oi", "Hum", "Eita!") também cai, mesmo sem o nome.
+Palavras que podem ser resposta ("tá", "ok", "sim", "não", "isso", "pode", "vai", "manda", "é") nunca caem. Os números:
+
+| Conjunto | Falas | Caem | Mudam |
+|---|---|---|---|
+| Frases de referência dos pedidos (comandos, ditado, inglês no meio, frases comuns, respostas) | 128 | **0** | 0 |
+| Transcrições de pedidos de verdade, com erro, das medições anteriores | 371 | **0** | 0 |
+| Chamada seguida de pedido, transcrita pelos dois whispers | 48 | **0** | só a chamada sai |
+| Falas da pessoa no registro da primeira conversa | 6 | **3** ("E aí?", "E aí", "E aí") | 0 |
+| Chamada dita sozinha, transcrita (vozes sintéticas) | 144 | 96 | |
+
+- Das 144 chamadas sozinhas, a regra antiga, dentro de uma conversa, deixava passar 59 como pedido; a nova deixa 48.
+  As 48 que sobram são o whisper ouvindo outra coisa ("O que é isso?", "Ei, Torres.", "Pull request."): não há como
+  saber que não são pedidos sem arriscar os de verdade.
+- "E aí, tudo certo?" passa: tem palavras além da interjeição.
+- "E" sozinho fica, porque "é" é uma resposta. O whisper escreveu "E..." para a chamada 3 vezes.
+
+**A configuração recusada.** O serviço mandou as frases com o nome escrito dentro (`'ei TARS'`), o `configure` recusou e
+nada avisou. Agora a recusa também sai como evento `error` (`configure.refused`, com o campo). O contrato: as frases são
+modelos com `{nome}`, e o nome vai à parte, em `name`.
+
 ## O que isso diz ao plano
 
 - **O large cabe nesta máquina,** com folga de processador: 0,8 a 1,1 s por fala. Com o Kokoro, o detector e o small,
