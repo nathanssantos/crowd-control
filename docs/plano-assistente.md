@@ -96,6 +96,9 @@ ajuste pela mesma rota. A tela de ajustes tem a seção "Assistente".
 | Pedido a um agente | **Sem perguntar só quando repete o que você pediu (decidido).** Se a ideia veio dele, de uma mensagem, de uma página ou de outro agente, ele pede autorização |
 | Só na tela | **Produção, apagar sem volta e permissão de agente (decidido):** nunca só por voz. Ele traz a tela e você clica |
 | Calar | **Ele para de falar quando você manda (decidido).** Ver a seção 10 |
+| Volume da voz | **Um botão abre um controle deslizante que muda o volume da voz dele (decidido)** |
+| Sem voz | **Dá para deixá-lo sem voz: a resposta vem só em texto, e nada é sintetizado (decidido)** |
+| Conversa normal do Claude | **A conversa dele é uma conversa comum do Claude Code, e um botão a abre no Claude Code (decidido).** Ver a seção 6.1 |
 | Inglês no meio do português | **Funciona normalmente, ao ouvir e ao falar (decidido):** nomes de skills, de projetos e termos como "merge" e "deploy". Ver a seção 4.3 |
 | Teams | **Pelo Teams na tela (decidido),** sem pedir registro ao administrador. Envio desligado por padrão |
 | Navegador | **Os dois, preferindo o seu Chrome (decidido)** |
@@ -259,6 +262,29 @@ lista inteira entra em cada turno. O cérebro carrega as do dia a dia e busca as
   passa só os permitidos. Passados assim, o Claude Docs, o Gmail e o Calendar conectaram.
 - **Sem limite em nenhuma conta,** ele avisa com a voz local, sem o modelo, e diz a hora em que a primeira conta volta.
 
+### 6.1 A conversa dele é uma conversa normal do Claude Code
+
+**(decidido)** O assistente é uma conversa comum do Claude Code, como a conversa principal de qualquer sessão. Ela fica
+gravada onde o Claude Code grava as conversas, e um botão a abre no Claude Code.
+
+Como funciona **(proposta)**:
+
+- **A conversa fica gravada,** numa pasta só dele (`<dados>/assistant/`). Ela aparece na lista de conversas do Claude
+  Code dessa pasta e continua de um dia para o outro.
+- **"Abrir no Claude Code"** é um botão na cara e um comando do VS Code. Ele abre um terminal do VS Code com
+  `claude --resume` nessa conversa, na conta em uso.
+- **Uma conversa não fica aberta em dois lugares.** Ao abrir no terminal, o serviço solta a conversa. Enquanto o
+  terminal estiver aberto, quem conversa é o Claude Code do terminal. Quando você fecha, o serviço retoma a mesma
+  conversa, já com o que foi escrito lá. O serviço sabe que o terminal fechou pelos hooks de observação.
+- **A voz continua valendo com a conversa no terminal:** o que você fala é digitado nesse terminal, sem Enter
+  automático só quando você pedir assim, e a resposta é falada quando o turno termina. A fala frase a frase, antes do
+  fim da resposta, só existe quando o serviço conduz a conversa.
+- **No terminal, é o Claude Code normal:** as ferramentas dele e os pedidos de permissão dele, com você no teclado. As
+  ferramentas do próprio assistente (mandar pedido a um agente, mexer em janelas, mandar mensagem) continuam passando
+  pelo portão da seção 9, venha a chamada do serviço ou do terminal. Para isso, elas ficam num servidor do próprio
+  serviço, que o terminal também usa.
+- **A personalidade vai junto:** o terminal abre com a personalidade e com o nome configurados.
+
 ## 7. O que ele controla, e como
 
 **O cérebro tem uma lista fechada de ferramentas (proposta).** Ele não tem terminal próprio nem escreve arquivos fora
@@ -377,7 +403,11 @@ Como funciona **(proposta)**:
   para. Se for ruído, volta a falar.
 - **Calar não é cancelar.** "Para" corta a voz: o resto da resposta vai para a legenda, e o trabalho continua.
   "Cancela" interrompe o que ele está fazendo.
-- **"Fica quieto"** liga o modo silencioso: ele responde só na tela até você pedir a voz de volta.
+- **"Fica quieto"** tira a voz: ele responde só em texto, na legenda, até você pedir a voz de volta. **Sem voz, nada
+  é sintetizado (decidido):** o texto não passa pelo Kokoro, e o modelo da voz pode sair da memória.
+- **O volume (decidido):** um botão de alto-falante na cara abre um controle deslizante. Ele muda o volume da voz
+  dele, sem mexer no volume do sistema. No zero, vale como sem voz. A chave de tirar a voz fica no mesmo lugar.
+  "Fala mais baixo" e "fala mais alto" mudam o mesmo ajuste, sem pedir autorização.
 - Calar, silenciar e pôr no mudo nunca pedem autorização.
 - Meta: a voz para em menos de 300 ms depois da ordem **(a provar)**.
 
