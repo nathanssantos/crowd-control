@@ -116,7 +116,7 @@ export default tseslint.config(
   },
   {
     files: [
-      'packages/{account-probe,assistant-brain}/src/**/*.ts',
+      'packages/{account-probe,assistant-brain,assistant-helper-client}/src/**/*.ts',
       'packages/assistant-brain/scripts/**/*.ts',
     ],
     ...typeChecked,

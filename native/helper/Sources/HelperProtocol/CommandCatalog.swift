@@ -62,10 +62,17 @@ public enum EventName {
     public static let playStarted = "play.started"
     public static let playFinished = "play.finished"
     public static let playStopped = "play.stopped"
+    public static let playRefused = "play.refused"
+    public static let captureClock = "capture.clock"
     public static let levels = "levels"
     public static let micUsersChanged = "mic.usersChanged"
     public static let hotkeyPressed = "hotkey.pressed"
     public static let hotkeyReleased = "hotkey.released"
+
+    public static let all = [
+        captureStarted, captureStopped, captureClock, playStarted, playFinished, playStopped, playRefused, levels,
+        micUsersChanged, hotkeyPressed, hotkeyReleased,
+    ]
 }
 
 public enum CommandCatalog {

@@ -42,17 +42,23 @@ final class CaptureSink {
         interleaved: true
     )!
 
+    static let clockIntervalFrames = StreamFormat.sampleRate
+
     private let deliver: (Data) -> Void
+    private let clock: (Int, UInt64) -> Void
     private let meter: LevelMeter
     private var converter: AVAudioConverter?
     private var converterInputFormat: AVAudioFormat?
+    private var deliveredFrames = 0
+    private var nextClockFrame = 0
 
-    init(meter: LevelMeter, deliver: @escaping (Data) -> Void) {
+    init(meter: LevelMeter, deliver: @escaping (Data) -> Void, clock: @escaping (Int, UInt64) -> Void) {
         self.meter = meter
         self.deliver = deliver
+        self.clock = clock
     }
 
-    func consume(_ buffer: AVAudioPCMBuffer) {
+    func consume(_ buffer: AVAudioPCMBuffer, firstSampleUptimeNanoseconds: UInt64) {
         guard buffer.frameLength > 0, buffer.format.sampleRate > 0 else { return }
         if converterInputFormat != buffer.format {
             converter = AVAudioConverter(from: buffer.format, to: CaptureSink.streamFormat)
@@ -77,6 +83,11 @@ final class CaptureSink {
         guard error == nil, output.frameLength > 0, let channel = output.int16ChannelData else { return }
         let samples = UnsafeBufferPointer(start: channel[0], count: Int(output.frameLength))
         meter.addInput(samples)
+        if deliveredFrames >= nextClockFrame {
+            clock(deliveredFrames, firstSampleUptimeNanoseconds)
+            nextClockFrame = deliveredFrames + CaptureSink.clockIntervalFrames
+        }
+        deliveredFrames += samples.count
         deliver(Data(buffer: samples))
     }
 }
@@ -91,7 +102,7 @@ final class WAVCaptureFeeder {
     private var finished = false
     private var started = false
 
-    init(audio: WAVAudio, chunkFrames: Int, queue: DispatchQueue, deliver: @escaping (AVAudioPCMBuffer) -> Void, ended: @escaping () -> Void) {
+    init(audio: WAVAudio, chunkFrames: Int, queue: DispatchQueue, deliver: @escaping (AVAudioPCMBuffer, UInt64) -> Void, ended: @escaping () -> Void) {
         self.audio = audio
         self.chunkFrames = chunkFrames
         format = AVAudioFormat(
@@ -111,7 +122,8 @@ final class WAVCaptureFeeder {
                 || (framesHeard == self.audio.frameCount && self.deliveredFrames < framesHeard)
             {
                 let count = min(self.chunkFrames, framesHeard - self.deliveredFrames)
-                deliver(self.makeBuffer(from: self.deliveredFrames, count: count))
+                let heardAt = self.startedAtUptimeNanoseconds + UInt64(Double(self.deliveredFrames) / Double(self.audio.sampleRate) * 1e9)
+                deliver(self.makeBuffer(from: self.deliveredFrames, count: count), heardAt)
                 self.deliveredFrames += count
             }
             if self.deliveredFrames >= self.audio.frameCount {

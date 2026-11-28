@@ -25,6 +25,7 @@
     "sim:session": "node e2e-vscode/sim-session.ts",
     "helper:build": "bash native/helper/scripts/build-app.sh",
     "helper:test": "bash native/helper/scripts/test.sh",
+    "helper:client:test": "pnpm helper:build && swift build --package-path native/helper --product crowd-control-helper && pnpm --filter @crowd-control/assistant-helper-client test:integration",
     "proof:assistant-brain": "pnpm --filter @crowd-control/assistant-brain proof",
     "voice:setup": "voice/scripts/uv.sh sync && voice/scripts/uv.sh run python -m assistant_voice.setup",
     "voice:test": "voice/scripts/uv.sh run pytest"

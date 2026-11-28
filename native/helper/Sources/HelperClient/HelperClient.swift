@@ -321,9 +321,26 @@ public final class HelperProcess {
     }
 }
 
+public enum Goertzel {
+    public static func amplitude(of frequency: Double, in samples: ArraySlice<Float>, sampleRate: Double) -> Double {
+        let omega = 2 * Double.pi * frequency / sampleRate
+        let coefficient = 2 * cos(omega)
+        var previous = 0.0
+        var beforePrevious = 0.0
+        for sample in samples {
+            let current = Double(sample) + coefficient * previous - beforePrevious
+            beforePrevious = previous
+            previous = current
+        }
+        let power = previous * previous + beforePrevious * beforePrevious - coefficient * previous * beforePrevious
+        return 2 * power.squareRoot() / Double(max(1, samples.count))
+    }
+}
+
 public enum PlaybackWriter {
-    public static func stream(_ samples: [Float], to path: String, closeWhenDone: Bool = true) throws -> UnixStreamSocket {
+    public static func stream(_ samples: [Float], to path: String, header: PlaybackHeader? = nil, closeWhenDone: Bool = true) throws -> UnixStreamSocket {
         let socket = try UnixStreamSocket(path: path)
+        if let header { try socket.write(header.line) }
         try socket.write(PCM.int16LittleEndianData(from: samples))
         if closeWhenDone { socket.shutdownWriting() }
         return socket

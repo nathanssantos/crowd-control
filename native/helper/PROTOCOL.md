@@ -39,9 +39,10 @@ In test mode the helper never touches the microphone or the speakers.
 |---|---|---|
 | `<data-dir>/control.sock` | both ways | Newline-delimited JSON, UTF-8: commands in, responses and events out |
 | `<data-dir>/capture.sock` | helper → client | Raw PCM while capture runs |
-| `<data-dir>/playback.sock` | client → helper | Raw PCM to play |
+| `<data-dir>/playback.sock` | client → helper | PCM to play, with an optional one-line header |
 
-**Audio format, both ways:** PCM, signed 16-bit little-endian (`s16le`), 16 000 Hz, mono, no header.
+**Audio format:** PCM, signed 16-bit little-endian (`s16le`), mono. Capture is always 16 000 Hz, with no header.
+Playback is 16 000 Hz by default, or 24 000 Hz when the stream says so in its header (below).
 
 ### Control
 
@@ -90,9 +91,25 @@ on the Mac, and it stops while the Mac sleeps).
 ### Playback
 
 - Connect to `playback.sock`, write PCM, then close the connection (or shut down writing) when the utterance ends.
-- **One stream at a time.** A second connection while one is open is closed right away, without reading.
-- One connection is one stream: `play.started` comes with the first audio, `play.finished` when the writer closed and
-  all audio was played. A stream that closes with no audio sends only `play.finished`.
+- **Optional header.** A stream may start with one ASCII line before its PCM:
+
+  ```
+  CCPCM/1 rate=24000 speech=reply-42\n
+  ```
+
+  - The line starts with the 8 bytes `CCPCM/1 ` and ends with `\n`. It has at most 128 bytes.
+  - `rate` is `16000` or `24000`. Without it, the stream is 16 000 Hz.
+  - `speech` is optional: 1 to 64 characters from `A-Z a-z 0-9 . _ -`. It comes back in the `play.*` events of that
+    stream. Without it, the helper names the stream `s1`, `s2`, and so on.
+  - Fields are separated by one space; the order does not matter; an unknown field is refused.
+  - **A stream whose first 8 bytes are not `CCPCM/1 ` is raw 16 000 Hz PCM**, exactly as in protocol version 1 without
+    the header. Clients that never send the header keep working.
+  - A header that does not parse closes the connection, with the event `play.refused` (`reason: "invalidHeader"`).
+- The helper resamples every stream to the output device. A 24 000 Hz stream keeps its band up to 12 kHz.
+- **One stream at a time.** A second connection while one is open is closed right away, without reading, with the
+  event `play.refused` (`reason: "busy"`).
+- One connection is one stream: `play.started` comes when its first sample reaches the output, `play.finished` when the
+  writer closed and the last sample left the output. A stream that closes with no audio sends only `play.finished`.
 - A new stream that opens while the previous one is still playing out plays after it.
 - `play.stop` cuts the sound, discards everything queued and closes the open stream. Writes after that fail
   (`EPIPE`): the writer must stop and open a new connection for the next utterance.
@@ -105,7 +122,7 @@ prompting, and fails with `permission.missing` when it is not granted. Only `per
 
 | Command | Params | Permission | Result |
 |---|---|---|---|
-| `helper.hello` | — | — | `name` (`"Crowd Control"`), `version`, `protocolVersion`, `pid`, `mode` (`live` or `test`), `bundleIdentifier` (null outside the bundle), `executable`, `sockets` {`control`, `capture`, `playback`}, `audioFormat` {`encoding`, `sampleRate`, `channels`}, `commands` |
+| `helper.hello` | — | — | `name` (`"Crowd Control"`), `version`, `protocolVersion`, `pid`, `mode` (`live` or `test`), `bundleIdentifier` (null outside the bundle), `executable`, `sockets` {`control`, `capture`, `playback`}, `audioFormat` {`encoding`, `sampleRate`, `channels`} (the capture format and the default playback format), `playbackSampleRates` (`[16000, 24000]`: a client checks it before sending the header), `commands` |
 | `helper.quit` | — | — | `{"quitting": true}`. The helper exits 0.1 s later and removes its sockets |
 | `capture.start` | `voiceProcessing` bool, `otherAudioDuckingLevel` `default`/`min`/`mid`/`max`, `advancedDucking` bool, all optional | microphone (live mode) | `source` (`microphone` or `file`), `voiceProcessing`, `startedAtUptimeNs`, `format`. Fails with `capture.alreadyRunning`, `capture.noSource` (test mode without a file) or `capture.failed` |
 | `capture.stop` | — | — | `wasCapturing`, `heldByThisProcess`, `released`. Releases the device completely: the system's orange indicator turns off. Waits up to 1 s for Core Audio to confirm |
@@ -136,8 +153,13 @@ Permission states: `granted`, `denied`, `notDetermined`, `restricted` (microphon
 ### `play.stop` result
 
 ```json
-{"wasPlaying": true, "silencedAfterMs": 14.0, "method": "observedRenderedSilence", "droppedStream": true, "renderQuantumMs": 10}
+{"wasPlaying": true, "silencedAfterMs": 14.0, "method": "observedRenderedSilence", "droppedStream": true, "renderQuantumMs": 10,
+ "speech": "reply-42", "playedMs": 812.5, "outputEndUptimeNs": 123456789012, "audibleUntilUptimeNs": 123456789012,
+ "outputLatencyNs": 0, "clock": "offlineRender"}
 ```
+
+- `speech` and the timeline fields say where the speech was cut (see "The speech timeline"). They are null when nothing
+  was playing, or when the cut came before the first sample reached the output.
 
 - `method: "observedRenderedSilence"` (test mode): the time from the command to the first rendered output block that
   is silent. Measured.
@@ -145,6 +167,40 @@ Permission states: `granted`, `denied`, `notDetermined`, `restricted` (microphon
   buffer, plus its presentation latency, with each part in `stopCallMs`, `ioBufferMs` and `presentationLatencyMs`.
   Computed, not observed.
 - `method: "notPlaying"`: nothing was playing; `silencedAfterMs` is 0.
+
+### The speech timeline
+
+The voice process needs to know when the assistant's own voice is sounding, to tell the person's speech from it. Every
+time below is on the helper's clock (`uptimeNs`, the same clock as the events), in nanoseconds.
+
+**Output.** `play.started` and `play.finished` (or `play.stop`) carry, for one speech:
+
+- `outputStartUptimeNs` / `outputEndUptimeNs`: when the first sample entered the output and when the last one left it.
+  The helper takes them in the audio render callback, to the sample.
+- `outputLatencyNs`: the estimated time from the output to the speaker. Live: the output node's presentation latency
+  plus the device's I/O buffer. Test mode: 0, because there is no device.
+- `audibleFromUptimeNs` = start + latency, `audibleUntilUptimeNs` = end + latency: when the voice is estimated to sound.
+- `clock`: where the time came from. `renderHostTime` (live: the host time of the render cycle), `offlineRender` (test
+  mode: the offline output clock, which starts when rendering starts and advances 1/48 000 s per sample), or
+  `renderCallback` (live, when the cycle had no host time: the moment of the callback, less precise).
+- `offlineSinkFrame` (test mode only): the same instant as a frame index in the `--playback-sink` file.
+
+**Capture.** `capture.clock` maps capture frames to the same clock: frame `frame` of the capture stream (16 kHz,
+counted from the first byte since `capture.start`) entered the helper at `uptimeNs`. Live, that is the host time the
+audio tap gives for the first sample of the buffer. `inputLatencyNs` is the estimated time from the microphone to that
+point. The helper sends it when capture starts and then about once a second, so a client can correct drift.
+
+**Mapping.** Capture frame `k` was heard at about `uptimeNs + (k − frame) / 16000 s − inputLatencyNs`, using the latest
+`capture.clock` before `k`. The assistant's voice sounded from `audibleFromUptimeNs` to `audibleUntilUptimeNs`. A
+capture frame inside that window, plus a margin for the room echo, overlaps the assistant's own voice.
+
+**Precision.** In test mode both clocks are exact to the sample on their own virtual timelines; the rendered sound
+starts less than 1 ms after `outputStartUptimeNs` (the resampler's delay), and the virtual clock follows the real one
+within the render pacing (blocks of 10 ms). Live, the two latency estimates are not measured yet: the attended session
+measures the real loop from the speaker to the microphone and compares it with the estimate.
+
+A gap in a stream (the writer slower than real time) plays silence and does not end the speech: the window stays open
+until the stream ends or stops.
 
 ### Voice processing
 
@@ -161,9 +217,11 @@ completely. Keep voice processing off while only listening for the wake word.
 |---|---|---|
 | `capture.started` | same as the `capture.start` result | Capture started |
 | `capture.stopped` | `reason` (`command` or `sourceEnded`), `heldByThisProcess` | Capture ended. `sourceEnded` happens in test mode when the WAV ends |
-| `play.started` | `{}` | The first audio of a stream was scheduled |
-| `play.finished` | `{}` | The stream closed and all its audio was played |
-| `play.stopped` | same as the `play.stop` result | After `play.stop` |
+| `capture.clock` | `frame`, `uptimeNs`, `sampleRate` (16000), `inputLatencyNs` | When capture starts, then about once a second. See "The speech timeline" |
+| `play.started` | `speech`, `sampleRate`, `outputStartUptimeNs`, `audibleFromUptimeNs`, `outputLatencyNs`, `clock` | The first sample of a stream reached the output |
+| `play.finished` | `speech`, `playedMs`, `outputEndUptimeNs`, `audibleUntilUptimeNs`, `outputLatencyNs`, `clock` | The writer closed and the last sample left the output. For a stream with no audio, `playedMs` is 0 and the times and `clock` are null |
+| `play.stopped` | the `play.stop` result | After `play.stop` |
+| `play.refused` | `reason` (`busy` or `invalidHeader`) | A playback connection was closed without playing |
 | `levels` | `input`, `output` (RMS, 0…1), `inputDbfs`, `outputDbfs` (−120 for silence) | About 30 times per second while capture or playback is active, and once more after both end |
 | `mic.usersChanged` | `processes`, as in `mic.users` | The set of other processes capturing audio input changed |
 | `hotkey.pressed`, `hotkey.released` | `hotkey` {`key`, `modifiers`} | The push-to-talk key went down or up, in any app |
@@ -200,9 +258,15 @@ completely. Keep voice processing off while only listening for the wake word.
 ## Building and testing
 
 ```
-pnpm helper:build   # swift build -c release, assemble build/Crowd Control.app, sign ad hoc
-pnpm helper:test    # Swift Testing: unit tests and every command over the real sockets, in test mode
+pnpm helper:build        # swift build -c release, assemble build/Crowd Control.app, sign ad hoc
+pnpm helper:test         # Swift Testing: unit tests and every command over the real sockets, in test mode
+pnpm helper:client:test  # the TypeScript client against the real helper and the real app
 ```
+
+**The shapes live in one file:** `protocol/messages.json` has one example of every request, response and event. The
+Swift tests compare what the real helper sends with it, field by field, and the TypeScript client
+(`packages/assistant-helper-client`) parses every example with its schemas. A change to a message changes that file
+first.
 
 `CROWD_CONTROL_HELPER_SIGN_IDENTITY=<name>` signs with a certificate instead of ad hoc, and
 `CROWD_CONTROL_HELPER_BUNDLE_VERSION=<n>` sets `CFBundleVersion`. `.build/release/crowd-control-helper-measure` runs

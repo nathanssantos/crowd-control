@@ -108,13 +108,16 @@ final class CaptureStreamServer {
 
 final class PlaybackStreamServer {
     struct Callbacks {
-        var streamOpened: () -> Void
+        var streamOpened: (PlaybackHeader) -> Void
         var samplesReceived: ([Float]) -> Void
         var streamClosed: () -> Void
+        var refused: (String) -> Void
     }
 
     private let listener: UnixSocketListener
     private var active: StreamConnection?
+    private var headerResolved = false
+    private var pendingPrefix = Data()
     private var carriedByte: UInt8?
 
     init(path: String, queue: DispatchQueue, callbacks: Callbacks) throws {
@@ -127,26 +130,58 @@ final class PlaybackStreamServer {
         if let active, !active.isClosed {
             let refused = StreamConnection(descriptor: descriptor, queue: queue, onData: { _ in }, onClose: {})
             refused.close()
+            callbacks.refused("busy")
             return
         }
         carriedByte = nil
+        headerResolved = false
+        pendingPrefix = Data()
         var connection: StreamConnection?
         let created = StreamConnection(
             descriptor: descriptor,
             queue: queue,
             onData: { [weak self] data in
                 guard let self, let connection, self.active === connection else { return }
-                callbacks.samplesReceived(self.decode(data))
+                self.receive(data, connection: connection, callbacks: callbacks, streamEnded: false)
             },
             onClose: { [weak self] in
                 guard let self, let connection, self.active === connection else { return }
+                if !self.headerResolved {
+                    self.receive(Data(), connection: connection, callbacks: callbacks, streamEnded: true)
+                }
+                guard self.active === connection else { return }
                 self.active = nil
-                callbacks.streamClosed()
+                if self.headerResolved { callbacks.streamClosed() }
             }
         )
         connection = created
         active = created
-        callbacks.streamOpened()
+    }
+
+    private func receive(_ data: Data, connection: StreamConnection, callbacks: Callbacks, streamEnded: Bool) {
+        guard !headerResolved else {
+            callbacks.samplesReceived(decode(data))
+            return
+        }
+        pendingPrefix.append(data)
+        switch PlaybackHeader.detect(pendingPrefix, streamEnded: streamEnded) {
+        case .needMoreBytes:
+            return
+        case .raw:
+            headerResolved = true
+            callbacks.streamOpened(PlaybackHeader())
+            callbacks.samplesReceived(decode(pendingPrefix))
+        case .header(let header, let consumed):
+            headerResolved = true
+            callbacks.streamOpened(header)
+            callbacks.samplesReceived(decode(pendingPrefix.subdata(in: consumed..<pendingPrefix.count)))
+        case .invalid(let reason):
+            FileHandle.standardError.write(Data("crowd-control-helper: playback header refused: \(reason)\n".utf8))
+            active = nil
+            connection.close()
+            callbacks.refused("invalidHeader")
+        }
+        pendingPrefix = Data()
     }
 
     private func decode(_ data: Data) -> [Float] {

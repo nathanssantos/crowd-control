@@ -1,0 +1,746 @@
+{
+  "protocolVersion": 1,
+  "playbackHeader": {
+    "line": "CCPCM/1 rate=24000 speech=reply-42\n",
+    "sampleRates": [16000, 24000]
+  },
+  "commands": {
+    "helper.hello": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c1",
+        "command": "helper.hello",
+        "params": {}
+      },
+      "response": {
+        "id": "c1",
+        "ok": true,
+        "result": {
+          "name": "Crowd Control",
+          "version": "0.1.0",
+          "protocolVersion": 1,
+          "pid": 4242,
+          "mode": "test",
+          "bundleIdentifier": null,
+          "executable": "/path/to/crowd-control-helper",
+          "sockets": {
+            "control": "/tmp/cc/control.sock",
+            "capture": "/tmp/cc/capture.sock",
+            "playback": "/tmp/cc/playback.sock"
+          },
+          "audioFormat": {
+            "encoding": "s16le",
+            "sampleRate": 16000,
+            "channels": 1
+          },
+          "playbackSampleRates": [16000, 24000],
+          "commands": [
+            {
+              "name": "window.focus",
+              "permission": "accessibility",
+              "permissionForExtraDetail": null,
+              "testModeOnly": false
+            }
+          ]
+        }
+      }
+    },
+    "helper.quit": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c2",
+        "command": "helper.quit",
+        "params": {}
+      },
+      "response": {
+        "id": "c2",
+        "ok": true,
+        "result": {
+          "quitting": true
+        }
+      }
+    },
+    "capture.start": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c3",
+        "command": "capture.start",
+        "params": {
+          "voiceProcessing": false,
+          "otherAudioDuckingLevel": "min",
+          "advancedDucking": true
+        }
+      },
+      "response": {
+        "id": "c3",
+        "ok": true,
+        "result": {
+          "source": "file",
+          "voiceProcessing": {
+            "enabled": false,
+            "otherAudioDucking": {
+              "level": "min",
+              "advanced": true
+            }
+          },
+          "startedAtUptimeNs": 123456789012,
+          "format": {
+            "encoding": "s16le",
+            "sampleRate": 16000,
+            "channels": 1
+          }
+        }
+      }
+    },
+    "capture.stop": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c4",
+        "command": "capture.stop",
+        "params": {}
+      },
+      "response": {
+        "id": "c4",
+        "ok": true,
+        "result": {
+          "wasCapturing": true,
+          "heldByThisProcess": false,
+          "released": true
+        }
+      }
+    },
+    "capture.status": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c5",
+        "command": "capture.status",
+        "params": {}
+      },
+      "response": {
+        "id": "c5",
+        "ok": true,
+        "result": {
+          "capturing": true,
+          "source": "file",
+          "voiceProcessing": {
+            "enabled": false,
+            "otherAudioDucking": {
+              "level": "min",
+              "advanced": true
+            }
+          },
+          "startedAtUptimeNs": 123456789012,
+          "format": {
+            "encoding": "s16le",
+            "sampleRate": 16000,
+            "channels": 1
+          },
+          "captureClients": 1,
+          "heldByThisProcess": false
+        }
+      }
+    },
+    "capture.setVoiceProcessing": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c6",
+        "command": "capture.setVoiceProcessing",
+        "params": {
+          "voiceProcessing": true,
+          "otherAudioDuckingLevel": "mid",
+          "advancedDucking": false
+        }
+      },
+      "response": {
+        "id": "c6",
+        "ok": true,
+        "result": {
+          "voiceProcessing": {
+            "enabled": true,
+            "otherAudioDucking": {
+              "level": "mid",
+              "advanced": false
+            }
+          },
+          "appliedToRunningCapture": false,
+          "source": "file"
+        }
+      }
+    },
+    "play.stop": {
+      "realInTestMode": true,
+      "optionalResultKeys": [
+        "renderQuantumMs",
+        "stopCallMs",
+        "presentationLatencyMs",
+        "ioBufferMs",
+        "offlineSinkFrame"
+      ],
+      "request": {
+        "id": "c7",
+        "command": "play.stop",
+        "params": {}
+      },
+      "response": {
+        "id": "c7",
+        "ok": true,
+        "result": {
+          "wasPlaying": true,
+          "silencedAfterMs": 14.2,
+          "method": "observedRenderedSilence",
+          "droppedStream": true,
+          "renderQuantumMs": 10,
+          "stopCallMs": 0.1,
+          "presentationLatencyMs": 12.5,
+          "ioBufferMs": 10.7,
+          "speech": "reply-42",
+          "playedMs": 812.5,
+          "outputEndUptimeNs": 123456789012,
+          "audibleUntilUptimeNs": 123456789012,
+          "outputLatencyNs": 0,
+          "clock": "offlineRender",
+          "offlineSinkFrame": 48000
+        }
+      }
+    },
+    "play.duck": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c8",
+        "command": "play.duck",
+        "params": {
+          "level": 0.25
+        }
+      },
+      "response": {
+        "id": "c8",
+        "ok": true,
+        "result": {
+          "playing": true,
+          "streamOpen": true,
+          "queuedMs": 120,
+          "volume": 0.25,
+          "ducked": true
+        }
+      }
+    },
+    "play.unduck": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c9",
+        "command": "play.unduck",
+        "params": {}
+      },
+      "response": {
+        "id": "c9",
+        "ok": true,
+        "result": {
+          "playing": true,
+          "streamOpen": true,
+          "queuedMs": 120,
+          "volume": 1,
+          "ducked": false
+        }
+      }
+    },
+    "play.status": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c10",
+        "command": "play.status",
+        "params": {}
+      },
+      "response": {
+        "id": "c10",
+        "ok": true,
+        "result": {
+          "playing": false,
+          "streamOpen": false,
+          "queuedMs": 0,
+          "volume": 1,
+          "ducked": false
+        }
+      }
+    },
+    "mic.users": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c11",
+        "command": "mic.users",
+        "params": {}
+      },
+      "response": {
+        "id": "c11",
+        "ok": true,
+        "result": {
+          "processes": [
+            {
+              "pid": 812,
+              "bundleId": "com.google.Chrome",
+              "executable": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+            }
+          ],
+          "excludesPid": 4242
+        }
+      }
+    },
+    "hotkey.set": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c12",
+        "command": "hotkey.set",
+        "params": {
+          "key": "F19",
+          "modifiers": ["control", "option"]
+        }
+      },
+      "response": {
+        "id": "c12",
+        "ok": true,
+        "result": {
+          "hotkey": {
+            "key": "f19",
+            "modifiers": ["control", "option"]
+          },
+          "registered": true
+        }
+      }
+    },
+    "hotkey.clear": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c13",
+        "command": "hotkey.clear",
+        "params": {}
+      },
+      "response": {
+        "id": "c13",
+        "ok": true,
+        "result": {
+          "cleared": true
+        }
+      }
+    },
+    "app.open": {
+      "realInTestMode": false,
+      "request": {
+        "id": "c14",
+        "command": "app.open",
+        "params": {
+          "bundleId": "com.apple.TextEdit",
+          "activate": true
+        }
+      },
+      "response": {
+        "id": "c14",
+        "ok": true,
+        "result": {
+          "pid": 9001,
+          "bundleId": "com.apple.TextEdit",
+          "name": "TextEdit",
+          "executable": "/System/Applications/TextEdit.app/Contents/MacOS/TextEdit",
+          "active": true
+        }
+      }
+    },
+    "app.activate": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c15",
+        "command": "app.activate",
+        "params": {
+          "pid": 9001
+        }
+      },
+      "response": {
+        "id": "c15",
+        "ok": true,
+        "result": {
+          "pid": 9001,
+          "bundleId": "com.apple.TextEdit",
+          "name": "TextEdit",
+          "executable": "/System/Applications/TextEdit.app/Contents/MacOS/TextEdit",
+          "active": true,
+          "activated": true
+        }
+      }
+    },
+    "app.frontmost": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c16",
+        "command": "app.frontmost",
+        "params": {}
+      },
+      "response": {
+        "id": "c16",
+        "ok": true,
+        "result": {
+          "app": {
+            "pid": 9001,
+            "bundleId": "com.apple.TextEdit",
+            "name": "TextEdit",
+            "executable": "/System/Applications/TextEdit.app/Contents/MacOS/TextEdit",
+            "active": true
+          }
+        }
+      }
+    },
+    "window.list": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c17",
+        "command": "window.list",
+        "params": {}
+      },
+      "response": {
+        "id": "c17",
+        "ok": true,
+        "result": {
+          "windows": [
+            {
+              "windowId": 7387,
+              "pid": 9001,
+              "app": "TextEdit",
+              "bundleId": "com.apple.TextEdit",
+              "title": "Notes",
+              "bounds": {
+                "x": 0,
+                "y": 25,
+                "width": 800,
+                "height": 600
+              }
+            }
+          ],
+          "titlesNeed": "screenRecording",
+          "screenRecording": "granted"
+        }
+      }
+    },
+    "window.focus": {
+      "realInTestMode": false,
+      "request": {
+        "id": "c18",
+        "command": "window.focus",
+        "params": {
+          "windowId": 7387
+        }
+      },
+      "response": {
+        "id": "c18",
+        "ok": true,
+        "result": {
+          "windowId": 7387,
+          "raised": true,
+          "activated": true
+        }
+      }
+    },
+    "notification.show": {
+      "realInTestMode": false,
+      "request": {
+        "id": "c19",
+        "command": "notification.show",
+        "params": {
+          "title": "Pronto",
+          "body": "O deploy terminou."
+        }
+      },
+      "response": {
+        "id": "c19",
+        "ok": true,
+        "result": {
+          "notificationId": "5D7C1D2E-6A4F-4B0E-9F3A-1C2B3D4E5F60"
+        }
+      }
+    },
+    "permissions.status": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c20",
+        "command": "permissions.status",
+        "params": {
+          "automationTargets": ["com.apple.systemevents"],
+          "includeNotifications": true
+        }
+      },
+      "response": {
+        "id": "c20",
+        "ok": true,
+        "result": {
+          "microphone": "notDetermined",
+          "accessibility": "notGranted",
+          "screenRecording": "notGranted",
+          "automation": {
+            "com.apple.systemevents": "targetNotRunning"
+          },
+          "notifications": "unavailableOutsideBundle",
+          "simulated": false,
+          "bundleIdentifier": null
+        }
+      }
+    },
+    "permissions.request": {
+      "realInTestMode": false,
+      "request": {
+        "id": "c21",
+        "command": "permissions.request",
+        "params": {
+          "which": "microphone",
+          "automationTarget": "com.apple.systemevents"
+        }
+      },
+      "response": {
+        "id": "c21",
+        "ok": true,
+        "result": {
+          "permission": "microphone",
+          "result": "granted"
+        }
+      }
+    },
+    "test.injectHotkey": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c22",
+        "command": "test.injectHotkey",
+        "params": {
+          "phase": "pressed"
+        }
+      },
+      "response": {
+        "id": "c22",
+        "ok": true,
+        "result": {
+          "injected": "pressed"
+        }
+      }
+    }
+  },
+  "events": {
+    "capture.started": {
+      "realInTestMode": true,
+      "line": {
+        "event": "capture.started",
+        "uptimeNs": 123456789012,
+        "data": {
+          "source": "file",
+          "voiceProcessing": {
+            "enabled": false,
+            "otherAudioDucking": {
+              "level": "min",
+              "advanced": true
+            }
+          },
+          "startedAtUptimeNs": 123456789012,
+          "format": {
+            "encoding": "s16le",
+            "sampleRate": 16000,
+            "channels": 1
+          }
+        }
+      }
+    },
+    "capture.stopped": {
+      "realInTestMode": true,
+      "line": {
+        "event": "capture.stopped",
+        "uptimeNs": 123456789012,
+        "data": {
+          "reason": "command",
+          "heldByThisProcess": false
+        }
+      }
+    },
+    "capture.clock": {
+      "realInTestMode": true,
+      "line": {
+        "event": "capture.clock",
+        "uptimeNs": 123456789012,
+        "data": {
+          "frame": 16000,
+          "uptimeNs": 123456789012,
+          "sampleRate": 16000,
+          "inputLatencyNs": 0
+        }
+      }
+    },
+    "play.started": {
+      "realInTestMode": true,
+      "optionalDataKeys": ["offlineSinkFrame"],
+      "line": {
+        "event": "play.started",
+        "uptimeNs": 123456789012,
+        "data": {
+          "speech": "reply-42",
+          "sampleRate": 24000,
+          "outputStartUptimeNs": 123456789012,
+          "audibleFromUptimeNs": 123456789012,
+          "outputLatencyNs": 0,
+          "clock": "offlineRender",
+          "offlineSinkFrame": 48000
+        }
+      }
+    },
+    "play.finished": {
+      "realInTestMode": true,
+      "optionalDataKeys": ["offlineSinkFrame"],
+      "line": {
+        "event": "play.finished",
+        "uptimeNs": 123456789012,
+        "data": {
+          "speech": "reply-42",
+          "playedMs": 812.5,
+          "outputEndUptimeNs": 123456789012,
+          "audibleUntilUptimeNs": 123456789012,
+          "outputLatencyNs": 0,
+          "clock": "offlineRender",
+          "offlineSinkFrame": 87000
+        }
+      }
+    },
+    "play.stopped": {
+      "realInTestMode": true,
+      "optionalDataKeys": [
+        "renderQuantumMs",
+        "stopCallMs",
+        "presentationLatencyMs",
+        "ioBufferMs",
+        "offlineSinkFrame"
+      ],
+      "line": {
+        "event": "play.stopped",
+        "uptimeNs": 123456789012,
+        "data": {
+          "wasPlaying": true,
+          "silencedAfterMs": 14.2,
+          "method": "observedRenderedSilence",
+          "droppedStream": true,
+          "renderQuantumMs": 10,
+          "stopCallMs": 0.1,
+          "presentationLatencyMs": 12.5,
+          "ioBufferMs": 10.7,
+          "speech": "reply-42",
+          "playedMs": 812.5,
+          "outputEndUptimeNs": 123456789012,
+          "audibleUntilUptimeNs": 123456789012,
+          "outputLatencyNs": 0,
+          "clock": "offlineRender",
+          "offlineSinkFrame": 48000
+        }
+      }
+    },
+    "play.refused": {
+      "realInTestMode": true,
+      "line": {
+        "event": "play.refused",
+        "uptimeNs": 123456789012,
+        "data": {
+          "reason": "busy"
+        }
+      }
+    },
+    "levels": {
+      "realInTestMode": true,
+      "line": {
+        "event": "levels",
+        "uptimeNs": 123456789012,
+        "data": {
+          "input": 0.12,
+          "output": 0,
+          "inputDbfs": -18.4,
+          "outputDbfs": -120
+        }
+      }
+    },
+    "mic.usersChanged": {
+      "realInTestMode": false,
+      "line": {
+        "event": "mic.usersChanged",
+        "uptimeNs": 123456789012,
+        "data": {
+          "processes": [
+            {
+              "pid": 812,
+              "bundleId": "com.google.Chrome",
+              "executable": null
+            }
+          ]
+        }
+      }
+    },
+    "hotkey.pressed": {
+      "realInTestMode": true,
+      "line": {
+        "event": "hotkey.pressed",
+        "uptimeNs": 123456789012,
+        "data": {
+          "hotkey": {
+            "key": "f19",
+            "modifiers": ["control", "option"]
+          }
+        }
+      }
+    },
+    "hotkey.released": {
+      "realInTestMode": true,
+      "line": {
+        "event": "hotkey.released",
+        "uptimeNs": 123456789012,
+        "data": {
+          "hotkey": {
+            "key": "f19",
+            "modifiers": ["control", "option"]
+          }
+        }
+      }
+    }
+  },
+  "failures": {
+    "permissionMissing": {
+      "id": "c18",
+      "ok": false,
+      "error": {
+        "code": "permission.missing",
+        "message": "This command needs the accessibility permission, which is not granted.",
+        "permission": "accessibility"
+      }
+    },
+    "invalidLine": {
+      "id": null,
+      "ok": false,
+      "error": {
+        "code": "request.invalidJSON",
+        "message": "The line is not a JSON object."
+      }
+    }
+  },
+  "errorCodes": [
+    "request.invalidJSON",
+    "request.missingCommand",
+    "request.invalidParams",
+    "request.lineTooLong",
+    "command.unknown",
+    "command.testModeOnly",
+    "param.missing",
+    "param.invalid",
+    "permission.missing",
+    "permission.refusedInTestMode",
+    "capture.alreadyRunning",
+    "capture.noSource",
+    "capture.failed",
+    "hotkey.unknownKey",
+    "hotkey.unknownModifier",
+    "hotkey.needsModifier",
+    "hotkey.registrationFailed",
+    "hotkey.notSet",
+    "app.notFound",
+    "app.notRunning",
+    "app.openFailed",
+    "window.notFound",
+    "window.focusFailed",
+    "notification.unavailable",
+    "notification.failed",
+    "internal"
+  ]
+}
