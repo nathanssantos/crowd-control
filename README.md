@@ -20,7 +20,7 @@ A decisão está na [ADR-0029](docs/decisions/adr-0029-extensao-do-vscode.md).
 As cinco fases estão feitas. A extensão mostra a barra de status com o consumo, as listas "Precisa de você",
 "Sessões" e "Loops", os avisos na janela, a conta em uso nos terminais novos e a troca de conta que reabre a conversa.
 As telas de loops, setup, contas, ajustes e observação abrem em painéis do VS Code, e também num navegador. Ela se
-instala por um pacote `.vsix`. Faltam as provas com o Claude Code de verdade: os hooks num terminal do VS Code e a troca
+instala por um pacote `.vsix`. O pedido pode sair falado, pelo ditado do VS Code, com o microfone em cada sessão. Faltam as provas com o Claude Code de verdade: os hooks num terminal do VS Code e a troca
 com duas contas. A lista está em [`docs/extensao.md`](docs/extensao.md) e o resto em [`docs/plano.md`](docs/plano.md).
 
 ## As três peças
@@ -195,5 +195,6 @@ Nenhum teste automático gasta token nem toca a sua configuração.
 | [0029](docs/decisions/adr-0029-extensao-do-vscode.md) | O Crowd Control vira uma extensão do VS Code, sem chat |
 | [0030](docs/decisions/adr-0030-qual-janela-avisa-e-age.md) | Qual janela do VS Code avisa e age |
 | [0031](docs/decisions/adr-0031-pacote-aponta-para-a-checkout.md) | O pacote da extensão aponta para a checkout, sem levar o serviço |
+| [0032](docs/decisions/adr-0032-falar-com-um-agente.md) | Falar com um agente pelo ditado do VS Code |
 
 As outras decisões valem no repositório `crowd-control-classic`, onde o painel antigo ficou parado.
