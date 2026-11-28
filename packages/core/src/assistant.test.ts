@@ -54,6 +54,7 @@ describe('the view of the assistant', () => {
       captions: [],
       persona: null,
       items: [],
+      assistantChange: null,
     });
   });
 
