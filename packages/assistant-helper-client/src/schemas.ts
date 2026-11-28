@@ -230,6 +230,14 @@ export const commandSchemas = {
     params: z.strictObject({ volume: z.number().min(0).max(1) }),
     result: playbackDescription,
   },
+  'play.tone': {
+    params: z.strictObject({ tone: z.literal('asleep').optional() }),
+    result: z.strictObject({ speech: z.string(), tone: z.literal('asleep'), durationMs: z.number() }),
+  },
+  'url.open': {
+    params: z.strictObject({ url: z.string() }),
+    result: z.strictObject({ url: z.string(), opened: z.boolean() }),
+  },
   'mic.users': {
     params: empty,
     result: z.strictObject({ processes: z.array(audioInputProcess), excludesPid: z.number() }),

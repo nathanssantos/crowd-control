@@ -40,6 +40,7 @@ public final class Helper {
     private var terminating = false
     private var openSpeech: (speech: String, resampler: StreamResampler?)?
     private var speechCounter = 0
+    private var toneCounter = 0
     private var pendingStopReplies: [String: (report: JSONValue, deliver: (JSONValue) -> Void)] = [:]
     private static let stopMarkWaitSeconds = 0.25
 
@@ -491,6 +492,36 @@ public final class Helper {
             self.onMain(respond) {
                 try self.hotkeys.inject(pressed: phase == "pressed")
                 return ["injected": .string(phase)]
+            }
+        }
+        handlers[CommandName.playTone] = { [unowned self] request, respond in
+            let tone = try request.string("tone") ?? "asleep"
+            guard tone == "asleep" else { throw ControlFailure.invalidParam("tone", "must be asleep") }
+            guard self.openSpeech == nil, self.backend.speech.currentSpeech == nil else {
+                throw ControlFailure(code: ErrorCode.playBusy, message: "A speech is playing.")
+            }
+            self.toneCounter += 1
+            let speech = "tone-\(self.toneCounter)"
+            self.playbackStreamOpened(PlaybackHeader(sampleRate: Tone.sampleRate, speech: speech))
+            self.playbackSamplesReceived(Tone.asleep())
+            self.playbackStreamClosed()
+            respond(.success(["speech": .string(speech), "tone": .string(tone), "durationMs": .number(Tone.durationMilliseconds)]))
+        }
+        handlers[CommandName.urlOpen] = { [unowned self] request, respond in
+            guard let address = try request.string("url") else { throw ControlFailure.missingParam("url") }
+            guard let url = URL(string: address), let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http", url.host != nil else {
+                throw ControlFailure(code: ErrorCode.urlInvalid, message: "Only http and https addresses open.")
+            }
+            if self.options.testMode {
+                return respond(.success(["url": .string(url.absoluteString), "opened": .bool(false)]))
+            }
+            DispatchQueue.main.async {
+                let opened = NSWorkspace.shared.open(url)
+                if opened {
+                    respond(.success(["url": .string(url.absoluteString), "opened": .bool(true)]))
+                } else {
+                    respond(.failure(ControlFailure(code: ErrorCode.urlOpenFailed, message: "The browser did not open \(url.absoluteString).")))
+                }
             }
         }
         handlers[CommandName.appOpen] = { [unowned self] request, respond in

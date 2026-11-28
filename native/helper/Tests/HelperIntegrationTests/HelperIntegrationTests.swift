@@ -10,6 +10,7 @@ private let commandsCoveredHere: Set<String> = [
     CommandName.hello, CommandName.quit,
     CommandName.captureStart, CommandName.captureStop, CommandName.captureStatus, CommandName.captureSetVoiceProcessing,
     CommandName.playStop, CommandName.playDuck, CommandName.playUnduck, CommandName.playStatus, CommandName.playSetVolume,
+    CommandName.playTone, CommandName.urlOpen,
     CommandName.testSetCaptureFile,
     CommandName.windowShow, CommandName.windowHide, CommandName.windowSetFrame, CommandName.windowSetMode,
     CommandName.windowSetInteractive, CommandName.windowPerform, CommandName.windowSetMenu, CommandName.windowState,
@@ -507,6 +508,39 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
             #expect(code(try session.client.send(CommandName.playSetVolume, ["volume": 1.5])) == ErrorCode.invalidParam)
             #expect(code(try session.client.send(CommandName.playSetVolume)) == ErrorCode.missingParam)
             try session.client.send(CommandName.playStop).unwrap()
+        }
+    }
+
+    @Test func theAsleepToneIsShortSoftAndAtTheSpeechVolume() throws {
+        try withHelper("tone") { session throws in
+            try session.client.send(CommandName.playSetVolume, ["volume": 0.5]).unwrap()
+            let played = try session.client.send(CommandName.playTone, ["tone": "asleep"]).unwrap()
+            #expect(played["speech"]?.stringValue == "tone-1")
+            #expect(played["durationMs"]?.doubleValue == 240)
+            let started = try session.client.waitForEvent(EventName.playStarted, timeout: 3)
+            #expect(started.data["speech"]?.stringValue == "tone-1")
+            let level = meanOutputLevel(session.client, seconds: 0.2)
+            let finished = try session.client.waitForEvent(EventName.playFinished, timeout: 3)
+            #expect(abs((finished.data["playedMs"]?.doubleValue ?? 0) - 240) < 2)
+            #expect(level > 0.005 && level < 0.12 * 0.5)
+            #expect(code(try session.client.send(CommandName.playTone, ["tone": "loud"])) == ErrorCode.invalidParam)
+            let long = Signal.tone(frequency: 440, amplitude: 0.2, seconds: 2, sampleRate: 16_000)
+            let writer = try PlaybackWriter.stream(long, to: session.process.playbackPath, closeWhenDone: false)
+            defer { writer.close() }
+            _ = try session.client.waitForEvent(EventName.playStarted, timeout: 3) { $0.data["speech"]?.stringValue != "tone-1" }
+            #expect(code(try session.client.send(CommandName.playTone)) == ErrorCode.playBusy)
+            try session.client.send(CommandName.playStop).unwrap()
+        }
+    }
+
+    @Test func anAddressOpensOnlyWhenItIsWebAndTestModeNeverOpensIt() throws {
+        try withHelper("url") { session throws in
+            let reply = try session.client.send(CommandName.urlOpen, ["url": "https://www.youtube.com"]).unwrap()
+            #expect(reply["url"]?.stringValue == "https://www.youtube.com")
+            #expect(reply["opened"]?.boolValue == false)
+            #expect(code(try session.client.send(CommandName.urlOpen, ["url": "file:///etc/hosts"])) == ErrorCode.urlInvalid)
+            #expect(code(try session.client.send(CommandName.urlOpen, ["url": "youtube"])) == ErrorCode.urlInvalid)
+            #expect(code(try session.client.send(CommandName.urlOpen)) == ErrorCode.missingParam)
         }
     }
 

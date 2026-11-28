@@ -43,6 +43,8 @@ public enum CommandName {
     public static let playUnduck = "play.unduck"
     public static let playStatus = "play.status"
     public static let playSetVolume = "play.setVolume"
+    public static let playTone = "play.tone"
+    public static let urlOpen = "url.open"
     public static let micUsers = "mic.users"
     public static let hotkeySet = "hotkey.set"
     public static let hotkeyClear = "hotkey.clear"
@@ -103,6 +105,8 @@ public enum CommandCatalog {
         CommandDescriptor(CommandName.playUnduck),
         CommandDescriptor(CommandName.playStatus),
         CommandDescriptor(CommandName.playSetVolume),
+        CommandDescriptor(CommandName.playTone),
+        CommandDescriptor(CommandName.urlOpen),
         CommandDescriptor(CommandName.micUsers),
         CommandDescriptor(CommandName.hotkeySet),
         CommandDescriptor(CommandName.hotkeyClear),
