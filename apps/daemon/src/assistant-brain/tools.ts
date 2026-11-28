@@ -8,10 +8,15 @@ import {
   type AssistantSettingsPatch,
   type AssistantToolInput,
   type AssistantToolName,
+  assistantSettingSchemas,
   assistantSettingsPatchSchema,
+  type SecretFileMode,
 } from '@crowd-control/protocol';
 import type { LoopReader } from '../loops.ts';
 import type { CommandChannel } from './command-channel.ts';
+import type { Memory } from './memory.ts';
+import type { ProjectCards } from './project-cards.ts';
+import type { ProjectFiles } from './project-files.ts';
 
 export const NOT_AVAILABLE_YET = 'Esta ferramenta ainda não está disponível neste serviço.';
 const PAUSED_BY_THE_ASSISTANT = 'Pausado pelo assistente, a pedido da pessoa.';
@@ -27,6 +32,11 @@ export interface ToolExecutorDependencies {
   mute: () => void;
   stopSpeaking: () => void;
   askYou: (what: string) => void;
+  memory: Memory;
+  cards: Pick<ProjectCards, 'read'>;
+  files: ProjectFiles;
+  saidAt: (utteranceId: string) => string;
+  setSecretFiles: (secretFiles: Record<string, SecretFileMode>) => void;
 }
 
 type Executor<N extends AssistantToolName> = (input: AssistantToolInput<N>) => Promise<ToolAnswer>;
@@ -54,7 +64,7 @@ function asJson(value: unknown): string {
 }
 
 export function createToolExecutors(dependencies: ToolExecutorDependencies): ToolExecutors {
-  const { workspace, commands, loops } = dependencies;
+  const { workspace, commands, loops, memory, files } = dependencies;
 
   const session = (sessionId: string) => workspace().terminals[sessionId] ?? null;
 
@@ -130,6 +140,13 @@ export function createToolExecutors(dependencies: ToolExecutorDependencies): Too
       return Promise.resolve(said(on ? 'Modo silencioso ligado.' : 'Voz de volta.'));
     },
     setting_change: ({ key, value }) => {
+      if (key === 'secretFiles') {
+        const secretFiles = assistantSettingSchemas.secretFiles.safeParse(value);
+        if (!secretFiles.success)
+          return Promise.resolve(refused('O valor não serve para secretFiles.'));
+        dependencies.setSecretFiles(secretFiles.data);
+        return Promise.resolve(said('Leitura dos arquivos de segredo ajustada.'));
+      }
       const serviceKey = SETTING_KEYS_OF_THE_SERVICE[key];
       if (serviceKey === undefined) return Promise.resolve(refused(NOT_AVAILABLE_YET));
       const patch = assistantSettingsPatchSchema.safeParse({ [serviceKey]: value });
@@ -137,6 +154,26 @@ export function createToolExecutors(dependencies: ToolExecutorDependencies): Too
       dependencies.updateAssistantSettings(patch.data);
       return Promise.resolve(said(`Ajuste ${key} mudado.`));
     },
+    read_memory: ({ note }) => {
+      if (note === null) return Promise.resolve(said(memory.index()));
+      const text = memory.read(note);
+      return Promise.resolve(text === null ? refused(`Não há memória ${note}.`) : said(text));
+    },
+    memory_write: async ({ title, quote, utteranceId }) => {
+      const note = await memory.write({ title, quote, saidAt: dependencies.saidAt(utteranceId) });
+      return said(`Guardado na memória como ${note}.`);
+    },
+    memory_correct: async ({ note, quote, utteranceId }) => {
+      const slug = await memory.correct(note, { quote, saidAt: dependencies.saidAt(utteranceId) });
+      return said(`Memória ${slug} corrigida.`);
+    },
+    memory_remove: async ({ note }) => said(`Memória ${await memory.remove(note)} apagada.`),
+    memory_undo: async () => said(`Desfeito: ${await memory.undo()}.`),
+    read_project_card: async ({ project }) => said(await dependencies.cards.read(project)),
+    read_env_names: ({ project }) => Promise.resolve(said(files.envNames(project))),
+    read_file: (input) => Promise.resolve(said(files.readFile(input))),
+    list_folder: ({ path }) => Promise.resolve(said(files.listFolder(path))),
+    search_files: (input) => Promise.resolve(said(files.search(input))),
     agent_request: ({ sessionId, text }) => {
       const found = session(sessionId);
       if (found === null) return Promise.resolve(refused(`Não há sessão ${sessionId}.`));

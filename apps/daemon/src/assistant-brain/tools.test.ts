@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { emptyWorkspace, type WorkspaceState } from '@crowd-control/core';
 import type {
   AssistantCommand,
@@ -5,7 +8,11 @@ import type {
   TerminalSession,
 } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
+import { ensureAssistantHome } from '../assistant-home.ts';
 import type { CommandResult } from './command-channel.ts';
+import { createMemory } from './memory.ts';
+import { createProjectFiles } from './project-files.ts';
+import { createSecretMask } from './secret-mask.ts';
 import { createToolExecutors, executeTool, NOT_AVAILABLE_YET } from './tools.ts';
 
 function session(id: string, overrides: Partial<TerminalSession> = {}): TerminalSession {
@@ -23,7 +30,14 @@ function session(id: string, overrides: Partial<TerminalSession> = {}): Terminal
   };
 }
 
-function setup(result: CommandResult = { outcome: 'done', message: null }) {
+async function setup(result: CommandResult = { outcome: 'done', message: null }) {
+  const root = mkdtempSync(join(tmpdir(), 'crowd-control-tools-'));
+  const home = await ensureAssistantHome(join(root, 'assistant'));
+  mkdirSync(join(root, 'shop'));
+  writeFileSync(join(root, 'shop', 'README.md'), '# Loja\n');
+  writeFileSync(join(root, 'shop', '.env'), 'API_KEY=sk-live-9f8a7b6c5d4e\n');
+  const mask = createSecretMask();
+  const secretFilesSet: unknown[] = [];
   const state: WorkspaceState = emptyWorkspace();
   state.projects.shop = { id: 'shop', name: 'shop', path: '/repos/shop', createdAt: '' };
   state.terminals.idle = session('idle');
@@ -103,15 +117,67 @@ function setup(result: CommandResult = { outcome: 'done', message: null }) {
       host.stopped += 1;
     },
     askYou: (what) => asked.push(what),
+    memory: createMemory({ home: () => home, mask: mask.mask }),
+    cards: { read: (project) => Promise.resolve(`# ${project}\n`) },
+    files: createProjectFiles({
+      projectsFolder: () => root,
+      dataDirectory: join(root, 'data'),
+      secretMode: () => 'names',
+      mask,
+    }),
+    saidAt: () => '2026-11-28T12:00:00.000Z',
+    setSecretFiles: (value) => secretFilesSet.push(value),
   });
   const run = (name: Parameters<typeof executeTool>[1], input: Record<string, unknown>) =>
     executeTool(executors, name, input);
-  return { run, sent, loopCalls, patches, asked, host };
+  return { run, sent, loopCalls, patches, asked, host, secretFilesSet };
 }
+
+describe('the memory, card, file and secret tools', () => {
+  it('writes, reads, corrects, removes and undoes a memory', async () => {
+    const { run } = await setup();
+    expect(
+      await run('memory_write', { title: 'Canal', quote: 'é o #deploys', utteranceId: 'u1' }),
+    ).toEqual({
+      text: 'Guardado na memória como canal.',
+      isError: false,
+    });
+    expect((await run('read_memory', { note: null })).text).toContain('[Canal](memory/canal.md)');
+    expect((await run('read_memory', { note: 'canal' })).text).toContain('> é o #deploys');
+    expect((await run('read_memory', { note: 'nope' })).isError).toBe(true);
+    expect(
+      (await run('memory_correct', { note: 'canal', quote: 'é o #releases', utteranceId: 'u2' }))
+        .text,
+    ).toBe('Memória canal corrigida.');
+    expect((await run('memory_remove', { note: 'canal' })).text).toBe('Memória canal apagada.');
+    expect((await run('memory_undo', {})).text).toBe('Desfeito: memory: remove canal.');
+  });
+
+  it('reads a card, the env key names, a file, a folder and a search', async () => {
+    const { run } = await setup();
+    expect((await run('read_project_card', { project: 'shop' })).text).toBe('# shop\n');
+    expect((await run('read_env_names', { project: 'shop' })).text).toBe('.env: API_KEY');
+    expect((await run('read_file', { path: 'shop/README.md' })).text).toContain('1: # Loja');
+    expect((await run('read_file', { path: 'shop/.env' })).isError).toBe(true);
+    expect((await run('list_folder', { path: 'shop' })).text).toContain('README.md');
+    expect((await run('search_files', { path: 'shop', name: 'read' })).text).toBe('shop/README.md');
+  });
+
+  it('a change of the secret files setting is kept by the service', async () => {
+    const { run, secretFilesSet } = await setup();
+    expect(
+      (await run('setting_change', { key: 'secretFiles', value: { shop: 'read' } })).isError,
+    ).toBe(false);
+    expect(
+      (await run('setting_change', { key: 'secretFiles', value: { shop: 'all' } })).isError,
+    ).toBe(true);
+    expect(secretFilesSet).toEqual([{ shop: 'read' }]);
+  });
+});
 
 describe('the tools the service runs', () => {
   it('reads the situation, a session, the pendings and a loop', async () => {
-    const { run, loopCalls } = setup();
+    const { run, loopCalls } = await setup();
     expect((await run('read_situation', {})).text).toContain('Projeto "shop"');
     expect(JSON.parse((await run('read_session', { sessionId: 'asking' })).text)).toMatchObject({
       state: 'waiting',
@@ -126,7 +192,7 @@ describe('the tools the service runs', () => {
   });
 
   it('a request reaches a session only when it waits for one', async () => {
-    const { run, sent } = setup();
+    const { run, sent } = await setup();
     expect(await run('agent_request', { sessionId: 'idle', text: 'roda os testes' })).toEqual({
       text: 'Entregue no terminal da sessão.',
       isError: false,
@@ -139,7 +205,7 @@ describe('the tools the service runs', () => {
   });
 
   it('an answer reaches a session only when it asked a question', async () => {
-    const { run, sent } = setup();
+    const { run, sent } = await setup();
     await run('agent_answer', { sessionId: 'asking', answer: 'A' });
     expect((await run('agent_answer', { sessionId: 'permission', answer: 'sim' })).isError).toBe(
       true,
@@ -150,7 +216,7 @@ describe('the tools the service runs', () => {
   });
 
   it('a command no window ran comes back as a failure', async () => {
-    const { run } = setup({ outcome: 'expired', message: 'Nenhuma janela.' });
+    const { run } = await setup({ outcome: 'expired', message: 'Nenhuma janela.' });
     expect(await run('agent_request', { sessionId: 'idle', text: 'x' })).toEqual({
       text: 'Nenhuma janela.',
       isError: true,
@@ -159,7 +225,7 @@ describe('the tools the service runs', () => {
       text: 'Nenhuma janela.',
       isError: true,
     });
-    const silent = setup({ outcome: 'failed', message: null });
+    const silent = await setup({ outcome: 'failed', message: null });
     expect((await silent.run('agent_request', { sessionId: 'idle', text: 'x' })).isError).toBe(
       true,
     );
@@ -167,13 +233,13 @@ describe('the tools the service runs', () => {
   });
 
   it('brings a terminal to the front through the command channel', async () => {
-    const { run, sent } = setup();
+    const { run, sent } = await setup();
     expect((await run('focus_terminal', { sessionId: 'idle' })).isError).toBe(false);
     expect(sent).toEqual([{ kind: 'focus_terminal', sessionId: 'idle' }]);
   });
 
   it('pauses, resumes and changes the mode of a loop', async () => {
-    const { run, loopCalls } = setup();
+    const { run, loopCalls } = await setup();
     await run('loop_pause', { projectId: 'shop', scope: 'epic-9' });
     await run('loop_resume', { projectId: 'shop', scope: 'epic-9' });
     await run('loop_set_mode', { projectId: 'shop', scope: 'epic-9', mode: 'economico' });
@@ -181,7 +247,7 @@ describe('the tools the service runs', () => {
   });
 
   it('changes one of its own settings, by the name the service uses', async () => {
-    const { run, patches } = setup();
+    const { run, patches } = await setup();
     expect((await run('setting_change', { key: 'model', value: 'opus' })).isError).toBe(false);
     await run('setting_change', { key: 'persona', value: '/home/persona.md' });
     expect((await run('setting_change', { key: 'name', value: '' })).isError).toBe(true);
@@ -193,7 +259,7 @@ describe('the tools the service runs', () => {
   });
 
   it('hears and speaks less, asks the person, and turns the silent mode on and off', async () => {
-    const { run, host, patches, asked } = setup();
+    const { run, host, patches, asked } = await setup();
     await run('mute', {});
     await run('stop_speaking', {});
     await run('quiet_mode', { on: true });
@@ -205,7 +271,7 @@ describe('the tools the service runs', () => {
   });
 
   it('a tool with no executor yet answers that it is not available', async () => {
-    const { run } = setup();
+    const { run } = await setup();
     expect(await run('slack_send', { recipients: ['#x'], text: 'oi' })).toEqual({
       text: NOT_AVAILABLE_YET,
       isError: true,
@@ -213,7 +279,7 @@ describe('the tools the service runs', () => {
   });
 
   it('an executor that breaks answers with the reason', async () => {
-    const { run } = setup();
+    const { run } = await setup();
     const broken = await executeTool(
       { read_situation: () => Promise.reject(new Error('sem banco')) },
       'read_situation',

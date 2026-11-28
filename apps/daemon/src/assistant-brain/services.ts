@@ -2,7 +2,9 @@ import {
   allowedConnectors,
   type AssistantMcpServer,
   createAssistantBrain,
+  type CardWriter,
   createAssistantToolServer,
+  createModelCardWriter,
   createModelJudge,
   createModelRelayCheck,
   listAccountMcpServers,
@@ -11,7 +13,10 @@ import {
 } from '@crowd-control/assistant-brain';
 import {
   type AssistantGate,
+  type CallFacts,
   createAssistantGate,
+  NO_FACTS,
+  type ToolCall,
   type Judge,
   type RelayCheck,
 } from '@crowd-control/assistant-gate';
@@ -20,12 +25,14 @@ import {
   ASSISTANT_STREAM,
   ASSISTANT_TOOLS_PATH,
   ASSISTANT_TOOLS_SECRET_FILE,
+  assistantToolId,
   type AssistantSettingKey,
   assistantSettingsOf,
   type EventEnvelope,
   LOOPBACK_HOST,
   type LoopSummary,
   type OpenedTerminal,
+  type SecretFileMode,
   type TerminalPurpose,
 } from '@crowd-control/protocol';
 import type { AssistantHost } from '../assistant/assistant-host.ts';
@@ -39,6 +46,10 @@ import { type AuthorizationFlow, createAuthorizationFlow } from './authorization
 import { type BrainAdapter, createBrainAdapter, type CreateBrain } from './brain-adapter.ts';
 import { createEventCommandChannel, type EventCommandChannel } from './command-channel.ts';
 import { createHandOver, type HandOverService } from './hand-over.ts';
+import { createMemory } from './memory.ts';
+import { createProjectCards } from './project-cards.ts';
+import { createProjectFiles } from './project-files.ts';
+import { createSecretMask, type SecretMask } from './secret-mask.ts';
 import type { AssistantBrainRoutes } from './routes.ts';
 import { createToolRunner } from './tool-runner.ts';
 import { createToolExecutors } from './tools.ts';
@@ -62,6 +73,7 @@ export interface AssistantBrainServicesOptions {
   listMcpServers?: (configDirectory: string | null, home: string) => Promise<McpServerStatus[]>;
   toolServer?: (run: RunAssistantTool) => AssistantMcpServer;
   git?: RunGit;
+  writeCard?: CardWriter;
 }
 
 export interface AssistantBrainServices {
@@ -71,8 +83,18 @@ export interface AssistantBrainServices {
   handOver: HandOverService;
   commands: EventCommandChannel;
   routes: AssistantBrainRoutes;
+  mask: SecretMask;
   start: () => Promise<void>;
   stop: () => void;
+}
+
+const FILE_TOOLS: ReadonlySet<string> = new Set(
+  ['read_file', 'list_folder', 'search_files'].map(assistantToolId),
+);
+
+function lastSecretFilesIn(events: readonly EventEnvelope[]): Record<string, SecretFileMode> {
+  const changed = events.findLast((event) => event.type === 'assistant.secret_files_changed');
+  return changed?.type === 'assistant.secret_files_changed' ? changed.payload.secretFiles : {};
 }
 
 function lastSessionIn(events: readonly EventEnvelope[]): string | null {
@@ -88,13 +110,17 @@ export function createAssistantBrainServices(
   const home = () =>
     assistantHomeOf({
       chosenHome: null,
-      projectsFolder: manager.snapshot().settings.projectsFolder ?? config.browseRoot,
+      projectsFolder: projectsFolder(),
     });
   const configDirectory = () => accountInUse(manager.snapshot(), now())?.configDirectory ?? null;
+  const mask = createSecretMask();
   const record = (event: Parameters<EventStore['append']>[0]) => {
-    store.append(event);
+    store.append(mask.maskDeep(event));
   };
-  let sessionId = lastSessionIn(store.readStream(ASSISTANT_STREAM, 0));
+  const recorded = store.readStream(ASSISTANT_STREAM, 0);
+  let sessionId = lastSessionIn(recorded);
+  let secretFiles = lastSecretFilesIn(recorded);
+  const projectsFolder = () => manager.snapshot().settings.projectsFolder ?? config.browseRoot;
 
   const modelCheck = () => ({
     configDirectory: configDirectory(),
@@ -117,6 +143,7 @@ export function createAssistantBrainServices(
     voice: () => settings().voice,
     persona: () => settings().personaPath,
     teamsSending: () => false,
+    secretFiles: () => secretFiles,
   };
   const gate = createAssistantGate({
     judge,
@@ -146,6 +173,39 @@ export function createAssistantBrainServices(
     loops: await loopsByProject(),
   });
 
+  const files = createProjectFiles({
+    projectsFolder,
+    dataDirectory: config.dataDirectory,
+    secretMode: (project) => secretFiles[project] ?? 'names',
+    mask,
+  });
+  const memory = createMemory({
+    home,
+    mask: mask.mask,
+    ...(options.git ? { git: options.git } : {}),
+  });
+  const writeCard: CardWriter =
+    options.writeCard ?? ((sources) => createModelCardWriter(modelCheck())(sources));
+  const cards = createProjectCards({
+    projectsFolder,
+    home,
+    writeCard,
+    ...(options.git ? { git: options.git } : {}),
+  });
+  const factsOf = (call: ToolCall): Promise<CallFacts> => {
+    const input = call.input as { path?: unknown } | null;
+    if (!FILE_TOOLS.has(call.toolName) || typeof input?.path !== 'string') {
+      return Promise.resolve(NO_FACTS);
+    }
+    const { insideProjects, secret, secretReadable } = files.resolve(input.path);
+    return Promise.resolve({
+      pageUrl: null,
+      field: null,
+      path: { insideProjects, secret, secretReadable },
+    });
+  };
+  let flowForTools: AuthorizationFlow | null = null;
+
   const executors = createToolExecutors({
     workspace: () => manager.snapshot(),
     situation,
@@ -164,8 +224,17 @@ export function createAssistantBrainServices(
     askYou: (what) => {
       record({ type: 'assistant.asked_you', payload: { what } });
     },
+    memory,
+    cards,
+    files,
+    saidAt: (utteranceId) =>
+      flowForTools?.utteranceById(utteranceId)?.capturedAt ?? now().toISOString(),
+    setSecretFiles: (next) => {
+      secretFiles = next;
+      record({ type: 'assistant.secret_files_changed', payload: { secretFiles: next } });
+    },
   });
-  const runner = createToolRunner({ gate, executors });
+  const runner = createToolRunner({ gate, executors, factsOf });
   const toolServer = (options.toolServer ?? createAssistantToolServer)(runner.screenedByTheSession);
 
   const listMcpServers =
@@ -197,6 +266,10 @@ export function createAssistantBrainServices(
     utteranceFor: (text) => flow?.utteranceFor(text) ?? null,
     noticeFor: (utterance) => flow?.noticeFor(utterance) ?? Promise.resolve(null),
     waitsForYou: () => flow?.waitsForYou() ?? false,
+    factsOf,
+    context: () =>
+      `Memória (o que a pessoa pediu para lembrar):\n${memory.index()}\n\nCartões dos projetos:\n${cards.index()}`,
+    mask: mask.mask,
   });
   const authorization = createAuthorizationFlow({
     gate,
@@ -207,6 +280,7 @@ export function createAssistantBrainServices(
     },
   });
   flow = authorization;
+  flowForTools = authorization;
 
   const toolsSecret = loadOrCreateSecret(config.dataDirectory, ASSISTANT_TOOLS_SECRET_FILE);
   const handOver = createHandOver({
@@ -235,6 +309,7 @@ export function createAssistantBrainServices(
     gate,
     handOver,
     commands,
+    mask,
     routes: {
       gate,
       flow: authorization,
