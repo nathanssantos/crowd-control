@@ -1,0 +1,93 @@
+import type { Options, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import { InputQueue } from '../input-queue.ts';
+
+const UUID = '00000000-0000-4000-8000-000000000001';
+
+export interface FakeRun {
+  output: InputQueue<SDKMessage>;
+  prompt: string | AsyncIterable<SDKUserMessage>;
+  options: Options;
+  interrupts: number;
+  models: (string | undefined)[];
+  closes: number;
+  failWith: Error | null;
+}
+
+export function sdk(message: Record<string, unknown>): SDKMessage {
+  return { uuid: UUID, session_id: 'claude-1', ...message } as unknown as SDKMessage;
+}
+
+export function createFakeTransport() {
+  const runs: FakeRun[] = [];
+  const startQuery = (parameters: {
+    prompt: string | AsyncIterable<SDKUserMessage>;
+    options?: Options;
+  }) => {
+    const run: FakeRun = {
+      output: new InputQueue<SDKMessage>(),
+      prompt: parameters.prompt,
+      options: parameters.options ?? {},
+      interrupts: 0,
+      models: [],
+      closes: 0,
+      failWith: null,
+    };
+    runs.push(run);
+    const messages = run.output[Symbol.asyncIterator]();
+    return {
+      [Symbol.asyncIterator]() {
+        return this;
+      },
+      async next() {
+        const result = await messages.next();
+        if (result.done && run.failWith) throw run.failWith;
+        return result;
+      },
+      interrupt() {
+        run.interrupts += 1;
+        return Promise.resolve(undefined);
+      },
+      setModel(model?: string) {
+        run.models.push(model);
+        return Promise.resolve();
+      },
+      close() {
+        run.closes += 1;
+        run.output.end();
+      },
+    } as unknown as Query;
+  };
+
+  return {
+    startQuery,
+    runs,
+    last(): FakeRun {
+      const run = runs.at(-1);
+      if (!run) throw new Error('no run started');
+      return run;
+    },
+  };
+}
+
+export async function sentTexts(run: FakeRun, count: number): Promise<string[]> {
+  if (typeof run.prompt === 'string') return [run.prompt];
+  const texts: string[] = [];
+  const iterator = run.prompt[Symbol.asyncIterator]();
+  while (texts.length < count) {
+    const next = await iterator.next();
+    if (next.done) break;
+    const content = next.value.message.content;
+    texts.push(
+      typeof content === 'string'
+        ? content
+        : content.map((block) => (block.type === 'text' ? block.text : '')).join(''),
+    );
+  }
+  return texts;
+}
+
+export function flush(): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+}
