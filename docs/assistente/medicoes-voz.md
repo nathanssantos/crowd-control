@@ -240,6 +240,44 @@ Kokoro, detector e VAD num processo Python; whisper large e whisper small cada u
 
 Carga de tudo, com os arquivos no cache do sistema: 10,9 s. A sessão do cérebro (Claude Code) não está na conta.
 
+## O processo de voz, de ponta a ponta
+
+Medido em 28/11/2026, na mesma máquina, com o ajudante de verdade em modo de teste: um WAV no lugar do microfone, a
+saída gravada em arquivo, nada no alto-falante. O cliente faz o papel do serviço. O protocolo está em `voice/PROTOCOL.md`;
+a medição roda com `voice/scripts/uv.sh run python -m assistant_voice.measurement.bench_voice_process --name <nome>`.
+Os tempos usam o relógio do ajudante (`uptimeNs`): o fim da fala é o início da captura mais a posição da fala no WAV.
+Três repetições de cada, voz Eddy, nome de teste "Vega".
+
+| Do quê | Até quê | Mediana (mín. a máx.) |
+|---|---|---|
+| Fim da fala "Ei, Vega, abre o loop da loja." | evento `wake` | 0,66 s (0,64 a 0,73) |
+| Fim da mesma fala, **large carregado** | evento `utterance` | **1,44 s** (1,40 a 1,46) |
+| Fim da mesma fala, **large descarregado** | evento `utterance` | **2,75 s** (2,02 a 3,70) |
+| `ptt.close`, large carregado | evento `utterance` | 0,77 s (0,76 a 0,78) |
+| `ptt.close`, large descarregado no `ptt.open` | evento `utterance` | 0,78 s (0,77 a 0,84) |
+| Comando `speak` (duas frases) | primeiro áudio no `playback.sock` | **0,31 s** (0,29 a 1,71) |
+| Comando `speak` | `play.started` do ajudante | 0,31 s (0,29 a 1,71) |
+| Início da fala da pessoa sobre a voz do assistente | evento `speech.overAssistant` | **46 ms** (46 a 47) |
+
+- O `wake` sai depois da pausa que fecha a fala (400 ms) e da transcrição do small. O `utterance` espera mais a
+  transcrição do large.
+- Com o large descarregado, a fala espera ele voltar: de 0,7 a 2 s com o arquivo no cache do sistema.
+- O push-to-talk quase não sente o large descarregado: o `ptt.open` já começa a carregar, e ele fica pronto enquanto a
+  pessoa fala.
+- O máximo de 1,71 s do `speak` é a primeira fala depois de carregar o Kokoro. As outras ficaram entre 0,29 e 0,32 s.
+- Os 46 ms do sinal de fala sobre o assistente incluem um quadro do VAD (32 ms) e a entrega do áudio pelo ajudante.
+
+**Parado, com o large descarregado** (escuta da chamada ligada, 30 s de silêncio com ruído baixo):
+
+| Processo | Processador | Memória (`footprint`) | Residente |
+|---|---|---|---|
+| Processo de voz (Python: VAD, Kokoro, servidor de controle) | 2,9% de um núcleo | 986 MB | 1.163 MB |
+| whisper small (`whisper-server`) | 0,5% de um núcleo | 712 MB | 754 MB |
+| **Total** | **3,3% de um núcleo** | **1,7 GB** | 1,9 GB |
+
+- O processador parado é o VAD, que roda em cada quadro de 32 ms. O whisper small só trabalha quando alguém fala.
+- O processo fica pronto (small e Kokoro carregados) em 4,7 s.
+
 ## O que isso diz ao plano
 
 - **O large cabe nesta máquina,** com folga de processador: 0,8 a 1,1 s por fala. Com o Kokoro, o detector e o small,
@@ -252,6 +290,9 @@ Carga de tudo, com os arquivos no cache do sistema: 10,9 s. A sessão do cérebr
   falas e 1% de um núcleo. A chamada sozinha e curta é o ponto fraco (13 de 24).
 - **O modelo treinado da frase vale o esforço** pelo atraso (27 ms contra 0,61 s) e pela chamada sozinha. O custo dele é
   pequeno: 2,9% de um núcleo e 182 MB.
+- **O processo de voz parado pesa 1,7 GB e 3,3% de um núcleo,** com o large descarregado. Um pedido chega ao serviço
+  1,4 s depois que a pessoa para de falar, com o large carregado, e 2,8 s com ele descarregado. O push-to-talk chega em
+  0,8 s nos dois casos.
 - **O ditado das sessões** pode usar o large com um glossário de termos de código: 13% de erro com voz sintética, 0,9 s
   por pedido.
 

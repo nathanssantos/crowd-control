@@ -41,6 +41,16 @@ class UtteranceSegmenter:
     _last_speech_frame: int = 0
     _silent_frames: int = 0
 
+    @property
+    def in_speech(self) -> bool:
+        return self._speech_start_frame is not None
+
+    @property
+    def speech_start_sample(self) -> int | None:
+        if self._speech_start_frame is None:
+            return None
+        return self._speech_start_frame * self.settings.frame_samples
+
     def push(self, speech_probability: float) -> Utterance | None:
         frame = self._frame_index
         self._frame_index += 1

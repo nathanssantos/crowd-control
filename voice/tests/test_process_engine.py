@@ -1,0 +1,183 @@
+import numpy as np
+import pytest
+
+from assistant_voice.audio import SPEECH_SAMPLE_RATE, Pcm
+from assistant_voice.process.engine import PushToTalkError, VoiceEngine
+from assistant_voice.process.settings import VoiceSettings
+from assistant_voice.process.timeline import PlaybackTimeline
+from assistant_voice.transcription import Transcript
+from assistant_voice.vad import VAD_FRAME_SAMPLES, SegmenterSettings
+
+SPEECH_LEVEL = 1000
+START = 1000.0
+
+
+class ScriptedTranscriber:
+    def __init__(self, name: str, texts: list[str]) -> None:
+        self.name = name
+        self.texts = texts
+        self.prompts: list[str] = []
+
+    def transcribe(self, pcm: Pcm, *, prompt: str, language: str) -> Transcript:
+        self.prompts.append(prompt)
+        if not self.texts:
+            raise RuntimeError("no scripted transcript left")
+        return Transcript(self.texts.pop(0), 0.1)
+
+
+class Rig:
+    def __init__(self, small: list[str] = (), large: list[str] = ()) -> None:
+        self.events: list[tuple[str, dict[str, object]]] = []
+        self.small = ScriptedTranscriber("whisperSmall", list(small))
+        self.large = ScriptedTranscriber("whisperLarge", list(large))
+        self.preloads = 0
+        self.timeline = PlaybackTimeline()
+        self.received = 0
+        self.engine = VoiceEngine(
+            vad_probability=lambda frame: 0.9 if np.abs(frame).max() >= SPEECH_LEVEL else 0.0,
+            vad_reset=lambda: None,
+            small=self.small,
+            large=self.large,
+            preload_large=self._preload,
+            emit=lambda name, data: self.events.append((name, data)),
+            timeline=self.timeline,
+            settings=VoiceSettings(name="Vega", wake_phrases=("ei {nome}", "ô {nome}")),
+            segmenter_settings=SegmenterSettings(minimum_silence_ms=256, minimum_speech_ms=64, padding_ms=0),
+            clock=lambda: START,
+        )
+        self.engine.wake_listening = True
+
+    def _preload(self) -> None:
+        self.preloads += 1
+
+    def feed(self, speech_seconds: float, silence_seconds: float = 0.5) -> None:
+        for seconds, level in ((speech_seconds, SPEECH_LEVEL), (silence_seconds, 0)):
+            frames = round(seconds * SPEECH_SAMPLE_RATE / VAD_FRAME_SAMPLES)
+            for _ in range(frames):
+                self.received += VAD_FRAME_SAMPLES
+                self.engine.on_audio(
+                    np.full(VAD_FRAME_SAMPLES, level, dtype=np.int16), START + self.received / SPEECH_SAMPLE_RATE
+                )
+
+    def names(self) -> list[str]:
+        return [name for name, _ in self.events]
+
+    def data(self, name: str) -> dict[str, object]:
+        return next(data for event, data in self.events if event == name)
+
+
+def test_phrase_and_request_in_one_breath_give_one_wake_and_one_stripped_utterance():
+    rig = Rig(small=["Ei, Vega, abre o lobby da loja."], large=["Ei, Vega, abre o loop da loja."])
+    rig.feed(1.0)
+    rig.engine.process_pending()
+    assert rig.names() == ["wake", "utterance"]
+    assert rig.data("wake")["phrase"] == "ei Vega"
+    assert rig.data("wake")["utteranceId"] == rig.data("utterance")["id"]
+    assert rig.data("utterance")["text"] == "abre o loop da loja."
+    assert rig.data("utterance")["source"] == "wake"
+
+
+def test_request_falls_back_to_the_small_transcript_when_the_large_lost_the_phrase():
+    rig = Rig(small=["Ei, Vega, pausa o loop."], large=["Pausa o loop."])
+    rig.feed(1.0)
+    rig.engine.process_pending()
+    assert rig.data("utterance")["text"] == "pausa o loop."
+
+
+def test_speech_without_the_phrase_gives_no_event():
+    rig = Rig(small=["O build passou."])
+    rig.feed(1.0)
+    rig.engine.process_pending()
+    assert rig.events == []
+
+
+def test_nothing_is_transcribed_while_wake_listening_is_off():
+    rig = Rig()
+    rig.engine.wake_listening = False
+    rig.feed(1.0)
+    assert rig.engine.jobs.empty()
+
+
+def test_phrase_alone_waits_for_the_request_and_preloads_the_large_model():
+    rig = Rig(small=["Ô, Vega."], large=["Abre o loop da loja."])
+    rig.feed(0.5)
+    rig.engine.process_pending()
+    assert rig.data("wake")["awaitingRequestUntil"] is not None
+    assert rig.preloads == 1
+    rig.feed(1.0)
+    rig.engine.process_pending()
+    assert rig.names() == ["wake", "speech.started", "speech.ended", "utterance"]
+    assert rig.data("utterance")["source"] == "followUp"
+    assert rig.data("utterance")["text"] == "Abre o loop da loja."
+
+
+def test_after_the_follow_up_window_speech_goes_back_to_wake_listening():
+    rig = Rig(small=["Ô, Vega.", "Abre o loop."])
+    rig.engine.configure({"followUpSeconds": 0.2})
+    rig.feed(0.5, silence_seconds=1.0)
+    rig.engine.process_pending()
+    rig.feed(1.0)
+    rig.engine.process_pending()
+    assert rig.names() == ["wake"]
+
+
+def test_push_to_talk_transcribes_everything_between_open_and_close_with_its_terms():
+    rig = Rig(large=["Refatora o useEffect."])
+    rig.engine.open_push_to_talk("ptt-1", ("useEffect",))
+    rig.feed(1.0)
+    assert rig.engine.close_push_to_talk() == "ptt-1"
+    rig.engine.process_pending()
+    assert rig.names() == ["speech.started", "speech.ended", "utterance"]
+    assert rig.data("utterance") | {"audioStartAt": 0, "audioEndAt": 0} == {
+        "id": "ptt-1",
+        "text": "Refatora o useEffect.",
+        "source": "pushToTalk",
+        "audioStartAt": 0,
+        "audioEndAt": 0,
+        "overlappedOwnSpeech": False,
+        "model": "whisperLarge",
+    }
+    assert "useEffect" in rig.large.prompts[0]
+    assert rig.preloads == 1
+
+
+def test_push_to_talk_cannot_open_twice():
+    rig = Rig()
+    rig.engine.open_push_to_talk("a", ())
+    with pytest.raises(PushToTalkError):
+        rig.engine.open_push_to_talk("b", ())
+
+
+def test_speech_over_the_assistant_is_signalled_before_any_transcription():
+    rig = Rig(small=["Ei, Vega, para."], large=["para."])
+    rig.timeline.extend("say-1", now=START, seconds=10.0)
+    rig.feed(0.2, silence_seconds=0.0)
+    assert rig.names() == ["speech.overAssistant", "speech.started"]
+    assert rig.data("speech.overAssistant")["speechId"] == "say-1"
+    assert rig.engine.jobs.empty()
+    rig.feed(0.0, silence_seconds=0.5)
+    rig.engine.process_pending()
+    assert rig.data("utterance")["overlappedOwnSpeech"] is True
+
+
+def test_speech_is_not_announced_while_only_wake_listening():
+    rig = Rig(small=["O build passou."])
+    rig.feed(1.0)
+    assert "speech.started" not in rig.names()
+
+
+def test_a_new_name_wakes_at_once_and_the_old_one_stops():
+    rig = Rig(small=["Ei, Vega, abre o loop.", "Ei, Nina, abre o loop."], large=["Ei, Nina, abre o loop."])
+    rig.engine.configure({"name": "Nina"})
+    rig.feed(1.0)
+    rig.feed(1.0)
+    rig.engine.process_pending()
+    assert [data["phrase"] for name, data in rig.events if name == "wake"] == ["ei Nina"]
+
+
+def test_a_failed_transcription_becomes_an_error_event():
+    rig = Rig()
+    rig.feed(1.0)
+    rig.engine.process_pending()
+    assert rig.names() == ["error"]
+    assert rig.data("error")["code"] == "transcription.failed"

@@ -4,13 +4,13 @@ from dataclasses import dataclass
 import numpy as np
 
 from assistant_voice.audio import Pcm, float_to_pcm16
+from assistant_voice.defaults import DEFAULT_VOICE
 from assistant_voice.models import KOKORO_CONFIG, KOKORO_VOICES, KOKORO_WEIGHTS
 from assistant_voice.sentences import split_sentences
 
 KOKORO_SAMPLE_RATE = 24000
 KOKORO_REPOSITORY = "hexgrad/Kokoro-82M"
 PORTUGUESE_LANGUAGE_CODE = "p"
-DEFAULT_VOICE = "pm_alex"
 
 
 @dataclass(frozen=True)

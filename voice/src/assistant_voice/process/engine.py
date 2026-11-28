@@ -1,0 +1,282 @@
+import queue
+import threading
+import time
+import uuid
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from typing import Protocol
+
+import numpy as np
+
+from assistant_voice.audio import SPEECH_SAMPLE_RATE, Pcm
+from assistant_voice.process.settings import VoiceSettings, configure
+from assistant_voice.process.timeline import PlaybackTimeline
+from assistant_voice.transcription import Transcript
+from assistant_voice.vad import VAD_FRAME_SAMPLES, SegmenterSettings, UtteranceSegmenter
+
+KEPT_AUDIO_SECONDS = 120
+WAKE_SOURCE = "wake"
+FOLLOW_UP_SOURCE = "followUp"
+PUSH_TO_TALK_SOURCE = "pushToTalk"
+
+Emit = Callable[[str, dict[str, object]], None]
+
+
+class Transcribing(Protocol):
+    name: str
+
+    def transcribe(self, pcm: Pcm, *, prompt: str, language: str) -> Transcript: ...
+
+
+@dataclass(frozen=True)
+class TranscriptionJob:
+    source: str
+    pcm: Pcm
+    start_time: float
+    end_time: float
+    utterance_id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
+    utterance_terms: tuple[str, ...] = ()
+
+
+@dataclass
+class _PushToTalk:
+    utterance_id: str
+    start_sample: int
+    terms: tuple[str, ...]
+
+
+class PushToTalkError(RuntimeError):
+    pass
+
+
+class VoiceEngine:
+    def __init__(
+        self,
+        *,
+        vad_probability: Callable[[np.ndarray], float],
+        vad_reset: Callable[[], None],
+        small: Transcribing,
+        large: Transcribing,
+        preload_large: Callable[[], None],
+        emit: Emit,
+        timeline: PlaybackTimeline,
+        settings: VoiceSettings | None = None,
+        segmenter_settings: SegmenterSettings | None = None,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
+        self._vad_probability = vad_probability
+        self._vad_reset = vad_reset
+        self._small = small
+        self._large = large
+        self._preload_large = preload_large
+        self._emit = emit
+        self._timeline = timeline
+        self._settings = settings or VoiceSettings()
+        self._segmenter_settings = segmenter_settings or SegmenterSettings()
+        self._clock = clock
+        self._lock = threading.RLock()
+        self.jobs: queue.Queue[TranscriptionJob] = queue.Queue()
+        self.wake_listening = False
+        self._awaiting_request_until = 0.0
+        self._push_to_talk: _PushToTalk | None = None
+        self._audio = np.zeros(0, dtype=np.int16)
+        self._audio_first_sample = 0
+        self._received_samples = 0
+        self._last_arrival = clock()
+        self._pending = np.zeros(0, dtype=np.int16)
+        self._segmenter = UtteranceSegmenter(self._segmenter_settings)
+        self._segmenter_base = 0
+        self._announced = False
+
+    @property
+    def settings(self) -> VoiceSettings:
+        return self._settings
+
+    def configure(self, params: Mapping[str, object]) -> VoiceSettings:
+        with self._lock:
+            self._settings = configure(self._settings, params)
+            return self._settings
+
+    def reset_stream(self) -> None:
+        with self._lock:
+            self._vad_reset()
+            self._pending = np.zeros(0, dtype=np.int16)
+            self._segmenter = UtteranceSegmenter(self._segmenter_settings)
+            self._segmenter_base = self._received_samples
+            self._announced = False
+
+    def sample_time(self, sample: int) -> float:
+        return self._last_arrival - (self._received_samples - sample) / SPEECH_SAMPLE_RATE
+
+    def _keep(self, samples: np.ndarray) -> None:
+        self._audio = np.concatenate([self._audio, samples])
+        excess = len(self._audio) - KEPT_AUDIO_SECONDS * SPEECH_SAMPLE_RATE
+        if excess > 0:
+            self._audio = self._audio[excess:]
+            self._audio_first_sample += excess
+
+    def _slice(self, start: int, end: int) -> Pcm:
+        first = max(0, start - self._audio_first_sample)
+        last = max(first, end - self._audio_first_sample)
+        return Pcm(self._audio[first:last].copy(), SPEECH_SAMPLE_RATE)
+
+    def on_audio(self, samples: np.ndarray, arrival: float) -> None:
+        with self._lock:
+            self._keep(samples)
+            self._received_samples += len(samples)
+            self._last_arrival = arrival
+            self._pending = np.concatenate([self._pending, samples])
+            frame_count = len(self._pending) // VAD_FRAME_SAMPLES
+            for index in range(frame_count):
+                frame = self._pending[index * VAD_FRAME_SAMPLES : (index + 1) * VAD_FRAME_SAMPLES]
+                self._push_frame(frame)
+            self._pending = self._pending[frame_count * VAD_FRAME_SAMPLES :]
+
+    def _attending(self, moment: float) -> bool:
+        return self._push_to_talk is not None or moment <= self._awaiting_request_until
+
+    def _push_frame(self, frame: np.ndarray) -> None:
+        was_speaking = self._segmenter.in_speech
+        utterance = self._segmenter.push(self._vad_probability(frame))
+        start_sample = self._segmenter.speech_start_sample
+        if not was_speaking and start_sample is not None:
+            self._speech_started(self._segmenter_base + start_sample)
+        if utterance is not None:
+            self._speech_ended(self._segmenter_base + utterance.start_sample, self._segmenter_base + utterance.end_sample)
+
+    def _speech_started(self, sample: int) -> None:
+        moment = self.sample_time(sample)
+        speech_id = self._timeline.speech_at(moment)
+        if speech_id is not None:
+            self._emit(
+                "speech.overAssistant",
+                {"speechId": speech_id, "audioAt": round(moment * 1000), "echoCancelled": self._settings.echo_cancelled},
+            )
+        self._announced = speech_id is not None or self._attending(moment)
+        if self._announced:
+            self._emit("speech.started", {"audioAt": round(moment * 1000), "overAssistant": speech_id is not None})
+
+    def _speech_ended(self, start: int, end: int) -> None:
+        start_time, end_time = self.sample_time(start), self.sample_time(end)
+        if self._announced:
+            self._emit("speech.ended", {"audioStartAt": round(start_time * 1000), "audioEndAt": round(end_time * 1000)})
+            self._announced = False
+        if self._push_to_talk is not None:
+            return
+        if start_time <= self._awaiting_request_until:
+            source = FOLLOW_UP_SOURCE
+        elif self.wake_listening:
+            source = WAKE_SOURCE
+        else:
+            return
+        self.jobs.put(TranscriptionJob(source, self._slice(start, end), start_time, end_time))
+
+    def open_push_to_talk(self, utterance_id: str, terms: tuple[str, ...]) -> None:
+        with self._lock:
+            if self._push_to_talk is not None:
+                raise PushToTalkError(f"push-to-talk {self._push_to_talk.utterance_id} is already open")
+            self._push_to_talk = _PushToTalk(utterance_id, self._received_samples, terms)
+        self._preload_large()
+
+    def close_push_to_talk(self) -> str:
+        with self._lock:
+            opened = self._push_to_talk
+            if opened is None:
+                raise PushToTalkError("no push-to-talk is open")
+            self._push_to_talk = None
+            end = self._received_samples
+            job = TranscriptionJob(
+                PUSH_TO_TALK_SOURCE,
+                self._slice(opened.start_sample, end),
+                self.sample_time(opened.start_sample),
+                self.sample_time(end),
+                utterance_id=opened.utterance_id,
+                utterance_terms=opened.terms,
+            )
+        self.jobs.put(job)
+        return opened.utterance_id
+
+    def cancel_push_to_talk(self) -> str | None:
+        with self._lock:
+            opened, self._push_to_talk = self._push_to_talk, None
+        return opened.utterance_id if opened else None
+
+    def process_pending(self) -> None:
+        while True:
+            try:
+                job = self.jobs.get_nowait()
+            except queue.Empty:
+                return
+            self.run(job)
+
+    def run(self, job: TranscriptionJob) -> None:
+        try:
+            if job.source == WAKE_SOURCE:
+                self._run_wake(job)
+            elif job.source == FOLLOW_UP_SOURCE:
+                self._run_follow_up(job)
+            else:
+                self._deliver(job, self._transcribe_request(job).text)
+        except Exception as error:
+            self._emit("error", {"code": "transcription.failed", "message": str(error), "source": job.source})
+
+    def _transcribe_request(self, job: TranscriptionJob) -> Transcript:
+        settings = self._settings
+        return self._large.transcribe(
+            job.pcm, prompt=settings.request_prompt(job.utterance_terms), language=settings.language
+        )
+
+    def _run_wake(self, job: TranscriptionJob) -> None:
+        settings = self._settings
+        transcript = self._small.transcribe(job.pcm, prompt=settings.wake_prompt, language=settings.language)
+        match = settings.matcher.find(transcript.text)
+        if match is None:
+            return
+        awaiting_until = None if match.remainder else job.end_time + settings.follow_up_seconds
+        self._emit(
+            "wake",
+            {
+                "phrase": match.phrase,
+                "text": transcript.text,
+                "heard": match.heard,
+                "confidence": match.confidence,
+                "audioStartAt": round(job.start_time * 1000),
+                "audioEndAt": round(job.end_time * 1000),
+                "overAssistant": self._timeline.overlaps(job.start_time, job.end_time),
+                "utteranceId": job.utterance_id if match.remainder else None,
+                "awaitingRequestUntil": round(awaiting_until * 1000) if awaiting_until else None,
+            },
+        )
+        if awaiting_until is not None:
+            with self._lock:
+                self._awaiting_request_until = awaiting_until
+            self._preload_large()
+            return
+        request = self._transcribe_request(job).text
+        repeated = settings.matcher.find(request)
+        self._deliver(job, repeated.remainder_text if repeated else match.remainder_text)
+
+    def _run_follow_up(self, job: TranscriptionJob) -> None:
+        text = self._transcribe_request(job).text
+        repeated = self._settings.matcher.find(text)
+        if repeated is not None:
+            text = repeated.remainder_text
+        if not text.strip():
+            return
+        with self._lock:
+            self._awaiting_request_until = 0.0
+        self._deliver(job, text)
+
+    def _deliver(self, job: TranscriptionJob, text: str) -> None:
+        self._emit(
+            "utterance",
+            {
+                "id": job.utterance_id,
+                "text": text,
+                "source": job.source,
+                "audioStartAt": round(job.start_time * 1000),
+                "audioEndAt": round(job.end_time * 1000),
+                "overlappedOwnSpeech": self._timeline.overlaps(job.start_time, job.end_time),
+                "model": self._large.name,
+            },
+        )

@@ -34,3 +34,4 @@ module assistant_voice.measurement.bench_wake check --model small --name "$name"
 measured combined assistant_voice.measurement.bench_combined
 module assistant_voice.measurement.bench_dictation
 module assistant_voice.measurement.bench_playback_rate
+module assistant_voice.measurement.bench_voice_process --name "$name"
