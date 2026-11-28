@@ -199,15 +199,28 @@ describe('the face of the assistant', () => {
     expect(assistantStop).toHaveBeenCalledTimes(1);
   });
 
-  it('the switch of the call by voice saves the change in the settings', async () => {
+  it('the toggle of the call by voice saves the change in the settings', async () => {
     const { updateSettings, user } = renderFace();
-    await user.click(screen.getByRole('switch', { name: 'Chamada por voz' }));
+    const toggle = screen.getByRole('button', { name: 'Chamada por voz' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await user.click(toggle);
     expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { wakeByVoice: true } });
   });
 
-  it('the switch of the call by voice shows the first phrase with the name', () => {
+  it('the toggle of the call by voice says the first phrase with the name in its tooltip', async () => {
     renderFace();
-    expect(screen.getByText('Ele ouve "ei Case" sem você apertar nada.')).toBeInTheDocument();
+    screen.getByRole('button', { name: 'Chamada por voz' }).focus();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'Ele ouve "ei Case" sem você apertar nada.',
+    );
+  });
+
+  it('every control of the face is a small icon with no label written on it', () => {
+    renderFace();
+    for (const name of ['Falar', 'Mudo', 'Calar', 'Volume e voz', 'Chamada por voz']) {
+      const control = screen.getByRole('button', { name });
+      expect(control).toHaveTextContent('');
+    }
   });
 
   it('a request the service refuses shows a notice', async () => {
@@ -414,7 +427,7 @@ describe('the volume and the voice', () => {
       '50%',
     );
     expect(screen.getByText('50%')).toBeInTheDocument();
-    expect(screen.getByRole('switch', { name: 'Voz' })).toBeChecked();
+    expect(screen.getByRole('button', { name: 'Voz' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('the keyboard moves the volume, and the change is saved when it stops', async () => {
@@ -425,10 +438,10 @@ describe('the volume and the voice', () => {
     expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { speechVolume: 0.49 } });
   });
 
-  it('the voice switch turns the voice off, and then the face says the answer comes as text', async () => {
+  it('the voice toggle turns the voice off', async () => {
     const { updateSettings, user } = renderFace();
     await user.click(screen.getByRole('button', { name: 'Volume e voz' }));
-    await user.click(screen.getByRole('switch', { name: 'Voz' }));
+    await user.click(screen.getByRole('button', { name: 'Voz' }));
     expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { voiceOn: false } });
   });
 

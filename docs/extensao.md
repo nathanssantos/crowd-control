@@ -260,6 +260,7 @@ nos avisos e na própria cara. O manifesto só diz "Assistente".
   transparente;
 - maximizada ou em tela cheia, mostra a cara inteira, com a legenda, com fundo do tema.
 
+Os controles da cara são ícones pequenos, sem texto e sem fundo, com a dica no passar do mouse e no foco do teclado.
 A linha é a mesma da aba, com o mesmo desenho e a mesma altura em todo lugar. Só muda o que fica em volta dela. A cor da
 linha é um parâmetro só, que hoje vem do tema.
 

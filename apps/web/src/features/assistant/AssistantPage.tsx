@@ -11,7 +11,6 @@ import {
 } from '@crowd-control/protocol';
 import {
   Banner,
-  Button,
   cx,
   FOCUS_RING,
   IconButton,
@@ -20,9 +19,10 @@ import {
   PulseDot,
   SilenceIcon,
   Slider,
-  Switch,
   TalkIcon,
+  VoiceIcon,
   VolumeIcon,
+  WakeIcon,
   WarningIcon,
 } from '@crowd-control/ui';
 import {
@@ -63,6 +63,8 @@ const STATE_TONES: Record<AssistantState, string> = {
 };
 
 const LINE_HEIGHT = 'h-36';
+const PRESSED = 'aria-pressed:text-accent';
+const RECORDING = 'aria-pressed:text-accent aria-pressed:ring-2 aria-pressed:ring-accent';
 
 const LIVELY: ReadonlySet<AssistantState> = new Set(['listening', 'speaking', 'waiting']);
 
@@ -226,8 +228,9 @@ function VolumePanel({
   const [moving, setMoving] = useState<number | null>(null);
   const percent = Math.round((moving ?? settings.speechVolume) * WHOLE);
   return (
-    <div id={id} className="flex flex-col gap-3 rounded-lg bg-surface px-3 py-3">
+    <div id={id} className="flex items-end gap-2 rounded-lg bg-surface px-3 py-3">
       <Slider
+        className="min-w-0 flex-1"
         label={words.volume}
         value={percent}
         valueText={words.percent(percent)}
@@ -240,15 +243,19 @@ function VolumePanel({
           save({ speechVolume: value / WHOLE });
         }}
       />
-      <Switch
+      <IconButton
         label={words.voiceOn}
-        description={words.voiceOnDescription}
-        checked={settings.voiceOn}
+        tooltip={words.voiceOnDescription}
+        size="sm"
+        className={PRESSED}
+        aria-pressed={settings.voiceOn}
         disabled={saving}
-        onCheckedChange={(voiceOn) => {
-          save({ voiceOn });
+        onClick={() => {
+          save({ voiceOn: !settings.voiceOn });
         }}
-      />
+      >
+        <VoiceIcon />
+      </IconButton>
     </div>
   );
 }
@@ -299,9 +306,11 @@ export function AssistantPage() {
     />
   );
   const talkButton = (
-    <Button
-      variant="primary"
-      className="min-w-0 flex-1 touch-none select-none aria-pressed:bg-accent-hover"
+    <IconButton
+      label={words.talk}
+      tooltip={words.talkHint}
+      size="sm"
+      className={cx('touch-none select-none', RECORDING)}
       aria-pressed={status.talk !== 'none'}
       disabled={blocked}
       onPointerDown={press}
@@ -311,15 +320,14 @@ export function AssistantPage() {
         if (event.detail === 0) actions.talk('tap');
       }}
     >
-      <TalkIcon size="button" />
-      {words.talk}
-    </Button>
+      <TalkIcon />
+    </IconButton>
   );
   const muteButton = (
     <IconButton
       label={words.mute}
-      variant="outline"
-      className="aria-pressed:bg-raised"
+      size="sm"
+      className={PRESSED}
       aria-pressed={status.muted}
       disabled={status.reason !== null}
       onClick={() => {
@@ -352,7 +360,7 @@ export function AssistantPage() {
             <StateLine name={settings.name} state={status.state} />
           </header>
           {failures}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center justify-end gap-1">
             {talkButton}
             {muteButton}
           </div>
@@ -386,12 +394,12 @@ export function AssistantPage() {
         </div>
         <Notices status={status} wakeByVoice={settings.wakeByVoice} />
         <OpeningNotice opening={handOver.opening} />
-        <div className="flex items-center gap-2">
+        <div className="flex items-center justify-center gap-1">
           {talkButton}
           {muteButton}
           <IconButton
             label={words.stop}
-            variant="outline"
+            size="sm"
             disabled={status.state !== 'speaking'}
             onClick={actions.stop}
           >
@@ -399,8 +407,8 @@ export function AssistantPage() {
           </IconButton>
           <IconButton
             label={words.volumeButton}
-            variant="outline"
-            className="aria-expanded:bg-raised"
+            size="sm"
+            className="aria-expanded:text-accent"
             aria-expanded={volumeOpen}
             aria-controls={volumeId}
             onClick={() => {
@@ -409,22 +417,28 @@ export function AssistantPage() {
           >
             <VolumeIcon />
           </IconButton>
+          <IconButton
+            label={words.wakeByVoice}
+            tooltip={words.wakeByVoiceDescription(wakePhrasesOf(settings)[0] ?? settings.name)}
+            size="sm"
+            className={PRESSED}
+            aria-pressed={settings.wakeByVoice}
+            disabled={saver.saving}
+            onClick={() => {
+              save({ wakeByVoice: !settings.wakeByVoice });
+            }}
+          >
+            <WakeIcon />
+          </IconButton>
         </div>
         {volumeOpen ? (
           <VolumePanel id={volumeId} settings={settings} saving={saver.saving} save={save} />
         ) : null}
-        <p className="text-xs text-pretty text-ink-muted">
-          {status.muted ? words.mutedHint : silent ? words.voiceOff : words.talkHint}
-        </p>
-        <Switch
-          label={words.wakeByVoice}
-          description={words.wakeByVoiceDescription(wakePhrasesOf(settings)[0] ?? settings.name)}
-          checked={settings.wakeByVoice}
-          disabled={saver.saving}
-          onCheckedChange={(wakeByVoice) => {
-            save({ wakeByVoice });
-          }}
-        />
+        {status.muted || silent ? (
+          <p className="text-xs text-pretty text-ink-muted">
+            {status.muted ? words.mutedHint : words.voiceOff}
+          </p>
+        ) : null}
         <WaitingItems items={view.items} />
         {failures}
         <Captions captions={view.captions} name={settings.name} />

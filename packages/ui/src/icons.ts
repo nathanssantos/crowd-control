@@ -14,6 +14,7 @@ import {
   ClockIcon as ClockGlyph,
   CloudSlashIcon as CloudSlashGlyph,
   DotsThreeIcon as DotsThreeGlyph,
+  EarIcon as EarGlyph,
   FolderIcon as FolderGlyph,
   HandPalmIcon as HandPalmGlyph,
   HardDriveIcon as HardDriveGlyph,
@@ -36,6 +37,7 @@ import {
   TreeStructureIcon as TreeStructureGlyph,
   WarningIcon as WarningGlyph,
   WarningCircleIcon as WarningCircleGlyph,
+  WaveformIcon as WaveformGlyph,
   WifiSlashIcon as WifiSlashGlyph,
   XIcon as XGlyph,
   XCircleIcon as XCircleGlyph,
@@ -262,4 +264,12 @@ export function SilenceIcon(props: IconProps) {
 
 export function VolumeIcon(props: IconProps) {
   return createElement(Drawn, { glyph: SpeakerHighGlyph, ...props });
+}
+
+export function VoiceIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: WaveformGlyph, ...props });
+}
+
+export function WakeIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: EarGlyph, ...props });
 }

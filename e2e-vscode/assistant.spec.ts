@@ -190,7 +190,7 @@ test('the volume opens from the speaker button, and the voice switch turns the v
   await slider.focus();
   await window().keyboard.press('ArrowLeft');
   await expect.poll(async () => (await assistantOf(TARGET)).settings.speechVolume).toBe(0.79);
-  await face().getByRole('switch', { name: 'Voz', exact: true }).click();
+  await face().getByRole('button', { name: 'Voz', exact: true }).click();
   await expect.poll(async () => (await assistantOf(TARGET)).settings.voiceOn).toBe(false);
   await expect(face().getByText('Sem voz: a resposta vem só em texto.')).toBeVisible();
   await saveShot(window(), 'assistant-volume');
