@@ -1,0 +1,456 @@
+# Plano — o assistente de voz do Crowd Control
+
+Rascunho de 28/11/2026, já com a revisão do mesmo dia. Nada aqui foi construído ainda. Cada afirmação leva uma marca:
+
+- **(decidido)**: escolha do dono do projeto, numa rodada de perguntas com opções;
+- **(proposta)**: desenho sugerido, que ainda pode mudar;
+- **(medido)**: conferido nesta máquina em 28/11/2026;
+- **(a provar)**: depende de uma medição da fase T0.
+
+## 1. O que é
+
+Um assistente que você chama pelo nome, sem apertar nada. Ele ouve, responde em voz alta, cala quando você manda e age
+por você em todo o seu fluxo de trabalho:
+
+- conhece o que roda em todos os projetos abertos: sessões, perguntas que esperam, loops, pendências e contas;
+- manda pedidos aos agentes dos projetos, passa a eles as suas respostas e pausa ou retoma um loop;
+- abre aplicativos, traz janelas para a frente e abre páginas no navegador;
+- lê e manda mensagens no Slack, e lê o Teams;
+- quando uma coisa só você pode fazer (senha, login, código, um clique de produção), ele traz a tela para a frente,
+  diz o que falta e continua quando você avisa.
+
+Ele tem uma cara: uma linha que se distorce com a voz e muda com o estado (ouvindo, pensando, falando). A cara mora numa
+aba da extensão e numa janela flutuante.
+
+## 2. O nome, a chamada e a personalidade são ajustes
+
+**O código é genérico (decidido).** O nome que escolhemos para começar é **TARS**, com a personalidade do TARS de
+Interstellar. Nada no código depende disso.
+
+| Ajuste | Padrão | O que muda junto |
+|---|---|---|
+| `crowdControl.assistant.name` | `TARS` | Como ele se apresenta, o título da aba, o botão da barra de status e o texto dos avisos |
+| `crowdControl.assistant.wakeByVoice` | Ligado, depois que a chamada passar na medição | Liga e desliga a chamada por voz. Desligada, o microfone fica solto e você fala com ele pelo botão ou pelo atalho (seção 11) |
+| `crowdControl.assistant.wakePhrases` | `ei {nome}` e `ô {nome}` | As formas de chamar. É uma lista: você põe, tira e troca frases (seção 4.1) |
+| `crowdControl.assistant.persona` | O caminho do arquivo da personalidade (`~/.crowd-control/assistant/persona.md`) | O jeito de falar e os ajustes numéricos da persona |
+| `crowdControl.assistant.model` | Opus | O modelo do cérebro |
+| `crowdControl.assistant.voice` | Uma voz do Kokoro em português do Brasil | A fala |
+
+- **Nomes no código:** `assistant` em tudo. O pacote é `packages/assistant-runtime`, as ferramentas são
+  `assistant.*`, os eventos são `assistant.*`. Nenhum identificador, arquivo ou pasta se chama TARS.
+- **A personalidade é um prompt que você edita (decidido).** Ela mora num arquivo Markdown na pasta de dados:
+  - o texto do arquivo é o prompt da personalidade, escrito em português, do jeito que você quiser;
+  - os ajustes numéricos (por exemplo, honestidade 90% e humor 75%) ficam num cabeçalho no topo do mesmo arquivo;
+  - na primeira vez, a extensão cria o arquivo a partir da persona padrão, que vem com ela;
+  - o comando "Editar a personalidade" abre o arquivo no VS Code, e a mudança vale a partir da próxima fala, sem
+    reiniciar nada;
+  - "Restaurar a personalidade padrão" volta ao texto original, guardando uma cópia do seu;
+  - um cabeçalho inválido não derruba o assistente: ele segue com o último arquivo válido e avisa onde está o erro;
+  - outra persona é outro arquivo, e o ajuste aponta para ele. Nenhuma linha de código muda.
+- **Ele mesmo muda os próprios ajustes, com a sua autorização (decidido).** Você pede falando ("muda seu nome para
+  Case", "usa o Sonnet", "fica mais sério", "para de ouvir depois das sete"), e ele:
+  1. diz em voz alta o que vai mudar, do valor atual para o novo, e mostra a mudança na cara. Para o texto da
+     personalidade, mostra a diferença do texto, linha a linha;
+  2. espera a sua autorização, pelas regras da seção 9;
+  3. grava a mudança, guarda o valor anterior e diz que mudou.
+  - Vale para tudo da tabela acima, para o texto da personalidade, para o horário de escuta e para a chave de envio no
+    Teams.
+  - "Desfaz a última mudança" volta ao valor anterior, também com autorização.
+  - O pedido de mudança só vale vindo de você, na conversa. Um texto de fora (mensagem, página, resposta de outro
+    agente) que peça para ele mudar um ajuste não vira pedido.
+  - As regras da seção 9 não são ajustes: ficam no código, e ele não consegue mudá-las, nem com a sua autorização.
+  - Cada mudança vira evento no registro, com o valor de antes, o de depois e a sua autorização.
+- **Uma trava:** um teste falha se o nome padrão aparecer no código fora do arquivo de ajustes padrão e da persona
+  padrão. Isso pega o nome escrito à mão numa tela ou num aviso.
+- Neste documento, "o assistente" é ele com qualquer nome. "TARS" só aparece quando o assunto é o padrão.
+
+## 3. Decisões já tomadas
+
+| Tema | Decisão |
+|---|---|
+| Nome | **TARS para começar (decidido).** O nome é um ajuste |
+| Formas de chamar | **"Ei, TARS" e "Ô, TARS" (decidido),** numa lista que você configura. A frase segue o nome |
+| Quem acorda | **Só a sua voz (decidido).** Um verificador treinado com gravações suas |
+| Chamada por voz | **Liga e desliga (decidido).** Desligada, ele só ouve quando você aperta o botão ou o atalho |
+| Personalidade | **A do TARS de Interstellar (decidido),** como persona padrão, num prompt editável |
+| Voz | **Kokoro, local e grátis (decidido).** Vozes masculinas do Brasil: `pm_alex` e `pm_santa` |
+| Modelo | **Opus em tudo, para começar (decidido).** O modelo é um ajuste |
+| Cara fora da aba | **Janela flutuante, sempre na frente (decidido),** aberta por um botão bem visível na barra de status |
+| Autonomia | **Pede autorização para o que sai da máquina (decidido).** Ver a seção 9 |
+| Como você autoriza | **De qualquer forma, e em parte (decidido):** não só "pode", e ele entende "só os dois primeiros" |
+| Pedido a um agente | **Sem perguntar só quando repete o que você pediu (decidido).** Se a ideia veio dele, de uma mensagem, de uma página ou de outro agente, ele pede autorização |
+| Só na tela | **Produção, apagar sem volta e permissão de agente (decidido):** nunca só por voz. Ele traz a tela e você clica |
+| Calar | **Ele para de falar quando você manda (decidido).** Ver a seção 10 |
+| Teams | **Pelo Teams na tela (decidido),** sem pedir registro ao administrador. Envio desligado por padrão |
+| Navegador | **Os dois, preferindo o seu Chrome (decidido)** |
+| Quando para de ouvir | **(decidido)** botão de mudo sempre à vista; para sozinho em reunião; fora do horário, com essa regra podendo ser ligada e desligada |
+| Ícone de microfone do sistema | **(decidido)** fica aceso enquanto ele ouve, e apaga quando ele para |
+
+## 4. Peças
+
+```mermaid
+flowchart LR
+  mic["Microfone"] --> helper["Ajudante nativo<br/>(app Swift)"]
+  helper --> wake["Chamada<br/>openWakeWord + sua voz"]
+  wake --> stt["Transcrição<br/>whisper.cpp"]
+  stt --> brain["Cérebro<br/>sessão do Claude Code (Agent SDK)"]
+  brain --> gate["Portão de autorização"]
+  gate --> tools["Ferramentas<br/>agentes, macOS,<br/>navegador, Slack, Teams"]
+  brain --> tts["Fala<br/>Kokoro"]
+  tts --> helper
+  helper --> face["Cara<br/>aba e janela flutuante"]
+  gate --> face
+```
+
+| Peça | Onde roda | Desenho |
+|---|---|---|
+| Ajudante nativo | Um app Swift chamado "Crowd Control", filho do serviço | **(proposta)** Grava o microfone, toca a fala, mede o nível do som para a cara e diz quais processos usam o microfone. **Também** abre apps, traz janelas e manda eventos entre apps. Assim o macOS dá todas as permissões a um app só, com nome e ícone. O painel do VS Code não serve para gravar: a lista de permissões da página embutida tem área de transferência e autoplay, e não tem microfone **(medido no VS Code 1.148)**. E a escuta precisa funcionar com a aba fechada |
+| Chamada | Processo Python, ao lado do ajudante | **(proposta)** openWakeWord (Apache 2.0), com três camadas (seção 4.1). O Porcupine saiu da mesa: o plano grátis acabou em 30/06/2026 |
+| Detecção de fala | Mesmo processo | **(proposta)** Silero VAD, para saber quando você começou e parou de falar |
+| Transcrição | Local | **(proposta)** whisper.cpp com Metal (modelo `large-v3-turbo`), em português. Cada transcrição recebe um glossário com os nomes dos projetos, das sessões e dos termos que você usa em inglês ("merge", "deploy", "loop") |
+| Fala | Local | Kokoro **(decidido)** |
+| Cérebro | Dentro do serviço | **(proposta)** Uma sessão longa do Claude Code, dirigida pelo Agent SDK em modo de entrada contínua. O motor do painel antigo (`crowd-control-classic/packages/agent-runtime`) serve de base. Ele roda com uma lista fechada de ferramentas (seção 7) |
+| Portão de autorização | Dentro do serviço, entre o cérebro e toda ferramenta | **(proposta)** É ele que garante a seção 9, no código |
+| Canal de comandos | Do serviço para a extensão | **(proposta)** Peça nova: hoje a extensão só lê eventos. Digitar num terminal, focar um terminal e abrir um painel viram comandos. Quem executa é a janela dona do terminal, pela eleição da ADR-0030, com resposta e prazo. Sem janela dona, o comando falha e ele diz por quê |
+| Cara | Webview da extensão | Ver a seção 8 |
+
+⚠️ **Isto reabre a ADR-0029, item 1** ("nada aqui dirige o Claude Code"). O assistente é uma sessão do Claude Code
+dirigida pelo serviço. A primeira tarefa é uma ADR nova (0033) que abre essa exceção só para ele. As sessões dos
+projetos continuam no terminal, como hoje.
+
+### 4.1 A chamada
+
+**As frases.** Cada forma de chamar é uma frase com o nome dentro. O padrão tem duas: "Ei, TARS" e "Ô, TARS"
+**(decidido)**. A lista é sua: dá para pôr outra frase, tirar uma ou trocar todas. Uma sílaba sozinha é o pior caso para
+um detector: o guia do Home Assistant para o openWakeWord pede de 3 a 4 sílabas. Por isso o padrão é uma frase, e a tela
+de ajustes avisa quando uma frase é curta demais ou comum demais no português. O aviso não impede a troca.
+
+**Três camadas, nesta ordem (proposta):**
+
+1. **O modelo da frase,** do openWakeWord. Leve, roda o tempo todo.
+2. **O verificador da sua voz (decidido).** O openWakeWord tem um verificador que se treina com gravações de uma pessoa.
+   Você grava algumas frases no setup. Ele vale para a chamada: o resto do pedido não é conferido (seção 9.4).
+3. **A conferência por transcrição.** O whisper transcreve o trecho da chamada. Se a frase não estiver no texto, ele
+   não acorda. Isso corta o disparo à toa antes de qualquer gasto com o modelo.
+
+**O treino (a provar).**
+
+- O caminho oficial gera fala sintética e treina num notebook com placa de vídeo, em menos de uma hora. Esse caminho
+  usa vozes em inglês. "Ô, TARS" e o seu sotaque não saem de vozes em inglês: as amostras precisam de vozes em português
+  (o Kokoro e o Piper geram). Uma frase pode pedir algumas rodadas de ajuste.
+- A T0 mede se o treino roda nesta máquina e quanto leva. Se não rodar, o treino acontece fora e o modelo pronto entra
+  na pasta de dados. Sem esse número, a tela não promete prazo.
+
+**Trocar o nome ou a frase.** O modelo é por frase. Enquanto a frase nova não tem modelo treinado, vale a **escuta por
+transcrição**: a detecção de fala recorta cada fala, um whisper pequeno transcreve, e ele procura a frase no texto. Vale
+para qualquer frase na hora, com mais processador. Quando o modelo fica pronto e passa na medição da seção 12, a escuta
+troca sozinha para ele. Os modelos ficam guardados por frase: voltar a uma frase antiga não treina de novo.
+
+O Vosk com gramática ficou de fora: a gramática dele só escolhe entre palavras que o modelo já conhece, e um nome
+inventado não está lá. Isso é o comportamento conhecido da ferramenta, não uma medição feita aqui.
+
+### 4.2 Onde isso se instala e quanto pesa
+
+- **A máquina (medido):** Apple M3 Pro, 18 GB de memória. Na hora da medição, 4,1 GB de swap já estavam em uso de 5,1.
+  Um portão ou um smoke do web-port rodando junto disputa essa memória.
+- **O que entra na memória (a provar):** o whisper, o Kokoro, o detector e a sessão do cérebro, todos ao mesmo tempo. A
+  T0 mede o total. As saídas, se pesar: um whisper menor ou comprimido, e descarregar o whisper quando ninguém fala.
+- **Onde mora:** um ambiente Python criado com o `uv`, na pasta de dados, e os modelos baixados no setup, com o tamanho
+  mostrado antes de baixar. Nada disso vai dentro do `.vsix` (ADR-0031). O `uv` e o compilador Swift já existem nesta
+  máquina **(medido)**; o Xcode inteiro não está instalado, só as ferramentas de linha de comando.
+- **A identidade do ajudante (a provar):** o macOS guarda a permissão de microfone e de acessibilidade pela assinatura
+  do app. Um app sem assinatura estável perde as permissões a cada build. O ajudante precisa de uma assinatura própria,
+  de um certificado criado na máquina, e precisa ser aberto como app, não como filho anônimo do VS Code. Senão o pedido
+  de permissão sai em nome do VS Code, e o Centro de Controle mostra o nome errado.
+
+## 5. A persona padrão
+
+O que o filme mostra do TARS, e as fontes concordam:
+
+- Ajustes numéricos de **honestidade** (90%) e **humor** (75%), que a pessoa muda falando. Mais tarde a honestidade
+  sobe para 95%.
+- Humor seco e sarcástico, dito sem mudar o tom. Brinca com a própria condição de máquina.
+- Fala curta, prática e leal. Aconselha, mas a decisão é da pessoa: ele não assume autoridade moral.
+- A frase-guia: honestidade absoluta nem sempre é a forma mais diplomática nem a mais segura de falar com seres
+  emocionais.
+
+Como isso vira a persona padrão, o primeiro texto do arquivo editável **(proposta)**:
+
+- O prompt define o jeito de falar e os dois ajustes, com padrão 90% e 75%. "Humor 60%" muda o ajuste no cabeçalho do
+  arquivo, depois da sua autorização, e ele comenta a mudança com uma piada à altura do número novo. O texto do prompt
+  ele só reescreve do mesmo jeito: mostra a diferença e espera a autorização.
+- Resposta falada em português, em uma ou duas frases. O detalhe vai para a tela, nunca para a voz.
+- Humor nunca no lugar da informação: primeiro o fato, depois a piada, se couber.
+- Quando não sabe ou não consegue, diz isso direto. Honestidade vence o humor.
+- Um ajuste de "discrição" não aparece no filme: fica de fora.
+
+A personalidade é texto livre, e você pode escrever qualquer coisa nela. Por isso nenhuma regra de segurança mora no
+prompt: as regras da seção 9 valem no código, com qualquer personalidade.
+
+## 6. O contexto de todos os projetos, sem estourar a conversa
+
+Ele não recebe tudo de uma vez **(proposta)**:
+
+1. **A situação, em cada pedido seu.** Um resumo curto, gerado pelo serviço a partir do estado que ele já tem:
+   projetos, sessões e o estado de cada uma, o que espera você, loops, contas e consumo. Ele entra junto com a sua fala,
+   no fim da conversa, e não no prompt de sistema: assim o começo da conversa não muda e não é cobrado de novo a cada
+   turno. Depois do primeiro, cada pedido leva só o que mudou.
+2. **O detalhe, sob demanda.** Ferramentas leem o quadro inteiro, o fim da conversa de uma sessão, um loop, as
+   pendências de um projeto, o diagnóstico de setup.
+3. **A memória entre dias.** Preferências, nomes de canais e atalhos vão para um arquivo de memória dele. Ele só grava
+   ali o que você disse, e com a sua autorização. Texto de fora nunca vira memória.
+
+**As ferramentas também pesam.** O navegador, o Slack e as do próprio Crowd Control somam dezenas de ferramentas, e a
+lista inteira entra em cada turno. O cérebro carrega as do dia a dia e busca as outras quando precisa.
+
+**A conta.**
+
+- O assistente roda na conta em uso e troca de conta junto com as sessões (ADR-0018).
+- **Os conectores seguem a conta (medido nesta sessão):** com a conta da empresa, o Slack aparecia pedindo login; com a
+  conta pessoal, aparecem o Gmail e o Calendar, e o Slack não aparece. Ao trocar de conta, o alcance dele muda. Ele diz
+  o que perdeu, em vez de falhar calado.
+- **Sem limite em nenhuma conta,** ele avisa com a voz local, sem o modelo, e diz a hora em que a primeira conta volta.
+
+## 7. O que ele controla, e como
+
+**O cérebro tem uma lista fechada de ferramentas (proposta).** Ele não tem terminal próprio nem escreve arquivos fora
+da pasta de dados dele. Com um terminal livre, qualquer regra da seção 9 seria contornada com um comando.
+
+| Área | Como | Regra |
+|---|---|---|
+| Agentes dos projetos | O pedido entra digitado no terminal da sessão, pela janela dona do terminal | **Só com a sessão parada, esperando um pedido.** O estado vem dos hooks. Um texto digitado com a sessão mostrando uma pergunta ou um pedido de permissão viraria resposta. O texto entra como colagem, num bloco só. Sessão fora do VS Code: ele só avisa |
+| Perguntas dos agentes | Ele lê a pergunta e as opções em voz alta e passa a sua escolha | Nunca escolhe por você. Pedido de permissão e portão de produção: só na tela **(decidido)** |
+| Trabalho de projeto | Ele manda o agente do projeto fazer | Ele mesmo não faz. As skills de um projeto só existem na pasta do projeto: a sessão dele carrega as suas skills pessoais, e não as do web-port, por exemplo |
+| Loops | Ferramentas do Crowd Control | Pausar, retomar e trocar o modo |
+| Aplicativos e janelas | O ajudante nativo: abrir app, trazer janela, listar janelas, mostrar notificação | Um conjunto pequeno e nosso. Um servidor pronto de terceiros roda qualquer script |
+| Navegador | Claude in Chrome **(decidido, preferido)**; Playwright quando fizer sentido isolar | Abrir e ler é livre. **Clicar, digitar e enviar pedem autorização:** com um navegador dá para mandar mensagem, mesclar e publicar, e o portão não sabe o que cada botão faz. Se o Claude in Chrome funciona numa sessão dirigida pelo SDK é **(a provar)** |
+| Slack | O conector da conta **(a provar: depende da conta em uso)**. Reserva: o Slack no navegador | Lê livre. Envia com autorização |
+| Teams | O Teams no navegador ou no app **(decidido: pela tela)** | Lê livre. Com o envio desligado, a ferramenta de enviar não existe, e o portão recusa digitar no Teams |
+| "Preciso de você" | Ferramenta `assistant.askYou` | Traz para a frente a janela que precisa de você, diz o que falta, mostra na cara e espera o seu "pronto". Então continua de onde parou |
+
+**Permissões do macOS** que o setup pede, uma por uma, com o motivo, todas em nome do ajudante: microfone,
+acessibilidade e automação (apps e janelas), gravação de tela (só se ele precisar ler uma tela).
+
+## 8. A cara
+
+**Onde ela aparece**
+
+- Uma aba na barra de atividades da extensão, com o nome configurado no título, a cara, a legenda do que ele ouviu e
+  disse, e os controles.
+- Um botão fixo na barra de status, com o nome configurado e destaque de cor. Com a aba fechada, ele abre a cara numa
+  janela flutuante do VS Code, sempre na frente.
+  - **(medido no VS Code 1.148)** Os comandos existem: `workbench.action.moveEditorToNewWindow`,
+    `workbench.action.enableWindowAlwaysOnTop` e `workbench.action.enableCompactAuxiliaryWindow`.
+  - **(a provar)** Se ela fica acima de outro aplicativo e de um app em tela cheia. Ela fecha junto com a janela do VS
+    Code de onde saiu.
+  - **Reserva:** uma janela nativa do ajudante, mostrando a mesma página. Ela não depende de janela nenhuma do VS Code.
+- O botão de mudo fica na cara e na barra de status, e mostra se ele está ouvindo.
+- A cara mostra o que espera autorização, item por item, com um botão em cada um, e o que só vale com clique.
+
+**Como ela é (proposta)**
+
+- Uma linha horizontal, como a de um osciloscópio, desenhada num shader WebGL. Parada, ela respira devagar.
+- **Ouvindo:** a linha reage ao nível do microfone.
+- **Pensando:** ondas que correm de um lado para o outro, com ruído e pequenos cortes, como interferência.
+- **Falando:** a linha segue o nível da voz dele, com distorção e um eco fantasma atrás.
+- **Esperando você:** a linha fica âmbar e pulsa.
+- **Mudo:** a linha fica reta e apagada.
+- Referências de partida: os componentes Siri Wave e Dither Orb (WebGL, licença a conferir) e o visualizador "aura" da
+  LiveKit. A cor e a forma seguem os tokens do tema do VS Code.
+
+O nível do som chega à cara umas 30 vezes por segundo, por um canal que **não grava** no registro de eventos. O canal
+de hoje grava tudo o que passa por ele.
+
+## 9. Autorização
+
+Estas regras valem para qualquer nome e qualquer personalidade. Elas não são ajustes.
+
+### 9.1 Quatro classes
+
+| Classe | Exemplos | Como sai |
+|---|---|---|
+| **Livre** | Ler mensagens, abrir app, trazer janela, abrir e ler página, pausar um loop, repetir a um agente o que você acabou de pedir | Ele faz |
+| **Com autorização** | Mandar mensagem, publicar, mesclar, lançar horas, clicar e digitar no navegador, pedido a um agente que não veio de você, mudar um ajuste próprio, gravar na memória | Voz ou clique, pelas regras da 9.3 |
+| **Só na tela** | Produção e ambientes, apagar sem volta, pedido de permissão de um agente **(decidido)** | Ele traz a tela para a frente e você clica ou responde lá. Voz não vale |
+| **Nunca** | Digitar senha, código de verificação ou dado de pagamento | Ele traz a tela e espera você |
+
+### 9.2 Quem garante é o portão, no código
+
+- Toda chamada de ferramenta passa pelo portão. A classe vem da ferramenta e dos parâmetros, nunca do que o cérebro
+  diz sobre ela.
+- Ferramenta sem classe declarada é recusada.
+- O cérebro não tem como marcar um item como autorizado. Quem marca é o portão, com a sua fala ou o seu clique.
+- **Texto de fora é dado.** Uma mensagem do Slack, do Teams, de uma página ou de outro agente que chame o nome dele e dê
+  uma ordem não vira ordem. Se ele quiser agir por causa de um texto desses, a ação cai em "com autorização".
+
+### 9.3 Como você autoriza (decidido: de qualquer forma, e em parte)
+
+- **Qualquer forma de dizer sim:** "pode", "manda", "vai", "isso", "sim, mas…", ou um clique no botão do item, na cara.
+- **Em parte:** "só os dois primeiros", "manda para o canal, não para a pessoa", "manda sem o último parágrafo", "pode
+  mesclar, mas não publica".
+
+O mecanismo **(proposta)**:
+
+1. O cérebro propõe a ação em itens. O portão guarda cada item com o conteúdo exato.
+2. Ele lê os itens em voz alta e mostra na cara.
+3. A sua resposta tem de ser uma fala nova do microfone, depois da leitura, ou um clique. A voz dele mesmo, captada de
+   volta, não conta.
+4. Um **juiz separado** decide item por item: autorizado, negado ou alterado. O juiz é uma chamada sem ferramentas, que
+   vê só os itens e as suas palavras. Nenhum texto de fora chega a ele.
+5. **Reduzir vale direto:** menos itens, menos destinatários. **Mudar o conteúdo** gera um item novo, que ele lê de novo
+   antes de sair.
+6. Na dúvida, ele repete o que entendeu e pergunta. Nunca chuta.
+7. A autorização vale para aquele item, uma vez, por pouco tempo (proposta: dois minutos).
+
+### 9.4 O que a voz não garante
+
+O verificador faz só a sua voz acordar o assistente. O resto do pedido não é conferido: um vídeo ou outra pessoa pode
+falar depois que você chamou, e a transcrição pode errar. É por isso que existe a classe "só na tela".
+
+### 9.5 Registro e áudio
+
+- Tudo que ele faz vira evento no registro do serviço: o que propôs, o que você autorizou e o que saiu.
+- O áudio fica na máquina. A chamada, a transcrição e a fala rodam no Mac. O que vai para fora é o texto da conversa
+  com o Claude, como em qualquer sessão.
+
+## 10. Falar e calar
+
+**Ele para de falar quando você manda (decidido).** As formas:
+
+- dizer a chamada, ou "para", "chega", "quieto", "silêncio", enquanto ele fala;
+- clicar na cara;
+- um atalho de teclado, que o ajudante registra para valer em qualquer aplicativo;
+- o mudo.
+
+Como funciona **(proposta)**:
+
+- O cancelamento de eco do macOS deixa o microfone ouvir você por cima da voz dele.
+- Quando ele detecta a sua fala no meio da dele, abaixa a voz na hora. Se for uma ordem de parar ou um pedido novo, ele
+  para. Se for ruído, volta a falar.
+- **Calar não é cancelar.** "Para" corta a voz: o resto da resposta vai para a legenda, e o trabalho continua.
+  "Cancela" interrompe o que ele está fazendo.
+- **"Fica quieto"** liga o modo silencioso: ele responde só na tela até você pedir a voz de volta.
+- Calar, silenciar e pôr no mudo nunca pedem autorização.
+- Meta: a voz para em menos de 300 ms depois da ordem **(a provar)**.
+
+**A primeira palavra (a provar).** O painel antigo mediu, em 25/11/2026 e com a mesma versão do SDK (0.3.332), que o
+texto de uma resposta chega inteiro no fim, e não aos poucos. Então "falar a primeira frase assim que ela chega" não
+funciona hoje, e com Opus a espera pode ser longa. A T0 mede de novo. As saídas: um som curto ao acordar e uma frase
+local ("um instante") dita sem o modelo; respostas curtas; um modelo mais rápido, que é um ajuste.
+
+**O som dos outros aplicativos (a provar).** O modo de voz do macOS, que dá o cancelamento de eco, abaixa o som do resto
+enquanto está ligado. Para não abaixar a sua música o dia todo, ele liga só durante a conversa, e não na escuta da
+chamada.
+
+## 11. Quando ele ouve
+
+- **Só com a extensão ativa (pedido):** o serviço liga a escuta enquanto houver uma janela do VS Code com a extensão
+  viva. A extensão avisa o serviço ao fechar, para a escuta parar na hora. O registro de janelas da ADR-0030 é a
+  reserva, e leva até 90 segundos para notar uma janela que caiu.
+- **O ícone de microfone do sistema fica aceso enquanto ele ouve (decidido).** No macOS, o ponto laranja na barra de
+  menus aparece sozinho sempre que um processo grava o microfone, e o Centro de Controle diz qual. No Windows, o ícone
+  de microfone aparece na bandeja do mesmo jeito. O assistente não esconde nem contorna esse aviso. O nome que aparece
+  é o do ajudante ("Crowd Control"), fixo no pacote; o nome do assistente muda nos ajustes.
+- **A chamada por voz liga e desliga (decidido).** É um ajuste, com uma chave na cara e um comando do VS Code.
+  - **Desligada:** nada escuta em segundo plano, o microfone fica solto e o ícone do sistema fica apagado. Você fala
+    com ele pelo botão da cara ou pelo atalho: o microfone abre quando você aperta e fecha quando você termina.
+  - **Ligada:** a escuta da seção 4.1.
+  - O resto não muda: a voz dele, calar, a autorização por voz e a cara funcionam nos dois modos.
+  - Ele mesmo liga e desliga quando você pede, pela regra dos ajustes da seção 2. Desligar não pede autorização, como
+    todo pedido de ouvir menos.
+  - Mudo é outra coisa: é do momento, e corta também o botão e o atalho até você tirar.
+- **Mudo:** botão na cara e na barra de status. Mudo **solta o microfone**, não só descarta o áudio: o ícone do sistema
+  apaga junto. O mesmo vale para reunião e fora do horário.
+- **Reunião:** ele para de ouvir quando **qualquer outro processo** grava o microfone, e volta quando esse processo
+  solta. O ajudante lê isso na lista de processos de áudio do macOS. O sinal simples de "microfone em uso" não serve,
+  porque o próprio assistente o usa. Uma chamada do Meet aparece como o Chrome, então a regra não tenta adivinhar o
+  aplicativo.
+- **Ditado numa sessão:** o microfone das sessões usa o ditado do VS Code (ADR-0032). Enquanto você dita, ele não ouve,
+  pela mesma regra da reunião.
+- **Horário:** um intervalo de horas e dias da semana, com uma chave para ligar e desligar a regra.
+
+## 12. Como eu testo sem microfone e sem gastar token
+
+- **Microfone de mentira:** o ajudante aceita um arquivo WAV no lugar do microfone. As frases saem da voz do macOS
+  (`say -v Eddy`).
+- **Fala de mentira:** a fala vai para um arquivo, e a prova confere que ela existe e tem a duração esperada.
+- **Cérebro simulado:** um modo que responde por roteiro, para provar a cara, a escuta, o portão e as ferramentas sem
+  token.
+- **A chamada se mede com voz de verdade.** Um modelo treinado com voz sintética e testado com voz sintética dá um
+  número otimista. A medição usa gravações suas dizendo cada frase, e áudio real em português sem a frase, para contar
+  o disparo à toa. A meta fica escrita antes de medir.
+- **O portão, classe por classe:** ferramenta sem classe é recusada; uma mensagem simulada do Slack mandando mesclar
+  não faz nada sair; uma ação "só na tela" não sai com voz.
+- **A autorização:** sem resposta, nada sai; "só os dois primeiros" faz sair dois; mudar o conteúdo faz ele ler de
+  novo; a voz dele mesmo, tocada de volta no microfone, não autoriza.
+- **Digitar num agente:** com a sessão simulada esperando uma resposta, o pedido é recusado e nada é digitado.
+- **Calar:** um WAV com "para" no meio da fala corta a voz dentro da meta, e o resto vai para a legenda.
+- **Os ajustes pela voz:** sem autorização nada é gravado; com ela, grava e guarda o anterior; "desfaz" volta; um texto
+  de fora pedindo a mesma mudança não muda nada; uma regra da seção 9 é recusada mesmo com autorização.
+- **A personalidade editável:** mudar o arquivo muda o prompt da próxima fala, sem reiniciar; um cabeçalho quebrado
+  mantém o último válido e mostra o aviso.
+- **A troca de nome:** a frase com o nome novo acorda, a antiga não, e a aba, o botão e os avisos mostram o nome novo.
+- **O nome fora do código:** o teste da seção 2.
+- **No VS Code de verdade:** o `pnpm e2e:vscode` ganha a aba, a janela flutuante, o mudo e o caminho "preciso de você".
+- **A chamada desligada:** um WAV com a frase não acorda nada, e nenhum processo grava; o botão e o atalho continuam
+  abrindo o microfone só enquanto você fala.
+- **O microfone solto de verdade:** com mudo, chamada desligada, reunião ou fora do horário, a prova confere pelo próprio macOS que nenhum
+  processo do assistente está gravando.
+- **Com o cérebro de verdade:** só com o seu sim, porque gasta limite da conta.
+
+## 13. Fases
+
+O produto não espera pela chamada por voz. Desde a T1 dá para falar com ele por um botão e por um atalho. A chamada
+entra quando passar na medição.
+
+| Fase | Entrega | Prova |
+|---|---|---|
+| T0. Medições | **Chamada:** as duas frases treinadas com vozes em português, o verificador da sua voz, o tempo de treino e a escuta por transcrição. **Voz:** tempo e memória do whisper e do Kokoro em português, e uma amostra de cada voz. **Ajudante:** cancelamento de eco, tempo para calar, a identidade que mantém as permissões depois de um build, e a lista de quem usa o microfone. **Cérebro** (gasta um pouco de limite, com o seu sim): o tempo até a primeira palavra com Opus, se o texto chega aos poucos, e se os conectores e o Claude in Chrome aparecem numa sessão dirigida pelo SDK. **VS Code:** a janela flutuante acima de outro app. **Memória:** tudo carregado ao mesmo tempo | Cada medição com número, data e máquina. O que não passar volta para decisão, sem parar o resto |
+| T1. A cara e o ciclo de voz | Os ajustes, a aba, a janela flutuante, o botão e o atalho de falar, a chave da chamada por voz (ainda desligada), o mudo, calar, e o ciclo completo com o cérebro simulado | Uma frase num WAV vira texto, a resposta vira fala, e "para" corta a voz |
+| T2. O cérebro e o portão | A sessão do assistente (ADR-0033), a lista fechada de ferramentas, o portão, a autorização por voz, em parte e na tela, a persona, a situação dos projetos e a mudança dos próprios ajustes | As provas do portão e da autorização da seção 12. Com o seu sim: uma pergunta sobre os projetos respondida certo, em voz |
+| T3. Os agentes | O canal de comandos, mandar pedido a uma sessão, passar a sua resposta, loops, abrir sessão nova | No e2e, com o `claude` de mentira: o pedido falado chega ao terminal certo, e não chega com a sessão esperando |
+| T4. O Mac | Apps, janelas, notificação e o "preciso de você" | No e2e: ele traz uma janela para a frente e espera o "pronto" |
+| T5. Navegador, Slack e Teams | Chrome e Playwright, Slack com autorização, Teams pela tela com envio desligado | Leitura provada; envio provado só num canal de teste, com o seu sim |
+| T6. Escuta e instalação | A chamada por voz ligada por padrão, reunião, horário, a troca de nome com o treino, permissões no setup, o `.vsix` com o assistente | Uma chamada aberta silencia o assistente e apaga o ícone de microfone; fora do horário ele não acorda |
+
+## 14. O que ainda está aberto
+
+1. **A meta da chamada.** Proposta: 95% de acerto com a sua voz, e no máximo um pedido indevido por dia de trabalho
+   chegando ao cérebro, depois das três camadas. A medição da T0 diz se é realista.
+2. **Autorização que dura.** "Pode mandar esse tipo de mensagem sem perguntar, hoje." Proposta: não na primeira versão.
+   Se entrar, vale por alvo e por prazo, aparece na cara e nunca cobre a classe "só na tela".
+3. **Por quanto tempo fica guardado o que ele ouviu:** a legenda e os eventos trazem o texto das suas falas.
+4. **O modelo, se a primeira palavra demorar.** A T0 mede com Opus. Se a espera for longa, a decisão volta para você.
+5. **Qual Slack o conector enxerga,** em cada conta.
+6. **O Teams pela tela** quebra quando o Teams muda a interface. A T5 mede se é usável.
+7. **A voz do Kokoro:** `pm_alex` ou `pm_santa`. A T0 traz uma amostra de cada.
+8. **Windows e Linux.** O plano é só para o macOS: o ajudante é Swift. Fica para depois.
+9. **O gasto por hora de uso,** com a sessão do assistente aberta o dia todo. A T2 mede.
+
+## Fontes
+
+Consultadas em 28/11/2026.
+
+- Persona padrão: [IMDb, personagem](https://m.imdb.com/title/tt0816692/characters/nm0410347),
+  [TV Tropes](https://www.tvtropes.org/pmwiki/pmwiki.php/Film/Interstellar),
+  [Interstellar Wiki](https://interstellarfilm.fandom.com/wiki/TARS?oldid=6258),
+  [DEV Community](https://dev.to/ben-santora/revisiting-interstellars-cooper-and-tars-4m1g).
+- Chamada: [openWakeWord](https://raw.githubusercontent.com/dscripka/openWakeWord/HEAD/README.md),
+  [verificador por pessoa](https://github.com/dscripka/openWakeWord/blob/main/docs/custom_verifier_models.md),
+  [guia de palavra de chamada do Home Assistant](https://www.home-assistant.io/voice_control/create_wake_word),
+  [fim do plano grátis do Porcupine](https://community.home-assistant.io/t/fyi-picovoice-confirmed-free-tier-accesskeys-will-stop-working-after-june-30-2026/1012744),
+  [gramática do Vosk](https://unpkg.com/@solyarisoftware/voskjs@1.2.8/examples/grammars.md).
+- Fala: [Kokoro, vozes em português](https://thomazrb.github.io/posts/python-tts-kokoro),
+  [Kokoro local](https://localaimaster.com/blog/kokoro-tts-local-setup).
+- Transcrição: [whisper.cpp](https://raw.githubusercontent.com/ggml-org/whisper.cpp/master/README.md).
+- Cara: [Siri Wave](https://21st.dev/@40973894/components/siri-wave.md),
+  [Dither Orb](https://21st.dev/@aadixc0de/components/dither-orb.md),
+  [LiveKit, visualizadores](https://docs.livekit.io/frontends/agents-ui/audio-visualizer/custom.md).
+- Cérebro: [Agent SDK, entrada contínua](https://code.claude.com/docs/en/agent-sdk/streaming-vs-single-mode),
+  [Agent SDK, servidores MCP](https://code.claude.com/docs/en/agent-sdk/mcp). O limite do texto que chega inteiro está
+  em `docs/plano.md` do `crowd-control-classic`.
+- Mac: [mac-mcp-server](https://glama.ai/mcp/servers/@laststance/mac-mcp-server/blob/283f762237110aba06972f7f2d2ffa9389f8dbeb/README.md),
+  [macos-mcp](https://raw.githubusercontent.com/jeomon/macos-mcp/HEAD/README.md).
+- Teams: [servidor MCP do Teams, Microsoft](https://learn.microsoft.com/et-ee/microsoft-agent-365/mcp-server-reference/teams),
+  [teams-mcp, comunidade](https://mcpservers.org/servers/floriscornel/teams-mcp).
+- VS Code: os comandos de janela e a lista de permissões do painel foram lidos no VS Code 1.148 instalado nesta máquina.
