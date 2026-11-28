@@ -516,7 +516,7 @@ export const messages = {
     home: 'Pasta da casa',
     homeHint:
       'Vazio usa a pasta "assistant" dentro da pasta dos projetos. A personalidade e a memória moram lá.',
-    personaPathHint: 'Vazio usa o persona.md da pasta da casa.',
+    personaPathHint: 'Vazio usa o .claude/assistant.md da pasta dos projetos.',
     allowedConnectors: 'Conectores liberados',
     allowedConnectorsHint:
       'Os conectores do claude.ai que ele usa, separados por vírgula. Vazio libera todos os conectados.',
@@ -609,12 +609,13 @@ export const messages = {
     personaProblems: {
       no_header: 'falta o cabeçalho entre as linhas ---.',
       unclosed_header: 'o cabeçalho não fecha com ---.',
-      not_a_setting: 'a linha não é "nome: número".',
+      not_a_setting: 'a linha não é "nome: valor".',
       unknown_setting: 'esse ajuste não existe.',
       repeated_setting: 'esse ajuste aparece duas vezes.',
       not_a_number: 'o valor precisa ser um número.',
       out_of_range: 'o valor vai de 0 a 100.',
       missing_setting: 'falta um ajuste.',
+      not_a_choice: 'esse valor não é uma das opções.',
       unreadable: 'não deu para ler o arquivo.',
     },
     actionFailed: 'O assistente não respondeu ao pedido.',

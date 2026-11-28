@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import {
+  type AssistantIdentity,
   DEFAULT_PERSONA_FILE,
   type Persona,
   type PersonaForTurn,
@@ -9,7 +10,9 @@ import {
   readPersona,
 } from '@crowd-control/assistant-runtime';
 import {
-  ASSISTANT_PERSONA_FILE,
+  ASSISTANT_FILE,
+  ASSISTANT_FILE_FOLDER,
+  ASSISTANT_LOCAL_FILE,
   type AssistantSettings,
   type PersonaProblem,
   type PersonaView,
@@ -20,12 +23,11 @@ const OWNER_ONLY_DIRECTORY = 0o700;
 const OWNER_ONLY_FILE = 0o600;
 const WATCH_EVERY_MS = 400;
 const HOME_PREFIX = '~/';
-const CREATED_MESSAGE = 'Create the persona from the default';
-const RESTORED_MESSAGE = 'Restore the default persona';
 
 export interface PersonaFile {
   path: () => string;
   current: () => PersonaForTurn;
+  identity: () => AssistantIdentity;
   view: () => PersonaView;
   reload: () => PersonaView;
   restore: () => RestoredPersona;
@@ -33,12 +35,25 @@ export interface PersonaFile {
 }
 
 export interface PersonaFileOptions {
-  home: () => string;
+  folder: () => string;
   settings: () => AssistantSettings;
   now: () => Date;
   onLoaded: (view: PersonaView) => void;
-  onWritten?: (message: string) => void;
   defaultSource?: string;
+}
+
+export function settingsWithIdentity(
+  settings: AssistantSettings,
+  identity: AssistantIdentity,
+): AssistantSettings {
+  return {
+    ...settings,
+    ...(identity.name === undefined ? {} : { name: identity.name }),
+    ...(identity.wakePhrases === undefined ? {} : { wakePhrases: identity.wakePhrases }),
+    ...(identity.voice === undefined ? {} : { voice: identity.voice }),
+    ...(identity.color === undefined ? {} : { color: identity.color }),
+    ...(identity.model === undefined ? {} : { model: identity.model }),
+  };
 }
 
 function personaOf(source: string): Persona {
@@ -56,17 +71,21 @@ export function createPersonaFile(options: PersonaFileOptions): PersonaFile {
 
   const path = () => {
     const configured = options.settings().personaPath;
-    if (configured === null) return join(options.home(), ASSISTANT_PERSONA_FILE);
-    return configured.startsWith(HOME_PREFIX)
-      ? join(homedir(), configured.slice(HOME_PREFIX.length))
-      : resolve(options.home(), configured);
+    if (configured !== null) {
+      return configured.startsWith(HOME_PREFIX)
+        ? join(homedir(), configured.slice(HOME_PREFIX.length))
+        : resolve(options.folder(), configured);
+    }
+    const local = join(options.folder(), ASSISTANT_FILE_FOLDER, ASSISTANT_LOCAL_FILE);
+    return existsSync(local)
+      ? local
+      : join(options.folder(), ASSISTANT_FILE_FOLDER, ASSISTANT_FILE);
   };
 
   const ensure = (file: string) => {
     if (existsSync(file)) return;
     mkdirSync(dirname(file), { recursive: true, mode: OWNER_ONLY_DIRECTORY });
     writeFileSync(file, defaultSource, { mode: OWNER_ONLY_FILE });
-    options.onWritten?.(CREATED_MESSAGE);
   };
 
   const view = (): PersonaView => ({
@@ -105,19 +124,19 @@ export function createPersonaFile(options: PersonaFileOptions): PersonaFile {
     path,
     current: () => {
       reload();
-      return personaForTurn(valid, options.settings().name);
+      return personaForTurn(valid, valid.identity.name ?? options.settings().name);
     },
+    identity: () => valid.identity,
     view,
     reload,
     restore: () => {
       const file = path();
       const backup = existsSync(file)
-        ? join(dirname(file), `persona-${options.now().toISOString().replace(/[:.]/gu, '-')}.md`)
+        ? join(dirname(file), `assistant-${options.now().toISOString().replace(/[:.]/gu, '-')}.md`)
         : null;
       if (backup !== null) copyFileSync(file, backup);
       mkdirSync(dirname(file), { recursive: true, mode: OWNER_ONLY_DIRECTORY });
       writeFileSync(file, defaultSource, { mode: OWNER_ONLY_FILE });
-      options.onWritten?.(RESTORED_MESSAGE);
       signature = '';
       reload();
       return { path: file, backup };

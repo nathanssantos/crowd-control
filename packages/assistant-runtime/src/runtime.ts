@@ -92,6 +92,7 @@ export interface AssistantRuntime {
   setHandedOver: (terminalId: string | null) => void;
   setWindow: (window: AssistantStatus['window']) => void;
   setVoiceProblem: (problem: VoiceProblem | null) => void;
+  setConversationTitle: (title: string | null) => void;
   stopSpeaking: () => void;
   settingsChanged: () => void;
   status: () => AssistantStatus;
@@ -117,6 +118,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
   let takenBy: string | null = null;
   let talk: Talk = 'none';
   let conversation: Conversation = 'asleep';
+  let conversationTitle: string | null = null;
   let pressedAt = 0;
   let ducked = false;
   let microphoneOpen = false;
@@ -195,6 +197,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
   const status = (): AssistantStatus => ({
     assistantId,
     conversation,
+    conversationTitle,
     state:
       reason !== null
         ? 'unavailable'
@@ -678,6 +681,10 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     },
     setWindow: (next) => {
       windowState = next;
+      publish();
+    },
+    setConversationTitle: (title) => {
+      conversationTitle = title;
       publish();
     },
     setVoiceProblem: (problem) => {

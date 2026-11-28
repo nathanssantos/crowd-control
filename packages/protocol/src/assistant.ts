@@ -16,7 +16,9 @@ export const ASSISTANT_WIDGET_PATH = '/assistant?surface=widget';
 export const ASSISTANT_WINDOW_ROUTE = '/api/assistant/window';
 export const ASSISTANT_DICTATE_ROUTE = '/api/assistant/dictate';
 export const ASSISTANT_HOME_FOLDER = 'assistant';
-export const ASSISTANT_PERSONA_FILE = 'persona.md';
+export const ASSISTANT_FILE_FOLDER = '.claude';
+export const ASSISTANT_FILE = 'assistant.md';
+export const ASSISTANT_LOCAL_FILE = 'assistant.local.md';
 
 export function itemShownRoute(itemId: string): string {
   return `${ASSISTANT_ITEMS_ROUTE}/${encodeURIComponent(itemId)}/shown`;
@@ -160,6 +162,7 @@ export const assistantStatusSchema = z.object({
   assistantId: z.string().default(ROOT_ASSISTANT_ID),
   state: assistantStateSchema,
   conversation: z.enum(CONVERSATION_STATES).default('asleep'),
+  conversationTitle: z.string().nullable().default(null),
   reason: unavailableReasonSchema.nullable(),
   muted: z.boolean(),
   microphoneOpen: z.boolean(),
@@ -194,6 +197,7 @@ export const STARTING_ASSISTANT_STATUS: AssistantStatus = {
   assistantId: ROOT_ASSISTANT_ID,
   state: 'unavailable',
   conversation: 'asleep',
+  conversationTitle: null,
   reason: 'no_voice_pipeline',
   muted: false,
   microphoneOpen: false,
@@ -229,6 +233,7 @@ export const PERSONA_PROBLEMS = [
   'not_a_number',
   'out_of_range',
   'missing_setting',
+  'not_a_choice',
   'unreadable',
 ] as const;
 export type PersonaProblemKind = (typeof PERSONA_PROBLEMS)[number];

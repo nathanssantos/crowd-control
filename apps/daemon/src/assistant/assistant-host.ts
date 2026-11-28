@@ -34,12 +34,12 @@ import {
 } from '@crowd-control/protocol';
 import type { EventStore } from '../event-store.ts';
 import type { WorkspaceManager } from '../workspace-manager.ts';
-import { existsSync, mkdirSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { assistantHomeOf, commitHomeChange } from '../assistant-home.ts';
+import { assistantHomeOf } from '../assistant-home.ts';
 import { dictationGlossary, generalGlossary } from './glossary.ts';
 import { createLevelsBroadcast, type LevelsBroadcast } from './levels-broadcast.ts';
-import { createPersonaFile, type PersonaFile } from './persona-file.ts';
+import { createPersonaFile, type PersonaFile, settingsWithIdentity } from './persona-file.ts';
 import {
   CLICKS_PASS_MENU_ID,
   deferredVoice,
@@ -82,7 +82,6 @@ export interface AssistantHostOptions {
   log?: (message: string) => void;
   manager: WorkspaceManager;
   store: Pick<EventStore, 'subscribe' | 'readStream'>;
-  commit?: (home: string, message: string) => Promise<boolean>;
   newId: () => string;
   now: () => Date;
   clock?: RuntimeClock;
@@ -113,7 +112,7 @@ function timerClock(now: () => Date): RuntimeClock {
 export function createAssistantHost(options: AssistantHostOptions): AssistantHost {
   const { manager, newId, now } = options;
   const clock = options.clock ?? timerClock(now);
-  const settings = () => assistantSettingsOf(manager.snapshot().settings);
+  const stored = () => assistantSettingsOf(manager.snapshot().settings);
   const levels = options.levels ?? createLevelsBroadcast();
   const scripted = options.mode === 'scripted';
   const voice: ScriptedVoice | null = scripted ? createScriptedVoice({ clock, newId }) : null;
@@ -134,21 +133,17 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     mkdirSync(folder, { recursive: true, mode: OWNER_ONLY_DIRECTORY });
     return folder;
   };
-  const commitToHome = (message: string) => {
-    const folder = home();
-    if (!existsSync(join(folder, '.git'))) return;
-    void (options.commit ?? commitHomeChange)(folder, message).catch(() => undefined);
-  };
+  const projectsFolder = () => manager.snapshot().settings.projectsFolder ?? options.browseRoot;
   const persona: PersonaFile = createPersonaFile({
-    home,
-    settings,
+    folder: projectsFolder,
+    settings: stored,
     now,
     onLoaded: (view) => {
       manager.recordPersona(view);
     },
-    onWritten: commitToHome,
     ...(options.defaultPersona === undefined ? {} : { defaultSource: options.defaultPersona }),
   });
+  const settings = () => settingsWithIdentity(stored(), persona.identity());
   const runtime: AssistantRuntime = createAssistantRuntime({
     voice: voice ?? deferred?.pipeline ?? null,
     brain: scripted ? createScriptedBrain({ clock }) : (options.brain ?? null),

@@ -1217,3 +1217,14 @@ describe('the open conversation after a wake', () => {
     expect(rig.heard()).toEqual(['primeira', 'segunda']);
   });
 });
+
+describe('the conversation the voice is attached to', () => {
+  it('its title goes into the status, and none means no title', () => {
+    const rig = bench();
+    expect(rig.runtime.status().conversationTitle).toBeNull();
+    rig.runtime.setConversationTitle('Corrigir o frete');
+    expect(rig.statuses.at(-1)?.conversationTitle).toBe('Corrigir o frete');
+    rig.runtime.setConversationTitle(null);
+    expect(rig.runtime.status().conversationTitle).toBeNull();
+  });
+});
