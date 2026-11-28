@@ -249,8 +249,8 @@ describe('the assistant in the settings', () => {
     await user.click(within(region()).getByRole('switch', { name: 'Falar em voz alta' }));
     expect(saved(updateSettings)).toEqual({ assistant: { speech: 'silent' } });
     await settle();
-    await choose(user, 'Modelo', 'Sonnet');
-    expect(saved(updateSettings)).toEqual({ assistant: { model: 'sonnet' } });
+    await choose(user, 'Modelo', 'Haiku');
+    expect(saved(updateSettings)).toEqual({ assistant: { model: 'haiku' } });
     await settle();
     await choose(user, 'Voz', 'pm_santa');
     expect(saved(updateSettings)).toEqual({ assistant: { voice: 'pm_santa' } });
