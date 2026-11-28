@@ -14,13 +14,14 @@ export type VoiceEvent =
   | { kind: 'push_to_talk'; pressed: boolean };
 
 export type VoiceCommand =
-  | { kind: 'open_microphone' }
+  | { kind: 'open_microphone'; glossary: string[] }
   | { kind: 'close_microphone' }
   | { kind: 'wake_by_voice'; enabled: boolean; phrases: string[] }
   | { kind: 'mute'; muted: boolean }
   | { kind: 'speak'; speechId: string; text: string; voice: string }
   | { kind: 'stop_speaking' }
-  | { kind: 'duck'; ducked: boolean };
+  | { kind: 'duck'; ducked: boolean }
+  | { kind: 'volume'; volume: number };
 
 export interface VoicePipeline {
   listen: (listener: (event: VoiceEvent) => void) => () => void;

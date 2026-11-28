@@ -12,5 +12,17 @@ export type {
   VoiceEvent,
   VoicePipeline,
 } from './ports.ts';
-export { type AssistantRuntime, createAssistantRuntime, type TalkOutcome } from './runtime.ts';
-export { createScriptedBrain, createScriptedVoice, type ScriptedVoice } from './scripted.ts';
+export {
+  type AssistantRuntime,
+  createAssistantRuntime,
+  type DictationHeard,
+  type DictationTarget,
+  type TalkOutcome,
+} from './runtime.ts';
+export {
+  createScriptedBrain,
+  createScriptedVoice,
+  type ScriptedVoice,
+  VOICE_SIMULATIONS,
+  type VoiceSimulation,
+} from './scripted.ts';

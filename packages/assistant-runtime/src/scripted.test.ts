@@ -35,7 +35,7 @@ describe('the scripted voice pipeline', () => {
 
   it('a wake needs the call by voice turned on, and reports the first phrase', () => {
     const { voice, events } = voiceBench();
-    voice.send({ kind: 'open_microphone' });
+    voice.send({ kind: 'open_microphone', glossary: [] });
     expect(voice.simulate({ kind: 'wake' }).heard).toBe(false);
     voice.send({ kind: 'wake_by_voice', enabled: true, phrases: ['ei Case'] });
     expect(voice.simulate({ kind: 'wake' }).heard).toBe(true);
@@ -44,7 +44,7 @@ describe('the scripted voice pipeline', () => {
 
   it('a phrase is speech that starts, ends and then arrives as an utterance', () => {
     const { voice, events, clock } = voiceBench();
-    voice.send({ kind: 'open_microphone' });
+    voice.send({ kind: 'open_microphone', glossary: [] });
     voice.simulate({ kind: 'say', text: 'oi', durationMs: 500 });
     clock.advance(500);
     expect(events.filter((event) => event.kind !== 'levels').map((event) => event.kind)).toEqual([
@@ -56,7 +56,7 @@ describe('the scripted voice pipeline', () => {
 
   it('closing the microphone ends the phrase there, and what was captured arrives at once', () => {
     const { voice, events, clock } = voiceBench();
-    voice.send({ kind: 'open_microphone' });
+    voice.send({ kind: 'open_microphone', glossary: [] });
     voice.simulate({ kind: 'say', text: 'oi', durationMs: 5000 });
     clock.advance(1000);
     voice.send({ kind: 'close_microphone' });
@@ -67,7 +67,7 @@ describe('the scripted voice pipeline', () => {
 
   it('speech over its own voice is reported as overlapping', () => {
     const { voice, events, clock } = voiceBench();
-    voice.send({ kind: 'open_microphone' });
+    voice.send({ kind: 'open_microphone', glossary: [] });
     voice.send({ kind: 'speak', speechId: 's1', text: 'uma frase longa', voice: 'v' });
     voice.simulate({ kind: 'say', text: 'para', durationMs: 200 });
     clock.advance(200);
@@ -104,7 +104,7 @@ describe('the scripted voice pipeline', () => {
 
   it('the levels follow the microphone and the voice, and the voice is lower when ducked', () => {
     const { voice, clock, levels } = voiceBench();
-    voice.send({ kind: 'open_microphone' });
+    voice.send({ kind: 'open_microphone', glossary: [] });
     clock.advance(200);
     expect(levels().every((frame) => frame.output === 0 && frame.input > 0)).toBe(true);
     voice.send({ kind: 'close_microphone' });
@@ -122,9 +122,26 @@ describe('the scripted voice pipeline', () => {
     );
   });
 
+  it('the volume scales the level of its voice', () => {
+    const { voice, clock, levels } = voiceBench();
+    voice.send({ kind: 'speak', speechId: 's1', text: 'uma frase bem longa', voice: 'v' });
+    clock.advance(500);
+    const full = Math.max(...levels().map((frame) => frame.output));
+    voice.send({ kind: 'volume', volume: 0.25 });
+    const start = levels().length;
+    clock.advance(500);
+    expect(
+      Math.max(
+        ...levels()
+          .slice(start)
+          .map((frame) => frame.output),
+      ),
+    ).toBeLessThan(full / 2);
+  });
+
   it('the person speaking raises the input level above the room', () => {
     const { voice, clock, levels } = voiceBench();
-    voice.send({ kind: 'open_microphone' });
+    voice.send({ kind: 'open_microphone', glossary: [] });
     clock.advance(300);
     const room = Math.max(...levels().map((frame) => frame.input));
     voice.simulate({ kind: 'say', text: 'oi', durationMs: 600 });
@@ -141,7 +158,7 @@ describe('the scripted voice pipeline', () => {
 
   it('with the microphone closed and nothing to say, the levels stop after a last silent frame', () => {
     const { voice, clock, levels } = voiceBench();
-    voice.send({ kind: 'open_microphone' });
+    voice.send({ kind: 'open_microphone', glossary: [] });
     clock.advance(100);
     voice.send({ kind: 'close_microphone' });
     clock.advance(100);
