@@ -1,0 +1,188 @@
+import argparse
+import os
+import signal
+import threading
+import time
+import uuid
+from pathlib import Path
+
+from assistant_voice.models import KOKORO_VOICES, WHISPER_LARGE, WHISPER_SMALL
+from assistant_voice.process.capture import CaptureReader
+from assistant_voice.process.engine import PushToTalkError, VoiceEngine
+from assistant_voice.process.messages import PROTOCOL_VERSION, Command, CommandError, event
+from assistant_voice.process.player import SpeechPlayer, SpeechRequest
+from assistant_voice.process.runtime import READY, KokoroRuntime, WhisperRuntime
+from assistant_voice.process.server import ControlServer
+from assistant_voice.process.settings import ConfigurationError, utterance_terms
+from assistant_voice.process.timeline import PlaybackTimeline
+from assistant_voice.vad import SileroVad
+
+SOCKET_NAME = "voice.sock"
+IDLE_CHECK_SECONDS = 1.0
+OWNER_CHECK_SECONDS = 1.0
+SMALL_MODEL = "whisperSmall"
+LARGE_MODEL = "whisperLarge"
+MAXIMUM_SPEECH_CHARACTERS = 4000
+
+
+class VoiceProcess:
+    def __init__(self, data_dir: Path, helper_dir: Path) -> None:
+        self.data_dir = data_dir
+        self._server = ControlServer(data_dir / SOCKET_NAME, self.handle)
+        self._stopping = threading.Event()
+        self.timeline = PlaybackTimeline()
+        self._vad = SileroVad()
+        self.small = WhisperRuntime(SMALL_MODEL, WHISPER_SMALL, self.emit, data_dir)
+        self.large = WhisperRuntime(LARGE_MODEL, WHISPER_LARGE, self.emit, data_dir)
+        self.kokoro = KokoroRuntime(self.emit)
+        self.engine = VoiceEngine(
+            vad_probability=self._vad.probability,
+            vad_reset=self._vad.reset,
+            small=self.small,
+            large=self.large,
+            preload_large=self.large.load_in_background,
+            emit=self.emit,
+            timeline=self.timeline,
+        )
+        self.player = SpeechPlayer(
+            helper_dir / "playback.sock", self.kokoro, self.timeline, self.emit, lambda: self.engine.settings
+        )
+        self.capture = CaptureReader(helper_dir / "capture.sock", self.engine, self.emit)
+
+    def emit(self, name: str, data: dict[str, object]) -> None:
+        self._server.broadcast(event(name, data))
+
+    def start(self) -> None:
+        self._server.start()
+        self.emit("model.state", {"model": "vad", "state": READY})
+        self.small.load_in_background()
+        self.kokoro.load_in_background()
+        self.capture.start()
+        threading.Thread(target=self._transcribe_forever, name="transcriber", daemon=True).start()
+        threading.Thread(target=self._unload_idle_forever, name="idle-unloader", daemon=True).start()
+
+    def _transcribe_forever(self) -> None:
+        while not self._stopping.is_set():
+            self.engine.run(self.engine.jobs.get())
+
+    def _unload_idle_forever(self) -> None:
+        while not self._stopping.wait(IDLE_CHECK_SECONDS):
+            self.large.unload_if_idle(self.engine.settings.large_idle_seconds)
+
+    def models(self) -> dict[str, str]:
+        return {"vad": READY, SMALL_MODEL: self.small.state, LARGE_MODEL: self.large.state, "kokoro": self.kokoro.state}
+
+    def _model(self, params: dict[str, object]) -> WhisperRuntime:
+        name = params.get("model")
+        if name == LARGE_MODEL:
+            return self.large
+        if name == SMALL_MODEL:
+            return self.small
+        raise CommandError("param.invalid", f"model must be {LARGE_MODEL} or {SMALL_MODEL}", param="model")
+
+    def handle(self, command: Command) -> dict[str, object]:
+        params = command.params
+        if command.name == "voice.hello":
+            return {
+                "protocolVersion": PROTOCOL_VERSION,
+                "pid": os.getpid(),
+                "models": self.models(),
+                "settings": self.engine.settings.describe(),
+                "wakeListening": self.engine.wake_listening,
+                "captureConnected": self.capture.connected,
+            }
+        if command.name == "configure":
+            try:
+                return {"settings": self.engine.configure(params).describe()}
+            except ConfigurationError as error:
+                raise CommandError("param.invalid", str(error), param=error.field) from error
+        if command.name == "wake.set":
+            enabled = params.get("enabled")
+            if not isinstance(enabled, bool):
+                raise CommandError("param.invalid", "enabled must be true or false", param="enabled")
+            self.engine.wake_listening = enabled
+            return {"wakeListening": enabled}
+        if command.name == "ptt.open":
+            utterance_id = str(params.get("id") or uuid.uuid4().hex[:12])
+            try:
+                self.engine.open_push_to_talk(utterance_id, utterance_terms(params))
+            except ConfigurationError as error:
+                raise CommandError("param.invalid", str(error), param=error.field) from error
+            except PushToTalkError as error:
+                raise CommandError("ptt.alreadyOpen", str(error)) from error
+            return {"id": utterance_id}
+        if command.name == "ptt.close":
+            try:
+                return {"id": self.engine.close_push_to_talk()}
+            except PushToTalkError as error:
+                raise CommandError("ptt.notOpen", str(error)) from error
+        if command.name == "ptt.cancel":
+            return {"id": self.engine.cancel_push_to_talk()}
+        if command.name == "speak":
+            text = params.get("text")
+            if not isinstance(text, str) or not text.strip() or len(text) > MAXIMUM_SPEECH_CHARACTERS:
+                raise CommandError("param.invalid", f"text must have 1 to {MAXIMUM_SPEECH_CHARACTERS} characters", param="text")
+            voice = params.get("voice", self.engine.settings.voice)
+            if voice not in KOKORO_VOICES:
+                raise CommandError("param.invalid", f"voice must be one of {sorted(KOKORO_VOICES)}", param="voice")
+            speech_id = str(params.get("id") or uuid.uuid4().hex[:12])
+            self.player.speak(SpeechRequest(speech_id, text, str(voice)))
+            return {"id": speech_id}
+        if command.name == "speak.stop":
+            return {"stopped": self.player.stop()}
+        if command.name == "model.load":
+            model = self._model(params)
+            model.load_in_background()
+            return {"model": model.name, "state": model.state}
+        if command.name == "model.unload":
+            model = self._model(params)
+            return {"model": model.name, "unloaded": model.unload("command"), "state": model.state}
+        if command.name == "voice.quit":
+            threading.Timer(0.1, self.stop).start()
+            return {"quitting": True}
+        raise CommandError("command.unknown", f"unknown command {command.name}")
+
+    def stop(self) -> None:
+        if self._stopping.is_set():
+            return
+        self._stopping.set()
+        self.capture.stop()
+        self.player.close()
+        self.small.unload("quit")
+        self.large.unload("quit")
+        self._server.close()
+
+    def wait(self, owner_pid: int | None) -> None:
+        while not self._stopping.wait(OWNER_CHECK_SECONDS):
+            if owner_pid is not None and not _alive(owner_pid):
+                self.stop()
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--data-dir", required=True, type=Path)
+    parser.add_argument("--helper-dir", required=True, type=Path)
+    parser.add_argument("--owner-pid", type=int)
+    arguments = parser.parse_args()
+    arguments.data_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    process = VoiceProcess(arguments.data_dir, arguments.helper_dir)
+    for signal_number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(signal_number, lambda *_: process.stop())
+    process.start()
+    print(f"voice.sock={arguments.data_dir / SOCKET_NAME}", flush=True)
+    process.wait(arguments.owner_pid)
+    time.sleep(0.1)
+
+
+if __name__ == "__main__":
+    main()

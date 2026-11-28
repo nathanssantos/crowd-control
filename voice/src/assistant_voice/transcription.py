@@ -113,8 +113,8 @@ class WhisperServer:
         self.stop()
         raise TimeoutError("whisper server did not start in time")
 
-    def transcribe(self, pcm: Pcm, *, prompt: str = "") -> Transcript:
-        fields = {"response_format": "json", "language": TRANSCRIPTION_LANGUAGE, "temperature": "0.0"}
+    def transcribe(self, pcm: Pcm, *, prompt: str = "", language: str = TRANSCRIPTION_LANGUAGE) -> Transcript:
+        fields = {"response_format": "json", "language": language, "temperature": "0.0"}
         if prompt:
             fields["prompt"] = prompt
         body, content_type = multipart_body(fields, "file", "speech.wav", wav_bytes(require_speech_rate(pcm)))
