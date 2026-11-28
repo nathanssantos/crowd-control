@@ -14,6 +14,7 @@ export {
   type AssistantGate,
   type AssistantGateDependencies,
   createAssistantGate,
+  folded,
   type Judge,
   type JudgeItem,
   type RelayCheck,
