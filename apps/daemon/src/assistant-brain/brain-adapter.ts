@@ -7,9 +7,6 @@ import {
   type FactsOf,
   type GatePort,
   type Persona,
-  type SituationInput,
-  situationDelta,
-  situationText,
 } from '@crowd-control/assistant-brain';
 import type { Brain, BrainEvent, BrainTurn } from '@crowd-control/assistant-runtime';
 import type { ProposalItem, UserUtterance } from '@crowd-control/protocol';
@@ -27,7 +24,6 @@ export interface BrainAdapterOptions {
   toolServer: AssistantMcpServer;
   configDirectory: () => string | null;
   connectorsFor: (configDirectory: string | null) => Promise<Record<string, AssistantMcpServer>>;
-  situation: () => Promise<SituationInput>;
   storedSession: () => string | null;
   sessionStarted: (sessionId: string) => void;
   utteranceFor: (text: string) => UserUtterance | null;
@@ -43,11 +39,13 @@ export interface BrainAdapterOptions {
 }
 
 export interface BrainAdapter extends Brain {
-  serviceTurn: (notice: string) => void;
+  serviceTurn: (notice: string) => boolean;
+  busy: () => boolean;
   release: () => void;
   resume: () => void;
   released: () => boolean;
   lastPersona: () => { name: string; prompt: string } | null;
+  warm: (shape: Omit<BrainTurn, 'turnId' | 'text'>) => Promise<void>;
 }
 
 interface Running {
@@ -84,11 +82,11 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
   const mask = options.mask ?? ((text: string) => text);
   let lastContext: string | null = null;
   let running: Running | null = null;
-  let previous: SituationInput | null = null;
   let released = false;
   let turn: OpenTurn | null = null;
   let queue: Promise<void> = Promise.resolve();
   let serviceTurns = 0;
+  let waitingDeliveries = 0;
 
   const emit = (event: BrainEvent) => {
     for (const listener of listeners) listener(event);
@@ -181,14 +179,18 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
     return current.brain;
   }
 
-  async function situationNow(): Promise<string> {
-    const input = await options.situation();
-    const text = previous === null ? situationText(input) : situationDelta(previous, input);
-    previous = input;
+  async function contextNow(): Promise<string | null> {
     const context = options.context ? await options.context() : null;
     const changed = context !== null && context !== lastContext;
     lastContext = context;
-    return mask(changed ? `${text}\n\n${context}` : text);
+    return changed ? mask(context) : null;
+  }
+
+  function enqueue(work: () => Promise<void>): void {
+    waitingDeliveries += 1;
+    queue = queue.then(work).finally(() => {
+      waitingDeliveries -= 1;
+    });
   }
 
   async function deliver(
@@ -203,14 +205,18 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
     }
     try {
       const brain = await brainFor(persona, model);
-      const situation = await situationNow();
+      const context = await contextNow();
       const decided = words.utterance === null ? null : await options.noticeFor(words.utterance);
       const spoken = words.utterance?.text ?? words.notice;
       const cards = spoken !== null && options.attach ? await options.attach(spoken) : null;
       const notice =
         [words.notice, decided, cards].filter((part) => part !== null).join('\n\n') || null;
       turn = { id: turnId, spoken: false, heldBefore: heldIds(options.gate.items()) };
-      brain.send({ situation, utterance: words.utterance, notice });
+      brain.send({
+        context,
+        utterance: words.utterance,
+        notice: notice === null ? null : mask(notice),
+      });
     } catch (error) {
       fail(turnId, error instanceof Error ? error.message : String(error));
     }
@@ -235,33 +241,39 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
         utterance === null
           ? `A pessoa pediu, por escrito: ${JSON.stringify(brainTurn.text)}`
           : null;
-      queue = queue.then(() =>
-        deliver(brainTurn.turnId, persona, brainTurn.model, { utterance, notice }),
-      );
+      enqueue(() => deliver(brainTurn.turnId, persona, brainTurn.model, { utterance, notice }));
     },
     interrupt: (turnId) => {
       if (turn?.id !== turnId || running === null) return;
       void running.brain.cancel();
     },
+    busy: () => turn !== null || waitingDeliveries > 0,
     serviceTurn: (notice) => {
-      if (lastPersona === null) return;
+      if (lastPersona === null || released) return false;
       serviceTurns += 1;
       const persona = lastPersona;
-      queue = queue.then(() =>
+      enqueue(() =>
         deliver(`service-${String(serviceTurns)}`, persona, lastModel, { utterance: null, notice }),
       );
+      return true;
     },
     release: () => {
       released = true;
       running?.brain.close();
       running = null;
-      previous = null;
       lastContext = null;
     },
     resume: () => {
       released = false;
     },
     released: () => released,
+    warm: async (shape) => {
+      const persona = personaOf({ ...shape, turnId: '', text: '' });
+      lastPersona = persona;
+      lastModel = shape.model;
+      if (released || running !== null) return;
+      await brainFor(persona, shape.model);
+    },
     lastPersona: () =>
       lastPersona === null ? null : { name: lastPersona.name, prompt: lastPersona.text },
   };

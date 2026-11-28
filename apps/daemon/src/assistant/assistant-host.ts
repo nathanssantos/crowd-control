@@ -2,6 +2,7 @@ import {
   type AssistantRuntime,
   type Brain,
   type MicrophoneUtterance,
+  type PersonaForTurn,
   createAssistantRuntime,
   createScriptedBrain,
   createScriptedVoice,
@@ -67,6 +68,7 @@ export interface AssistantHost {
   simulate: ((body: SimulateBody) => SimulatedAnswer) | null;
   scriptedService: ScriptedService | null;
   persona: () => PersonaView;
+  personaForTurn: () => PersonaForTurn;
   restorePersona: () => RestoredPersona;
   levels: Pick<LevelsBroadcast, 'subscribe'>;
   start: () => void;
@@ -359,6 +361,7 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     simulate: voice === null ? null : simulate(voice),
     scriptedService,
     persona: () => persona.reload(),
+    personaForTurn: () => persona.current(),
     restorePersona: () => persona.restore(),
     levels,
     start: () => {
