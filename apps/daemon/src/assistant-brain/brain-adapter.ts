@@ -1,0 +1,240 @@
+import {
+  type AssistantBrain,
+  type AssistantBrainOptions,
+  type AssistantMcpServer,
+  type GatePort,
+  type Persona,
+  type SituationInput,
+  situationDelta,
+  situationText,
+} from '@crowd-control/assistant-brain';
+import type { Brain, BrainEvent, BrainTurn } from '@crowd-control/assistant-runtime';
+import type { ProposalItem, UserUtterance } from '@crowd-control/protocol';
+
+export const RELEASED = 'A conversa do assistente está aberta no Claude Code.';
+const HONESTY = 'honestidade';
+const HUMOR = 'humor';
+
+export type CreateBrain = (options: AssistantBrainOptions) => AssistantBrain;
+
+export interface BrainAdapterOptions {
+  createBrain: CreateBrain;
+  home: () => string;
+  gate: GatePort & { items: () => ProposalItem[] };
+  toolServer: AssistantMcpServer;
+  configDirectory: () => string | null;
+  connectorsFor: (configDirectory: string | null) => Promise<Record<string, AssistantMcpServer>>;
+  situation: () => Promise<SituationInput>;
+  storedSession: () => string | null;
+  sessionStarted: (sessionId: string) => void;
+  utteranceFor: (text: string) => UserUtterance | null;
+  noticeFor: (utterance: UserUtterance) => Promise<string | null>;
+  waitsForYou: () => boolean;
+}
+
+export interface BrainAdapter extends Brain {
+  serviceTurn: (notice: string) => void;
+  release: () => void;
+  resume: () => void;
+  released: () => boolean;
+  lastPersona: () => { name: string; prompt: string } | null;
+}
+
+interface Running {
+  brain: AssistantBrain;
+  persona: string;
+  model: string;
+  configDirectory: string | null;
+}
+
+interface OpenTurn {
+  id: string;
+  spoken: boolean;
+  heldBefore: ReadonlySet<string>;
+}
+
+function personaOf(turn: BrainTurn): Persona {
+  return {
+    name: turn.name,
+    text: turn.persona.prompt,
+    traits: { [HONESTY]: turn.persona.honesty, [HUMOR]: turn.persona.humor },
+  };
+}
+
+function heldIds(items: readonly ProposalItem[]): Set<string> {
+  return new Set(
+    items
+      .filter((item) => item.state === 'proposed' || item.state === 'shown')
+      .map((item) => item.id),
+  );
+}
+
+export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
+  const listeners = new Set<(event: BrainEvent) => void>();
+  let running: Running | null = null;
+  let previous: SituationInput | null = null;
+  let released = false;
+  let turn: OpenTurn | null = null;
+  let queue: Promise<void> = Promise.resolve();
+  let serviceTurns = 0;
+
+  const emit = (event: BrainEvent) => {
+    for (const listener of listeners) listener(event);
+  };
+
+  const piece = (text: string) => {
+    if (turn === null) return;
+    emit({ kind: 'piece', turnId: turn.id, text: turn.spoken ? ` ${text}` : text });
+    turn.spoken = true;
+  };
+
+  const finish = () => {
+    if (turn === null) return;
+    const open = turn;
+    const proposed = options.gate
+      .items()
+      .filter((item) => item.state === 'proposed' && !open.heldBefore.has(item.id));
+    for (const item of proposed) piece(`Espera sua autorização: ${item.summary}.`);
+    turn = null;
+    emit({ kind: 'done', turnId: open.id, waitsForYou: options.waitsForYou() });
+  };
+
+  const fail = (turnId: string, reason: string) => {
+    if (turn?.id === turnId) turn = null;
+    emit({ kind: 'failed', turnId, reason });
+  };
+
+  const mcpServers = async (configDirectory: string | null) => ({
+    ...(await options.connectorsFor(configDirectory)),
+    assistant: options.toolServer,
+  });
+
+  async function brainFor(turnPersona: Persona, model: string): Promise<AssistantBrain> {
+    const configDirectory = options.configDirectory();
+    const persona = JSON.stringify(turnPersona);
+    if (running === null) {
+      const brain = options.createBrain({
+        dataDirectory: options.home(),
+        configDirectory,
+        model,
+        persona: turnPersona,
+        mcpServers: await mcpServers(configDirectory),
+        gate: options.gate,
+        resume: options.storedSession(),
+        handlers: {
+          onText: (text) => {
+            if (text.kind === 'sentence') piece(text.text);
+          },
+          onInit: (init) => {
+            if (init.sessionId !== options.storedSession()) options.sessionStarted(init.sessionId);
+          },
+          onTurnEnd: finish,
+          onFailed: (reason) => {
+            if (turn !== null) fail(turn.id, reason);
+          },
+          onClosed: () => {
+            running = null;
+          },
+        },
+      });
+      running = { brain, persona, model, configDirectory };
+      return brain;
+    }
+    const current = running;
+    if (current.persona !== persona) {
+      current.brain.changePersona(turnPersona);
+      current.persona = persona;
+    }
+    if (current.model !== model) {
+      await current.brain.changeModel(model);
+      current.model = model;
+    }
+    if (current.configDirectory !== configDirectory) {
+      current.brain.changeAccount({
+        configDirectory,
+        mcpServers: await mcpServers(configDirectory),
+        chrome: false,
+      });
+      current.configDirectory = configDirectory;
+    }
+    return current.brain;
+  }
+
+  async function situationNow(): Promise<string> {
+    const input = await options.situation();
+    const text = previous === null ? situationText(input) : situationDelta(previous, input);
+    previous = input;
+    return text;
+  }
+
+  async function deliver(
+    turnId: string,
+    persona: Persona,
+    model: string,
+    words: { utterance: UserUtterance | null; notice: string | null },
+  ): Promise<void> {
+    if (released) {
+      fail(turnId, RELEASED);
+      return;
+    }
+    try {
+      const brain = await brainFor(persona, model);
+      const situation = await situationNow();
+      const decided = words.utterance === null ? null : await options.noticeFor(words.utterance);
+      const notice = [words.notice, decided].filter((part) => part !== null).join('\n') || null;
+      turn = { id: turnId, spoken: false, heldBefore: heldIds(options.gate.items()) };
+      brain.send({ situation, utterance: words.utterance, notice });
+    } catch (error) {
+      fail(turnId, error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  let lastPersona: Persona | null = null;
+  let lastModel = '';
+
+  return {
+    listen: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    send: (brainTurn) => {
+      const persona = personaOf(brainTurn);
+      lastPersona = persona;
+      lastModel = brainTurn.model;
+      const utterance = options.utteranceFor(brainTurn.text);
+      const notice =
+        utterance === null
+          ? `A pessoa pediu, por escrito: ${JSON.stringify(brainTurn.text)}`
+          : null;
+      queue = queue.then(() =>
+        deliver(brainTurn.turnId, persona, brainTurn.model, { utterance, notice }),
+      );
+    },
+    interrupt: (turnId) => {
+      if (turn?.id !== turnId || running === null) return;
+      void running.brain.cancel();
+    },
+    serviceTurn: (notice) => {
+      if (lastPersona === null) return;
+      serviceTurns += 1;
+      const persona = lastPersona;
+      queue = queue.then(() =>
+        deliver(`service-${String(serviceTurns)}`, persona, lastModel, { utterance: null, notice }),
+      );
+    },
+    release: () => {
+      released = true;
+      running?.brain.close();
+      running = null;
+      previous = null;
+    },
+    resume: () => {
+      released = false;
+    },
+    released: () => released,
+    lastPersona: () =>
+      lastPersona === null ? null : { name: lastPersona.name, prompt: lastPersona.text },
+  };
+}
