@@ -342,6 +342,12 @@ fora delas (decidido).** Carregar tudo de todos os projetos de uma vez não cabe
    de projeto: ele abre ou usa uma sessão do Claude Code na pasta do projeto, e essa sessão carrega as regras, as skills
    e a memória do projeto sozinha, como hoje. O processo do projeto continua valendo: se a regra manda começar pela
    pergunta de entrada, é o agente que pergunta, e o assistente só leva a pergunta até você.
+   - **Todo agente que ele lança nasce dentro da pasta do projeto (decidido),** ou de uma worktree dele. Nunca na
+     raiz dos projetos, nunca na casa do assistente. Assim o agente carrega só as regras daquele projeto e não vê os
+     outros.
+   - O agente não recebe a conversa do assistente, a memória dele nem o cartão de outro projeto. Recebe o pedido, com
+     o que você disse.
+   - Uma pasta que não é um projeto conhecido é recusada. Para abrir um agente fora dos projetos, ele pede autorização.
 2. **O cartão do projeto traz as regras de quem pede.** Além do que o projeto é, o cartão resume o que vale ao pedir e
    ao falar daquele projeto: como um trabalho começa, o que pede o seu aval, o que nunca se faz, e como se escreve o que
    sai. Ele aponta o arquivo de cada regra. As fontes são o `CLAUDE.md`, o `CLAUDE.local.md`, a pasta de regras e o
@@ -551,6 +557,8 @@ chamada.
   de fora pedindo a mesma mudança não muda nada; uma regra da seção 9 é recusada mesmo com autorização.
 - **A personalidade editável:** mudar o arquivo muda o prompt da próxima fala, sem reiniciar; um cabeçalho quebrado
   mantém o último válido e mostra o aviso.
+- **Agente na pasta certa:** a sessão que ele abre nasce na pasta do projeto pedido; a raiz dos projetos, a casa
+  dele e uma pasta desconhecida são recusadas.
 - **As regras na hora certa:** uma fala que cita um projeto leva o cartão dele; uma ferramenta que age num projeto
   sem o cartão na conversa devolve o cartão e não age; um texto que sai leva as regras de escrita inteiras. Um
   cartão refeito entra de novo.
