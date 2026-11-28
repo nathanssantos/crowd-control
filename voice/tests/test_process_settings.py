@@ -30,6 +30,8 @@ def test_glossary_and_utterance_terms_reach_the_request_prompt():
         ({"playbackSampleRate": 44100}, "playbackSampleRate"),
         ({"followUpSeconds": 0}, "followUpSeconds"),
         ({"echoCancelled": "yes"}, "echoCancelled"),
+        ({"playbackHeader": "yes"}, "playbackHeader"),
+        ({"playbackSampleRate": 24000, "playbackHeader": False}, "playbackSampleRate"),
         ({"language": "português"}, "language"),
         ({"glossary": "loja"}, "glossary"),
         ({"colour": "blue"}, "colour"),

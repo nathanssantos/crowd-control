@@ -14,6 +14,8 @@ voice/scripts/uv.sh run python -m assistant_voice.process.main \
 
 - It creates `<data-dir>/voice.sock` (mode 0600) and prints `voice.sock=<path>` once the socket listens.
 - It exits when `--owner-pid` exits, on `voice.quit`, and on SIGTERM, SIGINT or SIGHUP. It stops its whisper servers.
+- Each `whisper-server` runs under a small watchdog (`/bin/sh`) that reads a pipe from the voice process. When the voice
+  process dies, even by SIGKILL, the pipe closes and the watchdog kills the server. No orphan stays behind.
 - `ASSISTANT_VOICE_MODELS` points to the models folder (default `.local/assistant-models` of the checkout).
 - It connects to `<helper-dir>/capture.sock` and keeps retrying every 0.2 s, so the helper can start before or after it,
   and restart. The service must start the capture only after `audio.capture` says `connected: true`: the helper drops
@@ -41,10 +43,10 @@ every client receives every event; every command answers exactly once, on its ow
 
 | Command | Params | Result |
 |---|---|---|
-| `voice.hello` | — | `protocolVersion`, `pid`, `models` {`vad`, `whisperSmall`, `whisperLarge`, `kokoro`: `loading`/`ready`/`unloaded`/`failed`}, `settings`, `wakeListening`, `captureConnected` |
+| `voice.hello` | — | `protocolVersion`, `pid`, `models` {`vad`, `whisperSmall`, `whisperLarge`, `kokoro`: `loading`/`ready`/`unloaded`/`failed`}, `settings`, `wakeListening`, `captureConnected`, `children` [{`model`, `pid`}]: the watchdog and the `whisper-server` of each loaded whisper |
 | `configure` | any of the settings below | `settings`. Applies at once, without restart. Unknown or invalid fields fail with `param.invalid` and change nothing |
 | `wake.set` | `enabled` bool | `wakeListening`. Off by default: until the service turns it on, speech that is not push-to-talk is not transcribed |
-| `ptt.open` | `id` (optional), `glossary` (optional list of words for this utterance only, such as code terms) | `id`. Starts recording everything from the capture, with no wake phrase. Starts loading the large whisper. Fails with `ptt.alreadyOpen` |
+| `ptt.open` | `id` (optional), `glossary` (optional list of words for this utterance only, such as code terms), `mode` (`hold`, the default, or `tap`), `timeoutSeconds` (tap only, default 8) | `id`, `mode`. Starts recording everything from the capture, with no wake phrase. Starts loading the large whisper. **`hold`** (press and release): it records until `ptt.close`. **`tap`**: it ends by itself when the person stops speaking (400 ms of silence), with `ptt.closed` and the `utterance`; with no speech before `timeoutSeconds`, it ends with `ptt.closed` (`timeout`) and no utterance; it never records more than 60 s. `ptt.close` and `ptt.cancel` also end a tap. Fails with `ptt.alreadyOpen` |
 | `ptt.close` | — | `id`. The `utterance` event follows. Fails with `ptt.notOpen` |
 | `ptt.cancel` | — | `id` of the cancelled one, or null |
 | `speak` | `text` (1 to 4000 characters), `id` (optional), `voice` (optional, for this speech only) | `id`. Queued behind the current speech |
@@ -67,7 +69,8 @@ every client receives every event; every command answers exactly once, on its ow
 | `focusProject` | `""` | The project in focus: it goes first in the prompt |
 | `language` | `pt` | The transcription language |
 | `voice` | `pm_alex` | `pm_alex`, `pm_santa` or `pf_dora` |
-| `playbackSampleRate` | `16000` | `24000` only when the helper's `helper.hello` lists it in `playbackSampleRates`. Then every stream starts with the header `CCPCM/1 rate=24000 speech=<id>` |
+| `playbackSampleRate` | `16000` | `24000` only when the helper's `helper.hello` lists it in `playbackSampleRates` |
+| `playbackHeader` | `true` | Every stream starts with `CCPCM/1 rate=<rate> speech=<id>`, at both rates, so the helper's `play.*` events carry the speech id. `false` only for a helper whose `hello` has no `playbackSampleRates`: then the stream is raw 16 kHz, and 24 kHz is refused |
 | `echoCancelled` | `false` | Whether the helper's voice processing is on. It only travels in `speech.overAssistant` |
 | `followUpSeconds` | `6` | How long after a phrase said alone the next speech counts as the request |
 | `largeIdleSeconds` | `90` | The large whisper unloads after this long unused |
@@ -81,6 +84,7 @@ every client receives every event; every command answers exactly once, on its ow
 | `speech.overAssistant` | `speechId`, `audioAt`, `echoCancelled` | Speech started while the assistant's voice was sounding (plus 0.3 s of echo). Sent at once, before any transcription, so the service can duck. Without echo cancellation, the assistant's own voice also fires it |
 | `speech.started` | `audioAt`, `overAssistant` | Speech started while the process is attending: push-to-talk open, waiting for the request after a phrase, or over the assistant. Not sent while it only listens for the phrase |
 | `speech.ended` | `audioStartAt`, `audioEndAt` | The speech announced by `speech.started` ended (400 ms of silence) |
+| `ptt.closed` | `id`, `reason` (`speechEnded`, `timeout`, `maximumLength`) | A tap ended by itself. With `speechEnded` and `maximumLength`, the `utterance` with the same `id` follows |
 | `wake` | `phrase`, `text` (what the small whisper heard), `heard`, `confidence` (0 to 1), `audioStartAt`, `audioEndAt`, `overAssistant`, `utteranceId` (when the request came in the same breath), `awaitingRequestUntil` (when the phrase came alone) | A wake phrase was found in the transcription. The transcription itself is the check |
 | `utterance` | `id`, `text` (corrected), `rawText` (as the whisper wrote it), `corrections` [{`heard`, `term`, `rule`}], `source` (`wake`, `followUp`, `pushToTalk`), `audioStartAt`, `audioEndAt`, `overlappedOwnSpeech`, `model` | A request, transcribed by the large whisper. With `source: wake` the phrase is stripped. A push-to-talk utterance always comes, even with empty text |
 | `speak.started` | `id`, `sampleRate` | The first audio of a speech was written to `playback.sock` |

@@ -19,6 +19,14 @@ SERVER_HOST = "127.0.0.1"
 STARTUP_TIMEOUT_SECONDS = 120.0
 REQUEST_TIMEOUT_SECONDS = 120.0
 DEFAULT_THREADS = 4
+SERVER_EXECUTABLE = "whisper-server"
+PARENT_WATCHDOG = (
+    "/bin/sh",
+    "-c",
+    '"$@" & child=$!; trap \'kill "$child" 2>/dev/null; exit 0\' TERM INT HUP; '
+    'read -r ignored; kill "$child" 2>/dev/null; wait "$child"',
+    "whisper-watchdog",
+)
 
 
 @dataclass(frozen=True)
@@ -80,6 +88,7 @@ class WhisperServer:
 
     def start(self) -> "WhisperServer":
         command = [
+            *PARENT_WATCHDOG,
             *self._command_prefix,
             str(whisper_server_binary()),
             "--model",
@@ -96,7 +105,7 @@ class WhisperServer:
         ]
         log = self._log_path.open("wb") if self._log_path else subprocess.DEVNULL
         started = time.monotonic()
-        self._process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT)
+        self._process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT)
         self._wait_until_ready(started)
         self.load_seconds = time.monotonic() - started
         return self
@@ -129,13 +138,30 @@ class WhisperServer:
             payload = json.loads(response.read())
         return Transcript(" ".join(str(payload.get("text", "")).split()), time.monotonic() - started)
 
+    def server_process(self) -> psutil.Process:
+        for child in psutil.Process(self.process.pid).children(recursive=True):
+            if child.name().startswith(SERVER_EXECUTABLE):
+                return child
+        raise RuntimeError("whisper server process not found")
+
+    def pids(self) -> list[int]:
+        if self._process is None:
+            return []
+        try:
+            return [self._process.pid, *(child.pid for child in psutil.Process(self._process.pid).children(recursive=True))]
+        except psutil.NoSuchProcess:
+            return []
+
     def stop(self) -> None:
         if self._process is None:
             return
-        for child in psutil.Process(self._process.pid).children(recursive=True):
-            child.terminate()
-        if not self._command_prefix:
-            self._process.terminate()
+        try:
+            for child in psutil.Process(self._process.pid).children(recursive=True):
+                child.terminate()
+        except psutil.NoSuchProcess:
+            pass
+        if self._process.stdin is not None:
+            self._process.stdin.close()
         try:
             self._process.wait(timeout=10)
         except subprocess.TimeoutExpired:
