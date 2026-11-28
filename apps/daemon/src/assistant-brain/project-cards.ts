@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import type { CardWriter, ProjectSources } from '@crowd-control/assistant-brain';
+import type { CardWriter, OwnerCardWriter, ProjectSources } from '@crowd-control/assistant-brain';
 import { commitHomeChange, type RunGit, runGit } from '../assistant-home.ts';
 import { Refused } from '../errors.ts';
+import { bounded, claudeMemoryIndex, ownerRules, ruleFileHeadings } from './claude-rules.ts';
 
 export const CLAUDE_MD_CHARS = 12_000;
+export const CLAUDE_LOCAL_MD_CHARS = 6_000;
 export const README_CHARS = 8_000;
 export const SKILL_NAMES = 60;
 const PROJECT_MARKERS = ['.git', 'CLAUDE.md', '.claude'];
@@ -13,6 +15,7 @@ const READMES = ['README.md', 'README', 'readme.md', 'Readme.md'];
 const CARDS_FOLDER = 'projects';
 const SOURCES_LINE = /^sources: ([0-9a-f]{64})$/mu;
 const FRONT_MATTER = /^---\n[\s\S]*?\n---\n/u;
+const OWNER_CARD_FILE = 'owner-rules.md';
 
 export interface ProjectFolder {
   name: string;
@@ -23,6 +26,8 @@ export interface ProjectCardsOptions {
   projectsFolder: () => string;
   home: () => string;
   writeCard: CardWriter;
+  writeOwnerCard: OwnerCardWriter;
+  claudeConfigDirectory: () => string;
   git?: RunGit;
 }
 
@@ -30,15 +35,10 @@ export interface ProjectCards {
   projects: () => ProjectFolder[];
   index: () => string;
   read: (name: string) => Promise<string>;
+  ownerCard: () => Promise<string | null>;
 }
 
-function bounded(path: string, limit: number): string | null {
-  if (!existsSync(path)) return null;
-  const text = readFileSync(path, 'utf8');
-  return text.length > limit ? `${text.slice(0, limit)}\n[cortado]` : text;
-}
-
-export function projectSources(project: ProjectFolder): ProjectSources {
+export function projectSources(project: ProjectFolder, configDirectory: string): ProjectSources {
   const readme = READMES.map((name) => join(project.path, name)).find((path) => existsSync(path));
   const skillsFolder = join(project.path, '.claude', 'skills');
   const skills = existsSync(skillsFolder)
@@ -51,12 +51,15 @@ export function projectSources(project: ProjectFolder): ProjectSources {
   return {
     project: project.name,
     claudeMd: bounded(join(project.path, 'CLAUDE.md'), CLAUDE_MD_CHARS),
+    claudeLocalMd: bounded(join(project.path, 'CLAUDE.local.md'), CLAUDE_LOCAL_MD_CHARS),
     readme: readme === undefined ? null : bounded(readme, README_CHARS),
+    ruleFiles: ruleFileHeadings(project.path),
+    memoryIndex: claudeMemoryIndex(configDirectory, project.path),
     skills,
   };
 }
 
-export function sourcesHash(sources: ProjectSources): string {
+export function sourcesHash(sources: object): string {
   return createHash('sha256').update(JSON.stringify(sources)).digest('hex');
 }
 
@@ -88,7 +91,7 @@ export function createProjectCards(options: ProjectCardsOptions): ProjectCards {
     read: async (name) => {
       const project = projects().find((candidate) => candidate.name === name);
       if (!project) throw new Refused(`Não há projeto ${name} na pasta dos projetos.`);
-      const sources = projectSources(project);
+      const sources = projectSources(project, options.claudeConfigDirectory());
       const hash = sourcesHash(sources);
       const file = cardFile(name);
       const stored = existsSync(file) ? readFileSync(file, 'utf8') : null;
@@ -100,6 +103,21 @@ export function createProjectCards(options: ProjectCardsOptions): ProjectCards {
         throw new Refused(`O cartão do projeto ${name} não pôde ser escrito agora.`);
       writeFileSync(file, `---\nsources: ${hash}\n---\n${card}\n`);
       await commitHomeChange(options.home(), `card: ${name}`, git);
+      return `${card}\n`;
+    },
+    ownerCard: async () => {
+      const sources = { claudeMd: ownerRules(options.claudeConfigDirectory()) };
+      if (sources.claudeMd === null) return null;
+      const hash = sourcesHash(sources);
+      const file = join(options.home(), OWNER_CARD_FILE);
+      const stored = existsSync(file) ? readFileSync(file, 'utf8') : null;
+      if (stored !== null && SOURCES_LINE.exec(stored)?.[1] === hash) {
+        return stored.replace(FRONT_MATTER, '');
+      }
+      const card = await options.writeOwnerCard(sources);
+      if (card === null) return null;
+      writeFileSync(file, `---\nsources: ${hash}\n---\n${card}\n`);
+      await commitHomeChange(options.home(), 'card: owner rules', git);
       return `${card}\n`;
     },
   };

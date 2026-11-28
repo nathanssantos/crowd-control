@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { ProjectSources } from '@crowd-control/assistant-brain';
 import { describe, expect, it } from 'vitest';
 import { ensureAssistantHome } from '../assistant-home.ts';
+import { claudeMemoryFolder } from './claude-rules.ts';
 import { CLAUDE_MD_CHARS, createProjectCards, projectSources } from './project-cards.ts';
 
 async function folder() {
@@ -18,10 +19,17 @@ async function folder() {
   mkdirSync(join(root, 'photos'), { recursive: true });
   mkdirSync(join(root, '.hidden', '.git'), { recursive: true });
   writeFileSync(join(root, 'notes.txt'), 'x');
+  const config = mkdtempSync(join(tmpdir(), 'crowd-control-claude-'));
   const asked: ProjectSources[] = [];
+  const owners: unknown[] = [];
   const cards = createProjectCards({
     projectsFolder: () => root,
     home: () => home,
+    claudeConfigDirectory: () => config,
+    writeOwnerCard: (sources) => {
+      owners.push(sources);
+      return Promise.resolve('- Escreva simples. (CLAUDE.md)');
+    },
     writeCard: (sources) => {
       asked.push(sources);
       return Promise.resolve(
@@ -29,7 +37,7 @@ async function folder() {
       );
     },
   });
-  return { root, home, cards, asked };
+  return { root, home, cards, asked, config, owners };
 }
 
 describe('project cards', () => {
@@ -53,7 +61,10 @@ describe('project cards', () => {
       {
         project: 'shop',
         claudeMd: '# shop\nRegras do shop.\n',
+        claudeLocalMd: null,
         readme: '# Loja\n',
+        ruleFiles: [],
+        memoryIndex: null,
         skills: ['deliver', 'review'],
       },
     ]);
@@ -84,7 +95,7 @@ describe('project cards', () => {
   it('the input to the model is bounded', async () => {
     const { root } = await folder();
     writeFileSync(join(root, 'shop', 'CLAUDE.md'), 'x'.repeat(CLAUDE_MD_CHARS + 500));
-    const sources = projectSources({ name: 'shop', path: join(root, 'shop') });
+    const sources = projectSources({ name: 'shop', path: join(root, 'shop') }, '/no/config');
     expect(sources.claudeMd?.length).toBe(CLAUDE_MD_CHARS + '\n[cortado]'.length);
   });
 
@@ -92,8 +103,48 @@ describe('project cards', () => {
     const cards = createProjectCards({
       projectsFolder: () => '/no/such/folder',
       home: () => '/no/such/folder/assistant',
+      claudeConfigDirectory: () => '/no/config',
       writeCard: () => Promise.resolve(null),
+      writeOwnerCard: () => Promise.resolve(null),
     });
     expect(cards.index()).toBe('Nenhum projeto na pasta dos projetos.');
+  });
+});
+
+describe('the rules a card carries', () => {
+  it('reads the local CLAUDE.md, the rule headings and the project Claude memory index', async () => {
+    const { cards, asked, root, config } = await folder();
+    writeFileSync(join(root, 'shop', 'CLAUDE.local.md'), 'Só a develop.\n');
+    mkdirSync(join(root, 'shop', 'docs', 'rules'), { recursive: true });
+    writeFileSync(join(root, 'shop', 'docs', 'rules', 'git.md'), '# Branches\ntexto\n## Tags\n');
+    mkdirSync(join(root, 'shop', '.claude', 'rules'), { recursive: true });
+    writeFileSync(join(root, 'shop', '.claude', 'rules', 'pr.md'), '# Descrição de PR\n');
+    const memory = claudeMemoryFolder(config, join(root, 'shop'));
+    mkdirSync(memory, { recursive: true });
+    writeFileSync(join(memory, 'MEMORY.md'), '- [Base é develop](base.md)\n');
+    await cards.read('shop');
+    expect(asked[0]).toMatchObject({
+      claudeLocalMd: 'Só a develop.\n',
+      ruleFiles: [
+        { file: '.claude/rules/pr.md', headings: ['Descrição de PR'] },
+        { file: 'docs/rules/git.md', headings: ['Branches', 'Tags'] },
+      ],
+      memoryIndex: '- [Base é develop](base.md)\n',
+    });
+    writeFileSync(join(memory, 'MEMORY.md'), '- [Base é main](base.md)\n');
+    await cards.read('shop');
+    expect(asked).toHaveLength(2);
+  });
+
+  it('the owner card is written once from the CLAUDE.md of the config folder, and again when it changes', async () => {
+    const { cards, owners, config } = await folder();
+    expect(await cards.ownerCard()).toBeNull();
+    writeFileSync(join(config, 'CLAUDE.md'), '# Regras\n- Escreva simples.\n');
+    expect(await cards.ownerCard()).toBe('- Escreva simples. (CLAUDE.md)\n');
+    expect(await cards.ownerCard()).toBe('- Escreva simples. (CLAUDE.md)\n');
+    expect(owners).toHaveLength(1);
+    writeFileSync(join(config, 'CLAUDE.md'), '# Regras\n- Sem nomes.\n');
+    await cards.ownerCard();
+    expect(owners).toHaveLength(2);
   });
 });
