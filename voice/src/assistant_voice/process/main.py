@@ -8,7 +8,13 @@ from pathlib import Path
 
 from assistant_voice.models import KOKORO_VOICES, WHISPER_LARGE, WHISPER_SMALL
 from assistant_voice.process.capture import CaptureReader
-from assistant_voice.process.engine import PushToTalkError, VoiceEngine
+from assistant_voice.process.engine import (
+    DEFAULT_TAP_TIMEOUT_SECONDS,
+    HOLD_MODE,
+    PUSH_TO_TALK_MODES,
+    PushToTalkError,
+    VoiceEngine,
+)
 from assistant_voice.process.messages import PROTOCOL_VERSION, Command, CommandError, event
 from assistant_voice.process.player import SpeechPlayer, SpeechRequest
 from assistant_voice.process.runtime import READY, KokoroRuntime, WhisperRuntime
@@ -68,6 +74,7 @@ class VoiceProcess:
     def _unload_idle_forever(self) -> None:
         while not self._stopping.wait(IDLE_CHECK_SECONDS):
             self.large.unload_if_idle(self.engine.settings.large_idle_seconds)
+            self.engine.expire_push_to_talk()
 
     def children(self) -> list[dict[str, object]]:
         return [{"model": model.name, "pid": pid} for model in (self.small, self.large) for pid in model.pids()]
@@ -108,13 +115,21 @@ class VoiceProcess:
             return {"wakeListening": enabled}
         if command.name == "ptt.open":
             utterance_id = str(params.get("id") or uuid.uuid4().hex[:12])
+            mode = params.get("mode", HOLD_MODE)
+            timeout = params.get("timeoutSeconds", DEFAULT_TAP_TIMEOUT_SECONDS)
+            if isinstance(timeout, bool) or not isinstance(timeout, int | float) or timeout <= 0:
+                raise CommandError("param.invalid", "timeoutSeconds must be a positive number", param="timeoutSeconds")
+            if mode not in PUSH_TO_TALK_MODES:
+                raise CommandError("param.invalid", f"mode must be one of {list(PUSH_TO_TALK_MODES)}", param="mode")
             try:
-                self.engine.open_push_to_talk(utterance_id, utterance_terms(params))
+                self.engine.open_push_to_talk(
+                    utterance_id, utterance_terms(params), mode=str(mode), timeout_seconds=float(timeout)
+                )
             except ConfigurationError as error:
                 raise CommandError("param.invalid", str(error), param=error.field) from error
             except PushToTalkError as error:
                 raise CommandError("ptt.alreadyOpen", str(error)) from error
-            return {"id": utterance_id}
+            return {"id": utterance_id, "mode": mode}
         if command.name == "ptt.close":
             try:
                 return {"id": self.engine.close_push_to_talk()}

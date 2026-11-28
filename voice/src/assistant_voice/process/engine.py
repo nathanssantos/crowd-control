@@ -39,11 +39,22 @@ class TranscriptionJob:
     utterance_terms: tuple[str, ...] = ()
 
 
+HOLD_MODE = "hold"
+TAP_MODE = "tap"
+PUSH_TO_TALK_MODES = (HOLD_MODE, TAP_MODE)
+DEFAULT_TAP_TIMEOUT_SECONDS = 8.0
+TAP_MAXIMUM_SECONDS = 60.0
+
+
 @dataclass
 class _PushToTalk:
     utterance_id: str
     start_sample: int
     terms: tuple[str, ...]
+    mode: str = HOLD_MODE
+    opened_at: float = 0.0
+    timeout_seconds: float = DEFAULT_TAP_TIMEOUT_SECONDS
+    started_speaking: bool = False
 
 
 class PushToTalkError(RuntimeError):
@@ -132,6 +143,7 @@ class VoiceEngine:
                 frame = self._pending[index * VAD_FRAME_SAMPLES : (index + 1) * VAD_FRAME_SAMPLES]
                 self._push_frame(frame)
             self._pending = self._pending[frame_count * VAD_FRAME_SAMPLES :]
+        self.expire_push_to_talk()
 
     def _attending(self, moment: float) -> bool:
         return self._push_to_talk is not None or moment <= self._awaiting_request_until
@@ -147,6 +159,8 @@ class VoiceEngine:
 
     def _speech_started(self, sample: int) -> None:
         moment = self.sample_time(sample)
+        if self._push_to_talk is not None and sample >= self._push_to_talk.start_sample:
+            self._push_to_talk.started_speaking = True
         speech_id = self._timeline.speech_at(moment)
         if speech_id is not None:
             self._emit(
@@ -162,7 +176,10 @@ class VoiceEngine:
         if self._announced:
             self._emit("speech.ended", {"audioStartAt": round(start_time * 1000), "audioEndAt": round(end_time * 1000)})
             self._announced = False
-        if self._push_to_talk is not None:
+        opened = self._push_to_talk
+        if opened is not None:
+            if opened.mode == TAP_MODE and opened.started_speaking and start >= opened.start_sample:
+                self._close_tap(opened, end, "speechEnded")
             return
         if start_time <= self._awaiting_request_until:
             source = FOLLOW_UP_SOURCE
@@ -172,12 +189,33 @@ class VoiceEngine:
             return
         self.jobs.put(TranscriptionJob(source, self._slice(start, end), start_time, end_time))
 
-    def open_push_to_talk(self, utterance_id: str, terms: tuple[str, ...]) -> None:
+    def open_push_to_talk(
+        self,
+        utterance_id: str,
+        terms: tuple[str, ...],
+        *,
+        mode: str = HOLD_MODE,
+        timeout_seconds: float = DEFAULT_TAP_TIMEOUT_SECONDS,
+    ) -> None:
+        if mode not in PUSH_TO_TALK_MODES:
+            raise PushToTalkError(f"mode must be one of {list(PUSH_TO_TALK_MODES)}")
         with self._lock:
             if self._push_to_talk is not None:
                 raise PushToTalkError(f"push-to-talk {self._push_to_talk.utterance_id} is already open")
-            self._push_to_talk = _PushToTalk(utterance_id, self._received_samples, terms)
+            self._push_to_talk = _PushToTalk(
+                utterance_id, self._received_samples, terms, mode, self._clock(), timeout_seconds
+            )
         self._preload_large()
+
+    def _job_for(self, opened: _PushToTalk, end: int) -> TranscriptionJob:
+        return TranscriptionJob(
+            PUSH_TO_TALK_SOURCE,
+            self._slice(opened.start_sample, end),
+            self.sample_time(opened.start_sample),
+            self.sample_time(end),
+            utterance_id=opened.utterance_id,
+            utterance_terms=opened.terms,
+        )
 
     def close_push_to_talk(self) -> str:
         with self._lock:
@@ -185,17 +223,26 @@ class VoiceEngine:
             if opened is None:
                 raise PushToTalkError("no push-to-talk is open")
             self._push_to_talk = None
-            end = self._received_samples
-            job = TranscriptionJob(
-                PUSH_TO_TALK_SOURCE,
-                self._slice(opened.start_sample, end),
-                self.sample_time(opened.start_sample),
-                self.sample_time(end),
-                utterance_id=opened.utterance_id,
-                utterance_terms=opened.terms,
-            )
+            job = self._job_for(opened, self._received_samples)
         self.jobs.put(job)
         return opened.utterance_id
+
+    def _close_tap(self, opened: _PushToTalk, end: int, reason: str) -> None:
+        self._push_to_talk = None
+        self.jobs.put(self._job_for(opened, end))
+        self._emit("ptt.closed", {"id": opened.utterance_id, "reason": reason})
+
+    def expire_push_to_talk(self) -> None:
+        with self._lock:
+            opened = self._push_to_talk
+            if opened is None or opened.mode != TAP_MODE:
+                return
+            waited = self._clock() - opened.opened_at
+            if not opened.started_speaking and waited > opened.timeout_seconds:
+                self._push_to_talk = None
+                self._emit("ptt.closed", {"id": opened.utterance_id, "reason": "timeout"})
+            elif opened.started_speaking and waited > TAP_MAXIMUM_SECONDS:
+                self._close_tap(opened, self._received_samples, "maximumLength")
 
     def cancel_push_to_talk(self) -> str | None:
         with self._lock:
