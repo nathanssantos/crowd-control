@@ -276,8 +276,8 @@ Como funciona **(proposta)**:
 - **Uma conversa não fica aberta em dois lugares.** Ao abrir no terminal, o serviço solta a conversa. Enquanto o
   terminal estiver aberto, quem conversa é o Claude Code do terminal. Quando você fecha, o serviço retoma a mesma
   conversa, já com o que foi escrito lá. O serviço sabe que o terminal fechou pelos hooks de observação.
-- **A voz continua valendo com a conversa no terminal:** o que você fala é digitado nesse terminal, sem Enter
-  automático só quando você pedir assim, e a resposta é falada quando o turno termina. A fala frase a frase, antes do
+- **A voz continua valendo com a conversa no terminal:** o que você fala ao assistente é digitado nesse terminal e
+  enviado, e a resposta é falada quando o turno termina. A fala frase a frase, antes do
   fim da resposta, só existe quando o serviço conduz a conversa.
 - **No terminal, é o Claude Code normal:** as ferramentas dele e os pedidos de permissão dele, com você no teclado. As
   ferramentas do próprio assistente (mandar pedido a um agente, mexer em janelas, mandar mensagem) continuam passando
@@ -309,8 +309,8 @@ acessibilidade e automação (apps e janelas), gravação de tela (só se ele pr
 
 **Onde ela aparece**
 
-- Uma aba na barra de atividades da extensão, com o nome configurado no título, a cara, a legenda do que ele ouviu e
-  disse, e os controles.
+- Uma aba da extensão, no painel do Crowd Control, **no topo, acima das outras listas (decidido)**. Ela traz o nome
+  configurado no título, a cara, a legenda do que ele ouviu e disse, e os controles.
 - Um botão fixo na barra de status, com o nome configurado e destaque de cor. Com a aba fechada, ele abre a cara numa
   janela flutuante do VS Code, sempre na frente.
   - **(medido no VS Code 1.148)** Os comandos existem: `workbench.action.moveEditorToNewWindow`,
