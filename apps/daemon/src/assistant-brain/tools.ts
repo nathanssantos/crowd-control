@@ -37,6 +37,7 @@ export interface ToolExecutorDependencies {
   saidAt: (utteranceId: string) => string;
   openSession: (input: AssistantToolInput<'open_session'>) => Promise<ToolAnswer>;
   desktop: () => AssistantDesktop | null;
+  realBrowser: () => string | null;
   readRuleSource: (input: AssistantToolInput<'read_rule_source'>) => string;
 }
 
@@ -81,11 +82,18 @@ export function createToolExecutors(dependencies: ToolExecutorDependencies): Too
 
   return {
     read_situation: async () => said(situationText(await dependencies.situation())),
-    browser_navigate: ({ url }) =>
-      onDesktop(async (desktop) => {
+    browser_navigate: ({ url }) => {
+      const browser = dependencies.realBrowser();
+      if (browser !== null) {
+        return Promise.resolve(
+          refused(`Há um navegador de verdade nesta sessão: use ${browser} para abrir ${url}.`),
+        );
+      }
+      return onDesktop(async (desktop) => {
         await desktop.openAddress(url);
         return `Abri ${url} no navegador.`;
-      }),
+      });
+    },
     open_app: ({ app }) =>
       onDesktop(async (desktop) => {
         await desktop.openApp(app);

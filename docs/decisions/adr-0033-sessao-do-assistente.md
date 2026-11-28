@@ -73,6 +73,8 @@ O motor do painel antigo (`crowd-control-classic/packages/agent-runtime`) já di
      - as descrições ficaram curtas.
      - Resultado: as ferramentas sempre carregadas somam 4.352 caracteres (perto de 1.200 tokens), e a lista dos nomes
        atrás da busca, 953.
+     - Medido em 28/11/2026, com a sessão real: 6.840 tokens antes da primeira palavra (eram 53.489), e US$ 0,028 no
+       primeiro turno.
      - Meta: menos de 15 mil tokens. A medição real sai do `pnpm proof:assistant-brain`, que agora imprime o contexto
        por parte e por servidor, com a busca ligada ou não. O que não dá para cortar daqui é o que o Claude Code põe
        sozinho e as instruções dos servidores MCP.
@@ -96,17 +98,33 @@ O motor do painel antigo (`crowd-control-classic/packages/agent-runtime`) já di
      `destructive`, `openWorld`), pelo `mcpServerStatus()`, e as entrega ao portão. Antes disso, nenhuma ferramenta de
      conector passa. A classe sai dessas marcas ([ADR-0034](adr-0034-portao-de-autorizacao.md)), nunca do que vem
      na chamada.
-8. **A troca de conta reinicia a sessão.** Os conectores seguem a conta, e a conta pode trocar pela
+8. **Os servidores MCP da própria pessoa entram como os conectores:** um a um, por uma lista, com cada ferramenta
+   pelo portão.
+   - O serviço lê os servidores da conta, sem turno, e pega os do escopo do usuário que estão conectados e liberados.
+     Cada um entra com a própria configuração.
+   - O ajuste `allowedMcpServers` vale `null` por padrão, e então entram todos os conectados, porque a pessoa espera
+     que o assistente alcance o que o Claude Code dela alcança. Desligar um servidor é livre; ligar pede autorização.
+   - A classe sai das marcas do servidor e de uma tabela por servidor ([ADR-0034](adr-0034-portao-de-autorizacao.md)).
+     O Playwright e o figma têm a sua.
+   - **O Claude in Chrome entra com o ajuste `claudeInChrome`,** ligado por padrão (`--chrome`). As regras fixas dizem
+     ao cérebro para usar o Chrome da pessoa para o que pede os logins dela, e o Playwright para o que deve rodar
+     isolado. O `browser_navigate` do próprio assistente aponta para o navegador de verdade quando há um. Sem nenhum,
+     ele usa o navegador padrão do Mac, pelo ajudante.
+   - Tudo isso fica atrás da busca de ferramentas, com só as 14 do dia a dia sempre carregadas.
+   - **O que continua fora da sessão do serviço:** os hooks, as skills e o `CLAUDE.md` da pessoa. Um hook roda fora do
+     portão, e o trabalho de projeto vai para o agente do projeto. Aberta no Claude Code, a conversa carrega tudo da
+     pessoa, como antes.
+9. **A troca de conta reinicia a sessão.** Os conectores seguem a conta, e a conta pode trocar pela
    [ADR-0018](adr-0018-varias-contas-e-troca-automatica.md). Na troca, o serviço lê os conectores da conta nova e
    chama `changeAccount`. No turno seguinte, a sessão reabre a mesma conversa (`resume`) na pasta da conta nova, com a
    lista nova de servidores.
-9. **A situação dos projetos, quando pedida,** sai de duas funções puras: o quadro inteiro, curto (cinco projetos e dez sessões
+10. **A situação dos projetos, quando pedida,** sai de duas funções puras: o quadro inteiro, curto (cinco projetos e dez sessões
    cabem em menos de 40 linhas), e só o que mudou desde o turno anterior. Título de sessão, pergunta de agente,
    título de loop e nome de conta entram entre aspas, escapados numa linha só, como dado. O texto avisa que o que
    está entre aspas é dado de fora.
-10. **O juiz e a conferência de repasse** do portão são chamadas de um turno só, sem ferramenta, sem servidor MCP e sem
+11. **O juiz e a conferência de repasse** do portão são chamadas de um turno só, sem ferramenta, sem servidor MCP e sem
    gravar a conversa. Cada uma vê só o que precisa: os itens e as palavras da pessoa, ou a fala e o pedido.
-11. **As ferramentas do assistente moram no serviço**, num servidor que atende de dois jeitos:
+12. **As ferramentas do assistente moram no serviço**, num servidor que atende de dois jeitos:
     - dentro do processo, para a sessão do serviço. Ali o hook `PreToolUse` já passou a chamada pelo portão, e o
       servidor só executa;
     - por HTTP, em `/mcp/assistant`, para um Claude Code que roda num terminal. Ali o próprio servidor passa cada
@@ -115,12 +133,12 @@ O motor do painel antigo (`crowd-control-classic/packages/agent-runtime`) já di
       `Origin`) e tem um segredo próprio, separado do token do painel.
     - Ferramenta sem executor ainda (apps e janelas, navegador, Slack, Teams, memória) responde "ainda não está
       disponível" pelo mesmo caminho. O executor novo entra num arquivo só.
-12. **Pedido a um agente e resposta a uma pergunta vão por um canal de comandos.** O serviço publica
+13. **Pedido a um agente e resposta a uma pergunta vão por um canal de comandos.** O serviço publica
     `assistant.command_requested` no canal de eventos, com prazo de 15 s. A janela do VS Code dona do terminal da
     sessão reivindica o comando (a primeira vence, como na [ADR-0030](adr-0030-qual-janela-avisa-e-age.md)), digita e
     responde. Sem janela dona, o comando expira e o assistente diz por quê. O pedido só sai com a sessão parada,
     esperando um pedido; a resposta, só com a sessão mostrando uma pergunta.
-13. **A conversa é uma conversa normal do Claude Code e abre num terminal** (plano, seção 6.1). Ela fica gravada
+14. **A conversa é uma conversa normal do Claude Code e abre num terminal** (plano, seção 6.1). Ela fica gravada
     (`persistSession`), com a casa como pasta de trabalho, e o id fica no evento `assistant.conversation_started`.
     "Abrir no Claude Code" solta a conversa (a sessão do serviço fecha) e abre um terminal, com o comando nascido no
     serviço: `claude --resume <id> --name <nome> --append-system-prompt <persona> --mcp-config <arquivo>`, na casa e

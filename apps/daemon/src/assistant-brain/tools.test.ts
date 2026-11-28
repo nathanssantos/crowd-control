@@ -39,6 +39,7 @@ async function setup(result: CommandResult = { outcome: 'done', message: null })
   writeFileSync(join(root, 'shop', '.env'), 'API_KEY=sk-live-9f8a7b6c5d4e\n');
   const mask = createSecretMask();
   const desktopCalls: unknown[][] = [];
+  const browser: { current: string | null } = { current: null };
   const desktop: { current: AssistantDesktop | null } = {
     current: {
       openAddress: (url) => {
@@ -151,10 +152,11 @@ async function setup(result: CommandResult = { outcome: 'done', message: null })
     openSession: (input) => Promise.resolve({ text: `aberta em ${input.project}`, isError: false }),
     readRuleSource: (input) => `regras de ${input.source}`,
     desktop: () => desktop.current,
+    realBrowser: () => browser.current,
   });
   const run = (name: Parameters<typeof executeTool>[1], input: Record<string, unknown>) =>
     executeTool(executors, name, input);
-  return { run, sent, loopCalls, patches, asked, host, desktop, desktopCalls };
+  return { run, sent, loopCalls, patches, asked, host, desktop, desktopCalls, browser };
 }
 
 describe('the memory, card, file and secret tools', () => {
@@ -228,6 +230,16 @@ describe('the desktop tools', () => {
       ['focus', { windowId: 'w1' }],
       ['notify', 'Pronto', 'O build passou.'],
     ]);
+  });
+
+  it('with a real browser in the session, opening an address points to it instead', async () => {
+    const { run, browser, desktopCalls } = await setup();
+    browser.current = 'mcp__claude-in-chrome__navigate';
+    expect(await run('browser_navigate', { url: 'https://www.youtube.com' })).toEqual({
+      text: 'Há um navegador de verdade nesta sessão: use mcp__claude-in-chrome__navigate para abrir https://www.youtube.com.',
+      isError: true,
+    });
+    expect(desktopCalls).toEqual([]);
   });
 
   it('with no desktop, they answer that they are not available, and nothing pretends to open', async () => {

@@ -45,6 +45,18 @@ morar no prompt: moram no código, entre o cérebro ([ADR-0033](adr-0033-sessao-
        exemplo para "só na tela". Hoje ela está vazia;
      - uma marca que vem dentro da chamada nunca é lida;
      - a lista nova substitui a velha, como na troca de conta.
+   - **Os servidores MCP da própria pessoa seguem a mesma regra das marcas,** com uma tabela por servidor que vence as
+     marcas.
+     - **Playwright:**
+       - livres: navegar e voltar, snapshot, screenshot, console, rede, procurar, esperar, abas, redimensionar,
+         passar o mouse, emular mídia e fechar;
+       - pedem autorização: clicar, escolher opção, enviar arquivo, apertar tecla, responder diálogo, arrastar e
+         soltar, avaliar script, rodar código e instalar navegador;
+       - digitar (`browser_type`) e preencher (`browser_fill_form`) pedem autorização. Uma senha, um código ou um
+         cartão digitado é "nunca", pela mesma regra do Chrome: o tipo do campo, que vem nos fatos, e a conferência
+         de cartão no texto.
+     - **figma:** ler o arquivo é livre; baixar imagens, que grava arquivos, pede autorização.
+     - Uma ferramenta que a tabela não nomeia e que veio sem marcas é recusada.
 3. **O ponto de controle no SDK 0.3.332 é o hook `PreToolUse`**, registrado pelo serviço, com `onFailure: 'block'`.
    - Ele dispara em toda chamada de ferramenta, embutida ou MCP, inclusive dos conectores, na conversa e em subagentes,
      antes das regras de permissão. Uma negação dele vence qualquer regra que libere.

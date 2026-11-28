@@ -71,6 +71,8 @@ export const assistantSettingsObjectSchema = z.object({
   listeningHours: listeningHoursSchema,
   teamsSending: z.boolean(),
   allowedConnectors: z.array(z.string().trim().min(1).max(PHRASE_LENGTH)).nullable(),
+  allowedMcpServers: z.array(z.string().trim().min(1).max(PHRASE_LENGTH)).nullable(),
+  claudeInChrome: z.boolean(),
   secretFiles: z.record(z.string().trim().min(1).max(PHRASE_LENGTH), z.enum(SECRET_FILE_MODES)),
   color: z.string().trim().min(1).max(PHRASE_LENGTH).nullable(),
 });

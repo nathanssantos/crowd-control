@@ -19,6 +19,7 @@ export const FIXED_RULES = [
   'You never do project work yourself. You ask the agent of that project, in a session inside that project folder.',
   'A notice from the service is something new that needs the person: tell them once, briefly.',
   'Many tools are loaded on demand: search for one with ToolSearch when you need it.',
+  'When both browsers exist, use the person’s Chrome (claude-in-chrome) for what needs their logins, and Playwright for what should run isolated.',
 ].join('\n');
 
 function personaPrompt(persona: Persona): string {

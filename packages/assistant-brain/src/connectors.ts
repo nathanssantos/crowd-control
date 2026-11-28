@@ -84,3 +84,38 @@ export function allowedConnectors(
   }
   return connectors;
 }
+
+const USER_SCOPE = 'user';
+const PASSED_THROUGH: ReadonlySet<string> = new Set(['stdio', 'sse', 'http']);
+
+export type UserServerConfig = Exclude<
+  NonNullable<McpServerStatus['config']>,
+  McpClaudeAIProxyServerConfig | { type: 'sdk' }
+>;
+
+export function connectedUserServers(servers: readonly McpServerStatus[]): string[] {
+  return servers
+    .filter((server) => server.scope === USER_SCOPE && server.status === CONNECTED)
+    .map((server) => server.name);
+}
+
+export function allowedUserServers(
+  servers: readonly McpServerStatus[],
+  allowed: ReadonlySet<string>,
+): Record<string, UserServerConfig> {
+  const chosen: Record<string, UserServerConfig> = {};
+  for (const server of servers) {
+    const { config } = server;
+    const type = config === undefined ? 'none' : (config.type ?? 'stdio');
+    if (
+      server.scope === USER_SCOPE &&
+      server.status === CONNECTED &&
+      allowed.has(server.name) &&
+      config !== undefined &&
+      PASSED_THROUGH.has(type)
+    ) {
+      chosen[server.name] = config as UserServerConfig;
+    }
+  }
+  return chosen;
+}

@@ -462,11 +462,62 @@ export interface ConnectorServer {
   tools?: readonly ConnectorTool[];
 }
 
+export interface TypedTextOverride {
+  typing: readonly string[];
+}
+
+export type ConnectorOverride = Classification['gateClass'] | TypedTextOverride;
+
 export type ConnectorOverrides = Readonly<
-  Record<string, Readonly<Record<string, Classification['gateClass']>>>
+  Record<string, Readonly<Record<string, ConnectorOverride>>>
 >;
 
-export const CONNECTOR_OVERRIDES: ConnectorOverrides = Object.freeze({});
+const PLAYWRIGHT_TOOLS: Readonly<Record<string, ConnectorOverride>> = {
+  browser_navigate: 'free',
+  browser_navigate_back: 'free',
+  browser_snapshot: 'free',
+  browser_take_screenshot: 'free',
+  browser_console_messages: 'free',
+  browser_network_requests: 'free',
+  browser_network_request: 'free',
+  browser_find: 'free',
+  browser_wait_for: 'free',
+  browser_tabs: 'free',
+  browser_resize: 'free',
+  browser_hover: 'free',
+  browser_emulate_media: 'free',
+  browser_close: 'free',
+  browser_click: 'authorize',
+  browser_select_option: 'authorize',
+  browser_file_upload: 'authorize',
+  browser_press_key: 'authorize',
+  browser_handle_dialog: 'authorize',
+  browser_drag: 'authorize',
+  browser_drop: 'authorize',
+  browser_evaluate: 'authorize',
+  browser_run_code: 'authorize',
+  browser_run_code_unsafe: 'authorize',
+  browser_install: 'authorize',
+  browser_type: { typing: ['text'] },
+  browser_fill_form: { typing: ['fields'] },
+};
+
+const FIGMA_TOOLS: Readonly<Record<string, ConnectorOverride>> = {
+  get_figma_data: 'free',
+  download_figma_images: 'authorize',
+};
+
+export const CONNECTOR_OVERRIDES: ConnectorOverrides = Object.freeze({
+  playwright: PLAYWRIGHT_TOOLS,
+  figma: FIGMA_TOOLS,
+});
+
+function textsIn(value: unknown): string[] {
+  if (typeof value === 'string') return [value];
+  if (Array.isArray(value)) return value.flatMap(textsIn);
+  if (typeof value === 'object' && value !== null) return Object.values(value).flatMap(textsIn);
+  return [];
+}
 
 const MCP_NAME_UNSAFE = /[^\w-]/g;
 
@@ -474,20 +525,28 @@ export function mcpToolId(server: string, tool: string): string {
   return `mcp__${server.replace(MCP_NAME_UNSAFE, '_')}__${tool}`;
 }
 
+type ConnectorClassify = ToolDeclaration['classify'];
+
 function connectorClass(
   annotations: ConnectorToolAnnotations | undefined,
-  override: Classification['gateClass'] | undefined,
-): Classification | null {
-  if (override === 'screen_only') return { gateClass: 'screen_only', handOff: null };
-  if (override !== undefined) return { gateClass: override };
+  override: ConnectorOverride | undefined,
+): ConnectorClassify | null {
+  if (typeof override === 'object') {
+    return (input, context) =>
+      typing(override.typing.flatMap((field) => textsIn(input[field])).join(' '), context);
+  }
+  if (override === 'screen_only') return () => ({ gateClass: 'screen_only', handOff: null });
+  if (override !== undefined) return () => ({ gateClass: override });
   if (annotations === undefined) return null;
-  return annotations.readOnly === true && annotations.destructive !== true ? FREE : AUTHORIZE;
+  const fixed =
+    annotations.readOnly === true && annotations.destructive !== true ? FREE : AUTHORIZE;
+  return () => fixed;
 }
 
 function declareConnectorTool(
   server: string,
   toolName: string,
-  classification: Classification,
+  classify: ConnectorClassify,
   destructive: boolean,
 ): ToolDeclaration {
   const warning = destructive ? 'Ação destrutiva. ' : '';
@@ -496,7 +555,7 @@ function declareConnectorTool(
       const parsed = externalInput.safeParse(raw);
       return parsed.success ? parsed.data : null;
     },
-    classify: () => classification,
+    classify,
     summarize: (input: Record<string, unknown>) =>
       `${warning}${server}, ${toolName}: ${canonicalJson(input).slice(0, SUMMARY_DETAIL_CHARS)}`,
     shrinkableLists: [],

@@ -1,6 +1,11 @@
 import type { McpServerStatus } from '@anthropic-ai/claude-agent-sdk';
 import { describe, expect, it } from 'vitest';
-import { allowedConnectors, listAccountMcpServers } from './connectors.ts';
+import {
+  allowedConnectors,
+  allowedUserServers,
+  connectedUserServers,
+  listAccountMcpServers,
+} from './connectors.ts';
 import { createFakeTransport } from './testing/fake-query.ts';
 
 const GMAIL = { type: 'claudeai-proxy' as const, url: 'https://mcp.example/gmail', id: 'gmail-1' };
@@ -56,5 +61,45 @@ describe('the connectors of an account', () => {
     expect(
       allowedConnectors(STATUSES, new Set(['claude.ai Gmail', 'claude.ai Drive', 'figma'])),
     ).toEqual({ 'claude.ai Gmail': GMAIL });
+  });
+});
+
+describe('the person’s own MCP servers', () => {
+  const SERVERS: McpServerStatus[] = [
+    {
+      name: 'playwright',
+      status: 'connected',
+      scope: 'user',
+      config: { command: 'npx', args: ['@playwright/mcp'] },
+    },
+    {
+      name: 'figma',
+      status: 'connected',
+      scope: 'user',
+      config: { type: 'http', url: 'https://figma.local/mcp' },
+    },
+    { name: 'broken', status: 'failed', scope: 'user', config: { command: 'x' } },
+    { name: 'project-one', status: 'connected', scope: 'project', config: { command: 'y' } },
+    { name: 'claude.ai Gmail', status: 'connected', scope: 'claudeai', config: GMAIL },
+    { name: 'no-config', status: 'connected', scope: 'user' },
+  ];
+
+  it('the connected user servers are every one of the user scope that answered', () => {
+    expect(connectedUserServers(SERVERS)).toEqual(['playwright', 'figma', 'no-config']);
+  });
+
+  it('only the allowed, connected user servers pass, each with its own configuration', () => {
+    expect(
+      allowedUserServers(
+        SERVERS,
+        new Set(['playwright', 'figma', 'broken', 'project-one', 'no-config']),
+      ),
+    ).toEqual({
+      playwright: { command: 'npx', args: ['@playwright/mcp'] },
+      figma: { type: 'http', url: 'https://figma.local/mcp' },
+    });
+    expect(allowedUserServers(SERVERS, new Set(['figma']))).toEqual({
+      figma: { type: 'http', url: 'https://figma.local/mcp' },
+    });
   });
 });

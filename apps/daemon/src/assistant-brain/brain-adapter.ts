@@ -23,6 +23,7 @@ export interface BrainAdapterOptions {
   gate: GatePort & { items: () => ProposalItem[] };
   toolServer: AssistantMcpServer;
   configDirectory: () => string | null;
+  chrome?: () => boolean;
   connectorsFor: (configDirectory: string | null) => Promise<Record<string, AssistantMcpServer>>;
   storedSession: () => string | null;
   sessionStarted: (sessionId: string) => void;
@@ -53,6 +54,7 @@ interface Running {
   persona: string;
   model: string;
   configDirectory: string | null;
+  chrome: boolean;
 }
 
 interface OpenTurn {
@@ -122,10 +124,12 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
   async function brainFor(turnPersona: Persona, model: string): Promise<AssistantBrain> {
     const configDirectory = options.configDirectory();
     const persona = JSON.stringify(turnPersona);
+    const chrome = options.chrome?.() ?? false;
     if (running === null) {
       const brain = options.createBrain({
         dataDirectory: options.home(),
         configDirectory,
+        chrome,
         model,
         persona: turnPersona,
         mcpServers: await mcpServers(configDirectory),
@@ -156,7 +160,7 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
           },
         },
       });
-      running = { brain, persona, model, configDirectory };
+      running = { brain, persona, model, configDirectory, chrome };
       return brain;
     }
     const current = running;
@@ -168,13 +172,14 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
       await current.brain.changeModel(model);
       current.model = model;
     }
-    if (current.configDirectory !== configDirectory) {
+    if (current.configDirectory !== configDirectory || current.chrome !== chrome) {
       current.brain.changeAccount({
         configDirectory,
         mcpServers: await mcpServers(configDirectory),
-        chrome: false,
+        chrome,
       });
       current.configDirectory = configDirectory;
+      current.chrome = chrome;
     }
     return current.brain;
   }
