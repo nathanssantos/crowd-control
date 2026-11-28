@@ -36,7 +36,7 @@ ajuste pela mesma rota. A tela de ajustes tem a seção "Assistente".
 |---|---|---|
 | `name` | `TARS` | Como ele se apresenta, o título da aba, o botão da barra de status e o texto dos avisos |
 | `wakeByVoice` | Desligado na T1. Liga depois que a chamada passar na medição | Liga e desliga a chamada por voz. Desligada, o microfone fica solto e você fala com ele pelo botão ou pelo atalho (seção 11) |
-| `wakePhrases` | `ei {nome}` e `ô {nome}` | As formas de chamar. É uma lista: você põe, tira e troca frases (seção 4.1). A tela avisa, sem impedir, quando uma frase com o nome fica com uma palavra só ou menos de duas sílabas |
+| `wakePhrases` | `ei {nome}`, `oi {nome}` e `ô {nome}` | As formas de chamar. É uma lista: você põe, tira e troca frases (seção 4.1). A tela avisa, sem impedir, quando uma frase com o nome fica com uma palavra só ou menos de duas sílabas |
 | `stopPhrases` | `para`, `chega`, `quieto`, `silêncio` | O que faz ele calar enquanto fala (seção 10). A chamada também faz calar |
 | `home` | Vazio: `<pasta dos projetos>/assistant` | A casa do assistente: a personalidade, a memória e os cartões moram lá |
 | `personaPath` | Vazio: o `persona.md` da casa | O arquivo da personalidade. Caminho relativo fica dentro da casa; `~/` vale |
@@ -87,7 +87,7 @@ ajuste pela mesma rota. A tela de ajustes tem a seção "Assistente".
 | Tema | Decisão |
 |---|---|
 | Nome | **TARS para começar (decidido).** O nome é um ajuste |
-| Formas de chamar | **"Ei, TARS" e "Ô, TARS" (decidido),** numa lista que você configura. A frase segue o nome |
+| Formas de chamar | **"Ei, TARS", "Oi, TARS" e "Ô, TARS" (decidido),** numa lista que você configura. A frase segue o nome |
 | Quem acorda | **Só a sua voz (decidido).** Um verificador treinado com gravações suas |
 | Chamada por voz | **Liga e desliga (decidido).** Desligada, ele só ouve quando você aperta o botão ou o atalho |
 | Personalidade | **A do TARS de Interstellar (decidido),** como persona padrão, num prompt editável |
@@ -148,7 +148,7 @@ projetos continuam no terminal, como hoje.
 
 ### 4.1 A chamada
 
-**As frases.** Cada forma de chamar é uma frase com o nome dentro. O padrão tem duas: "Ei, TARS" e "Ô, TARS"
+**As frases.** Cada forma de chamar é uma frase com o nome dentro. O padrão tem três: "Ei, TARS", "Oi, TARS" e "Ô, TARS"
 **(decidido)**. A lista é sua: dá para pôr outra frase, tirar uma ou trocar todas. Uma sílaba sozinha é o pior caso para
 um detector: o guia do Home Assistant para o openWakeWord pede de 3 a 4 sílabas. Por isso o padrão é uma frase, e a tela
 de ajustes avisa quando uma frase é curta demais ou comum demais no português. O aviso não impede a troca.
