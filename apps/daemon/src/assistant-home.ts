@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-export const ASSISTANT_HOME_FOLDER = 'assistant';
+const ASSISTANT_HOME_FOLDER = 'assistant';
 const OWNER_ONLY = 0o700;
 const COMMITTER = ['-c', 'user.name=Crowd Control', '-c', 'user.email=assistant@localhost'];
 const FIRST_COMMIT = 'Start the assistant home';
