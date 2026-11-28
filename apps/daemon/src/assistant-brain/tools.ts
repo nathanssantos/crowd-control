@@ -8,9 +8,7 @@ import {
   type AssistantSettingsPatch,
   type AssistantToolInput,
   type AssistantToolName,
-  assistantSettingSchemas,
   assistantSettingsPatchSchema,
-  type SecretFileMode,
 } from '@crowd-control/protocol';
 import type { LoopReader } from '../loops.ts';
 import type { CommandChannel } from './command-channel.ts';

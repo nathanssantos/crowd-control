@@ -17,10 +17,11 @@ export function newSessionCommand(
 ): NewSession {
   const account = command.accountId === null ? null : workspace.accounts[command.accountId];
   if (account === undefined) return { kind: 'unknown_account' };
+  const configDirectory = account?.configDirectory ?? null;
   const configuration =
-    account === null || account.configDirectory === null
+    configDirectory === null
       ? 'env -u CLAUDE_CONFIG_DIR'
-      : `CLAUDE_CONFIG_DIR=${quotedForShell(account.configDirectory)}`;
+      : `CLAUDE_CONFIG_DIR=${quotedForShell(configDirectory)}`;
   const project =
     command.projectId === null ? undefined : workspace.projects[command.projectId]?.name;
   return {
