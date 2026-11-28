@@ -680,7 +680,10 @@ describe('never silently deaf', () => {
     expect(pipeline.health().microphone).toBe('starting');
     clock.advance(FIRST_AUDIO_MS);
     await settle();
-    expect(pipeline.health()).toMatchObject({ microphone: 'failed', microphoneReason: 'the microphone delivers only silence' });
+    expect(pipeline.health()).toMatchObject({
+      microphone: 'failed',
+      microphoneReason: 'the microphone delivers only silence',
+    });
     expect(helper.names().at(-1)).toBe('capture.stop');
   });
 
@@ -720,7 +723,10 @@ describe('never silently deaf', () => {
     clock.advance(SILENT_MICROPHONE_MS);
     helper.emit('levels', silence);
     await settle();
-    expect(pipeline.health()).toMatchObject({ microphone: 'failed', microphoneReason: 'the microphone went silent' });
+    expect(pipeline.health()).toMatchObject({
+      microphone: 'failed',
+      microphoneReason: 'the microphone went silent',
+    });
     expect(helper.names().at(-1)).toBe('capture.stop');
     clock.advance(CAPTURE_RETRY_DELAYS_MS[0] ?? 0);
     await settle();

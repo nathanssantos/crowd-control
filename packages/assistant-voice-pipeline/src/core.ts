@@ -234,7 +234,9 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
     cancelFirstAudio = clock.after(FIRST_AUDIO_MS, () => {
       cancelFirstAudio = null;
       if (!capturing || microphoneState === 'live') return;
-      restartCapture(heardSilenceOnly ? MICROPHONE_SILENT_REASON : 'the microphone started but no audio arrived');
+      restartCapture(
+        heardSilenceOnly ? MICROPHONE_SILENT_REASON : 'the microphone started but no audio arrived',
+      );
     });
   };
 
@@ -402,7 +404,7 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
       case 'speech.ended':
         speechOpen = false;
         emit({ kind: 'speech_ended', at: isoFromEpochMs(event.data.audioEndAt) });
-            return;
+        return;
       case 'ptt.closed':
         if (pushToTalk === 'tap') endPushToTalk(null);
         return;
@@ -670,7 +672,7 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
     }),
     dispose: () => {
       for (const unsubscribe of subscriptions.splice(0)) unsubscribe();
-        listeners.clear();
+      listeners.clear();
       windowListeners.clear();
       healthListeners.clear();
       clearMicrophoneTimers();
