@@ -9,8 +9,10 @@ import {
   DIALOG_LINE,
   ensureMicrophone,
   GRANTED_LINE,
+  NOT_ASKING_LINE,
   TIMEOUT_LINE,
 } from './permission.ts';
+import { findServiceFacePage, serviceDataFolder } from './servicePage.ts';
 
 describe('the live options', () => {
   it('default to the settings defaults, 3 minutes, the microphone and the widget', () => {
@@ -25,6 +27,7 @@ describe('the live options', () => {
       say: null,
       page: null,
       modelsDirectory: null,
+      helperBinary: null,
     });
   });
 
@@ -52,6 +55,8 @@ describe('the live options', () => {
       'http://127.0.0.1:4317/assistant?surface=widget',
       '--models',
       '/models',
+      '--helper-binary',
+      '/bin/helper',
     ]);
     expect(options).toEqual({
       name: 'Vega',
@@ -64,6 +69,7 @@ describe('the live options', () => {
       say: 'O deploy passou.',
       page: 'http://127.0.0.1:4317/assistant?surface=widget',
       modelsDirectory: '/models',
+      helperBinary: '/bin/helper',
     });
   });
 
@@ -240,7 +246,7 @@ class PermissionHelper {
   }
 }
 
-async function decide(statuses: string[], waitMs = 2_000) {
+async function decide(statuses: string[], waitMs = 2_000, mayAsk = true) {
   const helper = new PermissionHelper(statuses);
   const printed: string[] = [];
   let time = 0;
@@ -255,6 +261,7 @@ async function decide(statuses: string[], waitMs = 2_000) {
       now: () => time,
     },
     waitMs,
+    mayAsk,
   );
   return { decision, printed, asked: helper.asked };
 }
@@ -292,9 +299,61 @@ describe('the microphone permission', () => {
     expect((await decide(['notDetermined', 'denied'])).decision).toBe('denied');
   });
 
+  it('a process that may not ask never shows the dialog', async () => {
+    expect(await decide(['notDetermined'], 2_000, false)).toEqual({
+      decision: 'denied',
+      printed: [NOT_ASKING_LINE],
+      asked: ['permissions.status'],
+    });
+  });
+
   it('nobody answering ends in a timeout', async () => {
     const result = await decide(['notDetermined'], 1_000);
     expect(result.decision).toBe('timeout');
     expect(result.printed).toEqual([DIALOG_LINE, TIMEOUT_LINE]);
+  });
+});
+
+describe('the service face page', () => {
+  const files = (entries: Record<string, string>) => ({
+    readText: (path: string) => entries[path] ?? null,
+    isRunning: (pid: number) => pid === 41,
+  });
+
+  it('a running service gives its face page with the widget surface and its token', () => {
+    expect(
+      findServiceFacePage(
+        '/data',
+        files({
+          '/data/service.json': JSON.stringify({
+            pid: 41,
+            port: 4317,
+            startedAt: '2026-11-28T12:00:00Z',
+          }),
+          '/data/token': 'abc\n',
+        }),
+      ),
+    ).toEqual({ url: 'http://127.0.0.1:4317/assistant?surface=widget', token: 'abc' });
+  });
+
+  it.each([
+    ['no service file', { '/data/token': 'abc' }],
+    ['no token', { '/data/service.json': JSON.stringify({ pid: 41, port: 4317, startedAt: 'x' }) }],
+    ['a broken service file', { '/data/service.json': '{', '/data/token': 'abc' }],
+    ['a record of another shape', { '/data/service.json': '{"pid":"x"}', '/data/token': 'abc' }],
+    [
+      'a service that is not running',
+      {
+        '/data/service.json': JSON.stringify({ pid: 7, port: 4317, startedAt: 'x' }),
+        '/data/token': 'abc',
+      },
+    ],
+  ])('%s gives no page', (_name, entries) => {
+    expect(findServiceFacePage('/data', files(entries))).toBeNull();
+  });
+
+  it('the data folder follows CROWD_CONTROL_HOME', () => {
+    expect(serviceDataFolder({ CROWD_CONTROL_HOME: '/elsewhere' })).toBe('/elsewhere');
+    expect(serviceDataFolder({}).endsWith('/.crowd-control')).toBe(true);
   });
 });

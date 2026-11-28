@@ -84,7 +84,19 @@ export type WindowEvent =
   | { kind: 'menu_selected'; id: string }
   | { kind: 'loaded'; url: string };
 
+export type MicrophoneState = 'off' | 'starting' | 'live' | 'failed';
+
+export type HealthEvent =
+  | { kind: 'microphone'; state: MicrophoneState; reason: string | null }
+  | { kind: 'output'; state: 'live' | 'failed'; reason: string | null };
+
 export interface VoicePipelineController extends VoicePipeline {
+  listenHealth: (listener: (event: HealthEvent) => void) => () => void;
+  health: () => {
+    microphone: MicrophoneState;
+    microphoneReason: string | null;
+    output: 'unknown' | 'live' | 'failed';
+  };
   start: () => Promise<void>;
   talk: (action: TalkAction) => void;
   showWindow: (window: ShowWindow) => Promise<WindowState | undefined>;
@@ -104,10 +116,23 @@ export const TAP_TIMEOUT_SECONDS = 8;
 
 export type TalkAction = 'press' | 'release' | 'tap';
 export const CONVERSATION_IDLE_MS = 1000 * 8; // 8 s
+export const CAPTURE_RETRY_DELAYS_MS = [500, 1000, 2000, 4000, 8000];
+export const FIRST_AUDIO_MS = 3000;
+export const VOICE_CAPTURE_WAIT_MS = 1000 * 10; // 10 s
+export const OUTPUT_START_MS = 3000;
 
 export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineController {
   const { helper, voice, clock, logger } = options;
   const listeners = new Set<(event: VoiceEvent) => void>();
+  const healthListeners = new Set<(event: HealthEvent) => void>();
+  let microphoneState: MicrophoneState = 'off';
+  let microphoneReason: string | null = null;
+  let outputState: 'unknown' | 'live' | 'failed' = 'unknown';
+  let retryAttempt = 0;
+  let cancelRetry: (() => void) | null = null;
+  let cancelFirstAudio: (() => void) | null = null;
+  let cancelVoiceWait: (() => void) | null = null;
+  const outputWatches = new Map<string, () => void>();
   const windowListeners = new Set<(event: WindowEvent) => void>();
   const subscriptions: (() => void)[] = [];
   const pending = new Set<string>();
@@ -150,22 +175,98 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
 
   const captureWanted = () => !muted && (microphoneWanted || pushToTalk !== 'none');
 
+  const setMicrophone = (state: MicrophoneState, reason: string | null = null) => {
+    if (state === microphoneState && reason === microphoneReason) return;
+    microphoneState = state;
+    microphoneReason = reason;
+    for (const listener of [...healthListeners]) listener({ kind: 'microphone', state, reason });
+  };
+
+  const setOutput = (state: 'live' | 'failed', reason: string | null = null) => {
+    if (state === outputState && reason === null) return;
+    outputState = state;
+    for (const listener of [...healthListeners]) listener({ kind: 'output', state, reason });
+  };
+
+  const clearMicrophoneTimers = () => {
+    cancelRetry?.();
+    cancelRetry = null;
+    cancelFirstAudio?.();
+    cancelFirstAudio = null;
+    cancelVoiceWait?.();
+    cancelVoiceWait = null;
+  };
+
+  const scheduleRetry = () => {
+    cancelRetry?.();
+    const delay =
+      CAPTURE_RETRY_DELAYS_MS[Math.min(retryAttempt, CAPTURE_RETRY_DELAYS_MS.length - 1)] ?? 0;
+    retryAttempt += 1;
+    cancelRetry = clock.after(delay, () => {
+      cancelRetry = null;
+      void reconcileCapture();
+    });
+  };
+
+  const awaitFirstAudio = () => {
+    cancelFirstAudio?.();
+    cancelFirstAudio = clock.after(FIRST_AUDIO_MS, () => {
+      cancelFirstAudio = null;
+      if (!capturing || microphoneState === 'live') return;
+      setMicrophone('failed', 'the microphone started but no audio arrived');
+      captureChain = captureChain.then(async () => {
+        await callHelper('capture.stop');
+        capturing = false;
+        scheduleRetry();
+      });
+    });
+  };
+
+  const awaitVoiceCapture = () => {
+    if (cancelVoiceWait !== null || voiceCaptureConnected) return;
+    cancelVoiceWait = clock.after(VOICE_CAPTURE_WAIT_MS, () => {
+      cancelVoiceWait = null;
+      if (captureWanted() && !voiceCaptureConnected) {
+        setMicrophone('failed', 'the voice process is not reading the capture');
+      }
+    });
+  };
+
   const reconcileCapture = () => {
     captureChain = captureChain.then(async () => {
       const wanted = captureWanted();
-      if (wanted && !capturing && voiceCaptureConnected) {
-        const started = await helper
+      if (wanted && !capturing) {
+        if (microphoneState === 'off') setMicrophone('starting');
+        if (!voiceCaptureConnected) {
+          awaitVoiceCapture();
+          return;
+        }
+        cancelVoiceWait?.();
+        cancelVoiceWait = null;
+        const failure = await helper
           .command('capture.start', { voiceProcessing })
-          .then(() => true)
+          .then(() => null)
           .catch((error: unknown) => {
-            const alreadyRunning = (error as { code?: string }).code === 'capture.alreadyRunning';
-            if (!alreadyRunning) warn('capture.start')(error);
-            return alreadyRunning;
+            const code = (error as { code?: string }).code;
+            if (code === 'capture.alreadyRunning') return null;
+            warn('capture.start')(error);
+            return error instanceof Error ? error.message : String(error);
           });
-        capturing = started;
-      } else if (!wanted && capturing) {
-        await callHelper('capture.stop');
-        capturing = false;
+        if (failure === null) {
+          capturing = true;
+          awaitFirstAudio();
+        } else {
+          setMicrophone('failed', failure);
+          scheduleRetry();
+        }
+      } else if (!wanted) {
+        clearMicrophoneTimers();
+        retryAttempt = 0;
+        if (capturing) {
+          await callHelper('capture.stop');
+          capturing = false;
+        }
+        setMicrophone('off');
       }
     });
     return captureChain;
@@ -317,7 +418,18 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
       case 'error':
         if (event.data.speechId !== undefined) finishSpeech(event.data.speechId, false);
         return;
-      case 'speak.started':
+      case 'speak.started': {
+        const speechId = event.data.id;
+        outputWatches.get(speechId)?.();
+        outputWatches.set(
+          speechId,
+          clock.after(OUTPUT_START_MS, () => {
+            outputWatches.delete(speechId);
+            setOutput('failed', 'the speech did not reach the output');
+          }),
+        );
+        return;
+      }
       case 'model.state':
         return;
     }
@@ -384,7 +496,17 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
       }),
       helper.on('hotkey.pressed', pressed),
       helper.on('hotkey.released', released),
+      helper.on('capture.clock', () => {
+        if (!capturing) return;
+        cancelFirstAudio?.();
+        cancelFirstAudio = null;
+        retryAttempt = 0;
+        setMicrophone('live');
+      }),
       helper.on('play.started', (data) => {
+        outputWatches.get(data.speech)?.();
+        outputWatches.delete(data.speech);
+        setOutput('live');
         relayTiming(data.speech, data.audibleFromUptimeNs, null);
       }),
       helper.on('play.finished', (data) => {
@@ -394,8 +516,9 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
       helper.on('play.stopped', (data) => {
         relayTiming(data.speech, null, data.audibleUntilUptimeNs);
       }),
-      helper.on('capture.stopped', () => {
+      helper.on('capture.stopped', (data) => {
         capturing = false;
+        if (data.reason === 'sourceEnded') setMicrophone('off', 'the capture source ended');
       }),
       helper.onConnectionChange((state) => {
         if (state === 'connected') {
@@ -484,6 +607,13 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
     },
     send,
     talk,
+    listenHealth: (listener) => {
+      healthListeners.add(listener);
+      return () => {
+        healthListeners.delete(listener);
+      };
+    },
+    health: () => ({ microphone: microphoneState, microphoneReason, output: outputState }),
     start: async () => {
       subscribeHelper();
       subscribeVoice();
@@ -527,6 +657,10 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
       cancelIdle?.();
       listeners.clear();
       windowListeners.clear();
+      healthListeners.clear();
+      clearMicrophoneTimers();
+      for (const cancel of outputWatches.values()) cancel();
+      outputWatches.clear();
     },
   };
 }

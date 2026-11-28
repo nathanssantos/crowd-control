@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -20,10 +20,24 @@ import type { LiveOptions } from './options.ts';
 import { liveMenu, PASS_CLICKS_ID } from './page.ts';
 import { ensureMicrophone } from './permission.ts';
 import { type LevelsServer, startLevelsServer } from './server.ts';
+import { findServiceFacePage, serviceDataFolder } from './servicePage.ts';
+import { isRunning } from '@crowd-control/assistant-helper-client';
 
 const SPOKEN_TIMEOUT_MS = 1000 * 60; // 1 min
 const MODELS_TIMEOUT_MS = 1000 * 120; // 2 min
 const DEFAULT_MODELS = '.local/assistant-models';
+const MICROPHONE_WAIT_MS = 1000 * 20; // 20 s
+const MICROPHONE_LOST_MS = 1000 * 15; // 15 s
+export const EXIT_MICROPHONE_FAILED = 3;
+export const EXIT_OUTPUT_FAILED = 4;
+
+function readText(path: string): string | null {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    return null;
+  }
+}
 
 const realClock: RuntimeClock = {
   now: () => new Date(),
@@ -131,7 +145,10 @@ export async function runLiveSession(
       options.modelsDirectory ?? process.env.ASSISTANT_VOICE_MODELS ?? DEFAULT_MODELS,
     settings: () => settings,
     clock: realClock,
-    helper: { mode: 'app' },
+    helper:
+      options.helperBinary === null
+        ? { mode: 'app' }
+        : { mode: 'child', binary: options.helperBinary },
     logger: {
       warn: (message) => {
         log.entry('warning', { message });
@@ -186,19 +203,38 @@ export async function runLiveSession(
 
     let microphone = options.microphone;
     if (microphone) {
-      const decision = await ensureMicrophone(helper, {
-        print,
-        sleep: (ms) => delay(ms),
-        now: Date.now,
-      });
+      const decision = await ensureMicrophone(
+        helper,
+        { print, sleep: (ms) => delay(ms), now: Date.now },
+        undefined,
+        options.helperBinary === null,
+      );
       log.entry('microphone.permission', { decision });
       microphone = decision === 'granted';
     }
     if (!microphone) pipeline.send({ kind: 'mute', muted: true });
 
     if (options.window !== 'none') {
-      const token = randomBytes(16).toString('hex');
-      server = options.page === null ? await startLevelsServer(options.name, token) : null;
+      const servicePage =
+        options.page === null
+          ? findServiceFacePage(serviceDataFolder(process.env), { readText, isRunning })
+          : null;
+      const token = servicePage?.token ?? randomBytes(16).toString('hex');
+      server =
+        options.page === null && servicePage === null
+          ? await startLevelsServer(options.name, token)
+          : null;
+      const pageUrl = options.page ?? servicePage?.url ?? server?.url ?? '';
+      const pageSource =
+        options.page !== null ? 'given' : servicePage !== null ? 'service' : 'local';
+      log.entry('window.page', { source: pageSource, url: pageUrl });
+      print(
+        pageSource === 'service'
+          ? 'A janela mostra a cara do serviço.'
+          : pageSource === 'local'
+            ? 'Nenhum serviço no ar: a janela mostra a página simples desta sessão.'
+            : `A janela mostra ${pageUrl}.`,
+      );
       let passClicks = false;
       pipeline.listenWindow((event) => {
         if (event.kind === 'changed') {
@@ -224,11 +260,7 @@ export async function runLiveSession(
       const frontBefore = (await helper.command('app.frontmost')).app?.name ?? null;
       await pipeline.setWindowMenu(liveMenu(passClicks));
       await pipeline.setWindowInteractive(true);
-      await pipeline.showWindow({
-        url: options.page ?? server?.url ?? '',
-        token,
-        mode: options.window,
-      });
+      await pipeline.showWindow({ url: pageUrl, token, mode: options.window });
       await delay(1500);
       const onScreen = await helperWindowsOnScreen(running);
       const frontAfter = (await helper.command('app.frontmost')).app?.name ?? null;
@@ -318,11 +350,24 @@ export async function runLiveSession(
       onLevels: () => undefined,
       requestSpeech: () => undefined,
     });
+    const watch = watchHealth(pipeline, log, print);
+    subscriptions.push(watch.leave);
     runtime.start();
     stopRuntime = () => {
       runtime.dispose();
     };
 
+    if (microphone) {
+      const live = await watch.microphoneLive(MICROPHONE_WAIT_MS);
+      if (!live) {
+        const reason = pipeline.health().microphoneReason ?? 'sem resposta';
+        print(`O microfone não ligou (${reason}). A sessão vai terminar.`);
+        log.entry('microphone.neverLive', { reason });
+        await announce(pipeline, log, options, 'Não consegui ligar o microfone. Vou parar.');
+        log.summary({ memoryMb: await memory(running), microphone: 'never live' });
+        return { exitCode: EXIT_MICROPHONE_FAILED, logPath };
+      }
+    }
     const phrase = options.wakePhrases[0]?.replaceAll('{nome}', options.name) ?? options.name;
     await announce(
       pipeline,
@@ -333,14 +378,26 @@ export async function runLiveSession(
         : `${options.name} está pronto, sem microfone.`,
     );
     print(
-      `Sessão no ar por ${String(options.durationSeconds)} s${microphone ? ', com o microfone' : ', sem microfone'}.`,
+      `Sessão no ar por ${String(options.durationSeconds)} s${microphone ? ', com o microfone recebendo áudio' : ', sem microfone'}.`,
     );
-    await waitForEnd(options.durationSeconds * 1000);
+    const ending = await Promise.race([
+      waitForEnd(options.durationSeconds * 1000).then(() => 'time' as const),
+      watch.microphoneLost(MICROPHONE_LOST_MS).then(() => 'microphone' as const),
+    ]);
     runtime.dispose();
     stopRuntime = null;
+    if (ending === 'microphone') {
+      print('Perdi o microfone e ele não voltou. A sessão vai terminar.');
+      await announce(pipeline, log, options, 'Perdi o microfone. Vou parar.');
+      log.summary({ memoryMb: await memory(running), microphone: 'lost' });
+      return { exitCode: EXIT_MICROPHONE_FAILED, logPath };
+    }
     await announce(pipeline, log, options, `${options.name} parou de ouvir.`);
-    log.summary({ memoryMb: await memory(running) });
-    return { exitCode: 0, logPath };
+    const outputFailed =
+      pipeline.health().output === 'failed' || pipeline.health().output === 'unknown';
+    if (outputFailed) print('Nenhuma fala chegou aos alto-falantes.');
+    log.summary({ memoryMb: await memory(running), output: pipeline.health().output });
+    return { exitCode: outputFailed ? EXIT_OUTPUT_FAILED : 0, logPath };
   } catch (error) {
     log.entry('error', { message: (error as Error).message });
     print(`A sessão falhou: ${(error as Error).message}`);
@@ -383,6 +440,68 @@ async function announce(
   log.command('speak', { speechId, text });
   pipeline.send({ kind: 'speak', speechId, text, voice: options.voice });
   await spoken;
+}
+
+interface HealthWatch {
+  microphoneLive: (timeoutMs: number) => Promise<boolean>;
+  microphoneLost: (graceMs: number) => Promise<void>;
+  leave: () => void;
+}
+
+const MICROPHONE_LINES: Record<string, string> = {
+  starting: 'Ligando o microfone…',
+  live: 'O microfone está recebendo áudio.',
+  off: 'O microfone está desligado.',
+};
+
+function watchHealth(
+  pipeline: VoicePipelineController,
+  log: LiveLog,
+  print: (line: string) => void,
+): HealthWatch {
+  const waiters = new Set<() => void>();
+  const leave = pipeline.listenHealth((event) => {
+    log.entry('health', { part: event.kind, state: event.state, reason: event.reason });
+    if (event.kind === 'microphone') {
+      print(
+        event.state === 'failed'
+          ? `O microfone falhou: ${event.reason ?? 'sem motivo'}. Tentando de novo.`
+          : (MICROPHONE_LINES[event.state] ?? event.state),
+      );
+    } else if (event.state === 'failed') {
+      print(`A fala não chegou aos alto-falantes: ${event.reason ?? 'sem motivo'}.`);
+    }
+    for (const wake of [...waiters]) wake();
+  });
+  const until = (condition: () => boolean, timeoutMs: number) =>
+    new Promise<boolean>((resolve) => {
+      if (condition()) {
+        resolve(true);
+        return;
+      }
+      const timer = setTimeout(() => {
+        waiters.delete(check);
+        resolve(false);
+      }, timeoutMs);
+      timer.unref();
+      const check = () => {
+        if (!condition()) return;
+        clearTimeout(timer);
+        waiters.delete(check);
+        resolve(true);
+      };
+      waiters.add(check);
+    });
+  return {
+    microphoneLive: (timeoutMs) => until(() => pipeline.health().microphone === 'live', timeoutMs),
+    microphoneLost: async (graceMs) => {
+      for (;;) {
+        await until(() => pipeline.health().microphone === 'failed', 1000 * 60 * 60);
+        if (!(await until(() => pipeline.health().microphone === 'live', graceMs))) return;
+      }
+    },
+    leave,
+  };
 }
 
 function waitForEnd(durationMs: number): Promise<void> {

@@ -13,6 +13,7 @@ export interface LiveOptions {
   say: string | null;
   page: string | null;
   modelsDirectory: string | null;
+  helperBinary: string | null;
 }
 
 export class LiveOptionsError extends Error {
@@ -32,7 +33,8 @@ export const LIVE_USAGE = `pnpm assistant:live [opções]
   --window widget|window|none
   --say "<texto>"          fala uma frase e sai
   --page <url>             a página da janela (padrão: uma página local que desenha os níveis)
-  --models <pasta>         a pasta dos modelos de voz`;
+  --models <pasta>         a pasta dos modelos de voz
+  --helper-binary <path>   desenvolvimento: sobe o ajudante como processo filho (ele herda a permissão do app que o abriu)`;
 
 function numberOf(flag: string, value: string, minimum: number, maximum: number): number {
   const parsed = Number(value);
@@ -56,6 +58,7 @@ export function parseLiveOptions(argv: readonly string[]): LiveOptions {
     say: null,
     page: null,
     modelsDirectory: null,
+    helperBinary: null,
   };
   const rest = [...argv];
   const valueFor = (flag: string): string => {
@@ -108,6 +111,9 @@ export function parseLiveOptions(argv: readonly string[]): LiveOptions {
         break;
       case '--models':
         options.modelsDirectory = valueFor(flag);
+        break;
+      case '--helper-binary':
+        options.helperBinary = valueFor(flag);
         break;
       default:
         throw new LiveOptionsError(`opção desconhecida: ${flag}`);

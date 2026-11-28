@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CAPTURE_RETRY_DELAYS_MS,
   CONVERSATION_IDLE_MS,
+  FIRST_AUDIO_MS,
+  OUTPUT_START_MS,
+  VOICE_CAPTURE_WAIT_MS,
   createPipelineCore,
   DUCK_LEVEL,
   type PipelineSettings,
@@ -623,5 +627,116 @@ describe('the window', () => {
     leave();
     helper.emit('window.loaded', { url: 'http://x/' });
     expect(seen).toEqual(['changed', 'ask.later', 'loaded']);
+  });
+});
+
+describe('never silently deaf', () => {
+  const clockEvent = { frame: 0, uptimeNs: 1, sampleRate: 16_000 as const, inputLatencyNs: 0 };
+
+  it('the microphone is live only once audio arrives, and goes off when nobody wants it', async () => {
+    const { helper, pipeline } = await started();
+    const states: string[] = [];
+    pipeline.listenHealth((event) => states.push(`${event.kind}:${event.state}`));
+    pipeline.send({ kind: 'open_microphone' });
+    await settle();
+    expect(pipeline.health().microphone).toBe('starting');
+    helper.emit('capture.clock', clockEvent);
+    expect(pipeline.health().microphone).toBe('live');
+    pipeline.send({ kind: 'close_microphone' });
+    await settle();
+    expect(states).toEqual(['microphone:starting', 'microphone:live', 'microphone:off']);
+  });
+
+  it('a failed start is retried with a growing delay until it works', async () => {
+    const { helper, pipeline, clock } = await started();
+    helper.failures.set('capture.start', {
+      code: 'capture.failed',
+      message: 'the output unit did not initialize',
+    });
+    pipeline.send({ kind: 'open_microphone' });
+    await settle();
+    expect(pipeline.health()).toMatchObject({
+      microphone: 'failed',
+      microphoneReason: 'the output unit did not initialize',
+    });
+    const starts = () => helper.names().filter((name) => name === 'capture.start').length;
+    expect(starts()).toBe(1);
+    clock.advance(CAPTURE_RETRY_DELAYS_MS[0] ?? 0);
+    await settle();
+    expect(starts()).toBe(2);
+    clock.advance((CAPTURE_RETRY_DELAYS_MS[1] ?? 0) - 1);
+    await settle();
+    expect(starts()).toBe(2);
+    helper.failures.delete('capture.start');
+    clock.advance(1);
+    await settle();
+    expect(starts()).toBe(3);
+    helper.emit('capture.clock', clockEvent);
+    expect(pipeline.health().microphone).toBe('live');
+  });
+
+  it('a capture that starts but sends no audio is stopped, reported and retried', async () => {
+    const { helper, pipeline, clock } = await started();
+    pipeline.send({ kind: 'open_microphone' });
+    await settle();
+    clock.advance(FIRST_AUDIO_MS);
+    await settle();
+    expect(pipeline.health()).toMatchObject({
+      microphone: 'failed',
+      microphoneReason: 'the microphone started but no audio arrived',
+    });
+    expect(helper.names().at(-1)).toBe('capture.stop');
+    clock.advance(CAPTURE_RETRY_DELAYS_MS[0] ?? 0);
+    await settle();
+    expect(helper.names().at(-1)).toBe('capture.start');
+  });
+
+  it('a voice process that never reads the capture is reported', async () => {
+    const { pipeline, clock } = await started({ captureConnected: false });
+    pipeline.send({ kind: 'open_microphone' });
+    await settle();
+    expect(pipeline.health().microphone).toBe('starting');
+    clock.advance(VOICE_CAPTURE_WAIT_MS);
+    expect(pipeline.health()).toMatchObject({
+      microphone: 'failed',
+      microphoneReason: 'the voice process is not reading the capture',
+    });
+  });
+
+  it('a capture source that ends says so', async () => {
+    const { helper, pipeline } = await started();
+    pipeline.send({ kind: 'open_microphone' });
+    await settle();
+    helper.emit('capture.clock', clockEvent);
+    helper.emit('capture.stopped', { reason: 'sourceEnded', heldByThisProcess: false });
+    expect(pipeline.health()).toMatchObject({
+      microphone: 'off',
+      microphoneReason: 'the capture source ended',
+    });
+  });
+
+  it('a speech that never reaches the output is reported, and one that does is live', async () => {
+    const { helper, voice, pipeline, clock } = await started();
+    const outputs: string[] = [];
+    const leave = pipeline.listenHealth((event) => {
+      if (event.kind === 'output') outputs.push(`${event.state}:${String(event.reason)}`);
+    });
+    voice.emit({ name: 'speak.started', at: 1, data: { id: 'a1' } });
+    clock.advance(OUTPUT_START_MS);
+    voice.emit({ name: 'speak.started', at: 2, data: { id: 'a2' } });
+    voice.emit({ name: 'speak.started', at: 3, data: { id: 'a2' } });
+    helper.emit('play.started', {
+      speech: 'a2',
+      sampleRate: 24_000,
+      outputStartUptimeNs: 1,
+      audibleFromUptimeNs: 1,
+      outputLatencyNs: 0,
+      clock: 'renderHostTime',
+    });
+    clock.advance(OUTPUT_START_MS);
+    leave();
+    expect(outputs).toEqual(['failed:the speech did not reach the output', 'live:null']);
+    expect(pipeline.health().output).toBe('live');
+    pipeline.dispose();
   });
 });
