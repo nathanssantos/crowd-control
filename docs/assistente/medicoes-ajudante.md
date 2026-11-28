@@ -119,6 +119,19 @@ assistente com um cérebro que responde na hora, sem modelo. A fala da pessoa é
 
 A meta do plano é 300 ms. Nos alto-falantes soma-se a latência do dispositivo, que a sessão assistida mede.
 
+**A memória da janela**, em modo de teste (janela invisível, alfa 0), com uma página simples, 4 s depois de abrir:
+
+| Processo | Footprint |
+|---|---|
+| O ajudante, sem a janela | 9,5 MB |
+| O ajudante, com a janela | 23 MB |
+| `com.apple.WebKit.WebContent` (novo) | 10 MB |
+| `com.apple.WebKit.GPU` (novo) | 9,4 MB |
+| `com.apple.WebKit.Networking` (novo) | 5,0 MB |
+
+A janela soma cerca de 38 MB. A cara de verdade, com animação, deve pesar mais: a etapa 6b da sessão assistida mede com
+a janela à vista.
+
 ## Ainda não medido: a sessão assistida
 
 `native/helper/measure-attended.sh` está pronto e não foi rodado. Ele precisa de alguém na frente do Mac. O roteiro
