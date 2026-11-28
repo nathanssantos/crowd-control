@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { settingsBodySchema } from './api.ts';
 import {
+  assistantSettingSchemas,
   assistantSettingsOf,
   assistantSettingsSchema,
   DEFAULT_ASSISTANT_SETTINGS,
   phraseWithName,
+  speaksAloud,
   wakePhrasesOf,
   withAssistantPatch,
 } from './assistant.ts';
@@ -59,6 +61,38 @@ describe('the settings of the assistant', () => {
     expect(workspaceSettingsSchema.parse({ alertsEnabled: true, assistant }).assistant).toEqual(
       assistant,
     );
+  });
+});
+
+describe('one shape for the settings', () => {
+  it('settings stored before the voice volume read with the new parts at their defaults', () => {
+    const {
+      voiceOn: _on,
+      speechVolume: _volume,
+      teamsSending: _teams,
+      home: _home,
+      ...older
+    } = DEFAULT_ASSISTANT_SETTINGS;
+    expect(assistantSettingsSchema.parse({ ...older, speech: 'voice' })).toEqual(
+      DEFAULT_ASSISTANT_SETTINGS,
+    );
+  });
+
+  it('the old silent mode reads as the voice off', () => {
+    const { voiceOn: _on, ...older } = DEFAULT_ASSISTANT_SETTINGS;
+    expect(assistantSettingsSchema.parse({ ...older, speech: 'silent' }).voiceOn).toBe(false);
+  });
+
+  it('what the assistant can change by itself is every stored setting plus the text and numbers of the persona', () => {
+    expect(Object.keys(assistantSettingSchemas).sort()).toEqual(
+      [...Object.keys(DEFAULT_ASSISTANT_SETTINGS), 'personaText', 'personaTraits'].sort(),
+    );
+  });
+
+  it('speaks aloud only with the voice on and some volume', () => {
+    expect(speaksAloud({ voiceOn: true, speechVolume: 0.5 })).toBe(true);
+    expect(speaksAloud({ voiceOn: false, speechVolume: 0.5 })).toBe(false);
+    expect(speaksAloud({ voiceOn: true, speechVolume: 0 })).toBe(false);
   });
 });
 

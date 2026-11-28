@@ -3,9 +3,12 @@ export const DEFAULT_ASSISTANT_VALUES = {
   wakeByVoice: false,
   wakePhrases: ['ei {nome}', 'ô {nome}'],
   stopPhrases: ['para', 'chega', 'quieto', 'silêncio'],
+  home: null,
   personaPath: null,
   model: 'sonnet',
   voice: 'pm_alex',
-  speech: 'voice',
+  voiceOn: true,
+  speechVolume: 0.8,
   listeningHours: { enabled: false, start: '08:00', end: '19:00', days: [1, 2, 3, 4, 5] },
+  teamsSending: false,
 };

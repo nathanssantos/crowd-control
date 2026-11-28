@@ -1,9 +1,25 @@
 import { z } from 'zod';
 import { DEFAULT_ASSISTANT_VALUES } from './assistant-defaults.ts';
+import { proposalItemSchema } from './assistant-gate.ts';
+import { openedTerminalSchema } from './terminal.ts';
 
 export const ASSISTANT_NAME_PLACEHOLDER = '{nome}';
 export const ASSISTANT_ROUTE = '/api/assistant';
 export const ASSISTANT_LEVELS_SOCKET_PATH = '/api/assistant/levels';
+export const ASSISTANT_WINDOW_ROUTE = '/api/assistant/window';
+export const ASSISTANT_DICTATE_ROUTE = '/api/assistant/dictate';
+export const ASSISTANT_OPEN_IN_CLAUDE_CODE_ROUTE = '/api/assistant/open-in-claude-code';
+export const ASSISTANT_ITEMS_ROUTE = '/api/assistant/items';
+export const ASSISTANT_HOME_FOLDER = 'assistant';
+export const ASSISTANT_PERSONA_FILE = 'persona.md';
+
+export function itemShownRoute(itemId: string): string {
+  return `${ASSISTANT_ITEMS_ROUTE}/${encodeURIComponent(itemId)}/shown`;
+}
+
+export function itemAnswerRoute(itemId: string): string {
+  return `${ASSISTANT_ITEMS_ROUTE}/${encodeURIComponent(itemId)}/answer`;
+}
 export const ASSISTANT_CAPTIONS_KEPT = 30;
 
 const ASSISTANT_NAME_LENGTH = 40;
@@ -23,24 +39,44 @@ export const listeningHoursSchema = z.object({
 });
 export type ListeningHours = z.infer<typeof listeningHoursSchema>;
 
-export const ASSISTANT_SPEECH_MODES = ['voice', 'silent'] as const;
-export const assistantSpeechSchema = z.enum(ASSISTANT_SPEECH_MODES);
-export type AssistantSpeech = z.infer<typeof assistantSpeechSchema>;
+const PERCENT_TRAIT = z.number().int().min(0).max(100);
 
-export const assistantSettingsSchema = z.object({
+export const assistantSettingsObjectSchema = z.object({
   name: z.string().trim().min(1).max(ASSISTANT_NAME_LENGTH),
   wakeByVoice: z.boolean(),
   wakePhrases: z.array(phraseSchema).min(1).max(MOST_PHRASES),
   stopPhrases: z.array(phraseSchema).max(MOST_PHRASES),
+  home: z.string().trim().min(1).max(SETTING_TEXT_LENGTH).nullable(),
   personaPath: z.string().trim().min(1).max(SETTING_TEXT_LENGTH).nullable(),
   model: z.string().trim().min(1).max(PHRASE_LENGTH),
   voice: z.string().trim().min(1).max(PHRASE_LENGTH),
-  speech: assistantSpeechSchema,
+  voiceOn: z.boolean(),
+  speechVolume: z.number().min(0).max(1),
   listeningHours: listeningHoursSchema,
+  teamsSending: z.boolean(),
 });
-export type AssistantSettings = z.infer<typeof assistantSettingsSchema>;
 
-export const assistantSettingsPatchSchema = assistantSettingsSchema.partial();
+function fromStored(value: unknown): unknown {
+  if (typeof value !== 'object' || value === null) return value;
+  const { speech, ...stored } = value as Record<string, unknown>;
+  return {
+    ...DEFAULT_ASSISTANT_VALUES,
+    ...(speech === 'silent' ? { voiceOn: false } : {}),
+    ...stored,
+  };
+}
+
+export const assistantSettingsSchema = z.preprocess(fromStored, assistantSettingsObjectSchema);
+export type AssistantSettings = z.infer<typeof assistantSettingsObjectSchema>;
+
+export const assistantSettingSchemas = {
+  ...assistantSettingsObjectSchema.shape,
+  personaText: z.string().min(1),
+  personaTraits: z.record(z.string().trim().min(1), PERCENT_TRAIT),
+} as const;
+export type AssistantSettingKey = keyof typeof assistantSettingSchemas;
+
+export const assistantSettingsPatchSchema = assistantSettingsObjectSchema.partial();
 export type AssistantSettingsPatch = z.infer<typeof assistantSettingsPatchSchema>;
 
 export const DEFAULT_ASSISTANT_SETTINGS: AssistantSettings =
@@ -56,7 +92,13 @@ export function withAssistantPatch(
   current: AssistantSettings,
   patch: AssistantSettingsPatch,
 ): AssistantSettings {
-  return assistantSettingsSchema.parse({ ...current, ...patch });
+  return assistantSettingsObjectSchema.parse({ ...current, ...patch });
+}
+
+export function speaksAloud(
+  settings: Pick<AssistantSettings, 'voiceOn' | 'speechVolume'>,
+): boolean {
+  return settings.voiceOn && settings.speechVolume > 0;
 }
 
 export function phraseWithName(template: string, name: string): string {
@@ -74,6 +116,7 @@ export const ASSISTANT_STATES = [
   'speaking',
   'waiting',
   'muted',
+  'handed_over',
   'unavailable',
 ] as const;
 export const assistantStateSchema = z.enum(ASSISTANT_STATES);
@@ -94,6 +137,9 @@ export const assistantStatusSchema = z.object({
   outsideListeningHours: z.boolean(),
   ducked: z.boolean(),
   talk: z.enum(TALK_MODES),
+  dictatingFor: z.string().nullable(),
+  handedOverTo: z.string().nullable(),
+  window: z.object({ available: z.boolean(), visible: z.boolean() }),
 });
 export type AssistantStatus = z.infer<typeof assistantStatusSchema>;
 
@@ -106,6 +152,9 @@ export const STARTING_ASSISTANT_STATUS: AssistantStatus = {
   outsideListeningHours: false,
   ducked: false,
   talk: 'none',
+  dictatingFor: null,
+  handedOverTo: null,
+  window: { available: false, visible: false },
 };
 
 export const CAPTION_OUTCOMES = ['open', 'done', 'failed', 'canceled'] as const;
@@ -154,6 +203,11 @@ export const assistantEventPayloadSchemas = {
   'assistant.status_changed': z.object({ status: assistantStatusSchema }),
   'assistant.caption': z.object({ caption: assistantCaptionSchema }),
   'assistant.persona_loaded': z.object({ persona: personaViewSchema }),
+  'assistant.dictation_heard': z.object({
+    sessionId: z.string(),
+    utteranceId: z.string(),
+    text: z.string(),
+  }),
 } as const;
 
 export const ASSISTANT_MODES = ['scripted', 'native'] as const;
@@ -163,6 +217,7 @@ export const assistantViewSchema = z.object({
   status: assistantStatusSchema,
   captions: z.array(assistantCaptionSchema),
   persona: personaViewSchema.nullable(),
+  items: z.array(proposalItemSchema),
 });
 export type AssistantView = z.infer<typeof assistantViewSchema>;
 
@@ -181,6 +236,22 @@ export type TalkAction = TalkBody['action'];
 
 export const muteBodySchema = z.object({ muted: z.boolean() });
 export type MuteBody = z.infer<typeof muteBodySchema>;
+
+export const windowBodySchema = z.object({ visible: z.boolean() });
+export type WindowBody = z.infer<typeof windowBodySchema>;
+
+export const dictateBodySchema = z.object({
+  sessionId: z.string().min(1),
+  action: z.enum(TALK_ACTIONS),
+});
+export type DictateBody = z.infer<typeof dictateBodySchema>;
+
+export const ITEM_DECISIONS = ['approve', 'deny'] as const;
+export const itemAnswerBodySchema = z.object({ decision: z.enum(ITEM_DECISIONS) });
+export type ItemAnswerBody = z.infer<typeof itemAnswerBodySchema>;
+export type ItemDecision = ItemAnswerBody['decision'];
+
+export const openedInClaudeCodeSchema = openedTerminalSchema;
 
 export const restoredPersonaSchema = z.object({ path: z.string(), backup: z.string().nullable() });
 export type RestoredPersona = z.infer<typeof restoredPersonaSchema>;
@@ -202,6 +273,17 @@ export const simulateBodySchema = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('microphone_released') }),
   z.object({ kind: z.literal('key'), pressed: z.boolean() }),
+  z.object({
+    kind: z.literal('propose'),
+    summary: z.string().min(1).max(SETTING_TEXT_LENGTH),
+    gateClass: z.enum(['authorize', 'screen_only']),
+    setting: z
+      .object({ key: z.string().min(1), before: z.json(), after: z.json() })
+      .nullable()
+      .optional(),
+  }),
+  z.object({ kind: z.literal('hand_over'), terminalId: z.string().min(1).nullable() }),
+  z.object({ kind: z.literal('helper'), installed: z.boolean() }),
 ]);
 export type SimulateBody = z.infer<typeof simulateBodySchema>;
 

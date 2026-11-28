@@ -84,32 +84,6 @@ export type AssistantToolInput<T extends AssistantToolName> = z.infer<
   (typeof assistantToolInputSchemas)[T]
 >;
 
-const HOUR_MINUTE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
-const PERCENT_TRAIT = z.number().int().min(0).max(100);
-
-export const assistantSettingSchemas = {
-  name: z.string().trim().min(1).max(40),
-  wakeByVoice: z.boolean(),
-  wakePhrases: z.array(name).min(1),
-  persona: name,
-  personaText: z.string().min(1),
-  personaTraits: z.record(name, PERCENT_TRAIT),
-  model: name,
-  voice: name,
-  listeningHours: z.object({
-    enabled: z.boolean(),
-    days: z.array(z.number().int().min(0).max(6)),
-    from: z.string().regex(HOUR_MINUTE),
-    to: z.string().regex(HOUR_MINUTE),
-  }),
-  teamsSending: z.boolean(),
-} as const;
-
-export type AssistantSettingKey = keyof typeof assistantSettingSchemas;
-export type AssistantSettings = {
-  [K in AssistantSettingKey]: z.infer<(typeof assistantSettingSchemas)[K]>;
-};
-
 const utteranceBase = { id: name, text: z.string(), capturedAt: timestamp };
 
 export const userUtteranceSchema = z.discriminatedUnion('source', [
