@@ -184,6 +184,18 @@ const ASSISTANT_TOOL_DECLARATIONS: [string, ToolDeclaration][] = [
     classify: 'free',
     summarize: ({ project }) => `Ler os nomes das chaves de ambiente do projeto ${project}`,
   }),
+  declare('read_rule_source', {
+    classify: 'free',
+    summarize: ({ source, project }) =>
+      source === 'owner_rules'
+        ? 'Ler as regras gerais da pessoa'
+        : `Ler a memória do Claude do projeto ${project ?? ''}`,
+  }),
+  declare('open_session', {
+    classify: ({ request }, context) => relayOrAuthorize(request, context),
+    summarize: ({ project, request }) =>
+      `Abrir uma sessão nova no projeto ${project} com o pedido ${quoted(request)}`,
+  }),
   declare('read_file', {
     classify: (_input, context) => fileAccess(context),
     summarize: ({ path }) => `Ler o arquivo ${path}`,

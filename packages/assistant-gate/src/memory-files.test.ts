@@ -164,3 +164,24 @@ describe('reading project files', () => {
     ).toBe('authorize');
   });
 });
+
+describe('rule sources and new sessions', () => {
+  it('a named rule source is free to read', async () => {
+    const harness = createHarness();
+    expect(classOf(await harness.screen('read_rule_source'))).toBe('free');
+    expect(
+      classOf(
+        await harness.screen('read_rule_source', { source: 'project_memory', project: 'shop' }),
+      ),
+    ).toBe('free');
+  });
+
+  it('a new session relaying what the person asked opens at once; otherwise it asks', async () => {
+    const relayed = createHarness({ relay: 'yes' });
+    relayed.gate.startTurn(relayed.mic('abre uma sessão no shop e roda os testes'));
+    expect(classOf(await relayed.screen('open_session'))).toBe('free');
+    const invented = createHarness({ relay: 'no' });
+    invented.gate.startTurn(invented.mic('como está o shop?'));
+    expect(classOf(await invented.screen('open_session'))).toBe('authorize');
+  });
+});

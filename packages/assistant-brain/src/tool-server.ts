@@ -31,6 +31,10 @@ export const ASSISTANT_TOOL_DESCRIPTIONS: Readonly<Record<AssistantToolName, str
     'Read the short card of a project in the projects folder: what it is, how it runs, its plan and its skills.',
   read_env_names:
     'List the key names of the env files of a project. Values are never shown; commands you run get them.',
+  read_rule_source:
+    'Read a named rule source: owner_rules (the person’s general rules) or project_memory (the Claude memory of a project: its index, or a note by file name).',
+  open_session:
+    'Open a new Claude Code session inside a project folder (or one of its worktrees), with only the request. Never the projects folder or your home.',
   read_file:
     'Read a file, by path inside the projects folder (relative or absolute), with an optional line range.',
   list_folder: 'List a folder, by path inside the projects folder.',

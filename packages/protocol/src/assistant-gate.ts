@@ -51,6 +51,12 @@ export const assistantToolInputSchemas = {
   read_memory: z.object({ note: name.nullable() }),
   read_project_card: z.object({ project: name }),
   read_env_names: z.object({ project: name }),
+  read_rule_source: z.object({
+    source: z.enum(['owner_rules', 'project_memory']),
+    project: name.optional(),
+    file: name.optional(),
+  }),
+  open_session: z.object({ project: name, worktree: name.optional(), request: name }),
   read_file: z.object({
     path: name,
     fromLine: z.number().int().positive().optional(),

@@ -21,6 +21,8 @@ export const SAMPLE_INPUTS: Readonly<Record<AssistantToolName, Record<string, un
   read_memory: { note: null },
   read_project_card: { project: 'shop' },
   read_env_names: { project: 'shop' },
+  read_rule_source: { source: 'owner_rules' },
+  open_session: { project: 'shop', request: 'roda os testes' },
   read_file: { path: 'shop/README.md' },
   list_folder: { path: 'shop' },
   search_files: { path: 'shop', name: 'README' },
