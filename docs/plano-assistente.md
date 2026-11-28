@@ -74,7 +74,9 @@ Interstellar. Nada no código depende disso.
 | Chamada por voz | **Liga e desliga (decidido).** Desligada, ele só ouve quando você aperta o botão ou o atalho |
 | Personalidade | **A do TARS de Interstellar (decidido),** como persona padrão, num prompt editável |
 | Voz | **Kokoro, local e grátis (decidido).** Vozes masculinas do Brasil: `pm_alex` e `pm_santa` |
-| Modelo | **Opus em tudo, para começar (decidido).** O modelo é um ajuste |
+| Modelo | **Sonnet na conversa (decidido, depois da medição da seção 13.1).** O trabalho pesado vai para os agentes dos projetos, que seguem em Opus. O modelo é um ajuste |
+| Ditado nas sessões | **Whisper local (decidido).** O ditado do VS Code não transcreveu português nas medições (ADR-0032) |
+| Treino da chamada | **Depois, com a sua voz medida (decidido).** Começa pela escuta por transcrição |
 | Cara fora da aba | **Janela flutuante, sempre na frente (decidido),** aberta por um botão bem visível na barra de status |
 | Autonomia | **Pede autorização para o que sai da máquina (decidido).** Ver a seção 9 |
 | Como você autoriza | **De qualquer forma, e em parte (decidido):** não só "pode", e ele entende "só os dois primeiros" |
@@ -104,7 +106,7 @@ flowchart LR
 
 | Peça | Onde roda | Desenho |
 |---|---|---|
-| Ajudante nativo | Um app Swift chamado "Crowd Control", filho do serviço | **(proposta)** Grava o microfone, toca a fala, mede o nível do som para a cara e diz quais processos usam o microfone. **Também** abre apps, traz janelas e manda eventos entre apps. Assim o macOS dá todas as permissões a um app só, com nome e ícone. O painel do VS Code não serve para gravar: a lista de permissões da página embutida tem área de transferência e autoplay, e não tem microfone **(medido no VS Code 1.148)**. E a escuta precisa funcionar com a aba fechada |
+| Ajudante nativo | Um app Swift chamado "Crowd Control", aberto pelo sistema e preso à vida do serviço | **(proposta)** Grava o microfone, toca a fala, mede o nível do som para a cara e diz quais processos usam o microfone. **Também** abre apps, traz janelas e manda eventos entre apps. Assim o macOS dá todas as permissões a um app só, com nome e ícone. O painel do VS Code não serve para gravar: a lista de permissões da página embutida tem área de transferência e autoplay, e não tem microfone **(medido no VS Code 1.148)**. E a escuta precisa funcionar com a aba fechada |
 | Chamada | Processo Python, ao lado do ajudante | **(proposta)** openWakeWord (Apache 2.0), com três camadas (seção 4.1). O Porcupine saiu da mesa: o plano grátis acabou em 30/06/2026 |
 | Detecção de fala | Mesmo processo | **(proposta)** Silero VAD, para saber quando você começou e parou de falar |
 | Transcrição | Local | **(proposta)** whisper.cpp com Metal (modelo `large-v3-turbo`), em português. Cada transcrição recebe um glossário com os nomes dos projetos, das sessões e dos termos que você usa em inglês ("merge", "deploy", "loop") |
@@ -138,8 +140,10 @@ de ajustes avisa quando uma frase é curta demais ou comum demais no português.
 - O caminho oficial gera fala sintética e treina num notebook com placa de vídeo, em menos de uma hora. Esse caminho
   usa vozes em inglês. "Ô, TARS" e o seu sotaque não saem de vozes em inglês: as amostras precisam de vozes em português
   (o Kokoro e o Piper geram). Uma frase pode pedir algumas rodadas de ajuste.
-- A T0 mede se o treino roda nesta máquina e quanto leva. Se não rodar, o treino acontece fora e o modelo pronto entra
-  na pasta de dados. Sem esse número, a tela não promete prazo.
+- A pesquisa da T0 diz que o treino roda neste Mac, só com o processador, e pede cerca de 18 GB de áudio baixado. A
+  estimativa é meio dia para a primeira frase e de uma a duas horas para cada frase seguinte. Nada disso foi medido.
+- **O treino fica para depois (decidido).** Primeiro o ciclo inteiro fica de pé com a escuta por transcrição e é medido
+  com gravações suas. Se a chamada sozinha falhar demais, o treino entra.
 
 **Trocar o nome ou a frase.** O modelo é por frase. Enquanto a frase nova não tem modelo treinado, vale a **escuta por
 transcrição**: a detecção de fala recorta cada fala, um whisper pequeno transcreve, e ele procura a frase no texto. Vale
@@ -153,15 +157,16 @@ inventado não está lá. Isso é o comportamento conhecido da ferramenta, não 
 
 - **A máquina (medido):** Apple M3 Pro, 18 GB de memória. Na hora da medição, 4,1 GB de swap já estavam em uso de 5,1.
   Um portão ou um smoke do web-port rodando junto disputa essa memória.
-- **O que entra na memória (a provar):** o whisper, o Kokoro, o detector e a sessão do cérebro, todos ao mesmo tempo. A
-  T0 mede o total. As saídas, se pesar: um whisper menor ou comprimido, e descarregar o whisper quando ninguém fala.
+- **O que entra na memória (medido):** o whisper grande, o Kokoro, o detector e a detecção de fala somam 3,6 GB
+  carregados juntos; com o whisper pequeno também, 4,4 GB. Por isso o whisper grande sai da memória quando ninguém fala
+  e volta em 0,7 s. O pequeno fica, para a escuta.
 - **Onde mora:** um ambiente Python criado com o `uv`, na pasta de dados, e os modelos baixados no setup, com o tamanho
   mostrado antes de baixar. Nada disso vai dentro do `.vsix` (ADR-0031). O `uv` e o compilador Swift já existem nesta
   máquina **(medido)**; o Xcode inteiro não está instalado, só as ferramentas de linha de comando.
-- **A identidade do ajudante (a provar):** o macOS guarda a permissão de microfone e de acessibilidade pela assinatura
-  do app. Um app sem assinatura estável perde as permissões a cada build. O ajudante precisa de uma assinatura própria,
-  de um certificado criado na máquina, e precisa ser aberto como app, não como filho anônimo do VS Code. Senão o pedido
-  de permissão sai em nome do VS Code, e o Centro de Controle mostra o nome errado.
+- **A identidade do ajudante (medido, ADR-0036):** aberto de dentro do VS Code, o ajudante herda as permissões do VS
+  Code. Aberto pelo sistema, ele tem as próprias, com o nome dele. Com a assinatura simples, cada build de verdade troca
+  a identidade e perde a permissão. A saída é um certificado local, que só a pessoa cria, no Acesso às Chaves. Que a
+  permissão sobreviva a um build com esse certificado é **(a provar)**, na sessão com você presente.
 
 ## 5. A persona padrão
 
@@ -209,6 +214,9 @@ lista inteira entra em cada turno. O cérebro carrega as do dia a dia e busca as
 - **Os conectores seguem a conta (medido nesta sessão):** com a conta da empresa, o Slack aparecia pedindo login; com a
   conta pessoal, aparecem o Gmail e o Calendar, e o Slack não aparece. Ao trocar de conta, o alcance dele muda. Ele diz
   o que perdeu, em vez de falhar calado.
+- **Os conectores entram um a um (medido).** A sessão dele não carrega as suas configurações do Claude Code, nem as
+  skills pessoais: um hook ou um servidor de fora escaparia do portão (ADR-0033). O serviço lê os conectores da conta e
+  passa só os permitidos. Passados assim, o Claude Docs, o Gmail e o Calendar conectaram.
 - **Sem limite em nenhuma conta,** ele avisa com a voz local, sem o modelo, e diz a hora em que a primeira conta volta.
 
 ## 7. O que ele controla, e como
@@ -220,11 +228,11 @@ da pasta de dados dele. Com um terminal livre, qualquer regra da seção 9 seria
 |---|---|---|
 | Agentes dos projetos | O pedido entra digitado no terminal da sessão, pela janela dona do terminal | **Só com a sessão parada, esperando um pedido.** O estado vem dos hooks. Um texto digitado com a sessão mostrando uma pergunta ou um pedido de permissão viraria resposta. O texto entra como colagem, num bloco só. Sessão fora do VS Code: ele só avisa |
 | Perguntas dos agentes | Ele lê a pergunta e as opções em voz alta e passa a sua escolha | Nunca escolhe por você. Pedido de permissão e portão de produção: só na tela **(decidido)** |
-| Trabalho de projeto | Ele manda o agente do projeto fazer | Ele mesmo não faz. As skills de um projeto só existem na pasta do projeto: a sessão dele carrega as suas skills pessoais, e não as do web-port, por exemplo |
+| Trabalho de projeto | Ele manda o agente do projeto fazer | Ele mesmo não faz. As skills de um projeto só existem na pasta do projeto, e a sessão dele não carrega skill nenhuma (ADR-0033) |
 | Loops | Ferramentas do Crowd Control | Pausar, retomar e trocar o modo |
 | Aplicativos e janelas | O ajudante nativo: abrir app, trazer janela, listar janelas, mostrar notificação | Um conjunto pequeno e nosso. Um servidor pronto de terceiros roda qualquer script |
-| Navegador | Claude in Chrome **(decidido, preferido)**; Playwright quando fizer sentido isolar | Abrir e ler é livre. **Clicar, digitar e enviar pedem autorização:** com um navegador dá para mandar mensagem, mesclar e publicar, e o portão não sabe o que cada botão faz. Se o Claude in Chrome funciona numa sessão dirigida pelo SDK é **(a provar)** |
-| Slack | O conector da conta **(a provar: depende da conta em uso)**. Reserva: o Slack no navegador | Lê livre. Envia com autorização |
+| Navegador | Claude in Chrome **(decidido, preferido)**; Playwright quando fizer sentido isolar | Abrir e ler é livre. **Clicar, digitar e enviar pedem autorização:** com um navegador dá para mandar mensagem, mesclar e publicar, e o portão não sabe o que cada botão faz. O Claude in Chrome conecta numa sessão do assistente, com 20 ferramentas, todas na tabela do portão **(medido)** |
+| Slack | O conector da conta, quando ela tem um. A conta em uso hoje não tem o Slack **(medido)**. Reserva: o Slack no navegador | Lê livre. Envia com autorização |
 | Teams | O Teams no navegador ou no app **(decidido: pela tela)** | Lê livre. Com o envio desligado, a ferramenta de enviar não existe, e o portão recusa digitar no Teams |
 | "Preciso de você" | Ferramenta `assistant.askYou` | Traz para a frente a janela que precisa de você, diz o que falta, mostra na cara e espera o seu "pronto". Então continua de onde parou |
 
@@ -333,10 +341,10 @@ Como funciona **(proposta)**:
 - Calar, silenciar e pôr no mudo nunca pedem autorização.
 - Meta: a voz para em menos de 300 ms depois da ordem **(a provar)**.
 
-**A primeira palavra (a provar).** O painel antigo mediu, em 25/11/2026 e com a mesma versão do SDK (0.3.332), que o
-texto de uma resposta chega inteiro no fim, e não aos poucos. Então "falar a primeira frase assim que ela chega" não
-funciona hoje, e com Opus a espera pode ser longa. A T0 mede de novo. As saídas: um som curto ao acordar e uma frase
-local ("um instante") dita sem o modelo; respostas curtas; um modelo mais rápido, que é um ajuste.
+**A primeira palavra (medido, seção 13.1).** O texto chega aos poucos, então ele fala a primeira frase assim que ela
+fecha. Do fim da sua fala até a primeira palavra dele, a conta dá de 2,5 a 3 segundos com Sonnet e de 4 a 5 com Opus.
+Por isso o padrão da conversa é o Sonnet **(decidido)**. Um som curto ao acordar cobre a espera. A medição usou o prompt
+quase vazio: com as ferramentas e a personalidade, a T2 mede de novo.
 
 **O som dos outros aplicativos (a provar).** O modo de voz do macOS, que dá o cancelamento de eco, abaixa o som do resto
 enquanto está ligado. Para não abaixar a sua música o dia todo, ele liga só durante a conversa, e não na escuta da
@@ -405,13 +413,35 @@ entra quando passar na medição.
 
 | Fase | Entrega | Prova |
 |---|---|---|
-| T0. Medições | **Chamada:** as duas frases treinadas com vozes em português, o verificador da sua voz, o tempo de treino e a escuta por transcrição. **Voz:** tempo e memória do whisper e do Kokoro em português, e uma amostra de cada voz. **Ajudante:** cancelamento de eco, tempo para calar, a identidade que mantém as permissões depois de um build, e a lista de quem usa o microfone. **Cérebro** (gasta um pouco de limite, com o seu sim): o tempo até a primeira palavra com Opus, se o texto chega aos poucos, e se os conectores e o Claude in Chrome aparecem numa sessão dirigida pelo SDK. **VS Code:** a janela flutuante acima de outro app. **Memória:** tudo carregado ao mesmo tempo | Cada medição com número, data e máquina. O que não passar volta para decisão, sem parar o resto |
+| T0. Medições | **Feito:** a voz local, o ajudante e o cérebro (seção 13.1). **Falta:** a janela flutuante acima de outro app; e a sessão com você presente: o eco, o ponto laranja, o som dos outros apps, a permissão que sobrevive a um build e a chamada com a sua voz | Cada medição com número, data e máquina, nos documentos de `docs/assistente/` |
 | T1. A cara e o ciclo de voz | Os ajustes, a aba, a janela flutuante, o botão e o atalho de falar, a chave da chamada por voz (ainda desligada), o mudo, calar, e o ciclo completo com o cérebro simulado | Uma frase num WAV vira texto, a resposta vira fala, e "para" corta a voz |
 | T2. O cérebro e o portão | A sessão do assistente (ADR-0033), a lista fechada de ferramentas, o portão, a autorização por voz, em parte e na tela, a persona, a situação dos projetos e a mudança dos próprios ajustes | As provas do portão e da autorização da seção 12. Com o seu sim: uma pergunta sobre os projetos respondida certo, em voz |
 | T3. Os agentes | O canal de comandos, mandar pedido a uma sessão, passar a sua resposta, loops, abrir sessão nova | No e2e, com o `claude` de mentira: o pedido falado chega ao terminal certo, e não chega com a sessão esperando |
 | T4. O Mac | Apps, janelas, notificação e o "preciso de você" | No e2e: ele traz uma janela para a frente e espera o "pronto" |
 | T5. Navegador, Slack e Teams | Chrome e Playwright, Slack com autorização, Teams pela tela com envio desligado | Leitura provada; envio provado só num canal de teste, com o seu sim |
 | T6. Escuta e instalação | A chamada por voz ligada por padrão, reunião, horário, a troca de nome com o treino, permissões no setup, o `.vsix` com o assistente | Uma chamada aberta silencia o assistente e apaga o ícone de microfone; fora do horário ele não acorda |
+
+### 13.1 O que a T0 já mediu
+
+Em 28/11/2026, num Apple M3 Pro com 18 GB. As vozes são sintéticas, lidas de arquivo: os números da transcrição e da
+chamada são otimistas até a medição com a sua voz. O detalhe está em `docs/assistente/medicoes-voz.md`,
+`docs/assistente/medicoes-ajudante.md` e nas ADR-0033, 0036 e 0037.
+
+| O que | Resultado |
+|---|---|
+| Cérebro, até o primeiro texto | Sonnet 1,1 s; Opus 2,8 s. O texto chega aos poucos |
+| Custo de um turno de três frases | Sonnet US$ 0,005; Opus US$ 0,013 |
+| Transcrição, whisper grande | 0,8 a 1,1 s por fala; 7% de erro em comandos, com glossário; 2,0 GB |
+| Transcrição, whisper pequeno | 0,2 a 0,6 s por fala; 15% de erro; 0,9 GB |
+| Ditado de pedidos a um agente, whisper grande | 13% de erro; 0,9 s |
+| Fala, Kokoro | Primeiro áudio em 0,35 a 0,45 s; 1,7 GB |
+| Escuta por transcrição | 23 de 24 chamadas com pedido; 13 de 24 chamadas sozinhas; 0,6 s de atraso; nenhum aceite indevido em 137 falas |
+| Detector treinado (um modelo pronto, em inglês) | 0,03 s de atraso; 3% de um núcleo |
+| Tudo carregado | 3,6 GB |
+| Calar, do comando ao silêncio, sem alto-falante | 10 a 20 ms |
+| Ajudante parado | 9,8 MB |
+| Claude in Chrome e conectores numa sessão do assistente | Conectam. A conta em uso não tem o Slack |
+| Ditado do VS Code em português | Não transcreve |
 
 ## 14. O que ainda está aberto
 
@@ -420,8 +450,9 @@ entra quando passar na medição.
 2. **Autorização que dura.** "Pode mandar esse tipo de mensagem sem perguntar, hoje." Proposta: não na primeira versão.
    Se entrar, vale por alvo e por prazo, aparece na cara e nunca cobre a classe "só na tela".
 3. **Por quanto tempo fica guardado o que ele ouviu:** a legenda e os eventos trazem o texto das suas falas.
-4. **O modelo, se a primeira palavra demorar.** A T0 mede com Opus. Se a espera for longa, a decisão volta para você.
-5. **Qual Slack o conector enxerga,** em cada conta.
+4. **A espera com as ferramentas carregadas.** A medição foi com o prompt quase vazio. A T2 mede com as ferramentas e
+   a personalidade.
+5. **O Slack.** A conta em uso não tem o conector. Ou você o conecta nela, ou ele vai pelo navegador.
 6. **O Teams pela tela** quebra quando o Teams muda a interface. A T5 mede se é usável.
 7. **A voz do Kokoro:** `pm_alex` ou `pm_santa`. A T0 traz uma amostra de cada.
 8. **Windows e Linux.** O plano é só para o macOS: o ajudante é Swift. Fica para depois.
