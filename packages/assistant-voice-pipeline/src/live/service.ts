@@ -188,7 +188,7 @@ export class ServiceClient {
     const url = new URL(path, this.address.origin.replace(/^http/u, 'ws'));
     url.searchParams.set(EVENTS_TICKET_PARAMETER, ticket?.ticket ?? '');
     if (path === EVENTS_SOCKET_PATH) url.searchParams.set('after', '0');
-    const socket = new WebSocket(url, { headers: { origin: this.address.origin } } as never);
+    const socket = new WebSocket(url, { headers: { origin: this.address.origin } });
     socket.addEventListener('message', (event: MessageEvent) => {
       onMessage(JSON.parse(String(event.data)));
     });

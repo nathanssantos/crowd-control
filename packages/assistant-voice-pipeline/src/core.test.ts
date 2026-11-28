@@ -225,7 +225,7 @@ describe('the wake phrase', () => {
 
 describe('speaking', () => {
   it('speak goes to the voice process, and the helper says when it was heard', async () => {
-    const { helper, voice, pipeline, events, clock } = await started();
+    const { helper, voice, pipeline, events } = await started();
     pipeline.send({ kind: 'speak', speechId: 'a1', text: 'O build passou.', voice: 'pm_alex' });
     await settle();
     expect(voice.last('speak')).toEqual({ id: 'a1', text: 'O build passou.', voice: 'pm_alex' });

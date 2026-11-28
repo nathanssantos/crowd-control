@@ -165,8 +165,16 @@ export async function runLiveSession(
       },
     );
     const client = new ServiceClient(service.address);
-    leave.push(await client.events((event) => follower.event(event)));
-    leave.push(await client.levels((frame) => follower.levels(frame)));
+    leave.push(
+      await client.events((event) => {
+        follower.event(event);
+      }),
+    );
+    leave.push(
+      await client.levels((frame) => {
+        follower.levels(frame);
+      }),
+    );
     await client.settings({
       assistant: {
         name: options.name,
@@ -188,7 +196,11 @@ export async function runLiveSession(
       return { exitCode: EXIT_UNAVAILABLE, logPath };
     }
     helper = await AssistantHelper.attach(join(dataFolder, HELPER_FOLDER), 0, {
-      logger: { warn: (message) => log.entry('warning', { message }) },
+      logger: {
+        warn: (message) => {
+          log.entry('warning', { message });
+        },
+      },
     });
     const hello = await helper.command('helper.hello');
     const running: Running = {
@@ -298,12 +310,12 @@ async function microphoneLost(
   signal: AbortSignal,
 ): Promise<void> {
   if (!microphone) return new Promise(() => undefined);
-  while (!signal.aborted) {
-    await until(() => follower.microphoneSilent, 1000 * 60 * 60, signal);
-    if (signal.aborted) return new Promise(() => undefined);
-    if (!(await until(() => !follower.microphoneSilent, MICROPHONE_LOST_MS, signal))) return;
+  for (;;) {
+    const silent = await until(() => follower.microphoneSilent, 1000 * 60 * 60, signal);
+    if (!silent) return new Promise(() => undefined);
+    const back = await until(() => !follower.microphoneSilent, MICROPHONE_LOST_MS, signal);
+    if (!back && follower.microphoneSilent) return;
   }
-  return new Promise(() => undefined);
 }
 
 async function closeEverything(parts: {

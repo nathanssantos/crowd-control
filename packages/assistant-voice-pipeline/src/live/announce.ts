@@ -36,7 +36,7 @@ function say(text: string, file: string): Promise<void> {
       ],
       (error) => {
         if (error === null) resolve();
-        else reject(error);
+        else reject(new Error(error.message));
       },
     );
   });
