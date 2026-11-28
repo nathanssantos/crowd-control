@@ -118,6 +118,8 @@ export type TalkAction = 'press' | 'release' | 'tap';
 export const NOISE_FLOOR_DBFS = -90;
 export const MICROPHONE_SILENT_REASON = 'the microphone delivers only silence';
 export const MICROPHONE_WENT_SILENT_REASON = 'the microphone went silent';
+export const MICROPHONE_PERMISSION_REASON = 'the microphone permission is missing';
+export const PERMISSION_RECHECK_MS = 1000 * 5; // 5 s
 export const SILENT_MICROPHONE_MS = 1000 * 5; // 5 s
 export const CAPTURE_RETRY_DELAYS_MS = [500, 1000, 2000, 4000, 8000];
 export const FIRST_AUDIO_MS = 3000;
@@ -135,7 +137,10 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
   let cancelRetry: (() => void) | null = null;
   let cancelFirstAudio: (() => void) | null = null;
   let heardSilenceOnly = false;
-  let microphoneDelivering = true;
+  let microphoneHealth = 'delivering';
+  let nextStartAt = 0;
+  let permissionMissing = false;
+  let cancelPermissionWatch: (() => void) | null = null;
   let silentSince: number | null = null;
   let cancelVoiceWait: (() => void) | null = null;
   const outputWatches = new Map<string, () => void>();
@@ -185,10 +190,15 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
     microphoneState = state;
     microphoneReason = reason;
     for (const listener of [...healthListeners]) listener({ kind: 'microphone', state, reason });
-    const delivering = state !== 'failed';
-    if (delivering !== microphoneDelivering) {
-      microphoneDelivering = delivering;
-      emit({ kind: 'microphone_health', delivering });
+    const problem = reason === MICROPHONE_PERMISSION_REASON ? 'permission' : 'silent';
+    const health = state === 'failed' ? problem : 'delivering';
+    if (health !== microphoneHealth) {
+      microphoneHealth = health;
+      emit(
+        state === 'failed'
+          ? { kind: 'microphone_health', delivering: false, problem }
+          : { kind: 'microphone_health', delivering: true },
+      );
     }
   };
 
@@ -207,14 +217,40 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
     cancelVoiceWait = null;
   };
 
-  const scheduleRetry = () => {
+  const retryAt = (at: number) => {
     cancelRetry?.();
+    cancelRetry = clock.after(Math.max(0, at - clock.now().getTime()), () => {
+      cancelRetry = null;
+      void reconcileCapture();
+    });
+  };
+
+  const scheduleRetry = () => {
     const delay =
       CAPTURE_RETRY_DELAYS_MS[Math.min(retryAttempt, CAPTURE_RETRY_DELAYS_MS.length - 1)] ?? 0;
     retryAttempt += 1;
-    cancelRetry = clock.after(delay, () => {
-      cancelRetry = null;
-      void reconcileCapture();
+    nextStartAt = clock.now().getTime() + delay;
+    retryAt(nextStartAt);
+  };
+
+  const watchPermission = () => {
+    if (cancelPermissionWatch !== null) return;
+    cancelPermissionWatch = clock.after(PERMISSION_RECHECK_MS, () => {
+      cancelPermissionWatch = null;
+      void helper
+        .command('permissions.status', { includeNotifications: false })
+        .then((status) => status.microphone === 'granted')
+        .catch(() => false)
+        .then((granted) => {
+          if (!granted) {
+            watchPermission();
+            return;
+          }
+          permissionMissing = false;
+          nextStartAt = 0;
+          if (!captureWanted()) setMicrophone('off');
+          void reconcileCapture();
+        });
     });
   };
 
@@ -254,6 +290,14 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
     captureChain = captureChain.then(async () => {
       const wanted = captureWanted();
       if (wanted && !capturing) {
+        if (permissionMissing) {
+          watchPermission();
+          return;
+        }
+        if (clock.now().getTime() < nextStartAt) {
+          if (cancelRetry === null) retryAt(nextStartAt);
+          return;
+        }
         if (microphoneState === 'off') setMicrophone('starting');
         if (!voiceCaptureConnected) {
           awaitVoiceCapture();
@@ -267,24 +311,28 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
           .catch((error: unknown) => {
             const code = (error as { code?: string }).code;
             if (code === 'capture.alreadyRunning') return null;
+            if (code === 'permission.missing') return MICROPHONE_PERMISSION_REASON;
             warn('capture.start')(error);
             return error instanceof Error ? error.message : String(error);
           });
         if (failure === null) {
           capturing = true;
           awaitFirstAudio();
+        } else if (failure === MICROPHONE_PERMISSION_REASON) {
+          permissionMissing = true;
+          setMicrophone('failed', failure);
+          watchPermission();
         } else {
           setMicrophone('failed', failure);
           scheduleRetry();
         }
       } else if (!wanted) {
         clearMicrophoneTimers();
-        retryAttempt = 0;
         if (capturing) {
           await callHelper('capture.stop');
           capturing = false;
         }
-        setMicrophone('off');
+        if (!permissionMissing) setMicrophone('off');
       }
     });
     return captureChain;
@@ -681,6 +729,8 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
       windowListeners.clear();
       healthListeners.clear();
       clearMicrophoneTimers();
+      cancelPermissionWatch?.();
+      cancelPermissionWatch = null;
       for (const cancel of outputWatches.values()) cancel();
       outputWatches.clear();
     },

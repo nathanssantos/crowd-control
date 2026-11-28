@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   CAPTURE_RETRY_DELAYS_MS,
   FIRST_AUDIO_MS,
+  MICROPHONE_PERMISSION_REASON,
+  PERMISSION_RECHECK_MS,
   SILENT_MICROPHONE_MS,
   OUTPUT_START_MS,
   VOICE_CAPTURE_WAIT_MS,
@@ -685,6 +687,63 @@ describe('never silently deaf', () => {
     expect(pipeline.health().microphone).toBe('live');
   });
 
+  it('a missing permission is a state: closing and opening the microphone in a loop never tries again', async () => {
+    const { helper, pipeline, clock } = await started();
+    const events = collect(pipeline.listen);
+    helper.microphonePermission = 'notDetermined';
+    helper.failures.set('capture.start', {
+      code: 'permission.missing',
+      message: 'This command needs the microphone permission.',
+    });
+    const starts = () => helper.names().filter((name) => name === 'capture.start').length;
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
+    await settle();
+    for (let round = 0; round < 200; round += 1) {
+      pipeline.send({ kind: 'close_microphone' });
+      pipeline.send({ kind: 'open_microphone', glossary: [] });
+    }
+    await settle();
+    expect(starts()).toBe(1);
+    expect(pipeline.health()).toMatchObject({
+      microphone: 'failed',
+      microphoneReason: MICROPHONE_PERMISSION_REASON,
+    });
+    expect(events.filter((event) => event.kind === 'microphone_health')).toEqual([
+      { kind: 'microphone_health', delivering: false, problem: 'permission' },
+    ]);
+    pipeline.send({ kind: 'close_microphone' });
+    await settle();
+    clock.advance(PERMISSION_RECHECK_MS);
+    await settle();
+    expect(helper.names().filter((name) => name === 'permissions.status')).toHaveLength(1);
+    expect(starts()).toBe(1);
+    helper.microphonePermission = 'granted';
+    helper.failures.delete('capture.start');
+    clock.advance(PERMISSION_RECHECK_MS);
+    await settle();
+    expect(pipeline.health().microphone).toBe('off');
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
+    await settle();
+    expect(starts()).toBe(2);
+  });
+
+  it('a failed start waits for its delay even when the microphone is closed and opened again', async () => {
+    const { helper, pipeline, clock } = await started();
+    helper.failures.set('capture.start', { code: 'capture.failed', message: 'busy' });
+    const starts = () => helper.names().filter((name) => name === 'capture.start').length;
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
+    await settle();
+    for (let round = 0; round < 200; round += 1) {
+      pipeline.send({ kind: 'close_microphone' });
+      pipeline.send({ kind: 'open_microphone', glossary: [] });
+    }
+    await settle();
+    expect(starts()).toBe(1);
+    clock.advance(CAPTURE_RETRY_DELAYS_MS[0] ?? 0);
+    await settle();
+    expect(starts()).toBe(2);
+  });
+
   it('a capture that delivers only digital silence is never live: it is stopped, reported and retried', async () => {
     const { helper, pipeline, clock } = await started();
     pipeline.send({ kind: 'open_microphone', glossary: [] });
@@ -710,13 +769,13 @@ describe('never silently deaf', () => {
     clock.advance(FIRST_AUDIO_MS);
     await settle();
     expect(events.filter((event) => event.kind === 'microphone_health')).toEqual([
-      { kind: 'microphone_health', delivering: false },
+      { kind: 'microphone_health', delivering: false, problem: 'silent' },
     ]);
     clock.advance(CAPTURE_RETRY_DELAYS_MS[0] ?? 0);
     await settle();
     helper.emit('levels', sound);
     expect(events.filter((event) => event.kind === 'microphone_health')).toEqual([
-      { kind: 'microphone_health', delivering: false },
+      { kind: 'microphone_health', delivering: false, problem: 'silent' },
       { kind: 'microphone_health', delivering: true },
     ]);
   });
