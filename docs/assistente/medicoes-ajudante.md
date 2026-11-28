@@ -81,6 +81,44 @@ identidade na [ADR-0036](../decisions/adr-0036-ajudante-nativo.md).
   latência até o alto-falante é uma estimativa. A etapa 3b da sessão assistida mede o caminho real do alto-falante ao
   microfone e diz quanto a estimativa erra.
 
+## Rodada 3: o caminho inteiro da voz
+
+Medido em 28/11/2026 com `packages/assistant-voice-pipeline`: o ajudante em modo de teste, o processo de voz de
+verdade (whisper e Kokoro, os modelos de `.local/assistant-models` da checkout principal, só lidos) e o runtime do
+assistente com um cérebro que responde na hora, sem modelo. A fala da pessoa é um WAV feito com a voz Eddy do macOS
+(`say`), com o nome de teste "Vega". 10 vezes cada caminho.
+
+| Caminho | Até a transcrição | Da transcrição ao primeiro som da resposta | Total |
+|---|---|---|---|
+| Chamada: do fim da fala ("Ei, Vega, abre o loop da loja.") ao primeiro som da resposta | mediana **1.525 ms** (1.407 a 2.943) | mediana **279 ms** (240 a 362) | mínimo **1.677 ms**, mediana **1.826 ms**, máximo **3.266 ms** |
+| Botão de falar: de soltar a tecla ao primeiro som da resposta | mediana **782 ms** (757 a 1.500) | mediana **247 ms** (191 a 336) | mínimo **948 ms**, mediana **1.039 ms**, máximo **1.743 ms** |
+
+- Os 10 totais da chamada, em ms: 3.266 · 1.949 · 1.677 · 1.698 · 1.919 · 1.938 · 2.466 · 1.693 · 1.732 · 1.716.
+- Os 10 totais do botão, em ms: 1.743 · 1.031 · 1.011 · 1.058 · 1.029 · 1.047 · 1.051 · 1.120 · 994 · 948.
+- **O primeiro de cada série é o mais lento:** o whisper grande carrega sob demanda na primeira vez.
+- **Até a transcrição**, na chamada, entra o fim da fala que o detector espera (400 ms de silêncio) e a transcrição
+  pelo whisper grande. No botão não há essa espera, e a tecla é solta 0,3 s depois do fim da fala.
+- **Da transcrição ao primeiro som** entram o runtime, a síntese da primeira frase pelo Kokoro, a escrita pelo socket e o
+  primeiro bloco da saída. Com o modelo de verdade, soma-se o tempo até a primeira palavra dele.
+- O instante final é o `outputStartUptimeNs` do `play.started` do ajudante, no relógio do ajudante. O instante inicial
+  vem do WAV (`capture.started` mais a posição do fim da fala) ou da hora em que o teste soltou a tecla.
+- **Os relógios.** O `process.hrtime` do Node e o relógio do ajudante (o mesmo do processo de voz,
+  `CLOCK_UPTIME_RAW`) diferiam em 77 mil segundos nesta máquina: o do Node conta o tempo em que o Mac dormiu. Os testes
+  convertem pelo atraso mínimo dos eventos do ajudante. O serviço nunca deve comparar um tempo do ajudante com
+  `hrtime` ou `Date` sem essa conversão.
+
+- **Uma segunda série de 10**, na rodada completa do `pnpm assistant:pipeline:test`, confirmou: chamada com mediana de
+  1.668 ms (1.613 a 2.445), botão com mediana de 1.010 ms (965 a 1.439).
+
+**Calar uma resposta (`stop_speaking`), 10 vezes**, com uma frase longa tocando havia 300 ms:
+
+| Medição | Mínimo | Mediana | Máximo |
+|---|---|---|---|
+| Do comando ao `spoken(false)` na porta | 1,6 ms | 7,6 ms | 12,6 ms |
+| Do `play.stop` ao primeiro bloco sem som, medido pelo ajudante | 0,8 ms | 5,1 ms | 9,8 ms |
+
+A meta do plano é 300 ms. Nos alto-falantes soma-se a latência do dispositivo, que a sessão assistida mede.
+
 ## Ainda não medido: a sessão assistida
 
 `native/helper/measure-attended.sh` está pronto e não foi rodado. Ele precisa de alguém na frente do Mac. O roteiro
@@ -100,9 +138,17 @@ diz, em português, o que a pessoa vai ver e onde clicar:
 6. **Calar nos alto-falantes.** Um tom toca e para. A pessoa diz se parou na hora.
 7. **Outro app no microfone.** A pessoa abre o Gravador, o FaceTime ou uma chamada. O script espera o evento
    `mic.usersChanged` com esse app na lista.
-8. **A permissão depois de um novo build.** O script reconstrói o app com outra versão, assinado ad hoc, e confere se o
+8. **A janela do assistente (6b no script).** A janela aparece com uma página de teste. A pessoa confere:
+   - que ela não tirou o foco do app em que estava, e que um clique na borda deixa o texto indo para o TextEdit;
+   - que um clique no meio passa para o app de baixo, e que ela se arrasta pela borda;
+   - que ela fica por cima de outro app em tela cheia e vai junto para outra mesa;
+   - o menu do botão direito na borda, e com Option no meio;
+   - Maximizar, depois Tela cheia, uma troca de mesa enquanto um som de 12 s toca (o som não pode cortar), e Tamanho
+     compacto.
+   O script mede a memória que a janela soma: os processos novos do WebKit e o ajudante.
+9. **A permissão depois de um novo build.** O script reconstrói o app com outra versão, assinado ad hoc, e confere se o
    microfone voltou a `notDetermined`. A pessoa olha quantas linhas "Crowd Control" ficaram em Privacidade > Microfone.
-9. **Com o certificado próprio**, se `CROWD_CONTROL_HELPER_SIGN_IDENTITY` estiver definido: o mesmo, esperando que a
+10. **Com o certificado próprio**, se `CROWD_CONTROL_HELPER_SIGN_IDENTITY` estiver definido: o mesmo, esperando que a
    permissão continue `granted`.
 
 Os resultados vão para `native/helper/build/attended-<data>.log`.
