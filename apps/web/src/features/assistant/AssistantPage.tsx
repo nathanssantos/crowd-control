@@ -11,6 +11,7 @@ import {
   Banner,
   Button,
   cx,
+  FOCUS_RING,
   IconButton,
   MutedIcon,
   ProblemIcon,
@@ -147,7 +148,11 @@ function Captions({ captions, name }: { captions: AssistantCaption[]; name: stri
     <section
       ref={list}
       aria-label={words.captionLabel}
-      className="min-h-24 flex-1 basis-0 overflow-y-auto border-t border-line pt-3"
+      tabIndex={0}
+      className={cx(
+        'min-h-24 flex-1 basis-0 overflow-y-auto border-t border-line pt-3',
+        FOCUS_RING,
+      )}
     >
       {captions.length === 0 ? (
         <p className="text-sm text-ink-muted">{words.nothingYet}</p>
