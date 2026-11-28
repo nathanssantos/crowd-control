@@ -17,6 +17,13 @@ export {
   type ListMcpServersOptions,
 } from './connectors.ts';
 export { type FactsOf, type GatePort, messageForTheModel } from './guard.ts';
+export {
+  CARD_LINES,
+  CARD_RULES,
+  type CardWriter,
+  createModelCardWriter,
+  type ProjectSources,
+} from './card.ts';
 export { createModelJudge, createModelRelayCheck, type ModelCheckOptions } from './judge.ts';
 export { type AssistantTurn, type Persona } from './prompt.ts';
 export { type StartQuery } from './start-query.ts';

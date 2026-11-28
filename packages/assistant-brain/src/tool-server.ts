@@ -25,7 +25,16 @@ export const ASSISTANT_TOOL_DESCRIPTIONS: Readonly<Record<AssistantToolName, str
   read_loop: 'Read one loop of a project.',
   read_pendings: 'Read what waits for the person in one project.',
   read_setup: 'Read the setup diagnosis of a project or of the machine.',
-  read_memory: 'Read what the person asked you to remember.',
+  read_memory:
+    'Read the memory: with note null, the index; with a note name, that note. The index is already in your context.',
+  read_project_card:
+    'Read the short card of a project in the projects folder: what it is, how it runs, its plan and its skills.',
+  read_env_names:
+    'List the key names of the env files of a project. Values are never shown; commands you run get them.',
+  read_file:
+    'Read a file, by path inside the projects folder (relative or absolute), with an optional line range.',
+  list_folder: 'List a folder, by path inside the projects folder.',
+  search_files: 'Search a folder by file name and by content, with bounds.',
   slack_read: 'Read a Slack channel.',
   teams_read: 'Read a Teams chat.',
   open_app: 'Open an application on the Mac.',
@@ -46,7 +55,12 @@ export const ASSISTANT_TOOL_DESCRIPTIONS: Readonly<Record<AssistantToolName, str
   publish: 'Publish a delivery. Needs the person’s authorization.',
   merge: 'Merge a pull request. Needs the person’s authorization.',
   log_hours: 'Log hours on a card. Needs the person’s authorization.',
-  memory_write: 'Remember something the person said. Needs the person’s authorization.',
+  memory_write:
+    'Remember what the person said: quote their exact words and the id of the utterance they came from. Needs authorization.',
+  memory_correct:
+    'Replace a memory note with the person’s new words, quoted with the utterance id. Needs authorization.',
+  memory_remove: 'Remove a memory note. Needs authorization.',
+  memory_undo: 'Undo the last change of the memory. Needs authorization.',
   setting_change: 'Change one of your own settings. Needs the person’s authorization.',
   setting_undo: 'Undo the last change of your own settings. Needs the person’s authorization.',
   loop_set_mode: 'Change the mode of a loop. Needs the person’s authorization.',

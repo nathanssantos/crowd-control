@@ -62,6 +62,15 @@ async function askOnce(
   rules: string,
   question: string,
 ): Promise<unknown> {
+  const text = await askOnceForText(options, rules, question);
+  return text === null ? null : parsedJson(text);
+}
+
+export async function askOnceForText(
+  options: ModelCheckOptions,
+  rules: string,
+  question: string,
+): Promise<string | null> {
   const startQuery = options.startQuery ?? query;
   const running = startQuery({
     prompt: question,
@@ -91,7 +100,7 @@ async function askOnce(
   const answered = (async () => {
     for await (const message of running) {
       if (message.type === 'result') {
-        return message.subtype === 'success' ? parsedJson(message.result) : null;
+        return message.subtype === 'success' ? message.result : null;
       }
     }
     return null;
