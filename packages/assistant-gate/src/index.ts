@@ -7,6 +7,7 @@ export {
   type ConnectorToolAnnotations,
   mcpToolId,
   NO_FACTS,
+  type PathFacts,
 } from './declarations.ts';
 export {
   type AnswerOutcome,
