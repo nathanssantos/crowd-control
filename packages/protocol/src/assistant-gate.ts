@@ -7,6 +7,7 @@ export function assistantToolId(name: string): string {
 }
 
 export const ITEM_LIFE_MS = 1000 * 60 * 2; // 2 min
+export const ITEM_CEILING_MS = 1000 * 60 * 10; // 10 min
 
 export const gateClassSchema = z.enum(['free', 'authorize', 'screen_only', 'never']);
 export type GateClass = z.infer<typeof gateClassSchema>;
@@ -16,6 +17,7 @@ export type HeldClass = z.infer<typeof heldClassSchema>;
 
 export const proposalItemStateSchema = z.enum([
   'proposed',
+  'shown',
   'read_out',
   'approved',
   'denied',
@@ -141,8 +143,10 @@ export const proposalItemSchema = z.object({
   summary: name,
   state: proposalItemStateSchema,
   proposedAt: timestamp,
+  shownAt: timestamp.nullable(),
   readOutEndedAt: timestamp.nullable(),
   expiresAt: timestamp,
+  ceilingAt: timestamp,
   replaces: name.nullable(),
   setting: settingChangeSchema.nullable(),
   undo: z.boolean(),
@@ -171,6 +175,7 @@ export const gateRefusalReasonSchema = z.enum([
   'unknown_setting',
   'nothing_to_undo',
   'own_voice',
+  'before_shown',
   'before_read_out',
   'expired',
   'already_used',
@@ -191,6 +196,7 @@ export type HandOff = z.infer<typeof handOffSchema>;
 
 export const assistantGateEventPayloadSchemas = {
   'assistant.gate.proposed': z.object({ item: proposalItemSchema }),
+  'assistant.gate.shown': z.object({ itemIds: z.array(name), shownAt: timestamp }),
   'assistant.gate.read_out': z.object({ itemIds: z.array(name), endedAt: timestamp }),
   'assistant.gate.decided': z.object({
     itemId: name,

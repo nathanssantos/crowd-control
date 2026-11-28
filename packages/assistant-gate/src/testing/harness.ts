@@ -109,6 +109,9 @@ export function createHarness(options: HarnessOptions = {}) {
     screen(name: AssistantToolName, input?: Record<string, unknown>, facts: CallFacts = NO_FACTS) {
       return gate.screen({ toolName: tool(name), input: input ?? SAMPLE_INPUTS[name] }, facts);
     },
+    show(itemIds: string[]) {
+      gate.markShown(itemIds, iso());
+    },
     readOut(itemIds: string[]) {
       gate.markReadOut(itemIds, iso());
     },

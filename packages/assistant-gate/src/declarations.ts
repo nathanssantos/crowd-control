@@ -7,6 +7,7 @@ import {
   type HandOff,
 } from '@crowd-control/protocol';
 import { z } from 'zod';
+import { canonicalJson } from './digest.ts';
 
 export interface CallFacts {
   pageUrl: string | null;
@@ -134,7 +135,7 @@ export const SETTING_CHANGE_TOOL = assistantToolId('setting_change');
 export const SETTING_UNDO_TOOL = assistantToolId('setting_undo');
 const FOCUS_TERMINAL_TOOL = assistantToolId('focus_terminal');
 
-export const TOOL_DECLARATIONS: ReadonlyMap<string, ToolDeclaration> = new Map([
+const ASSISTANT_TOOL_DECLARATIONS: [string, ToolDeclaration][] = [
   declare('read_situation', { classify: 'free', summarize: () => 'Ler a situação dos projetos' }),
   declare('read_session', {
     classify: 'free',
@@ -177,7 +178,7 @@ export const TOOL_DECLARATIONS: ReadonlyMap<string, ToolDeclaration> = new Map([
   declare('mute', { classify: 'free', summarize: () => 'Pôr no mudo' }),
   declare('stop_speaking', { classify: 'free', summarize: () => 'Parar de falar' }),
   declare('quiet_mode', {
-    classify: ({ on }) => (on ? FREE : AUTHORIZE),
+    classify: 'free',
     summarize: ({ on }) => (on ? 'Ligar o modo silencioso' : 'Desligar o modo silencioso'),
   }),
   declare('slack_send', {
@@ -260,4 +261,101 @@ export const TOOL_DECLARATIONS: ReadonlyMap<string, ToolDeclaration> = new Map([
     summarize: ({ target, recoverable }) =>
       recoverable ? `Mandar ${target} para a lixeira` : `Apagar ${target} sem volta`,
   }),
+];
+
+type BrowserClass = 'free' | 'authorize' | 'typing';
+
+interface ByField {
+  field: string;
+  values: Readonly<Record<string, BrowserClass>>;
+  otherwise: BrowserClass;
+}
+
+interface ExternalBrowserTool {
+  label: string;
+  rule: BrowserClass | ByField;
+  textFields?: readonly string[];
+}
+
+export const CLAUDE_IN_CHROME_SERVER = 'claude-in-chrome';
+
+export const CLAUDE_IN_CHROME_TOOLS: Readonly<Record<string, ExternalBrowserTool>> = {
+  navigate: { label: 'Abrir uma página no Chrome', rule: 'free' },
+  read_page: { label: 'Ler a página do Chrome', rule: 'free' },
+  get_page_text: { label: 'Ler o texto da página do Chrome', rule: 'free' },
+  find: { label: 'Procurar na página do Chrome', rule: 'free' },
+  tabs_context_mcp: { label: 'Ver as abas do Chrome', rule: 'free' },
+  tabs_create_mcp: { label: 'Abrir uma aba no Chrome', rule: 'free' },
+  read_console_messages: { label: 'Ler o console da página', rule: 'free' },
+  read_network_requests: { label: 'Ler as requisições da página', rule: 'free' },
+  resize_window: { label: 'Mudar o tamanho da janela do Chrome', rule: 'free' },
+  list_connected_browsers: { label: 'Listar os navegadores conectados', rule: 'free' },
+  select_browser: { label: 'Escolher o navegador', rule: 'free' },
+  switch_browser: { label: 'Trocar de navegador', rule: 'free' },
+  tabs_close_mcp: { label: 'Fechar uma aba do Chrome', rule: 'authorize' },
+  javascript_tool: { label: 'Rodar um script na página do Chrome', rule: 'authorize' },
+  file_upload: { label: 'Enviar um arquivo pelo Chrome', rule: 'authorize' },
+  upload_image: { label: 'Enviar uma imagem pelo Chrome', rule: 'authorize' },
+  gif_creator: { label: 'Gravar a tela do Chrome', rule: 'authorize' },
+  browser_batch: { label: 'Fazer várias ações no Chrome', rule: 'authorize' },
+  form_input: { label: 'Preencher um campo no Chrome', rule: 'typing', textFields: ['value'] },
+  computer: {
+    label: 'Agir na página do Chrome',
+    rule: {
+      field: 'action',
+      values: { screenshot: 'free', scroll: 'free', scroll_to: 'free', zoom: 'free', wait: 'free' },
+      otherwise: 'authorize',
+    },
+    textFields: ['text'],
+  },
+};
+
+const SUMMARY_DETAIL_CHARS = 160;
+const externalInput = z.record(z.string(), z.json());
+
+function browserClassOf(rule: ExternalBrowserTool['rule'], input: Record<string, unknown>) {
+  if (typeof rule === 'string') return rule;
+  const value = input[rule.field];
+  return typeof value === 'string' && Object.hasOwn(rule.values, value)
+    ? (rule.values[value] ?? rule.otherwise)
+    : rule.otherwise;
+}
+
+function typedTexts(tool: ExternalBrowserTool, input: Record<string, unknown>): string {
+  return (tool.textFields ?? [])
+    .map((field) => input[field])
+    .filter((value) => typeof value === 'string')
+    .join(' ');
+}
+
+function declareExternal(
+  server: string,
+  toolName: string,
+  tool: ExternalBrowserTool,
+): [string, ToolDeclaration] {
+  const declaration: ToolDeclaration = {
+    parse: (raw) => {
+      const parsed = externalInput.safeParse(raw);
+      return parsed.success ? parsed.data : null;
+    },
+    classify: (input, context) => {
+      const browserClass = browserClassOf(tool.rule, input);
+      if (browserClass === 'free') return FREE;
+      const text = typedTexts(tool, input);
+      return text.length > 0 || browserClass === 'typing'
+        ? typing(text, context)
+        : browserAction(context);
+    },
+    summarize: (input) => `${tool.label}: ${canonicalJson(input).slice(0, SUMMARY_DETAIL_CHARS)}`,
+    shrinkableLists: [],
+    availability: 'always',
+  };
+  return [`mcp__${server}__${toolName}`, Object.freeze(declaration)];
+}
+
+export const TOOL_DECLARATIONS: ReadonlyMap<string, ToolDeclaration> = new Map([
+  ...ASSISTANT_TOOL_DECLARATIONS,
+  ...Object.entries(CLAUDE_IN_CHROME_TOOLS).map(([toolName, tool]) =>
+    declareExternal(CLAUDE_IN_CHROME_SERVER, toolName, tool),
+  ),
 ]);

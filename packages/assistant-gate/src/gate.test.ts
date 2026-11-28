@@ -1,4 +1,9 @@
-import { assistantSettingSchemas, ITEM_LIFE_MS, type ProposalItem } from '@crowd-control/protocol';
+import {
+  assistantSettingSchemas,
+  ITEM_CEILING_MS,
+  ITEM_LIFE_MS,
+  type ProposalItem,
+} from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import type { ScreenOutcome } from './gate.ts';
 import { createHarness, type Harness, SAMPLE_INPUTS, tool } from './testing/harness.ts';
@@ -6,6 +11,15 @@ import { createHarness, type Harness, SAMPLE_INPUTS, tool } from './testing/harn
 function heldItem(outcome: ScreenOutcome): ProposalItem {
   if (outcome.verdict !== 'held') throw new Error(`expected held, got ${outcome.verdict}`);
   return outcome.item;
+}
+
+async function proposeAndShow(
+  harness: Harness,
+  name: Parameters<Harness['screen']>[0],
+): Promise<ProposalItem> {
+  const item = heldItem(await harness.screen(name));
+  harness.show([item.id]);
+  return item;
 }
 
 async function proposeAndReadOut(
@@ -134,10 +148,14 @@ describe('the class of a call', () => {
     expect(harness.relay.calls).toEqual([]);
   });
 
-  it('hearing or speaking less is free; turning the voice back on asks', async () => {
+  it('entering and leaving the silent mode are both free', async () => {
     const harness = createHarness();
     expect(await harness.screen('quiet_mode', { on: true })).toMatchObject({ verdict: 'run' });
-    expect(heldItem(await harness.screen('quiet_mode', { on: false })).gateClass).toBe('authorize');
+    expect(await harness.screen('quiet_mode', { on: false })).toEqual({
+      verdict: 'run',
+      gateClass: 'free',
+      itemId: null,
+    });
   });
 
   it('a delete that can be undone asks; one with no way back is only on the screen', async () => {
@@ -364,7 +382,9 @@ describe('authorization by voice', () => {
     const outcome = await harness.gate.answer(harness.mic('manda para o canal, não para a pessoa'));
     expect(outcome.approved).toHaveLength(1);
     expect(outcome.approved[0]).toMatchObject({ replaces: item.id, payload: narrowed });
-    expect(outcome.approved[0]?.expiresAt).toBe(item.expiresAt);
+    expect(outcome.approved[0]?.expiresAt).toBe(
+      harness.gate.items().find((each) => each.id === item.id)?.expiresAt,
+    );
     expect(heldItem(await harness.screen('slack_send')).id).not.toBe(item.id);
     expect(await harness.screen('slack_send', narrowed)).toMatchObject({ verdict: 'run' });
     expect(harness.executed()).toHaveLength(1);
@@ -478,7 +498,7 @@ describe('only on the screen', () => {
 
   it('a click on the item approves it', async () => {
     const harness = createHarness();
-    const item = await proposeAndReadOut(harness, 'deploy');
+    const item = await proposeAndShow(harness, 'deploy');
     const outcome = await harness.gate.answer(harness.click(item.id, 'approve'));
     expect(outcome.approved[0]?.state).toBe('approved');
     expect(await harness.screen('deploy')).toMatchObject({ verdict: 'run', itemId: item.id });
@@ -488,21 +508,38 @@ describe('only on the screen', () => {
 describe('authorization by click', () => {
   it('a click that denies stops the item', async () => {
     const harness = createHarness();
-    const item = await proposeAndReadOut(harness, 'merge');
+    const item = await proposeAndShow(harness, 'merge');
     expect((await harness.gate.answer(harness.click(item.id, 'deny'))).denied).toEqual([item.id]);
     expect(heldItem(await harness.screen('merge')).id).not.toBe(item.id);
   });
 
-  it('a click names an item that exists, after its read-out, inside its life', async () => {
+  it('a click counts once the item is shown, without waiting for the read-out', async () => {
     const harness = createHarness();
-    const unread = heldItem(await harness.screen('publish'));
-    expect((await harness.gate.answer(harness.click(unread.id, 'approve'))).refusal).toBe(
-      'before_read_out',
+    const item = await proposeAndShow(harness, 'merge');
+    expect(harness.gate.items()[0]).toMatchObject({ state: 'shown', readOutEndedAt: null });
+    const outcome = await harness.gate.answer(harness.click(item.id, 'approve'));
+    expect(outcome.approved.map((approved) => approved.id)).toEqual([item.id]);
+  });
+
+  it('a voice answer still waits for the read-out, even with the item on screen', async () => {
+    const harness = createHarness({
+      judge: (items) => items.map((item) => ({ itemId: item.id, verdict: 'approve' as const })),
+    });
+    await proposeAndShow(harness, 'merge');
+    expect((await harness.gate.answer(harness.mic('pode'))).refusal).toBe('not_awaiting');
+    expect(harness.judge.calls).toEqual([]);
+  });
+
+  it('a click names an item that exists, after it was shown, inside its life', async () => {
+    const harness = createHarness();
+    const unshown = await proposeAndReadOut(harness, 'publish');
+    expect((await harness.gate.answer(harness.click(unshown.id, 'approve'))).refusal).toBe(
+      'before_shown',
     );
-    const item = await proposeAndReadOut(harness, 'merge');
+    const item = await proposeAndShow(harness, 'merge');
     expect(
       (await harness.gate.answer(harness.click(item.id, 'approve', { offsetMs: -1 }))).refusal,
-    ).toBe('before_read_out');
+    ).toBe('before_shown');
     expect(
       (await harness.gate.answer(harness.click(item.id, 'approve', { offsetMs: ITEM_LIFE_MS })))
         .refusal,
@@ -512,6 +549,54 @@ describe('authorization by click', () => {
     );
     harness.advance(ITEM_LIFE_MS);
     expect((await harness.gate.answer(harness.click(item.id, 'approve'))).refusal).toBe('expired');
+  });
+
+  it('a click answers within the life counted from when the item was shown', async () => {
+    const harness = createHarness();
+    const item = await proposeAndShow(harness, 'merge');
+    harness.advance(60_000);
+    harness.readOut([item.id]);
+    harness.advance(ITEM_LIFE_MS - 60_000);
+    expect((await harness.gate.answer(harness.click(item.id, 'approve'))).refusal).toBe('expired');
+    expect(harness.gate.items()[0]?.state).toBe('read_out');
+  });
+});
+
+describe('the life of an item', () => {
+  const approveAll = (items: readonly { id: string }[]) =>
+    items.map((item) => ({ itemId: item.id, verdict: 'approve' as const }));
+
+  it('counts from the end of a long read-out, not from the proposal', async () => {
+    const harness = createHarness({ judge: approveAll });
+    const item = heldItem(await harness.screen('merge'));
+    harness.advance(ITEM_LIFE_MS + 60_000);
+    harness.readOut([item.id]);
+    const outcome = await harness.gate.answer(harness.mic('pode'));
+    expect(outcome.approved.map((approved) => approved.id)).toEqual([item.id]);
+    expect(await harness.screen('merge')).toMatchObject({ verdict: 'run', itemId: item.id });
+  });
+
+  it('never goes past the ceiling counted from the proposal', async () => {
+    const harness = createHarness({ judge: approveAll });
+    const item = heldItem(await harness.screen('merge'));
+    harness.advance(ITEM_CEILING_MS - 30_000);
+    harness.readOut([item.id]);
+    expect(harness.gate.items()[0]?.expiresAt).toBe(item.ceilingAt);
+    const outcome = await harness.gate.answer(harness.mic('pode', { offsetMs: 60_000 }));
+    expect(outcome.refusal).toBe('expired');
+    expect(harness.judge.calls).toEqual([]);
+  });
+
+  it('an item nobody presented expires at the ceiling', async () => {
+    const harness = createHarness();
+    const item = heldItem(await harness.screen('merge'));
+    harness.advance(ITEM_CEILING_MS - 1);
+    harness.gate.sweep();
+    expect(harness.gate.items()[0]?.state).toBe('proposed');
+    harness.advance(1);
+    harness.gate.sweep();
+    expect(harness.gate.items()[0]?.state).toBe('expired');
+    expect(item.expiresAt).toBe(item.ceilingAt);
   });
 });
 
@@ -533,9 +618,13 @@ describe('the stored item', () => {
   it('a read-out of an unknown or decided item records nothing', async () => {
     const harness = createHarness();
     const item = await proposeAndReadOut(harness, 'merge');
+    harness.show([item.id]);
     await harness.gate.answer(harness.click(item.id, 'deny'));
     harness.gate.markReadOut([item.id, 'item-404'], harness.iso());
+    harness.gate.markShown([item.id], harness.iso());
     expect(harness.eventsOf('assistant.gate.read_out')).toHaveLength(1);
+    expect(harness.eventsOf('assistant.gate.shown')).toHaveLength(1);
+    expect(harness.gate.items()[0]?.state).toBe('denied');
   });
 
   it('a second read-out moves the moment the answer may come from', async () => {
@@ -687,6 +776,9 @@ describe('own settings', () => {
     const harness = createHarness();
     await harness.screen('setting_change', { key: 'itemLifeMs', value: 999_999 });
     const item = heldItem(await harness.screen('merge'));
-    expect(Date.parse(item.expiresAt) - Date.parse(item.proposedAt)).toBe(ITEM_LIFE_MS);
+    expect(Date.parse(item.expiresAt) - Date.parse(item.proposedAt)).toBe(ITEM_CEILING_MS);
+    harness.readOut([item.id]);
+    const readOut = harness.gate.items().find((each) => each.id === item.id)!;
+    expect(Date.parse(readOut.expiresAt) - Date.parse(readOut.proposedAt)).toBe(ITEM_LIFE_MS);
   });
 });

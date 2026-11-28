@@ -4,6 +4,7 @@ import {
   type GateClass,
   type GateRefusalReason,
   type HandOff,
+  ITEM_CEILING_MS,
   ITEM_LIFE_MS,
   type JudgeVerdict,
   type ProposalItem,
@@ -67,6 +68,7 @@ export interface AssistantGate {
   availableTools(): string[];
   startTurn(utterance: UserUtterance | null): void;
   screen(call: ToolCall, facts?: CallFacts): Promise<ScreenOutcome>;
+  markShown(itemIds: readonly string[], shownAt: string): void;
   markReadOut(itemIds: readonly string[], endedAt: string): void;
   answer(utterance: UserUtterance): Promise<AnswerOutcome>;
   items(): ProposalItem[];
@@ -97,8 +99,15 @@ interface HeldCall {
 
 const OPEN_STATES: ReadonlySet<ProposalItem['state']> = new Set([
   'proposed',
+  'shown',
   'read_out',
   'approved',
+]);
+
+const PRESENTABLE_STATES: ReadonlySet<ProposalItem['state']> = new Set([
+  'proposed',
+  'shown',
+  'read_out',
 ]);
 
 function refusedAnswer(reason: GateRefusalReason): AnswerOutcome {
@@ -107,6 +116,18 @@ function refusedAnswer(reason: GateRefusalReason): AnswerOutcome {
 
 function at(timestamp: string): number {
   return Date.parse(timestamp);
+}
+
+function answerWindowEnd(item: ProposalItem, presentedAt: string | null): number {
+  if (presentedAt === null) return Number.NEGATIVE_INFINITY;
+  return Math.min(at(presentedAt) + ITEM_LIFE_MS, at(item.ceilingAt));
+}
+
+function lifeEnd(item: ProposalItem): string {
+  const presented = [item.shownAt, item.readOutEndedAt].filter((moment) => moment !== null);
+  if (presented.length === 0) return item.ceilingAt;
+  const latest = Math.max(...presented.map((moment) => answerWindowEnd(item, moment)));
+  return new Date(latest).toISOString();
 }
 
 export function createAssistantGate(dependencies: AssistantGateDependencies): AssistantGate {
@@ -162,6 +183,7 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
 
   function propose(held: HeldCall, replaces: ProposalItem | null): ProposalItem {
     const proposedAt = now();
+    const ceilingAt = new Date(proposedAt.getTime() + ITEM_CEILING_MS).toISOString();
     const item = deepFreeze<ProposalItem>({
       id: newId(),
       toolName: held.toolName,
@@ -171,8 +193,10 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
       summary: held.summary,
       state: 'proposed',
       proposedAt: proposedAt.toISOString(),
+      shownAt: null,
       readOutEndedAt: null,
-      expiresAt: replaces?.expiresAt ?? new Date(proposedAt.getTime() + ITEM_LIFE_MS).toISOString(),
+      expiresAt: replaces?.expiresAt ?? ceilingAt,
+      ceilingAt: replaces?.ceilingAt ?? ceilingAt,
       replaces: replaces?.id ?? null,
       setting: held.setting,
       undo: held.undoOf !== null,
@@ -335,14 +359,32 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
     );
   }
 
-  function markReadOut(itemIds: readonly string[], endedAt: string): void {
+  function present(
+    itemIds: readonly string[],
+    changes: (item: ProposalItem) => Partial<ProposalItem>,
+  ): string[] {
     sweep();
-    const read = itemIds.flatMap((itemId) => {
+    return itemIds.flatMap((itemId) => {
       const item = items.get(itemId);
-      if (item?.state !== 'proposed' && item?.state !== 'read_out') return [];
-      replace(item, { state: 'read_out', readOutEndedAt: endedAt });
+      if (!item || !PRESENTABLE_STATES.has(item.state)) return [];
+      const presented = { ...item, ...changes(item) };
+      replace(item, { ...changes(item), expiresAt: lifeEnd(presented) });
       return [itemId];
     });
+  }
+
+  function markShown(itemIds: readonly string[], shownAt: string): void {
+    const shown = present(itemIds, (item) => ({
+      state: item.state === 'read_out' ? 'read_out' : 'shown',
+      shownAt,
+    }));
+    if (shown.length > 0) {
+      record({ type: 'assistant.gate.shown', payload: { itemIds: shown, shownAt } });
+    }
+  }
+
+  function markReadOut(itemIds: readonly string[], endedAt: string): void {
+    const read = present(itemIds, () => ({ state: 'read_out', readOutEndedAt: endedAt }));
     if (read.length > 0) {
       record({ type: 'assistant.gate.read_out', payload: { itemIds: read, endedAt } });
     }
@@ -368,12 +410,15 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
     return decided;
   }
 
-  function clickRefusal(item: ProposalItem | undefined, capturedAt: number) {
+  function clickRefusal(
+    item: ProposalItem | undefined,
+    capturedAt: number,
+  ): GateRefusalReason | null {
     if (!item) return 'unknown_item';
-    if (item.state === 'expired' || at(item.expiresAt) <= capturedAt) return 'expired';
-    if (item.state === 'proposed') return 'before_read_out';
-    if (item.state !== 'read_out') return 'already_used';
-    if (capturedAt <= at(item.readOutEndedAt ?? item.expiresAt)) return 'before_read_out';
+    if (item.state === 'expired') return 'expired';
+    if (!PRESENTABLE_STATES.has(item.state)) return 'already_used';
+    if (item.shownAt === null || capturedAt <= at(item.shownAt)) return 'before_shown';
+    if (answerWindowEnd(item, item.shownAt) <= capturedAt) return 'expired';
     return null;
   }
 
@@ -398,10 +443,11 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
   function voiceRefusal(capturedAt: number): GateRefusalReason {
     const readOut = [...items.values()].filter((item) => item.readOutEndedAt !== null);
     const waiting = readOut.filter((item) => item.state === 'read_out');
-    if (waiting.some((item) => item.gateClass === 'authorize' && at(item.expiresAt) > capturedAt)) {
+    const voiceEnd = (item: ProposalItem) => answerWindowEnd(item, item.readOutEndedAt);
+    if (waiting.some((item) => item.gateClass === 'authorize' && voiceEnd(item) > capturedAt)) {
       return 'before_read_out';
     }
-    if (readOut.some((item) => item.state === 'expired' || at(item.expiresAt) <= capturedAt)) {
+    if (readOut.some((item) => item.state === 'expired' || voiceEnd(item) <= capturedAt)) {
       return 'expired';
     }
     if (waiting.length > 0) return 'voice_on_screen_only';
@@ -460,7 +506,7 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
       (item) =>
         item.state === 'read_out' &&
         item.gateClass === 'authorize' &&
-        at(item.expiresAt) > capturedAt &&
+        answerWindowEnd(item, item.readOutEndedAt) > capturedAt &&
         capturedAt > at(item.readOutEndedAt ?? item.expiresAt),
     );
     if (candidates.length === 0) {
@@ -518,6 +564,7 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
       currentTurn = { utterance: utterance === null ? null : userUtteranceSchema.parse(utterance) };
     },
     screen,
+    markShown,
     markReadOut,
     answer,
     items: () => [...items.values()],
