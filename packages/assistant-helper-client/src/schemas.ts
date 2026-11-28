@@ -72,6 +72,7 @@ const captureDescription = z.strictObject({
 });
 
 const playbackDescription = z.strictObject({
+  speechVolume: z.number(),
   playing: z.boolean(),
   streamOpen: z.boolean(),
   queuedMs: z.number(),
@@ -174,6 +175,10 @@ export const commandSchemas = {
   },
   'play.unduck': { params: empty, result: playbackDescription },
   'play.status': { params: empty, result: playbackDescription },
+  'play.setVolume': {
+    params: z.strictObject({ volume: z.number().min(0).max(1) }),
+    result: playbackDescription,
+  },
   'mic.users': {
     params: empty,
     result: z.strictObject({ processes: z.array(audioInputProcess), excludesPid: z.number() }),
@@ -248,6 +253,10 @@ export const commandSchemas = {
   'test.injectHotkey': {
     params: z.strictObject({ phase: z.enum(['pressed', 'released']) }),
     result: z.strictObject({ injected: z.enum(['pressed', 'released']) }),
+  },
+  'test.setCaptureFile': {
+    params: z.strictObject({ path: z.string() }),
+    result: z.strictObject({ captureFile: z.string() }),
   },
 } as const;
 

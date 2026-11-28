@@ -133,6 +133,7 @@ private final class ShapeChecker {
         try checker.event(try client.waitForEvent(EventName.hotkeyReleased, timeout: 2))
         try checker.command(client, CommandName.hotkeyClear)
 
+        try checker.command(client, CommandName.testSetCaptureFile, ["path": .string(wav.path)])
         try checker.command(client, CommandName.captureSetVoiceProcessing, ["voiceProcessing": false])
         try checker.command(client, CommandName.captureStart)
         try checker.command(client, CommandName.captureStatus)
@@ -154,6 +155,7 @@ private final class ShapeChecker {
         refused.close()
         try checker.command(client, CommandName.playDuck, ["level": 0.5])
         try checker.command(client, CommandName.playUnduck)
+        try checker.command(client, CommandName.playSetVolume, ["volume": 0.8])
         usleep(200_000)
         try checker.command(client, CommandName.playStop)
         try checker.event(try client.waitForEvent(EventName.playStopped, timeout: 2))

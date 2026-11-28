@@ -42,6 +42,7 @@ public enum CommandName {
     public static let playDuck = "play.duck"
     public static let playUnduck = "play.unduck"
     public static let playStatus = "play.status"
+    public static let playSetVolume = "play.setVolume"
     public static let micUsers = "mic.users"
     public static let hotkeySet = "hotkey.set"
     public static let hotkeyClear = "hotkey.clear"
@@ -54,6 +55,7 @@ public enum CommandName {
     public static let permissionsStatus = "permissions.status"
     public static let permissionsRequest = "permissions.request"
     public static let testInjectHotkey = "test.injectHotkey"
+    public static let testSetCaptureFile = "test.setCaptureFile"
 }
 
 public enum EventName {
@@ -87,6 +89,7 @@ public enum CommandCatalog {
         CommandDescriptor(CommandName.playDuck),
         CommandDescriptor(CommandName.playUnduck),
         CommandDescriptor(CommandName.playStatus),
+        CommandDescriptor(CommandName.playSetVolume),
         CommandDescriptor(CommandName.micUsers),
         CommandDescriptor(CommandName.hotkeySet),
         CommandDescriptor(CommandName.hotkeyClear),
@@ -99,6 +102,7 @@ public enum CommandCatalog {
         CommandDescriptor(CommandName.permissionsStatus),
         CommandDescriptor(CommandName.permissionsRequest),
         CommandDescriptor(CommandName.testInjectHotkey, testModeOnly: true),
+        CommandDescriptor(CommandName.testSetCaptureFile, testModeOnly: true),
     ]
 
     public static func descriptor(named name: String) -> CommandDescriptor? {
