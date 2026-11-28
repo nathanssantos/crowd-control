@@ -6,6 +6,7 @@ import {
   commandClaimBodySchema,
   commandResultBodySchema,
   itemAnswerBodySchema,
+  ROOT_ASSISTANT_ID,
 } from '@crowd-control/protocol';
 import type { FastifyInstance } from 'fastify';
 import { NotFound } from '../errors.ts';
@@ -111,6 +112,7 @@ export function createScriptedService(options: {
         type: 'assistant.command_requested',
         payload: {
           commandId,
+          assistantId: ROOT_ASSISTANT_ID,
           command,
           deadline: new Date(now().getTime() + COMMAND_DEADLINE_MS).toISOString(),
         },

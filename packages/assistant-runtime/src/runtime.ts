@@ -4,6 +4,7 @@ import {
   type AssistantSettingsPatch,
   type AssistantStatus,
   NO_WINDOW,
+  ROOT_ASSISTANT_ID,
   speaksAloud,
   type TalkAction,
   type UnavailableReason,
@@ -66,6 +67,7 @@ interface Turn {
 }
 
 export interface AssistantRuntimeOptions {
+  assistantId?: string;
   voice: VoicePipeline | null;
   brain: Brain | null;
   settings: () => AssistantSettings;
@@ -104,6 +106,7 @@ function unavailableReasonOf(
 
 export function createAssistantRuntime(options: AssistantRuntimeOptions): AssistantRuntime {
   const { voice, brain, clock, settings } = options;
+  const assistantId = options.assistantId ?? ROOT_ASSISTANT_ID;
   let reason = unavailableReasonOf(voice, brain);
   let hostProblem: VoiceProblem | null = null;
   let microphoneSilent = false;
@@ -183,6 +186,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
   };
 
   const status = (): AssistantStatus => ({
+    assistantId,
     state:
       reason !== null
         ? 'unavailable'
@@ -287,6 +291,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
       id,
       caption: {
         id,
+        assistantId,
         role: 'assistant',
         text: '',
         at: clock.now().toISOString(),
@@ -390,7 +395,16 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     cancelTimer('noise');
     cancelTimer('listen');
     cancelTimer('transcription');
-    options.onCaption({ id, role: 'person', text, at, voiced: 0, cut: false, outcome: 'done' });
+    options.onCaption({
+      id,
+      assistantId,
+      role: 'person',
+      text,
+      at,
+      voiced: 0,
+      cut: false,
+      outcome: 'done',
+    });
     if (kind === 'wake' && phase === 'listening') {
       listenUntilQuiet();
       return;

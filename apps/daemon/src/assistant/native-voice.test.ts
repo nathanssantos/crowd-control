@@ -34,6 +34,7 @@ interface FakeVoice extends NativeVoice {
 function windowState(overrides: Partial<NativeWindowState> = {}): NativeWindowState {
   return {
     visible: true,
+    onScreen: true,
     mode: 'widget',
     frame: { x: 0, y: 0, width: 360, height: 220 },
     interactive: true,

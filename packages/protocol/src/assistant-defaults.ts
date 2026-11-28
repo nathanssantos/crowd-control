@@ -1,3 +1,5 @@
+export const ROOT_ASSISTANT_ID = 'root';
+
 export const DEFAULT_ASSISTANT_VALUES = {
   name: 'TARS',
   wakeByVoice: false,
@@ -13,4 +15,5 @@ export const DEFAULT_ASSISTANT_VALUES = {
   teamsSending: false,
   allowedConnectors: null,
   secretFiles: {},
+  color: null,
 };

@@ -295,7 +295,7 @@ export function AssistantPage() {
       state={status.state}
       levels={levels}
       reducedMotion={reducedMotion}
-      lineColor={THEME_LINE_COLOR}
+      lineColor={settings.color ?? THEME_LINE_COLOR}
     />
   );
   const talkButton = (

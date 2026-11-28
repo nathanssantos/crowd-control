@@ -7,7 +7,7 @@ import type {
 } from '@crowd-control/assistant-brain';
 import type { BrainEvent, BrainTurn } from '@crowd-control/assistant-runtime';
 import { emptyWorkspace } from '@crowd-control/core';
-import type { ProposalItem, UserUtterance } from '@crowd-control/protocol';
+import { type ProposalItem, ROOT_ASSISTANT_ID, type UserUtterance } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import { type BrainAdapterOptions, createBrainAdapter, RELEASED } from './brain-adapter.ts';
 
@@ -33,6 +33,7 @@ function turn(overrides: Partial<BrainTurn> = {}): BrainTurn {
 function item(id: string, state: ProposalItem['state']): ProposalItem {
   return {
     id,
+    assistantId: ROOT_ASSISTANT_ID,
     toolName: 'mcp__assistant__merge',
     gateClass: 'authorize',
     payload: {},

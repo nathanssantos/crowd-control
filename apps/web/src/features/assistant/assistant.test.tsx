@@ -6,6 +6,7 @@ import {
   DEFAULT_ASSISTANT_SETTINGS,
   type PersonaView,
   type ProposalItem,
+  ROOT_ASSISTANT_ID,
   STARTING_ASSISTANT_STATUS,
 } from '@crowd-control/protocol';
 import { act, fireEvent, screen, within } from '@testing-library/react';
@@ -26,6 +27,7 @@ const IDLE: AssistantStatus = { ...STARTING_ASSISTANT_STATUS, state: 'idle', rea
 function caption(overrides: Partial<AssistantCaption>): AssistantCaption {
   return {
     id: 'c',
+    assistantId: ROOT_ASSISTANT_ID,
     role: 'person',
     text: '',
     at: AT,
@@ -380,6 +382,7 @@ describe('the levels of the line', () => {
 function item(overrides: Partial<ProposalItem> = {}): ProposalItem {
   return {
     id: 'i1',
+    assistantId: ROOT_ASSISTANT_ID,
     toolName: 'mcp__assistant__setting_change',
     gateClass: 'authorize',
     payload: {},

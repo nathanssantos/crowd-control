@@ -6,6 +6,7 @@ import {
   assistantSettingsSchema,
   DEFAULT_ASSISTANT_SETTINGS,
   phraseWithName,
+  ROOT_ASSISTANT_ID,
   speaksAloud,
   wakePhrasesOf,
   withAssistantPatch,
@@ -115,6 +116,6 @@ describe('the events of the assistant', () => {
         type: 'assistant.caption',
         payload: { caption },
       }).payload,
-    ).toEqual({ caption });
+    ).toEqual({ caption: { ...caption, assistantId: ROOT_ASSISTANT_ID } });
   });
 });

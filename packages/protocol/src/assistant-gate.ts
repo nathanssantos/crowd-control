@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ROOT_ASSISTANT_ID } from './assistant-defaults.ts';
 
 export const ASSISTANT_TOOL_SERVER = 'assistant';
 
@@ -140,6 +141,7 @@ export type SettingChange = z.infer<typeof settingChangeSchema>;
 
 export const proposalItemSchema = z.object({
   id: name,
+  assistantId: name.default(ROOT_ASSISTANT_ID),
   toolName: name,
   gateClass: heldClassSchema,
   payload: z.record(z.string(), z.json()),

@@ -1,5 +1,7 @@
 import { z } from 'zod';
-import { DEFAULT_ASSISTANT_VALUES } from './assistant-defaults.ts';
+import { DEFAULT_ASSISTANT_VALUES, ROOT_ASSISTANT_ID } from './assistant-defaults.ts';
+
+export { ROOT_ASSISTANT_ID };
 import { proposalItemSchema, SECRET_FILE_MODES } from './assistant-gate.ts';
 import {
   ASSISTANT_ITEMS_ROUTE,
@@ -59,6 +61,7 @@ export const assistantSettingsObjectSchema = z.object({
   teamsSending: z.boolean(),
   allowedConnectors: z.array(z.string().trim().min(1).max(PHRASE_LENGTH)).nullable(),
   secretFiles: z.record(z.string().trim().min(1).max(PHRASE_LENGTH), z.enum(SECRET_FILE_MODES)),
+  color: z.string().trim().min(1).max(PHRASE_LENGTH).nullable(),
 });
 
 function fromStored(value: unknown): unknown {
@@ -145,6 +148,7 @@ export const TALK_MODES = ['none', 'hold', 'tap'] as const;
 export const WINDOW_MODES = ['widget', 'window'] as const;
 
 export const assistantStatusSchema = z.object({
+  assistantId: z.string().default(ROOT_ASSISTANT_ID),
   state: assistantStateSchema,
   reason: unavailableReasonSchema.nullable(),
   muted: z.boolean(),
@@ -177,6 +181,7 @@ export const NO_WINDOW: AssistantWindowStatus = {
 };
 
 export const STARTING_ASSISTANT_STATUS: AssistantStatus = {
+  assistantId: ROOT_ASSISTANT_ID,
   state: 'unavailable',
   reason: 'no_voice_pipeline',
   muted: false,
@@ -194,6 +199,7 @@ export const CAPTION_OUTCOMES = ['open', 'done', 'failed', 'canceled'] as const;
 
 export const assistantCaptionSchema = z.object({
   id: z.string(),
+  assistantId: z.string().default(ROOT_ASSISTANT_ID),
   role: z.enum(['person', 'assistant']),
   text: z.string(),
   at: z.string(),

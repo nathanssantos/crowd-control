@@ -6,6 +6,7 @@ import {
   type PersonaView,
   NO_WINDOW,
   type ProposalItem,
+  ROOT_ASSISTANT_ID,
   STARTING_ASSISTANT_STATUS,
 } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
@@ -19,7 +20,16 @@ function envelope(id: number, event: Pick<EventEnvelope, 'type' | 'payload'>): E
 }
 
 function caption(id: string, text: string): AssistantCaption {
-  return { id, role: 'person', text, at: AT, voiced: 0, cut: false, outcome: 'done' };
+  return {
+    id,
+    assistantId: ROOT_ASSISTANT_ID,
+    role: 'person',
+    text,
+    at: AT,
+    voiced: 0,
+    cut: false,
+    outcome: 'done',
+  };
 }
 
 const persona: PersonaView = {
@@ -133,6 +143,7 @@ describe('the view of the assistant', () => {
 describe('the items that wait for authorization', () => {
   const item: ProposalItem = {
     id: 'i1',
+    assistantId: ROOT_ASSISTANT_ID,
     toolName: 'mcp__assistant__merge',
     gateClass: 'authorize',
     payload: {},

@@ -25,6 +25,7 @@ const SETTING_RULES: Readonly<Record<AssistantSettingKey, SettingRule>> = Object
   speechVolume: { label: 'o volume da voz', free: true },
   listeningHours: { label: 'o horário de escuta' },
   teamsSending: { label: 'o envio no Teams' },
+  color: { label: 'a cor da linha' },
   allowedConnectors: { label: 'os conectores liberados' },
   secretFiles: {
     label: 'a leitura dos arquivos de segredo',

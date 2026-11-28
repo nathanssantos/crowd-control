@@ -28,7 +28,12 @@ describe('the command channel over the event stream', () => {
     const result = commands.run(TYPE);
     expect(events[0]).toEqual({
       type: 'assistant.command_requested',
-      payload: { commandId: 'command-1', command: TYPE, deadline: '2026-11-28T12:00:15.000Z' },
+      payload: {
+        commandId: 'command-1',
+        assistantId: 'root',
+        command: TYPE,
+        deadline: '2026-11-28T12:00:15.000Z',
+      },
     });
     expect(commands.claim('command-1', 'window-a')).toBe(true);
     expect(commands.claim('command-1', 'window-b')).toBe(false);

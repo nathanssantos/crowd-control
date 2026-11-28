@@ -9,6 +9,7 @@ import {
   type JudgeVerdict,
   type ProposalItem,
   type RelayAnswer,
+  ROOT_ASSISTANT_ID,
   type SettingChange,
   type UserUtterance,
   userUtteranceSchema,
@@ -217,6 +218,7 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
     const ceilingAt = new Date(proposedAt.getTime() + ITEM_CEILING_MS).toISOString();
     const item = deepFreeze<ProposalItem>({
       id: newId(),
+      assistantId: ROOT_ASSISTANT_ID,
       toolName: held.toolName,
       gateClass: held.gateClass,
       payload: structuredClone(held.payload) as ProposalItem['payload'],

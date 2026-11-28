@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ROOT_ASSISTANT_ID } from './assistant-defaults.ts';
 
 export const ASSISTANT_TOOLS_PATH = '/mcp/assistant';
 export const ASSISTANT_TOOLS_SECRET_FILE = 'assistant-tools.secret';
@@ -55,6 +56,7 @@ export const assistantServiceEventPayloadSchemas = {
   }),
   'assistant.command_requested': z.object({
     commandId: name,
+    assistantId: name.default(ROOT_ASSISTANT_ID),
     command: assistantCommandSchema,
     deadline: z.iso.datetime(),
   }),

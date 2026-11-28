@@ -22,6 +22,7 @@ import {
   type AssistantWindowStatus,
   assistantSettingsOf,
   NO_WINDOW,
+  ROOT_ASSISTANT_ID,
   type PersonaView,
   type RestoredPersona,
   type SimulateBody,
@@ -265,6 +266,7 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     const at = now();
     const item: ProposalItem = {
       id: newId(),
+      assistantId: ROOT_ASSISTANT_ID,
       toolName: 'simulated',
       gateClass: body.gateClass,
       payload: {},
