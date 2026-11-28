@@ -635,19 +635,17 @@ describe('the native window of the helper', () => {
     resizeTo(1024, 768);
   });
 
-  it('small, it is compact: the line, the state, talk and mute, on a transparent background', async () => {
-    resizeTo(360, 200);
-    const { user } = renderFace({ captions: [caption({ id: 'a', text: 'oi' })], items: [item()] });
+  it('small, it is compact: the same line, the state, talk and mute, and the caption waits for the large window', () => {
+    resizeTo(360, 140);
+    renderFace({ captions: [caption({ id: 'a', text: 'oi' })], items: [item()] });
     expect(document.documentElement.dataset.surface).toBe('widget-compact');
     expect(talkButton()).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Mudo' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Volume e voz' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Esperando a sua autorização' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Legenda' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Mostrar a legenda' }));
-    expect(screen.getByRole('region', { name: 'Legenda' })).toHaveTextContent('oi');
-    await user.click(screen.getByRole('button', { name: 'Esconder a legenda' }));
-    expect(screen.queryByRole('region', { name: 'Legenda' })).toBeNull();
+    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toBeInTheDocument();
   });
 
   it('maximized or in full screen, it shows the whole face on its themed background', () => {

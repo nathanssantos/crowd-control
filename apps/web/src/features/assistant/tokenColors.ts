@@ -7,8 +7,9 @@ export interface FaceColors {
   halo: number;
 }
 
+export const THEME_LINE_COLOR = 'var(--color-accent)';
+
 const FACE_TOKENS = {
-  line: '--color-accent',
   ghost: '--color-accent-ink',
   wait: '--color-attention',
 } as const;
@@ -27,19 +28,19 @@ function rgbOfCss(color: string, painter: CanvasRenderingContext2D | null): Rgb 
   return [red / CHANNEL, green / CHANNEL, blue / CHANNEL];
 }
 
-export function faceColorsFrom(host: HTMLElement): FaceColors {
+export function faceColorsFrom(host: HTMLElement, lineColor: string): FaceColors {
   const probe = document.createElement('span');
   probe.hidden = true;
   host.append(probe);
   const painter = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-  const read = (token: string) => {
-    probe.style.color = `var(${token})`;
+  const read = (color: string) => {
+    probe.style.color = color;
     return rgbOfCss(getComputedStyle(probe).color, painter);
   };
   const colors = {
-    line: read(FACE_TOKENS.line),
-    ghost: read(FACE_TOKENS.ghost),
-    wait: read(FACE_TOKENS.wait),
+    line: read(lineColor),
+    ghost: read(`var(${FACE_TOKENS.ghost})`),
+    wait: read(`var(${FACE_TOKENS.wait})`),
     halo: document.documentElement.dataset.theme === 'light' ? LIGHT_HALO : DARK_HALO,
   };
   probe.remove();

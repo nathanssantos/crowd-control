@@ -18,6 +18,7 @@ export interface FaceInputs {
   look: () => FaceLook;
   levels: () => LevelsFrame | null;
   reduced: () => boolean;
+  lineColor: string;
 }
 
 interface Painter {
@@ -159,9 +160,10 @@ export function startFace(canvas: HTMLCanvasElement, inputs: FaceInputs): () => 
   const painter = webglPainter(canvas) ?? linePainter(canvas);
   canvas.dataset.renderer = painter?.kind ?? 'none';
   if (painter === null) return () => undefined;
-  let colors = faceColorsFrom(canvas.parentElement ?? document.body);
+  const colorsNow = () => faceColorsFrom(canvas.parentElement ?? document.body, inputs.lineColor);
+  let colors = colorsNow();
   const themeWatch = new MutationObserver(() => {
-    colors = faceColorsFrom(canvas.parentElement ?? document.body);
+    colors = colorsNow();
   });
   themeWatch.observe(document.documentElement, {
     attributes: true,

@@ -21,8 +21,9 @@ const STATE_WORDS: Record<AssistantState, string> = {
   handed_over: 'No Claude Code',
   unavailable: 'Indisponível',
 };
-const WIDGET_COMPACT = { width: 360, height: 220 };
+const WIDGET_COMPACT = { width: 360, height: 140 };
 const WIDGET_FULL = { width: 1280, height: 800 };
+const TAB_FOR_THE_WIDGET = { width: 384, height: 600 };
 const BACKDROPS = { dark: '#0b0d12', light: '#f4f1ea' } as const;
 
 test.describe.configure({ mode: 'serial' });
@@ -298,8 +299,6 @@ test('the native window: compact and transparent when small, the whole face when
     .locator('body')
     .evaluate((body) => getComputedStyle(body).backgroundColor);
   expect(background).toBe('rgba(0, 0, 0, 0)');
-  await widget.getByRole('button', { name: 'Mostrar a legenda' }).click();
-  await expect(widget.getByRole('region', { name: 'Legenda' })).toBeVisible();
   await page.setViewportSize(WIDGET_FULL);
   await expect(widget.locator('html')).toHaveAttribute('data-surface', 'widget-full');
   await expect(widget.getByRole('button', { name: 'Volume e voz' })).toBeVisible();
@@ -456,5 +455,38 @@ test('the new parts are captured in both themes: the volume open, the voice off,
       await page.screenshot({ path: join(SHOTS, `${theme}-widget-full-on-${name}.png`) });
       await page.unrouteAll({ behavior: 'ignoreErrors' });
     }
+  }
+});
+
+test('the widget draws the same line as the tab, in every state, side by side', async ({
+  page,
+}) => {
+  test.setTimeout(1000 * 150);
+  mkdirSync(SHOTS, { recursive: true });
+  const sizeOf = (canvas: ReturnType<Page['locator']>) =>
+    canvas.evaluate((element) => ({
+      width: element.clientWidth,
+      height: element.clientHeight,
+      renderer: (element as HTMLCanvasElement).dataset.renderer,
+      look: (element as HTMLCanvasElement).dataset.look,
+    }));
+  for (const [state, pose] of Object.entries(POSES)) {
+    await page.setViewportSize(TAB_FOR_THE_WIDGET);
+    await calm(page);
+    await openFace(page, 'dark');
+    await pose(page);
+    const tab = page.locator('canvas');
+    const inTab = await sizeOf(tab);
+    await tab.screenshot({ path: join(SHOTS, `line-${state}-tab.png`) });
+    await page.setViewportSize(WIDGET_COMPACT);
+    await calm(page);
+    await openWidget(page, 'dark', BACKDROPS.light);
+    await pose(page);
+    const widget = page.frameLocator('iframe[title="widget"]').locator('canvas');
+    const inWidget = await sizeOf(widget);
+    await widget.screenshot({ path: join(SHOTS, `line-${state}-widget.png`) });
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    expect(inWidget).toEqual(inTab);
+    expect(inTab.renderer).toBe('webgl');
   }
 });

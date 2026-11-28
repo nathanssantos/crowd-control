@@ -567,8 +567,6 @@ export const messages = {
     handedOver: 'Aberto no Claude Code. A conversa continua no terminal.',
     handedOverBack: 'Feche o terminal para a conversa voltar para cá.',
     showTerminal: 'Mostrar o terminal',
-    showCaption: 'Mostrar a legenda',
-    hideCaption: 'Esconder a legenda',
     itemsTitle: 'Esperando a sua autorização',
     itemAuthorize: 'Pede autorização',
     itemScreenOnly: 'Só na tela',
