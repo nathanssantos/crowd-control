@@ -7,12 +7,14 @@ export {
   type ConnectorToolAnnotations,
   mcpToolId,
   NO_FACTS,
+  type PathFacts,
 } from './declarations.ts';
 export {
   type AnswerOutcome,
   type AssistantGate,
   type AssistantGateDependencies,
   createAssistantGate,
+  folded,
   type Judge,
   type JudgeItem,
   type RelayCheck,

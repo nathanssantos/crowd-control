@@ -2,7 +2,11 @@ import {
   allowedConnectors,
   type AssistantMcpServer,
   createAssistantBrain,
+  type CardWriter,
   createAssistantToolServer,
+  createModelCardWriter,
+  createModelOwnerCardWriter,
+  type OwnerCardWriter,
   createModelJudge,
   createModelRelayCheck,
   listAccountMcpServers,
@@ -11,21 +15,26 @@ import {
 } from '@crowd-control/assistant-brain';
 import {
   type AssistantGate,
+  type CallFacts,
   createAssistantGate,
+  NO_FACTS,
+  type ToolCall,
   type Judge,
   type RelayCheck,
 } from '@crowd-control/assistant-gate';
-import { accountInUse } from '@crowd-control/core';
+import { accountForProject, accountInUse } from '@crowd-control/core';
 import {
   ASSISTANT_STREAM,
   ASSISTANT_TOOLS_PATH,
   ASSISTANT_TOOLS_SECRET_FILE,
+  assistantToolId,
   type AssistantSettingKey,
   assistantSettingsOf,
   type EventEnvelope,
   LOOPBACK_HOST,
   type LoopSummary,
   type OpenedTerminal,
+  type SecretFileMode,
   type TerminalPurpose,
 } from '@crowd-control/protocol';
 import type { AssistantHost } from '../assistant/assistant-host.ts';
@@ -34,11 +43,26 @@ import type { DaemonConfig } from '../config.ts';
 import type { EventStore } from '../event-store.ts';
 import type { LoopReader } from '../loops.ts';
 import { holdsSecret, loadOrCreateSecret } from '../security.ts';
+import { Refused } from '../errors.ts';
 import type { WorkspaceManager } from '../workspace-manager.ts';
 import { type AuthorizationFlow, createAuthorizationFlow } from './authorization.ts';
 import { type BrainAdapter, createBrainAdapter, type CreateBrain } from './brain-adapter.ts';
 import { createEventCommandChannel, type EventCommandChannel } from './command-channel.ts';
 import { createHandOver, type HandOverService } from './hand-over.ts';
+import { createMemory } from './memory.ts';
+import { realpathSync, existsSync } from 'node:fs';
+import {
+  claudeMemoryIndex,
+  claudeMemoryNote,
+  ownerRules,
+  projectWritingRules,
+  writingRulesIn,
+} from './claude-rules.ts';
+import { createProjectCards, type ProjectFolder, projectSources } from './project-cards.ts';
+import { createRulesDelivery } from './rules-delivery.ts';
+import { createSessionLauncher } from './session-launcher.ts';
+import { createProjectFiles } from './project-files.ts';
+import { createSecretMask, type SecretMask } from './secret-mask.ts';
 import type { AssistantBrainRoutes } from './routes.ts';
 import { createToolRunner } from './tool-runner.ts';
 import { createToolExecutors } from './tools.ts';
@@ -48,7 +72,7 @@ const CLAUDE_AI_SCOPE = 'claudeai';
 type McpServerStatus = Awaited<ReturnType<typeof listAccountMcpServers>>[number];
 
 export interface AssistantBrainServicesOptions {
-  config: Pick<DaemonConfig, 'dataDirectory' | 'port' | 'browseRoot'>;
+  config: Pick<DaemonConfig, 'dataDirectory' | 'port' | 'browseRoot' | 'claudeConfigDirectory'>;
   manager: WorkspaceManager;
   store: Pick<EventStore, 'append' | 'subscribe' | 'readStream'>;
   loops: Pick<LoopReader, 'list' | 'read' | 'pause' | 'resume' | 'setMode'>;
@@ -62,6 +86,8 @@ export interface AssistantBrainServicesOptions {
   listMcpServers?: (configDirectory: string | null, home: string) => Promise<McpServerStatus[]>;
   toolServer?: (run: RunAssistantTool) => AssistantMcpServer;
   git?: RunGit;
+  writeCard?: CardWriter;
+  writeOwnerCard?: OwnerCardWriter;
 }
 
 export interface AssistantBrainServices {
@@ -71,8 +97,30 @@ export interface AssistantBrainServices {
   handOver: HandOverService;
   commands: EventCommandChannel;
   routes: AssistantBrainRoutes;
+  mask: SecretMask;
   start: () => Promise<void>;
   stop: () => void;
+}
+
+const SESSION_TOOLS: ReadonlySet<string> = new Set(
+  ['agent_request', 'agent_answer'].map(assistantToolId),
+);
+const PROJECT_TOOLS: ReadonlySet<string> = new Set(
+  ['loop_pause', 'loop_resume', 'loop_set_mode', 'publish', 'merge', 'deploy'].map(assistantToolId),
+);
+const OPEN_SESSION_TOOL = assistantToolId('open_session');
+
+function realPath(path: string): string {
+  return existsSync(path) ? realpathSync(path) : path;
+}
+
+const FILE_TOOLS: ReadonlySet<string> = new Set(
+  ['read_file', 'list_folder', 'search_files'].map(assistantToolId),
+);
+
+function lastSecretFilesIn(events: readonly EventEnvelope[]): Record<string, SecretFileMode> {
+  const changed = events.findLast((event) => event.type === 'assistant.secret_files_changed');
+  return changed?.type === 'assistant.secret_files_changed' ? changed.payload.secretFiles : {};
 }
 
 function lastSessionIn(events: readonly EventEnvelope[]): string | null {
@@ -88,13 +136,17 @@ export function createAssistantBrainServices(
   const home = () =>
     assistantHomeOf({
       chosenHome: null,
-      projectsFolder: manager.snapshot().settings.projectsFolder ?? config.browseRoot,
+      projectsFolder: projectsFolder(),
     });
   const configDirectory = () => accountInUse(manager.snapshot(), now())?.configDirectory ?? null;
+  const mask = createSecretMask();
   const record = (event: Parameters<EventStore['append']>[0]) => {
-    store.append(event);
+    store.append(mask.maskDeep(event));
   };
-  let sessionId = lastSessionIn(store.readStream(ASSISTANT_STREAM, 0));
+  const recorded = store.readStream(ASSISTANT_STREAM, 0);
+  let sessionId = lastSessionIn(recorded);
+  let secretFiles = lastSecretFilesIn(recorded);
+  const projectsFolder = () => manager.snapshot().settings.projectsFolder ?? config.browseRoot;
 
   const modelCheck = () => ({
     configDirectory: configDirectory(),
@@ -117,6 +169,7 @@ export function createAssistantBrainServices(
     voice: () => settings().voice,
     persona: () => settings().personaPath,
     teamsSending: () => false,
+    secretFiles: () => secretFiles,
   };
   const gate = createAssistantGate({
     judge,
@@ -146,6 +199,112 @@ export function createAssistantBrainServices(
     loops: await loopsByProject(),
   });
 
+  const files = createProjectFiles({
+    projectsFolder,
+    dataDirectory: config.dataDirectory,
+    secretMode: (project) => secretFiles[project] ?? 'names',
+    mask,
+  });
+  const memory = createMemory({
+    home,
+    mask: mask.mask,
+    ...(options.git ? { git: options.git } : {}),
+  });
+  const writeCard: CardWriter =
+    options.writeCard ?? ((sources) => createModelCardWriter(modelCheck())(sources));
+  const claudeConfig = () => configDirectory() ?? config.claudeConfigDirectory;
+  const writeOwnerCard: OwnerCardWriter =
+    options.writeOwnerCard ?? ((sources) => createModelOwnerCardWriter(modelCheck())(sources));
+  const cards = createProjectCards({
+    projectsFolder,
+    home,
+    writeCard,
+    writeOwnerCard,
+    claudeConfigDirectory: claudeConfig,
+    ...(options.git ? { git: options.git } : {}),
+  });
+  const folderOfProjectId = (projectId: string | null): ProjectFolder | null => {
+    const registered = projectId === null ? undefined : manager.snapshot().projects[projectId];
+    if (!registered) return null;
+    const path = realPath(registered.path);
+    return cards.projects().find((project) => realPath(project.path) === path) ?? null;
+  };
+  const projectIdOf = (path: string): string | null =>
+    Object.values(manager.snapshot().projects).find(
+      (project) => realPath(project.path) === realPath(path),
+    )?.id ?? null;
+  const projectOfCall = (call: ToolCall): string | null => {
+    const input = (call.input ?? {}) as Record<string, unknown>;
+    if (SESSION_TOOLS.has(call.toolName) && typeof input.sessionId === 'string') {
+      const session = manager.snapshot().terminals[input.sessionId];
+      return folderOfProjectId(session?.projectId ?? null)?.name ?? null;
+    }
+    if (PROJECT_TOOLS.has(call.toolName) && typeof input.projectId === 'string') {
+      return folderOfProjectId(input.projectId)?.name ?? null;
+    }
+    if (call.toolName === OPEN_SESSION_TOOL && typeof input.project === 'string') {
+      const name = input.project;
+      return cards.projects().some((project) => project.name === name) ? name : null;
+    }
+    return null;
+  };
+  const vocabulary = () =>
+    cards.projects().map((project) => {
+      const projectId = projectIdOf(project.path);
+      const titles = Object.values(manager.snapshot().terminals)
+        .filter((session) => projectId !== null && session.projectId === projectId)
+        .flatMap((session) => session.title ?? []);
+      const registered =
+        projectId === null ? [] : [manager.snapshot().projects[projectId]?.name ?? ''];
+      return {
+        name: project.name,
+        terms: [...registered, ...titles, ...projectSources(project, claudeConfig()).skills],
+      };
+    });
+  const writingRules = (projects: readonly string[]) => {
+    const owner = ownerRules(claudeConfig());
+    const ownerWriting = owner === null ? null : writingRulesIn(owner, 'CLAUDE.md da pessoa');
+    const projectWriting = projects.flatMap((name) => {
+      const folder = cards.projects().find((project) => project.name === name);
+      return folder ? projectWritingRules(folder.path) : [];
+    });
+    return [...(ownerWriting === null ? [] : [ownerWriting]), ...projectWriting].join('\n\n');
+  };
+  const delivery = createRulesDelivery({
+    vocabulary,
+    card: (project) => cards.read(project),
+    writingRules,
+    projectOfCall,
+  });
+  const readRuleSource = (input: {
+    source: 'owner_rules' | 'project_memory';
+    project?: string;
+    file?: string;
+  }) => {
+    if (input.source === 'owner_rules')
+      return ownerRules(claudeConfig()) ?? 'Não há regras gerais.';
+    const folder = cards.projects().find((project) => project.name === input.project);
+    if (!folder) throw new Refused(`Não há projeto ${input.project ?? ''} na pasta dos projetos.`);
+    return input.file === undefined
+      ? (claudeMemoryIndex(claudeConfig(), folder.path) ?? 'O projeto não tem memória do Claude.')
+      : claudeMemoryNote(claudeConfig(), folder.path, input.file);
+  };
+  const factsOf = (call: ToolCall): Promise<CallFacts> => {
+    const input = call.input as { path?: unknown } | null;
+    if (!FILE_TOOLS.has(call.toolName) || typeof input?.path !== 'string') {
+      return Promise.resolve(NO_FACTS);
+    }
+    const { insideProjects, secret, secretReadable } = files.resolve(input.path);
+    return Promise.resolve({
+      pageUrl: null,
+      field: null,
+      path: { insideProjects, secret, secretReadable },
+    });
+  };
+  let flowForTools: AuthorizationFlow | null = null;
+  let launchSession: ReturnType<typeof createSessionLauncher> = () =>
+    Promise.resolve({ text: 'O serviço ainda está subindo.', isError: true });
+
   const executors = createToolExecutors({
     workspace: () => manager.snapshot(),
     situation,
@@ -164,8 +323,19 @@ export function createAssistantBrainServices(
     askYou: (what) => {
       record({ type: 'assistant.asked_you', payload: { what } });
     },
+    memory,
+    cards,
+    files,
+    saidAt: (utteranceId) =>
+      flowForTools?.utteranceById(utteranceId)?.capturedAt ?? now().toISOString(),
+    setSecretFiles: (next) => {
+      secretFiles = next;
+      record({ type: 'assistant.secret_files_changed', payload: { secretFiles: next } });
+    },
+    openSession: (input) => launchSession(input),
+    readRuleSource,
   });
-  const runner = createToolRunner({ gate, executors });
+  const runner = createToolRunner({ gate, executors, factsOf, beforeGate: delivery.beforeGate });
   const toolServer = (options.toolServer ?? createAssistantToolServer)(runner.screenedByTheSession);
 
   const listMcpServers =
@@ -197,6 +367,21 @@ export function createAssistantBrainServices(
     utteranceFor: (text) => flow?.utteranceFor(text) ?? null,
     noticeFor: (utterance) => flow?.noticeFor(utterance) ?? Promise.resolve(null),
     waitsForYou: () => flow?.waitsForYou() ?? false,
+    factsOf,
+    beforeGate: delivery.beforeGate,
+    attach: (words) => delivery.cardsFor(words),
+    compacted: () => {
+      delivery.forget();
+    },
+    context: async () => {
+      const owner = await cards.ownerCard().catch(() => null);
+      return [
+        ...(owner === null ? [] : [`Regras gerais da pessoa (valem sempre):\n${owner}`]),
+        `Memória (o que a pessoa pediu para lembrar):\n${memory.index()}`,
+        `Cartões dos projetos:\n${cards.index()}`,
+      ].join('\n\n');
+    },
+    mask: mask.mask,
   });
   const authorization = createAuthorizationFlow({
     gate,
@@ -207,6 +392,17 @@ export function createAssistantBrainServices(
     },
   });
   flow = authorization;
+  flowForTools = authorization;
+  launchSession = createSessionLauncher({
+    projectsFolder,
+    home,
+    projects: () => cards.projects(),
+    projectIdOf,
+    accountFor: (projectId) => accountForProject(manager.snapshot(), projectId, now())?.id ?? null,
+    personSaid: () => authorization.lastHeard(),
+    commands,
+    git: options.git ?? runGit,
+  });
 
   const toolsSecret = loadOrCreateSecret(config.dataDirectory, ASSISTANT_TOOLS_SECRET_FILE);
   const handOver = createHandOver({
@@ -235,6 +431,7 @@ export function createAssistantBrainServices(
     gate,
     handOver,
     commands,
+    mask,
     routes: {
       gate,
       flow: authorization,

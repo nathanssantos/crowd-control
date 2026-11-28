@@ -9,6 +9,7 @@ import { NO_FACTS } from '@crowd-control/assistant-gate';
 
 export type GatePort = Pick<AssistantGate, 'startTurn' | 'screen' | 'setConnectorTools'>;
 export type FactsOf = (call: ToolCall) => Promise<CallFacts>;
+export type BeforeGate = (call: ToolCall) => Promise<string | null>;
 
 const NO_PROMPT_ANSWERED =
   'No permission prompt is answered here. The assistant gate decides every call before this point.';
@@ -52,10 +53,16 @@ export function messageForTheModel(toolName: string, outcome: ScreenOutcome): st
   }
 }
 
-export function screenEveryToolCall(gate: GatePort, factsOf: FactsOf | null): HookCallback {
+export function screenEveryToolCall(
+  gate: GatePort,
+  factsOf: FactsOf | null,
+  beforeGate: BeforeGate | null = null,
+): HookCallback {
   return async (input) => {
     if (input.hook_event_name !== 'PreToolUse') return {};
     const call: ToolCall = { toolName: input.tool_name, input: input.tool_input };
+    const held = beforeGate ? await beforeGate(call) : null;
+    if (held !== null) return deny(held);
     const facts = factsOf ? await factsOf(call) : NO_FACTS;
     const outcome = await gate.screen(call, facts);
     return outcome.verdict === 'run' ? allow() : deny(messageForTheModel(call.toolName, outcome));

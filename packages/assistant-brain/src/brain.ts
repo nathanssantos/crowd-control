@@ -10,6 +10,7 @@ import {
 } from '@anthropic-ai/claude-agent-sdk';
 import { probeEnvironment } from '@crowd-control/account-probe';
 import {
+  type BeforeGate,
   type FactsOf,
   type GatePort,
   refuseEveryPrompt,
@@ -42,6 +43,7 @@ export interface SessionSettings {
   chrome: boolean;
   gate: GatePort;
   factsOf: FactsOf | null;
+  beforeGate?: BeforeGate | null;
   parentEnvironment: NodeJS.ProcessEnv;
   resume: string | null;
   persistSession: boolean;
@@ -68,7 +70,9 @@ export function assistantSessionOptions(settings: SessionSettings): Options {
         {
           timeout: GATE_HOOK_TIMEOUT_SECONDS,
           onFailure: 'block',
-          hooks: [screenEveryToolCall(settings.gate, settings.factsOf)],
+          hooks: [
+            screenEveryToolCall(settings.gate, settings.factsOf, settings.beforeGate ?? null),
+          ],
         },
       ],
       PreSkillShellCommand: [{ onFailure: 'block', hooks: [refuseSkillShell] }],
@@ -107,6 +111,7 @@ export interface BrainHandlers {
   onTurnEnd(result: BrainTurnResult): void;
   onFailed(message: string): void;
   onClosed(): void;
+  onCompacted?(): void;
 }
 
 export interface AssistantBrainOptions {
@@ -119,6 +124,7 @@ export interface AssistantBrainOptions {
   chrome?: boolean;
   gate: GatePort;
   factsOf?: FactsOf;
+  beforeGate?: BeforeGate;
   parentEnvironment?: NodeJS.ProcessEnv;
   resume?: string | null;
   persistSession?: boolean;
@@ -202,6 +208,7 @@ export function createAssistantBrain(options: AssistantBrainOptions): AssistantB
           chrome: account.chrome,
           gate,
           factsOf: options.factsOf ?? null,
+          beforeGate: options.beforeGate ?? null,
           parentEnvironment: options.parentEnvironment ?? process.env,
           resume: sessionId,
           persistSession: options.persistSession ?? true,
@@ -249,6 +256,10 @@ export function createAssistantBrain(options: AssistantBrainOptions): AssistantB
   }
 
   function handle(message: SDKMessage): void {
+    if (message.type === 'system' && message.subtype === 'compact_boundary') {
+      handlers.onCompacted?.();
+      return;
+    }
     if (message.type === 'system' && message.subtype === 'init') {
       sessionId = message.session_id;
       handlers.onInit({

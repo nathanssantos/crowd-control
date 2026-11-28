@@ -676,3 +676,83 @@ describe('controlling the session', () => {
     expect(seen.closes).toBe(1);
   });
 });
+
+describe('what the service checks before the gate, and a compaction', () => {
+  it('a call the service holds before the gate is denied with its message, and the gate never sees it', async () => {
+    const transport = createFakeTransport();
+    const screened: ToolCall[] = [];
+    createAssistantBrain({
+      startQuery: transport.startQuery,
+      dataDirectory: '/data',
+      configDirectory: null,
+      model: 'opus',
+      persona: PERSONA,
+      gate: {
+        startTurn: () => undefined,
+        screen: (call) => {
+          screened.push(call);
+          return Promise.resolve({ verdict: 'run', gateClass: 'free', itemId: null });
+        },
+        setConnectorTools: () => undefined,
+      },
+      beforeGate: (call) =>
+        Promise.resolve(
+          call.toolName === 'mcp__assistant__agent_request' ? 'Leia o cartão antes.' : null,
+        ),
+      handlers: {
+        onText: () => undefined,
+        onInit: () => undefined,
+        onTurnEnd: () => undefined,
+        onFailed: () => undefined,
+        onClosed: () => undefined,
+      },
+    });
+    const hook = preToolUseHook(transport.last().options);
+    expect(await callHook(hook, 'mcp__assistant__agent_request', {})).toMatchObject({
+      hookSpecificOutput: {
+        permissionDecision: 'deny',
+        permissionDecisionReason: 'Leia o cartão antes.',
+      },
+    });
+    expect(screened).toEqual([]);
+    expect(await callHook(hook, 'mcp__assistant__read_situation', {})).toMatchObject({
+      hookSpecificOutput: { permissionDecision: 'allow' },
+    });
+  });
+
+  it('a compaction of the long session is reported', async () => {
+    const transport = createFakeTransport();
+    let compactions = 0;
+    createAssistantBrain({
+      startQuery: transport.startQuery,
+      dataDirectory: '/data',
+      configDirectory: null,
+      model: 'opus',
+      persona: PERSONA,
+      gate: {
+        startTurn: () => undefined,
+        screen: () => Promise.reject(new Error('unused')),
+        setConnectorTools: () => undefined,
+      },
+      handlers: {
+        onText: () => undefined,
+        onInit: () => undefined,
+        onTurnEnd: () => undefined,
+        onFailed: () => undefined,
+        onClosed: () => undefined,
+        onCompacted: () => {
+          compactions += 1;
+        },
+      },
+    });
+    transport.last().output.push(
+      sdk({
+        type: 'system',
+        subtype: 'compact_boundary',
+        compact_metadata: { trigger: 'auto', pre_tokens: 1 },
+      }),
+    );
+    await flush();
+    expect(compactions).toBe(1);
+  });
+});

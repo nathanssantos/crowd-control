@@ -147,7 +147,8 @@ abre com `&ticket=<bilhete>`, de `POST /api/events/ticket`. O bilhete vale uma v
 | `assistant.conversation_started` | O id da conversa do assistente, gravada no Claude Code |
 | `assistant.handed_over`, `assistant.taken_back` | A conversa foi aberta num terminal, e voltou ao serviço: `session_ended`, `terminal_closed` ou `asked` |
 | `assistant.asked_you` | O assistente pede à pessoa uma coisa que só ela faz |
-| `assistant.command_requested`, `assistant.command_claimed`, `assistant.command_finished` | O canal de comandos: o comando (`type_into_session` ou `focus_terminal`) com o prazo, a janela que pegou, e o fim (`done`, `failed` ou `expired`) |
+| `assistant.secret_files_changed` | Quais projetos deixam o assistente ler os arquivos de segredo: `{ secretFiles: { <projeto>: 'names' \| 'read' } }` (ADR-0038) |
+| `assistant.command_requested`, `assistant.command_claimed`, `assistant.command_finished` | O canal de comandos: o comando (`type_into_session`, `focus_terminal` ou `open_session` com `projectId`, `directory`, `request` e `accountId`) com o prazo, a janela que pegou, e o fim (`done`, `failed` ou `expired`) |
 
 Um banco gravado por uma versão anterior abre do mesmo jeito. O evento de um tipo que esta versão não conhece é pulado
 ao ler, e o campo que deixou de existir é ignorado.
