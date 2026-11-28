@@ -25,7 +25,7 @@ import { createSentenceCutter, cutSentences } from './sentences.ts';
 
 const GATE_HOOK_TIMEOUT_SECONDS = 60 * 2; // 120 s
 const MAX_STDERR_CHARS = 4_000;
-export const TOOL_SEARCH = 'ToolSearch';
+const TOOL_SEARCH = 'ToolSearch';
 const TOOL_SEARCH_VARIABLE = 'ENABLE_TOOL_SEARCH';
 
 export type AssistantMcpServer = McpServerConfig | McpClaudeAIProxyServerConfig;

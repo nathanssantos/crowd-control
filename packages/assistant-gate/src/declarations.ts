@@ -425,7 +425,7 @@ function declareExternal(
   return [`mcp__${server}__${toolName}`, Object.freeze(declaration)];
 }
 
-export const TOOL_SEARCH = 'ToolSearch';
+const TOOL_SEARCH = 'ToolSearch';
 
 const TOOL_SEARCH_DECLARATION: ToolDeclaration = Object.freeze({
   parse: (raw: unknown) => {
