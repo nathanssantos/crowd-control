@@ -24,6 +24,7 @@ import type {
   VoicePipeline,
 } from './ports.ts';
 
+const MS_PER_SECOND = 1000;
 export const TAP_MS = 350;
 export const LISTEN_TIMEOUT_MS = 1000 * 8; // 8 s
 export const TRANSCRIPTION_GRACE_MS = 1000 * 5; // 5 s
@@ -52,6 +53,7 @@ interface Dictation extends DictationTarget {
 
 type Phase = 'idle' | 'listening' | 'thinking' | 'speaking' | 'waiting';
 type Talk = AssistantStatus['talk'];
+type Conversation = AssistantStatus['conversation'];
 
 interface Piece {
   speechId: string;
@@ -114,6 +116,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
   let muted = false;
   let takenBy: string | null = null;
   let talk: Talk = 'none';
+  let conversation: Conversation = 'asleep';
   let pressedAt = 0;
   let ducked = false;
   let microphoneOpen = false;
@@ -169,7 +172,11 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     const wanted =
       reason === null &&
       !muted &&
-      (talk !== 'none' || dictation !== null || inConversation || wakeAllowed());
+      (talk !== 'none' ||
+        dictation !== null ||
+        inConversation ||
+        conversation === 'open' ||
+        wakeAllowed());
     const glossary = dictation?.glossary ?? [];
     const signature = JSON.stringify(wanted ? glossary : null);
     microphoneOpen = wanted;
@@ -187,6 +194,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
 
   const status = (): AssistantStatus => ({
     assistantId,
+    conversation,
     state:
       reason !== null
         ? 'unavailable'
@@ -250,11 +258,36 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     if (next === reason) return false;
     if (next !== null) {
       leaveConversation();
+      fallAsleep({ tone: false });
       dictation = null;
       awaitingDictation = null;
     }
     reason = next;
     return true;
+  }
+
+  const windowSeconds = () => settings().conversationIdleSeconds;
+
+  const armWindow = () => {
+    if (conversation !== 'open') return;
+    arm('conversation', windowSeconds() * MS_PER_SECOND, () => {
+      fallAsleep({ tone: true });
+    });
+    send({ kind: 'follow_up', seconds: windowSeconds() });
+  };
+
+  const openConversation = () => {
+    conversation = 'open';
+    armWindow();
+  };
+
+  function fallAsleep(options: { tone: boolean }) {
+    if (conversation !== 'open') return;
+    conversation = 'asleep';
+    cancelTimer('conversation');
+    send({ kind: 'follow_up', seconds: null });
+    if (phase === 'listening' && talk === 'none') phase = 'idle';
+    if (options.tone && speaksAloud(settings())) send({ kind: 'tone', tone: 'asleep' });
   }
 
   const leaveConversation = () => {
@@ -284,6 +317,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     turn = null;
     unduck();
     if (foreground) phase = waits ? 'waiting' : 'idle';
+    if (speaksAloud(settings())) armWindow();
   };
 
   const openTurn = (id: string) => {
@@ -379,14 +413,17 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     return true;
   };
 
-  const onUtterance = (text: string, id: string, at: string) => {
+  const onUtterance = (text: string, id: string, at: string, overlapsOwnVoice: boolean) => {
     if (deliverDictation(text, id)) return;
-    const addressed = phase !== 'idle' || talk !== 'none';
+    const listeningOpen = conversation === 'open' && phase !== 'speaking' && talk === 'none';
+    if (listeningOpen && overlapsOwnVoice) return;
+    const addressed = phase !== 'idle' || talk !== 'none' || conversation === 'open';
     if (!addressed || reason !== null || muted) return;
     const current = settings();
     const kind = interruptionOf(text, {
       wakePhrases: wakePhrasesOf(current),
       stopPhrases: current.stopPhrases,
+      closingPhrases: current.closingPhrases,
     });
     if (kind === 'noise') {
       unduck();
@@ -413,28 +450,36 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     switch (kind) {
       case 'request':
         interruptTurn();
+        cancelTimer('conversation');
         startTurn(text);
+        if (!speaksAloud(current)) armWindow();
+        return;
+      case 'close':
+        interruptTurn();
+        leaveConversation();
+        fallAsleep({ tone: true });
         return;
       case 'cancel':
         interruptTurn();
         leaveConversation();
-        return;
+        break;
       case 'quiet':
         options.changeSettings({ voiceOn: false });
         leaveConversation();
-        return;
+        break;
       case 'voice_back':
         options.changeSettings({ voiceOn: true });
         if (phase === 'listening' || phase === 'waiting') phase = 'idle';
-        return;
+        break;
       case 'louder':
       case 'softer':
         changeVolume(kind === 'louder' ? VOLUME_STEP : -VOLUME_STEP);
         if (phase === 'listening' || phase === 'waiting') phase = 'idle';
-        return;
+        break;
       default:
         leaveConversation();
     }
+    armWindow();
   };
 
   const onVoice = (event: VoiceEvent) => {
@@ -445,9 +490,11 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
         if (turn !== null) silenceTurn();
         phase = 'listening';
         listenUntilQuiet();
+        openConversation();
         break;
       case 'speech_started':
         cancelTimer('noise');
+        if (!event.overlapsAssistant && phase !== 'speaking') cancelTimer('conversation');
         if (talk === 'tap') cancelTimer('listen');
         if ((phase === 'speaking' || event.overlapsAssistant) && !ducked && turn !== null) {
           ducked = true;
@@ -457,10 +504,16 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
       case 'speech_ended':
         if (ducked) arm('noise', NOISE_GRACE_MS, unduck);
         if (talk === 'tap') listenUntilQuiet();
+        if (turn === null && !timers.has('conversation')) armWindow();
         break;
       case 'utterance':
         if (options.takeUtterance?.(event.utterance) === true) break;
-        onUtterance(event.utterance.text, event.utterance.id, event.utterance.capturedAt);
+        onUtterance(
+          event.utterance.text,
+          event.utterance.id,
+          event.utterance.capturedAt,
+          event.utterance.overlapsAssistantSpeech,
+        );
         break;
       case 'levels':
         options.onLevels({ input: event.input, output: event.output });
@@ -470,6 +523,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
         break;
       case 'microphone_taken':
         takenBy = event.by;
+        fallAsleep({ tone: false });
         if (talk === 'none' && phase === 'listening') {
           phase = 'idle';
           cancelTimer('listen');
@@ -578,6 +632,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
       beginListening('hold');
       pressedAt = now;
       cancelTimer('listen');
+      openConversation();
     } else if (action === 'release') {
       if (talk !== 'hold') return 'accepted';
       if (now - pressedAt < TAP_MS) {
@@ -589,6 +644,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     } else if (talk === 'none') {
       beginListening('tap');
       listenUntilQuiet();
+      openConversation();
     } else {
       endListening();
     }
@@ -632,6 +688,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
       if (next === muted || reason !== null) return;
       if (next) {
         leaveConversation();
+        fallAsleep({ tone: false });
         dictation = null;
         awaitingDictation = null;
       }

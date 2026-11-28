@@ -23,7 +23,9 @@ export type VoiceCommand =
   | { kind: 'stop_speaking' }
   | { kind: 'duck'; ducked: boolean }
   | { kind: 'volume'; volume: number }
-  | { kind: 'talk'; action: TalkAction };
+  | { kind: 'talk'; action: TalkAction }
+  | { kind: 'follow_up'; seconds: number | null }
+  | { kind: 'tone'; tone: 'asleep' };
 
 export interface VoicePipeline {
   listen: (listener: (event: VoiceEvent) => void) => () => void;

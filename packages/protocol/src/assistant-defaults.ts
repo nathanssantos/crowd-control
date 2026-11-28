@@ -3,8 +3,10 @@ export const ROOT_ASSISTANT_ID = 'root';
 export const DEFAULT_ASSISTANT_VALUES = {
   name: 'TARS',
   wakeByVoice: false,
-  wakePhrases: ['ei {nome}', 'ô {nome}'],
+  wakePhrases: ['ei {nome}', 'oi {nome}', 'ô {nome}'],
   stopPhrases: ['para', 'chega', 'quieto', 'silêncio'],
+  closingPhrases: ['valeu', 'tchau', 'pode dormir', 'era isso'],
+  conversationIdleSeconds: 30,
   home: null,
   personaPath: null,
   model: 'sonnet',

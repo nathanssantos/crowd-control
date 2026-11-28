@@ -504,6 +504,10 @@ export const messages = {
       `"${phrase}" é curta demais. Uma frase de três ou quatro sílabas dispara menos à toa.`,
     stopPhrases: 'Palavras que fazem ele calar',
     stopPhrasesHint: 'Separadas por vírgula. A chamada também faz ele calar.',
+    closingPhrases: 'Palavras que encerram a conversa',
+    closingPhrasesHint: 'Separadas por vírgula. Ele volta a dormir na hora e não responde a elas.',
+    conversationIdle: 'Silêncio que encerra a conversa',
+    seconds: (seconds: number) => `${String(seconds)} s`,
     wakeByVoice: 'Chamada por voz',
     wakeByVoiceDescription: 'Desligada, ele só ouve quando você aperta o botão ou o atalho.',
     voiceOn: 'Voz',
@@ -581,6 +585,7 @@ export const messages = {
     you: 'Você',
     nothingYet: 'Nada ainda. Aperte Falar e diga alguma coisa.',
     cutHere: 'Parou de falar aqui. O resto ficou só na tela.',
+    conversationOpen: 'Em conversa, pode falar',
     failed: 'Não consegui responder.',
     canceled: 'Cancelado.',
     unavailable: {

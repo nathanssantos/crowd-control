@@ -130,7 +130,7 @@ describe('the routes of the assistant', () => {
     await settle();
     const state = await snapshot();
     expect(state.view.status.microphoneOpen).toBe(true);
-    expect(state.wakePhrases).toEqual(['ei Case', 'ô Case']);
+    expect(state.wakePhrases).toEqual(['ei Case', 'oi Case', 'ô Case']);
   });
 
   it('"fica quieto" turns the silent mode on in the settings of the service', async () => {

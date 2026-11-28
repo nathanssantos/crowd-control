@@ -233,6 +233,29 @@ test('handed over to Claude Code, the face and the button say so until it comes 
   await expect(face().getByRole('status')).toContainText('Pronto');
 });
 
+test('after the call the conversation stays open: a second phrase needs no name, until the silence closes it', async () => {
+  await changeAssistant(TARGET, { wakeByVoice: true, conversationIdleSeconds: 5 });
+  await calm();
+  expect(await simulate(TARGET, { kind: 'wake' })).toBe(true);
+  await simulate(TARGET, { kind: 'say', text: 'qual é o placar', durationMs: 150 });
+  await expect(face().getByRole('status')).toContainText('Em conversa, pode falar');
+  await simulate(TARGET, { kind: 'say', text: 'e o tempo amanhã', durationMs: 150 });
+  await expect(face().getByRole('region', { name: 'Legenda' })).toContainText(
+    'Ouvi: e o tempo amanhã.',
+  );
+  await saveShot(window(), 'assistant-conversation-open');
+  await expect
+    .poll(async () => (await assistantOf(TARGET)).view.status.conversation, { timeout: 15_000 })
+    .toBe('asleep');
+  await simulate(TARGET, { kind: 'say', text: 'e depois de dormir', durationMs: 150 });
+  await simulate(TARGET, { kind: 'wake' });
+  await simulate(TARGET, { kind: 'say', text: 'acordei de novo', durationMs: 150 });
+  const caption = face().getByRole('region', { name: 'Legenda' });
+  await expect(caption).toContainText('Ouvi: acordei de novo.');
+  await expect(caption).not.toContainText('e depois de dormir');
+  await changeAssistant(TARGET, { wakeByVoice: false, conversationIdleSeconds: 30 });
+});
+
 test('without the helper the button brings the face back to the side bar; with it, it shows and hides the native window', async () => {
   await command('View: Close Primary Side Bar');
   await expect(window().locator('.part.sidebar')).toBeHidden();

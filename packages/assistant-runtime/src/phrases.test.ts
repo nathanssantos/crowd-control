@@ -4,6 +4,7 @@ import { folded, interruptionOf, wakePhraseIsShort } from './phrases.ts';
 const PHRASES = {
   wakePhrases: ['ei Case', 'ô Case'],
   stopPhrases: ['para', 'chega', 'quieto', 'silêncio'],
+  closingPhrases: ['valeu', 'tchau', 'pode dormir', 'era isso'],
 };
 
 describe('what the person said over the assistant', () => {
@@ -23,6 +24,8 @@ describe('what the person said over the assistant', () => {
     ['fica quieto', 'quiet'],
     ['pode falar', 'voice_back'],
     ['manda para o canal', 'request'],
+    ['Valeu!', 'close'],
+    ['Ei Case, pode dormir', 'close'],
     ['...', 'noise'],
     ['', 'noise'],
   ] as const)('"%s" is %s', (text, kind) => {

@@ -320,14 +320,12 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
     conversationIdleCheck();
   };
 
-  const openPushToTalk = (mode: 'hold' | 'tap') => {
+  const openPushToTalk = (mode: 'hold' | 'tap', timeoutSeconds = TAP_TIMEOUT_SECONDS) => {
     pushToTalk = mode;
     const glossary = options.settings().glossary;
     void callVoice(
       'ptt.open',
-      mode === 'hold'
-        ? { glossary, mode }
-        : { glossary, mode, timeoutSeconds: TAP_TIMEOUT_SECONDS },
+      mode === 'hold' ? { glossary, mode } : { glossary, mode, timeoutSeconds },
     );
     void reconcileCapture();
   };
@@ -605,6 +603,13 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
         return;
       case 'talk':
         talk(command.action);
+        return;
+      case 'follow_up':
+        if (command.seconds === null) {
+          if (pushToTalk === 'tap') endPushToTalk('ptt.cancel');
+        } else if (!muted && pushToTalk === 'none') {
+          openPushToTalk('tap', command.seconds);
+        }
         return;
     }
   };

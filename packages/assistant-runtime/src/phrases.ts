@@ -1,5 +1,14 @@
 export type Interruption =
-  'noise' | 'wake' | 'stop' | 'cancel' | 'quiet' | 'voice_back' | 'louder' | 'softer' | 'request';
+  | 'noise'
+  | 'wake'
+  | 'stop'
+  | 'close'
+  | 'cancel'
+  | 'quiet'
+  | 'voice_back'
+  | 'louder'
+  | 'softer'
+  | 'request';
 
 export const CANCEL_PHRASES = ['cancela', 'cancelar', 'cancela isso'];
 export const QUIET_PHRASES = ['fica quieto', 'fique quieto', 'fica quieta', 'fique quieta'];
@@ -31,7 +40,7 @@ function withoutLeadingWake(text: string, wakes: string[]): string {
 
 export function interruptionOf(
   text: string,
-  phrases: { wakePhrases: string[]; stopPhrases: string[] },
+  phrases: { wakePhrases: string[]; stopPhrases: string[]; closingPhrases: string[] },
 ): Interruption {
   const heard = folded(text);
   if (heard === '') return 'noise';
@@ -44,6 +53,7 @@ export function interruptionOf(
   if (LOUDER_PHRASES.includes(rest)) return 'louder';
   if (SOFTER_PHRASES.includes(rest)) return 'softer';
   if (phrases.stopPhrases.map(folded).includes(rest)) return 'stop';
+  if (phrases.closingPhrases.map(folded).includes(rest)) return 'close';
   return 'request';
 }
 

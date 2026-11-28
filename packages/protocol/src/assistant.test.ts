@@ -28,6 +28,7 @@ describe('the settings of the assistant', () => {
   it('a wake phrase is a template with the name inside', () => {
     expect(wakePhrasesOf({ ...DEFAULT_ASSISTANT_SETTINGS, name: OTHER_NAME })).toEqual([
       'ei Case',
+      'oi Case',
       'ô Case',
     ]);
   });

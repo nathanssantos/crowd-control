@@ -499,6 +499,20 @@ describe('levels, the microphone holder and the hotkey', () => {
 });
 
 describe('the talk and volume commands of the port', () => {
+  it('a follow-up listens for the next utterance as a tap with its seconds, and null cancels it', async () => {
+    const { voice, pipeline } = await started();
+    pipeline.send({ kind: 'follow_up', seconds: 30 });
+    await settle();
+    expect(voice.last('ptt.open')).toMatchObject({ mode: 'tap', timeoutSeconds: 30 });
+    pipeline.send({ kind: 'follow_up', seconds: 30 });
+    await settle();
+    expect(voice.names().filter((name) => name === 'ptt.open')).toHaveLength(1);
+    pipeline.send({ kind: 'follow_up', seconds: null });
+    await settle();
+    expect(voice.names().at(-1)).toBe('ptt.cancel');
+    expect(pipeline.diagnostics().pushToTalk).toBe('none');
+  });
+
   it('the talk command of the port is the talk of the pipeline', async () => {
     const { voice, pipeline, events, clock } = await started();
     pipeline.send({ kind: 'talk', action: 'press' });
