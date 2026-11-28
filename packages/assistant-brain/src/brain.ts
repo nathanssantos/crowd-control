@@ -136,7 +136,14 @@ export interface AssistantBrainOptions {
   handlers: BrainHandlers;
 }
 
+export interface ContextUsage {
+  totalTokens: number;
+  categories: { name: string; tokens: number; kind: string }[];
+  mcpTools: { name: string; serverName: string; tokens: number; loaded: boolean }[];
+}
+
 export interface AssistantBrain {
+  contextUsage: () => Promise<ContextUsage>;
   send(turn: AssistantTurn): void;
   cancel(): Promise<void>;
   changeModel(model: string): Promise<void>;
@@ -323,6 +330,19 @@ export function createAssistantBrain(options: AssistantBrainOptions): AssistantB
       if (restartPending) restart();
       gate.startTurn(turn.utterance);
       current.input.push(userMessage(turnText(turn)));
+    },
+    async contextUsage() {
+      const usage = await current.running.getContextUsage();
+      return {
+        totalTokens: usage.totalTokens,
+        categories: usage.categories.map(({ name, tokens, kind }) => ({ name, tokens, kind })),
+        mcpTools: usage.mcpTools.map((tool) => ({
+          name: tool.name,
+          serverName: tool.serverName,
+          tokens: tool.tokens,
+          loaded: tool.isLoaded !== false,
+        })),
+      };
     },
     async cancel() {
       if (closed) return;

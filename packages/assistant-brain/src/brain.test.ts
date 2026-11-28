@@ -213,12 +213,12 @@ describe('the assistant session', () => {
     expect(transport.last().options.env).not.toHaveProperty('CLAUDE_CONFIG_DIR');
   });
 
-  it('the situation of the projects goes in the user turn, never in the system prompt', async () => {
+  it('the service context goes in the user turn, never in the system prompt', async () => {
     const { brain, transport, stub } = startBrain();
-    brain.send({ situation: 'shop: sessão parada esperando você', utterance: SAID, notice: null });
+    brain.send({ context: 'shop: sessão parada esperando você', utterance: SAID, notice: null });
     const [text] = await sentTexts(transport.last(), 1);
     expect(text).toBe(
-      'Situação dos projetos:\nshop: sessão parada esperando você\n\nA pessoa disse: “como estão os projetos?”',
+      'Contexto do serviço:\nshop: sessão parada esperando você\n\nA pessoa disse: “como estão os projetos?”',
     );
     expect((transport.last().options.systemPrompt as string[]).join('\n')).not.toContain('shop');
     expect(stub.turns).toEqual([SAID]);
@@ -226,22 +226,22 @@ describe('the assistant session', () => {
 
   it('a turn never starts with a slash, so words never become a command', () => {
     const text = turnText({
-      situation: null,
+      context: null,
       utterance: { ...SAID, text: '/clear' },
       notice: null,
     });
     expect(text.startsWith('/')).toBe(false);
-    expect(turnText({ situation: null, utterance: null, notice: null })).toBe(
+    expect(turnText({ context: null, utterance: null, notice: null })).toBe(
       'Nada mudou desde o último turno.',
     );
-    expect(turnText({ situation: null, utterance: null, notice: 'Item item-1 aprovado.' })).toBe(
+    expect(turnText({ context: null, utterance: null, notice: 'Item item-1 aprovado.' })).toBe(
       'Aviso do serviço:\nItem item-1 aprovado.',
     );
   });
 
   it('a turn that came from an event starts a turn with no utterance in the gate', () => {
     const { brain, stub } = startBrain();
-    brain.send({ situation: null, utterance: null, notice: 'Mensagem nova no Slack.' });
+    brain.send({ context: null, utterance: null, notice: 'Mensagem nova no Slack.' });
     expect(stub.turns).toEqual([null]);
   });
 });
@@ -548,7 +548,7 @@ describe('controlling the session', () => {
     await flush();
     brain.changePersona({ ...PERSONA, name: 'Outro' });
     expect(transport.runs).toHaveLength(1);
-    brain.send({ situation: null, utterance: SAID, notice: null });
+    brain.send({ context: null, utterance: SAID, notice: null });
     await flush();
     expect(transport.runs).toHaveLength(2);
     expect(transport.runs[0]?.closes).toBe(1);
@@ -575,7 +575,7 @@ describe('controlling the session', () => {
       chrome: true,
     });
     expect(transport.runs).toHaveLength(1);
-    brain.send({ situation: null, utterance: SAID, notice: null });
+    brain.send({ context: null, utterance: SAID, notice: null });
     await flush();
     const { options } = transport.last();
     expect(transport.runs).toHaveLength(2);
@@ -598,7 +598,7 @@ describe('controlling the session', () => {
       chrome: false,
     });
     transport.next.statuses = [[{ name: 'claude.ai Gmail', status: 'connected', tools }]];
-    brain.send({ situation: null, utterance: SAID, notice: null });
+    brain.send({ context: null, utterance: SAID, notice: null });
     await flush();
     expect(stub.connectorLists.slice(1)).toEqual([
       { allowed: ['claude.ai Gmail'], servers: [] },
@@ -653,7 +653,7 @@ describe('controlling the session', () => {
     await flush();
     expect(seen.failures).toEqual(['process exited\nauth expired']);
     expect(seen.closes).toBe(1);
-    brain.send({ situation: null, utterance: SAID, notice: null });
+    brain.send({ context: null, utterance: SAID, notice: null });
     await brain.cancel();
     await brain.changeModel('haiku');
     expect(run.interrupts).toBe(0);
@@ -757,5 +757,42 @@ describe('what the service checks before the gate, and a compaction', () => {
     );
     await flush();
     expect(compactions).toBe(1);
+  });
+});
+
+describe('the fixed rules', () => {
+  it('make it a general assistant that answers what was said and does not report status unasked', () => {
+    expect(FIXED_RULES).toContain('You are a general voice assistant for one person.');
+    expect(FIXED_RULES).toContain('Answer what the person just said, about anything');
+    expect(FIXED_RULES).toContain(
+      'Do not report the state of projects, sessions, loops or accounts unless the person asks.',
+    );
+    expect(FIXED_RULES).toContain('Never repeat something you already said in this conversation.');
+    expect(FIXED_RULES).toContain(
+      'When you cannot do something, say so once and offer what you can do.',
+    );
+    expect(FIXED_RULES).not.toContain('Each turn brings the situation');
+  });
+});
+
+describe('what the session costs before the first word', () => {
+  it('reports the context by part and each MCP tool, loaded or behind tool search', async () => {
+    const { brain } = startBrain();
+    expect(await brain.contextUsage()).toEqual({
+      totalTokens: 4200,
+      categories: [
+        { name: 'System prompt', tokens: 900, kind: 'used' },
+        { name: 'MCP tools', tokens: 2100, kind: 'used' },
+      ],
+      mcpTools: [
+        { name: 'mcp__assistant__merge', serverName: 'assistant', tokens: 120, loaded: false },
+        {
+          name: 'mcp__assistant__read_situation',
+          serverName: 'assistant',
+          tokens: 90,
+          loaded: true,
+        },
+      ],
+    });
   });
 });

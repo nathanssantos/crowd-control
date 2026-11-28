@@ -8,6 +8,7 @@ export {
   type BrainInit,
   type BrainText,
   type BrainTurnResult,
+  type ContextUsage,
   createAssistantBrain,
   type SessionSettings,
 } from './brain.ts';

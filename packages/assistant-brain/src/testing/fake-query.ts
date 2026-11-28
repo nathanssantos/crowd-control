@@ -54,6 +54,24 @@ export function createFakeTransport(preset: { statuses?: unknown[][] } = {}) {
         run.models.push(model);
         return Promise.resolve();
       },
+      getContextUsage() {
+        return Promise.resolve({
+          totalTokens: 4200,
+          categories: [
+            { name: 'System prompt', tokens: 900, kind: 'used', color: 'x' },
+            { name: 'MCP tools', tokens: 2100, kind: 'used', color: 'x' },
+          ],
+          mcpTools: [
+            {
+              name: 'mcp__assistant__merge',
+              serverName: 'assistant',
+              tokens: 120,
+              isLoaded: false,
+            },
+            { name: 'mcp__assistant__read_situation', serverName: 'assistant', tokens: 90 },
+          ],
+        });
+      },
       mcpServerStatus() {
         return Promise.resolve(
           run.statuses.length > 1 ? run.statuses.shift() : (run.statuses[0] ?? []),

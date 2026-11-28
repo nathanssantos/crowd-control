@@ -39,7 +39,7 @@ export function systemPrompt(persona: Persona): string[] {
 }
 
 export interface AssistantTurn {
-  situation: string | null;
+  context: string | null;
   utterance: UserUtterance | null;
   notice: string | null;
 }
@@ -48,7 +48,7 @@ const NOTHING_NEW = 'Nada mudou desde o último turno.';
 
 export function turnText(turn: AssistantTurn): string {
   const parts = [
-    turn.situation === null ? null : `Situação dos projetos:\n${turn.situation}`,
+    turn.context === null ? null : `Contexto do serviço:\n${turn.context}`,
     turn.notice === null ? null : `Aviso do serviço:\n${turn.notice}`,
     turn.utterance === null ? null : `A pessoa disse: “${turn.utterance.text}”`,
   ].filter((part) => part !== null);
