@@ -69,6 +69,8 @@ Lido no VS Code 1.148 instalado (pasta `Contents/Resources/app/out`, só leitura
 - A barra de status é nossa e não vê o ditado parar sozinho. Ela some quando paramos, quando outro terminal fica ativo,
   quando o terminal fecha e aos 20 min. Se a pessoa parar pelo microfone dentro do terminal, a barra fica até o próximo
   clique nela, que só confirma a parada. Os botões da linha e as teclas sempre leem o estado certo.
+- Numa rodada da prova, parar logo depois de começar, antes de o ditado ouvir a primeira palavra, não parou o ditado
+  do VS Code. A causa provável é o modelo ainda carregando. A prova agora para só depois de ouvir a palavra.
 - Com a limpeza ligada e o Copilot conectado, o texto ditado vai a um modelo do Copilot. "Preparar o ditado" deixa
   desligar isso.
 
