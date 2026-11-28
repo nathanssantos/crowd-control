@@ -13,6 +13,7 @@ import type {
   DecideSetupNoteBody,
   DirectoryListing,
   EventEnvelope,
+  HandOver,
   LoopClosing,
   LoopItemState,
   LoopLedger,
@@ -97,7 +98,8 @@ export interface ApiClient {
   assistantTalk: (action: TalkAction) => Promise<void>;
   assistantMute: (muted: boolean) => Promise<AssistantStatus>;
   assistantStop: () => Promise<void>;
-  assistantOpenInClaudeCode: () => Promise<OpenedTerminal>;
+  assistantOpenInClaudeCode: () => Promise<HandOver>;
+  terminalOpening: (terminalId: string) => Promise<OpenedTerminal>;
   assistantItemShown: (itemId: string) => Promise<void>;
   assistantAnswerItem: (itemId: string, decision: ItemDecision) => Promise<void>;
   openAssistantLevels: (handlers: LevelsStreamHandlers) => EventStream;

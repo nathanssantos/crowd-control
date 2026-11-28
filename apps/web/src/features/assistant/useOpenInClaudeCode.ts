@@ -19,16 +19,17 @@ export function useOpenInClaudeCode() {
     setOpening({ kind: 'opening' });
     client
       .assistantOpenInClaudeCode()
-      .then(
-        (terminal) => {
-          const embedder = embeddingWindow(window);
-          if (embedder === null) {
-            setOpening({ kind: 'to_run', terminal });
-            return;
-          }
-          askToOpenTerminal(embedder, terminal.terminalId);
+      .then(async ({ terminalId }) => {
+        const embedder = embeddingWindow(window);
+        if (embedder !== null) {
+          askToOpenTerminal(embedder, terminalId);
           setOpening({ kind: 'none' });
-        },
+          return;
+        }
+        setOpening({ kind: 'to_run', terminal: await client.terminalOpening(terminalId) });
+      })
+      .then(
+        () => undefined,
         (error: unknown) => {
           setOpening({ kind: 'failed', error });
         },

@@ -513,6 +513,9 @@ export const messages = {
     homeHint:
       'Vazio usa a pasta "assistant" dentro da pasta dos projetos. A personalidade e a memória moram lá.',
     personaPathHint: 'Vazio usa o persona.md da pasta da casa.',
+    allowedConnectors: 'Conectores liberados',
+    allowedConnectorsHint:
+      'Os conectores do claude.ai que ele usa, separados por vírgula. Vazio libera todos os conectados.',
     teamsSending: 'Enviar mensagens no Teams',
     teamsSendingDescription:
       'Desligado, ele só lê o Teams. Ligado, cada envio ainda pede a sua autorização.',

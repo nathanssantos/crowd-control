@@ -254,6 +254,19 @@ export function AssistantSettings({ settings, saving, save }: AssistantSettingsP
           save({ teamsSending });
         }}
       />
+      <CommitField
+        label={words.allowedConnectors}
+        hint={words.allowedConnectorsHint}
+        value={settings.allowedConnectors?.join(', ') ?? ''}
+        disabled={saving}
+        onCommit={(text) => {
+          const names = text
+            .split(',')
+            .map((each) => each.trim())
+            .filter((each) => each !== '');
+          save({ allowedConnectors: names.length === 0 ? null : names });
+        }}
+      />
       <Switch
         label={words.listeningHours}
         description={words.listeningHoursDescription}

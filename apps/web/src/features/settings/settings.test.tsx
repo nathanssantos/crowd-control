@@ -353,4 +353,21 @@ describe('the assistant in the settings', () => {
     await user.click(within(region()).getByRole('switch', { name: 'Enviar mensagens no Teams' }));
     expect(saved(updateSettings)).toEqual({ assistant: { teamsSending: true } });
   });
+
+  it('the allowed connectors are a list; empty lets every connected one through', async () => {
+    const { updateSettings, user } = renderSettings({
+      assistant: { ...assistant, allowedConnectors: ['claude.ai Gmail'] },
+    });
+    const field = within(region()).getByRole('textbox', { name: 'Conectores liberados' });
+    expect(field).toHaveValue('claude.ai Gmail');
+    await user.clear(field);
+    await user.tab();
+    expect(saved(updateSettings)).toEqual({ assistant: { allowedConnectors: null } });
+    await settle();
+    await user.clear(field);
+    await user.type(field, 'claude.ai Slack, , claude.ai Gmail{Enter}');
+    expect(saved(updateSettings)).toEqual({
+      assistant: { allowedConnectors: ['claude.ai Slack', 'claude.ai Gmail'] },
+    });
+  });
 });

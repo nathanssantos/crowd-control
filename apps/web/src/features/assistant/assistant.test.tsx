@@ -546,13 +546,14 @@ describe('the items that wait for authorization', () => {
 });
 
 describe('the conversation in Claude Code', () => {
+  const handOver = { terminalId: 't1', sessionId: 'abc' };
   const opened = { terminalId: 't1', command: 'claude --resume abc', directory: '/dev/assistant' };
 
   it('inside the editor, the button asks the editor to open the terminal of the conversation', async () => {
     const { postMessage } = embedPage();
     const assistantOpenInClaudeCode = vi
       .fn<ApiClient['assistantOpenInClaudeCode']>()
-      .mockResolvedValue(opened);
+      .mockResolvedValue(handOver);
     const { user } = renderFace({ client: { assistantOpenInClaudeCode } });
     await user.click(screen.getByRole('button', { name: 'Abrir no Claude Code' }));
     await vi.waitFor(() => {
@@ -565,7 +566,10 @@ describe('the conversation in Claude Code', () => {
 
   it('in a browser, the face shows the command to run', async () => {
     const { user } = renderFace({
-      client: { assistantOpenInClaudeCode: () => Promise.resolve(opened) },
+      client: {
+        assistantOpenInClaudeCode: () => Promise.resolve(handOver),
+        terminalOpening: (terminalId) => Promise.resolve({ ...opened, terminalId }),
+      },
     });
     await user.click(screen.getByRole('button', { name: 'Abrir no Claude Code' }));
     expect(await screen.findByText('claude --resume abc')).toBeInTheDocument();

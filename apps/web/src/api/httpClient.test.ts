@@ -1,6 +1,9 @@
 import { emptyWorkspace } from '@crowd-control/core';
 import {
   DEFAULT_ASSISTANT_SETTINGS,
+  itemAnswerRoute,
+  itemShownRoute,
+  OPEN_IN_CLAUDE_CODE_ROUTE,
   type LevelsFrame,
   STARTING_ASSISTANT_STATUS,
 } from '@crowd-control/protocol';
@@ -606,5 +609,24 @@ describe('http client of the local service', () => {
     await vi.waitFor(() => {
       expect(onlySocket().url).toBe(`ws://${window.location.host}/api/assistant/levels?ticket=tk`);
     });
+  });
+
+  it('opens the conversation in Claude Code, reads an opening, and marks and answers an item', async () => {
+    const client = createHttpClient({ onUnauthorized });
+    fetchMock.mockResolvedValueOnce(answer({ terminalId: 't1', sessionId: 's1' }));
+    expect(await client.assistantOpenInClaudeCode()).toEqual({ terminalId: 't1', sessionId: 's1' });
+    expect(lastCall().path).toBe(OPEN_IN_CLAUDE_CODE_ROUTE);
+    fetchMock.mockResolvedValueOnce(
+      answer({ terminalId: 't1', command: 'claude', directory: '/d' }),
+    );
+    expect((await client.terminalOpening('t1')).command).toBe('claude');
+    expect(lastCall().path).toBe('/api/terminals/t1');
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await client.assistantItemShown('item 1');
+    expect(lastCall().path).toBe(itemShownRoute('item 1'));
+    fetchMock.mockResolvedValueOnce(answer({ refusal: null, approved: ['item 1'], denied: [] }));
+    await client.assistantAnswerItem('item 1', 'deny');
+    expect(lastCall().path).toBe(itemAnswerRoute('item 1'));
+    expect(sentBody()).toEqual({ decision: 'deny' });
   });
 });
