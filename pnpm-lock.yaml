@@ -74,6 +74,9 @@ importers:
       '@crowd-control/account-probe':
         specifier: workspace:*
         version: link:../../packages/account-probe
+      '@crowd-control/assistant-runtime':
+        specifier: workspace:*
+        version: link:../../packages/assistant-runtime
       '@crowd-control/connector-skills-bridge':
         specifier: workspace:*
         version: link:../../packages/connector-skills-bridge

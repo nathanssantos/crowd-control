@@ -7,6 +7,7 @@ import fastifyWebsocket from '@fastify/websocket';
 import {
   addAccountBodySchema,
   API_PREFIX,
+  ASSISTANT_LEVELS_SOCKET_PATH,
   accountChangedBodySchema,
   changeObservationBodySchema,
   type ErrorResponse,
@@ -40,6 +41,8 @@ import {
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { registerAdapterRoutes } from './adapter-routes.ts';
+import type { AssistantHost } from './assistant/assistant-host.ts';
+import { registerAssistantRoutes } from './assistant/assistant-routes.ts';
 import type { DaemonConfig } from './config.ts';
 import { listDirectory, NotADirectory } from './directories.ts';
 import { NotFound, Refused } from './errors.ts';
@@ -73,6 +76,10 @@ const eventsQuerySchema = z.object({ after: z.coerce.number().int().nonnegative(
 const directoryQuerySchema = z.object({ path: z.string().optional() });
 const authQuerySchema = z.object({ token: z.string().optional() });
 const ticketQuerySchema = z.object({ [EVENTS_TICKET_PARAMETER]: z.string().optional() });
+const TICKETED_SOCKETS: ReadonlySet<string> = new Set([
+  EVENTS_SOCKET_PATH,
+  ASSISTANT_LEVELS_SOCKET_PATH,
+]);
 
 export interface ServerDependencies {
   config: DaemonConfig;
@@ -85,6 +92,7 @@ export interface ServerDependencies {
   setupServices?: SetupServices;
   pendings: Pick<PendingWatcher, 'check'>;
   observation: ObservationServices;
+  assistant?: AssistantHost;
 }
 
 interface OfProject {
@@ -129,7 +137,7 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
     const holdsTicket =
       !signedIn &&
       isSocketUpgrade &&
-      path === EVENTS_SOCKET_PATH &&
+      TICKETED_SOCKETS.has(path) &&
       tickets.redeem(ticketQuerySchema.safeParse(request.query).data?.[EVENTS_TICKET_PARAMETER]);
     if (!signedIn && !holdsTicket) {
       return refuse(
@@ -365,6 +373,8 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
   if (dependencies.setupServices) {
     registerSetupRoutes(server, { manager, services: dependencies.setupServices });
   }
+
+  if (dependencies.assistant) registerAssistantRoutes(server, dependencies.assistant);
 
   server.get(EVENTS_SOCKET_PATH, { websocket: true }, (socket, request) => {
     const { after } = eventsQuerySchema.parse(request.query);

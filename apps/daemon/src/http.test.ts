@@ -252,6 +252,7 @@ describe('the workspace', () => {
       'dismissed',
       'limits',
       'terminals',
+      'assistant',
     ]);
     expect(workspace.projects).toMatchObject({ [projectId]: { name: 'Shop' } });
   });

@@ -9,6 +9,7 @@ import { pendingSchema } from './work.ts';
 
 export const WORKSPACE_STREAM = 'workspace';
 export const TERMINALS_STREAM = 'terminals';
+export const ASSISTANT_STREAM = 'assistant';
 
 export const eventPayloadSchemas = {
   'project.registered': z.object({ project: projectSchema }),

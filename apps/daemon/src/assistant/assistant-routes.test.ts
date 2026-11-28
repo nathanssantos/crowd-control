@@ -1,0 +1,256 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { manualClock } from '@crowd-control/assistant-runtime/testing';
+import type { AssistantSnapshot, AssistantStatus, LevelsFrame } from '@crowd-control/protocol';
+import type { FastifyInstance } from 'fastify';
+import { afterEach, describe, expect, it } from 'vitest';
+import { FROM_THE_PANEL, SIGNED_IN, startTestServer } from '../server-testing.ts';
+import { createTestBench } from '../testing.ts';
+import { type AssistantHost, createAssistantHost } from './assistant-host.ts';
+import { createLevelsBroadcast } from './levels-broadcast.ts';
+
+const DEFAULT_PERSONA = '---\nhonestidade: 90\nhumor: 75\n---\nVocê é {nome}.\n';
+const LONG = 1000 * 60; // 1 min
+
+let running: { server: FastifyInstance; host: AssistantHost } | null = null;
+
+afterEach(async () => {
+  running?.host.stop();
+  await running?.server.close();
+  running = null;
+});
+
+async function start(mode: 'scripted' | 'native' = 'scripted') {
+  const bench = createTestBench();
+  const clock = manualClock();
+  const built: AssistantHost[] = [];
+  let ids = 0;
+  const { server, manager, config } = await startTestServer(bench, {
+    assistant: (owner, settings) => {
+      const host = createAssistantHost({
+        mode,
+        dataDirectory: settings.dataDirectory,
+        manager: owner,
+        store: bench.store,
+        newId: () => `id-${String((ids += 1))}`,
+        now: clock.now,
+        clock,
+        levels: createLevelsBroadcast({
+          schedule: (task) => {
+            task();
+          },
+        }),
+        defaultPersona: DEFAULT_PERSONA,
+      });
+      built.push(host);
+      return host;
+    },
+  });
+  const started = built[0];
+  if (started === undefined) throw new Error('the host was not built');
+  started.start();
+  await server.ready();
+  running = { server, host: started };
+  const post = (url: string, payload?: unknown) =>
+    server.inject({
+      method: 'POST',
+      url,
+      headers: FROM_THE_PANEL,
+      ...(payload === undefined ? {} : { payload: payload as object }),
+    });
+  const snapshot = async () =>
+    (
+      await server.inject({ method: 'GET', url: '/api/assistant', headers: SIGNED_IN })
+    ).json<AssistantSnapshot>();
+  const settle = async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  };
+  const say = async (text: string) => {
+    await post('/api/assistant/simulate', { kind: 'say', text, durationMs: 300 });
+    clock.advance(300);
+  };
+  return { server, manager, config, clock, post, snapshot, settle, say };
+}
+
+describe('the routes of the assistant', () => {
+  it('the state shows the settings, the phrases with the name and the view', async () => {
+    const { snapshot } = await start();
+    const state = await snapshot();
+    expect(state.mode).toBe('scripted');
+    expect(state.wakePhrases).toEqual(
+      state.settings.wakePhrases.map((phrase) => phrase.replace('{nome}', state.settings.name)),
+    );
+    expect(state.view.status).toMatchObject({ state: 'idle', microphoneOpen: false });
+    expect(state.view.persona).toMatchObject({ honesty: 90, humor: 75, problem: null });
+  });
+
+  it('a tap, a phrase and the answer go through the service and land in the caption', async () => {
+    const { post, snapshot, say, clock } = await start();
+    expect((await post('/api/assistant/talk', { action: 'tap' })).statusCode).toBe(204);
+    expect((await snapshot()).view.status.state).toBe('listening');
+    await say('oi');
+    clock.advance(LONG);
+    const captions = (await snapshot()).view.captions.map((caption) => [
+      caption.role,
+      caption.text,
+    ]);
+    expect(captions).toEqual([
+      ['person', 'oi'],
+      ['assistant', 'Ouvi: oi.'],
+    ]);
+  });
+
+  it('mute answers with the status, and talking while muted is refused', async () => {
+    const { post } = await start();
+    const muted = await post('/api/assistant/mute', { muted: true });
+    expect(muted.json<{ status: AssistantStatus }>().status).toMatchObject({ state: 'muted' });
+    const refused = await post('/api/assistant/talk', { action: 'tap' });
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json()).toMatchObject({ error: 'muted' });
+  });
+
+  it('stop silences the voice', async () => {
+    const { post, snapshot, say, clock } = await start();
+    await post('/api/assistant/talk', { action: 'tap' });
+    await say('conta uma história');
+    clock.advance(700);
+    expect((await snapshot()).view.status.state).toBe('speaking');
+    expect((await post('/api/assistant/stop')).statusCode).toBe(204);
+    expect((await snapshot()).view.status.state).toBe('idle');
+  });
+
+  it('a change of the settings reaches the assistant: the call by voice opens the microphone', async () => {
+    const { post, snapshot, settle } = await start();
+    await post('/api/settings', { assistant: { wakeByVoice: true, name: 'Case' } });
+    await settle();
+    const state = await snapshot();
+    expect(state.view.status.microphoneOpen).toBe(true);
+    expect(state.wakePhrases).toEqual(['ei Case', 'ô Case']);
+  });
+
+  it('"fica quieto" turns the silent mode on in the settings of the service', async () => {
+    const { post, snapshot, say, clock, manager } = await start();
+    await post('/api/assistant/talk', { action: 'tap' });
+    await say('conta uma história');
+    clock.advance(700);
+    await say('fica quieto');
+    expect(manager.snapshot().settings.assistant?.speech).toBe('silent');
+    expect((await snapshot()).view.status.state).toBe('idle');
+  });
+
+  it('an edit of the persona reaches the next turn, and a broken header keeps the last valid one', async () => {
+    const { post, snapshot, say, clock, server } = await start();
+    const persona = await server.inject({
+      method: 'GET',
+      url: '/api/assistant/persona',
+      headers: SIGNED_IN,
+    });
+    const path = persona.json<{ path: string }>().path;
+    writeFileSync(path, '---\nhonestidade: 95\nhumor: 40\n---\nVocê é {nome}.\n');
+    await post('/api/assistant/talk', { action: 'tap' });
+    await say('qual o seu humor');
+    clock.advance(LONG);
+    writeFileSync(path, '---\nhonestidade: 95\nhumor: 4o\n---\nVocê é {nome}.\n');
+    await post('/api/assistant/talk', { action: 'tap' });
+    await say('e o humor agora');
+    clock.advance(LONG);
+    const view = (await snapshot()).view;
+    expect(
+      view.captions
+        .filter((caption) => caption.role === 'assistant')
+        .map((caption) => caption.text),
+    ).toEqual([
+      'Humor em 40 por cento. Honestidade em 95 por cento.',
+      'Humor em 40 por cento. Honestidade em 95 por cento.',
+    ]);
+    expect(view.persona).toMatchObject({
+      humor: 40,
+      problem: { line: 3, problem: 'not_a_number' },
+    });
+  });
+
+  it('restoring the persona keeps a copy and writes the default back', async () => {
+    const { post, server } = await start();
+    const { path } = (
+      await server.inject({ method: 'GET', url: '/api/assistant/persona', headers: SIGNED_IN })
+    ).json<{ path: string }>();
+    writeFileSync(path, '---\nhonestidade: 1\nhumor: 1\n---\nMeu.\n');
+    const restored = (await post('/api/assistant/persona/restore')).json<{ backup: string }>();
+    expect(readFileSync(path, 'utf8')).toBe(DEFAULT_PERSONA);
+    expect(readFileSync(restored.backup, 'utf8')).toContain('Meu.');
+  });
+
+  it('the persona file lives in the data folder of the service', async () => {
+    const { server, config } = await start();
+    const persona = await server.inject({
+      method: 'GET',
+      url: '/api/assistant/persona',
+      headers: SIGNED_IN,
+    });
+    expect(persona.json<{ path: string }>().path).toBe(
+      join(config.dataDirectory, 'assistant', 'persona.md'),
+    );
+  });
+
+  it('without a real pipeline it is unavailable, and the simulation route does not exist', async () => {
+    const { post, snapshot } = await start('native');
+    expect((await snapshot()).view.status).toMatchObject({
+      state: 'unavailable',
+      reason: 'no_voice_pipeline',
+    });
+    expect((await post('/api/assistant/talk', { action: 'tap' })).json()).toMatchObject({
+      error: 'unavailable',
+    });
+    expect((await post('/api/assistant/simulate', { kind: 'wake' })).statusCode).toBe(404);
+  });
+
+  it('the simulation answers whether the phrase was heard', async () => {
+    const { post } = await start();
+    expect((await post('/api/assistant/simulate', { kind: 'wake' })).json()).toEqual({
+      heard: false,
+    });
+  });
+
+  it('the levels go out on their own socket, and never into the event store', async () => {
+    const { server, post, clock, manager } = await start();
+    const frames: LevelsFrame[] = [];
+    const socket = await server.injectWS(
+      '/api/assistant/levels',
+      { headers: FROM_THE_PANEL },
+      {
+        onInit: (client) => {
+          client.on('message', (raw: Buffer) =>
+            frames.push(JSON.parse(raw.toString('utf8')) as LevelsFrame),
+          );
+        },
+      },
+    );
+    const eventsBefore = manager.snapshot().lastEventId;
+    await post('/api/assistant/simulate', { kind: 'microphone_released' });
+    await post('/api/assistant/talk', { action: 'tap' });
+    const eventsAfterTheTap = manager.snapshot().lastEventId;
+    clock.advance(500);
+    await expect.poll(() => frames.length).toBeGreaterThan(5);
+    expect(manager.snapshot().lastEventId).toBe(eventsAfterTheTap);
+    expect(eventsAfterTheTap).toBeGreaterThan(eventsBefore);
+    socket.terminate();
+  });
+
+  it('a screen inside the editor opens the levels with a ticket', async () => {
+    const { server } = await start();
+    const ticket = (
+      await server.inject({ method: 'POST', url: '/api/events/ticket', headers: FROM_THE_PANEL })
+    ).json<{ ticket: string }>().ticket;
+    const socket = await server.injectWS(`/api/assistant/levels?ticket=${ticket}`, {
+      headers: { host: SIGNED_IN.host, origin: FROM_THE_PANEL.origin },
+    });
+    expect(socket.readyState).toBe(socket.OPEN);
+    socket.terminate();
+    await expect(
+      server.injectWS(`/api/assistant/levels?ticket=${ticket}`, {
+        headers: { host: SIGNED_IN.host, origin: FROM_THE_PANEL.origin },
+      }),
+    ).rejects.toThrow(/401/);
+  });
+});

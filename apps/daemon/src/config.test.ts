@@ -21,6 +21,20 @@ describe('service configuration', () => {
     expect(configFromEnvironment({ CROWD_CONTROL_SYSTEM_ALERTS: 'off' }).systemAlerts).toBe(false);
   });
 
+  it('the assistant follows the engine: simulated with the scripted engine, native otherwise', () => {
+    expect(configFromEnvironment({}).assistant).toBe('native');
+    expect(configFromEnvironment({ CROWD_CONTROL_ENGINE: 'scripted' }).assistant).toBe('scripted');
+    expect(configFromEnvironment({ CROWD_CONTROL_ASSISTANT: 'scripted' }).assistant).toBe(
+      'scripted',
+    );
+  });
+
+  it('an unknown mode of the assistant stops the service', () => {
+    expect(() => configFromEnvironment({ CROWD_CONTROL_ASSISTANT: 'other' })).toThrow(
+      /CROWD_CONTROL_ASSISTANT/,
+    );
+  });
+
   it('an unknown engine stops the service instead of falling back', () => {
     expect(() => configFromEnvironment({ CROWD_CONTROL_ENGINE: 'other' })).toThrow(
       /CROWD_CONTROL_ENGINE/,

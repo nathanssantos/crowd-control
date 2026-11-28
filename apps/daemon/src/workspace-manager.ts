@@ -3,6 +3,7 @@ import { basename, resolve } from 'node:path';
 import type { AccountProbe, UsageWindow } from '@crowd-control/account-probe';
 import {
   applyToWorkspace,
+  assistantViewOf,
   emptyWorkspace,
   everyAccountAtLimit,
   waitingSignature,
@@ -12,15 +13,21 @@ import {
   type Account,
   type AccountChangedBody,
   type AccountResponse,
+  type AssistantCaption,
+  type AssistantSettingsPatch,
+  type AssistantStatus,
+  assistantSettingsOf,
   DEFAULT_ACCOUNT_ID,
   type DomainEvent,
   type EventEnvelope,
   type FinishedLoop,
   type Pending,
+  type PersonaView,
   type Project,
   type TerminalSession,
   type UpdateAccountBody,
   type WorkspaceSettings,
+  withAssistantPatch,
 } from '@crowd-control/protocol';
 import { type AccountFolders, maskedEmail, withEmailsMasked } from './account-folders.ts';
 import { ALERT_TITLE, type AlertReason, type Alerter, alertFor } from './alerter.ts';
@@ -38,6 +45,10 @@ export interface WorkspaceManagerDependencies {
 }
 
 type Identity = Omit<NonNullable<Account['identity']>, 'checkedAt'>;
+
+export type SettingsPatch = Partial<Omit<WorkspaceSettings, 'assistant'>> & {
+  assistant?: AssistantSettingsPatch;
+};
 
 export const USAGE_READ_AFTER_TURN_MS = 1000 * 60; // 1 min
 
@@ -87,10 +98,35 @@ export class WorkspaceManager {
     return Object.values(this.workspace.projects).map(({ id, path }) => ({ id, path }));
   }
 
-  updateSettings(patch: Partial<WorkspaceSettings>): WorkspaceSettings {
-    const settings: WorkspaceSettings = { ...this.workspace.settings, ...patch };
+  updateSettings(patch: SettingsPatch): WorkspaceSettings {
+    const { assistant, ...rest } = patch;
+    const current = this.workspace.settings;
+    const settings: WorkspaceSettings = {
+      ...current,
+      ...rest,
+      ...(assistant === undefined
+        ? {}
+        : { assistant: withAssistantPatch(assistantSettingsOf(current), assistant) }),
+    };
     this.emit({ type: 'workspace.settings_changed', payload: { settings } });
     return settings;
+  }
+
+  recordAssistantStatus(status: AssistantStatus): void {
+    if (sameJson(assistantViewOf(this.workspace).status, status)) return;
+    this.emit({ type: 'assistant.status_changed', payload: { status } });
+  }
+
+  recordAssistantCaption(caption: AssistantCaption): void {
+    this.emit({ type: 'assistant.caption', payload: { caption } });
+  }
+
+  recordPersona(persona: PersonaView): void {
+    const before = assistantViewOf(this.workspace).persona;
+    if (before !== null && sameJson({ ...before, loadedAt: '' }, { ...persona, loadedAt: '' })) {
+      return;
+    }
+    this.emit({ type: 'assistant.persona_loaded', payload: { persona } });
   }
 
   testAlert(): void {
@@ -302,6 +338,10 @@ export class WorkspaceManager {
       }
     }
   }
+}
+
+function sameJson(first: unknown, second: unknown): boolean {
+  return JSON.stringify(first) === JSON.stringify(second);
 }
 
 function realOf(path: string): string {
