@@ -69,6 +69,9 @@ class VoiceProcess:
         while not self._stopping.wait(IDLE_CHECK_SECONDS):
             self.large.unload_if_idle(self.engine.settings.large_idle_seconds)
 
+    def children(self) -> list[dict[str, object]]:
+        return [{"model": model.name, "pid": pid} for model in (self.small, self.large) for pid in model.pids()]
+
     def models(self) -> dict[str, str]:
         return {"vad": READY, SMALL_MODEL: self.small.state, LARGE_MODEL: self.large.state, "kokoro": self.kokoro.state}
 
@@ -90,6 +93,7 @@ class VoiceProcess:
                 "settings": self.engine.settings.describe(),
                 "wakeListening": self.engine.wake_listening,
                 "captureConnected": self.capture.connected,
+                "children": self.children(),
             }
         if command.name == "configure":
             try:
