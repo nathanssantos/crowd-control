@@ -6,6 +6,7 @@ import {
 import { manualClock } from '@crowd-control/assistant-runtime/testing';
 import type { PipelineSettings, WindowEvent } from '@crowd-control/assistant-voice-pipeline';
 import { assistantViewOf } from '@crowd-control/core';
+import { DEFAULT_ASSISTANT_SETTINGS } from '@crowd-control/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createTestBench } from '../testing.ts';
 import { type AssistantHost, createAssistantHost } from './assistant-host.ts';
@@ -152,7 +153,10 @@ describe('the real voice pipeline in the native mode', () => {
     expect(status()).toMatchObject({ state: 'idle', reason: null });
     expect(status().window).toMatchObject({ available: true, visible: false });
     expect(voice.sent.map((command) => command.kind)).toContain('volume');
-    expect(seen.settings?.()).toMatchObject({ name: 'TARS', voice: 'pm_alex' });
+    expect(seen.settings?.()).toMatchObject({
+      name: DEFAULT_ASSISTANT_SETTINGS.name,
+      voice: DEFAULT_ASSISTANT_SETTINGS.voice,
+    });
     expect(seen.settings?.().glossary).toContain('merge');
     expect(running.talk('tap')).toBe('accepted');
     expect(voice.sent.at(-1)).toEqual({ kind: 'talk', action: 'tap' });

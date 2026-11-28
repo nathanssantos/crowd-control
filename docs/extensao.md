@@ -218,65 +218,59 @@ troca de pasta e em "Atualizar". Um projeto com item obrigatório ou chave falta
 
 ## Falar com um agente
 
-O pedido pode sair falado. O motor é o ditado do próprio VS Code, que roda no computador
-([ADR-0032](decisions/adr-0032-falar-com-um-agente.md)).
+O pedido pode sair falado. O ditado vai pela mesma voz do assistente, no serviço. O VS Code não grava nada.
 
 - **O microfone fica na sessão.** Em "Sessões" e em "Precisa de você", cada sessão de um terminal do VS Code tem a
-  ação "Falar com esta sessão". Ela foca o terminal da sessão e começa o ditado ali. Enquanto grava, a mesma linha
-  mostra "Parar de gravar".
-- **Uma sessão fora do VS Code não tem microfone.** O ditado só chega a um terminal do VS Code.
-- **A barra de status mostra a gravação**: "● Gravando · <projeto>". Clicar para.
-- **⌥⌘V** liga e desliga o ditado no terminal com o foco (Ctrl+Alt+V no Linux e no Windows). É a mesma tecla do
-  ditado no editor do VS Code.
+  ação "Falar com esta sessão". Ela foca o terminal da sessão e pede ao serviço o ditado daquela sessão
+  (`POST /api/assistant/dictate`). Enquanto grava, a mesma linha mostra "Parar de gravar".
+- **A frase vai para a sessão, não para o assistente.** O serviço ouve uma frase, com um glossário montado da sessão
+  (o projeto, a pasta, o título e os termos de desenvolvimento), e grava `assistant.dictation_heard`. A extensão cola o
+  texto no terminal da sessão.
 - **Enviar é com você.** O texto entra na entrada do Claude Code, sem Enter. Confira e aperte Enter.
-- **"Crowd Control: Preparar o ditado"** mostra se o ditado roda nesta máquina, `dictation.enabled`, a dica de idioma
-  e a limpeza por modelo. Ela oferece desligar a limpeza, que manda o texto ditado a um modelo do Copilot. Com a
-  dica de idioma em português, ela avisa e oferece voltar ao automático. Nenhum ajuste muda sem o seu clique.
-- **Onde o ditado embutido não roda** (Mac com Intel), o microfone diz isso e aponta a extensão VS Code Speech.
+- **Uma sessão fora do VS Code não tem microfone.** O texto só chega a um terminal do VS Code.
+- **A barra de status mostra a gravação**: "● Gravando · <projeto>". Clicar para.
+- **⌥⌘V** liga e desliga o ditado no terminal com o foco (Ctrl+Alt+V no Linux e no Windows).
+- **No mudo, sem a voz ou com a conversa aberta no Claude Code**, o serviço recusa o ditado e diz o motivo.
 
-O primeiro uso baixa o modelo, cerca de 830 MB, para a pasta de usuário do VS Code. Depois disso, o ditado não usa a
-internet.
-
-**O que foi medido em português, no VS Code 1.148, com um microfone simulado:** com a dica `pt` ou `pt-BR`, o ditado
-não transcreve nada e para com um erro depois de um minuto. Com a dica automática, ele segue o idioma da interface do
-VS Code (inglês), e a fala em português sai trocada: "corrige o total do carrinho" virou "Toda do curso". Em inglês, a
-mesma prova transcreve certo. A prova com a sua voz está na lista abaixo.
+O ditado embutido do VS Code e o comando "Preparar o ditado" saíram: o português dele não passou na medição.
 
 ## O assistente
 
-A cara do assistente é a tela `/assistant` do serviço. A mesma página aparece em três lugares: a aba da extensão, a
-janela flutuante e, depois, uma janela nativa do ajudante. O nome vem dos ajustes do serviço (`assistant.name`) e entra
-no título da aba, no botão da barra de status, nos avisos e na própria cara. O manifesto só diz "Assistente".
+A cara do assistente é a tela `/assistant` do serviço. A mesma página aparece na aba da extensão e na janela nativa do
+ajudante. O nome vem dos ajustes do serviço (`assistant.name`) e entra no título da aba, no botão da barra de status,
+nos avisos e na própria cara. O manifesto só diz "Assistente".
 
 | Parte | O que faz |
 |---|---|
-| A aba "Assistente", no contêiner do Crowd Control | Mostra a cara, com o nome configurado no título. O tema segue o do VS Code. Ela começa recolhida, para não tirar espaço das listas. Aberta uma vez, o VS Code lembra |
-| O botão na barra de status, à direita | O nome e o estado. No mudo ou esperando você, ganha o fundo de aviso. Com a aba visível, mostra a aba. Com a aba escondida, abre a cara numa janela flutuante, sempre na frente. Apertar de novo traz a janela para a frente |
+| A aba do assistente, primeira do contêiner do Crowd Control | Mostra a cara, com o nome configurado no título. O tema segue o do VS Code. Ela começa aberta |
+| O botão na barra de status, à direita | O nome e o estado. No mudo ou esperando você, ganha o fundo de aviso. Com o ajudante do Mac, mostra ou esconde a janela nativa (`POST /api/assistant/window`). Sem ele, traz a aba para a frente |
+| O alto-falante da cara | Abre o volume, em porcentagem, e a chave da voz. Com a voz desligada, ou o volume em 0, a resposta vem só em texto |
+| Os itens que esperam você | Cada um mostra o resumo, a classe (pede autorização ou só na tela), o antes e o depois de um ajuste e os botões Negar e Aprovar. A cara avisa o serviço quando o item apareceu |
+| "Abrir no Claude Code", na cara e no comando "Crowd Control: Abrir no Claude Code" | O serviço abre a conversa num terminal e a extensão mostra esse terminal. A cara diz "Aberto no Claude Code" até a conversa voltar |
 | "Crowd Control: Falar com o assistente" (⌃⌥A) | Um toque no botão de falar: começa a ouvir, e um segundo toque para. O VS Code não avisa quando a tecla sobe, então o atalho não segura |
 | "Crowd Control: Ligar ou desligar o mudo do assistente" (⌃⌥M) | Liga ou tira o mudo, com um aviso que usa o nome |
 | "Crowd Control: Calar o assistente" (⌃⌥S) | Cala a voz. O resto vai para a legenda |
 | "Crowd Control: Ligar ou desligar a chamada por voz" | Troca `assistant.wakeByVoice` |
-| "Crowd Control: Editar a personalidade" | Abre o arquivo da persona no VS Code. A próxima fala já usa o texto novo |
+| "Crowd Control: Editar a personalidade" | Abre o `persona.md` da casa do assistente no VS Code. A próxima fala já usa o texto novo |
 | "Crowd Control: Restaurar a personalidade padrão" | Volta ao texto padrão e guarda uma cópia do anterior |
-| "Crowd Control: Abrir a cara do assistente numa janela flutuante" | Abre a janela flutuante mesmo com a aba visível |
 
-A janela flutuante é um painel do VS Code movido para uma janela nova (`workbench.action.moveEditorToNewWindow`), sempre
-na frente (`workbench.action.enableWindowAlwaysOnTop`) e compacta (`workbench.action.enableCompactAuxiliaryWindow`).
+**A janela nativa** é do ajudante do Mac. Ela abre a página com `?surface=widget` e segue o próprio tamanho:
 
-**O que a prova mediu no VS Code 1.148, em 28/11/2026:**
+- pequena, fica compacta: a linha, o estado, falar e o mudo, com fundo transparente. A legenda só aparece quando você
+  pede;
+- maximizada ou em tela cheia, mostra a cara inteira, com fundo do tema.
 
-- A janela flutuante diz que fica sempre na frente (`isAlwaysOnTop()` verdadeiro). A janela de onde saiu, não.
-- Ela abre com 1024 × 768 e o tamanho mínimo é 400 × 270, o mesmo da janela principal. O modo compacto tira a barra do
-  editor, mas não muda esse mínimo. A extensão não tem como escolher o tamanho da janela.
-- Fechar a janela de onde ela saiu fecha a flutuante junto.
+A janela flutuante do VS Code saiu, com os três comandos `workbench.action.*` que ela usava.
 
-**O que só se confere à mão:** se ela fica na frente de outro aplicativo e de um aplicativo em tela cheia.
+**O canal de comandos.** O assistente pede às janelas do VS Code o que só elas fazem. O serviço grava
+`assistant.command_requested`, e a janela certa pega o comando (`POST /api/assistant/commands/:id/claim`) e devolve o
+resultado (`…/result`):
 
-1. Abra a cara na janela flutuante (feche a barra lateral e clique no botão do assistente na barra de status).
-2. Clique em outro aplicativo, como o navegador. A janela flutuante tem de continuar visível por cima dele.
-3. Ponha esse aplicativo em tela cheia (⌃⌘F). Veja se a janela flutuante aparece no espaço da tela cheia. No macOS, uma
-   janela "sempre na frente" comum não entra num espaço de tela cheia de outro aplicativo: se ela sumir, a reserva é a
-   janela nativa do ajudante.
+| Comando | Quem pega | O que a janela faz |
+|---|---|---|
+| `type_into_session` | A janela dona do terminal da sessão | Cola o texto no terminal e aperta Enter |
+| `focus_terminal` | A janela dona do terminal da sessão | Mostra o terminal |
+| `open_session` | A janela com a pasta do projeto aberta; sem nenhuma, a que tem o foco (ADR-0030) | Abre um terminal exatamente na pasta pedida, com a pasta de configuração da conta, e roda `claude` com o pedido como primeira mensagem |
 
 ## O simulador do assistente
 
@@ -355,11 +349,11 @@ Pôr a outra conta primeiro não basta: uma sessão cuja conta ainda tem folga f
 
 **Falar com uma sessão**
 
-1. Rode "Crowd Control: Preparar o ditado" e confira que o ditado roda nesta máquina.
+1. Suba o serviço no modo `native`, com a voz instalada (`pnpm helper:build` e `pnpm voice:setup`).
 2. Abra `claude` num terminal do VS Code. Em "Sessões", clique no microfone da sessão.
-3. Na primeira vez, o macOS pede o microfone para o VS Code, e o VS Code baixa o modelo.
-4. Fale o pedido em português e clique em "Parar de gravar". Confira o texto na entrada do `claude` antes do Enter.
-5. Anote como o texto saiu. Com a dica automática, ele segue o idioma da interface do VS Code.
+3. Na primeira vez, o macOS pede o microfone para o ajudante.
+4. Fale o pedido em português. Confira o texto na entrada do `claude` antes do Enter.
+5. Anote como o texto saiu, principalmente os termos em inglês.
 
 As regras com decisão (o que a barra diz, que itens a lista tem) são TypeScript puro, em `src/service` e `src/views`,
 testadas com `pnpm --filter crowd-control test:coverage`. Só `src/vscode` importa o `vscode`, e o lint recusa o
@@ -404,16 +398,13 @@ pnpm e2e:vscode
   pasta de usuário, sobem um serviço só, na porta 4344: uma sobe e a outra espera. A pasta da janela vira projeto, a
   sessão simulada aparece em "Sessões", e fechar as duas janelas deixa o serviço no ar. A janela reaberta mostra a
   mesma sessão.
-- Uma sexta abre um `claude` de mentira num terminal e fala com ele pelo microfone da sessão. O VS Code da prova usa
-  um microfone simulado, que toca um áudio feito pelo `say` do macOS
-  (`--use-fake-device-for-media-stream`, `--use-file-for-fake-audio-capture`). O áudio só chega com o serviço de
-  áudio do Chromium dentro do processo principal (`--disable-features=AudioServiceOutOfProcess`): no processo à parte,
-  isolado, ele não lê o arquivo e grava silêncio. A prova confere o terminal com o foco, a marca de gravação que o VS
-  Code desenha no terminal, a barra de status, as palavras na entrada do `claude` de mentira e que nenhum Enter saiu.
-  Depois confere a tecla e o clique na barra de status. O `claude` de mentira lê o terminal tecla a tecla e grava o
-  que foi digitado sem Enter.
-- O modelo do ditado fica em `.local/dictation-cache/`, que a prova não apaga, ligado à pasta de usuário do VS Code da
-  prova. Ele baixa uma vez. Outra pasta: `CROWD_CONTROL_DICTATION_CACHE`.
+- Uma sexta abre um `claude` de mentira num terminal e fala com ele pelo microfone da sessão, com a voz simulada do
+  serviço. A prova confere o terminal com o foco, a barra de status, o ditado no estado do serviço, as palavras na
+  entrada do `claude` de mentira e que nenhum Enter saiu. Depois confere a tecla e o clique na barra de status. O
+  `claude` de mentira lê o terminal tecla a tecla e grava o que foi digitado sem Enter.
+- Na mesma janela, o canal de comandos: `type_into_session` cola e envia, `focus_terminal` mostra o terminal e
+  `open_session` abre um terminal na pasta pedida, com a conta e o pedido, e a sessão nova aparece em "Sessões" naquele
+  projeto.
 - Toda janela da prova confere, antes de abrir, que o `claude` do PATH dela é o de mentira. Se o de verdade puder ser
   alcançado, a prova falha.
 - Toda janela da prova tem a própria pasta compartilhada (`--shared-data-dir`). Sem ela, o VS Code abre
@@ -424,8 +415,8 @@ pnpm e2e:vscode
   atalho de falar e uma frase simulada chegam à legenda, "para" corta a voz e o resto fica na legenda, o mudo aparece na
   barra de status e bloqueia o atalho, a chamada simulada não acorda com a chamada por voz desligada, a troca de nome
   muda a aba, o botão, a cara e os avisos, e a persona editada chega à próxima resposta, com o cabeçalho quebrado
-  mantendo o último válido. No fim, abre a janela flutuante, mede o que está acima e grava em
-  `.local/shots/vscode/floating-window.json`.
+  mantendo o último válido. Depois: o volume e a chave da voz, um item aprovado por clique, a conversa aberta no Claude
+  Code e o botão da barra de status sem e com o ajudante simulado.
 - Fecha só o VS Code que abriu e confere que nenhum processo com aquela pasta de usuário ficou.
 
 Janelas do VS Code aparecem na tela durante a prova.
