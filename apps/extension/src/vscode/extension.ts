@@ -27,6 +27,7 @@ import type { Screen } from '../screens/screens.ts';
 import { missingInSetup } from '../screens/setup-needs.ts';
 import { loopsRefreshKey, type ProjectLoops } from '../views/loops.ts';
 import { focusTerminalOf } from './terminal-focus.ts';
+import { startDictation } from './dictation.ts';
 import { startWindowAlerts } from './window-alerts.ts';
 import { startWindowPresence } from './window-presence.ts';
 import { startAccountMoves } from './account-moves.ts';
@@ -354,6 +355,11 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
     usageBar,
     { dispose: presence.dispose },
     loopsTree,
+    startDictation({
+      workspace: () => supervisor.snapshot().workspace,
+      trees: [needsYou, sessions],
+      log,
+    }),
     { dispose: panels.dispose },
     { dispose: openings.dispose },
     {

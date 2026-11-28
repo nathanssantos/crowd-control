@@ -1,0 +1,151 @@
+# ADR-0036 — O ajudante nativo é um app próprio, aberto pelo LaunchServices, com assinatura estável
+
+- **Estado:** aceita. O certificado próprio e a prova com o microfone de verdade ficam para a sessão assistida
+- **Data:** 28/11/2026
+
+## Contexto
+
+O assistente de voz precisa de permissões do macOS: microfone, acessibilidade, automação e, talvez, gravação de tela
+(`docs/plano-assistente.md`, seções 4, 7 e 11). O plano pôs todas num processo só, o ajudante "Crowd Control", em
+`native/helper/`. Duas perguntas ficaram abertas:
+
+1. **Em nome de quem o macOS pede e guarda a permissão?** O ajudante é subido pelo serviço, e o serviço nasce da
+   extensão do VS Code.
+2. **O que faz a permissão sobreviver a um novo build?** Sem isso, cada build pede o microfone de novo.
+
+### Como o macOS atribui o pedido
+
+- O TCC, o sistema de privacidade do macOS, procura o **código responsável**: "the nearest 'parent' of the process that
+  the user knows about". O algoritmo "is complex and evolves over time" ([thread 751802](https://developer.apple.com/forums/thread/751802), resposta da Apple, DTS).
+- Uma ferramenta rodada do Terminal tem o Terminal como responsável. Um processo filho de um app tem esse app como
+  responsável ([thread 756510](https://developer.apple.com/forums/thread/756510), DTS). O macOS segue a cadeia de pai
+  para filho, com exceções que ele não documenta ([thread 805245](https://developer.apple.com/forums/thread/805245), DTS).
+- **Não há API pública para abrir mão da responsabilidade:** "There is no general API for managing this"
+  ([thread 731504](https://developer.apple.com/forums/thread/731504), DTS). A função `responsibility_spawnattrs_setdisclaim`,
+  que o LLDB, o Chromium e o Qt Creator usam, não está em nenhum cabeçalho público. Só fontes de fora a descrevem
+  ([blog do Qt](https://www.qt.io/blog/the-curious-case-of-the-responsible-process)).
+- O mesmo blog mediu que um app aberto pelo `open` (LaunchServices) tem o launchd como pai e vira responsável por si
+  mesmo. Ele mediu também um app aberto de dentro do VS Code: o responsável era o Electron do VS Code. A descrição de uso
+  do microfone (`NSMicrophoneUsageDescription`) também é lida do responsável. Isso é medição de terceiros, não texto da
+  Apple.
+
+**Medido nesta máquina em 28/11/2026, sem nenhum diálogo** (Apple M3 Pro, macOS 27.2.1):
+
+| Como o ajudante subiu | Pai | `permissions.status` |
+|---|---|---|
+| Como filho, pelos testes, dentro de um terminal do VS Code | o processo de teste | microfone `granted`, acessibilidade `granted`, gravação de tela `granted` |
+| Pelo `launch.sh` (`open -n -g -j`) | launchd (pid 1) | microfone `notDetermined`, acessibilidade `notGranted`, gravação de tela `notGranted` |
+
+Como filho, o ajudante herda as permissões do VS Code e falaria em nome dele. Aberto pelo LaunchServices, ele tem as
+próprias permissões, ainda não pedidas. O nome no diálogo ainda não foi visto: isso é da sessão assistida.
+
+### O que faz a permissão sobreviver a um novo build
+
+- O macOS grava o **requisito designado** (DR) da assinatura do app e, a cada acesso, confere se a versão atual o
+  satisfaz ([TN3127](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements)).
+- **Assinatura ad hoc:** "has a DR but it's tied to that specific version of the code". "If you tweak the code and run it
+  again, macOS repeats that prompt" (TN3127). "Ad hoc signed code does not include a stable DR"
+  ([thread 795739](https://developer.apple.com/forums/thread/795739), DTS). "99 times out of a 100 this is caused by the
+  program not having a stable signing identity" ([thread 707177](https://developer.apple.com/forums/thread/707177), DTS).
+- **Certificado próprio (autoassinado):** "Stability is determined through the DR, and does not depend on the nature of
+  the certificate authority used. … Self-signed identities and homemade certificate authorities (CA) work by default for
+  this case" ([Code Signing Guide, About](https://developer.apple.com/library/archive/documentation/Security/Conceptual/CodeSigningGuide/AboutCS/AboutCS.html)).
+  O certificado do Certificate Assistant só serve para isso: validar o DR do código assinado
+  ([Code Signing Guide, Procedures](https://developer.apple.com/library/archive/documentation/Security/Conceptual/CodeSigningGuide/Procedures/Procedures.html)).
+  Que o TCC aceita esse DR entre builds é inferência: junta as duas frases acima. A sessão assistida prova.
+- **Developer ID:** o DR leva `anchor apple generic`, o identificador e o Team ID (`certificate leaf[subject.OU]`).
+  É estável, e é o único que outro Mac aceita sem aviso (TN3127). Pede a conta paga de desenvolvedor da Apple.
+- Trocar de identidade também troca o DR, e o macOS pede de novo (TN3127).
+
+**Medido nesta máquina em 28/11/2026:**
+
+- O DR do ajudante assinado ad hoc é `cdhash H"2796251e…"`.
+- Um build sem mudança dá o mesmo cdhash.
+- Mudar só o `CFBundleVersion` do `Info.plist` dá outro: `80a1c0a6…` com a versão 1, `b7534fa1…` com a versão 2.
+  Qualquer mudança no código ou no pacote vira um app novo para o TCC.
+
+### O resto do que o ajudante usa
+
+- **Microfone sem sandbox e sem hardened runtime:** o direito `com.apple.security.device.audio-input` pertence ao
+  hardened runtime ([documentação](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.device.audio-input)).
+  Sem hardened runtime, ele não faz falta (inferência, apoiada na [thread 698926](https://developer.apple.com/forums/thread/698926)).
+  A descrição de uso é obrigatória: sem ela, pedir o microfone "raises an exception"
+  ([requestAccess](https://developer.apple.com/documentation/avfoundation/avcapturedevice/requestaccess(for:completionhandler:))).
+- **Conferir sem pedir:** `AVCaptureDevice.authorizationStatus`
+  ([documentação](https://developer.apple.com/documentation/avfoundation/avcapturedevice/authorizationstatus(for:))),
+  `AXIsProcessTrusted` ([documentação](https://developer.apple.com/documentation/applicationservices/1460720-axisprocesstrusted)),
+  `CGPreflightScreenCaptureAccess` ("reports the current state without prompting",
+  [thread 839069](https://developer.apple.com/forums/thread/839069)) e `AEDeterminePermissionToAutomateTarget` com
+  `askUserIfNeeded` falso ("do not prompt the user", cabeçalho `AppleEvents.h`).
+- **Títulos de janela:** `CGWindowListCopyWindowInfo` "never triggers an authorization prompt"; sem gravação de tela,
+  o nome da janela não vem ([WWDC19, sessão 701](https://developer.apple.com/videos/play/wwdc2019/701/)). Desde então,
+  quais campos vêm sem permissão não é documentado (thread 839069). A ausência do título não serve de teste de permissão.
+- **Atalho global:** `NSEvent.addGlobalMonitorForEvents` precisa de acessibilidade
+  ([documentação](https://developer.apple.com/documentation/appkit/nsevent/addglobalmonitorforevents(matching:handler:))),
+  e o `CGEventTap` precisa de Monitoramento de Entrada ([thread 724608](https://developer.apple.com/forums/thread/724608)).
+  O `RegisterEventHotKey` do Carbon é o que a Apple "likes the most", embora não o recomende por ser do Carbon
+  ([thread 735223](https://developer.apple.com/forums/thread/735223)). Nenhuma fonte da Apple diz que ele dispensa
+  permissão: isso vem de quem usa. Nos testes, ele registrou sem pedir nada. Desde o macOS 15, o sistema recusou em
+  algumas versões o atalho com só `option` e `shift` ([thread 763878](https://developer.apple.com/forums/thread/763878)).
+- **O som dos outros apps:** o modo de voz abaixa o resto do áudio. Desde o macOS 14, a propriedade
+  `voiceProcessingOtherAudioDuckingConfiguration` escolhe o quanto (`default`, `min`, `mid`, `max`) e liga o abaixamento
+  avançado, que abaixa mais quando alguém fala e menos no silêncio
+  ([documentação](https://developer.apple.com/documentation/avfaudio/avaudioinputnode/voiceprocessingotheraudioduckingconfiguration),
+  [WWDC23, sessão 10235](https://developer.apple.com/videos/play/wwdc2023/10235/)). Nenhuma fonte mostra como desligar
+  de todo ([thread 839831](https://developer.apple.com/forums/thread/839831), sem resposta).
+- **Quem usa o microfone:** as propriedades de processo do Core Audio (`kAudioHardwarePropertyProcessObjectList`,
+  `kAudioProcessPropertyIsRunningInput`, PID e bundle id) não pedem permissão nesta máquina. O cabeçalho não diz desde
+  que versão existem; as torneiras de áudio que dependem delas são do macOS 14.2. Um relato sem resposta da Apple diz
+  que o aviso de mudança do `IsRunningInput` não disparava no macOS 15.0.1
+  ([thread 770348](https://developer.apple.com/forums/thread/770348)).
+
+Todas as fontes foram consultadas em 28/11/2026.
+
+## Decisão
+
+1. **O ajudante é um app próprio**, `Crowd Control.app`, com o bundle id `local.crowd-control.helper`, `LSUIElement`
+   (sem ícone no Dock) e a descrição de uso do microfone em português. O nome do assistente nunca entra no pacote.
+2. **Ele sobe pelo LaunchServices, nunca como filho.** O serviço chama `native/helper/launch.sh <pasta> --owner-pid
+   <pid do serviço>`, que usa `open -n -g -j`. O ajudante sai sozinho quando o serviço sai. Isso troca o "filho do
+   serviço" da tabela da seção 4 do plano: o ciclo de vida fica preso ao serviço pelo `--owner-pid`, e a permissão fica
+   em nome do ajudante.
+3. **Nenhum comando abre diálogo, salvo `permissions.request`.** Os outros conferem a permissão sem pedir e falham com
+   `permission.missing`. O setup é quem pede, uma permissão por vez, com o motivo na tela.
+4. **Agora, assinatura ad hoc.** Ela serve aos testes e ao desenvolvimento, que nunca usam o microfone de verdade.
+5. **Recomendado para o uso diário: um certificado próprio, criado na máquina.** Ele é grátis e dá um DR estável. A
+   pessoa cria o certificado uma vez; ninguém o cria por ela, e nada aqui toca as chaves:
+   1. Abra o Acesso às Chaves (Keychain Access) e escolha **Acesso às Chaves > Assistente de Certificado > Criar um
+      Certificado**.
+   2. Nome: `Crowd Control Local`. Tipo de identidade: **Raiz autoassinada**. Tipo de certificado: **Assinatura de
+      código**. Clique em **Criar**.
+   3. No terminal, na checkout: `CROWD_CONTROL_HELPER_SIGN_IDENTITY="Crowd Control Local" pnpm helper:build`.
+   4. Na primeira assinatura, o macOS pergunta se o `codesign` pode usar a chave. Clique em **Sempre Permitir**.
+   5. Confira o DR: `codesign -d -r - "native/helper/build/Crowd Control.app"` deve mostrar `identifier
+      "local.crowd-control.helper" and certificate leaf = H"…"`, e não `cdhash`.
+   6. Rode `native/helper/measure-attended.sh` com a mesma variável: a etapa 8 prova que a permissão sobrevive a um
+      novo build.
+6. **Para levar a outro Mac: Developer ID.** Só ele passa pelo Gatekeeper sem aviso. Fica para quando houver
+   distribuição.
+
+## Consequências
+
+- Com ad hoc, cada build é um app novo para o TCC: a permissão do microfone se perde, e o macOS pergunta de novo. A
+  lista de Privacidade pode ganhar linhas repetidas de "Crowd Control". Nos testes automáticos isso não aparece, porque
+  eles nunca usam o microfone de verdade.
+- Trocar de ad hoc para o certificado próprio, ou do certificado para o Developer ID, pede as permissões uma vez mais.
+- O serviço não é o pai do ajudante: ele não lê a saída nem o código de saída do processo. O canal é o socket de
+  controle, e o log vai para `<pasta>/helper.log`.
+- Um app aberto pelo LaunchServices fica registrado no banco do LaunchServices com o caminho da checkout. Mudar a
+  checkout de lugar só pede um novo `pnpm helper:build`.
+
+## Alternativas descartadas
+
+- **Subir o ajudante como filho do serviço.** O responsável seria o VS Code: o diálogo e a lista de Privacidade
+  mostrariam o VS Code, a descrição de uso lida seria a dele, e o ajudante herdaria tudo o que o VS Code já tem
+  (medido acima). Mudar de janela ou de terminal mudaria quem responde.
+- **Abrir mão da responsabilidade com `responsibility_spawnattrs_setdisclaim`.** Funciona no LLDB e no Chromium, mas é
+  interface privada. Pode mudar ou sumir em qualquer versão do macOS.
+- **Um `LaunchAgent` com `AssociatedBundleIdentifiers`.** Instala arquivo em `~/Library/LaunchAgents` e põe o ajudante
+  para subir com a sessão, mesmo sem o VS Code. O assistente só deve ouvir com a extensão ativa (seção 11 do plano).
+- **Só assinatura ad hoc.** A permissão se perde a cada build.
+- **Developer ID já.** Pede a conta paga, e hoje só esta máquina usa o ajudante.

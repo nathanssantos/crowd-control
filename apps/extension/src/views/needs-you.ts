@@ -1,3 +1,4 @@
+import { speakable } from '../dictation/recording.ts';
 import {
   dismissedPendings,
   pendingKey,
@@ -106,6 +107,7 @@ function waitingNode(session: WaitingTerminal, log: Warner): ViewNode {
     children: [],
     role: 'waiting_session',
     action: { kind: 'go_to_terminal', terminalId: session.id },
+    ...(speakable(session) ? { speakTo: session.id } : {}),
   };
 }
 

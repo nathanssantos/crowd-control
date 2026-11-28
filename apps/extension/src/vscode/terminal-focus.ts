@@ -32,25 +32,34 @@ async function openTerminals(): Promise<OpenTerminal<vscode.Terminal>[]> {
   );
 }
 
-export async function focusTerminalOf(
+export async function terminalForSession(
   terminalId: string,
   workspace: WorkspaceState | null,
   log: vscode.LogOutputChannel,
-): Promise<void> {
+): Promise<vscode.Terminal | null> {
   const session = workspace?.terminals[terminalId];
   if (!session) {
     void vscode.window.showInformationMessage('Esta sessão não está mais aberta.');
-    return;
+    return null;
   }
   const match = terminalOfSession(
     session,
     await openTerminals(),
     processChain(processOfSession(session)),
   );
-  log.info(`Ir para o terminal da sessão ${terminalId}: ${match.kind}.`);
+  log.info(`Terminal da sessão ${terminalId}: ${match.kind}.`);
   if (match.kind === 'outside') {
     void vscode.window.showInformationMessage(outsideMessage(match.directory));
-    return;
+    return null;
   }
-  match.handle.show(false);
+  return match.handle;
+}
+
+export async function focusTerminalOf(
+  terminalId: string,
+  workspace: WorkspaceState | null,
+  log: vscode.LogOutputChannel,
+): Promise<void> {
+  const terminal = await terminalForSession(terminalId, workspace, log);
+  terminal?.show(false);
 }

@@ -18,6 +18,10 @@ export function processOfSession(session: Pick<TerminalSession, 'pid'>): number 
   return session.pid ?? null;
 }
 
+export function runsInTheEditor(session: Pick<TerminalSession, 'termProgram'>): boolean {
+  return (session.termProgram ?? VSCODE_TERM_PROGRAM) === VSCODE_TERM_PROGRAM;
+}
+
 export function terminalOfSession<Handle>(
   session: TerminalSession,
   terminals: readonly OpenTerminal<Handle>[],
@@ -27,8 +31,7 @@ export function terminalOfSession<Handle>(
     .map((pid) => terminals.find((terminal) => terminal.processId === pid))
     .find((terminal) => terminal !== undefined);
   if (byProcess) return { kind: 'by_process', handle: byProcess.handle };
-  const outsideTheEditor = (session.termProgram ?? VSCODE_TERM_PROGRAM) !== VSCODE_TERM_PROGRAM;
-  if (outsideTheEditor) return { kind: 'outside', directory: session.directory };
+  if (!runsInTheEditor(session)) return { kind: 'outside', directory: session.directory };
   const directory = resolve(session.directory);
   const byFolder = terminals.find(
     (terminal) => terminal.cwd !== null && resolve(terminal.cwd) === directory,

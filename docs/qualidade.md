@@ -109,6 +109,19 @@ Abre o VS Code instalado pelo Playwright, com a extensão, o serviço simulado e
 uma área de trabalho, por isso fica fora do `pnpm gate`. Roda antes de abrir uma revisão que mexe em `apps/extension`
 ou em `e2e-vscode`. Leva cerca de 30 s nesta máquina, com as vinte e duas provas. Como funciona: `docs/extensao.md`.
 
+## O ajudante nativo
+
+```
+pnpm helper:build
+pnpm helper:test
+```
+
+O ajudante do assistente é Swift, em `native/helper/`, e fica fora do `pnpm gate`: o portão é de Node, e o Swift só
+existe no macOS. O `helper:test` usa o Swift Testing (as ferramentas de linha de comando não trazem o XCTest). Ele roda
+os testes de unidade e todos os comandos pelos sockets de verdade, com um WAV no lugar do microfone e a saída
+renderizada fora do dispositivo. Nenhum teste grava o microfone, toca nos alto-falantes ou abre um diálogo de
+permissão. Leva cerca de 18 s nesta máquina. Roda antes de abrir uma revisão que mexe em `native/helper`.
+
 ## Integração contínua
 
 `.github/workflows/ci.yml` roda o portão e a análise estática em toda revisão aberta contra a `main`, e por disparo
