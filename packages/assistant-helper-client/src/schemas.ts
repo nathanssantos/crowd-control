@@ -134,6 +134,7 @@ export type WindowMenuEntry = z.input<typeof menuEntry>;
 
 const windowState = z.strictObject({
   visible: z.boolean(),
+  onScreen: z.boolean(),
   mode: windowMode,
   frame: z.strictObject({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }),
   interactive: z.boolean(),
@@ -252,11 +253,12 @@ export const commandSchemas = {
   },
   'app.frontmost': { params: empty, result: z.strictObject({ app: runningApp.nullable() }) },
   'window.list': {
-    params: empty,
+    params: z.strictObject({ layers: z.enum(['normal', 'all']).optional() }),
     result: z.strictObject({
       windows: z.array(
         z.strictObject({
           windowId: z.number(),
+          layer: z.number(),
           pid: z.number(),
           app: z.string().nullable(),
           bundleId: z.string().nullable(),

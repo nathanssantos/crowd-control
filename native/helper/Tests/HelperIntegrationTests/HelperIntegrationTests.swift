@@ -55,6 +55,11 @@ private func writeWAV(_ samples: [Float], sampleRate: Int, channels: Int, into d
 
 private func code(_ reply: ControlReply) -> String? { reply.failure?.code }
 
+private let offlineRenderQuantumNanoseconds = 10_000_000.0
+private let offlineRenderTickNanoseconds = 5_000_000.0
+private let schedulingMarginNanoseconds = 5_000_000.0
+private let offlineRenderLagNanoseconds = offlineRenderQuantumNanoseconds + offlineRenderTickNanoseconds + schedulingMarginNanoseconds
+
 private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double {
     client.discardEvents()
     usleep(useconds_t(seconds * 1_000_000))
@@ -451,8 +456,8 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
             #expect(stop["speech"] == "cut")
             let end = try #require(stop["outputEndUptimeNs"]?.doubleValue)
             let start = try #require(started.data["outputStartUptimeNs"]?.doubleValue)
-            #expect(end >= Double(sentAt) - 10_000_000)
-            #expect(end <= Double(stop.isNull ? 0 : uptimeNanoseconds()))
+            #expect(end >= Double(sentAt) - offlineRenderLagNanoseconds)
+            #expect(end <= Double(uptimeNanoseconds()))
             #expect(abs((stop["playedMs"]?.doubleValue ?? 0) - (end - start) / 1e6) < 1)
         }
     }

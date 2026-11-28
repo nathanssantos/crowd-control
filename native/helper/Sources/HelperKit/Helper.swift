@@ -497,8 +497,10 @@ public final class Helper {
         handlers[CommandName.appFrontmost] = { [unowned self] _, respond in
             self.onMain(respond) { ["app": self.desktop.frontmostApp()] }
         }
-        handlers[CommandName.windowList] = { [unowned self] _, respond in
-            respond(.success(self.desktop.listWindows()))
+        handlers[CommandName.windowList] = { [unowned self] request, respond in
+            let layers = try request.string("layers") ?? "normal"
+            guard layers == "normal" || layers == "all" else { throw ControlFailure.invalidParam("layers", "must be normal or all") }
+            respond(.success(self.desktop.listWindows(allLayers: layers == "all")))
         }
         handlers[CommandName.windowFocus] = { [unowned self] request, respond in
             guard let windowId = try request.integer("windowId") else { throw ControlFailure.missingParam("windowId") }

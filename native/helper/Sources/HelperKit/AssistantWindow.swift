@@ -266,6 +266,7 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
         let frame = storedFrame(of: active)
         return [
             "visible": .bool(visible),
+            "onScreen": .bool(active.isVisible),
             "mode": .string(mode.rawValue),
             "frame": [
                 "x": .number(Double(frame.origin.x)),
@@ -328,6 +329,7 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
             return
         }
         target.alphaValue = 1
+        if NSApp.isHidden { NSApp.unhideWithoutActivation() }
         if mode == .widget {
             widget.orderFrontRegardless()
             startMonitoring()
