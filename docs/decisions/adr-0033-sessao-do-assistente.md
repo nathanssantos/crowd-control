@@ -1,6 +1,6 @@
 # ADR-0033 — A sessão do assistente: a exceção à ADR-0029, item 1
 
-- **Estado:** aceita. A medição dos conectores passados um a um ainda falta
+- **Estado:** aceita
 - **Data:** 28/11/2026
 
 ## Contexto
@@ -20,6 +20,9 @@ O motor do painel antigo (`crowd-control-classic/packages/agent-runtime`) já di
 2. **Uma sessão longa, em entrada contínua.** O serviço abre uma `query` com uma fila de mensagens e manda cada turno
    por ela. A sessão:
    - repassa o texto conforme chega (`includePartialMessages`), e a mensagem inteira quando ela termina;
+   - corta o texto em frases conforme elas fecham e entrega cada frase fechada à fala, enquanto o resto ainda chega
+     (`kind: 'sentence'`). O corte conhece a pontuação do português, abreviações, números como "1.5" e listas
+     lidas em voz alta. O "cancela" descarta o que ainda não foi entregue e o resto daquele turno;
    - para quando a pessoa diz "cancela" (`interrupt`);
    - troca de modelo sem reiniciar (`setModel`);
    - aplica uma persona nova no turno seguinte: fecha e reabre a mesma conversa (`resume`), com o prompt novo.
@@ -50,12 +53,20 @@ O motor do painel antigo (`crowd-control-classic/packages/agent-runtime`) já di
      (`allowedConnectors`). O resto da configuração da pessoa continua de fora;
    - o Claude in Chrome entra pelo argumento `--chrome` (`chrome: true`), que liga o servidor embutido (medido);
    - o tipo `claudeai-proxy` não está na lista de tipos aceitos em `mcpServers` no SDK 0.3.332, mas a documentação
-     do próprio SDK diz que ele pode ser passado ali. O script de medição confere isso.
+     do próprio SDK diz que ele pode ser passado ali, e ele conecta (medido);
+   - ao abrir a sessão, o cérebro lê as ferramentas de cada conector, com as marcas de cada uma (`readOnly`,
+     `destructive`, `openWorld`), pelo `mcpServerStatus()`, e as entrega ao portão. Antes disso, nenhuma ferramenta de
+     conector passa. A classe sai dessas marcas ([ADR-0034](adr-0034-portao-de-autorizacao.md)), nunca do que vem
+     na chamada.
 8. **A troca de conta reinicia a sessão.** Os conectores seguem a conta, e a conta pode trocar pela
    [ADR-0018](adr-0018-varias-contas-e-troca-automatica.md). Na troca, o serviço lê os conectores da conta nova e
    chama `changeAccount`. No turno seguinte, a sessão reabre a mesma conversa (`resume`) na pasta da conta nova, com a
    lista nova de servidores.
-9. **O juiz e a conferência de repasse** do portão são chamadas de um turno só, sem ferramenta, sem servidor MCP e sem
+9. **A situação dos projetos** sai de duas funções puras: o quadro inteiro, curto (cinco projetos e dez sessões
+   cabem em menos de 40 linhas), e só o que mudou desde o turno anterior. Título de sessão, pergunta de agente,
+   título de loop e nome de conta entram entre aspas, escapados numa linha só, como dado. O texto avisa que o que
+   está entre aspas é dado de fora.
+10. **O juiz e a conferência de repasse** do portão são chamadas de um turno só, sem ferramenta, sem servidor MCP e sem
    gravar a conversa. Cada uma vê só o que precisa: os itens e as palavras da pessoa, ou a fala e o pedido.
 
 ## Consequências
@@ -75,8 +86,10 @@ O motor do painel antigo (`crowd-control-classic/packages/agent-runtime`) já di
 | Toda chamada de ferramenta chega ao portão pelo hook, e é negada quando ele não libera | Testes, com o portão de verdade |
 | Sem servidor MCP na sessão do assistente. Com as configurações da pessoa: `playwright` e `figma` (escopo do usuário) e os conectores do claude.ai da conta, sem Slack nesta conta. Com `--chrome`, o `claude-in-chrome` conecta | Medido em 28/11/2026, Opus, conta em uso |
 | Um turno curto: primeiro texto em 2152 ms, num pedaço só, 937 tokens de escrita no cache, 9 de saída, US$ 0,0077 | Medido em 28/11/2026. Uma resposta de duas palavras não mostra se o texto chega aos poucos |
-| Os conectores passados um a um aparecem na sessão do assistente | **Falta.** O script mede |
-| Se o texto chega aos poucos numa resposta de três frases, com Opus e com Sonnet | **Falta.** O script mede, com `--utterance` |
+| Os conectores passados um a um (`claudeai-proxy`) conectam na sessão do assistente: `claude.ai Claude Docs` (9 ferramentas), `claude.ai Gmail` (31) e `claude.ai Google Calendar` (9). As marcas chegam: `readOnly` nas leituras, `openWorld` em enviar, responder e encaminhar do Gmail, `destructive` em apagar, lixeira, spam e tirar marcador, e nada em criar e atualizar | Medido em 28/11/2026 |
+| O `claude-in-chrome` conecta com `--chrome` e lista 20 ferramentas, as mesmas da tabela do portão | Medido em 28/11/2026 |
+| O texto chega aos poucos, numa resposta de três frases. Opus (`claude-opus-5-5`): primeiro texto em 2783 ms, 26 pedaços até 4028 ms, 248 tokens de saída, 974 de escrita no cache, US$ 0,0129. Sonnet (`claude-sonnet-5-5`): primeiro texto em 1124 ms, 20 pedaços até 1898 ms, 130 tokens de saída, US$ 0,0052 | Medido em 28/11/2026, SDK 0.3.332. A medição do painel antigo ("inteiro no fim", 25/11/2026) não vale mais |
+| A primeira frase pode ir para a fala assim que fecha: com Sonnet, por volta de 1,1 s depois do pedido; com Opus, por volta de 2,8 s, mais o tempo de fechar a frase | Suposto a partir dos números acima. Falta medir com a fala de verdade |
 
 ## Alternativas descartadas
 
