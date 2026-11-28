@@ -33,10 +33,9 @@ class WhisperRuntime:
         self.last_used = time.monotonic()
         self.state = UNLOADED
 
-    @property
-    def server_pid(self) -> int | None:
+    def pids(self) -> list[int]:
         server = self._server
-        return server.process.pid if server is not None else None
+        return server.pids() if server is not None else []
 
     def load(self) -> None:
         with self._state_lock:

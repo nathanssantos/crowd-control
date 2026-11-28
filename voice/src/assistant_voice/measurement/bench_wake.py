@@ -6,7 +6,6 @@ from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass
 
 import numpy as np
-import psutil
 
 from assistant_voice.audio import SPEECH_SAMPLE_RATE, Pcm, read_wav, write_wav
 from assistant_voice.defaults import DEFAULT_WAKE_PHRASE_TEMPLATES
@@ -155,7 +154,7 @@ def run_listener(name: str, templates: tuple[str, ...], prompt: str) -> dict[str
     log_path = logs_dir() / "whisper-server-listener.log"
     server = WhisperServer(WHISPER_SMALL, command_prefix=TIME_COMMAND, log_path=log_path).start()
     try:
-        server_process = psutil.Process(server.process.pid).children()[0]
+        server_process = server.server_process()
         server_cpu_before = sum(server_process.cpu_times()[:2])
         listener = TranscriptionListener(SileroVad(), server, matcher, prompt=prompt)
         cpu_started, wall_started = time.process_time(), time.monotonic()

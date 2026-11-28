@@ -31,6 +31,7 @@ class Rig:
         self.small = ScriptedTranscriber("whisperSmall", list(small))
         self.large = ScriptedTranscriber("whisperLarge", list(large))
         self.preloads = 0
+        self.now = START
         self.timeline = PlaybackTimeline()
         self.received = 0
         self.engine = VoiceEngine(
@@ -43,7 +44,7 @@ class Rig:
             timeline=self.timeline,
             settings=VoiceSettings(name="Vega", wake_phrases=("ei {nome}", "ô {nome}")),
             segmenter_settings=SegmenterSettings(minimum_silence_ms=256, minimum_speech_ms=64, padding_ms=0),
-            clock=lambda: START,
+            clock=lambda: self.now,
         )
         self.engine.wake_listening = True
 
@@ -212,3 +213,49 @@ def test_push_to_talk_terms_are_corrected_only_for_that_utterance():
     rig.engine.process_pending()
     texts = [data["text"] for name, data in rig.events if name == "utterance"]
     assert texts == ["Chama o useEffect.", "Chama o use effect."]
+
+
+def test_a_tap_closes_itself_when_the_person_stops_speaking():
+    rig = Rig(large=["Pausa o loop."])
+    rig.engine.open_push_to_talk("tap-1", (), mode="tap")
+    rig.feed(1.0)
+    rig.engine.process_pending()
+    assert rig.names() == ["speech.started", "speech.ended", "ptt.closed", "utterance"]
+    assert rig.data("ptt.closed") == {"id": "tap-1", "reason": "speechEnded"}
+    assert rig.data("utterance")["id"] == "tap-1"
+    with pytest.raises(PushToTalkError):
+        rig.engine.close_push_to_talk()
+
+
+def test_a_hold_stays_open_after_the_person_stops_speaking():
+    rig = Rig(large=["Pausa o loop."])
+    rig.engine.open_push_to_talk("hold-1", ())
+    rig.feed(1.0)
+    rig.engine.process_pending()
+    assert "ptt.closed" not in rig.names()
+    assert rig.engine.close_push_to_talk() == "hold-1"
+
+
+def test_a_tap_with_no_speech_times_out_without_an_utterance():
+    rig = Rig()
+    rig.engine.open_push_to_talk("tap-2", (), mode="tap", timeout_seconds=3.0)
+    rig.feed(0.0, silence_seconds=0.5)
+    rig.now = START + 3.5
+    rig.engine.expire_push_to_talk()
+    rig.engine.process_pending()
+    assert rig.names() == ["ptt.closed"]
+    assert rig.data("ptt.closed") == {"id": "tap-2", "reason": "timeout"}
+
+
+def test_a_tap_that_heard_speech_does_not_time_out_while_the_person_talks():
+    rig = Rig()
+    rig.engine.open_push_to_talk("tap-3", (), mode="tap", timeout_seconds=0.1)
+    rig.feed(1.0, silence_seconds=0.0)
+    rig.now = START + 5.0
+    rig.engine.expire_push_to_talk()
+    assert "ptt.closed" not in rig.names()
+
+
+def test_an_unknown_push_to_talk_mode_is_refused():
+    with pytest.raises(PushToTalkError):
+        Rig().engine.open_push_to_talk("x", (), mode="latch")
