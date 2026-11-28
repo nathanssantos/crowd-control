@@ -101,6 +101,16 @@ sleep 1
 record "com modo de voz: $("$measure" echo --data-dir "$data_dir" --voice-processing on)"
 tell "Compare os dois aboveBaselineDb. Quanto mais baixo o segundo, mais eco o modo de voz tirou."
 
+say_step "3b. Quando a voz dele soa de verdade (linha do tempo)"
+tell "Fique em silêncio. O Mac vai tocar um estalo curto, duas vezes: sem e com o modo de voz."
+tell "O microfone ouve o estalo, e o script compara a hora em que ele foi ouvido com a hora prevista pelo ajudante."
+tell "O número que importa é estimateErrorMs: quanto a estimativa de latência erra. Perto de zero é bom."
+wait_enter "Pronto? Não fale até o fim desta etapa."
+record "linha do tempo sem modo de voz: $("$measure" loopback --data-dir "$data_dir" --voice-processing off 2>&1)"
+sleep 1
+record "linha do tempo com modo de voz: $("$measure" loopback --data-dir "$data_dir" --voice-processing on 2>&1)"
+tell "Se aparecer found=false, o microfone não ouviu o estalo: aumente o volume e rode o script de novo."
+
 say_step "4. O som dos outros aplicativos abaixa?"
 tell "Comece a tocar uma música em outro app (Música, Spotify ou um vídeo), num volume confortável."
 wait_enter "A música está tocando?"
