@@ -1,0 +1,106 @@
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import type { CardWriter, ProjectSources } from '@crowd-control/assistant-brain';
+import { commitHomeChange, type RunGit, runGit } from '../assistant-home.ts';
+import { Refused } from '../errors.ts';
+
+export const CLAUDE_MD_CHARS = 12_000;
+export const README_CHARS = 8_000;
+export const SKILL_NAMES = 60;
+const PROJECT_MARKERS = ['.git', 'CLAUDE.md', '.claude'];
+const READMES = ['README.md', 'README', 'readme.md', 'Readme.md'];
+const CARDS_FOLDER = 'projects';
+const SOURCES_LINE = /^sources: ([0-9a-f]{64})$/mu;
+const FRONT_MATTER = /^---\n[\s\S]*?\n---\n/u;
+
+export interface ProjectFolder {
+  name: string;
+  path: string;
+}
+
+export interface ProjectCardsOptions {
+  projectsFolder: () => string;
+  home: () => string;
+  writeCard: CardWriter;
+  git?: RunGit;
+}
+
+export interface ProjectCards {
+  projects: () => ProjectFolder[];
+  index: () => string;
+  read: (name: string) => Promise<string>;
+}
+
+function bounded(path: string, limit: number): string | null {
+  if (!existsSync(path)) return null;
+  const text = readFileSync(path, 'utf8');
+  return text.length > limit ? `${text.slice(0, limit)}\n[cortado]` : text;
+}
+
+export function projectSources(project: ProjectFolder): ProjectSources {
+  const readme = READMES.map((name) => join(project.path, name)).find((path) => existsSync(path));
+  const skillsFolder = join(project.path, '.claude', 'skills');
+  const skills = existsSync(skillsFolder)
+    ? readdirSync(skillsFolder, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => entry.name)
+        .sort()
+        .slice(0, SKILL_NAMES)
+    : [];
+  return {
+    project: project.name,
+    claudeMd: bounded(join(project.path, 'CLAUDE.md'), CLAUDE_MD_CHARS),
+    readme: readme === undefined ? null : bounded(readme, README_CHARS),
+    skills,
+  };
+}
+
+export function sourcesHash(sources: ProjectSources): string {
+  return createHash('sha256').update(JSON.stringify(sources)).digest('hex');
+}
+
+export function createProjectCards(options: ProjectCardsOptions): ProjectCards {
+  const git = options.git ?? runGit;
+  const cardFile = (name: string) => join(options.home(), CARDS_FOLDER, `${name}.md`);
+
+  const projects = (): ProjectFolder[] => {
+    const root = options.projectsFolder();
+    if (!existsSync(root)) return [];
+    const home = basename(options.home());
+    return readdirSync(root, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.') && entry.name !== home)
+      .map((entry) => ({ name: entry.name, path: join(root, entry.name) }))
+      .filter((project) => PROJECT_MARKERS.some((marker) => existsSync(join(project.path, marker))))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  };
+
+  return {
+    projects,
+    index: () => {
+      const lines = projects().map((project) =>
+        existsSync(cardFile(project.name))
+          ? `- ${project.name}: cartão em projects/${project.name}.md`
+          : `- ${project.name}: sem cartão ainda`,
+      );
+      return lines.length > 0 ? lines.join('\n') : 'Nenhum projeto na pasta dos projetos.';
+    },
+    read: async (name) => {
+      const project = projects().find((candidate) => candidate.name === name);
+      if (!project) throw new Refused(`Não há projeto ${name} na pasta dos projetos.`);
+      const sources = projectSources(project);
+      const hash = sourcesHash(sources);
+      const file = cardFile(name);
+      const stored = existsSync(file) ? readFileSync(file, 'utf8') : null;
+      if (stored !== null && SOURCES_LINE.exec(stored)?.[1] === hash) {
+        return stored.replace(FRONT_MATTER, '');
+      }
+      const card = await options.writeCard(sources);
+      if (card === null)
+        throw new Refused(`O cartão do projeto ${name} não pôde ser escrito agora.`);
+      writeFileSync(file, `---\nsources: ${hash}\n---\n${card}\n`);
+      await commitHomeChange(options.home(), `card: ${name}`, git);
+      return `${card}\n`;
+    },
+  };
+}
