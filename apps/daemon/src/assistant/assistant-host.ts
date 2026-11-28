@@ -6,6 +6,8 @@ import {
   type RuntimeClock,
   type ScriptedVoice,
   type TalkOutcome,
+  VOICE_SIMULATIONS,
+  type VoiceSimulation,
 } from '@crowd-control/assistant-runtime';
 import { assistantViewOf } from '@crowd-control/core';
 import {
@@ -17,18 +19,34 @@ import {
   type RestoredPersona,
   type SimulateBody,
   type SimulatedAnswer,
+  ITEM_LIFE_MS,
+  type ProposalItem,
   type TalkAction,
   wakePhrasesOf,
 } from '@crowd-control/protocol';
 import type { EventStore } from '../event-store.ts';
 import type { WorkspaceManager } from '../workspace-manager.ts';
+import { assistantHomeOf, ensureAssistantHome } from './assistant-home.ts';
+import { dictationGlossary } from './glossary.ts';
 import { createLevelsBroadcast, type LevelsBroadcast } from './levels-broadcast.ts';
 import { createPersonaFile, type PersonaFile } from './persona-file.ts';
+
+export interface AssistantWindow {
+  available: () => boolean;
+  setVisible: (visible: boolean) => void;
+}
+
+export type WindowOutcome = 'shown' | 'hidden' | 'unavailable';
 
 export interface AssistantHost {
   mode: AssistantMode;
   snapshot: () => AssistantSnapshot;
   talk: (action: TalkAction) => TalkOutcome;
+  dictate: (action: TalkAction, sessionId: string) => TalkOutcome;
+  showWindow: (visible: boolean) => WindowOutcome;
+  windowChanged: (state: AssistantStatus['window']) => void;
+  handOver: (terminalId: string | null) => void;
+  home: () => string;
   setMuted: (muted: boolean) => AssistantStatus;
   stopSpeaking: () => void;
   simulate: ((body: SimulateBody) => SimulatedAnswer) | null;
@@ -41,7 +59,8 @@ export interface AssistantHost {
 
 export interface AssistantHostOptions {
   mode: AssistantMode;
-  dataDirectory: string;
+  browseRoot: string;
+  window?: AssistantWindow;
   manager: WorkspaceManager;
   store: Pick<EventStore, 'subscribe'>;
   newId: () => string;
@@ -71,8 +90,19 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
   const levels = options.levels ?? createLevelsBroadcast();
   const scripted = options.mode === 'scripted';
   const voice: ScriptedVoice | null = scripted ? createScriptedVoice({ clock, newId }) : null;
+  let helperInstalled = false;
+  let windowVisible = false;
+  const simulatedWindow: AssistantWindow = {
+    available: () => helperInstalled,
+    setVisible: (visible) => {
+      windowVisible = visible;
+    },
+  };
+  const window = options.window ?? (scripted ? simulatedWindow : null);
+  const home = () =>
+    ensureAssistantHome(assistantHomeOf(manager.snapshot().settings, options.browseRoot));
   const persona: PersonaFile = createPersonaFile({
-    dataDirectory: options.dataDirectory,
+    home,
     settings,
     now,
     onLoaded: (view) => {
@@ -96,10 +126,58 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     onLevels: (frame) => {
       levels.publish(frame);
     },
-    requestSpeech: (speech) => {
-      manager.updateSettings({ assistant: { speech } });
+    changeSettings: (patch) => {
+      manager.updateSettings({ assistant: patch });
+    },
+    onDictation: (heard) => {
+      manager.recordDictation(heard);
     },
   });
+
+  const windowState = (): AssistantStatus['window'] => ({
+    available: window?.available() ?? false,
+    visible: window === simulatedWindow ? windowVisible && helperInstalled : windowVisible,
+  });
+
+  const proposed = (body: Extract<SimulateBody, { kind: 'propose' }>): SimulatedAnswer => {
+    const at = now();
+    const item: ProposalItem = {
+      id: newId(),
+      toolName: 'simulated',
+      gateClass: body.gateClass,
+      payload: {},
+      payloadDigest: newId(),
+      summary: body.summary,
+      state: 'proposed',
+      proposedAt: at.toISOString(),
+      shownAt: null,
+      readOutEndedAt: null,
+      expiresAt: new Date(at.getTime() + ITEM_LIFE_MS).toISOString(),
+      ceilingAt: new Date(at.getTime() + ITEM_LIFE_MS).toISOString(),
+      replaces: null,
+      setting: body.setting ?? null,
+      undo: false,
+    };
+    manager.recordGateEvent({ type: 'assistant.gate.proposed', payload: { item } });
+    return { heard: true };
+  };
+
+  const simulate =
+    (scriptedVoice: ScriptedVoice) =>
+    (body: SimulateBody): SimulatedAnswer => {
+      if (isVoiceSimulation(body)) return scriptedVoice.simulate(body);
+      switch (body.kind) {
+        case 'propose':
+          return proposed(body);
+        case 'hand_over':
+          runtime.setHandedOver(body.terminalId);
+          return { heard: true };
+        case 'helper':
+          helperInstalled = body.installed;
+          runtime.setWindow(windowState());
+          return { heard: true };
+      }
+    };
   let stopWatching: () => void = () => undefined;
   let stopListening: () => void = () => undefined;
   let watchedPath = '';
@@ -124,6 +202,26 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
       };
     },
     talk: (action) => runtime.talk(action),
+    dictate: (action, sessionId) =>
+      runtime.dictate(action, {
+        sessionId,
+        glossary: dictationGlossary(manager.snapshot(), sessionId),
+      }),
+    showWindow: (visible) => {
+      if (!window?.available()) return 'unavailable';
+      window.setVisible(visible);
+      windowVisible = visible;
+      runtime.setWindow(windowState());
+      return visible ? 'shown' : 'hidden';
+    },
+    windowChanged: (state) => {
+      windowVisible = state.visible;
+      runtime.setWindow(state);
+    },
+    handOver: (terminalId) => {
+      runtime.setHandedOver(terminalId);
+    },
+    home,
     setMuted: (muted) => {
       runtime.setMuted(muted);
       return runtime.status();
@@ -131,7 +229,7 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     stopSpeaking: () => {
       runtime.stopSpeaking();
     },
-    simulate: voice === null ? null : (body) => voice.simulate(body),
+    simulate: voice === null ? null : simulate(voice),
     persona: () => persona.reload(),
     restorePersona: () => persona.restore(),
     levels,
@@ -145,6 +243,7 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
         });
       });
       runtime.start();
+      runtime.setWindow(windowState());
     },
     stop: () => {
       stopListening();
@@ -152,4 +251,8 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
       runtime.dispose();
     },
   };
+}
+
+function isVoiceSimulation(body: SimulateBody): body is VoiceSimulation {
+  return (VOICE_SIMULATIONS as readonly string[]).includes(body.kind);
 }

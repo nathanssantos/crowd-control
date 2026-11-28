@@ -14,6 +14,7 @@ import {
   type AccountChangedBody,
   type AccountResponse,
   type AssistantCaption,
+  type AssistantGateEvent,
   type AssistantSettingsPatch,
   type AssistantStatus,
   assistantSettingsOf,
@@ -119,6 +120,14 @@ export class WorkspaceManager {
 
   recordAssistantCaption(caption: AssistantCaption): void {
     this.emit({ type: 'assistant.caption', payload: { caption } });
+  }
+
+  recordDictation(heard: { sessionId: string; utteranceId: string; text: string }): void {
+    this.emit({ type: 'assistant.dictation_heard', payload: heard });
+  }
+
+  recordGateEvent(event: AssistantGateEvent): void {
+    this.emit(event);
   }
 
   recordPersona(persona: PersonaView): void {

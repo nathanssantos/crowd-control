@@ -82,7 +82,7 @@ const loopFoldersTimer = setInterval(loopWatch.sync, LOOP_FOLDERS_CHECK_MS);
 loopFoldersTimer.unref();
 const assistant = createAssistantHost({
   mode: config.assistant,
-  dataDirectory: config.dataDirectory,
+  browseRoot: config.browseRoot,
   manager,
   store,
   newId: randomUUID,

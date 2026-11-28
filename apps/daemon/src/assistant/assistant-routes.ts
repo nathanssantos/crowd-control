@@ -1,10 +1,14 @@
 import {
+  ASSISTANT_DICTATE_ROUTE,
   ASSISTANT_LEVELS_SOCKET_PATH,
   ASSISTANT_ROUTE,
+  ASSISTANT_WINDOW_ROUTE,
+  dictateBodySchema,
   type ErrorResponse,
   muteBodySchema,
   simulateBodySchema,
   talkBodySchema,
+  windowBodySchema,
 } from '@crowd-control/protocol';
 import type { FastifyInstance } from 'fastify';
 import type { AssistantHost } from './assistant-host.ts';
@@ -14,7 +18,9 @@ const SOCKET_OPEN = 1;
 const REFUSALS = {
   muted: 'The assistant is muted. Unmute it to talk.',
   unavailable: 'The assistant is not available on this machine yet.',
+  handed_over: 'The conversation is open in Claude Code. Close that terminal to talk here.',
 } as const;
+const NO_WINDOW = 'The native window of the helper is not installed.';
 
 export function registerAssistantRoutes(server: FastifyInstance, assistant: AssistantHost): void {
   server.get(ASSISTANT_ROUTE, () => assistant.snapshot());
@@ -24,6 +30,23 @@ export function registerAssistantRoutes(server: FastifyInstance, assistant: Assi
     if (outcome === 'accepted') return reply.code(204).send();
     const body: ErrorResponse = { error: outcome, message: REFUSALS[outcome] };
     return reply.code(409).send(body);
+  });
+
+  server.post(ASSISTANT_DICTATE_ROUTE, async (request, reply) => {
+    const { action, sessionId } = dictateBodySchema.parse(request.body);
+    const outcome = assistant.dictate(action, sessionId);
+    if (outcome === 'accepted') return reply.code(204).send();
+    const body: ErrorResponse = { error: outcome, message: REFUSALS[outcome] };
+    return reply.code(409).send(body);
+  });
+
+  server.post(ASSISTANT_WINDOW_ROUTE, async (request, reply) => {
+    const outcome = assistant.showWindow(windowBodySchema.parse(request.body).visible);
+    if (outcome === 'unavailable') {
+      const body: ErrorResponse = { error: 'unavailable', message: NO_WINDOW };
+      return reply.code(409).send(body);
+    }
+    return { status: assistant.snapshot().view.status };
   });
 
   server.post(`${ASSISTANT_ROUTE}/mute`, (request) => ({

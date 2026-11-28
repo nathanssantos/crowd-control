@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { manualClock } from '@crowd-control/assistant-runtime/testing';
 import type { AssistantSnapshot, AssistantStatus, LevelsFrame } from '@crowd-control/protocol';
@@ -29,7 +29,7 @@ async function start(mode: 'scripted' | 'native' = 'scripted') {
     assistant: (owner, settings) => {
       const host = createAssistantHost({
         mode,
-        dataDirectory: settings.dataDirectory,
+        browseRoot: settings.browseRoot,
         manager: owner,
         store: bench.store,
         newId: () => `id-${String((ids += 1))}`,
@@ -70,7 +70,7 @@ async function start(mode: 'scripted' | 'native' = 'scripted') {
     await post('/api/assistant/simulate', { kind: 'say', text, durationMs: 300 });
     clock.advance(300);
   };
-  return { server, manager, config, clock, post, snapshot, settle, say };
+  return { server, manager, config, clock, post, snapshot, settle, say, store: bench.store };
 }
 
 describe('the routes of the assistant', () => {
@@ -135,7 +135,7 @@ describe('the routes of the assistant', () => {
     await say('conta uma história');
     clock.advance(700);
     await say('fica quieto');
-    expect(manager.snapshot().settings.assistant?.speech).toBe('silent');
+    expect(manager.snapshot().settings.assistant?.voiceOn).toBe(false);
     expect((await snapshot()).view.status.state).toBe('idle');
   });
 
@@ -181,7 +181,7 @@ describe('the routes of the assistant', () => {
     expect(readFileSync(restored.backup, 'utf8')).toContain('Meu.');
   });
 
-  it('the persona file lives in the data folder of the service', async () => {
+  it('the persona file lives in the home of the assistant, inside the folder of the projects', async () => {
     const { server, config } = await start();
     const persona = await server.inject({
       method: 'GET',
@@ -189,8 +189,99 @@ describe('the routes of the assistant', () => {
       headers: SIGNED_IN,
     });
     expect(persona.json<{ path: string }>().path).toBe(
-      join(config.dataDirectory, 'assistant', 'persona.md'),
+      join(config.browseRoot, 'assistant', 'persona.md'),
     );
+  });
+
+  it('the home of the assistant is a setting, and its folder is created when missing', async () => {
+    const { server, post, config } = await start();
+    const home = join(config.browseRoot, 'outra-casa');
+    await post('/api/settings', { assistant: { home } });
+    const persona = await server.inject({
+      method: 'GET',
+      url: '/api/assistant/persona',
+      headers: SIGNED_IN,
+    });
+    expect(persona.json<{ path: string }>().path).toBe(join(home, 'persona.md'));
+    expect(existsSync(join(home, 'persona.md'))).toBe(true);
+  });
+
+  it('the native window is unavailable without the helper; with it, the button shows and hides it', async () => {
+    const { post } = await start();
+    const refused = await post('/api/assistant/window', { visible: true });
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json()).toMatchObject({ error: 'unavailable' });
+    await post('/api/assistant/simulate', { kind: 'helper', installed: true });
+    const shown = await post('/api/assistant/window', { visible: true });
+    expect(shown.json<{ status: AssistantStatus }>().status.window).toEqual({
+      available: true,
+      visible: true,
+    });
+    const hidden = await post('/api/assistant/window', { visible: false });
+    expect(hidden.json<{ status: AssistantStatus }>().status.window.visible).toBe(false);
+    await post('/api/assistant/simulate', { kind: 'helper', installed: false });
+    expect((await post('/api/assistant/window', { visible: false })).statusCode).toBe(409);
+  });
+
+  it('a dictation for a session sends the phrase to that session and not to the assistant', async () => {
+    const { post, snapshot, clock, store } = await start();
+    expect(
+      (await post('/api/assistant/dictate', { sessionId: 's1', action: 'tap' })).statusCode,
+    ).toBe(204);
+    expect((await snapshot()).view.status.dictatingFor).toBe('s1');
+    await post('/api/assistant/simulate', {
+      kind: 'say',
+      text: 'corrige o total',
+      durationMs: 300,
+    });
+    clock.advance(300);
+    const heard = store
+      .readAfter(0)
+      .flatMap((event) => (event.type === 'assistant.dictation_heard' ? [event.payload] : []));
+    expect(heard).toEqual([expect.objectContaining({ sessionId: 's1', text: 'corrige o total' })]);
+    expect((await snapshot()).view.captions).toEqual([]);
+  });
+
+  it('a dictation while muted is refused with the reason', async () => {
+    const { post } = await start();
+    await post('/api/assistant/mute', { muted: true });
+    const refused = await post('/api/assistant/dictate', { sessionId: 's1', action: 'tap' });
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json()).toMatchObject({ error: 'muted' });
+  });
+
+  it('the scripted source proposes items that wait, with their class and the setting change', async () => {
+    const { post, snapshot } = await start();
+    await post('/api/assistant/simulate', {
+      kind: 'propose',
+      summary: 'Mudar o modelo',
+      gateClass: 'authorize',
+      setting: { key: 'model', before: 'sonnet', after: 'opus' },
+    });
+    await post('/api/assistant/simulate', {
+      kind: 'propose',
+      summary: 'Publicar',
+      gateClass: 'screen_only',
+    });
+    const items = (await snapshot()).view.items;
+    expect(items.map((item) => [item.summary, item.gateClass, item.state])).toEqual([
+      ['Mudar o modelo', 'authorize', 'proposed'],
+      ['Publicar', 'screen_only', 'proposed'],
+    ]);
+    expect(items[0]?.setting).toEqual({ key: 'model', before: 'sonnet', after: 'opus' });
+  });
+
+  it('handed over to Claude Code, the state says so and talking is refused until it comes back', async () => {
+    const { post, snapshot } = await start();
+    await post('/api/assistant/simulate', { kind: 'hand_over', terminalId: 'terminal-7' });
+    expect((await snapshot()).view.status).toMatchObject({
+      state: 'handed_over',
+      handedOverTo: 'terminal-7',
+    });
+    const refused = await post('/api/assistant/talk', { action: 'tap' });
+    expect(refused.json()).toMatchObject({ error: 'handed_over' });
+    await post('/api/assistant/simulate', { kind: 'hand_over', terminalId: null });
+    expect((await snapshot()).view.status.state).toBe('idle');
   });
 
   it('without a real pipeline it is unavailable, and the simulation route does not exist', async () => {

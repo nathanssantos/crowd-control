@@ -8,15 +8,14 @@ import {
   personaForTurn,
   readPersona,
 } from '@crowd-control/assistant-runtime';
-import type {
-  AssistantSettings,
-  PersonaProblem,
-  PersonaView,
-  RestoredPersona,
+import {
+  ASSISTANT_PERSONA_FILE,
+  type AssistantSettings,
+  type PersonaProblem,
+  type PersonaView,
+  type RestoredPersona,
 } from '@crowd-control/protocol';
 
-const PERSONA_FOLDER = 'assistant';
-const PERSONA_FILE = 'persona.md';
 const OWNER_ONLY_DIRECTORY = 0o700;
 const OWNER_ONLY_FILE = 0o600;
 const WATCH_EVERY_MS = 400;
@@ -32,7 +31,7 @@ export interface PersonaFile {
 }
 
 export interface PersonaFileOptions {
-  dataDirectory: string;
+  home: () => string;
   settings: () => AssistantSettings;
   now: () => Date;
   onLoaded: (view: PersonaView) => void;
@@ -54,10 +53,10 @@ export function createPersonaFile(options: PersonaFileOptions): PersonaFile {
 
   const path = () => {
     const configured = options.settings().personaPath;
-    if (configured === null) return join(options.dataDirectory, PERSONA_FOLDER, PERSONA_FILE);
+    if (configured === null) return join(options.home(), ASSISTANT_PERSONA_FILE);
     return configured.startsWith(HOME_PREFIX)
       ? join(homedir(), configured.slice(HOME_PREFIX.length))
-      : resolve(options.dataDirectory, configured);
+      : resolve(options.home(), configured);
   };
 
   const ensure = (file: string) => {
