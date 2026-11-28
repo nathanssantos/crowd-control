@@ -192,6 +192,55 @@ recebendo áudio" só apareceu depois disso.
 clique de novo), o ponto laranja, o abaixamento do som dos outros apps com a unidade de voz desviada, e a conversa com a
 voz dela.
 
+## Rodada 6: o microfone mudo e a sessão no serviço de verdade
+
+**O que aconteceu.** Depois da rodada 5, a sessão dizia "o microfone está recebendo áudio" e o microfone entregava só
+zeros. O teste dos dispositivos contava bytes, e o "ligado" vinha do relógio da captura. Os dois andam com silêncio
+digital, então os dois passaram.
+
+**A causa.** A unidade de voz entrega 9 canais. O conversor para 16 kHz mono recebia os 9 sem um mapa de canais e
+devolvia zeros. Medido num motor à parte, sem nada do ajudante: o canal 0 tem som (-53 dBFS com o modo de voz, -88
+dBFS desviado), e todos os 9 canais são iguais. O caminho da rodada 4 tinha 1 canal e por isso funcionava. O sistema via
+o ajudante segurando o microfone o tempo todo: o problema era só a conversão.
+
+**O conserto.** O ajudante pega o canal 0 antes de converter. Sem o modo de voz, volta o motor simples de entrada da
+rodada 4: desviada, a unidade de voz entrega o som 35 dB mais baixo. Um início só conta quando o primeiro trecho passa
+de -90 dBFS. O pipeline só chama o microfone de ligado quando os níveis passam de -90 dBFS. Só zeros por 3 s viram
+"o microfone só entrega silêncio", e silêncio por 5 s depois de ligado vira "o microfone ficou em silêncio". Nos dois
+casos ele para, tenta de novo e avisa o runtime (`microphone_health`), que mostra `microphone_silent` na cara. O
+pipeline deixa o modo de voz sempre ligado: trocar de motor no meio de uma fala abre pausas de 0,6 s.
+
+**`pnpm helper:devices:test`, 28/11/2026, com o conserto** (tom de 1 kHz em amplitude 0,05 a 24 kHz):
+
+| Prova | Resultado |
+|---|---|
+| A captura liga durante uma fala, sem o modo de voz | -29 dBFS capturados; a fala toca inteira, sem pausa |
+| A captura liga durante uma fala, com o modo de voz | -65 dBFS capturados; a fala toca inteira, com 675 ms de pausa |
+| Fala durante a captura, sem o modo de voz | piso de -26 dBFS; o tom sobe 34 dB no microfone (a própria voz voltando) |
+| Fala durante a captura, com o modo de voz | piso de -55 dBFS; o tom ainda sobe 26 dB: o cancelamento de eco não tira tudo |
+| O modo de voz trocado três vezes | -74, -84 e -66 dBFS depois de cada troca; cada troca leva de 1,6 a 2,5 s |
+| Parar solta o microfone | piso de -62 dBFS durante; o ajudante e um segundo processo concordam |
+| 20 ciclos | 20 de 20, de -71 a -23 dBFS |
+
+**O mesmo teste no código da rodada 5** (o ajudante de `ea57250`): as 7 provas falham, com -120 dBFS (só zeros) em
+todas, enquanto o sistema via o microfone preso.
+
+**Uma frase tocada pelos alto-falantes do próprio Mac** (`say -v Eddy`, `afplay` em volume 0,35, 4 s) não serve de
+prova pelo ar. Com a unidade de voz já tocando a fala dela, o microfone ficou abaixo de 0,0005 durante toda a frase. Num
+motor novo, a mesma frase subiu 20 dB sobre o silêncio. O cancelamento de eco trata o som do Mac como eco, o que é o
+certo para o produto. A prova pelo ar precisa de outra fonte: uma pessoa ou outro aparelho.
+
+**Como o whisper pequeno escreve as frases de chamada**, com o prompt da chamada, a partir de vozes sintéticas: "Oi,
+TARS" sai certo ou colado ("Oitares", "OITARES"), e o casamento já aceita os dois. As vozes da Apple erram o nome
+("TIRS", "DIRS", "TTIS"), e isso fica de fora: afrouxar a distância do nome traria chamadas falsas. O caso novo aceito é
+o nome soletrado ("Oi, T-A-R-S.").
+
+**A sessão no serviço de verdade.** `pnpm assistant:live` sobe o serviço no modo `native`, numa porta e numa pasta
+próprias, com o cérebro de eco. A janela mostra a mesma página da aba e do widget. Fotos de 28/11/2026, com uma frase
+tocando: a linha da janela compacta (360 × 140) e a da maximizada (1800 × 1130, a tela do MacBook) é a mesma do
+navegador no mesmo tamanho: mesma espessura, mesmo brilho, mesma cor. A única diferença é um tique claro de 1 px na
+ponta direita da linha, que o WebKit desenha e o Chromium não.
+
 ## Ainda não medido: a sessão assistida
 
 `native/helper/measure-attended.sh` está pronto e não foi rodado. Ele precisa de alguém na frente do Mac. O roteiro
