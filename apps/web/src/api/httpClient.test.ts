@@ -1,5 +1,6 @@
 import { emptyWorkspace } from '@crowd-control/core';
 import {
+  ASSISTANT_IDENTITY_ROUTE,
   DEFAULT_ASSISTANT_SETTINGS,
   itemAnswerRoute,
   itemShownRoute,
@@ -567,7 +568,7 @@ describe('http client of the local service', () => {
       mode: 'scripted',
       settings: DEFAULT_ASSISTANT_SETTINGS,
       wakePhrases: ['ei Case'],
-      view: { status, captions: [], persona: null, items: [] },
+      view: { status, captions: [], persona: null, items: [], assistantChange: null },
     };
     const client = createHttpClient({ onUnauthorized });
     fetchMock.mockResolvedValueOnce(answer(snapshot));
@@ -628,5 +629,9 @@ describe('http client of the local service', () => {
     await client.assistantAnswerItem('item 1', 'deny');
     expect(lastCall().path).toBe(itemAnswerRoute('item 1'));
     expect(sentBody()).toEqual({ decision: 'deny' });
+    fetchMock.mockResolvedValueOnce(answer({ persona: null }));
+    await client.changeAssistantIdentity({ name: 'Mestre' });
+    expect(lastCall().path).toBe(ASSISTANT_IDENTITY_ROUTE);
+    expect(sentBody()).toEqual({ name: 'Mestre' });
   });
 });

@@ -3,6 +3,7 @@ import {
   type AssistantCaption,
   type AssistantSettings,
   type AssistantStatus,
+  type AssistantView,
   DEFAULT_ASSISTANT_SETTINGS,
   type PersonaView,
   type ProposalItem,
@@ -45,6 +46,7 @@ interface Scene {
   wakeByVoice?: boolean;
   settings?: Partial<AssistantSettings>;
   items?: ProposalItem[];
+  assistantChange?: AssistantView['assistantChange'];
   client?: Partial<ApiClient>;
 }
 
@@ -67,6 +69,7 @@ function renderFace(scene: Scene = {}) {
       captions: scene.captions ?? [],
       persona: scene.persona ?? null,
       items: scene.items ?? [],
+      assistantChange: scene.assistantChange ?? null,
     },
   });
   const assistantTalk = vi.fn<ApiClient['assistantTalk']>().mockResolvedValue(undefined);
@@ -283,6 +286,28 @@ describe('the caption', () => {
   });
 });
 
+describe('the change of the assistant of the window', () => {
+  const FROM = { id: 'root', name: 'Mestre', folder: '/dev' };
+  const TO = { id: 'p1', name: 'Oficina', folder: '/dev/oficina' };
+
+  it('the face says who it talks to now and who it was, until the next conversation', () => {
+    renderFace({ assistantChange: { from: FROM, to: TO, windowId: null, at: AT } });
+    expect(
+      screen.getByText(
+        'Você passa a conversar com Oficina, de /dev/oficina. Antes era Mestre, de /dev.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('a caption after the change hides it', () => {
+    renderFace({
+      assistantChange: { from: FROM, to: TO, windowId: null, at: AT },
+      captions: [caption({ id: 'later', at: '2026-11-28T12:00:05.000Z', text: 'oi' })],
+    });
+    expect(screen.queryByText(/Você passa a conversar com/)).toBeNull();
+  });
+});
+
 describe('the open conversation on the face', () => {
   it('says the conversation is open while it waits for the next phrase, and ready when asleep', () => {
     renderFace({ status: { state: 'idle', conversation: 'open' } });
@@ -324,6 +349,7 @@ describe('the notices of the face', () => {
         humor: 75,
         loadedAt: AT,
         problem: { line: 3, problem: 'not_a_number', setting: 'humor' },
+        identity: {},
       },
     });
     expect(screen.getByRole('alert')).toHaveTextContent(
@@ -339,6 +365,7 @@ describe('the notices of the face', () => {
         humor: 75,
         loadedAt: AT,
         problem: { line: 0, problem: 'unreadable', setting: null },
+        identity: {},
       },
     });
     expect(screen.getByRole('alert')).toHaveTextContent('erro no arquivo');

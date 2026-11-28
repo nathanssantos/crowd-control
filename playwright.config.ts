@@ -106,6 +106,11 @@ export default defineConfig({
       testIgnore: /responsive\.spec\.ts/,
     },
     { name: 'phone', use: { ...devices['Pixel 7'] }, testMatch: /responsive\.spec\.ts/ },
+    {
+      name: 'webkit',
+      use: { ...devices['Desktop Safari'] },
+      testMatch: /assistant-line\.spec\.ts/,
+    },
   ],
   webServer: {
     command: `pnpm --filter @crowd-control/daemon start > "${E2E_SERVICE_LOG}" 2>&1`,

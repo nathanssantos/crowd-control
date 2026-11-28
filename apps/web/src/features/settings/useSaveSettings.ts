@@ -1,4 +1,4 @@
-import type { SettingsBody } from '@crowd-control/protocol';
+import { type IdentityPatch, type SettingsBody } from '@crowd-control/protocol';
 import { useMutation } from '@tanstack/react-query';
 import { useRef } from 'react';
 import { useApiClient } from '../../panelContext.ts';
@@ -10,11 +10,38 @@ export interface SettingsSaver {
   error: unknown;
 }
 
+const IDENTITY_KEYS = ['name', 'wakePhrases', 'voice', 'color', 'model'] as const;
+
+function splitIdentity(body: SettingsBody): {
+  identity: IdentityPatch | null;
+  rest: SettingsBody | null;
+} {
+  const { assistant, ...others } = body;
+  if (assistant === undefined) return { identity: null, rest: body };
+  const identity: Record<string, unknown> = {};
+  const stored: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(assistant)) {
+    if ((IDENTITY_KEYS as readonly string[]).includes(key)) identity[key] = value;
+    else stored[key] = value;
+  }
+  const keepsStored = Object.keys(stored).length > 0 || Object.keys(others).length > 0;
+  return {
+    identity: Object.keys(identity).length > 0 ? identity : null,
+    rest: keepsStored
+      ? { ...others, ...(Object.keys(stored).length > 0 ? { assistant: stored } : {}) }
+      : null,
+  };
+}
+
 export function useSaveSettings(onSaved?: (body: SettingsBody) => void): SettingsSaver {
   const client = useApiClient();
   const requestInFlight = useRef(false);
   const saving = useMutation({
-    mutationFn: (body: SettingsBody) => client.updateSettings(body),
+    mutationFn: async (body: SettingsBody) => {
+      const { identity, rest } = splitIdentity(body);
+      if (identity !== null) await client.changeAssistantIdentity(identity);
+      if (rest !== null) await client.updateSettings(rest);
+    },
     onSuccess: (_settings, body) => {
       onSaved?.(body);
     },

@@ -5,9 +5,10 @@ import {
   type AssistantSettings,
   DEFAULT_ASSISTANT_SETTINGS,
   type PersonaView,
+  settingsWithIdentity,
 } from '@crowd-control/protocol';
 import { describe, expect, it, vi } from 'vitest';
-import { createPersonaFile, settingsWithIdentity } from './persona-file.ts';
+import { createPersonaFile } from './persona-file.ts';
 
 const DEFAULT = '---\nhonestidade: 90\nhumor: 75\n---\nVocê é {nome}, com humor {humor}.\n';
 

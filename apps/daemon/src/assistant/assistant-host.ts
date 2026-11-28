@@ -8,12 +8,14 @@ import {
   createScriptedVoice,
   type RuntimeClock,
   type ScriptedVoice,
+  withFrontMatter,
+  type AnnounceOutcome,
   type TalkOutcome,
   VOICE_SIMULATIONS,
   type VoiceSimulation,
 } from '@crowd-control/assistant-runtime';
 import type { PipelineSettings } from '@crowd-control/assistant-voice-pipeline';
-import { assistantViewOf } from '@crowd-control/core';
+import { assistantOfWindow, assistantViewOf } from '@crowd-control/core';
 import {
   ASSISTANT_STREAM,
   type AssistantMode,
@@ -23,7 +25,10 @@ import {
   type AssistantWindowStatus,
   assistantSettingsOf,
   NO_WINDOW,
+  settingsWithIdentity,
   ROOT_ASSISTANT_ID,
+  type FolderAssistant,
+  type IdentityPatch,
   type PersonaView,
   type RestoredPersona,
   type SimulateBody,
@@ -35,11 +40,12 @@ import {
 } from '@crowd-control/protocol';
 import type { EventStore } from '../event-store.ts';
 import type { WorkspaceManager } from '../workspace-manager.ts';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { assistantHomeOf } from '../assistant-home.ts';
 import { dictationGlossary, generalGlossary } from './glossary.ts';
 import { createLevelsBroadcast, type LevelsBroadcast } from './levels-broadcast.ts';
-import { createPersonaFile, type PersonaFile, settingsWithIdentity } from './persona-file.ts';
+import { folderAssistants } from './folder-assistants.ts';
+import { createPersonaFile, type PersonaFile } from './persona-file.ts';
 import {
   CLICKS_PASS_MENU_ID,
   deferredVoice,
@@ -60,6 +66,7 @@ export interface AssistantHost {
   snapshot: () => AssistantSnapshot;
   talk: (action: TalkAction) => TalkOutcome;
   dictate: (action: TalkAction, sessionId: string) => TalkOutcome;
+  announce: (text: string) => AnnounceOutcome;
   showWindow: (visible: boolean) => WindowOutcome;
   handOver: (terminalId: string | null) => void;
   home: () => string;
@@ -70,6 +77,9 @@ export interface AssistantHost {
   persona: () => PersonaView;
   personaForTurn: () => PersonaForTurn;
   restorePersona: () => RestoredPersona;
+  changeIdentity: (patch: IdentityPatch) => PersonaView;
+  assistants: () => FolderAssistant[];
+  windowAssistant: (folders: readonly string[], windowId: string | null) => FolderAssistant | null;
   levels: Pick<LevelsBroadcast, 'subscribe'>;
   start: () => void;
   stop: () => void;
@@ -94,9 +104,20 @@ export interface AssistantHostOptions {
 }
 
 const OWNER_ONLY_DIRECTORY = 0o700;
+const MID_TURN: ReadonlySet<string> = new Set(['thinking', 'speaking']);
 const SIMULATED_SESSION = 'simulated';
 
 export const realClock: RuntimeClock = timerClock(() => new Date());
+
+function frontMatterOf(patch: IdentityPatch): Record<string, string> {
+  return {
+    ...(patch.name === undefined ? {} : { name: patch.name }),
+    ...(patch.wakePhrases === undefined ? {} : { wake: patch.wakePhrases.join(', ') }),
+    ...(patch.voice === undefined ? {} : { voice: patch.voice }),
+    ...(patch.color === undefined || patch.color === null ? {} : { color: patch.color }),
+    ...(patch.model === undefined ? {} : { model: patch.model }),
+  };
+}
 
 function timerClock(now: () => Date): RuntimeClock {
   return {
@@ -146,6 +167,24 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     ...(options.defaultPersona === undefined ? {} : { defaultSource: options.defaultPersona }),
   });
   const settings = () => settingsWithIdentity(stored(), persona.identity());
+  const listAssistants = () =>
+    folderAssistants({
+      projectsFolder: projectsFolder(),
+      rootName: settings().name,
+      projects: manager.knownProjects(),
+    });
+  let activeAssistant: FolderAssistant | null = null;
+  let changeWaiting: {
+    from: FolderAssistant;
+    to: FolderAssistant;
+    windowId: string | null;
+  } | null = null;
+  function announceChange() {
+    if (changeWaiting === null) return;
+    const change = changeWaiting;
+    changeWaiting = null;
+    manager.recordAssistantEvent({ type: 'assistant.window_assistant_changed', payload: change });
+  }
   const runtime: AssistantRuntime = createAssistantRuntime({
     voice: voice ?? deferred?.pipeline ?? null,
     brain: scripted ? createScriptedBrain({ clock }) : (options.brain ?? null),
@@ -156,6 +195,7 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     newId,
     onStatus: (status) => {
       manager.recordAssistantStatus(status);
+      if (!MID_TURN.has(status.state)) announceChange();
     },
     onCaption: (caption) => {
       manager.recordAssistantCaption(caption);
@@ -336,6 +376,7 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
       };
     },
     talk: (action) => runtime.talk(action),
+    announce: (text) => runtime.announce(text),
     dictate: (action, sessionId) =>
       runtime.dictate(action, {
         sessionId,
@@ -363,6 +404,30 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     persona: () => persona.reload(),
     personaForTurn: () => persona.current(),
     restorePersona: () => persona.restore(),
+    changeIdentity: (patch) => {
+      persona.reload();
+      const file = persona.path();
+      writeFileSync(file, withFrontMatter(readFileSync(file, 'utf8'), frontMatterOf(patch)));
+      const view = persona.reload();
+      runtime.settingsChanged();
+      native?.settingsChanged();
+      return view;
+    },
+    windowAssistant: (folders, windowId) => {
+      const found = assistantOfWindow(listAssistants(), {
+        workspaceFolders: folders,
+        rootId: ROOT_ASSISTANT_ID,
+      });
+      if (found === null) return null;
+      const before = activeAssistant;
+      activeAssistant = found;
+      if (before === null || before.id === found.id) return found;
+      changeWaiting = { from: changeWaiting?.from ?? before, to: found, windowId };
+      if (changeWaiting.from.id === found.id) changeWaiting = null;
+      else if (!MID_TURN.has(runtime.status().state)) announceChange();
+      return found;
+    },
+    assistants: listAssistants,
     levels,
     start: () => {
       watchPersona();

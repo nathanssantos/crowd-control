@@ -36,6 +36,7 @@ describe('what the extension asks the service to change', () => {
     const actions = serviceActions({ port: fake.port, token: TOKEN }, fetch);
     await actions.dictate('s1', 'tap');
     await actions.showAssistantWindow(true);
+    await actions.windowAssistant(['/dev/oficina'], 'w1');
     expect(await actions.openInClaudeCode()).toEqual({ terminalId: 't1', sessionId: 's1' });
     expect(await actions.claimCommand('c 1', 'w1')).toBe(true);
     fake.answers['/api/assistant/commands/c2/claim'] = { refused: true };
@@ -44,6 +45,10 @@ describe('what the extension asks the service to change', () => {
     expect(fake.posted).toEqual([
       { path: '/api/assistant/dictate', body: { sessionId: 's1', action: 'tap' } },
       { path: '/api/assistant/window', body: { visible: true } },
+      {
+        path: '/api/assistant/window-assistant',
+        body: { folders: ['/dev/oficina'], windowId: 'w1' },
+      },
       { path: '/api/assistant/open-in-claude-code', body: null },
       { path: '/api/assistant/commands/c%201/claim', body: { windowId: 'w1' } },
       { path: '/api/assistant/commands/c2/claim', body: { windowId: 'w1' } },
@@ -63,6 +68,7 @@ describe('what the extension asks the service to change', () => {
       humor: 75,
       loadedAt: '2026-11-28T12:00:00.000Z',
       problem: null,
+      identity: {},
     };
     fake.answers['/api/assistant/persona'] = persona;
     fake.answers['/api/assistant/persona/restore'] = { path: persona.path, backup: '/data/b.md' };

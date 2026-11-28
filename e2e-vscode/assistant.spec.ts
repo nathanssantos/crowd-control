@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { expect, type FrameLocator, type Locator, type Page, test } from '@playwright/test';
 import {
   assistantOf,
+  assistantsOf,
   changeAssistant,
   mute,
   simulate,
@@ -257,6 +258,38 @@ test('after the call the conversation stays open: a second phrase needs no name,
   await expect(caption).toContainText('Ouvi: acordei de novo.');
   await expect(caption).not.toContainText('e depois de dormir');
   await changeAssistant(TARGET, { wakeByVoice: false, conversationIdleSeconds: 30 });
+});
+
+test('using the assistant from a window on another folder says it changed, in VS Code and on the face', async () => {
+  if (!editor) throw new Error('the editor did not open');
+  mkdirSync(join(PROJECT, '.claude'), { recursive: true });
+  writeFileSync(
+    join(PROJECT, '.claude', 'assistant.md'),
+    '---\nname: Estúdio\nhonestidade: 90\nhumor: 75\n---\nVocê é {nome}.\n',
+  );
+  await expect
+    .poll(async () => (await assistantsOf(TARGET)).map((each) => each.name))
+    .toContain('Estúdio');
+  const opened = editor.app.waitForEvent('window');
+  await command('New Window');
+  const other = await opened;
+  const otherButton = other.getByRole('button', { name: new RegExp(`^${NAME}, `) });
+  await otherButton.click();
+  await assistantButton().click();
+  await expect(notice('Info', 'Você passa a conversar com Estúdio')).toBeVisible();
+  await expect(
+    face().getByText(/Você passa a conversar com Estúdio, de .*\. Antes era Case/),
+  ).toBeVisible();
+  await saveShot(window(), 'assistant-changed');
+  await otherButton.click();
+  await expect(
+    other
+      .getByRole('dialog', { name: /^Info: Você passa a conversar com Case/ })
+      .or(other.getByRole('alert').filter({ hasText: /Você passa a conversar com Case/ }))
+      .first(),
+  ).toBeVisible();
+  await expect(notice('Info', 'Você passa a conversar com Case')).toHaveCount(0);
+  await other.close();
 });
 
 test('without the helper the button brings the face back to the side bar; with it, it shows and hides the native window', async () => {

@@ -16,6 +16,10 @@ export const ASSISTANT_WIDGET_PATH = '/assistant?surface=widget';
 export const ASSISTANT_WINDOW_ROUTE = '/api/assistant/window';
 export const ASSISTANT_TURN_REPORT_PREFIX = 'assistant.turn ';
 export const ASSISTANT_DICTATE_ROUTE = '/api/assistant/dictate';
+export const ASSISTANT_ANNOUNCE_ROUTE = '/api/assistant/announce';
+export const ASSISTANTS_ROUTE = '/api/assistants';
+export const ASSISTANT_IDENTITY_ROUTE = '/api/assistant/identity';
+export const ASSISTANT_OF_WINDOW_ROUTE = '/api/assistant/window-assistant';
 export const ASSISTANT_HOME_FOLDER = 'assistant';
 export const ASSISTANT_FILE_FOLDER = '.claude';
 export const ASSISTANT_FILE = 'assistant.md';
@@ -35,6 +39,7 @@ const PHRASE_LENGTH = 60;
 const MOST_PHRASES = 8;
 const SETTING_TEXT_LENGTH = 200;
 const LAST_WEEKDAY = 6;
+const ANNOUNCEMENT_LENGTH = 400;
 const MIN_CONVERSATION_SECONDS = 5;
 const MAX_CONVERSATION_SECONDS = 600;
 
@@ -248,14 +253,47 @@ export const personaProblemSchema = z.object({
 });
 export type PersonaProblem = z.infer<typeof personaProblemSchema>;
 
+export const assistantIdentitySchema = z.object({
+  name: z.string().optional(),
+  wakePhrases: z.array(z.string()).optional(),
+  voice: z.string().optional(),
+  color: z.string().optional(),
+  model: z.string().optional(),
+  conversation: z.string().optional(),
+  runs: z.enum(['service', 'terminal']).optional(),
+});
+export type AssistantIdentity = z.infer<typeof assistantIdentitySchema>;
+
+export function settingsWithIdentity(
+  settings: AssistantSettings,
+  identity: AssistantIdentity,
+): AssistantSettings {
+  return {
+    ...settings,
+    ...(identity.name === undefined ? {} : { name: identity.name }),
+    ...(identity.wakePhrases === undefined ? {} : { wakePhrases: identity.wakePhrases }),
+    ...(identity.voice === undefined ? {} : { voice: identity.voice }),
+    ...(identity.color === undefined ? {} : { color: identity.color }),
+    ...(identity.model === undefined ? {} : { model: identity.model }),
+  };
+}
+
 export const personaViewSchema = z.object({
   path: z.string(),
   honesty: z.number().int().min(0).max(100),
   humor: z.number().int().min(0).max(100),
   loadedAt: z.string(),
   problem: personaProblemSchema.nullable(),
+  identity: assistantIdentitySchema.default({}),
 });
 export type PersonaView = z.infer<typeof personaViewSchema>;
+
+export const folderAssistantSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  folder: z.string().min(1),
+});
+export type FolderAssistant = z.infer<typeof folderAssistantSchema>;
 
 export const assistantEventPayloadSchemas = {
   'assistant.status_changed': z.object({ status: assistantStatusSchema }),
@@ -265,6 +303,11 @@ export const assistantEventPayloadSchemas = {
     sessionId: z.string(),
     utteranceId: z.string(),
     text: z.string(),
+  }),
+  'assistant.window_assistant_changed': z.object({
+    from: folderAssistantSchema,
+    to: folderAssistantSchema,
+    windowId: z.string().nullable().default(null),
   }),
 } as const;
 
@@ -276,6 +319,15 @@ export const assistantViewSchema = z.object({
   captions: z.array(assistantCaptionSchema),
   persona: personaViewSchema.nullable(),
   items: z.array(proposalItemSchema),
+  assistantChange: z
+    .object({
+      from: folderAssistantSchema,
+      to: folderAssistantSchema,
+      windowId: z.string().nullable().default(null),
+      at: z.string(),
+    })
+    .nullable()
+    .default(null),
 });
 export type AssistantView = z.infer<typeof assistantViewSchema>;
 
@@ -297,6 +349,25 @@ export type MuteBody = z.infer<typeof muteBodySchema>;
 
 export const windowBodySchema = z.object({ visible: z.boolean() });
 export type WindowBody = z.infer<typeof windowBodySchema>;
+
+export const windowFoldersBodySchema = z.object({
+  folders: z.array(z.string().min(1)),
+  windowId: z.string().min(1).nullable().default(null),
+});
+export type WindowFoldersBody = z.infer<typeof windowFoldersBodySchema>;
+
+export const assistantsResponseSchema = z.object({ assistants: z.array(folderAssistantSchema) });
+export type AssistantsResponse = z.infer<typeof assistantsResponseSchema>;
+
+export const identityPatchSchema = assistantSettingsObjectSchema
+  .pick({ name: true, wakePhrases: true, voice: true, color: true, model: true })
+  .partial();
+export type IdentityPatch = z.infer<typeof identityPatchSchema>;
+
+export const announceBodySchema = z.object({
+  text: z.string().trim().min(1).max(ANNOUNCEMENT_LENGTH),
+});
+export type AnnounceBody = z.infer<typeof announceBodySchema>;
 
 export const dictateBodySchema = z.object({
   sessionId: z.string().min(1),

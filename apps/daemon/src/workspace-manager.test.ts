@@ -408,6 +408,7 @@ describe('the assistant in the workspace', () => {
     humor: 75,
     loadedAt: SEEN_AT,
     problem: null,
+    identity: {},
   };
 
   it('a change of one setting of the assistant keeps the others, and an older value is the before', () => {

@@ -354,6 +354,7 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
     workspace: () => supervisor.snapshot().workspace,
     withService,
     openings,
+    windowId: presence.windowId,
     log,
   });
   const dictation = startDictation({
@@ -373,6 +374,7 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
     dictation.render();
   };
   followAssistant = (event) => {
+    assistant.onEvent(event);
     dictation.onEvent(event);
     assistantCommands.onEvent(event);
   };

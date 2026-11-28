@@ -1,8 +1,5 @@
-import {
-  assistantSettingsOf,
-  DEFAULT_ACCOUNT_SWITCHING,
-  DEFAULT_SOURCE_WATCH_MINUTES,
-} from '@crowd-control/protocol';
+import { DEFAULT_ACCOUNT_SWITCHING, DEFAULT_SOURCE_WATCH_MINUTES } from '@crowd-control/protocol';
+import { effectiveAssistantSettings } from '@crowd-control/core';
 import { Banner, Checkbox, Select, Switch, WarningIcon } from '@crowd-control/ui';
 import { type ReactNode, useId } from 'react';
 import { FailureNotice } from '../../components/FailureNotice.tsx';
@@ -37,6 +34,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 export function SettingsPage() {
   const settings = usePanelStore((state) => state.workspace.settings);
   const projects = usePanelStore((state) => state.workspace.projects);
+  const assistant = usePanelStore((state) => effectiveAssistantSettings(state.workspace));
   const switching = settings.accountSwitching ?? DEFAULT_ACCOUNT_SWITCHING;
   const saver = useSaveSettings();
   useDocumentTitle(words.title);
@@ -102,7 +100,7 @@ export function SettingsPage() {
         </Section>
         <Section title={words.assistantTitle}>
           <AssistantSettings
-            settings={assistantSettingsOf(settings)}
+            settings={assistant}
             projects={Object.values(projects)}
             saving={saver.saving}
             save={(assistant) => {
