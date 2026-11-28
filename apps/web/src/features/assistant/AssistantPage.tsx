@@ -302,7 +302,12 @@ export function AssistantPage() {
           compact ? 'max-w-sm' : surface === 'widget-full' ? 'max-w-3xl' : 'min-h-104 max-w-xl',
         )}
       >
-        <header className="flex items-center justify-between gap-3">
+        <header
+          className={cx(
+            'flex items-center justify-between gap-3',
+            compact && 'rounded-lg bg-canvas/80 px-2.5 py-1',
+          )}
+        >
           <h1 className="min-w-0 truncate text-base font-semibold tracking-title">
             {settings.name}
           </h1>
