@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import {
   API_PREFIX,
+  ASSISTANT_ANNOUNCE_ROUTE,
   ASSISTANT_LEVELS_SOCKET_PATH,
   ASSISTANT_ROUTE,
   ASSISTANT_WINDOW_ROUTE,
@@ -179,6 +180,17 @@ export class ServiceClient {
 
   showWindow(visible: boolean) {
     return this.post(ASSISTANT_WINDOW_ROUTE, { visible });
+  }
+
+  async announce(text: string): Promise<string | null> {
+    const response = await fetch(`${this.address.origin}${ASSISTANT_ANNOUNCE_ROUTE}`, {
+      method: 'POST',
+      headers: this.headers(),
+      body: JSON.stringify({ text }),
+    });
+    if (response.ok) return null;
+    const body = (await response.json().catch(() => ({}))) as { error?: unknown };
+    return typeof body.error === 'string' ? body.error : String(response.status);
   }
 
   mute(muted: boolean) {

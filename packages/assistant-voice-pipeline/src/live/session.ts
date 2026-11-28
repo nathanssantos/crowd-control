@@ -10,7 +10,6 @@ import type { LiveOptions } from './options.ts';
 import { ensureMicrophone } from './permission.ts';
 import { freePort, type PrivateService, ServiceClient, startPrivateService } from './service.ts';
 import { ServiceFollower } from './serviceLog.ts';
-import { type AssistantSpeaker, connectAssistantSpeaker } from './speaker.ts';
 
 const VOICE_READY_MS = 1000 * 120; // 2 min
 const MICROPHONE_WAIT_MS = 1000 * 20; // 20 s
@@ -18,6 +17,8 @@ const MICROPHONE_LOST_MS = 1000 * 15; // 15 s
 const WINDOW_WAIT_MS = 1000 * 10; // 10 s
 const POLL_MS = 100;
 const SNAPSHOT_SETTLE_MS = 700;
+const ANNOUNCE_START_MS = 1000 * 10; // 10 s
+const ANNOUNCE_END_MS = 1000 * 60; // 1 min
 const HELPER_FOLDER = 'h';
 export const EXIT_MICROPHONE_FAILED = 3;
 export const EXIT_OUTPUT_FAILED = 4;
@@ -76,7 +77,8 @@ export interface LiveResult {
 interface Running {
   log: LiveLog;
   helper: AssistantHelper;
-  speaker: AssistantSpeaker;
+  client: ServiceClient;
+  follower: ServiceFollower;
   helperPid: number;
   print: (line: string) => void;
   snapshotFolder: string;
@@ -103,8 +105,17 @@ async function snapshot(running: Running, label: string): Promise<void> {
 
 async function announce(running: Running, text: string, whilePlaying?: () => Promise<void>) {
   running.log.entry('announcement', { text });
-  const completed = await running.speaker.speak(text, whilePlaying);
-  running.log.entry('announcement.spoken', { completed });
+  const refused = await running.client.announce(text);
+  if (refused !== null) {
+    running.log.entry('announcement.refused', { reason: refused });
+    await whilePlaying?.();
+    return;
+  }
+  const speaking = () => running.follower.status?.state === 'speaking';
+  const started = await until(speaking, ANNOUNCE_START_MS);
+  if (started && whilePlaying !== undefined) await whilePlaying();
+  const finished = await until(() => !speaking(), ANNOUNCE_END_MS);
+  running.log.entry('announcement.spoken', { started, finished });
 }
 
 async function snapshots(running: Running): Promise<void> {
@@ -153,7 +164,6 @@ export async function runLiveSession(
   const leave: (() => void)[] = [];
   let service: PrivateService | null = null;
   let helper: AssistantHelper | null = null;
-  const speakers: AssistantSpeaker[] = [];
   let page: string | null = null;
   const stopped = new Promise<LiveResult>((resolve) => {
     const asked = () => {
@@ -220,12 +230,11 @@ export async function runLiveSession(
       },
     });
     const hello = await helper.command('helper.hello');
-    const speaker = await connectAssistantSpeaker(dataFolder, options.voice);
-    speakers.push(speaker);
     const running: Running = {
       log,
       helper,
-      speaker,
+      client,
+      follower,
       helperPid: hello.pid,
       print,
       snapshotFolder: logDirectory,
@@ -242,8 +251,8 @@ export async function runLiveSession(
       );
       log.entry('microphone.permission', { decision });
       microphone = decision === 'granted';
-      if (!microphone) await client.mute(true);
     }
+    if (!microphone) await client.mute(true);
 
     if (options.window !== 'none') {
       page = `${service.address.origin}${ASSISTANT_WIDGET_PATH}`;
@@ -315,7 +324,6 @@ export async function runLiveSession(
     log.summary({ ...follower.summary(), page });
     return { exitCode: 1, logPath };
   } finally {
-    for (const each of speakers) each.close();
     await closeEverything({ options, log, print, helper, service, leave });
     rmSync(dataFolder, { recursive: true, force: true });
     log.entry('session.end');

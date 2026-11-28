@@ -31,7 +31,7 @@ export const LIVE_USAGE = `pnpm assistant:live [opções]
   --voice <voz>            pm_alex, pm_santa ou pf_dora (padrão: ${DEFAULT_ASSISTANT_SETTINGS.voice})
   --volume <0 a 1>         volume da fala (padrão: 1)
   --seconds <segundos>     quanto tempo a sessão dura (padrão: ${String(DEFAULT_DURATION_SECONDS)})
-  --no-microphone          só fala e mostra a janela
+  --no-microphone          sem microfone: o assistente fica mudo e só mostra a janela
   --window widget|window|none
                            widget: a janela compacta; window: maximizada pelo comando do menu
   --brain echo|real        echo (padrão): repete o que ouviu; real: o Claude Code da conta em uso
