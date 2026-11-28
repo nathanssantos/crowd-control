@@ -56,6 +56,16 @@ public enum CommandName {
     public static let permissionsRequest = "permissions.request"
     public static let testInjectHotkey = "test.injectHotkey"
     public static let testSetCaptureFile = "test.setCaptureFile"
+    public static let windowShow = "window.show"
+    public static let windowHide = "window.hide"
+    public static let windowSetFrame = "window.setFrame"
+    public static let windowSetMode = "window.setMode"
+    public static let windowSetInteractive = "window.setInteractive"
+    public static let windowPerform = "window.perform"
+    public static let windowSetMenu = "window.setMenu"
+    public static let windowState = "window.state"
+    public static let testMenuSelect = "test.menuSelect"
+    public static let testWindowScript = "test.windowScript"
 }
 
 public enum EventName {
@@ -70,10 +80,13 @@ public enum EventName {
     public static let micUsersChanged = "mic.usersChanged"
     public static let hotkeyPressed = "hotkey.pressed"
     public static let hotkeyReleased = "hotkey.released"
+    public static let windowChanged = "window.changed"
+    public static let windowMenuSelected = "window.menuSelected"
+    public static let windowLoaded = "window.loaded"
 
     public static let all = [
         captureStarted, captureStopped, captureClock, playStarted, playFinished, playStopped, playRefused, levels,
-        micUsersChanged, hotkeyPressed, hotkeyReleased,
+        micUsersChanged, hotkeyPressed, hotkeyReleased, windowChanged, windowMenuSelected, windowLoaded,
     ]
 }
 
@@ -103,6 +116,16 @@ public enum CommandCatalog {
         CommandDescriptor(CommandName.permissionsRequest),
         CommandDescriptor(CommandName.testInjectHotkey, testModeOnly: true),
         CommandDescriptor(CommandName.testSetCaptureFile, testModeOnly: true),
+        CommandDescriptor(CommandName.windowShow),
+        CommandDescriptor(CommandName.windowHide),
+        CommandDescriptor(CommandName.windowSetFrame),
+        CommandDescriptor(CommandName.windowSetMode),
+        CommandDescriptor(CommandName.windowSetInteractive),
+        CommandDescriptor(CommandName.windowPerform),
+        CommandDescriptor(CommandName.windowSetMenu),
+        CommandDescriptor(CommandName.windowState),
+        CommandDescriptor(CommandName.testMenuSelect, testModeOnly: true),
+        CommandDescriptor(CommandName.testWindowScript, testModeOnly: true),
     ]
 
     public static func descriptor(named name: String) -> CommandDescriptor? {

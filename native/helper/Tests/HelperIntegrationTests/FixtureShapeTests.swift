@@ -160,6 +160,21 @@ private final class ShapeChecker {
         try checker.command(client, CommandName.playStop)
         try checker.event(try client.waitForEvent(EventName.playStopped, timeout: 2))
 
+        let page = directory.appendingPathComponent("face.html")
+        try Data("<!doctype html><html><body>face</body></html>".utf8).write(to: page)
+        try checker.command(client, CommandName.windowState)
+        try checker.command(client, CommandName.windowSetMenu, ["items": [["id": "window.maximize", "label": "Maximizar"], ["separator": true], ["label": "Mais", "items": [["id": "ask.later", "label": "Perguntar depois"]]]]])
+        try checker.command(client, CommandName.windowShow, ["url": .string(page.absoluteString), "token": "abc", "mode": "widget"])
+        try checker.event(try client.waitForEvent(EventName.windowLoaded, timeout: 10))
+        try checker.command(client, CommandName.testWindowScript, ["script": "location.hash"])
+        try checker.command(client, CommandName.windowSetFrame, ["width": 400, "height": 150])
+        try checker.command(client, CommandName.windowSetInteractive, ["interactive": true])
+        try checker.command(client, CommandName.windowSetMode, ["mode": "window"])
+        try checker.command(client, CommandName.windowPerform, ["action": "window.fullScreen"])
+        try checker.command(client, CommandName.testMenuSelect, ["id": "ask.later"])
+        try checker.event(try client.waitForEvent(EventName.windowMenuSelected, timeout: 2))
+        try checker.command(client, CommandName.windowHide)
+
         try checker.events(client)
         try checker.command(client, CommandName.quit)
 

@@ -30,6 +30,9 @@ export const ERROR_CODES = [
   'window.focusFailed',
   'notification.unavailable',
   'notification.failed',
+  'window.menuItemUnknown',
+  'window.menuItemDisabled',
+  'window.scriptFailed',
   'internal',
 ] as const;
 
@@ -95,6 +98,53 @@ const audioInputProcess = z.strictObject({
 });
 
 const hotkey = z.strictObject({ key: z.string(), modifiers: z.array(modifier) });
+
+export const WINDOW_ACTIONS = [
+  'window.maximize',
+  'window.fullScreen',
+  'window.compact',
+  'window.toggleAlwaysOnTop',
+  'window.hide',
+] as const;
+
+const windowMode = z.enum(['widget', 'window']);
+
+const menuLeaf = z.union([
+  z.strictObject({ separator: z.literal(true) }),
+  z.strictObject({
+    id: z.string().optional(),
+    label: z.string().min(1).max(120),
+    enabled: z.boolean().optional(),
+    checked: z.boolean().optional(),
+  }),
+]);
+
+const menuEntry = z.union([
+  z.strictObject({ separator: z.literal(true) }),
+  z.strictObject({
+    id: z.string().optional(),
+    label: z.string().min(1).max(120),
+    enabled: z.boolean().optional(),
+    checked: z.boolean().optional(),
+    items: z.array(menuLeaf).max(64).optional(),
+  }),
+]);
+
+export type WindowMenuEntry = z.input<typeof menuEntry>;
+
+const windowState = z.strictObject({
+  visible: z.boolean(),
+  mode: windowMode,
+  frame: z.strictObject({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }),
+  interactive: z.boolean(),
+  alwaysOnTop: z.boolean(),
+  fullScreen: z.boolean(),
+  url: z.string().nullable(),
+  offscreen: z.boolean(),
+  menu: z.array(menuEntry),
+});
+
+export type WindowState = z.output<typeof windowState>;
 
 const speechEnd = {
   speech: z.string().nullable(),
@@ -254,6 +304,33 @@ export const commandSchemas = {
     params: z.strictObject({ phase: z.enum(['pressed', 'released']) }),
     result: z.strictObject({ injected: z.enum(['pressed', 'released']) }),
   },
+  'window.show': {
+    params: z.strictObject({ url: z.string(), token: z.string().optional(), mode: windowMode.optional() }),
+    result: windowState,
+  },
+  'window.hide': { params: empty, result: windowState },
+  'window.setFrame': {
+    params: z.strictObject({
+      x: z.number().optional(),
+      y: z.number().optional(),
+      width: z.number().optional(),
+      height: z.number().optional(),
+    }),
+    result: windowState,
+  },
+  'window.setMode': { params: z.strictObject({ mode: windowMode }), result: windowState },
+  'window.setInteractive': { params: z.strictObject({ interactive: z.boolean() }), result: windowState },
+  'window.perform': {
+    params: z.strictObject({ action: z.enum(WINDOW_ACTIONS) }),
+    result: z.strictObject({ performed: z.boolean(), reason: z.string().optional(), state: windowState.optional() }),
+  },
+  'window.setMenu': { params: z.strictObject({ items: z.array(menuEntry).max(64) }), result: windowState },
+  'window.state': { params: empty, result: windowState },
+  'test.menuSelect': { params: z.strictObject({ id: z.string() }), result: z.strictObject({ selected: z.string() }) },
+  'test.windowScript': {
+    params: z.strictObject({ script: z.string() }),
+    result: z.strictObject({ result: z.string().nullable() }),
+  },
   'test.setCaptureFile': {
     params: z.strictObject({ path: z.string() }),
     result: z.strictObject({ captureFile: z.string() }),
@@ -293,6 +370,9 @@ export const eventSchemas = {
   'mic.usersChanged': z.strictObject({ processes: z.array(audioInputProcess) }),
   'hotkey.pressed': z.strictObject({ hotkey: hotkey.nullable() }),
   'hotkey.released': z.strictObject({ hotkey: hotkey.nullable() }),
+  'window.changed': windowState,
+  'window.menuSelected': z.strictObject({ id: z.string() }),
+  'window.loaded': z.strictObject({ url: z.string() }),
 } as const;
 
 export type CommandName = keyof typeof commandSchemas;
