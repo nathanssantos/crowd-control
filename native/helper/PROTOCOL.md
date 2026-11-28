@@ -146,6 +146,16 @@ prompting, and fails with `permission.missing` when it is not granted. Only `per
 | `permissions.request` | `which`: `microphone`, `accessibility`, `automation`, `screenRecording`, `notifications`; `automationTarget` | — | `permission`, `result`. **Shows the system dialog.** Refused in test mode |
 | `test.injectHotkey` | `phase`: `pressed` or `released` | — | `injected`. Test mode only: sends a synthetic hotkey event through the same handler as the real key |
 | `test.setCaptureFile` | `path` | — | `captureFile`. Test mode only: the next `capture.start` plays this WAV. Fails with `capture.alreadyRunning` while a capture runs |
+| `window.show` | `url` (absolute), `token` (optional), `mode` (optional: `widget` or `window`) | — | the window state. Loads the page with `#token=<token>` and shows the window. See "The assistant window" |
+| `window.hide` | — | — | the window state |
+| `window.setFrame` | any of `x`, `y`, `width`, `height` (points, origin at the bottom left of the main screen) | — | the window state. Applies to the current mode and is remembered |
+| `window.setMode` | `mode`: `widget` or `window` | — | the window state |
+| `window.setInteractive` | `interactive` bool | — | the window state. Widget only: `true` takes every click, `false` lets ordinary clicks pass |
+| `window.perform` | `action`: one of the built-in menu ids | — | `performed`, `reason` (when not performed), `state` |
+| `window.setMenu` | `items`: the menu (below) | — | the window state. Replaces the whole menu |
+| `window.state` | — | — | `visible`, `mode`, `frame` {`x`, `y`, `width`, `height`}, `interactive`, `alwaysOnTop`, `fullScreen`, `url` (without the fragment), `offscreen`, `menu` |
+| `test.menuSelect` | `id` | — | `selected`. Test mode only: the same path as a click on that menu item. Fails with `window.menuItemUnknown` or `window.menuItemDisabled` |
+| `test.windowScript` | `script` | — | `result` (a string or null). Test mode only: runs JavaScript in the page |
 
 Permission states: `granted`, `denied`, `notDetermined`, `restricted` (microphone); `granted`, `notGranted`
 (accessibility and screen recording: macOS does not tell "denied" from "never asked"); `granted`, `denied`,
@@ -227,6 +237,9 @@ completely. Keep voice processing off while only listening for the wake word.
 | `levels` | `input`, `output` (RMS, 0…1), `inputDbfs`, `outputDbfs` (−120 for silence) | About 30 times per second while capture or playback is active, and once more after both end |
 | `mic.usersChanged` | `processes`, as in `mic.users` | The set of other processes capturing audio input changed |
 | `hotkey.pressed`, `hotkey.released` | `hotkey` {`key`, `modifiers`} | The push-to-talk key went down or up, in any app |
+| `window.changed` | the window state | The window was shown, hidden, moved, resized, changed mode, entered or left full screen, or got a new menu |
+| `window.menuSelected` | `id` | The person chose a menu item. Sent for every id, built-in or not |
+| `window.loaded` | `url` (without the fragment) | The page finished loading |
 
 `levels` are for the face only. They are not meant for the event log.
 
@@ -245,6 +258,59 @@ completely. Keep voice processing off while only listening for the wake word.
 | `window.notFound`, `window.focusFailed` | Windows |
 | `notification.unavailable`, `notification.failed` | Notifications |
 | `internal` | A bug in the helper |
+
+## The assistant window
+
+The face outside VS Code. One web page in two modes of the same window. In test mode every window is invisible
+(`offscreen: true`): alpha 0, never activated, never in full screen, clicks always pass.
+
+| | `widget` | `window` |
+|---|---|---|
+| Kind | A panel that does not activate the app (`NSPanel`, `nonactivatingPanel`) | A normal window, with a title bar |
+| Level | Floating (above the windows of other apps); `window.toggleAlwaysOnTop` makes it normal | Normal; `window.toggleAlwaysOnTop` makes it floating |
+| Spaces | Every Space, and over full-screen apps (`canJoinAllSpaces`, `fullScreenAuxiliary`) | Its own: it can be zoomed and enter the macOS full screen in a Space of its own |
+| Focus | Clicking it does not take the focus from the app the person types in | Activates like any app. The app shows in the Dock and in Cmd+Tab while this mode is on |
+| Background | Transparent | The page's |
+| Default size | 360 × 140 | 960 × 640 |
+| Moving | By its border (a 12 pt band) | By the title bar |
+
+- **The page and the token.** `window.show` loads `url` with the token in the fragment (`#token=…`). The token goes
+  only over the control socket. The helper keeps it in memory, never logs it, and never sends it back: `window.state`
+  and every event carry the URL without the fragment. The page may navigate only inside the same origin (or the same
+  file).
+- **Clicks while the widget lets them pass** (`interactive: false`). macOS lets a window take all clicks or none.
+  The helper decides by the pointer's position, from a global monitor of mouse movement (which needs no permission):
+  - over the 12 pt border band, the widget takes the click: right click opens the menu, and dragging moves it;
+  - with Option held, the whole widget takes the click;
+  - anywhere else, the click passes to the app below.
+  Right click in the middle of the widget, without Option, reaches the app below. Deciding per click would need an
+  event tap, which needs the Input Monitoring permission.
+- **Memory.** Mode, size and position of each mode, and always-on-top, go to `<data-dir>/window.json` and come back
+  on the next start.
+- **Voice does not depend on the window.** Showing, hiding and changing mode change nothing in capture and playback.
+
+### The menu
+
+The right-click menu is data. The service sends it with `window.setMenu` and may replace it at any time:
+
+```json
+{"items": [
+  {"id": "window.maximize", "label": "Maximizar"},
+  {"id": "window.toggleAlwaysOnTop", "label": "Sempre na frente", "checked": true},
+  {"separator": true},
+  {"label": "Mais", "items": [{"id": "ask.later", "label": "Perguntar depois", "enabled": false}]}
+]}
+```
+
+- An item has `id`, `label` (1 to 120 characters), `enabled` (default true) and `checked` (default false). A separator
+  is `{"separator": true}`. An item with `items` opens a submenu, one level deep, and needs no `id`. At most 64 items per
+  level.
+- A click sends `window.menuSelected` with the item's `id`. A disabled item cannot be chosen.
+- These ids are built in: the helper also executes them on its own, so the menu works when the service is slow:
+  `window.maximize` (to window mode, zoomed), `window.fullScreen` (to window mode, macOS full screen), `window.compact`
+  (back to the widget, leaving full screen first), `window.toggleAlwaysOnTop` (its check mark follows the real state),
+  `window.hide`. Any other id is only passed on.
+- Until the service sends a menu, the helper shows a fallback with the built-in ids and labels in Portuguese.
 
 ## The hotkey
 
