@@ -5,48 +5,84 @@ import type {
 } from '@crowd-control/assistant-helper-client';
 import type { HelperPort } from './core.ts';
 
-export type DesktopResult<T> =
-  { ok: true; value: T } | { ok: false; code: string; message: string };
+export interface DesktopWindow {
+  id: string;
+  app: string;
+  title: string;
+}
+
+export type DesktopTarget = { windowId: string } | { app: string };
 
 export interface Desktop {
-  openUrl: (url: string) => Promise<DesktopResult<CommandResult<'url.open'>>>;
-  openApp: (app: CommandParams<'app.open'>) => Promise<DesktopResult<CommandResult<'app.open'>>>;
-  activateApp: (
-    app: CommandParams<'app.activate'>,
-  ) => Promise<DesktopResult<CommandResult<'app.activate'>>>;
-  listWindows: (layers?: 'normal' | 'all') => Promise<DesktopResult<CommandResult<'window.list'>>>;
-  focusWindow: (windowId: number) => Promise<DesktopResult<CommandResult<'window.focus'>>>;
-  showNotification: (
-    title: string,
-    body?: string,
-  ) => Promise<DesktopResult<CommandResult<'notification.show'>>>;
+  openAddress: (url: string) => Promise<void>;
+  openApp: (name: string) => Promise<void>;
+  focus: (target: DesktopTarget) => Promise<void>;
+  listWindows: () => Promise<DesktopWindow[]>;
+  notify: (title: string, body: string) => Promise<void>;
+}
+
+export class DesktopError extends Error {
+  override readonly name = 'DesktopError';
+
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
 }
 
 const UNKNOWN_FAILURE = 'internal';
+const APP_NOT_RUNNING = 'app.notRunning';
+const WINDOW_NOT_FOUND = 'window.notFound';
 
 export function createDesktop(helper: Pick<HelperPort, 'command'>): Desktop {
   const run = async <C extends CommandName>(
     name: C,
     params: CommandParams<C>,
-  ): Promise<DesktopResult<CommandResult<C>>> => {
+  ): Promise<CommandResult<C>> => {
     try {
-      return { ok: true, value: await helper.command(name, params) };
+      return await helper.command(name, params);
     } catch (error) {
       const code = (error as { code?: unknown }).code;
-      return {
-        ok: false,
-        code: typeof code === 'string' ? code : UNKNOWN_FAILURE,
-        message: error instanceof Error ? error.message : String(error),
-      };
+      throw new DesktopError(
+        typeof code === 'string' ? code : UNKNOWN_FAILURE,
+        error instanceof Error ? error.message : String(error),
+      );
     }
   };
+  const windows = async () => (await run('window.list', { layers: 'normal' })).windows;
   return {
-    openUrl: (url) => run('url.open', { url }),
-    openApp: (app) => run('app.open', app),
-    activateApp: (app) => run('app.activate', app),
-    listWindows: (layers = 'normal') => run('window.list', { layers }),
-    focusWindow: (windowId) => run('window.focus', { windowId }),
-    showNotification: (title, body) =>
-      run('notification.show', body === undefined ? { title } : { title, body }),
+    openAddress: async (url) => {
+      await run('url.open', { url });
+    },
+    openApp: async (name) => {
+      await run('app.open', { name, activate: true });
+    },
+    focus: async (target) => {
+      if ('windowId' in target) {
+        const windowId = Number(target.windowId);
+        if (!Number.isInteger(windowId)) {
+          throw new DesktopError(WINDOW_NOT_FOUND, `There is no window ${target.windowId}.`);
+        }
+        await run('window.focus', { windowId });
+        return;
+      }
+      const wanted = target.app.toLocaleLowerCase();
+      const found = (await windows()).find((each) => each.app?.toLocaleLowerCase() === wanted);
+      if (found === undefined) {
+        throw new DesktopError(APP_NOT_RUNNING, `${target.app} has no window open.`);
+      }
+      await run('app.activate', { pid: found.pid });
+    },
+    listWindows: async () =>
+      (await windows()).map((each) => ({
+        id: String(each.windowId),
+        app: each.app ?? '',
+        title: each.title ?? '',
+      })),
+    notify: async (title, body) => {
+      await run('notification.show', body === '' ? { title } : { title, body });
+    },
   };
 }

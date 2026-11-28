@@ -32,7 +32,13 @@ export {
   type VoicePipelineOptions,
   type VoicePipelineStart,
 } from './factory.ts';
-export { createDesktop, type Desktop, type DesktopResult } from './desktop.ts';
+export {
+  createDesktop,
+  type Desktop,
+  DesktopError,
+  type DesktopTarget,
+  type DesktopWindow,
+} from './desktop.ts';
 export { createEchoBrain, echoAnswer } from './live/echoBrain.ts';
 export { holderOf, isoFromEpochMs, utteranceFrom } from './mapping.ts';
 export { VoiceCommandError, VoiceProcessClient, type VoiceProcessLaunch } from './voiceProcess.ts';

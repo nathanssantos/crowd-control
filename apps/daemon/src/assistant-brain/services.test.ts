@@ -27,6 +27,8 @@ import { describe, expect, it } from 'vitest';
 import { createTestBench } from '../testing.ts';
 import { registerAssistantBrainRoutes } from './routes.ts';
 import { createAssistantBrainServices } from './services.ts';
+import type { AssistantDesktop } from './desktop.ts';
+import { createDesktop } from '@crowd-control/assistant-voice-pipeline';
 
 const TURN = {
   turnId: 'turn-1',
@@ -36,7 +38,11 @@ const TURN = {
   persona: { prompt: 'Fala curta.', honesty: 90, humor: 75 },
 };
 
-function setup(verdict: JudgeVerdict['verdict'] = 'approve', assistantHome?: string) {
+function setup(
+  verdict: JudgeVerdict['verdict'] = 'approve',
+  assistantHome?: string,
+  desktop?: AssistantDesktop,
+) {
   const bench = createTestBench();
   const manager = bench.newManager();
   const projects = mkdtempSync(join(tmpdir(), 'crowd-control-projects-'));
@@ -87,6 +93,7 @@ function setup(verdict: JudgeVerdict['verdict'] = 'approve', assistantHome?: str
     }),
     now: () => new Date(clock.at),
     newId: () => `id-${String((ids += 1))}`,
+    ...(desktop === undefined ? {} : { desktop: () => desktop }),
     createBrain: (options) => {
       const session = { options, sent: [] as AssistantTurn[], accounts: [] as AccountTools[] };
       sessions.push(session);
@@ -206,6 +213,23 @@ describe('the assistant brain, wired in the service', () => {
     expect(gitCalls[0]).toEqual([privateHome, 'init', '-q']);
     expect(sessions[0]!.options.dataDirectory).toBe(privateHome);
     expect(readdirSync(projects)).toEqual([]);
+  });
+
+  it('the open_app tool reaches the helper through the desktop of the voice pipeline', async () => {
+    const sent: { name: string; params: unknown }[] = [];
+    const helper = {
+      command: (name: string, params?: unknown) => {
+        sent.push({ name, params });
+        return Promise.resolve({} as never);
+      },
+    };
+    const { services, run } = setup('approve', undefined, createDesktop(helper));
+    await services.start();
+    expect(await run('open_app', { app: 'Música' })).toEqual({
+      text: 'Abri Música.',
+      isError: false,
+    });
+    expect(sent).toEqual([{ name: 'app.open', params: { name: 'Música', activate: true } }]);
   });
 
   it('with a list of allowed connectors, only those reach the session', async () => {
