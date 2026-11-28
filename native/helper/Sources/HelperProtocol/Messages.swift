@@ -18,7 +18,6 @@ public enum ErrorCode {
     public static let captureAlreadyRunning = "capture.alreadyRunning"
     public static let captureNoSource = "capture.noSource"
     public static let captureFailed = "capture.failed"
-    public static let playbackFailed = "play.failed"
     public static let hotkeyUnknownKey = "hotkey.unknownKey"
     public static let hotkeyUnknownModifier = "hotkey.unknownModifier"
     public static let hotkeyNeedsModifier = "hotkey.needsModifier"
