@@ -1,0 +1,175 @@
+import {
+  situationText,
+  type SituationInput,
+  type ToolAnswer,
+} from '@crowd-control/assistant-brain';
+import { pendingsInOrder, type WorkspaceState } from '@crowd-control/core';
+import {
+  type AssistantSettingsPatch,
+  type AssistantToolInput,
+  type AssistantToolName,
+  assistantSettingsPatchSchema,
+} from '@crowd-control/protocol';
+import type { LoopReader } from '../loops.ts';
+import type { CommandChannel } from './command-channel.ts';
+
+export const NOT_AVAILABLE_YET = 'Esta ferramenta ainda não está disponível neste serviço.';
+const PAUSED_BY_THE_ASSISTANT = 'Pausado pelo assistente, a pedido da pessoa.';
+const MAX_JSON_CHARS = 4_000;
+
+export interface ToolExecutorDependencies {
+  workspace: () => WorkspaceState;
+  situation: () => Promise<SituationInput>;
+  projectPath: (projectId: string) => string;
+  loops: Pick<LoopReader, 'read' | 'pause' | 'resume' | 'setMode'>;
+  commands: CommandChannel;
+  updateAssistantSettings: (patch: AssistantSettingsPatch) => void;
+  mute: () => void;
+  stopSpeaking: () => void;
+  askYou: (what: string) => void;
+}
+
+type Executor<N extends AssistantToolName> = (input: AssistantToolInput<N>) => Promise<ToolAnswer>;
+export type ToolExecutors = { [N in AssistantToolName]?: Executor<N> };
+
+const SETTING_KEYS_OF_THE_SERVICE: Readonly<Record<string, string>> = {
+  name: 'name',
+  wakeByVoice: 'wakeByVoice',
+  wakePhrases: 'wakePhrases',
+  model: 'model',
+  voice: 'voice',
+  persona: 'personaPath',
+};
+
+function said(text: string): ToolAnswer {
+  return { text, isError: false };
+}
+
+function refused(text: string): ToolAnswer {
+  return { text, isError: true };
+}
+
+function asJson(value: unknown): string {
+  return JSON.stringify(value).slice(0, MAX_JSON_CHARS);
+}
+
+export function createToolExecutors(dependencies: ToolExecutorDependencies): ToolExecutors {
+  const { workspace, commands, loops } = dependencies;
+
+  const session = (sessionId: string) => workspace().terminals[sessionId] ?? null;
+
+  const typed = async (sessionId: string, text: string): Promise<ToolAnswer> => {
+    const result = await commands.run({ kind: 'type_into_session', sessionId, text });
+    return result.outcome === 'done'
+      ? said('Entregue no terminal da sessão.')
+      : refused(result.message ?? 'O terminal da sessão não recebeu o texto.');
+  };
+
+  return {
+    read_situation: async () => said(situationText(await dependencies.situation())),
+    read_session: ({ sessionId }) => {
+      const found = session(sessionId);
+      return Promise.resolve(
+        found === null
+          ? refused(`Não há sessão ${sessionId}.`)
+          : said(
+              asJson({
+                title: found.title,
+                state: found.state,
+                waiting: found.waiting,
+                agents: found.agents.length,
+                lastActivityAt: found.lastActivityAt,
+              }),
+            ),
+      );
+    },
+    read_loop: async ({ projectId, scope }) =>
+      said(asJson(await loops.read(dependencies.projectPath(projectId), scope))),
+    read_pendings: ({ projectId }) =>
+      Promise.resolve(
+        said(
+          asJson(
+            pendingsInOrder(workspace())
+              .filter((pending) => pending.projectId === projectId)
+              .map(({ kind, title, reference, count }) => ({ kind, title, reference, count })),
+          ),
+        ),
+      ),
+    focus_terminal: async ({ sessionId }) => {
+      const result = await commands.run({ kind: 'focus_terminal', sessionId });
+      return result.outcome === 'done'
+        ? said('O terminal está na frente.')
+        : refused(result.message ?? 'O terminal não veio para a frente.');
+    },
+    ask_you: ({ what }) => {
+      dependencies.askYou(what);
+      return Promise.resolve(said('Pedido mostrado na cara. Espere a pessoa dizer que terminou.'));
+    },
+    loop_pause: async ({ projectId, scope }) => {
+      await loops.pause(dependencies.projectPath(projectId), scope, PAUSED_BY_THE_ASSISTANT);
+      return said(`Loop ${scope} pausado.`);
+    },
+    loop_resume: async ({ projectId, scope }) => {
+      await loops.resume(dependencies.projectPath(projectId), scope);
+      return said(`Loop ${scope} retomado.`);
+    },
+    loop_set_mode: async ({ projectId, scope, mode }) => {
+      await loops.setMode(dependencies.projectPath(projectId), scope, mode);
+      return said(`Loop ${scope} no modo ${mode}.`);
+    },
+    mute: () => {
+      dependencies.mute();
+      return Promise.resolve(said('No mudo.'));
+    },
+    stop_speaking: () => {
+      dependencies.stopSpeaking();
+      return Promise.resolve(said('Parei de falar.'));
+    },
+    quiet_mode: ({ on }) => {
+      dependencies.updateAssistantSettings({ speech: on ? 'silent' : 'voice' });
+      return Promise.resolve(said(on ? 'Modo silencioso ligado.' : 'Voz de volta.'));
+    },
+    setting_change: ({ key, value }) => {
+      const serviceKey = SETTING_KEYS_OF_THE_SERVICE[key];
+      if (serviceKey === undefined) return Promise.resolve(refused(NOT_AVAILABLE_YET));
+      const patch = assistantSettingsPatchSchema.safeParse({ [serviceKey]: value });
+      if (!patch.success) return Promise.resolve(refused(`O valor não serve para ${key}.`));
+      dependencies.updateAssistantSettings(patch.data);
+      return Promise.resolve(said(`Ajuste ${key} mudado.`));
+    },
+    agent_request: ({ sessionId, text }) => {
+      const found = session(sessionId);
+      if (found === null) return Promise.resolve(refused(`Não há sessão ${sessionId}.`));
+      if (found.waiting !== null || found.state !== 'idle') {
+        return Promise.resolve(
+          refused('A sessão não está parada esperando um pedido. Nada foi digitado.'),
+        );
+      }
+      return typed(sessionId, text);
+    },
+    agent_answer: ({ sessionId, answer }) => {
+      const found = session(sessionId);
+      if (found === null) return Promise.resolve(refused(`Não há sessão ${sessionId}.`));
+      if (found.waiting?.kind !== 'question') {
+        return Promise.resolve(
+          refused('A sessão não está esperando uma resposta. Nada foi digitado.'),
+        );
+      }
+      return typed(sessionId, answer);
+    },
+  };
+}
+
+export async function executeTool(
+  executors: ToolExecutors,
+  name: AssistantToolName,
+  input: Record<string, unknown>,
+): Promise<ToolAnswer> {
+  const executor = executors[name] as ((input: unknown) => Promise<ToolAnswer>) | undefined;
+  if (!executor) return refused(NOT_AVAILABLE_YET);
+  try {
+    return await executor(input);
+  } catch (error) {
+    return refused(error instanceof Error ? error.message : String(error));
+  }
+}
