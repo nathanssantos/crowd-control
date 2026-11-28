@@ -135,6 +135,20 @@ describe('Sessões', () => {
     );
   });
 
+  it('gives the microphone to a session in a VS Code terminal and never to one outside', () => {
+    const workspace = workspaceWith({
+      terminals: [
+        terminal({ id: 'here', termProgram: 'vscode' }),
+        terminal({ id: 'there', termProgram: 'iTerm.app' }),
+      ],
+    });
+    const nodes = sessionsNodes(workspace, CLOCK, silentLog)[0]?.children ?? [];
+    expect(nodes.map((node) => [node.id, node.speakTo])).toEqual([
+      ['session:here', 'here'],
+      ['session:there', undefined],
+    ]);
+  });
+
   it('is empty without sessions', () => {
     expect(sessionsNodes(workspaceWith({}), CLOCK, silentLog)).toEqual([]);
   });

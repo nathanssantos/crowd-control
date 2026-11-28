@@ -1,5 +1,6 @@
 import { accountMoveFor, terminalsOf, type WorkspaceState } from '@crowd-control/core';
 import type { TerminalSession } from '@crowd-control/protocol';
+import { speakable } from '../dictation/recording.ts';
 import { lookUp, sentences, SESSION_STATES, TEXTS, type Warner } from './labels.ts';
 import { PlaceGroups, placeOfProject, placeOfSession } from './places.ts';
 import { accountName } from './usage.ts';
@@ -80,5 +81,6 @@ function sessionNode(
     ]),
     icon: lookUp(STATE_ICONS, session.state, STATE_ICONS.unknown, log),
     children: [],
+    ...(speakable(session) ? { speakTo: session.id } : {}),
   };
 }

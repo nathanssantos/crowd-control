@@ -216,6 +216,32 @@ A extensão roda o diagnóstico (`POST /api/projects/:id/setup-check`) dos proje
 troca de pasta e em "Atualizar". Um projeto com item obrigatório ou chave faltando aparece em "Precisa de você", com
 "Configurar o projeto" e quantos itens faltam. Clicar abre a configuração do projeto.
 
+## Falar com um agente
+
+O pedido pode sair falado. O motor é o ditado do próprio VS Code, que roda no computador
+([ADR-0032](decisions/adr-0032-falar-com-um-agente.md)).
+
+- **O microfone fica na sessão.** Em "Sessões" e em "Precisa de você", cada sessão de um terminal do VS Code tem a
+  ação "Falar com esta sessão". Ela foca o terminal da sessão e começa o ditado ali. Enquanto grava, a mesma linha
+  mostra "Parar de gravar".
+- **Uma sessão fora do VS Code não tem microfone.** O ditado só chega a um terminal do VS Code.
+- **A barra de status mostra a gravação**: "● Gravando · <projeto>". Clicar para.
+- **⌥⌘V** liga e desliga o ditado no terminal com o foco (Ctrl+Alt+V no Linux e no Windows). É a mesma tecla do
+  ditado no editor do VS Code.
+- **Enviar é com você.** O texto entra na entrada do Claude Code, sem Enter. Confira e aperte Enter.
+- **"Crowd Control: Preparar o ditado"** mostra se o ditado roda nesta máquina, `dictation.enabled`, a dica de idioma
+  e a limpeza por modelo. Ela oferece desligar a limpeza, que manda o texto ditado a um modelo do Copilot. Com a
+  dica de idioma em português, ela avisa e oferece voltar ao automático. Nenhum ajuste muda sem o seu clique.
+- **Onde o ditado embutido não roda** (Mac com Intel), o microfone diz isso e aponta a extensão VS Code Speech.
+
+O primeiro uso baixa o modelo, cerca de 830 MB, para a pasta de usuário do VS Code. Depois disso, o ditado não usa a
+internet.
+
+**O que foi medido em português, no VS Code 1.148, com um microfone simulado:** com a dica `pt` ou `pt-BR`, o ditado
+não transcreve nada e para com um erro depois de um minuto. Com a dica automática, ele segue o idioma da interface do
+VS Code (inglês), e a fala em português sai trocada: "corrige o total do carrinho" virou "Toda do curso". Em inglês, a
+mesma prova transcreve certo. A prova com a sua voz está na lista abaixo.
+
 ## Como rodar em desenvolvimento
 
 O serviço que a extensão usa é o da pasta de dados. Para não usar o seu, aponte `CROWD_CONTROL_HOME` para outra pasta
@@ -272,6 +298,14 @@ A prova automática nunca roda o `claude` de verdade. Estas ficam com você, dep
 
 Pôr a outra conta primeiro não basta: uma sessão cuja conta ainda tem folga fica onde está.
 
+**Falar com uma sessão**
+
+1. Rode "Crowd Control: Preparar o ditado" e confira que o ditado roda nesta máquina.
+2. Abra `claude` num terminal do VS Code. Em "Sessões", clique no microfone da sessão.
+3. Na primeira vez, o macOS pede o microfone para o VS Code, e o VS Code baixa o modelo.
+4. Fale o pedido em português e clique em "Parar de gravar". Confira o texto na entrada do `claude` antes do Enter.
+5. Anote como o texto saiu. Com a dica automática, ele segue o idioma da interface do VS Code.
+
 As regras com decisão (o que a barra diz, que itens a lista tem) são TypeScript puro, em `src/service` e `src/views`,
 testadas com `pnpm --filter crowd-control test:coverage`. Só `src/vscode` importa o `vscode`, e o lint recusa o
 import em outro lugar.
@@ -313,8 +347,20 @@ pnpm e2e:vscode
   pasta de usuário, sobem um serviço só, na porta 4344: uma sobe e a outra espera. A pasta da janela vira projeto, a
   sessão simulada aparece em "Sessões", e fechar as duas janelas deixa o serviço no ar. A janela reaberta mostra a
   mesma sessão.
+- Uma sexta abre um `claude` de mentira num terminal e fala com ele pelo microfone da sessão. O VS Code da prova usa
+  um microfone simulado, que toca um áudio feito pelo `say` do macOS
+  (`--use-fake-device-for-media-stream`, `--use-file-for-fake-audio-capture`). O áudio só chega com o serviço de
+  áudio do Chromium dentro do processo principal (`--disable-features=AudioServiceOutOfProcess`): no processo à parte,
+  isolado, ele não lê o arquivo e grava silêncio. A prova confere o terminal com o foco, a marca de gravação que o VS
+  Code desenha no terminal, a barra de status, as palavras na entrada do `claude` de mentira e que nenhum Enter saiu.
+  Depois confere a tecla e o clique na barra de status. O `claude` de mentira lê o terminal tecla a tecla e grava o
+  que foi digitado sem Enter.
+- O modelo do ditado fica em `.local/dictation-cache/`, que a prova não apaga, ligado à pasta de usuário do VS Code da
+  prova. Ele baixa uma vez. Outra pasta: `CROWD_CONTROL_DICTATION_CACHE`.
 - Toda janela da prova confere, antes de abrir, que o `claude` do PATH dela é o de mentira. Se o de verdade puder ser
   alcançado, a prova falha.
+- Toda janela da prova tem a própria pasta compartilhada (`--shared-data-dir`). Sem ela, o VS Code abre
+  `~/.vscode-shared` de quem roda. Se o registro da janela mostrar outra pasta compartilhada, a prova falha.
 - O `pnpm e2e:vscode` constrói as telas e o pacote antes, porque o serviço da prova serve as telas.
 - As capturas ficam em `.local/shots/vscode/`.
 - Fecha só o VS Code que abriu e confere que nenhum processo com aquela pasta de usuário ficou.

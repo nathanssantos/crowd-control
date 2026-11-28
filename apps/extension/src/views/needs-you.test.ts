@@ -189,6 +189,22 @@ describe('Precisa de você', () => {
     );
   });
 
+  it('gives the microphone to a waiting session in a VS Code terminal, never to one outside or to a pending', () => {
+    const workspace = workspaceWith({
+      terminals: [
+        terminal({ id: 'here', waiting: waitingFor() }),
+        terminal({ id: 'there', termProgram: 'Apple_Terminal', waiting: waitingFor() }),
+      ],
+      pendings: [pending()],
+    });
+    const nodes = needsYouNodes(workspace, silentLog)[0]?.children ?? [];
+    expect(nodes.map((node) => [node.id, node.speakTo])).toEqual([
+      ['waiting:here', 'here'],
+      ['waiting:there', undefined],
+      ['pending:p-shop:pr-12', undefined],
+    ]);
+  });
+
   it('opens the source of a pending, takes a waiting session to its terminal, and keeps the dismissed apart', () => {
     const dismissedOne = pending({ id: 'pr-1', title: 'Dispensada', url: null });
     const workspace = workspaceWith({
