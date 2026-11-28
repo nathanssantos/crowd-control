@@ -4,7 +4,7 @@ import { type RunGit, runGit } from '../assistant-home.ts';
 import { Refused } from '../errors.ts';
 
 export const MEMORY_INDEX_LINES = 150;
-export const MEMORY_INDEX_CHARS = 12_000;
+const MEMORY_INDEX_CHARS = 12_000;
 const INDEX_FILE = 'MEMORY.md';
 const NOTES_FOLDER = 'memory';
 const SLUG_LENGTH = 50;

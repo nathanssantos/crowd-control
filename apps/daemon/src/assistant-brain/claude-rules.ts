@@ -3,11 +3,11 @@ import { basename, join, relative } from 'node:path';
 import type { RuleFileHeadings } from '@crowd-control/assistant-brain';
 import { Refused } from '../errors.ts';
 
-export const OWNER_RULES_CHARS = 20_000;
-export const PROJECT_MEMORY_INDEX_CHARS = 4_000;
-export const RULE_FILES = 40;
-export const HEADINGS_PER_FILE = 10;
-export const HEADING_CHARS = 120;
+const OWNER_RULES_CHARS = 20_000;
+const PROJECT_MEMORY_INDEX_CHARS = 4_000;
+const RULE_FILES = 40;
+const HEADINGS_PER_FILE = 10;
+const HEADING_CHARS = 120;
 export const WRITING_RULES_CHARS = 6_000;
 const NOT_SLUG = /[^A-Za-z0-9-]/gu;
 const HEADING = /^#{1,6}\s(.*)$/u;

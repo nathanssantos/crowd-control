@@ -8,7 +8,7 @@ export interface SecretFileRule {
   matches: RegExp;
 }
 
-export const SECRET_FILE_RULES: readonly SecretFileRule[] = [
+const SECRET_FILE_RULES: readonly SecretFileRule[] = [
   { name: 'env file', matches: /^\.env$/u },
   { name: 'env variant', matches: /^\.env\.(?!example$|sample$|template$|dist$)[^/]+$/u },
   {

@@ -7,9 +7,9 @@ import { Refused } from '../errors.ts';
 import { bounded, claudeMemoryIndex, ownerRules, ruleFileHeadings } from './claude-rules.ts';
 
 export const CLAUDE_MD_CHARS = 12_000;
-export const CLAUDE_LOCAL_MD_CHARS = 6_000;
-export const README_CHARS = 8_000;
-export const SKILL_NAMES = 60;
+const CLAUDE_LOCAL_MD_CHARS = 6_000;
+const README_CHARS = 8_000;
+const SKILL_NAMES = 60;
 const PROJECT_MARKERS = ['.git', 'CLAUDE.md', '.claude'];
 const READMES = ['README.md', 'README', 'readme.md', 'Readme.md'];
 const CARDS_FOLDER = 'projects';
@@ -59,7 +59,7 @@ export function projectSources(project: ProjectFolder, configDirectory: string):
   };
 }
 
-export function sourcesHash(sources: object): string {
+function sourcesHash(sources: object): string {
   return createHash('sha256').update(JSON.stringify(sources)).digest('hex');
 }
 

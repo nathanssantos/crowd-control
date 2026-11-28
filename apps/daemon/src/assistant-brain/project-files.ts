@@ -13,14 +13,14 @@ import { Refused } from '../errors.ts';
 import { isInside, isSecretFile, parseEnv, secretValuesOf } from './secret-files.ts';
 import type { SecretMask } from './secret-mask.ts';
 
-export const MAX_FILE_BYTES = 1_000_000;
+const MAX_FILE_BYTES = 1_000_000;
 export const MAX_LINES = 200;
-export const MAX_CHARS = 20_000;
-export const MAX_ENTRIES = 200;
-export const MAX_DEPTH = 6;
-export const MAX_VISITED = 2_000;
+const MAX_CHARS = 20_000;
+const MAX_ENTRIES = 200;
+const MAX_DEPTH = 6;
+const MAX_VISITED = 2_000;
 export const MAX_RESULTS = 50;
-export const MAX_SEARCH_BYTES = 512_000;
+const MAX_SEARCH_BYTES = 512_000;
 const MAX_MATCH_CHARS = 200;
 const BINARY_PROBE_BYTES = 8_000;
 const SKIPPED_FOLDERS: ReadonlySet<string> = new Set([
