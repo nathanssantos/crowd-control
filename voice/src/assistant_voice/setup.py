@@ -99,7 +99,6 @@ def fetch_models() -> None:
         manifest[model.key] = entry
         _write_manifest(manifest)
         print(f"          {elapsed:.1f} s, sha256 {entry['sha256']}")
-    _write_manifest(manifest)
 
 
 def _run(command: list[str], cwd: Path | None = None) -> None:

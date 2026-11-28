@@ -11,7 +11,8 @@ def local_dir() -> Path:
 
 
 def models_dir() -> Path:
-    return local_dir() / "assistant-models"
+    configured = os.environ.get("ASSISTANT_VOICE_MODELS")
+    return Path(configured) if configured else local_dir() / "assistant-models"
 
 
 def samples_dir() -> Path:
