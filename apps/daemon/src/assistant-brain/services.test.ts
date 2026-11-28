@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type {
+  AccountTools,
   AssistantBrainOptions,
   AssistantTurn,
   RunAssistantTool,
@@ -42,7 +43,11 @@ function setup(verdict: JudgeVerdict['verdict'] = 'approve', assistantHome?: str
   const dataDirectory = mkdtempSync(join(tmpdir(), 'crowd-control-data-'));
   const claudeHome = mkdtempSync(join(tmpdir(), 'crowd-control-claude-'));
   const cardsWritten: string[] = [];
-  const sessions: { options: AssistantBrainOptions; sent: AssistantTurn[] }[] = [];
+  const sessions: {
+    options: AssistantBrainOptions;
+    sent: AssistantTurn[];
+    accounts: AccountTools[];
+  }[] = [];
   const terminals: TerminalPurpose[] = [];
   const gitCalls: string[][] = [];
   const muted = { count: 0 };
@@ -83,7 +88,7 @@ function setup(verdict: JudgeVerdict['verdict'] = 'approve', assistantHome?: str
     now: () => new Date(clock.at),
     newId: () => `id-${String((ids += 1))}`,
     createBrain: (options) => {
-      const session = { options, sent: [] as AssistantTurn[] };
+      const session = { options, sent: [] as AssistantTurn[], accounts: [] as AccountTools[] };
       sessions.push(session);
       return {
         send: (turn) => session.sent.push(turn),
@@ -91,7 +96,7 @@ function setup(verdict: JudgeVerdict['verdict'] = 'approve', assistantHome?: str
         cancel: () => Promise.resolve(),
         changeModel: () => Promise.resolve(),
         changePersona: () => undefined,
-        changeAccount: () => undefined,
+        changeAccount: (account) => session.accounts.push(account),
         close: () => undefined,
       };
     },
@@ -182,7 +187,11 @@ describe('the assistant brain, wired in the service', () => {
         assistant: { type: 'http', url: 'http://in-process' },
       },
     });
-    expect(sessions[0]!.options.mcpServers).not.toHaveProperty('figma');
+    expect(sessions[0]!.options.mcpServers).toHaveProperty('figma', {
+      type: 'http',
+      url: 'https://f',
+    });
+    expect(sessions[0]!.options.chrome).toBe(true);
   });
 
   it('a private home set by the live tool holds the session, and the projects folder stays untouched', async () => {
@@ -737,5 +746,34 @@ describe('the assistant speaks first only for something new', () => {
     status('waiting');
     await settle();
     expect(sessions[0]!.sent[0]!.notice).toContain('Trabalho new');
+  });
+});
+
+describe('the person’s own servers and browsers, wired in the service', () => {
+  it('a server switched off in the settings does not enter the session', async () => {
+    const { services, sessions, settle, manager } = setup();
+    manager.updateSettings({ assistant: { allowedMcpServers: [], claudeInChrome: false } });
+    services.brain.send(TURN);
+    await settle();
+    expect(sessions[0]!.options.mcpServers).not.toHaveProperty('figma');
+    expect(sessions[0]!.options.chrome).toBe(false);
+  });
+
+  it('turning Claude in Chrome off reaches the running session', async () => {
+    const { services, sessions, settle, manager } = setup();
+    services.brain.send(TURN);
+    await settle();
+    manager.updateSettings({ assistant: { claudeInChrome: false } });
+    services.brain.send({ ...TURN, turnId: 'turn-2' });
+    await settle();
+    expect(sessions[0]!.accounts.at(-1)).toMatchObject({ chrome: false });
+  });
+
+  it('with Chrome on, opening an address points to the real browser', async () => {
+    const { services } = setup();
+    const answer = await services.routes.tools.run('browser_navigate', {
+      url: 'https://www.youtube.com',
+    });
+    expect(answer.text).toContain('mcp__claude-in-chrome__navigate');
   });
 });

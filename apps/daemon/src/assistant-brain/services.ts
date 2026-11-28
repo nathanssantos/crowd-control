@@ -1,5 +1,7 @@
 import {
   allowedConnectors,
+  allowedUserServers,
+  connectedUserServers,
   type AssistantMcpServer,
   createAssistantBrain,
   type CardWriter,
@@ -72,6 +74,9 @@ import { createToolRunner } from './tool-runner.ts';
 import { createToolExecutors } from './tools.ts';
 
 const CLAUDE_AI_SCOPE = 'claudeai';
+const PLAYWRIGHT = 'playwright';
+const CHROME_NAVIGATE = 'mcp__claude-in-chrome__navigate';
+const PLAYWRIGHT_NAVIGATE = 'mcp__playwright__browser_navigate';
 
 type McpServerStatus = Awaited<ReturnType<typeof listAccountMcpServers>>[number];
 
@@ -337,6 +342,10 @@ export function createAssistantBrainServices(
       flowForTools?.utteranceById(utteranceId)?.capturedAt ?? now().toISOString(),
     openSession: (input) => launchSession(input),
     desktop: options.desktop ?? (() => null),
+    realBrowser: () => {
+      if (settings().claudeInChrome) return CHROME_NAVIGATE;
+      return userServersInUse.includes(PLAYWRIGHT) ? PLAYWRIGHT_NAVIGATE : null;
+    },
     readRuleSource,
   });
   const runner = createToolRunner({ gate, executors, factsOf, beforeGate: delivery.beforeGate });
@@ -346,12 +355,21 @@ export function createAssistantBrainServices(
     options.listMcpServers ??
     ((directory: string | null, folder: string) =>
       listAccountMcpServers({ configDirectory: directory, dataDirectory: folder }));
+  let userServersInUse: string[] = [];
   const connectorsFor = async (directory: string | null) => {
     const servers = await listMcpServers(directory, home()).catch(() => []);
     const connected = servers
       .filter((server) => server.scope === CLAUDE_AI_SCOPE)
       .map((server) => server.name);
-    return allowedConnectors(servers, new Set(settings().allowedConnectors ?? connected));
+    const userServers = allowedUserServers(
+      servers,
+      new Set(settings().allowedMcpServers ?? connectedUserServers(servers)),
+    );
+    userServersInUse = Object.keys(userServers);
+    return {
+      ...allowedConnectors(servers, new Set(settings().allowedConnectors ?? connected)),
+      ...userServers,
+    };
   };
 
   let flow: AuthorizationFlow | null = null;
@@ -361,6 +379,7 @@ export function createAssistantBrainServices(
     gate,
     toolServer,
     configDirectory,
+    chrome: () => settings().claudeInChrome,
     connectorsFor,
     storedSession: () => sessionId,
     sessionStarted: (id) => {
