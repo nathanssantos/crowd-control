@@ -420,6 +420,11 @@ public final class Helper {
                 "simulated": .bool(self.options.denyAllPermissions),
                 "bundleIdentifier": .optional(Bundle.main.bundleIdentifier),
             ]
+            guard try request.bool("includeNotifications") ?? true else {
+                var result = fields
+                result["notifications"] = "notChecked"
+                return respond(.success(.object(result)))
+            }
             self.permissions.notifications { status in
                 var result = fields
                 result["notifications"] = .string(status)

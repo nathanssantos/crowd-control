@@ -319,6 +319,8 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
             }
             #expect(status["automation"]?["com.apple.finder"]?.stringValue != nil)
             #expect(status["notifications"] == "unavailableOutsideBundle")
+            let withoutNotifications = try session.client.send(CommandName.permissionsStatus, ["includeNotifications": false]).unwrap()
+            #expect(withoutNotifications["notifications"] == "notChecked")
             #expect(code(try session.client.send(CommandName.permissionsRequest, ["which": "microphone"])) == ErrorCode.refusedInTestMode)
             #expect(code(try session.client.send(CommandName.permissionsRequest, ["which": "camera"])) == ErrorCode.invalidParam)
         }
