@@ -24,7 +24,9 @@ function storeWith(settings: Partial<WorkspaceSettings>) {
 function renderSettings(settings: Partial<WorkspaceSettings> = {}, overrides = {}) {
   const updateSettings = vi
     .fn<ApiClient['updateSettings']>()
-    .mockImplementation((body) => Promise.resolve({ ...defaults, ...body }));
+    .mockImplementation(({ assistant: _assistant, ...body }) =>
+      Promise.resolve({ ...defaults, ...body }),
+    );
   const testAlert = vi.fn<ApiClient['testAlert']>().mockResolvedValue(undefined);
   const store = storeWith(settings);
   renderWithPanel(<SettingsPage />, {

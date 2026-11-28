@@ -6,6 +6,8 @@ import type {
   AdapterResponse,
   AdapterValues,
   AdapterWritten,
+  AssistantSnapshot,
+  AssistantStatus,
   ConnectionsResponse,
   DecideSetupNoteBody,
   DirectoryListing,
@@ -13,6 +15,7 @@ import type {
   LoopClosing,
   LoopItemState,
   LoopLedger,
+  LevelsFrame,
   LoopsResponse,
   MachineCheck,
   ObservationStatus,
@@ -25,6 +28,7 @@ import type {
   SettingsBody,
   SetupDetailsResponse,
   SetupResponse,
+  TalkAction,
   TerminalPurpose,
   UpdateAccountBody,
   WorkspaceSettings,
@@ -34,6 +38,11 @@ import type {
 export interface EventStreamHandlers {
   onOpen: () => void;
   onEvent: (event: EventEnvelope) => void;
+  onClose: () => void;
+}
+
+export interface LevelsStreamHandlers {
+  onLevels: (frame: LevelsFrame) => void;
   onClose: () => void;
 }
 
@@ -83,4 +92,9 @@ export interface ApiClient {
   installObservation: (fingerprint: string) => Promise<ObservationStatus>;
   uninstallObservation: (fingerprint: string) => Promise<ObservationStatus>;
   openEvents: (after: number, handlers: EventStreamHandlers) => EventStream;
+  assistant: () => Promise<AssistantSnapshot>;
+  assistantTalk: (action: TalkAction) => Promise<void>;
+  assistantMute: (muted: boolean) => Promise<AssistantStatus>;
+  assistantStop: () => Promise<void>;
+  openAssistantLevels: (handlers: LevelsStreamHandlers) => EventStream;
 }
