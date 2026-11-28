@@ -232,8 +232,9 @@ test('handed over to Claude Code, the face and the button say so until it comes 
 
 test('without the helper the button brings the face back to the side bar; with it, it shows and hides the native window', async () => {
   await command('View: Close Primary Side Bar');
-  await expect(face().getByRole('heading', { level: 1, name: NAME })).toBeHidden();
+  await expect(window().locator('.part.sidebar')).toBeHidden();
   await assistantButton().click();
+  await expect(window().locator('.part.sidebar')).toBeVisible();
   await expect(face().getByRole('heading', { level: 1, name: NAME })).toBeVisible();
   await simulate(TARGET, { kind: 'helper', installed: true });
   await assistantButton().click();
