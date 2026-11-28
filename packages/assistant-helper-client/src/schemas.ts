@@ -1,0 +1,325 @@
+import { z } from 'zod';
+
+export const PROTOCOL_VERSION = 1;
+
+export const PLAYBACK_SAMPLE_RATES = [16_000, 24_000] as const;
+
+export const ERROR_CODES = [
+  'request.invalidJSON',
+  'request.missingCommand',
+  'request.invalidParams',
+  'request.lineTooLong',
+  'command.unknown',
+  'command.testModeOnly',
+  'param.missing',
+  'param.invalid',
+  'permission.missing',
+  'permission.refusedInTestMode',
+  'capture.alreadyRunning',
+  'capture.noSource',
+  'capture.failed',
+  'hotkey.unknownKey',
+  'hotkey.unknownModifier',
+  'hotkey.needsModifier',
+  'hotkey.registrationFailed',
+  'hotkey.notSet',
+  'app.notFound',
+  'app.notRunning',
+  'app.openFailed',
+  'window.notFound',
+  'window.focusFailed',
+  'notification.unavailable',
+  'notification.failed',
+  'internal',
+] as const;
+
+const permissionName = z.enum([
+  'microphone',
+  'accessibility',
+  'automation',
+  'screenRecording',
+  'notifications',
+]);
+const duckingLevel = z.enum(['default', 'min', 'mid', 'max']);
+const modifier = z.enum(['command', 'option', 'control', 'shift']);
+const playbackSampleRate = z.union([z.literal(16_000), z.literal(24_000)]);
+const outputClock = z.enum(['renderHostTime', 'offlineRender', 'renderCallback']);
+const nanoseconds = z.number().nonnegative();
+const empty = z.strictObject({});
+
+const audioFormat = z.strictObject({
+  encoding: z.literal('s16le'),
+  sampleRate: z.number(),
+  channels: z.number(),
+});
+
+const voiceProcessing = z.strictObject({
+  enabled: z.boolean(),
+  otherAudioDucking: z.strictObject({ level: duckingLevel, advanced: z.boolean() }),
+});
+
+const voiceProcessingParams = z.strictObject({
+  voiceProcessing: z.boolean().optional(),
+  otherAudioDuckingLevel: duckingLevel.optional(),
+  advancedDucking: z.boolean().optional(),
+});
+
+const captureDescription = z.strictObject({
+  source: z.enum(['microphone', 'file']),
+  voiceProcessing,
+  startedAtUptimeNs: nanoseconds.nullable(),
+  format: audioFormat,
+});
+
+const playbackDescription = z.strictObject({
+  playing: z.boolean(),
+  streamOpen: z.boolean(),
+  queuedMs: z.number(),
+  volume: z.number(),
+  ducked: z.boolean(),
+});
+
+const runningApp = z.strictObject({
+  pid: z.number(),
+  bundleId: z.string().nullable(),
+  name: z.string().nullable(),
+  executable: z.string().nullable(),
+  active: z.boolean(),
+});
+
+const audioInputProcess = z.strictObject({
+  pid: z.number(),
+  bundleId: z.string().nullable(),
+  executable: z.string().nullable(),
+});
+
+const hotkey = z.strictObject({ key: z.string(), modifiers: z.array(modifier) });
+
+const speechEnd = {
+  speech: z.string().nullable(),
+  playedMs: z.number().nullable(),
+  outputEndUptimeNs: nanoseconds.nullable(),
+  audibleUntilUptimeNs: nanoseconds.nullable(),
+  outputLatencyNs: nanoseconds,
+  clock: outputClock.nullable(),
+  offlineSinkFrame: z.number().optional(),
+};
+
+const playStopResult = z.strictObject({
+  wasPlaying: z.boolean(),
+  silencedAfterMs: z.number(),
+  method: z.enum(['observedRenderedSilence', 'estimatedFromDeviceLatency', 'notPlaying']),
+  droppedStream: z.boolean(),
+  renderQuantumMs: z.number().optional(),
+  stopCallMs: z.number().optional(),
+  presentationLatencyMs: z.number().optional(),
+  ioBufferMs: z.number().optional(),
+  ...speechEnd,
+});
+
+export const commandSchemas = {
+  'helper.hello': {
+    params: empty,
+    result: z.strictObject({
+      name: z.string(),
+      version: z.string(),
+      protocolVersion: z.number(),
+      pid: z.number(),
+      mode: z.enum(['live', 'test']),
+      bundleIdentifier: z.string().nullable(),
+      executable: z.string().nullable(),
+      sockets: z.strictObject({ control: z.string(), capture: z.string(), playback: z.string() }),
+      audioFormat,
+      playbackSampleRates: z.array(z.number()),
+      commands: z.array(
+        z.strictObject({
+          name: z.string(),
+          permission: permissionName.nullable(),
+          permissionForExtraDetail: permissionName.nullable(),
+          testModeOnly: z.boolean(),
+        }),
+      ),
+    }),
+  },
+  'helper.quit': { params: empty, result: z.strictObject({ quitting: z.literal(true) }) },
+  'capture.start': { params: voiceProcessingParams, result: captureDescription },
+  'capture.stop': {
+    params: empty,
+    result: z.strictObject({
+      wasCapturing: z.boolean(),
+      heldByThisProcess: z.boolean(),
+      released: z.boolean(),
+    }),
+  },
+  'capture.status': {
+    params: empty,
+    result: captureDescription.extend({
+      capturing: z.boolean(),
+      captureClients: z.number(),
+      heldByThisProcess: z.boolean(),
+    }),
+  },
+  'capture.setVoiceProcessing': {
+    params: voiceProcessingParams,
+    result: z.strictObject({
+      voiceProcessing,
+      appliedToRunningCapture: z.boolean(),
+      source: z.enum(['microphone', 'file']),
+    }),
+  },
+  'play.stop': { params: empty, result: playStopResult },
+  'play.duck': {
+    params: z.strictObject({ level: z.number().min(0).max(1).optional() }),
+    result: playbackDescription,
+  },
+  'play.unduck': { params: empty, result: playbackDescription },
+  'play.status': { params: empty, result: playbackDescription },
+  'mic.users': {
+    params: empty,
+    result: z.strictObject({ processes: z.array(audioInputProcess), excludesPid: z.number() }),
+  },
+  'hotkey.set': {
+    params: z.strictObject({ key: z.string(), modifiers: z.array(modifier).optional() }),
+    result: z.strictObject({ hotkey, registered: z.boolean() }),
+  },
+  'hotkey.clear': { params: empty, result: z.strictObject({ cleared: z.boolean() }) },
+  'app.open': {
+    params: z.strictObject({
+      bundleId: z.string().optional(),
+      path: z.string().optional(),
+      activate: z.boolean().optional(),
+    }),
+    result: runningApp,
+  },
+  'app.activate': {
+    params: z.strictObject({ bundleId: z.string().optional(), pid: z.number().optional() }),
+    result: runningApp.extend({ activated: z.boolean() }),
+  },
+  'app.frontmost': { params: empty, result: z.strictObject({ app: runningApp.nullable() }) },
+  'window.list': {
+    params: empty,
+    result: z.strictObject({
+      windows: z.array(
+        z.strictObject({
+          windowId: z.number(),
+          pid: z.number(),
+          app: z.string().nullable(),
+          bundleId: z.string().nullable(),
+          title: z.string().nullable(),
+          bounds: z.strictObject({
+            x: z.number(),
+            y: z.number(),
+            width: z.number(),
+            height: z.number(),
+          }),
+        }),
+      ),
+      titlesNeed: z.literal('screenRecording'),
+      screenRecording: z.string(),
+    }),
+  },
+  'window.focus': {
+    params: z.strictObject({ windowId: z.number() }),
+    result: z.strictObject({ windowId: z.number(), raised: z.boolean(), activated: z.boolean() }),
+  },
+  'notification.show': {
+    params: z.strictObject({ title: z.string(), body: z.string().optional() }),
+    result: z.strictObject({ notificationId: z.string() }),
+  },
+  'permissions.status': {
+    params: z.strictObject({
+      automationTargets: z.array(z.string()).optional(),
+      includeNotifications: z.boolean().optional(),
+    }),
+    result: z.strictObject({
+      microphone: z.string(),
+      accessibility: z.string(),
+      screenRecording: z.string(),
+      automation: z.record(z.string(), z.string()),
+      notifications: z.string(),
+      simulated: z.boolean(),
+      bundleIdentifier: z.string().nullable(),
+    }),
+  },
+  'permissions.request': {
+    params: z.strictObject({ which: permissionName, automationTarget: z.string().optional() }),
+    result: z.strictObject({ permission: permissionName, result: z.string() }),
+  },
+  'test.injectHotkey': {
+    params: z.strictObject({ phase: z.enum(['pressed', 'released']) }),
+    result: z.strictObject({ injected: z.enum(['pressed', 'released']) }),
+  },
+} as const;
+
+export const eventSchemas = {
+  'capture.started': captureDescription,
+  'capture.stopped': z.strictObject({
+    reason: z.enum(['command', 'sourceEnded']),
+    heldByThisProcess: z.boolean(),
+  }),
+  'capture.clock': z.strictObject({
+    frame: z.number(),
+    uptimeNs: nanoseconds,
+    sampleRate: z.literal(16_000),
+    inputLatencyNs: nanoseconds,
+  }),
+  'play.started': z.strictObject({
+    speech: z.string(),
+    sampleRate: playbackSampleRate,
+    outputStartUptimeNs: nanoseconds,
+    audibleFromUptimeNs: nanoseconds,
+    outputLatencyNs: nanoseconds,
+    clock: outputClock,
+    offlineSinkFrame: z.number().optional(),
+  }),
+  'play.finished': z.strictObject({ ...speechEnd, speech: z.string() }),
+  'play.stopped': playStopResult,
+  'play.refused': z.strictObject({ reason: z.enum(['busy', 'invalidHeader']) }),
+  levels: z.strictObject({
+    input: z.number(),
+    output: z.number(),
+    inputDbfs: z.number(),
+    outputDbfs: z.number(),
+  }),
+  'mic.usersChanged': z.strictObject({ processes: z.array(audioInputProcess) }),
+  'hotkey.pressed': z.strictObject({ hotkey: hotkey.nullable() }),
+  'hotkey.released': z.strictObject({ hotkey: hotkey.nullable() }),
+} as const;
+
+export type CommandName = keyof typeof commandSchemas;
+export type CommandParams<C extends CommandName> = z.input<(typeof commandSchemas)[C]['params']>;
+export type CommandResult<C extends CommandName> = z.output<(typeof commandSchemas)[C]['result']>;
+export type EventName = keyof typeof eventSchemas;
+export type EventData<E extends EventName> = z.output<(typeof eventSchemas)[E]>;
+export type ErrorCode = (typeof ERROR_CODES)[number];
+export type PermissionName = z.output<typeof permissionName>;
+export type PlaybackSampleRate = (typeof PLAYBACK_SAMPLE_RATES)[number];
+
+export const failureSchema = z.strictObject({
+  code: z.enum(ERROR_CODES),
+  message: z.string(),
+  permission: permissionName.optional(),
+});
+
+export type HelperFailure = z.output<typeof failureSchema>;
+
+const lineId = z.union([z.string(), z.number(), z.null()]);
+
+export const responseLineSchema = z.discriminatedUnion('ok', [
+  z.strictObject({ id: lineId, ok: z.literal(true), result: z.unknown() }),
+  z.strictObject({ id: lineId, ok: z.literal(false), error: failureSchema }),
+]);
+
+export const eventLineSchema = z.strictObject({
+  event: z.string(),
+  uptimeNs: nanoseconds,
+  data: z.unknown(),
+});
+
+export function isCommandName(name: string): name is CommandName {
+  return Object.hasOwn(commandSchemas, name);
+}
+
+export function isEventName(name: string): name is EventName {
+  return Object.hasOwn(eventSchemas, name);
+}

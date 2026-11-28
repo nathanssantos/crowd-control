@@ -63,6 +63,17 @@ module.exports = {
       },
     },
     {
+      name: 'assistant-helper-client-depends-only-on-zod-and-node',
+      comment:
+        'The client of the native helper speaks the helper protocol only: zod and Node, nothing of the service (ADR-0036).',
+      severity: 'error',
+      from: { path: '^packages/assistant-helper-client/src', pathNot: TESTS },
+      to: {
+        pathNot: ['^packages/assistant-helper-client/src', 'node_modules/zod'],
+        dependencyTypesNot: ['core'],
+      },
+    },
+    {
       name: 'packages-never-depend-on-apps',
       comment: 'Apps assemble packages, never the other way around.',
       severity: 'error',

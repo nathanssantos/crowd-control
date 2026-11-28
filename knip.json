@@ -22,6 +22,10 @@
       "project": ["src/**/*.{ts,tsx}"],
       "ignoreDependencies": ["@fontsource-variable/geist", "@fontsource-variable/geist-mono"]
     },
+    "packages/assistant-helper-client": {
+      "entry": ["src/**/*.integration.test.ts"],
+      "project": ["src/**/*.ts"]
+    },
     "packages/*": {
       "project": ["src/**/*.{ts,tsx}"]
     }
