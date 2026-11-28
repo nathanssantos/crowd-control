@@ -1,4 +1,5 @@
 export { withinListeningHours } from './hours.ts';
+export { type FrontMatterChanges, withFrontMatter } from './front-matter.ts';
 export { DEFAULT_PERSONA_FILE, type Persona, personaForTurn, readPersona } from './persona.ts';
 export { folded, interruptionOf, wakePhraseIsShort } from './phrases.ts';
 export type {
