@@ -286,6 +286,13 @@ export const personaViewSchema = z.object({
 });
 export type PersonaView = z.infer<typeof personaViewSchema>;
 
+export const folderAssistantSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  folder: z.string().min(1),
+});
+export type FolderAssistant = z.infer<typeof folderAssistantSchema>;
+
 export const assistantEventPayloadSchemas = {
   'assistant.status_changed': z.object({ status: assistantStatusSchema }),
   'assistant.caption': z.object({ caption: assistantCaptionSchema }),
@@ -294,6 +301,10 @@ export const assistantEventPayloadSchemas = {
     sessionId: z.string(),
     utteranceId: z.string(),
     text: z.string(),
+  }),
+  'assistant.window_assistant_changed': z.object({
+    from: folderAssistantSchema,
+    to: folderAssistantSchema,
   }),
 } as const;
 
@@ -305,6 +316,10 @@ export const assistantViewSchema = z.object({
   captions: z.array(assistantCaptionSchema),
   persona: personaViewSchema.nullable(),
   items: z.array(proposalItemSchema),
+  assistantChange: z
+    .object({ from: folderAssistantSchema, to: folderAssistantSchema, at: z.string() })
+    .nullable()
+    .default(null),
 });
 export type AssistantView = z.infer<typeof assistantViewSchema>;
 
@@ -327,12 +342,8 @@ export type MuteBody = z.infer<typeof muteBodySchema>;
 export const windowBodySchema = z.object({ visible: z.boolean() });
 export type WindowBody = z.infer<typeof windowBodySchema>;
 
-export const folderAssistantSchema = z.object({
-  id: z.string().min(1),
-  name: z.string().min(1),
-  folder: z.string().min(1),
-});
-export type FolderAssistant = z.infer<typeof folderAssistantSchema>;
+export const windowFoldersBodySchema = z.object({ folders: z.array(z.string().min(1)) });
+export type WindowFoldersBody = z.infer<typeof windowFoldersBodySchema>;
 
 export const assistantsResponseSchema = z.object({ assistants: z.array(folderAssistantSchema) });
 export type AssistantsResponse = z.infer<typeof assistantsResponseSchema>;

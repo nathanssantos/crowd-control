@@ -1,7 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { manualClock } from '@crowd-control/assistant-runtime/testing';
-import type { AssistantSnapshot, AssistantStatus, LevelsFrame } from '@crowd-control/protocol';
+import {
+  type AssistantSnapshot,
+  type AssistantStatus,
+  DEFAULT_ASSISTANT_SETTINGS,
+  type LevelsFrame,
+} from '@crowd-control/protocol';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FROM_THE_PANEL, SIGNED_IN, startTestServer } from '../server-testing.ts';
@@ -11,6 +16,7 @@ import { createLevelsBroadcast } from './levels-broadcast.ts';
 
 const DEFAULT_PERSONA = '---\nhonestidade: 90\nhumor: 75\n---\nVocê é {nome}.\n';
 const LONG = 1000 * 60; // 1 min
+const DEFAULT_NAME = DEFAULT_ASSISTANT_SETTINGS.name;
 
 let running: { server: FastifyInstance; host: AssistantHost } | null = null;
 
@@ -267,6 +273,40 @@ describe('the routes of the assistant', () => {
     expect(listed.json<{ assistants: { name: string; folder: string }[] }>().assistants).toEqual([
       expect.objectContaining({ id: 'root', folder: config.browseRoot }),
       expect.objectContaining({ name: 'Oficina', folder: project }),
+    ]);
+  });
+
+  it('a window on another folder changes the assistant, and the change waits for the end of a turn', async () => {
+    const { post, config, store, say, clock } = await start();
+    const project = join(config.browseRoot, 'oficina');
+    mkdirSync(join(project, '.claude'), { recursive: true });
+    writeFileSync(
+      join(project, '.claude', 'assistant.md'),
+      '---\nname: Oficina\nhonestidade: 90\nhumor: 75\n---\n',
+    );
+    await post('/api/projects', { path: project });
+    const changes = () =>
+      store
+        .readAfter(0)
+        .flatMap((event) =>
+          event.type === 'assistant.window_assistant_changed'
+            ? [[event.payload.from.name, event.payload.to.name]]
+            : [],
+        );
+    const first = await post('/api/assistant/window-assistant', { folders: [project] });
+    expect(first.json()).toMatchObject({ assistant: { name: 'Oficina', folder: project } });
+    expect(changes()).toEqual([]);
+    await post('/api/assistant/window-assistant', { folders: [] });
+    expect(changes()).toEqual([['Oficina', DEFAULT_NAME]]);
+    await post('/api/assistant/talk', { action: 'tap' });
+    await say('conta uma história');
+    clock.advance(1000);
+    await post('/api/assistant/window-assistant', { folders: [project] });
+    expect(changes()).toHaveLength(1);
+    clock.advance(LONG);
+    expect(changes()).toEqual([
+      ['Oficina', DEFAULT_NAME],
+      [DEFAULT_NAME, 'Oficina'],
     ]);
   });
 

@@ -251,3 +251,15 @@ describe('the settings the assistant really has', () => {
     expect(effectiveAssistantSettings(named)).toBe(first);
   });
 });
+
+describe('the change of the assistant of the window', () => {
+  it('is kept in the view with the moment it happened', () => {
+    const from = { id: 'root', name: 'Mestre', folder: '/dev' };
+    const to = { id: 'p1', name: 'Oficina', folder: '/dev/oficina' };
+    const view = applyToAssistant(
+      emptyAssistantView(),
+      envelope(9, { type: 'assistant.window_assistant_changed', payload: { from, to } }),
+    );
+    expect(view.assistantChange).toEqual({ from, to, at: AT });
+  });
+});

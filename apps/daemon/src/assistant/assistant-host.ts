@@ -14,7 +14,7 @@ import {
   type VoiceSimulation,
 } from '@crowd-control/assistant-runtime';
 import type { PipelineSettings } from '@crowd-control/assistant-voice-pipeline';
-import { assistantViewOf } from '@crowd-control/core';
+import { assistantOfWindow, assistantViewOf } from '@crowd-control/core';
 import {
   ASSISTANT_STREAM,
   type AssistantMode,
@@ -77,6 +77,7 @@ export interface AssistantHost {
   restorePersona: () => RestoredPersona;
   changeIdentity: (patch: IdentityPatch) => PersonaView;
   assistants: () => FolderAssistant[];
+  windowAssistant: (folders: readonly string[]) => FolderAssistant | null;
   levels: Pick<LevelsBroadcast, 'subscribe'>;
   start: () => void;
   stop: () => void;
@@ -101,6 +102,7 @@ export interface AssistantHostOptions {
 }
 
 const OWNER_ONLY_DIRECTORY = 0o700;
+const MID_TURN: ReadonlySet<string> = new Set(['thinking', 'speaking']);
 const SIMULATED_SESSION = 'simulated';
 
 export const realClock: RuntimeClock = timerClock(() => new Date());
@@ -163,6 +165,20 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     ...(options.defaultPersona === undefined ? {} : { defaultSource: options.defaultPersona }),
   });
   const settings = () => settingsWithIdentity(stored(), persona.identity());
+  const listAssistants = () =>
+    folderAssistants({
+      projectsFolder: projectsFolder(),
+      rootName: settings().name,
+      projects: manager.knownProjects(),
+    });
+  let activeAssistant: FolderAssistant | null = null;
+  let changeWaiting: { from: FolderAssistant; to: FolderAssistant } | null = null;
+  function announceChange() {
+    if (changeWaiting === null) return;
+    const change = changeWaiting;
+    changeWaiting = null;
+    manager.recordAssistantEvent({ type: 'assistant.window_assistant_changed', payload: change });
+  }
   const runtime: AssistantRuntime = createAssistantRuntime({
     voice: voice ?? deferred?.pipeline ?? null,
     brain: scripted ? createScriptedBrain({ clock }) : (options.brain ?? null),
@@ -173,6 +189,7 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     newId,
     onStatus: (status) => {
       manager.recordAssistantStatus(status);
+      if (!MID_TURN.has(status.state)) announceChange();
     },
     onCaption: (caption) => {
       manager.recordAssistantCaption(caption);
@@ -389,12 +406,21 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
       native?.settingsChanged();
       return view;
     },
-    assistants: () =>
-      folderAssistants({
-        projectsFolder: projectsFolder(),
-        rootName: settings().name,
-        projects: manager.knownProjects(),
-      }),
+    windowAssistant: (folders) => {
+      const found = assistantOfWindow(listAssistants(), {
+        workspaceFolders: folders,
+        rootId: ROOT_ASSISTANT_ID,
+      });
+      if (found === null) return null;
+      const before = activeAssistant;
+      activeAssistant = found;
+      if (before === null || before.id === found.id) return found;
+      changeWaiting = { from: changeWaiting?.from ?? before, to: found };
+      if (changeWaiting.from.id === found.id) changeWaiting = null;
+      else if (!MID_TURN.has(runtime.status().state)) announceChange();
+      return found;
+    },
+    assistants: listAssistants,
     levels,
     start: () => {
       watchPersona();

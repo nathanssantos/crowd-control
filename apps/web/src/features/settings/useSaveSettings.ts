@@ -26,7 +26,7 @@ function splitIdentity(body: SettingsBody): {
   }
   const keepsStored = Object.keys(stored).length > 0 || Object.keys(others).length > 0;
   return {
-    identity: Object.keys(identity).length > 0 ? (identity) : null,
+    identity: Object.keys(identity).length > 0 ? identity : null,
     rest: keepsStored
       ? { ...others, ...(Object.keys(stored).length > 0 ? { assistant: stored } : {}) }
       : null,

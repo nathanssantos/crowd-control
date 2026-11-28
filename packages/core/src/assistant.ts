@@ -13,7 +13,13 @@ import {
 } from '@crowd-control/protocol';
 
 export function emptyAssistantView(): AssistantView {
-  return { status: STARTING_ASSISTANT_STATUS, captions: [], persona: null, items: [] };
+  return {
+    status: STARTING_ASSISTANT_STATUS,
+    captions: [],
+    persona: null,
+    items: [],
+    assistantChange: null,
+  };
 }
 
 function isWhole(view: Partial<AssistantView> | undefined): view is AssistantView {
@@ -70,6 +76,8 @@ export function applyToAssistant(view: AssistantView, event: EventEnvelope): Ass
       return { ...view, captions: withCaption(view.captions, event.payload.caption) };
     case 'assistant.persona_loaded':
       return { ...view, persona: event.payload.persona };
+    case 'assistant.window_assistant_changed':
+      return { ...view, assistantChange: { ...event.payload, at: event.at } };
     case 'assistant.gate.proposed':
       return {
         ...view,

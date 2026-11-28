@@ -1,6 +1,7 @@
 import {
   ASSISTANT_ANNOUNCE_ROUTE,
   ASSISTANT_IDENTITY_ROUTE,
+  ASSISTANT_OF_WINDOW_ROUTE,
   ASSISTANTS_ROUTE,
   ASSISTANT_DICTATE_ROUTE,
   ASSISTANT_LEVELS_SOCKET_PATH,
@@ -8,6 +9,7 @@ import {
   ASSISTANT_WINDOW_ROUTE,
   announceBodySchema,
   identityPatchSchema,
+  windowFoldersBodySchema,
   dictateBodySchema,
   type ErrorResponse,
   muteBodySchema,
@@ -36,6 +38,10 @@ export function registerAssistantRoutes(server: FastifyInstance, assistant: Assi
   server.get(ASSISTANT_ROUTE, () => assistant.snapshot());
 
   server.get(ASSISTANTS_ROUTE, () => ({ assistants: assistant.assistants() }));
+
+  server.post(ASSISTANT_OF_WINDOW_ROUTE, (request) => ({
+    assistant: assistant.windowAssistant(windowFoldersBodySchema.parse(request.body).folders),
+  }));
 
   server.post(ASSISTANT_IDENTITY_ROUTE, (request) => ({
     persona: assistant.changeIdentity(identityPatchSchema.parse(request.body)),

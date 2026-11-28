@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
-import type { WorkspaceState } from '@crowd-control/core';
-import type { TalkAction } from '@crowd-control/protocol';
+import { assistantChangeNotice, type WorkspaceState } from '@crowd-control/core';
+import type { EventEnvelope, TalkAction } from '@crowd-control/protocol';
 import * as vscode from 'vscode';
 import {
   assistantBar,
@@ -37,6 +37,7 @@ export interface AssistantFaceOptions {
 
 export interface AssistantFace {
   render: () => void;
+  onEvent: (event: EventEnvelope) => void;
   dispose: () => void;
 }
 
@@ -89,7 +90,13 @@ export function startAssistantFace(options: AssistantFaceOptions): AssistantFace
     if (at !== shownAt && address !== null) {
       shownAt = at;
       if (view !== null) fill(view.webview);
+      tellWindowFolders();
     }
+  };
+
+  const tellWindowFolders = () => {
+    const folders = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
+    void options.withService((actions) => actions.windowAssistant(folders));
   };
 
   const openInClaudeCode = () =>
@@ -118,6 +125,10 @@ export function startAssistantFace(options: AssistantFaceOptions): AssistantFace
   const disposables: { dispose: () => unknown }[] = [
     bar,
     themeChanges,
+    vscode.window.onDidChangeWindowState((state) => {
+      if (state.focused) tellWindowFolders();
+    }),
+    vscode.workspace.onDidChangeWorkspaceFolders(tellWindowFolders),
     vscode.window.registerWebviewViewProvider(
       ASSISTANT_VIEW,
       {
@@ -194,6 +205,13 @@ export function startAssistantFace(options: AssistantFaceOptions): AssistantFace
   render();
   return {
     render,
+    onEvent: (event) => {
+      if (event.type !== 'assistant.window_assistant_changed' || !vscode.window.state.focused) {
+        return;
+      }
+      const notice = assistantChangeNotice(event.payload.from, event.payload.to);
+      if (notice !== null) void vscode.window.showInformationMessage(notice);
+    },
     dispose: () => {
       for (const disposable of disposables) disposable.dispose();
     },

@@ -1,9 +1,14 @@
-import { assistantViewOf, effectiveAssistantSettings } from '@crowd-control/core';
+import {
+  assistantChangeNotice,
+  assistantViewOf,
+  effectiveAssistantSettings,
+} from '@crowd-control/core';
 import {
   type AssistantCaption,
   type AssistantSettings,
   type AssistantState,
   type AssistantStatus,
+  type AssistantView,
   speaksAloud,
   type TalkAction,
   wakePhrasesOf,
@@ -92,6 +97,13 @@ function StateLine({
       {open ? words.conversationOpen : words.states[state]}
     </p>
   );
+}
+
+function changeNoticeOf(view: AssistantView): string | null {
+  const change = view.assistantChange;
+  if (change === null) return null;
+  if (view.captions.some((caption) => caption.at > change.at)) return null;
+  return assistantChangeNotice(change.from, change.to);
 }
 
 function Notices({ status, wakeByVoice }: { status: AssistantStatus; wakeByVoice: boolean }) {
@@ -284,6 +296,7 @@ export function AssistantPage() {
   const { status } = view;
   const blocked = status.muted || status.reason !== null || status.handedOverTo !== null;
   const compact = surface === 'widget-compact';
+  const changeNotice = changeNoticeOf(view);
   const silent = !speaksAloud(settings);
   const save = (assistant: Partial<AssistantSettings>) => {
     saver.save({ assistant });
@@ -372,6 +385,9 @@ export function AssistantPage() {
               conversation={status.conversation}
             />
           </header>
+          {changeNotice === null ? null : (
+            <p className="truncate text-xs text-ink-muted">{changeNotice}</p>
+          )}
           {failures}
           <div className="flex items-center justify-end gap-1">
             {talkButton}
@@ -409,6 +425,11 @@ export function AssistantPage() {
         <div className={cx('relative shrink-0 overflow-hidden rounded-xl bg-surface', LINE_HEIGHT)}>
           {line}
         </div>
+        {changeNotice === null ? null : (
+          <Banner tone="accent" icon={<WarningIcon />}>
+            {changeNotice}
+          </Banner>
+        )}
         <Notices status={status} wakeByVoice={settings.wakeByVoice} />
         <OpeningNotice opening={handOver.opening} />
         <div className="flex items-center justify-center gap-1">
