@@ -131,6 +131,7 @@ Para desenvolver as telas, `pnpm dev` sobe o serviço e as telas com recarga.
 | `pnpm e2e` | As telas num navegador, contra o serviço simulado |
 | `pnpm e2e:vscode` | A extensão num VS Code de verdade, aberto pelo Playwright |
 | `pnpm sim:session <cenário>` | Manda os avisos de uma sessão simulada para o serviço, sem `claude` e sem gastar token |
+| `pnpm sim:assistant <cenário>` | Dirige o microfone de mentira do assistente: chamada, frase, ruído, outro processo no microfone |
 
 Nenhum teste automático gasta token nem toca a sua configuração.
 
@@ -144,6 +145,7 @@ Nenhum teste automático gasta token nem toca a sua configuração.
 | `packages/connector-kit` | O contrato de conector de fonte e o teste que todo conector passa |
 | `packages/connector-skills-bridge` | Lê as fontes pelos scripts das skills do projeto |
 | `apps/daemon` | O serviço local |
+| `packages/assistant-runtime` | A conversa do assistente: os estados, as regras de ouvir e calar, as portas da voz e do cérebro e os roteiros do modo simulado |
 | `packages/ui` | Os componentes e os ícones das telas, sobre Radix e Tailwind |
 | `apps/web` | As telas |
 | `apps/extension` | A extensão do VS Code |

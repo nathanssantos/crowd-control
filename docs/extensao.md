@@ -242,6 +242,61 @@ não transcreve nada e para com um erro depois de um minuto. Com a dica automát
 VS Code (inglês), e a fala em português sai trocada: "corrige o total do carrinho" virou "Toda do curso". Em inglês, a
 mesma prova transcreve certo. A prova com a sua voz está na lista abaixo.
 
+## O assistente
+
+A cara do assistente é a tela `/assistant` do serviço. A mesma página aparece em três lugares: a aba da extensão, a
+janela flutuante e, depois, uma janela nativa do ajudante. O nome vem dos ajustes do serviço (`assistant.name`) e entra
+no título da aba, no botão da barra de status, nos avisos e na própria cara. O manifesto só diz "Assistente".
+
+| Parte | O que faz |
+|---|---|
+| A aba "Assistente", no contêiner do Crowd Control | Mostra a cara, com o nome configurado no título. O tema segue o do VS Code |
+| O botão na barra de status, à direita | O nome e o estado. No mudo ou esperando você, ganha o fundo de aviso. Com a aba visível, mostra a aba. Com a aba escondida, abre a cara numa janela flutuante, sempre na frente. Apertar de novo traz a janela para a frente |
+| "Crowd Control: Falar com o assistente" (⌃⌥A) | Um toque no botão de falar: começa a ouvir, e um segundo toque para. O VS Code não avisa quando a tecla sobe, então o atalho não segura |
+| "Crowd Control: Ligar ou desligar o mudo do assistente" (⌃⌥M) | Liga ou tira o mudo, com um aviso que usa o nome |
+| "Crowd Control: Calar o assistente" (⌃⌥S) | Cala a voz. O resto vai para a legenda |
+| "Crowd Control: Ligar ou desligar a chamada por voz" | Troca `assistant.wakeByVoice` |
+| "Crowd Control: Editar a personalidade" | Abre o arquivo da persona no VS Code. A próxima fala já usa o texto novo |
+| "Crowd Control: Restaurar a personalidade padrão" | Volta ao texto padrão e guarda uma cópia do anterior |
+| "Crowd Control: Abrir a cara do assistente numa janela flutuante" | Abre a janela flutuante mesmo com a aba visível |
+
+A janela flutuante é um painel do VS Code movido para uma janela nova (`workbench.action.moveEditorToNewWindow`), sempre
+na frente (`workbench.action.enableWindowAlwaysOnTop`) e compacta (`workbench.action.enableCompactAuxiliaryWindow`).
+
+**O que a prova mediu no VS Code 1.148, em 28/11/2026:**
+
+- A janela flutuante diz que fica sempre na frente (`isAlwaysOnTop()` verdadeiro). A janela de onde saiu, não.
+- Ela abre com 1024 × 768 e o tamanho mínimo é 400 × 270, o mesmo da janela principal. O modo compacto tira a barra do
+  editor, mas não muda esse mínimo. A extensão não tem como escolher o tamanho da janela.
+- Fechar a janela de onde ela saiu fecha a flutuante junto.
+
+**O que só se confere à mão:** se ela fica na frente de outro aplicativo e de um aplicativo em tela cheia.
+
+1. Abra a cara na janela flutuante (feche a barra lateral e clique no botão do assistente na barra de status).
+2. Clique em outro aplicativo, como o navegador. A janela flutuante tem de continuar visível por cima dele.
+3. Ponha esse aplicativo em tela cheia (⌃⌘F). Veja se a janela flutuante aparece no espaço da tela cheia. No macOS, uma
+   janela "sempre na frente" comum não entra num espaço de tela cheia de outro aplicativo: se ela sumir, a reserva é a
+   janela nativa do ajudante.
+
+## O simulador do assistente
+
+```
+pnpm sim:assistant <cenário> [--home <pasta>] [--port <n>] [--text <frase>] [--by <nome>] [--duration <ms>]
+```
+
+Só funciona com o serviço em modo simulado. Ele dirige o microfone de mentira por `POST /api/assistant/simulate`.
+
+| Cenário | O que acontece |
+|---|---|
+| `talk` | Um toque no botão de falar |
+| `wake` | A frase de chamada. Só acorda com a chamada por voz ligada |
+| `say` | Uma frase ao microfone. Com o microfone fechado, ninguém ouve |
+| `speak-over` | Uma frase por cima da voz dele (`para`, se nada for dito) |
+| `noise` | Um ruído curto, sem frase |
+| `mic-taken`, `mic-released` | Outro processo pega e solta o microfone |
+| `conversation` | Toque, frase e a espera pela resposta |
+| `story-and-stop` | Pede uma história e manda parar no meio |
+
 ## Como rodar em desenvolvimento
 
 O serviço que a extensão usa é o da pasta de dados. Para não usar o seu, aponte `CROWD_CONTROL_HOME` para outra pasta
@@ -365,6 +420,12 @@ pnpm e2e:vscode
   `~/.vscode-shared` de quem roda. Se o registro da janela mostrar outra pasta compartilhada, a prova falha.
 - O `pnpm e2e:vscode` constrói as telas e o pacote antes, porque o serviço da prova serve as telas.
 - As capturas ficam em `.local/shots/vscode/`.
+- Uma prova do assistente, no serviço da primeira, numa pasta própria: a aba mostra a cara com o nome configurado, o
+  atalho de falar e uma frase simulada chegam à legenda, "para" corta a voz e o resto fica na legenda, o mudo aparece na
+  barra de status e bloqueia o atalho, a chamada simulada não acorda com a chamada por voz desligada, a troca de nome
+  muda a aba, o botão, a cara e os avisos, e a persona editada chega à próxima resposta, com o cabeçalho quebrado
+  mantendo o último válido. No fim, abre a janela flutuante, mede o que está acima e grava em
+  `.local/shots/vscode/floating-window.json`.
 - Fecha só o VS Code que abriu e confere que nenhum processo com aquela pasta de usuário ficou.
 
 Janelas do VS Code aparecem na tela durante a prova.
