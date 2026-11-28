@@ -102,7 +102,7 @@ function fakeVoice(): FakeVoice {
 let host: AssistantHost | null = null;
 
 afterEach(() => {
-  host?.stop();
+  void host?.stop();
   host = null;
 });
 
@@ -161,6 +161,21 @@ describe('the real voice pipeline in the native mode', () => {
     expect(seen.settings?.().glossary).toContain('merge');
     expect(running.talk('tap')).toBe('accepted');
     expect(voice.sent.at(-1)).toEqual({ kind: 'talk', action: 'tap' });
+  });
+
+  it('the pipeline gets the phrase templates and the name, so a rename reaches the voice process', async () => {
+    const seen: { settings: (() => PipelineSettings) | null } = { settings: null };
+    const { manager } = start((settings) => {
+      seen.settings = settings;
+      return Promise.resolve({ available: true, voice: fakeVoice() });
+    });
+    await settle();
+    manager.updateSettings({ assistant: { name: 'Nina' } });
+    expect(seen.settings?.()).toMatchObject({
+      name: 'Nina',
+      wakePhrases: DEFAULT_ASSISTANT_SETTINGS.wakePhrases,
+    });
+    expect(seen.settings?.().wakePhrases.every((phrase) => phrase.includes('{nome}'))).toBe(true);
   });
 
   it('each reason the pipeline gives becomes the reason of the assistant, and the detail is logged', async () => {
@@ -233,7 +248,7 @@ describe('the real voice pipeline in the native mode', () => {
     manager.updateSettings({ assistant: { voice: 'pf_dora' } });
     await settle();
     expect(voice.calls).toContain('settingsChanged');
-    host?.stop();
+    void host?.stop();
     host = null;
     await settle();
     expect(voice.stopped).toBe(true);
@@ -248,7 +263,7 @@ describe('the real voice pipeline in the native mode', () => {
           finish = resolve;
         }),
     );
-    host?.stop();
+    void host?.stop();
     host = null;
     finish({ available: true, voice });
     await settle();

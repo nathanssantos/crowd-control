@@ -70,7 +70,7 @@ export interface AssistantHost {
   restorePersona: () => RestoredPersona;
   levels: Pick<LevelsBroadcast, 'subscribe'>;
   start: () => void;
-  stop: () => void;
+  stop: () => Promise<void>;
 }
 
 export interface AssistantHostOptions {
@@ -185,7 +185,7 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     const workspace = manager.snapshot();
     return {
       name: current.name,
-      wakePhrases: wakePhrasesOf(current),
+      wakePhrases: current.wakePhrases,
       voice: current.voice,
       glossary:
         dictatingFor === null
@@ -389,14 +389,15 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
         void startNativeVoice(options.startVoice);
       }
     },
-    stop: () => {
+    stop: async () => {
       stopped = true;
       stopListening();
       stopWatching();
       stopFollowingWindow();
       runtime.dispose();
-      void native?.stop().catch(warn('stop'));
+      const running = native;
       native = null;
+      await running?.stop().catch(warn('stop'));
     },
   };
 }
