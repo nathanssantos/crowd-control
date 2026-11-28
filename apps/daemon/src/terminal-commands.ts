@@ -15,6 +15,7 @@ export interface TerminalCommandsOptions {
   accountFolders: Pick<AccountFolders, 'loginCommand'>;
   setup: Pick<SetupCheck, 'commandFor'>;
   loginDirectory: string;
+  assistantConversation?: () => Promise<TerminalCommand>;
 }
 
 export function terminalCommands(
@@ -33,6 +34,12 @@ export function terminalCommands(
             : options.accountFolders.loginCommand(configDirectory),
         directory: options.loginDirectory,
       };
+    }
+    if (purpose.kind === 'assistant_conversation') {
+      if (!options.assistantConversation) {
+        throw new Refused('The assistant conversation cannot open in a terminal here.');
+      }
+      return options.assistantConversation();
     }
     const directory = options.projectPath(purpose.projectId);
     const command = await options.setup.commandFor(directory, purpose.item);

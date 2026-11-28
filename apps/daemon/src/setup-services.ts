@@ -10,7 +10,7 @@ import type { SetupCheck } from './setup-check.ts';
 import { createSetupDesk, type SetupDesk } from './setup-details.ts';
 import type { RunPython } from './skill-files.ts';
 import { terminalCommands } from './terminal-commands.ts';
-import { createTerminals, type Terminals } from './terminals.ts';
+import { createTerminals, type TerminalCommand, type Terminals } from './terminals.ts';
 import type { WorkspaceManager } from './workspace-manager.ts';
 
 export interface SetupServices {
@@ -31,6 +31,7 @@ export interface SetupServicesOptions {
   newId: () => string;
   now: () => Date;
   runProgram?: RunProgram;
+  assistantConversation?: () => Promise<TerminalCommand>;
 }
 
 export function createSetupServices(options: SetupServicesOptions): SetupServices {
@@ -68,6 +69,9 @@ export function createSetupServices(options: SetupServicesOptions): SetupService
         accountFolders: options.accountFolders,
         setup: options.setup,
         loginDirectory: join(config.dataDirectory, 'terminal'),
+        ...(options.assistantConversation
+          ? { assistantConversation: options.assistantConversation }
+          : {}),
       }),
       newId: options.newId,
       record: (event) => store.append(event),
