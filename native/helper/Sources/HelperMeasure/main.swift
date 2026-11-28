@@ -355,6 +355,219 @@ func waitForOtherMicrophoneUser(_ options: MeasureOptions) throws -> JSONValue {
     return ["before": before, "changed": event.data]
 }
 
+final class DeviceRig {
+    let helper: HelperProcess
+    let observer: HelperProcess
+    let client: HelperClient
+    let watcher: HelperClient
+    let captureSocket: UnixStreamSocket
+    private let byteLock = NSLock()
+    private var capturedBytes = 0
+    private var reading = true
+    var checks: [JSONValue] = []
+    var failures = 0
+
+    init(binary: URL) throws {
+        helper = HelperProcess(binary: binary, dataDirectory: HelperProcess.temporaryDataDirectory(label: "devices"))
+        observer = HelperProcess(binary: binary, dataDirectory: HelperProcess.temporaryDataDirectory(label: "observer"), extraArguments: ["--test-mode"])
+        try helper.start()
+        try observer.start()
+        client = try helper.connect()
+        watcher = try observer.connect()
+        captureSocket = try UnixStreamSocket(path: helper.capturePath)
+        let socket = captureSocket
+        Thread { [weak self] in
+            while true {
+                guard let data = socket.read(timeout: 0.05) else { return }
+                guard let self else { return }
+                self.byteLock.lock()
+                let keepReading = self.reading
+                self.capturedBytes += data.count
+                self.byteLock.unlock()
+                if !keepReading { return }
+            }
+        }.start()
+    }
+
+    var totalCapturedBytes: Int {
+        byteLock.lock()
+        defer { byteLock.unlock() }
+        return capturedBytes
+    }
+
+    func close() {
+        byteLock.lock()
+        reading = false
+        byteLock.unlock()
+        captureSocket.close()
+        _ = try? client.send(CommandName.captureStop)
+        _ = try? client.send(CommandName.playStop)
+        helper.stop()
+        observer.stop()
+        helper.removeDataDirectory()
+        observer.removeDataDirectory()
+    }
+
+    func record(_ name: String, _ ok: Bool, _ details: JSONValue) {
+        if !ok { failures += 1 }
+        let line: JSONValue = ["check": .string(name), "ok": .bool(ok), "details": details]
+        checks.append(line)
+        FileHandle.standardOutput.write(line.lineEncoded)
+    }
+
+    func bytesArriving(within seconds: Double) -> Int {
+        let before = totalCapturedBytes
+        usleep(useconds_t(seconds * 1_000_000))
+        return totalCapturedBytes - before
+    }
+
+    func observerSeesHelper() throws -> Bool {
+        let processes = try watcher.send(CommandName.micUsers).unwrap()["processes"]?.arrayValue ?? []
+        return processes.contains { $0["pid"]?.intValue == Int(helper.process.processIdentifier) }
+    }
+
+    func held() throws -> Bool {
+        try client.send(CommandName.captureStatus).unwrap()["heldByThisProcess"]?.boolValue ?? false
+    }
+
+    func startCapture(voiceProcessing: Bool) throws -> (ok: Bool, milliseconds: Double, error: String?) {
+        let started = uptimeNanoseconds()
+        let reply = try client.send(CommandName.captureStart, ["voiceProcessing": .bool(voiceProcessing)], timeout: 10)
+        return (reply.failure == nil, Double(uptimeNanoseconds() - started) / 1e6, reply.failure?.message)
+    }
+
+    func play(seconds: Double, speech: String) throws -> UnixStreamSocket {
+        let tone = Signal.tone(frequency: 440, amplitude: 0.02, seconds: seconds, sampleRate: 24_000)
+        return try PlaybackWriter.stream(tone, to: helper.playbackPath, header: PlaybackHeader(sampleRate: 24_000, speech: speech))
+    }
+
+    func playedMilliseconds(_ speech: String, timeout: Double) -> Double? {
+        playback(speech, timeout: timeout).played
+    }
+
+    func playback(_ speech: String, timeout: Double) -> (played: Double?, gapMs: Double?) {
+        guard let finished = try? client.waitForEvent(EventName.playFinished, timeout: timeout, matching: { $0.data["speech"]?.stringValue == speech }) else { return (nil, nil) }
+        let started = client.events(named: EventName.playStarted).last { $0.data["speech"]?.stringValue == speech }
+        let played = finished.data["playedMs"]?.doubleValue
+        guard let start = started?.data["outputStartUptimeNs"]?.doubleValue, let end = finished.data["outputEndUptimeNs"]?.doubleValue, let played else { return (played, nil) }
+        return (played, (end - start) / 1e6 - played)
+    }
+
+    func maximumOutputLevel() -> Double {
+        client.events(named: EventName.levels).compactMap { $0.data["output"]?.doubleValue }.max() ?? 0
+    }
+}
+
+let voiceUnitStartGapLimitMs = 1_000.0
+let bypassToggleGapLimitMs = 40.0
+let gapBaseMs = 15.0
+
+func devices(_ options: MeasureOptions) throws -> JSONValue {
+    let rig = try DeviceRig(binary: options.binary)
+    defer { rig.close() }
+    let microphone = try rig.client.send(CommandName.permissionsStatus, ["includeNotifications": false]).unwrap()["microphone"]?.stringValue
+    guard microphone == "granted" else {
+        throw ClientError("the microphone is \(microphone ?? "unknown") for this process; the devices test never asks for it")
+    }
+    try rig.client.send(CommandName.playSetVolume, ["volume": 0.5]).unwrap()
+
+    for voiceProcessing in [false, true] {
+        let label = voiceProcessing ? "vp" : "plain"
+        rig.client.discardEvents()
+        let speech = "during-\(label)"
+        let writer = try rig.play(seconds: 1.5, speech: speech)
+        usleep(300_000)
+        let start = try rig.startCapture(voiceProcessing: voiceProcessing)
+        let bytes = rig.bytesArriving(within: 0.5)
+        let (played, gap) = rig.playback(speech, timeout: 6)
+        writer.close()
+        try rig.client.send(CommandName.captureStop).unwrap()
+        rig.record("capture starts during playback (\(label))", start.ok && bytes > 0 && abs((played ?? 0) - 1_500) < 2 && (gap ?? 9_999) < voiceUnitStartGapLimitMs, [
+            "startOk": .bool(start.ok), "startMs": .number(start.milliseconds), "error": .optional(start.error),
+            "bytesIn500ms": .number(bytes), "playedMs": played.map(JSONValue.number) ?? .null, "gapMs": gap.map(JSONValue.number) ?? .null,
+        ])
+        usleep(200_000)
+    }
+
+    for voiceProcessing in [false, true] {
+        let label = voiceProcessing ? "vp" : "plain"
+        rig.client.discardEvents()
+        let start = try rig.startCapture(voiceProcessing: voiceProcessing)
+        _ = rig.bytesArriving(within: 0.3)
+        let speech = "over-capture-\(label)"
+        let writer = try rig.play(seconds: 1.0, speech: speech)
+        let bytesDuring = rig.bytesArriving(within: 0.8)
+        let played = rig.playedMilliseconds(speech, timeout: 6)
+        writer.close()
+        let output = rig.maximumOutputLevel()
+        try rig.client.send(CommandName.captureStop).unwrap()
+        rig.record("playback starts during capture (\(label))", start.ok && bytesDuring > 0 && abs((played ?? 0) - 1_000) < 2 && output > 0.001, [
+            "startOk": .bool(start.ok), "error": .optional(start.error), "bytesDuringPlayback": .number(bytesDuring),
+            "playedMs": played.map(JSONValue.number) ?? .null, "maximumOutputLevel": .number(output),
+        ])
+        usleep(200_000)
+    }
+
+    rig.client.discardEvents()
+    let toggleStart = try rig.startCapture(voiceProcessing: false)
+    let speech = "toggled"
+    let writer = try rig.play(seconds: 2.5, speech: speech)
+    usleep(100_000)
+    usleep(300_000)
+    var toggles: [JSONValue] = []
+    var togglesOk = toggleStart.ok
+    for enabled in [true, false, true] {
+        let began = uptimeNanoseconds()
+        let reply = try rig.client.send(CommandName.captureSetVoiceProcessing, ["voiceProcessing": .bool(enabled)], timeout: 10)
+        let milliseconds = Double(uptimeNanoseconds() - began) / 1e6
+        let bytes = rig.bytesArriving(within: 0.4)
+        togglesOk = togglesOk && reply.failure == nil && bytes > 0
+        toggles.append(["voiceProcessing": .bool(enabled), "ok": .bool(reply.failure == nil), "switchMs": .number(milliseconds), "bytesAfter": .number(bytes)])
+    }
+    let (toggledPlayed, toggledGap) = rig.playback(speech, timeout: 8)
+    writer.close()
+    try rig.client.send(CommandName.captureStop).unwrap()
+    let toggleGapLimit = gapBaseMs + Double(toggles.count) * bypassToggleGapLimitMs
+    rig.record("voice processing toggled during capture and playback", togglesOk && abs((toggledPlayed ?? 0) - 2_500) < 2 && (toggledGap ?? 9_999) < toggleGapLimit, [
+        "toggles": .array(toggles), "playedMs": toggledPlayed.map(JSONValue.number) ?? .null, "gapMs": toggledGap.map(JSONValue.number) ?? .null,
+    ])
+    try rig.client.send(CommandName.captureSetVoiceProcessing, ["voiceProcessing": false]).unwrap()
+
+    let muteStart = try rig.startCapture(voiceProcessing: true)
+    _ = rig.bytesArriving(within: 0.4)
+    let heldWhile = try rig.held()
+    usleep(2_500_000)
+    let observedWhile = try rig.observerSeesHelper()
+    let stopReply = try rig.client.send(CommandName.captureStop).unwrap()
+    usleep(2_500_000)
+    let heldAfter = try rig.held()
+    let observedAfter = try rig.observerSeesHelper()
+    rig.record("stopping releases the device, and the system agrees", muteStart.ok && heldWhile && observedWhile && !heldAfter && !observedAfter && stopReply["released"] == true, [
+        "heldWhileCapturing": .bool(heldWhile), "otherProcessSawItWhileCapturing": .bool(observedWhile),
+        "heldAfterStop": .bool(heldAfter), "otherProcessSawItAfterStop": .bool(observedAfter),
+    ])
+
+    var cycles: [JSONValue] = []
+    var cyclesOk = true
+    for cycle in 0..<20 {
+        let voiceProcessing = cycle % 2 == 1
+        let start = try rig.startCapture(voiceProcessing: voiceProcessing)
+        let bytes = rig.bytesArriving(within: 0.25)
+        let stop = try rig.client.send(CommandName.captureStop).unwrap()
+        let released = stop["released"]?.boolValue ?? false
+        cyclesOk = cyclesOk && start.ok && bytes > 0 && released
+        cycles.append(["vp": .bool(voiceProcessing), "ok": .bool(start.ok), "startMs": .number(start.milliseconds), "bytes": .number(bytes), "released": .bool(released)])
+    }
+    usleep(2_500_000)
+    let observedAtEnd = try rig.observerSeesHelper()
+    let startTimes = cycles.compactMap { $0["startMs"]?.doubleValue }
+    rig.record("20 start and stop cycles", cyclesOk && !observedAtEnd, [
+        "cycles": .number(cycles.count), "failed": .number(cycles.filter { $0["ok"] != true || $0["released"] != true }.count),
+        "startMs": summary(startTimes), "otherProcessSawItAtEnd": .bool(observedAtEnd),
+    ])
+    return ["checks": .array(rig.checks), "failures": .number(rig.failures)]
+}
+
 let arguments = Array(CommandLine.arguments.dropFirst())
 let subcommand = arguments.first.flatMap { $0.hasPrefix("--") ? nil : $0 } ?? "series"
 let options = MeasureOptions.parse(subcommand == "series" && arguments.first != "series" ? arguments : Array(arguments.dropFirst()))
@@ -377,6 +590,13 @@ do {
     case "wait-mic-user": report = try waitForOtherMicrophoneUser(options)
     case "loopback": report = try loopback(options)
     case "tone": report = try playLongTone(options)
+    case "devices":
+        report = try devices(options)
+        if report["failures"]?.intValue != 0 {
+            FileHandle.standardError.write(Data("devices test failed\n".utf8))
+            FileHandle.standardOutput.write(report.lineEncoded)
+            exit(1)
+        }
     default:
         FileHandle.standardError.write(Data("unknown subcommand \(subcommand)\n".utf8))
         exit(64)
