@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   _electron,
@@ -88,6 +88,11 @@ const DEVELOPMENT_PROFILE: EditorProfile = {
 };
 
 const FAKE_CLAUDE = join(VSCODE_E2E_PROGRAMS, 'claude');
+const SHARED_DATA = 'shared-data';
+
+export function sharedDataOf(profile: EditorProfile): string {
+  return join(profile.userData, SHARED_DATA);
+}
 
 export function editorEnvironment(extra: Record<string, string>): Record<string, string> {
   const environment = cleanEnvironment({
@@ -115,6 +120,7 @@ export function installPackagedExtension(vsix: string, profile: EditorProfile): 
       '--force',
       `--extensions-dir=${profile.extensions}`,
       `--user-data-dir=${profile.userData}`,
+      `--shared-data-dir=${sharedDataOf(profile)}`,
     ],
     { env: editorEnvironment({}), stdio: 'pipe' },
   );
@@ -126,6 +132,7 @@ export async function launchEditor(options: {
   environment: Record<string, string>;
   settings?: Record<string, unknown>;
   profile?: EditorProfile;
+  chromiumFlags?: string[];
 }): Promise<LaunchedEditor> {
   const profile = options.profile ?? DEVELOPMENT_PROFILE;
   const settingsFolder = join(profile.userData, 'User');
@@ -139,6 +146,7 @@ export async function launchEditor(options: {
     args: [
       ...(profile.development ? [`--extensionDevelopmentPath=${EXTENSION}`] : []),
       `--user-data-dir=${profile.userData}`,
+      `--shared-data-dir=${sharedDataOf(profile)}`,
       `--extensions-dir=${profile.extensions}`,
       '--disable-workspace-trust',
       '--skip-welcome',
@@ -147,6 +155,7 @@ export async function launchEditor(options: {
       '--disable-updates',
       '--force-disable-user-env',
       '--new-window',
+      ...(options.chromiumFlags ?? []),
       options.folder,
     ],
     env: editorEnvironment(options.environment),
@@ -157,7 +166,29 @@ export async function launchEditor(options: {
     for (const each of BrowserWindow.getAllWindows()) each.setBounds(bounds);
   }, WINDOW);
   await window.waitForLoadState('domcontentloaded');
+  await expect.poll(() => sharedStoragesOf(profile).length).toBeGreaterThan(0);
+  const outside = sharedStoragesOf(profile).filter(
+    (path) => !path.startsWith(sharedDataOf(profile)),
+  );
+  if (outside.length > 0) {
+    await app.close();
+    throw new Error(
+      `the test editor opened a shared storage outside its folder: ${outside.join(', ')}`,
+    );
+  }
   return { app, window };
+}
+
+const SHARED_STORAGE_LINE = /\[shared storage\] Creating shared storage database at '([^']+)'/u;
+
+function sharedStoragesOf(profile: EditorProfile): string[] {
+  const logs = join(profile.userData, 'logs');
+  return readdirSync(logs, { recursive: true, encoding: 'utf8' })
+    .filter((path) => path.endsWith('main.log'))
+    .flatMap((path) => {
+      const found = SHARED_STORAGE_LINE.exec(readFileSync(join(logs, path), 'utf8'));
+      return found?.[1] ? [found[1]] : [];
+    });
 }
 
 export async function closeEditor(editor: LaunchedEditor | undefined): Promise<void> {

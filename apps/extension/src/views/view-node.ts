@@ -17,6 +17,7 @@ export interface ViewNode {
   children: ViewNode[];
   role?: NodeRole;
   action?: NodeAction;
+  speakTo?: string;
   waitingKey?: string;
   collapsed?: boolean;
 }
@@ -56,6 +57,21 @@ function dayOf(at: Date, clock: Clock): string {
   return new Intl.DateTimeFormat(LOCALE, { timeZone: clock.timeZone, dateStyle: 'short' }).format(
     at,
   );
+}
+
+const SPEAKABLE = 'speakable';
+const RECORDING = 'recording';
+
+export function contextValueOf(
+  node: ViewNode,
+  recordingSessionId: string | null,
+): string | undefined {
+  const marks = [
+    ...(node.role ? [node.role] : []),
+    ...(node.speakTo === undefined ? [] : [SPEAKABLE]),
+    ...(node.speakTo !== undefined && node.speakTo === recordingSessionId ? [RECORDING] : []),
+  ];
+  return marks.length === 0 ? undefined : marks.join(' ');
 }
 
 export function byLabel(a: ViewNode, b: ViewNode): number {
