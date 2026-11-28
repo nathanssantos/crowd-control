@@ -412,4 +412,111 @@ describe('the routes of the assistant', () => {
     expect(host.snapshot().view.status.handedOverTo).toBeNull();
     host.stop();
   });
+
+  it('in the simulated mode, an item can be marked as shown and answered by a click', async () => {
+    const { post, snapshot, store } = await start();
+    await post('/api/assistant/simulate', {
+      kind: 'propose',
+      summary: 'Mesclar',
+      gateClass: 'authorize',
+    });
+    const [waiting] = (await snapshot()).view.items;
+    if (waiting === undefined) throw new Error('nothing waits');
+    expect((await post(`/api/assistant/items/${waiting.id}/shown`)).statusCode).toBe(204);
+    expect((await snapshot()).view.items[0]?.state).toBe('shown');
+    const answered = await post(`/api/assistant/items/${waiting.id}/answer`, { decision: 'deny' });
+    expect(answered.json()).toEqual({ refusal: null, approved: [], denied: [waiting.id] });
+    expect((await snapshot()).view.items).toEqual([]);
+    expect(
+      store
+        .readAfter(0)
+        .flatMap((event) =>
+          event.type === 'assistant.gate.decided' ? [event.payload.decision] : [],
+        ),
+    ).toEqual(['denied']);
+    expect(
+      (await post(`/api/assistant/items/${waiting.id}/answer`, { decision: 'approve' })).statusCode,
+    ).toBe(404);
+    expect((await post('/api/assistant/items/nothing/shown')).statusCode).toBe(404);
+  });
+
+  it('an approved item leaves the list with the approval', async () => {
+    const { post, snapshot } = await start();
+    await post('/api/assistant/simulate', {
+      kind: 'propose',
+      summary: 'Mesclar',
+      gateClass: 'authorize',
+    });
+    const id = (await snapshot()).view.items[0]?.id ?? '';
+    expect(
+      (await post(`/api/assistant/items/${id}/answer`, { decision: 'approve' })).json(),
+    ).toEqual({
+      refusal: null,
+      approved: [id],
+      denied: [],
+    });
+  });
+
+  it('in the simulated mode, a command goes out, the first window claims it and finishes it', async () => {
+    const { post, store } = await start();
+    await post('/api/assistant/simulate', {
+      kind: 'command',
+      command: { kind: 'focus_terminal', sessionId: 's1' },
+    });
+    const requested = store
+      .readAfter(0)
+      .flatMap((event) => (event.type === 'assistant.command_requested' ? [event.payload] : []));
+    const commandId = requested[0]?.commandId ?? '';
+    expect(requested[0]?.command).toEqual({ kind: 'focus_terminal', sessionId: 's1' });
+    expect(
+      (await post(`/api/assistant/commands/${commandId}/claim`, { windowId: 'w1' })).statusCode,
+    ).toBe(204);
+    expect(
+      (await post(`/api/assistant/commands/${commandId}/claim`, { windowId: 'w2' })).statusCode,
+    ).toBe(409);
+    expect(
+      (await post(`/api/assistant/commands/${commandId}/result`, { windowId: 'w2', ok: true }))
+        .statusCode,
+    ).toBe(404);
+    expect(
+      (
+        await post(`/api/assistant/commands/${commandId}/result`, {
+          windowId: 'w1',
+          ok: false,
+          message: 'no',
+        })
+      ).statusCode,
+    ).toBe(204);
+    expect(
+      store
+        .readAfter(0)
+        .flatMap((event) => (event.type === 'assistant.command_finished' ? [event.payload] : [])),
+    ).toEqual([{ commandId, outcome: 'failed', message: 'no' }]);
+    expect(
+      (await post('/api/assistant/commands/nobody/claim', { windowId: 'w1' })).statusCode,
+    ).toBe(404);
+  });
+
+  it('a command carried out reports done', async () => {
+    const { post, store } = await start();
+    await post('/api/assistant/simulate', {
+      kind: 'command',
+      command: { kind: 'type_into_session', sessionId: 's1', text: 'oi' },
+    });
+    const commandId =
+      store
+        .readAfter(0)
+        .flatMap((event) =>
+          event.type === 'assistant.command_requested' ? [event.payload.commandId] : [],
+        )[0] ?? '';
+    await post(`/api/assistant/commands/${commandId}/claim`, { windowId: 'w1' });
+    await post(`/api/assistant/commands/${commandId}/result`, { windowId: 'w1', ok: true });
+    expect(
+      store
+        .readAfter(0)
+        .flatMap((event) =>
+          event.type === 'assistant.command_finished' ? [event.payload.outcome] : [],
+        ),
+    ).toEqual(['done']);
+  });
 });

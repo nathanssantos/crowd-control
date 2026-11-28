@@ -1,7 +1,11 @@
 import { z } from 'zod';
 import { DEFAULT_ASSISTANT_VALUES } from './assistant-defaults.ts';
 import { proposalItemSchema } from './assistant-gate.ts';
-import { ASSISTANT_ITEMS_ROUTE, type ItemAnswerBody } from './assistant-service.ts';
+import {
+  ASSISTANT_ITEMS_ROUTE,
+  assistantCommandSchema,
+  type ItemAnswerBody,
+} from './assistant-service.ts';
 
 export const ASSISTANT_NAME_PLACEHOLDER = '{nome}';
 export const ASSISTANT_ROUTE = '/api/assistant';
@@ -278,6 +282,7 @@ export const simulateBodySchema = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('hand_over'), terminalId: z.string().min(1).nullable() }),
   z.object({ kind: z.literal('helper'), installed: z.boolean() }),
+  z.object({ kind: z.literal('command'), command: assistantCommandSchema }),
 ]);
 export type SimulateBody = z.infer<typeof simulateBodySchema>;
 

@@ -36,6 +36,7 @@ import { assistantHomeOf, commitHomeChange } from '../assistant-home.ts';
 import { dictationGlossary } from './glossary.ts';
 import { createLevelsBroadcast, type LevelsBroadcast } from './levels-broadcast.ts';
 import { createPersonaFile, type PersonaFile } from './persona-file.ts';
+import { createScriptedService, type ScriptedService } from './scripted-service.ts';
 
 export interface AssistantWindow {
   available: () => boolean;
@@ -56,6 +57,7 @@ export interface AssistantHost {
   setMuted: (muted: boolean) => AssistantStatus;
   stopSpeaking: () => void;
   simulate: ((body: SimulateBody) => SimulatedAnswer) | null;
+  scriptedService: ScriptedService | null;
   persona: () => PersonaView;
   restorePersona: () => RestoredPersona;
   levels: Pick<LevelsBroadcast, 'subscribe'>;
@@ -102,6 +104,7 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
   const levels = options.levels ?? createLevelsBroadcast();
   const scripted = options.mode === 'scripted';
   const voice: ScriptedVoice | null = scripted ? createScriptedVoice({ clock, newId }) : null;
+  const scriptedService = scripted ? createScriptedService({ manager, newId, now }) : null;
   let helperInstalled = false;
   let windowVisible = false;
   const simulatedWindow: AssistantWindow = {
@@ -213,6 +216,9 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
                 },
           );
           return { heard: true };
+        case 'command':
+          scriptedService?.requestCommand(body.command);
+          return { heard: true };
         case 'helper':
           helperInstalled = body.installed;
           runtime.setWindow(windowState());
@@ -271,6 +277,7 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
       runtime.stopSpeaking();
     },
     simulate: voice === null ? null : simulate(voice),
+    scriptedService,
     persona: () => persona.reload(),
     restorePersona: () => persona.restore(),
     levels,

@@ -48,7 +48,13 @@ type Identity = Omit<NonNullable<Account['identity']>, 'checkedAt'>;
 
 type AssistantDomainEvent = Extract<
   DomainEvent,
-  { type: `assistant.gate.${string}` | 'assistant.handed_over' | 'assistant.taken_back' }
+  {
+    type:
+      | `assistant.gate.${string}`
+      | `assistant.command_${string}`
+      | 'assistant.handed_over'
+      | 'assistant.taken_back';
+  }
 >;
 
 export type SettingsPatch = Partial<Omit<WorkspaceSettings, 'assistant'>> & {

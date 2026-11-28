@@ -62,6 +62,8 @@ export function registerAssistantRoutes(server: FastifyInstance, assistant: Assi
 
   server.post(`${ASSISTANT_ROUTE}/persona/restore`, () => assistant.restorePersona());
 
+  assistant.scriptedService?.register(server);
+
   const { simulate } = assistant;
   if (simulate !== null) {
     server.post(`${ASSISTANT_ROUTE}/simulate`, (request) =>
