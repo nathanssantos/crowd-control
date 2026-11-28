@@ -74,7 +74,9 @@ function waitForSpoken(pipeline: VoicePipeline, speechId: string): Promise<boole
 async function waitForModels(running: RunningVoicePipeline): Promise<void> {
   const deadline = Date.now() + MODELS_TIMEOUT_MS;
   while (Date.now() < deadline) {
-    const hello = (await running.voice.command('voice.hello').catch(() => null)) as { models?: Record<string, string> } | null;
+    const hello = (await running.voice.command('voice.hello').catch(() => null)) as {
+      models?: Record<string, string>;
+    } | null;
     if (hello?.models?.kokoro === 'ready' && hello.models.whisperSmall === 'ready') return;
     await delay(250);
   }
@@ -85,7 +87,10 @@ function loggingPipeline(pipeline: VoicePipelineController, log: LiveLog): Voice
   return {
     listen: (listener) => pipeline.listen(listener),
     send: (command: VoiceCommand) => {
-      log.command(command.kind, command.kind === 'speak' ? { speechId: command.speechId, text: command.text } : {});
+      log.command(
+        command.kind,
+        command.kind === 'speak' ? { speechId: command.speechId, text: command.text } : {},
+      );
       pipeline.send(command);
     },
   };
@@ -96,25 +101,42 @@ export interface LiveResult {
   logPath: string;
 }
 
-export async function runLiveSession(options: LiveOptions, repository: string, print: (line: string) => void): Promise<LiveResult> {
+export async function runLiveSession(
+  options: LiveOptions,
+  repository: string,
+  print: (line: string) => void,
+): Promise<LiveResult> {
   const logDirectory = join(repository, '.local', 'assistant-live');
   mkdirSync(logDirectory, { recursive: true });
-  const logPath = join(logDirectory, `sessao-${new Date().toISOString().replace(/[:.]/gu, '-')}.jsonl`);
+  const logPath = join(
+    logDirectory,
+    `sessao-${new Date().toISOString().replace(/[:.]/gu, '-')}.jsonl`,
+  );
   const log = new LiveLog((line) => {
     appendFileSync(logPath, `${line}\n`);
   }, Date.now);
   print(`Log desta sessão: ${logPath}`);
   const dataDirectory = mkdtempSync(join(tmpdir(), 'ccl-'));
-  const settings = { name: options.name, wakePhrases: options.wakePhrases, voice: options.voice, glossary: [] };
+  const settings = {
+    name: options.name,
+    wakePhrases: options.wakePhrases,
+    voice: options.voice,
+    glossary: [],
+  };
   log.entry('session.start', { options: { ...options } });
   const start = await startVoicePipeline({
     repository,
     dataDirectory,
-    modelsDirectory: options.modelsDirectory ?? process.env.ASSISTANT_VOICE_MODELS ?? DEFAULT_MODELS,
+    modelsDirectory:
+      options.modelsDirectory ?? process.env.ASSISTANT_VOICE_MODELS ?? DEFAULT_MODELS,
     settings: () => settings,
     clock: realClock,
     helper: { mode: 'app' },
-    logger: { warn: (message) => log.entry('warning', { message }) },
+    logger: {
+      warn: (message) => {
+        log.entry('warning', { message });
+      },
+    },
   });
   if (!start.available) {
     print(`O assistente não subiu (${start.reason}): ${start.detail}`);
@@ -153,14 +175,22 @@ export async function runLiveSession(options: LiveOptions, repository: string, p
       pipeline.send({ kind: 'speak', speechId, text: options.say, voice: options.voice });
       const completed = await spoken;
       log.entry('say.result', { completed, maximumOutput });
-      print(completed ? `Falou: "${options.say}" (nível máximo de saída ${maximumOutput.toFixed(3)}).` : 'A fala não terminou.');
+      print(
+        completed
+          ? `Falou: "${options.say}" (nível máximo de saída ${maximumOutput.toFixed(3)}).`
+          : 'A fala não terminou.',
+      );
       log.summary({ memoryMb: await memory(running) });
       return { exitCode: completed ? 0 : 1, logPath };
     }
 
     let microphone = options.microphone;
     if (microphone) {
-      const decision = await ensureMicrophone(helper, { print, sleep: (ms) => delay(ms), now: Date.now });
+      const decision = await ensureMicrophone(helper, {
+        print,
+        sleep: (ms) => delay(ms),
+        now: Date.now,
+      });
       log.entry('microphone.permission', { decision });
       microphone = decision === 'granted';
     }
@@ -172,7 +202,12 @@ export async function runLiveSession(options: LiveOptions, repository: string, p
       let passClicks = false;
       pipeline.listenWindow((event) => {
         if (event.kind === 'changed') {
-          log.entry('window.changed', { mode: event.state.mode, frame: event.state.frame, visible: event.state.visible, fullScreen: event.state.fullScreen });
+          log.entry('window.changed', {
+            mode: event.state.mode,
+            frame: event.state.frame,
+            visible: event.state.visible,
+            fullScreen: event.state.fullScreen,
+          });
           return;
         }
         if (event.kind === 'loaded') {
@@ -186,13 +221,28 @@ export async function runLiveSession(options: LiveOptions, repository: string, p
           void pipeline.setWindowMenu(liveMenu(passClicks));
         }
       });
+      const frontBefore = (await helper.command('app.frontmost')).app?.name ?? null;
       await pipeline.setWindowMenu(liveMenu(passClicks));
       await pipeline.setWindowInteractive(true);
-      await pipeline.showWindow({ url: options.page ?? server?.url ?? '', token, mode: options.window });
+      await pipeline.showWindow({
+        url: options.page ?? server?.url ?? '',
+        token,
+        mode: options.window,
+      });
       await delay(1500);
-      const onScreen = (await helper.command('window.list')).windows.filter((each) => each.pid === helper.pid);
-      log.entry('window.onScreen', { count: onScreen.length, bounds: onScreen.map((each) => each.bounds) });
-      print(onScreen.length > 0 ? 'A janela do assistente está na tela.' : 'A janela não apareceu na tela.');
+      const onScreen = await helperWindowsOnScreen(running);
+      const frontAfter = (await helper.command('app.frontmost')).app?.name ?? null;
+      log.entry('window.onScreen', {
+        count: onScreen.length,
+        windows: onScreen,
+        frontAppBefore: frontBefore,
+        frontAppAfter: frontAfter,
+      });
+      print(
+        onScreen.length > 0
+          ? 'A janela do assistente está na tela.'
+          : 'A janela não apareceu na tela.',
+      );
     }
 
     const corrections = new Map<string, Correction[]>();
@@ -202,7 +252,11 @@ export async function runLiveSession(options: LiveOptions, repository: string, p
       voice.listen((event) => {
         switch (event.name) {
           case 'wake':
-            log.entry('wake', { phrase: event.data.phrase, text: event.data.text, confidence: event.data.confidence });
+            log.entry('wake', {
+              phrase: event.data.phrase,
+              text: event.data.text,
+              confidence: event.data.confidence,
+            });
             return;
           case 'utterance':
             corrections.set(event.data.text, event.data.corrections ?? []);
@@ -247,21 +301,40 @@ export async function runLiveSession(options: LiveOptions, repository: string, p
         },
       },
       brain,
-      settings: () => ({ ...DEFAULT_ASSISTANT_SETTINGS, name: options.name, wakePhrases: options.wakePhrases, voice: options.voice, wakeByVoice: microphone }),
+      settings: () => ({
+        ...DEFAULT_ASSISTANT_SETTINGS,
+        name: options.name,
+        wakePhrases: options.wakePhrases,
+        voice: options.voice,
+        wakeByVoice: microphone,
+      }),
       persona: () => ({ prompt: '', honesty: 90, humor: 75 }),
       clock: realClock,
       newId,
-      onStatus: (status) => log.entry('status', { state: status.state, microphoneOpen: status.microphoneOpen }),
+      onStatus: (status) => {
+        log.entry('status', { state: status.state, microphoneOpen: status.microphoneOpen });
+      },
       onCaption: () => undefined,
       onLevels: () => undefined,
       requestSpeech: () => undefined,
     });
     runtime.start();
-    stopRuntime = () => runtime.dispose();
+    stopRuntime = () => {
+      runtime.dispose();
+    };
 
     const phrase = options.wakePhrases[0]?.replaceAll('{nome}', options.name) ?? options.name;
-    await announce(pipeline, log, options, microphone ? `${options.name} está ouvindo. Diga ${phrase} e o seu pedido.` : `${options.name} está pronto, sem microfone.`);
-    print(`Sessão no ar por ${String(options.durationSeconds)} s${microphone ? ', com o microfone' : ', sem microfone'}.`);
+    await announce(
+      pipeline,
+      log,
+      options,
+      microphone
+        ? `${options.name} está ouvindo. Diga ${phrase} e o seu pedido.`
+        : `${options.name} está pronto, sem microfone.`,
+    );
+    print(
+      `Sessão no ar por ${String(options.durationSeconds)} s${microphone ? ', com o microfone' : ', sem microfone'}.`,
+    );
     await waitForEnd(options.durationSeconds * 1000);
     runtime.dispose();
     stopRuntime = null;
@@ -275,7 +348,13 @@ export async function runLiveSession(options: LiveOptions, repository: string, p
   } finally {
     stopRuntime?.();
     for (const leave of subscriptions) leave();
-    await pipeline.hideWindow().catch(() => undefined);
+    if (options.window !== 'none' && options.say === null) {
+      await pipeline.hideWindow().catch(() => undefined);
+      await delay(500);
+      const left = await helperWindowsOnScreen(running).catch(() => []);
+      log.entry('window.gone', { count: left.length });
+      print(left.length === 0 ? 'A janela saiu da tela.' : 'A janela continua na tela.');
+    }
     await server?.close();
     await running.stop();
     rmSync(dataDirectory, { recursive: true, force: true });
@@ -284,7 +363,21 @@ export async function runLiveSession(options: LiveOptions, repository: string, p
   }
 }
 
-async function announce(pipeline: VoicePipelineController, log: LiveLog, options: LiveOptions, text: string): Promise<void> {
+async function helperWindowsOnScreen(
+  running: RunningVoicePipeline,
+): Promise<{ layer: number; bounds: unknown }[]> {
+  const { windows } = await running.helper.command('window.list', { layers: 'all' });
+  return windows
+    .filter((each) => each.pid === running.helper.pid)
+    .map((each) => ({ layer: each.layer, bounds: each.bounds }));
+}
+
+async function announce(
+  pipeline: VoicePipelineController,
+  log: LiveLog,
+  options: LiveOptions,
+  text: string,
+): Promise<void> {
   const speechId = `live-${newId()}`;
   const spoken = waitForSpoken(pipeline, speechId);
   log.command('speak', { speechId, text });
@@ -307,9 +400,13 @@ function waitForEnd(durationMs: number): Promise<void> {
 }
 
 async function memory(running: RunningVoicePipeline): Promise<Record<string, number | null>> {
-  const hello = (await running.voice.command('voice.hello').catch(() => null)) as { pid?: number } | null;
+  const hello = (await running.voice.command('voice.hello').catch(() => null)) as {
+    pid?: number;
+    children?: { model: string; pid: number }[];
+  } | null;
   const result: Record<string, number | null> = { helper: await footprintMb(running.helper.pid) };
   if (typeof hello?.pid === 'number') result.voiceProcess = await footprintMb(hello.pid);
-  for (const child of running.voice.processChildren) result[`whisper-${String(child)}`] = await footprintMb(child);
+  for (const child of hello?.children ?? [])
+    result[`${child.model}-${String(child.pid)}`] = await footprintMb(child.pid);
   return result;
 }

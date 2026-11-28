@@ -7,7 +7,9 @@ export interface LiveMenuEntry {
   separator?: boolean;
 }
 
-export function liveMenu(passClicks: boolean): ({ separator: true } | { id: string; label: string; checked: boolean })[] {
+export function liveMenu(
+  passClicks: boolean,
+): ({ separator: true } | { id: string; label: string; checked: boolean })[] {
   return [
     { id: 'window.maximize', label: 'Maximizar', checked: false },
     { id: 'window.fullScreen', label: 'Tela cheia', checked: false },

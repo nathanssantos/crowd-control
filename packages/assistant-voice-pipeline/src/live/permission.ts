@@ -12,7 +12,8 @@ export const DIALOG_LINE =
   'Vai aparecer um diálogo do macOS chamado "Crowd Control" pedindo o microfone: clique em "Permitir".';
 export const DENIED_LINE =
   'O microfone está negado para o Crowd Control: a sessão segue sem microfone. Para liberar, use Ajustes do Sistema > Privacidade e Segurança > Microfone.';
-export const TIMEOUT_LINE = 'Ninguém respondeu ao diálogo do microfone: a sessão segue sem microfone.';
+export const TIMEOUT_LINE =
+  'Ninguém respondeu ao diálogo do microfone: a sessão segue sem microfone.';
 export const GRANTED_LINE = 'Microfone liberado.';
 export const PERMISSION_WAIT_MS = 1000 * 90; // 90 s
 export const PERMISSION_POLL_MS = 500;

@@ -12,7 +12,9 @@ export function median(values: readonly number[]): number | null {
   if (values.length === 0) return null;
   const sorted = [...values].sort((left, right) => left - right);
   const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 0 ? ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2 : (sorted[middle] ?? 0);
+  return sorted.length % 2 === 0
+    ? ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2
+    : (sorted[middle] ?? 0);
 }
 
 export class LiveLog {
@@ -62,7 +64,9 @@ export class LiveLog {
   summary(fields: Record<string, unknown> = {}): void {
     this.flushLevels();
     this.line('summary', {
-      counts: Object.fromEntries([...this.counts].sort(([left], [right]) => left.localeCompare(right))),
+      counts: Object.fromEntries(
+        [...this.counts].sort(([left], [right]) => left.localeCompare(right)),
+      ),
       answers: this.answerDelays.length,
       medianSpeechEndToAnswerMs: median(this.answerDelays),
       ...fields,
@@ -73,7 +77,8 @@ export class LiveLog {
     const window = this.window;
     this.window = null;
     if (window === null || window.input.length === 0) return;
-    const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+    const mean = (values: number[]) =>
+      values.reduce((sum, value) => sum + value, 0) / values.length;
     const second: LevelSecond = {
       inputMean: mean(window.input),
       inputMax: Math.max(...window.input),

@@ -26,7 +26,11 @@ export function createEchoBrain(correctionsFor: (text: string) => readonly Corre
     },
     send: (turn) => {
       queueMicrotask(() => {
-        emit({ kind: 'piece', turnId: turn.turnId, text: echoAnswer(turn.text, correctionsFor(turn.text)) });
+        emit({
+          kind: 'piece',
+          turnId: turn.turnId,
+          text: echoAnswer(turn.text, correctionsFor(turn.text)),
+        });
         emit({ kind: 'done', turnId: turn.turnId, waitsForYou: false });
       });
     },

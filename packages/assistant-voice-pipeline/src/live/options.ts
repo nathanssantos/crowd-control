@@ -37,7 +37,9 @@ export const LIVE_USAGE = `pnpm assistant:live [opções]
 function numberOf(flag: string, value: string, minimum: number, maximum: number): number {
   const parsed = Number(value);
   if (!Number.isFinite(parsed) || parsed < minimum || parsed > maximum) {
-    throw new LiveOptionsError(`${flag} precisa de um número entre ${String(minimum)} e ${String(maximum)}`);
+    throw new LiveOptionsError(
+      `${flag} precisa de um número entre ${String(minimum)} e ${String(maximum)}`,
+    );
   }
   return parsed;
 }
@@ -58,7 +60,8 @@ export function parseLiveOptions(argv: readonly string[]): LiveOptions {
   const rest = [...argv];
   const valueFor = (flag: string): string => {
     const value = rest.shift();
-    if (value === undefined || value.startsWith('--')) throw new LiveOptionsError(`${flag} precisa de um valor`);
+    if (value === undefined || value.startsWith('--'))
+      throw new LiveOptionsError(`${flag} precisa de um valor`);
     return value;
   };
   while (rest.length > 0) {
@@ -72,7 +75,8 @@ export function parseLiveOptions(argv: readonly string[]): LiveOptions {
         break;
       case '--wake': {
         const phrase = valueFor(flag);
-        if (!phrase.includes('{nome}')) throw new LiveOptionsError('--wake precisa de {nome} na frase');
+        if (!phrase.includes('{nome}'))
+          throw new LiveOptionsError('--wake precisa de {nome} na frase');
         options.wakePhrases.push(phrase);
         break;
       }
@@ -109,6 +113,7 @@ export function parseLiveOptions(argv: readonly string[]): LiveOptions {
         throw new LiveOptionsError(`opção desconhecida: ${flag}`);
     }
   }
-  if (options.wakePhrases.length === 0) options.wakePhrases = [...DEFAULT_ASSISTANT_SETTINGS.wakePhrases];
+  if (options.wakePhrases.length === 0)
+    options.wakePhrases = [...DEFAULT_ASSISTANT_SETTINGS.wakePhrases];
   return options;
 }

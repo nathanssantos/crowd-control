@@ -14,12 +14,18 @@ export async function startLevelsServer(name: string, token: string): Promise<Le
   const server = createServer((request, response) => {
     const path = (request.url ?? '/').split('?')[0];
     if (path === '/') {
-      response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+      response.writeHead(200, {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store',
+      });
       response.end(page);
       return;
     }
     if (path === '/levels' && request.headers.authorization === `Bearer ${token}`) {
-      response.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' });
+      response.writeHead(200, {
+        'content-type': 'application/x-ndjson',
+        'cache-control': 'no-store',
+      });
       streams.add(response);
       request.on('close', () => streams.delete(response));
       return;
@@ -39,7 +45,9 @@ export async function startLevelsServer(name: string, token: string): Promise<Le
       new Promise<void>((resolve) => {
         for (const stream of streams) stream.end();
         server.closeAllConnections();
-        server.close(() => resolve());
+        server.close(() => {
+          resolve();
+        });
       }),
   };
 }
