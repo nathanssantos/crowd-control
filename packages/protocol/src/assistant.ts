@@ -14,6 +14,7 @@ export const ASSISTANT_ROUTE = '/api/assistant';
 export const ASSISTANT_LEVELS_SOCKET_PATH = '/api/assistant/levels';
 export const ASSISTANT_WIDGET_PATH = '/assistant?surface=widget';
 export const ASSISTANT_WINDOW_ROUTE = '/api/assistant/window';
+export const ASSISTANT_TURN_REPORT_PREFIX = 'assistant.turn ';
 export const ASSISTANT_DICTATE_ROUTE = '/api/assistant/dictate';
 export const ASSISTANT_HOME_FOLDER = 'assistant';
 export const ASSISTANT_PERSONA_FILE = 'persona.md';
