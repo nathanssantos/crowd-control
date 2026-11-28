@@ -745,15 +745,13 @@ describe('what the service checks before the gate, and a compaction', () => {
         },
       },
     });
-    transport
-      .last()
-      .output.push(
-        sdk({
-          type: 'system',
-          subtype: 'compact_boundary',
-          compact_metadata: { trigger: 'auto', pre_tokens: 1 },
-        }),
-      );
+    transport.last().output.push(
+      sdk({
+        type: 'system',
+        subtype: 'compact_boundary',
+        compact_metadata: { trigger: 'auto', pre_tokens: 1 },
+      }),
+    );
     await flush();
     expect(compactions).toBe(1);
   });
