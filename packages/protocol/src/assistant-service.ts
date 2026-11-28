@@ -1,0 +1,57 @@
+import { z } from 'zod';
+
+export const ASSISTANT_TOOLS_PATH = '/mcp/assistant';
+export const ASSISTANT_TOOLS_SECRET_FILE = 'assistant-tools.secret';
+export const ASSISTANT_COMMANDS_ROUTE = '/api/assistant/commands';
+export const ASSISTANT_ITEMS_ROUTE = '/api/assistant/items';
+export const OPEN_IN_CLAUDE_CODE_ROUTE = '/api/assistant/open-in-claude-code';
+export const TAKE_BACK_ROUTE = '/api/assistant/take-back';
+export const COMMAND_DEADLINE_MS = 1000 * 15; // 15 s
+
+const name = z.string().trim().min(1);
+
+export const assistantCommandSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('type_into_session'), sessionId: name, text: name }),
+  z.object({ kind: z.literal('focus_terminal'), sessionId: name }),
+]);
+export type AssistantCommand = z.infer<typeof assistantCommandSchema>;
+
+export const commandOutcomeSchema = z.enum(['done', 'failed', 'expired']);
+export type CommandOutcome = z.infer<typeof commandOutcomeSchema>;
+
+export const commandClaimBodySchema = z.object({ windowId: name });
+export type CommandClaimBody = z.infer<typeof commandClaimBodySchema>;
+
+export const commandResultBodySchema = z.object({
+  windowId: name,
+  ok: z.boolean(),
+  message: z.string().max(500).nullable().default(null),
+});
+export type CommandResultBody = z.infer<typeof commandResultBodySchema>;
+
+export const itemAnswerBodySchema = z.object({ decision: z.enum(['approve', 'deny']) });
+export type ItemAnswerBody = z.infer<typeof itemAnswerBodySchema>;
+
+export const takeBackReasonSchema = z.enum(['session_ended', 'terminal_closed', 'asked']);
+export type TakeBackReason = z.infer<typeof takeBackReasonSchema>;
+
+export const handOverSchema = z.object({ terminalId: name, sessionId: name });
+export type HandOver = z.infer<typeof handOverSchema>;
+
+export const assistantServiceEventPayloadSchemas = {
+  'assistant.conversation_started': z.object({ sessionId: name }),
+  'assistant.handed_over': handOverSchema,
+  'assistant.taken_back': z.object({ sessionId: name, reason: takeBackReasonSchema }),
+  'assistant.asked_you': z.object({ what: name }),
+  'assistant.command_requested': z.object({
+    commandId: name,
+    command: assistantCommandSchema,
+    deadline: z.iso.datetime(),
+  }),
+  'assistant.command_claimed': z.object({ commandId: name, windowId: name }),
+  'assistant.command_finished': z.object({
+    commandId: name,
+    outcome: commandOutcomeSchema,
+    message: z.string().nullable(),
+  }),
+} as const;
