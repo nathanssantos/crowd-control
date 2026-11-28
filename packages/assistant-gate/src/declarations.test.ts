@@ -1,0 +1,34 @@
+import { assistantToolInputSchemas, type AssistantToolName } from '@crowd-control/protocol';
+import { describe, expect, it } from 'vitest';
+import { containsCardNumber, hostOf, TOOL_DECLARATIONS } from './declarations.ts';
+import { SAMPLE_INPUTS, tool } from './testing/harness.ts';
+
+const TOOL_NAMES = Object.keys(assistantToolInputSchemas) as AssistantToolName[];
+
+describe('tool declarations', () => {
+  it('every tool of the contract has a declaration, and nothing else does', () => {
+    expect([...TOOL_DECLARATIONS.keys()].sort()).toEqual(TOOL_NAMES.map(tool).sort());
+  });
+
+  it.each(TOOL_NAMES)('%s has a short summary for the read-out', (name) => {
+    const declaration = TOOL_DECLARATIONS.get(tool(name))!;
+    const input = declaration.parse(SAMPLE_INPUTS[name])!;
+    expect(declaration.summarize(input).length).toBeGreaterThan(0);
+  });
+
+  it('the summary of a recoverable delete says it goes to the trash', () => {
+    const declaration = TOOL_DECLARATIONS.get(tool('delete'))!;
+    expect(declaration.summarize({ target: 'branch', recoverable: true })).toBe(
+      'Mandar branch para a lixeira',
+    );
+  });
+
+  it('the host of an address ignores the user part and the port', () => {
+    expect(hostOf('https://user@Teams.Microsoft.com:443/x')).toBe('teams.microsoft.com');
+  });
+
+  it('a card number is found with spaces or dashes, and only when it passes the check', () => {
+    expect(containsCardNumber('cartão 5555-5555-5555-4444 ok')).toBe(true);
+    expect(containsCardNumber('pedido 1234 5678 9012 3456')).toBe(false);
+  });
+});
