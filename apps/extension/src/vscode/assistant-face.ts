@@ -32,6 +32,7 @@ export interface AssistantFaceOptions {
   workspace: () => WorkspaceState | null;
   withService: (act: (actions: ServiceActions) => Promise<void>) => Promise<void>;
   openings: Pick<TerminalOpenings, 'open' | 'show'>;
+  windowId: string;
   log: vscode.LogOutputChannel;
 }
 
@@ -96,7 +97,7 @@ export function startAssistantFace(options: AssistantFaceOptions): AssistantFace
 
   const tellWindowFolders = () => {
     const folders = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
-    void options.withService((actions) => actions.windowAssistant(folders));
+    void options.withService((actions) => actions.windowAssistant(folders, options.windowId));
   };
 
   const openInClaudeCode = () =>
@@ -160,6 +161,7 @@ export function startAssistantFace(options: AssistantFaceOptions): AssistantFace
       { webviewOptions: { retainContextWhenHidden: true } },
     ),
     vscode.commands.registerCommand('crowdControl.assistant.openFace', async () => {
+      tellWindowFolders();
       const action = faceButtonAction(assistantStatusOf(options.workspace()).window);
       if (action.kind === 'focus_view') {
         await vscode.commands.executeCommand(FOCUS_VIEW_COMMAND);
@@ -206,9 +208,8 @@ export function startAssistantFace(options: AssistantFaceOptions): AssistantFace
   return {
     render,
     onEvent: (event) => {
-      if (event.type !== 'assistant.window_assistant_changed' || !vscode.window.state.focused) {
-        return;
-      }
+      if (event.type !== 'assistant.window_assistant_changed') return;
+      if (event.payload.windowId !== options.windowId) return;
       const notice = assistantChangeNotice(event.payload.from, event.payload.to);
       if (notice !== null) void vscode.window.showInformationMessage(notice);
     },

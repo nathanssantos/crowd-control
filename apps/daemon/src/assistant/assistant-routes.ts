@@ -39,9 +39,10 @@ export function registerAssistantRoutes(server: FastifyInstance, assistant: Assi
 
   server.get(ASSISTANTS_ROUTE, () => ({ assistants: assistant.assistants() }));
 
-  server.post(ASSISTANT_OF_WINDOW_ROUTE, (request) => ({
-    assistant: assistant.windowAssistant(windowFoldersBodySchema.parse(request.body).folders),
-  }));
+  server.post(ASSISTANT_OF_WINDOW_ROUTE, (request) => {
+    const { folders, windowId } = windowFoldersBodySchema.parse(request.body);
+    return { assistant: assistant.windowAssistant(folders, windowId) };
+  });
 
   server.post(ASSISTANT_IDENTITY_ROUTE, (request) => ({
     persona: assistant.changeIdentity(identityPatchSchema.parse(request.body)),

@@ -259,8 +259,11 @@ describe('the change of the assistant of the window', () => {
     const to = { id: 'p1', name: 'Oficina', folder: '/dev/oficina' };
     const view = applyToAssistant(
       emptyAssistantView(),
-      envelope(9, { type: 'assistant.window_assistant_changed', payload: { from, to } }),
+      envelope(9, {
+        type: 'assistant.window_assistant_changed',
+        payload: { from, to, windowId: 'w1' },
+      }),
     );
-    expect(view.assistantChange).toEqual({ from, to, at: AT });
+    expect(view.assistantChange).toEqual({ from, to, windowId: 'w1', at: AT });
   });
 });

@@ -305,6 +305,7 @@ export const assistantEventPayloadSchemas = {
   'assistant.window_assistant_changed': z.object({
     from: folderAssistantSchema,
     to: folderAssistantSchema,
+    windowId: z.string().nullable().default(null),
   }),
 } as const;
 
@@ -317,7 +318,12 @@ export const assistantViewSchema = z.object({
   persona: personaViewSchema.nullable(),
   items: z.array(proposalItemSchema),
   assistantChange: z
-    .object({ from: folderAssistantSchema, to: folderAssistantSchema, at: z.string() })
+    .object({
+      from: folderAssistantSchema,
+      to: folderAssistantSchema,
+      windowId: z.string().nullable().default(null),
+      at: z.string(),
+    })
     .nullable()
     .default(null),
 });
@@ -342,7 +348,10 @@ export type MuteBody = z.infer<typeof muteBodySchema>;
 export const windowBodySchema = z.object({ visible: z.boolean() });
 export type WindowBody = z.infer<typeof windowBodySchema>;
 
-export const windowFoldersBodySchema = z.object({ folders: z.array(z.string().min(1)) });
+export const windowFoldersBodySchema = z.object({
+  folders: z.array(z.string().min(1)),
+  windowId: z.string().min(1).nullable().default(null),
+});
 export type WindowFoldersBody = z.infer<typeof windowFoldersBodySchema>;
 
 export const assistantsResponseSchema = z.object({ assistants: z.array(folderAssistantSchema) });

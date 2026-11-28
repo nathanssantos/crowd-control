@@ -296,8 +296,11 @@ describe('the routes of the assistant', () => {
     const first = await post('/api/assistant/window-assistant', { folders: [project] });
     expect(first.json()).toMatchObject({ assistant: { name: 'Oficina', folder: project } });
     expect(changes()).toEqual([]);
-    await post('/api/assistant/window-assistant', { folders: [] });
+    await post('/api/assistant/window-assistant', { folders: [], windowId: 'w2' });
     expect(changes()).toEqual([['Oficina', DEFAULT_NAME]]);
+    expect(
+      store.readAfter(0).findLast((event) => event.type === 'assistant.window_assistant_changed'),
+    ).toMatchObject({ payload: { windowId: 'w2' } });
     await post('/api/assistant/talk', { action: 'tap' });
     await say('conta uma história');
     clock.advance(1000);

@@ -77,7 +77,7 @@ export interface AssistantHost {
   restorePersona: () => RestoredPersona;
   changeIdentity: (patch: IdentityPatch) => PersonaView;
   assistants: () => FolderAssistant[];
-  windowAssistant: (folders: readonly string[]) => FolderAssistant | null;
+  windowAssistant: (folders: readonly string[], windowId: string | null) => FolderAssistant | null;
   levels: Pick<LevelsBroadcast, 'subscribe'>;
   start: () => void;
   stop: () => void;
@@ -172,7 +172,11 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
       projects: manager.knownProjects(),
     });
   let activeAssistant: FolderAssistant | null = null;
-  let changeWaiting: { from: FolderAssistant; to: FolderAssistant } | null = null;
+  let changeWaiting: {
+    from: FolderAssistant;
+    to: FolderAssistant;
+    windowId: string | null;
+  } | null = null;
   function announceChange() {
     if (changeWaiting === null) return;
     const change = changeWaiting;
@@ -406,7 +410,7 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
       native?.settingsChanged();
       return view;
     },
-    windowAssistant: (folders) => {
+    windowAssistant: (folders, windowId) => {
       const found = assistantOfWindow(listAssistants(), {
         workspaceFolders: folders,
         rootId: ROOT_ASSISTANT_ID,
@@ -415,7 +419,7 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
       const before = activeAssistant;
       activeAssistant = found;
       if (before === null || before.id === found.id) return found;
-      changeWaiting = { from: changeWaiting?.from ?? before, to: found };
+      changeWaiting = { from: changeWaiting?.from ?? before, to: found, windowId };
       if (changeWaiting.from.id === found.id) changeWaiting = null;
       else if (!MID_TURN.has(runtime.status().state)) announceChange();
       return found;

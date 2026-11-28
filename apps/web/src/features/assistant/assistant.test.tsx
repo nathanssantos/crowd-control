@@ -291,7 +291,7 @@ describe('the change of the assistant of the window', () => {
   const TO = { id: 'p1', name: 'Oficina', folder: '/dev/oficina' };
 
   it('the face says who it talks to now and who it was, until the next conversation', () => {
-    renderFace({ assistantChange: { from: FROM, to: TO, at: AT } });
+    renderFace({ assistantChange: { from: FROM, to: TO, windowId: null, at: AT } });
     expect(
       screen.getByText(
         'Você passa a conversar com Oficina, de /dev/oficina. Antes era Mestre, de /dev.',
@@ -301,7 +301,7 @@ describe('the change of the assistant of the window', () => {
 
   it('a caption after the change hides it', () => {
     renderFace({
-      assistantChange: { from: FROM, to: TO, at: AT },
+      assistantChange: { from: FROM, to: TO, windowId: null, at: AT },
       captions: [caption({ id: 'later', at: '2026-11-28T12:00:05.000Z', text: 'oi' })],
     });
     expect(screen.queryByText(/Você passa a conversar com/)).toBeNull();

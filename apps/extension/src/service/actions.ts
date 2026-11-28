@@ -63,7 +63,7 @@ export interface ServiceActions {
   setAssistant: (patch: AssistantSettingsPatch) => Promise<void>;
   dictate: (sessionId: string, action: TalkAction) => Promise<void>;
   showAssistantWindow: (visible: boolean) => Promise<void>;
-  windowAssistant: (folders: string[]) => Promise<void>;
+  windowAssistant: (folders: string[], windowId: string) => Promise<void>;
   openInClaudeCode: () => Promise<HandOver>;
   claimCommand: (commandId: string, windowId: string) => Promise<boolean>;
   finishCommand: (commandId: string, body: CommandResultBody) => Promise<void>;
@@ -130,8 +130,8 @@ export function serviceActions(address: ServiceAddress, fetcher: Fetcher): Servi
       postToService(address, underApi(ASSISTANT_DICTATE_ROUTE), { sessionId, action }, fetcher),
     showAssistantWindow: (visible) =>
       postToService(address, underApi(ASSISTANT_WINDOW_ROUTE), { visible }, fetcher),
-    windowAssistant: (folders) =>
-      postToService(address, underApi(ASSISTANT_OF_WINDOW_ROUTE), { folders }, fetcher),
+    windowAssistant: (folders, windowId) =>
+      postToService(address, underApi(ASSISTANT_OF_WINDOW_ROUTE), { folders, windowId }, fetcher),
     openInClaudeCode: async () =>
       handOverSchema.parse(
         await askService(address, underApi(OPEN_IN_CLAUDE_CODE_ROUTE), 'POST', fetcher),
