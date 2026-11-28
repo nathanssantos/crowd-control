@@ -305,7 +305,11 @@ export const commandSchemas = {
     result: z.strictObject({ injected: z.enum(['pressed', 'released']) }),
   },
   'window.show': {
-    params: z.strictObject({ url: z.string(), token: z.string().optional(), mode: windowMode.optional() }),
+    params: z.strictObject({
+      url: z.string(),
+      token: z.string().optional(),
+      mode: windowMode.optional(),
+    }),
     result: windowState,
   },
   'window.hide': { params: empty, result: windowState },
@@ -319,14 +323,27 @@ export const commandSchemas = {
     result: windowState,
   },
   'window.setMode': { params: z.strictObject({ mode: windowMode }), result: windowState },
-  'window.setInteractive': { params: z.strictObject({ interactive: z.boolean() }), result: windowState },
+  'window.setInteractive': {
+    params: z.strictObject({ interactive: z.boolean() }),
+    result: windowState,
+  },
   'window.perform': {
     params: z.strictObject({ action: z.enum(WINDOW_ACTIONS) }),
-    result: z.strictObject({ performed: z.boolean(), reason: z.string().optional(), state: windowState.optional() }),
+    result: z.strictObject({
+      performed: z.boolean(),
+      reason: z.string().optional(),
+      state: windowState.optional(),
+    }),
   },
-  'window.setMenu': { params: z.strictObject({ items: z.array(menuEntry).max(64) }), result: windowState },
+  'window.setMenu': {
+    params: z.strictObject({ items: z.array(menuEntry).max(64) }),
+    result: windowState,
+  },
   'window.state': { params: empty, result: windowState },
-  'test.menuSelect': { params: z.strictObject({ id: z.string() }), result: z.strictObject({ selected: z.string() }) },
+  'test.menuSelect': {
+    params: z.strictObject({ id: z.string() }),
+    result: z.strictObject({ selected: z.string() }),
+  },
   'test.windowScript': {
     params: z.strictObject({ script: z.string() }),
     result: z.strictObject({ result: z.string().nullable() }),
