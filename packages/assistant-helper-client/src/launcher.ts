@@ -17,6 +17,12 @@ export type HelperLaunch =
       ownerPid?: number;
     }
   | {
+      mode: 'child';
+      binary: string;
+      dataDirectory: string;
+      ownerPid?: number;
+    }
+  | {
       mode: 'test';
       binary: string;
       dataDirectory: string;
@@ -53,10 +59,13 @@ export async function launchHelper(launch: HelperLaunch): Promise<LaunchedHelper
   if (launch.mode === 'app') {
     return launchApp(launch.launchScript, launch.dataDirectory, ownerPid);
   }
-  const args = ['--data-dir', launch.dataDirectory, '--test-mode', '--owner-pid', String(ownerPid)];
-  if (launch.captureFile !== undefined) args.push('--capture-file', launch.captureFile);
-  if (launch.playbackSink !== undefined) args.push('--playback-sink', launch.playbackSink);
-  if (launch.denyAllPermissions === true) args.push('--deny-all-permissions');
+  const args = ['--data-dir', launch.dataDirectory, '--owner-pid', String(ownerPid)];
+  if (launch.mode === 'test') {
+    args.push('--test-mode');
+    if (launch.captureFile !== undefined) args.push('--capture-file', launch.captureFile);
+    if (launch.playbackSink !== undefined) args.push('--playback-sink', launch.playbackSink);
+    if (launch.denyAllPermissions === true) args.push('--deny-all-permissions');
+  }
   const child = spawn(launch.binary, args, { stdio: ['ignore', 'ignore', 'pipe'] });
   let stderr = '';
   child.stderr.setEncoding('utf8');

@@ -15,7 +15,9 @@ export type PipelineUnavailableReason =
   'helper_missing' | 'voice_environment_missing' | 'models_missing' | 'start_failed';
 
 export type HelperChoice =
-  { mode: 'app' } | { mode: 'test'; binary: string; captureFile?: string; playbackSink?: string };
+  | { mode: 'app' }
+  | { mode: 'child'; binary: string }
+  | { mode: 'test'; binary: string; captureFile?: string; playbackSink?: string };
 
 export interface VoicePipelineOptions {
   repository: string;
@@ -120,14 +122,21 @@ export async function startVoicePipeline(
           dataDirectory: paths.helperDirectory,
           ownerPid: options.ownerPid,
         }
-      : {
-          mode: 'test',
-          binary: helperChoice.binary,
-          dataDirectory: paths.helperDirectory,
-          ownerPid: options.ownerPid,
-          captureFile: helperChoice.captureFile,
-          playbackSink: helperChoice.playbackSink,
-        };
+      : helperChoice.mode === 'child'
+        ? {
+            mode: 'child',
+            binary: helperChoice.binary,
+            dataDirectory: paths.helperDirectory,
+            ownerPid: options.ownerPid,
+          }
+        : {
+            mode: 'test',
+            binary: helperChoice.binary,
+            dataDirectory: paths.helperDirectory,
+            ownerPid: options.ownerPid,
+            captureFile: helperChoice.captureFile,
+            playbackSink: helperChoice.playbackSink,
+          };
   let helper: AssistantHelper | undefined;
   let voice: VoiceProcessClient | undefined;
   try {
