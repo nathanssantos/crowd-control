@@ -270,19 +270,25 @@ final class StreamResampler {
         let ratio = SpeechSource.sampleRate / inputFormat.sampleRate
         let inputFrames = Double(buffer?.frameLength ?? 0)
         let capacity = AVAudioFrameCount((inputFrames * ratio).rounded(.up)) + 256
-        guard let output = AVAudioPCMBuffer(pcmFormat: SpeechSource.format, frameCapacity: capacity) else { return [] }
+        var converted: [Float] = []
         var supplied = false
-        var error: NSError?
-        _ = converter.convert(to: output, error: &error) { _, status in
-            guard let buffer, !supplied else {
-                status.pointee = buffer == nil ? .endOfStream : .noDataNow
-                return nil
+        while let output = AVAudioPCMBuffer(pcmFormat: SpeechSource.format, frameCapacity: capacity) {
+            var error: NSError?
+            let status = converter.convert(to: output, error: &error) { _, status in
+                guard let buffer, !supplied else {
+                    status.pointee = buffer == nil ? .endOfStream : .noDataNow
+                    return nil
+                }
+                supplied = true
+                status.pointee = .haveData
+                return buffer
             }
-            supplied = true
-            status.pointee = .haveData
-            return buffer
+            guard error == nil, status != .error else { break }
+            if output.frameLength > 0, let channel = output.floatChannelData {
+                converted += UnsafeBufferPointer(start: channel[0], count: Int(output.frameLength))
+            }
+            if output.frameLength < output.frameCapacity { break }
         }
-        guard error == nil, output.frameLength > 0, let channel = output.floatChannelData else { return [] }
-        return Array(UnsafeBufferPointer(start: channel[0], count: Int(output.frameLength)))
+        return converted
     }
 }
