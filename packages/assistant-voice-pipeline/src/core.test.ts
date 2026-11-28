@@ -684,6 +684,26 @@ describe('never silently deaf', () => {
     expect(helper.names().at(-1)).toBe('capture.stop');
   });
 
+  it('the runtime hears that the microphone stopped delivering and that it came back', async () => {
+    const { helper, pipeline, clock } = await started();
+    const events = collect(pipeline.listen);
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
+    await settle();
+    helper.emit('levels', silence);
+    clock.advance(FIRST_AUDIO_MS);
+    await settle();
+    expect(events.filter((event) => event.kind === 'microphone_health')).toEqual([
+      { kind: 'microphone_health', delivering: false },
+    ]);
+    clock.advance(CAPTURE_RETRY_DELAYS_MS[0] ?? 0);
+    await settle();
+    helper.emit('levels', sound);
+    expect(events.filter((event) => event.kind === 'microphone_health')).toEqual([
+      { kind: 'microphone_health', delivering: false },
+      { kind: 'microphone_health', delivering: true },
+    ]);
+  });
+
   it('a live microphone that goes silent for five seconds is restarted', async () => {
     const { helper, pipeline, clock } = await started();
     pipeline.send({ kind: 'open_microphone', glossary: [] });

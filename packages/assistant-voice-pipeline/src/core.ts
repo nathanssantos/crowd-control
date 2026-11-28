@@ -135,6 +135,7 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
   let cancelRetry: (() => void) | null = null;
   let cancelFirstAudio: (() => void) | null = null;
   let heardSilenceOnly = false;
+  let microphoneDelivering = true;
   let silentSince: number | null = null;
   let cancelVoiceWait: (() => void) | null = null;
   const outputWatches = new Map<string, () => void>();
@@ -184,6 +185,11 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
     microphoneState = state;
     microphoneReason = reason;
     for (const listener of [...healthListeners]) listener({ kind: 'microphone', state, reason });
+    const delivering = state !== 'failed';
+    if (delivering !== microphoneDelivering) {
+      microphoneDelivering = delivering;
+      emit({ kind: 'microphone_health', delivering });
+    }
   };
 
   const setOutput = (state: 'live' | 'failed', reason: string | null = null) => {
