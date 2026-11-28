@@ -518,10 +518,12 @@ final class LiveAudioBackend: AudioBackend {
     private final class FirstBuffer {
         private let lock = NSLock()
         private var arrived = false
+        private var buffers = 0
 
-        func mark() {
+        func received(sound: Bool) {
             lock.lock()
-            arrived = true
+            buffers += 1
+            if sound { arrived = true }
             lock.unlock()
         }
 
@@ -529,6 +531,12 @@ final class LiveAudioBackend: AudioBackend {
             lock.lock()
             defer { lock.unlock() }
             return arrived
+        }
+
+        var anyBuffer: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return buffers > 0
         }
     }
 
@@ -539,26 +547,25 @@ final class LiveAudioBackend: AudioBackend {
             throw ControlFailure(code: ErrorCode.captureFailed, message: "There is no input device.")
         }
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, time in
-            if LiveAudioBackend.carriesSound(buffer) { firstBuffer.mark() }
+            firstBuffer.received(sound: LiveAudioBackend.carriesSound(buffer))
             let heardAt = time.isHostTimeValid ? UInt64(AVAudioTime.seconds(forHostTime: time.hostTime) * 1e9) : uptimeNanoseconds()
             sink.consume(buffer, firstSampleUptimeNanoseconds: heardAt)
         }
     }
 
-    static let noiseFloorRootMeanSquare: Float = 3.16e-5 // -90 dBFS
-
     static func carriesSound(_ buffer: AVAudioPCMBuffer) -> Bool {
         guard let channels = buffer.floatChannelData, buffer.frameLength > 0 else { return false }
-        let samples = UnsafeBufferPointer(start: channels[0], count: Int(buffer.frameLength))
-        let sum = samples.reduce(Float(0)) { $0 + $1 * $1 }
-        return (sum / Float(samples.count)).squareRoot() > noiseFloorRootMeanSquare
+        return UnsafeBufferPointer(start: channels[0], count: Int(buffer.frameLength)).contains { $0 != 0 }
     }
 
     private func awaitSound(_ firstBuffer: FirstBuffer) throws {
         let deadline = uptimeNanoseconds() + LiveAudioBackend.firstBufferWaitNanoseconds
         while !firstBuffer.hasArrived, uptimeNanoseconds() < deadline { usleep(10_000) }
         guard firstBuffer.hasArrived else {
-            throw ControlFailure(code: ErrorCode.captureFailed, message: "The microphone started but delivered only silence.")
+            throw ControlFailure(
+                code: ErrorCode.captureFailed,
+                message: firstBuffer.anyBuffer ? "The microphone started but delivered only silence." : "The microphone started but delivered no audio."
+            )
         }
     }
 
