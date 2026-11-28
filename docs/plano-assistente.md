@@ -90,7 +90,9 @@ ajuste pela mesma rota. A tela de ajustes tem a seção "Assistente".
 | Modelo | **Sonnet na conversa (decidido, depois da medição da seção 13.1).** O trabalho pesado vai para os agentes dos projetos, que seguem em Opus. O modelo é um ajuste |
 | Ditado nas sessões | **Whisper local (decidido).** O ditado do VS Code não transcreveu português nas medições (ADR-0032) |
 | Treino da chamada | **Depois, com a sua voz medida (decidido).** Começa pela escuta por transcrição |
-| Cara fora da aba | **Janela flutuante, sempre na frente (decidido),** aberta por um botão bem visível na barra de status |
+| Cara fora da aba | **Uma janela nativa do ajudante, sempre na frente (decidido),** aberta por um botão bem visível na barra de status. A janela flutuante do VS Code saiu: abre em 1024 × 768 e não deixa escolher o tamanho **(medido)** |
+| Casa do assistente | **Uma pasta própria dentro da raiz dos projetos (decidido):** `~/Documents/dev/assistant/`, com git local. Ver a seção 6.2 |
+| Arquivos de segredo | **Dá para deixá-lo acessar os `.env` e afins, para operar o que precisa deles (decidido).** Ver a seção 6.2 |
 | Autonomia | **Pede autorização para o que sai da máquina (decidido).** Ver a seção 9 |
 | Como você autoriza | **De qualquer forma, e em parte (decidido):** não só "pode", e ele entende "só os dois primeiros" |
 | Pedido a um agente | **Sem perguntar só quando repete o que você pediu (decidido).** Se a ideia veio dele, de uma mensagem, de uma página ou de outro agente, ele pede autorização |
@@ -285,6 +287,49 @@ Como funciona **(proposta)**:
   serviço, que o terminal também usa.
 - **A personalidade vai junto:** o terminal abre com a personalidade e com o nome configurados.
 
+### 6.2 A casa do assistente e a memória
+
+**A raiz dos projetos** é a pasta onde ficam os projetos que ele conhece: `~/Documents/dev` (o ajuste "pasta dos
+projetos", que o serviço já tem). É organização, não limite: ele enxerga um projeto dali mesmo sem estar aberto no VS
+Code, e alcança o resto pelas ferramentas da seção 7.
+
+**A casa dele (decidido)** é uma pasta própria dentro da raiz, ao lado dos projetos:
+
+```
+~/Documents/dev/assistant/
+  CLAUDE.md      lido só quando a conversa abre no Claude Code
+  persona.md     a personalidade, o prompt que você edita
+  MEMORY.md      o índice: uma linha por memória
+  memory/        uma nota por fato
+  projects/      um cartão curto por projeto
+```
+
+- A pasta é um repositório git local. Cada mudança de memória ou de personalidade tem histórico, e "desfaz" é um revert.
+- A conversa dele usa essa pasta como pasta de trabalho. É dela que o Claude Code abre a conversa (seção 6.1).
+- **Nada dele vaza para os projetos.** Um `CLAUDE.md` posto direto em `~/Documents/dev` seria carregado por toda sessão
+  de todo projeto abaixo dela. Por isso as instruções dele ficam na pasta dele.
+- O que é do serviço continua em `~/.crowd-control`: o banco, o token e os modelos de voz.
+- O nome da pasta é um ajuste. O padrão é `assistant`, e não o nome do assistente.
+
+**Para não carregar o que não usa (proposta):**
+
+- **Sempre no contexto:** as regras, a personalidade, o índice de memória e a situação dos projetos.
+- **Sob demanda:** cada nota de memória, o detalhe de uma sessão, um loop.
+- **Um cartão por projeto:** umas 30 linhas com o que o projeto é, como roda, onde está o plano e quais skills tem. Ele
+  é gerado uma vez, do `CLAUDE.md` e do README do projeto, e refeito quando esses arquivos mudam. Assim ele não relê o
+  `CLAUDE.md` inteiro de um projeto a cada pergunta.
+- **Leitura de arquivos dos projetos:** só para leitura, dentro da raiz. Fora da raiz, pede autorização.
+
+**Arquivos de segredo: `.env` e afins (decidido: dá para liberar).**
+
+- **O padrão é usar sem ler (proposta).** O que ele manda rodar recebe os valores do `.env` no ambiente, como os scripts
+  das skills já recebem. Ele vê o nome das chaves e o arquivo, e não vê os valores.
+- **Uma chave por projeto libera a leitura.** Com ela ligada, ele lê o arquivo. Ligar a chave é uma mudança de ajuste,
+  com a sua autorização.
+- **O valor lido nunca é falado, mostrado nem gravado.** O serviço conhece os valores que entregou e os mascara na voz,
+  na legenda, no registro de eventos e na memória.
+- Digitar uma senha ou um código numa tela continua na classe "nunca" da seção 9.
+
 ## 7. O que ele controla, e como
 
 **O cérebro tem uma lista fechada de ferramentas (proposta).** Ele não tem terminal próprio nem escreve arquivos fora
@@ -311,13 +356,18 @@ acessibilidade e automação (apps e janelas), gravação de tela (só se ele pr
 
 - Uma aba da extensão, no painel do Crowd Control, **no topo, acima das outras listas (decidido)**. Ela traz o nome
   configurado no título, a cara, a legenda do que ele ouviu e disse, e os controles.
-- Um botão fixo na barra de status, com o nome configurado e destaque de cor. Com a aba fechada, ele abre a cara numa
-  janela flutuante do VS Code, sempre na frente.
-  - **(medido no VS Code 1.148)** Os comandos existem: `workbench.action.moveEditorToNewWindow`,
-    `workbench.action.enableWindowAlwaysOnTop` e `workbench.action.enableCompactAuxiliaryWindow`.
-  - **(a provar)** Se ela fica acima de outro aplicativo e de um app em tela cheia. Ela fecha junto com a janela do VS
-    Code de onde saiu.
-  - **Reserva:** uma janela nativa do ajudante, mostrando a mesma página. Ela não depende de janela nenhuma do VS Code.
+- Um botão fixo na barra de status, com o nome configurado e destaque de cor. Ele abre a cara numa **janela nativa do
+  ajudante (decidido)**: sempre na frente, sobre um aplicativo em tela cheia e em todos os espaços, com tamanho livre,
+  fundo transparente e sem roubar o foco do que você digita. Ela mostra a mesma página da aba, num formato compacto, e
+  deixa o clique passar enquanto ele só ouve ou fala. Não depende de janela nenhuma do VS Code e não pede permissão.
+  - **O botão direito abre o menu da janela (decidido):** maximizar, tela cheia, voltar ao tamanho compacto, sempre
+    na frente e esconder. Em tela cheia ela ocupa um espaço próprio do macOS, como qualquer aplicativo: você passa
+    para ela e para as outras telas com os gestos. A conversa por voz não depende de a janela estar à vista.
+  - Maximizada ou em tela cheia, a página mostra o formato inteiro: a linha grande, a legenda, os controles e o que
+    espera autorização. Compacta, mostra só a linha, o estado, falar e mudo.
+  - O botão direito funciona sempre, mesmo quando a janela deixa o clique comum passar.
+  - **(a provar)** O comportamento sobre tela cheia, o foco do teclado e a memória que ela soma.
+  - Windows e Linux ficam para depois: lá, um widget Electron faria o mesmo papel.
 - O botão de mudo fica na cara e na barra de status, e mostra se ele está ouvindo.
 - A cara mostra o que espera autorização, item por item, com um botão em cada um, e o que só vale com clique.
 
