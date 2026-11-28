@@ -89,6 +89,7 @@ ajuste pela mesma rota. A tela de ajustes tem a seção "Assistente".
 | Nome | **TARS para começar (decidido).** O nome é um ajuste |
 | Formas de chamar | **"Ei, TARS", "Oi, TARS" e "Ô, TARS" (decidido),** numa lista que você configura. A frase segue o nome |
 | Quem acorda | **Só a sua voz (decidido).** Um verificador treinado com gravações suas |
+| Conversa aberta | **A frase de chamada só acorda (decidido).** Depois dela você conversa sem repetir o nome, até ficar um tempo maior sem falar. Aí ele volta a dormir. Ver a seção 11 |
 | Chamada por voz | **Liga e desliga (decidido).** Desligada, ele só ouve quando você aperta o botão ou o atalho |
 | Personalidade | **A do TARS de Interstellar (decidido),** como persona padrão, num prompt editável |
 | Voz | **Kokoro, local e grátis, com a voz `pm_alex` (decidido,** depois de ouvir as duas amostras). A voz é um ajuste |
@@ -537,6 +538,17 @@ chamada.
   - Ele mesmo liga e desliga quando você pede, pela regra dos ajustes da seção 2. Desligar não pede autorização, como
     todo pedido de ouvir menos.
   - Mudo é outra coisa: é do momento, e corta também o botão e o atalho até você tirar.
+- **A chamada só acorda; depois a conversa fica aberta (decidido).**
+  - Acordado, ele ouve o que você disser sem a frase de chamada: a resposta dele, a sua próxima fala, e assim por
+    diante.
+  - **Ele volta a dormir quando você fica um tempo sem falar.** O tempo conta do fim da fala dele. O padrão proposto é
+    de 30 segundos, e é um ajuste.
+  - "Valeu", "tchau", "pode dormir" e parecidas encerram a conversa na hora. A lista é um ajuste.
+  - A cara mostra a diferença: ouvindo você, numa conversa aberta, ou dormindo, à espera da chamada. Um som curto marca
+    a hora em que ele dorme.
+  - A voz dele mesmo nunca conta como fala sua. Com outro processo no microfone, a conversa se fecha, pela regra da
+    reunião.
+  - Dormindo, só a frase de chamada, o botão e o atalho o acordam.
 - **Mudo:** botão na cara e na barra de status. Mudo **solta o microfone**, não só descarta o áudio: o ícone do sistema
   apaga junto. O mesmo vale para reunião e fora do horário.
 - **Reunião:** ele para de ouvir quando **qualquer outro processo** grava o microfone, e volta quando esse processo
@@ -577,6 +589,8 @@ chamada.
 - **A troca de nome:** a frase com o nome novo acorda, a antiga não, e a aba, o botão e os avisos mostram o nome novo.
 - **O nome fora do código:** o teste da seção 2.
 - **No VS Code de verdade:** o `pnpm e2e:vscode` ganha a aba, a janela flutuante, o mudo e o caminho "preciso de você".
+- **A conversa aberta:** depois da chamada, uma segunda fala sem o nome chega a ele; depois do tempo sem fala, a
+  mesma fala não chega; "pode dormir" fecha na hora; a voz dele tocada de volta não reabre o prazo.
 - **A chamada desligada:** um WAV com a frase não acorda nada, e nenhum processo grava; o botão e o atalho continuam
   abrindo o microfone só enquanto você fala.
 - **O microfone solto de verdade:** com mudo, chamada desligada, reunião ou fora do horário, a prova confere pelo próprio macOS que nenhum
