@@ -35,7 +35,6 @@ import {
 import type { EventStore } from '../event-store.ts';
 import type { WorkspaceManager } from '../workspace-manager.ts';
 import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
 import { assistantHomeOf } from '../assistant-home.ts';
 import { dictationGlossary, generalGlossary } from './glossary.ts';
 import { createLevelsBroadcast, type LevelsBroadcast } from './levels-broadcast.ts';
