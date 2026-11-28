@@ -97,6 +97,7 @@ ajuste pela mesma rota. A tela de ajustes tem a seção "Assistente".
 | Treino da chamada | **Depois, com a sua voz medida (decidido).** Começa pela escuta por transcrição |
 | Cara fora da aba | **Uma janela nativa do ajudante, sempre na frente (decidido),** aberta por um botão bem visível na barra de status. A janela flutuante do VS Code saiu: abre em 1024 × 768 e não deixa escolher o tamanho **(medido)** |
 | Casa do assistente | **Uma pasta própria dentro da raiz dos projetos (decidido):** `~/Documents/dev/assistant/`, com git local. Ver a seção 6.2 |
+| Um assistente por pasta | **Cada pasta aberta no VS Code pode ter o próprio assistente, com quem você fala como fala com o TARS (decidido).** Entra depois da primeira conversa com o TARS; os ajustes já nascem como lista. Ver a seção 15 |
 | Regras de cada projeto | **Ele segue o que cada projeto já segue (decidido):** as regras dos `CLAUDE.md`, dos `.md` de regras e da memória entram quando o assunto é aquele projeto. Ver a seção 6.3 |
 | Arquivos de segredo | **Dá para deixá-lo acessar os `.env` e afins, para operar o que precisa deles (decidido).** Ver a seção 6.2 |
 | Autonomia | **Pede autorização para o que sai da máquina (decidido).** Ver a seção 9 |
@@ -412,6 +413,8 @@ acessibilidade e automação (apps e janelas), gravação de tela (só se ele pr
   - **(a provar)** O comportamento sobre tela cheia, o foco do teclado e a memória que ela soma.
   - Windows e Linux ficam para depois: lá, um widget Electron faria o mesmo papel.
 - O botão de mudo fica na cara e na barra de status, e mostra se ele está ouvindo.
+- **Os botões da cara são discretos (decidido):** só o ícone, pequeno, sem rótulo e sem preenchimento, com a dica
+  ao passar o mouse. O nome de cada um continua existindo para leitor de tela.
 - A cara mostra o que espera autorização, item por item, com um botão em cada um, e o que só vale com clique.
 
 **Como ela é (proposta)**
@@ -629,10 +632,100 @@ chamada são otimistas até a medição com a sua voz. O detalhe está em `docs/
 5. **O Slack.** A conta em uso não tem o conector. Ou você o conecta nela, ou ele vai pelo navegador.
 6. **O Teams pela tela** quebra quando o Teams muda a interface. A T5 mede se é usável.
 7. **A voz na conversa de verdade.** A `pm_alex` foi escolhida por amostras. A sessão com você presente confirma.
-8. **Mais de um assistente.** A cor por assistente supõe que pode haver mais de um, cada um com nome, personalidade,
-   voz e cor. O plano é de um só. Quando vier, os ajustes viram uma lista.
+8. **Os assistentes de projeto.** O desenho está na seção 15, e a construção vem depois da primeira conversa com o TARS.
 9. **Windows e Linux.** O plano é só para o macOS: o ajudante é Swift. Fica para depois.
 10. **O gasto por hora de uso,** com a sessão do assistente aberta o dia todo. A T2 mede.
+
+## 15. Um assistente por pasta
+
+**(decidido)** Um assistente é uma pasta, uma conversa do Claude Code e uma identidade.
+
+- A janela do VS Code com a raiz dos projetos aberta tem o TARS: ele vê todos os projetos e manda nos outros agentes.
+- A janela com um projeto aberto tem o assistente daquele projeto. Ele é a conversa principal do projeto, e pode ser
+  uma conversa que já existe, recuperada do histórico.
+- Você fala com qualquer um deles do mesmo jeito. Cada um tem nome, forma de chamar, personalidade, voz e cor.
+
+**Quando entra (decidido):** depois da primeira conversa de verdade com o TARS. O que entra já é a forma dos ajustes:
+uma lista de assistentes, um por pasta, hoje com um só.
+
+### 15.1 A voz se prende a uma conversa
+
+**(decidido)** O assistente de conversa é genérico: pode ser qualquer conversa do Claude Code, de qualquer pasta, ou
+uma conversa nova. O que se escolhe é a qual conversa a voz se prende.
+
+**Um arquivo por pasta (proposta).** Cada pasta onde o VS Code roda pode ter o arquivo do assistente dela:
+`<pasta>/.claude/assistant.md`, e `<pasta>/.claude/assistant.local.md` para o que é só seu e não vai para o
+repositório do time. É o mesmo par que o Claude Code já usa com o `CLAUDE.md` e o `CLAUDE.local.md`.
+
+```
+---
+name: Case
+wake: ["ei {nome}"]
+voice: pm_alex
+color: "#8fa0ff"
+model: sonnet
+conversation: pinned
+runs: terminal
+---
+O texto daqui para baixo é a personalidade: como ele fala e para que serve.
+```
+
+- O cabeçalho é a identidade: nome, formas de chamar, voz, cor e modelo. O corpo é a personalidade.
+- `conversation` diz a qual conversa a voz se prende: `pinned` (a que você fixou), `latest` (a mais recente da pasta),
+  `new` (uma nova a cada vez) ou o id de uma conversa.
+- `runs` diz onde ela roda de saída: `service` ou `terminal`. O botão de trocar vale sempre.
+- O arquivo é lido de novo quando muda, sem reiniciar. Um cabeçalho com erro mantém o último válido e mostra onde está o
+  erro, como a personalidade já faz.
+- Quando ele muda um ajuste próprio pela voz, com a sua autorização, a mudança é escrita nesse arquivo.
+- **A raiz dos projetos tem o arquivo dela,** `~/Documents/dev/.claude/assistant.md`, que é o do TARS. A personalidade
+  dele passa a ser o corpo desse arquivo. A casa dele (seção 6.2) fica com a memória e os cartões. Esse arquivo não é
+  lido pelo Claude Code, então não vaza para os projetos, ao contrário de um `CLAUDE.md` na raiz.
+- **Pasta sem arquivo não tem assistente próprio.** A voz ali fala com o da raiz, que conhece o projeto pelo cartão.
+
+**Escolher a conversa, pela tela (proposta).**
+
+- A cara mostra o nome do assistente e o título da conversa presa. Um ícone abre a escolha: as sessões abertas da
+  pasta, as conversas do histórico e "conversa nova".
+- Em "Sessões", cada sessão tem a ação "prender a voz a esta conversa".
+- A escolha feita pela tela vira a conversa fixada da pasta. Ela fica guardada no serviço, e não no arquivo.
+- Sem conversa fixada e sem regra no arquivo, ele pergunta uma vez e lembra.
+
+**Mudar de pasta muda de assistente, e ele avisa (decidido).**
+
+- Se a pasta do VS Code muda com um assistente ativo, aparece um aviso: você passa a conversar com outro assistente,
+  por causa da mudança de pasta. O aviso diz o nome dos dois e a pasta de cada um.
+- A troca nunca acontece no meio de um turno. O assistente anterior termina de falar, ou você o cala.
+- A cara e a janela solta trocam o nome e a cor. Uma frase curta em voz alta diz com quem você fala agora.
+- O mesmo vale quando o foco passa para outra janela do VS Code, de outra pasta.
+
+**Como funciona o resto (proposta):**
+
+- **A cara mostra o assistente da janela.** A janela solta mostra quem está falando ou sendo chamado, com a cor dele.
+- **O nome decide com quem você fala.** Cada assistente tem a própria frase de chamada, e ela vale com qualquer janela
+  na frente. O botão de falar vale para o assistente da janela.
+- **Escolher a conversa principal de uma pasta:** a mais recente, por padrão, ou a que você apontar no histórico. Um
+  comando torna a conversa de uma sessão aberta a principal da pasta.
+- **O assistente de um projeto é um Claude Code inteiro,** com terminal e edição de arquivo. Ele nasce na pasta do
+  projeto e carrega as regras, as skills e a memória dela sozinho (seção 6.3). O portão do TARS não vale para ele: vale
+  o modo de permissão do Claude Code.
+- **Roda dos dois jeitos, com um botão para trocar (decidido),** como o TARS:
+  - conduzido pelo serviço, ele fala frase a frase, e cada pedido de permissão do Claude Code vira um item na cara,
+    com as classes da seção 9 (produção e apagar sem volta, só por clique);
+  - no terminal, é a conversa normal do Claude Code: a sua fala é digitada nela, e ele fala quando o turno termina.
+- **A sua fala para um assistente de projeto é mostrada antes de ir (decidido).** A frase aparece na cara por uns três
+  segundos e segue sozinha, a não ser que você diga "não" ou corrija. Com o TARS, que não mexe em código, vai direto.
+- **A resposta falada é um resumo.** A resposta de um agente de código é longa, com tabela e código. A voz diz uma ou
+  duas frases, e o texto inteiro fica no terminal e na legenda.
+- **O TARS continua sendo quem coordena.** Mandar um pedido ao assistente de um projeto é o mesmo "pedido a um agente"
+  da seção 7, com as mesmas regras.
+
+**O que isso reabre:**
+
+- A ADR-0029, item 1, de novo: o serviço volta a conduzir conversas inteiras do Claude Code, agora as dos assistentes
+  de projeto. Pede uma decisão própria antes de construir.
+- A escuta com mais de um nome: uma frase de chamada por assistente, e a medição de quanto elas se confundem.
+- Uma conversa não fica aberta em dois lugares (seção 6.1): a troca entre o serviço e o terminal vale para cada
+  assistente.
 
 ## Fontes
 
