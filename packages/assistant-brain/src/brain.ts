@@ -25,6 +25,8 @@ import { createSentenceCutter, cutSentences } from './sentences.ts';
 
 const GATE_HOOK_TIMEOUT_SECONDS = 60 * 2; // 120 s
 const MAX_STDERR_CHARS = 4_000;
+export const TOOL_SEARCH = 'ToolSearch';
+const TOOL_SEARCH_VARIABLE = 'ENABLE_TOOL_SEARCH';
 
 export type AssistantMcpServer = McpServerConfig | McpClaudeAIProxyServerConfig;
 
@@ -52,12 +54,15 @@ export interface SessionSettings {
 export function assistantSessionOptions(settings: SessionSettings): Options {
   return {
     cwd: settings.dataDirectory,
-    env: probeEnvironment(settings.parentEnvironment, settings.configDirectory),
+    env: {
+      ...probeEnvironment(settings.parentEnvironment, settings.configDirectory),
+      [TOOL_SEARCH_VARIABLE]: 'true',
+    },
     model: settings.model,
     systemPrompt: systemPrompt(settings.persona),
-    tools: [],
+    tools: [TOOL_SEARCH],
     allowedTools: [],
-    disallowedTools: [...BUILTIN_TOOL_NAMES],
+    disallowedTools: BUILTIN_TOOL_NAMES.filter((name) => name !== TOOL_SEARCH),
     mcpServers: settings.mcpServers as Record<string, McpServerConfig>,
     strictMcpConfig: true,
     ...(settings.chrome ? { extraArgs: { chrome: null } } : {}),

@@ -425,7 +425,21 @@ function declareExternal(
   return [`mcp__${server}__${toolName}`, Object.freeze(declaration)];
 }
 
+export const TOOL_SEARCH = 'ToolSearch';
+
+const TOOL_SEARCH_DECLARATION: ToolDeclaration = Object.freeze({
+  parse: (raw: unknown) => {
+    const parsed = externalInput.safeParse(raw);
+    return parsed.success ? parsed.data : null;
+  },
+  classify: () => FREE,
+  summarize: () => 'Procurar uma ferramenta',
+  shrinkableLists: [],
+  availability: 'always' as const,
+});
+
 export const TOOL_DECLARATIONS: ReadonlyMap<string, ToolDeclaration> = new Map([
+  [TOOL_SEARCH, TOOL_SEARCH_DECLARATION],
   ...ASSISTANT_TOOL_DECLARATIONS,
   ...Object.entries(CLAUDE_IN_CHROME_TOOLS).map(([toolName, tool]) =>
     declareExternal(CLAUDE_IN_CHROME_SERVER, toolName, tool),

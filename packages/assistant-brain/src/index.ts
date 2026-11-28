@@ -35,6 +35,7 @@ export { type StartQuery } from './start-query.ts';
 export { createSentenceCutter, cutSentences, type SentenceCutter } from './sentences.ts';
 export { type SituationInput, situationDelta, situationText } from './situation.ts';
 export {
+  ALWAYS_LOADED_TOOLS,
   ASSISTANT_TOOL_DESCRIPTIONS,
   ASSISTANT_TOOL_NAMES,
   createAssistantToolServer,

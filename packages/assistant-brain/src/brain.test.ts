@@ -144,7 +144,9 @@ describe('the assistant session', () => {
   it('runs with a closed tool list and no settings, skills or MCP servers from disk', () => {
     const { transport } = startBrain();
     const { options } = transport.last();
-    expect(options.tools).toEqual([]);
+    expect(options.tools).toEqual(['ToolSearch']);
+    expect(options.disallowedTools).not.toContain('ToolSearch');
+    expect(options.env).toMatchObject({ ENABLE_TOOL_SEARCH: 'true' });
     expect(options.allowedTools).toEqual([]);
     expect(options.disallowedTools).toEqual(
       expect.arrayContaining([
