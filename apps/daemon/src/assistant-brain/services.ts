@@ -30,6 +30,7 @@ import {
   ASSISTANT_TOOLS_SECRET_FILE,
   assistantToolId,
   type AssistantSettingKey,
+  type AssistantState,
   assistantSettingsOf,
   type EventEnvelope,
   LOOPBACK_HOST,
@@ -62,6 +63,8 @@ import {
 import { createProjectCards, type ProjectFolder, projectSources } from './project-cards.ts';
 import { createRulesDelivery } from './rules-delivery.ts';
 import { createSessionLauncher } from './session-launcher.ts';
+import type { AssistantDesktop } from './desktop.ts';
+import { EMPTY_NOTICE_BOOK, mayInterrupt, nextNotices, noticeFacts } from './notice-policy.ts';
 import { createProjectFiles } from './project-files.ts';
 import { createSecretMask, type SecretMask } from './secret-mask.ts';
 import type { AssistantBrainRoutes } from './routes.ts';
@@ -90,6 +93,7 @@ export interface AssistantBrainServicesOptions {
   git?: RunGit;
   writeCard?: CardWriter;
   writeOwnerCard?: OwnerCardWriter;
+  desktop?: () => AssistantDesktop | null;
 }
 
 export interface AssistantBrainServices {
@@ -100,6 +104,7 @@ export interface AssistantBrainServices {
   commands: EventCommandChannel;
   routes: AssistantBrainRoutes;
   mask: SecretMask;
+  warm: (shape: Parameters<BrainAdapter['warm']>[0]) => Promise<void>;
   start: () => Promise<void>;
   stop: () => void;
 }
@@ -331,6 +336,7 @@ export function createAssistantBrainServices(
     saidAt: (utteranceId) =>
       flowForTools?.utteranceById(utteranceId)?.capturedAt ?? now().toISOString(),
     openSession: (input) => launchSession(input),
+    desktop: options.desktop ?? (() => null),
     readRuleSource,
   });
   const runner = createToolRunner({ gate, executors, factsOf, beforeGate: delivery.beforeGate });
@@ -356,7 +362,6 @@ export function createAssistantBrainServices(
     toolServer,
     configDirectory,
     connectorsFor,
-    situation,
     storedSession: () => sessionId,
     sessionStarted: (id) => {
       sessionId = id;
@@ -425,6 +430,21 @@ export function createAssistantBrainServices(
   });
 
   let unsubscribe: () => void = () => undefined;
+  let noticeBook = EMPTY_NOTICE_BOOK;
+  let waitingNotices: string[] = [];
+  let assistantState: AssistantState = 'idle';
+
+  const flushNotices = () => {
+    if (waitingNotices.length === 0 || !mayInterrupt(assistantState, brain.busy())) return;
+    const notice = `Aviso do serviço. É novo e precisa da pessoa:\n${waitingNotices.join('\n')}`;
+    if (brain.serviceTurn(notice)) waitingNotices = [];
+  };
+  const collectNotices = () => {
+    const next = nextNotices(noticeBook, noticeFacts(manager.snapshot(), now()));
+    noticeBook = next.book;
+    waitingNotices.push(...next.notices.map((fact) => fact.text));
+    flushNotices();
+  };
 
   return {
     brain,
@@ -433,6 +453,7 @@ export function createAssistantBrainServices(
     handOver,
     commands,
     mask,
+    warm: (shape) => brain.warm(shape),
     routes: {
       gate,
       flow: authorization,
@@ -445,12 +466,16 @@ export function createAssistantBrainServices(
       },
     },
     start: async () => {
+      collectNotices();
       unsubscribe = store.subscribe((event) => {
         if (event.type === 'assistant.status_changed') {
           authorization.statusChanged(event.payload.status.state);
+          assistantState = event.payload.status.state;
+          flushNotices();
           return;
         }
         handOver.watch(event);
+        if (!event.type.startsWith('assistant.')) queueMicrotask(collectNotices);
       });
       await ensureAssistantHome(home(), options.git ?? runGit);
     },

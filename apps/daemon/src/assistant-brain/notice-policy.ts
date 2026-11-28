@@ -1,0 +1,97 @@
+import {
+  everyAccountAtLimit,
+  pendingKey,
+  pendingsInOrder,
+  type WorkspaceState,
+} from '@crowd-control/core';
+import type { AssistantState } from '@crowd-control/protocol';
+
+export interface NoticeFact {
+  key: string;
+  text: string;
+}
+
+export interface NoticeBook {
+  baseline: ReadonlySet<string> | null;
+  announced: ReadonlySet<string>;
+}
+
+export const EMPTY_NOTICE_BOOK: NoticeBook = { baseline: null, announced: new Set() };
+
+const QUIET_STATES: ReadonlySet<AssistantState> = new Set(['idle', 'waiting']);
+const WAIT_WORDS = {
+  question: 'uma pergunta',
+  permission: 'um pedido de permissão',
+  other: 'um aviso',
+};
+
+function data(text: string): string {
+  return JSON.stringify(text);
+}
+
+function folderName(directory: string): string {
+  return (
+    directory
+      .split('/')
+      .filter((part) => part.length > 0)
+      .at(-1) ?? directory
+  );
+}
+
+export function noticeFacts(state: WorkspaceState, now: Date): NoticeFact[] {
+  const projectName = (projectId: string | null) =>
+    projectId === null ? null : (state.projects[projectId]?.name ?? null);
+  const waiting = Object.values(state.terminals).flatMap((session) => {
+    if (session.waiting === null) return [];
+    const project = projectName(session.projectId);
+    const where = project === null ? '' : ` do projeto ${data(project)}`;
+    return [
+      {
+        key: `waiting:${session.id}:${session.waiting.since}`,
+        text: `A sessão ${data(session.title ?? folderName(session.directory))}${where} começou a esperar você, com ${WAIT_WORDS[session.waiting.kind]}.`,
+      },
+    ];
+  });
+  const paused = pendingsInOrder(state)
+    .filter((pending) => pending.kind === 'loop_paused')
+    .map((pending) => ({
+      key: `loop_paused:${pendingKey(pending)}:${pending.reference}`,
+      text: `O loop ${data(pending.title)} do projeto ${data(projectName(pending.projectId) ?? pending.projectId)} pausou com uma pergunta para você.`,
+    }));
+  const limit = everyAccountAtLimit(state, now);
+  const limits =
+    limit === null
+      ? []
+      : [
+          {
+            key: `every_account_at_limit:${limit.firstBackAt ?? 'unknown'}`,
+            text:
+              limit.firstBackAt === null
+                ? 'Todas as contas chegaram ao limite.'
+                : `Todas as contas chegaram ao limite. A primeira volta em ${limit.firstBackAt}.`,
+          },
+        ];
+  return [...waiting, ...paused, ...limits];
+}
+
+export function nextNotices(
+  book: NoticeBook,
+  facts: readonly NoticeFact[],
+): { notices: NoticeFact[]; book: NoticeBook } {
+  if (book.baseline === null) {
+    return {
+      notices: [],
+      book: { baseline: new Set(facts.map((fact) => fact.key)), announced: book.announced },
+    };
+  }
+  const baseline = book.baseline;
+  const notices = facts.filter((fact) => !baseline.has(fact.key) && !book.announced.has(fact.key));
+  return {
+    notices,
+    book: { baseline, announced: new Set([...book.announced, ...notices.map((fact) => fact.key)]) },
+  };
+}
+
+export function mayInterrupt(state: AssistantState, inTurn: boolean): boolean {
+  return QUIET_STATES.has(state) && !inTurn;
+}

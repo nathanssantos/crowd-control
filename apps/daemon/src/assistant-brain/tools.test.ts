@@ -10,6 +10,7 @@ import type {
 import { describe, expect, it } from 'vitest';
 import { ensureAssistantHome } from '../assistant-home.ts';
 import type { CommandResult } from './command-channel.ts';
+import type { AssistantDesktop } from './desktop.ts';
 import { createMemory } from './memory.ts';
 import { createProjectFiles } from './project-files.ts';
 import { createSecretMask } from './secret-mask.ts';
@@ -37,6 +38,28 @@ async function setup(result: CommandResult = { outcome: 'done', message: null })
   writeFileSync(join(root, 'shop', 'README.md'), '# Loja\n');
   writeFileSync(join(root, 'shop', '.env'), 'API_KEY=sk-live-9f8a7b6c5d4e\n');
   const mask = createSecretMask();
+  const desktopCalls: unknown[][] = [];
+  const desktop: { current: AssistantDesktop | null } = {
+    current: {
+      openAddress: (url) => {
+        desktopCalls.push(['openAddress', url]);
+        return Promise.resolve();
+      },
+      openApp: (name) => {
+        desktopCalls.push(['openApp', name]);
+        return Promise.resolve();
+      },
+      focus: (target) => {
+        desktopCalls.push(['focus', target]);
+        return Promise.resolve();
+      },
+      listWindows: () => Promise.resolve([{ id: 'w1', app: 'Safari', title: 'YouTube' }]),
+      notify: (title, body) => {
+        desktopCalls.push(['notify', title, body]);
+        return Promise.resolve();
+      },
+    },
+  };
   const state: WorkspaceState = emptyWorkspace();
   state.projects.shop = { id: 'shop', name: 'shop', path: '/repos/shop', createdAt: '' };
   state.terminals.idle = session('idle');
@@ -127,10 +150,11 @@ async function setup(result: CommandResult = { outcome: 'done', message: null })
     saidAt: () => '2026-11-28T12:00:00.000Z',
     openSession: (input) => Promise.resolve({ text: `aberta em ${input.project}`, isError: false }),
     readRuleSource: (input) => `regras de ${input.source}`,
+    desktop: () => desktop.current,
   });
   const run = (name: Parameters<typeof executeTool>[1], input: Record<string, unknown>) =>
     executeTool(executors, name, input);
-  return { run, sent, loopCalls, patches, asked, host };
+  return { run, sent, loopCalls, patches, asked, host, desktop, desktopCalls };
 }
 
 describe('the memory, card, file and secret tools', () => {
@@ -182,6 +206,49 @@ describe('the memory, card, file and secret tools', () => {
       (await run('setting_change', { key: 'secretFiles', value: { shop: 'all' } })).isError,
     ).toBe(true);
     expect(patches).toEqual([{ secretFiles: { shop: 'read' } }]);
+  });
+});
+
+describe('the desktop tools', () => {
+  it('open an address in the browser, an app, a window, list windows and notify, for real', async () => {
+    const { run, desktopCalls } = await setup();
+    expect(await run('browser_navigate', { url: 'https://www.youtube.com' })).toEqual({
+      text: 'Abri https://www.youtube.com no navegador.',
+      isError: false,
+    });
+    expect((await run('open_app', { app: 'Música' })).text).toBe('Abri Música.');
+    expect((await run('focus_window', { windowId: 'w1' })).isError).toBe(false);
+    expect(JSON.parse((await run('list_windows', {})).text)).toEqual([
+      { id: 'w1', app: 'Safari', title: 'YouTube' },
+    ]);
+    expect((await run('notify', { title: 'Pronto', body: 'O build passou.' })).isError).toBe(false);
+    expect(desktopCalls).toEqual([
+      ['openAddress', 'https://www.youtube.com'],
+      ['openApp', 'Música'],
+      ['focus', { windowId: 'w1' }],
+      ['notify', 'Pronto', 'O build passou.'],
+    ]);
+  });
+
+  it('with no desktop, they answer that they are not available, and nothing pretends to open', async () => {
+    const { run, desktop } = await setup();
+    desktop.current = null;
+    expect(await run('browser_navigate', { url: 'https://www.youtube.com' })).toEqual({
+      text: NOT_AVAILABLE_YET,
+      isError: true,
+    });
+  });
+
+  it('a desktop that fails says why', async () => {
+    const { run, desktop } = await setup();
+    desktop.current = {
+      ...desktop.current!,
+      openApp: () => Promise.reject(new Error('Não achei o app.')),
+    };
+    expect(await run('open_app', { app: 'Nada' })).toEqual({
+      text: 'Não achei o app.',
+      isError: true,
+    });
   });
 });
 
