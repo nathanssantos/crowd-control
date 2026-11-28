@@ -27,7 +27,9 @@ const DESCRIPTION_CHARS = 90;
 const CHROME_SERVER = 'claude-in-chrome';
 const DEFAULT_UTTERANCE = 'Diga só: tudo certo.';
 
+const givenArguments = process.argv.slice(2);
 const { values } = parseArgs({
+  args: givenArguments[0] === '--' ? givenArguments.slice(1) : givenArguments,
   options: {
     model: { type: 'string', default: 'opus' },
     'config-dir': { type: 'string' },
@@ -44,6 +46,7 @@ const PERSONA = { name: 'Assistente', text: 'Responda em português.', traits: {
 const REFUSE_EVERYTHING: GatePort = {
   startTurn: () => undefined,
   screen: () => Promise.resolve({ verdict: 'refused', reason: 'unknown_tool' }),
+  setConnectorTools: () => undefined,
 };
 
 function line(label: string, value: unknown): void {

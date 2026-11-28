@@ -7,7 +7,7 @@ import type {
 } from '@crowd-control/assistant-gate';
 import { NO_FACTS } from '@crowd-control/assistant-gate';
 
-export type GatePort = Pick<AssistantGate, 'startTurn' | 'screen'>;
+export type GatePort = Pick<AssistantGate, 'startTurn' | 'screen' | 'setConnectorTools'>;
 export type FactsOf = (call: ToolCall) => Promise<CallFacts>;
 
 const NO_PROMPT_ANSWERED =
