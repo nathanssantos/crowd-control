@@ -601,9 +601,9 @@ describe('controlling the session', () => {
     brain.send({ context: null, utterance: SAID, notice: null });
     await flush();
     expect(stub.connectorLists.slice(1)).toEqual([
-      { allowed: ['claude.ai Gmail'], servers: [] },
+      { allowed: ['claude.ai Gmail', 'figma'], servers: [] },
       {
-        allowed: ['claude.ai Gmail'],
+        allowed: ['claude.ai Gmail', 'figma'],
         servers: [{ name: 'claude.ai Gmail', status: 'connected', tools }],
       },
     ]);
@@ -794,5 +794,50 @@ describe('what the session costs before the first word', () => {
         },
       ],
     });
+  });
+});
+
+describe('one answer, told once', () => {
+  it('a message sent again with the same id is not reported or spoken twice', async () => {
+    const { transport, seen } = startBrain();
+    const answer = sdk({
+      type: 'assistant',
+      parent_tool_use_id: null,
+      message: { id: 'msg_1', content: [{ type: 'text', text: 'Sim.' }] },
+    });
+    transport.last().output.push(answer);
+    transport.last().output.push(answer);
+    await flush();
+    expect(seen.texts.filter((text) => text.kind === 'message')).toEqual([
+      { kind: 'message', text: 'Sim.' },
+    ]);
+    expect(seen.texts.filter((text) => text.kind === 'sentence')).toEqual([
+      { kind: 'sentence', text: 'Sim.' },
+    ]);
+  });
+
+  it('a message that grows reports only what is new', async () => {
+    const { transport, seen } = startBrain();
+    const part = (text: string) =>
+      sdk({
+        type: 'assistant',
+        parent_tool_use_id: null,
+        message: { id: 'msg_2', content: [{ type: 'text', text }] },
+      });
+    transport.last().output.push(part('Abri o YouTube.'));
+    transport.last().output.push(part('Abri o YouTube. Quer que eu procure algo?'));
+    await flush();
+    expect(seen.texts.filter((text) => text.kind === 'message').map((text) => text.text)).toEqual([
+      'Abri o YouTube.',
+      ' Quer que eu procure algo?',
+    ]);
+  });
+});
+
+describe('the browsers', () => {
+  it('the rules say which browser to prefer when both exist', () => {
+    expect(FIXED_RULES).toContain(
+      'When both browsers exist, use the person’s Chrome (claude-in-chrome) for what needs their logins, and Playwright for what should run isolated.',
+    );
   });
 });

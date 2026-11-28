@@ -14,6 +14,9 @@ export {
 } from './brain.ts';
 export {
   allowedConnectors,
+  allowedUserServers,
+  connectedUserServers,
+  type UserServerConfig,
   listAccountMcpServers,
   type ListMcpServersOptions,
 } from './connectors.ts';

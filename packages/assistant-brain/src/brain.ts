@@ -199,6 +199,7 @@ export function createAssistantBrain(options: AssistantBrainOptions): AssistantB
     chrome: options.chrome ?? false,
   };
   let sessionId = options.resume ?? null;
+  const reportedText = new Map<string, string>();
   let restartPending = false;
   const cutter = createSentenceCutter();
   let sawDeltas = false;
@@ -236,9 +237,19 @@ export function createAssistantBrain(options: AssistantBrainOptions): AssistantB
     return session;
   }
 
+  function newTextOf(message: Extract<SDKMessage, { type: 'assistant' }>): string | null {
+    const text = messageText(message);
+    const id = message.message.id as string | undefined;
+    if (text === null || id === undefined) return text;
+    const before = reportedText.get(id) ?? '';
+    reportedText.set(id, text);
+    const fresh = text.startsWith(before) ? text.slice(before.length) : text;
+    return fresh.length > 0 ? fresh : null;
+  }
+
   function handConnectorToolsToTheGate(session: { running: Query; replaced: boolean }): void {
     const connectors = Object.entries(account.mcpServers)
-      .filter(([, server]) => server.type === 'claudeai-proxy')
+      .filter(([, server]) => server.type !== 'sdk')
       .map(([name]) => name);
     gate.setConnectorTools(connectors, []);
     if (connectors.length === 0) return;
@@ -295,7 +306,7 @@ export function createAssistantBrain(options: AssistantBrainOptions): AssistantB
       return;
     }
     if (message.type === 'assistant') {
-      const text = messageText(message);
+      const text = newTextOf(message);
       if (text === null || silenced) return;
       handlers.onText({ kind: 'message', text });
       speak(sawDeltas ? cutter.flush() : cutSentences(text));

@@ -11,7 +11,9 @@ import {
 import type { GatePort } from '../src/guard.ts';
 import {
   allowedConnectors,
+  allowedUserServers,
   assistantSessionOptions,
+  connectedUserServers,
   type BrainInit,
   type BrainTurnResult,
   createAssistantBrain,
@@ -37,6 +39,7 @@ const { values } = parseArgs({
     utterance: { type: 'string', default: DEFAULT_UTTERANCE },
     'turn-only': { type: 'boolean', default: false },
     'no-connectors': { type: 'boolean', default: false },
+    'no-chrome': { type: 'boolean', default: false },
     check: { type: 'boolean', default: false },
   },
 });
@@ -117,6 +120,9 @@ async function listings(dataDirectory: string, assistantOptions: Options): Promi
   try {
     accountServers = await listAccountMcpServers({ configDirectory, dataDirectory });
     printServers('com as configurações do usuário', accountServers);
+    accountServers
+      .filter((server) => server.scope === 'user' && server.status === 'connected')
+      .forEach(printTools);
   } catch (error) {
     line('Servidores MCP (com as configurações do usuário)', failure(error));
   }
@@ -163,7 +169,8 @@ async function sessionServers(dataDirectory: string) {
   if (values['no-connectors']) return { assistant: toolServer };
   const servers = await listAccountMcpServers({ configDirectory, dataDirectory }).catch(() => []);
   const connectors = allowedConnectors(servers, new Set(servers.map((server) => server.name)));
-  return { ...connectors, assistant: toolServer };
+  const userServers = allowedUserServers(servers, new Set(connectedUserServers(servers)));
+  return { ...connectors, ...userServers, assistant: toolServer };
 }
 
 async function oneTurn(dataDirectory: string): Promise<void> {
@@ -185,6 +192,7 @@ async function oneTurn(dataDirectory: string): Promise<void> {
   line('Servidores na sessão medida', Object.keys(mcpServers));
   const brain = createAssistantBrain({
     mcpServers,
+    chrome: !values['no-chrome'],
     dataDirectory,
     configDirectory,
     model,
