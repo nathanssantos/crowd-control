@@ -150,6 +150,11 @@ ASSISTANT_VOICE_MODELS=<pasta dos modelos> pnpm assistant:pipeline:test
 - Precisa do ambiente do processo de voz em `.local/voice-venv` (`voice/scripts/uv.sh sync`).
 - Leva cerca de 3 min nesta máquina, com as medições do caminho inteiro (`PIPELINE_MEASURE_RUNS`, 5 por padrão).
 
+**A sessão ao vivo.** `pnpm assistant:live` não é teste nem portão: é uma sessão assistida, com o app de verdade, os
+alto-falantes, o microfone, a janela e um cérebro que só repete o que entendeu (sem modelo). Ela não pede nada digitado,
+para no fim sozinha e grava um log em `.local/assistant-live/`. As opções estão em `pnpm assistant:live --help`; as
+partes puras dela (opções, log, permissão, cérebro de eco, menu) têm testes de unidade no portão.
+
 **Um formato, dois lados.** `native/helper/protocol/messages.json` tem um exemplo de cada mensagem. Os dois lados se
 conferem contra ele:
 
