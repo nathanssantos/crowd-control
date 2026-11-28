@@ -39,9 +39,10 @@ In test mode the helper never touches the microphone or the speakers.
 |---|---|---|
 | `<data-dir>/control.sock` | both ways | Newline-delimited JSON, UTF-8: commands in, responses and events out |
 | `<data-dir>/capture.sock` | helper → client | Raw PCM while capture runs |
-| `<data-dir>/playback.sock` | client → helper | Raw PCM to play |
+| `<data-dir>/playback.sock` | client → helper | PCM to play, with an optional one-line header |
 
-**Audio format, both ways:** PCM, signed 16-bit little-endian (`s16le`), 16 000 Hz, mono, no header.
+**Audio format:** PCM, signed 16-bit little-endian (`s16le`), mono. Capture is always 16 000 Hz, with no header.
+Playback is 16 000 Hz by default, or 24 000 Hz when the stream says so in its header (below).
 
 ### Control
 
@@ -90,7 +91,23 @@ on the Mac, and it stops while the Mac sleeps).
 ### Playback
 
 - Connect to `playback.sock`, write PCM, then close the connection (or shut down writing) when the utterance ends.
-- **One stream at a time.** A second connection while one is open is closed right away, without reading.
+- **Optional header.** A stream may start with one ASCII line before its PCM:
+
+  ```
+  CCPCM/1 rate=24000 speech=reply-42\n
+  ```
+
+  - The line starts with the 8 bytes `CCPCM/1 ` and ends with `\n`. It has at most 128 bytes.
+  - `rate` is `16000` or `24000`. Without it, the stream is 16 000 Hz.
+  - `speech` is optional: 1 to 64 characters from `A-Z a-z 0-9 . _ -`. It comes back in the `play.*` events of that
+    stream. Without it, the helper names the stream `s1`, `s2`, and so on.
+  - Fields are separated by one space; the order does not matter; an unknown field is refused.
+  - **A stream whose first 8 bytes are not `CCPCM/1 ` is raw 16 000 Hz PCM**, exactly as in protocol version 1 without
+    the header. Clients that never send the header keep working.
+  - A header that does not parse closes the connection, with the event `play.refused` (`reason: "invalidHeader"`).
+- The helper resamples every stream to the output device. A 24 000 Hz stream keeps its band up to 12 kHz.
+- **One stream at a time.** A second connection while one is open is closed right away, without reading, with the
+  event `play.refused` (`reason: "busy"`).
 - One connection is one stream: `play.started` comes with the first audio, `play.finished` when the writer closed and
   all audio was played. A stream that closes with no audio sends only `play.finished`.
 - A new stream that opens while the previous one is still playing out plays after it.
@@ -105,7 +122,7 @@ prompting, and fails with `permission.missing` when it is not granted. Only `per
 
 | Command | Params | Permission | Result |
 |---|---|---|---|
-| `helper.hello` | — | — | `name` (`"Crowd Control"`), `version`, `protocolVersion`, `pid`, `mode` (`live` or `test`), `bundleIdentifier` (null outside the bundle), `executable`, `sockets` {`control`, `capture`, `playback`}, `audioFormat` {`encoding`, `sampleRate`, `channels`}, `commands` |
+| `helper.hello` | — | — | `name` (`"Crowd Control"`), `version`, `protocolVersion`, `pid`, `mode` (`live` or `test`), `bundleIdentifier` (null outside the bundle), `executable`, `sockets` {`control`, `capture`, `playback`}, `audioFormat` {`encoding`, `sampleRate`, `channels`} (the capture format and the default playback format), `playbackSampleRates` (`[16000, 24000]`: a client checks it before sending the header), `commands` |
 | `helper.quit` | — | — | `{"quitting": true}`. The helper exits 0.1 s later and removes its sockets |
 | `capture.start` | `voiceProcessing` bool, `otherAudioDuckingLevel` `default`/`min`/`mid`/`max`, `advancedDucking` bool, all optional | microphone (live mode) | `source` (`microphone` or `file`), `voiceProcessing`, `startedAtUptimeNs`, `format`. Fails with `capture.alreadyRunning`, `capture.noSource` (test mode without a file) or `capture.failed` |
 | `capture.stop` | — | — | `wasCapturing`, `heldByThisProcess`, `released`. Releases the device completely: the system's orange indicator turns off. Waits up to 1 s for Core Audio to confirm |
@@ -161,9 +178,10 @@ completely. Keep voice processing off while only listening for the wake word.
 |---|---|---|
 | `capture.started` | same as the `capture.start` result | Capture started |
 | `capture.stopped` | `reason` (`command` or `sourceEnded`), `heldByThisProcess` | Capture ended. `sourceEnded` happens in test mode when the WAV ends |
-| `play.started` | `{}` | The first audio of a stream was scheduled |
-| `play.finished` | `{}` | The stream closed and all its audio was played |
-| `play.stopped` | same as the `play.stop` result | After `play.stop` |
+| `play.started` | `speech`, `sampleRate` | The first audio of a stream reached the output |
+| `play.finished` | `speech` | The stream closed and all its audio was played |
+| `play.stopped` | same as the `play.stop` result, plus `speech` (null when nothing was playing) | After `play.stop` |
+| `play.refused` | `reason` (`busy` or `invalidHeader`) | A playback connection was closed without playing |
 | `levels` | `input`, `output` (RMS, 0…1), `inputDbfs`, `outputDbfs` (−120 for silence) | About 30 times per second while capture or playback is active, and once more after both end |
 | `mic.usersChanged` | `processes`, as in `mic.users` | The set of other processes capturing audio input changed |
 | `hotkey.pressed`, `hotkey.released` | `hotkey` {`key`, `modifiers`} | The push-to-talk key went down or up, in any app |
