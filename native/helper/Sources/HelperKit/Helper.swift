@@ -300,15 +300,15 @@ public final class Helper {
     }
 
     private func playbackStreamOpened(_ header: PlaybackHeader) {
+        speechCounter += 1
+        let speech = header.speech ?? "s\(speechCounter)"
+        openSpeech = (speech, StreamResampler(inputSampleRate: header.sampleRate))
+        backend.speech.openSpeech(speech, sampleRate: header.sampleRate)
         do {
             try backend.playbackDemanded()
         } catch {
             FileHandle.standardError.write(Data("crowd-control-helper: playback did not start: \(error)\n".utf8))
         }
-        speechCounter += 1
-        let speech = header.speech ?? "s\(speechCounter)"
-        openSpeech = (speech, StreamResampler(inputSampleRate: header.sampleRate))
-        backend.speech.openSpeech(speech, sampleRate: header.sampleRate)
         updateActivity()
     }
 
