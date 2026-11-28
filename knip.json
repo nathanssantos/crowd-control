@@ -26,6 +26,10 @@
       "entry": ["src/**/*.integration.test.ts"],
       "project": ["src/**/*.ts"]
     },
+    "packages/assistant-voice-pipeline": {
+      "entry": ["src/**/*.integration.test.ts"],
+      "project": ["src/**/*.ts"]
+    },
     "packages/*": {
       "project": ["src/**/*.{ts,tsx}"]
     }

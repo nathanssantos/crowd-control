@@ -1,0 +1,35 @@
+export {
+  CONVERSATION_IDLE_MS,
+  createPipelineCore,
+  DUCK_LEVEL,
+  type HelperPort,
+  type Hotkey,
+  type PipelineCoreOptions,
+  type PipelineDiagnostics,
+  type PipelineLogger,
+  type PipelineSettings,
+  type ShowWindow,
+  TAP_LISTEN_MS,
+  TAP_MS,
+  type VoicePipelineController,
+  type VoiceProcessPort,
+  type WindowEvent,
+} from './core.ts';
+export {
+  type HelperChoice,
+  missingPrerequisite,
+  type PipelinePaths,
+  type PipelineUnavailableReason,
+  pipelinePaths,
+  type RunningVoicePipeline,
+  startVoicePipeline,
+  type VoicePipelineOptions,
+  type VoicePipelineStart,
+} from './factory.ts';
+export { holderOf, isoFromEpochMs, utteranceFrom } from './mapping.ts';
+export { VoiceCommandError, VoiceProcessClient, type VoiceProcessLaunch } from './voiceProcess.ts';
+export {
+  parseVoiceLine,
+  type VoiceProcessCommand,
+  type VoiceProcessEvent,
+} from './voiceProtocol.ts';

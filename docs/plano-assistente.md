@@ -92,6 +92,7 @@ ajuste pela mesma rota. A tela de ajustes tem a seção "Assistente".
 | Treino da chamada | **Depois, com a sua voz medida (decidido).** Começa pela escuta por transcrição |
 | Cara fora da aba | **Uma janela nativa do ajudante, sempre na frente (decidido),** aberta por um botão bem visível na barra de status. A janela flutuante do VS Code saiu: abre em 1024 × 768 e não deixa escolher o tamanho **(medido)** |
 | Casa do assistente | **Uma pasta própria dentro da raiz dos projetos (decidido):** `~/Documents/dev/assistant/`, com git local. Ver a seção 6.2 |
+| Regras de cada projeto | **Ele segue o que cada projeto já segue (decidido):** as regras dos `CLAUDE.md`, dos `.md` de regras e da memória entram quando o assunto é aquele projeto. Ver a seção 6.3 |
 | Arquivos de segredo | **Dá para deixá-lo acessar os `.env` e afins, para operar o que precisa deles (decidido).** Ver a seção 6.2 |
 | Autonomia | **Pede autorização para o que sai da máquina (decidido).** Ver a seção 9 |
 | Como você autoriza | **De qualquer forma, e em parte (decidido):** não só "pode", e ele entende "só os dois primeiros" |
@@ -330,6 +331,43 @@ Code, e alcança o resto pelas ferramentas da seção 7.
   na legenda, no registro de eventos e na memória.
 - Digitar uma senha ou um código numa tela continua na classe "nunca" da seção 9.
 
+### 6.3 As regras de cada projeto, na hora certa
+
+Cada projeto tem as próprias regras: o `CLAUDE.md`, o `CLAUDE.local.md`, a pasta de regras, as skills e a memória do
+Claude daquele projeto. Você também tem as suas regras gerais, em `~/.claude/CLAUDE.md`. **O assistente não trabalha
+fora delas (decidido).** Carregar tudo de todos os projetos de uma vez não cabe e não é preciso. São três camadas
+**(proposta)**:
+
+1. **Quem faz o trabalho de um projeto é o agente daquele projeto.** O assistente não tem terminal nem escreve arquivo
+   de projeto: ele abre ou usa uma sessão do Claude Code na pasta do projeto, e essa sessão carrega as regras, as skills
+   e a memória do projeto sozinha, como hoje. O processo do projeto continua valendo: se a regra manda começar pela
+   pergunta de entrada, é o agente que pergunta, e o assistente só leva a pergunta até você.
+   - **Todo agente que ele lança nasce dentro da pasta do projeto (decidido),** ou de uma worktree dele. Nunca na
+     raiz dos projetos, nunca na casa do assistente. Assim o agente carrega só as regras daquele projeto e não vê os
+     outros.
+   - O agente não recebe a conversa do assistente, a memória dele nem o cartão de outro projeto. Recebe o pedido, com
+     o que você disse.
+   - Uma pasta que não é um projeto conhecido é recusada. Para abrir um agente fora dos projetos, ele pede autorização.
+2. **O cartão do projeto traz as regras de quem pede.** Além do que o projeto é, o cartão resume o que vale ao pedir e
+   ao falar daquele projeto: como um trabalho começa, o que pede o seu aval, o que nunca se faz, e como se escreve o que
+   sai. Ele aponta o arquivo de cada regra. As fontes são o `CLAUDE.md`, o `CLAUDE.local.md`, a pasta de regras e o
+   índice da memória do Claude daquele projeto. As suas regras gerais viram um cartão próprio, sempre presente.
+3. **O serviço entrega a regra na hora, e não conta com a lembrança do modelo.**
+   - Quando a sua fala cita um projeto, uma sessão dele ou uma skill dele, o cartão desse projeto vai junto, se ainda
+     não está na conversa ou se mudou.
+   - Antes de qualquer ferramenta que age num projeto, o serviço confere se o cartão está na conversa. Se não está, a
+     ferramenta devolve o cartão e pede a chamada de novo.
+   - Antes de um texto que sai para outra pessoa (mensagem, comentário, descrição), entram as regras de escrita
+     inteiras, as suas e as do projeto, e não o resumo.
+   - Para o detalhe, ele lê o arquivo da regra. Esses arquivos e a memória do Claude de cada projeto contam como
+     leitura livre, mesmo ficando fora da raiz dos projetos.
+
+O resumo pode perder uma regra. Por isso ele serve a quem pede e a quem conversa. Quem executa lê as regras inteiras,
+porque é a sessão do próprio projeto.
+
+Aberta no Claude Code, a conversa dele carrega as suas regras gerais sozinha, e o `CLAUDE.md` da casa manda ler o
+cartão de um projeto antes de agir nele.
+
 ## 7. O que ele controla, e como
 
 **O cérebro tem uma lista fechada de ferramentas (proposta).** Ele não tem terminal próprio nem escreve arquivos fora
@@ -519,6 +557,11 @@ chamada.
   de fora pedindo a mesma mudança não muda nada; uma regra da seção 9 é recusada mesmo com autorização.
 - **A personalidade editável:** mudar o arquivo muda o prompt da próxima fala, sem reiniciar; um cabeçalho quebrado
   mantém o último válido e mostra o aviso.
+- **Agente na pasta certa:** a sessão que ele abre nasce na pasta do projeto pedido; a raiz dos projetos, a casa
+  dele e uma pasta desconhecida são recusadas.
+- **As regras na hora certa:** uma fala que cita um projeto leva o cartão dele; uma ferramenta que age num projeto
+  sem o cartão na conversa devolve o cartão e não age; um texto que sai leva as regras de escrita inteiras. Um
+  cartão refeito entra de novo.
 - **A troca de nome:** a frase com o nome novo acorda, a antiga não, e a aba, o botão e os avisos mostram o nome novo.
 - **O nome fora do código:** o teste da seção 2.
 - **No VS Code de verdade:** o `pnpm e2e:vscode` ganha a aba, a janela flutuante, o mudo e o caminho "preciso de você".

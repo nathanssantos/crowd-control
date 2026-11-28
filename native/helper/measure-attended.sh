@@ -136,6 +136,56 @@ tell "Você tem 60 segundos. O assistente deve ver esse app na lista."
 record "$("$measure" wait-mic-user --data-dir "$data_dir" --seconds 60 2>&1)"
 tell "Pode fechar a gravação ou a chamada."
 
+say_step "6b. A janela do assistente"
+face_page="$data_dir/face.html"
+cat >"$face_page" <<'HTML'
+<!doctype html><html><head><style>
+html,body{margin:0;height:100%;background:transparent;font:14px -apple-system}
+.face{position:absolute;inset:12px;border-radius:14px;background:rgba(20,20,28,.85);color:#fff;display:flex;align-items:center;justify-content:center}
+.line{width:70%;height:3px;background:#5ad;animation:breathe 1.6s ease-in-out infinite}
+@keyframes breathe{50%{transform:scaleY(6)}}
+</style></head><body><div class="face"><div class="line"></div></div></body></html>
+HTML
+webkit_before="$(pgrep -f 'com.apple.WebKit' | sort)"
+record "janela: $(control window.show "{\"url\": \"file://$face_page\", \"token\": \"teste-local\"}" | cut -c1-200)"
+sleep 3
+webkit_after="$(pgrep -f 'com.apple.WebKit' | sort)"
+new_webkit="$(comm -13 <(echo "$webkit_before") <(echo "$webkit_after"))"
+total_kb=0
+for pid in $new_webkit; do
+  kb="$(footprint -p "$pid" 2>/dev/null | sed -n 's/.*phys_footprint: *\([0-9.]*\) *\([KMG]B\).*/\1 \2/p' | head -n 1)"
+  record "processo do WebKit $pid ($(ps -o comm= -p "$pid" | xargs basename)): $kb"
+done
+record "memória do ajudante com a janela: $(footprint -p "$helper_pid" 2>/dev/null | grep -m1 phys_footprint)"
+tell "Uma janela pequena deve aparecer no canto de baixo à direita, com uma linha que respira."
+ask_yes_no "A janela apareceu sem tirar o foco do app em que você estava?"
+tell "Abra o TextEdit e comece a digitar. Com a janela à vista, clique na BORDA da janela (a faixa fina da beirada)."
+ask_yes_no "O texto continuou indo para o TextEdit depois do clique na borda?"
+tell "Clique no MEIO da janela."
+ask_yes_no "O clique no meio passou para o app de baixo?"
+tell "Arraste a janela pela borda para outro canto."
+ask_yes_no "A janela se moveu?"
+tell "Ponha outro app em tela cheia (botão verde) e vá até ele."
+ask_yes_no "A janela aparece por cima do app em tela cheia?"
+tell "Passe para outra mesa do Mission Control (três dedos para o lado)."
+ask_yes_no "A janela foi junto para a outra mesa?"
+tell "Volte para a mesa de antes e saia da tela cheia do outro app."
+tell "Clique com o botão direito na borda da janela."
+ask_yes_no "Apareceu o menu: Maximizar, Tela cheia, Tamanho compacto, Sempre na frente, Ocultar?"
+tell "Segure Option e clique com o botão direito no meio da janela."
+ask_yes_no "O menu apareceu também assim?"
+tell "Escolha Maximizar no menu."
+ask_yes_no "A janela virou uma janela normal, grande, com barra de título?"
+tell "Clique com o botão direito dentro da janela e escolha Tela cheia. Ela vai para uma mesa só dela."
+wait_enter "A janela está em tela cheia?"
+tell "Agora um som de 12 segundos começa. Enquanto ele toca, passe para outra mesa e volte."
+record "som durante a troca de mesa: $("$measure" tone --data-dir "$data_dir" --seconds 12 2>&1 | cut -c1-200)"
+ask_yes_no "O som tocou sem cortes enquanto você trocava de mesa?"
+tell "Clique com o botão direito e escolha Tamanho compacto."
+ask_yes_no "A janela saiu da tela cheia e voltou a ser a janela pequena?"
+record "estado da janela: $(control window.state | cut -c1-300)"
+control window.hide >/dev/null
+
 say_step "7. A permissão sobrevive a um novo build?"
 quit_helper
 tell "Agora o app é reconstruído com outra versão. Com assinatura ad hoc, o cdhash muda."

@@ -82,6 +82,23 @@ module.exports = {
       },
     },
     {
+      name: 'assistant-voice-pipeline-depends-only-on-its-ports',
+      comment:
+        'The voice pipeline joins the helper client and the runtime port: zod and Node, never the service or the Agent SDK.',
+      severity: 'error',
+      from: { path: '^packages/assistant-voice-pipeline/src', pathNot: TESTS },
+      to: {
+        pathNot: [
+          '^packages/assistant-voice-pipeline/src',
+          '^packages/assistant-helper-client/src',
+          '^packages/assistant-runtime/src',
+          '^packages/protocol/src',
+          'node_modules/zod',
+        ],
+        dependencyTypesNot: ['core'],
+      },
+    },
+    {
       name: 'packages-never-depend-on-apps',
       comment: 'Apps assemble packages, never the other way around.',
       severity: 'error',

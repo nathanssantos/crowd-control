@@ -150,7 +150,39 @@ Todas as fontes foram consultadas em 28/11/2026.
 - **Só assinatura ad hoc.** A permissão se perde a cada build.
 - **Developer ID já.** Pede a conta paga, e hoje só esta máquina usa o ajudante.
 
-## A reserva: uma janela flutuante nativa (anotada, não construída)
+## A janela do assistente (construída na rodada 3)
+
+A janela flutuante do VS Code foi medida e recusada: 1024 × 768, sem controle de tamanho, e fecha com a janela de onde
+saiu. A cara fora do VS Code passa a ser uma janela do ajudante (seção 8 do plano). O protocolo está em
+`native/helper/PROTOCOL.md`, seção "The assistant window". Decidido assim:
+
+- **Dois modos, duas janelas, uma página.** O widget é um `NSPanel` que não ativa o app: nível flutuante, em todo
+  espaço e sobre apps em tela cheia, fundo transparente, 360 × 140 por padrão. A janela é um `NSWindow` comum: nível
+  normal, pode ser ampliada e entrar na tela cheia do macOS num espaço só dela. A mesma `WKWebView` passa de uma para a
+  outra. Trocar o estilo de um painel já criado (tirar o `nonactivatingPanel`) não funciona bem no AppKit; duas janelas
+  evitam isso. No modo janela o app aparece no Dock e no Cmd+Tab, como qualquer app; no widget, não.
+- **O menu do botão direito é dado.** O serviço manda a lista (`window.setMenu`), e o clique volta como evento com o
+  id. Cinco ids o ajudante também executa sozinho: maximizar, tela cheia, tamanho compacto, sempre na frente e ocultar.
+  Uma entrada nova não pede mudança no Swift. Até o serviço mandar o menu, vale uma lista de reserva com rótulos em
+  português.
+- **O clique que passa e o botão direito.** O macOS deixa a janela receber todos os cliques ou nenhum
+  (`ignoresMouseEvents`). Decidir clique a clique pediria um event tap, e o event tap pede a permissão de Monitoramento
+  de Entrada. O ajudante decide pela posição do ponteiro, com um monitor global só de movimento do mouse, que não pede
+  permissão:
+  - na borda (12 pt), o widget recebe o clique: o botão direito abre o menu, e arrastar move;
+  - com Option apertado, o widget inteiro recebe;
+  - no meio, sem Option, o clique passa para o app de baixo.
+  O limite: o botão direito no meio do widget só funciona com Option, ou quando o serviço torna o widget interativo
+  (`window.setInteractive`).
+- **O token** vai pelo socket de controle e entra no fragmento do endereço. O ajudante não o guarda em disco, não o
+  registra em log e não o devolve em estado nem em evento.
+- **Memória.** Modo, tamanho e posição de cada modo, e o "sempre na frente", ficam em `window.json` na pasta de dados.
+- **Nos testes automáticos a janela é invisível:** alfa 0, nunca ativa o app, nunca muda a política de ativação, nunca
+  entra em tela cheia, e o clique sempre passa. Por isso os testes não provam: a janela acima de outro app, sobre a tela
+  cheia ou em todo espaço; o foco que fica onde a pessoa digita; o arrasto; o menu aparecendo de verdade; a tela cheia.
+  A etapa 6b do `measure-attended.sh` confere tudo isso com a pessoa, e mede a memória dos processos do WebKit.
+
+### Antes de construir: o que tinha sido anotado
 
 O plano põe a cara numa janela flutuante do VS Code (seção 8). A raia da cara mede essa janela primeiro. Se ela não
 ficar acima dos outros apps, a reserva é uma janela do próprio ajudante, mostrando a página `/assistant` do serviço.

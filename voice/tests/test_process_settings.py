@@ -49,3 +49,10 @@ def test_settings_not_mentioned_stay_as_they_were():
 def test_utterance_terms_are_optional():
     assert utterance_terms({}) == ()
     assert utterance_terms({"glossary": [" useEffect ", ""]}) == ("useEffect",)
+
+
+def test_the_vocabulary_follows_skills_projects_sessions_and_focus():
+    settings = configure(BASE, {"skills": ["workflow-loop"], "projects": ["crowd-control", "web-port"], "focusProject": "web-port"})
+    assert settings.vocabulary.canonical_terms()[:3] == ("web-port", "crowd-control", "workflow-loop")
+    assert "workflow-loop" in settings.english_terms
+    assert settings.request_prompt(("useEffect",)).index("useEffect") < settings.request_prompt().index("web-port")

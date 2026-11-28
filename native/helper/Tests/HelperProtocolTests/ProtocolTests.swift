@@ -217,8 +217,8 @@ import Testing
         #expect(Set(names).count == names.count)
     }
 
-    @Test func onlyTheInjectionCommandIsTestModeOnly() {
-        #expect(CommandCatalog.all.filter(\.testModeOnly).map(\.name) == [CommandName.testInjectHotkey])
+    @Test func onlyTheTestHooksAreTestModeOnly() {
+        #expect(CommandCatalog.all.filter(\.testModeOnly).map(\.name) == [CommandName.testInjectHotkey, CommandName.testSetCaptureFile, CommandName.testMenuSelect, CommandName.testWindowScript])
     }
 
     @Test func theCommandsThatTouchAPermissionDeclareIt() {

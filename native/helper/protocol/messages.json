@@ -220,7 +220,8 @@
           "streamOpen": true,
           "queuedMs": 120,
           "volume": 0.25,
-          "ducked": true
+          "ducked": true,
+          "speechVolume": 1
         }
       }
     },
@@ -239,7 +240,8 @@
           "streamOpen": true,
           "queuedMs": 120,
           "volume": 1,
-          "ducked": false
+          "ducked": false,
+          "speechVolume": 1
         }
       }
     },
@@ -258,7 +260,8 @@
           "streamOpen": false,
           "queuedMs": 0,
           "volume": 1,
-          "ducked": false
+          "ducked": false,
+          "speechVolume": 1
         }
       }
     },
@@ -515,6 +518,528 @@
           "injected": "pressed"
         }
       }
+    },
+    "play.setVolume": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c23",
+        "command": "play.setVolume",
+        "params": {
+          "volume": 0.6
+        }
+      },
+      "response": {
+        "id": "c23",
+        "ok": true,
+        "result": {
+          "speechVolume": 0.6,
+          "playing": false,
+          "streamOpen": false,
+          "queuedMs": 0,
+          "volume": 1,
+          "ducked": false
+        }
+      }
+    },
+    "test.setCaptureFile": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c24",
+        "command": "test.setCaptureFile",
+        "params": {
+          "path": "/tmp/cc/input.wav"
+        }
+      },
+      "response": {
+        "id": "c24",
+        "ok": true,
+        "result": {
+          "captureFile": "/tmp/cc/input.wav"
+        }
+      }
+    },
+    "window.show": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c31",
+        "command": "window.show",
+        "params": {
+          "url": "http://127.0.0.1:4317/assistant?surface=widget",
+          "token": "abc",
+          "mode": "widget"
+        }
+      },
+      "response": {
+        "id": "c31",
+        "ok": true,
+        "result": {
+          "visible": true,
+          "mode": "widget",
+          "frame": {
+            "x": 1056,
+            "y": 24,
+            "width": 360,
+            "height": 140
+          },
+          "interactive": false,
+          "alwaysOnTop": true,
+          "fullScreen": false,
+          "url": "http://127.0.0.1:4317/assistant?surface=widget",
+          "offscreen": false,
+          "menu": [
+            {
+              "id": "window.maximize",
+              "label": "Maximizar",
+              "enabled": true,
+              "checked": false
+            },
+            {
+              "separator": true
+            },
+            {
+              "label": "Mais",
+              "enabled": true,
+              "checked": false,
+              "items": [
+                {
+                  "id": "ask.later",
+                  "label": "Perguntar depois",
+                  "enabled": true,
+                  "checked": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "window.hide": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c32",
+        "command": "window.hide",
+        "params": {}
+      },
+      "response": {
+        "id": "c32",
+        "ok": true,
+        "result": {
+          "visible": true,
+          "mode": "widget",
+          "frame": {
+            "x": 1056,
+            "y": 24,
+            "width": 360,
+            "height": 140
+          },
+          "interactive": false,
+          "alwaysOnTop": true,
+          "fullScreen": false,
+          "url": "http://127.0.0.1:4317/assistant?surface=widget",
+          "offscreen": false,
+          "menu": [
+            {
+              "id": "window.maximize",
+              "label": "Maximizar",
+              "enabled": true,
+              "checked": false
+            },
+            {
+              "separator": true
+            },
+            {
+              "label": "Mais",
+              "enabled": true,
+              "checked": false,
+              "items": [
+                {
+                  "id": "ask.later",
+                  "label": "Perguntar depois",
+                  "enabled": true,
+                  "checked": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "window.setFrame": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c33",
+        "command": "window.setFrame",
+        "params": {
+          "x": 1056,
+          "y": 24,
+          "width": 360,
+          "height": 140
+        }
+      },
+      "response": {
+        "id": "c33",
+        "ok": true,
+        "result": {
+          "visible": true,
+          "mode": "widget",
+          "frame": {
+            "x": 1056,
+            "y": 24,
+            "width": 360,
+            "height": 140
+          },
+          "interactive": false,
+          "alwaysOnTop": true,
+          "fullScreen": false,
+          "url": "http://127.0.0.1:4317/assistant?surface=widget",
+          "offscreen": false,
+          "menu": [
+            {
+              "id": "window.maximize",
+              "label": "Maximizar",
+              "enabled": true,
+              "checked": false
+            },
+            {
+              "separator": true
+            },
+            {
+              "label": "Mais",
+              "enabled": true,
+              "checked": false,
+              "items": [
+                {
+                  "id": "ask.later",
+                  "label": "Perguntar depois",
+                  "enabled": true,
+                  "checked": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "window.setMode": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c34",
+        "command": "window.setMode",
+        "params": {
+          "mode": "window"
+        }
+      },
+      "response": {
+        "id": "c34",
+        "ok": true,
+        "result": {
+          "visible": true,
+          "mode": "widget",
+          "frame": {
+            "x": 1056,
+            "y": 24,
+            "width": 360,
+            "height": 140
+          },
+          "interactive": false,
+          "alwaysOnTop": true,
+          "fullScreen": false,
+          "url": "http://127.0.0.1:4317/assistant?surface=widget",
+          "offscreen": false,
+          "menu": [
+            {
+              "id": "window.maximize",
+              "label": "Maximizar",
+              "enabled": true,
+              "checked": false
+            },
+            {
+              "separator": true
+            },
+            {
+              "label": "Mais",
+              "enabled": true,
+              "checked": false,
+              "items": [
+                {
+                  "id": "ask.later",
+                  "label": "Perguntar depois",
+                  "enabled": true,
+                  "checked": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "window.setInteractive": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c35",
+        "command": "window.setInteractive",
+        "params": {
+          "interactive": true
+        }
+      },
+      "response": {
+        "id": "c35",
+        "ok": true,
+        "result": {
+          "visible": true,
+          "mode": "widget",
+          "frame": {
+            "x": 1056,
+            "y": 24,
+            "width": 360,
+            "height": 140
+          },
+          "interactive": false,
+          "alwaysOnTop": true,
+          "fullScreen": false,
+          "url": "http://127.0.0.1:4317/assistant?surface=widget",
+          "offscreen": false,
+          "menu": [
+            {
+              "id": "window.maximize",
+              "label": "Maximizar",
+              "enabled": true,
+              "checked": false
+            },
+            {
+              "separator": true
+            },
+            {
+              "label": "Mais",
+              "enabled": true,
+              "checked": false,
+              "items": [
+                {
+                  "id": "ask.later",
+                  "label": "Perguntar depois",
+                  "enabled": true,
+                  "checked": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "window.perform": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c36",
+        "command": "window.perform",
+        "params": {
+          "action": "window.fullScreen"
+        }
+      },
+      "response": {
+        "id": "c36",
+        "ok": true,
+        "result": {
+          "performed": true,
+          "reason": "offscreenTestMode",
+          "state": {
+            "visible": true,
+            "mode": "widget",
+            "frame": {
+              "x": 1056,
+              "y": 24,
+              "width": 360,
+              "height": 140
+            },
+            "interactive": false,
+            "alwaysOnTop": true,
+            "fullScreen": false,
+            "url": "http://127.0.0.1:4317/assistant?surface=widget",
+            "offscreen": false,
+            "menu": [
+              {
+                "id": "window.maximize",
+                "label": "Maximizar",
+                "enabled": true,
+                "checked": false
+              },
+              {
+                "separator": true
+              },
+              {
+                "label": "Mais",
+                "enabled": true,
+                "checked": false,
+                "items": [
+                  {
+                    "id": "ask.later",
+                    "label": "Perguntar depois",
+                    "enabled": true,
+                    "checked": false
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "optionalResultKeys": ["reason", "state"]
+    },
+    "window.setMenu": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c37",
+        "command": "window.setMenu",
+        "params": {
+          "items": [
+            {
+              "id": "window.maximize",
+              "label": "Maximizar"
+            },
+            {
+              "separator": true
+            },
+            {
+              "label": "Mais",
+              "items": [
+                {
+                  "id": "ask.later",
+                  "label": "Perguntar depois",
+                  "enabled": true,
+                  "checked": false
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "response": {
+        "id": "c37",
+        "ok": true,
+        "result": {
+          "visible": true,
+          "mode": "widget",
+          "frame": {
+            "x": 1056,
+            "y": 24,
+            "width": 360,
+            "height": 140
+          },
+          "interactive": false,
+          "alwaysOnTop": true,
+          "fullScreen": false,
+          "url": "http://127.0.0.1:4317/assistant?surface=widget",
+          "offscreen": false,
+          "menu": [
+            {
+              "id": "window.maximize",
+              "label": "Maximizar",
+              "enabled": true,
+              "checked": false
+            },
+            {
+              "separator": true
+            },
+            {
+              "label": "Mais",
+              "enabled": true,
+              "checked": false,
+              "items": [
+                {
+                  "id": "ask.later",
+                  "label": "Perguntar depois",
+                  "enabled": true,
+                  "checked": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "window.state": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c38",
+        "command": "window.state",
+        "params": {}
+      },
+      "response": {
+        "id": "c38",
+        "ok": true,
+        "result": {
+          "visible": true,
+          "mode": "widget",
+          "frame": {
+            "x": 1056,
+            "y": 24,
+            "width": 360,
+            "height": 140
+          },
+          "interactive": false,
+          "alwaysOnTop": true,
+          "fullScreen": false,
+          "url": "http://127.0.0.1:4317/assistant?surface=widget",
+          "offscreen": false,
+          "menu": [
+            {
+              "id": "window.maximize",
+              "label": "Maximizar",
+              "enabled": true,
+              "checked": false
+            },
+            {
+              "separator": true
+            },
+            {
+              "label": "Mais",
+              "enabled": true,
+              "checked": false,
+              "items": [
+                {
+                  "id": "ask.later",
+                  "label": "Perguntar depois",
+                  "enabled": true,
+                  "checked": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "test.menuSelect": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c39",
+        "command": "test.menuSelect",
+        "params": {
+          "id": "ask.later"
+        }
+      },
+      "response": {
+        "id": "c39",
+        "ok": true,
+        "result": {
+          "selected": "ask.later"
+        }
+      }
+    },
+    "test.windowScript": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c40",
+        "command": "test.windowScript",
+        "params": {
+          "script": "location.hash"
+        }
+      },
+      "response": {
+        "id": "c40",
+        "ok": true,
+        "result": {
+          "result": "#token=abc"
+        }
+      }
     }
   },
   "events": {
@@ -694,6 +1219,72 @@
           }
         }
       }
+    },
+    "window.changed": {
+      "realInTestMode": true,
+      "line": {
+        "event": "window.changed",
+        "uptimeNs": 123456789012,
+        "data": {
+          "visible": true,
+          "mode": "widget",
+          "frame": {
+            "x": 1056,
+            "y": 24,
+            "width": 360,
+            "height": 140
+          },
+          "interactive": false,
+          "alwaysOnTop": true,
+          "fullScreen": false,
+          "url": "http://127.0.0.1:4317/assistant?surface=widget",
+          "offscreen": false,
+          "menu": [
+            {
+              "id": "window.maximize",
+              "label": "Maximizar",
+              "enabled": true,
+              "checked": false
+            },
+            {
+              "separator": true
+            },
+            {
+              "label": "Mais",
+              "enabled": true,
+              "checked": false,
+              "items": [
+                {
+                  "id": "ask.later",
+                  "label": "Perguntar depois",
+                  "enabled": true,
+                  "checked": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "window.menuSelected": {
+      "realInTestMode": true,
+      "line": {
+        "event": "window.menuSelected",
+        "uptimeNs": 123456789012,
+        "data": {
+          "id": "ask.later"
+        }
+      }
+    },
+    "window.loaded": {
+      "realInTestMode": true,
+      "line": {
+        "event": "window.loaded",
+        "uptimeNs": 123456789012,
+        "data": {
+          "url": "http://127.0.0.1:4317/assistant?surface=widget"
+        }
+      }
     }
   },
   "failures": {
@@ -741,6 +1332,9 @@
     "window.focusFailed",
     "notification.unavailable",
     "notification.failed",
+    "window.menuItemUnknown",
+    "window.menuItemDisabled",
+    "window.scriptFailed",
     "internal"
   ]
 }
