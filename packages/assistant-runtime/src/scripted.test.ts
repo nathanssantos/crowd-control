@@ -75,7 +75,10 @@ describe('the scripted voice pipeline', () => {
       expect.objectContaining({ kind: 'speech_started', overlapsAssistant: true }),
     );
     expect(events).toContainEqual(
-      expect.objectContaining({ kind: 'utterance', text: 'para', overlappedAssistant: true }),
+      expect.objectContaining({
+        kind: 'utterance',
+        utterance: expect.objectContaining({ text: 'para', overlapsAssistantSpeech: true }),
+      }),
     );
   });
 

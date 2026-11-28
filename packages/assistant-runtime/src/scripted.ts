@@ -185,13 +185,16 @@ export function createScriptedVoice(options: {
         }
         case 'say': {
           if (!microphoneOpen) return { heard: false };
-          personSays(body.durationMs ?? SAYING_MS, (overlappedAssistant) => {
+          personSays(body.durationMs ?? SAYING_MS, (overlapsAssistantSpeech) => {
             emit({
               kind: 'utterance',
-              id: options.newId(),
-              text: body.text,
-              at: at(),
-              overlappedAssistant,
+              utterance: {
+                id: options.newId(),
+                text: body.text,
+                capturedAt: at(),
+                source: 'microphone',
+                overlapsAssistantSpeech,
+              },
             });
           });
           return { heard: true };

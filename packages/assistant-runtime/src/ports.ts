@@ -1,13 +1,11 @@
+import type { UserUtterance } from '@crowd-control/protocol';
+
+export type MicrophoneUtterance = Extract<UserUtterance, { source: 'microphone' }>;
+
 export type VoiceEvent =
   | { kind: 'wake'; phrase: string; at: string }
   | { kind: 'speech_started'; at: string; overlapsAssistant: boolean }
-  | {
-      kind: 'utterance';
-      id: string;
-      text: string;
-      at: string;
-      overlappedAssistant: boolean;
-    }
+  | { kind: 'utterance'; utterance: MicrophoneUtterance }
   | { kind: 'speech_ended'; at: string }
   | { kind: 'levels'; input: number; output: number }
   | { kind: 'spoken'; speechId: string; completed: boolean }

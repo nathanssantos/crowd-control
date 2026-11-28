@@ -5,6 +5,7 @@ export type {
   Brain,
   BrainEvent,
   BrainTurn,
+  MicrophoneUtterance,
   PersonaForTurn,
   RuntimeClock,
   VoiceCommand,

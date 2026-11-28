@@ -6,7 +6,14 @@ import {
   DEFAULT_ASSISTANT_SETTINGS,
 } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
-import type { Brain, PersonaForTurn, VoiceCommand, VoiceEvent, VoicePipeline } from './ports.ts';
+import type {
+  Brain,
+  MicrophoneUtterance,
+  PersonaForTurn,
+  VoiceCommand,
+  VoiceEvent,
+  VoicePipeline,
+} from './ports.ts';
 import {
   createAssistantRuntime,
   HOURS_CHECK_MS,
@@ -50,9 +57,26 @@ function rawVoice(): Rig {
   };
 }
 
+function spoken(text: string): VoiceEvent {
+  return {
+    kind: 'utterance',
+    utterance: {
+      id: 'u',
+      text,
+      capturedAt: '',
+      source: 'microphone',
+      overlapsAssistantSpeech: false,
+    },
+  };
+}
+
 function bench(
   overrides: Partial<AssistantSettings> = {},
-  parts: { voice?: Rig | null; brain?: Brain | null } = {},
+  parts: {
+    voice?: Rig | null;
+    brain?: Brain | null;
+    take?: (utterance: MicrophoneUtterance) => boolean;
+  } = {},
 ) {
   const clock = manualClock();
   let settings: AssistantSettings = { ...DEFAULT_ASSISTANT_SETTINGS, name: NAME, ...overrides };
@@ -74,6 +98,7 @@ function bench(
     onStatus: (status) => statuses.push(status),
     onCaption: (caption) => captions.set(caption.id, caption),
     onLevels: (frame) => levels.push(frame),
+    ...(parts.take === undefined ? {} : { takeUtterance: parts.take }),
     requestSpeech: (speech) => {
       speechAsked.push(speech);
       settings = { ...settings, speech };
@@ -336,13 +361,7 @@ describe('the call by voice', () => {
   it('talk without a wake, with the microphone open in the background, is not for the assistant', () => {
     const raw = rawVoice();
     const rig = bench({ wakeByVoice: true }, { voice: raw });
-    raw.emit({
-      kind: 'utterance',
-      id: 'u',
-      text: 'vamos almoçar',
-      at: '',
-      overlappedAssistant: false,
-    });
+    raw.emit(spoken('vamos almoçar'));
     expect(rig.heard()).toEqual([]);
     expect(rig.state()).toBe('idle');
   });
@@ -719,7 +738,7 @@ describe('the answers of the brain', () => {
     };
     const rig = bench({}, { voice: raw, brain });
     rig.runtime.talk('tap');
-    raw.emit({ kind: 'utterance', id: 'u', text: 'oi', at: '', overlappedAssistant: false });
+    raw.emit(spoken('oi'));
     for (const listener of listeners) listener({ kind: 'piece', turnId: 'old', text: 'x' });
     raw.emit({ kind: 'spoken', speechId: 'nothing', completed: true });
     expect(rig.said()).toEqual([]);
@@ -731,10 +750,31 @@ describe('the answers of the brain', () => {
     const rig = bench({}, { voice: raw });
     raw.emit({ kind: 'spoken', speechId: 'nothing', completed: true });
     rig.runtime.talk('tap');
-    raw.emit({ kind: 'utterance', id: 'u', text: 'oi', at: '', overlappedAssistant: false });
+    raw.emit(spoken('oi'));
     rig.clock.advance(THINKING);
     raw.emit({ kind: 'spoken', speechId: 'nothing', completed: true });
     expect(rig.state()).toBe('speaking');
+  });
+});
+
+describe('where a phrase goes', () => {
+  it('a phrase another destination takes, like the microphone of a session, never reaches the assistant', () => {
+    const taken: string[] = [];
+    const rig = bench(
+      {},
+      {
+        take: (utterance) => {
+          taken.push(utterance.text);
+          return utterance.text.startsWith('digita');
+        },
+      },
+    );
+    rig.runtime.talk('tap');
+    rig.say('digita isso na sessão');
+    expect(taken).toEqual(['digita isso na sessão']);
+    expect(rig.heard()).toEqual([]);
+    rig.say('oi');
+    expect(rig.heard()).toEqual(['oi']);
   });
 });
 

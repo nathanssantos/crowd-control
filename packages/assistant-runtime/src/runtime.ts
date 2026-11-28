@@ -11,6 +11,7 @@ import { withinListeningHours } from './hours.ts';
 import { interruptionOf } from './phrases.ts';
 import type {
   Brain,
+  MicrophoneUtterance,
   BrainEvent,
   PersonaForTurn,
   RuntimeClock,
@@ -54,6 +55,7 @@ export interface AssistantRuntimeOptions {
   onCaption: (caption: AssistantCaption) => void;
   onLevels: (levels: { input: number; output: number }) => void;
   requestSpeech: (speech: AssistantSpeech) => void;
+  takeUtterance?: (utterance: MicrophoneUtterance) => boolean;
 }
 
 export interface AssistantRuntime {
@@ -337,7 +339,8 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
         if (talk === 'tap') listenUntilQuiet();
         break;
       case 'utterance':
-        onUtterance(event.text, event.id, event.at);
+        if (options.takeUtterance?.(event.utterance) === true) break;
+        onUtterance(event.utterance.text, event.utterance.id, event.utterance.capturedAt);
         break;
       case 'levels':
         options.onLevels({ input: event.input, output: event.output });
