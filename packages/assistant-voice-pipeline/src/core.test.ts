@@ -659,7 +659,7 @@ describe('never silently deaf', () => {
     const { helper, pipeline } = await started();
     const states: string[] = [];
     pipeline.listenHealth((event) => states.push(`${event.kind}:${event.state}`));
-    pipeline.send({ kind: 'open_microphone' });
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
     await settle();
     expect(pipeline.health().microphone).toBe('starting');
     helper.emit('capture.clock', clockEvent);
@@ -675,7 +675,7 @@ describe('never silently deaf', () => {
       code: 'capture.failed',
       message: 'the output unit did not initialize',
     });
-    pipeline.send({ kind: 'open_microphone' });
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
     await settle();
     expect(pipeline.health()).toMatchObject({
       microphone: 'failed',
@@ -699,7 +699,7 @@ describe('never silently deaf', () => {
 
   it('a capture that starts but sends no audio is stopped, reported and retried', async () => {
     const { helper, pipeline, clock } = await started();
-    pipeline.send({ kind: 'open_microphone' });
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
     await settle();
     clock.advance(FIRST_AUDIO_MS);
     await settle();
@@ -715,7 +715,7 @@ describe('never silently deaf', () => {
 
   it('a voice process that never reads the capture is reported', async () => {
     const { pipeline, clock } = await started({ captureConnected: false });
-    pipeline.send({ kind: 'open_microphone' });
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
     await settle();
     expect(pipeline.health().microphone).toBe('starting');
     clock.advance(VOICE_CAPTURE_WAIT_MS);
@@ -727,7 +727,7 @@ describe('never silently deaf', () => {
 
   it('a capture source that ends says so', async () => {
     const { helper, pipeline } = await started();
-    pipeline.send({ kind: 'open_microphone' });
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
     await settle();
     helper.emit('capture.clock', clockEvent);
     helper.emit('capture.stopped', { reason: 'sourceEnded', heldByThisProcess: false });
