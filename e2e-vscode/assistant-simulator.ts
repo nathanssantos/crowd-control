@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+  API_PREFIX,
   ASSISTANT_ROUTE,
+  type AssistantSettingsPatch,
   type AssistantSnapshot,
   LOOPBACK_HOST,
   SESSION_COOKIE,
@@ -19,9 +21,15 @@ function originOf(target: SimulatorTarget): string {
   return `http://${LOOPBACK_HOST}:${String(target.port)}`;
 }
 
-async function call(target: SimulatorTarget, method: string, path: string, body?: unknown) {
+async function call(
+  target: SimulatorTarget,
+  method: string,
+  path: string,
+  body?: unknown,
+  prefix: string = ASSISTANT_ROUTE,
+) {
   const token = readFileSync(join(target.home, TOKEN_FILE), 'utf8').trim();
-  const response = await fetch(`${originOf(target)}${ASSISTANT_ROUTE}${path}`, {
+  const response = await fetch(`${originOf(target)}${prefix}${path}`, {
     method,
     headers: {
       cookie: `${SESSION_COOKIE}=${token}`,
@@ -44,6 +52,17 @@ export async function assistantOf(target: SimulatorTarget): Promise<AssistantSna
 
 export async function simulate(target: SimulatorTarget, body: SimulateBody): Promise<boolean> {
   return ((await call(target, 'POST', '/simulate', body)) as SimulatedAnswer).heard;
+}
+
+export async function changeAssistant(
+  target: SimulatorTarget,
+  patch: AssistantSettingsPatch,
+): Promise<void> {
+  await call(target, 'POST', '/settings', { assistant: patch }, API_PREFIX);
+}
+
+export async function mute(target: SimulatorTarget, muted: boolean): Promise<void> {
+  await call(target, 'POST', '/mute', { muted });
 }
 
 export async function talk(target: SimulatorTarget, action: TalkAction): Promise<void> {

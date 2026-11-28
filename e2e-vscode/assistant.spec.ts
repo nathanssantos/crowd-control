@@ -1,0 +1,253 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, type FrameLocator, type Locator, type Page, test } from '@playwright/test';
+import {
+  assistantOf,
+  changeAssistant,
+  mute,
+  simulate,
+  talk,
+  untilState,
+} from './assistant-simulator.ts';
+import {
+  VSCODE_E2E_DIRECTORY,
+  VSCODE_E2E_HOME,
+  VSCODE_E2E_PORT,
+  VSCODE_SHOTS,
+} from './playwright.config.ts';
+import {
+  closeEditor,
+  escaped,
+  launchEditor,
+  type LaunchedEditor,
+  processesOfTheTestEditor,
+  runCommand,
+  saveShot,
+} from './vscode.ts';
+
+const TARGET = { home: VSCODE_E2E_HOME, port: VSCODE_E2E_PORT };
+const PROJECT = join(VSCODE_E2E_DIRECTORY, 'projects', 'estudio');
+const NAME = 'Case';
+const OTHER_NAME = 'Plex';
+
+interface WindowFacts {
+  id: number;
+  title: string;
+  alwaysOnTop: boolean;
+  bounds: { width: number; height: number };
+  minimumSize: number[];
+}
+
+interface EditorMain {
+  BrowserWindow: {
+    getAllWindows: () => {
+      id: number;
+      getTitle: () => string;
+      isAlwaysOnTop: () => boolean;
+      getBounds: () => { width: number; height: number };
+      getMinimumSize: () => number[];
+      close: () => void;
+    }[];
+  };
+}
+
+test.describe.configure({ mode: 'serial' });
+
+let editor: LaunchedEditor | undefined;
+
+function window(): Page {
+  if (!editor) throw new Error('the editor did not open');
+  return editor.window;
+}
+
+function faceIn(page: Page): FrameLocator {
+  return page
+    .frameLocator('iframe.webview.ready')
+    .first()
+    .frameLocator('iframe#active-frame')
+    .frameLocator('iframe#screen');
+}
+
+function face(): FrameLocator {
+  return faceIn(window());
+}
+
+function assistantButton(name = NAME): Locator {
+  return window().getByRole('button', { name: new RegExp(`^${escaped(name)}, `) });
+}
+
+function notice(kind: 'Info' | 'Warning', text: string): Locator {
+  return window().getByRole('dialog', { name: new RegExp(`^${kind}: ${escaped(text)}`) });
+}
+
+async function windowsOf(): Promise<WindowFacts[]> {
+  if (!editor) return [];
+  return editor.app.evaluate(({ BrowserWindow }: EditorMain) =>
+    BrowserWindow.getAllWindows().map((each) => ({
+      id: each.id,
+      title: each.getTitle(),
+      alwaysOnTop: each.isAlwaysOnTop(),
+      bounds: each.getBounds(),
+      minimumSize: each.getMinimumSize(),
+    })),
+  );
+}
+
+async function calm(): Promise<void> {
+  await mute(TARGET, true);
+  await mute(TARGET, false);
+  await untilState(TARGET, 'idle');
+}
+
+test.beforeAll(async () => {
+  mkdirSync(PROJECT, { recursive: true });
+  writeFileSync(join(PROJECT, 'README.md'), '# Estúdio\n');
+  await changeAssistant(TARGET, { name: NAME, wakeByVoice: false, speech: 'voice' });
+  await calm();
+  editor = await launchEditor({
+    folder: PROJECT,
+    environment: { CROWD_CONTROL_HOME: VSCODE_E2E_HOME },
+  });
+  await window().getByRole('tab', { name: 'Crowd Control' }).click();
+});
+
+test.afterAll(async () => {
+  await closeEditor(editor);
+  editor = undefined;
+  await expect.poll(processesOfTheTestEditor).toEqual([]);
+});
+
+test('the view in the Crowd Control container shows the face, titled with the configured name', async () => {
+  await expect(face().getByRole('heading', { level: 1, name: NAME })).toBeVisible();
+  await expect(face().locator('canvas')).toHaveAttribute('data-renderer', /webgl|line/);
+  await expect(
+    window()
+      .locator('.pane-header')
+      .filter({ hasText: new RegExp(`^${NAME}$`, 'i') }),
+  ).toBeVisible();
+  await expect(assistantButton()).toBeVisible();
+  await saveShot(window(), 'assistant-view');
+});
+
+test('the talk shortcut and a simulated phrase show in the caption, and the states change', async () => {
+  await window().keyboard.press('Control+Alt+KeyA');
+  await expect(face().getByRole('status')).toContainText('Ouvindo');
+  await simulate(TARGET, { kind: 'say', text: 'qual o seu humor', durationMs: 150 });
+  await expect(face().getByRole('status')).toContainText('Falando');
+  await expect(face().getByRole('status')).toContainText('Pronto', { timeout: 15_000 });
+  await expect(face().getByRole('region', { name: 'Legenda' })).toContainText(
+    'Humor em 75 por cento.',
+  );
+});
+
+test('"para" over the simulated voice stops it, and the rest goes to the caption', async () => {
+  await talk(TARGET, 'tap');
+  await simulate(TARGET, { kind: 'say', text: 'conta uma história', durationMs: 150 });
+  await expect(face().getByRole('status')).toContainText('Falando');
+  await saveShot(window(), 'assistant-speaking');
+  await simulate(TARGET, { kind: 'say', text: 'para', durationMs: 150 });
+  await expect(face().getByRole('status')).toContainText('Pronto');
+  const caption = face().getByRole('region', { name: 'Legenda' });
+  await expect(caption).toContainText('Parou de falar aqui. O resto ficou só na tela.');
+  await expect(caption).toContainText('O resto da história ficava escrito na tela', {
+    timeout: 10_000,
+  });
+});
+
+test('mute from the shortcut shows on the status bar, and talking says it is muted', async () => {
+  await window().keyboard.press('Control+Alt+KeyM');
+  await expect(notice('Info', `${NAME} está no mudo. O microfone está solto.`)).toBeVisible();
+  await expect(assistantButton()).toHaveText(new RegExp(`${NAME} · no mudo`));
+  await expect(face().getByRole('button', { name: 'Falar' })).toBeDisabled();
+  await window().keyboard.press('Control+Alt+KeyA');
+  await expect(notice('Warning', `${NAME} está no mudo. Tire do mudo para falar.`)).toBeVisible();
+  expect((await assistantOf(TARGET)).view.status.microphoneOpen).toBe(false);
+  await window().keyboard.press('Control+Alt+KeyM');
+  await expect(notice('Info', `${NAME} voltou a ouvir.`)).toBeVisible();
+  await expect(face().getByRole('status')).toContainText('Pronto');
+});
+
+test('with the call by voice off a simulated wake does nothing, and the talk button works', async () => {
+  expect(await simulate(TARGET, { kind: 'wake' })).toBe(false);
+  await expect(face().getByRole('status')).toContainText('Pronto');
+  await face().getByRole('button', { name: 'Falar' }).click();
+  await expect(face().getByRole('status')).toContainText('Ouvindo');
+  await calm();
+});
+
+test('renaming in the settings changes the title, the button, the face and the notices', async () => {
+  await changeAssistant(TARGET, { name: OTHER_NAME });
+  await expect(assistantButton(OTHER_NAME)).toBeVisible();
+  await expect(
+    window()
+      .locator('.pane-header')
+      .filter({ hasText: new RegExp(`^${OTHER_NAME}$`, 'i') }),
+  ).toBeVisible();
+  await expect(face().getByRole('heading', { level: 1, name: OTHER_NAME })).toBeVisible();
+  await runCommand(window(), 'Crowd Control: Ligar ou desligar o mudo do assistente');
+  await expect(notice('Info', `${OTHER_NAME} está no mudo. O microfone está solto.`)).toBeVisible();
+  await calm();
+  await changeAssistant(TARGET, { name: NAME });
+  await expect(assistantButton()).toBeVisible();
+});
+
+test('an edit of the persona reaches the next turn of the simulated brain, and a broken header keeps the last valid one', async () => {
+  await runCommand(window(), 'Crowd Control: Editar a personalidade');
+  await expect(window().getByRole('tab', { name: /^persona\.md/ })).toBeVisible();
+  const { persona } = (await assistantOf(TARGET)).view;
+  if (persona === null) throw new Error('the service read no persona');
+  writeFileSync(persona.path, '---\nhonestidade: 95\nhumor: 40\n---\nVocê é {nome}.\n');
+  await talk(TARGET, 'tap');
+  await simulate(TARGET, { kind: 'say', text: 'qual o seu humor', durationMs: 150 });
+  const caption = face().getByRole('region', { name: 'Legenda' });
+  await expect(caption).toContainText('Humor em 40 por cento. Honestidade em 95 por cento.');
+  await calm();
+  writeFileSync(persona.path, '---\nhonestidade: 95\nhumor: quarenta\n---\nVocê é {nome}.\n');
+  await expect(face().getByRole('alert')).toContainText('erro na linha 3', { timeout: 10_000 });
+  await talk(TARGET, 'tap');
+  await simulate(TARGET, { kind: 'say', text: 'e o humor agora', durationMs: 150 });
+  await expect(face().getByRole('listitem').last()).toContainText('Humor em 40 por cento.');
+  await saveShot(window(), 'assistant-persona-problem');
+  await runCommand(window(), 'Crowd Control: Restaurar a personalidade padrão');
+  await expect(notice('Info', `A personalidade de ${NAME} voltou ao padrão.`)).toBeVisible();
+  await calm();
+});
+
+test('with the view hidden, the button opens the face in a floating window that stays on top', async () => {
+  if (!editor) throw new Error('the editor did not open');
+  const before = await windowsOf();
+  await runCommand(window(), 'View: Close Primary Side Bar');
+  const opened = editor.app.waitForEvent('window');
+  await assistantButton().click();
+  const floating = await opened;
+  await expect(faceIn(floating).getByRole('heading', { level: 1, name: NAME })).toBeVisible();
+  await expect.poll(async () => (await windowsOf()).length).toBe(before.length + 1);
+  await expect
+    .poll(async () => (await windowsOf()).filter((each) => each.alwaysOnTop).length)
+    .toBe(1);
+  await assistantButton().click();
+  await expect.poll(async () => (await windowsOf()).length).toBe(before.length + 1);
+  await saveShot(floating, 'assistant-floating');
+  const facts = await windowsOf();
+  const parent = facts.find((each) => before.some((earlier) => earlier.id === each.id));
+  const child = facts.find((each) => !before.some((earlier) => earlier.id === each.id));
+  await editor.app.evaluate(({ BrowserWindow }: EditorMain, id: number) => {
+    BrowserWindow.getAllWindows()
+      .find((each) => each.id === id)
+      ?.close();
+  }, parent?.id ?? -1);
+  await expect
+    .poll(async () => (await windowsOf()).length, { timeout: 15_000 })
+    .toBeLessThan(facts.length);
+  const afterParentCloses = await windowsOf();
+  const measured = {
+    floating: child,
+    parent,
+    floatingAfterTheParentCloses: afterParentCloses.some((each) => each.id === child?.id),
+    windowsAfterTheParentCloses: afterParentCloses.length,
+  };
+  mkdirSync(VSCODE_SHOTS, { recursive: true });
+  writeFileSync(join(VSCODE_SHOTS, 'floating-window.json'), JSON.stringify(measured, null, 2));
+  console.log(`floating window: ${JSON.stringify(measured)}`);
+  expect(child?.alwaysOnTop).toBe(true);
+});
