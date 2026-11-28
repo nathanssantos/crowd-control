@@ -165,7 +165,7 @@ test('renaming in the settings changes the title, the button, the face and the n
 
 test('an edit of the persona reaches the next turn of the simulated brain, and a broken header keeps the last valid one', async () => {
   await command('Crowd Control: Editar a personalidade');
-  await expect(window().getByRole('tab', { name: /^persona\.md/ })).toBeVisible();
+  await expect(window().getByRole('tab', { name: /^assistant\.md/ })).toBeVisible();
   const { persona } = (await assistantOf(TARGET)).view;
   if (persona === null) throw new Error('the service read no persona');
   writeFileSync(persona.path, '---\nhonestidade: 95\nhumor: 40\n---\nVocê é {nome}.\n');
