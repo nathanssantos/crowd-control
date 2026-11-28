@@ -12,7 +12,11 @@ import {
   type VoicePipeline,
 } from '@crowd-control/assistant-runtime';
 import { DEFAULT_ASSISTANT_SETTINGS } from '@crowd-control/protocol';
-import type { VoicePipelineController } from '../core.ts';
+import {
+  MICROPHONE_SILENT_REASON,
+  MICROPHONE_WENT_SILENT_REASON,
+  type VoicePipelineController,
+} from '../core.ts';
 import { type RunningVoicePipeline, startVoicePipeline } from '../factory.ts';
 import { type Correction, createEchoBrain } from './echoBrain.ts';
 import { LiveLog } from './liveLog.ts';
@@ -362,9 +366,16 @@ export async function runLiveSession(
       const live = await watch.microphoneLive(MICROPHONE_WAIT_MS);
       if (!live) {
         const reason = pipeline.health().microphoneReason ?? 'sem resposta';
-        print(`O microfone não ligou (${reason}). A sessão vai terminar.`);
+        print(`O microfone não ligou (${spokenReason(reason)}). A sessão vai terminar.`);
         log.entry('microphone.neverLive', { reason });
-        await announce(pipeline, log, options, 'Não consegui ligar o microfone. Vou parar.');
+        await announce(
+          pipeline,
+          log,
+          options,
+          reason === MICROPHONE_SILENT_REASON
+            ? 'O microfone só entrega silêncio. Vou parar.'
+            : 'Não consegui ligar o microfone. Vou parar.',
+        );
         log.summary({ memoryMb: await memory(running), microphone: 'never live' });
         return { exitCode: EXIT_MICROPHONE_FAILED, logPath };
       }
@@ -455,6 +466,15 @@ const MICROPHONE_LINES: Record<string, string> = {
   off: 'O microfone está desligado.',
 };
 
+const REASON_LINES: Record<string, string> = {
+  [MICROPHONE_SILENT_REASON]: 'ele só entrega silêncio',
+  [MICROPHONE_WENT_SILENT_REASON]: 'ele ficou em silêncio',
+};
+
+export function spokenReason(reason: string): string {
+  return REASON_LINES[reason] ?? reason;
+}
+
 function watchHealth(
   pipeline: VoicePipelineController,
   log: LiveLog,
@@ -466,7 +486,7 @@ function watchHealth(
     if (event.kind === 'microphone') {
       print(
         event.state === 'failed'
-          ? `O microfone falhou: ${event.reason ?? 'sem motivo'}. Tentando de novo.`
+          ? `O microfone falhou: ${spokenReason(event.reason ?? 'sem motivo')}. Tentando de novo.`
           : (MICROPHONE_LINES[event.state] ?? event.state),
       );
     } else if (event.state === 'failed') {

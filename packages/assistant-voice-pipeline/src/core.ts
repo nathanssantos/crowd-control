@@ -116,6 +116,8 @@ export const TAP_TIMEOUT_SECONDS = 8;
 
 export type TalkAction = 'press' | 'release' | 'tap';
 export const NOISE_FLOOR_DBFS = -90;
+export const MICROPHONE_SILENT_REASON = 'the microphone delivers only silence';
+export const MICROPHONE_WENT_SILENT_REASON = 'the microphone went silent';
 export const SILENT_MICROPHONE_MS = 1000 * 5; // 5 s
 export const CAPTURE_RETRY_DELAYS_MS = [500, 1000, 2000, 4000, 8000];
 export const FIRST_AUDIO_MS = 3000;
@@ -226,7 +228,7 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
     cancelFirstAudio = clock.after(FIRST_AUDIO_MS, () => {
       cancelFirstAudio = null;
       if (!capturing || microphoneState === 'live') return;
-      restartCapture(heardSilenceOnly ? 'the microphone delivers only silence' : 'the microphone started but no audio arrived');
+      restartCapture(heardSilenceOnly ? MICROPHONE_SILENT_REASON : 'the microphone started but no audio arrived');
     });
   };
 
@@ -503,7 +505,7 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
         silentSince ??= clock.now().getTime();
         if (clock.now().getTime() - silentSince < SILENT_MICROPHONE_MS) return;
         silentSince = null;
-        restartCapture('the microphone went silent');
+        restartCapture(MICROPHONE_WENT_SILENT_REASON);
       }),
       helper.on('play.started', (data) => {
         outputWatches.get(data.speech)?.();
