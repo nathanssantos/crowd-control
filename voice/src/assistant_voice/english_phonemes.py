@@ -36,7 +36,13 @@ class EnglishPhonemes:
             phonemes = _entry_phonemes(self._lexicon.get(candidate))
             if phonemes:
                 return phonemes
-        return self._compound(word.lower())
+        return self._compound(word.lower()) or self._plural(word.lower())
+
+    def _plural(self, word: str) -> str | None:
+        if len(word) <= MINIMUM_COMPOUND_PART or not word.endswith("s"):
+            return None
+        singular = _entry_phonemes(self._lexicon.get(word[:-1])) or self._compound(word[:-1])
+        return f"{singular}z" if singular else None
 
     def _compound(self, word: str) -> str | None:
         for split in range(MINIMUM_COMPOUND_PART, len(word) - MINIMUM_COMPOUND_PART + 1):
