@@ -12,7 +12,7 @@ from assistant_voice.phrases import (
 )
 
 NAME = "Juno"
-TEMPLATES = ("ei {nome}", "ô {nome}")
+TEMPLATES = ("ei {nome}", "oi {nome}", "ô {nome}")
 FULL = MatchTolerance()
 
 
@@ -21,7 +21,7 @@ def matcher(name: str = NAME, tolerance: MatchTolerance = FULL, templates=TEMPLA
 
 
 def test_templates_take_the_configured_name():
-    assert expand_wake_phrases(TEMPLATES, NAME) == ("ei Juno", "ô Juno")
+    assert expand_wake_phrases(TEMPLATES, NAME) == ("ei Juno", "oi Juno", "ô Juno")
 
 
 def test_template_without_the_name_placeholder_is_refused():
@@ -130,3 +130,27 @@ def test_request_text_is_empty_when_the_phrase_ends_the_transcript():
     match = matcher().find("Ô, Juno!")
     assert match is not None
     assert match.remainder_text == ""
+
+
+@pytest.mark.parametrize(
+    "heard",
+    ["Oi, Juno. Abra o calendário.", "Oi Juno, que horas são?", "Oijuno, abre o calendário.", "OIJUNO QUE HORAS SÃO"],
+)
+def test_oi_calls_the_assistant_as_the_synthetic_voices_were_transcribed(heard):
+    found = matcher().find(heard)
+    assert found is not None
+    assert found.phrase == "oi Juno"
+
+
+def test_a_name_spelled_letter_by_letter_still_calls_the_assistant():
+    found = matcher().find("Oi, J-U-N-O. Abra o calendário.")
+    assert found is not None
+    assert (found.phrase, found.remainder_text) == ("oi Juno", "Abra o calendário.")
+
+
+def test_letters_that_spell_another_word_do_not_call_the_assistant():
+    assert matcher().find("Oi, J-U-N-H-O. Abra o calendário.") is None
+
+
+def test_strict_tolerance_refuses_the_spelled_name():
+    assert matcher(tolerance=STRICT).find("Oi, J-U-N-O.") is None
