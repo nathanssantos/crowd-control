@@ -364,12 +364,17 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
   const openFollowUp = () => {
     cancelFollowUpOpen?.();
     cancelFollowUpOpen = null;
-    if (followUpUntil === null || muted || pushToTalk === 'hold') return;
-    if (pending.size > 0 || cancelWakeWait !== null) return;
-    if (pushToTalk === 'tap' && !followUpTap) return;
+    const mayOpen = () =>
+      followUpUntil !== null &&
+      !muted &&
+      pushToTalk !== 'hold' &&
+      pending.size === 0 &&
+      cancelWakeWait === null &&
+      (pushToTalk === 'none' || followUpTap);
+    if (!mayOpen()) return;
     cancelFollowUpOpen = clock.after(ECHO_TAIL_MS, () => {
       cancelFollowUpOpen = null;
-      if (followUpUntil === null || pending.size > 0 || cancelWakeWait !== null) return;
+      if (!mayOpen() || followUpUntil === null) return;
       const remainingMs = followUpUntil - clock.now().getTime();
       if (remainingMs < SHORTEST_FOLLOW_UP_MS) {
         followUpUntil = null;

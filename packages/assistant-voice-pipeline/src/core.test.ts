@@ -575,6 +575,20 @@ describe('the talk and volume commands of the port', () => {
     expect(opens(voice)).toBe(3);
   });
 
+  it('a talk held while the follow-up waits for the echo is never replaced by a tap', async () => {
+    const { voice, pipeline, clock } = await started();
+    pipeline.send({ kind: 'follow_up', seconds: 30 });
+    pipeline.send({ kind: 'talk', action: 'press' });
+    clock.advance(ECHO_TAIL_MS);
+    await settle();
+    expect(pipeline.diagnostics().pushToTalk).toBe('hold');
+    expect(voice.names().filter((name) => name === 'ptt.open')).toHaveLength(1);
+    clock.advance(TAP_MS + 1);
+    pipeline.send({ kind: 'talk', action: 'release' });
+    await settle();
+    expect(voice.names().at(-1)).toBe('ptt.close');
+  });
+
   it('a follow-up with less than a second left, while muted, or during a held talk opens nothing', async () => {
     const { voice, pipeline, clock } = await started();
     pipeline.send({ kind: 'follow_up', seconds: 0.5 });
