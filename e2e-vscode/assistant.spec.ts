@@ -36,7 +36,7 @@ function window(): Page {
 
 function face(): FrameLocator {
   return window()
-    .locator('.part.sidebar iframe.webview.ready')
+    .locator('iframe.webview.ready[src*="purpose=webviewView"]')
     .contentFrame()
     .frameLocator('iframe#active-frame')
     .frameLocator('iframe#screen');
