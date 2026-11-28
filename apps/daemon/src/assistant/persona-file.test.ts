@@ -6,7 +6,7 @@ import {
   DEFAULT_ASSISTANT_SETTINGS,
   type PersonaView,
 } from '@crowd-control/protocol';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createPersonaFile } from './persona-file.ts';
 
 const DEFAULT = '---\nhonestidade: 90\nhumor: 75\n---\nVocê é {nome}, com humor {humor}.\n';
@@ -131,12 +131,18 @@ describe('the persona file in the data folder', () => {
     expect(file.current().prompt).toContain('Você é Case');
   });
 
-  it('a watched file is read again when it changes on disk', async () => {
+  it('a watched file is read again when it changes on disk, and no longer once the watch stops', () => {
+    vi.useFakeTimers();
     const { file, write, loaded } = bench();
     file.reload();
     const stop = file.watch();
     write('---\nhonestidade: 50\nhumor: 50\n---\nNovo.\n');
-    await expect.poll(() => loaded.at(-1)?.humor, { timeout: 5000 }).toBe(50);
+    vi.advanceTimersByTime(400);
+    expect(loaded.at(-1)?.humor).toBe(50);
     stop();
+    write('---\nhonestidade: 60\nhumor: 60\n---\nNovo.\n');
+    vi.advanceTimersByTime(4000);
+    expect(loaded.at(-1)?.humor).toBe(50);
+    vi.useRealTimers();
   });
 });

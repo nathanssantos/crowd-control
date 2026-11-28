@@ -1,12 +1,4 @@
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  unwatchFile,
-  watchFile,
-  writeFileSync,
-} from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import {
@@ -127,13 +119,12 @@ export function createPersonaFile(options: PersonaFileOptions): PersonaFile {
       return { path: file, backup };
     },
     watch: () => {
-      const file = path();
-      const onChange = () => {
+      const timer = setInterval(() => {
         reload();
-      };
-      watchFile(file, { interval: WATCH_EVERY_MS }, onChange);
+      }, WATCH_EVERY_MS);
+      timer.unref();
       return () => {
-        unwatchFile(file, onChange);
+        clearInterval(timer);
       };
     },
   };
