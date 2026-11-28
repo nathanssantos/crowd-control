@@ -149,3 +149,43 @@ Todas as fontes foram consultadas em 28/11/2026.
   para subir com a sessão, mesmo sem o VS Code. O assistente só deve ouvir com a extensão ativa (seção 11 do plano).
 - **Só assinatura ad hoc.** A permissão se perde a cada build.
 - **Developer ID já.** Pede a conta paga, e hoje só esta máquina usa o ajudante.
+
+## A reserva: uma janela flutuante nativa (anotada, não construída)
+
+O plano põe a cara numa janela flutuante do VS Code (seção 8). A raia da cara mede essa janela primeiro. Se ela não
+ficar acima dos outros apps, a reserva é uma janela do próprio ajudante, mostrando a página `/assistant` do serviço.
+Isto registra o que ela pede, lido no SDK do macOS desta máquina (`AppKit/NSWindow.h`) em 28/11/2026. Nada foi
+construído nem medido.
+
+- **O tipo de janela:** um `NSPanel` com o estilo `nonactivatingPanel`. O cabeçalho diz que esse painel "does not
+  activate the owning application": clicar nele não tira o foco do app em que a pessoa trabalha. Com
+  `hidesOnDeactivate = false`, ele não some quando outro app está na frente. O ajudante já é `LSUIElement`, então a
+  janela não põe ícone no Dock.
+- **O nível:** `NSFloatingWindowLevel` fica acima das janelas comuns de todos os apps. `NSStatusWindowLevel` fica
+  acima também dos outros painéis flutuantes. O segundo cobre menus de outros apps, então o primeiro é o ponto de
+  partida.
+- **Todos os espaços e tela cheia:** `collectionBehavior` com `canJoinAllSpaces` (aparece em todo espaço do Mission
+  Control), `fullScreenAuxiliary` ("can be shown with the fullscreen window", diz o cabeçalho), `stationary` (o Mission
+  Control não a move) e `ignoresCycle` (o Cmd+` não passa por ela). Se ela aparece de fato sobre um app em tela cheia no
+  macOS 27, e com o Stage Manager, só a medição diz.
+- **Clique que atravessa:** `ignoresMouseEvents = true` deixa todo clique passar para o app de baixo, e vale para a
+  janela inteira. A cara precisa de clique quando espera uma autorização (seção 9). Então o modo muda pelo estado: ela
+  deixa o clique passar enquanto só ouve ou fala, e o recebe quando há um item para autorizar. O serviço manda a troca
+  por um comando do ajudante. Seguir o mouse para alternar sozinha pediria um monitor global de eventos, que não precisa
+  de acessibilidade para o mouse, mas é mais uma peça.
+- **A página:** um `WKWebView` (WebKit, presente no SDK das ferramentas de linha de comando) abre
+  `http://127.0.0.1:<porta>/assistant`. A janela é de primeiro nível, sem moldura de outro site: a regra
+  `frame-ancestors` não se aplica. A origem da página é a do próprio serviço, que já passa nas conferências de `Host` e
+  `Origin`. O nível do som chega pelo canal de eventos, como na aba do VS Code. A página não usa microfone: o áudio é do
+  ajudante.
+- **O token:** o mesmo caminho da tela embutida no VS Code (`docs/seguranca.md`). O serviço manda ao ajudante, pelo
+  socket de controle (modo 0600 numa pasta 0700), um comando com o endereço e o token. O ajudante guarda o token só em
+  memória e abre a página com o token no fragmento (`#token=…`). A página tira o fragmento e usa o cabeçalho
+  `Authorization`. O token nunca vai na linha de comando (o `ps` mostra os argumentos), no ambiente, num arquivo ou num
+  log do ajudante.
+- **Permissões:** nenhuma. Mostrar uma janela não pede gravação de tela nem acessibilidade.
+- **O que custa:** três comandos novos no protocolo (`panel.show` com endereço e token, `panel.hide` e
+  `panel.setInteractive`), a janela, e o WebKit ligado ao ajudante. Cada `WKWebView` sobe um processo de conteúdo à
+  parte. A memória que isso soma ao ajudante (hoje 9,8 MB) não foi medida.
+- **O que medir antes de construir:** se a janela fica acima de um app em tela cheia e em todo espaço; se o clique num
+  painel que não ativa leva o foco do teclado para a página; e quanto o WebKit soma de memória.

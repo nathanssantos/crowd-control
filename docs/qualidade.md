@@ -115,13 +115,32 @@ ou em `e2e-vscode`. Leva cerca de 30 s nesta máquina, com as vinte e duas prova
 ```
 pnpm helper:build
 pnpm helper:test
+pnpm helper:client:test
 ```
 
 O ajudante do assistente é Swift, em `native/helper/`, e fica fora do `pnpm gate`: o portão é de Node, e o Swift só
 existe no macOS. O `helper:test` usa o Swift Testing (as ferramentas de linha de comando não trazem o XCTest). Ele roda
 os testes de unidade e todos os comandos pelos sockets de verdade, com um WAV no lugar do microfone e a saída
 renderizada fora do dispositivo. Nenhum teste grava o microfone, toca nos alto-falantes ou abre um diálogo de
-permissão. Leva cerca de 18 s nesta máquina. Roda antes de abrir uma revisão que mexe em `native/helper`.
+permissão. Leva cerca de 20 s nesta máquina.
+
+O cliente TypeScript, `packages/assistant-helper-client`, tem duas partes:
+
+- **No portão:** os testes de unidade do enquadramento das linhas, do cabeçalho de reprodução e dos esquemas, com a
+  cobertura mínima dos outros pacotes.
+- **Fora do portão, no `helper:client:test`:** o cliente contra o ajudante de verdade, em modo de teste, e uma subida
+  do app pelo LaunchServices. Esse comando constrói o app antes, porque precisa do Swift. Leva cerca de 1 min com o
+  build, ou 10 s com o app já construído.
+
+**Um formato, dois lados.** `native/helper/protocol/messages.json` tem um exemplo de cada mensagem. Os dois lados se
+conferem contra ele:
+
+- os testes do Swift comparam o que o ajudante de verdade manda com a forma do exemplo, campo a campo, nos dois
+  sentidos;
+- os testes do TypeScript leem cada exemplo com os esquemas, que recusam campo a mais.
+
+Um campo novo de um lado só faz um dos dois falhar. Rode os dois antes de abrir uma revisão que mexe em `native/helper`
+ou no cliente.
 
 ## Integração contínua
 

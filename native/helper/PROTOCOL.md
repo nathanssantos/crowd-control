@@ -258,9 +258,15 @@ completely. Keep voice processing off while only listening for the wake word.
 ## Building and testing
 
 ```
-pnpm helper:build   # swift build -c release, assemble build/Crowd Control.app, sign ad hoc
-pnpm helper:test    # Swift Testing: unit tests and every command over the real sockets, in test mode
+pnpm helper:build        # swift build -c release, assemble build/Crowd Control.app, sign ad hoc
+pnpm helper:test         # Swift Testing: unit tests and every command over the real sockets, in test mode
+pnpm helper:client:test  # the TypeScript client against the real helper and the real app
 ```
+
+**The shapes live in one file:** `protocol/messages.json` has one example of every request, response and event. The
+Swift tests compare what the real helper sends with it, field by field, and the TypeScript client
+(`packages/assistant-helper-client`) parses every example with its schemas. A change to a message changes that file
+first.
 
 `CROWD_CONTROL_HELPER_SIGN_IDENTITY=<name>` signs with a certificate instead of ad hoc, and
 `CROWD_CONTROL_HELPER_BUNDLE_VERSION=<n>` sets `CFBundleVersion`. `.build/release/crowd-control-helper-measure` runs
