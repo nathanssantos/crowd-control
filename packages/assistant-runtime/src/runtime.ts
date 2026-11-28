@@ -173,8 +173,8 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     unduck();
     if (turn === null) return;
     const speaking = turn.pending.length > 0;
-    if (speaking) send({ kind: 'stop_speaking' });
     turn.pending = [];
+    if (speaking) send({ kind: 'stop_speaking' });
     if (speaking || !turn.done) showTurn({ cut: true });
     if (turn.done) turn = null;
   };
@@ -454,6 +454,10 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     settingsChanged: () => {
       refreshHours();
       if (settings().speech === 'silent' && phase === 'speaking') leaveConversation();
+      if (phase === 'listening' && talk === 'none' && !wakeAllowed()) {
+        phase = 'idle';
+        cancelTimer('listen');
+      }
       publish();
     },
     status,

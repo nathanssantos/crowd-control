@@ -122,15 +122,22 @@ export function createScriptedVoice(options: {
     for (const speech of cut) emit({ kind: 'spoken', speechId: speech.speechId, completed: false });
   };
 
+  let personSpeaking: (() => void) | null = null;
+
   const personSays = (durationMs: number, then: (overlapped: boolean) => void) => {
     const overlapsAssistant = current !== null;
     emit({ kind: 'speech_started', at: at(), overlapsAssistant });
     personUntil = clock.now().getTime() + durationMs;
     keepTicking();
-    clock.after(durationMs, () => {
+    const finish = () => {
+      cancelEnd();
+      personSpeaking = null;
+      personUntil = 0;
       emit({ kind: 'speech_ended', at: at() });
       then(overlapsAssistant || current !== null);
-    });
+    };
+    const cancelEnd = clock.after(durationMs, finish);
+    personSpeaking = finish;
   };
 
   return {
@@ -149,6 +156,7 @@ export function createScriptedVoice(options: {
           break;
         case 'close_microphone':
           microphoneOpen = false;
+          personSpeaking?.();
           break;
         case 'wake_by_voice':
           wakeEnabled = command.enabled;

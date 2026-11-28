@@ -54,6 +54,17 @@ describe('the scripted voice pipeline', () => {
     ]);
   });
 
+  it('closing the microphone ends the phrase there, and what was captured arrives at once', () => {
+    const { voice, events, clock } = voiceBench();
+    voice.send({ kind: 'open_microphone' });
+    voice.simulate({ kind: 'say', text: 'oi', durationMs: 5000 });
+    clock.advance(1000);
+    voice.send({ kind: 'close_microphone' });
+    expect(events.filter((event) => event.kind === 'utterance')).toHaveLength(1);
+    clock.advance(5000);
+    expect(events.filter((event) => event.kind === 'utterance')).toHaveLength(1);
+  });
+
   it('speech over its own voice is reported as overlapping', () => {
     const { voice, events, clock } = voiceBench();
     voice.send({ kind: 'open_microphone' });

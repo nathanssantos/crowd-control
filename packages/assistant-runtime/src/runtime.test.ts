@@ -177,17 +177,27 @@ describe('push-to-talk', () => {
     expect(rig.runtime.status().microphoneOpen).toBe(false);
   });
 
-  it('holding the button listens while held, and the release closes the microphone at once', () => {
+  it('holding the button listens while held, and the release sends what was said', () => {
     const rig = bench();
     rig.runtime.talk('press');
     rig.voice.simulate({ kind: 'say', text: 'oi', durationMs: 2000 });
     rig.clock.advance(TAP_MS + 100);
+    expect(rig.runtime.status()).toMatchObject({ state: 'listening', talk: 'hold' });
     rig.runtime.talk('release');
-    expect(rig.runtime.status()).toMatchObject({ microphoneOpen: false, talk: 'none' });
-    expect(rig.state()).toBe('listening');
-    rig.clock.advance(2000);
     expect(rig.heard()).toEqual(['oi']);
-    expect(rig.state()).toBe('thinking');
+    expect(rig.runtime.status()).toMatchObject({ state: 'thinking', talk: 'none' });
+  });
+
+  it('a release with nobody speaking closes the microphone at once', () => {
+    const rig = bench();
+    rig.runtime.talk('press');
+    rig.clock.advance(TAP_MS + 100);
+    rig.runtime.talk('release');
+    expect(rig.runtime.status()).toMatchObject({
+      state: 'listening',
+      talk: 'none',
+      microphoneOpen: false,
+    });
   });
 
   it('a release right after the press keeps listening, as a tap, until a second tap', () => {
@@ -360,6 +370,20 @@ describe('the call by voice', () => {
       enabled: true,
       phrases: ['ei Plex', 'ô Plex'],
     });
+  });
+
+  it('turning it off while it listens after a wake ends the listening at once', () => {
+    const rig = bench({ wakeByVoice: true });
+    rig.voice.simulate({ kind: 'wake' });
+    rig.change({ wakeByVoice: false });
+    expect(rig.runtime.status()).toMatchObject({ state: 'idle', microphoneOpen: false });
+  });
+
+  it('turning it off keeps a push that is listening', () => {
+    const rig = bench({ wakeByVoice: true });
+    rig.runtime.talk('tap');
+    rig.change({ wakeByVoice: false });
+    expect(rig.runtime.status()).toMatchObject({ state: 'listening', microphoneOpen: true });
   });
 
   it('turning it off closes the microphone', () => {
@@ -573,6 +597,17 @@ describe('being told to stop', () => {
     expect(rig.state()).toBe('idle');
     rig.clock.advance(LONG);
     expect(rig.said()[0]).toMatchObject({ cut: true });
+  });
+
+  it('stopping the last piece, after the brain is done, cuts it and goes idle', () => {
+    const rig = bench();
+    rig.runtime.talk('tap');
+    rig.say('oi');
+    rig.clock.advance(THINKING + 300);
+    expect(rig.state()).toBe('speaking');
+    rig.runtime.stopSpeaking();
+    expect(rig.state()).toBe('idle');
+    expect(rig.said()[0]).toMatchObject({ text: 'Ouvi: oi.', cut: true, voiced: 0 });
   });
 
   it('the stop button does nothing when it is not speaking', () => {
