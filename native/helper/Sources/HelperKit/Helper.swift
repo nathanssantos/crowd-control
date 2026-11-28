@@ -170,7 +170,7 @@ public final class Helper {
         } catch let failure as ControlFailure {
             respond(.failure(failure))
         } catch {
-            respond(.failure(ControlFailure(code: "internal", message: "\(error)")))
+            respond(.failure(ControlFailure(code: ErrorCode.internalFailure, message: "\(error)")))
         }
     }
 
@@ -181,7 +181,7 @@ public final class Helper {
             } catch let failure as ControlFailure {
                 respond(.failure(failure))
             } catch {
-                respond(.failure(ControlFailure(code: "internal", message: "\(error)")))
+                respond(.failure(ControlFailure(code: ErrorCode.internalFailure, message: "\(error)")))
             }
         }
     }

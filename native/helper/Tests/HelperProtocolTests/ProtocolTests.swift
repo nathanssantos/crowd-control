@@ -305,3 +305,67 @@ import Testing
         #expect(PlaybackHeader.detect(header.line) == .header(header, consumedBytes: header.line.count))
     }
 }
+
+private let fixtureURL = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    .appendingPathComponent("protocol/messages.json")
+
+private func loadFixture() throws -> JSONValue {
+    try JSONValue.decode(Data(contentsOf: fixtureURL))
+}
+
+private func lineData(_ value: JSONValue) -> Data {
+    value.lineEncoded.dropLast()
+}
+
+@Suite struct SharedFixture {
+    @Test func theFixtureListsExactlyTheCommandsEventsAndErrorCodesOfTheHelper() throws {
+        let fixture = try loadFixture()
+        #expect(Set(fixture["commands"]?.objectValue?.keys.map { $0 } ?? []) == Set(CommandCatalog.all.map(\.name)))
+        #expect(Set(fixture["events"]?.objectValue?.keys.map { $0 } ?? []) == Set(EventName.all))
+        #expect(fixture["errorCodes"]?.arrayValue?.compactMap(\.stringValue) == ErrorCode.all)
+        #expect(fixture["protocolVersion"]?.intValue == ProtocolVersion.current)
+    }
+
+    @Test func everyFixtureRequestParsesAsTheCommandItIsFiledUnder() throws {
+        for (name, entry) in try loadFixture()["commands"]?.objectValue ?? [:] {
+            let request = try #require(entry["request"])
+            let parsed = try ControlRequest.parse(line: lineData(request)).get()
+            #expect(parsed.command == name)
+        }
+    }
+
+    @Test func everyFixtureResponseAndFailureParsesAsAResponse() throws {
+        let fixture = try loadFixture()
+        for (name, entry) in fixture["commands"]?.objectValue ?? [:] {
+            guard case .response(_, .success) = ControlInbound.parse(line: lineData(try #require(entry["response"]))) else {
+                Issue.record("the response of \(name) is not a success line")
+                continue
+            }
+        }
+        for (name, failure) in fixture["failures"]?.objectValue ?? [:] {
+            guard case .response(_, .failure(let parsed)) = ControlInbound.parse(line: lineData(failure)) else {
+                Issue.record("failure \(name) is not a failure line")
+                continue
+            }
+            #expect(ErrorCode.all.contains(parsed.code))
+        }
+    }
+
+    @Test func everyFixtureEventParsesWithTheNameItIsFiledUnder() throws {
+        for (name, entry) in try loadFixture()["events"]?.objectValue ?? [:] {
+            guard case .event(let parsedName, _, _) = ControlInbound.parse(line: lineData(try #require(entry["line"]))) else {
+                Issue.record("\(name) is not an event line")
+                continue
+            }
+            #expect(parsedName == name)
+        }
+    }
+
+    @Test func theFixtureHeaderLineIsAValidPlaybackHeader() throws {
+        let header = try #require(try loadFixture()["playbackHeader"])
+        let line = try #require(header["line"]?.stringValue)
+        #expect(PlaybackHeader.detect(Data(line.utf8)) == .header(PlaybackHeader(sampleRate: 24_000, speech: "reply-42"), consumedBytes: line.utf8.count))
+        #expect(header["sampleRates"]?.arrayValue?.compactMap(\.intValue) == PlaybackHeader.sampleRates)
+    }
+}

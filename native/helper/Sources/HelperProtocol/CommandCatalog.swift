@@ -68,6 +68,11 @@ public enum EventName {
     public static let micUsersChanged = "mic.usersChanged"
     public static let hotkeyPressed = "hotkey.pressed"
     public static let hotkeyReleased = "hotkey.released"
+
+    public static let all = [
+        captureStarted, captureStopped, captureClock, playStarted, playFinished, playStopped, playRefused, levels,
+        micUsersChanged, hotkeyPressed, hotkeyReleased,
+    ]
 }
 
 public enum CommandCatalog {
