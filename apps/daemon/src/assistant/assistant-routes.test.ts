@@ -217,10 +217,11 @@ describe('the routes of the assistant', () => {
     expect(refused.json()).toMatchObject({ error: 'unavailable' });
     await post('/api/assistant/simulate', { kind: 'helper', installed: true });
     const shown = await post('/api/assistant/window', { visible: true });
-    expect(shown.json<{ status: AssistantStatus }>().status.window).toEqual({
+    expect(shown.json<{ status: AssistantStatus }>().status.window).toMatchObject({
       available: true,
       visible: true,
     });
+
     const hidden = await post('/api/assistant/window', { visible: false });
     expect(hidden.json<{ status: AssistantStatus }>().status.window.visible).toBe(false);
     await post('/api/assistant/simulate', { kind: 'helper', installed: false });

@@ -4,6 +4,7 @@ import {
   type AssistantView,
   type EventEnvelope,
   type PersonaView,
+  NO_WINDOW,
   type ProposalItem,
   STARTING_ASSISTANT_STATUS,
 } from '@crowd-control/protocol';
@@ -125,7 +126,7 @@ describe('the view of the assistant', () => {
     const { window: _window, ...olderStatus } = STARTING_ASSISTANT_STATUS;
     const view = assistantViewOf({ assistant: { ...older, status: olderStatus as never } });
     expect(view.items).toEqual([]);
-    expect(view.status.window).toEqual({ available: false, visible: false });
+    expect(view.status.window).toEqual(NO_WINDOW);
   });
 });
 

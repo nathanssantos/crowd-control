@@ -221,6 +221,10 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
 
   const pressed = () => {
     emit({ kind: 'push_to_talk', pressed: true });
+    openPushToTalk();
+  };
+
+  const openPushToTalk = () => {
     if (muted) return;
     if (pushToTalk === 'tap') closeTap('ptt.cancel');
     pushToTalk = 'hold';
@@ -231,6 +235,10 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
 
   const released = () => {
     emit({ kind: 'push_to_talk', pressed: false });
+    releasePushToTalk();
+  };
+
+  const releasePushToTalk = () => {
     if (pushToTalk !== 'hold') return;
     if (clock.now().getTime() - pressedAt < TAP_MS) {
       pushToTalk = 'tap';
@@ -406,6 +414,11 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
     }
   };
 
+  const setSpeechVolume = async (volume: number) => {
+    speechVolume = Math.min(1, Math.max(0, volume));
+    await callHelper('play.setVolume', { volume: speechVolume });
+  };
+
   const send = (command: VoiceCommand) => {
     switch (command.kind) {
       case 'open_microphone':
@@ -444,6 +457,21 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
         ducked = command.ducked;
         void (ducked ? callHelper('play.duck', { level: DUCK_LEVEL }) : callHelper('play.unduck'));
         return;
+      case 'volume':
+        void setSpeechVolume(command.volume);
+        return;
+      case 'talk':
+        if (command.action === 'release') {
+          releasePushToTalk();
+        } else if (command.action === 'press') {
+          openPushToTalk();
+        } else if (pushToTalk === 'none') {
+          openPushToTalk();
+          releasePushToTalk();
+        } else {
+          closeTap('ptt.close');
+        }
+        return;
     }
   };
 
@@ -476,10 +504,7 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
         windowListeners.delete(listener);
       };
     },
-    setSpeechVolume: async (volume) => {
-      speechVolume = Math.min(1, Math.max(0, volume));
-      await callHelper('play.setVolume', { volume: speechVolume });
-    },
+    setSpeechVolume,
     settingsChanged: () => {
       void configureVoice();
     },

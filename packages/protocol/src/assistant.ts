@@ -10,6 +10,7 @@ import {
 export const ASSISTANT_NAME_PLACEHOLDER = '{nome}';
 export const ASSISTANT_ROUTE = '/api/assistant';
 export const ASSISTANT_LEVELS_SOCKET_PATH = '/api/assistant/levels';
+export const ASSISTANT_WIDGET_PATH = '/assistant?surface=widget';
 export const ASSISTANT_WINDOW_ROUTE = '/api/assistant/window';
 export const ASSISTANT_DICTATE_ROUTE = '/api/assistant/dictate';
 export const ASSISTANT_HOME_FOLDER = 'assistant';
@@ -125,11 +126,21 @@ export const ASSISTANT_STATES = [
 export const assistantStateSchema = z.enum(ASSISTANT_STATES);
 export type AssistantState = z.infer<typeof assistantStateSchema>;
 
-export const UNAVAILABLE_REASONS = ['no_voice_pipeline', 'no_brain'] as const;
+export const VOICE_PROBLEMS = [
+  'voice_starting',
+  'helper_missing',
+  'voice_environment_missing',
+  'models_missing',
+  'voice_start_failed',
+] as const;
+export type VoiceProblem = (typeof VOICE_PROBLEMS)[number];
+
+export const UNAVAILABLE_REASONS = ['no_voice_pipeline', 'no_brain', ...VOICE_PROBLEMS] as const;
 export const unavailableReasonSchema = z.enum(UNAVAILABLE_REASONS);
 export type UnavailableReason = z.infer<typeof unavailableReasonSchema>;
 
 export const TALK_MODES = ['none', 'hold', 'tap'] as const;
+export const WINDOW_MODES = ['widget', 'window'] as const;
 
 export const assistantStatusSchema = z.object({
   state: assistantStateSchema,
@@ -142,9 +153,26 @@ export const assistantStatusSchema = z.object({
   talk: z.enum(TALK_MODES),
   dictatingFor: z.string().nullable(),
   handedOverTo: z.string().nullable(),
-  window: z.object({ available: z.boolean(), visible: z.boolean() }),
+  window: z.object({
+    available: z.boolean(),
+    visible: z.boolean(),
+    mode: z.enum(WINDOW_MODES).default('widget'),
+    fullScreen: z.boolean().default(false),
+    size: z.object({ width: z.number(), height: z.number() }).nullable().default(null),
+    clicksPass: z.boolean().default(false),
+  }),
 });
 export type AssistantStatus = z.infer<typeof assistantStatusSchema>;
+export type AssistantWindowStatus = AssistantStatus['window'];
+
+export const NO_WINDOW: AssistantWindowStatus = {
+  available: false,
+  visible: false,
+  mode: 'widget',
+  fullScreen: false,
+  size: null,
+  clicksPass: false,
+};
 
 export const STARTING_ASSISTANT_STATUS: AssistantStatus = {
   state: 'unavailable',
@@ -157,7 +185,7 @@ export const STARTING_ASSISTANT_STATUS: AssistantStatus = {
   talk: 'none',
   dictatingFor: null,
   handedOverTo: null,
-  window: { available: false, visible: false },
+  window: NO_WINDOW,
 };
 
 export const CAPTION_OUTCOMES = ['open', 'done', 'failed', 'canceled'] as const;

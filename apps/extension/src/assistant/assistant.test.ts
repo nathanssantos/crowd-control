@@ -2,6 +2,7 @@ import { emptyWorkspace, type WorkspaceState } from '@crowd-control/core';
 import {
   type AssistantStatus,
   DEFAULT_ASSISTANT_SETTINGS,
+  NO_WINDOW,
   STARTING_ASSISTANT_STATUS,
 } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
@@ -73,12 +74,14 @@ describe('the assistant in the editor', () => {
   });
 
   it('the button shows or hides the native window when the helper has one, and focuses the view when not', () => {
-    expect(faceButtonAction({ available: false, visible: false })).toEqual({ kind: 'focus_view' });
-    expect(faceButtonAction({ available: true, visible: false })).toEqual({
+    expect(faceButtonAction({ ...NO_WINDOW, available: false, visible: false })).toEqual({
+      kind: 'focus_view',
+    });
+    expect(faceButtonAction({ ...NO_WINDOW, available: true, visible: false })).toEqual({
       kind: 'toggle_window',
       visible: true,
     });
-    expect(faceButtonAction({ available: true, visible: true })).toEqual({
+    expect(faceButtonAction({ ...NO_WINDOW, available: true, visible: true })).toEqual({
       kind: 'toggle_window',
       visible: false,
     });

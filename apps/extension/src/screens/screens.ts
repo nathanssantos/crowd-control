@@ -87,7 +87,10 @@ export interface RelayedMessage {
   data: unknown;
 }
 
-export interface TerminalRequest { kind: 'open' | 'show'; terminalId: string }
+export interface TerminalRequest {
+  kind: 'open' | 'show';
+  terminalId: string;
+}
 
 export function terminalRequestOf(message: unknown, serviceOrigin: string): TerminalRequest | null {
   if (typeof message !== 'object' || message === null) return null;

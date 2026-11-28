@@ -3,9 +3,11 @@ import {
   type AssistantSettings,
   type AssistantSettingsPatch,
   type AssistantStatus,
+  NO_WINDOW,
   speaksAloud,
   type TalkAction,
   type UnavailableReason,
+  type VoiceProblem,
   wakePhrasesOf,
 } from '@crowd-control/protocol';
 import { withinListeningHours } from './hours.ts';
@@ -85,6 +87,7 @@ export interface AssistantRuntime {
   setMuted: (muted: boolean) => void;
   setHandedOver: (terminalId: string | null) => void;
   setWindow: (window: AssistantStatus['window']) => void;
+  setVoiceProblem: (problem: VoiceProblem | null) => void;
   stopSpeaking: () => void;
   settingsChanged: () => void;
   status: () => AssistantStatus;
@@ -101,7 +104,7 @@ function unavailableReasonOf(
 
 export function createAssistantRuntime(options: AssistantRuntimeOptions): AssistantRuntime {
   const { voice, brain, clock, settings } = options;
-  const reason = unavailableReasonOf(voice, brain);
+  let reason = unavailableReasonOf(voice, brain);
   let phase: Phase = 'idle';
   let muted = false;
   let takenBy: string | null = null;
@@ -118,7 +121,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
   let dictation: Dictation | null = null;
   let awaitingDictation: string | null = null;
   let handedOverTo: string | null = null;
-  let windowState: AssistantStatus['window'] = { available: false, visible: false };
+  let windowState: AssistantStatus['window'] = NO_WINDOW;
   const timers = new Map<string, () => void>();
   const subscriptions: (() => void)[] = [];
 
@@ -568,11 +571,13 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     talk: (action) => {
       const outcome = talkFrom(action);
       publish();
+      if (outcome === 'accepted') send({ kind: 'talk', action });
       return outcome;
     },
     dictate: (action, target) => {
       const outcome = dictateFrom(action, target);
       publish();
+      if (outcome === 'accepted') send({ kind: 'talk', action });
       return outcome;
     },
     setHandedOver: (terminalId) => {
@@ -582,6 +587,17 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     },
     setWindow: (next) => {
       windowState = next;
+      publish();
+    },
+    setVoiceProblem: (problem) => {
+      const next = unavailableReasonOf(voice, brain) ?? problem;
+      if (next === reason) return;
+      if (next !== null) {
+        leaveConversation();
+        dictation = null;
+        awaitingDictation = null;
+      }
+      reason = next;
       publish();
     },
     setMuted: (next) => {

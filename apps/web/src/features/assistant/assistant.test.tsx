@@ -276,6 +276,15 @@ describe('the notices of the face', () => {
     expect(screen.getByRole('button', { name: 'Mudo' })).toBeDisabled();
   });
 
+  it.each([
+    ['voice_starting', 'A voz está ligando. Espere alguns segundos.'],
+    ['helper_missing', 'Falta o ajudante do Mac. Rode pnpm helper:build e reinicie o serviço.'],
+    ['models_missing', 'Faltam os modelos da voz. Rode pnpm voice:setup e reinicie o serviço.'],
+  ] as const)('a voice that is %s says what to do', (reason, sentence) => {
+    renderFace({ status: { state: 'unavailable', reason } });
+    expect(screen.getByText(sentence)).toBeInTheDocument();
+  });
+
   it('a broken persona header says the line and that the last valid one holds', () => {
     renderFace({
       persona: {

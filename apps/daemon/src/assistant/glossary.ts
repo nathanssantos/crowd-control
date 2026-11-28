@@ -16,6 +16,15 @@ export const DEVELOPMENT_TERMS = [
   'hotfix',
 ] as const;
 
+export function generalGlossary(workspace: WorkspaceState): string[] {
+  return [
+    ...new Set([
+      ...Object.values(workspace.projects).map((each) => each.name),
+      ...DEVELOPMENT_TERMS,
+    ]),
+  ];
+}
+
 export function dictationGlossary(workspace: WorkspaceState, sessionId: string): string[] {
   const session = workspace.terminals[sessionId];
   const project =

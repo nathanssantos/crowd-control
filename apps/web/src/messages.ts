@@ -582,6 +582,12 @@ export const messages = {
     unavailable: {
       no_voice_pipeline: 'A voz ainda não está instalada nesta máquina.',
       no_brain: 'O cérebro ainda não está instalado nesta máquina.',
+      voice_starting: 'A voz está ligando. Espere alguns segundos.',
+      helper_missing: 'Falta o ajudante do Mac. Rode pnpm helper:build e reinicie o serviço.',
+      voice_environment_missing:
+        'Falta o ambiente da voz. Rode pnpm voice:setup e reinicie o serviço.',
+      models_missing: 'Faltam os modelos da voz. Rode pnpm voice:setup e reinicie o serviço.',
+      voice_start_failed: 'A voz não ligou. Veja o log do serviço e reinicie o serviço.',
     },
     microphoneTaken: (by: string) =>
       `${by} está usando o microfone. A escuta volta quando ele soltar.`,

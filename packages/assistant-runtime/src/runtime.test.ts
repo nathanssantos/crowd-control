@@ -4,6 +4,7 @@ import {
   type AssistantSettingsPatch,
   type AssistantStatus,
   DEFAULT_ASSISTANT_SETTINGS,
+  NO_WINDOW,
 } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import type {
@@ -169,6 +170,36 @@ describe('when the assistant cannot run', () => {
     rig.runtime.setMuted(true);
     expect(rig.runtime.status().muted).toBe(false);
   });
+
+  it('a voice that is still starting or failed is unavailable with its reason, and comes back when fixed', () => {
+    const rig = bench({ wakeByVoice: true });
+    rig.runtime.setVoiceProblem('voice_starting');
+    expect(rig.runtime.status()).toMatchObject({ state: 'unavailable', reason: 'voice_starting' });
+    expect(rig.runtime.talk('tap')).toBe('unavailable');
+    expect(rig.commands().at(-1)).toEqual({ kind: 'close_microphone' });
+    rig.runtime.setVoiceProblem(null);
+    expect(rig.runtime.status()).toMatchObject({
+      state: 'idle',
+      reason: null,
+      microphoneOpen: true,
+    });
+  });
+
+  it('a voice problem that comes in the middle of an answer ends the turn', () => {
+    const rig = bench();
+    askAndHearTheStory(rig);
+    rig.runtime.setVoiceProblem('voice_start_failed');
+    rig.runtime.setVoiceProblem('voice_start_failed');
+    expect(rig.state()).toBe('unavailable');
+    expect(rig.kinds()).toContain('stop_speaking');
+    expect(rig.statuses.filter((status) => status.reason === 'voice_start_failed')).toHaveLength(1);
+  });
+
+  it('without a brain, a voice that recovers still leaves it unavailable for the brain', () => {
+    const rig = bench({}, { voice: rawVoice(), brain: null });
+    rig.runtime.setVoiceProblem(null);
+    expect(rig.runtime.status().reason).toBe('no_brain');
+  });
 });
 
 describe('push-to-talk', () => {
@@ -288,6 +319,21 @@ describe('push-to-talk', () => {
     rig.clock.advance(TAP_MS);
     rig.voice.simulate({ kind: 'key', pressed: false });
     expect(rig.runtime.status().talk).toBe('none');
+    expect(rig.kinds()).not.toContain('talk');
+  });
+
+  it('the button tells the pipeline to open its push-to-talk, and a refused talk tells it nothing', () => {
+    const rig = bench();
+    rig.runtime.talk('press');
+    rig.clock.advance(TAP_MS);
+    rig.runtime.talk('release');
+    expect(rig.commands().filter((command) => command.kind === 'talk')).toEqual([
+      { kind: 'talk', action: 'press' },
+      { kind: 'talk', action: 'release' },
+    ]);
+    rig.runtime.setMuted(true);
+    rig.runtime.talk('tap');
+    expect(rig.commands().filter((command) => command.kind === 'talk')).toHaveLength(2);
   });
 
   it('pressing while it speaks silences it, and the rest of the answer goes to the caption', () => {
@@ -930,7 +976,11 @@ describe('dictation into a session', () => {
   it('opens the microphone with the glossary of the session, and the phrase goes to the session', () => {
     const rig = bench();
     expect(rig.runtime.dictate('tap', TARGET)).toBe('accepted');
-    expect(rig.commands()).toContainEqual({ kind: 'open_microphone', glossary: TARGET.glossary });
+    const sent = rig.commands();
+    expect(sent.slice(-2)).toEqual([
+      { kind: 'open_microphone', glossary: TARGET.glossary },
+      { kind: 'talk', action: 'tap' },
+    ]);
     expect(rig.runtime.status()).toMatchObject({ dictatingFor: 's1', state: 'idle' });
     rig.say('roda o workflow-loop');
     expect(rig.dictated).toEqual([
@@ -1022,8 +1072,8 @@ describe('the conversation opened in Claude Code and the window', () => {
 
   it('the native window, available or not, shown or not, is part of the status', () => {
     const rig = bench();
-    expect(rig.runtime.status().window).toEqual({ available: false, visible: false });
-    rig.runtime.setWindow({ available: true, visible: true });
-    expect(rig.statuses.at(-1)?.window).toEqual({ available: true, visible: true });
+    expect(rig.runtime.status().window).toEqual(NO_WINDOW);
+    rig.runtime.setWindow({ ...NO_WINDOW, available: true, visible: true });
+    expect(rig.statuses.at(-1)?.window).toMatchObject({ available: true, visible: true });
   });
 });

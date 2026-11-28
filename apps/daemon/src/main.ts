@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { ASSISTANT_WIDGET_PATH } from '@crowd-control/protocol';
 import type { AccountProbe } from '@crowd-control/account-probe';
 import Database from 'better-sqlite3';
 import { createAccountFolders } from './account-folders.ts';
-import { createAssistantHost } from './assistant/assistant-host.ts';
+import { createAssistantHost, realClock } from './assistant/assistant-host.ts';
 import type { AssistantBrainServices } from './assistant-brain/services.ts';
 import { createSystemAlerter, silentAlerter } from './alerter.ts';
 import { configFromEnvironment, LOOPBACK_HOST } from './config.ts';
@@ -23,6 +25,7 @@ import { pythonRunner } from './skill-files.ts';
 import { createWorkReader, workReaderOptions } from './work.ts';
 import { WorkspaceManager } from './workspace-manager.ts';
 
+const REPOSITORY = fileURLToPath(new URL('../../..', import.meta.url));
 const ACCOUNT_REFRESH_MS = 1000 * 60 * 5; // 5 min
 const LOOP_FOLDERS_CHECK_MS = 1000 * 60; // 1 min
 
@@ -103,6 +106,27 @@ if (config.assistant === 'native') {
 const assistant = createAssistantHost({
   mode: config.assistant,
   browseRoot: config.browseRoot,
+  ...(config.assistant === 'native'
+    ? {
+        startVoice: async (settings) => {
+          const { startVoicePipeline } = await import('@crowd-control/assistant-voice-pipeline');
+          const started = await startVoicePipeline({
+            repository: REPOSITORY,
+            dataDirectory: config.dataDirectory,
+            settings,
+            clock: realClock,
+            ownerPid: process.pid,
+          });
+          return started.available
+            ? { available: true, voice: { ...started.pipeline, stop: started.stop } }
+            : started;
+        },
+        faceAddress: () => ({
+          url: `http://${LOOPBACK_HOST}:${String(config.port)}${ASSISTANT_WIDGET_PATH}`,
+          token,
+        }),
+      }
+    : {}),
   manager,
   store,
   newId: randomUUID,

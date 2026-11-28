@@ -192,6 +192,7 @@ export function createScriptedVoice(options: {
           volume = command.volume;
           break;
         case 'mute':
+        case 'talk':
           break;
       }
     },
