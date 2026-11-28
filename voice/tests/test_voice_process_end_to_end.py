@@ -156,3 +156,26 @@ def test_a_tap_gives_the_utterance_when_the_person_stops_speaking(rig):
     utterance = client.wait_event("utterance", 60, after=marker, where=lambda d: d["id"] == "tap-1")
     assert utterance.message["data"]["source"] == "pushToTalk"
     assert client.request("ptt.close")["error"]["code"] == "ptt.notOpen"
+
+
+def test_a_lone_wake_phrase_gives_a_wake_and_no_utterance(rig):
+    client = voice_client(rig)
+    spoken = spoken_file(rig.audio_dir, "lone", [1.0, f"Ei, {TEST_NAME}.", 2.0])
+    marker = uptime_ns()
+    rig.play_as_microphone(spoken)
+    wake = client.wait_event("wake", 30, after=marker)
+    assert wake.message["data"]["utteranceId"] is None
+    assert wake.message["data"]["awaitingRequestUntil"] is not None
+    time.sleep(QUIET_WAIT_SECONDS)
+    assert client.events("utterance", after=marker) == []
+
+
+def test_a_refused_configure_says_which_field_and_changes_nothing(rig):
+    client = voice_client(rig)
+    before = client.request("voice.hello")["result"]["settings"]["wakePhrases"]
+    marker = uptime_ns()
+    reply = client.request("configure", {"wakePhrases": [f"ei {TEST_NAME}"]})
+    assert reply["error"]["code"] == "param.invalid"
+    error = client.wait_event("error", 5, after=marker, where=lambda d: d["code"] == "configure.refused")
+    assert error.message["data"]["field"] == "wakePhrases"
+    assert client.request("voice.hello")["result"]["settings"]["wakePhrases"] == before

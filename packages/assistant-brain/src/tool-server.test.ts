@@ -1,6 +1,7 @@
 import { ASSISTANT_TOOL_SERVER, assistantToolInputSchemas } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import {
+  ALWAYS_LOADED_TOOLS,
   ASSISTANT_TOOL_DESCRIPTIONS,
   assistantToolDefinitions,
   createAssistantToolServer,
@@ -39,5 +40,20 @@ describe('the assistant tool server', () => {
   it('is an in-process server under the assistant name', () => {
     const server = createAssistantToolServer(() => Promise.resolve({ text: '', isError: false }));
     expect(server).toMatchObject({ type: 'sdk', name: ASSISTANT_TOOL_SERVER });
+  });
+});
+
+describe('which tools are always in the prompt', () => {
+  it('the everyday tools are always loaded, and the rest wait behind tool search', () => {
+    const definitions = assistantToolDefinitions(() =>
+      Promise.resolve({ text: '', isError: false }),
+    );
+    const loaded = definitions
+      .filter((definition) => definition._meta?.['anthropic/alwaysLoad'] === true)
+      .map((definition) => definition.name)
+      .sort();
+    expect(loaded).toEqual([...ALWAYS_LOADED_TOOLS].sort());
+    expect(loaded).not.toContain('merge');
+    expect(loaded.length).toBeLessThan(definitions.length / 2);
   });
 });

@@ -17,7 +17,7 @@ describe('tool declarations', () => {
       (name) => `mcp__${CLAUDE_IN_CHROME_SERVER}__${name}`,
     );
     expect([...TOOL_DECLARATIONS.keys()].sort()).toEqual(
-      [...TOOL_NAMES.map(tool), ...chrome].sort(),
+      ['ToolSearch', ...TOOL_NAMES.map(tool), ...chrome].sort(),
     );
   });
 

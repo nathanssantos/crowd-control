@@ -6,7 +6,6 @@ import type {
   Persona,
 } from '@crowd-control/assistant-brain';
 import type { BrainEvent, BrainTurn } from '@crowd-control/assistant-runtime';
-import { emptyWorkspace } from '@crowd-control/core';
 import { type ProposalItem, ROOT_ASSISTANT_ID, type UserUtterance } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import { type BrainAdapterOptions, createBrainAdapter, RELEASED } from './brain-adapter.ts';
@@ -66,6 +65,7 @@ function harness(overrides: Partial<BrainAdapterOptions> = {}) {
   const events: BrainEvent[] = [];
   const items: ProposalItem[] = [];
   const started: string[] = [];
+  const context = { text: 'Memória:\n- canal de deploy' };
   const state = {
     configDirectory: '/accounts/work' as string | null,
     session: null as string | null,
@@ -84,6 +84,7 @@ function harness(overrides: Partial<BrainAdapterOptions> = {}) {
       brains.push(fake);
       return {
         send: (sent) => fake.sent.push(sent),
+        contextUsage: () => Promise.resolve({ totalTokens: 0, categories: [], mcpTools: [] }),
         cancel: () => {
           fake.cancels += 1;
           return Promise.resolve();
@@ -115,12 +116,7 @@ function harness(overrides: Partial<BrainAdapterOptions> = {}) {
       }
       return Promise.resolve(connectors);
     },
-    situation: () =>
-      Promise.resolve({
-        state: emptyWorkspace(),
-        now: new Date('2026-11-28T12:00:00.000Z'),
-        timeZone: 'UTC',
-      }),
+    context: () => Promise.resolve(context.text),
     storedSession: () => state.session,
     sessionStarted: (id) => {
       state.session = id;
@@ -133,7 +129,7 @@ function harness(overrides: Partial<BrainAdapterOptions> = {}) {
   });
   adapter.listen((event) => events.push(event));
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-  return { adapter, brains, events, items, started, state, settle };
+  return { adapter, brains, events, items, started, state, settle, context };
 }
 
 describe('the real brain behind the runtime port', () => {
@@ -151,16 +147,67 @@ describe('the real brain behind the runtime port', () => {
       resume: null,
     });
     expect(brains[0]!.sent[0]).toMatchObject({ utterance: SAID, notice: null });
-    expect(brains[0]!.sent[0]!.situation).toContain('Situação às');
   });
 
-  it('the first turn carries the whole situation, the next ones only what changed', async () => {
-    const { adapter, brains, settle } = harness();
+  it('the situation of the projects is never pushed; the context goes first and again only when it changed', async () => {
+    const { adapter, brains, settle, context } = harness();
     adapter.send(turn());
     adapter.send(turn({ turnId: 'turn-2' }));
     await settle();
-    expect(brains[0]!.sent[1]!.situation).toBe('Nada mudou desde o último turno.');
+    expect(brains[0]!.sent[0]!.context).toBe('Memória:\n- canal de deploy');
+    expect(brains[0]!.sent[1]!.context).toBeNull();
+    expect(JSON.stringify(brains[0]!.sent)).not.toContain('Situação');
+    context.text = 'Memória:\n- canal de deploy\n- reunião às 10h';
+    adapter.send(turn({ turnId: 'turn-3' }));
+    await settle();
+    expect(brains[0]!.sent[2]!.context).toContain('reunião às 10h');
     expect(brains).toHaveLength(1);
+  });
+
+  it('warming starts the session before the first turn, once, with no turn sent', async () => {
+    const { adapter, brains, settle } = harness();
+    await adapter.warm({
+      name: 'Case',
+      model: 'sonnet',
+      persona: { prompt: 'Fala curta.', honesty: 90, humor: 75 },
+    });
+    await adapter.warm({
+      name: 'Case',
+      model: 'sonnet',
+      persona: { prompt: 'Fala curta.', honesty: 90, humor: 75 },
+    });
+    expect(brains).toHaveLength(1);
+    expect(brains[0]!.sent).toEqual([]);
+    adapter.send(turn());
+    await settle();
+    expect(brains).toHaveLength(1);
+    expect(brains[0]!.personas).toEqual([]);
+    adapter.release();
+    await adapter.warm({
+      name: 'Case',
+      model: 'sonnet',
+      persona: { prompt: 'x', honesty: 1, humor: 1 },
+    });
+    expect(brains).toHaveLength(1);
+  });
+
+  it('is busy from a turn sent until the turn ends', async () => {
+    const { adapter, brains, settle } = harness();
+    expect(adapter.busy()).toBe(false);
+    adapter.send(turn());
+    expect(adapter.busy()).toBe(true);
+    await settle();
+    expect(adapter.busy()).toBe(true);
+    brains[0]!.options.handlers.onTurnEnd({
+      isError: false,
+      durationMs: 1,
+      inputTokens: 0,
+      outputTokens: 0,
+      cacheReadTokens: 0,
+      cacheCreationTokens: 0,
+      costUsd: 0,
+    });
+    expect(adapter.busy()).toBe(false);
   });
 
   it('hands each closed sentence over as a piece of the turn, then says if it waits for you', async () => {
@@ -306,7 +353,7 @@ describe('the real brain behind the runtime port', () => {
     adapter.send(turn({ turnId: 'turn-3' }));
     await settle();
     expect(brains).toHaveLength(2);
-    expect(brains[1]!.sent[0]!.situation).toContain('Situação às');
+    expect(brains[1]!.sent[0]!.context).toBe('Memória:\n- canal de deploy');
   });
 
   it('a service turn uses the last persona; with no turn before, there is nothing to say', async () => {

@@ -15,7 +15,7 @@ SPELLING_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 PORTUGUESE_INTERJECTION_SPELLINGS: Mapping[str, tuple[str, ...]] = {
-    "ei": ("e", "e ai", "em", "ok"),
+    "ei": ("e", "e ai", "em", "ok", "hey"),
     "o": ("oh", "ou", "ao", "opa"),
 }
 
@@ -85,6 +85,8 @@ class WakeMatch:
     remainder: str
     confidence: float = 1.0
     remainder_text: str = ""
+    name_only: bool = False
+    before: str = ""
 
 
 @dataclass(frozen=True)
@@ -199,12 +201,24 @@ class WakePhraseMatcher:
             if leading is not None and leading[0] < len(heard) and self._name_glued_after(before[-1], heard[leading[0]]):
                 return self._after_name(pattern, heard, leading[0] + 1, leading[1] + GLUED_PENALTY)
         found = self._words_at(before, heard, start)
-        if found is None and start == 0 and self._tolerance.name_alone_at_start:
+        if found is None and start == 0 and self._tolerance.name_alone_at_start and before:
             found = (start, MISSING_WORD_PENALTY * len(before))
         if found is None or (name_size := self._name_span(heard, found[0])) is None:
             return None
         name_penalty = self._name_penalty("".join(heard[found[0] : found[0] + name_size]))
         return self._after_name(pattern, heard, found[0] + name_size, found[1] + name_penalty)
+
+
+    def _is_name_span_at(self, heard: list[str], start: int, end: int) -> bool:
+        return self._name_span(heard, start) == end - start
+
+    def leading_spellings(self) -> frozenset[tuple[str, ...]]:
+        return frozenset(
+            tuple(spelling)
+            for pattern in self._patterns
+            for expected in pattern.words_before_name
+            for spelling in self._spellings(expected)
+        )
 
     def find(self, transcript: str) -> WakeMatch | None:
         heard = _HeardWords.of(transcript)
@@ -213,11 +227,14 @@ class WakePhraseMatcher:
                 matched = self._match_at(pattern, heard.words, start)
                 if matched is not None:
                     end, penalty = matched
+                    name_only = bool(pattern.words_before_name) and self._is_name_span_at(heard.words, start, end)
                     return WakeMatch(
                         phrase=pattern.phrase,
                         heard=" ".join(heard.words[start:end]),
                         remainder=" ".join(heard.words[end:]),
                         confidence=round(max(0.0, 1.0 - penalty), 2),
                         remainder_text=heard.text_from(end),
+                        name_only=name_only,
+                        before=" ".join(heard.words[:start]),
                     )
         return None

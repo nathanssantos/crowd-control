@@ -10,7 +10,9 @@ import numpy as np
 
 from assistant_voice.audio import SPEECH_SAMPLE_RATE, Pcm
 from assistant_voice.process.settings import VoiceSettings, configure
+from assistant_voice.phrases import WakeMatch
 from assistant_voice.process.timeline import PlaybackTimeline
+from assistant_voice.request_text import request_from
 from assistant_voice.term_correction import correct_terms
 from assistant_voice.transcription import Transcript
 from assistant_voice.vad import VAD_FRAME_SAMPLES, SegmenterSettings, UtteranceSegmenter
@@ -261,10 +263,8 @@ class VoiceEngine:
         try:
             if job.source == WAKE_SOURCE:
                 self._run_wake(job)
-            elif job.source == FOLLOW_UP_SOURCE:
-                self._run_follow_up(job)
             else:
-                self._deliver(job, self._transcribe_request(job).text)
+                self._run_spoken_request(job)
         except Exception as error:
             self._emit("error", {"code": "transcription.failed", "message": str(error), "source": job.source})
 
@@ -274,24 +274,22 @@ class VoiceEngine:
             job.pcm, prompt=settings.request_prompt(job.utterance_terms), language=settings.language
         )
 
-    def _run_wake(self, job: TranscriptionJob) -> None:
-        settings = self._settings
-        transcript = self._small.transcribe(job.pcm, prompt=settings.wake_prompt, language=settings.language)
-        match = settings.matcher.find(transcript.text)
-        if match is None:
-            return
-        awaiting_until = None if match.remainder else job.end_time + settings.follow_up_seconds
+    def _emit_wake(
+        self, job: TranscriptionJob, match: WakeMatch, text: str, *, request_follows: bool
+    ) -> float | None:
+        awaiting_until = None if request_follows else job.end_time + self._settings.follow_up_seconds
         self._emit(
             "wake",
             {
                 "phrase": match.phrase,
-                "text": transcript.text,
+                "text": text,
                 "heard": match.heard,
                 "confidence": match.confidence,
+                "source": job.source,
                 "audioStartAt": round(job.start_time * 1000),
                 "audioEndAt": round(job.end_time * 1000),
                 "overAssistant": self._timeline.overlaps(job.start_time, job.end_time),
-                "utteranceId": job.utterance_id if match.remainder else None,
+                "utteranceId": job.utterance_id if request_follows else None,
                 "awaitingRequestUntil": round(awaiting_until * 1000) if awaiting_until else None,
             },
         )
@@ -299,21 +297,44 @@ class VoiceEngine:
             with self._lock:
                 self._awaiting_request_until = awaiting_until
             self._preload_large()
-            return
-        request = self._transcribe_request(job).text
-        repeated = settings.matcher.find(request)
-        self._deliver(job, repeated.remainder_text if repeated else match.remainder_text)
+        return awaiting_until
 
-    def _run_follow_up(self, job: TranscriptionJob) -> None:
-        text = self._transcribe_request(job).text
-        repeated = self._settings.matcher.find(text)
-        if repeated is not None:
-            text = repeated.remainder_text
-        if not text.strip():
+    def _drop(self, job: TranscriptionJob, text: str, reason: str) -> None:
+        self._emit("utterance.dropped", {"id": job.utterance_id, "source": job.source, "reason": reason, "rawText": text})
+
+    def _run_wake(self, job: TranscriptionJob) -> None:
+        settings = self._settings
+        transcript = self._small.transcribe(job.pcm, prompt=settings.wake_prompt, language=settings.language)
+        match = settings.matcher.find(transcript.text)
+        if match is None:
             return
-        with self._lock:
-            self._awaiting_request_until = 0.0
-        self._deliver(job, text)
+        heard_request = request_from(match.remainder_text, settings.matcher)
+        if heard_request.dropped:
+            self._emit_wake(job, match, transcript.text, request_follows=False)
+            return
+        self._emit_wake(job, match, transcript.text, request_follows=True)
+        text = self._transcribe_request(job).text
+        request = request_from(text, settings.matcher)
+        if request.wake is None:
+            request = heard_request
+        if request.dropped:
+            self._drop(job, text, request.dropped)
+            return
+        self._deliver(job, request.text)
+
+    def _run_spoken_request(self, job: TranscriptionJob) -> None:
+        text = self._transcribe_request(job).text
+        request = request_from(text, self._settings.matcher, strip_name_alone=False)
+        if request.dropped:
+            if request.wake is not None:
+                self._emit_wake(job, request.wake, text, request_follows=False)
+            if job.source == PUSH_TO_TALK_SOURCE or request.wake is not None:
+                self._drop(job, text, request.dropped)
+            return
+        if job.source == FOLLOW_UP_SOURCE:
+            with self._lock:
+                self._awaiting_request_until = 0.0
+        self._deliver(job, request.text)
 
     def _deliver(self, job: TranscriptionJob, text: str) -> None:
         corrected = correct_terms(text, self._settings.correction_terms(job.utterance_terms))

@@ -106,6 +106,14 @@ class VoiceProcess:
             try:
                 return {"settings": self.engine.configure(params).describe()}
             except ConfigurationError as error:
+                self.emit(
+                    "error",
+                    {
+                        "code": "configure.refused",
+                        "message": f"configure changed nothing: {error}",
+                        "field": error.field,
+                    },
+                )
                 raise CommandError("param.invalid", str(error), param=error.field) from error
         if command.name == "wake.set":
             enabled = params.get("enabled")
