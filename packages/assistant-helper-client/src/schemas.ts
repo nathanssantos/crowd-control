@@ -255,6 +255,7 @@ export const commandSchemas = {
     params: z.strictObject({
       bundleId: z.string().optional(),
       path: z.string().optional(),
+      name: z.string().optional(),
       activate: z.boolean().optional(),
     }),
     result: runningApp,

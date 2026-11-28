@@ -527,10 +527,11 @@ public final class Helper {
         handlers[CommandName.appOpen] = { [unowned self] request, respond in
             let bundleId = try request.string("bundleId")
             let path = try request.string("path")
-            guard bundleId != nil || path != nil else { throw ControlFailure.missingParam("bundleId") }
+            let name = try request.string("name")
+            guard bundleId != nil || path != nil || name != nil else { throw ControlFailure.missingParam("bundleId") }
             let activate = try request.bool("activate") ?? true
             DispatchQueue.main.async {
-                self.desktop.openApp(bundleId: bundleId, path: path, activate: activate) { respond($0) }
+                self.desktop.openApp(bundleId: bundleId, path: path, name: name, activate: activate) { respond($0) }
             }
         }
         handlers[CommandName.appActivate] = { [unowned self] request, respond in

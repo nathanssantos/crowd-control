@@ -12,9 +12,40 @@ final class Desktop {
         self.permissions = permissions
     }
 
-    func openApp(bundleId: String?, path: String?, activate: Bool, completion: @escaping (Result<JSONValue, ControlFailure>) -> Void) {
+    static let applicationFolders = [
+        "/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities",
+        NSHomeDirectory() + "/Applications",
+    ]
+
+    static func folded(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            .replacingOccurrences(of: ".app", with: "")
+            .trimmingCharacters(in: .whitespaces)
+    }
+
+    static func applicationNamed(_ name: String) -> URL? {
+        let wanted = folded(name)
+        guard !wanted.isEmpty else { return nil }
+        for folder in applicationFolders {
+            let entries = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
+            for entry in entries where entry.hasSuffix(".app") {
+                let path = (folder as NSString).appendingPathComponent(entry)
+                if folded(entry) == wanted || folded(FileManager.default.displayName(atPath: path)) == wanted {
+                    return URL(fileURLWithPath: path)
+                }
+            }
+        }
+        return nil
+    }
+
+    func openApp(bundleId: String?, path: String?, name: String? = nil, activate: Bool, completion: @escaping (Result<JSONValue, ControlFailure>) -> Void) {
         let url: URL
-        if let path {
+        if let name {
+            guard let found = Desktop.applicationNamed(name) else {
+                return completion(.failure(ControlFailure(code: ErrorCode.appNotFound, message: "No app named \(name).")))
+            }
+            url = found
+        } else if let path {
             guard FileManager.default.fileExists(atPath: path) else {
                 return completion(.failure(ControlFailure(code: ErrorCode.appNotFound, message: "No app at \(path).")))
             }

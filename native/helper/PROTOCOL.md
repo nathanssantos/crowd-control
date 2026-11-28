@@ -137,7 +137,7 @@ prompting, and fails with `permission.missing` when it is not granted. Only `per
 | `mic.users` | — | — | `processes`: [{`pid`, `bundleId`, `executable`}] of the **other** processes capturing audio input now, and `excludesPid` (the helper) |
 | `hotkey.set` | `key`, `modifiers` (list of `command`, `option`, `control`, `shift`) | — | `hotkey` {`key`, `modifiers`}, `registered`. Replaces the previous hotkey |
 | `hotkey.clear` | — | — | `cleared` (false when none was set) |
-| `app.open` | `bundleId` or `path`, `activate` bool (default true) | — | `pid`, `bundleId`, `name`, `executable`, `active` |
+| `app.open` | `bundleId`, `path` or `name` (the app's file name or its name in the person's language, without case or accents, looked up in the application folders), `activate` bool (default true) | — | `pid`, `bundleId`, `name`, `executable`, `active` |
 | `url.open` | `url`, required: an `http` or `https` address | — | `url`, `opened`. Opens the address in the person's default browser. Fails with `url.invalid` for any other address and `url.openFailed` when the system does not open it. In test mode it checks the address and answers `opened: false`, without opening anything |
 | `app.activate` | `bundleId` or `pid` | — | the app, plus `activated` (macOS may refuse to activate) |
 | `app.frontmost` | — | — | `app`: the frontmost app, or null |

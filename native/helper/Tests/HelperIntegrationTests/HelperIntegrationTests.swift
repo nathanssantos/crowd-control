@@ -282,6 +282,7 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
             #expect(code(try session.client.send(CommandName.appActivate)) == ErrorCode.missingParam)
             #expect(code(try session.client.send(CommandName.appOpen, ["bundleId": "local.crowd-control.absent-app"])) == ErrorCode.appNotFound)
             #expect(code(try session.client.send(CommandName.appOpen, ["path": "/Applications/Absent Crowd Control Fixture.app"])) == ErrorCode.appNotFound)
+            #expect(code(try session.client.send(CommandName.appOpen, ["name": "Absent Crowd Control Fixture"])) == ErrorCode.appNotFound)
             #expect(code(try session.client.send(CommandName.appOpen)) == ErrorCode.missingParam)
         }
     }
