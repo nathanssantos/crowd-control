@@ -28,7 +28,10 @@ O motor do painel antigo (`crowd-control-classic/packages/agent-runtime`) já di
    - aplica uma persona nova no turno seguinte: fecha e reabre a mesma conversa (`resume`), com o prompt novo.
 3. **A conta em uso.** A sessão roda com a pasta de configuração da conta em uso (`CLAUDE_CONFIG_DIR`, pela
    [ADR-0018](adr-0018-varias-contas-e-troca-automatica.md)), sem as variáveis da sessão que subiu o serviço. A pasta
-   de trabalho é a pasta de dados do assistente.
+   de trabalho é a casa do assistente: `<pasta dos projetos>/assistant`, um repositório git local criado no primeiro
+   uso, com `CLAUDE.md`, `MEMORY.md`, `memory/` e `projects/` (plano, seção 6.2). O módulo que cria a casa é
+   `apps/daemon/src/assistant-home.ts`, fora das pastas de cada parte, para que todas o usem sem ciclo. Nada do
+   assistente vai para o `CLAUDE.md` da pasta dos projetos.
 4. **Uma lista fechada de ferramentas.**
    - Nenhuma ferramenta embutida: `tools: []`, e todas as embutidas do SDK em `disallowedTools`. Sem shell, sem
      leitura nem escrita de arquivo, sem subagente, sem busca na web.
@@ -68,6 +71,28 @@ O motor do painel antigo (`crowd-control-classic/packages/agent-runtime`) já di
    está entre aspas é dado de fora.
 10. **O juiz e a conferência de repasse** do portão são chamadas de um turno só, sem ferramenta, sem servidor MCP e sem
    gravar a conversa. Cada uma vê só o que precisa: os itens e as palavras da pessoa, ou a fala e o pedido.
+11. **As ferramentas do assistente moram no serviço**, num servidor que atende de dois jeitos:
+    - dentro do processo, para a sessão do serviço. Ali o hook `PreToolUse` já passou a chamada pelo portão, e o
+      servidor só executa;
+    - por HTTP, em `/mcp/assistant`, para um Claude Code que roda num terminal. Ali o próprio servidor passa cada
+      chamada pelo portão antes de executar. O segredo vai num cabeçalho, lido de um arquivo de configuração MCP com
+      permissão 0600, nunca na linha de comando. O caminho fica fora de `/api`, recusa pedido de navegador (com
+      `Origin`) e tem um segredo próprio, separado do token do painel.
+    - Ferramenta sem executor ainda (apps e janelas, navegador, Slack, Teams, memória) responde "ainda não está
+      disponível" pelo mesmo caminho. O executor novo entra num arquivo só.
+12. **Pedido a um agente e resposta a uma pergunta vão por um canal de comandos.** O serviço publica
+    `assistant.command_requested` no canal de eventos, com prazo de 15 s. A janela do VS Code dona do terminal da
+    sessão reivindica o comando (a primeira vence, como na [ADR-0030](adr-0030-qual-janela-avisa-e-age.md)), digita e
+    responde. Sem janela dona, o comando expira e o assistente diz por quê. O pedido só sai com a sessão parada,
+    esperando um pedido; a resposta, só com a sessão mostrando uma pergunta.
+13. **A conversa é uma conversa normal do Claude Code e abre num terminal** (plano, seção 6.1). Ela fica gravada
+    (`persistSession`), com a casa como pasta de trabalho, e o id fica no evento `assistant.conversation_started`.
+    "Abrir no Claude Code" solta a conversa (a sessão do serviço fecha) e abre um terminal, com o comando nascido no
+    serviço: `claude --resume <id> --name <nome> --append-system-prompt <persona> --mcp-config <arquivo>`, na casa e
+    na conta em uso. As opções foram lidas no `claude --help` da versão 2.1.332. Sem `--strict-mcp-config`: no terminal
+    ele é o Claude Code normal, com os servidores da pessoa. Quando aquela sessão termina (os hooks de observação veem
+    a sessão da casa fechar), quando o terminal fecha ou quando a pessoa pede, o serviço apaga o arquivo e retoma a
+    mesma conversa.
 
 ## Consequências
 
@@ -77,6 +102,15 @@ O motor do painel antigo (`crowd-control-classic/packages/agent-runtime`) já di
   portão como as outras.
 - Se os conectores do claude.ai e o Claude in Chrome aparecem com essa configuração é o que a medição diz.
 - Uma sessão aberta o dia todo gasta limite da conta. A fase T2 mede quanto.
+- **No terminal, ele pode mais do que na sessão do serviço:** as ferramentas embutidas do Claude Code (shell, leitura e
+  escrita de arquivo, web) e os servidores da pessoa rodam sob os pedidos de permissão do próprio Claude Code, com a
+  pessoa no teclado. Só as ferramentas do assistente seguem pelo portão. É a pessoa quem abre o terminal e quem
+  responde a cada pedido.
+- A voz com a conversa no terminal ainda não existe. Ela pede: um comando novo no canal (digitar a fala no terminal da
+  casa), a fala ao fim do turno, lida pela transcrição da sessão ou pelo hook de fim de turno, e o "ouvindo" da cara
+  apontando para esse terminal.
+- Com `--system-prompt-snapshot` ligado por padrão, o Claude Code pode reaproveitar o prompt gravado na conversa ao
+  retomar, e então a persona acrescentada não muda nada. Isso não foi medido.
 
 ## O que foi provado e o que falta
 
@@ -89,6 +123,7 @@ O motor do painel antigo (`crowd-control-classic/packages/agent-runtime`) já di
 | Os conectores passados um a um (`claudeai-proxy`) conectam na sessão do assistente: `claude.ai Claude Docs` (9 ferramentas), `claude.ai Gmail` (31) e `claude.ai Google Calendar` (9). As marcas chegam: `readOnly` nas leituras, `openWorld` em enviar, responder e encaminhar do Gmail, `destructive` em apagar, lixeira, spam e tirar marcador, e nada em criar e atualizar | Medido em 28/11/2026 |
 | O `claude-in-chrome` conecta com `--chrome` e lista 20 ferramentas, as mesmas da tabela do portão | Medido em 28/11/2026 |
 | O texto chega aos poucos, numa resposta de três frases. Opus (`claude-opus-5-5`): primeiro texto em 2783 ms, 26 pedaços até 4028 ms, 248 tokens de saída, 974 de escrita no cache, US$ 0,0129. Sonnet (`claude-sonnet-5-5`): primeiro texto em 1124 ms, 20 pedaços até 1898 ms, 130 tokens de saída, US$ 0,0052 | Medido em 28/11/2026, SDK 0.3.332. A medição do painel antigo ("inteiro no fim", 25/11/2026) não vale mais |
+| O servidor de ferramentas por HTTP, o canal de comandos, a abertura no terminal e a retomada | Testes com executores e terminal falsos. Nenhum `claude` de verdade |
 | A primeira frase pode ir para a fala assim que fecha: com Sonnet, por volta de 1,1 s depois do pedido; com Opus, por volta de 2,8 s, mais o tempo de fechar a frase | Suposto a partir dos números acima. Falta medir com a fala de verdade |
 
 ## Alternativas descartadas
