@@ -243,6 +243,7 @@ final class TestAudioBackend: AudioBackend {
 private final class RunningEngine {
     enum Role {
         case output
+        case input
         case voice
     }
 
@@ -282,6 +283,7 @@ final class LiveAudioBackend: AudioBackend {
     private let setupQueue = DispatchQueue(label: "crowd-control.helper.audio-setup")
     private let meter: LevelMeter
     private var output: RunningEngine?
+    private var input: RunningEngine?
     private var voice: RunningEngine?
     private var captureSettings: VoiceProcessingSettings?
     private var captureSink: CaptureSink?
@@ -301,7 +303,7 @@ final class LiveAudioBackend: AudioBackend {
     private var speaking: RunningEngine? { voice ?? output }
 
     var inputLatencyNanoseconds: UInt64 {
-        guard let capturing = voice else { return 0 }
+        guard let capturing = voice ?? input else { return 0 }
         return UInt64(max(0, capturing.engine.inputNode.presentationLatency) * 1e9)
     }
 
@@ -328,9 +330,9 @@ final class LiveAudioBackend: AudioBackend {
     }
 
     func applyVoiceProcessing(_ settings: VoiceProcessingSettings, completion: @escaping (ControlFailure?) -> Void) {
-        guard captureSettings != nil else { return completion(nil) }
+        guard let previous = captureSettings else { return completion(nil) }
         captureSettings = settings
-        guard let running = voice else { return reconcile(completion) }
+        guard previous.enabled == settings.enabled, let running = voice else { return reconcile(completion) }
         setupQueue.async {
             LiveAudioBackend.configure(running.engine.inputNode, settings: settings)
             self.queue.async { completion(nil) }
@@ -338,7 +340,6 @@ final class LiveAudioBackend: AudioBackend {
     }
 
     private static func configure(_ input: AVAudioInputNode, settings: VoiceProcessingSettings) {
-        input.isVoiceProcessingBypassed = !settings.enabled
         input.voiceProcessingOtherAudioDuckingConfiguration = AVAudioVoiceProcessingOtherAudioDuckingConfiguration(
             enableAdvancedDucking: ObjCBool(settings.advancedDucking),
             duckingLevel: settings.otherAudioDuckingLevel.avLevel
@@ -401,63 +402,81 @@ final class LiveAudioBackend: AudioBackend {
         captureSettings = nil
         captureSink = nil
         stopMarkTimer()
-        [voice, output].compactMap { $0 }.forEach { engine in setupQueue.sync { self.stopOnSetupQueue(engine) } }
+        [voice, input, output].compactMap { $0 }.forEach { engine in setupQueue.sync { self.stopOnSetupQueue(engine) } }
         voice = nil
+        input = nil
         output = nil
     }
 
-    private struct Wanted: Equatable {
+    private struct Wanted {
         var voice: VoiceProcessingSettings?
+        var plainInput: Bool
         var output: Bool
     }
 
     private func wanted() -> Wanted {
-        Wanted(voice: captureSettings, output: speech.isActive)
+        guard let settings = captureSettings else { return Wanted(voice: nil, plainInput: false, output: speech.isActive) }
+        if settings.enabled { return Wanted(voice: settings, plainInput: false, output: false) }
+        return Wanted(voice: nil, plainInput: true, output: speech.isActive)
     }
 
     private func reconcile(_ completion: @escaping (ControlFailure?) -> Void) {
         let target = wanted()
         let sink = captureSink
-        let current = (output: output, voice: voice)
+        let current = (output: output, input: input, voice: voice)
         let volume = self.volume
         setupQueue.async { [weak self] in
             guard let self else { return }
             var failure: ControlFailure?
-            var next: RunningEngine?
+            var speaking: RunningEngine?
             do {
                 if let settings = target.voice, let sink {
-                    next = try current.voice ?? self.startWithRetries { try self.buildVoice(settings: settings, sink: sink, volume: volume) }
+                    speaking = try current.voice ?? self.startWithRetries { try self.buildVoice(settings: settings, sink: sink, volume: volume) }
                 } else if target.output {
-                    next = try current.output ?? self.startWithRetries { try self.buildOutput(volume: volume) }
+                    speaking = try current.output ?? self.startWithRetries { try self.buildOutput(volume: volume) }
                 }
-            } catch let error as ControlFailure {
-                failure = error
             } catch {
-                failure = ControlFailure(code: ErrorCode.captureFailed, message: "The audio engine did not start: \(error)")
+                failure = LiveAudioBackend.failure(error)
             }
             self.queue.async {
                 var retired: [RunningEngine] = []
                 if failure == nil {
-                    if let next, let generation = next.generation, next !== current.voice, next !== current.output {
+                    if let speaking, let generation = speaking.generation, speaking !== current.voice, speaking !== current.output {
                         self.speech.activate(generation: generation)
                     }
-                    let keepVoice = next != nil && next === current.voice
-                    let keepOutput = next != nil && next === current.output
-                    if let old = current.voice, !keepVoice { retired.append(old) }
-                    if let old = current.output, !keepOutput { retired.append(old) }
-                    self.voice = next?.role == .voice ? next : nil
-                    self.output = next?.role == .output ? next : nil
+                    if let old = current.voice, speaking !== old { retired.append(old) }
+                    if let old = current.output, speaking !== old { retired.append(old) }
+                    if let old = current.input, !target.plainInput { retired.append(old) }
+                    self.voice = speaking?.role == .voice ? speaking : nil
+                    self.output = speaking?.role == .output ? speaking : nil
+                    if !target.plainInput { self.input = nil }
                 } else if target.voice != nil, let old = current.voice {
                     retired.append(old)
                     self.voice = nil
                 }
-                if self.output != nil || self.voice != nil { self.startMarkTimer() } else { self.stopMarkTimer() }
                 self.setupQueue.async {
                     retired.forEach { self.stopOnSetupQueue($0) }
-                    self.queue.async { completion(failure) }
+                    var newInput: RunningEngine?
+                    if failure == nil, target.plainInput, current.input == nil || retired.contains(where: { $0 === current.input }), let sink {
+                        do {
+                            newInput = try self.startWithRetries { try self.buildInput(sink: sink) }
+                        } catch {
+                            failure = LiveAudioBackend.failure(error)
+                        }
+                    }
+                    self.queue.async {
+                        if let newInput { self.input = newInput }
+                        if failure != nil, target.plainInput, newInput == nil { self.input = current.input.flatMap { retired.contains(where: { $0 === current.input }) ? nil : $0 } }
+                        if self.output != nil || self.voice != nil { self.startMarkTimer() } else { self.stopMarkTimer() }
+                        completion(failure)
+                    }
                 }
             }
         }
+    }
+
+    private static func failure(_ error: Error) -> ControlFailure {
+        error as? ControlFailure ?? ControlFailure(code: ErrorCode.captureFailed, message: "The audio engine did not start: \(error)")
     }
 
     private func stopOnSetupQueue(_ engine: RunningEngine) {
@@ -520,10 +539,43 @@ final class LiveAudioBackend: AudioBackend {
             throw ControlFailure(code: ErrorCode.captureFailed, message: "There is no input device.")
         }
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, time in
-            firstBuffer.mark()
+            if LiveAudioBackend.carriesSound(buffer) { firstBuffer.mark() }
             let heardAt = time.isHostTimeValid ? UInt64(AVAudioTime.seconds(forHostTime: time.hostTime) * 1e9) : uptimeNanoseconds()
             sink.consume(buffer, firstSampleUptimeNanoseconds: heardAt)
         }
+    }
+
+    static let noiseFloorRootMeanSquare: Float = 3.16e-5 // -90 dBFS
+
+    static func carriesSound(_ buffer: AVAudioPCMBuffer) -> Bool {
+        guard let channels = buffer.floatChannelData, buffer.frameLength > 0 else { return false }
+        let samples = UnsafeBufferPointer(start: channels[0], count: Int(buffer.frameLength))
+        let sum = samples.reduce(Float(0)) { $0 + $1 * $1 }
+        return (sum / Float(samples.count)).squareRoot() > noiseFloorRootMeanSquare
+    }
+
+    private func awaitSound(_ firstBuffer: FirstBuffer) throws {
+        let deadline = uptimeNanoseconds() + LiveAudioBackend.firstBufferWaitNanoseconds
+        while !firstBuffer.hasArrived, uptimeNanoseconds() < deadline { usleep(10_000) }
+        guard firstBuffer.hasArrived else {
+            throw ControlFailure(code: ErrorCode.captureFailed, message: "The microphone started but delivered only silence.")
+        }
+    }
+
+    private func buildInput(sink: CaptureSink) throws -> RunningEngine {
+        let engine = AVAudioEngine()
+        let firstBuffer = FirstBuffer()
+        try tap(engine, sink: sink, firstBuffer: firstBuffer)
+        engine.prepare()
+        do {
+            try engine.start()
+            try awaitSound(firstBuffer)
+        } catch {
+            engine.inputNode.removeTap(onBus: 0)
+            engine.stop()
+            throw error
+        }
+        return RunningEngine(role: .input, engine: engine, sourceNode: nil, generation: nil, hasInputTap: true)
     }
 
     private func buildOutput(volume: Float) throws -> RunningEngine {
@@ -550,11 +602,7 @@ final class LiveAudioBackend: AudioBackend {
             try tap(engine, sink: sink, firstBuffer: firstBuffer)
             engine.prepare()
             try engine.start()
-            let deadline = uptimeNanoseconds() + LiveAudioBackend.firstBufferWaitNanoseconds
-            while !firstBuffer.hasArrived, uptimeNanoseconds() < deadline { usleep(10_000) }
-            guard firstBuffer.hasArrived else {
-                throw ControlFailure(code: ErrorCode.captureFailed, message: "The microphone started but delivered no audio.")
-            }
+            try awaitSound(firstBuffer)
         } catch {
             engine.mainMixerNode.removeTap(onBus: 0)
             input.removeTap(onBus: 0)
