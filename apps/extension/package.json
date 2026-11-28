@@ -159,6 +159,29 @@
         "command": "crowdControl.openScreen",
         "title": "Abrir a tela",
         "category": "Crowd Control"
+      },
+      {
+        "command": "crowdControl.speakToSession",
+        "title": "Falar com esta sessão",
+        "category": "Crowd Control",
+        "icon": "$(mic)"
+      },
+      {
+        "command": "crowdControl.stopSpeaking",
+        "title": "Parar de gravar",
+        "category": "Crowd Control",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "crowdControl.speakInTerminal",
+        "title": "Falar no terminal",
+        "category": "Crowd Control",
+        "icon": "$(mic)"
+      },
+      {
+        "command": "crowdControl.prepareDictation",
+        "title": "Preparar o ditado",
+        "category": "Crowd Control"
       }
     ],
     "menus": {
@@ -182,6 +205,10 @@
         {
           "command": "crowdControl.openScreen",
           "when": "false"
+        },
+        {
+          "command": "crowdControl.speakToSession",
+          "when": "false"
         }
       ],
       "view/title": [
@@ -203,6 +230,21 @@
       ],
       "view/item/context": [
         {
+          "command": "crowdControl.speakToSession",
+          "when": "(view == crowdControl.sessions || view == crowdControl.needsYou) && viewItem =~ /speakable/ && !terminalDictationInProgress",
+          "group": "inline@1"
+        },
+        {
+          "command": "crowdControl.speakToSession",
+          "when": "(view == crowdControl.sessions || view == crowdControl.needsYou) && viewItem =~ /speakable$/ && terminalDictationInProgress",
+          "group": "inline@1"
+        },
+        {
+          "command": "crowdControl.stopSpeaking",
+          "when": "(view == crowdControl.sessions || view == crowdControl.needsYou) && viewItem =~ /recording$/ && terminalDictationInProgress",
+          "group": "inline@1"
+        },
+        {
           "command": "crowdControl.dismiss",
           "when": "view == crowdControl.needsYou && viewItem == pending",
           "group": "inline"
@@ -214,11 +256,25 @@
         },
         {
           "command": "crowdControl.goToTerminal",
-          "when": "view == crowdControl.needsYou && viewItem == waiting_session",
+          "when": "view == crowdControl.needsYou && viewItem =~ /^waiting_session/",
           "group": "inline"
         }
       ]
-    }
+    },
+    "keybindings": [
+      {
+        "command": "crowdControl.speakInTerminal",
+        "key": "ctrl+alt+v",
+        "mac": "alt+cmd+v",
+        "when": "terminalFocus && !terminalDictationInProgress"
+      },
+      {
+        "command": "crowdControl.stopSpeaking",
+        "key": "ctrl+alt+v",
+        "mac": "alt+cmd+v",
+        "when": "terminalDictationInProgress"
+      }
+    ]
   },
   "scripts": {
     "build": "esbuild src/vscode/extension.ts --bundle --platform=node --format=cjs --target=node22 --external:vscode --external:bufferutil --external:utf-8-validate --sourcemap --outfile=dist/extension.cjs",

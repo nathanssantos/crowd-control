@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import type { TreeView as TreeContent } from '../views/status.ts';
-import type { ViewNode } from '../views/view-node.ts';
+import { contextValueOf, type ViewNode } from '../views/view-node.ts';
 
 export const OPEN_PENDING_COMMAND = 'crowdControl.openPending';
 export const GO_TO_TERMINAL_COMMAND = 'crowdControl.goToTerminal';
@@ -11,6 +11,7 @@ export class NodeTree implements vscode.TreeDataProvider<ViewNode>, vscode.Dispo
   private readonly changed = new vscode.EventEmitter<undefined>();
   readonly onDidChangeTreeData = this.changed.event;
   private readonly view: vscode.TreeView<ViewNode>;
+  private recordingSessionId: string | null = null;
 
   constructor(viewId: string) {
     this.view = vscode.window.createTreeView(viewId, { treeDataProvider: this });
@@ -19,6 +20,12 @@ export class NodeTree implements vscode.TreeDataProvider<ViewNode>, vscode.Dispo
   show(content: TreeContent): void {
     this.nodes = content.nodes;
     this.view.message = content.message;
+    this.changed.fire(undefined);
+  }
+
+  markRecording(sessionId: string | null): void {
+    if (sessionId === this.recordingSessionId) return;
+    this.recordingSessionId = sessionId;
     this.changed.fire(undefined);
   }
 
@@ -39,7 +46,7 @@ export class NodeTree implements vscode.TreeDataProvider<ViewNode>, vscode.Dispo
     item.tooltip = node.tooltip;
     item.iconPath = new vscode.ThemeIcon(node.icon);
     item.accessibilityInformation = { label: node.accessibleLabel };
-    if (node.role) item.contextValue = node.role;
+    item.contextValue = contextValueOf(node, this.recordingSessionId);
     if (node.action?.kind === 'open_url') {
       item.command = {
         command: OPEN_PENDING_COMMAND,
