@@ -2,10 +2,7 @@
   "protocolVersion": 1,
   "playbackHeader": {
     "line": "CCPCM/1 rate=24000 speech=reply-42\n",
-    "sampleRates": [
-      16000,
-      24000
-    ]
+    "sampleRates": [16000, 24000]
   },
   "commands": {
     "helper.hello": {
@@ -36,10 +33,7 @@
             "sampleRate": 16000,
             "channels": 1
           },
-          "playbackSampleRates": [
-            16000,
-            24000
-          ],
+          "playbackSampleRates": [16000, 24000],
           "commands": [
             {
               "name": "window.focus",
@@ -297,10 +291,7 @@
         "command": "hotkey.set",
         "params": {
           "key": "F19",
-          "modifiers": [
-            "control",
-            "option"
-          ]
+          "modifiers": ["control", "option"]
         }
       },
       "response": {
@@ -309,10 +300,7 @@
         "result": {
           "hotkey": {
             "key": "f19",
-            "modifiers": [
-              "control",
-              "option"
-            ]
+            "modifiers": ["control", "option"]
           },
           "registered": true
         }
@@ -472,9 +460,7 @@
         "id": "c20",
         "command": "permissions.status",
         "params": {
-          "automationTargets": [
-            "com.apple.systemevents"
-          ],
+          "automationTargets": ["com.apple.systemevents"],
           "includeNotifications": true
         }
       },
@@ -581,9 +567,7 @@
     },
     "play.started": {
       "realInTestMode": true,
-      "optionalDataKeys": [
-        "offlineSinkFrame"
-      ],
+      "optionalDataKeys": ["offlineSinkFrame"],
       "line": {
         "event": "play.started",
         "uptimeNs": 123456789012,
@@ -600,9 +584,7 @@
     },
     "play.finished": {
       "realInTestMode": true,
-      "optionalDataKeys": [
-        "offlineSinkFrame"
-      ],
+      "optionalDataKeys": ["offlineSinkFrame"],
       "line": {
         "event": "play.finished",
         "uptimeNs": 123456789012,
@@ -695,10 +677,7 @@
         "data": {
           "hotkey": {
             "key": "f19",
-            "modifiers": [
-              "control",
-              "option"
-            ]
+            "modifiers": ["control", "option"]
           }
         }
       }
@@ -711,10 +690,7 @@
         "data": {
           "hotkey": {
             "key": "f19",
-            "modifiers": [
-              "control",
-              "option"
-            ]
+            "modifiers": ["control", "option"]
           }
         }
       }
