@@ -77,6 +77,7 @@ export interface AssistantHost {
 export interface AssistantHostOptions {
   mode: AssistantMode;
   browseRoot: string;
+  fixedHome?: string | null;
   startVoice?: (settings: () => PipelineSettings) => Promise<NativeVoiceStart>;
   faceAddress?: () => { url: string; token: string };
   log?: (message: string) => void;
@@ -128,7 +129,7 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
   const home = () => {
     const workspaceSettings = manager.snapshot().settings;
     const folder = assistantHomeOf({
-      chosenHome: assistantSettingsOf(workspaceSettings).home,
+      chosenHome: options.fixedHome ?? assistantSettingsOf(workspaceSettings).home,
       projectsFolder: workspaceSettings.projectsFolder ?? options.browseRoot,
     });
     mkdirSync(folder, { recursive: true, mode: OWNER_ONLY_DIRECTORY });

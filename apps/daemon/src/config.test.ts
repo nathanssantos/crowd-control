@@ -35,6 +35,27 @@ describe('service configuration', () => {
     );
   });
 
+  it('the assistant brain is the real one unless the live tool asks for the echo', () => {
+    expect(configFromEnvironment({}).assistantBrain).toBe('real');
+    expect(configFromEnvironment({ CROWD_CONTROL_ASSISTANT_BRAIN: 'echo' }).assistantBrain).toBe(
+      'echo',
+    );
+    expect(() => configFromEnvironment({ CROWD_CONTROL_ASSISTANT_BRAIN: 'other' })).toThrow(
+      /CROWD_CONTROL_ASSISTANT_BRAIN/,
+    );
+  });
+
+  it('the assistant home and the helper binary are only set when named', () => {
+    expect(configFromEnvironment({})).toMatchObject({ assistantHome: null, helperBinary: null });
+    expect(
+      configFromEnvironment({
+        CROWD_CONTROL_ASSISTANT_HOME: '/private/home',
+        CROWD_CONTROL_HELPER_BINARY: '/build/helper',
+      }),
+    ).toMatchObject({ assistantHome: '/private/home', helperBinary: '/build/helper' });
+    expect(configFromEnvironment({ CROWD_CONTROL_ASSISTANT_HOME: '' }).assistantHome).toBeNull();
+  });
+
   it('an unknown engine stops the service instead of falling back', () => {
     expect(() => configFromEnvironment({ CROWD_CONTROL_ENGINE: 'other' })).toThrow(
       /CROWD_CONTROL_ENGINE/,

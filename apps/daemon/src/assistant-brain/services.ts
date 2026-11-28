@@ -25,6 +25,7 @@ import {
 import { accountForProject, accountInUse } from '@crowd-control/core';
 import {
   ASSISTANT_STREAM,
+  ASSISTANT_TURN_REPORT_PREFIX,
   ASSISTANT_TOOLS_PATH,
   ASSISTANT_TOOLS_SECRET_FILE,
   assistantToolId,
@@ -72,7 +73,8 @@ const CLAUDE_AI_SCOPE = 'claudeai';
 type McpServerStatus = Awaited<ReturnType<typeof listAccountMcpServers>>[number];
 
 export interface AssistantBrainServicesOptions {
-  config: Pick<DaemonConfig, 'dataDirectory' | 'port' | 'browseRoot' | 'claudeConfigDirectory'>;
+  config: Pick<DaemonConfig, 'dataDirectory' | 'port' | 'browseRoot' | 'claudeConfigDirectory'> &
+    Partial<Pick<DaemonConfig, 'assistantHome'>>;
   manager: WorkspaceManager;
   store: Pick<EventStore, 'append' | 'subscribe' | 'readStream'>;
   loops: Pick<LoopReader, 'list' | 'read' | 'pause' | 'resume' | 'setMode'>;
@@ -135,7 +137,7 @@ export function createAssistantBrainServices(
   const settings = () => assistantSettingsOf(manager.snapshot().settings);
   const home = () =>
     assistantHomeOf({
-      chosenHome: settings().home,
+      chosenHome: config.assistantHome ?? settings().home,
       projectsFolder: projectsFolder(),
     });
   const configDirectory = () => accountInUse(manager.snapshot(), now())?.configDirectory ?? null;
@@ -378,6 +380,9 @@ export function createAssistantBrainServices(
       ].join('\n\n');
     },
     mask: mask.mask,
+    turnEnded: (result) => {
+      process.stderr.write(`${ASSISTANT_TURN_REPORT_PREFIX}${JSON.stringify(result)}\n`);
+    },
   });
   const authorization = createAuthorizationFlow({
     gate,

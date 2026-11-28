@@ -90,7 +90,7 @@ store.subscribe((event) => {
 loopWatch.sync();
 const loopFoldersTimer = setInterval(loopWatch.sync, LOOP_FOLDERS_CHECK_MS);
 loopFoldersTimer.unref();
-if (config.assistant === 'native') {
+if (config.assistant === 'native' && config.assistantBrain === 'real') {
   const { createAssistantBrainServices } = await import('./assistant-brain/services.ts');
   assistantBrain = createAssistantBrainServices({
     config,
@@ -103,9 +103,14 @@ if (config.assistant === 'native') {
     newId: randomUUID,
   });
 }
+const echoBrain =
+  config.assistant === 'native' && config.assistantBrain === 'echo'
+    ? (await import('@crowd-control/assistant-voice-pipeline')).createEchoBrain(() => [])
+    : null;
 const assistant = createAssistantHost({
   mode: config.assistant,
   browseRoot: config.browseRoot,
+  fixedHome: config.assistantHome,
   ...(config.assistant === 'native'
     ? {
         startVoice: async (settings) => {
@@ -116,6 +121,9 @@ const assistant = createAssistantHost({
             settings,
             clock: realClock,
             ownerPid: process.pid,
+            ...(config.helperBinary === null
+              ? {}
+              : { helper: { mode: 'child' as const, binary: config.helperBinary } }),
           });
           return started.available
             ? { available: true, voice: { ...started.pipeline, stop: started.stop } }
@@ -131,7 +139,7 @@ const assistant = createAssistantHost({
   store,
   newId: randomUUID,
   now,
-  brain: assistantBrain?.brain ?? null,
+  brain: assistantBrain?.brain ?? echoBrain,
   ...(assistantBrain ? { takeUtterance: assistantBrain.flow.takeUtterance } : {}),
 });
 const server = await buildServer({
