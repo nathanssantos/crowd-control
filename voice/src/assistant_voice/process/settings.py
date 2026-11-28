@@ -3,9 +3,10 @@ from dataclasses import dataclass, replace
 from functools import cached_property
 
 from assistant_voice.defaults import DEFAULT_ASSISTANT_NAME, DEFAULT_VOICE, DEFAULT_WAKE_PHRASE_TEMPLATES
-from assistant_voice.glossary import DEVELOPER_TERMS, build_initial_prompt
+from assistant_voice.glossary import build_initial_prompt
 from assistant_voice.models import KOKORO_VOICES
 from assistant_voice.phrases import NAME_PLACEHOLDER, WakePhraseMatcher, expand_wake_phrases, spelling_key
+from assistant_voice.vocabulary import Vocabulary
 
 SUPPORTED_PLAYBACK_RATES = (16000, 24000)
 MAXIMUM_GLOSSARY_TERMS = 200
@@ -22,6 +23,10 @@ class VoiceSettings:
     name: str = DEFAULT_ASSISTANT_NAME
     wake_phrases: tuple[str, ...] = DEFAULT_WAKE_PHRASE_TEMPLATES
     glossary: tuple[str, ...] = ()
+    skills: tuple[str, ...] = ()
+    projects: tuple[str, ...] = ()
+    sessions: tuple[str, ...] = ()
+    focus_project: str = ""
     language: str = "pt"
     voice: str = DEFAULT_VOICE
     playback_sample_rate: int = 16000
@@ -41,8 +46,25 @@ class VoiceSettings:
     def wake_prompt(self) -> str:
         return build_initial_prompt(extra_terms=(*self.glossary, self.name))
 
+    @cached_property
+    def vocabulary(self) -> Vocabulary:
+        return Vocabulary.build(
+            skills=self.skills,
+            projects=self.projects,
+            sessions=self.sessions,
+            extra=self.glossary,
+            focus_project=self.focus_project,
+        )
+
     def request_prompt(self, utterance_terms: tuple[str, ...] = ()) -> str:
-        return build_initial_prompt(extra_terms=(*utterance_terms, *self.glossary, *DEVELOPER_TERMS, self.name))
+        return self.vocabulary.prompt(leading=(*utterance_terms, self.name))
+
+    def correction_terms(self, utterance_terms: tuple[str, ...] = ()) -> tuple[str, ...]:
+        return (*utterance_terms, *self.vocabulary.canonical_terms())
+
+    @cached_property
+    def english_terms(self) -> tuple[str, ...]:
+        return tuple(term.canonical for term in self.vocabulary.spoken_english_terms())
 
     def describe(self) -> dict[str, object]:
         return {
@@ -50,6 +72,10 @@ class VoiceSettings:
             "wakePhrases": list(self.wake_phrases),
             "phrases": list(self.phrases),
             "glossary": list(self.glossary),
+            "skills": list(self.skills),
+            "projects": list(self.projects),
+            "sessions": list(self.sessions),
+            "focusProject": self.focus_project,
             "language": self.language,
             "voice": self.voice,
             "playbackSampleRate": self.playback_sample_rate,
@@ -104,8 +130,14 @@ def configure(current: VoiceSettings, params: Mapping[str, object]) -> VoiceSett
         if missing:
             raise ConfigurationError("wakePhrases", f"every phrase needs {NAME_PLACEHOLDER}: {missing}")
         changes["wake_phrases"] = phrases
-    if "glossary" in params:
-        changes["glossary"] = _terms(params, "glossary")
+    for field, attribute in (("glossary", "glossary"), ("skills", "skills"), ("projects", "projects"), ("sessions", "sessions")):
+        if field in params:
+            changes[attribute] = _terms(params, field)
+    if "focusProject" in params:
+        value = params["focusProject"]
+        if not isinstance(value, str):
+            raise ConfigurationError("focusProject", "must be a string")
+        changes["focus_project"] = " ".join(value.split())
     if "language" in params:
         language = _text(params, "language")
         if not language.isalpha() or len(language) > 3:
@@ -137,6 +169,10 @@ CONFIGURE_FIELDS = frozenset(
         "name",
         "wakePhrases",
         "glossary",
+        "skills",
+        "projects",
+        "sessions",
+        "focusProject",
         "language",
         "voice",
         "playbackSampleRate",

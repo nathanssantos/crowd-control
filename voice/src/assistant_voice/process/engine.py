@@ -11,6 +11,7 @@ import numpy as np
 from assistant_voice.audio import SPEECH_SAMPLE_RATE, Pcm
 from assistant_voice.process.settings import VoiceSettings, configure
 from assistant_voice.process.timeline import PlaybackTimeline
+from assistant_voice.term_correction import correct_terms
 from assistant_voice.transcription import Transcript
 from assistant_voice.vad import VAD_FRAME_SAMPLES, SegmenterSettings, UtteranceSegmenter
 
@@ -268,11 +269,17 @@ class VoiceEngine:
         self._deliver(job, text)
 
     def _deliver(self, job: TranscriptionJob, text: str) -> None:
+        corrected = correct_terms(text, self._settings.correction_terms(job.utterance_terms))
         self._emit(
             "utterance",
             {
                 "id": job.utterance_id,
-                "text": text,
+                "text": corrected.text,
+                "rawText": text,
+                "corrections": [
+                    {"heard": correction.heard, "term": correction.term, "rule": correction.rule}
+                    for correction in corrected.corrections
+                ],
                 "source": job.source,
                 "audioStartAt": round(job.start_time * 1000),
                 "audioEndAt": round(job.end_time * 1000),

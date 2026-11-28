@@ -137,6 +137,19 @@ O cliente TypeScript, `packages/assistant-helper-client`, tem duas partes:
   do app pelo LaunchServices. Esse comando constrói o app antes, porque precisa do Swift. Leva cerca de 1 min com o
   build, ou 10 s com o app já construído.
 
+**A voz de ponta a ponta.** `packages/assistant-voice-pipeline` liga o ajudante e o processo de voz à porta do
+assistente. Os testes de unidade, com o ajudante e o processo de voz simulados, ficam no portão, com a mesma cobertura
+mínima. O resto roda à parte:
+
+```
+ASSISTANT_VOICE_MODELS=<pasta dos modelos> pnpm assistant:pipeline:test
+```
+
+- Sobe o ajudante em modo de teste e o processo de voz de verdade, com os modelos da pasta indicada.
+- A fala da pessoa é um WAV feito com a voz do macOS (`say`). Nada usa o microfone ou os alto-falantes.
+- Precisa do ambiente do processo de voz em `.local/voice-venv` (`voice/scripts/uv.sh sync`).
+- Leva cerca de 3 min nesta máquina, com as medições do caminho inteiro (`PIPELINE_MEASURE_RUNS`, 5 por padrão).
+
 **Um formato, dois lados.** `native/helper/protocol/messages.json` tem um exemplo de cada mensagem. Os dois lados se
 conferem contra ele:
 

@@ -35,3 +35,7 @@ measured combined assistant_voice.measurement.bench_combined
 module assistant_voice.measurement.bench_dictation
 module assistant_voice.measurement.bench_playback_rate
 module assistant_voice.measurement.bench_voice_process --name "$name"
+module assistant_voice.measurement.bench_english render
+module assistant_voice.measurement.bench_english hearing
+module assistant_voice.measurement.bench_english speaking
+module assistant_voice.measurement.bench_english sweep

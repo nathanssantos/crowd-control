@@ -7,6 +7,7 @@ from assistant_voice.audio import SPEECH_SAMPLE_RATE, Pcm, concatenate, read_wav
 from assistant_voice.glossary import build_initial_prompt
 from assistant_voice.models import WHISPER_SMALL
 from assistant_voice.phrases import WakePhraseMatcher, expand_wake_phrases
+from assistant_voice.speakable import speakable_segments
 from assistant_voice.speech import KOKORO_SAMPLE_RATE, KokoroSpeaker
 from assistant_voice.transcription import WhisperServer
 from assistant_voice.vad import SileroVad, detect_utterances
@@ -94,3 +95,24 @@ def test_listening_by_transcription_wakes_on_the_phrase_and_keeps_the_request(tm
     woken = [item for item in heard if item.match is not None]
     assert len(woken) == 1, [item.transcript.text for item in heard]
     assert "loja" in woken[0].match.remainder
+
+
+@pytest.fixture(scope="module")
+def speaker():
+    return KokoroSpeaker()
+
+
+def test_english_terms_keep_english_phonemes_inside_the_portuguese_sentence(speaker):
+    segments = speakable_segments("Faz o deploy da release.", ("deploy", "release"))
+    assert speaker.phonemes(segments) == "faz ʊ dəplˈY da ɹəlˈis."
+    assert "dəplˈY" not in speaker.phonemes(segments, english_pronunciation=False)
+
+
+def test_a_sentence_that_already_has_the_placeholder_word_still_gets_english_phonemes(speaker):
+    segments = speakable_segments("A casa da release.", ("release",))
+    assert "ɹəlˈis" in speaker.phonemes(segments)
+
+
+def test_spoken_sentences_keep_the_caption_and_the_speakable_form(speaker):
+    spoken = list(speaker.speak("Abre o PR #480.", voice="pm_alex"))
+    assert [(item.sentence, item.spoken) for item in spoken] == [("Abre o PR #480.", "Abre o pê erre quatrocentos e oitenta.")]

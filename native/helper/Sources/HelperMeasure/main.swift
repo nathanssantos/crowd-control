@@ -336,6 +336,16 @@ func stopOnSpeakers(_ options: MeasureOptions) throws -> JSONValue {
     return try client.send(CommandName.playStop).unwrap()
 }
 
+func playLongTone(_ options: MeasureOptions) throws -> JSONValue {
+    let (client, directory) = try runningHelper(options)
+    let tone = Signal.tone(frequency: 440, amplitude: 0.15, seconds: options.seconds, sampleRate: 24_000)
+    let writer = try PlaybackWriter.stream(tone, to: directory.appendingPathComponent("playback.sock").path, header: PlaybackHeader(sampleRate: 24_000, speech: "attended-tone"))
+    defer { writer.close() }
+    let started = try client.waitForEvent(EventName.playStarted, timeout: 5)
+    let finished = try client.waitForEvent(EventName.playFinished, timeout: options.seconds + 10)
+    return ["playedMs": finished.data["playedMs"] ?? .null, "started": started.data]
+}
+
 func waitForOtherMicrophoneUser(_ options: MeasureOptions) throws -> JSONValue {
     let (client, _) = try runningHelper(options)
     let before = try client.send(CommandName.micUsers).unwrap()
@@ -366,6 +376,7 @@ do {
     case "stop": report = try stopOnSpeakers(options)
     case "wait-mic-user": report = try waitForOtherMicrophoneUser(options)
     case "loopback": report = try loopback(options)
+    case "tone": report = try playLongTone(options)
     default:
         FileHandle.standardError.write(Data("unknown subcommand \(subcommand)\n".utf8))
         exit(64)
