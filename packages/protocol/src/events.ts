@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { accountSchema } from './accounts.ts';
+import { assistantEventPayloadSchemas } from './assistant.ts';
 import { finishedLoopSchema } from './flow.ts';
 import { projectSchema, workspaceSettingsSchema } from './model.ts';
 import { accountLeaveReasonSchema, terminalSessionSchema } from './observation.ts';
@@ -61,6 +62,8 @@ export const eventPayloadSchemas = {
     toAccountId: z.string(),
     reason: accountLeaveReasonSchema,
   }),
+
+  ...assistantEventPayloadSchemas,
 } as const;
 
 export type EventType = keyof typeof eventPayloadSchemas;

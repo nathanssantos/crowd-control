@@ -1,5 +1,6 @@
 import {
   type Account,
+  type AssistantView,
   DEFAULT_ACCOUNT,
   DEFAULT_ACCOUNT_ID,
   DEFAULT_WORKSPACE_SETTINGS,
@@ -9,6 +10,7 @@ import {
   type TerminalSession,
   type WorkspaceSettings,
 } from '@crowd-control/protocol';
+import { applyToAssistant, assistantViewOf, emptyAssistantView } from './assistant.ts';
 
 export interface WorkspaceState {
   lastEventId: number;
@@ -20,6 +22,7 @@ export interface WorkspaceState {
   dismissed: Record<string, string>;
   limits: Record<string, Record<string, UsageLimit>>;
   terminals: Record<string, TerminalSession>;
+  assistant?: AssistantView;
 }
 
 export interface UsageLimit {
@@ -57,6 +60,7 @@ export function emptyWorkspace(): WorkspaceState {
     dismissed: {},
     limits: {},
     terminals: {},
+    assistant: emptyAssistantView(),
   };
 }
 
@@ -173,6 +177,10 @@ function reduce(state: WorkspaceState, event: EventEnvelope): WorkspaceState {
       const missing = state.accountOrder.filter((id) => !known.includes(id));
       return { ...state, accountOrder: [...new Set([...known, ...missing])] };
     }
+    case 'assistant.status_changed':
+    case 'assistant.caption':
+    case 'assistant.persona_loaded':
+      return { ...state, assistant: applyToAssistant(assistantViewOf(state), event) };
     default:
       return state;
   }

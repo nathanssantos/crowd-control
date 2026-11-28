@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { assistantSettingsPatchSchema } from './assistant.ts';
 import { workspaceSettingsSchema } from './model.ts';
 
 export const API_PREFIX = '/api';
@@ -23,7 +24,8 @@ export type RegisterProjectBody = z.infer<typeof registerProjectBodySchema>;
 
 export const settingsBodySchema = workspaceSettingsSchema
   .omit({ skillsPython: true, projectsFolder: true })
-  .partial();
+  .partial()
+  .extend({ assistant: assistantSettingsPatchSchema.optional() });
 export type SettingsBody = z.infer<typeof settingsBodySchema>;
 
 export const directoryListingSchema = z.object({

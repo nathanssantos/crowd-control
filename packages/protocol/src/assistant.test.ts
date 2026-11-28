@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest';
+import { settingsBodySchema } from './api.ts';
+import {
+  assistantSettingsOf,
+  assistantSettingsSchema,
+  DEFAULT_ASSISTANT_SETTINGS,
+  phraseWithName,
+  wakePhrasesOf,
+  withAssistantPatch,
+} from './assistant.ts';
+import { parseEnvelope } from './events.ts';
+import { workspaceSettingsSchema } from './model.ts';
+
+const OTHER_NAME = 'Case';
+
+describe('the settings of the assistant', () => {
+  it('settings without the assistant read with the defaults', () => {
+    expect(assistantSettingsOf({})).toEqual(DEFAULT_ASSISTANT_SETTINGS);
+  });
+
+  it('the call by voice starts off in this phase', () => {
+    expect(DEFAULT_ASSISTANT_SETTINGS.wakeByVoice).toBe(false);
+  });
+
+  it('a wake phrase is a template with the name inside', () => {
+    expect(wakePhrasesOf({ ...DEFAULT_ASSISTANT_SETTINGS, name: OTHER_NAME })).toEqual([
+      'ei Case',
+      'ô Case',
+    ]);
+  });
+
+  it('a template keeps one space between words whatever the name brings', () => {
+    expect(phraseWithName('  ei   {nome} ', 'Case')).toBe('ei Case');
+  });
+
+  it('a patch changes only what it carries, and is checked against the contract', () => {
+    const changed = withAssistantPatch(DEFAULT_ASSISTANT_SETTINGS, { name: OTHER_NAME });
+    expect(changed).toEqual({ ...DEFAULT_ASSISTANT_SETTINGS, name: OTHER_NAME });
+    expect(() => withAssistantPatch(DEFAULT_ASSISTANT_SETTINGS, { name: '  ' })).toThrow();
+  });
+
+  it('the hours of listening refuse a time that is not on the clock', () => {
+    expect(
+      assistantSettingsSchema.safeParse({
+        ...DEFAULT_ASSISTANT_SETTINGS,
+        listeningHours: { ...DEFAULT_ASSISTANT_SETTINGS.listeningHours, start: '25:00' },
+      }).success,
+    ).toBe(false);
+  });
+
+  it('the general settings carry a partial change of the assistant', () => {
+    expect(settingsBodySchema.parse({ assistant: { wakeByVoice: true } })).toEqual({
+      assistant: { wakeByVoice: true },
+    });
+  });
+
+  it('the workspace settings keep the assistant they were saved with', () => {
+    const assistant = { ...DEFAULT_ASSISTANT_SETTINGS, name: OTHER_NAME };
+    expect(workspaceSettingsSchema.parse({ alertsEnabled: true, assistant }).assistant).toEqual(
+      assistant,
+    );
+  });
+});
+
+describe('the events of the assistant', () => {
+  it('a caption recorded by the service reads back', () => {
+    const caption = {
+      id: 'u1',
+      role: 'person',
+      text: 'oi',
+      at: '2026-11-28T12:00:00.000Z',
+      voiced: 0,
+      cut: false,
+      outcome: 'done',
+    };
+    expect(
+      parseEnvelope({
+        id: 1,
+        at: caption.at,
+        stream: 'assistant',
+        type: 'assistant.caption',
+        payload: { caption },
+      }).payload,
+    ).toEqual({ caption });
+  });
+});
