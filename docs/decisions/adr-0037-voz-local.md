@@ -32,9 +32,10 @@ Os números estão em `docs/assistente/medicoes-voz.md`. Fatos que pesam:
      o nome do assistente. O glossário corta o erro pela metade. O nome no glossário faz o whisper escrever o nome em vez
      de uma palavra conhecida.
 3. **Fala: Kokoro na CPU, frase por frase.** O primeiro áudio sai de 0,35 a 0,45 s depois do texto; o Kokoro gera fala 9
-   vezes mais rápido que o tempo real; 1,74 GB de memória no processo. As vozes `pm_alex` e `pm_santa`, com amostras para
-   o dono escolher. A saída é 24 kHz. Reamostrar para os 16 kHz do ajudante custa 1 ms e tira menos de 1% da energia
-   (a faixa de 8 a 12 kHz). A sugestão ao ajudante: aceitar 24 kHz na fala.
+   vezes mais rápido que o tempo real; 1,74 GB de memória no processo. A voz padrão é `pm_alex`, escolhida pelo dono
+   ouvindo as amostras; a voz é um ajuste. A saída é 24 kHz. Reamostrar para os 16 kHz do ajudante custa 1 ms e tira
+   menos de 1% da energia (a faixa de 8 a 12 kHz). Quando o ajudante oferece 24 kHz, o processo de voz escreve 24 kHz,
+   com o cabeçalho de fluxo do ajudante.
 4. **Detecção de fala: Silero VAD v6.3 em ONNX**, chamado direto pelo `onnxruntime`, sem o pacote `silero-vad` (que puxa
    o `torchaudio`). Uma fala fecha depois de 400 ms de silêncio.
 5. **A chamada tem duas formas, e a escolha é pela frase:**
@@ -47,7 +48,13 @@ Os números estão em `docs/assistente/medicoes-voz.md`. Fatos que pesam:
 6. **A busca da frase é uma função pura e genérica.** O nome e as frases são ajustes (`{nome}` dentro da frase). A
    tolerância saiu de como o whisper escreveu o nome padrão dito por 12 vozes, e cada regra tem um teste que falha sem
    ela. O nome padrão só aparece em `voice/src/assistant_voice/defaults.py`, e um teste trava isso.
-7. **O modelo treinado da frase vem depois,** treinado no próprio Mac, com falas do Kokoro e do Piper em português. A
+7. **Um processo de voz de longa duração** junta tudo (`voice/PROTOCOL.md`). Ele lê o `capture.sock` e escreve no
+   `playback.sock` do ajudante, e fala com o serviço por JSON em linhas num socket próprio. Ele não manda comandos ao
+   ajudante: o serviço é o dono do socket de controle. O large descarrega depois de 90 s sem uso; o small fica para a
+   chamada. Medido de ponta a ponta com o ajudante em modo de teste: o pedido chega 1,4 s depois do fim da fala (2,8 s
+   com o large descarregado), a voz começa 0,31 s depois do `speak`, e a fala da pessoa sobre a voz dele é avisada em
+   46 ms. Parado, o processo pesa 1,7 GB e 3,3% de um núcleo.
+8. **O modelo treinado da frase vem depois,** treinado no próprio Mac, com falas do Kokoro e do Piper em português. A
    pesquisa e a lista do que baixar estão em `docs/assistente/medicoes-voz.md`. Ele não foi treinado nesta fase.
 
 ## Consequências

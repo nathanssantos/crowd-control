@@ -1,0 +1,105 @@
+# Crowd Control voice process — protocol
+
+Protocol version **1**. The voice process is a long-running Python process. It hears through the helper's
+`capture.sock`, speaks through the helper's `playback.sock` (`native/helper/PROTOCOL.md`), and talks to the service over
+its own Unix socket. It never sends commands to the helper: the service owns the helper's `control.sock` (start and stop
+the capture, `play.stop`, duck, voice processing).
+
+## Starting it
+
+```
+voice/scripts/uv.sh run python -m assistant_voice.process.main \
+  --data-dir <folder> --helper-dir <helper data folder> --owner-pid <service pid>
+```
+
+- It creates `<data-dir>/voice.sock` (mode 0600) and prints `voice.sock=<path>` once the socket listens.
+- It exits when `--owner-pid` exits, on `voice.quit`, and on SIGTERM, SIGINT or SIGHUP. It stops its whisper servers.
+- `ASSISTANT_VOICE_MODELS` points to the models folder (default `.local/assistant-models` of the checkout).
+- It connects to `<helper-dir>/capture.sock` and keeps retrying every 0.2 s, so the helper can start before or after it,
+  and restart. The service must start the capture only after `audio.capture` says `connected: true`: the helper drops
+  audio that has no client.
+- On start it loads the VAD at once, and the small whisper and Kokoro in the background (`model.state` events). The
+  large whisper loads on demand.
+
+## Framing
+
+Newline-delimited JSON, UTF-8, on `voice.sock`, the same shapes as the helper's control socket. Any number of clients;
+every client receives every event; every command answers exactly once, on its own connection.
+
+```json
+{"id": "c1", "command": "speak", "params": {"text": "O build passou."}}
+{"id": "c1", "ok": true, "result": {"id": "4f2a9c01b7de"}}
+{"id": "c1", "ok": false, "error": {"code": "param.invalid", "message": "…", "param": "text"}}
+{"event": "wake", "at": 1795886626950, "data": {"phrase": "ei Vega", "…": "…"}}
+```
+
+- `at` and every `…At` field are Unix epoch milliseconds. Audio times (`audioAt`, `audioStartAt`, `audioEndAt`) are
+  estimated from when the capture bytes arrived.
+- Lines are limited to 1 MiB.
+
+## Commands
+
+| Command | Params | Result |
+|---|---|---|
+| `voice.hello` | — | `protocolVersion`, `pid`, `models` {`vad`, `whisperSmall`, `whisperLarge`, `kokoro`: `loading`/`ready`/`unloaded`/`failed`}, `settings`, `wakeListening`, `captureConnected` |
+| `configure` | any of the settings below | `settings`. Applies at once, without restart. Unknown or invalid fields fail with `param.invalid` and change nothing |
+| `wake.set` | `enabled` bool | `wakeListening`. Off by default: until the service turns it on, speech that is not push-to-talk is not transcribed |
+| `ptt.open` | `id` (optional), `glossary` (optional list of words for this utterance only, such as code terms) | `id`. Starts recording everything from the capture, with no wake phrase. Starts loading the large whisper. Fails with `ptt.alreadyOpen` |
+| `ptt.close` | — | `id`. The `utterance` event follows. Fails with `ptt.notOpen` |
+| `ptt.cancel` | — | `id` of the cancelled one, or null |
+| `speak` | `text` (1 to 4000 characters), `id` (optional), `voice` (optional, for this speech only) | `id`. Queued behind the current speech |
+| `speak.stop` | — | `stopped`: the ids of the current and queued speeches. The service sends `play.stop` to the helper too: this only stops synthesis and closes the stream |
+| `playback.timing` | `speech`, `audibleFromUptimeNs`, `audibleUntilUptimeNs` (either optional) | `corrected` bool. The service forwards the helper's `play.started`/`play.finished` timing so the overlap uses the helper's clock instead of the estimate |
+| `model.load` | `model`: `whisperLarge` or `whisperSmall` | `model`, `state`. Loads in the background |
+| `model.unload` | `model` | `model`, `unloaded` (false while it is transcribing or not loaded), `state` |
+| `voice.quit` | — | `quitting: true` |
+
+### Settings
+
+| Field | Default | Meaning |
+|---|---|---|
+| `name` | `TARS` | The assistant's name. Changing it changes the phrases and every prompt at once |
+| `wakePhrases` | `["ei {nome}", "ô {nome}"]` | The phrases, each with `{nome}` |
+| `glossary` | `[]` | Words for every transcription: projects, sessions, people's terms |
+| `language` | `pt` | The transcription language |
+| `voice` | `pm_alex` | `pm_alex`, `pm_santa` or `pf_dora` |
+| `playbackSampleRate` | `16000` | `24000` only when the helper's `helper.hello` lists it in `playbackSampleRates`. Then every stream starts with the header `CCPCM/1 rate=24000 speech=<id>` |
+| `echoCancelled` | `false` | Whether the helper's voice processing is on. It only travels in `speech.overAssistant` |
+| `followUpSeconds` | `6` | How long after a phrase said alone the next speech counts as the request |
+| `largeIdleSeconds` | `90` | The large whisper unloads after this long unused |
+
+## Events
+
+| Event | Data | When |
+|---|---|---|
+| `model.state` | `model`, `state`, `loadSeconds` (ready), `reason` (`idle`, `command`, `quit`), `error` (failed) | A model changed state |
+| `audio.capture` | `connected`, `path` | The capture socket connected or went away |
+| `speech.overAssistant` | `speechId`, `audioAt`, `echoCancelled` | Speech started while the assistant's voice was sounding (plus 0.3 s of echo). Sent at once, before any transcription, so the service can duck. Without echo cancellation, the assistant's own voice also fires it |
+| `speech.started` | `audioAt`, `overAssistant` | Speech started while the process is attending: push-to-talk open, waiting for the request after a phrase, or over the assistant. Not sent while it only listens for the phrase |
+| `speech.ended` | `audioStartAt`, `audioEndAt` | The speech announced by `speech.started` ended (400 ms of silence) |
+| `wake` | `phrase`, `text` (what the small whisper heard), `heard`, `confidence` (0 to 1), `audioStartAt`, `audioEndAt`, `overAssistant`, `utteranceId` (when the request came in the same breath), `awaitingRequestUntil` (when the phrase came alone) | A wake phrase was found in the transcription. The transcription itself is the check |
+| `utterance` | `id`, `text`, `source` (`wake`, `followUp`, `pushToTalk`), `audioStartAt`, `audioEndAt`, `overlappedOwnSpeech`, `model` | A request, transcribed by the large whisper. With `source: wake` the phrase is stripped. A push-to-talk utterance always comes, even with empty text |
+| `speak.started` | `id`, `sampleRate` | The first audio of a speech was written to `playback.sock` |
+| `speak.sentence` | `id`, `index`, `text`, `seconds` | One sentence was written |
+| `speak.finished` | `id`, `reason` (`done`, `stopped`, `failed`), `playsUntil` | All audio was written, or the speech stopped. The helper's `play.finished` says when it was heard |
+| `error` | `code` (`transcription.failed`, `speech.failed`), `message`, and `source` or `speechId` | Something failed; the process keeps running |
+
+## Rules
+
+- **Confidence.** 1.0 when the phrase is heard as configured. Each tolerance lowers it: an interjection written another
+  way (−0.1), the interjection glued to the name (−0.1), the name a letter off or with an inserted vowel (−0.15), the
+  interjection missing at the start (−0.25).
+- **One breath.** "ei Vega, abre o loop" gives one `wake` and one `utterance` with `text: "abre o loop"`. The large
+  whisper transcribes the whole utterance again, and the phrase is stripped from its text; when the large whisper loses
+  the phrase, the request comes from the small one.
+- **Overlap.** The process knows when its own voice sounds because it wrote the audio: from the first byte, at real
+  time, queued after any speech still playing, cut by `speak.stop`. `playback.timing` replaces the estimate with the
+  helper's own times.
+- **Large whisper.** Loaded on demand: on `ptt.open`, after a phrase said alone, and when a request needs it. Unloaded
+  after `largeIdleSeconds` unused. The small whisper stays loaded for the phrase.
+- **Audio format.** Capture is s16le, 16 kHz, mono. Speech is written at `playbackSampleRate`, s16le, mono.
+
+## Error codes
+
+`request.invalidJSON`, `request.missingCommand`, `request.invalidParams`, `request.lineTooLong`, `command.unknown`,
+`param.missing`, `param.invalid`, `ptt.alreadyOpen`, `ptt.notOpen`, `internal`.

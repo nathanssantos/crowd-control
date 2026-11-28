@@ -96,8 +96,10 @@ pnpm voice:test
 
 A pasta `voice/` é um projeto Python, com o `uv`. O `voice:setup` cria o ambiente e baixa os modelos para `.local/`,
 com o tamanho de cada um antes de baixar. O `voice:test` roda o `pytest`: as funções puras e os componentes sobre
-arquivos pequenos, com os modelos de verdade. Os dois ficam fora do `pnpm gate`, porque pedem cerca de 3 GB de modelos.
-Rode o `voice:test` antes de abrir uma revisão que mexe em `voice/`. As medições estão em
+arquivos pequenos, com os modelos de verdade. Ele também prova o processo de voz de ponta a ponta, com o ajudante em modo
+de teste; sem o binário do ajudante, ele o compila (`swift build`). Os dois ficam fora do `pnpm gate`, porque pedem
+cerca de 3 GB de modelos. Outra checkout aponta para os mesmos modelos com `ASSISTANT_VOICE_MODELS` e
+`ASSISTANT_VOICE_UV_CACHE`. Rode o `voice:test` antes de abrir uma revisão que mexe em `voice/`. As medições estão em
 `docs/assistente/medicoes-voz.md`.
 
 ## Prova num VS Code de verdade
