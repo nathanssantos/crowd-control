@@ -87,6 +87,19 @@ pnpm static
 Roda `knip` (código e dependência sem uso), `jscpd` (duplicação) e a auditoria de dependências. Ela responde uma
 pergunta: o que vai sair trouxe problema novo, ou dependência com falha conhecida?
 
+## A voz do assistente
+
+```
+pnpm voice:setup
+pnpm voice:test
+```
+
+A pasta `voice/` é um projeto Python, com o `uv`. O `voice:setup` cria o ambiente e baixa os modelos para `.local/`,
+com o tamanho de cada um antes de baixar. O `voice:test` roda o `pytest`: as funções puras e os componentes sobre
+arquivos pequenos, com os modelos de verdade. Os dois ficam fora do `pnpm gate`, porque pedem cerca de 3 GB de modelos.
+Rode o `voice:test` antes de abrir uma revisão que mexe em `voice/`. As medições estão em
+`docs/assistente/medicoes-voz.md`.
+
 ## Prova num VS Code de verdade
 
 ```

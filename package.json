@@ -25,7 +25,9 @@
     "sim:session": "node e2e-vscode/sim-session.ts",
     "helper:build": "bash native/helper/scripts/build-app.sh",
     "helper:test": "bash native/helper/scripts/test.sh",
-    "proof:assistant-brain": "pnpm --filter @crowd-control/assistant-brain proof"
+    "proof:assistant-brain": "pnpm --filter @crowd-control/assistant-brain proof",
+    "voice:setup": "voice/scripts/uv.sh sync && voice/scripts/uv.sh run python -m assistant_voice.setup",
+    "voice:test": "voice/scripts/uv.sh run pytest"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",

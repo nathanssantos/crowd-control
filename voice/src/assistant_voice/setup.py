@@ -1,0 +1,155 @@
+import json
+import os
+import shutil
+import ssl
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+from assistant_voice.checksums import digest_file, published_checksum_matches
+from assistant_voice.models import (
+    ALL_MODEL_FILES,
+    WHISPER_CPP_COMMIT,
+    WHISPER_CPP_REPOSITORY,
+    WHISPER_CPP_TAG,
+    ModelFile,
+)
+from assistant_voice.paths import models_dir, whisper_build_dir, whisper_server_binary, whisper_source_dir
+
+DOWNLOAD_CHUNK_BYTES = 4 * 1024 * 1024
+MANIFEST_NAME = "manifest.json"
+
+
+def format_size(size_bytes: int) -> str:
+    for unit, factor in (("GB", 1e9), ("MB", 1e6), ("kB", 1e3)):
+        if size_bytes >= factor:
+            return f"{size_bytes / factor:.2f} {unit}"
+    return f"{size_bytes} B"
+
+
+def _manifest_path() -> Path:
+    return models_dir() / MANIFEST_NAME
+
+
+def _read_manifest() -> dict[str, dict[str, object]]:
+    path = _manifest_path()
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+def _write_manifest(manifest: dict[str, dict[str, object]]) -> None:
+    _manifest_path().write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+
+
+def _verify(model: ModelFile, path: Path) -> dict[str, object]:
+    digests = digest_file(path)
+    problems = []
+    if digests.size_bytes != model.size_bytes:
+        problems.append(f"size {digests.size_bytes} != {model.size_bytes}")
+    if digests.sha256 != model.sha256:
+        problems.append(f"sha256 {digests.sha256} != {model.sha256}")
+    problems += [
+        f"published checksum {checksum} does not match"
+        for checksum in model.published_checksums
+        if not published_checksum_matches(checksum, digests)
+    ]
+    if problems:
+        raise RuntimeError(f"{model.key}: " + "; ".join(problems))
+    return {
+        "url": model.url,
+        "size_bytes": digests.size_bytes,
+        "sha256": digests.sha256,
+        "published_checksums": list(model.published_checksums) or ["none published"],
+    }
+
+
+def _download(model: ModelFile) -> float:
+    model.path.parent.mkdir(parents=True, exist_ok=True)
+    partial = model.path.with_suffix(model.path.suffix + ".part")
+    context = ssl.create_default_context()
+    started = time.monotonic()
+    try:
+        with urllib.request.urlopen(model.url, context=context) as response, partial.open("wb") as target:
+            shutil.copyfileobj(response, target, DOWNLOAD_CHUNK_BYTES)
+    except ssl.SSLCertVerificationError as error:
+        partial.unlink(missing_ok=True)
+        raise SystemExit(
+            f"TLS certificate check failed for {model.url}. A VPN may be intercepting the connection. "
+            "Certificate checks stay on: stop and report."
+        ) from error
+    elapsed = time.monotonic() - started
+    partial.rename(model.path)
+    return elapsed
+
+
+def fetch_models() -> None:
+    manifest = _read_manifest()
+    total = sum(model.size_bytes for model in ALL_MODEL_FILES)
+    print(f"Models: {len(ALL_MODEL_FILES)} files, {format_size(total)} in total, into {models_dir()}")
+    for model in ALL_MODEL_FILES:
+        if model.path.exists():
+            manifest[model.key] = {**manifest.get(model.key, {}), **_verify(model, model.path)}
+            print(f"  ok      {model.key} ({format_size(model.size_bytes)})")
+            continue
+        print(f"  fetch   {model.key}: {format_size(model.size_bytes)} from {model.url}", flush=True)
+        elapsed = _download(model)
+        entry = _verify(model, model.path)
+        entry["download_seconds"] = round(elapsed, 1)
+        manifest[model.key] = entry
+        _write_manifest(manifest)
+        print(f"          {elapsed:.1f} s, sha256 {entry['sha256']}")
+    _write_manifest(manifest)
+
+
+def _run(command: list[str], cwd: Path | None = None) -> None:
+    print("  $ " + " ".join(command), flush=True)
+    subprocess.run(command, cwd=cwd, check=True)
+
+
+def build_whisper_cpp() -> None:
+    source = whisper_source_dir()
+    if not source.exists():
+        print(f"whisper.cpp {WHISPER_CPP_TAG}: cloning {WHISPER_CPP_REPOSITORY} (about 15 MB)")
+        started = time.monotonic()
+        _run(["git", "clone", "--depth", "1", "--branch", WHISPER_CPP_TAG, WHISPER_CPP_REPOSITORY, str(source)])
+        print(f"  cloned in {time.monotonic() - started:.1f} s")
+    commit = subprocess.run(
+        ["git", "-C", str(source), "rev-parse", "HEAD"], check=True, capture_output=True, text=True
+    ).stdout.strip()
+    if commit != WHISPER_CPP_COMMIT:
+        raise RuntimeError(f"whisper.cpp at {commit}, expected {WHISPER_CPP_COMMIT} for {WHISPER_CPP_TAG}")
+    if whisper_server_binary().exists():
+        print(f"whisper.cpp: ok ({whisper_server_binary()})")
+        return
+    cmake = shutil.which("cmake") or str(Path(sys.executable).parent / "cmake")
+    started = time.monotonic()
+    _run(
+        [
+            cmake,
+            "-S",
+            str(source),
+            "-B",
+            str(whisper_build_dir()),
+            "-DCMAKE_BUILD_TYPE=Release",
+            "-DGGML_METAL=ON",
+            "-DGGML_METAL_EMBED_LIBRARY=ON",
+            "-DWHISPER_BUILD_TESTS=OFF",
+            "-DWHISPER_BUILD_EXAMPLES=ON",
+            "-DWHISPER_SDL2=OFF",
+            "-DWHISPER_CURL=OFF",
+            "-DBUILD_SHARED_LIBS=OFF",
+        ]
+    )
+    jobs = str(max(1, (os.cpu_count() or 2) // 2))
+    _run([cmake, "--build", str(whisper_build_dir()), "--config", "Release", "-j", jobs, "--target", "whisper-server", "whisper-cli"])
+    print(f"  built in {time.monotonic() - started:.1f} s")
+
+
+def main() -> None:
+    fetch_models()
+    build_whisper_cpp()
+
+
+if __name__ == "__main__":
+    main()
