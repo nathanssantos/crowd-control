@@ -14,12 +14,11 @@ from assistant_voice.process.timeline import PlaybackTimeline
 
 Emit = Callable[[str, dict[str, object]], None]
 KOKORO_READY_TIMEOUT_SECONDS = 60.0
-DEFAULT_HELPER_RATE = 16000
 HEADER_SPEECH_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
 
 
-def stream_header(speech_id: str, rate: int) -> bytes:
-    if rate == DEFAULT_HELPER_RATE:
+def stream_header(speech_id: str, rate: int, *, header: bool = True) -> bytes:
+    if not header:
         return b""
     fields = [f"rate={rate}"]
     if HEADER_SPEECH_ID.fullmatch(speech_id):
@@ -130,7 +129,7 @@ class SpeechPlayer:
             if connection is None:
                 connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
                 connection.connect(str(self._playback_path))
-                connection.sendall(stream_header(request.speech_id, rate))
+                connection.sendall(stream_header(request.speech_id, rate, header=settings.playback_header))
                 with self._lock:
                     self._check(generation)
                     self._socket = connection
