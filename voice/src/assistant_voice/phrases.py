@@ -66,11 +66,42 @@ STRICT = MatchTolerance(
 )
 
 
+ALIAS_PENALTY = 0.1
+GLUED_PENALTY = 0.1
+MISSING_WORD_PENALTY = 0.25
+APPROXIMATE_NAME_PENALTY = 0.15
+TOKEN = re.compile(r"\S+")
+
+
 @dataclass(frozen=True)
 class WakeMatch:
     phrase: str
     heard: str
     remainder: str
+    confidence: float = 1.0
+    remainder_text: str = ""
+
+
+@dataclass(frozen=True)
+class _HeardWords:
+    words: list[str]
+    token_starts: list[int]
+    text: str
+
+    @classmethod
+    def of(cls, text: str) -> "_HeardWords":
+        words: list[str] = []
+        starts: list[int] = []
+        for token in TOKEN.finditer(text):
+            for word in fold_words(token.group()):
+                words.append(word)
+                starts.append(token.start())
+        return cls(words, starts, text)
+
+    def text_from(self, index: int) -> str:
+        if index >= len(self.words):
+            return ""
+        return self.text[self.token_starts[index] :].strip().lstrip(",.;:!?-–— ").strip()
 
 
 @dataclass(frozen=True)
@@ -101,6 +132,9 @@ class WakePhraseMatcher:
         accepted = [expected, *self._tolerance.word_spellings.get(expected, ())]
         return sorted((spelling.split() for spelling in accepted), key=len, reverse=True)
 
+    def _name_penalty(self, heard_word: str) -> float:
+        return 0.0 if spelling_key(heard_word) == self._name_key else APPROXIMATE_NAME_PENALTY
+
     def _is_name(self, heard_word: str) -> bool:
         heard_key = spelling_key(heard_word)
         if edit_distance(self._name_key, heard_key) <= allowed_name_distance(self._name_key):
@@ -124,34 +158,52 @@ class WakePhraseMatcher:
                 return size
         return None
 
-    def _words_at(self, expected_words: Sequence[str], heard: list[str], position: int) -> int | None:
+    def _words_at(
+        self, expected_words: Sequence[str], heard: list[str], position: int
+    ) -> tuple[int, float] | None:
+        penalty = 0.0
         for expected in expected_words:
             for spelling in self._spellings(expected):
                 if heard[position : position + len(spelling)] == spelling:
                     position += len(spelling)
+                    penalty += 0.0 if spelling == [expected] else ALIAS_PENALTY
                     break
             else:
                 return None
-        return position
+        return position, penalty
 
-    def _match_at(self, pattern: _PhrasePattern, heard: list[str], start: int) -> int | None:
+    def _after_name(
+        self, pattern: _PhrasePattern, heard: list[str], position: int, penalty: float
+    ) -> tuple[int, float] | None:
+        after = self._words_at(pattern.words_after_name, heard, position)
+        return None if after is None else (after[0], penalty + after[1])
+
+    def _match_at(self, pattern: _PhrasePattern, heard: list[str], start: int) -> tuple[int, float] | None:
         before = pattern.words_before_name
         if before and self._tolerance.word_glued_to_name and start < len(heard):
             leading = self._words_at(before[:-1], heard, start)
-            if leading is not None and leading < len(heard) and self._name_glued_after(before[-1], heard[leading]):
-                return self._words_at(pattern.words_after_name, heard, leading + 1)
-        position = self._words_at(before, heard, start)
-        if position is None and start == 0 and self._tolerance.name_alone_at_start:
-            position = start
-        if position is None or (name_size := self._name_span(heard, position)) is None:
+            if leading is not None and leading[0] < len(heard) and self._name_glued_after(before[-1], heard[leading[0]]):
+                return self._after_name(pattern, heard, leading[0] + 1, leading[1] + GLUED_PENALTY)
+        found = self._words_at(before, heard, start)
+        if found is None and start == 0 and self._tolerance.name_alone_at_start:
+            found = (start, MISSING_WORD_PENALTY * len(before))
+        if found is None or (name_size := self._name_span(heard, found[0])) is None:
             return None
-        return self._words_at(pattern.words_after_name, heard, position + name_size)
+        name_penalty = self._name_penalty("".join(heard[found[0] : found[0] + name_size]))
+        return self._after_name(pattern, heard, found[0] + name_size, found[1] + name_penalty)
 
     def find(self, transcript: str) -> WakeMatch | None:
-        heard = fold_words(transcript)
-        for start in range(len(heard)):
+        heard = _HeardWords.of(transcript)
+        for start in range(len(heard.words)):
             for pattern in self._patterns:
-                end = self._match_at(pattern, heard, start)
-                if end is not None:
-                    return WakeMatch(pattern.phrase, " ".join(heard[start:end]), " ".join(heard[end:]))
+                matched = self._match_at(pattern, heard.words, start)
+                if matched is not None:
+                    end, penalty = matched
+                    return WakeMatch(
+                        phrase=pattern.phrase,
+                        heard=" ".join(heard.words[start:end]),
+                        remainder=" ".join(heard.words[end:]),
+                        confidence=round(max(0.0, 1.0 - penalty), 2),
+                        remainder_text=heard.text_from(end),
+                    )
         return None

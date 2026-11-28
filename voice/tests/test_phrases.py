@@ -109,3 +109,24 @@ def test_name_with_two_words_matches_across_two_heard_words():
 def test_name_without_letters_is_refused():
     with pytest.raises(ValueError):
         matcher("!!")
+
+
+def test_exact_phrase_has_full_confidence_and_keeps_the_request_as_written():
+    match = matcher().find("Ei, Juno, abre o loop do web-port.")
+    assert match is not None
+    assert match.confidence == 1.0
+    assert match.remainder_text == "abre o loop do web-port."
+
+
+def test_each_tolerance_used_lowers_the_confidence():
+    alias = matcher().find("Ou, Juno.")
+    approximate = matcher().find("ei, Juna")
+    alone = matcher().find("Juno, abre")
+    glued = matcher().find("Eijuno, abre")
+    assert [m.confidence for m in (alias, approximate, alone, glued)] == [0.9, 0.85, 0.75, 0.9]
+
+
+def test_request_text_is_empty_when_the_phrase_ends_the_transcript():
+    match = matcher().find("Ô, Juno!")
+    assert match is not None
+    assert match.remainder_text == ""
