@@ -516,6 +516,12 @@ export const messages = {
     allowedConnectors: 'Conectores liberados',
     allowedConnectorsHint:
       'Os conectores do claude.ai que ele usa, separados por vírgula. Vazio libera todos os conectados.',
+    secretFiles: 'Arquivos de segredo',
+    secretFilesHint:
+      'Por projeto. Só os nomes: ele sabe que o arquivo existe. Pode ler: ele lê o conteúdo.',
+    secretFilesOf: (project: string) => `Arquivos de segredo de ${project}`,
+    secretFilesNames: 'Só os nomes',
+    secretFilesRead: 'Pode ler',
     teamsSending: 'Enviar mensagens no Teams',
     teamsSendingDescription:
       'Desligado, ele só lê o Teams. Ligado, cada envio ainda pede a sua autorização.',

@@ -8,7 +8,7 @@ import { ApiError } from '../../api/errors.ts';
 import { createPanelStore } from '../../store/panelStore.ts';
 import { sizesOfControls } from '../../testing/controlSizes.ts';
 import { fakeClient } from '../../testing/fakeClient.ts';
-import { envelopes } from '../../testing/fixtures.ts';
+import { envelopes, projectRegistered } from '../../testing/fixtures.ts';
 import { renderWithPanel } from '../../testing/renderWithPanel.tsx';
 import { SettingsPage } from './SettingsPage.tsx';
 
@@ -368,6 +368,33 @@ describe('the assistant in the settings', () => {
     await user.type(field, 'claude.ai Slack, , claude.ai Gmail{Enter}');
     expect(saved(updateSettings)).toEqual({
       assistant: { allowedConnectors: ['claude.ai Slack', 'claude.ai Gmail'] },
+    });
+  });
+
+  it('the secret files are chosen per project, by the folder name, and start at only the names', async () => {
+    const { updateSettings, store, user } = renderSettings({
+      assistant: { ...assistant, secretFiles: { caixa: 'read' } },
+    });
+    expect(within(region()).queryByRole('group', { name: 'Arquivos de segredo' })).toBeNull();
+    for (const event of envelopes([
+      projectRegistered('p1', 'Shop'),
+      projectRegistered('p2', 'Caixa'),
+    ])) {
+      act(() => {
+        store.getState().applyEvent(event);
+      });
+    }
+    const group = within(region()).getByRole('group', { name: 'Arquivos de segredo' });
+    const shop = within(group).getByRole('radiogroup', { name: 'Arquivos de segredo de Shop' });
+    expect(within(shop).getByRole('radio', { name: 'Só os nomes' })).toBeChecked();
+    expect(
+      within(
+        within(group).getByRole('radiogroup', { name: 'Arquivos de segredo de Caixa' }),
+      ).getByRole('radio', { name: 'Pode ler' }),
+    ).toBeChecked();
+    await user.click(within(shop).getByRole('radio', { name: 'Pode ler' }));
+    expect(saved(updateSettings)).toEqual({
+      assistant: { secretFiles: { caixa: 'read', shop: 'read' } },
     });
   });
 });

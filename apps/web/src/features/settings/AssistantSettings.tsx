@@ -3,6 +3,7 @@ import {
   type AssistantSettings as Settings,
   type AssistantSettingsPatch,
   phraseWithName,
+  type SecretFileMode,
 } from '@crowd-control/protocol';
 import {
   Banner,
@@ -10,6 +11,7 @@ import {
   Checkbox,
   CloseIcon,
   IconButton,
+  SegmentedRadio,
   Select,
   Slider,
   Switch,
@@ -35,6 +37,55 @@ const HALF_HOURS = Array.from({ length: 48 }, (_, index) => {
   return { value: time, label: time };
 });
 const NEW_PHRASE = 'ei {nome}';
+
+const SECRET_FILE_SEGMENTS: { value: SecretFileMode; label: string }[] = [
+  { value: 'names', label: words.secretFilesNames },
+  { value: 'read', label: words.secretFilesRead },
+];
+
+function folderName(path: string): string {
+  return (
+    path
+      .split('/')
+      .filter((part) => part !== '')
+      .at(-1) ?? path
+  );
+}
+
+function SecretFiles({
+  projects,
+  secretFiles,
+  saving,
+  save,
+}: {
+  projects: { id: string; name: string; path: string }[];
+  secretFiles: Settings['secretFiles'];
+  saving: boolean;
+  save: (patch: AssistantSettingsPatch) => void;
+}) {
+  if (projects.length === 0) return null;
+  return (
+    <fieldset className="flex flex-col gap-3" disabled={saving}>
+      <legend className="text-sm font-medium">{words.secretFiles}</legend>
+      <p className="text-xs text-ink-muted">{words.secretFilesHint}</p>
+      {projects.map((project) => {
+        const folder = folderName(project.path);
+        return (
+          <SegmentedRadio
+            key={project.id}
+            label={words.secretFilesOf(project.name)}
+            value={secretFiles[folder] ?? 'names'}
+            disabled={saving}
+            segments={SECRET_FILE_SEGMENTS}
+            onValueChange={(mode) => {
+              save({ secretFiles: { ...secretFiles, [folder]: mode as SecretFileMode } });
+            }}
+          />
+        );
+      })}
+    </fieldset>
+  );
+}
 
 function withOption(options: { value: string; label: string }[], value: string) {
   return options.some((option) => option.value === value)
@@ -105,11 +156,12 @@ function VolumeSlider({
 
 export interface AssistantSettingsProps {
   settings: Settings;
+  projects: { id: string; name: string; path: string }[];
   saving: boolean;
   save: (patch: AssistantSettingsPatch) => void;
 }
 
-export function AssistantSettings({ settings, saving, save }: AssistantSettingsProps) {
+export function AssistantSettings({ settings, projects, saving, save }: AssistantSettingsProps) {
   const hours = settings.listeningHours;
   const shortPhrases = settings.wakePhrases
     .map((template) => phraseWithName(template, settings.name))
@@ -266,6 +318,12 @@ export function AssistantSettings({ settings, saving, save }: AssistantSettingsP
             .filter((each) => each !== '');
           save({ allowedConnectors: names.length === 0 ? null : names });
         }}
+      />
+      <SecretFiles
+        projects={projects}
+        secretFiles={settings.secretFiles}
+        saving={saving}
+        save={save}
       />
       <Switch
         label={words.listeningHours}

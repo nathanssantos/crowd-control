@@ -11,6 +11,27 @@ describe('lines from the voice process', () => {
     });
   });
 
+  it('an utterance keeps the corrected text, and the raw text and the corrections stay out', () => {
+    const line = JSON.stringify({
+      event: 'utterance',
+      at: 1,
+      data: {
+        id: 'u',
+        text: 'faz o merge',
+        rawText: 'faz o mérgi',
+        corrections: [{ heard: 'mérgi', term: 'merge', rule: 'phonetic' }],
+        source: 'pushToTalk',
+        audioStartAt: 1,
+        audioEndAt: 2,
+        overlappedOwnSpeech: false,
+        model: 'large',
+      },
+    });
+    const parsed = parseVoiceLine(line);
+    expect(parsed).toMatchObject({ kind: 'event', event: { data: { text: 'faz o merge' } } });
+    expect(JSON.stringify(parsed)).not.toContain('mérgi');
+  });
+
   it.each([
     ['not json', 'the line is not JSON'],
     ['{"event":"speak.sentence","at":1,"data":{}}', "event 'speak.sentence' is not used"],
