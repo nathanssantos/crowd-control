@@ -5,6 +5,7 @@ import {
 } from '@crowd-control/core';
 import {
   type AssistantStatus,
+  type Autonomy,
   DEFAULT_ASSISTANT_SETTINGS,
   STARTING_ASSISTANT_STATUS,
 } from '@crowd-control/protocol';
@@ -63,10 +64,11 @@ export function assistantBar(workspace: WorkspaceState | null): AssistantBar {
   }
   const { state } = assistantStatusOf(workspace);
   const word = STATE_WORDS[state];
+  const mode = modeWords(effectiveAssistantSettings(workspace).autonomy);
   const shown = state === 'muted' || state === 'waiting' ? ` · ${word}` : '';
   return {
     text: `${STATE_ICONS[state]} ${name}${shown}`,
-    tooltip: `${name}: ${word}. Clique para abrir a cara.`,
+    tooltip: `${name}: ${word}. ${mode}. Clique para abrir a cara.`,
     accessibleLabel: `${name}, ${word}. Abrir a cara.`,
     alarming: state === 'muted' || state === 'waiting',
   };
@@ -98,6 +100,16 @@ export function talkRefusedNotice(name: string, refusal: TalkRefusal): string {
 
 export function muteNotice(name: string, muted: boolean): string {
   return muted ? `${name} está no mudo. O microfone está solto.` : `${name} voltou a ouvir.`;
+}
+
+export function modeWords(autonomy: Autonomy): string {
+  return autonomy === 'auto' ? 'Modo automático' : 'Modo manual';
+}
+
+export function modeNotice(name: string, autonomy: Autonomy): string {
+  return autonomy === 'auto'
+    ? `${name} no modo automático: você pede, ele faz, e só para no que é arriscado ou fora do pedido.`
+    : `${name} no modo manual: cada ação pede o seu sim.`;
 }
 
 export function wakeByVoiceNotice(name: string, on: boolean): string {

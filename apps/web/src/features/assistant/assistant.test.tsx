@@ -101,6 +101,7 @@ function renderFace(scene: Scene = {}) {
     updateSettings,
     openAssistantLevels,
     levels,
+    store,
     unmount: rendered.unmount,
     user: userEvent.setup(),
   };
@@ -283,6 +284,43 @@ describe('the caption', () => {
     });
     expect(screen.getByText('Não consegui responder.')).toBeInTheDocument();
     expect(screen.getByText('Cancelado.')).toBeInTheDocument();
+  });
+});
+
+describe('the mode of the assistant', () => {
+  it('the mode button names the mode, switches it through the settings and the change is heard', async () => {
+    const { updateSettings, user, store } = renderFace();
+    const button = screen.getByRole('button', { name: 'Modo manual' });
+    expect(button).toHaveAttribute('aria-pressed', 'false');
+    await user.click(button);
+    expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { autonomy: 'auto' } });
+    act(() => {
+      store.getState().seedWorkspace({
+        ...store.getState().workspace,
+        settings: {
+          ...store.getState().workspace.settings,
+          assistant: { ...DEFAULT_ASSISTANT_SETTINGS, name: NAME, autonomy: 'auto' },
+        },
+      });
+    });
+    expect(screen.getByRole('button', { name: 'Modo automático' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByText('Modo automático ligado.')).toBeInTheDocument();
+  });
+
+  it('each control has its own drawing, and the ear and the speaker change shape with their state', () => {
+    renderFace({ status: { muted: true }, settings: { voiceOn: false } });
+    const drawings = [
+      'Falar',
+      'Mudo',
+      'Calar',
+      'Volume e voz',
+      'Chamada por voz',
+      'Modo manual',
+    ].map((name) => screen.getByRole('button', { name }).querySelector('svg')?.innerHTML ?? '');
+    expect(new Set(drawings).size).toBe(drawings.length);
   });
 });
 

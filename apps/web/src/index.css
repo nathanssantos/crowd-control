@@ -12,8 +12,13 @@
 }
 
 @layer base {
-  :root[data-surface='widget-compact'],
-  :root[data-surface='widget-compact'] body {
+  :root[data-surface^='widget'],
+  :root[data-surface^='widget'] body {
     background-color: transparent;
+  }
+
+  :root[data-surface^='widget']
+    :is(button, a, input, textarea, select, [role='slider'], [data-window-region='control']) {
+    -webkit-app-region: no-drag;
   }
 }

@@ -1,5 +1,9 @@
 import { randomBytes } from 'node:crypto';
-import { assistantChangeNotice, type WorkspaceState } from '@crowd-control/core';
+import {
+  assistantChangeNotice,
+  effectiveAssistantSettings,
+  type WorkspaceState,
+} from '@crowd-control/core';
 import type { EventEnvelope, TalkAction } from '@crowd-control/protocol';
 import * as vscode from 'vscode';
 import {
@@ -7,6 +11,7 @@ import {
   assistantNameOf,
   assistantStatusOf,
   faceButtonAction,
+  modeNotice,
   muteNotice,
   restoredPersonaNotice,
   talkRefusal,
@@ -181,6 +186,17 @@ export function startAssistantFace(options: AssistantFaceOptions): AssistantFace
     vscode.commands.registerCommand('crowdControl.assistant.stop', () =>
       options.withService((actions) => actions.assistantStop()),
     ),
+    vscode.commands.registerCommand('crowdControl.assistant.toggleAutonomy', async () => {
+      const workspace = options.workspace();
+      const next =
+        workspace !== null && effectiveAssistantSettings(workspace).autonomy === 'auto'
+          ? 'manual'
+          : 'auto';
+      await options.withService(async (actions) => {
+        await actions.setAssistant({ autonomy: next });
+        void vscode.window.showInformationMessage(modeNotice(name(), next));
+      });
+    }),
     vscode.commands.registerCommand('crowdControl.assistant.toggleWakeByVoice', async () => {
       const workspace = options.workspace();
       const on = !(workspace?.settings.assistant?.wakeByVoice ?? false);

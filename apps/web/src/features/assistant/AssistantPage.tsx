@@ -457,7 +457,13 @@ export function AssistantPage() {
   }
 
   return (
-    <div className="h-full overflow-y-auto">
+    <div
+      data-window-region={surface === 'widget-full' ? 'drag' : undefined}
+      className={cx(
+        'h-full overflow-y-auto',
+        surface === 'widget-full' && 'bg-canvas/70 [-webkit-app-region:drag]',
+      )}
+    >
       <div
         className={cx(
           'mx-auto flex h-full flex-col gap-3 px-3 py-3',
