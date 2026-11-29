@@ -269,7 +269,7 @@ test('a session outside VS Code is never touched and gets the command, once', as
 test('every account at its limit shows one notification and the status bar says so', async () => {
   await useOf(ACCOUNTS_E2E_CLAUDE_HOME, MACHINE, { five_hour: 1 }, TARGET);
   const notice = window().getByRole('dialog', {
-    name: /^Warning: Todas as contas estão no limite\. A primeira volta às \d\d:\d\d\./,
+    name: /^Warning: Todas as contas estão no limite\. A primeira volta às (\d\d\/\d\d )?\d\d:\d\d\./,
   });
   await expect(notice).toBeVisible();
   await expect(usageItem()).toHaveAccessibleName('Consumo: Todas as contas no limite.');

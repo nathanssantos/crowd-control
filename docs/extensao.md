@@ -251,6 +251,7 @@ nos avisos e na própria cara. O manifesto só diz "Assistente".
 | "Crowd Control: Ligar ou desligar o mudo do assistente" (⌃⌥M) | Liga ou tira o mudo, com um aviso que usa o nome |
 | "Crowd Control: Calar o assistente" (⌃⌥S) | Cala a voz. O resto vai para a legenda |
 | "Crowd Control: Ligar ou desligar a chamada por voz" | Troca `assistant.wakeByVoice` |
+| "Crowd Control: Trocar o modo do assistente" | Troca `assistant.autonomy` entre manual e automático, sem tecla. A dica do botão na barra de status diz o modo |
 | "Crowd Control: Editar a personalidade" | Abre o `persona.md` da casa do assistente no VS Code. A próxima fala já usa o texto novo |
 | "Crowd Control: Restaurar a personalidade padrão" | Volta ao texto padrão e guarda uma cópia do anterior |
 

@@ -10,7 +10,7 @@ import {
   ROOT_ASSISTANT_ID,
   STARTING_ASSISTANT_STATUS,
 } from '@crowd-control/protocol';
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, waitFor, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiClient, LevelsStreamHandlers } from '../../api/client.ts';
@@ -101,6 +101,7 @@ function renderFace(scene: Scene = {}) {
     updateSettings,
     openAssistantLevels,
     levels,
+    store,
     unmount: rendered.unmount,
     user: userEvent.setup(),
   };
@@ -283,6 +284,106 @@ describe('the caption', () => {
     });
     expect(screen.getByText('Não consegui responder.')).toBeInTheDocument();
     expect(screen.getByText('Cancelado.')).toBeInTheDocument();
+  });
+});
+
+describe('the name as a watermark', () => {
+  it('the name is drawn behind the line as decoration, and the face still carries it as its heading', () => {
+    renderFace();
+    const watermark = document.querySelector('[data-watermark]');
+    expect(watermark).toHaveTextContent(NAME);
+    expect(watermark).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByRole('heading', { level: 1, name: NAME })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Pronto');
+  });
+});
+
+describe('the mode of the assistant', () => {
+  it('the mode button names the mode, switches it through the settings and the change is heard', async () => {
+    const { updateSettings, user, store } = renderFace();
+    const button = screen.getByRole('button', { name: 'Modo manual' });
+    expect(button).toHaveAttribute('aria-pressed', 'false');
+    await user.click(button);
+    expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { autonomy: 'auto' } });
+    act(() => {
+      store.getState().seedWorkspace({
+        ...store.getState().workspace,
+        settings: {
+          ...store.getState().workspace.settings,
+          assistant: { ...DEFAULT_ASSISTANT_SETTINGS, name: NAME, autonomy: 'auto' },
+        },
+      });
+    });
+    expect(screen.getByRole('button', { name: 'Modo automático' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByText('Modo automático ligado.')).toBeInTheDocument();
+  });
+
+  it('each control has its own drawing, and the ear and the speaker change shape with their state', () => {
+    renderFace({ status: { muted: true }, settings: { voiceOn: false } });
+    const drawings = [
+      'Falar',
+      'Mudo',
+      'Calar',
+      'Volume e voz',
+      'Chamada por voz',
+      'Modo manual',
+    ].map((name) => screen.getByRole('button', { name }).querySelector('svg')?.innerHTML ?? '');
+    expect(new Set(drawings).size).toBe(drawings.length);
+  });
+});
+
+describe('the model and the effort on the face', () => {
+  it('the tab shows the model and the effort the service publishes, and a choice saves it', async () => {
+    const { updateSettings, user } = renderFace({ settings: { model: 'sonnet', effort: 'high' } });
+    expect(screen.getByRole('combobox', { name: 'Modelo' })).toHaveTextContent('Sonnet');
+    expect(screen.getByRole('combobox', { name: 'Esforço' })).toHaveTextContent('Alto');
+    await user.click(screen.getByRole('combobox', { name: 'Modelo' }));
+    await user.click(screen.getByRole('option', { name: 'Opus' }));
+    expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { model: 'opus' } });
+  });
+
+  it('the list comes from the service, and a level the model does not take shows its default', async () => {
+    renderFace({
+      settings: { model: 'fast', effort: 'max' },
+      client: {
+        assistantModels: () =>
+          Promise.resolve([
+            { id: 'fast', label: 'Rápido', effortLevels: [] },
+            { id: 'deep', label: 'Fundo', effortLevels: ['low', 'high'] },
+          ]),
+      },
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('combobox', { name: 'Modelo' })).toHaveTextContent('Rápido');
+    });
+    expect(screen.getByRole('combobox', { name: 'Esforço' })).toHaveTextContent('Padrão do modelo');
+    expect(screen.getByRole('combobox', { name: 'Esforço' })).toBeDisabled();
+  });
+});
+
+describe('the model and the effort in the circle', () => {
+  function inCircle() {
+    window.history.replaceState(null, '', '/assistant?surface=widget');
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 168 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 168 });
+  }
+
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 768 });
+  });
+
+  it('each is a button that names the value and moves to the next one on a click', async () => {
+    inCircle();
+    const { updateSettings, user } = renderFace({ settings: { model: 'sonnet', effort: null } });
+    await user.click(screen.getByRole('button', { name: 'Modelo: Sonnet' }));
+    expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { model: 'haiku' } });
+    await user.click(screen.getByRole('button', { name: 'Esforço: Padrão do modelo' }));
+    expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { effort: 'low' } });
   });
 });
 

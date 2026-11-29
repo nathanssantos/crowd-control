@@ -204,6 +204,11 @@
         "category": "Crowd Control"
       },
       {
+        "command": "crowdControl.assistant.toggleAutonomy",
+        "title": "Trocar o modo do assistente",
+        "category": "Crowd Control"
+      },
+      {
         "command": "crowdControl.assistant.toggleWakeByVoice",
         "title": "Ligar ou desligar a chamada por voz",
         "category": "Crowd Control"

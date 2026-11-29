@@ -1,4 +1,4 @@
-import { emptyWorkspace } from '@crowd-control/core';
+import { emptyAssistantView, emptyWorkspace } from '@crowd-control/core';
 import { DEFAULT_ASSISTANT_SETTINGS, type WorkspaceSettings } from '@crowd-control/protocol';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -180,16 +180,16 @@ describe('the assistant in the settings', () => {
   }
 
   it('the name saves when the field is left, and an empty name is not saved', async () => {
-    const { changeAssistantIdentity, user } = renderSettings({ assistant });
+    const { updateSettings, user } = renderSettings({ assistant });
     const name = within(region()).getByRole('textbox', { name: 'Nome' });
     await user.clear(name);
     await user.type(name, 'Plex');
     await user.tab();
-    expect(written(changeAssistantIdentity)).toEqual({ name: 'Plex' });
+    expect(saved(updateSettings)).toEqual({ assistant: { name: 'Plex' } });
     await settle();
     await user.clear(name);
     await user.keyboard('{Enter}');
-    expect(changeAssistantIdentity).toHaveBeenCalledTimes(1);
+    expect(updateSettings).toHaveBeenCalledTimes(1);
   });
 
   it('a field left unchanged saves nothing', async () => {
@@ -201,7 +201,7 @@ describe('the assistant in the settings', () => {
   });
 
   it('a wake phrase too short warns, and the warning never blocks the change', async () => {
-    const { changeAssistantIdentity, user } = renderSettings({
+    const { updateSettings, user } = renderSettings({
       assistant: { ...assistant, wakePhrases: ['ei {nome}', '{nome}'] },
     });
     expect(within(region()).getByText(/"Case" é curta demais/)).toBeInTheDocument();
@@ -209,31 +209,60 @@ describe('the assistant in the settings', () => {
     const second = within(region()).getByRole('textbox', { name: 'Forma de chamar 2' });
     await user.clear(second);
     await user.type(second, 'ô{Enter}');
-    expect(written(changeAssistantIdentity)).toEqual({ wakePhrases: ['ei {nome}', 'ô'] });
+    expect(saved(updateSettings)).toEqual({ assistant: { wakePhrases: ['ei {nome}', 'ô'] } });
   });
 
   it('a phrase is added and removed, and the last one cannot go', async () => {
-    const { changeAssistantIdentity, user } = renderSettings({
+    const { updateSettings, user } = renderSettings({
       assistant: { ...assistant, wakePhrases: ['ei {nome}'] },
     });
     expect(within(region()).getByRole('button', { name: 'Tirar "ei {nome}"' })).toBeDisabled();
     await user.click(within(region()).getByRole('button', { name: 'Adicionar forma de chamar' }));
-    expect(written(changeAssistantIdentity)).toEqual({ wakePhrases: ['ei {nome}', 'ei {nome}'] });
+    expect(saved(updateSettings)).toEqual({
+      assistant: { wakePhrases: ['ei {nome}', 'ei {nome}'] },
+    });
   });
 
   it('removing a phrase keeps the others', async () => {
-    const { changeAssistantIdentity, user } = renderSettings({ assistant });
+    const { updateSettings, user } = renderSettings({ assistant });
     await user.click(within(region()).getByRole('button', { name: 'Tirar "ô {nome}"' }));
-    expect(written(changeAssistantIdentity)).toEqual({ wakePhrases: ['ei {nome}', 'oi {nome}'] });
+    expect(saved(updateSettings)).toEqual({
+      assistant: { wakePhrases: ['ei {nome}', 'oi {nome}'] },
+    });
   });
 
   it('emptying the only phrase saves nothing', async () => {
-    const { changeAssistantIdentity, user } = renderSettings({
+    const { updateSettings, user } = renderSettings({
       assistant: { ...assistant, wakePhrases: ['ei {nome}'] },
     });
     await user.clear(within(region()).getByRole('textbox', { name: 'Forma de chamar 1' }));
     await user.tab();
-    expect(changeAssistantIdentity).not.toHaveBeenCalled();
+    expect(updateSettings).not.toHaveBeenCalled();
+  });
+
+  it('a name the assistant file declares is written to the file, not to the stored setting', async () => {
+    const { changeAssistantIdentity, updateSettings, store, user } = renderSettings({ assistant });
+    act(() => {
+      store.getState().seedWorkspace({
+        ...store.getState().workspace,
+        assistant: {
+          ...emptyAssistantView(),
+          persona: {
+            path: '/dev/.claude/assistant.md',
+            honesty: 90,
+            humor: 75,
+            loadedAt: '2026-11-28T12:00:00.000Z',
+            problem: null,
+            identity: { name: 'Mestre' },
+          },
+        },
+      });
+    });
+    const name = within(region()).getByRole('textbox', { name: 'Nome' });
+    await user.clear(name);
+    await user.type(name, 'Plex{Enter}');
+    expect(written(changeAssistantIdentity)).toEqual({ name: 'Plex' });
+    expect(updateSettings).not.toHaveBeenCalled();
   });
 
   it('the stop words are a list separated by commas', async () => {
@@ -246,7 +275,7 @@ describe('the assistant in the settings', () => {
   });
 
   it('the voice, the model, the speech and the call by voice save one at a time', async () => {
-    const { changeAssistantIdentity, updateSettings, user } = renderSettings({ assistant });
+    const { updateSettings, user } = renderSettings({ assistant });
     await user.click(within(region()).getByRole('switch', { name: 'Chamada por voz' }));
     expect(saved(updateSettings)).toEqual({ assistant: { wakeByVoice: true } });
     await settle();
@@ -254,10 +283,10 @@ describe('the assistant in the settings', () => {
     expect(saved(updateSettings)).toEqual({ assistant: { voiceOn: false } });
     await settle();
     await choose(user, 'Modelo', 'Haiku');
-    expect(written(changeAssistantIdentity)).toEqual({ model: 'haiku' });
+    expect(saved(updateSettings)).toEqual({ assistant: { model: 'haiku' } });
     await settle();
     await choose(user, 'Voz', 'pm_santa');
-    expect(written(changeAssistantIdentity)).toEqual({ voice: 'pm_santa' });
+    expect(saved(updateSettings)).toEqual({ assistant: { voice: 'pm_santa' } });
   });
 
   it('a model or a voice the list does not have is still shown as chosen', () => {

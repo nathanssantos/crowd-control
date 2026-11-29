@@ -7,6 +7,9 @@ import {
   CaretUpDownIcon as CaretUpDownGlyph,
   CheckIcon as CheckGlyph,
   CheckCircleIcon as CheckCircleGlyph,
+  BellSimpleRingingIcon as BellSimpleRingingGlyph,
+  BrainIcon as BrainGlyph,
+  BellSimpleSlashIcon as BellSimpleSlashGlyph,
   ChecksIcon as ChecksGlyph,
   CircleIcon as CircleGlyph,
   CircleDashedIcon as CircleDashedGlyph,
@@ -15,7 +18,10 @@ import {
   CloudSlashIcon as CloudSlashGlyph,
   DotsThreeIcon as DotsThreeGlyph,
   EarIcon as EarGlyph,
+  EarSlashIcon as EarSlashGlyph,
+  FastForwardIcon as FastForwardGlyph,
   FolderIcon as FolderGlyph,
+  GaugeIcon as GaugeGlyph,
   HandPalmIcon as HandPalmGlyph,
   HardDriveIcon as HardDriveGlyph,
   KeyIcon as KeyGlyph,
@@ -38,6 +44,7 @@ import {
   WarningIcon as WarningGlyph,
   WarningCircleIcon as WarningCircleGlyph,
   WaveformIcon as WaveformGlyph,
+  WaveformSlashIcon as WaveformSlashGlyph,
   WifiSlashIcon as WifiSlashGlyph,
   XIcon as XGlyph,
   XCircleIcon as XCircleGlyph,
@@ -271,5 +278,41 @@ export function VoiceIcon(props: IconProps) {
 }
 
 export function WakeIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: BellSimpleRingingGlyph, ...props });
+}
+
+export function WakeOffIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: BellSimpleSlashGlyph, ...props });
+}
+
+export function VoiceOffIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: WaveformSlashGlyph, ...props });
+}
+
+export function ListeningIcon(props: IconProps) {
   return createElement(Drawn, { glyph: EarGlyph, ...props });
+}
+
+export function NotListeningIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: EarSlashGlyph, ...props });
+}
+
+export function StopSpeakingIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: StopCircleGlyph, ...props });
+}
+
+export function ManualModeIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: HandPalmGlyph, ...props });
+}
+
+export function ModelIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: BrainGlyph, ...props });
+}
+
+export function EffortIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: GaugeGlyph, ...props });
+}
+
+export function AutoModeIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: FastForwardGlyph, ...props });
 }

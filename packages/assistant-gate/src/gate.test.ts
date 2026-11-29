@@ -821,6 +821,21 @@ describe('own settings', () => {
     ]);
   });
 
+  it('going back to the manual mode is free, and going to the automatic one waits for authorization', async () => {
+    const back = createHarness({ settings: { autonomy: 'auto' } });
+    expect(await back.screen('setting_change', { key: 'autonomy', value: 'manual' })).toMatchObject(
+      {
+        verdict: 'run',
+      },
+    );
+    const forward = createHarness({ settings: { autonomy: 'manual' } });
+    expect(
+      await forward.screen('setting_change', { key: 'autonomy', value: 'auto' }),
+    ).toMatchObject({
+      verdict: 'held',
+    });
+  });
+
   it('changing the volume or turning the voice off or on needs no authorization', async () => {
     const harness = createHarness({ settings: { speechVolume: 0.8, voiceOn: true } });
     expect(

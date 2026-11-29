@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -728,6 +728,21 @@ describe('small additions to existing components', () => {
     );
     await userEvent.setup().hover(screen.getByRole('button', { name: 'Alerts' }));
     expect(await screen.findByRole('tooltip', { name: 'Alerts are on' })).toBeInTheDocument();
+  });
+
+  it('a pointer relayed by the native window opens the tooltip and its leaving closes it', async () => {
+    render(
+      <IconButton label="Mudo" tooltip="Ouvindo">
+        <svg aria-hidden="true" />
+      </IconButton>,
+    );
+    const button = screen.getByRole('button', { name: 'Mudo' });
+    fireEvent.pointerEnter(button);
+    expect(await screen.findByRole('tooltip', { name: 'Ouvindo' })).toBeInTheDocument();
+    fireEvent.pointerLeave(button);
+    await waitFor(() => {
+      expect(screen.queryByRole('tooltip')).toBeNull();
+    });
   });
 
   it('a dialog without content is described by its description alone', () => {

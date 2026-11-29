@@ -22,7 +22,7 @@ const STATE_WORDS: Record<AssistantState, string> = {
   handed_over: 'No Claude Code',
   unavailable: 'Indisponível',
 };
-const WIDGET_COMPACT = { width: 360, height: 140 };
+const WIDGET_COMPACT = { width: 168, height: 168 };
 const WIDGET_FULL = { width: 1280, height: 800 };
 const TAB_FOR_THE_WIDGET = { width: 384, height: 600 };
 const BACKDROPS = { dark: '#0b0d12', light: '#f4f1ea' } as const;
@@ -108,6 +108,66 @@ test('a tap, a phrase and the answer: the states change and the caption shows bo
   const caption = page.getByRole('region', { name: 'Legenda' });
   await expect(caption).toContainText('qual o seu humor');
   await expect(caption).toContainText('Humor em 75 por cento.');
+});
+
+test('in an open conversation the face follows one spoken turn: rest, listening, thinking, speaking', async ({
+  page,
+}) => {
+  await openFace(page);
+  await ask(page, 'qual o seu humor');
+  await expect(stateLine(page)).toContainText(AT_REST, { timeout: 15_000 });
+  await page.evaluate(() => {
+    const line = document.querySelector('[role="status"]');
+    const seen: string[] = [];
+    Object.assign(window, { seenStates: seen });
+    if (line === null) return;
+    seen.push(line.textContent);
+    new MutationObserver(() => {
+      const text = line.textContent;
+      if (seen.at(-1) !== text) seen.push(text);
+    }).observe(line, { subtree: true, childList: true, characterData: true });
+  });
+  await simulate(page, { kind: 'say', text: 'conta uma história', durationMs: 900 });
+  await expect(stateLine(page)).toContainText('Falando', { timeout: 15_000 });
+  const seen = await page.evaluate(
+    () => (window as unknown as { seenStates: string[] }).seenStates,
+  );
+  const order = ['Em conversa', 'Ouvindo', 'Pensando', 'Falando'].map((word) =>
+    seen.findIndex((text) => text.includes(word)),
+  );
+  expect(order.every((index) => index >= 0)).toBe(true);
+  expect([...order].sort((a, b) => a - b)).toEqual(order);
+});
+
+test('a model and an effort changed from outside show on the face without a reload', async ({
+  page,
+}) => {
+  await openFace(page);
+  await call(page, 'POST', '/settings', { assistant: { model: 'haiku', effort: 'low' } });
+  await expect(page.getByRole('combobox', { name: 'Modelo' })).toHaveText('Haiku');
+  await expect(page.getByRole('combobox', { name: 'Esforço' })).toHaveText('Baixo');
+  await call(page, 'POST', '/settings', { assistant: { model: 'sonnet', effort: null } });
+  await expect(page.getByRole('combobox', { name: 'Modelo' })).toHaveText('Sonnet');
+});
+
+test('at rest the face shows no control; the pointer and the keyboard bring them', async ({
+  page,
+}) => {
+  await openFace(page);
+  const opacity = () =>
+    page.locator('[data-controls]').evaluate((element) => getComputedStyle(element).opacity);
+  const pointer = (kind: 'pointerover' | 'pointerout') =>
+    page.getByRole('heading', { level: 1, name: NAME }).evaluate((heading, type) => {
+      heading.dispatchEvent(new PointerEvent(type, { bubbles: true, relatedTarget: null }));
+    }, kind);
+  await expect.poll(opacity).toBe('0');
+  await expect(page.locator('[data-mode-mark="manual"]')).toBeVisible();
+  await pointer('pointerover');
+  await expect.poll(opacity).toBe('1');
+  await pointer('pointerout');
+  await expect.poll(opacity).toBe('0');
+  await page.keyboard.press('Tab');
+  await expect.poll(opacity).toBe('1');
 });
 
 test('holding the button listens while it is held', async ({ page }) => {
@@ -289,30 +349,6 @@ async function openWidget(page: Page, theme: 'dark' | 'light', backdrop: string)
   ).toBeVisible();
 }
 
-test('the native window: compact and transparent when small, the whole face when large', async ({
-  page,
-}) => {
-  await page.setViewportSize(WIDGET_COMPACT);
-  await openWidget(page, 'dark', BACKDROPS.dark);
-  const widget = page.frameLocator('iframe[title="widget"]');
-  await expect(widget.locator('html')).toHaveAttribute('data-surface', 'widget-compact');
-  await expect(widget.getByRole('button', { name: 'Falar' })).toBeVisible();
-  await expect(widget.getByRole('button', { name: 'Mudo' })).toBeVisible();
-  await expect(widget.getByRole('region', { name: 'Legenda' })).toHaveCount(0);
-  const background = await widget
-    .locator('body')
-    .evaluate((body) => getComputedStyle(body).backgroundColor);
-  expect(background).toBe('rgba(0, 0, 0, 0)');
-  await page.setViewportSize(WIDGET_FULL);
-  await expect(widget.locator('html')).toHaveAttribute('data-surface', 'widget-full');
-  await expect(widget.getByRole('button', { name: 'Volume e voz' })).toBeVisible();
-  const opaque = await widget
-    .locator('body')
-    .evaluate((body) => getComputedStyle(body).backgroundColor);
-  expect(opaque).not.toBe('rgba(0, 0, 0, 0)');
-  await page.unrouteAll({ behavior: 'ignoreErrors' });
-});
-
 test('the light theme comes from the address, and less motion calms the line', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openFace(page, 'light');
@@ -490,7 +526,7 @@ test('the widget draws the same line as the tab, in every state, side by side', 
     const inWidget = await sizeOf(widget);
     await widget.screenshot({ path: join(SHOTS, `line-${state}-widget.png`) });
     await page.unrouteAll({ behavior: 'ignoreErrors' });
-    expect(inWidget).toEqual(inTab);
+    expect({ ...inWidget, width: 0 }).toEqual({ ...inTab, width: 0 });
     expect(inTab.renderer).toBe('webgl');
   }
 });

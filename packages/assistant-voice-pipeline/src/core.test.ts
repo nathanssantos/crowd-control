@@ -475,6 +475,15 @@ describe('levels, the microphone holder and the hotkey', () => {
   });
 });
 
+describe('a capture the voice process drops', () => {
+  it('reaches the port with its reason', async () => {
+    const { voice, events } = await started();
+    voice.emit({ name: 'utterance.dropped', at: 1, data: { id: 'u', reason: 'wake_only' } });
+    await settle();
+    expect(events).toContainEqual({ kind: 'utterance_dropped', reason: 'wake_only' });
+  });
+});
+
 describe('the talk and volume commands of the port', () => {
   const finished = (speech: string) => ({
     speech,
