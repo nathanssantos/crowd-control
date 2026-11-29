@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  bobbed,
+  placedFigure,
   placedLine,
   placedSign,
   SIGN_SHARE_OF_SIDE,
@@ -53,5 +55,43 @@ describe('placing a sign on the canvas', () => {
     expect(corner).toBeLessThanOrEqual(0.5 + 1e-6);
     const wide = extentOf(placedSign(resampled(text), TAB).points);
     expect(wide.top - wide.bottom).toBeCloseTo(TAB.height * TEXT_SHARE_OF_SIDE, 0);
+  });
+
+  it('muted is the line broken in the middle', () => {
+    const muted = placedFigure('muted', TAB);
+    const middle = TAB.width / 2;
+    const lifted = Array.from({ length: PATH_POINTS - 1 }, (_, index) => index).find(
+      (index) => muted.ink[index] === 0,
+    );
+    expect(lifted).toBeDefined();
+    const before = muted.points[(lifted ?? 0) * 2] ?? 0;
+    const after = muted.points[((lifted ?? 0) + 1) * 2] ?? 0;
+    expect(before).toBeLessThan(middle);
+    expect(after).toBeGreaterThan(middle);
+  });
+
+  it('listening draws a loop above the middle of the line', () => {
+    const { top } = extentOf(placedFigure('listening', COMPACT).points);
+    expect(top).toBeGreaterThan(COMPACT.height / 2 + 30);
+  });
+
+  it('asleep is a closed eye that hangs below the middle, with its lashes apart', () => {
+    const asleep = placedFigure('asleep', COMPACT);
+    const { bottom, top } = extentOf(asleep.points);
+    expect(top).toBeLessThanOrEqual(COMPACT.height / 2 + 1);
+    expect(bottom).toBeLessThan(COMPACT.height / 2);
+    expect(Array.from(asleep.ink).filter((ink) => ink === 0)).toHaveLength(4);
+  });
+
+  it('the thinking dots bob one after the other', () => {
+    const dots = resampled(SIGNS.thinking);
+    const placed = placedSign(dots, COMPACT);
+    const moved = bobbed(placed, dots, { canvas: COMPACT, time: 0.4 });
+    const lift = (stroke: number) => {
+      const index = Array.from(dots.strokeOf).indexOf(stroke);
+      return (moved.points[index * 2 + 1] ?? 0) - (placed.points[index * 2 + 1] ?? 0);
+    };
+    expect(new Set([lift(0), lift(1), lift(2)]).size).toBe(3);
+    expect(bobbed(placed, resampled(SIGNS.heart), { canvas: COMPACT, time: 0.4 })).toBe(placed);
   });
 });
