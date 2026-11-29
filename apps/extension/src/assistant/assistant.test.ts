@@ -94,7 +94,9 @@ describe('the assistant in the editor', () => {
   it('also open in Claude Code, the button says so in the words of the face', () => {
     const bar = assistantBar(workspaceWith({ state: 'idle', handedOverTo: 't' }));
     expect(bar.text).toBe('$(terminal) Case');
-    expect(bar.tooltip).toBe(`Case: pronto. ${ALSO_IN_CLAUDE_CODE} Clique para abrir a cara.`);
+    expect(bar.tooltip).toBe(
+      `Case: pronto. Modo manual. ${ALSO_IN_CLAUDE_CODE} Clique para abrir a cara.`,
+    );
     expect(bar.accessibleLabel).toBe(`Case, pronto. ${ALSO_IN_CLAUDE_CODE} Abrir a cara.`);
     expect(ALSO_IN_CLAUDE_CODE).toBe(
       'Também aberta no Claude Code. O que você fala ou digita aparece nos dois lugares.',
