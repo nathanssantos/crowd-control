@@ -7,6 +7,7 @@ import {
   AdapterChanged,
   AdapterRefused,
   invalidFields,
+  invalidFieldsAt,
   previewAdapter,
   readAdapter,
   withoutBlanks,
@@ -48,9 +49,14 @@ describe('the adapter of a project', () => {
   it('without the schema nothing can be written, and the reading says there is none', () => {
     const { project, folders } = projectWith({ schema: false });
     expect(readAdapter(project, folders)).toMatchObject({ schema: null, schemaPath: null });
-    expect(() => previewAdapter(project, folders, { project: 'shop' })).toThrow(AdapterRefused);
+    expect(() => previewAdapter({ projectPath: project, folders }, { project: 'shop' })).toThrow(
+      AdapterRefused,
+    );
     expect(() =>
-      writeAdapter(project, folders, { values: { project: 'shop' }, version: null }),
+      writeAdapter(
+        { projectPath: project, folders },
+        { values: { project: 'shop' }, version: null },
+      ),
     ).toThrow(AdapterRefused);
   });
 
@@ -59,7 +65,10 @@ describe('the adapter of a project', () => {
     const read = readAdapter(project, folders);
     expect(read.problems).toMatchObject([{ code: 'file_not_readable' }]);
     expect(() =>
-      writeAdapter(project, folders, { values: { project: 'shop' }, version: read.version }),
+      writeAdapter(
+        { projectPath: project, folders },
+        { values: { project: 'shop' }, version: read.version },
+      ),
     ).toThrow(AdapterRefused);
     expect(readFileSync(join(project, '.claude', 'projeto.json'), 'utf8')).toBe('{ broken');
   });
@@ -67,12 +76,12 @@ describe('the adapter of a project', () => {
   it('the preview is exactly the text that is written, with only what the person filled', () => {
     const { project, folders } = projectWith();
     const values = { project: 'shop', code: { provider: 'github', host: '', repositories: [] } };
-    const preview = previewAdapter(project, folders, values);
+    const preview = previewAdapter({ projectPath: project, folders }, values);
     expect(preview.text).toBe(
       '{\n  "project": "shop",\n  "code": {\n    "provider": "github"\n  }\n}\n',
     );
     expect(preview.invalid).toEqual([]);
-    const written = writeAdapter(project, folders, { values, version: null });
+    const written = writeAdapter({ projectPath: project, folders }, { values, version: null });
     expect(written.text).toBe(preview.text);
     expect(readFileSync(join(project, '.claude', 'projeto.json'), 'utf8')).toBe(preview.text);
     expect(readAdapter(project, folders).version).toBe(written.version);
@@ -83,9 +92,12 @@ describe('the adapter of a project', () => {
       adapter: JSON.stringify({ project: 'shop', review: { roster: 'x' }, skills: { a: 1 } }),
     });
     const read = readAdapter(project, folders);
-    const preview = previewAdapter(project, folders, { project: 'loja' });
+    const preview = previewAdapter({ projectPath: project, folders }, { project: 'loja' });
     expect(preview.keptKeys).toEqual(['review', 'skills']);
-    writeAdapter(project, folders, { values: { project: 'loja' }, version: read.version });
+    writeAdapter(
+      { projectPath: project, folders },
+      { values: { project: 'loja' }, version: read.version },
+    );
     expect(adapterOnDisk(project)).toEqual({
       review: { roster: 'x' },
       skills: { a: 1 },
@@ -98,10 +110,13 @@ describe('the adapter of a project', () => {
       adapter: JSON.stringify({ project: 'shop', delivery: { base_branch: 'develop' } }),
     });
     const { version } = readAdapter(project, folders);
-    writeAdapter(project, folders, {
-      values: { project: 'shop', delivery: { base_branch: ' ' } },
-      version,
-    });
+    writeAdapter(
+      { projectPath: project, folders },
+      {
+        values: { project: 'shop', delivery: { base_branch: ' ' } },
+        version,
+      },
+    );
     expect(adapterOnDisk(project)).toEqual({ project: 'shop' });
   });
 
@@ -109,9 +124,9 @@ describe('the adapter of a project', () => {
     const { project, folders } = projectWith({ adapter: '{"project":"shop"}' });
     const { version } = readAdapter(project, folders);
     writeFileSync(join(project, '.claude', 'projeto.json'), '{"project":"other"}');
-    expect(() => writeAdapter(project, folders, { values: { project: 'shop' }, version })).toThrow(
-      AdapterChanged,
-    );
+    expect(() =>
+      writeAdapter({ projectPath: project, folders }, { values: { project: 'shop' }, version }),
+    ).toThrow(AdapterChanged);
     expect(adapterOnDisk(project)).toEqual({ project: 'other' });
   });
 
@@ -121,12 +136,14 @@ describe('the adapter of a project', () => {
       code: { provider: 'bitbucket' },
       time_tracking: { rounding_minutes: 'fifteen' },
     };
-    expect(previewAdapter(project, folders, values).invalid).toEqual([
+    expect(previewAdapter({ projectPath: project, folders }, values).invalid).toEqual([
       { path: 'project', code: 'required' },
       { path: 'code.provider', code: 'not_allowed' },
       { path: 'time_tracking.rounding_minutes', code: 'wrong_type' },
     ]);
-    expect(() => writeAdapter(project, folders, { values, version: null })).toThrow(AdapterRefused);
+    expect(() =>
+      writeAdapter({ projectPath: project, folders }, { values, version: null }),
+    ).toThrow(AdapterRefused);
   });
 });
 
@@ -149,9 +166,12 @@ describe('the rules of the schema the panel follows', () => {
   });
 
   it('the items of a list follow the schema of the items', () => {
-    expect(invalidFields({ type: 'array', items: { type: 'string' } }, ['a', 2], 'list')).toEqual([
-      { path: 'list[1]', code: 'wrong_type' },
-    ]);
+    expect(
+      invalidFieldsAt(
+        { type: 'array', items: { type: 'string' } },
+        { value: ['a', 2], path: 'list' },
+      ),
+    ).toEqual([{ path: 'list[1]', code: 'wrong_type' }]);
   });
 
   it('blank text, empty lists and empty objects are left out, and false and zero are kept', () => {
