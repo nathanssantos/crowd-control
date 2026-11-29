@@ -52,19 +52,23 @@
         {
           "type": "webview",
           "id": "crowdControl.assistant",
-          "name": "Assistente"
+          "name": "Assistente",
+          "when": "!crowdControl.assistantOff"
         },
         {
           "id": "crowdControl.needsYou",
-          "name": "Precisa de você"
+          "name": "Precisa de você",
+          "when": "!crowdControl.needsYouOff"
         },
         {
           "id": "crowdControl.sessions",
-          "name": "Sessões"
+          "name": "Sessões",
+          "when": "!crowdControl.sessionsOff"
         },
         {
           "id": "crowdControl.loops",
-          "name": "Loops"
+          "name": "Loops",
+          "when": "!crowdControl.loopsOff"
         }
       ]
     },
@@ -245,6 +249,46 @@
         "command": "crowdControl.assistant.openInClaudeCode",
         "title": "Abrir no Claude Code",
         "category": "Crowd Control"
+      },
+      {
+        "command": "crowdControl.turnNeedsYouOff",
+        "title": "Desligar Precisa de você",
+        "category": "Crowd Control"
+      },
+      {
+        "command": "crowdControl.turnNeedsYouOn",
+        "title": "Ligar Precisa de você",
+        "category": "Crowd Control"
+      },
+      {
+        "command": "crowdControl.turnSessionsOff",
+        "title": "Desligar Sessões",
+        "category": "Crowd Control"
+      },
+      {
+        "command": "crowdControl.turnSessionsOn",
+        "title": "Ligar Sessões",
+        "category": "Crowd Control"
+      },
+      {
+        "command": "crowdControl.turnLoopsOff",
+        "title": "Desligar Loops",
+        "category": "Crowd Control"
+      },
+      {
+        "command": "crowdControl.turnLoopsOn",
+        "title": "Ligar Loops",
+        "category": "Crowd Control"
+      },
+      {
+        "command": "crowdControl.turnAssistantOff",
+        "title": "Desligar Assistente",
+        "category": "Crowd Control"
+      },
+      {
+        "command": "crowdControl.turnAssistantOn",
+        "title": "Ligar Assistente",
+        "category": "Crowd Control"
       }
     ],
     "menus": {
@@ -284,6 +328,78 @@
         {
           "command": "crowdControl.turnAlertsOn",
           "when": "false"
+        },
+        {
+          "command": "crowdControl.turnNeedsYouOff",
+          "when": "!crowdControl.needsYouOff"
+        },
+        {
+          "command": "crowdControl.turnNeedsYouOn",
+          "when": "crowdControl.needsYouOff"
+        },
+        {
+          "command": "crowdControl.turnSessionsOff",
+          "when": "!crowdControl.sessionsOff"
+        },
+        {
+          "command": "crowdControl.turnSessionsOn",
+          "when": "crowdControl.sessionsOff"
+        },
+        {
+          "command": "crowdControl.turnLoopsOff",
+          "when": "!crowdControl.loopsOff"
+        },
+        {
+          "command": "crowdControl.turnLoopsOn",
+          "when": "crowdControl.loopsOff"
+        },
+        {
+          "command": "crowdControl.turnAssistantOff",
+          "when": "!crowdControl.assistantOff"
+        },
+        {
+          "command": "crowdControl.turnAssistantOn",
+          "when": "crowdControl.assistantOff"
+        },
+        {
+          "command": "crowdControl.assistant.openFace",
+          "when": "!crowdControl.assistantOff"
+        },
+        {
+          "command": "crowdControl.assistant.talk",
+          "when": "!crowdControl.assistantOff"
+        },
+        {
+          "command": "crowdControl.assistant.toggleMute",
+          "when": "!crowdControl.assistantOff"
+        },
+        {
+          "command": "crowdControl.assistant.stop",
+          "when": "!crowdControl.assistantOff"
+        },
+        {
+          "command": "crowdControl.assistant.toggleAutonomy",
+          "when": "!crowdControl.assistantOff"
+        },
+        {
+          "command": "crowdControl.assistant.toggleWakeByVoice",
+          "when": "!crowdControl.assistantOff"
+        },
+        {
+          "command": "crowdControl.assistant.editPersona",
+          "when": "!crowdControl.assistantOff"
+        },
+        {
+          "command": "crowdControl.assistant.restorePersona",
+          "when": "!crowdControl.assistantOff"
+        },
+        {
+          "command": "crowdControl.assistant.openInClaudeCode",
+          "when": "!crowdControl.assistantOff"
+        },
+        {
+          "command": "crowdControl.speakInTerminal",
+          "when": "!crowdControl.assistantOff"
         }
       ],
       "view/title": [
@@ -306,22 +422,62 @@
           "command": "crowdControl.refreshLoops",
           "when": "view == crowdControl.loops",
           "group": "navigation"
+        },
+        {
+          "command": "crowdControl.turnNeedsYouOff",
+          "when": "view == crowdControl.needsYou",
+          "group": "9_features@1"
+        },
+        {
+          "command": "crowdControl.turnSessionsOff",
+          "when": "view == crowdControl.sessions",
+          "group": "9_features@1"
+        },
+        {
+          "command": "crowdControl.turnLoopsOff",
+          "when": "view == crowdControl.loops",
+          "group": "9_features@1"
+        },
+        {
+          "command": "crowdControl.turnAssistantOff",
+          "when": "view == crowdControl.assistant",
+          "group": "9_features@1"
+        },
+        {
+          "command": "crowdControl.turnNeedsYouOn",
+          "when": "view =~ /^crowdControl\\./ && crowdControl.needsYouOff",
+          "group": "9_features@2"
+        },
+        {
+          "command": "crowdControl.turnSessionsOn",
+          "when": "view =~ /^crowdControl\\./ && crowdControl.sessionsOff",
+          "group": "9_features@2"
+        },
+        {
+          "command": "crowdControl.turnLoopsOn",
+          "when": "view =~ /^crowdControl\\./ && crowdControl.loopsOff",
+          "group": "9_features@2"
+        },
+        {
+          "command": "crowdControl.turnAssistantOn",
+          "when": "view =~ /^crowdControl\\./ && crowdControl.assistantOff",
+          "group": "9_features@2"
         }
       ],
       "view/item/context": [
         {
           "command": "crowdControl.talkThroughAssistant",
-          "when": "view == crowdControl.sessions && viewItem =~ /assistant_target/",
+          "when": "view == crowdControl.sessions && viewItem =~ /assistant_target/ && !crowdControl.assistantOff",
           "group": "inline@2"
         },
         {
           "command": "crowdControl.speakToSession",
-          "when": "(view == crowdControl.sessions || view == crowdControl.needsYou) && viewItem =~ /speakable/ && !crowdControl.dictating",
+          "when": "(view == crowdControl.sessions || view == crowdControl.needsYou) && viewItem =~ /speakable/ && !crowdControl.dictating && !crowdControl.assistantOff",
           "group": "inline@1"
         },
         {
           "command": "crowdControl.speakToSession",
-          "when": "(view == crowdControl.sessions || view == crowdControl.needsYou) && viewItem =~ /speakable$/ && crowdControl.dictating",
+          "when": "(view == crowdControl.sessions || view == crowdControl.needsYou) && viewItem =~ /speakable$/ && crowdControl.dictating && !crowdControl.assistantOff",
           "group": "inline@1"
         },
         {
@@ -351,7 +507,7 @@
         "command": "crowdControl.speakInTerminal",
         "key": "ctrl+alt+v",
         "mac": "alt+cmd+v",
-        "when": "terminalFocus && !crowdControl.dictating"
+        "when": "terminalFocus && !crowdControl.dictating && !crowdControl.assistantOff"
       },
       {
         "command": "crowdControl.stopSpeaking",
@@ -362,17 +518,20 @@
       {
         "command": "crowdControl.assistant.talk",
         "key": "ctrl+alt+a",
-        "mac": "ctrl+alt+a"
+        "mac": "ctrl+alt+a",
+        "when": "!crowdControl.assistantOff"
       },
       {
         "command": "crowdControl.assistant.toggleMute",
         "key": "ctrl+alt+m",
-        "mac": "ctrl+alt+m"
+        "mac": "ctrl+alt+m",
+        "when": "!crowdControl.assistantOff"
       },
       {
         "command": "crowdControl.assistant.stop",
         "key": "ctrl+alt+s",
-        "mac": "ctrl+alt+s"
+        "mac": "ctrl+alt+s",
+        "when": "!crowdControl.assistantOff"
       }
     ]
   },

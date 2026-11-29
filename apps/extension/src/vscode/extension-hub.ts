@@ -2,6 +2,7 @@ import { loopWaitsForPerson, openLoopQuestions, type WorkspaceState } from '@cro
 import type { LoopQuestion, Project } from '@crowd-control/protocol';
 import * as vscode from 'vscode';
 import { foldersToRegister } from '../accounts/account-actions.ts';
+import { featureOn } from '../features/feature-switches.ts';
 import {
   CONFIG_FOLDER_VARIABLE,
   environmentDescription,
@@ -92,6 +93,7 @@ async function loopsOfProject(actions: ServiceActions, project: Project): Promis
 
 export function refreshLoops(hub: Hub): void {
   if (!isConnected(hub)) return;
+  if (!featureOn(hub.supervisor.snapshot().workspace, 'loops')) return;
   void hub.withService(async (actions) => {
     const workspace = hub.supervisor.snapshot().workspace;
     if (workspace === null) return;
@@ -130,7 +132,7 @@ export function refreshProjectChecks(hub: Hub): void {
 function followLoopsAndSetup(hub: Hub, snapshot: Snapshot): void {
   const { state } = hub;
   if (snapshot.connection.kind !== 'connected' || snapshot.workspace === null) return;
-  const nextLoopsKey = loopsRefreshKey(snapshot.workspace);
+  const nextLoopsKey = `${String(featureOn(snapshot.workspace, 'loops'))}:${loopsRefreshKey(snapshot.workspace)}`;
   if (nextLoopsKey !== state.loopsKey) {
     state.loopsKey = nextLoopsKey;
     refreshLoops(hub);

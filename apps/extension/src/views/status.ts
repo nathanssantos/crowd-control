@@ -1,4 +1,5 @@
 import { SERVICE_FILE, TOKEN_FILE } from '@crowd-control/protocol';
+import { featureOn } from '../features/feature-switches.ts';
 import { originOf } from '../service/service-client.ts';
 import type { ConnectionState, Problem, Snapshot } from '../service/supervisor.ts';
 import { TEXTS } from './labels.ts';
@@ -39,6 +40,36 @@ export interface ScreenInput {
   loops?: readonly ProjectLoops[] | null;
 }
 
+interface FeatureTrees {
+  needsYou: ViewNode[];
+  waiting: number;
+  sessions: ViewNode[];
+  loopNodes: ViewNode[];
+}
+
+function treesOf(
+  workspace: Snapshot['workspace'],
+  {
+    clock,
+    log,
+    setupNeeds,
+    loops,
+  }: Pick<ScreenInput, 'clock' | 'log'> & {
+    setupNeeds: SetupNeeds;
+    loops: readonly ProjectLoops[] | null;
+  },
+): FeatureTrees {
+  const needsYouOn = workspace !== null && featureOn(workspace, 'needsYou');
+  const sessionsOn = workspace !== null && featureOn(workspace, 'sessions');
+  const loopsOn = loops !== null && featureOn(workspace, 'loops');
+  return {
+    needsYou: needsYouOn ? needsYouNodes(workspace, { log, setupNeeds }) : [],
+    waiting: needsYouOn ? waitingCount(workspace, setupNeeds) : 0,
+    sessions: sessionsOn ? sessionsNodes(workspace, { clock, log }) : [],
+    loopNodes: loopsOn ? loopsNodes(loops, { now: clock.now, log }) : [],
+  };
+}
+
 export function screenOf({
   snapshot,
   clock,
@@ -48,14 +79,17 @@ export function screenOf({
   loops = null,
 }: ScreenInput): Screen {
   const { workspace, connection } = snapshot;
-  const needsYou = workspace ? needsYouNodes(workspace, { log, setupNeeds }) : [];
-  const loopNodes = loops === null ? [] : loopsNodes(loops, { now: clock.now, log });
-  const sessions = workspace ? sessionsNodes(workspace, { clock, log }) : [];
+  const { needsYou, waiting, sessions, loopNodes } = treesOf(workspace, {
+    clock,
+    log,
+    setupNeeds,
+    loops,
+  });
   const alertsEnabled = workspace?.settings.alertsEnabled ?? true;
   return {
     statusBar: statusBarOf({
       connection,
-      waiting: workspace ? waitingCount(workspace, setupNeeds) : 0,
+      waiting,
       alertsEnabled,
       clock,
     }),

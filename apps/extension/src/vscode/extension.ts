@@ -1,4 +1,5 @@
 import { homedir } from 'node:os';
+import type { WorkspaceState } from '@crowd-control/core';
 import type { EventEnvelope } from '@crowd-control/protocol';
 import * as vscode from 'vscode';
 import { addressWhenConnected } from '../service/actions.ts';
@@ -20,8 +21,10 @@ import { startAccountMoves } from './account-moves.ts';
 import { startAssistantCommands } from './assistant-commands.ts';
 import { startAssistantFace } from './assistant-face.ts';
 import { startDictation } from './dictation.ts';
+import { featureContexts, featureOn, pieceSwitch } from '../features/feature-switches.ts';
 import {
   accountCommands,
+  featureCommands,
   nodeCommands,
   screenCommands,
   SECTION,
@@ -147,6 +150,9 @@ function renderScreen(view: ScreenView, snapshot: Snapshot): void {
   view.trees.loops.show(screen.loops);
   showUsageBar(view.usageBar, screen.usageBar);
   void vscode.commands.executeCommand('setContext', ALERTS_ON_CONTEXT, screen.alertsEnabled);
+  for (const [context, off] of featureContexts(snapshot.workspace)) {
+    void vscode.commands.executeCommand('setContext', context, off);
+  }
 }
 
 function dataFolderFrom(settings: Settings): () => string {
@@ -352,6 +358,7 @@ function subscribeAll(
     ...nodeCommands(hub, windowPieces.goToTerminal),
     ...screenCommands(hub, windowPieces.panels),
     ...serviceCommands(hub),
+    ...featureCommands(hub),
   );
 }
 
@@ -360,9 +367,11 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
   const hooks: SupervisorHooks = { onEvent: () => undefined, onChange: () => undefined };
   const hub = createHub(context, { view, hooks });
   const { supervisor } = hub;
-  const loopsTimer = every(LOOPS_REFRESH_MS, () => {
-    refreshLoops(hub);
-  });
+  const loopsRefresh = pieceSwitch(() =>
+    every(LOOPS_REFRESH_MS, () => {
+      refreshLoops(hub);
+    }),
+  );
   const windowPieces = startWindowPieces(hub);
   const clock = every(CLOCK_TICK_MS, () => {
     hub.render(supervisor.snapshot());
@@ -373,8 +382,18 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
     if (event.type === 'loop.changed') refreshLoops(hub);
     assistant.onEvent(event);
   };
-  hooks.onChange = followChanges(hub, [windowPieces.alerts, windowPieces.moves]);
-  subscribeAll(hub, { view, timers: [clock, loopsTimer], windowPieces, assistant });
+  const alertsWhileNeedsYouIsOn = {
+    observe: (before: WorkspaceState | null, after: WorkspaceState | null) => {
+      if (featureOn(after, 'needsYou')) windowPieces.alerts.observe(before, after);
+    },
+  };
+  const follow = followChanges(hub, [alertsWhileNeedsYouIsOn, windowPieces.moves]);
+  hooks.onChange = (snapshot) => {
+    loopsRefresh.turn(featureOn(snapshot.workspace, 'loops'));
+    follow(snapshot);
+  };
+  subscribeAll(hub, { view, timers: [clock, loopsRefresh], windowPieces, assistant });
+  loopsRefresh.turn(featureOn(supervisor.snapshot().workspace, 'loops'));
   hub.render(supervisor.snapshot());
   supervisor.start();
 }

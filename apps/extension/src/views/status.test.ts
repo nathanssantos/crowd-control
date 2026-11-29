@@ -255,6 +255,63 @@ describe('the whole screen', () => {
   });
 });
 
+describe('a feature turned off', () => {
+  const loopsRead = [
+    {
+      project: {
+        id: 'p-shop',
+        name: 'Loja',
+        path: '/work/loja',
+        createdAt: '2026-11-01T00:00:00.000Z',
+      },
+      loops: [
+        {
+          scope: 'epic-9',
+          title: 'epic-9 — Supplier form',
+          status: 'RUNNING',
+          mode: 'performance',
+          lastTick: '2026-11-27T14:00:00.000Z',
+          reportUrl: null,
+          updatedAt: '2026-11-27T14:30:00.000Z',
+          counts: { done: 1, open: 2, inProgress: 1, blocked: 0, dropped: 0 },
+        },
+      ],
+      questions: {},
+    },
+  ];
+
+  function screenWith(features: Record<string, boolean>) {
+    const base = workspaceWith({
+      terminals: [terminal({ waiting: waitingFor(), state: 'waiting' })],
+      pendings: [pending()],
+    });
+    const workspace = { ...base, settings: { ...base.settings, features } };
+    return screenOf({
+      snapshot: { connection: CONNECTED, workspace },
+      clock: CLOCK,
+      log: silentLog,
+      folders: [],
+      loops: loopsRead,
+    });
+  }
+
+  it('leaves nothing in its view, while the others keep showing', () => {
+    const everyOn = screenWith({});
+    expect(everyOn.loops.nodes).not.toHaveLength(0);
+    const screen = screenWith({ sessions: false, loops: false });
+    expect(screen.sessions.nodes).toEqual([]);
+    expect(screen.loops.nodes).toEqual([]);
+    expect(screen.needsYou.nodes).toHaveLength(1);
+  });
+
+  it('needs-you off counts nothing waiting in the status bar', () => {
+    const screen = screenWith({ needsYou: false });
+    expect(screen.needsYou.nodes).toEqual([]);
+    expect(screen.statusBar.text).toBe('$(pass) Crowd Control');
+    expect(screen.sessions.nodes).toHaveLength(1);
+  });
+});
+
 describe('accessible names', () => {
   it('end every part as a sentence, without doubling the punctuation', () => {
     expect(sentences(['Pergunta: Sim?', 'Loja', '  ', 'Pronta.', 'Opções:'])).toBe(
