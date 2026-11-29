@@ -1,10 +1,10 @@
 import { PATH_POINTS, type ResampledPath } from './signResample.ts';
 
 export const SIGN_SHARE_OF_SIDE = 0.66;
-export const TEXT_SHARE_OF_WIDTH = 0.8;
+const TEXT_SHARE_OF_WIDTH = 0.8;
 export const TEXT_SHARE_OF_ELLIPSE = 0.72;
 export const TEXT_SHARE_OF_SIDE = 0.5;
-export const TREMBLE_SHARE = 0.14;
+const TREMBLE_SHARE = 0.14;
 
 export interface Canvas {
   width: number;
@@ -16,7 +16,7 @@ export interface PlacedPath {
   ink: Float32Array;
 }
 
-export function signBoxOf(canvas: Canvas): number {
+function signBoxOf(canvas: Canvas): number {
   return Math.min(canvas.width, canvas.height) * SIGN_SHARE_OF_SIDE;
 }
 

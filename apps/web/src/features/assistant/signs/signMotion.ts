@@ -50,11 +50,11 @@ function easedInOut(at: number): number {
   return at < 0.5 ? 4 * at * at * at : 1 - (-2 * at + 2) ** 3 / 2;
 }
 
-export function moveDurationMs(reduced: boolean): number {
+function moveDurationMs(reduced: boolean): number {
   return reduced ? FADE_MS : FOLD_MS;
 }
 
-export function moveAt(
+function moveAt(
   elapsedMs: number,
   reduced: boolean,
 ): { progress: number; presence: number } {

@@ -19,7 +19,7 @@ export interface SignPath {
   strokes: readonly Stroke[];
 }
 
-export const SIGN_BOX = 2;
+const SIGN_BOX = 2;
 const ARC_PIECES_PER_TURN = 8;
 const FULL_TURN = Math.PI * 2;
 
