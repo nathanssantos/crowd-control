@@ -2201,6 +2201,97 @@ describe('what the person says while the assistant own turn is running', () => {
     ]);
   });
 
+  const callsWhileItWorks = [
+    {
+      call: 'a wake',
+      begin: (rig: Bench, raw: Rig) => {
+        raw.emit({ kind: 'wake', phrase: 'ei Case', at: '' });
+        expect(rig.state()).toBe('listening');
+      },
+    },
+    {
+      call: 'pressing the talk button',
+      begin: (rig: Bench) => {
+        rig.runtime.talk('press');
+        expect(rig.state()).toBe('listening');
+        rig.clock.advance(TAP_MS);
+        rig.runtime.talk('release');
+      },
+    },
+  ];
+
+  it.each(callsWhileItWorks)(
+    'thinking: $call does not cut the answer, which is still spoken when it arrives, and the request is queued',
+    ({ begin }) => {
+      const { raw, thinker, rig, first } = working({ wakeByVoice: true });
+      begin(rig, raw);
+      raw.emit(heard('e manda por email'));
+      expect(personLine(rig, 'e manda por email')?.outcome).toBe('open');
+      expect(thinker.sent).toHaveLength(1);
+      thinker.emit({ kind: 'piece', turnId: first, text: 'Abri.' });
+      expect(rig.commands().findLast((command) => command.kind === 'speak')).toMatchObject({
+        text: 'Abri.',
+      });
+      expect(rig.said()[0]).toMatchObject({ text: 'Abri.', cut: false });
+    },
+  );
+
+  it.each(callsWhileItWorks)(
+    'thinking: an answer that arrives while $call listens is spoken after the request, and the request goes when it ends',
+    ({ begin }) => {
+      const { raw, thinker, rig, first } = working({ wakeByVoice: true });
+      begin(rig, raw);
+      thinker.emit({ kind: 'piece', turnId: first, text: 'Abri.' });
+      thinker.emit({ kind: 'done', turnId: first, waitsForYou: false });
+      expect(rig.kinds()).not.toContain('speak');
+      raw.emit(heard('e manda por email'));
+      const speak = rig.commands().findLast((command) => command.kind === 'speak');
+      expect(speak).toMatchObject({ text: 'Abri.' });
+      expect(thinker.sent).toHaveLength(1);
+      if (speak?.kind === 'speak') {
+        raw.emit({ kind: 'spoken', speechId: speak.speechId, completed: true });
+      }
+      expect(rig.said()[0]).toMatchObject({ text: 'Abri.', cut: false, voiced: 5 });
+      expect(thinker.sent.map((turn) => turn.text)).toEqual([
+        'abre o relatório',
+        'e manda por email',
+      ]);
+      expect(personLine(rig, 'e manda por email')?.outcome).toBe('done');
+    },
+  );
+
+  it('thinking: a wake with nothing said after it goes back to the turn, and the answer that came meanwhile is spoken', () => {
+    const { raw, thinker, rig, first } = working({ wakeByVoice: true });
+    raw.emit({ kind: 'wake', phrase: 'ei Case', at: '' });
+    thinker.emit({ kind: 'piece', turnId: first, text: 'Abri.' });
+    rig.clock.advance(LISTEN_TIMEOUT_MS);
+    expect(rig.state()).toBe('speaking');
+    expect(rig.commands().findLast((command) => command.kind === 'speak')).toMatchObject({
+      text: 'Abri.',
+    });
+    expect(rig.said()[0]).toMatchObject({ cut: false });
+  });
+
+  it.each(callsWhileItWorks)(
+    'speaking: $call cuts the voice, the rest of the answer goes only to the caption, and the request is queued',
+    ({ begin }) => {
+      const { raw, thinker, rig, first, end } = working({ wakeByVoice: true });
+      thinker.emit({ kind: 'piece', turnId: first, text: 'Abrindo. ' });
+      expect(rig.state()).toBe('speaking');
+      begin(rig, raw);
+      expect(rig.kinds()).toContain('stop_speaking');
+      raw.emit(heard('e manda por email'));
+      expect(personLine(rig, 'e manda por email')?.outcome).toBe('open');
+      end();
+      expect(rig.said()[0]).toMatchObject({ text: 'Abrindo. Abri.', cut: true, outcome: 'done' });
+      expect(rig.commands()).not.toContainEqual(expect.objectContaining({ text: 'Abri.' }));
+      expect(thinker.sent.map((turn) => turn.text)).toEqual([
+        'abre o relatório',
+        'e manda por email',
+      ]);
+    },
+  );
+
   it('mute drops what was waiting', () => {
     const { raw, thinker, rig, end } = working();
     raw.emit(heard('e manda por email'));
