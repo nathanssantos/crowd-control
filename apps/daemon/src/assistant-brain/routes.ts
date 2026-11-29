@@ -48,10 +48,7 @@ function conflict(reply: FastifyReply, message: string): FastifyReply {
   return reply.code(409).send(body);
 }
 
-export function registerAssistantBrainRoutes(
-  server: FastifyInstance,
-  routes: AssistantBrainRoutes,
-): void {
+function registerItemRoutes(server: FastifyInstance, routes: AssistantBrainRoutes): void {
   const knownItem = (itemId: string) => {
     if (!routes.gate.items().some((item) => item.id === itemId)) {
       throw new NotFound(`item ${itemId}`);
@@ -77,13 +74,9 @@ export function registerAssistantBrainRoutes(
       denied: outcome.denied,
     };
   });
+}
 
-  server.get(OPEN_IN_CLAUDE_CODE_ROUTE, () => ({ handOver: routes.handOver.current() }));
-
-  server.post(OPEN_IN_CLAUDE_CODE_ROUTE, () => routes.handOver.open());
-
-  server.post(TAKE_BACK_ROUTE, () => ({ takenBack: routes.handOver.takeBack('asked') }));
-
+function registerCommandRoutes(server: FastifyInstance, routes: AssistantBrainRoutes): void {
   server.post<OfCommand>(`${ASSISTANT_COMMANDS_ROUTE}/:commandId/claim`, async (request, reply) => {
     const { windowId } = commandClaimBodySchema.parse(request.body);
     if (!routes.commands.claim(request.params.commandId, windowId)) {
@@ -102,6 +95,21 @@ export function registerAssistantBrainRoutes(
       return reply.code(204).send();
     },
   );
+}
+
+export function registerAssistantBrainRoutes(
+  server: FastifyInstance,
+  routes: AssistantBrainRoutes,
+): void {
+  registerItemRoutes(server, routes);
+
+  server.get(OPEN_IN_CLAUDE_CODE_ROUTE, () => ({ handOver: routes.handOver.current() }));
+
+  server.post(OPEN_IN_CLAUDE_CODE_ROUTE, () => routes.handOver.open());
+
+  server.post(TAKE_BACK_ROUTE, () => ({ takenBack: routes.handOver.takeBack('asked') }));
+
+  registerCommandRoutes(server, routes);
 
   registerToolHttp(server, routes.tools);
   if (routes.terminalHook) registerTerminalHook(server, routes.terminalHook);
