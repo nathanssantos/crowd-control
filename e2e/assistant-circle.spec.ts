@@ -20,6 +20,11 @@ test.beforeEach(async ({ page }) => {
     data: { assistant: { name: NAME, autonomy: 'manual' } },
   });
   expect(response.ok()).toBe(true);
+  const unmuted = await page.request.post(`${E2E_ORIGIN}/api/assistant/mute`, {
+    headers: { origin: E2E_ORIGIN },
+    data: { muted: false },
+  });
+  expect(unmuted.ok()).toBe(true);
   await page.setViewportSize(CIRCLE);
 });
 

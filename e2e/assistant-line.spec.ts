@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { E2E_ORIGIN } from '../playwright.config.ts';
 import { signIn } from './support.ts';
 
 const TAB = { width: 384, height: 600 };
@@ -10,6 +11,11 @@ test('the line ends at the right edge with no lit column of its own', async ({ p
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize(TAB);
   await signIn(page);
+  const unmuted = await page.request.post(`${E2E_ORIGIN}/api/assistant/mute`, {
+    headers: { origin: E2E_ORIGIN },
+    data: { muted: false },
+  });
+  expect(unmuted.ok()).toBe(true);
   await page.goto('/assistant?theme=dark');
   const canvas = page.locator('canvas');
   await expect(canvas).toHaveAttribute('data-renderer', 'webgl');
