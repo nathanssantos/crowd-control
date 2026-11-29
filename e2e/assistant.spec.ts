@@ -231,6 +231,7 @@ test('on mute the talk button still talks: a tap listens to one phrase, and the 
   expect(await simulate(page, { kind: 'say', text: 'qual o seu humor', durationMs: 150 })).toBe(
     true,
   );
+  await expect(stateLine(page)).toContainText('Falando');
   await expect.poll(() => captionText(page)).toContain('qual o seu humor');
   await expect(stateLine(page)).toContainText('No mudo', { timeout: AN_ANSWER_SPOKEN_MS });
   await expect(mute).toHaveAttribute('aria-pressed', 'true');
