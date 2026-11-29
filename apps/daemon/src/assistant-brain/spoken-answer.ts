@@ -70,3 +70,12 @@ export function spokenPart(block: string, alreadySpoken: number): SpokenPart {
     paragraphs.some((paragraph) => paragraph !== first);
   return { text, leftOut };
 }
+
+export function firstSentences(text: string, count: number): string {
+  let found = 0;
+  for (const match of text.matchAll(SENTENCE_END)) {
+    found += 1;
+    if (found === count) return text.slice(0, match.index + 1);
+  }
+  return text;
+}

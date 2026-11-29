@@ -12,7 +12,11 @@ export type VoiceEvent =
   | { kind: 'microphone_taken'; by: string }
   | { kind: 'microphone_released' }
   | { kind: 'push_to_talk'; pressed: boolean }
-  | { kind: 'microphone_health'; delivering: boolean; problem?: 'silent' | 'permission' }
+  | {
+      kind: 'microphone_health';
+      delivering: boolean;
+      problem?: 'silent' | 'permission' | 'permission_unasked' | 'permission_pending';
+    }
   | { kind: 'utterance_dropped'; reason: string };
 
 export type VoiceCommand =
@@ -25,6 +29,7 @@ export type VoiceCommand =
   | { kind: 'duck'; ducked: boolean }
   | { kind: 'volume'; volume: number }
   | { kind: 'talk'; action: TalkAction }
+  | { kind: 'ask_microphone' }
   | { kind: 'follow_up'; seconds: number | null; endOfSpeechMs?: number }
   | { kind: 'tone'; tone: 'asleep' };
 

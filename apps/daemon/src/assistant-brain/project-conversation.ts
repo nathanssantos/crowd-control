@@ -27,6 +27,7 @@ import {
 import type { HookTarget } from './terminal-hook.ts';
 import type { TerminalBrain, TerminalSeen, TypingTarget } from './terminal-brain.ts';
 import { PROJECT_VOICE_RULE } from './terminal-prompts.ts';
+import { modelAlias } from './terminal-settings.ts';
 
 export const NOT_IN_VSCODE =
   'Essa conversa está num terminal fora do VS Code. Para falar com ela, reabra a conversa aqui.';
@@ -46,7 +47,7 @@ export interface ProjectConversationsOptions {
   hookUrl: string;
   hookSecret: string;
   configDirectoryOf: (folder: string) => string | null;
-  sessionOptions: () => { model: string; effort: string | null };
+  sessionOptions: (folder: string) => { model: string; effort: string | null };
   openTerminal: (purpose: TerminalPurpose) => Promise<OpenedTerminal>;
   commands?: CommandChannel;
   record: (event: DomainEvent) => void;
@@ -96,6 +97,10 @@ interface Held extends AttachedProject {
 interface Observed {
   hook_event_name?: unknown;
   session_id?: unknown;
+  agent_id?: unknown;
+  source?: unknown;
+  last_assistant_message?: unknown;
+  background_tasks?: unknown;
   transcript_path?: unknown;
   prompt?: unknown;
   permission_mode?: unknown;
@@ -108,6 +113,12 @@ export function sameFolder(left: string, right: string): boolean {
 }
 
 const textOf = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+
+function effortOf(value: unknown): string | null {
+  if (typeof value === 'object' && value !== null)
+    return textOf((value as { level?: unknown }).level);
+  return textOf(value);
+}
 
 export function createProjectConversations(
   options: ProjectConversationsOptions,
@@ -187,7 +198,14 @@ export function createProjectConversations(
     };
     const brain = options.brainFor({
       target,
-      seen: (seen) => options.seen?.(current.folder, seen),
+      seen: (seen) => {
+        options.seen?.(current.folder, seen);
+        const model = seen.model === undefined ? (current.model ?? null) : modelAlias(seen.model);
+        const effort = seen.effort ?? current.effort ?? null;
+        if (model === (current.model ?? null) && effort === (current.effort ?? null)) return;
+        current = { ...current, model, effort };
+        record(current);
+      },
     });
     brain.listen((event) => {
       for (const listener of listeners) listener(event);
@@ -247,6 +265,7 @@ export function createProjectConversations(
           origin: 'running',
           title: live.title,
           canType: live.termProgram === 'vscode',
+          optionsControl: live.termProgram === 'vscode' ? 'typed' : 'read_only',
         },
         null,
         [],
@@ -274,11 +293,18 @@ export function createProjectConversations(
         origin: 'opened',
         title: titleOf(folder, sessionId),
         canType: true,
+        optionsControl: 'restart',
       },
       token,
       files,
     ).conversation;
     return { attached, opened: await openedInAWindow(options.commands, opened) };
+  };
+
+  const markWaiting = (entry: Held, waits: boolean) => {
+    if ((entry.conversation.waitingInTerminal ?? false) === waits) return;
+    entry.conversation = { ...entry.conversation, waitingInTerminal: waits };
+    record(entry.conversation);
   };
 
   const byToken = (token: string): [string, Held] | null =>
@@ -308,7 +334,7 @@ export function createProjectConversations(
         shellQuoted(settingsFile),
         '--append-system-prompt',
         shellQuoted(PROJECT_VOICE_RULE),
-        ...sessionFlags(options.sessionOptions()),
+        ...sessionFlags(options.sessionOptions(purpose.folder)),
       ];
       return { command: parts.join(' '), directory: purpose.folder };
     },
@@ -321,6 +347,9 @@ export function createProjectConversations(
         brain: entry.brain,
         ended: () => {
           detach(key, 'session_ended');
+        },
+        waiting: (waits) => {
+          markWaiting(entry, waits);
         },
         sessionSeen: (sessionId) => {
           if (entry.conversation.sessionId === sessionId) return;
@@ -336,7 +365,7 @@ export function createProjectConversations(
     observed: (raw) => {
       const hook = (raw ?? {}) as Observed;
       const sessionId = textOf(hook.session_id);
-      if (sessionId === null) return;
+      if (sessionId === null || textOf(hook.agent_id) !== null) return;
       const found = [...held].find(
         ([, entry]) =>
           entry.conversation.origin === 'running' && entry.conversation.sessionId === sessionId,
@@ -346,18 +375,25 @@ export function createProjectConversations(
       const transcriptPath = textOf(hook.transcript_path);
       const reported = {
         permissionMode: textOf(hook.permission_mode),
-        effort: textOf(hook.effort),
+        effort: effortOf(hook.effort),
       };
       switch (hook.hook_event_name) {
         case 'UserPromptSubmit':
           void entry.brain.prompted({
             prompt: textOf(hook.prompt) ?? '',
             transcriptPath,
+            source: textOf(hook.source),
             ...reported,
           });
           return;
         case 'Stop':
-          entry.brain.stopped({ transcriptPath, ...reported });
+          entry.brain.stopped({
+            transcriptPath,
+            lastMessage: textOf(hook.last_assistant_message),
+            backgroundWork:
+              Array.isArray(hook.background_tasks) && hook.background_tasks.length > 0,
+            ...reported,
+          });
           return;
         case 'SessionEnd':
           detach(key, 'session_ended');
@@ -366,6 +402,18 @@ export function createProjectConversations(
       }
     },
     watch: (event) => {
+      if (event.type === 'terminal.session_seen') {
+        const { session } = event.payload;
+        for (const [, entry] of held) {
+          if (
+            entry.conversation.origin === 'running' &&
+            entry.conversation.sessionId === session.id
+          ) {
+            markWaiting(entry, session.waiting !== null);
+          }
+        }
+        return;
+      }
       if (event.type === 'terminal.closed') {
         const found = [...held].find(
           ([, entry]) => entry.conversation.terminalId === event.payload.terminalId,

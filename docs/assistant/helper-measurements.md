@@ -379,6 +379,23 @@ frames had a band above zero.
 - `personSpeaking`: a `say` voice, at the level of someone speaking close to the microphone, through the capture file.
 - `quietRoom`: 3 s of open microphone in a quiet room.
 
+## The microphone grant and the ad hoc signature
+
+Read from the build script and the code, not measured on this Mac yet.
+
+- `native/helper/scripts/build-app.sh` signs the app ad hoc by default (`--sign -`). An ad hoc signature has no
+  certificate. Its designated requirement is the hash of the code itself (`cdhash`), so every rebuild that changes the
+  binary gives a new requirement.
+- macOS keeps the microphone grant per app and checks it against that requirement. So after a rebuild the grant can
+  stop matching. The app then reads `notDetermined` again, or keeps a stale entry in Privacy & Security that no longer
+  applies. This is what the owner saw: `notDetermined` for `local.crowd-control.helper`.
+- Since this round, the service asks again on the person's next action (the talk button, the shortcut, turning on the
+  call by voice, attaching the voice to a conversation). So a forgotten grant costs one dialog, not a dead microphone.
+- A stable local signing identity would change this. The script already reads `CROWD_CONTROL_HELPER_SIGN_IDENTITY`.
+  With a certificate from the login keychain, the requirement becomes the bundle identifier plus that certificate, and
+  it stays the same across rebuilds. The grant would survive every rebuild. Step 10 of the attended session below
+  measures exactly that.
+
 ## Not measured yet: the attended session
 
 `native/helper/measure-attended.sh` is ready and has not been run. It needs someone in front of the Mac. The script

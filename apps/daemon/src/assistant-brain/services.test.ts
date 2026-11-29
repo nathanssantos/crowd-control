@@ -25,6 +25,7 @@ import {
   ASSISTANT_COMMANDS_ROUTE,
   ASSISTANT_ITEMS_ROUTE,
   ASSISTANT_MODELS_ROUTE,
+  ASSISTANT_PROJECT_OPTIONS_ROUTE,
   ASSISTANT_STREAM,
   assistantToolId,
   type AssistantState,
@@ -43,6 +44,7 @@ import { describe, expect, it } from 'vitest';
 import { createTestBench } from '../testing.ts';
 import { registerAssistantBrainRoutes } from './routes.ts';
 import { TERMINAL_HOOK_PATH } from './terminal-hook.ts';
+import { RESTART_CHECK_MS } from './terminal-settings.ts';
 import { createAssistantBrainServices } from './services.ts';
 import type { AssistantDesktop } from './desktop.ts';
 import { createDesktop } from '@crowd-control/assistant-voice-pipeline';
@@ -467,7 +469,7 @@ describe('the assistant brain, wired in the service', () => {
     });
     appendFileSync(
       transcript,
-      `${JSON.stringify({ type: 'assistant', uuid: 'a1', message: { content: [{ type: 'text', text: 'Está no ar.' }] } })}\n`,
+      `${JSON.stringify({ type: 'assistant', uuid: 'a1', message: { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Está no ar.' }] } })}\n`,
     );
     await hook({ hook_event_name: 'Stop' });
     expect(events.slice(-2)).toEqual([
@@ -537,7 +539,7 @@ describe('the assistant brain, wired in the service', () => {
     });
     appendFileSync(
       transcript,
-      `${JSON.stringify({ type: 'assistant', uuid: 'a1', message: { model: 'claude-opus-5-5', content: [{ type: 'text', text: 'Oi.' }] } })}\n`,
+      `${JSON.stringify({ type: 'assistant', uuid: 'a1', message: { model: 'claude-opus-5-5', stop_reason: 'end_turn', content: [{ type: 'text', text: 'Oi.' }] } })}\n`,
     );
     await hook({ hook_event_name: 'Stop' });
     const assistant = () => manager.snapshot().settings.assistant;
@@ -568,6 +570,92 @@ describe('the assistant brain, wired in the service', () => {
     expect((await services.handOver.commandFor()).command).toContain(
       "--model 'haiku' --effort 'high'",
     );
+    services.stop();
+  });
+
+  it('a project conversation shows its own model and effort, and never writes the assistant settings', async () => {
+    const { services, manager, projects, dataDirectory, bench, settle } = setup();
+    await services.start();
+    const folder = join(projects, 'assistant');
+    const before = manager.snapshot().settings.assistant;
+    await services.projects.attach(folder, null);
+    const brain = services.projects.current(folder)?.brain;
+    const transcript = join(dataDirectory, 'project.jsonl');
+    writeFileSync(transcript, '');
+    await brain?.prompted({
+      prompt: 'oi',
+      transcriptPath: transcript,
+      effort: 'xhigh',
+      source: 'user',
+    });
+    appendFileSync(
+      transcript,
+      `${JSON.stringify({ type: 'assistant', uuid: 'p1', message: { model: 'claude-fable-5-2', stop_reason: 'end_turn', content: [{ type: 'text', text: 'Oi.' }] } })}\n`,
+    );
+    brain?.stopped({ transcriptPath: transcript, effort: 'xhigh' });
+    await settle();
+    expect(manager.snapshot().settings.assistant).toEqual(before);
+    const attached = bench.store
+      .readStream(ASSISTANT_STREAM, 0)
+      .filter((event) => event.type === 'assistant.project_conversation_attached')
+      .at(-1);
+    expect(attached?.payload).toMatchObject({ model: 'fable', effort: 'xhigh' });
+    services.stop();
+  });
+
+  it('a change of model or effort on the face goes to the attached project conversation, the way it can take it', async () => {
+    const { services, manager, projects, server, commandsSent, settle } = setup();
+    await services.start();
+    const folder = join(projects, 'assistant');
+    const before = manager.snapshot().settings.assistant;
+    const running = (state: 'working' | 'idle', termProgram = 'vscode') => {
+      manager.recordTerminal({
+        id: 'session-running',
+        projectId: null,
+        directory: folder,
+        title: 'Corrige o frete',
+        state,
+        waiting: null,
+        agents: [],
+        startedAt: '2026-11-28T11:00:00.000Z',
+        lastActivityAt: '2026-11-28T11:00:00.000Z',
+        termProgram,
+      });
+    };
+    const change = (payload: object) =>
+      server.inject({ method: 'POST', url: ASSISTANT_PROJECT_OPTIONS_ROUTE, payload });
+    expect((await change({ model: 'sonnet' })).statusCode).toBe(409);
+    running('working');
+    await services.projects.attach(folder, 'session-running');
+    const typedCommands = () =>
+      commandsSent()
+        .map((event) => event.payload.command)
+        .filter((command) => command.kind === 'type_into_session');
+    const reply = await change({ model: 'sonnet', effort: 'high' });
+    expect(reply.json()).toEqual({ control: 'typed' });
+    await settle();
+    expect(typedCommands()).toEqual([]);
+    running('idle');
+    await new Promise((resolve) => setTimeout(resolve, RESTART_CHECK_MS * 1.5));
+    expect(typedCommands()).toEqual([
+      { kind: 'type_into_session', sessionId: 'session-running', text: '/model sonnet' },
+    ]);
+    expect((await change({ model: 'sonnet\n/exit' })).statusCode).toBeGreaterThanOrEqual(400);
+    expect(typedCommands()).toHaveLength(1);
+    running('idle', 'iTerm.app');
+    await services.projects.attach(folder, 'session-running');
+    const refused = await change({ effort: 'low' });
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json()).toMatchObject({ error: 'read_only' });
+    await services.projects.attach(folder, null);
+    expect((await change({ model: 'haiku' })).json()).toEqual({ control: 'restart' });
+    await settle();
+    expect(commandsSent().at(-1)?.payload.command).toEqual({
+      kind: 'type_into_terminal',
+      terminalId: 'terminal-1',
+      text: '/exit',
+    });
+    expect(manager.snapshot().settings.assistant).toEqual(before);
     services.stop();
   });
 
