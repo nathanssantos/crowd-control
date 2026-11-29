@@ -41,6 +41,8 @@ import {
   type TalkAction,
   wakePhrasesOf,
   type AssistantConversations,
+  WINDOW_ACTION_PARAMETER,
+  type WindowAction,
 } from '@crowd-control/protocol';
 import type { EventStore } from '../event-store.ts';
 import type { WorkspaceManager } from '../workspace-manager.ts';
@@ -59,6 +61,8 @@ import {
   type NativeVoiceStart,
   type NativeWindowState,
   voiceProblemOf,
+  OPEN_IN_CLAUDE_CODE_MENU_ID,
+  TAKE_BACK_MENU_ID,
   windowMenu,
   windowStatusOf,
 } from './native-voice.ts';
@@ -74,7 +78,10 @@ export interface AssistantHost {
   dictate: (action: TalkAction, sessionId: string) => TalkOutcome;
   announce: (text: string) => AnnounceOutcome;
   write: (text: string) => WriteOutcome;
-  showWindow: (visible: boolean) => WindowOutcome;
+  showWindow: (
+    visible: boolean,
+    shown?: { format?: 'widget' | 'window'; action?: WindowAction },
+  ) => WindowOutcome;
   handOver: (terminalId: string | null) => void;
   home: () => string;
   setMuted: (muted: boolean) => AssistantStatus;
@@ -110,6 +117,7 @@ export interface AssistantHostOptions {
   defaultPersona?: string;
   brain?: Brain | null;
   takeUtterance?: (utterance: MicrophoneUtterance) => boolean;
+  takeBack?: () => boolean;
 }
 
 const OWNER_ONLY_DIRECTORY = 0o700;
@@ -264,6 +272,7 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     models: FALLBACK_ASSISTANT_MODELS,
     model: settings().model,
     effort: settings().effort,
+    handedOver: runtime.status().handedOverTo !== null,
   });
 
   const sendMenu = (state: NativeWindowState | null) => {
@@ -275,6 +284,19 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
   };
 
   const chooseFromMenu = (id: string) => {
+    if (id === OPEN_IN_CLAUDE_CODE_MENU_ID) {
+      if (native !== null) {
+        void showNativeWindow(native, true, {
+          format: 'window',
+          action: 'open_in_claude_code',
+        }).catch(warn('window'));
+      }
+      return;
+    }
+    if (id === TAKE_BACK_MENU_ID) {
+      options.takeBack?.();
+      return;
+    }
     const chosen = chosenFromMenu(id);
     if (chosen === null) return;
     if ('model' in chosen && persona.identity().model !== undefined) {
@@ -295,14 +317,24 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
       }
     });
 
-  const showNativeWindow = async (voiceRunning: NativeVoice, visible: boolean) => {
+  const showNativeWindow = async (
+    voiceRunning: NativeVoice,
+    visible: boolean,
+    shown: { format?: 'widget' | 'window'; action?: WindowAction } = {},
+  ) => {
     if (!visible) {
       await voiceRunning.hideWindow();
       return;
     }
     const address = options.faceAddress?.();
     if (address === undefined) return;
-    await voiceRunning.showWindow({ url: address.url, token: address.token });
+    const url = new URL(address.url);
+    if (shown.action !== undefined) url.searchParams.set(WINDOW_ACTION_PARAMETER, shown.action);
+    await voiceRunning.showWindow({
+      url: url.toString(),
+      token: address.token,
+      ...(shown.format === undefined ? {} : { mode: shown.format }),
+    });
     if (nativeWindow === null) await voiceRunning.setWindowInteractive(true);
     menuSent = '';
     sendMenu(nativeWindow);
@@ -423,10 +455,10 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
         sessionId,
         glossary: dictationGlossary(manager.snapshot(), sessionId),
       }),
-    showWindow: (visible) => {
+    showWindow: (visible, shown = {}) => {
       if (!windowStatus.available) return 'unavailable';
       if (native === null) setWindow({ ...windowStatus, visible });
-      else void showNativeWindow(native, visible).catch(warn('window'));
+      else void showNativeWindow(native, visible, shown).catch(warn('window'));
       return visible ? 'shown' : 'hidden';
     },
     handOver: (terminalId) => {

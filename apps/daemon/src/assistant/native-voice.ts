@@ -89,7 +89,11 @@ export interface MenuChoices {
   models: readonly AssistantModel[];
   model: string;
   effort: string | null;
+  handedOver: boolean;
 }
+
+export const OPEN_IN_CLAUDE_CODE_MENU_ID = 'assistant.openInClaudeCode';
+export const TAKE_BACK_MENU_ID = 'assistant.takeBack';
 
 export function windowMenu(state: NativeWindowState | null, choices: MenuChoices): MenuEntries {
   const current = choices.models.find((model) => model.id === choices.model);
@@ -134,6 +138,10 @@ export function windowMenu(state: NativeWindowState | null, choices: MenuChoices
       ],
     },
     { separator: true },
+    choices.handedOver
+      ? { id: TAKE_BACK_MENU_ID, label: 'Fechar a conversa no Claude Code' }
+      : { id: OPEN_IN_CLAUDE_CODE_MENU_ID, label: 'Abrir no Claude Code' },
+    { separator: true },
     { id: 'window.hide', label: 'Esconder' },
   ];
 }
@@ -157,5 +165,12 @@ export function windowStatusOf(state: NativeWindowState): AssistantWindowStatus 
 }
 
 export function menuSignature(state: NativeWindowState, choices: MenuChoices): string {
-  return JSON.stringify([state.fullScreen, state.alwaysOnTop, choices.model, choices.effort]);
+  return JSON.stringify([
+    state.mode,
+    state.fullScreen,
+    state.alwaysOnTop,
+    choices.model,
+    choices.effort,
+    choices.handedOver,
+  ]);
 }

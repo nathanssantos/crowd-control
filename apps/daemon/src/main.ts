@@ -156,6 +156,7 @@ const assistant = createAssistantHost({
   now,
   brain: assistantBrain?.brain ?? echoBrain,
   ...(assistantBrain ? { takeUtterance: assistantBrain.flow.takeUtterance } : {}),
+  takeBack: () => assistantBrain?.handOver.takeBack('asked') ?? false,
 });
 const server = await buildServer({
   config,
