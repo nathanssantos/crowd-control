@@ -179,6 +179,16 @@ describe('the model checker', () => {
     expect(fresh.options.env).toMatchObject({ CLAUDE_CONFIG_DIR: '/accounts/home' });
   });
 
+  it('resting stops the spare, and a later warm starts a new one', () => {
+    const { transport, checker } = setup();
+    checker.warm();
+    checker.rest();
+    expect(transport.last().closes).toBe(1);
+    checker.warm();
+    expect(transport.runs).toHaveLength(2);
+    expect(transport.last().closes).toBe(0);
+  });
+
   it('closing stops the spare and starts no other', async () => {
     const { transport, checker } = setup();
     checker.warm();
