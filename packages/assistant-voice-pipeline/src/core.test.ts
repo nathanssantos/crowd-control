@@ -721,6 +721,38 @@ describe('the talk and volume commands of the port', () => {
     expect(pipeline.diagnostics().pushToTalk).toBe('none');
   });
 
+  it('a follow-up tap open while the turn is thought gives way to the spoken answer and listens again when it ends', async () => {
+    const { voice, helper, pipeline, clock } = await started();
+    pipeline.send({ kind: 'follow_up', seconds: 30 });
+    clock.advance(ECHO_TAIL_MS);
+    await settle();
+    expect(opens(voice)).toBe(1);
+    pipeline.send({ kind: 'speak', speechId: 'a1', text: 'Certo.', voice: 'pm_alex' });
+    await settle();
+    expect(voice.names().slice(-2)).toEqual(['ptt.cancel', 'speak']);
+    expect(pipeline.diagnostics().pushToTalk).toBe('none');
+    helper.emit('play.finished', finished('a1'));
+    clock.advance(ECHO_TAIL_MS);
+    await settle();
+    expect(opens(voice)).toBe(2);
+  });
+
+  it('a follow-up tap the person is already speaking in is not cut by the answer', async () => {
+    const { voice, pipeline, clock } = await started();
+    pipeline.send({ kind: 'follow_up', seconds: 30 });
+    clock.advance(ECHO_TAIL_MS);
+    await settle();
+    voice.emit({
+      name: 'speech.started',
+      at: 5_000,
+      data: { audioAt: 5_000, overAssistant: false },
+    });
+    pipeline.send({ kind: 'speak', speechId: 'a1', text: 'Certo.', voice: 'pm_alex' });
+    await settle();
+    expect(voice.names()).not.toContain('ptt.cancel');
+    expect(pipeline.diagnostics().pushToTalk).toBe('tap');
+  });
+
   it('a continuation the person is already speaking in is not cut by the answer', async () => {
     const { voice, pipeline, events } = await started();
     voice.emit(utterance('wake', 'abre o loop'));

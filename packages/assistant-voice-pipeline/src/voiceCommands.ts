@@ -8,6 +8,7 @@ import {
   endPushToTalk,
   finishSpeech,
   openFollowUp,
+  pauseFollowUpForSpeech,
   talk,
 } from './talk.ts';
 import { configureVoice } from './voiceEvents.ts';
@@ -35,6 +36,7 @@ export async function setSpeechVolume(context: PipelineContext, volume: number):
 
 function speak(context: PipelineContext, command: VoiceCommandOf<'speak'>): void {
   closeContinuation(context);
+  pauseFollowUpForSpeech(context);
   context.pending.add(command.speechId);
   void context.options.voice
     .command('speak', {
