@@ -1,6 +1,6 @@
 {
   "version": 3,
-  "harness": ["packages/assistant-brain/src/prompt.ts", "packages/assistant-runtime/src/default-persona.md", "packages/assistant-brain/src/checker.ts", "packages/assistant-brain/src/judge.ts", "packages/assistant-brain/src/tool-server.ts", "packages/assistant-gate/src/declarations.ts", "voice/src/assistant_voice/vad.py", "voice/src/assistant_voice/transcript_quality.py", "voice/src/assistant_voice/request_text.py"],
+  "harness": ["packages/assistant-brain/src/prompt.ts", "packages/assistant-runtime/src/default-persona.md", "packages/assistant-brain/src/checker.ts", "packages/assistant-brain/src/judge.ts", "packages/assistant-brain/src/tool-server.ts", "packages/assistant-gate/src/declarations.ts", "voice/src/assistant_voice/vad.py", "voice/src/assistant_voice/transcript_quality.py", "voice/src/assistant_voice/request_text.py", "apps/daemon/src/assistant-brain/terminal-prompts.ts"],
   "sessions": {
     "A": "sessao-2026-11-28T22-53-02-001Z",
     "B": "sessao-2026-11-29T00-38-06-877Z",
@@ -16,7 +16,7 @@
     "runtime": "packages/assistant-runtime/src",
     "protocol": "packages/protocol/src"
   },
-  "nextId": 17,
+  "nextId": 18,
   "aliases": {
 
   },
@@ -56,6 +56,10 @@
     "voice/src/assistant_voice/request_text.py": {
       "sha256": "20043ebe6f4ee051b06cb6f9708615855b9e378a3b628ea6b8a39ecb23fa23db",
       "record": "P15.1"
+    },
+    "apps/daemon/src/assistant-brain/terminal-prompts.ts": {
+      "sha256": "59be727dc2888cd582d596daa3d112ea1d3c96070c32522dfe6b61b6fda562b1",
+      "record": "P17.1"
     }
   },
   "causes": [
@@ -426,6 +430,23 @@
           "domain": "voice",
           "files": ["gate:declarations.ts", "daemon:service-speech.ts", "daemon:brain-adapter.ts", "daemon:terminal-brain.ts"],
           "commit": "bd478e5",
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": "P17",
+      "rootCause": "Terminal answers are long; the voice needs a short speakable opening",
+      "records": [
+        {
+          "id": "P17.1",
+          "rationale": "Project and hand-over terminals: one or two speakable sentences first, detail on screen",
+          "predicted": "the first 1-2 sentences of an answer can be said aloud; the detail stays on screen",
+          "observed": null,
+          "model": "claude-opus-5-5",
+          "domain": "conversation",
+          "files": ["daemon:terminal-prompts.ts"],
+          "commit": "c1f894a",
           "kept": true
         }
       ]
