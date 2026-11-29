@@ -41,7 +41,7 @@
     "assistant:live": "node --experimental-transform-types --no-warnings packages/assistant-voice-pipeline/src/live/main.ts",
     "proof:assistant-brain": "pnpm --filter @crowd-control/assistant-brain proof",
     "voice:setup": "voice/scripts/uv.sh sync && voice/scripts/uv.sh run python -m assistant_voice.setup",
-    "voice:test": "cd voice && scripts/uv.sh run pytest --cov --cov-report=term --cov-fail-under=67"
+    "voice:test": "cd voice && scripts/uv.sh run pytest --cov --cov-report=term --cov-fail-under=85"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",

@@ -108,7 +108,7 @@ pnpm voice:test
 
 The `voice/` folder is a Python project, with `uv`. `voice:setup` creates the environment and downloads the models to
 `.local/`, showing the size of each one before downloading. `voice:test` runs `pytest` from `voice/` with branch coverage, including the
-voice process the end-to-end test starts as a child, and fails below 67%: the pure functions and the components over
+voice process the end-to-end test starts as a child, and fails below 85%: the pure functions and the components over
 small files, with the real models. It also proves the voice process end to end, with the helper in test
 mode; without the helper binary, it compiles it (`swift build`). Both stay outside `pnpm gate`, because they need
 about 3 GB of models. Another checkout points to the same models with `ASSISTANT_VOICE_MODELS` and

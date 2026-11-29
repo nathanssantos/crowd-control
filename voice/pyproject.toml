@@ -33,6 +33,7 @@ environments = ["sys_platform == 'darwin' and platform_machine == 'arm64'"]
 source = ["assistant_voice"]
 branch = true
 patch = ["subprocess"]
+omit = ["*/assistant_voice/measurement/bench_*.py"]
 
 [tool.ruff]
 line-length = 100

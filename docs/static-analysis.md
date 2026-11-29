@@ -117,8 +117,11 @@ Files left out of a package's coverage are named one by one, with the proof that
 - Test helpers (`src/testing/`, `testing-fakes.ts`, `integration-rig.ts`) are test code, not product.
 
 `helper:test` holds the Swift helper at 80% of lines and functions. `voice:test` runs from `voice/` with branch
-coverage, including the voice process the end-to-end test starts as a child, and holds 67%; the measurement scripts
-and `setup.py` have no tests.
+coverage, including the voice process the end-to-end test starts as a child, and holds 85%. The benchmark scripts
+(`voice/src/assistant_voice/measurement/bench_*.py`) are left out: each one is run by hand against the real models, and
+its result is recorded in `docs/assistant/voice-measurements.md`. With them counted, every new benchmark lowered the
+total without any product code changing (the lone-phrase benchmark took it from 67% to 63%). `setup.py` stays counted,
+at 53%.
 
 ## Tools evaluated and left out
 
