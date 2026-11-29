@@ -363,6 +363,26 @@ describe('the conversation open in the terminal, by keyboard', () => {
   });
 });
 
+describe('a spoken request typed while Claude Code is still working', () => {
+  it('waits in the terminal, and its start is reported only when Claude Code takes it', async () => {
+    const { brain, transcript, events } = rig();
+    await brain.prompted({ prompt: 'roda os testes', transcriptPath: transcript });
+    brain.send({ ...TURN, turnId: 'turn-2', text: 'e olha o lint' });
+    expect(events.map((event) => `${event.kind}:${event.turnId}`)).toEqual([
+      'started:terminal-typed-1',
+    ]);
+    brain.stopped({ transcriptPath: null, lastMessage: 'Os testes passaram.' });
+    await brain.prompted({ prompt: 'e olha o lint', transcriptPath: null });
+    expect(events.map((event) => `${event.kind}:${event.turnId}`)).toEqual([
+      'started:terminal-typed-1',
+      'piece:terminal-typed-1',
+      'done:terminal-typed-1',
+      'started:turn-2',
+    ]);
+    expect(events.at(-1)).toMatchObject({ source: 'voice', text: 'e olha o lint' });
+  });
+});
+
 describe('what the terminal reports about itself', () => {
   it('the effort and the mode come from the hooks, and the model from the messages of the main thread', async () => {
     const seen: object[] = [];

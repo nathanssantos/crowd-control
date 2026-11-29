@@ -223,6 +223,7 @@ function sameWords(left: string, right: string): boolean {
 interface TypedVoice {
   turnId: string;
   text: string;
+  typedWhileBusy: boolean;
 }
 
 interface TerminalState {
@@ -425,11 +426,21 @@ async function contextNow({ options, state }: TerminalParts): Promise<string | n
   return changed ? context : null;
 }
 
-function originOf(state: TerminalState, prompt: string): { id: string; origin: Origin } {
+interface PromptOrigin {
+  id: string;
+  origin: Origin;
+  typedWhileBusy?: boolean;
+}
+
+function originOf(state: TerminalState, prompt: string): PromptOrigin {
   const voice = state.typedVoice.findIndex((each) => sameWords(each.text, prompt));
   if (voice >= 0) {
     const [found] = state.typedVoice.splice(voice, 1);
-    return { id: found?.turnId ?? '', origin: 'voice' };
+    return {
+      id: found?.turnId ?? '',
+      origin: 'voice',
+      typedWhileBusy: found?.typedWhileBusy === true,
+    };
   }
   const notice = state.typedNotices.findIndex((each) => sameWords(each, prompt));
   state.typedTurns += 1;
@@ -461,7 +472,7 @@ function createPrompted(parts: TerminalParts, speech: TurnSpeech): TerminalBrain
     reportSeen(options, reported);
     if (!typedByThePerson({ prompt, source })) return null;
     if (state.turn !== null) speech.finish();
-    const { id, origin } = originOf(state, prompt);
+    const { id, origin, typedWhileBusy = false } = originOf(state, prompt);
     const utterance = origin === 'voice' ? options.utteranceFor(prompt) : null;
     if (origin === 'typed') options.gate.startTurn(null, prompt);
     if (origin === 'service') options.gate.startTurn(null);
@@ -475,7 +486,7 @@ function createPrompted(parts: TerminalParts, speech: TurnSpeech): TerminalBrain
       taken: [],
       finalText: null,
     };
-    if (origin !== 'voice') {
+    if (origin !== 'voice' || typedWhileBusy) {
       emit({ kind: 'started', turnId: id, text: mask(prompt), source: origin });
     }
     state.stopPolling();
@@ -527,7 +538,8 @@ export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrai
     send: (brainTurn: BrainTurn) => {
       const utterance = options.utteranceFor(brainTurn.text);
       options.gate.startTurn(utterance, utterance === null ? brainTurn.text : null);
-      state.typedVoice.push({ turnId: brainTurn.turnId, text: brainTurn.text });
+      const typedWhileBusy = state.turn !== null || state.typedVoice.length > 0;
+      state.typedVoice.push({ turnId: brainTurn.turnId, text: brainTurn.text, typedWhileBusy });
       void typeIn(brainTurn.text, brainTurn.turnId);
     },
     interrupt: (turnId) => {
