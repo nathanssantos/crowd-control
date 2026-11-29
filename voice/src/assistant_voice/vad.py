@@ -18,6 +18,8 @@ class SegmenterSettings:
     end_threshold: float = 0.35
     minimum_silence_ms: int = 400
     minimum_speech_ms: int = 200
+    minimum_voiced_frames: int = 6
+    minimum_voiced_run_frames: int = 4
     padding_ms: int = 150
     frame_samples: int = VAD_FRAME_SAMPLES
     sample_rate: int = SPEECH_SAMPLE_RATE
@@ -31,6 +33,17 @@ class Utterance:
     start_sample: int
     end_sample: int
     decided_at_sample: int
+    voiced_frames: int = 0
+    longest_voiced_run: int = 0
+    speech_frames: int = 0
+
+    @property
+    def voiced_share(self) -> float:
+        return self.voiced_frames / self.speech_frames if self.speech_frames else 0.0
+
+
+def has_enough_voice(voiced_frames: int, longest_voiced_run: int, settings: SegmenterSettings) -> bool:
+    return voiced_frames >= settings.minimum_voiced_frames and longest_voiced_run >= settings.minimum_voiced_run_frames
 
 
 @dataclass
@@ -40,6 +53,17 @@ class UtteranceSegmenter:
     _speech_start_frame: int | None = None
     _last_speech_frame: int = 0
     _silent_frames: int = 0
+    _voiced_frames: int = 0
+    _voiced_run: int = 0
+    _longest_voiced_run: int = 0
+
+    def _count_voiced(self, speech_probability: float) -> None:
+        if speech_probability >= self.settings.start_threshold:
+            self._voiced_frames += 1
+            self._voiced_run += 1
+            self._longest_voiced_run = max(self._longest_voiced_run, self._voiced_run)
+        else:
+            self._voiced_run = 0
 
     @property
     def in_speech(self) -> bool:
@@ -59,7 +83,10 @@ class UtteranceSegmenter:
                 self._speech_start_frame = frame
                 self._last_speech_frame = frame
                 self._silent_frames = 0
+                self._voiced_frames = self._voiced_run = self._longest_voiced_run = 0
+                self._count_voiced(speech_probability)
             return None
+        self._count_voiced(speech_probability)
         if speech_probability >= self.settings.end_threshold:
             self._last_speech_frame = frame
             self._silent_frames = 0
@@ -83,12 +110,17 @@ class UtteranceSegmenter:
         speech_frames = self._last_speech_frame - start_frame + 1
         if speech_frames < self.settings.frames_for(self.settings.minimum_speech_ms):
             return None
+        if not has_enough_voice(self._voiced_frames, self._longest_voiced_run, self.settings):
+            return None
         frame_samples = self.settings.frame_samples
         padding = round(self.settings.padding_ms * self.settings.sample_rate / 1000)
         return Utterance(
             start_sample=max(0, start_frame * frame_samples - padding),
             end_sample=min(decided_at_frame * frame_samples, (self._last_speech_frame + 1) * frame_samples + padding),
             decided_at_sample=decided_at_frame * frame_samples,
+            voiced_frames=self._voiced_frames,
+            longest_voiced_run=self._longest_voiced_run,
+            speech_frames=speech_frames,
         )
 
 
