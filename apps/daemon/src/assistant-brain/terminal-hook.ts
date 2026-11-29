@@ -41,7 +41,10 @@ function secretOf(header: string | string[] | undefined): string | undefined {
   return value?.startsWith(prefix) ? value.slice(prefix.length) : undefined;
 }
 
-function withinTime<T>(work: Promise<T>, waitMs: number, fallback: T): Promise<T> {
+function withinTime<T>(
+  work: Promise<T>,
+  { waitMs, fallback }: { waitMs: number; fallback: T },
+): Promise<T> {
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       resolve(fallback);
@@ -60,71 +63,86 @@ function withinTime<T>(work: Promise<T>, waitMs: number, fallback: T): Promise<T
   });
 }
 
-function registerHookRoute(
-  server: FastifyInstance,
-  path: string,
-  holdsSecret: (candidate: string | undefined) => boolean,
-  targetOf: (token: string) => HookTarget | null,
-  contextWaitMs: number,
-): void {
-  server.post<{ Params: { token?: string } }>(path, async (request, reply) => {
+interface HookRoute {
+  path: string;
+  holdsSecret: (candidate: string | undefined) => boolean;
+  targetOf: (token: string) => HookTarget | null;
+  contextWaitMs: number;
+}
+
+type ParsedHook = z.infer<typeof hookSchema>;
+
+type HookAnswer = { status: 204 } | { status: 200; body: unknown };
+
+const NO_CONTENT: HookAnswer = { status: 204 };
+
+async function answerHook(
+  { target, contextWaitMs }: { target: HookTarget; contextWaitMs: number },
+  hook: ParsedHook,
+): Promise<HookAnswer> {
+  if (hook.session_id !== undefined) target.sessionSeen?.(hook.session_id);
+  const transcriptPath = hook.transcript_path ?? null;
+  const reported = { permissionMode: hook.permission_mode ?? null, effort: hook.effort ?? null };
+  switch (hook.hook_event_name) {
+    case 'UserPromptSubmit': {
+      const context = await withinTime(
+        target.brain.prompted({ prompt: hook.prompt ?? '', transcriptPath, ...reported }),
+        { waitMs: contextWaitMs, fallback: null },
+      );
+      if (context === null) return NO_CONTENT;
+      return {
+        status: 200,
+        body: {
+          hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: context },
+        },
+      };
+    }
+    case 'Stop':
+      target.brain.stopped({ transcriptPath, ...reported });
+      return NO_CONTENT;
+    case 'SessionEnd':
+      target.ended();
+      return NO_CONTENT;
+    default:
+      return NO_CONTENT;
+  }
+}
+
+function registerHookRoute(server: FastifyInstance, route: HookRoute): void {
+  server.post<{ Params: { token?: string } }>(route.path, async (request, reply) => {
     if (request.headers.origin !== undefined) {
       return reply.code(403).send({ error: 'from_a_browser' });
     }
-    if (!holdsSecret(secretOf(request.headers.authorization))) {
+    if (!route.holdsSecret(secretOf(request.headers.authorization))) {
       return reply.code(401).send({ error: 'not_signed_in' });
     }
     const parsed = hookSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: 'not_a_hook' });
-    const target = targetOf(request.params.token ?? '');
+    const target = route.targetOf(request.params.token ?? '');
     if (target === null) return reply.code(204).send();
-    const hook = parsed.data;
-    if (hook.session_id !== undefined) target.sessionSeen?.(hook.session_id);
-    const transcriptPath = hook.transcript_path ?? null;
-    const reported = { permissionMode: hook.permission_mode ?? null, effort: hook.effort ?? null };
-    switch (hook.hook_event_name) {
-      case 'UserPromptSubmit': {
-        const context = await withinTime(
-          target.brain.prompted({ prompt: hook.prompt ?? '', transcriptPath, ...reported }),
-          contextWaitMs,
-          null,
-        );
-        if (context === null) return reply.code(204).send();
-        return reply.send({
-          hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: context },
-        });
-      }
-      case 'Stop':
-        target.brain.stopped({ transcriptPath, ...reported });
-        return reply.code(204).send();
-      case 'SessionEnd':
-        target.ended();
-        return reply.code(204).send();
-      default:
-        return reply.code(204).send();
-    }
+    const answer = await answerHook({ target, contextWaitMs: route.contextWaitMs }, parsed.data);
+    if (answer.status === 204) return reply.code(204).send();
+    return reply.send(answer.body);
   });
 }
 
 export function registerTerminalHook(server: FastifyInstance, options: TerminalHookOptions): void {
-  registerHookRoute(
-    server,
-    TERMINAL_HOOK_PATH,
-    options.holdsSecret,
-    () => (options.active() ? { brain: options.brain, ended: options.ended } : null),
-    options.contextWaitMs ?? CONTEXT_WAIT_MS,
-  );
+  registerHookRoute(server, {
+    path: TERMINAL_HOOK_PATH,
+    holdsSecret: options.holdsSecret,
+    targetOf: () => (options.active() ? { brain: options.brain, ended: options.ended } : null),
+    contextWaitMs: options.contextWaitMs ?? CONTEXT_WAIT_MS,
+  });
 }
 
 export function registerProjectConversationHook(
   server: FastifyInstance,
   options: ProjectConversationHookOptions,
 ): void {
-  registerHookRoute(
-    server,
-    `${PROJECT_CONVERSATION_HOOK_PATH}/:token`,
-    options.holdsSecret,
-    options.targetOf,
-    options.contextWaitMs ?? CONTEXT_WAIT_MS,
-  );
+  registerHookRoute(server, {
+    path: `${PROJECT_CONVERSATION_HOOK_PATH}/:token`,
+    holdsSecret: options.holdsSecret,
+    targetOf: options.targetOf,
+    contextWaitMs: options.contextWaitMs ?? CONTEXT_WAIT_MS,
+  });
 }
