@@ -1,15 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   askToOpenTerminal,
-  embeddingWindow,
+  askToShowTerminal,
+  embedderOf,
   OPEN_TERMINAL_MESSAGE_TYPE,
   openTerminalMessage,
 } from './terminalMessage.ts';
 
-function embeddedPage(): { page: Window; postMessage: ReturnType<typeof vi.fn> } {
+const PANEL_ORIGIN = 'vscode-webview://panel-1';
+
+function framedPage(search: string) {
   const postMessage = vi.fn();
-  const embedder = { postMessage } as unknown as Window;
-  return { page: { parent: embedder } as unknown as Window, postMessage };
+  const parent = { postMessage } as unknown as Window;
+  const page = { parent, location: { search } } as unknown as Window;
+  return { page, parent, postMessage };
 }
 
 describe('message that asks the editor for a terminal', () => {
@@ -21,21 +25,29 @@ describe('message that asks the editor for a terminal', () => {
     expect(OPEN_TERMINAL_MESSAGE_TYPE).toBe('crowd-control:open-terminal');
   });
 
-  it('a page opened on its own has no window that embeds it', () => {
-    expect(embeddingWindow(window)).toBeNull();
+  it('a page opened on its own has no embedder', () => {
+    expect(embedderOf(window)).toBeNull();
   });
 
-  it('a page inside a frame names the window around it', () => {
-    const { page } = embeddedPage();
-    expect(embeddingWindow(page)).toBe(page.parent);
+  it('a framed page without the origin of its panel has no embedder, so it posts nowhere', () => {
+    expect(embedderOf(framedPage('?theme=dark').page)).toBeNull();
+    expect(embedderOf(framedPage('?embedder=').page)).toBeNull();
   });
 
-  it('is posted to the window around the page, with the id only', () => {
-    const { page, postMessage } = embeddedPage();
-    askToOpenTerminal(page.parent, 't-42');
-    expect(postMessage).toHaveBeenCalledExactlyOnceWith(
-      { type: 'crowd-control:open-terminal', terminalId: 't-42' },
-      '*',
-    );
+  it('a framed page names the window around it and the origin the panel gave', () => {
+    const { page, parent } = framedPage(`?theme=dark&embedder=${encodeURIComponent(PANEL_ORIGIN)}`);
+    expect(embedderOf(page)).toEqual({ window: parent, origin: PANEL_ORIGIN });
+  });
+
+  it('is posted only to the origin of the panel, with the id only', () => {
+    const { page, postMessage } = framedPage(`?embedder=${encodeURIComponent(PANEL_ORIGIN)}`);
+    const embedder = embedderOf(page);
+    if (embedder === null) throw new Error('the framed page has no embedder');
+    askToOpenTerminal(embedder, 't-42');
+    askToShowTerminal(embedder, 't-43');
+    expect(postMessage.mock.calls).toEqual([
+      [{ type: 'crowd-control:open-terminal', terminalId: 't-42' }, PANEL_ORIGIN],
+      [{ type: 'crowd-control:show-terminal', terminalId: 't-43' }, PANEL_ORIGIN],
+    ]);
   });
 });

@@ -3,7 +3,7 @@ import { CommandToCopy } from '../../components/CommandToCopy.tsx';
 import { FailureNotice } from '../../components/FailureNotice.tsx';
 import { messages } from '../../messages.ts';
 import type { Opening } from './useOpenInClaudeCode.ts';
-import { askToShowTerminal, embeddingWindow } from '../terminal/terminalMessage.ts';
+import { askToShowTerminal, embedderOf } from '../terminal/terminalMessage.ts';
 
 const words = messages.assistant;
 
@@ -48,7 +48,7 @@ export function OpeningNotice({ opening }: { opening: Opening }) {
 }
 
 export function HandedOverNotice({ terminalId }: { terminalId: string }) {
-  const embedder = embeddingWindow(window);
+  const embedder = embedderOf(window);
   return (
     <Banner
       tone="accent"

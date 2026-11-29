@@ -1,7 +1,7 @@
 import type { OpenedTerminal, TerminalPurpose } from '@crowd-control/protocol';
 import { useRef, useState } from 'react';
 import { useApiClient } from '../../panelContext.ts';
-import { askToOpenTerminal, embeddingWindow } from './terminalMessage.ts';
+import { askToOpenTerminal, embedderOf } from './terminalMessage.ts';
 
 export type TerminalHandoffState =
   | { kind: 'none' }
@@ -33,7 +33,7 @@ export function useTerminalHandoff(): TerminalHandoff {
         .openTerminal(purpose)
         .then(
           (terminal) => {
-            const embedder = embeddingWindow(window);
+            const embedder = embedderOf(window);
             if (embedder === null) {
               setState({ kind: 'shown', purpose, terminal });
               return;

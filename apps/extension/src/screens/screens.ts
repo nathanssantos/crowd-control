@@ -116,6 +116,12 @@ function escapedAttribute(text: string): string {
     .replaceAll('>', '&gt;');
 }
 
+export const EMBEDDER_PARAMETER = 'embedder';
+
+function scriptValue(value: string): string {
+  return JSON.stringify(value).replaceAll('<', '\\u003c');
+}
+
 export function webviewHtml(options: {
   origin: string;
   frameUrl: string;
@@ -138,10 +144,13 @@ export function webviewHtml(options: {
 <style nonce="${nonce}">html,body,iframe{margin:0;padding:0;border:0;width:100%;height:100%;overflow:hidden}</style>
 </head>
 <body>
-<iframe id="screen" title="${escapedAttribute(title)}" src="${escapedAttribute(frameUrl)}"></iframe>
+<iframe id="screen" title="${escapedAttribute(title)}"></iframe>
 <script nonce="${nonce}">
 const vscode = acquireVsCodeApi();
-const serviceOrigin = ${JSON.stringify(origin)};
+const serviceOrigin = ${scriptValue(origin)};
+const frameUrl = new URL(${scriptValue(frameUrl)});
+frameUrl.searchParams.set(${scriptValue(EMBEDDER_PARAMETER)}, window.location.origin);
+document.getElementById('screen').src = frameUrl.toString();
 window.addEventListener('message', (event) => {
   if (event.origin !== serviceOrigin) return;
   vscode.postMessage({ origin: event.origin, data: event.data });

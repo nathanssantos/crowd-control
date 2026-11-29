@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import {
   embeddedUrl,
@@ -123,10 +124,56 @@ describe('the page of the panel', () => {
   });
 
   it('escapes what goes inside attributes', () => {
-    expect(html).toContain(
-      'src="http://127.0.0.1:4341/accounts?theme=dark#token=t&quot;&lt;x&gt;&amp;y"',
-    );
     expect(html).toContain('title="Contas &quot;do&quot; Claude"');
+  });
+
+  function runPage(page: string, webviewOrigin: string) {
+    const script = /<script nonce="n0nce">([\s\S]*)<\/script>/u.exec(page)?.[1] ?? '';
+    const frame = { src: '' };
+    const relayed: unknown[] = [];
+    const listeners: ((event: { origin: string; data: unknown }) => void)[] = [];
+    // eslint-disable-next-line sonarjs/code-eval -- the test runs the panel's own script, with fakes, to prove what it does
+    runInNewContext(script, {
+      URL,
+      acquireVsCodeApi: () => ({ postMessage: (message: unknown) => relayed.push(message) }),
+      document: { getElementById: (id: string) => (id === 'screen' ? frame : null) },
+      window: {
+        location: { origin: webviewOrigin },
+        addEventListener: (_type: string, listener: (typeof listeners)[number]) =>
+          listeners.push(listener),
+      },
+    });
+    const send = (event: { origin: string; data: unknown }) => {
+      for (const listener of listeners) listener(event);
+    };
+    return { frame, relayed, send };
+  }
+
+  it('loads the screen with the panel origin, so the screen posts only to it, and keeps the token', () => {
+    const { frame } = runPage(html, 'vscode-webview://panel-1');
+    const loaded = new URL(frame.src);
+    expect(loaded.origin).toBe(ORIGIN);
+    expect(loaded.searchParams.get('embedder')).toBe('vscode-webview://panel-1');
+    expect(loaded.searchParams.get('theme')).toBe('dark');
+    expect(new URLSearchParams(loaded.hash.slice(1)).get('token')).toBe('t"<x>');
+  });
+
+  it('a frame address cannot close the script', () => {
+    const page = webviewHtml({
+      origin: ORIGIN,
+      frameUrl: `${ORIGIN}/accounts#token=</script><script>`,
+      nonce: 'n0nce',
+      title: 'Contas',
+    });
+    expect(page.match(/<\/script>/gu)).toHaveLength(1);
+    expect(new URL(runPage(page, 'vscode-webview://p').frame.src).hash).toContain('%3C/script%3E');
+  });
+
+  it('relays to the extension only what the service origin sent', () => {
+    const { relayed, send } = runPage(html, 'vscode-webview://panel-1');
+    send({ origin: 'http://elsewhere', data: { type: 'x' } });
+    send({ origin: ORIGIN, data: { type: 'y' } });
+    expect(relayed).toEqual([{ origin: ORIGIN, data: { type: 'y' } }]);
   });
 
   it('relays to the extension only the messages that come from the service origin', () => {
