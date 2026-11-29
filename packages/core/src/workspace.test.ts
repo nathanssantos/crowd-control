@@ -200,11 +200,14 @@ describe('the usage of the plan, read for an account', () => {
   it('a window that already reset is no longer in effect', () => {
     const state = workspaceAfter([read(0.42), read(0.1, 'seven_day')]);
     expect(
-      limitsInEffect(state, 'default', new Date('2026-11-25T15:00:00.000Z')).map(
-        (limit) => limit.limitType,
-      ),
+      limitsInEffect(state, {
+        accountId: 'default',
+        now: new Date('2026-11-25T15:00:00.000Z'),
+      }).map((limit) => limit.limitType),
     ).toEqual(['five_hour', 'seven_day']);
-    expect(limitsInEffect(state, 'default', new Date('2026-11-25T17:00:00.000Z'))).toEqual([]);
+    expect(
+      limitsInEffect(state, { accountId: 'default', now: new Date('2026-11-25T17:00:00.000Z') }),
+    ).toEqual([]);
   });
 });
 

@@ -62,8 +62,10 @@ function withoutItem(items: ProposalItem[], itemId: string | null): ProposalItem
 
 function marked(
   items: ProposalItem[],
-  itemIds: string[],
-  change: Pick<ProposalItem, 'state'> & Partial<ProposalItem>,
+  {
+    itemIds,
+    change,
+  }: { itemIds: string[]; change: Pick<ProposalItem, 'state'> & Partial<ProposalItem> },
 ): ProposalItem[] {
   return items.map((item) => (itemIds.includes(item.id) ? { ...item, ...change } : item));
 }
@@ -86,17 +88,17 @@ export function applyToAssistant(view: AssistantView, event: EventEnvelope): Ass
     case 'assistant.gate.shown':
       return {
         ...view,
-        items: marked(view.items, event.payload.itemIds, {
-          state: 'shown',
-          shownAt: event.payload.shownAt,
+        items: marked(view.items, {
+          itemIds: event.payload.itemIds,
+          change: { state: 'shown', shownAt: event.payload.shownAt },
         }),
       };
     case 'assistant.gate.read_out':
       return {
         ...view,
-        items: marked(view.items, event.payload.itemIds, {
-          state: 'read_out',
-          readOutEndedAt: event.payload.endedAt,
+        items: marked(view.items, {
+          itemIds: event.payload.itemIds,
+          change: { state: 'read_out', readOutEndedAt: event.payload.endedAt },
         }),
       };
     case 'assistant.gate.decided':

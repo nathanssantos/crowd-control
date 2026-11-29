@@ -26,24 +26,27 @@ const PERSONAL = { id: 'personal', enabled: true };
 
 describe('whether an account can take the next turn', () => {
   it('an account with no reading, or with room in every limit, is available', () => {
-    expect(availabilityOf([], NOW, POLICY)).toEqual({ state: 'available' });
-    expect(availabilityOf([limit('five_hour'), limit('seven_day')], NOW, POLICY)).toEqual({
+    expect(availabilityOf([], { now: NOW, policy: POLICY })).toEqual({ state: 'available' });
+    expect(
+      availabilityOf([limit('five_hour'), limit('seven_day')], { now: NOW, policy: POLICY }),
+    ).toEqual({
       state: 'available',
     });
   });
 
   it('a session limit at the threshold, or warned by the engine, is near the limit', () => {
-    expect(availabilityOf([limit('five_hour', { utilization: 0.9 })], NOW, POLICY)).toEqual({
+    expect(
+      availabilityOf([limit('five_hour', { utilization: 0.9 })], { now: NOW, policy: POLICY }),
+    ).toEqual({
       state: 'near_limit',
       limitType: 'five_hour',
       resetsAt: IN_ONE_HOUR,
     });
     expect(
-      availabilityOf(
-        [limit('five_hour', { status: 'allowed_warning', utilization: null })],
-        NOW,
-        POLICY,
-      ).state,
+      availabilityOf([limit('five_hour', { status: 'allowed_warning', utilization: null })], {
+        now: NOW,
+        policy: POLICY,
+      }).state,
     ).toBe('near_limit');
   });
 
@@ -53,13 +56,13 @@ describe('whether an account can take the next turn', () => {
       utilization: 0.97,
       resetsAt: IN_THREE_DAYS,
     });
-    expect(availabilityOf([warned], NOW, POLICY)).toEqual({ state: 'available' });
+    expect(availabilityOf([warned], { now: NOW, policy: POLICY })).toEqual({ state: 'available' });
     const reached = limit('seven_day', {
       status: 'rejected',
       utilization: 1,
       resetsAt: IN_THREE_DAYS,
     });
-    expect(availabilityOf([reached], NOW, POLICY)).toEqual({
+    expect(availabilityOf([reached], { now: NOW, policy: POLICY })).toEqual({
       state: 'exhausted',
       limitType: 'seven_day',
       resetsAt: IN_THREE_DAYS,
@@ -67,9 +70,10 @@ describe('whether an account can take the next turn', () => {
   });
 
   it('an account running on extra usage counts as past its limit', () => {
-    expect(availabilityOf([limit('five_hour', { usingOverage: true })], NOW, POLICY).state).toBe(
-      'exhausted',
-    );
+    expect(
+      availabilityOf([limit('five_hour', { usingOverage: true })], { now: NOW, policy: POLICY })
+        .state,
+    ).toBe('exhausted');
   });
 
   it('with two limits reached, the account comes back when the later one resets', () => {
@@ -78,8 +82,7 @@ describe('whether an account can take the next turn', () => {
         limit('five_hour', { status: 'rejected' }),
         limit('seven_day', { status: 'rejected', resetsAt: IN_THREE_DAYS }),
       ],
-      NOW,
-      POLICY,
+      { now: NOW, policy: POLICY },
     );
     expect(availability).toMatchObject({ limitType: 'seven_day', resetsAt: IN_THREE_DAYS });
   });
@@ -89,24 +92,25 @@ describe('whether an account can take the next turn', () => {
       limit('five_hour', { status: 'rejected', resetsAt: null, observedAt: AN_HOUR_AGO }),
     ];
     const justBefore = new Date('2026-11-25T14:59:00.000Z');
-    expect(availabilityOf(reached, justBefore, POLICY).state).toBe('exhausted');
-    expect(availabilityOf(reached, NOW, POLICY)).toEqual({ state: 'available' });
+    expect(availabilityOf(reached, { now: justBefore, policy: POLICY }).state).toBe('exhausted');
+    expect(availabilityOf(reached, { now: NOW, policy: POLICY })).toEqual({ state: 'available' });
   });
 
   it('a limit whose window already reset no longer holds the account', () => {
     expect(
-      availabilityOf(
-        [limit('five_hour', { status: 'rejected', resetsAt: AN_HOUR_AGO })],
-        NOW,
-        POLICY,
-      ),
+      availabilityOf([limit('five_hour', { status: 'rejected', resetsAt: AN_HOUR_AGO })], {
+        now: NOW,
+        policy: POLICY,
+      }),
     ).toEqual({ state: 'available' });
   });
 });
 
 describe('which account takes the next turn', () => {
   it('the first account of the order, while it has room', () => {
-    expect(pickAccount([COMPANY, PERSONAL], {}, NOW, POLICY)).toMatchObject({
+    expect(
+      pickAccount([COMPANY, PERSONAL], { limitsByAccount: {}, now: NOW, policy: POLICY }),
+    ).toMatchObject({
       accountId: 'company',
       everyAccountExhausted: false,
     });
@@ -114,17 +118,26 @@ describe('which account takes the next turn', () => {
 
   it('the next one when the first is near its session limit or past a limit', () => {
     const near = { company: [limit('five_hour', { utilization: 0.95 })] };
-    expect(pickAccount([COMPANY, PERSONAL], near, NOW, POLICY)?.accountId).toBe('personal');
+    expect(
+      pickAccount([COMPANY, PERSONAL], { limitsByAccount: near, now: NOW, policy: POLICY })
+        ?.accountId,
+    ).toBe('personal');
     const reached = {
       company: [limit('seven_day', { status: 'rejected', resetsAt: IN_THREE_DAYS })],
     };
-    expect(pickAccount([COMPANY, PERSONAL], reached, NOW, POLICY)?.accountId).toBe('personal');
+    expect(
+      pickAccount([COMPANY, PERSONAL], { limitsByAccount: reached, now: NOW, policy: POLICY })
+        ?.accountId,
+    ).toBe('personal');
   });
 
   it('back to the first one once its window reset', () => {
     const reached = { company: [limit('five_hour', { status: 'rejected' })] };
     const later = new Date('2026-11-25T16:00:01.000Z');
-    expect(pickAccount([COMPANY, PERSONAL], reached, later, POLICY)?.accountId).toBe('company');
+    expect(
+      pickAccount([COMPANY, PERSONAL], { limitsByAccount: reached, now: later, policy: POLICY })
+        ?.accountId,
+    ).toBe('company');
   });
 
   it('an account near its limit is still better than one past its limit', () => {
@@ -132,7 +145,9 @@ describe('which account takes the next turn', () => {
       company: [limit('five_hour', { utilization: 0.95 })],
       personal: [limit('five_hour', { status: 'rejected' })],
     };
-    expect(pickAccount([COMPANY, PERSONAL], limits, NOW, POLICY)).toMatchObject({
+    expect(
+      pickAccount([COMPANY, PERSONAL], { limitsByAccount: limits, now: NOW, policy: POLICY }),
+    ).toMatchObject({
       accountId: 'company',
       availability: { state: 'near_limit' },
     });
@@ -143,7 +158,9 @@ describe('which account takes the next turn', () => {
       company: [limit('seven_day', { status: 'rejected', resetsAt: IN_THREE_DAYS })],
       personal: [limit('five_hour', { status: 'rejected', resetsAt: IN_ONE_HOUR })],
     };
-    expect(pickAccount([COMPANY, PERSONAL], limits, NOW, POLICY)).toMatchObject({
+    expect(
+      pickAccount([COMPANY, PERSONAL], { limitsByAccount: limits, now: NOW, policy: POLICY }),
+    ).toMatchObject({
       accountId: 'personal',
       everyAccountExhausted: true,
     });
@@ -151,8 +168,10 @@ describe('which account takes the next turn', () => {
 
   it('a disabled account is never picked, and with none enabled there is no pick', () => {
     const off = { ...COMPANY, enabled: false };
-    expect(pickAccount([off, PERSONAL], {}, NOW, POLICY)?.accountId).toBe('personal');
-    expect(pickAccount([off], {}, NOW, POLICY)).toBeNull();
+    expect(
+      pickAccount([off, PERSONAL], { limitsByAccount: {}, now: NOW, policy: POLICY })?.accountId,
+    ).toBe('personal');
+    expect(pickAccount([off], { limitsByAccount: {}, now: NOW, policy: POLICY })).toBeNull();
   });
 });
 
@@ -175,20 +194,28 @@ describe('which account takes the next turn of a project', () => {
   }
 
   it('the account of the machine comes first out of the box', () => {
-    expect(pickAccountFor(workspaceWith(personal, false), 'p1', NOW)?.accountId).toBe('default');
+    expect(
+      pickAccountFor(workspaceWith(personal, false), { projectId: 'p1', now: NOW })?.accountId,
+    ).toBe('default');
   });
 
   it('the next account takes over when the first reached a limit', () => {
-    expect(pickAccountFor(workspaceWith(personal, true), 'p1', NOW)?.accountId).toBe('personal');
+    expect(
+      pickAccountFor(workspaceWith(personal, true), { projectId: 'p1', now: NOW })?.accountId,
+    ).toBe('personal');
   });
 
   it('an account kept away from a project is not picked for it, even with the first one past its limit', () => {
     const onlyOther = { ...personal, allowedProjectIds: ['p2'] };
-    expect(pickAccountFor(workspaceWith(onlyOther, true), 'p1', NOW)).toMatchObject({
+    expect(
+      pickAccountFor(workspaceWith(onlyOther, true), { projectId: 'p1', now: NOW }),
+    ).toMatchObject({
       accountId: 'default',
       everyAccountExhausted: true,
     });
-    expect(pickAccountFor(workspaceWith(onlyOther, true), 'p2', NOW)?.accountId).toBe('personal');
+    expect(
+      pickAccountFor(workspaceWith(onlyOther, true), { projectId: 'p2', now: NOW })?.accountId,
+    ).toBe('personal');
   });
 
   it('the threshold of the settings decides what near the limit means', () => {
@@ -196,7 +223,7 @@ describe('which account takes the next turn of a project', () => {
       ...workspaceWith(personal, false),
       limits: { default: { five_hour: limit('five_hour', { utilization: 0.8 }) } },
     };
-    expect(pickAccountFor(state, 'p1', NOW)?.accountId).toBe('default');
+    expect(pickAccountFor(state, { projectId: 'p1', now: NOW })?.accountId).toBe('default');
     const strict = {
       ...state,
       settings: {
@@ -204,7 +231,7 @@ describe('which account takes the next turn of a project', () => {
         accountSwitching: { automatic: true, sessionThreshold: 0.75 },
       },
     };
-    expect(pickAccountFor(strict, 'p1', NOW)?.accountId).toBe('personal');
+    expect(pickAccountFor(strict, { projectId: 'p1', now: NOW })?.accountId).toBe('personal');
   });
 });
 

@@ -92,20 +92,24 @@ function session(overrides: Partial<TerminalSession> = {}): TerminalSession {
 
 describe('why an account must be left', () => {
   it('room in every window is no reason', () => {
-    expect(leaveReasonOf([limit('five_hour'), limit('seven_day')], NOW, POLICY)).toBeNull();
+    expect(
+      leaveReasonOf([limit('five_hour'), limit('seven_day')], { now: NOW, policy: POLICY }),
+    ).toBeNull();
   });
 
   it('the 5-hour window at the threshold, the week reached, credits in use and any limit reached', () => {
-    expect(leaveReasonOf([NEAR], NOW, POLICY)).toBe('session_near_limit');
-    expect(leaveReasonOf([NEAR, WEEK_REACHED], NOW, POLICY)).toBe('weekly_limit');
-    expect(leaveReasonOf([limit('five_hour', { usingOverage: true })], NOW, POLICY)).toBe(
-      'usage_credits',
-    );
-    expect(leaveReasonOf([SESSION_REACHED], NOW, POLICY)).toBe('limit_reached');
+    expect(leaveReasonOf([NEAR], { now: NOW, policy: POLICY })).toBe('session_near_limit');
+    expect(leaveReasonOf([NEAR, WEEK_REACHED], { now: NOW, policy: POLICY })).toBe('weekly_limit');
+    expect(
+      leaveReasonOf([limit('five_hour', { usingOverage: true })], { now: NOW, policy: POLICY }),
+    ).toBe('usage_credits');
+    expect(leaveReasonOf([SESSION_REACHED], { now: NOW, policy: POLICY })).toBe('limit_reached');
   });
 
   it('a week close to the end is no reason: only reaching it is', () => {
-    expect(leaveReasonOf([limit('seven_day', { utilization: 0.97 })], NOW, POLICY)).toBeNull();
+    expect(
+      leaveReasonOf([limit('seven_day', { utilization: 0.97 })], { now: NOW, policy: POLICY }),
+    ).toBeNull();
   });
 
   it('a limit with no reset time holds the account for one hour, not for ever', () => {
@@ -115,37 +119,45 @@ describe('why an account must be left', () => {
       resetsAt: null,
       observedAt: TEN_MINUTES_AGO,
     });
-    expect(leaveReasonOf([noReset], NOW, POLICY)).toBe('limit_reached');
-    expect(leaveReasonOf([noReset], new Date('2026-11-25T16:00:00.000Z'), POLICY)).toBeNull();
+    expect(leaveReasonOf([noReset], { now: NOW, policy: POLICY })).toBe('limit_reached');
+    expect(
+      leaveReasonOf([noReset], { now: new Date('2026-11-25T16:00:00.000Z'), policy: POLICY }),
+    ).toBeNull();
   });
 });
 
 describe('the account in use for a project', () => {
   it('is the first of the order that is on, may work on the project and has room', () => {
-    expect(accountForProject(workspace(), 'p1', NOW)?.id).toBe('default');
-    expect(accountForProject(workspace({ default: [NEAR] }), 'p1', NOW)?.id).toBe('personal');
+    expect(accountForProject(workspace(), { projectId: 'p1', now: NOW })?.id).toBe('default');
+    expect(
+      accountForProject(workspace({ default: [NEAR] }), { projectId: 'p1', now: NOW })?.id,
+    ).toBe('personal');
     const off = workspace({ default: [NEAR] }, [{ ...personal, enabled: false }, spare]);
-    expect(accountForProject(off, 'p1', NOW)?.id).toBe('spare');
+    expect(accountForProject(off, { projectId: 'p1', now: NOW })?.id).toBe('spare');
   });
 
   it('an account kept to other projects is not used, and none is used for a folder with no project', () => {
     const kept = workspace({ default: [SESSION_REACHED] }, [
       { ...personal, allowedProjectIds: ['p2'] },
     ]);
-    expect(accountForProject(kept, 'p1', NOW)).toBeNull();
-    expect(accountForProject(kept, 'p2', NOW)?.id).toBe('personal');
-    expect(accountForProject(kept, null, NOW)).toBeNull();
+    expect(accountForProject(kept, { projectId: 'p1', now: NOW })).toBeNull();
+    expect(accountForProject(kept, { projectId: 'p2', now: NOW })?.id).toBe('personal');
+    expect(accountForProject(kept, { projectId: null, now: NOW })).toBeNull();
   });
 });
 
 describe('whether a session of the terminal must leave its account', () => {
   it('a session whose account has room stays, even when a preferred account has room again', () => {
     const state = workspace();
-    expect(accountMoveFor(state, session({ accountId: 'personal' }), NOW)).toBeNull();
+    expect(
+      accountMoveFor(state, { session: session({ accountId: 'personal' }), now: NOW }),
+    ).toBeNull();
   });
 
   it('near the session limit it moves to the next account at the end of the turn', () => {
-    expect(accountMoveFor(workspace({ default: [NEAR] }), session(), NOW)).toEqual({
+    expect(
+      accountMoveFor(workspace({ default: [NEAR] }), { session: session(), now: NOW }),
+    ).toEqual({
       fromAccountId: 'default',
       toAccountId: 'personal',
       reason: 'session_near_limit',
@@ -155,33 +167,45 @@ describe('whether a session of the terminal must leave its account', () => {
 
   it('a session that waits for the person or has a subagent running also waits for the turn to end', () => {
     const state = workspace({ default: [SESSION_REACHED] });
-    expect(accountMoveFor(state, session({ state: 'waiting' }), NOW)?.when).toBe('turn_end');
+    expect(accountMoveFor(state, { session: session({ state: 'waiting' }), now: NOW })?.when).toBe(
+      'turn_end',
+    );
     const withAgent = session({ state: 'idle', agents: [{ id: 'a1', agentType: null }] });
-    expect(accountMoveFor(state, withAgent, NOW)?.when).toBe('turn_end');
+    expect(accountMoveFor(state, { session: withAgent, now: NOW })?.when).toBe('turn_end');
   });
 
   it('an idle session moves now', () => {
     const state = workspace({ default: [NEAR] });
-    expect(accountMoveFor(state, session({ state: 'idle' }), NOW)?.when).toBe('now');
+    expect(accountMoveFor(state, { session: session({ state: 'idle' }), now: NOW })?.when).toBe(
+      'now',
+    );
   });
 
   it('a session that failed moves now when its account is at the limit, not when it is only near', () => {
     expect(
-      accountMoveFor(workspace({ default: [WEEK_REACHED] }), session({ state: 'failed' }), NOW),
+      accountMoveFor(workspace({ default: [WEEK_REACHED] }), {
+        session: session({ state: 'failed' }),
+        now: NOW,
+      }),
     ).toMatchObject({ reason: 'weekly_limit', when: 'now' });
     expect(
-      accountMoveFor(workspace({ default: [NEAR] }), session({ state: 'failed' }), NOW)?.when,
+      accountMoveFor(workspace({ default: [NEAR] }), {
+        session: session({ state: 'failed' }),
+        now: NOW,
+      })?.when,
     ).toBe('turn_end');
   });
 
   it('credits in use move the session too', () => {
     const state = workspace({ default: [limit('five_hour', { usingOverage: true })] });
-    expect(accountMoveFor(state, session({ state: 'idle' }), NOW)?.reason).toBe('usage_credits');
+    expect(accountMoveFor(state, { session: session({ state: 'idle' }), now: NOW })?.reason).toBe(
+      'usage_credits',
+    );
   });
 
   it('goes to the first account that has room, skipping one that also has none', () => {
     const state = workspace({ default: [NEAR], personal: [SESSION_REACHED] }, [personal, spare]);
-    expect(accountMoveFor(state, session(), NOW)?.toAccountId).toBe('spare');
+    expect(accountMoveFor(state, { session: session(), now: NOW })?.toAccountId).toBe('spare');
   });
 
   it('is not moved with the switch off, with no other account for its project, or with no known account', () => {
@@ -190,11 +214,13 @@ describe('whether a session of the terminal must leave its account', () => {
       ...near,
       settings: { ...near.settings, accountSwitching: { automatic: false, sessionThreshold: 0.9 } },
     };
-    expect(accountMoveFor(switchedOff, session(), NOW)).toBeNull();
+    expect(accountMoveFor(switchedOff, { session: session(), now: NOW })).toBeNull();
     const kept = workspace({ default: [NEAR] }, [{ ...personal, allowedProjectIds: ['p2'] }]);
-    expect(accountMoveFor(kept, session(), NOW)).toBeNull();
-    expect(accountMoveFor(near, session({ accountId: null }), NOW)).toBeNull();
-    expect(accountMoveFor(near, session({ accountId: 'removed' }), NOW)).toBeNull();
+    expect(accountMoveFor(kept, { session: session(), now: NOW })).toBeNull();
+    expect(accountMoveFor(near, { session: session({ accountId: null }), now: NOW })).toBeNull();
+    expect(
+      accountMoveFor(near, { session: session({ accountId: 'removed' }), now: NOW }),
+    ).toBeNull();
   });
 });
 
@@ -246,7 +272,7 @@ describe('every account at the limit', () => {
       terminals: { t1: session() },
     };
     expect(everyAccountAtLimit(nobodyIn, NOW)).toBeNull();
-    expect(accountForProject(nobodyIn, 'p1', NOW)).toBeNull();
+    expect(accountForProject(nobodyIn, { projectId: 'p1', now: NOW })).toBeNull();
   });
 });
 
@@ -256,20 +282,26 @@ describe('an account nobody signed into', () => {
   it('is never the account in use, even with room and first in the order', () => {
     const state = workspace({}, [unsigned, personal]);
     state.accountOrder = ['unsigned', 'default', 'personal'];
-    expect(accountForProject(state, 'p1', NOW)?.id).toBe('default');
+    expect(accountForProject(state, { projectId: 'p1', now: NOW })?.id).toBe('default');
     const unsignedMachine = { ...state, accounts: { ...state.accounts, default: DEFAULT_ACCOUNT } };
-    expect(accountForProject(unsignedMachine, 'p1', NOW)?.id).toBe('personal');
+    expect(accountForProject(unsignedMachine, { projectId: 'p1', now: NOW })?.id).toBe('personal');
   });
 
   it('is never where a session moves to', () => {
     const state = workspace({ default: [NEAR] }, [unsigned, personal]);
     state.accountOrder = ['default', 'unsigned', 'personal'];
     expect(
-      accountMoveFor(state, session({ accountId: 'default', state: 'idle' }), NOW),
+      accountMoveFor(state, {
+        session: session({ accountId: 'default', state: 'idle' }),
+        now: NOW,
+      }),
     ).toMatchObject({ toAccountId: 'personal' });
     const onlyUnsigned = workspace({ default: [NEAR] }, [unsigned]);
     expect(
-      accountMoveFor(onlyUnsigned, session({ accountId: 'default', state: 'idle' }), NOW),
+      accountMoveFor(onlyUnsigned, {
+        session: session({ accountId: 'default', state: 'idle' }),
+        now: NOW,
+      }),
     ).toBeNull();
   });
 
@@ -290,7 +322,7 @@ describe('an account nobody signed into', () => {
       ...workspace({ default: [SESSION_REACHED] }, [signed]),
       terminals: { t1: session() },
     };
-    expect(accountForProject(state, 'p1', NOW)?.id).toBe('unsigned');
+    expect(accountForProject(state, { projectId: 'p1', now: NOW })?.id).toBe('unsigned');
     expect(everyAccountAtLimit(state, NOW)).toBeNull();
   });
 });

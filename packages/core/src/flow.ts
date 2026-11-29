@@ -18,7 +18,9 @@ export function loopFlow(ledger: LoopLedger): Flow {
   return {
     id: `loop:${ledger.scope}`,
     title: ledger.title,
-    nodes: ledger.items.map((item) => loopNode(item, ready, ledger.stuck[item.number] ?? [])),
+    nodes: ledger.items.map((item) =>
+      loopNode(item, { ready, stuckReasons: ledger.stuck[item.number] ?? [] }),
+    ),
     edges: ledger.items.flatMap((item) =>
       item.deps
         .filter((dep) => known.has(dep))
@@ -35,7 +37,10 @@ function loopNodeId(number: string): string {
   return `item:${number}`;
 }
 
-function loopNode(item: LoopItem, ready: Set<string>, stuckReasons: string[]): FlowNode {
+function loopNode(
+  item: LoopItem,
+  { ready, stuckReasons }: { ready: Set<string>; stuckReasons: string[] },
+): FlowNode {
   const blockedDetail = item.state.startsWith(LOOP_BLOCKED)
     ? item.state.slice(LOOP_BLOCKED.length).replace(/^[\s:—–-]+/, '')
     : stuckReasons.join('; ');
@@ -43,7 +48,7 @@ function loopNode(item: LoopItem, ready: Set<string>, stuckReasons: string[]): F
     id: loopNodeId(item.number),
     label: item.title,
     kind: 'item',
-    state: loopItemState(item, ready, stuckReasons.length > 0),
+    state: loopItemState(item, { ready, stuck: stuckReasons.length > 0 }),
     certainty: 'confirmed',
     parentId: null,
     lane: item.lane || null,
@@ -54,7 +59,10 @@ function loopNode(item: LoopItem, ready: Set<string>, stuckReasons: string[]): F
   };
 }
 
-function loopItemState(item: LoopItem, ready: Set<string>, stuck: boolean): FlowNodeState {
+function loopItemState(
+  item: LoopItem,
+  { ready, stuck }: { ready: Set<string>; stuck: boolean },
+): FlowNodeState {
   if (item.state === LOOP_DONE) return 'done';
   if (item.state === LOOP_IN_PROGRESS) return 'running';
   if (item.state === LOOP_DROPPED) return 'skipped';
@@ -94,25 +102,38 @@ export function loopStatus(loop: LoopStatusSource, now: Date): LoopStatus {
   if (text.length === 0) return { kind: 'none', since: null, text: null };
   const word = /^[^\s(:—–-]+/.exec(text)?.[0].toUpperCase() ?? '';
   const known = LOOP_STATUS_WORDS[word];
-  const lastMoved = loop.lastTick ?? loop.updatedAt ?? null;
-  const idleMs =
-    lastMoved === null ? Number.POSITIVE_INFINITY : now.getTime() - Date.parse(lastMoved);
-  if (known === 'running') {
-    const liveMs = (loop.liveTickSeconds ?? DEFAULT_LIVE_TICK_SECONDS) * 1000;
-    return idleMs < liveMs
-      ? { kind: 'running', since: null, text }
-      : { kind: 'stalled', since: lastMoved, text };
-  }
-  if (known === 'paused') {
-    const touched = loop.updatedAt ?? lastMoved;
-    const quietMs =
-      touched === null ? Number.POSITIVE_INFINITY : now.getTime() - Date.parse(touched);
-    return quietMs < LOOP_WAITS_WITHIN_MS
-      ? { kind: 'waiting', since: touched, text }
-      : { kind: 'paused', since: touched, text };
-  }
+  if (known === 'running') return runningStatus(loop, { now, text });
+  if (known === 'paused') return pausedStatus(loop, { now, text });
   if (known) return { kind: known, since: null, text };
   return { kind: 'other', since: null, text: sentenceCase(text) };
+}
+
+interface StatusReading {
+  now: Date;
+  text: string;
+}
+
+function msSince(moment: string | null, now: Date): number {
+  return moment === null ? Number.POSITIVE_INFINITY : now.getTime() - Date.parse(moment);
+}
+
+function lastMovedAt(loop: LoopStatusSource): string | null {
+  return loop.lastTick ?? loop.updatedAt ?? null;
+}
+
+function runningStatus(loop: LoopStatusSource, { now, text }: StatusReading): LoopStatus {
+  const lastMoved = lastMovedAt(loop);
+  const liveMs = (loop.liveTickSeconds ?? DEFAULT_LIVE_TICK_SECONDS) * 1000;
+  return msSince(lastMoved, now) < liveMs
+    ? { kind: 'running', since: null, text }
+    : { kind: 'stalled', since: lastMoved, text };
+}
+
+function pausedStatus(loop: LoopStatusSource, { now, text }: StatusReading): LoopStatus {
+  const touched = loop.updatedAt ?? lastMovedAt(loop);
+  return msSince(touched, now) < LOOP_WAITS_WITHIN_MS
+    ? { kind: 'waiting', since: touched, text }
+    : { kind: 'paused', since: touched, text };
 }
 
 function sentenceCase(text: string): string {

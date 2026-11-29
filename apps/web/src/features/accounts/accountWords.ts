@@ -36,7 +36,7 @@ export function availabilityWord(
   sessionThreshold: number,
 ): AvailabilityWord {
   if (limits.length === 0) return 'unread';
-  return availabilityOf(limits, new Date(now), { sessionThreshold }).state;
+  return availabilityOf(limits, { now: new Date(now), policy: { sessionThreshold } }).state;
 }
 
 function partOfTheWeek(limitType: string): string | null {

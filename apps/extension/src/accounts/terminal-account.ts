@@ -15,7 +15,7 @@ export function terminalEnvironmentFor(
   projectId: string | null,
   now: Date,
 ): TerminalEnvironment {
-  const account = accountForProject(workspace, projectId, now);
+  const account = accountForProject(workspace, { projectId, now });
   if (!account) return { kind: 'keep' };
   const name = accountName(account);
   return account.configDirectory === null

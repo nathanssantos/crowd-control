@@ -5,6 +5,7 @@ import {
   DEFAULT_ACCOUNT_ID,
   DEFAULT_WORKSPACE_SETTINGS,
   type EventEnvelope,
+  type EventType,
   type Pending,
   type Project,
   type TerminalSession,
@@ -69,129 +70,179 @@ export function applyToWorkspace(state: WorkspaceState, event: EventEnvelope): W
   return next.lastEventId === event.id ? next : { ...next, lastEventId: event.id };
 }
 
+type EnvelopeOf<T extends EventType> = Extract<EventEnvelope, { type: T }>;
+
+type WorkspaceHandler<T extends EventType> = (
+  state: WorkspaceState,
+  event: EnvelopeOf<T>,
+) => WorkspaceState;
+
+type WorkspaceHandlers = { [T in EventType]?: WorkspaceHandler<T> };
+
 function reduce(state: WorkspaceState, event: EventEnvelope): WorkspaceState {
-  switch (event.type) {
-    case 'project.registered': {
-      const { project } = event.payload;
-      return { ...state, projects: { ...state.projects, [project.id]: project } };
-    }
-    case 'project.removed': {
-      const { projectId } = event.payload;
-      return {
-        ...state,
-        projects: withoutKey(state.projects, projectId),
-        pendings: withoutKey(state.pendings, projectId),
-        terminals: Object.fromEntries(
-          Object.entries(state.terminals).map(([id, terminal]) => [
-            id,
-            terminal.projectId === projectId ? { ...terminal, projectId: null } : terminal,
-          ]),
-        ),
-      };
-    }
-    case 'workspace.settings_changed':
-      return { ...state, settings: event.payload.settings };
-    case 'pendings.changed': {
-      const { projectId, pendings } = event.payload;
-      if (!state.projects[projectId]) return state;
-      const gone = (state.pendings[projectId] ?? [])
-        .map(pendingKey)
-        .filter((key) => !pendings.some((pending) => pendingKey(pending) === key));
-      return {
-        ...state,
-        pendings: { ...state.pendings, [projectId]: pendings },
-        dismissed: withoutKeys(state.dismissed, gone),
-      };
-    }
-    case 'waiting.dismissed':
-      return {
-        ...state,
-        dismissed: { ...state.dismissed, [event.payload.key]: event.payload.signature },
-      };
-    case 'waiting.restored':
-      return { ...state, dismissed: withoutKeys(state.dismissed, [event.payload.key]) };
-    case 'terminal.session_seen': {
-      const { session } = event.payload;
-      const placed = session.projectId === null || state.projects[session.projectId] !== undefined;
-      return placed
-        ? { ...state, terminals: { ...state.terminals, [session.id]: session } }
-        : state;
-    }
-    case 'terminal.account_changed': {
-      const { terminalId, fromAccountId, toAccountId, reason } = event.payload;
-      const session = state.terminals[terminalId];
-      if (!session) return state;
-      const accountChange = { fromAccountId, toAccountId, reason, at: event.at };
-      return {
-        ...state,
-        terminals: {
-          ...state.terminals,
-          [terminalId]: { ...session, accountId: toAccountId, accountChange },
-        },
-      };
-    }
-    case 'terminal.session_closed':
-      return { ...state, terminals: withoutKey(state.terminals, event.payload.terminalId) };
-    case 'account.usage_read': {
-      const { accountId, windows } = event.payload;
-      if (!state.accounts[accountId]) return state;
-      const before = state.limits[accountId] ?? {};
-      const read = Object.fromEntries(
-        windows.map((window) => [
-          window.limitType,
-          {
-            limitType: window.limitType,
-            label: window.label,
-            status: window.utilization >= 1 ? LIMIT_REACHED : LIMIT_HAS_ROOM,
-            utilization: window.utilization,
-            resetsAt: window.resetsAt,
-            usingOverage: before[window.limitType]?.usingOverage ?? false,
-            observedAt: event.at,
-          },
-        ]),
-      );
-      return { ...state, limits: { ...state.limits, [accountId]: { ...before, ...read } } };
-    }
-    case 'account.saved': {
-      const { account } = event.payload;
-      return {
-        ...state,
-        accounts: { ...state.accounts, [account.id]: account },
-        accountOrder: state.accountOrder.includes(account.id)
-          ? state.accountOrder
-          : [...state.accountOrder, account.id],
-      };
-    }
-    case 'account.removed': {
-      const { accountId } = event.payload;
-      if (accountId === DEFAULT_ACCOUNT_ID) return state;
-      return {
-        ...state,
-        accounts: withoutKey(state.accounts, accountId),
-        accountOrder: state.accountOrder.filter((id) => id !== accountId),
-        limits: withoutKey(state.limits, accountId),
-      };
-    }
-    case 'accounts.ordered': {
-      const known = event.payload.accountIds.filter((id) => state.accounts[id] !== undefined);
-      const missing = state.accountOrder.filter((id) => !known.includes(id));
-      return { ...state, accountOrder: [...new Set([...known, ...missing])] };
-    }
-    case 'assistant.status_changed':
-    case 'assistant.caption':
-    case 'assistant.persona_loaded':
-    case 'assistant.window_assistant_changed':
-    case 'assistant.gate.proposed':
-    case 'assistant.gate.shown':
-    case 'assistant.gate.read_out':
-    case 'assistant.gate.decided':
-    case 'assistant.gate.expired':
-    case 'assistant.gate.executed':
-      return { ...state, assistant: applyToAssistant(assistantViewOf(state), event) };
-    default:
-      return state;
-  }
+  const handler = WORKSPACE_HANDLERS[event.type] as WorkspaceHandler<EventType> | undefined;
+  return handler ? handler(state, event) : state;
 }
+
+function projectRemoved(
+  state: WorkspaceState,
+  event: EnvelopeOf<'project.removed'>,
+): WorkspaceState {
+  const { projectId } = event.payload;
+  return {
+    ...state,
+    projects: withoutKey(state.projects, projectId),
+    pendings: withoutKey(state.pendings, projectId),
+    terminals: Object.fromEntries(
+      Object.entries(state.terminals).map(([id, terminal]) => [
+        id,
+        terminal.projectId === projectId ? { ...terminal, projectId: null } : terminal,
+      ]),
+    ),
+  };
+}
+
+function pendingsChanged(
+  state: WorkspaceState,
+  event: EnvelopeOf<'pendings.changed'>,
+): WorkspaceState {
+  const { projectId, pendings } = event.payload;
+  if (!state.projects[projectId]) return state;
+  const gone = (state.pendings[projectId] ?? [])
+    .map(pendingKey)
+    .filter((key) => !pendings.some((pending) => pendingKey(pending) === key));
+  return {
+    ...state,
+    pendings: { ...state.pendings, [projectId]: pendings },
+    dismissed: withoutKeys(state.dismissed, gone),
+  };
+}
+
+function terminalSessionSeen(
+  state: WorkspaceState,
+  event: EnvelopeOf<'terminal.session_seen'>,
+): WorkspaceState {
+  const { session } = event.payload;
+  const placed = session.projectId === null || state.projects[session.projectId] !== undefined;
+  return placed ? { ...state, terminals: { ...state.terminals, [session.id]: session } } : state;
+}
+
+function terminalAccountChanged(
+  state: WorkspaceState,
+  event: EnvelopeOf<'terminal.account_changed'>,
+): WorkspaceState {
+  const { terminalId, fromAccountId, toAccountId, reason } = event.payload;
+  const session = state.terminals[terminalId];
+  if (!session) return state;
+  const accountChange = { fromAccountId, toAccountId, reason, at: event.at };
+  return {
+    ...state,
+    terminals: {
+      ...state.terminals,
+      [terminalId]: { ...session, accountId: toAccountId, accountChange },
+    },
+  };
+}
+
+function accountUsageRead(
+  state: WorkspaceState,
+  event: EnvelopeOf<'account.usage_read'>,
+): WorkspaceState {
+  const { accountId, windows } = event.payload;
+  if (!state.accounts[accountId]) return state;
+  const before = state.limits[accountId] ?? {};
+  const read = Object.fromEntries(
+    windows.map((window) => [
+      window.limitType,
+      {
+        limitType: window.limitType,
+        label: window.label,
+        status: window.utilization >= 1 ? LIMIT_REACHED : LIMIT_HAS_ROOM,
+        utilization: window.utilization,
+        resetsAt: window.resetsAt,
+        usingOverage: before[window.limitType]?.usingOverage ?? false,
+        observedAt: event.at,
+      },
+    ]),
+  );
+  return { ...state, limits: { ...state.limits, [accountId]: { ...before, ...read } } };
+}
+
+function accountSaved(state: WorkspaceState, event: EnvelopeOf<'account.saved'>): WorkspaceState {
+  const { account } = event.payload;
+  return {
+    ...state,
+    accounts: { ...state.accounts, [account.id]: account },
+    accountOrder: state.accountOrder.includes(account.id)
+      ? state.accountOrder
+      : [...state.accountOrder, account.id],
+  };
+}
+
+function accountRemoved(
+  state: WorkspaceState,
+  event: EnvelopeOf<'account.removed'>,
+): WorkspaceState {
+  const { accountId } = event.payload;
+  if (accountId === DEFAULT_ACCOUNT_ID) return state;
+  return {
+    ...state,
+    accounts: withoutKey(state.accounts, accountId),
+    accountOrder: state.accountOrder.filter((id) => id !== accountId),
+    limits: withoutKey(state.limits, accountId),
+  };
+}
+
+function accountsOrdered(
+  state: WorkspaceState,
+  event: EnvelopeOf<'accounts.ordered'>,
+): WorkspaceState {
+  const known = event.payload.accountIds.filter((id) => state.accounts[id] !== undefined);
+  const missing = state.accountOrder.filter((id) => !known.includes(id));
+  return { ...state, accountOrder: [...new Set([...known, ...missing])] };
+}
+
+function toAssistant(state: WorkspaceState, event: EventEnvelope): WorkspaceState {
+  return { ...state, assistant: applyToAssistant(assistantViewOf(state), event) };
+}
+
+const WORKSPACE_HANDLERS: WorkspaceHandlers = {
+  'project.registered': (state, event) => {
+    const { project } = event.payload;
+    return { ...state, projects: { ...state.projects, [project.id]: project } };
+  },
+  'project.removed': projectRemoved,
+  'workspace.settings_changed': (state, event) => ({ ...state, settings: event.payload.settings }),
+  'pendings.changed': pendingsChanged,
+  'waiting.dismissed': (state, event) => ({
+    ...state,
+    dismissed: { ...state.dismissed, [event.payload.key]: event.payload.signature },
+  }),
+  'waiting.restored': (state, event) => ({
+    ...state,
+    dismissed: withoutKeys(state.dismissed, [event.payload.key]),
+  }),
+  'terminal.session_seen': terminalSessionSeen,
+  'terminal.account_changed': terminalAccountChanged,
+  'terminal.session_closed': (state, event) => ({
+    ...state,
+    terminals: withoutKey(state.terminals, event.payload.terminalId),
+  }),
+  'account.usage_read': accountUsageRead,
+  'account.saved': accountSaved,
+  'account.removed': accountRemoved,
+  'accounts.ordered': accountsOrdered,
+  'assistant.status_changed': toAssistant,
+  'assistant.caption': toAssistant,
+  'assistant.persona_loaded': toAssistant,
+  'assistant.window_assistant_changed': toAssistant,
+  'assistant.gate.proposed': toAssistant,
+  'assistant.gate.shown': toAssistant,
+  'assistant.gate.read_out': toAssistant,
+  'assistant.gate.decided': toAssistant,
+  'assistant.gate.expired': toAssistant,
+  'assistant.gate.executed': toAssistant,
+};
 
 function withoutKey<T>(records: Record<string, T>, key: string): Record<string, T> {
   const { [key]: _removed, ...rest } = records;
@@ -205,8 +256,7 @@ function withoutKeys(record: Record<string, string>, keys: string[]): Record<str
 
 export function limitsInEffect(
   state: Pick<WorkspaceState, 'limits'>,
-  accountId: string,
-  now: Date,
+  { accountId, now }: { accountId: string; now: Date },
 ): UsageLimit[] {
   return Object.values(state.limits[accountId] ?? {})
     .filter((limit) => limitStillCounts(limit, now))

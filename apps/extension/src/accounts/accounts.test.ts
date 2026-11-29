@@ -181,7 +181,7 @@ describe('the move of a session, as the core decides it', () => {
     workspace.limits.work = { five_hour: limit('five_hour', 0.95) };
     workspace.accounts.work = { ...workspace.accounts.work!, allowedProjectIds: null };
     const working = terminal({ accountId: 'work', state: 'working' });
-    expect(accountMoveFor(workspace, working, NOW)).toEqual({
+    expect(accountMoveFor(workspace, { session: working, now: NOW })).toEqual({
       fromAccountId: 'work',
       toAccountId: 'default',
       reason: 'session_near_limit',

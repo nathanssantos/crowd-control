@@ -110,13 +110,15 @@ function byWindowOrder(a: UsageWindowView, b: UsageWindowView): number {
 }
 
 function accountsUsage(workspace: UsageState, now: Date, projectId: string | null): AccountUsage[] {
-  const current = accountForProject(workspace, projectId, now);
+  const current = accountForProject(workspace, { projectId, now });
   return accountsInOrder(workspace).map((account) => ({
     accountId: account.id,
     name: accountName(account),
     enabled: account.enabled,
     inUse: current?.id === account.id,
-    windows: limitsInEffect(workspace, account.id, now).map(windowView).sort(byWindowOrder),
+    windows: limitsInEffect(workspace, { accountId: account.id, now })
+      .map(windowView)
+      .sort(byWindowOrder),
   }));
 }
 

@@ -140,7 +140,7 @@ export function startAccountMoves(options: {
       const now = new Date();
       for (const session of Object.values(after.terminals)) {
         if (inFlight.has(session.id)) continue;
-        const move = accountMoveFor(after, session, now);
+        const move = accountMoveFor(after, { session, now });
         if (move === null || handled.has(moveKey(session, move))) continue;
         inFlight.add(session.id);
         void consider(session, after, move)

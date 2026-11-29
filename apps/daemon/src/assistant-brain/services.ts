@@ -606,7 +606,7 @@ export function createAssistantBrainServices(
     return (
       (projectId === null
         ? null
-        : accountForProject(manager.snapshot(), projectId, now())?.configDirectory) ??
+        : accountForProject(manager.snapshot(), { projectId, now: now() })?.configDirectory) ??
       configDirectory()
     );
   };
@@ -708,7 +708,8 @@ export function createAssistantBrainServices(
     home,
     projects: () => cards.projects(),
     projectIdOf,
-    accountFor: (projectId) => accountForProject(manager.snapshot(), projectId, now())?.id ?? null,
+    accountFor: (projectId) =>
+      accountForProject(manager.snapshot(), { projectId, now: now() })?.id ?? null,
     personSaid: () => authorization.lastHeard(),
     commands,
     git: options.git ?? runGit,

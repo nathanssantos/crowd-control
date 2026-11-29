@@ -119,7 +119,7 @@ export function AccountsPage() {
               account={account}
               position={index + 1}
               total={accounts.length}
-              limits={limitsInEffect(workspace, account.id, new Date(now))}
+              limits={limitsInEffect(workspace, { accountId: account.id, now: new Date(now) })}
               now={now}
               sessionThreshold={switching.sessionThreshold}
               projects={projects}

@@ -36,10 +36,14 @@ export type AccountPick = {
   everyAccountExhausted: boolean;
 } | null;
 
+export interface LimitCheck {
+  now: Date;
+  policy: SwitchPolicy;
+}
+
 export function availabilityOf(
   limits: UsageLimit[],
-  now: Date,
-  policy: SwitchPolicy,
+  { now, policy }: LimitCheck,
 ): AccountAvailability {
   const inEffect = limits.filter((limit) => limitStillCounts(limit, now));
   const reached = latestReset(
@@ -66,17 +70,19 @@ function latestReset(limits: UsageLimit[]): UsageLimit | null {
   }, null);
 }
 
+export interface AccountPickOptions extends LimitCheck {
+  limitsByAccount: Record<string, UsageLimit[] | undefined>;
+}
+
 export function pickAccount(
   accountsInOrder: AccountChoice[],
-  limitsByAccount: Record<string, UsageLimit[] | undefined>,
-  now: Date,
-  policy: SwitchPolicy,
+  { limitsByAccount, now, policy }: AccountPickOptions,
 ): AccountPick {
   const candidates = accountsInOrder
     .filter((account) => account.enabled)
     .map((account) => ({
       accountId: account.id,
-      availability: availabilityOf(limitsByAccount[account.id] ?? [], now, policy),
+      availability: availabilityOf(limitsByAccount[account.id] ?? [], { now, policy }),
     }));
   const pick =
     candidates.find((candidate) => candidate.availability.state === 'available') ??
@@ -107,16 +113,17 @@ export function accountInUse(
   const limitsByAccount = Object.fromEntries(
     accounts.map((account) => [account.id, Object.values(state.limits[account.id] ?? {})]),
   );
-  const pick = pickAccount(accounts, limitsByAccount, now, {
-    sessionThreshold: switching.sessionThreshold,
+  const pick = pickAccount(accounts, {
+    limitsByAccount,
+    now,
+    policy: { sessionThreshold: switching.sessionThreshold },
   });
   return pick ? (state.accounts[pick.accountId] ?? null) : null;
 }
 
 export function pickAccountFor(
   state: Pick<WorkspaceState, 'accounts' | 'accountOrder' | 'limits' | 'settings'>,
-  projectId: string,
-  now: Date,
+  { projectId, now }: { projectId: string; now: Date },
 ): AccountPick {
   const switching = state.settings.accountSwitching ?? DEFAULT_ACCOUNT_SWITCHING;
   const allowed = accountsInOrder(state).filter(
@@ -126,8 +133,10 @@ export function pickAccountFor(
   const limitsByAccount = Object.fromEntries(
     allowed.map((account) => [account.id, Object.values(state.limits[account.id] ?? {})]),
   );
-  return pickAccount(allowed, limitsByAccount, now, {
-    sessionThreshold: switching.sessionThreshold,
+  return pickAccount(allowed, {
+    limitsByAccount,
+    now,
+    policy: { sessionThreshold: switching.sessionThreshold },
   });
 }
 
@@ -175,7 +184,7 @@ function isNearTheSessionLimit(limit: UsageLimit, policy: SwitchPolicy): boolean
   );
 }
 
-function blockingLimits(limits: UsageLimit[], now: Date, policy: SwitchPolicy): UsageLimit[] {
+function blockingLimits(limits: UsageLimit[], { now, policy }: LimitCheck): UsageLimit[] {
   return limits.filter(
     (limit) =>
       limitStillCounts(limit, now) &&
@@ -185,12 +194,8 @@ function blockingLimits(limits: UsageLimit[], now: Date, policy: SwitchPolicy): 
   );
 }
 
-export function leaveReasonOf(
-  limits: UsageLimit[],
-  now: Date,
-  policy: SwitchPolicy,
-): AccountLeaveReason | null {
-  const blocking = blockingLimits(limits, now, policy);
+export function leaveReasonOf(limits: UsageLimit[], check: LimitCheck): AccountLeaveReason | null {
+  const blocking = blockingLimits(limits, check);
   if (blocking.some((limit) => limit.usingOverage)) return 'usage_credits';
   const reached = blocking.filter((limit) => limit.status === LIMIT_REACHED);
   if (reached.some((limit) => limit.limitType.startsWith(WEEKLY_LIMIT_PREFIX))) {
@@ -204,21 +209,21 @@ export function isSignedIn(account: Pick<Account, 'identity'>): boolean {
   return account.identity !== null;
 }
 
-function hasRoom(state: AccountState, account: Account, now: Date): boolean {
+function hasRoom(state: AccountState, { account, now }: { account: Account; now: Date }): boolean {
   return (
     isSignedIn(account) &&
-    leaveReasonOf(limitsOf(state, account.id), now, policyOf(state.settings)) === null
+    leaveReasonOf(limitsOf(state, account.id), { now, policy: policyOf(state.settings) }) === null
   );
 }
 
 export function accountForProject(
   state: AccountState,
-  projectId: string | null,
-  now: Date,
+  { projectId, now }: { projectId: string | null; now: Date },
 ): Account | null {
   return (
     accountsInOrder(state).find(
-      (account) => account.enabled && mayWorkOn(account, projectId) && hasRoom(state, account, now),
+      (account) =>
+        account.enabled && mayWorkOn(account, projectId) && hasRoom(state, { account, now }),
     ) ?? null
   );
 }
@@ -233,14 +238,19 @@ function whenToLeave(
 
 export function accountMoveFor(
   state: AccountState,
-  session: Pick<TerminalSession, 'projectId' | 'state' | 'agents' | 'accountId'>,
-  now: Date,
+  {
+    session,
+    now,
+  }: { session: Pick<TerminalSession, 'projectId' | 'state' | 'agents' | 'accountId'>; now: Date },
 ): AccountMove | null {
   const switching = state.settings.accountSwitching ?? DEFAULT_ACCOUNT_SWITCHING;
   if (!switching.automatic) return null;
   const current = session.accountId ? state.accounts[session.accountId] : undefined;
   if (!current) return null;
-  const reason = leaveReasonOf(limitsOf(state, current.id), now, policyOf(state.settings));
+  const reason = leaveReasonOf(limitsOf(state, current.id), {
+    now,
+    policy: policyOf(state.settings),
+  });
   if (reason === null) return null;
   const projectId = session.projectId ?? null;
   const next = accountsInOrder(state).find(
@@ -248,7 +258,7 @@ export function accountMoveFor(
       account.id !== current.id &&
       account.enabled &&
       mayWorkOn(account, projectId) &&
-      hasRoom(state, account, now),
+      hasRoom(state, { account, now }),
   );
   if (!next) return null;
   return {
@@ -259,8 +269,11 @@ export function accountMoveFor(
   };
 }
 
-function backAt(state: AccountState, account: Account, now: Date): number {
-  const blocking = blockingLimits(limitsOf(state, account.id), now, policyOf(state.settings));
+function backAt(state: AccountState, { account, now }: { account: Account; now: Date }): number {
+  const blocking = blockingLimits(limitsOf(state, account.id), {
+    now,
+    policy: policyOf(state.settings),
+  });
   return Math.max(...blocking.map(limitEndsAt));
 }
 
@@ -276,11 +289,11 @@ export function everyAccountAtLimit(
       (account) => account.enabled && isSignedIn(account) && mayWorkOn(account, projectId),
     );
   const blocked = projectIds.filter(
-    (projectId) => usableFor(projectId).length > 0 && !accountForProject(state, projectId, now),
+    (projectId) => usableFor(projectId).length > 0 && !accountForProject(state, { projectId, now }),
   );
   if (blocked.length === 0) return null;
   const waitedFor = [...new Set(blocked.flatMap(usableFor))];
-  const soonest = Math.min(...waitedFor.map((account) => backAt(state, account, now)));
+  const soonest = Math.min(...waitedFor.map((account) => backAt(state, { account, now })));
   return {
     projectIds: blocked,
     firstBackAt: Number.isFinite(soonest) ? new Date(soonest).toISOString() : null,

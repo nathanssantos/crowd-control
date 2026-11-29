@@ -39,7 +39,7 @@ export function sessionsNodes(workspace: SessionsState, clock: Clock, log: Warne
 }
 
 function moveOf(session: TerminalSession, workspace: SessionsState, now: Date): string[] {
-  const move = accountMoveFor(workspace, session, now);
+  const move = accountMoveFor(workspace, { session, now });
   const target = move ? workspace.accounts[move.toAccountId] : undefined;
   if (!move || !target) return [];
   const name = accountName(target);
