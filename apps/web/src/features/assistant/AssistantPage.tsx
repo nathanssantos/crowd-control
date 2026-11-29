@@ -1144,6 +1144,7 @@ function AssistantLine({ status, levels, reducedMotion, color }: AssistantLinePr
   return (
     <OscilloscopeLine
       state={status.state}
+      hearingWhileThinking={status.hearingWhileThinking}
       conversation={status.conversation}
       levels={levels}
       reducedMotion={reducedMotion}

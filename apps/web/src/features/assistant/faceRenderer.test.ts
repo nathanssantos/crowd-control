@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { HEARD_LINE_SHARE } from './faceMotion.ts';
 import { startFace } from './faceRenderer.ts';
 import { SIGNS } from './signs/signLibrary.ts';
 import { DEFAULT_HOLD_MS, type FaceSign } from './signs/signMotion.ts';
@@ -76,6 +77,16 @@ function fakeWebgl(answers: Partial<Record<string, (...args: unknown[]) => unkno
   return { context, calls };
 }
 
+function lookASet(gl: FakeGl): unknown[][] {
+  return (gl.calls.get('uniform3f') ?? [])
+    .filter(([location]) => (location as { name: string } | null)?.name === 'u_lookA')
+    .map(([, ...weights]) => weights);
+}
+
+function blendsOn(gl: FakeGl): number {
+  return (gl.calls.get('enable') ?? []).filter(([capability]) => capability === 'BLEND').length;
+}
+
 function uniformSet(gl: FakeGl, name: string): unknown[] {
   return (gl.calls.get('uniform1f') ?? [])
     .filter(([location]) => (location as { name: string } | null)?.name === name)
@@ -84,11 +95,20 @@ function uniformSet(gl: FakeGl, name: string): unknown[] {
 
 const STILL_FACE = {
   look: () => 'idle' as const,
+  hearingWhileThinking: () => false,
   levels: () => null,
   reduced: () => true,
   stillAt: () => 1,
   rest: () => ({ kind: 'line' as const }),
   lineColor: THEME_LINE_COLOR,
+};
+
+const THINKING_FACE = {
+  ...STILL_FACE,
+  look: () => 'thinking' as const,
+  levels: () => ({ input: 0.7, output: 0, at: 0 }),
+  rest: () => ({ kind: 'sign' as const, id: 'thinking' as const }),
+  sign: () => null,
 };
 
 afterEach(() => {
@@ -102,6 +122,7 @@ describe('the face renderer', () => {
     const canvas = canvasWith({ webgl: null, flat });
     const stop = startFace(canvas, {
       look: () => 'speaking',
+      hearingWhileThinking: () => false,
       levels: () => ({ input: 0, output: 0.8, at: 0 }),
       reduced: () => false,
       stillAt: () => null,
@@ -121,6 +142,7 @@ describe('the face renderer', () => {
     const canvas = canvasWith({ webgl: null, flat: null });
     const stop = startFace(canvas, {
       look: () => 'idle',
+      hearingWhileThinking: () => false,
       levels: () => null,
       reduced: () => true,
       stillAt: () => null,
@@ -159,6 +181,7 @@ describe('the face renderer', () => {
     const canvas = canvasWith({ webgl: null, flat });
     const stop = startFace(canvas, {
       look: () => 'idle',
+      hearingWhileThinking: () => false,
       levels: () => null,
       reduced: () => true,
       stillAt: () => null,
@@ -182,6 +205,7 @@ describe('the face renderer', () => {
     const canvas = canvasWith({ webgl: null, flat });
     const stop = startFace(canvas, {
       look: () => 'waiting',
+      hearingWhileThinking: () => false,
       levels: () => null,
       reduced: () => false,
       stillAt: () => null,
@@ -214,6 +238,7 @@ describe('the face renderer', () => {
     Object.defineProperty(canvas, 'clientHeight', { value: 150 });
     const stop = startFace(canvas, {
       look: () => 'idle',
+      hearingWhileThinking: () => false,
       levels: () => null,
       reduced: () => false,
       stillAt: () => 1,
@@ -227,6 +252,89 @@ describe('the face renderer', () => {
     expect(canvas.dataset.sign).toBe('drawing');
     expect(lastFrame).toBe(SIGNS.refused.strokes.length);
     stop();
+  });
+});
+
+describe('the face while it thinks and hears the person', () => {
+  it('without WebGL, thinking while heard strokes the dots, then a fainter listening line', async () => {
+    const flat = flatContext();
+    const styles: string[] = [];
+    flat.stroke.mockImplementation(() => {
+      styles.push(flat.strokeStyle);
+    });
+    const canvas = canvasWith({ webgl: null, flat });
+    Object.defineProperty(canvas, 'clientWidth', { value: 300 });
+    Object.defineProperty(canvas, 'clientHeight', { value: 150 });
+    const stop = startFace(canvas, { ...THINKING_FACE, hearingWhileThinking: () => true });
+    await vi.waitFor(() => {
+      expect(styles.length).toBeGreaterThanOrEqual(2);
+    });
+    expect(styles.slice(0, 2)).toEqual(['rgb(51 102 255 / 1)', 'rgb(51 102 255 / 0.75)']);
+    stop();
+  });
+
+  it('thinking while heard draws the dots, then the listening line over them at a smaller reach and fainter', async () => {
+    const gl = fakeWebgl();
+    const canvas = canvasWith({ webgl: gl.context, flat: flatContext() });
+    const stop = startFace(canvas, { ...THINKING_FACE, hearingWhileThinking: () => true });
+    await vi.waitFor(() => {
+      expect(gl.calls.get('drawArrays')?.length).toBeGreaterThanOrEqual(4);
+    });
+    expect(lookASet(gl).slice(0, 4)).toEqual([
+      [0, 0, 1],
+      [0, 0, 1],
+      [0, HEARD_LINE_SHARE, 0],
+      [0, HEARD_LINE_SHARE, 0],
+    ]);
+    expect(uniformSet(gl, 'u_drawing').slice(0, 2)).toEqual([1, 0]);
+    expect(uniformSet(gl, 'u_strength').slice(0, 2)).toEqual([1, 0.75]);
+    expect(blendsOn(gl)).toBeGreaterThan(0);
+    stop();
+  });
+
+  it.each([
+    { look: 'thinking' as const, heard: false },
+    { look: 'listening' as const, heard: true },
+    { look: 'speaking' as const, heard: true },
+  ])('$look with the person heard $heard draws no extra line', async ({ look, heard }) => {
+    const gl = fakeWebgl();
+    const canvas = canvasWith({ webgl: gl.context, flat: flatContext() });
+    const stop = startFace(canvas, {
+      ...THINKING_FACE,
+      look: () => look,
+      hearingWhileThinking: () => heard,
+    });
+    await vi.waitFor(() => {
+      expect(gl.calls.get('drawArrays')?.length).toBeGreaterThanOrEqual(4);
+    });
+    expect(new Set(uniformSet(gl, 'u_strength'))).toEqual(new Set([1]));
+    expect(blendsOn(gl)).toBe(0);
+    stop();
+  });
+
+  it('when the person stops speaking, the line fades out and only the dots stay', () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+    const gl = fakeWebgl();
+    const canvas = canvasWith({ webgl: gl.context, flat: flatContext() });
+    let heard = true;
+    const stop = startFace(canvas, {
+      ...THINKING_FACE,
+      stillAt: () => null,
+      hearingWhileThinking: () => heard,
+    });
+    vi.advanceTimersByTime(1000);
+    expect(uniformSet(gl, 'u_strength').slice(-2)).toEqual([1, expect.closeTo(0.75, 2)]);
+    const before = uniformSet(gl, 'u_strength').length;
+    heard = false;
+    vi.advanceTimersByTime(2000);
+    expect(uniformSet(gl, 'u_strength').slice(-6)).toEqual([1, 1, 1, 1, 1, 1]);
+    const fading = uniformSet(gl, 'u_strength')
+      .slice(before)
+      .filter((strength) => strength !== 1) as number[];
+    expect(fading.length).toBeGreaterThan(1);
+    expect(fading).toEqual([...fading].sort((first, second) => second - first));
+    stop();
+    vi.useRealTimers();
   });
 });
 
