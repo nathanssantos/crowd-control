@@ -67,8 +67,23 @@ interface PendingCommand {
 type EventListener = (data: never, uptimeNs: number) => void;
 
 const DEFAULT_COMMAND_TIMEOUT_MS = 5_000;
+const AUDIO_ENGINE_TIMEOUT_MS = 1000 * 20; // 20 s
+export const SLOW_COMMANDS: ReadonlySet<CommandName> = new Set([
+  'capture.start',
+  'capture.stop',
+  'capture.setVoiceProcessing',
+]);
+
+export function commandTimeout(name: CommandName, defaultMs: number): number {
+  return SLOW_COMMANDS.has(name) ? Math.max(defaultMs, AUDIO_ENGINE_TIMEOUT_MS) : defaultMs;
+}
 const DEFAULT_RECONNECT_ATTEMPTS = 20;
 const DEFAULT_RECONNECT_DELAY_MS = 250;
+const LONGEST_RECONNECT_DELAY_MS = 1000 * 5; // 5 s
+
+export function reconnectDelay(firstDelayMs: number, attempt: number): number {
+  return Math.min(LONGEST_RECONNECT_DELAY_MS, firstDelayMs * 2 ** attempt);
+}
 const QUIT_TIMEOUT_MS = 3_000;
 
 export interface PlaybackStream {
@@ -146,11 +161,12 @@ export class AssistantHelper {
     }
     this.nextId += 1;
     const id = `c${this.nextId}`;
+    const timeoutMs = commandTimeout(name, this.commandTimeoutMs);
     return new Promise<CommandResult<C>>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
-        reject(new HelperConnectionError(`${name}: no answer in ${this.commandTimeoutMs} ms`));
-      }, this.commandTimeoutMs);
+        reject(new HelperConnectionError(`${name}: no answer in ${String(timeoutMs)} ms`));
+      }, timeoutMs);
       this.pending.set(id, {
         command: name,
         resolve: (result) => {
@@ -292,7 +308,7 @@ export class AssistantHelper {
   private async reconnect(): Promise<void> {
     this.emitConnection('reconnecting');
     for (let attempt = 0; attempt < this.reconnectAttempts && !this.isClosing(); attempt += 1) {
-      await delay(this.reconnectDelayMs);
+      await delay(reconnectDelay(this.reconnectDelayMs, attempt));
       if (this.isClosing()) return;
       try {
         if (!isRunning(this.helper.pid) && this.launch !== undefined) {

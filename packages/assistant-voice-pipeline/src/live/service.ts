@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import {
   API_PREFIX,
+  ASSISTANT_ANNOUNCE_ROUTE,
   ASSISTANT_LEVELS_SOCKET_PATH,
   ASSISTANT_ROUTE,
   ASSISTANT_WINDOW_ROUTE,
@@ -23,6 +24,7 @@ export interface PrivateServicePlan {
   brain: LiveBrain;
   projectsFolder: string;
   helperBinary: string | null;
+  ownerPid: number;
 }
 
 export function privateHome(dataFolder: string): string {
@@ -46,6 +48,7 @@ export function serviceEnvironment(
     CROWD_CONTROL_SYSTEM_ALERTS: 'off',
     CROWD_CONTROL_SOURCE_WATCH: 'off',
     CROWD_CONTROL_HELPER_BINARY: plan.helperBinary ?? '',
+    CROWD_CONTROL_OWNER_PID: String(plan.ownerPid),
   };
   delete environment.CROWD_CONTROL_DEV_ORIGINS;
   delete environment.CROWD_CONTROL_WEB_DIST;
@@ -177,6 +180,17 @@ export class ServiceClient {
 
   showWindow(visible: boolean) {
     return this.post(ASSISTANT_WINDOW_ROUTE, { visible });
+  }
+
+  async announce(text: string): Promise<string | null> {
+    const response = await fetch(`${this.address.origin}${ASSISTANT_ANNOUNCE_ROUTE}`, {
+      method: 'POST',
+      headers: this.headers(),
+      body: JSON.stringify({ text }),
+    });
+    if (response.ok) return null;
+    const body = (await response.json().catch(() => ({}))) as { error?: unknown };
+    return typeof body.error === 'string' ? body.error : String(response.status);
   }
 
   mute(muted: boolean) {

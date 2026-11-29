@@ -1,3 +1,4 @@
+import { createDesktop, type Desktop } from './desktop.ts';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { AssistantHelper, type HelperLaunch } from '@crowd-control/assistant-helper-client';
@@ -36,6 +37,7 @@ export interface RunningVoicePipeline {
   pipeline: VoicePipelineController;
   helper: AssistantHelper;
   voice: VoiceProcessClient;
+  desktop: Desktop;
   stop: () => Promise<void>;
 }
 
@@ -167,6 +169,7 @@ export async function startVoicePipeline(
       pipeline,
       helper: runningHelper,
       voice: runningVoice,
+      desktop: createDesktop(runningHelper),
       stop: async () => {
         pipeline.dispose();
         await runningVoice.stop();

@@ -230,6 +230,18 @@ export const commandSchemas = {
     params: z.strictObject({ volume: z.number().min(0).max(1) }),
     result: playbackDescription,
   },
+  'play.tone': {
+    params: z.strictObject({ tone: z.literal('asleep').optional() }),
+    result: z.strictObject({
+      speech: z.string(),
+      tone: z.literal('asleep'),
+      durationMs: z.number(),
+    }),
+  },
+  'url.open': {
+    params: z.strictObject({ url: z.string() }),
+    result: z.strictObject({ url: z.string(), opened: z.boolean() }),
+  },
   'mic.users': {
     params: empty,
     result: z.strictObject({ processes: z.array(audioInputProcess), excludesPid: z.number() }),
@@ -243,6 +255,7 @@ export const commandSchemas = {
     params: z.strictObject({
       bundleId: z.string().optional(),
       path: z.string().optional(),
+      name: z.string().optional(),
       activate: z.boolean().optional(),
     }),
     result: runningApp,
@@ -351,7 +364,7 @@ export const commandSchemas = {
     result: z.strictObject({ result: z.string().nullable() }),
   },
   'test.setCaptureFile': {
-    params: z.strictObject({ path: z.string() }),
+    params: z.strictObject({ path: z.string(), atNextStart: z.boolean().optional() }),
     result: z.strictObject({ captureFile: z.string() }),
   },
 } as const;

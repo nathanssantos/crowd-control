@@ -7,6 +7,8 @@ export {
   type HelperLogger,
   HelperProtocolError,
   type PlaybackStream,
+  commandTimeout,
+  reconnectDelay,
 } from './client.ts';
 export { encodeRequest, type FramedLine, LineDecoder, MAXIMUM_LINE_BYTES } from './framing.ts';
 export { type Inbound, parseInbound, parseResult, type TypedEvent } from './inbound.ts';

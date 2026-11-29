@@ -56,6 +56,14 @@ describe('service configuration', () => {
     expect(configFromEnvironment({ CROWD_CONTROL_ASSISTANT_HOME: '' }).assistantHome).toBeNull();
   });
 
+  it('the owner process is read only when named, and must be a process id', () => {
+    expect(configFromEnvironment({}).ownerPid).toBeNull();
+    expect(configFromEnvironment({ CROWD_CONTROL_OWNER_PID: '4321' }).ownerPid).toBe(4321);
+    expect(() => configFromEnvironment({ CROWD_CONTROL_OWNER_PID: 'tool' })).toThrow(
+      /CROWD_CONTROL_OWNER_PID/,
+    );
+  });
+
   it('an unknown engine stops the service instead of falling back', () => {
     expect(() => configFromEnvironment({ CROWD_CONTROL_ENGINE: 'other' })).toThrow(
       /CROWD_CONTROL_ENGINE/,

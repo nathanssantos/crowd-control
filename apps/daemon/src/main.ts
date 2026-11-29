@@ -6,6 +6,7 @@ import type { AccountProbe } from '@crowd-control/account-probe';
 import Database from 'better-sqlite3';
 import { createAccountFolders } from './account-folders.ts';
 import { createAssistantHost, realClock } from './assistant/assistant-host.ts';
+import type { AssistantDesktop } from './assistant-brain/desktop.ts';
 import type { AssistantBrainServices } from './assistant-brain/services.ts';
 import { createSystemAlerter, silentAlerter } from './alerter.ts';
 import { configFromEnvironment, LOOPBACK_HOST } from './config.ts';
@@ -16,6 +17,7 @@ import { createObservationServices } from './observation/observation-services.ts
 import { createLoopWatch } from './loop-watch.ts';
 import { createPendingWatcher } from './pending-watcher.ts';
 import { createScriptedProbe } from './scripted-probe.ts';
+import { watchOwner } from './owner-watch.ts';
 import { createAccessPolicy, loadOrCreateToken } from './security.ts';
 import { announceService, withdrawService } from './service-file.ts';
 import { createSetupCheck, setupCheckOptions } from './setup-check.ts';
@@ -91,6 +93,7 @@ store.subscribe((event) => {
 loopWatch.sync();
 const loopFoldersTimer = setInterval(loopWatch.sync, LOOP_FOLDERS_CHECK_MS);
 loopFoldersTimer.unref();
+let voiceDesktop: AssistantDesktop | null = null;
 if (config.assistant === 'native' && config.assistantBrain === 'real') {
   const { createAssistantBrainServices } = await import('./assistant-brain/services.ts');
   assistantBrain = createAssistantBrainServices({
@@ -102,6 +105,7 @@ if (config.assistant === 'native' && config.assistantBrain === 'real') {
     host: () => assistant,
     now,
     newId: randomUUID,
+    desktop: () => voiceDesktop,
   });
 }
 const echoBrain =
@@ -126,9 +130,18 @@ const assistant = createAssistantHost({
               ? {}
               : { helper: { mode: 'child' as const, binary: config.helperBinary } }),
           });
-          return started.available
-            ? { available: true, voice: { ...started.pipeline, stop: started.stop } }
-            : started;
+          if (!started.available) return started;
+          voiceDesktop = started.desktop;
+          return {
+            available: true,
+            voice: {
+              ...started.pipeline,
+              stop: async () => {
+                voiceDesktop = null;
+                await started.stop();
+              },
+            },
+          };
         },
         faceAddress: () => ({
           url: `http://${LOOPBACK_HOST}:${String(config.port)}${ASSISTANT_WIDGET_PATH}`,
@@ -190,7 +203,8 @@ async function stop(): Promise<void> {
   stopping = true;
   stopWatching();
   stopWatchingTerminals();
-  assistant.stop();
+  stopWatchingOwner();
+  await assistant.stop();
   assistantBrain?.stop();
   loopWatch.stop();
   clearInterval(loopFoldersTimer);
@@ -201,5 +215,12 @@ async function stop(): Promise<void> {
   database.close();
 }
 
-process.on('SIGINT', () => void stop());
-process.on('SIGTERM', () => void stop());
+function stopAndExit(): void {
+  void stop().finally(() => {
+    process.exit(0);
+  });
+}
+const stopWatchingOwner =
+  config.ownerPid === null ? () => undefined : watchOwner(config.ownerPid, stopAndExit);
+process.on('SIGINT', stopAndExit);
+process.on('SIGTERM', stopAndExit);

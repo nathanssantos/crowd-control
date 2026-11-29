@@ -110,12 +110,15 @@ function unavailableReasonOf(
   return brain === null ? 'no_brain' : null;
 }
 
+type MicrophoneProblem = 'microphone_silent' | 'microphone_permission';
+
 export function createAssistantRuntime(options: AssistantRuntimeOptions): AssistantRuntime {
   const { voice, brain, clock, settings } = options;
   const assistantId = options.assistantId ?? ROOT_ASSISTANT_ID;
   let reason = unavailableReasonOf(voice, brain);
   let hostProblem: VoiceProblem | null = null;
-  let microphoneSilent = false;
+  let microphoneProblem: MicrophoneProblem | null = null;
+  let reportedProblem: MicrophoneProblem | null = null;
   let phase: Phase = 'idle';
   let muted = false;
   let takenBy: string | null = null;
@@ -258,10 +261,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
   };
 
   function changeReason(): boolean {
-    const next =
-      unavailableReasonOf(voice, brain) ??
-      hostProblem ??
-      (microphoneSilent ? 'microphone_silent' : null);
+    const next = unavailableReasonOf(voice, brain) ?? hostProblem ?? microphoneProblem;
     if (next === reason) return false;
     if (next !== null) {
       leaveConversation();
@@ -297,14 +297,15 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     if (options.tone && speaksAloud(settings())) send({ kind: 'tone', tone: 'asleep' });
   }
 
-  const healthReported = (silent: boolean) => {
-    if (silent === microphoneSilent) {
+  const healthReported = (problem: MicrophoneProblem | null) => {
+    reportedProblem = problem;
+    if (problem === microphoneProblem) {
       cancelTimer('health');
       return;
     }
     if (timers.has('health')) return;
     arm('health', HEALTH_SETTLE_MS, () => {
-      microphoneSilent = silent;
+      microphoneProblem = reportedProblem;
       changeReason();
     });
   };
@@ -560,7 +561,13 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
         takenBy = null;
         break;
       case 'microphone_health':
-        healthReported(!event.delivering);
+        healthReported(
+          event.delivering
+            ? null
+            : event.problem === 'permission'
+              ? 'microphone_permission'
+              : 'microphone_silent',
+        );
         break;
       case 'push_to_talk':
         talkFrom(event.pressed ? 'press' : 'release');

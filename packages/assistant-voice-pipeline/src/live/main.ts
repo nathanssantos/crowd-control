@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { LIVE_USAGE, LiveOptionsError, parseLiveOptions } from './options.ts';
-import { runLiveSession } from './session.ts';
+import { EXIT_STOPPED, runLiveSession } from './session.ts';
 
 const repository = fileURLToPath(new URL('../../../../', import.meta.url));
 
@@ -10,10 +10,22 @@ try {
     process.exit(0);
   }
   const options = parseLiveOptions(process.argv.slice(2));
-  const result = await runLiveSession(options, repository, (line) => {
-    process.stdout.write(`${line}\n`);
-  });
-  process.exitCode = result.exitCode;
+  const stop = new AbortController();
+  const askStop = () => {
+    if (stop.signal.aborted) process.exit(EXIT_STOPPED);
+    stop.abort();
+  };
+  process.on('SIGINT', askStop);
+  process.on('SIGTERM', askStop);
+  const result = await runLiveSession(
+    options,
+    repository,
+    (line) => {
+      process.stdout.write(`${line}\n`);
+    },
+    stop.signal,
+  );
+  process.exit(result.exitCode);
 } catch (error) {
   if (error instanceof LiveOptionsError) {
     process.stderr.write(`${error.message}\n${LIVE_USAGE}\n`);

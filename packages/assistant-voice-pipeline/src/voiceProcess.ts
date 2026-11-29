@@ -9,6 +9,7 @@ import {
   isRunning,
   LineDecoder,
   waitForExit,
+  reconnectDelay,
 } from '@crowd-control/assistant-helper-client';
 import type { PipelineLogger, VoiceProcessPort } from './core.ts';
 import {
@@ -231,7 +232,7 @@ export class VoiceProcessClient implements VoiceProcessPort {
   private async recover(): Promise<void> {
     for (const listener of this.connectionListeners) listener('reconnecting');
     for (let attempt = 0; attempt < RECONNECT_ATTEMPTS && !this.isClosing(); attempt += 1) {
-      await delay(RECONNECT_DELAY_MS);
+      await delay(reconnectDelay(RECONNECT_DELAY_MS, attempt));
       try {
         if (!this.processAlive()) await this.spawnProcess();
         await this.connect();

@@ -10,6 +10,7 @@ private let commandsCoveredHere: Set<String> = [
     CommandName.hello, CommandName.quit,
     CommandName.captureStart, CommandName.captureStop, CommandName.captureStatus, CommandName.captureSetVoiceProcessing,
     CommandName.playStop, CommandName.playDuck, CommandName.playUnduck, CommandName.playStatus, CommandName.playSetVolume,
+    CommandName.playTone, CommandName.urlOpen,
     CommandName.testSetCaptureFile,
     CommandName.windowShow, CommandName.windowHide, CommandName.windowSetFrame, CommandName.windowSetMode,
     CommandName.windowSetInteractive, CommandName.windowPerform, CommandName.windowSetMenu, CommandName.windowState,
@@ -281,6 +282,7 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
             #expect(code(try session.client.send(CommandName.appActivate)) == ErrorCode.missingParam)
             #expect(code(try session.client.send(CommandName.appOpen, ["bundleId": "local.crowd-control.absent-app"])) == ErrorCode.appNotFound)
             #expect(code(try session.client.send(CommandName.appOpen, ["path": "/Applications/Absent Crowd Control Fixture.app"])) == ErrorCode.appNotFound)
+            #expect(code(try session.client.send(CommandName.appOpen, ["name": "Absent Crowd Control Fixture"])) == ErrorCode.appNotFound)
             #expect(code(try session.client.send(CommandName.appOpen)) == ErrorCode.missingParam)
         }
     }
@@ -510,6 +512,39 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
         }
     }
 
+    @Test func theAsleepToneIsShortSoftAndAtTheSpeechVolume() throws {
+        try withHelper("tone") { session throws in
+            try session.client.send(CommandName.playSetVolume, ["volume": 0.5]).unwrap()
+            let played = try session.client.send(CommandName.playTone, ["tone": "asleep"]).unwrap()
+            #expect(played["speech"]?.stringValue == "tone-1")
+            #expect(played["durationMs"]?.doubleValue == 240)
+            let started = try session.client.waitForEvent(EventName.playStarted, timeout: 3)
+            #expect(started.data["speech"]?.stringValue == "tone-1")
+            let level = meanOutputLevel(session.client, seconds: 0.2)
+            let finished = try session.client.waitForEvent(EventName.playFinished, timeout: 3)
+            #expect(abs((finished.data["playedMs"]?.doubleValue ?? 0) - 240) < 2)
+            #expect(level > 0.005 && level < 0.12 * 0.5)
+            #expect(code(try session.client.send(CommandName.playTone, ["tone": "loud"])) == ErrorCode.invalidParam)
+            let long = Signal.tone(frequency: 440, amplitude: 0.2, seconds: 2, sampleRate: 16_000)
+            let writer = try PlaybackWriter.stream(long, to: session.process.playbackPath, closeWhenDone: false)
+            defer { writer.close() }
+            _ = try session.client.waitForEvent(EventName.playStarted, timeout: 3) { $0.data["speech"]?.stringValue != "tone-1" }
+            #expect(code(try session.client.send(CommandName.playTone)) == ErrorCode.playBusy)
+            try session.client.send(CommandName.playStop).unwrap()
+        }
+    }
+
+    @Test func anAddressOpensOnlyWhenItIsWebAndTestModeNeverOpensIt() throws {
+        try withHelper("url") { session throws in
+            let reply = try session.client.send(CommandName.urlOpen, ["url": "https://www.youtube.com"]).unwrap()
+            #expect(reply["url"]?.stringValue == "https://www.youtube.com")
+            #expect(reply["opened"]?.boolValue == false)
+            #expect(code(try session.client.send(CommandName.urlOpen, ["url": "file:///etc/hosts"])) == ErrorCode.urlInvalid)
+            #expect(code(try session.client.send(CommandName.urlOpen, ["url": "youtube"])) == ErrorCode.urlInvalid)
+            #expect(code(try session.client.send(CommandName.urlOpen)) == ErrorCode.missingParam)
+        }
+    }
+
     @Test func aTestCanSwapTheCaptureFileBetweenCaptures() throws {
         let first = Signal.tone(frequency: 300, amplitude: 0.3, seconds: 0.3, sampleRate: 16_000)
         try withHelper("swapfile", files: { ["--capture-file", try writeWAV(first, sampleRate: 16_000, channels: 1, into: $0)] }) { session throws in
@@ -520,9 +555,15 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
             usleep(50_000)
             try session.client.send(CommandName.captureStart).unwrap()
             #expect(code(try session.client.send(CommandName.testSetCaptureFile, ["path": .string(second)])) == ErrorCode.captureAlreadyRunning)
+            let third = try writeWAV(Signal.tone(frequency: 300, amplitude: 0.3, seconds: 0.5, sampleRate: 16_000), sampleRate: 16_000, channels: 1, into: session.directory, name: "third.wav")
+            try session.client.send(CommandName.testSetCaptureFile, ["path": .string(third), "atNextStart": true]).unwrap()
             _ = try session.client.waitForEvent(EventName.captureStopped, timeout: 3)
             reader.read(for: 0.2)
             #expect(abs(reader.data.count - 32_000) < 1_600)
+            try session.client.send(CommandName.captureStart).unwrap()
+            _ = try session.client.waitForEvent(EventName.captureStopped, timeout: 3)
+            reader.read(for: 0.2)
+            #expect(abs(reader.data.count - 48_000) < 1_600)
             #expect(code(try session.client.send(CommandName.testSetCaptureFile, ["path": "/nonexistent.wav"])) == ErrorCode.invalidParam)
         }
     }

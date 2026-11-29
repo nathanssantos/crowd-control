@@ -40,6 +40,7 @@ public final class Helper {
     private var terminating = false
     private var openSpeech: (speech: String, resampler: StreamResampler?)?
     private var speechCounter = 0
+    private var toneCounter = 0
     private var pendingStopReplies: [String: (report: JSONValue, deliver: (JSONValue) -> Void)] = [:]
     private static let stopMarkWaitSeconds = 0.25
 
@@ -479,7 +480,8 @@ public final class Helper {
             guard let testBackend = self.backend as? TestAudioBackend else {
                 throw ControlFailure(code: ErrorCode.testModeOnly, message: "Only the test backend reads a capture file.")
             }
-            guard !testBackend.isCapturing else {
+            let atNextStart = try request.bool("atNextStart") ?? false
+            guard atNextStart || !testBackend.isCapturing else {
                 throw ControlFailure(code: ErrorCode.captureAlreadyRunning, message: "Stop the capture before changing its file.")
             }
             testBackend.captureFile = URL(fileURLWithPath: path)
@@ -493,13 +495,44 @@ public final class Helper {
                 return ["injected": .string(phase)]
             }
         }
+        handlers[CommandName.playTone] = { [unowned self] request, respond in
+            let tone = try request.string("tone") ?? "asleep"
+            guard tone == "asleep" else { throw ControlFailure.invalidParam("tone", "must be asleep") }
+            guard self.openSpeech == nil, self.backend.speech.currentSpeech == nil else {
+                throw ControlFailure(code: ErrorCode.playBusy, message: "A speech is playing.")
+            }
+            self.toneCounter += 1
+            let speech = "tone-\(self.toneCounter)"
+            self.playbackStreamOpened(PlaybackHeader(sampleRate: Tone.sampleRate, speech: speech))
+            self.playbackSamplesReceived(Tone.asleep())
+            self.playbackStreamClosed()
+            respond(.success(["speech": .string(speech), "tone": .string(tone), "durationMs": .number(Tone.durationMilliseconds)]))
+        }
+        handlers[CommandName.urlOpen] = { [unowned self] request, respond in
+            guard let address = try request.string("url") else { throw ControlFailure.missingParam("url") }
+            guard let url = URL(string: address), let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http", url.host != nil else {
+                throw ControlFailure(code: ErrorCode.urlInvalid, message: "Only http and https addresses open.")
+            }
+            if self.options.testMode {
+                return respond(.success(["url": .string(url.absoluteString), "opened": .bool(false)]))
+            }
+            DispatchQueue.main.async {
+                let opened = NSWorkspace.shared.open(url)
+                if opened {
+                    respond(.success(["url": .string(url.absoluteString), "opened": .bool(true)]))
+                } else {
+                    respond(.failure(ControlFailure(code: ErrorCode.urlOpenFailed, message: "The browser did not open \(url.absoluteString).")))
+                }
+            }
+        }
         handlers[CommandName.appOpen] = { [unowned self] request, respond in
             let bundleId = try request.string("bundleId")
             let path = try request.string("path")
-            guard bundleId != nil || path != nil else { throw ControlFailure.missingParam("bundleId") }
+            let name = try request.string("name")
+            guard bundleId != nil || path != nil || name != nil else { throw ControlFailure.missingParam("bundleId") }
             let activate = try request.bool("activate") ?? true
             DispatchQueue.main.async {
-                self.desktop.openApp(bundleId: bundleId, path: path, activate: activate) { respond($0) }
+                self.desktop.openApp(bundleId: bundleId, path: path, name: name, activate: activate) { respond($0) }
             }
         }
         handlers[CommandName.appActivate] = { [unowned self] request, respond in

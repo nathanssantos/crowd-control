@@ -155,6 +155,7 @@ export const VOICE_PROBLEMS = [
   'models_missing',
   'voice_start_failed',
   'microphone_silent',
+  'microphone_permission',
 ] as const;
 export type VoiceProblem = (typeof VOICE_PROBLEMS)[number];
 

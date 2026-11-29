@@ -8,6 +8,7 @@ export default defineConfig({
     coverage: {
       include: [
         'src/core.ts',
+        'src/desktop.ts',
         'src/mapping.ts',
         'src/voiceProtocol.ts',
         'src/live/options.ts',

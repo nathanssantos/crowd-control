@@ -159,6 +159,10 @@ private final class ShapeChecker {
         usleep(200_000)
         try checker.command(client, CommandName.playStop)
         try checker.event(try client.waitForEvent(EventName.playStopped, timeout: 2))
+        usleep(200_000)
+        try checker.command(client, CommandName.playTone, ["tone": "asleep"])
+        _ = try client.waitForEvent(EventName.playFinished, timeout: 3) { $0.data["speech"]?.stringValue == "tone-1" }
+        try checker.command(client, CommandName.urlOpen, ["url": "https://www.youtube.com"])
 
         let page = directory.appendingPathComponent("face.html")
         try Data("<!doctype html><html><body>face</body></html>".utf8).write(to: page)

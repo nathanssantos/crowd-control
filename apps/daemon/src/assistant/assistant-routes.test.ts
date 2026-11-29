@@ -21,7 +21,7 @@ const DEFAULT_NAME = DEFAULT_ASSISTANT_SETTINGS.name;
 let running: { server: FastifyInstance; host: AssistantHost } | null = null;
 
 afterEach(async () => {
-  running?.host.stop();
+  void running?.host.stop();
   await running?.server.close();
   running = null;
 });
@@ -495,7 +495,7 @@ describe('the routes of the assistant', () => {
       payload: { sessionId: 's', reason: 'terminal_closed' },
     });
     expect(host.snapshot().view.status.handedOverTo).toBeNull();
-    host.stop();
+    void host.stop();
   });
 
   it('in the simulated mode, an item can be marked as shown and answered by a click', async () => {

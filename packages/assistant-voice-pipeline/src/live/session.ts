@@ -5,7 +5,6 @@ import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { AssistantHelper } from '@crowd-control/assistant-helper-client';
 import { ASSISTANT_WIDGET_PATH, DEFAULT_ASSISTANT_SETTINGS } from '@crowd-control/protocol';
-import { playAnnouncement, renderAnnouncement } from './announce.ts';
 import { LiveLog } from './liveLog.ts';
 import type { LiveOptions } from './options.ts';
 import { ensureMicrophone } from './permission.ts';
@@ -18,10 +17,13 @@ const MICROPHONE_LOST_MS = 1000 * 15; // 15 s
 const WINDOW_WAIT_MS = 1000 * 10; // 10 s
 const POLL_MS = 100;
 const SNAPSHOT_SETTLE_MS = 700;
+const ANNOUNCE_START_MS = 1000 * 10; // 10 s
+const ANNOUNCE_END_MS = 1000 * 60; // 1 min
 const HELPER_FOLDER = 'h';
 export const EXIT_MICROPHONE_FAILED = 3;
 export const EXIT_OUTPUT_FAILED = 4;
 export const EXIT_UNAVAILABLE = 2;
+export const EXIT_STOPPED = 130;
 
 const VOICE_PROBLEM_LINES: Record<string, string> = {
   helper_missing: 'o ajudante nativo não está construído (pnpm helper:build)',
@@ -75,6 +77,8 @@ export interface LiveResult {
 interface Running {
   log: LiveLog;
   helper: AssistantHelper;
+  client: ServiceClient;
+  follower: ServiceFollower;
   helperPid: number;
   print: (line: string) => void;
   snapshotFolder: string;
@@ -100,11 +104,18 @@ async function snapshot(running: Running, label: string): Promise<void> {
 }
 
 async function announce(running: Running, text: string, whilePlaying?: () => Promise<void>) {
-  const speech = `live-${String(Date.now())}`;
-  const pcm = await renderAnnouncement(text);
-  running.log.entry('announcement', { speech, text });
-  const playedMs = await playAnnouncement(running.helper, pcm, speech, whilePlaying);
-  running.log.entry('announcement.played', { speech, playedMs });
+  running.log.entry('announcement', { text });
+  const refused = await running.client.announce(text);
+  if (refused !== null) {
+    running.log.entry('announcement.refused', { reason: refused });
+    await whilePlaying?.();
+    return;
+  }
+  const speaking = () => running.follower.status?.state === 'speaking';
+  const started = await until(speaking, ANNOUNCE_START_MS);
+  if (started && whilePlaying !== undefined) await whilePlaying();
+  const finished = await until(() => !speaking(), ANNOUNCE_END_MS);
+  running.log.entry('announcement.spoken', { started, finished });
 }
 
 async function snapshots(running: Running): Promise<void> {
@@ -126,6 +137,7 @@ export async function runLiveSession(
   options: LiveOptions,
   repository: string,
   print: (line: string) => void,
+  stop: AbortSignal = new AbortController().signal,
 ): Promise<LiveResult> {
   const logDirectory = join(repository, '.local', 'assistant-live');
   mkdirSync(logDirectory, { recursive: true });
@@ -153,7 +165,16 @@ export async function runLiveSession(
   let service: PrivateService | null = null;
   let helper: AssistantHelper | null = null;
   let page: string | null = null;
-  try {
+  const stopped = new Promise<LiveResult>((resolve) => {
+    const asked = () => {
+      print('Parando a sessão…');
+      log.entry('session.stopped');
+      resolve({ exitCode: EXIT_STOPPED, logPath });
+    };
+    if (stop.aborted) asked();
+    else stop.addEventListener('abort', asked, { once: true });
+  });
+  const live = async (): Promise<LiveResult> => {
     const port = await freePort();
     log.entry('session.start', { options: { ...options }, port, projectsFolder });
     service = await startPrivateService(
@@ -164,6 +185,7 @@ export async function runLiveSession(
         brain: options.brain,
         projectsFolder,
         helperBinary: options.helperBinary === null ? null : resolve(options.helperBinary),
+        ownerPid: process.pid,
       },
       (line) => {
         follower.stderr(line);
@@ -211,6 +233,8 @@ export async function runLiveSession(
     const running: Running = {
       log,
       helper,
+      client,
+      follower,
       helperPid: hello.pid,
       print,
       snapshotFolder: logDirectory,
@@ -227,8 +251,8 @@ export async function runLiveSession(
       );
       log.entry('microphone.permission', { decision });
       microphone = decision === 'granted';
-      if (!microphone) await client.mute(true);
     }
+    if (!microphone) await client.mute(true);
 
     if (options.window !== 'none') {
       page = `${service.address.origin}${ASSISTANT_WIDGET_PATH}`;
@@ -246,20 +270,15 @@ export async function runLiveSession(
     }
 
     if (microphone) {
-      const heard = await until(
-        () => follower.soundHeard || follower.microphoneSilent,
-        MICROPHONE_WAIT_MS,
-      );
-      if (!heard || !follower.soundHeard) {
-        const reason = follower.microphoneSilent ? 'ele só entrega silêncio' : 'nenhum som chegou';
+      const heard = await until(() => follower.soundHeard, MICROPHONE_WAIT_MS);
+      if (!heard) {
+        const reason =
+          follower.status?.reason === 'microphone_permission'
+            ? 'falta a permissão'
+            : 'nenhum som chegou em 20 s';
         print(`O microfone não ligou (${reason}). A sessão vai terminar.`);
-        log.entry('microphone.neverLive', { reason });
-        await announce(
-          running,
-          follower.microphoneSilent
-            ? 'O microfone só entrega silêncio. Vou parar.'
-            : 'Não consegui ligar o microfone. Vou parar.',
-        );
+        log.entry('microphone.neverLive', { reason, status: follower.status?.reason ?? null });
+        await announce(running, 'O microfone não está mandando som. Vou parar.');
         log.summary({ ...follower.summary(), page, microphone: 'never live' });
         return { exitCode: EXIT_MICROPHONE_FAILED, logPath };
       }
@@ -296,6 +315,9 @@ export async function runLiveSession(
     if (!outputHeard) print('Nenhuma fala chegou aos alto-falantes.');
     log.summary({ ...follower.summary(), page, memory, maximumOutput: follower.maximumOutput });
     return { exitCode: outputHeard ? 0 : EXIT_OUTPUT_FAILED, logPath };
+  };
+  try {
+    return await Promise.race([live(), stopped]);
   } catch (error) {
     log.entry('error', { message: (error as Error).message });
     print(`A sessão falhou: ${(error as Error).message}`);

@@ -1,5 +1,7 @@
 export {
+  MICROPHONE_PERMISSION_REASON,
   MICROPHONE_SILENT_REASON,
+  PERMISSION_RECHECK_MS,
   MICROPHONE_WENT_SILENT_REASON,
   NOISE_FLOOR_DBFS,
   SILENT_MICROPHONE_MS,
@@ -30,6 +32,13 @@ export {
   type VoicePipelineOptions,
   type VoicePipelineStart,
 } from './factory.ts';
+export {
+  createDesktop,
+  type Desktop,
+  DesktopError,
+  type DesktopTarget,
+  type DesktopWindow,
+} from './desktop.ts';
 export { createEchoBrain, echoAnswer } from './live/echoBrain.ts';
 export { holderOf, isoFromEpochMs, utteranceFrom } from './mapping.ts';
 export { VoiceCommandError, VoiceProcessClient, type VoiceProcessLaunch } from './voiceProcess.ts';

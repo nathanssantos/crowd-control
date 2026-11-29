@@ -75,6 +75,10 @@ function trimmed(samples: Int16Array): Int16Array {
   return samples.subarray(first, last + 1);
 }
 
+export function roomNoise(frames: number): Int16Array {
+  return Int16Array.from({ length: frames }, (_, index) => (index % 3) - 1);
+}
+
 export function spokenWav(directory: string, name: string, parts: (string | number)[]): SpokenWav {
   const pieces: Int16Array[] = [];
   let speechStartSeconds = -1;
@@ -82,7 +86,7 @@ export function spokenWav(directory: string, name: string, parts: (string | numb
   let position = 0;
   parts.forEach((part, index) => {
     if (typeof part === 'number') {
-      pieces.push(new Int16Array(Math.round(part * SAMPLE_RATE)));
+      pieces.push(roomNoise(Math.round(part * SAMPLE_RATE)));
       position += part;
       return;
     }
@@ -140,6 +144,8 @@ export class Rig {
   running!: RunningVoicePipeline;
   private clockOffsetNs = Number.POSITIVE_INFINITY;
 
+  constructor(private readonly settings: () => PipelineSettings = () => TEST_SETTINGS) {}
+
   helperNow(): number {
     return uptimeNs() - this.clockOffsetNs;
   }
@@ -160,7 +166,7 @@ export class Rig {
       repository,
       dataDirectory: join(this.root, 'd'),
       modelsDirectory,
-      settings: () => TEST_SETTINGS,
+      settings: this.settings,
       clock: realClock,
       hotkey: TEST_HOTKEY,
       helper: { mode: 'test', binary: helperBinary, captureFile: this.silence(1).path },

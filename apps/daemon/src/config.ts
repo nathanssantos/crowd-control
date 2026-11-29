@@ -22,6 +22,7 @@ export interface DaemonConfig {
   assistantBrain: AssistantBrainChoice;
   assistantHome: string | null;
   helperBinary: string | null;
+  ownerPid: number | null;
   systemAlerts: boolean;
   watchesSources: boolean;
   browseRoot: string;
@@ -64,6 +65,7 @@ export function configFromEnvironment(environment: NodeJS.ProcessEnv): DaemonCon
     assistantBrain,
     assistantHome: optionalPath(environment.CROWD_CONTROL_ASSISTANT_HOME),
     helperBinary: optionalPath(environment.CROWD_CONTROL_HELPER_BINARY),
+    ownerPid: optionalPid(environment.CROWD_CONTROL_OWNER_PID),
     systemAlerts: environment.CROWD_CONTROL_SYSTEM_ALERTS !== 'off',
     watchesSources: environment.CROWD_CONTROL_SOURCE_WATCH !== 'off',
     browseRoot: resolve(environment.CROWD_CONTROL_BROWSE_ROOT ?? homedir()),
@@ -82,6 +84,15 @@ export function configFromEnvironment(environment: NodeJS.ProcessEnv): DaemonCon
       .map((origin) => origin.trim())
       .filter((origin) => origin.length > 0),
   };
+}
+
+function optionalPid(value: string | undefined): number | null {
+  if (value === undefined || value === '') return null;
+  const pid = Number(value);
+  if (!Number.isInteger(pid) || pid <= 0) {
+    throw new Error(`CROWD_CONTROL_OWNER_PID is not a process id: ${value}`);
+  }
+  return pid;
 }
 
 function optionalPath(value: string | undefined): string | null {

@@ -132,11 +132,13 @@ prompting, and fails with `permission.missing` when it is not granted. Only `per
 | `play.duck` | `level` 0…1, default 0.25 | — | `playing`, `streamOpen`, `queuedMs`, `volume` (the duck level), `ducked`, `speechVolume`. The volume changes at once |
 | `play.unduck` | — | — | same as `play.duck`, with `volume` 1 |
 | `play.setVolume` | `volume` 0…1, required | — | same as `play.duck`. Sets `speechVolume`, the master volume of the assistant's speech, at once. It stays across streams and is independent of the duck: the output gain is `speechVolume × volume` |
+| `play.tone` | `tone`: `asleep` (the default) | — | `speech` (`tone-<n>`), `tone`, `durationMs`. A short, soft sound made on the spot (two notes, 240 ms), at the speech volume, with the usual `play.started` and `play.finished`. Fails with `play.busy` while a speech plays |
 | `play.status` | — | — | same as `play.duck` |
 | `mic.users` | — | — | `processes`: [{`pid`, `bundleId`, `executable`}] of the **other** processes capturing audio input now, and `excludesPid` (the helper) |
 | `hotkey.set` | `key`, `modifiers` (list of `command`, `option`, `control`, `shift`) | — | `hotkey` {`key`, `modifiers`}, `registered`. Replaces the previous hotkey |
 | `hotkey.clear` | — | — | `cleared` (false when none was set) |
-| `app.open` | `bundleId` or `path`, `activate` bool (default true) | — | `pid`, `bundleId`, `name`, `executable`, `active` |
+| `app.open` | `bundleId`, `path` or `name` (the app's file name or its name in the person's language, without case or accents, looked up in the application folders), `activate` bool (default true) | — | `pid`, `bundleId`, `name`, `executable`, `active` |
+| `url.open` | `url`, required: an `http` or `https` address | — | `url`, `opened`. Opens the address in the person's default browser. Fails with `url.invalid` for any other address and `url.openFailed` when the system does not open it. In test mode it checks the address and answers `opened: false`, without opening anything |
 | `app.activate` | `bundleId` or `pid` | — | the app, plus `activated` (macOS may refuse to activate) |
 | `app.frontmost` | — | — | `app`: the frontmost app, or null |
 | `window.list` | `layers`: `normal` (default) or `all` | screen recording for titles only | `windows`: [{`windowId`, `layer`, `pid`, `app`, `bundleId`, `title`, `bounds` {`x`, `y`, `width`, `height`}}], `titlesNeed`, `screenRecording`. On-screen windows, front to back: by default only the normal layer (0); with `all`, also floating panels such as the assistant's widget |
@@ -145,7 +147,7 @@ prompting, and fails with `permission.missing` when it is not granted. Only `per
 | `permissions.status` | `automationTargets` (bundle ids, default `["com.apple.systemevents"]`), `includeNotifications` (default true) | — | `microphone`, `accessibility`, `screenRecording`, `automation` {bundle id: status}, `notifications`, `simulated`, `bundleIdentifier`. **Never prompts** |
 | `permissions.request` | `which`: `microphone`, `accessibility`, `automation`, `screenRecording`, `notifications`; `automationTarget` | — | `permission`, `result`. **Shows the system dialog.** Refused in test mode |
 | `test.injectHotkey` | `phase`: `pressed` or `released` | — | `injected`. Test mode only: sends a synthetic hotkey event through the same handler as the real key |
-| `test.setCaptureFile` | `path` | — | `captureFile`. Test mode only: the next `capture.start` plays this WAV. Fails with `capture.alreadyRunning` while a capture runs |
+| `test.setCaptureFile` | `path`, `atNextStart` bool (default false) | — | `captureFile`. Test mode only: the next `capture.start` plays this WAV. Fails with `capture.alreadyRunning` while a capture runs, unless `atNextStart` is true: then the running capture goes on and the next start plays the new WAV |
 | `window.show` | `url` (absolute), `token` (optional), `mode` (optional: `widget` or `window`) | — | the window state. Loads the page with `#token=<token>` and shows the window. See "The assistant window" |
 | `window.hide` | — | — | the window state |
 | `window.setFrame` | any of `x`, `y`, `width`, `height` (points, origin at the bottom left of the main screen) | — | the window state. Applies to the current mode and is remembered |
@@ -266,6 +268,8 @@ What the real devices showed (`pnpm helper:devices:test`, see `docs/assistente/m
 | `capture.alreadyRunning`, `capture.noSource`, `capture.failed` | Capture |
 | `hotkey.unknownKey`, `hotkey.unknownModifier`, `hotkey.needsModifier`, `hotkey.registrationFailed`, `hotkey.notSet` | Hotkey |
 | `app.notFound`, `app.notRunning`, `app.openFailed` | Apps |
+| `url.invalid`, `url.openFailed` | Addresses |
+| `play.busy` | The tone, while a speech plays |
 | `window.notFound`, `window.focusFailed` | Windows |
 | `notification.unavailable`, `notification.failed` | Notifications |
 | `internal` | A bug in the helper |

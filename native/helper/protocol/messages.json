@@ -346,6 +346,24 @@
         }
       }
     },
+    "url.open": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c91",
+        "command": "url.open",
+        "params": {
+          "url": "https://www.youtube.com"
+        }
+      },
+      "response": {
+        "id": "c91",
+        "ok": true,
+        "result": {
+          "url": "https://www.youtube.com",
+          "opened": true
+        }
+      }
+    },
     "app.activate": {
       "realInTestMode": true,
       "request": {
@@ -541,6 +559,25 @@
           "queuedMs": 0,
           "volume": 1,
           "ducked": false
+        }
+      }
+    },
+    "play.tone": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c90",
+        "command": "play.tone",
+        "params": {
+          "tone": "asleep"
+        }
+      },
+      "response": {
+        "id": "c90",
+        "ok": true,
+        "result": {
+          "speech": "tone-1",
+          "tone": "asleep",
+          "durationMs": 240
         }
       }
     },
