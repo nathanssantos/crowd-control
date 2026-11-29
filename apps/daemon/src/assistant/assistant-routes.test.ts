@@ -156,13 +156,16 @@ describe('the routes of the assistant', () => {
     );
   });
 
-  it('mute answers with the status, and talking while muted is refused', async () => {
-    const { post } = await start();
+  it('mute answers with the status, and a talk while muted is accepted and listens through the mute', async () => {
+    const { post, snapshot } = await start();
     const muted = await post('/api/assistant/mute', { muted: true });
     expect(muted.json<{ status: AssistantStatus }>().status).toMatchObject({ state: 'muted' });
-    const refused = await post('/api/assistant/talk', { action: 'tap' });
-    expect(refused.statusCode).toBe(409);
-    expect(refused.json()).toMatchObject({ error: 'muted' });
+    expect((await post('/api/assistant/talk', { action: 'tap' })).statusCode).toBe(204);
+    expect((await snapshot()).view.status).toMatchObject({
+      state: 'listening',
+      muted: true,
+      microphoneOpen: true,
+    });
   });
 
   it('stop silences the voice', async () => {
