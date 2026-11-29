@@ -30,6 +30,7 @@ import {
   SilenceIcon,
   Select,
   Slider,
+  TouchScope,
   StopSpeakingIcon,
   TalkIcon,
   VoiceIcon,
@@ -300,6 +301,7 @@ function VolumePanel({
   return (
     <div id={id} className="flex items-end gap-2 rounded-lg bg-surface px-3 py-3">
       <Slider
+        size="sm"
         className="min-w-0 flex-1"
         label={words.volume}
         value={percent}
@@ -398,7 +400,6 @@ export function AssistantPage() {
   const talkButton = (
     <IconButton
       label={words.talk}
-      touchSquare={!compact}
       tooltip={words.talkHint}
       size="sm"
       className={cx('touch-none select-none', RECORDING)}
@@ -417,7 +418,6 @@ export function AssistantPage() {
   const muteButton = (
     <IconButton
       label={words.mute}
-      touchSquare={!compact}
       tooltip={words.muteHint(status.muted)}
       size="sm"
       className={MUTED}
@@ -434,7 +434,6 @@ export function AssistantPage() {
   const modeButton = (
     <IconButton
       label={words.modeLabel(auto)}
-      touchSquare={!compact}
       tooltip={words.modeHint(auto)}
       size="sm"
       className={PRESSED}
@@ -468,7 +467,6 @@ export function AssistantPage() {
       label={words.modelControl(modelLabel)}
       tooltip={words.modelHint(modelLabel, nextModel?.label ?? modelLabel)}
       size="sm"
-      touchSquare={!compact}
       disabled={saver.saving}
       onClick={() => {
         if (nextModel !== undefined) save({ model: nextModel.id });
@@ -482,7 +480,6 @@ export function AssistantPage() {
       label={words.effortControl(effortName(effortShown))}
       tooltip={effortTooltip}
       size="sm"
-      touchSquare={!compact}
       disabled={saver.saving || effortChoices.length < 2}
       onClick={() => {
         save({ effort: nextEffort as AssistantSettings['effort'] });
@@ -538,191 +535,199 @@ export function AssistantPage() {
 
   if (compact) {
     return (
-      <div className="grid h-full place-items-center">
-        <div
-          data-window-drag=""
-          data-pointer-inside={pointerInside ? 'true' : 'false'}
-          onPointerEnter={() => {
-            setPointerInside(true);
-          }}
-          onPointerLeave={() => {
-            setPointerInside(false);
-          }}
-          className="group relative grid size-[min(100vw,100vh)] place-items-center overflow-hidden rounded-full bg-canvas/70"
-        >
+      <TouchScope growth="none">
+        <div className="grid h-full place-items-center">
           <div
-            className={cx(
-              'pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 [container-type:size]',
-              LINE_HEIGHT,
-            )}
+            data-window-drag=""
+            data-pointer-inside={pointerInside ? 'true' : 'false'}
+            onPointerEnter={() => {
+              setPointerInside(true);
+            }}
+            onPointerLeave={() => {
+              setPointerInside(false);
+            }}
+            className="group relative grid size-[min(100vw,100vh)] place-items-center overflow-hidden rounded-full bg-canvas/70"
           >
-            <Watermark name={settings.name} />
-            <div className={cx('absolute inset-0', CIRCLE_FADE)}>{line}</div>
+            <div
+              className={cx(
+                'pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 [container-type:size]',
+                LINE_HEIGHT,
+              )}
+            >
+              <Watermark name={settings.name} />
+              <div className={cx('absolute inset-0', CIRCLE_FADE)}>{line}</div>
+            </div>
+            <h1 className="sr-only">{settings.name}</h1>
+            <div
+              data-status-place=""
+              className={cx(
+                'absolute top-[18%] flex max-w-[70%] items-center gap-1 transition-opacity duration-150 group-focus-within:opacity-0',
+                pointerInside && 'opacity-0',
+              )}
+            >
+              <span aria-hidden="true" className="text-ink" data-mode-mark={settings.autonomy}>
+                {auto ? <AutoModeIcon size="small" /> : <ManualModeIcon size="small" />}
+              </span>
+              <StateLine
+                name={settings.name}
+                state={status.state}
+                conversation={status.conversation}
+                onGlass
+                className="truncate text-sm font-semibold"
+              />
+            </div>
+            <div
+              data-window-no-drag=""
+              data-controls-top=""
+              className={cx(
+                'absolute top-[16%] flex items-center gap-0.5 transition-opacity duration-150 group-focus-within:opacity-100',
+                pointerInside ? 'opacity-100' : 'opacity-0',
+              )}
+            >
+              {modelCycle}
+              {effortCycle}
+            </div>
+            <div
+              data-window-no-drag=""
+              data-controls=""
+              className={cx(
+                'absolute bottom-[18%] flex items-center gap-0.5 rounded-full transition-opacity duration-150 group-focus-within:opacity-100',
+                pointerInside ? 'opacity-100' : 'opacity-0',
+              )}
+            >
+              {talkButton}
+              {muteButton}
+              {modeButton}
+            </div>
+            {modeAnnouncement}
           </div>
-          <h1 className="sr-only">{settings.name}</h1>
-          <div
-            data-status-place=""
-            className={cx(
-              'absolute top-[18%] flex max-w-[70%] items-center gap-1 transition-opacity duration-150 group-focus-within:opacity-0',
-              pointerInside && 'opacity-0',
-            )}
-          >
-            <span aria-hidden="true" className="text-ink" data-mode-mark={settings.autonomy}>
-              {auto ? <AutoModeIcon size="small" /> : <ManualModeIcon size="small" />}
-            </span>
+        </div>
+      </TouchScope>
+    );
+  }
+
+  return (
+    <TouchScope growth="coarse">
+      <div
+        {...(surface === 'widget-full' ? { 'data-window-drag': '' } : {})}
+        onPointerEnter={() => {
+          setPointerInside(true);
+        }}
+        onPointerLeave={() => {
+          setPointerInside(false);
+        }}
+        className="group h-full overflow-y-auto"
+      >
+        <div
+          className={cx(
+            'mx-auto flex h-full flex-col gap-3 px-3 py-3',
+            surface === 'widget-full' ? 'max-w-3xl' : 'min-h-104 max-w-xl',
+          )}
+        >
+          <header className="flex items-center justify-between gap-3">
+            <h1 className="sr-only">{settings.name}</h1>
             <StateLine
               name={settings.name}
               state={status.state}
               conversation={status.conversation}
-              onGlass
-              className="truncate text-sm font-semibold"
+              className="min-w-0 truncate text-base font-semibold tracking-title"
             />
-          </div>
+            <div className="flex items-center gap-2">
+              <span
+                aria-hidden="true"
+                className="text-ink-muted"
+                data-mode-mark={settings.autonomy}
+              >
+                {auto ? <AutoModeIcon size="small" /> : <ManualModeIcon size="small" />}
+              </span>
+              <span className={cx(FADES_IN, pointerInside ? 'opacity-100' : 'opacity-0')}>
+                <OpenInClaudeCodeButton
+                  onOpen={handOver.open}
+                  disabled={handOver.opening.kind === 'opening' || status.handedOverTo !== null}
+                />
+              </span>
+            </div>
+          </header>
           <div
-            data-window-no-drag=""
-            data-controls-top=""
             className={cx(
-              'absolute top-[16%] flex items-center gap-0.5 transition-opacity duration-150 group-focus-within:opacity-100',
-              pointerInside ? 'opacity-100' : 'opacity-0',
+              'relative shrink-0 overflow-hidden rounded-xl bg-surface [container-type:size]',
+              LINE_HEIGHT,
             )}
           >
-            {modelCycle}
-            {effortCycle}
+            <Watermark name={settings.name} />
+            <div className="absolute inset-0">{line}</div>
           </div>
+          {changeNotice === null ? null : (
+            <Banner tone="accent" icon={<WarningIcon />}>
+              {changeNotice}
+            </Banner>
+          )}
+          <Notices status={status} wakeByVoice={settings.wakeByVoice} />
+          <OpeningNotice opening={handOver.opening} />
           <div
-            data-window-no-drag=""
             data-controls=""
             className={cx(
-              'absolute bottom-[18%] flex items-center gap-0.5 rounded-full transition-opacity duration-150 group-focus-within:opacity-100',
+              'flex flex-wrap items-center justify-center gap-1',
+              FADES_IN,
               pointerInside ? 'opacity-100' : 'opacity-0',
             )}
           >
             {talkButton}
             {muteButton}
+            <IconButton
+              label={words.stop}
+              tooltip={words.stopHint}
+              size="sm"
+              disabled={status.state !== 'speaking'}
+              onClick={actions.stop}
+            >
+              <StopSpeakingIcon />
+            </IconButton>
+            <IconButton
+              label={words.volumeButton}
+              tooltip={words.volumeHint(!silent, Math.round(settings.speechVolume * WHOLE))}
+              size="sm"
+              className="aria-expanded:text-accent"
+              aria-expanded={volumeOpen}
+              aria-controls={volumeId}
+              onClick={() => {
+                setVolumeOpen((open) => !open);
+              }}
+            >
+              {silent ? <SilenceIcon /> : <VolumeIcon />}
+            </IconButton>
+            <IconButton
+              label={words.wakeByVoice}
+              tooltip={words.wakeByVoiceDescription(wakePhrasesOf(settings)[0] ?? settings.name)}
+              size="sm"
+              className={PRESSED}
+              aria-pressed={settings.wakeByVoice}
+              disabled={saver.saving}
+              onClick={() => {
+                save({ wakeByVoice: !settings.wakeByVoice });
+              }}
+            >
+              {settings.wakeByVoice ? <WakeIcon /> : <WakeOffIcon />}
+            </IconButton>
             {modeButton}
+            {modelAndEffort}
           </div>
           {modeAnnouncement}
+          {volumeOpen ? (
+            <div className={cx(FADES_IN, pointerInside ? 'opacity-100' : 'opacity-0')}>
+              <VolumePanel id={volumeId} settings={settings} saving={saver.saving} save={save} />
+            </div>
+          ) : null}
+          {status.muted || silent ? (
+            <p className="text-xs text-pretty text-ink-muted">
+              {status.muted ? words.mutedHint : words.voiceOff}
+            </p>
+          ) : null}
+          <WaitingItems items={view.items} />
+          {failures}
+          <Captions captions={view.captions} name={settings.name} />
         </div>
       </div>
-    );
-  }
-
-  return (
-    <div
-      {...(surface === 'widget-full' ? { 'data-window-drag': '' } : {})}
-      onPointerEnter={() => {
-        setPointerInside(true);
-      }}
-      onPointerLeave={() => {
-        setPointerInside(false);
-      }}
-      className="group h-full overflow-y-auto"
-    >
-      <div
-        className={cx(
-          'mx-auto flex h-full flex-col gap-3 px-3 py-3',
-          surface === 'widget-full' ? 'max-w-3xl' : 'min-h-104 max-w-xl',
-        )}
-      >
-        <header className="flex items-center justify-between gap-3">
-          <h1 className="sr-only">{settings.name}</h1>
-          <StateLine
-            name={settings.name}
-            state={status.state}
-            conversation={status.conversation}
-            className="min-w-0 truncate text-base font-semibold tracking-title"
-          />
-          <div className="flex items-center gap-2">
-            <span aria-hidden="true" className="text-ink-muted" data-mode-mark={settings.autonomy}>
-              {auto ? <AutoModeIcon size="small" /> : <ManualModeIcon size="small" />}
-            </span>
-            <span className={cx(FADES_IN, pointerInside ? 'opacity-100' : 'opacity-0')}>
-              <OpenInClaudeCodeButton
-                onOpen={handOver.open}
-                disabled={handOver.opening.kind === 'opening' || status.handedOverTo !== null}
-              />
-            </span>
-          </div>
-        </header>
-        <div
-          className={cx(
-            'relative shrink-0 overflow-hidden rounded-xl bg-surface [container-type:size]',
-            LINE_HEIGHT,
-          )}
-        >
-          <Watermark name={settings.name} />
-          <div className="absolute inset-0">{line}</div>
-        </div>
-        {changeNotice === null ? null : (
-          <Banner tone="accent" icon={<WarningIcon />}>
-            {changeNotice}
-          </Banner>
-        )}
-        <Notices status={status} wakeByVoice={settings.wakeByVoice} />
-        <OpeningNotice opening={handOver.opening} />
-        <div
-          data-controls=""
-          className={cx(
-            'flex flex-wrap items-center justify-center gap-1',
-            FADES_IN,
-            pointerInside ? 'opacity-100' : 'opacity-0',
-          )}
-        >
-          {talkButton}
-          {muteButton}
-          <IconButton
-            label={words.stop}
-            tooltip={words.stopHint}
-            size="sm"
-            disabled={status.state !== 'speaking'}
-            onClick={actions.stop}
-          >
-            <StopSpeakingIcon />
-          </IconButton>
-          <IconButton
-            label={words.volumeButton}
-            tooltip={words.volumeHint(!silent, Math.round(settings.speechVolume * WHOLE))}
-            size="sm"
-            className="aria-expanded:text-accent"
-            aria-expanded={volumeOpen}
-            aria-controls={volumeId}
-            onClick={() => {
-              setVolumeOpen((open) => !open);
-            }}
-          >
-            {silent ? <SilenceIcon /> : <VolumeIcon />}
-          </IconButton>
-          <IconButton
-            label={words.wakeByVoice}
-            tooltip={words.wakeByVoiceDescription(wakePhrasesOf(settings)[0] ?? settings.name)}
-            size="sm"
-            className={PRESSED}
-            aria-pressed={settings.wakeByVoice}
-            disabled={saver.saving}
-            onClick={() => {
-              save({ wakeByVoice: !settings.wakeByVoice });
-            }}
-          >
-            {settings.wakeByVoice ? <WakeIcon /> : <WakeOffIcon />}
-          </IconButton>
-          {modeButton}
-          {modelAndEffort}
-        </div>
-        {modeAnnouncement}
-        {volumeOpen ? (
-          <div className={cx(FADES_IN, pointerInside ? 'opacity-100' : 'opacity-0')}>
-            <VolumePanel id={volumeId} settings={settings} saving={saver.saving} save={save} />
-          </div>
-        ) : null}
-        {status.muted || silent ? (
-          <p className="text-xs text-pretty text-ink-muted">
-            {status.muted ? words.mutedHint : words.voiceOff}
-          </p>
-        ) : null}
-        <WaitingItems items={view.items} />
-        {failures}
-        <Captions captions={view.captions} name={settings.name} />
-      </div>
-    </div>
+    </TouchScope>
   );
 }

@@ -114,6 +114,7 @@ function CommitField({ label, value, hint, placeholder, disabled, onCommit }: Co
   };
   return (
     <TextField
+      size="sm"
       label={label}
       value={draft ?? value}
       disabled={disabled}
@@ -145,6 +146,7 @@ function VolumeSlider({
   const percent = moving ?? Math.round(volume * WHOLE);
   return (
     <Slider
+      size="sm"
       label={words.speechVolume}
       value={percent}
       valueText={words.percent(percent)}
@@ -190,6 +192,7 @@ export function AssistantSettings({ settings, projects, saving, save }: Assistan
         }}
       />
       <Switch
+        size="sm"
         label={words.wakeByVoice}
         description={words.wakeByVoiceDescription}
         checked={settings.wakeByVoice}
@@ -214,6 +217,7 @@ export function AssistantSettings({ settings, projects, saving, save }: Assistan
               />
             </div>
             <IconButton
+              size="sm"
               label={words.removeWakePhrase(phrase)}
               variant="outline"
               disabled={saving || settings.wakePhrases.length === 1}
@@ -227,6 +231,7 @@ export function AssistantSettings({ settings, projects, saving, save }: Assistan
         ))}
         <div>
           <Button
+            size="sm"
             disabled={saving}
             onClick={() => {
               save({ wakePhrases: [...settings.wakePhrases, NEW_PHRASE] });
@@ -270,6 +275,7 @@ export function AssistantSettings({ settings, projects, saving, save }: Assistan
         }}
       />
       <Select
+        size="sm"
         label={words.conversationIdle}
         value={String(settings.conversationIdleSeconds)}
         disabled={saving}
@@ -279,6 +285,7 @@ export function AssistantSettings({ settings, projects, saving, save }: Assistan
         }}
       />
       <Switch
+        size="sm"
         label={words.voiceOn}
         description={words.voiceOnDescription}
         checked={settings.voiceOn}
@@ -289,6 +296,7 @@ export function AssistantSettings({ settings, projects, saving, save }: Assistan
       />
       <VolumeSlider volume={settings.speechVolume} saving={saving} save={save} />
       <Select
+        size="sm"
         label={words.model}
         value={settings.model}
         disabled={saving}
@@ -298,6 +306,7 @@ export function AssistantSettings({ settings, projects, saving, save }: Assistan
         }}
       />
       <Select
+        size="sm"
         label={words.voice}
         value={settings.voice}
         disabled={saving}
@@ -325,6 +334,7 @@ export function AssistantSettings({ settings, projects, saving, save }: Assistan
         }}
       />
       <Switch
+        size="sm"
         label={words.teamsSending}
         description={words.teamsSendingDescription}
         checked={settings.teamsSending}
@@ -353,6 +363,7 @@ export function AssistantSettings({ settings, projects, saving, save }: Assistan
         save={save}
       />
       <Switch
+        size="sm"
         label={words.listeningHours}
         description={words.listeningHoursDescription}
         checked={hours.enabled}
@@ -363,6 +374,7 @@ export function AssistantSettings({ settings, projects, saving, save }: Assistan
       />
       <div className="flex flex-wrap gap-3">
         <Select
+          size="sm"
           label={words.listeningFrom}
           value={hours.start}
           disabled={saving || !hours.enabled}
@@ -372,6 +384,7 @@ export function AssistantSettings({ settings, projects, saving, save }: Assistan
           }}
         />
         <Select
+          size="sm"
           label={words.listeningTo}
           value={hours.end}
           disabled={saving || !hours.enabled}
