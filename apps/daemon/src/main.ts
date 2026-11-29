@@ -89,6 +89,7 @@ const loopWatch = createLoopWatch({
   projects: () => Object.values(manager.snapshot().projects),
   onChange: (projectId, scope) => {
     manager.recordLoopChanged(projectId, scope);
+    if (!features.running('pendingWatch')) return;
     void pendings.check(projectId, { collect: false }).catch(() => undefined);
   },
 });
