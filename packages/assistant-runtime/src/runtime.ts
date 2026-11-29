@@ -321,7 +321,10 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     const current = settings();
     if (pendingRequest === null) return current.conversationIdleSeconds;
     const pendingSeconds = Math.ceil(current.projectRequestDelayMs / MS_PER_SECOND);
-    return Math.max(current.conversationIdleSeconds, pendingSeconds + PENDING_WINDOW_MARGIN_SECONDS);
+    return Math.max(
+      current.conversationIdleSeconds,
+      pendingSeconds + PENDING_WINDOW_MARGIN_SECONDS,
+    );
   };
 
   const armWindow = () => {

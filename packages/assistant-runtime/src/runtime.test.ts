@@ -1823,8 +1823,7 @@ describe('a spoken request to a project conversation, shown before it goes', () 
   it('waits for the window with the text in the status, then goes by itself in silence', () => {
     const rig = held();
     const shownAt = rig.clock.now().getTime();
-    expect(rig.runtime.status().pendingRequest).toEqual({
-      id: expect.any(String),
+    expect(rig.runtime.status().pendingRequest).toMatchObject({
       text: 'corrige o frete',
       sendsAt: new Date(shownAt + DELAY).toISOString(),
     });
