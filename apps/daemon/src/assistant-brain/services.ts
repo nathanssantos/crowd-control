@@ -73,6 +73,7 @@ import {
 import { createSyncedBrain } from './synced-brain.ts';
 import { createTerminalBrain, terminalTarget } from './terminal-brain.ts';
 import { TERMINAL_RULES } from './terminal-prompts.ts';
+import { isAlive } from '../observation/machine.ts';
 import { TERMINAL_HOOK_PATH } from './terminal-hook.ts';
 import { createTerminalSettings } from './terminal-settings.ts';
 import { createEventCommandChannel, type EventCommandChannel } from './command-channel.ts';
@@ -164,7 +165,6 @@ export interface AssistantBrainServices {
 
 const IDLE_CHECK_MS = 200;
 const EXIT_COMMAND = '/exit';
-
 
 const SESSION_TOOLS: ReadonlySet<string> = new Set(
   ['agent_request', 'agent_answer'].map(assistantToolId),
@@ -644,6 +644,7 @@ export function createAssistantBrainServices(
       }
     },
     sessions: () => Object.values(manager.snapshot().terminals),
+    isAlive,
     history: (folder) =>
       projectHistory(
         configDirectoryOf(folder) ?? config.claudeConfigDirectory,

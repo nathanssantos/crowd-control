@@ -9,6 +9,7 @@ import type { AssistantHost } from './assistant-host.ts';
 import { type ProjectConversationChoice, registerAssistantRoutes } from './assistant-routes.ts';
 
 const FOLDER = '/dev/shop';
+const STILL_OPEN = 'Essa conversa ainda está aberta em outro terminal.';
 const OWN: AssistantConversations = {
   folder: FOLDER,
   chosen: null,
@@ -39,8 +40,13 @@ function setup(withProjects = true) {
       calls.push(`list:${folder}`);
       return LISTED;
     },
-    attach: (folder, sessionId) => {
-      calls.push(`attach:${folder}:${String(sessionId)}`);
+    attach: (folder, sessionId, choice) => {
+      calls.push(
+        `attach:${folder}:${String(sessionId)}${choice?.reopen === true ? ':reopen' : ''}`,
+      );
+      if (sessionId === 'session-elsewhere') {
+        return Promise.resolve({ refused: 'open_elsewhere' as const, message: STILL_OPEN });
+      }
       return Promise.resolve({
         opened: { terminalId: 'terminal-1', inVsCode: true, command: 'claude' },
       });
@@ -74,6 +80,20 @@ describe('choosing the conversation of a folder', () => {
     expect(calls.filter((call) => call.startsWith('attach'))).toEqual([
       `attach:${FOLDER}:null`,
       `attach:${FOLDER}:session-1`,
+    ]);
+  });
+
+  it('a reopen asks for it, and a conversation still open elsewhere is refused with the sentence', async () => {
+    const { post, calls } = setup();
+    expect((await post({ project: { sessionId: 'session-1', reopen: true } })).statusCode).toBe(
+      200,
+    );
+    const refused = await post({ project: { sessionId: 'session-elsewhere', reopen: true } });
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json()).toEqual({ error: 'open_elsewhere', message: STILL_OPEN });
+    expect(calls.filter((call) => call.startsWith('attach'))).toEqual([
+      `attach:${FOLDER}:session-1:reopen`,
+      `attach:${FOLDER}:session-elsewhere:reopen`,
     ]);
   });
 

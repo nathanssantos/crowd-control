@@ -501,7 +501,10 @@ export const assistantConversationChoiceSchema = z.object({
   sessionId: z.string().min(1).nullable(),
 });
 export const projectConversationChoiceSchema = z.object({
-  project: z.object({ sessionId: z.string().min(1).nullable() }),
+  project: z.object({
+    sessionId: z.string().min(1).nullable(),
+    reopen: z.boolean().optional(),
+  }),
 });
 export const conversationChoiceBodySchema = z.union([
   projectConversationChoiceSchema,

@@ -12,7 +12,12 @@ import type {
 } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import type { CommandResult } from './command-channel.ts';
-import { createProjectConversations, NOT_IN_VSCODE } from './project-conversation.ts';
+import {
+  type AttachOutcome,
+  createProjectConversations,
+  NOT_IN_VSCODE,
+  STILL_OPEN_ELSEWHERE,
+} from './project-conversation.ts';
 import { projectHistory, titleOfTranscript, transcriptsFolderOf } from './project-history.ts';
 import { createTerminalBrain } from './terminal-brain.ts';
 import { PROJECT_VOICE_RULE } from './terminal-prompts.ts';
@@ -36,6 +41,11 @@ function session(overrides: Partial<TerminalSession>): TerminalSession {
   };
 }
 
+function attachedFrom(outcome: AttachOutcome) {
+  if ('refused' in outcome) throw new Error(outcome.message);
+  return outcome;
+}
+
 function envelope(event: DomainEvent): EventEnvelope {
   return { ...event, id: 1, stream: 'terminals', at: '' };
 }
@@ -45,6 +55,7 @@ function bench(
     sessions?: TerminalSession[];
     history?: ProjectSession[];
     claimed?: boolean;
+    alive?: (pid: number) => boolean;
   } = {},
 ) {
   const dataDirectory = mkdtempSync(join(tmpdir(), 'project-conversation-'));
@@ -82,6 +93,7 @@ function bench(
     commands: channel,
     record: (event) => events.push(event),
     sessions: () => options.sessions ?? [],
+    ...(options.alive === undefined ? {} : { isAlive: options.alive }),
     history: () => options.history ?? [],
     brainFor: ({ target, seen }) =>
       createTerminalBrain({
@@ -174,7 +186,7 @@ describe('the conversations a folder offers', () => {
 describe('a project conversation the service opens', () => {
   it('a new one is Claude Code in the folder, with our hooks, the voice rule and the session values', async () => {
     const { projects, purposes, commands, events, command, dataDirectory } = bench();
-    const { attached, opened } = await projects.attach('/dev/shop', null);
+    const { attached, opened } = attachedFrom(await projects.attach('/dev/shop', null));
     expect(purposes).toEqual([
       { kind: 'project_conversation', folder: '/dev/shop', sessionId: null },
     ]);
@@ -199,7 +211,7 @@ describe('a project conversation the service opens', () => {
 
   it('when no VS Code window claims the terminal, the command to run by hand is offered', async () => {
     const { projects, command } = bench({ claimed: false });
-    const { opened } = await projects.attach('/dev/shop', null);
+    const { opened } = attachedFrom(await projects.attach('/dev/shop', null));
     expect(opened).toEqual({ terminalId: 'terminal-1', inVsCode: false, command: command() });
   });
 
@@ -259,7 +271,9 @@ describe('a project conversation already running', () => {
     const { projects, purposes, brainEvents, commands, settle } = bench({
       sessions: [session({})],
     });
-    const { attached, opened } = await projects.attach('/dev/shop', 'session-running');
+    const { attached, opened } = attachedFrom(
+      await projects.attach('/dev/shop', 'session-running'),
+    );
     expect(purposes).toEqual([]);
     expect(opened).toBeNull();
     expect(attached).toMatchObject({ origin: 'running', canType: true, title: 'Corrige o frete' });
@@ -298,7 +312,7 @@ describe('a project conversation already running', () => {
     const { projects, brainEvents, commands, settle } = bench({
       sessions: [session({ termProgram: 'iTerm.app' })],
     });
-    const { attached } = await projects.attach('/dev/shop', 'session-running');
+    const { attached } = attachedFrom(await projects.attach('/dev/shop', 'session-running'));
     expect(attached.canType).toBe(false);
     projects
       .current('/dev/shop')
@@ -326,5 +340,66 @@ describe('a project conversation already running', () => {
     ]);
     expect(projects.detach('/dev/shop', 'asked')).toBe(true);
     expect(projects.detach('/dev/shop', 'asked')).toBe(false);
+  });
+});
+
+describe('reopening a conversation here', () => {
+  it('is refused while its process is alive in a terminal outside VS Code, and nothing opens', async () => {
+    const { projects, purposes, events } = bench({
+      sessions: [session({ termProgram: 'iTerm.app', pid: 4242 })],
+      alive: () => true,
+    });
+    await projects.attach('/dev/shop', null);
+    const outcome = await projects.attach('/dev/shop', 'session-running', { reopen: true });
+    expect(outcome).toEqual({ refused: 'open_elsewhere', message: STILL_OPEN_ELSEWHERE });
+    expect(purposes).toHaveLength(1);
+    expect(projects.current('/dev/shop')?.conversation.origin).toBe('opened');
+    expect(events.some((event) => event.type === 'assistant.project_conversation_detached')).toBe(
+      false,
+    );
+  });
+
+  it('resumes it in a VS Code terminal once the process there is gone', async () => {
+    const { projects, purposes, command } = bench({
+      sessions: [session({ termProgram: 'iTerm.app', pid: 4242 })],
+      alive: () => false,
+    });
+    const { attached } = attachedFrom(
+      await projects.attach('/dev/shop', 'session-running', { reopen: true }),
+    );
+    expect(purposes).toEqual([
+      { kind: 'project_conversation', folder: '/dev/shop', sessionId: 'session-running' },
+    ]);
+    expect(attached).toMatchObject({
+      origin: 'opened',
+      sessionId: 'session-running',
+      canType: true,
+    });
+    expect(command()).toContain("--resume 'session-running'");
+  });
+
+  it('one already running in VS Code is followed where it is, without a second process', async () => {
+    const { projects, purposes } = bench({ sessions: [session({ pid: 4242 })], alive: () => true });
+    const { attached } = attachedFrom(
+      await projects.attach('/dev/shop', 'session-running', { reopen: true }),
+    );
+    expect(purposes).toEqual([]);
+    expect(attached).toMatchObject({ origin: 'running', canType: true });
+  });
+
+  it('the conversation this service opened, chosen again, stays the one terminal it has', async () => {
+    const { projects, purposes, events } = bench();
+    await projects.attach('/dev/shop', null);
+    projects.hookTarget('token-1')?.sessionSeen?.('session-new');
+    for (const reopen of [false, true]) {
+      const { attached } = attachedFrom(
+        await projects.attach('/dev/shop', 'session-new', { reopen }),
+      );
+      expect(attached).toMatchObject({ origin: 'opened', sessionId: 'session-new' });
+    }
+    expect(purposes).toHaveLength(1);
+    expect(events.some((event) => event.type === 'assistant.project_conversation_detached')).toBe(
+      false,
+    );
   });
 });
