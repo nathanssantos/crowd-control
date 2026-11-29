@@ -88,6 +88,9 @@ describe('starting the pipeline', () => {
   });
 });
 
+const pushToTalkCommands = (voice: { names: () => string[] }) =>
+  voice.names().filter((name) => name.startsWith('ptt.'));
+
 describe('the microphone', () => {
   it('opens and closes the capture when the runtime asks', async () => {
     const { helper, pipeline } = await started();
@@ -99,6 +102,18 @@ describe('the microphone', () => {
     await settle();
     expect(helper.names().at(-1)).toBe('capture.stop');
     expect(pipeline.diagnostics().capturing).toBe(false);
+  });
+
+  it('every capture start first tells the voice process that a new capture begins', async () => {
+    const { helper, voice, pipeline } = await started();
+    for (let round = 0; round < 2; round += 1) {
+      pipeline.send({ kind: 'open_microphone', glossary: [] });
+      await settle();
+      pipeline.send({ kind: 'close_microphone' });
+      await settle();
+    }
+    expect(voice.names().filter((name) => name === 'capture.reset')).toHaveLength(2);
+    expect(helper.names().filter((name) => name === 'capture.start')).toHaveLength(2);
   });
 
   it('waits for the voice process to hear the capture socket before starting the capture', async () => {
@@ -420,7 +435,7 @@ describe('levels, the microphone holder and the hotkey', () => {
     helper.emit('hotkey.pressed', { hotkey: null });
     helper.emit('hotkey.released', { hotkey: null });
     await settle();
-    expect(voice.names().slice(-3)).toEqual(['ptt.open', 'ptt.cancel', 'ptt.open']);
+    expect(pushToTalkCommands(voice).slice(-3)).toEqual(['ptt.open', 'ptt.cancel', 'ptt.open']);
     expect(voice.last('ptt.open')).toEqual({
       glossary: ['loja'],
       mode: 'tap',
@@ -443,7 +458,7 @@ describe('levels, the microphone holder and the hotkey', () => {
     helper.emit('hotkey.released', { hotkey: null });
     helper.emit('hotkey.pressed', { hotkey: null });
     await settle();
-    expect(voice.names().slice(-2)).toEqual(['ptt.cancel', 'ptt.open']);
+    expect(pushToTalkCommands(voice).slice(-2)).toEqual(['ptt.cancel', 'ptt.open']);
     expect(voice.last('ptt.open')?.mode).toBe('hold');
     clock.advance(TAP_MS + 1);
     helper.emit('hotkey.released', { hotkey: null });

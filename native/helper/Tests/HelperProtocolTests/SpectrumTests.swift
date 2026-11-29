@@ -103,6 +103,31 @@ private func at(seconds: Double) -> UInt64 {
         #expect(afterTheEnd == [Double](repeating: 0, count: 24))
     }
 
+    @Test func aSteadySoundInBurstsGivesALevelInEveryFrameWithNoZeroWhileItSounds() {
+        let burstSeconds = 0.1
+        let frameSeconds = 0.033
+        let tone = Signal.tone(frequency: 440, amplitude: 0.5, seconds: 1, sampleRate: 48_000)
+        let burst = Int(burstSeconds * 48_000)
+        let analyzer = BandAnalyzer(sampleRate: 48_000)
+        var levels: [Double] = []
+        var nextBurst = 0
+        var time = 0.0
+        while time < 1.3 {
+            while nextBurst * burst < tone.count, Double(nextBurst) * burstSeconds <= time {
+                analyzer.add(Array(tone[(nextBurst * burst)..<((nextBurst + 1) * burst)]), at: at(seconds: Double(nextBurst + 1) * burstSeconds))
+                nextBurst += 1
+            }
+            levels.append(analyzer.takeReading(at: at(seconds: time + burstSeconds)).rootMeanSquare)
+            time += frameSeconds
+        }
+        let first = levels.firstIndex { $0 > 0 } ?? 0
+        let last = levels.lastIndex { $0 > 0 } ?? 0
+        #expect(!levels[first...last].contains(0), "\(levels)")
+        let sounding = levels.dropFirst(1).prefix(25)
+        #expect(sounding.allSatisfy { abs($0 - 0.5 / 2.0.squareRoot()) < 0.02 }, "\(levels)")
+        #expect(levels.last == 0)
+    }
+
     @Test func theScaleIsLinearInDecibelsBetweenItsFloorAndItsCeiling() {
         let scale = BandScale(floorDbfs: -80, ceilingDbfs: -30)
         #expect(scale.value(ofDbfs: -120) == 0)

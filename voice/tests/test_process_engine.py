@@ -381,3 +381,26 @@ def test_a_screened_request_after_the_phrase_is_dropped_too():
     rig.engine.process_pending()
     assert rig.names() == ["wake", "utterance.dropped"]
     assert rig.data("utterance.dropped")["reason"] == "repetitionLoop"
+
+
+def test_a_speech_cut_by_the_end_of_a_capture_does_not_swallow_the_start_of_the_next_one():
+    rig = Rig()
+    rig.timeline.extend("long-2", START, 3600.0)
+    rig.feed(0.5, silence_seconds=0.0)
+    assert rig.names() == ["speech.overAssistant", "speech.started"]
+    rig.engine.reset_stream()
+    assert rig.names()[-1] == "speech.ended"
+    assert rig.events[-1][1]["voiced"] is False
+    rig.feed(0.0, silence_seconds=0.1)
+    rig.feed(0.5, silence_seconds=0.0)
+    assert rig.names().count("speech.overAssistant") == 2
+    assert rig.names().count("speech.started") == 2
+
+
+def test_without_the_reset_the_cut_speech_swallows_the_next_one():
+    rig = Rig()
+    rig.timeline.extend("long-2", START, 3600.0)
+    rig.feed(0.5, silence_seconds=0.0)
+    rig.feed(0.0, silence_seconds=0.1)
+    rig.feed(0.5, silence_seconds=0.0)
+    assert rig.names().count("speech.started") == 1

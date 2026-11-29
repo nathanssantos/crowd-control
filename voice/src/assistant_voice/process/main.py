@@ -121,6 +121,9 @@ class VoiceProcess:
                 raise CommandError("param.invalid", "enabled must be true or false", param="enabled")
             self.engine.wake_listening = enabled
             return {"wakeListening": enabled}
+        if command.name == "capture.reset":
+            self.engine.reset_stream()
+            return {"reset": True}
         if command.name == "ptt.open":
             utterance_id = str(params.get("id") or uuid.uuid4().hex[:12])
             mode = params.get("mode", HOLD_MODE)
