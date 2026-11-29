@@ -708,10 +708,10 @@ describe('the assistant brain, wired in the service', () => {
     services.stop();
   });
 
-  it('the running VS Code session of the window folder is attached with no click, on start and whenever a newer one is seen', async () => {
+  it('the running VS Code session of the window folder is attached with no click, on start and whenever one started after it is seen', async () => {
     const { services, manager, projects, settle } = setup();
     const folder = join(projects, 'assistant');
-    const seen = (id: string, lastActivityAt: string) => {
+    const seen = (id: string, startedAt: string) => {
       manager.recordTerminal({
         id,
         projectId: null,
@@ -720,8 +720,8 @@ describe('the assistant brain, wired in the service', () => {
         state: 'idle',
         waiting: null,
         agents: [],
-        startedAt: '2026-11-28T11:00:00.000Z',
-        lastActivityAt,
+        startedAt,
+        lastActivityAt: startedAt,
         termProgram: 'vscode',
       });
     };
@@ -729,7 +729,7 @@ describe('the assistant brain, wired in the service', () => {
     expect(services.projects.current(folder)).toBeNull();
     await services.start();
     expect(services.projects.current(folder)?.conversation.sessionId).toBe('before-start');
-    seen('started-later', '2026-11-28T11:05:00.000Z');
+    seen('started-later', '2026-11-28T12:05:00.000Z');
     await settle();
     expect(services.projects.current(folder)?.conversation.sessionId).toBe('started-later');
     manager.forgetTerminal('started-later');
