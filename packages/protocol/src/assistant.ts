@@ -118,6 +118,17 @@ export type ListeningHours = z.infer<typeof listeningHoursSchema>;
 
 const PERCENT_TRAIT = z.number().int().min(0).max(100);
 
+export const SLOWEST_SPEECH_RATE = 0.7;
+export const FASTEST_SPEECH_RATE = 1.3;
+export const SPEECH_RATE_STEP = 0.05;
+export const LONGEST_PROJECT_REQUEST_DELAY_MS = 1000 * 10; // 10 s
+const STEP_TOLERANCE = 1e-6;
+
+export function isSpeechRateStep(rate: number): boolean {
+  const steps = rate / SPEECH_RATE_STEP;
+  return Math.abs(steps - Math.round(steps)) < STEP_TOLERANCE;
+}
+
 export const assistantSettingsObjectSchema = z.object({
   name: z.string().trim().min(1).max(ASSISTANT_NAME_LENGTH),
   wakeByVoice: z.boolean(),
@@ -136,6 +147,12 @@ export const assistantSettingsObjectSchema = z.object({
   voice: z.string().trim().min(1).max(PHRASE_LENGTH),
   voiceOn: z.boolean(),
   speechVolume: z.number().min(0).max(1),
+  speechRate: z
+    .number()
+    .min(SLOWEST_SPEECH_RATE)
+    .max(FASTEST_SPEECH_RATE)
+    .refine(isSpeechRateStep, { error: `the speech rate moves in steps of ${String(SPEECH_RATE_STEP)}` }),
+  projectRequestDelayMs: z.number().int().min(0).max(LONGEST_PROJECT_REQUEST_DELAY_MS),
   listeningHours: listeningHoursSchema,
   teamsSending: z.boolean(),
   allowedConnectors: z.array(z.string().trim().min(1).max(PHRASE_LENGTH)).nullable(),

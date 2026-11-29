@@ -274,6 +274,7 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
       wakePhrases: current.wakePhrases,
       voice: current.voice,
       endOfSpeechMs: current.endOfSpeechMs,
+      rate: current.speechRate,
       glossary:
         dictatingFor === null
           ? generalGlossary(workspace)

@@ -24,6 +24,7 @@ import { z } from 'zod';
 import { holderOf, isoFromEpochMs, utteranceFrom } from './mapping.ts';
 import { VoiceCommandError } from './voiceCommandError.ts';
 import {
+  type InstallFailureReason,
   speakStopSchema,
   type VoiceProcessCommand,
   type VoiceProcessEvent,
@@ -51,6 +52,7 @@ export interface PipelineSettings {
   voice: string;
   glossary: string[];
   endOfSpeechMs?: number;
+  rate?: number;
 }
 
 export interface PipelineLogger {
@@ -143,7 +145,9 @@ const voicesResultSchema = z.object({ voices: z.array(assistantVoiceSchema) });
 function installRefusalOf(data: {
   message: string;
   tls?: boolean | undefined;
+  reason?: InstallFailureReason | undefined;
 }): VoiceInstallRefusal {
+  if (data.reason !== undefined) return data.reason;
   if (data.tls === true) return 'tls';
   return CHECKSUM_FAILURE.test(data.message) ? 'checksum' : 'network';
 }
@@ -398,6 +402,7 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
       playbackSampleRate,
       echoCancelled: voiceProcessing,
       ...(current.endOfSpeechMs === undefined ? {} : { endOfSpeechMs: current.endOfSpeechMs }),
+      ...(current.rate === undefined ? {} : { rate: current.rate }),
     };
     const signature = JSON.stringify(body);
     if (!force && signature === configured) return Promise.resolve();

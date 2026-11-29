@@ -213,6 +213,11 @@ describe('the wake phrase', () => {
     pipeline.settingsChanged();
     await settle();
     expect(voice.last('configure')?.endOfSpeechMs).toBe(1500);
+    expect(voice.last('configure')).not.toHaveProperty('rate');
+    changeSettings({ rate: 1.15 });
+    pipeline.settingsChanged();
+    await settle();
+    expect(voice.last('configure')?.rate).toBe(1.15);
   });
 
   it('voice events become port events with ISO times', async () => {
@@ -1249,6 +1254,16 @@ describe('the voices of the voice process', () => {
     ['a certificate the check refused', { tls: true, message: 'certificate verify failed' }, 'tls'],
     ['a file that did not match', { message: 'af_heart: sha256 abc != def' }, 'checksum'],
     ['a server that could not be reached', { message: 'Connection refused' }, 'network'],
+    [
+      'the reason the process names, over the words',
+      { reason: 'checksum', message: 'Connection refused' },
+      'checksum',
+    ],
+    [
+      'a named network failure, even with a checksum word',
+      { reason: 'network', message: 'sha256 server down' },
+      'network',
+    ],
   ])('a failed install says why: %s', async (_case, failure, reason) => {
     const { voice, pipeline } = await started();
     const installing = pipeline.installVoice('af_heart');
