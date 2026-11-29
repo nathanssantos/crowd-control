@@ -141,6 +141,11 @@ function registerSpeechRoutes(server: FastifyInstance, assistant: AssistantHost)
     assistant.stopSpeaking();
     return reply.code(204).send();
   });
+
+  server.post(`${ASSISTANT_ROUTE}/interrupt`, async (_request, reply) => {
+    assistant.interruptRootTurn();
+    return reply.code(204).send();
+  });
 }
 
 function registerVoiceRoutes(server: FastifyInstance, assistant: AssistantHost): void {

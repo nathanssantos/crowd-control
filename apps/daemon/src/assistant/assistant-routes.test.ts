@@ -183,6 +183,29 @@ describe('the routes of the assistant', () => {
     expect((await snapshot()).view.status.state).toBe('idle');
   });
 
+  it('interrupt stops the assistant own running turn: it rests, and the answer never comes', async () => {
+    const { post, snapshot, say, clock } = await start();
+    await post('/api/assistant/talk', { action: 'tap' });
+    await say('pensa devagar');
+    expect((await snapshot()).view.status).toMatchObject({
+      state: 'thinking',
+      rootTurnRunning: true,
+    });
+    expect((await post('/api/assistant/interrupt')).statusCode).toBe(204);
+    expect((await snapshot()).view.status).toMatchObject({ state: 'idle', rootTurnRunning: false });
+    clock.advance(LONG);
+    const view = (await snapshot()).view;
+    expect(view.status.state).toBe('idle');
+    expect(view.captions.map((caption) => caption.text).join('\n')).not.toContain('Pensei devagar');
+  });
+
+  it('interrupt with nothing running changes nothing', async () => {
+    const { post, snapshot } = await start();
+    const before = (await snapshot()).view.status;
+    expect((await post('/api/assistant/interrupt')).statusCode).toBe(204);
+    expect((await snapshot()).view.status).toEqual(before);
+  });
+
   it('a change of the settings reaches the assistant: the call by voice opens the microphone', async () => {
     const { post, snapshot, settle } = await start();
     await post('/api/settings', { assistant: { wakeByVoice: true, name: 'Case' } });

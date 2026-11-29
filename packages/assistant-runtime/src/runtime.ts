@@ -134,6 +134,7 @@ export interface AssistantRuntime {
   setVoiceProblem: (problem: VoiceProblem | null) => void;
   setConversationTitle: (title: string | null) => void;
   stopSpeaking: () => void;
+  interruptRootTurn: () => void;
   announce: (text: string, voice?: string) => AnnounceOutcome;
   settingsChanged: () => void;
   status: () => AssistantStatus;
@@ -181,6 +182,7 @@ interface Core {
   continuable: Continuable | null;
   continuing: boolean;
   turnHeldWhileListening: boolean;
+  interruptedTurnId: string | null;
   pressedAt: number;
   ducked: boolean;
   microphoneOpen: boolean;
@@ -225,6 +227,7 @@ function createCore(options: AssistantRuntimeOptions): Core {
     continuable: null,
     continuing: false,
     turnHeldWhileListening: false,
+    interruptedTurnId: null,
     pressedAt: 0,
     ducked: false,
     microphoneOpen: false,
@@ -344,6 +347,10 @@ function turnRunsHere(core: Core): boolean {
   return turnRunning(core) && core.handedOverTo === null;
 }
 
+function rootTurnRunning(core: Core): boolean {
+  return core.projectConversation === null && turnRunsHere(core);
+}
+
 function stateOf(core: Core): AssistantStatus['state'] {
   if (core.reason !== null && (speechBlocked(core) || core.phase === 'idle')) return 'unavailable';
   return core.phase === 'idle' && turnRunsHere(core) ? 'thinking' : core.phase;
@@ -363,6 +370,7 @@ function statusOf(core: Core): AssistantStatus {
     muted: nothingKeepsTheMicrophoneOpen(core),
     microphoneOpen: core.microphoneOpen,
     hearingWhileThinking: core.personSpeaking && state === 'thinking',
+    rootTurnRunning: rootTurnRunning(core),
     microphoneTakenBy: core.takenBy,
     outsideListeningHours: core.outsideHours,
     ducked: core.ducked,
@@ -604,6 +612,7 @@ function interruptTurn(core: Core): void {
   const open = core.turn;
   silenceTurn(core);
   if (!open.done) {
+    core.interruptedTurnId = open.id;
     core.options.brain?.interrupt(open.id);
     core.turn = open;
     showTurn(core, { outcome: 'canceled' });
@@ -1353,6 +1362,7 @@ function followBrain(
 }
 
 function onBrain(core: Core, event: BrainEvent): void {
+  if (event.turnId === core.interruptedTurnId) return;
   if (event.kind === 'started') {
     adoptStartedTurn(core, event);
     publish(core);
@@ -1492,6 +1502,7 @@ type LifecycleControls = Pick<
   | 'setVoiceProblem'
   | 'setMuted'
   | 'stopSpeaking'
+  | 'interruptRootTurn'
 >;
 
 function startRuntime(core: Core): void {
@@ -1547,6 +1558,16 @@ function lifecycleControls(core: Core): LifecycleControls {
     },
     stopSpeaking: () => {
       if (core.phase === 'speaking') leaveConversation(core);
+      publish(core);
+    },
+    interruptRootTurn: () => {
+      if (rootTurnRunning(core)) {
+        dropQueuedRequests(core);
+        interruptTurn(core);
+        leaveConversation(core);
+      } else if (core.phase === 'speaking') {
+        leaveConversation(core);
+      }
       publish(core);
     },
     settingsChanged: () => {
