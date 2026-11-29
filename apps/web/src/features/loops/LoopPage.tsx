@@ -75,7 +75,7 @@ function Region({ title, children }: { title: string; children: ReactNode }) {
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
-      <h2 id={headingId} className="text-base font-semibold tracking-title">
+      <h2 id={headingId} className="text-dense font-semibold tracking-title">
         {title}
       </h2>
       {children}
@@ -87,7 +87,7 @@ function QuestionRow({ question, now }: { question: LoopQuestion; now: number })
   const asked = question.askedAt === null ? null : formatRelativeTime(question.askedAt, now);
   return (
     <li className="flex flex-col gap-1 px-4 py-3">
-      <span className="text-sm wrap-break-word">{question.text}</span>
+      <span className="text-dense wrap-break-word">{question.text}</span>
       <span className="flex flex-wrap items-center gap-x-2 text-xs text-ink-muted">
         {question.blocking ? <Badge tone="attention">{messages.loops.blocking}</Badge> : null}
         {asked === null ? null : (
@@ -248,7 +248,7 @@ function ItemDetail({ flow, node, actions, loopRuns, onClose }: ItemDetailProps)
       <p className="text-xs font-semibold tracking-label text-ink-muted uppercase">
         {messages.loops.detailTitle}
       </p>
-      <h2 id={headingId} className="pr-10 text-base font-semibold tracking-title wrap-break-word">
+      <h2 id={headingId} className="pr-10 text-dense font-semibold tracking-title wrap-break-word">
         {itemLabel(node)}
       </h2>
       <ItemFacts flow={flow} node={node} />
@@ -375,7 +375,7 @@ function LoopHeader(props: LoopPart & { onAsk: (asking: Asking) => void }) {
             <p className="font-mono text-xs text-ink-muted">{ledger.scope}</p>
           )}
           <Tooltip content={ledger.title}>
-            <h1 className="line-clamp-2 text-xl font-semibold tracking-title wrap-break-word">
+            <h1 className="line-clamp-2 text-sm font-semibold tracking-title wrap-break-word">
               {name ?? ledger.scope}
             </h1>
           </Tooltip>

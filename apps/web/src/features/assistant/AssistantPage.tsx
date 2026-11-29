@@ -788,7 +788,7 @@ function CircleCenter(props: AssistantLayoutProps) {
           statusText={statusText}
           where={place.whereTheVoiceIs}
           onGlass
-          className="truncate text-sm font-semibold"
+          className="truncate text-dense font-semibold"
         />
       </div>
       {pending === null ? (
@@ -940,7 +940,7 @@ function FullFace(props: AssistantLayoutProps) {
       conversation={status.conversation}
       statusText={statusText}
       where={place.whereTheVoiceIs}
-      className="min-w-0 truncate text-base font-semibold tracking-title"
+      className="min-w-0 truncate text-dense font-semibold tracking-title"
     />
   );
   return (

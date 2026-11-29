@@ -19,7 +19,7 @@ export function SignInSteps({ label, command }: SignInStepsProps) {
       aria-labelledby={headingId}
       className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-4"
     >
-      <h3 id={headingId} className="text-sm font-semibold">
+      <h3 id={headingId} className="text-dense font-semibold">
         {words.howToSignIn(label)}
       </h3>
       <ol className="flex list-decimal flex-col gap-2 pl-5 text-dense">

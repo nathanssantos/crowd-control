@@ -71,7 +71,7 @@ export function AdapterSection({ projectId }: { projectId: string }) {
   });
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
-      <h2 id={headingId} className="text-base font-semibold tracking-title">
+      <h2 id={headingId} className="text-dense font-semibold tracking-title">
         {words.section}
       </h2>
       <AdapterSectionBody projectId={projectId} adapter={adapter} />

@@ -75,7 +75,7 @@ function ChecklistItem({ step, position, last, open, onToggle }: ChecklistItemPr
           contentClassName="px-3"
           summary={
             <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
-              <span className="text-sm font-semibold">{step.title}</span>
+              <span className="text-dense font-semibold">{step.title}</span>
               <StateChip
                 tone={STATE_LOOKS[step.state].tone}
                 icon={STATE_LOOKS[step.state].icon}

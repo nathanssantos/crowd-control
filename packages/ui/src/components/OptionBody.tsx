@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { CLAMPED_TEXT_ATTRIBUTE } from '../focusRing.ts';
 import { TOUCH_TARGET } from '../controlSize.ts';
 import { cx } from '../cx.ts';
+import { useBodyText } from '../textScale.ts';
 import { OptionTag } from './OptionTag.tsx';
 
 export interface OptionBodyProps {
@@ -33,6 +34,7 @@ export function OptionBody({
   descriptionClamped,
   onChooseOutsideTheLabel,
 }: OptionBodyProps) {
+  const bodyText = useBodyText();
   return (
     <div
       role="presentation"
@@ -41,7 +43,10 @@ export function OptionBody({
         if (isOutsideTheLabel(event.target)) onChooseOutsideTheLabel();
       }}
     >
-      <label htmlFor={controlId} className="flex items-center gap-2.5 text-sm leading-6 text-ink">
+      <label
+        htmlFor={controlId}
+        className={cx('flex items-center gap-2.5 leading-6 text-ink', bodyText)}
+      >
         {control}
         <span className="min-w-0">
           {label}

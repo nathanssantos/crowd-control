@@ -65,7 +65,7 @@ export function ConnectionList({ connections, onGoToKey }: ConnectionListProps) 
           <li key={connection.source} className="flex flex-wrap items-start gap-x-4 gap-y-2 py-3">
             <span className="flex min-w-0 flex-1 basis-64 flex-col gap-0.5">
               <span className="flex flex-wrap items-baseline gap-x-2">
-                <span className="text-sm font-medium">{words.sources[connection.source]}</span>
+                <span className="text-dense font-medium">{words.sources[connection.source]}</span>
                 {connection.provider === null ? null : (
                   <span className="font-mono text-xs text-ink-muted">{connection.provider}</span>
                 )}

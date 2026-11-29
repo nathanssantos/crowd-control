@@ -23,9 +23,9 @@ function ResumeNotes({
 }) {
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-sm text-ink-muted">{words.resumeDescription}</p>
+      <p className="text-dense text-ink-muted">{words.resumeDescription}</p>
       {itemsInProgress === 0 ? null : (
-        <p className="text-sm text-ink-muted">{words.resumeItemsInProgress(itemsInProgress)}</p>
+        <p className="text-dense text-ink-muted">{words.resumeItemsInProgress(itemsInProgress)}</p>
       )}
       {actions.failed ? <FailureNotice summary={words.changeFailed} error={actions.error} /> : null}
     </div>

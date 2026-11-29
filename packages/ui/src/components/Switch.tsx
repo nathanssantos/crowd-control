@@ -3,6 +3,7 @@ import { useId } from 'react';
 import type { ControlSize } from '../controlSize.ts';
 import { cx } from '../cx.ts';
 import { FOCUS_RING } from '../focusRing.ts';
+import { useBodyTextFor } from '../textScale.ts';
 
 const TRACKS: Record<ControlSize, string> = {
   sm: 'mt-0.5 h-4 w-7',
@@ -16,7 +17,7 @@ const THUMBS: Record<ControlSize, string> = {
 
 const LABELS: Record<ControlSize, string> = {
   sm: 'text-dense font-medium',
-  md: 'text-sm font-medium',
+  md: 'font-medium',
 };
 
 export interface SwitchProps {
@@ -38,6 +39,7 @@ export function Switch({
   className,
   size = 'md',
 }: SwitchProps) {
+  const labelClasses = cx('wrap-break-word', LABELS[size], useBodyTextFor(size));
   const id = useId();
   const descriptionId = useId();
   return (
@@ -65,7 +67,7 @@ export function Switch({
         />
       </RadixSwitch.Root>
       <span className="flex min-w-0 flex-col">
-        <label htmlFor={id} className={cx('wrap-break-word', LABELS[size])}>
+        <label htmlFor={id} className={labelClasses}>
           {label}
         </label>
         {description === undefined ? null : (

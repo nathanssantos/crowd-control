@@ -27,9 +27,9 @@ function ConcludeNotes({ openItems, running, actions, children }: ConcludeNotesP
     <div className="flex flex-col gap-3">
       {children}
       {openItems > 0 ? (
-        <p className="text-sm text-ink-muted">{messages.loops.concludeOpenItems(openItems)}</p>
+        <p className="text-dense text-ink-muted">{messages.loops.concludeOpenItems(openItems)}</p>
       ) : null}
-      {running ? <p className="text-sm text-ink-muted">{messages.loops.runningHint}</p> : null}
+      {running ? <p className="text-dense text-ink-muted">{messages.loops.runningHint}</p> : null}
       {actions.failed ? (
         <FailureNotice summary={messages.loops.changeFailed} error={actions.error} />
       ) : null}

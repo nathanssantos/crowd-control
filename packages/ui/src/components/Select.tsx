@@ -9,6 +9,7 @@ import {
 } from '../controlSize.ts';
 import { cx } from '../cx.ts';
 import { FOCUS_RING } from '../focusRing.ts';
+import { useBodyText, useBodyTextFor } from '../textScale.ts';
 import { useTouchGrowth } from '../touchScope.ts';
 
 export interface SelectOption {
@@ -36,12 +37,12 @@ export type SelectSize = ControlSize;
 
 const SIZE_CLASSES: Record<SelectSize, string> = {
   sm: 'px-2 text-dense',
-  md: 'px-3 text-sm',
+  md: 'px-3',
 };
 
 const LABEL_CLASSES: Record<SelectSize, string> = {
   sm: 'text-xs text-ink-muted',
-  md: 'text-sm font-medium text-ink',
+  md: 'font-medium text-ink',
 };
 
 export type SelectAppearance = 'field' | 'quiet';
@@ -67,12 +68,14 @@ export interface SelectProps {
 }
 
 function SelectItem({ option }: { option: SelectOption }) {
+  const bodyText = useBodyText();
   return (
     <RadixSelect.Item
       value={option.value}
       disabled={option.disabled === true}
       className={cx(
-        'flex min-h-9 items-center justify-between gap-3 rounded-sm px-2 text-sm select-none max-shell:min-h-11',
+        'flex min-h-9 items-center justify-between gap-3 rounded-sm px-2 select-none max-shell:min-h-11',
+        bodyText,
         'data-disabled:opacity-60 data-highlighted:bg-accent-soft data-highlighted:text-accent-ink',
         'data-highlighted:outline-none',
       )}
@@ -153,10 +156,14 @@ export function Select({
   appearance = 'field',
 }: SelectProps) {
   const growth = useTouchGrowth(touch);
+  const mediumText = useBodyTextFor(size);
   const triggerId = useId();
   return (
     <div className={cx('flex min-w-0 flex-col gap-0.5', className)}>
-      <label htmlFor={triggerId} className={labelHidden ? 'sr-only' : LABEL_CLASSES[size]}>
+      <label
+        htmlFor={triggerId}
+        className={labelHidden ? 'sr-only' : cx(LABEL_CLASSES[size], mediumText)}
+      >
         {label}
       </label>
       <RadixSelect.Root value={value} onValueChange={onValueChange} disabled={disabled}>
@@ -171,6 +178,7 @@ export function Select({
             TOUCH_TARGETS[growth],
             CONTROL_HEIGHTS[size],
             SIZE_CLASSES[size],
+            mediumText,
           )}
         >
           <SelectShownValue prefix={prefix} placeholder={placeholder} />

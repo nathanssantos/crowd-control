@@ -126,7 +126,7 @@ export function SettingsPage() {
   return (
     <div className="relative h-full overflow-y-auto">
       <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6">
-        <h1 className="text-xl font-semibold tracking-title">{words.title}</h1>
+        <h1 className="text-sm font-semibold tracking-title">{words.title}</h1>
         <AlertsSection settings={settings} saver={saver} />
         <WatchSection settings={settings} saver={saver} />
         <SwitchingSection settings={settings} saver={saver} />

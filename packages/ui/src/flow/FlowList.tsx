@@ -4,6 +4,7 @@ import { type ReactNode, type RefObject, useEffect, useRef } from 'react';
 import { cx } from '../cx.ts';
 import { TOUCH_TARGET } from '../controlSize.ts';
 import { FOCUS_RING } from '../focusRing.ts';
+import { useBodyText } from '../textScale.ts';
 import { inReadingOrder } from './flowGeometry.ts';
 import type { FlowNodeToReveal } from './FlowGraph.tsx';
 import { FLOW_NODE_ATTRIBUTE } from './FlowNodeCard.tsx';
@@ -72,8 +73,9 @@ function RowName({
   selected,
   onSelect,
 }: Pick<FlowListRowProps, 'node' | 'text' | 'selected' | 'onSelect'>) {
+  const bodyText = useBodyText();
   if (onSelect === undefined) {
-    return <span className="min-w-0 text-sm font-medium wrap-break-word">{text}</span>;
+    return <span className={cx('min-w-0 font-medium wrap-break-word', bodyText)}>{text}</span>;
   }
   return (
     <button
@@ -83,7 +85,8 @@ function RowName({
         onSelect(node);
       }}
       className={cx(
-        'min-w-0 rounded-sm text-left text-sm font-medium wrap-break-word underline-offset-2 hover:underline',
+        'min-w-0 rounded-sm text-left font-medium wrap-break-word underline-offset-2 hover:underline',
+        bodyText,
         selected && 'underline',
         FOCUS_RING,
         TOUCH_TARGET,

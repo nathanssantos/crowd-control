@@ -4,6 +4,12 @@ import { type ComponentProps, type ReactNode, useRef } from 'react';
 import { cx } from '../cx.ts';
 import { GUIDE_LAYER_ATTRIBUTE, MODAL_DIALOG_ATTRIBUTE } from '../focusRing.ts';
 import { IconButton } from './IconButton.tsx';
+import { type TextScale, useTextScale } from '../textScale.ts';
+
+const TITLE_TEXT: Record<TextScale, string> = {
+  regular: 'text-base',
+  dense: 'text-dense',
+};
 
 export type DialogSize = 'sm' | 'md' | 'lg';
 export type DialogPlacement = 'center' | 'left' | 'right';
@@ -76,9 +82,10 @@ function DialogHeading({
   titleHidden,
   description,
 }: Pick<DialogProps, 'title' | 'titleHidden' | 'description'>) {
+  const titleText = TITLE_TEXT[useTextScale()];
   return (
     <div className={cx('flex flex-col gap-1 px-5 pt-5 pr-16', titleHidden && 'sr-only')}>
-      <RadixDialog.Title className="text-base font-semibold tracking-title text-balance">
+      <RadixDialog.Title className={cx('font-semibold tracking-title text-balance', titleText)}>
         {title}
       </RadixDialog.Title>
       {description === undefined ? null : (

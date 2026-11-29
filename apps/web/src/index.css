@@ -9,6 +9,11 @@
   #root {
     height: 100%;
   }
+
+  body {
+    font-size: var(--text-dense);
+    line-height: var(--text-dense--line-height);
+  }
 }
 
 @layer base {
