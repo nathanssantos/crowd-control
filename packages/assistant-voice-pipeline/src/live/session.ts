@@ -23,9 +23,9 @@ const LISTENING_ANNOUNCEMENT = 'Estou te ouvindo.';
 const READY_WITHOUT_MICROPHONE = 'Estou pronto, sem microfone.';
 const STOPPING_ANNOUNCEMENT = 'Desligando.';
 const HELPER_FOLDER = 'h';
-export const EXIT_MICROPHONE_FAILED = 3;
-export const EXIT_OUTPUT_FAILED = 4;
-export const EXIT_UNAVAILABLE = 2;
+const EXIT_MICROPHONE_FAILED = 3;
+const EXIT_OUTPUT_FAILED = 4;
+const EXIT_UNAVAILABLE = 2;
 export const EXIT_STOPPED = 130;
 
 const VOICE_PROBLEM_LINES: Record<string, string> = {

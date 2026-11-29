@@ -66,7 +66,7 @@ export function writeMemory(root: string, memory: HarnessMemory): void {
   writeFileSync(join(root, MEMORY_FILE), `${formatted(memory, 0)}\n`);
 }
 
-export function expandedPath(memory: HarnessMemory, file: string): string {
+function expandedPath(memory: HarnessMemory, file: string): string {
   const colon = file.indexOf(':');
   const root = colon < 0 ? undefined : memory.paths[file.slice(0, colon)];
   return root === undefined ? file : `${root}/${file.slice(colon + 1)}`;

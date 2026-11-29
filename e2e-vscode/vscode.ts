@@ -90,11 +90,11 @@ const DEVELOPMENT_PROFILE: EditorProfile = {
 const FAKE_CLAUDE = join(VSCODE_E2E_PROGRAMS, 'claude');
 const SHARED_DATA = 'shared-data';
 
-export function sharedDataOf(profile: EditorProfile): string {
+function sharedDataOf(profile: EditorProfile): string {
   return join(profile.userData, SHARED_DATA);
 }
 
-export function editorEnvironment(extra: Record<string, string>): Record<string, string> {
+function editorEnvironment(extra: Record<string, string>): Record<string, string> {
   const environment = cleanEnvironment({
     PATH: [VSCODE_E2E_PROGRAMS, process.env.PATH ?? ''].join(':'),
     FAKE_CLAUDE_LOG,

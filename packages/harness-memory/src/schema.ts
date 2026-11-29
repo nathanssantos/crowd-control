@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-export const CAUSE_ID = /^P\d+$/u;
-export const RECORD_ID = /^P\d+\.\d+$/u;
+const CAUSE_ID = /^P\d+$/u;
+const RECORD_ID = /^P\d+\.\d+$/u;
 const COMMIT = /^[0-9a-f]{7,40}$/u;
 const SHA256 = /^[0-9a-f]{64}$/u;
 const PATH_KEY = /^[a-z]+$/u;
@@ -12,7 +12,7 @@ export const UNTESTED = 'untested';
 const text = z.string().trim().min(1);
 const recordId = z.string().regex(RECORD_ID);
 
-export const recordSchema = z.strictObject({
+const recordSchema = z.strictObject({
   id: recordId,
   rationale: text,
   predicted: text,
@@ -25,7 +25,7 @@ export const recordSchema = z.strictObject({
 });
 export type SimRecord = z.infer<typeof recordSchema>;
 
-export const causeSchema = z.strictObject({
+const causeSchema = z.strictObject({
   id: z.string().regex(CAUSE_ID),
   rootCause: text,
   records: z.array(recordSchema).min(1),

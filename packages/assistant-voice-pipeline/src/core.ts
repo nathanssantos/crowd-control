@@ -118,7 +118,7 @@ export const TAP_TIMEOUT_SECONDS = 8;
 export const ECHO_TAIL_MS = 400;
 export const WAKE_REQUEST_WAIT_MS = 1000 * 8; // 8 s
 export const LONGEST_TEXT_WAIT_MS = 1000 * 15; // 15 s
-export const SHORTEST_FOLLOW_UP_MS = 1000;
+const SHORTEST_FOLLOW_UP_MS = 1000;
 
 export type TalkAction = 'press' | 'release' | 'tap';
 export const NOISE_FLOOR_DBFS = -110;

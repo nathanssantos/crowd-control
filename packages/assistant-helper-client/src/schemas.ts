@@ -501,7 +501,7 @@ export type ErrorCode = (typeof ERROR_CODES)[number];
 export type PermissionName = z.output<typeof permissionName>;
 export type PlaybackSampleRate = (typeof PLAYBACK_SAMPLE_RATES)[number];
 
-export const failureSchema = z.strictObject({
+const failureSchema = z.strictObject({
   code: z.enum(ERROR_CODES),
   message: z.string(),
   permission: permissionName.optional(),

@@ -68,7 +68,7 @@ type EventListener = (data: never, uptimeNs: number) => void;
 
 const DEFAULT_COMMAND_TIMEOUT_MS = 5_000;
 const AUDIO_ENGINE_TIMEOUT_MS = 1000 * 20; // 20 s
-export const SLOW_COMMANDS: ReadonlySet<CommandName> = new Set([
+const SLOW_COMMANDS: ReadonlySet<CommandName> = new Set([
   'capture.start',
   'capture.stop',
   'capture.setVoiceProcessing',

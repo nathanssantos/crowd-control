@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 const epochMs = z.number();
 
-export const voiceEventSchemas = {
+const voiceEventSchemas = {
   'audio.capture': z.object({ connected: z.boolean() }),
   wake: z.object({
     phrase: z.string(),

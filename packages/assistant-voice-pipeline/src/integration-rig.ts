@@ -11,11 +11,11 @@ export const repository = fileURLToPath(new URL('../../../', import.meta.url));
 export const helperBinary =
   process.env.CROWD_CONTROL_HELPER_BINARY ??
   join(repository, 'native/helper/.build/debug/crowd-control-helper');
-export const modelsDirectory =
+const modelsDirectory =
   process.env.ASSISTANT_VOICE_MODELS ?? join(repository, '.local/assistant-models');
 
 export const TEST_NAME = 'Vega';
-export const TEST_HOTKEY: Hotkey = {
+const TEST_HOTKEY: Hotkey = {
   key: 'F19',
   modifiers: ['control', 'option', 'command', 'shift'],
 };
@@ -75,7 +75,7 @@ function trimmed(samples: Int16Array): Int16Array {
   return samples.subarray(first, last + 1);
 }
 
-export function roomNoise(frames: number): Int16Array {
+function roomNoise(frames: number): Int16Array {
   return Int16Array.from({ length: frames }, (_, index) => (index % 3) - 1);
 }
 

@@ -17,8 +17,8 @@ export const TIMEOUT_LINE =
 export const GRANTED_LINE = 'Microfone liberado.';
 export const NOT_ASKING_LINE =
   'O microfone não está liberado para este processo, e o modo de desenvolvimento nunca abre o diálogo: a sessão segue sem microfone.';
-export const PERMISSION_WAIT_MS = 1000 * 90; // 90 s
-export const PERMISSION_POLL_MS = 500;
+const PERMISSION_WAIT_MS = 1000 * 90; // 90 s
+const PERMISSION_POLL_MS = 500;
 
 type Status = 'granted' | 'refused' | 'open';
 
