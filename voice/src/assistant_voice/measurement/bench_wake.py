@@ -4,7 +4,6 @@ import random
 import time
 from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass
-from pathlib import Path
 
 import numpy as np
 
@@ -54,12 +53,12 @@ def stream_path() -> str:
     return str(work_dir() / "stream.wav")
 
 
-def events_path() -> Path:
-    return work_dir() / "stream-events.json"
+def events_path() -> str:
+    return str(work_dir() / "stream-events.json")
 
 
 def build_stream(clips: list[Clip]) -> tuple[Pcm, list[StreamEvent]]:
-    generator = random.Random(STREAM_SEED)  # noqa: S311 -- a seeded generator so every benchmark run builds the same stream
+    generator = random.Random(STREAM_SEED)
     chosen = [clip for clip in clips if clip.kind in ("command", "non-wake", *WAKE_KINDS)]
     chosen += [clip for clip in clips if clip.kind == "stock-phrase"] * STOCK_PHRASE_REPEATS
     generator.shuffle(chosen)
@@ -84,7 +83,7 @@ def build_stream(clips: list[Clip]) -> tuple[Pcm, list[StreamEvent]]:
 
 
 def load_stream() -> tuple[Pcm, list[StreamEvent]]:
-    events = [StreamEvent(**entry) for entry in json.loads(events_path().read_text())]
+    events = [StreamEvent(**entry) for entry in json.loads(open(events_path()).read())]
     return read_wav(work_dir() / "stream.wav"), events
 
 
@@ -99,7 +98,7 @@ def make_matcher(name: str, templates: tuple[str, ...]) -> WakePhraseMatcher:
 def run_stream() -> dict[str, object]:
     pcm, events = build_stream(load_corpus())
     write_wav(work_dir() / "stream.wav", pcm)
-    with events_path().open("w") as handle:
+    with open(events_path(), "w") as handle:
         json.dump([asdict(event) for event in events], handle, indent=1, ensure_ascii=False)
     return {
         "audio_seconds": round(pcm.seconds, 1),

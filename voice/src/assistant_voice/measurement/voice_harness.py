@@ -1,4 +1,3 @@
-import contextlib
 import itertools
 import json
 import os
@@ -13,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from assistant_voice.audio import Pcm, concatenate, read_wav, silence, write_wav
+from assistant_voice.audio import SPEECH_SAMPLE_RATE, Pcm, concatenate, read_wav, silence, write_wav
 from assistant_voice.measurement.render import render_macos, trim_silence
 from assistant_voice.paths import REPOSITORY_DIR
 
@@ -33,9 +32,7 @@ def locate_helper_binary() -> Path:
         return Path(override)
     if not HELPER_BINARY.exists():
         subprocess.run(
-            ["swift", "build", "--product", "crowd-control-helper"],  # noqa: S607 -- the developer's own Swift toolchain, from the PATH
-            cwd=HELPER_PACKAGE,
-            check=True,
+            ["swift", "build", "--product", "crowd-control-helper"], cwd=HELPER_PACKAGE, check=True
         )
     return HELPER_BINARY
 
@@ -172,8 +169,10 @@ class HelperRun:
 
     def stop(self) -> None:
         if self.control is not None:
-            with contextlib.suppress(OSError, TimeoutError):
+            try:
                 self.control.request("helper.quit", timeout=5)
+            except (OSError, TimeoutError):
+                pass
             self.control.close()
             self.control = None
         if self.process is not None:
@@ -231,8 +230,10 @@ class VoiceRun:
 
     def stop(self) -> None:
         if self.client is not None:
-            with contextlib.suppress(OSError, TimeoutError):
+            try:
                 self.client.request("voice.quit", timeout=5)
+            except (OSError, TimeoutError):
+                pass
             self.client.close()
             self.client = None
         if self.process is not None:
@@ -289,15 +290,13 @@ class VoiceRig:
         return self.root / "audio"
 
     def start_voice(self) -> LineClient:
-        if self.voice is None:
-            raise RuntimeError("the voice process was not set up")
+        assert self.voice is not None
         client = self.voice.start()
         self.voice.wait_until_ready()
         return client
 
     def play_as_microphone(self, spoken: SpokenFile) -> tuple[LineClient, int]:
-        if self.helper is None or self.voice is None or self.voice.client is None:
-            raise RuntimeError("the helper and the voice process must be running")
+        assert self.helper is not None and self.voice is not None and self.voice.client is not None
         self.helper.stop()
         marker = uptime_ns()
         control = self.helper.start(spoken.path)

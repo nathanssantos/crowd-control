@@ -89,5 +89,4 @@ def test_a_longer_silence_given_per_frame_keeps_the_utterance_open_through_a_pau
     ]
     assert [(u.start_sample, u.end_sample) for u in found] == [(0, 20 * 16)]
     quick = UtteranceSegmenter(SETTINGS)
-    pushed = [quick.push(p) for p in probabilities]
-    assert len([u for u in pushed if u is not None]) == 2
+    assert len([u for p in probabilities if (u := quick.push(p)) is not None]) == 2

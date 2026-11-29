@@ -23,10 +23,8 @@ SERVER_EXECUTABLE = "whisper-server"
 PARENT_WATCHDOG = (
     "/bin/sh",
     "-c",
-    (
-        '"$@" & child=$!; trap \'kill "$child" 2>/dev/null; exit 0\' TERM INT HUP; '
-        'read -r ignored; kill "$child" 2>/dev/null; wait "$child"'
-    ),
+    '"$@" & child=$!; trap \'kill "$child" 2>/dev/null; exit 0\' TERM INT HUP; '
+    'read -r ignored; kill "$child" 2>/dev/null; wait "$child"',
     "whisper-watchdog",
 )
 
@@ -177,7 +175,7 @@ class WhisperServer:
             method="POST",
         )
         started = time.monotonic()
-        with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:  # noqa: S310 -- the request goes to the local whisper server this class started on the loopback address
+        with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
             payload = json.loads(response.read())
         return transcript_from(payload, time.monotonic() - started)
 

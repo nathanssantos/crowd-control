@@ -70,7 +70,7 @@ def render_macos(text: str, voice: str, locale: str, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(
         [
-            "/usr/bin/say",
+            "say",
             "-v",
             macos_voice_name(voice, locale),
             "--file-format=WAVE",

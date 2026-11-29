@@ -7,8 +7,6 @@ from assistant_voice.text_metrics import edit_distance
 
 NAME_PLACEHOLDER = "{nome}"
 VOWELS = frozenset("aeiou")
-EXACT_NAME_LONGEST_KEY = 3
-ONE_EDIT_NAME_LONGEST_KEY = 7
 
 SPELLING_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"th"), "t"),
@@ -48,9 +46,9 @@ def without_inserted_vowels(key: str) -> str:
 
 
 def allowed_name_distance(name_key: str) -> int:
-    if len(name_key) <= EXACT_NAME_LONGEST_KEY:
+    if len(name_key) <= 3:
         return 0
-    if len(name_key) <= ONE_EDIT_NAME_LONGEST_KEY:
+    if len(name_key) <= 7:
         return 1
     return 2
 

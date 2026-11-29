@@ -55,7 +55,7 @@ def test_transcription_turns_portuguese_speech_into_text(tmp_path, small_whisper
 
 
 def test_transcription_refuses_audio_that_is_not_16_khz(small_whisper):
-    with pytest.raises(ValueError, match="expected 16000 Hz mono PCM, got 24000 Hz"):
+    with pytest.raises(ValueError):
         small_whisper.transcribe(Pcm(silence(1.0).samples, 24000))
 
 

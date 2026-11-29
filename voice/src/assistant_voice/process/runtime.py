@@ -111,7 +111,7 @@ class KokoroRuntime:
     def __init__(self, emit: Emit) -> None:
         self._emit = emit
         self._ready = threading.Event()
-        self._speaker: KokoroSpeaker | None = None
+        self._speaker: "KokoroSpeaker | None" = None
         self.state = UNLOADED
         self.error = ""
 

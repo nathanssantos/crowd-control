@@ -22,7 +22,6 @@ DEFAULT_END_OF_SPEECH_MS = 1000
 SHORTEST_END_OF_SPEECH_MS = 400
 LONGEST_END_OF_SPEECH_MS = 3000
 MAXIMUM_GLOSSARY_TERMS = 200
-LONGEST_LANGUAGE_CODE = 3
 
 
 class ConfigurationError(ValueError):
@@ -134,8 +133,7 @@ def end_of_speech_ms(params: Mapping[str, object], field: str = "endOfSpeechMs")
     ):
         raise ConfigurationError(
             field,
-            "must be a whole number of milliseconds from "
-            f"{SHORTEST_END_OF_SPEECH_MS} to {LONGEST_END_OF_SPEECH_MS}",
+            f"must be a whole number of milliseconds from {SHORTEST_END_OF_SPEECH_MS} to {LONGEST_END_OF_SPEECH_MS}",
         )
     return value
 
@@ -162,8 +160,7 @@ def configure(current: VoiceSettings, params: Mapping[str, object]) -> VoiceSett
         if missing:
             raise ConfigurationError(
                 "wakePhrases",
-                f"every phrase is a template with {NAME_PLACEHOLDER}, "
-                f"and the name goes in name: {missing}",
+                f"every phrase is a template with {NAME_PLACEHOLDER}, and the name goes in name: {missing}",
             )
         changes["wake_phrases"] = phrases
     for field, attribute in (
@@ -181,7 +178,7 @@ def configure(current: VoiceSettings, params: Mapping[str, object]) -> VoiceSett
         changes["focus_project"] = " ".join(value.split())
     if "language" in params:
         language = _text(params, "language")
-        if not language.isalpha() or len(language) > LONGEST_LANGUAGE_CODE:
+        if not language.isalpha() or len(language) > 3:
             raise ConfigurationError("language", "must be a language code such as pt")
         changes["language"] = language.lower()
     if "voice" in params:

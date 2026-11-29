@@ -34,8 +34,7 @@ def rig():
 
 
 def voice_client(rig: VoiceRig):
-    assert rig.voice is not None
-    assert rig.voice.client is not None
+    assert rig.voice is not None and rig.voice.client is not None
     return rig.voice.client
 
 

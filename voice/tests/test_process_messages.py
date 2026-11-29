@@ -34,6 +34,5 @@ def test_replies_and_events_are_one_json_line_each():
         "error": {"code": "param.invalid", "message": "bad", "param": "text"},
     }
     line = event("wake", {"phrase": "ei Vega"}, moment=1.5)
-    assert line.endswith(b"\n")
-    assert line.count(b"\n") == 1
+    assert line.endswith(b"\n") and line.count(b"\n") == 1
     assert json.loads(line) == {"event": "wake", "at": 1500, "data": {"phrase": "ei Vega"}}

@@ -16,8 +16,8 @@ class FileDigests:
 def digest_file(path: Path) -> FileDigests:
     size_bytes = path.stat().st_size
     sha256 = hashlib.sha256()
-    sha1 = hashlib.sha1(usedforsecurity=False)
-    git_blob = hashlib.sha1(usedforsecurity=False)
+    sha1 = hashlib.sha1()
+    git_blob = hashlib.sha1()
     git_blob.update(f"blob {size_bytes}\0".encode())
     with path.open("rb") as handle:
         while chunk := handle.read(READ_CHUNK_BYTES):

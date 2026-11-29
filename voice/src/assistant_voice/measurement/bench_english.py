@@ -22,93 +22,14 @@ from assistant_voice.vocabulary import Vocabulary
 
 HEARING_VOICES = ("macos:Eddy", "macos:Flo", "kokoro:pm_alex", "kokoro:pm_santa")
 MODELS = {"large": WHISPER_LARGE, "small": WHISPER_SMALL}
-FILLER_TERMS = (
-    "kubernetes",
-    "docker",
-    "terraform",
-    "grafana",
-    "sentry",
-    "datadog",
-    "jenkins",
-    "gradle",
-    "maven",
-    "webpack",
-    "vite",
-    "eslint",
-    "prettier",
-    "storybook",
-    "playwright",
-    "cypress",
-    "jest",
-    "vitest",
-    "pytest",
-    "redis",
-    "postgres",
-    "kafka",
-    "rabbitmq",
-    "nginx",
-    "graphql",
-    "swagger",
-    "openapi",
-    "oauth",
-    "jwt",
-    "keycloak",
-    "liquibase",
-    "flyway",
-    "sonarqube",
-    "qodana",
-    "renovate",
-    "dependabot",
-    "codeowners",
-    "monorepo",
-    "microservice",
-    "serverless",
-    "lambda",
-    "cronjob",
-    "healthcheck",
-    "readiness",
-    "liveness",
-    "sidecar",
-    "ingress",
-    "helm",
-    "argocd",
-    "canary",
-    "blue-green",
-    "feature-flag",
-    "throttling",
-    "debounce",
-    "memoization",
-    "hydration",
-    "middleware",
-    "interceptor",
-    "serializer",
-    "refactor",
-    "scaffold",
-    "boilerplate",
-    "onboarding",
-    "offboarding",
-    "retrospective",
-    "roadmap",
-    "milestone",
-    "deadline",
-    "kickoff",
-    "handoff",
-    "postmortem",
-    "runbook",
-    "playbook",
-    "on-call",
-    "pager",
-    "incident",
-    "escalation",
-    "hotline",
-    "triage",
-    "grooming",
-    "refinement",
-    "spike",
-    "chore",
-    "epic",
-    "story",
-    "subtask",
+FILLER_TERMS = tuple(
+    "kubernetes docker terraform grafana sentry datadog jenkins gradle maven webpack vite eslint prettier storybook "
+    "playwright cypress jest vitest pytest redis postgres kafka rabbitmq nginx graphql swagger openapi oauth jwt "
+    "keycloak liquibase flyway sonarqube qodana renovate dependabot codeowners monorepo microservice serverless "
+    "lambda cronjob healthcheck readiness liveness sidecar ingress helm argocd canary blue-green feature-flag "
+    "throttling debounce memoization hydration middleware interceptor serializer refactor scaffold boilerplate "
+    "onboarding offboarding retrospective roadmap milestone deadline kickoff handoff postmortem runbook playbook "
+    "on-call pager incident escalation hotline triage grooming refinement spike chore epic story subtask".split()
 )
 
 
@@ -284,11 +205,9 @@ def misses(
     for key, text in texts.items():
         item = by_id[key.split("|")[1]]
         final = correct_terms(text, terms, rules).text if rules is not None else text
-        found.extend(
-            f"{key} | {term} | {final}"
-            for term in item["terms"]
-            if not terms_right(final, [str(term)])
-        )
+        for term in item["terms"]:
+            if not terms_right(final, [str(term)]):
+                found.append(f"{key} | {term} | {final}")
     return found
 
 

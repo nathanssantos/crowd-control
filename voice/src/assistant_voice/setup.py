@@ -76,15 +76,14 @@ def _download(model: ModelFile) -> float:
     started = time.monotonic()
     try:
         with (
-            urllib.request.urlopen(model.url, context=context) as response,  # noqa: S310 -- model.url is one of the fixed https sources in models.py
+            urllib.request.urlopen(model.url, context=context) as response,
             partial.open("wb") as target,
         ):
             shutil.copyfileobj(response, target, DOWNLOAD_CHUNK_BYTES)
     except ssl.SSLCertVerificationError as error:
         partial.unlink(missing_ok=True)
         raise SystemExit(
-            f"TLS certificate check failed for {model.url}. "
-            "A VPN may be intercepting the connection. "
+            f"TLS certificate check failed for {model.url}. A VPN may be intercepting the connection. "
             "Certificate checks stay on: stop and report."
         ) from error
     elapsed = time.monotonic() - started
@@ -138,10 +137,7 @@ def build_whisper_cpp() -> None:
         )
         print(f"  cloned in {time.monotonic() - started:.1f} s")
     commit = subprocess.run(
-        ["git", "-C", str(source), "rev-parse", "HEAD"],  # noqa: S607 -- the developer's own git, from the PATH
-        check=True,
-        capture_output=True,
-        text=True,
+        ["git", "-C", str(source), "rev-parse", "HEAD"], check=True, capture_output=True, text=True
     ).stdout.strip()
     if commit != WHISPER_CPP_COMMIT:
         raise RuntimeError(
