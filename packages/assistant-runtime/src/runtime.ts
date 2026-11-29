@@ -115,6 +115,7 @@ export interface AssistantRuntime {
   setHandedOver: (terminalId: string | null) => void;
   setTerminalPermissionMode: (mode: string | null) => void;
   setProjectConversation: (conversation: ProjectConversation | null) => void;
+  holdRequest: (text: string) => void;
   settlePendingRequest: (action: PendingRequestAction) => boolean;
   setWindow: (window: AssistantStatus['window']) => void;
   setVoiceProblem: (problem: VoiceProblem | null) => void;
@@ -962,6 +963,10 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     },
     setTerminalPermissionMode: (mode) => {
       terminalPermissionMode = handedOverTo === null && projectConversation === null ? null : mode;
+      publish();
+    },
+    holdRequest: (text) => {
+      holdRequest(text, options.newId());
       publish();
     },
     setProjectConversation: (conversation) => {

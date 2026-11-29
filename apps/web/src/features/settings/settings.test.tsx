@@ -290,8 +290,7 @@ describe('the assistant in the settings', () => {
     await choose(user, 'Modelo', 'Haiku');
     expect(saved(updateSettings)).toEqual({ assistant: { model: 'haiku' } });
     await settle();
-    await user.click(await within(region()).findByRole('combobox', { name: /^Voz: / }));
-    await user.click(screen.getByRole('option', { name: /Heart/ }));
+    await user.click(await within(region()).findByRole('radio', { name: /^Heart/ }));
     expect(saved(updateSettings)).toEqual({ assistant: { voice: 'af_heart' } });
   });
 
@@ -301,9 +300,7 @@ describe('the assistant in the settings', () => {
       { assistantVoices: () => Promise.resolve(VOICES) },
     );
     expect(within(region()).getByRole('combobox', { name: 'Modelo' })).toHaveTextContent('outro');
-    expect(
-      await within(region()).findByRole('combobox', { name: 'Voz: pf_dora' }),
-    ).toHaveTextContent('pf_dora');
+    expect(await within(region()).findByRole('radio', { name: 'pf_dora' })).toBeChecked();
     expect(within(region()).getByRole('switch', { name: 'Voz' })).not.toBeChecked();
   });
 
@@ -461,9 +458,54 @@ describe('the voice in the settings', () => {
       {},
       { assistantVoices: () => Promise.resolve(VOICES) },
     );
-    await screen.findByRole('combobox', { name: /^Voz: / });
+    await screen.findByRole('radiogroup', { name: 'Voz' });
     expect(screen.getByText(/Os textos da tela continuam em português/)).toBeInTheDocument();
     await user.click(screen.getByRole('radio', { name: 'Sempre em inglês' }));
     expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { answerLanguage: 'en' } });
+  });
+
+  it('every voice can be heard in its own language without being chosen, by language group, installed first', async () => {
+    const assistantPreviewVoice = vi
+      .fn<ApiClient['assistantPreviewVoice']>()
+      .mockResolvedValue(undefined);
+    const { updateSettings, user } = renderSettings(
+      {},
+      { assistantVoices: () => Promise.resolve(VOICES), assistantPreviewVoice },
+    );
+    const british = await screen.findByRole('group', { name: 'Inglês (Reino Unido)' });
+    expect(within(british).getByRole('radio', { name: /^Emma/ })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Ouvir a voz Heart' }));
+    expect(assistantPreviewVoice).toHaveBeenCalledWith(
+      'af_heart',
+      expect.stringMatching(/^Hello, I'm /) as unknown as string,
+    );
+    expect(updateSettings).not.toHaveBeenCalledWith({ assistant: { voice: 'af_heart' } });
+  });
+
+  it('a voice not on disk is downloaded from its row, and choosing it downloads it first', async () => {
+    const assistantInstallVoice = vi
+      .fn<ApiClient['assistantInstallVoice']>()
+      .mockResolvedValue({ ...VOICES[1]!, installed: true });
+    const { updateSettings, user } = renderSettings(
+      {},
+      { assistantVoices: () => Promise.resolve(VOICES), assistantInstallVoice },
+    );
+    await user.click(await screen.findByRole('radio', { name: /^Emma/ }));
+    expect(assistantInstallVoice).toHaveBeenCalledWith('bf_emma');
+    await waitFor(() => {
+      expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { voice: 'bf_emma' } });
+    });
+  });
+
+  it('the pace is relative to the voice, and the wait before a project request reads in seconds', () => {
+    renderSettings();
+    expect(screen.getByRole('slider', { name: 'Ritmo da fala' })).toHaveAttribute(
+      'aria-valuetext',
+      '1,00×',
+    );
+    expect(screen.getByText('1,00×: o ritmo da própria voz')).toBeInTheDocument();
+    expect(
+      screen.getByRole('slider', { name: 'Espera antes de mandar um pedido ao projeto' }),
+    ).toHaveAttribute('aria-valuetext', '3 s');
   });
 });

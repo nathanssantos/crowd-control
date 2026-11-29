@@ -25,8 +25,11 @@ export const ASSISTANT_TURN_REPORT_PREFIX = 'assistant.turn ';
 export const ASSISTANT_DICTATE_ROUTE = '/api/assistant/dictate';
 export const ASSISTANT_ANNOUNCE_ROUTE = '/api/assistant/announce';
 export const ASSISTANT_WRITE_ROUTE = '/api/assistant/write';
-export const ASSISTANT_PENDING_REQUEST_ROUTE = '/api/assistant/pending-request';
 export const ASSISTANT_CONVERSATION_ROUTE = '/api/assistant/conversation';
+export const ASSISTANT_PENDING_REQUEST_ROUTE = '/api/assistant/pending-request';
+export const PENDING_REQUEST_ACTIONS = ['send', 'cancel'] as const;
+export type PendingRequestAction = (typeof PENDING_REQUEST_ACTIONS)[number];
+export const pendingRequestBodySchema = z.object({ action: z.enum(PENDING_REQUEST_ACTIONS) });
 export const ASSISTANTS_ROUTE = '/api/assistants';
 export const ASSISTANT_IDENTITY_ROUTE = '/api/assistant/identity';
 export const ASSISTANT_OF_WINDOW_ROUTE = '/api/assistant/window-assistant';
@@ -55,6 +58,11 @@ const MIN_CONVERSATION_SECONDS = 5;
 const MAX_CONVERSATION_SECONDS = 600;
 const SHORTEST_END_OF_SPEECH_MS = 400;
 const LONGEST_END_OF_SPEECH_MS = 3000;
+export const SLOWEST_SPEECH_RATE = 0.7;
+export const FASTEST_SPEECH_RATE = 1.3;
+export const SPEECH_RATE_STEP = 0.05;
+export const LONGEST_PROJECT_REQUEST_DELAY_MS = 10000;
+export const PROJECT_REQUEST_DELAY_STEP_MS = 500;
 
 export const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 export type EffortLevel = (typeof EFFORT_LEVELS)[number];
@@ -119,10 +127,6 @@ export type ListeningHours = z.infer<typeof listeningHoursSchema>;
 
 const PERCENT_TRAIT = z.number().int().min(0).max(100);
 
-export const SLOWEST_SPEECH_RATE = 0.7;
-export const FASTEST_SPEECH_RATE = 1.3;
-export const SPEECH_RATE_STEP = 0.05;
-export const LONGEST_PROJECT_REQUEST_DELAY_MS = 1000 * 10; // 10 s
 const STEP_TOLERANCE = 1e-6;
 
 export function isSpeechRateStep(rate: number): boolean {
@@ -254,15 +258,11 @@ export const CONVERSATION_STATES = ['asleep', 'open'] as const;
 export const WINDOW_MODES = ['widget', 'window'] as const;
 
 export const pendingRequestSchema = z.object({
-  id: z.string(),
+  id: z.string().min(1),
   text: z.string(),
-  sendsAt: z.string(),
+  sendsAt: z.iso.datetime(),
 });
 export type PendingRequest = z.infer<typeof pendingRequestSchema>;
-
-export const PENDING_REQUEST_ACTIONS = ['send', 'cancel'] as const;
-export const pendingRequestActionSchema = z.object({ action: z.enum(PENDING_REQUEST_ACTIONS) });
-export type PendingRequestAction = z.infer<typeof pendingRequestActionSchema>['action'];
 
 export const assistantStatusSchema = z.object({
   assistantId: z.string().default(ROOT_ASSISTANT_ID),
@@ -583,6 +583,14 @@ export const simulateBodySchema = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('hand_over'), terminalId: z.string().min(1).nullable() }),
   z.object({ kind: z.literal('helper'), installed: z.boolean() }),
+  z.object({
+    kind: z.literal('pending_request'),
+    text: z
+      .string()
+      .trim()
+      .min(1)
+      .max(PHRASE_LENGTH * 4),
+  }),
   z.object({ kind: z.literal('command'), command: assistantCommandSchema }),
 ]);
 export type SimulateBody = z.infer<typeof simulateBodySchema>;

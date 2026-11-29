@@ -225,6 +225,13 @@ export function createHttpClient({ onUnauthorized, token = null }: HttpClientOpt
     },
     assistantConversations: async () =>
       assistantConversationsSchema.parse(await getJson('/assistant/conversation')),
+    assistantReopenProjectConversation: async (sessionId) =>
+      assistantConversationsSchema.parse(
+        await answerTo('/assistant/conversation', { project: { sessionId, reopen: true } }),
+      ),
+    assistantPendingRequest: async (action) => {
+      await post('/assistant/pending-request', { action });
+    },
     assistantChooseProjectConversation: async (sessionId) =>
       assistantConversationsSchema.parse(
         await answerTo('/assistant/conversation', { project: { sessionId } }),

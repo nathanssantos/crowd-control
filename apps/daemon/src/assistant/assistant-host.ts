@@ -41,7 +41,6 @@ import {
   type TalkAction,
   wakePhrasesOf,
   type AssistantConversations,
-  type PendingRequestAction,
   type ProjectConversation,
   WINDOW_ACTION_PARAMETER,
   type WindowAction,
@@ -54,6 +53,7 @@ import { assistantHomeOf } from '../assistant-home.ts';
 import type { ProjectConversationChoice } from './project-conversation-choice.ts';
 import { conversationsOf } from './conversations.ts';
 import { createScriptedProjectConversations } from './scripted-project-conversations.ts';
+import type { PendingRequestPort } from './pending-request-port.ts';
 import {
   createScriptedVoiceCatalog,
   type VoiceCatalog,
@@ -97,7 +97,6 @@ export interface AssistantHost {
   setProjectConversation: (conversation: ProjectConversation | null) => void;
   home: () => string;
   setMuted: (muted: boolean) => AssistantStatus;
-  settlePendingRequest: (action: PendingRequestAction) => AssistantStatus | null;
   stopSpeaking: () => void;
   simulate: ((body: SimulateBody) => SimulatedAnswer) | null;
   scriptedService: ScriptedService | null;
@@ -113,6 +112,7 @@ export interface AssistantHost {
   voiceRefusal: (voiceId: string) => string | null;
   voice: () => string;
   scriptedProjects: ProjectConversationChoice | null;
+  pendingRequests: PendingRequestPort;
   installVoice: (voiceId: string) => Promise<VoiceInstallOutcome | null>;
   chooseConversation: (sessionId: string | null) => ChooseConversationOutcome;
   levels: Pick<LevelsBroadcast, 'subscribe'>;
@@ -472,6 +472,9 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
         case 'helper':
           setWindow({ ...windowStatus, available: body.installed, visible: false });
           return { heard: true };
+        case 'pending_request':
+          runtime.holdRequest(body.text);
+          return { heard: true };
       }
     };
   let stopWatching: () => void = () => undefined;
@@ -523,8 +526,6 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
       runtime.setMuted(muted);
       return runtime.status();
     },
-    settlePendingRequest: (action) =>
-      runtime.settlePendingRequest(action) ? runtime.status() : null,
     stopSpeaking: () => {
       runtime.stopSpeaking();
     },
@@ -554,6 +555,9 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     voices: () => voiceCatalog?.list() ?? null,
     voiceRefusal: (voiceId) => voiceRefusal(voiceCatalog?.list() ?? [], voiceId),
     voice: () => settings().voice,
+    pendingRequests: {
+      act: (action) => (runtime.settlePendingRequest(action) ? 'done' : 'none'),
+    },
     scriptedProjects: scripted
       ? createScriptedProjectConversations((conversation) => {
           runtime.setProjectConversation(conversation);

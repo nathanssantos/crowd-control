@@ -10,6 +10,7 @@ import {
   ASSISTANT_WRITE_ROUTE,
   ASSISTANT_PENDING_REQUEST_ROUTE,
   ASSISTANT_CONVERSATION_ROUTE,
+  pendingRequestBodySchema,
   ASSISTANT_VOICES_ROUTE,
   conversationChoiceBodySchema,
   announceBodySchema,
@@ -18,7 +19,6 @@ import {
   dictateBodySchema,
   type ErrorResponse,
   muteBodySchema,
-  pendingRequestActionSchema,
   simulateBodySchema,
   talkBodySchema,
   windowBodySchema,
@@ -27,6 +27,7 @@ import {
 } from '@crowd-control/protocol';
 import type { FastifyInstance } from 'fastify';
 import type { AssistantHost } from './assistant-host.ts';
+import type { PendingRequestPort } from './pending-request-port.ts';
 import type { ProjectConversationChoice } from './project-conversation-choice.ts';
 
 export type { ProjectConversationChoice } from './project-conversation-choice.ts';
@@ -39,9 +40,9 @@ const REFUSALS = {
   handed_over: 'The conversation is open in Claude Code. Close that terminal to talk here.',
 } as const;
 const NO_WINDOW = 'The native window of the helper is not installed.';
-const NOTHING_PENDING = 'No spoken request is waiting to go.';
 const NO_PROJECT_CONVERSATIONS = 'Project conversations need the assistant running with its brain.';
 export const VOICE_NOT_INSTALLED = 'voice_not_installed';
+const NO_PENDING_REQUEST = 'There is no request waiting to be sent.';
 const NO_VOICES = 'The voice catalogue is not available on this machine yet.';
 const VOICE_INSTALL_REFUSAL_MESSAGES = {
   tls: 'The download was refused: the TLS certificate of the connection was not trusted.',
@@ -67,7 +68,17 @@ export function registerAssistantRoutes(
   server: FastifyInstance,
   assistant: AssistantHost,
   projects?: ProjectConversationChoice,
+  pendingRequests?: PendingRequestPort,
 ): void {
+  server.post(ASSISTANT_PENDING_REQUEST_ROUTE, async (request, reply) => {
+    const { action } = pendingRequestBodySchema.parse(request.body);
+    if (pendingRequests?.act(action) !== 'done') {
+      const body: ErrorResponse = { error: 'none', message: NO_PENDING_REQUEST };
+      return reply.code(409).send(body);
+    }
+    return { status: assistant.snapshot().view.status };
+  });
+
   const projectFolder = () => assistant.windowFolder() ?? assistant.conversations().folder;
   const conversations = (): AssistantConversations => {
     const known = assistant.conversations();
@@ -184,14 +195,6 @@ export function registerAssistantRoutes(
       return reply.code(409).send(body);
     }
     return { status: assistant.snapshot().view.status };
-  });
-
-  server.post(ASSISTANT_PENDING_REQUEST_ROUTE, async (request, reply) => {
-    const { action } = pendingRequestActionSchema.parse(request.body);
-    const status = assistant.settlePendingRequest(action);
-    if (status !== null) return { status };
-    const body: ErrorResponse = { error: 'none', message: NOTHING_PENDING };
-    return reply.code(409).send(body);
   });
 
   server.post(`${ASSISTANT_ROUTE}/mute`, (request) => ({
