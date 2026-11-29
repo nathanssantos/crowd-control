@@ -494,7 +494,7 @@ voz cai antes do whisper (`littleVoice`).
 idioma. Nenhum serve:
 - `no_speech_prob` volta sempre 0 neste servidor;
 - `avg_logprob` se mistura: pedidos de -0,99 a -0,01; ruído de -0,87 a 0;
-- o idioma detectado erra a fala curta ("Sim." como indonésio, "Isso." como chinês: 37 das 621 falas fora de português
+- o idioma detectado erra a fala curta ("Sim." como indonésio, "Isso." como chinês: 30 das 621 falas fora de português
   e inglês) e chama o ruído de inglês. Com probabilidade de 0,9 ou mais, não derruba nenhuma fala de verdade, mas também
   nenhum ruído. E pedir a detecção dobra o tempo do large (0,78 s para 1,54 s). Ficou de fora; a regra de idioma usa as
   letras do texto.
