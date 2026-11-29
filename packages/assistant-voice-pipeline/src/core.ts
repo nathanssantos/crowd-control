@@ -312,6 +312,7 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
         }
         cancelVoiceWait?.();
         cancelVoiceWait = null;
+        await callVoice('capture.reset');
         const failure = await helper
           .command('capture.start', { voiceProcessing })
           .then(() => null)

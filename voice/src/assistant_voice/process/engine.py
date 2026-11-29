@@ -123,6 +123,9 @@ class VoiceEngine:
 
     def reset_stream(self) -> None:
         with self._lock:
+            open_speech = self._segmenter.speech_start_sample
+            if open_speech is not None:
+                self._not_speech(self._segmenter_base + open_speech)
             self._vad_reset()
             self._pending = np.zeros(0, dtype=np.int16)
             self._segmenter = UtteranceSegmenter(self._segmenter_settings)

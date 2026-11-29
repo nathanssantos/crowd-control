@@ -43,6 +43,7 @@ export type VoiceProcessCommand =
   | 'voice.hello'
   | 'configure'
   | 'wake.set'
+  | 'capture.reset'
   | 'ptt.open'
   | 'ptt.close'
   | 'ptt.cancel'
