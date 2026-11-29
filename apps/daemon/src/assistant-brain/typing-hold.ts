@@ -1,4 +1,9 @@
-import type { AssistantCommand, EventEnvelope, TerminalSession } from '@crowd-control/protocol';
+import type {
+  AssistantCommand,
+  EventEnvelope,
+  TerminalSession,
+  TerminalState,
+} from '@crowd-control/protocol';
 import type { CommandResult, EventCommandChannel } from './command-channel.ts';
 
 export interface TypingHoldOptions {
@@ -16,6 +21,8 @@ interface HeldTyping {
   command: AssistantCommand;
   settle: (result: CommandResult) => void;
 }
+
+const READY_FOR_TEXT: ReadonlySet<TerminalState> = new Set(['idle', 'failed']);
 
 const SESSIONS_MOVED: ReadonlySet<string> = new Set([
   'terminal.session_seen',
@@ -42,11 +49,15 @@ function learnedTerminal(event: EventEnvelope): { terminalId: string; sessionId:
 export function createTypingHold({ channel, sessions }: TypingHoldOptions): TypingHold {
   const sessionOfTerminal = new Map<string, string>();
   let held: HeldTyping[] = [];
-  const asksThePerson = (sessionId: string) => (sessions()[sessionId]?.waiting ?? null) !== null;
+  const notReadyForText = (sessionId: string) => {
+    const session = sessions()[sessionId];
+    if (session === undefined) return false;
+    return session.waiting !== null || !READY_FOR_TEXT.has(session.state);
+  };
   const release = () => {
     const kept: HeldTyping[] = [];
     for (const each of held) {
-      if (asksThePerson(each.sessionId)) kept.push(each);
+      if (notReadyForText(each.sessionId)) kept.push(each);
       else void channel.run(each.command).then(each.settle);
     }
     held = kept;
@@ -58,7 +69,7 @@ export function createTypingHold({ channel, sessions }: TypingHoldOptions): Typi
         const sessionId = typedSession(command, sessionOfTerminal);
         if (sessionId === null) return channel.run(command);
         const queuedBehind = held.some((each) => each.sessionId === sessionId);
-        if (!queuedBehind && !asksThePerson(sessionId)) return channel.run(command);
+        if (!queuedBehind && !notReadyForText(sessionId)) return channel.run(command);
         return new Promise<CommandResult>((settle) => {
           held.push({ sessionId, command, settle });
         });

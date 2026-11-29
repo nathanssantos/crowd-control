@@ -32,6 +32,14 @@ function working(id: string, at: string): TerminalSession {
   return { ...asking(id, at), state: 'working', waiting: null, lastActivityAt: at };
 }
 
+function inState(id: string, { state, at }: { state: TerminalSession['state']; at: string }) {
+  return { ...working(id, at), state };
+}
+
+function ready(id: string, at: string): TerminalSession {
+  return inState(id, { state: 'idle', at });
+}
+
 function bench() {
   const sessions: Record<string, TerminalSession> = {};
   const requested: AssistantCommand[] = [];
@@ -57,8 +65,8 @@ function bench() {
   return { hold, sessions, requested, event, see, settle };
 }
 
-describe('typing into a session that asks the person something', () => {
-  it('waits while the question is open, and is typed once it was answered', async () => {
+describe('typing into a session only when it is ready for a new request', () => {
+  it('waits while the question is open and the turn it answered goes on, and is typed when the session is idle', async () => {
     const { hold, requested, see, settle } = bench();
     see(asking(SESSION, '2026-11-29T21:08:56.474Z'));
     let result: CommandResult | null = null;
@@ -72,16 +80,54 @@ describe('typing into a session that asks the person something', () => {
     expect(result).toBeNull();
     see(working(SESSION, '2026-11-29T21:09:13.661Z'));
     await settle();
+    expect(requested).toEqual([]);
+    see(ready(SESSION, '2026-11-29T21:09:43.208Z'));
+    await settle();
     expect(requested).toEqual([
       { kind: 'type_into_session', sessionId: SESSION, text: 'Obrigado.' },
     ]);
     expect(result).toEqual(DONE);
   });
 
-  it('is typed at once into a session that asks nothing', async () => {
-    const { hold, requested, see } = bench();
+  it('a text said while the session works never reaches a question that opens before the turn ends', async () => {
+    const { hold, requested, see, settle } = bench();
     see(working(SESSION, '2026-11-29T21:44:20.246Z'));
+    void hold.commands.run({ kind: 'type_into_session', sessionId: SESSION, text: 'Boa.' });
+    await settle();
+    expect(requested).toEqual([]);
+    see(asking(SESSION, '2026-11-29T21:44:31.785Z'));
+    await settle();
+    expect(requested).toEqual([]);
+    see(working(SESSION, '2026-11-29T21:44:34.264Z'));
+    await settle();
+    expect(requested).toEqual([]);
+    see(ready(SESSION, '2026-11-29T21:48:07.405Z'));
+    await settle();
+    expect(requested).toEqual([{ kind: 'type_into_session', sessionId: SESSION, text: 'Boa.' }]);
+  });
+
+  it('is typed at once into an idle session that asks nothing', async () => {
+    const { hold, requested, see } = bench();
+    see(ready(SESSION, '2026-11-29T21:48:07.405Z'));
     await hold.commands.run({ kind: 'type_into_session', sessionId: SESSION, text: 'Boa.' });
+    expect(requested).toHaveLength(1);
+  });
+
+  it('a session whose last turn failed takes the text at once, like an idle one', async () => {
+    const { hold, requested, see } = bench();
+    see(inState(SESSION, { state: 'failed', at: '2026-11-29T21:48:07.405Z' }));
+    await hold.commands.run({ kind: 'type_into_session', sessionId: SESSION, text: 'De novo.' });
+    expect(requested).toHaveLength(1);
+  });
+
+  it('a session whose state nobody knows holds the text until it is seen idle', async () => {
+    const { hold, requested, see, settle } = bench();
+    see(inState(SESSION, { state: 'unknown', at: '2026-11-29T21:48:07.405Z' }));
+    void hold.commands.run({ kind: 'type_into_session', sessionId: SESSION, text: 'Boa.' });
+    await settle();
+    expect(requested).toEqual([]);
+    see(ready(SESSION, '2026-11-29T21:48:37.853Z'));
+    await settle();
     expect(requested).toHaveLength(1);
   });
 
@@ -90,7 +136,7 @@ describe('typing into a session that asks the person something', () => {
     see(asking(SESSION, '2026-11-29T21:44:31.785Z'));
     void hold.commands.run({ kind: 'type_into_session', sessionId: SESSION, text: 'Boa.' });
     void hold.commands.run({ kind: 'type_into_session', sessionId: SESSION, text: 'Segue.' });
-    see(working(SESSION, '2026-11-29T21:44:34.264Z'));
+    see(ready(SESSION, '2026-11-29T21:48:07.405Z'));
     await settle();
     expect(requested.map((command) => ('text' in command ? command.text : null))).toEqual([
       'Boa.',
@@ -98,13 +144,13 @@ describe('typing into a session that asks the person something', () => {
     ]);
   });
 
-  it('a text that arrives as the question closes waits behind the one already held', async () => {
+  it('a text that arrives as the session becomes idle waits behind the one already held', async () => {
     const { hold, sessions, requested, see, settle } = bench();
     see(asking(SESSION, '2026-11-29T21:44:31.785Z'));
     void hold.commands.run({ kind: 'type_into_session', sessionId: SESSION, text: 'Boa.' });
-    sessions[SESSION] = working(SESSION, '2026-11-29T21:44:34.264Z');
+    sessions[SESSION] = ready(SESSION, '2026-11-29T21:48:07.405Z');
     void hold.commands.run({ kind: 'type_into_session', sessionId: SESSION, text: 'Segue.' });
-    see(working(SESSION, '2026-11-29T21:44:34.264Z'));
+    see(ready(SESSION, '2026-11-29T21:48:07.405Z'));
     await settle();
     expect(requested.map((command) => ('text' in command ? command.text : null))).toEqual([
       'Boa.',
@@ -126,7 +172,7 @@ describe('typing into a session that asks the person something', () => {
     });
     await settle();
     expect(requested).toEqual([]);
-    see(working(ROOT_SESSION, '2026-11-29T21:48:40.000Z'));
+    see(ready(ROOT_SESSION, '2026-11-29T21:48:40.000Z'));
     await settle();
     expect(requested).toHaveLength(1);
   });
@@ -144,7 +190,7 @@ describe('typing into a session that asks the person something', () => {
         canType: true,
       },
     });
-    see(asking(SESSION, '2026-11-29T21:40:13.982Z'));
+    see(working(SESSION, '2026-11-29T21:40:02.573Z'));
     void hold.commands.run({ kind: 'type_into_terminal', terminalId: 'terminal-7', text: '/exit' });
     await settle();
     expect(requested).toEqual([]);
@@ -158,13 +204,13 @@ describe('typing into a session that asks the person something', () => {
 
   it('what types nothing is never held', async () => {
     const { hold, requested, see } = bench();
-    see(asking(SESSION, '2026-11-29T21:44:31.785Z'));
+    see(working(SESSION, '2026-11-29T21:44:20.246Z'));
     await hold.commands.run({ kind: 'focus_terminal', sessionId: SESSION });
     await hold.commands.run({ kind: 'interrupt_session', sessionId: SESSION });
     expect(requested).toHaveLength(2);
   });
 
-  it('a session that closed while asking lets the text go, to fail in its terminal', async () => {
+  it('a session that closed while it worked lets the text go, to fail in its terminal', async () => {
     const { hold, sessions, requested, event, see, settle } = bench();
     see(asking(SESSION, '2026-11-29T21:44:31.785Z'));
     void hold.commands.run({ kind: 'type_into_session', sessionId: SESSION, text: 'Boa.' });

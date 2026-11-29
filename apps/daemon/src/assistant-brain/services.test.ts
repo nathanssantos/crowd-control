@@ -1297,8 +1297,8 @@ describe('each project rules, delivered by the service', () => {
   });
 });
 
-describe('typing into a session that asks the person something, wired in the service', () => {
-  function hubSession(waits: boolean, at: string) {
+describe('typing into a session only when it is ready, wired in the service', () => {
+  function hubSession({ state, at }: { state: 'waiting' | 'working' | 'idle'; at: string }) {
     return {
       type: 'terminal.session_seen' as const,
       payload: {
@@ -1307,16 +1307,17 @@ describe('typing into a session that asks the person something, wired in the ser
           projectId: null,
           directory: '/repos/web-port',
           title: 'Eu tive que recarregar o VS Code',
-          state: waits ? ('waiting' as const) : ('working' as const),
-          waiting: waits
-            ? {
-                kind: 'question' as const,
-                toolName: 'AskUserQuestion',
-                text: 'Esse quadro azul aparece o tempo todo. O que eu faço com ele?',
-                options: ['Tirar de vez (Recomendado)', 'Deixar'],
-                since: at,
-              }
-            : null,
+          state,
+          waiting:
+            state === 'waiting'
+              ? {
+                  kind: 'question' as const,
+                  toolName: 'AskUserQuestion',
+                  text: 'Esse quadro azul aparece o tempo todo. O que eu faço com ele?',
+                  options: ['Tirar de vez (Recomendado)', 'Deixar'],
+                  since: at,
+                }
+              : null,
           agents: [],
           startedAt: at,
           lastActivityAt: at,
@@ -1332,14 +1333,16 @@ describe('typing into a session that asks the person something, wired in the ser
     });
   }
 
-  it('a text for a session with an open question waits until the question was answered', async () => {
+  it('a text for a working session waits through the question it opens, until the session is idle', async () => {
     const { services, seeSession, commandsSent, settle } = setup();
     await services.start();
-    seeSession(hubSession(true, '2026-11-29T21:44:31.785Z'));
+    seeSession(hubSession({ state: 'working', at: '2026-11-29T21:44:20.246Z' }));
     void services.commands.run({ kind: 'type_into_session', sessionId: 'hub', text: 'Boa.' });
+    seeSession(hubSession({ state: 'waiting', at: '2026-11-29T21:44:31.785Z' }));
+    seeSession(hubSession({ state: 'working', at: '2026-11-29T21:44:34.264Z' }));
     await settle();
     expect(typedTexts(commandsSent())).toEqual([]);
-    seeSession(hubSession(false, '2026-11-29T21:44:34.264Z'));
+    seeSession(hubSession({ state: 'idle', at: '2026-11-29T21:48:07.405Z' }));
     await settle();
     expect(typedTexts(commandsSent())).toEqual(['Boa.']);
     services.stop();
@@ -1350,7 +1353,7 @@ describe('typing into a session that asks the person something, wired in the ser
     await services.start();
     services.brain.send(TURN);
     await settle();
-    seeSession(hubSession(true, '2026-11-29T21:44:31.785Z'));
+    seeSession(hubSession({ state: 'waiting', at: '2026-11-29T21:44:31.785Z' }));
     void run('agent_answer', { sessionId: 'hub', answer: 'Deixar' });
     await settle();
     expect(typedTexts(commandsSent())).toEqual(['Deixar']);
