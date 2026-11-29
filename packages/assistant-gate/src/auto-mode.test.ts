@@ -494,6 +494,7 @@ describe('Chrome browser_batch', () => {
     ['an unknown member', batch(click, { name: 'evaluate_everything', input: {} })],
     ['a batch inside a batch', batch({ name: 'browser_batch', input: batch(click) })],
     ['no members', batch()],
+    ['a member named after an object property', batch({ name: 'constructor', input: {} })],
     ['a member with no input', { actions: [{ name: 'computer' }] }],
   ])('%s refuses the batch', async (_case, input) => {
     const harness = autoHarness('allow');

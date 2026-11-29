@@ -646,9 +646,7 @@ function membersOf(input: Record<string, unknown>): BatchMember[] | null {
   if (!parsed.success) return null;
   const members: BatchMember[] = [];
   for (const action of parsed.data.actions) {
-    if (action.name === BROWSER_BATCH || !Object.hasOwn(CLAUDE_IN_CHROME_TOOLS, action.name)) {
-      return null;
-    }
+    if (!Object.hasOwn(CLAUDE_IN_CHROME_TOOLS, action.name)) return null;
     const tool = CLAUDE_IN_CHROME_TOOLS[action.name];
     if (tool === undefined) return null;
     members.push({ tool, input: action.input });
