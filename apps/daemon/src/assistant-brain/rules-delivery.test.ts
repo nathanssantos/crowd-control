@@ -16,7 +16,7 @@ function setup() {
       return card === undefined ? Promise.reject(new Error('no card')) : Promise.resolve(card);
     },
     writingRules: (projects) =>
-      `Regras de escrita da pessoa.${projects.map((name) => ` E do ${name}.`).join('')}`,
+      ['Regras de escrita da pessoa.', ...projects.map((name) => ` E do ${name}.`)].join(''),
     projectOfCall: (call) =>
       (call.input as { projectId?: string }).projectId === 'p-shop' ? 'shop' : null,
   });
