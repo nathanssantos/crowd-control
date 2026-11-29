@@ -1,10 +1,4 @@
 {
-  "reasons": {
-    "optional_data_string_conversion": "PlaybackHeader reads the header line with String(decoding:) and reports a parse failure for malformed bytes. The failable initializer changes that message, so it waits for a test of a non-UTF-8 header; accepted on 2026-11-29.",
-    "function_parameter_count": "Signal.tone takes four labelled arguments; its only caller is the unstable spectrum test that its own lane is fixing, which is left untouched until then; accepted on 2026-11-29."
-  },
-  "findings": [
-    "function_parameter_count|native/helper/Sources/HelperProtocol/WAV.swift|Function should have # parameters or less: it currently has #",
-    "optional_data_string_conversion|native/helper/Sources/HelperProtocol/PlaybackHeader.swift|Prefer failable `String(bytes:encoding:)` initializer when converting `Data` to `String`"
-  ]
+  "reasons": {},
+  "findings": []
 }

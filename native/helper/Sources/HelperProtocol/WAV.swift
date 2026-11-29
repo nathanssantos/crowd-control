@@ -189,10 +189,6 @@ public struct SineTone: Sendable {
 }
 
 public enum Signal {
-    public static func tone(frequency: Double, amplitude: Float, seconds: Double, sampleRate: Int) -> [Float] {
-        SineTone(frequency: frequency, amplitude: amplitude).samples(seconds: seconds, sampleRate: sampleRate)
-    }
-
     public static func silence(seconds: Double, sampleRate: Int, channels: Int = 1) -> [Float] {
         [Float](repeating: 0, count: Int(seconds * Double(sampleRate)) * channels)
     }

@@ -34,7 +34,9 @@ public struct PlaybackHeader: Equatable, Sendable {
             return .needMoreBytes
         }
         guard newline < maximumBytes else { return .invalid("the header is longer than \(maximumBytes) bytes") }
-        let line = String(decoding: bytes[magic.count..<newline], as: UTF8.self)
+        guard let line = String(bytes: bytes[magic.count..<newline], encoding: .utf8) else {
+            return .invalid("the header is not UTF-8 text")
+        }
         switch parseFields(line) {
         case .success(let header): return .header(header, consumedBytes: newline + 1)
         case .failure(let reason): return .invalid(reason.description)
