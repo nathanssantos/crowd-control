@@ -70,28 +70,18 @@ function asJson(value: unknown): string {
   return JSON.stringify(value).slice(0, MAX_JSON_CHARS);
 }
 
-export function createToolExecutors(dependencies: ToolExecutorDependencies): ToolExecutors {
-  const { workspace, commands, loops, memory, files } = dependencies;
+function sessionOf(dependencies: ToolExecutorDependencies, sessionId: string) {
+  return dependencies.workspace().terminals[sessionId] ?? null;
+}
 
-  const session = (sessionId: string) => workspace().terminals[sessionId] ?? null;
-
+function desktopExecutors(dependencies: ToolExecutorDependencies): ToolExecutors {
   const onDesktop = async (
     act: (desktop: AssistantDesktop) => Promise<string>,
   ): Promise<ToolAnswer> => {
     const desktop = dependencies.desktop();
     return desktop === null ? refused(NOT_AVAILABLE_YET) : said(await act(desktop));
   };
-
-  const typed = async (sessionId: string, text: string): Promise<ToolAnswer> => {
-    if (opensShellMode(text)) return refused(SHELL_MODE_REFUSED);
-    const result = await commands.run({ kind: 'type_into_session', sessionId, text });
-    return result.outcome === 'done'
-      ? said('Entregue no terminal da sessão.')
-      : refused(result.message ?? 'O terminal da sessão não recebeu o texto.');
-  };
-
   return {
-    read_situation: async () => said(situationText(await dependencies.situation())),
     browser_navigate: ({ url }) => {
       const browser = dependencies.realBrowser();
       if (browser !== null) {
@@ -120,55 +110,131 @@ export function createToolExecutors(dependencies: ToolExecutorDependencies): Too
         await desktop.notify(title, body);
         return 'Aviso mostrado.';
       }),
-    read_session: ({ sessionId }) => {
-      const found = session(sessionId);
-      return Promise.resolve(
-        found === null
-          ? refused(`Não há sessão ${sessionId}.`)
-          : said(
-              asJson({
-                title: found.title,
-                state: found.state,
-                waiting: found.waiting,
-                agents: found.agents.length,
-                lastActivityAt: found.lastActivityAt,
-              }),
-            ),
-      );
-    },
-    read_loop: async ({ projectId, scope }) =>
-      said(asJson(await loops.read(dependencies.projectPath(projectId), scope))),
-    read_pendings: ({ projectId }) =>
-      Promise.resolve(
-        said(
-          asJson(
-            pendingsInOrder(workspace())
-              .filter((pending) => pending.projectId === projectId)
-              .map(({ kind, title, reference, count }) => ({ kind, title, reference, count })),
-          ),
-        ),
-      ),
+  };
+}
+
+function sessionSummary(dependencies: ToolExecutorDependencies, sessionId: string): ToolAnswer {
+  const found = sessionOf(dependencies, sessionId);
+  if (found === null) return refused(`Não há sessão ${sessionId}.`);
+  return said(
+    asJson({
+      title: found.title,
+      state: found.state,
+      waiting: found.waiting,
+      agents: found.agents.length,
+      lastActivityAt: found.lastActivityAt,
+    }),
+  );
+}
+
+function agentExecutors(dependencies: ToolExecutorDependencies): ToolExecutors {
+  const { commands } = dependencies;
+  const typed = async (sessionId: string, text: string): Promise<ToolAnswer> => {
+    if (opensShellMode(text)) return refused(SHELL_MODE_REFUSED);
+    const result = await commands.run({ kind: 'type_into_session', sessionId, text });
+    return result.outcome === 'done'
+      ? said('Entregue no terminal da sessão.')
+      : refused(result.message ?? 'O terminal da sessão não recebeu o texto.');
+  };
+  return {
+    read_session: ({ sessionId }) => Promise.resolve(sessionSummary(dependencies, sessionId)),
     focus_terminal: async ({ sessionId }) => {
       const result = await commands.run({ kind: 'focus_terminal', sessionId });
       return result.outcome === 'done'
         ? said('O terminal está na frente.')
         : refused(result.message ?? 'O terminal não veio para a frente.');
     },
-    ask_you: ({ what }) => {
-      dependencies.askYou(what);
-      return Promise.resolve(said('Pedido mostrado na cara. Espere a pessoa dizer que terminou.'));
+    agent_request: ({ sessionId, text }) => {
+      const found = sessionOf(dependencies, sessionId);
+      if (found === null) return Promise.resolve(refused(`Não há sessão ${sessionId}.`));
+      if (found.waiting !== null || found.state !== 'idle') {
+        return Promise.resolve(
+          refused('A sessão não está parada esperando um pedido. Nada foi digitado.'),
+        );
+      }
+      return typed(sessionId, text);
     },
+    agent_answer: ({ sessionId, answer }) => {
+      const found = sessionOf(dependencies, sessionId);
+      if (found === null) return Promise.resolve(refused(`Não há sessão ${sessionId}.`));
+      if (found.waiting?.kind !== 'question') {
+        return Promise.resolve(
+          refused('A sessão não está esperando uma resposta. Nada foi digitado.'),
+        );
+      }
+      return typed(sessionId, answer);
+    },
+  };
+}
+
+function loopExecutors(dependencies: ToolExecutorDependencies): ToolExecutors {
+  const { loops } = dependencies;
+  const loopAt = (projectId: string, scope: string) => ({
+    projectPath: dependencies.projectPath(projectId),
+    scope,
+  });
+  return {
+    read_loop: async ({ projectId, scope }) =>
+      said(asJson(await loops.read(loopAt(projectId, scope)))),
+    read_pendings: ({ projectId }) =>
+      Promise.resolve(
+        said(
+          asJson(
+            pendingsInOrder(dependencies.workspace())
+              .filter((pending) => pending.projectId === projectId)
+              .map(({ kind, title, reference, count }) => ({ kind, title, reference, count })),
+          ),
+        ),
+      ),
     loop_pause: async ({ projectId, scope }) => {
-      await loops.pause(dependencies.projectPath(projectId), scope, PAUSED_BY_THE_ASSISTANT);
+      await loops.pause(loopAt(projectId, scope), PAUSED_BY_THE_ASSISTANT);
       return said(`Loop ${scope} pausado.`);
     },
     loop_resume: async ({ projectId, scope }) => {
-      await loops.resume(dependencies.projectPath(projectId), scope);
+      await loops.resume(loopAt(projectId, scope));
       return said(`Loop ${scope} retomado.`);
     },
     loop_set_mode: async ({ projectId, scope, mode }) => {
-      await loops.setMode(dependencies.projectPath(projectId), scope, mode);
+      await loops.setMode(loopAt(projectId, scope), mode);
       return said(`Loop ${scope} no modo ${mode}.`);
+    },
+  };
+}
+
+function changeIdentitySetting(
+  dependencies: ToolExecutorDependencies,
+  { key, value }: AssistantToolInput<'setting_change'>,
+): ToolAnswer {
+  const identity = identityPatchSchema.strict().safeParse({ [key]: value });
+  if (!identity.success) return refused(`O valor não serve para ${key}.`);
+  const voiceRefused =
+    identity.data.voice === undefined
+      ? null
+      : (dependencies.voiceRefusal?.(identity.data.voice) ?? null);
+  if (voiceRefused !== null) return refused(voiceRefused);
+  dependencies.changeIdentity(identity.data);
+  return said(`Ajuste ${key} mudado.`);
+}
+
+function changeSetting(
+  dependencies: ToolExecutorDependencies,
+  input: AssistantToolInput<'setting_change'>,
+): ToolAnswer {
+  const { key, value } = input;
+  if (SETTINGS_KEPT_IN_THE_PERSONA_FILE.has(key)) return refused(NOT_AVAILABLE_YET);
+  if (IDENTITY_SETTINGS.has(key)) return changeIdentitySetting(dependencies, input);
+  const patch = assistantSettingsPatchSchema.strict().safeParse({ [key]: value });
+  if (!patch.success) return refused(`O valor não serve para ${key}.`);
+  dependencies.updateAssistantSettings(patch.data);
+  return said(`Ajuste ${key} mudado.`);
+}
+
+function assistantExecutors(dependencies: ToolExecutorDependencies): ToolExecutors {
+  return {
+    read_situation: async () => said(situationText(await dependencies.situation())),
+    ask_you: ({ what }) => {
+      dependencies.askYou(what);
+      return Promise.resolve(said('Pedido mostrado na cara. Espere a pessoa dizer que terminou.'));
     },
     mute: () => {
       dependencies.mute();
@@ -192,26 +258,13 @@ export function createToolExecutors(dependencies: ToolExecutorDependencies): Too
       dependencies.updateAssistantSettings({ voiceOn: !on });
       return Promise.resolve(said(on ? 'Sem voz: respondo só em texto.' : 'Voz de volta.'));
     },
-    setting_change: ({ key, value }) => {
-      if (SETTINGS_KEPT_IN_THE_PERSONA_FILE.has(key)) {
-        return Promise.resolve(refused(NOT_AVAILABLE_YET));
-      }
-      if (IDENTITY_SETTINGS.has(key)) {
-        const identity = identityPatchSchema.strict().safeParse({ [key]: value });
-        if (!identity.success) return Promise.resolve(refused(`O valor não serve para ${key}.`));
-        const voiceRefused =
-          identity.data.voice === undefined
-            ? null
-            : (dependencies.voiceRefusal?.(identity.data.voice) ?? null);
-        if (voiceRefused !== null) return Promise.resolve(refused(voiceRefused));
-        dependencies.changeIdentity(identity.data);
-        return Promise.resolve(said(`Ajuste ${key} mudado.`));
-      }
-      const patch = assistantSettingsPatchSchema.strict().safeParse({ [key]: value });
-      if (!patch.success) return Promise.resolve(refused(`O valor não serve para ${key}.`));
-      dependencies.updateAssistantSettings(patch.data);
-      return Promise.resolve(said(`Ajuste ${key} mudado.`));
-    },
+    setting_change: (input) => Promise.resolve(changeSetting(dependencies, input)),
+  };
+}
+
+function memoryExecutors(dependencies: ToolExecutorDependencies): ToolExecutors {
+  const { memory } = dependencies;
+  return {
     read_memory: ({ note }) => {
       if (note === null) return Promise.resolve(said(memory.index()));
       const text = memory.read(note);
@@ -227,6 +280,12 @@ export function createToolExecutors(dependencies: ToolExecutorDependencies): Too
     },
     memory_remove: async ({ note }) => said(`Memória ${await memory.remove(note)} apagada.`),
     memory_undo: async () => said(`Desfeito: ${await memory.undo()}.`),
+  };
+}
+
+function projectExecutors(dependencies: ToolExecutorDependencies): ToolExecutors {
+  const { files } = dependencies;
+  return {
     read_project_card: async ({ project }) => said(await dependencies.cards.read(project)),
     read_rule_source: (input) => Promise.resolve(said(dependencies.readRuleSource(input))),
     open_session: (input) => dependencies.openSession(input),
@@ -234,33 +293,23 @@ export function createToolExecutors(dependencies: ToolExecutorDependencies): Too
     read_file: (input) => Promise.resolve(said(files.readFile(input))),
     list_folder: ({ path }) => Promise.resolve(said(files.listFolder(path))),
     search_files: (input) => Promise.resolve(said(files.search(input))),
-    agent_request: ({ sessionId, text }) => {
-      const found = session(sessionId);
-      if (found === null) return Promise.resolve(refused(`Não há sessão ${sessionId}.`));
-      if (found.waiting !== null || found.state !== 'idle') {
-        return Promise.resolve(
-          refused('A sessão não está parada esperando um pedido. Nada foi digitado.'),
-        );
-      }
-      return typed(sessionId, text);
-    },
-    agent_answer: ({ sessionId, answer }) => {
-      const found = session(sessionId);
-      if (found === null) return Promise.resolve(refused(`Não há sessão ${sessionId}.`));
-      if (found.waiting?.kind !== 'question') {
-        return Promise.resolve(
-          refused('A sessão não está esperando uma resposta. Nada foi digitado.'),
-        );
-      }
-      return typed(sessionId, answer);
-    },
+  };
+}
+
+export function createToolExecutors(dependencies: ToolExecutorDependencies): ToolExecutors {
+  return {
+    ...assistantExecutors(dependencies),
+    ...desktopExecutors(dependencies),
+    ...agentExecutors(dependencies),
+    ...loopExecutors(dependencies),
+    ...memoryExecutors(dependencies),
+    ...projectExecutors(dependencies),
   };
 }
 
 export async function executeTool(
   executors: ToolExecutors,
-  name: AssistantToolName,
-  input: Record<string, unknown>,
+  { name, input }: { name: AssistantToolName; input: Record<string, unknown> },
 ): Promise<ToolAnswer> {
   const executor = executors[name] as ((input: unknown) => Promise<ToolAnswer>) | undefined;
   if (!executor) return refused(NOT_AVAILABLE_YET);
