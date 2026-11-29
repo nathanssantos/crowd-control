@@ -523,6 +523,9 @@ export const messages = {
     seconds: (seconds: number) => `${String(seconds)} s`,
     wakeByVoice: 'Chamada por voz',
     wakeByVoiceDescription: 'Desligada, ele só ouve quando você aperta o botão ou o atalho.',
+    nameWatermark: 'Nome ao fundo',
+    nameWatermarkDescription:
+      'Ligado, o nome do assistente aparece grande e discreto atrás da linha.',
     voiceOn: 'Voz',
     voiceOnDescription: 'Desligada, ele responde só em texto. Nada é sintetizado.',
     speechVolume: 'Volume da voz',
