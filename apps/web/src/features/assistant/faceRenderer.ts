@@ -130,7 +130,12 @@ type Locations<Names extends readonly string[]> = Record<
   WebGLUniformLocation | null
 >;
 
-function compiled(gl: WebGLRenderingContext, type: number, source: string): WebGLShader | null {
+interface ShaderSource {
+  type: number;
+  source: string;
+}
+
+function compiled(gl: WebGLRenderingContext, { type, source }: ShaderSource): WebGLShader | null {
   const shader = gl.createShader(type);
   if (shader === null) return null;
   gl.shaderSource(shader, source);
@@ -145,8 +150,8 @@ function linked<Names extends readonly string[]>(
   gl: WebGLRenderingContext,
   sources: { fragment: string; uniforms: Names },
 ): { program: WebGLProgram; at: Locations<Names>; corner: number } | null {
-  const vertex = compiled(gl, gl.VERTEX_SHADER, FACE_VERTEX_SHADER);
-  const fragment = compiled(gl, gl.FRAGMENT_SHADER, sources.fragment);
+  const vertex = compiled(gl, { type: gl.VERTEX_SHADER, source: FACE_VERTEX_SHADER });
+  const fragment = compiled(gl, { type: gl.FRAGMENT_SHADER, source: sources.fragment });
   if (vertex === null || fragment === null) return null;
   const program = gl.createProgram();
   gl.attachShader(program, vertex);
@@ -178,13 +183,103 @@ function columnTarget(gl: WebGLRenderingContext) {
   return { texture, framebuffer, width };
 }
 
-function webglPainter(canvas: HTMLCanvasElement): Painter | null {
+type Program<Names extends readonly string[]> = NonNullable<ReturnType<typeof linked<Names>>>;
+
+interface Scene {
+  gl: WebGLRenderingContext;
+  columns: Program<typeof COLUMN_UNIFORMS>;
+  face: Program<typeof FACE_UNIFORMS>;
+  target: NonNullable<ReturnType<typeof columnTarget>>;
+}
+
+interface Pass {
+  texels: number;
+  frame: Frame;
+  columnSpan: ColumnSpan;
+  uniforms: ReturnType<typeof pathUniformsOf> | null;
+}
+
+interface SharedUniforms {
+  at: Locations<typeof SHARED_UNIFORMS>;
+  frame: Frame;
+  columnSpan: ColumnSpan;
+}
+
+function setShared(gl: WebGLRenderingContext, { at, frame, columnSpan }: SharedUniforms) {
+  gl.uniform1f(at.u_time, frame.time);
+  const { weights } = frame;
+  gl.uniform3f(at.u_lookA, weights.idle, weights.listening, weights.thinking);
+  gl.uniform3f(at.u_lookB, weights.speaking, weights.waiting, weights.muted);
+  gl.uniform1f(at.u_glitches, frame.glitches);
+  gl.uniform1f(at.u_margin, columnSpan.margin);
+  gl.uniform1f(at.u_span, columnSpan.span);
+}
+
+function drawColumns({ gl, columns, target }: Scene, { frame, columnSpan, texels }: Pass) {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+  gl.viewport(0, 0, Math.min(texels, target.width), 1);
+  gl.useProgram(columns.program);
+  setShared(gl, { at: columns.at, frame, columnSpan });
+  gl.uniform1f(columns.at.u_input, frame.input);
+  gl.uniform1f(columns.at.u_output, frame.output);
+  gl.uniform1f(columns.at.u_echo, frame.echo);
+  gl.uniform1fv(columns.at.u_inputBands, frame.inputBands ?? SILENT_SPECTRUM);
+  gl.uniform1fv(columns.at.u_outputBands, frame.outputBands ?? SILENT_SPECTRUM);
+  gl.uniform1f(columns.at.u_inputSpectrum, frame.inputBands === null ? 0 : 1);
+  gl.uniform1f(columns.at.u_outputSpectrum, frame.outputBands === null ? 0 : 1);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+const FACE_COLORS = [
+  ['u_line', 'line'],
+  ['u_ghost', 'ghost'],
+  ['u_wait', 'wait'],
+] as const;
+
+function drawFace({ gl, face, target }: Scene, { frame, columnSpan, uniforms }: Pass) {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, frame.width, frame.height);
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.useProgram(face.program);
+  setShared(gl, { at: face.at, frame, columnSpan });
+  gl.uniform2f(face.at.u_size, frame.width, frame.height);
+  gl.uniform1f(face.at.u_dpr, frame.dpr);
+  for (const [name, color] of FACE_COLORS) {
+    const rgb: Rgb = frame.colors[color];
+    gl.uniform3f(face.at[name], rgb[0], rgb[1], rgb[2]);
+  }
+  gl.uniform1f(face.at.u_halo, frame.colors.halo);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, target.texture);
+  gl.uniform1i(face.at.u_columns, 0);
+  gl.uniform1f(face.at.u_columnsWidth, target.width);
+  gl.uniform1f(face.at.u_drawing, uniforms === null ? 0 : 1);
+  gl.uniform1f(face.at.u_fold, frame.drawing?.fold ?? 0);
+  gl.uniform1f(face.at.u_presence, frame.drawing?.presence ?? 1);
+  if (uniforms !== null) {
+    gl.uniform1f(face.at.u_amplitude, uniforms.amplitude);
+    gl.uniform1f(face.at.u_cutoff, uniforms.cutoff);
+    gl.uniform4fv(face.at.u_path, uniforms.path);
+    gl.uniform4fv(face.at.u_chunks, uniforms.chunks);
+  }
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+function sceneOf(canvas: HTMLCanvasElement): Scene | null {
   const gl = canvas.getContext('webgl', { premultipliedAlpha: true, antialias: false });
   if (gl === null) return null;
   const columns = linked(gl, { fragment: FACE_COLUMN_FRAGMENT_SHADER, uniforms: COLUMN_UNIFORMS });
   const face = linked(gl, { fragment: FACE_FRAGMENT_SHADER, uniforms: FACE_UNIFORMS });
   const target = columnTarget(gl);
   if (columns === null || face === null || target === null) return null;
+  return { gl, columns, face, target };
+}
+
+function webglPainter(canvas: HTMLCanvasElement): Painter | null {
+  const scene = sceneOf(canvas);
+  if (scene === null) return null;
+  const { gl, columns, face, target } = scene;
   const corners = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, corners);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
@@ -193,65 +288,14 @@ function webglPainter(canvas: HTMLCanvasElement): Painter | null {
     gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
   }
 
-  const shared = (at: Locations<typeof SHARED_UNIFORMS>, frame: Frame, columnSpan: ColumnSpan) => {
-    gl.uniform1f(at.u_time, frame.time);
-    const { weights } = frame;
-    gl.uniform3f(at.u_lookA, weights.idle, weights.listening, weights.thinking);
-    gl.uniform3f(at.u_lookB, weights.speaking, weights.waiting, weights.muted);
-    gl.uniform1f(at.u_glitches, frame.glitches);
-    gl.uniform1f(at.u_margin, columnSpan.margin);
-    gl.uniform1f(at.u_span, columnSpan.span);
-  };
-  const color = (name: 'u_line' | 'u_ghost' | 'u_wait', rgb: Rgb) => {
-    gl.uniform3f(face.at[name], rgb[0], rgb[1], rgb[2]);
-  };
-
   return {
     kind: 'webgl',
     draw: (frame) => {
       const uniforms = frame.drawing === null ? null : pathUniformsOf(frame.drawing, frame);
       const { margin, span, texels } = columnLayoutOf(uniforms?.span ?? frame.width, frame.dpr);
-      const columnSpan = { margin, span };
-
-      gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
-      gl.viewport(0, 0, Math.min(texels, target.width), 1);
-      gl.useProgram(columns.program);
-      shared(columns.at, frame, columnSpan);
-      gl.uniform1f(columns.at.u_input, frame.input);
-      gl.uniform1f(columns.at.u_output, frame.output);
-      gl.uniform1f(columns.at.u_echo, frame.echo);
-      gl.uniform1fv(columns.at.u_inputBands, frame.inputBands ?? SILENT_SPECTRUM);
-      gl.uniform1fv(columns.at.u_outputBands, frame.outputBands ?? SILENT_SPECTRUM);
-      gl.uniform1f(columns.at.u_inputSpectrum, frame.inputBands === null ? 0 : 1);
-      gl.uniform1f(columns.at.u_outputSpectrum, frame.outputBands === null ? 0 : 1);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.viewport(0, 0, frame.width, frame.height);
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.useProgram(face.program);
-      shared(face.at, frame, columnSpan);
-      gl.uniform2f(face.at.u_size, frame.width, frame.height);
-      gl.uniform1f(face.at.u_dpr, frame.dpr);
-      color('u_line', frame.colors.line);
-      color('u_ghost', frame.colors.ghost);
-      color('u_wait', frame.colors.wait);
-      gl.uniform1f(face.at.u_halo, frame.colors.halo);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, target.texture);
-      gl.uniform1i(face.at.u_columns, 0);
-      gl.uniform1f(face.at.u_columnsWidth, target.width);
-      gl.uniform1f(face.at.u_drawing, uniforms === null ? 0 : 1);
-      gl.uniform1f(face.at.u_fold, frame.drawing?.fold ?? 0);
-      gl.uniform1f(face.at.u_presence, frame.drawing?.presence ?? 1);
-      if (uniforms !== null) {
-        gl.uniform1f(face.at.u_amplitude, uniforms.amplitude);
-        gl.uniform1f(face.at.u_cutoff, uniforms.cutoff);
-        gl.uniform4fv(face.at.u_path, uniforms.path);
-        gl.uniform4fv(face.at.u_chunks, uniforms.chunks);
-      }
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      const pass = { texels, frame, columnSpan: { margin, span }, uniforms };
+      drawColumns(scene, pass);
+      drawFace(scene, pass);
     },
     dispose: () => {
       gl.deleteProgram(columns.program);
@@ -268,7 +312,12 @@ function cssOf(rgb: Rgb, alpha: number): string {
   return `rgb(${String(red)} ${String(green)} ${String(blue)} / ${String(alpha)})`;
 }
 
-function fallbackPath(context: CanvasRenderingContext2D, frame: Frame, drawing: Drawing) {
+interface FallbackDrawing {
+  frame: Frame;
+  drawing: Drawing;
+}
+
+function fallbackPath(context: CanvasRenderingContext2D, { frame, drawing }: FallbackDrawing) {
   const middle = frame.height / 2;
   const amplitude = middle + (trembleOf(frame) * drawing.calm - middle) * drawing.fold;
   const lifted = (index: number) => {
@@ -277,8 +326,7 @@ function fallbackPath(context: CanvasRenderingContext2D, frame: Frame, drawing: 
     const dx = (drawing.points[after * 2] ?? 0) - (drawing.points[before * 2] ?? 0);
     const dy = (drawing.points[after * 2 + 1] ?? 0) - (drawing.points[before * 2 + 1] ?? 0);
     const length = Math.hypot(dx, dy) || 1;
-    const lift =
-      fallbackHeight(index / (PATH_POINTS - 1), frame.time, frame.weights, frame) * amplitude;
+    const lift = fallbackHeight(index / (PATH_POINTS - 1), frame) * amplitude;
     return {
       x: (drawing.points[index * 2] ?? 0) - (dy / length) * lift,
       y: frame.height - ((drawing.points[index * 2 + 1] ?? 0) + (dx / length) * lift),
@@ -314,13 +362,13 @@ function linePainter(canvas: HTMLCanvasElement): Painter | null {
       context.strokeStyle = cssOf(rgb, (1 - 0.7 * frame.weights.muted) * presence);
       context.lineWidth = FALLBACK_WIDTH * frame.dpr;
       if (frame.drawing !== null) {
-        fallbackPath(context, frame, frame.drawing);
+        fallbackPath(context, { frame, drawing: frame.drawing });
         return;
       }
       context.beginPath();
       for (let index = 0; index <= FALLBACK_POINTS; index += 1) {
         const x = index / FALLBACK_POINTS;
-        const y = middle - fallbackHeight(x, frame.time, frame.weights, frame) * middle;
+        const y = middle - fallbackHeight(x, frame) * middle;
         if (index === 0) context.moveTo(0, y);
         else context.lineTo(x * frame.width, y);
       }
@@ -330,18 +378,19 @@ function linePainter(canvas: HTMLCanvasElement): Painter | null {
   };
 }
 
+function restingShapeOf(rest: FaceRest, key: string): RestingShape {
+  if (rest.kind === 'line') return RESTING_LINE;
+  if (rest.kind === 'figure') return { key, shape: { kind: 'figure', figure: rest.figure } };
+  return { key, shape: { kind: 'sign', path: resampled(SIGNS[rest.id]) } };
+}
+
 function restingShapes(): (rest: FaceRest) => RestingShape {
   const known = new Map<string, RestingShape>();
   return (rest) => {
     const key = restKeyOf(rest);
     const cached = known.get(key);
     if (cached !== undefined) return cached;
-    const shaped: RestingShape =
-      rest.kind === 'line'
-        ? RESTING_LINE
-        : rest.kind === 'figure'
-          ? { key, shape: { kind: 'figure', figure: rest.figure } }
-          : { key, shape: { kind: 'sign', path: resampled(SIGNS[rest.id]) } };
+    const shaped = restingShapeOf(rest, key);
     known.set(key, shaped);
     return shaped;
   };
@@ -365,11 +414,97 @@ function showingOf(timeline: SignTimeline): string {
   return request.kind === 'symbol' ? request.id : 'text';
 }
 
-export function startFace(canvas: HTMLCanvasElement, inputs: FaceInputs): () => void {
-  const painter = webglPainter(canvas) ?? linePainter(canvas);
-  canvas.dataset.renderer = painter?.kind ?? 'none';
-  if (painter === null) return () => undefined;
-  const colorsNow = () => faceColorsFrom(canvas.parentElement ?? document.body, inputs.lineColor);
+interface Heard {
+  input: number;
+  output: number;
+  inputBands: Float32Array | null;
+  outputBands: Float32Array | null;
+}
+
+interface Motionless {
+  time: number;
+  weights: FaceWeights;
+  echo: number;
+}
+
+type FaceState = Heard & Motionless;
+
+function heardNow(inputs: FaceInputs, levelShare: number): Heard {
+  const levels = inputs.levels();
+  return {
+    input: loudnessOf(levels?.inputBands, levels?.input ?? 0) * levelShare,
+    output: loudnessOf(levels?.outputBands, levels?.output ?? 0) * levelShare,
+    inputBands: heardSpectrum(levels?.inputBands, levelShare),
+    outputBands: heardSpectrum(levels?.outputBands, levelShare),
+  };
+}
+
+interface FaceStep {
+  heard: Heard;
+  look: FaceLook;
+  elapsedS: number;
+  pace: number;
+}
+
+function followed(state: FaceState, { heard, look, elapsedS, pace }: FaceStep): FaceState {
+  const output = levelToward(state.output, { target: heard.output, elapsedS });
+  return {
+    time: state.time + elapsedS * pace,
+    weights: weightsToward(state.weights, { target: weightsFor(look), elapsedS }),
+    input: levelToward(state.input, { target: heard.input, elapsedS }),
+    output,
+    echo: echoToward(state.echo, { target: output, elapsedS }),
+    inputBands: spectrumToward(state.inputBands, { target: heard.inputBands, elapsedS }),
+    outputBands: spectrumToward(state.outputBands, { target: heard.outputBands, elapsedS }),
+  };
+}
+
+function heldStill(heard: Heard, { time, look }: { time: number; look: FaceLook }): FaceState {
+  return { ...heard, time, weights: weightsFor(look), echo: heard.output };
+}
+
+function fittedCanvas(canvas: HTMLCanvasElement) {
+  const dpr = window.devicePixelRatio || 1;
+  const width = Math.max(1, Math.round(canvas.clientWidth * dpr));
+  const height = Math.max(1, Math.round(canvas.clientHeight * dpr));
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+  return { dpr, width, height };
+}
+
+interface DrawingMoment {
+  nowMs: number;
+  size: { width: number; height: number };
+  state: FaceState;
+}
+
+function drawingAt(timeline: SignTimeline, { nowMs, size, state }: DrawingMoment) {
+  const shapeNow = shapeAt(timeline, nowMs);
+  if (shapeNow.resting) return null;
+  return {
+    ...resolvedShape(shapeNow.shape, {
+      canvas: { width: size.width, height: size.height },
+      time: state.time,
+    }),
+    presence: shapeNow.presence,
+    calm: 1 - WAITING_CALM * state.weights.waiting,
+  };
+}
+
+interface CanvasMarks {
+  sign: string;
+  showing: string;
+}
+
+function markCanvas(canvas: HTMLCanvasElement, { sign, showing }: CanvasMarks) {
+  if (canvas.dataset.sign !== sign) canvas.dataset.sign = sign;
+  if (canvas.dataset.showing !== showing) canvas.dataset.showing = showing;
+}
+
+function watchedColors(canvas: HTMLCanvasElement, lineColor: string) {
+  const colorsNow = () => faceColorsFrom(canvas.parentElement ?? document.body, lineColor);
   let colors = colorsNow();
   const themeWatch = new MutationObserver(() => {
     colors = colorsNow();
@@ -378,83 +513,66 @@ export function startFace(canvas: HTMLCanvasElement, inputs: FaceInputs): () => 
     attributes: true,
     attributeFilter: ['data-theme'],
   });
+  return {
+    current: () => colors,
+    stop: () => {
+      themeWatch.disconnect();
+    },
+  };
+}
+
+function stateAtStart(look: FaceLook): FaceState {
+  return {
+    time: 0,
+    weights: weightsFor(look),
+    input: 0,
+    output: 0,
+    echo: 0,
+    inputBands: null,
+    outputBands: null,
+  };
+}
+
+export function startFace(canvas: HTMLCanvasElement, inputs: FaceInputs): () => void {
+  const painter = webglPainter(canvas) ?? linePainter(canvas);
+  canvas.dataset.renderer = painter?.kind ?? 'none';
+  if (painter === null) return () => undefined;
+  const colors = watchedColors(canvas, inputs.lineColor);
   const pathOf = signPaths();
   const restingShapeOf = restingShapes();
-  let weights = weightsFor(inputs.look());
-  let input = 0;
-  let output = 0;
-  let echo = 0;
-  let inputBands: Float32Array | null = null;
-  let outputBands: Float32Array | null = null;
-  let time = 0;
+  let state = stateAtStart(inputs.look());
   let timeline = restingTimeline(restingShapeOf(inputs.rest()));
   let last = performance.now();
   let frameId = 0;
 
   const render = (now: number) => {
-    const elapsed = Math.min((now - last) / MS_PER_SECOND, LONGEST_STEP_S);
+    const elapsedS = Math.min((now - last) / MS_PER_SECOND, LONGEST_STEP_S);
     last = now;
     const reduced = inputs.reduced();
     const motion = motionFor(reduced);
-    const levels = inputs.levels();
-    const heardInput = loudnessOf(levels?.inputBands, levels?.input ?? 0) * motion.levelShare;
-    const heardOutput = loudnessOf(levels?.outputBands, levels?.output ?? 0) * motion.levelShare;
-    const heardInputBands = heardSpectrum(levels?.inputBands, motion.levelShare);
-    const heardOutputBands = heardSpectrum(levels?.outputBands, motion.levelShare);
+    const heard = heardNow(inputs, motion.levelShare);
     const stillAt = inputs.stillAt();
     const sign = inputs.sign();
     const rest = restingShapeOf(inputs.rest());
+    const look = inputs.look();
     if (stillAt === null) {
-      time += elapsed * motion.pace;
-      weights = weightsToward(weights, weightsFor(inputs.look()), elapsed);
-      input = levelToward(input, heardInput, elapsed);
-      output = levelToward(output, heardOutput, elapsed);
-      echo = echoToward(echo, output, elapsed);
-      inputBands = spectrumToward(inputBands, heardInputBands, elapsed);
-      outputBands = spectrumToward(outputBands, heardOutputBands, elapsed);
+      state = followed(state, { heard, look, elapsedS, pace: motion.pace });
       timeline = advanceTimeline(timeline, { request: sign, rest, pathOf, nowMs: now, reduced });
     } else {
-      time = stillAt;
-      weights = weightsFor(inputs.look());
-      input = heardInput;
-      output = heardOutput;
-      echo = heardOutput;
-      inputBands = heardInputBands;
-      outputBands = heardOutputBands;
+      state = heldStill(heard, { time: stillAt, look });
       timeline = heldTimeline(sign, { path: sign === null ? null : pathOf(sign), rest });
     }
-    const dpr = window.devicePixelRatio || 1;
-    const width = Math.max(1, Math.round(canvas.clientWidth * dpr));
-    const height = Math.max(1, Math.round(canvas.clientHeight * dpr));
-    if (canvas.width !== width || canvas.height !== height) {
-      canvas.width = width;
-      canvas.height = height;
-    }
-    const shapeNow = shapeAt(timeline, now);
-    const drawing = shapeNow.resting
-      ? null
-      : {
-          ...resolvedShape(shapeNow.shape, { canvas: { width, height }, time }),
-          presence: shapeNow.presence,
-          calm: 1 - WAITING_CALM * weights.waiting,
-        };
-    const signState = drawing === null ? 'none' : 'drawing';
-    if (canvas.dataset.sign !== signState) canvas.dataset.sign = signState;
-    const showing = showingOf(timeline);
-    if (canvas.dataset.showing !== showing) canvas.dataset.showing = showing;
+    const size = fittedCanvas(canvas);
+    const drawing = drawingAt(timeline, { nowMs: now, size, state });
+    markCanvas(canvas, {
+      sign: drawing === null ? 'none' : 'drawing',
+      showing: showingOf(timeline),
+    });
     painter.draw({
-      width,
-      height,
-      dpr,
-      time,
-      weights,
-      input,
-      output,
-      echo,
-      inputBands,
-      outputBands,
+      ...size,
+      ...state,
       glitches: motion.glitches,
-      colors,
+      colors: colors.current(),
       drawing,
     });
     frameId = requestAnimationFrame(render);
@@ -463,7 +581,7 @@ export function startFace(canvas: HTMLCanvasElement, inputs: FaceInputs): () => 
 
   return () => {
     cancelAnimationFrame(frameId);
-    themeWatch.disconnect();
+    colors.stop();
     painter.dispose();
   };
 }
