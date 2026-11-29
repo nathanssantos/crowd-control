@@ -169,6 +169,7 @@ describe('the hooks of a project conversation the service opened', () => {
     const server = Fastify();
     const prompts: string[] = [];
     const sessions: string[] = [];
+    const waits: boolean[] = [];
     const ended = { count: 0 };
     registerProjectConversationHook(server, {
       holdsSecret: (candidate) => candidate === SECRET,
@@ -186,6 +187,7 @@ describe('the hooks of a project conversation the service opened', () => {
                 ended.count += 1;
               },
               sessionSeen: (sessionId) => sessions.push(sessionId),
+              waiting: (waiting) => waits.push(waiting),
             }
           : null,
     });
@@ -206,6 +208,15 @@ describe('the hooks of a project conversation the service opened', () => {
     expect(sessions).toEqual(['session-1']);
     await hook('token-2', { hook_event_name: 'UserPromptSubmit', prompt: 'x', session_id: 's' });
     expect(prompts).toEqual(['roda os testes']);
+    for (const hook_event_name of [
+      'PermissionRequest',
+      'PostToolBatch',
+      'PermissionRequest',
+      'Stop',
+    ]) {
+      await hook('token-1', { hook_event_name, session_id: 'session-1', tool_name: 'Bash' });
+    }
+    expect(waits).toEqual([false, true, false, true, false]);
     await hook('token-1', { hook_event_name: 'SessionEnd', session_id: 'session-1' });
     expect(ended.count).toBe(1);
   });

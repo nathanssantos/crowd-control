@@ -461,6 +461,19 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     turn = null;
   };
 
+  const giveWayToANewRequest = () => {
+    if (projectConversation === null) {
+      interruptTurn();
+      return;
+    }
+    if (turn === null) return;
+    const open = turn;
+    silenceTurn();
+    turn = open;
+    if (!open.done) showTurn({ cut: true });
+    turn = null;
+  };
+
   const finishTurn = () => {
     if (turn === null) return;
     const finished = turn;
@@ -518,8 +531,11 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
 
   const voiceOn = () => speaksAloud(settings()) && !muted;
 
+  const waitsInItsTerminal = () => projectConversation?.waitingInTerminal === true;
+
   const holdsSpokenRequests = () =>
-    projectConversation?.canType === true && settings().projectRequestDelayMs > 0;
+    projectConversation?.canType === true &&
+    (settings().projectRequestDelayMs > 0 || waitsInItsTerminal());
 
   const personLine = (id: string, text: string, outcome: AssistantCaption['outcome']) => {
     options.onCaption({
@@ -547,12 +563,12 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
   };
 
   function sendPendingRequest(): void {
-    if (pendingRequest === null) return;
+    if (pendingRequest === null || waitsInItsTerminal()) return;
     const sent = pendingRequest;
     pendingRequest = null;
     cancelTimer('pending_request');
     personLine(sent.id, sent.text, 'done');
-    interruptTurn();
+    giveWayToANewRequest();
     cancelTimer('conversation');
     startTurn(sent.text);
     if (!speaksAloud(settings())) armWindow();
@@ -696,7 +712,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     switch (kind) {
       case 'request':
         if (joined && turn !== null && turn.caption.text !== '') showTurn({ cut: true });
-        interruptTurn();
+        giveWayToANewRequest();
         cancelTimer('conversation');
         startTurn(request);
         if (turn !== null && !overlapsOwnVoice) {
@@ -995,8 +1011,12 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     },
     setProjectConversation: (conversation) => {
       if (conversation !== null && projectConversation === null) send({ kind: 'ask_microphone' });
+      const answered = waitsInItsTerminal() && conversation?.waitingInTerminal !== true;
       projectConversation = conversation;
       if (conversation?.canType !== true) dropPendingRequest();
+      const due =
+        pendingRequest !== null && Date.parse(pendingRequest.sendsAt) <= clock.now().getTime();
+      if (answered && due) sendPendingRequest();
       if (conversation === null && handedOverTo === null) terminalPermissionMode = null;
       publish();
     },
@@ -1038,7 +1058,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
         outcome: 'done',
       });
       talk = 'none';
-      interruptTurn();
+      giveWayToANewRequest();
       cancelTimer('conversation');
       startTurn(text);
       if (!speaksAloud(settings())) armWindow();

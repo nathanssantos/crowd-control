@@ -2003,3 +2003,70 @@ describe('the microphone permission and the speech that does not need it', () =>
     expect(rig.runtime.announce('O microfone não está liberado.')).toBe('spoken');
   });
 });
+
+describe('a new request to a project conversation that is working', () => {
+  const PROJECT = {
+    folder: '/dev/shop',
+    sessionId: 'session-1',
+    terminalId: null,
+    origin: 'running' as const,
+    title: 'Corrige o frete',
+    canType: true,
+  };
+
+  function countingBrain() {
+    const listeners: ((event: BrainEvent) => void)[] = [];
+    const sent: string[] = [];
+    const interrupted: string[] = [];
+    const brain: Brain = {
+      listen: (listener) => {
+        listeners.push(listener);
+        return () => undefined;
+      },
+      send: (turn) => sent.push(turn.text),
+      interrupt: (turnId) => interrupted.push(turnId),
+    };
+    return { brain, sent, interrupted };
+  }
+
+  it('is typed without interrupting it; only "cancela" interrupts', () => {
+    const { brain, sent, interrupted } = countingBrain();
+    const rig = bench({ projectRequestDelayMs: 0 }, { brain });
+    rig.runtime.setProjectConversation(PROJECT);
+    rig.runtime.talk('tap');
+    rig.say('roda os testes');
+    rig.runtime.talk('tap');
+    rig.say('e olha o lint também');
+    expect(sent).toEqual(['roda os testes', 'e olha o lint também']);
+    expect(interrupted).toEqual([]);
+    rig.runtime.talk('tap');
+    rig.say('cancela');
+    expect(interrupted).toHaveLength(1);
+  });
+
+  it('in the assistant own conversation a new request still replaces the turn', () => {
+    const { brain, interrupted } = countingBrain();
+    const rig = bench({}, { brain });
+    rig.runtime.talk('tap');
+    rig.say('roda os testes');
+    rig.runtime.talk('tap');
+    rig.say('e olha o lint também');
+    expect(interrupted).toHaveLength(1);
+  });
+
+  it('while it waits for an answer in its terminal, a spoken request stays pending, even with no delay, until it is answered', () => {
+    const { brain, sent } = countingBrain();
+    const rig = bench({ projectRequestDelayMs: 0 }, { brain });
+    rig.runtime.setProjectConversation({ ...PROJECT, waitingInTerminal: true });
+    rig.runtime.talk('tap');
+    rig.say('sim, pode seguir');
+    rig.clock.advance(LONG);
+    expect(sent).toEqual([]);
+    expect(rig.runtime.status().pendingRequest?.text).toBe('sim, pode seguir');
+    expect(rig.runtime.settlePendingRequest('send')).toBe(true);
+    expect(sent).toEqual([]);
+    rig.runtime.setProjectConversation({ ...PROJECT, waitingInTerminal: false });
+    expect(sent).toEqual(['sim, pode seguir']);
+    expect(rig.runtime.status().pendingRequest).toBeNull();
+  });
+});

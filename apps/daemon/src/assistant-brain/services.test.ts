@@ -556,8 +556,8 @@ describe('the assistant brain, wired in the service', () => {
     await services.start();
     const folder = join(projects, 'assistant');
     const before = manager.snapshot().settings.assistant;
-    await services.routes.projects?.attach(folder, null);
-    const brain = services.routes.projects?.current(folder)?.brain;
+    await services.projects.attach(folder, null);
+    const brain = services.projects.current(folder)?.brain;
     const transcript = join(dataDirectory, 'project.jsonl');
     writeFileSync(transcript, '');
     await brain?.prompted({

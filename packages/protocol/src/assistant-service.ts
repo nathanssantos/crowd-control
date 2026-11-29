@@ -22,6 +22,7 @@ export const projectConversationSchema = z.object({
   canType: z.boolean(),
   model: z.string().nullable().optional(),
   effort: z.string().nullable().optional(),
+  waitingInTerminal: z.boolean().optional(),
 });
 export type ProjectConversation = z.infer<typeof projectConversationSchema>;
 

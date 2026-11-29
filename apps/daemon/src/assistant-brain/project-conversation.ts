@@ -299,6 +299,12 @@ export function createProjectConversations(
     return { attached, opened: await openedInAWindow(options.commands, opened) };
   };
 
+  const markWaiting = (entry: Held, waits: boolean) => {
+    if ((entry.conversation.waitingInTerminal ?? false) === waits) return;
+    entry.conversation = { ...entry.conversation, waitingInTerminal: waits };
+    record(entry.conversation);
+  };
+
   const byToken = (token: string): [string, Held] | null =>
     [...held].find(([, entry]) => entry.token === token) ?? null;
 
@@ -339,6 +345,9 @@ export function createProjectConversations(
         brain: entry.brain,
         ended: () => {
           detach(key, 'session_ended');
+        },
+        waiting: (waits) => {
+          markWaiting(entry, waits);
         },
         sessionSeen: (sessionId) => {
           if (entry.conversation.sessionId === sessionId) return;
@@ -391,6 +400,18 @@ export function createProjectConversations(
       }
     },
     watch: (event) => {
+      if (event.type === 'terminal.session_seen') {
+        const { session } = event.payload;
+        for (const [, entry] of held) {
+          if (
+            entry.conversation.origin === 'running' &&
+            entry.conversation.sessionId === session.id
+          ) {
+            markWaiting(entry, session.waiting !== null);
+          }
+        }
+        return;
+      }
       if (event.type === 'terminal.closed') {
         const found = [...held].find(
           ([, entry]) => entry.conversation.terminalId === event.payload.terminalId,

@@ -28,7 +28,11 @@ export interface HookTarget {
   brain: Pick<TerminalBrain, 'prompted' | 'stopped'>;
   ended: () => void;
   sessionSeen?: (sessionId: string) => void;
+  waiting?: (waits: boolean) => void;
 }
+
+const WAITS_FOR_AN_ANSWER = 'PermissionRequest';
+const MOVED_ON = new Set(['PostToolBatch', 'UserPromptSubmit', 'Stop', 'StopFailure']);
 
 export interface TerminalHookOptions {
   holdsSecret: (candidate: string | undefined) => boolean;
@@ -90,6 +94,8 @@ function registerHookRoute(
     const hook = parsed.data;
     if (hook.agent_id !== undefined) return reply.code(204).send();
     if (hook.session_id !== undefined) target.sessionSeen?.(hook.session_id);
+    if (hook.hook_event_name === WAITS_FOR_AN_ANSWER) target.waiting?.(true);
+    if (MOVED_ON.has(hook.hook_event_name)) target.waiting?.(false);
     const transcriptPath = hook.transcript_path ?? null;
     const reported = { permissionMode: hook.permission_mode ?? null, effort: hook.effort ?? null };
     switch (hook.hook_event_name) {
