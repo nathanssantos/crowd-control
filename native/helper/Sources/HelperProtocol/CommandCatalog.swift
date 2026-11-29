@@ -68,6 +68,8 @@ public enum CommandName {
     public static let windowState = "window.state"
     public static let testMenuSelect = "test.menuSelect"
     public static let testWindowScript = "test.windowScript"
+    public static let windowInspect = "window.inspect"
+    public static let testWindowPointer = "test.windowPointer"
 }
 
 public enum EventName {
@@ -130,6 +132,8 @@ public enum CommandCatalog {
         CommandDescriptor(CommandName.windowState),
         CommandDescriptor(CommandName.testMenuSelect, testModeOnly: true),
         CommandDescriptor(CommandName.testWindowScript, testModeOnly: true),
+        CommandDescriptor(CommandName.windowInspect),
+        CommandDescriptor(CommandName.testWindowPointer, testModeOnly: true),
     ]
 
     public static func descriptor(named name: String) -> CommandDescriptor? {

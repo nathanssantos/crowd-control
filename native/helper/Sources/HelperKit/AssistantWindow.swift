@@ -5,6 +5,46 @@ import WebKit
 
 final class AssistantWebView: WKWebView {
     var menuProvider: (() -> NSMenu)?
+    private(set) var lastMouseDown: NSEvent?
+    private var hoverArea: NSTrackingArea?
+
+    static let hoverOptions: NSTrackingArea.Options = [.activeAlways, .mouseMoved, .mouseEnteredAndExited, .inVisibleRect]
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        updateTrackingAreas()
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverArea { removeTrackingArea(hoverArea) }
+        let area = NSTrackingArea(rect: .zero, options: AssistantWebView.hoverOptions, owner: self, userInfo: nil)
+        addTrackingArea(area)
+        hoverArea = area
+    }
+
+    var tracksHoverWhenInactive: Bool {
+        trackingAreas.contains { $0.owner === self && $0.options.contains(.activeAlways) && $0.options.contains(.mouseMoved) }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        lastMouseDown = event
+        super.mouseDown(with: event)
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        guard window?.isKeyWindow == false else { return super.mouseMoved(with: event) }
+        let point = convert(event.locationInWindow, from: nil)
+        let top = isFlipped ? point.y : bounds.height - point.y
+        evaluateJavaScript("window.\(WindowPageScript.hoverFunction)?.(\(Double(point.x)), \(Double(top)))")
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        guard window?.isKeyWindow == false else { return super.mouseExited(with: event) }
+        evaluateJavaScript("window.\(WindowPageScript.hoverFunction)?.(null, null)")
+    }
 
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         guard let provided = menuProvider?() else { return }
@@ -16,29 +56,120 @@ final class AssistantWebView: WKWebView {
     }
 }
 
-final class GripView: NSView {
-    var band: CGFloat = 12
-    var menuProvider: (() -> NSMenu)?
-
-    override var mouseDownCanMoveWindow: Bool { true }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        let local = convert(point, from: superview)
-        guard bounds.contains(local) else { return nil }
-        return bounds.insetBy(dx: band, dy: band).contains(local) ? nil : self
+final class GlassView: NSVisualEffectView {
+    var circular = false {
+        didSet { needsLayout = true }
     }
 
-    override func rightMouseDown(with event: NSEvent) {
-        guard let menu = menuProvider?() else { return }
-        NSMenu.popUpContextMenu(menu, with: event, for: self)
+    override func layout() {
+        super.layout()
+        maskImage = circular ? GlassView.circleMask(size: bounds.size) : nil
+    }
+
+    static func circleMask(size: NSSize) -> NSImage {
+        NSImage(size: size, flipped: false) { rect in
+            NSColor.black.setFill()
+            NSBezierPath(ovalIn: rect).fill()
+            return true
+        }
+    }
+}
+
+final class WidgetContent: NSView {
+    var circular = true {
+        didSet { needsLayout = true }
+    }
+
+    override func layout() {
+        super.layout()
+        layer?.cornerRadius = circular ? min(bounds.width, bounds.height) / 2 : 0
+        layer?.masksToBounds = circular
+    }
+
+    func insideShape(_ point: NSPoint) -> Bool {
+        guard circular else { return bounds.contains(point) }
+        let radius = min(bounds.width, bounds.height) / 2
+        return hypot(point.x - bounds.midX, point.y - bounds.midY) <= radius
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard insideShape(convert(point, from: superview)) else { return nil }
+        return super.hitTest(point)
     }
 }
 
 final class WidgetPanel: NSPanel {
-    var acceptsKey = false
-
-    override var canBecomeKey: Bool { acceptsKey }
+    override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+}
+
+final class ScriptMessageRelay: NSObject, WKScriptMessageHandler {
+    var received: ((String) -> Void)?
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        received?(message.name)
+    }
+}
+
+enum WindowPageScript {
+    static let dragMessage = "windowDrag"
+    static let dragAttribute = "data-window-drag"
+    static let noDragAttribute = "data-window-no-drag"
+    static let hoverAttribute = "data-window-hover"
+    static let hoverFunction = "__crowdControlHover"
+    static let source = """
+    document.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0 || !(event.target instanceof Element)) return;
+      if (!event.target.closest('[\(dragAttribute)]')) return;
+      if (event.target.closest('button, a, input, textarea, select, [contenteditable], [\(noDragAttribute)]')) return;
+      window.webkit?.messageHandlers?.\(dragMessage)?.postMessage(null);
+    }, true);
+    (() => {
+      let current = null;
+      const fire = (target, type, related, x, y, bubbles) => {
+        const Kind = type.startsWith('pointer') ? PointerEvent : MouseEvent;
+        target.dispatchEvent(new Kind(type, {
+          bubbles, cancelable: bubbles, composed: true, clientX: x ?? 0, clientY: y ?? 0,
+          relatedTarget: related, pointerType: 'mouse', isPrimary: true, view: window,
+        }));
+      };
+      const chain = (element) => {
+        const list = [];
+        for (let at = element; at; at = at.parentElement) list.push(at);
+        return list;
+      };
+      window.\(hoverFunction) = (x, y) => {
+        const next = x === null ? null : document.elementFromPoint(x, y);
+        if (next !== current) {
+          const leaving = current ? chain(current).filter((each) => !next || !each.contains(next)) : [];
+          const entering = next ? chain(next).filter((each) => !current || !each.contains(current)).reverse() : [];
+          if (current) {
+            current.removeAttribute('\(hoverAttribute)');
+            fire(current, 'pointerout', next, x, y, true);
+            fire(current, 'mouseout', next, x, y, true);
+            for (const each of leaving) {
+              fire(each, 'pointerleave', next, x, y, false);
+              fire(each, 'mouseleave', next, x, y, false);
+            }
+          }
+          if (next) {
+            next.setAttribute('\(hoverAttribute)', '');
+            fire(next, 'pointerover', current, x, y, true);
+            fire(next, 'mouseover', current, x, y, true);
+            for (const each of entering) {
+              fire(each, 'pointerenter', current, x, y, false);
+              fire(each, 'mouseenter', current, x, y, false);
+            }
+          }
+          current = next;
+        }
+        if (next) {
+          fire(next, 'pointermove', null, x, y, true);
+          fire(next, 'mousemove', null, x, y, true);
+        }
+      };
+    })();
+    """
 }
 
 struct StoredWindow: Codable {
@@ -49,13 +180,14 @@ struct StoredWindow: Codable {
 }
 
 final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationDelegate {
-    static let defaultWidgetSize = NSSize(width: 360, height: 140)
+    static let defaultWidgetDiameter: CGFloat = 168
+    static let minimumWidgetDiameter: CGFloat = 120
+    static let maximumWidgetDiameter: CGFloat = 360
     static let defaultWindowSize = NSSize(width: 960, height: 640)
     static let minimumSize = NSSize(width: 160, height: 60)
-    static let gripBand: CGFloat = 12
     static let saveDelaySeconds = 0.3
-    static let modifierPollSeconds = 0.1
     static let offscreenOrigin = NSPoint(x: -20_000, y: -20_000)
+    static let cornerProbeFraction: CGFloat = 0.06
 
     var onChange: ((JSONValue) -> Void)?
     var onMenuSelected: ((String) -> Void)?
@@ -64,21 +196,22 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
     private let storeURL: URL
     private let offscreen: Bool
     private let webView: AssistantWebView
-    private let grip = GripView()
+    private let glass = GlassView()
+    private let dragRelay = ScriptMessageRelay()
     private let widget: WidgetPanel
     private let window: NSWindow
-    private let widgetContainer = NSView()
+    private let widgetContainer = WidgetContent()
     private let windowContainer = NSView()
     private var mode: WindowMode = .widget
     private var visible = false
-    private var interactive = false
+    private var interactive = true
+    private var passThroughWasSet = false
+    private var dragRequests = 0
     private var alwaysOnTop = true
     private var fullScreen = false
     private var menuItems = WindowMenuItem.fallback
     private var currentURL: URL?
     private var frames: [WindowMode: NSRect] = [:]
-    private var monitors: [Any] = []
-    private var modifierPoll: Timer?
     private var pendingSave: DispatchWorkItem?
     private var pendingCompact = false
 
@@ -87,10 +220,14 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
         self.offscreen = offscreen
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
+        configuration.userContentController.addUserScript(
+            WKUserScript(source: WindowPageScript.source, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        )
+        configuration.userContentController.add(dragRelay, name: WindowPageScript.dragMessage)
         webView = AssistantWebView(frame: .zero, configuration: configuration)
         webView.setValue(false, forKey: "drawsBackground")
         widget = WidgetPanel(
-            contentRect: NSRect(origin: .zero, size: AssistantWindowController.defaultWidgetSize),
+            contentRect: NSRect(origin: .zero, size: AssistantWindowController.widgetSize(AssistantWindowController.defaultWidgetDiameter)),
             styleMask: [.borderless, .nonactivatingPanel, .resizable],
             backing: .buffered,
             defer: true
@@ -107,9 +244,7 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
         webView.navigationDelegate = self
         webView.autoresizingMask = [.width, .height]
         webView.menuProvider = { [weak self] in self?.buildMenu() ?? NSMenu() }
-        grip.band = AssistantWindowController.gripBand
-        grip.autoresizingMask = [.width, .height]
-        grip.menuProvider = webView.menuProvider
+        dragRelay.received = { [weak self] _ in self?.dragRequested() }
         restore()
     }
 
@@ -119,14 +254,22 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
         widget.becomesKeyOnlyIfNeeded = true
         widget.isOpaque = false
         widget.backgroundColor = .clear
-        widget.hasShadow = false
+        widget.hasShadow = true
+        widget.acceptsMouseMovedEvents = true
         widget.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        widget.minSize = AssistantWindowController.minimumSize
+        widget.contentAspectRatio = NSSize(width: 1, height: 1)
+        widget.minSize = AssistantWindowController.widgetSize(AssistantWindowController.minimumWidgetDiameter)
+        widget.maxSize = AssistantWindowController.widgetSize(AssistantWindowController.maximumWidgetDiameter)
         widget.isReleasedWhenClosed = false
         widget.delegate = self
         widget.contentView = widgetContainer
         widgetContainer.wantsLayer = true
         widgetContainer.layer?.backgroundColor = NSColor.clear.cgColor
+        glass.material = .hudWindow
+        glass.blendingMode = .behindWindow
+        glass.state = .active
+        glass.circular = true
+        glass.autoresizingMask = [.width, .height]
     }
 
     private func configureWindow() {
@@ -159,14 +302,33 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
         visible = false
         widget.orderOut(nil)
         window.orderOut(nil)
-        stopMonitoring()
         changed()
     }
 
+    static func widgetSize(_ diameter: CGFloat) -> NSSize {
+        NSSize(width: diameter, height: diameter)
+    }
+
+    static func diameter(_ side: CGFloat) -> CGFloat {
+        min(maximumWidgetDiameter, max(minimumWidgetDiameter, side))
+    }
+
+    static func squared(_ frame: NSRect) -> NSRect {
+        let side = diameter(min(frame.width, frame.height))
+        return NSRect(x: frame.maxX - side, y: frame.minY, width: side, height: side)
+    }
+
     func setFrame(x: Double?, y: Double?, width: Double?, height: Double?) {
-        var frame = active.frame
-        if let width { frame.size.width = max(AssistantWindowController.minimumSize.width, width) }
-        if let height { frame.size.height = max(AssistantWindowController.minimumSize.height, height) }
+        var frame = storedFrame(of: active)
+        if mode == .widget {
+            if let side = width ?? height {
+                let diameter = AssistantWindowController.diameter(side)
+                frame.size = AssistantWindowController.widgetSize(diameter)
+            }
+        } else {
+            if let width { frame.size.width = max(AssistantWindowController.minimumSize.width, width) }
+            if let height { frame.size.height = max(AssistantWindowController.minimumSize.height, height) }
+        }
         if let x { frame.origin.x = x }
         if let y { frame.origin.y = y }
         frames[mode] = frame
@@ -180,15 +342,9 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
         frames[mode] = storedFrame(of: active)
         active.orderOut(nil)
         webView.removeFromSuperview()
-        grip.removeFromSuperview()
+        glass.removeFromSuperview()
         mode = next
-        let container = next == .widget ? widgetContainer : windowContainer
-        webView.frame = container.bounds
-        container.addSubview(webView)
-        if next == .widget {
-            grip.frame = container.bounds
-            container.addSubview(grip)
-        }
+        attachContent()
         applyFrame(frames[next] ?? defaultFrame(for: next), to: active)
         applyLevel()
         if !offscreen {
@@ -201,7 +357,7 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
 
     func setInteractive(_ value: Bool) {
         interactive = value
-        updatePassThrough()
+        applyMouse()
         changed()
     }
 
@@ -332,12 +488,12 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
         if NSApp.isHidden { NSApp.unhideWithoutActivation() }
         if mode == .widget {
             widget.orderFrontRegardless()
-            startMonitoring()
+            widget.invalidateShadow()
         } else {
             NSApp.activate()
             window.makeKeyAndOrderFront(nil)
         }
-        updatePassThrough()
+        applyMouse()
     }
 
     private func applyLevel() {
@@ -357,7 +513,7 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
     }
 
     private func defaultFrame(for mode: WindowMode) -> NSRect {
-        let size = mode == .widget ? AssistantWindowController.defaultWidgetSize : AssistantWindowController.defaultWindowSize
+        let size = mode == .widget ? AssistantWindowController.widgetSize(AssistantWindowController.defaultWidgetDiameter) : AssistantWindowController.defaultWindowSize
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let origin = mode == .widget
             ? NSPoint(x: screen.maxX - size.width - 24, y: screen.minY + 24)
@@ -365,50 +521,106 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
         return NSRect(origin: origin, size: size)
     }
 
-    private func startMonitoring() {
-        guard monitors.isEmpty, !offscreen else { return }
-        let events: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged]
-        if let global = NSEvent.addGlobalMonitorForEvents(matching: events, handler: { [weak self] _ in self?.updatePassThrough() }) {
-            monitors.append(global)
-        }
-        if let local = NSEvent.addLocalMonitorForEvents(matching: events, handler: { [weak self] event in
-            self?.updatePassThrough()
-            return event
-        }) {
-            monitors.append(local)
-        }
-        let poll = Timer(timeInterval: AssistantWindowController.modifierPollSeconds, repeats: true) { [weak self] _ in
-            self?.updatePassThrough()
-        }
-        RunLoop.main.add(poll, forMode: .common)
-        modifierPoll = poll
-    }
-
-    private func stopMonitoring() {
-        monitors.forEach(NSEvent.removeMonitor)
-        monitors.removeAll()
-        modifierPoll?.invalidate()
-        modifierPoll = nil
-    }
-
-    private func updatePassThrough() {
+    private func applyMouse() {
         guard !offscreen else {
             widget.ignoresMouseEvents = true
             window.ignoresMouseEvents = true
             return
         }
-        window.ignoresMouseEvents = false
-        widget.acceptsKey = interactive
-        guard !interactive else {
+        if !interactive {
+            widget.ignoresMouseEvents = true
+            passThroughWasSet = true
+        } else if passThroughWasSet {
             widget.ignoresMouseEvents = false
-            return
         }
-        let pointer = NSEvent.mouseLocation
+    }
+
+    private func dragRequested() {
+        dragRequests += 1
+        guard mode == .widget, !offscreen, let event = webView.lastMouseDown, NSEvent.pressedMouseButtons & 1 == 1 else { return }
+        widget.performDrag(with: event)
+    }
+
+    private func attachContent() {
+        if mode == .widget {
+            glass.frame = widgetContainer.bounds
+            widgetContainer.addSubview(glass)
+            webView.frame = widgetContainer.bounds
+            widgetContainer.addSubview(webView)
+        } else {
+            webView.frame = windowContainer.bounds
+            windowContainer.addSubview(webView)
+        }
+    }
+
+    func inspect() -> JSONValue {
         let frame = widget.frame
-        let inside = frame.contains(pointer)
-        let onGrip = inside && !frame.insetBy(dx: AssistantWindowController.gripBand, dy: AssistantWindowController.gripBand).contains(pointer)
-        let optionHeld = NSEvent.modifierFlags.contains(.option)
-        widget.ignoresMouseEvents = !(onGrip || (inside && optionHeld))
+        let center = NSPoint(x: frame.midX, y: frame.midY)
+        let corner = NSPoint(
+            x: frame.minX + frame.width * AssistantWindowController.cornerProbeFraction,
+            y: frame.minY + frame.height * AssistantWindowController.cornerProbeFraction
+        )
+        let local = NSPoint(x: widgetContainer.bounds.midX, y: widgetContainer.bounds.midY)
+        let localCorner = NSPoint(
+            x: widgetContainer.bounds.width * AssistantWindowController.cornerProbeFraction,
+            y: widgetContainer.bounds.height * AssistantWindowController.cornerProbeFraction
+        )
+        let hitCenter = widgetContainer.superview == nil ? widgetContainer.hitTest(local) : widgetContainer.hitTest(widgetContainer.convert(local, to: widgetContainer.superview))
+        let hitCorner = widgetContainer.superview == nil ? widgetContainer.hitTest(localCorner) : widgetContainer.hitTest(widgetContainer.convert(localCorner, to: widgetContainer.superview))
+        let event = NSEvent.mouseEvent(
+            with: .rightMouseDown, location: widgetContainer.convert(local, to: nil), modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: widget.windowNumber, context: nil,
+            eventNumber: 0, clickCount: 1, pressure: 1
+        )
+        var titles: [JSONValue] = []
+        if let event {
+            let menu = NSMenu()
+            menu.addItem(withTitle: "Reload", action: nil, keyEquivalent: "")
+            webView.willOpenMenu(menu, with: event)
+            titles = menu.items.map { .string($0.isSeparatorItem ? "-" : $0.title) }
+        }
+        let windowNumber = widget.windowNumber
+        return [
+            "mode": .string(mode.rawValue),
+            "windowUnderCenter": .bool(NSWindow.windowNumber(at: center, belowWindowWithWindowNumber: 0) == windowNumber),
+            "windowUnderCorner": .bool(NSWindow.windowNumber(at: corner, belowWindowWithWindowNumber: 0) == windowNumber),
+            "hitCenterIsPage": .bool(hitCenter?.isDescendant(of: webView) ?? false),
+            "hitCornerIsNothing": .bool(hitCorner == nil),
+            "ignoresMouseEvents": .bool(widget.ignoresMouseEvents),
+            "canBecomeKey": .bool(widget.canBecomeKey),
+            "acceptsFirstMouse": .bool(webView.acceptsFirstMouse(for: event)),
+            "acceptsMouseMovedEvents": .bool(widget.acceptsMouseMovedEvents),
+            "tracksHoverWhenInactive": .bool(webView.tracksHoverWhenInactive),
+            "glass": [
+                "present": .bool(glass.superview === widgetContainer),
+                "behindWindow": .bool(glass.blendingMode == .behindWindow),
+                "material": .string(glass.material == .hudWindow ? "hudWindow" : String(glass.material.rawValue)),
+                "masked": .bool(glass.maskImage != nil),
+                "belowPage": .bool(widgetContainer.subviews.firstIndex(of: glass).map { $0 < (widgetContainer.subviews.firstIndex(of: webView) ?? 0) } ?? false),
+            ],
+            "square": .bool(abs(frame.width - frame.height) < 0.5 && abs(storedFrame(of: widget).width - storedFrame(of: widget).height) < 0.5),
+            "diameter": .number(Double(storedFrame(of: widget).width)),
+            "hasShadow": .bool(widget.hasShadow),
+            "menuForRightClick": .array(titles),
+            "dragRequests": .number(Double(dragRequests)),
+        ]
+    }
+
+    func sendPointer(_ kind: String, fractionX: Double, fractionY: Double) throws {
+        let bounds = webView.bounds
+        let local = NSPoint(x: bounds.width * fractionX, y: bounds.height * (webView.isFlipped ? fractionY : 1 - fractionY))
+        let location = webView.convert(local, to: nil)
+        let types: [String: NSEvent.EventType] = ["moved": .mouseMoved, "down": .leftMouseDown, "up": .leftMouseUp, "rightDown": .rightMouseDown]
+        guard let type = types[kind] else { throw ControlFailure.invalidParam("kind", "must be moved, down, up or rightDown") }
+        guard let event = NSEvent.mouseEvent(
+            with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: active.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: type == .mouseMoved ? 0 : 1
+        ) else { throw ControlFailure(code: ErrorCode.internalFailure, message: "The event could not be built.") }
+        if type == .mouseMoved {
+            webView.mouseMoved(with: event)
+        } else {
+            active.sendEvent(event)
+        }
     }
 
     private func restore() {
@@ -417,17 +629,16 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
             return
         }
         alwaysOnTop = stored.alwaysOnTop
-        if let values = stored.widget, values.count == 4 { frames[.widget] = NSRect(x: values[0], y: values[1], width: values[2], height: values[3]) }
+        if let values = stored.widget, values.count == 4 {
+            frames[.widget] = AssistantWindowController.squared(NSRect(x: values[0], y: values[1], width: values[2], height: values[3]))
+        }
         if let values = stored.window, values.count == 4 { frames[.window] = NSRect(x: values[0], y: values[1], width: values[2], height: values[3]) }
         setUpContainer()
         if WindowMode(rawValue: stored.mode) == .window { setMode(.window) }
     }
 
     private func setUpContainer() {
-        webView.frame = widgetContainer.bounds
-        widgetContainer.addSubview(webView)
-        grip.frame = widgetContainer.bounds
-        widgetContainer.addSubview(grip)
+        attachContent()
         applyFrame(frames[.widget] ?? defaultFrame(for: .widget), to: widget)
         applyFrame(frames[.window] ?? defaultFrame(for: .window), to: window)
         applyLevel()
@@ -461,6 +672,7 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
     }
 
     func windowDidResize(_ notification: Notification) {
+        if (notification.object as? NSWindow) === widget { widget.invalidateShadow() }
         scheduleSave()
         changed()
     }

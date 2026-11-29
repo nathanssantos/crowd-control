@@ -152,10 +152,12 @@ prompting, and fails with `permission.missing` when it is not granted. Only `per
 | `window.hide` | — | — | the window state |
 | `window.setFrame` | any of `x`, `y`, `width`, `height` (points, origin at the bottom left of the main screen) | — | the window state. Applies to the current mode and is remembered |
 | `window.setMode` | `mode`: `widget` or `window` | — | the window state |
-| `window.setInteractive` | `interactive` bool | — | the window state. Widget only: `true` takes every click, `false` lets ordinary clicks pass |
+| `window.setInteractive` | `interactive` bool | — | the window state. Widget only: `true` (the default) takes the clicks inside the circle, `false` lets every click pass |
 | `window.perform` | `action`: one of the built-in menu ids | — | `performed`, `reason` (when not performed), `state` |
 | `window.setMenu` | `items`: the menu (below) | — | the window state. Replaces the whole menu |
 | `window.state` | — | — | `visible` (asked to show), `onScreen` (AppKit says the window is ordered in), `mode`, `frame` {`x`, `y`, `width`, `height`}, `interactive`, `alwaysOnTop`, `fullScreen`, `url` (without the fragment), `offscreen`, `menu` |
+| `window.inspect` | — | — | What decides the mouse, measured on the real objects: `windowUnderCenter` and `windowUnderCorner` (is the widget the window macOS would hit at the center and at a corner of its square), `hitCenterIsPage`, `hitCornerIsNothing`, `ignoresMouseEvents`, `canBecomeKey`, `acceptsFirstMouse`, `acceptsMouseMovedEvents`, `tracksHoverWhenInactive`, `glass` {`present`, `behindWindow`, `material`, `masked`, `belowPage`}, `square`, `diameter`, `hasShadow`, `menuForRightClick` (the titles of the menu a right click in the middle opens), `dragRequests` |
+| `test.windowPointer` | `kind`: `moved`, `down`, `up` or `rightDown`; `x`, `y`: fractions of the page (0 to 1, from the top left, default 0.5) | — | `sent`. Test mode only: a mouse event built for that point. `down`, `up` and `rightDown` go through the window, as a click would; `moved` goes to the page, as the hover tracking delivers it |
 | `test.menuSelect` | `id` | — | `selected`. Test mode only: the same path as a click on that menu item. Fails with `window.menuItemUnknown` or `window.menuItemDisabled` |
 | `test.windowScript` | `script` | — | `result` (a string or null). Test mode only: runs JavaScript in the page |
 
@@ -277,7 +279,8 @@ What the real devices showed (`pnpm helper:devices:test`, see `docs/assistente/m
 ## The assistant window
 
 The face outside VS Code. One web page in two modes of the same window. In test mode every window is invisible
-(`offscreen: true`): alpha 0, never activated, never in full screen, clicks always pass.
+(`offscreen: true`): alpha 0, never activated, never in full screen, and the system's clicks always pass; a test
+sends its own with `test.windowPointer`.
 
 | | `widget` | `window` |
 |---|---|---|
@@ -285,21 +288,26 @@ The face outside VS Code. One web page in two modes of the same window. In test 
 | Level | Floating (above the windows of other apps); `window.toggleAlwaysOnTop` makes it normal | Normal; `window.toggleAlwaysOnTop` makes it floating |
 | Spaces | Every Space, and over full-screen apps (`canJoinAllSpaces`, `fullScreenAuxiliary`) | Its own: it can be zoomed and enter the macOS full screen in a Space of its own |
 | Focus | Clicking it does not take the focus from the app the person types in | Activates like any app. The app shows in the Dock and in Cmd+Tab while this mode is on |
-| Background | Transparent | The page's |
-| Default size | 360 × 140 | 960 × 640 |
-| Moving | By its border (a 12 pt band) | By the title bar |
+| Shape | A circle: a square frame (kept square when resized) with the content, the glass and the shadow masked to a circle | A rectangle |
+| Background | Glass: the blur of what is behind it (`NSVisualEffectView`, `hudWindow`, behind the window, following the system appearance), under a transparent page | The page's, opaque |
+| Default size | 168 pt across (120 to 360) | 960 × 640 |
+| Moving | By any part of the page marked `data-window-drag` | By the title bar |
 
 - **The page and the token.** `window.show` loads `url` with the token in the fragment (`#token=…`). The token goes
   only over the control socket. The helper keeps it in memory, never logs it, and never sends it back: `window.state`
   and every event carry the URL without the fragment. The page may navigate only inside the same origin (or the same
   file).
-- **Clicks while the widget lets them pass** (`interactive: false`). macOS lets a window take all clicks or none.
-  The helper decides by the pointer's position, from a global monitor of mouse movement (which needs no permission):
-  - over the 12 pt border band, the widget takes the click: right click opens the menu, and dragging moves it;
-  - with Option held, the whole widget takes the click;
-  - anywhere else, the click passes to the app below.
-  Right click in the middle of the widget, without Option, reaches the app below. Deciding per click would need an
-  event tap, which needs the Input Monitoring permission.
+- **The mouse.** The widget takes the clicks inside its circle, without becoming the key window and without taking
+  the focus from the app the person types in. The page answers the first click (`acceptsFirstMouse`), and hover and
+  mouse movement reach it while another app is in front (a tracking area that is always active). A click in a corner
+  of the square, outside the circle, passes to what is behind. A right click anywhere in the circle opens the menu
+  below, never the web view's own menu.
+- **Dragging.** The helper adds a script to the page: a primary-button press on an element inside
+  `[data-window-drag]` moves the window, unless the element is a control (`button`, `a`, `input`, `textarea`,
+  `select`, `[contenteditable]`) or sits inside `[data-window-no-drag]`. The page marks the regions; the helper moves
+  the window.
+- **A widget stored by an older helper** (a rectangle) comes back as a square: the shorter side, kept within the
+  limits, anchored at the same bottom right corner.
 - **Memory.** Mode, size and position of each mode, and always-on-top, go to `<data-dir>/window.json` and come back
   on the next start.
 - **Voice does not depend on the window.** Showing, hiding and changing mode change nothing in capture and playback.
