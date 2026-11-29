@@ -65,6 +65,7 @@ interface Piece {
 interface Turn {
   id: string;
   caption: AssistantCaption;
+  published: string;
   pending: Piece[];
   done: boolean;
   waitsForYou: boolean;
@@ -246,8 +247,11 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
   const showTurn = (change: Partial<AssistantCaption>) => {
     if (turn === null) return;
     turn.caption = { ...turn.caption, ...change };
-    if (turn.caption.text !== '' || turn.caption.outcome !== 'open')
-      options.onCaption(turn.caption);
+    if (turn.caption.text === '' && turn.caption.outcome === 'open') return;
+    const signature = JSON.stringify(turn.caption);
+    if (signature === turn.published) return;
+    turn.published = signature;
+    options.onCaption(turn.caption);
   };
 
   const silenceTurn = () => {
@@ -350,6 +354,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
   const openTurn = (id: string) => {
     turn = {
       id,
+      published: '',
       caption: {
         id,
         assistantId,
