@@ -350,3 +350,15 @@ Decided:
   text does not come within 15 s, it goes out anyway.
 - **Waiting for a yes or a no, the window ends on a short silence**: the service sends `endOfSpeechMs: 400` in
   `follow_up`, and the pipeline passes it to the tap's `ptt.open`.
+
+## Round 13: listening through the whole turn
+
+Decided:
+
+- **In an open conversation the follow-up window stays open for the whole turn**, not only for the 4 s continuation.
+  The service sends `follow_up` with the conversation window when a turn starts, again after each request it keeps
+  for later, and again every half window while the turn runs. The pipeline needs no change: a tap opens whenever the
+  window is set, no speech is pending and no other tap is open. Before, speech without the wake phrase after those
+  4 s was heard by the wake detector only, and dropped for lacking the phrase.
+- **What is said during the turn does not interrupt it.** The service keeps it for the end of the turn, or types it
+  ahead into a working project conversation (`docs/assistant-plan.md`, section 11).
