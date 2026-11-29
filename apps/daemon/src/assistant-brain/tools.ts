@@ -25,6 +25,7 @@ import {
 } from '@crowd-control/protocol';
 import { PERSONA_TRAIT_NAMES } from '@crowd-control/assistant-runtime';
 import type { PersonaChange } from '../assistant/persona-file.ts';
+import type { WakeDiagnosticsControl } from '../assistant/wake-diagnostics.ts';
 import type { LoopReader } from '../loops.ts';
 import type { CommandChannel } from './command-channel.ts';
 import type { AssistantDesktop } from './desktop.ts';
@@ -32,6 +33,13 @@ import type { Memory } from './memory.ts';
 import type { ProjectCards } from './project-cards.ts';
 import type { ProjectFiles } from './project-files.ts';
 import { opensShellMode, SHELL_MODE_REFUSED } from './shell-mode.ts';
+import {
+  WAKE_DIAGNOSTICS_DID_NOT_TURN_ON,
+  WAKE_DIAGNOSTICS_OFF,
+  WAKE_DIAGNOSTICS_UNAVAILABLE,
+  wakeDiagnosticsOnText,
+  wakeHeardText,
+} from './wake-heard-text.ts';
 
 export const NOT_AVAILABLE_YET = 'Esta ferramenta ainda não está disponível neste serviço.';
 const CONVERSATION_ALREADY_OPEN = 'A conversa já está aberta no Claude Code.';
@@ -65,6 +73,7 @@ export interface ToolExecutorDependencies {
   conversation?: { open: () => boolean; close: () => Promise<boolean> };
   realBrowser: () => string | null;
   readRuleSource: (input: AssistantToolInput<'read_rule_source'>) => string;
+  wakeDiagnostics?: () => WakeDiagnosticsControl | null;
 }
 
 type Executor<N extends AssistantToolName> = (input: AssistantToolInput<N>) => Promise<ToolAnswer>;
@@ -330,6 +339,30 @@ function assistantExecutors(dependencies: ToolExecutorDependencies): ToolExecuto
   };
 }
 
+function wakeDiagnosticsExecutors(dependencies: ToolExecutorDependencies): ToolExecutors {
+  const withDiagnostics = async (
+    act: (diagnostics: WakeDiagnosticsControl) => Promise<ToolAnswer>,
+  ): Promise<ToolAnswer> => {
+    const diagnostics = dependencies.wakeDiagnostics?.() ?? null;
+    return diagnostics === null ? refused(WAKE_DIAGNOSTICS_UNAVAILABLE) : act(diagnostics);
+  };
+  return {
+    wake_diagnose: ({ on }) =>
+      withDiagnostics(async (diagnostics) => {
+        if (!on) {
+          await diagnostics.turnOff();
+          return said(WAKE_DIAGNOSTICS_OFF);
+        }
+        const { untilAt } = await diagnostics.turnOn();
+        return untilAt === null
+          ? refused(WAKE_DIAGNOSTICS_DID_NOT_TURN_ON)
+          : said(wakeDiagnosticsOnText(untilAt));
+      }),
+    read_wake_heard: () =>
+      withDiagnostics((diagnostics) => Promise.resolve(said(wakeHeardText(diagnostics.view())))),
+  };
+}
+
 function memoryExecutors(dependencies: ToolExecutorDependencies): ToolExecutors {
   const { memory } = dependencies;
   return {
@@ -372,6 +405,7 @@ export function createToolExecutors(dependencies: ToolExecutorDependencies): Too
     ...loopExecutors(dependencies),
     ...memoryExecutors(dependencies),
     ...projectExecutors(dependencies),
+    ...wakeDiagnosticsExecutors(dependencies),
   };
 }
 

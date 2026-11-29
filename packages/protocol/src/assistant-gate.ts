@@ -89,6 +89,8 @@ export const assistantToolInputSchemas = {
   conversation_open: nothing,
   conversation_close: nothing,
   quiet_mode: z.object({ on: z.boolean() }),
+  wake_diagnose: z.object({ on: z.boolean() }),
+  read_wake_heard: nothing,
   slack_send: z.object({ recipients: z.array(name).min(1), text: name }),
   teams_send: z.object({ recipients: z.array(name).min(1), text: name }),
   publish: z.object({ projectId, target: name }),

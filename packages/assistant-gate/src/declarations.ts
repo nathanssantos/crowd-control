@@ -516,6 +516,15 @@ const ASSISTANT_TOOL_DECLARATIONS: [string, ToolDeclaration][] = [
     classify: 'free',
     summarize: ({ on }) => (on ? 'Ligar o modo silencioso' : 'Desligar o modo silencioso'),
   }),
+  declare('wake_diagnose', {
+    classify: 'free',
+    summarize: ({ on }) =>
+      on ? 'Ligar o diagnóstico da chamada por voz' : 'Desligar o diagnóstico da chamada por voz',
+  }),
+  declare('read_wake_heard', {
+    classify: 'free',
+    summarize: () => 'Ler o que a escuta da chamada por voz ouviu',
+  }),
   declare('slack_send', {
     classify: 'checked',
     summarize: ({ recipients, text }) =>

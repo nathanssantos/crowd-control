@@ -44,6 +44,8 @@ export const ENGLISH_SPEECH: EnglishSpeech = {
   conversation_open: () => 'Open the conversation in Claude Code',
   conversation_close: () => 'Close the conversation in Claude Code',
   quiet_mode: ({ on }) => (on ? 'Turn quiet mode on' : 'Turn quiet mode off'),
+  wake_diagnose: ({ on }) => (on ? 'Turn wake diagnostics on' : 'Turn wake diagnostics off'),
+  read_wake_heard: () => 'Read what wake listening heard',
   slack_send: ({ recipients, text }) =>
     `Send on Slack to ${recipients.map(name).join(', ')}: ${quoted(text)}`,
   teams_send: ({ recipients, text }) =>

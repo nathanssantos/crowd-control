@@ -81,6 +81,8 @@ describe('the class of a call', () => {
     'browser_read',
     'mute',
     'stop_speaking',
+    'wake_diagnose',
+    'read_wake_heard',
   ] as const)('%s runs at once, and the run is recorded', async (name) => {
     const harness = createManualHarness();
     expect(await harness.screen(name)).toEqual({ verdict: 'run', gateClass: 'free', itemId: null });

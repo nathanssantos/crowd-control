@@ -651,6 +651,13 @@ owner's own voice have not been measured. The tool is `python -m assistant_voice
 listening hears. It says what the small whisper wrote, what the second hearing wrote, and why it did not wake (`woke`,
 `noWakePhrase`, `tooLittleVoice`). Nothing is written to disk.
 
+The owner asks for it by voice. The assistant has two free tools: `wake_diagnose` turns the diagnostics on or off, and
+`read_wake_heard` reads what was heard and why each try did or did not wake it. The voice pipeline sends the command
+and forwards the events. The service keeps the last 20 entries in memory only. It forgets them when the diagnostics
+end (5 minutes, turned off, or a voice process that came back without them) and when it stops. Nothing goes to a log,
+to disk or to the event store, and no audio is kept. The text does reach the assistant's own conversation, like every
+other tool answer.
+
 ## What this tells the plan
 
 - **The large fits on this machine,** with processor to spare: 0.8 to 1.1 s per utterance. With Kokoro, the detector
