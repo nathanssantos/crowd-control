@@ -29,6 +29,7 @@ export interface BrainAdapterOptions {
   toolServer: AssistantMcpServer;
   configDirectory: () => string | null;
   chrome?: () => boolean;
+  allowedServers?: () => string;
   connectorsFor: (configDirectory: string | null) => Promise<Record<string, AssistantMcpServer>>;
   storedSession: () => string | null;
   sessionStarted: (sessionId: string) => void;
@@ -72,6 +73,7 @@ interface Running {
   model: string;
   configDirectory: string | null;
   chrome: boolean;
+  allowedServers: string;
 }
 
 interface OpenTurn {
@@ -144,6 +146,7 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
     const configDirectory = options.configDirectory();
     const persona = JSON.stringify(turnPersona);
     const chrome = options.chrome?.() ?? false;
+    const allowedServers = options.allowedServers?.() ?? '';
     const extras = options.session;
     const effort = extras?.effort() ?? null;
     if (running === null) {
@@ -194,7 +197,7 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
           onWarning: (text) => extras?.warn(text),
         },
       });
-      running = { brain, persona, model, configDirectory, chrome, effort };
+      running = { brain, persona, model, configDirectory, chrome, effort, allowedServers };
       return brain;
     }
     const current = running;
@@ -210,7 +213,11 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
       await current.brain.changeEffort(effort);
       current.effort = effort;
     }
-    if (current.configDirectory !== configDirectory || current.chrome !== chrome) {
+    if (
+      current.configDirectory !== configDirectory ||
+      current.chrome !== chrome ||
+      current.allowedServers !== allowedServers
+    ) {
       current.brain.changeAccount({
         configDirectory,
         mcpServers: await mcpServers(configDirectory),
@@ -218,6 +225,7 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
       });
       current.configDirectory = configDirectory;
       current.chrome = chrome;
+      current.allowedServers = allowedServers;
     }
     return current.brain;
   }

@@ -402,6 +402,20 @@ describe('the real brain behind the runtime port', () => {
     ]);
   });
 
+  it('a change of the allowed connectors restarts the session on the next turn, with the new list', async () => {
+    let allowed = '["gmail"]';
+    const { adapter, brains, settle } = harness({ allowedServers: () => allowed });
+    adapter.send(turn());
+    await settle();
+    adapter.send(turn({ turnId: 'turn-2' }));
+    await settle();
+    expect(brains[0]!.accounts).toEqual([]);
+    allowed = '[]';
+    adapter.send(turn({ turnId: 'turn-3' }));
+    await settle();
+    expect(brains[0]!.accounts).toHaveLength(1);
+  });
+
   it('words with no utterance heard go as a written request, so no relay is free', async () => {
     const { adapter, brains, settle } = harness();
     adapter.send(turn({ text: 'digitado' }));

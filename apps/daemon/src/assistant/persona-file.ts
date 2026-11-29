@@ -28,10 +28,16 @@ export interface PersonaFile {
   path: () => string;
   current: () => PersonaForTurn;
   identity: () => AssistantIdentity;
+  text: () => string;
   view: () => PersonaView;
   reload: () => PersonaView;
   restore: () => RestoredPersona;
   watch: () => () => void;
+}
+
+export interface PersonaChange {
+  text?: string;
+  traits?: Readonly<Record<string, number>>;
 }
 
 export interface PersonaFileOptions {
@@ -114,6 +120,7 @@ export function createPersonaFile(options: PersonaFileOptions): PersonaFile {
       return personaForTurn(valid, valid.identity.name ?? options.settings().name);
     },
     identity: () => valid.identity,
+    text: () => valid.text,
     view,
     reload,
     restore: () => {

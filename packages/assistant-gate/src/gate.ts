@@ -38,9 +38,10 @@ import { answerLanguageOf, type SpeechLanguage } from './language.ts';
 import { spokenName, spokenText } from './spoken.ts';
 import { narrows } from './narrowing.ts';
 import {
-  changesWithoutAuthorization,
   isSettingKey,
   isValidSettingValue,
+  settingClassOf,
+  settingRangeSentence,
   settingSpoken,
   settingSummary,
 } from './settings.ts';
@@ -53,7 +54,7 @@ export interface ToolCall {
 export type ScreenOutcome =
   | { verdict: 'run'; gateClass: GateClass; itemId: string | null }
   | { verdict: 'held'; item: ProposalItem }
-  | { verdict: 'refused'; reason: GateRefusalReason }
+  | { verdict: 'refused'; reason: GateRefusalReason; detail?: string }
   | { verdict: 'hand_off'; handOff: HandOff };
 
 export interface JudgeItem {
@@ -328,9 +329,15 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
     });
   }
 
-  function refusedCall(toolName: string, reason: GateRefusalReason): ScreenOutcome {
+  function refusedCall(
+    toolName: string,
+    reason: GateRefusalReason,
+    detail?: string,
+  ): ScreenOutcome {
     refuse(reason, { toolName });
-    return { verdict: 'refused', reason };
+    return detail === undefined
+      ? { verdict: 'refused', reason }
+      : { verdict: 'refused', reason, detail };
   }
 
   function replace(item: ProposalItem, changes: Partial<ProposalItem>): ProposalItem {
@@ -454,14 +461,19 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
     return { verdict: 'held', item: open ?? propose(held, null) };
   }
 
-  function screenSettingChange(payload: Record<string, unknown>): ScreenOutcome {
+  async function screenSettingChange(
+    payload: Record<string, unknown>,
+    declaration: ToolDeclaration,
+    facts: CallFacts,
+  ): Promise<ScreenOutcome> {
     const key = payload.key as string;
     if (!isSettingKey(key)) return refusedCall(SETTING_CHANGE_TOOL, 'unknown_setting');
     if (!isValidSettingValue(key, payload.value)) {
-      return refusedCall(SETTING_CHANGE_TOOL, 'invalid_input');
+      return refusedCall(SETTING_CHANGE_TOOL, 'invalid_input', settingRangeSentence(key));
     }
     const setting = settingChange(key, payload.value);
-    if (changesWithoutAuthorization(key, setting.before, setting.after)) {
+    const settingClass = settingClassOf(key, setting.before, setting.after);
+    if (settingClass === 'free') {
       return runFree(
         SETTING_CHANGE_TOOL,
         payload,
@@ -469,7 +481,11 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
         setting,
       );
     }
-    return holdOrRun(settingCall(setting, null), true);
+    const held = settingCall(setting, null);
+    if (settingClass === 'checked' && autonomy() === 'auto') {
+      return screenChecked(held, declaration, facts);
+    }
+    return holdOrRun(held, true);
   }
 
   function screenSettingUndo(): ScreenOutcome {
@@ -528,7 +544,7 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
     if (!isAvailable(declaration)) return refusedCall(toolName, 'tool_unavailable');
     const payload = declaration.parse(call.input);
     if (!payload) return refusedCall(toolName, 'invalid_input');
-    if (toolName === SETTING_CHANGE_TOOL) return screenSettingChange(payload);
+    if (toolName === SETTING_CHANGE_TOOL) return screenSettingChange(payload, declaration, facts);
     if (toolName === SETTING_UNDO_TOOL) return screenSettingUndo();
     const classification = await declaration.classify(payload, classifyContext(facts));
     if (classification.gateClass === 'free') {
@@ -595,7 +611,12 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
     const payload = withoutBrainText(held.payload) as Record<string, unknown>;
     try {
       const decision = await checker.check({
-        call: { toolName: held.toolName, payload, summary: declaration.summarize(payload), facts },
+        call: {
+          toolName: held.toolName,
+          payload,
+          summary: held.setting === null ? declaration.summarize(payload) : held.summary,
+          facts,
+        },
         said: inTheConversation(said),
         done: inTheConversation(done),
         now: now().toISOString(),
@@ -639,6 +660,7 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
       },
     });
     keepDone(held.toolName, held.payload, []);
+    if (held.setting) undoStack.push({ change: held.setting });
     record({
       type: 'assistant.gate.executed',
       payload: {
@@ -647,7 +669,7 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
         gateClass: 'checked',
         payloadDigest,
         summary: held.summary,
-        setting: null,
+        setting: held.setting,
       },
     });
     return { verdict: 'run', gateClass: 'checked', itemId: null };

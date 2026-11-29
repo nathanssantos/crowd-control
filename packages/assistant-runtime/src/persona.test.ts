@@ -102,4 +102,10 @@ describe('the persona file', () => {
     expect(reading).toMatchObject({ ok: true, persona: { honesty: 90, humor: 75 } });
     expect(reading.ok && reading.persona.text).toContain('Você é {nome}');
   });
+
+  it('the default persona leaves the answer language to the setting', () => {
+    const text = readFileSync(DEFAULT_PERSONA_FILE, 'utf8');
+    expect(text).toContain('Em uma ou duas frases.');
+    expect(text).not.toMatch(/em português|em inglês/iu);
+  });
 });

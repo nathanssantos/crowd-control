@@ -3,15 +3,28 @@ import {
   type SituationInput,
   type ToolAnswer,
 } from '@crowd-control/assistant-brain';
+import {
+  answerLanguageOf,
+  isSettingKey,
+  SETTINGS,
+  settingChangedText,
+  settingRangeSentence,
+  type SettingsListInput,
+  settingsListText,
+} from '@crowd-control/assistant-gate';
 import { pendingsInOrder, type WorkspaceState } from '@crowd-control/core';
 import {
+  type AssistantSettingKey,
   type AssistantSettingsPatch,
+  assistantSettingSchemas,
   type AssistantToolInput,
   type AssistantToolName,
   assistantSettingsPatchSchema,
   type IdentityPatch,
   identityPatchSchema,
 } from '@crowd-control/protocol';
+import { PERSONA_TRAIT_NAMES } from '@crowd-control/assistant-runtime';
+import type { PersonaChange } from '../assistant/persona-file.ts';
 import type { LoopReader } from '../loops.ts';
 import type { CommandChannel } from './command-channel.ts';
 import type { AssistantDesktop } from './desktop.ts';
@@ -35,6 +48,11 @@ export interface ToolExecutorDependencies {
   updateAssistantSettings: (patch: AssistantSettingsPatch) => void;
   changeIdentity: (patch: IdentityPatch) => void;
   voiceRefusal?: (voiceId: string) => string | null;
+  settingValue: (key: AssistantSettingKey) => unknown;
+  identityDeclares: (key: AssistantSettingKey) => boolean;
+  changePersona: (change: PersonaChange) => void;
+  voices: () => SettingsListInput['voices'];
+  models: () => SettingsListInput['models'];
   mute: () => void;
   stopSpeaking: () => void;
   askYou: (what: string) => void;
@@ -52,12 +70,6 @@ export interface ToolExecutorDependencies {
 type Executor<N extends AssistantToolName> = (input: AssistantToolInput<N>) => Promise<ToolAnswer>;
 export type ToolExecutors = { [N in AssistantToolName]?: Executor<N> };
 
-const SETTINGS_KEPT_IN_THE_PERSONA_FILE: ReadonlySet<string> = new Set([
-  'personaText',
-  'personaTraits',
-]);
-const IDENTITY_SETTINGS: ReadonlySet<string> = new Set(Object.keys(identityPatchSchema.shape));
-
 function said(text: string): ToolAnswer {
   return { text, isError: false };
 }
@@ -72,6 +84,44 @@ function asJson(value: unknown): string {
 
 export function createToolExecutors(dependencies: ToolExecutorDependencies): ToolExecutors {
   const { workspace, commands, loops, memory, files } = dependencies;
+
+  const answerLanguageNow = () =>
+    answerLanguageOf(
+      dependencies.settingValue('answerLanguage'),
+      dependencies.settingValue('voice'),
+    );
+
+  const changeInThePersona = (key: AssistantSettingKey, value: unknown): string | null => {
+    if (key === 'personaText') {
+      dependencies.changePersona({ text: value as string });
+      return null;
+    }
+    const traits = value as Record<string, number>;
+    const traitNames: readonly string[] = PERSONA_TRAIT_NAMES;
+    const unknown = Object.keys(traits).filter((trait) => !traitNames.includes(trait));
+    if (unknown.length > 0) return settingRangeSentence(key);
+    dependencies.changePersona({ traits });
+    return null;
+  };
+
+  const applySetting = (key: AssistantSettingKey, value: unknown): string | null => {
+    if (key === 'voice' && typeof value === 'string') {
+      const voiceRefused = dependencies.voiceRefusal?.(value) ?? null;
+      if (voiceRefused !== null) return voiceRefused;
+    }
+    const { stored } = SETTINGS[key];
+    if (stored === 'persona') return changeInThePersona(key, value);
+    if (stored === 'identity' && dependencies.identityDeclares(key)) {
+      const identity = identityPatchSchema.strict().safeParse({ [key]: value });
+      if (!identity.success) return settingRangeSentence(key);
+      dependencies.changeIdentity(identity.data);
+      return null;
+    }
+    const patch = assistantSettingsPatchSchema.strict().safeParse({ [key]: value });
+    if (!patch.success) return settingRangeSentence(key);
+    dependencies.updateAssistantSettings(patch.data);
+    return null;
+  };
 
   const session = (sessionId: string) => workspace().terminals[sessionId] ?? null;
 
@@ -192,25 +242,41 @@ export function createToolExecutors(dependencies: ToolExecutorDependencies): Too
       dependencies.updateAssistantSettings({ voiceOn: !on });
       return Promise.resolve(said(on ? 'Sem voz: respondo só em texto.' : 'Voz de volta.'));
     },
+    settings_list: ({ key }) => {
+      if (key !== undefined && !isSettingKey(key)) {
+        return Promise.resolve(refused(`There is no setting ${key}.`));
+      }
+      return Promise.resolve(
+        said(
+          settingsListText({
+            values: dependencies.settingValue,
+            voices: dependencies.voices(),
+            models: dependencies.models(),
+            ...(key === undefined ? {} : { only: key }),
+          }),
+        ),
+      );
+    },
     setting_change: ({ key, value }) => {
-      if (SETTINGS_KEPT_IN_THE_PERSONA_FILE.has(key)) {
-        return Promise.resolve(refused(NOT_AVAILABLE_YET));
+      if (!isSettingKey(key)) return Promise.resolve(refused(`There is no setting ${key}.`));
+      if (!assistantSettingSchemas[key].safeParse(value).success) {
+        return Promise.resolve(refused(settingRangeSentence(key)));
       }
-      if (IDENTITY_SETTINGS.has(key)) {
-        const identity = identityPatchSchema.strict().safeParse({ [key]: value });
-        if (!identity.success) return Promise.resolve(refused(`O valor não serve para ${key}.`));
-        const voiceRefused =
-          identity.data.voice === undefined
-            ? null
-            : (dependencies.voiceRefusal?.(identity.data.voice) ?? null);
-        if (voiceRefused !== null) return Promise.resolve(refused(voiceRefused));
-        dependencies.changeIdentity(identity.data);
-        return Promise.resolve(said(`Ajuste ${key} mudado.`));
-      }
-      const patch = assistantSettingsPatchSchema.strict().safeParse({ [key]: value });
-      if (!patch.success) return Promise.resolve(refused(`O valor não serve para ${key}.`));
-      dependencies.updateAssistantSettings(patch.data);
-      return Promise.resolve(said(`Ajuste ${key} mudado.`));
+      const before = dependencies.settingValue(key);
+      const languageBefore = answerLanguageNow();
+      const refusal = applySetting(key, value);
+      if (refusal !== null) return Promise.resolve(refused(refusal));
+      return Promise.resolve(
+        said(
+          settingChangedText({
+            key,
+            before,
+            after: dependencies.settingValue(key),
+            languageBefore,
+            languageAfter: answerLanguageNow(),
+          }),
+        ),
+      );
     },
     read_memory: ({ note }) => {
       if (note === null) return Promise.resolve(said(memory.index()));

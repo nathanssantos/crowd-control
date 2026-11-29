@@ -61,6 +61,9 @@ export function messageForTheModel(toolName: string, outcome: ScreenOutcome): st
     case 'run':
       return 'Released by the assistant gate.';
     case 'refused':
+      if (outcome.detail !== undefined) {
+        return `Refused by the assistant gate (${outcome.reason}): ${outcome.detail} Tell the person; never pick a value they did not ask for.`;
+      }
       return (
         REFUSAL_INSTRUCTIONS[outcome.reason] ??
         `Refused by the assistant gate (${outcome.reason}). Do not try another way to do the same thing.`

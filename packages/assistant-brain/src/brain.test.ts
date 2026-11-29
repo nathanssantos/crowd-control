@@ -392,6 +392,16 @@ describe('what the model reads when a call is not released', () => {
       'Released by the assistant gate.',
     );
   });
+
+  it('a setting refused for its value gives the range, and says not to pick another value', () => {
+    const message = messageForTheModel('x', {
+      verdict: 'refused',
+      reason: 'invalid_input',
+      detail: 'speechRate accepts a number from 0.7 to 1.3.',
+    });
+    expect(message).toContain('speechRate accepts a number from 0.7 to 1.3.');
+    expect(message).toContain('never pick a value they did not ask for');
+  });
 });
 
 describe('what the session reports', () => {
@@ -578,6 +588,32 @@ describe('controlling the session', () => {
       'A pessoa disse: “como estão os projetos?”',
     ]);
     expect(seen.closes).toBe(0);
+  });
+
+  it('a persona changed while a turn runs never cuts it: the restart waits until no turn is open', async () => {
+    const { brain, transport, seen } = startBrain();
+    transport
+      .last()
+      .output.push(
+        sdk({ type: 'system', subtype: 'init', model: 'm', tools: [], mcp_servers: [] }),
+      );
+    brain.send({ context: null, utterance: SAID, notice: null });
+    await flush();
+    brain.changePersona({ ...PERSONA, answerLanguage: 'en' });
+    brain.send({ context: null, utterance: null, notice: 'Aviso no meio do turno' });
+    await flush();
+    expect(transport.runs).toHaveLength(1);
+    expect(transport.runs[0]?.closes).toBe(0);
+    transport.last().output.push(textDelta('Voz trocada. '));
+    transport.last().output.push(resultMessage());
+    transport.last().output.push(resultMessage());
+    await flush();
+    expect(sentences(seen.texts)).toEqual(['Voz trocada.']);
+    brain.send({ context: null, utterance: SAID, notice: null });
+    await flush();
+    expect(transport.runs).toHaveLength(2);
+    expect(transport.last().options.resume).toBe('claude-1');
+    expect((transport.last().options.systemPrompt as string[])[0]).toContain('in English');
   });
 
   it('an account change restarts the session on the next turn, with the tools of the new account', async () => {
@@ -781,6 +817,13 @@ describe('what the service checks before the gate, and a compaction', () => {
 });
 
 describe('the fixed rules', () => {
+  it('say any setting can be changed, through the two tools, with no list of settings', () => {
+    expect(FIXED_RULES).toContain(
+      'look with settings_list, change with setting_change, and say in a few words what changed',
+    );
+    expect(FIXED_RULES).not.toMatch(/speechRate|answerLanguage|autonomy/u);
+  });
+
   it('make it a general assistant that answers what was said and does not report status unasked', () => {
     expect(FIXED_RULES).toContain('You are a general voice assistant for one person.');
     expect(FIXED_RULES).toContain('Answer what the person just said, about anything');

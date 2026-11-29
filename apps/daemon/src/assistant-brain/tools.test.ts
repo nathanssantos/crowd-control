@@ -2,12 +2,15 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { emptyWorkspace, type WorkspaceState } from '@crowd-control/core';
-import type {
-  AssistantCommand,
-  AssistantSettingsPatch,
-  IdentityPatch,
-  TerminalSession,
+import {
+  type AssistantCommand,
+  type AssistantSettingKey,
+  type AssistantSettingsPatch,
+  DEFAULT_ASSISTANT_SETTINGS,
+  type IdentityPatch,
+  type TerminalSession,
 } from '@crowd-control/protocol';
+import type { PersonaChange } from '../assistant/persona-file.ts';
 import { describe, expect, it } from 'vitest';
 import { ensureAssistantHome } from '../assistant-home.ts';
 import type { CommandResult } from './command-channel.ts';
@@ -35,6 +38,7 @@ function session(id: string, overrides: Partial<TerminalSession> = {}): Terminal
 async function setup(
   result: CommandResult = { outcome: 'done', message: null },
   voiceRefusal?: (voiceId: string) => string | null,
+  declared: readonly AssistantSettingKey[] = [],
 ) {
   const root = mkdtempSync(join(tmpdir(), 'crowd-control-tools-'));
   const home = await ensureAssistantHome(join(root, 'assistant'));
@@ -106,6 +110,13 @@ async function setup(
   const loopCalls: unknown[][] = [];
   const patches: AssistantSettingsPatch[] = [];
   const identities: IdentityPatch[] = [];
+  const personaChanges: PersonaChange[] = [];
+  const values: Record<string, unknown> = {
+    ...DEFAULT_ASSISTANT_SETTINGS,
+    voice: 'pf_dora',
+    personaText: 'Você é {nome}.',
+    personaTraits: { honestidade: 90, humor: 75 },
+  };
   const asked: string[] = [];
   const host = { muted: 0, stopped: 0 };
   const executors = createToolExecutors({
@@ -137,9 +148,26 @@ async function setup(
         return Promise.resolve(result);
       },
     },
-    updateAssistantSettings: (patch) => patches.push(patch),
-    changeIdentity: (patch) => identities.push(patch),
+    updateAssistantSettings: (patch) => {
+      patches.push(patch);
+      Object.assign(values, patch);
+    },
+    changeIdentity: (patch) => {
+      identities.push(patch);
+      Object.assign(values, patch);
+    },
     ...(voiceRefusal === undefined ? {} : { voiceRefusal }),
+    settingValue: (key) => values[key],
+    identityDeclares: (key) => declared.includes(key),
+    changePersona: (change) => {
+      personaChanges.push(change);
+      if (change.text !== undefined) values.personaText = change.text;
+      if (change.traits !== undefined) {
+        values.personaTraits = { ...(values.personaTraits as object), ...change.traits };
+      }
+    },
+    voices: () => [{ id: 'am_adam', label: 'Adam', language: 'en-US', installed: true }],
+    models: () => [{ id: 'opus', label: 'Opus', effortLevels: ['low', 'high'] }],
     mute: () => {
       host.muted += 1;
     },
@@ -169,6 +197,7 @@ async function setup(
     loopCalls,
     patches,
     identities,
+    personaChanges,
     asked,
     host,
     desktop,
@@ -378,10 +407,6 @@ describe('the tools the service runs', () => {
     await run('setting_change', { key: 'speechVolume', value: 0.4 });
     expect((await run('setting_change', { key: 'name', value: '' })).isError).toBe(true);
     expect((await run('setting_change', { key: 'persona', value: 'x' })).isError).toBe(true);
-    expect(await run('setting_change', { key: 'personaText', value: 'Outro' })).toEqual({
-      text: NOT_AVAILABLE_YET,
-      isError: true,
-    });
     expect(patches).toEqual([
       { personaPath: '/home/persona.md' },
       { teamsSending: true },
@@ -389,27 +414,76 @@ describe('the tools the service runs', () => {
     ]);
   });
 
-  it('name, wake phrases, voice, model and color change through the persona, never the store', async () => {
-    const { run, patches, identities } = await setup();
-    expect((await run('setting_change', { key: 'model', value: 'opus' })).isError).toBe(false);
+  it('a setting the identity file declares changes there; one it does not, in the settings', async () => {
+    const { run, patches, identities } = await setup(
+      { outcome: 'done', message: null },
+      undefined,
+      ['model', 'name', 'voice'],
+    );
+    expect((await run('setting_change', { key: 'model', value: 'sonnet' })).isError).toBe(false);
     await run('setting_change', { key: 'name', value: 'Case' });
+    await run('setting_change', { key: 'voice', value: 'pm_alex' });
     await run('setting_change', { key: 'wakePhrases', value: ['ei {nome}'] });
-    await run('setting_change', { key: 'voice', value: 'pf_dora' });
     await run('setting_change', { key: 'color', value: '#123456' });
     expect((await run('setting_change', { key: 'voice', value: '' })).isError).toBe(true);
-    expect(identities).toEqual([
-      { model: 'opus' },
-      { name: 'Case' },
-      { wakePhrases: ['ei {nome}'] },
-      { voice: 'pf_dora' },
-      { color: '#123456' },
-    ]);
+    expect(identities).toEqual([{ model: 'sonnet' }, { name: 'Case' }, { voice: 'pm_alex' }]);
+    expect(patches).toEqual([{ wakePhrases: ['ei {nome}'] }, { color: '#123456' }]);
+  });
+
+  it('the persona text and traits change in the persona file', async () => {
+    const { run, personaChanges, patches } = await setup();
+    expect((await run('setting_change', { key: 'personaText', value: 'Outro.' })).text).toBe(
+      'Changed personaText from 14 characters starting “Você é {nome}.” to 6 characters starting “Outro.”. Your session restarts after this turn ends, and the conversation continues where it was.',
+    );
+    await run('setting_change', { key: 'personaTraits', value: { humor: 40 } });
+    expect(
+      (await run('setting_change', { key: 'personaTraits', value: { sarcasmo: 40 } })).isError,
+    ).toBe(true);
+    expect(personaChanges).toEqual([{ text: 'Outro.' }, { traits: { humor: 40 } }]);
     expect(patches).toEqual([]);
   });
 
+  it('the answer gives the previous value, so the brain can put it back', async () => {
+    const { run } = await setup();
+    expect((await run('setting_change', { key: 'speechRate', value: 0.9 })).text).toBe(
+      'Changed speechRate from 1 to 0.9. It takes effect from your next sentence.',
+    );
+  });
+
+  it('a value out of range is refused with the range and changes nothing', async () => {
+    const { run, patches } = await setup();
+    const answer = await run('setting_change', { key: 'speechVolume', value: 1.5 });
+    expect(answer).toEqual({
+      text: 'speechVolume accepts a number from 0 to 1, in steps of 0.1.',
+      isError: true,
+    });
+    expect(patches).toEqual([]);
+  });
+
+  it('an English voice says the language changed, to confirm in English', async () => {
+    const { run } = await setup();
+    const { text } = await run('setting_change', { key: 'voice', value: 'am_adam' });
+    expect(text).toContain('The answer language is now English: say the confirmation in English.');
+    expect(text).toContain('restarts after this turn ends');
+  });
+
+  it('lists the settings with their values, the voices and the models', async () => {
+    const { run } = await setup();
+    const { text, isError } = await run('settings_list', {});
+    expect(isError).toBe(false);
+    expect(text).toContain('- voice (the voice) = "pf_dora"');
+    expect(text).toContain('- am_adam, Adam, en-US, installed');
+    expect(text).toContain('- opus, Opus, low/high');
+    expect((await run('settings_list', { key: 'speechRate' })).text.split('\n')).toHaveLength(2);
+    expect((await run('settings_list', { key: 'nope' })).isError).toBe(true);
+  });
+
   it('a voice that is not installed is refused, and an installed one changes the identity', async () => {
-    const { run, identities } = await setup({ outcome: 'done', message: null }, (voiceId) =>
-      voiceId === 'af_heart' ? 'The voice Heart is not installed. Install it first.' : null,
+    const { run, identities } = await setup(
+      { outcome: 'done', message: null },
+      (voiceId) =>
+        voiceId === 'af_heart' ? 'The voice Heart is not installed. Install it first.' : null,
+      ['voice'],
     );
     expect(await run('setting_change', { key: 'voice', value: 'af_heart' })).toEqual({
       text: 'The voice Heart is not installed. Install it first.',

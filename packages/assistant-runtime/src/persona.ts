@@ -6,6 +6,7 @@ export const DEFAULT_PERSONA_FILE = new URL('./default-persona.md', import.meta.
 const HEADER_FENCE = '---';
 const SETTINGS = { honestidade: 'honesty', humor: 'humor' } as const;
 type SettingName = keyof typeof SETTINGS;
+export const PERSONA_TRAIT_NAMES = Object.keys(SETTINGS) as readonly SettingName[];
 const HONESTY_PLACEHOLDER = '{honestidade}';
 const HUMOR_PLACEHOLDER = '{humor}';
 const WHOLE = 100;
