@@ -151,6 +151,19 @@ describe('the voice never reads raw data', () => {
     expect(spoken).toBe(`Digitar “${'a'.repeat(SPOKEN_TEXT_CHARS)}…”`);
   });
 
+  it.each([
+    ['agent_request', { sessionId: 'sessao-xyz', text: 'roda os testes' }, 'sessao-xyz'],
+    ['agent_answer', { sessionId: 'sessao-xyz', answer: 'a segunda' }, 'sessao-xyz'],
+    ['merge', { projectId: 'shop', pullRequest: 'PR-77' }, 'PR-77'],
+    ['log_hours', { card: 'CARD-77', minutes: 30, note: 'Revisão' }, 'CARD-77'],
+    ['read_file', { path: '/Users/case/dev/shop/README.md' }, '/Users/case'],
+    ['focus_window', { windowId: 'w-77' }, 'w-77'],
+    ['browser_navigate', { url: 'https://example.com/watch?v=abc' }, 'watch?v'],
+  ] as const)('%s is spoken without its ids or paths', (name, input, hidden) => {
+    const spoken = TOOL_DECLARATIONS.get(tool(name))!.speak(input);
+    expect(spoken).not.toContain(hidden);
+  });
+
   it('a short typed text is spoken whole', async () => {
     const harness = createHarness();
     const outcome = await harness.gate.screen({
