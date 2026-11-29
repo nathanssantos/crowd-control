@@ -13,7 +13,7 @@ private let commandsCoveredHere: Set<String> = [
     CommandName.playTone, CommandName.urlOpen,
     CommandName.testSetCaptureFile,
     CommandName.windowShow, CommandName.windowHide, CommandName.windowSetFrame, CommandName.windowSetMode,
-    CommandName.windowSetInteractive, CommandName.windowPerform, CommandName.windowSetMenu, CommandName.windowState, CommandName.windowReplayDrag,
+    CommandName.windowSetInteractive, CommandName.windowPerform, CommandName.windowSetMenu, CommandName.windowState, CommandName.windowReplayDrag, CommandName.windowSetGlass,
     CommandName.testMenuSelect, CommandName.testWindowScript, CommandName.windowInspect, CommandName.testWindowPointer,
     CommandName.micUsers, CommandName.hotkeySet, CommandName.hotkeyClear, CommandName.testInjectHotkey,
     CommandName.appOpen, CommandName.appActivate, CommandName.appFrontmost,

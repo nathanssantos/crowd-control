@@ -99,6 +99,32 @@ const audioInputProcess = z.strictObject({
 
 const hotkey = z.strictObject({ key: z.string(), modifiers: z.array(modifier) });
 
+export const GLASS_MATERIALS = [
+  'hudWindow',
+  'popover',
+  'menu',
+  'sidebar',
+  'sheet',
+  'headerView',
+  'titlebar',
+  'toolTip',
+  'fullScreenUI',
+  'underWindowBackground',
+] as const;
+
+const glassState = z.strictObject({
+  present: z.boolean(),
+  behindWindow: z.boolean(),
+  material: z.enum(GLASS_MATERIALS),
+  masked: z.boolean(),
+  belowPage: z.boolean(),
+  emphasized: z.boolean(),
+  state: z.enum(['active', 'inactive', 'followsWindow']),
+  alpha: z.number(),
+  clipped: z.boolean(),
+  materials: z.array(z.string()),
+});
+
 export const WINDOW_ACTIONS = [
   'window.maximize',
   'window.fullScreen',
@@ -307,13 +333,7 @@ export const commandSchemas = {
       acceptsFirstMouse: z.boolean(),
       acceptsMouseMovedEvents: z.boolean(),
       tracksHoverWhenInactive: z.boolean(),
-      glass: z.strictObject({
-        present: z.boolean(),
-        behindWindow: z.boolean(),
-        material: z.string(),
-        masked: z.boolean(),
-        belowPage: z.boolean(),
-      }),
+      glass: glassState,
       square: z.boolean(),
       diameter: z.number(),
       hasShadow: z.boolean(),
@@ -322,6 +342,16 @@ export const commandSchemas = {
       dragRequests: z.number(),
       pageLayout: z.strictObject({ dragAreas: z.number(), controls: z.number() }),
     }),
+  },
+  'window.setGlass': {
+    params: z.strictObject({
+      material: z.enum(GLASS_MATERIALS).optional(),
+      emphasized: z.boolean().optional(),
+      state: z.enum(['active', 'inactive', 'followsWindow']).optional(),
+      alpha: z.number().min(0).max(1).optional(),
+      clipped: z.boolean().optional(),
+    }),
+    result: z.strictObject({ glass: glassState }),
   },
   'window.replayDrag': {
     params: z.strictObject({

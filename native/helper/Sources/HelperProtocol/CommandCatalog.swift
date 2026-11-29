@@ -71,6 +71,7 @@ public enum CommandName {
     public static let windowInspect = "window.inspect"
     public static let testWindowPointer = "test.windowPointer"
     public static let windowReplayDrag = "window.replayDrag"
+    public static let windowSetGlass = "window.setGlass"
 }
 
 public enum EventName {
@@ -135,6 +136,7 @@ public enum CommandCatalog {
         CommandDescriptor(CommandName.testWindowScript, testModeOnly: true),
         CommandDescriptor(CommandName.windowInspect),
         CommandDescriptor(CommandName.windowReplayDrag),
+        CommandDescriptor(CommandName.windowSetGlass),
         CommandDescriptor(CommandName.testWindowPointer, testModeOnly: true),
     ]
 

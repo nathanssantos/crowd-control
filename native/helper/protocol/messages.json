@@ -1081,7 +1081,23 @@
             "behindWindow": true,
             "material": "hudWindow",
             "masked": true,
-            "belowPage": true
+            "belowPage": true,
+            "emphasized": false,
+            "state": "active",
+            "alpha": 1,
+            "clipped": true,
+            "materials": [
+              "hudWindow",
+              "popover",
+              "menu",
+              "sidebar",
+              "sheet",
+              "headerView",
+              "titlebar",
+              "toolTip",
+              "fullScreenUI",
+              "underWindowBackground"
+            ]
           },
           "square": true,
           "diameter": 240,
@@ -1099,6 +1115,49 @@
           ],
           "dragRequests": 0,
           "pageLayout": { "dragAreas": 1, "controls": 2 }
+        }
+      }
+    },
+    "window.setGlass": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c96",
+        "command": "window.setGlass",
+        "params": {
+          "material": "popover",
+          "emphasized": false,
+          "state": "active",
+          "alpha": 1,
+          "clipped": true
+        }
+      },
+      "response": {
+        "id": "c96",
+        "ok": true,
+        "result": {
+          "glass": {
+            "present": true,
+            "behindWindow": true,
+            "material": "popover",
+            "masked": true,
+            "belowPage": true,
+            "emphasized": false,
+            "state": "active",
+            "alpha": 1,
+            "clipped": true,
+            "materials": [
+              "hudWindow",
+              "popover",
+              "menu",
+              "sidebar",
+              "sheet",
+              "headerView",
+              "titlebar",
+              "toolTip",
+              "fullScreenUI",
+              "underWindowBackground"
+            ]
+          }
         }
       }
     },

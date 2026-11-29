@@ -709,6 +709,16 @@ public final class Helper {
                 return ["sent": .string(kind)]
             }
         }
+        handlers[CommandName.windowSetGlass] = { [unowned self] request, respond in
+            let material = try request.string("material")
+            let state = try request.string("state")
+            let alpha = try request.number("alpha")
+            let emphasized = try request.bool("emphasized")
+            let clipped = try request.bool("clipped")
+            self.onMain(respond) {
+                try self.windowController().setGlass(material: material, emphasized: emphasized, state: state, alpha: alpha, clipped: clipped)
+            }
+        }
         handlers[CommandName.windowReplayDrag] = { [unowned self] request, respond in
             let x = try request.number("x") ?? 0.5
             let y = try request.number("y") ?? 0.5

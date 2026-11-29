@@ -157,10 +157,15 @@ final class WidgetContent: NSView {
         didSet { needsLayout = true }
     }
 
+    var clipsPage = true {
+        didSet { needsLayout = true }
+    }
+
     override func layout() {
         super.layout()
-        layer?.cornerRadius = circular ? min(bounds.width, bounds.height) / 2 : 0
-        layer?.masksToBounds = circular
+        let clipping = circular && clipsPage
+        layer?.cornerRadius = clipping ? min(bounds.width, bounds.height) / 2 : 0
+        layer?.masksToBounds = clipping
     }
 
     func insideShape(_ point: NSPoint) -> Bool {
@@ -267,11 +272,64 @@ enum WindowPageScript {
     """
 }
 
+struct StoredGlass: Codable, Equatable {
+    var material: String
+    var emphasized: Bool
+    var state: String
+    var alpha: Double
+    var clipped: Bool
+
+    static let standard = StoredGlass(material: GlassMaterial.hudWindow.rawValue, emphasized: false, state: GlassState.active.rawValue, alpha: 1, clipped: true)
+}
+
+enum GlassMaterial: String, CaseIterable {
+    case hudWindow
+    case popover
+    case menu
+    case sidebar
+    case sheet
+    case headerView
+    case titlebar
+    case toolTip
+    case fullScreenUI
+    case underWindowBackground
+
+    var appKit: NSVisualEffectView.Material {
+        switch self {
+        case .hudWindow: return .hudWindow
+        case .popover: return .popover
+        case .menu: return .menu
+        case .sidebar: return .sidebar
+        case .sheet: return .sheet
+        case .headerView: return .headerView
+        case .titlebar: return .titlebar
+        case .toolTip: return .toolTip
+        case .fullScreenUI: return .fullScreenUI
+        case .underWindowBackground: return .underWindowBackground
+        }
+    }
+}
+
+enum GlassState: String, CaseIterable {
+    case active
+    case inactive
+    case followsWindow
+
+    var appKit: NSVisualEffectView.State {
+        switch self {
+        case .active: return .active
+        case .inactive: return .inactive
+        case .followsWindow: return .followsWindowActiveState
+        }
+    }
+}
+
 struct StoredWindow: Codable {
     var mode: String
     var widget: [Double]?
     var window: [Double]?
     var alwaysOnTop: Bool
+    var glass: StoredGlass?
 }
 
 final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationDelegate, WindowDragTarget {
@@ -313,6 +371,7 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
     private var frames: [WindowMode: NSRect] = [:]
     private var pendingSave: DispatchWorkItem?
     private var pendingCompact = false
+    private var glassChoice = StoredGlass.standard
 
     static let storeFileName = "window.json"
 
@@ -367,9 +426,8 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
         widget.contentView = widgetContainer
         widgetContainer.wantsLayer = true
         widgetContainer.layer?.backgroundColor = NSColor.clear.cgColor
-        glass.material = .hudWindow
         glass.blendingMode = .behindWindow
-        glass.state = .active
+        applyGlass(.standard)
         glass.circular = true
         glass.autoresizingMask = [.width, .height]
     }
@@ -751,13 +809,7 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
             "acceptsFirstMouse": .bool(webView.acceptsFirstMouse(for: event)),
             "acceptsMouseMovedEvents": .bool(widget.acceptsMouseMovedEvents),
             "tracksHoverWhenInactive": .bool(webView.tracksHoverWhenInactive),
-            "glass": [
-                "present": .bool(glass.superview === widgetContainer),
-                "behindWindow": .bool(glass.blendingMode == .behindWindow),
-                "material": .string(glass.material == .hudWindow ? "hudWindow" : String(glass.material.rawValue)),
-                "masked": .bool(glass.maskImage != nil),
-                "belowPage": .bool(widgetContainer.subviews.firstIndex(of: glass).map { $0 < (widgetContainer.subviews.firstIndex(of: webView) ?? 0) } ?? false),
-            ],
+            "glass": glassJSON,
             "square": .bool(abs(frame.width - frame.height) < 0.5 && abs(storedFrame(of: widget).width - storedFrame(of: widget).height) < 0.5),
             "diameter": .number(Double(storedFrame(of: widget).width)),
             "hasShadow": .bool(widget.hasShadow),
@@ -768,6 +820,56 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
             "menuForRightClick": .array(titles),
             "dragRequests": .number(Double(dragRequests)),
             "pageLayout": ["dragAreas": .number(webView.layout.dragAreas.count), "controls": .number(webView.layout.controls.count)],
+        ]
+    }
+
+    func setGlass(material: String?, emphasized: Bool?, state: String?, alpha: Double?, clipped: Bool?) throws -> JSONValue {
+        var next = glassChoice
+        if let material {
+            guard GlassMaterial(rawValue: material) != nil else {
+                throw ControlFailure.invalidParam("material", "must be one of \(GlassMaterial.allCases.map(\.rawValue).joined(separator: ", "))")
+            }
+            next.material = material
+        }
+        if let state {
+            guard GlassState(rawValue: state) != nil else {
+                throw ControlFailure.invalidParam("state", "must be one of \(GlassState.allCases.map(\.rawValue).joined(separator: ", "))")
+            }
+            next.state = state
+        }
+        if let alpha {
+            guard (0...1).contains(alpha) else { throw ControlFailure.invalidParam("alpha", "must be 0 to 1") }
+            next.alpha = alpha
+        }
+        if let emphasized { next.emphasized = emphasized }
+        if let clipped { next.clipped = clipped }
+        applyGlass(next)
+        scheduleSave()
+        changed()
+        return ["glass": glassJSON]
+    }
+
+    private func applyGlass(_ choice: StoredGlass) {
+        glassChoice = choice
+        glass.material = (GlassMaterial(rawValue: choice.material) ?? .hudWindow).appKit
+        glass.state = (GlassState(rawValue: choice.state) ?? .active).appKit
+        glass.isEmphasized = choice.emphasized
+        glass.alphaValue = CGFloat(choice.alpha)
+        widgetContainer.clipsPage = choice.clipped
+    }
+
+    private var glassJSON: JSONValue {
+        [
+            "present": .bool(glass.superview === widgetContainer),
+            "behindWindow": .bool(glass.blendingMode == .behindWindow),
+            "material": .string(glassChoice.material),
+            "masked": .bool(glass.maskImage != nil),
+            "belowPage": .bool(widgetContainer.subviews.firstIndex(of: glass).map { $0 < (widgetContainer.subviews.firstIndex(of: webView) ?? 0) } ?? false),
+            "emphasized": .bool(glass.isEmphasized),
+            "state": .string(glassChoice.state),
+            "alpha": .number(Double(glass.alphaValue)),
+            "clipped": .bool(widgetContainer.clipsPage),
+            "materials": .array(GlassMaterial.allCases.map { .string($0.rawValue) }),
         ]
     }
 
@@ -829,6 +931,7 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
             return
         }
         alwaysOnTop = stored.alwaysOnTop
+        if let glass = stored.glass { applyGlass(glass) }
         if let values = stored.widget, values.count == 4 {
             frames[.widget] = onAScreen(AssistantWindowController.restoredWidget(NSRect(x: values[0], y: values[1], width: values[2], height: values[3])), mode: .widget)
         }
@@ -858,7 +961,7 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
         func values(_ frame: NSRect?) -> [Double]? {
             frame.map { [Double($0.origin.x), Double($0.origin.y), Double($0.width), Double($0.height)] }
         }
-        let stored = StoredWindow(mode: mode.rawValue, widget: values(frames[.widget]), window: values(frames[.window]), alwaysOnTop: alwaysOnTop)
+        let stored = StoredWindow(mode: mode.rawValue, widget: values(frames[.widget]), window: values(frames[.window]), alwaysOnTop: alwaysOnTop, glass: glassChoice)
         guard let data = try? JSONEncoder().encode(stored) else { return }
         try? FileManager.default.createDirectory(at: storeURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: storeURL, options: .atomic)

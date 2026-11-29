@@ -300,6 +300,36 @@ private func code(_ reply: ControlReply) -> String? { reply.failure?.code }
         }
     }
 
+    @Test func theGlassMaterialIsChosenWhileTheWindowIsOpenAndKeptAcrossRestarts() throws {
+        let folder = HelperProcess.temporaryDataDirectory(label: "winglass")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try withWindowHelper("winglass", directory: folder) { _, client, _ throws in
+            try client.send(CommandName.windowShow, ["url": .string(try page(in: folder).absoluteString)]).unwrap()
+            #expect(try client.send(CommandName.windowInspect).unwrap()["glass"]?["material"] == "hudWindow")
+            let set = try client.send(CommandName.windowSetGlass, ["material": "popover", "emphasized": true, "alpha": 0.6, "clipped": false]).unwrap()
+            #expect(set["glass"]?["material"] == "popover")
+            #expect(set["glass"]?["emphasized"] == true)
+            #expect(set["glass"]?["state"] == "active")
+            #expect(abs((set["glass"]?["alpha"]?.doubleValue ?? 0) - 0.6) < 0.001)
+            #expect(set["glass"]?["clipped"] == false)
+            let glass = try client.send(CommandName.windowInspect).unwrap()["glass"]
+            #expect(glass?["material"] == "popover")
+            #expect(glass?["masked"] == true)
+            #expect(glass?["behindWindow"] == true)
+            #expect(code(try client.send(CommandName.windowSetGlass, ["material": "windowBackground"])) == ErrorCode.invalidParam)
+            #expect(code(try client.send(CommandName.windowSetGlass, ["state": "sometimes"])) == ErrorCode.invalidParam)
+            #expect(code(try client.send(CommandName.windowSetGlass, ["alpha": 2])) == ErrorCode.invalidParam)
+            #expect(try client.send(CommandName.windowInspect).unwrap()["glass"]?["material"] == "popover")
+            usleep(600_000)
+        }
+        try withWindowHelper("winglass", directory: folder) { _, client, _ throws in
+            let glass = try client.send(CommandName.windowInspect).unwrap()["glass"]
+            #expect(glass?["material"] == "popover")
+            #expect(glass?["emphasized"] == true)
+            #expect(glass?["clipped"] == false)
+        }
+    }
+
     @Test func aStoredPositionOffEveryScreenComesBackOnAScreenWithItsSize() throws {
         let folder = HelperProcess.temporaryDataDirectory(label: "winoffscreen")
         defer { try? FileManager.default.removeItem(at: folder) }
