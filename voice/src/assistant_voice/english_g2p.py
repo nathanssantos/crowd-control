@@ -27,9 +27,17 @@ def espeak_fallback(british: bool) -> Fallback:
 
 class EnglishG2P:
     def __init__(
-        self, *, british: bool, lexicon: Mapping[str, object] | None = None, fallback: Fallback | None = None
+        self,
+        *,
+        british: bool,
+        lexicon: Mapping[str, object] | None = None,
+        fallback: Fallback | None = None,
     ) -> None:
-        chosen = lexicon if lexicon is not None else (british_lexicon() if british else american_lexicon())
+        chosen = (
+            lexicon
+            if lexicon is not None
+            else (british_lexicon() if british else american_lexicon())
+        )
         self._words = EnglishPhonemes(chosen)
         self._fallback = fallback if fallback is not None else espeak_fallback(british)
 
@@ -60,5 +68,7 @@ def _article(token: str, phonemes: str, following: str) -> str:
         return ARTICLE_A + trailing
     if lowered == "the":
         starts_with_vowel = bool(following) and following.lstrip("ˈˌ")[:1] in VOWEL_PHONEMES
-        return (ARTICLE_THE_BEFORE_VOWEL if starts_with_vowel else ARTICLE_THE_BEFORE_CONSONANT) + trailing
+        return (
+            ARTICLE_THE_BEFORE_VOWEL if starts_with_vowel else ARTICLE_THE_BEFORE_CONSONANT
+        ) + trailing
     return phonemes

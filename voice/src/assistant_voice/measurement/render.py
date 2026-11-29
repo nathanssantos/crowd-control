@@ -6,13 +6,34 @@ from pathlib import Path
 
 import numpy as np
 
-from assistant_voice.audio import SPEECH_SAMPLE_RATE, Pcm, concatenate, read_wav, resample, write_wav
+from assistant_voice.audio import (
+    SPEECH_SAMPLE_RATE,
+    Pcm,
+    concatenate,
+    read_wav,
+    resample,
+    write_wav,
+)
 from assistant_voice.defaults import DEFAULT_ASSISTANT_NAME, DEFAULT_WAKE_PHRASE_TEMPLATES
-from assistant_voice.measurement.corpus import COMMAND_SENTENCES, NON_WAKE_SENTENCES, TIMING_UTTERANCES
+from assistant_voice.measurement.corpus import (
+    COMMAND_SENTENCES,
+    NON_WAKE_SENTENCES,
+    TIMING_UTTERANCES,
+)
 from assistant_voice.paths import work_dir
 from assistant_voice.phrases import NAME_PLACEHOLDER
 
-MACOS_PORTUGUESE_VOICES = ("Eddy", "Flo", "Luciana", "Reed", "Rocko", "Sandy", "Shelley", "Grandma", "Grandpa")
+MACOS_PORTUGUESE_VOICES = (
+    "Eddy",
+    "Flo",
+    "Luciana",
+    "Reed",
+    "Rocko",
+    "Sandy",
+    "Shelley",
+    "Grandma",
+    "Grandpa",
+)
 MACOS_ENGLISH_VOICES = ("Samantha", "Eddy", "Flo")
 KOKORO_PORTUGUESE_VOICES = ("pm_alex", "pm_santa", "pf_dora")
 ACCURACY_VOICES = ("macos:Eddy", "macos:Flo", "kokoro:pm_alex", "kokoro:pm_santa")
@@ -70,14 +91,17 @@ def trim_silence(pcm: Pcm, threshold: int = TRIM_THRESHOLD) -> Pcm:
 
 
 def spoken_phrase(template: str, spoken_name: str) -> str:
-    sentence = template.replace(f" {NAME_PLACEHOLDER}", f", {NAME_PLACEHOLDER}").replace(NAME_PLACEHOLDER, spoken_name)
+    sentence = template.replace(f" {NAME_PLACEHOLDER}", f", {NAME_PLACEHOLDER}").replace(
+        NAME_PLACEHOLDER, spoken_name
+    )
     return sentence[0].upper() + sentence[1:]
 
 
 def respell_for_kokoro(text: str) -> str:
     words = text.split(" ")
     return " ".join(
-        KOKORO_INTERJECTION_RESPELLINGS.get(word.rstrip(","), word.rstrip(",")) + ("," if word.endswith(",") else "")
+        KOKORO_INTERJECTION_RESPELLINGS.get(word.rstrip(","), word.rstrip(","))
+        + ("," if word.endswith(",") else "")
         for word in words
     )
 
@@ -125,7 +149,9 @@ def build_corpus(name: str, spoken_name: str, templates: tuple[str, ...]) -> lis
             )
     for voice in MACOS_ENGLISH_VOICES:
         render("stock-phrase", "stock-phrase", f"macos:{voice}", STOCK_DETECTOR_PHRASE)
-    index_path().write_text(json.dumps([asdict(clip) for clip in clips], indent=2, ensure_ascii=False))
+    index_path().write_text(
+        json.dumps([asdict(clip) for clip in clips], indent=2, ensure_ascii=False)
+    )
     return clips
 
 
@@ -140,7 +166,9 @@ def main() -> None:
     parser.add_argument("--phrase", action="append", dest="phrases")
     arguments = parser.parse_args()
     spoken_name = arguments.spoken_name or arguments.name.capitalize()
-    clips = build_corpus(arguments.name, spoken_name, tuple(arguments.phrases or DEFAULT_WAKE_PHRASE_TEMPLATES))
+    clips = build_corpus(
+        arguments.name, spoken_name, tuple(arguments.phrases or DEFAULT_WAKE_PHRASE_TEMPLATES)
+    )
     print(f"{len(clips)} clips in {corpus_dir()}")
 
 

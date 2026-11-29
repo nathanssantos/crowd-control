@@ -62,7 +62,9 @@ class ControlServer:
                 return
             with self._clients_lock:
                 self._clients[client] = threading.Lock()
-            threading.Thread(target=self._serve, args=(client,), name="control-client", daemon=True).start()
+            threading.Thread(
+                target=self._serve, args=(client,), name="control-client", daemon=True
+            ).start()
 
     def _serve(self, client: socket.socket) -> None:
         buffer = b""
@@ -75,7 +77,9 @@ class ControlServer:
                         self._send(client, self._answer(line))
                 if len(buffer) > MAXIMUM_LINE_BYTES:
                     buffer = b""
-                    self._send(client, failure(None, CommandError("request.lineTooLong", "line too long")))
+                    self._send(
+                        client, failure(None, CommandError("request.lineTooLong", "line too long"))
+                    )
         except OSError:
             pass
         finally:

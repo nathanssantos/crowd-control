@@ -19,7 +19,12 @@ from assistant_voice.process.messages import PROTOCOL_VERSION, Command, CommandE
 from assistant_voice.process.player import SpeechPlayer, SpeechRequest
 from assistant_voice.process.runtime import READY, KokoroRuntime, WhisperRuntime
 from assistant_voice.process.server import ControlServer
-from assistant_voice.process.settings import ConfigurationError, end_of_speech_ms, speech_rate, utterance_terms
+from assistant_voice.process.settings import (
+    ConfigurationError,
+    end_of_speech_ms,
+    speech_rate,
+    utterance_terms,
+)
 from assistant_voice.process.timeline import PlaybackTimeline
 from assistant_voice.setup import DownloadError, TlsInterceptedError, install_voice
 from assistant_voice.vad import SileroVad
@@ -63,7 +68,11 @@ class VoiceProcess:
             timeline=self.timeline,
         )
         self.player = SpeechPlayer(
-            helper_dir / "playback.sock", self.kokoro, self.timeline, self.emit, lambda: self.engine.settings
+            helper_dir / "playback.sock",
+            self.kokoro,
+            self.timeline,
+            self.emit,
+            lambda: self.engine.settings,
         )
         self.capture = CaptureReader(helper_dir / "capture.sock", self.engine, self.emit)
 
@@ -77,7 +86,9 @@ class VoiceProcess:
         self.kokoro.load_in_background()
         self.capture.start()
         threading.Thread(target=self._transcribe_forever, name="transcriber", daemon=True).start()
-        threading.Thread(target=self._unload_idle_forever, name="idle-unloader", daemon=True).start()
+        threading.Thread(
+            target=self._unload_idle_forever, name="idle-unloader", daemon=True
+        ).start()
 
     def _transcribe_forever(self) -> None:
         while not self._stopping.is_set():
@@ -89,7 +100,11 @@ class VoiceProcess:
             self.engine.expire_push_to_talk()
 
     def children(self) -> list[dict[str, object]]:
-        return [{"model": model.name, "pid": pid} for model in (self.small, self.large) for pid in model.pids()]
+        return [
+            {"model": model.name, "pid": pid}
+            for model in (self.small, self.large)
+            for pid in model.pids()
+        ]
 
     def _install_voice(self, voice_id: str) -> None:
         try:
@@ -98,12 +113,22 @@ class VoiceProcess:
             self.emit("error", voice_install_failure(voice_id, error))
             return
         except Exception as error:
-            self.emit("error", {"code": "voice.installFailed", "message": str(error), "voice": voice_id})
+            self.emit(
+                "error", {"code": "voice.installFailed", "message": str(error), "voice": voice_id}
+            )
             return
-        self.emit("voice.installed", {"id": voice_id, "sizeBytes": result["size_bytes"], "downloaded": result["downloaded"]})
+        self.emit(
+            "voice.installed",
+            {"id": voice_id, "sizeBytes": result["size_bytes"], "downloaded": result["downloaded"]},
+        )
 
     def models(self) -> dict[str, str]:
-        return {"vad": READY, SMALL_MODEL: self.small.state, LARGE_MODEL: self.large.state, "kokoro": self.kokoro.state}
+        return {
+            "vad": READY,
+            SMALL_MODEL: self.small.state,
+            LARGE_MODEL: self.large.state,
+            "kokoro": self.kokoro.state,
+        }
 
     def _model(self, params: dict[str, object]) -> WhisperRuntime:
         name = params.get("model")
@@ -111,7 +136,9 @@ class VoiceProcess:
             return self.large
         if name == SMALL_MODEL:
             return self.small
-        raise CommandError("param.invalid", f"model must be {LARGE_MODEL} or {SMALL_MODEL}", param="model")
+        raise CommandError(
+            "param.invalid", f"model must be {LARGE_MODEL} or {SMALL_MODEL}", param="model"
+        )
 
     def handle(self, command: Command) -> dict[str, object]:
         params = command.params
@@ -141,7 +168,9 @@ class VoiceProcess:
         if command.name == "wake.set":
             enabled = params.get("enabled")
             if not isinstance(enabled, bool):
-                raise CommandError("param.invalid", "enabled must be true or false", param="enabled")
+                raise CommandError(
+                    "param.invalid", "enabled must be true or false", param="enabled"
+                )
             self.engine.wake_listening = enabled
             return {"wakeListening": enabled}
         if command.name == "capture.reset":
@@ -152,9 +181,15 @@ class VoiceProcess:
             mode = params.get("mode", HOLD_MODE)
             timeout = params.get("timeoutSeconds", DEFAULT_TAP_TIMEOUT_SECONDS)
             if isinstance(timeout, bool) or not isinstance(timeout, int | float) or timeout <= 0:
-                raise CommandError("param.invalid", "timeoutSeconds must be a positive number", param="timeoutSeconds")
+                raise CommandError(
+                    "param.invalid",
+                    "timeoutSeconds must be a positive number",
+                    param="timeoutSeconds",
+                )
             if mode not in PUSH_TO_TALK_MODES:
-                raise CommandError("param.invalid", f"mode must be one of {list(PUSH_TO_TALK_MODES)}", param="mode")
+                raise CommandError(
+                    "param.invalid", f"mode must be one of {list(PUSH_TO_TALK_MODES)}", param="mode"
+                )
             try:
                 silence = end_of_speech_ms(params) if "endOfSpeechMs" in params else None
                 self.engine.open_push_to_talk(
@@ -179,12 +214,22 @@ class VoiceProcess:
             return {"id": self.engine.cancel_push_to_talk()}
         if command.name == "speak":
             text = params.get("text")
-            if not isinstance(text, str) or not text.strip() or len(text) > MAXIMUM_SPEECH_CHARACTERS:
-                raise CommandError("param.invalid", f"text must have 1 to {MAXIMUM_SPEECH_CHARACTERS} characters", param="text")
+            if (
+                not isinstance(text, str)
+                or not text.strip()
+                or len(text) > MAXIMUM_SPEECH_CHARACTERS
+            ):
+                raise CommandError(
+                    "param.invalid",
+                    f"text must have 1 to {MAXIMUM_SPEECH_CHARACTERS} characters",
+                    param="text",
+                )
             voice = params.get("voice", self.engine.settings.voice)
             if voice not in VOICE_CATALOG:
                 raise CommandError(
-                    "param.invalid", f"unknown voice: must be one of {list(OFFERED_VOICE_IDS)}", param="voice"
+                    "param.invalid",
+                    f"unknown voice: must be one of {list(OFFERED_VOICE_IDS)}",
+                    param="voice",
                 )
             try:
                 rate = speech_rate(params) if "rate" in params else None
@@ -205,8 +250,12 @@ class VoiceProcess:
         if command.name == "voice.install":
             voice_id = params.get("id")
             if not isinstance(voice_id, str) or voice_id not in VOICE_CATALOG:
-                raise CommandError("param.invalid", "unknown voice: id must be a voice of voices.list", param="id")
-            threading.Thread(target=self._install_voice, args=(voice_id,), name="voice-install", daemon=True).start()
+                raise CommandError(
+                    "param.invalid", "unknown voice: id must be a voice of voices.list", param="id"
+                )
+            threading.Thread(
+                target=self._install_voice, args=(voice_id,), name="voice-install", daemon=True
+            ).start()
             return {"id": voice_id, "installed": VOICE_CATALOG[voice_id].installed}
         if command.name == "speak.stop":
             return {"stopped": self.player.stop()}
@@ -242,7 +291,9 @@ def _uptime_to_epoch(uptime_ns: object) -> float | None:
     if uptime_ns is None:
         return None
     if isinstance(uptime_ns, bool) or not isinstance(uptime_ns, int):
-        raise CommandError("param.invalid", "uptime values are integer nanoseconds", param="uptimeNs")
+        raise CommandError(
+            "param.invalid", "uptime values are integer nanoseconds", param="uptimeNs"
+        )
     return time.time() - (time.clock_gettime_ns(time.CLOCK_UPTIME_RAW) - uptime_ns) / 1e9
 
 

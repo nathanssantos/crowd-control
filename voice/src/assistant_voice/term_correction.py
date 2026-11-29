@@ -79,7 +79,11 @@ class _Token:
 
 
 def _rule_for(
-    window: str, term: str, rules: CorrectionRules, tokens_before: Sequence[str], known: frozenset[str]
+    window: str,
+    term: str,
+    rules: CorrectionRules,
+    tokens_before: Sequence[str],
+    known: frozenset[str],
 ) -> str | None:
     if window == term:
         return None
@@ -102,11 +106,15 @@ def _rule_for(
     return None
 
 
-def correct_terms(text: str, terms: Sequence[str], rules: CorrectionRules | None = None) -> CorrectedText:
+def correct_terms(
+    text: str, terms: Sequence[str], rules: CorrectionRules | None = None
+) -> CorrectedText:
     rules = rules or CorrectionRules()
     tokens = [_Token(match.group(), match.start(), match.end()) for match in WORD.finditer(text)]
     folded = [fold_text(token.text) for token in tokens]
-    ordered_terms = sorted({term for term in terms if term.strip()}, key=lambda term: -len(term.split()))
+    ordered_terms = sorted(
+        {term for term in terms if term.strip()}, key=lambda term: -len(term.split())
+    )
     known = frozenset(compact(term) for term in ordered_terms)
     replacements: list[tuple[int, int, str, Correction]] = []
     index = 0
@@ -131,4 +139,3 @@ def correct_terms(text: str, terms: Sequence[str], rules: CorrectionRules | None
     for start, end, term, _ in reversed(replacements):
         corrected = corrected[:start] + term + corrected[end:]
     return CorrectedText(corrected, text, tuple(correction for *_, correction in replacements))
-

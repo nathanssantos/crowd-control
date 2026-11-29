@@ -9,7 +9,9 @@ LONG_ENGLISH = (
     "I have checked the three projects: the build on web-port passed at 14:30, the review of PR #480 is waiting "
     "for you, and the loop in crowd-control is paused until you say otherwise."
 )
-PORTUGUESE_SENTENCE = "Boa noite. O build do web-port passou às 14:30, e o PR #480 espera a sua revisão."
+PORTUGUESE_SENTENCE = (
+    "Boa noite. O build do web-port passou às 14:30, e o PR #480 espera a sua revisão."
+)
 PROJECT_TERMS = ("web-port", "crowd-control", "build", "loop", "review")
 SAMPLE_RATE_SETTING = 1.0
 
@@ -46,9 +48,9 @@ def render(directory: Path) -> list[str]:
         "what the `rate` setting 1 sounds like. English voices say the same two sentences; Portuguese voices say one",
         "sentence. Grades are the ones the Kokoro model card gives each voice.",
         "",
-        f"- Short: \"{SHORT_ENGLISH}\"",
-        f"- Long: \"{LONG_ENGLISH}\"",
-        f"- Portuguese: \"{PORTUGUESE_SENTENCE}\"",
+        f'- Short: "{SHORT_ENGLISH}"',
+        f'- Long: "{LONG_ENGLISH}"',
+        f'- Portuguese: "{PORTUGUESE_SENTENCE}"',
         "",
         *rows,
         "",

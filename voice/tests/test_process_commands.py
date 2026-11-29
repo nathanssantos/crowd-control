@@ -63,7 +63,10 @@ def test_the_slowest_rate_on_the_slowest_voice_is_accepted():
 
 def test_a_voice_the_product_does_not_offer_is_refused_as_unknown():
     process = _process()
-    commands = (Command(1, "speak", {"text": "Oi.", "voice": "af_heart"}), Command(2, "voice.install", {"id": "af_heart"}))
+    commands = (
+        Command(1, "speak", {"text": "Oi.", "voice": "af_heart"}),
+        Command(2, "voice.install", {"id": "af_heart"}),
+    )
     for command in commands:
         with pytest.raises(CommandError) as raised:
             VoiceProcess.handle(process, command)

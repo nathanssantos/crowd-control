@@ -64,11 +64,16 @@ class VoiceInfo:
         }
 
 
-_ENGINE_ROWS = {voice_id: (grade, size_bytes) for voice_id, grade, size_bytes, _sha256 in VOICE_CATALOG_ROWS}
-VOICE_CATALOG: dict[str, VoiceInfo] = {
-    voice_id: VoiceInfo(voice_id, *_ENGINE_ROWS[voice_id], pace) for voice_id, pace in OFFERED_VOICE_PACES.items()
+_ENGINE_ROWS = {
+    voice_id: (grade, size_bytes) for voice_id, grade, size_bytes, _sha256 in VOICE_CATALOG_ROWS
 }
-OFFERED_VOICE_FILES: tuple[ModelFile, ...] = tuple(KOKORO_VOICES[voice_id] for voice_id in OFFERED_VOICE_IDS)
+VOICE_CATALOG: dict[str, VoiceInfo] = {
+    voice_id: VoiceInfo(voice_id, *_ENGINE_ROWS[voice_id], pace)
+    for voice_id, pace in OFFERED_VOICE_PACES.items()
+}
+OFFERED_VOICE_FILES: tuple[ModelFile, ...] = tuple(
+    KOKORO_VOICES[voice_id] for voice_id in OFFERED_VOICE_IDS
+)
 
 
 def voice_info(voice_id: str) -> VoiceInfo:

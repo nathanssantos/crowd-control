@@ -54,7 +54,6 @@ def test_foreign_letters_count_per_word():
     assert foreign_letter_share("123 ?!") == 0.0
 
 
-
 def test_the_logged_case_is_dropped_by_the_repetition_rule_alone():
     assert screen_transcript(LOGGED_LOOP) == "repetitionLoop"
 
@@ -68,10 +67,15 @@ def test_one_icelandic_sentence_is_dropped_by_the_language_rule_alone():
 
 
 def test_a_transcript_that_compresses_too_well_is_a_loop_even_without_word_repeats():
-    assert screen_transcript("ahahahahahahahahahahahahahahahahahahahahahahahahahahahah") == "repetitionLoop"
+    assert (
+        screen_transcript("ahahahahahahahahahahahahahahahahahahahahahahahahahahahah")
+        == "repetitionLoop"
+    )
 
 
-@pytest.mark.parametrize("text", ["*music*", "*sad music*", "[Música]", "(risos)", "*slam* *slam* *slam*"])
+@pytest.mark.parametrize(
+    "text", ["*music*", "*sad music*", "[Música]", "(risos)", "*slam* *slam* *slam*"]
+)
 def test_annotations_alone_are_not_speech(text):
     assert is_annotation_only(text)
     assert screen_transcript(text) in ("notSpeech", "repetitionLoop")
@@ -79,19 +83,34 @@ def test_annotations_alone_are_not_speech(text):
 
 @pytest.mark.parametrize(
     "text",
-    ["Abre o loop da loja.", "O ebok do žič ubedeo či meo.", "Faz o deploy (de novo) da release.", "Isso.", "E aí, tudo certo?"],
+    [
+        "Abre o loop da loja.",
+        "O ebok do žič ubedeo či meo.",
+        "Faz o deploy (de novo) da release.",
+        "Isso.",
+        "E aí, tudo certo?",
+    ],
 )
 def test_real_requests_pass_the_screen(text):
     assert screen_transcript(text) == ""
 
 
 @pytest.mark.parametrize(
-    "text", ["ENDE", "END.", "So,", "Se inscreva no canal e ative o sininho para receber notificações", "Subtitulado por Jnkoil"]
+    "text",
+    [
+        "ENDE",
+        "END.",
+        "So,",
+        "Se inscreva no canal e ative o sininho para receber notificações",
+        "Subtitulado por Jnkoil",
+    ],
 )
 def test_what_the_whisper_wrote_over_pure_noise_is_not_speech(text):
     assert screen_transcript(text) == "notSpeech"
 
 
-@pytest.mark.parametrize("text", ["So, abre o loop.", "Até o end do sprint.", "Se inscreve no evento de amanhã."])
+@pytest.mark.parametrize(
+    "text", ["So, abre o loop.", "Até o end do sprint.", "Se inscreve no evento de amanhã."]
+)
 def test_a_request_that_only_contains_those_words_passes(text):
     assert screen_transcript(text) == ""

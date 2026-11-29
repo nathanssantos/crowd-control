@@ -18,7 +18,12 @@ from assistant_voice.models import (
     WHISPER_CPP_TAG,
     ModelFile,
 )
-from assistant_voice.paths import models_dir, whisper_build_dir, whisper_server_binary, whisper_source_dir
+from assistant_voice.paths import (
+    models_dir,
+    whisper_build_dir,
+    whisper_server_binary,
+    whisper_source_dir,
+)
 from assistant_voice.voices import OFFERED_VOICE_FILES
 
 DOWNLOAD_CHUNK_BYTES = 4 * 1024 * 1024
@@ -39,6 +44,7 @@ class TlsInterceptedError(DownloadError):
 
 class ChecksumMismatchError(DownloadError):
     reason = "checksum"
+
 
 MANIFEST_NAME = "manifest.json"
 
@@ -91,7 +97,10 @@ def _download(model: ModelFile) -> float:
     context = ssl.create_default_context()
     started = time.monotonic()
     try:
-        with urllib.request.urlopen(model.url, context=context) as response, partial.open("wb") as target:
+        with (
+            urllib.request.urlopen(model.url, context=context) as response,
+            partial.open("wb") as target,
+        ):
             shutil.copyfileobj(response, target, DOWNLOAD_CHUNK_BYTES)
     except OSError as error:
         partial.unlink(missing_ok=True)
@@ -110,13 +119,17 @@ def _download(model: ModelFile) -> float:
 def fetch_models() -> None:
     manifest = _read_manifest()
     total = sum(model.size_bytes for model in SETUP_MODEL_FILES)
-    print(f"Models: {len(SETUP_MODEL_FILES)} files, {format_size(total)} in total, into {models_dir()}")
+    print(
+        f"Models: {len(SETUP_MODEL_FILES)} files, {format_size(total)} in total, into {models_dir()}"
+    )
     for model in SETUP_MODEL_FILES:
         if model.path.exists():
             manifest[model.key] = {**manifest.get(model.key, {}), **_verify(model, model.path)}
             print(f"  ok      {model.key} ({format_size(model.size_bytes)})")
             continue
-        print(f"  fetch   {model.key}: {format_size(model.size_bytes)} from {model.url}", flush=True)
+        print(
+            f"  fetch   {model.key}: {format_size(model.size_bytes)} from {model.url}", flush=True
+        )
         elapsed = _download(model)
         entry = _verify(model, model.path)
         entry["download_seconds"] = round(elapsed, 1)
@@ -148,13 +161,26 @@ def build_whisper_cpp() -> None:
     if not source.exists():
         print(f"whisper.cpp {WHISPER_CPP_TAG}: cloning {WHISPER_CPP_REPOSITORY} (about 15 MB)")
         started = time.monotonic()
-        _run(["git", "clone", "--depth", "1", "--branch", WHISPER_CPP_TAG, WHISPER_CPP_REPOSITORY, str(source)])
+        _run(
+            [
+                "git",
+                "clone",
+                "--depth",
+                "1",
+                "--branch",
+                WHISPER_CPP_TAG,
+                WHISPER_CPP_REPOSITORY,
+                str(source),
+            ]
+        )
         print(f"  cloned in {time.monotonic() - started:.1f} s")
     commit = subprocess.run(
         ["git", "-C", str(source), "rev-parse", "HEAD"], check=True, capture_output=True, text=True
     ).stdout.strip()
     if commit != WHISPER_CPP_COMMIT:
-        raise RuntimeError(f"whisper.cpp at {commit}, expected {WHISPER_CPP_COMMIT} for {WHISPER_CPP_TAG}")
+        raise RuntimeError(
+            f"whisper.cpp at {commit}, expected {WHISPER_CPP_COMMIT} for {WHISPER_CPP_TAG}"
+        )
     if whisper_server_binary().exists():
         print(f"whisper.cpp: ok ({whisper_server_binary()})")
         return
@@ -178,7 +204,20 @@ def build_whisper_cpp() -> None:
         ]
     )
     jobs = str(max(1, (os.cpu_count() or 2) // 2))
-    _run([cmake, "--build", str(whisper_build_dir()), "--config", "Release", "-j", jobs, "--target", "whisper-server", "whisper-cli"])
+    _run(
+        [
+            cmake,
+            "--build",
+            str(whisper_build_dir()),
+            "--config",
+            "Release",
+            "-j",
+            jobs,
+            "--target",
+            "whisper-server",
+            "whisper-cli",
+        ]
+    )
     print(f"  built in {time.monotonic() - started:.1f} s")
 
 

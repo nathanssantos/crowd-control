@@ -43,8 +43,14 @@ class Rig:
             preload_large=self._preload,
             emit=lambda name, data: self.events.append((name, data)),
             timeline=self.timeline,
-            settings=VoiceSettings(name="Vega", wake_phrases=("ei {nome}", "ô {nome}"), end_of_speech_ms=CONVERSATION_SILENCE_MS),
-            segmenter_settings=SegmenterSettings(minimum_silence_ms=256, minimum_speech_ms=64, padding_ms=0),
+            settings=VoiceSettings(
+                name="Vega",
+                wake_phrases=("ei {nome}", "ô {nome}"),
+                end_of_speech_ms=CONVERSATION_SILENCE_MS,
+            ),
+            segmenter_settings=SegmenterSettings(
+                minimum_silence_ms=256, minimum_speech_ms=64, padding_ms=0
+            ),
             clock=lambda: self.now,
         )
         self.engine.wake_listening = True
@@ -58,7 +64,8 @@ class Rig:
             for _ in range(frames):
                 self.received += VAD_FRAME_SAMPLES
                 self.engine.on_audio(
-                    np.full(VAD_FRAME_SAMPLES, level, dtype=np.int16), START + self.received / SPEECH_SAMPLE_RATE
+                    np.full(VAD_FRAME_SAMPLES, level, dtype=np.int16),
+                    START + self.received / SPEECH_SAMPLE_RATE,
                 )
 
     def names(self) -> list[str]:
@@ -171,7 +178,9 @@ def test_speech_is_not_announced_while_only_wake_listening():
 
 
 def test_a_new_name_wakes_at_once_and_the_old_one_stops():
-    rig = Rig(small=["Ei, Vega, abre o loop.", "Ei, Nina, abre o loop."], large=["Ei, Nina, abre o loop."])
+    rig = Rig(
+        small=["Ei, Vega, abre o loop.", "Ei, Nina, abre o loop."], large=["Ei, Nina, abre o loop."]
+    )
     rig.engine.configure({"name": "Nina"})
     rig.feed(1.0)
     rig.feed(1.0)
@@ -286,7 +295,10 @@ def test_the_phrase_alone_in_a_push_to_talk_is_a_wake_and_a_dropped_utterance():
     rig.feed(1.0)
     rig.engine.close_push_to_talk()
     rig.engine.process_pending()
-    assert [name for name in rig.names() if name not in ("speech.started", "speech.ended")] == ["wake", "utterance.dropped"]
+    assert [name for name in rig.names() if name not in ("speech.started", "speech.ended")] == [
+        "wake",
+        "utterance.dropped",
+    ]
     assert rig.data("wake")["source"] == "pushToTalk"
     assert rig.data("utterance.dropped") == {
         "id": "ptt-9",
@@ -353,7 +365,12 @@ def test_a_hold_with_almost_no_voice_is_dropped_before_the_whisper():
     rig.feed(0.064, silence_seconds=2.0)
     rig.engine.close_push_to_talk()
     rig.engine.process_pending()
-    assert rig.data("utterance.dropped") == {"id": "hold-n", "source": "pushToTalk", "reason": "littleVoice", "rawText": ""}
+    assert rig.data("utterance.dropped") == {
+        "id": "hold-n",
+        "source": "pushToTalk",
+        "reason": "littleVoice",
+        "rawText": "",
+    }
     assert rig.large.prompts == []
 
 
@@ -407,7 +424,6 @@ def test_without_the_reset_the_cut_speech_swallows_the_next_one():
     assert rig.names().count("speech.started") == 1
 
 
-
 def test_a_pause_shorter_than_the_conversation_silence_keeps_the_tap_open():
     rig = Rig(large=["Abre o YouTube e procura os vídeos do GTA."])
     rig.engine.configure({"endOfSpeechMs": 1000})
@@ -456,7 +472,9 @@ def test_speech_after_an_utterance_in_a_new_tap_is_announced_at_once_and_arrives
     assert rig.names()[events_before:] == ["speech.started"]
     rig.feed(1.4, silence_seconds=0.6)
     rig.engine.process_pending()
-    second = next(data for name, data in rig.events if name == "utterance" and data["id"] == "second")
+    second = next(
+        data for name, data in rig.events if name == "utterance" and data["id"] == "second"
+    )
     assert second["text"] == "E procura os vídeos do GTA."
     assert second["audioEndAt"] - second["audioStartAt"] >= 1400
 
@@ -468,5 +486,10 @@ def test_a_continuation_tap_drops_a_lone_filler_and_a_plain_tap_keeps_it():
     rig.engine.open_push_to_talk("plain", (), mode="tap")
     rig.feed(0.5, silence_seconds=0.6)
     rig.engine.process_pending()
-    assert rig.data("utterance.dropped") == {"id": "cont", "source": "pushToTalk", "reason": "fillerOnly", "rawText": "Um."}
+    assert rig.data("utterance.dropped") == {
+        "id": "cont",
+        "source": "pushToTalk",
+        "reason": "fillerOnly",
+        "rawText": "Um.",
+    }
     assert rig.data("utterance")["id"] == "plain"

@@ -11,7 +11,9 @@ def test_a_tls_interception_stops_the_install_and_leaves_no_file(tmp_path, monke
     monkeypatch.setenv("ASSISTANT_VOICE_MODELS", str(tmp_path))
 
     def intercepted(*_args, **_kwargs):
-        raise urllib.error.URLError(ssl.SSLCertVerificationError("self-signed certificate in certificate chain"))
+        raise urllib.error.URLError(
+            ssl.SSLCertVerificationError("self-signed certificate in certificate chain")
+        )
 
     monkeypatch.setattr(setup.urllib.request, "urlopen", intercepted)
     with pytest.raises(setup.TlsInterceptedError) as raised:
@@ -44,7 +46,9 @@ def test_a_voice_already_on_disk_is_checked_and_not_downloaded_again(tmp_path, m
     assert setup.install_voice("pm_alex")["downloaded"] is False
 
 
-def test_a_connection_that_fails_without_a_certificate_problem_is_a_network_failure(tmp_path, monkeypatch):
+def test_a_connection_that_fails_without_a_certificate_problem_is_a_network_failure(
+    tmp_path, monkeypatch
+):
     monkeypatch.setenv("ASSISTANT_VOICE_MODELS", str(tmp_path))
 
     def refused(*_args, **_kwargs):
@@ -78,8 +82,17 @@ def test_a_connection_cut_in_the_middle_is_a_network_failure(tmp_path, monkeypat
 
 
 def test_setup_installs_every_offered_voice_by_default():
-    voice_files = [model.path.name for model in setup.SETUP_MODEL_FILES if model.path.parent.name == "voices"]
-    assert voice_files == ["pm_alex.pt", "pm_santa.pt", "pf_dora.pt", "bm_daniel.pt", "bm_george.pt", "bm_lewis.pt"]
+    voice_files = [
+        model.path.name for model in setup.SETUP_MODEL_FILES if model.path.parent.name == "voices"
+    ]
+    assert voice_files == [
+        "pm_alex.pt",
+        "pm_santa.pt",
+        "pf_dora.pt",
+        "bm_daniel.pt",
+        "bm_george.pt",
+        "bm_lewis.pt",
+    ]
 
 
 def test_the_voice_flag_says_it_is_a_developer_tool_for_any_engine_voice(monkeypatch, capsys):

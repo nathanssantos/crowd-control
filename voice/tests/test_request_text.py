@@ -1,7 +1,13 @@
 import pytest
 
 from assistant_voice.phrases import WakePhraseMatcher, expand_wake_phrases
-from assistant_voice.request_text import FILLER_SOUNDS, REPLY_WORDS, interjection_units, only_interjections, request_from
+from assistant_voice.request_text import (
+    FILLER_SOUNDS,
+    REPLY_WORDS,
+    interjection_units,
+    only_interjections,
+    request_from,
+)
 
 NAME = "Vega"
 MATCHER = WakePhraseMatcher(expand_wake_phrases(("ei {nome}", "ô {nome}", "oi {nome}"), NAME), NAME)
@@ -10,7 +16,17 @@ UNITS = interjection_units(MATCHER)
 
 @pytest.mark.parametrize(
     "heard",
-    ["E aí, Vega.", "Ei, Vega!", "Hey, Vega.", "Oi, Vega.", "Ô, Vega!", "Oh, Vega.", "Opa, Vega.", "Ou, Vega.", "E, Vega."],
+    [
+        "E aí, Vega.",
+        "Ei, Vega!",
+        "Hey, Vega.",
+        "Oi, Vega.",
+        "Ô, Vega!",
+        "Oh, Vega.",
+        "Opa, Vega.",
+        "Ou, Vega.",
+        "E, Vega.",
+    ],
 )
 def test_a_wake_phrase_said_alone_is_a_wake_and_no_request(heard):
     request = request_from(heard, MATCHER)
@@ -41,13 +57,18 @@ def test_an_utterance_that_is_only_interjections_is_dropped_even_without_the_nam
     assert request_from(heard, MATCHER).dropped == "interjectionOnly"
 
 
-@pytest.mark.parametrize("heard", ["E aí, tudo certo?", "Tá.", "Ok.", "Sim.", "Pode.", "É.", "tá me ouvindo?"])
+@pytest.mark.parametrize(
+    "heard", ["E aí, tudo certo?", "Tá.", "Ok.", "Sim.", "Pode.", "É.", "tá me ouvindo?"]
+)
 def test_short_replies_and_real_sentences_pass(heard):
     assert request_from(heard, MATCHER).text == heard
 
 
 def test_the_name_alone_at_the_start_is_kept_in_a_request_inside_a_conversation():
-    assert request_from("Vega, abre o loop.", MATCHER, strip_name_alone=False).text == "Vega, abre o loop."
+    assert (
+        request_from("Vega, abre o loop.", MATCHER, strip_name_alone=False).text
+        == "Vega, abre o loop."
+    )
     assert request_from("Vega, abre o loop.", MATCHER).text == "abre o loop."
     assert request_from("Vega.", MATCHER, strip_name_alone=False).dropped == "wakePhraseOnly"
 
@@ -62,7 +83,9 @@ def test_a_long_run_of_interjections_is_not_taken_for_one():
     assert only_interjections("oi oi", UNITS)
 
 
-@pytest.mark.parametrize("heard", ["Um.", "Um...", "Umu.", "Eta.", "Ehm.", "Ehhh.", "Eeeeee", "Ahn."])
+@pytest.mark.parametrize(
+    "heard", ["Um.", "Um...", "Umu.", "Eta.", "Ehm.", "Ehhh.", "Eeeeee", "Ahn."]
+)
 def test_a_lone_filler_spelling_is_dropped_in_a_continuation(heard):
     assert request_from(heard, MATCHER, continuation=True).dropped == "fillerOnly"
 
@@ -71,6 +94,8 @@ def test_outside_a_continuation_a_lone_um_is_still_an_answer():
     assert request_from("Um.", MATCHER).text == "Um."
 
 
-@pytest.mark.parametrize("heard", ["Um minuto.", "Um card novo.", "É.", "Tá.", "Bom.", "Abre o loop."])
+@pytest.mark.parametrize(
+    "heard", ["Um minuto.", "Um card novo.", "É.", "Tá.", "Bom.", "Abre o loop."]
+)
 def test_a_real_um_or_a_reply_in_a_continuation_passes(heard):
     assert request_from(heard, MATCHER, continuation=True).text == heard

@@ -12,7 +12,14 @@ from assistant_voice.voices import (
 
 
 def test_the_product_offers_three_british_and_three_brazilian_voices():
-    assert list(VOICE_CATALOG) == ["pm_alex", "pm_santa", "pf_dora", "bm_daniel", "bm_george", "bm_lewis"]
+    assert list(VOICE_CATALOG) == [
+        "pm_alex",
+        "pm_santa",
+        "pf_dora",
+        "bm_daniel",
+        "bm_george",
+        "bm_lewis",
+    ]
     assert {voice.language for voice in VOICE_CATALOG.values()} == {"en-GB", "pt-BR"}
 
 
@@ -24,7 +31,14 @@ def test_a_voice_of_the_engine_that_is_not_offered_is_unknown():
 
 def test_a_voice_says_its_language_accent_gender_grade_and_pace():
     george = voice_info("bm_george")
-    assert (george.language, george.accent, george.gender, george.label, george.grade, george.pace) == (
+    assert (
+        george.language,
+        george.accent,
+        george.gender,
+        george.label,
+        george.grade,
+        george.pace,
+    ) == (
         "en-GB",
         "British",
         "male",
@@ -53,7 +67,11 @@ def test_the_engine_speed_is_the_voice_pace_times_the_rate():
 
 
 def test_the_engine_language_comes_from_the_voice():
-    assert [kokoro_language_code(voice) for voice in ("am_michael", "bf_emma", "pf_dora")] == ["a", "b", "p"]
+    assert [kokoro_language_code(voice) for voice in ("am_michael", "bf_emma", "pf_dora")] == [
+        "a",
+        "b",
+        "p",
+    ]
     assert speaks_english("bm_lewis") and not speaks_english("pm_santa")
 
 

@@ -53,10 +53,14 @@ class KokoroSpeaker:
         from kokoro import KModel, KPipeline
 
         self._model = KModel(
-            repo_id=KOKORO_REPOSITORY, config=str(KOKORO_CONFIG.path), model=str(KOKORO_WEIGHTS.path)
+            repo_id=KOKORO_REPOSITORY,
+            config=str(KOKORO_CONFIG.path),
+            model=str(KOKORO_WEIGHTS.path),
         )
         self._model = self._model.to(device).eval()
-        self._pipeline = KPipeline(lang_code=PORTUGUESE_LANGUAGE_CODE, repo_id=KOKORO_REPOSITORY, model=self._model)
+        self._pipeline = KPipeline(
+            lang_code=PORTUGUESE_LANGUAGE_CODE, repo_id=KOKORO_REPOSITORY, model=self._model
+        )
         self._english = EnglishPhonemes()
         self._english_speech: dict[bool, EnglishG2P] = {}
 
@@ -80,15 +84,21 @@ class KokoroSpeaker:
             return self._english_phonemes(segments, british, foreign_pronunciation)
         return self._portuguese_phonemes(segments, foreign_pronunciation)
 
-    def _english_phonemes(self, segments: Sequence[SpeechSegment], british: bool, foreign_pronunciation: bool) -> str:
+    def _english_phonemes(
+        self, segments: Sequence[SpeechSegment], british: bool, foreign_pronunciation: bool
+    ) -> str:
         english = self._english_sentence(british)
         parts = [
-            self._portuguese(segment.text) if segment.foreign and foreign_pronunciation else english.phonemes(segment.text)
+            self._portuguese(segment.text)
+            if segment.foreign and foreign_pronunciation
+            else english.phonemes(segment.text)
             for segment in segments
         ]
         return " ".join(part.strip() for part in parts if part.strip())
 
-    def _portuguese_phonemes(self, segments: Sequence[SpeechSegment], foreign_pronunciation: bool) -> str:
+    def _portuguese_phonemes(
+        self, segments: Sequence[SpeechSegment], foreign_pronunciation: bool
+    ) -> str:
         english = [
             self._english.term(segment.text) if segment.foreign and foreign_pronunciation else None
             for segment in segments
@@ -97,15 +107,20 @@ class KokoroSpeaker:
             return self._portuguese("".join(segment.text for segment in segments))
         placeholder_phonemes = self._portuguese(PLACEHOLDER_WORD)
         text = "".join(
-            PLACEHOLDER_WORD if phonemes else segment.text for segment, phonemes in zip(segments, english, strict=True)
+            PLACEHOLDER_WORD if phonemes else segment.text
+            for segment, phonemes in zip(segments, english, strict=True)
         )
         pieces = self._portuguese(text).split(placeholder_phonemes)
         inserted = [phonemes for phonemes in english if phonemes]
         if len(pieces) != len(inserted) + 1:
             return " ".join(
-                phonemes or self._portuguese(segment.text) for segment, phonemes in zip(segments, english, strict=True)
+                phonemes or self._portuguese(segment.text)
+                for segment, phonemes in zip(segments, english, strict=True)
             )
-        return "".join(piece + (inserted[index] if index < len(inserted) else "") for index, piece in enumerate(pieces))
+        return "".join(
+            piece + (inserted[index] if index < len(inserted) else "")
+            for index, piece in enumerate(pieces)
+        )
 
     def _render(self, phonemes: str, voice_path: str, speed: float) -> np.ndarray:
         from kokoro import KPipeline
@@ -136,8 +151,15 @@ class KokoroSpeaker:
             segments = speakable_segments(sentence, foreign_terms, keep_words, language)
             spoken = " ".join("".join(segment.text for segment in segments).split())
             phonemes = self.phonemes(
-                segments, language=language, british=british, foreign_pronunciation=foreign_pronunciation
+                segments,
+                language=language,
+                british=british,
+                foreign_pronunciation=foreign_pronunciation,
             )
             sentence_speed = speed() if callable(speed) else speed
-            samples = self._render(phonemes, str(voice_file.path), sentence_speed) if phonemes else np.zeros(0, np.float32)
+            samples = (
+                self._render(phonemes, str(voice_file.path), sentence_speed)
+                if phonemes
+                else np.zeros(0, np.float32)
+            )
             yield SpokenSentence(sentence, spoken, Pcm(float_to_pcm16(samples), KOKORO_SAMPLE_RATE))

@@ -11,7 +11,12 @@ from assistant_voice.measurement.corpus import (
     SESSION_TITLES,
 )
 from assistant_voice.measurement.process_stats import save_result
-from assistant_voice.measurement.render import ACCURACY_VOICES, corpus_dir, render_macos, trim_silence
+from assistant_voice.measurement.render import (
+    ACCURACY_VOICES,
+    corpus_dir,
+    render_macos,
+    trim_silence,
+)
 from assistant_voice.models import WHISPER_LARGE, WHISPER_SMALL
 from assistant_voice.text_metrics import total_word_error_rate, word_errors
 from assistant_voice.transcription import WhisperServer
@@ -64,11 +69,16 @@ def run(clips: list[tuple[str, str, str]]) -> dict[str, object]:
                     seconds.append(transcript.seconds)
                     pairs_by_voice.setdefault(voice, []).append((text, transcript.text))
                     if word_errors(text, transcript.text).errors:
-                        mistakes.append({"voice": voice, "reference": text, "heard": transcript.text})
+                        mistakes.append(
+                            {"voice": voice, "reference": text, "heard": transcript.text}
+                        )
                 all_pairs = [pair for pairs in pairs_by_voice.values() for pair in pairs]
                 per_model[label] = {
                     "word_error_rate": round(total_word_error_rate(all_pairs), 4),
-                    "by_voice": {voice: round(total_word_error_rate(pairs), 4) for voice, pairs in pairs_by_voice.items()},
+                    "by_voice": {
+                        voice: round(total_word_error_rate(pairs), 4)
+                        for voice, pairs in pairs_by_voice.items()
+                    },
                     "median_seconds": round(statistics.median(seconds), 3),
                     "max_seconds": round(max(seconds), 3),
                     "mistakes": mistakes,

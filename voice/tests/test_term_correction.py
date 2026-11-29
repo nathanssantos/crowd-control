@@ -37,7 +37,9 @@ def test_the_longest_term_wins_and_its_words_are_not_corrected_again():
 def test_each_correction_says_what_was_heard_and_which_rule_changed_it():
     result = correct_terms("roda o work flow loop", TERMS, ALL)
     assert result.raw == "roda o work flow loop"
-    assert [(c.heard, c.term, c.rule) for c in result.corrections] == [("work flow loop", "workflow-loop", "joinedSpelling")]
+    assert [(c.heard, c.term, c.rule) for c in result.corrections] == [
+        ("work flow loop", "workflow-loop", "joinedSpelling")
+    ]
 
 
 def test_with_every_rule_off_nothing_changes():
@@ -83,5 +85,10 @@ def test_a_word_with_an_extra_word_glued_is_not_taken_for_the_term():
 
 def test_a_measured_confusion_is_corrected_only_after_a_command_verb():
     assert correct_terms("retoma o lobby da loja", ("loop",), ALL).text == "retoma o loop da loja"
-    assert correct_terms("retoma o lobby da loja", ("loop",), replace(ALL, context_aliases=False)).corrections == ()
+    assert (
+        correct_terms(
+            "retoma o lobby da loja", ("loop",), replace(ALL, context_aliases=False)
+        ).corrections
+        == ()
+    )
     assert correct_terms("o lobby da loja", ("loop",), ALL).corrections == ()

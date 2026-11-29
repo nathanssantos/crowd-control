@@ -14,7 +14,10 @@ TERMS = ("workflow-loop", "deploy", "release", "pull request", "review")
         ("Mescla feat/vscode-extension hoje.", "Mescla feat barra vscode extension hoje."),
         ("Abre src/app/main.ts agora.", "Abre main ponto ts agora."),
         ("Veja https://www.github.com/org/repo/pull/9.", "Veja github ponto com."),
-        ("Abre http://localhost:5173 agora.", "Abre localhost, porta cinco mil, cento e setenta e três agora."),
+        (
+            "Abre http://localhost:5173 agora.",
+            "Abre localhost, porta cinco mil, cento e setenta e três agora.",
+        ),
         ("Sobe a v1.0.0-rc.21.", "Sobe a versão um ponto zero ponto zero, erre cê vinte e um."),
         ("Saiu a 2.4.1 ontem.", "Saiu a versão dois ponto quatro ponto um ontem."),
         ("Começa às 14:30.", "Começa às catorze e trinta."),
@@ -68,7 +71,9 @@ def test_a_term_said_with_spaces_is_still_the_term():
 
 
 def test_words_that_only_contain_a_term_stay_portuguese():
-    assert all(not segment.foreign for segment in speakable_segments("O deployment e o reviewer.", TERMS))
+    assert all(
+        not segment.foreign for segment in speakable_segments("O deployment e o reviewer.", TERMS)
+    )
 
 
 def test_without_terms_everything_is_portuguese():
@@ -82,10 +87,19 @@ def test_without_terms_everything_is_portuguese():
         ("Open PR #480.", "Open P R four hundred and eighty."),
         ("Ship v1.0.0-rc.21.", "Ship version one point zero point zero, R C twenty-one."),
         ("At 14:30 or 9:05 or 7:00.", "At fourteen thirty or nine oh five or seven o'clock."),
-        ("Coverage is 75%, up 12,5%.", "Coverage is seventy-five percent, up twelve point five percent."),
+        (
+            "Coverage is 75%, up 12,5%.",
+            "Coverage is seventy-five percent, up twelve point five percent.",
+        ),
         ("It took 3 days and 2.5 hours.", "It took three days and two point five hours."),
-        ("Open src/app/main.ts on feat/vscode-extension.", "Open main dot ts on feat slash vscode extension."),
-        ("See https://www.github.com/a/b and http://localhost:5173.", "See github dot com and localhost, port five thousand, one hundred and seventy-three."),
+        (
+            "Open src/app/main.ts on feat/vscode-extension.",
+            "Open main dot ts on feat slash vscode extension.",
+        ),
+        (
+            "See https://www.github.com/a/b and http://localhost:5173.",
+            "See github dot com and localhost, port five thousand, one hundred and seventy-three.",
+        ),
         ("Run the workflow-loop.", "Run the workflow loop."),
         ("Ei, I am here.", "Ei, I am here."),
     ],
@@ -100,9 +114,14 @@ def test_portuguese_words_and_names_in_english_are_foreign_segments():
 
 
 def test_portuguese_terms_given_to_an_english_voice_are_foreign_segments():
-    segments = speakable_segments("The revisão da loja is open.", ("revisão da loja",), language="en")
+    segments = speakable_segments(
+        "The revisão da loja is open.", ("revisão da loja",), language="en"
+    )
     assert SpeechSegment("revisão da loja", foreign=True) in segments
 
 
 def test_the_name_stays_a_word_in_english_too():
-    assert speakable_text("Good evening, CASE.", keep_words=["CASE"], language="en") == "Good evening, Case."
+    assert (
+        speakable_text("Good evening, CASE.", keep_words=["CASE"], language="en")
+        == "Good evening, Case."
+    )

@@ -22,7 +22,9 @@ class Command:
 
 def parse_command(line: bytes) -> Command:
     if len(line) > MAXIMUM_LINE_BYTES:
-        raise CommandError("request.lineTooLong", f"lines are limited to {MAXIMUM_LINE_BYTES} bytes")
+        raise CommandError(
+            "request.lineTooLong", f"lines are limited to {MAXIMUM_LINE_BYTES} bytes"
+        )
     try:
         message = json.loads(line)
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
@@ -31,10 +33,14 @@ def parse_command(line: bytes) -> Command:
         raise CommandError("request.invalidJSON", "a command is a JSON object")
     name = message.get("command")
     if not isinstance(name, str) or not name:
-        raise CommandError("request.missingCommand", "the command field is missing", requestId=message.get("id"))
+        raise CommandError(
+            "request.missingCommand", "the command field is missing", requestId=message.get("id")
+        )
     params = message.get("params", {})
     if not isinstance(params, dict):
-        raise CommandError("request.invalidParams", "params must be an object", requestId=message.get("id"))
+        raise CommandError(
+            "request.invalidParams", "params must be an object", requestId=message.get("id")
+        )
     return Command(message.get("id"), name, params)
 
 

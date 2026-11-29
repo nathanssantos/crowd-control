@@ -30,7 +30,9 @@ def main() -> None:
             write_wav(target, narrowed)
             rows[f"{voice}-{label}"] = {
                 "audio_seconds": round(pcm.seconds, 2),
-                "energy_share_above_8_khz": round(energy_share_above(pcm.samples, pcm.sample_rate, SPEECH_BAND_LIMIT_HZ), 5),
+                "energy_share_above_8_khz": round(
+                    energy_share_above(pcm.samples, pcm.sample_rate, SPEECH_BAND_LIMIT_HZ), 5
+                ),
                 "resample_milliseconds": round(elapsed * 1000, 2),
                 "narrowed_copy": str(target),
             }

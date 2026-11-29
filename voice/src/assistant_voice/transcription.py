@@ -41,13 +41,19 @@ class Transcript:
 
 def transcript_from(payload: dict[str, object], seconds: float) -> Transcript:
     segments = [segment for segment in payload.get("segments") or [] if isinstance(segment, dict)]
-    log_probabilities = [float(segment["avg_logprob"]) for segment in segments if "avg_logprob" in segment]
-    no_speech = [float(segment["no_speech_prob"]) for segment in segments if "no_speech_prob" in segment]
+    log_probabilities = [
+        float(segment["avg_logprob"]) for segment in segments if "avg_logprob" in segment
+    ]
+    no_speech = [
+        float(segment["no_speech_prob"]) for segment in segments if "no_speech_prob" in segment
+    ]
     return Transcript(
         text=" ".join(str(payload.get("text", "")).split()),
         seconds=seconds,
         detected_language=str(payload.get("detected_language", "")),
-        detected_language_probability=float(payload.get("detected_language_probability", 0.0) or 0.0),
+        detected_language_probability=float(
+            payload.get("detected_language_probability", 0.0) or 0.0
+        ),
         lowest_average_log_probability=min(log_probabilities, default=0.0),
         highest_no_speech_probability=max(no_speech, default=0.0),
     )
@@ -59,7 +65,9 @@ def free_port() -> int:
         return int(probe.getsockname()[1])
 
 
-def multipart_body(fields: dict[str, str], file_field: str, file_name: str, file_content: bytes) -> tuple[bytes, str]:
+def multipart_body(
+    fields: dict[str, str], file_field: str, file_name: str, file_content: bytes
+) -> tuple[bytes, str]:
     boundary = f"----assistant-voice-{uuid.uuid4().hex}"
     lines: list[bytes] = []
     for name, value in fields.items():
@@ -123,7 +131,9 @@ class WhisperServer:
         ]
         log = self._log_path.open("wb") if self._log_path else subprocess.DEVNULL
         started = time.monotonic()
-        self._process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT)
+        self._process = subprocess.Popen(
+            command, stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT
+        )
         self._wait_until_ready(started)
         self.load_seconds = time.monotonic() - started
         return self
@@ -141,12 +151,23 @@ class WhisperServer:
         raise TimeoutError("whisper server did not start in time")
 
     def transcribe(
-        self, pcm: Pcm, *, prompt: str = "", language: str = TRANSCRIPTION_LANGUAGE, details: bool = False
+        self,
+        pcm: Pcm,
+        *,
+        prompt: str = "",
+        language: str = TRANSCRIPTION_LANGUAGE,
+        details: bool = False,
     ) -> Transcript:
-        fields = {"response_format": "verbose_json" if details else "json", "language": language, "temperature": "0.0"}
+        fields = {
+            "response_format": "verbose_json" if details else "json",
+            "language": language,
+            "temperature": "0.0",
+        }
         if prompt:
             fields["prompt"] = prompt
-        body, content_type = multipart_body(fields, "file", "speech.wav", wav_bytes(require_speech_rate(pcm)))
+        body, content_type = multipart_body(
+            fields, "file", "speech.wav", wav_bytes(require_speech_rate(pcm))
+        )
         request = urllib.request.Request(
             f"http://{SERVER_HOST}:{self.port}/inference",
             data=body,
@@ -168,7 +189,13 @@ class WhisperServer:
         if self._process is None:
             return []
         try:
-            return [self._process.pid, *(child.pid for child in psutil.Process(self._process.pid).children(recursive=True))]
+            return [
+                self._process.pid,
+                *(
+                    child.pid
+                    for child in psutil.Process(self._process.pid).children(recursive=True)
+                ),
+            ]
         except psutil.NoSuchProcess:
             return []
 

@@ -9,14 +9,19 @@ from typing import Protocol
 import numpy as np
 
 from assistant_voice.audio import SPEECH_SAMPLE_RATE, Pcm
-from assistant_voice.process.settings import VoiceSettings, configure
 from assistant_voice.phrases import WakeMatch
+from assistant_voice.process.settings import VoiceSettings, configure
 from assistant_voice.process.timeline import PlaybackTimeline
 from assistant_voice.request_text import request_from
 from assistant_voice.term_correction import correct_terms
 from assistant_voice.transcript_quality import screen_transcript
 from assistant_voice.transcription import Transcript
-from assistant_voice.vad import VAD_FRAME_SAMPLES, SegmenterSettings, UtteranceSegmenter, has_enough_voice
+from assistant_voice.vad import (
+    VAD_FRAME_SAMPLES,
+    SegmenterSettings,
+    UtteranceSegmenter,
+    has_enough_voice,
+)
 
 KEPT_AUDIO_SECONDS = 120
 WAKE_SOURCE = "wake"
@@ -179,7 +184,10 @@ class VoiceEngine:
         if not was_speaking and start_sample is not None:
             self._speech_started(self._segmenter_base + start_sample)
         if utterance is not None:
-            self._speech_ended(self._segmenter_base + utterance.start_sample, self._segmenter_base + utterance.end_sample)
+            self._speech_ended(
+                self._segmenter_base + utterance.start_sample,
+                self._segmenter_base + utterance.end_sample,
+            )
         elif was_speaking and not self._segmenter.in_speech and speech_start is not None:
             self._not_speech(self._segmenter_base + speech_start)
 
@@ -199,7 +207,11 @@ class VoiceEngine:
             moment = self.sample_time(start)
             self._emit(
                 "speech.ended",
-                {"audioStartAt": round(moment * 1000), "audioEndAt": round(self._last_arrival * 1000), "voiced": False},
+                {
+                    "audioStartAt": round(moment * 1000),
+                    "audioEndAt": round(self._last_arrival * 1000),
+                    "voiced": False,
+                },
             )
             self._announced = False
         if self._push_to_talk is not None:
@@ -215,18 +227,29 @@ class VoiceEngine:
         if speech_id is not None:
             self._emit(
                 "speech.overAssistant",
-                {"speechId": speech_id, "audioAt": round(moment * 1000), "echoCancelled": self._settings.echo_cancelled},
+                {
+                    "speechId": speech_id,
+                    "audioAt": round(moment * 1000),
+                    "echoCancelled": self._settings.echo_cancelled,
+                },
             )
         self._announced = speech_id is not None or self._attending(moment)
         if self._announced:
-            self._emit("speech.started", {"audioAt": round(moment * 1000), "overAssistant": speech_id is not None})
+            self._emit(
+                "speech.started",
+                {"audioAt": round(moment * 1000), "overAssistant": speech_id is not None},
+            )
 
     def _speech_ended(self, start: int, end: int) -> None:
         start_time, end_time = self.sample_time(start), self.sample_time(end)
         if self._announced:
             self._emit(
                 "speech.ended",
-                {"audioStartAt": round(start_time * 1000), "audioEndAt": round(end_time * 1000), "voiced": True},
+                {
+                    "audioStartAt": round(start_time * 1000),
+                    "audioEndAt": round(end_time * 1000),
+                    "voiced": True,
+                },
             )
             self._announced = False
         opened = self._push_to_talk
@@ -256,7 +279,9 @@ class VoiceEngine:
             raise PushToTalkError(f"mode must be one of {list(PUSH_TO_TALK_MODES)}")
         with self._lock:
             if self._push_to_talk is not None:
-                raise PushToTalkError(f"push-to-talk {self._push_to_talk.utterance_id} is already open")
+                raise PushToTalkError(
+                    f"push-to-talk {self._push_to_talk.utterance_id} is already open"
+                )
             self._push_to_talk = _PushToTalk(
                 utterance_id,
                 self._received_samples,
@@ -282,7 +307,9 @@ class VoiceEngine:
         )
 
     def _queue_push_to_talk(self, job: TranscriptionJob, opened: _PushToTalk) -> None:
-        if has_enough_voice(opened.voiced_frames, opened.longest_voiced_run, self._segmenter_settings):
+        if has_enough_voice(
+            opened.voiced_frames, opened.longest_voiced_run, self._segmenter_settings
+        ):
             self.jobs.put(job)
         else:
             self._drop(job, "", LITTLE_VOICE)
@@ -297,7 +324,9 @@ class VoiceEngine:
         self._queue_push_to_talk(job, opened)
         return opened.utterance_id
 
-    def _close_tap(self, opened: _PushToTalk, end: int, reason: str, start: int | None = None) -> None:
+    def _close_tap(
+        self, opened: _PushToTalk, end: int, reason: str, start: int | None = None
+    ) -> None:
         self._push_to_talk = None
         self._emit("ptt.closed", {"id": opened.utterance_id, "reason": reason})
         self._queue_push_to_talk(self._job_for(opened, end, start), opened)
@@ -334,7 +363,10 @@ class VoiceEngine:
             else:
                 self._run_spoken_request(job)
         except Exception as error:
-            self._emit("error", {"code": "transcription.failed", "message": str(error), "source": job.source})
+            self._emit(
+                "error",
+                {"code": "transcription.failed", "message": str(error), "source": job.source},
+            )
 
     def _transcribe_request(self, job: TranscriptionJob) -> Transcript:
         settings = self._settings
@@ -345,7 +377,9 @@ class VoiceEngine:
     def _emit_wake(
         self, job: TranscriptionJob, match: WakeMatch, text: str, *, request_follows: bool
     ) -> float | None:
-        awaiting_until = None if request_follows else job.end_time + self._settings.follow_up_seconds
+        awaiting_until = (
+            None if request_follows else job.end_time + self._settings.follow_up_seconds
+        )
         self._emit(
             "wake",
             {
@@ -368,11 +402,16 @@ class VoiceEngine:
         return awaiting_until
 
     def _drop(self, job: TranscriptionJob, text: str, reason: str) -> None:
-        self._emit("utterance.dropped", {"id": job.utterance_id, "source": job.source, "reason": reason, "rawText": text})
+        self._emit(
+            "utterance.dropped",
+            {"id": job.utterance_id, "source": job.source, "reason": reason, "rawText": text},
+        )
 
     def _run_wake(self, job: TranscriptionJob) -> None:
         settings = self._settings
-        transcript = self._small.transcribe(job.pcm, prompt=settings.wake_prompt, language=settings.language)
+        transcript = self._small.transcribe(
+            job.pcm, prompt=settings.wake_prompt, language=settings.language
+        )
         match = settings.matcher.find(transcript.text)
         if match is None:
             return

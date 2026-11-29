@@ -31,7 +31,10 @@ def test_a_term_needs_every_word_or_falls_back_to_portuguese():
 
 def test_the_shipped_lexicon_knows_the_common_development_terms():
     english = EnglishPhonemes(american_lexicon())
-    assert all(english.term(term) for term in ("deploy", "pull request", "merge", "rollback", "worktree", "standup"))
+    assert all(
+        english.term(term)
+        for term in ("deploy", "pull request", "merge", "rollback", "worktree", "standup")
+    )
 
 
 def test_a_plural_missing_from_the_lexicon_adds_a_z_to_the_singular():

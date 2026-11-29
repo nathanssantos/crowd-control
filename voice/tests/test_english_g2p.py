@@ -1,6 +1,13 @@
 from assistant_voice.english_g2p import EnglishG2P
 
-LEXICON = {"good": "ɡˈʊd", "evening": "ˈivnɪŋ", "sir": "sˌɜɹ", "test": "tˈɛst", "end": "ˈɛnd", "A": "ˈA"}
+LEXICON = {
+    "good": "ɡˈʊd",
+    "evening": "ˈivnɪŋ",
+    "sir": "sˌɜɹ",
+    "test": "tˈɛst",
+    "end": "ˈɛnd",
+    "A": "ˈA",
+}
 
 
 def g2p(fallback=lambda word: None):
@@ -12,7 +19,10 @@ def test_words_come_from_the_lexicon_and_punctuation_stays_on_the_word():
 
 
 def test_a_word_missing_from_the_lexicon_asks_the_fallback():
-    assert g2p(lambda word: "vˈeɡə" if word == "Vega" else None).phonemes("Good evening, Vega.") == "ɡˈʊd ˈivnɪŋ, vˈeɡə."
+    assert (
+        g2p(lambda word: "vˈeɡə" if word == "Vega" else None).phonemes("Good evening, Vega.")
+        == "ɡˈʊd ˈivnɪŋ, vˈeɡə."
+    )
 
 
 def test_a_word_nobody_knows_is_left_out_instead_of_spelled_wrong():

@@ -67,7 +67,9 @@ def _play(tmp_path, monkeypatch, request_rate, voice="pm_alex"):
         if name == "speak.finished":
             finished.set()
 
-    player = SpeechPlayer(Path("playback.sock"), _ReadyKokoro(speaker), PlaybackTimeline(), emit, lambda: settings[-1])
+    player = SpeechPlayer(
+        Path("playback.sock"), _ReadyKokoro(speaker), PlaybackTimeline(), emit, lambda: settings[-1]
+    )
     player.speak(SpeechRequest("reply-1", "First one. Second one.", voice, request_rate))
     assert finished.wait(5)
     player.close()
@@ -84,8 +86,14 @@ def test_a_rate_on_the_speech_overrides_the_configured_one(tmp_path, monkeypatch
 
 
 def test_a_preview_in_another_voice_speaks_at_that_voice_pace_times_the_rate(tmp_path, monkeypatch):
-    assert _play(tmp_path, monkeypatch, None, voice="bm_lewis") == [pytest.approx(0.92), pytest.approx(0.736)]
+    assert _play(tmp_path, monkeypatch, None, voice="bm_lewis") == [
+        pytest.approx(0.92),
+        pytest.approx(0.736),
+    ]
 
 
 def test_the_slowest_rate_on_the_slowest_voice_reaches_the_engine(tmp_path, monkeypatch):
-    assert _play(tmp_path, monkeypatch, 0.7, voice="bm_lewis") == [pytest.approx(0.644), pytest.approx(0.644)]
+    assert _play(tmp_path, monkeypatch, 0.7, voice="bm_lewis") == [
+        pytest.approx(0.644),
+        pytest.approx(0.644),
+    ]

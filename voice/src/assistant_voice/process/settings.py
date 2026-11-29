@@ -2,9 +2,18 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from functools import cached_property
 
-from assistant_voice.defaults import DEFAULT_ASSISTANT_NAME, DEFAULT_VOICE, DEFAULT_WAKE_PHRASE_TEMPLATES
+from assistant_voice.defaults import (
+    DEFAULT_ASSISTANT_NAME,
+    DEFAULT_VOICE,
+    DEFAULT_WAKE_PHRASE_TEMPLATES,
+)
 from assistant_voice.glossary import build_initial_prompt
-from assistant_voice.phrases import NAME_PLACEHOLDER, WakePhraseMatcher, expand_wake_phrases, spelling_key
+from assistant_voice.phrases import (
+    NAME_PLACEHOLDER,
+    WakePhraseMatcher,
+    expand_wake_phrases,
+    spelling_key,
+)
 from assistant_voice.vocabulary import Vocabulary
 from assistant_voice.voices import OFFERED_VOICE_IDS, VOICE_CATALOG, speaks_english
 
@@ -124,21 +133,28 @@ def _positive(params: Mapping[str, object], field: str) -> float:
 
 def end_of_speech_ms(params: Mapping[str, object], field: str = "endOfSpeechMs") -> int:
     value = params[field]
-    if isinstance(value, bool) or not isinstance(value, int) or not (
-        SHORTEST_END_OF_SPEECH_MS <= value <= LONGEST_END_OF_SPEECH_MS
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int)
+        or not (SHORTEST_END_OF_SPEECH_MS <= value <= LONGEST_END_OF_SPEECH_MS)
     ):
         raise ConfigurationError(
-            field, f"must be a whole number of milliseconds from {SHORTEST_END_OF_SPEECH_MS} to {LONGEST_END_OF_SPEECH_MS}"
+            field,
+            f"must be a whole number of milliseconds from {SHORTEST_END_OF_SPEECH_MS} to {LONGEST_END_OF_SPEECH_MS}",
         )
     return value
 
 
 def speech_rate(params: Mapping[str, object], field: str = "rate") -> float:
     value = params[field]
-    if isinstance(value, bool) or not isinstance(value, int | float) or not (
-        SLOWEST_SPEECH_RATE <= value <= FASTEST_SPEECH_RATE
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int | float)
+        or not (SLOWEST_SPEECH_RATE <= value <= FASTEST_SPEECH_RATE)
     ):
-        raise ConfigurationError(field, f"must be a number from {SLOWEST_SPEECH_RATE} to {FASTEST_SPEECH_RATE}")
+        raise ConfigurationError(
+            field, f"must be a number from {SLOWEST_SPEECH_RATE} to {FASTEST_SPEECH_RATE}"
+        )
     return float(value)
 
 
@@ -167,7 +183,12 @@ def configure(current: VoiceSettings, params: Mapping[str, object]) -> VoiceSett
                 f"every phrase is a template with {NAME_PLACEHOLDER}, and the name goes in name: {missing}",
             )
         changes["wake_phrases"] = phrases
-    for field, attribute in (("glossary", "glossary"), ("skills", "skills"), ("projects", "projects"), ("sessions", "sessions")):
+    for field, attribute in (
+        ("glossary", "glossary"),
+        ("skills", "skills"),
+        ("projects", "projects"),
+        ("sessions", "sessions"),
+    ):
         if field in params:
             changes[attribute] = _terms(params, field)
     if "focusProject" in params:
@@ -183,12 +204,16 @@ def configure(current: VoiceSettings, params: Mapping[str, object]) -> VoiceSett
     if "voice" in params:
         voice = _text(params, "voice")
         if voice not in VOICE_CATALOG:
-            raise ConfigurationError("voice", f"unknown voice: must be one of {list(OFFERED_VOICE_IDS)}")
+            raise ConfigurationError(
+                "voice", f"unknown voice: must be one of {list(OFFERED_VOICE_IDS)}"
+            )
         changes["voice"] = voice
     if "playbackSampleRate" in params:
         rate = params["playbackSampleRate"]
         if rate not in SUPPORTED_PLAYBACK_RATES or isinstance(rate, bool):
-            raise ConfigurationError("playbackSampleRate", f"must be one of {list(SUPPORTED_PLAYBACK_RATES)}")
+            raise ConfigurationError(
+                "playbackSampleRate", f"must be one of {list(SUPPORTED_PLAYBACK_RATES)}"
+            )
         changes["playback_sample_rate"] = rate
     if "playbackHeader" in params:
         if not isinstance(params["playbackHeader"], bool):
@@ -207,7 +232,10 @@ def configure(current: VoiceSettings, params: Mapping[str, object]) -> VoiceSett
     if "largeIdleSeconds" in params:
         changes["large_idle_seconds"] = _positive(params, "largeIdleSeconds")
     configured = replace(current, **changes)
-    if configured.playback_sample_rate != SUPPORTED_PLAYBACK_RATES[0] and not configured.playback_header:
+    if (
+        configured.playback_sample_rate != SUPPORTED_PLAYBACK_RATES[0]
+        and not configured.playback_header
+    ):
         raise ConfigurationError("playbackSampleRate", "rates other than 16000 need playbackHeader")
     return configured
 

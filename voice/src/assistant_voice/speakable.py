@@ -7,9 +7,32 @@ from num2words import num2words
 PORTUGUESE = "pt"
 ENGLISH = "en"
 PORTUGUESE_LETTER_NAMES = {
-    "a": "á", "b": "bê", "c": "cê", "d": "dê", "e": "é", "f": "efe", "g": "gê", "h": "agá", "i": "i",
-    "j": "jota", "k": "cá", "l": "ele", "m": "eme", "n": "ene", "o": "ó", "p": "pê", "q": "quê", "r": "erre",
-    "s": "esse", "t": "tê", "u": "u", "v": "vê", "w": "dáblio", "x": "xis", "y": "ípsilon", "z": "zê",
+    "a": "á",
+    "b": "bê",
+    "c": "cê",
+    "d": "dê",
+    "e": "é",
+    "f": "efe",
+    "g": "gê",
+    "h": "agá",
+    "i": "i",
+    "j": "jota",
+    "k": "cá",
+    "l": "ele",
+    "m": "eme",
+    "n": "ene",
+    "o": "ó",
+    "p": "pê",
+    "q": "quê",
+    "r": "erre",
+    "s": "esse",
+    "t": "tê",
+    "u": "u",
+    "v": "vê",
+    "w": "dáblio",
+    "x": "xis",
+    "y": "ípsilon",
+    "z": "zê",
 }
 INTERJECTION_RESPELLINGS = {"ô": "oh", "ei": "êi"}
 
@@ -82,9 +105,27 @@ def _english_clock(hours: int, minutes: int) -> str:
 
 FORMS = {
     PORTUGUESE: SpokenForms(
-        "pt_BR", "ponto", "barra", "porta", "versão", "ponto", "por cento", _portuguese_spelling, _portuguese_clock
+        "pt_BR",
+        "ponto",
+        "barra",
+        "porta",
+        "versão",
+        "ponto",
+        "por cento",
+        _portuguese_spelling,
+        _portuguese_clock,
     ),
-    ENGLISH: SpokenForms("en", "dot", "slash", "port", "version", "point", "percent", _english_spelling, _english_clock),
+    ENGLISH: SpokenForms(
+        "en",
+        "dot",
+        "slash",
+        "port",
+        "version",
+        "point",
+        "percent",
+        _english_spelling,
+        _english_clock,
+    ),
 }
 
 
@@ -114,7 +155,9 @@ def _url(match: re.Match[str], language: str) -> str:
 def _version(match: re.Match[str], language: str) -> str:
     forms = FORMS[language]
     numbers = match.group(1) or match.group(4)
-    spoken = f"{forms.version} " + f" {forms.point} ".join(number_words(part, language) for part in numbers.split("."))
+    spoken = f"{forms.version} " + f" {forms.point} ".join(
+        number_words(part, language) for part in numbers.split(".")
+    )
     if match.group(2):
         tag = match.group(2)
         spoken += ", " + (spelled(tag, language) if len(tag) <= 3 else tag.lower())
@@ -165,7 +208,11 @@ RULES: tuple[tuple[re.Pattern[str], Rule], ...] = (
 )
 
 
-def _apply(pieces: list[_Piece], pattern: re.Pattern[str], replace: Callable[[re.Match[str]], _Piece | None]) -> list[_Piece]:
+def _apply(
+    pieces: list[_Piece],
+    pattern: re.Pattern[str],
+    replace: Callable[[re.Match[str]], _Piece | None],
+) -> list[_Piece]:
     result: list[_Piece] = []
     for piece in pieces:
         if piece.final:
@@ -186,7 +233,9 @@ def _apply(pieces: list[_Piece], pattern: re.Pattern[str], replace: Callable[[re
 
 
 def _term_pattern(terms: Iterable[str]) -> re.Pattern[str] | None:
-    spoken = sorted({_words(term).casefold() for term in terms if term.strip()}, key=len, reverse=True)
+    spoken = sorted(
+        {_words(term).casefold() for term in terms if term.strip()}, key=len, reverse=True
+    )
     if not spoken:
         return None
     alternatives = "|".join(r"[\s_-]+".join(map(re.escape, term.split())) for term in spoken)
@@ -205,24 +254,45 @@ def _name_pattern(names: Sequence[str]) -> re.Pattern[str] | None:
 
 
 def speakable_segments(
-    text: str, foreign_terms: Sequence[str] = (), keep_words: Sequence[str] = (), language: str = PORTUGUESE
+    text: str,
+    foreign_terms: Sequence[str] = (),
+    keep_words: Sequence[str] = (),
+    language: str = PORTUGUESE,
 ) -> list[SpeechSegment]:
     pieces = [_Piece(text)]
     name_pattern = _name_pattern(keep_words)
     if name_pattern is not None:
-        pieces = _apply(pieces, name_pattern, lambda match: _Piece(spoken_as_word(match.group(0)), final=True))
+        pieces = _apply(
+            pieces, name_pattern, lambda match: _Piece(spoken_as_word(match.group(0)), final=True)
+        )
     for pattern, rule in RULES:
-        pieces = _apply(pieces, pattern, lambda match, rule=rule: _Piece(rule(match, language), final=True))
+        pieces = _apply(
+            pieces, pattern, lambda match, rule=rule: _Piece(rule(match, language), final=True)
+        )
     term_pattern = _term_pattern(foreign_terms)
     if term_pattern is not None:
-        pieces = _apply(pieces, term_pattern, lambda match: _Piece(_words(match.group(0)), foreign=True, final=True))
+        pieces = _apply(
+            pieces,
+            term_pattern,
+            lambda match: _Piece(_words(match.group(0)), foreign=True, final=True),
+        )
     if language == ENGLISH:
-        pieces = _apply(pieces, PORTUGUESE_WORD, lambda match: _Piece(match.group(0), foreign=True, final=True))
-        pieces = _apply(pieces, PLAIN_NUMBER, lambda match: _Piece(number_words(match.group(0), language), final=True))
-    pieces = _apply(pieces, ACRONYM, lambda match: _Piece(spelled(match.group(0), language), final=True))
+        pieces = _apply(
+            pieces, PORTUGUESE_WORD, lambda match: _Piece(match.group(0), foreign=True, final=True)
+        )
+        pieces = _apply(
+            pieces,
+            PLAIN_NUMBER,
+            lambda match: _Piece(number_words(match.group(0), language), final=True),
+        )
+    pieces = _apply(
+        pieces, ACRONYM, lambda match: _Piece(spelled(match.group(0), language), final=True)
+    )
     pieces = _apply(pieces, IDENTIFIER, lambda match: _Piece(_words(match.group(0)), final=True))
     if language == PORTUGUESE:
-        pieces = _apply(pieces, INTERJECTION, lambda match: _Piece(_interjection(match), final=True))
+        pieces = _apply(
+            pieces, INTERJECTION, lambda match: _Piece(_interjection(match), final=True)
+        )
     segments: list[SpeechSegment] = []
     for piece in pieces:
         if segments and segments[-1].foreign == piece.foreign and not piece.foreign:
@@ -233,7 +303,10 @@ def speakable_segments(
 
 
 def speakable_text(
-    text: str, foreign_terms: Sequence[str] = (), keep_words: Sequence[str] = (), language: str = PORTUGUESE
+    text: str,
+    foreign_terms: Sequence[str] = (),
+    keep_words: Sequence[str] = (),
+    language: str = PORTUGUESE,
 ) -> str:
     segments = speakable_segments(text, foreign_terms, keep_words, language)
     return " ".join("".join(segment.text for segment in segments).split())

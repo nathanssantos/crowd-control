@@ -103,10 +103,20 @@ class SpeechPlayer:
                 reason = "stopped"
             except VoiceNotInstalledError as error:
                 reason = "failed"
-                self._emit("error", {"code": "voice.notInstalled", "message": str(error), "speechId": request.speech_id})
+                self._emit(
+                    "error",
+                    {
+                        "code": "voice.notInstalled",
+                        "message": str(error),
+                        "speechId": request.speech_id,
+                    },
+                )
             except Exception as error:
                 reason = "failed"
-                self._emit("error", {"code": "speech.failed", "message": str(error), "speechId": request.speech_id})
+                self._emit(
+                    "error",
+                    {"code": "speech.failed", "message": str(error), "speechId": request.speech_id},
+                )
             with self._lock:
                 self._current = None
                 if self._socket is not None:
@@ -114,7 +124,11 @@ class SpeechPlayer:
                     self._socket = None
             self._emit(
                 "speak.finished",
-                {"id": request.speech_id, "reason": reason, "playsUntil": round(self._timeline.playing_until() * 1000)},
+                {
+                    "id": request.speech_id,
+                    "reason": reason,
+                    "playsUntil": round(self._timeline.playing_until() * 1000),
+                },
             )
 
     def _check(self, generation: int) -> None:
@@ -132,7 +146,8 @@ class SpeechPlayer:
             foreign_terms=settings.foreign_terms_for(request.voice),
             keep_words=(settings.name,),
             speed=lambda: engine_speed(
-                request.voice, request.rate if request.rate is not None else self._settings().speech_rate
+                request.voice,
+                request.rate if request.rate is not None else self._settings().speech_rate,
             ),
         )
         for index, spoken in enumerate(sentences):
@@ -141,7 +156,9 @@ class SpeechPlayer:
             if connection is None:
                 connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
                 connection.connect(str(self._playback_path))
-                connection.sendall(stream_header(request.speech_id, rate, header=settings.playback_header))
+                connection.sendall(
+                    stream_header(request.speech_id, rate, header=settings.playback_header)
+                )
                 with self._lock:
                     self._check(generation)
                     self._socket = connection
