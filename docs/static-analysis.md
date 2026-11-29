@@ -71,9 +71,7 @@ Every list was paid down to zero on 2026-11-29, except these, each with its reas
   the person's own `git`, `claude` or `node` from their `PATH`, two Fastify callbacks whose three arguments Fastify
   defines, two messages to the VS Code webview whose origin is made per panel (the extension checks the sender's
   origin), and one end-to-end wait where holding longer than a tap is the behaviour under test.
-- **knip, jscpd, Ruff, mypy: zero.**
-- **SwiftLint (2):** the header reader's text decoding, which waits for a test of a malformed header, and the
-  four-argument tone helper whose only caller is the unstable spectrum test, left untouched until its lane fixes it.
+- **knip, jscpd, SwiftLint, Ruff, mypy: zero.**
 - **Strict concurrency (131 warnings):** the helper still builds in the Swift 5 language mode; moving to Swift 6 needs
   the audio and window threading redesigned.
 - **gitleaks (11):** deliberate fake secrets in the tests of secret masking.
@@ -106,7 +104,7 @@ Every TypeScript package has thresholds in its `vitest.config.ts`, held by `pnpm
 source file except tests and test helpers. Packages at 95% lines and functions and 90% branches: protocol, core,
 account-probe, connector-kit, connector-skills-bridge, harness-memory, quality, assistant-brain, assistant-gate,
 assistant-runtime, assistant-helper-client, assistant-voice-pipeline, extension. The others hold the level measured on 2026-11-29 and only go
-up: daemon (lines 93, branches 85, functions 87), web (90, 82, 89), ui (95, 83, 93). The daemon and web floors went down once, on 2026-11-29, when lanes merged code with fewer tests in the assistant folders.
+up: daemon (lines 94, branches 87, functions 90), web (90, 82, 90), ui (95, 83, 93).
 
 Files left out of a package's coverage are named one by one, with the proof that runs them:
 
