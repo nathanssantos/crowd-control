@@ -135,7 +135,9 @@ describe('the setup of the machine', () => {
   it('an account already signed in offers no sign-in, only the check', async () => {
     const checkAccount = vi
       .fn<ApiClient['checkAccount']>()
-      .mockRejectedValue(new ApiError(500, 'failed', 'The engine did not answer.'));
+      .mockRejectedValue(
+        new ApiError({ status: 500, code: 'failed', message: 'The engine did not answer.' }),
+      );
     const { user } = renderMachine({ checkAccount });
     await openStep(user, 'Claude Code');
     expect(screen.queryByRole('button', { name: /^Entrar na conta/ })).toBeNull();
@@ -174,7 +176,9 @@ describe('the setup of the machine', () => {
   it('the projects folder is chosen by walking to it', async () => {
     const chooseProjectsFolder = vi
       .fn<ApiClient['chooseProjectsFolder']>()
-      .mockRejectedValue(new ApiError(400, 'refused', 'This folder does not exist.'));
+      .mockRejectedValue(
+        new ApiError({ status: 400, code: 'refused', message: 'This folder does not exist.' }),
+      );
     const { user } = renderMachine({
       chooseProjectsFolder,
       directories: (path) => Promise.resolve({ path: path ?? '/repos', parent: '/', entries: [] }),
@@ -194,7 +198,7 @@ describe('the setup of the machine', () => {
   it('another python is chosen among the ones found', async () => {
     const choosePython = vi
       .fn<ApiClient['choosePython']>()
-      .mockRejectedValue(new ApiError(400, 'refused', 'no'));
+      .mockRejectedValue(new ApiError({ status: 400, code: 'refused', message: 'no' }));
     const { user } = renderMachine({ choosePython });
     await openStep(user, 'Python das skills');
     await user.click(screen.getByRole('radio', { name: /Python 3\.9\.6/ }));
@@ -219,7 +223,7 @@ describe('the setup of the machine', () => {
   it('a check that fails says so and tries again on request', async () => {
     const checkMachine = vi
       .fn<ApiClient['checkMachine']>()
-      .mockRejectedValueOnce(new ApiError(500, 'failed', 'boom'))
+      .mockRejectedValueOnce(new ApiError({ status: 500, code: 'failed', message: 'boom' }))
       .mockResolvedValue(machine());
     const { user } = renderMachine({ checkMachine });
     await user.click(await screen.findByRole('button', { name: 'Tentar de novo' }));
@@ -304,13 +308,15 @@ describe('signing in to an account in a terminal', () => {
     await user.click(within(yours).getByRole('button', { name: 'Conferir' }));
     expect(checkAccount).toHaveBeenCalledWith(DEFAULT_ACCOUNT_ID);
     await waitFor(() => {
-      expect(checkMachine.mock.calls.length).toBe(checksBefore + 1);
+      expect(checkMachine.mock.calls).toHaveLength(checksBefore + 1);
     });
   });
 
   it('a check after the terminal that fails says so', async () => {
     const { user, checkAccount } = signingIn();
-    checkAccount.mockRejectedValue(new ApiError(500, 'failed', 'The account did not answer.'));
+    checkAccount.mockRejectedValue(
+      new ApiError({ status: 500, code: 'failed', message: 'The account did not answer.' }),
+    );
     await openStep(user, 'Claude Code');
     await user.click(screen.getByRole('button', signIn));
     const yours = await screen.findByRole('region', { name: 'Rode o comando num terminal' });

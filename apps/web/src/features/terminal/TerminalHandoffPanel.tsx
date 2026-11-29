@@ -1,3 +1,4 @@
+import type { OpenedTerminal } from '@crowd-control/protocol';
 import { Button, SkeletonRows } from '@crowd-control/ui';
 import { useEffect, useId, useRef } from 'react';
 import { CommandToCopy } from '../../components/CommandToCopy.tsx';
@@ -11,6 +12,42 @@ export interface TerminalHandoffPanelProps {
   handoff: TerminalHandoff;
   checking: boolean;
   onCheck: () => void;
+}
+
+function TerminalSteps({ terminal }: { terminal: OpenedTerminal }) {
+  return (
+    <ol className="flex list-decimal flex-col gap-2 pl-5 text-dense">
+      <li>
+        <span>{words.stepFolder}</span>
+        <code className="mt-1 block font-mono text-xs break-all text-ink-muted">
+          {terminal.directory}
+        </code>
+      </li>
+      <li>
+        <span>{words.stepCommand}</span>
+        <CommandToCopy command={terminal.command} />
+      </li>
+    </ol>
+  );
+}
+
+interface HandoffButtonsProps {
+  checking: boolean;
+  onCheck: () => void;
+  onClose: () => void;
+}
+
+function HandoffButtons({ checking, onCheck, onClose }: HandoffButtonsProps) {
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <Button size="sm" disabled={checking} onClick={onCheck}>
+        {checking ? words.checking : words.check}
+      </Button>
+      <Button size="sm" variant="ghost" onClick={onClose}>
+        {words.close}
+      </Button>
+    </span>
+  );
 }
 
 export function TerminalHandoffPanel({ handoff, checking, onCheck }: TerminalHandoffPanelProps) {
@@ -53,28 +90,10 @@ export function TerminalHandoffPanel({ handoff, checking, onCheck }: TerminalHan
       {opened.kind === 'sent' ? (
         <p className="text-dense text-pretty">{words.sent}</p>
       ) : (
-        <ol className="flex list-decimal flex-col gap-2 pl-5 text-dense">
-          <li>
-            <span>{words.stepFolder}</span>
-            <code className="mt-1 block font-mono text-xs break-all text-ink-muted">
-              {opened.terminal.directory}
-            </code>
-          </li>
-          <li>
-            <span>{words.stepCommand}</span>
-            <CommandToCopy command={opened.terminal.command} />
-          </li>
-        </ol>
+        <TerminalSteps terminal={opened.terminal} />
       )}
       <p className="text-dense text-pretty text-ink-muted">{words.stepCheck}</p>
-      <span className="flex flex-wrap items-center gap-2">
-        <Button size="sm" disabled={checking} onClick={onCheck}>
-          {checking ? words.checking : words.check}
-        </Button>
-        <Button size="sm" variant="ghost" onClick={handoff.close}>
-          {words.close}
-        </Button>
-      </span>
+      <HandoffButtons checking={checking} onCheck={onCheck} onClose={handoff.close} />
     </section>
   );
 }

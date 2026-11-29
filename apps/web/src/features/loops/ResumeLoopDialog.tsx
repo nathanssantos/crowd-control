@@ -2,7 +2,7 @@ import { Button, Dialog } from '@crowd-control/ui';
 import { useRef } from 'react';
 import { FailureNotice } from '../../components/FailureNotice.tsx';
 import { messages } from '../../messages.ts';
-import { useLoopActions } from './useLoopActions.ts';
+import { type LoopActions, useLoopActions } from './useLoopActions.ts';
 
 const words = messages.loops;
 
@@ -12,6 +12,24 @@ export interface ResumeLoopDialogProps {
   title: string;
   itemsInProgress: number;
   onClose: () => void;
+}
+
+function ResumeNotes({
+  itemsInProgress,
+  actions,
+}: {
+  itemsInProgress: number;
+  actions: LoopActions;
+}) {
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-sm text-ink-muted">{words.resumeDescription}</p>
+      {itemsInProgress === 0 ? null : (
+        <p className="text-sm text-ink-muted">{words.resumeItemsInProgress(itemsInProgress)}</p>
+      )}
+      {actions.failed ? <FailureNotice summary={words.changeFailed} error={actions.error} /> : null}
+    </div>
+  );
 }
 
 export function ResumeLoopDialog({
@@ -54,15 +72,7 @@ export function ResumeLoopDialog({
         </>
       }
     >
-      <div className="flex flex-col gap-3">
-        <p className="text-sm text-ink-muted">{words.resumeDescription}</p>
-        {itemsInProgress === 0 ? null : (
-          <p className="text-sm text-ink-muted">{words.resumeItemsInProgress(itemsInProgress)}</p>
-        )}
-        {actions.failed ? (
-          <FailureNotice summary={words.changeFailed} error={actions.error} />
-        ) : null}
-      </div>
+      <ResumeNotes itemsInProgress={itemsInProgress} actions={actions} />
     </Dialog>
   );
 }

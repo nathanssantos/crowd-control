@@ -58,6 +58,34 @@ export interface EventStream {
   close: () => void;
 }
 
+export interface LoopReference {
+  projectId: string;
+  scope: string;
+}
+
+export interface LoopItemChange extends LoopReference {
+  itemNumber: string;
+  state: LoopItemState;
+}
+
+export interface LoopStatusChange extends LoopReference {
+  status: LoopClosing;
+}
+
+export interface LoopPause extends LoopReference {
+  question: string;
+}
+
+export interface LoopModeChange extends LoopReference {
+  mode: string;
+}
+
+export interface SetupKeySave {
+  projectId: string;
+  name: string;
+  body: SaveSetupKeyBody;
+}
+
 export interface ApiClient {
   info: () => Promise<ServerInfo>;
   workspace: () => Promise<WorkspaceState>;
@@ -70,22 +98,17 @@ export interface ApiClient {
   removeAccount: (accountId: string) => Promise<void>;
   loops: (projectId: string) => Promise<LoopsResponse>;
   loop: (projectId: string, scope: string) => Promise<LoopLedger>;
-  markLoopItem: (
-    projectId: string,
-    scope: string,
-    itemNumber: string,
-    state: LoopItemState,
-  ) => Promise<LoopLedger>;
-  setLoopStatus: (projectId: string, scope: string, status: LoopClosing) => Promise<LoopLedger>;
-  pauseLoop: (projectId: string, scope: string, question: string) => Promise<LoopLedger>;
+  markLoopItem: (change: LoopItemChange) => Promise<LoopLedger>;
+  setLoopStatus: (change: LoopStatusChange) => Promise<LoopLedger>;
+  pauseLoop: (change: LoopPause) => Promise<LoopLedger>;
   resumeLoop: (projectId: string, scope: string) => Promise<LoopLedger>;
-  setLoopMode: (projectId: string, scope: string, mode: string) => Promise<LoopLedger>;
+  setLoopMode: (change: LoopModeChange) => Promise<LoopLedger>;
   adapter: (projectId: string) => Promise<AdapterResponse>;
   previewAdapter: (projectId: string, values: AdapterValues) => Promise<AdapterPreview>;
   writeAdapter: (projectId: string, body: WriteAdapterBody) => Promise<AdapterWritten>;
   checkSetup: (projectId: string) => Promise<SetupResponse>;
   setupDetails: (projectId: string) => Promise<SetupDetailsResponse>;
-  saveSetupKey: (projectId: string, name: string, body: SaveSetupKeyBody) => Promise<void>;
+  saveSetupKey: (save: SetupKeySave) => Promise<void>;
   saveSetupIdentity: (projectId: string, body: SaveSetupIdentityBody) => Promise<void>;
   decideSetupNote: (projectId: string, body: DecideSetupNoteBody) => Promise<void>;
   connections: (projectId: string) => Promise<ConnectionsResponse>;

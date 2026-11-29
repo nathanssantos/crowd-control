@@ -33,27 +33,41 @@ export function weightsFor(look: FaceLook): FaceWeights {
   };
 }
 
-function eased(current: number, target: number, elapsedS: number, settlesS: number): number {
+export interface Approach<Value> {
+  target: Value;
+  elapsedS: number;
+}
+
+interface Easing extends Approach<number> {
+  settlesS: number;
+}
+
+function eased(current: number, { target, elapsedS, settlesS }: Easing): number {
   return current + (target - current) * (1 - Math.exp(-elapsedS / settlesS));
 }
 
 export function weightsToward(
   current: FaceWeights,
-  target: FaceWeights,
-  elapsedS: number,
+  { target, elapsedS }: Approach<FaceWeights>,
 ): FaceWeights {
+  const state = (look: keyof FaceWeights) =>
+    eased(current[look], { target: target[look], elapsedS, settlesS: STATE_SETTLES_S });
   return {
-    idle: eased(current.idle, target.idle, elapsedS, STATE_SETTLES_S),
-    listening: eased(current.listening, target.listening, elapsedS, STATE_SETTLES_S),
-    thinking: eased(current.thinking, target.thinking, elapsedS, STATE_SETTLES_S),
-    speaking: eased(current.speaking, target.speaking, elapsedS, STATE_SETTLES_S),
-    waiting: eased(current.waiting, target.waiting, elapsedS, STATE_SETTLES_S),
-    muted: eased(current.muted, target.muted, elapsedS, STATE_SETTLES_S),
+    idle: state('idle'),
+    listening: state('listening'),
+    thinking: state('thinking'),
+    speaking: state('speaking'),
+    waiting: state('waiting'),
+    muted: state('muted'),
   };
 }
 
-export function levelToward(current: number, heard: number, elapsedS: number): number {
-  return eased(current, heard, elapsedS, heard > current ? LEVEL_RISES_S : LEVEL_FALLS_S);
+export function levelToward(current: number, { target, elapsedS }: Approach<number>): number {
+  return eased(current, {
+    target,
+    elapsedS,
+    settlesS: target > current ? LEVEL_RISES_S : LEVEL_FALLS_S,
+  });
 }
 
 export const SPECTRUM_BANDS = 24;
@@ -76,15 +90,16 @@ export function loudnessOf(bands: readonly number[] | undefined, level: number):
 
 export function spectrumToward(
   current: Float32Array | null,
-  heard: Float32Array | null,
-  elapsedS: number,
+  { target, elapsedS }: Approach<Float32Array | null>,
 ): Float32Array | null {
-  if (heard === null) return null;
-  return heard.map((band, index) => levelToward(current?.[index] ?? 0, band, elapsedS));
+  if (target === null) return null;
+  return target.map((band, index) =>
+    levelToward(current?.[index] ?? 0, { target: band, elapsedS }),
+  );
 }
 
-export function echoToward(current: number, level: number, elapsedS: number): number {
-  return eased(current, level, elapsedS, ECHO_FOLLOWS_S);
+export function echoToward(current: number, { target, elapsedS }: Approach<number>): number {
+  return eased(current, { target, elapsedS, settlesS: ECHO_FOLLOWS_S });
 }
 
 export interface Motion {
@@ -105,12 +120,14 @@ function envelope(x: number): number {
   return Math.sin(Math.PI * Math.min(Math.max(x, 0), 1)) ** ENVELOPE_POWER;
 }
 
-export function fallbackHeight(
-  x: number,
-  time: number,
-  weights: FaceWeights,
-  levels: { input: number; output: number },
-): number {
+export interface FallbackMoment {
+  time: number;
+  weights: FaceWeights;
+  input: number;
+  output: number;
+}
+
+export function fallbackHeight(x: number, { time, weights, ...levels }: FallbackMoment): number {
   const idle = 0.05 * (0.55 + 0.45 * Math.sin(time * 0.8)) * Math.sin(x * 7 + time * 0.6);
   const listening = (0.05 + 0.6 * levels.input) * Math.sin(x * 11 + time * 3.2);
   const thinking = 0.12 * Math.sin(x * 34 - time * 9) * Math.sin(x * 3 - time);

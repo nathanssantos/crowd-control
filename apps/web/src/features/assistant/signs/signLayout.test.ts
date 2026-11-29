@@ -86,12 +86,14 @@ describe('placing a sign on the canvas', () => {
   it('the thinking dots bob one after the other', () => {
     const dots = resampled(SIGNS.thinking);
     const placed = placedSign(dots, COMPACT);
-    const moved = bobbed(placed, dots, { canvas: COMPACT, time: 0.4 });
+    const moved = bobbed(placed, { path: dots, canvas: COMPACT, time: 0.4 });
     const lift = (stroke: number) => {
       const index = Array.from(dots.strokeOf).indexOf(stroke);
       return (moved.points[index * 2 + 1] ?? 0) - (placed.points[index * 2 + 1] ?? 0);
     };
     expect(new Set([lift(0), lift(1), lift(2)]).size).toBe(3);
-    expect(bobbed(placed, resampled(SIGNS.heart), { canvas: COMPACT, time: 0.4 })).toBe(placed);
+    expect(bobbed(placed, { path: resampled(SIGNS.heart), canvas: COMPACT, time: 0.4 })).toBe(
+      placed,
+    );
   });
 });

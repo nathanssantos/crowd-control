@@ -44,6 +44,42 @@ function useMarkShown(itemId: string, element: React.RefObject<HTMLElement | nul
   }, [client, itemId, element]);
 }
 
+interface AnswerButtonsProps {
+  item: ProposalItem;
+  onAnswer: (decision: ItemDecision) => void;
+  answering: boolean;
+}
+
+function AnswerButtons({ item, onAnswer, answering }: AnswerButtonsProps) {
+  return (
+    <div className="flex gap-2">
+      <Button
+        size="sm"
+        className="flex-1"
+        aria-label={words.denyItem(item.summary)}
+        disabled={answering}
+        onClick={() => {
+          onAnswer('deny');
+        }}
+      >
+        {words.deny}
+      </Button>
+      <Button
+        size="sm"
+        variant="primary"
+        className="flex-1"
+        aria-label={words.approveItem(item.summary)}
+        disabled={answering}
+        onClick={() => {
+          onAnswer('approve');
+        }}
+      >
+        {words.approve}
+      </Button>
+    </div>
+  );
+}
+
 function WaitingItem({
   item,
   onAnswer,
@@ -76,31 +112,7 @@ function WaitingItem({
       <div>
         <Badge tone="neutral">{screenOnly ? words.itemScreenOnly : words.itemAuthorize}</Badge>
       </div>
-      <div className="flex gap-2">
-        <Button
-          size="sm"
-          className="flex-1"
-          aria-label={words.denyItem(item.summary)}
-          disabled={answering}
-          onClick={() => {
-            onAnswer('deny');
-          }}
-        >
-          {words.deny}
-        </Button>
-        <Button
-          size="sm"
-          variant="primary"
-          className="flex-1"
-          aria-label={words.approveItem(item.summary)}
-          disabled={answering}
-          onClick={() => {
-            onAnswer('approve');
-          }}
-        >
-          {words.approve}
-        </Button>
-      </div>
+      <AnswerButtons item={item} onAnswer={onAnswer} answering={answering} />
     </li>
   );
 }

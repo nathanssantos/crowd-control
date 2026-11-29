@@ -6,6 +6,17 @@ const words = messages.command;
 
 type CopyOutcome = 'none' | 'copied' | 'failed';
 
+function OutcomeWords({ outcome }: { outcome: CopyOutcome }) {
+  if (outcome === 'failed') return words.copyFailed;
+  if (outcome === 'none') return null;
+  return (
+    <span className="inline-flex items-center gap-1">
+      <CheckIcon size="small" />
+      {words.copied}
+    </span>
+  );
+}
+
 export function CommandToCopy({ command }: { command: string }) {
   const [outcome, setOutcome] = useState<CopyOutcome>('none');
   const copy = () => {
@@ -28,14 +39,7 @@ export function CommandToCopy({ command }: { command: string }) {
           {words.copy}
         </Button>
         <span role="status" className="text-xs text-ink-muted">
-          {outcome === 'copied' ? (
-            <span className="inline-flex items-center gap-1">
-              <CheckIcon size="small" />
-              {words.copied}
-            </span>
-          ) : outcome === 'failed' ? (
-            words.copyFailed
-          ) : null}
+          <OutcomeWords outcome={outcome} />
         </span>
       </span>
     </>

@@ -137,7 +137,10 @@ describe('the steps of a project setup', () => {
 
   it('a project without the adapter says which file is missing, instead of loading forever', async () => {
     const { user } = renderSetup({
-      checkSetup: () => Promise.reject(new ApiError(502, 'failed', 'The doctor crashed.')),
+      checkSetup: () =>
+        Promise.reject(
+          new ApiError({ status: 502, code: 'failed', message: 'The doctor crashed.' }),
+        ),
       setupDetails: () => Promise.resolve({ available: false, details: null }),
     });
     await user.click(await screen.findByRole('button', { name: /^Chaves/ }));
@@ -172,7 +175,9 @@ describe('the steps of a project setup', () => {
   it('a skill that fails shows what the service said and tries again on request', async () => {
     const checkSetup = vi
       .fn<ApiClient['checkSetup']>()
-      .mockRejectedValueOnce(new ApiError(502, 'skill_failed', 'The doctor script crashed.'))
+      .mockRejectedValueOnce(
+        new ApiError({ status: 502, code: 'skill_failed', message: 'The doctor script crashed.' }),
+      )
       .mockResolvedValue(answering(SETUP_READY));
     const { user } = renderSetup({
       checkSetup,
@@ -186,7 +191,9 @@ describe('the steps of a project setup', () => {
   it('details that fail are told in their steps, and the tools still show', async () => {
     const { user } = renderSetup({
       setupDetails: () =>
-        Promise.reject(new ApiError(502, 'failed', 'The setup skill did not answer.')),
+        Promise.reject(
+          new ApiError({ status: 502, code: 'failed', message: 'The setup skill did not answer.' }),
+        ),
     });
     expect(await screen.findByText('install JDK 21 and point JAVA_HOME at it')).toBeVisible();
     await user.click(headOf('Chaves'));
@@ -391,7 +398,9 @@ describe('the proof and the connections', () => {
     const { user } = renderSetup({
       connections: () => Promise.resolve(checkedWith([connection({})])),
       checkConnections: () =>
-        Promise.reject(new ApiError(502, 'failed', 'The queue skill did not answer.')),
+        Promise.reject(
+          new ApiError({ status: 502, code: 'failed', message: 'The queue skill did not answer.' }),
+        ),
     });
     await user.click(await screen.findByRole('tab', { name: 'Conexões' }));
     await user.click(await screen.findByRole('button', { name: 'Conferir agora' }));
@@ -482,7 +491,9 @@ describe('fixing a tool in a terminal', () => {
   it('an opening the service refuses says why, and can be asked again', async () => {
     const openTerminal = vi
       .fn<ApiClient['openTerminal']>()
-      .mockRejectedValueOnce(new ApiError(400, 'refused', 'Too many terminals are open.'))
+      .mockRejectedValueOnce(
+        new ApiError({ status: 400, code: 'refused', message: 'Too many terminals are open.' }),
+      )
       .mockResolvedValueOnce(opened);
     const { user } = fixing({ openTerminal });
     await user.click(await screen.findByRole('button', { name: 'Abrir no terminal: gh' }));

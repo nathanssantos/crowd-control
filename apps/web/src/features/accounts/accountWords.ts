@@ -30,10 +30,14 @@ export function identityLine(account: Pick<Account, 'identity'>): string {
 
 export type AvailabilityWord = AccountAvailability['state'] | 'unread';
 
+export interface AvailabilityMoment {
+  now: number;
+  sessionThreshold: number;
+}
+
 export function availabilityWord(
   limits: UsageLimit[],
-  now: number,
-  sessionThreshold: number,
+  { now, sessionThreshold }: AvailabilityMoment,
 ): AvailabilityWord {
   if (limits.length === 0) return 'unread';
   return availabilityOf(limits, { now: new Date(now), policy: { sessionThreshold } }).state;

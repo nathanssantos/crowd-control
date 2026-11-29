@@ -1,6 +1,7 @@
 import {
   ADAPTER_SCHEMA_FILE,
   ADAPTER_SCHEMA_SKILL,
+  type AdapterPreview,
   type AdapterResponse,
   type AdapterValues,
   type SchemaNode,
@@ -31,7 +32,7 @@ import { useRouteProject } from '../projects/useRouteProject.ts';
 import { setupPath } from '../../screenPaths.ts';
 import { adapterQueryKey } from './adapterQuery.ts';
 import { SchemaField } from './SchemaField.tsx';
-import { describedValues, labelOfPath, stepsOf } from './schemaFields.ts';
+import { type AdapterStep, describedValues, labelOfPath, stepsOf } from './schemaFields.ts';
 
 const words = messages.adapter;
 const CONFLICT = 409;
@@ -48,26 +49,18 @@ interface ReviewProps {
   onPrevious: (() => void) | null;
 }
 
-function Review({
-  projectId,
-  schema,
-  file,
-  values,
-  version,
-  onWritten,
-  onReadAgain,
-  onPrevious,
-}: ReviewProps) {
+interface AdapterWriteOptions {
+  projectId: string;
+  values: AdapterValues;
+  version: string | null;
+  onWritten: (version: string) => void;
+}
+
+function useAdapterWrite({ projectId, values, version, onWritten }: AdapterWriteOptions) {
   const client = useApiClient();
   const queryClient = useQueryClient();
-  const headingId = useId();
   const [confirming, setConfirming] = useState(false);
   const writeInFlight = useRef(false);
-  const preview = useQuery({
-    queryKey: ['adapter-preview', projectId, JSON.stringify(values)],
-    queryFn: () => client.previewAdapter(projectId, values),
-    retry: false,
-  });
   const writing = useMutation({
     mutationFn: () => client.writeAdapter(projectId, { values, version }),
     onSuccess: (written) => {
@@ -79,24 +72,117 @@ function Review({
       setConfirming(false);
     },
   });
+  const write = () => {
+    if (writeInFlight.current) return;
+    writeInFlight.current = true;
+    writing.mutate();
+  };
+  return { writing, confirming, setConfirming, write };
+}
+
+type AdapterWrite = ReturnType<typeof useAdapterWrite>;
+
+interface InvalidFieldsProps {
+  schema: SchemaNode;
+  invalid: AdapterPreview['invalid'];
+}
+
+function InvalidFields({ schema, invalid }: InvalidFieldsProps) {
+  if (invalid.length === 0) return null;
+  return (
+    <Banner tone="danger" icon={<WarningIcon active />}>
+      <p className="font-medium">{words.invalidTitle}</p>
+      <ul className="text-xs">
+        {invalid.map((field) => (
+          <li key={field.path}>
+            {labelOfPath(schema, field.path)} {words.invalidKinds[field.code]}
+          </li>
+        ))}
+      </ul>
+    </Banner>
+  );
+}
+
+interface WriteFailureProps {
+  writing: AdapterWrite['writing'];
+  onReadAgain: () => void;
+}
+
+function WriteFailure({ writing, onReadAgain }: WriteFailureProps) {
   const changedOnDisk = writing.error instanceof ApiError && writing.error.status === CONFLICT;
-  const invalid = preview.data?.invalid ?? [];
-
-  const previous =
-    onPrevious === null ? null : <Button onClick={onPrevious}>{words.previous}</Button>;
-
-  if (preview.isPending || preview.isError) {
+  if (changedOnDisk) {
     return (
-      <div className="flex flex-col gap-3">
-        {preview.isPending ? (
-          <SkeletonRows label={words.previewLoading} rows={4} />
-        ) : (
-          <FailureNotice summary={words.previewFailed} error={preview.error} />
-        )}
-        <div className="flex flex-wrap gap-2">{previous}</div>
-      </div>
+      <Banner
+        tone="danger"
+        role="alert"
+        icon={<WarningIcon active />}
+        action={
+          <Button size="sm" onClick={onReadAgain}>
+            {words.readAgain}
+          </Button>
+        }
+      >
+        {words.changedOnDisk}
+      </Banner>
     );
   }
+  if (writing.isError) return <FailureNotice summary={words.writeFailed} error={writing.error} />;
+  return null;
+}
+
+interface ConfirmWriteDialogProps {
+  file: string;
+  write: AdapterWrite;
+}
+
+function ConfirmWriteDialog({ file, write }: ConfirmWriteDialogProps) {
+  const { writing, setConfirming } = write;
+  return (
+    <Dialog
+      open
+      onOpenChange={setConfirming}
+      title={words.confirmTitle}
+      description={words.confirmText(file)}
+      closeLabel={messages.close}
+      size="sm"
+      footer={
+        <>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setConfirming(false);
+            }}
+          >
+            {words.cancel}
+          </Button>
+          <Button variant="primary" disabled={writing.isPending} onClick={write.write}>
+            {writing.isPending ? words.writing : words.confirm}
+          </Button>
+        </>
+      }
+    >
+      {null}
+    </Dialog>
+  );
+}
+
+function previousButton(onPrevious: (() => void) | null) {
+  return onPrevious === null ? null : <Button onClick={onPrevious}>{words.previous}</Button>;
+}
+
+interface PreviewProps {
+  schema: SchemaNode;
+  file: string;
+  preview: AdapterPreview;
+  write: AdapterWrite;
+  onReadAgain: () => void;
+  onPrevious: (() => void) | null;
+}
+
+function Preview({ schema, file, preview, write, onReadAgain, onPrevious }: PreviewProps) {
+  const headingId = useId();
+  const { writing } = write;
+  const { invalid } = preview;
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
       <h2 id={headingId} className="text-base font-semibold tracking-title">
@@ -107,94 +193,179 @@ function Review({
         className="rounded-md border border-line bg-canvas"
         viewportClassName="max-h-96"
       >
-        <pre className="p-3 font-mono text-dense whitespace-pre-wrap">{preview.data.text}</pre>
+        <pre className="p-3 font-mono text-dense whitespace-pre-wrap">{preview.text}</pre>
       </ScrollArea>
-      {preview.data.keptKeys.length === 0 ? null : (
-        <p className="text-xs text-ink-muted">{words.kept(preview.data.keptKeys.join(', '))}</p>
+      {preview.keptKeys.length === 0 ? null : (
+        <p className="text-xs text-ink-muted">{words.kept(preview.keptKeys.join(', '))}</p>
       )}
-      {invalid.length === 0 ? null : (
-        <Banner tone="danger" icon={<WarningIcon active />}>
-          <p className="font-medium">{words.invalidTitle}</p>
-          <ul className="text-xs">
-            {invalid.map((field) => (
-              <li key={field.path}>
-                {labelOfPath(schema, field.path)} {words.invalidKinds[field.code]}
-              </li>
-            ))}
-          </ul>
-        </Banner>
-      )}
+      <InvalidFields schema={schema} invalid={invalid} />
       {writing.isSuccess ? (
         <Banner tone="success" role="status" icon={<DoneIcon />}>
           {words.written(file)}
         </Banner>
       ) : null}
       <div className="flex flex-wrap gap-2">
-        {previous}
+        {previousButton(onPrevious)}
         {writing.isSuccess ? null : (
           <Button
             variant="primary"
             disabled={invalid.length > 0}
             onClick={() => {
-              setConfirming(true);
+              write.setConfirming(true);
             }}
           >
             {words.write}
           </Button>
         )}
       </div>
-      {changedOnDisk ? (
-        <Banner
-          tone="danger"
-          role="alert"
-          icon={<WarningIcon active />}
-          action={
-            <Button size="sm" onClick={onReadAgain}>
-              {words.readAgain}
-            </Button>
-          }
-        >
-          {words.changedOnDisk}
-        </Banner>
-      ) : writing.isError ? (
-        <FailureNotice summary={words.writeFailed} error={writing.error} />
-      ) : null}
-      {confirming ? (
-        <Dialog
-          open
-          onOpenChange={setConfirming}
-          title={words.confirmTitle}
-          description={words.confirmText(file)}
-          closeLabel={messages.close}
-          size="sm"
-          footer={
-            <>
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  setConfirming(false);
-                }}
-              >
-                {words.cancel}
-              </Button>
-              <Button
-                variant="primary"
-                disabled={writing.isPending}
-                onClick={() => {
-                  if (writeInFlight.current) return;
-                  writeInFlight.current = true;
-                  writing.mutate();
-                }}
-              >
-                {writing.isPending ? words.writing : words.confirm}
-              </Button>
-            </>
-          }
-        >
-          {null}
-        </Dialog>
-      ) : null}
+      <WriteFailure writing={writing} onReadAgain={onReadAgain} />
+      {write.confirming ? <ConfirmWriteDialog file={file} write={write} /> : null}
     </section>
+  );
+}
+
+function Review({
+  projectId,
+  schema,
+  file,
+  values,
+  version,
+  onWritten,
+  onReadAgain,
+  onPrevious,
+}: ReviewProps) {
+  const client = useApiClient();
+  const preview = useQuery({
+    queryKey: ['adapter-preview', projectId, JSON.stringify(values)],
+    queryFn: () => client.previewAdapter(projectId, values),
+    retry: false,
+  });
+  const write = useAdapterWrite({ projectId, values, version, onWritten });
+
+  if (preview.isPending || preview.isError) {
+    return (
+      <div className="flex flex-col gap-3">
+        {preview.isPending ? (
+          <SkeletonRows label={words.previewLoading} rows={4} />
+        ) : (
+          <FailureNotice summary={words.previewFailed} error={preview.error} />
+        )}
+        <div className="flex flex-wrap gap-2">{previousButton(onPrevious)}</div>
+      </div>
+    );
+  }
+  return (
+    <Preview
+      schema={schema}
+      file={file}
+      preview={preview.data}
+      write={write}
+      onReadAgain={onReadAgain}
+      onPrevious={onPrevious}
+    />
+  );
+}
+
+interface WizardStep {
+  id: string;
+  title: string;
+}
+
+interface StepNavProps {
+  steps: WizardStep[];
+  stepId: string;
+  onChoose: (stepId: string) => void;
+}
+
+function StepNav({ steps, stepId, onChoose }: StepNavProps) {
+  return (
+    <nav aria-label={words.steps} className="md:w-56 md:shrink-0">
+      <ol className="flex flex-wrap gap-1 md:flex-col">
+        {steps.map((each, index) => (
+          <li key={each.id}>
+            <button
+              type="button"
+              aria-current={each.id === stepId ? 'step' : undefined}
+              onClick={() => {
+                onChoose(each.id);
+              }}
+              className={cx(
+                'flex min-h-9 w-full items-center gap-2 rounded-md px-2.5 text-left text-sm',
+                'transition-colors duration-150 hover:bg-raised max-shell:min-h-11',
+                each.id === stepId && 'bg-accent-soft font-medium text-accent-ink',
+                FOCUS_RING,
+              )}
+            >
+              <span className="tabular-nums text-ink-muted">{index + 1}.</span>
+              {each.title}
+            </button>
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
+}
+
+interface StepFieldsProps {
+  step: AdapterStep;
+  schema: SchemaNode;
+  values: AdapterValues;
+  onValuesChange: (values: AdapterValues) => void;
+}
+
+function StepFields({ step, schema, values, onValuesChange }: StepFieldsProps) {
+  const required = schema.required ?? [];
+  return (
+    <section aria-label={step.title} className="flex flex-col gap-4">
+      <h2 className="text-base font-semibold tracking-title">{step.title}</h2>
+      {step.description === null ? null : (
+        <p className="text-dense text-ink-muted">{step.description}</p>
+      )}
+      {step.keys.map((key) => {
+        const node = schema.properties?.[key];
+        return node === undefined ? null : (
+          <SchemaField
+            key={key}
+            name={key}
+            node={node}
+            value={values[key]}
+            required={required.includes(key)}
+            onChange={(next) => {
+              onValuesChange({ ...values, [key]: next });
+            }}
+          />
+        );
+      })}
+    </section>
+  );
+}
+
+interface StepButtonsProps {
+  first: boolean;
+  go: (offset: number) => void;
+}
+
+function StepButtons({ first, go }: StepButtonsProps) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {first ? null : (
+        <Button
+          onClick={() => {
+            go(-1);
+          }}
+        >
+          {words.previous}
+        </Button>
+      )}
+      <Button
+        variant="primary"
+        onClick={() => {
+          go(1);
+        }}
+      >
+        {words.next}
+      </Button>
+    </div>
   );
 }
 
@@ -214,39 +385,22 @@ function Wizard({ projectId, adapter, onReadAgain }: WizardProps) {
   const [stepId, setStepId] = useState(steps[0]?.id ?? REVIEW);
   const position = steps.findIndex((step) => step.id === stepId);
   const step = steps[position];
-  const required = schema.required ?? [];
   const order = [...steps.map((each) => each.id), REVIEW];
   const go = (offset: number) => {
     const next = order[order.indexOf(stepId) + offset];
     if (next !== undefined) setStepId(next);
   };
+  const goBack = () => {
+    go(-1);
+  };
 
   return (
     <div className="flex flex-col gap-5 md:flex-row md:items-start">
-      <nav aria-label={words.steps} className="md:w-56 md:shrink-0">
-        <ol className="flex flex-wrap gap-1 md:flex-col">
-          {[...steps, { id: REVIEW, title: words.review }].map((each, index) => (
-            <li key={each.id}>
-              <button
-                type="button"
-                aria-current={each.id === stepId ? 'step' : undefined}
-                onClick={() => {
-                  setStepId(each.id);
-                }}
-                className={cx(
-                  'flex min-h-9 w-full items-center gap-2 rounded-md px-2.5 text-left text-sm',
-                  'transition-colors duration-150 hover:bg-raised max-shell:min-h-11',
-                  each.id === stepId && 'bg-accent-soft font-medium text-accent-ink',
-                  FOCUS_RING,
-                )}
-              >
-                <span className="tabular-nums text-ink-muted">{index + 1}.</span>
-                {each.title}
-              </button>
-            </li>
-          ))}
-        </ol>
-      </nav>
+      <StepNav
+        steps={[...steps, { id: REVIEW, title: words.review }]}
+        stepId={stepId}
+        onChoose={setStepId}
+      />
       <div className="flex min-w-0 flex-1 flex-col gap-4">
         {step === undefined ? (
           <Review
@@ -257,66 +411,31 @@ function Wizard({ projectId, adapter, onReadAgain }: WizardProps) {
             version={version}
             onWritten={setVersion}
             onReadAgain={onReadAgain}
-            onPrevious={
-              steps.length === 0
-                ? null
-                : () => {
-                    go(-1);
-                  }
-            }
+            onPrevious={steps.length === 0 ? null : goBack}
           />
         ) : (
-          <section aria-label={step.title} className="flex flex-col gap-4">
-            <h2 className="text-base font-semibold tracking-title">{step.title}</h2>
-            {step.description === null ? null : (
-              <p className="text-dense text-ink-muted">{step.description}</p>
-            )}
-            {step.keys.map((key) => {
-              const node = schema.properties?.[key];
-              return node === undefined ? null : (
-                <SchemaField
-                  key={key}
-                  name={key}
-                  node={node}
-                  value={values[key]}
-                  required={required.includes(key)}
-                  onChange={(next) => {
-                    setValues({ ...values, [key]: next });
-                  }}
-                />
-              );
-            })}
-          </section>
-        )}
-        {step === undefined ? null : (
-          <div className="flex flex-wrap gap-2">
-            {position === 0 ? null : (
-              <Button
-                onClick={() => {
-                  go(-1);
-                }}
-              >
-                {words.previous}
-              </Button>
-            )}
-            <Button
-              variant="primary"
-              onClick={() => {
-                go(1);
-              }}
-            >
-              {words.next}
-            </Button>
-          </div>
+          <>
+            <StepFields step={step} schema={schema} values={values} onValuesChange={setValues} />
+            <StepButtons first={position === 0} go={go} />
+          </>
         )}
       </div>
     </div>
   );
 }
 
-function AdapterOfProject({ projectId, projectName }: { projectId: string; projectName: string }) {
+interface AdapterNotReadProps {
+  error: unknown;
+  onRetry: () => void;
+}
+
+function AdapterNotRead({ error, onRetry }: AdapterNotReadProps) {
+  if (error === null) return <SkeletonRows label={words.sectionLoading} rows={5} />;
+  return <FailureNotice summary={words.sectionFailed} error={error} onRetry={onRetry} />;
+}
+
+function AdapterBody({ projectId }: { projectId: string }) {
   const client = useApiClient();
-  useDocumentTitle(words.title(projectName));
   const adapter = useQuery({
     queryKey: adapterQueryKey(projectId),
     queryFn: () => client.adapter(projectId),
@@ -324,6 +443,49 @@ function AdapterOfProject({ projectId, projectName }: { projectId: string; proje
   });
   const { data } = adapter;
   const [reading, setReading] = useState(0);
+  if (data === undefined) {
+    return (
+      <AdapterNotRead
+        error={adapter.isError ? adapter.error : null}
+        onRetry={() => {
+          void adapter.refetch();
+        }}
+      />
+    );
+  }
+  if (data.schema === null) {
+    return (
+      <p className="text-dense text-pretty text-ink-muted">
+        {words.noSchema(`${ADAPTER_SCHEMA_SKILL}/${ADAPTER_SCHEMA_FILE}`)}
+      </p>
+    );
+  }
+  if (data.problems.some((problem) => problem.code === 'file_not_readable')) {
+    return (
+      <Banner tone="danger" role="alert" icon={<WarningIcon active />}>
+        {words.fileProblem}
+      </Banner>
+    );
+  }
+  return (
+    <>
+      <p className="text-dense text-pretty text-ink-muted">{words.intro}</p>
+      <Wizard
+        key={reading}
+        onReadAgain={() => {
+          void adapter.refetch().then(() => {
+            setReading((count) => count + 1);
+          });
+        }}
+        projectId={projectId}
+        adapter={{ ...data, schema: data.schema }}
+      />
+    </>
+  );
+}
+
+function AdapterOfProject({ projectId, projectName }: { projectId: string; projectName: string }) {
+  useDocumentTitle(words.title(projectName));
   return (
     <div className="relative h-full overflow-y-auto">
       <div className="mx-auto flex max-w-5xl flex-col gap-5 px-4 py-6">
@@ -331,41 +493,7 @@ function AdapterOfProject({ projectId, projectName }: { projectId: string; proje
           <Link to={setupPath(projectId)}>{words.backToSetup}</Link>
         </TextLink>
         <h1 className="text-xl font-semibold tracking-title">{words.title(projectName)}</h1>
-        {data === undefined ? (
-          adapter.isError ? (
-            <FailureNotice
-              summary={words.sectionFailed}
-              error={adapter.error}
-              onRetry={() => {
-                void adapter.refetch();
-              }}
-            />
-          ) : (
-            <SkeletonRows label={words.sectionLoading} rows={5} />
-          )
-        ) : data.schema === null ? (
-          <p className="text-dense text-pretty text-ink-muted">
-            {words.noSchema(`${ADAPTER_SCHEMA_SKILL}/${ADAPTER_SCHEMA_FILE}`)}
-          </p>
-        ) : data.problems.some((problem) => problem.code === 'file_not_readable') ? (
-          <Banner tone="danger" role="alert" icon={<WarningIcon active />}>
-            {words.fileProblem}
-          </Banner>
-        ) : (
-          <>
-            <p className="text-dense text-pretty text-ink-muted">{words.intro}</p>
-            <Wizard
-              key={reading}
-              onReadAgain={() => {
-                void adapter.refetch().then(() => {
-                  setReading((count) => count + 1);
-                });
-              }}
-              projectId={projectId}
-              adapter={{ ...data, schema: data.schema }}
-            />
-          </>
-        )}
+        <AdapterBody projectId={projectId} />
       </div>
     </div>
   );

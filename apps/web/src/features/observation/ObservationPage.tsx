@@ -11,7 +11,7 @@ import {
   type Tone,
   WarningIcon,
 } from '@crowd-control/ui';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { type UseQueryResult, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useId, useState } from 'react';
 import { FailureNotice } from '../../components/FailureNotice.tsx';
 import { retryOnlyWhenTheServiceDidNotAnswer } from '../../lib/apiFailure.ts';
@@ -20,7 +20,7 @@ import { useDocumentTitle } from '../../lib/useDocumentTitle.ts';
 import { useNow } from '../../lib/useNow.ts';
 import { messages } from '../../messages.ts';
 import { useApiClient } from '../../panelContext.ts';
-import { useSingleMutation } from './useSingleMutation.ts';
+import { type SingleMutation, useSingleMutation } from './useSingleMutation.ts';
 
 const words = messages.observation;
 const STATUS_KEY = ['observation'];
@@ -132,6 +132,52 @@ interface ObservationControlsProps {
   onChanged: (note: string) => void;
 }
 
+function installWord(install: SingleMutation<string>, state: ObservationState): string {
+  if (install.running) return words.installing;
+  return state === 'outdated' ? words.update : words.install;
+}
+
+interface ChangeRowProps {
+  status: ObservationStatus;
+  change: SingleMutation<string>;
+  onChange: () => void;
+}
+
+function InstallRow({ status, change, onChange }: ChangeRowProps) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <Button
+        variant="primary"
+        disabled={change.running || status.claudeVersionSupported === false}
+        onClick={() => {
+          onChange();
+          change.run(status.fingerprint);
+        }}
+      >
+        {installWord(change, status.state)}
+      </Button>
+      <span className="text-dense text-ink-muted">{words.installNote}</span>
+    </div>
+  );
+}
+
+function UndoRow({ status, change, onChange }: ChangeRowProps) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <Button
+        disabled={change.running}
+        onClick={() => {
+          onChange();
+          change.run(status.fingerprint);
+        }}
+      >
+        {change.running ? words.uninstalling : words.uninstall}
+      </Button>
+      <span className="text-dense text-ink-muted">{words.uninstallNote}</span>
+    </div>
+  );
+}
+
 function ObservationControls({ status, onChange, onChanged }: ObservationControlsProps) {
   const client = useApiClient();
   const queryClient = useQueryClient();
@@ -149,42 +195,11 @@ function ObservationControls({ status, onChange, onChanged }: ObservationControl
   );
   const mayInstall = status.state === 'not_installed' || status.state === 'outdated';
   const mayUndo = status.state === 'installed' || status.state === 'outdated';
-  const failure = install.failed ? install : uninstall.failed ? uninstall : null;
+  const failure = [install, uninstall].find((each) => each.failed) ?? null;
   return (
     <div className="flex flex-col gap-2">
-      {mayInstall ? (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <Button
-            variant="primary"
-            disabled={install.running || status.claudeVersionSupported === false}
-            onClick={() => {
-              onChange();
-              install.run(status.fingerprint);
-            }}
-          >
-            {install.running
-              ? words.installing
-              : status.state === 'outdated'
-                ? words.update
-                : words.install}
-          </Button>
-          <span className="text-dense text-ink-muted">{words.installNote}</span>
-        </div>
-      ) : null}
-      {mayUndo ? (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <Button
-            disabled={uninstall.running}
-            onClick={() => {
-              onChange();
-              uninstall.run(status.fingerprint);
-            }}
-          >
-            {uninstall.running ? words.uninstalling : words.uninstall}
-          </Button>
-          <span className="text-dense text-ink-muted">{words.uninstallNote}</span>
-        </div>
-      ) : null}
+      {mayInstall ? <InstallRow status={status} change={install} onChange={onChange} /> : null}
+      {mayUndo ? <UndoRow status={status} change={uninstall} onChange={onChange} /> : null}
       {status.state === 'installed' ? <LastEvent status={status} /> : null}
       {status.lastBackup === null ? null : (
         <p className="text-xs break-all text-ink-muted">{words.lastBackup(status.lastBackup)}</p>
@@ -193,6 +208,74 @@ function ObservationControls({ status, onChange, onChanged }: ObservationControl
         <FailureNotice summary={words.changeFailed} error={failure.error} />
       )}
     </div>
+  );
+}
+
+type StatusQuery = UseQueryResult<ObservationStatus, unknown>;
+
+function ObservationHeader({ status }: { status: StatusQuery }) {
+  const look = status.data === undefined ? null : STATE_LOOKS[status.data.state];
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <h1 className="min-w-0 flex-1 text-xl font-semibold tracking-title">{words.title}</h1>
+      {look === null || status.data === undefined ? null : (
+        <StateChip tone={look.tone} icon={look.icon} label={words.states[status.data.state]} />
+      )}
+      <Button
+        size="sm"
+        disabled={status.isFetching}
+        onClick={() => {
+          void status.refetch();
+        }}
+      >
+        <RefreshIcon size="button" />
+        {words.reload}
+      </Button>
+    </div>
+  );
+}
+
+interface ObservationBodyProps {
+  status: StatusQuery;
+  done: string | null;
+  notes: Omit<ObservationControlsProps, 'status'>;
+}
+
+function ObservationBody({ status, done, notes }: ObservationBodyProps) {
+  if (status.data === undefined) {
+    if (!status.isError) return <SkeletonRows label={words.loading} rows={5} />;
+    return (
+      <FailureNotice
+        summary={words.loadFailed}
+        error={status.error}
+        onRetry={() => {
+          void status.refetch();
+        }}
+      />
+    );
+  }
+  return (
+    <>
+      {done === null ? null : (
+        <Banner tone="success" role="status" icon={<DoneIcon />}>
+          {done}
+        </Banner>
+      )}
+      <Warnings status={status.data} />
+      {status.data.state === 'installed' ? (
+        <>
+          <ObservationControls status={status.data} {...notes} />
+          <Limits />
+          <WhatIsWritten status={status.data} />
+        </>
+      ) : (
+        <>
+          <WhatIsWritten status={status.data} />
+          <Limits />
+          <ObservationControls status={status.data} {...notes} />
+        </>
+      )}
+    </>
   );
 }
 
@@ -212,62 +295,12 @@ export function ObservationPage() {
     },
     onChanged: setDone,
   };
-  const look = status.data === undefined ? null : STATE_LOOKS[status.data.state];
   return (
     <div className="relative h-full overflow-y-auto">
       <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <h1 className="min-w-0 flex-1 text-xl font-semibold tracking-title">{words.title}</h1>
-          {look === null || status.data === undefined ? null : (
-            <StateChip tone={look.tone} icon={look.icon} label={words.states[status.data.state]} />
-          )}
-          <Button
-            size="sm"
-            disabled={status.isFetching}
-            onClick={() => {
-              void status.refetch();
-            }}
-          >
-            <RefreshIcon size="button" />
-            {words.reload}
-          </Button>
-        </div>
+        <ObservationHeader status={status} />
         <p className="text-sm text-pretty text-ink-muted">{words.intro}</p>
-        {status.data === undefined ? (
-          status.isError ? (
-            <FailureNotice
-              summary={words.loadFailed}
-              error={status.error}
-              onRetry={() => {
-                void status.refetch();
-              }}
-            />
-          ) : (
-            <SkeletonRows label={words.loading} rows={5} />
-          )
-        ) : (
-          <>
-            {done === null ? null : (
-              <Banner tone="success" role="status" icon={<DoneIcon />}>
-                {done}
-              </Banner>
-            )}
-            <Warnings status={status.data} />
-            {status.data.state === 'installed' ? (
-              <>
-                <ObservationControls status={status.data} {...notes} />
-                <Limits />
-                <WhatIsWritten status={status.data} />
-              </>
-            ) : (
-              <>
-                <WhatIsWritten status={status.data} />
-                <Limits />
-                <ObservationControls status={status.data} {...notes} />
-              </>
-            )}
-          </>
-        )}
+        <ObservationBody status={status} done={done} notes={notes} />
       </div>
     </div>
   );

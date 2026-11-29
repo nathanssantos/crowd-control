@@ -4,14 +4,21 @@ import { isNotFound, retryOnlyWhenTheServiceDidNotAnswer } from './apiFailure.ts
 
 describe('failures of the service', () => {
   it('only a 404 from the service counts as not found', () => {
-    expect(isNotFound(new ApiError(404, 'not_found', 'Gone.'))).toBe(true);
-    expect(isNotFound(new ApiError(502, 'skill_failed', 'Broke.'))).toBe(false);
+    expect(isNotFound(new ApiError({ status: 404, code: 'not_found', message: 'Gone.' }))).toBe(
+      true,
+    );
+    expect(isNotFound(new ApiError({ status: 502, code: 'skill_failed', message: 'Broke.' }))).toBe(
+      false,
+    );
     expect(isNotFound(new TypeError('Failed to fetch'))).toBe(false);
   });
 
   it('an answer of the service is never asked again by itself', () => {
     expect(
-      retryOnlyWhenTheServiceDidNotAnswer(0, new ApiError(502, 'skill_failed', 'Broke.')),
+      retryOnlyWhenTheServiceDidNotAnswer(
+        0,
+        new ApiError({ status: 502, code: 'skill_failed', message: 'Broke.' }),
+      ),
     ).toBe(false);
   });
 

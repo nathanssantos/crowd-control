@@ -2,7 +2,7 @@ import { Button, Dialog } from '@crowd-control/ui';
 import { type ReactNode, useRef } from 'react';
 import { FailureNotice } from '../../components/FailureNotice.tsx';
 import { messages } from '../../messages.ts';
-import { useLoopActions } from './useLoopActions.ts';
+import { type LoopActions, useLoopActions } from './useLoopActions.ts';
 
 export interface ConcludeLoopDialogProps {
   projectId: string;
@@ -13,6 +13,28 @@ export interface ConcludeLoopDialogProps {
   unknown?: boolean;
   onClose: () => void;
   children?: ReactNode;
+}
+
+interface ConcludeNotesProps {
+  openItems: number;
+  running: boolean;
+  actions: LoopActions;
+  children?: ReactNode;
+}
+
+function ConcludeNotes({ openItems, running, actions, children }: ConcludeNotesProps) {
+  return (
+    <div className="flex flex-col gap-3">
+      {children}
+      {openItems > 0 ? (
+        <p className="text-sm text-ink-muted">{messages.loops.concludeOpenItems(openItems)}</p>
+      ) : null}
+      {running ? <p className="text-sm text-ink-muted">{messages.loops.runningHint}</p> : null}
+      {actions.failed ? (
+        <FailureNotice summary={messages.loops.changeFailed} error={actions.error} />
+      ) : null}
+    </div>
+  );
 }
 
 export function ConcludeLoopDialog({
@@ -59,16 +81,9 @@ export function ConcludeLoopDialog({
         </>
       }
     >
-      <div className="flex flex-col gap-3">
+      <ConcludeNotes openItems={openItems} running={running} actions={actions}>
         {children}
-        {openItems > 0 ? (
-          <p className="text-sm text-ink-muted">{messages.loops.concludeOpenItems(openItems)}</p>
-        ) : null}
-        {running ? <p className="text-sm text-ink-muted">{messages.loops.runningHint}</p> : null}
-        {actions.failed ? (
-          <FailureNotice summary={messages.loops.changeFailed} error={actions.error} />
-        ) : null}
-      </div>
+      </ConcludeNotes>
     </Dialog>
   );
 }

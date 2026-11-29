@@ -15,7 +15,7 @@ import { ApiError } from './errors.ts';
 import { createHttpClient } from './httpClient.ts';
 
 class FakeSocket extends EventTarget {
-  static opened: FakeSocket[] = [];
+  static readonly opened: FakeSocket[] = [];
   readonly url: string;
   closed = false;
 
@@ -72,7 +72,7 @@ function onlySocket(): FakeSocket {
 
 describe('http client of the local service', () => {
   beforeEach(() => {
-    FakeSocket.opened = [];
+    FakeSocket.opened.splice(0);
     fetchMock.mockReset();
     onUnauthorized.mockReset();
     vi.stubGlobal('fetch', fetchMock);
@@ -224,13 +224,22 @@ describe('http client of the local service', () => {
     };
     fetchMock.mockResolvedValue(Response.json({ ledger }));
     expect(
-      await createHttpClient({ onUnauthorized }).markLoopItem('p1', 'epic 9', '3', 'done'),
+      await createHttpClient({ onUnauthorized }).markLoopItem({
+        projectId: 'p1',
+        scope: 'epic 9',
+        itemNumber: '3',
+        state: 'done',
+      }),
     ).toEqual(ledger);
     expect(lastCall().path).toBe('/api/projects/p1/loops/epic%209/items/3');
     expect(sentBody()).toEqual({ state: 'done' });
 
     fetchMock.mockResolvedValue(Response.json({ ledger }));
-    await createHttpClient({ onUnauthorized }).setLoopStatus('p1', 'epic 9', 'done');
+    await createHttpClient({ onUnauthorized }).setLoopStatus({
+      projectId: 'p1',
+      scope: 'epic 9',
+      status: 'done',
+    });
     expect(lastCall().path).toBe('/api/projects/p1/loops/epic%209/status');
     expect(sentBody()).toEqual({ status: 'done' });
   });
@@ -255,12 +264,16 @@ describe('http client of the local service', () => {
     };
     const client = createHttpClient({ onUnauthorized });
     fetchMock.mockImplementation(() => Promise.resolve(answer({ ledger })));
-    expect(await client.pauseLoop('p1', 'epic 9', 'Which rule?')).toEqual(ledger);
+    expect(
+      await client.pauseLoop({ projectId: 'p1', scope: 'epic 9', question: 'Which rule?' }),
+    ).toEqual(ledger);
     expect(lastCall().path).toBe('/api/projects/p1/loops/epic%209/pause');
     expect(sentBody()).toEqual({ question: 'Which rule?' });
     expect(await client.resumeLoop('p1', 'epic 9')).toEqual(ledger);
     expect(lastCall().path).toBe('/api/projects/p1/loops/epic%209/resume');
-    expect(await client.setLoopMode('p1', 'epic 9', 'economic')).toEqual(ledger);
+    expect(
+      await client.setLoopMode({ projectId: 'p1', scope: 'epic 9', mode: 'economic' }),
+    ).toEqual(ledger);
     expect(lastCall().path).toBe('/api/projects/p1/loops/epic%209/mode');
     expect(sentBody()).toEqual({ mode: 'economic' });
   });
@@ -348,7 +361,8 @@ describe('http client of the local service', () => {
   it.each([
     [
       'saveSetupKey',
-      (client: ApiClient) => client.saveSetupKey('p 1', 'BOARD_API_TOKEN', { value: 'x' }),
+      (client: ApiClient) =>
+        client.saveSetupKey({ projectId: 'p 1', name: 'BOARD_API_TOKEN', body: { value: 'x' } }),
       '/api/projects/p%201/setup/keys/BOARD_API_TOKEN',
       { value: 'x' },
     ],
@@ -522,7 +536,7 @@ describe('http client of the local service', () => {
   });
 
   it('a stream closed before its ticket arrives never opens a socket', async () => {
-    let grant: (response: Response) => void = () => undefined;
+    let grant: (response: Response) => void = (_response) => undefined;
     fetchMock.mockReturnValue(new Promise((resolve) => (grant = resolve)));
     const stream = createHttpClient({ onUnauthorized, token: 'the-token' }).openEvents(
       0,

@@ -62,7 +62,12 @@ function withoutDot(strokes: Point[][]): Point[][] {
   });
 }
 
-function markStrokes(mark: string, center: number, top: number): Point[][] {
+interface MarkPlace {
+  center: number;
+  top: number;
+}
+
+function markStrokes(mark: string, { center, top }: MarkPlace): Point[][] {
   switch (mark) {
     case ACUTE:
       return [
@@ -117,14 +122,14 @@ function composed(character: string): Glyph | null {
   const [base = '', ...marks] = character.normalize('NFD');
   const glyph = glyphOf(base);
   if (glyph === null) return null;
-  const known = marks.filter((mark) => markStrokes(mark, 0, 0).length > 0);
+  const known = marks.filter((mark) => markStrokes(mark, { center: 0, top: 0 }).length > 0);
   if (known.length === 0) return glyph;
   const top = base === base.toUpperCase() ? CAP_TOP : SMALL_TOP;
   const center = glyph.advance / 2;
   const strokes = base === 'i' ? withoutDot(glyph.strokes) : glyph.strokes;
   return {
     advance: glyph.advance,
-    strokes: [...strokes, ...known.flatMap((mark) => markStrokes(mark, center, top))],
+    strokes: [...strokes, ...known.flatMap((mark) => markStrokes(mark, { center, top }))],
   };
 }
 
@@ -132,7 +137,7 @@ function middleOf(a: Point, b: Point): Point {
   return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 }
 
-function turnAt(before: Point, at: Point, after: Point): number {
+function turnAt([before, at, after]: readonly [Point, Point, Point]): number {
   const incoming = Math.atan2(at[1] - before[1], at[0] - before[0]);
   const outgoing = Math.atan2(after[1] - at[1], after[0] - at[0]);
   const turn = Math.abs(outgoing - incoming) % (Math.PI * 2);
@@ -146,7 +151,7 @@ export function smoothed(points: readonly Point[]): Stroke {
     const before = points[index - 1] ?? first;
     const at = points[index] ?? first;
     const after = points[index + 1] ?? first;
-    if (turnAt(before, at, after) > SHARPEST_SMOOTH_TURN) {
+    if (turnAt([before, at, after]) > SHARPEST_SMOOTH_TURN) {
       segments.push({ kind: 'line', to: at });
       continue;
     }

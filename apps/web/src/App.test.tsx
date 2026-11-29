@@ -107,7 +107,8 @@ describe('screens as a whole', () => {
 
   it('without the cookie of the installation it explains how to sign in', async () => {
     const client = fakeClient({
-      workspace: () => Promise.reject(new ApiError(401, 'unauthorized', 'No session.')),
+      workspace: () =>
+        Promise.reject(new ApiError({ status: 401, code: 'unauthorized', message: 'No session.' })),
     });
     render(<App client={client} store={createPanelStore()} />);
     expect(

@@ -5,7 +5,7 @@ import { lazyPage } from './lazyPage.ts';
 
 describe('a page loaded on demand', () => {
   it('shows that it is loading and then the page, without being asked twice', async () => {
-    let arrive: (page: () => ReactNode) => void = () => undefined;
+    let arrive: (page: () => ReactNode) => void = (_page) => undefined;
     let asked = 0;
     const page = lazyPage(() => {
       asked += 1;

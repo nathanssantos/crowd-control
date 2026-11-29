@@ -131,7 +131,8 @@ describe('event feed of the panel', () => {
 
   it('a 401 at start marks the panel as signed out and opens no socket', async () => {
     const feed = connectedFeed({
-      workspace: () => Promise.reject(new ApiError(401, 'unauthorized', 'no cookie')),
+      workspace: () =>
+        Promise.reject(new ApiError({ status: 401, code: 'unauthorized', message: 'no cookie' })),
     });
     await settle();
     expect(feed.store.getState().connection).toBe('unauthorized');
@@ -145,7 +146,9 @@ describe('event feed of the panel', () => {
       info: () =>
         signedIn
           ? Promise.resolve({ protocolVersion: 2, lastEventId: 0 })
-          : Promise.reject(new ApiError(401, 'unauthorized', 'no cookie')),
+          : Promise.reject(
+              new ApiError({ status: 401, code: 'unauthorized', message: 'no cookie' }),
+            ),
     });
     await settle();
     signedIn = false;

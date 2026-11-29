@@ -77,11 +77,17 @@ describe('words of an account', () => {
 
   it('the room of an account comes from its readings, and no reading says so', () => {
     const now = Date.now();
-    expect(availabilityWord([], now, 0.9)).toBe('unread');
-    expect(availabilityWord([limit()], now, 0.9)).toBe('available');
-    expect(availabilityWord([limit({ utilization: 0.93 })], now, 0.9)).toBe('near_limit');
-    expect(availabilityWord([limit({ utilization: 0.93 })], now, 0.95)).toBe('available');
-    expect(availabilityWord([limit({ status: 'rejected' })], now, 0.9)).toBe('exhausted');
+    expect(availabilityWord([], { now, sessionThreshold: 0.9 })).toBe('unread');
+    expect(availabilityWord([limit()], { now, sessionThreshold: 0.9 })).toBe('available');
+    expect(availabilityWord([limit({ utilization: 0.93 })], { now, sessionThreshold: 0.9 })).toBe(
+      'near_limit',
+    );
+    expect(availabilityWord([limit({ utilization: 0.93 })], { now, sessionThreshold: 0.95 })).toBe(
+      'available',
+    );
+    expect(availabilityWord([limit({ status: 'rejected' })], { now, sessionThreshold: 0.9 })).toBe(
+      'exhausted',
+    );
   });
 
   it('a reading says the window, how much was used and when it comes back', () => {
@@ -203,7 +209,9 @@ describe('accounts screen', () => {
   it('the switch of an account turns it off, and a refusal of the service is shown on its row', async () => {
     const updateAccount = vi
       .fn<ApiClient['updateAccount']>()
-      .mockRejectedValue(new ApiError(400, 'last_account', 'One account must stay on.'));
+      .mockRejectedValue(
+        new ApiError({ status: 400, code: 'last_account', message: 'One account must stay on.' }),
+      );
     const { user } = renderPage(TWO_ACCOUNTS, { updateAccount });
     await user.click(screen.getByRole('switch', { name: 'Usar Pessoal' }));
     expect(updateAccount).toHaveBeenCalledWith('acc-2', { enabled: false });
@@ -234,7 +242,9 @@ describe('accounts screen', () => {
   it('a removal the service refuses shows why and keeps the question open', async () => {
     const removeAccount = vi
       .fn<ApiClient['removeAccount']>()
-      .mockRejectedValue(new ApiError(400, 'account_busy', 'A session is working on it.'));
+      .mockRejectedValue(
+        new ApiError({ status: 400, code: 'account_busy', message: 'A session is working on it.' }),
+      );
     const { user } = renderPage(TWO_ACCOUNTS, { removeAccount });
     await user.click(screen.getByRole('button', { name: 'Remover Pessoal' }));
     const confirm = screen.getByRole('dialog', { name: 'Remover a conta' });
@@ -377,7 +387,9 @@ describe('adding an account and signing in to it', () => {
   it('an account the service refuses to add shows why', async () => {
     const addAccount = vi
       .fn<ApiClient['addAccount']>()
-      .mockRejectedValue(new ApiError(400, 'invalid', 'This name is taken.'));
+      .mockRejectedValue(
+        new ApiError({ status: 400, code: 'invalid', message: 'This name is taken.' }),
+      );
     const { user } = renderPage([], { addAccount });
     await user.type(screen.getByRole('textbox', { name: 'Nome da conta' }), 'Casa');
     await user.click(screen.getByRole('button', { name: 'Adicionar conta' }));

@@ -281,7 +281,13 @@ describe('loops of a project', () => {
   it('a service that fails shows what it said and tries again on request', async () => {
     const loops = vi
       .fn<ApiClient['loops']>()
-      .mockRejectedValueOnce(new ApiError(502, 'skill_failed', 'The loop skill did not answer.'))
+      .mockRejectedValueOnce(
+        new ApiError({
+          status: 502,
+          code: 'skill_failed',
+          message: 'The loop skill did not answer.',
+        }),
+      )
       .mockResolvedValue(listing([summary('epic-1')]));
     const user = renderLoops({ loops });
     expect(await screen.findByText('The loop skill did not answer.')).toBeVisible();
@@ -316,7 +322,11 @@ describe('closing a loop from the list', () => {
 
     const readsBefore = loops.mock.calls.length;
     await user.click(within(dialog).getByRole('button', { name: 'Concluir' }));
-    expect(setLoopStatus).toHaveBeenCalledWith('p1', 'epic-9', 'done');
+    expect(setLoopStatus).toHaveBeenCalledWith({
+      projectId: 'p1',
+      scope: 'epic-9',
+      status: 'done',
+    });
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: 'Concluir o loop' })).toBeNull();
     });
@@ -341,7 +351,9 @@ describe('closing a loop from the list', () => {
   it('a refusal of the service shows what it said, inside the dialog', async () => {
     const setLoopStatus = vi
       .fn<ApiClient['setLoopStatus']>()
-      .mockRejectedValue(new ApiError(400, 'loop_running', 'A session owns this ledger.'));
+      .mockRejectedValue(
+        new ApiError({ status: 400, code: 'loop_running', message: 'A session owns this ledger.' }),
+      );
     const user = renderLoops({
       loops: () => Promise.resolve(listing([summary('epic-9', { status: 'PAUSED' })])),
       setLoopStatus,
@@ -364,7 +376,11 @@ describe('closing a loop from the list', () => {
     await user.click(screen.getByRole('button', { name: /^Opções de epic-9/ }));
     expect(screen.queryByRole('menuitem', { name: 'Concluir o loop' })).toBeNull();
     await user.click(screen.getByRole('menuitem', { name: 'Reabrir o loop' }));
-    expect(setLoopStatus).toHaveBeenCalledWith('p1', 'epic-9', 'paused');
+    expect(setLoopStatus).toHaveBeenCalledWith({
+      projectId: 'p1',
+      scope: 'epic-9',
+      status: 'paused',
+    });
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
@@ -611,7 +627,8 @@ describe('one loop', () => {
 
   it('a loop that is gone says so and leads back to the list', async () => {
     renderLoop({
-      loop: () => Promise.reject(new ApiError(404, 'not_found', 'No such loop.')),
+      loop: () =>
+        Promise.reject(new ApiError({ status: 404, code: 'not_found', message: 'No such loop.' })),
     });
     expect(await screen.findByText('Este loop não existe mais.')).toBeVisible();
     expect(screen.getByRole('link', { name: 'Todos os loops' })).toHaveAttribute(
@@ -623,7 +640,9 @@ describe('one loop', () => {
   it('a skill that fails shows what the service said and tries again on request', async () => {
     const loop = vi
       .fn<ApiClient['loop']>()
-      .mockRejectedValueOnce(new ApiError(502, 'skill_failed', 'The ledger script failed.'))
+      .mockRejectedValueOnce(
+        new ApiError({ status: 502, code: 'skill_failed', message: 'The ledger script failed.' }),
+      )
       .mockResolvedValue(ledger());
     const { user } = renderLoop({ loop });
     expect(await screen.findByText('The ledger script failed.')).toBeVisible();
@@ -650,7 +669,12 @@ describe('changing an item of a loop', () => {
     await user.click(await screen.findByRole('button', { name: '3 · Screen, pode começar' }));
     const detail = screen.getByRole('region', { name: '3 · Screen' });
     await user.click(within(detail).getByRole('button', { name: 'Marcar como concluído' }));
-    expect(markLoopItem).toHaveBeenCalledWith('p1', 'epic-9', '3', 'done');
+    expect(markLoopItem).toHaveBeenCalledWith({
+      projectId: 'p1',
+      scope: 'epic-9',
+      itemNumber: '3',
+      state: 'done',
+    });
     expect(
       await screen.findByRole('button', { name: '3 · Screen, concluído' }),
     ).toBeInTheDocument();
@@ -664,11 +688,21 @@ describe('changing an item of a loop', () => {
     const { user } = renderLoop({ loop: () => Promise.resolve(ledger()), markLoopItem });
     await user.click(await screen.findByRole('button', { name: '5 · Orphan, bloqueado' }));
     await user.click(screen.getByRole('button', { name: 'Descartar item' }));
-    expect(markLoopItem).toHaveBeenLastCalledWith('p1', 'epic-9', '5', 'dropped');
+    expect(markLoopItem).toHaveBeenLastCalledWith({
+      projectId: 'p1',
+      scope: 'epic-9',
+      itemNumber: '5',
+      state: 'dropped',
+    });
 
     await user.click(screen.getByRole('button', { name: '1 · Survey, concluído' }));
     await user.click(await screen.findByRole('button', { name: 'Reabrir item' }));
-    expect(markLoopItem).toHaveBeenLastCalledWith('p1', 'epic-9', '1', 'open');
+    expect(markLoopItem).toHaveBeenLastCalledWith({
+      projectId: 'p1',
+      scope: 'epic-9',
+      itemNumber: '1',
+      state: 'open',
+    });
   });
 
   it('an item an agent is on offers no change', async () => {
@@ -706,9 +740,13 @@ describe('changing an item of a loop', () => {
   });
 
   it('a refusal of the service shows what it said next to the buttons', async () => {
-    const markLoopItem = vi
-      .fn<ApiClient['markLoopItem']>()
-      .mockRejectedValue(new ApiError(400, 'skill_refused', 'Item 3 has open dependencies.'));
+    const markLoopItem = vi.fn<ApiClient['markLoopItem']>().mockRejectedValue(
+      new ApiError({
+        status: 400,
+        code: 'skill_refused',
+        message: 'Item 3 has open dependencies.',
+      }),
+    );
     const { user } = renderLoop({ loop: () => Promise.resolve(ledger()), markLoopItem });
     await user.click(await screen.findByRole('button', { name: '3 · Screen, pode começar' }));
     const detail = screen.getByRole('region', { name: '3 · Screen' });
@@ -749,7 +787,11 @@ describe('pausing, resuming and changing the mode of a loop', () => {
     await user.type(field, 'Qual centro? | urgente{Enter}hoje');
     expect(field).toHaveValue('Qual centro?   urgente hoje');
     await user.click(confirm);
-    expect(pauseLoop).toHaveBeenCalledWith('p1', 'epic-9', 'Qual centro?   urgente hoje');
+    expect(pauseLoop).toHaveBeenCalledWith({
+      projectId: 'p1',
+      scope: 'epic-9',
+      question: 'Qual centro?   urgente hoje',
+    });
     expect(await screen.findByRole('button', { name: 'Retomar o loop' })).toBeVisible();
     expect(screen.queryByRole('dialog')).toBeNull();
   });
@@ -792,7 +834,10 @@ describe('pausing, resuming and changing the mode of a loop', () => {
   it('a resume the service refuses says why and keeps the dialog', async () => {
     const { user } = renderLoop({
       loop: () => Promise.resolve(ledger()),
-      resumeLoop: () => Promise.reject(new ApiError(400, 'refused', 'This loop is running now.')),
+      resumeLoop: () =>
+        Promise.reject(
+          new ApiError({ status: 400, code: 'refused', message: 'This loop is running now.' }),
+        ),
     });
     await user.click(await screen.findByRole('button', { name: 'Retomar o loop' }));
     await user.click(screen.getByRole('button', { name: 'Só retomar' }));
@@ -810,7 +855,11 @@ describe('pausing, resuming and changing the mode of a loop', () => {
     expect(economic).toHaveTextContent('até 1 em desenvolvimento, 1 por frente, 3 revisores');
     expect(screen.getByRole('menuitemradio', { name: /equilibrado/ })).toBeChecked();
     await user.click(economic);
-    expect(setLoopMode).toHaveBeenCalledWith('p1', 'epic-9', 'economic');
+    expect(setLoopMode).toHaveBeenCalledWith({
+      projectId: 'p1',
+      scope: 'epic-9',
+      mode: 'economic',
+    });
     expect(await screen.findByRole('button', { name: 'Modo · econômico' })).toBeVisible();
   });
 
@@ -861,7 +910,11 @@ describe('closing a loop from its page', () => {
     expect(dialog).toHaveTextContent('Este loop ainda tem 4 itens abertos. Eles ficam como estão.');
     expect(within(dialog).getByRole('button', { name: 'Cancelar' })).toHaveFocus();
     await user.click(within(dialog).getByRole('button', { name: 'Concluir' }));
-    expect(setLoopStatus).toHaveBeenCalledWith('p1', 'epic-9', 'done');
+    expect(setLoopStatus).toHaveBeenCalledWith({
+      projectId: 'p1',
+      scope: 'epic-9',
+      status: 'done',
+    });
     expect(await screen.findByRole('button', { name: 'Reabrir o loop' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Concluir o loop' })).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -887,7 +940,11 @@ describe('closing a loop from its page', () => {
       setLoopStatus,
     });
     await user.click(await screen.findByRole('button', { name: 'Reabrir o loop' }));
-    expect(setLoopStatus).toHaveBeenCalledWith('p1', 'epic-9', 'paused');
+    expect(setLoopStatus).toHaveBeenCalledWith({
+      projectId: 'p1',
+      scope: 'epic-9',
+      status: 'paused',
+    });
     expect(await screen.findByRole('button', { name: 'Concluir o loop' })).toBeVisible();
   });
 

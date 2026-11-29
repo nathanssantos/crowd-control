@@ -7,7 +7,7 @@ import { setupDetails } from '../../testing/setup.ts';
 import { KeysStep } from './steps/KeysStep.tsx';
 
 const SECRET = 'typed-secret-41c7';
-type Save = (name: string, body: Parameters<ApiClient['saveSetupKey']>[2]) => Promise<void>;
+type Save = (name: string, body: Parameters<ApiClient['saveSetupKey']>[0]['body']) => Promise<void>;
 
 function renderKeys(save: Save, keys = setupDetails().keys) {
   render(<KeysStep keys={keys} asked={null} save={save} />);
@@ -42,7 +42,9 @@ describe('a key typed on the screen', () => {
   it('a save that fails asks to type again and never shows the value back', async () => {
     const save = vi
       .fn<Save>()
-      .mockRejectedValue(new ApiError(400, 'refused', 'Git does not ignore this file.'));
+      .mockRejectedValue(
+        new ApiError({ status: 400, code: 'refused', message: 'Git does not ignore this file.' }),
+      );
     const user = renderKeys(save);
     await user.type(screen.getByLabelText('Valor de BOARD_API_TOKEN'), `${SECRET}{Enter}`);
     expect(

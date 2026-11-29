@@ -6,6 +6,7 @@ import {
 } from '@crowd-control/protocol';
 import { Banner, Button, Dialog, TextField, WarningIcon } from '@crowd-control/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ApiClient } from '../../api/client.ts';
 import { FailureNotice } from '../../components/FailureNotice.tsx';
 import { useDocumentTitle } from '../../lib/useDocumentTitle.ts';
 import { useNow } from '../../lib/useNow.ts';
@@ -15,27 +16,19 @@ import { useApiClient, usePanelStore } from '../../panelContext.ts';
 import { AccountRow, type AccountRowActions } from './AccountRow.tsx';
 import { accountLabel } from './accountWords.ts';
 import { SignInSteps } from './SignInSteps.tsx';
-import { useAccountChanges } from './useAccountChanges.ts';
+import { type AccountChanges, useAccountChanges } from './useAccountChanges.ts';
 
 const words = messages.accounts;
 const ADD_KEY = 'add';
 
-export function AccountsPage() {
-  const client = useApiClient();
-  const workspace = usePanelStore((state) => state.workspace);
-  const accounts = useMemo(() => accountsInOrder(workspace), [workspace]);
-  const projects = useMemo(() => projectsInOrder(workspace), [workspace]);
-  const switching = workspace.settings.accountSwitching ?? DEFAULT_ACCOUNT_SWITCHING;
-  const changes = useAccountChanges();
-  const [newName, setNewName] = useState('');
-  const [signInCommands, setSignInCommands] = useState<Record<string, string>>({});
-  const [toRemove, setToRemove] = useState<Account | null>(null);
-  const [idsAtOpening] = useState(() => accounts.map((account) => account.id));
-  const cancelRemoval = useRef<HTMLButtonElement>(null);
-  const openedAt = useState(() => Date.now())[0];
-  const now = useNow() ?? openedAt;
+type NoteSignIn = (response: AccountResponse) => void;
 
-  const noteSignIn = (response: AccountResponse) => {
+function useSignInCommands(accounts: Account[]) {
+  const client = useApiClient();
+  const [signInCommands, setSignInCommands] = useState<Record<string, string>>({});
+  const [idsAtOpening] = useState(() => accounts.map((account) => account.id));
+
+  const noteSignIn: NoteSignIn = (response) => {
     const { account, loginCommand } = response;
     setSignInCommands((known) => {
       const { [account.id]: _forgotten, ...others } = known;
@@ -44,8 +37,6 @@ export function AccountsPage() {
         : others;
     });
   };
-
-  useDocumentTitle(words.title);
 
   useEffect(() => {
     let closed = false;
@@ -62,8 +53,26 @@ export function AccountsPage() {
     };
   }, [client, idsAtOpening]);
 
-  const actions: AccountRowActions = {
-    update: (account, key, body) => {
+  return { signInCommands, noteSignIn };
+}
+
+interface RowActionsOptions {
+  client: ApiClient;
+  accounts: Account[];
+  changes: AccountChanges;
+  noteSignIn: NoteSignIn;
+  askToRemove: (account: Account) => void;
+}
+
+function rowActions({
+  client,
+  accounts,
+  changes,
+  noteSignIn,
+  askToRemove,
+}: RowActionsOptions): AccountRowActions {
+  return {
+    update: ({ account, key, body }) => {
       changes.start({
         key,
         accountId: account.id,
@@ -91,9 +100,18 @@ export function AccountsPage() {
         run: () => client.checkAccount(account.id).then(noteSignIn),
       });
     },
-    askToRemove: setToRemove,
+    askToRemove,
   };
+}
 
+interface NewAccountFormProps {
+  changes: AccountChanges;
+  noteSignIn: NoteSignIn;
+}
+
+function NewAccountForm({ changes, noteSignIn }: NewAccountFormProps) {
+  const client = useApiClient();
+  const [newName, setNewName] = useState('');
   const typedName = newName.trim();
   const add = () => {
     if (typedName === '') return;
@@ -106,55 +124,160 @@ export function AccountsPage() {
   };
 
   return (
+    <form
+      className="flex flex-wrap items-end gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        add();
+      }}
+    >
+      <div className="min-w-0 flex-1 basis-56">
+        <TextField
+          label={words.newName}
+          value={newName}
+          maxLength={60}
+          onChange={(event) => {
+            setNewName(event.target.value);
+          }}
+        />
+      </div>
+      <Button type="submit" disabled={changes.busyKey !== null || typedName === ''}>
+        {changes.busyKey === ADD_KEY ? words.adding : words.add}
+      </Button>
+    </form>
+  );
+}
+
+interface RemoveAccountDialogProps {
+  account: Account;
+  changes: AccountChanges;
+  onClose: () => void;
+}
+
+function RemoveAccountDialog({ account, changes, onClose }: RemoveAccountDialogProps) {
+  const client = useApiClient();
+  const cancelRemoval = useRef<HTMLButtonElement>(null);
+  const removeKey = `remove:${account.id}`;
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      onOpenAutoFocus={(event) => {
+        event.preventDefault();
+        cancelRemoval.current?.focus();
+      }}
+      title={words.removeTitle}
+      description={words.removeQuestion(accountLabel(account))}
+      closeLabel={messages.close}
+      size="sm"
+      footer={
+        <>
+          <Button ref={cancelRemoval} variant="ghost" className="ml-auto" onClick={onClose}>
+            {words.cancel}
+          </Button>
+          <Button
+            variant="danger"
+            disabled={changes.busyKey !== null}
+            onClick={() => {
+              changes.start(
+                {
+                  key: removeKey,
+                  accountId: account.id,
+                  run: () => client.removeAccount(account.id),
+                },
+                onClose,
+              );
+            }}
+          >
+            {changes.busyKey === removeKey ? words.removing : words.removeConfirm}
+          </Button>
+        </>
+      }
+    >
+      {changes.failedAccountId === account.id && changes.busyKey === null ? (
+        <FailureNotice summary={words.changeFailed} error={changes.error} />
+      ) : null}
+    </Dialog>
+  );
+}
+
+interface SignInListProps {
+  accounts: Account[];
+  signInCommands: Record<string, string>;
+}
+
+function SignInList({ accounts, signInCommands }: SignInListProps) {
+  return accounts.map((account) => {
+    const command = signInCommands[account.id];
+    return command === undefined || account.identity !== null ? null : (
+      <SignInSteps key={account.id} label={accountLabel(account)} command={command} />
+    );
+  });
+}
+
+interface AccountListProps {
+  accounts: Account[];
+  now: number;
+  sessionThreshold: number;
+  changes: AccountChanges;
+  actions: AccountRowActions;
+}
+
+function AccountList({ accounts, now, sessionThreshold, changes, actions }: AccountListProps) {
+  const workspace = usePanelStore((state) => state.workspace);
+  const projects = useMemo(() => projectsInOrder(workspace), [workspace]);
+  return (
+    <ul aria-label={words.orderLabel} className="flex flex-col gap-2">
+      {accounts.map((account, index) => (
+        <AccountRow
+          key={account.id}
+          account={account}
+          position={index + 1}
+          total={accounts.length}
+          limits={limitsInEffect(workspace, { accountId: account.id, now: new Date(now) })}
+          now={now}
+          sessionThreshold={sessionThreshold}
+          projects={projects}
+          changes={changes}
+          actions={actions}
+        />
+      ))}
+    </ul>
+  );
+}
+
+export function AccountsPage() {
+  const client = useApiClient();
+  const workspace = usePanelStore((state) => state.workspace);
+  const accounts = useMemo(() => accountsInOrder(workspace), [workspace]);
+  const switching = workspace.settings.accountSwitching ?? DEFAULT_ACCOUNT_SWITCHING;
+  const changes = useAccountChanges();
+  const [toRemove, setToRemove] = useState<Account | null>(null);
+  const openedAt = useState(() => Date.now())[0];
+  const now = useNow() ?? openedAt;
+  useDocumentTitle(words.title);
+  const { signInCommands, noteSignIn } = useSignInCommands(accounts);
+  const actions = rowActions({ client, accounts, changes, noteSignIn, askToRemove: setToRemove });
+
+  return (
     <div className="relative h-full overflow-y-auto">
       <div className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-6">
         <div className="flex flex-col gap-2">
           <h1 className="text-xl font-semibold tracking-title">{words.title}</h1>
           <p className="text-sm text-pretty text-ink-muted">{words.intro}</p>
         </div>
-        <ul aria-label={words.orderLabel} className="flex flex-col gap-2">
-          {accounts.map((account, index) => (
-            <AccountRow
-              key={account.id}
-              account={account}
-              position={index + 1}
-              total={accounts.length}
-              limits={limitsInEffect(workspace, { accountId: account.id, now: new Date(now) })}
-              now={now}
-              sessionThreshold={switching.sessionThreshold}
-              projects={projects}
-              changes={changes}
-              actions={actions}
-            />
-          ))}
-        </ul>
-        {accounts.map((account) => {
-          const command = signInCommands[account.id];
-          return command === undefined || account.identity !== null ? null : (
-            <SignInSteps key={account.id} label={accountLabel(account)} command={command} />
-          );
-        })}
-        <form
-          className="flex flex-wrap items-end gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            add();
-          }}
-        >
-          <div className="min-w-0 flex-1 basis-56">
-            <TextField
-              label={words.newName}
-              value={newName}
-              maxLength={60}
-              onChange={(event) => {
-                setNewName(event.target.value);
-              }}
-            />
-          </div>
-          <Button type="submit" disabled={changes.busyKey !== null || typedName === ''}>
-            {changes.busyKey === ADD_KEY ? words.adding : words.add}
-          </Button>
-        </form>
+        <AccountList
+          accounts={accounts}
+          now={now}
+          sessionThreshold={switching.sessionThreshold}
+          changes={changes}
+          actions={actions}
+        />
+        <SignInList accounts={accounts} signInCommands={signInCommands} />
+        <NewAccountForm changes={changes} noteSignIn={noteSignIn} />
         {changes.failedAccountId === null && changes.busyKey === null ? (
           <FailureNotice summary={words.addFailed} error={changes.error} />
         ) : null}
@@ -163,56 +286,13 @@ export function AccountsPage() {
         </Banner>
       </div>
       {toRemove === null ? null : (
-        <Dialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setToRemove(null);
+        <RemoveAccountDialog
+          account={toRemove}
+          changes={changes}
+          onClose={() => {
+            setToRemove(null);
           }}
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            cancelRemoval.current?.focus();
-          }}
-          title={words.removeTitle}
-          description={words.removeQuestion(accountLabel(toRemove))}
-          closeLabel={messages.close}
-          size="sm"
-          footer={
-            <>
-              <Button
-                ref={cancelRemoval}
-                variant="ghost"
-                className="ml-auto"
-                onClick={() => {
-                  setToRemove(null);
-                }}
-              >
-                {words.cancel}
-              </Button>
-              <Button
-                variant="danger"
-                disabled={changes.busyKey !== null}
-                onClick={() => {
-                  changes.start(
-                    {
-                      key: `remove:${toRemove.id}`,
-                      accountId: toRemove.id,
-                      run: () => client.removeAccount(toRemove.id),
-                    },
-                    () => {
-                      setToRemove(null);
-                    },
-                  );
-                }}
-              >
-                {changes.busyKey === `remove:${toRemove.id}` ? words.removing : words.removeConfirm}
-              </Button>
-            </>
-          }
-        >
-          {changes.failedAccountId === toRemove.id && changes.busyKey === null ? (
-            <FailureNotice summary={words.changeFailed} error={changes.error} />
-          ) : null}
-        </Dialog>
+        />
       )}
     </div>
   );

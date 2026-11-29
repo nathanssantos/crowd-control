@@ -203,19 +203,31 @@ export interface AssistantSettingsProps {
   save: (patch: AssistantSettingsPatch) => void;
 }
 
-export function AssistantSettings({ settings, projects, saving, save }: AssistantSettingsProps) {
-  const hours = settings.listeningHours;
-  const shortPhrases = settings.wakePhrases
-    .map((template) => phraseWithName(template, settings.name))
-    .filter(wakePhraseIsShort);
-  const changePhrase = (index: number, phrase: string) => {
-    const trimmed = phrase.trim();
-    const phrases = settings.wakePhrases.flatMap((each, position) =>
-      position === index ? (trimmed === '' ? [] : [trimmed]) : [each],
-    );
-    if (phrases.length > 0) save({ wakePhrases: phrases });
-  };
+type SectionProps = Omit<AssistantSettingsProps, 'projects'>;
 
+function phraseList(text: string): string[] {
+  return text
+    .split(',')
+    .map((phrase) => phrase.trim())
+    .filter((phrase) => phrase !== '');
+}
+
+function pathOrNull(path: string): string | null {
+  return path.trim() === '' ? null : path.trim();
+}
+
+interface PhraseChange {
+  index: number;
+  phrase: string;
+}
+
+function phrasesAfter(phrases: string[], { index, phrase }: PhraseChange): string[] {
+  const trimmed = phrase.trim();
+  const replacement = trimmed === '' ? [] : [trimmed];
+  return phrases.flatMap((each, position) => (position === index ? replacement : [each]));
+}
+
+function NameAndWake({ settings, saving, save }: SectionProps) {
   return (
     <>
       <CommitField
@@ -237,63 +249,96 @@ export function AssistantSettings({ settings, projects, saving, save }: Assistan
           save({ wakeByVoice });
         }}
       />
-      <fieldset className="flex flex-col gap-2">
-        <legend className="text-sm font-medium">{words.wakePhrases}</legend>
-        <p className="text-xs text-ink-muted">{words.wakePhrasesHint}</p>
-        {settings.wakePhrases.map((phrase, index) => (
-          <div key={`${String(index)}:${phrase}`} className="flex items-end gap-2">
-            <div className="min-w-0 flex-1">
-              <CommitField
-                label={words.wakePhrase(index + 1)}
-                value={phrase}
-                disabled={saving}
-                onCommit={(next) => {
-                  changePhrase(index, next);
-                }}
-              />
-            </div>
-            <IconButton
-              size="sm"
-              label={words.removeWakePhrase(phrase)}
-              variant="outline"
-              disabled={saving || settings.wakePhrases.length === 1}
-              onClick={() => {
-                changePhrase(index, '');
-              }}
-            >
-              <CloseIcon />
-            </IconButton>
-          </div>
-        ))}
-        <div>
-          <Button
-            size="sm"
-            disabled={saving}
-            onClick={() => {
-              save({ wakePhrases: [...settings.wakePhrases, NEW_PHRASE] });
-            }}
-          >
-            {words.addWakePhrase}
-          </Button>
-        </div>
-        {shortPhrases.map((phrase) => (
-          <Banner key={phrase} tone="attention" icon={<WarningIcon />}>
-            {words.shortWakePhrase(phrase)}
-          </Banner>
-        ))}
-      </fieldset>
+    </>
+  );
+}
+
+interface WakePhraseRowProps extends SectionProps {
+  phrase: string;
+  index: number;
+  onChange: (change: PhraseChange) => void;
+}
+
+function WakePhraseRow({ settings, saving, phrase, index, onChange }: WakePhraseRowProps) {
+  return (
+    <div className="flex items-end gap-2">
+      <div className="min-w-0 flex-1">
+        <CommitField
+          label={words.wakePhrase(index + 1)}
+          value={phrase}
+          disabled={saving}
+          onCommit={(next) => {
+            onChange({ index, phrase: next });
+          }}
+        />
+      </div>
+      <IconButton
+        size="sm"
+        label={words.removeWakePhrase(phrase)}
+        variant="outline"
+        disabled={saving || settings.wakePhrases.length === 1}
+        onClick={() => {
+          onChange({ index, phrase: '' });
+        }}
+      >
+        <CloseIcon />
+      </IconButton>
+    </div>
+  );
+}
+
+function WakePhrases(props: SectionProps) {
+  const { settings, saving, save } = props;
+  const shortPhrases = settings.wakePhrases
+    .map((template) => phraseWithName(template, settings.name))
+    .filter(wakePhraseIsShort);
+  const changePhrase = (change: PhraseChange) => {
+    const phrases = phrasesAfter(settings.wakePhrases, change);
+    if (phrases.length > 0) save({ wakePhrases: phrases });
+  };
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="text-sm font-medium">{words.wakePhrases}</legend>
+      <p className="text-xs text-ink-muted">{words.wakePhrasesHint}</p>
+      {settings.wakePhrases.map((phrase, index) => (
+        <WakePhraseRow
+          key={`${String(index)}:${phrase}`}
+          {...props}
+          phrase={phrase}
+          index={index}
+          onChange={changePhrase}
+        />
+      ))}
+      <div>
+        <Button
+          size="sm"
+          disabled={saving}
+          onClick={() => {
+            save({ wakePhrases: [...settings.wakePhrases, NEW_PHRASE] });
+          }}
+        >
+          {words.addWakePhrase}
+        </Button>
+      </div>
+      {shortPhrases.map((phrase) => (
+        <Banner key={phrase} tone="attention" icon={<WarningIcon />}>
+          {words.shortWakePhrase(phrase)}
+        </Banner>
+      ))}
+    </fieldset>
+  );
+}
+
+function ConversationPhrases({ settings, saving, save }: SectionProps) {
+  return (
+    <>
       <CommitField
         label={words.stopPhrases}
         hint={words.stopPhrasesHint}
         value={settings.stopPhrases.join(', ')}
         disabled={saving}
         onCommit={(text) => {
-          save({
-            stopPhrases: text
-              .split(',')
-              .map((phrase) => phrase.trim())
-              .filter((phrase) => phrase !== ''),
-          });
+          save({ stopPhrases: phraseList(text) });
         }}
       />
       <CommitField
@@ -302,12 +347,7 @@ export function AssistantSettings({ settings, projects, saving, save }: Assistan
         value={settings.closingPhrases.join(', ')}
         disabled={saving}
         onCommit={(text) => {
-          save({
-            closingPhrases: text
-              .split(',')
-              .map((phrase) => phrase.trim())
-              .filter((phrase) => phrase !== ''),
-          });
+          save({ closingPhrases: phraseList(text) });
         }}
       />
       <Select
@@ -320,6 +360,13 @@ export function AssistantSettings({ settings, projects, saving, save }: Assistan
           save({ conversationIdleSeconds: Number(seconds) });
         }}
       />
+    </>
+  );
+}
+
+function SpeechSettings({ settings, saving, save }: SectionProps) {
+  return (
+    <>
       <Switch
         size="sm"
         label={words.voiceOn}
@@ -349,6 +396,13 @@ export function AssistantSettings({ settings, projects, saving, save }: Assistan
           save({ model });
         }}
       />
+    </>
+  );
+}
+
+function VoiceAndLanguage({ settings, saving, save }: SectionProps) {
+  return (
+    <>
       <div className="flex flex-col gap-1">
         <VoiceList
           name={settings.name}
@@ -372,13 +426,20 @@ export function AssistantSettings({ settings, projects, saving, save }: Assistan
           save({ answerLanguage: answerLanguage as AnswerLanguage });
         }}
       />
+    </>
+  );
+}
+
+function PathsAndSending({ settings, saving, save }: SectionProps) {
+  return (
+    <>
       <CommitField
         label={words.home}
         hint={words.homeHint}
         value={settings.home ?? ''}
         disabled={saving}
         onCommit={(path) => {
-          save({ home: path.trim() === '' ? null : path.trim() });
+          save({ home: pathOrNull(path) });
         }}
       />
       <CommitField
@@ -387,7 +448,7 @@ export function AssistantSettings({ settings, projects, saving, save }: Assistan
         value={settings.personaPath ?? ''}
         disabled={saving}
         onCommit={(path) => {
-          save({ personaPath: path.trim() === '' ? null : path.trim() });
+          save({ personaPath: pathOrNull(path) });
         }}
       />
       <Switch
@@ -406,19 +467,44 @@ export function AssistantSettings({ settings, projects, saving, save }: Assistan
         value={settings.allowedConnectors?.join(', ') ?? ''}
         disabled={saving}
         onCommit={(text) => {
-          const names = text
-            .split(',')
-            .map((each) => each.trim())
-            .filter((each) => each !== '');
+          const names = phraseList(text);
           save({ allowedConnectors: names.length === 0 ? null : names });
         }}
       />
-      <SecretFiles
-        projects={projects}
-        secretFiles={settings.secretFiles}
-        saving={saving}
-        save={save}
-      />
+    </>
+  );
+}
+
+function ListeningWeekdays({ settings, saving, save }: SectionProps) {
+  const hours = settings.listeningHours;
+  return (
+    <fieldset className="flex flex-col gap-2" disabled={saving || !hours.enabled}>
+      <legend className="text-sm font-medium">{words.weekdaysLabel}</legend>
+      <div className="flex flex-wrap gap-x-4 gap-y-2">
+        {words.weekdays.map((day, weekday) => (
+          <Checkbox
+            key={day}
+            label={day}
+            checked={hours.days.includes(weekday)}
+            disabled={saving || !hours.enabled}
+            onCheckedChange={(on) => {
+              const days = on
+                ? [...hours.days, weekday].sort((a, b) => a - b)
+                : hours.days.filter((each) => each !== weekday);
+              save({ listeningHours: { ...hours, days } });
+            }}
+          />
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+function ListeningHours(props: SectionProps) {
+  const { settings, saving, save } = props;
+  const hours = settings.listeningHours;
+  return (
+    <>
       <Switch
         size="sm"
         label={words.listeningHours}
@@ -451,25 +537,28 @@ export function AssistantSettings({ settings, projects, saving, save }: Assistan
           }}
         />
       </div>
-      <fieldset className="flex flex-col gap-2" disabled={saving || !hours.enabled}>
-        <legend className="text-sm font-medium">{words.weekdaysLabel}</legend>
-        <div className="flex flex-wrap gap-x-4 gap-y-2">
-          {words.weekdays.map((day, weekday) => (
-            <Checkbox
-              key={day}
-              label={day}
-              checked={hours.days.includes(weekday)}
-              disabled={saving || !hours.enabled}
-              onCheckedChange={(on) => {
-                const days = on
-                  ? [...hours.days, weekday].sort((a, b) => a - b)
-                  : hours.days.filter((each) => each !== weekday);
-                save({ listeningHours: { ...hours, days } });
-              }}
-            />
-          ))}
-        </div>
-      </fieldset>
+      <ListeningWeekdays {...props} />
+    </>
+  );
+}
+
+export function AssistantSettings({ settings, projects, saving, save }: AssistantSettingsProps) {
+  const section: SectionProps = { settings, saving, save };
+  return (
+    <>
+      <NameAndWake {...section} />
+      <WakePhrases {...section} />
+      <ConversationPhrases {...section} />
+      <SpeechSettings {...section} />
+      <VoiceAndLanguage {...section} />
+      <PathsAndSending {...section} />
+      <SecretFiles
+        projects={projects}
+        secretFiles={settings.secretFiles}
+        saving={saving}
+        save={save}
+      />
+      <ListeningHours {...section} />
     </>
   );
 }
