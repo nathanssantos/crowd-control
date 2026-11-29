@@ -1,0 +1,154 @@
+import type {
+  CommandName,
+  CommandParams,
+  CommandResult,
+} from '@crowd-control/assistant-helper-client';
+import type { VoiceEvent } from '@crowd-control/assistant-runtime';
+import type {
+  HealthEvent,
+  MicrophoneState,
+  PipelineCoreOptions,
+  VoiceInstallResult,
+  WindowEvent,
+} from './pipelineTypes.ts';
+import type { VoiceProcessCommand } from './voiceProtocol.ts';
+
+export const VOICE_PROCESSING = true;
+
+export type PushToTalkMode = 'none' | 'hold' | 'tap';
+
+type Cancellation = (() => void) | null;
+
+export interface PipelineState {
+  microphoneState: MicrophoneState;
+  microphoneReason: string | null;
+  outputState: 'unknown' | 'live' | 'failed';
+  retryAttempt: number;
+  cancelRetry: Cancellation;
+  cancelFirstAudio: Cancellation;
+  heardSilenceOnly: boolean;
+  microphoneHealth: string;
+  nextStartAt: number;
+  permissionMissing: boolean;
+  cancelPermissionWatch: Cancellation;
+  followUpUntil: number | null;
+  followUpTap: boolean;
+  followUpEndOfSpeechMs: number | undefined;
+  continuationTap: boolean;
+  closedByThePerson: boolean;
+  awaitingText: boolean;
+  heldSpeechStart: VoiceEvent | null;
+  cancelTextWait: Cancellation;
+  cancelFollowUpOpen: Cancellation;
+  cancelWakeWait: Cancellation;
+  silentSince: number | null;
+  cancelVoiceWait: Cancellation;
+  microphoneWanted: boolean;
+  muted: boolean;
+  ducked: boolean;
+  speechVolume: number;
+  wakeEnabled: boolean;
+  capturing: boolean;
+  voiceCaptureConnected: boolean;
+  pushToTalk: PushToTalkMode;
+  pressedAt: number;
+  speechOpen: boolean;
+  holder: string | null;
+  playbackSampleRate: number;
+  configured: string;
+  captureChain: Promise<void>;
+}
+
+export interface PipelineContext {
+  options: PipelineCoreOptions;
+  state: PipelineState;
+  listeners: Set<(event: VoiceEvent) => void>;
+  healthListeners: Set<(event: HealthEvent) => void>;
+  windowListeners: Set<(event: WindowEvent) => void>;
+  outputWatches: Map<string, () => void>;
+  subscriptions: (() => void)[];
+  pending: Set<string>;
+  installs: Map<string, ((result: VoiceInstallResult) => void)[]>;
+  emit: (event: VoiceEvent) => void;
+  warn: (what: string) => (error: unknown) => void;
+  callHelper: <C extends CommandName>(
+    name: C,
+    params?: CommandParams<C>,
+  ) => Promise<CommandResult<C> | undefined>;
+  callVoice: (name: VoiceProcessCommand, params?: Record<string, unknown>) => Promise<unknown>;
+}
+
+function initialState(): PipelineState {
+  return {
+    microphoneState: 'off',
+    microphoneReason: null,
+    outputState: 'unknown',
+    retryAttempt: 0,
+    cancelRetry: null,
+    cancelFirstAudio: null,
+    heardSilenceOnly: false,
+    microphoneHealth: 'delivering',
+    nextStartAt: 0,
+    permissionMissing: false,
+    cancelPermissionWatch: null,
+    followUpUntil: null,
+    followUpTap: false,
+    followUpEndOfSpeechMs: undefined,
+    continuationTap: false,
+    closedByThePerson: false,
+    awaitingText: false,
+    heldSpeechStart: null,
+    cancelTextWait: null,
+    cancelFollowUpOpen: null,
+    cancelWakeWait: null,
+    silentSince: null,
+    cancelVoiceWait: null,
+    microphoneWanted: false,
+    muted: false,
+    ducked: false,
+    speechVolume: 1,
+    wakeEnabled: false,
+    capturing: false,
+    voiceCaptureConnected: false,
+    pushToTalk: 'none',
+    pressedAt: 0,
+    speechOpen: false,
+    holder: null,
+    playbackSampleRate: 16_000,
+    configured: '',
+    captureChain: Promise.resolve(),
+  };
+}
+
+export function createPipelineContext(options: PipelineCoreOptions): PipelineContext {
+  const { helper, voice, logger } = options;
+  const listeners = new Set<(event: VoiceEvent) => void>();
+  const warn = (what: string) => (error: unknown) => {
+    logger.warn(`${what}: ${error instanceof Error ? error.message : String(error)}`);
+  };
+  return {
+    options,
+    state: initialState(),
+    listeners,
+    healthListeners: new Set(),
+    windowListeners: new Set(),
+    outputWatches: new Map(),
+    subscriptions: [],
+    pending: new Set(),
+    installs: new Map(),
+    emit: (event) => {
+      for (const listener of [...listeners]) listener(event);
+    },
+    warn,
+    callHelper: (name, params) =>
+      helper.command(name, params).catch((error: unknown) => {
+        warn(name)(error);
+        return undefined;
+      }),
+    callVoice: (name, params) =>
+      voice.command(name, params).catch((error: unknown) => {
+        warn(name)(error);
+        return undefined;
+      }),
+  };
+}
