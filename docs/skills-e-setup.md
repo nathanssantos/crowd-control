@@ -1,108 +1,109 @@
-# Skills e configuração
+# Skills and configuration
 
-O Crowd Control trabalha com a estrutura de skills que os projetos já têm. Ele não copia a lógica de nenhuma skill e
-não cria um segundo lugar de configuração ([ADR-0005](decisions/adr-0005-skill-nunca-se-reimplementa.md)). Este
-documento diz o que ele lê e como o setup vira tela.
+Crowd Control works with the skill structure the projects already have. It does not copy the logic of any skill and
+does not create a second place for configuration ([ADR-0005](decisions/adr-0005-skill-nunca-se-reimplementa.md)). This
+document says what it reads and how the setup becomes a screen.
 
-## O que os projetos já têm
+## What the projects already have
 
-| Peça | Onde mora | O que é |
+| Piece | Where it lives | What it is |
 |---|---|---|
-| Skills | `<repo>/skills`, ligada em `<repo>/.claude/skills`; cópia pessoal em `~/.claude/skills` | O ciclo de trabalho: levantar, construir, revisar, entregar, publicar |
-| Adaptador do time | `<repo>/.claude/projeto.json` (versionado) | Hospedagem de código, board, horas, portões, revisores, deploy. Sem segredo dentro |
-| Configuração da máquina | `<repo>/.claude/projeto.local.json` (não versionado) | Identidade, caminhos da máquina, sobrescritas |
-| Chaves | Arquivo de ambiente do projeto (`.env.local`, por padrão) | Tokens das fontes e contas de teste |
-| Registro do loop | `<repo>/.claude/loops/<escopo>.md` | Itens, modo, estado e perguntas de cada loop |
+| Skills | `<repo>/skills`, linked at `<repo>/.claude/skills`; personal copy in `~/.claude/skills` | The work cycle: survey, build, review, deliver, publish |
+| Team adapter | `<repo>/.claude/projeto.json` (versioned) | Code hosting, board, hours, gates, reviewers, deploy. No secret inside |
+| Machine configuration | `<repo>/.claude/projeto.local.json` (not versioned) | Identity, machine paths, overrides |
+| Keys | The project's environment file (`.env.local`, by default) | Source tokens and test accounts |
+| Loop record | `<repo>/.claude/loops/<escopo>.md` | Items, mode, state and questions of each loop |
 
-Quando existem as duas cópias de uma skill, o Claude Code carrega a pessoal.
+When both copies of a skill exist, Claude Code loads the personal one.
 
-Os scripts que respondem em JSON são a porta de dados do Crowd Control:
+The scripts that answer in JSON are Crowd Control's data door:
 
-| Script | O que devolve |
+| Script | What it returns |
 |---|---|
-| `setup-project/doctor.py --json` | O que falta na máquina: ferramentas, chaves, o conserto de cada item |
-| `setup-project/conflicts.py --json` | Linhas das notas pessoais que contradizem o processo do time |
-| `queue/collect.py [fonte...]` | Revisões, cards e comentários de desenho, por fonte |
-| `workflow-loop/ledger.py <escopo> state` | O estado de um loop: itens com raia e dependências, modo, veredito, perguntas |
+| `setup-project/doctor.py --json` | What is missing on the machine: tools, keys, the fix for each item |
+| `setup-project/conflicts.py --json` | Lines of the personal notes that contradict the team process |
+| `queue/collect.py [fonte...]` | Reviews, cards and design comments, by source |
+| `workflow-loop/ledger.py <escopo> state` | A loop's state: items with lane and dependencies, mode, verdict, questions |
 
-## O que está ligado
+## What is wired
 
-| O que aparece | De onde vem | Rota |
+| What shows | Where it comes from | Route |
 |---|---|---|
-| As pendências das fontes | `queue/collect.py tasks code`, pela ponte (`docs/conectores.md`) | `POST …/pendings/check` |
-| Os loops e o grafo de cada um | O `ledger.py` do loop, pela ponte da ADR-0017 | `GET …/loops` |
-| Pausar, retomar, trocar o modo e concluir um loop | `pause`, `resume`, `set_mode` e o estado do `ledger.py`, pela mesma ponte (ADR-0021) | `POST …/loops/:scope/…` |
-| O diagnóstico de configuração | `setup-project/doctor.py --json` | `POST …/setup-check` |
-| As chaves, a identidade e as fontes do projeto | O `doctor.py` e o `config.py` da skill, pela ponte `apps/daemon/bridge/setup_project.py` | `GET …/setup` |
-| As notas pessoais que contradizem o time | `setup-project/conflicts.py --json` | `GET …/setup` |
-| As conexões, uma leitura real por fonte | `queue/collect.py`, com as fontes que o projeto declara | `POST …/connections/check` |
-| O adaptador do time | O `.claude/projeto.json` e o esquema que as skills trazem | `GET …/adapter` |
+| The source pending items | `queue/collect.py tasks code`, through the bridge (`docs/conectores.md`) | `POST …/pendings/check` |
+| The loops and the graph of each one | The loop's `ledger.py`, through the ADR-0017 bridge | `GET …/loops` |
+| Pause, resume, change mode and finish a loop | `pause`, `resume`, `set_mode` and the `ledger.py` state, through the same bridge (ADR-0021) | `POST …/loops/:scope/…` |
+| The configuration diagnosis | `setup-project/doctor.py --json` | `POST …/setup-check` |
+| The project's keys, identity and sources | The skill's `doctor.py` and `config.py`, through the `apps/daemon/bridge/setup_project.py` bridge | `GET …/setup` |
+| The personal notes that contradict the team | `setup-project/conflicts.py --json` | `GET …/setup` |
+| The connections, one real reading per source | `queue/collect.py`, with the sources the project declares | `POST …/connections/check` |
+| The team adapter | `.claude/projeto.json` and the schema the skills bring | `GET …/adapter` |
 
-As rotas completas estão em [`api.md`](api.md).
+The complete routes are in [`api.md`](api.md).
 
-A regra que segura isso: **o Crowd Control nunca reimplementa o que um script de skill faz.** Se a tela precisa de um
-dado que o script não devolve em JSON, o conserto é no script, no repositório das skills.
+The rule that holds this: **Crowd Control never reimplements what a skill script does.** If the screen needs a piece
+of data the script does not return in JSON, the fix is in the script, in the skills repository.
 
-## Setup pela tela
+## Setup through the screen
 
-São duas telas de passos. As duas podem ser reabertas a qualquer hora, e cada passo pode rodar de novo sem estrago.
+There are two step screens. Both can be reopened at any time, and each step can run again without damage.
 
-O que exige digitar num terminal (entrar numa conta, rodar o conserto de uma ferramenta) não roda na tela. A tela pede
-a abertura ao serviço e recebe o id. Dentro do VS Code, ela manda o id à extensão, que abre o terminal com o comando
-que o serviço guardou. Num navegador, a tela mostra a pasta e o comando, com o botão de copiar. Nos dois casos, o botão
-"Conferir" lê o estado de novo. A tela nunca manda um comando
-([ADR-0024](decisions/adr-0024-terminal-embutido.md), regra mantida pela ADR-0029).
+What requires typing in a terminal (signing in to an account, running a tool's fix) does not run on the screen. The
+screen asks the service for the opening and receives the id. Inside VS Code, it sends the id to the extension, which
+opens the terminal with the command the service kept. In a browser, the screen shows the folder and the command, with
+the copy button. In both cases, the "Conferir" ("Check") button reads the state again. The screen never sends a command
+([ADR-0024](decisions/adr-0024-terminal-embutido.md), a rule kept by ADR-0029).
 
-### Configuração da máquina
+### Machine setup
 
-Fica em `/setup`.
+It lives at `/setup`.
 
-| Passo | O que faz |
+| Step | What it does |
 |---|---|
-| 1. Claude Code | Diz se o `claude` está instalado e a versão. Lista as contas e quem entrou em cada uma. "Entrar no terminal" abre o login de uma conta |
-| 2. Projetos | Mostra a pasta dos projetos, que pode ser trocada. Lista as subpastas com `.claude/projeto.json` e adiciona cada uma com um clique |
-| 3. Python das skills | Mostra o Python que roda as skills e os outros achados na máquina. A pessoa escolhe um da lista, e ele passa a valer sem reiniciar |
+| 1. Claude Code | Says whether `claude` is installed and its version. Lists the accounts and who signed in to each one. "Entrar no terminal" ("Sign in in the terminal") opens an account's login |
+| 2. Projects | Shows the projects folder, which can be changed. Lists the subfolders with `.claude/projeto.json` and adds each one with a click |
+| 3. Skills' Python | Shows the Python that runs the skills and the others found on the machine. The person picks one from the list, and it takes effect without restarting |
 
-As contas têm tela própria, em `/accounts`. Os avisos ficam em `/settings`.
+The accounts have their own screen, at `/accounts`. The notices live at `/settings`.
 
-### Configuração do projeto
+### Project setup
 
-Fica em `/projects/<id>/setup`. Faz na tela o que a skill de setup faz no terminal, passo por passo. O estado de cada
-passo é uma regra do núcleo (`packages/core/src/setup.ts`), e o primeiro que falta abre sozinho.
+It lives at `/projects/<id>/setup`. It does on the screen what the setup skill does in the terminal, step by step. Each
+step's state is a core rule (`packages/core/src/setup.ts`), and the first missing one opens on its own.
 
-| Passo da skill | Na tela | Quem executa |
+| Skill step | On the screen | Who runs it |
 |---|---|---|
-| Ferramentas | Cada item que falta, obrigatório e opcional, com o conserto que a skill deu. Quando o conserto é um comando, ele aparece com o botão "Abrir no terminal" | O serviço roda `doctor.py --json` e guarda o comando |
-| Chaves | Um campo mascarado por chave, com o texto de onde obter e o "Usar o padrão do ambiente local" quando o projeto tem um | O serviço grava no arquivo de ambiente, com 0600 ([ADR-0025](decisions/adr-0025-segredo-e-escritas-do-setup.md)) |
-| Quem é você | O usuário no host de código e os e-mails, já preenchidos com o que a máquina sabe | O serviço mescla em `projeto.local.json` |
-| Notas pessoais | Cada linha em conflito, a regra do time ao lado. Remover ou mover para `.claude/notas/pessoal.md`; manter é não fazer nada | O serviço aplica só o que foi escolhido, no arquivo do projeto. O arquivo global é só mostrado |
-| Prova | Uma leitura real por fonte, com o resultado de cada uma | O serviço roda `collect.py` |
+| Tools | Each missing item, required and optional, with the fix the skill gave. When the fix is a command, it shows with the "Abrir no terminal" ("Open in the terminal") button | The service runs `doctor.py --json` and keeps the command |
+| Keys | A masked field per key, with the text on where to get it and "Usar o padrão do ambiente local" ("Use the local environment default") when the project has one | The service writes to the environment file, with 0600 ([ADR-0025](decisions/adr-0025-segredo-e-escritas-do-setup.md)) |
+| Who you are | The user on the code host and the e-mails, already filled with what the machine knows | The service merges into `projeto.local.json` |
+| Personal notes | Each conflicting line, with the team rule beside it. Remove or move to `.claude/notas/pessoal.md`; keeping is doing nothing | The service applies only what was chosen, in the project file. The global file is only shown |
+| Proof | One real reading per source, with the result of each one | The service runs `collect.py` |
 
-A aba **Conexões** mostra a última prova e roda outra. Cada fonte diz se respondeu, falhou ou não está configurada.
-Uma chave que falta, ou que a fonte recusou, leva ao campo dela. Um certificado que o Python recusou leva à escolha
-do Python, na configuração da máquina.
+The **Conexões** ("Connections") tab shows the last proof and runs another. Each source says whether it answered,
+failed or is not configured. A missing key, or one the source refused, leads to its field. A certificate that Python
+refused leads to the Python choice, in the machine setup.
 
-Duas regras da skill valem igual na tela:
+Two skill rules apply the same on the screen:
 
-- **Segredo nunca aparece.** Depois de gravar, a tela mostra só o nome da chave e "gravada".
-- **Antes de gravar uma chave, conferir que o arquivo de ambiente está fora do git.** Se não estiver, a tela para, e
-  diz por quê antes de a pessoa digitar.
+- **A secret never shows.** After writing, the screen shows only the key name and "gravada" ("saved").
+- **Before writing a key, check that the environment file is outside git.** If it is not, the screen stops, and says
+  why before the person types.
 
-O `doctor.py` sai com código 1 quando falta algo. O serviço lê a resposta assim mesmo: é a máquina que precisa da tela.
+`doctor.py` exits with code 1 when something is missing. The service reads the answer anyway: it is the machine that
+needs the screen.
 
-### O adaptador do time
+### The team adapter
 
-Fica em `/projects/<id>/adapter`. Um repositório sem `projeto.json` ainda não usa as skills. A tela escreve o
-adaptador em passos, gerados do esquema que as skills trazem: um bloco novo no esquema vira um campo novo, sem
-código. Antes de gravar, a tela mostra o arquivo inteiro.
+It lives at `/projects/<id>/adapter`. A repository without `projeto.json` does not use the skills yet. The screen writes
+the adapter in steps, generated from the schema the skills bring: a new block in the schema becomes a new field, with
+no code. Before writing, the screen shows the whole file.
 
-## Melhorias pedidas no repositório das skills
+## Improvements requested in the skills repository
 
-São pequenas e não quebram quem usa as skills no terminal.
+They are small and do not break whoever uses the skills in the terminal.
 
-1. Um campo `schema_version` em toda saída JSON, para o Crowd Control saber o que está lendo.
-2. No `doctor.py --json`, a tabela inteira, linha por linha, e não só o que falta. Hoje a tela mostra só o que falta,
-   e a ponte do setup lê as chaves pelo `env_keys` do script.
-3. Saída JSON nos scripts que hoje só escrevem texto para pessoas.
-4. O fluxo do loop em JSON (`ledger.py <escopo> flow --json`): itens, raias, dependências, perguntas e o que pode
-   começar agora.
+1. A `schema_version` field in every JSON output, so Crowd Control knows what it is reading.
+2. In `doctor.py --json`, the whole table, row by row, and not only what is missing. Today the screen shows only what
+   is missing, and the setup bridge reads the keys through the script's `env_keys`.
+3. JSON output in the scripts that today only write text for people.
+4. The loop flow in JSON (`ledger.py <escopo> flow --json`): items, lanes, dependencies, questions and what can
+   start now.

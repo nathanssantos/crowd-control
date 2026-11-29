@@ -1,63 +1,63 @@
-# Fluxos
+# Flows
 
-Um loop aparece na tela como um fluxo: caixas e setas que mostram o que já foi feito, o que roda agora, o que pode
-começar e o que espera outro item. O modelo é genérico ([ADR-0009](decisions/adr-0009-fluxo-generico-de-varias-fontes.md)).
-Hoje a única fonte de fluxo é o registro do loop.
+A loop shows on the screen as a flow: boxes and arrows that show what is done, what runs now, what can start, and what
+waits on another item. The model is generic ([ADR-0009](decisions/adr-0009-fluxo-generico-de-varias-fontes.md)).
+Today the only flow source is the loop's record.
 
-O fluxo é uma visão de leitura. Ele não orquestra nada. Quem conduz o loop é a skill do loop, no terminal.
+The flow is a read-only view. It orchestrates nothing. The loop skill drives the loop, in the terminal.
 
-## O que a pessoa vê
+## What the person sees
 
-- **O que roda agora** e **o que pode começar**, destacados.
-- **As raias** (docs, back, front), lado a lado.
-- **As dependências**, como setas. Uma dependência de um item que não existe aparece no item bloqueado, com o motivo.
-- **As perguntas abertas**, acima do grafo. A que bloqueia vem marcada.
-- **O modo e o limite de agentes**, no topo.
+- **What runs now** and **what can start**, highlighted.
+- **The lanes** (docs, back, front), side by side.
+- **The dependencies**, as arrows. A dependency on an item that does not exist shows on the blocked item, with the reason.
+- **The open questions**, above the graph. The blocking one is marked.
+- **The mode and the agent limit**, at the top.
 
-Clicar num item abre o detalhe: o estado, a raia, do que depende e, quando o loop está parado, os botões de marcar
-como concluído, descartar ou reabrir.
+Clicking an item opens its detail: the state, the lane, what it depends on and, when the loop is stopped, the buttons to
+mark it as done, discard it or reopen it.
 
-O mesmo fluxo tem duas apresentações, feitas do mesmo dado:
+The same flow has two presentations, made from the same data:
 
-| Apresentação | Para quê |
+| Presentation | What for |
 |---|---|
-| **Grafo** | Caixas e setas, com raias. Mostra paralelismo e dependência de relance |
-| **Lista** | A mesma informação em lista. Serve a leitor de tela, tela estreita e a quem prefere ler |
+| **Graph** | Boxes and arrows, with lanes. Shows parallelism and dependency at a glance |
+| **List** | The same information as a list. Serves screen readers, narrow screens and whoever prefers to read |
 
-Em tela estreita, só a lista aparece.
+On a narrow screen, only the list shows.
 
-## O modelo
+## The model
 
-O contrato está em `packages/protocol`. Um fluxo é um grafo de nós e setas:
+The contract is in `packages/protocol`. A flow is a graph of nodes and arrows:
 
-| Conceito | Como sai do modelo |
+| Concept | How it comes out of the model |
 |---|---|
-| Nó | Um item do loop, com rótulo, estado, raia e o número do item |
-| Estado | `pending`, `ready`, `running`, `waiting`, `queued`, `done`, `failed`, `blocked` ou `skipped` |
-| Seta | `needs`, quando um item espera outro; `then`, quando um vem depois do outro |
-| O que vem depois | Os nós em `ready`: pendentes, com todas as dependências feitas |
-| Certeza | `confirmed`, quando o registro diz; `assumed`, quando foi deduzido. O suposto aparece com traço pontilhado |
+| Node | A loop item, with label, state, lane and the item's number |
+| State | `pending`, `ready`, `running`, `waiting`, `queued`, `done`, `failed`, `blocked` or `skipped` |
+| Arrow | `needs`, when one item waits on another; `then`, when one comes after the other |
+| What comes next | The nodes in `ready`: pending, with every dependency done |
+| Certainty | `confirmed`, when the record says so; `assumed`, when it was inferred. The assumed one shows with a dotted line |
 
-`loopFlow`, de `packages/core`, monta o fluxo a partir do registro. `layoutFlow` calcula a posição das caixas.
+`loopFlow`, from `packages/core`, builds the flow from the record. `layoutFlow` computes the position of the boxes.
 
-## De onde vem o fluxo de um loop
+## Where a loop's flow comes from
 
-O registro do loop mora no projeto, em `.claude/loops/<escopo>.md`. O serviço o lê pela ponte da skill, com o código
-da própria skill ([ADR-0017](decisions/adr-0017-loop-lido-pela-ponte.md)). As rotas estão em [`api.md`](api.md).
+The loop's record lives in the project, in `.claude/loops/<escopo>.md`. The service reads it through the skill bridge,
+with the skill's own code ([ADR-0017](decisions/adr-0017-loop-lido-pela-ponte.md)). The routes are in [`api.md`](api.md).
 
-**Quem decide o que vem depois é a skill, não a tela.** A escolha do próximo item depende do modo e do limite por raia.
-Essa regra já está no script do loop. A tela só mostra o que o script responde.
+**The skill decides what comes next, not the screen.** Choosing the next item depends on the mode and the per-lane limit.
+That rule is already in the loop script. The screen only shows what the script answers.
 
-Pausar com uma pergunta, retomar, trocar o modo e concluir chamam o mesmo script
-([ADR-0021](decisions/adr-0021-pausar-retomar-e-trocar-o-modo-pela-tela.md)). Retomar não inicia agente: quem toca o
-loop continua sendo uma sessão no terminal.
+Pausing with a question, resuming, changing the mode and finishing call the same script
+([ADR-0021](decisions/adr-0021-pausar-retomar-e-trocar-o-modo-pela-tela.md)). Resuming does not start an agent: a
+terminal session still drives the loop.
 
-Um loop pausado com pergunta e um loop que terminou viram pendências do projeto. Elas aparecem na lista "Precisa de
-você", da extensão.
+A loop paused with a question and a loop that finished become pending items of the project. They show in the extension's
+"Precisa de você" ("Needs you") list.
 
-## O que muda no repositório das skills
+## What changes in the skills repository
 
-1. `ledger.py <escopo> flow --json`: itens, raias, dependências, estados, perguntas e o que pode começar agora. Hoje a
-   ponte monta isso a partir do estado do loop.
+1. `ledger.py <escopo> flow --json`: items, lanes, dependencies, states, questions and what can start now. Today the
+   bridge builds this from the loop state.
 
-Essa mudança não altera o que a skill faz no terminal.
+This change does not alter what the skill does in the terminal.

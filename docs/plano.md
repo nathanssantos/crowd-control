@@ -1,108 +1,110 @@
-# Plano
+# Plan
 
-O Crowd Control é uma extensão do VS Code ([ADR-0029](decisions/adr-0029-extensao-do-vscode.md)). O plano tem cinco
-fases. Cada fase termina com uma prova, e só fecha quando a prova passa.
+Crowd Control is a VS Code extension ([ADR-0029](decisions/adr-0029-extensao-do-vscode.md)). The plan has five
+phases. Each phase ends with a proof, and only closes when the proof passes.
 
-| Fase | Entrega | Situação |
+| Phase | Delivery | Status |
 |---|---|---|
-| 1. Enxugar e pôr a casca de pé | O que saiu do escopo sai do código; a extensão abre num VS Code de verdade, com os meios de teste | Feita |
-| 2. O que é nativo | Barra de status, Precisa de você, Sessões e os avisos | Feita |
-| 3. Contas no terminal | A conta em uso nos terminais novos e a troca que reabre a conversa | Feita, menos a prova com duas contas reais |
-| 4. Loops e setup | As telas embutidas, as pendências das fontes e os avisos dos loops | Feita |
-| 5. Instalar | O pacote da extensão, o serviço que sobe com ela e as provas com o Claude Code de verdade | A fazer |
+| 1. Slim down and get the shell standing | What left the scope leaves the code; the extension opens in a real VS Code, with the test tooling | Done |
+| 2. What is native | Status bar, Precisa de você, Sessões and the notices | Done |
+| 3. Accounts in the terminal | The account in use in new terminals and the switch that reopens the conversation | Done, except the proof with two real accounts |
+| 4. Loops and setup | The embedded screens, the source pending items and the loop notices | Done |
+| 5. Install | The extension package, the service that starts with it and the proofs with the real Claude Code | To do |
 
-## Fase 1 — Enxugar e pôr a casca de pé
+## Phase 1 — Slim down and get the shell standing
 
-Três frentes, em paralelo.
+Three fronts, in parallel.
 
-| Frente | Entrega |
+| Front | Delivery |
 |---|---|
-| Serviço | `packages/protocol`, `packages/core` e `apps/daemon` só com o que fica. O gerente de sessões vira um gerente do espaço de trabalho, sem motor. `apps/desktop` e os dois pacotes de motor saem; fica um pacote pequeno que lê a conta e o consumo |
-| Telas | `apps/web` e `packages/ui` só com loops, setup, adaptador, observação, contas e ajustes. Cada tela abre sozinha, sem a moldura do painel |
-| Extensão e meios de teste | `apps/extension`, que sobe ou acha o serviço e mostra as sessões; e o `pnpm e2e:vscode`, que abre o VS Code pelo Playwright |
+| Service | `packages/protocol`, `packages/core` and `apps/daemon` with only what stays. The session manager becomes a workspace manager, with no engine. `apps/desktop` and the two engine packages leave; a small package that reads the account and the usage stays |
+| Screens | `apps/web` and `packages/ui` with only loops, setup, adapter, observation, accounts and settings. Each screen opens on its own, without the panel frame |
+| Extension and test tooling | `apps/extension`, which starts or finds the service and shows the sessions; and `pnpm e2e:vscode`, which opens VS Code through Playwright |
 
-**Prova**
+**Proof**
 
-- `pnpm gate` passa, sem nenhum arquivo do que saiu.
-- `pnpm e2e` passa com as telas que ficaram.
-- `pnpm e2e:vscode` abre o VS Code com a extensão, e uma sessão simulada aparece na lista de sessões. A captura da
-  janela é conferida olhando.
+- `pnpm gate` passes, with no file of what left.
+- `pnpm e2e` passes with the screens that remained.
+- `pnpm e2e:vscode` opens VS Code with the extension, and a simulated session shows in the session list. The window
+  capture is checked by looking at it.
 
-## Fase 2 — O que é nativo
+## Phase 2 — What is native
 
-- Barra de status: a conta em uso, o nível da sessão de 5 horas e da semana, e quantas coisas esperam.
-- "Precisa de você": a sessão que espera, a pendência de fonte e a de loop, com dispensar e restaurar.
-- "Sessões": todas as sessões abertas, por projeto, com o estado e os subagentes.
-- Aviso na janela que tem o terminal da sessão, com "Ir para o terminal". O sino liga e desliga.
+- Status bar: the account in use, the level of the 5-hour session and of the week, and how many things wait.
+- "Precisa de você" ("Needs you"): the waiting session, the source pending item and the loop pending item, with dismiss
+  and restore.
+- "Sessões" ("Sessions"): every open session, by project, with the state and the subagents.
+- A notice in the window that has the session's terminal, with "Ir para o terminal" ("Go to the terminal"). The bell
+  turns on and off.
 
-**Prova**
+**Proof**
 
-- Uma pergunta simulada aparece em "Precisa de você", o aviso aparece, e "Ir para o terminal" foca o terminal certo.
-- Duas janelas abertas tocam um aviso só.
-- Com os avisos desligados, nada toca e nada aparece.
+- A simulated question shows in "Precisa de você", the notice shows, and "Ir para o terminal" focuses the right terminal.
+- Two open windows ring a single notice.
+- With the notices off, nothing rings and nothing shows.
 
-## Fase 3 — Contas no terminal
+## Phase 3 — Accounts in the terminal
 
-- A pasta da conta em uso entra no ambiente dos terminais do VS Code.
-- A troca: no fim do turno, encerrar o `claude` e reabrir a mesma conversa na próxima conta.
-- Sessão em terminal de fora: só o aviso, com o comando.
-- A lista de contas: ordem, projetos de cada uma, conferir, ligar e desligar a troca.
+- The folder of the account in use goes into the environment of the VS Code terminals.
+- The switch: at the end of the turn, close `claude` and reopen the same conversation on the next account.
+- A session in an outside terminal: only the notice, with the command.
+- The account list: order, each one's projects, check, turn the switch on and off.
 
-**Prova**
+**Proof**
 
-- Com o `claude` de mentira: o terminal novo nasce na pasta da conta em uso; ao passar de 90%, a sessão fecha no fim
-  do turno e reabre com `--resume` na outra pasta; com agente em segundo plano, ela espera.
-- Com duas contas reais: a conversa continua na segunda conta com o histórico inteiro. Depende de a pessoa entrar na
-  segunda conta.
+- With the fake `claude`: the new terminal is born in the folder of the account in use; past 90%, the session closes at
+  the end of the turn and reopens with `--resume` in the other folder; with an agent in the background, it waits.
+- With two real accounts: the conversation continues on the second account with the whole history. It depends on the
+  person signing in to the second account.
 
-## Fase 4 — Loops e setup
+## Phase 4 — Loops and setup
 
-- "Loops": a lista por projeto, com o estado. O grafo abre num painel, com pausar, retomar e trocar o modo.
-- Setup da máquina e do projeto, conexões, adaptador e hooks de observação, em painéis.
-- Login de conta e conserto de setup num terminal do VS Code, com o comando vindo do serviço.
-- Pendências das fontes e avisos dos loops em "Precisa de você".
+- "Loops": the list by project, with the state. The graph opens in a panel, with pause, resume and change mode.
+- Machine and project setup, connections, adapter and observation hooks, in panels.
+- Account login and setup fix in a VS Code terminal, with the command coming from the service.
+- Source pending items and loop notices in "Precisa de você".
 
-**Prova**
+**Proof**
 
-- O grafo de um loop real abre embutido, e pausar muda o registro. Provado pelo `pnpm e2e:vscode`, que também troca o
-  modo e retoma pela tela embutida.
-- Uma chave digitada no setup não aparece em banco, log nem resposta. Provado pelos testes do serviço
+- A real loop's graph opens embedded, and pausing changes the record. Proven by `pnpm e2e:vscode`, which also changes
+  the mode and resumes through the embedded screen.
+- A key typed in the setup does not show in the database, a log or a response. Proven by the service tests
   (`apps/daemon/src/setup-routes.test.ts`).
-- Um loop pausado com pergunta aparece em "Precisa de você" e toca uma vez. A lista é provada pelo `pnpm e2e:vscode`;
-  o toque único, pelos testes do serviço (`apps/daemon/src/pending-watcher.test.ts`).
+- A loop paused with a question shows in "Precisa de você" and rings once. The list is proven by `pnpm e2e:vscode`;
+  the single ring, by the service tests (`apps/daemon/src/pending-watcher.test.ts`).
 
-## Fase 5 — Instalar
+## Phase 5 — Install
 
-- O pacote `.vsix` (`pnpm --filter crowd-control package`), que aponta para a checkout
+- The `.vsix` package (`pnpm --filter crowd-control package`), which points to the checkout
   ([ADR-0031](decisions/adr-0031-pacote-aponta-para-a-checkout.md)).
-- O serviço sobe com a extensão, no Node de `.nvmrc`. Sem o Node, a barra de status diz o que falta.
-- Duas janelas sobem um serviço só, por uma trava na pasta de dados.
-- As provas com o Claude Code de verdade ficam com a pessoa, pela lista de `docs/extensao.md`.
+- The service starts with the extension, on the Node from `.nvmrc`. Without Node, the status bar says what is missing.
+- Two windows start a single service, through a lock in the data folder.
+- The proofs with the real Claude Code stay with the person, through the list in `docs/extensao.md`.
 
-**Prova**
+**Proof**
 
-- Num VS Code limpo, instalar o pacote e abrir uma pasta basta para ver as sessões. Provado pelo `pnpm e2e:vscode`,
-  que instala o pacote numa pasta de extensões só da prova.
-- Fechar e abrir o VS Code não perde nada. Provado pelo mesmo caso: o serviço fica no ar e a sessão volta.
-- Duas janelas abertas no mesmo instante terminam com um serviço. Provado pelo mesmo caso. Sem a trava, a segunda
-  subida quebra com o banco ocupado, e a prova falha.
+- In a clean VS Code, installing the package and opening a folder is enough to see the sessions. Proven by
+  `pnpm e2e:vscode`, which installs the package in an extensions folder used only by the proof.
+- Closing and opening VS Code loses nothing. Proven by the same case: the service stays up and the session comes back.
+- Two windows opened at the same instant end with one service. Proven by the same case. Without the lock, the second
+  start breaks with the database busy, and the proof fails.
 
-**Falta:** as provas com o Claude Code de verdade (os hooks num terminal do VS Code e a troca com duas contas).
+**Missing:** the proofs with the real Claude Code (the hooks in a VS Code terminal and the switch with two accounts).
 
-## Decisões em aberto
+## Open decisions
 
-| # | Decisão | Trava |
+| # | Decision | Blocks |
 |---|---|---|
-| 2 | Publicar a extensão num marketplace, ou seguir só com o pacote local | Nada, por enquanto |
+| 2 | Publish the extension on a marketplace, or keep only the local package | Nothing, for now |
 
-**Fechada:** o serviço nunca para sozinho. Ele fica no ar depois que a última janela fecha (ADR-0029, item 11, e
+**Closed:** the service never stops on its own. It stays up after the last window closes (ADR-0029, item 11, and
 ADR-0031).
 
-## Riscos
+## Risks
 
-| Risco | O que fazer |
+| Risk | What to do |
 |---|---|
-| Fechar o `claude` no momento errado perde trabalho | A troca só age com a sessão parada, e a prova cobre o agente em segundo plano |
-| Retomar a conversa em outra conta não funciona como esperado | Prova com duas contas reais antes de ligar a troca por padrão |
-| O VS Code muda a estrutura da janela e a prova quebra | A prova lê por papel e por nome acessível, e a versão do VS Code usada fica anotada |
-| Uma versão do Claude Code muda os hooks | A instalação já recusa versão mais velha que a provada (ADR-0022) |
+| Closing `claude` at the wrong moment loses work | The switch only acts with the session stopped, and the proof covers the background agent |
+| Resuming the conversation on another account does not work as expected | Proof with two real accounts before turning the switch on by default |
+| VS Code changes the window structure and the proof breaks | The proof reads by role and by accessible name, and the VS Code version used is written down |
+| A Claude Code version changes the hooks | The install already refuses a version older than the proven one (ADR-0022) |

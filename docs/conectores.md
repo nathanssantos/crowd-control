@@ -1,33 +1,33 @@
-# Fontes e conectores
+# Sources and connectors
 
-Uma fonte é um sistema de onde vêm pendências: um board, uma hospedagem de código. Um conector é o plugin que fala com
-uma fonte. Este documento diz como o serviço lê as fontes hoje e define o contrato de conector.
+A source is a system pending items come from: a board, a code host. A connector is the plugin that talks to a source.
+This document says how the service reads the sources today and defines the connector contract.
 
-Os fatos sobre as APIs foram conferidos em 25/11/2026. Os links estão em `docs/pesquisa.md`.
+The facts about the APIs were checked on 25/11/2026. The links are in `docs/pesquisa.md`.
 
-## O que as fontes dão aqui
+## What the sources give here
 
-O Crowd Control não mostra afazeres. Das fontes, ele tira só o que pede ação da pessoa: revisão pedida, thread
-aberta, mudança pedida, pipeline que falhou, conflito, revisão pronta para mesclar, card rejeitado, card atrás do
-código e fonte fora do ar. Os loops somam o loop pausado com pergunta e o loop que terminou. Cada pendência entra em
-"Precisa de você", na extensão.
+Crowd Control does not show to-dos. From the sources, it takes only what asks the person to act: a requested review,
+an open thread, a requested change, a failed pipeline, a conflict, a review ready to merge, a rejected card, a card
+behind the code and a source that is down. The loops add the loop paused with a question and the loop that finished.
+Each pending item goes into "Precisa de você" ("Needs you"), in the extension.
 
-O serviço confere as fontes de cada projeto a cada `sourceWatchMinutes` (10 por padrão; 0 desliga), e os loops a cada
-minuto. A tela de configurações muda o intervalo.
+The service checks each project's sources every `sourceWatchMinutes` (10 by default; 0 turns it off), and the loops
+every minute. The settings screen changes the interval.
 
-## Nenhuma fonte exige endereço público
+## No source requires a public address
 
-O Crowd Control roda na máquina de cada pessoa, sem endereço na internet. Webhook pede endereço público em todas as
-fontes pesquisadas. Por isso **toda fonte é lida por consulta periódica**.
+Crowd Control runs on each person's machine, with no address on the internet. A webhook needs a public address in every
+source researched. That is why **every source is read by periodic polling**.
 
-A pendência que não pode esperar, a sessão do terminal que espera você, não passa por conector. Ela chega na hora,
-pelos hooks do terminal.
+The pending item that cannot wait, the terminal session that waits for you, does not go through a connector. It arrives
+right away, through the terminal hooks.
 
-## O contrato
+## The contract
 
-O contrato mora em `packages/connector-kit` ([ADR-0004](decisions/adr-0004-conector-com-contrato-e-ponte-para-as-skills.md)).
-Hoje o serviço lê as fontes só pela ponte para as skills, abaixo. O contrato fica pronto para o primeiro conector
-nativo. Todo conector entrega quatro coisas:
+The contract lives in `packages/connector-kit` ([ADR-0004](decisions/adr-0004-conector-com-contrato-e-ponte-para-as-skills.md)).
+Today the service reads the sources only through the bridge to the skills, below. The contract stays ready for the first
+native connector. Every connector delivers four things:
 
 ```ts
 interface Connector {
@@ -54,87 +54,87 @@ interface SyncResult {
 }
 ```
 
-- **O manifesto** descreve o conector e as fontes dele. Uma ponte pode ter mais de uma fonte: a das skills tem o board
-  e as revisões.
-- **`appliesTo`** diz se o conector vale para aquele projeto. A ponte das skills vale onde existe a skill de fila e o
-  adaptador do time.
-- **`latest`** devolve a última leitura sem perguntar à fonte, para a tela abrir na hora.
-- **`sync`** devolve itens no formato comum, o estado de cada fonte e um cursor. Na chamada seguinte, o cursor diz de
-  onde continuar.
-- **As capacidades** dizem o que o conector sabe fazer. `read` é obrigatória. As telas daqui só leem.
-- **O conector não guarda credencial.** Quem guarda é o serviço local, ou a skill que o conector chama.
-- Quem chama um conector usa o `runSync` do kit. Exceção e resposta fora do contrato viram erro de cada fonte do
-  conector, com o motivo.
+- **The manifest** describes the connector and its sources. A bridge can have more than one source: the skills bridge
+  has the board and the reviews.
+- **`appliesTo`** says whether the connector applies to that project. The skills bridge applies where the queue skill
+  and the team adapter exist.
+- **`latest`** returns the last reading without asking the source, so the screen opens right away.
+- **`sync`** returns items in the common format, the state of each source and a cursor. On the next call, the cursor
+  says where to continue from.
+- **The capabilities** say what the connector can do. `read` is required. The screens here only read.
+- **The connector does not keep credentials.** The local service keeps them, or the skill the connector calls.
+- Whoever calls a connector uses the kit's `runSync`. An exception and a response outside the contract become an error
+  for each of the connector's sources, with the reason.
 
-O conjunto de testes do kit é uma função, `checkConformance`, que roda o conector em quatro cenários (saudável, em
-falha, falha parcial e título com marcação) e diz qual regra falhou:
+The kit's test suite is a function, `checkConformance`, that runs the connector in four scenarios (healthy, failing,
+partial failure and title with markup) and says which rule failed:
 
-| Regra | O que cobra |
+| Rule | What it requires |
 |---|---|
-| `manifest_is_complete` | Identificador, nome, fontes sem repetição, `read` entre as capacidades e leitura a cada 60 s ou mais |
-| `result_follows_the_contract` | A leitura saudável traz itens, e as fontes respondem |
-| `every_declared_source_has_a_state` | Toda fonte do manifesto tem estado |
-| `ids_are_unique` | Nenhum identificador se repete |
-| `ids_name_their_source` | Todo identificador começa pela fonte, e a fonte é do manifesto |
-| `ids_are_stable` | Duas leituras dos mesmos dados dão os mesmos identificadores |
-| `status_and_link_are_kept` | Todo item tem o nome real do status e o link de origem |
-| `failure_is_a_state_not_an_empty_list` | A falha vira erro das fontes, nunca lista vazia |
-| `failure_stays_in_its_source` | A falha de uma fonte não derruba as outras |
-| `text_stays_text` | Um título com marcação sai igual, sem HTML interpretado |
-| `cursor_moves_on` | Uma leitura que continua do cursor funciona |
-| `latest_needs_no_source` | A última leitura existe sem perguntar à fonte |
+| `manifest_is_complete` | Identifier, name, sources without repetition, `read` among the capabilities and reading every 60 s or more |
+| `result_follows_the_contract` | The healthy reading brings items, and the sources answer |
+| `every_declared_source_has_a_state` | Every source in the manifest has a state |
+| `ids_are_unique` | No identifier repeats |
+| `ids_name_their_source` | Every identifier starts with the source, and the source is in the manifest |
+| `ids_are_stable` | Two readings of the same data give the same identifiers |
+| `status_and_link_are_kept` | Every item has the real status name and the origin link |
+| `failure_is_a_state_not_an_empty_list` | The failure becomes an error of the sources, never an empty list |
+| `failure_stays_in_its_source` | One source's failure does not bring down the others |
+| `text_stays_text` | A title with markup comes out the same, with no HTML interpreted |
+| `cursor_moves_on` | A reading that continues from the cursor works |
+| `latest_needs_no_source` | The last reading exists without asking the source |
 
-Uma fonte que falha guarda os itens da leitura anterior. O erro fica na fonte, com o motivo.
+A source that fails keeps the items from the previous reading. The error stays on the source, with the reason.
 
-## O formato comum
+## The common format
 
-| Campo | O que traz |
+| Field | What it carries |
 |---|---|
-| `id` | A fonte mais o identificador de lá, como `tasks:SHOP-3` |
-| `source` | A fonte do manifesto que trouxe o item |
+| `id` | The source plus the identifier there, like `tasks:SHOP-3` |
+| `source` | The manifest source that brought the item |
 | `kind` | `task`, `epic`, `review`, `mention`, `pipeline` |
-| `reference` | Como a pessoa chama o item: a chave do card, o número da revisão |
-| `title`, `url` | O título e o link de origem |
-| `status.raw`, `status.category` | O nome real da coluna, e a categoria comum: `todo`, `in_progress`, `in_review`, `done` |
-| `parentId` | O item pai, para épico, história e subtarefa |
-| `updatedAt`, `due` | Última mudança e prazo |
-| `boardKey` | A chave do card no board do projeto |
+| `reference` | How the person calls the item: the card key, the review number |
+| `title`, `url` | The title and the origin link |
+| `status.raw`, `status.category` | The real column name, and the common category: `todo`, `in_progress`, `in_review`, `done` |
+| `parentId` | The parent item, for epic, story and subtask |
+| `updatedAt`, `due` | Last change and due date |
+| `boardKey` | The card key on the project's board |
 
-O serviço acrescenta o projeto, o conector e a chave estável `projeto/conector/item`.
+The service adds the project, the connector and the stable key `projeto/conector/item`.
 
-## A ponte para as skills
+## The bridge to the skills
 
-Os projetos já têm scripts que leem board, revisões e comentários de desenho, com provedores para ClickUp, Jira,
-Linear, GitHub, GitLab e Figma. Eles leem a configuração do time e já resolvem as regras de status de cada projeto.
+The projects already have scripts that read the board, reviews and design comments, with providers for ClickUp, Jira,
+Linear, GitHub, GitLab and Figma. They read the team configuration and already resolve each project's status rules.
 
-A ponte (`packages/connector-skills-bridge`) chama a coleta da skill de fila (`queue/collect.py tasks code`) e
-converte a saída para o formato comum. O serviço tira dali as pendências.
+The bridge (`packages/connector-skills-bridge`) calls the queue skill's collection (`queue/collect.py tasks code`) and
+converts the output to the common format. The service takes the pending items from there.
 
-- **Configuração zero.** Registrou o projeto, as fontes dele são lidas.
-- **Uma regra só.** O que a pendência diz é o que a skill de fila diz.
-- **Skill nunca se reimplementa** ([ADR-0005](decisions/adr-0005-skill-nunca-se-reimplementa.md)). Falta um dado: o
-  conserto é no script da skill.
+- **Zero configuration.** Once the project is registered, its sources are read.
+- **A single rule.** What the pending item says is what the queue skill says.
+- **A skill is never reimplemented** ([ADR-0005](decisions/adr-0005-skill-nunca-se-reimplementa.md)). A piece of data
+  is missing: the fix is in the skill's script.
 
-Limite: a ponte só enxerga o que pertence a um projeto com adaptador.
+Limit: the bridge only sees what belongs to a project with an adapter.
 
-## Por que não usar os servidores MCP como conector
+## Why not use the MCP servers as connectors
 
-Jira, ClickUp, GitHub e GitLab têm servidor MCP oficial. Eles continuam sendo o caminho **do agente**, dentro de uma
-sessão. Para ler pendências eles não servem bem:
+Jira, ClickUp, GitHub and GitLab have an official MCP server. They remain the path **of the agent**, inside a
+session. For reading pending items they do not serve well:
 
-- foram feitos para um modelo chamar, não para ler com cursor;
-- alguns só aceitam OAuth, o que complica um serviço sem tela própria de login;
-- o serviço dependeria de uma segunda camada para ler dado que a API já entrega.
+- they were made for a model to call, not to read with a cursor;
+- some only accept OAuth, which complicates a service with no login screen of its own;
+- the service would depend on a second layer to read data the API already delivers.
 
-## Escrever um conector novo
+## Writing a new connector
 
-1. Criar o pacote em `packages/connector-<nome>`, com o manifesto. Ele depende só do kit, do contrato e do Zod: a
-   fronteira de pacotes confere.
-2. Implementar `appliesTo`, `latest` e `sync`. O que fala com a rede ou roda script chega por injeção.
-3. Passar `checkConformance` no teste do pacote, com respostas gravadas.
-4. Declarar as capacidades que o conector tem.
-5. Ligar o conector no serviço local. Hoje o serviço só chama a ponte: o primeiro conector nativo traz o registro de
-   conectores junto.
+1. Create the package in `packages/connector-<nome>`, with the manifest. It depends only on the kit, the contract and
+   Zod: the package boundary checks it.
+2. Implement `appliesTo`, `latest` and `sync`. Whatever talks to the network or runs a script arrives by injection.
+3. Pass `checkConformance` in the package test, with recorded responses.
+4. Declare the capabilities the connector has.
+5. Wire the connector into the local service. Today the service only calls the bridge: the first native connector
+   brings the connector registry with it.
 
-**Ainda falta:** o passo do conector na tela de conexões, a partir de um esquema de configuração, e o recuo quando a
-fonte avisa de excesso de requisições. Nenhum conector nativo existe ainda.
+**Still missing:** the connector step on the connections screen, from a configuration schema, and the backoff when the
+source warns of too many requests. No native connector exists yet.

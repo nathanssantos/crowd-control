@@ -1,61 +1,61 @@
-# Acessibilidade
+# Accessibility
 
-A meta é a WCAG 2.2, nível AA, em todas as telas. A primeira auditoria foi em 25/11/2026, sobre o painel antigo. Em
-27/11/2026, com as telas que ficaram ([ADR-0029](decisions/adr-0029-extensao-do-vscode.md)), a varredura e as provas
-de teclado foram refeitas, e passam sem defeito.
+The target is WCAG 2.2, level AA, on every screen. The first audit was on 25/11/2026, on the old panel. On
+27/11/2026, with the screens that remained ([ADR-0029](decisions/adr-0029-extensao-do-vscode.md)), the sweep and the
+keyboard proofs were redone, and they pass with no defect.
 
-A barra de status e as listas da extensão são componentes do próprio VS Code. Cada item das listas tem um nome
-acessível completo ([`extensao.md`](extensao.md)).
+The status bar and the extension's lists are VS Code's own components. Each list item has a complete accessible name
+([`extensao.md`](extensao.md)).
 
-## Como a auditoria é feita
+## How the audit is done
 
-- **Varredura automática:** o axe-core 4.14, pelo `@axe-core/playwright`, com as regras da WCAG 2.0, 2.1 e 2.2, níveis
-  A e AA. Cada tela é varrida nos temas claro e escuro, pelo parâmetro `?theme=`, a 1280 e a 390 px de largura,
-  depois do fim das animações.
-- **Teclado:** um menu e um diálogo são abertos pelo teclado. O foco entra, o Tab não sai, o Escape fecha e o foco
-  volta para o botão que abriu.
-- **Reflow:** a 320 px de largura, que é a tela de 1280 px com zoom de 400%, nenhuma tela rola para o lado.
+- **Automatic sweep:** axe-core 4.14, through `@axe-core/playwright`, with the WCAG 2.0, 2.1 and 2.2 rules, levels
+  A and AA. Each screen is swept in the light and dark themes, through the `?theme=` parameter, at 1280 and 390 px wide,
+  after the animations end.
+- **Keyboard:** a menu and a dialog are opened by keyboard. Focus goes in, Tab does not leave, Escape closes and focus
+  returns to the button that opened it.
+- **Reflow:** at 320 px wide, which is the 1280 px screen at 400% zoom, no screen scrolls sideways.
 
-## Telas cobertas
+## Screens covered
 
-| Tela | Varredura | Teclado e reflow |
+| Screen | Sweep | Keyboard and reflow |
 |---|---|---|
-| Lista das telas | Sem defeito | Sem defeito |
-| Contas e configurações | Sem defeito | Sem defeito |
-| Configuração da máquina, com o passo do Claude Code aberto | Sem defeito | Sem defeito |
-| Sessões do terminal (os hooks de observação) | Sem defeito | Sem defeito |
-| Loops e a página do loop, com o menu do modo e o diálogo de concluir | Sem defeito | Sem defeito |
-| Configuração do projeto, com os passos do terminal abertos e a aba Conexões | Sem defeito | Sem defeito |
-| Adaptador e a revisão do arquivo | Sem defeito | Sem defeito |
+| Screen list | No defect | No defect |
+| Accounts and settings | No defect | No defect |
+| Machine setup, with the Claude Code step open | No defect | No defect |
+| Terminal sessions (the observation hooks) | No defect | No defect |
+| Loops and the loop page, with the mode menu and the finish dialog | No defect | No defect |
+| Project setup, with the terminal steps open and the Conexões tab | No defect | No defect |
+| Adapter and the file review | No defect | No defect |
 
-## Defeitos consertados
+## Defects fixed
 
-Estes vêm da auditoria de 25/11/2026 e continuam consertados nas telas que ficaram:
+These come from the 25/11/2026 audit and stay fixed on the screens that remained:
 
-| Defeito | Critério | Conserto |
+| Defect | Criterion | Fix |
 |---|---|---|
-| O crédito do React Flow, no canto do grafo, tinha contraste de 4,3:1 | 1.4.3 | A cor e o fundo vêm dos tokens `ink-muted` e `surface` |
-| O link do relatório, em cada loop da lista, tinha 16 px de altura | 2.5.8 | O link tem no mínimo 24 px |
-| Um passo do fluxo só dizia o título e o estado. O detalhe, quantos passos tem dentro e o "suposto" não chegavam ao leitor de tela | 1.3.1 | Esses três viram a descrição do botão |
-| A 320 px de largura, o título de um loop na lista quebrava no meio da palavra, espremido pelo estado ao lado | 1.4.10 | O estado desce para a linha de baixo quando o título não cabe |
+| The React Flow credit, in the corner of the graph, had a contrast of 4.3:1 | 1.4.3 | The color and background come from the `ink-muted` and `surface` tokens |
+| The report link, on each loop in the list, was 16 px tall | 2.5.8 | The link is at least 24 px |
+| A flow step only said its title and state. The detail, how many steps it has inside and the "suposto" ("assumed") did not reach the screen reader | 1.3.1 | Those three become the button's description |
+| At 320 px wide, a loop's title in the list broke mid-word, squeezed by the state beside it | 1.4.10 | The state drops to the line below when the title does not fit |
 
-## O que ficou aceito, e por quê
+## What was accepted, and why
 
-- **Cartão que é um botão, nomeado pelo título.** O axe pede que todo o texto visível de um botão esteja no nome dele
-  (`label-content-name-mismatch`). O passo do grafo do loop é um botão grande, com várias linhas. O critério 2.5.3 pede
-  que o nome contenha o rótulo visível, e o rótulo é o título. O nome começa pelo título, e o resto das linhas vai na
-  descrição. Um teste confere que esses botões têm descrição.
+- **A card that is a button, named by its title.** axe asks that all the visible text of a button be in its name
+  (`label-content-name-mismatch`). The loop graph step is a large button, with several lines. Criterion 2.5.3 asks
+  that the name contain the visible label, and the label is the title. The name starts with the title, and the rest of
+  the lines goes in the description. A test checks that these buttons have a description.
 
-## O que não foi conferido
+## What was not checked
 
-- Leitor de tela de verdade (VoiceOver, NVDA). A auditoria confere a árvore de acessibilidade, não a fala.
-- Firefox e Safari. A varredura e o teclado rodaram no Chromium.
-- As telas dentro de um painel do VS Code. Elas chegam lá na fase 4.
-- Toque com leitor de tela no celular.
-- Modo de alto contraste do Windows (cores forçadas).
+- A real screen reader (VoiceOver, NVDA). The audit checks the accessibility tree, not the speech.
+- Firefox and Safari. The sweep and the keyboard ran on Chromium.
+- The screens inside a VS Code panel. They get there in phase 4.
+- Touch with a screen reader on a phone.
+- Windows high contrast mode (forced colors).
 
-## Como manter
+## How to maintain
 
-A varredura e as provas de teclado estão em `e2e/accessibility.spec.ts` e rodam com o resto do ponta a ponta. Uma
-tela nova entra nesse arquivo, nos dois temas. Uma aceitação nova entra na lista do arquivo, com a regra e o elemento
-exatos, nunca a regra inteira, e com o motivo nesta página.
+The sweep and the keyboard proofs are in `e2e/accessibility.spec.ts` and run with the rest of the end-to-end suite. A
+new screen goes into that file, in both themes. A new acceptance goes into the file's list, with the exact rule and
+element, never the whole rule, and with the reason on this page.

@@ -1,131 +1,133 @@
-# Arquitetura
+# Architecture
 
-## Visão geral
+## Overview
 
-O Crowd Control roda inteiro na máquina de quem usa. São três peças
+Crowd Control runs entirely on the user's machine. It has three pieces
 ([ADR-0029](decisions/adr-0029-extensao-do-vscode.md)):
 
-- **O serviço local** (`apps/daemon`), um por máquina. É o dono dos dados.
-- **As telas** (`apps/web`), servidas pelo serviço. Cada uma abre sozinha, num navegador ou num painel do VS Code.
-- **A extensão do VS Code** (`apps/extension`), cliente do serviço.
+- **The local service** (`apps/daemon`), one per machine. It owns the data.
+- **The screens** (`apps/web`), served by the service. Each one opens on its own, in a browser or in a VS Code panel.
+- **The VS Code extension** (`apps/extension`), a client of the service.
 
 ```mermaid
 flowchart LR
-  subgraph maquina["Máquina da pessoa"]
-    extensao["Extensão do VS Code"]
-    telas["Telas<br/>React, Tailwind, Radix"]
-    servico["Serviço local<br/>Node, Fastify"]
-    banco[("SQLite<br/>registro de eventos")]
-    terminal["Claude Code<br/>nos terminais"]
-    scripts["Scripts das skills<br/>do projeto"]
+  subgraph maquina["The person's machine"]
+    extensao["VS Code extension"]
+    telas["Screens<br/>React, Tailwind, Radix"]
+    servico["Local service<br/>Node, Fastify"]
+    banco[("SQLite<br/>event log")]
+    terminal["Claude Code<br/>in the terminals"]
+    scripts["The project's<br/>skill scripts"]
   end
-  fontes["Board e hospedagem<br/>de código"]
+  fontes["Board and code<br/>hosting"]
 
-  extensao <-->|"HTTP e WebSocket"| servico
-  telas <-->|"HTTP e WebSocket"| servico
-  extensao -->|"abre"| terminal
+  extensao <-->|"HTTP and WebSocket"| servico
+  telas <-->|"HTTP and WebSocket"| servico
+  extensao -->|"opens"| terminal
   servico --> banco
   terminal -->|"hooks"| servico
-  servico -->|"executa e lê JSON"| scripts
+  servico -->|"runs and reads JSON"| scripts
   scripts <--> fontes
 ```
 
-Por que um serviço à parte: o VS Code roda a extensão de novo em cada janela. Com o serviço, duas janelas usam o mesmo
-estado, o aviso toca uma vez e o consumo de uma conta é lido uma vez.
+Why a separate service: VS Code runs the extension again in each window. With the service, two windows use the same
+state, the notice rings once and an account's usage is read once.
 
-Nada aqui dirige o Claude Code. O serviço só lê: as sessões do terminal chegam pelos hooks
-([ADR-0022](decisions/adr-0022-observacao-por-hooks-de-comando.md)), e o Agent SDK serve só para ler quem está logado
-numa conta e quanto ela consumiu (`packages/account-probe`). A exceção é o assistente de voz: uma sessão dirigida pelo
-serviço (`packages/assistant-brain`, [ADR-0033](decisions/adr-0033-sessao-do-assistente.md)), atrás do portão de
-autorização ([ADR-0034](decisions/adr-0034-portao-de-autorizacao.md)).
+Nothing here drives Claude Code. The service only reads: the terminal sessions arrive through the hooks
+([ADR-0022](decisions/adr-0022-observacao-por-hooks-de-comando.md)), and the Agent SDK serves only to read who is signed
+in to an account and how much it used (`packages/account-probe`). The exception is the voice assistant: a session
+driven by the service (`packages/assistant-brain`, [ADR-0033](decisions/adr-0033-sessao-do-assistente.md)), behind the
+authorization gate ([ADR-0034](decisions/adr-0034-portao-de-autorizacao.md)).
 
-## O serviço local
+## The local service
 
-É um processo Node de longa vida. As rotas estão em [`api.md`](api.md).
+It is a long-lived Node process. The routes are in [`api.md`](api.md).
 
-| Parte | O que faz |
+| Part | What it does |
 |---|---|
-| Espaço de trabalho | Guarda os projetos, as contas, a ordem delas e os ajustes, como eventos |
-| Observação | Recebe os avisos dos hooks do terminal e mantém o estado de cada sessão |
-| Contas | Lê a identidade e o consumo de cada conta, ao subir, a cada 5 minutos e quando pedem |
-| Pendências | Confere as fontes e os loops de cada projeto e guarda o que pede ação da pessoa |
-| Loops | Lê e muda o registro de um loop pela ponte da skill ([ADR-0017](decisions/adr-0017-loop-lido-pela-ponte.md)) |
-| Setup | Roda o diagnóstico da skill de setup, grava chaves, identidade e notas, e confere as conexões |
-| Adaptador | Lê o esquema que as skills trazem e grava o `.claude/projeto.json` |
-| Terminais | Guarda o comando de cada abertura de terminal. A extensão busca o comando pelo id |
-| Avisos | Toca o som e a notificação do sistema, uma vez por máquina ([ADR-0015](decisions/adr-0015-avisos-que-chamam-a-pessoa.md)) |
+| Workspace | Keeps the projects, the accounts, their order and the settings, as events |
+| Observation | Receives the notices from the terminal hooks and keeps the state of each session |
+| Accounts | Reads each account's identity and usage, at startup, every 5 minutes and on request |
+| Pending items | Checks each project's sources and loops and keeps what asks the person to act |
+| Loops | Reads and changes a loop's record through the skill bridge ([ADR-0017](decisions/adr-0017-loop-lido-pela-ponte.md)) |
+| Setup | Runs the setup skill's diagnosis, writes keys, identity and notes, and checks the connections |
+| Adapter | Reads the schema the skills bring and writes `.claude/projeto.json` |
+| Terminals | Keeps the command of each terminal opening. The extension fetches the command by id |
+| Notices | Plays the sound and the system notification, once per machine ([ADR-0015](decisions/adr-0015-avisos-que-chamam-a-pessoa.md)) |
 
-Enquanto roda, o serviço deixa `service.json` na pasta de dados, com o processo e a porta. A extensão confere esse
-arquivo e o token antes de usar um serviço que já está no ar.
+While it runs, the service leaves `service.json` in the data folder, with the process and the port. The extension checks
+this file and the token before using a service that is already up.
 
-## O registro de eventos
+## The event log
 
-Todo fato vira um evento, gravado em ordem e nunca alterado
-([ADR-0003](decisions/adr-0003-registro-de-eventos-e-canal.md)). O estado é uma projeção desse registro, feita por
-`applyToWorkspace`, de `packages/core`. O serviço, as telas e a extensão aplicam a mesma função.
+Every fact becomes an event, written in order and never changed
+([ADR-0003](decisions/adr-0003-registro-de-eventos-e-canal.md)). The state is a projection of this log, made by
+`applyToWorkspace`, from `packages/core`. The service, the screens and the extension apply the same function.
 
-O estado tem exatamente: `lastEventId`, `settings`, `projects`, `accounts`, `accountOrder`, `pendings`, `dismissed`,
-`limits` e `terminals`. Os eventos estão listados em [`api.md`](api.md).
+The state has exactly: `lastEventId`, `settings`, `projects`, `accounts`, `accountOrder`, `pendings`, `dismissed`,
+`limits` and `terminals`. The events are listed in [`api.md`](api.md).
 
-O que esse desenho dá:
+What this design gives:
 
-- **Recarregar não perde estado.** O cliente lê o retrato e segue os eventos depois do último que viu.
-- **Várias janelas veem a mesma coisa.**
-- **Um banco antigo abre do mesmo jeito.** Evento de um tipo que esta versão não conhece é pulado.
+- **Reloading does not lose state.** The client reads the snapshot and follows the events after the last one it saw.
+- **Several windows see the same thing.**
+- **An old database opens the same way.** An event of a type this version does not know is skipped.
 
-## O protocolo
+## The protocol
 
-As peças falam por um contrato único, em `packages/protocol`, com esquemas Zod:
+The pieces talk through a single contract, in `packages/protocol`, with Zod schemas:
 
-- **Consultas**, por HTTP: o retrato do espaço de trabalho, os loops, o setup, o adaptador, a observação.
-- **Comandos**, por HTTP: ajustes, contas, loops, setup, aberturas de terminal.
-- **Eventos**, do serviço para os clientes, por WebSocket.
+- **Queries**, over HTTP: the workspace snapshot, the loops, the setup, the adapter, the observation.
+- **Commands**, over HTTP: settings, accounts, loops, setup, terminal openings.
+- **Events**, from the service to the clients, over WebSocket.
 
-O contrato tem número de versão. Os clientes conferem a versão ao conectar.
+The contract has a version number. The clients check the version when they connect.
 
-## As telas
+## The screens
 
-Cada tela é uma rota da mesma aplicação de página única. Ela não guarda regra de negócio: lê o retrato por HTTP e
-segue os eventos pelo WebSocket. A moldura é só o título e o conteúdo, mais as faixas de conexão. As rotas:
+Each screen is a route of the same single-page application. It keeps no business rule: it reads the snapshot over HTTP
+and follows the events over the WebSocket. The frame is only the title and the content, plus the connection strips. The
+routes:
 
-| Rota | Tela |
+| Route | Screen |
 |---|---|
-| `/` | A lista das telas, por projeto |
-| `/setup` | A configuração da máquina |
-| `/accounts` | As contas do Claude |
-| `/settings` | As configurações |
-| `/observation` | Os hooks de observação do terminal |
-| `/projects/:projectId/loops` e `/projects/:projectId/loops/:scope` | Os loops e um loop |
-| `/projects/:projectId/setup` | A configuração do projeto |
-| `/projects/:projectId/adapter` | O adaptador do time |
+| `/` | The screen list, by project |
+| `/setup` | The machine setup |
+| `/accounts` | The Claude accounts |
+| `/settings` | The settings |
+| `/observation` | The terminal observation hooks |
+| `/projects/:projectId/loops` and `/projects/:projectId/loops/:scope` | The loops and one loop |
+| `/projects/:projectId/setup` | The project setup |
+| `/projects/:projectId/adapter` | The team adapter |
 
-`?theme=dark` ou `?theme=light`, em qualquer rota, força o tema. O VS Code passa o dele.
+`?theme=dark` or `?theme=light`, on any route, forces the theme. VS Code passes its own.
 
-**O terminal por mensagem.** Uma tela que precisa de um terminal (entrar numa conta, consertar o setup) pede a
-abertura em `POST /api/terminals` e recebe o id. Dentro do VS Code, ela manda à janela de fora a mensagem
-`{ type: 'crowd-control:open-terminal', terminalId }`. A extensão busca o comando pelo id e abre o terminal. Num
-navegador, a tela mostra a pasta e o comando, com o botão de copiar. Nos dois casos, a tela oferece "Conferir".
+**The terminal by message.** A screen that needs a terminal (signing in to an account, fixing the setup) asks for the
+opening at `POST /api/terminals` and receives the id. Inside VS Code, it sends the outer window the message
+`{ type: 'crowd-control:open-terminal', terminalId }`. The extension fetches the command by id and opens the terminal.
+In a browser, the screen shows the folder and the command, with the copy button. In both cases, the screen offers
+"Conferir" ("Check").
 
-## A extensão
+## The extension
 
-Os detalhes estão em [`extensao.md`](extensao.md). Em resumo: ela acha ou sobe o serviço, segue os eventos, e mostra a
-barra de status, a lista "Precisa de você" e a lista "Sessões". Só `src/vscode` importa a API do VS Code; as regras com
-decisão são TypeScript puro.
+The details are in [`extensao.md`](extensao.md). In short: it finds or starts the service, follows the events, and shows
+the status bar, the "Precisa de você" ("Needs you") list and the "Sessões" ("Sessions") list. Only `src/vscode` imports
+the VS Code API; the rules with decisions are plain TypeScript.
 
-## Vários projetos ao mesmo tempo
+## Several projects at the same time
 
-O projeto é uma entidade desde o início: toda pendência e toda sessão do terminal sabe a que projeto pertence. Hoje um
-projeto entra pela configuração da máquina. Pela ADR-0029, as pastas abertas no VS Code vão virar projetos sozinhas.
-Os loops, as fontes e o setup são lidos por projeto. As contas valem para
-todos, com a lista de projetos de cada uma ([ADR-0008](decisions/adr-0008-varios-projetos-numa-maquina.md),
+The project is an entity from the start: every pending item and every terminal session knows which project it belongs
+to. Today a project comes in through the machine setup. Per ADR-0029, the folders open in VS Code will become projects
+on their own. The loops, the sources and the setup are read per project. The accounts apply to
+all of them, with each one's project list ([ADR-0008](decisions/adr-0008-varios-projetos-numa-maquina.md),
 [ADR-0018](decisions/adr-0018-varias-contas-e-troca-automatica.md)).
 
-## Fontes
+## Sources
 
-As pendências das fontes vêm dos scripts das skills do projeto, pela ponte `packages/connector-skills-bridge`. O
-contrato de conector fica em `packages/connector-kit`. Os detalhes estão em [`conectores.md`](conectores.md).
+The source pending items come from the project's skill scripts, through the `packages/connector-skills-bridge` bridge.
+The connector contract lives in `packages/connector-kit`. The details are in [`conectores.md`](conectores.md).
 
-## Estrutura do repositório
+## Repository structure
 
 ```
 apps/
@@ -146,31 +148,31 @@ e2e-vscode/                 a extensão num VS Code de verdade, e o simulador de
 docs/
 ```
 
-## Escolhas de tecnologia
+## Technology choices
 
-| Camada | Escolha | Por quê |
+| Layer | Choice | Why |
 |---|---|---|
-| Linguagem | TypeScript em todas as peças | Um contrato só para todos os lados |
-| Serviço | Node, com Fastify | Processo de longa vida, validação por esquema, WebSocket |
-| Banco | SQLite (`better-sqlite3`) | Zero instalação |
-| Tempo real | WebSocket para eventos, HTTP para comandos | Um canal por cliente, retomado do último evento |
-| Telas | React, Vite, Tailwind v4, Radix Primitives | O Radix segue mantido |
-| Componentes | Pacote próprio (`packages/ui`) em cima do Radix | As telas não importam o Radix direto |
-| Grafo do loop | React Flow (`@xyflow/react`), dentro de `packages/ui` | Licença MIT e teclado por padrão |
-| Dados nas telas | TanStack Query, mais um armazenamento alimentado pelo WebSocket | Retrato por consulta, atualização por evento |
-| Extensão | API do VS Code, com `ws` para os eventos | Cliente do mesmo contrato |
-| Repositório | pnpm e Turborepo | Vários pacotes, um comando |
-| Testes | Vitest e Playwright | O Playwright abre o navegador e o VS Code de verdade |
+| Language | TypeScript in every piece | A single contract for every side |
+| Service | Node, with Fastify | Long-lived process, schema validation, WebSocket |
+| Database | SQLite (`better-sqlite3`) | Zero installation |
+| Real time | WebSocket for events, HTTP for commands | One channel per client, resumed from the last event |
+| Screens | React, Vite, Tailwind v4, Radix Primitives | Radix is still maintained |
+| Components | Own package (`packages/ui`) on top of Radix | The screens do not import Radix directly |
+| Loop graph | React Flow (`@xyflow/react`), inside `packages/ui` | MIT license and keyboard by default |
+| Data on the screens | TanStack Query, plus a store fed by the WebSocket | Snapshot by query, update by event |
+| Extension | VS Code API, with `ws` for the events | Client of the same contract |
+| Repository | pnpm and Turborepo | Several packages, one command |
+| Tests | Vitest and Playwright | Playwright opens the real browser and the real VS Code |
 
-As fontes de cada escolha estão em [`pesquisa.md`](pesquisa.md). As decisões estão em [`decisions/`](decisions/).
+The sources for each choice are in [`pesquisa.md`](pesquisa.md). The decisions are in [`decisions/`](decisions/).
 
-## Qualidade
+## Quality
 
-Os portões estão em [`qualidade.md`](qualidade.md). Em resumo: TypeScript estrito, lint sem comentário, fronteiras
-entre pacotes conferidas por ferramenta, testes com cobertura, as telas num navegador e a extensão num VS Code de
-verdade. Nenhum teste automático gasta token.
+The gates are in [`qualidade.md`](qualidade.md). In short: strict TypeScript, lint with no comments, package boundaries
+checked by a tool, tests with coverage, the screens in a browser and the extension in a real VS Code. No automated test
+spends tokens.
 
-## Plataformas
+## Platforms
 
-O serviço e as telas precisam rodar em macOS e em Windows, porque as skills rodam nos dois. A prova em Windows ainda
-não foi feita.
+The service and the screens need to run on macOS and on Windows, because the skills run on both. The Windows proof has
+not been done yet.

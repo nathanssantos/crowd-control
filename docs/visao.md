@@ -1,99 +1,100 @@
-# Visão
+# Vision
 
-## O problema
+## The problem
 
-O trabalho com o Claude Code acontece no terminal, e é lá que ele deve ficar. O que falta fica fora do terminal:
+Work with Claude Code happens in the terminal, and that is where it should stay. What is missing sits outside the terminal:
 
-- Vários agentes rodam ao mesmo tempo, em terminais e projetos diferentes. Quando um para com uma dúvida, só vê quem
-  está olhando aquele terminal.
-- Não dá para ver de relance o que está rodando, o que está parado e o que espera uma resposta.
-- Uma conta do Claude bate no limite no meio do trabalho, e a troca de conta é à mão.
-- Os loops, o setup da máquina e o do projeto vivem em arquivos e scripts que pouca gente lê.
-- As pendências das fontes (revisão pedida, pipeline que falhou) ficam em outras abas.
+- Several agents run at the same time, in different terminals and projects. When one stops with a question, only whoever
+  is looking at that terminal sees it.
+- You cannot see at a glance what is running, what is stopped and what waits for an answer.
+- A Claude account hits its limit in the middle of the work, and switching accounts is done by hand.
+- The loops, the machine setup and the project setup live in files and scripts that few people read.
+- The pending items from the sources (a requested review, a failed pipeline) sit in other tabs.
 
-## O que é o Crowd Control
+## What Crowd Control is
 
-O Crowd Control é uma extensão do VS Code que acompanha o Claude Code do terminal
-([ADR-0029](decisions/adr-0029-extensao-do-vscode.md)). Ele não tem chat: a conversa fica no terminal. Ele faz quatro
-coisas:
+Crowd Control is a VS Code extension that follows Claude Code in the terminal
+([ADR-0029](decisions/adr-0029-extensao-do-vscode.md)). It has no chat: the conversation stays in the terminal. It does
+four things:
 
-1. **Chama você quando um agente espera.** Som, notificação e uma lista "Precisa de você", com o botão para ir ao
-   terminal certo.
-2. **Mostra as sessões do terminal**, de todos os projetos, com o estado de cada uma.
-3. **Cuida das contas.** A conta em uso vale para os terminais novos, e a troca perto do limite reabre a conversa na
-   próxima conta, sozinha.
-4. **Põe em tela o que hoje é arquivo:** os loops, o setup da máquina e do projeto, o adaptador do time e os hooks de
-   observação.
+1. **Calls you when an agent waits.** Sound, notification and a "Precisa de você" ("Needs you") list, with the button
+   to go to the right terminal.
+2. **Shows the terminal sessions**, from every project, with the state of each one.
+3. **Takes care of the accounts.** The account in use applies to new terminals, and the switch near the limit reopens
+   the conversation on the next account, on its own.
+4. **Puts on screen what is a file today:** the loops, the machine and project setup, the team adapter and the
+   observation hooks.
 
-O que já existe e o que falta, fase por fase, está em [`plano.md`](plano.md).
+What already exists and what is missing, phase by phase, is in [`plano.md`](plano.md).
 
-## Para quem
+## Who it is for
 
-| Perfil | O que ganha |
+| Profile | What they gain |
 |---|---|
-| Dev que já usa o Claude Code no terminal | Vê todas as sessões de uma vez, sabe quem espera sem caçar a aba, não para no limite da conta |
-| Dev novo no escritório | Configura a máquina e o projeto por telas de passos, em vez de ler um manual |
+| Dev who already uses Claude Code in the terminal | Sees every session at once, knows who is waiting without hunting for the tab, does not stop at the account limit |
+| Dev new at the office | Sets up the machine and the project through step screens, instead of reading a manual |
 
-## Princípios
+## Principles
 
-Estes princípios decidem os casos de dúvida. Uma proposta que quebra um deles precisa de uma decisão registrada
+These principles decide the doubtful cases. A proposal that breaks one of them needs a recorded decision
 (`docs/decisions/`).
 
-1. **A conversa é do terminal.** Nada aqui dirige o Claude Code: não há motor, pedido nem resposta pela tela.
-2. **O VS Code faz o que é dele.** A barra de status, as listas, os avisos e os terminais são nativos. Só vira tela o
-   que precisa de desenho próprio: o grafo de um loop, os assistentes, as contas e os ajustes.
-3. **A fonte continua sendo a fonte.** O board manda no status da tarefa. O repositório manda nas skills e na
-   configuração. O Crowd Control lê e mostra. Ele nunca vira uma segunda verdade.
-4. **Skill nunca se reimplementa.** Falta um dado na tela: o conserto é no script da skill
+1. **The conversation belongs to the terminal.** Nothing here drives Claude Code: there is no engine, request or answer
+   through the screen.
+2. **VS Code does what is its own.** The status bar, the lists, the notices and the terminals are native. Only what
+   needs its own design becomes a screen: a loop's graph, the wizards, the accounts and the settings.
+3. **The source stays the source.** The board rules the task status. The repository rules the skills and the
+   configuration. Crowd Control reads and shows. It never becomes a second truth.
+4. **A skill is never reimplemented.** A piece of data is missing on the screen: the fix is in the skill's script
    ([ADR-0005](decisions/adr-0005-skill-nunca-se-reimplementa.md)).
-5. **O que pede você vem primeiro.** Nenhuma espera de agente fica escondida, e o aviso toca uma vez por máquina.
-6. **Local primeiro.** O serviço e os agentes rodam na máquina de cada pessoa, com os repositórios e as credenciais
-   dela.
-7. **Segredo não passa pelo modelo.** Uma chave vai da tela direto para o arquivo do projeto. A tela nunca manda um
-   comando: manda o id, e o comando nasce no serviço.
-8. **Vários projetos, um serviço.** Um serviço atende todos os projetos e todas as janelas do VS Code. Cada pendência e
-   cada sessão diz de que projeto vem.
+5. **What needs you comes first.** No agent wait stays hidden, and the notice rings once per machine.
+6. **Local first.** The service and the agents run on each person's machine, with their repositories and
+   credentials.
+7. **A secret does not pass through the model.** A key goes from the screen straight to the project file. The screen
+   never sends a command: it sends the id, and the command is born in the service.
+8. **Several projects, one service.** One service serves every project and every VS Code window. Each pending item and
+   each session says which project it comes from.
 
-## O que fica e o que saiu
+## What stays and what left
 
-O escopo é a tabela da ADR-0029. Saíram a conversa pela tela, o motor sobre o Agent SDK, os afazeres, o planejamento,
-as horas, as worktrees, a casca Electron, o terminal embutido e os guias. O painel antigo segue parado no repositório
-`crowd-control-classic`.
+The scope is the ADR-0029 table. Out went the conversation through the screen, the engine on the Agent SDK, the to-dos,
+the planning, the hours, the worktrees, the Electron shell, the embedded terminal and the guides. The old panel stays
+parked in the `crowd-control-classic` repository.
 
-## Onde cada coisa aparece
+## Where each thing shows
 
-| Lugar | O que mostra |
+| Place | What it shows |
 |---|---|
-| Barra de status do VS Code | A conexão com o serviço e quantas coisas esperam você. Depois, a conta em uso e o consumo |
-| Lista "Precisa de você" | A sessão que espera, a pendência das fontes e a do loop |
-| Lista "Sessões" | As sessões do terminal, por projeto |
-| Tela: lista das telas (`/`) | Os links para cada tela, por projeto |
-| Tela: loops | Os loops de um projeto e o grafo de cada um, com pausar, retomar, trocar o modo e concluir |
-| Tela: configuração da máquina | O Claude Code e as contas, a pasta dos projetos e o Python das skills |
-| Tela: configuração do projeto | Ferramentas, chaves, identidade, notas, prova e conexões |
-| Tela: adaptador | O `.claude/projeto.json` do time, em passos |
-| Tela: sessões do terminal | Os hooks de observação: o texto exato, gravar e desfazer |
-| Tela: contas | A ordem, os projetos de cada conta, conferir, entrar e remover |
-| Tela: configurações | Avisos, intervalo das fontes e troca automática de conta |
+| VS Code status bar | The connection to the service and how many things wait for you. Later, the account in use and the usage |
+| "Precisa de você" list | The waiting session, the source pending item and the loop pending item |
+| "Sessões" ("Sessions") list | The terminal sessions, by project |
+| Screen: screen list (`/`) | The links to each screen, by project |
+| Screen: loops | A project's loops and the graph of each one, with pause, resume, change mode and finish |
+| Screen: machine setup | Claude Code and the accounts, the projects folder and the skills' Python |
+| Screen: project setup | Tools, keys, identity, notes, proof and connections |
+| Screen: adapter | The team's `.claude/projeto.json`, in steps |
+| Screen: terminal sessions | The observation hooks: the exact text, write and undo |
+| Screen: accounts | The order, each account's projects, check, sign in and remove |
+| Screen: settings | Notices, source interval and automatic account switch |
 
-As telas abrem num navegador hoje. Na fase 4, a extensão abre cada uma num painel do VS Code.
+The screens open in a browser today. In phase 4, the extension opens each one in a VS Code panel.
 
-## Fora do escopo
+## Out of scope
 
-- Conversar com o agente fora do terminal.
-- Rodar agentes em servidor compartilhado.
-- Substituir o board.
-- Outro motor de agente que não o Claude Code.
+- Talking to the agent outside the terminal.
+- Running agents on a shared server.
+- Replacing the board.
+- Any agent engine other than Claude Code.
 
-## Vocabulário
+## Vocabulary
 
-| Termo | Significado |
+| Term | Meaning |
 |---|---|
-| Serviço | O processo local, um por máquina. A extensão e as telas são clientes dele |
-| Sessão do terminal | Um `claude` aberto num terminal, observado pelos hooks |
-| Pendência | Algo de uma fonte ou de um loop que pede ação da pessoa |
-| Fonte | Um sistema de onde vêm pendências: board, hospedagem de código |
-| Conector | O plugin que fala com uma fonte |
-| Loop | Um trabalho de vários itens, conduzido pela skill do loop, com registro próprio |
-| Adaptador do time | O `.claude/projeto.json` de um projeto |
-| Abertura de terminal | O pedido de um terminal para entrar numa conta ou consertar o setup. A tela pede, o serviço guarda o comando, a extensão abre |
+| Service | The local process, one per machine. The extension and the screens are its clients |
+| Terminal session | A `claude` open in a terminal, observed by the hooks |
+| Pending item | Something from a source or a loop that asks the person to act |
+| Source | A system pending items come from: board, code hosting |
+| Connector | The plugin that talks to a source |
+| Loop | A piece of work with several items, driven by the loop skill, with its own record |
+| Team adapter | A project's `.claude/projeto.json` |
+| Terminal opening | A terminal's request to sign in to an account or fix the setup. The screen asks, the service keeps the command, the extension opens it |
