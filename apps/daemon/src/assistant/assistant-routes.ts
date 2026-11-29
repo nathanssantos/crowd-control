@@ -8,6 +8,7 @@ import {
   ASSISTANT_ROUTE,
   ASSISTANT_WINDOW_ROUTE,
   ASSISTANT_WRITE_ROUTE,
+  ASSISTANT_PENDING_REQUEST_ROUTE,
   ASSISTANT_CONVERSATION_ROUTE,
   ASSISTANT_VOICES_ROUTE,
   conversationChoiceBodySchema,
@@ -17,6 +18,7 @@ import {
   dictateBodySchema,
   type ErrorResponse,
   muteBodySchema,
+  pendingRequestActionSchema,
   simulateBodySchema,
   talkBodySchema,
   windowBodySchema,
@@ -37,6 +39,7 @@ const REFUSALS = {
   handed_over: 'The conversation is open in Claude Code. Close that terminal to talk here.',
 } as const;
 const NO_WINDOW = 'The native window of the helper is not installed.';
+const NOTHING_PENDING = 'No spoken request is waiting to go.';
 const NO_PROJECT_CONVERSATIONS = 'Project conversations need the assistant running with its brain.';
 export const VOICE_NOT_INSTALLED = 'voice_not_installed';
 const NO_VOICES = 'The voice catalogue is not available on this machine yet.';
@@ -175,6 +178,14 @@ export function registerAssistantRoutes(
       return reply.code(409).send(body);
     }
     return { status: assistant.snapshot().view.status };
+  });
+
+  server.post(ASSISTANT_PENDING_REQUEST_ROUTE, async (request, reply) => {
+    const { action } = pendingRequestActionSchema.parse(request.body);
+    const status = assistant.settlePendingRequest(action);
+    if (status !== null) return { status };
+    const body: ErrorResponse = { error: 'none', message: NOTHING_PENDING };
+    return reply.code(409).send(body);
   });
 
   server.post(`${ASSISTANT_ROUTE}/mute`, (request) => ({

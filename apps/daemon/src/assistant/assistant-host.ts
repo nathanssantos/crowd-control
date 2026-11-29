@@ -41,6 +41,7 @@ import {
   type TalkAction,
   wakePhrasesOf,
   type AssistantConversations,
+  type PendingRequestAction,
   type ProjectConversation,
   WINDOW_ACTION_PARAMETER,
   type WindowAction,
@@ -96,6 +97,7 @@ export interface AssistantHost {
   setProjectConversation: (conversation: ProjectConversation | null) => void;
   home: () => string;
   setMuted: (muted: boolean) => AssistantStatus;
+  settlePendingRequest: (action: PendingRequestAction) => AssistantStatus | null;
   stopSpeaking: () => void;
   simulate: ((body: SimulateBody) => SimulatedAnswer) | null;
   scriptedService: ScriptedService | null;
@@ -521,6 +523,8 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
       runtime.setMuted(muted);
       return runtime.status();
     },
+    settlePendingRequest: (action) =>
+      runtime.settlePendingRequest(action) ? runtime.status() : null,
     stopSpeaking: () => {
       runtime.stopSpeaking();
     },

@@ -25,6 +25,7 @@ export const ASSISTANT_TURN_REPORT_PREFIX = 'assistant.turn ';
 export const ASSISTANT_DICTATE_ROUTE = '/api/assistant/dictate';
 export const ASSISTANT_ANNOUNCE_ROUTE = '/api/assistant/announce';
 export const ASSISTANT_WRITE_ROUTE = '/api/assistant/write';
+export const ASSISTANT_PENDING_REQUEST_ROUTE = '/api/assistant/pending-request';
 export const ASSISTANT_CONVERSATION_ROUTE = '/api/assistant/conversation';
 export const ASSISTANTS_ROUTE = '/api/assistants';
 export const ASSISTANT_IDENTITY_ROUTE = '/api/assistant/identity';

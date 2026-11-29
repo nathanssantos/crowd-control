@@ -1264,12 +1264,12 @@ describe('the voices of the voice process', () => {
     ['a server that could not be reached', { message: 'Connection refused' }, 'network'],
     [
       'the reason the process names, over the words',
-      { reason: 'checksum', message: 'Connection refused' },
+      { reason: 'checksum' as const, message: 'Connection refused' },
       'checksum',
     ],
     [
       'a named network failure, even with a checksum word',
-      { reason: 'network', message: 'sha256 server down' },
+      { reason: 'network' as const, message: 'sha256 server down' },
       'network',
     ],
   ])('a failed install says why: %s', async (_case, failure, reason) => {
