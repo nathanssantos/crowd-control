@@ -293,6 +293,7 @@ function assistantCalls({
   | 'assistantItemShown'
   | 'assistantAnswerItem'
   | 'assistantPendingRequest'
+  | 'assistantProjectOptions'
   | 'changeAssistantIdentity'
 > {
   return {
@@ -318,6 +319,9 @@ function assistantCalls({
     },
     assistantPendingRequest: async (action) => {
       await post('/assistant/pending-request', { action });
+    },
+    assistantProjectOptions: async (patch) => {
+      await post('/assistant/project-conversation/options', patch);
     },
     changeAssistantIdentity: async (patch) => {
       await post('/assistant/identity', patch);

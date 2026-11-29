@@ -1,6 +1,7 @@
 import type { WorkspaceState } from '@crowd-control/core';
 import type {
   PendingRequestAction,
+  ProjectOptionsBody,
   AssistantVoice,
   WindowBody,
   Account,
@@ -137,5 +138,6 @@ export interface ApiClient {
   assistantInstallVoice: (voiceId: string) => Promise<AssistantVoice>;
   assistantPreviewVoice: (voiceId: string, text: string) => Promise<void>;
   assistantPendingRequest: (action: PendingRequestAction) => Promise<void>;
+  assistantProjectOptions: (patch: ProjectOptionsBody) => Promise<void>;
   openAssistantLevels: (handlers: LevelsStreamHandlers) => EventStream;
 }

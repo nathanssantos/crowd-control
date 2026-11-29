@@ -22,6 +22,13 @@ const SCRIPTED_SESSIONS: readonly ProjectSession[] = [
   },
 ];
 const SCRIPTED_TERMINAL = 'scripted-terminal';
+const SCRIPTED_SEEN = { model: 'sonnet', effort: 'high' } as const;
+
+function optionsControlOf(place: ProjectSession['place'] | undefined) {
+  if (place === 'vscode') return 'typed' as const;
+  if (place === 'elsewhere') return 'read_only' as const;
+  return 'restart' as const;
+}
 
 export function createScriptedProjectConversations(
   setProjectConversation: (conversation: ProjectConversation | null) => void,
@@ -39,6 +46,8 @@ export function createScriptedProjectConversations(
         origin: running ? 'running' : 'opened',
         title: session?.title ?? null,
         canType: session?.place !== 'elsewhere',
+        ...(running ? SCRIPTED_SEEN : {}),
+        optionsControl: optionsControlOf(session?.place),
       };
       setProjectConversation(attached);
       if (running) return Promise.resolve({ opened: null });
