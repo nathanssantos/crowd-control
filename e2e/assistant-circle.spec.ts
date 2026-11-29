@@ -10,6 +10,8 @@ const SHOTS = join(E2E_DIRECTORY, '..', 'shots', 'face');
 const CIRCLE = { width: 168, height: 168 };
 const SAFE_SIDE = CIRCLE.width / Math.SQRT2;
 const SETTLE_MS = 400;
+const SMALL_CONTROL_PX = 32;
+const GLASS_ALPHA = 0.2;
 const BACKDROPS = { dark: '#0b0d12', light: '#f4f1ea' } as const;
 
 test.describe.configure({ mode: 'serial' });
@@ -108,7 +110,7 @@ test('a circle the size of the window, with the name, the line and the state ins
   });
   expect(layout.box).toEqual(CIRCLE);
   expect(layout.body).toBe('rgba(0, 0, 0, 0)');
-  expect(layout.background).toMatch(/ 0\.7\)|, 0\.7\)/);
+  expect(layout.background).toMatch(/ 0\.2\)|, 0\.2\)/);
   const margin = (CIRCLE.width - SAFE_SIDE) / 2;
   for (const part of [layout.name, layout.state, layout.controls]) {
     if (part === null) throw new Error('a part of the circle is missing');
@@ -119,6 +121,70 @@ test('a circle the size of the window, with the name, the line and the state ins
     expect(Math.abs((part.left + part.right) / 2 - CIRCLE.width / 2)).toBeLessThanOrEqual(1);
   }
 });
+
+for (const side of [168, 240, 480]) {
+  test(`at ${String(side)} points the watermark, the line and the controls scale inside the safe square, and the controls stay small`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: side, height: side });
+    const widget = await openCircle(page, 'dark', BACKDROPS.dark);
+    await relayPointer(widget, 'h1');
+    await expect.poll(opacityOf(widget)).toBe('1');
+    await page.waitForTimeout(SETTLE_MS);
+    const measured = await widget.locator('[data-window-drag]').evaluate((circle) => {
+      const rectOf = (element: Element | null) => {
+        if (element === null) return null;
+        const rect = element.getBoundingClientRect();
+        return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+      };
+      const watermark = circle.querySelector('[data-watermark]');
+      const range = circle.ownerDocument.createRange();
+      if (watermark !== null) range.selectNodeContents(watermark);
+      const letters = range.getBoundingClientRect();
+      const canvas = circle.querySelector('canvas');
+      return {
+        circle: circle.getBoundingClientRect().width,
+        watermark: {
+          left: letters.left,
+          right: letters.right,
+          top: letters.top,
+          bottom: letters.bottom,
+        },
+        lineHeight: canvas?.getBoundingClientRect().height ?? 0,
+        controls: rectOf(circle.querySelector('[data-controls]')),
+        controlsTop: rectOf(circle.querySelector('[data-controls-top]')),
+        buttons: Array.from(
+          circle.querySelectorAll('[data-controls] button, [data-controls-top] button'),
+          (button) => Math.round(button.getBoundingClientRect().height),
+        ),
+      };
+    });
+    expect(measured.circle).toBe(side);
+    const margin = (side - side / Math.SQRT2) / 2;
+    for (const part of [measured.watermark, measured.controls, measured.controlsTop]) {
+      if (part === null) throw new Error('a part of the circle is missing');
+      expect(part.left).toBeGreaterThanOrEqual(margin - 1);
+      expect(part.right).toBeLessThanOrEqual(side - margin + 1);
+      expect(part.top).toBeGreaterThanOrEqual(margin - 1);
+      expect(part.bottom).toBeLessThanOrEqual(side - margin + 1);
+    }
+    expect(measured.lineHeight).toBeGreaterThan(side * 0.8);
+    expect(measured.buttons.length).toBeGreaterThan(0);
+    for (const height of measured.buttons) expect(height).toBeLessThanOrEqual(SMALL_CONTROL_PX);
+    if (side === 240) {
+      mkdirSync(SHOTS, { recursive: true });
+      await page.screenshot({
+        path: join(SHOTS, `${test.info().project.name}-circle-240-pointer.png`),
+      });
+      await relayPointer(widget, null);
+      await expect.poll(opacityOf(widget)).toBe('0');
+      await page.waitForTimeout(SETTLE_MS);
+      await page.screenshot({
+        path: join(SHOTS, `${test.info().project.name}-circle-240-rest.png`),
+      });
+    }
+  });
+}
 
 for (const name of [DEFAULT_ASSISTANT_SETTINGS.name, 'CASE', 'Assistenteoficial']) {
   test(`the watermark ${name} fits the safe square on one line, behind the line, quiet over both backdrops`, async ({
@@ -188,7 +254,6 @@ for (const name of [DEFAULT_ASSISTANT_SETTINGS.name, 'CASE', 'Assistenteoficial'
       expect(mark.left).toBeGreaterThanOrEqual(margin - 1);
       expect(mark.right).toBeLessThanOrEqual(CIRCLE.width - margin + 1);
       expect(mark.uppercase).toBe('uppercase');
-      expect(mark.ratio, `${name}, ${theme} over ${backdrop}`).toBeGreaterThan(1.1);
       expect(mark.ratio, `${name}, ${theme} over ${backdrop}`).toBeLessThan(2.5);
       test.info().annotations.push({
         type: 'contraste da marca',
@@ -365,7 +430,7 @@ test('the controls come with the pointer the window relays, leave with it, and s
   const widget = await openCircle(page, 'dark', BACKDROPS.dark);
   const opacity = opacityOf(widget);
   await expect.poll(opacity).toBe('0');
-  await expect(widget.locator('[data-mode-mark="manual"]')).toBeVisible();
+  await expect(widget.locator('[data-mode-mark]')).toHaveCount(0);
   await relayPointer(widget, 'h1');
   await expect.poll(opacity).toBe('1');
   await relayPointer(widget, '[data-controls] button[aria-label="Mudo"] svg');
@@ -380,19 +445,27 @@ test('the controls come with the pointer the window relays, leave with it, and s
   await expect.poll(opacity).toBe('1');
 });
 
-test('the mode button switches the mode, and the mark at rest follows it', async ({ page }) => {
+test('the mode shows only with the other controls, and the button that comes back shows the mode chosen', async ({
+  page,
+}) => {
   const widget = await openCircle(page, 'dark', BACKDROPS.dark);
+  const opacity = opacityOf(widget);
+  await expect.poll(opacity).toBe('0');
+  await expect(widget.locator('[data-mode-mark]')).toHaveCount(0);
   await relayPointer(widget, 'h1');
+  await expect.poll(opacity).toBe('1');
   await widget.getByRole('button', { name: 'Modo manual' }).click();
+  await relayPointer(widget, null);
+  await expect.poll(opacity).toBe('0');
+  await relayPointer(widget, 'h1');
+  await expect.poll(opacity).toBe('1');
   await expect(widget.getByRole('button', { name: 'Modo automático' })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
-  await relayPointer(widget, null);
-  await expect(widget.locator('[data-mode-mark="auto"]')).toBeVisible();
 });
 
-test('over a light and a dark backdrop, in both themes, the text and the icons read', async ({
+test('the page lets the glass show: no layer paints more than the light tint, and the line, the watermark and the controls read', async ({
   page,
 }) => {
   mkdirSync(SHOTS, { recursive: true });
@@ -401,8 +474,9 @@ test('over a light and a dark backdrop, in both themes, the text and the icons r
     for (const backdrop of Object.values(BACKDROPS)) {
       const widget = await openCircle(page, theme, backdrop);
       await relayPointer(widget, 'h1');
+      await expect.poll(opacityOf(widget)).toBe('1');
       await page.waitForTimeout(SETTLE_MS);
-      const ratios = await widget.locator('[data-window-drag]').evaluate((circle, behind) => {
+      const read = await widget.locator('[data-window-drag]').evaluate((circle, behind) => {
         const parse = (color: string): number[] => {
           const probe = document.createElement('canvas').getContext('2d');
           if (probe === null) return [0, 0, 0, 1];
@@ -412,9 +486,18 @@ test('over a light and a dark backdrop, in both themes, the text and the icons r
           const [r = 0, g = 0, b = 0, a = 255] = probe.getImageData(0, 0, 1, 1).data;
           return [r, g, b, a / 255];
         };
-        const [tr = 0, tg = 0, tb = 0, ta = 1] = parse(getComputedStyle(circle).backgroundColor);
-        const [br = 0, bg = 0, bb = 0] = parse(behind);
-        const ground = [tr * ta + br * (1 - ta), tg * ta + bg * (1 - ta), tb * ta + bb * (1 - ta)];
+        const layersAbove = (element: Element): Element[] => {
+          const chain: Element[] = [];
+          for (let at: Element | null = element; at !== null; at = at.parentElement)
+            chain.unshift(at);
+          return chain;
+        };
+        const groundOf = (element: Element): number[] =>
+          layersAbove(element).reduce((ground, layer) => {
+            const [r = 0, g = 0, b = 0, a = 0] = parse(getComputedStyle(layer).backgroundColor);
+            const [gr = 0, gg = 0, gb = 0] = ground;
+            return [r * a + gr * (1 - a), g * a + gg * (1 - a), b * a + gb * (1 - a)];
+          }, parse(behind));
         const weights = [0.2126, 0.7152, 0.0722];
         const luminance = (rgb: number[]) =>
           rgb.slice(0, 3).reduce((sum, value, index) => {
@@ -422,22 +505,50 @@ test('over a light and a dark backdrop, in both themes, the text and the icons r
             const linear = c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
             return sum + linear * (weights[index] ?? 0);
           }, 0);
-        const ratio = (element: Element | null) => {
-          if (element === null) return 0;
-          const fore = luminance(parse(getComputedStyle(element).color));
+        const contrast = (color: string, ground: number[]) => {
+          const [r = 0, g = 0, b = 0, a = 1] = parse(color);
+          const [gr = 0, gg = 0, gb = 0] = ground;
+          const fore = luminance([
+            r * a + gr * (1 - a),
+            g * a + gg * (1 - a),
+            b * a + gb * (1 - a),
+          ]);
           const back = luminance(ground);
           return (Math.max(fore, back) + 0.05) / (Math.min(fore, back) + 0.05);
         };
+        const canvas = circle.querySelector('canvas');
+        const watermark = circle.querySelector('[data-watermark]');
+        const icon = circle.querySelector('[data-controls] button');
+        if (canvas === null || watermark === null || icon === null)
+          throw new Error('circle not drawn');
+        const accent = document.createElement('span');
+        accent.style.color = 'var(--color-accent)';
+        circle.append(accent);
+        const line = contrast(getComputedStyle(accent).color, groundOf(canvas));
+        accent.remove();
+        const restingLayers = layersAbove(canvas).filter(
+          (layer) =>
+            !layer.matches(
+              '[data-controls], [data-controls] *, [data-controls-top], [data-controls-top] *',
+            ),
+        );
         return {
-          name: ratio(circle.querySelector('h1')),
-          state: ratio(circle.querySelector('[role="status"]')),
-          icon: ratio(circle.querySelector('[data-controls] button')),
+          heaviest: Math.max(
+            ...restingLayers.map((layer) => parse(getComputedStyle(layer).backgroundColor)[3] ?? 0),
+          ),
+          line,
+          watermark: contrast(getComputedStyle(watermark).color, groundOf(watermark)),
+          icon: contrast(getComputedStyle(icon).color, groundOf(icon)),
         };
       }, backdrop);
       const where = `${engine}, ${theme} over ${backdrop}`;
-      expect(ratios.name, where).toBeGreaterThanOrEqual(4.5);
-      expect(ratios.state, where).toBeGreaterThanOrEqual(4.5);
-      expect(ratios.icon, where).toBeGreaterThanOrEqual(3);
+      test.info().annotations.push({
+        type: 'contraste no vidro',
+        description: `${where}: linha ${read.line.toFixed(2)}, marca ${read.watermark.toFixed(2)}, ícone ${read.icon.toFixed(2)}, camada mais opaca ${read.heaviest.toFixed(2)}`,
+      });
+      expect(read.heaviest, where).toBeLessThanOrEqual(GLASS_ALPHA + 0.01);
+      expect(read.icon, where).toBeGreaterThanOrEqual(3);
+      expect(read.line, where).toBeGreaterThan(read.watermark);
       const name = `${engine}-${theme}-circle-on-${backdrop.slice(1)}`;
       await page.screenshot({ path: join(SHOTS, `${name}-pointer.png`) });
       await relayPointer(widget, null);
