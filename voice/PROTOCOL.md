@@ -50,9 +50,9 @@ every client receives every event; every command answers exactly once, on its ow
 | `ptt.close` | — | `id`. The `utterance` event follows. Fails with `ptt.notOpen` |
 | `ptt.cancel` | — | `id` of the cancelled one, or null |
 | `capture.reset` | — | `reset: true`. A new capture starts: the detector forgets the speech it had open, so the next speech starts fresh. An announced speech still open ends with `speech.ended` (`voiced: false`). The service sends it before every `capture.start`, because the capture socket stays connected across captures |
-| `speak` | `text` (1 to 4000 characters), `id` (optional), `voice` (optional, for this speech only) | `id`. Queued behind the current speech |
+| `speak` | `text` (1 to 4000 characters), `id` (optional), `voice` (optional, for this speech only), `rate` (optional, 0.7 to 1.3, for this speech only: it overrides the `rate` setting) | `id`. Queued behind the current speech. A `rate` out of range fails with `param.invalid` (`param: rate`); it is never clamped |
 | `voices.list` | — | `voices` [{`id`, `label`, `language` (`en-US`, `en-GB`, `pt-BR`), `accent`, `gender`, `grade` (the Kokoro model card grade, null for the Portuguese voices), `installed` bool, `sizeBytes`}] |
-| `voice.install` | `id` (a voice of `voices.list`) | `id`, `installed` (as it was before). Downloads the voice file (about 0.5 MB) from the pinned Kokoro revision in the background and checks its size and sha256. Then `voice.installed` follows, or `error` with `code: voice.installFailed` (`tls: true` when a certificate check failed: checks never turn off). Only on the person's action, never on its own |
+| `voice.install` | `id` (a voice of `voices.list`) | `id`, `installed` (as it was before). Downloads the voice file (about 0.5 MB) from the pinned Kokoro revision in the background and checks its size and sha256. Then `voice.installed` follows, or `error` with `code: voice.installFailed` (`reason`: `tls` when a certificate check failed, `checksum` when the file's size or sha256 does not match, `network` when the connection failed or broke; `tls: true` also stays on a certificate failure for now: checks never turn off). Only on the person's action, never on its own |
 | `speak.stop` | — | `stopped`: the ids of the current and queued speeches. The service sends `play.stop` to the helper too: this only stops synthesis and closes the stream |
 | `playback.timing` | `speech`, `audibleFromUptimeNs`, `audibleUntilUptimeNs` (either optional) | `corrected` bool. The service forwards the helper's `play.started`/`play.finished` timing so the overlap uses the helper's clock instead of the estimate |
 | `model.load` | `model`: `whisperLarge` or `whisperSmall` | `model`, `state`. Loads in the background |
@@ -77,6 +77,7 @@ every client receives every event; every command answers exactly once, on its ow
 | `echoCancelled` | `false` | Whether the helper's voice processing is on. It only travels in `speech.overAssistant` |
 | `followUpSeconds` | `6` | How long after a phrase said alone the next speech counts as the request |
 | `endOfSpeechMs` | `1000` | The silence (400 to 3000 ms) that closes an utterance in a conversation: a tap, a push-to-talk and the speech after a phrase said alone. Wake listening and speech over the assistant close after 400 ms |
+| `rate` | `1` | The speech rate, 0.7 to 1.3: the engine's speed (below 1 is slower). Out of range fails with `param.invalid`, never clamped. A change applies from the next sentence, also in a speech already playing |
 | `largeIdleSeconds` | `90` | The large whisper unloads after this long unused |
 
 ## Events
