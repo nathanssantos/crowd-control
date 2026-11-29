@@ -1,0 +1,173 @@
+import type { LevelsFrame } from '@crowd-control/protocol';
+import { Button, cx, SegmentedRadio, Slider, Switch, TextField } from '@crowd-control/ui';
+import { type SyntheticEvent, useEffect, useRef, useState } from 'react';
+import { useDocumentTitle } from '../../lib/useDocumentTitle.ts';
+import { messages } from '../../messages.ts';
+import { FACE_LOOKS, type FaceLook } from './faceMotion.ts';
+import { OscilloscopeLine } from './OscilloscopeLine.tsx';
+import { isSignId, SIGN_IDS } from './signs/signLibrary.ts';
+import { DEFAULT_HOLD_MS, type FaceSign } from './signs/signMotion.ts';
+import { TEXT_LIMIT } from './signs/strokeFont.ts';
+import { HERSHEY_ACKNOWLEDGEMENT } from './signs/strokeFontGlyphs.ts';
+import {
+  GALLERY_SIZES,
+  type GalleryQuery,
+  type GallerySize,
+  galleryQueryOf,
+} from './signsGalleryQuery.ts';
+import { THEME_LINE_COLOR } from './tokenColors.ts';
+
+const words = messages.signsGallery;
+const WHOLE = 100;
+
+const FACE_FRAMES: Record<GallerySize, string> = {
+  compact: 'size-42 rounded-full',
+  tab: 'h-36 w-138 rounded-xl',
+  wide: 'h-125 w-300 rounded-xl',
+};
+
+function isLook(value: string): value is FaceLook {
+  return FACE_LOOKS.some((look) => look === value);
+}
+
+function isSize(value: string): value is GallerySize {
+  return GALLERY_SIZES.some((size) => size === value);
+}
+
+function signAskedBy(asked: GalleryQuery): FaceSign | null {
+  if (asked.sign !== null && isSignId(asked.sign)) {
+    return { kind: 'symbol', id: asked.sign, holdMs: DEFAULT_HOLD_MS };
+  }
+  if (asked.text !== null) return { kind: 'text', text: asked.text, holdMs: DEFAULT_HOLD_MS };
+  return null;
+}
+
+export function SignsGalleryPage() {
+  const [asked] = useState(() => galleryQueryOf(window.location.search));
+  const [look, setLook] = useState<FaceLook>(asked.look);
+  const [level, setLevel] = useState(asked.level);
+  const [size, setSize] = useState<GallerySize>(asked.size);
+  const [reducedMotion, setReducedMotion] = useState(asked.reducedMotion);
+  const [sign, setSign] = useState<FaceSign | null>(() => signAskedBy(asked));
+  const [text, setText] = useState(asked.text ?? '');
+  const levels = useRef<LevelsFrame | null>(null);
+  useDocumentTitle(words.title);
+
+  useEffect(() => {
+    levels.current = { input: level, output: level, at: 0 };
+  }, [level]);
+
+  const percent = Math.round(level * WHOLE);
+  const write = (event: SyntheticEvent) => {
+    event.preventDefault();
+    if (text.trim() !== '') setSign({ kind: 'text', text, holdMs: DEFAULT_HOLD_MS });
+  };
+  return (
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto flex max-w-310 flex-col gap-4 px-3 py-4">
+        <header className="flex flex-col gap-1">
+          <h1 className="text-base font-semibold tracking-title">{words.title}</h1>
+          <p className="text-sm text-ink-muted">{words.intro}</p>
+        </header>
+        <div className="flex justify-center">
+          <div
+            data-face-size={size}
+            className={cx(
+              'relative max-w-full shrink-0 overflow-hidden bg-surface',
+              FACE_FRAMES[size],
+            )}
+          >
+            <OscilloscopeLine
+              state={look}
+              levels={levels}
+              reducedMotion={reducedMotion}
+              lineColor={THEME_LINE_COLOR}
+              sign={sign}
+              {...(asked.stillAt === null ? {} : { stillAt: asked.stillAt })}
+            />
+          </div>
+        </div>
+        <div className="flex flex-wrap items-end gap-4">
+          <SegmentedRadio
+            className="max-w-full overflow-x-auto"
+            label={words.look}
+            value={look}
+            onValueChange={(value) => {
+              if (isLook(value)) setLook(value);
+            }}
+            segments={FACE_LOOKS.map((value) => ({
+              value,
+              label: messages.assistant.states[value],
+            }))}
+          />
+          <SegmentedRadio
+            label={words.size}
+            value={size}
+            onValueChange={(value) => {
+              if (isSize(value)) setSize(value);
+            }}
+            segments={GALLERY_SIZES.map((value) => ({ value, label: words.sizes[value] }))}
+          />
+          <Slider
+            className="w-48"
+            label={words.level}
+            value={percent}
+            valueText={messages.assistant.percent(percent)}
+            onValueChange={(value) => {
+              setLevel(value / WHOLE);
+            }}
+          />
+          <Switch
+            label={words.reducedMotion}
+            checked={reducedMotion}
+            onCheckedChange={setReducedMotion}
+          />
+        </div>
+        <section aria-labelledby="signs-title" className="flex flex-col gap-2">
+          <h2 id="signs-title" className="text-sm font-semibold">
+            {words.signs}
+          </h2>
+          <ul className="flex flex-wrap gap-2">
+            {SIGN_IDS.map((id) => (
+              <li key={id}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    setSign({ kind: 'symbol', id, holdMs: DEFAULT_HOLD_MS });
+                  }}
+                >
+                  {words.signNames[id]}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <form className="flex flex-wrap items-end gap-2" onSubmit={write}>
+          <TextField
+            className="w-64"
+            label={words.text}
+            hint={words.textHint}
+            maxLength={TEXT_LIMIT}
+            value={text}
+            onChange={(event) => {
+              setText(event.target.value);
+            }}
+          />
+          <Button type="submit" size="sm" variant="primary">
+            {words.write}
+          </Button>
+        </form>
+        <section aria-labelledby="font-title" className="flex flex-col gap-1">
+          <h2 id="font-title" className="text-sm font-semibold">
+            {words.fontTitle}
+          </h2>
+          <p className="text-xs text-ink-muted">{words.fontNote}</p>
+          <p lang="en" className="text-xs text-ink-muted">
+            {HERSHEY_ACKNOWLEDGEMENT}
+          </p>
+        </section>
+      </div>
+    </div>
+  );
+}

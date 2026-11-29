@@ -1,0 +1,102 @@
+import { type Canvas, trembleOf } from './signLayout.ts';
+import { PATH_POINTS } from './signResample.ts';
+
+export const CHUNK_POINTS = 8;
+export const PATH_CHUNKS = PATH_POINTS / CHUNK_POINTS;
+export const GLOW_REACH_PX = 120;
+export const COLUMNS_PER_PIXEL = 2;
+const FARTHEST_NEIGHBOR_PX = 9;
+const LERP_SPARE_TEXELS = 2;
+const WAVE_REACH = 1;
+
+export interface Drawing {
+  points: Float32Array;
+  ink: Float32Array;
+  fold: number;
+  presence: number;
+}
+
+export interface PathUniforms {
+  path: Float32Array;
+  chunks: Float32Array;
+  span: number;
+  amplitude: number;
+  cutoff: number;
+}
+
+export interface ColumnLayout {
+  margin: number;
+  span: number;
+  texels: number;
+}
+
+export function columnLayoutOf(spanPx: number, dpr: number): ColumnLayout {
+  const margin = Math.ceil(FARTHEST_NEIGHBOR_PX * dpr * COLUMNS_PER_PIXEL) + LERP_SPARE_TEXELS;
+  const span = spanPx * COLUMNS_PER_PIXEL;
+  return { margin, span, texels: Math.ceil(span) + margin * 2 };
+}
+
+function inkedSpacing(drawing: Drawing): number | null {
+  let length = 0;
+  let weight = 0;
+  for (let index = 0; index < PATH_POINTS - 1; index += 1) {
+    const ink = drawing.ink[index] ?? 0;
+    const dx = (drawing.points[index * 2 + 2] ?? 0) - (drawing.points[index * 2] ?? 0);
+    const dy = (drawing.points[index * 2 + 3] ?? 0) - (drawing.points[index * 2 + 1] ?? 0);
+    length += Math.hypot(dx, dy) * ink;
+    weight += ink;
+  }
+  return weight === 0 || length === 0 ? null : length / weight;
+}
+
+function chunksOf(points: Float32Array): Float32Array {
+  const chunks = new Float32Array(PATH_CHUNKS * 4);
+  for (let chunk = 0; chunk < PATH_CHUNKS; chunk += 1) {
+    const first = chunk * CHUNK_POINTS;
+    const last = Math.min(first + CHUNK_POINTS, PATH_POINTS - 1);
+    let left = Number.POSITIVE_INFINITY;
+    let right = Number.NEGATIVE_INFINITY;
+    let bottom = Number.POSITIVE_INFINITY;
+    let top = Number.NEGATIVE_INFINITY;
+    for (let index = first; index <= last; index += 1) {
+      const x = points[index * 2] ?? 0;
+      const y = points[index * 2 + 1] ?? 0;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      bottom = Math.min(bottom, y);
+      top = Math.max(top, y);
+    }
+    const centerX = (left + right) / 2;
+    const centerY = (bottom + top) / 2;
+    let radius = 0;
+    for (let index = first; index <= last; index += 1) {
+      radius = Math.max(
+        radius,
+        Math.hypot((points[index * 2] ?? 0) - centerX, (points[index * 2 + 1] ?? 0) - centerY),
+      );
+    }
+    chunks[chunk * 4] = centerX;
+    chunks[chunk * 4 + 1] = centerY;
+    chunks[chunk * 4 + 2] = radius;
+  }
+  return chunks;
+}
+
+export function pathUniformsOf(drawing: Drawing, canvas: Canvas & { dpr: number }): PathUniforms {
+  const path = new Float32Array(PATH_POINTS * 4);
+  for (let index = 0; index < PATH_POINTS; index += 1) {
+    path[index * 4] = drawing.points[index * 2] ?? 0;
+    path[index * 4 + 1] = drawing.points[index * 2 + 1] ?? 0;
+    path[index * 4 + 2] = drawing.ink[index] ?? 0;
+  }
+  const spacing = inkedSpacing(drawing);
+  const middle = canvas.height / 2;
+  const amplitude = middle + (trembleOf(canvas) - middle) * drawing.fold;
+  return {
+    path,
+    chunks: chunksOf(drawing.points),
+    span: spacing === null ? canvas.width : spacing * (PATH_POINTS - 1),
+    amplitude,
+    cutoff: amplitude * WAVE_REACH + GLOW_REACH_PX * canvas.dpr,
+  };
+}

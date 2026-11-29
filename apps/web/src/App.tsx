@@ -14,6 +14,7 @@ import {
   observationPage,
   settingsPage,
   setupPage,
+  signsGalleryPage,
 } from './pages.ts';
 import { PanelContext, type PanelServices } from './panelContext.ts';
 import { startEventFeed } from './store/eventFeed.ts';
@@ -42,6 +43,7 @@ export function App({ client, store }: PanelServices) {
                 <Route path="settings" element={<settingsPage.Host />} />
                 <Route path="observation" element={<observationPage.Host />} />
                 <Route path="assistant" element={<assistantPage.Host />} />
+                <Route path="assistant/signs" element={<signsGalleryPage.Host />} />
                 <Route path="projects/:projectId/loops" element={<loopsPage.Host />} />
                 <Route path="projects/:projectId/loops/:scope" element={<loopPage.Host />} />
                 <Route path="projects/:projectId/setup" element={<setupPage.Host />} />

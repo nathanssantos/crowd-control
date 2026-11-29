@@ -1,3 +1,6 @@
+import { CHUNK_POINTS, COLUMNS_PER_PIXEL, PATH_CHUNKS } from './signs/pathUniforms.ts';
+import { PATH_POINTS } from './signs/signResample.ts';
+
 export const FACE_VERTEX_SHADER = `
 attribute vec2 a_corner;
 void main() {
@@ -5,22 +8,21 @@ void main() {
 }
 `;
 
-export const FACE_FRAGMENT_SHADER = `
+const COMMON = `
 precision highp float;
 
-uniform vec2 u_size;
 uniform float u_time;
-uniform float u_dpr;
 uniform vec3 u_lookA;
 uniform vec3 u_lookB;
+uniform float u_glitches;
+uniform float u_margin;
+uniform float u_span;
+`;
+
+export const FACE_COLUMN_FRAGMENT_SHADER = `${COMMON}
 uniform float u_input;
 uniform float u_output;
 uniform float u_echo;
-uniform float u_glitches;
-uniform vec3 u_line;
-uniform vec3 u_ghost;
-uniform vec3 u_wait;
-uniform float u_halo;
 
 const float PI = 3.14159265;
 
@@ -117,30 +119,124 @@ float echoCurve(float x, float t) {
   return 1.25 * speakWave(x + 0.012, t - 0.22, u_echo * 0.7, 0.0);
 }
 
-float echoDistance(float x, float py, float middle) {
-  float pixel = 1.0 / u_size.x;
-  float near = abs(py - echoCurve(x, u_time) * middle);
-  for (int k = -2; k <= 2; k++) {
-    float dx = float(k) * 3.0 * u_dpr;
-    near = min(near, length(vec2(dx, py - echoCurve(x + dx * pixel, u_time) * middle)));
-  }
-  return near;
+void main() {
+  float x = (gl_FragCoord.x - 0.5 - u_margin) / u_span;
+  float t = u_time;
+  gl_FragColor = vec4(
+    strand(x, t, 0.0, 1.0),
+    strand(x, t, 2.1, 0.62),
+    strand(x, t, 4.4, -0.38),
+    echoCurve(x, u_time)
+  );
+}
+`;
+
+export const FACE_FRAGMENT_SHADER = `${COMMON}
+uniform vec2 u_size;
+uniform float u_dpr;
+uniform vec3 u_line;
+uniform vec3 u_ghost;
+uniform vec3 u_wait;
+uniform float u_halo;
+uniform sampler2D u_columns;
+uniform float u_columnsWidth;
+uniform float u_drawing;
+uniform float u_amplitude;
+uniform float u_cutoff;
+uniform float u_fold;
+uniform float u_presence;
+uniform vec4 u_path[${String(PATH_POINTS)}];
+uniform vec4 u_chunks[${String(PATH_CHUNKS)}];
+
+const float PI = 3.14159265;
+const int CHUNKS = ${String(PATH_CHUNKS)};
+const int CHUNK = ${String(CHUNK_POINTS)};
+const int LAST_POINT = ${String(PATH_POINTS - 1)};
+const float DENSITY = ${COLUMNS_PER_PIXEL.toFixed(1)};
+
+float hash(float n) {
+  return fract(sin(n) * 43758.5453123);
 }
 
-vec2 lineOf(float x, float py, float t, float phase, float share, float middle, float width) {
-  float pixel = 1.0 / u_size.x;
-  float y = strand(x, t, phase, share);
-  float slope = (strand(x + pixel, t, phase, share) - strand(x - pixel, t, phase, share)) * middle * 0.5;
+float scanLight(float x, float t) {
+  float lead = fract(t * 0.3);
+  float trail = 1.0 - fract(t * 0.23 + 0.45);
+  return exp(-pow((x - lead) * 5.0, 2.0)) + 0.7 * exp(-pow((x - trail) * 6.0, 2.0));
+}
+
+vec4 columnsAt(float texel) {
+  float index = floor(texel);
+  float part = texel - index;
+  vec4 left = texture2D(u_columns, vec2((index + 0.5) / u_columnsWidth, 0.5));
+  vec4 right = texture2D(u_columns, vec2((index + 1.5) / u_columnsWidth, 0.5));
+  return mix(left, right, part);
+}
+
+float chunkBound(vec2 p, vec4 chunk) {
+  return length(p - chunk.xy) - chunk.z;
+}
+
+vec4 nearestOnPath(vec2 p) {
+  float likeliest = 1e9;
+  int first = 0;
+  for (int c = 0; c < CHUNKS; c++) {
+    float bound = chunkBound(p, u_chunks[c]);
+    if (bound < likeliest) {
+      likeliest = bound;
+      first = c;
+    }
+  }
+  vec4 nearest = vec4(1e9, 0.0, 0.0, 0.0);
+  if (likeliest > u_cutoff) return nearest;
+  for (int pass = 0; pass < 2; pass++) {
+    for (int c = 0; c < CHUNKS; c++) {
+      bool visit = pass == 0
+        ? c == first
+        : c != first && chunkBound(p, u_chunks[c]) <= min(nearest.x, u_cutoff);
+      if (!visit) continue;
+      for (int j = 0; j < CHUNK; j++) {
+        int i = c * CHUNK + j;
+        if (i >= LAST_POINT) break;
+        vec4 a = u_path[c * CHUNK + j];
+        vec4 b = u_path[c * CHUNK + j + 1];
+        vec2 ab = b.xy - a.xy;
+        vec2 ap = p - a.xy;
+        float lengthSquared = dot(ab, ab);
+        float h = lengthSquared > 0.0 ? clamp(dot(ap, ab) / lengthSquared, 0.0, 1.0) : 0.0;
+        float gap = length(ap - ab * h);
+        float penalized = gap + (1.0 - a.z) * u_cutoff;
+        if (penalized < nearest.x) {
+          float across = ab.x * ap.y - ab.y * ap.x < 0.0 ? -gap : gap;
+          nearest = vec4(penalized, (float(i) + h) / float(LAST_POINT), across, a.z);
+        }
+      }
+    }
+  }
+  return nearest;
+}
+
+vec2 lineOf(vec4 mask, vec4 here, vec4 ahead, vec4 behind, vec4 n0, vec4 n1, vec4 n3, vec4 n4, float py, float middle, float width) {
+  float y = dot(here, mask);
+  float slope = (dot(ahead, mask) - dot(behind, mask)) * middle * 0.5;
   float d = abs(py - y * middle) * inversesqrt(1.0 + min(slope * slope, 9.0));
   float near = abs(py - y * middle);
-  for (int k = -2; k <= 2; k++) {
-    float dx = float(k) * 4.5 * u_dpr;
-    float sy = strand(x + dx * pixel, t, phase, share) * middle;
-    near = min(near, length(vec2(dx, py - sy)));
-  }
+  near = min(near, length(vec2(float(-2) * 4.5 * u_dpr, py - dot(n0, mask) * middle)));
+  near = min(near, length(vec2(float(-1) * 4.5 * u_dpr, py - dot(n1, mask) * middle)));
+  near = min(near, length(vec2(float(0) * 4.5 * u_dpr, py - y * middle)));
+  near = min(near, length(vec2(float(1) * 4.5 * u_dpr, py - dot(n3, mask) * middle)));
+  near = min(near, length(vec2(float(2) * 4.5 * u_dpr, py - dot(n4, mask) * middle)));
   float core = 1.0 - smoothstep(width * 0.5, width * 1.6, d);
   float glow = (exp(-near / (7.0 * u_dpr)) * 0.4 + exp(-near / (22.0 * u_dpr)) * 0.1) * u_halo;
   return vec2(core, glow);
+}
+
+float echoDistance(float along, float echo, float py, float middle) {
+  float near = abs(py - echo * middle);
+  for (int k = -2; k <= 2; k++) {
+    float dx = float(k) * 3.0 * u_dpr;
+    near = min(near, length(vec2(dx, py - columnsAt(along + dx * DENSITY).w * middle)));
+  }
+  return near;
 }
 
 void main() {
@@ -150,15 +246,44 @@ void main() {
   float t = u_time;
   float width = 1.15 * u_dpr;
   float active = u_lookA.y + u_lookA.z + u_lookB.x;
+  float baseline = (1.0 - smoothstep(0.0, u_dpr, abs(py))) * 0.08 * (1.0 - u_lookB.z * 0.5) * (1.0 - u_fold);
+  vec3 color = mix(u_line, u_wait, u_lookB.y);
 
-  vec2 main1 = lineOf(uv.x, py, t, 0.0, 1.0, middle, width);
-  vec2 side1 = lineOf(uv.x, py, t, 2.1, 0.62, middle, width * 0.8);
-  vec2 side2 = lineOf(uv.x, py, t, 4.4, -0.38, middle, width * 0.7);
+  float x = uv.x;
+  float across = py;
+  float along = (gl_FragCoord.x - 0.5) * DENSITY + 1.0 + u_margin;
+  float reach = middle;
+  float ink = 1.0;
+  if (u_drawing > 0.5) {
+    vec4 nearest = nearestOnPath(gl_FragCoord.xy);
+    if (nearest.x > u_cutoff) {
+      float alone = clamp(baseline, 0.0, 1.0);
+      gl_FragColor = vec4(color * alone, alone);
+      return;
+    }
+    x = nearest.y;
+    across = nearest.z;
+    along = u_margin + x * u_span;
+    reach = u_amplitude;
+    ink = nearest.w * u_presence;
+  }
 
-  float ed = echoDistance(uv.x, py, middle);
-  float echo = u_lookB.x * ((1.0 - smoothstep(width, width * 3.0, ed)) * 0.3 + exp(-ed / (12.0 * u_dpr)) * 0.1 * u_halo);
+  vec4 here = columnsAt(along);
+  vec4 ahead = columnsAt(along + DENSITY);
+  vec4 behind = columnsAt(along - DENSITY);
+  vec4 n0 = columnsAt(along + float(-2) * 4.5 * u_dpr * DENSITY);
+  vec4 n1 = columnsAt(along + float(-1) * 4.5 * u_dpr * DENSITY);
+  vec4 n3 = columnsAt(along + float(1) * 4.5 * u_dpr * DENSITY);
+  vec4 n4 = columnsAt(along + float(2) * 4.5 * u_dpr * DENSITY);
 
-  float scan = u_lookA.z * scanLight(uv.x, t);
+  vec2 main1 = lineOf(vec4(1.0, 0.0, 0.0, 0.0), here, ahead, behind, n0, n1, n3, n4, across, reach, width);
+  vec2 side1 = lineOf(vec4(0.0, 1.0, 0.0, 0.0), here, ahead, behind, n0, n1, n3, n4, across, reach, width * 0.8);
+  vec2 side2 = lineOf(vec4(0.0, 0.0, 1.0, 0.0), here, ahead, behind, n0, n1, n3, n4, across, reach, width * 0.7);
+
+  float ed = echoDistance(along, here.w, across, reach);
+  float echo = u_lookB.x * ((1.0 - smoothstep(width, width * 3.0, ed)) * 0.3 + exp(-ed / (12.0 * u_dpr)) * 0.1 * u_halo) * ink;
+
+  float scan = u_lookA.z * scanLight(x, t);
   float flicker = 1.0 - u_lookA.z * 0.3 * step(0.86, hash(floor(t * 17.0))) * u_glitches;
   float breathe = 1.0 - u_lookB.y * 0.35 * (0.5 - 0.5 * sin(t * 3.4));
   float dim = 1.0 - 0.72 * u_lookB.z;
@@ -166,11 +291,8 @@ void main() {
 
   float mainLine = (main1.x + main1.y * glowShare) * (1.0 - 0.25 * u_lookA.z + 0.6 * scan);
   float sideLines = active * ((side1.x * 0.38 + side1.y * 0.25) + (side2.x * 0.24 + side2.y * 0.15));
-  float strength = (mainLine + sideLines) * dim * flicker * breathe;
+  float strength = (mainLine + sideLines) * dim * flicker * breathe * ink;
 
-  float baseline = (1.0 - smoothstep(0.0, u_dpr, abs(py))) * 0.08 * (1.0 - u_lookB.z * 0.5);
-
-  vec3 color = mix(u_line, u_wait, u_lookB.y);
   float alpha = clamp(strength + baseline, 0.0, 1.0);
   float echoAlpha = clamp(echo, 0.0, 1.0) * (1.0 - alpha);
   gl_FragColor = vec4(color * alpha + u_ghost * echoAlpha, alpha + echoAlpha);
