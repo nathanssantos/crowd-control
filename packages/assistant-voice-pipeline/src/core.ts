@@ -590,7 +590,13 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
         emitWindow({ kind: 'loaded', url: data.url });
       }),
       helper.on('levels', (data) => {
-        emit({ kind: 'levels', input: data.input, output: data.output });
+        emit({
+          kind: 'levels',
+          input: data.input,
+          output: data.output,
+          ...(data.inputBands === undefined ? {} : { inputBands: data.inputBands }),
+          ...(data.outputBands === undefined ? {} : { outputBands: data.outputBands }),
+        });
       }),
       helper.on('mic.usersChanged', (data) => {
         const next = holderOf(data.processes);

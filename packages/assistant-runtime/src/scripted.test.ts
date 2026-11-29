@@ -1,3 +1,4 @@
+import { LEVELS_BAND_COUNT } from '@crowd-control/protocol';
 import type { BrainEvent, VoiceEvent } from './ports.ts';
 import { describe, expect, it } from 'vitest';
 import { createScriptedBrain, createScriptedVoice } from './scripted.ts';
@@ -165,7 +166,46 @@ describe('the scripted voice pipeline', () => {
     const count = levels().length;
     clock.advance(1000);
     expect(levels()).toHaveLength(count);
-    expect(levels().at(-1)).toEqual({ kind: 'levels', input: 0, output: 0 });
+    expect(levels().at(-1)).toEqual({
+      kind: 'levels',
+      input: 0,
+      output: 0,
+      inputBands: Array.from({ length: LEVELS_BAND_COUNT }, () => 0),
+      outputBands: Array.from({ length: LEVELS_BAND_COUNT }, () => 0),
+    });
+  });
+
+  it('the bands are zeros in a quiet room and light up when someone speaks', () => {
+    const { voice, clock, levels } = voiceBench();
+    voice.send({ kind: 'open_microphone', glossary: [] });
+    clock.advance(300);
+    const room = levels();
+    expect(room.every((frame) => frame.inputBands?.length === LEVELS_BAND_COUNT)).toBe(true);
+    expect(room.every((frame) => frame.inputBands?.every((band) => band === 0))).toBe(true);
+    voice.simulate({ kind: 'say', text: 'oi', durationMs: 600 });
+    const start = levels().length;
+    clock.advance(600);
+    const speaking = levels().slice(start);
+    expect(
+      speaking.some((frame) => (frame.inputBands ?? []).filter((band) => band > 0.1).length >= 12),
+    ).toBe(true);
+  });
+
+  it('the voice moves many output bands, the same way every run', () => {
+    const run = () => {
+      const { voice, clock, levels } = voiceBench();
+      voice.send({ kind: 'speak', speechId: 's1', text: 'uma frase bem longa', voice: 'v' });
+      clock.advance(600);
+      return levels().map((frame) => frame.outputBands ?? []);
+    };
+    const bands = run();
+    const moving = Array.from({ length: LEVELS_BAND_COUNT }, (_, band) => band).filter((band) => {
+      const values = bands.map((frame) => frame[band] ?? 0);
+      return Math.max(...values) - Math.min(...values) > 0.2;
+    });
+    expect(moving.length).toBeGreaterThanOrEqual(12);
+    expect(bands.every((frame) => frame.every((band) => band >= 0 && band <= 1))).toBe(true);
+    expect(run()).toEqual(bands);
   });
 
   it('passes on what another process does with the microphone and the key', () => {

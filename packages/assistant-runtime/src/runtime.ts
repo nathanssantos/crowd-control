@@ -4,6 +4,7 @@ import {
   type AssistantSettingsPatch,
   type AssistantStatus,
   NO_WINDOW,
+  type SoundLevels,
   ROOT_ASSISTANT_ID,
   speaksAloud,
   type TalkAction,
@@ -83,7 +84,7 @@ export interface AssistantRuntimeOptions {
   newId: () => string;
   onStatus: (status: AssistantStatus) => void;
   onCaption: (caption: AssistantCaption) => void;
-  onLevels: (levels: { input: number; output: number }) => void;
+  onLevels: (levels: SoundLevels) => void;
   changeSettings: (patch: AssistantSettingsPatch) => void;
   onDictation: (heard: DictationHeard) => void;
   takeUtterance?: (utterance: MicrophoneUtterance) => boolean;
@@ -592,9 +593,11 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
           event.utterance.overlapsAssistantSpeech,
         );
         break;
-      case 'levels':
-        options.onLevels({ input: event.input, output: event.output });
+      case 'levels': {
+        const { kind: _kind, ...levels } = event;
+        options.onLevels(levels);
         return;
+      }
       case 'spoken':
         onSpoken(event.speechId, event.completed);
         break;

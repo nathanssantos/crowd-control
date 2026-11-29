@@ -4,7 +4,9 @@ import {
   type AssistantSettingsPatch,
   type AssistantStatus,
   DEFAULT_ASSISTANT_SETTINGS,
+  LEVELS_BAND_COUNT,
   NO_WINDOW,
+  type SoundLevels,
 } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import type {
@@ -92,7 +94,7 @@ function bench(
   const statuses: AssistantStatus[] = [];
   const captions = new Map<string, AssistantCaption>();
   const publishedCaptions: AssistantCaption[] = [];
-  const levels: { input: number; output: number }[] = [];
+  const levels: SoundLevels[] = [];
   const changes: AssistantSettingsPatch[] = [];
   const dictated: DictationHeard[] = [];
   const runtime = createAssistantRuntime({
@@ -954,6 +956,8 @@ describe('the levels and the lifetime', () => {
     rig.runtime.talk('tap');
     rig.clock.advance(100);
     expect(rig.levels.length).toBeGreaterThan(0);
+    expect(rig.levels.at(-1)?.inputBands).toHaveLength(LEVELS_BAND_COUNT);
+    expect(rig.levels.at(-1)?.outputBands).toHaveLength(LEVELS_BAND_COUNT);
     const statusesBefore = rig.statuses.length;
     rig.clock.advance(1000);
     expect(rig.statuses.length).toBe(statusesBefore);

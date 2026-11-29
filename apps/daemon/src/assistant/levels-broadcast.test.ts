@@ -36,6 +36,17 @@ describe('the live channel of the sound levels', () => {
     expect(frames).toEqual([{ input: 0.3, output: 0.4, at: 1000 }]);
   });
 
+  it('the spectrum travels in the same frame as the levels', () => {
+    const { broadcast, run } = bench();
+    const frames: LevelsFrame[] = [];
+    broadcast.subscribe((frame) => frames.push(frame));
+    const inputBands = Array.from({ length: 24 }, (_, band) => band / 24);
+    const outputBands = Array.from({ length: 24 }, () => 0);
+    broadcast.publish({ input: 0.3, output: 0, inputBands, outputBands });
+    run();
+    expect(frames).toEqual([{ input: 0.3, output: 0, inputBands, outputBands, at: 1000 }]);
+  });
+
   it('the next frame waits for the rest of the interval', () => {
     const { broadcast, run, scheduled, advance } = bench();
     broadcast.subscribe(() => undefined);

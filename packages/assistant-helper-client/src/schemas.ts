@@ -433,6 +433,8 @@ export const eventSchemas = {
     output: z.number(),
     inputDbfs: z.number(),
     outputDbfs: z.number(),
+    inputBands: z.array(z.number()).optional(),
+    outputBands: z.array(z.number()).optional(),
   }),
   'mic.usersChanged': z.strictObject({ processes: z.array(audioInputProcess) }),
   'hotkey.pressed': z.strictObject({ hotkey: hotkey.nullable() }),

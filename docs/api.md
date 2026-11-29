@@ -122,7 +122,9 @@ Sem o cérebro, o motivo é `no_brain`.
   cartões. O serviço lê de novo a cada
   fala e quando o arquivo muda. Um cabeçalho inválido mantém o último válido e grava o problema no evento.
 - **O nível do som** sai por `GET /api/assistant/levels`, um WebSocket separado do canal de eventos. Cada mensagem é um
-  `LevelsFrame` (`{ input, output, at }`, de 0 a 1), no máximo uma a cada 33 ms. Nada dele vai para o registro. Uma tela
+  `LevelsFrame` (`{ input, output, inputBands?, outputBands?, at }`, de 0 a 1), no máximo uma a cada 33 ms. As faixas
+  são o espectro: 24 números (`LEVELS_BAND_COUNT`), do grave ao agudo, em mel de 80 Hz a 8 kHz. Ausentes ou vazias,
+  a tela usa só `input` e `output`. Nada dele vai para o registro. Uma tela
   embutida abre com `?ticket=`, o mesmo bilhete de `POST /api/events/ticket`.
 
 ## Avisos dos hooks do terminal

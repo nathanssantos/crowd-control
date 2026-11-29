@@ -1,11 +1,11 @@
-import type { LevelsFrame } from '@crowd-control/protocol';
+import type { LevelsFrame, SoundLevels } from '@crowd-control/protocol';
 
 export const LEVELS_EVERY_MS = 33;
 
 export type LevelsListener = (frame: LevelsFrame) => void;
 
 export interface LevelsBroadcast {
-  publish: (levels: { input: number; output: number }) => void;
+  publish: (levels: SoundLevels) => void;
   subscribe: (listener: LevelsListener) => () => void;
 }
 
@@ -36,9 +36,9 @@ export function createLevelsBroadcast(
   };
 
   return {
-    publish: ({ input, output }) => {
+    publish: (levels) => {
       if (listeners.size === 0) return;
-      latest = { input, output, at: now() };
+      latest = { ...levels, at: now() };
       if (scheduled) return;
       scheduled = true;
       schedule(flush, Math.max(0, LEVELS_EVERY_MS - (now() - sentAt)));

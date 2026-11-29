@@ -5,7 +5,9 @@ import {
   type AssistantSnapshot,
   type AssistantStatus,
   DEFAULT_ASSISTANT_SETTINGS,
+  LEVELS_BAND_COUNT,
   type LevelsFrame,
+  levelsFrameSchema,
 } from '@crowd-control/protocol';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -86,6 +88,7 @@ async function start(mode: 'scripted' | 'native' = 'scripted') {
     settle,
     say,
     store: bench.store,
+    database: bench.database,
     host: started,
   };
 }
@@ -446,6 +449,34 @@ describe('the routes of the assistant', () => {
     await expect.poll(() => frames.length).toBeGreaterThan(5);
     expect(manager.snapshot().lastEventId).toBe(eventsAfterTheTap);
     expect(eventsAfterTheTap).toBeGreaterThan(eventsBefore);
+    socket.terminate();
+  });
+
+  it('the spectrum rides with the levels on their socket, and never reaches the event store', async () => {
+    const { server, post, clock, database } = await start();
+    const frames: LevelsFrame[] = [];
+    const socket = await server.injectWS(
+      '/api/assistant/levels',
+      { headers: FROM_THE_PANEL },
+      {
+        onInit: (client) => {
+          client.on('message', (raw: Buffer) =>
+            frames.push(levelsFrameSchema.parse(JSON.parse(raw.toString('utf8')))),
+          );
+        },
+      },
+    );
+    await post('/api/assistant/simulate', { kind: 'microphone_released' });
+    await post('/api/assistant/talk', { action: 'tap' });
+    await post('/api/assistant/simulate', { kind: 'say', text: 'abre o loop', durationMs: 400 });
+    clock.advance(400);
+    await expect
+      .poll(() => frames.filter((frame) => frame.inputBands?.some((band) => band > 0)).length)
+      .toBeGreaterThan(3);
+    expect(frames.every((frame) => frame.inputBands?.length === LEVELS_BAND_COUNT)).toBe(true);
+    expect(frames.every((frame) => frame.outputBands?.length === LEVELS_BAND_COUNT)).toBe(true);
+    const stored = JSON.stringify(database.prepare('SELECT * FROM events').all());
+    expect(stored).not.toMatch(/Bands/);
     socket.terminate();
   });
 
