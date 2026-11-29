@@ -8,6 +8,7 @@ import {
   type AssistantSettingsPatch,
   phraseWithName,
   type SecretFileMode,
+  wakePhrasesOf,
 } from '@crowd-control/protocol';
 import {
   Banner,
@@ -251,7 +252,7 @@ function NameAndWake({ settings, saving, save }: SectionProps) {
       />
       <Switch
         size="sm"
-        label={words.wakeByVoice}
+        label={words.wakeByVoice(wakePhrasesOf(settings)[0] ?? settings.name)}
         description={words.wakeByVoiceDescription}
         checked={settings.wakeByVoice}
         disabled={saving}

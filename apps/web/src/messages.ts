@@ -27,6 +27,10 @@ function sentenceStart(text: string): string {
   return text.charAt(0).toLocaleUpperCase('pt-BR') + text.slice(1);
 }
 
+function wakeListeningLabel(wakePhrase: string): string {
+  return `Escutar o "${sentenceStart(wakePhrase)}"`;
+}
+
 function plural(count: number, { one, many }: Noun): string {
   return count === 1 ? `1 ${one}` : `${count} ${many}`;
 }
@@ -543,8 +547,9 @@ export const messages = {
       'Separadas por vírgula. Ele volta a dormir na hora e não responde a elas. O trabalho em andamento continua.',
     conversationIdle: 'Silêncio que encerra a conversa',
     seconds: (seconds: number) => `${String(seconds)} s`,
-    wakeByVoice: 'Chamada por voz',
-    wakeByVoiceDescription: 'Desligada, ele só ouve quando você aperta o botão ou o atalho.',
+    wakeByVoice: wakeListeningLabel,
+    wakeByVoiceDescription:
+      'Ligado, o microfone fica aberto só para esperar a chamada. Desligado, o microfone fica fechado: você liga pelo botão Ligação.',
     nameWatermark: 'Nome ao fundo',
     nameWatermarkDescription:
       'Ligado, o nome do assistente aparece grande e discreto atrás da linha.',
@@ -630,19 +635,19 @@ export const messages = {
       handed_over: 'No Claude Code',
       unavailable: 'Indisponível',
     },
-    talk: 'Falar',
-    talkHint: 'Segure para falar, ou toque e fale.',
-    mutedHint: 'No mudo. Aperte Falar para falar mesmo assim.',
-    mute: 'Mudo',
+    call: 'Ligação',
+    callHint: (open: boolean) =>
+      open
+        ? 'Ligação aberta: fale à vontade. Clique para encerrar.'
+        : 'Toque para ligar, ou segure para falar uma frase.',
+    wakeListening: wakeListeningLabel,
+    wakeListeningHint: ({ on, wakePhrase }: { on: boolean; wakePhrase: string }) =>
+      on
+        ? `Escutando o "${sentenceStart(wakePhrase)}". Clique para parar de escutar.`
+        : `Não está escutando: o microfone fica fechado. Clique para escutar o "${sentenceStart(wakePhrase)}".`,
     stop: 'Calar',
     volume: 'Volume da voz',
     volumeButton: 'Volume e voz',
-    muteHint: ({ muted, wakePhrase }: { muted: boolean; wakePhrase: string | null }) => {
-      if (muted) return 'No mudo: o microfone fica fechado. Aperte Falar para falar mesmo assim.';
-      return wakePhrase === null
-        ? 'Ouvindo: continua a conversa depois de cada resposta. Clique para o mudo.'
-        : `Ouvindo: atende a "${sentenceStart(wakePhrase)}" e continua a conversa. Clique para o mudo.`;
-    },
     volumeHint: (aloud: boolean, percent: number) =>
       aloud ? `Voz ligada, volume em ${String(percent)}%.` : 'Sem voz: a resposta vem só em texto.',
     stopHint: 'Calar a voz. O resto vai para a legenda.',

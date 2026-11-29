@@ -12,7 +12,6 @@ import {
   API_PREFIX,
   ASSISTANT_LEVELS_SOCKET_PATH,
   assistantSnapshotSchema,
-  assistantStatusSchema,
   connectionsResponseSchema,
   directoryListingSchema,
   errorResponseSchema,
@@ -49,7 +48,6 @@ import { ApiError } from './errors.ts';
 const registeredProjectSchema = z.object({ project: projectSchema });
 const savedAccountSchema = z.object({ account: accountSchema });
 const settingsResponseSchema = z.object({ settings: workspaceSettingsSchema });
-const mutedSchema = z.object({ status: assistantStatusSchema });
 
 export interface HttpClientOptions {
   onUnauthorized: () => void;
@@ -287,7 +285,6 @@ function assistantCalls({
   | 'assistant'
   | 'assistantTalk'
   | 'assistantShowWindow'
-  | 'assistantMute'
   | 'assistantStop'
   | 'assistantOpenInClaudeCode'
   | 'assistantItemShown'
@@ -304,8 +301,6 @@ function assistantCalls({
     assistantShowWindow: async (body) => {
       await post('/assistant/window', body);
     },
-    assistantMute: async (muted) =>
-      mutedSchema.parse(await answerTo('/assistant/mute', { muted })).status,
     assistantStop: async () => {
       await post('/assistant/stop');
     },
