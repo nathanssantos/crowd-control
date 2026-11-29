@@ -1242,6 +1242,24 @@ describe('the conversation opened in Claude Code and the window', () => {
     ).toBe(false);
   });
 
+  it('a voice changed in the middle of a turn speaks the rest of that turn in the new voice', () => {
+    const raw = rawVoice();
+    const { brain, emit } = terminalBrain();
+    const rig = bench({ voice: 'pf_dora' }, { voice: raw, brain });
+    rig.runtime.setHandedOver('terminal-1');
+    emit({ kind: 'started', turnId: 'typed-1', text: 'troca a voz', source: 'typed' });
+    emit({ kind: 'piece', turnId: 'typed-1', text: 'Trocando.' });
+    rig.change({ voice: 'am_adam' });
+    emit({ kind: 'piece', turnId: 'typed-1', text: 'Voice changed.' });
+    const speeches = () =>
+      raw.voice.commands().flatMap((command) => (command.kind === 'speak' ? [command] : []));
+    raw.emit({ kind: 'spoken', speechId: speeches()[0]?.speechId ?? '', completed: true });
+    expect(speeches().map((speech) => [speech.text, speech.voice])).toEqual([
+      ['Trocando.', 'pf_dora'],
+      ['Voice changed.', 'am_adam'],
+    ]);
+  });
+
   it('a notice the service typed shows no words of the person, and the answer is still spoken', () => {
     const raw = rawVoice();
     const { brain, emit } = terminalBrain();

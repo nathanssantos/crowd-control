@@ -41,3 +41,18 @@ export function withFrontMatter(source: string, changes: FrontMatterChanges): st
   const rebuilt = [...lines.slice(0, opening + 1), ...header, ...added, ...lines.slice(closing)];
   return `${bom}${rebuilt.join(breakText)}`;
 }
+
+export function withBody(source: string, body: string): string {
+  const breakText = lineBreakOf(source);
+  const bom = source.startsWith('﻿') ? '﻿' : '';
+  const lines = source.slice(bom.length).split(LINE_BREAK);
+  const opening = lines.findIndex((line) => line.trim() !== '');
+  const closing =
+    opening === -1 || lines[opening]?.trim() !== FENCE
+      ? -1
+      : lines.findIndex((line, index) => index > opening && line.trim() === FENCE);
+  const text = body.trim().split(LINE_BREAK).join(breakText);
+  if (closing === -1) return `${bom}${text}${breakText}`;
+  const header = lines.slice(0, closing + 1).join(breakText);
+  return `${bom}${header}${breakText}${breakText}${text}${breakText}`;
+}
