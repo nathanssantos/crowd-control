@@ -168,6 +168,7 @@ export const proposalItemSchema = z.preprocess(
     replaces: name.nullable(),
     setting: settingChangeSchema.nullable(),
     undo: z.boolean(),
+    sensitive: z.boolean().optional(),
   }),
 );
 export type ProposalItem = z.infer<typeof proposalItemSchema>;
@@ -207,6 +208,8 @@ export const gateRefusalReasonSchema = z.enum([
   'not_from_the_person',
   'secret_file',
   'secret_value',
+  'blind_typing',
+  'unknown_page',
 ]);
 export type GateRefusalReason = z.infer<typeof gateRefusalReasonSchema>;
 
