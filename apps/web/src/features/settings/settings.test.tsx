@@ -54,6 +54,21 @@ describe('settings screen', () => {
     expect(document.title).toBe('Configurações · Crowd Control');
   });
 
+  it('turns a feature off and on again, one feature at a time, and shows the saved state', async () => {
+    const { updateSettings, user } = renderSettings({ features: { loops: false } });
+    const features = screen.getByRole('region', { name: 'Funções' });
+    const loops = within(features).getByRole('switch', { name: /Loops/ });
+    const assistant = within(features).getByRole('switch', { name: /Assistente/ });
+    expect(loops).not.toBeChecked();
+    expect(assistant).toBeChecked();
+    await user.click(assistant);
+    expect(updateSettings).toHaveBeenLastCalledWith({ features: { assistant: false } });
+    await user.click(loops);
+    await waitFor(() => {
+      expect(updateSettings).toHaveBeenLastCalledWith({ features: { loops: true } });
+    });
+  });
+
   it('every select and button of the settings is small, the assistant section included', () => {
     renderSettings();
     const assistant = screen.getByRole('region', { name: 'Assistente' });

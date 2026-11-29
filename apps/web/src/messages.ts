@@ -502,6 +502,26 @@ export const messages = {
 
   settings: {
     title: 'Configurações',
+    featuresTitle: 'Funções',
+    featuresNote: 'Uma função desligada não roda nada em segundo plano e sai do VS Code.',
+    features: {
+      needsYou: {
+        label: 'Precisa de você',
+        description: 'O que espera por você: sessões paradas, revisões, cards e loops pausados.',
+      },
+      sessions: {
+        label: 'Sessões',
+        description: 'As sessões do Claude Code abertas no terminal.',
+      },
+      loops: {
+        label: 'Loops',
+        description: 'Os loops dos projetos e o que muda neles.',
+      },
+      assistant: {
+        label: 'Assistente',
+        description: 'A voz, o microfone, o rosto e a sessão do assistente.',
+      },
+    },
     alertsTitle: 'Avisos',
     alertsToggle: 'Avisar quando um agente espera você',
     alertsToggleDescription: 'O Mac toca e mostra uma notificação, mesmo com esta tela fechada.',

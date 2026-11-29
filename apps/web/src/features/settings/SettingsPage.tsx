@@ -1,6 +1,8 @@
 import {
   DEFAULT_ACCOUNT_SWITCHING,
   DEFAULT_SOURCE_WATCH_MINUTES,
+  FEATURES,
+  featureIsOn,
   type WorkspaceSettings,
 } from '@crowd-control/protocol';
 import { effectiveAssistantSettings } from '@crowd-control/core';
@@ -40,6 +42,27 @@ type Saver = ReturnType<typeof useSaveSettings>;
 interface SettingsSectionProps {
   settings: WorkspaceSettings;
   saver: Saver;
+}
+
+function FeaturesSection({ settings, saver }: SettingsSectionProps) {
+  return (
+    <Section title={words.featuresTitle}>
+      {FEATURES.map((feature) => (
+        <Switch
+          key={feature}
+          size="sm"
+          label={words.features[feature].label}
+          description={words.features[feature].description}
+          checked={featureIsOn(settings, feature)}
+          disabled={saver.saving}
+          onCheckedChange={(on) => {
+            saver.save({ features: { [feature]: on } });
+          }}
+        />
+      ))}
+      <p className="text-xs text-pretty text-ink-muted">{words.featuresNote}</p>
+    </Section>
+  );
 }
 
 function AlertsSection({ settings, saver }: SettingsSectionProps) {
@@ -127,6 +150,7 @@ export function SettingsPage() {
     <div className="relative h-full overflow-y-auto">
       <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6">
         <h1 className="text-sm font-semibold tracking-title">{words.title}</h1>
+        <FeaturesSection settings={settings} saver={saver} />
         <AlertsSection settings={settings} saver={saver} />
         <WatchSection settings={settings} saver={saver} />
         <SwitchingSection settings={settings} saver={saver} />
