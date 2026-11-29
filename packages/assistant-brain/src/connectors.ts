@@ -32,14 +32,10 @@ function wait(ms: number): Promise<void> {
   });
 }
 
-interface StatusPolling {
-  waitMs?: number;
-  pollMs?: number;
-}
-
 export async function settledMcpServers(
   running: Pick<Query, 'mcpServerStatus'>,
-  { waitMs = STATUS_WAIT_MS, pollMs = STATUS_POLL_MS }: StatusPolling = {},
+  waitMs: number = STATUS_WAIT_MS,
+  pollMs: number = STATUS_POLL_MS,
 ): Promise<McpServerStatus[]> {
   const started = Date.now();
   let servers = await running.mcpServerStatus();
@@ -67,7 +63,7 @@ export async function listAccountMcpServers(
     },
   });
   try {
-    return await settledMcpServers(running, options);
+    return await settledMcpServers(running, options.waitMs, options.pollMs);
   } finally {
     prompt.end();
     running.close();
@@ -143,14 +139,10 @@ function sameServer(status: UserServerConfig, stored: UserServerConfig): boolean
   return false;
 }
 
-interface UserServerChoice {
-  allowed: ReadonlySet<string>;
-  definitions?: UserServerDefinitions;
-}
-
 export function allowedUserServers(
   servers: readonly McpServerStatus[],
-  { allowed, definitions = {} }: UserServerChoice,
+  allowed: ReadonlySet<string>,
+  definitions: UserServerDefinitions = {},
 ): Record<string, UserServerConfig> {
   const chosen: Record<string, UserServerConfig> = {};
   for (const server of servers) {

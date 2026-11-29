@@ -25,30 +25,23 @@ export interface OscilloscopeLineProps {
 
 const PLAIN_LINE: FaceRest = { kind: 'line' };
 
-interface FaceInputsOptions {
-  state: AssistantState;
-  reducedMotion: boolean;
-  conversation: Conversation;
-  stateShapes: boolean;
-  stillAt: number | undefined;
-  sign: FaceSign | null;
-  rest: FaceRest;
-}
-
-function useFaceInputs({
+export function OscilloscopeLine({
   state,
+  levels,
   reducedMotion,
-  conversation,
-  stateShapes,
+  lineColor,
+  conversation = 'open',
+  stateShapes = true,
   stillAt,
-  sign,
-  rest,
-}: FaceInputsOptions) {
+  sign = null,
+}: OscilloscopeLineProps) {
+  const canvas = useRef<HTMLCanvasElement>(null);
   const look = useRef(lookOf(state));
   const reduced = useRef(reducedMotion);
   const still = useRef(stillAt ?? null);
   const drawn = useRef(sign);
   const before = useRef<FaceState | null>(null);
+  const rest = stateShapes ? restOf({ state, conversation }) : PLAIN_LINE;
   const resting = useRef(rest);
 
   useEffect(() => {
@@ -69,31 +62,6 @@ function useFaceInputs({
     if (entry !== null) drawn.current = { kind: 'symbol', id: entry, holdMs: DEFAULT_HOLD_MS };
   }, [state, conversation, stateShapes]);
 
-  return { look, reduced, still, drawn, resting };
-}
-
-export function OscilloscopeLine({
-  state,
-  levels,
-  reducedMotion,
-  lineColor,
-  conversation = 'open',
-  stateShapes = true,
-  stillAt,
-  sign = null,
-}: OscilloscopeLineProps) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const rest = stateShapes ? restOf({ state, conversation }) : PLAIN_LINE;
-  const { look, reduced, still, drawn, resting } = useFaceInputs({
-    state,
-    reducedMotion,
-    conversation,
-    stateShapes,
-    stillAt,
-    sign,
-    rest,
-  });
-
   useLayoutEffect(() => {
     const element = canvas.current;
     if (element === null) return undefined;
@@ -106,7 +74,7 @@ export function OscilloscopeLine({
       rest: () => resting.current,
       lineColor,
     });
-  }, [levels, lineColor, look, reduced, still, drawn, resting]);
+  }, [levels, lineColor]);
 
   return (
     <canvas

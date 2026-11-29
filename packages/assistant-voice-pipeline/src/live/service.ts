@@ -31,7 +31,7 @@ export function privateHome(dataFolder: string): string {
   return join(dataFolder, 'assistant-home');
 }
 
-function liveWindowState(repository: string): string {
+export function liveWindowState(repository: string): string {
   return join(repository, '.local', 'assistant-live', 'window.json');
 }
 

@@ -35,24 +35,41 @@ the record. That way every change has the before and the after, applies to every
 assistant itself can change a setting through the same route. The settings screen has the "Assistente" ("Assistant")
 section.
 
-| Setting (`assistant.…`) | Default | What changes with it |
-|---|---|---|
-| `name` | `TARS` | How it introduces itself, the tab title, the status bar button and the text of the notices |
-| `wakeByVoice` | Off in T1. Turns on once the wake word passes the measurement | Turns the voice wake word on and off. When it is off, the microphone is released and you talk to it through the button or the shortcut (section 11) |
-| `wakePhrases` | `ei {nome}`, `oi {nome}` and `ô {nome}` | The ways to call it. It is a list: you add, remove and change phrases (section 4.1). The screen warns, without blocking, when a phrase with the name has a single word or fewer than two syllables |
-| `stopPhrases` | `para`, `chega`, `quieto`, `silêncio` | What makes it go quiet while it speaks (section 10). The wake word also makes it go quiet |
-| `home` | Empty: `<pasta dos projetos>/assistant` | The assistant home: the personality, the memory and the cards live there |
-| `personaPath` | Empty: the `persona.md` of the home | The personality file. A relative path stays inside the home; `~/` works |
-| `model` | Opus | The brain's model. It was Sonnet until 29/11/2026 |
-| `effort` | Medium | The reasoning effort level: low, medium, high and the levels above, when the model accepts them. More effort answers better and takes longer |
-| `voice` | `pm_alex`, from Kokoro | The speech: one of the six offered voices. Changing it needs no authorization |
-| `answerLanguage` | The voice's | The language of the answers: the voice's, Portuguese or English. Hearing stays Portuguese. Changing it needs no authorization |
-| `voiceOn` | On | When it is off, it sends nothing to synthesize and answers only in the caption. Changing it needs no authorization |
-| `speechVolume` | 80% | The voice volume, from 0 to 100%. At 0 it is the same as the voice turned off. Changing it needs no authorization |
-| `listeningHours` | Off; from 08:00 to 19:00, Monday to Friday | Outside the hours, the voice wake word does not wake it. The button still works |
-| `teamsSending` | Off | When it is on, it can send messages on Teams. Each send still asks for authorization |
-| `allowedConnectors` | Empty: every connected one | The claude.ai connectors it may use |
-| `secretFiles` | Empty: names only | Per project (the folder name), `names` or `read`. Opening reading asks for authorization; closing it does not |
+Every setting can be changed by the assistant when you ask (decided on 29/11/2026). Only the class differs (section
+9.1): **free** it just does; **checked** the checker compares it with what you said in automatic mode, and it asks in
+manual mode; **asks** waits for your yes, even in automatic mode. A narrowing in the last group (going back to manual,
+removing a connector, turning a switch off) is free. "Takes effect" says when the change reaches it.
+
+| Setting (`assistant.…`) | Default | What changes with it | Class | Takes effect |
+|---|---|---|---|---|
+| `name` | `TARS` | How it introduces itself, the tab title, the status bar button and the text of the notices | checked | the session restarts after the turn |
+| `wakeByVoice` | Off in T1. Turns on once the wake word passes the measurement | Turns the voice wake word on and off. When it is off, the microphone is released and you talk to it through the button or the shortcut (section 11) | checked; off is free | now |
+| `wakePhrases` | `ei {nome}`, `oi {nome}` and `ô {nome}` | The ways to call it. It is a list: you add, remove and change phrases (section 4.1). The screen warns, without blocking, when a phrase with the name has a single word or fewer than two syllables | checked | now |
+| `stopPhrases` | `para`, `chega`, `quieto`, `silêncio` | What makes it go quiet while it speaks (section 10). The wake word also makes it go quiet | checked | now |
+| `closingPhrases` | `valeu`, `tchau`, `pode dormir`, `era isso` | What ends the conversation | checked | now |
+| `conversationIdleSeconds` | 30 | The silence that ends the conversation | free | now |
+| `endOfSpeechMs` | 1000 | The wait after you stop speaking | free | now |
+| `home` | Empty: `<pasta dos projetos>/assistant` | The assistant home: the personality, the memory and the cards live there | asks | the next start of the service |
+| `personaPath` | Empty: the `persona.md` of the home | The personality file. A relative path stays inside the home; `~/` works | asks | the session restarts after the turn |
+| `personaText` | The default persona | The text of the personality file, below its header | asks | the session restarts after the turn |
+| `personaTraits` | `honestidade` 90, `humor` 75 | The numbers in the header of the personality file | checked | the session restarts after the turn |
+| `model` | Opus | The brain's model. It was Sonnet until 29/11/2026 | checked | the next turn |
+| `effort` | Medium | The reasoning effort level: low, medium, high and the levels above, when the model accepts them. More effort answers better and takes longer | checked | the next turn |
+| `voice` | `pm_alex`, from Kokoro | The speech: one of the offered voices. An English voice also moves the answers to English when `answerLanguage` follows the voice | free | the next sentence; a new language restarts the session after the turn |
+| `answerLanguage` | The voice's | The language of the answers: the voice's, Portuguese or English. Hearing stays Portuguese | free | the session restarts after the turn |
+| `voiceOn` | On | When it is off, it sends nothing to synthesize and answers only in the caption | free | now |
+| `speechVolume` | 80% | The voice volume, from 0 to 100%. At 0 it is the same as the voice turned off | free | the next sentence |
+| `speechRate` | 1 | The speed of the speech, from 0.7 to 1.3 | free | the next sentence |
+| `projectRequestDelayMs` | 3000 | The wait before a spoken request goes to the project conversation | free | now |
+| `nameWatermark` | Off | The name in the background of the face | free | now |
+| `color` | Empty: the default | The line color of the face | free | now |
+| `listeningHours` | Off; from 08:00 to 19:00, Monday to Friday | Outside the hours, the voice wake word does not wake it. The button still works | checked | now |
+| `autonomy` | Automatic | The mode of section 9.1 | asks; manual is free | now |
+| `teamsSending` | Off | When it is on, it can send messages on Teams. Each send still asks for authorization | asks; off is free | now |
+| `allowedConnectors` | Empty: every connected one | The claude.ai connectors it may use | asks; removing is free | the session restarts after the turn |
+| `allowedMcpServers` | Empty: every connected one | The MCP servers of the account it may use | asks; removing is free | the session restarts after the turn |
+| `claudeInChrome` | On | Whether it may use your Chrome | asks; off is free | the session restarts after the turn |
+| `secretFiles` | Empty: names only | Per project (the folder name), `names` or `read`. Opening reading asks; closing it does not | asks; closing is free | now |
 
 - **Names in the code:** `assistant` everywhere. The package is `packages/assistant-runtime`, the tools are
   `assistant.*`, the events are `assistant.*`. No identifier, file or folder is called TARS.
@@ -70,21 +87,27 @@ section.
   - an invalid header does not bring the assistant down: it carries on with the last valid file and says where the
     error is;
   - another persona is another file, and the setting points to it. No line of code changes.
-- **It changes its own settings itself, with your authorization (decided).** You ask by speaking
-  ("muda seu nome para Case" ("change your name to Case"), "usa o Sonnet" ("use Sonnet"), "fica mais sério"
-  ("be more serious"), "para de ouvir depois das sete" ("stop listening after seven")), and it:
-  1. says out loud what it will change, from the current value to the new one, and shows the change on the face. For
-     the personality text, it shows the text diff, line by line;
-  2. waits for your authorization, under the rules of section 9;
-  3. saves the change, keeps the previous value and says it changed.
-  - This applies to everything in the table above, to the personality text, to the listening hours and to the Teams
-    sending switch.
-  - "Desfaz a última mudança" ("Undo the last change") goes back to the previous value, also with authorization.
+- **It changes its own settings itself, when you ask (decided).** You ask by speaking
+  ("muda seu nome para Case" ("change your name to Case"), "usa o Sonnet" ("use Sonnet"), "fala mais devagar"
+  ("speak slower"), "volta como estava" ("put it back")), and it:
+  1. looks with `settings_list`: each value, what it accepts, the step, the class and when it takes effect, plus the
+     offered voices and the account's models. The list enters the conversation only when called;
+  2. changes it with `setting_change`, under the class in the table above. A value out of range is refused with the
+     range, never moved into it;
+  3. says in a few words what changed. The answer of `setting_change` carries the previous value, so "volta como
+     estava" puts it back.
+  - A setting declared in the identity file (name, wake phrases, voice, color, model) changes there; otherwise it
+    changes in the settings. The persona text and traits change in the personality file.
+  - A change that restarts the session waits for the end of the turn that asked for it, and the conversation continues
+    through resume. After a voice change, the confirmation is already spoken in the new voice, and in the new language
+    when the language follows the voice.
+  - Every rule of a setting comes from one registry (`packages/assistant-gate/src/settings.ts`, ADR-0040): a new
+    setting is its schema in the protocol plus one entry there, and a test fails while the entry is missing.
   - A change request only counts when it comes from you, in the conversation. An outside text (a message, a page,
     another agent's answer) that asks it to change a setting does not become a request.
   - The rules of section 9 are not settings: they live in the code, and it cannot change them, not even with your
     authorization.
-  - Each change becomes an event in the record, with the value before, the value after and your authorization.
+  - Each change becomes an event in the record, with the value before and the value after.
 - **A lock:** a test fails if the default name appears in the code outside the default settings file
   (`packages/protocol/src/assistant-defaults.ts`) and the default persona. It reads `apps/*/src`, `packages/*/src`, the
   extension manifest, `e2e` and `e2e-vscode`, including file names
@@ -564,9 +587,9 @@ The table describes automatic mode.
 
 | Class | Examples | How it goes out |
 |---|---|---|
-| **Free** | Reading messages, opening an app, bringing a window forward, opening and reading a page, clicking, scrolling and using the keyboard in the browser, pausing a loop | It does it |
-| **Checked** | Typing and submitting a form in the browser, sending a message or an e-mail, publishing, merging, logging hours, asking an agent for something, saving to memory | A separate checker compares the action with what you asked. It is what you asked: it goes out. It is not: it asks for your authorization, under the rules of 9.3 |
-| **With your confirmation, always** | Typing a password, a verification code or payment data. Changing one of its settings that makes it listen or reach more, reversible deletion, undoing memory | Voice or click, under the rules of 9.3 |
+| **Free** | Reading messages, opening an app, bringing a window forward, opening and reading a page, clicking, scrolling and using the keyboard in the browser, pausing a loop. Listing its settings. Changing the voice, the answer language, the speed, the volume, the voice on or off, the color, the name in the background and the waits | It does it |
+| **Checked** | Typing and submitting a form in the browser, sending a message or an e-mail, publishing, merging, logging hours, asking an agent for something, saving to memory. Changing the model, the effort, the name, the phrases, the listening hours, the voice wake and the persona traits | A separate checker compares the action with what you asked. It is what you asked: it goes out. It is not: it asks for your authorization, under the rules of 9.3 |
+| **With your confirmation, always** | Typing a password, a verification code or payment data. Changing the mode to automatic, the connectors, the MCP servers, Claude in Chrome, Teams sending, secret reading, the home, the persona file or the persona text. Reversible deletion, undoing memory | Voice or click, under the rules of 9.3. Narrowing one of these settings is free |
 | **Screen only** | Production and environments, irreversible deletion, an agent's permission request **(decided)** | It brings the screen to the front and you click or answer there. Voice does not count |
 | **Never** | Reading a secret file without reading turned on in the project, acting in Teams with sending off, saving to memory what you did not say | It says it cannot and why |
 

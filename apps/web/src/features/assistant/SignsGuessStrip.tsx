@@ -34,40 +34,17 @@ function shuffled(guesses: readonly Guess[]): Guess[] {
   return order;
 }
 
-interface StripFaces {
+export function SignsGuessStrip({
+  levels,
+  reducedMotion,
+  stateShapes,
+  stillAt,
+}: {
   levels: RefObject<FaceLevels | null>;
   reducedMotion: boolean;
   stateShapes: boolean;
   stillAt: number | null;
-}
-
-interface GuessFaceProps extends StripFaces {
-  guess: Guess;
-  showNames: boolean;
-}
-
-function GuessFace({ guess, showNames, stillAt, ...faces }: GuessFaceProps) {
-  return (
-    <li data-guess={guess.key} className="flex w-42 flex-col items-center gap-1">
-      <div className="relative size-42 overflow-hidden rounded-full bg-surface">
-        <OscilloscopeLine
-          state={guess.state}
-          conversation={guess.conversation}
-          levels={faces.levels}
-          reducedMotion={faces.reducedMotion}
-          stateShapes={faces.stateShapes}
-          lineColor={THEME_LINE_COLOR}
-          {...(stillAt === null ? {} : { stillAt })}
-        />
-      </div>
-      {showNames ? (
-        <span className="text-xs text-ink-muted">{words.guessNames[guess.key]}</span>
-      ) : null}
-    </li>
-  );
-}
-
-export function SignsGuessStrip(faces: StripFaces) {
+}) {
   const [order, setOrder] = useState<Guess[]>([...GUESSES]);
   const [showNames, setShowNames] = useState(false);
   return (
@@ -90,7 +67,26 @@ export function SignsGuessStrip(faces: StripFaces) {
       </div>
       <ul className="flex flex-wrap gap-3">
         {order.map((guess) => (
-          <GuessFace key={guess.key} guess={guess} showNames={showNames} {...faces} />
+          <li
+            key={guess.key}
+            data-guess={guess.key}
+            className="flex w-42 flex-col items-center gap-1"
+          >
+            <div className="relative size-42 overflow-hidden rounded-full bg-surface">
+              <OscilloscopeLine
+                state={guess.state}
+                conversation={guess.conversation}
+                levels={levels}
+                reducedMotion={reducedMotion}
+                stateShapes={stateShapes}
+                lineColor={THEME_LINE_COLOR}
+                {...(stillAt === null ? {} : { stillAt })}
+              />
+            </div>
+            {showNames ? (
+              <span className="text-xs text-ink-muted">{words.guessNames[guess.key]}</span>
+            ) : null}
+          </li>
         ))}
       </ul>
     </section>

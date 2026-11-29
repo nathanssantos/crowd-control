@@ -27,14 +27,14 @@ export class FakeHelper implements HelperPort {
     const failure = this.failures.get(name);
     if (failure !== undefined)
       return Promise.reject(Object.assign(new Error(failure.message), { code: failure.code }));
-    const result = this.results.has(name) ? this.results.get(name) : this.defaultResult(name);
+    const result = this.results.has(name)
+      ? this.results.get(name)
+      : name === 'helper.hello'
+        ? { playbackSampleRates: this.playbackSampleRates }
+        : name === 'permissions.status'
+          ? { microphone: this.microphonePermission }
+          : {};
     return Promise.resolve(result as never);
-  }
-
-  private defaultResult(name: CommandName): object {
-    if (name === 'helper.hello') return { playbackSampleRates: this.playbackSampleRates };
-    if (name === 'permissions.status') return { microphone: this.microphonePermission };
-    return {};
   }
 
   on<E extends EventName>(

@@ -340,14 +340,15 @@ test('in a browser, the button shows the command that opens the conversation in 
   page,
 }) => {
   await page.route(`${E2E_ORIGIN}/api/assistant/open-in-claude-code`, (route) =>
-    route.fulfill({ json: { terminalId: 'terminal-y', sessionId: 'conversa-1' } }),
-  );
-  await page.route(`${E2E_ORIGIN}/api/terminals/terminal-y`, (route) =>
     route.fulfill({
       json: {
         terminalId: 'terminal-y',
-        command: 'claude --resume conversa-1',
-        directory: '/dev/assistant',
+        sessionId: 'conversa-1',
+        opened: {
+          terminalId: 'terminal-y',
+          inVsCode: false,
+          command: 'claude --resume conversa-1',
+        },
       },
     }),
   );

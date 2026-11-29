@@ -25,6 +25,11 @@ the extension. Start with `README.md` and `docs/README.md`.
     `pnpm e2e:vscode` and the helper and voice proofs. A batch closes before a session with the person or before a
     push.
   - A flaky test is not fixed by running it again: find the cause.
+  - **`pnpm e2e:vscode` takes the keyboard.** It drives a real VS Code window that has focus, so anything typed on the
+    machine while it runs lands in the tests. Whoever integrates warns the person before it starts (about 2 minutes)
+    and runs it alone. A front runs only its own file of that suite, and says so before it starts.
+  - **A front runs `pnpm depcruise` and the lint of its changed files before it reports.** Both take seconds, and a
+    cycle and two lint errors reached the batch proof of 29/11/2026 because no front had run them.
 - **Design:** `docs/design.md`. A screen change is checked by looking, at the three widths and in both themes.
 - **Code:** `packages/protocol` (contract), `packages/core` (state), `packages/account-probe` (account and usage),
   `packages/connector-kit` and `packages/connector-skills-bridge` (sources), `apps/daemon` (local service),

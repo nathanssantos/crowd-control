@@ -13,6 +13,7 @@ function setup(options: { active?: boolean; context?: () => Promise<string | nul
   const server = Fastify();
   const prompts: { prompt: string; transcriptPath: string | null }[] = [];
   const stops: (string | null)[] = [];
+  const stopDetails: object[] = [];
   const ended = { count: 0 };
   registerTerminalHook(server, {
     holdsSecret: (candidate) => candidate === SECRET,
@@ -21,7 +22,10 @@ function setup(options: { active?: boolean; context?: () => Promise<string | nul
         prompts.push(prompt);
         return options.context?.() ?? Promise.resolve('Memória: nada.');
       },
-      stopped: ({ transcriptPath }) => stops.push(transcriptPath),
+      stopped: (stop) => {
+        stops.push(stop.transcriptPath);
+        stopDetails.push(stop);
+      },
     },
     active: () => options.active ?? true,
     ended: () => {
@@ -36,10 +40,43 @@ function setup(options: { active?: boolean; context?: () => Promise<string | nul
       headers: { authorization: `${TOKEN_SCHEME} ${SECRET}`, ...headers },
       payload: body,
     });
-  return { hook, prompts, stops, ended };
+  return { hook, prompts, stops, stopDetails, ended };
 }
 
 describe('the hooks of the assistant terminal', () => {
+  it('a hook from inside a subagent never reaches the brain; the stop brings its last message, the background work and the effort level', async () => {
+    const { hook, prompts, stopDetails } = setup();
+    for (const event of ['UserPromptSubmit', 'Stop']) {
+      const reply = await hook({
+        hook_event_name: event,
+        prompt: 'x',
+        agent_id: 'agent-1',
+        session_id: 's',
+      });
+      expect(reply.statusCode).toBe(204);
+    }
+    expect(prompts).toEqual([]);
+    expect(stopDetails).toEqual([]);
+    const reply = await hook({
+      hook_event_name: 'Stop',
+      session_id: 's',
+      transcript_path: '/t/s.jsonl',
+      last_assistant_message: 'O deploy está verde.',
+      background_tasks: [{ id: 'b1' }],
+      effort: { level: 'high' },
+    });
+    expect(reply.statusCode).toBe(204);
+    expect(stopDetails).toEqual([
+      {
+        transcriptPath: '/t/s.jsonl',
+        lastMessage: 'O deploy está verde.',
+        backgroundWork: true,
+        permissionMode: null,
+        effort: 'high',
+      },
+    ]);
+  });
+
   it('a submitted prompt reaches the brain, and the context comes back as additional context', async () => {
     const { hook, prompts } = setup();
     const reply = await hook({
@@ -55,7 +92,13 @@ describe('the hooks of the assistant terminal', () => {
       },
     });
     expect(prompts).toEqual([
-      { prompt: 'e o deploy?', transcriptPath: '/t/s.jsonl', permissionMode: null, effort: null },
+      {
+        prompt: 'e o deploy?',
+        transcriptPath: '/t/s.jsonl',
+        source: null,
+        permissionMode: null,
+        effort: null,
+      },
     ]);
     await hook({
       hook_event_name: 'UserPromptSubmit',
@@ -126,6 +169,7 @@ describe('the hooks of a project conversation the service opened', () => {
     const server = Fastify();
     const prompts: string[] = [];
     const sessions: string[] = [];
+    const waits: boolean[] = [];
     const ended = { count: 0 };
     registerProjectConversationHook(server, {
       holdsSecret: (candidate) => candidate === SECRET,
@@ -143,6 +187,7 @@ describe('the hooks of a project conversation the service opened', () => {
                 ended.count += 1;
               },
               sessionSeen: (sessionId) => sessions.push(sessionId),
+              waiting: (waiting) => waits.push(waiting),
             }
           : null,
     });
@@ -163,6 +208,15 @@ describe('the hooks of a project conversation the service opened', () => {
     expect(sessions).toEqual(['session-1']);
     await hook('token-2', { hook_event_name: 'UserPromptSubmit', prompt: 'x', session_id: 's' });
     expect(prompts).toEqual(['roda os testes']);
+    for (const hook_event_name of [
+      'PermissionRequest',
+      'PostToolBatch',
+      'PermissionRequest',
+      'Stop',
+    ]) {
+      await hook('token-1', { hook_event_name, session_id: 'session-1', tool_name: 'Bash' });
+    }
+    expect(waits).toEqual([false, true, false, true, false]);
     await hook('token-1', { hook_event_name: 'SessionEnd', session_id: 'session-1' });
     expect(ended.count).toBe(1);
   });

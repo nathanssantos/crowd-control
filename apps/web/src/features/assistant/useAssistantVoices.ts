@@ -26,25 +26,3 @@ export function useAssistantVoices() {
   });
   return { voices: voices.data ?? null, install, preview };
 }
-
-type VoiceInstall = ReturnType<typeof useAssistantVoices>['install'];
-
-export interface VoicePick {
-  candidates: readonly AssistantVoice[];
-  install: VoiceInstall;
-  onChoose: (voiceId: string) => void;
-}
-
-export function chooseOrInstall({ candidates, install, onChoose }: VoicePick, voiceId: string) {
-  const picked = candidates.find((voice) => voice.id === voiceId);
-  if (picked === undefined) return;
-  if (picked.installed) {
-    onChoose(voiceId);
-    return;
-  }
-  install.mutate(voiceId, {
-    onSuccess: () => {
-      onChoose(voiceId);
-    },
-  });
-}

@@ -539,6 +539,9 @@ export const messages = {
     seconds: (seconds: number) => `${String(seconds)} s`,
     wakeByVoice: 'Chamada por voz',
     wakeByVoiceDescription: 'Desligada, ele só ouve quando você aperta o botão ou o atalho.',
+    nameWatermark: 'Nome ao fundo',
+    nameWatermarkDescription:
+      'Ligado, o nome do assistente aparece grande e discreto atrás da linha.',
     voiceOn: 'Voz',
     voiceOnDescription: 'Desligada, ele responde só em texto. Nada é sintetizado.',
     speechVolume: 'Volume da voz',
@@ -744,7 +747,8 @@ export const messages = {
       microphone_silent:
         'O microfone não está mandando som. Confira a permissão do microfone para o ajudante e o dispositivo de entrada.',
       microphone_permission:
-        'Falta a permissão do microfone para o Crowd Control. Libere em Ajustes do Sistema > Privacidade e Segurança > Microfone.',
+        'O microfone está negado para o Crowd Control. Ligue "Crowd Control" em Ajustes do Sistema > Privacidade e Segurança > Microfone.',
+      microphone_permission_pending: 'Responda ao pedido do macOS para usar o microfone.',
     },
     microphoneTaken: (by: string) =>
       `${by} está usando o microfone. A escuta volta quando ele soltar.`,

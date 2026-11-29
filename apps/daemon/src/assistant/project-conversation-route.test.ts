@@ -40,8 +40,10 @@ function setup(withProjects = true) {
       calls.push(`list:${folder}`);
       return LISTED;
     },
-    attach: (folder, { sessionId, reopen }) => {
-      calls.push(`attach:${folder}:${String(sessionId)}${reopen === true ? ':reopen' : ''}`);
+    attach: (folder, sessionId, choice) => {
+      calls.push(
+        `attach:${folder}:${String(sessionId)}${choice?.reopen === true ? ':reopen' : ''}`,
+      );
       if (sessionId === 'session-elsewhere') {
         return Promise.resolve({ refused: 'open_elsewhere' as const, message: STILL_OPEN });
       }
@@ -54,10 +56,7 @@ function setup(withProjects = true) {
       return true;
     },
   };
-  registerAssistantRoutes(server, {
-    assistant: host,
-    projects: withProjects ? projects : null,
-  });
+  registerAssistantRoutes(server, host, withProjects ? projects : undefined);
   const post = (payload: object) =>
     server.inject({ method: 'POST', url: ASSISTANT_CONVERSATION_ROUTE, payload });
   return { server, calls, post };

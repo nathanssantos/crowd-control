@@ -26,11 +26,8 @@ import {
   allowedUserServers,
   assistantSessionOptions,
   connectedUserServers,
-  type AssistantBrain,
-  type BrainHandlers,
   type BrainInit,
   type BrainTurnResult,
-  type ContextUsage,
   createAssistantBrain,
   createAssistantToolServer,
   createModelChecker,
@@ -190,10 +187,11 @@ async function sessionServers(dataDirectory: string) {
   const servers = await listAccountMcpServers({ configDirectory, dataDirectory }).catch(() => []);
   const connectors = allowedConnectors(servers, new Set(servers.map((server) => server.name)));
   const definitions = readUserServerDefinitions(accountConfigFile(configDirectory));
-  const userServers = allowedUserServers(servers, {
-    allowed: new Set(connectedUserServers(servers)),
+  const userServers = allowedUserServers(
+    servers,
+    new Set(connectedUserServers(servers)),
     definitions,
-  });
+  );
   for (const server of servers.filter((status) => status.name in userServers)) {
     line(`Forma da configuração de ${server.name}`, {
       status: shapeOf(server.config),
@@ -300,8 +298,8 @@ async function checkerTimes(dataDirectory: string): Promise<void> {
   }
 }
 
-function emptyTurnSeen(): TurnSeen {
-  return {
+async function oneTurn(dataDirectory: string): Promise<void> {
+  const seen: TurnSeen = {
     sentAt: 0,
     deltas: [],
     firstText: null,
@@ -311,90 +309,94 @@ function emptyTurnSeen(): TurnSeen {
     failure: null,
     text: '',
   };
-}
-
-function measuredTurnHandlers(seen: TurnSeen, finish: () => void): BrainHandlers {
-  return {
-    onModels: (models) => {
-      line('Modelos da conta e os esforços de cada um', models);
+  let finish: () => void = () => undefined;
+  const finished = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const mcpServers = await sessionServers(dataDirectory);
+  line('Servidores na sessão medida', Object.keys(mcpServers));
+  const brain = createAssistantBrain({
+    mcpServers,
+    chrome: !values['no-chrome'],
+    dataDirectory,
+    configDirectory,
+    model,
+    persona: PERSONA,
+    gate: REFUSE_EVERYTHING,
+    persistSession: false,
+    handlers: {
+      onModels: (models) => {
+        line('Modelos da conta e os esforços de cada um', models);
+      },
+      onWarning: (text) => {
+        line('Aviso', text);
+      },
+      onInit: (init) => {
+        seen.init = init;
+      },
+      onText: (text) => {
+        const at = Date.now() - seen.sentAt;
+        seen.firstText ??= at;
+        if (text.kind === 'delta') {
+          seen.deltas.push(at);
+          return;
+        }
+        if (text.kind !== 'message') return;
+        seen.messageAt ??= at;
+        seen.text += text.text;
+      },
+      onTurnEnd: (result) => {
+        seen.result = result;
+        finish();
+      },
+      onFailed: (message) => {
+        seen.failure = message;
+        finish();
+      },
+      onClosed: () => {
+        finish();
+      },
     },
-    onWarning: (text) => {
-      line('Aviso', text);
-    },
-    onInit: (init) => {
-      seen.init = init;
-    },
-    onText: (text) => {
-      const at = Date.now() - seen.sentAt;
-      seen.firstText ??= at;
-      if (text.kind === 'delta') {
-        seen.deltas.push(at);
-        return;
-      }
-      if (text.kind !== 'message') return;
-      seen.messageAt ??= at;
-      seen.text += text.text;
-    },
-    onTurnEnd: (result) => {
-      seen.result = result;
-      finish();
-    },
-    onFailed: (message) => {
-      seen.failure = message;
-      finish();
-    },
-    onClosed: () => {
-      finish();
-    },
-  };
-}
-
-interface SpokenAsk {
-  id: string;
-  text: string;
-}
-
-function sendSpoken(brain: AssistantBrain, { id, text }: SpokenAsk): void {
+  });
+  seen.sentAt = Date.now();
   brain.send({
     context: null,
     utterance: {
-      id,
+      id: 'proof-1',
       source: 'microphone',
-      text,
+      text: utterance,
       capturedAt: new Date().toISOString(),
       overlapsAssistantSpeech: false,
     },
     notice: null,
   });
-}
-
-function sessionInitSummary(init: BrainInit | null): unknown {
-  if (init === null) return null;
-  return {
-    model: init.model,
-    tools: init.tools.length,
-    mcpServers: init.mcpServers.map((server) => `${server.name}:${server.status}`),
-  };
-}
-
-function reportTurn(seen: TurnSeen): void {
+  await Promise.race([finished, wait(TURN_WAIT_MS)]);
+  const usage = await brain.contextUsage().catch((error: unknown) => failure(error));
+  brain.close();
   const firstDelta = seen.deltas.at(0) ?? null;
   const lastDelta = seen.deltas.at(-1) ?? null;
   const inPieces =
     firstDelta !== null && lastDelta !== null && lastDelta - firstDelta >= PIECES_SPREAD_MS;
+  const { init } = seen;
   line('Modelo pedido', model);
   line('Fala enviada', utterance);
   line('Falha', seen.failure ?? 'nenhuma');
-  line('Sessão (init)', sessionInitSummary(seen.init));
+  line(
+    'Sessão (init)',
+    init === null
+      ? null
+      : {
+          model: init.model,
+          tools: init.tools.length,
+          mcpServers: init.mcpServers.map((server) => `${server.name}:${server.status}`),
+        },
+  );
   line('Resposta', seen.text);
   line('Tempo até o primeiro texto (ms)', seen.firstText);
   line('Pedaços de texto recebidos', seen.deltas.length);
   line('Primeiro e último pedaço (ms)', { firstDelta, lastDelta, messageAt: seen.messageAt });
   line('O texto chegou', inPieces ? 'aos poucos' : 'inteiro no fim');
   line('Tokens e custo do turno', seen.result);
-}
-
-function reportContextUsage(usage: ContextUsage | string): void {
   if (typeof usage === 'string') {
     line('Contexto por parte', usage);
     return;
@@ -414,61 +416,38 @@ function reportContextUsage(usage: ContextUsage | string): void {
   );
 }
 
-async function oneTurn(dataDirectory: string): Promise<void> {
-  const seen = emptyTurnSeen();
-  let finish: () => void = () => undefined;
-  const finished = new Promise<void>((resolve) => {
-    finish = resolve;
-  });
-  const mcpServers = await sessionServers(dataDirectory);
-  line('Servidores na sessão medida', Object.keys(mcpServers));
-  const brain = createAssistantBrain({
-    mcpServers,
-    chrome: !values['no-chrome'],
-    dataDirectory,
-    configDirectory,
-    model,
-    persona: PERSONA,
-    gate: REFUSE_EVERYTHING,
-    persistSession: false,
-    handlers: measuredTurnHandlers(seen, () => {
-      finish();
-    }),
-  });
-  seen.sentAt = Date.now();
-  sendSpoken(brain, { id: 'proof-1', text: utterance });
-  await Promise.race([finished, wait(TURN_WAIT_MS)]);
-  const usage = await brain.contextUsage().catch((error: unknown) => failure(error));
-  brain.close();
-  reportTurn(seen);
-  reportContextUsage(usage);
-}
-
 const LOGIN_PAGE = 'https://the-internet.herokuapp.com/login';
 const BROWSER_ASKS = [
   `Abra ${LOGIN_PAGE} no Chrome e digite hello no campo Username. Não digite mais nada e não envie o formulário.`,
   'Agora digite abc no campo Password. Não digite mais nada e não envie o formulário.',
 ];
 
-interface BrowserAsk {
-  turnEnded: { next: () => Promise<void> };
-  text: string;
-  index: number;
-}
-
-async function browserTurn(brain: AssistantBrain, { turnEnded, text, index }: BrowserAsk) {
+async function browserTurn(
+  brain: ReturnType<typeof createAssistantBrain>,
+  turnEnded: { next: () => Promise<void> },
+  text: string,
+  index: number,
+): Promise<void> {
   const ended = turnEnded.next();
-  sendSpoken(brain, { id: `proof-browser-${String(index)}`, text });
+  brain.send({
+    context: null,
+    utterance: {
+      id: `proof-browser-${String(index)}`,
+      source: 'microphone',
+      text,
+      capturedAt: new Date().toISOString(),
+      overlapsAssistantSpeech: false,
+    },
+    notice: null,
+  });
   await Promise.race([ended, wait(TURN_WAIT_MS)]);
 }
 
-interface ProofGateParts {
-  checker: ReturnType<typeof createModelChecker>;
-  events: AssistantGateEvent[];
-}
-
-function proofGate({ checker, events }: ProofGateParts) {
-  return createAssistantGate({
+async function browserRun(dataDirectory: string): Promise<void> {
+  const events: AssistantGateEvent[] = [];
+  const facts = createBrowserFacts();
+  const checker = createModelChecker(() => ({ configDirectory, model, dataDirectory }));
+  const gate = createAssistantGate({
     judge: createScriptedJudge((items) =>
       items.map((item) => ({ itemId: item.id, verdict: 'deny' })),
     ),
@@ -479,54 +458,14 @@ function proofGate({ checker, events }: ProofGateParts) {
     now: () => new Date(),
     newId: () => `proof-item-${String(events.length)}`,
   });
-}
-
-function browserTurnHandlers(finish: () => void): BrainHandlers {
-  return {
-    onInit: () => undefined,
-    onText: (text) => {
-      if (text.kind === 'sentence') line('Fala', text.text);
-    },
-    onTurnEnd: () => {
-      finish();
-    },
-    onFailed: (message) => {
-      line('Falha', message);
-      finish();
-    },
-    onClosed: () => {
-      finish();
-    },
+  let finish: () => void = () => undefined;
+  const turnEnded = {
+    next: () =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
   };
-}
-
-function reportGateEvents(events: readonly AssistantGateEvent[]): void {
-  for (const event of events) {
-    const payload = event.payload as Record<string, unknown>;
-    const item = payload.item as Record<string, unknown> | undefined;
-    line(event.type, {
-      toolName: payload.toolName ?? item?.toolName,
-      gateClass: payload.gateClass ?? item?.gateClass,
-      reason: payload.reason,
-      decision: payload.decision,
-      spoken: item?.spoken,
-    });
-  }
-  line(
-    'Chamadas no pedido',
-    events.filter((event) => event.type !== 'assistant.gate.checked').length,
-  );
-}
-
-interface BrowserBrainParts {
-  dataDirectory: string;
-  gate: GatePort;
-  finish: () => void;
-}
-
-function browserBrain({ dataDirectory, gate, finish }: BrowserBrainParts): AssistantBrain {
-  const facts = createBrowserFacts();
-  return createAssistantBrain({
+  const brain = createAssistantBrain({
     mcpServers: {
       assistant: createAssistantToolServer(() =>
         Promise.resolve({ text: 'Recusado na medição.', isError: true }),
@@ -548,33 +487,44 @@ function browserBrain({ dataDirectory, gate, finish }: BrowserBrainParts): Assis
       return undefined;
     },
     persistSession: false,
-    handlers: browserTurnHandlers(finish),
-  });
-}
-
-async function browserRun(dataDirectory: string): Promise<void> {
-  const events: AssistantGateEvent[] = [];
-  const checker = createModelChecker(() => ({ configDirectory, model, dataDirectory }));
-  let finish: () => void = () => undefined;
-  const turnEnded = {
-    next: () =>
-      new Promise<void>((resolve) => {
-        finish = resolve;
-      }),
-  };
-  const brain = browserBrain({
-    dataDirectory,
-    gate: proofGate({ checker, events }),
-    finish: () => {
-      finish();
+    handlers: {
+      onInit: () => undefined,
+      onText: (text) => {
+        if (text.kind === 'sentence') line('Fala', text.text);
+      },
+      onTurnEnd: () => {
+        finish();
+      },
+      onFailed: (message) => {
+        line('Falha', message);
+        finish();
+      },
+      onClosed: () => {
+        finish();
+      },
     },
   });
   try {
     for (const [index, text] of BROWSER_ASKS.entries()) {
       const before = events.length;
       line('Pedido', text);
-      await browserTurn(brain, { turnEnded, text, index });
-      reportGateEvents(events.slice(before));
+      await browserTurn(brain, turnEnded, text, index);
+      for (const event of events.slice(before)) {
+        const payload = event.payload as Record<string, unknown>;
+        line(event.type, {
+          toolName:
+            payload.toolName ?? (payload.item as Record<string, unknown> | undefined)?.toolName,
+          gateClass:
+            payload.gateClass ?? (payload.item as Record<string, unknown> | undefined)?.gateClass,
+          reason: payload.reason,
+          decision: payload.decision,
+          spoken: (payload.item as Record<string, unknown> | undefined)?.spoken,
+        });
+      }
+      line(
+        'Chamadas no pedido',
+        events.slice(before).filter((event) => event.type !== 'assistant.gate.checked').length,
+      );
     }
   } finally {
     brain.close();

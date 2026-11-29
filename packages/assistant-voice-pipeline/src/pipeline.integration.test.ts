@@ -5,7 +5,6 @@ import { z } from 'zod';
 import { Rig, spokenWav, TEST_NAME, uptimeNs, waitFor } from './integration-rig.ts';
 
 const rig = new Rig();
-const PLAYING_BEFORE_STOP_MS = 300;
 const PHRASES = [`ei ${TEST_NAME}`, `ô ${TEST_NAME}`];
 const LONG_TEXT =
   'O loop da loja está parado desde cedo. Eu já avisei o time e estou esperando a resposta. ';
@@ -87,15 +86,16 @@ describe('the voice pipeline against the real helper and voice process, in test 
 
   it('stop_speaking gives spoken(false) quickly', async () => {
     const { pipeline, helper } = rig.running;
-    const audibleFrom = new Promise<number>((resolve) => {
+    const started = new Promise<void>((resolve) => {
       const stop = helper.on('play.started', (data) => {
         if (data.speech !== 'long-1') return;
         stop();
-        resolve(data.audibleFromUptimeNs);
+        resolve();
       });
     });
     pipeline.send({ kind: 'speak', speechId: 'long-1', text: LONG_TEXT, voice: 'pm_alex' });
-    await rig.audibleFor(await audibleFrom, PLAYING_BEFORE_STOP_MS);
+    await started;
+    await new Promise((resolve) => setTimeout(resolve, 300));
     const sentAt = uptimeNs();
     pipeline.send({ kind: 'stop_speaking' });
     const spoken = await rig.next('spoken', sentAt, 5_000, (event) => event.speechId === 'long-1');

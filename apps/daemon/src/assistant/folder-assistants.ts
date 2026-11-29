@@ -9,7 +9,7 @@ import {
   ROOT_ASSISTANT_ID,
 } from '@crowd-control/protocol';
 
-function assistantFileIn(folder: string): string | null {
+export function assistantFileIn(folder: string): string | null {
   for (const name of [ASSISTANT_LOCAL_FILE, ASSISTANT_FILE]) {
     const file = join(folder, ASSISTANT_FILE_FOLDER, name);
     if (existsSync(file)) return file;

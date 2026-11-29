@@ -98,9 +98,9 @@ describe('the effort of the session', () => {
   });
 
   it('a model is matched by its alias or its resolved id', () => {
-    expect(acceptedEffort(CHOICES, { model: 'claude-sonnet-5-5', effort: 'low' })).toBe('low');
-    expect(acceptedEffort(CHOICES, { model: 'opus', effort: 'low' })).toBeNull();
-    expect(acceptedEffort(null, { model: 'sonnet', effort: 'low' })).toBeNull();
-    expect(acceptedEffort(CHOICES, { model: 'sonnet', effort: null })).toBeNull();
+    expect(acceptedEffort(CHOICES, 'claude-sonnet-5-5', 'low')).toBe('low');
+    expect(acceptedEffort(CHOICES, 'opus', 'low')).toBeNull();
+    expect(acceptedEffort(null, 'sonnet', 'low')).toBeNull();
+    expect(acceptedEffort(CHOICES, 'sonnet', null)).toBeNull();
   });
 });

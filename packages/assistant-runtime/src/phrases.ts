@@ -10,12 +10,17 @@ export type Interruption =
   | 'softer'
   | 'request';
 
-const CANCEL_PHRASES = ['cancela', 'cancelar', 'cancela isso'];
-const REFUSAL_PHRASES = ['nao', 'nao manda', 'nao envia'];
-const QUIET_PHRASES = ['fica quieto', 'fique quieto', 'fica quieta', 'fique quieta'];
-const LOUDER_PHRASES = ['fala mais alto', 'mais alto', 'aumenta o volume'];
-const SOFTER_PHRASES = ['fala mais baixo', 'mais baixo', 'abaixa o volume'];
-const VOICE_BACK_PHRASES = ['pode falar', 'volta a falar', 'fala de novo', 'pode voltar a falar'];
+export const CANCEL_PHRASES = ['cancela', 'cancelar', 'cancela isso'];
+export const REFUSAL_PHRASES = ['nao', 'nao manda', 'nao envia'];
+export const QUIET_PHRASES = ['fica quieto', 'fique quieto', 'fica quieta', 'fique quieta'];
+export const LOUDER_PHRASES = ['fala mais alto', 'mais alto', 'aumenta o volume'];
+export const SOFTER_PHRASES = ['fala mais baixo', 'mais baixo', 'abaixa o volume'];
+export const VOICE_BACK_PHRASES = [
+  'pode falar',
+  'volta a falar',
+  'fala de novo',
+  'pode voltar a falar',
+];
 
 const SHORTEST_WORDS = 2;
 const SHORTEST_SYLLABLES = 2;

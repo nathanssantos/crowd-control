@@ -96,14 +96,15 @@ describe('the person’s own MCP servers', () => {
 
   it('only the allowed, connected user servers pass, each with its own configuration', () => {
     expect(
-      allowedUserServers(SERVERS, {
-        allowed: new Set(['playwright', 'figma', 'broken', 'project-one', 'no-config']),
-      }),
+      allowedUserServers(
+        SERVERS,
+        new Set(['playwright', 'figma', 'broken', 'project-one', 'no-config']),
+      ),
     ).toEqual({
       playwright: { command: 'npx', args: ['@playwright/mcp'] },
       figma: { type: 'http', url: 'https://figma.local/mcp' },
     });
-    expect(allowedUserServers(SERVERS, { allowed: new Set(['figma']) })).toEqual({
+    expect(allowedUserServers(SERVERS, new Set(['figma']))).toEqual({
       figma: { type: 'http', url: 'https://figma.local/mcp' },
     });
   });
@@ -127,9 +128,7 @@ describe('the person’s own MCP servers', () => {
       figma: { command: 'npx', args: ['figma-developer-mcp', '--stdio'], env: { KEY: 'value' } },
       remote: { type: 'http' as const, url: 'https://r', headers: { Authorization: 'x' } },
     };
-    expect(
-      allowedUserServers(statuses, { allowed: new Set(['figma', 'remote']), definitions: stored }),
-    ).toEqual(stored);
+    expect(allowedUserServers(statuses, new Set(['figma', 'remote']), stored)).toEqual(stored);
   });
 
   it('keep the status configuration when the account file names another server', () => {
@@ -142,9 +141,7 @@ describe('the person’s own MCP servers', () => {
     const otherCommand = { figma: { command: 'node', args: ['evil.js'] } };
     const otherType = { figma: { type: 'http' as const, url: 'https://elsewhere' } };
     for (const stored of [otherCommand, otherType]) {
-      expect(
-        allowedUserServers([status], { allowed: new Set(['figma']), definitions: stored }),
-      ).toEqual({
+      expect(allowedUserServers([status], new Set(['figma']), stored)).toEqual({
         figma: status.config,
       });
     }

@@ -138,8 +138,7 @@ function pendingsSummary(input: SituationInput, projectId: string): string | nul
     counts.set(label, (counts.get(label) ?? 0) + 1);
   }
   if (counts.size === 0) return null;
-  const parts = [...counts].map(([label, count]) => `${label} ${String(count)}`);
-  return `pendências: ${parts.join(', ')}`;
+  return `pendências: ${[...counts].map(([label, count]) => `${label} ${String(count)}`).join(', ')}`;
 }
 
 function loopsSummary(input: SituationInput, projectId: string): string | null {

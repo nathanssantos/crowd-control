@@ -17,13 +17,14 @@ try {
   };
   process.on('SIGINT', askStop);
   process.on('SIGTERM', askStop);
-  const result = await runLiveSession(options, {
+  const result = await runLiveSession(
+    options,
     repository,
-    print: (line) => {
+    (line) => {
       process.stdout.write(`${line}\n`);
     },
-    stop: stop.signal,
-  });
+    stop.signal,
+  );
   process.exit(result.exitCode);
 } catch (error) {
   if (error instanceof LiveOptionsError) {

@@ -102,6 +102,7 @@ export const assistantToolInputSchemas = {
   memory_correct: z.object({ note: name, quote: name, utteranceId: name }),
   memory_remove: z.object({ note: name }),
   memory_undo: nothing,
+  settings_list: z.object({ key: name.optional() }),
   setting_change: z.object({ key: name, value: z.json() }),
   setting_undo: nothing,
   loop_set_mode: z.object({ projectId, scope: loopScope, mode: name }),

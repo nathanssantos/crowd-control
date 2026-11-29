@@ -7,12 +7,6 @@ import { faceColorsFrom, THEME_LINE_COLOR } from './tokenColors.ts';
 const TEAL = 'rgb(0, 128, 128)';
 const REFUSED: FaceSign = { kind: 'symbol', id: 'refused', holdMs: DEFAULT_HOLD_MS };
 
-function pixelPainted(fillStyle: string): number[] {
-  if (fillStyle.includes('attention')) return [255, 153, 0, 255];
-  if (fillStyle === TEAL) return [0, 128, 128, 255];
-  return [51, 102, 255, 255];
-}
-
 function flatContext() {
   const context = {
     clearRect: vi.fn(),
@@ -22,7 +16,13 @@ function flatContext() {
     lineTo: vi.fn(),
     stroke: vi.fn(),
     getImageData: () => ({
-      data: new Uint8ClampedArray(pixelPainted(context.fillStyle)),
+      data: new Uint8ClampedArray(
+        context.fillStyle.includes('attention')
+          ? [255, 153, 0, 255]
+          : context.fillStyle === TEAL
+            ? [0, 128, 128, 255]
+            : [51, 102, 255, 255],
+      ),
     }),
     fillStyle: '',
     strokeStyle: '',
@@ -92,7 +92,7 @@ describe('the face renderer', () => {
       halo: 1,
     });
     document.documentElement.dataset.theme = 'light';
-    expect(faceColorsFrom(document.body, THEME_LINE_COLOR).halo).toBeCloseTo(0.4);
+    expect(faceColorsFrom(document.body, THEME_LINE_COLOR).halo).toBe(0.4);
     delete document.documentElement.dataset.theme;
   });
 

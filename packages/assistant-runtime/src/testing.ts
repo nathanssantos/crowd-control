@@ -18,8 +18,7 @@ export function manualClock(start = '2026-11-30T10:00:00'): ManualClock {
   return {
     now: () => new Date(now),
     after: (delayMs, task) => {
-      order += 1;
-      const entry = { at: now + delayMs, order, task };
+      const entry = { at: now + delayMs, order: (order += 1), task };
       pending.add(entry);
       return () => {
         pending.delete(entry);
@@ -46,8 +45,5 @@ export function manualClock(start = '2026-11-30T10:00:00'): ManualClock {
 
 export function sequentialIds(prefix = 'id'): () => string {
   let count = 0;
-  return () => {
-    count += 1;
-    return `${prefix}-${String(count)}`;
-  };
+  return () => `${prefix}-${String((count += 1))}`;
 }

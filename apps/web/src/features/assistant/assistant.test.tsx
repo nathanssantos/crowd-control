@@ -290,8 +290,14 @@ describe('the caption', () => {
 });
 
 describe('the name as a watermark', () => {
-  it('the name is drawn behind the line as decoration, and the face still carries it as its heading', () => {
+  it('is off by default: nothing is drawn for it, and the face still carries the name as its heading', () => {
     renderFace();
+    expect(document.querySelector('[data-watermark]')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: NAME })).toBeInTheDocument();
+  });
+
+  it('turned on, the name is drawn behind the line as decoration, and the face still carries it as its heading', () => {
+    renderFace({ settings: { nameWatermark: true } });
     const watermark = document.querySelector('[data-watermark]');
     expect(watermark).toHaveTextContent(NAME);
     expect(watermark).toHaveAttribute('aria-hidden', 'true');
@@ -475,7 +481,7 @@ describe('a request waiting before it goes to a project', () => {
     });
     expect(announced).toHaveLength(1);
     expect(announced[0]).toHaveTextContent('roda os testes do checkout');
-    expect(announced[0]).not.toHaveTextContent(/\d s/);
+    expect(announced[0]).not.toHaveTextContent(/\d+ s/);
   });
 
   it('a correction keeps the first announcement and reads only the new text', () => {
@@ -1070,6 +1076,39 @@ describe('the items that wait for authorization', () => {
     });
     await user.click(screen.getByRole('button', { name: 'Aprovar: Mudar o modelo' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('A resposta não chegou ao serviço.');
+  });
+});
+
+describe('inside a tab of VS Code', () => {
+  const said = [
+    caption({ id: 'a', text: 'abre o relatório' }),
+    caption({ id: 'b', role: 'assistant', text: 'Abri o relatório.', voiced: 9 }),
+  ];
+
+  it('shows no messages, since the terminal of the conversation has them', () => {
+    embedPage();
+    renderFace({ captions: said });
+    expect(document.documentElement.dataset.surface).toBe('tab');
+    expect(screen.queryByRole('region', { name: 'Legenda' })).toBeNull();
+  });
+
+  it('puts the button that opens Claude Code in the row of the other buttons, under the line', () => {
+    embedPage();
+    renderFace();
+    const face = document.querySelector<HTMLElement>('[data-face]');
+    const row = document.querySelector<HTMLElement>('[data-controls]');
+    if (face === null || row === null) throw new Error('the face or its row of buttons is missing');
+    expect(within(row).getByRole('button', { name: 'Abrir no Claude Code' })).toBeInTheDocument();
+    expect(within(face).queryByRole('button', { name: 'Abrir no Claude Code' })).toBeNull();
+  });
+
+  it('in a browser, outside VS Code, the messages and the button over the line stay', () => {
+    renderFace({ captions: said });
+    expect(document.documentElement.dataset.surface).toBe('panel');
+    expect(screen.getByRole('region', { name: 'Legenda' })).toHaveTextContent('Abri o relatório.');
+    const face = document.querySelector<HTMLElement>('[data-face]');
+    if (face === null) throw new Error('the face is missing');
+    expect(within(face).getByRole('button', { name: 'Abrir no Claude Code' })).toBeInTheDocument();
   });
 });
 

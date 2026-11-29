@@ -123,7 +123,7 @@ describe('the voice never reads raw data', () => {
     'the spoken sentence of a change to %s has no raw data',
     (key) => {
       for (const value of [RAW, 296160542, [RAW], { [RAW]: RAW }, true, null]) {
-        expect(settingSpoken({ key, after: value })).not.toMatch(RAW_DATA);
+        expect(settingSpoken(key, value)).not.toMatch(RAW_DATA);
       }
     },
   );

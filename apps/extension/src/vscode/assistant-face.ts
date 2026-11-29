@@ -50,16 +50,13 @@ export interface AssistantFace {
 
 function faceHtml(address: ServiceAddress, title: string): string {
   const origin = originOf(address.port);
+  const theme = themeOfColorKind(vscode.window.activeColorTheme.kind);
   return webviewHtml({
     origin,
     title,
     nonce: randomBytes(16).toString('base64url'),
-    frameUrl: embeddedUrl({
-      origin,
-      screen: { kind: 'assistant' },
-      theme: themeOfColorKind(vscode.window.activeColorTheme.kind),
-      token: address.token,
-    }),
+    theme,
+    frameUrl: embeddedUrl({ origin, screen: { kind: 'assistant' }, theme, token: address.token }),
   });
 }
 

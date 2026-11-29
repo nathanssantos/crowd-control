@@ -9,13 +9,12 @@ import type { MicrophoneUtterance } from '@crowd-control/assistant-runtime';
 import { assistantToolId, type JudgeVerdict } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import { createAuthorizationFlow, noticeOf } from './authorization.ts';
-import { counter } from '../testing.ts';
 
 const START = Date.parse('2026-11-28T12:00:00.000Z');
 
 function setup(verdict: JudgeVerdict['verdict'] = 'approve') {
   let clock = START;
-  const nextId = counter();
+  let ids = 0;
   const judge = createScriptedJudge((items) =>
     items.map((each) => ({ itemId: each.id, verdict }) as JudgeVerdict),
   );
@@ -26,13 +25,13 @@ function setup(verdict: JudgeVerdict['verdict'] = 'approve') {
     settings: { read: () => undefined },
     record: () => undefined,
     now: () => new Date(clock),
-    newId: () => `item-${String(nextId())}`,
+    newId: () => `item-${String((ids += 1))}`,
   });
   const notices: string[] = [];
   const flow = createAuthorizationFlow({
     gate,
     now: () => new Date(clock),
-    newId: () => `click-${String(nextId())}`,
+    newId: () => `click-${String((ids += 1))}`,
     serviceTurn: (notice) => notices.push(notice),
   });
   const merge = (): Promise<ScreenOutcome> =>
@@ -41,7 +40,7 @@ function setup(verdict: JudgeVerdict['verdict'] = 'approve') {
       input: { projectId: 'shop', pullRequest: '#12' },
     });
   const mic = (text: string, overlaps = false): MicrophoneUtterance => ({
-    id: `u-${String(nextId())}`,
+    id: `u-${String((ids += 1))}`,
     source: 'microphone',
     text,
     capturedAt: new Date(clock + 500).toISOString(),

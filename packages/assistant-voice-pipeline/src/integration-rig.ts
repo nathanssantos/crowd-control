@@ -1,15 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-  type Brain,
-  createAssistantRuntime,
-  type RuntimeClock,
-  type VoiceEvent,
-} from '@crowd-control/assistant-runtime';
-import { DEFAULT_ASSISTANT_SETTINGS } from '@crowd-control/protocol';
+import type { RuntimeClock, VoiceEvent } from '@crowd-control/assistant-runtime';
 import type { Hotkey, PipelineSettings } from './core.ts';
 import { type RunningVoicePipeline, startVoicePipeline } from './factory.ts';
 import { voiceHelloSchema } from './voiceProtocol.ts';
@@ -18,12 +11,11 @@ export const repository = fileURLToPath(new URL('../../../', import.meta.url));
 export const helperBinary =
   process.env.CROWD_CONTROL_HELPER_BINARY ??
   join(repository, 'native/helper/.build/debug/crowd-control-helper');
-const modelsDirectory =
+export const modelsDirectory =
   process.env.ASSISTANT_VOICE_MODELS ?? join(repository, '.local/assistant-models');
 
-const AUDIBLE_WAIT_MS = 10_000;
 export const TEST_NAME = 'Vega';
-const TEST_HOTKEY: Hotkey = {
+export const TEST_HOTKEY: Hotkey = {
   key: 'F19',
   modifiers: ['control', 'option', 'command', 'shift'],
 };
@@ -83,7 +75,7 @@ function trimmed(samples: Int16Array): Int16Array {
   return samples.subarray(first, last + 1);
 }
 
-function roomNoise(frames: number): Int16Array {
+export function roomNoise(frames: number): Int16Array {
   return Int16Array.from({ length: frames }, (_, index) => (index % 3) - 1);
 }
 
@@ -172,11 +164,6 @@ export class Rig {
 
   toHelperClock(hrtimeNs: number): number {
     return hrtimeNs - this.clockOffsetNs;
-  }
-
-  async audibleFor(audibleFromUptimeNs: number, milliseconds: number): Promise<void> {
-    const until = audibleFromUptimeNs + milliseconds * 1e6;
-    await waitFor(() => this.helperNow() >= until, AUDIBLE_WAIT_MS, 'the speech to be audible');
   }
 
   private calibrate(eventUptimeNs: number): void {
@@ -302,31 +289,4 @@ export async function waitFor<T>(
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
   throw new Error(`timed out waiting for ${what}`);
-}
-
-export interface RuntimeOnRig {
-  rig: Rig;
-  brain: Brain;
-  conversationIdleSeconds: number;
-}
-
-export function startRuntimeOn({ rig, brain, conversationIdleSeconds }: RuntimeOnRig): void {
-  createAssistantRuntime({
-    voice: rig.running.pipeline,
-    brain,
-    settings: () => ({
-      ...DEFAULT_ASSISTANT_SETTINGS,
-      name: TEST_NAME,
-      wakeByVoice: true,
-      conversationIdleSeconds,
-    }),
-    persona: () => ({ prompt: '', honesty: 90, humor: 75 }),
-    clock: realClock,
-    newId: () => randomBytes(8).toString('hex'),
-    onStatus: () => undefined,
-    onCaption: () => undefined,
-    onLevels: () => undefined,
-    changeSettings: () => undefined,
-    onDictation: () => undefined,
-  }).start();
 }

@@ -29,7 +29,7 @@ export function createScriptedProjectConversations(
   let attached: ProjectConversation | null = null;
   return {
     list: (folder) => ({ folder, attached, sessions: [...SCRIPTED_SESSIONS] }),
-    attach: (folder, { sessionId }) => {
+    attach: (folder, sessionId) => {
       const session = SCRIPTED_SESSIONS.find((each) => each.sessionId === sessionId);
       const running = session?.place === 'vscode' || session?.place === 'elsewhere';
       attached = {

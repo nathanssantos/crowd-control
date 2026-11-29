@@ -113,6 +113,7 @@ describe('the page of the panel', () => {
     frameUrl: `${ORIGIN}/accounts?theme=dark#token=t"<x>&y`,
     nonce: 'n0nce',
     title: 'Contas "do" Claude',
+    theme: 'dark',
   });
 
   it('frames only the service, and runs only scripts with its nonce', () => {
@@ -125,6 +126,19 @@ describe('the page of the panel', () => {
 
   it('escapes what goes inside attributes', () => {
     expect(html).toContain('title="Contas &quot;do&quot; Claude"');
+  });
+
+  it('lets the background of the view show through, with the frame in the same color scheme as the screen', () => {
+    expect(html).toContain('background:transparent');
+    expect(html).toContain('iframe{color-scheme:dark}');
+    const light = webviewHtml({
+      origin: ORIGIN,
+      frameUrl: ORIGIN,
+      nonce: 'n',
+      title: 't',
+      theme: 'light',
+    });
+    expect(light).toContain('iframe{color-scheme:light}');
   });
 
   function runPage(page: string, webviewOrigin: string) {
@@ -164,6 +178,7 @@ describe('the page of the panel', () => {
       frameUrl: `${ORIGIN}/accounts#token=</script><script>`,
       nonce: 'n0nce',
       title: 'Contas',
+      theme: 'dark',
     });
     expect(page.match(/<\/script>/gu)).toHaveLength(1);
     expect(new URL(runPage(page, 'vscode-webview://p').frame.src).hash).toContain('%3C/script%3E');

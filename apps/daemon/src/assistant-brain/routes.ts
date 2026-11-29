@@ -9,6 +9,9 @@ import {
   type ErrorResponse,
   itemAnswerBodySchema,
   OPEN_IN_CLAUDE_CODE_ROUTE,
+  ASSISTANT_PROJECT_OPTIONS_ROUTE,
+  type ProjectOptionsBody,
+  projectOptionsBodySchema,
   TAKE_BACK_ROUTE,
 } from '@crowd-control/protocol';
 import type { FastifyInstance, FastifyReply } from 'fastify';
@@ -33,7 +36,17 @@ export interface AssistantBrainRoutes {
   tools: ToolHttpOptions;
   terminalHook?: TerminalHookOptions;
   projects?: Pick<ProjectConversationsService, 'hookTarget' | 'list' | 'attach' | 'detach'>;
+  projectOptions?: (patch: ProjectOptionsBody) => ProjectOptionsOutcome;
 }
+
+export type ProjectOptionsOutcome =
+  { outcome: 'applied'; control: 'restart' | 'typed' } | { outcome: 'none' | 'read_only' };
+
+const PROJECT_OPTIONS_REFUSALS = {
+  none: 'No project conversation is attached to the voice in this window.',
+  read_only:
+    'This conversation runs outside VS Code: its model and effort cannot be changed from here.',
+} as const;
 
 interface OfItem {
   Params: { itemId: string };
@@ -48,12 +61,28 @@ function conflict(reply: FastifyReply, message: string): FastifyReply {
   return reply.code(409).send(body);
 }
 
-function registerItemRoutes(server: FastifyInstance, routes: AssistantBrainRoutes): void {
+export function registerAssistantBrainRoutes(
+  server: FastifyInstance,
+  routes: AssistantBrainRoutes,
+): void {
   const knownItem = (itemId: string) => {
     if (!routes.gate.items().some((item) => item.id === itemId)) {
       throw new NotFound(`item ${itemId}`);
     }
   };
+
+  const { projectOptions } = routes;
+  if (projectOptions !== undefined) {
+    server.post(ASSISTANT_PROJECT_OPTIONS_ROUTE, async (request, reply) => {
+      const result = projectOptions(projectOptionsBodySchema.parse(request.body));
+      if (result.outcome === 'applied') return { control: result.control };
+      const body: ErrorResponse = {
+        error: result.outcome,
+        message: PROJECT_OPTIONS_REFUSALS[result.outcome],
+      };
+      return reply.code(409).send(body);
+    });
+  }
 
   server.get(ASSISTANT_ITEMS_ROUTE, () => ({ items: routes.gate.presentedItems() }));
   server.get(ASSISTANT_MODELS_ROUTE, () => ({ models: routes.models() }));
@@ -74,9 +103,13 @@ function registerItemRoutes(server: FastifyInstance, routes: AssistantBrainRoute
       denied: outcome.denied,
     };
   });
-}
 
-function registerCommandRoutes(server: FastifyInstance, routes: AssistantBrainRoutes): void {
+  server.get(OPEN_IN_CLAUDE_CODE_ROUTE, () => ({ handOver: routes.handOver.current() }));
+
+  server.post(OPEN_IN_CLAUDE_CODE_ROUTE, () => routes.handOver.open());
+
+  server.post(TAKE_BACK_ROUTE, () => ({ takenBack: routes.handOver.takeBack('asked') }));
+
   server.post<OfCommand>(`${ASSISTANT_COMMANDS_ROUTE}/:commandId/claim`, async (request, reply) => {
     const { windowId } = commandClaimBodySchema.parse(request.body);
     if (!routes.commands.claim(request.params.commandId, windowId)) {
@@ -95,21 +128,6 @@ function registerCommandRoutes(server: FastifyInstance, routes: AssistantBrainRo
       return reply.code(204).send();
     },
   );
-}
-
-export function registerAssistantBrainRoutes(
-  server: FastifyInstance,
-  routes: AssistantBrainRoutes,
-): void {
-  registerItemRoutes(server, routes);
-
-  server.get(OPEN_IN_CLAUDE_CODE_ROUTE, () => ({ handOver: routes.handOver.current() }));
-
-  server.post(OPEN_IN_CLAUDE_CODE_ROUTE, () => routes.handOver.open());
-
-  server.post(TAKE_BACK_ROUTE, () => ({ takenBack: routes.handOver.takeBack('asked') }));
-
-  registerCommandRoutes(server, routes);
 
   registerToolHttp(server, routes.tools);
   if (routes.terminalHook) registerTerminalHook(server, routes.terminalHook);

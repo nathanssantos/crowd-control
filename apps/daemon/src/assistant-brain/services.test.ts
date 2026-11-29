@@ -25,6 +25,7 @@ import {
   ASSISTANT_COMMANDS_ROUTE,
   ASSISTANT_ITEMS_ROUTE,
   ASSISTANT_MODELS_ROUTE,
+  ASSISTANT_PROJECT_OPTIONS_ROUTE,
   ASSISTANT_STREAM,
   assistantToolId,
   type AssistantState,
@@ -38,12 +39,12 @@ import {
   ASSISTANT_TOOLS_SECRET_FILE,
   TOKEN_SCHEME,
 } from '@crowd-control/protocol';
-import Fastify, { type FastifyInstance } from 'fastify';
-import { describe, expect, it, vi } from 'vitest';
-import { counter, createTestBench, type TestBench } from '../testing.ts';
-import type { WorkspaceManager } from '../workspace-manager.ts';
+import Fastify from 'fastify';
+import { describe, expect, it } from 'vitest';
+import { createTestBench } from '../testing.ts';
 import { registerAssistantBrainRoutes } from './routes.ts';
 import { TERMINAL_HOOK_PATH } from './terminal-hook.ts';
+import { RESTART_CHECK_MS } from './terminal-settings.ts';
 import { createAssistantBrainServices } from './services.ts';
 import type { AssistantDesktop } from './desktop.ts';
 import { createDesktop } from '@crowd-control/assistant-voice-pipeline';
@@ -76,9 +77,21 @@ function setup(
   const gitCalls: string[][] = [];
   const muted = { count: 0 };
   const identities: IdentityPatch[] = [];
+  const persona = {
+    text: 'Você é {nome}.',
+    view: {
+      path: '/persona.md',
+      honesty: 90,
+      humor: 75,
+      loadedAt: '',
+      problem: null,
+      identity: { name: 'Hub' } as { name?: string },
+    },
+    changes: [] as unknown[],
+  };
   const clock = { at: Date.parse('2026-11-28T12:00:00.000Z') };
-  const nextId = counter();
-  let run: RunAssistantTool = (_name, _input) => Promise.reject(new Error('no tool server'));
+  let ids = 0;
+  let run: RunAssistantTool = () => Promise.reject(new Error('no tool server'));
   const judge = createScriptedJudge((items) =>
     items.map((item) => ({ itemId: item.id, verdict }) as JudgeVerdict),
   );
@@ -125,10 +138,16 @@ function setup(
         return STARTING_ASSISTANT_STATUS;
       },
       stopSpeaking: () => undefined,
-      changeIdentity: (patch) => identities.push(patch),
+      changeIdentity: (patch) => {
+        identities.push(patch);
+        Object.assign(persona.view.identity, patch);
+      },
+      persona: () => persona.view,
+      personaText: () => persona.text,
+      changePersona: (change) => persona.changes.push(change),
     }),
     now: () => new Date(clock.at),
-    newId: () => `id-${String(nextId())}`,
+    newId: () => `id-${String((ids += 1))}`,
     ...(desktop === undefined ? {} : { desktop: () => desktop }),
     createBrain: (options) => {
       const session = { options, sent: [] as AssistantTurn[], accounts: [] as AccountTools[] };
@@ -219,6 +238,8 @@ function setup(
     cardsWritten,
     storedServers,
     checkerLife,
+    identities,
+    persona,
     registerShop: () => manager.registerProject(join(projects, 'shop'), 'shop').id,
     seeSession: (event: { payload: { session: Parameters<typeof manager.recordTerminal>[0] } }) => {
       manager.recordTerminal(event.payload.session);
@@ -229,56 +250,6 @@ function setup(
         .filter((event) => event.type === 'assistant.command_requested'),
     run: (...args: Parameters<RunAssistantTool>) => run(...args),
   };
-}
-
-const MORE_THAN_ONE_IDLE_CHECK_MS = 300;
-
-function terminalHookOf({
-  server,
-  dataDirectory,
-}: {
-  server: FastifyInstance;
-  dataDirectory: string;
-}) {
-  const transcript = join(dataDirectory, 'session.jsonl');
-  writeFileSync(transcript, '');
-  const secret = readFileSync(join(dataDirectory, ASSISTANT_TOOLS_SECRET_FILE), 'utf8').trim();
-  const hook = (body: object) =>
-    server.inject({
-      method: 'POST',
-      url: TERMINAL_HOOK_PATH,
-      headers: { authorization: `${TOKEN_SCHEME} ${secret}` },
-      payload: { transcript_path: transcript, ...body },
-    });
-  return { transcript, hook };
-}
-
-function restartedServices(
-  store: TestBench['store'],
-  { manager, browseRoot }: { manager: WorkspaceManager; browseRoot: string },
-) {
-  const unused = () => Promise.reject(new Error('unused'));
-  return createAssistantBrainServices({
-    config: {
-      dataDirectory: mkdtempSync(join(tmpdir(), 'crowd-control-data-')),
-      port: 4999,
-      browseRoot,
-      claudeConfigDirectory: '/no/claude',
-    },
-    manager,
-    store,
-    loops: { list: unused, read: unused, pause: unused, resume: unused, setMode: unused },
-    openTerminal: unused,
-    userServerDefinitions: () => ({}),
-    host: () => ({
-      setMuted: () => STARTING_ASSISTANT_STATUS,
-      stopSpeaking: () => undefined,
-      changeIdentity: () => undefined,
-    }),
-    now: () => new Date(),
-    newId: () => 'x',
-    toolServer: () => ({ type: 'http', url: 'http://x' }),
-  });
 }
 
 describe('the assistant brain, wired in the service', () => {
@@ -482,14 +453,23 @@ describe('the assistant brain, wired in the service', () => {
     expect(commandsSent().at(-1)?.payload).toMatchObject({
       command: { kind: 'type_into_terminal', terminalId: 'terminal-1', text: 'e o deploy?' },
     });
-    const { transcript, hook } = terminalHookOf({ server, dataDirectory });
+    const transcript = join(dataDirectory, 'session.jsonl');
+    writeFileSync(transcript, '');
+    const secret = readFileSync(join(dataDirectory, ASSISTANT_TOOLS_SECRET_FILE), 'utf8').trim();
+    const hook = (body: object) =>
+      server.inject({
+        method: 'POST',
+        url: TERMINAL_HOOK_PATH,
+        headers: { authorization: `${TOKEN_SCHEME} ${secret}` },
+        payload: { transcript_path: transcript, ...body },
+      });
     const context = await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'e o deploy?' });
     expect(context.json()).toMatchObject({
       hookSpecificOutput: { additionalContext: expect.stringContaining('Memória') as unknown },
     });
     appendFileSync(
       transcript,
-      `${JSON.stringify({ type: 'assistant', uuid: 'a1', message: { content: [{ type: 'text', text: 'Está no ar.' }] } })}\n`,
+      `${JSON.stringify({ type: 'assistant', uuid: 'a1', message: { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Está no ar.' }] } })}\n`,
     );
     await hook({ hook_event_name: 'Stop' });
     expect(events.slice(-2)).toEqual([
@@ -541,7 +521,16 @@ describe('the assistant brain, wired in the service', () => {
     await services.handOver.open();
     const { command } = await services.handOver.commandFor();
     expect(command).toContain("--model 'opus' --effort 'medium'");
-    const { transcript, hook } = terminalHookOf({ server, dataDirectory });
+    const transcript = join(dataDirectory, 'session.jsonl');
+    writeFileSync(transcript, '');
+    const secret = readFileSync(join(dataDirectory, ASSISTANT_TOOLS_SECRET_FILE), 'utf8').trim();
+    const hook = (body: object) =>
+      server.inject({
+        method: 'POST',
+        url: TERMINAL_HOOK_PATH,
+        headers: { authorization: `${TOKEN_SCHEME} ${secret}` },
+        payload: { transcript_path: transcript, ...body },
+      });
     await hook({
       hook_event_name: 'UserPromptSubmit',
       prompt: 'digitado',
@@ -550,7 +539,7 @@ describe('the assistant brain, wired in the service', () => {
     });
     appendFileSync(
       transcript,
-      `${JSON.stringify({ type: 'assistant', uuid: 'a1', message: { model: 'claude-opus-5-5', content: [{ type: 'text', text: 'Oi.' }] } })}\n`,
+      `${JSON.stringify({ type: 'assistant', uuid: 'a1', message: { model: 'claude-opus-5-5', stop_reason: 'end_turn', content: [{ type: 'text', text: 'Oi.' }] } })}\n`,
     );
     await hook({ hook_event_name: 'Stop' });
     const assistant = () => manager.snapshot().settings.assistant;
@@ -573,12 +562,122 @@ describe('the assistant brain, wired in the service', () => {
       type: 'terminal.closed',
       payload: { terminalId: 'terminal-1', end: 'exited', exitCode: 0 },
     });
-    await expect
-      .poll(() => terminals)
-      .toEqual([{ kind: 'assistant_conversation' }, { kind: 'assistant_conversation' }]);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(terminals).toEqual([
+      { kind: 'assistant_conversation' },
+      { kind: 'assistant_conversation' },
+    ]);
     expect((await services.handOver.commandFor()).command).toContain(
       "--model 'haiku' --effort 'high'",
     );
+    services.stop();
+  });
+
+  it('a project conversation shows its own model and effort, and never writes the assistant settings', async () => {
+    const { services, manager, projects, dataDirectory, bench, settle } = setup();
+    await services.start();
+    const folder = join(projects, 'assistant');
+    const before = manager.snapshot().settings.assistant;
+    await services.projects.attach(folder, null);
+    const brain = services.projects.current(folder)?.brain;
+    const transcript = join(dataDirectory, 'project.jsonl');
+    writeFileSync(transcript, '');
+    await brain?.prompted({
+      prompt: 'oi',
+      transcriptPath: transcript,
+      effort: 'xhigh',
+      source: 'user',
+    });
+    appendFileSync(
+      transcript,
+      `${JSON.stringify({ type: 'assistant', uuid: 'p1', message: { model: 'claude-fable-5-2', stop_reason: 'end_turn', content: [{ type: 'text', text: 'Oi.' }] } })}\n`,
+    );
+    brain?.stopped({ transcriptPath: transcript, effort: 'xhigh' });
+    await settle();
+    expect(manager.snapshot().settings.assistant).toEqual(before);
+    const attached = bench.store
+      .readStream(ASSISTANT_STREAM, 0)
+      .filter((event) => event.type === 'assistant.project_conversation_attached')
+      .at(-1);
+    expect(attached?.payload).toMatchObject({ model: 'fable', effort: 'xhigh' });
+    services.stop();
+  });
+
+  it('a project conversation speaks only its final answer, in the answer language', async () => {
+    const { services, projects, dataDirectory } = setup();
+    await services.start();
+    const folder = join(projects, 'assistant');
+    await services.projects.attach(folder, null);
+    const brain = services.projects.current(folder)?.brain;
+    const heard: string[] = [];
+    brain?.listen((event) => {
+      if (event.kind === 'piece') heard.push(event.text.trim());
+    });
+    const transcript = join(dataDirectory, 'final.jsonl');
+    writeFileSync(transcript, '');
+    await brain?.prompted({ prompt: 'oi', transcriptPath: transcript, source: 'user' });
+    const line = (uuid: string, stopReason: string, text: string) =>
+      `${JSON.stringify({ type: 'assistant', uuid, message: { stop_reason: stopReason, content: [{ type: 'text', text }] } })}\n`;
+    appendFileSync(transcript, line('p1', 'tool_use', 'Vou olhar os logs.'));
+    appendFileSync(transcript, line('p2', 'end_turn', 'Está tudo no ar.'));
+    brain?.stopped({ transcriptPath: transcript });
+    expect(heard).toEqual(['Está tudo no ar.']);
+    services.stop();
+  });
+
+  it('a change of model or effort on the face goes to the attached project conversation, the way it can take it', async () => {
+    const { services, manager, projects, server, commandsSent, settle } = setup();
+    await services.start();
+    const folder = join(projects, 'assistant');
+    const before = manager.snapshot().settings.assistant;
+    const running = (state: 'working' | 'idle', termProgram = 'vscode') => {
+      manager.recordTerminal({
+        id: 'session-running',
+        projectId: null,
+        directory: folder,
+        title: 'Corrige o frete',
+        state,
+        waiting: null,
+        agents: [],
+        startedAt: '2026-11-28T11:00:00.000Z',
+        lastActivityAt: '2026-11-28T11:00:00.000Z',
+        termProgram,
+      });
+    };
+    const change = (payload: object) =>
+      server.inject({ method: 'POST', url: ASSISTANT_PROJECT_OPTIONS_ROUTE, payload });
+    expect((await change({ model: 'sonnet' })).statusCode).toBe(409);
+    running('working');
+    await services.projects.attach(folder, 'session-running');
+    const typedCommands = () =>
+      commandsSent()
+        .map((event) => event.payload.command)
+        .filter((command) => command.kind === 'type_into_session');
+    const reply = await change({ model: 'sonnet', effort: 'high' });
+    expect(reply.json()).toEqual({ control: 'typed' });
+    await settle();
+    expect(typedCommands()).toEqual([]);
+    running('idle');
+    await new Promise((resolve) => setTimeout(resolve, RESTART_CHECK_MS * 1.5));
+    expect(typedCommands()).toEqual([
+      { kind: 'type_into_session', sessionId: 'session-running', text: '/model sonnet' },
+    ]);
+    expect((await change({ model: 'sonnet\n/exit' })).statusCode).toBeGreaterThanOrEqual(400);
+    expect(typedCommands()).toHaveLength(1);
+    running('idle', 'iTerm.app');
+    await services.projects.attach(folder, 'session-running');
+    const refused = await change({ effort: 'low' });
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json()).toMatchObject({ error: 'read_only' });
+    await services.projects.attach(folder, null);
+    expect((await change({ model: 'haiku' })).json()).toEqual({ control: 'restart' });
+    await settle();
+    expect(commandsSent().at(-1)?.payload.command).toEqual({
+      kind: 'type_into_terminal',
+      terminalId: 'terminal-1',
+      text: '/exit',
+    });
+    expect(manager.snapshot().settings.assistant).toEqual(before);
     services.stop();
   });
 
@@ -594,25 +693,20 @@ describe('the assistant brain, wired in the service', () => {
       mcpServers: [],
     });
     expect((await run('conversation_close', {})).isError).toBe(true);
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    try {
-      expect((await run('conversation_open', {})).isError).toBe(false);
-      await vi.advanceTimersByTimeAsync(MORE_THAN_ONE_IDLE_CHECK_MS);
-      expect(terminals).toEqual([]);
-      sessions[0]!.options.handlers.onTurnEnd({
-        isError: false,
-        durationMs: 1,
-        inputTokens: 0,
-        outputTokens: 0,
-        cacheReadTokens: 0,
-        cacheCreationTokens: 0,
-        costUsd: 0,
-      });
-      await vi.advanceTimersByTimeAsync(MORE_THAN_ONE_IDLE_CHECK_MS);
-      expect(terminals).toEqual([{ kind: 'assistant_conversation' }]);
-    } finally {
-      vi.useRealTimers();
-    }
+    expect((await run('conversation_open', {})).isError).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(terminals).toEqual([]);
+    sessions[0]!.options.handlers.onTurnEnd({
+      isError: false,
+      durationMs: 1,
+      inputTokens: 0,
+      outputTokens: 0,
+      cacheReadTokens: 0,
+      cacheCreationTokens: 0,
+      costUsd: 0,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(terminals).toEqual([{ kind: 'assistant_conversation' }]);
     services.stop();
   });
 
@@ -691,9 +785,32 @@ describe('the assistant brain, wired in the service', () => {
       type: 'assistant.conversation_started',
       payload: { sessionId: 'claude-9' },
     });
-    const again = restartedServices(bench.store, {
+    const again = createAssistantBrainServices({
+      config: {
+        dataDirectory: mkdtempSync(join(tmpdir(), 'crowd-control-data-')),
+        port: 4999,
+        browseRoot: '/tmp',
+        claudeConfigDirectory: '/no/claude',
+      },
       manager: bench.newManager(),
-      browseRoot: '/tmp',
+      store: bench.store,
+      loops: {
+        list: () => Promise.reject(new Error('unused')),
+        read: () => Promise.reject(new Error('unused')),
+        pause: () => Promise.reject(new Error('unused')),
+        resume: () => Promise.reject(new Error('unused')),
+        setMode: () => Promise.reject(new Error('unused')),
+      },
+      openTerminal: () => Promise.reject(new Error('unused')),
+      userServerDefinitions: () => ({}),
+      host: () => ({
+        setMuted: () => STARTING_ASSISTANT_STATUS,
+        stopSpeaking: () => undefined,
+        changeIdentity: () => undefined,
+      }),
+      now: () => new Date(),
+      newId: () => 'x',
+      toolServer: () => ({ type: 'http', url: 'http://x' }),
     });
     return expect(again.handOver.commandFor()).resolves.toMatchObject({
       command: expect.stringContaining("--resume 'claude-9'") as unknown,
@@ -917,6 +1034,21 @@ describe('memory, cards, files and secrets, wired in the service', () => {
     expect(recorded).toContain('confira ••••••');
   });
 
+  it('reads and changes a setting where it lives: the identity file, the persona file or the settings', async () => {
+    const { run, identities, persona, manager } = setup();
+    expect((await run('settings_list', { key: 'name' })).text).toContain(
+      '- name (the name) = "Hub"',
+    );
+    expect((await run('setting_change', { key: 'name', value: 'Outro' })).text).toContain(
+      'Changed name from "Hub" to "Outro".',
+    );
+    await run('setting_change', { key: 'voice', value: 'pm_alex' });
+    await run('setting_change', { key: 'personaTraits', value: { humor: 40 } });
+    expect(identities).toEqual([{ name: 'Outro' }]);
+    expect(assistantSettingsOf(manager.snapshot().settings).voice).toBe('pm_alex');
+    expect(persona.changes).toEqual([{ traits: { humor: 40 } }]);
+  });
+
   it('letting a project read its secret files is kept in the settings and read back on restart', async () => {
     const { services, bench, projects, run } = await withProject();
     expect(
@@ -926,9 +1058,32 @@ describe('memory, cards, files and secrets, wired in the service', () => {
       'API_KEY=sk-live-9f8a7b6c5d4e',
     );
     expect(services.mask.mask('sk-live-9f8a7b6c5d4e')).toBe('••••••');
-    const again = restartedServices(bench.store, {
+    const again = createAssistantBrainServices({
+      config: {
+        dataDirectory: mkdtempSync(join(tmpdir(), 'crowd-control-data-')),
+        port: 4999,
+        browseRoot: projects,
+        claudeConfigDirectory: '/no/claude',
+      },
       manager: bench.newManager(),
-      browseRoot: projects,
+      store: bench.store,
+      loops: {
+        list: () => Promise.reject(new Error('unused')),
+        read: () => Promise.reject(new Error('unused')),
+        pause: () => Promise.reject(new Error('unused')),
+        resume: () => Promise.reject(new Error('unused')),
+        setMode: () => Promise.reject(new Error('unused')),
+      },
+      openTerminal: () => Promise.reject(new Error('unused')),
+      userServerDefinitions: () => ({}),
+      host: () => ({
+        setMuted: () => STARTING_ASSISTANT_STATUS,
+        stopSpeaking: () => undefined,
+        changeIdentity: () => undefined,
+      }),
+      now: () => new Date(),
+      newId: () => 'x',
+      toolServer: () => ({ type: 'http', url: 'http://x' }),
     });
     expect((await again.routes.tools.run('read_file', { path: 'shop/.env' })).isError).toBe(false);
   });
@@ -940,9 +1095,32 @@ describe('memory, cards, files and secrets, wired in the service', () => {
       payload: { secretFiles: { shop: 'read' } },
     });
     const manager = bench.newManager();
-    restartedServices(bench.store, {
+    createAssistantBrainServices({
+      config: {
+        dataDirectory: mkdtempSync(join(tmpdir(), 'crowd-control-data-')),
+        port: 4999,
+        browseRoot: mkdtempSync(join(tmpdir(), 'crowd-control-projects-')),
+        claudeConfigDirectory: '/no/claude',
+      },
       manager,
-      browseRoot: mkdtempSync(join(tmpdir(), 'crowd-control-projects-')),
+      store: bench.store,
+      loops: {
+        list: () => Promise.reject(new Error('unused')),
+        read: () => Promise.reject(new Error('unused')),
+        pause: () => Promise.reject(new Error('unused')),
+        resume: () => Promise.reject(new Error('unused')),
+        setMode: () => Promise.reject(new Error('unused')),
+      },
+      openTerminal: () => Promise.reject(new Error('unused')),
+      userServerDefinitions: () => ({}),
+      host: () => ({
+        setMuted: () => STARTING_ASSISTANT_STATUS,
+        stopSpeaking: () => undefined,
+        changeIdentity: () => undefined,
+      }),
+      now: () => new Date(),
+      newId: () => 'x',
+      toolServer: () => ({ type: 'http', url: 'http://x' }),
     });
     expect(assistantSettingsOf(manager.snapshot().settings).secretFiles).toEqual({ shop: 'read' });
   });

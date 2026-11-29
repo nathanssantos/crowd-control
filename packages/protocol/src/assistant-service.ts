@@ -13,6 +13,8 @@ export const PROJECT_CONVERSATION_HOOK_PATH = '/hooks/project-conversation';
 const name = z.string().trim().min(1);
 
 export const PROJECT_CONVERSATION_ORIGINS = ['opened', 'running'] as const;
+export const PROJECT_OPTIONS_CONTROLS = ['restart', 'typed', 'read_only'] as const;
+
 export const projectConversationSchema = z.object({
   folder: name,
   sessionId: name.nullable(),
@@ -20,6 +22,10 @@ export const projectConversationSchema = z.object({
   origin: z.enum(PROJECT_CONVERSATION_ORIGINS),
   title: z.string().nullable(),
   canType: z.boolean(),
+  model: z.string().nullable().optional(),
+  effort: z.string().nullable().optional(),
+  waitingInTerminal: z.boolean().optional(),
+  optionsControl: z.enum(PROJECT_OPTIONS_CONTROLS).optional(),
 });
 export type ProjectConversation = z.infer<typeof projectConversationSchema>;
 

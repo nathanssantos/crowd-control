@@ -12,7 +12,7 @@ import {
   FALLBACK_ASSISTANT_MODELS,
 } from '@crowd-control/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
-import { counter, createTestBench } from '../testing.ts';
+import { createTestBench } from '../testing.ts';
 import { type AssistantHost, createAssistantHost } from './assistant-host.ts';
 import { createScriptedVoiceCatalog } from './voice-catalog.ts';
 import {
@@ -80,9 +80,7 @@ function fakeVoice(): FakeVoice {
     },
     showWindow: (shown) => {
       fake.calls.push(
-        ['show', shown.url, shown.token, ...(shown.mode === undefined ? [] : [shown.mode])].join(
-          ' ',
-        ),
+        `show ${shown.url} ${shown.token}${shown.mode === undefined ? '' : ` ${shown.mode}`}`,
       );
       return Promise.resolve(undefined);
     },
@@ -146,13 +144,13 @@ function startWith(
   const manager = bench.newManager();
   const clock = manualClock();
   const logged: string[] = [];
-  const nextId = counter();
+  let ids = 0;
   host = createAssistantHost({
     mode: 'native',
     browseRoot: bench.projectPath,
     manager,
     store: bench.store,
-    newId: () => `id-${String(nextId())}`,
+    newId: () => `id-${String((ids += 1))}`,
     now: clock.now,
     clock,
     brain: createScriptedBrain({ clock }),
@@ -169,7 +167,7 @@ function startWith(
 describe('the real voice pipeline in the native mode', () => {
   it('is unavailable while it starts, then the commands sent meanwhile reach it in order', async () => {
     const voice = fakeVoice();
-    let finish: (started: NativeVoiceStart) => void = (_started) => undefined;
+    let finish: (started: NativeVoiceStart) => void = () => undefined;
     const seen: { settings: (() => PipelineSettings) | null } = { settings: null };
     const { status, host: running } = start((settings) => {
       seen.settings = settings;
@@ -439,7 +437,7 @@ describe('the real voice pipeline in the native mode', () => {
 
   it('a pipeline that finishes starting after the service stopped is stopped at once', async () => {
     const voice = fakeVoice();
-    let finish: (started: NativeVoiceStart) => void = (_started) => undefined;
+    let finish: (started: NativeVoiceStart) => void = () => undefined;
     start(
       () =>
         new Promise((resolve) => {

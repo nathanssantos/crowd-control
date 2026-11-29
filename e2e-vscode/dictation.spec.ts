@@ -67,7 +67,7 @@ function recordingStatus(): Locator {
 
 async function sessionAction(name: string): Promise<void> {
   await session().click();
-  await session().getByRole('button', { name }).click();
+  await session().getByRole('button', { name, exact: true }).click();
 }
 
 async function dictatingFor(): Promise<string | null> {
@@ -121,7 +121,9 @@ test('a claude session in a VS Code terminal gets the microphone under Sessões'
   await window().getByRole('tab', { name: 'Crowd Control' }).click();
   await expect(session()).toBeVisible();
   await session().click();
-  await expect(session().getByRole('button', { name: 'Falar com esta sessão' })).toBeVisible();
+  await expect(
+    session().getByRole('button', { name: 'Falar com esta sessão', exact: true }),
+  ).toBeVisible();
 });
 
 test('the microphone on the session focuses its terminal, and the phrase lands there without Enter', async () => {

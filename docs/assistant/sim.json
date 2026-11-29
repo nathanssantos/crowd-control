@@ -16,46 +16,46 @@
     "runtime": "packages/assistant-runtime/src",
     "protocol": "packages/protocol/src"
   },
-  "nextId": 20,
+  "nextId": 21,
   "aliases": {
 
   },
   "covered": {
     "packages/assistant-brain/src/prompt.ts": {
-      "sha256": "6e1853c4257cf10ec841dc29ade665b752825f67dd9d9ec10391403e682a67b6",
-      "record": "P19.1"
+      "sha256": "271bc368fcd4d7fdf57104720d013afc00f2580c1e94289bed85ab0fa3075504",
+      "record": "P20.1"
     },
     "packages/assistant-runtime/src/default-persona.md": {
-      "sha256": "997b84207ee8a96f2f8020695d3d244c0b45442703d4c248c92c41dd71e4466e",
-      "record": "P5.1"
+      "sha256": "14b52b2b75e1c9c8af935f80da35dd26decb65f241b891e4dc105b380a59d044",
+      "record": "P18.3"
     },
     "packages/assistant-brain/src/checker.ts": {
-      "sha256": "6d060e157ca922ccfd72a20c5ee4f141d953cceedd32d6792596acb7000d6311",
-      "record": "P19.1"
+      "sha256": "68d0aace3b10eff64f2129ce5459db223040039f2a124149bc3233b45ed9efc4",
+      "record": "P20.1"
     },
     "packages/assistant-gate/src/declarations.ts": {
-      "sha256": "b86ff98d204fbb00a5c143a2edf6c51dbe5d8ed3771e9c22edaf86281119cdc7",
-      "record": "P19.1"
+      "sha256": "dc21f56fb45c9c71961a745749c43b504c1055dc183c0c69b67e2c8854d607d4",
+      "record": "P20.1"
     },
     "packages/assistant-brain/src/judge.ts": {
-      "sha256": "510dbe28ab4e287f3233afbc3516fcb1d0589c18599463367dfafa1449bbf702",
-      "record": "P19.1"
+      "sha256": "596fcb061e83fd94d9023ae1fde2e433aa642c85e8b773d38a00e69bb3643fd8",
+      "record": "P20.1"
     },
     "packages/assistant-brain/src/tool-server.ts": {
-      "sha256": "4405e1f25f9596673725f39e2583d5d223838ee742076659a6ba4154c766675d",
-      "record": "P12.1"
+      "sha256": "19771ce90f1ab2a9279b8f60e6fcd3a4c3f17c423912a65b72e1c4a5833842f4",
+      "record": "P18.2"
     },
     "voice/src/assistant_voice/vad.py": {
       "sha256": "1d6bd39803eea25a4bfa1d52be3fb2c019076661f3eb9741c0728125be2f786a",
-      "record": "P18.1"
+      "record": "P19.1"
     },
     "voice/src/assistant_voice/transcript_quality.py": {
       "sha256": "fbb2712af357c65cdbaf0d56c73c58d172ee149793e3be0a1e386e0b43ae0448",
-      "record": "P18.1"
+      "record": "P19.1"
     },
     "voice/src/assistant_voice/request_text.py": {
       "sha256": "472c9187f5b2f41a232c794128267e297b654e2ac45f01b70c32cb6c3f5afeac",
-      "record": "P18.1"
+      "record": "P19.1"
     },
     "apps/daemon/src/assistant-brain/terminal-prompts.ts": {
       "sha256": "59be727dc2888cd582d596daa3d112ea1d3c96070c32522dfe6b61b6fda562b1",
@@ -453,10 +453,60 @@
     },
     {
       "id": "P18",
-      "rootCause": "Python harness files had no formatter or linter; style drifted by file",
+      "rootCause": "Only some settings changed by voice; each rule lived in its own place",
       "records": [
         {
           "id": "P18.1",
+          "rationale": "Fixed rule: any setting may change; look with settings_list, change with setting_change",
+          "predicted": "asked to change a setting, the brain lists, changes and says what changed in a few words",
+          "observed": null,
+          "model": "claude-opus-5-5",
+          "domain": "conversation",
+          "files": ["brain:prompt.ts"],
+          "commit": "c188a54",
+          "kept": true
+        },
+        {
+          "id": "P18.2",
+          "rationale": "settings_list, on demand, gives each value, range, step, class, plus voices and models",
+          "predicted": "slower, louder, back as it was: one step from the listed value, or the previous value",
+          "observed": null,
+          "model": "claude-opus-5-5",
+          "domain": "conversation",
+          "files": ["brain:tool-server.ts"],
+          "commit": "c188a54",
+          "kept": true
+        },
+        {
+          "id": "P18.3",
+          "rationale": "The default persona no longer fixes Portuguese; the answer language setting decides",
+          "predicted": "English voice or setting: the persona never pulls answers back to Portuguese",
+          "observed": null,
+          "model": "claude-opus-5-5",
+          "domain": "conversation",
+          "files": ["runtime:default-persona.md"],
+          "commit": "c0366e0",
+          "kept": true
+        },
+        {
+          "id": "P18.4",
+          "rationale": "The setting_change summary and spoken line come from the settings registry",
+          "predicted": "a held setting is said with its label and value, in the answer language",
+          "observed": null,
+          "model": "claude-opus-5-5",
+          "domain": "gate",
+          "files": ["gate:declarations.ts"],
+          "commit": "df2f40d",
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": "P19",
+      "rootCause": "Python harness files had no formatter or linter; style drifted by file",
+      "records": [
+        {
+          "id": "P19.1",
           "rationale": "Format with Ruff and apply lint fixes; no logic change",
           "predicted": "no behaviour change; voice suite all pass",
           "observed": null,
@@ -469,11 +519,11 @@
       ]
     },
     {
-      "id": "P19",
+      "id": "P20",
       "rootCause": "TS harness files broke the lint size limits (parameters, nesting, length)",
       "records": [
         {
-          "id": "P19.1",
+          "id": "P20.1",
           "rationale": "Group long parameter lists into objects, extract helpers; no logic or text change",
           "predicted": "no behaviour change; same prompt and spoken text; gate and brain suites pass",
           "observed": "tests: gate 880/880 and brain 122/122 pass; conversation untested",

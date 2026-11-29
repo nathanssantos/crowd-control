@@ -29,21 +29,21 @@ function oneLine(text: string): string {
   return flat.length > TITLE_LENGTH ? `${flat.slice(0, TITLE_LENGTH - 1)}…` : flat;
 }
 
-function textOf(content: unknown): string {
-  if (typeof content === 'string') return content;
-  if (!Array.isArray(content)) return '';
-  return content
-    .map((block: unknown) => {
-      const typed = block as { type?: unknown; text?: unknown };
-      return typed.type === 'text' && typeof typed.text === 'string' ? typed.text : '';
-    })
-    .join(' ');
-}
-
 function promptOf(entry: TranscriptEntry): string | null {
   if (entry.type !== 'user' || entry.isSidechain === true) return null;
   const content = entry.message?.content;
-  const trimmed = textOf(content).trim();
+  const text =
+    typeof content === 'string'
+      ? content
+      : Array.isArray(content)
+        ? content
+            .map((block: unknown) => {
+              const typed = block as { type?: unknown; text?: unknown };
+              return typed.type === 'text' && typeof typed.text === 'string' ? typed.text : '';
+            })
+            .join(' ')
+        : '';
+  const trimmed = text.trim();
   return trimmed === '' || trimmed.startsWith(ENGINE_MESSAGE) ? null : trimmed;
 }
 
@@ -86,7 +86,8 @@ export function transcriptsFolderOf(configDirectory: string, folder: string): st
 }
 
 export function projectHistory(
-  { configDirectory, folder }: { configDirectory: string; folder: string },
+  configDirectory: string,
+  folder: string,
   limit: number,
 ): ProjectSession[] {
   const transcripts = transcriptsFolderOf(configDirectory, folder);

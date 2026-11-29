@@ -481,7 +481,7 @@ describe('the voice in the settings', () => {
     await user.click(screen.getByRole('button', { name: 'Ouvir a voz Heart' }));
     expect(assistantPreviewVoice).toHaveBeenCalledWith(
       'af_heart',
-      expect.stringMatching(/^Hello, I'm /),
+      expect.stringMatching(/^Hello, I'm /) as unknown,
     );
     expect(updateSettings).not.toHaveBeenCalledWith({ assistant: { voice: 'af_heart' } });
   });
@@ -511,5 +511,15 @@ describe('the voice in the settings', () => {
     expect(
       screen.getByRole('slider', { name: 'Espera antes de mandar um pedido ao projeto' }),
     ).toHaveAttribute('aria-valuetext', '3 s');
+  });
+});
+
+describe('the name in the background', () => {
+  it('is off by default, and turning it on saves only that', async () => {
+    const { updateSettings, user } = renderSettings();
+    const toggle = screen.getByRole('switch', { name: 'Nome ao fundo' });
+    expect(toggle).not.toBeChecked();
+    await user.click(toggle);
+    expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { nameWatermark: true } });
   });
 });

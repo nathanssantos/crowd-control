@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { withFrontMatter } from './front-matter.ts';
+import { withBody, withFrontMatter } from './front-matter.ts';
 
 const BYTE_ORDER_MARK = String.fromCharCode(0xfeff);
 
@@ -50,5 +50,35 @@ describe('changing the front matter of an assistant file', () => {
 
   it('no change gives the same text back', () => {
     expect(withFrontMatter(FILE, {})).toBe(FILE);
+  });
+});
+
+describe('replacing the text of an assistant file', () => {
+  it('keeps the header byte for byte and puts the new text after it', () => {
+    expect(withBody(FILE, 'Novo texto.\nSegunda linha.')).toBe(
+      [
+        '---',
+        'nome: Hub',
+        'Voz: pm_alex   ',
+        '# a note kept as it is',
+        'humor: 75',
+        '---',
+        '',
+        'Novo texto.',
+        'Segunda linha.',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('keeps the byte order mark and the line breaks of the file', () => {
+    const windows = `${BYTE_ORDER_MARK}---\r\nhumor: 75\r\n---\r\nVelho.\r\n`;
+    expect(withBody(windows, 'Novo.\nOutro.')).toBe(
+      `${BYTE_ORDER_MARK}---\r\nhumor: 75\r\n---\r\n\r\nNovo.\r\nOutro.\r\n`,
+    );
+  });
+
+  it('a file with no header becomes only the text', () => {
+    expect(withBody('Velho.', 'Novo.')).toBe('Novo.\n');
   });
 });

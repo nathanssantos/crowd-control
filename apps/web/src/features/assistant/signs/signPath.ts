@@ -35,12 +35,7 @@ export function closedPolyline(...points: readonly Point[]): Stroke {
   return first === undefined ? polyline() : polyline(...points, first);
 }
 
-interface Circle {
-  center: Point;
-  radius: number;
-}
-
-function onCircle({ center, radius }: Circle, angle: number): Point {
+function onCircle(center: Point, radius: number, angle: number): Point {
   return [center[0] + radius * Math.cos(angle), center[1] + radius * Math.sin(angle)];
 }
 
@@ -59,8 +54,8 @@ export function arcSegments(options: {
   for (let index = 0; index < pieces; index += 1) {
     const start = from + step * index;
     const end = start + step;
-    const startPoint = onCircle({ center, radius }, start);
-    const endPoint = onCircle({ center, radius }, end);
+    const startPoint = onCircle(center, radius, start);
+    const endPoint = onCircle(center, radius, end);
     segments.push({
       kind: 'cubic',
       first: [startPoint[0] - handle * Math.sin(start), startPoint[1] + handle * Math.cos(start)],
@@ -73,7 +68,7 @@ export function arcSegments(options: {
 
 export function arc(options: { center: Point; radius: number; from: number; to: number }): Stroke {
   return {
-    from: onCircle(options, options.from),
+    from: onCircle(options.center, options.radius, options.from),
     segments: arcSegments(options),
   };
 }

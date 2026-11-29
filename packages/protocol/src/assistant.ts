@@ -160,6 +160,7 @@ export const assistantSettingsObjectSchema = z.object({
       error: `the speech rate moves in steps of ${String(SPEECH_RATE_STEP)}`,
     }),
   projectRequestDelayMs: z.number().int().min(0).max(LONGEST_PROJECT_REQUEST_DELAY_MS),
+  nameWatermark: z.boolean(),
   listeningHours: listeningHoursSchema,
   teamsSending: z.boolean(),
   allowedConnectors: z.array(z.string().trim().min(1).max(PHRASE_LENGTH)).nullable(),
@@ -246,6 +247,7 @@ export const VOICE_PROBLEMS = [
   'voice_start_failed',
   'microphone_silent',
   'microphone_permission',
+  'microphone_permission_pending',
 ] as const;
 export type VoiceProblem = (typeof VOICE_PROBLEMS)[number];
 
@@ -500,6 +502,18 @@ export type WriteBody = z.infer<typeof writeBodySchema>;
 export const assistantConversationChoiceSchema = z.object({
   sessionId: z.string().min(1).nullable(),
 });
+const MODEL_NAME = /^[\w.[\]-]+$/u;
+export const ASSISTANT_PROJECT_OPTIONS_ROUTE = '/api/assistant/project-conversation/options';
+export const projectOptionsBodySchema = z
+  .object({
+    model: z.string().trim().regex(MODEL_NAME).max(100).optional(),
+    effort: z.enum(EFFORT_LEVELS).optional(),
+  })
+  .refine((body) => body.model !== undefined || body.effort !== undefined, {
+    error: 'a model or an effort is needed',
+  });
+export type ProjectOptionsBody = z.infer<typeof projectOptionsBodySchema>;
+
 export const projectConversationChoiceSchema = z.object({
   project: z.object({
     sessionId: z.string().min(1).nullable(),

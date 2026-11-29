@@ -67,6 +67,7 @@ export const SAMPLE_INPUTS: Readonly<Record<AssistantToolName, Record<string, un
   },
   memory_remove: { note: 'canal-de-deploy' },
   memory_undo: {},
+  settings_list: {},
   setting_change: { key: 'model', value: 'sonnet' },
   setting_undo: {},
   loop_set_mode: { projectId: 'shop', scope: 'epic-9', mode: 'economico' },

@@ -5,16 +5,8 @@ export interface Correction {
   term: string;
 }
 
-const SENTENCE_ENDINGS = new Set(['.', '!', '?']);
-
-function withoutFinalMarks(text: string): string {
-  let end = text.length;
-  while (end > 0 && SENTENCE_ENDINGS.has(text.charAt(end - 1))) end -= 1;
-  return text.slice(0, end);
-}
-
 export function echoAnswer(text: string, corrections: readonly Correction[]): string {
-  const heard = withoutFinalMarks(text.trim());
+  const heard = text.trim().replace(/[.!?]+$/u, '');
   const base = heard === '' ? 'Não entendi nada.' : `Entendi: ${heard}.`;
   const terms = [...new Set(corrections.map((correction) => correction.term))];
   return terms.length === 0 ? base : `${base} Termos em inglês: ${terms.join(', ')}.`;

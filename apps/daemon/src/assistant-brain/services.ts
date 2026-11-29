@@ -19,6 +19,7 @@ import {
   type RewriteInput,
   type UserServerDefinitions,
   type RunAssistantTool,
+  type SituationInput,
 } from '@crowd-control/assistant-brain';
 import {
   type AssistantGate,
@@ -44,17 +45,21 @@ import {
   type AssistantSettingKey,
   type AssistantState,
   assistantSettingsOf,
+  type AssistantVoice,
   type EventEnvelope,
   type IdentityPatch,
   LOOPBACK_HOST,
   type LoopSummary,
   type OpenedTerminal,
+  type PersonaView,
   PROJECT_CONVERSATION_HOOK_PATH,
   type ProjectConversation,
+  type ProjectOptionsBody,
   type SecretFileMode,
+  settingsWithIdentity,
   type TerminalPurpose,
-  type UserUtterance,
 } from '@crowd-control/protocol';
+import type { PersonaChange } from '../assistant/persona-file.ts';
 import type { AssistantHost } from '../assistant/assistant-host.ts';
 import { assistantHomeOf, ensureAssistantHome, type RunGit, runGit } from '../assistant-home.ts';
 import type { DaemonConfig } from '../config.ts';
@@ -71,21 +76,20 @@ import {
   type SessionExtras,
 } from './brain-adapter.ts';
 import { createSyncedBrain } from './synced-brain.ts';
-import { createTerminalBrain, type TerminalBrain, terminalTarget } from './terminal-brain.ts';
+import { createTerminalBrain, terminalTarget } from './terminal-brain.ts';
 import { TERMINAL_RULES } from './terminal-prompts.ts';
 import { isAlive } from '../observation/machine.ts';
 import { TERMINAL_HOOK_PATH } from './terminal-hook.ts';
 import {
   createTerminalSettings,
-  type TerminalSettings,
-  type TerminalSettingsOptions,
+  RESTART_CHECK_MS,
+  type SessionValues,
 } from './terminal-settings.ts';
+import type { ProjectOptionsOutcome } from './routes.ts';
 import { createEventCommandChannel, type EventCommandChannel } from './command-channel.ts';
 import { createHandOver, type HandOverService } from './hand-over.ts';
 import {
-  type AttachedProject,
   createProjectConversations,
-  type ProjectConversationsOptions,
   type ProjectConversationsService,
   sameFolder,
   SESSIONS_LISTED,
@@ -110,7 +114,7 @@ import { loadProjectEnvironment } from './secret-files.ts';
 import { createSecretMask, type SecretMask } from './secret-mask.ts';
 import type { AssistantBrainRoutes } from './routes.ts';
 import { createToolRunner } from './tool-runner.ts';
-import { createToolExecutors, type ToolExecutorDependencies } from './tools.ts';
+import { createToolExecutors } from './tools.ts';
 
 const CLAUDE_AI_SCOPE = 'claudeai';
 const PLAYWRIGHT = 'playwright';
@@ -139,6 +143,10 @@ export interface AssistantBrainServicesOptions {
     setProjectConversation?: (conversation: ProjectConversation | null) => void;
     voiceRefusal?: (voiceId: string) => string | null;
     voice?: () => string;
+    persona?: () => PersonaView;
+    personaText?: () => string;
+    changePersona?: (change: PersonaChange) => unknown;
+    voices?: () => readonly AssistantVoice[] | null;
   };
   now: () => Date;
   newId: () => string;
@@ -170,6 +178,8 @@ export interface AssistantBrainServices {
 }
 
 const IDLE_CHECK_MS = 200;
+const MODEL_COMMAND = '/model';
+const EFFORT_COMMAND = '/effort';
 const EXIT_COMMAND = '/exit';
 
 const SESSION_TOOLS: ReadonlySet<string> = new Set(
@@ -234,56 +244,11 @@ function lastSessionIn(events: readonly EventEnvelope[]): string | null {
   return last?.type === 'assistant.conversation_chosen' ? last.payload.sessionId : null;
 }
 
-type AssistantSettings = ReturnType<typeof assistantSettingsOf>;
-type Recorded = Parameters<EventStore['append']>[0];
-type SessionLauncher = ReturnType<typeof createSessionLauncher>;
-
-interface ServiceContext {
-  options: AssistantBrainServicesOptions;
-  settings: () => AssistantSettings;
-  home: () => string;
-  projectsFolder: () => string;
-  configDirectory: () => string | null;
-  claudeConfig: () => string;
-  voiceInUse: () => string;
-  answerLanguage: () => ReturnType<typeof answerLanguageOf>;
-  mask: SecretMask;
-  record: (event: Recorded) => void;
-  modelCheck: () => { configDirectory: string | null; model: string; dataDirectory: string };
-}
-
-interface ConversationControl {
-  open: () => boolean;
-  close: () => Promise<boolean>;
-}
-
-interface ServicesState {
-  sessionId: string | null;
-  modelChoices: readonly ModelChoice[] | null;
-  userServersInUse: string[];
-  flow: AuthorizationFlow | null;
-  launchSession: SessionLauncher | null;
-  handOver: HandOverService | null;
-  conversation: ConversationControl;
-}
-
-interface Knowledge {
-  files: ReturnType<typeof createProjectFiles>;
-  memory: ReturnType<typeof createMemory>;
-  cards: ReturnType<typeof createProjectCards>;
-  lookup: ProjectLookup;
-  delivery: ReturnType<typeof createRulesDelivery>;
-}
-
-interface ProjectLookup {
-  folderOfProjectId: (projectId: string | null) => ProjectFolder | null;
-  projectIdOf: (path: string) => string | null;
-}
-
-function createServiceContext(options: AssistantBrainServicesOptions): ServiceContext {
-  const { manager, now, config } = options;
+export function createAssistantBrainServices(
+  options: AssistantBrainServicesOptions,
+): AssistantBrainServices {
+  const { manager, store, loops, now, newId, config } = options;
   const settings = () => assistantSettingsOf(manager.snapshot().settings);
-  const projectsFolder = () => manager.snapshot().settings.projectsFolder ?? config.browseRoot;
   const home = () =>
     assistantHomeOf({
       chosenHome: config.assistantHome ?? settings().home,
@@ -291,42 +256,25 @@ function createServiceContext(options: AssistantBrainServicesOptions): ServiceCo
     });
   const configDirectory = () => accountInUse(manager.snapshot(), now())?.configDirectory ?? null;
   const mask = createSecretMask();
-  const voiceInUse = () => options.host().voice?.() ?? settings().voice;
-  return {
-    options,
-    settings,
-    home,
-    projectsFolder,
-    configDirectory,
-    claudeConfig: () => configDirectory() ?? config.claudeConfigDirectory,
-    voiceInUse,
-    answerLanguage: () => answerLanguageOf(settings().answerLanguage, voiceInUse()),
-    mask,
-    record: (event) => {
-      options.store.append(mask.maskDeep(event));
-    },
-    modelCheck: () => ({
-      configDirectory: configDirectory(),
-      model: settings().model,
-      dataDirectory: home(),
-    }),
+  const record = (event: Parameters<EventStore['append']>[0]) => {
+    store.append(mask.maskDeep(event));
   };
-}
-
-function restoreRecorded({ options, settings }: ServiceContext): string | null {
-  const recorded = options.store.readStream(ASSISTANT_STREAM, 0);
+  const recorded = store.readStream(ASSISTANT_STREAM, 0);
+  let sessionId = lastSessionIn(recorded);
   const secretFilesRecorded = lastSecretFilesIn(recorded);
   if (
     Object.keys(settings().secretFiles).length === 0 &&
     Object.keys(secretFilesRecorded).length > 0
   ) {
-    options.manager.updateSettings({ assistant: { secretFiles: secretFilesRecorded } });
+    manager.updateSettings({ assistant: { secretFiles: secretFilesRecorded } });
   }
-  return lastSessionIn(recorded);
-}
+  const projectsFolder = () => manager.snapshot().settings.projectsFolder ?? config.browseRoot;
 
-function createGate(context: ServiceContext): { gate: AssistantGate; checker: WarmChecker } {
-  const { options, modelCheck, settings, voiceInUse, mask } = context;
+  const modelCheck = () => ({
+    configDirectory: configDirectory(),
+    model: settings().model,
+    dataDirectory: home(),
+  });
   const judge: Judge = options.judge ?? {
     decide: (items, utterance) => createModelJudge(modelCheck()).decide(items, utterance),
   };
@@ -334,208 +282,183 @@ function createGate(context: ServiceContext): { gate: AssistantGate; checker: Wa
     isFaithfulRelay: (utterance, requestText) =>
       createModelRelayCheck(modelCheck()).isFaithfulRelay(utterance, requestText),
   };
-  const gateSettings = (key: AssistantSettingKey): unknown => {
+
+  const voiceInUse = () => options.host().voice?.() ?? settings().voice;
+  const answerLanguage = () => answerLanguageOf(settings().answerLanguage, voiceInUse());
+  const identity = () => options.host().persona?.().identity ?? {};
+  const settingValue = (key: AssistantSettingKey): unknown => {
     if (key === 'voice') return voiceInUse();
-    const stored: Record<string, unknown> = settings();
-    return stored[key];
+    if (key === 'personaText') return options.host().personaText?.() ?? null;
+    if (key === 'personaTraits') {
+      const view = options.host().persona?.();
+      return view === undefined ? null : { honestidade: view.honesty, humor: view.humor };
+    }
+    const current: Record<string, unknown> = settingsWithIdentity(settings(), identity());
+    return current[key];
   };
+  const identityDeclares = (key: AssistantSettingKey): boolean =>
+    Object.hasOwn(identity(), key) && (identity() as Record<string, unknown>)[key] !== undefined;
   const checker: WarmChecker = options.checker ?? createModelChecker(modelCheck);
   const gate = createAssistantGate({
     judge,
     relay,
     checker,
-    settings: { read: gateSettings },
-    record: context.record,
-    now: options.now,
-    newId: options.newId,
+    settings: { read: settingValue },
+    record,
+    now,
+    newId,
     protect: (values) => {
       mask.protect(values);
     },
   });
-  return { gate, checker };
-}
 
-function createProjectLookup(
-  { options }: ServiceContext,
-  cards: ReturnType<typeof createProjectCards>,
-): ProjectLookup {
-  const { manager } = options;
-  return {
-    folderOfProjectId: (projectId) => {
-      const registered = projectId === null ? undefined : manager.snapshot().projects[projectId];
-      if (!registered) return null;
-      const path = realPath(registered.path);
-      return cards.projects().find((project) => realPath(project.path) === path) ?? null;
-    },
-    projectIdOf: (path) =>
-      Object.values(manager.snapshot().projects).find(
-        (project) => realPath(project.path) === realPath(path),
-      )?.id ?? null,
-  };
-}
+  const commands = createEventCommandChannel({ record, newId, now });
 
-interface CallProjectParts {
-  context: ServiceContext;
-  cards: ReturnType<typeof createProjectCards>;
-  lookup: ProjectLookup;
-}
-
-function projectOfSession({ context, lookup }: CallProjectParts, sessionId: string): string | null {
-  const session = context.options.manager.snapshot().terminals[sessionId];
-  return lookup.folderOfProjectId(session?.projectId ?? null)?.name ?? null;
-}
-
-function projectOfCall(parts: CallProjectParts, call: ToolCall): string | null {
-  const input = (call.input ?? {}) as Record<string, unknown>;
-  if (SESSION_TOOLS.has(call.toolName) && typeof input.sessionId === 'string') {
-    return projectOfSession(parts, input.sessionId);
+  async function loopsByProject(): Promise<Record<string, LoopSummary[]>> {
+    const projects = Object.values(manager.snapshot().projects);
+    const listed = await Promise.all(
+      projects.map(async (project) => {
+        const found = await loops.list(project.path).catch(() => ({ loops: [] }));
+        return [project.id, found.loops] as const;
+      }),
+    );
+    return Object.fromEntries(listed);
   }
-  if (PROJECT_TOOLS.has(call.toolName) && typeof input.projectId === 'string') {
-    return parts.lookup.folderOfProjectId(input.projectId)?.name ?? null;
-  }
-  if (call.toolName === OPEN_SESSION_TOOL && typeof input.project === 'string') {
-    const name = input.project;
-    return parts.cards.projects().some((project) => project.name === name) ? name : null;
-  }
-  return null;
-}
 
-function vocabularyOf({ context, cards, lookup }: CallProjectParts) {
-  const { manager } = context.options;
-  return cards.projects().map((project) => {
-    const projectId = lookup.projectIdOf(project.path);
-    const titles = Object.values(manager.snapshot().terminals)
-      .filter((session) => projectId !== null && session.projectId === projectId)
-      .flatMap((session) => session.title ?? []);
-    const registered =
-      projectId === null ? [] : [manager.snapshot().projects[projectId]?.name ?? ''];
-    return {
-      name: project.name,
-      terms: [...registered, ...titles, ...projectSources(project, context.claudeConfig()).skills],
-    };
+  const situation = async (): Promise<SituationInput> => ({
+    state: manager.snapshot(),
+    now: now(),
+    loops: await loopsByProject(),
   });
-}
 
-function writingRulesFor(
-  { context, cards }: CallProjectParts,
-  projects: readonly string[],
-): string {
-  const owner = ownerRules(context.claudeConfig());
-  const ownerWriting = owner === null ? null : writingRulesIn(owner, 'CLAUDE.md da pessoa');
-  const projectWriting = projects.flatMap((name) => {
-    const folder = cards.projects().find((project) => project.name === name);
-    return folder ? projectWritingRules(folder.path) : [];
-  });
-  return [...(ownerWriting === null ? [] : [ownerWriting]), ...projectWriting].join('\n\n');
-}
-
-function createKnowledge(context: ServiceContext): Knowledge {
-  const { options, settings, mask, modelCheck } = context;
-  const git = options.git ? { git: options.git } : {};
   const files = createProjectFiles({
-    projectsFolder: context.projectsFolder,
-    dataDirectory: options.config.dataDirectory,
+    projectsFolder,
+    dataDirectory: config.dataDirectory,
     secretMode: (project) => settings().secretFiles[project] ?? 'names',
     mask,
   });
-  const memory = createMemory({ home: context.home, mask: mask.mask, ...git });
+  const memory = createMemory({
+    home,
+    mask: mask.mask,
+    ...(options.git ? { git: options.git } : {}),
+  });
   const writeCard: CardWriter =
     options.writeCard ?? ((sources) => createModelCardWriter(modelCheck())(sources));
+  const claudeConfig = () => configDirectory() ?? config.claudeConfigDirectory;
   const writeOwnerCard: OwnerCardWriter =
     options.writeOwnerCard ?? ((sources) => createModelOwnerCardWriter(modelCheck())(sources));
   const cards = createProjectCards({
-    projectsFolder: context.projectsFolder,
-    home: context.home,
+    projectsFolder,
+    home,
     writeCard,
     writeOwnerCard,
-    claudeConfigDirectory: context.claudeConfig,
-    ...git,
+    claudeConfigDirectory: claudeConfig,
+    ...(options.git ? { git: options.git } : {}),
   });
-  const lookup = createProjectLookup(context, cards);
-  const parts: CallProjectParts = { context, cards, lookup };
-  const delivery = createRulesDelivery({
-    vocabulary: () => vocabularyOf(parts),
-    card: (project) => cards.read(project),
-    writingRules: (projects) => writingRulesFor(parts, projects),
-    projectOfCall: (call) => projectOfCall(parts, call),
-  });
-  return { files, memory, cards, lookup, delivery };
-}
-
-type RuleSourceInput = Parameters<ToolExecutorDependencies['readRuleSource']>[0];
-
-function readRuleSource(
-  { context, knowledge }: { context: ServiceContext; knowledge: Knowledge },
-  input: RuleSourceInput,
-): string {
-  const claudeConfig = context.claudeConfig;
-  if (input.source === 'owner_rules') return ownerRules(claudeConfig()) ?? 'Não há regras gerais.';
-  const folder = knowledge.cards.projects().find((project) => project.name === input.project);
-  if (!folder) throw new Refused(`Não há projeto ${input.project ?? ''} na pasta dos projetos.`);
-  return input.file === undefined
-    ? (claudeMemoryIndex(claudeConfig(), folder.path) ?? 'O projeto não tem memória do Claude.')
-    : claudeMemoryNote({ configDirectory: claudeConfig(), projectPath: folder.path }, input.file);
-}
-
-interface SecretRewrite {
-  cards: ReturnType<typeof createProjectCards>;
-  mask: SecretMask;
-  injectedSecrets: SecretMask;
-}
-
-function rewriteWithSecrets(
-  { cards, mask, injectedSecrets }: SecretRewrite,
-  call: Parameters<RewriteInput>[0],
-): ReturnType<RewriteInput> {
-  const secrets = stringsIn(call.input).flatMap(projectSecretsIn);
-  if (secrets.length === 0) return Promise.resolve({ kind: 'unchanged' });
-  const values = new Map<string, string>();
-  for (const secret of secrets) {
-    const folder = cards.projects().find((project) => project.name === secret.project);
-    const value = folder ? loadProjectEnvironment(folder.path, mask)[secret.key] : undefined;
-    if (value === undefined) {
-      return Promise.resolve({
-        kind: 'refused',
-        reason: `O projeto ${secret.project} não tem a chave ${secret.key} no arquivo .env. Nada foi digitado.`,
-      });
+  const folderOfProjectId = (projectId: string | null): ProjectFolder | null => {
+    const registered = projectId === null ? undefined : manager.snapshot().projects[projectId];
+    if (!registered) return null;
+    const path = realPath(registered.path);
+    return cards.projects().find((project) => realPath(project.path) === path) ?? null;
+  };
+  const projectIdOf = (path: string): string | null =>
+    Object.values(manager.snapshot().projects).find(
+      (project) => realPath(project.path) === realPath(path),
+    )?.id ?? null;
+  const projectOfCall = (call: ToolCall): string | null => {
+    const input = (call.input ?? {}) as Record<string, unknown>;
+    if (SESSION_TOOLS.has(call.toolName) && typeof input.sessionId === 'string') {
+      const session = manager.snapshot().terminals[input.sessionId];
+      return folderOfProjectId(session?.projectId ?? null)?.name ?? null;
     }
-    values.set(secretPlaceholder(secret), value);
-  }
-  mask.protect([...values.values()]);
-  injectedSecrets.protect([...values.values()]);
-  return Promise.resolve({
-    kind: 'rewritten',
-    input: withSecrets(call.input, values) as Record<string, unknown>,
+    if (PROJECT_TOOLS.has(call.toolName) && typeof input.projectId === 'string') {
+      return folderOfProjectId(input.projectId)?.name ?? null;
+    }
+    if (call.toolName === OPEN_SESSION_TOOL && typeof input.project === 'string') {
+      const name = input.project;
+      return cards.projects().some((project) => project.name === name) ? name : null;
+    }
+    return null;
+  };
+  const vocabulary = () =>
+    cards.projects().map((project) => {
+      const projectId = projectIdOf(project.path);
+      const titles = Object.values(manager.snapshot().terminals)
+        .filter((session) => projectId !== null && session.projectId === projectId)
+        .flatMap((session) => session.title ?? []);
+      const registered =
+        projectId === null ? [] : [manager.snapshot().projects[projectId]?.name ?? ''];
+      return {
+        name: project.name,
+        terms: [...registered, ...titles, ...projectSources(project, claudeConfig()).skills],
+      };
+    });
+  const writingRules = (projects: readonly string[]) => {
+    const owner = ownerRules(claudeConfig());
+    const ownerWriting = owner === null ? null : writingRulesIn(owner, 'CLAUDE.md da pessoa');
+    const projectWriting = projects.flatMap((name) => {
+      const folder = cards.projects().find((project) => project.name === name);
+      return folder ? projectWritingRules(folder.path) : [];
+    });
+    return [...(ownerWriting === null ? [] : [ownerWriting]), ...projectWriting].join('\n\n');
+  };
+  const delivery = createRulesDelivery({
+    vocabulary,
+    card: (project) => cards.read(project),
+    writingRules,
+    projectOfCall,
   });
-}
-
-interface SessionParts {
-  context: ServiceContext;
-  state: ServicesState;
-  knowledge: Knowledge;
-  browserFacts: ReturnType<typeof createBrowserFacts>;
-}
-
-function createSessionExtras({
-  context,
-  state,
-  knowledge,
-  browserFacts,
-}: SessionParts): SessionExtras {
-  const { settings, mask } = context;
+  const readRuleSource = (input: {
+    source: 'owner_rules' | 'project_memory';
+    project?: string;
+    file?: string;
+  }) => {
+    if (input.source === 'owner_rules')
+      return ownerRules(claudeConfig()) ?? 'Não há regras gerais.';
+    const folder = cards.projects().find((project) => project.name === input.project);
+    if (!folder) throw new Refused(`Não há projeto ${input.project ?? ''} na pasta dos projetos.`);
+    return input.file === undefined
+      ? (claudeMemoryIndex(claudeConfig(), folder.path) ?? 'O projeto não tem memória do Claude.')
+      : claudeMemoryNote(claudeConfig(), folder.path, input.file);
+  };
+  const carriesSecretValue = (input: unknown): boolean =>
+    stringsIn(input).some((text) => mask.mask(text) !== text);
+  const browserFacts = createBrowserFacts();
   const injectedSecrets = createSecretMask();
-  return {
+  let modelChoices: readonly ModelChoice[] | null = null;
+  const rewriteInput: RewriteInput = (call) => {
+    const secrets = stringsIn(call.input).flatMap(projectSecretsIn);
+    if (secrets.length === 0) return Promise.resolve({ kind: 'unchanged' });
+    const values = new Map<string, string>();
+    for (const secret of secrets) {
+      const folder = cards.projects().find((project) => project.name === secret.project);
+      const value = folder ? loadProjectEnvironment(folder.path, mask)[secret.key] : undefined;
+      if (value === undefined) {
+        return Promise.resolve({
+          kind: 'refused',
+          reason: `O projeto ${secret.project} não tem a chave ${secret.key} no arquivo .env. Nada foi digitado.`,
+        });
+      }
+      values.set(secretPlaceholder(secret), value);
+    }
+    mask.protect([...values.values()]);
+    injectedSecrets.protect([...values.values()]);
+    return Promise.resolve({
+      kind: 'rewritten',
+      input: withSecrets(call.input, values) as Record<string, unknown>,
+    });
+  };
+  const session: SessionExtras = {
     effort: () => settings().effort,
-    knownModels: () => state.modelChoices,
+    knownModels: () => modelChoices,
     modelsListed: (models) => {
-      state.modelChoices = models;
+      modelChoices = models;
     },
     warn: (text) => {
       process.stderr.write(`${ASSISTANT_WARNING_PREFIX}${text}\n`);
     },
-    rewriteInput: (call) =>
-      rewriteWithSecrets({ cards: knowledge.cards, mask, injectedSecrets }, call),
-    answerLanguage: context.answerLanguage,
+    rewriteInput,
+    answerLanguage,
     afterTool: (call, response) => {
       browserFacts.observe(call, response);
       if (injectedSecrets.size() === 0) return undefined;
@@ -543,302 +466,256 @@ function createSessionExtras({
       return JSON.stringify(covered) === JSON.stringify(response) ? undefined : covered;
     },
   };
-}
+  const factsOf = (call: ToolCall): Promise<CallFacts> => {
+    const input = call.input as { path?: unknown } | null;
+    const known = {
+      ...NO_FACTS,
+      carriesSecretValue: carriesSecretValue(call.input),
+      ...browserFacts.factsFor(call),
+    };
+    if (!FILE_TOOLS.has(call.toolName) || typeof input?.path !== 'string') {
+      return Promise.resolve(known);
+    }
+    const { insideProjects, secret, secretReadable } = files.resolve(input.path);
+    return Promise.resolve({ ...known, path: { insideProjects, secret, secretReadable } });
+  };
+  let flowForTools: AuthorizationFlow | null = null;
+  let launchSession: ReturnType<typeof createSessionLauncher> = () =>
+    Promise.resolve({ text: 'O serviço ainda está subindo.', isError: true });
 
-function factsOfCall(
-  { context, knowledge, browserFacts }: Omit<SessionParts, 'state'>,
-  call: ToolCall,
-): Promise<CallFacts> {
-  const input = call.input as { path?: unknown } | null;
-  const carriesSecretValue = stringsIn(call.input).some((text) => context.mask.mask(text) !== text);
-  const known = { ...NO_FACTS, carriesSecretValue, ...browserFacts.factsFor(call) };
-  if (!FILE_TOOLS.has(call.toolName) || typeof input?.path !== 'string') {
-    return Promise.resolve(known);
-  }
-  const { insideProjects, secret, secretReadable } = knowledge.files.resolve(input.path);
-  return Promise.resolve({ ...known, path: { insideProjects, secret, secretReadable } });
-}
-
-async function loopsByProject({
-  manager,
-  loops,
-}: AssistantBrainServicesOptions): Promise<Record<string, LoopSummary[]>> {
-  const projects = Object.values(manager.snapshot().projects);
-  const listed = await Promise.all(
-    projects.map(async (project) => {
-      const found = await loops.list(project.path).catch(() => ({ loops: [] }));
-      return [project.id, found.loops] as const;
-    }),
-  );
-  return Object.fromEntries(listed);
-}
-
-function realBrowserOf({ settings }: ServiceContext, state: ServicesState): string | null {
-  if (settings().claudeInChrome) return CHROME_NAVIGATE;
-  return state.userServersInUse.includes(PLAYWRIGHT) ? PLAYWRIGHT_NAVIGATE : null;
-}
-
-function hostActions({ options }: ServiceContext) {
-  return {
-    changeIdentity: (patch: IdentityPatch) => {
+  const executors = createToolExecutors({
+    workspace: () => manager.snapshot(),
+    situation,
+    projectPath: (projectId) => manager.projectPath(projectId),
+    loops,
+    commands,
+    updateAssistantSettings: (patch) => {
+      manager.updateSettings({ assistant: { ...settings(), ...patch } });
+    },
+    changeIdentity: (patch) => {
       options.host().changeIdentity(patch);
     },
-    voiceRefusal: (voiceId: string) => options.host().voiceRefusal?.(voiceId) ?? null,
+    voiceRefusal: (voiceId) => options.host().voiceRefusal?.(voiceId) ?? null,
+    settingValue,
+    identityDeclares,
+    changePersona: (change) => {
+      const host = options.host();
+      if (host.changePersona === undefined) throw new Error('the persona file cannot change here');
+      host.changePersona(change);
+    },
+    voices: () => options.host().voices?.() ?? null,
+    models: () => modelChoices,
     mute: () => {
       options.host().setMuted(true);
     },
     stopSpeaking: () => {
       options.host().stopSpeaking();
     },
-  };
-}
-
-interface WiringParts {
-  context: ServiceContext;
-  state: ServicesState;
-  knowledge: Knowledge;
-  commands: EventCommandChannel;
-}
-
-function createExecutors({ context, state, knowledge, commands }: WiringParts) {
-  const { options, settings } = context;
-  const { manager, now } = options;
-  return createToolExecutors({
-    workspace: () => manager.snapshot(),
-    situation: async () => ({
-      state: manager.snapshot(),
-      now: now(),
-      loops: await loopsByProject(options),
-    }),
-    projectPath: (projectId) => manager.projectPath(projectId),
-    loops: options.loops,
-    commands,
-    updateAssistantSettings: (patch) => {
-      manager.updateSettings({ assistant: { ...settings(), ...patch } });
-    },
-    ...hostActions(context),
     askYou: (what) => {
-      context.record({ type: 'assistant.asked_you', payload: { what } });
+      record({ type: 'assistant.asked_you', payload: { what } });
     },
-    memory: knowledge.memory,
-    cards: knowledge.cards,
-    files: knowledge.files,
+    memory,
+    cards,
+    files,
     saidAt: (utteranceId) =>
-      state.flow?.utteranceById(utteranceId)?.capturedAt ?? now().toISOString(),
-    openSession: (input) =>
-      state.launchSession === null
-        ? Promise.resolve({ text: 'O serviço ainda está subindo.', isError: true })
-        : state.launchSession(input),
+      flowForTools?.utteranceById(utteranceId)?.capturedAt ?? now().toISOString(),
+    openSession: (input) => launchSession(input),
     desktop: options.desktop ?? (() => null),
     conversation: {
-      open: () => state.conversation.open(),
-      close: () => state.conversation.close(),
+      open: () => conversation.open(),
+      close: () => conversation.close(),
     },
-    realBrowser: () => realBrowserOf(context, state),
-    readRuleSource: (input) => readRuleSource({ context, knowledge }, input),
+    realBrowser: () => {
+      if (settings().claudeInChrome) return CHROME_NAVIGATE;
+      return userServersInUse.includes(PLAYWRIGHT) ? PLAYWRIGHT_NAVIGATE : null;
+    },
+    readRuleSource,
   });
-}
+  const runner = createToolRunner({ gate, executors, factsOf, beforeGate: delivery.beforeGate });
+  const toolServer = (options.toolServer ?? createAssistantToolServer)(runner.screenedByTheSession);
 
-function createConnectorsFor(
-  { options, home, settings, mask }: ServiceContext,
-  state: ServicesState,
-) {
   const listMcpServers =
     options.listMcpServers ??
     ((directory: string | null, folder: string) =>
       listAccountMcpServers({ configDirectory: directory, dataDirectory: folder }));
-  const definitionsOf =
-    options.userServerDefinitions ??
-    ((folder: string | null) => readUserServerDefinitions(accountConfigFile(folder)));
-  return async (directory: string | null) => {
+  let userServersInUse: string[] = [];
+  const connectorsFor = async (directory: string | null) => {
     const servers = await listMcpServers(directory, home()).catch(() => []);
     const connected = servers
       .filter((server) => server.scope === CLAUDE_AI_SCOPE)
       .map((server) => server.name);
-    const userServers = allowedUserServers(servers, {
-      allowed: new Set(settings().allowedMcpServers ?? connectedUserServers(servers)),
-      definitions: definitionsOf(directory),
-    });
+    const definitions = (
+      options.userServerDefinitions ??
+      ((folder: string | null) => readUserServerDefinitions(accountConfigFile(folder)))
+    )(directory);
+    const userServers = allowedUserServers(
+      servers,
+      new Set(settings().allowedMcpServers ?? connectedUserServers(servers)),
+      definitions,
+    );
     mask.remember(Object.values(userServers).flatMap(secretValuesOfServer));
-    state.userServersInUse = Object.keys(userServers);
+    userServersInUse = Object.keys(userServers);
     return {
       ...allowedConnectors(servers, new Set(settings().allowedConnectors ?? connected)),
       ...userServers,
     };
   };
-}
 
-async function serviceContextText({ memory, cards }: Knowledge): Promise<string> {
-  const owner = await cards.ownerCard().catch(() => null);
-  return [
-    ...(owner === null ? [] : [`Regras gerais da pessoa (valem sempre):\n${owner}`]),
-    `Memória (o que a pessoa pediu para lembrar):\n${memory.index()}`,
-    `Cartões dos projetos:\n${cards.index()}`,
-  ].join('\n\n');
-}
-
-function flowLinks(state: ServicesState) {
-  return {
-    utteranceFor: (text: string) => state.flow?.utteranceFor(text) ?? null,
-    noticeFor: (utterance: UserUtterance) =>
-      state.flow?.noticeFor(utterance) ?? Promise.resolve(null),
-    waitsForYou: () => state.flow?.waitsForYou() ?? false,
+  const conversation = {
+    open: (): boolean => false,
+    close: (): Promise<boolean> => Promise.resolve(false),
   };
-}
-
-interface BrainParts extends WiringParts {
-  gate: AssistantGate;
-  session: SessionExtras;
-  factsOf: (call: ToolCall) => Promise<CallFacts>;
-  toolServer: AssistantMcpServer;
-}
-
-function createServiceBrain(parts: BrainParts): BrainAdapter {
-  const { context, state, knowledge, gate, session, factsOf, toolServer } = parts;
-  const { options, settings } = context;
-  return createBrainAdapter({
+  let flow: AuthorizationFlow | null = null;
+  const serviceContext = async () => {
+    const owner = await cards.ownerCard().catch(() => null);
+    return [
+      ...(owner === null ? [] : [`Regras gerais da pessoa (valem sempre):\n${owner}`]),
+      `Memória (o que a pessoa pediu para lembrar):\n${memory.index()}`,
+      `Cartões dos projetos:\n${cards.index()}`,
+    ].join('\n\n');
+  };
+  const serviceBrain = createBrainAdapter({
     createBrain: options.createBrain ?? createAssistantBrain,
-    home: context.home,
+    home,
     gate,
     toolServer,
-    configDirectory: context.configDirectory,
+    configDirectory,
     chrome: () => settings().claudeInChrome,
-    connectorsFor: createConnectorsFor(context, state),
-    storedSession: () => state.sessionId,
+    allowedServers: () =>
+      JSON.stringify([settings().allowedConnectors, settings().allowedMcpServers]),
+    connectorsFor,
+    storedSession: () => sessionId,
     sessionStarted: (id) => {
-      state.sessionId = id;
-      context.record({ type: 'assistant.conversation_started', payload: { sessionId: id } });
+      sessionId = id;
+      record({ type: 'assistant.conversation_started', payload: { sessionId: id } });
     },
-    ...flowLinks(state),
+    utteranceFor: (text) => flow?.utteranceFor(text) ?? null,
+    noticeFor: (utterance) => flow?.noticeFor(utterance) ?? Promise.resolve(null),
+    waitsForYou: () => flow?.waitsForYou() ?? false,
     factsOf,
-    beforeGate: knowledge.delivery.beforeGate,
+    beforeGate: delivery.beforeGate,
     session,
-    attach: (words) => knowledge.delivery.cardsFor(words),
+    attach: (words) => delivery.cardsFor(words),
     compacted: () => {
-      knowledge.delivery.forget();
+      delivery.forget();
     },
-    context: () => serviceContextText(knowledge),
-    mask: context.mask.mask,
+    context: serviceContext,
+    mask: mask.mask,
     turnEnded: (result) => {
       process.stderr.write(`${ASSISTANT_TURN_REPORT_PREFIX}${JSON.stringify(result)}\n`);
     },
   });
-}
-
-function handedOverTerminal(state: ServicesState): string | null {
-  return state.handOver?.current()?.terminalId ?? null;
-}
-
-function sessionSettings(
-  context: ServiceContext,
-  links: Pick<TerminalSettingsOptions, 'inTerminal' | 'idle' | 'restart'>,
-): TerminalSettings {
-  const { options, settings } = context;
-  return createTerminalSettings({
-    settings: () => ({ model: settings().model, effort: settings().effort }),
-    write: (patch) => {
-      options.manager.updateSettings({ assistant: patch });
-    },
-    recordMode: (permissionMode) => {
-      context.record({ type: 'assistant.terminal_seen', payload: { permissionMode } });
-    },
-    ...links,
-  });
-}
-
-function createTerminalSide(
-  { context, state, knowledge, commands }: WiringParts,
-  gate: AssistantGate,
-) {
+  let handedOverTerminal: () => string | null = () => null;
   const terminalBrain = createTerminalBrain({
-    target: () => terminalTarget(handedOverTerminal(state)),
-    language: context.answerLanguage,
+    target: () => terminalTarget(handedOverTerminal()),
+    language: answerLanguage,
     commands,
     gate,
-    ...flowLinks(state),
-    context: () => serviceContextText(knowledge),
-    attach: (words) => knowledge.delivery.cardsFor(words),
-    mask: context.mask.mask,
+    utteranceFor: (text) => flow?.utteranceFor(text) ?? null,
+    noticeFor: (utterance) => flow?.noticeFor(utterance) ?? Promise.resolve(null),
+    context: serviceContext,
+    attach: (words) => delivery.cardsFor(words),
+    waitsForYou: () => flow?.waitsForYou() ?? false,
+    mask: mask.mask,
     seen: (seen) => {
       terminalSettings.seen(seen);
     },
   });
-  const terminalSettings = sessionSettings(context, {
-    inTerminal: () => handedOverTerminal(state) !== null,
+  const terminalSettings = createTerminalSettings({
+    settings: () => ({ model: settings().model, effort: settings().effort }),
+    write: (patch) => {
+      manager.updateSettings({ assistant: patch });
+    },
+    recordMode: (permissionMode) => {
+      record({ type: 'assistant.terminal_seen', payload: { permissionMode } });
+    },
+    inTerminal: () => handedOverTerminal() !== null,
     idle: () => !terminalBrain.busy(),
     restart: () => {
-      void state.conversation.close();
+      void conversation.close();
     },
   });
-  return { terminalBrain, terminalSettings };
-}
-
-function configDirectoryOf(
-  { context, lookup }: { context: ServiceContext; lookup: ProjectLookup },
-  folder: string,
-): string | null {
-  const { manager, now } = context.options;
-  const projectId = lookup.projectIdOf(folder);
-  return (
-    (projectId === null
-      ? null
-      : accountForProject(manager.snapshot(), { projectId, now: now() })?.configDirectory) ??
-    context.configDirectory()
-  );
-}
-
-interface ProjectEventParts {
-  context: ServiceContext;
-  projectSettings: TerminalSettings;
-  sameFolderAsWindow: (folder: string) => boolean;
-  lastProjectSession: Map<string, string>;
-  reattach: (folder: string, sessionId: string | null) => Promise<unknown>;
-}
-
-function followProjectEvent(parts: ProjectEventParts, event: Recorded): void {
-  const { context, projectSettings, sameFolderAsWindow, lastProjectSession } = parts;
-  if (event.type === 'assistant.project_conversation_attached') {
-    if (event.payload.sessionId !== null) {
-      lastProjectSession.set(event.payload.folder, event.payload.sessionId);
-    }
-    if (sameFolderAsWindow(event.payload.folder)) {
-      projectSettings.opened();
-      context.options.host().setProjectConversation?.(event.payload);
-    }
-  }
-  if (event.type !== 'assistant.project_conversation_detached') return;
-  if (sameFolderAsWindow(event.payload.folder)) {
-    context.options.host().setProjectConversation?.(null);
-  }
-  if (event.payload.reason === 'terminal_closed' && projectSettings.reopenAfterClose()) {
-    const sessionToResume = lastProjectSession.get(event.payload.folder) ?? null;
-    setTimeout(() => {
-      void parts.reattach(event.payload.folder, sessionToResume).catch(() => undefined);
-    }, 0).unref();
-  }
-}
-
-function projectTerminalBrain(
-  { context, commands }: Pick<WiringParts, 'context' | 'commands'>,
-  links: Parameters<ProjectConversationsOptions['brainFor']>[0],
-): TerminalBrain {
-  return createTerminalBrain({
-    target: links.target,
+  const projectWanted = new Map<string, SessionValues>();
+  const projectSessionValues = (folder: string): SessionValues => {
+    const chosen = [...projectWanted].find(([key]) => sameFolder(key, folder))?.[1];
+    return chosen ?? { model: settings().model, effort: settings().effort };
+  };
+  const configDirectoryOf = (folder: string) => {
+    const projectId = projectIdOf(folder);
+    return (
+      (projectId === null
+        ? null
+        : accountForProject(manager.snapshot(), { projectId, now: now() })?.configDirectory) ??
+      configDirectory()
+    );
+  };
+  const projectHookSecret = loadOrCreateSecret(config.dataDirectory, ASSISTANT_TOOLS_SECRET_FILE);
+  const lastProjectSession = new Map<string, string>();
+  const projects = createProjectConversations({
+    dataDirectory: config.dataDirectory,
+    hookUrl: `http://${LOOPBACK_HOST}:${String(config.port)}${PROJECT_CONVERSATION_HOOK_PATH}`,
+    hookSecret: projectHookSecret,
+    configDirectoryOf,
+    sessionOptions: projectSessionValues,
+    openTerminal: options.openTerminal,
     commands,
-    gate: { startTurn: () => undefined, items: () => [] },
-    utteranceFor: () => null,
-    noticeFor: () => Promise.resolve(null),
-    waitsForYou: () => false,
-    mask: context.mask.mask,
-    seen: links.seen,
+    record: (event) => {
+      record(event);
+      if (event.type === 'assistant.project_conversation_attached') {
+        if (event.payload.sessionId !== null) {
+          lastProjectSession.set(event.payload.folder, event.payload.sessionId);
+        }
+        if (sameFolderAsWindow(event.payload.folder)) {
+          projectSettings.opened();
+          options.host().setProjectConversation?.(event.payload);
+        }
+      }
+      if (event.type === 'assistant.project_conversation_detached') {
+        if (sameFolderAsWindow(event.payload.folder)) {
+          options.host().setProjectConversation?.(null);
+        }
+        if (event.payload.reason === 'terminal_closed' && projectSettings.reopenAfterClose()) {
+          const sessionToResume = lastProjectSession.get(event.payload.folder) ?? null;
+          setTimeout(() => {
+            void projects.attach(event.payload.folder, sessionToResume).catch(() => undefined);
+          }, 0).unref();
+        }
+      }
+    },
+    sessions: () => Object.values(manager.snapshot().terminals),
+    isAlive,
+    history: (folder) =>
+      projectHistory(
+        configDirectoryOf(folder) ?? config.claudeConfigDirectory,
+        folder,
+        SESSIONS_LISTED,
+      ),
+    brainFor: ({ target, seen }) =>
+      createTerminalBrain({
+        target,
+        commands,
+        gate: { startTurn: () => undefined, items: () => [] },
+        utteranceFor: () => null,
+        noticeFor: () => Promise.resolve(null),
+        waitsForYou: () => false,
+        mask: mask.mask,
+        seen,
+        language: answerLanguage,
+        speech: 'final_answer',
+      }),
+    seen: (folder, seen) => {
+      if (sameFolderAsWindow(folder)) projectSettings.seen(seen);
+    },
   });
-}
-
-function createProjectSettings(
-  { context, commands }: Pick<WiringParts, 'context' | 'commands'>,
-  currentProject: () => AttachedProject | null,
-): TerminalSettings {
-  return sessionSettings(context, {
+  const windowFolder = () =>
+    options.host().windowFolder?.() ?? options.host().conversations?.().folder ?? home();
+  const sameFolderAsWindow = (folder: string) => sameFolder(folder, windowFolder());
+  const currentProject = () => projects.current(windowFolder());
+  const projectSettings = createTerminalSettings({
+    settings: () => projectSessionValues(windowFolder()),
+    recordMode: (permissionMode) => {
+      record({ type: 'assistant.terminal_seen', payload: { permissionMode } });
+    },
     inTerminal: () => currentProject()?.conversation.origin === 'opened',
     idle: () => !(currentProject()?.brain.busy() ?? false),
     restart: () => {
@@ -847,65 +724,81 @@ function createProjectSettings(
       void commands.run({ kind: 'type_into_terminal', terminalId, text: EXIT_COMMAND });
     },
   });
-}
-
-function createProjectSide(parts: WiringParts) {
-  const { context, knowledge, commands } = parts;
-  const { options, settings } = context;
-  const { config } = options;
-  const windowFolder = () =>
-    options.host().windowFolder?.() ?? options.host().conversations?.().folder ?? context.home();
-  const sameFolderAsWindow = (folder: string) => sameFolder(folder, windowFolder());
-  const directoryOf = (folder: string) =>
-    configDirectoryOf({ context, lookup: knowledge.lookup }, folder);
-  const projectHookSecret = loadOrCreateSecret(config.dataDirectory, ASSISTANT_TOOLS_SECRET_FILE);
-  const eventParts: Omit<ProjectEventParts, 'projectSettings'> = {
-    context,
-    sameFolderAsWindow,
-    lastProjectSession: new Map<string, string>(),
-    reattach: (folder, sessionId) => projects.attach(folder, { sessionId }),
+  const typeWhenIdle = (folder: string, sessionId: string, patch: ProjectOptionsBody) => {
+    const attempt = () => {
+      const entry = projects.current(folder);
+      if (entry?.conversation.sessionId !== sessionId) return;
+      const session = manager.snapshot().terminals[sessionId];
+      if (entry.brain.busy() || session?.state === 'working' || session?.waiting) {
+        setTimeout(attempt, RESTART_CHECK_MS).unref();
+        return;
+      }
+      const lines = [
+        ...(patch.model === undefined ? [] : [`${MODEL_COMMAND} ${patch.model}`]),
+        ...(patch.effort === undefined ? [] : [`${EFFORT_COMMAND} ${patch.effort}`]),
+      ];
+      void lines.reduce<Promise<unknown>>(
+        (previous, text) =>
+          previous.then(() => commands.run({ kind: 'type_into_session', sessionId, text })),
+        Promise.resolve(),
+      );
+    };
+    attempt();
   };
-  const projects = createProjectConversations({
-    dataDirectory: config.dataDirectory,
-    hookUrl: `http://${LOOPBACK_HOST}:${String(config.port)}${PROJECT_CONVERSATION_HOOK_PATH}`,
-    hookSecret: projectHookSecret,
-    configDirectoryOf: directoryOf,
-    sessionOptions: () => ({ model: settings().model, effort: settings().effort }),
-    openTerminal: options.openTerminal,
-    commands,
-    record: (event) => {
-      context.record(event);
-      followProjectEvent({ ...eventParts, projectSettings }, event);
-    },
-    sessions: () => Object.values(options.manager.snapshot().terminals),
-    isAlive,
-    history: (folder) =>
-      projectHistory(
-        { configDirectory: directoryOf(folder) ?? config.claudeConfigDirectory, folder },
-        SESSIONS_LISTED,
-      ),
-    brainFor: (links) => projectTerminalBrain(parts, links),
-    seen: (folder, seen) => {
-      if (sameFolderAsWindow(folder)) projectSettings.seen(seen);
+
+  const changeProjectOptions = (patch: ProjectOptionsBody): ProjectOptionsOutcome => {
+    const conversation = currentProject()?.conversation;
+    if (conversation === undefined) return { outcome: 'none' };
+    if (conversation.optionsControl === 'restart') {
+      projectWanted.set(conversation.folder, {
+        ...projectSessionValues(conversation.folder),
+        ...patch,
+      });
+      projectSettings.settingsChanged();
+      return { outcome: 'applied', control: 'restart' };
+    }
+    if (conversation.optionsControl === 'typed' && conversation.sessionId !== null) {
+      typeWhenIdle(conversation.folder, conversation.sessionId, patch);
+      return { outcome: 'applied', control: 'typed' };
+    }
+    return { outcome: 'read_only' };
+  };
+
+  const brain = createSyncedBrain({
+    service: serviceBrain,
+    terminal: terminalBrain,
+    inTerminal: () => handedOverTerminal() !== null,
+    project: () => currentProject()?.brain ?? null,
+    projects,
+  });
+  const authorization = createAuthorizationFlow({
+    gate,
+    now,
+    newId,
+    serviceTurn: (notice) => {
+      brain.serviceTurn(notice);
     },
   });
-  const currentProject = () => projects.current(windowFolder());
-  const projectSettings = createProjectSettings(parts, currentProject);
-  return { projects, projectSettings, currentProject };
-}
+  flow = authorization;
+  flowForTools = authorization;
+  launchSession = createSessionLauncher({
+    projectsFolder,
+    home,
+    projects: () => cards.projects(),
+    projectIdOf,
+    accountFor: (projectId) =>
+      accountForProject(manager.snapshot(), { projectId, now: now() })?.id ?? null,
+    personSaid: () => authorization.lastHeard(),
+    commands,
+    git: options.git ?? runGit,
+  });
 
-function createServiceHandOver(
-  { context, state, commands }: WiringParts,
-  { brain, terminalBrain }: { brain: BrainAdapter; terminalBrain: TerminalBrain },
-): { handOver: HandOverService; toolsSecret: string } {
-  const { options, settings } = context;
-  const { config } = options;
   const toolsSecret = loadOrCreateSecret(config.dataDirectory, ASSISTANT_TOOLS_SECRET_FILE);
   const handOver = createHandOver({
-    home: context.home,
+    home,
     dataDirectory: config.dataDirectory,
-    sessionId: () => state.sessionId,
-    configDirectory: context.configDirectory,
+    sessionId: () => sessionId,
+    configDirectory,
     persona: () => brain.lastPersona() ?? { name: settings().name, prompt: '' },
     toolsUrl: `http://${LOOPBACK_HOST}:${String(config.port)}${ASSISTANT_TOOLS_PATH}`,
     toolsSecret,
@@ -921,17 +814,10 @@ function createServiceHandOver(
       terminalBrain.closed();
       brain.resume();
     },
-    record: context.record,
+    record,
   });
-  state.handOver = handOver;
-  return { handOver, toolsSecret };
-}
-
-function controlConversation(
-  { state, commands }: Pick<WiringParts, 'state' | 'commands'>,
-  { handOver, serviceBrain }: { handOver: HandOverService; serviceBrain: BrainAdapter },
-): void {
-  state.conversation.open = () => {
+  handedOverTerminal = () => handOver.current()?.terminalId ?? null;
+  conversation.open = () => {
     if (handOver.current() !== null) return false;
     const openWhenIdle = () => {
       if (serviceBrain.busy()) {
@@ -943,8 +829,8 @@ function controlConversation(
     setTimeout(openWhenIdle, IDLE_CHECK_MS).unref();
     return true;
   };
-  state.conversation.close = async () => {
-    const terminalId = handedOverTerminal(state);
+  conversation.close = async () => {
+    const terminalId = handedOverTerminal();
     if (terminalId === null) return false;
     const result = await commands.run({
       kind: 'type_into_terminal',
@@ -953,273 +839,44 @@ function controlConversation(
     });
     return result.outcome === 'done';
   };
-}
 
-interface Notices {
-  collect: () => void;
-  flush: () => void;
-  stateChanged: (state: AssistantState) => void;
-}
+  const followTerminal = (event: EventEnvelope) => {
+    if (event.type === 'assistant.handed_over') terminalSettings.opened();
+    if (event.type === 'workspace.settings_changed') {
+      queueMicrotask(() => {
+        terminalSettings.settingsChanged();
+        projectSettings.settingsChanged();
+      });
+    }
+    if (event.type === 'assistant.taken_back' && terminalSettings.reopenAfterClose()) {
+      setTimeout(() => {
+        void handOver.open().catch(() => undefined);
+      }, 0).unref();
+    }
+  };
 
-function createNotices({ options }: ServiceContext, brain: BrainAdapter): Notices {
+  let unsubscribe: () => void = () => undefined;
   let noticeBook = EMPTY_NOTICE_BOOK;
   let waitingNotices: string[] = [];
   let assistantState: AssistantState = 'idle';
-  const flush = () => {
+
+  const followTheMode = () => {
+    if (settings().autonomy === 'auto') checker.warm?.();
+    else checker.rest?.();
+  };
+
+  const flushNotices = () => {
     if (waitingNotices.length === 0 || !mayInterrupt(assistantState, brain.busy())) return;
     const notice = `Aviso do serviço. É novo e precisa da pessoa:\n${waitingNotices.join('\n')}`;
     if (brain.serviceTurn(notice)) waitingNotices = [];
   };
-  return {
-    flush,
-    collect: () => {
-      const next = nextNotices(noticeBook, noticeFacts(options.manager.snapshot(), options.now()));
-      noticeBook = next.book;
-      waitingNotices.push(...next.notices.map((fact) => fact.text));
-      flush();
-    },
-    stateChanged: (state) => {
-      assistantState = state;
-    },
+  const collectNotices = () => {
+    const next = nextNotices(noticeBook, noticeFacts(manager.snapshot(), now()));
+    noticeBook = next.book;
+    waitingNotices.push(...next.notices.map((fact) => fact.text));
+    flushNotices();
   };
-}
 
-interface Running {
-  context: ServiceContext;
-  state: ServicesState;
-  brain: BrainAdapter;
-  authorization: AuthorizationFlow;
-  checker: WarmChecker;
-  handOver: HandOverService;
-  projects: ProjectConversationsService;
-  notices: Notices;
-  terminalSettings: TerminalSettings;
-  projectSettings: TerminalSettings;
-}
-
-function followTerminal(running: Running, event: EventEnvelope): void {
-  const { terminalSettings, projectSettings, handOver } = running;
-  if (event.type === 'assistant.handed_over') terminalSettings.opened();
-  if (event.type === 'workspace.settings_changed') {
-    queueMicrotask(() => {
-      terminalSettings.settingsChanged();
-      projectSettings.settingsChanged();
-    });
-  }
-  if (event.type === 'assistant.taken_back' && terminalSettings.reopenAfterClose()) {
-    setTimeout(() => {
-      void handOver.open().catch(() => undefined);
-    }, 0).unref();
-  }
-}
-
-function followTheMode({ context, checker }: Running): void {
-  if (context.settings().autonomy === 'auto') checker.warm?.();
-  else checker.rest?.();
-}
-
-function followEvent(running: Running, event: EventEnvelope): void {
-  const { state, brain, notices } = running;
-  if (event.type === 'assistant.status_changed') {
-    running.authorization.statusChanged(event.payload.status.state);
-    notices.stateChanged(event.payload.status.state);
-    notices.flush();
-    return;
-  }
-  if (event.type === 'workspace.settings_changed') {
-    queueMicrotask(() => {
-      followTheMode(running);
-    });
-  }
-  if (event.type === 'assistant.conversation_chosen') {
-    if (event.payload.sessionId === state.sessionId) return;
-    state.sessionId = event.payload.sessionId;
-    brain.release();
-    brain.resume();
-    return;
-  }
-  running.handOver.watch(event);
-  running.projects.watch(event);
-  followTerminal(running, event);
-  if (!event.type.startsWith('assistant.')) queueMicrotask(notices.collect);
-}
-
-function startAndStop(running: Running): Pick<AssistantBrainServices, 'start' | 'stop'> {
-  const { context, brain, checker } = running;
-  const { options } = context;
-  let unsubscribe: () => void = () => undefined;
-  return {
-    start: async () => {
-      running.notices.collect();
-      unsubscribe = options.store.subscribe((event) => {
-        followEvent(running, event);
-      });
-      await ensureAssistantHome(context.home(), options.git ?? runGit);
-    },
-    stop: () => {
-      unsubscribe();
-      brain.release();
-      checker.close?.();
-    },
-  };
-}
-
-interface RouteParts {
-  state: ServicesState;
-  gate: AssistantGate;
-  authorization: AuthorizationFlow;
-  handOver: HandOverService;
-  projects: ProjectConversationsService;
-  commands: EventCommandChannel;
-  runner: ReturnType<typeof createToolRunner>;
-  toolsSecret: string;
-  terminalBrain: TerminalBrain;
-}
-
-function routesOf(parts: RouteParts): AssistantBrainRoutes {
-  const { state, gate, handOver, toolsSecret } = parts;
-  return {
-    gate,
-    models: () =>
-      (state.modelChoices ?? []).map(({ id, label, effortLevels }) => ({
-        id,
-        label,
-        effortLevels: [...effortLevels],
-      })),
-    flow: parts.authorization,
-    handOver,
-    projects: parts.projects,
-    commands: parts.commands,
-    tools: {
-      run: parts.runner.fromATerminal,
-      holdsSecret: holdsSecret(toolsSecret),
-      availableTools: () => gate.availableTools(),
-    },
-    terminalHook: {
-      holdsSecret: holdsSecret(toolsSecret),
-      brain: parts.terminalBrain,
-      active: () => handOver.current() !== null,
-      ended: () => {
-        handOver.takeBack('session_ended');
-      },
-    },
-  };
-}
-
-function initialState(context: ServiceContext): ServicesState {
-  return {
-    sessionId: restoreRecorded(context),
-    modelChoices: null,
-    userServersInUse: [],
-    flow: null,
-    launchSession: null,
-    handOver: null,
-    conversation: { open: () => false, close: () => Promise.resolve(false) },
-  };
-}
-
-function createToolSide(wiring: WiringParts, gate: AssistantGate) {
-  const { context, state, knowledge } = wiring;
-  const browserFacts = createBrowserFacts();
-  const session = createSessionExtras({ context, state, knowledge, browserFacts });
-  const factsOf = (call: ToolCall) => factsOfCall({ context, knowledge, browserFacts }, call);
-  const executors = createExecutors(wiring);
-  const runner = createToolRunner({
-    gate,
-    executors,
-    factsOf,
-    beforeGate: knowledge.delivery.beforeGate,
-  });
-  const toolServer = (context.options.toolServer ?? createAssistantToolServer)(
-    runner.screenedByTheSession,
-  );
-  return { session, factsOf, runner, toolServer };
-}
-
-function launchSessions(
-  { context, knowledge, commands }: WiringParts,
-  authorization: AuthorizationFlow,
-): SessionLauncher {
-  const { manager, now } = context.options;
-  return createSessionLauncher({
-    projectsFolder: context.projectsFolder,
-    home: context.home,
-    projects: () => knowledge.cards.projects(),
-    projectIdOf: knowledge.lookup.projectIdOf,
-    accountFor: (projectId) =>
-      accountForProject(manager.snapshot(), { projectId, now: now() })?.id ?? null,
-    personSaid: () => authorization.lastHeard(),
-    commands,
-    git: context.options.git ?? runGit,
-  });
-}
-
-function createBrains(wiring: WiringParts, gate: AssistantGate) {
-  const tools = createToolSide(wiring, gate);
-  const serviceBrain = createServiceBrain({ ...wiring, ...tools, gate });
-  const { terminalBrain, terminalSettings } = createTerminalSide(wiring, gate);
-  const { projects, projectSettings, currentProject } = createProjectSide(wiring);
-  const brain = createSyncedBrain({
-    service: serviceBrain,
-    terminal: terminalBrain,
-    inTerminal: () => handedOverTerminal(wiring.state) !== null,
-    project: () => currentProject()?.brain ?? null,
-    projects,
-  });
-  return {
-    ...tools,
-    serviceBrain,
-    terminalBrain,
-    terminalSettings,
-    projects,
-    projectSettings,
-    brain,
-  };
-}
-
-function createFlow(
-  { context, state }: WiringParts,
-  { gate, brain }: { gate: AssistantGate; brain: BrainAdapter },
-): AuthorizationFlow {
-  const authorization = createAuthorizationFlow({
-    gate,
-    now: context.options.now,
-    newId: context.options.newId,
-    serviceTurn: (notice) => {
-      brain.serviceTurn(notice);
-    },
-  });
-  state.flow = authorization;
-  return authorization;
-}
-
-export function createAssistantBrainServices(
-  options: AssistantBrainServicesOptions,
-): AssistantBrainServices {
-  const context = createServiceContext(options);
-  const state = initialState(context);
-  const { gate, checker } = createGate(context);
-  const commands = createEventCommandChannel({
-    record: context.record,
-    newId: options.newId,
-    now: options.now,
-  });
-  const wiring: WiringParts = { context, state, knowledge: createKnowledge(context), commands };
-  const brains = createBrains(wiring, gate);
-  const { brain, projects } = brains;
-  const authorization = createFlow(wiring, { gate, brain });
-  state.launchSession = launchSessions(wiring, authorization);
-  const { handOver, toolsSecret } = createServiceHandOver(wiring, brains);
-  controlConversation(wiring, { handOver, serviceBrain: brains.serviceBrain });
-  const running: Running = {
-    ...brains,
-    context,
-    state,
-    authorization,
-    checker,
-    handOver,
-    notices: createNotices(context, brain),
-  };
   return {
     brain,
     flow: authorization,
@@ -1227,12 +884,68 @@ export function createAssistantBrainServices(
     handOver,
     projects,
     commands,
-    mask: context.mask,
+    mask,
     warm: (shape) => {
-      if (context.settings().autonomy === 'auto') checker.warm?.();
+      if (settings().autonomy === 'auto') checker.warm?.();
       return brain.warm(shape);
     },
-    routes: routesOf({ ...brains, state, gate, authorization, handOver, commands, toolsSecret }),
-    ...startAndStop(running),
+    routes: {
+      gate,
+      models: () =>
+        (modelChoices ?? []).map(({ id, label, effortLevels }) => ({
+          id,
+          label,
+          effortLevels: [...effortLevels],
+        })),
+      flow: authorization,
+      handOver,
+      projects,
+      projectOptions: changeProjectOptions,
+      commands,
+      tools: {
+        run: runner.fromATerminal,
+        holdsSecret: holdsSecret(toolsSecret),
+        availableTools: () => gate.availableTools(),
+      },
+      terminalHook: {
+        holdsSecret: holdsSecret(toolsSecret),
+        brain: terminalBrain,
+        active: () => handOver.current() !== null,
+        ended: () => {
+          handOver.takeBack('session_ended');
+        },
+      },
+    },
+    start: async () => {
+      collectNotices();
+      unsubscribe = store.subscribe((event) => {
+        if (event.type === 'assistant.status_changed') {
+          authorization.statusChanged(event.payload.status.state);
+          assistantState = event.payload.status.state;
+          flushNotices();
+          return;
+        }
+        if (event.type === 'workspace.settings_changed') {
+          queueMicrotask(followTheMode);
+        }
+        if (event.type === 'assistant.conversation_chosen') {
+          if (event.payload.sessionId === sessionId) return;
+          sessionId = event.payload.sessionId;
+          brain.release();
+          brain.resume();
+          return;
+        }
+        handOver.watch(event);
+        projects.watch(event);
+        followTerminal(event);
+        if (!event.type.startsWith('assistant.')) queueMicrotask(collectNotices);
+      });
+      await ensureAssistantHome(home(), options.git ?? runGit);
+    },
+    stop: () => {
+      unsubscribe();
+      brain.release();
+      checker.close?.();
+    },
   };
 }

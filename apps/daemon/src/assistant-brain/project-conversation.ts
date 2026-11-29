@@ -27,6 +27,7 @@ import {
 import type { HookTarget } from './terminal-hook.ts';
 import type { TerminalBrain, TerminalSeen, TypingTarget } from './terminal-brain.ts';
 import { PROJECT_VOICE_RULE } from './terminal-prompts.ts';
+import { modelAlias } from './terminal-settings.ts';
 
 export const NOT_IN_VSCODE =
   'Essa conversa está num terminal fora do VS Code. Para falar com ela, reabra a conversa aqui.';
@@ -46,7 +47,7 @@ export interface ProjectConversationsOptions {
   hookUrl: string;
   hookSecret: string;
   configDirectoryOf: (folder: string) => string | null;
-  sessionOptions: () => { model: string; effort: string | null };
+  sessionOptions: (folder: string) => { model: string; effort: string | null };
   openTerminal: (purpose: TerminalPurpose) => Promise<OpenedTerminal>;
   commands?: CommandChannel;
   record: (event: DomainEvent) => void;
@@ -70,14 +71,13 @@ export type AttachOutcome =
   | { attached: ProjectConversation; opened: OpenedConversation | null }
   | { refused: 'open_elsewhere'; message: string };
 
-export interface AttachChoice {
-  sessionId: string | null;
-  reopen?: boolean;
-}
-
 export interface ProjectConversationsService {
   list: (folder: string) => ProjectConversations;
-  attach: (folder: string, choice: AttachChoice) => Promise<AttachOutcome>;
+  attach: (
+    folder: string,
+    sessionId: string | null,
+    choice?: { reopen?: boolean },
+  ) => Promise<AttachOutcome>;
   detach: (folder: string, reason: End) => boolean;
   commandFor: (
     purpose: Extract<TerminalPurpose, { kind: 'project_conversation' }>,
@@ -97,6 +97,10 @@ interface Held extends AttachedProject {
 interface Observed {
   hook_event_name?: unknown;
   session_id?: unknown;
+  agent_id?: unknown;
+  source?: unknown;
+  last_assistant_message?: unknown;
+  background_tasks?: unknown;
   transcript_path?: unknown;
   prompt?: unknown;
   permission_mode?: unknown;
@@ -110,335 +114,326 @@ export function sameFolder(left: string, right: string): boolean {
 
 const textOf = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 
-interface Conversations {
-  options: ProjectConversationsOptions;
-  held: Map<string, Held>;
-  opening: Map<string, string>;
-  listeners: Set<(event: BrainEvent) => void>;
-  keyOf: (folder: string) => string;
-  list: (folder: string) => ProjectConversations;
-  detach: (folder: string, reason: End) => boolean;
-  record: (conversation: ProjectConversation) => void;
-  titleOf: (folder: string, sessionId: string | null) => string | null;
-}
-
-interface Holding {
-  folder: string;
-  conversation: ProjectConversation;
-  token: string | null;
-  files: string[];
-}
-
-function liveSessionsIn(options: ProjectConversationsOptions, folder: string): ProjectSession[] {
-  return options
-    .sessions()
-    .filter((session) => sameFolder(session.directory, folder))
-    .map((session) => ({
-      sessionId: session.id,
-      title: session.title,
-      lastActivityAt: session.lastActivityAt,
-      place: session.termProgram === 'vscode' ? 'vscode' : 'elsewhere',
-    }));
-}
-
-function sessionsOf(options: ProjectConversationsOptions, folder: string): ProjectSession[] {
-  const live = liveSessionsIn(options, folder);
-  const past = options
-    .history(folder)
-    .filter((session) => !live.some((each) => each.sessionId === session.sessionId));
-  return [...live, ...past].slice(0, SESSIONS_LISTED);
-}
-
-function removeHeld(core: Conversations, { key, reason }: { key: string; reason: End }): boolean {
-  const found = core.held.get(key);
-  if (!found) return false;
-  core.held.delete(key);
-  for (const file of found.files) rmSync(file, { force: true });
-  found.brain.closed();
-  core.options.record({
-    type: 'assistant.project_conversation_detached',
-    payload: { folder: found.conversation.folder, reason },
-  });
-  return true;
-}
-
-function createConversations(options: ProjectConversationsOptions): Conversations {
-  const held = new Map<string, Held>();
-  const opening = new Map<string, string>();
-  const keyOf = (folder: string): string =>
-    [...held.keys(), ...opening.keys()].find((key) => sameFolder(key, folder)) ?? folder;
-  const list = (folder: string): ProjectConversations => ({
-    folder,
-    attached: held.get(keyOf(folder))?.conversation ?? null,
-    sessions: sessionsOf(options, folder),
-  });
-  const core: Conversations = {
-    options,
-    held,
-    opening,
-    listeners: new Set(),
-    keyOf,
-    list,
-    detach: (folder, reason) => removeHeld(core, { key: keyOf(folder), reason }),
-    record: (conversation) => {
-      options.record({ type: 'assistant.project_conversation_attached', payload: conversation });
-    },
-    titleOf: (folder, sessionId) =>
-      sessionId === null
-        ? null
-        : (list(folder).sessions.find((session) => session.sessionId === sessionId)?.title ?? null),
-  };
-  return core;
-}
-
-function typingTargetOf(conversation: ProjectConversation): TypingTarget | null {
-  if (conversation.origin === 'opened') {
-    return conversation.terminalId === null
-      ? null
-      : { kind: 'terminal', terminalId: conversation.terminalId };
-  }
-  if (!conversation.canType || conversation.sessionId === null) {
-    return { kind: 'unreachable', message: NOT_IN_VSCODE };
-  }
-  return { kind: 'session', sessionId: conversation.sessionId };
-}
-
-function hold(core: Conversations, holding: Holding): Held {
-  const { options } = core;
-  let current = holding.conversation;
-  const brain = options.brainFor({
-    target: () => typingTargetOf(current),
-    seen: (seen) => options.seen?.(current.folder, seen),
-  });
-  brain.listen((event) => {
-    for (const listener of core.listeners) listener(event);
-  });
-  const entry: Held = {
-    get conversation() {
-      return current;
-    },
-    set conversation(next: ProjectConversation) {
-      current = next;
-    },
-    brain,
-    token: holding.token,
-    files: holding.files,
-  };
-  core.held.set(holding.folder, entry);
-  core.record(current);
-  return entry;
-}
-
-function liveSession(
-  options: ProjectConversationsOptions,
-  sessionId: string,
-): TerminalSession | undefined {
-  const isAlive = options.isAlive ?? (() => true);
-  return options
-    .sessions()
-    .find(
-      (each) =>
-        each.id === sessionId && (each.pid === null || each.pid === undefined || isAlive(each.pid)),
-    );
-}
-
-async function openInNewTerminal(
-  { core, newToken }: { core: Conversations; newToken: () => string },
-  { folder, sessionId }: { folder: string; sessionId: string | null },
-): Promise<AttachOutcome> {
-  const { options } = core;
-  const token = newToken();
-  core.opening.set(folder, token);
-  let opened: OpenedTerminal;
-  try {
-    opened = await options.openTerminal({ kind: 'project_conversation', folder, sessionId });
-  } finally {
-    core.opening.delete(folder);
-  }
-  const files = [
-    join(options.dataDirectory, `project-hook-curl-${token}.conf`),
-    join(options.dataDirectory, `project-hooks-${token}.json`),
-  ];
-  const conversation: ProjectConversation = {
-    folder,
-    sessionId,
-    terminalId: opened.terminalId,
-    origin: 'opened',
-    title: core.titleOf(folder, sessionId),
-    canType: true,
-  };
-  const attached = hold(core, { folder, conversation, token, files }).conversation;
-  return { attached, opened: await openedInAWindow(options.commands, opened) };
-}
-
-function attachRunning(
-  core: Conversations,
-  { folder, sessionId, live }: { folder: string; sessionId: string; live: TerminalSession },
-): AttachOutcome {
-  const conversation: ProjectConversation = {
-    folder,
-    sessionId,
-    terminalId: null,
-    origin: 'running',
-    title: live.title,
-    canType: live.termProgram === 'vscode',
-  };
-  return {
-    attached: hold(core, { folder, conversation, token: null, files: [] }).conversation,
-    opened: null,
-  };
-}
-
-function createAttach(
-  core: Conversations,
-  newToken: () => string,
-): ProjectConversationsService['attach'] {
-  return async (folder, { sessionId, reopen = false }) => {
-    const here = core.held.get(core.keyOf(folder))?.conversation;
-    if (sessionId !== null && here?.origin === 'opened' && here.sessionId === sessionId) {
-      return { attached: here, opened: null };
-    }
-    const live = sessionId === null ? undefined : liveSession(core.options, sessionId);
-    if (live !== undefined && reopen && live.termProgram !== 'vscode') {
-      return { refused: 'open_elsewhere', message: STILL_OPEN_ELSEWHERE };
-    }
-    core.detach(folder, 'replaced');
-    if (live !== undefined && sessionId !== null) {
-      return attachRunning(core, { folder, sessionId, live });
-    }
-    return openInNewTerminal({ core, newToken }, { folder, sessionId });
-  };
-}
-
-function writeOwnerOnly(file: string, text: string): string {
-  writeFileSync(file, text, { mode: OWNER_ONLY_FILE });
-  chmodSync(file, OWNER_ONLY_FILE);
-  return file;
-}
-
-function conversationCommand(
-  core: Conversations,
-  purpose: Extract<TerminalPurpose, { kind: 'project_conversation' }>,
-): TerminalCommand {
-  const { options } = core;
-  const token = core.opening.get(purpose.folder);
-  if (token === undefined) throw new Refused(NO_OPENING);
-  const curlFile = writeOwnerOnly(
-    join(options.dataDirectory, `project-hook-curl-${token}.conf`),
-    terminalHookCurlConfig(`${options.hookUrl}/${token}`, options.hookSecret),
-  );
-  const settingsFile = writeOwnerOnly(
-    join(options.dataDirectory, `project-hooks-${token}.json`),
-    `${JSON.stringify(terminalHookSettings(curlFile), null, 2)}\n`,
-  );
-  const configDirectory = options.configDirectoryOf(purpose.folder);
-  const parts = [
-    ...(configDirectory === null ? [] : [`CLAUDE_CONFIG_DIR=${shellQuoted(configDirectory)}`]),
-    CLAUDE,
-    ...(purpose.sessionId === null ? [] : ['--resume', shellQuoted(purpose.sessionId)]),
-    '--settings',
-    shellQuoted(settingsFile),
-    '--append-system-prompt',
-    shellQuoted(PROJECT_VOICE_RULE),
-    ...sessionFlags(options.sessionOptions()),
-  ];
-  return { command: parts.join(' '), directory: purpose.folder };
-}
-
-function hookTargetFor(core: Conversations, token: string): HookTarget | null {
-  const found = [...core.held].find(([, entry]) => entry.token === token);
-  if (found === undefined) return null;
-  const [key, entry] = found;
-  return {
-    brain: entry.brain,
-    ended: () => {
-      core.detach(key, 'session_ended');
-    },
-    sessionSeen: (sessionId) => {
-      if (entry.conversation.sessionId === sessionId) return;
-      entry.conversation = {
-        ...entry.conversation,
-        sessionId,
-        title: entry.conversation.title ?? core.titleOf(key, sessionId),
-      };
-      core.record(entry.conversation);
-    },
-  };
-}
-
-function runningEntry(core: Conversations, sessionId: string): [string, Held] | undefined {
-  return [...core.held].find(
-    ([, entry]) =>
-      entry.conversation.origin === 'running' && entry.conversation.sessionId === sessionId,
-  );
-}
-
-function observeHook(core: Conversations, raw: unknown): void {
-  const hook = (raw ?? {}) as Observed;
-  const sessionId = textOf(hook.session_id);
-  if (sessionId === null) return;
-  const found = runningEntry(core, sessionId);
-  if (!found) return;
-  const [key, entry] = found;
-  const transcriptPath = textOf(hook.transcript_path);
-  const reported = {
-    permissionMode: textOf(hook.permission_mode),
-    effort: textOf(hook.effort),
-  };
-  switch (hook.hook_event_name) {
-    case 'UserPromptSubmit':
-      void entry.brain.prompted({
-        prompt: textOf(hook.prompt) ?? '',
-        transcriptPath,
-        ...reported,
-      });
-      return;
-    case 'Stop':
-      entry.brain.stopped({ transcriptPath, ...reported });
-      return;
-    case 'SessionEnd':
-      core.detach(key, 'session_ended');
-      return;
-    default:
-  }
-}
-
-function watchTerminals(core: Conversations, event: EventEnvelope): void {
-  if (event.type === 'terminal.closed') {
-    const found = [...core.held].find(
-      ([, entry]) => entry.conversation.terminalId === event.payload.terminalId,
-    );
-    if (found) core.detach(found[0], 'terminal_closed');
-    return;
-  }
-  if (event.type === 'terminal.session_closed') {
-    const found = runningEntry(core, event.payload.terminalId);
-    if (found) core.detach(found[0], 'session_ended');
-  }
+function effortOf(value: unknown): string | null {
+  if (typeof value === 'object' && value !== null)
+    return textOf((value as { level?: unknown }).level);
+  return textOf(value);
 }
 
 export function createProjectConversations(
   options: ProjectConversationsOptions,
 ): ProjectConversationsService {
-  const core = createConversations(options);
+  const held = new Map<string, Held>();
+  const listeners = new Set<(event: BrainEvent) => void>();
+  const opening = new Map<string, string>();
   const newToken = options.newToken ?? (() => randomBytes(TOKEN_BYTES).toString('hex'));
+
+  const keyOf = (folder: string): string => {
+    const found = [...held.keys(), ...opening.keys()].find((key) => sameFolder(key, folder));
+    return found ?? folder;
+  };
+
+  const ownerOnlyFile = (name: string, text: string): string => {
+    const file = join(options.dataDirectory, name);
+    writeFileSync(file, text, { mode: OWNER_ONLY_FILE });
+    chmodSync(file, OWNER_ONLY_FILE);
+    return file;
+  };
+
+  const running = (folder: string): TerminalSession[] =>
+    options.sessions().filter((session) => sameFolder(session.directory, folder));
+
+  const list = (folder: string): ProjectConversations => {
+    const live: ProjectSession[] = running(folder).map((session) => ({
+      sessionId: session.id,
+      title: session.title,
+      lastActivityAt: session.lastActivityAt,
+      place: session.termProgram === 'vscode' ? 'vscode' : 'elsewhere',
+    }));
+    const past = options
+      .history(folder)
+      .filter((session) => !live.some((each) => each.sessionId === session.sessionId));
+    return {
+      folder,
+      attached: held.get(keyOf(folder))?.conversation ?? null,
+      sessions: [...live, ...past].slice(0, SESSIONS_LISTED),
+    };
+  };
+
+  const record = (conversation: ProjectConversation) => {
+    options.record({ type: 'assistant.project_conversation_attached', payload: conversation });
+  };
+
+  const detach = (folder: string, reason: End): boolean => {
+    const key = keyOf(folder);
+    const found = held.get(key);
+    if (!found) return false;
+    held.delete(key);
+    for (const file of found.files) rmSync(file, { force: true });
+    found.brain.closed();
+    options.record({
+      type: 'assistant.project_conversation_detached',
+      payload: { folder: found.conversation.folder, reason },
+    });
+    return true;
+  };
+
+  const hold = (
+    folder: string,
+    conversation: ProjectConversation,
+    token: string | null,
+    files: string[],
+  ) => {
+    let current = conversation;
+    const target = (): TypingTarget | null => {
+      if (current.origin === 'opened') {
+        return current.terminalId === null
+          ? null
+          : { kind: 'terminal', terminalId: current.terminalId };
+      }
+      if (!current.canType || current.sessionId === null) {
+        return { kind: 'unreachable', message: NOT_IN_VSCODE };
+      }
+      return { kind: 'session', sessionId: current.sessionId };
+    };
+    const brain = options.brainFor({
+      target,
+      seen: (seen) => {
+        options.seen?.(current.folder, seen);
+        const model = seen.model === undefined ? (current.model ?? null) : modelAlias(seen.model);
+        const effort = seen.effort ?? current.effort ?? null;
+        if (model === (current.model ?? null) && effort === (current.effort ?? null)) return;
+        current = { ...current, model, effort };
+        record(current);
+      },
+    });
+    brain.listen((event) => {
+      for (const listener of listeners) listener(event);
+    });
+    const entry: Held = {
+      get conversation() {
+        return current;
+      },
+      set conversation(next: ProjectConversation) {
+        current = next;
+      },
+      brain,
+      token,
+      files,
+    };
+    held.set(folder, entry);
+    record(current);
+    return entry;
+  };
+
+  const titleOf = (folder: string, sessionId: string | null): string | null =>
+    sessionId === null
+      ? null
+      : (list(folder).sessions.find((session) => session.sessionId === sessionId)?.title ?? null);
+
+  const isAlive = options.isAlive ?? (() => true);
+  const liveSession = (sessionId: string): TerminalSession | undefined =>
+    options
+      .sessions()
+      .find(
+        (each) =>
+          each.id === sessionId &&
+          (each.pid === null || each.pid === undefined || isAlive(each.pid)),
+      );
+
+  const attach = async (
+    folder: string,
+    sessionId: string | null,
+    choice: { reopen?: boolean } = {},
+  ): Promise<AttachOutcome> => {
+    const here = held.get(keyOf(folder))?.conversation;
+    if (sessionId !== null && here?.origin === 'opened' && here.sessionId === sessionId) {
+      return { attached: here, opened: null };
+    }
+    const live = sessionId === null ? undefined : liveSession(sessionId);
+    if (live !== undefined && choice.reopen === true && live.termProgram !== 'vscode') {
+      return { refused: 'open_elsewhere', message: STILL_OPEN_ELSEWHERE };
+    }
+    detach(folder, 'replaced');
+    if (live !== undefined && sessionId !== null) {
+      const attached = hold(
+        folder,
+        {
+          folder,
+          sessionId,
+          terminalId: null,
+          origin: 'running',
+          title: live.title,
+          canType: live.termProgram === 'vscode',
+          optionsControl: live.termProgram === 'vscode' ? 'typed' : 'read_only',
+        },
+        null,
+        [],
+      ).conversation;
+      return { attached, opened: null };
+    }
+    const token = newToken();
+    opening.set(folder, token);
+    let opened: OpenedTerminal;
+    try {
+      opened = await options.openTerminal({ kind: 'project_conversation', folder, sessionId });
+    } finally {
+      opening.delete(folder);
+    }
+    const files = [
+      join(options.dataDirectory, `project-hook-curl-${token}.conf`),
+      join(options.dataDirectory, `project-hooks-${token}.json`),
+    ];
+    const attached = hold(
+      folder,
+      {
+        folder,
+        sessionId,
+        terminalId: opened.terminalId,
+        origin: 'opened',
+        title: titleOf(folder, sessionId),
+        canType: true,
+        optionsControl: 'restart',
+      },
+      token,
+      files,
+    ).conversation;
+    return { attached, opened: await openedInAWindow(options.commands, opened) };
+  };
+
+  const markWaiting = (entry: Held, waits: boolean) => {
+    if ((entry.conversation.waitingInTerminal ?? false) === waits) return;
+    entry.conversation = { ...entry.conversation, waitingInTerminal: waits };
+    record(entry.conversation);
+  };
+
+  const byToken = (token: string): [string, Held] | null =>
+    [...held].find(([, entry]) => entry.token === token) ?? null;
+
   return {
-    list: core.list,
-    attach: createAttach(core, newToken),
-    detach: core.detach,
-    commandFor: (purpose) => conversationCommand(core, purpose),
-    current: (folder) => core.held.get(core.keyOf(folder)) ?? null,
-    hookTarget: (token) => hookTargetFor(core, token),
+    list,
+    attach,
+    detach,
+    commandFor: (purpose) => {
+      const token = opening.get(purpose.folder);
+      if (token === undefined) throw new Refused(NO_OPENING);
+      const curlFile = ownerOnlyFile(
+        `project-hook-curl-${token}.conf`,
+        terminalHookCurlConfig(`${options.hookUrl}/${token}`, options.hookSecret),
+      );
+      const settingsFile = ownerOnlyFile(
+        `project-hooks-${token}.json`,
+        `${JSON.stringify(terminalHookSettings(curlFile), null, 2)}\n`,
+      );
+      const configDirectory = options.configDirectoryOf(purpose.folder);
+      const parts = [
+        ...(configDirectory === null ? [] : [`CLAUDE_CONFIG_DIR=${shellQuoted(configDirectory)}`]),
+        CLAUDE,
+        ...(purpose.sessionId === null ? [] : ['--resume', shellQuoted(purpose.sessionId)]),
+        '--settings',
+        shellQuoted(settingsFile),
+        '--append-system-prompt',
+        shellQuoted(PROJECT_VOICE_RULE),
+        ...sessionFlags(options.sessionOptions(purpose.folder)),
+      ];
+      return { command: parts.join(' '), directory: purpose.folder };
+    },
+    current: (folder) => held.get(keyOf(folder)) ?? null,
+    hookTarget: (token) => {
+      const found = byToken(token);
+      if (found === null) return null;
+      const [key, entry] = found;
+      return {
+        brain: entry.brain,
+        ended: () => {
+          detach(key, 'session_ended');
+        },
+        waiting: (waits) => {
+          markWaiting(entry, waits);
+        },
+        sessionSeen: (sessionId) => {
+          if (entry.conversation.sessionId === sessionId) return;
+          entry.conversation = {
+            ...entry.conversation,
+            sessionId,
+            title: entry.conversation.title ?? titleOf(key, sessionId),
+          };
+          record(entry.conversation);
+        },
+      };
+    },
     observed: (raw) => {
-      observeHook(core, raw);
+      const hook = (raw ?? {}) as Observed;
+      const sessionId = textOf(hook.session_id);
+      if (sessionId === null || textOf(hook.agent_id) !== null) return;
+      const found = [...held].find(
+        ([, entry]) =>
+          entry.conversation.origin === 'running' && entry.conversation.sessionId === sessionId,
+      );
+      if (!found) return;
+      const [key, entry] = found;
+      const transcriptPath = textOf(hook.transcript_path);
+      const reported = {
+        permissionMode: textOf(hook.permission_mode),
+        effort: effortOf(hook.effort),
+      };
+      switch (hook.hook_event_name) {
+        case 'UserPromptSubmit':
+          void entry.brain.prompted({
+            prompt: textOf(hook.prompt) ?? '',
+            transcriptPath,
+            source: textOf(hook.source),
+            ...reported,
+          });
+          return;
+        case 'Stop':
+          entry.brain.stopped({
+            transcriptPath,
+            lastMessage: textOf(hook.last_assistant_message),
+            backgroundWork:
+              Array.isArray(hook.background_tasks) && hook.background_tasks.length > 0,
+            ...reported,
+          });
+          return;
+        case 'SessionEnd':
+          detach(key, 'session_ended');
+          return;
+        default:
+      }
     },
     watch: (event) => {
-      watchTerminals(core, event);
+      if (event.type === 'terminal.session_seen') {
+        const { session } = event.payload;
+        for (const [, entry] of held) {
+          if (
+            entry.conversation.origin === 'running' &&
+            entry.conversation.sessionId === session.id
+          ) {
+            markWaiting(entry, session.waiting !== null);
+          }
+        }
+        return;
+      }
+      if (event.type === 'terminal.closed') {
+        const found = [...held].find(
+          ([, entry]) => entry.conversation.terminalId === event.payload.terminalId,
+        );
+        if (found) detach(found[0], 'terminal_closed');
+        return;
+      }
+      if (event.type === 'terminal.session_closed') {
+        const found = [...held].find(
+          ([, entry]) =>
+            entry.conversation.origin === 'running' &&
+            entry.conversation.sessionId === event.payload.terminalId,
+        );
+        if (found) detach(found[0], 'session_ended');
+      }
     },
     listen: (listener) => {
-      core.listeners.add(listener);
+      listeners.add(listener);
       return () => {
-        core.listeners.delete(listener);
+        listeners.delete(listener);
       };
     },
   };

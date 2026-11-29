@@ -16,7 +16,7 @@ import {
   wakePhrasesOf,
 } from '@crowd-control/protocol';
 import { withinListeningHours } from './hours.ts';
-import { dropsPendingRequest, type Interruption, interruptionOf } from './phrases.ts';
+import { dropsPendingRequest, interruptionOf } from './phrases.ts';
 import type {
   Brain,
   MicrophoneUtterance,
@@ -31,6 +31,7 @@ import type {
 const MS_PER_SECOND = 1000;
 const PENDING_WINDOW_MARGIN_SECONDS = 1;
 export const HEALTH_SETTLE_MS = 1000;
+export const REQUEST_TEXT_WAIT_MS = 1000 * 15; // 15 s
 export const TAP_MS = 350;
 export const LISTEN_TIMEOUT_MS = 1000 * 8; // 8 s
 export const TRANSCRIPTION_GRACE_MS = 1000 * 5; // 5 s
@@ -39,7 +40,7 @@ export const HEARD_NOTHING_MS = 2500;
 export const CONTINUE_WINDOW_MS = 1000 * 4; // 4 s
 export const QUICK_ANSWER_END_OF_SPEECH_MS = 400;
 export const HOURS_CHECK_MS = 1000 * 60; // 1 min
-const VOLUME_STEP = 0.2;
+export const VOLUME_STEP = 0.2;
 const VOLUME_STEPS = 100;
 
 export type TalkOutcome = 'accepted' | 'muted' | 'unavailable' | 'handed_over';
@@ -136,1203 +137,988 @@ function unavailableReasonOf(
   return brain === null ? 'no_brain' : null;
 }
 
-type MicrophoneProblem = 'microphone_silent' | 'microphone_permission';
+type MicrophoneProblem =
+  'microphone_silent' | 'microphone_permission' | 'microphone_permission_pending';
+const MICROPHONE_REASONS: ReadonlySet<UnavailableReason> = new Set<MicrophoneProblem>([
+  'microphone_silent',
+  'microphone_permission',
+  'microphone_permission_pending',
+]);
+const PROBLEM_REASONS = {
+  silent: 'microphone_silent',
+  permission: 'microphone_permission',
+  permission_pending: 'microphone_permission_pending',
+  permission_unasked: null,
+} as const;
 
-interface Core {
-  options: AssistantRuntimeOptions;
-  assistantId: string;
-  timers: Map<string, () => void>;
-  subscriptions: (() => void)[];
-  announcements: Set<string>;
-  reason: UnavailableReason | null;
-  hostProblem: VoiceProblem | null;
-  microphoneProblem: MicrophoneProblem | null;
-  reportedProblem: MicrophoneProblem | null;
-  phase: Phase;
-  muted: boolean;
-  takenBy: string | null;
-  talk: Talk;
-  conversation: Conversation;
-  conversationTitle: string | null;
-  beforeSpeech: Phase | null;
-  continuable: Continuable | null;
-  continuing: boolean;
-  pressedAt: number;
-  ducked: boolean;
-  microphoneOpen: boolean;
-  outsideHours: boolean;
-  turn: Turn | null;
-  publishedStatus: string;
-  wakeSent: string;
-  microphoneSent: string;
-  volumeSent: number | null;
-  dictation: Dictation | null;
-  awaitingDictation: string | null;
-  handedOverTo: string | null;
-  terminalPermissionMode: string | null;
-  projectConversation: ProjectConversation | null;
-  pendingRequest: PendingRequest | null;
-  windowState: AssistantStatus['window'];
-}
+export function createAssistantRuntime(options: AssistantRuntimeOptions): AssistantRuntime {
+  const { voice, brain, clock, settings } = options;
+  const assistantId = options.assistantId ?? ROOT_ASSISTANT_ID;
+  let reason = unavailableReasonOf(voice, brain);
+  let hostProblem: VoiceProblem | null = null;
+  let microphoneProblem: MicrophoneProblem | null = null;
+  let reportedProblem: MicrophoneProblem | null = null;
+  let phase: Phase = 'idle';
+  let muted = false;
+  let takenBy: string | null = null;
+  let talk: Talk = 'none';
+  let conversation: Conversation = 'asleep';
+  let conversationTitle: string | null = null;
+  let beforeSpeech: Phase | null = null;
+  let continuable: Continuable | null = null;
+  let continuing = false;
+  const announcements = new Set<string>();
+  let pressedAt = 0;
+  let ducked = false;
+  let microphoneOpen = false;
+  let outsideHours = false;
+  let turn: Turn | null = null;
+  let publishedStatus = '';
+  let wakeSent = '';
+  let microphoneSent = '';
+  let volumeSent: number | null = null;
+  let dictation: Dictation | null = null;
+  let awaitingDictation: string | null = null;
+  let handedOverTo: string | null = null;
+  let terminalPermissionMode: string | null = null;
+  let projectConversation: ProjectConversation | null = null;
+  let wokeByVoice = settings().wakeByVoice;
+  let pendingRequest: PendingRequest | null = null;
+  let windowState: AssistantStatus['window'] = NO_WINDOW;
+  const timers = new Map<string, () => void>();
+  const subscriptions: (() => void)[] = [];
 
-function createCore(options: AssistantRuntimeOptions): Core {
-  return {
-    options,
-    assistantId: options.assistantId ?? ROOT_ASSISTANT_ID,
-    timers: new Map(),
-    subscriptions: [],
-    announcements: new Set(),
-    reason: unavailableReasonOf(options.voice, options.brain),
-    hostProblem: null,
-    microphoneProblem: null,
-    reportedProblem: null,
-    phase: 'idle',
-    muted: false,
-    takenBy: null,
-    talk: 'none',
-    conversation: 'asleep',
-    conversationTitle: null,
-    beforeSpeech: null,
-    continuable: null,
-    continuing: false,
-    pressedAt: 0,
-    ducked: false,
-    microphoneOpen: false,
-    outsideHours: false,
-    turn: null,
-    publishedStatus: '',
-    wakeSent: '',
-    microphoneSent: '',
-    volumeSent: null,
-    dictation: null,
-    awaitingDictation: null,
-    handedOverTo: null,
-    terminalPermissionMode: null,
-    projectConversation: null,
-    pendingRequest: null,
-    windowState: NO_WINDOW,
+  const speechBlocked = () => reason !== null && !MICROPHONE_REASONS.has(reason);
+
+  const send = (command: VoiceCommand) => {
+    voice?.send(command);
   };
-}
 
-function send(core: Core, command: VoiceCommand): void {
-  core.options.voice?.send(command);
-}
-
-function speak(core: Core, speech: { speechId: string; text: string; voiceId?: string }): void {
-  const current = core.options.settings();
-  send(core, {
-    kind: 'speak',
-    speechId: speech.speechId,
-    text: speech.text,
-    voice: speech.voiceId ?? current.voice,
-    rate: current.speechRate,
-  });
-}
-
-function cancelTimer(core: Core, name: string): void {
-  core.timers.get(name)?.();
-  core.timers.delete(name);
-}
-
-function arm(core: Core, timer: { name: string; delayMs: number; task: () => void }): void {
-  const { name, delayMs, task } = timer;
-  cancelTimer(core, name);
-  core.timers.set(
-    name,
-    core.options.clock.after(delayMs, () => {
-      core.timers.delete(name);
-      task();
-      publish(core);
-    }),
-  );
-}
-
-function wakeAllowed(core: Core): boolean {
-  return (
-    core.reason === null &&
-    !core.muted &&
-    core.options.settings().wakeByVoice &&
-    core.takenBy === null &&
-    !core.outsideHours
-  );
-}
-
-function syncWake(core: Core): void {
-  const enabled = wakeAllowed(core);
-  const phrases = wakePhrasesOf(core.options.settings());
-  const signature = JSON.stringify([enabled, phrases]);
-  if (signature === core.wakeSent) return;
-  core.wakeSent = signature;
-  send(core, { kind: 'wake_by_voice', enabled, phrases });
-}
-
-function inConversation(core: Core): boolean {
-  const { phase } = core;
-  return (
-    (phase === 'thinking' || phase === 'speaking' || phase === 'waiting') && core.takenBy === null
-  );
-}
-
-function microphoneWanted(core: Core): boolean {
-  if (core.reason !== null || core.muted) return false;
-  return (
-    core.talk !== 'none' ||
-    core.dictation !== null ||
-    inConversation(core) ||
-    core.conversation === 'open' ||
-    wakeAllowed(core)
-  );
-}
-
-function syncMicrophone(core: Core): void {
-  const wanted = microphoneWanted(core);
-  const glossary = core.dictation?.glossary ?? [];
-  const signature = JSON.stringify(wanted ? glossary : null);
-  core.microphoneOpen = wanted;
-  if (signature === core.microphoneSent) return;
-  core.microphoneSent = signature;
-  send(core, wanted ? { kind: 'open_microphone', glossary } : { kind: 'close_microphone' });
-}
-
-function syncVolume(core: Core): void {
-  const { speechVolume } = core.options.settings();
-  if (speechVolume === core.volumeSent) return;
-  core.volumeSent = speechVolume;
-  send(core, { kind: 'volume', volume: speechVolume });
-}
-
-function stateOf(core: Core): AssistantStatus['state'] {
-  if (core.reason !== null) return 'unavailable';
-  return core.muted ? 'muted' : core.phase;
-}
-
-function statusOf(core: Core): AssistantStatus {
-  const current = core.options.settings();
-  return {
-    assistantId: core.assistantId,
-    conversation: core.conversation,
-    conversationTitle: core.conversationTitle,
-    model: current.model,
-    effort: current.effort,
-    state: stateOf(core),
-    reason: core.reason,
-    muted: core.muted,
-    microphoneOpen: core.microphoneOpen,
-    microphoneTakenBy: core.takenBy,
-    outsideListeningHours: core.outsideHours,
-    ducked: core.ducked,
-    talk: core.talk,
-    dictatingFor: core.dictation?.sessionId ?? null,
-    handedOverTo: core.handedOverTo,
-    autonomy: current.autonomy,
-    terminalPermissionMode: core.terminalPermissionMode,
-    projectConversation: core.projectConversation,
-    pendingRequest: core.pendingRequest,
-    window: core.windowState,
+  const speak = (speechId: string, text: string, voiceId?: string) => {
+    const current = settings();
+    send({
+      kind: 'speak',
+      speechId,
+      text,
+      voice: voiceId ?? current.voice,
+      rate: current.speechRate,
+    });
   };
-}
 
-function publish(core: Core): void {
-  syncWake(core);
-  syncMicrophone(core);
-  syncVolume(core);
-  const current = statusOf(core);
-  const signature = JSON.stringify(current);
-  if (signature === core.publishedStatus) return;
-  core.publishedStatus = signature;
-  core.options.onStatus(current);
-}
+  const cancelTimer = (name: string) => {
+    timers.get(name)?.();
+    timers.delete(name);
+  };
 
-function unduck(core: Core): void {
-  cancelTimer(core, 'noise');
-  if (!core.ducked) return;
-  core.ducked = false;
-  send(core, { kind: 'duck', ducked: false });
-}
+  const arm = (name: string, delayMs: number, task: () => void) => {
+    cancelTimer(name);
+    timers.set(
+      name,
+      clock.after(delayMs, () => {
+        timers.delete(name);
+        task();
+        publish();
+      }),
+    );
+  };
 
-function showTurn(core: Core, change: Partial<AssistantCaption>): void {
-  const { turn } = core;
-  if (turn === null) return;
-  turn.caption = { ...turn.caption, ...change };
-  if (turn.caption.text === '' && turn.caption.outcome === 'open') return;
-  const signature = JSON.stringify(turn.caption);
-  if (signature === turn.published) return;
-  turn.published = signature;
-  core.options.onCaption(turn.caption);
-}
+  const wakeAllowed = () =>
+    reason === null && !muted && settings().wakeByVoice && takenBy === null && !outsideHours;
 
-function silenceTurn(core: Core): void {
-  unduck(core);
-  const { turn } = core;
-  if (turn === null) return;
-  const speaking = turn.pending.length > 0;
-  turn.pending = [];
-  if (speaking) send(core, { kind: 'stop_speaking' });
-  if (speaking || !turn.done) showTurn(core, { cut: true });
-  if (turn.done) core.turn = null;
-}
+  const syncWake = () => {
+    const enabled = wakeAllowed();
+    const phrases = wakePhrasesOf(settings());
+    const signature = JSON.stringify([enabled, phrases]);
+    if (signature === wakeSent) return;
+    wakeSent = signature;
+    send({ kind: 'wake_by_voice', enabled, phrases });
+  };
 
-function changeReason(core: Core): boolean {
-  const { voice, brain } = core.options;
-  const next = unavailableReasonOf(voice, brain) ?? core.hostProblem ?? core.microphoneProblem;
-  if (next === core.reason) return false;
-  if (next !== null) leaveForGood(core);
-  core.reason = next;
-  return true;
-}
+  const syncMicrophone = () => {
+    const inConversation =
+      (phase === 'thinking' || phase === 'speaking' || phase === 'waiting') && takenBy === null;
+    const wanted =
+      reason === null &&
+      !muted &&
+      (talk !== 'none' ||
+        dictation !== null ||
+        inConversation ||
+        conversation === 'open' ||
+        wakeAllowed());
+    const glossary = dictation?.glossary ?? [];
+    const signature = JSON.stringify(wanted ? glossary : null);
+    microphoneOpen = wanted;
+    if (signature === microphoneSent) return;
+    microphoneSent = signature;
+    send(wanted ? { kind: 'open_microphone', glossary } : { kind: 'close_microphone' });
+  };
 
-function windowSeconds(core: Core): number {
-  const current = core.options.settings();
-  if (core.pendingRequest === null) return current.conversationIdleSeconds;
-  const pendingSeconds = Math.ceil(current.projectRequestDelayMs / MS_PER_SECOND);
-  return Math.max(current.conversationIdleSeconds, pendingSeconds + PENDING_WINDOW_MARGIN_SECONDS);
-}
+  const syncVolume = () => {
+    const { speechVolume } = settings();
+    if (speechVolume === volumeSent) return;
+    volumeSent = speechVolume;
+    send({ kind: 'volume', volume: speechVolume });
+  };
 
-function armWindow(core: Core): void {
-  if (core.conversation !== 'open') return;
-  arm(core, {
-    name: 'conversation',
-    delayMs: windowSeconds(core) * MS_PER_SECOND,
-    task: () => {
-      fallAsleep(core, { tone: true });
-    },
+  const status = (): AssistantStatus => ({
+    assistantId,
+    conversation,
+    conversationTitle,
+    model: settings().model,
+    effort: settings().effort,
+    state:
+      reason !== null && (speechBlocked() || phase === 'idle')
+        ? 'unavailable'
+        : muted
+          ? 'muted'
+          : phase,
+    reason,
+    muted,
+    microphoneOpen,
+    microphoneTakenBy: takenBy,
+    outsideListeningHours: outsideHours,
+    ducked,
+    talk,
+    dictatingFor: dictation?.sessionId ?? null,
+    handedOverTo,
+    autonomy: settings().autonomy,
+    terminalPermissionMode,
+    projectConversation,
+    pendingRequest,
+    window: windowState,
   });
-  send(core, {
-    kind: 'follow_up',
-    seconds: windowSeconds(core),
-    ...(core.phase === 'waiting' ? { endOfSpeechMs: QUICK_ANSWER_END_OF_SPEECH_MS } : {}),
-  });
-}
 
-function openConversation(core: Core): void {
-  core.conversation = 'open';
-  armWindow(core);
-}
-
-function fallAsleep(core: Core, sleep: { tone: boolean }): void {
-  if (core.conversation !== 'open') return;
-  core.conversation = 'asleep';
-  cancelTimer(core, 'conversation');
-  send(core, { kind: 'follow_up', seconds: null });
-  if (core.phase === 'listening' && core.talk === 'none') core.phase = 'idle';
-  if (sleep.tone && speaksAloud(core.options.settings()))
-    send(core, { kind: 'tone', tone: 'asleep' });
-}
-
-function healthReported(core: Core, problem: MicrophoneProblem | null): void {
-  core.reportedProblem = problem;
-  if (problem === core.microphoneProblem) {
-    cancelTimer(core, 'health');
-    return;
+  function publish(): void {
+    syncWake();
+    syncMicrophone();
+    syncVolume();
+    const current = status();
+    const signature = JSON.stringify(current);
+    if (signature === publishedStatus) return;
+    publishedStatus = signature;
+    options.onStatus(current);
   }
-  if (core.timers.has('health')) return;
-  arm(core, {
-    name: 'health',
-    delayMs: HEALTH_SETTLE_MS,
-    task: () => {
-      core.microphoneProblem = core.reportedProblem;
-      changeReason(core);
-    },
-  });
-}
 
-function personAddressesIt(core: Core, overlapsAssistant: boolean): boolean {
-  const { phase, talk } = core;
-  return (
+  const unduck = () => {
+    cancelTimer('noise');
+    if (!ducked) return;
+    ducked = false;
+    send({ kind: 'duck', ducked: false });
+  };
+
+  const showTurn = (change: Partial<AssistantCaption>) => {
+    if (turn === null) return;
+    turn.caption = { ...turn.caption, ...change };
+    if (turn.caption.text === '' && turn.caption.outcome === 'open') return;
+    const signature = JSON.stringify(turn.caption);
+    if (signature === turn.published) return;
+    turn.published = signature;
+    options.onCaption(turn.caption);
+  };
+
+  const silenceTurn = () => {
+    unduck();
+    if (turn === null) return;
+    const speaking = turn.pending.length > 0;
+    turn.pending = [];
+    if (speaking) send({ kind: 'stop_speaking' });
+    if (speaking || !turn.done) showTurn({ cut: true });
+    if (turn.done) turn = null;
+  };
+
+  function changeReason(): boolean {
+    const next = unavailableReasonOf(voice, brain) ?? hostProblem ?? microphoneProblem;
+    if (next === reason) return false;
+    if (next !== null && MICROPHONE_REASONS.has(next)) {
+      talk = 'none';
+      cancelTimer('listen');
+      cancelTimer('transcription');
+      if (phase === 'listening') phase = 'idle';
+      dictation = null;
+      awaitingDictation = null;
+    } else if (next !== null) {
+      leaveConversation();
+      fallAsleep({ tone: false });
+      dictation = null;
+      awaitingDictation = null;
+    }
+    reason = next;
+    return true;
+  }
+
+  const windowSeconds = () => {
+    const current = settings();
+    if (pendingRequest === null) return current.conversationIdleSeconds;
+    const pendingSeconds = Math.ceil(current.projectRequestDelayMs / MS_PER_SECOND);
+    return Math.max(
+      current.conversationIdleSeconds,
+      pendingSeconds + PENDING_WINDOW_MARGIN_SECONDS,
+    );
+  };
+
+  const armConversationTimer = () => {
+    arm('conversation', windowSeconds() * MS_PER_SECOND, () => {
+      if (timers.has('request_text')) {
+        armConversationTimer();
+        return;
+      }
+      fallAsleep({ tone: true });
+    });
+  };
+
+  const armWindow = () => {
+    if (conversation !== 'open') return;
+    armConversationTimer();
+    send({
+      kind: 'follow_up',
+      seconds: windowSeconds(),
+      ...(phase === 'waiting' ? { endOfSpeechMs: QUICK_ANSWER_END_OF_SPEECH_MS } : {}),
+    });
+  };
+
+  const openConversation = () => {
+    conversation = 'open';
+    armWindow();
+  };
+
+  function fallAsleep(options: { tone: boolean }) {
+    if (conversation !== 'open') return;
+    conversation = 'asleep';
+    cancelTimer('conversation');
+    send({ kind: 'follow_up', seconds: null });
+    if (phase === 'listening' && talk === 'none') phase = 'idle';
+    if (options.tone && speaksAloud(settings())) send({ kind: 'tone', tone: 'asleep' });
+  }
+
+  const healthReported = (problem: MicrophoneProblem | null) => {
+    reportedProblem = problem;
+    if (problem === microphoneProblem) {
+      cancelTimer('health');
+      return;
+    }
+    if (timers.has('health')) return;
+    arm('health', HEALTH_SETTLE_MS, () => {
+      microphoneProblem = reportedProblem;
+      changeReason();
+    });
+  };
+
+  const personAddressesIt = (overlapsAssistant: boolean) =>
     !overlapsAssistant &&
     phase !== 'speaking' &&
     phase !== 'thinking' &&
-    core.reason === null &&
-    !core.muted &&
-    core.dictation === null &&
-    core.awaitingDictation === null &&
-    (talk !== 'none' ||
-      core.conversation === 'open' ||
-      phase === 'listening' ||
-      phase === 'waiting')
-  );
-}
+    reason === null &&
+    !muted &&
+    dictation === null &&
+    awaitingDictation === null &&
+    (talk !== 'none' || conversation === 'open' || phase === 'listening' || phase === 'waiting');
 
-function backFromSpeech(core: Core): void {
-  cancelTimer(core, 'heard_nothing');
-  const before = core.beforeSpeech;
-  core.beforeSpeech = null;
-  if (before === null || core.phase !== 'listening' || core.talk !== 'none') return;
-  if (before === 'thinking') {
-    backToTheTurn(core);
-    return;
+  function backFromSpeech() {
+    cancelTimer('heard_nothing');
+    const before = beforeSpeech;
+    beforeSpeech = null;
+    if (before === null || phase !== 'listening' || talk !== 'none') return;
+    if (before === 'thinking') {
+      backToTheTurn();
+      return;
+    }
+    phase = before === 'waiting' ? 'waiting' : 'idle';
   }
-  core.phase = before === 'waiting' ? 'waiting' : 'idle';
-}
 
-function backToTheTurn(core: Core): void {
-  core.continuing = false;
-  const { turn } = core;
-  if (turn === null) {
-    core.phase = 'idle';
-    return;
+  function backToTheTurn() {
+    continuing = false;
+    if (turn === null) {
+      phase = 'idle';
+      return;
+    }
+    phase = 'thinking';
+    if (turn.held !== '' && voiceOn() && !turn.caption.cut) {
+      const speechId = options.newId();
+      turn.pending.push({ speechId, length: turn.held.length });
+      speak(speechId, turn.held);
+      turn.held = '';
+      phase = 'speaking';
+      return;
+    }
+    if (turn.done && turn.pending.length === 0) finishTurn();
   }
-  core.phase = 'thinking';
-  if (turn.held !== '' && voiceOn(core) && !turn.caption.cut) {
-    const speechId = core.options.newId();
-    turn.pending.push({ speechId, length: turn.held.length });
-    speak(core, { speechId, text: turn.held });
-    turn.held = '';
-    core.phase = 'speaking';
-    return;
+
+  function continuableNow(): boolean {
+    if (continuable === null || turn?.id !== continuable.turnId) return false;
+    if (turn.acted) return false;
+    if (!voiceOn() && turn.caption.text !== '') return false;
+    return clock.now().getTime() - continuable.endedAt <= CONTINUE_WINDOW_MS;
   }
-  if (turn.done && turn.pending.length === 0) finishTurn(core);
-}
 
-function continuableNow(core: Core): boolean {
-  const { continuable, turn } = core;
-  if (continuable === null || turn?.id !== continuable.turnId) return false;
-  if (turn.acted) return false;
-  if (!voiceOn(core) && turn.caption.text !== '') return false;
-  return core.options.clock.now().getTime() - continuable.endedAt <= CONTINUE_WINDOW_MS;
-}
+  const leaveConversation = () => {
+    silenceTurn();
+    phase = 'idle';
+    talk = 'none';
+    cancelTimer('listen');
+    cancelTimer('transcription');
+  };
 
-function leaveConversation(core: Core): void {
-  silenceTurn(core);
-  core.phase = 'idle';
-  core.talk = 'none';
-  cancelTimer(core, 'listen');
-  cancelTimer(core, 'transcription');
-}
+  const interruptTurn = () => {
+    if (turn === null) return;
+    const open = turn;
+    silenceTurn();
+    if (!open.done) {
+      brain?.interrupt(open.id);
+      turn = open;
+      showTurn({ outcome: 'canceled' });
+    }
+    turn = null;
+  };
 
-function interruptTurn(core: Core): void {
-  if (core.turn === null) return;
-  const open = core.turn;
-  silenceTurn(core);
-  if (!open.done) {
-    core.options.brain?.interrupt(open.id);
-    core.turn = open;
-    showTurn(core, { outcome: 'canceled' });
-  }
-  core.turn = null;
-}
+  const giveWayToANewRequest = () => {
+    if (projectConversation === null) {
+      interruptTurn();
+      return;
+    }
+    if (turn === null) return;
+    const open = turn;
+    silenceTurn();
+    turn = open;
+    if (!open.done) showTurn({ cut: true });
+    turn = null;
+  };
 
-function finishTurn(core: Core): void {
-  if (core.turn === null) return;
-  const finished = core.turn;
-  const foreground = core.phase === 'thinking' || core.phase === 'speaking';
-  const waits = finished.waitsForYou && !finished.caption.cut;
-  core.turn = null;
-  unduck(core);
-  if (foreground) core.phase = waits ? 'waiting' : 'idle';
-  if (speaksAloud(core.options.settings()) && finished.listensAfter) armWindow(core);
-}
+  const finishTurn = () => {
+    if (turn === null) return;
+    const finished = turn;
+    const foreground = phase === 'thinking' || phase === 'speaking';
+    const waits = turn.waitsForYou && !turn.caption.cut;
+    turn = null;
+    unduck();
+    if (foreground) phase = waits ? 'waiting' : 'idle';
+    if (speaksAloud(settings()) && finished.listensAfter) armWindow();
+  };
 
-function speechAlreadyEnded(core: Core): void {
-  const { turn } = core;
-  if (turn === null || !turn.done || turn.pending.length === 0) return;
-  turn.pending = [];
-  showTurn(core, { voiced: turn.caption.text.length });
-  finishTurn(core);
-}
+  const speechAlreadyEnded = () => {
+    if (turn === null || !turn.done || turn.pending.length === 0) return;
+    turn.pending = [];
+    showTurn({ voiced: turn.caption.text.length });
+    finishTurn();
+  };
 
-function openTurn(core: Core, opening: { id: string; listensAfter?: boolean }): void {
-  const { id, listensAfter = true } = opening;
-  core.turn = {
-    id,
-    published: '',
-    caption: {
+  const openTurn = (id: string, listensAfter = true) => {
+    turn = {
       id,
-      assistantId: core.assistantId,
-      role: 'assistant',
-      text: '',
-      at: core.options.clock.now().toISOString(),
+      published: '',
+      caption: {
+        id,
+        assistantId,
+        role: 'assistant',
+        text: '',
+        at: clock.now().toISOString(),
+        voiced: 0,
+        cut: false,
+        outcome: 'open',
+      },
+      pending: [],
+      done: false,
+      waitsForYou: false,
+      listensAfter,
+      acted: false,
+      held: '',
+    };
+    phase = 'thinking';
+  };
+
+  const startTurn = (text: string) => {
+    const id = options.newId();
+    const current = settings();
+    openTurn(id);
+    brain?.send({
+      turnId: id,
+      text,
+      name: current.name,
+      model: current.model,
+      persona: options.persona(),
+    });
+  };
+
+  const voiceOn = () => speaksAloud(settings()) && !muted;
+
+  const waitsInItsTerminal = () => projectConversation?.waitingInTerminal === true;
+
+  const holdsSpokenRequests = () =>
+    projectConversation?.canType === true &&
+    (settings().projectRequestDelayMs > 0 || waitsInItsTerminal());
+
+  const personLine = (id: string, text: string, outcome: AssistantCaption['outcome']) => {
+    options.onCaption({
+      id,
+      assistantId,
+      role: 'person',
+      text,
+      at: clock.now().toISOString(),
       voiced: 0,
       cut: false,
-      outcome: 'open',
-    },
-    pending: [],
-    done: false,
-    waitsForYou: false,
-    listensAfter,
-    acted: false,
-    held: '',
+      outcome,
+    });
   };
-  core.phase = 'thinking';
-}
 
-function startTurn(core: Core, text: string): void {
-  const { options } = core;
-  const id = options.newId();
-  const current = options.settings();
-  openTurn(core, { id });
-  options.brain?.send({
-    turnId: id,
-    text,
-    name: current.name,
-    model: current.model,
-    persona: options.persona(),
-  });
-}
-
-function voiceOn(core: Core): boolean {
-  return speaksAloud(core.options.settings()) && !core.muted;
-}
-
-function holdsSpokenRequests(core: Core): boolean {
-  return (
-    core.projectConversation?.canType === true && core.options.settings().projectRequestDelayMs > 0
-  );
-}
-
-function personLine(
-  core: Core,
-  line: { id: string; text: string; at?: string; outcome: AssistantCaption['outcome'] },
-): void {
-  core.options.onCaption({
-    id: line.id,
-    assistantId: core.assistantId,
-    role: 'person',
-    text: line.text,
-    at: line.at ?? core.options.clock.now().toISOString(),
-    voiced: 0,
-    cut: false,
-    outcome: line.outcome,
-  });
-}
-
-function holdRequest(core: Core, request: { text: string; id: string }): void {
-  const delayMs = core.options.settings().projectRequestDelayMs;
-  core.pendingRequest = {
-    id: core.pendingRequest?.id ?? request.id,
-    text: request.text,
-    sendsAt: new Date(core.options.clock.now().getTime() + delayMs).toISOString(),
-  };
-  if (core.phase === 'listening') core.phase = 'idle';
-  armWindow(core);
-  arm(core, {
-    name: 'pending_request',
-    delayMs,
-    task: () => {
-      sendPendingRequest(core);
-    },
-  });
-}
-
-function sendPendingRequest(core: Core): void {
-  if (core.pendingRequest === null) return;
-  const sent = core.pendingRequest;
-  core.pendingRequest = null;
-  cancelTimer(core, 'pending_request');
-  personLine(core, { id: sent.id, text: sent.text, outcome: 'done' });
-  interruptTurn(core);
-  cancelTimer(core, 'conversation');
-  startTurn(core, sent.text);
-  if (!speaksAloud(core.options.settings())) armWindow(core);
-}
-
-function dropPendingRequest(core: Core): void {
-  if (core.pendingRequest === null) return;
-  const dropped = core.pendingRequest;
-  core.pendingRequest = null;
-  cancelTimer(core, 'pending_request');
-  personLine(core, { id: dropped.id, text: dropped.text, outcome: 'canceled' });
-}
-
-function changeVolume(core: Core, step: number): void {
-  const current = core.options.settings();
-  const speechVolume =
-    Math.round(Math.min(1, Math.max(0, current.speechVolume + step)) * VOLUME_STEPS) / VOLUME_STEPS;
-  core.options.changeSettings(
-    speechVolume > 0 ? { speechVolume, voiceOn: true } : { speechVolume, voiceOn: current.voiceOn },
-  );
-}
-
-function listenUntilQuiet(core: Core): void {
-  arm(core, {
-    name: 'listen',
-    delayMs: LISTEN_TIMEOUT_MS,
-    task: () => {
-      if (core.phase !== 'listening' || core.talk === 'hold') return;
-      core.phase = 'idle';
-      core.talk = 'none';
-    },
-  });
-}
-
-function beginListening(core: Core, mode: Talk): void {
-  if (core.turn !== null) silenceTurn(core);
-  cancelTimer(core, 'transcription');
-  core.phase = 'listening';
-  core.talk = mode;
-}
-
-function endListening(core: Core): void {
-  core.talk = 'none';
-  cancelTimer(core, 'listen');
-  arm(core, {
-    name: 'transcription',
-    delayMs: TRANSCRIPTION_GRACE_MS,
-    task: () => {
-      if (core.phase === 'listening' && core.talk === 'none') core.phase = 'idle';
-    },
-  });
-}
-
-function refreshHours(core: Core): void {
-  core.outsideHours = !withinListeningHours(
-    core.options.settings().listeningHours,
-    core.options.clock.now(),
-  );
-}
-
-function watchHours(core: Core): void {
-  arm(core, {
-    name: 'hours',
-    delayMs: HOURS_CHECK_MS,
-    task: () => {
-      refreshHours(core);
-      watchHours(core);
-    },
-  });
-}
-
-function deliverDictation(core: Core, heard: { text: string; id: string }): boolean {
-  const sessionId = core.dictation?.sessionId ?? core.awaitingDictation;
-  if (sessionId === null) return false;
-  if (heard.text.trim() !== '') {
-    core.dictation = null;
-    core.awaitingDictation = null;
-    cancelTimer(core, 'dictation');
-    core.options.onDictation({ sessionId, utteranceId: heard.id, text: heard.text });
-  }
-  return true;
-}
-
-interface HeardUtterance {
-  text: string;
-  id: string;
-  at: string;
-  overlapsOwnVoice: boolean;
-}
-
-type Addressed = Exclude<Interruption, 'noise'>;
-
-interface PersonRequest {
-  joined: boolean;
-  request: string;
-  captionId: string;
-  captionAt: string;
-}
-
-function backAfterIgnored(core: Core, before: Phase | null): void {
-  if (before === null || core.phase !== 'listening' || core.talk !== 'none') return;
-  if (before === 'thinking') backToTheTurn(core);
-  else core.phase = before === 'waiting' ? 'waiting' : 'idle';
-}
-
-function addressedKind(
-  core: Core,
-  utterance: { heard: HeardUtterance; before: Phase | null },
-): Addressed | null {
-  const { heard, before } = utterance;
-  const listeningOpen =
-    core.conversation === 'open' && core.phase !== 'speaking' && core.talk === 'none';
-  if (listeningOpen && heard.overlapsOwnVoice) {
-    backAfterIgnored(core, before);
-    return null;
-  }
-  const addressed = core.phase !== 'idle' || core.talk !== 'none' || core.conversation === 'open';
-  if (!addressed || core.reason !== null || core.muted) return null;
-  const current = core.options.settings();
-  const kind = interruptionOf(heard.text, {
-    wakePhrases: wakePhrasesOf(current),
-    stopPhrases: current.stopPhrases,
-    closingPhrases: current.closingPhrases,
-  });
-  if (kind === 'noise') {
-    unduck(core);
-    backAfterIgnored(core, before);
-    return null;
-  }
-  return kind;
-}
-
-function heldOrDropped(core: Core, utterance: { heard: HeardUtterance; kind: Addressed }): boolean {
-  const { heard, kind } = utterance;
-  const wakePhrases = wakePhrasesOf(core.options.settings());
-  if (core.pendingRequest !== null && dropsPendingRequest(heard.text, wakePhrases)) {
-    core.talk = 'none';
-    if (core.phase === 'listening') core.phase = 'idle';
-    dropPendingRequest(core);
-    armWindow(core);
-    return true;
-  }
-  if (kind === 'request' && (core.pendingRequest !== null || holdsSpokenRequests(core))) {
-    core.talk = 'none';
-    core.continuable = null;
-    holdRequest(core, { text: heard.text, id: heard.id });
-    return true;
-  }
-  return false;
-}
-
-function showPersonRequest(
-  core: Core,
-  utterance: { heard: HeardUtterance; kind: Addressed; joining: Continuable | null },
-): PersonRequest {
-  const { heard, kind, joining } = utterance;
-  const joined =
-    kind === 'request' && joining !== null && core.turn?.id === joining.turnId && !core.turn.acted;
-  const request = joined ? `${joining.text} ${heard.text}` : heard.text;
-  const captionId = joined ? joining.captionId : heard.id;
-  const captionAt = joined ? joining.at : heard.at;
-  personLine(core, { id: captionId, text: request, at: captionAt, outcome: 'done' });
-  return { joined, request, captionId, captionAt };
-}
-
-function answerRequest(
-  core: Core,
-  answered: { person: PersonRequest; overlapsOwnVoice: boolean },
-): void {
-  const { joined, request, captionId, captionAt } = answered.person;
-  if (joined && core.turn !== null && core.turn.caption.text !== '') showTurn(core, { cut: true });
-  interruptTurn(core);
-  cancelTimer(core, 'conversation');
-  startTurn(core, request);
-  if (core.turn !== null && !answered.overlapsOwnVoice) {
-    core.continuable = {
-      turnId: core.turn.id,
-      text: request,
-      captionId,
-      at: captionAt,
-      endedAt: core.options.clock.now().getTime(),
+  const holdRequest = (text: string, id: string) => {
+    const delayMs = settings().projectRequestDelayMs;
+    pendingRequest = {
+      id: pendingRequest?.id ?? id,
+      text,
+      sendsAt: new Date(clock.now().getTime() + delayMs).toISOString(),
     };
-  }
-  if (!speaksAloud(core.options.settings())) armWindow(core);
-}
-
-function idleAfterListening(core: Core): void {
-  if (core.phase === 'listening' || core.phase === 'waiting') core.phase = 'idle';
-}
-
-function obeyCommand(core: Core, kind: Addressed): void {
-  switch (kind) {
-    case 'cancel':
-      interruptTurn(core);
-      leaveConversation(core);
-      return;
-    case 'quiet':
-      core.options.changeSettings({ voiceOn: false });
-      leaveConversation(core);
-      return;
-    case 'voice_back':
-      core.options.changeSettings({ voiceOn: true });
-      idleAfterListening(core);
-      return;
-    case 'louder':
-    case 'softer':
-      changeVolume(core, kind === 'louder' ? VOLUME_STEP : -VOLUME_STEP);
-      idleAfterListening(core);
-      return;
-    default:
-      leaveConversation(core);
-  }
-}
-
-function onUtterance(core: Core, heard: HeardUtterance): void {
-  cancelTimer(core, 'heard_nothing');
-  const before = core.beforeSpeech;
-  core.beforeSpeech = null;
-  const joining = core.continuing ? core.continuable : null;
-  core.continuing = false;
-  if (deliverDictation(core, heard)) return;
-  const kind = addressedKind(core, { heard, before });
-  if (kind === null) return;
-  if (!heard.overlapsOwnVoice) speechAlreadyEnded(core);
-  cancelTimer(core, 'noise');
-  cancelTimer(core, 'listen');
-  cancelTimer(core, 'transcription');
-  if (heldOrDropped(core, { heard, kind })) return;
-  const person = showPersonRequest(core, { heard, kind, joining });
-  core.continuable = null;
-  if (kind === 'wake' && core.phase === 'listening') {
-    listenUntilQuiet(core);
-    return;
-  }
-  core.talk = 'none';
-  if (kind === 'request') {
-    answerRequest(core, { person, overlapsOwnVoice: heard.overlapsOwnVoice });
-    return;
-  }
-  if (kind === 'close') {
-    interruptTurn(core);
-    leaveConversation(core);
-    fallAsleep(core, { tone: true });
-    return;
-  }
-  obeyCommand(core, kind);
-  armWindow(core);
-}
-
-function wakeUp(core: Core): boolean {
-  refreshHours(core);
-  if (!wakeAllowed(core)) return false;
-  if (core.turn !== null) silenceTurn(core);
-  core.phase = 'listening';
-  listenUntilQuiet(core);
-  openConversation(core);
-  return true;
-}
-
-function onSpeechStarted(core: Core, overlapsAssistant: boolean): void {
-  cancelTimer(core, 'noise');
-  if (!overlapsAssistant && core.phase === 'thinking' && continuableNow(core)) {
-    core.beforeSpeech = 'thinking';
-    core.continuing = true;
-    core.phase = 'listening';
-    cancelTimer(core, 'heard_nothing');
-  } else if (personAddressesIt(core, overlapsAssistant)) {
-    core.beforeSpeech ??= core.phase;
-    core.phase = 'listening';
-    cancelTimer(core, 'heard_nothing');
-    cancelTimer(core, 'transcription');
-  }
-  if (!overlapsAssistant && core.phase !== 'speaking') cancelTimer(core, 'conversation');
-  if (core.talk === 'tap') cancelTimer(core, 'listen');
-  if ((core.phase === 'speaking' || overlapsAssistant) && !core.ducked && core.turn !== null) {
-    core.ducked = true;
-    send(core, { kind: 'duck', ducked: true });
-  }
-}
-
-function onSpeechEnded(core: Core): void {
-  if (core.ducked) {
-    arm(core, {
-      name: 'noise',
-      delayMs: NOISE_GRACE_MS,
-      task: () => {
-        unduck(core);
-      },
-    });
-  }
-  if (core.talk === 'tap') listenUntilQuiet(core);
-  if (core.turn === null && !core.timers.has('conversation')) armWindow(core);
-  if (core.beforeSpeech !== null) {
-    arm(core, {
-      name: 'heard_nothing',
-      delayMs: HEARD_NOTHING_MS,
-      task: () => {
-        backFromSpeech(core);
-      },
-    });
-  }
-}
-
-function onMicrophoneTaken(core: Core, by: string): void {
-  core.takenBy = by;
-  fallAsleep(core, { tone: false });
-  if (core.talk === 'none' && core.phase === 'listening') {
-    core.phase = 'idle';
-    cancelTimer(core, 'listen');
-  }
-}
-
-function microphoneProblemOf(
-  health: Extract<VoiceEvent, { kind: 'microphone_health' }>,
-): MicrophoneProblem | null {
-  if (health.delivering) return null;
-  return health.problem === 'permission' ? 'microphone_permission' : 'microphone_silent';
-}
-
-function onHeard(core: Core, utterance: MicrophoneUtterance): void {
-  if (core.options.takeUtterance?.(utterance) === true) return;
-  onUtterance(core, {
-    text: utterance.text,
-    id: utterance.id,
-    at: utterance.capturedAt,
-    overlapsOwnVoice: utterance.overlapsAssistantSpeech,
-  });
-}
-
-function followVoice(core: Core, event: VoiceEvent): void {
-  switch (event.kind) {
-    case 'speech_started':
-      onSpeechStarted(core, event.overlapsAssistant);
-      break;
-    case 'speech_ended':
-      onSpeechEnded(core);
-      break;
-    case 'utterance_dropped':
-      backFromSpeech(core);
-      break;
-    case 'utterance':
-      onHeard(core, event.utterance);
-      break;
-    case 'spoken':
-      onSpoken(core, { speechId: event.speechId, completed: event.completed });
-      break;
-    case 'microphone_taken':
-      onMicrophoneTaken(core, event.by);
-      break;
-    case 'microphone_released':
-      core.takenBy = null;
-      break;
-    case 'microphone_health':
-      healthReported(core, microphoneProblemOf(event));
-      break;
-    case 'push_to_talk':
-      talkFrom(core, event.pressed ? 'press' : 'release');
-      break;
-    default:
-      break;
-  }
-}
-
-function onVoice(core: Core, event: VoiceEvent): void {
-  if (event.kind === 'levels') {
-    const { kind: _kind, ...levels } = event;
-    core.options.onLevels(levels);
-    return;
-  }
-  if (event.kind === 'wake' && !wakeUp(core)) return;
-  followVoice(core, event);
-  publish(core);
-}
-
-function onSpoken(core: Core, spoken: { speechId: string; completed: boolean }): void {
-  if (core.announcements.delete(spoken.speechId)) {
-    if (core.announcements.size === 0 && core.turn === null && core.phase === 'speaking') {
-      core.phase = 'idle';
-    }
-    return;
-  }
-  const { turn } = core;
-  if (turn === null) return;
-  const piece = turn.pending.find((each) => each.speechId === spoken.speechId);
-  if (piece === undefined) return;
-  turn.pending = turn.pending.filter((each) => each !== piece);
-  if (spoken.completed) showTurn(core, { voiced: turn.caption.voiced + piece.length });
-  if (turn.pending.length === 0 && turn.done) finishTurn(core);
-}
-
-function adoptsServiceTurn(core: Core, event: BrainEvent): boolean {
-  return (
-    event.kind === 'piece' &&
-    (core.turn === null || core.turn.done) &&
-    core.reason === null &&
-    core.handedOverTo === null &&
-    (core.phase === 'idle' || core.phase === 'waiting')
-  );
-}
-
-function adoptStartedTurn(core: Core, event: Extract<BrainEvent, { kind: 'started' }>): void {
-  if (core.reason !== null || core.turn?.id === event.turnId) return;
-  if (core.turn !== null) silenceTurn(core);
-  if (event.source === 'typed') {
-    personLine(core, { id: `${event.turnId}-person`, text: event.text, outcome: 'done' });
-  }
-  openTurn(core, { id: event.turnId, listensAfter: false });
-}
-
-function onPiece(core: Core, piece: { turn: Turn; text: string }): void {
-  const { turn, text } = piece;
-  showTurn(core, { text: turn.caption.text + text });
-  if (core.continuing && core.phase === 'listening') {
-    turn.held += text;
-    return;
-  }
-  if (
-    !turn.caption.cut &&
-    voiceOn(core) &&
-    (core.phase === 'thinking' || core.phase === 'speaking')
-  ) {
-    const speechId = core.options.newId();
-    turn.pending.push({ speechId, length: text.length });
-    speak(core, { speechId, text });
-    core.phase = 'speaking';
-  }
-}
-
-function onTurnFailed(core: Core, failed: Turn): void {
-  silenceTurn(core);
-  core.turn = failed;
-  showTurn(core, { outcome: 'failed' });
-  core.turn = null;
-  if (core.phase === 'thinking' || core.phase === 'speaking') core.phase = 'idle';
-}
-
-function followBrain(
-  core: Core,
-  turnEvent: { turn: Turn; event: Exclude<BrainEvent, { kind: 'started' }> },
-): void {
-  const { turn, event } = turnEvent;
-  switch (event.kind) {
-    case 'piece':
-      onPiece(core, { turn, text: event.text });
-      break;
-    case 'acted':
-      turn.acted = true;
-      break;
-    case 'done':
-      turn.done = true;
-      turn.waitsForYou = event.waitsForYou;
-      showTurn(core, { outcome: 'done' });
-      if (turn.pending.length === 0 && !core.continuing) finishTurn(core);
-      break;
-    case 'failed':
-      onTurnFailed(core, turn);
-      break;
-  }
-}
-
-function onBrain(core: Core, event: BrainEvent): void {
-  if (event.kind === 'started') {
-    adoptStartedTurn(core, event);
-    publish(core);
-    return;
-  }
-  if (core.turn?.id !== event.turnId && adoptsServiceTurn(core, event)) {
-    openTurn(core, { id: event.turnId });
-  }
-  const { turn } = core;
-  if (turn?.id !== event.turnId) return;
-  followBrain(core, { turn, event });
-  publish(core);
-}
-
-function endDictation(core: Core, sessionId: string): void {
-  core.dictation = null;
-  core.awaitingDictation = sessionId;
-  arm(core, {
-    name: 'dictation',
-    delayMs: TRANSCRIPTION_GRACE_MS,
-    task: () => {
-      core.awaitingDictation = null;
-    },
-  });
-}
-
-function dictateFrom(
-  core: Core,
-  request: { action: TalkAction; target: DictationTarget },
-): TalkOutcome {
-  const { action, target } = request;
-  if (core.reason !== null) return 'unavailable';
-  if (core.muted) return 'muted';
-  const now = core.options.clock.now().getTime();
-  const start = (mode: Dictation['mode']) => {
-    if (core.phase === 'speaking') leaveConversation(core);
-    cancelTimer(core, 'dictation');
-    core.awaitingDictation = null;
-    core.dictation = { ...target, mode, pressedAt: now };
+    if (phase === 'listening') phase = 'idle';
+    armWindow();
+    arm('pending_request', delayMs, sendPendingRequest);
   };
-  const { dictation } = core;
-  if (action === 'press') {
-    start('hold');
-  } else if (action === 'release') {
-    if (dictation?.mode !== 'hold') return 'accepted';
-    if (now - dictation.pressedAt < TAP_MS) core.dictation = { ...dictation, mode: 'tap' };
-    else endDictation(core, dictation.sessionId);
-  } else if (dictation === null) {
-    start('tap');
-  } else {
-    endDictation(core, dictation.sessionId);
-  }
-  return 'accepted';
-}
 
-function talkFrom(core: Core, action: TalkAction): TalkOutcome {
-  if (core.reason !== null) return 'unavailable';
-  if (core.muted) return 'muted';
-  const now = core.options.clock.now().getTime();
-  if (action === 'press') {
-    beginListening(core, 'hold');
-    core.pressedAt = now;
-    cancelTimer(core, 'listen');
-    openConversation(core);
-  } else if (action === 'release') {
-    if (core.talk !== 'hold') return 'accepted';
-    if (now - core.pressedAt < TAP_MS) {
-      core.talk = 'tap';
-      listenUntilQuiet(core);
-    } else {
-      endListening(core);
+  function sendPendingRequest(): void {
+    if (pendingRequest === null || waitsInItsTerminal()) return;
+    const sent = pendingRequest;
+    pendingRequest = null;
+    cancelTimer('pending_request');
+    personLine(sent.id, sent.text, 'done');
+    giveWayToANewRequest();
+    cancelTimer('conversation');
+    startTurn(sent.text);
+    if (!speaksAloud(settings())) armWindow();
+  }
+
+  const dropPendingRequest = () => {
+    if (pendingRequest === null) return;
+    const dropped = pendingRequest;
+    pendingRequest = null;
+    cancelTimer('pending_request');
+    personLine(dropped.id, dropped.text, 'canceled');
+  };
+
+  const changeVolume = (step: number) => {
+    const current = settings();
+    const speechVolume =
+      Math.round(Math.min(1, Math.max(0, current.speechVolume + step)) * VOLUME_STEPS) /
+      VOLUME_STEPS;
+    options.changeSettings(
+      speechVolume > 0
+        ? { speechVolume, voiceOn: true }
+        : { speechVolume, voiceOn: current.voiceOn },
+    );
+  };
+
+  const listenUntilQuiet = () => {
+    arm('listen', LISTEN_TIMEOUT_MS, () => {
+      if (phase !== 'listening' || talk === 'hold') return;
+      phase = 'idle';
+      talk = 'none';
+    });
+  };
+
+  const beginListening = (mode: Talk) => {
+    if (turn !== null) silenceTurn();
+    cancelTimer('transcription');
+    phase = 'listening';
+    talk = mode;
+  };
+
+  const endListening = () => {
+    talk = 'none';
+    cancelTimer('listen');
+    arm('transcription', TRANSCRIPTION_GRACE_MS, () => {
+      if (phase === 'listening' && talk === 'none') phase = 'idle';
+    });
+  };
+
+  const refreshHours = () => {
+    outsideHours = !withinListeningHours(settings().listeningHours, clock.now());
+  };
+
+  const watchHours = () => {
+    arm('hours', HOURS_CHECK_MS, () => {
+      refreshHours();
+      watchHours();
+    });
+  };
+
+  const deliverDictation = (text: string, id: string): boolean => {
+    const sessionId = dictation?.sessionId ?? awaitingDictation;
+    if (sessionId === null) return false;
+    if (text.trim() !== '') {
+      dictation = null;
+      awaitingDictation = null;
+      cancelTimer('dictation');
+      options.onDictation({ sessionId, utteranceId: id, text });
     }
-  } else if (core.talk === 'none') {
-    beginListening(core, 'tap');
-    listenUntilQuiet(core);
-    openConversation(core);
-  } else {
-    endListening(core);
+    return true;
+  };
+
+  const onUtterance = (text: string, id: string, at: string, overlapsOwnVoice: boolean) => {
+    cancelTimer('heard_nothing');
+    const before = beforeSpeech;
+    beforeSpeech = null;
+    const joining = continuing ? continuable : null;
+    continuing = false;
+    const ignored = () => {
+      if (before !== null && phase === 'listening' && talk === 'none') {
+        if (before === 'thinking') backToTheTurn();
+        else phase = before === 'waiting' ? 'waiting' : 'idle';
+      }
+    };
+    if (deliverDictation(text, id)) return;
+    const listeningOpen = conversation === 'open' && phase !== 'speaking' && talk === 'none';
+    if (listeningOpen && overlapsOwnVoice) {
+      ignored();
+      return;
+    }
+    const addressed = phase !== 'idle' || talk !== 'none' || conversation === 'open';
+    if (!addressed || reason !== null || muted) return;
+    const current = settings();
+    const kind = interruptionOf(text, {
+      wakePhrases: wakePhrasesOf(current),
+      stopPhrases: current.stopPhrases,
+      closingPhrases: current.closingPhrases,
+    });
+    if (kind === 'noise') {
+      unduck();
+      ignored();
+      return;
+    }
+    if (!overlapsOwnVoice) speechAlreadyEnded();
+    cancelTimer('noise');
+    cancelTimer('listen');
+    cancelTimer('transcription');
+    if (pendingRequest !== null && dropsPendingRequest(text, wakePhrasesOf(current))) {
+      talk = 'none';
+      if (phase === 'listening') phase = 'idle';
+      dropPendingRequest();
+      armWindow();
+      return;
+    }
+    if (kind === 'request' && (pendingRequest !== null || holdsSpokenRequests())) {
+      talk = 'none';
+      continuable = null;
+      holdRequest(text, id);
+      return;
+    }
+    const joined =
+      kind === 'request' && joining !== null && turn?.id === joining.turnId && !turn.acted;
+    const request = joined ? `${joining.text} ${text}` : text;
+    const captionId = joined ? joining.captionId : id;
+    const captionAt = joined ? joining.at : at;
+    options.onCaption({
+      id: captionId,
+      assistantId,
+      role: 'person',
+      text: request,
+      at: captionAt,
+      voiced: 0,
+      cut: false,
+      outcome: 'done',
+    });
+    continuable = null;
+    if (kind === 'wake' && phase === 'listening') {
+      listenUntilQuiet();
+      return;
+    }
+    talk = 'none';
+    switch (kind) {
+      case 'request':
+        if (joined && turn !== null && turn.caption.text !== '') showTurn({ cut: true });
+        giveWayToANewRequest();
+        cancelTimer('conversation');
+        startTurn(request);
+        if (turn !== null && !overlapsOwnVoice) {
+          continuable = {
+            turnId: turn.id,
+            text: request,
+            captionId,
+            at: captionAt,
+            endedAt: clock.now().getTime(),
+          };
+        }
+        if (!speaksAloud(current)) armWindow();
+        return;
+      case 'close':
+        interruptTurn();
+        leaveConversation();
+        fallAsleep({ tone: true });
+        return;
+      case 'cancel':
+        interruptTurn();
+        leaveConversation();
+        break;
+      case 'quiet':
+        options.changeSettings({ voiceOn: false });
+        leaveConversation();
+        break;
+      case 'voice_back':
+        options.changeSettings({ voiceOn: true });
+        if (phase === 'listening' || phase === 'waiting') phase = 'idle';
+        break;
+      case 'louder':
+      case 'softer':
+        changeVolume(kind === 'louder' ? VOLUME_STEP : -VOLUME_STEP);
+        if (phase === 'listening' || phase === 'waiting') phase = 'idle';
+        break;
+      default:
+        leaveConversation();
+    }
+    armWindow();
+  };
+
+  const onVoice = (event: VoiceEvent) => {
+    switch (event.kind) {
+      case 'wake':
+        refreshHours();
+        if (!wakeAllowed()) return;
+        if (turn !== null) silenceTurn();
+        phase = 'listening';
+        listenUntilQuiet();
+        openConversation();
+        if (event.requestFollows === true)
+          arm('request_text', REQUEST_TEXT_WAIT_MS, () => undefined);
+        break;
+      case 'speech_started':
+        cancelTimer('noise');
+        if (!event.overlapsAssistant && phase === 'thinking' && continuableNow()) {
+          beforeSpeech = 'thinking';
+          continuing = true;
+          phase = 'listening';
+          cancelTimer('heard_nothing');
+        } else if (personAddressesIt(event.overlapsAssistant)) {
+          beforeSpeech ??= phase;
+          phase = 'listening';
+          cancelTimer('heard_nothing');
+          cancelTimer('transcription');
+        }
+        if (!event.overlapsAssistant && phase !== 'speaking') cancelTimer('conversation');
+        if (talk === 'tap') cancelTimer('listen');
+        if ((phase === 'speaking' || event.overlapsAssistant) && !ducked && turn !== null) {
+          ducked = true;
+          send({ kind: 'duck', ducked: true });
+        }
+        break;
+      case 'speech_ended':
+        if (ducked) arm('noise', NOISE_GRACE_MS, unduck);
+        if (talk === 'tap') listenUntilQuiet();
+        if (turn === null && !timers.has('conversation')) armWindow();
+        if (beforeSpeech !== null) arm('heard_nothing', HEARD_NOTHING_MS, backFromSpeech);
+        break;
+      case 'utterance_dropped':
+        cancelTimer('request_text');
+        backFromSpeech();
+        break;
+      case 'utterance':
+        cancelTimer('request_text');
+        if (options.takeUtterance?.(event.utterance) === true) break;
+        onUtterance(
+          event.utterance.text,
+          event.utterance.id,
+          event.utterance.capturedAt,
+          event.utterance.overlapsAssistantSpeech,
+        );
+        break;
+      case 'levels': {
+        const { kind: _kind, ...levels } = event;
+        options.onLevels(levels);
+        return;
+      }
+      case 'spoken':
+        onSpoken(event.speechId, event.completed);
+        break;
+      case 'microphone_taken':
+        takenBy = event.by;
+        fallAsleep({ tone: false });
+        if (talk === 'none' && phase === 'listening') {
+          phase = 'idle';
+          cancelTimer('listen');
+        }
+        break;
+      case 'microphone_released':
+        takenBy = null;
+        break;
+      case 'microphone_health':
+        healthReported(event.delivering ? null : PROBLEM_REASONS[event.problem ?? 'silent']);
+        break;
+      case 'push_to_talk':
+        talkFrom(event.pressed ? 'press' : 'release');
+        break;
+    }
+    publish();
+  };
+
+  const onSpoken = (speechId: string, completed: boolean) => {
+    if (announcements.delete(speechId)) {
+      if (announcements.size === 0 && turn === null && phase === 'speaking') phase = 'idle';
+      return;
+    }
+    if (turn === null) return;
+    const piece = turn.pending.find((each) => each.speechId === speechId);
+    if (piece === undefined) return;
+    turn.pending = turn.pending.filter((each) => each !== piece);
+    if (completed) showTurn({ voiced: turn.caption.voiced + piece.length });
+    if (turn.pending.length === 0 && turn.done) finishTurn();
+  };
+
+  const adoptsServiceTurn = (event: BrainEvent) =>
+    event.kind === 'piece' &&
+    (turn === null || turn.done) &&
+    !speechBlocked() &&
+    handedOverTo === null &&
+    (phase === 'idle' || phase === 'waiting');
+
+  const adoptStartedTurn = (event: Extract<BrainEvent, { kind: 'started' }>) => {
+    if (speechBlocked() || turn?.id === event.turnId) return;
+    if (turn !== null) silenceTurn();
+    if (event.source === 'typed') {
+      options.onCaption({
+        id: `${event.turnId}-person`,
+        assistantId,
+        role: 'person',
+        text: event.text,
+        at: clock.now().toISOString(),
+        voiced: 0,
+        cut: false,
+        outcome: 'done',
+      });
+    }
+    openTurn(event.turnId, false);
+  };
+
+  const onBrain = (event: BrainEvent) => {
+    if (event.kind === 'started') {
+      adoptStartedTurn(event);
+      publish();
+      return;
+    }
+    if (turn?.id !== event.turnId && adoptsServiceTurn(event)) openTurn(event.turnId);
+    if (turn?.id !== event.turnId) return;
+    switch (event.kind) {
+      case 'piece':
+        showTurn({ text: turn.caption.text + event.text });
+        if (continuing && phase === 'listening') {
+          turn.held += event.text;
+          break;
+        }
+        if (!turn.caption.cut && voiceOn() && (phase === 'thinking' || phase === 'speaking')) {
+          const speechId = options.newId();
+          turn.pending.push({ speechId, length: event.text.length });
+          speak(speechId, event.text);
+          phase = 'speaking';
+        }
+        break;
+      case 'acted':
+        turn.acted = true;
+        break;
+      case 'done':
+        turn.done = true;
+        turn.waitsForYou = event.waitsForYou;
+        showTurn({ outcome: 'done' });
+        if (turn.pending.length === 0 && !continuing) finishTurn();
+        break;
+      case 'failed': {
+        const failed = turn;
+        silenceTurn();
+        turn = failed;
+        showTurn({ outcome: 'failed' });
+        turn = null;
+        if (phase === 'thinking' || phase === 'speaking') phase = 'idle';
+        break;
+      }
+    }
+    publish();
+  };
+
+  const endDictation = (sessionId: string) => {
+    dictation = null;
+    awaitingDictation = sessionId;
+    arm('dictation', TRANSCRIPTION_GRACE_MS, () => {
+      awaitingDictation = null;
+    });
+  };
+
+  function dictateFrom(action: TalkAction, target: DictationTarget): TalkOutcome {
+    if (reason !== null) return 'unavailable';
+    if (muted) return 'muted';
+    const now = clock.now().getTime();
+    const start = (mode: Dictation['mode']) => {
+      if (phase === 'speaking') leaveConversation();
+      cancelTimer('dictation');
+      awaitingDictation = null;
+      dictation = { ...target, mode, pressedAt: now };
+    };
+    if (action === 'press') {
+      start('hold');
+    } else if (action === 'release') {
+      if (dictation?.mode !== 'hold') return 'accepted';
+      if (now - dictation.pressedAt < TAP_MS) dictation = { ...dictation, mode: 'tap' };
+      else endDictation(dictation.sessionId);
+    } else if (dictation === null) {
+      start('tap');
+    } else {
+      endDictation(dictation.sessionId);
+    }
+    return 'accepted';
   }
-  return 'accepted';
-}
 
-function leaveForGood(core: Core): void {
-  leaveConversation(core);
-  fallAsleep(core, { tone: false });
-  core.dictation = null;
-  core.awaitingDictation = null;
-}
-
-type LifecycleControls = Pick<
-  AssistantRuntime,
-  | 'start'
-  | 'status'
-  | 'dispose'
-  | 'settingsChanged'
-  | 'setVoiceProblem'
-  | 'setMuted'
-  | 'stopSpeaking'
->;
-
-function startRuntime(core: Core): void {
-  const { voice, brain } = core.options;
-  if (voice !== null) {
-    core.subscriptions.push(
-      voice.listen((event) => {
-        onVoice(core, event);
-      }),
-    );
+  function talkFrom(action: TalkAction): TalkOutcome {
+    if (reason !== null) return 'unavailable';
+    if (muted) return 'muted';
+    const now = clock.now().getTime();
+    if (action === 'press' || (action === 'tap' && talk === 'none')) {
+      send({ kind: 'ask_microphone' });
+    }
+    if (action === 'press') {
+      beginListening('hold');
+      pressedAt = now;
+      cancelTimer('listen');
+      openConversation();
+    } else if (action === 'release') {
+      if (talk !== 'hold') return 'accepted';
+      if (now - pressedAt < TAP_MS) {
+        talk = 'tap';
+        listenUntilQuiet();
+      } else {
+        endListening();
+      }
+    } else if (talk === 'none') {
+      beginListening('tap');
+      listenUntilQuiet();
+      openConversation();
+    } else {
+      endListening();
+    }
+    return 'accepted';
   }
-  if (brain !== null) {
-    core.subscriptions.push(
-      brain.listen((event) => {
-        onBrain(core, event);
-      }),
-    );
-  }
-  refreshHours(core);
-  watchHours(core);
-  publish(core);
-}
 
-function followSettings(core: Core): void {
-  refreshHours(core);
-  if (!speaksAloud(core.options.settings()) && core.phase === 'speaking') leaveConversation(core);
-  if (core.phase === 'listening' && core.talk === 'none' && !wakeAllowed(core)) {
-    core.phase = 'idle';
-    cancelTimer(core, 'listen');
-  }
-  publish(core);
-}
-
-function lifecycleControls(core: Core): LifecycleControls {
   return {
     start: () => {
-      startRuntime(core);
+      if (voice !== null) subscriptions.push(voice.listen(onVoice));
+      if (brain !== null) subscriptions.push(brain.listen(onBrain));
+      refreshHours();
+      watchHours();
+      publish();
     },
-    setVoiceProblem: (problem) => {
-      core.hostProblem = problem;
-      if (changeReason(core)) publish(core);
-    },
-    setMuted: (next) => {
-      if (next === core.muted || core.reason !== null) return;
-      if (next) leaveForGood(core);
-      core.muted = next;
-      send(core, { kind: 'mute', muted: next });
-      publish(core);
-    },
-    stopSpeaking: () => {
-      if (core.phase === 'speaking') leaveConversation(core);
-      publish(core);
-    },
-    settingsChanged: () => {
-      followSettings(core);
-    },
-    status: () => statusOf(core),
-    dispose: () => {
-      for (const unsubscribe of core.subscriptions) unsubscribe();
-      core.subscriptions.length = 0;
-      for (const name of [...core.timers.keys()]) cancelTimer(core, name);
-    },
-  };
-}
-
-type TalkControls = Pick<AssistantRuntime, 'talk' | 'dictate' | 'announce' | 'write'>;
-
-function talkControls(core: Core): TalkControls {
-  const { options } = core;
-  return {
     talk: (action) => {
-      const outcome = talkFrom(core, action);
-      publish(core);
-      if (outcome === 'accepted') send(core, { kind: 'talk', action });
+      const outcome = talkFrom(action);
+      publish();
+      if (outcome === 'accepted') send({ kind: 'talk', action });
       return outcome;
     },
     dictate: (action, target) => {
-      const outcome = dictateFrom(core, { action, target });
-      publish(core);
-      if (outcome === 'accepted') send(core, { kind: 'talk', action });
+      const outcome = dictateFrom(action, target);
+      publish();
+      if (outcome === 'accepted') send({ kind: 'talk', action });
       return outcome;
     },
+    setHandedOver: (terminalId) => {
+      if (terminalId !== null) leaveConversation();
+      handedOverTo = terminalId;
+      if (terminalId === null) terminalPermissionMode = null;
+      publish();
+    },
+    setTerminalPermissionMode: (mode) => {
+      terminalPermissionMode = handedOverTo === null && projectConversation === null ? null : mode;
+      publish();
+    },
+    holdRequest: (text) => {
+      holdRequest(text, options.newId());
+      publish();
+    },
+    setProjectConversation: (conversation) => {
+      if (conversation !== null && projectConversation === null) send({ kind: 'ask_microphone' });
+      const answered = waitsInItsTerminal() && conversation?.waitingInTerminal !== true;
+      projectConversation = conversation;
+      if (conversation?.canType !== true) dropPendingRequest();
+      const due =
+        pendingRequest !== null && Date.parse(pendingRequest.sendsAt) <= clock.now().getTime();
+      if (answered && due) sendPendingRequest();
+      if (conversation === null && handedOverTo === null) terminalPermissionMode = null;
+      publish();
+    },
+    setWindow: (next) => {
+      windowState = next;
+      publish();
+    },
+    settlePendingRequest: (action) => {
+      if (pendingRequest === null) return false;
+      if (action === 'send') sendPendingRequest();
+      else dropPendingRequest();
+      publish();
+      return true;
+    },
     announce: (text, voice) => {
-      if (core.reason !== null) return 'unavailable';
-      if (core.muted) return 'muted';
-      if (!speaksAloud(options.settings())) return 'voice_off';
+      if (speechBlocked()) return 'unavailable';
+      if (muted) return 'muted';
+      if (!speaksAloud(settings())) return 'voice_off';
       const speechId = options.newId();
-      core.announcements.add(speechId);
-      speak(core, { speechId, text, ...(voice === undefined ? {} : { voiceId: voice }) });
-      if (core.phase === 'idle') core.phase = 'speaking';
-      publish(core);
+      announcements.add(speechId);
+      speak(speechId, text, voice);
+      if (phase === 'idle') phase = 'speaking';
+      publish();
       return 'spoken';
     },
     write: (text) => {
-      if (core.reason !== null) return 'unavailable';
-      core.continuable = null;
-      core.continuing = false;
-      personLine(core, { id: options.newId(), text, outcome: 'done' });
-      core.talk = 'none';
-      interruptTurn(core);
-      cancelTimer(core, 'conversation');
-      startTurn(core, text);
-      if (!speaksAloud(options.settings())) armWindow(core);
-      publish(core);
+      if (speechBlocked()) return 'unavailable';
+      continuable = null;
+      continuing = false;
+      const id = options.newId();
+      options.onCaption({
+        id,
+        assistantId,
+        role: 'person',
+        text,
+        at: clock.now().toISOString(),
+        voiced: 0,
+        cut: false,
+        outcome: 'done',
+      });
+      talk = 'none';
+      giveWayToANewRequest();
+      cancelTimer('conversation');
+      startTurn(text);
+      if (!speaksAloud(settings())) armWindow();
+      publish();
       return 'sent';
     },
-  };
-}
-
-type ConversationControls = Omit<AssistantRuntime, keyof LifecycleControls | keyof TalkControls>;
-
-function conversationControls(core: Core): ConversationControls {
-  return {
-    setHandedOver: (terminalId) => {
-      if (terminalId !== null) leaveConversation(core);
-      core.handedOverTo = terminalId;
-      if (terminalId === null) core.terminalPermissionMode = null;
-      publish(core);
-    },
-    setTerminalPermissionMode: (mode) => {
-      const followed = core.handedOverTo !== null || core.projectConversation !== null;
-      core.terminalPermissionMode = followed ? mode : null;
-      publish(core);
-    },
-    holdRequest: (text) => {
-      holdRequest(core, { text, id: core.options.newId() });
-      publish(core);
-    },
-    setProjectConversation: (conversation) => {
-      core.projectConversation = conversation;
-      if (conversation?.canType !== true) dropPendingRequest(core);
-      if (conversation === null && core.handedOverTo === null) core.terminalPermissionMode = null;
-      publish(core);
-    },
-    setWindow: (next) => {
-      core.windowState = next;
-      publish(core);
-    },
-    settlePendingRequest: (action) => {
-      if (core.pendingRequest === null) return false;
-      if (action === 'send') sendPendingRequest(core);
-      else dropPendingRequest(core);
-      publish(core);
-      return true;
-    },
     setConversationTitle: (title) => {
-      core.conversationTitle = title;
-      publish(core);
+      conversationTitle = title;
+      publish();
+    },
+    setVoiceProblem: (problem) => {
+      hostProblem = problem;
+      if (changeReason()) publish();
+    },
+    setMuted: (next) => {
+      if (next === muted || reason !== null) return;
+      if (next) {
+        leaveConversation();
+        fallAsleep({ tone: false });
+        dictation = null;
+        awaitingDictation = null;
+      }
+      muted = next;
+      send({ kind: 'mute', muted: next });
+      publish();
+    },
+    stopSpeaking: () => {
+      if (phase === 'speaking') leaveConversation();
+      publish();
+    },
+    settingsChanged: () => {
+      const wakesByVoice = settings().wakeByVoice;
+      if (wakesByVoice && !wokeByVoice) send({ kind: 'ask_microphone' });
+      wokeByVoice = wakesByVoice;
+      refreshHours();
+      if (!speaksAloud(settings()) && phase === 'speaking') leaveConversation();
+      if (phase === 'listening' && talk === 'none' && !wakeAllowed()) {
+        phase = 'idle';
+        cancelTimer('listen');
+      }
+      publish();
+    },
+    status,
+    dispose: () => {
+      for (const unsubscribe of subscriptions) unsubscribe();
+      subscriptions.length = 0;
+      for (const name of [...timers.keys()]) cancelTimer(name);
     },
   };
-}
-
-export function createAssistantRuntime(options: AssistantRuntimeOptions): AssistantRuntime {
-  const core = createCore(options);
-  return { ...lifecycleControls(core), ...talkControls(core), ...conversationControls(core) };
 }

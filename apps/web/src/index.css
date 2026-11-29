@@ -13,7 +13,9 @@
 
 @layer base {
   :root[data-surface='widget-compact'],
-  :root[data-surface='widget-compact'] body {
+  :root[data-surface='widget-compact'] body,
+  :root[data-surface='tab'],
+  :root[data-surface='tab'] body {
     background-color: transparent;
   }
 }

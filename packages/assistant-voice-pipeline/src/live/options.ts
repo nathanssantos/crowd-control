@@ -45,25 +45,18 @@ export const LIVE_USAGE = `pnpm assistant:live [opções]
                            ${GLASS_MATERIALS.join(', ')}
   --helper-binary <path>   desenvolvimento: sobe o ajudante como processo filho (ele herda a permissão do app que o abriu)`;
 
-interface NumberRange {
-  minimum: number;
-  maximum: number;
+function numberOf(flag: string, value: string, minimum: number, maximum: number): number {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < minimum || parsed > maximum) {
+    throw new LiveOptionsError(
+      `${flag} precisa de um número entre ${String(minimum)} e ${String(maximum)}`,
+    );
+  }
+  return parsed;
 }
 
-function numberOf(flag: string, { minimum, maximum }: NumberRange): (value: string) => number {
-  return (value) => {
-    const parsed = Number(value);
-    if (!Number.isFinite(parsed) || parsed < minimum || parsed > maximum) {
-      throw new LiveOptionsError(
-        `${flag} precisa de um número entre ${String(minimum)} e ${String(maximum)}`,
-      );
-    }
-    return parsed;
-  };
-}
-
-function defaultLiveOptions(): LiveOptions {
-  return {
+export function parseLiveOptions(argv: readonly string[]): LiveOptions {
+  const options: LiveOptions = {
     name: DEFAULT_ASSISTANT_SETTINGS.name,
     wakePhrases: [],
     voice: DEFAULT_ASSISTANT_SETTINGS.voice,
@@ -78,89 +71,81 @@ function defaultLiveOptions(): LiveOptions {
     helperBinary: null,
     glass: null,
   };
-}
-
-function isLiveWindow(value: string): value is LiveWindow {
-  return value === 'widget' || value === 'window' || value === 'none';
-}
-
-function isLiveBrain(value: string): value is LiveBrain {
-  return value === 'echo' || value === 'real';
-}
-
-type FlagHandler = (options: LiveOptions, valueFor: () => string) => void;
-
-const FLAG_HANDLERS: Readonly<Record<string, FlagHandler>> = {
-  '--': () => undefined,
-  '--name': (options, valueFor) => {
-    options.name = valueFor().trim();
-    if (options.name === '') throw new LiveOptionsError('--name não pode ser vazio');
-  },
-  '--wake': (options, valueFor) => {
-    const phrase = valueFor();
-    if (!phrase.includes('{nome}')) throw new LiveOptionsError('--wake precisa de {nome} na frase');
-    options.wakePhrases.push(phrase);
-  },
-  '--voice': (options, valueFor) => {
-    options.voice = valueFor();
-  },
-  '--volume': (options, valueFor) => {
-    options.volume = numberOf('--volume', { minimum: 0, maximum: 1 })(valueFor());
-  },
-  '--seconds': (options, valueFor) => {
-    options.durationSeconds = numberOf('--seconds', {
-      minimum: 1,
-      maximum: MAXIMUM_DURATION_SECONDS,
-    })(valueFor());
-  },
-  '--no-microphone': (options) => {
-    options.microphone = false;
-  },
-  '--window': (options, valueFor) => {
-    const value = valueFor();
-    if (!isLiveWindow(value)) throw new LiveOptionsError('--window aceita widget, window ou none');
-    options.window = value;
-  },
-  '--brain': (options, valueFor) => {
-    const value = valueFor();
-    if (!isLiveBrain(value)) throw new LiveOptionsError('--brain aceita echo ou real');
-    options.brain = value;
-  },
-  '--projects': (options, valueFor) => {
-    options.projectsFolder = valueFor();
-  },
-  '--glass': (options, valueFor) => {
-    const value = valueFor();
-    const material = GLASS_MATERIALS.find((each) => each === value);
-    if (material === undefined) {
-      throw new LiveOptionsError(`--glass aceita ${GLASS_MATERIALS.join(', ')}`);
-    }
-    options.glass = material;
-  },
-  '--project': (options, valueFor) => {
-    options.projects.push(valueFor());
-  },
-  '--snapshots': (options) => {
-    options.snapshots = true;
-  },
-  '--helper-binary': (options, valueFor) => {
-    options.helperBinary = valueFor();
-  },
-};
-
-export function parseLiveOptions(argv: readonly string[]): LiveOptions {
-  const options = defaultLiveOptions();
   const rest = [...argv];
+  const valueFor = (flag: string): string => {
+    const value = rest.shift();
+    if (value === undefined || value.startsWith('--'))
+      throw new LiveOptionsError(`${flag} precisa de um valor`);
+    return value;
+  };
   while (rest.length > 0) {
     const flag = rest.shift() ?? '';
-    const handler = Object.hasOwn(FLAG_HANDLERS, flag) ? FLAG_HANDLERS[flag] : undefined;
-    if (handler === undefined) throw new LiveOptionsError(`opção desconhecida: ${flag}`);
-    handler(options, () => {
-      const value = rest.shift();
-      if (value === undefined || value.startsWith('--'))
-        throw new LiveOptionsError(`${flag} precisa de um valor`);
-      return value;
-    });
+    switch (flag) {
+      case '--':
+        break;
+      case '--name':
+        options.name = valueFor(flag).trim();
+        if (options.name === '') throw new LiveOptionsError('--name não pode ser vazio');
+        break;
+      case '--wake': {
+        const phrase = valueFor(flag);
+        if (!phrase.includes('{nome}'))
+          throw new LiveOptionsError('--wake precisa de {nome} na frase');
+        options.wakePhrases.push(phrase);
+        break;
+      }
+      case '--voice':
+        options.voice = valueFor(flag);
+        break;
+      case '--volume':
+        options.volume = numberOf(flag, valueFor(flag), 0, 1);
+        break;
+      case '--seconds':
+        options.durationSeconds = numberOf(flag, valueFor(flag), 1, MAXIMUM_DURATION_SECONDS);
+        break;
+      case '--no-microphone':
+        options.microphone = false;
+        break;
+      case '--window': {
+        const value = valueFor(flag);
+        if (value !== 'widget' && value !== 'window' && value !== 'none') {
+          throw new LiveOptionsError('--window aceita widget, window ou none');
+        }
+        options.window = value;
+        break;
+      }
+      case '--brain': {
+        const value = valueFor(flag);
+        if (value !== 'echo' && value !== 'real') {
+          throw new LiveOptionsError('--brain aceita echo ou real');
+        }
+        options.brain = value;
+        break;
+      }
+      case '--projects':
+        options.projectsFolder = valueFor(flag);
+        break;
+      case '--glass': {
+        const value = valueFor(flag);
+        const material = GLASS_MATERIALS.find((each) => each === value);
+        if (material === undefined) {
+          throw new LiveOptionsError(`--glass aceita ${GLASS_MATERIALS.join(', ')}`);
+        }
+        options.glass = material;
+        break;
+      }
+      case '--project':
+        options.projects.push(valueFor(flag));
+        break;
+      case '--snapshots':
+        options.snapshots = true;
+        break;
+      case '--helper-binary':
+        options.helperBinary = valueFor(flag);
+        break;
+      default:
+        throw new LiveOptionsError(`opção desconhecida: ${flag}`);
+    }
   }
   if (options.wakePhrases.length === 0)
     options.wakePhrases = [...DEFAULT_ASSISTANT_SETTINGS.wakePhrases];

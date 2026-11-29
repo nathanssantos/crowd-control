@@ -253,8 +253,9 @@ async function decide(statuses: string[], waitMs = 2_000, mayAsk = true) {
   const helper = new PermissionHelper(statuses);
   const printed: string[] = [];
   let time = 0;
-  const decision = await ensureMicrophone(helper, {
-    io: {
+  const decision = await ensureMicrophone(
+    helper,
+    {
       print: (line) => printed.push(line),
       sleep: (ms) => {
         time += ms;
@@ -264,7 +265,7 @@ async function decide(statuses: string[], waitMs = 2_000, mayAsk = true) {
     },
     waitMs,
     mayAsk,
-  });
+  );
   return { decision, printed, asked: helper.asked };
 }
 
@@ -523,7 +524,7 @@ describe('following the service', () => {
     follower.levels({ input: SOUND_LEVEL * 2, output: 0 });
     follower.levels({ input: 'loud' });
     expect(follower.soundHeard).toBe(true);
-    expect(follower.maximumOutput).toBeCloseTo(0.2);
+    expect(follower.maximumOutput).toBe(0.2);
     expect(kinds(lines)).toEqual(['microphone.sound']);
     expect(follower.microphoneSilent).toBe(false);
     follower.event(status('unavailable', 'microphone_silent'));

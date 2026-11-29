@@ -6,7 +6,9 @@ import {
   FIRST_AUDIO_MS,
   WAKE_REQUEST_WAIT_MS,
   LONGEST_TEXT_WAIT_MS,
+  MICROPHONE_ASKING_REASON,
   MICROPHONE_PERMISSION_REASON,
+  MICROPHONE_UNASKED_REASON,
   PERMISSION_RECHECK_MS,
   SILENT_MICROPHONE_MS,
   OUTPUT_START_MS,
@@ -18,6 +20,7 @@ import {
   TAP_TIMEOUT_SECONDS,
   VOICE_INSTALL_WAIT_MS,
 } from './core.ts';
+import { PERMISSION_ANSWER_POLL_MS, PERMISSION_ANSWER_WAIT_MS } from './microphone-permission.ts';
 import { VoiceCommandError } from './voiceCommandError.ts';
 import { collect, FakeHelper, FakeVoice, ManualClock, settle } from './testing-fakes.ts';
 
@@ -27,18 +30,6 @@ const SETTINGS: PipelineSettings = {
   voice: 'pm_santa',
   glossary: ['loja'],
 };
-
-const MICROPHONE_CHURN_ROUNDS = 200;
-
-async function churnTheMicrophone(pipeline: ReturnType<typeof createPipelineCore>) {
-  pipeline.send({ kind: 'open_microphone', glossary: [] });
-  await settle();
-  for (let round = 0; round < MICROPHONE_CHURN_ROUNDS; round += 1) {
-    pipeline.send({ kind: 'close_microphone' });
-    pipeline.send({ kind: 'open_microphone', glossary: [] });
-  }
-  await settle();
-}
 
 async function started(
   options: { captureConnected?: boolean; hotkey?: boolean; rates?: number[] } = {},
@@ -229,7 +220,21 @@ describe('the wake phrase', () => {
     changeSettings({ rate: 1.15 });
     pipeline.settingsChanged();
     await settle();
-    expect(voice.last('configure')?.rate).toBeCloseTo(1.15);
+    expect(voice.last('configure')?.rate).toBe(1.15);
+  });
+
+  it('a wake heard at the end of an utterance says that its request follows', async () => {
+    const { voice, events } = await started();
+    voice.emit({
+      name: 'wake',
+      at: 1_000,
+      data: { phrase: 'ei Vega', audioEndAt: 2_000, utteranceId: 'u1' },
+    });
+    voice.emit({ name: 'wake', at: 3_000, data: { phrase: 'ô Vega' } });
+    expect(events.filter((event) => event.kind === 'wake')).toEqual([
+      { kind: 'wake', phrase: 'ei Vega', at: new Date(2_000).toISOString(), requestFollows: true },
+      { kind: 'wake', phrase: 'ô Vega', at: new Date(3_000).toISOString() },
+    ]);
   });
 
   it('voice events become port events with ISO times', async () => {
@@ -1042,7 +1047,77 @@ describe('never silently deaf', () => {
     expect(pipeline.health().microphone).toBe('live');
   });
 
-  it('a missing permission is a state: closing and opening the microphone in a loop never tries again', async () => {
+  it('a person action with the permission never asked shows the macOS dialog once, waits, and captures when granted', async () => {
+    const { helper, pipeline, clock } = await started();
+    const events = collect(pipeline.listen);
+    helper.microphonePermission = 'notDetermined';
+    helper.failures.set('capture.start', { code: 'permission.missing', message: 'missing' });
+    pipeline.send({ kind: 'ask_microphone' });
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
+    await settle();
+    expect(helper.names().filter((name) => name === 'permissions.request')).toHaveLength(1);
+    expect(helper.sent.find((each) => each.name === 'permissions.request')?.params).toEqual({
+      which: 'microphone',
+    });
+    expect(pipeline.health()).toMatchObject({
+      microphone: 'failed',
+      microphoneReason: MICROPHONE_ASKING_REASON,
+    });
+    expect(events.filter((event) => event.kind === 'microphone_health').at(-1)).toEqual({
+      kind: 'microphone_health',
+      delivering: false,
+      problem: 'permission_pending',
+    });
+    for (let poll = 0; poll < 4; poll += 1) {
+      clock.advance(PERMISSION_ANSWER_POLL_MS);
+      await settle();
+    }
+    expect(helper.names().filter((name) => name === 'capture.start')).toHaveLength(1);
+    helper.microphonePermission = 'granted';
+    helper.failures.delete('capture.start');
+    clock.advance(PERMISSION_ANSWER_POLL_MS);
+    await settle();
+    await settle();
+    expect(helper.names().filter((name) => name === 'capture.start')).toHaveLength(2);
+    expect(helper.names().filter((name) => name === 'permissions.request')).toHaveLength(1);
+  });
+
+  it('a dialog nobody answers ends without asking again until the next action', async () => {
+    const { helper, pipeline, clock } = await started();
+    helper.microphonePermission = 'notDetermined';
+    helper.failures.set('capture.start', { code: 'permission.missing', message: 'missing' });
+    pipeline.send({ kind: 'ask_microphone' });
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
+    await settle();
+    for (let waited = 0; waited <= PERMISSION_ANSWER_WAIT_MS; waited += PERMISSION_ANSWER_POLL_MS) {
+      clock.advance(PERMISSION_ANSWER_POLL_MS);
+      await settle();
+    }
+    expect(pipeline.health().microphoneReason).toBe(MICROPHONE_UNASKED_REASON);
+    pipeline.send({ kind: 'close_microphone' });
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
+    await settle();
+    expect(helper.names().filter((name) => name === 'permissions.request')).toHaveLength(1);
+    pipeline.send({ kind: 'ask_microphone' });
+    await settle();
+    expect(helper.names().filter((name) => name === 'permissions.request')).toHaveLength(2);
+  });
+
+  it('a denied permission never shows a dialog: it says denied, even after an action', async () => {
+    const { helper, pipeline } = await started();
+    helper.microphonePermission = 'denied';
+    helper.failures.set('capture.start', { code: 'permission.missing', message: 'missing' });
+    pipeline.send({ kind: 'ask_microphone' });
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
+    await settle();
+    expect(helper.names()).not.toContain('permissions.request');
+    expect(pipeline.health()).toMatchObject({
+      microphone: 'failed',
+      microphoneReason: MICROPHONE_PERMISSION_REASON,
+    });
+  });
+
+  it('a permission never asked is a state: opening the microphone with nobody acting never asks, and never tries again in a loop', async () => {
     const { helper, pipeline, clock } = await started();
     const events = collect(pipeline.listen);
     helper.microphonePermission = 'notDetermined';
@@ -1051,20 +1126,27 @@ describe('never silently deaf', () => {
       message: 'This command needs the microphone permission.',
     });
     const starts = () => helper.names().filter((name) => name === 'capture.start').length;
-    await churnTheMicrophone(pipeline);
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
+    await settle();
+    for (let round = 0; round < 200; round += 1) {
+      pipeline.send({ kind: 'close_microphone' });
+      pipeline.send({ kind: 'open_microphone', glossary: [] });
+    }
+    await settle();
     expect(starts()).toBe(1);
     expect(pipeline.health()).toMatchObject({
       microphone: 'failed',
-      microphoneReason: MICROPHONE_PERMISSION_REASON,
+      microphoneReason: MICROPHONE_UNASKED_REASON,
     });
     expect(events.filter((event) => event.kind === 'microphone_health')).toEqual([
-      { kind: 'microphone_health', delivering: false, problem: 'permission' },
+      { kind: 'microphone_health', delivering: false, problem: 'permission_unasked' },
     ]);
+    expect(helper.names()).not.toContain('permissions.request');
     pipeline.send({ kind: 'close_microphone' });
     await settle();
     clock.advance(PERMISSION_RECHECK_MS);
     await settle();
-    expect(helper.names().filter((name) => name === 'permissions.status')).toHaveLength(1);
+    expect(helper.names().filter((name) => name === 'permissions.status')).toHaveLength(2);
     expect(starts()).toBe(1);
     helper.microphonePermission = 'granted';
     helper.failures.delete('capture.start');
@@ -1080,7 +1162,13 @@ describe('never silently deaf', () => {
     const { helper, pipeline, clock } = await started();
     helper.failures.set('capture.start', { code: 'capture.failed', message: 'busy' });
     const starts = () => helper.names().filter((name) => name === 'capture.start').length;
-    await churnTheMicrophone(pipeline);
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
+    await settle();
+    for (let round = 0; round < 200; round += 1) {
+      pipeline.send({ kind: 'close_microphone' });
+      pipeline.send({ kind: 'open_microphone', glossary: [] });
+    }
+    await settle();
     expect(starts()).toBe(1);
     clock.advance(CAPTURE_RETRY_DELAYS_MS[0] ?? 0);
     await settle();
@@ -1288,11 +1376,7 @@ describe('the voices of the voice process', () => {
     const { voice, pipeline } = await started();
     voice.errors.set(
       'voice.install',
-      new VoiceCommandError({
-        command: 'voice.install',
-        code: 'param.invalid',
-        message: 'id must be a voice',
-      }),
+      new VoiceCommandError('voice.install', 'param.invalid', 'id must be a voice'),
     );
     expect(await pipeline.installVoice('xx_nobody')).toEqual({
       installed: false,

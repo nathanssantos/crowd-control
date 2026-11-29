@@ -41,21 +41,16 @@ export type OwnerCardWriter = (sources: OwnerSources) => Promise<string | null>;
 
 export type CardWriter = (sources: ProjectSources) => Promise<string | null>;
 
-interface CardRequest {
-  rules: string;
-  sources: object;
-}
-
-async function cardFrom(options: ModelCheckOptions, { rules, sources }: CardRequest) {
-  const text = await askOnceForText(options, { rules, question: JSON.stringify(sources) });
+async function cardFrom(options: ModelCheckOptions, rules: string, sources: object) {
+  const text = await askOnceForText(options, rules, JSON.stringify(sources));
   if (text === null || text.trim().length === 0) return null;
   return text.trim().split('\n').slice(0, CARD_LINES).join('\n');
 }
 
 export function createModelCardWriter(options: ModelCheckOptions): CardWriter {
-  return (sources) => cardFrom(options, { rules: CARD_RULES, sources });
+  return (sources) => cardFrom(options, CARD_RULES, sources);
 }
 
 export function createModelOwnerCardWriter(options: ModelCheckOptions): OwnerCardWriter {
-  return (sources) => cardFrom(options, { rules: OWNER_CARD_RULES, sources });
+  return (sources) => cardFrom(options, OWNER_CARD_RULES, sources);
 }

@@ -16,7 +16,7 @@ export function createToolRunner(options: {
 }): ToolRunner {
   const { gate, executors } = options;
   return {
-    screenedByTheSession: (name, input) => executeTool(executors, { name, input }),
+    screenedByTheSession: (name, input) => executeTool(executors, name, input),
     fromATerminal: async (name, input) => {
       const toolName = assistantToolId(name);
       const call = { toolName, input };
@@ -27,7 +27,7 @@ export function createToolRunner(options: {
       if (outcome.verdict !== 'run') {
         return { text: messageForTheModel(toolName, outcome), isError: true };
       }
-      return executeTool(executors, { name, input });
+      return executeTool(executors, name, input);
     },
   };
 }

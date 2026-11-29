@@ -74,16 +74,10 @@ describe('what the service says, in English', () => {
   });
 
   it('a setting change is spoken in English', () => {
-    expect(settingSpoken({ key: 'model', after: 'opus' }, 'en')).toBe('Change the model to “opus”');
-    expect(settingSpoken({ key: 'teamsSending', after: true }, 'en')).toBe(
-      'Change sending on Teams to on',
-    );
-    expect(settingSpoken({ key: 'teamsSending', after: true })).toBe(
-      'Mudar o envio no Teams para ligado',
-    );
-    expect(settingSpoken({ key: 'model', after: 123456 }, 'en')).toBe(
-      'Change the model to a number',
-    );
+    expect(settingSpoken('model', 'opus', 'en')).toBe('Change the model to “opus”');
+    expect(settingSpoken('teamsSending', true, 'en')).toBe('Change sending on Teams to on');
+    expect(settingSpoken('teamsSending', true)).toBe('Mudar o envio no Teams para ligado');
+    expect(settingSpoken('model', 123456, 'en')).toBe('Change the model to a number');
   });
 
   it('a held item is spoken in the answer language of the moment it was proposed', async () => {

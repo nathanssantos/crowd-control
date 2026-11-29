@@ -108,18 +108,18 @@ function parsedJson(text: string): unknown {
   }
 }
 
-interface ModelQuestion {
-  rules: string;
-  question: string;
-}
-
-async function askOnce(options: ModelCheckOptions, asked: ModelQuestion): Promise<unknown> {
-  return parsedModelJson(await askOnceForText(options, asked));
+async function askOnce(
+  options: ModelCheckOptions,
+  rules: string,
+  question: string,
+): Promise<unknown> {
+  return parsedModelJson(await askOnceForText(options, rules, question));
 }
 
 export async function askOnceForText(
   options: ModelCheckOptions,
-  { rules, question }: ModelQuestion,
+  rules: string,
+  question: string,
 ): Promise<string | null> {
   const startQuery = options.startQuery ?? query;
   const running = startQuery({ prompt: question, options: checkOptions(options, rules) });
@@ -138,9 +138,7 @@ export function createModelJudge(options: ModelCheckOptions): Judge {
         })),
         words: utterance.text,
       });
-      const reply = judgeAnswerSchema.safeParse(
-        await askOnce(options, { rules: JUDGE_RULES, question }),
-      );
+      const reply = judgeAnswerSchema.safeParse(await askOnce(options, JUDGE_RULES, question));
       if (reply.success) return reply.data.verdicts;
       return items.map((item): JudgeVerdict => ({ itemId: item.id, verdict: 'unclear' }));
     },
@@ -151,9 +149,7 @@ export function createModelRelayCheck(options: ModelCheckOptions): RelayCheck {
   return {
     async isFaithfulRelay(utterance, requestText): Promise<RelayAnswer> {
       const question = JSON.stringify({ said: utterance.text, request: requestText });
-      const reply = relayReplySchema.safeParse(
-        await askOnce(options, { rules: RELAY_RULES, question }),
-      );
+      const reply = relayReplySchema.safeParse(await askOnce(options, RELAY_RULES, question));
       return reply.success ? reply.data.relay : 'unclear';
     },
   };

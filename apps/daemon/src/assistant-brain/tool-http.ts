@@ -7,7 +7,7 @@ import {
   assistantToolInputSchemas,
   TOKEN_SCHEME,
 } from '@crowd-control/protocol';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 
 const PROTOCOL_VERSION = '2025-06-18';
@@ -54,52 +54,8 @@ function toolList(available: ReadonlySet<string>) {
     }));
 }
 
-type RequestId = string | number;
-
-function failure(id: RequestId | null, error: { code: number; message: string }) {
-  return { jsonrpc: '2.0', id, error };
-}
-
-function success(id: RequestId, result: unknown) {
-  return { jsonrpc: '2.0', id, result };
-}
-
-async function answerCall(
-  { options, id }: { options: ToolHttpOptions; id: RequestId },
-  params: unknown,
-) {
-  const call = callParamsSchema.safeParse(params);
-  if (!call.success || !isAssistantTool(call.data.name)) {
-    return failure(id, { code: INVALID_PARAMS, message: 'Unknown tool.' });
-  }
-  const answer = await options.run(call.data.name, call.data.arguments);
-  return success(id, {
-    content: [{ type: 'text', text: answer.text }],
-    isError: answer.isError,
-  });
-}
-
-async function answerRequest(
-  options: ToolHttpOptions,
-  { id, method, params }: z.infer<typeof requestSchema> & { id: RequestId },
-) {
-  switch (method) {
-    case 'initialize':
-      return success(id, {
-        protocolVersion:
-          typeof params?.protocolVersion === 'string' ? params.protocolVersion : PROTOCOL_VERSION,
-        capabilities: { tools: {} },
-        serverInfo: { name: ASSISTANT_TOOL_SERVER, version: '0.0.0' },
-      });
-    case 'ping':
-      return success(id, {});
-    case 'tools/list':
-      return success(id, { tools: toolList(new Set(options.availableTools())) });
-    case 'tools/call':
-      return answerCall({ options, id }, params);
-    default:
-      return failure(id, { code: METHOD_NOT_FOUND, message: `Method not found: ${method}` });
-  }
+function failure(reply: FastifyReply, id: string | number | null, code: number, message: string) {
+  return reply.send({ jsonrpc: '2.0', id, error: { code, message } });
 }
 
 export function registerToolHttp(server: FastifyInstance, options: ToolHttpOptions): void {
@@ -113,13 +69,45 @@ export function registerToolHttp(server: FastifyInstance, options: ToolHttpOptio
       return reply.code(401).send({ error: 'not_signed_in' });
     }
     const parsed = requestSchema.safeParse(request.body);
-    if (!parsed.success) {
-      return reply.send(
-        failure(null, { code: INVALID_REQUEST, message: 'Not a JSON-RPC request.' }),
-      );
-    }
-    const { id } = parsed.data;
+    if (!parsed.success) return failure(reply, null, INVALID_REQUEST, 'Not a JSON-RPC request.');
+    const { id, method, params } = parsed.data;
     if (id === undefined) return reply.code(202).send();
-    return reply.send(await answerRequest(options, { ...parsed.data, id }));
+    switch (method) {
+      case 'initialize':
+        return reply.send({
+          jsonrpc: '2.0',
+          id,
+          result: {
+            protocolVersion:
+              typeof params?.protocolVersion === 'string'
+                ? params.protocolVersion
+                : PROTOCOL_VERSION,
+            capabilities: { tools: {} },
+            serverInfo: { name: ASSISTANT_TOOL_SERVER, version: '0.0.0' },
+          },
+        });
+      case 'ping':
+        return reply.send({ jsonrpc: '2.0', id, result: {} });
+      case 'tools/list':
+        return reply.send({
+          jsonrpc: '2.0',
+          id,
+          result: { tools: toolList(new Set(options.availableTools())) },
+        });
+      case 'tools/call': {
+        const call = callParamsSchema.safeParse(params);
+        if (!call.success || !isAssistantTool(call.data.name)) {
+          return failure(reply, id, INVALID_PARAMS, 'Unknown tool.');
+        }
+        const answer = await options.run(call.data.name, call.data.arguments);
+        return reply.send({
+          jsonrpc: '2.0',
+          id,
+          result: { content: [{ type: 'text', text: answer.text }], isError: answer.isError },
+        });
+      }
+      default:
+        return failure(reply, id, METHOD_NOT_FOUND, `Method not found: ${method}`);
+    }
   });
 }

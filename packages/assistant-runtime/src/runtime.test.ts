@@ -27,6 +27,7 @@ import {
   HEARD_NOTHING_MS,
   HOURS_CHECK_MS,
   LISTEN_TIMEOUT_MS,
+  REQUEST_TEXT_WAIT_MS,
   NOISE_GRACE_MS,
   QUICK_ANSWER_END_OF_SPEECH_MS,
   TAP_MS,
@@ -489,6 +490,25 @@ describe('the call by voice', () => {
     raw.emit(spoken('vamos almoçar'));
     expect(rig.heard()).toEqual([]);
     expect(rig.state()).toBe('idle');
+  });
+
+  it('a request said with the wake is still heard when its transcription takes longer than the conversation window', () => {
+    const raw = rawVoice();
+    const rig = bench({ wakeByVoice: true, conversationIdleSeconds: 5 }, { voice: raw });
+    raw.emit({ kind: 'wake', phrase: 'ei Case', at: '', requestFollows: true });
+    rig.clock.advance(1000 * 7);
+    expect(rig.runtime.status().conversation).toBe('open');
+    raw.emit(spoken('abre o relatório'));
+    expect(rig.heard()).toEqual(['abre o relatório']);
+    expect(rig.state()).toBe('thinking');
+  });
+
+  it('a transcription that never comes after the wake lets the conversation sleep after the bound', () => {
+    const raw = rawVoice();
+    const rig = bench({ wakeByVoice: true, conversationIdleSeconds: 5 }, { voice: raw });
+    raw.emit({ kind: 'wake', phrase: 'ei Case', at: '', requestFollows: true });
+    rig.clock.advance(REQUEST_TEXT_WAIT_MS + 1000 * 5);
+    expect(rig.runtime.status().conversation).toBe('asleep');
   });
 
   it('a wake with nothing said after it goes back to idle', () => {
@@ -964,7 +984,7 @@ describe('the levels and the lifetime', () => {
     expect(rig.levels.at(-1)?.outputBands).toHaveLength(LEVELS_BAND_COUNT);
     const statusesBefore = rig.statuses.length;
     rig.clock.advance(1000);
-    expect(rig.statuses).toHaveLength(statusesBefore);
+    expect(rig.statuses.length).toBe(statusesBefore);
   });
 
   it('a levels reading reaches the listener whole, with every field the voice gave', () => {
@@ -980,7 +1000,7 @@ describe('the levels and the lifetime', () => {
     const count = rig.statuses.length;
     rig.runtime.settingsChanged();
     rig.runtime.stopSpeaking();
-    expect(rig.statuses).toHaveLength(count);
+    expect(rig.statuses.length).toBe(count);
   });
 
   it('the status carries the mode of acting, and a new status goes out when it changes', () => {
@@ -1042,7 +1062,7 @@ describe('the voice and its volume', () => {
     expect(rig.changes.at(-1)).toEqual({ speechVolume: 0.4, voiceOn: true });
     rig.runtime.talk('tap');
     rig.say('ei Case, fala mais alto');
-    expect(rig.changes.at(-1)?.speechVolume).toBeCloseTo(0.6);
+    expect(rig.changes.at(-1)?.speechVolume).toBe(0.6);
     expect(rig.state()).toBe('idle');
   });
 
@@ -1240,6 +1260,24 @@ describe('the conversation opened in Claude Code and the window', () => {
         .commands()
         .some((command) => command.kind === 'follow_up' && command.seconds !== null),
     ).toBe(false);
+  });
+
+  it('a voice changed in the middle of a turn speaks the rest of that turn in the new voice', () => {
+    const raw = rawVoice();
+    const { brain, emit } = terminalBrain();
+    const rig = bench({ voice: 'pf_dora' }, { voice: raw, brain });
+    rig.runtime.setHandedOver('terminal-1');
+    emit({ kind: 'started', turnId: 'typed-1', text: 'troca a voz', source: 'typed' });
+    emit({ kind: 'piece', turnId: 'typed-1', text: 'Trocando.' });
+    rig.change({ voice: 'am_adam' });
+    emit({ kind: 'piece', turnId: 'typed-1', text: 'Voice changed.' });
+    const speeches = () =>
+      raw.voice.commands().flatMap((command) => (command.kind === 'speak' ? [command] : []));
+    raw.emit({ kind: 'spoken', speechId: speeches()[0]?.speechId ?? '', completed: true });
+    expect(speeches().map((speech) => [speech.text, speech.voice])).toEqual([
+      ['Trocando.', 'pf_dora'],
+      ['Voice changed.', 'am_adam'],
+    ]);
   });
 
   it('a notice the service typed shows no words of the person, and the answer is still spoken', () => {
@@ -1924,5 +1962,149 @@ describe('a spoken request to a project conversation, shown before it goes', () 
     written.runtime.write('corrige o frete');
     expect(written.runtime.status().pendingRequest).toBeNull();
     expect(written.state()).toBe('thinking');
+  });
+});
+
+describe('the microphone permission and the speech that does not need it', () => {
+  function followedBrain() {
+    const listeners: ((event: BrainEvent) => void)[] = [];
+    const brain: Brain = {
+      listen: (listener) => {
+        listeners.push(listener);
+        return () => undefined;
+      },
+      send: () => undefined,
+      interrupt: () => undefined,
+    };
+    return {
+      brain,
+      emit: (event: BrainEvent) => {
+        for (const listener of listeners) listener(event);
+      },
+    };
+  }
+  const PROJECT = {
+    folder: '/dev/shop',
+    sessionId: 'session-1',
+    terminalId: null,
+    origin: 'running' as const,
+    title: 'Corrige o frete',
+    canType: true,
+  };
+  const asks = (rig: Bench) => rig.kinds().filter((kind) => kind === 'ask_microphone').length;
+
+  it('only an action of the person asks for the microphone: talking, turning the call by voice on, attaching a conversation', () => {
+    const raw = rawVoice();
+    const rig = bench({ wakeByVoice: true }, { voice: raw });
+    expect(asks(rig)).toBe(0);
+    rig.runtime.talk('tap');
+    expect(asks(rig)).toBe(1);
+    rig.runtime.talk('tap');
+    expect(asks(rig)).toBe(1);
+    rig.change({ wakeByVoice: false });
+    rig.change({ wakeByVoice: true });
+    expect(asks(rig)).toBe(2);
+    rig.runtime.setProjectConversation(PROJECT);
+    rig.runtime.setProjectConversation({ ...PROJECT, title: 'outro título' });
+    expect(asks(rig)).toBe(3);
+  });
+
+  it('the dialog waiting for an answer has its own reason, and a permission never asked blocks nothing', () => {
+    const raw = rawVoice();
+    const rig = bench({}, { voice: raw });
+    raw.emit({ kind: 'microphone_health', delivering: false, problem: 'permission_unasked' });
+    rig.clock.advance(HEALTH_SETTLE_MS);
+    expect(rig.runtime.status().reason).toBeNull();
+    expect(rig.runtime.talk('tap')).toBe('accepted');
+    raw.emit({ kind: 'microphone_health', delivering: false, problem: 'permission_pending' });
+    rig.clock.advance(HEALTH_SETTLE_MS);
+    expect(rig.runtime.status().reason).toBe('microphone_permission_pending');
+  });
+
+  it('a microphone problem never silences an answer to a typed request, nor an announcement', () => {
+    const raw = rawVoice();
+    const { brain, emit } = followedBrain();
+    const rig = bench({}, { voice: raw, brain });
+    rig.runtime.setProjectConversation(PROJECT);
+    emit({ kind: 'started', turnId: 'typed-1', text: 'oi, teste', source: 'typed' });
+    raw.emit({ kind: 'microphone_health', delivering: false, problem: 'permission' });
+    rig.clock.advance(HEALTH_SETTLE_MS);
+    expect(rig.runtime.status().reason).toBe('microphone_permission');
+    emit({ kind: 'piece', turnId: 'typed-1', text: 'Estou aqui.' });
+    expect(rig.commands()).toContainEqual(
+      expect.objectContaining({ kind: 'speak', text: 'Estou aqui.' }),
+    );
+    expect(rig.runtime.status().state).toBe('speaking');
+    expect(rig.said()).toEqual([expect.objectContaining({ text: 'Estou aqui.', cut: false })]);
+    emit({ kind: 'started', turnId: 'typed-2', text: 'e agora?', source: 'typed' });
+    expect(rig.heard()).toEqual(['oi, teste', 'e agora?']);
+    expect(rig.runtime.announce('O microfone não está liberado.')).toBe('spoken');
+  });
+});
+
+describe('a new request to a project conversation that is working', () => {
+  const PROJECT = {
+    folder: '/dev/shop',
+    sessionId: 'session-1',
+    terminalId: null,
+    origin: 'running' as const,
+    title: 'Corrige o frete',
+    canType: true,
+  };
+
+  function countingBrain() {
+    const listeners: ((event: BrainEvent) => void)[] = [];
+    const sent: string[] = [];
+    const interrupted: string[] = [];
+    const brain: Brain = {
+      listen: (listener) => {
+        listeners.push(listener);
+        return () => undefined;
+      },
+      send: (turn) => sent.push(turn.text),
+      interrupt: (turnId) => interrupted.push(turnId),
+    };
+    return { brain, sent, interrupted };
+  }
+
+  it('is typed without interrupting it; only "cancela" interrupts', () => {
+    const { brain, sent, interrupted } = countingBrain();
+    const rig = bench({ projectRequestDelayMs: 0 }, { brain });
+    rig.runtime.setProjectConversation(PROJECT);
+    rig.runtime.talk('tap');
+    rig.say('roda os testes');
+    rig.runtime.talk('tap');
+    rig.say('e olha o lint também');
+    expect(sent).toEqual(['roda os testes', 'e olha o lint também']);
+    expect(interrupted).toEqual([]);
+    rig.runtime.talk('tap');
+    rig.say('cancela');
+    expect(interrupted).toHaveLength(1);
+  });
+
+  it('in the assistant own conversation a new request still replaces the turn', () => {
+    const { brain, interrupted } = countingBrain();
+    const rig = bench({}, { brain });
+    rig.runtime.talk('tap');
+    rig.say('roda os testes');
+    rig.runtime.talk('tap');
+    rig.say('e olha o lint também');
+    expect(interrupted).toHaveLength(1);
+  });
+
+  it('while it waits for an answer in its terminal, a spoken request stays pending, even with no delay, until it is answered', () => {
+    const { brain, sent } = countingBrain();
+    const rig = bench({ projectRequestDelayMs: 0 }, { brain });
+    rig.runtime.setProjectConversation({ ...PROJECT, waitingInTerminal: true });
+    rig.runtime.talk('tap');
+    rig.say('sim, pode seguir');
+    rig.clock.advance(LONG);
+    expect(sent).toEqual([]);
+    expect(rig.runtime.status().pendingRequest?.text).toBe('sim, pode seguir');
+    expect(rig.runtime.settlePendingRequest('send')).toBe(true);
+    expect(sent).toEqual([]);
+    rig.runtime.setProjectConversation({ ...PROJECT, waitingInTerminal: false });
+    expect(sent).toEqual(['sim, pode seguir']);
+    expect(rig.runtime.status().pendingRequest).toBeNull();
   });
 });

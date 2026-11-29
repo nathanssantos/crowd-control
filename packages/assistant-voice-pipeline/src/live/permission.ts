@@ -1,4 +1,9 @@
 import type { HelperPort } from '../core.ts';
+import {
+  askForMicrophone,
+  microphoneStatus,
+  PERMISSION_ANSWER_WAIT_MS,
+} from '../microphone-permission.ts';
 
 export type MicrophoneDecision = 'granted' | 'denied' | 'timeout';
 
@@ -17,27 +22,13 @@ export const TIMEOUT_LINE =
 export const GRANTED_LINE = 'Microfone liberado.';
 export const NOT_ASKING_LINE =
   'O microfone não está liberado para este processo, e o modo de desenvolvimento nunca abre o diálogo: a sessão segue sem microfone.';
-const PERMISSION_WAIT_MS = 1000 * 90; // 90 s
-const PERMISSION_POLL_MS = 500;
-
-type Status = 'granted' | 'refused' | 'open';
-
-async function microphoneStatus(helper: Pick<HelperPort, 'command'>): Promise<Status> {
-  const status = await helper.command('permissions.status', { includeNotifications: false });
-  if (status.microphone === 'granted') return 'granted';
-  if (status.microphone === 'denied' || status.microphone === 'restricted') return 'refused';
-  return 'open';
-}
-
-export interface MicrophoneRequest {
-  io: PermissionIo;
-  waitMs?: number;
-  mayAsk?: boolean;
-}
+export const PERMISSION_WAIT_MS = PERMISSION_ANSWER_WAIT_MS;
 
 export async function ensureMicrophone(
   helper: Pick<HelperPort, 'command'>,
-  { io, waitMs = PERMISSION_WAIT_MS, mayAsk = true }: MicrophoneRequest,
+  io: PermissionIo,
+  waitMs = PERMISSION_WAIT_MS,
+  mayAsk = true,
 ): Promise<MicrophoneDecision> {
   const first = await microphoneStatus(helper);
   if (first === 'granted') return 'granted';
@@ -50,20 +41,7 @@ export async function ensureMicrophone(
     return 'denied';
   }
   io.print(DIALOG_LINE);
-  await helper.command('permissions.request', { which: 'microphone' }).catch(() => undefined);
-  const deadline = io.now() + waitMs;
-  while (io.now() < deadline) {
-    const status = await microphoneStatus(helper);
-    if (status === 'granted') {
-      io.print(GRANTED_LINE);
-      return 'granted';
-    }
-    if (status === 'refused') {
-      io.print(DENIED_LINE);
-      return 'denied';
-    }
-    await io.sleep(PERMISSION_POLL_MS);
-  }
-  io.print(TIMEOUT_LINE);
-  return 'timeout';
+  const answer = await askForMicrophone(helper, { now: io.now, sleep: io.sleep, waitMs });
+  io.print(answer === 'granted' ? GRANTED_LINE : answer === 'denied' ? DENIED_LINE : TIMEOUT_LINE);
+  return answer;
 }

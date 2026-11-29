@@ -1,9 +1,10 @@
 export { withinListeningHours } from './hours.ts';
-export { type FrontMatterChanges, withFrontMatter } from './front-matter.ts';
+export { type FrontMatterChanges, withBody, withFrontMatter } from './front-matter.ts';
 export {
   type AssistantIdentity,
   DEFAULT_PERSONA_FILE,
   type Persona,
+  PERSONA_TRAIT_NAMES,
   personaForTurn,
   readPersona,
 } from './persona.ts';

@@ -4,7 +4,7 @@ import { useApiClient } from '../../panelContext.ts';
 
 const CONVERSATIONS_QUERY_KEY = ['assistant', 'conversations'];
 export const NEW_CONVERSATION = 'new';
-const PROJECT_PREFIX = 'project:';
+export const PROJECT_PREFIX = 'project:';
 export const NEW_PROJECT_CONVERSATION = `${PROJECT_PREFIX}new`;
 
 export function projectValueOf(sessionId: string | null): string {

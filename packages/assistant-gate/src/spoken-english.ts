@@ -1,4 +1,5 @@
 import type { AssistantToolInput, AssistantToolName } from '@crowd-control/protocol';
+import { settingSpoken } from './settings.ts';
 import { hostOf } from './url.ts';
 import { lastPathPart, spokenName, spokenText } from './spoken.ts';
 
@@ -54,7 +55,8 @@ export const ENGLISH_SPEECH: EnglishSpeech = {
   memory_correct: ({ quote }) => `Correct the memory to: ${quoted(quote)}`,
   memory_remove: ({ note }) => `Delete the note ${name(note)} from memory`,
   memory_undo: () => 'Undo the last change to the memory',
-  setting_change: ({ key }) => `Change the setting ${name(key)}`,
+  settings_list: () => 'Look at the settings',
+  setting_change: ({ key, value }) => settingSpoken(key, value, 'en'),
   setting_undo: () => 'Undo the last setting change',
   loop_set_mode: ({ scope, mode }) => `Switch the loop ${name(scope)} to ${name(mode)}`,
   browser_click: ({ target }) => `Click ${quoted(target)}`,

@@ -2,10 +2,10 @@ import { z } from 'zod';
 
 const epochMs = z.number();
 
-const INSTALL_FAILURE_REASONS = ['tls', 'checksum', 'network'] as const;
+export const INSTALL_FAILURE_REASONS = ['tls', 'checksum', 'network'] as const;
 export type InstallFailureReason = (typeof INSTALL_FAILURE_REASONS)[number];
 
-const voiceEventSchemas = {
+export const voiceEventSchemas = {
   'audio.capture': z.object({ connected: z.boolean() }),
   wake: z.object({
     phrase: z.string(),

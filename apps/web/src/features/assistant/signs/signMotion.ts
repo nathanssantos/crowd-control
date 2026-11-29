@@ -83,13 +83,7 @@ function moveAt(elapsedMs: number, reduced: boolean): { progress: number; presen
   return { progress: easedInOut(Math.min(Math.max(elapsedMs / FOLD_MS, 0), 1)), presence: 1 };
 }
 
-interface Blend {
-  from: Shape;
-  to: Shape;
-  amount: number;
-}
-
-function blended({ from, to, amount }: Blend): Shape {
+function blended(from: Shape, to: Shape, amount: number): Shape {
   if (amount >= 1) return to;
   if (amount <= 0) return from;
   return { kind: 'blend', from, to, amount };
@@ -97,7 +91,7 @@ function blended({ from, to, amount }: Blend): Shape {
 
 export function shapeAt(timeline: SignTimeline, nowMs: number): ShapeNow {
   const { progress, presence } = moveAt(nowMs - timeline.startedMs, timeline.reduced);
-  const shape = blended({ from: timeline.from, to: timeline.to, amount: progress });
+  const shape = blended(timeline.from, timeline.to, progress);
   return { shape, presence, resting: shape.kind === 'line' && presence >= 1 };
 }
 
@@ -187,7 +181,7 @@ export function resolvedShape(
     return { ...placedFigure(shape.figure, canvas), fold: FIGURE_SWING[shape.figure] };
   }
   if (shape.kind === 'sign') {
-    return { ...bobbed(placedSign(shape.path, canvas), { ...options, path: shape.path }), fold: 1 };
+    return { ...bobbed(placedSign(shape.path, canvas), shape.path, options), fold: 1 };
   }
   const from = resolvedShape(shape.from, options);
   const to = resolvedShape(shape.to, options);
