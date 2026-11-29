@@ -31,6 +31,7 @@ const STATE_WORDS: Record<AssistantStatus['state'], string> = {
   unavailable: 'indisponível',
 };
 
+export const UNTITLED_PROJECT_CONVERSATION = 'uma conversa nova no projeto';
 export const ALSO_IN_CLAUDE_CODE =
   'Também aberta no Claude Code. O que você fala ou digita aparece nos dois lugares.';
 const IN_CLAUDE_CODE_ICON = '$(terminal)';
@@ -56,6 +57,11 @@ export function assistantStatusOf(workspace: WorkspaceState | null): AssistantSt
   return workspace === null ? STARTING_ASSISTANT_STATUS : assistantViewOf(workspace).status;
 }
 
+function connectedConversationWords(conversation: AssistantStatus['projectConversation']): string {
+  if (conversation === null) return '';
+  return ` Conversa ligada: ${conversation.title ?? UNTITLED_PROJECT_CONVERSATION}.`;
+}
+
 export function assistantBar(workspace: WorkspaceState | null): AssistantBar {
   const name = assistantNameOf(workspace);
   if (workspace === null) {
@@ -66,16 +72,17 @@ export function assistantBar(workspace: WorkspaceState | null): AssistantBar {
       alarming: false,
     };
   }
-  const { state, handedOverTo } = assistantStatusOf(workspace);
+  const { state, handedOverTo, projectConversation } = assistantStatusOf(workspace);
   const word = STATE_WORDS[state];
   const mode = modeWords(effectiveAssistantSettings(workspace).autonomy);
   const shown = state === 'muted' || state === 'waiting' ? ` · ${word}` : '';
   const alsoOpen = handedOverTo === null ? '' : ` ${ALSO_IN_CLAUDE_CODE}`;
+  const connected = connectedConversationWords(projectConversation);
   const icon = handedOverTo === null ? STATE_ICONS[state] : IN_CLAUDE_CODE_ICON;
   return {
     text: `${icon} ${name}${shown}`,
-    tooltip: `${name}: ${word}. ${mode}.${alsoOpen} Clique para abrir a cara.`,
-    accessibleLabel: `${name}, ${word}.${alsoOpen} Abrir a cara.`,
+    tooltip: `${name}: ${word}. ${mode}.${connected}${alsoOpen} Clique para abrir a cara.`,
+    accessibleLabel: `${name}, ${word}.${connected}${alsoOpen} Abrir a cara.`,
     alarming: state === 'muted' || state === 'waiting',
   };
 }

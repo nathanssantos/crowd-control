@@ -37,3 +37,10 @@ loads it must already be on the current Claude Code conversation, and change alo
 - The ADR-0039 consequence "not restored after the service restarts" no longer holds: on start, the newest live
   session of the window folder is attached.
 - Two sessions working at the same time in one folder swap the attachment each time the other shows newer activity.
+
+## Note of 2026-11-29
+
+Items 2 and 3 changed with [ADR-0043](adr-0043-keep-the-session-last-used.md). With several sessions running in one
+folder, "newest activity" handed the voice to a side session after a VS Code reload, and the owner spoke to the wrong
+conversation. The service now remembers the session last used per folder and keeps it while it runs. Newer activity in
+another session no longer moves the voice; a session started after the last use still does. Items 1 and 4 hold.

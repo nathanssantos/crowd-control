@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BrainEvent } from '@crowd-control/assistant-runtime';
@@ -12,6 +12,7 @@ import type {
 } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import type { CommandResult } from './command-channel.ts';
+import { LAST_USED_SESSIONS_FILE } from './last-used-sessions.ts';
 import {
   type AttachOutcome,
   createProjectConversations,
@@ -57,9 +58,11 @@ function bench(
     claimed?: boolean;
     alive?: (pid: number) => boolean;
     now?: () => Date;
+    dataDirectory?: string;
   } = {},
 ) {
-  const dataDirectory = mkdtempSync(join(tmpdir(), 'project-conversation-'));
+  const dataDirectory =
+    options.dataDirectory ?? mkdtempSync(join(tmpdir(), 'project-conversation-'));
   const events: DomainEvent[] = [];
   const purposes: TerminalPurpose[] = [];
   const commands: AssistantCommand[] = [];
@@ -522,11 +525,19 @@ describe('following the live conversation of the folder', () => {
     expect(events).toEqual([]);
   });
 
-  it('a newer conversation started in the folder becomes the attached one', () => {
+  it('a conversation started in the folder after the attached one was last used becomes the attached one', () => {
     const sessions = [session({ id: 'first', lastActivityAt: '2026-11-29T10:01:00.000Z' })];
-    const { projects, events } = bench({ sessions });
+    const { clock, now } = clockAt('2026-11-29T10:01:00.000Z');
+    const { projects, events } = bench({ sessions, now });
     projects.follow(FOLDER);
-    sessions.push(session({ id: 'second', lastActivityAt: '2026-11-29T10:02:00.000Z' }));
+    clock.at = '2026-11-29T10:03:00.000Z';
+    sessions.push(
+      session({
+        id: 'second',
+        startedAt: '2026-11-29T10:02:00.000Z',
+        lastActivityAt: '2026-11-29T10:02:00.000Z',
+      }),
+    );
     projects.follow(FOLDER);
     expect(projects.current(FOLDER)?.conversation.sessionId).toBe('second');
     expect(detachedEvents(events)).toEqual([
@@ -590,22 +601,29 @@ describe('following the live conversation of the folder', () => {
     expect(projects.current(FOLDER)?.conversation.sessionId).toBe('ended');
   });
 
-  it("a person's choice holds until another running session in the folder shows activity newer than the choice", async () => {
+  it("a person's choice holds against newer activity elsewhere, and gives way to a session started after the choice", async () => {
     const sessions = [
       session({ id: 'newest', lastActivityAt: '2026-11-29T10:03:00.000Z' }),
       session({ id: 'chosen', lastActivityAt: '2026-11-29T10:01:00.000Z' }),
     ];
-    const { now } = clockAt('2026-11-29T10:05:00.000Z');
+    const { clock, now } = clockAt('2026-11-29T10:05:00.000Z');
     const { projects } = bench({ sessions, now });
     await projects.attach(FOLDER, { sessionId: 'chosen' });
     projects.follow(FOLDER);
     expect(projects.current(FOLDER)?.conversation.sessionId).toBe('chosen');
-    sessions[1] = session({ id: 'chosen', lastActivityAt: '2026-11-29T10:06:00.000Z' });
-    projects.follow(FOLDER);
-    expect(projects.current(FOLDER)?.conversation.sessionId).toBe('chosen');
     sessions[0] = session({ id: 'newest', lastActivityAt: '2026-11-29T10:07:00.000Z' });
     projects.follow(FOLDER);
-    expect(projects.current(FOLDER)?.conversation.sessionId).toBe('newest');
+    expect(projects.current(FOLDER)?.conversation.sessionId).toBe('chosen');
+    clock.at = '2026-11-29T10:09:00.000Z';
+    sessions.push(
+      session({
+        id: 'started-later',
+        startedAt: '2026-11-29T10:08:00.000Z',
+        lastActivityAt: '2026-11-29T10:08:00.000Z',
+      }),
+    );
+    projects.follow(FOLDER);
+    expect(projects.current(FOLDER)?.conversation.sessionId).toBe('started-later');
   });
 
   it("choosing the assistant's own conversation keeps the folder detached until a session there shows activity newer than the choice", () => {
@@ -638,5 +656,129 @@ describe('following the live conversation of the folder', () => {
       origin: 'opened',
       sessionId: 'its-own',
     });
+  });
+});
+
+describe('the session last used in a folder', () => {
+  const FOLDER = '/dev/shop';
+  const clockAt = (iso: string) => {
+    const clock = { at: iso };
+    return { clock, now: () => new Date(clock.at) };
+  };
+  const mainThread = (overrides: Partial<TerminalSession> = {}) =>
+    session({
+      id: 'main-thread',
+      pid: 101,
+      startedAt: '2026-11-29T09:00:00.000Z',
+      lastActivityAt: '2026-11-29T10:01:00.000Z',
+      ...overrides,
+    });
+  const sideSession = (overrides: Partial<TerminalSession> = {}) =>
+    session({
+      id: 'side-session',
+      pid: 202,
+      startedAt: '2026-11-29T09:30:00.000Z',
+      lastActivityAt: '2026-11-29T10:00:00.000Z',
+      ...overrides,
+    });
+  const savedIn = (dataDirectory: string) =>
+    JSON.parse(readFileSync(join(dataDirectory, LAST_USED_SESSIONS_FILE), 'utf8')) as unknown;
+
+  it('is reattached when the service starts again, even when a side session in the folder shows newer activity', async () => {
+    const sessions = [mainThread(), sideSession()];
+    const { now } = clockAt('2026-11-29T10:05:00.000Z');
+    const before = bench({ sessions, now });
+    await before.projects.attach(FOLDER, { sessionId: 'main-thread' });
+    sessions[1] = sideSession({ lastActivityAt: '2026-11-29T10:30:00.000Z' });
+    const after = bench({ sessions, now, dataDirectory: before.dataDirectory });
+    after.projects.follow(FOLDER);
+    expect(after.projects.current(FOLDER)?.conversation.sessionId).toBe('main-thread');
+  });
+
+  it('when it is gone, the running session with the newest activity is attached and becomes the one remembered', async () => {
+    const sessions = [mainThread(), sideSession()];
+    const { now } = clockAt('2026-11-29T10:05:00.000Z');
+    const before = bench({ sessions, now });
+    await before.projects.attach(FOLDER, { sessionId: 'main-thread' });
+    const after = bench({
+      sessions,
+      now,
+      alive: (pid) => pid !== 101,
+      dataDirectory: before.dataDirectory,
+    });
+    after.projects.follow(FOLDER);
+    expect(after.projects.current(FOLDER)?.conversation.sessionId).toBe('side-session');
+    expect(savedIn(before.dataDirectory)).toEqual({
+      version: 1,
+      folders: [{ folder: FOLDER, sessionId: 'side-session', usedAt: '2026-11-29T10:05:00.000Z' }],
+    });
+  });
+
+  it("a person's choice becomes the session remembered for the folder, in a file only the owner reads", async () => {
+    const sessions = [mainThread(), sideSession({ lastActivityAt: '2026-11-29T10:04:00.000Z' })];
+    const { now } = clockAt('2026-11-29T10:05:00.000Z');
+    const { projects, dataDirectory } = bench({ sessions, now });
+    projects.follow(FOLDER);
+    expect(projects.current(FOLDER)?.conversation.sessionId).toBe('side-session');
+    await projects.attach(FOLDER, { sessionId: 'main-thread' });
+    expect(savedIn(dataDirectory)).toEqual({
+      version: 1,
+      folders: [{ folder: FOLDER, sessionId: 'main-thread', usedAt: '2026-11-29T10:05:00.000Z' }],
+    });
+    expect(statSync(join(dataDirectory, LAST_USED_SESSIONS_FILE)).mode & 0o777).toBe(0o600);
+  });
+
+  it('a conversation the service opened is remembered once its session is known', async () => {
+    const { now } = clockAt('2026-11-29T10:05:00.000Z');
+    const { projects, dataDirectory } = bench({ now });
+    await projects.attach(FOLDER, { sessionId: null });
+    projects.hookTarget('token-1')?.sessionSeen?.('its-own');
+    expect(savedIn(dataDirectory)).toEqual({
+      version: 1,
+      folders: [{ folder: FOLDER, sessionId: 'its-own', usedAt: '2026-11-29T10:05:00.000Z' }],
+    });
+  });
+
+  it('activity in a side session never takes the voice from the session remembered', () => {
+    const sessions = [mainThread(), sideSession()];
+    const { clock, now } = clockAt('2026-11-29T10:05:00.000Z');
+    const { projects, events } = bench({ sessions, now });
+    projects.follow(FOLDER);
+    for (const minute of ['10', '20', '30']) {
+      clock.at = `2026-11-29T10:${minute}:30.000Z`;
+      sessions[1] = sideSession({ lastActivityAt: `2026-11-29T10:${minute}:00.000Z` });
+      projects.follow(FOLDER);
+    }
+    expect(projects.current(FOLDER)?.conversation.sessionId).toBe('main-thread');
+    expect(
+      events.filter((event) => event.type === 'assistant.project_conversation_detached'),
+    ).toEqual([]);
+  });
+
+  it('speaking to the attached conversation marks it as used, so a session started before that does not take the voice', async () => {
+    const sessions = [mainThread()];
+    const { clock, now } = clockAt('2026-11-29T10:05:00.000Z');
+    const { projects, settle } = bench({ sessions, now });
+    projects.follow(FOLDER);
+    clock.at = '2026-11-29T10:10:00.000Z';
+    projects.current(FOLDER)?.brain.send({ ...TURN, turnId: 'voice-1', text: 'e os testes?' });
+    await settle();
+    sessions.push(
+      sideSession({
+        startedAt: '2026-11-29T10:08:00.000Z',
+        lastActivityAt: '2026-11-29T10:09:00.000Z',
+      }),
+    );
+    projects.follow(FOLDER);
+    expect(projects.current(FOLDER)?.conversation.sessionId).toBe('main-thread');
+  });
+
+  it('a file that cannot be read counts as nothing remembered, and the newest session is attached', () => {
+    const dataDirectory = mkdtempSync(join(tmpdir(), 'project-conversation-'));
+    writeFileSync(join(dataDirectory, LAST_USED_SESSIONS_FILE), '{"version":1,"folders":[{"fold');
+    const sessions = [mainThread(), sideSession({ lastActivityAt: '2026-11-29T10:04:00.000Z' })];
+    const { projects } = bench({ sessions, dataDirectory });
+    projects.follow(FOLDER);
+    expect(projects.current(FOLDER)?.conversation.sessionId).toBe('side-session');
   });
 });
