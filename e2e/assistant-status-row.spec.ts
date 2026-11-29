@@ -84,7 +84,7 @@ test('with the status hidden, no state is drawn, the face starts at the top, and
   expect(Math.abs(hidden.faceTop - hidden.contentTop)).toBeLessThanOrEqual(1);
   expect(Math.abs(hidden.faceBottom - shown.faceBottom)).toBeLessThanOrEqual(1);
   expect(Math.abs(hidden.talkTop - shown.talkTop)).toBeLessThanOrEqual(1);
-  await expect(page.locator('[data-mode-mark]')).toBeVisible();
+  await expect(page.locator('[data-mode-mark]')).toHaveCount(0);
   await expect(page.getByRole('status')).toHaveAttribute('aria-live', 'polite');
   await call(page, '/assistant/talk', { action: 'tap' });
   await expect(page.getByRole('status')).toContainText('Ouvindo');
@@ -103,7 +103,7 @@ test('with the status hidden, the window and the full screen start with the face
   expect(Math.abs(layout.faceTop - layout.contentTop)).toBeLessThanOrEqual(1);
 });
 
-test('with the status hidden, the circle keeps the line in its center and the mode mark in its place', async ({
+test('with the status hidden, the circle keeps the line in its center and shows no mode mark', async ({
   page,
 }) => {
   await page.setViewportSize(CIRCLE);
@@ -113,19 +113,18 @@ test('with the status hidden, the circle keeps the line in its center and the mo
     const circle = document.querySelector('[data-window-drag]');
     const line = circle?.querySelector('canvas')?.parentElement?.parentElement;
     const status = document.querySelector('[role="status"][data-status-text]');
-    const mark = document.querySelector('[data-mode-mark]');
-    if (!circle || !line || !status || !mark) throw new Error('circle not drawn');
+    if (!circle || !line || !status) throw new Error('circle not drawn');
     const center = (rect: DOMRect) => rect.top + rect.height / 2;
     return {
       circle: center(circle.getBoundingClientRect()),
       line: center(line.getBoundingClientRect()),
       statusWidth: status.getBoundingClientRect().width,
-      markWidth: mark.getBoundingClientRect().width,
+      marks: document.querySelectorAll('[data-mode-mark]').length,
     };
   });
   expect(Math.abs(placed.line - placed.circle)).toBeLessThanOrEqual(1);
   expect(placed.statusWidth).toBeLessThanOrEqual(1);
-  expect(placed.markWidth).toBeGreaterThan(0);
+  expect(placed.marks).toBe(0);
 });
 
 test('screenshots of the three surfaces with the status hidden, in both themes', async ({
