@@ -12,7 +12,7 @@ import {
 import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FROM_THE_PANEL, SIGNED_IN, startTestServer } from '../server-testing.ts';
-import { createTestBench } from '../testing.ts';
+import { counter, createTestBench } from '../testing.ts';
 import { type AssistantHost, createAssistantHost } from './assistant-host.ts';
 import { createLevelsBroadcast } from './levels-broadcast.ts';
 
@@ -32,7 +32,7 @@ async function start(mode: 'scripted' | 'native' = 'scripted') {
   const bench = createTestBench();
   const clock = manualClock();
   const built: AssistantHost[] = [];
-  let ids = 0;
+  const nextId = counter();
   const { server, manager, config } = await startTestServer(bench, {
     assistant: (owner, settings) => {
       const host = createAssistantHost({
@@ -40,7 +40,7 @@ async function start(mode: 'scripted' | 'native' = 'scripted') {
         browseRoot: settings.browseRoot,
         manager: owner,
         store: bench.store,
-        newId: () => `id-${String((ids += 1))}`,
+        newId: () => `id-${String(nextId())}`,
         now: clock.now,
         clock,
         levels: createLevelsBroadcast({

@@ -54,87 +54,110 @@ function personaOf(source: string): Persona {
   return reading.persona;
 }
 
+function personaPath({ folder, settings }: PersonaFileOptions): string {
+  const configured = settings().personaPath;
+  if (configured !== null) {
+    return configured.startsWith(HOME_PREFIX)
+      ? join(homedir(), configured.slice(HOME_PREFIX.length))
+      : resolve(folder(), configured);
+  }
+  const local = join(folder(), ASSISTANT_FILE_FOLDER, ASSISTANT_LOCAL_FILE);
+  return existsSync(local) ? local : join(folder(), ASSISTANT_FILE_FOLDER, ASSISTANT_FILE);
+}
+
+function writeDefault(file: string, defaultSource: string): void {
+  mkdirSync(dirname(file), { recursive: true, mode: OWNER_ONLY_DIRECTORY });
+  writeFileSync(file, defaultSource, { mode: OWNER_ONLY_FILE });
+}
+
+interface PersonaState {
+  valid: Persona;
+  problem: PersonaProblem | null;
+  loadedAt: string;
+  signature: string;
+}
+
+interface PersonaReading {
+  options: PersonaFileOptions;
+  state: PersonaState;
+  defaultSource: string;
+}
+
+function viewOf({ options, state }: PersonaReading): PersonaView {
+  return {
+    path: personaPath(options),
+    honesty: state.valid.honesty,
+    humor: state.valid.humor,
+    loadedAt: state.loadedAt,
+    problem: state.problem,
+    identity: state.valid.identity,
+  };
+}
+
+function sourceOf(file: string, defaultSource: string): string | null {
+  try {
+    if (!existsSync(file)) writeDefault(file, defaultSource);
+    return readFileSync(file, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+function reloadPersona(reading: PersonaReading): PersonaView {
+  const { options, state } = reading;
+  const file = personaPath(options);
+  const source = sourceOf(file, reading.defaultSource);
+  if (source === null) {
+    state.signature = '';
+    state.problem = { line: 0, problem: 'unreadable', setting: null };
+  } else {
+    const seen = `${file}\u0000${source}`;
+    if (seen === state.signature) return viewOf(reading);
+    state.signature = seen;
+    const read = readPersona(source);
+    if (read.ok) state.valid = read.persona;
+    state.problem = read.ok ? null : read.problem;
+  }
+  state.loadedAt = options.now().toISOString();
+  options.onLoaded(viewOf(reading));
+  return viewOf(reading);
+}
+
+function restorePersona(reading: PersonaReading): RestoredPersona {
+  const { options, state } = reading;
+  const file = personaPath(options);
+  const backup = existsSync(file)
+    ? join(dirname(file), `assistant-${options.now().toISOString().replace(/[:.]/gu, '-')}.md`)
+    : null;
+  if (backup !== null) copyFileSync(file, backup);
+  writeDefault(file, reading.defaultSource);
+  state.signature = '';
+  reloadPersona(reading);
+  return { path: file, backup };
+}
+
 export function createPersonaFile(options: PersonaFileOptions): PersonaFile {
   const defaultSource = options.defaultSource ?? readFileSync(DEFAULT_PERSONA_FILE, 'utf8');
-  let valid = personaOf(defaultSource);
-  let problem: PersonaProblem | null = null;
-  let loadedAt = options.now().toISOString();
-  let signature = '';
-
-  const path = () => {
-    const configured = options.settings().personaPath;
-    if (configured !== null) {
-      return configured.startsWith(HOME_PREFIX)
-        ? join(homedir(), configured.slice(HOME_PREFIX.length))
-        : resolve(options.folder(), configured);
-    }
-    const local = join(options.folder(), ASSISTANT_FILE_FOLDER, ASSISTANT_LOCAL_FILE);
-    return existsSync(local)
-      ? local
-      : join(options.folder(), ASSISTANT_FILE_FOLDER, ASSISTANT_FILE);
+  const state: PersonaState = {
+    valid: personaOf(defaultSource),
+    problem: null,
+    loadedAt: options.now().toISOString(),
+    signature: '',
   };
-
-  const ensure = (file: string) => {
-    if (existsSync(file)) return;
-    mkdirSync(dirname(file), { recursive: true, mode: OWNER_ONLY_DIRECTORY });
-    writeFileSync(file, defaultSource, { mode: OWNER_ONLY_FILE });
-  };
-
-  const view = (): PersonaView => ({
-    path: path(),
-    honesty: valid.honesty,
-    humor: valid.humor,
-    loadedAt,
-    problem,
-    identity: valid.identity,
-  });
-
-  const reload = (): PersonaView => {
-    const file = path();
-    let source: string;
-    try {
-      ensure(file);
-      source = readFileSync(file, 'utf8');
-    } catch {
-      signature = '';
-      problem = { line: 0, problem: 'unreadable', setting: null };
-      loadedAt = options.now().toISOString();
-      options.onLoaded(view());
-      return view();
-    }
-    const seen = `${file}\u0000${source}`;
-    if (seen === signature) return view();
-    signature = seen;
-    const reading = readPersona(source);
-    if (reading.ok) valid = reading.persona;
-    problem = reading.ok ? null : reading.problem;
-    loadedAt = options.now().toISOString();
-    options.onLoaded(view());
-    return view();
-  };
+  const reading: PersonaReading = { options, state, defaultSource };
+  const reload = () => reloadPersona(reading);
 
   return {
-    path,
+    path: () => personaPath(options),
     current: () => {
       reload();
-      return personaForTurn(valid, valid.identity.name ?? options.settings().name);
+      return personaForTurn(state.valid, state.valid.identity.name ?? options.settings().name);
     },
-    identity: () => valid.identity,
-    text: () => valid.text,
-    view,
+    identity: () => state.valid.identity,
+    text: () => state.valid.text,
+    view: () => viewOf(reading),
     reload,
-    restore: () => {
-      const file = path();
-      const backup = existsSync(file)
-        ? join(dirname(file), `assistant-${options.now().toISOString().replace(/[:.]/gu, '-')}.md`)
-        : null;
-      if (backup !== null) copyFileSync(file, backup);
-      mkdirSync(dirname(file), { recursive: true, mode: OWNER_ONLY_DIRECTORY });
-      writeFileSync(file, defaultSource, { mode: OWNER_ONLY_FILE });
-      signature = '';
-      reload();
-      return { path: file, backup };
-    },
+    restore: () => restorePersona(reading),
     watch: () => {
       const timer = setInterval(() => {
         reload();

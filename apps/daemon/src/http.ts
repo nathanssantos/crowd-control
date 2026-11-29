@@ -447,12 +447,11 @@ function registerAssistantSide(server: FastifyInstance, dependencies: ServerDepe
     registerSetupRoutes(server, { manager, services: dependencies.setupServices });
   }
   if (dependencies.assistant) {
-    registerAssistantRoutes(
-      server,
-      dependencies.assistant,
-      dependencies.assistantBrain?.projects ?? dependencies.assistant.scriptedProjects ?? undefined,
-      dependencies.assistant.pendingRequests,
-    );
+    registerAssistantRoutes(server, {
+      assistant: dependencies.assistant,
+      projects: dependencies.assistantBrain?.projects ?? dependencies.assistant.scriptedProjects,
+      pendingRequests: dependencies.assistant.pendingRequests,
+    });
   }
   if (dependencies.assistantBrain) {
     registerAssistantBrainRoutes(server, dependencies.assistantBrain);

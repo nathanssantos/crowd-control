@@ -80,10 +80,10 @@ export function deferredVoice(): DeferredVoice {
   };
 }
 
-export const MODEL_MENU_PREFIX = 'assistant.model:';
-export const EFFORT_MENU_PREFIX = 'assistant.effort:';
-export const DEFAULT_EFFORT_MENU_ID = `${EFFORT_MENU_PREFIX}default`;
-export const VOICE_MENU_PREFIX = 'assistant.voice:';
+const MODEL_MENU_PREFIX = 'assistant.model:';
+const EFFORT_MENU_PREFIX = 'assistant.effort:';
+const DEFAULT_EFFORT_MENU_ID = `${EFFORT_MENU_PREFIX}default`;
+const VOICE_MENU_PREFIX = 'assistant.voice:';
 
 const EFFORT_WORDS: Readonly<Record<string, string>> = {
   low: 'Baixo',
@@ -105,12 +105,7 @@ export interface MenuChoices {
 export const OPEN_IN_CLAUDE_CODE_MENU_ID = 'assistant.openInClaudeCode';
 export const TAKE_BACK_MENU_ID = 'assistant.takeBack';
 
-export function windowMenu(state: NativeWindowState | null, choices: MenuChoices): MenuEntries {
-  const current = choices.models.find((model) => model.id === choices.model);
-  const accepted =
-    choices.effort !== null && (current?.effortLevels.includes(choices.effort) ?? false)
-      ? choices.effort
-      : null;
+function windowEntries(state: NativeWindowState | null): MenuEntries {
   return [
     { id: 'window.maximize', label: 'Maximizar' },
     { id: 'window.fullScreen', label: 'Tela cheia', checked: state?.fullScreen ?? false },
@@ -126,7 +121,30 @@ export function windowMenu(state: NativeWindowState | null, choices: MenuChoices
       label: 'Sempre na frente',
       checked: state?.alwaysOnTop ?? false,
     },
-    { separator: true },
+  ];
+}
+
+function effortEntry(choices: MenuChoices): MenuEntries[number] {
+  const current = choices.models.find((model) => model.id === choices.model);
+  const levels = current?.effortLevels ?? [];
+  const accepted =
+    choices.effort !== null && levels.includes(choices.effort) ? choices.effort : null;
+  return {
+    label: 'Esforço',
+    enabled: levels.length > 0,
+    items: [
+      { id: DEFAULT_EFFORT_MENU_ID, label: 'Padrão do modelo', checked: accepted === null },
+      ...levels.map((level) => ({
+        id: `${EFFORT_MENU_PREFIX}${level}`,
+        label: EFFORT_WORDS[level] ?? level,
+        checked: level === accepted,
+      })),
+    ],
+  };
+}
+
+function choiceEntries(choices: MenuChoices): MenuEntries {
+  return [
     {
       label: 'Modelo',
       items: choices.models.map((model) => ({
@@ -135,18 +153,7 @@ export function windowMenu(state: NativeWindowState | null, choices: MenuChoices
         checked: model.id === choices.model,
       })),
     },
-    {
-      label: 'Esforço',
-      enabled: (current?.effortLevels.length ?? 0) > 0,
-      items: [
-        { id: DEFAULT_EFFORT_MENU_ID, label: 'Padrão do modelo', checked: accepted === null },
-        ...(current?.effortLevels ?? []).map((level) => ({
-          id: `${EFFORT_MENU_PREFIX}${level}`,
-          label: EFFORT_WORDS[level] ?? level,
-          checked: level === accepted,
-        })),
-      ],
-    },
+    effortEntry(choices),
     {
       label: 'Voz',
       enabled: choices.voices.some((each) => each.installed),
@@ -158,6 +165,14 @@ export function windowMenu(state: NativeWindowState | null, choices: MenuChoices
           checked: each.id === choices.voice,
         })),
     },
+  ];
+}
+
+export function windowMenu(state: NativeWindowState | null, choices: MenuChoices): MenuEntries {
+  return [
+    ...windowEntries(state),
+    { separator: true },
+    ...choiceEntries(choices),
     { separator: true },
     choices.handedOver
       ? { id: TAKE_BACK_MENU_ID, label: 'Fechar a conversa no Claude Code' }
