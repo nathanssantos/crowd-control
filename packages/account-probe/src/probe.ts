@@ -61,7 +61,7 @@ interface OpenPrompt {
 }
 
 function openPrompt(): OpenPrompt {
-  let end: () => void = () => undefined;
+  let end!: () => void;
   const ended = new Promise<void>((resolve) => {
     end = resolve;
   });
@@ -93,25 +93,34 @@ export function usageWindowsOf(answer: SDKControlGetUsageResponse): UsageWindow[
   if (!answer.rate_limits_available || !limits) return null;
   const plan = PLAN_WINDOWS.flatMap((limitType) => {
     const window = limits[limitType];
-    return window ? usageWindow(limitType, null, window.utilization, window.resets_at) : [];
+    return window
+      ? usageWindow({
+          limitType,
+          label: null,
+          percentage: window.utilization,
+          resetsAt: window.resets_at,
+        })
+      : [];
   });
   const byModel = (limits.model_scoped ?? []).flatMap((window) =>
-    usageWindow(
-      `model:${window.display_name}`,
-      window.display_name,
-      window.utilization,
-      window.resets_at,
-    ),
+    usageWindow({
+      limitType: `model:${window.display_name}`,
+      label: window.display_name,
+      percentage: window.utilization,
+      resetsAt: window.resets_at,
+    }),
   );
   return [...plan, ...byModel];
 }
 
-function usageWindow(
-  limitType: string,
-  label: string | null,
-  percentage: number | null,
-  resetsAt: string | null,
-): UsageWindow[] {
+interface WindowReading {
+  limitType: string;
+  label: string | null;
+  percentage: number | null;
+  resetsAt: string | null;
+}
+
+function usageWindow({ limitType, label, percentage, resetsAt }: WindowReading): UsageWindow[] {
   if (percentage === null) return [];
   const reset = resetsAt === null ? Number.NaN : Date.parse(resetsAt);
   return [
