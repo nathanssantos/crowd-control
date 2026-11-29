@@ -273,6 +273,35 @@ Três falhas da primeira conversa com o cérebro real, e as causas:
 - O início da captura recusava um microfone quieto demais (abaixo de -90 dBFS). Agora recusa só silêncio digital, e o
   pipeline conta como som qualquer nível acima de -110 dBFS.
 
+## Rodada 8: a janela compacta recebe o mouse
+
+**Por que o clique passava.** O widget deixava todo clique ir para o app de trás, menos na borda de 12 pt ou com Option
+apertado (`ignoresMouseEvents` decidido pela posição do ponteiro). Por isso o botão direito abria o menu do VS Code e
+nenhum botão respondia.
+
+**Agora:** o widget recebe os cliques dentro do círculo sem virar a janela principal, e a página responde ao primeiro
+clique. Um clique no canto do quadrado, fora do círculo, vai para o que está atrás. O botão direito abre o nosso menu
+em qualquer ponto.
+
+**A dica ao passar o mouse.** O WebKit só acompanha o mouse quando a janela é a principal (a área de rastreio dele é
+"ativa na janela principal"), e o widget nunca é. Uma área de rastreio sempre ativa do ajudante entrega a posição à
+página, e um script do ajudante dispara os eventos de entrada e saída de verdade no elemento sob o ponteiro
+(`pointerover`, `mouseenter` e os outros). O `:hover` do CSS não acontece assim: o elemento recebe o atributo
+`data-window-hover`.
+
+**Medido na janela de verdade** (`pnpm helper:devices:test`, 28/11/2026): no centro, o macOS acerta o nosso painel; no
+canto, acerta o que está atrás; `ignoresMouseEvents` fica falso; o quadro é quadrado (168 pt).
+
+**O custo do vidro** (CPU em 10 s, janela compacta à vista, duas rodadas de cada):
+
+| | Ajudante, parado | Ajudante, linha mexendo | Página, linha mexendo | WindowServer, parado / linha |
+|---|---|---|---|---|
+| Rodada 7 (sem vidro, borda e Option) | 0,3 e 0,4 % | 1,4 e 2,8 % | 1,7 e 2,9 % | 14,5 e 14,6 % / 33,6 e 34,4 % |
+| Rodada 8 (vidro, círculo) | 0,0 e 0,1 % | 1,2 e 1,8 % | 1,7 e 2,3 % | 14,1 e 12,9 % / 34,6 e 37,9 % |
+
+O ajudante gasta menos: saíram o relógio de 100 ms e os monitores globais do mouse. A diferença no WindowServer fica
+dentro do ruído dos outros apps na tela.
+
 ## Ainda não medido: a sessão assistida
 
 `native/helper/measure-attended.sh` está pronto e não foi rodado. Ele precisa de alguém na frente do Mac. O roteiro

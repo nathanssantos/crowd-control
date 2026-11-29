@@ -693,6 +693,19 @@ public final class Helper {
                 return ["selected": .string(id)]
             }
         }
+        handlers[CommandName.windowInspect] = { [unowned self] _, respond in
+            self.onMain(respond) { self.windowController().inspect() }
+        }
+        handlers[CommandName.testWindowPointer] = { [unowned self] request, respond in
+            let kind = try request.requiredString("kind")
+            let x = try request.number("x") ?? 0.5
+            let y = try request.number("y") ?? 0.5
+            guard (0...1).contains(x), (0...1).contains(y) else { throw ControlFailure.invalidParam("x", "x and y are fractions of the page, 0 to 1") }
+            self.onMain(respond) {
+                try self.windowController().sendPointer(kind, fractionX: x, fractionY: y)
+                return ["sent": .string(kind)]
+            }
+        }
         handlers[CommandName.testWindowScript] = { [unowned self] request, respond in
             let script = try request.requiredString("script")
             DispatchQueue.main.async {
