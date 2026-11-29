@@ -20,7 +20,7 @@ export type VoiceCommand =
   | { kind: 'close_microphone' }
   | { kind: 'wake_by_voice'; enabled: boolean; phrases: string[] }
   | { kind: 'mute'; muted: boolean }
-  | { kind: 'speak'; speechId: string; text: string; voice: string }
+  | { kind: 'speak'; speechId: string; text: string; voice: string; rate?: number }
   | { kind: 'stop_speaking' }
   | { kind: 'duck'; ducked: boolean }
   | { kind: 'volume'; volume: number }

@@ -280,7 +280,15 @@ describe('speaking', () => {
     pipeline.send({ kind: 'speak', speechId: 'a1', text: 'O build passou.', voice: 'pm_alex' });
     await settle();
     expect(voice.last('speak')).toEqual({ id: 'a1', text: 'O build passou.', voice: 'pm_alex' });
-    expect(pipeline.diagnostics().pendingSpeeches).toEqual(['a1']);
+    pipeline.send({ kind: 'speak', speechId: 'a2', text: 'Devagar.', voice: 'pm_alex', rate: 0.8 });
+    await settle();
+    expect(voice.last('speak')).toEqual({
+      id: 'a2',
+      text: 'Devagar.',
+      voice: 'pm_alex',
+      rate: 0.8,
+    });
+    expect(pipeline.diagnostics().pendingSpeeches).toEqual(['a1', 'a2']);
     helper.emit('play.started', {
       speech: 'a1',
       sampleRate: 24_000,

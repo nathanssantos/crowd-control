@@ -863,7 +863,12 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
         closeContinuation();
         pending.add(command.speechId);
         void voice
-          .command('speak', { id: command.speechId, text: command.text, voice: command.voice })
+          .command('speak', {
+            id: command.speechId,
+            text: command.text,
+            voice: command.voice,
+            ...(command.rate === undefined ? {} : { rate: command.rate }),
+          })
           .catch((error: unknown) => {
             warn('speak')(error);
             finishSpeech(command.speechId, false);

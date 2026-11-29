@@ -172,6 +172,17 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     voice?.send(command);
   };
 
+  const speak = (speechId: string, text: string, voiceId?: string) => {
+    const current = settings();
+    send({
+      kind: 'speak',
+      speechId,
+      text,
+      voice: voiceId ?? current.voice,
+      rate: current.speechRate,
+    });
+  };
+
   const cancelTimer = (name: string) => {
     timers.get(name)?.();
     timers.delete(name);
@@ -373,7 +384,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     if (turn.held !== '' && voiceOn() && !turn.caption.cut) {
       const speechId = options.newId();
       turn.pending.push({ speechId, length: turn.held.length });
-      send({ kind: 'speak', speechId, text: turn.held, voice: settings().voice });
+      speak(speechId, turn.held);
       turn.held = '';
       phase = 'speaking';
       return;
@@ -763,7 +774,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
         if (!turn.caption.cut && voiceOn() && (phase === 'thinking' || phase === 'speaking')) {
           const speechId = options.newId();
           turn.pending.push({ speechId, length: event.text.length });
-          send({ kind: 'speak', speechId, text: event.text, voice: settings().voice });
+          speak(speechId, event.text);
           phase = 'speaking';
         }
         break;
@@ -893,7 +904,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
       if (!speaksAloud(settings())) return 'voice_off';
       const speechId = options.newId();
       announcements.add(speechId);
-      send({ kind: 'speak', speechId, text, voice: voice ?? settings().voice });
+      speak(speechId, text, voice);
       if (phase === 'idle') phase = 'speaking';
       publish();
       return 'spoken';

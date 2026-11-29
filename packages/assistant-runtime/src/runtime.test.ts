@@ -301,6 +301,7 @@ describe('push-to-talk', () => {
       speechId: 'turn-2',
       text: 'Ouvi: oi.',
       voice: 'pm_alex',
+      rate: 1,
     });
     rig.clock.advance(LONG);
     expect(rig.state()).toBe('idle');
@@ -1478,6 +1479,20 @@ describe('an announcement spoken through the assistant', () => {
       voice: 'bf_emma',
     });
     expect(rig.changes).toEqual([]);
+  });
+
+  it('an announcement and an answer are spoken at the speech rate of the setting, as it is now', () => {
+    const raw = rawVoice();
+    const rig = bench({ speechRate: 0.85 }, { voice: raw });
+    rig.runtime.announce('Estou ouvindo.');
+    rig.change({ speechRate: 1.25 });
+    rig.runtime.announce('Mais rápido.', 'bf_emma');
+    expect(
+      rig
+        .commands()
+        .filter((command) => command.kind === 'speak')
+        .map((command) => command.rate),
+    ).toEqual([0.85, 1.25]);
   });
 
   it('with the voice off, muted or unavailable it says why and speaks nothing', () => {
