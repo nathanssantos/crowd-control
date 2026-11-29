@@ -287,6 +287,17 @@ describe('the caption', () => {
   });
 });
 
+describe('the name as a watermark', () => {
+  it('the name is drawn behind the line as decoration, and the face still carries it as its heading', () => {
+    renderFace();
+    const watermark = document.querySelector('[data-watermark]');
+    expect(watermark).toHaveTextContent(NAME);
+    expect(watermark).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByRole('heading', { level: 1, name: NAME })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Pronto');
+  });
+});
+
 describe('the mode of the assistant', () => {
   it('the mode button names the mode, switches it through the settings and the change is heard', async () => {
     const { updateSettings, user, store } = renderFace();

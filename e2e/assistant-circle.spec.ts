@@ -28,7 +28,7 @@ test.beforeEach(async ({ page }) => {
   await page.setViewportSize(CIRCLE);
 });
 
-async function openCircle(page: Page, theme: 'dark' | 'light', backdrop: string) {
+async function openCircle(page: Page, theme: 'dark' | 'light', backdrop: string, name = NAME) {
   await page.route(`${E2E_ORIGIN}/widget-backdrop`, (route) =>
     route.fulfill({
       contentType: 'text/html',
@@ -39,7 +39,7 @@ async function openCircle(page: Page, theme: 'dark' | 'light', backdrop: string)
   );
   await page.goto('/widget-backdrop');
   const widget = page.frameLocator('iframe[title="widget"]');
-  await expect(widget.getByRole('heading', { level: 1, name: NAME })).toBeVisible();
+  await expect(widget.getByRole('heading', { level: 1, name })).toBeAttached();
   return widget;
 }
 
@@ -93,8 +93,8 @@ test('a circle the size of the window, with the name, the line and the state ins
     return {
       box: { width: box.width, height: box.height },
       radius: getComputedStyle(circle).borderTopLeftRadius,
-      name: inside(circle.querySelector('h1')),
-      state: inside(circle.querySelector('[role="status"]')?.parentElement ?? null),
+      name: inside(circle.querySelector('[data-status-place]')),
+      state: inside(circle.querySelector('[data-status-place]')),
       controls: inside(circle.querySelector('[data-controls]')),
       background: getComputedStyle(circle).backgroundColor,
       body: getComputedStyle(circle.ownerDocument.body).backgroundColor,
@@ -113,6 +113,85 @@ test('a circle the size of the window, with the name, the line and the state ins
     expect(Math.abs((part.left + part.right) / 2 - CIRCLE.width / 2)).toBeLessThanOrEqual(1);
   }
 });
+
+for (const name of ['TARS', 'CASE', 'Assistenteoficial']) {
+  test(`the watermark ${name} fits the safe square on one line, behind the line, quiet over both backdrops`, async ({
+    page,
+  }) => {
+    const response = await page.request.post(`${E2E_ORIGIN}/api/settings`, {
+      headers: { origin: E2E_ORIGIN },
+      data: { assistant: { name } },
+    });
+    expect(response.ok()).toBe(true);
+    for (const [theme, backdrop] of [
+      ['dark', BACKDROPS.dark],
+      ['dark', BACKDROPS.light],
+      ['light', BACKDROPS.dark],
+      ['light', BACKDROPS.light],
+    ] as const) {
+      const widget = await openCircle(page, theme, backdrop, name);
+      const mark = await widget.locator('[data-watermark]').evaluate((element, behind) => {
+        const range = element.ownerDocument.createRange();
+        range.selectNodeContents(element);
+        const text = range.getBoundingClientRect();
+        const lines = new Set(Array.from(range.getClientRects(), (rect) => Math.round(rect.top)))
+          .size;
+        const parse = (color: string): number[] => {
+          const probe = document.createElement('canvas').getContext('2d');
+          if (probe === null) return [0, 0, 0, 1];
+          probe.clearRect(0, 0, 1, 1);
+          probe.fillStyle = color;
+          probe.fillRect(0, 0, 1, 1);
+          const [r = 0, g = 0, b = 0, a = 255] = probe.getImageData(0, 0, 1, 1).data;
+          return [r, g, b, a / 255];
+        };
+        const circle = element.closest('[data-window-drag]');
+        const [tr = 0, tg = 0, tb = 0, ta = 1] = parse(
+          circle === null ? 'transparent' : getComputedStyle(circle).backgroundColor,
+        );
+        const [br = 0, bg = 0, bb = 0] = parse(behind);
+        const ground = [tr * ta + br * (1 - ta), tg * ta + bg * (1 - ta), tb * ta + bb * (1 - ta)];
+        const [fr = 0, fg = 0, fb = 0, fa = 1] = parse(getComputedStyle(element).color);
+        const [gr = 0, gg = 0, gb = 0] = ground;
+        const ink = [fr * fa + gr * (1 - fa), fg * fa + gg * (1 - fa), fb * fa + gb * (1 - fa)];
+        const weights = [0.2126, 0.7152, 0.0722];
+        const luminance = (rgb: number[]) =>
+          rgb.slice(0, 3).reduce((sum, value, index) => {
+            const c = value / 255;
+            const linear = c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+            return sum + linear * (weights[index] ?? 0);
+          }, 0);
+        const fore = luminance(ink);
+        const back = luminance(ground);
+        return {
+          left: text.left,
+          right: text.right,
+          lines,
+          uppercase: getComputedStyle(element).textTransform,
+          ratio: (Math.max(fore, back) + 0.05) / (Math.min(fore, back) + 0.05),
+          belowTheLine:
+            Number(getComputedStyle(element).zIndex || 0) <=
+            Number(
+              getComputedStyle(element.parentElement?.querySelector('canvas') ?? element).zIndex ||
+                0,
+            ),
+        };
+      }, backdrop);
+      const margin = (CIRCLE.width - SAFE_SIDE) / 2;
+      expect(mark.lines).toBe(1);
+      expect(mark.left).toBeGreaterThanOrEqual(margin - 1);
+      expect(mark.right).toBeLessThanOrEqual(CIRCLE.width - margin + 1);
+      expect(mark.uppercase).toBe('uppercase');
+      expect(mark.ratio, `${name}, ${theme} over ${backdrop}`).toBeGreaterThan(1.1);
+      expect(mark.ratio, `${name}, ${theme} over ${backdrop}`).toBeLessThan(2.5);
+      test.info().annotations.push({
+        type: 'contraste da marca',
+        description: `${test.info().project.name} ${name} ${theme} sobre ${backdrop}: ${mark.ratio.toFixed(2)}`,
+      });
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+    }
+  });
+}
 
 test('the line fades before the edge of the circle, and a drawn sign gets the wider mask', async ({
   page,

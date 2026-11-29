@@ -79,6 +79,13 @@ const STATE_TONES: Record<AssistantState, string> = {
 
 const LINE_HEIGHT = 'h-36';
 const PRESSED = 'aria-pressed:text-accent';
+type StatusText = 'shown' | 'hidden';
+const STATUS_TEXT = 'shown' as StatusText;
+const WATERMARK_SHORTEST = 3;
+const WATERMARK_LETTER = 0.68;
+const WATERMARK_WIDTH = 70;
+const WATERMARK_HEIGHT = 42;
+const WATERMARK_LARGEST_PX = 96;
 const DEFAULT_EFFORT = 'default';
 const FADES_IN = 'transition-opacity duration-150 group-focus-within:opacity-100';
 const MUTED = 'aria-pressed:text-attention-ink';
@@ -93,19 +100,23 @@ function StateLine({
   state,
   conversation,
   onGlass = false,
+  className,
 }: {
   name: string;
   state: AssistantState;
   conversation: AssistantStatus['conversation'];
   onGlass?: boolean;
+  className?: string;
 }) {
   const open = conversation === 'open' && state === 'idle';
   return (
     <p
       role="status"
       aria-live="polite"
+      data-status-text={STATUS_TEXT}
       className={cx(
-        'flex shrink-0 items-center gap-1.5 text-xs font-medium',
+        STATUS_TEXT === 'shown' ? 'flex shrink-0 items-center gap-1.5' : 'sr-only',
+        className ?? 'text-xs font-medium',
         onGlass ? 'text-ink' : STATE_TONES[state],
       )}
     >
@@ -117,6 +128,23 @@ function StateLine({
       <span className="sr-only">{`${name}:`}</span>{' '}
       {open ? words.conversationOpen : words.states[state]}
     </p>
+  );
+}
+
+function Watermark({ name }: { name: string }) {
+  const letters = Math.max(name.length, WATERMARK_SHORTEST);
+  return (
+    <span
+      aria-hidden="true"
+      data-watermark=""
+      className="pointer-events-none absolute inset-0 grid place-items-center overflow-hidden font-black whitespace-nowrap text-ink/15 uppercase select-none"
+      style={{
+        fontSize: `min(calc(${String(WATERMARK_WIDTH)}cqw / ${String(letters * WATERMARK_LETTER)}), ${String(WATERMARK_HEIGHT)}cqh, ${String(WATERMARK_LARGEST_PX)}px)`,
+        lineHeight: 1,
+      }}
+    >
+      {name}
+    </span>
   );
 }
 
@@ -524,35 +552,18 @@ export function AssistantPage() {
         >
           <div
             className={cx(
-              'pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2',
+              'pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 [container-type:size]',
               LINE_HEIGHT,
-              CIRCLE_FADE,
             )}
           >
-            {line}
+            <Watermark name={settings.name} />
+            <div className={cx('absolute inset-0', CIRCLE_FADE)}>{line}</div>
           </div>
-          <h1
-            className={cx(
-              'absolute top-[18%] max-w-[70%] truncate text-sm font-semibold tracking-title transition-opacity duration-150 group-focus-within:opacity-0',
-              pointerInside && 'opacity-0',
-            )}
-          >
-            {settings.name}
-          </h1>
+          <h1 className="sr-only">{settings.name}</h1>
           <div
-            data-window-no-drag=""
-            data-controls-top=""
+            data-status-place=""
             className={cx(
-              'absolute top-[16%] flex items-center gap-0.5 transition-opacity duration-150 group-focus-within:opacity-100',
-              pointerInside ? 'opacity-100' : 'opacity-0',
-            )}
-          >
-            {modelCycle}
-            {effortCycle}
-          </div>
-          <div
-            className={cx(
-              'absolute bottom-[22%] flex items-center gap-1 transition-opacity duration-150 group-focus-within:opacity-0',
+              'absolute top-[18%] flex max-w-[70%] items-center gap-1 transition-opacity duration-150 group-focus-within:opacity-0',
               pointerInside && 'opacity-0',
             )}
           >
@@ -564,7 +575,19 @@ export function AssistantPage() {
               state={status.state}
               conversation={status.conversation}
               onGlass
+              className="truncate text-sm font-semibold"
             />
+          </div>
+          <div
+            data-window-no-drag=""
+            data-controls-top=""
+            className={cx(
+              'absolute top-[16%] flex items-center gap-0.5 transition-opacity duration-150 group-focus-within:opacity-100',
+              pointerInside ? 'opacity-100' : 'opacity-0',
+            )}
+          >
+            {modelCycle}
+            {effortCycle}
           </div>
           <div
             data-window-no-drag=""
@@ -602,15 +625,14 @@ export function AssistantPage() {
         )}
       >
         <header className="flex items-center justify-between gap-3">
-          <h1 className="min-w-0 truncate text-base font-semibold tracking-title">
-            {settings.name}
-          </h1>
+          <h1 className="sr-only">{settings.name}</h1>
+          <StateLine
+            name={settings.name}
+            state={status.state}
+            conversation={status.conversation}
+            className="min-w-0 truncate text-base font-semibold tracking-title"
+          />
           <div className="flex items-center gap-2">
-            <StateLine
-              name={settings.name}
-              state={status.state}
-              conversation={status.conversation}
-            />
             <span aria-hidden="true" className="text-ink-muted" data-mode-mark={settings.autonomy}>
               {auto ? <AutoModeIcon size="small" /> : <ManualModeIcon size="small" />}
             </span>
@@ -622,8 +644,14 @@ export function AssistantPage() {
             </span>
           </div>
         </header>
-        <div className={cx('relative shrink-0 overflow-hidden rounded-xl bg-surface', LINE_HEIGHT)}>
-          {line}
+        <div
+          className={cx(
+            'relative shrink-0 overflow-hidden rounded-xl bg-surface [container-type:size]',
+            LINE_HEIGHT,
+          )}
+        >
+          <Watermark name={settings.name} />
+          <div className="absolute inset-0">{line}</div>
         </div>
         {changeNotice === null ? null : (
           <Banner tone="accent" icon={<WarningIcon />}>
