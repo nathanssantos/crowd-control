@@ -1,4 +1,4 @@
-import type { HookCallback, HookInput, Options } from '@anthropic-ai/claude-agent-sdk';
+import type { HookCallback, Options } from '@anthropic-ai/claude-agent-sdk';
 import {
   createAssistantGate,
   createBrowserFacts,
@@ -65,7 +65,7 @@ function session(
         hook_event_name: 'PreToolUse',
         tool_name: `mcp__claude-in-chrome__${tool}`,
         tool_input: { tabId: TAB, ...input },
-      } as HookInput,
+      },
       'toolu_1',
       { signal: new AbortController().signal },
     );
@@ -77,7 +77,7 @@ function session(
         tool_name: `mcp__claude-in-chrome__${tool}`,
         tool_input: { tabId: TAB, ...input },
         tool_response: [{ type: 'text', text }],
-      } as HookInput,
+      },
       'toolu_1',
       { signal: new AbortController().signal },
     );
