@@ -36,6 +36,7 @@ export const assistantCommandSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('type_into_terminal'), terminalId: name, text: name }),
   z.object({ kind: z.literal('interrupt_terminal'), terminalId: name }),
   z.object({ kind: z.literal('interrupt_session'), sessionId: name }),
+  z.object({ kind: z.literal('open_terminal'), terminalId: name, directory: name }),
   z.object({
     kind: z.literal('open_session'),
     projectId: name.nullable(),
@@ -67,6 +68,18 @@ export type TakeBackReason = z.infer<typeof takeBackReasonSchema>;
 
 export const handOverSchema = z.object({ terminalId: name, sessionId: name });
 export type HandOver = z.infer<typeof handOverSchema>;
+
+export const openedConversationSchema = z.object({
+  terminalId: name,
+  inVsCode: z.boolean(),
+  command: z.string(),
+});
+export type OpenedConversation = z.infer<typeof openedConversationSchema>;
+
+export const openInClaudeCodeResultSchema = handOverSchema.extend({
+  opened: openedConversationSchema,
+});
+export type OpenInClaudeCodeResult = z.infer<typeof openInClaudeCodeResultSchema>;
 
 export const assistantServiceEventPayloadSchemas = {
   'assistant.conversation_started': z.object({ sessionId: name }),

@@ -1,7 +1,12 @@
 import { mkdtempSync, readFileSync, statSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { DomainEvent, EventEnvelope, TerminalPurpose } from '@crowd-control/protocol';
+import type {
+  AssistantCommand,
+  DomainEvent,
+  EventEnvelope,
+  TerminalPurpose,
+} from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import {
   createHandOver,
@@ -18,11 +23,13 @@ function setup(
     failOpen?: boolean;
     synced?: boolean;
     session?: { model: string; effort: string | null };
+    claimed?: boolean;
   } = {},
 ) {
   const dataDirectory = mkdtempSync(join(tmpdir(), 'crowd-control-hand-over-'));
   const events: DomainEvent[] = [];
   const opened: TerminalPurpose[] = [];
+  const asked: AssistantCommand[] = [];
   const brain = { released: 0, resumed: 0 };
   const service = createHandOver({
     home: () => '/home/dev/assistant',
@@ -42,8 +49,26 @@ function setup(
       opened.push(purpose);
       return options.failOpen
         ? Promise.reject(new Error('Too many terminals'))
-        : Promise.resolve({ terminalId: 'terminal-1', command: '', directory: '' });
+        : Promise.resolve({
+            terminalId: 'terminal-1',
+            command: 'claude --resume claude-7',
+            directory: '/home/dev/assistant',
+          });
     },
+    ...(options.claimed === undefined
+      ? {}
+      : {
+          commands: {
+            run: (command: AssistantCommand) => {
+              asked.push(command);
+              return Promise.resolve(
+                options.claimed === true
+                  ? { outcome: 'done' as const, message: null }
+                  : { outcome: 'expired' as const, message: null },
+              );
+            },
+          },
+        }),
     release: () => {
       brain.released += 1;
     },
@@ -52,7 +77,7 @@ function setup(
     },
     record: (event) => events.push(event),
   });
-  return { service, events, opened, brain, dataDirectory };
+  return { service, events, opened, brain, dataDirectory, asked };
 }
 
 function envelope(event: DomainEvent): EventEnvelope {
@@ -126,9 +151,32 @@ describe('open in Claude Code', () => {
     expect((await setup().service.commandFor()).command).not.toContain('--model');
   });
 
+  it('a VS Code window of the folder claims the terminal and opens it', async () => {
+    const { service, asked } = setup({ claimed: true });
+    const result = await service.open();
+    expect(asked).toEqual([
+      { kind: 'open_terminal', terminalId: 'terminal-1', directory: '/home/dev/assistant' },
+    ]);
+    expect(result.opened).toEqual({
+      terminalId: 'terminal-1',
+      inVsCode: true,
+      command: 'claude --resume claude-7',
+    });
+  });
+
+  it('when no window claims it in time, the command to run by hand is offered', async () => {
+    const { service } = setup({ claimed: false });
+    expect((await service.open()).opened).toEqual({
+      terminalId: 'terminal-1',
+      inVsCode: false,
+      command: 'claude --resume claude-7',
+    });
+    expect(service.current()).toEqual({ terminalId: 'terminal-1', sessionId: 'claude-7' });
+  });
+
   it('opening releases the conversation and opens a terminal for it', async () => {
     const { service, events, opened, brain } = setup();
-    expect(await service.open()).toEqual({ terminalId: 'terminal-1', sessionId: 'claude-7' });
+    expect(await service.open()).toMatchObject({ terminalId: 'terminal-1', sessionId: 'claude-7' });
     expect(brain.released).toBe(1);
     expect(opened).toEqual([{ kind: 'assistant_conversation' }]);
     expect(events).toEqual([

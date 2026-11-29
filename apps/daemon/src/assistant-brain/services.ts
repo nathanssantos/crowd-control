@@ -50,6 +50,8 @@ import {
   LOOPBACK_HOST,
   type LoopSummary,
   type OpenedTerminal,
+  PROJECT_CONVERSATION_HOOK_PATH,
+  type ProjectConversation,
   type SecretFileMode,
   type TerminalPurpose,
 } from '@crowd-control/protocol';
@@ -74,6 +76,13 @@ import { TERMINAL_HOOK_PATH } from './terminal-hook.ts';
 import { createTerminalSettings } from './terminal-settings.ts';
 import { createEventCommandChannel, type EventCommandChannel } from './command-channel.ts';
 import { createHandOver, type HandOverService } from './hand-over.ts';
+import {
+  createProjectConversations,
+  type ProjectConversationsService,
+  sameFolder,
+  SESSIONS_LISTED,
+} from './project-conversation.ts';
+import { projectHistory } from './project-history.ts';
 import { createMemory } from './memory.ts';
 import { realpathSync, existsSync } from 'node:fs';
 import {
@@ -117,6 +126,8 @@ export interface AssistantBrainServicesOptions {
   openTerminal: (purpose: TerminalPurpose) => Promise<OpenedTerminal>;
   host: () => Pick<AssistantHost, 'setMuted' | 'stopSpeaking'> & {
     changeIdentity: (patch: IdentityPatch) => unknown;
+    conversations?: () => { folder: string };
+    setProjectConversation?: (conversation: ProjectConversation | null) => void;
   };
   now: () => Date;
   newId: () => string;
@@ -138,6 +149,7 @@ export interface AssistantBrainServices {
   flow: AuthorizationFlow;
   gate: AssistantGate;
   handOver: HandOverService;
+  projects: ProjectConversationsService;
   commands: EventCommandChannel;
   routes: AssistantBrainRoutes;
   mask: SecretMask;
@@ -583,10 +595,96 @@ export function createAssistantBrainServices(
       void conversation.close();
     },
   });
+  const projectSessionValues = () => ({ model: settings().model, effort: settings().effort });
+  const configDirectoryOf = (folder: string) => {
+    const projectId = projectIdOf(folder);
+    return (
+      (projectId === null
+        ? null
+        : accountForProject(manager.snapshot(), projectId, now())?.configDirectory) ??
+      configDirectory()
+    );
+  };
+  const projectHookSecret = loadOrCreateSecret(config.dataDirectory, ASSISTANT_TOOLS_SECRET_FILE);
+  const lastProjectSession = new Map<string, string>();
+  const projects = createProjectConversations({
+    dataDirectory: config.dataDirectory,
+    hookUrl: `http://${LOOPBACK_HOST}:${String(config.port)}${PROJECT_CONVERSATION_HOOK_PATH}`,
+    hookSecret: projectHookSecret,
+    configDirectoryOf,
+    sessionOptions: projectSessionValues,
+    openTerminal: options.openTerminal,
+    commands,
+    record: (event) => {
+      record(event);
+      if (event.type === 'assistant.project_conversation_attached') {
+        if (event.payload.sessionId !== null) {
+          lastProjectSession.set(event.payload.folder, event.payload.sessionId);
+        }
+        if (sameFolderAsWindow(event.payload.folder)) {
+          projectSettings.opened();
+          options.host().setProjectConversation?.(event.payload);
+        }
+      }
+      if (event.type === 'assistant.project_conversation_detached') {
+        if (sameFolderAsWindow(event.payload.folder)) {
+          options.host().setProjectConversation?.(null);
+        }
+        if (event.payload.reason === 'terminal_closed' && projectSettings.reopenAfterClose()) {
+          const sessionToResume = lastProjectSession.get(event.payload.folder) ?? null;
+          setTimeout(() => {
+            void projects.attach(event.payload.folder, sessionToResume).catch(() => undefined);
+          }, 0).unref();
+        }
+      }
+    },
+    sessions: () => Object.values(manager.snapshot().terminals),
+    history: (folder) =>
+      projectHistory(
+        configDirectoryOf(folder) ?? config.claudeConfigDirectory,
+        folder,
+        SESSIONS_LISTED,
+      ),
+    brainFor: ({ target, seen }) =>
+      createTerminalBrain({
+        target,
+        commands,
+        gate: { startTurn: () => undefined, items: () => [] },
+        utteranceFor: () => null,
+        noticeFor: () => Promise.resolve(null),
+        waitsForYou: () => false,
+        mask: mask.mask,
+        seen,
+      }),
+    seen: (folder, seen) => {
+      if (sameFolderAsWindow(folder)) projectSettings.seen(seen);
+    },
+  });
+  const windowFolder = () => options.host().conversations?.().folder ?? home();
+  const sameFolderAsWindow = (folder: string) => sameFolder(folder, windowFolder());
+  const currentProject = () => projects.current(windowFolder());
+  const projectSettings = createTerminalSettings({
+    settings: projectSessionValues,
+    write: (patch) => {
+      manager.updateSettings({ assistant: patch });
+    },
+    recordMode: (permissionMode) => {
+      record({ type: 'assistant.terminal_seen', payload: { permissionMode } });
+    },
+    inTerminal: () => currentProject()?.conversation.origin === 'opened',
+    idle: () => !(currentProject()?.brain.busy() ?? false),
+    restart: () => {
+      const terminalId = currentProject()?.conversation.terminalId ?? null;
+      if (terminalId === null) return;
+      void commands.run({ kind: 'type_into_terminal', terminalId, text: EXIT_COMMAND });
+    },
+  });
   const brain = createSyncedBrain({
     service: serviceBrain,
     terminal: terminalBrain,
     inTerminal: () => handedOverTerminal() !== null,
+    project: () => currentProject()?.brain ?? null,
+    projects,
   });
   const authorization = createAuthorizationFlow({
     gate,
@@ -622,6 +720,7 @@ export function createAssistantBrainServices(
     rules: TERMINAL_RULES,
     sessionOptions: () => ({ model: settings().model, effort: settings().effort }),
     openTerminal: options.openTerminal,
+    commands,
     release: () => {
       brain.release();
     },
@@ -660,6 +759,7 @@ export function createAssistantBrainServices(
     if (event.type === 'workspace.settings_changed') {
       queueMicrotask(() => {
         terminalSettings.settingsChanged();
+        projectSettings.settingsChanged();
       });
     }
     if (event.type === 'assistant.taken_back' && terminalSettings.reopenAfterClose()) {
@@ -696,6 +796,7 @@ export function createAssistantBrainServices(
     flow: authorization,
     gate,
     handOver,
+    projects,
     commands,
     mask,
     warm: (shape) => {
@@ -712,6 +813,7 @@ export function createAssistantBrainServices(
         })),
       flow: authorization,
       handOver,
+      projects,
       commands,
       tools: {
         run: runner.fromATerminal,
@@ -747,6 +849,7 @@ export function createAssistantBrainServices(
           return;
         }
         handOver.watch(event);
+        projects.watch(event);
         followTerminal(event);
         if (!event.type.startsWith('assistant.')) queueMicrotask(collectNotices);
       });

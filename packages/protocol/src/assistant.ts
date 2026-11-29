@@ -12,6 +12,7 @@ import {
   ASSISTANT_ITEMS_ROUTE,
   assistantCommandSchema,
   type ItemAnswerBody,
+  openedConversationSchema,
   projectConversationSchema,
 } from './assistant-service.ts';
 
@@ -471,8 +472,8 @@ export const assistantConversationsSchema = z.object({
   chosen: z.object({ sessionId: z.string().nullable() }).nullable(),
   current: z.string().nullable(),
   conversations: z.array(pastConversationSchema),
-  project: projectConversationsSchema.default({ attached: null, sessions: [] }),
-  openTerminal: z.string().nullable().default(null),
+  project: projectConversationsSchema.optional(),
+  opened: openedConversationSchema.nullable().optional(),
 });
 export type AssistantConversations = z.infer<typeof assistantConversationsSchema>;
 

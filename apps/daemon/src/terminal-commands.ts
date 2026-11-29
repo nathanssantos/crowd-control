@@ -16,6 +16,9 @@ export interface TerminalCommandsOptions {
   setup: Pick<SetupCheck, 'commandFor'>;
   loginDirectory: string;
   assistantConversation?: () => Promise<TerminalCommand>;
+  projectConversation?: (
+    purpose: Extract<TerminalPurpose, { kind: 'project_conversation' }>,
+  ) => TerminalCommand;
 }
 
 export function terminalCommands(
@@ -40,6 +43,12 @@ export function terminalCommands(
         throw new Refused('The assistant conversation cannot open in a terminal here.');
       }
       return options.assistantConversation();
+    }
+    if (purpose.kind === 'project_conversation') {
+      if (!options.projectConversation) {
+        throw new Refused('A project conversation cannot open in a terminal here.');
+      }
+      return options.projectConversation(purpose);
     }
     const directory = options.projectPath(purpose.projectId);
     const command = await options.setup.commandFor(directory, purpose.item);

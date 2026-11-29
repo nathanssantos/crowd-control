@@ -41,6 +41,7 @@ import {
   type TalkAction,
   wakePhrasesOf,
   type AssistantConversations,
+  type ProjectConversation,
   WINDOW_ACTION_PARAMETER,
   type WindowAction,
 } from '@crowd-control/protocol';
@@ -83,6 +84,7 @@ export interface AssistantHost {
     shown?: { format?: 'widget' | 'window'; action?: WindowAction },
   ) => WindowOutcome;
   handOver: (terminalId: string | null) => void;
+  setProjectConversation: (conversation: ProjectConversation | null) => void;
   home: () => string;
   setMuted: (muted: boolean) => AssistantStatus;
   stopSpeaking: () => void;
@@ -460,6 +462,9 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
       if (native === null) setWindow({ ...windowStatus, visible });
       else void showNativeWindow(native, visible, shown).catch(warn('window'));
       return visible ? 'shown' : 'hidden';
+    },
+    setProjectConversation: (conversation) => {
+      runtime.setProjectConversation(conversation);
     },
     handOver: (terminalId) => {
       runtime.setHandedOver(terminalId);

@@ -5,6 +5,7 @@ import type { BrainEvent } from '@crowd-control/assistant-runtime';
 import type {
   DomainEvent,
   EventEnvelope,
+  OpenedConversation,
   OpenedTerminal,
   ProjectConversation,
   ProjectConversations,
@@ -15,7 +16,14 @@ import type {
 import { PROJECT_CONVERSATION_ENDS } from '@crowd-control/protocol';
 import { Refused } from '../errors.ts';
 import type { TerminalCommand } from '../terminals.ts';
-import { sessionFlags, shellQuoted, terminalHookCurlConfig, terminalHookSettings } from './hand-over.ts';
+import type { CommandChannel } from './command-channel.ts';
+import {
+  openedInAWindow,
+  sessionFlags,
+  shellQuoted,
+  terminalHookCurlConfig,
+  terminalHookSettings,
+} from './hand-over.ts';
 import type { HookTarget } from './terminal-hook.ts';
 import type { TerminalBrain, TerminalSeen, TypingTarget } from './terminal-brain.ts';
 
@@ -42,6 +50,7 @@ export interface ProjectConversationsOptions {
   configDirectoryOf: (folder: string) => string | null;
   sessionOptions: () => { model: string; effort: string | null };
   openTerminal: (purpose: TerminalPurpose) => Promise<OpenedTerminal>;
+  commands?: CommandChannel;
   record: (event: DomainEvent) => void;
   sessions: () => TerminalSession[];
   history: (folder: string) => ProjectSession[];
@@ -63,9 +72,11 @@ export interface ProjectConversationsService {
   attach: (
     folder: string,
     sessionId: string | null,
-  ) => Promise<{ attached: ProjectConversation; openTerminal: string | null }>;
+  ) => Promise<{ attached: ProjectConversation; opened: OpenedConversation | null }>;
   detach: (folder: string, reason: End) => boolean;
-  commandFor: (purpose: Extract<TerminalPurpose, { kind: 'project_conversation' }>) => TerminalCommand;
+  commandFor: (
+    purpose: Extract<TerminalPurpose, { kind: 'project_conversation' }>,
+  ) => TerminalCommand;
   current: (folder: string) => AttachedProject | null;
   hookTarget: (token: string) => HookTarget | null;
   observed: (raw: unknown) => void;
@@ -152,11 +163,18 @@ export function createProjectConversations(
     return true;
   };
 
-  const hold = (folder: string, conversation: ProjectConversation, token: string | null, files: string[]) => {
+  const hold = (
+    folder: string,
+    conversation: ProjectConversation,
+    token: string | null,
+    files: string[],
+  ) => {
     let current = conversation;
     const target = (): TypingTarget | null => {
       if (current.origin === 'opened') {
-        return current.terminalId === null ? null : { kind: 'terminal', terminalId: current.terminalId };
+        return current.terminalId === null
+          ? null
+          : { kind: 'terminal', terminalId: current.terminalId };
       }
       if (!current.canType || current.sessionId === null) {
         return { kind: 'unreachable', message: NOT_IN_VSCODE };
@@ -193,7 +211,8 @@ export function createProjectConversations(
 
   const attach = async (folder: string, sessionId: string | null) => {
     detach(folder, 'replaced');
-    const live = sessionId === null ? undefined : running(folder).find((each) => each.id === sessionId);
+    const live =
+      sessionId === null ? undefined : running(folder).find((each) => each.id === sessionId);
     if (live !== undefined && sessionId !== null) {
       const attached = hold(
         folder,
@@ -208,7 +227,7 @@ export function createProjectConversations(
         null,
         [],
       ).conversation;
-      return { attached, openTerminal: null };
+      return { attached, opened: null };
     }
     const token = newToken();
     opening.set(folder, token);
@@ -235,7 +254,7 @@ export function createProjectConversations(
       token,
       files,
     ).conversation;
-    return { attached, openTerminal: opened.terminalId };
+    return { attached, opened: await openedInAWindow(options.commands, opened) };
   };
 
   const byToken = (token: string): [string, Held] | null =>
@@ -295,7 +314,8 @@ export function createProjectConversations(
       const sessionId = textOf(hook.session_id);
       if (sessionId === null) return;
       const found = [...held].find(
-        ([, entry]) => entry.conversation.origin === 'running' && entry.conversation.sessionId === sessionId,
+        ([, entry]) =>
+          entry.conversation.origin === 'running' && entry.conversation.sessionId === sessionId,
       );
       if (!found) return;
       const [key, entry] = found;
@@ -306,7 +326,11 @@ export function createProjectConversations(
       };
       switch (hook.hook_event_name) {
         case 'UserPromptSubmit':
-          void entry.brain.prompted({ prompt: textOf(hook.prompt) ?? '', transcriptPath, ...reported });
+          void entry.brain.prompted({
+            prompt: textOf(hook.prompt) ?? '',
+            transcriptPath,
+            ...reported,
+          });
           return;
         case 'Stop':
           entry.brain.stopped({ transcriptPath, ...reported });
@@ -319,7 +343,9 @@ export function createProjectConversations(
     },
     watch: (event) => {
       if (event.type === 'terminal.closed') {
-        const found = [...held].find(([, entry]) => entry.conversation.terminalId === event.payload.terminalId);
+        const found = [...held].find(
+          ([, entry]) => entry.conversation.terminalId === event.payload.terminalId,
+        );
         if (found) detach(found[0], 'terminal_closed');
         return;
       }
@@ -334,7 +360,8 @@ export function createProjectConversations(
     },
     restart: async (folder) => {
       const entry = held.get(keyOf(folder));
-      if (entry?.conversation.origin !== 'opened' || entry.conversation.sessionId === null) return false;
+      if (entry?.conversation.origin !== 'opened' || entry.conversation.sessionId === null)
+        return false;
       await attach(entry.conversation.folder, entry.conversation.sessionId);
       return true;
     },
