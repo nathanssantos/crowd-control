@@ -1,8 +1,10 @@
 # Quality
 
-The gates of this repository follow the same mold as the projects Crowd Control follows: formatting, typed and strict
-lint, boundaries between packages, tests with coverage, and a separate static analysis. None of them depends on someone
-remembering: each rule has a command that fails.
+Every rule here has a command that fails. Nothing depends on someone remembering. The bar follows web-port's (strict
+typed lint, module boundaries, a static analysis whose accepted findings only shrink, no flaky or skipped tests),
+adapted to the three languages of this repository and to tools that are free, need no account and run on this machine.
+The analysers, what each one finds, how a finding is accepted and the tools left out are in
+[`static-analysis.md`](static-analysis.md).
 
 ## The whole gate
 
@@ -10,36 +12,47 @@ remembering: each rule has a command that fails.
 pnpm gate
 ```
 
-The name is not `ci` on purpose. `pnpm ci` is a command of pnpm itself: it deletes and reinstalls the dependencies,
-exits with success and checks nothing.
+The name is not `ci` on purpose. `pnpm ci` is a pnpm command: it deletes and reinstalls the dependencies, exits with
+success and checks nothing.
 
-It runs, in this order, and stops at the first red:
+It runs in this order and stops at the first red step. The fast structural checks come first.
 
-| Step | Command | What it blocks |
-|---|---|---|
-| Formatting | `pnpm format:check` | A file outside the Prettier standard |
-| Lint | `pnpm lint` | The rules below |
-| Types | `pnpm typecheck` | Strict TypeScript, with checked index access |
+| Step | Command | What fails it |
+| --- | --- | --- |
+| Formatting | `pnpm format:check` | A file outside the Prettier style |
+| Assistant memory | `pnpm sim:check` | A watched harness file changed without a record (`docs/assistant/sim.md`) |
+| Boundaries | `pnpm depcruise` | An import that crosses a package boundary, a cycle, an orphan or unresolvable module |
+| Lint | `pnpm lint` | A lint finding not in `eslint-suppressions.json` |
+| Types | `pnpm typecheck` | Strict TypeScript, with index access checked |
 | Types of the proofs | `pnpm typecheck:e2e` | The types of `e2e`, `e2e-vscode` and the Playwright configuration |
-| Boundaries | `pnpm depcruise` | An import that crosses a package boundary |
-| Tests | `pnpm test:coverage` | Any red test, in every package |
-| Build | `pnpm build` | Screens or the extension that do not compile |
+| Static analysis | `pnpm quality` | knip, jscpd, ShellCheck; the Swift compiler, swift-format and SwiftLint; the Python comment check, Ruff, vulture and mypy |
+| Tests | `pnpm test:coverage` | A red test, or a package below its coverage threshold |
+| Build | `pnpm build` | The screens or the extension do not compile |
 
-The gate runs once, on the final state, before opening a review. During the work, only the test of what changed runs.
+The gate runs once, on the final state, before a review opens. During the work only the test of what changed runs.
+`pnpm depcruise` takes two seconds: run it before reporting any change.
+
+The heavy checks (dependency advisories, licences, secrets in the history, unused Swift code, Swift data races) run
+apart, when a batch closes: `pnpm static-analysis`.
 
 ## What the lint enforces
 
-- **Strict typescript-eslint, with types** (`strictTypeChecked` and `stylisticTypeChecked`): no `any`, no floating
-  promise, no condition the type already decides, no conversion that hides an error.
-- **No comments.** A rule of our own (`tools/eslint/no-comments.js`) refuses every comment. Only these pass: a lint
-  suppression with a justification, `@ts-expect-error` with a reason, `MOCK:`, `TODO(TICKET-1)` and the numeric result
-  of a calculation (`60 * 15 // 15 min`).
+- **Strict typed typescript-eslint** (`strictTypeChecked` and `stylisticTypeChecked`): no `any`, no floating promise,
+  no condition the type already decides, no conversion that hides an error.
+- **Bug patterns** (eslint-plugin-sonarjs) and **accessibility** of what renders (eslint-plugin-jsx-a11y, on the
+  screens and `packages/ui`).
+- **Size limits** on code that is not a test: at most 2 parameters (three or more become an options object), nesting
+  at most 3 deep, complexity at most 14, at most 50 lines per function.
+- **No comments.** A rule of this repository (`tools/eslint/no-comments.js`) refuses every comment. Only these pass:
+  a lint suppression with its reason, `@ts-expect-error` with a reason, `MOCK:`, `TODO(TICKET-1)` and the numeric
+  result of a calculation (`60 * 15 // 15 min`). The same rule holds in Swift (SwiftLint) and Python
+  (`voice/scripts/no_comments.py`).
 - **No skipped or focused test.**
 - **The assistant's default name only in the defaults.** A test in `packages/assistant-runtime` fails if the name
-  appears in the code, in a file name, in the extension manifest or in the proofs, outside the default settings and the
+  shows up in code, in a file name, in the extension manifest or in the proofs, outside the default settings and the
   default persona.
 - **React hooks** and exports compatible with fast refresh.
-- **Regular expressions** with no dead group and no catastrophic backtracking.
+- **Regular expressions** without dead groups and without explosive backtracking.
 - **Forbidden imports:** the Agent SDK outside `packages/account-probe` and `packages/assistant-brain`, and the
   component libraries outside `packages/ui`.
 
@@ -59,9 +72,12 @@ The gate runs once, on the final state, before opening a review. During the work
 | The screens never reach `account-probe` | The screen talks to the service, not to Claude Code |
 | Component library only in `ui` | ADR-0006 |
 | No cycle | A cycle hides who owns the rule |
+| No orphan module, no import that resolves to nothing, no package listed twice, no deprecated package, no import outside `package.json` | dependency-cruiser's recommended set, as errors (the `vscode` module is the one import that resolves only inside VS Code) |
 
 ## Tests
 
+- **Every package has a coverage threshold** in its `vitest.config.ts`, over every source file. The thresholds and the
+  few files left out, each named with the proof that runs it, are in [`static-analysis.md`](static-analysis.md).
 - **Core and contract:** every projection and every priority rule has a test. The test name states the rule.
 - **Account reading:** the conversion of what the Agent SDK answers is a pure function, tested with answers in the real
   format.
@@ -69,6 +85,8 @@ The gate runs once, on the final state, before opening a review. During the work
   including the ones with access denied.
 - **Screens:** behavior, not CSS class. The unit test uses a simulated client. No automatic test spends tokens.
 - **Extension:** the rules with a decision are pure TypeScript, tested without VS Code.
+- **A flaky test does not stay.** Fix the cause. No retries, no longer timeouts, no skipping, no fixed wait instead of
+  waiting for a state.
 
 ## The screens end to end
 
@@ -80,16 +98,6 @@ It builds the screens and starts the simulated service (`CROWD_CONTROL_ENGINE=sc
 in `.local/`. Playwright opens each screen in Chromium, at desktop and phone widths, with the accessibility sweep. It
 stays outside `pnpm gate`. Two runs at the same time, in different worktrees, need their own name and port:
 `CROWD_CONTROL_E2E_NAME` and `CROWD_CONTROL_E2E_PORT`.
-- **A flaky test does not stay.** Fix the cause. No repeating, waiting longer or skipping.
-
-## Static analysis
-
-```
-pnpm static
-```
-
-It runs `knip` (unused code and dependencies), `jscpd` (duplication) and the dependency audit. It answers one
-question: did what is about to ship bring a new problem, or a dependency with a known flaw?
 
 ## The assistant's voice
 
@@ -99,8 +107,9 @@ pnpm voice:test
 ```
 
 The `voice/` folder is a Python project, with `uv`. `voice:setup` creates the environment and downloads the models to
-`.local/`, showing the size of each one before downloading. `voice:test` runs `pytest`: the pure functions and the
-components over small files, with the real models. It also proves the voice process end to end, with the helper in test
+`.local/`, showing the size of each one before downloading. `voice:test` runs `pytest` from `voice/` with branch coverage, including the
+voice process the end-to-end test starts as a child, and fails below 67%: the pure functions and the components over
+small files, with the real models. It also proves the voice process end to end, with the helper in test
 mode; without the helper binary, it compiles it (`swift build`). Both stay outside `pnpm gate`, because they need
 about 3 GB of models. Another checkout points to the same models with `ASSISTANT_VOICE_MODELS` and
 `ASSISTANT_VOICE_UV_CACHE`. Run `voice:test` before opening a review that touches `voice/`. The measurements are in
@@ -125,23 +134,25 @@ pnpm helper:test
 pnpm helper:client:test
 ```
 
-The assistant's helper is Swift, in `native/helper/`, and stays outside `pnpm gate`: the gate is Node, and Swift only
-exists on macOS. `helper:test` uses Swift Testing (the command line tools do not ship XCTest). It runs the unit tests
+The assistant's helper is Swift, in `native/helper/`. Its static checks run in the gate (`pnpm quality:swift`); its
+tests stay outside, because they start the helper. `helper:test` holds the helper at 80% of lines and functions.
+It uses Swift Testing (the command line tools do not ship XCTest), and runs the unit tests
 and every command through the real sockets, with a WAV in place of the microphone and the output rendered off the
 device. No test records the microphone, plays on the speakers or opens a permission dialog. It takes about 20 s on this
 machine.
 
 The TypeScript client, `packages/assistant-helper-client`, has two parts:
 
-- **In the gate:** the unit tests of the line framing, of the playback header and of the schemas, with the minimum
-  coverage of the other packages.
+- **In the gate:** the unit tests of the line framing, the playback header, the schemas, the client over a fake
+  helper and the launcher, with the coverage threshold of the other packages over every file.
 - **Outside the gate, in `helper:client:test`:** the client against the real helper, in test mode, and a start of the
   app through LaunchServices. This command builds the app first, because it needs Swift. It takes about 1 min with the
   build, or 10 s with the app already built.
 
 **The voice end to end.** `packages/assistant-voice-pipeline` connects the helper and the voice process to the
 assistant's port. The unit tests, with the helper and the voice process simulated, stay in the gate, with the same
-minimum coverage. The rest runs separately:
+coverage threshold; the files that start real processes are proved by the integration suite. The rest runs
+separately:
 
 ```
 ASSISTANT_VOICE_MODELS=<pasta dos modelos> pnpm assistant:pipeline:test
@@ -183,5 +194,5 @@ or the client.
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs the gate and the static analysis on every review opened against `main`, and by manual
-trigger. What counts day to day is the gate on the machine of whoever delivers.
+`.github/workflows/ci.yml` runs the gate on every review opened against `main`, and by manual trigger. It runs on
+macOS, because the gate includes the Swift and Python checks. What counts day to day is the gate on the machine of whoever delivers.
