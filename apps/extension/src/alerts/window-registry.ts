@@ -76,7 +76,8 @@ function parseOrNull(path: string): unknown {
   }
 }
 
-export function claimAlert(dataFolder: string, key: string, now: Date): boolean {
+export function claimAlert(options: { dataFolder: string; key: string; now: Date }): boolean {
+  const { dataFolder, key, now } = options;
   const folder = folderOf(dataFolder, CLAIMS_FOLDER);
   forgetOldClaims(folder, now);
   const name = createHash('sha256').update(key).digest('hex').slice(0, 32);
@@ -107,5 +108,5 @@ export function decideAlert(options: {
   const { dataFolder, windowId, directory, key, dependencies } = options;
   const chosen = windowToAlert(currentWindows(dataFolder, dependencies), directory);
   if (chosen !== windowId) return 'another_window';
-  return claimAlert(dataFolder, key, dependencies.now()) ? 'show' : 'already_shown';
+  return claimAlert({ dataFolder, key, now: dependencies.now() }) ? 'show' : 'already_shown';
 }

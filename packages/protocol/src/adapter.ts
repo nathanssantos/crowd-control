@@ -7,14 +7,14 @@ export const ADAPTER_SCHEMA_SKILL = 'setup-project';
 export type SchemaValue = string | number | boolean;
 
 export interface SchemaNode {
-  type?: string | string[] | undefined;
-  title?: string | undefined;
-  description?: string | undefined;
-  properties?: Record<string, SchemaNode> | undefined;
-  required?: string[] | undefined;
-  enum?: SchemaValue[] | undefined;
-  items?: SchemaNode | undefined;
-  examples?: unknown[] | undefined;
+  type?: string | string[];
+  title?: string;
+  description?: string;
+  properties?: Record<string, SchemaNode>;
+  required?: string[];
+  enum?: SchemaValue[];
+  items?: SchemaNode;
+  examples?: unknown[];
 }
 
 export const schemaNodeSchema: z.ZodType<SchemaNode> = z.lazy(() =>

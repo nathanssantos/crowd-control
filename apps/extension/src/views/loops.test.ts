@@ -54,8 +54,7 @@ describe('the Loops view', () => {
           },
         },
       ],
-      NOW,
-      silentLog,
+      { now: NOW, log: silentLog },
     );
     expect(nodes.map((node) => [node.label, node.description])).toEqual([['Loja', '3 loops']]);
     const [first, second, third] = nodes[0]?.children ?? [];
@@ -99,8 +98,7 @@ describe('the Loops view', () => {
           },
         },
       ],
-      NOW,
-      silentLog,
+      { now: NOW, log: silentLog },
     );
     expect(nodes[0]?.description).toBe('1 loop');
     expect(nodes[0]?.children[0]?.description).toBe('Outro estado · modo performance');
@@ -109,11 +107,10 @@ describe('the Loops view', () => {
   });
 
   it('shows a loop whose ledger has no state', () => {
-    const nodes = loopsNodes(
-      [{ project: SHOP, loops: [loop({ status: null })], questions: {} }],
-      NOW,
-      silentLog,
-    );
+    const nodes = loopsNodes([{ project: SHOP, loops: [loop({ status: null })], questions: {} }], {
+      now: NOW,
+      log: silentLog,
+    });
     expect(nodes[0]?.children[0]?.description).toBe('Sem estado · modo performance');
     expect(nodes[0]?.children[0]?.icon).toBe('circle-outline');
   });

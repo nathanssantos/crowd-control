@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 
 export const START_LOCK_FILE = 'service.lock';
-export const START_LOCK_LIFETIME_MS = 1000 * 60; // 1 min
+const START_LOCK_LIFETIME_MS = 1000 * 60; // 1 min
 const OWNER_ONLY_DIRECTORY = 0o700;
 const OWNER_ONLY_FILE = 0o600;
 

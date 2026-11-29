@@ -70,9 +70,9 @@ function insideAny(directory: string, folders: readonly string[]): boolean {
 
 export function contextValueOf(
   node: ViewNode,
-  recordingSessionId: string | null,
-  windowFolders: readonly string[] = [],
+  options: { recordingSessionId: string | null; windowFolders?: readonly string[] },
 ): string | undefined {
+  const { recordingSessionId, windowFolders = [] } = options;
   const marks = [
     ...(node.assistantTarget !== undefined &&
     insideAny(node.assistantTarget.directory, windowFolders)

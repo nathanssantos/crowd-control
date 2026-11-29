@@ -21,6 +21,7 @@ import {
 import {
   embeddedUrl,
   terminalRequestOf,
+  type Theme,
   themeOfColorKind,
   webviewHtml,
 } from '../screens/screens.ts';
@@ -28,7 +29,7 @@ import type { ServiceActions } from '../service/actions.ts';
 import { originOf, type ServiceAddress } from '../service/service-client.ts';
 import type { TerminalOpenings } from './terminal-openings.ts';
 
-export const ASSISTANT_VIEW = 'crowdControl.assistant';
+const ASSISTANT_VIEW = 'crowdControl.assistant';
 const FOCUS_VIEW_COMMAND = `${ASSISTANT_VIEW}.focus`;
 const BAR_PRIORITY = 1000;
 
@@ -62,11 +63,22 @@ function faceHtml(address: ServiceAddress, title: string): string {
   });
 }
 
-export function startAssistantFace(options: AssistantFaceOptions): AssistantFace {
-  let view: vscode.WebviewView | null = null;
-  let shownAt = '';
-  const name = () => assistantNameOf(options.workspace());
+interface FaceState {
+  view: vscode.WebviewView | null;
+  shownAt: string;
+  shownTheme: Theme;
+}
 
+interface FaceContext {
+  options: AssistantFaceOptions;
+  state: FaceState;
+}
+
+function nameOf(options: AssistantFaceOptions): string {
+  return assistantNameOf(options.workspace());
+}
+
+function createBar(): vscode.StatusBarItem {
   const bar = vscode.window.createStatusBarItem(
     'crowdControl.assistant',
     vscode.StatusBarAlignment.Right,
@@ -75,98 +87,97 @@ export function startAssistantFace(options: AssistantFaceOptions): AssistantFace
   bar.name = 'Crowd Control: assistente';
   bar.command = 'crowdControl.assistant.openFace';
   bar.show();
+  return bar;
+}
 
-  const fill = (webview: vscode.Webview) => {
-    const address = options.address();
-    if (address === null) return;
-    webview.html = faceHtml(address, name());
-  };
+function fill(options: AssistantFaceOptions, webview: vscode.Webview): void {
+  const address = options.address();
+  if (address === null) return;
+  webview.html = faceHtml(address, nameOf(options));
+}
 
-  const render = () => {
-    const shown = assistantBar(options.workspace());
-    bar.text = shown.text;
-    bar.tooltip = shown.tooltip;
-    bar.accessibilityInformation = { label: shown.accessibleLabel };
-    bar.backgroundColor = shown.alarming
-      ? new vscode.ThemeColor('statusBarItem.warningBackground')
-      : undefined;
-    if (view !== null) view.title = name();
-    const address = options.address();
-    const at = address === null ? '' : `${String(address.port)}:${address.token}`;
-    if (at !== shownAt && address !== null) {
-      shownAt = at;
-      if (view !== null) fill(view.webview);
-      tellWindowFolders();
-    }
-  };
+function tellWindowFolders(options: AssistantFaceOptions): void {
+  const folders = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
+  void options.withService((actions) => actions.windowAssistant(folders, options.windowId));
+}
 
-  const tellWindowFolders = () => {
-    const folders = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
-    void options.withService((actions) => actions.windowAssistant(folders, options.windowId));
-  };
+function renderFace(context: FaceContext, bar: vscode.StatusBarItem): void {
+  const { options, state } = context;
+  const shown = assistantBar(options.workspace());
+  bar.text = shown.text;
+  bar.tooltip = shown.tooltip;
+  bar.accessibilityInformation = { label: shown.accessibleLabel };
+  bar.backgroundColor = shown.alarming
+    ? new vscode.ThemeColor('statusBarItem.warningBackground')
+    : undefined;
+  if (state.view !== null) state.view.title = nameOf(options);
+  const address = options.address();
+  const at = address === null ? '' : `${String(address.port)}:${address.token}`;
+  if (at !== state.shownAt && address !== null) {
+    state.shownAt = at;
+    if (state.view !== null) fill(options, state.view.webview);
+    tellWindowFolders(options);
+  }
+}
 
-  const openInClaudeCode = () =>
-    options.withService(async (actions) => {
-      const { terminalId } = await actions.openInClaudeCode();
-      await options.openings.open(terminalId);
-    });
+function talk(options: AssistantFaceOptions, action: TalkAction): Promise<void> {
+  const refusal = talkRefusal(options.workspace());
+  if (refusal !== null) {
+    void vscode.window.showWarningMessage(talkRefusedNotice(nameOf(options), refusal));
+    return Promise.resolve();
+  }
+  return options.withService((actions) => actions.assistantTalk(action));
+}
 
-  const talk = (action: TalkAction) => {
-    const refusal = talkRefusal(options.workspace());
-    if (refusal !== null) {
-      void vscode.window.showWarningMessage(talkRefusedNotice(name(), refusal));
-      return Promise.resolve();
-    }
-    return options.withService((actions) => actions.assistantTalk(action));
-  };
-
-  let shownTheme = themeOfColorKind(vscode.window.activeColorTheme.kind);
-  const themeChanges = vscode.window.onDidChangeActiveColorTheme((theme) => {
+function watchTheme(context: FaceContext): vscode.Disposable {
+  const { options, state } = context;
+  return vscode.window.onDidChangeActiveColorTheme((theme) => {
     const next = themeOfColorKind(theme.kind);
-    if (next === shownTheme) return;
-    shownTheme = next;
-    if (view !== null) fill(view.webview);
+    if (next === state.shownTheme) return;
+    state.shownTheme = next;
+    if (state.view !== null) fill(options, state.view.webview);
   });
+}
 
-  const disposables: { dispose: () => unknown }[] = [
-    bar,
-    themeChanges,
-    vscode.window.onDidChangeWindowState((state) => {
-      if (state.focused) tellWindowFolders();
-    }),
-    vscode.workspace.onDidChangeWorkspaceFolders(tellWindowFolders),
-    vscode.window.registerWebviewViewProvider(
-      ASSISTANT_VIEW,
-      {
-        resolveWebviewView: (resolved) => {
-          view = resolved;
-          resolved.webview.options = { enableScripts: true };
-          resolved.title = name();
-          resolved.webview.onDidReceiveMessage((message: unknown) => {
-            const address = options.address();
-            const request =
-              address === null ? null : terminalRequestOf(message, originOf(address.port));
-            if (request === null) {
-              options.log.warn('Recusei uma mensagem da cara que não veio da tela do serviço.');
-              return;
-            }
-            if (request.kind === 'open') void options.openings.open(request.terminalId);
-            else if (!options.openings.show(request.terminalId)) {
-              void vscode.window.showInformationMessage(
-                'O terminal da conversa não está nesta janela.',
-              );
-            }
-          });
-          resolved.onDidDispose(() => {
-            view = null;
-          });
-          fill(resolved.webview);
-        },
+function answerFaceMessage(options: AssistantFaceOptions, message: unknown): void {
+  const address = options.address();
+  const request = address === null ? null : terminalRequestOf(message, originOf(address.port));
+  if (request === null) {
+    options.log.warn('Recusei uma mensagem da cara que não veio da tela do serviço.');
+    return;
+  }
+  if (request.kind === 'open') void options.openings.open(request.terminalId);
+  else if (!options.openings.show(request.terminalId)) {
+    void vscode.window.showInformationMessage('O terminal da conversa não está nesta janela.');
+  }
+}
+
+function provideFaceView(context: FaceContext): vscode.Disposable {
+  const { options, state } = context;
+  return vscode.window.registerWebviewViewProvider(
+    ASSISTANT_VIEW,
+    {
+      resolveWebviewView: (resolved) => {
+        state.view = resolved;
+        resolved.webview.options = { enableScripts: true };
+        resolved.title = nameOf(options);
+        resolved.webview.onDidReceiveMessage((message: unknown) => {
+          answerFaceMessage(options, message);
+        });
+        resolved.onDidDispose(() => {
+          state.view = null;
+        });
+        fill(options, resolved.webview);
       },
-      { webviewOptions: { retainContextWhenHidden: true } },
-    ),
+    },
+    { webviewOptions: { retainContextWhenHidden: true } },
+  );
+}
+
+function faceWindowCommands(options: AssistantFaceOptions): vscode.Disposable[] {
+  return [
     vscode.commands.registerCommand('crowdControl.assistant.openFace', async () => {
-      tellWindowFolders();
+      tellWindowFolders(options);
       const action = faceButtonAction(assistantStatusOf(options.workspace()).window);
       if (action.kind === 'focus_view') {
         await vscode.commands.executeCommand(FOCUS_VIEW_COMMAND);
@@ -174,27 +185,39 @@ export function startAssistantFace(options: AssistantFaceOptions): AssistantFace
       }
       await options.withService((actions) => actions.showAssistantWindow(action.visible));
     }),
-    vscode.commands.registerCommand('crowdControl.assistant.openInClaudeCode', openInClaudeCode),
-    vscode.commands.registerCommand('crowdControl.assistant.talk', () => talk('tap')),
+    vscode.commands.registerCommand('crowdControl.assistant.openInClaudeCode', () =>
+      options.withService(async (actions) => {
+        const { terminalId } = await actions.openInClaudeCode();
+        await options.openings.open(terminalId);
+      }),
+    ),
+    vscode.commands.registerCommand('crowdControl.assistant.talk', () => talk(options, 'tap')),
     vscode.commands.registerCommand('crowdControl.assistant.toggleMute', async () => {
       const muted = !assistantStatusOf(options.workspace()).muted;
       await options.withService(async (actions) => {
         await actions.assistantMute(muted);
-        void vscode.window.showInformationMessage(muteNotice(name(), muted));
+        void vscode.window.showInformationMessage(muteNotice(nameOf(options), muted));
       });
     }),
     vscode.commands.registerCommand('crowdControl.assistant.stop', () =>
       options.withService((actions) => actions.assistantStop()),
     ),
+  ];
+}
+
+function nextAutonomy(workspace: WorkspaceState | null): 'auto' | 'manual' {
+  return workspace !== null && effectiveAssistantSettings(workspace).autonomy === 'auto'
+    ? 'manual'
+    : 'auto';
+}
+
+function faceSettingCommands(options: AssistantFaceOptions): vscode.Disposable[] {
+  return [
     vscode.commands.registerCommand('crowdControl.assistant.toggleAutonomy', async () => {
-      const workspace = options.workspace();
-      const next =
-        workspace !== null && effectiveAssistantSettings(workspace).autonomy === 'auto'
-          ? 'manual'
-          : 'auto';
+      const next = nextAutonomy(options.workspace());
       await options.withService(async (actions) => {
         await actions.setAssistant({ autonomy: next });
-        void vscode.window.showInformationMessage(modeNotice(name(), next));
+        void vscode.window.showInformationMessage(modeNotice(nameOf(options), next));
       });
     }),
     vscode.commands.registerCommand('crowdControl.assistant.toggleWakeByVoice', async () => {
@@ -202,7 +225,7 @@ export function startAssistantFace(options: AssistantFaceOptions): AssistantFace
       const on = !(workspace?.settings.assistant?.wakeByVoice ?? false);
       await options.withService(async (actions) => {
         await actions.setAssistant({ wakeByVoice: on });
-        void vscode.window.showInformationMessage(wakeByVoiceNotice(name(), on));
+        void vscode.window.showInformationMessage(wakeByVoiceNotice(nameOf(options), on));
       });
     }),
     vscode.commands.registerCommand('crowdControl.assistant.editPersona', () =>
@@ -215,9 +238,38 @@ export function startAssistantFace(options: AssistantFaceOptions): AssistantFace
     vscode.commands.registerCommand('crowdControl.assistant.restorePersona', () =>
       options.withService(async (actions) => {
         const restored = await actions.restoreAssistantPersona();
-        void vscode.window.showInformationMessage(restoredPersonaNotice(name(), restored.backup));
+        const notice = restoredPersonaNotice(nameOf(options), restored.backup);
+        void vscode.window.showInformationMessage(notice);
       }),
     ),
+  ];
+}
+
+export function startAssistantFace(options: AssistantFaceOptions): AssistantFace {
+  const context: FaceContext = {
+    options,
+    state: {
+      view: null,
+      shownAt: '',
+      shownTheme: themeOfColorKind(vscode.window.activeColorTheme.kind),
+    },
+  };
+  const bar = createBar();
+  const render = () => {
+    renderFace(context, bar);
+  };
+  const disposables: { dispose: () => unknown }[] = [
+    bar,
+    watchTheme(context),
+    vscode.window.onDidChangeWindowState((state) => {
+      if (state.focused) tellWindowFolders(options);
+    }),
+    vscode.workspace.onDidChangeWorkspaceFolders(() => {
+      tellWindowFolders(options);
+    }),
+    provideFaceView(context),
+    ...faceWindowCommands(options),
+    ...faceSettingCommands(options),
   ];
 
   render();

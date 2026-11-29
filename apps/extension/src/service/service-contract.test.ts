@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import { rmSync, writeFileSync } from 'node:fs';
 import { PROTOCOL_VERSION } from '@crowd-control/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
+import WebSocket from 'ws';
 import { announce, type FakeService, startFakeService, TOKEN } from '../testing/fake-service.ts';
 import { openWebSocket } from './event-socket.ts';
 import { locateService, processIsAlive } from './locate.ts';
@@ -153,17 +154,17 @@ describe('the events socket', () => {
     const received: string[] = [];
     const closed: string[] = [];
     let opened = false;
-    openWebSocket(
-      eventsSocketUrl(fake.port, 7),
-      serviceHeaders({ port: fake.port, token: TOKEN }),
-      {
+    openWebSocket({
+      url: eventsSocketUrl(fake.port, 7),
+      headers: serviceHeaders({ port: fake.port, token: TOKEN }),
+      handlers: {
         onOpen: () => {
           opened = true;
         },
         onMessage: (text) => received.push(text),
         onClose: (reason) => closed.push(reason),
       },
-    );
+    });
     await expect.poll(() => fake.sockets.length).toBe(1);
     await expect.poll(() => opened).toBe(true);
     expect(fake.socketQueries).toEqual(['?after=7']);
@@ -176,15 +177,15 @@ describe('the events socket', () => {
   it('reports a refused upgrade once', async () => {
     const fake = await service();
     const closed: string[] = [];
-    openWebSocket(
-      eventsSocketUrl(fake.port, 0),
-      { cookie: 'crowd_control_session=wrong' },
-      {
+    openWebSocket({
+      url: eventsSocketUrl(fake.port, 0),
+      headers: { cookie: 'crowd_control_session=wrong' },
+      handlers: {
         onOpen: () => undefined,
         onMessage: () => undefined,
         onClose: (reason) => closed.push(reason),
       },
-    );
+    });
     await expect.poll(() => closed).toEqual(['the service answered 401']);
   });
 
@@ -193,15 +194,15 @@ describe('the events socket', () => {
     await fake.close();
     services.splice(services.indexOf(fake), 1);
     const closed: string[] = [];
-    openWebSocket(
-      eventsSocketUrl(fake.port, 0),
-      serviceHeaders({ port: fake.port, token: TOKEN }),
-      {
+    openWebSocket({
+      url: eventsSocketUrl(fake.port, 0),
+      headers: serviceHeaders({ port: fake.port, token: TOKEN }),
+      handlers: {
         onOpen: () => undefined,
         onMessage: () => undefined,
         onClose: (reason) => closed.push(reason),
       },
-    );
+    });
     await expect.poll(() => closed.length).toBe(1);
     expect(closed[0]).toContain('ECONNREFUSED');
   });
@@ -209,18 +210,18 @@ describe('the events socket', () => {
   it('stays quiet when the extension itself closes it', async () => {
     const fake = await service();
     const closed: string[] = [];
-    const socket = openWebSocket(
-      eventsSocketUrl(fake.port, 0),
-      serviceHeaders({ port: fake.port, token: TOKEN }),
-      {
+    const socket = openWebSocket({
+      url: eventsSocketUrl(fake.port, 0),
+      headers: serviceHeaders({ port: fake.port, token: TOKEN }),
+      handlers: {
         onOpen: () => undefined,
         onMessage: () => undefined,
         onClose: (reason) => closed.push(reason),
       },
-    );
+    });
     await expect.poll(() => fake.sockets.length).toBe(1);
     socket.close();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await expect.poll(() => fake.sockets[0]?.readyState).toBe(WebSocket.CLOSED);
     expect(closed).toEqual([]);
   });
 });

@@ -46,9 +46,9 @@ export const TEXTS = {
   searching: 'Procurando o serviço…',
   starting: 'Subindo o serviço…',
   disconnected: 'Sem conexão com o serviço.',
-  subagents: (count: number) => plural(count, 'subagente', 'subagentes'),
+  subagents: (count: number) => plural(count, { one: 'subagente', many: 'subagentes' }),
   waitingInPlace: (count: number) => (count === 1 ? '1 espera' : `${String(count)} esperam`),
-  sessionsInPlace: (count: number) => plural(count, 'sessão', 'sessões'),
+  sessionsInPlace: (count: number) => plural(count, { one: 'sessão', many: 'sessões' }),
   waitingCount: (count: number) =>
     count === 1 ? '1 coisa espera por você' : `${String(count)} coisas esperam por você`,
 } as const;
@@ -63,20 +63,21 @@ export function sentences(parts: readonly string[]): string {
     .join(' ');
 }
 
-function plural(count: number, one: string, many: string): string {
-  return `${String(count)} ${count === 1 ? one : many}`;
+function plural(count: number, forms: { one: string; many: string }): string {
+  return `${String(count)} ${count === 1 ? forms.one : forms.many}`;
 }
 
 export interface Warner {
   warn: (message: string) => void;
 }
 
-export function lookUp<Known extends string>(
-  labels: Readonly<Record<Known, string>>,
-  value: string,
-  fallback: string,
-  log: Warner,
-): string {
+export function lookUp<Known extends string>(options: {
+  labels: Readonly<Record<Known, string>>;
+  value: string;
+  fallback: string;
+  log: Warner;
+}): string {
+  const { labels, value, fallback, log } = options;
   if (Object.hasOwn(labels, value)) return labels[value as Known];
   log.warn(`O serviço mandou "${value}", que a extensão não conhece. Usando "${fallback}".`);
   return fallback;

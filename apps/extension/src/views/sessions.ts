@@ -19,11 +19,16 @@ const STATE_ICONS: Readonly<Record<TerminalSession['state'], string>> = {
   unknown: 'question',
 };
 
-export function sessionsNodes(workspace: SessionsState, clock: Clock, log: Warner): ViewNode[] {
+export interface SessionsContext {
+  clock: Clock;
+  log: Warner;
+}
+
+export function sessionsNodes(workspace: SessionsState, context: SessionsContext): ViewNode[] {
   const groups = new PlaceGroups();
   for (const project of Object.values(workspace.projects)) {
     for (const session of terminalsOf(workspace, project.id)) {
-      groups.add(placeOfProject(project), sessionNode(session, workspace, clock, log));
+      groups.add(placeOfProject(project), sessionNode({ session, workspace }, context));
     }
   }
   const outsideProjects = Object.values(workspace.terminals)
@@ -33,12 +38,17 @@ export function sessionsNodes(workspace: SessionsState, clock: Clock, log: Warne
     )
     .sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
   for (const session of outsideProjects) {
-    groups.add(placeOfSession(session, workspace), sessionNode(session, workspace, clock, log));
+    groups.add(placeOfSession(session, workspace), sessionNode({ session, workspace }, context));
   }
   return groups.nodes(TEXTS.sessionsInPlace);
 }
 
-function moveOf(session: TerminalSession, workspace: SessionsState, now: Date): string[] {
+interface SessionInWorkspace {
+  session: TerminalSession;
+  workspace: SessionsState;
+}
+
+function moveOf({ session, workspace }: SessionInWorkspace, now: Date): string[] {
   const move = accountMoveFor(workspace, { session, now });
   const target = move ? workspace.accounts[move.toAccountId] : undefined;
   if (!move || !target) return [];
@@ -48,14 +58,16 @@ function moveOf(session: TerminalSession, workspace: SessionsState, now: Date): 
   ];
 }
 
-function sessionNode(
-  session: TerminalSession,
-  workspace: SessionsState,
-  clock: Clock,
-  log: Warner,
-): ViewNode {
-  const state = lookUp(SESSION_STATES, session.state, SESSION_STATES.unknown, log);
-  const move = moveOf(session, workspace, clock.now);
+function sessionNode(entry: SessionInWorkspace, context: SessionsContext): ViewNode {
+  const { session } = entry;
+  const { clock, log } = context;
+  const state = lookUp({
+    labels: SESSION_STATES,
+    value: session.state,
+    fallback: SESSION_STATES.unknown,
+    log,
+  });
+  const move = moveOf(entry, clock.now);
   const title = session.title ?? TEXTS.untitledSession;
   const when = clockTime(session.lastActivityAt, clock);
   const agents = session.agents.length > 0 ? [TEXTS.subagents(session.agents.length)] : [];
@@ -79,7 +91,7 @@ function sessionNode(
       ...agents,
       ...move,
     ]),
-    icon: lookUp(STATE_ICONS, session.state, STATE_ICONS.unknown, log),
+    icon: lookUp({ labels: STATE_ICONS, value: session.state, fallback: STATE_ICONS.unknown, log }),
     children: [],
     ...(speakable(session) ? { speakTo: session.id } : {}),
     assistantTarget: { sessionId: session.id, directory: session.directory },

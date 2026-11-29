@@ -161,7 +161,12 @@ describe('what the extension asks the service to change', () => {
     const fake = await startFakeService();
     services.push(fake);
     await expect(
-      postToService({ port: fake.port, token: TOKEN }, '/nowhere', {}, fetch),
+      postToService({
+        address: { port: fake.port, token: TOKEN },
+        path: '/nowhere',
+        body: {},
+        fetcher: fetch,
+      }),
     ).rejects.toThrow('the service answered 404');
     await expect(
       serviceActions({ port: fake.port, token: 'wrong' }, fetch).dismiss('k'),

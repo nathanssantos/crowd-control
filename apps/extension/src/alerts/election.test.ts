@@ -134,9 +134,15 @@ describe('the windows announced in the data folder', () => {
 describe('claiming an alert', () => {
   it('lets one window claim each alert, once', () => {
     const folder = dataFolder();
-    expect(claimAlert(folder, 't1@2026-11-27T14:00:00.000Z', NOW)).toBe(true);
-    expect(claimAlert(folder, 't1@2026-11-27T14:00:00.000Z', NOW)).toBe(false);
-    expect(claimAlert(folder, 't1@2026-11-27T14:05:00.000Z', NOW)).toBe(true);
+    expect(claimAlert({ dataFolder: folder, key: 't1@2026-11-27T14:00:00.000Z', now: NOW })).toBe(
+      true,
+    );
+    expect(claimAlert({ dataFolder: folder, key: 't1@2026-11-27T14:00:00.000Z', now: NOW })).toBe(
+      false,
+    );
+    expect(claimAlert({ dataFolder: folder, key: 't1@2026-11-27T14:05:00.000Z', now: NOW })).toBe(
+      true,
+    );
   });
 
   it('forgets claims older than a day', () => {
@@ -146,7 +152,7 @@ describe('claiming an alert', () => {
     writeFileSync(old, '');
     const twoDaysAgo = new Date(NOW.getTime() - 1000 * 60 * 60 * 48);
     utimesSync(old, twoDaysAgo, twoDaysAgo);
-    claimAlert(folder, 'new', NOW);
+    claimAlert({ dataFolder: folder, key: 'new', now: NOW });
     expect(readdirSync(join(folder, CLAIMS_FOLDER))).not.toContain('old');
   });
 });

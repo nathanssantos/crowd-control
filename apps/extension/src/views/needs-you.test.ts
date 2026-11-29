@@ -31,7 +31,7 @@ describe('Precisa de você', () => {
       ],
       pendings: [pending()],
     });
-    const nodes = needsYouNodes(workspace, silentLog);
+    const nodes = needsYouNodes(workspace, { log: silentLog });
     expect(nodes.map((node) => [node.label, node.description, node.icon])).toEqual([
       ['Estoque', '1 espera', 'repo'],
       ['Loja', '2 esperam', 'repo'],
@@ -69,10 +69,9 @@ describe('Precisa de você', () => {
         terminal({ id: 'early', waiting: waitingFor({ since: '2026-11-27T12:01:00.000Z' }) }),
       ],
     });
-    expect(needsYouNodes(workspace, silentLog)[0]?.children.map((node) => node.id)).toEqual([
-      'waiting:early',
-      'waiting:late',
-    ]);
+    expect(
+      needsYouNodes(workspace, { log: silentLog })[0]?.children.map((node) => node.id),
+    ).toEqual(['waiting:early', 'waiting:late']);
   });
 
   it('shows the first line of a long wait, and names the kind when the text is empty', () => {
@@ -90,7 +89,7 @@ describe('Precisa de você', () => {
         }),
       ],
     });
-    const children = needsYouNodes(workspace, silentLog)[0]?.children ?? [];
+    const children = needsYouNodes(workspace, { log: silentLog })[0]?.children ?? [];
     expect(children.map((node) => [node.label, node.icon])).toEqual([
       ['Primeira?', 'question'],
       ['Espera no terminal', 'bell'],
@@ -105,7 +104,7 @@ describe('Precisa de você', () => {
       ],
     });
     expect(
-      needsYouNodes(workspace, silentLog).map((node) => [
+      needsYouNodes(workspace, { log: silentLog }).map((node) => [
         node.id,
         node.label,
         node.icon,
@@ -131,7 +130,7 @@ describe('Precisa de você', () => {
       }),
     };
     workspace.pendings.removed = [pending({ projectId: 'removed', id: 'lost' })];
-    const nodes = needsYouNodes(workspace, silentLog);
+    const nodes = needsYouNodes(workspace, { log: silentLog });
     expect(nodes).toHaveLength(1);
     expect(nodes[0]?.children[0]).toMatchObject({
       description: 'Loop pausado · #12',
@@ -148,7 +147,7 @@ describe('Precisa de você', () => {
       terminals: [terminal({ waiting: { ...waitingFor(), kind: 'elicitation' as 'other' } })],
       pendings: [pending({ kind: 'new_kind' as 'conflicts', source: 'chat' as 'code' })],
     });
-    const children = needsYouNodes(workspace, log)[0]?.children ?? [];
+    const children = needsYouNodes(workspace, { log })[0]?.children ?? [];
     expect(children.map((node) => [node.icon, node.accessibleLabel.split(':')[0]])).toEqual([
       ['bell', 'Espera'],
       ['bell', 'Pendência'],
@@ -162,7 +161,9 @@ describe('Precisa de você', () => {
   });
 
   it('is empty when nothing waits', () => {
-    expect(needsYouNodes(workspaceWith({ terminals: [terminal()] }), silentLog)).toEqual([]);
+    expect(needsYouNodes(workspaceWith({ terminals: [terminal()] }), { log: silentLog })).toEqual(
+      [],
+    );
     expect(waitingCount(workspaceWith({}))).toBe(0);
   });
 
@@ -170,7 +171,8 @@ describe('Precisa de você', () => {
     const dismissedOne = pending({ id: 'pr-1', title: 'Dispensada' });
     const workspace = workspaceWith({ pendings: [dismissedOne, pending({ id: 'pr-2' })] });
     workspace.dismissed = { [pendingKey(dismissedOne)]: pendingSignature(dismissedOne) };
-    const titles = () => needsYouNodes(workspace, silentLog)[0]?.children.map((node) => node.label);
+    const titles = () =>
+      needsYouNodes(workspace, { log: silentLog })[0]?.children.map((node) => node.label);
     expect(titles()).toEqual(['Ajusta o frete']);
     expect(waitingCount(workspace)).toBe(1);
     workspace.pendings[dismissedOne.projectId] = [
@@ -184,7 +186,7 @@ describe('Precisa de você', () => {
     const workspace = workspaceWith({
       pendings: [pending({ source: 'loops', kind: 'loop_finished', reference: 'epic-9' })],
     });
-    expect(needsYouNodes(workspace, silentLog)[0]?.children[0]?.description).toBe(
+    expect(needsYouNodes(workspace, { log: silentLog })[0]?.children[0]?.description).toBe(
       'Loop terminou · epic-9',
     );
   });
@@ -197,7 +199,7 @@ describe('Precisa de você', () => {
       ],
       pendings: [pending()],
     });
-    const nodes = needsYouNodes(workspace, silentLog)[0]?.children ?? [];
+    const nodes = needsYouNodes(workspace, { log: silentLog })[0]?.children ?? [];
     expect(nodes.map((node) => [node.id, node.speakTo])).toEqual([
       ['waiting:here', 'here'],
       ['waiting:there', undefined],
@@ -212,7 +214,7 @@ describe('Precisa de você', () => {
       pendings: [dismissedOne, pending({ id: 'pr-2' })],
     });
     workspace.dismissed = { [pendingKey(dismissedOne)]: pendingSignature(dismissedOne) };
-    const [shop, dismissed] = needsYouNodes(workspace, silentLog);
+    const [shop, dismissed] = needsYouNodes(workspace, { log: silentLog });
     expect(shop?.children.map((node) => [node.role, node.action, node.waitingKey])).toEqual([
       ['waiting_session', { kind: 'go_to_terminal', terminalId: 't1' }, undefined],
       ['pending', { kind: 'open_url', url: 'https://example.test/12' }, 'p-shop:pr-2'],
@@ -239,7 +241,10 @@ describe('Precisa de você', () => {
 
   it('shows a project whose setup check fails, counted, opening its setup screen', () => {
     const workspace = workspaceWith({});
-    const nodes = needsYouNodes(workspace, silentLog, { 'p-shop': 2, 'p-stock': 0, gone: 3 });
+    const nodes = needsYouNodes(workspace, {
+      log: silentLog,
+      setupNeeds: { 'p-shop': 2, 'p-stock': 0, gone: 3 },
+    });
     expect(nodes.map((node) => node.label)).toEqual(['Loja']);
     expect(nodes[0]?.children[0]).toMatchObject({
       id: 'setup:p-shop',
@@ -248,9 +253,10 @@ describe('Precisa de você', () => {
       icon: 'tools',
       action: { kind: 'open_screen', screen: { kind: 'project_setup', projectId: 'p-shop' } },
     });
-    expect(needsYouNodes(workspace, silentLog, { 'p-shop': 1 })[0]?.children[0]?.description).toBe(
-      '1 item falta',
-    );
+    expect(
+      needsYouNodes(workspace, { log: silentLog, setupNeeds: { 'p-shop': 1 } })[0]?.children[0]
+        ?.description,
+    ).toBe('1 item falta');
     expect(waitingCount(workspace, { 'p-shop': 2, 'p-stock': 0, gone: 3 })).toBe(1);
   });
 
@@ -267,7 +273,9 @@ describe('Precisa de você', () => {
         }),
       ],
     });
-    expect(needsYouNodes(workspace, silentLog)[0]?.children.map((node) => node.action)).toEqual([
+    expect(
+      needsYouNodes(workspace, { log: silentLog })[0]?.children.map((node) => node.action),
+    ).toEqual([
       { kind: 'open_screen', screen: { kind: 'loop', projectId: 'p-shop', scope: 'epic-9' } },
       { kind: 'open_screen', screen: { kind: 'loop', projectId: 'p-shop', scope: 'epic-8' } },
     ]);

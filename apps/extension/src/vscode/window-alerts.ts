@@ -27,7 +27,7 @@ export function startWindowAlerts(options: {
     log.info(`Aviso da sessão ${session.id}: ${decision}.`);
     if (decision !== 'show') return;
     void vscode.window
-      .showInformationMessage(noticeOf(session, workspace, log), GO_TO_TERMINAL)
+      .showInformationMessage(noticeOf({ session, workspace, log }), GO_TO_TERMINAL)
       .then((choice) => (choice === GO_TO_TERMINAL ? options.goToTerminal(session.id) : undefined));
   };
 

@@ -53,29 +53,29 @@ describe('the text of the alert', () => {
 
   it('names the project, the session and what it waits for, never the command', () => {
     const workspace = workspaceWith({});
-    expect(noticeOf(started({ waiting: QUESTION }), workspace, silentLog)).toBe(
+    expect(noticeOf({ session: started({ waiting: QUESTION }), workspace, log: silentLog })).toBe(
       'Loja: Corrige o total pergunta no terminal.',
     );
     expect(
-      noticeOf(
-        started({
+      noticeOf({
+        session: started({
           title: null,
           waiting: waitingFor({ kind: 'permission', text: 'rm -rf build', options: [] }),
         }),
         workspace,
-        silentLog,
-      ),
+        log: silentLog,
+      }),
     ).toBe('Loja: Sessão sem título pede permissão no terminal.');
     expect(
-      noticeOf(
-        started({
+      noticeOf({
+        session: started({
           projectId: null,
           directory: '/tmp/rascunho',
           waiting: waitingFor({ kind: 'other' }),
         }),
         workspace,
-        silentLog,
-      ),
+        log: silentLog,
+      }),
     ).toBe('rascunho: Corrige o total espera você no terminal.');
   });
 });

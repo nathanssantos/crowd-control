@@ -26,18 +26,23 @@ describe('which session gets the microphone', () => {
     });
     const chains: Record<number, number[]> = { 501: [501, 40], 502: [502, 40], 601: [601, 50] };
     const chainOf = (pid: number) => chains[pid] ?? [];
-    expect(sessionInTerminal(40, workspace, chainOf)?.id).toBe('recent');
-    expect(sessionInTerminal(50, workspace, chainOf)?.id).toBe('elsewhere');
-    expect(sessionInTerminal(70, workspace, chainOf)).toBeNull();
-    expect(sessionInTerminal(null, workspace, chainOf)).toBeNull();
-    expect(sessionInTerminal(40, null, chainOf)).toBeNull();
+    expect(sessionInTerminal({ terminalProcessId: 40, workspace, chainOf })?.id).toBe('recent');
+    expect(sessionInTerminal({ terminalProcessId: 50, workspace, chainOf })?.id).toBe('elsewhere');
+    expect(sessionInTerminal({ terminalProcessId: 70, workspace, chainOf })).toBeNull();
+    expect(sessionInTerminal({ terminalProcessId: null, workspace, chainOf })).toBeNull();
+    expect(sessionInTerminal({ terminalProcessId: 40, workspace: null, chainOf })).toBeNull();
   });
 });
 
 describe('while recording', () => {
   const NOW = new Date('2026-11-28T12:00:00.000Z');
   const workspace = workspaceWith({ terminals: [terminal()] });
-  const recording: Recording<string> = recordingOf('terminal-1', terminal(), workspace, NOW);
+  const recording: Recording<string> = recordingOf({
+    terminal: 'terminal-1',
+    session: terminal(),
+    workspace,
+    now: NOW,
+  });
 
   it('names the session and its project in the status bar, and says a click stops', () => {
     expect(recording).toEqual({
@@ -57,12 +62,22 @@ describe('while recording', () => {
   });
 
   it('says terminal when the focused terminal has no session, or the session no project', () => {
-    const bare = recordingOf('terminal-2', null, workspace, NOW);
+    const bare = recordingOf({ terminal: 'terminal-2', session: null, workspace, now: NOW });
     expect(recordingStatus(bare)?.text).toBe('● Gravando · terminal');
     expect(recordingStatus(bare)?.accessibleName).toBe('Gravando no terminal. Clique para parar.');
-    const loose = recordingOf('terminal-3', terminal({ projectId: null, title: null }), null, NOW);
+    const loose = recordingOf({
+      terminal: 'terminal-3',
+      session: terminal({ projectId: null, title: null }),
+      workspace: null,
+      now: NOW,
+    });
     expect(loose).toMatchObject({ place: 'terminal', title: 'Sessão sem título' });
-    const gone = recordingOf('terminal-4', terminal({ projectId: 'p-gone' }), workspace, NOW);
+    const gone = recordingOf({
+      terminal: 'terminal-4',
+      session: terminal({ projectId: 'p-gone' }),
+      workspace,
+      now: NOW,
+    });
     expect(gone.place).toBe('terminal');
   });
 });

@@ -47,9 +47,9 @@ export function waitingCount(workspace: NeedsYouState, setupNeeds: SetupNeeds = 
 
 export function needsYouNodes(
   workspace: NeedsYouState,
-  log: Warner,
-  setupNeeds: SetupNeeds = {},
+  options: { log: Warner; setupNeeds?: SetupNeeds },
 ): ViewNode[] {
+  const { log, setupNeeds = {} } = options;
   const groups = new PlaceGroups();
   for (const { project, missing } of projectsNeedingSetup(workspace, setupNeeds)) {
     groups.add(placeOfProject(project), setupNode(project.id, missing));
@@ -70,7 +70,7 @@ export function needsYouNodes(
   const dismissed = Object.values(workspace.projects).flatMap((project) =>
     (workspace.pendings[project.id] ?? [])
       .filter((pending) => dismissedKeys.has(pendingKey(pending)))
-      .map((pending) => dismissedNode(pending, project.name, log)),
+      .map((pending) => dismissedNode({ pending, projectName: project.name, log })),
   );
   if (dismissed.length === 0) return nodes;
   const description = String(dismissed.length);
@@ -92,7 +92,7 @@ export function needsYouNodes(
 
 function waitingNode(session: WaitingTerminal, log: Warner): ViewNode {
   const { waiting } = session;
-  const kind = lookUp(WAIT_KINDS, waiting.kind, WAIT_KINDS.other, log);
+  const kind = lookUp({ labels: WAIT_KINDS, value: waiting.kind, fallback: WAIT_KINDS.other, log });
   const title = session.title ?? TEXTS.untitledSession;
   const label = waiting.text.split('\n')[0]?.trim() || `${kind} no terminal`;
   const options =
@@ -103,7 +103,7 @@ function waitingNode(session: WaitingTerminal, log: Warner): ViewNode {
     description: title,
     tooltip: [title, `${kind}: ${waiting.text}`, ...options, TEXTS.answerInTheTerminal].join('\n'),
     accessibleLabel: sentences([`${kind}: ${label}`, ...options, `Sessão ${title}`]),
-    icon: lookUp(WAIT_ICONS, waiting.kind, FALLBACK_ICON, log),
+    icon: lookUp({ labels: WAIT_ICONS, value: waiting.kind, fallback: FALLBACK_ICON, log }),
     children: [],
     role: 'waiting_session',
     action: { kind: 'go_to_terminal', terminalId: session.id },
@@ -112,7 +112,12 @@ function waitingNode(session: WaitingTerminal, log: Warner): ViewNode {
 }
 
 function pendingNode(pending: Pending, log: Warner): ViewNode {
-  const kind = lookUp(PENDING_KINDS, pending.kind, TEXTS.pendingOther, log);
+  const kind = lookUp({
+    labels: PENDING_KINDS,
+    value: pending.kind,
+    fallback: TEXTS.pendingOther,
+    log,
+  });
   const details = [pending.detail, pending.url].filter((line): line is string => line !== null);
   return {
     id: `pending:${pending.projectId}:${pending.id}`,
@@ -120,7 +125,7 @@ function pendingNode(pending: Pending, log: Warner): ViewNode {
     description: `${kind} · ${pending.reference}`,
     tooltip: [pending.title, `${kind} · ${pending.reference}`, ...details].join('\n'),
     accessibleLabel: `${kind}: ${pending.title}, ${pending.reference}`,
-    icon: lookUp(PENDING_ICONS, pending.source, FALLBACK_ICON, log),
+    icon: lookUp({ labels: PENDING_ICONS, value: pending.source, fallback: FALLBACK_ICON, log }),
     children: [],
     role: 'pending',
     waitingKey: pendingKey(pending),
@@ -154,7 +159,8 @@ function setupNode(projectId: string, missing: number): ViewNode {
   };
 }
 
-function dismissedNode(pending: Pending, projectName: string, log: Warner): ViewNode {
+function dismissedNode(options: { pending: Pending; projectName: string; log: Warner }): ViewNode {
+  const { pending, projectName, log } = options;
   const node = pendingNode(pending, log);
   return {
     ...node,

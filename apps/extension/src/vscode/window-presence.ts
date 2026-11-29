@@ -35,34 +35,58 @@ async function shellsOfThisWindow(): Promise<ShellTerminal[]> {
   return found.filter((each): each is ShellTerminal => each.shellPid !== null);
 }
 
-export function startWindowPresence(options: {
+async function terminalWithShellIn(processChain: readonly number[]): Promise<ShellTerminal | null> {
+  const shells = await shellsOfThisWindow();
+  for (const pid of processChain) {
+    const found = shells.find((each) => each.shellPid === pid);
+    if (found) return found;
+  }
+  return null;
+}
+
+interface PresenceOptions {
   dataFolder: () => string;
   log: vscode.LogOutputChannel;
-}): WindowPresence {
-  const { log, dataFolder } = options;
-  const windowId = `${String(process.pid)}-${randomUUID().slice(0, 8)}`;
-  let focusedAt: string | null = vscode.window.state.focused ? new Date().toISOString() : null;
-  let writtenTo: string | null = null;
+}
 
-  const announce = async () => {
-    const folder = dataFolder();
-    try {
-      const terminalPids = (await shellsOfThisWindow()).map((each) => each.shellPid);
-      if (writtenTo !== null && writtenTo !== folder) removeWindowRecord(writtenTo, windowId);
-      writeWindowRecord(folder, {
-        windowId,
-        pid: process.pid,
-        folders: (vscode.workspace.workspaceFolders ?? []).map((each) => each.uri.fsPath),
-        focused: vscode.window.state.focused,
-        focusedAt,
-        seenAt: new Date().toISOString(),
-        terminalPids,
-      });
-      writtenTo = folder;
-    } catch (error) {
-      log.warn(`Não consegui gravar o registro desta janela: ${messageOf(error)}`);
+interface PresenceState {
+  windowId: string;
+  focusedAt: string | null;
+  writtenTo: string | null;
+}
+
+async function announceWindow(state: PresenceState, options: PresenceOptions): Promise<void> {
+  const { windowId } = state;
+  const folder = options.dataFolder();
+  try {
+    const terminalPids = (await shellsOfThisWindow()).map((each) => each.shellPid);
+    if (state.writtenTo !== null && state.writtenTo !== folder) {
+      removeWindowRecord(state.writtenTo, windowId);
     }
+    writeWindowRecord(folder, {
+      windowId,
+      pid: process.pid,
+      folders: (vscode.workspace.workspaceFolders ?? []).map((each) => each.uri.fsPath),
+      focused: vscode.window.state.focused,
+      focusedAt: state.focusedAt,
+      seenAt: new Date().toISOString(),
+      terminalPids,
+    });
+    state.writtenTo = folder;
+  } catch (error) {
+    options.log.warn(`Não consegui gravar o registro desta janela: ${messageOf(error)}`);
+  }
+}
+
+export function startWindowPresence(options: PresenceOptions): WindowPresence {
+  const { dataFolder } = options;
+  const presence: PresenceState = {
+    windowId: `${String(process.pid)}-${randomUUID().slice(0, 8)}`,
+    focusedAt: vscode.window.state.focused ? new Date().toISOString() : null,
+    writtenTo: null,
   };
+  const { windowId } = presence;
+  const announce = () => announceWindow(presence, options);
   const announceLater = () => {
     void announce();
   };
@@ -71,7 +95,7 @@ export function startWindowPresence(options: {
   const heartbeat = setInterval(announceLater, HEARTBEAT_MS);
   const subscriptions = [
     vscode.window.onDidChangeWindowState((state) => {
-      if (state.focused) focusedAt = new Date().toISOString();
+      if (state.focused) presence.focusedAt = new Date().toISOString();
       announceLater();
     }),
     vscode.workspace.onDidChangeWorkspaceFolders(announceLater),
@@ -84,18 +108,11 @@ export function startWindowPresence(options: {
     dataFolder,
     announce,
     records: () => currentWindows(dataFolder(), { isAlive: processIsAlive, now: () => new Date() }),
-    terminalWithShell: async (processChain) => {
-      const shells = await shellsOfThisWindow();
-      for (const pid of processChain) {
-        const found = shells.find((each) => each.shellPid === pid);
-        if (found) return found;
-      }
-      return null;
-    },
+    terminalWithShell: terminalWithShellIn,
     dispose: () => {
       clearInterval(heartbeat);
       for (const subscription of subscriptions) subscription.dispose();
-      if (writtenTo !== null) removeWindowRecord(writtenTo, windowId);
+      if (presence.writtenTo !== null) removeWindowRecord(presence.writtenTo, windowId);
     },
   };
 }

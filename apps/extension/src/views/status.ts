@@ -48,9 +48,9 @@ export function screenOf({
   loops = null,
 }: ScreenInput): Screen {
   const { workspace, connection } = snapshot;
-  const needsYou = workspace ? needsYouNodes(workspace, log, setupNeeds) : [];
-  const loopNodes = loops === null ? [] : loopsNodes(loops, clock.now, log);
-  const sessions = workspace ? sessionsNodes(workspace, clock, log) : [];
+  const needsYou = workspace ? needsYouNodes(workspace, { log, setupNeeds }) : [];
+  const loopNodes = loops === null ? [] : loopsNodes(loops, { now: clock.now, log });
+  const sessions = workspace ? sessionsNodes(workspace, { clock, log }) : [];
   const alertsEnabled = workspace?.settings.alertsEnabled ?? true;
   return {
     statusBar: statusBarOf({
@@ -59,29 +59,34 @@ export function screenOf({
       alertsEnabled,
       clock,
     }),
-    usageBar: usageBarOf(
-      workspace,
+    usageBar: usageBarOf(workspace, {
       clock,
-      workspace ? projectOfFolders(workspace.projects, folders) : null,
-    ),
+      projectId: workspace ? projectOfFolders(workspace.projects, folders) : null,
+    }),
     alertsEnabled,
-    needsYou: { nodes: needsYou, message: messageOf(connection, needsYou, TEXTS.nothingWaits) },
-    sessions: { nodes: sessions, message: messageOf(connection, sessions, TEXTS.noSessions) },
+    needsYou: {
+      nodes: needsYou,
+      message: messageOf(connection, { nodes: needsYou, whenEmpty: TEXTS.nothingWaits }),
+    },
+    sessions: {
+      nodes: sessions,
+      message: messageOf(connection, { nodes: sessions, whenEmpty: TEXTS.noSessions }),
+    },
     loops: {
       nodes: loopNodes,
       message:
         connection.kind === 'connected' && loops === null
           ? TEXTS.readingLoops
-          : messageOf(connection, loopNodes, TEXTS.noLoops),
+          : messageOf(connection, { nodes: loopNodes, whenEmpty: TEXTS.noLoops }),
     },
   };
 }
 
 function messageOf(
   connection: ConnectionState,
-  nodes: ViewNode[],
-  whenEmpty: string,
+  list: { nodes: ViewNode[]; whenEmpty: string },
 ): string | undefined {
+  const { nodes, whenEmpty } = list;
   switch (connection.kind) {
     case 'searching':
       return TEXTS.searching;
@@ -102,6 +107,34 @@ export interface StatusBarInput {
   clock: Clock;
 }
 
+function quietStatus(icon: string, sentence: string): StatusBarView {
+  const name = TEXTS.product;
+  return {
+    text: `${icon} ${name}`,
+    tooltip: sentence,
+    accessibleLabel: `${name}: ${sentence}`,
+    alarming: false,
+  };
+}
+
+function connectedStatus(waiting: number, alertsEnabled: boolean): StatusBarView {
+  const name = TEXTS.product;
+  const silenced = alertsEnabled ? '' : ` ${TEXTS.alertsOff}`;
+  if (waiting === 0) {
+    return quietStatus(
+      alertsEnabled ? '$(pass)' : '$(bell-slash)',
+      `${TEXTS.nothingWaits}${silenced}`,
+    );
+  }
+  const sentence = `${TEXTS.waitingCount(waiting)}.${silenced}`;
+  return {
+    text: `${alertsEnabled ? '$(bell-dot)' : '$(bell-slash)'} ${name}: ${String(waiting)}`,
+    tooltip: sentence,
+    accessibleLabel: `${name}: ${sentence}`,
+    alarming: false,
+  };
+}
+
 export function statusBarOf({
   connection,
   waiting,
@@ -111,28 +144,14 @@ export function statusBarOf({
   const name = TEXTS.product;
   switch (connection.kind) {
     case 'searching':
-      return quiet('$(loading~spin)', TEXTS.searching);
+      return quietStatus('$(loading~spin)', TEXTS.searching);
     case 'starting':
-      return quiet('$(loading~spin)', TEXTS.starting);
-    case 'connected': {
-      const silenced = alertsEnabled ? '' : ` ${TEXTS.alertsOff}`;
-      if (waiting === 0) {
-        return quiet(
-          alertsEnabled ? '$(pass)' : '$(bell-slash)',
-          `${TEXTS.nothingWaits}${silenced}`,
-        );
-      }
-      const sentence = `${TEXTS.waitingCount(waiting)}.${silenced}`;
-      return {
-        text: `${alertsEnabled ? '$(bell-dot)' : '$(bell-slash)'} ${name}: ${String(waiting)}`,
-        tooltip: sentence,
-        accessibleLabel: `${name}: ${sentence}`,
-        alarming: false,
-      };
-    }
+      return quietStatus('$(loading~spin)', TEXTS.starting);
+    case 'connected':
+      return connectedStatus(waiting, alertsEnabled);
     case 'reconnecting': {
       const sentence = `${TEXTS.disconnected} Nova tentativa às ${clockTime(connection.retryAt.toISOString(), clock)}.`;
-      return { ...quiet('$(debug-disconnect)', sentence), alarming: true };
+      return { ...quietStatus('$(debug-disconnect)', sentence), alarming: true };
     }
     case 'unreachable': {
       const sentence = `Serviço fora do ar. Nova tentativa às ${clockTime(connection.retryAt.toISOString(), clock)}.`;
@@ -144,15 +163,12 @@ export function statusBarOf({
       };
     }
   }
+}
 
-  function quiet(icon: string, sentence: string): StatusBarView {
-    return {
-      text: `${icon} ${name}`,
-      tooltip: sentence,
-      accessibleLabel: `${name}: ${sentence}`,
-      alarming: false,
-    };
-  }
+function startTimeoutText(logFile: string | null): string {
+  return logFile === null
+    ? 'Outra janela subiu o serviço, e ele não respondeu.'
+    : `O serviço não respondeu depois de subir. O registro está em ${logFile}.`;
 }
 
 export function problemText(problem: Problem, folder: string): string {
@@ -178,9 +194,7 @@ export function problemText(problem: Problem, folder: string): string {
     case 'no_node':
       return `O serviço precisa do Node ${problem.wanted}. Instale com: nvm install ${problem.wanted}`;
     case 'start_timeout':
-      return problem.logFile === null
-        ? 'Outra janela subiu o serviço, e ele não respondeu.'
-        : `O serviço não respondeu depois de subir. O registro está em ${problem.logFile}.`;
+      return startTimeoutText(problem.logFile);
     case 'workspace_failed':
       return `O serviço respondeu, mas não entregou o estado: ${problem.message}`;
     case 'unexpected':

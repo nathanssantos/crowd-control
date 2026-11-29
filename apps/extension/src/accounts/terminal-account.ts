@@ -10,11 +10,12 @@ export type TerminalEnvironment =
   | { kind: 'remove'; accountName: string }
   | { kind: 'keep' };
 
-export function terminalEnvironmentFor(
-  workspace: AccountState,
-  projectId: string | null,
-  now: Date,
-): TerminalEnvironment {
+export function terminalEnvironmentFor(options: {
+  workspace: AccountState;
+  projectId: string | null;
+  now: Date;
+}): TerminalEnvironment {
+  const { workspace, projectId, now } = options;
   const account = accountForProject(workspace, { projectId, now });
   if (!account) return { kind: 'keep' };
   const name = accountName(account);
