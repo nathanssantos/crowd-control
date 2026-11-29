@@ -529,9 +529,15 @@ A tabela descreve o modo automático.
   código e dado de pagamento. Ele só não faz isso sozinho: pede a sua autorização toda vez, mesmo no automático.
   - A voz diz o que vai fazer e em que campo, nunca o valor. Na tela o valor aparece coberto.
   - O valor não fica gravado no registro do serviço nem na legenda.
-- **Limite de hoje (28/11/2026):** o portão ainda não recebe o endereço da página nem o tipo do campo, então não sabe
-  quando um campo é sensível. Só o número de cartão é reconhecido, pelo texto. Isso muda quando a camada de fatos do
-  navegador entrar. Até lá, toda digitação no navegador passa pelo conferidor.
+- **Os fatos do navegador vêm do resultado das próprias ferramentas (desde 28/11/2026).** O serviço lê o endereço de
+  cada aba e os campos da última página lida. Um campo de senha, ou com nome de senha, código ou cartão, pede o seu sim.
+  - Para digitar, ele lê a página, clica no campo pela referência e digita. Digitar sem saber onde o texto vai é
+    recusado, com a instrução de fazer assim.
+  - Um clique num botão de enviar, comprar, pagar, apagar ou confirmar vai ao conferidor.
+  - Para digitar um segredo de projeto sem lê-lo, ele escreve `{{secret:PROJETO:CHAVE}}`. Você autoriza, e o serviço
+    põe o valor só nessa hora.
+- **Limite de hoje:** um clique por coordenada não tem fato nenhum, então segue livre no automático. Uma página que muda
+  sozinha, sem navegação, pode deixar um campo antigo na memória até a próxima leitura.
 
 ### 9.2 Quem garante é o portão, no código
 
