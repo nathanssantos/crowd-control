@@ -77,11 +77,17 @@ describe('words of an account', () => {
 
   it('the room of an account comes from its readings, and no reading says so', () => {
     const now = Date.now();
-    expect(availabilityWord([], now, 0.9)).toBe('unread');
-    expect(availabilityWord([limit()], now, 0.9)).toBe('available');
-    expect(availabilityWord([limit({ utilization: 0.93 })], now, 0.9)).toBe('near_limit');
-    expect(availabilityWord([limit({ utilization: 0.93 })], now, 0.95)).toBe('available');
-    expect(availabilityWord([limit({ status: 'rejected' })], now, 0.9)).toBe('exhausted');
+    expect(availabilityWord([], { now, sessionThreshold: 0.9 })).toBe('unread');
+    expect(availabilityWord([limit()], { now, sessionThreshold: 0.9 })).toBe('available');
+    expect(availabilityWord([limit({ utilization: 0.93 })], { now, sessionThreshold: 0.9 })).toBe(
+      'near_limit',
+    );
+    expect(availabilityWord([limit({ utilization: 0.93 })], { now, sessionThreshold: 0.95 })).toBe(
+      'available',
+    );
+    expect(availabilityWord([limit({ status: 'rejected' })], { now, sessionThreshold: 0.9 })).toBe(
+      'exhausted',
+    );
   });
 
   it('a reading says the window, how much was used and when it comes back', () => {

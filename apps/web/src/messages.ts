@@ -18,8 +18,25 @@ const LOOP_MODE_WORDS: Partial<Record<string, string>> = {
   performance: 'performance',
 };
 
-function plural(count: number, one: string, many: string): string {
+interface Noun {
+  one: string;
+  many: string;
+}
+
+function plural(count: number, { one, many }: Noun): string {
   return count === 1 ? `1 ${one}` : `${count} ${many}`;
+}
+
+function watchFrequency(minutes: number): string {
+  if (minutes === 0) return 'nunca';
+  if (minutes === 60) return 'a cada hora';
+  return `a cada ${minutes} min`;
+}
+
+function hooksKept(count: number): string {
+  if (count === 0) return 'Nada do que já está no arquivo muda.';
+  if (count === 1) return 'O hook que você já tem fica como está.';
+  return `Os ${count} hooks que você já tem ficam como estão.`;
 }
 
 const BYTES_PER_MEGABYTE = 1000 * 1000;
@@ -76,7 +93,7 @@ export const messages = {
     empty: 'Nenhum loop neste projeto ainda.',
     allDone: 'Todos os loops deste projeto estão concluídos.',
     showDone: 'Mostrar concluídos',
-    doneCount: (count: number) => plural(count, 'concluído', 'concluídos'),
+    doneCount: (count: number) => plural(count, { one: 'concluído', many: 'concluídos' }),
     listLabel: 'Loops do projeto',
     status: {
       running: 'Rodando',
@@ -93,10 +110,10 @@ export const messages = {
     },
     counts: (counts: { done: number; open: number; inProgress: number; blocked: number }) =>
       [
-        plural(counts.done, 'pronto', 'prontos'),
-        plural(counts.open, 'aberto', 'abertos'),
+        plural(counts.done, { one: 'pronto', many: 'prontos' }),
+        plural(counts.open, { one: 'aberto', many: 'abertos' }),
         `${counts.inProgress} em curso`,
-        plural(counts.blocked, 'bloqueado', 'bloqueados'),
+        plural(counts.blocked, { one: 'bloqueado', many: 'bloqueados' }),
       ].join(' · '),
     mode: (mode: string) => `modo ${LOOP_MODE_WORDS[mode] ?? mode}`,
     modeName: (mode: string) => LOOP_MODE_WORDS[mode] ?? mode,
@@ -121,14 +138,14 @@ export const messages = {
     lastTick: (when: string) => `última batida ${when}`,
     limitDevelopers: (count: number) => `até ${count} em desenvolvimento`,
     limitPerLane: (count: number) => `${count} por frente`,
-    limitReviewers: (count: number) => plural(count, 'revisor', 'revisores'),
+    limitReviewers: (count: number) => plural(count, { one: 'revisor', many: 'revisores' }),
     noLimits: 'sem limite de agentes',
     paused: 'O loop está pausado e espera você.',
     stalled: (since: string) => `Este loop parou sem ser fechado. A última batida foi ${since}.`,
     stalledNoTick: 'Este loop parou sem ser fechado.',
     questions: 'Perguntas abertas',
     questionsSummary: (open: number, blocking: number) =>
-      `${plural(open, 'pergunta aberta', 'perguntas abertas')}, ${
+      `${plural(open, { one: 'pergunta aberta', many: 'perguntas abertas' })}, ${
         blocking === 1 ? '1 bloqueia' : `${blocking} bloqueiam`
       }`,
     showAllQuestions: 'Ver todas',
@@ -490,8 +507,7 @@ export const messages = {
     saveFailed: 'Não deu para gravar a configuração.',
     watchLabel: 'Conferir as fontes sozinho',
     watchNote: 'O painel lê suas revisões, cards e loops de tempo em tempo. Ele só lê.',
-    watchEvery: (minutes: number) =>
-      minutes === 0 ? 'nunca' : minutes === 60 ? 'a cada hora' : `a cada ${minutes} min`,
+    watchEvery: watchFrequency,
     switching: 'Troca de conta',
     switchAlone: 'Trocar de conta sozinho',
     threshold: 'Trocar quando a sessão de 5 h passar de',
@@ -852,12 +868,7 @@ export const messages = {
     writtenTitle: 'O que está gravado',
     whatWhere: 'Arquivo',
     newFile: 'Ele ainda não existe e será criado.',
-    keepsYours: (count: number) =>
-      count === 0
-        ? 'Nada do que já está no arquivo muda.'
-        : count === 1
-          ? 'O hook que você já tem fica como está.'
-          : `Os ${count} hooks que você já tem ficam como estão.`,
+    keepsYours: hooksKept,
     addsTitle: 'Texto que entra no arquivo',
     secretTitle: 'Segredo do painel',
     secretNote:
