@@ -1,17 +1,20 @@
-import { randomBytes } from 'node:crypto';
-import {
-  type Brain,
-  type BrainEvent,
-  createAssistantRuntime,
-} from '@crowd-control/assistant-runtime';
-import { DEFAULT_ASSISTANT_SETTINGS } from '@crowd-control/protocol';
+import { type Brain, type BrainEvent } from '@crowd-control/assistant-runtime';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { realClock, Rig, spokenWav, TEST_NAME, uptimeNs } from './integration-rig.ts';
+import {
+  Rig,
+  type RuntimeWatch,
+  startRuntimeOn,
+  spokenWav,
+  TEST_NAME,
+  uptimeNs,
+} from './integration-rig.ts';
 
 const WINDOW_SECONDS = 8;
 const AFTER_THE_CONTINUATION_SECONDS = 7;
+const CLOSE_WAIT_MS = (WINDOW_SECONDS + 10) * 1000;
 const ANSWER = 'Certo.';
 const rig = new Rig();
+let runtime: RuntimeWatch;
 const turns: string[] = [];
 const brainListeners = new Set<(event: BrainEvent) => void>();
 const instantBrain: Brain = {
@@ -35,33 +38,12 @@ const instantBrain: Brain = {
 
 beforeAll(async () => {
   await rig.start();
-  createAssistantRuntime({
-    voice: rig.running.pipeline,
-    brain: instantBrain,
-    settings: () => ({
-      ...DEFAULT_ASSISTANT_SETTINGS,
-      name: TEST_NAME,
-      wakeByVoice: true,
-      conversationIdleSeconds: WINDOW_SECONDS,
-    }),
-    persona: () => ({ prompt: '', honesty: 90, humor: 75 }),
-    clock: realClock,
-    newId: () => randomBytes(8).toString('hex'),
-    onStatus: () => undefined,
-    onCaption: () => undefined,
-    onLevels: () => undefined,
-    changeSettings: () => undefined,
-    onDictation: () => undefined,
-  }).start();
+  runtime = startRuntimeOn({ rig, brain: instantBrain, conversationIdleSeconds: WINDOW_SECONDS });
 });
 
 afterAll(async () => {
   await rig.close();
 });
-
-function wait(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
 
 describe('the conversation stays open after an answer', () => {
   const nextCapture = (path: string) =>
@@ -87,7 +69,7 @@ describe('the conversation stays open after an answer', () => {
   });
 
   it('after the window, a request without the name is not delivered', async () => {
-    await wait((WINDOW_SECONDS + 2) * 1000);
+    await runtime.conversationClosed(CLOSE_WAIT_MS);
     const marker = uptimeNs();
     await rig.play(
       spokenWav(rig.root, 'follow-call', [1.0, `Ei, ${TEST_NAME}, abre o loop da loja.`, 0.6]),
@@ -95,14 +77,26 @@ describe('the conversation stays open after an answer', () => {
     await nextCapture(rig.silence(WINDOW_SECONDS * 3).path);
     await rig.next('utterance', marker, 60_000);
     await rig.next('spoken', marker, 30_000);
-    await wait((WINDOW_SECONDS + 2) * 1000);
+    await runtime.conversationClosed(CLOSE_WAIT_MS);
     const late = uptimeNs();
     await rig.play(
-      spokenWav(rig.root, 'follow-late', [0.8, 'Pausa o loop do crowd control.', 2.0]),
+      spokenWav(rig.root, 'follow-late', [
+        0.8,
+        'Pausa o loop do crowd control.',
+        2.0,
+        `Ei, ${TEST_NAME}, abre o loop da loja.`,
+        1.0,
+      ]),
     );
-    await wait(8000);
+    const called = await rig.next('utterance', late, 60_000, (event) =>
+      event.utterance.text.toLowerCase().includes('loja'),
+    );
     expect(
-      rig.received.filter((each) => each.uptimeNs > late && each.event.kind === 'utterance'),
-    ).toEqual([]);
+      rig.received
+        .filter((each) => each.uptimeNs > late && each.uptimeNs <= called.uptimeNs)
+        .map((each) => each.event)
+        .filter((event) => event.kind === 'utterance')
+        .map((event) => event.utterance.text.toLowerCase()),
+    ).toEqual([called.event.utterance.text.toLowerCase()]);
   });
 });

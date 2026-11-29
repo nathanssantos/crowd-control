@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { Rig, spokenWav, TEST_NAME, uptimeNs, waitFor } from './integration-rig.ts';
 
 const rig = new Rig();
+const PLAYING_BEFORE_STOP_MS = 300;
 const PHRASES = [`ei ${TEST_NAME}`, `ô ${TEST_NAME}`];
 const LONG_TEXT =
   'O loop da loja está parado desde cedo. Eu já avisei o time e estou esperando a resposta. ';
@@ -86,16 +87,15 @@ describe('the voice pipeline against the real helper and voice process, in test 
 
   it('stop_speaking gives spoken(false) quickly', async () => {
     const { pipeline, helper } = rig.running;
-    const started = new Promise<void>((resolve) => {
+    const audibleFrom = new Promise<number>((resolve) => {
       const stop = helper.on('play.started', (data) => {
         if (data.speech !== 'long-1') return;
         stop();
-        resolve();
+        resolve(data.audibleFromUptimeNs);
       });
     });
     pipeline.send({ kind: 'speak', speechId: 'long-1', text: LONG_TEXT, voice: 'pm_alex' });
-    await started;
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await rig.audibleFor(await audibleFrom, PLAYING_BEFORE_STOP_MS);
     const sentAt = uptimeNs();
     pipeline.send({ kind: 'stop_speaking' });
     const spoken = await rig.next('spoken', sentAt, 5_000, (event) => event.speechId === 'long-1');
@@ -165,9 +165,16 @@ describe('the voice pipeline against the real helper and voice process, in test 
   it('the helper comes back after it is killed, and speaks again', async () => {
     const { pipeline, helper } = rig.running;
     const firstPid = helper.pid;
+    const reconnected = new Promise<void>((resolve) => {
+      const leave = helper.onConnectionChange((state) => {
+        if (state !== 'connected') return;
+        leave();
+        resolve();
+      });
+    });
     process.kill(firstPid, 'SIGKILL');
     await waitFor(() => helper.pid !== firstPid, 10_000, 'a new helper');
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await reconnected;
     const marker = uptimeNs();
     pipeline.send({
       kind: 'speak',

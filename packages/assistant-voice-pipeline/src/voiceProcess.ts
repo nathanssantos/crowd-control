@@ -194,7 +194,13 @@ export class VoiceProcessClient implements VoiceProcessPort {
     this.pending.delete(inbound.id);
     clearTimeout(pending.timer);
     if (inbound.kind === 'failure') {
-      pending.reject(new VoiceCommandError(pending.command, inbound.code, inbound.message));
+      pending.reject(
+        new VoiceCommandError({
+          command: pending.command,
+          code: inbound.code,
+          message: inbound.message,
+        }),
+      );
       return;
     }
     pending.resolve(inbound.result);

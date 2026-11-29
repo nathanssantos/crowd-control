@@ -16,30 +16,30 @@
     "runtime": "packages/assistant-runtime/src",
     "protocol": "packages/protocol/src"
   },
-  "nextId": 21,
+  "nextId": 22,
   "aliases": {
 
   },
   "covered": {
     "packages/assistant-brain/src/prompt.ts": {
-      "sha256": "271bc368fcd4d7fdf57104720d013afc00f2580c1e94289bed85ab0fa3075504",
-      "record": "P20.1"
+      "sha256": "612f24db4405d04df86a2227e4e9e07c93078887eb0f0b16d5ffee333f3e4fb0",
+      "record": "P21.1"
     },
     "packages/assistant-runtime/src/default-persona.md": {
       "sha256": "14b52b2b75e1c9c8af935f80da35dd26decb65f241b891e4dc105b380a59d044",
       "record": "P18.3"
     },
     "packages/assistant-brain/src/checker.ts": {
-      "sha256": "68d0aace3b10eff64f2129ce5459db223040039f2a124149bc3233b45ed9efc4",
-      "record": "P20.1"
+      "sha256": "6d060e157ca922ccfd72a20c5ee4f141d953cceedd32d6792596acb7000d6311",
+      "record": "P21.1"
     },
     "packages/assistant-gate/src/declarations.ts": {
       "sha256": "dc21f56fb45c9c71961a745749c43b504c1055dc183c0c69b67e2c8854d607d4",
       "record": "P20.1"
     },
     "packages/assistant-brain/src/judge.ts": {
-      "sha256": "596fcb061e83fd94d9023ae1fde2e433aa642c85e8b773d38a00e69bb3643fd8",
-      "record": "P20.1"
+      "sha256": "510dbe28ab4e287f3233afbc3516fcb1d0589c18599463367dfafa1449bbf702",
+      "record": "P21.1"
     },
     "packages/assistant-brain/src/tool-server.ts": {
       "sha256": "19771ce90f1ab2a9279b8f60e6fcd3a4c3f17c423912a65b72e1c4a5833842f4",
@@ -530,6 +530,23 @@
           "model": "claude-opus-5-5",
           "domain": "harness",
           "files": ["gate:declarations.ts", "brain:prompt.ts", "brain:checker.ts", "brain:judge.ts"],
+          "commit": null,
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": "P21",
+      "rootCause": "The integration merge brought back the lint breaks the P20 refactor removed",
+      "records": [
+        {
+          "id": "P21.1",
+          "rationale": "Redo the P20 helpers and grouped parameters on the integrated code; no text change",
+          "predicted": "no behaviour change; same prompt and checker text; brain suite passes",
+          "observed": "tests: brain 125/125 pass; conversation untested",
+          "model": "claude-opus-5-5",
+          "domain": "harness",
+          "files": ["brain:prompt.ts", "brain:checker.ts", "brain:judge.ts"],
           "commit": null,
           "kept": true
         }

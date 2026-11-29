@@ -696,11 +696,10 @@ function createConnectorsFor(
     const connected = servers
       .filter((server) => server.scope === CLAUDE_AI_SCOPE)
       .map((server) => server.name);
-    const userServers = allowedUserServers(
-      servers,
-      new Set(settings().allowedMcpServers ?? connectedUserServers(servers)),
-      definitionsOf(directory),
-    );
+    const userServers = allowedUserServers(servers, {
+      allowed: new Set(settings().allowedMcpServers ?? connectedUserServers(servers)),
+      definitions: definitionsOf(directory),
+    });
     mask.remember(Object.values(userServers).flatMap(secretValuesOfServer));
     state.userServersInUse = Object.keys(userServers);
     return {

@@ -22,13 +22,21 @@ export const TIMEOUT_LINE =
 export const GRANTED_LINE = 'Microfone liberado.';
 export const NOT_ASKING_LINE =
   'O microfone não está liberado para este processo, e o modo de desenvolvimento nunca abre o diálogo: a sessão segue sem microfone.';
-export const PERMISSION_WAIT_MS = PERMISSION_ANSWER_WAIT_MS;
+const LINE_OF_ANSWER: Readonly<Record<MicrophoneDecision, string>> = {
+  granted: GRANTED_LINE,
+  denied: DENIED_LINE,
+  timeout: TIMEOUT_LINE,
+};
+
+export interface MicrophoneRequest {
+  io: PermissionIo;
+  waitMs?: number;
+  mayAsk?: boolean;
+}
 
 export async function ensureMicrophone(
   helper: Pick<HelperPort, 'command'>,
-  io: PermissionIo,
-  waitMs = PERMISSION_WAIT_MS,
-  mayAsk = true,
+  { io, waitMs = PERMISSION_ANSWER_WAIT_MS, mayAsk = true }: MicrophoneRequest,
 ): Promise<MicrophoneDecision> {
   const first = await microphoneStatus(helper);
   if (first === 'granted') return 'granted';
@@ -42,6 +50,6 @@ export async function ensureMicrophone(
   }
   io.print(DIALOG_LINE);
   const answer = await askForMicrophone(helper, { now: io.now, sleep: io.sleep, waitMs });
-  io.print(answer === 'granted' ? GRANTED_LINE : answer === 'denied' ? DENIED_LINE : TIMEOUT_LINE);
+  io.print(LINE_OF_ANSWER[answer]);
   return answer;
 }

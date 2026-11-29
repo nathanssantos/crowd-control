@@ -1,20 +1,23 @@
-import { randomBytes } from 'node:crypto';
-import {
-  type Brain,
-  type BrainEvent,
-  type BrainTurn,
-  createAssistantRuntime,
-} from '@crowd-control/assistant-runtime';
-import { DEFAULT_ASSISTANT_SETTINGS } from '@crowd-control/protocol';
+import { type Brain, type BrainEvent, type BrainTurn } from '@crowd-control/assistant-runtime';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { realClock, Rig, spokenWav, TEST_NAME, uptimeNs, waitFor } from './integration-rig.ts';
+import {
+  Rig,
+  type RuntimeWatch,
+  startRuntimeOn,
+  spokenWav,
+  TEST_NAME,
+  uptimeNs,
+  waitFor,
+} from './integration-rig.ts';
 
 const THINKING_MS = 1000 * 9; // 9 s
 const PAUSE_SECONDS = 1.5;
 const WINDOW_SECONDS = 2;
 const CLIPPED_SECONDS = 0.12;
+const CLOSE_WAIT_MS = (WINDOW_SECONDS + 10) * 1000;
 const ANSWER = 'Certo.';
 const rig = new Rig();
+let runtime: RuntimeWatch;
 const turns: BrainTurn[] = [];
 const interrupted: string[] = [];
 const brainListeners = new Set<(event: BrainEvent) => void>();
@@ -42,24 +45,7 @@ const slowBrain: Brain = {
 
 beforeAll(async () => {
   await rig.start();
-  createAssistantRuntime({
-    voice: rig.running.pipeline,
-    brain: slowBrain,
-    settings: () => ({
-      ...DEFAULT_ASSISTANT_SETTINGS,
-      name: TEST_NAME,
-      wakeByVoice: true,
-      conversationIdleSeconds: WINDOW_SECONDS,
-    }),
-    persona: () => ({ prompt: '', honesty: 90, humor: 75 }),
-    clock: realClock,
-    newId: () => randomBytes(8).toString('hex'),
-    onStatus: () => undefined,
-    onCaption: () => undefined,
-    onLevels: () => undefined,
-    changeSettings: () => undefined,
-    onDictation: () => undefined,
-  }).start();
+  runtime = startRuntimeOn({ rig, brain: slowBrain, conversationIdleSeconds: WINDOW_SECONDS });
 });
 
 afterAll(async () => {
@@ -97,7 +83,7 @@ describe('a pause in the middle of a request, with the real voice process', () =
   });
 
   it('a sound in that window too short to be speech cancels nothing: the request is answered as it was', async () => {
-    await new Promise((resolve) => setTimeout(resolve, (WINDOW_SECONDS + 1) * 1000));
+    await runtime.conversationClosed(CLOSE_WAIT_MS);
     const before = turns.length;
     const marker = uptimeNs();
     await rig.play(

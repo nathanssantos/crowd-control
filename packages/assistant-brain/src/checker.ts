@@ -71,25 +71,25 @@ function keyOf(options: ModelCheckOptions): string {
   return JSON.stringify([options.configDirectory, options.model, options.dataDirectory]);
 }
 
+function startSpare(options: ModelCheckOptions): Spare {
+  const startQuery = options.startQuery ?? query;
+  const input = new InputQueue<SDKUserMessage>();
+  const running = startQuery({ prompt: input, options: checkOptions(options, CHECKER_RULES) });
+  return { key: keyOf(options), input, running };
+}
+
+function discard(old: Spare): void {
+  old.input.end();
+  old.running.close();
+}
+
 export function createModelChecker(optionsNow: () => ModelCheckOptions): ModelChecker {
   let spare: Spare | null = null;
   let closed = false;
 
-  function start(options: ModelCheckOptions): Spare {
-    const startQuery = options.startQuery ?? query;
-    const input = new InputQueue<SDKUserMessage>();
-    const running = startQuery({ prompt: input, options: checkOptions(options, CHECKER_RULES) });
-    return { key: keyOf(options), input, running };
-  }
-
-  function discard(old: Spare): void {
-    old.input.end();
-    old.running.close();
-  }
-
   function keepOneSpare(): void {
     if (closed || spare !== null) return;
-    spare = start(optionsNow());
+    spare = startSpare(optionsNow());
   }
 
   function takeSpare(options: ModelCheckOptions): Spare {
@@ -97,7 +97,7 @@ export function createModelChecker(optionsNow: () => ModelCheckOptions): ModelCh
     spare = null;
     if (taken !== null && taken.key === keyOf(options)) return taken;
     if (taken !== null) discard(taken);
-    return start(options);
+    return startSpare(options);
   }
 
   return {

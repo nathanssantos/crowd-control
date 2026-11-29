@@ -7,6 +7,7 @@ import { helperBinary, repository } from './integration-rig.ts';
 const LIVE_LINE = 'Sessão no ar';
 const START_MS = 1000 * 150; // 150 s
 const GONE_MS = 1000 * 20; // 20 s
+const POLL_MS = 200;
 
 function descendantsOf(root: number): number[] {
   const table = execFileSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8' })
@@ -68,16 +69,6 @@ async function startTool(): Promise<{ tool: ChildProcess; tree: number[] }> {
   return { tool, tree: descendantsOf(tool.pid ?? 0) };
 }
 
-async function nothingLeft(pids: number[]): Promise<number[]> {
-  const deadline = Date.now() + GONE_MS;
-  while (Date.now() < deadline) {
-    const left = pids.filter(alive);
-    if (left.length === 0) return [];
-    await new Promise((resolve) => setTimeout(resolve, 200));
-  }
-  return pids.filter(alive);
-}
-
 describe('stopping the live session', () => {
   it('Ctrl+C stops the service, the helper, the voice process and the whisper', async () => {
     const { tool, tree } = await startTool();
@@ -85,12 +76,17 @@ describe('stopping the live session', () => {
     const exited = new Promise<number | null>((resolve) => tool.once('exit', resolve));
     tool.kill('SIGINT');
     expect(await exited).toBe(130);
-    expect(await nothingLeft(tree)).toEqual([]);
+    await expect
+      .poll(() => tree.filter(alive), { timeout: GONE_MS, interval: POLL_MS })
+      .toEqual([]);
   });
 
   it('a tool killed outright leaves nothing behind either', async () => {
     const { tool, tree } = await startTool();
     tool.kill('SIGKILL');
-    expect(await nothingLeft([...tree, tool.pid ?? 0])).toEqual([]);
+    const everything = [...tree, tool.pid ?? 0];
+    await expect
+      .poll(() => everything.filter(alive), { timeout: GONE_MS, interval: POLL_MS })
+      .toEqual([]);
   });
 });

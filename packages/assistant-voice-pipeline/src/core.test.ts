@@ -31,6 +31,18 @@ const SETTINGS: PipelineSettings = {
   glossary: ['loja'],
 };
 
+const MICROPHONE_CHURN_ROUNDS = 200;
+
+async function churnTheMicrophone(pipeline: ReturnType<typeof createPipelineCore>) {
+  pipeline.send({ kind: 'open_microphone', glossary: [] });
+  await settle();
+  for (let round = 0; round < MICROPHONE_CHURN_ROUNDS; round += 1) {
+    pipeline.send({ kind: 'close_microphone' });
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
+  }
+  await settle();
+}
+
 async function started(
   options: { captureConnected?: boolean; hotkey?: boolean; rates?: number[] } = {},
 ) {
@@ -220,7 +232,7 @@ describe('the wake phrase', () => {
     changeSettings({ rate: 1.15 });
     pipeline.settingsChanged();
     await settle();
-    expect(voice.last('configure')?.rate).toBe(1.15);
+    expect(voice.last('configure')?.rate).toBeCloseTo(1.15);
   });
 
   it('a wake heard at the end of an utterance says that its request follows', async () => {
@@ -1126,13 +1138,7 @@ describe('never silently deaf', () => {
       message: 'This command needs the microphone permission.',
     });
     const starts = () => helper.names().filter((name) => name === 'capture.start').length;
-    pipeline.send({ kind: 'open_microphone', glossary: [] });
-    await settle();
-    for (let round = 0; round < 200; round += 1) {
-      pipeline.send({ kind: 'close_microphone' });
-      pipeline.send({ kind: 'open_microphone', glossary: [] });
-    }
-    await settle();
+    await churnTheMicrophone(pipeline);
     expect(starts()).toBe(1);
     expect(pipeline.health()).toMatchObject({
       microphone: 'failed',
@@ -1162,13 +1168,7 @@ describe('never silently deaf', () => {
     const { helper, pipeline, clock } = await started();
     helper.failures.set('capture.start', { code: 'capture.failed', message: 'busy' });
     const starts = () => helper.names().filter((name) => name === 'capture.start').length;
-    pipeline.send({ kind: 'open_microphone', glossary: [] });
-    await settle();
-    for (let round = 0; round < 200; round += 1) {
-      pipeline.send({ kind: 'close_microphone' });
-      pipeline.send({ kind: 'open_microphone', glossary: [] });
-    }
-    await settle();
+    await churnTheMicrophone(pipeline);
     expect(starts()).toBe(1);
     clock.advance(CAPTURE_RETRY_DELAYS_MS[0] ?? 0);
     await settle();
@@ -1376,7 +1376,11 @@ describe('the voices of the voice process', () => {
     const { voice, pipeline } = await started();
     voice.errors.set(
       'voice.install',
-      new VoiceCommandError('voice.install', 'param.invalid', 'id must be a voice'),
+      new VoiceCommandError({
+        command: 'voice.install',
+        code: 'param.invalid',
+        message: 'id must be a voice',
+      }),
     );
     expect(await pipeline.installVoice('xx_nobody')).toEqual({
       installed: false,
