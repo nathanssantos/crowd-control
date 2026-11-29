@@ -15,6 +15,28 @@ export interface PauseLoopDialogProps {
   onClose: () => void;
 }
 
+interface PauseQuestionProps {
+  question: string;
+  pausing: boolean;
+  onQuestion: (question: string) => void;
+}
+
+function PauseQuestion({ question, pausing, onQuestion }: PauseQuestionProps) {
+  return (
+    <TextArea
+      label={words.pauseQuestion}
+      hint={words.pauseHint}
+      rows={2}
+      maxLength={MAX_LOOP_QUESTION_LENGTH}
+      value={question}
+      readOnly={pausing}
+      onChange={(event) => {
+        onQuestion(event.target.value.replaceAll(NOT_IN_A_TABLE_ROW, ' '));
+      }}
+    />
+  );
+}
+
 export function PauseLoopDialog({ projectId, scope, title, onClose }: PauseLoopDialogProps) {
   const actions = useLoopActions(projectId, scope);
   const [question, setQuestion] = useState('');
@@ -49,17 +71,7 @@ export function PauseLoopDialog({ projectId, scope, title, onClose }: PauseLoopD
     >
       <div className="flex flex-col gap-3">
         <p className="text-sm text-ink-muted">{words.pauseDescription}</p>
-        <TextArea
-          label={words.pauseQuestion}
-          hint={words.pauseHint}
-          rows={2}
-          maxLength={MAX_LOOP_QUESTION_LENGTH}
-          value={question}
-          readOnly={pausing}
-          onChange={(event) => {
-            setQuestion(event.target.value.replaceAll(NOT_IN_A_TABLE_ROW, ' '));
-          }}
-        />
+        <PauseQuestion question={question} pausing={pausing} onQuestion={setQuestion} />
         {actions.failed ? (
           <FailureNotice summary={words.changeFailed} error={actions.error} />
         ) : null}

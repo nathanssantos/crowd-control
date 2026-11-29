@@ -19,6 +19,22 @@ export interface LoopStatusChipProps {
   now: number;
 }
 
+function StalledChip({ since }: { since: string | null }) {
+  const chip = (
+    <StateChip
+      tone="neutral"
+      icon={<StoppedIcon size="small" />}
+      label={since === null ? words.stalledUnknown : words.stalled(since)}
+    />
+  );
+  if (since === null) return chip;
+  return (
+    <Tooltip content={words.stalledHint(since)}>
+      <span className="inline-flex">{chip}</span>
+    </Tooltip>
+  );
+}
+
 export function LoopStatusChip({ loop, now }: LoopStatusChipProps) {
   const status = loopStatus(loop, new Date(now));
   const since = status.since === null ? null : formatRelativeTime(status.since, now);
@@ -33,22 +49,8 @@ export function LoopStatusChip({ loop, now }: LoopStatusChipProps) {
           label={words.waiting}
         />
       );
-    case 'stalled': {
-      const chip = (
-        <StateChip
-          tone="neutral"
-          icon={<StoppedIcon size="small" />}
-          label={since === null ? words.stalledUnknown : words.stalled(since)}
-        />
-      );
-      return since === null ? (
-        chip
-      ) : (
-        <Tooltip content={words.stalledHint(since)}>
-          <span className="inline-flex">{chip}</span>
-        </Tooltip>
-      );
-    }
+    case 'stalled':
+      return <StalledChip since={since} />;
     case 'paused':
       return (
         <StateChip
