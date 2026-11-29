@@ -42,6 +42,7 @@ const SAID: UserUtterance = {
 
 interface StubGate {
   turns: (UserUtterance | null)[];
+  typed: (string | null)[];
   calls: { call: ToolCall; facts: CallFacts | undefined }[];
   next: ScreenOutcome;
   connectorLists: { allowed: readonly string[]; servers: readonly ConnectorServer[] }[];
@@ -54,6 +55,7 @@ function startBrain(
   const transport = createFakeTransport();
   const stub: StubGate = {
     turns: [],
+    typed: [],
     calls: [],
     next: { verdict: 'run', gateClass: 'free', itemId: null },
     connectorLists: [],
@@ -72,7 +74,10 @@ function startBrain(
     model: 'opus',
     persona: PERSONA,
     gate: overrides.gate ?? {
-      startTurn: (utterance) => stub.turns.push(utterance),
+      startTurn: (utterance, typed = null) => {
+        stub.turns.push(utterance);
+        stub.typed.push(typed);
+      },
       setConnectorTools: (allowed, servers) => stub.connectorLists.push({ allowed, servers }),
       screen: (call, facts) => {
         stub.calls.push({ call, facts });
@@ -244,6 +249,18 @@ describe('the assistant session', () => {
     const { brain, stub } = startBrain();
     brain.send({ context: null, utterance: null, notice: 'Mensagem nova no Slack.' });
     expect(stub.turns).toEqual([null]);
+    expect(stub.typed).toEqual([null]);
+  });
+
+  it('what the person typed reaches the gate as their words', () => {
+    const { brain, stub } = startBrain();
+    brain.send({
+      context: null,
+      utterance: null,
+      notice: 'Pedido escrito.',
+      typed: 'abre o YouTube',
+    });
+    expect(stub.typed).toEqual(['abre o YouTube']);
   });
 });
 

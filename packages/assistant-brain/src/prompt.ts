@@ -45,6 +45,7 @@ export interface AssistantTurn {
   context: string | null;
   utterance: UserUtterance | null;
   notice: string | null;
+  typed?: string | null;
 }
 
 const NOTHING_NEW = 'Nada mudou desde o último turno.';
