@@ -49,6 +49,23 @@ export function noticeOf(outcome: AnswerOutcome, items: readonly ProposalItem[])
   return lines.length > 0 ? lines.join('\n') : null;
 }
 
+function joinedUtterance(heard: readonly UserUtterance[], text: string): UserUtterance | null {
+  for (let last = heard.length - 1; last >= 0; last -= 1) {
+    let joined = '';
+    for (let first = last; first >= 0; first -= 1) {
+      const piece = heard[first];
+      if (piece === undefined) break;
+      joined = joined === '' ? piece.text : `${piece.text} ${joined}`;
+      if (joined.length > text.length) break;
+      const end = heard[last];
+      if (joined === text && end !== undefined && first !== last) {
+        return { ...end, text, capturedAt: piece.capturedAt };
+      }
+    }
+  }
+  return null;
+}
+
 export function createAuthorizationFlow(options: AuthorizationFlowOptions): AuthorizationFlow {
   const { gate, now } = options;
   const heard: UserUtterance[] = [];
@@ -65,7 +82,8 @@ export function createAuthorizationFlow(options: AuthorizationFlowOptions): Auth
       if (awaitingVoice()) answers.set(utterance.id, gate.answer(utterance));
       return false;
     },
-    utteranceFor: (text) => heard.findLast((utterance) => utterance.text === text) ?? null,
+    utteranceFor: (text) =>
+      heard.findLast((utterance) => utterance.text === text) ?? joinedUtterance(heard, text),
     utteranceById: (id) => heard.find((utterance) => utterance.id === id) ?? null,
     lastHeard: () => heard.at(-1)?.text ?? null,
     noticeFor: async (utterance) => {

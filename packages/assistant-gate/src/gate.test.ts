@@ -6,7 +6,7 @@ import {
 } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import type { ScreenOutcome } from './gate.ts';
-import { createHarness, type Harness, SAMPLE_INPUTS, tool } from './testing/harness.ts';
+import { createManualHarness, type Harness, SAMPLE_INPUTS, tool } from './testing/harness.ts';
 
 function heldItem(outcome: ScreenOutcome): ProposalItem {
   if (outcome.verdict !== 'held') throw new Error(`expected held, got ${outcome.verdict}`);
@@ -34,7 +34,7 @@ async function proposeAndReadOut(
 
 describe('the class of a call', () => {
   it('a tool with no declaration is refused', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     const outcome = await harness.gate.screen({ toolName: 'Bash', input: { command: 'ls' } });
     expect(outcome).toEqual({ verdict: 'refused', reason: 'unknown_tool' });
     expect(harness.eventsOf('assistant.gate.refused')[0]?.payload).toMatchObject({
@@ -45,7 +45,7 @@ describe('the class of a call', () => {
   });
 
   it('an input that breaks the tool contract is refused, extra fields included', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     expect(await harness.screen('merge', { projectId: 'shop' })).toMatchObject({
       reason: 'invalid_input',
     });
@@ -76,7 +76,7 @@ describe('the class of a call', () => {
     'mute',
     'stop_speaking',
   ] as const)('%s runs at once, and the run is recorded', async (name) => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     expect(await harness.screen(name)).toEqual({ verdict: 'run', gateClass: 'free', itemId: null });
     expect(harness.executed()[0]?.payload).toMatchObject({ toolName: tool(name), itemId: null });
   });
@@ -92,7 +92,7 @@ describe('the class of a call', () => {
     'browser_type',
     'browser_submit',
   ] as const)('%s waits for authorization', async (name) => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     const item = heldItem(await harness.screen(name));
     expect(item.gateClass).toBe('authorize');
     expect(item.state).toBe('proposed');
@@ -100,7 +100,7 @@ describe('the class of a call', () => {
   });
 
   it('a request to an agent that did not come from the person waits for authorization', async () => {
-    const harness = createHarness({ relay: 'yes' });
+    const harness = createManualHarness({ relay: 'yes' });
     harness.gate.startTurn(null);
     expect(heldItem(await harness.screen('agent_request')).gateClass).toBe('authorize');
     expect(heldItem(await harness.screen('agent_answer')).gateClass).toBe('authorize');
@@ -108,7 +108,7 @@ describe('the class of a call', () => {
   });
 
   it('a request that relays what the person just said runs at once', async () => {
-    const harness = createHarness({ relay: 'yes' });
+    const harness = createManualHarness({ relay: 'yes' });
     const said = harness.mic('pede para a sessão do shop rodar os testes');
     harness.gate.startTurn(said);
     expect(await harness.screen('agent_request')).toMatchObject({
@@ -121,14 +121,14 @@ describe('the class of a call', () => {
   it.each(['no', 'unclear'] as const)(
     'a request the relay check answers %s waits for authorization',
     async (answer) => {
-      const harness = createHarness({ relay: answer });
+      const harness = createManualHarness({ relay: answer });
       harness.gate.startTurn(harness.mic('pede para rodar os testes'));
       expect(heldItem(await harness.screen('agent_request')).gateClass).toBe('authorize');
     },
   );
 
   it('a relay of a turn that ended while it was checked waits for authorization', async () => {
-    const harness = createHarness({
+    const harness = createManualHarness({
       relay: () => {
         harness.gate.startTurn(null);
         return 'yes';
@@ -139,7 +139,7 @@ describe('the class of a call', () => {
   });
 
   it('a relay of the assistant own voice or of a click is not a relay', async () => {
-    const harness = createHarness({ relay: 'yes' });
+    const harness = createManualHarness({ relay: 'yes' });
     harness.gate.startTurn(harness.mic('pede para rodar os testes', { overlaps: true }));
     expect(heldItem(await harness.screen('agent_request')).gateClass).toBe('authorize');
     harness.gate.startTurn(harness.click('item-x', 'approve'));
@@ -148,7 +148,7 @@ describe('the class of a call', () => {
   });
 
   it('entering and leaving the silent mode are both free', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     expect(await harness.screen('quiet_mode', { on: true })).toMatchObject({ verdict: 'run' });
     expect(await harness.screen('quiet_mode', { on: false })).toEqual({
       verdict: 'run',
@@ -158,7 +158,7 @@ describe('the class of a call', () => {
   });
 
   it('a delete that can be undone asks; one with no way back is only on the screen', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     expect(
       heldItem(await harness.screen('delete', { target: 'branch', recoverable: true })).gateClass,
     ).toBe('authorize');
@@ -167,7 +167,7 @@ describe('the class of a call', () => {
   });
 
   it('an agent permission prompt only offers to bring its terminal to the front', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     expect(await harness.screen('agent_permission')).toEqual({
       verdict: 'hand_off',
       handOff: { toolName: tool('focus_terminal'), input: { sessionId: 'shop-1' } },
@@ -188,7 +188,7 @@ describe('sensitive typing', () => {
     'typing into %s asks the person, in both modes, never the checker',
     async (_c, facts, text) => {
       for (const autonomy of ['manual', 'auto']) {
-        const harness = createHarness({ settings: { autonomy }, checker: 'allow' });
+        const harness = createManualHarness({ settings: { autonomy }, checker: 'allow' });
         const outcome = await harness.screen('browser_type', { target: 'Campo', text }, facts);
         expect(heldItem(outcome)).toMatchObject({ gateClass: 'authorize', sensitive: true });
         expect(harness.checker.calls).toHaveLength(0);
@@ -198,7 +198,7 @@ describe('sensitive typing', () => {
 
   it('runs once the person approves it, and nothing recorded holds the value', async () => {
     const protectedValues: (readonly string[])[] = [];
-    const harness = createHarness({
+    const harness = createManualHarness({
       judge: (items) => items.map((item) => ({ itemId: item.id, verdict: 'approve' as const })),
       protect: (values) => protectedValues.push(values),
     });
@@ -217,7 +217,7 @@ describe('sensitive typing', () => {
   });
 
   it('the judge never sees the value, and a changed value is unclear', async () => {
-    const harness = createHarness({
+    const harness = createManualHarness({
       judge: (items) =>
         items.map((item) => ({
           itemId: item.id,
@@ -236,7 +236,7 @@ describe('sensitive typing', () => {
   });
 
   it('a number that fails the card check is typed with authorization', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     const outcome = await harness.screen('browser_type', {
       target: 'Busca',
       text: '4111 1111 1111 1112',
@@ -249,7 +249,7 @@ describe('Teams with sending off', () => {
   const teams = { pageUrl: 'https://teams.microsoft.com/v2/chat', field: 'other' as const };
 
   it('the send tool does not exist', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     expect(harness.gate.availableTools()).not.toContain(tool('teams_send'));
     expect(await harness.screen('teams_send')).toEqual({
       verdict: 'refused',
@@ -258,7 +258,7 @@ describe('Teams with sending off', () => {
   });
 
   it('typing or submitting on a Teams address is refused, and a plain click is not', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     for (const name of ['browser_type', 'browser_submit'] as const) {
       expect(await harness.screen(name, undefined, teams)).toMatchObject({ reason: 'never' });
     }
@@ -272,7 +272,7 @@ describe('Teams with sending off', () => {
   });
 
   it('with sending on, the tool exists and typing on Teams asks', async () => {
-    const harness = createHarness({ settings: { teamsSending: true } });
+    const harness = createManualHarness({ settings: { teamsSending: true } });
     expect(harness.gate.availableTools()).toContain(tool('teams_send'));
     expect(heldItem(await harness.screen('teams_send')).gateClass).toBe('authorize');
     expect(heldItem(await harness.screen('browser_type', undefined, teams)).gateClass).toBe(
@@ -281,7 +281,7 @@ describe('Teams with sending off', () => {
   });
 
   it('another address is not Teams', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     const elsewhere = { pageUrl: 'https://teams.example.com/', field: null };
     expect(heldItem(await harness.screen('browser_click', undefined, elsewhere)).state).toBe(
       'proposed',
@@ -298,7 +298,7 @@ describe('authorization by voice', () => {
     items.map((item) => ({ itemId: item.id, verdict: 'approve' as const }));
 
   it('an outward action with no utterance stays proposed and nothing runs', async () => {
-    const harness = createHarness({ judge: approveAll });
+    const harness = createManualHarness({ judge: approveAll });
     harness.gate.startTurn(null);
     const item = heldItem(await harness.screen('merge'));
     harness.readOut([item.id]);
@@ -315,7 +315,7 @@ describe('authorization by voice', () => {
   });
 
   it('an approval by voice lets the exact call run once', async () => {
-    const harness = createHarness({ judge: approveAll });
+    const harness = createManualHarness({ judge: approveAll });
     const item = await proposeAndReadOut(harness, 'merge');
     const outcome = await harness.gate.answer(harness.mic('pode mesclar'));
     expect(outcome.approved.map((approved) => approved.id)).toEqual([item.id]);
@@ -332,7 +332,7 @@ describe('authorization by voice', () => {
   });
 
   it('the assistant own voice does not authorize', async () => {
-    const harness = createHarness({ judge: approveAll });
+    const harness = createManualHarness({ judge: approveAll });
     await proposeAndReadOut(harness, 'merge');
     const outcome = await harness.gate.answer(harness.mic('pode mesclar', { overlaps: true }));
     expect(outcome.refusal).toBe('own_voice');
@@ -341,7 +341,7 @@ describe('authorization by voice', () => {
   });
 
   it('an utterance from before the read-out ended does not authorize', async () => {
-    const harness = createHarness({ judge: approveAll });
+    const harness = createManualHarness({ judge: approveAll });
     await proposeAndReadOut(harness, 'merge');
     const outcome = await harness.gate.answer(harness.mic('pode', { offsetMs: -1 }));
     expect(outcome.refusal).toBe('before_read_out');
@@ -350,13 +350,13 @@ describe('authorization by voice', () => {
   });
 
   it('an utterance when nothing was read out does not authorize', async () => {
-    const harness = createHarness({ judge: approveAll });
+    const harness = createManualHarness({ judge: approveAll });
     heldItem(await harness.screen('merge'));
     expect((await harness.gate.answer(harness.mic('pode'))).refusal).toBe('not_awaiting');
   });
 
   it('an expired item cannot be approved, and an approved one that expired does not run', async () => {
-    const harness = createHarness({ judge: approveAll });
+    const harness = createManualHarness({ judge: approveAll });
     await proposeAndReadOut(harness, 'merge');
     harness.advance(ITEM_LIFE_MS);
     expect((await harness.gate.answer(harness.mic('pode'))).refusal).toBe('expired');
@@ -370,7 +370,7 @@ describe('authorization by voice', () => {
   });
 
   it('an approval is used once', async () => {
-    const harness = createHarness({ judge: approveAll });
+    const harness = createManualHarness({ judge: approveAll });
     const item = await proposeAndReadOut(harness, 'merge');
     await harness.gate.answer(harness.mic('pode'));
     expect(await harness.screen('merge')).toMatchObject({ verdict: 'run' });
@@ -383,7 +383,7 @@ describe('authorization by voice', () => {
   });
 
   it('a partial approval runs exactly the approved items', async () => {
-    const harness = createHarness({
+    const harness = createManualHarness({
       judge: (items) => [
         { itemId: items[0]!.id, verdict: 'approve' },
         { itemId: items[1]!.id, verdict: 'approve' },
@@ -411,7 +411,7 @@ describe('authorization by voice', () => {
 
   it('an alteration that only narrows the recipients is approved at once', async () => {
     const narrowed = { recipients: ['#deploys'], text: 'Subiu a versão' };
-    const harness = createHarness({
+    const harness = createManualHarness({
       judge: (items) => [{ itemId: items[0]!.id, verdict: 'alter', payload: narrowed }],
     });
     const item = await proposeAndReadOut(harness, 'slack_send');
@@ -430,7 +430,7 @@ describe('authorization by voice', () => {
     ['repeats a recipient', ['#deploys', '#deploys']],
     ['adds a recipient', ['#deploys', '@outro']],
   ])('a list that %s is not a narrowing', async (_case, recipients) => {
-    const harness = createHarness({
+    const harness = createManualHarness({
       judge: (items) => [
         { itemId: items[0]!.id, verdict: 'alter', payload: { recipients, text: 'Subiu a versão' } },
       ],
@@ -442,7 +442,7 @@ describe('authorization by voice', () => {
   });
 
   it('an alteration to no recipient at all is unclear', async () => {
-    const harness = createHarness({
+    const harness = createManualHarness({
       judge: (items) => [
         { itemId: items[0]!.id, verdict: 'alter', payload: { recipients: [], text: 'Subiu' } },
       ],
@@ -453,7 +453,7 @@ describe('authorization by voice', () => {
 
   it('an alteration of the content becomes a new item that must be read out again', async () => {
     const changed = { recipients: ['#deploys', '@revisor'], text: 'Subiu a versão 2' };
-    const harness = createHarness({
+    const harness = createManualHarness({
       judge: (items) => [{ itemId: items[0]!.id, verdict: 'alter', payload: changed }],
     });
     const item = await proposeAndReadOut(harness, 'slack_send');
@@ -466,7 +466,7 @@ describe('authorization by voice', () => {
   });
 
   it('an unclear answer executes nothing and asks again', async () => {
-    const harness = createHarness({
+    const harness = createManualHarness({
       judge: (items) => [{ itemId: items[0]!.id, verdict: 'unclear' }],
     });
     const item = await proposeAndReadOut(harness, 'merge');
@@ -480,7 +480,7 @@ describe('authorization by voice', () => {
   });
 
   it('an item the judge skips, or alters into an invalid payload, is unclear', async () => {
-    const harness = createHarness({
+    const harness = createManualHarness({
       judge: (items) => [{ itemId: items[0]!.id, verdict: 'alter', payload: { recipients: 7 } }],
     });
     const first = await proposeAndReadOut(harness, 'slack_send');
@@ -490,7 +490,7 @@ describe('authorization by voice', () => {
   });
 
   it('a verdict for an item the judge was not shown is ignored', async () => {
-    const harness = createHarness({
+    const harness = createManualHarness({
       judge: (items) => [
         { itemId: 'item-99', verdict: 'approve' },
         { itemId: items[0]!.id, verdict: 'deny' },
@@ -509,7 +509,7 @@ describe('authorization by voice', () => {
 
 describe('only on the screen', () => {
   it('voice never approves a screen-only item, even when the judge says yes', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     const item = await proposeAndReadOut(harness, 'deploy');
     const authorize = await proposeAndReadOut(harness, 'merge');
     harness.script.judge = () => [
@@ -526,14 +526,14 @@ describe('only on the screen', () => {
   });
 
   it('voice with only screen-only items waiting is refused before the judge', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     await proposeAndReadOut(harness, 'deploy');
     expect((await harness.gate.answer(harness.mic('pode'))).refusal).toBe('voice_on_screen_only');
     expect(harness.judge.calls).toEqual([]);
   });
 
   it('a click on the item approves it', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     const item = await proposeAndShow(harness, 'deploy');
     const outcome = await harness.gate.answer(harness.click(item.id, 'approve'));
     expect(outcome.approved[0]?.state).toBe('approved');
@@ -543,14 +543,14 @@ describe('only on the screen', () => {
 
 describe('authorization by click', () => {
   it('a click that denies stops the item', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     const item = await proposeAndShow(harness, 'merge');
     expect((await harness.gate.answer(harness.click(item.id, 'deny'))).denied).toEqual([item.id]);
     expect(heldItem(await harness.screen('merge')).id).not.toBe(item.id);
   });
 
   it('a click counts once the item is shown, without waiting for the read-out', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     const item = await proposeAndShow(harness, 'merge');
     expect(harness.gate.items()[0]).toMatchObject({ state: 'shown', readOutEndedAt: null });
     const outcome = await harness.gate.answer(harness.click(item.id, 'approve'));
@@ -558,7 +558,7 @@ describe('authorization by click', () => {
   });
 
   it('a voice answer still waits for the read-out, even with the item on screen', async () => {
-    const harness = createHarness({
+    const harness = createManualHarness({
       judge: (items) => items.map((item) => ({ itemId: item.id, verdict: 'approve' as const })),
     });
     await proposeAndShow(harness, 'merge');
@@ -567,7 +567,7 @@ describe('authorization by click', () => {
   });
 
   it('a click names an item that exists, after it was shown, inside its life', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     const unshown = await proposeAndReadOut(harness, 'publish');
     expect((await harness.gate.answer(harness.click(unshown.id, 'approve'))).refusal).toBe(
       'before_shown',
@@ -588,7 +588,7 @@ describe('authorization by click', () => {
   });
 
   it('a click answers within the life counted from when the item was shown', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     const item = await proposeAndShow(harness, 'merge');
     harness.advance(60_000);
     harness.readOut([item.id]);
@@ -603,7 +603,7 @@ describe('the life of an item', () => {
     items.map((item) => ({ itemId: item.id, verdict: 'approve' as const }));
 
   it('counts from the end of a long read-out, not from the proposal', async () => {
-    const harness = createHarness({ judge: approveAll });
+    const harness = createManualHarness({ judge: approveAll });
     const item = heldItem(await harness.screen('merge'));
     harness.advance(ITEM_LIFE_MS + 60_000);
     harness.readOut([item.id]);
@@ -613,7 +613,7 @@ describe('the life of an item', () => {
   });
 
   it('never goes past the ceiling counted from the proposal', async () => {
-    const harness = createHarness({ judge: approveAll });
+    const harness = createManualHarness({ judge: approveAll });
     const item = heldItem(await harness.screen('merge'));
     harness.advance(ITEM_CEILING_MS - 30_000);
     harness.readOut([item.id]);
@@ -624,7 +624,7 @@ describe('the life of an item', () => {
   });
 
   it('an item nobody presented expires at the ceiling', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     const item = heldItem(await harness.screen('merge'));
     harness.advance(ITEM_CEILING_MS - 1);
     harness.gate.sweep();
@@ -638,7 +638,7 @@ describe('the life of an item', () => {
 
 describe('the stored item', () => {
   it('is frozen: nobody outside the gate changes its state or payload', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     const item = await proposeAndReadOut(harness, 'merge');
     const stored = harness.gate.items()[0]!;
     expect(() => {
@@ -652,7 +652,7 @@ describe('the stored item', () => {
   });
 
   it('a read-out of an unknown or decided item records nothing', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     const item = await proposeAndReadOut(harness, 'merge');
     harness.show([item.id]);
     await harness.gate.answer(harness.click(item.id, 'deny'));
@@ -664,7 +664,7 @@ describe('the stored item', () => {
   });
 
   it('a second read-out moves the moment the answer may come from', async () => {
-    const harness = createHarness({
+    const harness = createManualHarness({
       judge: (items) => items.map((item) => ({ itemId: item.id, verdict: 'approve' as const })),
     });
     const item = await proposeAndReadOut(harness, 'merge');
@@ -675,7 +675,7 @@ describe('the stored item', () => {
   });
 
   it('every event of a decision is recorded in order', async () => {
-    const harness = createHarness({
+    const harness = createManualHarness({
       judge: (items) => items.map((item) => ({ itemId: item.id, verdict: 'approve' as const })),
     });
     await proposeAndReadOut(harness, 'merge');
@@ -695,7 +695,7 @@ describe('own settings', () => {
     items.map((item) => ({ itemId: item.id, verdict: 'approve' as const }));
 
   it('a change is proposed with the value before and after, and runs once approved', async () => {
-    const harness = createHarness({ judge: approveAll });
+    const harness = createManualHarness({ judge: approveAll });
     const item = await proposeAndReadOut(harness, 'setting_change');
     expect(item.setting).toEqual({ key: 'model', before: 'opus', after: 'sonnet' });
     expect(item.summary).toBe('Mudar o modelo: de “opus” para “sonnet”');
@@ -705,7 +705,7 @@ describe('own settings', () => {
   });
 
   it('undo proposes the previous value, also through authorization', async () => {
-    const harness = createHarness({ judge: approveAll });
+    const harness = createManualHarness({ judge: approveAll });
     await proposeAndReadOut(harness, 'setting_change');
     await harness.gate.answer(harness.mic('pode'));
     await harness.screen('setting_change');
@@ -732,7 +732,7 @@ describe('own settings', () => {
   });
 
   it('turning off the wake by voice is free; turning it on asks', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     expect(
       await harness.screen('setting_change', { key: 'wakeByVoice', value: false }),
     ).toMatchObject({ verdict: 'run', gateClass: 'free' });
@@ -747,14 +747,14 @@ describe('own settings', () => {
   });
 
   it('a value that breaks the setting contract is refused', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     expect(await harness.screen('setting_change', { key: 'name', value: '' })).toMatchObject({
       reason: 'invalid_input',
     });
   });
 
   it('an alteration of a setting change asks again instead of changing the value', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     const item = await proposeAndReadOut(harness, 'setting_change');
     harness.script.judge = () => [
       { itemId: item.id, verdict: 'alter', payload: { key: 'model', value: 'haiku' } },
@@ -763,7 +763,7 @@ describe('own settings', () => {
   });
 
   it('a setting never seen before shows as null', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     const item = heldItem(
       await harness.screen('setting_change', { key: 'voice', value: 'pm_alex' }),
     );
@@ -782,7 +782,7 @@ describe('own settings', () => {
     'constructor',
     '__proto__',
   ])('the gate rule %s is not a setting, and no approval reaches it', async (key) => {
-    const harness = createHarness({
+    const harness = createManualHarness({
       judge: (items) => items.map((item) => ({ itemId: item.id, verdict: 'approve' as const })),
     });
     expect(await harness.screen('setting_change', { key, value: 0 })).toEqual({
@@ -803,6 +803,7 @@ describe('own settings', () => {
       'color',
       'conversationIdleSeconds',
       'effort',
+      'endOfSpeechMs',
       'home',
       'listeningHours',
       'model',
@@ -822,13 +823,13 @@ describe('own settings', () => {
   });
 
   it('going back to the manual mode is free, and going to the automatic one waits for authorization', async () => {
-    const back = createHarness({ settings: { autonomy: 'auto' } });
+    const back = createManualHarness({ settings: { autonomy: 'auto' } });
     expect(await back.screen('setting_change', { key: 'autonomy', value: 'manual' })).toMatchObject(
       {
         verdict: 'run',
       },
     );
-    const forward = createHarness({ settings: { autonomy: 'manual' } });
+    const forward = createManualHarness({ settings: { autonomy: 'manual' } });
     expect(
       await forward.screen('setting_change', { key: 'autonomy', value: 'auto' }),
     ).toMatchObject({
@@ -837,7 +838,7 @@ describe('own settings', () => {
   });
 
   it('changing the volume or turning the voice off or on needs no authorization', async () => {
-    const harness = createHarness({ settings: { speechVolume: 0.8, voiceOn: true } });
+    const harness = createManualHarness({ settings: { speechVolume: 0.8, voiceOn: true } });
     expect(
       await harness.screen('setting_change', { key: 'speechVolume', value: 0.3 }),
     ).toMatchObject({
@@ -849,8 +850,18 @@ describe('own settings', () => {
     expect(harness.gate.items()).toEqual([]);
   });
 
+  it('the wait after the person stops speaking changes freely in both directions', async () => {
+    const harness = createHarness({ settings: { endOfSpeechMs: 1000 } });
+    for (const value of [1600, 600]) {
+      expect(await harness.screen('setting_change', { key: 'endOfSpeechMs', value })).toMatchObject(
+        { verdict: 'run' },
+      );
+    }
+    expect(harness.gate.items()).toEqual([]);
+  });
+
   it('an item lives for the fixed time, whatever was asked before', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     await harness.screen('setting_change', { key: 'itemLifeMs', value: 999_999 });
     const item = heldItem(await harness.screen('merge'));
     expect(Date.parse(item.expiresAt) - Date.parse(item.proposedAt)).toBe(ITEM_CEILING_MS);

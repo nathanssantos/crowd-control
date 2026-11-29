@@ -10,7 +10,7 @@ import {
 } from './declarations.ts';
 import { settingSpoken } from './settings.ts';
 import { SPOKEN_TEXT_CHARS } from './spoken.ts';
-import { createHarness, SAMPLE_INPUTS, tool } from './testing/harness.ts';
+import { createManualHarness, SAMPLE_INPUTS, tool } from './testing/harness.ts';
 
 const RAW = '{"tabId":296160542,"coordinate":[501,651],"ref":"e12345"}';
 const RAW_DATA = /[{[]|"tabId"|\d{4,}/;
@@ -125,7 +125,7 @@ describe('the voice never reads raw data', () => {
   );
 
   it('the click of the live log is spoken as one short sentence, and the screen keeps it all', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     const input = {
       action: 'left_click',
       action_summary: 'Opens the most recent livestream (26/11)',
@@ -144,7 +144,7 @@ describe('the voice never reads raw data', () => {
   });
 
   it('what is typed is spoken, cut near eighty characters', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     const text = 'a'.repeat(SPOKEN_TEXT_CHARS) + ' o resto que não cabe';
     const outcome = await harness.screen('browser_type', { target: 'Busca', text });
     const spoken = outcome.verdict === 'held' ? outcome.item.spoken : '';
@@ -165,7 +165,7 @@ describe('the voice never reads raw data', () => {
   });
 
   it('a short typed text is spoken whole', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     const outcome = await harness.gate.screen({
       toolName: 'mcp__claude-in-chrome__computer',
       input: { action: 'type', text: 'Galãs Feios', tabId: 296160542 },
@@ -176,7 +176,7 @@ describe('the voice never reads raw data', () => {
   });
 
   it('a setting change is spoken with its new value, without the old one', async () => {
-    const harness = createHarness({ settings: { model: 'opus' } });
+    const harness = createManualHarness({ settings: { model: 'opus' } });
     const outcome = await harness.screen('setting_change', { key: 'model', value: 'sonnet' });
     expect(outcome.verdict === 'held' ? outcome.item.spoken : '').toBe(
       'Mudar o modelo para “sonnet”',

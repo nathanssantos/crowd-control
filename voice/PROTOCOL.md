@@ -46,7 +46,7 @@ every client receives every event; every command answers exactly once, on its ow
 | `voice.hello` | — | `protocolVersion`, `pid`, `models` {`vad`, `whisperSmall`, `whisperLarge`, `kokoro`: `loading`/`ready`/`unloaded`/`failed`}, `settings`, `wakeListening`, `captureConnected`, `children` [{`model`, `pid`}]: the watchdog and the `whisper-server` of each loaded whisper |
 | `configure` | any of the settings below | `settings`. Applies at once, without restart. Unknown or invalid fields fail with `param.invalid`, change nothing, and also emit the event `error` with `code: configure.refused` and the `field` |
 | `wake.set` | `enabled` bool | `wakeListening`. Off by default: until the service turns it on, speech that is not push-to-talk is not transcribed |
-| `ptt.open` | `id` (optional), `glossary` (optional list of words for this utterance only, such as code terms), `mode` (`hold`, the default, or `tap`), `timeoutSeconds` (tap only, default 8) | `id`, `mode`. Starts recording everything from the capture, with no wake phrase. Starts loading the large whisper. **`hold`** (press and release): it records until `ptt.close`. **`tap`**: it ends by itself when the person stops speaking (400 ms of silence), with `ptt.closed` and the `utterance`; with no speech before `timeoutSeconds`, it ends with `ptt.closed` (`timeout`) and no utterance; it never records more than 60 s. `ptt.close` and `ptt.cancel` also end a tap. Fails with `ptt.alreadyOpen` |
+| `ptt.open` | `id` (optional), `glossary` (optional list of words for this utterance only, such as code terms), `mode` (`hold`, the default, or `tap`), `timeoutSeconds` (tap only, default 8), `endOfSpeechMs` (tap only: the closing silence for this utterance, 400 to 3000 ms, for example a short one while an answer to an authorization is awaited) | `id`, `mode`. Starts recording everything from the capture, with no wake phrase. Starts loading the large whisper. **`hold`** (press and release): it records until `ptt.close`. **`tap`**: it ends by itself when the person stops speaking (400 ms of silence), with `ptt.closed` and the `utterance`; with no speech before `timeoutSeconds`, it ends with `ptt.closed` (`timeout`) and no utterance; it never records more than 60 s. `ptt.close` and `ptt.cancel` also end a tap. Fails with `ptt.alreadyOpen` |
 | `ptt.close` | — | `id`. The `utterance` event follows. Fails with `ptt.notOpen` |
 | `ptt.cancel` | — | `id` of the cancelled one, or null |
 | `capture.reset` | — | `reset: true`. A new capture starts: the detector forgets the speech it had open, so the next speech starts fresh. An announced speech still open ends with `speech.ended` (`voiced: false`). The service sends it before every `capture.start`, because the capture socket stays connected across captures |
@@ -74,6 +74,7 @@ every client receives every event; every command answers exactly once, on its ow
 | `playbackHeader` | `true` | Every stream starts with `CCPCM/1 rate=<rate> speech=<id>`, at both rates, so the helper's `play.*` events carry the speech id. `false` only for a helper whose `hello` has no `playbackSampleRates`: then the stream is raw 16 kHz, and 24 kHz is refused |
 | `echoCancelled` | `false` | Whether the helper's voice processing is on. It only travels in `speech.overAssistant` |
 | `followUpSeconds` | `6` | How long after a phrase said alone the next speech counts as the request |
+| `endOfSpeechMs` | `1000` | The silence (400 to 3000 ms) that closes an utterance in a conversation: a tap, a push-to-talk and the speech after a phrase said alone. Wake listening and speech over the assistant close after 400 ms |
 | `largeIdleSeconds` | `90` | The large whisper unloads after this long unused |
 
 ## Events
@@ -99,6 +100,12 @@ every client receives every event; every command answers exactly once, on its ow
 - **Confidence.** 1.0 when the phrase is heard as configured. Each tolerance lowers it: an interjection written another
   way (−0.1), the interjection glued to the name (−0.1), the name a letter off or with an inserted vowel (−0.15), the
   interjection missing at the start (−0.25).
+- **When an utterance ends.** Inside a conversation (a tap, a push-to-talk, the speech after a phrase said alone) an
+  utterance closes after `endOfSpeechMs` of silence, so a pause to think does not cut the sentence. Three cases stay
+  quick, at 400 ms: wake listening (the phrase keeps its timing), speech that starts over the assistant's own voice (a
+  stop or an interruption), and a tap opened with its own `endOfSpeechMs` (the service passes a short one while it
+  waits for a yes or a no). Whether a stretch started over the
+  assistant is decided when it starts.
 - **Noise is not speech.** An utterance counts only with at least 6 voiced frames (192 ms with speech probability at
   or above 0.5) and a run of at least 4 in a row (128 ms). Key clicks and thumps open the detector for a frame or two
   and never pass. A push-to-talk with less voice than that is dropped before the whisper (`littleVoice`), and a `tap`

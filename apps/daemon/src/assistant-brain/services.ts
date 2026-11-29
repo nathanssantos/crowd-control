@@ -104,6 +104,7 @@ type McpServerStatus = Awaited<ReturnType<typeof listAccountMcpServers>>[number]
 
 export interface WarmChecker extends Checker {
   warm?: () => void;
+  rest?: () => void;
   close?: () => void;
 }
 
@@ -673,6 +674,11 @@ export function createAssistantBrainServices(
   let waitingNotices: string[] = [];
   let assistantState: AssistantState = 'idle';
 
+  const followTheMode = () => {
+    if (settings().autonomy === 'auto') checker.warm?.();
+    else checker.rest?.();
+  };
+
   const flushNotices = () => {
     if (waitingNotices.length === 0 || !mayInterrupt(assistantState, brain.busy())) return;
     const notice = `Aviso do serviço. É novo e precisa da pessoa:\n${waitingNotices.join('\n')}`;
@@ -729,6 +735,9 @@ export function createAssistantBrainServices(
           assistantState = event.payload.status.state;
           flushNotices();
           return;
+        }
+        if (event.type === 'workspace.settings_changed') {
+          queueMicrotask(followTheMode);
         }
         if (event.type === 'assistant.conversation_chosen') {
           if (event.payload.sessionId === sessionId) return;

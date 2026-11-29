@@ -42,6 +42,7 @@ export interface PipelineSettings {
   wakePhrases: string[];
   voice: string;
   glossary: string[];
+  endOfSpeechMs?: number;
 }
 
 export interface PipelineLogger {
@@ -356,6 +357,7 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
       voice: current.voice,
       playbackSampleRate,
       echoCancelled: voiceProcessing,
+      ...(current.endOfSpeechMs === undefined ? {} : { endOfSpeechMs: current.endOfSpeechMs }),
     };
     const signature = JSON.stringify(body);
     if (!force && signature === configured) return Promise.resolve();

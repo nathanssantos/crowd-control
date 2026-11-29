@@ -205,6 +205,10 @@ describe('the wake phrase', () => {
     pipeline.settingsChanged();
     await settle();
     expect(voice.last('configure')?.glossary).toEqual(['loja', 'deploy']);
+    changeSettings({ endOfSpeechMs: 1500 });
+    pipeline.settingsChanged();
+    await settle();
+    expect(voice.last('configure')?.endOfSpeechMs).toBe(1500);
   });
 
   it('voice events become port events with ISO times', async () => {

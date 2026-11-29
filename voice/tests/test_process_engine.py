@@ -10,6 +10,7 @@ from assistant_voice.vad import VAD_FRAME_SAMPLES, SegmenterSettings
 
 SPEECH_LEVEL = 1000
 START = 1000.0
+CONVERSATION_SILENCE_MS = 480
 
 
 class ScriptedTranscriber:
@@ -42,7 +43,7 @@ class Rig:
             preload_large=self._preload,
             emit=lambda name, data: self.events.append((name, data)),
             timeline=self.timeline,
-            settings=VoiceSettings(name="Vega", wake_phrases=("ei {nome}", "ô {nome}")),
+            settings=VoiceSettings(name="Vega", wake_phrases=("ei {nome}", "ô {nome}"), end_of_speech_ms=CONVERSATION_SILENCE_MS),
             segmenter_settings=SegmenterSettings(minimum_silence_ms=256, minimum_speech_ms=64, padding_ms=0),
             clock=lambda: self.now,
         )
@@ -404,3 +405,57 @@ def test_without_the_reset_the_cut_speech_swallows_the_next_one():
     rig.feed(0.0, silence_seconds=0.1)
     rig.feed(0.5, silence_seconds=0.0)
     assert rig.names().count("speech.started") == 1
+
+
+
+def test_a_pause_shorter_than_the_conversation_silence_keeps_the_tap_open():
+    rig = Rig(large=["Abre o YouTube e procura os vídeos do GTA."])
+    rig.engine.configure({"endOfSpeechMs": 1000})
+    rig.engine.open_push_to_talk("tap-pause", (), mode="tap")
+    rig.feed(1.0, silence_seconds=0.8)
+    assert "ptt.closed" not in rig.names()
+    rig.feed(1.0, silence_seconds=1.1)
+    rig.engine.process_pending()
+    assert rig.data("ptt.closed")["reason"] == "speechEnded"
+    assert rig.data("utterance")["text"] == "Abre o YouTube e procura os vídeos do GTA."
+    assert rig.engine.jobs.empty()
+
+
+def test_a_tap_can_ask_for_a_short_silence_for_a_quick_answer():
+    rig = Rig(large=["Pode."])
+    rig.engine.configure({"endOfSpeechMs": 1000})
+    rig.engine.open_push_to_talk("tap-answer", (), mode="tap", end_of_speech_ms=400)
+    rig.feed(0.4, silence_seconds=0.45)
+    assert rig.data("ptt.closed")["reason"] == "speechEnded"
+
+
+def test_wake_listening_keeps_its_quick_silence():
+    rig = Rig(small=["Ei, Vega, abre o loop."], large=["abre o loop."])
+    rig.engine.configure({"endOfSpeechMs": 3000})
+    rig.feed(1.0, silence_seconds=0.3)
+    rig.engine.process_pending()
+    assert rig.names() == ["wake", "utterance"]
+
+
+def test_speech_over_the_assistant_closes_with_the_quick_silence():
+    rig = Rig(large=["Para."])
+    rig.engine.configure({"endOfSpeechMs": 3000})
+    rig.engine.open_push_to_talk("tap-stop", (), mode="tap")
+    rig.timeline.extend("say-9", now=START, seconds=10.0)
+    rig.feed(0.4, silence_seconds=0.3)
+    assert rig.data("ptt.closed")["reason"] == "speechEnded"
+
+
+def test_speech_after_an_utterance_in_a_new_tap_is_announced_at_once_and_arrives_whole():
+    rig = Rig(large=["Abre o YouTube.", "E procura os vídeos do GTA."])
+    rig.engine.open_push_to_talk("first", (), mode="tap")
+    rig.feed(1.0, silence_seconds=0.6)
+    rig.engine.open_push_to_talk("second", (), mode="tap")
+    events_before = len(rig.events)
+    rig.feed(0.1, silence_seconds=0.0)
+    assert rig.names()[events_before:] == ["speech.started"]
+    rig.feed(1.4, silence_seconds=0.6)
+    rig.engine.process_pending()
+    second = next(data for name, data in rig.events if name == "utterance" and data["id"] == "second")
+    assert second["text"] == "E procura os vídeos do GTA."
+    assert second["audioEndAt"] - second["audioStartAt"] >= 1400

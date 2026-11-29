@@ -801,10 +801,15 @@ describe('the fixed rules', () => {
     expect(FIXED_RULES).toContain('{{secret:PROJECT:KEY}}');
   });
 
-  it('make it act without asking for each step and without announcing what it will do', () => {
+  it('make it act without asking for each step, without narrating each step, and quiet is fine', () => {
     expect(FIXED_RULES).toContain('Do not ask the person for permission for each step.');
-    expect(FIXED_RULES).toContain('Do not announce what you are about to do');
+    expect(FIXED_RULES).toContain(
+      'Now and then, when it is natural, you may say in a few words what you are about to do',
+    );
+    expect(FIXED_RULES).toContain('do not narrate each step or repeat the request back');
+    expect(FIXED_RULES).toContain('working quietly is fine');
     expect(FIXED_RULES).not.toContain('first say in one short sentence what you are going to do');
+    expect(FIXED_RULES).not.toContain('never as a habit');
   });
 });
 

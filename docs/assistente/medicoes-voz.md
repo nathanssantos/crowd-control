@@ -533,6 +533,60 @@ como palavra. As amostras, `pm_alex`:
 - `.local/assistant-samples/name/na-frase.wav`: "TARS está ouvindo. Diga ei
   TARS e o seu pedido."
 
+## Quanto silêncio fecha uma fala
+
+Na terceira conversa de verdade (29/11/2026, `sessao-2026-11-29T10-32-07-668Z.jsonl`), o dono disse: "tem que dar um
+pouco mais de tempo sem eu falar antes de começar a pensar; senão eu paro um pouco para pensar no meio da frase e ele
+já vai". O detector fechava a fala depois de 400 ms de silêncio.
+
+**O que o registro mostra** (ele tem só eventos, sem áudio, então não dá para medir as pausas dele em milissegundos):
+duas das 17 falas chegaram cortadas no meio. "Pô, eu quero que tu abra o YouTube pra mim e procura aí" (o assistente
+respondeu que a frase parou no "procura aí"), e "Tá, mas dado o histórico do Bitcoin aí e que ele já teve a sua alta bem
+além disso," seguida, 31 s depois, de "O resto da pergunta é…".
+
+**As pausas dentro de um pedido, no corpus** (155 pedidos com voz sintética: comandos, ditados de 2 a 3 frases, falas de
+3 a 22 s). A maior pausa dentro de um pedido: comandos 128 ms; chamada com pedido 192 ms; ditados 448 ms, entre as
+frases. Com 400 ms, 5 dos 32 ditados se partiriam; com 600 ms ou mais, nenhum. A voz sintética não para para pensar:
+esses números são o piso.
+
+**O que a literatura diz** (conferido em 29/11/2026):
+- Heldner e Edlund, "Pauses, gaps and overlaps in conversations", *Journal of Phonetics* 38 (2010), em três corpora de
+  conversa: um limiar de silêncio de 500 ms, comum em detectores de fim de fala, pega 56% a 60% das pausas dentro da
+  fala de uma pessoa (que não são fim de turno); com 1.000 ms, ainda pega 28% a 31%. A troca de turno mais comum tem
+  uma folga de uns 200 ms. [PDF](https://staff.fnwi.uva.nl/r.fernandezrovira/teaching/cosp/cosp2016/docs/HeldnerEdlund2010.pdf)
+- OpenAI Realtime: `silence_duration_ms` padrão de 500 ms no modo por silêncio, e um modo por conteúdo
+  (`semantic_vad`). [Guia](https://developers.openai.com/api/docs/guides/realtime-vad)
+- LiveKit Agents: espera mínima de 0,5 s e máxima de 3 s (6 s nas versões antigas), com um modelo que decide pelo
+  conteúdo entre as duas. [Ajuste de turnos](https://docs.livekit.io/agents/logic/turns/tuning/)
+- Pipecat: `stop_secs` de 0,2 s quando há um detector de turno por conteúdo, e 0,8 s nos exemplos sem ele.
+  [Silero no Pipecat](https://docs.pipecat.ai/api-reference/server/utilities/audio/silero-vad-analyzer)
+
+**A escolha: 1.000 ms na conversa, ajustável de 400 a 3.000 ms.** Os produtos ficam em 0,5 s porque contam com um
+modelo que lê o conteúdo; sem ele, 0,8 s é o exemplo. A literatura diz que 500 ms corta mais da metade das pausas de
+quem pensa no meio da frase, e 1.000 ms corta perto de 30%: metade do erro, pelo preço de 0,6 s a mais. Passar de 1 s
+cobra mais latência em toda resposta e ganha pouco. O resto fica para a outra metade, que a trilha da cara está
+construindo: quando ele volta a falar enquanto o assistente ainda pensa, as duas partes viram um pedido só.
+
+**O custo, medido com o ajudante em modo de teste** (voz Eddy, "Abre o loop da loja e me diz se o build passou.", 3
+vezes cada, whisper large carregado), do fim da fala até o `utterance`:
+
+| Silêncio que fecha | Mediana | Faixa |
+|---|---|---|
+| 400 ms (antes) | 1,43 s | 1,28 a 1,98 s |
+| **1.000 ms (agora)** | **1,91 s** | 1,89 a 1,92 s |
+| 400 ms pedido pelo próprio toque (resposta a uma autorização) | 1,27 s | 1,25 a 1,27 s |
+
+**O que continua rápido:**
+- **a chamada** ("ei, nome"): a escuta da chamada fecha em 400 ms;
+- **mandar parar e interromper:** a fala que começa por cima da voz do assistente fecha em 400 ms, e o sinal de fala
+  sobre o assistente continua saindo em uns 46 ms, antes de qualquer fechamento;
+- **a resposta a uma autorização** ("pode", "não"): o toque aceita o próprio `endOfSpeechMs`. A proposta para a trilha do
+  pipeline: quando o runtime espera um sim ou um não, abrir o toque da continuação com `endOfSpeechMs: 400`.
+
+**O ajuste.** `endOfSpeechMs` entrou nos ajustes do assistente (`packages/protocol`), livre no portão nos dois sentidos
+(`packages/assistant-gate/src/settings.ts`), e chega ao processo de voz pelo `configure` (o pipeline o repassa). "Espera
+mais antes de responder" muda esse número.
+
 ## O que isso diz ao plano
 
 - **O large cabe nesta máquina,** com folga de processador: 0,8 a 1,1 s por fala. Com o Kokoro, o detector e o small,

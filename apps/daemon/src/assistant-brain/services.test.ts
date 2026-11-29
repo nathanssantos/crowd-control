@@ -81,12 +81,15 @@ function setup(
   const judge = createScriptedJudge((items) =>
     items.map((item) => ({ itemId: item.id, verdict }) as JudgeVerdict),
   );
-  const checkerLife = { warms: 0, closes: 0 };
+  const checkerLife = { warms: 0, rests: 0, closes: 0 };
   const checker = Object.assign(
     createScriptedChecker(() => 'ask'),
     {
       warm: () => {
         checkerLife.warms += 1;
+      },
+      rest: () => {
+        checkerLife.rests += 1;
       },
       close: () => {
         checkerLife.closes += 1;
@@ -710,17 +713,31 @@ describe('memory, cards, files and secrets, wired in the service', () => {
     });
   });
 
-  it('the spare checker starts with the session only in automatic mode, and stops with it', async () => {
-    const { services, manager, checkerLife } = setup();
-    await services.warm({ name: 'Case', model: 'sonnet', persona: TURN.persona });
-    expect(checkerLife.warms).toBe(0);
-    manager.updateSettings({
-      assistant: { ...assistantSettingsOf(manager.snapshot().settings), autonomy: 'auto' },
-    });
+  it('the spare checker starts with the session in the default automatic mode, and stops with it', async () => {
+    const { services, checkerLife } = setup();
     await services.warm({ name: 'Case', model: 'sonnet', persona: TURN.persona });
     expect(checkerLife.warms).toBe(1);
     services.stop();
     expect(checkerLife.closes).toBe(1);
+  });
+
+  it('the spare rests when the mode goes to manual, does not start in manual, and returns with auto', async () => {
+    const { services, manager, checkerLife, settle } = setup();
+    await services.start();
+    const mode = (autonomy: 'auto' | 'manual') => {
+      manager.updateSettings({
+        assistant: { ...assistantSettingsOf(manager.snapshot().settings), autonomy },
+      });
+    };
+    mode('manual');
+    await settle();
+    expect(checkerLife.rests).toBe(1);
+    await services.warm({ name: 'Case', model: 'sonnet', persona: TURN.persona });
+    expect(checkerLife.warms).toBe(0);
+    mode('auto');
+    await settle();
+    expect(checkerLife.warms).toBe(1);
+    services.stop();
   });
 
   it('a sensitive value typed waits for the person, and nothing recorded holds it', async () => {

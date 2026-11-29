@@ -69,3 +69,12 @@ def test_an_utterance_without_a_long_enough_voiced_run_is_not_speech():
 def test_the_default_gate_needs_six_voiced_frames_and_a_run_of_four():
     defaults = SegmenterSettings()
     assert (defaults.minimum_voiced_frames, defaults.minimum_voiced_run_frames) == (6, 4)
+
+
+def test_a_longer_silence_given_per_frame_keeps_the_utterance_open_through_a_pause():
+    segmenter = UtteranceSegmenter(SETTINGS)
+    probabilities = [0.9] * 6 + [0.0] * 8 + [0.9] * 6 + [0.0] * 20
+    found = [u for p in probabilities if (u := segmenter.push(p, minimum_silence_ms=320)) is not None]
+    assert [(u.start_sample, u.end_sample) for u in found] == [(0, 20 * 16)]
+    quick = UtteranceSegmenter(SETTINGS)
+    assert len([u for p in probabilities if (u := quick.push(p)) is not None]) == 2

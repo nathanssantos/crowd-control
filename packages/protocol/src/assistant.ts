@@ -50,6 +50,8 @@ const ANNOUNCEMENT_LENGTH = 400;
 const WRITTEN_LENGTH = 2000;
 const MIN_CONVERSATION_SECONDS = 5;
 const MAX_CONVERSATION_SECONDS = 600;
+const SHORTEST_END_OF_SPEECH_MS = 400;
+const LONGEST_END_OF_SPEECH_MS = 3000;
 
 export const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 export type EffortLevel = (typeof EFFORT_LEVELS)[number];
@@ -97,6 +99,7 @@ export const assistantSettingsObjectSchema = z.object({
     .int()
     .min(MIN_CONVERSATION_SECONDS)
     .max(MAX_CONVERSATION_SECONDS),
+  endOfSpeechMs: z.number().int().min(SHORTEST_END_OF_SPEECH_MS).max(LONGEST_END_OF_SPEECH_MS),
   home: z.string().trim().min(1).max(SETTING_TEXT_LENGTH).nullable(),
   personaPath: z.string().trim().min(1).max(SETTING_TEXT_LENGTH).nullable(),
   model: z.string().trim().min(1).max(PHRASE_LENGTH),
@@ -215,7 +218,7 @@ export const assistantStatusSchema = z.object({
   talk: z.enum(TALK_MODES),
   dictatingFor: z.string().nullable(),
   handedOverTo: z.string().nullable(),
-  autonomy: z.enum(ASSISTANT_AUTONOMY_MODES).default('manual'),
+  autonomy: z.enum(ASSISTANT_AUTONOMY_MODES).default('auto'),
   terminalPermissionMode: z.string().nullable().default(null),
   window: z.object({
     available: z.boolean(),
@@ -254,7 +257,7 @@ export const STARTING_ASSISTANT_STATUS: AssistantStatus = {
   talk: 'none',
   dictatingFor: null,
   handedOverTo: null,
-  autonomy: 'manual',
+  autonomy: 'auto',
   terminalPermissionMode: null,
   window: NO_WINDOW,
 };

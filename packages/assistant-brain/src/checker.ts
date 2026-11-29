@@ -30,6 +30,7 @@ interface Spare {
 
 export interface ModelChecker extends Checker {
   warm(): void;
+  rest(): void;
   close(): void;
 }
 
@@ -114,6 +115,10 @@ export function createModelChecker(optionsNow: () => ModelCheckOptions): ModelCh
       } finally {
         keepOneSpare();
       }
+    },
+    rest() {
+      if (spare !== null) discard(spare);
+      spare = null;
     },
     close() {
       closed = true;

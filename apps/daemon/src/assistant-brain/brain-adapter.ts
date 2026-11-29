@@ -157,9 +157,12 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
               effort,
               knownModels: extras.knownModels(),
               rewriteInput: extras.rewriteInput,
-              afterTool: extras.afterTool,
             }
           : {}),
+        afterTool: (call, response) => {
+          if (turn !== null) emit({ kind: 'acted', turnId: turn.id });
+          return extras?.afterTool(call, response);
+        },
         resume: options.storedSession(),
         handlers: {
           onText: (text) => {

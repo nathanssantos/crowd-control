@@ -75,7 +75,7 @@ class UtteranceSegmenter:
             return None
         return self._speech_start_frame * self.settings.frame_samples
 
-    def push(self, speech_probability: float) -> Utterance | None:
+    def push(self, speech_probability: float, minimum_silence_ms: int | None = None) -> Utterance | None:
         frame = self._frame_index
         self._frame_index += 1
         if self._speech_start_frame is None:
@@ -92,7 +92,8 @@ class UtteranceSegmenter:
             self._silent_frames = 0
             return None
         self._silent_frames += 1
-        if self._silent_frames < self.settings.frames_for(self.settings.minimum_silence_ms):
+        silence_ms = self.settings.minimum_silence_ms if minimum_silence_ms is None else minimum_silence_ms
+        if self._silent_frames < self.settings.frames_for(silence_ms):
             return None
         return self._close(decided_at_frame=frame + 1)
 
