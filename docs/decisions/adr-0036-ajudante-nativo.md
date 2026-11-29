@@ -261,5 +261,5 @@ As medidas estão em `docs/assistente/medicoes-ajudante.md`, seção "Rodada 7".
 - **A árvore de processos segue o dono.** A ferramenta é dona do serviço, e o serviço é dono do ajudante e do
   processo de voz. Cada um para quando o dono some, de qualquer jeito que ele suma.
 - **Dois comandos novos:** `play.tone`, um som curto gerado na hora, no volume da fala; e `url.open`, só para endereços
-  `http` e `https`. O pipeline exporta um objeto `desktop` com estes e os outros comandos da área de trabalho, com os
-  erros como resultado.
+  `http` e `https`. O `app.open` também acha um app pelo nome que a pessoa vê. O pipeline exporta um objeto `desktop`
+  no formato que o serviço espera (`AssistantDesktop`), e uma recusa do ajudante chega como erro com o código dele.

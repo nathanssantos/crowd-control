@@ -154,8 +154,8 @@ ASSISTANT_VOICE_MODELS=<pasta dos modelos> pnpm assistant:pipeline:test
 menos o modelo. Ela sobe o serviço no modo `native`, numa porta e numa pasta próprias (nunca a 4317, nunca
 `~/.crowd-control`), com o pipeline de voz, a cara do serviço na janela nativa e um cérebro que só repete o que
 entendeu. Com `--brain real`, o serviço usa o Claude Code da conta em uso, com a casa do assistente dentro da pasta da
-sessão. Ela não pede nada digitado, para no fim sozinha e grava um log em `.local/assistant-live/`. O que ela fala sai pela
-voz do assistente. O Ctrl+C para o serviço e tudo abaixo dele. As opções estão em
+sessão. Ela não pede nada digitado, para no fim sozinha e grava um log em `.local/assistant-live/`. O que ela fala sai pelo
+`POST /api/assistant/announce`, na voz do assistente. O Ctrl+C para o serviço e tudo abaixo dele. As opções estão em
 `pnpm assistant:live --help`; as partes puras dela (opções, log, ambiente do serviço, eventos do serviço, permissão,
 cérebro de eco) têm testes de unidade no portão.
 
