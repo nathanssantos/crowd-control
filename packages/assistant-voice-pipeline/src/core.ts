@@ -24,6 +24,11 @@ import { z } from 'zod';
 import { holderOf, isoFromEpochMs, utteranceFrom } from './mapping.ts';
 import { VoiceCommandError } from './voiceCommandError.ts';
 import {
+  askForMicrophone,
+  type MicrophoneStatus,
+  microphoneStatus,
+} from './microphone-permission.ts';
+import {
   type InstallFailureReason,
   speakStopSchema,
   type VoiceProcessCommand,
@@ -161,6 +166,15 @@ export const NOISE_FLOOR_DBFS = -110;
 export const MICROPHONE_SILENT_REASON = 'the microphone delivers only silence';
 export const MICROPHONE_WENT_SILENT_REASON = 'the microphone went silent';
 export const MICROPHONE_PERMISSION_REASON = 'the microphone permission is missing';
+export const MICROPHONE_UNASKED_REASON = 'the microphone permission was never asked';
+export const MICROPHONE_ASKING_REASON = 'waiting for the answer to the microphone dialog';
+const PROBLEM_OF_REASON: Readonly<
+  Record<string, 'permission' | 'permission_unasked' | 'permission_pending'>
+> = {
+  [MICROPHONE_PERMISSION_REASON]: 'permission',
+  [MICROPHONE_UNASKED_REASON]: 'permission_unasked',
+  [MICROPHONE_ASKING_REASON]: 'permission_pending',
+};
 export const PERMISSION_RECHECK_MS = 1000 * 5; // 5 s
 export const SILENT_MICROPHONE_MS = 1000 * 5; // 5 s
 export const CAPTURE_RETRY_DELAYS_MS = [500, 1000, 2000, 4000, 8000];
@@ -182,6 +196,8 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
   let microphoneHealth = 'delivering';
   let nextStartAt = 0;
   let permissionMissing = false;
+  let mayAsk = false;
+  let asking = false;
   let cancelPermissionWatch: (() => void) | null = null;
   let followUpUntil: number | null = null;
   let followUpTap = false;
@@ -242,7 +258,7 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
     microphoneState = state;
     microphoneReason = reason;
     for (const listener of [...healthListeners]) listener({ kind: 'microphone', state, reason });
-    const problem = reason === MICROPHONE_PERMISSION_REASON ? 'permission' : 'silent';
+    const problem = (reason === null ? undefined : PROBLEM_OF_REASON[reason]) ?? 'silent';
     const health = state === 'failed' ? problem : 'delivering';
     if (health !== microphoneHealth) {
       microphoneHealth = health;
@@ -304,6 +320,60 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
           void reconcileCapture();
         });
     });
+  };
+
+  const sleep = (ms: number) =>
+    new Promise<void>((resolve) => {
+      clock.after(ms, resolve);
+    });
+
+  const askNow = () => {
+    mayAsk = false;
+    asking = true;
+    cancelPermissionWatch?.();
+    cancelPermissionWatch = null;
+    setMicrophone('failed', MICROPHONE_ASKING_REASON);
+    void askForMicrophone(helper, { now: () => clock.now().getTime(), sleep }).then((answer) => {
+      asking = false;
+      if (answer === 'granted') {
+        permissionMissing = false;
+        nextStartAt = 0;
+        if (!captureWanted()) setMicrophone('off');
+        void reconcileCapture();
+        return;
+      }
+      setMicrophone(
+        'failed',
+        answer === 'denied' ? MICROPHONE_PERMISSION_REASON : MICROPHONE_UNASKED_REASON,
+      );
+      watchPermission();
+    });
+  };
+
+  const permissionRefused = async () => {
+    const status = await microphoneStatus(helper).catch((): MicrophoneStatus => 'undetermined');
+    if (status === 'refused') {
+      setMicrophone('failed', MICROPHONE_PERMISSION_REASON);
+      watchPermission();
+      return;
+    }
+    if (status === 'granted') {
+      permissionMissing = false;
+      scheduleRetry();
+      return;
+    }
+    if (mayAsk) {
+      askNow();
+      return;
+    }
+    if (!asking) setMicrophone('failed', MICROPHONE_UNASKED_REASON);
+    watchPermission();
+  };
+
+  const personWantsMicrophone = () => {
+    if (asking) return;
+    mayAsk = true;
+    if (permissionMissing && microphoneReason === MICROPHONE_UNASKED_REASON) askNow();
   };
 
   const restartCapture = (reason: string) => {
@@ -370,17 +440,18 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
             return error instanceof Error ? error.message : String(error);
           });
         if (failure === null) {
+          mayAsk = false;
           capturing = true;
           awaitFirstAudio();
         } else if (failure === MICROPHONE_PERMISSION_REASON) {
           permissionMissing = true;
-          setMicrophone('failed', failure);
-          watchPermission();
+          await permissionRefused();
         } else {
           setMicrophone('failed', failure);
           scheduleRetry();
         }
       } else if (!wanted) {
+        mayAsk = false;
         clearMicrophoneTimers();
         if (capturing) {
           await callHelper('capture.stop');
@@ -886,6 +957,9 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
         return;
       case 'talk':
         talk(command.action);
+        return;
+      case 'ask_microphone':
+        personWantsMicrophone();
         return;
       case 'follow_up':
         if (command.seconds === null) {

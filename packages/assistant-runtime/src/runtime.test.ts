@@ -1926,3 +1926,80 @@ describe('a spoken request to a project conversation, shown before it goes', () 
     expect(written.state()).toBe('thinking');
   });
 });
+
+describe('the microphone permission and the speech that does not need it', () => {
+  function followedBrain() {
+    const listeners: ((event: BrainEvent) => void)[] = [];
+    const brain: Brain = {
+      listen: (listener) => {
+        listeners.push(listener);
+        return () => undefined;
+      },
+      send: () => undefined,
+      interrupt: () => undefined,
+    };
+    return {
+      brain,
+      emit: (event: BrainEvent) => {
+        for (const listener of listeners) listener(event);
+      },
+    };
+  }
+  const PROJECT = {
+    folder: '/dev/shop',
+    sessionId: 'session-1',
+    terminalId: null,
+    origin: 'running' as const,
+    title: 'Corrige o frete',
+    canType: true,
+  };
+  const asks = (rig: Bench) => rig.kinds().filter((kind) => kind === 'ask_microphone').length;
+
+  it('only an action of the person asks for the microphone: talking, turning the call by voice on, attaching a conversation', () => {
+    const raw = rawVoice();
+    const rig = bench({ wakeByVoice: true }, { voice: raw });
+    expect(asks(rig)).toBe(0);
+    rig.runtime.talk('tap');
+    expect(asks(rig)).toBe(1);
+    rig.runtime.talk('tap');
+    expect(asks(rig)).toBe(1);
+    rig.change({ wakeByVoice: false });
+    rig.change({ wakeByVoice: true });
+    expect(asks(rig)).toBe(2);
+    rig.runtime.setProjectConversation(PROJECT);
+    rig.runtime.setProjectConversation({ ...PROJECT, title: 'outro título' });
+    expect(asks(rig)).toBe(3);
+  });
+
+  it('the dialog waiting for an answer has its own reason, and a permission never asked blocks nothing', () => {
+    const raw = rawVoice();
+    const rig = bench({}, { voice: raw });
+    raw.emit({ kind: 'microphone_health', delivering: false, problem: 'permission_unasked' });
+    rig.clock.advance(HEALTH_SETTLE_MS);
+    expect(rig.runtime.status().reason).toBeNull();
+    expect(rig.runtime.talk('tap')).toBe('accepted');
+    raw.emit({ kind: 'microphone_health', delivering: false, problem: 'permission_pending' });
+    rig.clock.advance(HEALTH_SETTLE_MS);
+    expect(rig.runtime.status().reason).toBe('microphone_permission_pending');
+  });
+
+  it('a microphone problem never silences an answer to a typed request, nor an announcement', () => {
+    const raw = rawVoice();
+    const { brain, emit } = followedBrain();
+    const rig = bench({}, { voice: raw, brain });
+    rig.runtime.setProjectConversation(PROJECT);
+    emit({ kind: 'started', turnId: 'typed-1', text: 'oi, teste', source: 'typed' });
+    raw.emit({ kind: 'microphone_health', delivering: false, problem: 'permission' });
+    rig.clock.advance(HEALTH_SETTLE_MS);
+    expect(rig.runtime.status().reason).toBe('microphone_permission');
+    emit({ kind: 'piece', turnId: 'typed-1', text: 'Estou aqui.' });
+    expect(rig.commands()).toContainEqual(
+      expect.objectContaining({ kind: 'speak', text: 'Estou aqui.' }),
+    );
+    expect(rig.runtime.status().state).toBe('speaking');
+    expect(rig.said()).toEqual([expect.objectContaining({ text: 'Estou aqui.', cut: false })]);
+    emit({ kind: 'started', turnId: 'typed-2', text: 'e agora?', source: 'typed' });
+    expect(rig.heard()).toEqual(['oi, teste', 'e agora?']);
+    expect(rig.runtime.announce('O microfone não está liberado.')).toBe('spoken');
+  });
+});

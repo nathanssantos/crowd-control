@@ -136,7 +136,19 @@ function unavailableReasonOf(
   return brain === null ? 'no_brain' : null;
 }
 
-type MicrophoneProblem = 'microphone_silent' | 'microphone_permission';
+type MicrophoneProblem =
+  'microphone_silent' | 'microphone_permission' | 'microphone_permission_pending';
+const MICROPHONE_REASONS: ReadonlySet<UnavailableReason> = new Set<MicrophoneProblem>([
+  'microphone_silent',
+  'microphone_permission',
+  'microphone_permission_pending',
+]);
+const PROBLEM_REASONS = {
+  silent: 'microphone_silent',
+  permission: 'microphone_permission',
+  permission_pending: 'microphone_permission_pending',
+  permission_unasked: null,
+} as const;
 
 export function createAssistantRuntime(options: AssistantRuntimeOptions): AssistantRuntime {
   const { voice, brain, clock, settings } = options;
@@ -169,10 +181,13 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
   let handedOverTo: string | null = null;
   let terminalPermissionMode: string | null = null;
   let projectConversation: ProjectConversation | null = null;
+  let wokeByVoice = settings().wakeByVoice;
   let pendingRequest: PendingRequest | null = null;
   let windowState: AssistantStatus['window'] = NO_WINDOW;
   const timers = new Map<string, () => void>();
   const subscriptions: (() => void)[] = [];
+
+  const speechBlocked = () => reason !== null && !MICROPHONE_REASONS.has(reason);
 
   const send = (command: VoiceCommand) => {
     voice?.send(command);
@@ -250,7 +265,12 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     conversationTitle,
     model: settings().model,
     effort: settings().effort,
-    state: reason !== null ? 'unavailable' : muted ? 'muted' : phase,
+    state:
+      reason !== null && (speechBlocked() || phase === 'idle')
+        ? 'unavailable'
+        : muted
+          ? 'muted'
+          : phase,
     reason,
     muted,
     microphoneOpen,
@@ -308,7 +328,14 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
   function changeReason(): boolean {
     const next = unavailableReasonOf(voice, brain) ?? hostProblem ?? microphoneProblem;
     if (next === reason) return false;
-    if (next !== null) {
+    if (next !== null && MICROPHONE_REASONS.has(next)) {
+      talk = 'none';
+      cancelTimer('listen');
+      cancelTimer('transcription');
+      if (phase === 'listening') phase = 'idle';
+      dictation = null;
+      awaitingDictation = null;
+    } else if (next !== null) {
       leaveConversation();
       fallAsleep({ tone: false });
       dictation = null;
@@ -779,13 +806,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
         takenBy = null;
         break;
       case 'microphone_health':
-        healthReported(
-          event.delivering
-            ? null
-            : event.problem === 'permission'
-              ? 'microphone_permission'
-              : 'microphone_silent',
-        );
+        healthReported(event.delivering ? null : PROBLEM_REASONS[event.problem ?? 'silent']);
         break;
       case 'push_to_talk':
         talkFrom(event.pressed ? 'press' : 'release');
@@ -810,12 +831,12 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
   const adoptsServiceTurn = (event: BrainEvent) =>
     event.kind === 'piece' &&
     (turn === null || turn.done) &&
-    reason === null &&
+    !speechBlocked() &&
     handedOverTo === null &&
     (phase === 'idle' || phase === 'waiting');
 
   const adoptStartedTurn = (event: Extract<BrainEvent, { kind: 'started' }>) => {
-    if (reason !== null || turn?.id === event.turnId) return;
+    if (speechBlocked() || turn?.id === event.turnId) return;
     if (turn !== null) silenceTurn();
     if (event.source === 'typed') {
       options.onCaption({
@@ -912,6 +933,9 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     if (reason !== null) return 'unavailable';
     if (muted) return 'muted';
     const now = clock.now().getTime();
+    if (action === 'press' || (action === 'tap' && talk === 'none')) {
+      send({ kind: 'ask_microphone' });
+    }
     if (action === 'press') {
       beginListening('hold');
       pressedAt = now;
@@ -970,6 +994,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
       publish();
     },
     setProjectConversation: (conversation) => {
+      if (conversation !== null && projectConversation === null) send({ kind: 'ask_microphone' });
       projectConversation = conversation;
       if (conversation?.canType !== true) dropPendingRequest();
       if (conversation === null && handedOverTo === null) terminalPermissionMode = null;
@@ -987,7 +1012,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
       return true;
     },
     announce: (text, voice) => {
-      if (reason !== null) return 'unavailable';
+      if (speechBlocked()) return 'unavailable';
       if (muted) return 'muted';
       if (!speaksAloud(settings())) return 'voice_off';
       const speechId = options.newId();
@@ -998,7 +1023,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
       return 'spoken';
     },
     write: (text) => {
-      if (reason !== null) return 'unavailable';
+      if (speechBlocked()) return 'unavailable';
       continuable = null;
       continuing = false;
       const id = options.newId();
@@ -1045,6 +1070,9 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
       publish();
     },
     settingsChanged: () => {
+      const wakesByVoice = settings().wakeByVoice;
+      if (wakesByVoice && !wokeByVoice) send({ kind: 'ask_microphone' });
+      wokeByVoice = wakesByVoice;
       refreshHours();
       if (!speaksAloud(settings()) && phase === 'speaking') leaveConversation();
       if (phase === 'listening' && talk === 'none' && !wakeAllowed()) {
