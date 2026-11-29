@@ -32,6 +32,7 @@ export const LISTEN_TIMEOUT_MS = 1000 * 8; // 8 s
 export const TRANSCRIPTION_GRACE_MS = 1000 * 5; // 5 s
 export const NOISE_GRACE_MS = 800;
 export const HEARD_NOTHING_MS = 2500;
+export const CONTINUE_WINDOW_MS = 1000 * 4; // 4 s
 export const HOURS_CHECK_MS = 1000 * 60; // 1 min
 export const VOLUME_STEP = 0.2;
 const VOLUME_STEPS = 100;
@@ -73,6 +74,17 @@ interface Turn {
   done: boolean;
   waitsForYou: boolean;
   listensAfter: boolean;
+  spoke: boolean;
+  acted: boolean;
+  held: string;
+}
+
+interface Continuable {
+  turnId: string;
+  text: string;
+  captionId: string;
+  at: string;
+  endedAt: number;
 }
 
 export interface AssistantRuntimeOptions {
@@ -133,6 +145,8 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
   let conversation: Conversation = 'asleep';
   let conversationTitle: string | null = null;
   let beforeSpeech: Phase | null = null;
+  let continuable: Continuable | null = null;
+  let continuing = false;
   const announcements = new Set<string>();
   let pressedAt = 0;
   let ducked = false;
@@ -334,7 +348,37 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     const before = beforeSpeech;
     beforeSpeech = null;
     if (before === null || phase !== 'listening' || talk !== 'none') return;
+    if (before === 'thinking') {
+      backToTheTurn();
+      return;
+    }
     phase = before === 'waiting' ? 'waiting' : 'idle';
+  }
+
+  function backToTheTurn() {
+    continuing = false;
+    if (turn === null) {
+      phase = 'idle';
+      return;
+    }
+    phase = 'thinking';
+    if (turn.held !== '' && voiceOn() && !turn.caption.cut) {
+      const speechId = options.newId();
+      turn.pending.push({ speechId, length: turn.held.length });
+      turn.spoke = true;
+      send({ kind: 'speak', speechId, text: turn.held, voice: settings().voice });
+      turn.held = '';
+      phase = 'speaking';
+      return;
+    }
+    if (turn.done && turn.pending.length === 0) finishTurn();
+  }
+
+  function continuableNow(): boolean {
+    if (continuable === null || turn?.id !== continuable.turnId) return false;
+    if (turn.spoke || turn.acted) return false;
+    if (!voiceOn() && turn.caption.text !== '') return false;
+    return clock.now().getTime() - continuable.endedAt <= CONTINUE_WINDOW_MS;
   }
 
   const leaveConversation = () => {
@@ -393,6 +437,9 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
       done: false,
       waitsForYou: false,
       listensAfter,
+      spoke: false,
+      acted: false,
+      held: '',
     };
     phase = 'thinking';
   };
@@ -474,9 +521,12 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     cancelTimer('heard_nothing');
     const before = beforeSpeech;
     beforeSpeech = null;
+    const joining = continuing ? continuable : null;
+    continuing = false;
     const ignored = () => {
       if (before !== null && phase === 'listening' && talk === 'none') {
-        phase = before === 'waiting' ? 'waiting' : 'idle';
+        if (before === 'thinking') backToTheTurn();
+        else phase = before === 'waiting' ? 'waiting' : 'idle';
       }
     };
     if (deliverDictation(text, id)) return;
@@ -502,16 +552,26 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     cancelTimer('noise');
     cancelTimer('listen');
     cancelTimer('transcription');
+    const joined =
+      kind === 'request' &&
+      joining !== null &&
+      turn?.id === joining.turnId &&
+      !turn.acted &&
+      !turn.spoke;
+    const request = joined ? `${joining.text} ${text}` : text;
+    const captionId = joined ? joining.captionId : id;
+    const captionAt = joined ? joining.at : at;
     options.onCaption({
-      id,
+      id: captionId,
       assistantId,
       role: 'person',
-      text,
-      at,
+      text: request,
+      at: captionAt,
       voiced: 0,
       cut: false,
       outcome: 'done',
     });
+    continuable = null;
     if (kind === 'wake' && phase === 'listening') {
       listenUntilQuiet();
       return;
@@ -519,9 +579,19 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     talk = 'none';
     switch (kind) {
       case 'request':
+        if (joined && turn !== null && turn.caption.text !== '') showTurn({ cut: true });
         interruptTurn();
         cancelTimer('conversation');
-        startTurn(text);
+        startTurn(request);
+        if (turn !== null && !overlapsOwnVoice) {
+          continuable = {
+            turnId: turn.id,
+            text: request,
+            captionId,
+            at: captionAt,
+            endedAt: clock.now().getTime(),
+          };
+        }
         if (!speaksAloud(current)) armWindow();
         return;
       case 'close':
@@ -564,7 +634,12 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
         break;
       case 'speech_started':
         cancelTimer('noise');
-        if (personAddressesIt(event.overlapsAssistant)) {
+        if (!event.overlapsAssistant && phase === 'thinking' && continuableNow()) {
+          beforeSpeech = 'thinking';
+          continuing = true;
+          phase = 'listening';
+          cancelTimer('heard_nothing');
+        } else if (personAddressesIt(event.overlapsAssistant)) {
           beforeSpeech ??= phase;
           phase = 'listening';
           cancelTimer('heard_nothing');
@@ -679,18 +754,26 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     switch (event.kind) {
       case 'piece':
         showTurn({ text: turn.caption.text + event.text });
+        if (continuing && phase === 'listening') {
+          turn.held += event.text;
+          break;
+        }
         if (!turn.caption.cut && voiceOn() && (phase === 'thinking' || phase === 'speaking')) {
           const speechId = options.newId();
           turn.pending.push({ speechId, length: event.text.length });
+          turn.spoke = true;
           send({ kind: 'speak', speechId, text: event.text, voice: settings().voice });
           phase = 'speaking';
         }
+        break;
+      case 'acted':
+        turn.acted = true;
         break;
       case 'done':
         turn.done = true;
         turn.waitsForYou = event.waitsForYou;
         showTurn({ outcome: 'done' });
-        if (turn.pending.length === 0) finishTurn();
+        if (turn.pending.length === 0 && !continuing) finishTurn();
         break;
       case 'failed': {
         const failed = turn;
@@ -811,6 +894,8 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     },
     write: (text) => {
       if (reason !== null) return 'unavailable';
+      continuable = null;
+      continuing = false;
       const id = options.newId();
       options.onCaption({
         id,
