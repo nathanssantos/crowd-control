@@ -1,9 +1,15 @@
 import { CheckIcon, ChooseIcon } from '../icons.ts';
 import { Select as RadixSelect } from 'radix-ui';
 import { useId } from 'react';
-import { CONTROL_HEIGHTS, type ControlSize, TOUCH_TARGET } from '../controlSize.ts';
+import {
+  CONTROL_HEIGHTS,
+  type ControlSize,
+  TOUCH_TARGETS,
+  type TouchGrowth,
+} from '../controlSize.ts';
 import { cx } from '../cx.ts';
 import { FOCUS_RING } from '../focusRing.ts';
+import { useTouchGrowth } from '../touchScope.ts';
 
 export interface SelectOption {
   value: string;
@@ -34,6 +40,7 @@ export interface SelectProps {
   size?: SelectSize;
   prefix?: string;
   className?: string;
+  touch?: TouchGrowth;
 }
 
 export function Select({
@@ -47,7 +54,9 @@ export function Select({
   size = 'md',
   prefix,
   className,
+  touch,
 }: SelectProps) {
+  const growth = useTouchGrowth(touch);
   const triggerId = useId();
   return (
     <div className={cx('flex min-w-0 flex-col gap-0.5', className)}>
@@ -62,7 +71,7 @@ export function Select({
             'bg-surface text-left text-ink transition-colors duration-150 hover:bg-raised',
             'disabled:cursor-not-allowed disabled:opacity-60 data-placeholder:text-ink-muted',
             FOCUS_RING,
-            TOUCH_TARGET,
+            TOUCH_TARGETS[growth],
             CONTROL_HEIGHTS[size],
             SIZE_CLASSES[size],
           )}

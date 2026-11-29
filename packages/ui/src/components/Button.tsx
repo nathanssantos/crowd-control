@@ -1,8 +1,14 @@
 import { Slot } from 'radix-ui';
 import type { ComponentProps } from 'react';
-import { BUTTON_HEIGHTS, type ButtonSizeName, TOUCH_TARGET } from '../controlSize.ts';
+import {
+  BUTTON_HEIGHTS,
+  type ButtonSizeName,
+  TOUCH_TARGETS,
+  type TouchGrowth,
+} from '../controlSize.ts';
 import { cx } from '../cx.ts';
 import { FOCUS_RING } from '../focusRing.ts';
+import { useTouchGrowth } from '../touchScope.ts';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 export type ButtonSize = ButtonSizeName;
@@ -26,12 +32,14 @@ export interface ButtonProps extends ComponentProps<'button'> {
   variant?: ButtonVariant;
   size?: ButtonSize;
   asChild?: boolean;
+  touch?: TouchGrowth;
 }
 
 export function Button({
   variant = 'secondary',
   size = 'md',
   asChild = false,
+  touch,
   className,
   type,
   ...rest
@@ -40,7 +48,7 @@ export function Button({
     'inline-flex shrink-0 items-center justify-center rounded-md border font-medium',
     'transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60',
     FOCUS_RING,
-    TOUCH_TARGET,
+    TOUCH_TARGETS[useTouchGrowth(touch)],
     VARIANT_CLASSES[variant],
     BUTTON_HEIGHTS[size],
     SIZE_CLASSES[size],

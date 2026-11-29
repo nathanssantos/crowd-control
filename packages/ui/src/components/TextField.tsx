@@ -1,14 +1,33 @@
 import { type ComponentProps, useId } from 'react';
-import { CONTROL_HEIGHTS, TOUCH_TARGET } from '../controlSize.ts';
+import {
+  CONTROL_HEIGHTS,
+  type ControlSize,
+  TOUCH_TARGETS,
+  TOUCH_TEXT,
+  type TouchGrowth,
+} from '../controlSize.ts';
 import { cx } from '../cx.ts';
 import { FOCUS_RING } from '../focusRing.ts';
+import { useTouchGrowth } from '../touchScope.ts';
 
-export interface TextFieldProps extends Omit<ComponentProps<'input'>, 'id' | 'type'> {
+const SIZE_CLASSES: Record<ControlSize, string> = {
+  sm: 'px-2 text-dense',
+  md: 'px-3 text-sm',
+};
+
+const LABEL_CLASSES: Record<ControlSize, string> = {
+  sm: 'text-xs text-ink-muted',
+  md: 'text-sm font-medium text-ink',
+};
+
+export interface TextFieldProps extends Omit<ComponentProps<'input'>, 'id' | 'type' | 'size'> {
   label: string;
   labelHidden?: boolean;
   hint?: string;
   search?: boolean;
   secret?: boolean;
+  size?: ControlSize;
+  touch?: TouchGrowth;
 }
 
 const SECRET_INPUT = {
@@ -25,15 +44,18 @@ export function TextField({
   hint,
   search = false,
   secret = false,
+  size = 'md',
+  touch,
   className,
   ...rest
 }: TextFieldProps) {
+  const growth = useTouchGrowth(touch);
   const fieldId = useId();
   const hintId = useId();
   const describedBy = hint ? { 'aria-describedby': hintId } : {};
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <label htmlFor={fieldId} className={labelHidden ? 'sr-only' : 'text-sm font-medium text-ink'}>
+      <label htmlFor={fieldId} className={labelHidden ? 'sr-only' : LABEL_CLASSES[size]}>
         {label}
       </label>
       <input
@@ -41,12 +63,14 @@ export function TextField({
         type={secret ? 'password' : search ? 'search' : 'text'}
         {...describedBy}
         className={cx(
-          'w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-ink max-shell:text-base',
+          'w-full rounded-md border border-line-strong bg-surface text-ink',
+          SIZE_CLASSES[size],
+          TOUCH_TEXT[growth],
           'placeholder:text-ink-muted disabled:cursor-not-allowed disabled:opacity-60',
           '[&::-webkit-search-cancel-button]:appearance-none',
           FOCUS_RING,
-          CONTROL_HEIGHTS.md,
-          TOUCH_TARGET,
+          CONTROL_HEIGHTS[size],
+          TOUCH_TARGETS[growth],
           className,
         )}
         {...(secret ? SECRET_INPUT : {})}

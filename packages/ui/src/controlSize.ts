@@ -19,3 +19,29 @@ export const CONTROL_SQUARES: Record<ControlSize, string> = {
 export const TOUCH_TARGET = 'max-shell:min-h-11 pointer-coarse:min-h-11';
 
 export const TOUCH_SQUARE = 'max-shell:size-11 pointer-coarse:size-11';
+
+export type TouchGrowth = 'narrow-or-coarse' | 'coarse' | 'none';
+
+export const TOUCH_TARGETS: Record<TouchGrowth, string> = {
+  'narrow-or-coarse': TOUCH_TARGET,
+  coarse: 'pointer-coarse:min-h-11',
+  none: '',
+};
+
+export const TOUCH_SQUARES: Record<TouchGrowth, string> = {
+  'narrow-or-coarse': TOUCH_SQUARE,
+  coarse: 'pointer-coarse:size-11',
+  none: '',
+};
+
+export const TOUCH_TRACKS: Record<TouchGrowth, string> = {
+  'narrow-or-coarse': 'max-shell:h-11',
+  coarse: 'pointer-coarse:h-11',
+  none: '',
+};
+
+export const TOUCH_TEXT: Record<TouchGrowth, string> = {
+  'narrow-or-coarse': 'max-shell:text-base',
+  coarse: 'pointer-coarse:text-base',
+  none: '',
+};

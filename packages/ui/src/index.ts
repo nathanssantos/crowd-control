@@ -66,7 +66,8 @@ export { FlowIcon } from './flow/flowIcons.ts';
 export { FlowList, type FlowListProps } from './flow/FlowList.tsx';
 export { FlowStateChip, type FlowStateChipProps } from './flow/FlowStateChip.tsx';
 export type { FlowWords } from './flow/flowWords.ts';
-export { type ControlSize, TOUCH_TARGET } from './controlSize.ts';
+export { type ControlSize, TOUCH_TARGET, type TouchGrowth } from './controlSize.ts';
+export { TouchScope, type TouchScopeProps } from './touchScope.ts';
 export { CLAMPED_TEXT_ATTRIBUTE, FOCUS_RING, MODAL_DIALOG_ATTRIBUTE } from './focusRing.ts';
 export { TONE_RAIL_CLASSES, type Tone } from './tone.ts';
 export {
