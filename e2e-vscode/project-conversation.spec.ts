@@ -132,6 +132,51 @@ test('a spoken request appears typed in the terminal, and the answer is captione
   await expect.poll(() => spokenAnswerTo(SPOKEN), { timeout: ANSWER_SPOKEN_MS }).toBeGreaterThan(0);
 });
 
+test('a spoken request waits on the screen: silence sends it, "não" drops it, a correction replaces it', async () => {
+  const typedIn = () => ofTheConversation('input').map((entry) => entry.text);
+  const pending = async () => (await assistantOf(TARGET)).view.status.pendingRequest;
+  const personLine = async (text: string) =>
+    (await captions()).find((caption) => caption.role === 'person' && caption.text === text);
+  const quiet = async () =>
+    expect
+      .poll(async () => (await assistantOf(TARGET)).view.status.state, {
+        timeout: ANSWER_SPOKEN_MS,
+      })
+      .not.toMatch(/thinking|speaking/u);
+
+  const sent = 'abre o README da vitrine';
+  await quiet();
+  await talk(TARGET, 'tap');
+  await simulate(TARGET, { kind: 'say', text: sent });
+  await expect.poll(async () => (await pending())?.text).toBe(sent);
+  expect(typedIn()).not.toContain(sent);
+  expect(await personLine(sent)).toBeUndefined();
+  await expect.poll(typedIn).toContain(sent);
+  expect(await pending()).toBeNull();
+  expect(await personLine(sent)).toMatchObject({ outcome: 'done' });
+
+  const dropped = 'apaga a pasta de build';
+  await quiet();
+  await talk(TARGET, 'tap');
+  await simulate(TARGET, { kind: 'say', text: dropped });
+  await expect.poll(async () => (await pending())?.text).toBe(dropped);
+  await simulate(TARGET, { kind: 'say', text: 'não' });
+  await expect.poll(pending).toBeNull();
+  expect(await personLine(dropped)).toMatchObject({ outcome: 'canceled' });
+
+  const first = 'roda o lint';
+  const corrected = 'roda o lint da vitrine';
+  await talk(TARGET, 'tap');
+  await simulate(TARGET, { kind: 'say', text: first });
+  await expect.poll(async () => (await pending())?.text).toBe(first);
+  await simulate(TARGET, { kind: 'say', text: corrected });
+  await expect.poll(async () => (await pending())?.text).toBe(corrected);
+  await expect.poll(typedIn).toContain(corrected);
+  expect(typedIn()).not.toContain(first);
+  expect(typedIn()).not.toContain(dropped);
+  await quiet();
+});
+
 test('a prompt typed in the terminal is captioned and spoken', async () => {
   const terminal = window().getByRole('textbox', { name: /Crowd Control/ });
   await terminal.click();

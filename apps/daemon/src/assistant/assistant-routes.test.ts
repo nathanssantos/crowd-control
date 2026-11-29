@@ -121,6 +121,41 @@ describe('the routes of the assistant', () => {
     ]);
   });
 
+  it('a spoken request held for a project conversation is sent or dropped from the screen', async () => {
+    const { post, snapshot, say, host } = await start();
+    const nothing = await post('/api/assistant/pending-request', { action: 'send' });
+    expect(nothing.statusCode).toBe(409);
+    expect(nothing.json()).toMatchObject({ error: 'none' });
+    host.setProjectConversation({
+      folder: '/dev/shop',
+      sessionId: 'session-1',
+      terminalId: 'terminal-1',
+      origin: 'opened',
+      title: 'Corrige o frete',
+      canType: true,
+    });
+    await post('/api/assistant/talk', { action: 'tap' });
+    await say('corrige o frete');
+    expect((await snapshot()).view.status.pendingRequest).toMatchObject({
+      text: 'corrige o frete',
+    });
+    const sent = await post('/api/assistant/pending-request', { action: 'send' });
+    expect(sent.statusCode).toBe(200);
+    expect(sent.json<{ status: AssistantStatus }>().status).toMatchObject({
+      pendingRequest: null,
+      state: 'thinking',
+    });
+    await say('e o desconto');
+    const dropped = await post('/api/assistant/pending-request', { action: 'cancel' });
+    expect(dropped.json<{ status: AssistantStatus }>().status.pendingRequest).toBeNull();
+    expect((await snapshot()).view.captions.filter((caption) => caption.role === 'person')).toEqual(
+      [
+        expect.objectContaining({ text: 'corrige o frete', outcome: 'done' }),
+        expect.objectContaining({ text: 'e o desconto', outcome: 'canceled' }),
+      ],
+    );
+  });
+
   it('mute answers with the status, and talking while muted is refused', async () => {
     const { post } = await start();
     const muted = await post('/api/assistant/mute', { muted: true });

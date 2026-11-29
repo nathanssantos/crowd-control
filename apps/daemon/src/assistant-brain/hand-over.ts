@@ -15,6 +15,7 @@ import {
 import { Refused } from '../errors.ts';
 import type { TerminalCommand } from '../terminals.ts';
 import type { CommandChannel } from './command-channel.ts';
+import { ownNameLine } from './terminal-prompts.ts';
 
 const OWNER_ONLY_FILE = 0o600;
 const FILE_SUFFIX_BYTES = 8;
@@ -192,7 +193,7 @@ export function createHandOver(options: HandOverOptions): HandOverService {
       const configDirectory = options.configDirectory();
       const settingsFile =
         options.hookUrl === undefined ? null : writeHookSettings(options.hookUrl);
-      const appended = [options.rules, `Seu nome é ${name}.`, prompt]
+      const appended = [options.rules, ownNameLine(name), prompt]
         .filter((part): part is string => part !== undefined && part !== '')
         .join('\n\n');
       const parts = [
@@ -203,7 +204,7 @@ export function createHandOver(options: HandOverOptions): HandOverService {
         '--name',
         shellQuoted(name),
         '--append-system-prompt',
-        shellQuoted(options.rules === undefined ? `Seu nome é ${name}.\n\n${prompt}` : appended),
+        shellQuoted(options.rules === undefined ? `${ownNameLine(name)}\n\n${prompt}` : appended),
         '--mcp-config',
         shellQuoted(configFile),
         ...(settingsFile === null ? [] : ['--settings', shellQuoted(settingsFile)]),

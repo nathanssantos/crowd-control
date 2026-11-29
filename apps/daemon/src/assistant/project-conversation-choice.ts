@@ -5,6 +5,9 @@ export interface ProjectConversationChoice {
   attach: (
     folder: string,
     sessionId: string | null,
-  ) => Promise<{ opened: OpenedConversation | null }>;
+    choice?: { reopen?: boolean },
+  ) => Promise<
+    { opened: OpenedConversation | null } | { refused: 'open_elsewhere'; message: string }
+  >;
   detach: (folder: string, reason: 'asked') => boolean;
 }

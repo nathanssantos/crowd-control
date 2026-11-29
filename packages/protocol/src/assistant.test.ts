@@ -30,6 +30,21 @@ describe('the settings of the assistant', () => {
     expect(assistantSettingSchemas.endOfSpeechMs.safeParse(1200).success).toBe(true);
   });
 
+  it('the speech rate starts at 1 and moves from 0.7 to 1.3 in steps of 0.05', () => {
+    expect(DEFAULT_ASSISTANT_SETTINGS.speechRate).toBe(1);
+    const accepts = (rate: number) => assistantSettingSchemas.speechRate.safeParse(rate).success;
+    expect([0.7, 0.85, 1.15, 1.3].map(accepts)).toEqual([true, true, true, true]);
+    expect([0.65, 1.35, 1.03].map(accepts)).toEqual([false, false, false]);
+  });
+
+  it('a spoken project request waits 3 s by default, from 0 (straight) to 10 s', () => {
+    expect(DEFAULT_ASSISTANT_SETTINGS.projectRequestDelayMs).toBe(3000);
+    const accepts = (delay: number) =>
+      assistantSettingSchemas.projectRequestDelayMs.safeParse(delay).success;
+    expect([0, 3000, 10_000].map(accepts)).toEqual([true, true, true]);
+    expect([-1, 10_001, 1500.5].map(accepts)).toEqual([false, false, false]);
+  });
+
   it('the call by voice starts off in this phase', () => {
     expect(DEFAULT_ASSISTANT_SETTINGS.wakeByVoice).toBe(false);
   });

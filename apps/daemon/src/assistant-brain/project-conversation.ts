@@ -26,14 +26,12 @@ import {
 } from './hand-over.ts';
 import type { HookTarget } from './terminal-hook.ts';
 import type { TerminalBrain, TerminalSeen, TypingTarget } from './terminal-brain.ts';
+import { PROJECT_VOICE_RULE } from './terminal-prompts.ts';
 
-export const VOICE_RULE = [
-  'The person may be talking to you by voice through Crowd Control, and hears your answer read aloud.',
-  'Begin every answer with one or two short sentences that can be said aloud, in the language of the question.',
-  'Put the detail after them; it stays on the screen.',
-].join(' ');
 export const NOT_IN_VSCODE =
   'Essa conversa está num terminal fora do VS Code. Para falar com ela, reabra a conversa aqui.';
+export const STILL_OPEN_ELSEWHERE =
+  'Essa conversa ainda está aberta em outro terminal. Feche lá primeiro e peça de novo para reabrir aqui.';
 export const SESSIONS_LISTED = 12;
 
 const OWNER_ONLY_FILE = 0o600;
@@ -53,6 +51,7 @@ export interface ProjectConversationsOptions {
   commands?: CommandChannel;
   record: (event: DomainEvent) => void;
   sessions: () => TerminalSession[];
+  isAlive?: (pid: number) => boolean;
   history: (folder: string) => ProjectSession[];
   brainFor: (parts: {
     target: () => TypingTarget | null;
@@ -67,12 +66,17 @@ export interface AttachedProject {
   brain: TerminalBrain;
 }
 
+export type AttachOutcome =
+  | { attached: ProjectConversation; opened: OpenedConversation | null }
+  | { refused: 'open_elsewhere'; message: string };
+
 export interface ProjectConversationsService {
   list: (folder: string) => ProjectConversations;
   attach: (
     folder: string,
     sessionId: string | null,
-  ) => Promise<{ attached: ProjectConversation; opened: OpenedConversation | null }>;
+    choice?: { reopen?: boolean },
+  ) => Promise<AttachOutcome>;
   detach: (folder: string, reason: End) => boolean;
   commandFor: (
     purpose: Extract<TerminalPurpose, { kind: 'project_conversation' }>,
@@ -81,7 +85,6 @@ export interface ProjectConversationsService {
   hookTarget: (token: string) => HookTarget | null;
   observed: (raw: unknown) => void;
   watch: (event: EventEnvelope) => void;
-  restart: (folder: string) => Promise<boolean>;
   listen: (listener: (event: BrainEvent) => void) => () => void;
 }
 
@@ -210,10 +213,30 @@ export function createProjectConversations(
       ? null
       : (list(folder).sessions.find((session) => session.sessionId === sessionId)?.title ?? null);
 
-  const attach = async (folder: string, sessionId: string | null) => {
+  const isAlive = options.isAlive ?? (() => true);
+  const liveSession = (sessionId: string): TerminalSession | undefined =>
+    options
+      .sessions()
+      .find(
+        (each) =>
+          each.id === sessionId &&
+          (each.pid === null || each.pid === undefined || isAlive(each.pid)),
+      );
+
+  const attach = async (
+    folder: string,
+    sessionId: string | null,
+    choice: { reopen?: boolean } = {},
+  ): Promise<AttachOutcome> => {
+    const here = held.get(keyOf(folder))?.conversation;
+    if (sessionId !== null && here?.origin === 'opened' && here.sessionId === sessionId) {
+      return { attached: here, opened: null };
+    }
+    const live = sessionId === null ? undefined : liveSession(sessionId);
+    if (live !== undefined && choice.reopen === true && live.termProgram !== 'vscode') {
+      return { refused: 'open_elsewhere', message: STILL_OPEN_ELSEWHERE };
+    }
     detach(folder, 'replaced');
-    const live =
-      sessionId === null ? undefined : running(folder).find((each) => each.id === sessionId);
     if (live !== undefined && sessionId !== null) {
       const attached = hold(
         folder,
@@ -284,7 +307,7 @@ export function createProjectConversations(
         '--settings',
         shellQuoted(settingsFile),
         '--append-system-prompt',
-        shellQuoted(VOICE_RULE),
+        shellQuoted(PROJECT_VOICE_RULE),
         ...sessionFlags(options.sessionOptions()),
       ];
       return { command: parts.join(' '), directory: purpose.folder };
@@ -358,13 +381,6 @@ export function createProjectConversations(
         );
         if (found) detach(found[0], 'session_ended');
       }
-    },
-    restart: async (folder) => {
-      const entry = held.get(keyOf(folder));
-      if (entry?.conversation.origin !== 'opened' || entry.conversation.sessionId === null)
-        return false;
-      await attach(entry.conversation.folder, entry.conversation.sessionId);
-      return true;
     },
     listen: (listener) => {
       listeners.add(listener);

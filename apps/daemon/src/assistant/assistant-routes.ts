@@ -8,8 +8,8 @@ import {
   ASSISTANT_ROUTE,
   ASSISTANT_WINDOW_ROUTE,
   ASSISTANT_WRITE_ROUTE,
-  ASSISTANT_CONVERSATION_ROUTE,
   ASSISTANT_PENDING_REQUEST_ROUTE,
+  ASSISTANT_CONVERSATION_ROUTE,
   pendingRequestBodySchema,
   ASSISTANT_VOICES_ROUTE,
   conversationChoiceBodySchema,
@@ -151,8 +151,14 @@ export function registerAssistantRoutes(
         const body: ErrorResponse = { error: 'unavailable', message: NO_PROJECT_CONVERSATIONS };
         return reply.code(409).send(body);
       }
-      const { opened } = await projects.attach(projectFolder(), choice.project.sessionId);
-      return { ...conversations(), opened };
+      const outcome = await projects.attach(projectFolder(), choice.project.sessionId, {
+        reopen: choice.project.reopen === true,
+      });
+      if ('refused' in outcome) {
+        const body: ErrorResponse = { error: outcome.refused, message: outcome.message };
+        return reply.code(409).send(body);
+      }
+      return { ...conversations(), opened: outcome.opened };
     }
     const outcome = assistant.chooseConversation(choice.sessionId);
     if (outcome === 'chosen') {

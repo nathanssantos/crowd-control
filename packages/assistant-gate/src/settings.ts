@@ -40,16 +40,17 @@ const SETTING_RULES: Readonly<Record<AssistantSettingKey, SettingRule>> = Object
   voice: { label: 'a voz', english: 'the voice', free: true },
   voiceOn: { label: 'a voz ligada', english: 'the voice on', free: true },
   speechVolume: { label: 'o volume da voz', english: 'the voice volume', free: true },
+  speechRate: { label: 'a velocidade da fala', english: 'the speech rate', free: true },
+  projectRequestDelayMs: {
+    label: 'a espera antes de um pedido falado ir para a conversa do projeto',
+    english: 'the wait before a spoken request goes to the project conversation',
+    free: true,
+  },
   listeningHours: { label: 'o horário de escuta', english: 'the listening hours' },
   teamsSending: { label: 'o envio no Teams', english: 'sending on Teams' },
   color: { label: 'a cor da linha', english: 'the line color' },
   effort: { label: 'o esforço', english: 'the effort' },
   answerLanguage: { label: 'a língua das respostas', english: 'the answer language', free: true },
-  speechRate: { label: 'a velocidade da voz', english: 'the speech rate', free: true },
-  projectRequestDelayMs: {
-    label: 'a espera antes de mandar um pedido ao projeto',
-    english: 'the wait before a request goes to the project',
-  },
   allowedConnectors: { label: 'os conectores liberados', english: 'the allowed connectors' },
   allowedMcpServers: {
     label: 'os servidores MCP liberados',

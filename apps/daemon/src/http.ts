@@ -392,7 +392,7 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
       server,
       dependencies.assistant,
       dependencies.assistantBrain?.projects ?? dependencies.assistant.scriptedProjects ?? undefined,
-      dependencies.assistant.scriptedPendingRequests ?? undefined,
+      dependencies.assistant.pendingRequests,
     );
   }
   if (dependencies.assistantBrain) {
