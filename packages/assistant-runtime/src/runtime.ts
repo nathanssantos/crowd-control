@@ -81,6 +81,7 @@ interface Turn {
   listensAfter: boolean;
   acted: boolean;
   held: string;
+  askedThroughMute: boolean;
 }
 
 interface Continuable {
@@ -282,6 +283,10 @@ function hearsThePerson(core: Core): boolean {
   return !core.muted || core.pressedThroughMute;
 }
 
+function exchangeThroughMute(core: Core): boolean {
+  return core.pressedThroughMute || core.turn?.askedThroughMute === true;
+}
+
 function settlePressThroughMute(core: Core): void {
   if (core.talk === 'none' && core.phase !== 'listening') core.pressedThroughMute = false;
 }
@@ -340,7 +345,7 @@ function syncVolume(core: Core): void {
 
 function stateOf(core: Core): AssistantStatus['state'] {
   if (core.reason !== null && (speechBlocked(core) || core.phase === 'idle')) return 'unavailable';
-  return core.muted && !core.pressedThroughMute ? 'muted' : core.phase;
+  return core.muted && !exchangeThroughMute(core) ? 'muted' : core.phase;
 }
 
 function statusOf(core: Core): AssistantStatus {
@@ -613,6 +618,7 @@ function openTurn(core: Core, opening: { id: string; listensAfter?: boolean }): 
     listensAfter,
     acted: false,
     held: '',
+    askedThroughMute: core.muted && core.pressedThroughMute,
   };
   core.phase = 'thinking';
 }
@@ -632,7 +638,8 @@ function startTurn(core: Core, text: string): void {
 }
 
 function voiceOn(core: Core): boolean {
-  return speaksAloud(core.options.settings()) && !core.muted;
+  const heardThroughMute = core.turn?.askedThroughMute === true;
+  return speaksAloud(core.options.settings()) && (!core.muted || heardThroughMute);
 }
 
 function waitsInItsTerminal(core: Core): boolean {

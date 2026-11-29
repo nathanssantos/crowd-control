@@ -538,6 +538,39 @@ describe('push-to-talk through mute', () => {
     expect(rig.say('mais uma')).toBe(false);
   });
 
+  it('the answer to a press made while muted is spoken, and the state shows that exchange before the mute again', () => {
+    const rig = mutedBench();
+    rig.runtime.talk('tap');
+    rig.say('oi');
+    expect(rig.runtime.status()).toMatchObject({ state: 'thinking', muted: true });
+    rig.clock.advance(THINKING);
+    expect(rig.runtime.status()).toMatchObject({ state: 'speaking', muted: true });
+    expect(rig.commandsSincePress()).toContainEqual(
+      expect.objectContaining({ kind: 'speak', text: 'Ouvi: oi.' }),
+    );
+    rig.clock.advance(LONG);
+    expect(rig.runtime.status()).toMatchObject({ state: 'muted', microphoneOpen: false });
+  });
+
+  it('while muted, a turn that no press asked for stays silent', () => {
+    const listeners: ((event: BrainEvent) => void)[] = [];
+    const brain: Brain = {
+      listen: (listener) => {
+        listeners.push(listener);
+        return () => undefined;
+      },
+      send: () => undefined,
+      interrupt: () => undefined,
+    };
+    const rig = bench({}, { brain });
+    rig.runtime.setMuted(true);
+    for (const listener of listeners) {
+      listener({ kind: 'piece', turnId: 'service-1', text: 'Mesclei a revisão.' });
+    }
+    expect(rig.kinds()).not.toContain('speak');
+    expect(rig.state()).toBe('muted');
+  });
+
   it('the push-to-talk key of the helper also opens the microphone through mute', () => {
     const rig = mutedBench();
     rig.voice.simulate({ kind: 'key', pressed: true });
