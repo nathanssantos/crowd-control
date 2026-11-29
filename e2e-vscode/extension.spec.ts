@@ -207,14 +207,18 @@ test('with the alerts off, a question raises no notification', async () => {
 test('the bell on the needs-you view shows whether the alerts are on, and turns them off and on', async () => {
   const heading = window().getByRole('heading', { level: 3, name: 'Precisa de você' });
   await heading.hover();
-  await expect(window().getByRole('button', { name: 'Ligar os avisos' })).toHaveCount(0);
-  await window().getByRole('button', { name: 'Desligar os avisos' }).click();
+  await expect(window().getByRole('button', { name: 'Ligar os avisos', exact: true })).toHaveCount(
+    0,
+  );
+  await window().getByRole('button', { name: 'Desligar os avisos', exact: true }).click();
   await expect(statusItem()).toHaveAccessibleName(
     'Crowd Control: Nada espera por você. Avisos desligados.',
   );
   await heading.hover();
-  await expect(window().getByRole('button', { name: 'Desligar os avisos' })).toHaveCount(0);
-  await window().getByRole('button', { name: 'Ligar os avisos' }).click();
+  await expect(
+    window().getByRole('button', { name: 'Desligar os avisos', exact: true }),
+  ).toHaveCount(0);
+  await window().getByRole('button', { name: 'Ligar os avisos', exact: true }).click();
   await expect(statusItem()).toHaveAccessibleName('Crowd Control: Nada espera por você.');
 });
 
