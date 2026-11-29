@@ -203,6 +203,10 @@ const OPEN_SESSION_TOOL = assistantToolId('open_session');
 
 const ASSISTANT_WARNING_PREFIX = 'assistant.warning ';
 
+function writeAssistantWarning(text: string): void {
+  process.stderr.write(`${ASSISTANT_WARNING_PREFIX}${text}\n`);
+}
+
 function withSecrets(value: unknown, values: ReadonlyMap<string, string>): unknown {
   if (typeof value === 'string') {
     return [...values].reduce(
@@ -569,9 +573,7 @@ function createSessionExtras({
     modelsListed: (models) => {
       state.modelChoices = models;
     },
-    warn: (text) => {
-      process.stderr.write(`${ASSISTANT_WARNING_PREFIX}${text}\n`);
-    },
+    warn: writeAssistantWarning,
     rewriteInput: (call) =>
       rewriteWithSecrets({ cards: knowledge.cards, mask, injectedSecrets }, call),
     answerLanguage: context.answerLanguage,
@@ -900,6 +902,7 @@ function projectTerminalBrain(
     language: context.answerLanguage,
     speech: 'final_answer',
     summarize: answerSummarizer(context),
+    warn: writeAssistantWarning,
   });
 }
 
@@ -1112,31 +1115,40 @@ function controlConversation(
 }
 
 interface Notices {
-  collect: () => void;
-  flush: () => void;
+  check: () => void;
   stateChanged: (state: AssistantState) => void;
+  stop: () => void;
 }
 
 function createNotices({ options }: ServiceContext, brain: BrainAdapter): Notices {
   let noticeBook = EMPTY_NOTICE_BOOK;
-  let waitingNotices: string[] = [];
   let assistantState: AssistantState = 'idle';
-  const flush = () => {
-    if (waitingNotices.length === 0 || !mayInterrupt(assistantState, brain.busy())) return;
-    const notice = `Aviso do serviço. É novo e precisa da pessoa:\n${waitingNotices.join('\n')}`;
-    if (brain.serviceTurn(notice)) waitingNotices = [];
+  let checkAgain: ReturnType<typeof setTimeout> | null = null;
+  const stopCheckingAgain = () => {
+    if (checkAgain !== null) clearTimeout(checkAgain);
+    checkAgain = null;
+  };
+  const check = () => {
+    const round = nextNotices(noticeBook, noticeFacts(options.manager.snapshot(), options.now()));
+    stopCheckingAgain();
+    if (round.checkAgainInMs !== null) {
+      checkAgain = setTimeout(check, round.checkAgainInMs);
+      checkAgain.unref();
+    }
+    if (round.notices.length === 0) {
+      noticeBook = round.book;
+      return;
+    }
+    if (!mayInterrupt(assistantState, brain.busy())) return;
+    const notice = `Aviso do serviço. É novo e precisa da pessoa:\n${round.notices.map((fact) => fact.text).join('\n')}`;
+    if (brain.serviceTurn(notice)) noticeBook = round.book;
   };
   return {
-    flush,
-    collect: () => {
-      const next = nextNotices(noticeBook, noticeFacts(options.manager.snapshot(), options.now()));
-      noticeBook = next.book;
-      waitingNotices.push(...next.notices.map((fact) => fact.text));
-      flush();
-    },
+    check,
     stateChanged: (state) => {
       assistantState = state;
     },
+    stop: stopCheckingAgain,
   };
 }
 
@@ -1185,7 +1197,7 @@ function followEvent(running: Running, event: EventEnvelope): void {
   if (event.type === 'assistant.status_changed') {
     running.authorization.statusChanged(event.payload.status.state);
     notices.stateChanged(event.payload.status.state);
-    notices.flush();
+    notices.check();
     return;
   }
   if (event.type === 'workspace.settings_changed') {
@@ -1204,7 +1216,7 @@ function followEvent(running: Running, event: EventEnvelope): void {
   running.projects.watch(event);
   if (SESSIONS_CHANGED.has(event.type)) queueMicrotask(running.followWindow);
   followTerminal(running, event);
-  if (!event.type.startsWith('assistant.')) queueMicrotask(notices.collect);
+  if (!event.type.startsWith('assistant.')) queueMicrotask(notices.check);
 }
 
 function startAndStop(running: Running): Pick<AssistantBrainServices, 'start' | 'stop'> {
@@ -1213,7 +1225,7 @@ function startAndStop(running: Running): Pick<AssistantBrainServices, 'start' | 
   let unsubscribe: () => void = () => undefined;
   return {
     start: async () => {
-      running.notices.collect();
+      running.notices.check();
       unsubscribe = options.store.subscribe((event) => {
         followEvent(running, event);
       });
@@ -1222,6 +1234,7 @@ function startAndStop(running: Running): Pick<AssistantBrainServices, 'start' | 
     },
     stop: () => {
       unsubscribe();
+      running.notices.stop();
       brain.release();
       checker.close?.();
     },

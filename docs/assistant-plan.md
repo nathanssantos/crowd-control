@@ -556,7 +556,9 @@ accessibility and automation (apps and windows), screen recording (only if it ne
   - asleep (only answers to its name): a closed eye, with lashes;
   - in conversation, with nobody speaking: the flat line;
   - listening: a loop in the middle of the line, which trembles with the microphone;
-  - thinking: three dots that rise and fall in sequence;
+  - thinking: three dots that rise and fall in sequence. While you speak during the turn, the dots stay and a line
+    crosses the face behind them, trembling with the microphone like the listening line, at half its reach and a
+    little fainter. When you stop, the line fades and the dots stay alone;
   - speaking: the voice wave, which never goes flat while it speaks;
   - waiting for you: the padlock, in amber, pulsing, with the wave calmer so the padlock reads well;
   - on mute: the line dimmed and broken in the middle.
@@ -753,6 +755,9 @@ conversation, and not while listening for the wake word.
   - In an open conversation, it keeps listening while it thinks, for the whole turn, not only in the short pause after
     your request. You do not need the wake phrase. While its voice plays, it hears the wake phrase and the button, as
     before.
+  - The face shows that it hears you while it thinks: the thinking dots stay, and a line that trembles with your voice
+    crosses the face, from the moment the voice detection opens your speech until it closes it. The status says so in
+    `hearingWhileThinking`.
   - Speaking again within the first seconds of a request, before it ran any tool, still joins the two pieces into one
     request, as before.
   - After that, a new request does not interrupt the work. In TARS's own conversation it waits, and goes when the turn
@@ -936,6 +941,10 @@ O texto daqui para baixo é a personalidade: como ele fala e para que serve.
 - The choice made through the screen becomes the folder's pinned conversation. It is kept in the service, and not in
   the file.
 - With no pinned conversation and no rule in the file, it asks once and remembers.
+- **Built (ADR-0042, ADR-0043):** with no choice, the voice follows the folder's running VS Code session. The service
+  remembers, per folder, the session last used (chosen or spoken to) and attaches it again after a restart or a VS Code
+  reload while it still runs. Activity in a side session does not take the voice; a session started after the last use
+  does.
 
 **Changing folders changes the assistant, and it warns you (decided).**
 
@@ -967,8 +976,9 @@ O texto daqui para baixo é a personalidade: como ele fala e para que serve.
   code, it goes straight.
 - **The spoken answer is a summary (built, ADR-0041).** A code agent's answer is long, with tables and code. A fast
   model turns the final answer into two to four spoken sentences, with the question to you when there is one. If it
-  takes more than 4 s or fails, the voice says whole paragraphs and list items, never a sentence cut at a colon. The
-  full text stays in the terminal, and "O resto está na tela." is said only when something was left out.
+  takes more than 8 s or fails, the voice says whole blocks: a paragraph, a list or a quote is read to its end or not
+  started, never a sentence cut at a colon. The full text stays in the terminal, and the voice ends there, without
+  saying the rest is on the screen.
 - **TARS's notices are marked, and your reply goes back to TARS (built, ADR-0041).** While a project conversation is
   attached, TARS's speech starts with "Aviso:". What you say in the window right after it goes to TARS; outside that
   window, it goes to the project conversation.

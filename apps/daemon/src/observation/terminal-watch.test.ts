@@ -284,6 +284,25 @@ describe('a session of the terminal that asks something', () => {
     expect(session()).toMatchObject({ state: 'idle', waiting: null });
   });
 
+  it('an idle reminder after the turn is no question, only a session ready for a new request', () => {
+    const { hook, session } = bench();
+    hook('UserPromptSubmit', { prompt: 'Go' });
+    hook('Stop', { background_tasks: [] });
+    hook('Notification', {
+      notification_type: 'idle_prompt',
+      message: 'Claude is waiting for your input',
+    });
+    expect(session()).toMatchObject({ state: 'idle', waiting: null });
+  });
+
+  it('a notification that does not say its type never becomes a question', () => {
+    const { hook, session } = bench();
+    hook('UserPromptSubmit', { prompt: 'Go' });
+    hook('Stop', { background_tasks: [] });
+    hook('Notification', { message: 'Claude is waiting for your input' });
+    expect(session()).toMatchObject({ state: 'idle', waiting: null });
+  });
+
   it('a reminder of a wait nobody described still shows that it waits', () => {
     const { hook, session } = bench();
     hook('Notification', {

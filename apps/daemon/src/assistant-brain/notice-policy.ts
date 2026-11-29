@@ -5,10 +5,18 @@ import {
   type WorkspaceState,
 } from '@crowd-control/core';
 import type { AssistantState } from '@crowd-control/protocol';
+import { WAIT_BEFORE_CALLING_MS } from '../observation/terminal-watch.ts';
 
 export interface NoticeFact {
   key: string;
   text: string;
+  dueInMs: number;
+}
+
+export interface NoticeRound {
+  notices: NoticeFact[];
+  book: NoticeBook;
+  checkAgainInMs: number | null;
 }
 
 export interface NoticeBook {
@@ -18,6 +26,7 @@ export interface NoticeBook {
 
 export const EMPTY_NOTICE_BOOK: NoticeBook = { baseline: null, announced: new Set() };
 
+const DUE_NOW = 0;
 const QUIET_STATES: ReadonlySet<AssistantState> = new Set(['idle', 'waiting']);
 const WAIT_WORDS = {
   question: 'uma pergunta',
@@ -49,6 +58,10 @@ export function noticeFacts(state: WorkspaceState, now: Date): NoticeFact[] {
       {
         key: `waiting:${session.id}:${session.waiting.since}`,
         text: `A sessão ${data(session.title ?? folderName(session.directory))}${where} começou a esperar você, com ${WAIT_WORDS[session.waiting.kind]}.`,
+        dueInMs: Math.max(
+          DUE_NOW,
+          Date.parse(session.waiting.since) + WAIT_BEFORE_CALLING_MS - now.getTime(),
+        ),
       },
     ];
   });
@@ -57,6 +70,7 @@ export function noticeFacts(state: WorkspaceState, now: Date): NoticeFact[] {
     .map((pending) => ({
       key: `loop_paused:${pendingKey(pending)}:${pending.reference}`,
       text: `O loop ${data(pending.title)} do projeto ${data(projectName(pending.projectId) ?? pending.projectId)} pausou com uma pergunta para você.`,
+      dueInMs: DUE_NOW,
     }));
   const limit = everyAccountAtLimit(state, now);
   const limits =
@@ -69,26 +83,28 @@ export function noticeFacts(state: WorkspaceState, now: Date): NoticeFact[] {
               limit.firstBackAt === null
                 ? 'Todas as contas chegaram ao limite.'
                 : `Todas as contas chegaram ao limite. A primeira volta em ${limit.firstBackAt}.`,
+            dueInMs: DUE_NOW,
           },
         ];
   return [...waiting, ...paused, ...limits];
 }
 
-export function nextNotices(
-  book: NoticeBook,
-  facts: readonly NoticeFact[],
-): { notices: NoticeFact[]; book: NoticeBook } {
+export function nextNotices(book: NoticeBook, facts: readonly NoticeFact[]): NoticeRound {
   if (book.baseline === null) {
     return {
       notices: [],
       book: { baseline: new Set(facts.map((fact) => fact.key)), announced: book.announced },
+      checkAgainInMs: null,
     };
   }
   const baseline = book.baseline;
-  const notices = facts.filter((fact) => !baseline.has(fact.key) && !book.announced.has(fact.key));
+  const fresh = facts.filter((fact) => !baseline.has(fact.key) && !book.announced.has(fact.key));
+  const notices = fresh.filter((fact) => fact.dueInMs === DUE_NOW);
+  const notYetDue = fresh.filter((fact) => fact.dueInMs > DUE_NOW).map((fact) => fact.dueInMs);
   return {
     notices,
     book: { baseline, announced: new Set([...book.announced, ...notices.map((fact) => fact.key)]) },
+    checkAgainInMs: notYetDue.length === 0 ? null : Math.min(...notYetDue),
   };
 }
 

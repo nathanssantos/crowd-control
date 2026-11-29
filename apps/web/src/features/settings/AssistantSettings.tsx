@@ -74,7 +74,7 @@ function SecretFiles({
   if (projects.length === 0) return null;
   return (
     <fieldset className="flex flex-col gap-3" disabled={saving}>
-      <legend className="text-sm font-medium">{words.secretFiles}</legend>
+      <legend className="text-dense font-medium">{words.secretFiles}</legend>
       <p className="text-xs text-ink-muted">{words.secretFilesHint}</p>
       {projects.map((project) => {
         const folder = folderName(project.path);
@@ -309,7 +309,7 @@ function WakePhrases(props: SectionProps) {
   };
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className="text-sm font-medium">{words.wakePhrases}</legend>
+      <legend className="text-dense font-medium">{words.wakePhrases}</legend>
       <p className="text-xs text-ink-muted">{words.wakePhrasesHint}</p>
       {settings.wakePhrases.map((phrase, index) => (
         <WakePhraseRow
@@ -490,7 +490,7 @@ function ListeningWeekdays({ settings, saving, save }: SectionProps) {
   const hours = settings.listeningHours;
   return (
     <fieldset className="flex flex-col gap-2" disabled={saving || !hours.enabled}>
-      <legend className="text-sm font-medium">{words.weekdaysLabel}</legend>
+      <legend className="text-dense font-medium">{words.weekdaysLabel}</legend>
       <div className="flex flex-wrap gap-x-4 gap-y-2">
         {words.weekdays.map((day, weekday) => (
           <Checkbox

@@ -20,11 +20,11 @@ import { breadcrumbOf } from './breadcrumb.ts';
 import type { FolderListing } from './useFolderListing.ts';
 
 const CRUMB_CLASSES = cx(
-  'inline-flex min-h-8 items-center gap-1 rounded-sm px-1.5 text-sm text-ink hover:bg-raised',
+  'inline-flex min-h-8 items-center gap-1 rounded-sm px-1.5 text-dense text-ink hover:bg-raised',
   FOCUS_RING,
 );
 const FOLDER_CLASSES = cx(
-  'flex min-h-10 w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-sm px-2 py-1 text-left text-sm text-ink',
+  'flex min-h-10 w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-sm px-2 py-1 text-left text-dense text-ink',
   'transition-colors duration-150 hover:bg-raised max-shell:min-h-11',
   FOCUS_RING,
 );

@@ -47,7 +47,7 @@ import { useDocumentTitle } from '../../lib/useDocumentTitle.ts';
 import { messages } from '../../messages.ts';
 import { useApiClient, usePanelStore } from '../../panelContext.ts';
 import { useSaveSettings } from '../settings/useSaveSettings.ts';
-import { HandedOverNotice, OpeningNotice, OpenInClaudeCodeButton } from './HandOver.tsx';
+import { OpeningNotice, OpenInClaudeCodeButton } from './HandOver.tsx';
 import { OscilloscopeLine } from './OscilloscopeLine.tsx';
 import { THEME_LINE_COLOR } from './tokenColors.ts';
 import { type Surface, useSurface } from './useSurface.ts';
@@ -200,9 +200,6 @@ function Notices({ status, wakeByVoice }: { status: AssistantStatus; wakeByVoice
         {words.unavailable[status.reason]}
       </Banner>,
     );
-  }
-  if (status.handedOverTo !== null) {
-    notices.push(<HandedOverNotice key="handed" terminalId={status.handedOverTo} />);
   }
   if (persona?.problem) {
     notices.push(
@@ -740,9 +737,9 @@ function CircleControls(props: AssistantLayoutProps) {
           onOpen={() => {
             handOver.open(actions.openInTheLargerWindow);
           }}
-          disabled={status.handedOverTo !== null}
           waiting={handOver.opening.kind === 'opening'}
-          tooltip={status.handedOverTo === null ? undefined : words.handedOver}
+          handedOverTo={handedOverOf(status, handOver)}
+          offWhileHandedOver
         />
       </div>
       <div
@@ -782,7 +779,7 @@ function CircleCenter(props: AssistantLayoutProps) {
           statusText={statusText}
           where={place.whereTheVoiceIs}
           onGlass
-          className="truncate text-sm font-semibold"
+          className="truncate text-dense font-semibold"
         />
       </div>
       {pending === null ? (
@@ -890,14 +887,20 @@ interface HandOverControlProps {
   handOver: HandOver;
 }
 
+function handedOverOf(status: AssistantStatus, handOver: HandOver) {
+  return status.handedOverTo === null
+    ? null
+    : { terminalId: status.handedOverTo, showCommand: handOver.showCommand };
+}
+
 function HandOverButton({ status, handOver }: HandOverControlProps) {
   return (
     <OpenInClaudeCodeButton
       onOpen={() => {
         handOver.open();
       }}
-      disabled={status.handedOverTo !== null}
       waiting={handOver.opening.kind === 'opening'}
+      handedOverTo={handedOverOf(status, handOver)}
     />
   );
 }
@@ -928,7 +931,7 @@ function FullFace(props: AssistantLayoutProps) {
       conversation={status.conversation}
       statusText={statusText}
       where={place.whereTheVoiceIs}
-      className="min-w-0 truncate text-base font-semibold tracking-title"
+      className="min-w-0 truncate text-dense font-semibold tracking-title"
     />
   );
   return (
@@ -1129,6 +1132,7 @@ function AssistantLine({ status, levels, reducedMotion, color }: AssistantLinePr
   return (
     <OscilloscopeLine
       state={status.state}
+      hearingWhileThinking={status.hearingWhileThinking}
       conversation={status.conversation}
       levels={levels}
       reducedMotion={reducedMotion}

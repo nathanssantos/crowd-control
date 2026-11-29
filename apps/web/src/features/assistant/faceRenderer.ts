@@ -4,7 +4,10 @@ import {
   type FaceLook,
   type FaceWeights,
   fallbackHeight,
+  heardLineWeights,
   heardSpectrum,
+  hearingTargetOf,
+  hearingToward,
   levelToward,
   loudnessOf,
   SPECTRUM_BANDS,
@@ -43,6 +46,7 @@ export type FaceLevels = LevelsFrame;
 
 export interface FaceInputs {
   look: () => FaceLook;
+  hearingWhileThinking: () => boolean;
   levels: () => FaceLevels | null;
   reduced: () => boolean;
   stillAt: () => number | null;
@@ -63,6 +67,7 @@ interface Frame {
   dpr: number;
   time: number;
   weights: FaceWeights;
+  hearing: number;
   input: number;
   output: number;
   echo: number;
@@ -86,6 +91,8 @@ const FALLBACK_INK = 0.5;
 const CHANNEL = 255;
 const LARGEST_COLUMNS = 16384;
 const WAITING_CALM = 0.8;
+const HEARD_LINE_STRENGTH = 0.75;
+const HEARD_LINE_FLOOR = 0.01;
 
 const SHARED_UNIFORMS = [
   'u_time',
@@ -121,6 +128,7 @@ const FACE_UNIFORMS = [
   'u_cutoff',
   'u_fold',
   'u_presence',
+  'u_strength',
   'u_path',
   'u_chunks',
 ] as const;
@@ -197,6 +205,8 @@ interface Pass {
   frame: Frame;
   columnSpan: ColumnSpan;
   uniforms: ReturnType<typeof pathUniformsOf> | null;
+  strength: number;
+  over: boolean;
 }
 
 interface SharedUniforms {
@@ -236,13 +246,25 @@ const FACE_COLORS = [
   ['u_wait', 'wait'],
 ] as const;
 
-function drawFace({ gl, face, target }: Scene, { frame, columnSpan, uniforms }: Pass) {
+function startFacePass(gl: WebGLRenderingContext, { frame, over }: Pass) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.viewport(0, 0, frame.width, frame.height);
+  if (over) {
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    return;
+  }
+  gl.disable(gl.BLEND);
   gl.clearColor(0, 0, 0, 0);
   gl.clear(gl.COLOR_BUFFER_BIT);
+}
+
+function drawFace({ gl, face, target }: Scene, pass: Pass) {
+  const { frame, columnSpan, uniforms } = pass;
+  startFacePass(gl, pass);
   gl.useProgram(face.program);
   setShared(gl, { at: face.at, frame, columnSpan });
+  gl.uniform1f(face.at.u_strength, pass.strength);
   gl.uniform2f(face.at.u_size, frame.width, frame.height);
   gl.uniform1f(face.at.u_dpr, frame.dpr);
   for (const [name, color] of FACE_COLORS) {
@@ -264,6 +286,20 @@ function drawFace({ gl, face, target }: Scene, { frame, columnSpan, uniforms }: 
     gl.uniform4fv(face.at.u_chunks, uniforms.chunks);
   }
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+function drawHeardLine(scene: Scene, frame: Frame) {
+  const { margin, span, texels } = columnLayoutOf(frame.width, frame.dpr);
+  const pass = {
+    texels,
+    frame: { ...frame, weights: heardLineWeights(frame.hearing), drawing: null },
+    columnSpan: { margin, span },
+    uniforms: null,
+    strength: frame.hearing * HEARD_LINE_STRENGTH,
+    over: true,
+  };
+  drawColumns(scene, pass);
+  drawFace(scene, pass);
 }
 
 function sceneOf(canvas: HTMLCanvasElement): Scene | null {
@@ -293,9 +329,17 @@ function webglPainter(canvas: HTMLCanvasElement): Painter | null {
     draw: (frame) => {
       const uniforms = frame.drawing === null ? null : pathUniformsOf(frame.drawing, frame);
       const { margin, span, texels } = columnLayoutOf(uniforms?.span ?? frame.width, frame.dpr);
-      const pass = { texels, frame, columnSpan: { margin, span }, uniforms };
+      const pass = {
+        texels,
+        frame,
+        columnSpan: { margin, span },
+        uniforms,
+        strength: 1,
+        over: false,
+      };
       drawColumns(scene, pass);
       drawFace(scene, pass);
+      if (frame.hearing >= HEARD_LINE_FLOOR) drawHeardLine(scene, frame);
     },
     dispose: () => {
       gl.deleteProgram(columns.program);
@@ -348,6 +392,18 @@ function fallbackPath(context: CanvasRenderingContext2D, { frame, drawing }: Fal
   context.stroke();
 }
 
+function fallbackLine(context: CanvasRenderingContext2D, frame: Frame) {
+  const middle = frame.height / 2;
+  context.beginPath();
+  for (let index = 0; index <= FALLBACK_POINTS; index += 1) {
+    const x = index / FALLBACK_POINTS;
+    const y = middle - fallbackHeight(x, frame) * middle;
+    if (index === 0) context.moveTo(0, y);
+    else context.lineTo(x * frame.width, y);
+  }
+  context.stroke();
+}
+
 function linePainter(canvas: HTMLCanvasElement): Painter | null {
   const context = canvas.getContext('2d');
   if (context === null) return null;
@@ -355,24 +411,19 @@ function linePainter(canvas: HTMLCanvasElement): Painter | null {
     kind: 'line',
     draw: (frame) => {
       context.clearRect(0, 0, frame.width, frame.height);
-      const middle = frame.height / 2;
       const rgb =
         frame.weights.waiting > frame.weights.speaking ? frame.colors.wait : frame.colors.line;
       const presence = frame.drawing?.presence ?? 1;
       context.strokeStyle = cssOf(rgb, (1 - 0.7 * frame.weights.muted) * presence);
       context.lineWidth = FALLBACK_WIDTH * frame.dpr;
-      if (frame.drawing !== null) {
-        fallbackPath(context, { frame, drawing: frame.drawing });
+      if (frame.drawing === null) {
+        fallbackLine(context, frame);
         return;
       }
-      context.beginPath();
-      for (let index = 0; index <= FALLBACK_POINTS; index += 1) {
-        const x = index / FALLBACK_POINTS;
-        const y = middle - fallbackHeight(x, frame) * middle;
-        if (index === 0) context.moveTo(0, y);
-        else context.lineTo(x * frame.width, y);
-      }
-      context.stroke();
+      fallbackPath(context, { frame, drawing: frame.drawing });
+      if (frame.hearing < HEARD_LINE_FLOOR) return;
+      context.strokeStyle = cssOf(rgb, frame.hearing * HEARD_LINE_STRENGTH);
+      fallbackLine(context, { ...frame, weights: heardLineWeights(frame.hearing) });
     },
     dispose: () => undefined,
   };
@@ -424,6 +475,7 @@ interface Heard {
 interface Motionless {
   time: number;
   weights: FaceWeights;
+  hearing: number;
   echo: number;
 }
 
@@ -442,15 +494,17 @@ function heardNow(inputs: FaceInputs, levelShare: number): Heard {
 interface FaceStep {
   heard: Heard;
   look: FaceLook;
+  hearing: number;
   elapsedS: number;
   pace: number;
 }
 
-function followed(state: FaceState, { heard, look, elapsedS, pace }: FaceStep): FaceState {
+function followed(state: FaceState, { heard, look, hearing, elapsedS, pace }: FaceStep): FaceState {
   const output = levelToward(state.output, { target: heard.output, elapsedS });
   return {
     time: state.time + elapsedS * pace,
     weights: weightsToward(state.weights, { target: weightsFor(look), elapsedS }),
+    hearing: hearingToward(state.hearing, { target: hearing, elapsedS }),
     input: levelToward(state.input, { target: heard.input, elapsedS }),
     output,
     echo: echoToward(state.echo, { target: output, elapsedS }),
@@ -459,8 +513,22 @@ function followed(state: FaceState, { heard, look, elapsedS, pace }: FaceStep): 
   };
 }
 
-function heldStill(heard: Heard, { time, look }: { time: number; look: FaceLook }): FaceState {
-  return { ...heard, time, weights: weightsFor(look), echo: heard.output };
+interface StillMoment {
+  time: number;
+  look: FaceLook;
+  hearing: number;
+}
+
+function heldStill(heard: Heard, { time, look, hearing }: StillMoment): FaceState {
+  return { ...heard, time, weights: weightsFor(look), hearing, echo: heard.output };
+}
+
+function lookNow(inputs: FaceInputs): { look: FaceLook; hearing: number } {
+  const look = inputs.look();
+  return {
+    look,
+    hearing: hearingTargetOf({ look, hearingWhileThinking: inputs.hearingWhileThinking() }),
+  };
 }
 
 function fittedCanvas(canvas: HTMLCanvasElement) {
@@ -525,6 +593,7 @@ function stateAtStart(look: FaceLook): FaceState {
   return {
     time: 0,
     weights: weightsFor(look),
+    hearing: 0,
     input: 0,
     output: 0,
     echo: 0,
@@ -554,12 +623,12 @@ export function startFace(canvas: HTMLCanvasElement, inputs: FaceInputs): () => 
     const stillAt = inputs.stillAt();
     const sign = inputs.sign();
     const rest = restingShapeOf(inputs.rest());
-    const look = inputs.look();
+    const { look, hearing } = lookNow(inputs);
     if (stillAt === null) {
-      state = followed(state, { heard, look, elapsedS, pace: motion.pace });
+      state = followed(state, { heard, look, hearing, elapsedS, pace: motion.pace });
       timeline = advanceTimeline(timeline, { request: sign, rest, pathOf, nowMs: now, reduced });
     } else {
-      state = heldStill(heard, { time: stillAt, look });
+      state = heldStill(heard, { time: stillAt, look, hearing });
       timeline = heldTimeline(sign, { path: sign === null ? null : pathOf(sign), rest });
     }
     const size = fittedCanvas(canvas);

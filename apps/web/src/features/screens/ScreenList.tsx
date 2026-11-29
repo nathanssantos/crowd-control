@@ -28,13 +28,13 @@ function LinkGroup({ title, links }: { title: string; links: ScreenLink[] }) {
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
-      <h2 id={headingId} className="text-base font-semibold tracking-title wrap-break-word">
+      <h2 id={headingId} className="text-dense font-semibold tracking-title wrap-break-word">
         {title}
       </h2>
       <ul className="flex flex-col gap-1">
         {links.map((link) => (
           <li key={link.to}>
-            <TextLink asChild className="min-h-6 text-sm max-shell:min-h-11">
+            <TextLink asChild className="min-h-6 text-dense max-shell:min-h-11">
               <Link to={link.to}>{link.label}</Link>
             </TextLink>
           </li>
@@ -52,7 +52,7 @@ export function ScreenList(): ReactNode {
   return (
     <div className="relative h-full overflow-y-auto">
       <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6">
-        <h1 className="text-xl font-semibold tracking-title">{words.title}</h1>
+        <h1 className="text-sm font-semibold tracking-title">{words.title}</h1>
         <LinkGroup
           title={words.machine}
           links={[

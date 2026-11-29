@@ -30,7 +30,7 @@ function AdaptedProjectRow({ found, registered, adding }: AdaptedProjectRowProps
   const client = useApiClient();
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5">
-      <span className="min-w-0 flex-1 basis-40 text-sm font-medium wrap-break-word">
+      <span className="min-w-0 flex-1 basis-40 text-dense font-medium wrap-break-word">
         {found.name}
       </span>
       {registered === undefined ? (
@@ -96,7 +96,7 @@ export function ProjectsStep({ check, projects, onFolderChosen }: ProjectsStepPr
     <>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <span className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
-          <span className="text-sm font-medium">{words.projectsFolder}</span>
+          <span className="text-dense font-medium">{words.projectsFolder}</span>
           <span className="font-mono text-dense break-all">{check.projectsFolder.path}</span>
           <span className="text-xs text-pretty text-ink-muted">{words.projectsFolderHint}</span>
         </span>

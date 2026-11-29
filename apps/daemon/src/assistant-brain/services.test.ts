@@ -45,6 +45,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { counter, createTestBench, type TestBench } from '../testing.ts';
 import type { WorkspaceManager } from '../workspace-manager.ts';
 import { registerAssistantBrainRoutes } from './routes.ts';
+import { WAIT_BEFORE_CALLING_MS } from '../observation/terminal-watch.ts';
 import { TERMINAL_HOOK_PATH } from './terminal-hook.ts';
 import { RESTART_CHECK_MS } from './terminal-settings.ts';
 import { createAssistantBrainServices } from './services.ts';
@@ -272,6 +273,7 @@ function setup(
 }
 
 const MORE_THAN_ONE_IDLE_CHECK_MS = 300;
+const ANSWERED_AFTER_MS = 1000 * 3; // 3 s
 
 function terminalHookOf({
   server,
@@ -704,14 +706,14 @@ describe('the assistant brain, wired in the service', () => {
     brain?.stopped({ transcriptPath: transcript, lastMessage: answer });
     await settle();
     expect(summariesAsked).toEqual([{ answer, language: 'pt-BR' }]);
-    expect(heard).toEqual([SPOKEN_SUMMARY, 'O resto está na tela.']);
+    expect(heard).toEqual([SPOKEN_SUMMARY]);
     services.stop();
   });
 
-  it('the running VS Code session of the window folder is attached with no click, on start and whenever a newer one is seen', async () => {
+  it('the running VS Code session of the window folder is attached with no click, on start and whenever one started after it is seen', async () => {
     const { services, manager, projects, settle } = setup();
     const folder = join(projects, 'assistant');
-    const seen = (id: string, lastActivityAt: string) => {
+    const seen = (id: string, startedAt: string) => {
       manager.recordTerminal({
         id,
         projectId: null,
@@ -720,8 +722,8 @@ describe('the assistant brain, wired in the service', () => {
         state: 'idle',
         waiting: null,
         agents: [],
-        startedAt: '2026-11-28T11:00:00.000Z',
-        lastActivityAt,
+        startedAt,
+        lastActivityAt: startedAt,
         termProgram: 'vscode',
       });
     };
@@ -729,7 +731,7 @@ describe('the assistant brain, wired in the service', () => {
     expect(services.projects.current(folder)).toBeNull();
     await services.start();
     expect(services.projects.current(folder)?.conversation.sessionId).toBe('before-start');
-    seen('started-later', '2026-11-28T11:05:00.000Z');
+    seen('started-later', '2026-11-28T12:05:00.000Z');
     await settle();
     expect(services.projects.current(folder)?.conversation.sessionId).toBe('started-later');
     manager.forgetTerminal('started-later');
@@ -1321,13 +1323,21 @@ describe('the assistant speaks first only for something new', () => {
     };
   }
 
+  function ready(id: string, at: string) {
+    const seen = waiting(id, at);
+    return {
+      ...seen,
+      payload: { session: { ...seen.payload.session, state: 'idle' as const, waiting: null } },
+    };
+  }
+
   it('a session that starts waiting reaches the brain once, as a notice, when nobody is speaking', async () => {
     const { services, sessions, seeSession, status, settle } = setup();
     seeSession(waiting('old', '2026-11-28T11:00:00.000Z'));
     await services.warm(PERSONA_SHAPE);
     await services.start();
     status('speaking');
-    seeSession(waiting('new', '2026-11-28T12:01:00.000Z'));
+    seeSession(waiting('new', '2026-11-28T11:59:00.000Z'));
     await settle();
     expect(sessions[0]!.sent).toEqual([]);
     status('idle');
@@ -1337,7 +1347,7 @@ describe('the assistant speaks first only for something new', () => {
       'A sessão "Trabalho new" começou a esperar você',
     );
     expect(sessions[0]!.sent[0]!.notice).not.toContain('Trabalho old');
-    seeSession(waiting('new', '2026-11-28T12:01:00.000Z'));
+    seeSession(waiting('new', '2026-11-28T11:59:00.000Z'));
     status('waiting');
     await settle();
     expect(sessions[0]!.sent).toHaveLength(1);
@@ -1350,7 +1360,7 @@ describe('the assistant speaks first only for something new', () => {
     services.brain.send(TURN);
     await settle();
     status('idle');
-    seeSession(waiting('new', '2026-11-28T12:01:00.000Z'));
+    seeSession(waiting('new', '2026-11-28T11:59:00.000Z'));
     await settle();
     expect(sessions[0]!.sent).toHaveLength(1);
     sessions[0]!.options.handlers.onTurnEnd({
@@ -1370,7 +1380,7 @@ describe('the assistant speaks first only for something new', () => {
   it('with no persona yet, a notice is kept until it can be said', async () => {
     const { services, sessions, seeSession, status, settle } = setup();
     await services.start();
-    seeSession(waiting('new', '2026-11-28T12:01:00.000Z'));
+    seeSession(waiting('new', '2026-11-28T11:59:00.000Z'));
     status('idle');
     await settle();
     expect(sessions).toHaveLength(0);
@@ -1378,6 +1388,79 @@ describe('the assistant speaks first only for something new', () => {
     status('waiting');
     await settle();
     expect(sessions[0]!.sent[0]!.notice).toContain('Trabalho new');
+  });
+
+  it('a wait that ended before the assistant could speak is never announced', async () => {
+    const { services, sessions, seeSession, status, settle } = setup();
+    await services.warm(PERSONA_SHAPE);
+    await services.start();
+    status('thinking');
+    seeSession(waiting('new', '2026-11-28T11:59:00.000Z'));
+    await settle();
+    seeSession(ready('new', '2026-11-28T11:59:40.000Z'));
+    status('idle');
+    await settle();
+    expect(sessions[0]!.sent).toEqual([]);
+  });
+
+  it('a question answered right away is announced to nobody', async () => {
+    const { services, sessions, seeSession, status, clock } = setup();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await services.warm(PERSONA_SHAPE);
+      await services.start();
+      status('idle');
+      seeSession(waiting('new', new Date(clock.at).toISOString()));
+      await vi.advanceTimersByTimeAsync(0);
+      clock.at += ANSWERED_AFTER_MS;
+      seeSession(ready('new', new Date(clock.at).toISOString()));
+      await vi.advanceTimersByTimeAsync(ANSWERED_AFTER_MS);
+      clock.at += WAIT_BEFORE_CALLING_MS;
+      await vi.advanceTimersByTimeAsync(WAIT_BEFORE_CALLING_MS);
+      expect(sessions[0]!.sent).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+      services.stop();
+    }
+  });
+
+  it('a question still open after the wait is announced then, with no other event', async () => {
+    const { services, sessions, seeSession, status, clock } = setup();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await services.warm(PERSONA_SHAPE);
+      await services.start();
+      status('idle');
+      seeSession(waiting('new', new Date(clock.at).toISOString()));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sessions[0]!.sent).toEqual([]);
+      clock.at += WAIT_BEFORE_CALLING_MS;
+      await vi.advanceTimersByTimeAsync(WAIT_BEFORE_CALLING_MS);
+      expect(sessions[0]!.sent).toHaveLength(1);
+      expect(sessions[0]!.sent[0]!.notice).toContain(
+        'A sessão "Trabalho new" começou a esperar você',
+      );
+    } finally {
+      vi.useRealTimers();
+      services.stop();
+    }
+  });
+
+  it('a stopped service keeps no check waiting for a wait to become due', async () => {
+    const { services, seeSession, status, clock } = setup();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await services.warm(PERSONA_SHAPE);
+      await services.start();
+      status('idle');
+      seeSession(waiting('new', new Date(clock.at).toISOString()));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(vi.getTimerCount()).toBe(1);
+      services.stop();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

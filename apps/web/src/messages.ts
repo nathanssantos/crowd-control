@@ -691,7 +691,6 @@ export const messages = {
     noVsCodeWindow:
       'Nenhuma janela do VS Code com a extensão respondeu. Rode este comando num terminal para abrir a conversa:',
     handedOver: 'Também aberta no Claude Code. O que você fala ou digita aparece nos dois lugares.',
-    handedOverBack: 'Fechar o terminal não perde nada: a conversa continua aqui.',
     showTerminal: 'Mostrar o terminal',
     itemsTitle: 'Esperando a sua autorização',
     itemAuthorize: 'Pede autorização',

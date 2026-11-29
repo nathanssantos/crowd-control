@@ -2,6 +2,7 @@ import { RadioGroup as RadixRadioGroup } from 'radix-ui';
 import { type ReactNode, useId, useRef } from 'react';
 import { cx } from '../cx.ts';
 import { FOCUS_RING } from '../focusRing.ts';
+import { useBodyText } from '../textScale.ts';
 import { OptionBody } from './OptionBody.tsx';
 
 interface RadioGroupNamedByItsLabel {
@@ -36,11 +37,15 @@ export function RadioGroup({
   className,
   optionsClassName = 'flex flex-col gap-2',
 }: RadioGroupProps) {
+  const bodyText = useBodyText();
   const labelId = useId();
   return (
     <div className={cx('flex flex-col gap-2', className)}>
       {labelledBy === undefined ? (
-        <span id={labelId} className={labelHidden ? 'sr-only' : 'text-sm font-medium text-ink'}>
+        <span
+          id={labelId}
+          className={labelHidden ? 'sr-only' : cx('font-medium text-ink', bodyText)}
+        >
           {label}
         </span>
       ) : null}

@@ -62,7 +62,9 @@ version 0.3.332. It is the base. Only what the assistant uses comes in here.
      in a pure function (`notice-policy.ts`), and sends it as a `notice` in a service turn. What was already there when
      the conversation started is not announced. The same thing is not announced twice; a session that starts waiting
      again later is a new thing. The notice does not go out while the person speaks, nor in the middle of a turn: it
-     waits for the "idle" or "waiting" state.
+     waits for the "idle" or "waiting" state. When it goes out, it is built from the state of that moment, so a wait
+     that ended in the meantime is not announced. A session's wait counts only after it lasts as long as a call waits
+     (10 s): a question answered right away is announced to nobody.
    - **Size before the first word.** The first real conversation wrote 53,489 tokens to the cache, US$ 0.21. The parts
      I counted, in JSON characters: the assistant's 48 tools, 16,660 characters (about 5 thousand tokens); the fixed
      rules, 929; the default persona, 1,114. The rest, about 46 thousand tokens, is assumed: the 49 tools of the three

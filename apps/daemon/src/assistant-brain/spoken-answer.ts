@@ -1,8 +1,13 @@
-import type { AnswerSummary, SummarizeAnswer } from '@crowd-control/assistant-brain';
+import {
+  type AnswerSummary,
+  SpokenSummaryTimedOut,
+  type SummarizeAnswer,
+} from '@crowd-control/assistant-brain';
 import type { SpeechLanguage } from '@crowd-control/assistant-gate';
 import { answeredInTheTerminal } from './service-speech.ts';
 
 export const SPOKEN_BUDGET = 400;
+export const SPOKEN_CEILING = 900;
 export const DIRECT_ANSWER_LENGTH = 240;
 export const SUMMARY_LENGTH_LIMIT = 500;
 const FUNCTION_WORDS: Readonly<Record<SpeechLanguage, ReadonlySet<string>>> = {
@@ -50,6 +55,10 @@ const FUNCTION_WORDS: Readonly<Record<SpeechLanguage, ReadonlySet<string>>> = {
   ]),
 };
 const WORD = /\p{L}+/gu;
+const NOT_A_WORD = /[^\p{L}\p{N}]+/gu;
+const PARTIAL_LIST_MIN_ITEMS = 3;
+const PARTIAL_LIST_MIN_NAMED = 2;
+const NAMED_ITEM_MIN_LENGTH = 8;
 
 const FENCE = /```[\s\S]*?(?:```|$)/gu;
 const INLINE_CODE = /`[^`\n]*`/gu;
@@ -60,9 +69,13 @@ const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/u;
 const TABLE_ROW = /^\s*\|/u;
 const INDENTED = /^\s+\S/u;
 const ENDS_A_THOUGHT = /[.!?…:]$/u;
+const QUOTE_MARK = /^\s*(?:>\s?)+/u;
+const TRAILING_ITEM_MARKS: ReadonlySet<string> = new Set([';', ',']);
 
 const EMPHASIS = /(\*\*|__|\*|_)(\S[^*_]*)\1/gu;
 const SENTENCE_END = /[.!?…](?=\s|$)/gu;
+
+type Warn = (message: string) => void;
 
 export interface SpokenPart {
   text: string;
@@ -177,81 +190,150 @@ function languageOfText(text: string): SpeechLanguage | null {
   return portuguese > english ? 'pt-BR' : 'en';
 }
 
-interface RawUnits {
-  units: string[];
-  leftOut: boolean;
+type UnitKind = 'paragraph' | 'item' | 'quote';
+
+interface RawUnit {
+  kind: UnitKind;
+  lines: string[];
+  afterHeading: boolean;
 }
 
 interface UnitReader {
-  units: string[][];
-  current: string[] | null;
-  currentIsItem: boolean;
+  units: RawUnit[];
+  current: RawUnit | null;
+  headingBefore: boolean;
   leftOut: boolean;
 }
 
 function closeUnit(reader: UnitReader): void {
   if (reader.current !== null) reader.units.push(reader.current);
   reader.current = null;
-  reader.currentIsItem = false;
+}
+
+function kindOfLine(line: string): UnitKind {
+  if (QUOTE_MARK.test(line)) return 'quote';
+  return LIST_ITEM.test(line) ? 'item' : 'paragraph';
+}
+
+function readSeparator(reader: UnitReader, line: string): boolean {
+  const heading = HEADING.test(line);
+  if (line.trim() !== '' && !heading && !TABLE_ROW.test(line)) return false;
+  if (TABLE_ROW.test(line)) reader.leftOut = true;
+  if (heading) reader.headingBefore = true;
+  closeUnit(reader);
+  return true;
+}
+
+function unitFor(reader: UnitReader, { kind, line }: { kind: UnitKind; line: string }): RawUnit {
+  const current = reader.current;
+  const continuesItem = current?.kind === 'item' && kind === 'paragraph' && INDENTED.test(line);
+  if (current !== null && (continuesItem || (kind !== 'item' && current.kind === kind))) {
+    return current;
+  }
+  closeUnit(reader);
+  const opened: RawUnit = { kind, lines: [], afterHeading: reader.headingBefore };
+  reader.current = opened;
+  reader.headingBefore = false;
+  return opened;
 }
 
 function readLine(reader: UnitReader, line: string): void {
-  if (line.trim() === '' || HEADING.test(line)) {
-    closeUnit(reader);
-    return;
-  }
-  if (TABLE_ROW.test(line)) {
-    reader.leftOut = true;
-    closeUnit(reader);
-    return;
-  }
-  const continuesItem = reader.currentIsItem && INDENTED.test(line) && !LIST_ITEM.test(line);
-  if (LIST_ITEM.test(line) || (reader.currentIsItem && !continuesItem)) closeUnit(reader);
-  if (reader.current === null) {
-    reader.current = [];
-    reader.currentIsItem = LIST_ITEM.test(line);
-  }
-  reader.current.push(line);
+  if (readSeparator(reader, line)) return;
+  const kind = kindOfLine(line);
+  unitFor(reader, { kind, line }).lines.push(
+    kind === 'quote' ? line.replace(QUOTE_MARK, '') : line,
+  );
 }
 
-function rawUnitsOf(answer: string): RawUnits {
+function rawUnitsOf(answer: string): { units: RawUnit[]; leftOut: boolean } {
   const withoutFences = answer.replace(FENCE, '\n\n');
   const reader: UnitReader = {
     units: [],
     current: null,
-    currentIsItem: false,
+    headingBefore: false,
     leftOut: withoutFences !== answer,
   };
   for (const line of withoutFences.split('\n')) readLine(reader, line);
   closeUnit(reader);
-  return { units: reader.units.map((lines) => lines.join('\n')), leftOut: reader.leftOut };
+  return { units: reader.units, leftOut: reader.leftOut };
 }
 
-function spokenUnitsOf(answer: string): { units: string[]; leftOut: boolean } {
+function endedThought(text: string): string {
+  return ENDS_A_THOUGHT.test(text) ? text : `${text}.`;
+}
+
+type BlockKind = 'paragraph' | 'list' | 'quote';
+
+interface SpokenBlock {
+  kind: BlockKind;
+  units: string[];
+}
+
+interface SpokenBlocks {
+  blocks: SpokenBlock[];
+  leftOut: boolean;
+}
+
+function withoutTrailingItemMarks(text: string): string {
+  let end = text.length;
+  while (end > 0 && TRAILING_ITEM_MARKS.has(text.charAt(end - 1))) end -= 1;
+  return text.slice(0, end);
+}
+
+function spokenUnit(unit: RawUnit): { text: string; leftOut: boolean } {
+  const read = readable(unit.lines.join('\n'));
+  if (read.text === '') return read;
+  const text = unit.kind === 'item' ? withoutTrailingItemMarks(read.text) : read.text;
+  return { text: endedThought(text), leftOut: read.leftOut };
+}
+
+function spokenBlocksOf(answer: string): SpokenBlocks {
   const raw = rawUnitsOf(answer);
   let leftOut = raw.leftOut;
-  const units = raw.units.flatMap((unit) => {
-    const read = readable(unit);
-    if (read.leftOut) leftOut = true;
-    if (read.text === '') return [];
-    return [ENDS_A_THOUGHT.test(read.text) ? read.text : `${read.text}.`];
-  });
-  return { units, leftOut };
+  const blocks: SpokenBlock[] = [];
+  let previous: RawUnit | null = null;
+  for (const unit of raw.units) {
+    const { text, leftOut: unitLeftOut } = spokenUnit(unit);
+    if (unitLeftOut) leftOut = true;
+    if (text === '') continue;
+    const last = blocks.at(-1);
+    const sameList = unit.kind === 'item' && previous?.kind === 'item' && !unit.afterHeading;
+    if (sameList && last !== undefined) last.units.push(text);
+    else blocks.push({ kind: unit.kind === 'item' ? 'list' : unit.kind, units: [text] });
+    previous = unit;
+  }
+  return { blocks, leftOut };
 }
 
-function thoughtGroups(units: readonly string[]): string[] {
-  const groups: string[] = [];
-  for (let index = 0; index < units.length; index += 1) {
-    const unit = units[index] ?? '';
-    const next = units[index + 1];
-    if (!unit.endsWith(':')) groups.push(unit);
-    else if (next === undefined) groups.push(`${unit.slice(0, -1)}.`);
+function unitsOf(blocks: readonly SpokenBlock[]): string[] {
+  return blocks.flatMap((block) => block.units);
+}
+
+function textOf(block: SpokenBlock): string {
+  return block.units.join(' ');
+}
+
+interface Thought {
+  text: string;
+  beforeLead: string;
+}
+
+function thoughtsOf(blocks: readonly SpokenBlock[]): Thought[] {
+  const thoughts: Thought[] = [];
+  for (let index = 0; index < blocks.length; index += 1) {
+    const block = blocks[index];
+    if (block === undefined) continue;
+    const text = textOf(block);
+    const next = blocks[index + 1];
+    if (!text.endsWith(':')) thoughts.push({ text, beforeLead: '' });
+    else if (next === undefined) thoughts.push({ text: `${text.slice(0, -1)}.`, beforeLead: '' });
     else {
-      groups.push(`${unit} ${next}`);
+      const beforeLead = sentencesOf(text).slice(0, -1).join(' ');
+      thoughts.push({ text: `${text} ${textOf(next)}`, beforeLead });
       index += 1;
     }
   }
-  return groups;
+  return thoughts;
 }
 
 function sentencesOf(text: string): string[] {
@@ -283,32 +365,78 @@ function lastQuestionIn(units: readonly string[]): string | null {
 }
 
 export function questionToTheOwner(answer: string): string | null {
-  return lastQuestionIn(spokenUnitsOf(answer).units);
+  return lastQuestionIn(unitsOf(spokenBlocksOf(answer).blocks));
 }
 
-function groupsWithin(groups: readonly string[], budget: number): SpokenPart {
-  const [first, ...rest] = groups;
-  if (first === undefined) return { text: '', leftOut: false };
-  let text = wholeSentencesWithin(first, budget);
-  let leftOut = text !== first;
-  for (const group of rest) {
-    if (leftOut || text.length + 1 + group.length > budget) {
-      leftOut = true;
-      break;
-    }
-    text = `${text} ${group}`;
+function firstThoughtOverTheCeiling(thought: Thought, budget: number): string {
+  const opening = thought.beforeLead === '' ? thought.text : thought.beforeLead;
+  return wholeSentencesWithin(opening, budget);
+}
+
+interface KeptThoughts {
+  text: string;
+  cut: boolean;
+  rest: readonly Thought[];
+}
+
+function thoughtsWithin(thoughts: readonly Thought[], budget: number): KeptThoughts {
+  const [first, ...others] = thoughts;
+  if (first === undefined) return { text: '', cut: false, rest: [] };
+  if (first.text.length > SPOKEN_CEILING) {
+    return { text: firstThoughtOverTheCeiling(first, budget), cut: true, rest: others };
   }
-  return { text, leftOut };
+  let text = first.text;
+  for (const [index, thought] of others.entries()) {
+    const joined = `${text} ${thought.text}`;
+    if (text.length >= budget || joined.length > SPOKEN_CEILING) {
+      return { text, cut: false, rest: others.slice(index) };
+    }
+    text = joined;
+  }
+  return { text, cut: false, rest: [] };
 }
 
 export function spokenFallback(answer: string, budget = SPOKEN_BUDGET): SpokenPart {
-  const { units, leftOut: dropped } = spokenUnitsOf(answer);
-  const kept = groupsWithin(thoughtGroups(units), budget);
-  const question = lastQuestionIn(units);
-  if (question === null || kept.text.includes(question)) {
-    return { text: kept.text, leftOut: dropped || kept.leftOut };
+  const { blocks, leftOut: dropped } = spokenBlocksOf(answer);
+  const kept = thoughtsWithin(thoughtsOf(blocks), budget);
+  const question = lastQuestionIn(unitsOf(blocks));
+  const askedAtTheEnd = question !== null && !kept.text.includes(question);
+  const leftOut =
+    dropped || kept.cut || kept.rest.some((thought) => !askedAtTheEnd || thought.text !== question);
+  const text = askedAtTheEnd ? `${kept.text} ${question}`.trim() : kept.text;
+  return { text, leftOut };
+}
+
+type SummaryRefusal = 'empty' | 'too_long' | 'other_language' | 'missing_question' | 'partial_list';
+
+function comparable(text: string): string {
+  return ` ${text.toLowerCase().replace(NOT_A_WORD, ' ').trim()} `;
+}
+
+export function namesPartOfAList(spoken: string, answer: string): boolean {
+  const said = comparable(spoken);
+  return spokenBlocksOf(answer).blocks.some((block) => {
+    if (block.kind !== 'list' || block.units.length < PARTIAL_LIST_MIN_ITEMS) return false;
+    const items = block.units
+      .map((item) => comparable(item))
+      .filter((item) => item.trim().length >= NAMED_ITEM_MIN_LENGTH);
+    const named = items.filter((item) => said.includes(item)).length;
+    return named >= PARTIAL_LIST_MIN_NAMED && named < items.length;
+  });
+}
+
+function refusalOf(
+  text: string,
+  answered: { answer: string; language: SpeechLanguage },
+): SummaryRefusal | null {
+  if (text === '') return 'empty';
+  if (text.length > SUMMARY_LENGTH_LIMIT) return 'too_long';
+  const written = languageOfText(text);
+  if (written !== null && written !== answered.language) return 'other_language';
+  if (questionToTheOwner(answered.answer) !== null && !text.includes('?')) {
+    return 'missing_question';
   }
-  return { text: `${kept.text} ${question}`.trim(), leftOut: true };
+  return namesPartOfAList(text, answered.answer) ? 'partial_list' : null;
 }
 
 export function acceptedSummary(
@@ -317,11 +445,7 @@ export function acceptedSummary(
 ): SpokenPart | null {
   if (summary === null) return null;
   const text = readable(summary.spoken).text;
-  if (text === '' || text.length > SUMMARY_LENGTH_LIMIT) return null;
-  const written = languageOfText(text);
-  if (written !== null && written !== answered.language) return null;
-  if (questionToTheOwner(answered.answer) !== null && !text.includes('?')) return null;
-  return { text, leftOut: summary.leftOut };
+  return refusalOf(text, answered) === null ? { text, leftOut: summary.leftOut } : null;
 }
 
 function writtenInAnotherLanguage(answer: string, language: SpeechLanguage): boolean {
@@ -346,13 +470,61 @@ export function immediateFinalAnswer(
   return !whole.leftOut && whole.text.length <= DIRECT_ANSWER_LENGTH ? whole : null;
 }
 
+type SummaryMiss = 'timeout' | 'failed' | 'unreadable';
+
+type AskedSummary =
+  | { kind: 'summary'; summary: AnswerSummary }
+  | { kind: 'missed'; miss: SummaryMiss; lateArrivalMs: Promise<number | null> | null };
+
+async function askedSummary(
+  request: { answer: string; language: SpeechLanguage },
+  summarize: SummarizeAnswer,
+): Promise<AskedSummary> {
+  try {
+    const summary = await Promise.resolve().then(() => summarize(request));
+    if (summary === null) return { kind: 'missed', miss: 'unreadable', lateArrivalMs: null };
+    return { kind: 'summary', summary };
+  } catch (error) {
+    if (error instanceof SpokenSummaryTimedOut) {
+      return { kind: 'missed', miss: 'timeout', lateArrivalMs: error.lateArrivalMs };
+    }
+    return { kind: 'missed', miss: 'failed', lateArrivalMs: null };
+  }
+}
+
+function warnAboutTheLateReply(lateArrivalMs: Promise<number | null>, warn: Warn): void {
+  void lateArrivalMs.then((arrivedMs) => {
+    warn(
+      arrivedMs === null
+        ? 'spoken summary gave nothing after its wait'
+        : `spoken summary arrived late, after ${String(Math.round(arrivedMs))} ms`,
+    );
+  });
+}
+
+interface SummarySpeech {
+  language: SpeechLanguage;
+  summarize: SummarizeAnswer;
+  warn?: Warn;
+  now?: () => number;
+}
+
 export async function summarizedFinalAnswer(
   answer: string,
-  speech: { language: SpeechLanguage; summarize: SummarizeAnswer },
+  speech: SummarySpeech,
 ): Promise<SpokenPart> {
-  const { language, summarize } = speech;
-  const summary = await Promise.resolve()
-    .then(() => summarize({ answer, language }))
-    .catch(() => null);
-  return acceptedSummary(summary, { answer, language }) ?? withoutSummary(answer, language);
+  const { language, summarize, warn = () => undefined, now = Date.now } = speech;
+  const startedAt = now();
+  const asked = await askedSummary({ answer, language }, summarize);
+  const took = `after ${String(Math.round(now() - startedAt))} ms`;
+  if (asked.kind === 'summary') {
+    const text = readable(asked.summary.spoken).text;
+    const refusal = refusalOf(text, { answer, language });
+    if (refusal === null) return { text, leftOut: asked.summary.leftOut };
+    warn(`spoken summary not used: ${refusal} ${took}`);
+  } else {
+    warn(`spoken summary not used: ${asked.miss} ${took}`);
+    if (asked.lateArrivalMs !== null) warnAboutTheLateReply(asked.lateArrivalMs, warn);
+  }
+  return withoutSummary(answer, language);
 }
