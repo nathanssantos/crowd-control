@@ -355,6 +355,25 @@ describe('the routes of the assistant', () => {
     });
   });
 
+  it('a voice that is not installed is refused as the voice, in the settings and in the identity', async () => {
+    const { post } = await start();
+    for (const [url, payload] of [
+      ['/api/settings', { assistant: { voice: 'bf_emma' } }],
+      ['/api/assistant/identity', { voice: 'bf_emma' }],
+    ] as const) {
+      const refused = await post(url, payload);
+      expect(refused.statusCode).toBe(409);
+      expect(refused.json()).toMatchObject({
+        error: 'voice_not_installed',
+        message: expect.stringContaining('Install it first') as unknown,
+      });
+    }
+    expect((await post('/api/settings', { assistant: { voice: 'nobody' } })).statusCode).toBe(409);
+    await post('/api/assistant/voices/bf_emma/install');
+    expect((await post('/api/settings', { assistant: { voice: 'bf_emma' } })).statusCode).toBe(200);
+    expect((await post('/api/assistant/identity', { voice: 'pf_dora' })).statusCode).toBe(200);
+  });
+
   it('a conversation is chosen for the folder among the assistant ones, never while open in Claude Code', async () => {
     const { server, post, store } = await start();
     store.append({ type: 'assistant.conversation_started', payload: { sessionId: 'claude-1' } });

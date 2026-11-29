@@ -56,6 +56,7 @@ import {
   type VoiceInstallOutcome,
 } from './voice-catalog.ts';
 import { dictationGlossary, generalGlossary } from './glossary.ts';
+import { createPipelineVoiceCatalog, voiceRefusal } from './pipeline-voice-catalog.ts';
 import { createLevelsBroadcast, type LevelsBroadcast } from './levels-broadcast.ts';
 import { folderAssistants } from './folder-assistants.ts';
 import { createPersonaFile, type PersonaFile } from './persona-file.ts';
@@ -102,6 +103,8 @@ export interface AssistantHost {
   windowAssistant: (folders: readonly string[], windowId: string | null) => FolderAssistant | null;
   conversations: () => AssistantConversations;
   voices: () => readonly AssistantVoice[] | null;
+  voiceRefusal: (voiceId: string) => string | null;
+  voice: () => string;
   installVoice: (voiceId: string) => Promise<VoiceInstallOutcome | null>;
   chooseConversation: (sessionId: string | null) => ChooseConversationOutcome;
   levels: Pick<LevelsBroadcast, 'subscribe'>;
@@ -166,7 +169,7 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
   const scripted = options.mode === 'scripted';
   const voice: ScriptedVoice | null = scripted ? createScriptedVoice({ clock, newId }) : null;
   const scriptedService = scripted ? createScriptedService({ manager, newId, now }) : null;
-  const voiceCatalog: VoiceCatalog | null =
+  let voiceCatalog: VoiceCatalog | null =
     options.voiceCatalog ?? (scripted ? createScriptedVoiceCatalog() : null);
   const deferred = !scripted && options.startVoice !== undefined ? deferredVoice() : null;
   const log = options.log ?? ((message: string) => process.stderr.write(`${message}\n`));
@@ -381,6 +384,13 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
       return;
     }
     native = started.voice;
+    if (voiceCatalog === null) {
+      const catalog = createPipelineVoiceCatalog(started.voice, () => {
+        if (nativeWindow !== null) sendMenu(nativeWindow);
+      });
+      voiceCatalog = catalog;
+      void catalog.refresh().catch(warn('voices'));
+    }
     deferred?.attach(started.voice);
     stopFollowingWindow = followWindow(started.voice);
     runtime.setVoiceProblem(null);
@@ -511,6 +521,8 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     },
     assistants: listAssistants,
     voices: () => voiceCatalog?.list() ?? null,
+    voiceRefusal: (voiceId) => voiceRefusal(voiceCatalog?.list() ?? [], voiceId),
+    voice: () => settings().voice,
     installVoice: async (voiceId) => {
       if (voiceCatalog === null) return null;
       const outcome = await voiceCatalog.install(voiceId);

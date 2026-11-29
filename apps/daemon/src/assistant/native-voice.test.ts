@@ -96,6 +96,8 @@ function fakeVoice(): FakeVoice {
       fake.menus.push(items);
       return Promise.resolve(undefined);
     },
+    voices: () => Promise.resolve([]),
+    installVoice: () => Promise.resolve({ installed: false, reason: 'network' }),
     listenWindow: (listener) => {
       windowListeners.add(listener);
       return () => windowListeners.delete(listener);
@@ -180,6 +182,38 @@ describe('the real voice pipeline in the native mode', () => {
     expect(seen.settings?.().glossary).toContain('merge');
     expect(running.talk('tap')).toBe('accepted');
     expect(voice.sent.at(-1)).toEqual({ kind: 'talk', action: 'tap' });
+  });
+
+  it('the voices come from the voice process, and a voice is installed only on request', async () => {
+    const voice = fakeVoice();
+    const heart = {
+      id: 'af_heart',
+      label: 'Heart',
+      language: 'en-US' as const,
+      accent: 'American',
+      gender: 'female',
+      grade: 'A',
+      installed: false,
+      sizeBytes: 523425,
+    };
+    const listed = [heart];
+    voice.voices = () => Promise.resolve(listed);
+    const installs: string[] = [];
+    voice.installVoice = (id) => {
+      installs.push(id);
+      listed[0] = { ...heart, installed: true };
+      return Promise.resolve({ installed: true, sizeBytes: 523425 });
+    };
+    const { host: running } = start(() => Promise.resolve({ available: true, voice }));
+    await settle();
+    expect(running.voices()).toEqual([heart]);
+    expect(installs).toEqual([]);
+    expect(running.voiceRefusal('af_heart')).toContain('Install it first');
+    expect(await running.installVoice('af_heart')).toEqual({
+      kind: 'installed',
+      voice: { ...heart, installed: true },
+    });
+    expect(running.voiceRefusal('af_heart')).toBeNull();
   });
 
   it('the pipeline gets the phrase templates and the name, so a rename reaches the voice process', async () => {

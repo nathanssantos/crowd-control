@@ -33,6 +33,7 @@ const REFUSALS = {
   handed_over: 'The conversation is open in Claude Code. Close that terminal to talk here.',
 } as const;
 const NO_WINDOW = 'The native window of the helper is not installed.';
+export const VOICE_NOT_INSTALLED = 'voice_not_installed';
 const NO_VOICES = 'The voice catalogue is not available on this machine yet.';
 const VOICE_INSTALL_REFUSAL_MESSAGES = {
   tls: 'The download was refused: the TLS certificate of the connection was not trusted.',
@@ -64,9 +65,15 @@ export function registerAssistantRoutes(server: FastifyInstance, assistant: Assi
     return { assistant: assistant.windowAssistant(folders, windowId) };
   });
 
-  server.post(ASSISTANT_IDENTITY_ROUTE, (request) => ({
-    persona: assistant.changeIdentity(identityPatchSchema.parse(request.body)),
-  }));
+  server.post(ASSISTANT_IDENTITY_ROUTE, async (request, reply) => {
+    const patch = identityPatchSchema.parse(request.body);
+    const refusal = patch.voice === undefined ? null : assistant.voiceRefusal(patch.voice);
+    if (refusal !== null) {
+      const body: ErrorResponse = { error: VOICE_NOT_INSTALLED, message: refusal };
+      return reply.code(409).send(body);
+    }
+    return { persona: assistant.changeIdentity(patch) };
+  });
 
   server.post(`${ASSISTANT_ROUTE}/talk`, async (request, reply) => {
     const outcome = assistant.talk(talkBodySchema.parse(request.body).action);

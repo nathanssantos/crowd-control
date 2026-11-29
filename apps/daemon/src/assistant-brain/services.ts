@@ -26,6 +26,7 @@ import {
   type AssistantGate,
   type CallFacts,
   type Checker,
+  answerLanguageOf,
   createAssistantGate,
   createBrowserFacts,
   NO_FACTS,
@@ -117,6 +118,8 @@ export interface AssistantBrainServicesOptions {
   openTerminal: (purpose: TerminalPurpose) => Promise<OpenedTerminal>;
   host: () => Pick<AssistantHost, 'setMuted' | 'stopSpeaking'> & {
     changeIdentity: (patch: IdentityPatch) => unknown;
+    voiceRefusal?: (voiceId: string) => string | null;
+    voice?: () => string;
   };
   now: () => Date;
   newId: () => string;
@@ -256,7 +259,10 @@ export function createAssistantBrainServices(
       createModelRelayCheck(modelCheck()).isFaithfulRelay(utterance, requestText),
   };
 
+  const voiceInUse = () => options.host().voice?.() ?? settings().voice;
+  const answerLanguage = () => answerLanguageOf(settings().answerLanguage, voiceInUse());
   const gateSettings = (key: AssistantSettingKey): unknown => {
+    if (key === 'voice') return voiceInUse();
     const stored: Record<string, unknown> = settings();
     return stored[key];
   };
@@ -420,6 +426,7 @@ export function createAssistantBrainServices(
       process.stderr.write(`${ASSISTANT_WARNING_PREFIX}${text}\n`);
     },
     rewriteInput,
+    answerLanguage,
     afterTool: (call, response) => {
       browserFacts.observe(call, response);
       if (injectedSecrets.size() === 0) return undefined;
@@ -456,6 +463,7 @@ export function createAssistantBrainServices(
     changeIdentity: (patch) => {
       options.host().changeIdentity(patch);
     },
+    voiceRefusal: (voiceId) => options.host().voiceRefusal?.(voiceId) ?? null,
     mute: () => {
       options.host().setMuted(true);
     },
@@ -557,6 +565,7 @@ export function createAssistantBrainServices(
   let handedOverTerminal: () => string | null = () => null;
   const terminalBrain = createTerminalBrain({
     terminalId: () => handedOverTerminal(),
+    language: answerLanguage,
     commands,
     gate,
     utteranceFor: (text) => flow?.utteranceFor(text) ?? null,

@@ -24,6 +24,8 @@ export type NativeVoice = Pick<
   | 'setWindowInteractive'
   | 'setWindowMenu'
   | 'listenWindow'
+  | 'voices'
+  | 'installVoice'
 > & { stop: () => Promise<void> };
 
 export type NativeVoiceStart =

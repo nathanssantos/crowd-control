@@ -1,8 +1,10 @@
 import { closeSync, existsSync, openSync, readSync, statSync } from 'node:fs';
 import type { Brain, BrainEvent, BrainTurn } from '@crowd-control/assistant-runtime';
+import type { SpeechLanguage } from '@crowd-control/assistant-gate';
 import type { AssistantCommand, ProposalItem, UserUtterance } from '@crowd-control/protocol';
 import type { CommandChannel } from './command-channel.ts';
-import { REST_ON_SCREEN, spokenPart } from './spoken-answer.ts';
+import { heldSentence, restOnScreen } from './service-speech.ts';
+import { spokenPart } from './spoken-answer.ts';
 
 export const TERMINAL_CLOSED = 'O terminal da conversa fechou no meio da resposta.';
 export const NOT_TYPED = 'A fala não chegou ao terminal da conversa.';
@@ -32,6 +34,7 @@ export interface TerminalSeen {
 
 export interface TerminalBrainOptions {
   terminalId: () => string | null;
+  language?: () => SpeechLanguage;
   commands: CommandChannel;
   gate: {
     startTurn: (utterance: UserUtterance | null, typed?: string | null) => void;
@@ -172,6 +175,7 @@ function sameWords(left: string, right: string): boolean {
 export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrain {
   const listeners = new Set<(event: BrainEvent) => void>();
   const mask = options.mask ?? ((text: string) => text);
+  const language = options.language ?? ((): SpeechLanguage => 'pt-BR');
   const every = options.every ?? interval;
   const typedVoice: { turnId: string; text: string }[] = [];
   const typedNotices: string[] = [];
@@ -251,8 +255,8 @@ export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrai
     const proposed = options.gate
       .items()
       .filter((item) => item.state === 'proposed' && !open.heldBefore.has(item.id));
-    for (const item of proposed) speak(open, `Espera sua autorização: ${item.summary}.`);
-    if (open.leftOut) speak(open, REST_ON_SCREEN);
+    for (const item of proposed) speak(open, heldSentence(item.spoken, language()));
+    if (open.leftOut) speak(open, restOnScreen(language()));
     turn = null;
     emit({ kind: 'done', turnId: open.id, waitsForYou: options.waitsForYou() });
   };

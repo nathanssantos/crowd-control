@@ -34,6 +34,7 @@ export interface ToolExecutorDependencies {
   commands: CommandChannel;
   updateAssistantSettings: (patch: AssistantSettingsPatch) => void;
   changeIdentity: (patch: IdentityPatch) => void;
+  voiceRefusal?: (voiceId: string) => string | null;
   mute: () => void;
   stopSpeaking: () => void;
   askYou: (what: string) => void;
@@ -198,6 +199,11 @@ export function createToolExecutors(dependencies: ToolExecutorDependencies): Too
       if (IDENTITY_SETTINGS.has(key)) {
         const identity = identityPatchSchema.strict().safeParse({ [key]: value });
         if (!identity.success) return Promise.resolve(refused(`O valor não serve para ${key}.`));
+        const voiceRefused =
+          identity.data.voice === undefined
+            ? null
+            : (dependencies.voiceRefusal?.(identity.data.voice) ?? null);
+        if (voiceRefused !== null) return Promise.resolve(refused(voiceRefused));
         dependencies.changeIdentity(identity.data);
         return Promise.resolve(said(`Ajuste ${key} mudado.`));
       }
