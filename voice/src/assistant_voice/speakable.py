@@ -141,21 +141,30 @@ def _term_pattern(english_terms: Iterable[str]) -> re.Pattern[str] | None:
     return re.compile(rf"(?<![\w-])(?:{alternatives})(?![\w-])", re.IGNORECASE)
 
 
+def spoken_as_word(name: str) -> str:
+    return name.capitalize() if name.isalpha() and name.isupper() else name
+
+
+def _name_pattern(names: Sequence[str]) -> re.Pattern[str] | None:
+    words = sorted({name for name in names if name.strip()}, key=len, reverse=True)
+    if not words:
+        return None
+    return re.compile(rf"(?<![\w-])(?:{'|'.join(map(re.escape, words))})(?![\w-])", re.IGNORECASE)
+
+
 def speakable_segments(
     text: str, english_terms: Sequence[str] = (), keep_words: Sequence[str] = ()
 ) -> list[SpeechSegment]:
     pieces = [_Piece(text)]
+    name_pattern = _name_pattern(keep_words)
+    if name_pattern is not None:
+        pieces = _apply(pieces, name_pattern, lambda match: _Piece(spoken_as_word(match.group(0)), final=True))
     for pattern, rule in RULES:
         pieces = _apply(pieces, pattern, lambda match, rule=rule: _Piece(rule(match), final=True))
     term_pattern = _term_pattern(english_terms)
     if term_pattern is not None:
         pieces = _apply(pieces, term_pattern, lambda match: _Piece(_words(match.group(0)), english=True, final=True))
-    kept = {word.casefold() for word in keep_words}
-    pieces = _apply(
-        pieces,
-        ACRONYM,
-        lambda match: None if match.group(0).casefold() in kept else _Piece(spelled(match.group(0)), final=True),
-    )
+    pieces = _apply(pieces, ACRONYM, lambda match: _Piece(spelled(match.group(0)), final=True))
     pieces = _apply(pieces, IDENTIFIER, lambda match: _Piece(_words(match.group(0)), final=True))
     pieces = _apply(pieces, INTERJECTION, lambda match: _Piece(_interjection(match), final=True))
     segments: list[SpeechSegment] = []
