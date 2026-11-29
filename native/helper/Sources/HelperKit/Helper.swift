@@ -604,7 +604,10 @@ public final class Helper {
 
     private func windowController() -> AssistantWindowController {
         if let assistantWindow { return assistantWindow }
-        let created = AssistantWindowController(dataDirectory: options.dataDirectory, offscreen: options.testMode)
+        let created = AssistantWindowController(
+            storeURL: options.windowState ?? options.dataDirectory.appendingPathComponent(AssistantWindowController.storeFileName),
+            offscreen: options.testMode
+        )
         created.onChange = { [weak self] state in self?.broadcast(EventName.windowChanged, state) }
         created.onMenuSelected = { [weak self] id in self?.broadcast(EventName.windowMenuSelected, ["id": .string(id)]) }
         created.onLoaded = { [weak self] url in self?.broadcast(EventName.windowLoaded, ["url": .string(url)]) }
@@ -704,6 +707,28 @@ public final class Helper {
             self.onMain(respond) {
                 try self.windowController().sendPointer(kind, fractionX: x, fractionY: y)
                 return ["sent": .string(kind)]
+            }
+        }
+        handlers[CommandName.windowSetGlass] = { [unowned self] request, respond in
+            let material = try request.string("material")
+            let state = try request.string("state")
+            let alpha = try request.number("alpha")
+            let emphasized = try request.bool("emphasized")
+            let clipped = try request.bool("clipped")
+            self.onMain(respond) {
+                try self.windowController().setGlass(material: material, emphasized: emphasized, state: state, alpha: alpha, clipped: clipped)
+            }
+        }
+        handlers[CommandName.windowReplayDrag] = { [unowned self] request, respond in
+            let x = try request.number("x") ?? 0.5
+            let y = try request.number("y") ?? 0.5
+            guard (0...1).contains(x), (0...1).contains(y) else { throw ControlFailure.invalidParam("x", "x and y are fractions of the page, 0 to 1") }
+            let dx = try request.number("dx") ?? 0
+            let dy = try request.number("dy") ?? 0
+            let steps = Int(try request.number("steps") ?? 8)
+            guard (1...200).contains(steps) else { throw ControlFailure.invalidParam("steps", "must be 1 to 200") }
+            self.onMain(respond) {
+                try self.windowController().replayDrag(fractionX: x, fractionY: y, dx: dx, dy: dy, steps: steps)
             }
         }
         handlers[CommandName.testWindowScript] = { [unowned self] request, respond in

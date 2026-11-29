@@ -15,18 +15,21 @@ export type HelperLaunch =
       launchScript: string;
       dataDirectory: string;
       ownerPid?: number;
+      windowState?: string;
     }
   | {
       mode: 'child';
       binary: string;
       dataDirectory: string;
       ownerPid?: number;
+      windowState?: string;
     }
   | {
       mode: 'test';
       binary: string;
       dataDirectory: string;
       ownerPid?: number;
+      windowState?: string;
       captureFile?: string;
       playbackSink?: string;
       denyAllPermissions?: boolean;
@@ -56,10 +59,18 @@ export function socketPaths(dataDirectory: string): Record<keyof typeof SOCKET_N
 export async function launchHelper(launch: HelperLaunch): Promise<LaunchedHelper> {
   await mkdir(launch.dataDirectory, { recursive: true, mode: 0o700 });
   const ownerPid = launch.ownerPid ?? process.pid;
+  const windowState =
+    launch.windowState === undefined ? [] : ['--window-state', launch.windowState];
   if (launch.mode === 'app') {
-    return launchApp(launch.launchScript, launch.dataDirectory, ownerPid);
+    return launchApp(launch.launchScript, launch.dataDirectory, ownerPid, windowState);
   }
-  const args = ['--data-dir', launch.dataDirectory, '--owner-pid', String(ownerPid)];
+  const args = [
+    '--data-dir',
+    launch.dataDirectory,
+    '--owner-pid',
+    String(ownerPid),
+    ...windowState,
+  ];
   if (launch.mode === 'test') {
     args.push('--test-mode');
     if (launch.captureFile !== undefined) args.push('--capture-file', launch.captureFile);
@@ -86,11 +97,12 @@ async function launchApp(
   launchScript: string,
   dataDirectory: string,
   ownerPid: number,
+  extra: string[],
 ): Promise<LaunchedHelper> {
   const output = await new Promise<string>((resolve, reject) => {
     execFile(
       'bash',
-      [launchScript, dataDirectory, '--owner-pid', String(ownerPid)],
+      [launchScript, dataDirectory, '--owner-pid', String(ownerPid), ...extra],
       (error, stdout, stderr) => {
         if (error) {
           reject(new HelperLaunchError(`launch.sh failed: ${stderr || error.message}`));

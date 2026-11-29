@@ -21,12 +21,14 @@ export type {
 } from './ports.ts';
 export {
   type AssistantRuntime,
+  CONTINUE_WINDOW_MS,
   createAssistantRuntime,
   type DictationHeard,
   type DictationTarget,
   type AnnounceOutcome,
   type WriteOutcome,
   type TalkOutcome,
+  QUICK_ANSWER_END_OF_SPEECH_MS,
 } from './runtime.ts';
 export {
   createScriptedBrain,

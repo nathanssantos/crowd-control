@@ -7,14 +7,15 @@ public struct HelperOptions {
     public let playbackSink: URL?
     public let denyAllPermissions: Bool
     public let ownerPid: Int32?
+    public let windowState: URL?
 
     public struct UsageError: Error, CustomStringConvertible {
         public let description: String
     }
 
     public static let usage = """
-        usage: crowd-control-helper --data-dir <folder> [--owner-pid <pid>]
-               crowd-control-helper --data-dir <folder> --test-mode [--capture-file <wav>] [--playback-sink <wav>] [--deny-all-permissions]
+        usage: crowd-control-helper --data-dir <folder> [--owner-pid <pid>] [--window-state <file>]
+               crowd-control-helper --data-dir <folder> --test-mode [--capture-file <wav>] [--playback-sink <wav>] [--deny-all-permissions] [--window-state <file>]
         """
 
     public static func parse(_ arguments: [String]) throws -> HelperOptions {
@@ -24,6 +25,7 @@ public struct HelperOptions {
         var playbackSink: URL?
         var denyAllPermissions = false
         var ownerPid: Int32?
+        var windowState: URL?
         var remaining = arguments[...]
         func value(for flag: String) throws -> String {
             guard let next = remaining.popFirst(), !next.hasPrefix("--") else {
@@ -38,6 +40,7 @@ public struct HelperOptions {
             case "--capture-file": captureFile = URL(fileURLWithPath: try value(for: argument))
             case "--playback-sink": playbackSink = URL(fileURLWithPath: try value(for: argument))
             case "--deny-all-permissions": denyAllPermissions = true
+            case "--window-state": windowState = URL(fileURLWithPath: try value(for: argument))
             case "--owner-pid":
                 guard let pid = Int32(try value(for: argument)), pid > 0 else {
                     throw UsageError(description: "--owner-pid needs a process id\n\(usage)")
@@ -58,7 +61,8 @@ public struct HelperOptions {
             captureFile: captureFile,
             playbackSink: playbackSink,
             denyAllPermissions: denyAllPermissions,
-            ownerPid: ownerPid
+            ownerPid: ownerPid,
+            windowState: windowState
         )
     }
 }

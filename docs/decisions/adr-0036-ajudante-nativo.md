@@ -275,7 +275,7 @@ As medidas estão em `docs/assistente/medicoes-ajudante.md`, seção "Rodada 8".
 - **A dica chega pela ponte do ajudante.** Com a janela fora de foco, o ajudante entrega a posição do mouse à página
   e dispara os eventos de entrada e saída. A página usa `data-window-hover`, nunca `:hover`, para o que precisa
   aparecer no widget.
-- **Compacta, é um círculo:** quadro quadrado, de 168 pt (120 a 360), com o vidro (`hudWindow`, desfoque do que está
+- **Compacta, é um círculo:** quadro quadrado, de 168 pt (120 a 360) (since round 12: 240 pt, 160 to 480), com o vidro (`hudWindow`, desfoque do que está
   atrás, seguindo a aparência do sistema), a página e a sombra recortados no círculo. Um retângulo guardado por um
   ajudante antigo volta quadrado. Maximizada e em tela cheia, ela fica opaca, com o fundo da página: o vidro foi
   pedido para o widget, e o texto longo lê melhor sobre fundo firme.
@@ -306,3 +306,36 @@ As medidas estão em `docs/assistente/medicoes-ajudante.md`, seção "Rodada 11"
 - **Uma captura nova começa um trecho de fala novo.** O serviço manda `capture.reset` ao processo de voz antes de cada
   `capture.start`. Antes, uma fala cortada pelo fim de uma captura engolia o começo da fala seguinte, e a pessoa
   falando por cima do assistente se perdia.
+
+## Round 12: dragging by the face, a larger circle and a glass to choose
+
+Decided:
+
+- **The drag does not wait for the page.** Before, the page told the helper asynchronously, and the helper called
+  `performDrag` with a press the web view had already taken. On the real window the circle did not move. Now the page
+  reports the rectangles of its drag areas and of its controls whenever it changes. At the press, the helper decides at
+  once and follows the mouse itself. A press on a control, or one that does not move, reaches the page.
+- **The position is kept.** The window stores its place after every drag. A place off every screen comes back in the
+  default corner. The live tool keeps the window state in `.local/assistant-live/window.json`.
+- **The compact circle is 240 pt** (160 to 480). A stored size equal to the old default (168) becomes the new default;
+  any other size is kept, within the limits.
+- **Larger and Smaller in the menu** (`window.larger` and `window.smaller`, 40 pt at a time). The edge cannot be
+  grabbed: the circle touches its square at four points only, and the corners pass the clicks through.
+- **The glass is chosen while the window is open** (`window.setGlass`, and `--glass` in the live tool). The list holds
+  only the system materials that AppKit does not describe as opaque. The default stays `hudWindow` until the choice is
+  made by eye.
+
+## Round 12: the rest of a request while the assistant thinks
+
+Decided:
+
+- **A continuation tap opens at the end of every request's audio**, for 4 s (the service's `CONTINUE_WINDOW_MS`): at a
+  tap's `ptt.closed` and at a `wake` that carries the request. Before, the tap opened only after the spoken answer, and
+  speech that came back during the thinking was neither announced nor transcribed. The spoken answer closes the tap,
+  unless the person is already speaking in it. A request the person ended (releasing the key, or tapping again) opens
+  no continuation.
+- **A speech that starts before the previous request's text arrives waits for that text.** Its `speech_started`
+  reaches the port right after the request, in the order of the audio, so the service can join the two pieces. If the
+  text does not come within 15 s, it goes out anyway.
+- **Waiting for a yes or a no, the window ends on a short silence**: the service sends `endOfSpeechMs: 400` in
+  `follow_up`, and the pipeline passes it to the tap's `ptt.open`.

@@ -99,10 +99,38 @@ const audioInputProcess = z.strictObject({
 
 const hotkey = z.strictObject({ key: z.string(), modifiers: z.array(modifier) });
 
+export const GLASS_MATERIALS = [
+  'hudWindow',
+  'popover',
+  'menu',
+  'sidebar',
+  'sheet',
+  'headerView',
+  'titlebar',
+  'toolTip',
+  'fullScreenUI',
+  'underWindowBackground',
+] as const;
+
+const glassState = z.strictObject({
+  present: z.boolean(),
+  behindWindow: z.boolean(),
+  material: z.enum(GLASS_MATERIALS),
+  masked: z.boolean(),
+  belowPage: z.boolean(),
+  emphasized: z.boolean(),
+  state: z.enum(['active', 'inactive', 'followsWindow']),
+  alpha: z.number(),
+  clipped: z.boolean(),
+  materials: z.array(z.string()),
+});
+
 export const WINDOW_ACTIONS = [
   'window.maximize',
   'window.fullScreen',
   'window.compact',
+  'window.larger',
+  'window.smaller',
   'window.toggleAlwaysOnTop',
   'window.hide',
 ] as const;
@@ -305,18 +333,38 @@ export const commandSchemas = {
       acceptsFirstMouse: z.boolean(),
       acceptsMouseMovedEvents: z.boolean(),
       tracksHoverWhenInactive: z.boolean(),
-      glass: z.strictObject({
-        present: z.boolean(),
-        behindWindow: z.boolean(),
-        material: z.string(),
-        masked: z.boolean(),
-        belowPage: z.boolean(),
-      }),
+      glass: glassState,
       square: z.boolean(),
       diameter: z.number(),
       hasShadow: z.boolean(),
+      edgeBand: z.strictObject({ insideOwnedShare: z.number(), outsideOwnedShare: z.number() }),
       menuForRightClick: z.array(z.string()),
       dragRequests: z.number(),
+      pageLayout: z.strictObject({ dragAreas: z.number(), controls: z.number() }),
+    }),
+  },
+  'window.setGlass': {
+    params: z.strictObject({
+      material: z.enum(GLASS_MATERIALS).optional(),
+      emphasized: z.boolean().optional(),
+      state: z.enum(['active', 'inactive', 'followsWindow']).optional(),
+      alpha: z.number().min(0).max(1).optional(),
+      clipped: z.boolean().optional(),
+    }),
+    result: z.strictObject({ glass: glassState }),
+  },
+  'window.replayDrag': {
+    params: z.strictObject({
+      x: z.number().min(0).max(1).optional(),
+      y: z.number().min(0).max(1).optional(),
+      dx: z.number().optional(),
+      dy: z.number().optional(),
+      steps: z.number().int().min(1).max(200).optional(),
+    }),
+    result: z.strictObject({
+      before: z.strictObject({ x: z.number(), y: z.number() }),
+      after: z.strictObject({ x: z.number(), y: z.number() }),
+      reachedPage: z.boolean(),
     }),
   },
   'test.windowPointer': {

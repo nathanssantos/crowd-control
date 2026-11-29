@@ -1,8 +1,14 @@
+import { GLASS_MATERIALS } from '@crowd-control/assistant-helper-client';
 import { DEFAULT_ASSISTANT_SETTINGS } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import { createEchoBrain, echoAnswer } from './echoBrain.ts';
 import { LiveLog, median } from './liveLog.ts';
-import { DEFAULT_DURATION_SECONDS, LiveOptionsError, parseLiveOptions } from './options.ts';
+import {
+  DEFAULT_DURATION_SECONDS,
+  LIVE_USAGE,
+  LiveOptionsError,
+  parseLiveOptions,
+} from './options.ts';
 import {
   DENIED_LINE,
   DIALOG_LINE,
@@ -30,6 +36,7 @@ describe('the live options', () => {
       projects: [],
       snapshots: false,
       helperBinary: null,
+      glass: null,
     });
   });
 
@@ -61,6 +68,8 @@ describe('the live options', () => {
       '/projects/two',
       '--helper-binary',
       '/bin/helper',
+      '--glass',
+      'sidebar',
     ]);
     expect(options).toEqual({
       name: 'Vega',
@@ -75,6 +84,7 @@ describe('the live options', () => {
       projects: ['/projects/one', '/projects/two'],
       snapshots: false,
       helperBinary: '/bin/helper',
+      glass: 'sidebar',
     });
   });
 
@@ -95,6 +105,12 @@ describe('the live options', () => {
 
   it('snapshots ask for the window', () => {
     expect(parseLiveOptions(['--snapshots']).snapshots).toBe(true);
+  });
+
+  it('the glass is one of the listed materials, and the usage lists them', () => {
+    expect(parseLiveOptions(['--glass', 'popover']).glass).toBe('popover');
+    expect(() => parseLiveOptions(['--glass', 'windowBackground'])).toThrow(LiveOptionsError);
+    for (const material of GLASS_MATERIALS) expect(LIVE_USAGE).toContain(material);
   });
 });
 
@@ -330,6 +346,7 @@ describe('the private service', () => {
       CROWD_CONTROL_SYSTEM_ALERTS: 'off',
       CROWD_CONTROL_SOURCE_WATCH: 'off',
       CROWD_CONTROL_HELPER_BINARY: '/build/helper',
+      CROWD_CONTROL_HELPER_WINDOW_STATE: '/repo/.local/assistant-live/window.json',
       CROWD_CONTROL_OWNER_PID: '777',
       CLAUDE_CONFIG_DIR: '/private/data/claude',
     });
