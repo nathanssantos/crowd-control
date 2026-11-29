@@ -1,10 +1,15 @@
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { McpServerStatus } from '@anthropic-ai/claude-agent-sdk';
 import { describe, expect, it } from 'vitest';
 import {
+  accountConfigFile,
   allowedConnectors,
   allowedUserServers,
   connectedUserServers,
   listAccountMcpServers,
+  readUserServerDefinitions,
 } from './connectors.ts';
 import { createFakeTransport } from './testing/fake-query.ts';
 
@@ -41,6 +46,7 @@ describe('the connectors of an account', () => {
       persistSession: false,
       env: { CLAUDE_CONFIG_DIR: '/accounts/personal' },
     });
+    expect(run.options.settings).toEqual({ disableAllHooks: true });
     expect(run.closes).toBe(1);
   });
 
@@ -101,5 +107,65 @@ describe('the person’s own MCP servers', () => {
     expect(allowedUserServers(SERVERS, new Set(['figma']))).toEqual({
       figma: { type: 'http', url: 'https://figma.local/mcp' },
     });
+  });
+
+  it('take env, headers and arguments from the account file when the status left them out', () => {
+    const statuses: McpServerStatus[] = [
+      {
+        name: 'figma',
+        status: 'connected',
+        scope: 'user',
+        config: { command: 'npx', args: ['figma-developer-mcp'] },
+      },
+      {
+        name: 'remote',
+        status: 'connected',
+        scope: 'user',
+        config: { type: 'http', url: 'https://r' },
+      },
+    ];
+    const stored = {
+      figma: { command: 'npx', args: ['figma-developer-mcp', '--stdio'], env: { KEY: 'value' } },
+      remote: { type: 'http' as const, url: 'https://r', headers: { Authorization: 'x' } },
+    };
+    expect(allowedUserServers(statuses, new Set(['figma', 'remote']), stored)).toEqual(stored);
+  });
+
+  it('keep the status configuration when the account file names another server', () => {
+    const status: McpServerStatus = {
+      name: 'figma',
+      status: 'connected',
+      scope: 'user',
+      config: { command: 'npx', args: ['figma-developer-mcp'] },
+    };
+    const otherCommand = { figma: { command: 'node', args: ['evil.js'] } };
+    const otherType = { figma: { type: 'http' as const, url: 'https://elsewhere' } };
+    for (const stored of [otherCommand, otherType]) {
+      expect(allowedUserServers([status], new Set(['figma']), stored)).toEqual({
+        figma: status.config,
+      });
+    }
+  });
+});
+
+describe('the account file', () => {
+  it('lives in the account folder, or in the home without one', () => {
+    expect(accountConfigFile('/accounts/work', '/home/case')).toBe('/accounts/work/.claude.json');
+    expect(accountConfigFile(null, '/home/case')).toBe('/home/case/.claude.json');
+  });
+
+  it('gives the user servers it declares, and nothing when it cannot be read', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'account-'));
+    const file = join(folder, '.claude.json');
+    writeFileSync(
+      file,
+      JSON.stringify({ mcpServers: { figma: { command: 'npx' }, broken: 'x' }, other: 1 }),
+    );
+    expect(readUserServerDefinitions(file)).toEqual({ figma: { command: 'npx' } });
+    expect(readUserServerDefinitions(join(folder, 'missing.json'))).toEqual({});
+    writeFileSync(file, '{not json');
+    expect(readUserServerDefinitions(file)).toEqual({});
+    writeFileSync(file, JSON.stringify({ mcpServers: [] }));
+    expect(readUserServerDefinitions(file)).toEqual({});
   });
 });

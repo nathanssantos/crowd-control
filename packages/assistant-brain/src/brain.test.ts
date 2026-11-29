@@ -8,6 +8,7 @@ import {
   type CallFacts,
   type ConnectorServer,
   createAssistantGate,
+  createScriptedChecker,
   createScriptedJudge,
   createScriptedRelay,
   type ScreenOutcome,
@@ -304,6 +305,7 @@ describe('every tool call goes through the gate', () => {
     const gate = createAssistantGate({
       judge: createScriptedJudge(() => []),
       relay: createScriptedRelay(() => 'no'),
+      checker: createScriptedChecker(() => 'ask'),
       settings: { read: () => undefined },
       record: () => undefined,
       now: () => new Date('2026-11-28T12:00:00.000Z'),
@@ -336,6 +338,7 @@ describe('what the model reads when a call is not released', () => {
     payload: { key: 'model', value: 'opus' },
     payloadDigest: 'x'.repeat(64),
     summary: 'Mudar o modelo',
+    spoken: 'Mudar o modelo',
     state: 'approved' as const,
     proposedAt: '2026-11-28T12:00:00.000Z',
     shownAt: null,
@@ -772,6 +775,13 @@ describe('the fixed rules', () => {
       'When you cannot do something, say so once and offer what you can do.',
     );
     expect(FIXED_RULES).not.toContain('Each turn brings the situation');
+  });
+
+  it('make it act without asking for each step, and say first what a long step will do', () => {
+    expect(FIXED_RULES).toContain('Do not ask the person for permission for each step.');
+    expect(FIXED_RULES).toContain(
+      'Before a tool call that may take a while, first say in one short sentence what you are going to do.',
+    );
   });
 });
 
