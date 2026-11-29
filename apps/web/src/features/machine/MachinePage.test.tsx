@@ -308,7 +308,7 @@ describe('signing in to an account in a terminal', () => {
     await user.click(within(yours).getByRole('button', { name: 'Conferir' }));
     expect(checkAccount).toHaveBeenCalledWith(DEFAULT_ACCOUNT_ID);
     await waitFor(() => {
-      expect(checkMachine.mock.calls.length).toBe(checksBefore + 1);
+      expect(checkMachine.mock.calls).toHaveLength(checksBefore + 1);
     });
   });
 

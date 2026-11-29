@@ -16,6 +16,27 @@ import { useApiClient } from '../../panelContext.ts';
 
 const words = messages.machine;
 
+function claudeWords(claudeCode: MachineCheck['claudeCode']): string {
+  if (claudeCode.path === null) return words.claudeMissing;
+  if (claudeCode.version === null) return words.claudeFoundWithoutVersion;
+  return words.claudeFound(claudeCode.version);
+}
+
+interface SignInButtonProps {
+  label: string;
+  canSignIn: boolean;
+  onSignIn: () => void;
+}
+
+function SignInButton({ label, canSignIn, onSignIn }: SignInButtonProps) {
+  return (
+    <Button size="sm" aria-label={words.signInFor(label)} disabled={!canSignIn} onClick={onSignIn}>
+      <CommandIcon size="button" />
+      {words.signIn}
+    </Button>
+  );
+}
+
 function AccountLine({
   account,
   canSignIn,
@@ -54,15 +75,7 @@ function AccountLine({
             {words.checkAccount}
           </Button>
           {signedIn ? null : (
-            <Button
-              size="sm"
-              aria-label={words.signInFor(label)}
-              disabled={!canSignIn}
-              onClick={onSignIn}
-            >
-              <CommandIcon size="button" />
-              {words.signIn}
-            </Button>
+            <SignInButton label={label} canSignIn={canSignIn} onSignIn={onSignIn} />
           )}
         </span>
       </div>
@@ -88,13 +101,7 @@ export function ClaudeStep({ claudeCode, accounts, canSignIn, onSignIn }: Claude
         <StateChip
           tone={found ? 'success' : 'neutral'}
           icon={found ? <DoneIcon size="small" /> : <WarningIcon size="small" active />}
-          label={
-            !found
-              ? words.claudeMissing
-              : claudeCode.version === null
-                ? words.claudeFoundWithoutVersion
-                : words.claudeFound(claudeCode.version)
-          }
+          label={claudeWords(claudeCode)}
         />
         {claudeCode.path === null ? (
           <TextLink

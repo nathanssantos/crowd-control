@@ -66,13 +66,10 @@ export function FlowView({
     ...(noteOf === undefined ? {} : { noteOf }),
     ...(reveal === undefined ? {} : { reveal }),
   };
+  const toolbar = graphToolbar === undefined ? {} : { toolbar: graphToolbar };
   return presentation === 'list' ? (
     <FlowList {...shared} label={listLabel} />
   ) : (
-    <FlowGraphHost
-      {...shared}
-      label={graphLabel}
-      {...(graphToolbar === undefined ? {} : { toolbar: graphToolbar })}
-    />
+    <FlowGraphHost {...shared} label={graphLabel} {...toolbar} />
   );
 }
