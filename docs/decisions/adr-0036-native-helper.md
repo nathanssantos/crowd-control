@@ -206,7 +206,7 @@ built or measured.
   above the other floating panels. The second covers other apps' menus, so the first is the starting point.
 - **All spaces and full screen:** `collectionBehavior` with `canJoinAllSpaces` (shows up on every Mission Control
   space), `fullScreenAuxiliary` ("can be shown with the fullscreen window", the header says), `stationary` (Mission
-  Control does not move it) and `ignoresCycle` (Cmd+` does not go through it). Whether it really shows up over a
+  Control does not move it) and `ignoresCycle` (`` Cmd+` `` does not go through it). Whether it really shows up over a
   full-screen app on macOS 27, and with Stage Manager, only the measurement says.
 - **Click that goes through:** `ignoresMouseEvents = true` lets every click pass to the app below, and it applies to the
   whole window. The face needs clicks when it waits for an approval (section 9). So the mode changes with the state: it
