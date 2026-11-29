@@ -930,6 +930,10 @@ O texto daqui para baixo é a personalidade: como ele fala e para que serve.
 - The choice made through the screen becomes the folder's pinned conversation. It is kept in the service, and not in
   the file.
 - With no pinned conversation and no rule in the file, it asks once and remembers.
+- **Built (ADR-0042, ADR-0043):** with no choice, the voice follows the folder's running VS Code session. The service
+  remembers, per folder, the session last used (chosen or spoken to) and attaches it again after a restart or a VS Code
+  reload while it still runs. Activity in a side session does not take the voice; a session started after the last use
+  does.
 
 **Changing folders changes the assistant, and it warns you (decided).**
 
