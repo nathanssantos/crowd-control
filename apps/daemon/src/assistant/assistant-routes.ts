@@ -27,6 +27,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { AssistantHost } from './assistant-host.ts';
 import type { PendingRequestPort } from './pending-request-port.ts';
 import type { ProjectConversationChoice } from './project-conversation-choice.ts';
+import { registerWakeDiagnosticsRoutes } from './wake-diagnostics-routes.ts';
 
 export type { ProjectConversationChoice } from './project-conversation-choice.ts';
 
@@ -227,6 +228,7 @@ export function registerAssistantRoutes(server: FastifyInstance, routes: Assista
   registerVoiceRoutes(server, assistant);
   registerConversationRoutes(server, routes);
   registerWindowRoutes(server, assistant);
+  registerWakeDiagnosticsRoutes(server, () => assistant.wakeDiagnostics());
 
   assistant.scriptedService?.register(server);
 

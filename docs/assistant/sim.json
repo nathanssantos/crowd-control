@@ -16,7 +16,7 @@
     "runtime": "packages/assistant-runtime/src",
     "protocol": "packages/protocol/src"
   },
-  "nextId": 23,
+  "nextId": 24,
   "aliases": {
 
   },
@@ -34,16 +34,16 @@
       "record": "P21.1"
     },
     "packages/assistant-gate/src/declarations.ts": {
-      "sha256": "dc21f56fb45c9c71961a745749c43b504c1055dc183c0c69b67e2c8854d607d4",
-      "record": "P20.1"
+      "sha256": "5fd8b3457bf4ad5cf639b813815ad618d97a47fe25cb301da60afd6e23ac3111",
+      "record": "P23.1"
     },
     "packages/assistant-brain/src/judge.ts": {
       "sha256": "510dbe28ab4e287f3233afbc3516fcb1d0589c18599463367dfafa1449bbf702",
       "record": "P21.1"
     },
     "packages/assistant-brain/src/tool-server.ts": {
-      "sha256": "19771ce90f1ab2a9279b8f60e6fcd3a4c3f17c423912a65b72e1c4a5833842f4",
-      "record": "P18.2"
+      "sha256": "a596860472d34e2064a23e91f15b1d6c3c6662540f6abb527789483f7cffc7fa",
+      "record": "P23.1"
     },
     "voice/src/assistant_voice/vad.py": {
       "sha256": "1d6bd39803eea25a4bfa1d52be3fb2c019076661f3eb9741c0728125be2f786a",
@@ -568,6 +568,23 @@
           "model": "claude-haiku-5-5",
           "domain": "conversation",
           "files": ["brain:spoken-summary.ts"],
+          "commit": null,
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": "P23",
+      "rootCause": "A missed wake leaves nothing the brain can read; nobody sees why",
+      "records": [
+        {
+          "id": "P23.1",
+          "rationale": "Free wake_diagnose and read_wake_heard: 5 min of what wake listening heard, in memory",
+          "predicted": "asked why a call failed, it turns them on, asks for a retry, names each outcome",
+          "observed": "tests: both tools free, text and refusals as written; conversation untested",
+          "model": "claude-opus-5-5",
+          "domain": "voice",
+          "files": ["brain:tool-server.ts", "gate:declarations.ts"],
           "commit": null,
           "kept": true
         }

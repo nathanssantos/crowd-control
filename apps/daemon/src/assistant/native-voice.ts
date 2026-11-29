@@ -26,6 +26,8 @@ export type NativeVoice = Pick<
   | 'listenWindow'
   | 'voices'
   | 'installVoice'
+  | 'diagnoseWake'
+  | 'listenWakeDiagnostics'
 > & { stop: () => Promise<void> };
 
 export type NativeVoiceStart =

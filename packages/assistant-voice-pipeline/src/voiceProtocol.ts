@@ -5,6 +5,9 @@ const epochMs = z.number();
 const INSTALL_FAILURE_REASONS = ['tls', 'checksum', 'network'] as const;
 export type InstallFailureReason = (typeof INSTALL_FAILURE_REASONS)[number];
 
+const WAKE_OUTCOMES = ['woke', 'noWakePhrase', 'tooLittleVoice'] as const;
+export type WakeOutcome = (typeof WAKE_OUTCOMES)[number];
+
 const voiceEventSchemas = {
   'audio.capture': z.object({ connected: z.boolean() }),
   wake: z.object({
@@ -43,6 +46,15 @@ const voiceEventSchemas = {
   'voice.installed': z.object({ id: z.string(), sizeBytes: z.number() }),
   'model.state': z.object({ model: z.string(), state: z.string() }),
   'ptt.closed': z.object({ id: z.string(), reason: z.string() }),
+  'wake.heard': z.object({
+    outcome: z.enum(WAKE_OUTCOMES),
+    text: z.string().nullable(),
+    lonePhraseText: z.string().nullable(),
+    seconds: z.number(),
+    audioStartAt: epochMs,
+    audioEndAt: epochMs,
+  }),
+  'wake.diagnostics': z.object({ enabled: z.literal(false) }),
 } as const;
 
 export type VoiceEventName = keyof typeof voiceEventSchemas;
@@ -55,6 +67,7 @@ export type VoiceProcessCommand =
   | 'voice.hello'
   | 'configure'
   | 'wake.set'
+  | 'wake.diagnose'
   | 'capture.reset'
   | 'ptt.open'
   | 'ptt.close'
@@ -123,6 +136,12 @@ export const voiceHelloSchema = z.object({
   models: z.record(z.string(), z.string()),
   captureConnected: z.boolean(),
   children: z.array(z.object({ model: z.string(), pid: z.number() })).optional(),
+  wakeDiagnosticsUntilAt: epochMs.nullable().optional(),
+});
+
+export const wakeDiagnoseResultSchema = z.object({
+  enabled: z.boolean(),
+  untilAt: epochMs.nullable(),
 });
 
 export const speakStopSchema = z.object({ stopped: z.array(z.string()) });

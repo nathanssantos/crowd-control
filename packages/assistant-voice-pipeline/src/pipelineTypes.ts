@@ -10,7 +10,7 @@ import type {
 } from '@crowd-control/assistant-helper-client';
 import type { RuntimeClock, VoicePipeline } from '@crowd-control/assistant-runtime';
 import type { AssistantVoice, VoiceInstallRefusal } from '@crowd-control/protocol';
-import type { VoiceProcessCommand, VoiceProcessEvent } from './voiceProtocol.ts';
+import type { VoiceProcessCommand, VoiceProcessEvent, WakeOutcome } from './voiceProtocol.ts';
 
 export interface HelperPort {
   command<C extends CommandName>(name: C, params?: CommandParams<C>): Promise<CommandResult<C>>;
@@ -82,6 +82,21 @@ export type HealthEvent =
   | { kind: 'microphone'; state: MicrophoneState; reason: string | null }
   | { kind: 'output'; state: 'live' | 'failed'; reason: string | null };
 
+export interface WakeHeard {
+  outcome: WakeOutcome;
+  text: string | null;
+  lonePhraseText: string | null;
+  seconds: number;
+  audioStartAt: string;
+  audioEndAt: string;
+}
+
+export type WakeDiagnosticsEvent = { kind: 'heard'; heard: WakeHeard } | { kind: 'ended' };
+
+export interface WakeDiagnosticsWindow {
+  untilAt: string | null;
+}
+
 export interface VoicePipelineController extends VoicePipeline {
   listenHealth: (listener: (event: HealthEvent) => void) => () => void;
   health: () => {
@@ -101,6 +116,8 @@ export interface VoicePipelineController extends VoicePipeline {
   voices: () => Promise<AssistantVoice[]>;
   installVoice: (id: string) => Promise<VoiceInstallResult>;
   diagnostics: () => PipelineDiagnostics;
+  diagnoseWake: (enabled: boolean) => Promise<WakeDiagnosticsWindow>;
+  listenWakeDiagnostics: (listener: (event: WakeDiagnosticsEvent) => void) => () => void;
   dispose: () => void;
 }
 

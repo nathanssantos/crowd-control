@@ -51,6 +51,10 @@ export const ASSISTANT_TOOL_DESCRIPTIONS: Readonly<Record<AssistantToolName, str
     'Open your own conversation in a Claude Code terminal, where the person also sees it as text and can type.',
   conversation_close: 'Close your conversation in the Claude Code terminal and take it back.',
   quiet_mode: 'Silent mode on or off: answers on screen only.',
+  wake_diagnose:
+    'Wake diagnostics on or off: for 5 minutes, keep in memory what wake listening hears, to find why a call did not wake you.',
+  read_wake_heard:
+    'What wake listening heard while wake diagnostics are on, and why each did or did not wake you.',
   slack_send: 'Send a Slack message.',
   teams_send: 'Send a Teams message.',
   publish: 'Publish a delivery.',

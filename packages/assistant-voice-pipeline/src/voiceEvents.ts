@@ -15,6 +15,11 @@ import {
 } from './talk.ts';
 import { installRefusalOf, settleInstall } from './voiceInstall.ts';
 import { type VoiceProcessEvent, voiceHelloSchema } from './voiceProtocol.ts';
+import {
+  endWakeDiagnosticsTheVoiceLost,
+  forwardWakeHeard,
+  wakeDiagnosticsEnded,
+} from './wakeDiagnostics.ts';
 
 const INSTALL_FAILED_CODE = 'voice.installFailed';
 
@@ -166,6 +171,10 @@ const VOICE_EVENT_HANDLERS: VoiceEventHandlers = {
   error: voiceFailed,
   'speak.started': speakingStarted,
   'model.state': () => undefined,
+  'wake.heard': forwardWakeHeard,
+  'wake.diagnostics': (context) => {
+    wakeDiagnosticsEnded(context);
+  },
 };
 
 function onVoiceEvent(context: PipelineContext, event: VoiceProcessEvent): void {
@@ -179,7 +188,10 @@ function onVoiceEvent(context: PipelineContext, event: VoiceProcessEvent): void 
 export async function applyVoiceState(context: PipelineContext): Promise<void> {
   const { state } = context;
   const hello = voiceHelloSchema.safeParse(await context.callVoice('voice.hello'));
-  if (hello.success) state.voiceCaptureConnected = hello.data.captureConnected;
+  if (hello.success) {
+    state.voiceCaptureConnected = hello.data.captureConnected;
+    endWakeDiagnosticsTheVoiceLost(context, hello.data.wakeDiagnosticsUntilAt ?? null);
+  }
   await configureVoice(context, { force: true });
   await context.callVoice('wake.set', { enabled: state.wakeEnabled });
   state.pushToTalk = 'none';

@@ -50,6 +50,14 @@ import { RESTART_CHECK_MS } from './terminal-settings.ts';
 import { createAssistantBrainServices } from './services.ts';
 import type { AssistantDesktop } from './desktop.ts';
 import { createDesktop } from '@crowd-control/assistant-voice-pipeline';
+import type { WakeDiagnosticsControl } from '../assistant/wake-diagnostics.ts';
+
+const WAKE_DIAGNOSTICS_UNTIL_AT = '2026-11-28T12:05:00.000Z';
+const WAKE_DIAGNOSTICS_ON: WakeDiagnosticsControl = {
+  turnOn: () => Promise.resolve({ untilAt: WAKE_DIAGNOSTICS_UNTIL_AT, heard: [] }),
+  turnOff: () => Promise.resolve({ untilAt: null, heard: [] }),
+  view: () => ({ untilAt: WAKE_DIAGNOSTICS_UNTIL_AT, heard: [] }),
+};
 
 const SPOKEN_SUMMARY = 'Corrigi o frete e os testes passaram. Quer que eu abra o PR?';
 
@@ -150,6 +158,7 @@ function setup(
       persona: () => persona.view,
       personaText: () => persona.text,
       changePersona: (change) => persona.changes.push(change),
+      wakeDiagnostics: () => WAKE_DIAGNOSTICS_ON,
     }),
     now: () => new Date(clock.at),
     newId: () => `id-${String(nextId())}`,
@@ -1133,6 +1142,13 @@ describe('memory, cards, files and secrets, wired in the service', () => {
     expect(identities).toEqual([{ name: 'Outro' }]);
     expect(assistantSettingsOf(manager.snapshot().settings).voice).toBe('pm_alex');
     expect(persona.changes).toEqual([{ traits: { humor: 40 } }]);
+  });
+
+  it('the brain reads the wake diagnostics of the service voice', async () => {
+    const { run } = setup();
+    expect((await run('read_wake_heard', {})).text).toContain(
+      `Wake diagnostics are on until ${WAKE_DIAGNOSTICS_UNTIL_AT}.`,
+    );
   });
 
   it('letting a project read its secret files is kept in the settings and read back on restart', async () => {

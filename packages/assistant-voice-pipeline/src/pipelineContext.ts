@@ -9,6 +9,7 @@ import type {
   MicrophoneState,
   PipelineCoreOptions,
   VoiceInstallResult,
+  WakeDiagnosticsEvent,
   WindowEvent,
 } from './pipelineTypes.ts';
 import type { VoiceProcessCommand } from './voiceProtocol.ts';
@@ -50,6 +51,7 @@ export interface PipelineState {
   ducked: boolean;
   speechVolume: number;
   wakeEnabled: boolean;
+  wakeDiagnosing: boolean;
   capturing: boolean;
   voiceCaptureConnected: boolean;
   pushToTalk: PushToTalkMode;
@@ -67,6 +69,7 @@ export interface PipelineContext {
   listeners: Set<(event: VoiceEvent) => void>;
   healthListeners: Set<(event: HealthEvent) => void>;
   windowListeners: Set<(event: WindowEvent) => void>;
+  wakeDiagnosticsListeners: Set<(event: WakeDiagnosticsEvent) => void>;
   outputWatches: Map<string, () => void>;
   subscriptions: (() => void)[];
   pending: Set<string>;
@@ -112,6 +115,7 @@ function initialState(): PipelineState {
     ducked: false,
     speechVolume: 1,
     wakeEnabled: false,
+    wakeDiagnosing: false,
     capturing: false,
     voiceCaptureConnected: false,
     pushToTalk: 'none',
@@ -136,6 +140,7 @@ export function createPipelineContext(options: PipelineCoreOptions): PipelineCon
     listeners,
     healthListeners: new Set(),
     windowListeners: new Set(),
+    wakeDiagnosticsListeners: new Set(),
     outputWatches: new Map(),
     subscriptions: [],
     pending: new Set(),

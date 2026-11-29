@@ -461,6 +461,9 @@ export type TalkAction = TalkBody['action'];
 export const muteBodySchema = z.object({ muted: z.boolean() });
 export type MuteBody = z.infer<typeof muteBodySchema>;
 
+export const ASSISTANT_WAKE_DIAGNOSTICS_ROUTE = '/api/assistant/wake-diagnostics';
+export const wakeDiagnosticsBodySchema = z.object({ on: z.boolean() });
+
 export const WINDOW_ACTIONS = ['open_in_claude_code'] as const;
 export type WindowAction = (typeof WINDOW_ACTIONS)[number];
 export const WINDOW_ACTION_PARAMETER = 'action';

@@ -19,6 +19,7 @@ export default defineConfig({
         'src/desktop.ts',
         'src/mapping.ts',
         'src/voiceProtocol.ts',
+        'src/wakeDiagnostics.ts',
         'src/live/options.ts',
         'src/live/liveLog.ts',
         'src/live/permission.ts',

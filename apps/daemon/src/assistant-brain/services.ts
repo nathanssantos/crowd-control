@@ -65,6 +65,7 @@ import {
 } from '@crowd-control/protocol';
 import type { PersonaChange } from '../assistant/persona-file.ts';
 import type { AssistantHost } from '../assistant/assistant-host.ts';
+import type { WakeDiagnosticsControl } from '../assistant/wake-diagnostics.ts';
 import { assistantHomeOf, ensureAssistantHome, type RunGit, runGit } from '../assistant-home.ts';
 import type { DaemonConfig } from '../config.ts';
 import type { EventStore } from '../event-store.ts';
@@ -155,6 +156,7 @@ export interface AssistantBrainServicesOptions {
     personaText?: () => string;
     changePersona?: (change: PersonaChange) => unknown;
     voices?: () => readonly AssistantVoice[] | null;
+    wakeDiagnostics?: () => WakeDiagnosticsControl | null;
   };
   now: () => Date;
   newId: () => string;
@@ -627,6 +629,7 @@ function hostActions({ options }: ServiceContext) {
       host.changePersona(change);
     },
     voices: () => options.host().voices?.() ?? null,
+    wakeDiagnostics: () => options.host().wakeDiagnostics?.() ?? null,
     mute: () => {
       options.host().setMuted(true);
     },

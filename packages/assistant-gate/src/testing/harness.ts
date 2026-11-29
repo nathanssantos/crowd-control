@@ -50,6 +50,8 @@ export const SAMPLE_INPUTS: Readonly<Record<AssistantToolName, Record<string, un
   conversation_open: {},
   conversation_close: {},
   quiet_mode: { on: true },
+  wake_diagnose: { on: true },
+  read_wake_heard: {},
   slack_send: { recipients: ['#deploys', '@revisor'], text: 'Subiu a versão' },
   teams_send: { recipients: ['Plantão'], text: 'Subiu a versão' },
   publish: { projectId: 'shop', target: 'relatório' },
