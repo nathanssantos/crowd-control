@@ -481,7 +481,7 @@ describe('the voice in the settings', () => {
     await user.click(screen.getByRole('button', { name: 'Ouvir a voz Heart' }));
     expect(assistantPreviewVoice).toHaveBeenCalledWith(
       'af_heart',
-      expect.stringMatching(/^Hello, I'm /) as unknown as string,
+      expect.stringMatching(/^Hello, I'm /),
     );
     expect(updateSettings).not.toHaveBeenCalledWith({ assistant: { voice: 'af_heart' } });
   });

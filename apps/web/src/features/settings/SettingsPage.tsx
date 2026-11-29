@@ -1,4 +1,8 @@
-import { DEFAULT_ACCOUNT_SWITCHING, DEFAULT_SOURCE_WATCH_MINUTES } from '@crowd-control/protocol';
+import {
+  DEFAULT_ACCOUNT_SWITCHING,
+  DEFAULT_SOURCE_WATCH_MINUTES,
+  type WorkspaceSettings,
+} from '@crowd-control/protocol';
 import { effectiveAssistantSettings } from '@crowd-control/core';
 import { Banner, Checkbox, Select, Switch, WarningIcon } from '@crowd-control/ui';
 import { type ReactNode, useId } from 'react';
@@ -31,11 +35,91 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+type Saver = ReturnType<typeof useSaveSettings>;
+
+interface SettingsSectionProps {
+  settings: WorkspaceSettings;
+  saver: Saver;
+}
+
+function AlertsSection({ settings, saver }: SettingsSectionProps) {
+  return (
+    <Section title={words.alertsTitle}>
+      <Checkbox
+        label={words.alertsToggle}
+        description={words.alertsToggleDescription}
+        checked={settings.alertsEnabled}
+        disabled={saver.saving}
+        onCheckedChange={(alertsEnabled) => {
+          saver.save({ alertsEnabled });
+        }}
+      />
+      <TestAlertButton />
+    </Section>
+  );
+}
+
+function WatchSection({ settings, saver }: SettingsSectionProps) {
+  return (
+    <Section title={words.watchLabel}>
+      <Select
+        size="sm"
+        label={words.watchLabel}
+        labelHidden
+        value={String(settings.sourceWatchMinutes ?? DEFAULT_SOURCE_WATCH_MINUTES)}
+        disabled={saver.saving}
+        options={SOURCE_WATCH_MINUTES.map((minutes) => ({
+          value: String(minutes),
+          label: words.watchEvery(minutes),
+        }))}
+        onValueChange={(value) => {
+          saver.save({ sourceWatchMinutes: Number(value) });
+        }}
+      />
+      <p className="text-xs text-pretty text-ink-muted">{words.watchNote}</p>
+    </Section>
+  );
+}
+
+function SwitchingSection({ settings, saver }: SettingsSectionProps) {
+  const switching = settings.accountSwitching ?? DEFAULT_ACCOUNT_SWITCHING;
+  return (
+    <Section title={words.switching}>
+      <Switch
+        size="sm"
+        label={words.switchAlone}
+        checked={switching.automatic}
+        disabled={saver.saving}
+        onCheckedChange={(automatic) => {
+          saver.save({ accountSwitching: { ...switching, automatic } });
+        }}
+      />
+      <Select
+        size="sm"
+        label={words.threshold}
+        value={inPercent(switching.sessionThreshold)}
+        disabled={!switching.automatic || saver.saving}
+        options={THRESHOLDS.map((threshold) => ({
+          value: inPercent(threshold),
+          label: words.percent(Math.round(threshold * WHOLE)),
+        }))}
+        onValueChange={(value) => {
+          saver.save({
+            accountSwitching: { ...switching, sessionThreshold: Number(value) / WHOLE },
+          });
+        }}
+      />
+      <Banner tone="neutral" icon={<WarningIcon />}>
+        {words.cautionTerms}
+      </Banner>
+    </Section>
+  );
+}
+
 export function SettingsPage() {
   const settings = usePanelStore((state) => state.workspace.settings);
   const projects = usePanelStore((state) => state.workspace.projects);
   const assistant = usePanelStore((state) => effectiveAssistantSettings(state.workspace));
-  const switching = settings.accountSwitching ?? DEFAULT_ACCOUNT_SWITCHING;
   const saver = useSaveSettings();
   useDocumentTitle(words.title);
 
@@ -43,64 +127,9 @@ export function SettingsPage() {
     <div className="relative h-full overflow-y-auto">
       <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6">
         <h1 className="text-xl font-semibold tracking-title">{words.title}</h1>
-        <Section title={words.alertsTitle}>
-          <Checkbox
-            label={words.alertsToggle}
-            description={words.alertsToggleDescription}
-            checked={settings.alertsEnabled}
-            disabled={saver.saving}
-            onCheckedChange={(alertsEnabled) => {
-              saver.save({ alertsEnabled });
-            }}
-          />
-          <TestAlertButton />
-        </Section>
-        <Section title={words.watchLabel}>
-          <Select
-            size="sm"
-            label={words.watchLabel}
-            labelHidden
-            value={String(settings.sourceWatchMinutes ?? DEFAULT_SOURCE_WATCH_MINUTES)}
-            disabled={saver.saving}
-            options={SOURCE_WATCH_MINUTES.map((minutes) => ({
-              value: String(minutes),
-              label: words.watchEvery(minutes),
-            }))}
-            onValueChange={(value) => {
-              saver.save({ sourceWatchMinutes: Number(value) });
-            }}
-          />
-          <p className="text-xs text-pretty text-ink-muted">{words.watchNote}</p>
-        </Section>
-        <Section title={words.switching}>
-          <Switch
-            size="sm"
-            label={words.switchAlone}
-            checked={switching.automatic}
-            disabled={saver.saving}
-            onCheckedChange={(automatic) => {
-              saver.save({ accountSwitching: { ...switching, automatic } });
-            }}
-          />
-          <Select
-            size="sm"
-            label={words.threshold}
-            value={inPercent(switching.sessionThreshold)}
-            disabled={!switching.automatic || saver.saving}
-            options={THRESHOLDS.map((threshold) => ({
-              value: inPercent(threshold),
-              label: words.percent(Math.round(threshold * WHOLE)),
-            }))}
-            onValueChange={(value) => {
-              saver.save({
-                accountSwitching: { ...switching, sessionThreshold: Number(value) / WHOLE },
-              });
-            }}
-          />
-          <Banner tone="neutral" icon={<WarningIcon />}>
-            {words.cautionTerms}
-          </Banner>
-        </Section>
+        <AlertsSection settings={settings} saver={saver} />
+        <WatchSection settings={settings} saver={saver} />
+        <SwitchingSection settings={settings} saver={saver} />
         <Section title={words.assistantTitle}>
           <AssistantSettings
             settings={assistant}
