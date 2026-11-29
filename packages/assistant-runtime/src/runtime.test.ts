@@ -2379,6 +2379,14 @@ describe('what the person says while the assistant own turn is running', () => {
     expect(rig.runtime.status()).toMatchObject({ state: 'thinking', hearingWhileThinking: false });
   });
 
+  it('outside a thinking turn, the person speaking is shown by the listening state, never reported as heard while thinking', () => {
+    const raw = rawVoice();
+    const rig = bench({}, { voice: raw, brain: manualBrain().brain });
+    rig.runtime.talk('tap');
+    raw.emit({ kind: 'speech_started', at: AUDIO_START, overlapsAssistant: false });
+    expect(rig.runtime.status()).toMatchObject({ state: 'listening', hearingWhileThinking: false });
+  });
+
   it('thinking: a speech start the pipeline releases after that speech already ended does not leave it reported as heard', () => {
     const { raw, rig } = working();
     raw.emit({ kind: 'speech_ended', at: AUDIO_END });
