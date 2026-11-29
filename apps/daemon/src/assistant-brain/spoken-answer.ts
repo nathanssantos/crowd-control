@@ -1,0 +1,73 @@
+export const SPOKEN_BUDGET = 400;
+export const REST_ON_SCREEN = 'O resto está na tela.';
+
+const FENCE = /```[\s\S]*?(?:```|$)/gu;
+const INLINE_CODE = /`[^`\n]*`/gu;
+const MARKDOWN_LINK = /\[([^\]]+)\]\([^)]*\)/gu;
+const BARE_ADDRESS = /\b(?:https?:\/\/|www\.)\S+/giu;
+const HEADING_OR_BULLET = /^\s*(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+)/u;
+const EMPHASIS = /(\*\*|__|\*|_)(\S[^*_]*)\1/gu;
+const SENTENCE_END = /[.!?…](?=\s|$)/gu;
+
+export interface SpokenPart {
+  text: string;
+  leftOut: boolean;
+}
+
+function readable(paragraph: string): { text: string; leftOut: boolean } {
+  let leftOut = false;
+  const kept = paragraph
+    .split('\n')
+    .filter((line) => {
+      if (line.trimStart().startsWith('|')) {
+        leftOut = true;
+        return false;
+      }
+      return true;
+    })
+    .map((line) => line.replace(HEADING_OR_BULLET, ''))
+    .join(' ');
+  const withoutLinks = kept.replace(MARKDOWN_LINK, '$1');
+  const withoutAddresses = withoutLinks.replace(BARE_ADDRESS, () => {
+    leftOut = true;
+    return '';
+  });
+  const withoutCode = withoutAddresses.replace(INLINE_CODE, (code) => code.slice(1, -1));
+  const text = withoutCode.replace(EMPHASIS, '$2').replace(/\s+/gu, ' ').trim();
+  return { text, leftOut };
+}
+
+function cutAtSentence(text: string, room: number): string {
+  if (text.length <= room) return text;
+  let cut = 0;
+  for (const match of text.matchAll(SENTENCE_END)) {
+    const end = match.index + 1;
+    if (end > room) break;
+    cut = end;
+  }
+  if (cut > 0) return text.slice(0, cut);
+  const first = SENTENCE_END.exec(text);
+  SENTENCE_END.lastIndex = 0;
+  return first === null ? text.slice(0, room).trimEnd() : text.slice(0, first.index + 1);
+}
+
+export function spokenPart(block: string, alreadySpoken: number): SpokenPart {
+  const withoutFences = block.replace(FENCE, '\n\n');
+  const hadCode = withoutFences !== block;
+  const paragraphs = withoutFences
+    .split(/\n\s*\n/u)
+    .map((paragraph) => readable(paragraph))
+    .filter((paragraph) => paragraph.text !== '' || paragraph.leftOut);
+  const first = paragraphs.find((paragraph) => paragraph.text !== '');
+  const room = SPOKEN_BUDGET - alreadySpoken;
+  if (first === undefined || room <= 0) {
+    return { text: '', leftOut: hadCode || paragraphs.length > 0 || block.trim() !== '' };
+  }
+  const text = cutAtSentence(first.text, room);
+  const leftOut =
+    hadCode ||
+    first.leftOut ||
+    text.length < first.text.length ||
+    paragraphs.some((paragraph) => paragraph !== first);
+  return { text, leftOut };
+}

@@ -7,6 +7,7 @@ import {
 } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import {
+  ALSO_IN_CLAUDE_CODE,
   assistantBar,
   modeNotice,
   modeWords,
@@ -90,9 +91,13 @@ describe('the assistant in the editor', () => {
     });
   });
 
-  it('handed over to Claude Code shows on the button', () => {
-    expect(assistantBar(workspaceWith({ state: 'handed_over', handedOverTo: 't' })).text).toBe(
-      '$(terminal) Case',
+  it('also open in Claude Code, the button says so in the words of the face', () => {
+    const bar = assistantBar(workspaceWith({ state: 'idle', handedOverTo: 't' }));
+    expect(bar.text).toBe('$(terminal) Case');
+    expect(bar.tooltip).toBe(`Case: pronto. ${ALSO_IN_CLAUDE_CODE} Clique para abrir a cara.`);
+    expect(bar.accessibleLabel).toBe(`Case, pronto. ${ALSO_IN_CLAUDE_CODE} Abrir a cara.`);
+    expect(ALSO_IN_CLAUDE_CODE).toBe(
+      'Também aberta no Claude Code. O que você fala ou digita aparece nos dois lugares.',
     );
   });
 

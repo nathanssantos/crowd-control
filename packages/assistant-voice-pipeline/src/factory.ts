@@ -56,11 +56,16 @@ export interface PipelinePaths {
   voiceDirectory: string;
 }
 
+export const MODELS_VARIABLE = 'ASSISTANT_VOICE_MODELS';
+
 export function pipelinePaths(
   options: Pick<VoicePipelineOptions, 'repository' | 'dataDirectory' | 'modelsDirectory'>,
+  environment: NodeJS.ProcessEnv = process.env,
 ): PipelinePaths {
   const modelsDirectory =
-    options.modelsDirectory ?? join(options.repository, '.local', 'assistant-models');
+    options.modelsDirectory ??
+    environment[MODELS_VARIABLE] ??
+    join(options.repository, '.local', 'assistant-models');
   return {
     launchScript: join(options.repository, 'native', 'helper', 'launch.sh'),
     appExecutable: join(

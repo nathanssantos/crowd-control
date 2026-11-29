@@ -393,17 +393,16 @@ describe('the routes of the assistant', () => {
     expect(items[0]?.setting).toEqual({ key: 'model', before: 'sonnet', after: 'opus' });
   });
 
-  it('handed over to Claude Code, the state says so and talking is refused until it comes back', async () => {
+  it('also open in Claude Code, the status names the terminal and talking still works', async () => {
     const { post, snapshot } = await start();
     await post('/api/assistant/simulate', { kind: 'hand_over', terminalId: 'terminal-7' });
     expect((await snapshot()).view.status).toMatchObject({
-      state: 'handed_over',
+      state: 'idle',
       handedOverTo: 'terminal-7',
     });
-    const refused = await post('/api/assistant/talk', { action: 'tap' });
-    expect(refused.json()).toMatchObject({ error: 'handed_over' });
+    expect((await post('/api/assistant/talk', { action: 'tap' })).statusCode).toBe(204);
     await post('/api/assistant/simulate', { kind: 'hand_over', terminalId: null });
-    expect((await snapshot()).view.status.state).toBe('idle');
+    expect((await snapshot()).view.status.handedOverTo).toBeNull();
   });
 
   it('without a real pipeline it is unavailable, and the simulation route does not exist', async () => {
@@ -486,15 +485,18 @@ describe('the routes of the assistant', () => {
       defaultPersona: DEFAULT_PERSONA,
     });
     host.start();
-    expect(host.snapshot().view.status).toMatchObject({
-      state: 'handed_over',
-      handedOverTo: 'terminal-9',
+    expect(host.snapshot().view.status).toMatchObject({ handedOverTo: 'terminal-9' });
+    manager.recordAssistantEvent({
+      type: 'assistant.terminal_seen',
+      payload: { permissionMode: 'plan' },
     });
+    expect(host.snapshot().view.status.terminalPermissionMode).toBe('plan');
     manager.recordAssistantEvent({
       type: 'assistant.taken_back',
       payload: { sessionId: 's', reason: 'terminal_closed' },
     });
     expect(host.snapshot().view.status.handedOverTo).toBeNull();
+    expect(host.snapshot().view.status.terminalPermissionMode).toBeNull();
     void host.stop();
   });
 

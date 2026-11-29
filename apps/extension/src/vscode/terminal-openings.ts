@@ -6,6 +6,7 @@ import { messageOf } from '../service/service-client.ts';
 export interface TerminalOpenings {
   open: (terminalId: string) => Promise<void>;
   show: (terminalId: string) => boolean;
+  terminal: (terminalId: string) => vscode.Terminal | undefined;
   dispose: () => void;
 }
 
@@ -47,6 +48,7 @@ export function startTerminalOpenings(options: {
       terminal?.show(false);
       return terminal !== undefined;
     },
+    terminal: (terminalId) => [...opened].find(([, id]) => id === terminalId)?.[0],
     dispose: () => {
       closing.dispose();
     },
