@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createHookInstaller, isOlderVersion, ObservationRefused } from './hook-installer.ts';
 import { OLDEST_CLAUDE_VERSION } from './observation-hooks.ts';
+import { counter } from '../testing.ts';
 
 const SECRET = 'the-hook-secret-0123456789';
 const PERMISSION_BITS = 0o777;
@@ -42,7 +43,7 @@ function bench(settings?: unknown, options: { version?: string | null; layout?: 
         : `${JSON.stringify(settings, null, options.layout ?? '  ')}\n`,
     );
   }
-  let time = Date.UTC(2026, 10, 25, 12, 0, 0);
+  const nextTime = counter(Date.UTC(2026, 10, 25, 12, 0, 0), 1000);
   const installer = createHookInstaller({
     settingsFile,
     dataDirectory,
@@ -51,7 +52,7 @@ function bench(settings?: unknown, options: { version?: string | null; layout?: 
       secretHeader: 'x-crowd-control-hook',
       secret: SECRET,
     },
-    now: () => new Date((time += 1000)),
+    now: () => new Date(nextTime()),
     claudeVersion: () =>
       Promise.resolve(options.version === undefined ? OLDEST_CLAUDE_VERSION : options.version),
     lastEventAt: () => null,

@@ -12,7 +12,7 @@ import {
   FALLBACK_ASSISTANT_MODELS,
 } from '@crowd-control/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createTestBench } from '../testing.ts';
+import { counter, createTestBench } from '../testing.ts';
 import { type AssistantHost, createAssistantHost } from './assistant-host.ts';
 import { createScriptedVoiceCatalog } from './voice-catalog.ts';
 import {
@@ -144,13 +144,13 @@ function startWith(
   const manager = bench.newManager();
   const clock = manualClock();
   const logged: string[] = [];
-  let ids = 0;
+  const nextId = counter();
   host = createAssistantHost({
     mode: 'native',
     browseRoot: bench.projectPath,
     manager,
     store: bench.store,
-    newId: () => `id-${String((ids += 1))}`,
+    newId: () => `id-${String(nextId())}`,
     now: clock.now,
     clock,
     brain: createScriptedBrain({ clock }),

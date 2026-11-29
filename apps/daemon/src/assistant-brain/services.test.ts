@@ -40,7 +40,7 @@ import {
 } from '@crowd-control/protocol';
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
-import { createTestBench } from '../testing.ts';
+import { counter, createTestBench } from '../testing.ts';
 import { registerAssistantBrainRoutes } from './routes.ts';
 import { TERMINAL_HOOK_PATH } from './terminal-hook.ts';
 import { createAssistantBrainServices } from './services.ts';
@@ -76,7 +76,7 @@ function setup(
   const muted = { count: 0 };
   const identities: IdentityPatch[] = [];
   const clock = { at: Date.parse('2026-11-28T12:00:00.000Z') };
-  let ids = 0;
+  const nextId = counter();
   let run: RunAssistantTool = () => Promise.reject(new Error('no tool server'));
   const judge = createScriptedJudge((items) =>
     items.map((item) => ({ itemId: item.id, verdict }) as JudgeVerdict),
@@ -127,7 +127,7 @@ function setup(
       changeIdentity: (patch) => identities.push(patch),
     }),
     now: () => new Date(clock.at),
-    newId: () => `id-${String((ids += 1))}`,
+    newId: () => `id-${String(nextId())}`,
     ...(desktop === undefined ? {} : { desktop: () => desktop }),
     createBrain: (options) => {
       const session = { options, sent: [] as AssistantTurn[], accounts: [] as AccountTools[] };
