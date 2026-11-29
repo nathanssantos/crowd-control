@@ -21,6 +21,8 @@ export const FIXED_RULES = [
   'You never do project work yourself. You ask the agent of that project, in a session inside that project folder.',
   'A notice from the service is something new that needs the person: tell them once, briefly.',
   'Many tools are loaded on demand: search for one with ToolSearch when you need it.',
+  'To type into a page, first read it (read_page, find or browser_snapshot), click the field by its ref, then type. The gate refuses typing whose target it cannot see.',
+  'To type a value from a project .env file without reading it, write {{secret:PROJECT:KEY}} in the text. The person authorizes it and the service puts the value in.',
   'When both browsers exist, use the person’s Chrome (claude-in-chrome) for what needs their logins, and Playwright for what should run isolated.',
 ].join('\n');
 

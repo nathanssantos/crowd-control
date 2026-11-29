@@ -12,15 +12,16 @@ export interface FakeRun {
   closes: number;
   failWith: Error | null;
   statuses: unknown[][];
+  effortChanges: unknown[];
 }
 
 export function sdk(message: Record<string, unknown>): SDKMessage {
   return { uuid: UUID, session_id: 'claude-1', ...message } as unknown as SDKMessage;
 }
 
-export function createFakeTransport(preset: { statuses?: unknown[][] } = {}) {
+export function createFakeTransport(preset: { statuses?: unknown[][]; models?: unknown[] } = {}) {
   const runs: FakeRun[] = [];
-  const next = { statuses: preset.statuses ?? [] };
+  const next = { statuses: preset.statuses ?? [], models: preset.models ?? [] };
   const startQuery = (parameters: {
     prompt: string | AsyncIterable<SDKUserMessage>;
     options?: Options;
@@ -34,6 +35,7 @@ export function createFakeTransport(preset: { statuses?: unknown[][] } = {}) {
       closes: 0,
       failWith: null,
       statuses: [...next.statuses],
+      effortChanges: [],
     };
     runs.push(run);
     const messages = run.output[Symbol.asyncIterator]();
@@ -49,6 +51,13 @@ export function createFakeTransport(preset: { statuses?: unknown[][] } = {}) {
       interrupt() {
         run.interrupts += 1;
         return Promise.resolve(undefined);
+      },
+      supportedModels() {
+        return Promise.resolve(next.models);
+      },
+      applyFlagSettings(settings: { effortLevel?: unknown }) {
+        run.effortChanges.push(settings.effortLevel);
+        return Promise.resolve();
       },
       setModel(model?: string) {
         run.models.push(model);

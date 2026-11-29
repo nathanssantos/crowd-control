@@ -1,10 +1,12 @@
 export const SECRET_MASK = '••••••';
+const SHORTEST_PROTECTED = 4;
 const MINIMUM_ENTROPY_BITS = 3;
 const LONG_WORD = 20;
 const LETTERS_ONLY = /^\p{L}+$/u;
 const DIGITS_AND_SEPARATORS = /^[\d\s.:/-]+$/u;
 export interface SecretMask {
   remember: (values: readonly string[]) => void;
+  protect: (values: readonly string[]) => void;
   mask: (text: string) => string;
   maskDeep: <T>(value: T) => T;
   size: () => number;
@@ -52,11 +54,18 @@ export function createSecretMask(): SecretMask {
     return value;
   };
 
+  const keep = (found: readonly string[], accepts: (value: string) => boolean) => {
+    const kept = new Set(values);
+    for (const value of found) if (accepts(value)) kept.add(value.trim());
+    values = [...kept].sort((a, b) => b.length - a.length);
+  };
+
   return {
     remember: (found) => {
-      const kept = new Set(values);
-      for (const value of found) if (isMaskable(value)) kept.add(value.trim());
-      values = [...kept].sort((a, b) => b.length - a.length);
+      keep(found, isMaskable);
+    },
+    protect: (found) => {
+      keep(found, (value) => value.trim().length >= SHORTEST_PROTECTED);
     },
     mask,
     maskDeep,

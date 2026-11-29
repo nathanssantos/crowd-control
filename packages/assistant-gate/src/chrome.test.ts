@@ -14,7 +14,8 @@ function facts(field: BrowserFieldKind | null = null, pageUrl: string | null = n
 
 function classOf(outcome: ScreenOutcome): string {
   if (outcome.verdict === 'run') return outcome.gateClass;
-  if (outcome.verdict === 'held') return outcome.item.gateClass;
+  if (outcome.verdict === 'held')
+    return outcome.item.sensitive ? 'sensitive' : outcome.item.gateClass;
   if (outcome.verdict === 'refused') return outcome.reason;
   return outcome.verdict;
 }
@@ -92,25 +93,26 @@ describe('Claude in Chrome', () => {
     ['a password field', facts('password')],
     ['a verification code field', facts('one_time_code')],
     ['a payment field', facts('payment')],
-  ])('typing into %s is never allowed', async (_case, callFacts) => {
-    expect(await screened('computer', { action: 'type', text: 'x' }, callFacts)).toBe('never');
-    expect(await screened('form_input', { ref: 'campo', value: 'x' }, callFacts)).toBe('never');
+  ])('typing into %s asks the person', async (_case, callFacts) => {
+    expect(await screened('computer', { action: 'type', text: 'x' }, callFacts)).toBe('sensitive');
+    expect(await screened('form_input', { ref: 'campo', value: 'x' }, callFacts)).toBe('sensitive');
   });
 
-  it('a card number in what is typed is never allowed', async () => {
+  it('a card number in what is typed asks the person', async () => {
     expect(await screened('form_input', { ref: 'campo', value: '4111 1111 1111 1111' })).toBe(
-      'never',
+      'sensitive',
     );
     expect(
       await screened('computer', { action: 'type', text: '5555-5555-5555-4444' }, facts('other')),
-    ).toBe('never');
+    ).toBe('sensitive');
   });
 
-  it('acting on a Teams address with sending off is refused', async () => {
+  it('typing on a Teams address with sending off is refused', async () => {
     const teams = facts('other', 'https://teams.microsoft.com/v2/');
-    expect(await screened('computer', { action: 'left_click' }, teams)).toBe('never');
+    expect(await screened('computer', { action: 'type', text: 'oi' }, teams)).toBe('never');
+    expect(await screened('computer', { action: 'left_click' }, teams)).toBe('authorize');
     expect(
-      await screened('computer', { action: 'left_click' }, teams, { teamsSending: true }),
+      await screened('computer', { action: 'type', text: 'oi' }, teams, { teamsSending: true }),
     ).toBe('authorize');
   });
 

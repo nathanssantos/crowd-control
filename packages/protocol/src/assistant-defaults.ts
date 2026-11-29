@@ -21,4 +21,5 @@ export const DEFAULT_ASSISTANT_VALUES = {
   autonomy: 'manual',
   secretFiles: {},
   color: null,
+  effort: null,
 };

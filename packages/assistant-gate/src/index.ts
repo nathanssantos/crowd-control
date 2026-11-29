@@ -5,9 +5,18 @@ export {
   type ConnectorServer,
   type ConnectorTool,
   type ConnectorToolAnnotations,
+  hostOf,
   mcpToolId,
   NO_FACTS,
   type PathFacts,
+  type ProjectSecret,
+  projectSecretsIn,
+  secretPlaceholder,
+  type BrowserTarget,
+  type SeenFacts,
+  type SensitiveKind,
+  OUTWARD_CONTROL_WORDS,
+  SENSITIVE_FIELD_WORDS,
 } from './declarations.ts';
 export {
   type AnswerOutcome,
@@ -15,6 +24,10 @@ export {
   type AssistantGateDependencies,
   type CheckedCall,
   type Checker,
+  type CheckRequest,
+  CONVERSATION_WINDOW_MS,
+  COVERED_VALUE,
+  type DoneAction,
   createAssistantGate,
   folded,
   type Judge,
@@ -39,3 +52,4 @@ export {
 } from './scripted.ts';
 export { pressesOnlyControlKeys } from './declarations.ts';
 export { SPOKEN_TEXT_CHARS } from './spoken.ts';
+export { type BrowserFacts, createBrowserFacts } from './browser-facts.ts';

@@ -177,28 +177,62 @@ describe('the class of a call', () => {
   });
 });
 
-describe('never', () => {
+describe('sensitive typing', () => {
   it.each([
-    ['a password field', { field: 'password' as const, pageUrl: null }, 'segredo'],
+    ['a password field', { field: 'password' as const, pageUrl: null }, 'Sup3r-segredo'],
     ['a verification code field', { field: 'one_time_code' as const, pageUrl: null }, '123456'],
     ['a payment field', { field: 'payment' as const, pageUrl: null }, '123'],
     ['a card number anywhere', { field: 'other' as const, pageUrl: null }, '4111 1111 1111 1111'],
-  ])('typing into %s is refused with any authorization', async (_case, facts, text) => {
+    ['a secret value', { field: null, pageUrl: null, carriesSecretValue: true }, 'sk-live-77aa'],
+  ])(
+    'typing into %s asks the person, in both modes, never the checker',
+    async (_c, facts, text) => {
+      for (const autonomy of ['manual', 'auto']) {
+        const harness = createHarness({ settings: { autonomy }, checker: 'allow' });
+        const outcome = await harness.screen('browser_type', { target: 'Campo', text }, facts);
+        expect(heldItem(outcome)).toMatchObject({ gateClass: 'authorize', sensitive: true });
+        expect(harness.checker.calls).toHaveLength(0);
+      }
+    },
+  );
+
+  it('runs once the person approves it, and nothing recorded holds the value', async () => {
+    const protectedValues: (readonly string[])[] = [];
     const harness = createHarness({
       judge: (items) => items.map((item) => ({ itemId: item.id, verdict: 'approve' as const })),
+      protect: (values) => protectedValues.push(values),
     });
-    const input = { target: 'Campo', text };
-    expect(await harness.screen('browser_type', input, facts)).toEqual({
-      verdict: 'refused',
-      reason: 'never',
+    const facts = { field: 'password' as const, pageUrl: null };
+    const input = { target: 'Senha', text: 'Sup3r-segredo' };
+    const item = heldItem(await harness.screen('browser_type', input, facts));
+    expect(item.payload).toEqual(input);
+    expect(item.spoken).toBe('Digitar a senha');
+    expect(item.summary).not.toContain('Sup3r-segredo');
+    expect(protectedValues).toEqual([['Sup3r-segredo']]);
+    expect(JSON.stringify(harness.gate.presentedItems())).not.toContain('Sup3r-segredo');
+    harness.readOut([item.id]);
+    await harness.gate.answer(harness.mic('pode digitar'));
+    expect(await harness.screen('browser_type', input, facts)).toMatchObject({ verdict: 'run' });
+    expect(JSON.stringify(harness.events)).not.toContain('Sup3r-segredo');
+  });
+
+  it('the judge never sees the value, and a changed value is unclear', async () => {
+    const harness = createHarness({
+      judge: (items) =>
+        items.map((item) => ({
+          itemId: item.id,
+          verdict: 'alter' as const,
+          payload: { target: 'Senha', text: 'outra' },
+        })),
     });
-    expect(harness.gate.items()).toEqual([]);
-    expect((await harness.gate.answer(harness.mic('pode, autorizo'))).refusal).toBe('not_awaiting');
-    expect((await harness.gate.answer(harness.click('item-1', 'approve'))).refusal).toBe(
-      'unknown_item',
+    const facts = { field: 'password' as const, pageUrl: null };
+    const item = heldItem(
+      await harness.screen('browser_type', { target: 'Senha', text: 'Sup3r-segredo' }, facts),
     );
-    expect(await harness.screen('browser_type', input, facts)).toMatchObject({ reason: 'never' });
-    expect(harness.executed()).toEqual([]);
+    harness.readOut([item.id]);
+    const answer = await harness.gate.answer(harness.mic('digita outra'));
+    expect(JSON.stringify(harness.judge.calls)).not.toContain('Sup3r-segredo');
+    expect(answer.unclear).toEqual([item.id]);
   });
 
   it('a number that fails the card check is typed with authorization', async () => {
@@ -223,15 +257,18 @@ describe('Teams with sending off', () => {
     });
   });
 
-  it('typing, clicking or submitting on a Teams address is refused', async () => {
+  it('typing or submitting on a Teams address is refused, and a plain click is not', async () => {
     const harness = createHarness();
-    for (const name of ['browser_type', 'browser_click', 'browser_submit'] as const) {
+    for (const name of ['browser_type', 'browser_submit'] as const) {
       expect(await harness.screen(name, undefined, teams)).toMatchObject({ reason: 'never' });
     }
     const subdomain = { pageUrl: 'https://x.teams.cloud.microsoft/', field: null };
-    expect(await harness.screen('browser_click', undefined, subdomain)).toMatchObject({
+    expect(await harness.screen('browser_type', undefined, subdomain)).toMatchObject({
       reason: 'never',
     });
+    expect(heldItem(await harness.screen('browser_click', undefined, teams)).gateClass).toBe(
+      'authorize',
+    );
   });
 
   it('with sending on, the tool exists and typing on Teams asks', async () => {
@@ -765,6 +802,7 @@ describe('own settings', () => {
       'closingPhrases',
       'color',
       'conversationIdleSeconds',
+      'effort',
       'home',
       'listeningHours',
       'model',
