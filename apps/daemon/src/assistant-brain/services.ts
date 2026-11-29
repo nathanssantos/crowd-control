@@ -638,7 +638,9 @@ export function createAssistantBrainServices(
         if (event.payload.reason === 'terminal_closed' && projectSettings.reopenAfterClose()) {
           const sessionToResume = lastProjectSession.get(event.payload.folder) ?? null;
           setTimeout(() => {
-            void projects.attach(event.payload.folder, sessionToResume).catch(() => undefined);
+            void projects
+              .attach(event.payload.folder, { sessionId: sessionToResume })
+              .catch(() => undefined);
           }, 0).unref();
         }
       }
@@ -647,8 +649,7 @@ export function createAssistantBrainServices(
     isAlive,
     history: (folder) =>
       projectHistory(
-        configDirectoryOf(folder) ?? config.claudeConfigDirectory,
-        folder,
+        { configDirectory: configDirectoryOf(folder) ?? config.claudeConfigDirectory, folder },
         SESSIONS_LISTED,
       ),
     brainFor: ({ target, seen }) =>

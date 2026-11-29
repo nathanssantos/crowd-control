@@ -40,10 +40,8 @@ function setup(withProjects = true) {
       calls.push(`list:${folder}`);
       return LISTED;
     },
-    attach: (folder, sessionId, choice) => {
-      calls.push(
-        `attach:${folder}:${String(sessionId)}${choice?.reopen === true ? ':reopen' : ''}`,
-      );
+    attach: (folder, { sessionId, reopen }) => {
+      calls.push(`attach:${folder}:${String(sessionId)}${reopen === true ? ':reopen' : ''}`);
       if (sessionId === 'session-elsewhere') {
         return Promise.resolve({ refused: 'open_elsewhere' as const, message: STILL_OPEN });
       }

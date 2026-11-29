@@ -151,7 +151,8 @@ export function registerAssistantRoutes(
         const body: ErrorResponse = { error: 'unavailable', message: NO_PROJECT_CONVERSATIONS };
         return reply.code(409).send(body);
       }
-      const outcome = await projects.attach(projectFolder(), choice.project.sessionId, {
+      const outcome = await projects.attach(projectFolder(), {
+        sessionId: choice.project.sessionId,
         reopen: choice.project.reopen === true,
       });
       if ('refused' in outcome) {
