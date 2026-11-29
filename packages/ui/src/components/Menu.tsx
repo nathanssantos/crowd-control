@@ -2,6 +2,7 @@ import { DropdownMenu } from 'radix-ui';
 import { type ReactNode, useId } from 'react';
 import { cx } from '../cx.ts';
 import { CheckIcon } from '../icons.ts';
+import { useBodyText } from '../textScale.ts';
 import { OptionTag } from './OptionTag.tsx';
 
 export interface MenuProps {
@@ -60,11 +61,13 @@ export interface MenuItemProps {
 }
 
 export function MenuItem({ title, description, leading, trailing, onSelect }: MenuItemProps) {
+  const bodyText = useBodyText();
   return (
     <DropdownMenu.Item
       onSelect={onSelect}
       className={cx(
-        'flex min-h-9 items-start gap-2.5 rounded-md px-2.5 py-2 text-sm select-none max-shell:min-h-11',
+        'flex min-h-9 items-start gap-2.5 rounded-md px-2.5 py-2 select-none max-shell:min-h-11',
+        bodyText,
         'data-highlighted:bg-accent-soft data-highlighted:text-accent-ink data-highlighted:outline-none',
       )}
     >
@@ -125,6 +128,7 @@ export function MenuRadioItem({
   mono = false,
   keepsMenuOpen = false,
 }: MenuRadioItemProps) {
+  const bodyText = useBodyText();
   return (
     <DropdownMenu.RadioItem
       value={value}
@@ -132,7 +136,8 @@ export function MenuRadioItem({
         if (keepsMenuOpen) event.preventDefault();
       }}
       className={cx(
-        'flex min-h-9 items-start gap-2 rounded-md px-2.5 py-1.5 text-sm select-none max-shell:min-h-11',
+        'flex min-h-9 items-start gap-2 rounded-md px-2.5 py-1.5 select-none max-shell:min-h-11',
+        bodyText,
         'data-highlighted:bg-accent-soft data-highlighted:text-accent-ink data-highlighted:outline-none',
       )}
     >

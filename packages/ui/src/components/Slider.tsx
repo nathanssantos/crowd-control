@@ -3,16 +3,17 @@ import { useId } from 'react';
 import { type ControlSize, TOUCH_TRACKS, type TouchGrowth } from '../controlSize.ts';
 import { cx } from '../cx.ts';
 import { FOCUS_RING } from '../focusRing.ts';
+import { useBodyTextFor } from '../textScale.ts';
 import { useTouchGrowth } from '../touchScope.ts';
 
 const LABEL_CLASSES: Record<ControlSize, string> = {
   sm: 'text-xs text-ink-muted',
-  md: 'text-sm font-medium text-ink',
+  md: 'font-medium text-ink',
 };
 
 const VALUE_CLASSES: Record<ControlSize, string> = {
   sm: 'text-xs',
-  md: 'text-sm',
+  md: '',
 };
 
 const GAPS: Record<ControlSize, string> = {
@@ -47,12 +48,16 @@ function SliderHeading({
   valueText,
   size,
 }: Pick<SliderProps, 'label' | 'valueText'> & { labelId: string; size: ControlSize }) {
+  const mediumText = useBodyTextFor(size);
   return (
     <div className="flex items-baseline justify-between gap-3">
-      <span id={labelId} className={LABEL_CLASSES[size]}>
+      <span id={labelId} className={cx(LABEL_CLASSES[size], mediumText)}>
         {label}
       </span>
-      <span aria-hidden="true" className={cx('text-ink-muted tabular-nums', VALUE_CLASSES[size])}>
+      <span
+        aria-hidden="true"
+        className={cx('text-ink-muted tabular-nums', VALUE_CLASSES[size], mediumText)}
+      >
         {valueText}
       </span>
     </div>
