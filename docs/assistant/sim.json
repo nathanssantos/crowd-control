@@ -16,30 +16,30 @@
     "runtime": "packages/assistant-runtime/src",
     "protocol": "packages/protocol/src"
   },
-  "nextId": 19,
+  "nextId": 20,
   "aliases": {
 
   },
   "covered": {
     "packages/assistant-brain/src/prompt.ts": {
-      "sha256": "7ad119fcaa8c4f93a4c39434f2d9bd0794771ccc85181c82ea8fdc710f8b1975",
-      "record": "P16.1"
+      "sha256": "6e1853c4257cf10ec841dc29ade665b752825f67dd9d9ec10391403e682a67b6",
+      "record": "P19.1"
     },
     "packages/assistant-runtime/src/default-persona.md": {
       "sha256": "997b84207ee8a96f2f8020695d3d244c0b45442703d4c248c92c41dd71e4466e",
       "record": "P5.1"
     },
     "packages/assistant-brain/src/checker.ts": {
-      "sha256": "68d0aace3b10eff64f2129ce5459db223040039f2a124149bc3233b45ed9efc4",
-      "record": "P8.4"
+      "sha256": "6d060e157ca922ccfd72a20c5ee4f141d953cceedd32d6792596acb7000d6311",
+      "record": "P19.1"
     },
     "packages/assistant-gate/src/declarations.ts": {
-      "sha256": "01c28ce3f79ccf837ba3f843405c895b1b88c92f95b0808c1d722d92abd872e2",
-      "record": "P16.2"
+      "sha256": "b86ff98d204fbb00a5c143a2edf6c51dbe5d8ed3771e9c22edaf86281119cdc7",
+      "record": "P19.1"
     },
     "packages/assistant-brain/src/judge.ts": {
-      "sha256": "596fcb061e83fd94d9023ae1fde2e433aa642c85e8b773d38a00e69bb3643fd8",
-      "record": "P8.2"
+      "sha256": "510dbe28ab4e287f3233afbc3516fcb1d0589c18599463367dfafa1449bbf702",
+      "record": "P19.1"
     },
     "packages/assistant-brain/src/tool-server.ts": {
       "sha256": "4405e1f25f9596673725f39e2583d5d223838ee742076659a6ba4154c766675d",
@@ -463,6 +463,23 @@
           "model": "voice-pipeline",
           "domain": "harness",
           "files": ["voice:vad.py", "voice:transcript_quality.py", "voice:request_text.py"],
+          "commit": null,
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": "P19",
+      "rootCause": "TS harness files broke the lint size limits (parameters, nesting, length)",
+      "records": [
+        {
+          "id": "P19.1",
+          "rationale": "Group long parameter lists into objects, extract helpers; no logic or text change",
+          "predicted": "no behaviour change; same prompt and spoken text; gate and brain suites pass",
+          "observed": "tests: gate 880/880 and brain 122/122 pass; conversation untested",
+          "model": "claude-opus-5-5",
+          "domain": "harness",
+          "files": ["gate:declarations.ts", "brain:prompt.ts", "brain:checker.ts", "brain:judge.ts"],
           "commit": null,
           "kept": true
         }
