@@ -449,6 +449,56 @@ Palavras que podem ser resposta ("tá", "ok", "sim", "não", "isso", "pode", "va
 nada avisou. Agora a recusa também sai como evento `error` (`configure.refused`, com o campo). O contrato: as frases são
 modelos com `{nome}`, e o nome vai à parte, em `name`.
 
+## Teclado e texto inventado
+
+Na segunda conversa de verdade (29/11/2026, `sessao-2026-11-29T00-38-06-877Z.jsonl`), às 00:43:47, com a conversa
+aberta, chegou ao cérebro como fala da pessoa `"Fortem, hvað er það?"` repetido 14 vezes (321 caracteres). A pessoa não
+falava: digitava no teclado do MacBook, com o microfone embutido ao lado das teclas.
+
+**O que foi.** O whisper inventou texto sobre o som das teclas. As provas:
+- no registro, entre o fim da fala do assistente (00:43:16) e a entrega (00:43:47), o microfone ficou em média em
+  0,0001 (pico de 0,002 a 0,009 em batidas soltas), contra 0,0026 de média e 0,05 de pico quando a pessoa fala;
+- a frase repetida é a assinatura conhecida do whisper inventando sobre ruído, e ele a escreveu em islandês com o idioma
+  fixo em português;
+- a conversa aberta usa um `tap`, e até esta rodada o `tap` mandava ao whisper tudo desde a abertura: uns 30 s de
+  digitação. Medido aqui com teclado sintético, o whisper large escreve alguma coisa em **141 de 141** trechos de 20 s de
+  ruído: "E aí" (37), "ENDE"/"END" (51), "So," (12), "*music*" e parecidos (16), "Se inscreva no canal e ative o sininho
+  para receber notificações" (1). O "E aí" da primeira conversa pode ter sido a mesma coisa.
+
+**O detector de fala.** O Silero não abriu com cliques curtos de teclado em nenhum nível (até 0,05). Abriu com batidas
+graves (150 a 250 ms, 80 a 1.200 Hz) em níveis baixos, como a mesa ou a tecla de espaço: 22 aberturas em 96 trechos de
+20 s. Medido sobre 573 falas de pedido e 48 respostas curtas ("sim", "não", "pode", "isso", "manda", "vai", "tá", "ok",
+em 6 vozes):
+
+| Ajuste | Aberturas no ruído | Pedidos perdidos | Respostas curtas perdidas |
+|---|---|---|---|
+| Antes (limiar 0,5, fala mínima de 200 ms) | 22 | 0 | 0 |
+| Limiar 0,7 | 16 | 0 | 0 |
+| Fala mínima de 300 ms | 5 | 0 | 1 |
+| Fala mínima de 400 ms | 0 | 0 | 7 |
+| **Pelo menos 6 quadros com voz e 4 seguidos** | **0** | **0** | **0** |
+
+No ruído, as aberturas tinham de 1 a 5 quadros com voz e no máximo 3 seguidos. Na fala, a resposta mais curta tinha 7 e
+5. O corte fica um quadro abaixo da fala mais curta. O `tap` agora manda ao whisper só a fala, e um botão de falar sem
+voz cai antes do whisper (`littleVoice`).
+
+**A segunda rede, depois do whisper** (cada regra testada sozinha sobre o caso do registro):
+
+| Regra | Caso do registro | Pedidos de verdade que caem (621 deste corpus, 371 de rodadas anteriores, 18 do registro) | Ruído que cai |
+|---|---|---|---|
+| Laço: o mesmo trecho 3 vezes seguidas, com 6 palavras ou mais, ou compressão acima de 2,4 | cai (14 repetições, compressão 9,6) | 0 (compressão máxima de 1,6) | |
+| Idioma: 40% ou mais das palavras com letras fora do português e do inglês | cai (50%) | 0 (máximo de 29%, num pedido mal transcrito) | |
+| Só anotação ou texto medido sobre ruído puro ("*music*", "ENDE", "So,") | | 0 | os 80 trechos que ainda viravam pedido |
+
+**O que o whisper informa** (`verbose_json` do servidor): `avg_logprob` e `no_speech_prob` por trecho, e a detecção de
+idioma. Nenhum serve:
+- `no_speech_prob` volta sempre 0 neste servidor;
+- `avg_logprob` se mistura: pedidos de -0,99 a -0,01; ruído de -0,87 a 0;
+- o idioma detectado erra a fala curta ("Sim." como indonésio, "Isso." como chinês: 37 das 621 falas fora de português
+  e inglês) e chama o ruído de inglês. Com probabilidade de 0,9 ou mais, não derruba nenhuma fala de verdade, mas também
+  nenhum ruído. E pedir a detecção dobra o tempo do large (0,78 s para 1,54 s). Ficou de fora; a regra de idioma usa as
+  letras do texto.
+
 ## O que isso diz ao plano
 
 - **O large cabe nesta máquina,** com folga de processador: 0,8 a 1,1 s por fala. Com o Kokoro, o detector e o small,
