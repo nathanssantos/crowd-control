@@ -1437,7 +1437,9 @@ describe('the assistant speaks first only for something new', () => {
       clock.at += WAIT_BEFORE_CALLING_MS;
       await vi.advanceTimersByTimeAsync(WAIT_BEFORE_CALLING_MS);
       expect(sessions[0]!.sent).toHaveLength(1);
-      expect(sessions[0]!.sent[0]!.notice).toContain('A sessão "Trabalho new" começou a esperar você');
+      expect(sessions[0]!.sent[0]!.notice).toContain(
+        'A sessão "Trabalho new" começou a esperar você',
+      );
     } finally {
       vi.useRealTimers();
       services.stop();

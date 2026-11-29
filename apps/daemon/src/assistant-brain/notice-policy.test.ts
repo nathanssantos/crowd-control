@@ -107,7 +107,10 @@ describe('the notice policy', () => {
     state.terminals.a = session('a', asking('2026-11-28T11:59:00.000Z'));
     book = nextNotices(book, noticeFacts(state, NOW)).book;
     const seenAgain = new Date(NOW.getTime() + 1000 * 33); // 33 s
-    state.terminals.a = { ...session('a', asking('2026-11-28T11:59:00.000Z')), lastActivityAt: seenAgain.toISOString() };
+    state.terminals.a = {
+      ...session('a', asking('2026-11-28T11:59:00.000Z')),
+      lastActivityAt: seenAgain.toISOString(),
+    };
     expect(nextNotices(book, noticeFacts(state, seenAgain)).notices).toEqual([]);
   });
 
