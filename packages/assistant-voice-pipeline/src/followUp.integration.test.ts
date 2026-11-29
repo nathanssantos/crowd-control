@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { realClock, Rig, spokenWav, TEST_NAME, uptimeNs } from './integration-rig.ts';
 
 const WINDOW_SECONDS = 8;
-const AFTER_ANSWER_SECONDS = 1;
+const AFTER_THE_CONTINUATION_SECONDS = 7;
 const ANSWER = 'Certo.';
 const rig = new Rig();
 const turns: string[] = [];
@@ -74,7 +74,7 @@ describe('the conversation stays open after an answer', () => {
     );
     await nextCapture(
       spokenWav(rig.root, 'follow-nameless', [
-        AFTER_ANSWER_SECONDS,
+        AFTER_THE_CONTINUATION_SECONDS,
         'Pausa o loop do crowd control.',
         WINDOW_SECONDS + 4,
       ]).path,

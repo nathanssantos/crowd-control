@@ -32,7 +32,7 @@ describe('the voice pipeline against the real helper and voice process, in test 
   });
 
   it('push-to-talk on the global hotkey gives the utterance without a phrase', async () => {
-    const wav = spokenWav(rig.root, 'ptt', [0.5, 'Pausa o loop do crowd control.', 1.0]);
+    const wav = spokenWav(rig.root, 'ptt', [0.5, 'Pausa o loop do crowd control.', 2.0]);
     const { helper } = rig.running;
     await rig.stopCapture();
     await helper.command('test.setCaptureFile', { path: wav.path });
