@@ -38,7 +38,7 @@ import {
   VSCODE_WORKBENCH_FRAME_ANCESTOR,
   WEBVIEW_FRAME_ANCESTOR,
 } from '@crowd-control/protocol';
-import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { registerAdapterRoutes } from './adapter-routes.ts';
 import type { AssistantHost } from './assistant/assistant-host.ts';
@@ -109,56 +109,103 @@ interface OfLoop {
   Params: { projectId: string; scope: string };
 }
 
-export async function buildServer(dependencies: ServerDependencies): Promise<FastifyInstance> {
-  const { config, access, store, manager, loops, setup, pendings } = dependencies;
-  const { terminals, hooks, holdsHookSecret } = dependencies.observation;
-  const tickets = createTicketBox(EVENTS_TICKET_LIFE_MS, dependencies.now);
-  const server = Fastify({ logger: false });
-  await server.register(fastifyCookie);
-  await server.register(fastifyWebsocket);
+interface Refusal {
+  status: number;
+  error: string;
+  message: string;
+}
 
-  server.addContentTypeParser('application/json', { parseAs: 'string' }, (_request, body, done) => {
-    const text = typeof body === 'string' ? body : body.toString('utf8');
-    if (text.trim().length === 0) {
-      done(null, undefined);
-      return;
-    }
-    try {
-      done(null, JSON.parse(text));
-    } catch {
-      done(new Refused('the body is not valid JSON'));
-    }
-  });
+type Tickets = ReturnType<typeof createTicketBox>;
+
+function parseJsonBody(body: string | Buffer): unknown {
+  const text = typeof body === 'string' ? body : body.toString('utf8');
+  if (text.trim().length === 0) return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Refused('the body is not valid JSON');
+  }
+}
+
+function accessRefusal(
+  { access, tickets }: { access: AccessPolicy; tickets: Tickets },
+  request: FastifyRequest,
+): Refusal | null {
+  if (!access.isKnownHost(request.headers.host)) {
+    return { status: 403, error: 'unknown_host', message: 'This address is not served here.' };
+  }
+  const path = request.url.split('?')[0] ?? '';
+  if (!path.startsWith(`${API_PREFIX}/`)) return null;
+  const isSocketUpgrade = request.headers.upgrade?.toLowerCase() === 'websocket';
+  const signedIn =
+    access.holdsToken(request.cookies[SESSION_COOKIE]) ||
+    access.holdsToken(bearerTokenOf(headerOf(request.headers[TOKEN_HEADER])));
+  const holdsTicket =
+    !signedIn &&
+    isSocketUpgrade &&
+    TICKETED_SOCKETS.has(path) &&
+    tickets.redeem(ticketQuerySchema.safeParse(request.query).data?.[EVENTS_TICKET_PARAMETER]);
+  if (!signedIn && !holdsTicket) {
+    return {
+      status: 401,
+      error: 'not_signed_in',
+      message: 'Open the link the service printed when it started.',
+    };
+  }
+  if (
+    access.needsOrigin(request.method, isSocketUpgrade) &&
+    !access.isTrustedOrigin(request.headers.origin)
+  ) {
+    return {
+      status: 403,
+      error: 'untrusted_origin',
+      message: 'This request did not come from the panel.',
+    };
+  }
+  return null;
+}
+
+function refusalOfError(error: unknown): Refusal {
+  const message = error instanceof Error ? error.message : 'unexpected failure';
+  if (
+    error instanceof NotFound ||
+    error instanceof LoopNotFound ||
+    error instanceof LoopSkillMissing
+  ) {
+    return { status: 404, error: 'not_found', message };
+  }
+  if (error instanceof LoopBridgeFailed || error instanceof SetupCheckFailed) {
+    return { status: 502, error: 'failed', message };
+  }
+  if (
+    error instanceof Refused ||
+    error instanceof NotADirectory ||
+    error instanceof LoopChangeRefused ||
+    error instanceof ObservationRefused ||
+    error instanceof z.ZodError
+  ) {
+    return { status: 400, error: 'refused', message };
+  }
+  const status = statusOf(error);
+  return status >= 400 && status < 500
+    ? { status, error: 'refused', message }
+    : { status: 500, error: 'failed', message };
+}
+
+function registerGuards(
+  server: FastifyInstance,
+  { access, tickets }: { access: AccessPolicy; tickets: Tickets },
+): void {
+  server.addContentTypeParser(
+    'application/json',
+    { parseAs: 'string' },
+    (_request: FastifyRequest, body: string | Buffer): Promise<unknown> =>
+      Promise.resolve().then(() => parseJsonBody(body)),
+  );
 
   server.addHook('onRequest', async (request, reply) => {
-    if (!access.isKnownHost(request.headers.host)) {
-      return refuse(reply, 403, 'unknown_host', 'This address is not served here.');
-    }
-    const path = request.url.split('?')[0] ?? '';
-    if (!path.startsWith(`${API_PREFIX}/`)) return;
-    const isSocketUpgrade = request.headers.upgrade?.toLowerCase() === 'websocket';
-    const signedIn =
-      access.holdsToken(request.cookies[SESSION_COOKIE]) ||
-      access.holdsToken(bearerTokenOf(headerOf(request.headers[TOKEN_HEADER])));
-    const holdsTicket =
-      !signedIn &&
-      isSocketUpgrade &&
-      TICKETED_SOCKETS.has(path) &&
-      tickets.redeem(ticketQuerySchema.safeParse(request.query).data?.[EVENTS_TICKET_PARAMETER]);
-    if (!signedIn && !holdsTicket) {
-      return refuse(
-        reply,
-        401,
-        'not_signed_in',
-        'Open the link the service printed when it started.',
-      );
-    }
-    if (
-      access.needsOrigin(request.method, isSocketUpgrade) &&
-      !access.isTrustedOrigin(request.headers.origin)
-    ) {
-      return refuse(reply, 403, 'untrusted_origin', 'This request did not come from the panel.');
-    }
+    const refusal = accessRefusal({ access, tickets }, request);
+    if (refusal !== null) return refuse(reply, refusal);
   });
 
   server.addHook('onSend', async (_request, reply, payload) => {
@@ -168,37 +215,24 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
     return payload;
   });
 
-  server.setErrorHandler((error, _request, reply) => {
-    if (
-      error instanceof NotFound ||
-      error instanceof LoopNotFound ||
-      error instanceof LoopSkillMissing
-    ) {
-      return refuse(reply, 404, 'not_found', error.message);
-    }
-    if (error instanceof LoopBridgeFailed || error instanceof SetupCheckFailed) {
-      return refuse(reply, 502, 'failed', error.message);
-    }
-    if (
-      error instanceof Refused ||
-      error instanceof NotADirectory ||
-      error instanceof LoopChangeRefused ||
-      error instanceof ObservationRefused ||
-      error instanceof z.ZodError
-    ) {
-      return refuse(reply, 400, 'refused', error.message);
-    }
-    const message = error instanceof Error ? error.message : 'unexpected failure';
-    const status = statusOf(error);
-    return status >= 400 && status < 500
-      ? refuse(reply, status, 'refused', message)
-      : refuse(reply, 500, 'failed', message);
-  });
+  server.setErrorHandler((error, _request, reply) => refuse(reply, refusalOfError(error)));
+}
+
+function registerEntryRoutes(
+  server: FastifyInstance,
+  { dependencies, tickets }: { dependencies: ServerDependencies; tickets: Tickets },
+): void {
+  const { access, store, config } = dependencies;
+  const { terminals, holdsHookSecret } = dependencies.observation;
 
   server.post(OBSERVATION_ROUTE, { bodyLimit: OBSERVATION_BODY_LIMIT }, async (request, reply) => {
     const fromABrowser = request.headers.origin !== undefined;
     if (fromABrowser || !holdsHookSecret(headerOf(request.headers[OBSERVATION_SECRET_HEADER]))) {
-      return refuse(reply, 403, 'not_a_hook', 'Only the hooks of this installation report here.');
+      return refuse(reply, {
+        status: 403,
+        error: 'not_a_hook',
+        message: 'Only the hooks of this installation report here.',
+      });
     }
     terminals.receive(request.body, processOfHook(request.headers));
     return reply.code(204).send();
@@ -207,7 +241,11 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
   server.get(AUTH_PATH, async (request, reply) => {
     const { token } = authQuerySchema.parse(request.query);
     if (!access.holdsToken(token)) {
-      return refuse(reply, 401, 'not_signed_in', 'This link is not valid for this installation.');
+      return refuse(reply, {
+        status: 401,
+        error: 'not_signed_in',
+        message: 'This link is not valid for this installation.',
+      });
     }
     return reply
       .setCookie(SESSION_COOKIE, access.token, {
@@ -225,9 +263,13 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
     webBuildId: webBuildIdOf(config.webDistDirectory),
   }));
 
-  server.get(`${API_PREFIX}/workspace`, () => manager.snapshot());
-
   server.post(EVENTS_TICKET_ROUTE, (): EventsTicket => tickets.issue());
+}
+
+function registerWorkspaceRoutes(server: FastifyInstance, dependencies: ServerDependencies): void {
+  const { config, manager, setup, pendings } = dependencies;
+
+  server.get(`${API_PREFIX}/workspace`, () => manager.snapshot());
 
   server.post<{ Params: { terminalId: string } }>(
     `${TERMINAL_SESSIONS_ROUTE}/:terminalId/account-changed`,
@@ -256,6 +298,29 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
     manager.removeProject(request.params.projectId);
     return reply.code(204).send();
   });
+
+  server.post<OfProject>(`${API_PREFIX}/projects/:projectId/setup-check`, (request) =>
+    setup.check(manager.projectPath(request.params.projectId)),
+  );
+
+  server.post<OfProject>(`${API_PREFIX}/projects/:projectId/pendings/check`, async (request) => {
+    manager.projectPath(request.params.projectId);
+    return { pendings: await pendings.check(request.params.projectId, { collect: true }) };
+  });
+
+  server.post(`${API_PREFIX}/waiting/dismiss`, async (request, reply) => {
+    manager.dismissWaiting(waitingItemBodySchema.parse(request.body).key);
+    return reply.status(204).send();
+  });
+
+  server.post(`${API_PREFIX}/waiting/restore`, async (request, reply) => {
+    manager.restoreWaiting(waitingItemBodySchema.parse(request.body).key);
+    return reply.status(204).send();
+  });
+}
+
+function registerAccountRoutes(server: FastifyInstance, dependencies: ServerDependencies): void {
+  const { manager } = dependencies;
 
   server.post(`${API_PREFIX}/accounts`, (request) =>
     manager.addAccount(addAccountBodySchema.parse(request.body).label),
@@ -287,6 +352,11 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
       return reply.code(204).send();
     },
   );
+}
+
+function registerSettingsRoutes(server: FastifyInstance, dependencies: ServerDependencies): void {
+  const { manager } = dependencies;
+  const { hooks } = dependencies.observation;
 
   server.post(`${API_PREFIX}/settings`, async (request, reply) => {
     const body = settingsBodySchema.parse(request.body);
@@ -305,76 +375,6 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
     return reply.code(204).send();
   });
 
-  server.post<OfProject>(`${API_PREFIX}/projects/:projectId/setup-check`, (request) =>
-    setup.check(manager.projectPath(request.params.projectId)),
-  );
-
-  server.post<OfProject>(`${API_PREFIX}/projects/:projectId/pendings/check`, async (request) => {
-    manager.projectPath(request.params.projectId);
-    return { pendings: await pendings.check(request.params.projectId, { collect: true }) };
-  });
-
-  registerAdapterRoutes(server, { config, manager });
-
-  const loopAt = ({ projectId, scope }: { projectId: string; scope: string }): LoopAt => ({
-    projectPath: manager.projectPath(projectId),
-    scope,
-  });
-
-  server.get<OfProject>(`${API_PREFIX}/projects/:projectId/loops`, (request) =>
-    loops.list(manager.projectPath(request.params.projectId)),
-  );
-
-  server.get<OfLoop>(`${API_PREFIX}/projects/:projectId/loops/:scope`, async (request) => ({
-    ledger: await loops.read(loopAt(request.params)),
-  }));
-
-  server.post<{ Params: { projectId: string; scope: string; itemNumber: string } }>(
-    `${API_PREFIX}/projects/:projectId/loops/:scope/items/:itemNumber`,
-    async (request) => ({
-      ledger: await loops.markItem(loopAt(request.params), {
-        itemNumber: request.params.itemNumber,
-        state: markLoopItemBodySchema.parse(request.body).state,
-      }),
-    }),
-  );
-
-  server.post<OfLoop>(`${API_PREFIX}/projects/:projectId/loops/:scope/status`, async (request) => {
-    const { projectId, scope } = request.params;
-    const { status } = setLoopStatusBodySchema.parse(request.body);
-    const ledger = await loops.setStatus(loopAt({ projectId, scope }), status);
-    await pendings.check(projectId, { collect: false });
-    return { ledger };
-  });
-
-  server.post<OfLoop>(`${API_PREFIX}/projects/:projectId/loops/:scope/pause`, async (request) => ({
-    ledger: await loops.pause(
-      loopAt(request.params),
-      pauseLoopBodySchema.parse(request.body).question,
-    ),
-  }));
-
-  server.post<OfLoop>(`${API_PREFIX}/projects/:projectId/loops/:scope/resume`, async (request) => ({
-    ledger: await loops.resume(loopAt(request.params)),
-  }));
-
-  server.post<OfLoop>(`${API_PREFIX}/projects/:projectId/loops/:scope/mode`, async (request) => ({
-    ledger: await loops.setMode(
-      loopAt(request.params),
-      setLoopModeBodySchema.parse(request.body).mode,
-    ),
-  }));
-
-  server.post(`${API_PREFIX}/waiting/dismiss`, async (request, reply) => {
-    manager.dismissWaiting(waitingItemBodySchema.parse(request.body).key);
-    return reply.status(204).send();
-  });
-
-  server.post(`${API_PREFIX}/waiting/restore`, async (request, reply) => {
-    manager.restoreWaiting(waitingItemBodySchema.parse(request.body).key);
-    return reply.status(204).send();
-  });
-
   server.get(`${API_PREFIX}/observation`, () => hooks.status());
 
   server.post(`${API_PREFIX}/observation/install`, (request) =>
@@ -384,11 +384,66 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
   server.post(`${API_PREFIX}/observation/uninstall`, (request) =>
     hooks.uninstall(changeObservationBodySchema.parse(request.body).fingerprint),
   );
+}
 
+function registerLoopRoutes(server: FastifyInstance, dependencies: ServerDependencies): void {
+  const { manager, loops, pendings } = dependencies;
+  const loopAt = ({ projectId, scope }: { projectId: string; scope: string }): LoopAt => ({
+    projectPath: manager.projectPath(projectId),
+    scope,
+  });
+  const loopRoute = `${API_PREFIX}/projects/:projectId/loops/:scope`;
+
+  server.get<OfProject>(`${API_PREFIX}/projects/:projectId/loops`, (request) =>
+    loops.list(manager.projectPath(request.params.projectId)),
+  );
+
+  server.get<OfLoop>(loopRoute, async (request) => ({
+    ledger: await loops.read(loopAt(request.params)),
+  }));
+
+  server.post<{ Params: { projectId: string; scope: string; itemNumber: string } }>(
+    `${loopRoute}/items/:itemNumber`,
+    async (request) => ({
+      ledger: await loops.markItem(loopAt(request.params), {
+        itemNumber: request.params.itemNumber,
+        state: markLoopItemBodySchema.parse(request.body).state,
+      }),
+    }),
+  );
+
+  server.post<OfLoop>(`${loopRoute}/status`, async (request) => {
+    const { projectId, scope } = request.params;
+    const { status } = setLoopStatusBodySchema.parse(request.body);
+    const ledger = await loops.setStatus(loopAt({ projectId, scope }), status);
+    await pendings.check(projectId, { collect: false });
+    return { ledger };
+  });
+
+  server.post<OfLoop>(`${loopRoute}/pause`, async (request) => ({
+    ledger: await loops.pause(
+      loopAt(request.params),
+      pauseLoopBodySchema.parse(request.body).question,
+    ),
+  }));
+
+  server.post<OfLoop>(`${loopRoute}/resume`, async (request) => ({
+    ledger: await loops.resume(loopAt(request.params)),
+  }));
+
+  server.post<OfLoop>(`${loopRoute}/mode`, async (request) => ({
+    ledger: await loops.setMode(
+      loopAt(request.params),
+      setLoopModeBodySchema.parse(request.body).mode,
+    ),
+  }));
+}
+
+function registerAssistantSide(server: FastifyInstance, dependencies: ServerDependencies): void {
+  const { manager } = dependencies;
   if (dependencies.setupServices) {
     registerSetupRoutes(server, { manager, services: dependencies.setupServices });
   }
-
   if (dependencies.assistant) {
     registerAssistantRoutes(server, {
       assistant: dependencies.assistant,
@@ -399,7 +454,9 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
   if (dependencies.assistantBrain) {
     registerAssistantBrainRoutes(server, dependencies.assistantBrain);
   }
+}
 
+function registerEventSocket(server: FastifyInstance, store: EventStore): void {
   server.get(EVENTS_SOCKET_PATH, { websocket: true }, (socket, request) => {
     const { after } = eventsQuerySchema.parse(request.query);
     const send = (event: unknown) => {
@@ -410,21 +467,43 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
     socket.on('close', unsubscribe);
     socket.on('error', unsubscribe);
   });
+}
 
-  if (existsSync(config.webDistDirectory)) {
-    await server.register(fastifyStatic, { root: config.webDistDirectory });
-    server.setNotFoundHandler((request, reply) => {
-      const isPage =
-        request.method === 'GET' &&
-        !request.url.startsWith(`${API_PREFIX}/`) &&
-        !request.url.startsWith('/assets/');
-      if (!isPage) {
-        return refuse(reply, 404, 'not_found', 'There is nothing at this address.');
-      }
-      return reply.sendFile('index.html');
-    });
-  }
+async function registerScreens(server: FastifyInstance, webDistDirectory: string): Promise<void> {
+  if (!existsSync(webDistDirectory)) return;
+  await server.register(fastifyStatic, { root: webDistDirectory });
+  server.setNotFoundHandler((request, reply) => {
+    const isPage =
+      request.method === 'GET' &&
+      !request.url.startsWith(`${API_PREFIX}/`) &&
+      !request.url.startsWith('/assets/');
+    if (!isPage) {
+      return refuse(reply, {
+        status: 404,
+        error: 'not_found',
+        message: 'There is nothing at this address.',
+      });
+    }
+    return reply.sendFile('index.html');
+  });
+}
 
+export async function buildServer(dependencies: ServerDependencies): Promise<FastifyInstance> {
+  const { config, access, store, manager } = dependencies;
+  const tickets = createTicketBox(EVENTS_TICKET_LIFE_MS, dependencies.now);
+  const server = Fastify({ logger: false });
+  await server.register(fastifyCookie);
+  await server.register(fastifyWebsocket);
+  registerGuards(server, { access, tickets });
+  registerEntryRoutes(server, { dependencies, tickets });
+  registerWorkspaceRoutes(server, dependencies);
+  registerAccountRoutes(server, dependencies);
+  registerSettingsRoutes(server, dependencies);
+  registerAdapterRoutes(server, { config, manager });
+  registerLoopRoutes(server, dependencies);
+  registerAssistantSide(server, dependencies);
+  registerEventSocket(server, store);
+  await registerScreens(server, config.webDistDirectory);
   return server;
 }
 
@@ -465,7 +544,7 @@ function statusOf(error: unknown): number {
   return typeof status === 'number' ? status : 0;
 }
 
-function refuse(reply: FastifyReply, status: number, error: string, message: string): FastifyReply {
+function refuse(reply: FastifyReply, { status, error, message }: Refusal): FastifyReply {
   const body: ErrorResponse = { error, message };
   return reply.code(status).send(body);
 }
