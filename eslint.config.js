@@ -94,6 +94,12 @@ const RULES_ANOTHER_RULE_OWNS = {
     '@typescript-eslint/no-unused-vars owns unused names and keeps the underscore convention for a value left out on purpose; the copy ignores the convention.',
 };
 
+const RULES_AGAINST_MEANINGFUL_NAMES = {
+  rules: ['sonarjs/redundant-type-aliases'],
+  reason:
+    'An alias such as SyncCursor = string is how this code says what a string means: the information lives in the name.',
+};
+
 const RULES_REACT_ALREADY_ENFORCES = {
   rules: ['sonarjs/prefer-read-only-props'],
   reason:
@@ -257,6 +263,7 @@ export default tseslint.config(
       ...turnedOff(
         RULES_THE_TYPE_CHECKER_DECIDES,
         RULES_ANOTHER_RULE_OWNS,
+        RULES_AGAINST_MEANINGFUL_NAMES,
         RULES_REACT_ALREADY_ENFORCES,
       ),
     },
