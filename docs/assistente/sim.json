@@ -11,7 +11,7 @@
     "voice/src/assistant_voice/transcript_quality.py",
     "voice/src/assistant_voice/request_text.py"
   ],
-  "nextId": 13,
+  "nextId": 14,
   "aliases": {},
   "covered": {
     "packages/assistant-brain/src/prompt.ts": {
@@ -605,6 +605,63 @@
           "fixed": [],
           "missed": [],
           "measured": "Nothing to measure: it records content, not a change.",
+          "accepted": true
+        }
+      ]
+    },
+    {
+      "id": "P13",
+      "name": "The detector closes an utterance after 400 ms of silence, so a pause to think in the middle of a sentence sends half of it.",
+      "openedAt": "2026-11-29",
+      "evidence": [
+        "session C (main checkout .local/assistant-live/sessao-2026-11-29T10-32-07-668Z.jsonl): \"Pô, eu quero que tu abra o YouTube pra mim e procura aí\" reached the brain cut, and the owner said the assistant goes ahead when he pauses to think."
+      ],
+      "attempts": [
+        {
+          "id": "P13.1",
+          "at": "2026-11-29",
+          "commit": null,
+          "what": "In a conversation (tap, push-to-talk, follow-up) an utterance closes after the endOfSpeechMs setting (default 1000 ms); wake listening and speech over the assistant keep 400 ms; a tap can ask for its own silence (a short one while an answer to an authorization is awaited).",
+          "files": [
+            "voice/src/assistant_voice/vad.py",
+            "voice/src/assistant_voice/process/engine.py",
+            "voice/src/assistant_voice/process/settings.py",
+            "voice/src/assistant_voice/process/main.py"
+          ],
+          "domain": {
+            "model": "voice pipeline (the conversation ran on claude-sonnet-5-5)",
+            "setting": "voice corpus"
+          },
+          "predicted": [
+            "no corpus request split at a pause inside it at 1000 ms, where 400 ms splits some",
+            "short answers and stop words still close in about 0.4 s",
+            "about 0.6 s more from the end of speech to the utterance in a conversation"
+          ],
+          "fixed": null,
+          "missed": null,
+          "measured": null,
+          "accepted": true
+        },
+        {
+          "id": "P13.2",
+          "at": "2026-11-29",
+          "commit": null,
+          "what": "The same longer silence as P13.1, in a real conversation.",
+          "files": [
+            "voice/src/assistant_voice/vad.py",
+            "voice/src/assistant_voice/process/engine.py"
+          ],
+          "domain": {
+            "model": "voice pipeline (the conversation ran on claude-sonnet-5-5)",
+            "setting": "real conversation"
+          },
+          "predicted": [
+            "a pause to think inside a sentence no longer sends half of it",
+            "the answers do not feel slower than the pause gained"
+          ],
+          "fixed": null,
+          "missed": null,
+          "measured": null,
           "accepted": true
         }
       ]
