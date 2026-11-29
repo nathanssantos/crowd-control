@@ -1,33 +1,56 @@
+from __future__ import annotations
+
 import importlib
 import json
-import os
 import sys
+from pathlib import Path
+from typing import Any, Protocol, cast
 
 SCHEMA_VERSION = 1
 SOURCES = ("code", "tasks", "time_tracking", "design")
-OVERLAY = os.path.join(".claude", "projeto.local.json")
+OVERLAY = Path(".claude") / "projeto.local.json"
+
+SkillConfig = dict[str, Any]
 
 
-def load_skill(setup_skill_directory):
-    skills = os.path.dirname(os.path.abspath(setup_skill_directory))
-    for folder in (setup_skill_directory, os.path.join(skills, "queue"),
-                   os.path.join(skills, "workflow-loop")):
+class Doctor(Protocol):
+    def env_keys(self, config: SkillConfig) -> tuple[str, object, list[str]]: ...
+
+
+class Settings(Protocol):
+    ConfigMissing: type[Exception]
+
+    def load(self) -> SkillConfig: ...
+
+    def source(self, config: SkillConfig, name: str) -> SkillConfig | None: ...
+
+    def secret(self, config: SkillConfig, spec: SkillConfig) -> str | None: ...
+
+
+def load_skill(setup_skill_directory: str) -> tuple[Doctor, Settings]:
+    skills = Path(setup_skill_directory).absolute().parent
+    for folder in (
+        setup_skill_directory,
+        str(skills / "queue"),
+        str(skills / "workflow-loop"),
+    ):
         sys.path.insert(0, folder)
-    return importlib.import_module("doctor"), importlib.import_module("config")
+    doctor = cast(Doctor, importlib.import_module("doctor"))
+    return doctor, cast(Settings, importlib.import_module("config"))
 
 
-def text_or_none(value):
+def text_or_none(value: object) -> str | None:
     return value if isinstance(value, str) and value.strip() else None
 
 
-def block_of(config, name):
+def block_of(config: SkillConfig, name: str) -> SkillConfig:
     block = config.get(name)
     return block if isinstance(block, dict) else {}
 
 
-def keys_of(doctor, config):
+def keys_of(doctor: Doctor, config: SkillConfig) -> dict[str, object]:
     spec = block_of(config, "local_env")
-    path, present, missing = doctor.env_keys(config)
+    path, _present, missing = doctor.env_keys(config)
     defaults = spec.get("defaults") or {}
     return {
         "file": path,
@@ -43,17 +66,17 @@ def keys_of(doctor, config):
     }
 
 
-def identity_of(config):
+def identity_of(config: SkillConfig) -> dict[str, object]:
     provider = text_or_none(block_of(config, "code").get("provider"))
     return {
         "provider": provider,
         "login": text_or_none(block_of(config, "me").get(provider)) if provider else None,
         "emails": [email for email in config.get("my_emails") or [] if text_or_none(email)],
-        "file": os.path.join(config["root"], OVERLAY),
+        "file": str(Path(config["root"]) / OVERLAY),
     }
 
 
-def source_of(settings, config, name):
+def source_of(settings: Settings, config: SkillConfig, name: str) -> dict[str, object]:
     block = settings.source(config, name)
     if not block:
         return {"source": name, "provider": None, "key": None, "hasCredential": False}
@@ -66,7 +89,7 @@ def source_of(settings, config, name):
     }
 
 
-def describe(doctor, settings):
+def describe(doctor: Doctor, settings: Settings) -> dict[str, object]:
     try:
         config = settings.load()
     except settings.ConfigMissing:
@@ -81,12 +104,12 @@ def describe(doctor, settings):
     }
 
 
-def default_of(settings, name):
+def default_of(settings: Settings, name: str) -> dict[str, object]:
     defaults = block_of(settings.load(), "local_env").get("defaults") or {}
     return {"schemaVersion": SCHEMA_VERSION, "value": defaults.get(name)}
 
 
-def main():
+def main() -> None:
     setup_skill_directory, action = sys.argv[1], sys.argv[2]
     doctor, settings = load_skill(setup_skill_directory)
     if action == "default":
