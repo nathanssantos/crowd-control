@@ -19,6 +19,9 @@ export {
   type TalkAction,
   type VoicePipelineController,
   type VoiceProcessPort,
+  type WakeDiagnosticsEvent,
+  type WakeDiagnosticsWindow,
+  type WakeHeard,
   type WindowEvent,
 } from './core.ts';
 export {
@@ -47,4 +50,5 @@ export {
   parseVoiceLine,
   type VoiceProcessCommand,
   type VoiceProcessEvent,
+  type WakeOutcome,
 } from './voiceProtocol.ts';

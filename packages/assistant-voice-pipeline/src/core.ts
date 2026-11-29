@@ -12,6 +12,7 @@ import { talk } from './talk.ts';
 import { sendVoiceCommand, setSpeechVolume } from './voiceCommands.ts';
 import { applyVoiceState, configureVoice, subscribeVoice } from './voiceEvents.ts';
 import { installVoice } from './voiceInstall.ts';
+import { diagnoseWake } from './wakeDiagnostics.ts';
 
 export * from './pipelineTypes.ts';
 
@@ -104,11 +105,30 @@ function diagnostics({ state, pending }: PipelineContext): VoicePipelineControll
   });
 }
 
+type WakeDiagnosticsControls = Pick<
+  VoicePipelineController,
+  'diagnoseWake' | 'listenWakeDiagnostics'
+>;
+
+function wakeDiagnosticsControls(context: PipelineContext): WakeDiagnosticsControls {
+  const { wakeDiagnosticsListeners } = context;
+  return {
+    diagnoseWake: (enabled) => diagnoseWake(context, enabled),
+    listenWakeDiagnostics: (listener) => {
+      wakeDiagnosticsListeners.add(listener);
+      return () => {
+        wakeDiagnosticsListeners.delete(listener);
+      };
+    },
+  };
+}
+
 function dispose(context: PipelineContext): void {
   const { state, outputWatches } = context;
   for (const unsubscribe of context.subscriptions.splice(0)) unsubscribe();
   context.listeners.clear();
   context.windowListeners.clear();
+  context.wakeDiagnosticsListeners.clear();
   context.healthListeners.clear();
   clearMicrophoneTimers(context);
   state.cancelPermissionWatch?.();
@@ -125,6 +145,7 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
     ...listenerControls(context),
     ...windowControls(context),
     ...voiceControls(context),
+    ...wakeDiagnosticsControls(context),
     start: async () => {
       subscribeHelper(context);
       subscribeVoice(context);

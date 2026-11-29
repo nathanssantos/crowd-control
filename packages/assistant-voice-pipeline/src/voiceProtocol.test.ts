@@ -31,6 +31,36 @@ describe('lines from the voice process', () => {
     expect(parsed).toMatchObject({ kind: 'event', event: { data: { text: 'faz o merge' } } });
   });
 
+  it('a wake.heard thrown away before any transcription is typed with no text', () => {
+    const line = JSON.stringify({
+      event: 'wake.heard',
+      at: 3,
+      data: {
+        outcome: 'tooLittleVoice',
+        text: null,
+        lonePhraseText: null,
+        seconds: 0.4,
+        audioStartAt: 1,
+        audioEndAt: 2,
+      },
+    });
+    expect(parseVoiceLine(line)).toMatchObject({
+      kind: 'event',
+      event: { name: 'wake.heard', data: { outcome: 'tooLittleVoice', text: null } },
+    });
+  });
+
+  it('wake diagnostics that turned themselves off are typed', () => {
+    expect(
+      parseVoiceLine(
+        '{"event":"wake.diagnostics","at":1,"data":{"enabled":false,"reason":"expired"}}',
+      ),
+    ).toEqual({
+      kind: 'event',
+      event: { name: 'wake.diagnostics', at: 1, data: { enabled: false } },
+    });
+  });
+
   it.each([
     ['not json', 'the line is not JSON'],
     ['{"event":"speak.sentence","at":1,"data":{}}', "event 'speak.sentence' is not used"],
