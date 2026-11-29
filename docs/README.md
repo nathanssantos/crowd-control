@@ -16,6 +16,7 @@ For reference:
 - [`accessibility.md`](accessibility.md): the audit of the screens, what was fixed and what was accepted.
 - [`design.md`](design.md): the design choices of the screens.
 - [`quality.md`](quality.md): the repository's gates.
+- [`static-analysis.md`](static-analysis.md): the analysers, how a finding is accepted, and the tools left out.
 - [`api.md`](api.md): the routes of the local service.
 - [`research.md`](research.md): the survey, with the sources and the check date.
 - [`decisions/`](decisions/): the recorded decisions.

@@ -130,7 +130,8 @@ To develop the screens, `pnpm dev` starts the service and the screens with reloa
 
 | Command | What it proves |
 |---|---|
-| `pnpm gate` | The whole gate: formatting, lint, types, boundaries, tests with coverage and build ([`docs/quality.md`](docs/quality.md)) |
+| `pnpm gate` | The whole gate: formatting, boundaries, lint, types, static analysis, tests with coverage and build ([`docs/quality.md`](docs/quality.md)) |
+| `pnpm static-analysis` | The heavy checks, when a batch closes: advisories, licences, secrets, unused Swift code, Swift data races ([`docs/static-analysis.md`](docs/static-analysis.md)) |
 | `pnpm e2e` | The screens in a browser, against the simulated service |
 | `pnpm e2e:vscode` | The extension in a real VS Code, opened by Playwright |
 | `pnpm sim:session <cenário>` | Sends a simulated session's notices to the service, without `claude` and without spending tokens |
@@ -171,6 +172,7 @@ No automated test spends tokens or touches your configuration.
 | [`docs/accessibility.md`](docs/accessibility.md) | The screens' audit |
 | [`docs/security.md`](docs/security.md) | The threats and the controls |
 | [`docs/quality.md`](docs/quality.md) | The repository's gates |
+| [`docs/static-analysis.md`](docs/static-analysis.md) | The analysers, how a finding is accepted, and the tools left out |
 | [`docs/api.md`](docs/api.md) | The local service's routes |
 | [`docs/plan.md`](docs/plan.md) | The phases and the proof of each one |
 | [`docs/research.md`](docs/research.md) | The survey, with the sources |
