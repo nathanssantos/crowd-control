@@ -71,7 +71,10 @@ export async function startTestServer(
   let nextId = 0;
   const server = await buildServer({
     config,
-    access: createAccessPolicy(TEST_TOKEN, config.port, config.developmentOrigins),
+    access: createAccessPolicy(TEST_TOKEN, {
+      port: config.port,
+      developmentOrigins: config.developmentOrigins,
+    }),
     store: bench.store,
     manager,
     now,
