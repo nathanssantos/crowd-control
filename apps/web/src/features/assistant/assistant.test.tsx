@@ -219,8 +219,8 @@ describe('the face of the assistant', () => {
   });
 
   it('the wake listening button is built from the configured name and wake phrase', () => {
-    renderFace({ settings: { name: 'TARS', wakePhrases: ['olá {nome}'] } });
-    expect(screen.getByRole('button', { name: 'Escutar o "Olá TARS"' })).toBeInTheDocument();
+    renderFace({ settings: { name: 'Nina', wakePhrases: ['olá {nome}'] } });
+    expect(screen.getByRole('button', { name: 'Escutar o "Olá Nina"' })).toBeInTheDocument();
   });
 
   it('stop only works while it speaks', () => {
