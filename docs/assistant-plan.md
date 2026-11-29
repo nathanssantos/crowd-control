@@ -353,7 +353,9 @@ How it works **(proposed)**:
   connects the voice to it: it types your utterance, reads each part of the answer when it finishes and speaks. With it
   closed, the service drives, as today, and the speech comes out sentence by sentence. It is the same conversation in
   both cases: closing the terminal loses nothing.
-- **"Para" ("Stop") silences the voice and interrupts the turn,** in the terminal too.
+- **"Para" ("Stop") silences the voice; it does not interrupt the turn (decided).** Said in the middle of a turn, the
+  word goes to the conversation like any other speech, and the agent decides what to do with it (section 11). The
+  interrupt button on the face and Esc in the terminal are the only ways to cut the work at once.
 - **Long answer (proposed):** it speaks the beginning and says the rest is on the screen. Code and tables are not read.
 - **(to build)** Today, with the conversation in the terminal, speech is refused and the face warns. Only the button
   and the command open it.
@@ -680,7 +682,9 @@ How it works **(proposed)**:
 - When it detects your speech in the middle of its own, it lowers the voice at once. If it is an order to stop or a new
   request, it stops. If it is noise, it goes back to speaking.
 - **Going quiet is not cancelling.** "Para" cuts the voice: the rest of the answer goes to the caption, and the work
-  continues. "Cancela" ("Cancel") interrupts what it is doing.
+  continues. Nothing said aloud cuts the work: in the middle of a turn, "para", "cancela" ("cancel") or "pausa o
+  trabalho" ("pause the work") reach the agent as a request, and the agent decides. The interrupt button and Esc cut it
+  at once.
 - **A new request in the middle of a turn waits its turn (decided).** It no longer replaces the work under way, the
   same as typing in Claude Code while it works. The rules are in section 11.
 - **"Fica quieto"** ("Keep quiet") takes the voice away: it answers only as text, in the caption, until you ask for the
@@ -745,8 +749,15 @@ conversation, and not while listening for the wake word.
   - A new request said over its voice stops the voice, as in section 10. The work goes on, and the request waits.
   - The caption shows each waiting request as your line, still open. It closes when the request goes, or, in a project
     conversation, when Claude Code takes it. A request that never reached the terminal shows as failed.
-  - "Para", the wake phrase alone, the volume and the silent mode are obeyed at once and never wait. "Cancela" and a
-    closing phrase end the turn. Those two, and mute, drop what was waiting, which stays in the caption as not sent.
+  - Nothing said aloud kills the turn. An order to stop, end or pause the work, in any words, goes through the same
+    queue and reaches the agent at the next opportunity: in TARS's own conversation, when the turn ends; in a project
+    conversation, Claude Code hands it over after the current tool calls. The interrupt button and Esc are the abort.
+  - A stop phrase said alone ("para", "chega") and "cancela" also silence the voice at once, and then go through the
+    queue like any request.
+  - A closing phrase closes the conversation and silences the voice, but the turn goes on and what waited still goes.
+    The closing words themselves are never sent.
+  - The wake phrase alone, the volume and the silent mode act at once and never wait. Mute drops what was waiting,
+    which stays in the caption as not sent.
 - **Mute:** a button on the face and in the status bar. Mute **releases the microphone**, it does not just discard the
   audio: the system icon goes out with it. The same holds for meetings and outside the hours.
 - **Meeting:** it stops listening when **any other process** records the microphone, and comes back when that process
