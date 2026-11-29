@@ -573,6 +573,25 @@ export const messages = {
       auto
         ? 'Automático: você pede, ele faz. Só para no que é arriscado ou fora do pedido. Clique para o manual.'
         : 'Manual: cada ação pede o seu sim. Clique para o automático.',
+    modelLabel: 'Modelo',
+    effortLabel: 'Esforço',
+    efforts: {
+      default: 'Padrão do modelo',
+      low: 'Baixo',
+      medium: 'Médio',
+      high: 'Alto',
+      xhigh: 'Muito alto',
+      max: 'Máximo',
+    } as Record<string, string>,
+    modelControl: (model: string) => `Modelo: ${model}`,
+    modelHint: (model: string, next: string) => `Modelo: ${model}. Clique para ${next}.`,
+    effortControl: (effort: string) => `Esforço: ${effort}`,
+    effortHint: (effort: string, next: string) => `Esforço: ${effort}. Clique para ${next}.`,
+    effortNotAccepted: (model: string) =>
+      `${model} não aceita o esforço escolhido; vale o padrão dele.`,
+    noEffort: (model: string) => `${model} não tem nível de esforço.`,
+    modelChanged: (model: string) => `Modelo: ${model}. Vale a partir da próxima fala.`,
+    effortChanged: (effort: string) => `Esforço: ${effort}. Vale a partir da próxima fala.`,
     modeChanged: (auto: boolean) => (auto ? 'Modo automático ligado.' : 'Modo manual ligado.'),
     percent: (value: number) => `${String(value)}%`,
     voiceOn: 'Voz',

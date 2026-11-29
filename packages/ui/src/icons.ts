@@ -8,6 +8,7 @@ import {
   CheckIcon as CheckGlyph,
   CheckCircleIcon as CheckCircleGlyph,
   BellSimpleRingingIcon as BellSimpleRingingGlyph,
+  BrainIcon as BrainGlyph,
   BellSimpleSlashIcon as BellSimpleSlashGlyph,
   ChecksIcon as ChecksGlyph,
   CircleIcon as CircleGlyph,
@@ -20,6 +21,7 @@ import {
   EarSlashIcon as EarSlashGlyph,
   FastForwardIcon as FastForwardGlyph,
   FolderIcon as FolderGlyph,
+  GaugeIcon as GaugeGlyph,
   HandPalmIcon as HandPalmGlyph,
   HardDriveIcon as HardDriveGlyph,
   KeyIcon as KeyGlyph,
@@ -301,6 +303,14 @@ export function StopSpeakingIcon(props: IconProps) {
 
 export function ManualModeIcon(props: IconProps) {
   return createElement(Drawn, { glyph: HandPalmGlyph, ...props });
+}
+
+export function ModelIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: BrainGlyph, ...props });
+}
+
+export function EffortIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: GaugeGlyph, ...props });
 }
 
 export function AutoModeIcon(props: IconProps) {

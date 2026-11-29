@@ -9,7 +9,6 @@ import {
   type AssistantState,
   type AssistantStatus,
   type AssistantView,
-  type Autonomy,
   speaksAloud,
   type TalkAction,
   wakePhrasesOf,
@@ -20,13 +19,16 @@ import {
   FOCUS_RING,
   IconButton,
   AutoModeIcon,
+  EffortIcon,
   ListeningIcon,
   ManualModeIcon,
+  ModelIcon,
   MutedIcon,
   NotListeningIcon,
   ProblemIcon,
   PulseDot,
   SilenceIcon,
+  Select,
   Slider,
   StopSpeakingIcon,
   TalkIcon,
@@ -58,6 +60,7 @@ import { useSurface } from './useSurface.ts';
 import { useAssistantLevels } from './useAssistantLevels.ts';
 import { useOpenInClaudeCode } from './useOpenInClaudeCode.ts';
 import { useReducedMotion } from './useReducedMotion.ts';
+import { effortAccepted, useAssistantModels } from './useAssistantModels.ts';
 import { WaitingItems } from './WaitingItems.tsx';
 
 const words = messages.assistant;
@@ -76,6 +79,8 @@ const STATE_TONES: Record<AssistantState, string> = {
 
 const LINE_HEIGHT = 'h-36';
 const PRESSED = 'aria-pressed:text-accent';
+const DEFAULT_EFFORT = 'default';
+const FADES_IN = 'transition-opacity duration-150 group-focus-within:opacity-100';
 const MUTED = 'aria-pressed:text-attention-ink';
 const CIRCLE_FADE =
   '[mask-image:radial-gradient(closest-side,black_30%,transparent_72%)] [-webkit-mask-image:radial-gradient(closest-side,black_30%,transparent_72%)]';
@@ -310,13 +315,24 @@ export function AssistantPage() {
   const volumeId = useId();
   const [volumeOpen, setVolumeOpen] = useState(false);
   const [pointerInside, setPointerInside] = useState(false);
-  const [modeHeard, setModeHeard] = useState<Autonomy | null>(null);
-  const shownMode = useRef<Autonomy>(settings.autonomy);
+  const models = useAssistantModels();
+  const currentModel = models.find((model) => model.id === settings.model);
+  const modelLabel = currentModel?.label ?? settings.model;
+  const effortShown = effortAccepted(currentModel, settings.effort) ? settings.effort : null;
+  const effortName = (effort: string | null) => words.efforts[effort ?? 'default'] ?? effort ?? '';
+  const [heard, setHeard] = useState('');
+  const shown = useRef({ autonomy: settings.autonomy, model: modelLabel, effort: effortShown });
   useEffect(() => {
-    if (shownMode.current === settings.autonomy) return;
-    shownMode.current = settings.autonomy;
-    setModeHeard(settings.autonomy);
-  }, [settings.autonomy]);
+    const before = shown.current;
+    shown.current = { autonomy: settings.autonomy, model: modelLabel, effort: effortShown };
+    if (before.autonomy !== settings.autonomy) {
+      setHeard(words.modeChanged(settings.autonomy === 'auto'));
+    } else if (before.model !== modelLabel) {
+      setHeard(words.modelChanged(modelLabel));
+    } else if (before.effort !== effortShown) {
+      setHeard(words.effortChanged(words.efforts[effortShown ?? 'default'] ?? ''));
+    }
+  }, [settings.autonomy, modelLabel, effortShown]);
   const { status } = view;
   const blocked = status.muted || status.reason !== null || status.handedOverTo !== null;
   const compact = surface === 'widget-compact';
@@ -405,8 +421,81 @@ export function AssistantPage() {
   );
   const modeAnnouncement = (
     <span className="sr-only" aria-live="polite">
-      {modeHeard === null ? '' : words.modeChanged(modeHeard === 'auto')}
+      {heard}
     </span>
+  );
+  const effortChoices: (string | null)[] = [null, ...(currentModel?.effortLevels ?? [])];
+  const nextModel =
+    models[(models.findIndex((model) => model.id === settings.model) + 1) % models.length];
+  const nextEffort =
+    effortChoices[(effortChoices.indexOf(effortShown) + 1) % effortChoices.length] ?? null;
+  const effortTooltip =
+    currentModel?.effortLevels.length === 0
+      ? words.noEffort(modelLabel)
+      : `${words.effortHint(effortName(effortShown), effortName(nextEffort))}${
+          effortShown === settings.effort ? '' : ` ${words.effortNotAccepted(modelLabel)}`
+        }`;
+  const modelCycle = (
+    <IconButton
+      label={words.modelControl(modelLabel)}
+      tooltip={words.modelHint(modelLabel, nextModel?.label ?? modelLabel)}
+      size="sm"
+      touchSquare={!compact}
+      disabled={saver.saving}
+      onClick={() => {
+        if (nextModel !== undefined) save({ model: nextModel.id });
+      }}
+    >
+      <ModelIcon />
+    </IconButton>
+  );
+  const effortCycle = (
+    <IconButton
+      label={words.effortControl(effortName(effortShown))}
+      tooltip={effortTooltip}
+      size="sm"
+      touchSquare={!compact}
+      disabled={saver.saving || effortChoices.length < 2}
+      onClick={() => {
+        save({ effort: nextEffort as AssistantSettings['effort'] });
+      }}
+    >
+      <EffortIcon />
+    </IconButton>
+  );
+  const modelAndEffort = (
+    <div className="flex items-center gap-1">
+      <Select
+        label={words.modelLabel}
+        labelHidden
+        size="sm"
+        value={settings.model}
+        disabled={saver.saving}
+        options={[
+          ...models.map((model) => ({ value: model.id, label: model.label })),
+          ...(currentModel === undefined ? [{ value: settings.model, label: settings.model }] : []),
+        ]}
+        onValueChange={(model) => {
+          save({ model });
+        }}
+      />
+      <Select
+        label={words.effortLabel}
+        labelHidden
+        size="sm"
+        value={effortShown ?? DEFAULT_EFFORT}
+        disabled={saver.saving || effortChoices.length < 2}
+        options={effortChoices.map((effort) => ({
+          value: effort ?? DEFAULT_EFFORT,
+          label: effortName(effort),
+        }))}
+        onValueChange={(effort) => {
+          save({
+            effort: (effort === DEFAULT_EFFORT ? null : effort) as AssistantSettings['effort'],
+          });
+        }}
+      />
+    </div>
   );
   const failures = (
     <>
@@ -442,9 +531,25 @@ export function AssistantPage() {
           >
             {line}
           </div>
-          <h1 className="absolute top-[18%] max-w-[70%] truncate text-sm font-semibold tracking-title">
+          <h1
+            className={cx(
+              'absolute top-[18%] max-w-[70%] truncate text-sm font-semibold tracking-title transition-opacity duration-150 group-focus-within:opacity-0',
+              pointerInside && 'opacity-0',
+            )}
+          >
             {settings.name}
           </h1>
+          <div
+            data-window-no-drag=""
+            data-controls-top=""
+            className={cx(
+              'absolute top-[16%] flex items-center gap-0.5 transition-opacity duration-150 group-focus-within:opacity-100',
+              pointerInside ? 'opacity-100' : 'opacity-0',
+            )}
+          >
+            {modelCycle}
+            {effortCycle}
+          </div>
           <div
             className={cx(
               'absolute bottom-[22%] flex items-center gap-1 transition-opacity duration-150 group-focus-within:opacity-0',
@@ -482,7 +587,13 @@ export function AssistantPage() {
   return (
     <div
       {...(surface === 'widget-full' ? { 'data-window-drag': '' } : {})}
-      className="h-full overflow-y-auto"
+      onPointerEnter={() => {
+        setPointerInside(true);
+      }}
+      onPointerLeave={() => {
+        setPointerInside(false);
+      }}
+      className="group h-full overflow-y-auto"
     >
       <div
         className={cx(
@@ -500,10 +611,15 @@ export function AssistantPage() {
               state={status.state}
               conversation={status.conversation}
             />
-            <OpenInClaudeCodeButton
-              onOpen={handOver.open}
-              disabled={handOver.opening.kind === 'opening' || status.handedOverTo !== null}
-            />
+            <span aria-hidden="true" className="text-ink-muted" data-mode-mark={settings.autonomy}>
+              {auto ? <AutoModeIcon size="small" /> : <ManualModeIcon size="small" />}
+            </span>
+            <span className={cx(FADES_IN, pointerInside ? 'opacity-100' : 'opacity-0')}>
+              <OpenInClaudeCodeButton
+                onOpen={handOver.open}
+                disabled={handOver.opening.kind === 'opening' || status.handedOverTo !== null}
+              />
+            </span>
           </div>
         </header>
         <div className={cx('relative shrink-0 overflow-hidden rounded-xl bg-surface', LINE_HEIGHT)}>
@@ -516,7 +632,14 @@ export function AssistantPage() {
         )}
         <Notices status={status} wakeByVoice={settings.wakeByVoice} />
         <OpeningNotice opening={handOver.opening} />
-        <div className="flex items-center justify-center gap-1">
+        <div
+          data-controls=""
+          className={cx(
+            'flex flex-wrap items-center justify-center gap-1',
+            FADES_IN,
+            pointerInside ? 'opacity-100' : 'opacity-0',
+          )}
+        >
           {talkButton}
           {muteButton}
           <IconButton
@@ -555,10 +678,13 @@ export function AssistantPage() {
             {settings.wakeByVoice ? <WakeIcon /> : <WakeOffIcon />}
           </IconButton>
           {modeButton}
+          {modelAndEffort}
         </div>
         {modeAnnouncement}
         {volumeOpen ? (
-          <VolumePanel id={volumeId} settings={settings} saving={saver.saving} save={save} />
+          <div className={cx(FADES_IN, pointerInside ? 'opacity-100' : 'opacity-0')}>
+            <VolumePanel id={volumeId} settings={settings} saving={saver.saving} save={save} />
+          </div>
         ) : null}
         {status.muted || silent ? (
           <p className="text-xs text-pretty text-ink-muted">

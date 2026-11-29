@@ -36,6 +36,7 @@ import type {
   WorkspaceSettings,
   WriteAdapterBody,
   IdentityPatch,
+  AssistantModel,
 } from '@crowd-control/protocol';
 
 export interface EventStreamHandlers {
@@ -104,5 +105,6 @@ export interface ApiClient {
   assistantItemShown: (itemId: string) => Promise<void>;
   assistantAnswerItem: (itemId: string, decision: ItemDecision) => Promise<void>;
   changeAssistantIdentity: (patch: IdentityPatch) => Promise<void>;
+  assistantModels: () => Promise<AssistantModel[]>;
   openAssistantLevels: (handlers: LevelsStreamHandlers) => EventStream;
 }
