@@ -54,15 +54,13 @@ describe('settings screen', () => {
     expect(document.title).toBe('Configurações · Crowd Control');
   });
 
-  it('every select and button of the assistant is small, and those of the other sections are normal', () => {
+  it('every select and button of the settings is small, the assistant section included', () => {
     renderSettings();
     const assistant = screen.getByRole('region', { name: 'Assistente' });
     const controls = [...screen.getAllByRole('combobox'), ...screen.getAllByRole('button')];
-    const inside = controls.filter((control) => assistant.contains(control));
-    const outside = controls.filter((control) => !assistant.contains(control));
-    expect(inside.length).toBeGreaterThan(0);
-    expect(sizesOfControls(inside)).toEqual(['sm']);
-    expect(sizesOfControls(outside)).toEqual(['md']);
+    expect(controls.some((control) => assistant.contains(control))).toBe(true);
+    expect(controls.some((control) => !assistant.contains(control))).toBe(true);
+    expect(sizesOfControls(controls)).toEqual(['sm']);
   });
 
   it('turning the alerts off saves only that', async () => {

@@ -2,7 +2,6 @@ import { expect, type Locator, test } from '@playwright/test';
 import { openProjectScreen, signIn, signInWithProject } from './support.ts';
 
 const SMALL_CONTROL = 32;
-const NORMAL_CONTROL = 36;
 
 async function heightsOf(controls: Locator): Promise<number[]> {
   await expect(controls.first()).toBeVisible();
@@ -32,7 +31,7 @@ test('every screen opens alone: the title and the content, with no panel around 
   }
 });
 
-test('the controls of a loop header are all small, and those of the settings are all normal', async ({
+test('the controls of a loop header are all small, and so are those of the settings', async ({
   page,
 }) => {
   await signInWithProject(page);
@@ -48,5 +47,5 @@ test('the controls of a loop header are all small, and those of the settings are
   await page.goto('/settings');
   expect(
     await heightsOf(page.getByRole('main').locator('button[role="combobox"], button:not([role])')),
-  ).toEqual([NORMAL_CONTROL]);
+  ).toEqual([SMALL_CONTROL]);
 });

@@ -21,6 +21,11 @@ test.beforeEach(async ({ page }) => {
     data: { assistant: { name: NAME, autonomy: 'manual' } },
   });
   expect(response.ok()).toBe(true);
+  const asleep = await page.request.post(`${E2E_ORIGIN}/api/assistant/mute`, {
+    headers: { origin: E2E_ORIGIN },
+    data: { muted: true },
+  });
+  expect(asleep.ok()).toBe(true);
   const unmuted = await page.request.post(`${E2E_ORIGIN}/api/assistant/mute`, {
     headers: { origin: E2E_ORIGIN },
     data: { muted: false },
@@ -194,51 +199,147 @@ for (const name of [DEFAULT_ASSISTANT_SETTINGS.name, 'CASE', 'Assistenteoficial'
   });
 }
 
-test('the line fades before the edge of the circle, and a drawn sign opens the mask with a short transition', async ({
+async function post(page: Page, path: string, data: unknown): Promise<unknown> {
+  const response = await page.request.post(`${E2E_ORIGIN}/api${path}`, {
+    headers: { origin: E2E_ORIGIN },
+    data,
+  });
+  expect(response.ok(), `${path}: ${String(response.status())}`).toBe(true);
+  return response.status() === 204 ? null : ((await response.json()) as unknown);
+}
+
+async function statusOf(page: Page): Promise<{ state: string; conversation: string }> {
+  const response = await page.request.get(`${E2E_ORIGIN}/api/assistant`, {
+    headers: { origin: E2E_ORIGIN },
+  });
+  const snapshot = (await response.json()) as {
+    view: { status: { state: string; conversation: string } };
+  };
+  const { state, conversation } = snapshot.view.status;
+  return { state, conversation };
+}
+
+function maskOf(widget: FrameLocator) {
+  return widget
+    .locator('canvas')
+    .first()
+    .evaluate((canvas) => {
+      const element = canvas.parentElement;
+      if (element === null) return { settled: false, mask: '', sign: '', rest: '' };
+      const style = getComputedStyle(element);
+      return {
+        settled: element.getAnimations().length === 0,
+        mask: style.maskImage || style.getPropertyValue('-webkit-mask-image'),
+        sign: canvas.dataset.sign ?? '',
+        rest: canvas.dataset.rest ?? '',
+      };
+    });
+}
+
+const NARROW = /30%.*72%/;
+const WIDE = /75%.*100%/;
+
+test('the mask follows what the canvas draws: wide for the closed eye, narrow for the open line', async ({
   page,
 }) => {
   const widget = await openCircle(page, 'dark', BACKDROPS.dark);
-  const holder = widget.locator('canvas').first();
-  const mask = () =>
-    holder.evaluate((canvas) => {
-      const element = canvas.parentElement;
-      if (element === null) return '';
-      const style = getComputedStyle(element);
-      return style.maskImage || style.getPropertyValue('-webkit-mask-image');
-    });
+  await expect
+    .poll(async () => {
+      const now = await maskOf(widget);
+      return now.settled && now.sign === 'drawing' && WIDE.test(now.mask) ? now.rest : '';
+    })
+    .toBe('figure:asleep');
+  await post(page, '/assistant/talk', { action: 'tap' });
+  await post(page, '/assistant/simulate', {
+    kind: 'say',
+    text: 'qual o seu humor',
+    durationMs: 150,
+  });
+  await expect
+    .poll(async () => statusOf(page), { timeout: 15_000 })
+    .toEqual({ state: 'idle', conversation: 'open' });
+  await expect
+    .poll(async () => {
+      const now = await maskOf(widget);
+      return now.settled && now.sign === 'none' && NARROW.test(now.mask) ? now.rest : '';
+    })
+    .toBe('line');
+});
+
+test('in the open conversation, a sign opens the mask with a short transition and closes it again', async ({
+  page,
+}) => {
+  const widget = await openCircle(page, 'dark', BACKDROPS.dark);
+  await post(page, '/assistant/talk', { action: 'tap' });
+  await post(page, '/assistant/simulate', {
+    kind: 'say',
+    text: 'qual o seu humor',
+    durationMs: 150,
+  });
+  await expect
+    .poll(async () => statusOf(page), { timeout: 15_000 })
+    .toEqual({ state: 'idle', conversation: 'open' });
+  await expect
+    .poll(async () => {
+      const now = await maskOf(widget);
+      return now.settled && NARROW.test(now.mask);
+    })
+    .toBe(true);
   const markSign = (drawing: boolean) =>
-    holder.evaluate((canvas, on) => {
-      const element = canvas.parentElement;
-      if (element === null) return [];
-      const standIn = element.querySelector('canvas[data-stand-in]');
-      if (on && standIn === null) {
-        const sign = element.ownerDocument.createElement('canvas');
-        sign.dataset.standIn = '';
-        sign.dataset.sign = 'drawing';
-        element.append(sign);
-      }
-      if (!on) standIn?.remove();
-      getComputedStyle(element).getPropertyValue('--line-fade-solid');
-      return element
-        .getAnimations()
-        .map((animation) =>
-          animation instanceof CSSTransition ? animation.transitionProperty : 'other',
-        );
-    }, drawing);
-  expect(await mask()).toMatch(/30%.*72%/);
+    widget
+      .locator('canvas')
+      .first()
+      .evaluate((canvas, on) => {
+        const element = canvas.parentElement;
+        if (element === null) return [];
+        const standIn = element.querySelector('canvas[data-stand-in]');
+        if (on && standIn === null) {
+          const sign = element.ownerDocument.createElement('canvas');
+          sign.dataset.standIn = '';
+          sign.dataset.sign = 'drawing';
+          element.append(sign);
+        }
+        if (!on) standIn?.remove();
+        getComputedStyle(element).getPropertyValue('--line-fade-solid');
+        return element
+          .getAnimations()
+          .map((animation) =>
+            animation instanceof CSSTransition ? animation.transitionProperty : 'other',
+          );
+      }, drawing);
   expect(await markSign(true)).toEqual(
     expect.arrayContaining(['--line-fade-solid', '--line-fade-clear']),
   );
-  await expect.poll(mask).toMatch(/75%.*100%/);
+  await expect
+    .poll(async () => {
+      const now = await maskOf(widget);
+      return now.settled && WIDE.test(now.mask);
+    })
+    .toBe(true);
   expect(await markSign(false)).toEqual(
     expect.arrayContaining(['--line-fade-solid', '--line-fade-clear']),
   );
-  await expect.poll(mask).toMatch(/30%.*72%/);
+  await expect
+    .poll(async () => {
+      const now = await maskOf(widget);
+      return now.settled && NARROW.test(now.mask);
+    })
+    .toBe(true);
 });
 
 test('with reduced motion, the mask of a drawn sign changes at once', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const widget = await openCircle(page, 'dark', BACKDROPS.dark);
+  await post(page, '/assistant/talk', { action: 'tap' });
+  await post(page, '/assistant/simulate', {
+    kind: 'say',
+    text: 'qual o seu humor',
+    durationMs: 150,
+  });
+  await expect
+    .poll(async () => statusOf(page), { timeout: 15_000 })
+    .toEqual({ state: 'idle', conversation: 'open' });
+  await expect.poll(async () => NARROW.test((await maskOf(widget)).mask)).toBe(true);
   const changed = await widget
     .locator('canvas')
     .first()

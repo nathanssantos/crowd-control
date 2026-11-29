@@ -57,6 +57,7 @@ export function SettingsPage() {
         </Section>
         <Section title={words.watchLabel}>
           <Select
+            size="sm"
             label={words.watchLabel}
             labelHidden
             value={String(settings.sourceWatchMinutes ?? DEFAULT_SOURCE_WATCH_MINUTES)}
@@ -73,6 +74,7 @@ export function SettingsPage() {
         </Section>
         <Section title={words.switching}>
           <Switch
+            size="sm"
             label={words.switchAlone}
             checked={switching.automatic}
             disabled={saver.saving}
@@ -81,6 +83,7 @@ export function SettingsPage() {
             }}
           />
           <Select
+            size="sm"
             label={words.threshold}
             value={inPercent(switching.sessionThreshold)}
             disabled={!switching.automatic || saver.saving}
