@@ -16,8 +16,9 @@ por você em todo o seu fluxo de trabalho:
 - manda pedidos aos agentes dos projetos, passa a eles as suas respostas e pausa ou retoma um loop;
 - abre aplicativos, traz janelas para a frente e abre páginas no navegador;
 - lê e manda mensagens no Slack, e lê o Teams;
-- quando uma coisa só você pode fazer (senha, login, código, um clique de produção), ele traz a tela para a frente,
-  diz o que falta e continua quando você avisa.
+- quando uma coisa só você pode fazer (um clique de produção, uma permissão de agente), ele traz a tela para a
+  frente, diz o que falta e continua quando você avisa. Senha, login e código ele digita se você pedir, com a sua
+  autorização a cada vez.
 
 Ele tem uma cara: uma linha que se distorce com a voz e muda com o estado (ouvindo, pensando, falando). A cara mora numa
 aba da extensão e numa janela flutuante.
@@ -360,7 +361,7 @@ Code, e alcança o resto pelas ferramentas da seção 7.
   com a sua autorização.
 - **O valor lido nunca é falado, mostrado nem gravado.** O serviço conhece os valores que entregou e os mascara na voz,
   na legenda, no registro de eventos e na memória.
-- Digitar uma senha ou um código numa tela continua na classe "nunca" da seção 9.
+- Digitar uma senha ou um código numa tela pede a sua autorização toda vez, como diz a seção 9.
 
 ### 6.3 As regras de cada projeto, na hora certa
 
@@ -504,9 +505,9 @@ A tabela descreve o modo automático.
 |---|---|---|
 | **Livre** | Ler mensagens, abrir app, trazer janela, abrir e ler página, clicar, rolar e usar o teclado no navegador, pausar um loop | Ele faz |
 | **Conferida** | Digitar e enviar formulário no navegador, mandar mensagem ou e-mail, publicar, mesclar, lançar horas, pedir algo a um agente, gravar na memória | Um conferidor separado compara a ação com o que você pediu. É o que você pediu: sai. Não é: ele pede a sua autorização, pelas regras da 9.3 |
-| **Com a sua confirmação, sempre** | Mudar um ajuste dele que o faz ouvir ou alcançar mais, apagar com volta, desfazer a memória | Voz ou clique, pelas regras da 9.3 |
+| **Com a sua confirmação, sempre** | Digitar senha, código de verificação ou dado de pagamento. Mudar um ajuste dele que o faz ouvir ou alcançar mais, apagar com volta, desfazer a memória | Voz ou clique, pelas regras da 9.3 |
 | **Só na tela** | Produção e ambientes, apagar sem volta, pedido de permissão de um agente **(decidido)** | Ele traz a tela para a frente e você clica ou responde lá. Voz não vale |
-| **Nunca** | Digitar senha, código de verificação ou dado de pagamento | Ele traz a tela e espera você |
+| **Nunca** | Ler um arquivo de segredo sem a leitura ligada no projeto, agir no Teams com o envio desligado, gravar na memória o que você não disse | Ele diz que não pode e por quê |
 
 - **O conferidor** é uma chamada separada, sem ferramentas. Ele vê o que você falou nesta conversa e a ação exata. Ele
   não vê a explicação do cérebro. Na dúvida, ou se ele não responde a tempo, a ação espera o seu sim.
@@ -516,8 +517,12 @@ A tabela descreve o modo automático.
   Pedir por voz para ir ao automático pede a sua confirmação. Voltar ao manual é livre.
 - **A voz nunca lê dado cru.** Quando algo espera você, ele diz numa frase curta o que é. Coordenada, código e
   identificador ficam na tela.
-- **Limite de hoje (28/11/2026):** o portão ainda não recebe o endereço da página nem o tipo do campo. Só o número de
-  cartão é barrado, pelo texto. A regra de senha, a de código e a do Teams passam a valer quando a camada de fatos do
+- **O que é sensível pede o seu sim, nos dois modos (decidido em 28/11/2026).** Se você pedir, ele digita senha,
+  código e dado de pagamento. Ele só não faz isso sozinho: pede a sua autorização toda vez, mesmo no automático.
+  - A voz diz o que vai fazer e em que campo, nunca o valor. Na tela o valor aparece coberto.
+  - O valor não fica gravado no registro do serviço nem na legenda.
+- **Limite de hoje (28/11/2026):** o portão ainda não recebe o endereço da página nem o tipo do campo, então não sabe
+  quando um campo é sensível. Só o número de cartão é reconhecido, pelo texto. Isso muda quando a camada de fatos do
   navegador entrar. Até lá, toda digitação no navegador passa pelo conferidor.
 
 ### 9.2 Quem garante é o portão, no código
