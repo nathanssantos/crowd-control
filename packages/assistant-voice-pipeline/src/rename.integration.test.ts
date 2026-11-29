@@ -18,10 +18,6 @@ afterAll(async () => {
   await rig.close();
 });
 
-function wait(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 describe('an assistant with another name', () => {
   it('the voice process takes the default templates with the new name, and answers to it', async () => {
     const marker = uptimeNs();
@@ -38,12 +34,12 @@ describe('an assistant with another name', () => {
       spokenWav(rig.root, 'rename-old', [
         1.0,
         `Oi, ${DEFAULT_ASSISTANT_SETTINGS.name}, abre o loop da loja.`,
+        2.0,
+        `Oi, ${OTHER_NAME}, abre o loop da loja.`,
         1.0,
       ]),
     );
-    await wait(8000);
-    expect(
-      rig.received.filter((each) => each.uptimeNs > marker && each.event.kind === 'wake'),
-    ).toEqual([]);
+    const wake = await rig.next('wake', marker, 60_000);
+    expect(wake.event.phrase).toBe(`oi ${OTHER_NAME}`);
   });
 });
