@@ -330,6 +330,22 @@ describe('the routes of the assistant', () => {
     expect(refused.json()).toMatchObject({ error: 'voice_off' });
   });
 
+  it('a request waiting for the project shows in the status, is sent or cancelled on request, and nothing waiting is a 409', async () => {
+    const { post, snapshot } = await start();
+    await post('/api/assistant/simulate', { kind: 'pending_request', text: 'roda os testes' });
+    expect((await snapshot()).view.status.pendingRequest).toMatchObject({ text: 'roda os testes' });
+    const cancelled = await post('/api/assistant/pending-request', { action: 'cancel' });
+    expect(cancelled.json()).toMatchObject({ status: { pendingRequest: null } });
+    const none = await post('/api/assistant/pending-request', { action: 'send' });
+    expect(none.statusCode).toBe(409);
+    expect(none.json()).toMatchObject({ error: 'none' });
+    await post('/api/assistant/simulate', { kind: 'pending_request', text: 'conta uma história' });
+    await post('/api/assistant/pending-request', { action: 'send' });
+    expect(
+      (await snapshot()).view.captions.find((caption) => caption.role === 'person')?.text,
+    ).toBe('conta uma história');
+  });
+
   it('the voices are listed, one is installed only on request, and a refused download says why', async () => {
     const { server, post } = await start();
     const listed = await server.inject({

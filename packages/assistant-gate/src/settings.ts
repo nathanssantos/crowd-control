@@ -45,6 +45,11 @@ const SETTING_RULES: Readonly<Record<AssistantSettingKey, SettingRule>> = Object
   color: { label: 'a cor da linha', english: 'the line color' },
   effort: { label: 'o esforço', english: 'the effort' },
   answerLanguage: { label: 'a língua das respostas', english: 'the answer language', free: true },
+  speechRate: { label: 'a velocidade da voz', english: 'the speech rate', free: true },
+  projectRequestDelayMs: {
+    label: 'a espera antes de mandar um pedido ao projeto',
+    english: 'the wait before a request goes to the project',
+  },
   allowedConnectors: { label: 'os conectores liberados', english: 'the allowed connectors' },
   allowedMcpServers: {
     label: 'os servidores MCP liberados',
