@@ -357,8 +357,10 @@ Decided:
 
 - **In an open conversation the follow-up window stays open for the whole turn**, not only for the 4 s continuation.
   The service sends `follow_up` with the conversation window when a turn starts, again after each request it keeps
-  for later, and again every half window while the turn runs. The pipeline needs no change: a tap opens whenever the
-  window is set, no speech is pending and no other tap is open. Before, speech without the wake phrase after those
-  4 s was heard by the wake detector only, and dropped for lacking the phrase.
+  for later, and again every half window while the turn runs. A tap opens whenever the window is set, no speech is
+  pending and no other tap is open. Before, speech without the wake phrase after those 4 s was heard by the wake
+  detector only, and dropped for lacking the phrase.
+- **The spoken answer pauses an open follow-up tap**, as it already closed the continuation, unless the person is
+  speaking in it. The window opens the tap again when the speech ends. So the tap never records the answer itself.
 - **What is said during the turn does not interrupt it.** The service keeps it for the end of the turn, or types it
   ahead into a working project conversation (`docs/assistant-plan.md`, section 11).
