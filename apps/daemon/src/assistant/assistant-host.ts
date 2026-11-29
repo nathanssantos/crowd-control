@@ -79,6 +79,7 @@ import {
   windowStatusOf,
 } from './native-voice.ts';
 import { createScriptedService, type ScriptedService } from './scripted-service.ts';
+import { createWakeDiagnostics, type WakeDiagnostics } from './wake-diagnostics.ts';
 
 export type WindowOutcome = 'shown' | 'hidden' | 'unavailable';
 export type ChooseConversationOutcome = 'chosen' | 'handed_over' | 'unknown';
@@ -116,6 +117,7 @@ export interface AssistantHost {
   scriptedProjects: ProjectConversationChoice | null;
   pendingRequests: PendingRequestPort;
   installVoice: (voiceId: string) => Promise<VoiceInstallOutcome | null>;
+  wakeDiagnostics: () => WakeDiagnostics | null;
   chooseConversation: (sessionId: string | null) => ChooseConversationOutcome;
   levels: Pick<LevelsBroadcast, 'subscribe'>;
   start: () => void;
@@ -189,6 +191,7 @@ interface HostState {
   menuSent: string;
   windowFolders: readonly string[];
   voiceCatalog: VoiceCatalog | null;
+  wakeDiagnostics: WakeDiagnostics | null;
   activeAssistant: FolderAssistant | null;
   changeWaiting: AssistantChange | null;
   stopWatching: () => void;
@@ -228,6 +231,7 @@ function initialHostState(options: AssistantHostOptions, scripted: boolean): Hos
     menuSent: '',
     windowFolders: [],
     voiceCatalog: options.voiceCatalog ?? (scripted ? createScriptedVoiceCatalog() : null),
+    wakeDiagnostics: null,
     activeAssistant: null,
     changeWaiting: null,
     stopWatching: () => undefined,
@@ -514,6 +518,7 @@ function adoptNativeVoice(parts: HostParts, running: NativeVoice): void {
     void catalog.refresh().catch(warn('voices'));
   }
   parts.deferred?.attach(running);
+  state.wakeDiagnostics = createWakeDiagnostics(running, parts.clock);
   state.stopFollowingWindow = followWindow(parts, running);
   parts.runtime.setVoiceProblem(null);
   setWindow(parts, { ...state.windowStatus, available: true });
@@ -707,6 +712,8 @@ async function stopHost(parts: HostParts): Promise<void> {
   state.stopListening();
   state.stopWatching();
   state.stopFollowingWindow();
+  state.wakeDiagnostics?.stop();
+  state.wakeDiagnostics = null;
   parts.runtime.dispose();
   const running = state.native;
   state.native = null;
@@ -753,6 +760,7 @@ function voiceMethods(parts: HostParts) {
       sendMenu(parts, state.nativeWindow);
       return outcome;
     },
+    wakeDiagnostics: () => state.wakeDiagnostics,
   };
 }
 

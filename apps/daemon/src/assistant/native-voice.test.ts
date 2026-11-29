@@ -4,7 +4,11 @@ import {
   type VoiceEvent,
 } from '@crowd-control/assistant-runtime';
 import { manualClock } from '@crowd-control/assistant-runtime/testing';
-import type { PipelineSettings, WindowEvent } from '@crowd-control/assistant-voice-pipeline';
+import type {
+  PipelineSettings,
+  WakeDiagnosticsEvent,
+  WindowEvent,
+} from '@crowd-control/assistant-voice-pipeline';
 import { assistantViewOf } from '@crowd-control/core';
 import {
   assistantSettingsOf,
@@ -41,6 +45,7 @@ interface FakeVoice extends NativeVoice {
   menus: unknown[];
   window: (event: WindowEvent) => void;
   hear: (event: VoiceEvent) => void;
+  hearForWakeDiagnostics: (event: WakeDiagnosticsEvent) => void;
   stopped: boolean;
 }
 
@@ -63,6 +68,7 @@ function windowState(overrides: Partial<NativeWindowState> = {}): NativeWindowSt
 function fakeVoice(): FakeVoice {
   const voiceListeners = new Set<(event: VoiceEvent) => void>();
   const windowListeners = new Set<(event: WindowEvent) => void>();
+  const wakeDiagnosticsListeners = new Set<(event: WakeDiagnosticsEvent) => void>();
   const fake: FakeVoice = {
     sent: [],
     calls: [],
@@ -100,6 +106,12 @@ function fakeVoice(): FakeVoice {
     },
     voices: () => Promise.resolve([]),
     installVoice: () => Promise.resolve({ installed: false, reason: 'network' }),
+    diagnoseWake: (enabled) =>
+      Promise.resolve({ untilAt: enabled ? '2026-11-30T10:05:00.000Z' : null }),
+    listenWakeDiagnostics: (listener) => {
+      wakeDiagnosticsListeners.add(listener);
+      return () => wakeDiagnosticsListeners.delete(listener);
+    },
     listenWindow: (listener) => {
       windowListeners.add(listener);
       return () => windowListeners.delete(listener);
@@ -113,6 +125,9 @@ function fakeVoice(): FakeVoice {
     },
     hear: (event) => {
       for (const listener of voiceListeners) listener(event);
+    },
+    hearForWakeDiagnostics: (event) => {
+      for (const listener of wakeDiagnosticsListeners) listener(event);
     },
   };
   return fake;
@@ -435,6 +450,36 @@ describe('the real voice pipeline in the native mode', () => {
     host = null;
     await settle();
     expect(voice.stopped).toBe(true);
+  });
+
+  it('there are no wake diagnostics while the real voice is still starting', async () => {
+    const { host: running } = start(() => new Promise<NativeVoiceStart>((_resolve) => undefined));
+    await settle();
+    expect(running.wakeDiagnostics()).toBeNull();
+  });
+
+  it('stopping the service forgets what wake diagnostics heard', async () => {
+    const voice = fakeVoice();
+    const { host: running } = start(() => Promise.resolve({ available: true, voice }));
+    await settle();
+    const diagnostics = running.wakeDiagnostics();
+    await diagnostics?.turnOn();
+    voice.hearForWakeDiagnostics({
+      kind: 'heard',
+      heard: {
+        outcome: 'noWakePhrase',
+        text: 'E aí, Taras',
+        lonePhraseText: null,
+        seconds: 1.1,
+        audioStartAt: '2026-11-30T10:00:01.000Z',
+        audioEndAt: '2026-11-30T10:00:02.100Z',
+      },
+    });
+    expect(diagnostics?.view().heard).toHaveLength(1);
+    await running.stop();
+    host = null;
+    expect(diagnostics?.view()).toEqual({ untilAt: null, heard: [] });
+    expect(running.wakeDiagnostics()).toBeNull();
   });
 
   it('a pipeline that finishes starting after the service stopped is stopped at once', async () => {
