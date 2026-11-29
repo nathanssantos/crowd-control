@@ -87,6 +87,11 @@ O motor do painel antigo (`crowd-control-classic/packages/agent-runtime`) já di
    conector nenhum (medido). O caminho é este:
    - o serviço abre, sem turno, uma sessão com as configurações da conta (`settingSources: ['user']`) e lê os
      servidores pelo `mcpServerStatus()`. Isso não chama o modelo (`listAccountMcpServers`);
+   - **os hooks da pessoa não rodam nessa sessão.** Com `settingSources: ['user']`, os hooks das configurações dela e
+     dos plugins ligados nelas (o `SessionStart`, por exemplo) rodariam ao abrir. O SDK 0.3.332 aceita
+     `settings: { disableAllHooks: true }` na camada de flags, a de maior prioridade entre as do usuário: ela desliga
+     os hooks dos arquivos de configuração e dos plugins, e a linha de status. Os hooks gerenciados pelo administrador
+     da máquina continuam: o SDK mantém esses por desenho. A listagem passa essa opção, e um teste a confere;
    - de cada conector do claude.ai conectado (`scope: 'claudeai'`), o SDK devolve a configuração
      `{ type: 'claudeai-proxy', url, id }`;
    - o serviço passa à sessão do assistente só os conectores permitidos, um a um, em `mcpServers`
@@ -102,6 +107,14 @@ O motor do painel antigo (`crowd-control-classic/packages/agent-runtime`) já di
    pelo portão.
    - O serviço lê os servidores da conta, sem turno, e pega os do escopo do usuário que estão conectados e liberados.
      Cada um entra com a própria configuração.
+   - **A configuração vem do arquivo da conta quando é o mesmo servidor.** O figma conectava na sessão da pessoa e
+     aparecia como `figma:failed` na prova. A suspeita é que a configuração devolvida pelo `mcpServerStatus()` não
+     traz tudo (o `env`, os cabeçalhos ou os argumentos que a pessoa gravou), e o servidor sobe sem a chave. O serviço
+     agora lê o `mcpServers` do arquivo da conta (`.claude.json` na pasta da conta, ou na casa da pessoa sem ela). Quando
+     o servidor de mesmo nome tem o mesmo tipo e o mesmo comando ou endereço, entra a definição do arquivo. Senão,
+     entra a do status. Os valores de `env` e dos cabeçalhos entram na máscara de segredos. A prova imprime a forma das
+     três configurações (status, arquivo e a passada), só com os nomes das chaves, nunca os valores. Falta rodar a
+     prova para confirmar a causa.
    - O ajuste `allowedMcpServers` vale `null` por padrão, e então entram todos os conectados, porque a pessoa espera
      que o assistente alcance o que o Claude Code dela alcança. Desligar um servidor é livre; ligar pede autorização.
    - A classe sai das marcas do servidor e de uma tabela por servidor ([ADR-0034](adr-0034-portao-de-autorizacao.md)).

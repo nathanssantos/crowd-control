@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { createProjectFiles, MAX_LINES, MAX_RESULTS } from './project-files.ts';
 import { createSecretMask, SECRET_MASK } from './secret-mask.ts';
 
-function setup(modes: Record<string, SecretFileMode> = {}) {
+function setup(modes: Record<string, SecretFileMode> = {}, homeDirectory?: string) {
   const root = mkdtempSync(join(tmpdir(), 'crowd-control-files-'));
   const outside = mkdtempSync(join(tmpdir(), 'crowd-control-outside-'));
   const data = mkdtempSync(join(tmpdir(), 'crowd-control-data-'));
@@ -30,6 +30,7 @@ function setup(modes: Record<string, SecretFileMode> = {}) {
   const files = createProjectFiles({
     projectsFolder: () => root,
     dataDirectory: data,
+    ...(homeDirectory === undefined ? {} : { homeDirectory }),
     secretMode: (project) => modes[project] ?? 'names',
     mask,
   });
@@ -118,5 +119,63 @@ describe('reading project files', () => {
       'Arquivo binário: não é lido como texto.',
     );
     expect(() => files.readFile({ path: 'shop/nope.md' })).toThrow('Não existe');
+  });
+});
+
+describe('the credential folders of the home', () => {
+  function home() {
+    const folder = mkdtempSync(join(tmpdir(), 'crowd-control-home-'));
+    mkdirSync(join(folder, '.ssh'));
+    writeFileSync(join(folder, '.ssh', 'config'), 'Host segredo\n');
+    mkdirSync(join(folder, '.claude-work'));
+    writeFileSync(join(folder, '.claude-work', 'settings.json'), '{"segredo":1}');
+    writeFileSync(join(folder, '.zsh_history'), 'export TOKEN=segredo\n');
+    mkdirSync(join(folder, 'Library', 'Application Support', 'Google', 'Chrome', 'Default'), {
+      recursive: true,
+    });
+    writeFileSync(
+      join(folder, 'Library', 'Application Support', 'Google', 'Chrome', 'Default', 'Cookies'),
+      'segredo',
+    );
+    writeFileSync(join(folder, 'notes.md'), 'segredo aberto\n');
+    return folder;
+  }
+
+  it.each([
+    ['.ssh', 'config'],
+    ['.claude-work', 'settings.json'],
+    ['.zsh_history'],
+    ['Library', 'Application Support', 'Google', 'Chrome', 'Default', 'Cookies'],
+  ])('~/%s is secret and never read', (...parts) => {
+    const folder = home();
+    const { files } = setup({}, folder);
+    const path = join(folder, ...parts);
+    expect(files.resolve(path)).toMatchObject({ secret: true, insideProjects: false });
+    expect(() => files.readFile({ path })).toThrow('arquivo de segredo');
+  });
+
+  it('a search of the home finds nothing inside them, by text or by name', () => {
+    const folder = home();
+    const { files } = setup({}, folder);
+    const found = files.search({ path: folder, content: 'segredo' }).split('\n');
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(/notes\.md:1: segredo aberto$/);
+    expect(files.search({ path: folder, name: 'config' })).toBe('Nada encontrado.');
+  });
+
+  it('the data folder reached through a link is secret to a search too', () => {
+    const folder = home();
+    const realData = join(folder, 'service-data');
+    mkdirSync(realData);
+    writeFileSync(join(realData, 'state.txt'), 'segredo do serviço\n');
+    symlinkSync(realData, join(folder, 'data-link'));
+    const files = createProjectFiles({
+      projectsFolder: () => folder,
+      dataDirectory: join(folder, 'data-link'),
+      homeDirectory: folder,
+      secretMode: () => 'names',
+      mask: createSecretMask(),
+    });
+    expect(files.search({ path: folder, content: 'serviço' })).toBe('Nada encontrado.');
   });
 });

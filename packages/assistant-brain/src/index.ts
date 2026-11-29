@@ -13,9 +13,12 @@ export {
   type SessionSettings,
 } from './brain.ts';
 export {
+  accountConfigFile,
   allowedConnectors,
   allowedUserServers,
   connectedUserServers,
+  readUserServerDefinitions,
+  type UserServerDefinitions,
   type UserServerConfig,
   listAccountMcpServers,
   type ListMcpServersOptions,
@@ -33,6 +36,7 @@ export {
   type ProjectSources,
   type RuleFileHeadings,
 } from './card.ts';
+export { CHECKER_RULES, createModelChecker, type ModelChecker } from './checker.ts';
 export { createModelJudge, createModelRelayCheck, type ModelCheckOptions } from './judge.ts';
 export { type AssistantTurn, FIXED_RULES, type Persona } from './prompt.ts';
 export { type StartQuery } from './start-query.ts';

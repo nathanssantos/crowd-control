@@ -5,6 +5,7 @@ import { emptyWorkspace, type WorkspaceState } from '@crowd-control/core';
 import type {
   AssistantCommand,
   AssistantSettingsPatch,
+  IdentityPatch,
   TerminalSession,
 } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
@@ -101,6 +102,7 @@ async function setup(result: CommandResult = { outcome: 'done', message: null })
   const sent: AssistantCommand[] = [];
   const loopCalls: unknown[][] = [];
   const patches: AssistantSettingsPatch[] = [];
+  const identities: IdentityPatch[] = [];
   const asked: string[] = [];
   const host = { muted: 0, stopped: 0 };
   const executors = createToolExecutors({
@@ -133,6 +135,7 @@ async function setup(result: CommandResult = { outcome: 'done', message: null })
       },
     },
     updateAssistantSettings: (patch) => patches.push(patch),
+    changeIdentity: (patch) => identities.push(patch),
     mute: () => {
       host.muted += 1;
     },
@@ -156,7 +159,18 @@ async function setup(result: CommandResult = { outcome: 'done', message: null })
   });
   const run = (name: Parameters<typeof executeTool>[1], input: Record<string, unknown>) =>
     executeTool(executors, name, input);
-  return { run, sent, loopCalls, patches, asked, host, desktop, desktopCalls, browser };
+  return {
+    run,
+    sent,
+    loopCalls,
+    patches,
+    identities,
+    asked,
+    host,
+    desktop,
+    desktopCalls,
+    browser,
+  };
 }
 
 describe('the memory, card, file and secret tools', () => {
@@ -293,6 +307,24 @@ describe('the tools the service runs', () => {
     ]);
   });
 
+  it.each([
+    ['agent_request', { sessionId: 'idle', text: '!rm -rf .' }],
+    ['agent_request', { sessionId: 'idle', text: '  \n !git push' }],
+    ['agent_answer', { sessionId: 'asking', answer: '!ls' }],
+  ] as const)('%s refuses a text that opens the shell mode', async (name, input) => {
+    const { run, sent } = await setup();
+    const answer = await run(name, input);
+    expect(answer.isError).toBe(true);
+    expect(answer.text).toContain('modo shell');
+    expect(sent).toEqual([]);
+  });
+
+  it('a "!" that is not the first character is typed', async () => {
+    const { run, sent } = await setup();
+    await run('agent_request', { sessionId: 'idle', text: 'roda isso!' });
+    expect(sent).toHaveLength(1);
+  });
+
   it('an answer reaches a session only when it asked a question', async () => {
     const { run, sent } = await setup();
     await run('agent_answer', { sessionId: 'asking', answer: 'A' });
@@ -337,7 +369,6 @@ describe('the tools the service runs', () => {
 
   it('changes any of its own stored settings, by the one name every part uses', async () => {
     const { run, patches } = await setup();
-    expect((await run('setting_change', { key: 'model', value: 'opus' })).isError).toBe(false);
     await run('setting_change', { key: 'personaPath', value: '/home/persona.md' });
     await run('setting_change', { key: 'teamsSending', value: true });
     await run('setting_change', { key: 'speechVolume', value: 0.4 });
@@ -348,11 +379,28 @@ describe('the tools the service runs', () => {
       isError: true,
     });
     expect(patches).toEqual([
-      { model: 'opus' },
       { personaPath: '/home/persona.md' },
       { teamsSending: true },
       { speechVolume: 0.4 },
     ]);
+  });
+
+  it('name, wake phrases, voice, model and color change through the persona, never the store', async () => {
+    const { run, patches, identities } = await setup();
+    expect((await run('setting_change', { key: 'model', value: 'opus' })).isError).toBe(false);
+    await run('setting_change', { key: 'name', value: 'Case' });
+    await run('setting_change', { key: 'wakePhrases', value: ['ei {nome}'] });
+    await run('setting_change', { key: 'voice', value: 'pf_dora' });
+    await run('setting_change', { key: 'color', value: '#123456' });
+    expect((await run('setting_change', { key: 'voice', value: '' })).isError).toBe(true);
+    expect(identities).toEqual([
+      { model: 'opus' },
+      { name: 'Case' },
+      { wakePhrases: ['ei {nome}'] },
+      { voice: 'pf_dora' },
+      { color: '#123456' },
+    ]);
+    expect(patches).toEqual([]);
   });
 
   it('hears and speaks less, asks the person, and turns the voice off and on', async () => {

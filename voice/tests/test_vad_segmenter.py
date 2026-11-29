@@ -5,6 +5,8 @@ SETTINGS = SegmenterSettings(
     end_threshold=0.3,
     minimum_silence_ms=96,
     minimum_speech_ms=96,
+    minimum_voiced_frames=1,
+    minimum_voiced_run_frames=1,
     padding_ms=0,
     frame_samples=16,
     sample_rate=1000,
@@ -47,3 +49,23 @@ def test_padding_widens_the_utterance_without_crossing_the_stream_edges():
     segmenter = UtteranceSegmenter(SegmenterSettings(**{**SETTINGS.__dict__, "padding_ms": 32}))
     found = [u for p in [0.9] * 8 + [0.0] * 6 if (u := segmenter.push(p)) is not None]
     assert (found[0].start_sample, found[0].end_sample) == (0, 8 * 16 + 32)
+
+
+def test_an_utterance_with_too_few_voiced_frames_is_not_speech():
+    gated = UtteranceSegmenter(SegmenterSettings(**{**SETTINGS.__dict__, "minimum_voiced_frames": 6}))
+    found = [u for p in [0.9, 0.4, 0.4, 0.9, 0.4, 0.4, 0.4] + [0.0] * 6 if (u := gated.push(p)) is not None]
+    assert found == []
+
+
+def test_an_utterance_without_a_long_enough_voiced_run_is_not_speech():
+    settings = SegmenterSettings(**{**SETTINGS.__dict__, "minimum_voiced_frames": 1, "minimum_voiced_run_frames": 4})
+    clicks = UtteranceSegmenter(settings)
+    assert [u for p in [0.9, 0.4] * 6 + [0.0] * 6 if (u := clicks.push(p)) is not None] == []
+    speech = UtteranceSegmenter(settings)
+    found = [u for p in [0.9] * 4 + [0.4] * 4 + [0.0] * 6 if (u := speech.push(p)) is not None]
+    assert [(u.voiced_frames, u.longest_voiced_run) for u in found] == [(4, 4)]
+
+
+def test_the_default_gate_needs_six_voiced_frames_and_a_run_of_four():
+    defaults = SegmenterSettings()
+    assert (defaults.minimum_voiced_frames, defaults.minimum_voiced_run_frames) == (6, 4)

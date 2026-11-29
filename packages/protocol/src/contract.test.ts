@@ -3,7 +3,7 @@ import { settingsBodySchema } from './api.ts';
 import { isEventType, parseEnvelope, WORKSPACE_STREAM } from './events.ts';
 import { workspaceSettingsSchema } from './model.ts';
 import { closeTerminalBodySchema } from './terminal.ts';
-import { assistantToolId, userUtteranceSchema } from './assistant-gate.ts';
+import { assistantToolId, proposalItemSchema, userUtteranceSchema } from './assistant-gate.ts';
 
 const envelope = {
   id: 7,
@@ -120,6 +120,28 @@ describe('assistant gate shapes', () => {
       userUtteranceSchema.safeParse({ id: 'u1', source: 'microphone', text: 'pode', capturedAt })
         .success,
     ).toBe(false);
+  });
+
+  it('an item recorded before the spoken sentence existed still reads, spoken as its summary', () => {
+    const recorded = {
+      id: 'item-1',
+      toolName: 'mcp__assistant__merge',
+      gateClass: 'authorize',
+      payload: {},
+      payloadDigest: 'd',
+      summary: 'Mesclar a revisão',
+      state: 'proposed',
+      proposedAt: capturedAt,
+      shownAt: null,
+      readOutEndedAt: null,
+      expiresAt: capturedAt,
+      ceilingAt: capturedAt,
+      replaces: null,
+      setting: null,
+      undo: false,
+    };
+    expect(proposalItemSchema.parse(recorded).spoken).toBe('Mesclar a revisão');
+    expect(proposalItemSchema.parse({ ...recorded, spoken: 'Mesclar' }).spoken).toBe('Mesclar');
   });
 
   it('the tools of the assistant live in its own tool server', () => {

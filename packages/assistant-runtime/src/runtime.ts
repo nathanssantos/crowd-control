@@ -216,6 +216,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     talk,
     dictatingFor: dictation?.sessionId ?? null,
     handedOverTo,
+    autonomy: settings().autonomy,
     window: windowState,
   });
 

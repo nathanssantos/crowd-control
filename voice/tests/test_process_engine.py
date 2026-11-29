@@ -324,3 +324,60 @@ def test_a_real_short_sentence_in_a_follow_up_passes():
     rig.feed(1.0)
     rig.engine.process_pending()
     assert rig.data("utterance")["text"] == "E aí, tudo certo?"
+
+
+def test_clicks_that_open_the_detector_are_not_speech_and_close_what_they_announced():
+    rig = Rig()
+    rig.engine.open_push_to_talk("tap-n", (), mode="tap", timeout_seconds=30.0)
+    for _ in range(3):
+        rig.feed(0.032, silence_seconds=0.6)
+    assert "ptt.closed" not in rig.names()
+    assert rig.names().count("speech.started") == rig.names().count("speech.ended")
+    assert all(data.get("voiced") is False for name, data in rig.events if name == "speech.ended")
+    assert rig.engine.jobs.empty()
+
+
+def test_a_tap_sends_only_the_speech_not_the_wait_before_it():
+    rig = Rig(large=["Pausa o loop."])
+    rig.engine.open_push_to_talk("tap-cut", (), mode="tap")
+    rig.feed(0.0, silence_seconds=3.0)
+    rig.feed(1.0)
+    job = rig.engine.jobs.get_nowait()
+    assert job.pcm.seconds < 2.0
+
+
+def test_a_hold_with_almost_no_voice_is_dropped_before_the_whisper():
+    rig = Rig()
+    rig.engine.open_push_to_talk("hold-n", ())
+    rig.feed(0.064, silence_seconds=2.0)
+    rig.engine.close_push_to_talk()
+    rig.engine.process_pending()
+    assert rig.data("utterance.dropped") == {"id": "hold-n", "source": "pushToTalk", "reason": "littleVoice", "rawText": ""}
+    assert rig.large.prompts == []
+
+
+@pytest.mark.parametrize(
+    ("heard", "reason"),
+    [
+        ('"Fortem, hvað er það?" ' * 14, "repetitionLoop"),
+        ("Fortem, hvað er það?", "foreignLanguage"),
+        ("*sad music*", "notSpeech"),
+        ("ENDE", "notSpeech"),
+    ],
+)
+def test_what_is_not_a_request_never_reaches_the_brain(heard, reason):
+    rig = Rig(large=[heard])
+    rig.engine.open_push_to_talk("ptt-x", ())
+    rig.feed(1.0)
+    rig.engine.close_push_to_talk()
+    rig.engine.process_pending()
+    assert "utterance" not in rig.names()
+    assert rig.data("utterance.dropped")["reason"] == reason
+
+
+def test_a_screened_request_after_the_phrase_is_dropped_too():
+    rig = Rig(small=["Ei, Vega, abre o loop."], large=["abre o loop " * 5])
+    rig.feed(1.0)
+    rig.engine.process_pending()
+    assert rig.names() == ["wake", "utterance.dropped"]
+    assert rig.data("utterance.dropped")["reason"] == "repetitionLoop"

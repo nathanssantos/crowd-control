@@ -32,6 +32,12 @@ describe('text typed into a terminal', () => {
   it('an escape inside the text cannot end the paste early', () => {
     expect(pastedText('a\u001b[201~b', { submit: false })).toBe('\u001b[200~a[201~b\u001b[201~');
   });
+
+  it('every C0 and C1 control character is dropped, except line breaks and tabs', () => {
+    expect(pastedText('a\u0003b\u0004c\rd\u007fe\u0085f\u009bg\nh\ti', { submit: false })).toBe(
+      '\u001b[200~abcdefg\nh\ti\u001b[201~',
+    );
+  });
 });
 
 describe('a session the assistant opens', () => {
@@ -54,7 +60,7 @@ describe('a session the assistant opens', () => {
   it('runs claude with the request as its first prompt, in the config folder of that account', () => {
     expect(newSessionCommand(workspace, { ...asked, accountId: 'work' })).toEqual({
       kind: 'ready',
-      command: `CLAUDE_CONFIG_DIR='/data/conta d'\\''água' claude 'corrige o '\\''total'\\'''`,
+      command: `CLAUDE_CONFIG_DIR='/data/conta d'\\''água' claude -- 'corrige o '\\''total'\\'''`,
       directory: '/work/loja',
       name: 'Loja',
     });
@@ -62,7 +68,7 @@ describe('a session the assistant opens', () => {
 
   it('the account of the machine runs with no config folder inherited from the window', () => {
     expect(newSessionCommand(workspace, { ...asked, accountId: 'default' })).toMatchObject({
-      command: `env -u CLAUDE_CONFIG_DIR claude 'corrige o '\\''total'\\'''`,
+      command: `env -u CLAUDE_CONFIG_DIR claude -- 'corrige o '\\''total'\\'''`,
     });
   });
 
@@ -77,7 +83,7 @@ describe('a session the assistant opens', () => {
       newSessionCommand(workspace, { ...asked, projectId: null, accountId: null }),
     ).toMatchObject({
       name: 'Claude Code',
-      command: `env -u CLAUDE_CONFIG_DIR claude 'corrige o '\\''total'\\'''`,
+      command: `env -u CLAUDE_CONFIG_DIR claude -- 'corrige o '\\''total'\\'''`,
     });
   });
 });

@@ -6,11 +6,19 @@ import {
   realpathSync,
   statSync,
 } from 'node:fs';
+import { homedir } from 'node:os';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import type { PathFacts } from '@crowd-control/assistant-gate';
 import type { SecretFileMode } from '@crowd-control/protocol';
 import { Refused } from '../errors.ts';
-import { isInside, isSecretFile, parseEnv, secretValuesOf } from './secret-files.ts';
+import {
+  isInside,
+  isSecretFile,
+  isSecretFolder,
+  parseEnv,
+  type SecretPlaces,
+  secretValuesOf,
+} from './secret-files.ts';
 import type { SecretMask } from './secret-mask.ts';
 
 const MAX_FILE_BYTES = 1_000_000;
@@ -37,6 +45,7 @@ const ENV_FILE = /^\.env(?:\.(?!example$|sample$|template$|dist$).+)?$/u;
 export interface ProjectFilesOptions {
   projectsFolder: () => string;
   dataDirectory: string;
+  homeDirectory?: string;
   secretMode: (project: string) => SecretFileMode;
   mask: Pick<SecretMask, 'remember'>;
 }
@@ -64,13 +73,17 @@ function realOrResolved(path: string): string {
 
 export function createProjectFiles(options: ProjectFilesOptions): ProjectFiles {
   const root = () => realOrResolved(options.projectsFolder());
+  const places = (): SecretPlaces => ({
+    dataDirectory: realOrResolved(options.dataDirectory),
+    homeDirectory: realOrResolved(options.homeDirectory ?? homedir()),
+  });
 
   const resolvePath = (path: string): ResolvedPath => {
     const base = root();
     const target = realOrResolved(isAbsolute(path) ? path : join(base, path));
     const insideProjects = isInside(base, target);
     const project = insideProjects ? (relative(base, target).split('/')[0] ?? '') || null : null;
-    const secret = isSecretFile(target, realOrResolved(options.dataDirectory));
+    const secret = isSecretFile(target, places());
     const secretReadable = project !== null && options.secretMode(project) === 'read';
     return { path: target, project, insideProjects, secret, secretReadable };
   };
@@ -84,19 +97,23 @@ export function createProjectFiles(options: ProjectFilesOptions): ProjectFiles {
     return found;
   };
 
-  const visit = (
-    folder: string,
-    depth: number,
-    seen: { count: number },
-    found: (path: string, entry: Dirent) => boolean,
-  ): void => {
+  interface Walk {
+    seen: { count: number };
+    secretPlaces: SecretPlaces;
+    found: (path: string, entry: Dirent) => boolean;
+  }
+
+  const visit = (folder: string, depth: number, walk: Walk): void => {
+    const { seen, secretPlaces, found } = walk;
     if (depth > MAX_DEPTH) return;
     for (const entry of readdirSync(folder, { withFileTypes: true })) {
       if (seen.count >= MAX_VISITED) return;
       seen.count += 1;
       const path = join(folder, entry.name);
       if (entry.isDirectory()) {
-        if (!SKIPPED_FOLDERS.has(entry.name)) visit(path, depth + 1, seen, found);
+        if (!SKIPPED_FOLDERS.has(entry.name) && !isSecretFolder(path, secretPlaces)) {
+          visit(path, depth + 1, walk);
+        }
       } else if (entry.isFile() && found(path, entry)) {
         return;
       }
@@ -146,29 +163,34 @@ export function createProjectFiles(options: ProjectFilesOptions): ProjectFiles {
       const wantedName = name?.toLowerCase();
       const wantedText = content?.toLowerCase();
       const base = root();
-      visit(found.path, 0, { count: 0 }, (file, entry) => {
-        if (results.length >= MAX_RESULTS) return true;
-        if (wantedName !== undefined && !entry.name.toLowerCase().includes(wantedName))
-          return false;
-        if (wantedText === undefined) {
-          results.push(relative(base, file));
+      const secretPlaces = places();
+      visit(found.path, 0, {
+        seen: { count: 0 },
+        secretPlaces,
+        found: (file, entry) => {
+          if (results.length >= MAX_RESULTS) return true;
+          if (wantedName !== undefined && !entry.name.toLowerCase().includes(wantedName))
+            return false;
+          if (wantedText === undefined) {
+            results.push(relative(base, file));
+            return results.length >= MAX_RESULTS;
+          }
+          if (isSecretFile(file, secretPlaces) || statSync(file).size > MAX_SEARCH_BYTES)
+            return false;
+          const bytes = readFileSync(file);
+          if (isBinary(bytes)) return false;
+          bytes
+            .toString('utf8')
+            .split('\n')
+            .forEach((line, at) => {
+              if (results.length < MAX_RESULTS && line.toLowerCase().includes(wantedText)) {
+                results.push(
+                  `${relative(base, file)}:${String(at + 1)}: ${line.trim().slice(0, MAX_MATCH_CHARS)}`,
+                );
+              }
+            });
           return results.length >= MAX_RESULTS;
-        }
-        if (isSecretFile(file, options.dataDirectory) || statSync(file).size > MAX_SEARCH_BYTES)
-          return false;
-        const bytes = readFileSync(file);
-        if (isBinary(bytes)) return false;
-        bytes
-          .toString('utf8')
-          .split('\n')
-          .forEach((line, at) => {
-            if (results.length < MAX_RESULTS && line.toLowerCase().includes(wantedText)) {
-              results.push(
-                `${relative(base, file)}:${String(at + 1)}: ${line.trim().slice(0, MAX_MATCH_CHARS)}`,
-              );
-            }
-          });
-        return results.length >= MAX_RESULTS;
+        },
       });
       return results.length > 0 ? results.join('\n') : 'Nada encontrado.';
     },

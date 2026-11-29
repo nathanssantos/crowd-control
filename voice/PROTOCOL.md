@@ -83,11 +83,11 @@ every client receives every event; every command answers exactly once, on its ow
 | `audio.capture` | `connected`, `path` | The capture socket connected or went away |
 | `speech.overAssistant` | `speechId`, `audioAt`, `echoCancelled` | Speech started while the assistant's voice was sounding (plus 0.3 s of echo). Sent at once, before any transcription, so the service can duck. Without echo cancellation, the assistant's own voice also fires it |
 | `speech.started` | `audioAt`, `overAssistant` | Speech started while the process is attending: push-to-talk open, waiting for the request after a phrase, or over the assistant. Not sent while it only listens for the phrase |
-| `speech.ended` | `audioStartAt`, `audioEndAt` | The speech announced by `speech.started` ended (400 ms of silence) |
+| `speech.ended` | `audioStartAt`, `audioEndAt`, `voiced` | The speech announced by `speech.started` ended (400 ms of silence). `voiced: false` when the detector opened on something that is not speech (too few voiced frames): nothing is transcribed |
 | `ptt.closed` | `id`, `reason` (`speechEnded`, `timeout`, `maximumLength`) | A tap ended by itself. With `speechEnded` and `maximumLength`, the `utterance` with the same `id` follows |
 | `wake` | `phrase`, `text` (what the small whisper heard), `heard`, `confidence` (0 to 1), `audioStartAt`, `audioEndAt`, `overAssistant`, `utteranceId` (when the request came in the same breath), `awaitingRequestUntil` (when the phrase came alone), `source` (`wake`, `followUp`, `pushToTalk`: where the phrase was heard) | A wake phrase was found in the transcription. The transcription itself is the check. Inside a conversation or a push-to-talk, a speech that is only the phrase is reported as a `wake` too |
 | `utterance` | `id`, `text` (corrected), `rawText` (as the whisper wrote it), `corrections` [{`heard`, `term`, `rule`}], `source` (`wake`, `followUp`, `pushToTalk`), `audioStartAt`, `audioEndAt`, `overlappedOwnSpeech`, `model` | A request, transcribed by the large whisper. A wake phrase at its start is stripped, in every source. A push-to-talk always ends with an `utterance` or an `utterance.dropped` |
-| `utterance.dropped` | `id`, `source`, `reason` (`wakePhraseOnly`, `interjectionOnly`, `empty`), `rawText` | What was said is not a request. Sent for every push-to-talk without a request, and when a request promised by `wake.utteranceId` turned out to be only the phrase. A follow-up made only of interjections is dropped without an event |
+| `utterance.dropped` | `id`, `source`, `reason` (`wakePhraseOnly`, `interjectionOnly`, `empty`, `littleVoice`, `repetitionLoop`, `foreignLanguage`, `notSpeech`), `rawText` | What was said is not a request. Sent for every push-to-talk without a request, and when a request promised by `wake.utteranceId` turned out to be only the phrase. A follow-up made only of interjections is dropped without an event |
 | `speak.started` | `id`, `sampleRate` | The first audio of a speech was written to `playback.sock` |
 | `speak.sentence` | `id`, `index`, `text` (the original, for the caption), `spoken` (what the voice said), `seconds` | One sentence was written |
 | `speak.finished` | `id`, `reason` (`done`, `stopped`, `failed`), `playsUntil` | All audio was written, or the speech stopped. The helper's `play.finished` says when it was heard |
@@ -98,6 +98,14 @@ every client receives every event; every command answers exactly once, on its ow
 - **Confidence.** 1.0 when the phrase is heard as configured. Each tolerance lowers it: an interjection written another
   way (−0.1), the interjection glued to the name (−0.1), the name a letter off or with an inserted vowel (−0.15), the
   interjection missing at the start (−0.25).
+- **Noise is not speech.** An utterance counts only with at least 6 voiced frames (192 ms with speech probability at
+  or above 0.5) and a run of at least 4 in a row (128 ms). Key clicks and thumps open the detector for a frame or two
+  and never pass. A push-to-talk with less voice than that is dropped before the whisper (`littleVoice`), and a `tap`
+  sends the whisper only its speech, never the wait before it.
+- **Invented text is not a request.** After the whisper, a transcript is dropped when it loops (the same span three or
+  more times, at least 6 words, or a compression ratio above 2.4: `repetitionLoop`), when 40% or more of its words have
+  letters outside Portuguese and English (`foreignLanguage`), or when it is only an annotation (`*music*`, `[Música]`) or
+  a text measured over pure noise ("ENDE", "END", "So,", "Se inscreva no canal…": `notSpeech`).
 - **A request is what comes after the phrase.** The phrase is stripped from the front of every transcript (after
   leading interjections such as "hum" or "ou"), in any of its tolerated spellings: "Ei", "E", "E aí", "Em", "OK", "Hey"
   for "ei"; "Ô", "O", "Oh", "Ou", "Ao", "Opa" for "ô"; and the name as the tolerance allows. If nothing is left, or only

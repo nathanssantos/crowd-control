@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { basename, join, relative, isAbsolute } from 'node:path';
+import { basename, join, relative, isAbsolute, sep } from 'node:path';
 import { ASSISTANT_TOOLS_SECRET_FILE, HOOK_SECRET_FILE, TOKEN_FILE } from '@crowd-control/protocol';
 import type { SecretMask } from './secret-mask.ts';
 
@@ -45,8 +45,60 @@ export function isInside(folder: string, path: string): boolean {
   return between === '' || (!between.startsWith('..') && !isAbsolute(between));
 }
 
-export function isSecretFile(path: string, dataDirectory: string | null = null): boolean {
+const BROWSER_PROFILES = [
+  'Google/Chrome',
+  'Chromium',
+  'Microsoft Edge',
+  'BraveSoftware',
+  'Firefox',
+  'com.apple.Safari',
+];
+
+const HOME_SECRET_FOLDERS: readonly string[] = [
+  '.ssh',
+  '.aws',
+  '.gnupg',
+  '.config/gh',
+  '.kube',
+  '.docker',
+  'Library/Keychains',
+  'Library/Cookies',
+  'Library/Safari',
+  ...BROWSER_PROFILES.map((profile) => `Library/Application Support/${profile}`),
+];
+
+const HOME_SECRET_FILES: readonly string[] = [
+  '.zsh_history',
+  '.bash_history',
+  '.pgpass',
+  '.my.cnf',
+];
+
+const CLAUDE_ACCOUNT_FOLDER = /^\.claude(?:-.+)?$/u;
+
+export interface SecretPlaces {
+  dataDirectory?: string | null;
+  homeDirectory?: string | null;
+}
+
+export function isSecretFolder(path: string, places: SecretPlaces = {}): boolean {
+  const { dataDirectory = null, homeDirectory = null } = places;
   if (dataDirectory !== null && isInside(dataDirectory, path)) return true;
+  if (homeDirectory === null || !isInside(homeDirectory, path)) return false;
+  const first = relative(homeDirectory, path).split(sep)[0] ?? '';
+  if (CLAUDE_ACCOUNT_FOLDER.test(first)) return true;
+  return HOME_SECRET_FOLDERS.some((folder) => isInside(join(homeDirectory, folder), path));
+}
+
+export function isSecretFile(path: string, places: SecretPlaces = {}): boolean {
+  if (isSecretFolder(path, places)) return true;
+  const { homeDirectory = null } = places;
+  if (
+    homeDirectory !== null &&
+    HOME_SECRET_FILES.some((file) => join(homeDirectory, file) === path)
+  ) {
+    return true;
+  }
   const name = basename(path);
   return SECRET_FILE_RULES.some((rule) => rule.matches.test(name));
 }

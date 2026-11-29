@@ -1,4 +1,5 @@
 import {
+  accountConfigFile,
   allowedConnectors,
   allowedUserServers,
   connectedUserServers,
@@ -9,9 +10,12 @@ import {
   createModelCardWriter,
   createModelOwnerCardWriter,
   type OwnerCardWriter,
+  createModelChecker,
   createModelJudge,
   createModelRelayCheck,
   listAccountMcpServers,
+  readUserServerDefinitions,
+  type UserServerDefinitions,
   type RunAssistantTool,
   type SituationInput,
   FIXED_RULES,
@@ -19,6 +23,7 @@ import {
 import {
   type AssistantGate,
   type CallFacts,
+  type Checker,
   createAssistantGate,
   NO_FACTS,
   type ToolCall,
@@ -36,6 +41,7 @@ import {
   type AssistantState,
   assistantSettingsOf,
   type EventEnvelope,
+  type IdentityPatch,
   LOOPBACK_HOST,
   type LoopSummary,
   type OpenedTerminal,
@@ -84,6 +90,11 @@ const PLAYWRIGHT_NAVIGATE = 'mcp__playwright__browser_navigate';
 
 type McpServerStatus = Awaited<ReturnType<typeof listAccountMcpServers>>[number];
 
+export interface WarmChecker extends Checker {
+  warm?: () => void;
+  close?: () => void;
+}
+
 export interface AssistantBrainServicesOptions {
   config: Pick<DaemonConfig, 'dataDirectory' | 'port' | 'browseRoot' | 'claudeConfigDirectory'> &
     Partial<Pick<DaemonConfig, 'assistantHome'>>;
@@ -91,12 +102,16 @@ export interface AssistantBrainServicesOptions {
   store: Pick<EventStore, 'append' | 'subscribe' | 'readStream'>;
   loops: Pick<LoopReader, 'list' | 'read' | 'pause' | 'resume' | 'setMode'>;
   openTerminal: (purpose: TerminalPurpose) => Promise<OpenedTerminal>;
-  host: () => Pick<AssistantHost, 'setMuted' | 'stopSpeaking'>;
+  host: () => Pick<AssistantHost, 'setMuted' | 'stopSpeaking'> & {
+    changeIdentity: (patch: IdentityPatch) => unknown;
+  };
   now: () => Date;
   newId: () => string;
   createBrain?: CreateBrain;
   judge?: Judge;
   relay?: RelayCheck;
+  checker?: WarmChecker;
+  userServerDefinitions?: (configDirectory: string | null) => UserServerDefinitions;
   listMcpServers?: (configDirectory: string | null, home: string) => Promise<McpServerStatus[]>;
   toolServer?: (run: RunAssistantTool) => AssistantMcpServer;
   git?: RunGit;
@@ -134,6 +149,21 @@ const PROJECT_TOOLS: ReadonlySet<string> = new Set(
   ['loop_pause', 'loop_resume', 'loop_set_mode', 'publish', 'merge', 'deploy'].map(assistantToolId),
 );
 const OPEN_SESSION_TOOL = assistantToolId('open_session');
+
+function stringsIn(value: unknown): string[] {
+  if (typeof value === 'string') return [value];
+  if (Array.isArray(value)) return value.flatMap(stringsIn);
+  if (typeof value === 'object' && value !== null) return Object.values(value).flatMap(stringsIn);
+  return [];
+}
+
+function secretValuesOfServer(config: object): string[] {
+  const { env, headers } = config as {
+    env?: Record<string, string>;
+    headers?: Record<string, string>;
+  };
+  return [...Object.values(env ?? {}), ...Object.values(headers ?? {})];
+}
 
 function realPath(path: string): string {
   return existsSync(path) ? realpathSync(path) : path;
@@ -196,9 +226,11 @@ export function createAssistantBrainServices(
     const stored: Record<string, unknown> = settings();
     return stored[key];
   };
+  const checker: WarmChecker = options.checker ?? createModelChecker(modelCheck);
   const gate = createAssistantGate({
     judge,
     relay,
+    checker,
     settings: { read: gateSettings },
     record,
     now,
@@ -314,17 +346,16 @@ export function createAssistantBrainServices(
       ? (claudeMemoryIndex(claudeConfig(), folder.path) ?? 'O projeto não tem memória do Claude.')
       : claudeMemoryNote(claudeConfig(), folder.path, input.file);
   };
+  const carriesSecretValue = (input: unknown): boolean =>
+    stringsIn(input).some((text) => mask.mask(text) !== text);
   const factsOf = (call: ToolCall): Promise<CallFacts> => {
     const input = call.input as { path?: unknown } | null;
+    const known = { ...NO_FACTS, carriesSecretValue: carriesSecretValue(call.input) };
     if (!FILE_TOOLS.has(call.toolName) || typeof input?.path !== 'string') {
-      return Promise.resolve(NO_FACTS);
+      return Promise.resolve(known);
     }
     const { insideProjects, secret, secretReadable } = files.resolve(input.path);
-    return Promise.resolve({
-      pageUrl: null,
-      field: null,
-      path: { insideProjects, secret, secretReadable },
-    });
+    return Promise.resolve({ ...known, path: { insideProjects, secret, secretReadable } });
   };
   let flowForTools: AuthorizationFlow | null = null;
   let launchSession: ReturnType<typeof createSessionLauncher> = () =>
@@ -338,6 +369,9 @@ export function createAssistantBrainServices(
     commands,
     updateAssistantSettings: (patch) => {
       manager.updateSettings({ assistant: { ...settings(), ...patch } });
+    },
+    changeIdentity: (patch) => {
+      options.host().changeIdentity(patch);
     },
     mute: () => {
       options.host().setMuted(true);
@@ -378,10 +412,16 @@ export function createAssistantBrainServices(
     const connected = servers
       .filter((server) => server.scope === CLAUDE_AI_SCOPE)
       .map((server) => server.name);
+    const definitions = (
+      options.userServerDefinitions ??
+      ((folder: string | null) => readUserServerDefinitions(accountConfigFile(folder)))
+    )(directory);
     const userServers = allowedUserServers(
       servers,
       new Set(settings().allowedMcpServers ?? connectedUserServers(servers)),
+      definitions,
     );
+    mask.remember(Object.values(userServers).flatMap(secretValuesOfServer));
     userServersInUse = Object.keys(userServers);
     return {
       ...allowedConnectors(servers, new Set(settings().allowedConnectors ?? connected)),
@@ -537,7 +577,10 @@ export function createAssistantBrainServices(
     handOver,
     commands,
     mask,
-    warm: (shape) => brain.warm(shape),
+    warm: (shape) => {
+      if (settings().autonomy === 'auto') checker.warm?.();
+      return brain.warm(shape);
+    },
     routes: {
       gate,
       flow: authorization,
@@ -574,6 +617,7 @@ export function createAssistantBrainServices(
     stop: () => {
       unsubscribe();
       brain.release();
+      checker.close?.();
     },
   };
 }

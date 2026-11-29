@@ -44,10 +44,53 @@ describe('secret files', () => {
   });
 
   it('anything inside the service data folder is secret', () => {
-    expect(
-      isSecretFile('/home/me/.crowd-control/crowd-control.sqlite', '/home/me/.crowd-control'),
-    ).toBe(true);
-    expect(isSecretFile('/repos/shop/notes.md', '/home/me/.crowd-control')).toBe(false);
+    const places = { dataDirectory: '/home/me/.crowd-control' };
+    expect(isSecretFile('/home/me/.crowd-control/crowd-control.sqlite', places)).toBe(true);
+    expect(isSecretFile('/repos/shop/notes.md', places)).toBe(false);
+  });
+
+  it.each([
+    '.ssh/config',
+    '.ssh',
+    '.aws/config',
+    '.gnupg/pubring.kbx',
+    '.config/gh/hosts.yml',
+    '.kube/config',
+    '.docker/config.json',
+    '.claude/settings.json',
+    '.claude/.credentials.json',
+    '.claude-work/settings.json',
+    '.claude-personal/projects/x/notes.md',
+    'Library/Keychains/login.keychain-db',
+    'Library/Cookies/Cookies.binarycookies',
+    'Library/Safari/History.db',
+    'Library/Application Support/Google/Chrome/Default/Login Data',
+    'Library/Application Support/Chromium/Default/Preferences',
+    'Library/Application Support/Microsoft Edge/Default/Preferences',
+    'Library/Application Support/BraveSoftware/Brave-Browser/Default/Preferences',
+    'Library/Application Support/Firefox/Profiles/a.default/logins.json',
+    'Library/Application Support/com.apple.Safari/Bookmarks.plist',
+    '.zsh_history',
+    '.bash_history',
+    '.pgpass',
+    '.my.cnf',
+  ])('~/%s is secret', (path) => {
+    expect(isSecretFile(`/Users/case/${path}`, { homeDirectory: '/Users/case' })).toBe(true);
+  });
+
+  it.each([
+    '.config/nvim/init.lua',
+    '.claudeignore',
+    'Library/Application Support/Code/User/settings.json',
+    'Documents/notes.md',
+    'dev/shop/.ssh-notes.md',
+  ])('~/%s is not secret', (path) => {
+    expect(isSecretFile(`/Users/case/${path}`, { homeDirectory: '/Users/case' })).toBe(false);
+  });
+
+  it('a credential folder of the home is secret only in the home', () => {
+    expect(isSecretFile('/repos/shop/.ssh/config', { homeDirectory: '/Users/case' })).toBe(false);
+    expect(isSecretFile('/repos/shop/.zsh_history', { homeDirectory: '/Users/case' })).toBe(false);
   });
 
   it('reads env lines with export, quotes and comments', () => {
