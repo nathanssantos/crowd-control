@@ -794,3 +794,25 @@ describe('small additions to existing components', () => {
     expect(screen.getByRole('checkbox', { name: 'Story Recommended' })).toBeInTheDocument();
   });
 });
+
+describe('a select with groups and details', () => {
+  it('shows each group under its name, and the detail beside the option but not in the field', async () => {
+    const user = userEvent.setup();
+    render(
+      <Select
+        label="Voz"
+        value="a"
+        onValueChange={() => undefined}
+        options={[
+          { value: 'a', label: 'Alex', group: 'Português', detail: 'Brazilian' },
+          { value: 'b', label: 'Emma', group: 'English', detail: 'British · B-' },
+        ]}
+      />,
+    );
+    expect(screen.getByRole('combobox', { name: 'Voz' })).toHaveTextContent(/^Alex$/);
+    await user.click(screen.getByRole('combobox', { name: 'Voz' }));
+    const english = screen.getByRole('group', { name: 'English' });
+    expect(within(english).getByRole('option', { name: /Emma/ })).toHaveTextContent('British · B-');
+    expect(screen.getByRole('group', { name: 'Português' })).toBeInTheDocument();
+  });
+});
