@@ -33,6 +33,7 @@ PORTUGUESE_LETTER_NAMES = {
     "z": "zê",
 }
 INTERJECTION_RESPELLINGS = {"ô": "oh", "ei": "êi"}
+LONGEST_SPELLED_TAG = 3
 
 URL = re.compile(r"\bhttps?://([^\s/]+)(?:/\S*?)?(?=[.,;:!?]?(?:\s|$))")
 VERSION = re.compile(r"\b[vV](\d+(?:\.\d+){0,3})(?:-([A-Za-z]+)\.?(\d+)?)?\b|\b(\d+\.\d+\.\d+)\b")
@@ -84,7 +85,7 @@ def _version(match: re.Match[str]) -> str:
     spoken = "versão " + " ponto ".join(number_words(part) for part in numbers.split("."))
     if match.group(2):
         tag = match.group(2)
-        spoken += ", " + (spelled(tag) if len(tag) <= 3 else tag.lower())
+        spoken += ", " + (spelled(tag) if len(tag) <= LONGEST_SPELLED_TAG else tag.lower())
         if match.group(3):
             spoken += " " + number_words(match.group(3))
     return spoken

@@ -21,7 +21,10 @@ FOOTPRINT = re.compile(r"Footprint:\s+(\d+)\s+B")
 
 def footprint_mb(pid: int) -> float:
     report = subprocess.run(
-        ["footprint", "-p", str(pid), "-f", "bytes"], capture_output=True, text=True, check=False
+        ["/usr/bin/footprint", "-p", str(pid), "-f", "bytes"],
+        capture_output=True,
+        text=True,
+        check=False,
     ).stdout
     found = FOOTPRINT.search(report)
     return round(int(found.group(1)) / 1e6, 1) if found else 0.0

@@ -106,7 +106,7 @@ def render_noise() -> None:
         source = noise_dir() / f"{name}.wav"
         subprocess.run(
             [
-                "afconvert",
+                "/usr/bin/afconvert",
                 "-f",
                 "WAVE",
                 "-d",
@@ -132,11 +132,11 @@ def real_clips() -> list[Clip]:
     texts |= {f"non-wake-{i:02d}": t for i, t in enumerate(first_round.NON_WAKE_SENTENCES)}
     texts |= {f"dictation-{i:02d}": t for i, t in enumerate(first_round.DICTATION_PROMPTS)}
     texts |= {f"timing-{k}": t for k, t in first_round.TIMING_UTTERANCES.items()}
-    for path in sorted(MAIN_CORPUS.glob("*/*.wav")):
-        if path.stem in texts:
-            clips.append(
-                Clip(f"{path.parent.name}/{path.stem}", "request", texts[path.stem], str(path))
-            )
+    clips.extend(
+        Clip(f"{path.parent.name}/{path.stem}", "request", texts[path.stem], str(path))
+        for path in sorted(MAIN_CORPUS.glob("*/*.wav"))
+        if path.stem in texts
+    )
     english = {f"en-{i:02d}": t for i, (t, _) in enumerate(SENTENCES_WITH_TERMS)}
     english |= {f"pt-{i:02d}": t for i, t in enumerate(SENTENCES_WITHOUT_TERMS)}
     for path in sorted((work_dir() / "english").glob("*/*.wav")):

@@ -9,8 +9,8 @@ from typing import Protocol
 import numpy as np
 
 from assistant_voice.audio import SPEECH_SAMPLE_RATE, Pcm
-from assistant_voice.process.settings import VoiceSettings, configure
 from assistant_voice.phrases import WakeMatch
+from assistant_voice.process.settings import VoiceSettings, configure
 from assistant_voice.process.timeline import PlaybackTimeline
 from assistant_voice.request_text import request_from
 from assistant_voice.term_correction import correct_terms
