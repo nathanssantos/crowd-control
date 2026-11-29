@@ -31,6 +31,7 @@ const SETTING_RULES: Readonly<Record<AssistantSettingKey, SettingRule>> = Object
   teamsSending: { label: 'o envio no Teams' },
   color: { label: 'a cor da linha' },
   effort: { label: 'o esforço' },
+  answerLanguage: { label: 'a língua das respostas' },
   allowedConnectors: { label: 'os conectores liberados' },
   allowedMcpServers: {
     label: 'os servidores MCP liberados',

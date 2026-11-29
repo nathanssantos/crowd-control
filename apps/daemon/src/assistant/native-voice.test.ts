@@ -14,6 +14,7 @@ import {
 import { afterEach, describe, expect, it } from 'vitest';
 import { createTestBench } from '../testing.ts';
 import { type AssistantHost, createAssistantHost } from './assistant-host.ts';
+import { createScriptedVoiceCatalog } from './voice-catalog.ts';
 import {
   deferredVoice,
   type NativeVoice,
@@ -28,7 +29,10 @@ const CHOICES = {
   model: DEFAULT_ASSISTANT_SETTINGS.model,
   effort: DEFAULT_ASSISTANT_SETTINGS.effort,
   handedOver: false,
+  voices: createScriptedVoiceCatalog().list(),
+  voice: 'pm_alex',
 };
+const WITHOUT_A_CATALOG = { ...CHOICES, voices: [] };
 const FACE = { url: 'http://127.0.0.1:4999/assistant?surface=widget', token: 'secret' };
 
 interface FakeVoice extends NativeVoice {
@@ -218,7 +222,7 @@ describe('the real voice pipeline in the native mode', () => {
     expect(running.showWindow(true)).toBe('shown');
     await settle();
     expect(voice.calls).toEqual([`show ${FACE.url} ${FACE.token}`, 'interactive true']);
-    expect(voice.menus).toEqual([windowMenu(null, CHOICES)]);
+    expect(voice.menus).toEqual([windowMenu(null, WITHOUT_A_CATALOG)]);
     voice.window({ kind: 'changed', state: windowState() });
     expect(status().window).toEqual({
       available: true,
@@ -228,7 +232,7 @@ describe('the real voice pipeline in the native mode', () => {
       size: { width: 360, height: 220 },
       clicksPass: false,
     });
-    expect(voice.menus.at(-1)).toEqual(windowMenu(windowState(), CHOICES));
+    expect(voice.menus.at(-1)).toEqual(windowMenu(windowState(), WITHOUT_A_CATALOG));
     voice.window({
       kind: 'changed',
       state: windowState({ frame: { x: 9, y: 9, width: 1280, height: 800 } }),
@@ -272,6 +276,26 @@ describe('the real voice pipeline in the native mode', () => {
     );
     expect(idsOf(windowState({ mode: 'window' }))).not.toContain('window.larger');
     expect(idsOf(windowState({ mode: 'window' }))).not.toContain('window.smaller');
+  });
+
+  it('the Voz submenu lists the installed voices only, with a check on the current one, and a choice sets it', async () => {
+    const voz = windowMenu(windowState(), CHOICES).find(
+      (entry) => 'label' in entry && entry.label === 'Voz',
+    ) as { items: { id: string; label: string; checked?: boolean }[] } | undefined;
+    expect(voz?.items.map((item) => item.id)).toEqual([
+      'assistant.voice:pm_alex',
+      'assistant.voice:pm_santa',
+      'assistant.voice:pf_dora',
+    ]);
+    expect(voz?.items.filter((item) => item.checked === true).map((item) => item.id)).toEqual([
+      'assistant.voice:pm_alex',
+    ]);
+    const voice = fakeVoice();
+    const { manager } = start(() => Promise.resolve({ available: true, voice }));
+    await settle();
+    voice.window({ kind: 'changed', state: windowState() });
+    voice.window({ kind: 'menu_selected', id: 'assistant.voice:pf_dora' });
+    expect(manager.snapshot().settings.assistant?.voice).toBe('pf_dora');
   });
 
   it('the menu opens in Claude Code from any format, and offers to close it there once it is open', () => {

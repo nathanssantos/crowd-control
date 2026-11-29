@@ -114,7 +114,7 @@ export interface AssistantRuntime {
   setVoiceProblem: (problem: VoiceProblem | null) => void;
   setConversationTitle: (title: string | null) => void;
   stopSpeaking: () => void;
-  announce: (text: string) => AnnounceOutcome;
+  announce: (text: string, voice?: string) => AnnounceOutcome;
   write: (text: string) => WriteOutcome;
   settingsChanged: () => void;
   status: () => AssistantStatus;
@@ -878,13 +878,13 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
       windowState = next;
       publish();
     },
-    announce: (text) => {
+    announce: (text, voice) => {
       if (reason !== null) return 'unavailable';
       if (muted) return 'muted';
       if (!speaksAloud(settings())) return 'voice_off';
       const speechId = options.newId();
       announcements.add(speechId);
-      send({ kind: 'speak', speechId, text, voice: settings().voice });
+      send({ kind: 'speak', speechId, text, voice: voice ?? settings().voice });
       if (phase === 'idle') phase = 'speaking';
       publish();
       return 'spoken';

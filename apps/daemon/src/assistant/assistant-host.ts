@@ -43,12 +43,18 @@ import {
   type AssistantConversations,
   WINDOW_ACTION_PARAMETER,
   type WindowAction,
+  type AssistantVoice,
 } from '@crowd-control/protocol';
 import type { EventStore } from '../event-store.ts';
 import type { WorkspaceManager } from '../workspace-manager.ts';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { assistantHomeOf } from '../assistant-home.ts';
 import { conversationsOf } from './conversations.ts';
+import {
+  createScriptedVoiceCatalog,
+  type VoiceCatalog,
+  type VoiceInstallOutcome,
+} from './voice-catalog.ts';
 import { dictationGlossary, generalGlossary } from './glossary.ts';
 import { createLevelsBroadcast, type LevelsBroadcast } from './levels-broadcast.ts';
 import { folderAssistants } from './folder-assistants.ts';
@@ -76,7 +82,7 @@ export interface AssistantHost {
   snapshot: () => AssistantSnapshot;
   talk: (action: TalkAction) => TalkOutcome;
   dictate: (action: TalkAction, sessionId: string) => TalkOutcome;
-  announce: (text: string) => AnnounceOutcome;
+  announce: (text: string, voice?: string) => AnnounceOutcome;
   write: (text: string) => WriteOutcome;
   showWindow: (
     visible: boolean,
@@ -95,6 +101,8 @@ export interface AssistantHost {
   assistants: () => FolderAssistant[];
   windowAssistant: (folders: readonly string[], windowId: string | null) => FolderAssistant | null;
   conversations: () => AssistantConversations;
+  voices: () => readonly AssistantVoice[] | null;
+  installVoice: (voiceId: string) => Promise<VoiceInstallOutcome | null>;
   chooseConversation: (sessionId: string | null) => ChooseConversationOutcome;
   levels: Pick<LevelsBroadcast, 'subscribe'>;
   start: () => void;
@@ -118,6 +126,7 @@ export interface AssistantHostOptions {
   brain?: Brain | null;
   takeUtterance?: (utterance: MicrophoneUtterance) => boolean;
   takeBack?: () => boolean;
+  voiceCatalog?: VoiceCatalog;
 }
 
 const OWNER_ONLY_DIRECTORY = 0o700;
@@ -157,6 +166,8 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
   const scripted = options.mode === 'scripted';
   const voice: ScriptedVoice | null = scripted ? createScriptedVoice({ clock, newId }) : null;
   const scriptedService = scripted ? createScriptedService({ manager, newId, now }) : null;
+  const voiceCatalog: VoiceCatalog | null =
+    options.voiceCatalog ?? (scripted ? createScriptedVoiceCatalog() : null);
   const deferred = !scripted && options.startVoice !== undefined ? deferredVoice() : null;
   const log = options.log ?? ((message: string) => process.stderr.write(`${message}\n`));
   let native: NativeVoice | null = null;
@@ -273,6 +284,8 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     model: settings().model,
     effort: settings().effort,
     handedOver: runtime.status().handedOverTo !== null,
+    voices: voiceCatalog?.list() ?? [],
+    voice: settings().voice,
   });
 
   const sendMenu = (state: NativeWindowState | null) => {
@@ -301,6 +314,10 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     if (chosen === null) return;
     if ('model' in chosen && persona.identity().model !== undefined) {
       changeIdentity({ model: chosen.model });
+      return;
+    }
+    if ('voice' in chosen && persona.identity().voice !== undefined) {
+      changeIdentity({ voice: chosen.voice });
       return;
     }
     manager.updateSettings({ assistant: chosen as AssistantSettingsPatch });
@@ -448,7 +465,7 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
       };
     },
     talk: (action) => runtime.talk(action),
-    announce: (text) => runtime.announce(text),
+    announce: (text, voice) => runtime.announce(text, voice),
     write: (text) => runtime.write(text),
     dictate: (action, sessionId) =>
       runtime.dictate(action, {
@@ -493,6 +510,14 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
       return found;
     },
     assistants: listAssistants,
+    voices: () => voiceCatalog?.list() ?? null,
+    installVoice: async (voiceId) => {
+      if (voiceCatalog === null) return null;
+      const outcome = await voiceCatalog.install(voiceId);
+      menuSent = '';
+      sendMenu(nativeWindow);
+      return outcome;
+    },
     conversations: () =>
       conversationsOf(
         options.store.readStream(ASSISTANT_STREAM, 0),

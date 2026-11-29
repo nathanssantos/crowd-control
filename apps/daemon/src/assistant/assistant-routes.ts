@@ -9,6 +9,7 @@ import {
   ASSISTANT_WINDOW_ROUTE,
   ASSISTANT_WRITE_ROUTE,
   ASSISTANT_CONVERSATION_ROUTE,
+  ASSISTANT_VOICES_ROUTE,
   conversationChoiceBodySchema,
   announceBodySchema,
   identityPatchSchema,
@@ -32,6 +33,17 @@ const REFUSALS = {
   handed_over: 'The conversation is open in Claude Code. Close that terminal to talk here.',
 } as const;
 const NO_WINDOW = 'The native window of the helper is not installed.';
+const NO_VOICES = 'The voice catalogue is not available on this machine yet.';
+const VOICE_INSTALL_REFUSAL_MESSAGES = {
+  tls: 'The download was refused: the TLS certificate of the connection was not trusted.',
+  checksum: 'The downloaded voice did not match its checksum and was discarded.',
+  network: 'The voice server could not be reached.',
+  unknown_voice: 'There is no such voice in the catalogue.',
+} as const;
+
+interface OfVoice {
+  Params: { voiceId: string };
+}
 const CONVERSATION_REFUSALS = {
   handed_over: 'The conversation is open in Claude Code. Close that terminal to choose another.',
   unknown: 'That conversation is not one of the assistant conversations.',
@@ -64,9 +76,33 @@ export function registerAssistantRoutes(server: FastifyInstance, assistant: Assi
   });
 
   server.post(ASSISTANT_ANNOUNCE_ROUTE, async (request, reply) => {
-    const outcome = assistant.announce(announceBodySchema.parse(request.body).text);
+    const { text, voice } = announceBodySchema.parse(request.body);
+    const outcome = assistant.announce(text, voice);
     if (outcome === 'spoken') return reply.code(204).send();
     const body: ErrorResponse = { error: outcome, message: ANNOUNCE_REFUSALS[outcome] };
+    return reply.code(409).send(body);
+  });
+
+  server.get(ASSISTANT_VOICES_ROUTE, async (_request, reply) => {
+    const voices = assistant.voices();
+    if (voices === null) {
+      const body: ErrorResponse = { error: 'unavailable', message: NO_VOICES };
+      return reply.code(409).send(body);
+    }
+    return { voices };
+  });
+
+  server.post<OfVoice>(`${ASSISTANT_VOICES_ROUTE}/:voiceId/install`, async (request, reply) => {
+    const outcome = await assistant.installVoice(request.params.voiceId);
+    if (outcome === null) {
+      const body: ErrorResponse = { error: 'unavailable', message: NO_VOICES };
+      return reply.code(409).send(body);
+    }
+    if (outcome.kind === 'installed') return { voice: outcome.voice };
+    const body: ErrorResponse = {
+      error: outcome.reason,
+      message: VOICE_INSTALL_REFUSAL_MESSAGES[outcome.reason],
+    };
     return reply.code(409).send(body);
   });
 
