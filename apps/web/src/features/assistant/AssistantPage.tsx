@@ -93,8 +93,13 @@ const WATERMARK_LARGEST_PX = 96;
 const DEFAULT_EFFORT = 'default';
 const FADES_IN = 'transition-opacity duration-150 group-focus-within:opacity-100';
 const MUTED = 'aria-pressed:text-attention-ink';
-const CIRCLE_FADE =
-  '[mask-image:radial-gradient(closest-side,black_30%,transparent_72%)] [-webkit-mask-image:radial-gradient(closest-side,black_30%,transparent_72%)] [&:has(canvas[data-sign=drawing])]:[mask-image:radial-gradient(closest-side,black_75%,transparent)] [&:has(canvas[data-sign=drawing])]:[-webkit-mask-image:radial-gradient(closest-side,black_75%,transparent)]';
+const CIRCLE_FADE = [
+  '[--line-fade-solid:30%] [--line-fade-clear:72%]',
+  '[&:has(canvas[data-sign=drawing])]:[--line-fade-solid:75%] [&:has(canvas[data-sign=drawing])]:[--line-fade-clear:100%]',
+  '[mask-image:radial-gradient(closest-side,black_var(--line-fade-solid),transparent_var(--line-fade-clear))]',
+  '[-webkit-mask-image:radial-gradient(closest-side,black_var(--line-fade-solid),transparent_var(--line-fade-clear))]',
+  'transition-[--line-fade-solid,--line-fade-clear] duration-150 motion-reduce:transition-none',
+].join(' ');
 const RECORDING = 'aria-pressed:text-accent aria-pressed:ring-2 aria-pressed:ring-accent';
 
 const LIVELY: ReadonlySet<AssistantState> = new Set(['listening', 'speaking', 'waiting']);

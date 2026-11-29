@@ -194,22 +194,68 @@ for (const name of [DEFAULT_ASSISTANT_SETTINGS.name, 'CASE', 'Assistenteoficial'
   });
 }
 
-test('the line fades before the edge of the circle, and a drawn sign gets the wider mask', async ({
+test('the line fades before the edge of the circle, and a drawn sign opens the mask with a short transition', async ({
   page,
 }) => {
   const widget = await openCircle(page, 'dark', BACKDROPS.dark);
+  const holder = widget.locator('canvas').first();
   const mask = () =>
-    widget.locator('canvas').evaluate((canvas) => {
-      const holder = canvas.parentElement;
-      if (holder === null) return '';
-      const style = getComputedStyle(holder);
+    holder.evaluate((canvas) => {
+      const element = canvas.parentElement;
+      if (element === null) return '';
+      const style = getComputedStyle(element);
       return style.maskImage || style.getPropertyValue('-webkit-mask-image');
     });
-  expect(await mask()).toMatch(/72%/);
-  await widget.locator('canvas').evaluate((canvas) => {
-    canvas.setAttribute('data-sign', 'drawing');
-  });
-  expect(await mask()).toMatch(/75%/);
+  const markSign = (drawing: boolean) =>
+    holder.evaluate((canvas, on) => {
+      const element = canvas.parentElement;
+      if (element === null) return [];
+      const standIn = element.querySelector('canvas[data-stand-in]');
+      if (on && standIn === null) {
+        const sign = element.ownerDocument.createElement('canvas');
+        sign.dataset.standIn = '';
+        sign.dataset.sign = 'drawing';
+        element.append(sign);
+      }
+      if (!on) standIn?.remove();
+      getComputedStyle(element).getPropertyValue('--line-fade-solid');
+      return element
+        .getAnimations()
+        .map((animation) =>
+          animation instanceof CSSTransition ? animation.transitionProperty : 'other',
+        );
+    }, drawing);
+  expect(await mask()).toMatch(/30%.*72%/);
+  expect(await markSign(true)).toEqual(
+    expect.arrayContaining(['--line-fade-solid', '--line-fade-clear']),
+  );
+  await expect.poll(mask).toMatch(/75%.*100%/);
+  expect(await markSign(false)).toEqual(
+    expect.arrayContaining(['--line-fade-solid', '--line-fade-clear']),
+  );
+  await expect.poll(mask).toMatch(/30%.*72%/);
+});
+
+test('with reduced motion, the mask of a drawn sign changes at once', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const widget = await openCircle(page, 'dark', BACKDROPS.dark);
+  const changed = await widget
+    .locator('canvas')
+    .first()
+    .evaluate((canvas) => {
+      const element = canvas.parentElement;
+      if (element === null) return { running: -1, mask: '' };
+      const sign = element.ownerDocument.createElement('canvas');
+      sign.dataset.sign = 'drawing';
+      element.append(sign);
+      const style = getComputedStyle(element);
+      return {
+        running: element.getAnimations().length,
+        mask: style.maskImage || style.getPropertyValue('-webkit-mask-image'),
+      };
+    });
+  expect(changed.running).toBe(0);
+  expect(changed.mask).toMatch(/75%.*100%/);
 });
 
 test('the controls come with the pointer the window relays, leave with it, and show for the keyboard', async ({
