@@ -16,6 +16,7 @@ export const DEFAULT_ASSISTANT_VALUES = {
   speechVolume: 0.8,
   speechRate: 1,
   projectRequestDelayMs: 3000,
+  nameWatermark: false,
   listeningHours: { enabled: false, start: '08:00', end: '19:00', days: [1, 2, 3, 4, 5] },
   teamsSending: false,
   allowedConnectors: null,

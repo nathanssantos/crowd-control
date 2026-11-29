@@ -813,6 +813,7 @@ describe('own settings', () => {
       'listeningHours',
       'model',
       'name',
+      'nameWatermark',
       'personaPath',
       'personaText',
       'personaTraits',

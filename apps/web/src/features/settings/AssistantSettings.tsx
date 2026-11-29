@@ -229,6 +229,16 @@ export function AssistantSettings({ settings, projects, saving, save }: Assistan
       />
       <Switch
         size="sm"
+        label={words.nameWatermark}
+        description={words.nameWatermarkDescription}
+        checked={settings.nameWatermark}
+        disabled={saving}
+        onCheckedChange={(nameWatermark) => {
+          save({ nameWatermark });
+        }}
+      />
+      <Switch
+        size="sm"
         label={words.wakeByVoice}
         description={words.wakeByVoiceDescription}
         checked={settings.wakeByVoice}
