@@ -920,13 +920,11 @@ describe('the native window of the helper', () => {
     const assistantOpenInClaudeCode = vi
       .fn<ApiClient['assistantOpenInClaudeCode']>()
       .mockResolvedValue({ terminalId: 'terminal-x', sessionId: 'claude-1' });
-    const terminalOpening = vi
-      .fn<ApiClient['terminalOpening']>()
-      .mockResolvedValue({
-        terminalId: 'terminal-x',
-        command: 'claude --resume claude-1',
-        directory: '/home',
-      });
+    const terminalOpening = vi.fn<ApiClient['terminalOpening']>().mockResolvedValue({
+      terminalId: 'terminal-x',
+      command: 'claude --resume claude-1',
+      directory: '/home',
+    });
     renderFace({ client: { assistantOpenInClaudeCode, terminalOpening } });
     await waitFor(() => {
       expect(assistantOpenInClaudeCode).toHaveBeenCalledTimes(1);
