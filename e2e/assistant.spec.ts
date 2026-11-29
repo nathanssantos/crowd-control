@@ -139,6 +139,37 @@ test('in an open conversation the face follows one spoken turn: rest, listening,
   expect([...order].sort((a, b) => a - b)).toEqual(order);
 });
 
+test('a model and an effort changed from outside show on the face without a reload', async ({
+  page,
+}) => {
+  await openFace(page);
+  await call(page, 'POST', '/settings', { assistant: { model: 'haiku', effort: 'low' } });
+  await expect(page.getByRole('combobox', { name: 'Modelo' })).toHaveText('Haiku');
+  await expect(page.getByRole('combobox', { name: 'Esforço' })).toHaveText('Baixo');
+  await call(page, 'POST', '/settings', { assistant: { model: 'sonnet', effort: null } });
+  await expect(page.getByRole('combobox', { name: 'Modelo' })).toHaveText('Sonnet');
+});
+
+test('at rest the face shows no control; the pointer and the keyboard bring them', async ({
+  page,
+}) => {
+  await openFace(page);
+  const opacity = () =>
+    page.locator('[data-controls]').evaluate((element) => getComputedStyle(element).opacity);
+  const pointer = (kind: 'pointerover' | 'pointerout') =>
+    page.getByRole('heading', { level: 1, name: NAME }).evaluate((heading, type) => {
+      heading.dispatchEvent(new PointerEvent(type, { bubbles: true, relatedTarget: null }));
+    }, kind);
+  await expect.poll(opacity).toBe('0');
+  await expect(page.locator('[data-mode-mark="manual"]')).toBeVisible();
+  await pointer('pointerover');
+  await expect.poll(opacity).toBe('1');
+  await pointer('pointerout');
+  await expect.poll(opacity).toBe('0');
+  await page.keyboard.press('Tab');
+  await expect.poll(opacity).toBe('1');
+});
+
 test('holding the button listens while it is held', async ({ page }) => {
   await openFace(page);
   const talk = page.getByRole('button', { name: 'Falar' });
