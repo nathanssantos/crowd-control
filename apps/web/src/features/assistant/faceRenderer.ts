@@ -6,6 +6,7 @@ import {
   fallbackHeight,
   heardSpectrum,
   levelToward,
+  loudnessOf,
   SPECTRUM_BANDS,
   spectrumToward,
   motionFor,
@@ -396,8 +397,8 @@ export function startFace(canvas: HTMLCanvasElement, inputs: FaceInputs): () => 
     const reduced = inputs.reduced();
     const motion = motionFor(reduced);
     const levels = inputs.levels();
-    const heardInput = (levels?.input ?? 0) * motion.levelShare;
-    const heardOutput = (levels?.output ?? 0) * motion.levelShare;
+    const heardInput = loudnessOf(levels?.inputBands, levels?.input ?? 0) * motion.levelShare;
+    const heardOutput = loudnessOf(levels?.outputBands, levels?.output ?? 0) * motion.levelShare;
     const heardInputBands = heardSpectrum(levels?.inputBands, motion.levelShare);
     const heardOutputBands = heardSpectrum(levels?.outputBands, motion.levelShare);
     const stillAt = inputs.stillAt();

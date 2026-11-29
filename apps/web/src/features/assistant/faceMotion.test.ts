@@ -3,6 +3,7 @@ import {
   echoToward,
   fallbackHeight,
   heardSpectrum,
+  loudnessOf,
   SPECTRUM_BANDS,
   spectrumToward,
   levelToward,
@@ -86,5 +87,20 @@ describe('how the face moves', () => {
       motionFor(true).levelShare,
     );
     expect(calm?.[0]).toBeLessThan(1);
+  });
+
+  it('with a spectrum the height comes from the loudness of the bands, not from the level', () => {
+    const silent = Array.from({ length: SPECTRUM_BANDS }, () => 0);
+    const voiced = Array.from({ length: SPECTRUM_BANDS }, (_, band) => (band < 6 ? 0.6 : 0.2));
+    expect(loudnessOf(silent, 0.8)).toBe(0);
+    expect(loudnessOf(voiced, 0.03)).toBeGreaterThan(0.5);
+    expect(
+      loudnessOf(
+        Array.from({ length: SPECTRUM_BANDS }, () => 1),
+        0,
+      ),
+    ).toBe(1);
+    expect(loudnessOf(undefined, 0.4)).toBe(0.4);
+    expect(loudnessOf([0.5], 0.4)).toBe(0.4);
   });
 });

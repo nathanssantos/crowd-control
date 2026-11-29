@@ -66,11 +66,10 @@ float bandShape(float x, float t, float phase, float bands[BANDS]) {
   for (int k = 0; k < BANDS; k++) {
     float position = float(k) / float(BANDS - 1);
     float frequency = 5.0 * pow(14.0, position);
-    float weight = 1.0 - 0.6 * position;
     float offset = hash(float(k) * 1.7) * 6.2831853;
-    sum += bands[k] * weight * sin(x * frequency + t * (1.5 + 0.22 * frequency) + offset + phase * (1.0 + position));
+    sum += bands[k] * sin(x * frequency + t * (1.5 + 0.22 * frequency) + offset + phase * (1.0 + position));
   }
-  return softClip(sum / 2.4);
+  return softClip(sum / 3.2);
 }
 
 float listenWave(float x, float t) {
@@ -112,8 +111,8 @@ float speakWave(float x, float t, float level, float phase) {
   float w = 0.55 * sin(x * 13.0 + t * 5.4 + phase)
     + 0.3 * sin(x * 29.0 - t * 8.1 + phase * 1.7)
     + 0.15 * sin(x * 61.0 + t * 12.7 - phase);
-  float voiced = mix(w, bandShape(x, t, phase, u_outputBands), u_outputSpectrum);
-  float shaped = softClip(voiced * drive) / softClip(drive);
+  float carried = softClip(w * drive) / softClip(drive);
+  float shaped = mix(carried, bandShape(x, t, phase, u_outputBands) + 0.3 * (1.0 - level) * carried, u_outputSpectrum);
   float jitter = (noise(vec2(x * 55.0 + phase * 5.0, t * 16.0)) - 0.5) * 0.22 * level * u_glitches;
   return envelope(x) * (0.16 + 0.56 * level) * (shaped + jitter);
 }

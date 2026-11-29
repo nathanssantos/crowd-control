@@ -1,7 +1,48 @@
+import { z } from 'zod';
 import { SPECTRUM_BANDS } from './faceMotion.ts';
+import recorded from './spectrumFrames.json';
 
-export const SPECTRUM_PRESETS = ['none', 'lowVoice', 'sharp', 'music', 'silence'] as const;
+const RECORDED = [
+  'assistantSpeaking',
+  'vowel',
+  'consonant',
+  'personSpeaking',
+  'quietRoom',
+] as const;
+type Recorded = (typeof RECORDED)[number];
+const DRAWN = ['lowVoice', 'sharp', 'music', 'silence'] as const;
+type Drawn = (typeof DRAWN)[number];
+
+export const SPECTRUM_PRESETS = ['none', ...DRAWN, ...RECORDED] as const;
 export type SpectrumPreset = (typeof SPECTRUM_PRESETS)[number];
+
+const recordingSchema = z.object({
+  side: z.enum(['input', 'output']),
+  frames: z
+    .array(
+      z.object({
+        level: z.number(),
+        bands: z.array(z.number().min(0).max(1)).length(SPECTRUM_BANDS),
+      }),
+    )
+    .min(1),
+});
+const fixtureSchema = z.object({
+  frameMs: z.number().positive(),
+  bandCount: z.literal(SPECTRUM_BANDS),
+  recordings: z.object(
+    Object.fromEntries(RECORDED.map((name) => [name, recordingSchema])) as Record<
+      Recorded,
+      typeof recordingSchema
+    >,
+  ),
+});
+const FIXTURE = fixtureSchema.parse(recorded);
+export const SPECTRUM_FRAME_MS = FIXTURE.frameMs;
+
+function isRecorded(preset: SpectrumPreset): preset is Recorded {
+  return RECORDED.some((name) => name === preset);
+}
 
 interface Bump {
   band: number;
@@ -9,7 +50,7 @@ interface Bump {
   spread: number;
 }
 
-const BUMPS: Record<Exclude<SpectrumPreset, 'none'>, Bump[]> = {
+const BUMPS: Record<Drawn, Bump[]> = {
   lowVoice: [
     { band: 1, height: 0.85, spread: 1.5 },
     { band: 4, height: 0.55, spread: 2 },
@@ -27,8 +68,13 @@ const BUMPS: Record<Exclude<SpectrumPreset, 'none'>, Bump[]> = {
   silence: [],
 };
 
-export function spectrumOf(preset: SpectrumPreset): number[] | null {
+export function spectrumOf(preset: SpectrumPreset, elapsedMs = 0): number[] | null {
   if (preset === 'none') return null;
+  if (isRecorded(preset)) {
+    const { frames } = FIXTURE.recordings[preset];
+    const index = Math.floor(Math.max(elapsedMs, 0) / SPECTRUM_FRAME_MS) % frames.length;
+    return frames[index]?.bands ?? null;
+  }
   return Array.from({ length: SPECTRUM_BANDS }, (_, band) =>
     Math.min(
       1,
