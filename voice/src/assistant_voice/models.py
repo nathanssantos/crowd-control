@@ -120,7 +120,6 @@ KOKORO_VOICES = {
     name: _kokoro(f"voices/{name}.pt", size_bytes, sha256, f"sha256:{sha256}")
     for name, _grade, size_bytes, sha256 in VOICE_CATALOG_ROWS
 }
-DEFAULT_VOICE_FILES = tuple(KOKORO_VOICES[name] for name in ("pm_alex", "pm_santa", "pf_dora"))
 OPEN_WAKE_WORD_MELSPECTROGRAM = _open_wake_word(
     "melspectrogram.onnx", 1087958, "ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f"
 )
@@ -139,12 +138,11 @@ SILERO_VAD = ModelFile(
     published_checksums=("git-blob-sha1:f3aa68d990e039c19832edc9c04f79e473bf71b3",),
 )
 
-ALL_MODEL_FILES: tuple[ModelFile, ...] = (
+ENGINE_MODEL_FILES: tuple[ModelFile, ...] = (
     WHISPER_LARGE,
     WHISPER_SMALL,
     KOKORO_CONFIG,
     KOKORO_WEIGHTS,
-    *DEFAULT_VOICE_FILES,
     OPEN_WAKE_WORD_MELSPECTROGRAM,
     OPEN_WAKE_WORD_EMBEDDING,
     OPEN_WAKE_WORD_STOCK_MODEL,

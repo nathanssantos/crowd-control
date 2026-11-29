@@ -11,7 +11,7 @@ from pathlib import Path
 
 from assistant_voice.checksums import digest_file, published_checksum_matches
 from assistant_voice.models import (
-    ALL_MODEL_FILES,
+    ENGINE_MODEL_FILES,
     KOKORO_VOICES,
     WHISPER_CPP_COMMIT,
     WHISPER_CPP_REPOSITORY,
@@ -19,12 +19,27 @@ from assistant_voice.models import (
     ModelFile,
 )
 from assistant_voice.paths import models_dir, whisper_build_dir, whisper_server_binary, whisper_source_dir
+from assistant_voice.voices import OFFERED_VOICE_FILES
 
 DOWNLOAD_CHUNK_BYTES = 4 * 1024 * 1024
+SETUP_MODEL_FILES: tuple[ModelFile, ...] = (*ENGINE_MODEL_FILES, *OFFERED_VOICE_FILES)
+VOICE_FLAG_HELP = (
+    "usage: python -m assistant_voice.setup [--voice <id> ...]\n"
+    "  --voice  developer tool: fetch any voice of the engine's table, offered to the product or not"
+)
 
 
-class TlsInterceptedError(RuntimeError):
-    pass
+class DownloadError(RuntimeError):
+    reason = "network"
+
+
+class TlsInterceptedError(DownloadError):
+    reason = "tls"
+
+
+class ChecksumMismatchError(DownloadError):
+    reason = "checksum"
+
 MANIFEST_NAME = "manifest.json"
 
 
@@ -61,7 +76,7 @@ def _verify(model: ModelFile, path: Path) -> dict[str, object]:
         if not published_checksum_matches(checksum, digests)
     ]
     if problems:
-        raise RuntimeError(f"{model.key}: " + "; ".join(problems))
+        raise ChecksumMismatchError(f"{model.key}: " + "; ".join(problems))
     return {
         "url": model.url,
         "size_bytes": digests.size_bytes,
@@ -78,10 +93,11 @@ def _download(model: ModelFile) -> float:
     try:
         with urllib.request.urlopen(model.url, context=context) as response, partial.open("wb") as target:
             shutil.copyfileobj(response, target, DOWNLOAD_CHUNK_BYTES)
-    except (ssl.SSLCertVerificationError, urllib.error.URLError) as error:
+    except OSError as error:
         partial.unlink(missing_ok=True)
-        if not isinstance(getattr(error, "reason", error), ssl.SSLCertVerificationError):
-            raise
+        cause = error.reason if isinstance(error, urllib.error.URLError) else error
+        if not isinstance(cause, ssl.SSLCertVerificationError):
+            raise DownloadError(f"download failed for {model.url}: {cause}") from error
         raise TlsInterceptedError(
             f"TLS certificate check failed for {model.url}. A VPN may be intercepting the connection. "
             "Certificate checks stay on: stop and report."
@@ -93,9 +109,9 @@ def _download(model: ModelFile) -> float:
 
 def fetch_models() -> None:
     manifest = _read_manifest()
-    total = sum(model.size_bytes for model in ALL_MODEL_FILES)
-    print(f"Models: {len(ALL_MODEL_FILES)} files, {format_size(total)} in total, into {models_dir()}")
-    for model in ALL_MODEL_FILES:
+    total = sum(model.size_bytes for model in SETUP_MODEL_FILES)
+    print(f"Models: {len(SETUP_MODEL_FILES)} files, {format_size(total)} in total, into {models_dir()}")
+    for model in SETUP_MODEL_FILES:
         if model.path.exists():
             manifest[model.key] = {**manifest.get(model.key, {}), **_verify(model, model.path)}
             print(f"  ok      {model.key} ({format_size(model.size_bytes)})")
@@ -116,7 +132,7 @@ def install_voice(voice_id: str) -> dict[str, object]:
     elapsed = _download(voice)
     try:
         verified = _verify(voice, voice.path)
-    except RuntimeError:
+    except ChecksumMismatchError:
         voice.path.unlink(missing_ok=True)
         raise
     return {"id": voice_id, **verified, "downloaded": True, "download_seconds": round(elapsed, 1)}
@@ -167,6 +183,9 @@ def build_whisper_cpp() -> None:
 
 
 def main() -> None:
+    if sys.argv[1:2] in (["-h"], ["--help"]) or sys.argv[1:] == ["--voice"]:
+        print(VOICE_FLAG_HELP)
+        return
     if len(sys.argv) > 2 and sys.argv[1] == "--voice":
         for voice_id in sys.argv[2:]:
             print(json.dumps(install_voice(voice_id)))

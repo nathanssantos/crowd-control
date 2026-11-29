@@ -12,6 +12,7 @@ from assistant_voice.process.runtime import KokoroRuntime
 from assistant_voice.process.settings import VoiceSettings
 from assistant_voice.process.timeline import PlaybackTimeline
 from assistant_voice.speech import VoiceNotInstalledError
+from assistant_voice.voices import engine_speed
 
 Emit = Callable[[str, dict[str, object]], None]
 KOKORO_READY_TIMEOUT_SECONDS = 60.0
@@ -32,6 +33,7 @@ class SpeechRequest:
     speech_id: str
     text: str
     voice: str
+    rate: float | None = None
 
 
 class _Stopped(Exception):
@@ -129,6 +131,9 @@ class SpeechPlayer:
             voice=request.voice,
             foreign_terms=settings.foreign_terms_for(request.voice),
             keep_words=(settings.name,),
+            speed=lambda: engine_speed(
+                request.voice, request.rate if request.rate is not None else self._settings().speech_rate
+            ),
         )
         for index, spoken in enumerate(sentences):
             self._check(generation)
