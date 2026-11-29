@@ -11,7 +11,6 @@ import {
   withBody,
   withFrontMatter,
   type AnnounceOutcome,
-  type WriteOutcome,
   type TalkOutcome,
   VOICE_SIMULATIONS,
   type VoiceSimulation,
@@ -90,7 +89,6 @@ export interface AssistantHost {
   talk: (action: TalkAction) => TalkOutcome;
   dictate: (action: TalkAction, sessionId: string) => TalkOutcome;
   announce: (text: string, voice?: string) => AnnounceOutcome;
-  write: (text: string) => WriteOutcome;
   showWindow: (
     visible: boolean,
     shown?: { format?: 'widget' | 'window'; action?: WindowAction },
@@ -762,7 +760,6 @@ function runtimeMethods({ runtime, options }: HostParts) {
   return {
     talk: (action: TalkAction) => runtime.talk(action),
     announce: (text: string, voice?: string) => runtime.announce(text, voice),
-    write: (text: string) => runtime.write(text),
     dictate: (action: TalkAction, sessionId: string) =>
       runtime.dictate(action, {
         sessionId,

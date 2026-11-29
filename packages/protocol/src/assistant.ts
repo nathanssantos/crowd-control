@@ -24,7 +24,6 @@ export const ASSISTANT_WINDOW_ROUTE = '/api/assistant/window';
 export const ASSISTANT_TURN_REPORT_PREFIX = 'assistant.turn ';
 export const ASSISTANT_DICTATE_ROUTE = '/api/assistant/dictate';
 export const ASSISTANT_ANNOUNCE_ROUTE = '/api/assistant/announce';
-export const ASSISTANT_WRITE_ROUTE = '/api/assistant/write';
 export const ASSISTANT_CONVERSATION_ROUTE = '/api/assistant/conversation';
 export const ASSISTANT_PENDING_REQUEST_ROUTE = '/api/assistant/pending-request';
 export const PENDING_REQUEST_ACTIONS = ['send', 'cancel'] as const;
@@ -53,7 +52,6 @@ const MOST_PHRASES = 8;
 const SETTING_TEXT_LENGTH = 200;
 const LAST_WEEKDAY = 6;
 const ANNOUNCEMENT_LENGTH = 400;
-const WRITTEN_LENGTH = 2000;
 const MIN_CONVERSATION_SECONDS = 5;
 const MAX_CONVERSATION_SECONDS = 600;
 const SHORTEST_END_OF_SPEECH_MS = 400;
@@ -493,11 +491,6 @@ export const announceBodySchema = z.object({
   voice: z.string().min(1).optional(),
 });
 export type AnnounceBody = z.infer<typeof announceBodySchema>;
-
-export const writeBodySchema = z.object({
-  text: z.string().trim().min(1).max(WRITTEN_LENGTH),
-});
-export type WriteBody = z.infer<typeof writeBodySchema>;
 
 export const assistantConversationChoiceSchema = z.object({
   sessionId: z.string().min(1).nullable(),

@@ -456,18 +456,6 @@ describe('the routes of the assistant', () => {
     await post('/api/assistant/simulate', { kind: 'hand_over', terminalId: null });
   });
 
-  it('a written request shows as the person words, gets an answer, and empty text is refused', async () => {
-    const { post, snapshot, clock } = await start();
-    expect((await post('/api/assistant/write', { text: 'conta uma história' })).statusCode).toBe(
-      204,
-    );
-    clock.advance(LONG);
-    const captions = (await snapshot()).view.captions;
-    expect(captions.find((caption) => caption.role === 'person')?.text).toBe('conta uma história');
-    expect(captions.some((caption) => caption.role === 'assistant')).toBe(true);
-    expect((await post('/api/assistant/write', { text: '   ' })).statusCode).toBe(400);
-  });
-
   it('the native window is unavailable without the helper; with it, the button shows and hides it', async () => {
     const { post } = await start();
     const refused = await post('/api/assistant/window', { visible: true });

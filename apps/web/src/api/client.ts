@@ -3,7 +3,6 @@ import type {
   PendingRequestAction,
   AssistantVoice,
   WindowBody,
-  AssistantConversations,
   Account,
   AccountResponse,
   AdapterPreview,
@@ -126,7 +125,6 @@ export interface ApiClient {
   assistant: () => Promise<AssistantSnapshot>;
   assistantTalk: (action: TalkAction) => Promise<void>;
   assistantShowWindow: (body: WindowBody) => Promise<void>;
-  assistantWrite: (text: string) => Promise<void>;
   assistantMute: (muted: boolean) => Promise<AssistantStatus>;
   assistantStop: () => Promise<void>;
   assistantOpenInClaudeCode: () => Promise<OpenInClaudeCodeResult>;
@@ -138,10 +136,6 @@ export interface ApiClient {
   assistantVoices: () => Promise<AssistantVoice[]>;
   assistantInstallVoice: (voiceId: string) => Promise<AssistantVoice>;
   assistantPreviewVoice: (voiceId: string, text: string) => Promise<void>;
-  assistantConversations: () => Promise<AssistantConversations>;
-  assistantChooseConversation: (sessionId: string | null) => Promise<AssistantConversations>;
-  assistantChooseProjectConversation: (sessionId: string | null) => Promise<AssistantConversations>;
-  assistantReopenProjectConversation: (sessionId: string) => Promise<AssistantConversations>;
   assistantPendingRequest: (action: PendingRequestAction) => Promise<void>;
   openAssistantLevels: (handlers: LevelsStreamHandlers) => EventStream;
 }

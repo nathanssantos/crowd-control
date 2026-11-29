@@ -7,7 +7,6 @@ import {
   ASSISTANT_LEVELS_SOCKET_PATH,
   ASSISTANT_ROUTE,
   ASSISTANT_WINDOW_ROUTE,
-  ASSISTANT_WRITE_ROUTE,
   ASSISTANT_PENDING_REQUEST_ROUTE,
   ASSISTANT_CONVERSATION_ROUTE,
   pendingRequestBodySchema,
@@ -22,7 +21,6 @@ import {
   simulateBodySchema,
   talkBodySchema,
   windowBodySchema,
-  writeBodySchema,
   type AssistantConversations,
 } from '@crowd-control/protocol';
 import type { FastifyInstance, FastifyReply } from 'fastify';
@@ -121,12 +119,6 @@ function registerSpeechRoutes(server: FastifyInstance, assistant: AssistantHost)
     const outcome = assistant.announce(text, voice);
     if (outcome === 'spoken') return reply.code(204).send();
     return refused(reply, { error: outcome, message: ANNOUNCE_REFUSALS[outcome] });
-  });
-
-  server.post(ASSISTANT_WRITE_ROUTE, async (request, reply) => {
-    const outcome = assistant.write(writeBodySchema.parse(request.body).text);
-    if (outcome === 'sent') return reply.code(204).send();
-    return refused(reply, { error: outcome, message: REFUSALS.unavailable });
   });
 
   server.post(ASSISTANT_DICTATE_ROUTE, async (request, reply) => {

@@ -1,6 +1,5 @@
 import type { WorkspaceState } from '@crowd-control/core';
 import {
-  assistantConversationsSchema,
   assistantVoiceSchema,
   assistantVoicesResponseSchema,
   voiceInstallPath,
@@ -288,7 +287,6 @@ function assistantCalls({
   | 'assistant'
   | 'assistantTalk'
   | 'assistantShowWindow'
-  | 'assistantWrite'
   | 'assistantMute'
   | 'assistantStop'
   | 'assistantOpenInClaudeCode'
@@ -304,9 +302,6 @@ function assistantCalls({
     },
     assistantShowWindow: async (body) => {
       await post('/assistant/window', body);
-    },
-    assistantWrite: async (text) => {
-      await post('/assistant/write', { text });
     },
     assistantMute: async (muted) =>
       mutedSchema.parse(await answerTo('/assistant/mute', { muted })).status,
@@ -335,14 +330,7 @@ function assistantConversationCalls({
   post,
   answerTo,
 }: Transport): Calls<
-  | 'assistantModels'
-  | 'assistantVoices'
-  | 'assistantInstallVoice'
-  | 'assistantPreviewVoice'
-  | 'assistantConversations'
-  | 'assistantReopenProjectConversation'
-  | 'assistantChooseProjectConversation'
-  | 'assistantChooseConversation'
+  'assistantModels' | 'assistantVoices' | 'assistantInstallVoice' | 'assistantPreviewVoice'
 > {
   return {
     assistantModels: async () =>
@@ -357,18 +345,6 @@ function assistantConversationCalls({
     assistantPreviewVoice: async (voiceId, text) => {
       await post('/assistant/announce', { text, voice: voiceId });
     },
-    assistantConversations: async () =>
-      assistantConversationsSchema.parse(await getJson('/assistant/conversation')),
-    assistantReopenProjectConversation: async (sessionId) =>
-      assistantConversationsSchema.parse(
-        await answerTo('/assistant/conversation', { project: { sessionId, reopen: true } }),
-      ),
-    assistantChooseProjectConversation: async (sessionId) =>
-      assistantConversationsSchema.parse(
-        await answerTo('/assistant/conversation', { project: { sessionId } }),
-      ),
-    assistantChooseConversation: async (sessionId) =>
-      assistantConversationsSchema.parse(await answerTo('/assistant/conversation', { sessionId })),
   };
 }
 
