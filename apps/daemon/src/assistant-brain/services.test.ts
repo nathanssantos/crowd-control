@@ -456,6 +456,83 @@ describe('the assistant brain, wired in the service', () => {
     services.stop();
   });
 
+  it('open in Claude Code, model, effort and mode are one value in the terminal and in the face', async () => {
+    const {
+      services,
+      sessions,
+      server,
+      settle,
+      commandsSent,
+      dataDirectory,
+      manager,
+      terminals,
+      bench,
+    } = setup();
+    await services.start();
+    services.brain.send(TURN);
+    await settle();
+    sessions[0]!.options.handlers.onInit({
+      sessionId: 'claude-7',
+      model: 'm',
+      tools: [],
+      mcpServers: [],
+    });
+    manager.updateSettings({ assistant: { effort: 'medium' } });
+    await services.handOver.open();
+    const { command } = await services.handOver.commandFor();
+    expect(command).toContain("--model 'sonnet' --effort 'medium'");
+    const transcript = join(dataDirectory, 'session.jsonl');
+    writeFileSync(transcript, '');
+    const secret = readFileSync(join(dataDirectory, ASSISTANT_TOOLS_SECRET_FILE), 'utf8').trim();
+    const hook = (body: object) =>
+      server.inject({
+        method: 'POST',
+        url: TERMINAL_HOOK_PATH,
+        headers: { authorization: `${TOKEN_SCHEME} ${secret}` },
+        payload: { transcript_path: transcript, ...body },
+      });
+    await hook({
+      hook_event_name: 'UserPromptSubmit',
+      prompt: 'digitado',
+      effort: 'high',
+      permission_mode: 'plan',
+    });
+    appendFileSync(
+      transcript,
+      `${JSON.stringify({ type: 'assistant', uuid: 'a1', message: { model: 'claude-opus-5-5', content: [{ type: 'text', text: 'Oi.' }] } })}\n`,
+    );
+    await hook({ hook_event_name: 'Stop' });
+    const assistant = () => manager.snapshot().settings.assistant;
+    expect(assistant()).toMatchObject({ model: 'opus', effort: 'high' });
+    const modes = bench.store
+      .readStream(ASSISTANT_STREAM, 0)
+      .filter((event) => event.type === 'assistant.terminal_seen');
+    expect(modes.map((event) => event.payload)).toEqual([{ permissionMode: 'plan' }]);
+    const before = commandsSent().length;
+    manager.updateSettings({ assistant: { model: 'haiku' } });
+    await settle();
+    expect(
+      commandsSent()
+        .slice(before)
+        .map((event) => event.payload),
+    ).toMatchObject([
+      { command: { kind: 'type_into_terminal', terminalId: 'terminal-1', text: '/exit' } },
+    ]);
+    bench.store.append({
+      type: 'terminal.closed',
+      payload: { terminalId: 'terminal-1', end: 'exited', exitCode: 0 },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(terminals).toEqual([
+      { kind: 'assistant_conversation' },
+      { kind: 'assistant_conversation' },
+    ]);
+    expect((await services.handOver.commandFor()).command).toContain(
+      "--model 'haiku' --effort 'high'",
+    );
+    services.stop();
+  });
+
   it('closed in Claude Code, asking to open it waits for the answer to end, then opens', async () => {
     const { services, sessions, settle, terminals, run } = setup();
     await services.start();

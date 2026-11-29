@@ -30,6 +30,7 @@ export interface HandOverOptions {
   toolsSecret: string;
   hookUrl?: string;
   rules?: string;
+  sessionOptions?: () => { model: string; effort: string | null };
   openTerminal: (purpose: TerminalPurpose) => Promise<OpenedTerminal>;
   release: () => void;
   resume: () => void;
@@ -75,6 +76,15 @@ export function terminalHookSettings(curlFile: string): { hooks: Record<string, 
       SessionEnd: [entry(END_TIMEOUT_SECONDS, false)],
     },
   };
+}
+
+function sessionFlags(session: { model: string; effort: string | null } | undefined): string[] {
+  if (session === undefined) return [];
+  return [
+    '--model',
+    shellQuoted(session.model),
+    ...(session.effort === null ? [] : ['--effort', shellQuoted(session.effort)]),
+  ];
 }
 
 export function shellQuoted(value: string): string {
@@ -172,6 +182,7 @@ export function createHandOver(options: HandOverOptions): HandOverService {
         '--mcp-config',
         shellQuoted(configFile),
         ...(settingsFile === null ? [] : ['--settings', shellQuoted(settingsFile)]),
+        ...sessionFlags(options.sessionOptions?.()),
       ];
       return Promise.resolve({ command: parts.join(' '), directory: options.home() });
     },

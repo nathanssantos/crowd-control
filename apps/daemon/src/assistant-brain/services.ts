@@ -61,6 +61,7 @@ import { type BrainAdapter, createBrainAdapter, type CreateBrain } from './brain
 import { createSyncedBrain } from './synced-brain.ts';
 import { createTerminalBrain, SERVICE_MARK } from './terminal-brain.ts';
 import { TERMINAL_HOOK_PATH } from './terminal-hook.ts';
+import { createTerminalSettings } from './terminal-settings.ts';
 import { createEventCommandChannel, type EventCommandChannel } from './command-channel.ts';
 import { createHandOver, type HandOverService } from './hand-over.ts';
 import { createMemory } from './memory.ts';
@@ -481,6 +482,23 @@ export function createAssistantBrainServices(
     attach: (words) => delivery.cardsFor(words),
     waitsForYou: () => flow?.waitsForYou() ?? false,
     mask: mask.mask,
+    seen: (seen) => {
+      terminalSettings.seen(seen);
+    },
+  });
+  const terminalSettings = createTerminalSettings({
+    settings: () => ({ model: settings().model, effort: settings().effort }),
+    write: (patch) => {
+      manager.updateSettings({ assistant: patch });
+    },
+    recordMode: (permissionMode) => {
+      record({ type: 'assistant.terminal_seen', payload: { permissionMode } });
+    },
+    inTerminal: () => handedOverTerminal() !== null,
+    idle: () => !terminalBrain.busy(),
+    restart: () => {
+      void conversation.close();
+    },
   });
   const brain = createSyncedBrain({
     service: serviceBrain,
@@ -519,6 +537,7 @@ export function createAssistantBrainServices(
     toolsSecret,
     hookUrl: `http://${LOOPBACK_HOST}:${String(config.port)}${TERMINAL_HOOK_PATH}`,
     rules: TERMINAL_RULES,
+    sessionOptions: () => ({ model: settings().model, effort: settings().effort }),
     openTerminal: options.openTerminal,
     release: () => {
       brain.release();
@@ -551,6 +570,20 @@ export function createAssistantBrainServices(
       text: EXIT_COMMAND,
     });
     return result.outcome === 'done';
+  };
+
+  const followTerminal = (event: EventEnvelope) => {
+    if (event.type === 'assistant.handed_over') terminalSettings.opened();
+    if (event.type === 'workspace.settings_changed') {
+      queueMicrotask(() => {
+        terminalSettings.settingsChanged();
+      });
+    }
+    if (event.type === 'assistant.taken_back' && terminalSettings.reopenAfterClose()) {
+      setTimeout(() => {
+        void handOver.open().catch(() => undefined);
+      }, 0).unref();
+    }
   };
 
   let unsubscribe: () => void = () => undefined;
@@ -610,6 +643,7 @@ export function createAssistantBrainServices(
           return;
         }
         handOver.watch(event);
+        followTerminal(event);
         if (!event.type.startsWith('assistant.')) queueMicrotask(collectNotices);
       });
       await ensureAssistantHome(home(), options.git ?? runGit);

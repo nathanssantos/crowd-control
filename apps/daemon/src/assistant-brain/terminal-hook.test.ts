@@ -50,7 +50,16 @@ describe('the hooks of the assistant terminal', () => {
         additionalContext: 'Memória: nada.',
       },
     });
-    expect(prompts).toEqual([{ prompt: 'e o deploy?', transcriptPath: '/t/s.jsonl' }]);
+    expect(prompts).toEqual([
+      { prompt: 'e o deploy?', transcriptPath: '/t/s.jsonl', permissionMode: null, effort: null },
+    ]);
+    await hook({
+      hook_event_name: 'UserPromptSubmit',
+      prompt: 'oi',
+      permission_mode: 'plan',
+      effort: 'high',
+    });
+    expect(prompts.at(-1)).toMatchObject({ permissionMode: 'plan', effort: 'high' });
   });
 
   it('with nothing to add, or with a context that takes too long, the prompt goes as it is', async () => {

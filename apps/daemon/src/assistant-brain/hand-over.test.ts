@@ -12,7 +12,14 @@ import {
 
 const SECRET = 'tool-secret-0123456789-abcdefghijklmnopqrstuvwxyz';
 
-function setup(options: { sessionId?: string | null; failOpen?: boolean; synced?: boolean } = {}) {
+function setup(
+  options: {
+    sessionId?: string | null;
+    failOpen?: boolean;
+    synced?: boolean;
+    session?: { model: string; effort: string | null };
+  } = {},
+) {
   const dataDirectory = mkdtempSync(join(tmpdir(), 'crowd-control-hand-over-'));
   const events: DomainEvent[] = [];
   const opened: TerminalPurpose[] = [];
@@ -28,6 +35,9 @@ function setup(options: { sessionId?: string | null; failOpen?: boolean; synced?
     ...(options.synced
       ? { hookUrl: 'http://127.0.0.1:4317/hooks/assistant-terminal', rules: 'Regras fixas.' }
       : {}),
+    ...(options.session === undefined
+      ? {}
+      : { sessionOptions: () => options.session ?? { model: '', effort: null } }),
     openTerminal: (purpose) => {
       opened.push(purpose);
       return options.failOpen
@@ -102,6 +112,18 @@ describe('open in Claude Code', () => {
     service.takeBack('asked');
     expect(existsSync(settingsFile)).toBe(false);
     expect(existsSync(curlFile)).toBe(false);
+  });
+
+  it('the terminal opens with the model and the effort the face has, and no effort flag when none is set', async () => {
+    const withEffort = await setup({
+      session: { model: 'opus', effort: 'high' },
+    }).service.commandFor();
+    expect(withEffort.command).toMatch(/--model 'opus' --effort 'high'$/u);
+    const without = await setup({
+      session: { model: 'sonnet', effort: null },
+    }).service.commandFor();
+    expect(without.command).toMatch(/--model 'sonnet'$/u);
+    expect((await setup().service.commandFor()).command).not.toContain('--model');
   });
 
   it('opening releases the conversation and opens a terminal for it', async () => {

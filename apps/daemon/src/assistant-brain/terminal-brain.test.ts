@@ -8,6 +8,7 @@ import type { CommandResult } from './command-channel.ts';
 import { REST_ON_SCREEN } from './spoken-answer.ts';
 import {
   createTerminalBrain,
+  mainThreadModel,
   mainThreadTexts,
   NOT_TYPED,
   SERVICE_MARK,
@@ -278,6 +279,48 @@ describe('the conversation open in the terminal, by keyboard', () => {
       'started:terminal-typed-2',
       'done:terminal-typed-2',
     ]);
+  });
+});
+
+describe('what the terminal reports about itself', () => {
+  it('the effort and the mode come from the hooks, and the model from the messages of the main thread', async () => {
+    const seen: object[] = [];
+    const { brain, transcript, write } = rig({ seen: (report) => seen.push(report) });
+    await brain.prompted({
+      prompt: 'oi',
+      transcriptPath: transcript,
+      permissionMode: 'plan',
+      effort: 'high',
+    });
+    write(
+      line({
+        type: 'assistant',
+        uuid: 'm1',
+        isSidechain: true,
+        message: { model: 'claude-haiku-5', content: [{ type: 'text', text: 'Do subagente.' }] },
+      }),
+    );
+    write(
+      line({
+        type: 'assistant',
+        uuid: 'm2',
+        message: { model: 'claude-opus-5-5', content: [{ type: 'text', text: 'Oi.' }] },
+      }),
+    );
+    write(
+      line({
+        type: 'assistant',
+        uuid: 'm3',
+        message: { model: 'claude-opus-5-5', content: [{ type: 'tool_use', name: 'Bash' }] },
+      }),
+    );
+    brain.stopped({ transcriptPath: transcript, permissionMode: null, effort: null });
+    expect(seen).toEqual([
+      { effort: 'high', permissionMode: 'plan' },
+      { model: 'claude-opus-5-5' },
+    ]);
+    expect(mainThreadModel('not json')).toBeNull();
+    expect(mainThreadModel(line({ type: 'assistant', message: { model: '' } }))).toBeNull();
   });
 });
 

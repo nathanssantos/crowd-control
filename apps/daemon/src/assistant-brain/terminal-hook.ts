@@ -10,6 +10,8 @@ const hookSchema = z.looseObject({
   hook_event_name: z.string(),
   prompt: z.string().optional(),
   transcript_path: z.string().max(4_096).optional(),
+  permission_mode: z.string().max(100).optional(),
+  effort: z.string().max(100).optional(),
 });
 
 export interface TerminalHookOptions {
@@ -58,10 +60,11 @@ export function registerTerminalHook(server: FastifyInstance, options: TerminalH
     if (!options.active()) return reply.code(204).send();
     const hook = parsed.data;
     const transcriptPath = hook.transcript_path ?? null;
+    const reported = { permissionMode: hook.permission_mode ?? null, effort: hook.effort ?? null };
     switch (hook.hook_event_name) {
       case 'UserPromptSubmit': {
         const context = await withinTime(
-          options.brain.prompted({ prompt: hook.prompt ?? '', transcriptPath }),
+          options.brain.prompted({ prompt: hook.prompt ?? '', transcriptPath, ...reported }),
           options.contextWaitMs ?? CONTEXT_WAIT_MS,
           null,
         );
@@ -71,7 +74,7 @@ export function registerTerminalHook(server: FastifyInstance, options: TerminalH
         });
       }
       case 'Stop':
-        options.brain.stopped({ transcriptPath });
+        options.brain.stopped({ transcriptPath, ...reported });
         return reply.code(204).send();
       case 'SessionEnd':
         options.ended();

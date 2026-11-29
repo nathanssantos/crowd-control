@@ -10,13 +10,24 @@ export const SERVICE_MARK = '[Aviso do serviço]';
 const POLL_MS = 100;
 const READ_CHUNK_BYTES = 64 * 1024; // 64 KB
 
-export interface TerminalPrompt {
+export interface TerminalReport {
+  permissionMode?: string | null;
+  effort?: string | null;
+}
+
+export interface TerminalPrompt extends TerminalReport {
   prompt: string;
   transcriptPath: string | null;
 }
 
-export interface TerminalStop {
+export interface TerminalStop extends TerminalReport {
   transcriptPath: string | null;
+}
+
+export interface TerminalSeen {
+  model?: string;
+  effort?: string;
+  permissionMode?: string;
 }
 
 export interface TerminalBrainOptions {
@@ -31,6 +42,7 @@ export interface TerminalBrainOptions {
   waitsForYou: () => boolean;
   mask?: (text: string) => string;
   every?: (delayMs: number, task: () => void) => () => void;
+  seen?: (seen: TerminalSeen) => void;
 }
 
 export interface TerminalBrain extends Brain {
@@ -56,7 +68,18 @@ interface TranscriptLine {
   type?: unknown;
   isSidechain?: unknown;
   uuid?: unknown;
-  message?: { content?: unknown };
+  message?: { content?: unknown; model?: unknown };
+}
+
+export function mainThreadModel(line: string): string | null {
+  try {
+    const entry = JSON.parse(line) as TranscriptLine;
+    if (entry.type !== 'assistant' || entry.isSidechain === true) return null;
+    const model = entry.message?.model;
+    return typeof model === 'string' && model !== '' ? model : null;
+  } catch {
+    return null;
+  }
 }
 
 export function mainThreadTexts(line: string): { key: string; text: string }[] {
@@ -82,6 +105,11 @@ export class TranscriptFollower {
   private offset: number;
   private partial = '';
   private readonly seen = new Set<string>();
+  private model: string | null = null;
+
+  get lastModel(): string | null {
+    return this.model;
+  }
 
   constructor(private readonly path: string) {
     this.offset = existsSync(path) ? statSync(path).size : 0;
@@ -106,6 +134,7 @@ export class TranscriptFollower {
     }
     const lines = (this.partial + Buffer.concat(chunks).toString('utf8')).split('\n');
     this.partial = lines.pop() ?? '';
+    for (const line of lines) this.model = mainThreadModel(line) ?? this.model;
     return lines.flatMap((line) =>
       mainThreadTexts(line)
         .filter((block) => !this.seen.has(block.key))
@@ -168,10 +197,25 @@ export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrai
     if (part.text !== '') speak(open, part.text);
   };
 
+  let reportedModel: string | null = null;
+
   const readNew = () => {
     const open = turn;
     if (open?.follower == null) return;
     for (const block of open.follower.read()) take(open, block);
+    const model = open.follower.lastModel;
+    if (model !== null && model !== reportedModel) {
+      reportedModel = model;
+      options.seen?.({ model });
+    }
+  };
+
+  const report = (from: TerminalReport) => {
+    const seen: TerminalSeen = {
+      ...(from.effort ? { effort: from.effort } : {}),
+      ...(from.permissionMode ? { permissionMode: from.permissionMode } : {}),
+    };
+    if (seen.effort !== undefined || seen.permissionMode !== undefined) options.seen?.(seen);
   };
 
   const run = (command: AssistantCommand) => options.commands.run(command);
@@ -252,7 +296,8 @@ export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrai
       if (turn?.id !== turnId || terminalId === null) return;
       void run({ kind: 'interrupt_terminal', terminalId });
     },
-    prompted: async ({ prompt, transcriptPath }) => {
+    prompted: async ({ prompt, transcriptPath, ...reported }) => {
+      report(reported);
       if (turn !== null) finish();
       const { id, origin, text } = originOf(prompt);
       const utterance =
@@ -289,7 +334,8 @@ export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrai
       const parts = [context, decided, cards].filter((part): part is string => part !== null);
       return parts.length === 0 ? null : mask(parts.join('\n\n'));
     },
-    stopped: () => {
+    stopped: (stop) => {
+      report(stop);
       finish();
     },
     closed: () => {
