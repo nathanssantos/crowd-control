@@ -127,6 +127,13 @@ export type ListeningHours = z.infer<typeof listeningHoursSchema>;
 
 const PERCENT_TRAIT = z.number().int().min(0).max(100);
 
+const STEP_TOLERANCE = 1e-6;
+
+export function isSpeechRateStep(rate: number): boolean {
+  const steps = rate / SPEECH_RATE_STEP;
+  return Math.abs(steps - Math.round(steps)) < STEP_TOLERANCE;
+}
+
 export const assistantSettingsObjectSchema = z.object({
   name: z.string().trim().min(1).max(ASSISTANT_NAME_LENGTH),
   wakeByVoice: z.boolean(),
@@ -145,6 +152,14 @@ export const assistantSettingsObjectSchema = z.object({
   voice: z.string().trim().min(1).max(PHRASE_LENGTH),
   voiceOn: z.boolean(),
   speechVolume: z.number().min(0).max(1),
+  speechRate: z
+    .number()
+    .min(SLOWEST_SPEECH_RATE)
+    .max(FASTEST_SPEECH_RATE)
+    .refine(isSpeechRateStep, {
+      error: `the speech rate moves in steps of ${String(SPEECH_RATE_STEP)}`,
+    }),
+  projectRequestDelayMs: z.number().int().min(0).max(LONGEST_PROJECT_REQUEST_DELAY_MS),
   listeningHours: listeningHoursSchema,
   teamsSending: z.boolean(),
   allowedConnectors: z.array(z.string().trim().min(1).max(PHRASE_LENGTH)).nullable(),
@@ -155,8 +170,6 @@ export const assistantSettingsObjectSchema = z.object({
   color: z.string().trim().min(1).max(PHRASE_LENGTH).nullable(),
   effort: z.enum(EFFORT_LEVELS).nullable(),
   answerLanguage: z.enum(ANSWER_LANGUAGES),
-  speechRate: z.number().min(SLOWEST_SPEECH_RATE).max(FASTEST_SPEECH_RATE),
-  projectRequestDelayMs: z.number().int().min(0).max(LONGEST_PROJECT_REQUEST_DELAY_MS),
 });
 
 function fromStored(value: unknown): unknown {
@@ -244,6 +257,13 @@ export const TALK_MODES = ['none', 'hold', 'tap'] as const;
 export const CONVERSATION_STATES = ['asleep', 'open'] as const;
 export const WINDOW_MODES = ['widget', 'window'] as const;
 
+export const pendingRequestSchema = z.object({
+  id: z.string().min(1),
+  text: z.string(),
+  sendsAt: z.iso.datetime(),
+});
+export type PendingRequest = z.infer<typeof pendingRequestSchema>;
+
 export const assistantStatusSchema = z.object({
   assistantId: z.string().default(ROOT_ASSISTANT_ID),
   state: assistantStateSchema,
@@ -263,10 +283,7 @@ export const assistantStatusSchema = z.object({
   autonomy: z.enum(ASSISTANT_AUTONOMY_MODES).default('auto'),
   terminalPermissionMode: z.string().nullable().default(null),
   projectConversation: projectConversationSchema.nullable().default(null),
-  pendingRequest: z
-    .object({ id: z.string().min(1), text: z.string(), sendsAt: z.iso.datetime() })
-    .nullable()
-    .default(null),
+  pendingRequest: pendingRequestSchema.nullable().default(null),
   window: z.object({
     available: z.boolean(),
     visible: z.boolean(),

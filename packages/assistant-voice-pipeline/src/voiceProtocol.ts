@@ -2,7 +2,10 @@ import { z } from 'zod';
 
 const epochMs = z.number();
 
-const voiceEventSchemas = {
+export const INSTALL_FAILURE_REASONS = ['tls', 'checksum', 'network'] as const;
+export type InstallFailureReason = (typeof INSTALL_FAILURE_REASONS)[number];
+
+export const voiceEventSchemas = {
   'audio.capture': z.object({ connected: z.boolean() }),
   wake: z.object({
     phrase: z.string(),
@@ -35,6 +38,7 @@ const voiceEventSchemas = {
     speechId: z.string().optional(),
     voice: z.string().optional(),
     tls: z.boolean().optional(),
+    reason: z.enum(INSTALL_FAILURE_REASONS).optional(),
   }),
   'voice.installed': z.object({ id: z.string(), sizeBytes: z.number() }),
   'model.state': z.object({ model: z.string(), state: z.string() }),
