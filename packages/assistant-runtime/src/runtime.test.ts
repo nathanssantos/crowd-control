@@ -2146,6 +2146,19 @@ describe('what the person says while the assistant own turn is running', () => {
     ]);
   });
 
+  it('an order to stop the work, said mid-turn, reaches the brain as a queued message and the turn is not killed', () => {
+    const { raw, thinker, rig, first, end } = working();
+    raw.emit(heard('para o que está fazendo'));
+    expect(thinker.interrupted).toEqual([]);
+    expect(personLine(rig, 'para o que está fazendo')?.outcome).toBe('open');
+    end();
+    expect(thinker.sent.map((turn) => turn.text)).toEqual([
+      'abre o relatório',
+      'para o que está fazendo',
+    ]);
+    expect(thinker.interrupted).not.toContain(first);
+  });
+
   it('a stop phrase while a request waits is obeyed at once and never queued, and the request still goes', () => {
     const { raw, thinker, rig, end } = working();
     raw.emit(heard('e manda por email'));
@@ -2292,6 +2305,14 @@ describe('what the person says while a project conversation is working', () => {
     expect(thinker.interrupted).toEqual([]);
     expect(rig.runtime.status().pendingRequest).toBeNull();
     expect(lineOf(rig, 'e olha o lint')?.outcome).toBe('open');
+  });
+
+  it('an order to stop the work, said mid-turn, is typed into the terminal and the turn is not killed', () => {
+    const { raw, thinker, rig } = working();
+    raw.emit(heard('para o que está fazendo'));
+    expect(thinker.sent.at(-1)?.text).toBe('para o que está fazendo');
+    expect(thinker.interrupted).toEqual([]);
+    expect(rig.state()).toBe('thinking');
   });
 
   it('a request typed ahead that never reaches the terminal shows as failed, and the running turn goes on', () => {
