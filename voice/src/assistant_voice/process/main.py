@@ -179,6 +179,11 @@ def _hello(process: VoiceProcess, _params: dict[str, object]) -> dict[str, objec
         "models": process.models(),
         "settings": process.engine.settings.describe(),
         "wakeListening": process.engine.wake_listening,
+        "wakeDiagnosticsUntilAt": (
+            None
+            if process.engine.wake_diagnostics_until is None
+            else round(process.engine.wake_diagnostics_until * 1000)
+        ),
         "captureConnected": process.capture.connected,
         "children": process.children(),
     }
@@ -197,6 +202,14 @@ def _configure(process: VoiceProcess, params: dict[str, object]) -> dict[str, ob
             },
         )
         raise CommandError("param.invalid", str(error), param=error.field) from error
+
+
+def _diagnose_wake(process: VoiceProcess, params: dict[str, object]) -> dict[str, object]:
+    enabled = params.get("enabled")
+    if not isinstance(enabled, bool):
+        raise CommandError("param.invalid", "enabled must be true or false", param="enabled")
+    until = process.engine.set_wake_diagnostics(enabled)
+    return {"enabled": enabled, "untilAt": None if until is None else round(until * 1000)}
 
 
 def _set_wake(process: VoiceProcess, params: dict[str, object]) -> dict[str, object]:
@@ -328,6 +341,7 @@ def _quit(process: VoiceProcess, _params: dict[str, object]) -> dict[str, object
 COMMAND_HANDLERS: dict[str, CommandHandler] = {
     "voice.hello": _hello,
     "configure": _configure,
+    "wake.diagnose": _diagnose_wake,
     "wake.set": _set_wake,
     "capture.reset": _reset_capture,
     "ptt.open": _open_push_to_talk,

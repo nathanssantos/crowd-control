@@ -9,6 +9,7 @@ from assistant_voice.phrases import (
     expand_wake_phrases,
     spelling_key,
     without_inserted_vowels,
+    written_wake_phrases,
 )
 
 NAME = "Juno"
@@ -178,3 +179,15 @@ def test_letters_that_spell_another_word_do_not_call_the_assistant():
 
 def test_strict_tolerance_refuses_the_spelled_name():
     assert matcher(tolerance=STRICT).find("Oi, J-U-N-O.") is None
+
+
+def test_the_small_whisper_writing_eita_for_ei_still_wakes():
+    found = matcher().find("Eita, Juno.")
+    assert found is not None
+    assert found.phrase == "ei Juno"
+    assert found.remainder == ""
+    assert matcher(tolerance=STRICT).find("Eita, Juno.") is None
+
+
+def test_wake_phrases_are_written_the_way_they_are_said():
+    assert written_wake_phrases(TEMPLATES, NAME) == "Ei, Juno. Oi, Juno. Ô, Juno."

@@ -16,6 +16,7 @@ def test_rename_changes_phrases_and_prompts_together():
     assert renamed.matcher.find("Ei, Nina, abre o loop") is not None
     assert renamed.matcher.find("Ei, Vega, abre o loop") is None
     assert renamed.wake_prompt.endswith("Nina.")
+    assert renamed.lone_phrase_prompt == "Ei, Nina."
     assert "Nina" in renamed.request_prompt()
 
 
@@ -103,3 +104,11 @@ def test_a_rate_inside_the_range_is_kept_and_described():
     assert configure(BASE, {"rate": 0.85}).describe()["rate"] == 0.85
     assert configure(BASE, {"rate": 1}).speech_rate == 1.0
     assert BASE.describe()["rate"] == 1.0
+
+
+def test_the_lone_phrase_prompt_is_the_phrases_written_as_said_and_leaves_the_glossary_out():
+    settings = configure(
+        BASE, {"wakePhrases": ["ei {nome}", "oi {nome}", "ô {nome}"], "glossary": ["pull request"]}
+    )
+    assert settings.lone_phrase_prompt == "Ei, Vega. Oi, Vega. Ô, Vega."
+    assert "pull request" in settings.wake_prompt

@@ -9,6 +9,7 @@ from typing import Protocol
 import numpy as np
 
 from assistant_voice.audio import SPEECH_SAMPLE_RATE, Pcm
+from assistant_voice.lone_phrase import may_be_a_lone_phrase
 from assistant_voice.phrases import WakeMatch
 from assistant_voice.process.settings import VoiceSettings, configure
 from assistant_voice.process.timeline import PlaybackTimeline
@@ -49,6 +50,10 @@ class TranscriptionJob:
 
 
 LITTLE_VOICE = "littleVoice"
+WAKE_DIAGNOSTICS_SECONDS = 300.0
+HEARD_WOKE = "woke"
+HEARD_NO_WAKE_PHRASE = "noWakePhrase"
+HEARD_TOO_LITTLE_VOICE = "tooLittleVoice"
 HOLD_MODE = "hold"
 TAP_MODE = "tap"
 PUSH_TO_TALK_MODES = (HOLD_MODE, TAP_MODE)
@@ -90,6 +95,15 @@ class EngineParts:
     preload_large: Callable[[], None]
     emit: Emit
     timeline: PlaybackTimeline
+
+
+@dataclass(frozen=True)
+class HeardSpeech:
+    outcome: str
+    start_time: float
+    end_time: float
+    text: str | None
+    lone_phrase_text: str | None = None
 
 
 @dataclass(frozen=True)
@@ -136,6 +150,44 @@ class VoiceEngine:
         self._announced = False
         self._segment_started_at = 0.0
         self._segment_over_assistant = False
+        self._wake_diagnostics_until: float | None = None
+
+    @property
+    def wake_diagnostics_until(self) -> float | None:
+        return self._wake_diagnostics_until
+
+    def set_wake_diagnostics(self, enabled: bool) -> float | None:
+        with self._lock:
+            self._wake_diagnostics_until = (
+                self._clock() + WAKE_DIAGNOSTICS_SECONDS if enabled else None
+            )
+            return self._wake_diagnostics_until
+
+    def _diagnosing_wake(self) -> bool:
+        until = self._wake_diagnostics_until
+        if until is None:
+            return False
+        if self._clock() <= until:
+            return True
+        self._wake_diagnostics_until = None
+        self._emit("wake.diagnostics", {"enabled": False, "reason": "expired"})
+        return False
+
+    def _heard(self, heard: HeardSpeech) -> None:
+        with self._lock:
+            diagnosing = self._diagnosing_wake()
+        if diagnosing:
+            self._emit(
+                "wake.heard",
+                {
+                    "outcome": heard.outcome,
+                    "text": heard.text,
+                    "lonePhraseText": heard.lone_phrase_text,
+                    "seconds": round(heard.end_time - heard.start_time, 2),
+                    "audioStartAt": round(heard.start_time * 1000),
+                    "audioEndAt": round(heard.end_time * 1000),
+                },
+            )
 
     @property
     def settings(self) -> VoiceSettings:
@@ -184,6 +236,8 @@ class VoiceEngine:
                 self._push_frame(frame)
             self._pending = self._pending[frame_count * VAD_FRAME_SAMPLES :]
         self.expire_push_to_talk()
+        with self._lock:
+            self._diagnosing_wake()
 
     def _attending(self, moment: float) -> bool:
         return self._push_to_talk is not None or moment <= self._awaiting_request_until
@@ -205,6 +259,19 @@ class VoiceEngine:
             )
         elif was_speaking and not self._segmenter.in_speech and speech_start is not None:
             self._not_speech(self._segmenter_base + speech_start)
+            if (
+                self.wake_listening
+                and self._push_to_talk is None
+                and not self._attending(self._last_arrival)
+            ):
+                self._heard(
+                    HeardSpeech(
+                        HEARD_TOO_LITTLE_VOICE,
+                        self.sample_time(self._segmenter_base + speech_start),
+                        self._last_arrival,
+                        None,
+                    )
+                )
 
     def _closing_silence_ms(self) -> int:
         quick = self._segmenter_settings.minimum_silence_ms
@@ -419,13 +486,31 @@ class VoiceEngine:
             job.pcm, prompt=settings.wake_prompt, language=settings.language
         )
         match = settings.matcher.find(transcript.text)
+        heard_text = transcript.text
+        lone_phrase_text = None
+        if match is None and may_be_a_lone_phrase(job.pcm, transcript.text):
+            lone_phrase_text = self._small.transcribe(
+                job.pcm, prompt=settings.lone_phrase_prompt, language=settings.language
+            ).text
+            lone = settings.matcher.find(lone_phrase_text)
+            if lone is not None and not lone.before and not lone.remainder:
+                match, heard_text = lone, lone_phrase_text
+        self._heard(
+            HeardSpeech(
+                HEARD_NO_WAKE_PHRASE if match is None else HEARD_WOKE,
+                job.start_time,
+                job.end_time,
+                transcript.text,
+                lone_phrase_text,
+            )
+        )
         if match is None:
             return
         heard_request = request_from(match.remainder_text, settings.matcher)
         if heard_request.dropped:
-            self._emit_wake(job, match, transcript.text, request_follows=False)
+            self._emit_wake(job, match, heard_text, request_follows=False)
             return
-        self._emit_wake(job, match, transcript.text, request_follows=True)
+        self._emit_wake(job, match, heard_text, request_follows=True)
         text = self._transcribe_request(job).text
         if rejected := screen_transcript(text):
             self._drop(job, text, rejected)

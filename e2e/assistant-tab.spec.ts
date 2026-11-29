@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_ORIGIN } from '../playwright.config.ts';
+import { E2E_HOME, E2E_ORIGIN } from '../playwright.config.ts';
 import { signIn } from './support.ts';
 
 const NAME = 'Case';
@@ -58,4 +60,30 @@ test('in a tab of VS Code the buttons show without the pointer, the open button 
   await expect(row.getByRole('button', { name: 'Abrir no Claude Code' })).toBeVisible();
   await expect(face.locator('[data-face]').getByRole('button')).toHaveCount(0);
   await expect(face.getByRole('region', { name: 'Legenda' })).toHaveCount(0);
+});
+
+test('a reload of the tab keeps it signed in, with the token only handed over in the address', async ({
+  browser,
+}) => {
+  const fresh = await browser.newContext({ viewport: SIDEBAR });
+  const page = await fresh.newPage();
+  const token = readFileSync(join(E2E_HOME, 'token'), 'utf8').trim();
+  await page.route(`${E2E_ORIGIN}${TAB_PAGE}`, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html><html><body style="margin:0"><iframe title="face" style="border:0;width:100vw;height:100vh" src="/assistant?theme=dark#token=${token}"></iframe></body></html>`,
+    }),
+  );
+  await page.goto(TAB_PAGE);
+  const face = page.frameLocator('iframe[title="face"]');
+  await expect(face.getByRole('heading', { level: 1, name: NAME })).toBeAttached();
+  const frame = page.frames().find((each) => each.url().includes('/assistant'));
+  if (frame === undefined) throw new Error('the face frame is missing');
+  expect(frame.url()).not.toContain('token=');
+  await frame.evaluate(() => {
+    window.location.reload();
+  });
+  await expect(face.getByRole('heading', { level: 1, name: NAME })).toBeAttached();
+  await expect(face.getByRole('heading', { name: 'Você ainda não entrou' })).toHaveCount(0);
+  await fresh.close();
 });
