@@ -72,7 +72,7 @@ export function SignsGuessStrip(faces: StripFaces) {
   const [showNames, setShowNames] = useState(false);
   return (
     <section aria-labelledby="guess-title" className="flex flex-col gap-2">
-      <h2 id="guess-title" className="text-sm font-semibold">
+      <h2 id="guess-title" className="text-dense font-semibold">
         {words.guessTitle}
       </h2>
       <p className="text-xs text-ink-muted">{words.guessIntro}</p>

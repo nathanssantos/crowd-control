@@ -193,7 +193,7 @@ function machineSteps({
 function MachineHeader({ check }: { check: MachineQuery }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <h1 className="min-w-0 basis-full text-xl font-semibold tracking-title wrap-break-word sm:flex-1 sm:basis-0">
+      <h1 className="min-w-0 basis-full text-sm font-semibold tracking-title wrap-break-word sm:flex-1 sm:basis-0">
         {words.title}
       </h1>
       <Button

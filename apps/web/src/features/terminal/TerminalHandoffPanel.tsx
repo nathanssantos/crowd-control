@@ -84,7 +84,7 @@ export function TerminalHandoffPanel({ handoff, checking, onCheck }: TerminalHan
       aria-labelledby={headingId}
       className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-4 focus:outline-2 focus:outline-offset-2 focus:outline-focus"
     >
-      <h3 id={headingId} className="text-sm font-semibold">
+      <h3 id={headingId} className="text-dense font-semibold">
         {opened.kind === 'sent' ? words.sentTitle : words.yoursTitle}
       </h3>
       {opened.kind === 'sent' ? (

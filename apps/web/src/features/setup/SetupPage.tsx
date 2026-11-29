@@ -217,7 +217,7 @@ function SetupHeader({ projectName, setup, report, now }: SetupHeaderProps) {
   const checkedWhen = report === null ? null : formatRelativeTime(report.checkedAt, now);
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <h1 className="min-w-0 basis-full text-xl font-semibold tracking-title wrap-break-word sm:flex-1 sm:basis-0">
+      <h1 className="min-w-0 basis-full text-sm font-semibold tracking-title wrap-break-word sm:flex-1 sm:basis-0">
         {words.title(projectName)}
       </h1>
       {checkedWhen === null || check.isFetching ? null : (

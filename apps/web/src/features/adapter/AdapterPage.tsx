@@ -185,7 +185,7 @@ function Preview({ schema, file, preview, write, onReadAgain, onPrevious }: Prev
   const { invalid } = preview;
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
-      <h2 id={headingId} className="text-base font-semibold tracking-title">
+      <h2 id={headingId} className="text-dense font-semibold tracking-title">
         {words.previewTitle}
       </h2>
       <ScrollArea
@@ -317,7 +317,7 @@ function StepFields({ step, schema, values, onValuesChange }: StepFieldsProps) {
   const required = schema.required ?? [];
   return (
     <section aria-label={step.title} className="flex flex-col gap-4">
-      <h2 className="text-base font-semibold tracking-title">{step.title}</h2>
+      <h2 className="text-dense font-semibold tracking-title">{step.title}</h2>
       {step.description === null ? null : (
         <p className="text-dense text-ink-muted">{step.description}</p>
       )}
@@ -492,7 +492,7 @@ function AdapterOfProject({ projectId, projectName }: { projectId: string; proje
         <TextLink asChild className="self-start text-dense max-shell:min-h-11">
           <Link to={setupPath(projectId)}>{words.backToSetup}</Link>
         </TextLink>
-        <h1 className="text-xl font-semibold tracking-title">{words.title(projectName)}</h1>
+        <h1 className="text-sm font-semibold tracking-title">{words.title(projectName)}</h1>
         <AdapterBody projectId={projectId} />
       </div>
     </div>

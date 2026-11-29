@@ -264,7 +264,7 @@ function LoopsOfProject({ projectId, projectName }: { projectId: string; project
     <div className="relative h-full overflow-y-auto">
       <div className="mx-auto flex max-w-4xl flex-col gap-5 px-4 py-6">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <h1 className="text-xl font-semibold tracking-title">
+          <h1 className="text-sm font-semibold tracking-title">
             {messages.loops.title(projectName)}
           </h1>
           <ShowDone doneCount={doneCount} showDone={showDone} onShowDone={setShowDone} />
