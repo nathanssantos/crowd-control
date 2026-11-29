@@ -100,7 +100,7 @@ public struct WAVAudio: Equatable, Sendable {
 
     private static func fourCC(_ bytes: [UInt8], _ offset: Int) -> String {
         guard offset + 4 <= bytes.count else { return "" }
-        return String(decoding: bytes[offset..<offset + 4], as: UTF8.self)
+        return String(bytes: bytes[offset..<offset + 4], encoding: .ascii) ?? ""
     }
 
     private static func readUInt16(_ bytes: [UInt8], _ offset: Int) -> UInt16 {
