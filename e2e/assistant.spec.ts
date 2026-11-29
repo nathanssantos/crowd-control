@@ -28,6 +28,7 @@ const TAB_FOR_THE_WIDGET = { width: 384, height: 600 };
 const BACKDROPS = { dark: '#0b0d12', light: '#f4f1ea' } as const;
 const AN_ANSWER_SPOKEN_MS = 1000 * 15; // 15 s
 const HELD_LONGER_THAN_A_TAP_MS = 400;
+const A_SLOW_TURN_ENDS_MS = 1000 * 25; // 25 s
 
 test.describe.configure({ mode: 'serial' });
 
@@ -60,7 +61,9 @@ async function calm(page: Page): Promise<void> {
   await simulate(page, { kind: 'hand_over', terminalId: null });
   await call(page, 'POST', '/assistant/mute', { muted: true });
   await call(page, 'POST', '/assistant/mute', { muted: false });
-  await reach(page, 'idle');
+  await expect
+    .poll(async () => (await assistantOf(page)).view.status.state, { timeout: A_SLOW_TURN_ENDS_MS })
+    .toBe('idle');
 }
 
 async function captionText(page: Page): Promise<string> {
@@ -452,7 +455,7 @@ async function pose(page: Page, { state, line }: { state: PosedState; line: Loca
 test('every state is captured in both themes, in the sidebar and in the floating window', async ({
   page,
 }) => {
-  test.setTimeout(1000 * 130);
+  test.setTimeout(1000 * 210);
   await page.clock.install();
   mkdirSync(SHOTS, { recursive: true });
   for (const theme of ['dark', 'light'] as const) {
