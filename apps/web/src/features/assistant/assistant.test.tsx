@@ -496,7 +496,7 @@ describe('a request waiting before it goes to a project', () => {
     const regions = screen
       .getAllByText((_, element) => element?.getAttribute('aria-live') === 'polite')
       .map((element) => element.textContent);
-    expect(regions.filter((text) => text?.startsWith('Pedido esperando'))).toHaveLength(1);
+    expect(regions.filter((text) => text.startsWith('Pedido esperando'))).toHaveLength(1);
     expect(regions).toContain('Pedido corrigido: roda os testes do carrinho');
   });
 
