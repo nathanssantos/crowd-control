@@ -801,6 +801,13 @@ describe('the fixed rules', () => {
   });
 });
 
+describe('the fixed rules for typing in a page', () => {
+  it('say to click the field by its ref before typing, and how to type a project secret', () => {
+    expect(FIXED_RULES).toContain('click the field by its ref, then type');
+    expect(FIXED_RULES).toContain('write {{secret:PROJECT:KEY}} in the text');
+  });
+});
+
 describe('what the session costs before the first word', () => {
   it('reports the context by part and each MCP tool, loaded or behind tool search', async () => {
     const { brain } = startBrain();
