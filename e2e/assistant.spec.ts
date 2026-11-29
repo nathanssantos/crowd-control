@@ -238,18 +238,19 @@ test('items that wait show their class and change, are marked as shown, and a cl
   expect((await assistantOf(page)).view.items).toEqual([]);
 });
 
-test('handed over to Claude Code, the face says so and blocks talking until it comes back', async ({
+test('also open in Claude Code, the face says so and talking still works until it comes back', async ({
   page,
 }) => {
   await openFace(page);
   await simulate(page, { kind: 'hand_over', terminalId: 'terminal-x' });
-  await expect(stateLine(page)).toContainText('No Claude Code');
-  await expect(
-    page.getByText('Aberto no Claude Code. A conversa continua no terminal.'),
-  ).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Falar' })).toBeDisabled();
+  const banner = page.getByText(
+    'Também aberta no Claude Code. O que você fala ou digita aparece nos dois lugares.',
+  );
+  await expect(banner).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Falar' })).toBeEnabled();
   await expect(page.getByRole('button', { name: 'Abrir no Claude Code' })).toBeDisabled();
   await simulate(page, { kind: 'hand_over', terminalId: null });
+  await expect(banner).toBeHidden();
   await expect(stateLine(page)).toContainText(AT_REST);
 });
 
