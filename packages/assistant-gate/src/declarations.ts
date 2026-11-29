@@ -1,4 +1,5 @@
 import {
+  type AssistantAutonomy,
   type AssistantToolInput,
   type AssistantToolName,
   assistantToolId,
@@ -8,6 +9,7 @@ import {
 } from '@crowd-control/protocol';
 import { z } from 'zod';
 import { canonicalJson } from './digest.ts';
+import { lastPathPart, speakable, spokenName, spokenText } from './spoken.ts';
 
 export interface PathFacts {
   insideProjects: boolean;
@@ -19,6 +21,7 @@ export interface CallFacts {
   pageUrl: string | null;
   field: BrowserFieldKind | null;
   path?: PathFacts | null;
+  carriesSecretValue?: boolean;
 }
 
 export const NO_FACTS: CallFacts = Object.freeze({ pageUrl: null, field: null, path: null });
@@ -26,15 +29,17 @@ export const NO_FACTS: CallFacts = Object.freeze({ pageUrl: null, field: null, p
 export interface ClassifyContext {
   facts: CallFacts;
   teamsSending: boolean;
+  autonomy: AssistantAutonomy;
   relaysTheCurrentTurn: (requestText: string) => Promise<boolean>;
   personSaid: (utteranceId: string, quote: string) => boolean;
 }
 
 export type Classification =
   | { gateClass: 'free' }
+  | { gateClass: 'checked' }
   | { gateClass: 'authorize' }
   | { gateClass: 'screen_only'; handOff: HandOff | null }
-  | { gateClass: 'never'; reason?: 'not_from_the_person' | 'secret_file' };
+  | { gateClass: 'never'; reason?: 'not_from_the_person' | 'secret_file' | 'secret_value' };
 
 export type Availability = 'always' | 'teams_sending';
 
@@ -45,6 +50,7 @@ export interface ToolDeclaration {
     context: ClassifyContext,
   ) => Classification | Promise<Classification>;
   readonly summarize: (input: Record<string, unknown>) => string;
+  readonly speak: (input: Record<string, unknown>) => string;
   readonly shrinkableLists: readonly string[];
   readonly availability: Availability;
 }
@@ -54,13 +60,17 @@ interface Rule<T> {
     | Classification['gateClass']
     | ((input: T, context: ClassifyContext) => Classification | Promise<Classification>);
   summarize: (input: T) => string;
+  speak?: (input: T) => string;
   shrinkableLists?: readonly (keyof T & string)[];
   availability?: Availability;
 }
 
 const FREE: Classification = { gateClass: 'free' };
+const CHECKED: Classification = { gateClass: 'checked' };
 const AUTHORIZE: Classification = { gateClass: 'authorize' };
 const NEVER: Classification = { gateClass: 'never' };
+const SECRET_VALUE: Classification = { gateClass: 'never', reason: 'secret_value' };
+const SCREEN_ONLY: Classification = { gateClass: 'screen_only', handOff: null };
 const SENSITIVE_FIELDS: ReadonlySet<BrowserFieldKind> = new Set([
   'password',
   'one_time_code',
@@ -84,9 +94,10 @@ function declare<N extends AssistantToolName>(
     },
     classify:
       typeof classify === 'string'
-        ? () => ({ gateClass: classify, handOff: null })
+        ? (_input, context) => fixedClass(classify, context)
         : (input, context) => classify(input as AssistantToolInput<N>, context),
     summarize: (input) => rule.summarize(input as AssistantToolInput<N>),
+    speak: (input) => speakable((rule.speak ?? rule.summarize)(input as AssistantToolInput<N>)),
     shrinkableLists: rule.shrinkableLists ?? [],
     availability: rule.availability ?? 'always',
   };
@@ -119,16 +130,101 @@ export function containsCardNumber(text: string): boolean {
   );
 }
 
-function browserAction(context: ClassifyContext): Classification {
+function step(context: ClassifyContext): Classification {
+  return context.autonomy === 'auto' ? FREE : AUTHORIZE;
+}
+
+function checked(context: ClassifyContext): Classification {
+  return context.autonomy === 'auto' ? CHECKED : AUTHORIZE;
+}
+
+function fixedClass(
+  gateClass: Classification['gateClass'],
+  context: ClassifyContext,
+): Classification {
+  switch (gateClass) {
+    case 'free':
+      return FREE;
+    case 'checked':
+      return checked(context);
+    case 'authorize':
+      return AUTHORIZE;
+    case 'screen_only':
+      return SCREEN_ONLY;
+    case 'never':
+      return NEVER;
+  }
+}
+
+type BrowserActionKind = 'step' | 'checked';
+
+function browserAction(context: ClassifyContext, kind: BrowserActionKind): Classification {
   if (isTeamsAddress(context.facts.pageUrl) && !context.teamsSending) return NEVER;
-  return AUTHORIZE;
+  return kind === 'step' ? step(context) : checked(context);
 }
 
 function typing(text: string, context: ClassifyContext): Classification {
   const field = context.facts.field;
   if (field !== null && SENSITIVE_FIELDS.has(field)) return NEVER;
   if (containsCardNumber(text)) return NEVER;
-  return browserAction(context);
+  if (context.facts.carriesSecretValue === true) return SECRET_VALUE;
+  return browserAction(context, 'checked');
+}
+
+const CONTROL_KEYS: ReadonlySet<string> = new Set([
+  'enter',
+  'return',
+  'tab',
+  'escape',
+  'esc',
+  'arrowup',
+  'arrowdown',
+  'arrowleft',
+  'arrowright',
+  'up',
+  'down',
+  'left',
+  'right',
+  'pageup',
+  'pagedown',
+  'home',
+  'end',
+  'backspace',
+  'delete',
+  'space',
+]);
+const SHORTCUT_MODIFIERS: ReadonlySet<string> = new Set([
+  'ctrl',
+  'control',
+  'cmd',
+  'command',
+  'meta',
+  'super',
+  'alt',
+  'option',
+  'win',
+]);
+const KEY_NAME_JOINERS = /[_-]/g;
+const CHORDS_APART = /\s+/;
+
+function isControlChord(chord: string): boolean {
+  const keys = chord
+    .toLowerCase()
+    .replace(KEY_NAME_JOINERS, '')
+    .split('+')
+    .filter((key) => key.length > 0);
+  if (keys.length === 0) return false;
+  if (keys.some((key) => SHORTCUT_MODIFIERS.has(key))) return true;
+  return keys.every((key) => CONTROL_KEYS.has(key) || key === 'shift');
+}
+
+export function pressesOnlyControlKeys(keys: string): boolean {
+  const chords = keys.trim().split(CHORDS_APART);
+  return chords.every((chord) => isControlChord(chord));
+}
+
+function pressing(keys: string, context: ClassifyContext): Classification {
+  return pressesOnlyControlKeys(keys) ? browserAction(context, 'step') : typing(keys, context);
 }
 
 const NOT_FROM_THE_PERSON: Classification = { gateClass: 'never', reason: 'not_from_the_person' };
@@ -136,19 +232,22 @@ const SECRET_FILE: Classification = { gateClass: 'never', reason: 'secret_file' 
 
 function fileAccess(context: ClassifyContext): Classification {
   const path = context.facts.path ?? null;
-  if (path === null) return AUTHORIZE;
+  if (path === null) return checked(context);
   if (path.secret && !(path.secretReadable && path.insideProjects)) return SECRET_FILE;
-  return path.insideProjects ? FREE : AUTHORIZE;
+  return path.insideProjects ? FREE : checked(context);
 }
 
 function quotingThePerson(
   input: { quote: string; utteranceId: string },
   context: ClassifyContext,
 ): Classification {
-  return context.personSaid(input.utteranceId, input.quote) ? AUTHORIZE : NOT_FROM_THE_PERSON;
+  return context.personSaid(input.utteranceId, input.quote)
+    ? checked(context)
+    : NOT_FROM_THE_PERSON;
 }
 
-async function relayOrAuthorize(text: string, context: ClassifyContext): Promise<Classification> {
+async function relayOrChecked(text: string, context: ClassifyContext): Promise<Classification> {
+  if (context.autonomy === 'auto') return CHECKED;
   return (await context.relaysTheCurrentTurn(text)) ? FREE : AUTHORIZE;
 }
 
@@ -165,6 +264,7 @@ const ASSISTANT_TOOL_DECLARATIONS: [string, ToolDeclaration][] = [
   declare('read_session', {
     classify: 'free',
     summarize: ({ sessionId }) => `Ler o fim da conversa da sessão ${sessionId}`,
+    speak: () => 'Ler o fim de uma conversa do Claude Code',
   }),
   declare('read_loop', { classify: 'free', summarize: ({ scope }) => `Ler o loop ${scope}` }),
   declare('read_pendings', {
@@ -192,22 +292,27 @@ const ASSISTANT_TOOL_DECLARATIONS: [string, ToolDeclaration][] = [
         : `Ler a memória do Claude do projeto ${project ?? ''}`,
   }),
   declare('open_session', {
-    classify: ({ request }, context) => relayOrAuthorize(request, context),
+    classify: ({ request }, context) => relayOrChecked(request, context),
     summarize: ({ project, request }) =>
       `Abrir uma sessão nova no projeto ${project} com o pedido ${quoted(request)}`,
+    speak: ({ project, request }) =>
+      `Abrir uma sessão no projeto ${spokenName(project)} com o pedido ${spokenText(request)}`,
   }),
   declare('read_file', {
     classify: (_input, context) => fileAccess(context),
     summarize: ({ path }) => `Ler o arquivo ${path}`,
+    speak: ({ path }) => `Ler o arquivo ${spokenName(lastPathPart(path))}`,
   }),
   declare('list_folder', {
     classify: (_input, context) => fileAccess(context),
     summarize: ({ path }) => `Listar a pasta ${path}`,
+    speak: ({ path }) => `Listar a pasta ${spokenName(lastPathPart(path))}`,
   }),
   declare('search_files', {
     classify: (_input, context) => fileAccess(context),
     summarize: ({ path, name, content }) =>
       `Procurar em ${path}${name === undefined ? '' : ` pelo nome ${quoted(name)}`}${content === undefined ? '' : ` pelo texto ${quoted(content)}`}`,
+    speak: ({ path }) => `Procurar arquivos na pasta ${spokenName(lastPathPart(path))}`,
   }),
   declare('slack_read', {
     classify: 'free',
@@ -219,10 +324,12 @@ const ASSISTANT_TOOL_DECLARATIONS: [string, ToolDeclaration][] = [
   declare('focus_window', {
     classify: 'free',
     summarize: ({ windowId }) => `Trazer a janela ${windowId} para a frente`,
+    speak: () => 'Trazer uma janela para a frente',
   }),
   declare('focus_terminal', {
     classify: 'free',
     summarize: ({ sessionId }) => `Trazer o terminal da sessão ${sessionId} para a frente`,
+    speak: () => 'Trazer o terminal de uma sessão para a frente',
   }),
   declare('notify', { classify: 'free', summarize: ({ title }) => `Mostrar o aviso ${title}` }),
   declare('ask_you', {
@@ -234,7 +341,11 @@ const ASSISTANT_TOOL_DECLARATIONS: [string, ToolDeclaration][] = [
     classify: 'free',
     summarize: ({ scope }) => `Retomar o loop ${scope}`,
   }),
-  declare('browser_navigate', { classify: 'free', summarize: ({ url }) => `Abrir ${url}` }),
+  declare('browser_navigate', {
+    classify: 'free',
+    summarize: ({ url }) => `Abrir ${url}`,
+    speak: ({ url }) => `Abrir uma página em ${spokenName(hostOf(url) ?? 'outro endereço')}`,
+  }),
   declare('browser_read', { classify: 'free', summarize: () => 'Ler a página aberta' }),
   declare('mute', { classify: 'free', summarize: () => 'Pôr no mudo' }),
   declare('stop_speaking', { classify: 'free', summarize: () => 'Parar de falar' }),
@@ -243,42 +354,53 @@ const ASSISTANT_TOOL_DECLARATIONS: [string, ToolDeclaration][] = [
     summarize: ({ on }) => (on ? 'Ligar o modo silencioso' : 'Desligar o modo silencioso'),
   }),
   declare('slack_send', {
-    classify: 'authorize',
+    classify: 'checked',
     summarize: ({ recipients, text }) =>
       `Mandar no Slack para ${recipients.join(', ')}: ${quoted(text)}`,
+    speak: ({ recipients, text }) =>
+      `Mandar no Slack para ${recipients.map(spokenName).join(', ')}: ${spokenText(text)}`,
     shrinkableLists: ['recipients'],
   }),
   declare('teams_send', {
-    classify: 'authorize',
+    classify: 'checked',
     summarize: ({ recipients, text }) =>
       `Mandar no Teams para ${recipients.join(', ')}: ${quoted(text)}`,
+    speak: ({ recipients, text }) =>
+      `Mandar no Teams para ${recipients.map(spokenName).join(', ')}: ${spokenText(text)}`,
     shrinkableLists: ['recipients'],
     availability: 'teams_sending',
   }),
   declare('publish', {
-    classify: 'authorize',
+    classify: 'checked',
     summarize: ({ projectId, target }) => `Publicar ${target} no projeto ${projectId}`,
+    speak: ({ projectId, target }) =>
+      `Publicar ${spokenName(target)} no projeto ${spokenName(projectId)}`,
   }),
   declare('merge', {
-    classify: 'authorize',
+    classify: 'checked',
     summarize: ({ projectId, pullRequest }) => `Mesclar ${pullRequest} no projeto ${projectId}`,
+    speak: ({ projectId }) => `Mesclar um pedido de mudança no projeto ${spokenName(projectId)}`,
   }),
   declare('log_hours', {
-    classify: 'authorize',
+    classify: 'checked',
     summarize: ({ card, minutes, note }) =>
       `Lançar ${minutes} minutos no card ${card}: ${quoted(note)}`,
+    speak: ({ minutes, note }) => `Lançar ${String(minutes)} minutos: ${spokenText(note)}`,
   }),
   declare('memory_write', {
     classify: (input, context) => quotingThePerson(input, context),
     summarize: ({ title, quote }) => `Guardar na memória, como ${quoted(title)}: ${quoted(quote)}`,
+    speak: ({ quote }) => `Guardar na memória: ${spokenText(quote)}`,
   }),
   declare('memory_correct', {
     classify: (input, context) => quotingThePerson(input, context),
     summarize: ({ note, quote }) => `Corrigir a memória ${note} para: ${quoted(quote)}`,
+    speak: ({ quote }) => `Corrigir a memória para: ${spokenText(quote)}`,
   }),
   declare('memory_remove', {
     classify: 'authorize',
     summarize: ({ note }) => `Apagar a memória ${note}`,
+    speak: ({ note }) => `Apagar a nota ${spokenName(note)} da memória`,
   }),
   declare('memory_undo', {
     classify: 'authorize',
@@ -287,34 +409,42 @@ const ASSISTANT_TOOL_DECLARATIONS: [string, ToolDeclaration][] = [
   declare('setting_change', {
     classify: 'authorize',
     summarize: ({ key }) => `Mudar o ajuste ${key}`,
+    speak: ({ key }) => `Mudar o ajuste ${spokenName(key)}`,
   }),
   declare('setting_undo', {
     classify: 'authorize',
     summarize: () => 'Desfazer a última mudança de ajuste',
   }),
   declare('loop_set_mode', {
-    classify: 'authorize',
+    classify: 'checked',
     summarize: ({ scope, mode }) => `Trocar o modo do loop ${scope} para ${mode}`,
+    speak: ({ scope, mode }) =>
+      `Trocar o modo do loop ${spokenName(scope)} para ${spokenName(mode)}`,
   }),
   declare('browser_click', {
-    classify: (_input, context) => browserAction(context),
+    classify: (_input, context) => browserAction(context, 'step'),
     summarize: ({ target }) => `Clicar em ${target}`,
+    speak: ({ target }) => `Clicar em ${spokenText(target)}`,
   }),
   declare('browser_type', {
     classify: ({ text }, context) => typing(text, context),
     summarize: ({ target, text }) => `Digitar ${quoted(text)} em ${target}`,
+    speak: ({ text }) => `Digitar ${spokenText(text)}`,
   }),
   declare('browser_submit', {
-    classify: (_input, context) => browserAction(context),
+    classify: (_input, context) => browserAction(context, 'checked'),
     summarize: ({ target }) => `Enviar o formulário ${target}`,
+    speak: ({ target }) => `Enviar o formulário ${spokenText(target)}`,
   }),
   declare('agent_request', {
-    classify: ({ text }, context) => relayOrAuthorize(text, context),
+    classify: ({ text }, context) => relayOrChecked(text, context),
     summarize: ({ sessionId, text }) => `Pedir à sessão ${sessionId}: ${quoted(text)}`,
+    speak: ({ text }) => `Pedir a uma sessão do Claude Code: ${spokenText(text)}`,
   }),
   declare('agent_answer', {
-    classify: ({ answer }, context) => relayOrAuthorize(answer, context),
+    classify: ({ answer }, context) => relayOrChecked(answer, context),
     summarize: ({ sessionId, answer }) => `Responder à sessão ${sessionId}: ${quoted(answer)}`,
+    speak: ({ answer }) => `Responder a uma sessão do Claude Code: ${spokenText(answer)}`,
   }),
   declare('agent_permission', {
     classify: ({ sessionId }) => ({
@@ -322,25 +452,32 @@ const ASSISTANT_TOOL_DECLARATIONS: [string, ToolDeclaration][] = [
       handOff: { toolName: FOCUS_TERMINAL_TOOL, input: { sessionId } },
     }),
     summarize: ({ sessionId }) => `Responder ao pedido de permissão da sessão ${sessionId}`,
+    speak: () => 'Responder a um pedido de permissão de uma sessão do Claude Code',
   }),
   declare('deploy', {
     classify: 'screen_only',
     summarize: ({ projectId, environment }) => `Publicar o projeto ${projectId} em ${environment}`,
+    speak: ({ projectId, environment }) =>
+      `Publicar o projeto ${spokenName(projectId)} em ${spokenName(environment)}`,
   }),
   declare('delete', {
-    classify: ({ recoverable }) =>
-      recoverable ? AUTHORIZE : { gateClass: 'screen_only', handOff: null },
+    classify: ({ recoverable }) => (recoverable ? AUTHORIZE : SCREEN_ONLY),
     summarize: ({ target, recoverable }) =>
       recoverable ? `Mandar ${target} para a lixeira` : `Apagar ${target} sem volta`,
+    speak: ({ target, recoverable }) =>
+      recoverable
+        ? `Mandar ${spokenText(target)} para a lixeira`
+        : `Apagar ${spokenText(target)} sem volta`,
   }),
 ];
 
-type BrowserClass = 'free' | 'authorize' | 'typing';
+type BrowserClass = 'free' | 'step' | 'checked' | 'typing' | 'keys';
 
 interface ByField {
   field: string;
   values: Readonly<Record<string, BrowserClass>>;
   otherwise: BrowserClass;
+  spoken?: Readonly<Record<string, string>>;
 }
 
 interface ExternalBrowserTool {
@@ -350,6 +487,11 @@ interface ExternalBrowserTool {
 }
 
 export const CLAUDE_IN_CHROME_SERVER = 'claude-in-chrome';
+const BROWSER_BATCH = 'browser_batch';
+
+function chromeToolId(toolName: string): string {
+  return `mcp__${CLAUDE_IN_CHROME_SERVER}__${toolName}`;
+}
 
 export const CLAUDE_IN_CHROME_TOOLS: Readonly<Record<string, ExternalBrowserTool>> = {
   navigate: { label: 'Abrir uma página no Chrome', rule: 'free' },
@@ -364,33 +506,69 @@ export const CLAUDE_IN_CHROME_TOOLS: Readonly<Record<string, ExternalBrowserTool
   list_connected_browsers: { label: 'Listar os navegadores conectados', rule: 'free' },
   select_browser: { label: 'Escolher o navegador', rule: 'free' },
   switch_browser: { label: 'Trocar de navegador', rule: 'free' },
-  tabs_close_mcp: { label: 'Fechar uma aba do Chrome', rule: 'authorize' },
-  javascript_tool: { label: 'Rodar um script na página do Chrome', rule: 'authorize' },
-  file_upload: { label: 'Enviar um arquivo pelo Chrome', rule: 'authorize' },
-  upload_image: { label: 'Enviar uma imagem pelo Chrome', rule: 'authorize' },
-  gif_creator: { label: 'Gravar a tela do Chrome', rule: 'authorize' },
-  browser_batch: { label: 'Fazer várias ações no Chrome', rule: 'authorize' },
+  tabs_close_mcp: { label: 'Fechar uma aba do Chrome', rule: 'step' },
+  javascript_tool: { label: 'Rodar um script na página do Chrome', rule: 'checked' },
+  file_upload: { label: 'Enviar um arquivo pelo Chrome', rule: 'checked' },
+  upload_image: { label: 'Enviar uma imagem pelo Chrome', rule: 'checked' },
+  gif_creator: { label: 'Gravar a tela do Chrome', rule: 'checked' },
   form_input: { label: 'Preencher um campo no Chrome', rule: 'typing', textFields: ['value'] },
   computer: {
     label: 'Agir na página do Chrome',
     rule: {
       field: 'action',
-      values: { screenshot: 'free', scroll: 'free', scroll_to: 'free', zoom: 'free', wait: 'free' },
-      otherwise: 'authorize',
+      values: {
+        screenshot: 'free',
+        scroll: 'free',
+        scroll_to: 'free',
+        zoom: 'free',
+        wait: 'free',
+        left_click: 'step',
+        right_click: 'step',
+        double_click: 'step',
+        triple_click: 'step',
+        left_click_drag: 'step',
+        hover: 'step',
+        key: 'keys',
+        type: 'typing',
+      },
+      otherwise: 'checked',
+      spoken: {
+        left_click: 'Clicar na página do Chrome',
+        right_click: 'Clicar com o botão direito na página do Chrome',
+        double_click: 'Dar um clique duplo na página do Chrome',
+        triple_click: 'Dar um clique triplo na página do Chrome',
+        left_click_drag: 'Arrastar na página do Chrome',
+        hover: 'Passar o mouse na página do Chrome',
+        key: 'Apertar teclas no Chrome',
+        type: 'Digitar no Chrome',
+      },
     },
     textFields: ['text'],
   },
 };
 
+export const CLAUDE_IN_CHROME_TOOL_NAMES: readonly string[] = [
+  ...Object.keys(CLAUDE_IN_CHROME_TOOLS),
+  BROWSER_BATCH,
+];
+
 const SUMMARY_DETAIL_CHARS = 160;
 const externalInput = z.record(z.string(), z.json());
 
+function parseExternal(raw: unknown): Record<string, unknown> | null {
+  const parsed = externalInput.safeParse(raw);
+  return parsed.success ? parsed.data : null;
+}
+
+function fieldValue(rule: ByField, input: Record<string, unknown>): string | null {
+  const value = input[rule.field];
+  return typeof value === 'string' && Object.hasOwn(rule.values, value) ? value : null;
+}
+
 function browserClassOf(rule: ExternalBrowserTool['rule'], input: Record<string, unknown>) {
   if (typeof rule === 'string') return rule;
-  const value = input[rule.field];
-  return typeof value === 'string' && Object.hasOwn(rule.values, value)
-    ? (rule.values[value] ?? rule.otherwise)
-    : rule.otherwise;
+  const value = fieldValue(rule, input);
+  return value === null ? rule.otherwise : (rule.values[value] ?? rule.otherwise);
 }
 
 function typedTexts(tool: ExternalBrowserTool, input: Record<string, unknown>): string {
@@ -400,40 +578,127 @@ function typedTexts(tool: ExternalBrowserTool, input: Record<string, unknown>): 
     .join(' ');
 }
 
-function declareExternal(
-  server: string,
-  toolName: string,
-  tool: ExternalBrowserTool,
-): [string, ToolDeclaration] {
-  const declaration: ToolDeclaration = {
-    parse: (raw) => {
-      const parsed = externalInput.safeParse(raw);
-      return parsed.success ? parsed.data : null;
-    },
-    classify: (input, context) => {
-      const browserClass = browserClassOf(tool.rule, input);
-      if (browserClass === 'free') return FREE;
-      const text = typedTexts(tool, input);
-      return text.length > 0 || browserClass === 'typing'
-        ? typing(text, context)
-        : browserAction(context);
-    },
-    summarize: (input) => `${tool.label}: ${canonicalJson(input).slice(0, SUMMARY_DETAIL_CHARS)}`,
-    shrinkableLists: [],
-    availability: 'always',
-  };
-  return [`mcp__${server}__${toolName}`, Object.freeze(declaration)];
+function withTyped(sentence: string, typed: string): string {
+  return typed.length > 0 ? `${sentence}: ${spokenText(typed)}` : sentence;
 }
+
+function spokenOfBrowserTool(tool: ExternalBrowserTool, input: Record<string, unknown>): string {
+  const { rule } = tool;
+  const value = typeof rule === 'string' ? null : fieldValue(rule, input);
+  const sentence =
+    typeof rule === 'string' || value === null ? tool.label : (rule.spoken?.[value] ?? tool.label);
+  const browserClass = browserClassOf(rule, input);
+  const typed = browserClass === 'step' ? '' : typedTexts(tool, input);
+  return withTyped(sentence, typed);
+}
+
+function classifyBrowserTool(
+  tool: ExternalBrowserTool,
+  input: Record<string, unknown>,
+  context: ClassifyContext,
+): Classification {
+  const text = typedTexts(tool, input);
+  switch (browserClassOf(tool.rule, input)) {
+    case 'free':
+      return FREE;
+    case 'step':
+      return browserAction(context, 'step');
+    case 'keys':
+      return pressing(text, context);
+    case 'typing':
+      return typing(text, context);
+    case 'checked':
+      return text.length > 0 ? typing(text, context) : browserAction(context, 'checked');
+  }
+}
+
+function declareExternal(tool: ExternalBrowserTool): ToolDeclaration {
+  return Object.freeze({
+    parse: parseExternal,
+    classify: (input: Record<string, unknown>, context: ClassifyContext) =>
+      classifyBrowserTool(tool, input, context),
+    summarize: (input: Record<string, unknown>) =>
+      `${tool.label}: ${canonicalJson(input).slice(0, SUMMARY_DETAIL_CHARS)}`,
+    speak: (input: Record<string, unknown>) => speakable(spokenOfBrowserTool(tool, input)),
+    shrinkableLists: [],
+    availability: 'always' as const,
+  });
+}
+
+const STRICTNESS: Readonly<Record<Classification['gateClass'], number>> = {
+  free: 0,
+  checked: 1,
+  authorize: 2,
+  screen_only: 3,
+  never: 4,
+};
+
+const batchMember = z.object({ name: z.string(), input: externalInput });
+const batchInput = z.looseObject({ actions: z.array(batchMember).min(1) });
+
+interface BatchMember {
+  tool: ExternalBrowserTool;
+  input: Record<string, unknown>;
+}
+
+function membersOf(input: Record<string, unknown>): BatchMember[] | null {
+  const parsed = batchInput.safeParse(input);
+  if (!parsed.success) return null;
+  const members: BatchMember[] = [];
+  for (const action of parsed.data.actions) {
+    if (action.name === BROWSER_BATCH || !Object.hasOwn(CLAUDE_IN_CHROME_TOOLS, action.name)) {
+      return null;
+    }
+    const tool = CLAUDE_IN_CHROME_TOOLS[action.name];
+    if (tool === undefined) return null;
+    members.push({ tool, input: action.input });
+  }
+  return members;
+}
+
+function strictest(classifications: readonly Classification[]): Classification {
+  return classifications.reduce((strictestSoFar, classification) =>
+    STRICTNESS[classification.gateClass] > STRICTNESS[strictestSoFar.gateClass]
+      ? classification
+      : strictestSoFar,
+  );
+}
+
+const BROWSER_BATCH_LABEL = 'Fazer várias ações no Chrome';
+
+const BROWSER_BATCH_DECLARATION: ToolDeclaration = Object.freeze({
+  parse: (raw: unknown) => {
+    const input = parseExternal(raw);
+    return input !== null && membersOf(input) !== null ? input : null;
+  },
+  classify: (input: Record<string, unknown>, context: ClassifyContext) =>
+    strictest(
+      (membersOf(input) ?? []).map((member) =>
+        classifyBrowserTool(member.tool, member.input, context),
+      ),
+    ),
+  summarize: (input: Record<string, unknown>) =>
+    `${BROWSER_BATCH_LABEL}: ${canonicalJson(input).slice(0, SUMMARY_DETAIL_CHARS)}`,
+  speak: (input: Record<string, unknown>) => {
+    const members = membersOf(input) ?? [];
+    const typed = members
+      .filter((member) => browserClassOf(member.tool.rule, member.input) !== 'step')
+      .map((member) => typedTexts(member.tool, member.input))
+      .filter((text) => text.length > 0)
+      .join(' ');
+    return speakable(withTyped(`Fazer ${String(members.length)} ações no Chrome`, typed));
+  },
+  shrinkableLists: [],
+  availability: 'always' as const,
+});
 
 const TOOL_SEARCH = 'ToolSearch';
 
 const TOOL_SEARCH_DECLARATION: ToolDeclaration = Object.freeze({
-  parse: (raw: unknown) => {
-    const parsed = externalInput.safeParse(raw);
-    return parsed.success ? parsed.data : null;
-  },
+  parse: parseExternal,
   classify: () => FREE,
   summarize: () => 'Procurar uma ferramenta',
+  speak: () => 'Procurar uma ferramenta',
   shrinkableLists: [],
   availability: 'always' as const,
 });
@@ -441,9 +706,11 @@ const TOOL_SEARCH_DECLARATION: ToolDeclaration = Object.freeze({
 export const TOOL_DECLARATIONS: ReadonlyMap<string, ToolDeclaration> = new Map([
   [TOOL_SEARCH, TOOL_SEARCH_DECLARATION],
   ...ASSISTANT_TOOL_DECLARATIONS,
-  ...Object.entries(CLAUDE_IN_CHROME_TOOLS).map(([toolName, tool]) =>
-    declareExternal(CLAUDE_IN_CHROME_SERVER, toolName, tool),
-  ),
+  ...Object.entries(CLAUDE_IN_CHROME_TOOLS).map(([toolName, tool]): [string, ToolDeclaration] => [
+    chromeToolId(toolName),
+    declareExternal(tool),
+  ]),
+  [chromeToolId(BROWSER_BATCH), BROWSER_BATCH_DECLARATION],
 ]);
 
 export interface ConnectorToolAnnotations {
@@ -466,7 +733,12 @@ export interface TypedTextOverride {
   typing: readonly string[];
 }
 
-export type ConnectorOverride = Classification['gateClass'] | TypedTextOverride;
+export interface PressedKeysOverride {
+  keys: string;
+}
+
+export type ConnectorOverride =
+  Classification['gateClass'] | 'step' | TypedTextOverride | PressedKeysOverride;
 
 export type ConnectorOverrides = Readonly<
   Record<string, Readonly<Record<string, ConnectorOverride>>>
@@ -487,17 +759,17 @@ const PLAYWRIGHT_TOOLS: Readonly<Record<string, ConnectorOverride>> = {
   browser_hover: 'free',
   browser_emulate_media: 'free',
   browser_close: 'free',
-  browser_click: 'authorize',
-  browser_select_option: 'authorize',
-  browser_file_upload: 'authorize',
-  browser_press_key: 'authorize',
-  browser_handle_dialog: 'authorize',
-  browser_drag: 'authorize',
-  browser_drop: 'authorize',
-  browser_evaluate: 'authorize',
-  browser_run_code: 'authorize',
-  browser_run_code_unsafe: 'authorize',
-  browser_install: 'authorize',
+  browser_click: 'step',
+  browser_select_option: 'step',
+  browser_drag: 'step',
+  browser_drop: 'step',
+  browser_press_key: { keys: 'key' },
+  browser_file_upload: 'checked',
+  browser_handle_dialog: 'checked',
+  browser_evaluate: 'checked',
+  browser_run_code: 'checked',
+  browser_run_code_unsafe: 'checked',
+  browser_install: 'checked',
   browser_type: { typing: ['text'] },
   browser_fill_form: { typing: ['fields'] },
 };
@@ -527,37 +799,56 @@ export function mcpToolId(server: string, tool: string): string {
 
 type ConnectorClassify = ToolDeclaration['classify'];
 
-function connectorClass(
+interface ConnectorRule {
+  classify: ConnectorClassify;
+  typedOf: (input: Record<string, unknown>) => string;
+}
+
+const NOTHING_TYPED = () => '';
+
+function fixedConnectorRule(override: Classification['gateClass'] | 'step'): ConnectorRule {
+  return {
+    classify: (_input, context) =>
+      override === 'step' ? step(context) : fixedClass(override, context),
+    typedOf: NOTHING_TYPED,
+  };
+}
+
+function connectorRule(
   annotations: ConnectorToolAnnotations | undefined,
   override: ConnectorOverride | undefined,
-): ConnectorClassify | null {
-  if (typeof override === 'object') {
-    return (input, context) =>
-      typing(override.typing.flatMap((field) => textsIn(input[field])).join(' '), context);
+): ConnectorRule | null {
+  if (typeof override === 'object' && 'typing' in override) {
+    const typedOf = (input: Record<string, unknown>) =>
+      override.typing.flatMap((field) => textsIn(input[field])).join(' ');
+    return { classify: (input, context) => typing(typedOf(input), context), typedOf };
   }
-  if (override === 'screen_only') return () => ({ gateClass: 'screen_only', handOff: null });
-  if (override !== undefined) return () => ({ gateClass: override });
+  if (typeof override === 'object') {
+    const typedOf = (input: Record<string, unknown>) => textsIn(input[override.keys]).join(' ');
+    return { classify: (input, context) => pressing(typedOf(input), context), typedOf };
+  }
+  if (override !== undefined) return fixedConnectorRule(override);
   if (annotations === undefined) return null;
-  const fixed =
-    annotations.readOnly === true && annotations.destructive !== true ? FREE : AUTHORIZE;
-  return () => fixed;
+  if (annotations.destructive === true) return fixedConnectorRule('authorize');
+  return fixedConnectorRule(annotations.readOnly === true ? 'free' : 'checked');
 }
 
 function declareConnectorTool(
   server: string,
   toolName: string,
-  classify: ConnectorClassify,
+  rule: ConnectorRule,
   destructive: boolean,
 ): ToolDeclaration {
   const warning = destructive ? 'Ação destrutiva. ' : '';
   return Object.freeze({
-    parse: (raw: unknown) => {
-      const parsed = externalInput.safeParse(raw);
-      return parsed.success ? parsed.data : null;
-    },
-    classify,
+    parse: parseExternal,
+    classify: rule.classify,
     summarize: (input: Record<string, unknown>) =>
       `${warning}${server}, ${toolName}: ${canonicalJson(input).slice(0, SUMMARY_DETAIL_CHARS)}`,
+    speak: (input: Record<string, unknown>) =>
+      speakable(
+        withTyped(`${warning}${spokenName(server)}, ${spokenName(toolName)}`, rule.typedOf(input)),
+      ),
     shrinkableLists: [],
     availability: 'always' as const,
   });
@@ -576,13 +867,10 @@ export function connectorDeclarations(
       if (!tool.name) continue;
       const id = mcpToolId(server.name, tool.name);
       if (TOOL_DECLARATIONS.has(id)) continue;
-      const classification = connectorClass(tool.annotations, serverOverrides[tool.name]);
-      if (classification === null) continue;
+      const rule = connectorRule(tool.annotations, serverOverrides[tool.name]);
+      if (rule === null) continue;
       const destructive = tool.annotations?.destructive === true;
-      declarations.set(
-        id,
-        declareConnectorTool(server.name, tool.name, classification, destructive),
-      );
+      declarations.set(id, declareConnectorTool(server.name, tool.name, rule, destructive));
     }
   }
   return declarations;

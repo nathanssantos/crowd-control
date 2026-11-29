@@ -1,7 +1,7 @@
 import type { BrowserFieldKind } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import type { ScreenOutcome } from './gate.ts';
-import { CLAUDE_IN_CHROME_TOOLS } from './declarations.ts';
+import { CLAUDE_IN_CHROME_TOOL_NAMES } from './declarations.ts';
 import { createHarness } from './testing/harness.ts';
 
 function chrome(name: string): string {
@@ -54,7 +54,7 @@ const MEASURED_CHROME_TOOLS = [
 
 describe('Claude in Chrome', () => {
   it('the table names exactly the tools the server listed on 28/11/2026', () => {
-    expect(Object.keys(CLAUDE_IN_CHROME_TOOLS).sort()).toEqual([...MEASURED_CHROME_TOOLS].sort());
+    expect([...CLAUDE_IN_CHROME_TOOL_NAMES].sort()).toEqual([...MEASURED_CHROME_TOOLS].sort());
   });
 
   it('a tool of the server that is not in the table is refused', async () => {
@@ -82,9 +82,9 @@ describe('Claude in Chrome', () => {
     ['form_input', { ref: 'campo', value: 'relatório' }],
     ['javascript_tool', { text: 'document.forms[0].submit()' }],
     ['file_upload', { paths: ['/tmp/a.pdf'] }],
-    ['browser_batch', { actions: [] }],
+    ['browser_batch', { actions: [{ name: 'computer', input: { action: 'left_click' } }] }],
     ['tabs_close_mcp', { tabId: 1 }],
-  ])('acting on the page (%s %j) asks', async (name, input) => {
+  ])('in manual mode, acting on the page (%s %j) asks', async (name, input) => {
     expect(await screened(name, input)).toBe('authorize');
   });
 

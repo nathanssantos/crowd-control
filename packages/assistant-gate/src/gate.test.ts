@@ -760,6 +760,7 @@ describe('own settings', () => {
     expect(Object.keys(assistantSettingSchemas).sort()).toEqual([
       'allowedConnectors',
       'allowedMcpServers',
+      'autonomy',
       'claudeInChrome',
       'closingPhrases',
       'color',

@@ -1,5 +1,6 @@
 import {
   type AssistantGateEvent,
+  type CheckerDecision,
   type AssistantSettingKey,
   type AssistantToolName,
   assistantToolId,
@@ -8,7 +9,12 @@ import {
   type UserUtterance,
 } from '@crowd-control/protocol';
 import { type CallFacts, createAssistantGate, type JudgeItem, NO_FACTS } from '../index.ts';
-import { createScriptedJudge, createScriptedRelay } from '../scripted.ts';
+import {
+  type CheckerScript,
+  createScriptedChecker,
+  createScriptedJudge,
+  createScriptedRelay,
+} from '../scripted.ts';
 
 const START = Date.parse('2026-11-28T12:00:00.000Z');
 
@@ -79,6 +85,7 @@ export interface HarnessOptions {
   settings?: Partial<Record<AssistantSettingKey, unknown>>;
   judge?: (items: readonly JudgeItem[], utterance: UserUtterance) => readonly JudgeVerdict[];
   relay?: RelayAnswer | ((utterance: UserUtterance, requestText: string) => RelayAnswer);
+  checker?: CheckerDecision | CheckerScript;
 }
 
 export function createHarness(options: HarnessOptions = {}) {
@@ -99,9 +106,14 @@ export function createHarness(options: HarnessOptions = {}) {
   const relay = createScriptedRelay((utterance, requestText) =>
     typeof relayAnswer === 'function' ? relayAnswer(utterance, requestText) : relayAnswer,
   );
+  const checkerAnswer = options.checker ?? 'ask';
+  const checker = createScriptedChecker((call, said) =>
+    typeof checkerAnswer === 'function' ? checkerAnswer(call, said) : checkerAnswer,
+  );
   const gate = createAssistantGate({
     judge,
     relay,
+    checker,
     settings: { read: (key) => settings[key] },
     record: (event) => events.push(event),
     now: () => new Date(clock),
@@ -119,6 +131,7 @@ export function createHarness(options: HarnessOptions = {}) {
     settings,
     judge,
     relay,
+    checker,
     script,
     iso,
     advance(ms: number) {
