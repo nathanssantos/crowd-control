@@ -52,6 +52,25 @@ Uma convenção mantida só pela disciplina não tem portão. Este é o portão.
 As ferramentas de arquivo do próprio assistente recusam o `sim.json`: ler e procurar no conteúdo. Ele não pode
 ajustar o que faz pelo que mediram dele.
 
+## A limpeza no checkpoint
+
+A memória é lida inteira antes de cada mudança, então crescer tem custo. Por isso ela é limpa de tempos em tempos.
+
+- **Quando:** num checkpoint, quando o assistente está funcionando bem numa conversa de verdade. Nunca no meio de uma
+  rodada de consertos, e nunca com tentativa pendente de medição.
+- **Quem decide:** a pessoa. Ela escolhe entre começar do zero e curar o que há.
+- **Curar é manter o que ainda ensina:**
+  - a tentativa que falhou e o porquê, quando o erro pode voltar. É o que impede alguém de tentar de novo;
+  - a mudança que está valendo hoje, com o que foi medido;
+  - uma decisão da pessoa que contraria o que pareceria um conserto óbvio.
+- **E tirar o que não ensina mais:** tentativas intermediárias já substituídas, problemas resolvidos por algo que saiu
+  do produto e medições repetidas.
+- **Como:** a versão antiga fica no histórico do git, com o commit citado no topo do arquivo novo. Depois da limpeza,
+  `pnpm sim:stamp` e `pnpm sim:check`.
+
+Durante o trabalho a regra de cima continua valendo: nada se apaga. A limpeza é um ato à parte, decidido, e não um
+jeito de sumir com uma tentativa que deu errado.
+
 ## O que não entra aqui
 
 O `sim.json` vigia o arranjo do assistente. Decisões sobre como as frentes trabalham (por exemplo, quanto cada frente
