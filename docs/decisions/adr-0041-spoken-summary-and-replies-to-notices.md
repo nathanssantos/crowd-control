@@ -25,7 +25,9 @@ because ADR-0039 item 3 sends everything said to the attached conversation.
    follows it, and the question to the owner at the end is always kept.
 3. **A short answer is spoken whole, with no model call:** one stretch of plain text, nothing left out, up to 240
    characters.
-4. **"O resto está na tela." is said only when something was left out**, as the summary or the whole-thought cut says.
+4. **Nothing is said about the rest** (changed on 29/11/2026 at the owner's request). The voice ends with the summary
+   or the whole-thought cut; the full text stays in the terminal. Until then "O resto está na tela." was said when
+   something was left out.
 5. **The root's speech is marked while a project conversation is attached:** it starts with "Aviso:" ("Notice:" in
    English), on the voice and on the caption, which carries the spoken text.
 6. **A reply goes to whoever spoke.** This is the exception to ADR-0039 item 3. A request spoken inside the
