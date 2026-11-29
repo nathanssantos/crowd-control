@@ -16,7 +16,9 @@ import {
   type PipelineSettings,
   TAP_MS,
   TAP_TIMEOUT_SECONDS,
+  VOICE_INSTALL_WAIT_MS,
 } from './core.ts';
+import { VoiceCommandError } from './voiceProcess.ts';
 import { collect, FakeHelper, FakeVoice, ManualClock, settle } from './testing-fakes.ts';
 
 const SETTINGS: PipelineSettings = {
@@ -475,6 +477,7 @@ describe('levels, the microphone holder and the hotkey', () => {
     expect(voice.last('ptt.open')).toMatchObject({
       mode: 'tap',
       timeoutSeconds: CONTINUE_WINDOW_MS / 1000,
+      continuation: true,
     });
     voice.emit({ name: 'ptt.closed', at: 3, data: { id: 'c1', reason: 'timeout' } });
     await settle();
@@ -1202,5 +1205,88 @@ describe('never silently deaf', () => {
     expect(outputs).toEqual(['failed:the speech did not reach the output', 'live:null']);
     expect(pipeline.health().output).toBe('live');
     pipeline.dispose();
+  });
+});
+
+describe('the voices of the voice process', () => {
+  const ALEX = {
+    id: 'pm_alex',
+    label: 'Alex',
+    language: 'pt-BR',
+    accent: 'Brazilian',
+    gender: 'male',
+    grade: null,
+    installed: true,
+    sizeBytes: 523425,
+  };
+  const HEART = {
+    ...ALEX,
+    id: 'af_heart',
+    label: 'Heart',
+    language: 'en-US',
+    accent: 'American',
+    gender: 'female',
+    grade: 'A',
+    installed: false,
+  };
+
+  it('lists the voices the process reports', async () => {
+    const { voice, pipeline } = await started();
+    voice.results.set('voices.list', { voices: [ALEX, HEART] });
+    expect(await pipeline.voices()).toEqual([ALEX, HEART]);
+  });
+
+  it('installs a voice when the process says it is installed', async () => {
+    const { voice, pipeline } = await started();
+    const installing = pipeline.installVoice('af_heart');
+    await settle();
+    expect(voice.last('voice.install')).toEqual({ id: 'af_heart' });
+    voice.emit({ name: 'voice.installed', at: 1, data: { id: 'af_heart', sizeBytes: 523425 } });
+    expect(await installing).toEqual({ installed: true, sizeBytes: 523425 });
+  });
+
+  it.each([
+    ['a certificate the check refused', { tls: true, message: 'certificate verify failed' }, 'tls'],
+    ['a file that did not match', { message: 'af_heart: sha256 abc != def' }, 'checksum'],
+    ['a server that could not be reached', { message: 'Connection refused' }, 'network'],
+  ])('a failed install says why: %s', async (_case, failure, reason) => {
+    const { voice, pipeline } = await started();
+    const installing = pipeline.installVoice('af_heart');
+    await settle();
+    voice.emit({
+      name: 'error',
+      at: 1,
+      data: { code: 'voice.installFailed', voice: 'af_heart', ...failure },
+    });
+    expect(await installing).toEqual({ installed: false, reason });
+  });
+
+  it('a voice outside the catalogue is refused as unknown', async () => {
+    const { voice, pipeline } = await started();
+    voice.errors.set(
+      'voice.install',
+      new VoiceCommandError('voice.install', 'param.invalid', 'id must be a voice'),
+    );
+    expect(await pipeline.installVoice('xx_nobody')).toEqual({
+      installed: false,
+      reason: 'unknown_voice',
+    });
+  });
+
+  it('an install that never answers ends as a network refusal', async () => {
+    const { pipeline, clock } = await started();
+    const installing = pipeline.installVoice('af_heart');
+    await settle();
+    clock.advance(VOICE_INSTALL_WAIT_MS);
+    expect(await installing).toEqual({ installed: false, reason: 'network' });
+  });
+
+  it('an install of another voice does not settle this one', async () => {
+    const { voice, pipeline, clock } = await started();
+    const installing = pipeline.installVoice('af_heart');
+    await settle();
+    voice.emit({ name: 'voice.installed', at: 1, data: { id: 'bf_emma', sizeBytes: 1 } });
+    clock.advance(VOICE_INSTALL_WAIT_MS);
+    expect(await installing).toEqual({ installed: false, reason: 'network' });
   });
 });
