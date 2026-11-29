@@ -35,6 +35,7 @@ export interface ProcessOfHook {
 
 export interface TerminalWatch {
   receive: (raw: unknown, process: ProcessOfHook) => void;
+  listen: (listener: (raw: unknown) => void) => () => void;
   tick: () => void;
   start: () => () => void;
   lastEventAt: () => string | null;
@@ -54,6 +55,7 @@ export function createTerminalWatch(dependencies: TerminalWatchDependencies): Te
   const { known, record, forget, now } = dependencies;
   const followed = new Map<string, Followed>();
   const ended = new Map<string, number>();
+  const listeners = new Set<(raw: unknown) => void>();
   let lastEventAt: string | null = null;
 
   function followedOf(terminalId: string): Followed {
@@ -237,6 +239,7 @@ export function createTerminalWatch(dependencies: TerminalWatchDependencies): Te
   function receive(raw: unknown, process: ProcessOfHook): void {
     const observation = observationOf(raw);
     if (!observation) return;
+    for (const listener of listeners) listener(raw);
     const { terminalId, happened } = observation;
     lastEventAt = now().toISOString();
     if (happened.kind === 'ended') {
@@ -306,6 +309,12 @@ export function createTerminalWatch(dependencies: TerminalWatchDependencies): Te
 
   return {
     receive,
+    listen: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
     tick,
     lastEventAt: () => lastEventAt,
     start() {

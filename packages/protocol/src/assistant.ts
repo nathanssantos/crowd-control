@@ -12,6 +12,8 @@ import {
   ASSISTANT_ITEMS_ROUTE,
   assistantCommandSchema,
   type ItemAnswerBody,
+  openedConversationSchema,
+  projectConversationSchema,
 } from './assistant-service.ts';
 
 export const ASSISTANT_NAME_PLACEHOLDER = '{nome}';
@@ -220,6 +222,7 @@ export const assistantStatusSchema = z.object({
   handedOverTo: z.string().nullable(),
   autonomy: z.enum(ASSISTANT_AUTONOMY_MODES).default('auto'),
   terminalPermissionMode: z.string().nullable().default(null),
+  projectConversation: projectConversationSchema.nullable().default(null),
   window: z.object({
     available: z.boolean(),
     visible: z.boolean(),
@@ -259,6 +262,7 @@ export const STARTING_ASSISTANT_STATUS: AssistantStatus = {
   handedOverTo: null,
   autonomy: 'auto',
   terminalPermissionMode: null,
+  projectConversation: null,
   window: NO_WINDOW,
 };
 
@@ -430,10 +434,33 @@ export const writeBodySchema = z.object({
 });
 export type WriteBody = z.infer<typeof writeBodySchema>;
 
-export const conversationChoiceBodySchema = z.object({
+export const assistantConversationChoiceSchema = z.object({
   sessionId: z.string().min(1).nullable(),
 });
+export const projectConversationChoiceSchema = z.object({
+  project: z.object({ sessionId: z.string().min(1).nullable() }),
+});
+export const conversationChoiceBodySchema = z.union([
+  projectConversationChoiceSchema,
+  assistantConversationChoiceSchema,
+]);
 export type ConversationChoiceBody = z.infer<typeof conversationChoiceBodySchema>;
+
+export const PROJECT_SESSION_PLACES = ['vscode', 'elsewhere', 'history'] as const;
+export const projectSessionSchema = z.object({
+  sessionId: z.string().min(1),
+  title: z.string().nullable(),
+  lastActivityAt: z.string(),
+  place: z.enum(PROJECT_SESSION_PLACES),
+});
+export type ProjectSession = z.infer<typeof projectSessionSchema>;
+
+export const projectConversationsSchema = z.object({
+  folder: z.string(),
+  attached: projectConversationSchema.nullable(),
+  sessions: z.array(projectSessionSchema),
+});
+export type ProjectConversations = z.infer<typeof projectConversationsSchema>;
 
 export const pastConversationSchema = z.object({
   sessionId: z.string().min(1),
@@ -446,6 +473,8 @@ export const assistantConversationsSchema = z.object({
   chosen: z.object({ sessionId: z.string().nullable() }).nullable(),
   current: z.string().nullable(),
   conversations: z.array(pastConversationSchema),
+  project: projectConversationsSchema.optional(),
+  opened: openedConversationSchema.nullable().optional(),
 });
 export type AssistantConversations = z.infer<typeof assistantConversationsSchema>;
 

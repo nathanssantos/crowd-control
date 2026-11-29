@@ -14,6 +14,7 @@ import {
   SERVICE_MARK,
   TERMINAL_CLOSED,
   type TerminalBrainOptions,
+  terminalTarget,
 } from './terminal-brain.ts';
 
 const TURN: Omit<BrainTurn, 'turnId' | 'text'> = {
@@ -55,7 +56,7 @@ function rig(overrides: Partial<TerminalBrainOptions> = {}) {
   let outcome: CommandResult = { outcome: 'done', message: null };
   let poll: () => void = () => undefined;
   const brain = createTerminalBrain({
-    terminalId: () => terminal,
+    target: () => terminalTarget(terminal),
     commands: {
       run: (command) => {
         commands.push(command);
@@ -356,5 +357,36 @@ describe('a notice of the service while the conversation is in the terminal', ()
       source: 'service',
     });
     expect(started).toEqual([[null, null]]);
+  });
+});
+
+describe('a conversation the service did not open', () => {
+  it('a spoken request is typed into the running session, and stop interrupts that session', async () => {
+    const { brain, commands, settle, transcript } = rig({
+      target: () => ({ kind: 'session', sessionId: 'session-7' }),
+    });
+    brain.send({ ...TURN, turnId: 'voice-1', text: 'abre o relatório' });
+    await settle();
+    expect(commands).toEqual([
+      { kind: 'type_into_session', sessionId: 'session-7', text: 'abre o relatório' },
+    ]);
+    await brain.prompted({ prompt: 'abre o relatório', transcriptPath: transcript });
+    brain.interrupt('voice-1');
+    expect(commands.at(-1)).toEqual({ kind: 'interrupt_session', sessionId: 'session-7' });
+  });
+
+  it('a session it cannot reach fails the turn with the reason, and types nothing', async () => {
+    const { brain, commands, events, settle } = rig({
+      target: () => ({ kind: 'unreachable', message: 'Fora do VS Code.' }),
+    });
+    brain.send({ ...TURN, turnId: 'voice-1', text: 'abre o relatório' });
+    await settle();
+    expect(commands).toEqual([]);
+    expect(events.at(-1)).toEqual({
+      kind: 'failed',
+      turnId: 'voice-1',
+      reason: 'Fora do VS Code.',
+    });
+    expect(brain.serviceTurn('aviso')).toBe(false);
   });
 });

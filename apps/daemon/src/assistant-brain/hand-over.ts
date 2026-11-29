@@ -5,13 +5,16 @@ import {
   type DomainEvent,
   type EventEnvelope,
   type HandOver,
+  type OpenedConversation,
   type OpenedTerminal,
+  type OpenInClaudeCodeResult,
   type TakeBackReason,
   type TerminalPurpose,
   TOKEN_SCHEME,
 } from '@crowd-control/protocol';
 import { Refused } from '../errors.ts';
 import type { TerminalCommand } from '../terminals.ts';
+import type { CommandChannel } from './command-channel.ts';
 
 const OWNER_ONLY_FILE = 0o600;
 const FILE_SUFFIX_BYTES = 8;
@@ -32,6 +35,7 @@ export interface HandOverOptions {
   rules?: string;
   sessionOptions?: () => { model: string; effort: string | null };
   openTerminal: (purpose: TerminalPurpose) => Promise<OpenedTerminal>;
+  commands?: CommandChannel;
   release: () => void;
   resume: () => void;
   record: (event: DomainEvent) => void;
@@ -39,7 +43,7 @@ export interface HandOverOptions {
 
 export interface HandOverService {
   commandFor: () => Promise<TerminalCommand>;
-  open: () => Promise<HandOver>;
+  open: () => Promise<OpenInClaudeCodeResult>;
   takeBack: (reason: TakeBackReason) => boolean;
   watch: (event: EventEnvelope) => void;
   current: () => HandOver | null;
@@ -78,13 +82,34 @@ export function terminalHookSettings(curlFile: string): { hooks: Record<string, 
   };
 }
 
-function sessionFlags(session: { model: string; effort: string | null } | undefined): string[] {
+export function sessionFlags(
+  session: { model: string; effort: string | null } | undefined,
+): string[] {
   if (session === undefined) return [];
   return [
     '--model',
     shellQuoted(session.model),
     ...(session.effort === null ? [] : ['--effort', shellQuoted(session.effort)]),
   ];
+}
+
+export async function openedInAWindow(
+  commands: CommandChannel | undefined,
+  opened: OpenedTerminal,
+): Promise<OpenedConversation> {
+  const result =
+    commands === undefined
+      ? { outcome: 'expired' as const }
+      : await commands.run({
+          kind: 'open_terminal',
+          terminalId: opened.terminalId,
+          directory: opened.directory,
+        });
+  return {
+    terminalId: opened.terminalId,
+    inVsCode: result.outcome === 'done',
+    command: opened.command,
+  };
 }
 
 export function shellQuoted(value: string): string {
@@ -191,16 +216,18 @@ export function createHandOver(options: HandOverOptions): HandOverService {
       const sessionId = options.sessionId();
       if (sessionId === null) throw new Refused(NO_CONVERSATION);
       options.release();
+      let opened: OpenedTerminal;
       try {
-        const opened = await options.openTerminal({ kind: 'assistant_conversation' });
+        opened = await options.openTerminal({ kind: 'assistant_conversation' });
         handedOver = { terminalId: opened.terminalId, sessionId };
       } catch (error) {
         removeToolsConfig();
         options.resume();
         throw error;
       }
-      options.record({ type: 'assistant.handed_over', payload: handedOver });
-      return handedOver;
+      const current = handedOver;
+      options.record({ type: 'assistant.handed_over', payload: current });
+      return { ...current, opened: await openedInAWindow(options.commands, opened) };
     },
     takeBack,
     watch: (event) => {

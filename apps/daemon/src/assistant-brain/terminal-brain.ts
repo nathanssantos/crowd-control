@@ -30,8 +30,17 @@ export interface TerminalSeen {
   permissionMode?: string;
 }
 
+export type TypingTarget =
+  | { kind: 'terminal'; terminalId: string }
+  | { kind: 'session'; sessionId: string }
+  | { kind: 'unreachable'; message: string };
+
+export function terminalTarget(terminalId: string | null): TypingTarget | null {
+  return terminalId === null ? null : { kind: 'terminal', terminalId };
+}
+
 export interface TerminalBrainOptions {
-  terminalId: () => string | null;
+  target: () => TypingTarget | null;
   commands: CommandChannel;
   gate: {
     startTurn: (utterance: UserUtterance | null, typed?: string | null) => void;
@@ -230,12 +239,18 @@ export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrai
     emit({ kind: 'failed', turnId, reason: mask(reason) });
   };
 
+  const typedInto = (target: TypingTarget | null, text: string) => {
+    if (target === null) return Promise.resolve({ outcome: 'failed' as const, message: NOT_TYPED });
+    if (target.kind === 'unreachable') {
+      return Promise.resolve({ outcome: 'failed' as const, message: target.message });
+    }
+    return target.kind === 'terminal'
+      ? run({ kind: 'type_into_terminal', terminalId: target.terminalId, text })
+      : run({ kind: 'type_into_session', sessionId: target.sessionId, text });
+  };
+
   const typeIn = async (text: string, turnId: string | null) => {
-    const terminalId = options.terminalId();
-    const result =
-      terminalId === null
-        ? { outcome: 'failed' as const, message: NOT_TYPED }
-        : await run({ kind: 'type_into_terminal', terminalId, text });
+    const result = await typedInto(options.target(), text);
     if (result.outcome !== 'done' && turnId !== null) {
       const index = typedVoice.findIndex((each) => each.turnId === turnId);
       if (index >= 0) typedVoice.splice(index, 1);
@@ -294,9 +309,13 @@ export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrai
       void typeIn(brainTurn.text, brainTurn.turnId);
     },
     interrupt: (turnId) => {
-      const terminalId = options.terminalId();
-      if (turn?.id !== turnId || terminalId === null) return;
-      void run({ kind: 'interrupt_terminal', terminalId });
+      const target = options.target();
+      if (turn?.id !== turnId || target === null || target.kind === 'unreachable') return;
+      void run(
+        target.kind === 'terminal'
+          ? { kind: 'interrupt_terminal', terminalId: target.terminalId }
+          : { kind: 'interrupt_session', sessionId: target.sessionId },
+      );
     },
     prompted: async ({ prompt, transcriptPath, ...reported }) => {
       report(reported);
@@ -343,7 +362,8 @@ export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrai
       lastContext = null;
     },
     serviceTurn: (notice) => {
-      if (options.terminalId() === null) return false;
+      const target = options.target();
+      if (target === null || target.kind === 'unreachable') return false;
       const text = `${SERVICE_MARK} ${notice}`;
       typedNotices.push(text);
       void typeIn(text, null);
