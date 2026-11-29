@@ -2,6 +2,7 @@ import {
   type AccountChangedBody,
   ASSISTANT_COMMANDS_ROUTE,
   ASSISTANT_DICTATE_ROUTE,
+  ASSISTANT_CONVERSATION_ROUTE,
   ASSISTANT_OF_WINDOW_ROUTE,
   ASSISTANT_WINDOW_ROUTE,
   type AssistantSettingsPatch,
@@ -65,6 +66,7 @@ export interface ServiceActions {
   showAssistantWindow: (visible: boolean) => Promise<void>;
   windowAssistant: (folders: string[], windowId: string) => Promise<void>;
   openInClaudeCode: () => Promise<HandOver>;
+  talkThroughAssistant: (sessionId: string) => Promise<void>;
   claimCommand: (commandId: string, windowId: string) => Promise<boolean>;
   finishCommand: (commandId: string, body: CommandResultBody) => Promise<void>;
 }
@@ -132,6 +134,13 @@ export function serviceActions(address: ServiceAddress, fetcher: Fetcher): Servi
       postToService(address, underApi(ASSISTANT_WINDOW_ROUTE), { visible }, fetcher),
     windowAssistant: (folders, windowId) =>
       postToService(address, underApi(ASSISTANT_OF_WINDOW_ROUTE), { folders, windowId }, fetcher),
+    talkThroughAssistant: (sessionId) =>
+      postToService(
+        address,
+        underApi(ASSISTANT_CONVERSATION_ROUTE),
+        { project: { sessionId } },
+        fetcher,
+      ),
     openInClaudeCode: async () =>
       handOverSchema.parse(
         await askService(address, underApi(OPEN_IN_CLAUDE_CODE_ROUTE), 'POST', fetcher),

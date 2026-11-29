@@ -4,6 +4,12 @@ import { useApiClient } from '../../panelContext.ts';
 
 const CONVERSATIONS_QUERY_KEY = ['assistant', 'conversations'];
 export const NEW_CONVERSATION = 'new';
+export const PROJECT_PREFIX = 'project:';
+export const NEW_PROJECT_CONVERSATION = `${PROJECT_PREFIX}new`;
+
+export function projectValueOf(sessionId: string | null): string {
+  return sessionId === null ? NEW_PROJECT_CONVERSATION : `${PROJECT_PREFIX}${sessionId}`;
+}
 
 export function chosenConversationOf(conversations: AssistantConversations): string {
   const sessionId =
@@ -20,8 +26,14 @@ export function useAssistantConversations(refreshAfter: string) {
     retry: false,
   });
   const choose = useMutation({
-    mutationFn: (value: string) =>
-      client.assistantChooseConversation(value === NEW_CONVERSATION ? null : value),
+    mutationFn: (value: string) => {
+      if (value === NEW_PROJECT_CONVERSATION)
+        return client.assistantChooseProjectConversation(null);
+      if (value.startsWith(PROJECT_PREFIX)) {
+        return client.assistantChooseProjectConversation(value.slice(PROJECT_PREFIX.length));
+      }
+      return client.assistantChooseConversation(value === NEW_CONVERSATION ? null : value);
+    },
     onSuccess: (chosen) => {
       queries.setQueryData([...CONVERSATIONS_QUERY_KEY, refreshAfter], chosen);
     },

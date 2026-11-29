@@ -667,6 +667,18 @@ export const messages = {
     writePlaceholder: 'Escreva um pedido e aperte Enter',
     conversationLabel: 'Conversa',
     newConversation: 'Conversa nova',
+    assistantConversations: 'Conversas do assistente',
+    newProjectConversation: 'Conversa nova no projeto',
+    projectPlaces: {
+      vscode: (project: string) => `Projeto ${project}: abertas no VS Code`,
+      elsewhere: (project: string) => `Projeto ${project}: abertas fora do VS Code`,
+      history: (project: string) => `Projeto ${project}: histórico`,
+    },
+    projectSession: (project: string, title: string) => `${project} · ${title}`,
+    onProjectConversation: (project: string, title: string) =>
+      `na conversa ${title} do projeto ${project}`,
+    cannotTypeHere:
+      'Essa conversa está aberta fora do VS Code: daqui não dá para digitar nela. Para falar com ela pelo assistente, reabra a conversa no VS Code.',
     olderConversation: 'Conversa mais antiga',
     conversationFrom: (startedAt: string) =>
       `Conversa de ${new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(startedAt))}`,

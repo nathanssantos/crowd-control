@@ -172,6 +172,12 @@
         "icon": "$(mic)"
       },
       {
+        "command": "crowdControl.talkThroughAssistant",
+        "title": "Falar com esta sessão pelo assistente",
+        "category": "Crowd Control",
+        "icon": "$(comment-discussion)"
+      },
+      {
         "command": "crowdControl.stopSpeaking",
         "title": "Parar de gravar",
         "category": "Crowd Control",
@@ -254,6 +260,10 @@
         {
           "command": "crowdControl.speakToSession",
           "when": "false"
+        },
+        {
+          "command": "crowdControl.talkThroughAssistant",
+          "when": "false"
         }
       ],
       "view/title": [
@@ -274,6 +284,11 @@
         }
       ],
       "view/item/context": [
+        {
+          "command": "crowdControl.talkThroughAssistant",
+          "when": "view == crowdControl.sessions && viewItem =~ /assistant_target/",
+          "group": "assistant@1"
+        },
         {
           "command": "crowdControl.speakToSession",
           "when": "(view == crowdControl.sessions || view == crowdControl.needsYou) && viewItem =~ /speakable/ && !crowdControl.dictating",

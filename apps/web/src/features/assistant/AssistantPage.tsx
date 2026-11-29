@@ -16,7 +16,6 @@ import {
 } from '@crowd-control/protocol';
 import {
   Banner,
-  CommandIcon,
   cx,
   FOCUS_RING,
   IconButton,
@@ -68,6 +67,8 @@ import { useReducedMotion } from './useReducedMotion.ts';
 import {
   chosenConversationOf,
   NEW_CONVERSATION,
+  NEW_PROJECT_CONVERSATION,
+  projectValueOf,
   useAssistantConversations,
 } from './useAssistantConversations.ts';
 import { effortAccepted, useAssistantModels } from './useAssistantModels.ts';
@@ -125,6 +126,7 @@ function StateLine({
   state,
   conversation,
   statusText,
+  where = null,
   onGlass = false,
   className,
 }: {
@@ -132,6 +134,7 @@ function StateLine({
   state: AssistantState;
   conversation: AssistantStatus['conversation'];
   statusText: StatusText;
+  where?: string | null;
   onGlass?: boolean;
   className?: string;
 }) {
@@ -154,6 +157,7 @@ function StateLine({
       )}
       <span className="sr-only">{`${name}:`}</span>{' '}
       {open ? words.conversationOpen : words.states[state]}
+      {where === null ? null : <span className="sr-only">{`, ${where}`}</span>}
     </p>
   );
 }
@@ -172,6 +176,15 @@ function Watermark({ name }: { name: string }) {
     >
       {name}
     </span>
+  );
+}
+
+function folderName(path: string): string {
+  return (
+    path
+      .split('/')
+      .filter((part) => part !== '')
+      .at(-1) ?? path
   );
 }
 
@@ -634,30 +647,85 @@ export function AssistantPage() {
       />
     </div>
   );
-  const chosenConversation = conversations === null ? null : chosenConversationOf(conversations);
-  const conversationChoice =
-    conversations === null || chosenConversation === null ? null : (
-      <Select
-        label={words.conversationLabel}
-        labelHidden
-        size="sm"
-        value={chosenConversation}
-        disabled={choose.isPending || status.handedOverTo !== null}
-        options={[
-          { value: NEW_CONVERSATION, label: words.newConversation },
+  const attachedProject = status.projectConversation;
+  const projectName = folderName(attachedProject?.folder ?? conversations?.folder ?? '');
+  const whereTheVoiceIs =
+    attachedProject === null
+      ? null
+      : words.onProjectConversation(
+          projectName,
+          attachedProject.title ?? words.newProjectConversation,
+        );
+  const chosenConversation =
+    conversations === null
+      ? null
+      : attachedProject === null
+        ? chosenConversationOf(conversations)
+        : projectValueOf(attachedProject.sessionId);
+  const projectSessions = conversations?.project?.sessions ?? [];
+  const conversationOptions =
+    conversations === null || chosenConversation === null
+      ? []
+      : [
+          {
+            value: NEW_CONVERSATION,
+            label: words.newConversation,
+            group: words.assistantConversations,
+          },
           ...conversations.conversations.map((each) => ({
             value: each.sessionId,
             label: words.conversationFrom(each.startedAt),
+            group: words.assistantConversations,
           })),
-          ...(chosenConversation === NEW_CONVERSATION ||
-          conversations.conversations.some((each) => each.sessionId === chosenConversation)
+          ...(conversations.project === undefined
             ? []
-            : [{ value: chosenConversation, label: words.olderConversation }]),
-        ]}
-        onValueChange={(value) => {
-          choose.mutate(value);
-        }}
-      />
+            : [
+                {
+                  value: NEW_PROJECT_CONVERSATION,
+                  label: words.newProjectConversation,
+                  group: words.projectPlaces.vscode(projectName),
+                },
+                ...(['vscode', 'elsewhere', 'history'] as const).flatMap((place) =>
+                  projectSessions
+                    .filter((each) => each.place === place)
+                    .map((each) => ({
+                      value: projectValueOf(each.sessionId),
+                      label: words.projectSession(
+                        projectName,
+                        each.title ?? words.conversationFrom(each.lastActivityAt),
+                      ),
+                      group: words.projectPlaces[place](projectName),
+                    })),
+                ),
+              ]),
+        ];
+  const conversationChoice =
+    chosenConversation === null ? null : (
+      <div className="flex flex-col gap-1">
+        <Select
+          label={words.conversationLabel}
+          labelHidden
+          size="sm"
+          value={chosenConversation}
+          disabled={choose.isPending || status.handedOverTo !== null}
+          options={[
+            ...conversationOptions,
+            ...(conversationOptions.some((option) => option.value === chosenConversation)
+              ? []
+              : [{ value: chosenConversation, label: words.olderConversation }]),
+          ]}
+          onValueChange={(value) => {
+            choose.mutate(value, {
+              onSuccess: (answer) => {
+                handOver.showOpened(answer.opened);
+              },
+            });
+          }}
+        />
+        {attachedProject?.canType === false ? (
+          <p className="text-xs text-pretty text-ink-muted">{words.cannotTypeHere}</p>
+        ) : null}
+      </div>
     );
   const failures = (
     <>
@@ -676,6 +744,7 @@ export function AssistantPage() {
       state={status.state}
       conversation={status.conversation}
       statusText={statusText}
+      where={whereTheVoiceIs}
       className="min-w-0 truncate text-base font-semibold tracking-title"
     />
   );
@@ -730,6 +799,7 @@ export function AssistantPage() {
                 state={status.state}
                 conversation={status.conversation}
                 statusText={statusText}
+                where={whereTheVoiceIs}
                 onGlass
                 className="truncate text-sm font-semibold"
               />

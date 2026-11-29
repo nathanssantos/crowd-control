@@ -82,5 +82,6 @@ function sessionNode(
     icon: lookUp(STATE_ICONS, session.state, STATE_ICONS.unknown, log),
     children: [],
     ...(speakable(session) ? { speakTo: session.id } : {}),
+    assistantTarget: { sessionId: session.id, directory: session.directory },
   };
 }

@@ -439,6 +439,95 @@ describe('choosing the conversation of the voice', () => {
     });
   });
 
+  const withProject = {
+    ...listed,
+    folder: '/projects/shop',
+    project: {
+      attached: null,
+      sessions: [
+        {
+          sessionId: 'p-1',
+          title: 'Ajustar o checkout',
+          lastActivityAt: '2026-11-29T10:00:00.000Z',
+          place: 'vscode' as const,
+        },
+        {
+          sessionId: 'p-2',
+          title: 'Revisar o PR 12',
+          lastActivityAt: '2026-11-29T09:00:00.000Z',
+          place: 'elsewhere' as const,
+        },
+        {
+          sessionId: 'p-3',
+          title: null,
+          lastActivityAt: '2026-11-28T18:00:00.000Z',
+          place: 'history' as const,
+        },
+      ],
+    },
+  };
+
+  it('lists the project sessions by where they are, and a choice attaches the voice to one', async () => {
+    const attached = {
+      folder: '/projects/shop',
+      sessionId: 'p-1',
+      terminalId: 't-9',
+      origin: 'running' as const,
+      title: 'Ajustar o checkout',
+      canType: true,
+    };
+    const assistantChooseProjectConversation = vi
+      .fn<ApiClient['assistantChooseProjectConversation']>()
+      .mockResolvedValue({
+        ...withProject,
+        project: { ...withProject.project, attached },
+        opened: null,
+      });
+    const { user } = renderFace({
+      client: {
+        assistantConversations: () => Promise.resolve(withProject),
+        assistantChooseProjectConversation,
+      },
+    });
+    await user.click(await screen.findByRole('combobox', { name: 'Conversa' }));
+    expect(
+      within(screen.getByRole('group', { name: 'Projeto shop: abertas no VS Code' }))
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['Conversa nova no projeto', 'shop · Ajustar o checkout']);
+    expect(
+      screen.getByRole('group', { name: 'Projeto shop: abertas fora do VS Code' }),
+    ).toHaveTextContent('Revisar o PR 12');
+    expect(screen.getByRole('group', { name: 'Projeto shop: histórico' })).toHaveTextContent(
+      /Conversa de 28\/11/,
+    );
+    await user.click(screen.getByRole('option', { name: 'shop · Ajustar o checkout' }));
+    expect(assistantChooseProjectConversation).toHaveBeenCalledWith('p-1');
+  });
+
+  it('on a project conversation, the state says where the voice is, and one open elsewhere says it cannot be typed into from here', async () => {
+    renderFace({
+      status: {
+        projectConversation: {
+          folder: '/projects/shop',
+          sessionId: 'p-2',
+          terminalId: null,
+          origin: 'running',
+          title: 'Revisar o PR 12',
+          canType: false,
+        },
+      },
+      client: { assistantConversations: () => Promise.resolve(withProject) },
+    });
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'na conversa Revisar o PR 12 do projeto shop',
+    );
+    expect(await screen.findByRole('combobox', { name: 'Conversa' })).toHaveTextContent(
+      'shop · Revisar o PR 12',
+    );
+    expect(screen.getByText(/daqui não dá para digitar nela/)).toBeInTheDocument();
+  });
+
   it('without the list from the service, there is no conversation control', () => {
     renderFace();
     expect(screen.queryByRole('combobox', { name: 'Conversa' })).toBeNull();
