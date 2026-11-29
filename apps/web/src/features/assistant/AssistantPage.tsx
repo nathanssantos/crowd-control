@@ -64,7 +64,7 @@ import { useSaveSettings } from '../settings/useSaveSettings.ts';
 import { HandedOverNotice, OpeningNotice, OpenInClaudeCodeButton } from './HandOver.tsx';
 import { OscilloscopeLine } from './OscilloscopeLine.tsx';
 import { THEME_LINE_COLOR } from './tokenColors.ts';
-import { useSurface } from './useSurface.ts';
+import { type Surface, useSurface } from './useSurface.ts';
 import { useAssistantLevels } from './useAssistantLevels.ts';
 import {
   PendingAnnouncement,
@@ -405,10 +405,11 @@ function useOpenAskedByTheWindow(compact: boolean, open: () => void) {
     asked.current = true;
     parameters.delete(WINDOW_ACTION_PARAMETER);
     const query = parameters.toString();
+    const search = query === '' ? '' : `?${query}`;
     window.history.replaceState(
       null,
       '',
-      `${window.location.pathname}${query === '' ? '' : `?${query}`}${window.location.hash}`,
+      `${window.location.pathname}${search}${window.location.hash}`,
     );
     open();
   }, [compact, open]);
@@ -451,17 +452,38 @@ function WriteBox({
   );
 }
 
-function VolumePanel({
-  id,
-  settings,
-  saving,
-  save,
-}: {
-  id: string;
-  settings: AssistantSettings;
+type Settings = ReturnType<typeof effectiveAssistantSettings>;
+type Saver = ReturnType<typeof useSaveSettings>;
+type Actions = ReturnType<typeof useAssistantActions>;
+type HandOver = ReturnType<typeof useOpenInClaudeCode>;
+type Save = (patch: Partial<AssistantSettings>) => void;
+
+interface SettingControlProps {
+  settings: Settings;
   saving: boolean;
-  save: (patch: Partial<AssistantSettings>) => void;
-}) {
+  save: Save;
+}
+
+function VoiceOnButton({ settings, saving, save }: SettingControlProps) {
+  return (
+    <IconButton
+      label={words.voiceOn}
+      tooltip={words.voiceOnDescription}
+      size="sm"
+      className={PRESSED}
+      aria-pressed={settings.voiceOn}
+      disabled={saving}
+      onClick={() => {
+        save({ voiceOn: !settings.voiceOn });
+      }}
+    >
+      {settings.voiceOn ? <VoiceIcon /> : <VoiceOffIcon />}
+    </IconButton>
+  );
+}
+
+function VolumePanel({ id, ...control }: SettingControlProps & { id: string }) {
+  const { settings, saving, save } = control;
   const [moving, setMoving] = useState<number | null>(null);
   const percent = Math.round((moving ?? settings.speechVolume) * WHOLE);
   return (
@@ -482,19 +504,7 @@ function VolumePanel({
             save({ speechVolume: value / WHOLE });
           }}
         />
-        <IconButton
-          label={words.voiceOn}
-          tooltip={words.voiceOnDescription}
-          size="sm"
-          className={PRESSED}
-          aria-pressed={settings.voiceOn}
-          disabled={saving}
-          onClick={() => {
-            save({ voiceOn: !settings.voiceOn });
-          }}
-        >
-          {settings.voiceOn ? <VoiceIcon /> : <VoiceOffIcon />}
-        </IconButton>
+        <VoiceOnButton {...control} />
       </div>
       <SpeechRateSlider
         rate={settings.speechRate}
@@ -507,81 +517,127 @@ function VolumePanel({
   );
 }
 
-export function AssistantPage() {
-  const view = usePanelStore((state) => assistantViewOf(state.workspace));
-  const settings = usePanelStore((state) => effectiveAssistantSettings(state.workspace));
-  const surface = useSurface();
-  const levels = useAssistantLevels();
-  const reducedMotion = useReducedMotion();
-  const saver = useSaveSettings();
-  const actions = useAssistantActions();
-  const handOver = useOpenInClaudeCode();
-  const holding = useRef(false);
-  const volumeId = useId();
-  const [volumeOpen, setVolumeOpen] = useState(false);
-  const [pointerInside, setPointerInside] = useState(false);
+function effortNameOf(effort: string | null): string {
+  return words.efforts[effort ?? 'default'] ?? effort ?? '';
+}
+
+function useModelChoice(settings: Settings) {
   const models = useAssistantModels();
-  const lastAnswer = view.captions.findLast((each) => each.role === 'assistant');
-  const { conversations, choose } = useAssistantConversations(lastAnswer?.id ?? '');
   const currentModel = models.find((model) => model.id === settings.model);
   const modelLabel = currentModel?.label ?? settings.model;
   const effortShown = effortAccepted(currentModel, settings.effort) ? settings.effort : null;
-  const effortName = (effort: string | null) => words.efforts[effort ?? 'default'] ?? effort ?? '';
+  const effortChoices: (string | null)[] = [null, ...(currentModel?.effortLevels ?? [])];
+  const nextModel =
+    models[(models.findIndex((model) => model.id === settings.model) + 1) % models.length];
+  const nextEffort =
+    effortChoices[(effortChoices.indexOf(effortShown) + 1) % effortChoices.length] ?? null;
+  return {
+    models,
+    currentModel,
+    modelLabel,
+    effortShown,
+    effortChoices,
+    nextModel,
+    nextEffort,
+    effortAccepted: effortShown === settings.effort,
+  };
+}
+
+type ModelChoice = ReturnType<typeof useModelChoice>;
+
+function effortTooltipOf(choice: ModelChoice): string {
+  const { currentModel, modelLabel, effortShown, nextEffort } = choice;
+  if (currentModel?.effortLevels.length === 0) return words.noEffort(modelLabel);
+  const hint = words.effortHint(effortNameOf(effortShown), effortNameOf(nextEffort));
+  return choice.effortAccepted ? hint : `${hint} ${words.effortNotAccepted(modelLabel)}`;
+}
+
+interface ShownChoice {
+  autonomy: Settings['autonomy'];
+  model: string;
+  effort: string | null;
+}
+
+function changeHeard(before: ShownChoice, now: ShownChoice): string | null {
+  if (before.autonomy !== now.autonomy) return words.modeChanged(now.autonomy === 'auto');
+  if (before.model !== now.model) return words.modelChanged(now.model);
+  if (before.effort !== now.effort) {
+    return words.effortChanged(words.efforts[now.effort ?? 'default'] ?? '');
+  }
+  return null;
+}
+
+function useChoiceAnnouncement({ autonomy, model, effort }: ShownChoice): string {
   const [heard, setHeard] = useState('');
-  const shown = useRef({ autonomy: settings.autonomy, model: modelLabel, effort: effortShown });
+  const shown = useRef({ autonomy, model, effort });
   useEffect(() => {
     const before = shown.current;
-    shown.current = { autonomy: settings.autonomy, model: modelLabel, effort: effortShown };
-    if (before.autonomy !== settings.autonomy) {
-      setHeard(words.modeChanged(settings.autonomy === 'auto'));
-    } else if (before.model !== modelLabel) {
-      setHeard(words.modelChanged(modelLabel));
-    } else if (before.effort !== effortShown) {
-      setHeard(words.effortChanged(words.efforts[effortShown ?? 'default'] ?? ''));
-    }
-  }, [settings.autonomy, modelLabel, effortShown]);
-  const { status } = view;
-  const blocked = status.muted || status.reason !== null;
-  const compact = surface === 'widget-compact';
-  const inTab = surface === 'tab';
-  useOpenAskedByTheWindow(compact, () => {
-    if (status.handedOverTo === null) handOver.open();
-    else handOver.showCommand(status.handedOverTo);
-  });
-  const statusText = statusTextOf(window.location.search);
-  const changeNotice = changeNoticeOf(view);
-  const silent = !speaksAloud(settings);
-  const save = (assistant: Partial<AssistantSettings>) => {
-    saver.save({ assistant });
-  };
-  useDocumentTitle(settings.name);
+    shown.current = { autonomy, model, effort };
+    const change = changeHeard(before, shown.current);
+    if (change !== null) setHeard(change);
+  }, [autonomy, model, effort]);
+  return heard;
+}
 
+interface TalkPressOptions {
+  blocked: boolean;
+  talk: (action: TalkAction) => void;
+}
+
+function useTalkPress({ blocked, talk }: TalkPressOptions) {
+  const holding = useRef(false);
   useEffect(() => {
     if (blocked) holding.current = false;
   }, [blocked]);
-
   const press = (event: PointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0 || blocked) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     holding.current = true;
-    actions.talk('press');
+    talk('press');
   };
   const release = () => {
     if (!holding.current) return;
     holding.current = false;
-    actions.talk('release');
+    talk('release');
   };
+  return { press, release };
+}
 
-  const line = (
-    <OscilloscopeLine
-      state={status.state}
-      conversation={status.conversation}
-      levels={levels}
-      reducedMotion={reducedMotion}
-      lineColor={settings.color ?? THEME_LINE_COLOR}
-    />
-  );
-  const talkButton = (
+type TalkPress = ReturnType<typeof useTalkPress>;
+
+interface ProjectPlace {
+  projectName: string;
+  whereTheVoiceIs: string | null;
+  pendingDestination: string;
+}
+
+function projectPlaceOf(
+  attachedProject: AssistantStatus['projectConversation'],
+  conversations: AssistantConversations | null,
+): ProjectPlace {
+  const projectName = folderName(attachedProject?.folder ?? conversations?.project?.folder ?? '');
+  return {
+    projectName,
+    whereTheVoiceIs:
+      attachedProject === null
+        ? null
+        : words.onProjectConversation(
+            projectName,
+            attachedProject.title ?? words.newProjectConversation,
+          ),
+    pendingDestination: words.pendingTo(projectName, attachedProject?.title ?? null),
+  };
+}
+
+interface TalkButtonProps {
+  status: AssistantStatus;
+  blocked: boolean;
+  talkPress: TalkPress;
+  talk: (action: TalkAction) => void;
+}
+
+function TalkButton({ status, blocked, talkPress, talk }: TalkButtonProps) {
+  return (
     <IconButton
       label={words.talk}
       tooltip={words.talkHint}
@@ -589,17 +645,26 @@ export function AssistantPage() {
       className={cx('touch-none select-none', RECORDING)}
       aria-pressed={status.talk !== 'none'}
       disabled={blocked}
-      onPointerDown={press}
-      onPointerUp={release}
-      onPointerCancel={release}
+      onPointerDown={talkPress.press}
+      onPointerUp={talkPress.release}
+      onPointerCancel={talkPress.release}
       onClick={(event) => {
-        if (event.detail === 0) actions.talk('tap');
+        if (event.detail === 0) talk('tap');
       }}
     >
       <TalkIcon />
     </IconButton>
   );
-  const muteButton = (
+}
+
+function MuteButton({
+  status,
+  onMute,
+}: {
+  status: AssistantStatus;
+  onMute: (muted: boolean) => void;
+}) {
+  return (
     <IconButton
       label={words.mute}
       tooltip={words.muteHint(status.muted)}
@@ -608,21 +673,24 @@ export function AssistantPage() {
       aria-pressed={status.muted}
       disabled={status.reason !== null}
       onClick={() => {
-        actions.mute(!status.muted);
+        onMute(!status.muted);
       }}
     >
       {status.muted ? <NotListeningIcon /> : <ListeningIcon />}
     </IconButton>
   );
+}
+
+function ModeButton({ settings, saving, save }: SettingControlProps) {
   const auto = settings.autonomy === 'auto';
-  const modeButton = (
+  return (
     <IconButton
       label={words.modeLabel(auto)}
       tooltip={words.modeHint(auto)}
       size="sm"
       className={PRESSED}
       aria-pressed={auto}
-      disabled={saver.saving}
+      disabled={saving}
       onClick={() => {
         save({ autonomy: auto ? 'manual' : 'auto' });
       }}
@@ -630,28 +698,30 @@ export function AssistantPage() {
       {auto ? <AutoModeIcon /> : <ManualModeIcon />}
     </IconButton>
   );
-  const modeAnnouncement = (
+}
+
+function ModeAnnouncement({ heard }: { heard: string }) {
+  return (
     <span className="sr-only" aria-live="polite">
       {heard}
     </span>
   );
-  const effortChoices: (string | null)[] = [null, ...(currentModel?.effortLevels ?? [])];
-  const nextModel =
-    models[(models.findIndex((model) => model.id === settings.model) + 1) % models.length];
-  const nextEffort =
-    effortChoices[(effortChoices.indexOf(effortShown) + 1) % effortChoices.length] ?? null;
-  const effortTooltip =
-    currentModel?.effortLevels.length === 0
-      ? words.noEffort(modelLabel)
-      : `${words.effortHint(effortName(effortShown), effortName(nextEffort))}${
-          effortShown === settings.effort ? '' : ` ${words.effortNotAccepted(modelLabel)}`
-        }`;
-  const modelCycle = (
+}
+
+interface ChoiceControlProps {
+  choice: ModelChoice;
+  saving: boolean;
+  save: Save;
+}
+
+function ModelCycle({ choice, saving, save }: ChoiceControlProps) {
+  const { modelLabel, nextModel } = choice;
+  return (
     <IconButton
       label={words.modelControl(modelLabel)}
       tooltip={words.modelHint(modelLabel, nextModel?.label ?? modelLabel)}
       size="sm"
-      disabled={saver.saving}
+      disabled={saving}
       onClick={() => {
         if (nextModel !== undefined) save({ model: nextModel.id });
       }}
@@ -659,27 +729,39 @@ export function AssistantPage() {
       <ModelIcon />
     </IconButton>
   );
-  const effortCycle = (
+}
+
+function EffortCycle({ choice, saving, save }: ChoiceControlProps) {
+  return (
     <IconButton
-      label={words.effortControl(effortName(effortShown))}
-      tooltip={effortTooltip}
+      label={words.effortControl(effortNameOf(choice.effortShown))}
+      tooltip={effortTooltipOf(choice)}
       size="sm"
-      disabled={saver.saving || effortChoices.length < 2}
+      disabled={saving || choice.effortChoices.length < 2}
       onClick={() => {
-        save({ effort: nextEffort as AssistantSettings['effort'] });
+        save({ effort: choice.nextEffort as AssistantSettings['effort'] });
       }}
     >
       <EffortIcon />
     </IconButton>
   );
-  const modelAndEffort = (
+}
+
+function ModelAndEffort({
+  choice,
+  settings,
+  saving,
+  save,
+}: ChoiceControlProps & SettingControlProps) {
+  const { models, currentModel, effortShown, effortChoices } = choice;
+  return (
     <div className="flex flex-wrap items-center gap-1">
       <Select
         label={words.modelLabel}
         labelHidden
         size="sm"
         value={settings.model}
-        disabled={saver.saving}
+        disabled={saving}
         options={[
           ...models.map((model) => ({ value: model.id, label: model.label })),
           ...(currentModel === undefined ? [{ value: settings.model, label: settings.model }] : []),
@@ -693,10 +775,10 @@ export function AssistantPage() {
         labelHidden
         size="sm"
         value={effortShown ?? DEFAULT_EFFORT}
-        disabled={saver.saving || effortChoices.length < 2}
+        disabled={saving || effortChoices.length < 2}
         options={effortChoices.map((effort) => ({
           value: effort ?? DEFAULT_EFFORT,
-          label: effortName(effort),
+          label: effortNameOf(effort),
         }))}
         onValueChange={(effort) => {
           save({
@@ -707,107 +789,123 @@ export function AssistantPage() {
       <VoiceChoice
         name={settings.name}
         current={settings.voice}
-        saving={saver.saving}
+        saving={saving}
         onChoose={(voice) => {
           save({ voice });
         }}
       />
     </div>
   );
-  const attachedProject = status.projectConversation;
-  const projectName = folderName(attachedProject?.folder ?? conversations?.project?.folder ?? '');
-  const whereTheVoiceIs =
-    attachedProject === null
-      ? null
-      : words.onProjectConversation(
-          projectName,
-          attachedProject.title ?? words.newProjectConversation,
-        );
-  const pending = status.pendingRequest;
-  const pendingDestination = words.pendingTo(projectName, attachedProject?.title ?? null);
-  const sendPending = () => {
-    actions.pendingRequest('send');
-  };
-  const cancelPending = () => {
-    actions.pendingRequest('cancel');
-  };
-  const chosenConversation =
-    conversations === null
-      ? null
-      : attachedProject === null
-        ? chosenConversationOf(conversations)
-        : projectValueOf(attachedProject.sessionId);
-  const projectSessions = conversations?.project?.sessions ?? [];
-  const conversationOptions =
-    conversations === null || chosenConversation === null
+}
+
+const PROJECT_PLACES = ['vscode', 'elsewhere', 'history'] as const;
+
+function projectOptionsOf(
+  project: NonNullable<AssistantConversations['project']>,
+  projectName: string,
+) {
+  return [
+    {
+      value: NEW_PROJECT_CONVERSATION,
+      label: words.newProjectConversation,
+      group: words.projectPlaces.vscode(projectName),
+    },
+    ...PROJECT_PLACES.flatMap((place) =>
+      project.sessions
+        .filter((each) => each.place === place)
+        .map((each) => ({
+          value: projectValueOf(each.sessionId),
+          label: words.projectSession(
+            projectName,
+            each.title ?? words.conversationFrom(each.lastActivityAt),
+          ),
+          group: words.projectPlaces[place](projectName),
+        })),
+    ),
+  ];
+}
+
+function conversationOptionsOf(conversations: AssistantConversations, projectName: string) {
+  return [
+    {
+      value: NEW_CONVERSATION,
+      label: words.newConversation,
+      group: words.assistantConversations,
+    },
+    ...conversations.conversations.map((each) => ({
+      value: each.sessionId,
+      label: words.conversationFrom(each.startedAt),
+      group: words.assistantConversations,
+    })),
+    ...(conversations.project === undefined
       ? []
-      : [
-          {
-            value: NEW_CONVERSATION,
-            label: words.newConversation,
-            group: words.assistantConversations,
-          },
-          ...conversations.conversations.map((each) => ({
-            value: each.sessionId,
-            label: words.conversationFrom(each.startedAt),
-            group: words.assistantConversations,
-          })),
-          ...(conversations.project === undefined
+      : projectOptionsOf(conversations.project, projectName)),
+  ];
+}
+
+function chosenConversationIn(
+  conversations: AssistantConversations,
+  attachedProject: AssistantStatus['projectConversation'],
+): string {
+  return attachedProject === null
+    ? chosenConversationOf(conversations)
+    : projectValueOf(attachedProject.sessionId);
+}
+
+interface ConversationChoiceProps {
+  status: AssistantStatus;
+  projectName: string;
+  handOver: HandOver;
+  conversationsOfPage: ReturnType<typeof useAssistantConversations>;
+}
+
+function ConversationChoice({
+  status,
+  projectName,
+  handOver,
+  conversationsOfPage,
+}: ConversationChoiceProps) {
+  const { conversations, choose } = conversationsOfPage;
+  if (conversations === null) return null;
+  const attachedProject = status.projectConversation;
+  const chosenConversation = chosenConversationIn(conversations, attachedProject);
+  const conversationOptions = conversationOptionsOf(conversations, projectName);
+  return (
+    <div className="flex flex-col gap-1">
+      <Select
+        label={words.conversationLabel}
+        labelHidden
+        size="sm"
+        value={chosenConversation}
+        disabled={choose.isPending || status.handedOverTo !== null}
+        options={[
+          ...conversationOptions,
+          ...(conversationOptions.some((option) => option.value === chosenConversation)
             ? []
-            : [
-                {
-                  value: NEW_PROJECT_CONVERSATION,
-                  label: words.newProjectConversation,
-                  group: words.projectPlaces.vscode(projectName),
-                },
-                ...(['vscode', 'elsewhere', 'history'] as const).flatMap((place) =>
-                  projectSessions
-                    .filter((each) => each.place === place)
-                    .map((each) => ({
-                      value: projectValueOf(each.sessionId),
-                      label: words.projectSession(
-                        projectName,
-                        each.title ?? words.conversationFrom(each.lastActivityAt),
-                      ),
-                      group: words.projectPlaces[place](projectName),
-                    })),
-                ),
-              ]),
-        ];
-  const conversationChoice =
-    chosenConversation === null ? null : (
-      <div className="flex flex-col gap-1">
-        <Select
-          label={words.conversationLabel}
-          labelHidden
-          size="sm"
-          value={chosenConversation}
-          disabled={choose.isPending || status.handedOverTo !== null}
-          options={[
-            ...conversationOptions,
-            ...(conversationOptions.some((option) => option.value === chosenConversation)
-              ? []
-              : [{ value: chosenConversation, label: words.olderConversation }]),
-          ]}
-          onValueChange={(value) => {
-            choose.mutate(value, {
-              onSuccess: (answer) => {
-                handOver.showOpened(answer.opened);
-              },
-            });
+            : [{ value: chosenConversation, label: words.olderConversation }]),
+        ]}
+        onValueChange={(value) => {
+          choose.mutate(value, {
+            onSuccess: (answer) => {
+              handOver.showOpened(answer.opened);
+            },
+          });
+        }}
+      />
+      {attachedProject?.canType === false && attachedProject.sessionId !== null ? (
+        <ReopenHere
+          sessionId={attachedProject.sessionId}
+          onOpened={(opened) => {
+            handOver.showOpened(opened);
           }}
         />
-        {attachedProject?.canType === false && attachedProject.sessionId !== null ? (
-          <ReopenHere
-            sessionId={attachedProject.sessionId}
-            onOpened={(opened) => {
-              handOver.showOpened(opened);
-            }}
-          />
-        ) : null}
-      </div>
-    );
-  const failures = (
+      ) : null}
+    </div>
+  );
+}
+
+function Failures({ actions, saver }: { actions: Actions; saver: Saver }) {
+  return (
     <>
       {actions.failure === null ? null : (
         <FailureNotice summary={words.actionFailed} error={actions.failure} />
@@ -817,18 +915,163 @@ export function AssistantPage() {
       ) : null}
     </>
   );
+}
 
-  const stateLine = (
-    <StateLine
-      name={settings.name}
-      state={status.state}
-      conversation={status.conversation}
-      statusText={statusText}
-      where={whereTheVoiceIs}
-      className="min-w-0 truncate text-base font-semibold tracking-title"
-    />
+interface AssistantLayoutProps {
+  view: AssistantView;
+  settings: Settings;
+  statusText: StatusText;
+  place: ProjectPlace;
+  face: ReactNode;
+  heard: string;
+  reducedMotion: boolean;
+  pointerInside: boolean;
+  onPointerInside: (inside: boolean) => void;
+  blocked: boolean;
+  talkPress: TalkPress;
+  actions: Actions;
+  saver: Saver;
+  save: Save;
+  choice: ModelChoice;
+  handOver: HandOver;
+  inTab: boolean;
+}
+
+function shownWhen(visible: boolean): string {
+  return visible ? 'opacity-100' : 'opacity-0';
+}
+
+function CircleControls(props: AssistantLayoutProps) {
+  const { view, settings, pointerInside, blocked, talkPress, actions, saver, save, choice } = props;
+  const { status } = view;
+  const { handOver } = props;
+  return (
+    <>
+      <div
+        data-window-no-drag=""
+        data-controls-top=""
+        className={cx(
+          'absolute top-[16%] flex items-center gap-0.5 rounded-full transition-opacity duration-150 group-focus-within:opacity-100',
+          CONTROLS_BACKING,
+          shownWhen(pointerInside),
+        )}
+      >
+        <ModelCycle choice={choice} saving={saver.saving} save={save} />
+        <EffortCycle choice={choice} saving={saver.saving} save={save} />
+        <OpenInClaudeCodeButton
+          onOpen={() => {
+            handOver.open(actions.openInTheLargerWindow);
+          }}
+          disabled={status.handedOverTo !== null}
+          waiting={handOver.opening.kind === 'opening'}
+          tooltip={status.handedOverTo === null ? undefined : words.handedOver}
+        />
+      </div>
+      <div
+        data-window-no-drag=""
+        data-controls=""
+        className={cx(
+          'absolute bottom-[18%] flex items-center gap-0.5 rounded-full transition-opacity duration-150 group-focus-within:opacity-100',
+          CONTROLS_BACKING,
+          shownWhen(pointerInside),
+        )}
+      >
+        <TalkButton status={status} blocked={blocked} talkPress={talkPress} talk={actions.talk} />
+        <MuteButton status={status} onMute={actions.mute} />
+        <ModeButton settings={settings} saving={saver.saving} save={save} />
+      </div>
+    </>
   );
-  const openInClaudeCodeButton = (
+}
+
+function CircleCenter(props: AssistantLayoutProps) {
+  const { view, settings, statusText, place, reducedMotion, pointerInside, actions } = props;
+  const { status } = view;
+  const pending = status.pendingRequest;
+  return (
+    <>
+      <div
+        data-status-place=""
+        className={cx(
+          'absolute top-[18%] flex max-w-[70%] items-center gap-1 transition-opacity duration-150 group-focus-within:opacity-0',
+          pointerInside && 'opacity-0',
+        )}
+      >
+        <StateLine
+          name={settings.name}
+          state={status.state}
+          conversation={status.conversation}
+          statusText={statusText}
+          where={place.whereTheVoiceIs}
+          onGlass
+          className="truncate text-sm font-semibold"
+        />
+      </div>
+      {pending === null ? (
+        <CircleControls {...props} />
+      ) : (
+        <PendingRequestInTheCircle
+          pending={pending}
+          destination={place.pendingDestination}
+          delayMs={settings.projectRequestDelayMs}
+          reducedMotion={reducedMotion}
+          onSend={() => {
+            actions.pendingRequest('send');
+          }}
+          onCancel={() => {
+            actions.pendingRequest('cancel');
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function CompactAssistant(props: AssistantLayoutProps) {
+  const { view, settings, place, face, heard, pointerInside, onPointerInside } = props;
+  return (
+    <TouchScope growth="none">
+      <div className="grid h-full place-items-center">
+        <div
+          data-window-drag=""
+          data-pointer-inside={pointerInside ? 'true' : 'false'}
+          onPointerEnter={() => {
+            onPointerInside(true);
+          }}
+          onPointerLeave={() => {
+            onPointerInside(false);
+          }}
+          className={`group relative grid size-[min(100vw,100vh)] place-items-center overflow-hidden rounded-full ${GLASS_TINT}`}
+        >
+          <div
+            className={cx(
+              'pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 [container-type:size]',
+              CIRCLE_LINE_HEIGHT,
+            )}
+          >
+            {settings.nameWatermark ? <Watermark name={settings.name} /> : null}
+            <div className={cx('absolute inset-0', CIRCLE_FADE)}>{face}</div>
+          </div>
+          <h1 className="sr-only">{settings.name}</h1>
+          <CircleCenter {...props} />
+          <PendingAnnouncement
+            pending={view.status.pendingRequest}
+            destination={place.pendingDestination}
+          />
+          <ModeAnnouncement heard={heard} />
+        </div>
+      </div>
+    </TouchScope>
+  );
+}
+
+interface HandOverControlProps {
+  status: AssistantStatus;
+  handOver: HandOver;
+}
+
+function HandOverButton({ status, handOver }: HandOverControlProps) {
+  return (
     <OpenInClaudeCodeButton
       onOpen={() => {
         handOver.open();
@@ -837,121 +1080,242 @@ export function AssistantPage() {
       waiting={handOver.opening.kind === 'opening'}
     />
   );
-  const cornerControls = (
+}
+
+function CornerControls({
+  pointerInside,
+  ...control
+}: HandOverControlProps & { pointerInside: boolean }) {
+  return (
     <div className="flex items-center gap-2">
-      <span className={cx(FADES_IN, pointerInside ? 'opacity-100' : 'opacity-0')}>
-        {openInClaudeCodeButton}
+      <span className={cx(FADES_IN, shownWhen(pointerInside))}>
+        <HandOverButton {...control} />
       </span>
     </div>
   );
+}
 
-  if (compact) {
-    return (
-      <TouchScope growth="none">
-        <div className="grid h-full place-items-center">
-          <div
-            data-window-drag=""
-            data-pointer-inside={pointerInside ? 'true' : 'false'}
-            onPointerEnter={() => {
-              setPointerInside(true);
-            }}
-            onPointerLeave={() => {
-              setPointerInside(false);
-            }}
-            className={`group relative grid size-[min(100vw,100vh)] place-items-center overflow-hidden rounded-full ${GLASS_TINT}`}
-          >
-            <div
-              className={cx(
-                'pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 [container-type:size]',
-                CIRCLE_LINE_HEIGHT,
-              )}
-            >
-              {settings.nameWatermark ? <Watermark name={settings.name} /> : null}
-              <div className={cx('absolute inset-0', CIRCLE_FADE)}>{line}</div>
-            </div>
-            <h1 className="sr-only">{settings.name}</h1>
-            <div
-              data-status-place=""
-              className={cx(
-                'absolute top-[18%] flex max-w-[70%] items-center gap-1 transition-opacity duration-150 group-focus-within:opacity-0',
-                pointerInside && 'opacity-0',
-              )}
-            >
-              <StateLine
-                name={settings.name}
-                state={status.state}
-                conversation={status.conversation}
-                statusText={statusText}
-                where={whereTheVoiceIs}
-                onGlass
-                className="truncate text-sm font-semibold"
-              />
-            </div>
-            {pending === null ? (
-              <>
-                <div
-                  data-window-no-drag=""
-                  data-controls-top=""
-                  className={cx(
-                    'absolute top-[16%] flex items-center gap-0.5 rounded-full transition-opacity duration-150 group-focus-within:opacity-100',
-                    CONTROLS_BACKING,
-                    pointerInside ? 'opacity-100' : 'opacity-0',
-                  )}
-                >
-                  {modelCycle}
-                  {effortCycle}
-                  <OpenInClaudeCodeButton
-                    onOpen={() => {
-                      handOver.open(actions.openInTheLargerWindow);
-                    }}
-                    disabled={status.handedOverTo !== null}
-                    waiting={handOver.opening.kind === 'opening'}
-                    tooltip={status.handedOverTo === null ? undefined : words.handedOver}
-                  />
-                </div>
-                <div
-                  data-window-no-drag=""
-                  data-controls=""
-                  className={cx(
-                    'absolute bottom-[18%] flex items-center gap-0.5 rounded-full transition-opacity duration-150 group-focus-within:opacity-100',
-                    CONTROLS_BACKING,
-                    pointerInside ? 'opacity-100' : 'opacity-0',
-                  )}
-                >
-                  {talkButton}
-                  {muteButton}
-                  {modeButton}
-                </div>
-              </>
-            ) : (
-              <PendingRequestInTheCircle
-                pending={pending}
-                destination={pendingDestination}
-                delayMs={settings.projectRequestDelayMs}
-                reducedMotion={reducedMotion}
-                onSend={sendPending}
-                onCancel={cancelPending}
-              />
-            )}
-            <PendingAnnouncement pending={pending} destination={pendingDestination} />
-            {modeAnnouncement}
-          </div>
+function FullFace(props: AssistantLayoutProps) {
+  const { view, settings, statusText, place, face, pointerInside, handOver, inTab } = props;
+  const { status } = view;
+  const corner = (
+    <CornerControls status={status} pointerInside={pointerInside} handOver={handOver} />
+  );
+  const stateLine = (
+    <StateLine
+      name={settings.name}
+      state={status.state}
+      conversation={status.conversation}
+      statusText={statusText}
+      where={place.whereTheVoiceIs}
+      className="min-w-0 truncate text-base font-semibold tracking-title"
+    />
+  );
+  return (
+    <>
+      {statusText === 'shown' ? (
+        <header className="flex items-center justify-between gap-3">
+          {stateLine}
+          {inTab ? null : corner}
+        </header>
+      ) : (
+        stateLine
+      )}
+      <div
+        data-face=""
+        className={cx(
+          'relative shrink-0 overflow-hidden [container-type:size]',
+          !inTab && 'rounded-xl bg-surface',
+          statusText === 'shown' ? LINE_HEIGHT : LINE_HEIGHT_WITHOUT_STATUS_ROW,
+        )}
+      >
+        {settings.nameWatermark ? <Watermark name={settings.name} /> : null}
+        <div className="absolute inset-0">{face}</div>
+        {statusText === 'shown' || inTab ? null : (
+          <div className="absolute top-2 right-2">{corner}</div>
+        )}
+      </div>
+    </>
+  );
+}
+
+function FullNotices(props: AssistantLayoutProps) {
+  const { view, settings, place, reducedMotion, actions, handOver } = props;
+  const { status } = view;
+  const pending = status.pendingRequest;
+  const changeNotice = changeNoticeOf(view);
+  return (
+    <>
+      {pending === null ? null : (
+        <PendingRequest
+          pending={pending}
+          destination={place.pendingDestination}
+          delayMs={settings.projectRequestDelayMs}
+          reducedMotion={reducedMotion}
+          onSend={() => {
+            actions.pendingRequest('send');
+          }}
+          onCancel={() => {
+            actions.pendingRequest('cancel');
+          }}
+        />
+      )}
+      <PendingAnnouncement pending={pending} destination={place.pendingDestination} />
+      {changeNotice === null ? null : (
+        <Banner tone="accent" icon={<WarningIcon />}>
+          {changeNotice}
+        </Banner>
+      )}
+      <Notices status={status} wakeByVoice={settings.wakeByVoice} />
+      <OpeningNotice opening={handOver.opening} />
+    </>
+  );
+}
+
+interface VolumeToggle {
+  volumeId: string;
+  volumeOpen: boolean;
+  onVolumeOpen: (change: (open: boolean) => boolean) => void;
+}
+
+function SpeechButtons({
+  view,
+  settings,
+  actions,
+  volumeId,
+  volumeOpen,
+  onVolumeOpen,
+}: AssistantLayoutProps & VolumeToggle) {
+  const silent = !speaksAloud(settings);
+  return (
+    <>
+      <IconButton
+        label={words.stop}
+        tooltip={words.stopHint}
+        size="sm"
+        disabled={view.status.state !== 'speaking'}
+        onClick={actions.stop}
+      >
+        <StopSpeakingIcon />
+      </IconButton>
+      <IconButton
+        label={words.volumeButton}
+        tooltip={words.volumeHint(!silent, Math.round(settings.speechVolume * WHOLE))}
+        size="sm"
+        className="aria-expanded:text-accent"
+        aria-expanded={volumeOpen}
+        aria-controls={volumeId}
+        onClick={() => {
+          onVolumeOpen((open) => !open);
+        }}
+      >
+        {silent ? <SilenceIcon /> : <VolumeIcon />}
+      </IconButton>
+    </>
+  );
+}
+
+function WakeButton({ settings, saving, save }: SettingControlProps) {
+  return (
+    <IconButton
+      label={words.wakeByVoice}
+      tooltip={words.wakeByVoiceDescription(wakePhrasesOf(settings)[0] ?? settings.name)}
+      size="sm"
+      className={PRESSED}
+      aria-pressed={settings.wakeByVoice}
+      disabled={saving}
+      onClick={() => {
+        save({ wakeByVoice: !settings.wakeByVoice });
+      }}
+    >
+      {settings.wakeByVoice ? <WakeIcon /> : <WakeOffIcon />}
+    </IconButton>
+  );
+}
+
+function FullControls(props: AssistantLayoutProps & VolumeToggle) {
+  const { view, settings, pointerInside, blocked, talkPress, actions, saver, save, choice } = props;
+  const { inTab, handOver } = props;
+  const control = { settings, saving: saver.saving, save };
+  return (
+    <div
+      data-controls=""
+      className={cx(
+        'flex flex-wrap items-center justify-center gap-1',
+        FADES_IN,
+        shownWhen(inTab || pointerInside),
+      )}
+    >
+      <TalkButton
+        status={view.status}
+        blocked={blocked}
+        talkPress={talkPress}
+        talk={actions.talk}
+      />
+      <MuteButton status={view.status} onMute={actions.mute} />
+      <SpeechButtons {...props} />
+      <WakeButton {...control} />
+      <ModeButton {...control} />
+      {inTab ? <HandOverButton status={view.status} handOver={handOver} /> : null}
+      <ModelAndEffort {...control} choice={choice} />
+    </div>
+  );
+}
+
+function FullBelowControls(
+  props: AssistantLayoutProps &
+    VolumeToggle & { conversationsOfPage: ConversationChoiceProps['conversationsOfPage'] },
+) {
+  const { view, settings, place, heard, pointerInside, actions, saver, save, handOver } = props;
+  const { status } = view;
+  const silent = !speaksAloud(settings);
+  const controlsShown = shownWhen(props.inTab || pointerInside);
+  return (
+    <>
+      <div data-write="" className={cx('flex flex-col gap-2', FADES_IN, controlsShown)}>
+        <ConversationChoice
+          status={status}
+          projectName={place.projectName}
+          handOver={handOver}
+          conversationsOfPage={props.conversationsOfPage}
+        />
+        <WriteBox name={settings.name} onWrite={actions.write} />
+      </div>
+      <ModeAnnouncement heard={heard} />
+      {props.volumeOpen ? (
+        <div className={cx(FADES_IN, controlsShown)}>
+          <VolumePanel id={props.volumeId} settings={settings} saving={saver.saving} save={save} />
         </div>
-      </TouchScope>
-    );
-  }
+      ) : null}
+      {status.muted || silent ? (
+        <p className="text-xs text-pretty text-ink-muted">
+          {status.muted ? words.mutedHint : words.voiceOff}
+        </p>
+      ) : null}
+      <WaitingItems items={view.items} />
+      <Failures actions={actions} saver={saver} />
+      {props.inTab ? null : <Captions captions={view.captions} name={settings.name} />}
+    </>
+  );
+}
 
-  const controlsShown = inTab || pointerInside ? 'opacity-100' : 'opacity-0';
+type FullAssistantProps = AssistantLayoutProps &
+  VolumeToggle & {
+    surface: Surface;
+    conversationsOfPage: ConversationChoiceProps['conversationsOfPage'];
+  };
 
+function FullAssistant(props: FullAssistantProps) {
+  const { surface, settings, onPointerInside } = props;
   return (
     <TouchScope growth="coarse">
       <div
         {...(surface === 'widget-full' ? { 'data-window-drag': '' } : {})}
         onPointerEnter={() => {
-          setPointerInside(true);
+          onPointerInside(true);
         }}
         onPointerLeave={() => {
-          setPointerInside(false);
+          onPointerInside(false);
         }}
         className="group h-full overflow-y-auto"
       >
@@ -962,115 +1326,112 @@ export function AssistantPage() {
           )}
         >
           <h1 className="sr-only">{settings.name}</h1>
-          {statusText === 'shown' ? (
-            <header className="flex items-center justify-between gap-3">
-              {stateLine}
-              {inTab ? null : cornerControls}
-            </header>
-          ) : (
-            stateLine
-          )}
-          <div
-            data-face=""
-            className={cx(
-              'relative shrink-0 overflow-hidden [container-type:size]',
-              !inTab && 'rounded-xl bg-surface',
-              statusText === 'shown' ? LINE_HEIGHT : LINE_HEIGHT_WITHOUT_STATUS_ROW,
-            )}
-          >
-            {settings.nameWatermark ? <Watermark name={settings.name} /> : null}
-            <div className="absolute inset-0">{line}</div>
-            {statusText === 'shown' || inTab ? null : (
-              <div className="absolute top-2 right-2">{cornerControls}</div>
-            )}
-          </div>
-          {pending === null ? null : (
-            <PendingRequest
-              pending={pending}
-              destination={pendingDestination}
-              delayMs={settings.projectRequestDelayMs}
-              reducedMotion={reducedMotion}
-              onSend={sendPending}
-              onCancel={cancelPending}
-            />
-          )}
-          <PendingAnnouncement pending={pending} destination={pendingDestination} />
-          {changeNotice === null ? null : (
-            <Banner tone="accent" icon={<WarningIcon />}>
-              {changeNotice}
-            </Banner>
-          )}
-          <Notices status={status} wakeByVoice={settings.wakeByVoice} />
-          <OpeningNotice opening={handOver.opening} />
-          <div
-            data-controls=""
-            className={cx(
-              'flex flex-wrap items-center justify-center gap-1',
-              FADES_IN,
-              controlsShown,
-            )}
-          >
-            {talkButton}
-            {muteButton}
-            <IconButton
-              label={words.stop}
-              tooltip={words.stopHint}
-              size="sm"
-              disabled={status.state !== 'speaking'}
-              onClick={actions.stop}
-            >
-              <StopSpeakingIcon />
-            </IconButton>
-            <IconButton
-              label={words.volumeButton}
-              tooltip={words.volumeHint(!silent, Math.round(settings.speechVolume * WHOLE))}
-              size="sm"
-              className="aria-expanded:text-accent"
-              aria-expanded={volumeOpen}
-              aria-controls={volumeId}
-              onClick={() => {
-                setVolumeOpen((open) => !open);
-              }}
-            >
-              {silent ? <SilenceIcon /> : <VolumeIcon />}
-            </IconButton>
-            <IconButton
-              label={words.wakeByVoice}
-              tooltip={words.wakeByVoiceDescription(wakePhrasesOf(settings)[0] ?? settings.name)}
-              size="sm"
-              className={PRESSED}
-              aria-pressed={settings.wakeByVoice}
-              disabled={saver.saving}
-              onClick={() => {
-                save({ wakeByVoice: !settings.wakeByVoice });
-              }}
-            >
-              {settings.wakeByVoice ? <WakeIcon /> : <WakeOffIcon />}
-            </IconButton>
-            {modeButton}
-            {inTab ? openInClaudeCodeButton : null}
-            {modelAndEffort}
-          </div>
-          <div data-write="" className={cx('flex flex-col gap-2', FADES_IN, controlsShown)}>
-            {conversationChoice}
-            <WriteBox name={settings.name} onWrite={actions.write} />
-          </div>
-          {modeAnnouncement}
-          {volumeOpen ? (
-            <div className={cx(FADES_IN, controlsShown)}>
-              <VolumePanel id={volumeId} settings={settings} saving={saver.saving} save={save} />
-            </div>
-          ) : null}
-          {status.muted || silent ? (
-            <p className="text-xs text-pretty text-ink-muted">
-              {status.muted ? words.mutedHint : words.voiceOff}
-            </p>
-          ) : null}
-          <WaitingItems items={view.items} />
-          {failures}
-          {inTab ? null : <Captions captions={view.captions} name={settings.name} />}
+          <FullFace {...props} />
+          <FullNotices {...props} />
+          <FullControls {...props} />
+          <FullBelowControls {...props} />
         </div>
       </div>
     </TouchScope>
+  );
+}
+
+interface AssistantLineProps {
+  status: AssistantStatus;
+  levels: ReturnType<typeof useAssistantLevels>;
+  reducedMotion: boolean;
+  color: string | null;
+}
+
+function AssistantLine({ status, levels, reducedMotion, color }: AssistantLineProps) {
+  return (
+    <OscilloscopeLine
+      state={status.state}
+      conversation={status.conversation}
+      levels={levels}
+      reducedMotion={reducedMotion}
+      lineColor={color ?? THEME_LINE_COLOR}
+    />
+  );
+}
+
+function useAssistantInputs() {
+  const view = usePanelStore((state) => assistantViewOf(state.workspace));
+  const settings = usePanelStore((state) => effectiveAssistantSettings(state.workspace));
+  const surface = useSurface();
+  const levels = useAssistantLevels();
+  const reducedMotion = useReducedMotion();
+  const saver = useSaveSettings();
+  const actions = useAssistantActions();
+  const handOver = useOpenInClaudeCode();
+  const choice = useModelChoice(settings);
+  const lastAnswer = view.captions.findLast((each) => each.role === 'assistant');
+  const conversationsOfPage = useAssistantConversations(lastAnswer?.id ?? '');
+  const heard = useChoiceAnnouncement({
+    autonomy: settings.autonomy,
+    model: choice.modelLabel,
+    effort: choice.effortShown,
+  });
+  return {
+    view,
+    settings,
+    surface,
+    levels,
+    reducedMotion,
+    saver,
+    actions,
+    handOver,
+    choice,
+    conversationsOfPage,
+    heard,
+  };
+}
+
+export function AssistantPage() {
+  const { surface, levels, conversationsOfPage, ...inputs } = useAssistantInputs();
+  const { view, settings, saver, actions, handOver } = inputs;
+  const volumeId = useId();
+  const [volumeOpen, setVolumeOpen] = useState(false);
+  const [pointerInside, setPointerInside] = useState(false);
+  const { status } = view;
+  const blocked = status.muted || status.reason !== null;
+  const compact = surface === 'widget-compact';
+  useOpenAskedByTheWindow(compact, () => {
+    if (status.handedOverTo === null) handOver.open();
+    else handOver.showCommand(status.handedOverTo);
+  });
+  useDocumentTitle(settings.name);
+  const talkPress = useTalkPress({ blocked, talk: actions.talk });
+  const layout: AssistantLayoutProps = {
+    ...inputs,
+    statusText: statusTextOf(window.location.search),
+    place: projectPlaceOf(status.projectConversation, conversationsOfPage.conversations),
+    face: (
+      <AssistantLine
+        status={status}
+        levels={levels}
+        reducedMotion={inputs.reducedMotion}
+        color={settings.color}
+      />
+    ),
+    pointerInside,
+    onPointerInside: setPointerInside,
+    inTab: surface === 'tab',
+    blocked,
+    talkPress,
+    save: (assistant) => {
+      saver.save({ assistant });
+    },
+  };
+  if (compact) return <CompactAssistant {...layout} />;
+  return (
+    <FullAssistant
+      {...layout}
+      surface={surface}
+      conversationsOfPage={conversationsOfPage}
+      volumeId={volumeId}
+      volumeOpen={volumeOpen}
+      onVolumeOpen={setVolumeOpen}
+    />
   );
 }

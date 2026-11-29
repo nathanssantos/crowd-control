@@ -1,9 +1,78 @@
 import { IconButton, PreviewVoiceIcon, Select } from '@crowd-control/ui';
 import { messages } from '../../messages.ts';
-import { useAssistantVoices } from './useAssistantVoices.ts';
+import { chooseOrInstall, useAssistantVoices } from './useAssistantVoices.ts';
 import { detailOf, orderedVoices, refusalOf, sampleOf } from './voiceWords.ts';
 
 const words = messages.voices;
+
+type Voices = ReturnType<typeof useAssistantVoices>;
+type Voice = ReturnType<typeof orderedVoices>[number];
+
+interface CurrentVoice {
+  current: string;
+  chosen: Voice | undefined;
+}
+
+function voiceOptions(ordered: Voice[], { current, chosen }: CurrentVoice) {
+  return [
+    ...ordered.map((voice) => ({
+      value: voice.id,
+      label: voice.label,
+      group: words.languages[voice.language],
+      detail: detailOf(voice),
+    })),
+    ...(chosen === undefined ? [{ value: current, label: current }] : []),
+  ];
+}
+
+interface PreviewButtonProps {
+  name: string;
+  current: string;
+  chosen: Voice | undefined;
+  preview: Voices['preview'];
+}
+
+function PreviewButton({ name, current, chosen, preview }: PreviewButtonProps) {
+  return (
+    <IconButton
+      label={words.preview(chosen?.label ?? current)}
+      size="sm"
+      disabled={chosen === undefined || !chosen.installed || preview.isPending}
+      onClick={() => {
+        if (chosen === undefined) return;
+        preview.mutate({
+          voiceId: chosen.id,
+          text: sampleOf(chosen, name),
+        });
+      }}
+    >
+      <PreviewVoiceIcon />
+    </IconButton>
+  );
+}
+
+interface InstallStatusProps {
+  installing: Voice | undefined;
+  install: Voices['install'];
+}
+
+function InstallStatus({ installing, install }: InstallStatusProps) {
+  return (
+    <>
+      {installing === undefined ? null : (
+        <p aria-live="polite" className="text-xs text-ink-muted">
+          {words.installing(installing.label, installing.sizeBytes)}
+        </p>
+      )}
+      {install.isError ? (
+        <p role="alert" className="text-xs text-pretty text-danger-ink">
+          {refusalOf(install.error)}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
 export function VoiceChoice({
   name,
   current,
@@ -34,54 +103,14 @@ export function VoiceChoice({
           size="sm"
           value={current}
           disabled={saving || install.isPending}
-          options={[
-            ...ordered.map((voice) => ({
-              value: voice.id,
-              label: voice.label,
-              group: words.languages[voice.language],
-              detail: detailOf(voice),
-            })),
-            ...(chosen === undefined ? [{ value: current, label: current }] : []),
-          ]}
+          options={voiceOptions(ordered, { current, chosen })}
           onValueChange={(voiceId) => {
-            const picked = ordered.find((voice) => voice.id === voiceId);
-            if (picked === undefined) return;
-            if (picked.installed) {
-              onChoose(voiceId);
-              return;
-            }
-            install.mutate(voiceId, {
-              onSuccess: () => {
-                onChoose(voiceId);
-              },
-            });
+            chooseOrInstall({ candidates: ordered, install, onChoose }, voiceId);
           }}
         />
-        <IconButton
-          label={words.preview(chosen?.label ?? current)}
-          size="sm"
-          disabled={chosen === undefined || !chosen.installed || preview.isPending}
-          onClick={() => {
-            if (chosen === undefined) return;
-            preview.mutate({
-              voiceId: chosen.id,
-              text: sampleOf(chosen, name),
-            });
-          }}
-        >
-          <PreviewVoiceIcon />
-        </IconButton>
+        <PreviewButton name={name} current={current} chosen={chosen} preview={preview} />
       </div>
-      {installing === undefined ? null : (
-        <p aria-live="polite" className="text-xs text-ink-muted">
-          {words.installing(installing.label, installing.sizeBytes)}
-        </p>
-      )}
-      {install.isError ? (
-        <p role="alert" className="text-xs text-pretty text-danger-ink">
-          {refusalOf(install.error)}
-        </p>
-      ) : null}
+      <InstallStatus installing={installing} install={install} />
     </div>
   );
 }
