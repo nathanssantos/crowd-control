@@ -39,7 +39,12 @@ export {
   SegmentedRadio,
   type SegmentedRadioProps,
 } from './components/SegmentedRadio.tsx';
-export { Select, type SelectOption, type SelectProps } from './components/Select.tsx';
+export {
+  Select,
+  type SelectAppearance,
+  type SelectOption,
+  type SelectProps,
+} from './components/Select.tsx';
 export { SkeletonRows, type SkeletonRowsProps } from './components/Skeleton.tsx';
 export { Slider, type SliderProps } from './components/Slider.tsx';
 export { Spinner, type SpinnerProps } from './components/Spinner.tsx';

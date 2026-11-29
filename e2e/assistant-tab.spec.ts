@@ -50,15 +50,21 @@ test('in a tab of VS Code the face has no background of its own, so the view sho
   await testInfo.attach('tab', { body: await page.screenshot(), contentType: 'image/png' });
 });
 
-test('in a tab of VS Code the buttons show without the pointer, the open button among them, and no messages', async ({
+test('in a tab of VS Code the buttons show without the pointer, the open button among them, and no messages, picker or write box', async ({
   page,
 }) => {
   const face = await openInATab(page);
   const row = face.locator('[data-controls]');
   await expect(row).toHaveCSS('opacity', '1');
-  await expect(face.locator('[data-write]')).toHaveCSS('opacity', '1');
+  await expect(face.locator('[data-write]')).toHaveCount(0);
+  await expect(face.getByRole('combobox', { name: 'Conversa' })).toHaveCount(0);
   await expect(row.getByRole('button', { name: 'Abrir no Claude Code' })).toBeVisible();
   await expect(face.locator('[data-face]').getByRole('button')).toHaveCount(0);
+  for (const name of [/^Modelo/, /^Esforço/, /^Voz/]) {
+    const select = row.getByRole('combobox', { name });
+    await expect(select).toHaveCSS('background-color', TRANSPARENT);
+    await expect(select).toHaveCSS('border-top-color', TRANSPARENT);
+  }
   await expect(face.getByRole('region', { name: 'Legenda' })).toHaveCount(0);
 });
 

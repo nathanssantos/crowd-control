@@ -4,11 +4,9 @@ import {
   effectiveAssistantSettings,
 } from '@crowd-control/core';
 import {
-  type AssistantCaption,
   type AssistantSettings,
   type AssistantState,
   type AssistantStatus,
-  type AssistantConversations,
   type AssistantView,
   type PendingRequestAction,
   speaksAloud,
@@ -18,9 +16,7 @@ import {
 } from '@crowd-control/protocol';
 import {
   Banner,
-  Button,
   cx,
-  FOCUS_RING,
   IconButton,
   AutoModeIcon,
   EffortIcon,
@@ -34,7 +30,6 @@ import {
   SilenceIcon,
   Select,
   Slider,
-  TextField,
   TouchScope,
   StopSpeakingIcon,
   TalkIcon,
@@ -45,17 +40,7 @@ import {
   WakeOffIcon,
   WarningIcon,
 } from '@crowd-control/ui';
-import {
-  type PointerEvent,
-  type ReactNode,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
-import { useMutation } from '@tanstack/react-query';
-import { ApiError } from '../../api/errors.ts';
+import { type PointerEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { FailureNotice } from '../../components/FailureNotice.tsx';
 import { useDocumentTitle } from '../../lib/useDocumentTitle.ts';
 import { messages } from '../../messages.ts';
@@ -75,13 +60,6 @@ import { SpeechRateSlider } from './SpeechRateSlider.tsx';
 import { useOpenInClaudeCode } from './useOpenInClaudeCode.ts';
 import { VoiceChoice } from './VoiceChoice.tsx';
 import { useReducedMotion } from './useReducedMotion.ts';
-import {
-  chosenConversationOf,
-  NEW_CONVERSATION,
-  NEW_PROJECT_CONVERSATION,
-  projectValueOf,
-  useAssistantConversations,
-} from './useAssistantConversations.ts';
 import { effortAccepted, useAssistantModels } from './useAssistantModels.ts';
 import { WaitingItems } from './WaitingItems.tsx';
 
@@ -102,7 +80,6 @@ const STATE_TONES: Record<AssistantState, string> = {
 const LINE_HEIGHT = 'h-36';
 const CIRCLE_LINE_HEIGHT = 'h-[86%]';
 const GLASS_TINT = 'bg-canvas/20';
-const CONTROLS_BACKING = 'bg-canvas/70';
 const LINE_HEIGHT_WITHOUT_STATUS_ROW = 'h-47';
 const PRESSED = 'aria-pressed:text-accent';
 type StatusText = 'shown' | 'hidden';
@@ -115,6 +92,8 @@ const WATERMARK_HEIGHT = 42;
 const WATERMARK_LARGEST_PX = 96;
 const DEFAULT_EFFORT = 'default';
 const FADES_IN = 'transition-opacity duration-150 group-focus-within:opacity-100';
+const ICON_HALO =
+  '[&_svg]:[filter:drop-shadow(0_0_1px_var(--color-canvas))_drop-shadow(0_0_3px_var(--color-canvas))]';
 const MUTED = 'aria-pressed:text-attention-ink';
 const CIRCLE_FADE = [
   '[--line-fade-solid:30%] [--line-fade-clear:72%]',
@@ -190,43 +169,6 @@ function Watermark({ name }: { name: string }) {
   );
 }
 
-function ReopenHere({
-  sessionId,
-  onOpened,
-}: {
-  sessionId: string;
-  onOpened: (opened: AssistantConversations['opened']) => void;
-}) {
-  const client = useApiClient();
-  const reopen = useMutation({
-    mutationFn: () => client.assistantReopenProjectConversation(sessionId),
-    onSuccess: (answer) => {
-      onOpened(answer.opened);
-    },
-  });
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-start justify-between gap-2">
-        <p className="text-xs text-pretty text-ink-muted">{words.cannotTypeHere}</p>
-        <Button
-          size="sm"
-          disabled={reopen.isPending}
-          onClick={() => {
-            reopen.mutate();
-          }}
-        >
-          {words.reopenHere}
-        </Button>
-      </div>
-      {reopen.isError ? (
-        <p role="alert" className="text-xs text-pretty text-danger-ink">
-          {reopen.error instanceof ApiError ? reopen.error.message : words.reopenFailed}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
 function folderName(path: string): string {
   return (
     path
@@ -281,73 +223,6 @@ function Notices({ status, wakeByVoice }: { status: AssistantStatus; wakeByVoice
     );
   }
   return <>{notices}</>;
-}
-
-function CaptionLine({ caption, name }: { caption: AssistantCaption; name: string }) {
-  const said = caption.text.slice(0, caption.voiced);
-  const rest = caption.text.slice(caption.voiced);
-  const voiceCut = caption.role === 'assistant' && caption.cut;
-  const notSent = caption.role === 'person' && caption.outcome === 'canceled';
-  return (
-    <li className="flex flex-col gap-0.5" data-role={caption.role}>
-      <span className="text-xs font-medium text-ink-muted">
-        {caption.role === 'person' ? words.you : name}
-      </span>
-      {caption.text === '' ? null : (
-        <p
-          className={cx(
-            'text-sm text-pretty wrap-break-word',
-            notSent && 'text-ink-muted line-through',
-          )}
-        >
-          {voiceCut ? (
-            <>
-              {said}
-              <span className="text-ink-muted">{rest}</span>
-            </>
-          ) : (
-            caption.text
-          )}
-        </p>
-      )}
-      {voiceCut ? <p className="text-xs text-ink-muted">{words.cutHere}</p> : null}
-      {caption.outcome === 'failed' ? (
-        <p className="text-xs text-danger-ink">{words.failed}</p>
-      ) : null}
-      {caption.outcome === 'canceled' ? (
-        <p className="text-xs text-ink-muted">{notSent ? words.notSent : words.canceled}</p>
-      ) : null}
-    </li>
-  );
-}
-
-function Captions({ captions, name }: { captions: AssistantCaption[]; name: string }) {
-  const list = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    const element = list.current;
-    if (element !== null) element.scrollTop = element.scrollHeight;
-  }, [captions]);
-  return (
-    <section
-      ref={list}
-      aria-label={words.captionLabel}
-      tabIndex={0}
-      className={cx(
-        'min-h-24 flex-1 basis-0 overflow-y-auto border-t border-line pt-3',
-        FOCUS_RING,
-      )}
-    >
-      {captions.length === 0 ? (
-        <p className="text-sm text-ink-muted">{words.nothingYet}</p>
-      ) : (
-        <ol className="flex flex-col gap-3">
-          {captions.map((caption) => (
-            <CaptionLine key={caption.id} caption={caption} name={name} />
-          ))}
-        </ol>
-      )}
-    </section>
-  );
 }
 
 function useAssistantActions() {
@@ -412,43 +287,6 @@ function useOpenAskedByTheWindow(compact: boolean, open: () => void) {
     );
     open();
   }, [compact, open]);
-}
-
-function WriteBox({
-  name,
-  onWrite,
-}: {
-  name: string;
-  onWrite: (text: string, onSent: () => void) => void;
-}) {
-  const [text, setText] = useState('');
-  return (
-    <TextField
-      size="sm"
-      labelHidden
-      label={words.writeLabel(name)}
-      placeholder={words.writePlaceholder}
-      enterKeyHint="send"
-      autoComplete="off"
-      value={text}
-      onChange={(event) => {
-        setText(event.target.value);
-      }}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          setText('');
-          return;
-        }
-        if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
-        event.preventDefault();
-        const asked = text.trim();
-        if (asked === '') return;
-        onWrite(asked, () => {
-          setText((current) => (current.trim() === asked ? '' : current));
-        });
-      }}
-    />
-  );
 }
 
 function VolumePanel({
@@ -521,8 +359,6 @@ export function AssistantPage() {
   const [volumeOpen, setVolumeOpen] = useState(false);
   const [pointerInside, setPointerInside] = useState(false);
   const models = useAssistantModels();
-  const lastAnswer = view.captions.findLast((each) => each.role === 'assistant');
-  const { conversations, choose } = useAssistantConversations(lastAnswer?.id ?? '');
   const currentModel = models.find((model) => model.id === settings.model);
   const modelLabel = currentModel?.label ?? settings.model;
   const effortShown = effortAccepted(currentModel, settings.effort) ? settings.effort : null;
@@ -673,11 +509,12 @@ export function AssistantPage() {
     </IconButton>
   );
   const modelAndEffort = (
-    <div className="flex flex-wrap items-center gap-1">
+    <div className="flex flex-wrap items-center gap-1 [&>*]:shrink-0">
       <Select
         label={words.modelLabel}
         labelHidden
         size="sm"
+        appearance="quiet"
         value={settings.model}
         disabled={saver.saving}
         options={[
@@ -692,6 +529,7 @@ export function AssistantPage() {
         label={words.effortLabel}
         labelHidden
         size="sm"
+        appearance="quiet"
         value={effortShown ?? DEFAULT_EFFORT}
         disabled={saver.saving || effortChoices.length < 2}
         options={effortChoices.map((effort) => ({
@@ -705,6 +543,7 @@ export function AssistantPage() {
         }}
       />
       <VoiceChoice
+        appearance="quiet"
         name={settings.name}
         current={settings.voice}
         saving={saver.saving}
@@ -715,7 +554,7 @@ export function AssistantPage() {
     </div>
   );
   const attachedProject = status.projectConversation;
-  const projectName = folderName(attachedProject?.folder ?? conversations?.project?.folder ?? '');
+  const projectName = folderName(attachedProject?.folder ?? '');
   const whereTheVoiceIs =
     attachedProject === null
       ? null
@@ -731,82 +570,6 @@ export function AssistantPage() {
   const cancelPending = () => {
     actions.pendingRequest('cancel');
   };
-  const chosenConversation =
-    conversations === null
-      ? null
-      : attachedProject === null
-        ? chosenConversationOf(conversations)
-        : projectValueOf(attachedProject.sessionId);
-  const projectSessions = conversations?.project?.sessions ?? [];
-  const conversationOptions =
-    conversations === null || chosenConversation === null
-      ? []
-      : [
-          {
-            value: NEW_CONVERSATION,
-            label: words.newConversation,
-            group: words.assistantConversations,
-          },
-          ...conversations.conversations.map((each) => ({
-            value: each.sessionId,
-            label: words.conversationFrom(each.startedAt),
-            group: words.assistantConversations,
-          })),
-          ...(conversations.project === undefined
-            ? []
-            : [
-                {
-                  value: NEW_PROJECT_CONVERSATION,
-                  label: words.newProjectConversation,
-                  group: words.projectPlaces.vscode(projectName),
-                },
-                ...(['vscode', 'elsewhere', 'history'] as const).flatMap((place) =>
-                  projectSessions
-                    .filter((each) => each.place === place)
-                    .map((each) => ({
-                      value: projectValueOf(each.sessionId),
-                      label: words.projectSession(
-                        projectName,
-                        each.title ?? words.conversationFrom(each.lastActivityAt),
-                      ),
-                      group: words.projectPlaces[place](projectName),
-                    })),
-                ),
-              ]),
-        ];
-  const conversationChoice =
-    chosenConversation === null ? null : (
-      <div className="flex flex-col gap-1">
-        <Select
-          label={words.conversationLabel}
-          labelHidden
-          size="sm"
-          value={chosenConversation}
-          disabled={choose.isPending || status.handedOverTo !== null}
-          options={[
-            ...conversationOptions,
-            ...(conversationOptions.some((option) => option.value === chosenConversation)
-              ? []
-              : [{ value: chosenConversation, label: words.olderConversation }]),
-          ]}
-          onValueChange={(value) => {
-            choose.mutate(value, {
-              onSuccess: (answer) => {
-                handOver.showOpened(answer.opened);
-              },
-            });
-          }}
-        />
-        {attachedProject?.canType === false && attachedProject.sessionId !== null ? (
-          <ReopenHere
-            sessionId={attachedProject.sessionId}
-            onOpened={(opened) => {
-              handOver.showOpened(opened);
-            }}
-          />
-        ) : null}
-      </div>
-    );
   const failures = (
     <>
       {actions.failure === null ? null : (
@@ -894,7 +657,7 @@ export function AssistantPage() {
                   data-controls-top=""
                   className={cx(
                     'absolute top-[16%] flex items-center gap-0.5 rounded-full transition-opacity duration-150 group-focus-within:opacity-100',
-                    CONTROLS_BACKING,
+                    ICON_HALO,
                     pointerInside ? 'opacity-100' : 'opacity-0',
                   )}
                 >
@@ -914,7 +677,7 @@ export function AssistantPage() {
                   data-controls=""
                   className={cx(
                     'absolute bottom-[18%] flex items-center gap-0.5 rounded-full transition-opacity duration-150 group-focus-within:opacity-100',
-                    CONTROLS_BACKING,
+                    ICON_HALO,
                     pointerInside ? 'opacity-100' : 'opacity-0',
                   )}
                 >
@@ -974,7 +737,6 @@ export function AssistantPage() {
             data-face=""
             className={cx(
               'relative shrink-0 overflow-hidden [container-type:size]',
-              !inTab && 'rounded-xl bg-surface',
               statusText === 'shown' ? LINE_HEIGHT : LINE_HEIGHT_WITHOUT_STATUS_ROW,
             )}
           >
@@ -1051,10 +813,6 @@ export function AssistantPage() {
             {inTab ? openInClaudeCodeButton : null}
             {modelAndEffort}
           </div>
-          <div data-write="" className={cx('flex flex-col gap-2', FADES_IN, controlsShown)}>
-            {conversationChoice}
-            <WriteBox name={settings.name} onWrite={actions.write} />
-          </div>
           {modeAnnouncement}
           {volumeOpen ? (
             <div className={cx(FADES_IN, controlsShown)}>
@@ -1068,7 +826,6 @@ export function AssistantPage() {
           ) : null}
           <WaitingItems items={view.items} />
           {failures}
-          {inTab ? null : <Captions captions={view.captions} name={settings.name} />}
         </div>
       </div>
     </TouchScope>

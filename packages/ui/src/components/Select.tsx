@@ -44,6 +44,13 @@ const LABEL_CLASSES: Record<SelectSize, string> = {
   md: 'text-sm font-medium text-ink',
 };
 
+export type SelectAppearance = 'field' | 'quiet';
+
+const APPEARANCE_CLASSES: Record<SelectAppearance, string> = {
+  field: 'border-line-strong bg-surface hover:bg-raised',
+  quiet: 'border-transparent bg-transparent hover:bg-raised',
+};
+
 export interface SelectProps {
   label: string;
   labelHidden?: boolean;
@@ -56,6 +63,7 @@ export interface SelectProps {
   prefix?: string;
   className?: string;
   touch?: TouchGrowth;
+  appearance?: SelectAppearance;
 }
 
 export function Select({
@@ -70,6 +78,7 @@ export function Select({
   prefix,
   className,
   touch,
+  appearance = 'field',
 }: SelectProps) {
   const growth = useTouchGrowth(touch);
   const triggerId = useId();
@@ -82,8 +91,9 @@ export function Select({
         <RadixSelect.Trigger
           id={triggerId}
           className={cx(
-            'inline-flex w-full min-w-0 items-center justify-between gap-2 rounded-md border border-line-strong',
-            'bg-surface text-left text-ink transition-colors duration-150 hover:bg-raised',
+            'inline-flex w-full min-w-0 items-center justify-between gap-2 rounded-md border',
+            'text-left text-ink transition-colors duration-150',
+            APPEARANCE_CLASSES[appearance],
             'disabled:cursor-not-allowed disabled:opacity-60 data-placeholder:text-ink-muted',
             FOCUS_RING,
             TOUCH_TARGETS[growth],
