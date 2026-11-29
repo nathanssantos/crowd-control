@@ -54,10 +54,7 @@ function moveDurationMs(reduced: boolean): number {
   return reduced ? FADE_MS : FOLD_MS;
 }
 
-function moveAt(
-  elapsedMs: number,
-  reduced: boolean,
-): { progress: number; presence: number } {
+function moveAt(elapsedMs: number, reduced: boolean): { progress: number; presence: number } {
   if (reduced) {
     const half = FADE_MS / 2;
     return {

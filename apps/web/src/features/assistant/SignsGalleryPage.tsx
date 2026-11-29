@@ -89,6 +89,7 @@ export function SignsGalleryPage() {
         </div>
         <div className="flex flex-wrap items-end gap-4">
           <SegmentedRadio
+            className="max-w-full overflow-x-auto"
             label={words.look}
             value={look}
             onValueChange={(value) => {
