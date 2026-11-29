@@ -33,9 +33,11 @@ export interface TerminalSeen {
 export interface TerminalBrainOptions {
   terminalId: () => string | null;
   commands: CommandChannel;
-  gate: { startTurn: (utterance: UserUtterance | null) => void; items: () => ProposalItem[] };
+  gate: {
+    startTurn: (utterance: UserUtterance | null, typed?: string | null) => void;
+    items: () => ProposalItem[];
+  };
   utteranceFor: (text: string) => UserUtterance | null;
-  typedUtterance?: (text: string) => UserUtterance | null;
   noticeFor: (utterance: UserUtterance) => Promise<string | null>;
   context?: () => Promise<string>;
   attach?: (words: string) => Promise<string | null>;
@@ -300,13 +302,9 @@ export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrai
       report(reported);
       if (turn !== null) finish();
       const { id, origin, text } = originOf(prompt);
-      const utterance =
-        origin === 'voice'
-          ? options.utteranceFor(text)
-          : origin === 'typed'
-            ? (options.typedUtterance?.(text) ?? null)
-            : null;
-      if (origin !== 'voice') options.gate.startTurn(utterance);
+      const utterance = origin === 'voice' ? options.utteranceFor(text) : null;
+      if (origin === 'typed') options.gate.startTurn(null, text);
+      if (origin === 'service') options.gate.startTurn(null);
       turn = {
         id,
         origin,

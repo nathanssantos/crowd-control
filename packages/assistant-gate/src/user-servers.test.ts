@@ -57,7 +57,8 @@ function gateWith(servers: readonly ConnectorServer[]) {
 
 function classOf(outcome: ScreenOutcome): string {
   if (outcome.verdict === 'run') return outcome.gateClass;
-  if (outcome.verdict === 'held') return outcome.item.gateClass;
+  if (outcome.verdict === 'held')
+    return outcome.item.sensitive ? 'sensitive' : outcome.item.gateClass;
   if (outcome.verdict === 'refused') return outcome.reason;
   return outcome.verdict;
 }
@@ -97,19 +98,19 @@ describe('the person’s own MCP servers, through the gate', () => {
     expect(await screened('playwright', tool, { ref: 'e1' })).toBe('authorize');
   });
 
-  it('typing or filling asks, and a password, a code or a card typed is never allowed', async () => {
+  it('typing or filling asks, and a password, a code or a card typed asks the person', async () => {
     expect(await screened('playwright', 'browser_type', { ref: 'e1', text: 'relatório' })).toBe(
       'authorize',
     );
     const password: CallFacts = { pageUrl: null, field: 'password' };
     expect(
       await screened('playwright', 'browser_type', { ref: 'e1', text: 'segredo' }, password),
-    ).toBe('never');
+    ).toBe('sensitive');
     expect(
       await screened('playwright', 'browser_fill_form', {
         fields: [{ name: 'Cartão', value: '4111 1111 1111 1111' }],
       }),
-    ).toBe('never');
+    ).toBe('sensitive');
     expect(
       await screened('playwright', 'browser_fill_form', {
         fields: [{ name: 'Busca', value: 'tênis' }],

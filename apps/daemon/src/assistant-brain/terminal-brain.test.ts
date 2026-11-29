@@ -48,7 +48,7 @@ function rig(overrides: Partial<TerminalBrainOptions> = {}) {
   const transcript = join(folder, 'session.jsonl');
   writeFileSync(transcript, assistantText('before', 'Uma resposta de antes.'));
   const commands: AssistantCommand[] = [];
-  const started: (UserUtterance | null)[] = [];
+  const started: [UserUtterance | null, string | null][] = [];
   const items: ProposalItem[] = [];
   const events: BrainEvent[] = [];
   let terminal: string | null = 'terminal-1';
@@ -62,7 +62,10 @@ function rig(overrides: Partial<TerminalBrainOptions> = {}) {
         return Promise.resolve(outcome);
       },
     },
-    gate: { startTurn: (utterance) => started.push(utterance), items: () => items },
+    gate: {
+      startTurn: (utterance, typed) => started.push([utterance, typed ?? null]),
+      items: () => items,
+    },
     utteranceFor: (text) => (text === SAID.text ? SAID : null),
     noticeFor: () => Promise.resolve(null),
     context: () => Promise.resolve('Memória: nada.'),
@@ -136,7 +139,7 @@ describe('the conversation open in the terminal, by voice', () => {
     expect(commands).toEqual([
       { kind: 'type_into_terminal', terminalId: 'terminal-1', text: SAID.text },
     ]);
-    expect(started).toEqual([SAID]);
+    expect(started).toEqual([[SAID, null]]);
     expect(brain.busy()).toBe(true);
     const context = await brain.prompted({ prompt: SAID.text, transcriptPath: transcript });
     expect(context).toBe('Memória: nada.');
@@ -247,9 +250,7 @@ describe('the conversation open in the terminal, by voice', () => {
 
 describe('the conversation open in the terminal, by keyboard', () => {
   it('a prompt typed in the terminal starts a turn with the typed words, and the answer is spoken', async () => {
-    const { brain, transcript, started, events, write } = rig({
-      typedUtterance: (text) => ({ ...SAID, id: 'typed', text }),
-    });
+    const { brain, transcript, started, events, write } = rig();
     await brain.prompted({ prompt: 'e o deploy?', transcriptPath: transcript });
     write(assistantText('a1', 'Está no ar.'));
     brain.stopped({ transcriptPath: transcript });
@@ -258,7 +259,7 @@ describe('the conversation open in the terminal, by keyboard', () => {
       { kind: 'piece', turnId: 'terminal-typed-1', text: 'Está no ar.' },
       { kind: 'done', turnId: 'terminal-typed-1', waitsForYou: false },
     ]);
-    expect(started).toEqual([{ ...SAID, id: 'typed', text: 'e o deploy?' }]);
+    expect(started).toEqual([[null, 'e o deploy?']]);
   });
 
   it('a block already in the transcript before the prompt is never spoken', async () => {
@@ -342,6 +343,6 @@ describe('a notice of the service while the conversation is in the terminal', ()
       text,
       source: 'service',
     });
-    expect(started).toEqual([null]);
+    expect(started).toEqual([[null, null]]);
   });
 });

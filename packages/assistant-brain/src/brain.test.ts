@@ -794,10 +794,24 @@ describe('the fixed rules', () => {
     expect(FIXED_RULES).not.toContain('Each turn brings the situation');
   });
 
+  it('make it type what is sensitive when asked, and leave the asking to the gate', () => {
+    expect(FIXED_RULES).toContain(
+      'do it with the typing tool: the gate asks the person every time',
+    );
+    expect(FIXED_RULES).toContain('{{secret:PROJECT:KEY}}');
+  });
+
   it('make it act without asking for each step and without announcing what it will do', () => {
     expect(FIXED_RULES).toContain('Do not ask the person for permission for each step.');
     expect(FIXED_RULES).toContain('Do not announce what you are about to do');
     expect(FIXED_RULES).not.toContain('first say in one short sentence what you are going to do');
+  });
+});
+
+describe('the fixed rules for typing in a page', () => {
+  it('say to click the field by its ref before typing, and how to type a project secret', () => {
+    expect(FIXED_RULES).toContain('click the field by its ref, then type');
+    expect(FIXED_RULES).toContain('write {{secret:PROJECT:KEY}} in the text');
   });
 });
 

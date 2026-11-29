@@ -11,8 +11,6 @@ export const ITEM_LIFE_MS = 1000 * 60 * 2; // 2 min
 export const ITEM_CEILING_MS = 1000 * 60 * 10; // 10 min
 
 export const ASSISTANT_AUTONOMY_MODES = ['manual', 'auto'] as const;
-export const ASSISTANT_EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
-export type AssistantEffort = (typeof ASSISTANT_EFFORT_LEVELS)[number];
 export type AssistantAutonomy = (typeof ASSISTANT_AUTONOMY_MODES)[number];
 
 export const gateClassSchema = z.enum(['free', 'checked', 'authorize', 'screen_only', 'never']);
@@ -172,6 +170,7 @@ export const proposalItemSchema = z.preprocess(
     replaces: name.nullable(),
     setting: settingChangeSchema.nullable(),
     undo: z.boolean(),
+    sensitive: z.boolean().optional(),
   }),
 );
 export type ProposalItem = z.infer<typeof proposalItemSchema>;
@@ -211,6 +210,8 @@ export const gateRefusalReasonSchema = z.enum([
   'not_from_the_person',
   'secret_file',
   'secret_value',
+  'blind_typing',
+  'unknown_page',
 ]);
 export type GateRefusalReason = z.infer<typeof gateRefusalReasonSchema>;
 

@@ -127,6 +127,7 @@ morar no prompt: moram no código, entre o cérebro ([ADR-0033](adr-0033-sessao-
     |---|---|---|
     | Ler, navegar, abrir app, trazer janela, pausar loop, rolar, screenshot | Livre | Livre |
     | Chrome `computer`: clicar (esquerdo, direito, duplo, triplo), arrastar, passar o mouse | Autorização | Livre |
+    | Clique por ref num botão (ou submit) conhecido com nome de enviar, comprar, pagar, apagar ou confirmar | Autorização | Conferida |
     | Chrome `computer` `key` e Playwright `browser_press_key` só com teclas de navegação ou controle, ou atalho com Ctrl, Cmd, Alt ou Option | Autorização | Livre |
     | Chrome `tabs_close_mcp`; Playwright clicar, escolher opção, arrastar, soltar; `browser_click` do assistente | Autorização | Livre |
     | Digitar: Chrome `type`, `form_input` e `key` com caractere; Playwright `browser_type`, `browser_fill_form`; `browser_type` e `browser_submit` do assistente | Autorização | Conferida |
@@ -136,9 +137,11 @@ morar no prompt: moram no código, entre o cérebro ([ADR-0033](adr-0033-sessao-
     | `agent_request`, `agent_answer`, `open_session` | Livre com o repasse fiel; senão autorização | Conferida |
     | Ler arquivo fora dos projetos | Autorização | Conferida |
     | Ferramenta de conector ou de servidor da pessoa marcada só como escrita, sem `destructive` | Autorização | Conferida |
-    | Ajuste que faz ouvir ou alcançar mais, desfazer ajuste, `memory_remove`, `memory_undo`, apagar com volta, ferramenta marcada `destructive`, `download_figma_images` | Autorização | Autorização |
+    | Ajuste que faz ouvir ou alcançar mais, mudar o modelo ou o esforço, desfazer ajuste, `memory_remove`, `memory_undo`, apagar com volta, ferramenta marcada `destructive`, `download_figma_images` | Autorização | Autorização |
+    | **Digitação sensível:** campo de senha, código ou pagamento, número de cartão em qualquer campo, valor de segredo conhecido, segredo de projeto por `{{secret:PROJETO:CHAVE}}` | Autorização | Autorização |
     | Publicar em ambiente, apagar sem volta, permissão de agente | Só na tela | Só na tela |
-    | Senha, código, cartão, valor de segredo conhecido digitado; citação que a pessoa não disse; arquivo de segredo | Nunca | Nunca |
+    | Digitar sem alvo conhecido; digitar com o envio do Teams desligado numa aba de endereço desconhecido | Recusa com instrução | Recusa com instrução |
+    | Citação que a pessoa não disse; arquivo de segredo; no Teams com o envio desligado, digitar, enviar ou clicar num botão de enviar | Nunca | Nunca |
 
     - **O `browser_batch` do Chrome** (`{actions:[{name,input}]}`) classifica cada membro pela regra que ele teria
       sozinho. Vale o mais estrito: nunca, só na tela, autorização, conferida, livre. Um membro de nome desconhecido,
@@ -148,19 +151,67 @@ morar no prompt: moram no código, entre o cérebro ([ADR-0033](adr-0033-sessao-
       Ele responde `allow` ou `ask`. `allow` roda a chamada; `ask` segura como hoje, num item com autorização. Falha,
       prazo estourado ou resposta ilegível é `ask`. Um item conferido e já aprovado roda sem perguntar de novo.
     - **O que a pessoa disse** é guardado pelo serviço: as falas do microfone que não se sobrepõem à voz do
-      assistente, e o que ela digitou na janela. São as últimas 20. Aviso do serviço, resultado de ferramenta e texto
-      do próprio cérebro nunca contam.
+      assistente, e o que ela digitou na janela. O conferidor recebe só as dos últimos 10 minutos, com a hora de cada
+      uma e a hora de agora: um pedido antigo não libera uma ação nova. O portão não vê o estado da conversa do
+      runtime, por isso a janela é de tempo. Aviso do serviço, resultado de ferramenta e texto do próprio cérebro
+      nunca contam.
+    - **O que já foi feito vai junto.** O conferidor recebe as ações já liberadas nos mesmos 10 minutos (a ferramenta,
+      o resumo do portão sem o texto do cérebro e a hora), conferidas ou aprovadas pela pessoa. A regra dele diz: não
+      liberar a repetição de uma ação já feita para o mesmo pedido, a não ser que a pessoa tenha pedido de novo.
     - **O `action_summary` é texto do cérebro.** Ele sai do conteúdo que o conferidor vê, em qualquer profundidade,
       e do resumo dado a ele. O digest do item continua sobre o conteúdo inteiro.
-    - **Os fatos entram pelo mesmo campo.** A entrada do conferidor já leva `facts`. Quando a camada de fatos do
-      navegador der o endereço e o tipo do campo, eles chegam sem mudar o contrato.
+    - **Os fatos chegam pelo mesmo campo.** O conferidor recebe o host da página e o papel e o nome do alvo, quando
+      conhecidos, sem o caminho do endereço.
     - **O repasse ficou separado.** No manual ele vale como antes. No automático, os pedidos a um agente vão ao
       conferidor, que vê a conversa toda e não só o turno. Juntar os dois mudaria a regra do repasse ("nada
       acrescentado") e o contrato dele.
     - **A decisão fica registrada** no evento `assistant.gate.checked` (decisão e item segurado). O evento de execução
       sai com a classe `checked`. A cara pode mostrar "feito porque você pediu".
-13. **Um valor de segredo conhecido, digitado no navegador, é "nunca".** O serviço confere cada texto da chamada
-    contra a máscara de segredos e passa o fato `carriesSecretValue`, como passa os fatos de caminho.
+13. **O que é sensível pede o sim da pessoa, nos dois modos (decidido em 28/11/2026).** Digitar num campo de senha,
+    código ou pagamento, um número de cartão em qualquer campo, ou um valor de segredo que a máscara conhece
+    (`carriesSecretValue`, conferido pelo serviço) é autorização, nunca do conferidor.
+    - A frase falada diz o que vai e em que campo ("Digitar a senha no campo “Password”"), nunca o valor.
+    - O item guarda o conteúdo real na memória, para o digest. O que vai para o registro, para a tela
+      (`presentedItems`) e para o juiz leva o valor coberto (`••••••`). O valor entra na máscara do serviço antes do
+      registro (`protect`, com pelo menos 4 caracteres), e some também da fala e das legendas.
+    - O aviso de aprovação ao cérebro não repete o conteúdo: pede a mesma chamada de novo.
+    - Uma alteração dita na resposta, para um item sensível, conta como "não entendi".
+14. **Os fatos do navegador vêm do resultado das próprias ferramentas.** Um hook `PostToolUse` entrega cada resultado
+    a um registro no serviço (`createBrowserFacts`), por servidor e por aba. O `factsOf` lê dali. Nada vem do que o
+    cérebro diz. O SDK tipa `tool_response` como `unknown`; o registro lê o texto de uma string, de uma lista de blocos
+    ou de um objeto com `content`, e ignora o resto.
+    - **Claude in Chrome:** `navigate` dá o endereço ("Navigated to …"); `tabs_context_mcp` dá o endereço de cada
+      aba; `read_page` dá cada ref com papel, nome e `type`; `find` dá papel e nome, sem `type`; o `browser_batch`
+      chega com cada resultado depois de `[nome]`. `read_page` não dá o endereço.
+    - **Playwright:** todo resultado traz "- Page URL: …"; `browser_snapshot` dá papel e nome de cada ref, nunca o
+      tipo do campo; `browser_navigate` não traz as refs (o snapshot vai para um arquivo).
+    - Uma navegação esquece as refs da aba. No Chrome, um clique que não é num campo editável, uma tecla Enter e uma
+      ação desconhecida também esquecem a página, inclusive o endereço: ela pode ter mudado. No Playwright, a mudança
+      de endereço no resultado faz isso.
+    - O alvo de `form_input` e das digitações do Playwright é a ref. O de `type` e de uma tecla com caractere no Chrome
+      (e de `browser_press_key` no Playwright) é o campo que o último clique por ref focou, sem clique por coordenada,
+      tecla de controle ou navegação depois. Num lote, cada membro recebe os fatos que os membros antes dele deixam.
+    - **Campo sensível:** `type="password"`, ou um nome com uma destas palavras inteiras, sem acento e sem caixa:
+      password, senha, code, codigo, otp, token, verification, verificacao, cvv, cvc, card, cartao. Ficaram de fora
+      "pin" (curto e ambíguo), "secret", CPF e conta bancária: a lista é fechada e cada palavra a mais trava campos
+      comuns. "code" e "card" pegam também "Código postal" e "Card title": o custo é pedir o sim à toa.
+    - **Botão de saída:** papel `button` ou `type="submit"`, com um nome que tenha send, enviar, mandar, submit, buy,
+      comprar, purchase, pay, pagar, checkout, delete, excluir, apagar, remove, remover, confirm, confirmar, publish,
+      publicar, transfer ou transferir.
+    - **Digitar sem alvo conhecido é recusado** (`blind_typing`), nos dois modos, com a instrução: ler a página,
+      clicar no campo pela ref, depois digitar. Sem isso, uma senha digitada após um clique por coordenada passaria
+      como digitação comum. Uma busca custa cinco chamadas (navegar, ler, clicar por ref, digitar, Enter), no lugar
+      de navegar, screenshot, clique por coordenada, digitar e Enter.
+    - Com o envio do Teams desligado, digitar numa aba de endereço desconhecido é recusado (`unknown_page`) com a
+      instrução de chamar `tabs_context_mcp`. Clicar segue livre no automático.
+    - **Limite:** um clique por coordenada não tem fato nenhum e segue livre no automático, mesmo num botão de
+      enviar. Uma página que muda sozinha, sem navegação, pode deixar refs antigas até a próxima leitura.
+15. **Segredo de projeto sem leitura.** O cérebro escreve `{{secret:PROJETO:CHAVE}}` no texto a digitar. O item diz
+    "Digitar o segredo CHAVE do projeto PROJETO no campo …" e pede o sim da pessoa. Depois do sim, no hook
+    `PreToolUse` (`updatedInput`, que o SDK 0.3.332 aceita), o serviço troca o marcador pelo valor do `.env` do
+    projeto. O valor vai à ferramenta, nunca ao cérebro nem ao registro: o resultado da ferramenta volta ao modelo
+    com o valor coberto (`updatedToolOutput` no `PostToolUse`). Projeto ou chave desconhecidos recusam a chamada.
+    Não foi medido se o SDK grava a entrada trocada na transcrição da sessão.
 
 ## Consequências
 
@@ -170,11 +221,10 @@ morar no prompt: moram no código, entre o cérebro ([ADR-0033](adr-0033-sessao-
   o mesmo conteúdo. Só então ela roda.
 - Desfazer um ajuste aprovado roda pela ferramenta de mudar o ajuste, com o valor que o portão mostra.
 - Uma alteração de ajuste dita na resposta não muda o valor: conta como "não entendi", e o cérebro propõe de novo.
-- O portão não reconhece um código ou uma senha pelo texto. Depende do tipo do campo, que a camada do navegador dá.
-  Até ela existir (`factsOf` dá `pageUrl: null` e `field: null` para o navegador), toda digitação no automático
-  passa pelo conferidor, e as regras de senha, código e Teams não disparam.
-- No automático, um clique pode enviar um formulário que já estava preenchido. O conferidor só vê digitação e envio
-  declarados.
+- O portão não reconhece um código ou uma senha pelo texto. Depende do tipo ou do nome do campo, que o registro de
+  fatos lê dos resultados.
+- No automático, um clique por coordenada pode enviar um formulário que já estava preenchido. O conferidor só vê a
+  digitação, o envio declarado e o clique por ref num botão de saída.
 
 ## O que foi provado
 

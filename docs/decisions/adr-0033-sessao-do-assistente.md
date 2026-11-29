@@ -159,6 +159,13 @@ O motor do painel antigo (`crowd-control-classic/packages/agent-runtime`) já di
     ele é o Claude Code normal, com os servidores da pessoa. Quando aquela sessão termina (os hooks de observação veem
     a sessão da casa fechar), quando o terminal fecha ou quando a pessoa pede, o serviço apaga o arquivo e retoma a
     mesma conversa.
+15. **O modelo e o esforço.** A sessão começa com o ajuste `effort` (`null` é o padrão do modelo) quando a lista de
+    modelos da conta diz que o modelo aceita aquele nível. A lista vem do `supportedModels()` da própria sessão, depois
+    do início, e fica em memória no serviço; `GET /api/assistant/models` a devolve, vazia antes da primeira sessão.
+    Sem a lista, o esforço espera por ela e entra em seguida. A troca de esforço vale na sessão aberta, sem reiniciar,
+    pelo `applyFlagSettings({ effortLevel })` do SDK 0.3.332, como o `setModel` faz com o modelo. Um nível que o
+    modelo não aceita não é enviado: vale o padrão do modelo, e sai um aviso no log (`assistant.warning`). O status
+    publicado leva o modelo e o esforço.
 
 ## Consequências
 

@@ -24,6 +24,7 @@ import type { BrainEvent } from '@crowd-control/assistant-runtime';
 import {
   ASSISTANT_COMMANDS_ROUTE,
   ASSISTANT_ITEMS_ROUTE,
+  ASSISTANT_MODELS_ROUTE,
   ASSISTANT_STREAM,
   assistantToolId,
   type AssistantState,
@@ -133,6 +134,7 @@ function setup(
         contextUsage: () => Promise.resolve({ totalTokens: 0, categories: [], mcpTools: [] }),
         cancel: () => Promise.resolve(),
         changeModel: () => Promise.resolve(),
+        changeEffort: () => Promise.resolve(),
         changePersona: () => undefined,
         changeAccount: (account) => session.accounts.push(account),
         close: () => undefined,
@@ -699,17 +701,112 @@ describe('memory, cards, files and secrets, wired in the service', () => {
     expect(checkerLife.closes).toBe(1);
   });
 
-  it('typing a secret value the service knows is never allowed', async () => {
-    const { services } = await withProject();
-    services.mask.remember(['sk-live-9f8a7b6c5d4e']);
+  it('a sensitive value typed waits for the person, and nothing recorded holds it', async () => {
+    const { services, server, sessions, settle, clock, bench } = await withProject();
+    services.brain.send(TURN);
+    await settle();
+    const typed = { target: 'Cartão', text: 'cartão 4111 1111 1111 1111' };
+    await services.routes.tools.run('browser_type', typed);
+    const item = services.gate.items()[0]!;
+    expect(item).toMatchObject({ sensitive: true, gateClass: 'authorize' });
+    await server.inject({ method: 'POST', url: `${ASSISTANT_ITEMS_ROUTE}/${item.id}/shown` });
+    clock.at += 1000;
+    await server.inject({
+      method: 'POST',
+      url: `${ASSISTANT_ITEMS_ROUTE}/${item.id}/answer`,
+      payload: { decision: 'approve' },
+    });
+    await settle();
+    expect(sessions[0]!.sent[1]!.notice).toContain('de novo com o mesmo conteúdo');
+    await services.routes.tools.run('browser_type', typed);
+    const shown = JSON.stringify(
+      (await server.inject({ method: 'GET', url: ASSISTANT_ITEMS_ROUTE })).json(),
+    );
+    const recorded = JSON.stringify(bench.store.readStream(ASSISTANT_STREAM, 0));
+    expect(recorded).toContain('assistant.gate.executed');
+    for (const text of [shown, recorded, sessions[0]!.sent[1]!.notice ?? '']) {
+      expect(text).not.toContain('4111 1111 1111 1111');
+    }
+    expect(services.mask.mask(`digitei ${typed.text}`)).not.toContain('4111');
+  });
+
+  it('the browser facts come from the tool results the session reports', async () => {
+    const { services, sessions, settle } = setup();
+    services.brain.send(TURN);
+    await settle();
+    const { afterTool, factsOf } = sessions[0]!.options;
+    const tab = { tabId: 7 };
+    afterTool?.(
+      {
+        toolName: 'mcp__claude-in-chrome__navigate',
+        input: { ...tab, url: 'https://x.test/login' },
+      },
+      [{ type: 'text', text: 'Navigated to https://x.test/login' }],
+    );
+    afterTool?.({ toolName: 'mcp__claude-in-chrome__read_page', input: tab }, [
+      { type: 'text', text: 'textbox "Password" [ref_3] type="password"' },
+    ]);
     expect(
-      await services.routes.tools.run('browser_type', {
-        target: 'Busca',
-        text: 'a chave é sk-live-9f8a7b6c5d4e',
+      await factsOf?.({
+        toolName: 'mcp__claude-in-chrome__form_input',
+        input: { ...tab, ref: 'ref_3', value: 'x' },
       }),
-    ).toMatchObject({ isError: true, text: expect.stringContaining('secret_value') as unknown });
-    await services.routes.tools.run('browser_type', { target: 'Busca', text: 'Galãs Feios' });
-    expect(services.gate.items()).toMatchObject([{ toolName: 'mcp__assistant__browser_type' }]);
+    ).toMatchObject({
+      pageUrl: 'https://x.test/login',
+      seen: { targets: [{ role: 'textbox', name: 'Password', type: 'password' }] },
+    });
+  });
+
+  it('a project secret goes in only after the gate releases the call, and never back out', async () => {
+    const { services, sessions, settle } = await withProject();
+    services.brain.send(TURN);
+    await settle();
+    const { rewriteInput, afterTool } = sessions[0]!.options;
+    const call = {
+      toolName: 'mcp__claude-in-chrome__computer',
+      input: { action: 'type', text: 'chave {{secret:shop:API_KEY}}', tabId: 7 },
+    };
+    expect(await rewriteInput?.(call)).toEqual({
+      kind: 'rewritten',
+      input: { action: 'type', text: 'chave sk-live-9f8a7b6c5d4e', tabId: 7 },
+    });
+    expect(afterTool?.(call, [{ type: 'text', text: 'Typed chave sk-live-9f8a7b6c5d4e' }])).toEqual(
+      [{ type: 'text', text: 'Typed chave ••••••' }],
+    );
+    expect(afterTool?.(call, [{ type: 'text', text: 'Typed' }])).toBeUndefined();
+    expect(
+      await rewriteInput?.({ ...call, input: { text: '{{secret:shop:NOPE}}' } }),
+    ).toMatchObject({ kind: 'refused' });
+    expect(
+      await rewriteInput?.({ ...call, input: { text: '{{secret:nowhere:API_KEY}}' } }),
+    ).toMatchObject({ kind: 'refused' });
+    expect(await rewriteInput?.({ ...call, input: { text: 'nada' } })).toEqual({
+      kind: 'unchanged',
+    });
+  });
+
+  it('the models come from what the session reports, and the effort starts the session', async () => {
+    const { services, sessions, settle, server, manager } = setup();
+    expect((await server.inject({ method: 'GET', url: ASSISTANT_MODELS_ROUTE })).json()).toEqual({
+      models: [],
+    });
+    manager.updateSettings({
+      assistant: { ...assistantSettingsOf(manager.snapshot().settings), effort: 'high' },
+    });
+    services.brain.send(TURN);
+    await settle();
+    expect(sessions[0]!.options.effort).toBe('high');
+    sessions[0]!.options.handlers.onModels?.([
+      {
+        id: 'sonnet',
+        label: 'Sonnet',
+        resolved: 'claude-sonnet-5-5',
+        effortLevels: ['low', 'high'],
+      },
+    ]);
+    expect((await server.inject({ method: 'GET', url: ASSISTANT_MODELS_ROUTE })).json()).toEqual({
+      models: [{ id: 'sonnet', label: 'Sonnet', effortLevels: ['low', 'high'] }],
+    });
   });
 
   it('a user server goes with its own stored env and headers, which the mask then hides', async () => {

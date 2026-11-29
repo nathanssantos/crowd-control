@@ -17,11 +17,51 @@ export interface PathFacts {
   secretReadable: boolean;
 }
 
+export interface BrowserTarget {
+  role: string;
+  name: string;
+  type: string | null;
+}
+
+export interface SeenFacts {
+  targets: readonly (BrowserTarget | null)[];
+}
+
 export interface CallFacts {
   pageUrl: string | null;
   field: BrowserFieldKind | null;
   path?: PathFacts | null;
   carriesSecretValue?: boolean;
+  seen?: SeenFacts;
+  members?: readonly CallFacts[];
+}
+
+export type SensitiveKind =
+  'password' | 'one_time_code' | 'payment' | 'card_number' | 'secret_value' | 'project_secret';
+
+export interface ProjectSecret {
+  project: string;
+  key: string;
+}
+
+export interface SensitiveTyping {
+  kind: SensitiveKind;
+  field: string | null;
+  values: readonly string[];
+  secrets?: readonly ProjectSecret[];
+}
+
+const SECRET_PLACEHOLDER = /\{\{secret:([^:{}]+):([A-Za-z_][\w.]*)\}\}/gu;
+
+export function secretPlaceholder(secret: ProjectSecret): string {
+  return `{{secret:${secret.project}:${secret.key}}}`;
+}
+
+export function projectSecretsIn(text: string): ProjectSecret[] {
+  return [...text.matchAll(SECRET_PLACEHOLDER)].map((match) => ({
+    project: match[1] ?? '',
+    key: match[2] ?? '',
+  }));
 }
 
 export const NO_FACTS: CallFacts = Object.freeze({ pageUrl: null, field: null, path: null });
@@ -37,9 +77,12 @@ export interface ClassifyContext {
 export type Classification =
   | { gateClass: 'free' }
   | { gateClass: 'checked' }
-  | { gateClass: 'authorize' }
+  | { gateClass: 'authorize'; sensitive?: SensitiveTyping }
   | { gateClass: 'screen_only'; handOff: HandOff | null }
-  | { gateClass: 'never'; reason?: 'not_from_the_person' | 'secret_file' | 'secret_value' };
+  | {
+      gateClass: 'never';
+      reason?: 'not_from_the_person' | 'secret_file' | 'blind_typing' | 'unknown_page';
+    };
 
 export type Availability = 'always' | 'teams_sending';
 
@@ -69,13 +112,85 @@ const FREE: Classification = { gateClass: 'free' };
 const CHECKED: Classification = { gateClass: 'checked' };
 const AUTHORIZE: Classification = { gateClass: 'authorize' };
 const NEVER: Classification = { gateClass: 'never' };
-const SECRET_VALUE: Classification = { gateClass: 'never', reason: 'secret_value' };
+const BLIND_TYPING: Classification = { gateClass: 'never', reason: 'blind_typing' };
+const UNKNOWN_PAGE: Classification = { gateClass: 'never', reason: 'unknown_page' };
 const SCREEN_ONLY: Classification = { gateClass: 'screen_only', handOff: null };
 const SENSITIVE_FIELDS: ReadonlySet<BrowserFieldKind> = new Set([
   'password',
   'one_time_code',
   'payment',
 ]);
+
+export const SENSITIVE_FIELD_WORDS: Readonly<Record<string, SensitiveKind>> = {
+  password: 'password',
+  senha: 'password',
+  code: 'one_time_code',
+  codigo: 'one_time_code',
+  otp: 'one_time_code',
+  token: 'one_time_code',
+  verification: 'one_time_code',
+  verificacao: 'one_time_code',
+  cvv: 'payment',
+  cvc: 'payment',
+  card: 'payment',
+  cartao: 'payment',
+};
+
+export const OUTWARD_CONTROL_WORDS: ReadonlySet<string> = new Set([
+  'send',
+  'enviar',
+  'mandar',
+  'submit',
+  'buy',
+  'comprar',
+  'purchase',
+  'pay',
+  'pagar',
+  'checkout',
+  'delete',
+  'excluir',
+  'apagar',
+  'remove',
+  'remover',
+  'confirm',
+  'confirmar',
+  'publish',
+  'publicar',
+  'transfer',
+  'transferir',
+]);
+
+const PASSWORD_TYPE = 'password';
+const SUBMIT_TYPE = 'submit';
+const BUTTON_ROLE = 'button';
+const ACCENT_MARKS = /\p{M}/gu;
+const NOT_A_WORD = /[^\p{L}\p{N}]+/u;
+
+function wordsOf(text: string): string[] {
+  return text
+    .normalize('NFD')
+    .replace(ACCENT_MARKS, '')
+    .toLowerCase()
+    .split(NOT_A_WORD)
+    .filter((word) => word.length > 0);
+}
+
+export function sensitiveKindOf(target: BrowserTarget): SensitiveKind | null {
+  if (target.type === PASSWORD_TYPE) return 'password';
+  for (const word of wordsOf(target.name)) {
+    if (Object.hasOwn(SENSITIVE_FIELD_WORDS, word)) return SENSITIVE_FIELD_WORDS[word] ?? null;
+  }
+  return null;
+}
+
+export function isOutwardControl(target: BrowserTarget): boolean {
+  if (target.role !== BUTTON_ROLE && target.type !== SUBMIT_TYPE) return false;
+  return wordsOf(target.name).some((word) => OUTWARD_CONTROL_WORDS.has(word));
+}
+
+function knownTargets(facts: CallFacts): BrowserTarget[] {
+  return (facts.seen?.targets ?? []).filter((target) => target !== null);
+}
 const TEAMS_HOSTS = ['teams.microsoft.com', 'teams.live.com', 'teams.cloud.microsoft'];
 const HOST_OF_URL = /^[a-z][\w+.-]*:\/\/(?:[^/?#@]*@)?([^/?#:]+)/i;
 const CARD_NUMBER_CANDIDATE = /\d(?:[ -]?\d){12,18}/g;
@@ -159,16 +274,41 @@ function fixedClass(
 type BrowserActionKind = 'step' | 'checked';
 
 function browserAction(context: ClassifyContext, kind: BrowserActionKind): Classification {
-  if (isTeamsAddress(context.facts.pageUrl) && !context.teamsSending) return NEVER;
-  return kind === 'step' ? step(context) : checked(context);
+  const outward = knownTargets(context.facts).some(isOutwardControl);
+  const sendsOnTeams = kind === 'checked' || outward;
+  if (sendsOnTeams && !context.teamsSending && isTeamsAddress(context.facts.pageUrl)) return NEVER;
+  return kind === 'step' && !outward ? step(context) : checked(context);
 }
 
-function typing(text: string, context: ClassifyContext): Classification {
-  const field = context.facts.field;
-  if (field !== null && SENSITIVE_FIELDS.has(field)) return NEVER;
-  if (containsCardNumber(text)) return NEVER;
-  if (context.facts.carriesSecretValue === true) return SECRET_VALUE;
-  return browserAction(context, 'checked');
+function sensitiveTyping(texts: readonly string[], facts: CallFacts): SensitiveTyping | null {
+  const values = texts.filter((text) => text.length > 0);
+  const targets = knownTargets(facts);
+  const field = targets[0]?.name ?? null;
+  const secrets = texts.flatMap(projectSecretsIn);
+  if (secrets.length > 0) return { kind: 'project_secret', field, values, secrets };
+  const declared = facts.field;
+  if (declared !== null && SENSITIVE_FIELDS.has(declared)) {
+    return { kind: declared as SensitiveKind, field, values };
+  }
+  for (const target of targets) {
+    const kind = sensitiveKindOf(target);
+    if (kind !== null) return { kind, field: target.name.length > 0 ? target.name : null, values };
+  }
+  if (containsCardNumber(texts.join(' '))) return { kind: 'card_number', field, values };
+  if (facts.carriesSecretValue === true) return { kind: 'secret_value', field, values };
+  return null;
+}
+
+function typing(texts: readonly string[], context: ClassifyContext): Classification {
+  const { facts } = context;
+  if (!context.teamsSending && isTeamsAddress(facts.pageUrl)) return NEVER;
+  if (facts.seen !== undefined) {
+    if (facts.seen.targets.length === 0 || facts.seen.targets.includes(null)) return BLIND_TYPING;
+    if (!context.teamsSending && facts.pageUrl === null) return UNKNOWN_PAGE;
+  }
+  const sensitive = sensitiveTyping(texts, facts);
+  if (sensitive !== null) return { gateClass: 'authorize', sensitive };
+  return checked(context);
 }
 
 const CONTROL_KEYS: ReadonlySet<string> = new Set([
@@ -224,7 +364,7 @@ export function pressesOnlyControlKeys(keys: string): boolean {
 }
 
 function pressing(keys: string, context: ClassifyContext): Classification {
-  return pressesOnlyControlKeys(keys) ? browserAction(context, 'step') : typing(keys, context);
+  return pressesOnlyControlKeys(keys) ? browserAction(context, 'step') : typing([keys], context);
 }
 
 const NOT_FROM_THE_PERSON: Classification = { gateClass: 'never', reason: 'not_from_the_person' };
@@ -435,7 +575,7 @@ const ASSISTANT_TOOL_DECLARATIONS: [string, ToolDeclaration][] = [
     speak: ({ target }) => `Clicar em ${spokenText(target)}`,
   }),
   declare('browser_type', {
-    classify: ({ text }, context) => typing(text, context),
+    classify: ({ text }, context) => typing([text], context),
     summarize: ({ target, text }) => `Digitar ${quoted(text)} em ${target}`,
     speak: ({ text }) => `Digitar ${spokenText(text)}`,
   }),
@@ -579,11 +719,14 @@ function browserClassOf(rule: ExternalBrowserTool['rule'], input: Record<string,
   return value === null ? rule.otherwise : (rule.values[value] ?? rule.otherwise);
 }
 
-function typedTexts(tool: ExternalBrowserTool, input: Record<string, unknown>): string {
+function typedValues(tool: ExternalBrowserTool, input: Record<string, unknown>): string[] {
   return (tool.textFields ?? [])
     .map((field) => input[field])
-    .filter((value) => typeof value === 'string')
-    .join(' ');
+    .filter((value) => typeof value === 'string');
+}
+
+function typedTexts(tool: ExternalBrowserTool, input: Record<string, unknown>): string {
+  return typedValues(tool, input).join(' ');
 }
 
 function withTyped(sentence: string, typed: string): string {
@@ -605,18 +748,18 @@ function classifyBrowserTool(
   input: Record<string, unknown>,
   context: ClassifyContext,
 ): Classification {
-  const text = typedTexts(tool, input);
+  const values = typedValues(tool, input);
   switch (browserClassOf(tool.rule, input)) {
     case 'free':
       return FREE;
     case 'step':
       return browserAction(context, 'step');
     case 'keys':
-      return pressing(text, context);
+      return pressing(values.join(' '), context);
     case 'typing':
-      return typing(text, context);
+      return typing(values, context);
     case 'checked':
-      return text.length > 0 ? typing(text, context) : browserAction(context, 'checked');
+      return values.length > 0 ? typing(values, context) : browserAction(context, 'checked');
   }
 }
 
@@ -663,11 +806,16 @@ function membersOf(input: Record<string, unknown>): BatchMember[] | null {
 }
 
 function strictest(classifications: readonly Classification[]): Classification {
-  return classifications.reduce((strictestSoFar, classification) =>
+  const chosen = classifications.reduce((strictestSoFar, classification) =>
     STRICTNESS[classification.gateClass] > STRICTNESS[strictestSoFar.gateClass]
       ? classification
       : strictestSoFar,
   );
+  if (chosen.gateClass !== 'authorize' || chosen.sensitive === undefined) return chosen;
+  const values = classifications.flatMap((classification) =>
+    classification.gateClass === 'authorize' ? (classification.sensitive?.values ?? []) : [],
+  );
+  return { gateClass: 'authorize', sensitive: { ...chosen.sensitive, values } };
 }
 
 const BROWSER_BATCH_LABEL = 'Fazer várias ações no Chrome';
@@ -679,8 +827,11 @@ const BROWSER_BATCH_DECLARATION: ToolDeclaration = Object.freeze({
   },
   classify: (input: Record<string, unknown>, context: ClassifyContext) =>
     strictest(
-      (membersOf(input) ?? []).map((member) =>
-        classifyBrowserTool(member.tool, member.input, context),
+      (membersOf(input) ?? []).map((member, index) =>
+        classifyBrowserTool(member.tool, member.input, {
+          ...context,
+          facts: context.facts.members?.[index] ?? context.facts,
+        }),
       ),
     ),
   summarize: (input: Record<string, unknown>) =>
@@ -825,9 +976,12 @@ function connectorRule(
   override: ConnectorOverride | undefined,
 ): ConnectorRule | null {
   if (typeof override === 'object' && 'typing' in override) {
-    const typedOf = (input: Record<string, unknown>) =>
-      override.typing.flatMap((field) => textsIn(input[field])).join(' ');
-    return { classify: (input, context) => typing(typedOf(input), context), typedOf };
+    const valuesOf = (input: Record<string, unknown>) =>
+      override.typing.flatMap((field) => textsIn(input[field]));
+    return {
+      classify: (input, context) => typing(valuesOf(input), context),
+      typedOf: (input) => valuesOf(input).join(' '),
+    };
   }
   if (typeof override === 'object') {
     const typedOf = (input: Record<string, unknown>) => textsIn(input[override.keys]).join(' ');

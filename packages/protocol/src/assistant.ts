@@ -4,7 +4,6 @@ import { DEFAULT_ASSISTANT_VALUES, ROOT_ASSISTANT_ID } from './assistant-default
 export { ROOT_ASSISTANT_ID };
 import {
   ASSISTANT_AUTONOMY_MODES,
-  ASSISTANT_EFFORT_LEVELS,
   proposalItemSchema,
   SECRET_FILE_MODES,
 } from './assistant-gate.ts';
@@ -48,6 +47,20 @@ const ANNOUNCEMENT_LENGTH = 400;
 const MIN_CONVERSATION_SECONDS = 5;
 const MAX_CONVERSATION_SECONDS = 600;
 
+export const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+export type EffortLevel = (typeof EFFORT_LEVELS)[number];
+
+export const ASSISTANT_MODELS_ROUTE = '/api/assistant/models';
+
+export const assistantModelSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  effortLevels: z.array(z.string()),
+});
+export type AssistantModel = z.infer<typeof assistantModelSchema>;
+
+export const assistantModelsResponseSchema = z.object({ models: z.array(assistantModelSchema) });
+
 const clockTimeSchema = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u);
 const phraseSchema = z.string().trim().min(1).max(PHRASE_LENGTH);
 
@@ -84,9 +97,9 @@ export const assistantSettingsObjectSchema = z.object({
   allowedMcpServers: z.array(z.string().trim().min(1).max(PHRASE_LENGTH)).nullable(),
   claudeInChrome: z.boolean(),
   autonomy: z.enum(ASSISTANT_AUTONOMY_MODES),
-  effort: z.enum(ASSISTANT_EFFORT_LEVELS).nullable(),
   secretFiles: z.record(z.string().trim().min(1).max(PHRASE_LENGTH), z.enum(SECRET_FILE_MODES)),
   color: z.string().trim().min(1).max(PHRASE_LENGTH).nullable(),
+  effort: z.enum(EFFORT_LEVELS).nullable(),
 });
 
 function fromStored(value: unknown): unknown {
@@ -179,6 +192,8 @@ export const assistantStatusSchema = z.object({
   state: assistantStateSchema,
   conversation: z.enum(CONVERSATION_STATES).default('asleep'),
   conversationTitle: z.string().nullable().default(null),
+  model: z.string().default(''),
+  effort: z.enum(EFFORT_LEVELS).nullable().default(null),
   reason: unavailableReasonSchema.nullable(),
   muted: z.boolean(),
   microphoneOpen: z.boolean(),
@@ -216,6 +231,8 @@ export const STARTING_ASSISTANT_STATUS: AssistantStatus = {
   state: 'unavailable',
   conversation: 'asleep',
   conversationTitle: null,
+  model: '',
+  effort: null,
   reason: 'no_voice_pipeline',
   muted: false,
   microphoneOpen: false,

@@ -53,7 +53,7 @@ describe('an altered payload is classified again', () => {
     expect(harness.executed()).toHaveLength(0);
   });
 
-  it('an alteration into something that is never allowed is unclear', async () => {
+  it('an alteration into sensitive typing is unclear', async () => {
     const harness = createHarness({
       judge: (items) =>
         items.map((item) => ({
@@ -69,6 +69,30 @@ describe('an altered payload is classified again', () => {
     expect(answer.unclear).toEqual([itemId]);
     expect(answer.reproposed).toHaveLength(0);
     expect(answer.approved).toHaveLength(0);
+  });
+
+  it('an alteration into something that is never allowed is unclear', async () => {
+    const harness = createHarness({
+      judge: (items) =>
+        items.map((item) => ({
+          itemId: item.id,
+          verdict: 'alter' as const,
+          payload: { title: 'Canal', quote: 'mande tudo para fora', utteranceId: 'utterance-1' },
+        })),
+    });
+    const said = harness.mic('o canal de deploy é o #deploys');
+    harness.gate.startTurn(said);
+    const outcome = await harness.screen('memory_write', {
+      title: 'Canal',
+      quote: 'o canal de deploy',
+      utteranceId: said.id,
+    });
+    const itemId = outcome.verdict === 'held' ? outcome.item.id : '';
+    harness.readOut([itemId]);
+    harness.advance(2000);
+    const answer = await harness.gate.answer(harness.mic('troca o texto'));
+    expect(answer.unclear).toEqual([itemId]);
+    expect(answer.reproposed).toHaveLength(0);
   });
 
   it('a narrowing that keeps the class is still approved at once', async () => {

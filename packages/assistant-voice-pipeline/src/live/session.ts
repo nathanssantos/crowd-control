@@ -19,6 +19,9 @@ const POLL_MS = 100;
 const SNAPSHOT_SETTLE_MS = 700;
 const ANNOUNCE_START_MS = 1000 * 10; // 10 s
 const ANNOUNCE_END_MS = 1000 * 60; // 1 min
+const LISTENING_ANNOUNCEMENT = 'Estou te ouvindo.';
+const READY_WITHOUT_MICROPHONE = 'Estou pronto, sem microfone.';
+const STOPPING_ANNOUNCEMENT = 'Desligando.';
 const HELPER_FOLDER = 'h';
 export const EXIT_MICROPHONE_FAILED = 3;
 export const EXIT_OUTPUT_FAILED = 4;
@@ -286,13 +289,7 @@ export async function runLiveSession(
     }
 
     if (options.snapshots) await snapshots(running);
-    const phrase = options.wakePhrases[0]?.replaceAll('{nome}', options.name) ?? options.name;
-    await announce(
-      running,
-      microphone
-        ? `${options.name} está ouvindo. Diga ${phrase} e o seu pedido.`
-        : `${options.name} está pronto, sem microfone.`,
-    );
+    await announce(running, microphone ? LISTENING_ANNOUNCEMENT : READY_WITHOUT_MICROPHONE);
     print(`Sessão no ar por ${String(options.durationSeconds)} s.`);
     const watching = new AbortController();
     const ending = await Promise.race([
@@ -310,7 +307,7 @@ export async function runLiveSession(
       log.summary({ ...follower.summary(), page, memory, microphone: 'lost' });
       return { exitCode: EXIT_MICROPHONE_FAILED, logPath };
     }
-    await announce(running, `${options.name} parou de ouvir.`);
+    await announce(running, STOPPING_ANNOUNCEMENT);
     const outputHeard = follower.maximumOutput > 0;
     if (!outputHeard) print('Nenhuma fala chegou aos alto-falantes.');
     log.summary({ ...follower.summary(), page, memory, maximumOutput: follower.maximumOutput });

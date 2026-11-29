@@ -4,7 +4,7 @@ import type {
   RelayAnswer,
   UserUtterance,
 } from '@crowd-control/protocol';
-import type { CheckedCall, Checker, Judge, JudgeItem, PersonWords, RelayCheck } from './gate.ts';
+import type { Checker, CheckRequest, Judge, JudgeItem, RelayCheck } from './gate.ts';
 
 export type JudgeScript = (
   items: readonly JudgeItem[],
@@ -43,19 +43,19 @@ export function createScriptedRelay(script: RelayScript): ScriptedRelay {
   };
 }
 
-export type CheckerScript = (call: CheckedCall, said: readonly PersonWords[]) => CheckerDecision;
+export type CheckerScript = (request: CheckRequest) => CheckerDecision;
 
 export interface ScriptedChecker extends Checker {
-  readonly calls: { call: CheckedCall; said: readonly PersonWords[] }[];
+  readonly calls: CheckRequest[];
 }
 
 export function createScriptedChecker(script: CheckerScript): ScriptedChecker {
-  const calls: ScriptedChecker['calls'] = [];
+  const calls: CheckRequest[] = [];
   return {
     calls,
-    check(call, said) {
-      calls.push({ call, said });
-      return Promise.resolve(script(call, said));
+    check(request) {
+      calls.push(request);
+      return Promise.resolve(script(request));
     },
   };
 }

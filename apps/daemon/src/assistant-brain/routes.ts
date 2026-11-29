@@ -2,6 +2,8 @@ import type { AssistantGate } from '@crowd-control/assistant-gate';
 import {
   ASSISTANT_COMMANDS_ROUTE,
   ASSISTANT_ITEMS_ROUTE,
+  ASSISTANT_MODELS_ROUTE,
+  type AssistantModel,
   commandClaimBodySchema,
   commandResultBodySchema,
   type ErrorResponse,
@@ -18,7 +20,8 @@ import { registerTerminalHook, type TerminalHookOptions } from './terminal-hook.
 import { registerToolHttp, type ToolHttpOptions } from './tool-http.ts';
 
 export interface AssistantBrainRoutes {
-  gate: Pick<AssistantGate, 'items'>;
+  gate: Pick<AssistantGate, 'items' | 'presentedItems'>;
+  models: () => AssistantModel[];
   flow: Pick<AuthorizationFlow, 'shown' | 'click'>;
   handOver: Pick<HandOverService, 'open' | 'takeBack' | 'current'>;
   commands: Pick<EventCommandChannel, 'claim' | 'finish'>;
@@ -49,7 +52,8 @@ export function registerAssistantBrainRoutes(
     }
   };
 
-  server.get(ASSISTANT_ITEMS_ROUTE, () => ({ items: routes.gate.items() }));
+  server.get(ASSISTANT_ITEMS_ROUTE, () => ({ items: routes.gate.presentedItems() }));
+  server.get(ASSISTANT_MODELS_ROUTE, () => ({ models: routes.models() }));
 
   server.post<OfItem>(`${ASSISTANT_ITEMS_ROUTE}/:itemId/shown`, async (request, reply) => {
     knownItem(request.params.itemId);

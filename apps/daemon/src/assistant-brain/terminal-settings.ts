@@ -1,4 +1,4 @@
-import { ASSISTANT_EFFORT_LEVELS, type AssistantEffort } from '@crowd-control/protocol';
+import { EFFORT_LEVELS, type EffortLevel } from '@crowd-control/protocol';
 import type { TerminalSeen } from './terminal-brain.ts';
 
 export const RESTART_CHECK_MS = 500;
@@ -6,7 +6,7 @@ const MODEL_ALIASES = ['opus', 'sonnet', 'haiku', 'fable'] as const;
 
 export interface SessionValues {
   model: string;
-  effort: AssistantEffort | null;
+  effort: EffortLevel | null;
 }
 
 export interface TerminalSettingsOptions {
@@ -31,8 +31,8 @@ export function settingOfModel(model: string, current: string): string {
   return MODEL_ALIASES.find((alias) => model.toLowerCase().includes(alias)) ?? model;
 }
 
-function isEffort(value: string): value is AssistantEffort {
-  return (ASSISTANT_EFFORT_LEVELS as readonly string[]).includes(value);
+function isEffort(value: string): value is EffortLevel {
+  return (EFFORT_LEVELS as readonly string[]).includes(value);
 }
 
 const later = (delayMs: number, task: () => void) => {
