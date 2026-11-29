@@ -21,10 +21,13 @@ import {
   advanceTimeline,
   type FaceSign,
   heldTimeline,
+  RESTING_LINE,
+  type RestingShape,
   resolvedShape,
   restingTimeline,
   shapeAt,
 } from './signs/signMotion.ts';
+import { type FaceRest, restKeyOf } from './signs/stateShapes.ts';
 import { PATH_POINTS, type ResampledPath, resampled } from './signs/signResample.ts';
 import { textPath } from './signs/strokeFont.ts';
 import { type FaceColors, faceColorsFrom, type Rgb } from './tokenColors.ts';
@@ -37,6 +40,7 @@ export interface FaceInputs {
   reduced: () => boolean;
   stillAt: () => number | null;
   sign: () => FaceSign | null;
+  rest: () => FaceRest;
   lineColor: string;
 }
 
@@ -72,6 +76,7 @@ const FALLBACK_WIDTH = 1.5;
 const FALLBACK_INK = 0.5;
 const CHANNEL = 255;
 const LARGEST_COLUMNS = 16384;
+const WAITING_CALM = 0.8;
 
 const SHARED_UNIFORMS = [
   'u_time',
@@ -242,7 +247,7 @@ function cssOf(rgb: Rgb, alpha: number): string {
 
 function fallbackPath(context: CanvasRenderingContext2D, frame: Frame, drawing: Drawing) {
   const middle = frame.height / 2;
-  const amplitude = middle + (trembleOf(frame) - middle) * drawing.fold;
+  const amplitude = middle + (trembleOf(frame) * drawing.calm - middle) * drawing.fold;
   const lifted = (index: number) => {
     const before = Math.max(index - 1, 0);
     const after = Math.min(index + 1, PATH_POINTS - 1);
@@ -302,6 +307,23 @@ function linePainter(canvas: HTMLCanvasElement): Painter | null {
   };
 }
 
+function restingShapes(): (rest: FaceRest) => RestingShape {
+  const known = new Map<string, RestingShape>();
+  return (rest) => {
+    const key = restKeyOf(rest);
+    const cached = known.get(key);
+    if (cached !== undefined) return cached;
+    const shaped: RestingShape =
+      rest.kind === 'line'
+        ? RESTING_LINE
+        : rest.kind === 'figure'
+          ? { key, shape: { kind: 'figure', figure: rest.figure } }
+          : { key, shape: { kind: 'sign', path: resampled(SIGNS[rest.id]) } };
+    known.set(key, shaped);
+    return shaped;
+  };
+}
+
 function signPaths(): (sign: FaceSign) => ResampledPath | null {
   const known = new WeakMap<FaceSign, ResampledPath | null>();
   return (sign) => {
@@ -328,12 +350,13 @@ export function startFace(canvas: HTMLCanvasElement, inputs: FaceInputs): () => 
     attributeFilter: ['data-theme'],
   });
   const pathOf = signPaths();
+  const restingShapeOf = restingShapes();
   let weights = weightsFor(inputs.look());
   let input = 0;
   let output = 0;
   let echo = 0;
   let time = 0;
-  let timeline = restingTimeline();
+  let timeline = restingTimeline(restingShapeOf(inputs.rest()));
   let last = performance.now();
   let frameId = 0;
 
@@ -347,20 +370,21 @@ export function startFace(canvas: HTMLCanvasElement, inputs: FaceInputs): () => 
     const heardOutput = (levels?.output ?? 0) * motion.levelShare;
     const stillAt = inputs.stillAt();
     const sign = inputs.sign();
+    const rest = restingShapeOf(inputs.rest());
     if (stillAt === null) {
       time += elapsed * motion.pace;
       weights = weightsToward(weights, weightsFor(inputs.look()), elapsed);
       input = levelToward(input, heardInput, elapsed);
       output = levelToward(output, heardOutput, elapsed);
       echo = echoToward(echo, output, elapsed);
-      timeline = advanceTimeline(timeline, { request: sign, pathOf, nowMs: now, reduced });
+      timeline = advanceTimeline(timeline, { request: sign, rest, pathOf, nowMs: now, reduced });
     } else {
       time = stillAt;
       weights = weightsFor(inputs.look());
       input = heardInput;
       output = heardOutput;
       echo = heardOutput;
-      timeline = heldTimeline(sign, sign === null ? null : pathOf(sign));
+      timeline = heldTimeline(sign, { path: sign === null ? null : pathOf(sign), rest });
     }
     const dpr = window.devicePixelRatio || 1;
     const width = Math.max(1, Math.round(canvas.clientWidth * dpr));
@@ -372,7 +396,11 @@ export function startFace(canvas: HTMLCanvasElement, inputs: FaceInputs): () => 
     const shapeNow = shapeAt(timeline, now);
     const drawing = shapeNow.resting
       ? null
-      : { ...resolvedShape(shapeNow.shape, { width, height }), presence: shapeNow.presence };
+      : {
+          ...resolvedShape(shapeNow.shape, { canvas: { width, height }, time }),
+          presence: shapeNow.presence,
+          calm: 1 - WAITING_CALM * weights.waiting,
+        };
     const signState = drawing === null ? 'none' : 'drawing';
     if (canvas.dataset.sign !== signState) canvas.dataset.sign = signState;
     painter.draw({

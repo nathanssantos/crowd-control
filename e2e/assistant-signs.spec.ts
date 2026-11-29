@@ -84,7 +84,7 @@ async function openGallery(page: Page, query: Record<string, string>) {
   await page.goto(
     `/assistant/signs?${new URLSearchParams({ theme: 'dark', ...query }).toString()}`,
   );
-  const canvas = page.locator('canvas');
+  const canvas = page.locator('[data-face-size] canvas');
   await expect(canvas).toHaveAttribute('data-renderer', 'webgl');
   return canvas;
 }
@@ -139,7 +139,7 @@ test('a short text is written with the stroke font', async ({ page }, info) => {
 });
 
 test('with reduced motion a sign still shows and goes away', async ({ page }) => {
-  const canvas = await openGallery(page, { size: 'compact', reduced: '1' });
+  const canvas = await openGallery(page, { size: 'compact', reduced: '1', conversation: 'open' });
   await page.getByRole('button', { name: 'Feito', exact: true }).click();
   await expect(canvas).toHaveAttribute('data-sign', 'drawing');
   await expect(canvas).toHaveAttribute('data-sign', 'none', { timeout: BACK_TO_THE_LINE_MS });

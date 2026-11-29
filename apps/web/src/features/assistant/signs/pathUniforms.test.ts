@@ -14,7 +14,10 @@ const CANVAS = { width: 1104, height: 288, dpr: 2 };
 
 describe('what the drawing pass receives', () => {
   it('a line spread along the canvas has the span of the canvas and the height of the line', () => {
-    const uniforms = pathUniformsOf({ ...placedLine(CANVAS), fold: 0, presence: 1 }, CANVAS);
+    const uniforms = pathUniformsOf(
+      { ...placedLine(CANVAS), fold: 0, presence: 1, calm: 1 },
+      CANVAS,
+    );
     expect(uniforms.span).toBeCloseTo(CANVAS.width, 3);
     expect(uniforms.amplitude).toBe(CANVAS.height / 2);
     expect(uniforms.cutoff).toBe(CANVAS.height / 2 + GLOW_REACH_PX * CANVAS.dpr);
@@ -22,14 +25,14 @@ describe('what the drawing pass receives', () => {
 
   it('a held sign trembles with a small amplitude of its own size', () => {
     const sign = placedSign(resampled(SIGNS.heart), CANVAS);
-    expect(pathUniformsOf({ ...sign, fold: 1, presence: 1 }, CANVAS).amplitude).toBeCloseTo(
-      trembleOf(CANVAS),
-    );
+    expect(
+      pathUniformsOf({ ...sign, fold: 1, presence: 1, calm: 1 }, CANVAS).amplitude,
+    ).toBeCloseTo(trembleOf(CANVAS));
   });
 
   it('every chunk circle holds its points and the point that joins the next chunk', () => {
     const sign = placedSign(resampled(SIGNS.envelope), CANVAS);
-    const { chunks } = pathUniformsOf({ ...sign, fold: 1, presence: 1 }, CANVAS);
+    const { chunks } = pathUniformsOf({ ...sign, fold: 1, presence: 1, calm: 1 }, CANVAS);
     for (let chunk = 0; chunk < PATH_CHUNKS; chunk += 1) {
       const last = Math.min((chunk + 1) * CHUNK_POINTS, PATH_POINTS - 1);
       for (let index = chunk * CHUNK_POINTS; index <= last; index += 1) {

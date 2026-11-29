@@ -7,9 +7,12 @@ import { FACE_LOOKS, type FaceLook } from './faceMotion.ts';
 import { OscilloscopeLine } from './OscilloscopeLine.tsx';
 import { isSignId, SIGN_IDS } from './signs/signLibrary.ts';
 import { DEFAULT_HOLD_MS, type FaceSign } from './signs/signMotion.ts';
+import type { Conversation } from './signs/stateShapes.ts';
 import { TEXT_LIMIT } from './signs/strokeFont.ts';
 import { HERSHEY_ACKNOWLEDGEMENT } from './signs/strokeFontGlyphs.ts';
+import { SignsGuessStrip } from './SignsGuessStrip.tsx';
 import {
+  CONVERSATIONS,
   GALLERY_SIZES,
   type GalleryQuery,
   type GallerySize,
@@ -30,6 +33,10 @@ function isLook(value: string): value is FaceLook {
   return FACE_LOOKS.some((look) => look === value);
 }
 
+function isConversation(value: string): value is Conversation {
+  return CONVERSATIONS.some((conversation) => conversation === value);
+}
+
 function isSize(value: string): value is GallerySize {
   return GALLERY_SIZES.some((size) => size === value);
 }
@@ -45,6 +52,8 @@ function signAskedBy(asked: GalleryQuery): FaceSign | null {
 export function SignsGalleryPage() {
   const [asked] = useState(() => galleryQueryOf(window.location.search));
   const [look, setLook] = useState<FaceLook>(asked.look);
+  const [conversation, setConversation] = useState<Conversation>(asked.conversation);
+  const [stateShapes, setStateShapes] = useState(asked.stateShapes);
   const [level, setLevel] = useState(asked.level);
   const [size, setSize] = useState<GallerySize>(asked.size);
   const [reducedMotion, setReducedMotion] = useState(asked.reducedMotion);
@@ -82,6 +91,8 @@ export function SignsGalleryPage() {
               levels={levels}
               reducedMotion={reducedMotion}
               lineColor={THEME_LINE_COLOR}
+              conversation={conversation}
+              stateShapes={stateShapes}
               sign={sign}
               {...(asked.stillAt === null ? {} : { stillAt: asked.stillAt })}
             />
@@ -99,6 +110,14 @@ export function SignsGalleryPage() {
               value,
               label: messages.assistant.states[value],
             }))}
+          />
+          <SegmentedRadio
+            label={words.conversation}
+            value={conversation}
+            onValueChange={(value) => {
+              if (isConversation(value)) setConversation(value);
+            }}
+            segments={CONVERSATIONS.map((value) => ({ value, label: words.conversations[value] }))}
           />
           <SegmentedRadio
             label={words.size}
@@ -122,7 +141,13 @@ export function SignsGalleryPage() {
             checked={reducedMotion}
             onCheckedChange={setReducedMotion}
           />
+          <Switch
+            label={words.stateShapes}
+            checked={stateShapes}
+            onCheckedChange={setStateShapes}
+          />
         </div>
+        <SignsGuessStrip levels={levels} reducedMotion={reducedMotion} stillAt={asked.stillAt} />
         <section aria-labelledby="signs-title" className="flex flex-col gap-2">
           <h2 id="signs-title" className="text-sm font-semibold">
             {words.signs}

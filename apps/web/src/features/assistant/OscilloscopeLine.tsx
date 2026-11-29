@@ -2,22 +2,36 @@ import type { AssistantState, LevelsFrame } from '@crowd-control/protocol';
 import { type RefObject, useEffect, useLayoutEffect, useRef } from 'react';
 import { lookOf } from './faceMotion.ts';
 import { startFace } from './faceRenderer.ts';
-import type { FaceSign } from './signs/signMotion.ts';
+import { DEFAULT_HOLD_MS, type FaceSign } from './signs/signMotion.ts';
+import {
+  type Conversation,
+  entrySignOf,
+  type FaceRest,
+  type FaceState,
+  restKeyOf,
+  restOf,
+} from './signs/stateShapes.ts';
 
 export interface OscilloscopeLineProps {
   state: AssistantState;
   levels: RefObject<LevelsFrame | null>;
   reducedMotion: boolean;
   lineColor: string;
+  conversation?: Conversation;
+  stateShapes?: boolean;
   stillAt?: number;
   sign?: FaceSign | null;
 }
+
+const PLAIN_LINE: FaceRest = { kind: 'line' };
 
 export function OscilloscopeLine({
   state,
   levels,
   reducedMotion,
   lineColor,
+  conversation = 'open',
+  stateShapes = true,
   stillAt,
   sign = null,
 }: OscilloscopeLineProps) {
@@ -26,13 +40,27 @@ export function OscilloscopeLine({
   const reduced = useRef(reducedMotion);
   const still = useRef(stillAt ?? null);
   const drawn = useRef(sign);
+  const before = useRef<FaceState | null>(null);
+  const rest = stateShapes ? restOf({ state, conversation }) : PLAIN_LINE;
+  const resting = useRef(rest);
 
   useEffect(() => {
     look.current = lookOf(state);
     reduced.current = reducedMotion;
     still.current = stillAt ?? null;
+    resting.current = rest;
+  }, [state, reducedMotion, stillAt, rest]);
+
+  useEffect(() => {
     drawn.current = sign;
-  }, [state, reducedMotion, stillAt, sign]);
+  }, [sign]);
+
+  useEffect(() => {
+    const now = { state, conversation };
+    const entry = stateShapes ? entrySignOf(before.current, now) : null;
+    before.current = now;
+    if (entry !== null) drawn.current = { kind: 'symbol', id: entry, holdMs: DEFAULT_HOLD_MS };
+  }, [state, conversation, stateShapes]);
 
   useLayoutEffect(() => {
     const element = canvas.current;
@@ -43,6 +71,7 @@ export function OscilloscopeLine({
       reduced: () => reduced.current,
       stillAt: () => still.current,
       sign: () => drawn.current,
+      rest: () => resting.current,
       lineColor,
     });
   }, [levels, lineColor]);
@@ -52,6 +81,7 @@ export function OscilloscopeLine({
       ref={canvas}
       aria-hidden="true"
       data-look={lookOf(state)}
+      data-rest={restKeyOf(rest)}
       data-reduced-motion={reducedMotion ? 'true' : 'false'}
       className="block size-full"
     />

@@ -95,7 +95,7 @@ float speakWave(float x, float t, float level, float phase) {
     + 0.15 * sin(x * 61.0 + t * 12.7 - phase);
   float shaped = softClip(w * drive) / softClip(drive);
   float jitter = (noise(vec2(x * 55.0 + phase * 5.0, t * 16.0)) - 0.5) * 0.22 * level * u_glitches;
-  return envelope(x) * (0.06 + 0.66 * level) * (shaped + jitter);
+  return envelope(x) * (0.16 + 0.56 * level) * (shaped + jitter);
 }
 
 float waitWave(float x, float t) {

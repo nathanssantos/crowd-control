@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { galleryQueryOf } from './signsGalleryQuery.ts';
 
 describe('the address of the signs gallery', () => {
-  it('with nothing asked it opens idle, at half level, in the tab size, moving', () => {
+  it('with nothing asked it opens idle and asleep, with the shapes of the states, at half level, in the tab size, moving', () => {
     expect(galleryQueryOf('')).toEqual({
       look: 'idle',
+      conversation: 'asleep',
+      stateShapes: true,
       level: 0.5,
       size: 'tab',
       reducedMotion: false,
@@ -14,13 +16,15 @@ describe('the address of the signs gallery', () => {
     });
   });
 
-  it('reads the look, the level, the size, reduced motion, a still time, a sign and a text', () => {
+  it('reads the look, the conversation, the shapes, the level, the size, reduced motion, a still time, a sign and a text', () => {
     expect(
       galleryQueryOf(
-        '?look=speaking&level=0.8&size=compact&reduced=1&still=2.5&sign=heart&text=ok',
+        '?look=speaking&conversation=open&shapes=0&level=0.8&size=compact&reduced=1&still=2.5&sign=heart&text=ok',
       ),
     ).toEqual({
       look: 'speaking',
+      conversation: 'open',
+      stateShapes: false,
       level: 0.8,
       size: 'compact',
       reducedMotion: true,
