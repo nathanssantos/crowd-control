@@ -203,6 +203,10 @@ const OPEN_SESSION_TOOL = assistantToolId('open_session');
 
 const ASSISTANT_WARNING_PREFIX = 'assistant.warning ';
 
+function writeAssistantWarning(text: string): void {
+  process.stderr.write(`${ASSISTANT_WARNING_PREFIX}${text}\n`);
+}
+
 function withSecrets(value: unknown, values: ReadonlyMap<string, string>): unknown {
   if (typeof value === 'string') {
     return [...values].reduce(
@@ -569,9 +573,7 @@ function createSessionExtras({
     modelsListed: (models) => {
       state.modelChoices = models;
     },
-    warn: (text) => {
-      process.stderr.write(`${ASSISTANT_WARNING_PREFIX}${text}\n`);
-    },
+    warn: writeAssistantWarning,
     rewriteInput: (call) =>
       rewriteWithSecrets({ cards: knowledge.cards, mask, injectedSecrets }, call),
     answerLanguage: context.answerLanguage,
@@ -900,6 +902,7 @@ function projectTerminalBrain(
     language: context.answerLanguage,
     speech: 'final_answer',
     summarize: answerSummarizer(context),
+    warn: writeAssistantWarning,
   });
 }
 

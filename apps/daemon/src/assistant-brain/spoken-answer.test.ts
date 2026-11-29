@@ -1,9 +1,11 @@
+import { SpokenSummaryTimedOut } from '@crowd-control/assistant-brain';
 import { describe, expect, it } from 'vitest';
 import { answeredInTheTerminal } from './service-speech.ts';
 import {
   acceptedSummary,
   DIRECT_ANSWER_LENGTH,
   immediateFinalAnswer,
+  namesPartOfAList,
   questionToTheOwner,
   SPOKEN_BUDGET,
   SPOKEN_CEILING,
@@ -317,5 +319,73 @@ describe('the summary made for the voice', () => {
         summarize: throwing,
       }),
     ).resolves.toEqual({ text: answeredInTheTerminal('pt-BR'), leftOut: false });
+  });
+
+  it('a summary that names only some items of a list is refused; one that sums the list up or names every item is kept', () => {
+    const answered = { answer: REAL_LIST_ANSWER, language: 'pt-BR' as const };
+    const partial =
+      'Combinado, vou juntando cada frente. Já estão prontos o TARS se ligando sozinho à conversa, o diagnóstico do Ei, TARS e os botões de escuta.';
+    const summedUp =
+      'Combinado, vou juntando cada frente e levando para a sua extensão. Sete melhorias da voz e da tela já estão prontas, e falta um conserto antes de recarregar.';
+    const everyItem = `Já estão prontos ${REAL_LIST_SPOKEN.slice(REAL_LIST_SPOKEN.indexOf(': ') + 2)}`;
+    const oneExample =
+      'Sete melhorias já estão prontas, como os botões de escuta, e falta um conserto antes de recarregar.';
+    expect(namesPartOfAList(partial, REAL_LIST_ANSWER)).toBe(true);
+    expect(acceptedSummary({ spoken: partial, leftOut: true }, answered)).toBeNull();
+    for (const kept of [summedUp, everyItem, oneExample]) {
+      expect(acceptedSummary({ spoken: kept, leftOut: true }, answered)).toEqual({
+        text: kept,
+        leftOut: true,
+      });
+    }
+  });
+
+  it.each([
+    ['timeout', () => Promise.reject(new SpokenSummaryTimedOut(new Promise(() => undefined)))],
+    ['failed', () => Promise.reject(new Error('no model'))],
+    ['unreadable', () => Promise.resolve(null)],
+    ['too_long', () => Promise.resolve({ spoken: 'Corrigi a espera. '.repeat(40), leftOut: true })],
+    [
+      'partial_list',
+      () =>
+        Promise.resolve({
+          spoken:
+            'Já estão prontos o TARS se ligando sozinho à conversa, o diagnóstico do Ei, TARS e os botões de escuta.',
+          leftOut: true,
+        }),
+    ],
+  ])(
+    'a summary not used for %s leaves its reason and duration in the log, never the answer, and the fallback is spoken',
+    async (reason, summarize) => {
+      const warnings: string[] = [];
+      const clock = [5000, 13004];
+      const part = await summarizedFinalAnswer(REAL_LIST_ANSWER, {
+        language: 'pt-BR',
+        summarize,
+        warn: (message) => warnings.push(message),
+        now: () => clock.shift() ?? 0,
+      });
+      expect(part).toEqual(spokenFallback(REAL_LIST_ANSWER));
+      expect(warnings).toEqual([`spoken summary not used: ${reason} after 8004 ms`]);
+      expect(warnings.join(' ')).not.toContain('TARS');
+    },
+  );
+
+  it('a summary that times out logs when its late reply arrives, or that it gave nothing', async () => {
+    const warnings: string[] = [];
+    const speech = (lateArrivalMs: number | null) => ({
+      language: 'pt-BR' as const,
+      summarize: () => Promise.reject(new SpokenSummaryTimedOut(Promise.resolve(lateArrivalMs))),
+      warn: (message: string) => warnings.push(message),
+    });
+    await summarizedFinalAnswer(REAL_LIST_ANSWER, speech(9412.4));
+    await summarizedFinalAnswer(REAL_LIST_ANSWER, speech(null));
+    await new Promise((resolve) => {
+      setImmediate(resolve);
+    });
+    expect(warnings.filter((message) => !message.startsWith('spoken summary not used'))).toEqual([
+      'spoken summary arrived late, after 9412 ms',
+      'spoken summary gave nothing after its wait',
+    ]);
   });
 });
