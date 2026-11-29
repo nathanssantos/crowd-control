@@ -147,6 +147,10 @@ in the prompt: they live in code, between the brain ([ADR-0033](adr-0033-assista
     | Typing with no known target; typing with Teams sending off on a tab with an unknown address | Refused with instruction | Refused with instruction |
     | A quote the person did not say; secret file; on Teams with sending off, typing, submitting or clicking a send button | Never | Never |
 
+    - **Wake diagnostics are free (decided on 29/11/2026).** `wake_diagnose` (on or off) and `read_wake_heard` are free
+      in both modes. They are not a setting that makes it listen more: they open no microphone and keep nothing on
+      disk. For 5 minutes, they only show the text that wake listening already transcribes. The service route
+      `/api/assistant/wake-diagnostics` follows the same rule, behind the token and the panel origin.
     - **Chrome's `browser_batch`** (`{actions:[{name,input}]}`) classifies each member by the rule it would have on its
       own. The strictest applies: never, screen only, approval, checked, free. A member with an unknown name, an empty
       batch or a batch inside another refuses the batch. The checker receives the whole batch.
