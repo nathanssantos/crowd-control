@@ -9,7 +9,8 @@
         "e2e-vscode/fake-claude.ts"
       ],
       "project": ["tools/**/*.js", "e2e/**/*.ts", "e2e-vscode/**/*.ts"],
-      "ignoreBinaries": ["swift"]
+      "ignoreBinaries": ["swift"],
+      "ignoreDependencies": ["jscpd"]
     },
     "apps/daemon": {
       "project": ["src/**/*.ts"],

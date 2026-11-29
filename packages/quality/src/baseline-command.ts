@@ -13,7 +13,7 @@ import {
 
 export const BASELINE_FOLDER = 'packages/quality/policy/baselines';
 export const BASELINE_USAGE =
-  'Usage: quality baseline-check|baseline-shrink|baseline-accept <name> <ruff|swiftlint|mypy> <folder the tool ran in> <report file>';
+  'Usage: quality baseline-check|baseline-shrink|baseline-accept <name> <ruff|swiftlint|mypy|knip|jscpd> <folder the tool ran in> <report file>';
 const INDENT = 2;
 const EMPTY_BASELINE: Baseline = { reasons: {}, findings: [] };
 

@@ -71,6 +71,44 @@ describe('reading reports', () => {
   });
 });
 
+describe('reading knip and jscpd reports', () => {
+  it('reads each knip issue by category, with the unused name as the message', () => {
+    const text = JSON.stringify({
+      issues: [
+        {
+          file: 'packages/core/src/accounts.ts',
+          exports: [{ name: 'LIMIT', line: 3 }],
+          binaries: [],
+          duplicates: [[{ name: 'one' }, { name: 'two' }]],
+          enumMembers: { Kind: [{ name: 'Old' }] },
+          catalog: [{ line: 1 }],
+        },
+      ],
+    });
+    expect(findingsFrom('knip', { text, root: ROOT, base: ROOT })).toEqual([
+      { rule: 'exports', file: 'packages/core/src/accounts.ts', message: 'LIMIT' },
+      { rule: 'duplicates', file: 'packages/core/src/accounts.ts', message: 'one' },
+      { rule: 'duplicates', file: 'packages/core/src/accounts.ts', message: 'two' },
+      { rule: 'enumMembers', file: 'packages/core/src/accounts.ts', message: 'Old' },
+    ]);
+  });
+
+  it('reads each jscpd clone from its first file, naming the second', () => {
+    const text = JSON.stringify({
+      duplicates: [
+        {
+          lines: 23,
+          firstFile: { name: '/repo/e2e/a.spec.ts' },
+          secondFile: { name: '/repo/e2e/b.spec.ts' },
+        },
+      ],
+    });
+    expect(findingsFrom('jscpd', { text, root: ROOT, base: ROOT })).toEqual([
+      { rule: 'duplicate', file: 'e2e/a.spec.ts', message: '23 lines also in e2e/b.spec.ts' },
+    ]);
+  });
+});
+
 describe('comparing with the baseline', () => {
   it('a number in the message does not change the key, so a long function that grows stays the same finding', () => {
     expect(keyOf(LONG_FUNCTION)).toBe('C901|voice/src/main.py|`handle` is too complex (# > #)');

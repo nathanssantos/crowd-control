@@ -14,7 +14,7 @@ export interface Finding {
   message: string;
 }
 
-export const FINDING_FORMATS = ['ruff', 'swiftlint', 'mypy'] as const;
+export const FINDING_FORMATS = ['ruff', 'swiftlint', 'mypy', 'knip', 'jscpd'] as const;
 export type FindingFormat = (typeof FINDING_FORMATS)[number];
 
 const ruffSchema = z.array(
@@ -23,10 +23,23 @@ const ruffSchema = z.array(
 const swiftlintSchema = z.array(
   z.object({ rule_id: z.string(), file: z.string(), reason: z.string() }),
 );
+const knipSchema = z.object({
+  issues: z.array(z.record(z.string(), z.unknown())),
+});
+const knipItemSchema = z.object({ name: z.string() });
+const jscpdSchema = z.object({
+  duplicates: z.array(
+    z.object({
+      lines: z.number(),
+      firstFile: z.object({ name: z.string() }),
+      secondFile: z.object({ name: z.string() }),
+    }),
+  ),
+});
 const MYPY_ERROR = /^(?<file>[^:\n]+):\d+(?::\d+)?: error: (?<rest>.+)$/u;
 const MYPY_RULE = /\s\[(?<rule>[\w-]+)\]$/u;
 
-const NUMBER = /\d+/gu;
+const NUMBER = /\b\d+\b/gu;
 
 export function keyOf(finding: Finding): string {
   return `${finding.rule}|${finding.file}|${finding.message.replace(NUMBER, '#')}`;
@@ -44,6 +57,14 @@ export function findingsFrom(
       message: entry.message,
     }));
   }
+  if (format === 'knip') return knipFindings(report.text, located);
+  if (format === 'jscpd') {
+    return jscpdSchema.parse(JSON.parse(report.text)).duplicates.map((clone) => ({
+      rule: 'duplicate',
+      file: located(clone.firstFile.name),
+      message: `${String(clone.lines)} lines also in ${located(clone.secondFile.name)}`,
+    }));
+  }
   if (format === 'swiftlint') {
     return swiftlintSchema.parse(JSON.parse(report.text)).map((entry) => ({
       rule: entry.rule_id,
@@ -58,6 +79,27 @@ export function findingsFrom(
     if (error?.file === undefined || rule === undefined) return [];
     const message = rest.slice(0, rest.length - rule.length - '[]'.length).trim();
     return [{ rule, file: located(error.file), message }];
+  });
+}
+
+function knipItems(value: unknown): unknown[] {
+  if (Array.isArray(value)) return value.flatMap(knipItems);
+  if (knipItemSchema.safeParse(value).success) return [value];
+  if (typeof value === 'object' && value !== null) return Object.values(value).flatMap(knipItems);
+  return [];
+}
+
+function knipFindings(text: string, located: (file: string) => string): Finding[] {
+  return knipSchema.parse(JSON.parse(text)).issues.flatMap((issue) => {
+    const file = typeof issue.file === 'string' ? located(issue.file) : '';
+    return Object.entries(issue)
+      .filter(([category]) => category !== 'file')
+      .flatMap(([category, value]) =>
+        knipItems(value).flatMap((item) => {
+          const parsed = knipItemSchema.safeParse(item);
+          return parsed.success ? [{ rule: category, file, message: parsed.data.name }] : [];
+        }),
+      );
   });
 }
 
