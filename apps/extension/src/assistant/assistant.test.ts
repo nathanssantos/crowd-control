@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ALSO_IN_CLAUDE_CODE,
   assistantBar,
+  UNTITLED_PROJECT_CONVERSATION,
   modeNotice,
   modeWords,
   assistantNameOf,
@@ -100,6 +101,31 @@ describe('the assistant in the editor', () => {
     expect(bar.accessibleLabel).toBe(`Case, pronto. ${ALSO_IN_CLAUDE_CODE} Abrir a cara.`);
     expect(ALSO_IN_CLAUDE_CODE).toBe(
       'Também aberta no Claude Code. O que você fala ou digita aparece nos dois lugares.',
+    );
+  });
+
+  it('the status bar names the conversation the voice is connected to, in the tooltip and the accessible name', () => {
+    const connected = {
+      folder: '/dev/web-port',
+      sessionId: 'main-thread',
+      terminalId: null,
+      origin: 'running' as const,
+      title: 'Fila de PRs do web-port',
+      canType: true,
+    };
+    const bar = assistantBar(workspaceWith({ projectConversation: connected }));
+    expect(bar.tooltip).toBe(
+      'Case: pronto. Modo automático. Conversa ligada: Fila de PRs do web-port. Clique para abrir a cara.',
+    );
+    expect(bar.accessibleLabel).toBe(
+      'Case, pronto. Conversa ligada: Fila de PRs do web-port. Abrir a cara.',
+    );
+    expect(bar.text).toBe('$(mic) Case');
+    const untitled = assistantBar(
+      workspaceWith({ projectConversation: { ...connected, title: null } }),
+    );
+    expect(untitled.accessibleLabel).toBe(
+      `Case, pronto. Conversa ligada: ${UNTITLED_PROJECT_CONVERSATION}. Abrir a cara.`,
     );
   });
 
