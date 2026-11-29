@@ -407,8 +407,7 @@ export function spokenFallback(answer: string, budget = SPOKEN_BUDGET): SpokenPa
   return { text, leftOut };
 }
 
-type SummaryRefusal =
-  'empty' | 'too_long' | 'other_language' | 'missing_question' | 'partial_list';
+type SummaryRefusal = 'empty' | 'too_long' | 'other_language' | 'missing_question' | 'partial_list';
 
 function comparable(text: string): string {
   return ` ${text.toLowerCase().replace(NOT_A_WORD, ' ').trim()} `;
