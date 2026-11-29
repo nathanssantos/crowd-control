@@ -33,6 +33,24 @@ PARENT_WATCHDOG = (
 class Transcript:
     text: str
     seconds: float
+    detected_language: str = ""
+    detected_language_probability: float = 0.0
+    lowest_average_log_probability: float = 0.0
+    highest_no_speech_probability: float = 0.0
+
+
+def transcript_from(payload: dict[str, object], seconds: float) -> Transcript:
+    segments = [segment for segment in payload.get("segments") or [] if isinstance(segment, dict)]
+    log_probabilities = [float(segment["avg_logprob"]) for segment in segments if "avg_logprob" in segment]
+    no_speech = [float(segment["no_speech_prob"]) for segment in segments if "no_speech_prob" in segment]
+    return Transcript(
+        text=" ".join(str(payload.get("text", "")).split()),
+        seconds=seconds,
+        detected_language=str(payload.get("detected_language", "")),
+        detected_language_probability=float(payload.get("detected_language_probability", 0.0) or 0.0),
+        lowest_average_log_probability=min(log_probabilities, default=0.0),
+        highest_no_speech_probability=max(no_speech, default=0.0),
+    )
 
 
 def free_port() -> int:
@@ -122,8 +140,10 @@ class WhisperServer:
         self.stop()
         raise TimeoutError("whisper server did not start in time")
 
-    def transcribe(self, pcm: Pcm, *, prompt: str = "", language: str = TRANSCRIPTION_LANGUAGE) -> Transcript:
-        fields = {"response_format": "json", "language": language, "temperature": "0.0"}
+    def transcribe(
+        self, pcm: Pcm, *, prompt: str = "", language: str = TRANSCRIPTION_LANGUAGE, details: bool = False
+    ) -> Transcript:
+        fields = {"response_format": "verbose_json" if details else "json", "language": language, "temperature": "0.0"}
         if prompt:
             fields["prompt"] = prompt
         body, content_type = multipart_body(fields, "file", "speech.wav", wav_bytes(require_speech_rate(pcm)))
@@ -136,7 +156,7 @@ class WhisperServer:
         started = time.monotonic()
         with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
             payload = json.loads(response.read())
-        return Transcript(" ".join(str(payload.get("text", "")).split()), time.monotonic() - started)
+        return transcript_from(payload, time.monotonic() - started)
 
     def server_process(self) -> psutil.Process:
         for child in psutil.Process(self.process.pid).children(recursive=True):
