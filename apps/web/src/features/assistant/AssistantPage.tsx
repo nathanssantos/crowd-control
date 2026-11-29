@@ -543,6 +543,7 @@ export function AssistantPage() {
   const { status } = view;
   const blocked = status.muted || status.reason !== null;
   const compact = surface === 'widget-compact';
+  const inTab = surface === 'tab';
   useOpenAskedByTheWindow(compact, () => {
     if (status.handedOverTo === null) handOver.open();
     else handOver.showCommand(status.handedOverTo);
@@ -827,16 +828,19 @@ export function AssistantPage() {
       className="min-w-0 truncate text-base font-semibold tracking-title"
     />
   );
+  const openInClaudeCodeButton = (
+    <OpenInClaudeCodeButton
+      onOpen={() => {
+        handOver.open();
+      }}
+      disabled={status.handedOverTo !== null}
+      waiting={handOver.opening.kind === 'opening'}
+    />
+  );
   const cornerControls = (
     <div className="flex items-center gap-2">
       <span className={cx(FADES_IN, pointerInside ? 'opacity-100' : 'opacity-0')}>
-        <OpenInClaudeCodeButton
-          onOpen={() => {
-            handOver.open();
-          }}
-          disabled={status.handedOverTo !== null}
-          waiting={handOver.opening.kind === 'opening'}
-        />
+        {openInClaudeCodeButton}
       </span>
     </div>
   );
@@ -937,6 +941,8 @@ export function AssistantPage() {
     );
   }
 
+  const controlsShown = inTab || pointerInside ? 'opacity-100' : 'opacity-0';
+
   return (
     <TouchScope growth="coarse">
       <div
@@ -959,7 +965,7 @@ export function AssistantPage() {
           {statusText === 'shown' ? (
             <header className="flex items-center justify-between gap-3">
               {stateLine}
-              {cornerControls}
+              {inTab ? null : cornerControls}
             </header>
           ) : (
             stateLine
@@ -967,13 +973,14 @@ export function AssistantPage() {
           <div
             data-face=""
             className={cx(
-              'relative shrink-0 overflow-hidden rounded-xl bg-surface [container-type:size]',
+              'relative shrink-0 overflow-hidden [container-type:size]',
+              !inTab && 'rounded-xl bg-surface',
               statusText === 'shown' ? LINE_HEIGHT : LINE_HEIGHT_WITHOUT_STATUS_ROW,
             )}
           >
             {settings.nameWatermark ? <Watermark name={settings.name} /> : null}
             <div className="absolute inset-0">{line}</div>
-            {statusText === 'shown' ? null : (
+            {statusText === 'shown' || inTab ? null : (
               <div className="absolute top-2 right-2">{cornerControls}</div>
             )}
           </div>
@@ -1000,7 +1007,7 @@ export function AssistantPage() {
             className={cx(
               'flex flex-wrap items-center justify-center gap-1',
               FADES_IN,
-              pointerInside ? 'opacity-100' : 'opacity-0',
+              controlsShown,
             )}
           >
             {talkButton}
@@ -1041,22 +1048,16 @@ export function AssistantPage() {
               {settings.wakeByVoice ? <WakeIcon /> : <WakeOffIcon />}
             </IconButton>
             {modeButton}
+            {inTab ? openInClaudeCodeButton : null}
             {modelAndEffort}
           </div>
-          <div
-            data-write=""
-            className={cx(
-              'flex flex-col gap-2',
-              FADES_IN,
-              pointerInside ? 'opacity-100' : 'opacity-0',
-            )}
-          >
+          <div data-write="" className={cx('flex flex-col gap-2', FADES_IN, controlsShown)}>
             {conversationChoice}
             <WriteBox name={settings.name} onWrite={actions.write} />
           </div>
           {modeAnnouncement}
           {volumeOpen ? (
-            <div className={cx(FADES_IN, pointerInside ? 'opacity-100' : 'opacity-0')}>
+            <div className={cx(FADES_IN, controlsShown)}>
               <VolumePanel id={volumeId} settings={settings} saving={saver.saving} save={save} />
             </div>
           ) : null}
@@ -1067,7 +1068,7 @@ export function AssistantPage() {
           ) : null}
           <WaitingItems items={view.items} />
           {failures}
-          <Captions captions={view.captions} name={settings.name} />
+          {inTab ? null : <Captions captions={view.captions} name={settings.name} />}
         </div>
       </div>
     </TouchScope>

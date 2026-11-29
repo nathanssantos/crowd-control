@@ -45,6 +45,14 @@ function face(): FrameLocator {
     .frameLocator('iframe#screen');
 }
 
+async function captionText(): Promise<string> {
+  return (await assistantOf(TARGET)).view.captions.map((caption) => caption.text).join('\n');
+}
+
+async function wasCut(): Promise<boolean> {
+  return (await assistantOf(TARGET)).view.captions.some((caption) => caption.cut);
+}
+
 function assistantButton(name = NAME): Locator {
   return window().getByRole('button', { name: new RegExp(`^${escaped(name)}, `) });
 }
@@ -105,29 +113,27 @@ test('the face is the first view of the container, open, titled with the configu
   await saveShot(window(), 'assistant-view');
 });
 
-test('the talk shortcut and a simulated phrase show in the caption, and the states change', async () => {
+test('the talk shortcut and a simulated phrase get an answer, the tab shows no messages, and the states change', async () => {
   await window().keyboard.press('Control+Alt+KeyA');
   await expect(face().getByRole('status')).toContainText('Ouvindo');
   await simulate(TARGET, { kind: 'say', text: 'qual o seu humor', durationMs: 150 });
   await expect(face().getByRole('status')).toContainText('Falando');
   await expect(face().getByRole('status')).toContainText(AT_REST, { timeout: 15_000 });
-  await expect(face().getByRole('region', { name: 'Legenda' })).toContainText(
-    'Humor em 75 por cento.',
-  );
+  await expect.poll(captionText).toContain('Humor em 75 por cento.');
+  await expect(face().getByRole('region', { name: 'Legenda' })).toHaveCount(0);
 });
 
-test('"para" over the simulated voice stops it, and the rest goes to the caption', async () => {
+test('"para" over the simulated voice stops it, and the rest stays written', async () => {
   await talk(TARGET, 'tap');
   await simulate(TARGET, { kind: 'say', text: 'conta uma história', durationMs: 150 });
   await expect(face().getByRole('status')).toContainText('Falando');
   await saveShot(window(), 'assistant-speaking');
   await simulate(TARGET, { kind: 'say', text: 'para', durationMs: 150 });
   await expect(face().getByRole('status')).toContainText(AT_REST);
-  const caption = face().getByRole('region', { name: 'Legenda' });
-  await expect(caption).toContainText('Parou de falar aqui. O resto ficou só na tela.');
-  await expect(caption).toContainText('O resto da história ficava escrito na tela', {
-    timeout: 10_000,
-  });
+  await expect.poll(wasCut).toBe(true);
+  await expect
+    .poll(captionText, { timeout: 10_000 })
+    .toContain('O resto da história ficava escrito na tela');
 });
 
 test('mute from the shortcut shows on the status bar, and talking says it is muted', async () => {
@@ -172,14 +178,15 @@ test('an edit of the persona reaches the next turn of the simulated brain, and a
   writeFileSync(persona.path, '---\nhonestidade: 95\nhumor: 40\n---\nVocê é {nome}.\n');
   await talk(TARGET, 'tap');
   await simulate(TARGET, { kind: 'say', text: 'qual o seu humor', durationMs: 150 });
-  const caption = face().getByRole('region', { name: 'Legenda' });
-  await expect(caption).toContainText('Humor em 40 por cento. Honestidade em 95 por cento.');
+  await expect.poll(captionText).toContain('Humor em 40 por cento. Honestidade em 95 por cento.');
   await calm();
   writeFileSync(persona.path, '---\nhonestidade: 95\nhumor: quarenta\n---\nVocê é {nome}.\n');
   await expect(face().getByRole('alert')).toContainText('erro na linha 3', { timeout: 10_000 });
   await talk(TARGET, 'tap');
   await simulate(TARGET, { kind: 'say', text: 'e o humor agora', durationMs: 150 });
-  await expect(face().getByRole('listitem').last()).toContainText('Humor em 40 por cento.');
+  await expect
+    .poll(async () => (await assistantOf(TARGET)).view.captions.at(-1)?.text ?? '')
+    .toContain('Humor em 40 por cento.');
   await saveShot(window(), 'assistant-persona-problem');
   await command('Crowd Control: Restaurar a personalidade padrão');
   await expect(notice('Info', `A personalidade de ${NAME} voltou ao padrão.`)).toBeVisible();
@@ -244,9 +251,7 @@ test('after the call the conversation stays open: a second phrase needs no name,
   await simulate(TARGET, { kind: 'say', text: 'qual é o placar', durationMs: 150 });
   await expect(face().getByRole('status')).toContainText('Em conversa, pode falar');
   await simulate(TARGET, { kind: 'say', text: 'e o tempo amanhã', durationMs: 150 });
-  await expect(face().getByRole('region', { name: 'Legenda' })).toContainText(
-    'Ouvi: e o tempo amanhã.',
-  );
+  await expect.poll(captionText).toContain('Ouvi: e o tempo amanhã.');
   await saveShot(window(), 'assistant-conversation-open');
   await expect
     .poll(async () => (await assistantOf(TARGET)).view.status.conversation, { timeout: 15_000 })
@@ -255,9 +260,8 @@ test('after the call the conversation stays open: a second phrase needs no name,
   await window().waitForTimeout(SHORT_PHRASE_MS * 4);
   await simulate(TARGET, { kind: 'wake' });
   await simulate(TARGET, { kind: 'say', text: 'acordei de novo', durationMs: 150 });
-  const caption = face().getByRole('region', { name: 'Legenda' });
-  await expect(caption).toContainText('Ouvi: acordei de novo.');
-  await expect(caption).not.toContainText('e depois de dormir');
+  await expect.poll(captionText).toContain('Ouvi: acordei de novo.');
+  expect(await captionText()).not.toContain('e depois de dormir');
   await changeAssistant(TARGET, { wakeByVoice: false, conversationIdleSeconds: 30 });
 });
 

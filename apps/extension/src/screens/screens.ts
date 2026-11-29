@@ -121,8 +121,9 @@ export function webviewHtml(options: {
   frameUrl: string;
   nonce: string;
   title: string;
+  theme: Theme;
 }): string {
-  const { origin, frameUrl, nonce, title } = options;
+  const { origin, frameUrl, nonce, title, theme } = options;
   const policy = [
     "default-src 'none'",
     `frame-src ${origin}`,
@@ -135,7 +136,7 @@ export function webviewHtml(options: {
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${policy}">
 <title>${escapedAttribute(title)}</title>
-<style nonce="${nonce}">html,body,iframe{margin:0;padding:0;border:0;width:100%;height:100%;overflow:hidden}</style>
+<style nonce="${nonce}">html,body,iframe{margin:0;padding:0;border:0;width:100%;height:100%;overflow:hidden;background:transparent}iframe{color-scheme:${theme}}</style>
 </head>
 <body>
 <iframe id="screen" title="${escapedAttribute(title)}" src="${escapedAttribute(frameUrl)}"></iframe>
