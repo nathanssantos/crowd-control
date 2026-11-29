@@ -9,3 +9,5 @@ test-results
 **/*.md
 docs/assistente/sim.json
 eslint-suppressions.json
+tools/static-analysis/gitleaks-baseline.json
+tools/static-analysis/periphery-baseline.json
