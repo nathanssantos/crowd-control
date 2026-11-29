@@ -706,6 +706,18 @@ public final class Helper {
                 return ["sent": .string(kind)]
             }
         }
+        handlers[CommandName.windowReplayDrag] = { [unowned self] request, respond in
+            let x = try request.number("x") ?? 0.5
+            let y = try request.number("y") ?? 0.5
+            guard (0...1).contains(x), (0...1).contains(y) else { throw ControlFailure.invalidParam("x", "x and y are fractions of the page, 0 to 1") }
+            let dx = try request.number("dx") ?? 0
+            let dy = try request.number("dy") ?? 0
+            let steps = Int(try request.number("steps") ?? 8)
+            guard (1...200).contains(steps) else { throw ControlFailure.invalidParam("steps", "must be 1 to 200") }
+            self.onMain(respond) {
+                try self.windowController().replayDrag(fractionX: x, fractionY: y, dx: dx, dy: dy, steps: steps)
+            }
+        }
         handlers[CommandName.testWindowScript] = { [unowned self] request, respond in
             let script = try request.requiredString("script")
             DispatchQueue.main.async {

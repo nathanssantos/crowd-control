@@ -320,6 +320,21 @@ export const commandSchemas = {
       edgeBand: z.strictObject({ insideOwnedShare: z.number(), outsideOwnedShare: z.number() }),
       menuForRightClick: z.array(z.string()),
       dragRequests: z.number(),
+      pageLayout: z.strictObject({ dragAreas: z.number(), controls: z.number() }),
+    }),
+  },
+  'window.replayDrag': {
+    params: z.strictObject({
+      x: z.number().min(0).max(1).optional(),
+      y: z.number().min(0).max(1).optional(),
+      dx: z.number().optional(),
+      dy: z.number().optional(),
+      steps: z.number().int().min(1).max(200).optional(),
+    }),
+    result: z.strictObject({
+      before: z.strictObject({ x: z.number(), y: z.number() }),
+      after: z.strictObject({ x: z.number(), y: z.number() }),
+      reachedPage: z.boolean(),
     }),
   },
   'test.windowPointer': {

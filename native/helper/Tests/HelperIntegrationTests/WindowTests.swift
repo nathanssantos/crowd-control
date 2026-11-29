@@ -42,6 +42,41 @@ private func pointerPage(in directory: URL) throws -> URL {
     return url
 }
 
+private func dragPage(in directory: URL) throws -> URL {
+    let url = directory.appendingPathComponent("drag.html")
+    let html = """
+    <!doctype html><html><body style="margin:0;background:transparent">
+    <div data-window-drag style="position:fixed;inset:0;border-radius:50%">
+      <canvas style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas>
+      <button id="talk" style="position:absolute;left:40%;top:40%;width:20%;height:20%">Falar</button>
+    </div>
+    <script>
+      window.clicks = { talk: 0, face: 0 };
+      document.getElementById('talk').addEventListener('click', (event) => { event.stopPropagation(); window.clicks.talk += 1; });
+      document.addEventListener('click', () => { window.clicks.face += 1; });
+    </script>
+    </body></html>
+    """
+    try Data(html.utf8).write(to: url)
+    return url
+}
+
+private func showDragPage(_ client: HelperClient, in folder: URL) throws {
+    try client.send(CommandName.windowShow, ["url": .string(try dragPage(in: folder).absoluteString)]).unwrap()
+    _ = try client.waitForEvent(EventName.windowLoaded, timeout: 10)
+    let deadline = Date().addingTimeInterval(5)
+    while Date() < deadline {
+        let layout = try client.send(CommandName.windowInspect).unwrap()["pageLayout"]
+        if (layout?["dragAreas"]?.doubleValue ?? 0) >= 1, (layout?["controls"]?.doubleValue ?? 0) >= 1 { return }
+        usleep(50_000)
+    }
+    throw ClientError("the page never reported its layout")
+}
+
+private func clicks(_ client: HelperClient) throws -> String {
+    try client.send(CommandName.testWindowScript, ["script": "JSON.stringify(window.clicks)"]).unwrap()["result"]?.stringValue ?? ""
+}
+
 private func ids(_ state: JSONValue) -> [String] {
     state["menu"]?.arrayValue?.compactMap { $0["id"]?.stringValue } ?? []
 }
@@ -177,7 +212,7 @@ private func code(_ reply: ControlReply) -> String? { reply.failure?.code }
         }
     }
 
-    @Test func thePageGetsHoverAndTheFirstClickAndMarksWhereTheWindowIsDragged() throws {
+    @Test func thePageGetsHoverAndTheFirstClick() throws {
         try withWindowHelper("winpointer") { _, client, folder throws in
             defer { try? FileManager.default.removeItem(at: folder) }
             try client.send(CommandName.windowShow, ["url": .string(try pointerPage(in: folder).absoluteString)]).unwrap()
@@ -194,12 +229,69 @@ private func code(_ reply: ControlReply) -> String? { reply.failure?.code }
             usleep(300_000)
             #expect(try client.send(CommandName.testWindowScript, ["script": "window.counts.click"]).unwrap()["result"]?.stringValue == "1")
             #expect(try client.send(CommandName.windowInspect).unwrap()["dragRequests"]?.doubleValue == 0)
-            try client.send(CommandName.testWindowPointer, ["kind": "down", "x": 0.2, "y": 0.8]).unwrap()
-            try client.send(CommandName.testWindowPointer, ["kind": "up", "x": 0.2, "y": 0.8]).unwrap()
-            usleep(300_000)
-            #expect(try client.send(CommandName.windowInspect).unwrap()["dragRequests"]?.doubleValue == 1)
             #expect(code(try client.send(CommandName.testWindowPointer, ["kind": "wiggle"])) == ErrorCode.invalidParam)
             #expect(code(try client.send(CommandName.testWindowPointer, ["kind": "moved", "x": 2])) == ErrorCode.invalidParam)
+        }
+    }
+
+    @Test func draggingTheFaceMovesTheWindowByTheDraggedDistanceAndKeepsItAcrossRestarts() throws {
+        let folder = HelperProcess.temporaryDataDirectory(label: "windrag")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var moved: JSONValue = .null
+        try withWindowHelper("windrag", directory: folder) { _, client, _ throws in
+            try showDragPage(client, in: folder)
+            let reply = try client.send(CommandName.windowReplayDrag, ["x": 0.5, "y": 0.85, "dx": 120, "dy": -80]).unwrap()
+            #expect((reply["after"]?["x"]?.doubleValue ?? 0) - (reply["before"]?["x"]?.doubleValue ?? 0) == 120)
+            #expect((reply["after"]?["y"]?.doubleValue ?? 0) - (reply["before"]?["y"]?.doubleValue ?? 0) == -80)
+            #expect(reply["reachedPage"] == false)
+            moved = try client.send(CommandName.windowState).unwrap()["frame"] ?? .null
+            #expect(moved["x"]?.doubleValue == reply["after"]?["x"]?.doubleValue)
+            usleep(150_000)
+            #expect(try clicks(client) == "{\"talk\":0,\"face\":0}")
+            usleep(600_000)
+        }
+        try withWindowHelper("windrag", directory: folder) { _, client, _ throws in
+            let frame = try client.send(CommandName.windowState).unwrap()["frame"]
+            #expect(frame?["x"]?.doubleValue == moved["x"]?.doubleValue)
+            #expect(frame?["y"]?.doubleValue == moved["y"]?.doubleValue)
+        }
+    }
+
+    @Test func aPressOnAControlNeverMovesTheWindowAndThePageGetsTheClick() throws {
+        try withWindowHelper("windragcontrol") { _, client, folder throws in
+            defer { try? FileManager.default.removeItem(at: folder) }
+            try showDragPage(client, in: folder)
+            let reply = try client.send(CommandName.windowReplayDrag, ["x": 0.5, "y": 0.5]).unwrap()
+            #expect(reply["after"] == reply["before"])
+            #expect(reply["reachedPage"] == true)
+            usleep(300_000)
+            #expect(try clicks(client) == "{\"talk\":1,\"face\":0}")
+        }
+    }
+
+    @Test func aPressAndReleaseOnTheFaceWithoutMovingIsAClickOnThePage() throws {
+        try withWindowHelper("windragtap") { _, client, folder throws in
+            defer { try? FileManager.default.removeItem(at: folder) }
+            try showDragPage(client, in: folder)
+            let reply = try client.send(CommandName.windowReplayDrag, ["x": 0.5, "y": 0.85]).unwrap()
+            #expect(reply["after"] == reply["before"])
+            #expect(reply["reachedPage"] == true)
+            usleep(300_000)
+            #expect(try clicks(client) == "{\"talk\":0,\"face\":1}")
+        }
+    }
+
+    @Test func aStoredPositionOffEveryScreenComesBackOnAScreenWithItsSize() throws {
+        let folder = HelperProcess.temporaryDataDirectory(label: "winoffscreen")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let stored = #"{"mode":"widget","widget":[-50000,-50000,200,200],"alwaysOnTop":true}"#
+        try Data(stored.utf8).write(to: folder.appendingPathComponent("window.json"))
+        try withWindowHelper("winoffscreen", directory: folder) { _, client, _ throws in
+            let frame = try client.send(CommandName.windowState).unwrap()["frame"]
+            #expect(frame?["width"]?.doubleValue == 200)
+            #expect((frame?["x"]?.doubleValue ?? -50000) > -10000)
+            #expect((frame?["y"]?.doubleValue ?? -50000) > -10000)
         }
     }
 

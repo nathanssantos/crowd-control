@@ -169,6 +169,7 @@ private final class ShapeChecker {
         try checker.command(client, CommandName.windowState)
         try checker.command(client, CommandName.windowInspect)
         try checker.command(client, CommandName.testWindowPointer, ["kind": "moved", "x": 0.5, "y": 0.5])
+        try checker.command(client, CommandName.windowReplayDrag, ["x": 0.5, "y": 0.5])
         try checker.command(client, CommandName.windowSetMenu, ["items": [["id": "window.maximize", "label": "Maximizar"], ["separator": true], ["label": "Mais", "items": [["id": "ask.later", "label": "Perguntar depois"]]]]])
         try checker.command(client, CommandName.windowShow, ["url": .string(page.absoluteString), "token": "abc", "mode": "widget"])
         try checker.event(try client.waitForEvent(EventName.windowLoaded, timeout: 10))
