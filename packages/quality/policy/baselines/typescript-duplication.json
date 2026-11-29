@@ -1,11 +1,13 @@
 {
   "reasons": {
-    "duplicate": "Repeated setup in test files that other lanes were changing on 2026-11-29: the brain services test and two assistant end-to-end specs. Extracting a shared helper there waits for those lanes; the list only shrinks."
+    "duplicate": "Repeated setup in test files that other lanes were changing on 2026-11-29: the brain services test and the assistant end-to-end specs (signs, sizes, pending request). Extracting a shared helper there waits for those lanes; the list only shrinks."
   },
   "findings": [
     "duplicate|apps/daemon/src/assistant-brain/services.test.ts|# lines also in apps/daemon/src/assistant-brain/services.test.ts",
     "duplicate|apps/daemon/src/assistant-brain/services.test.ts|# lines also in apps/daemon/src/assistant-brain/services.test.ts",
     "duplicate|apps/daemon/src/assistant-brain/services.test.ts|# lines also in apps/daemon/src/assistant-brain/services.test.ts",
+    "duplicate|e2e/assistant-pending-request.spec.ts|# lines also in e2e/assistant-project-conversation.spec.ts",
+    "duplicate|e2e/assistant-pending-request.spec.ts|# lines also in e2e/assistant-voices.spec.ts",
     "duplicate|e2e/assistant-signs.spec.ts|# lines also in e2e/assistant-spectrum.spec.ts",
     "duplicate|e2e/assistant-sizes.spec.ts|# lines also in e2e/assistant-status-row.spec.ts"
   ]
