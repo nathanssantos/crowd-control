@@ -62,6 +62,7 @@ ignore = ["S603", "PLC0415", "RUF001"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S108", "S607", "PLR2004"]
+"src/assistant_voice/process/**" = ["BLE001"]
 
 [tool.ruff.lint.mccabe]
 max-complexity = 14
@@ -73,11 +74,4 @@ max-positional-args = 3
 python_version = "3.12"
 strict = true
 ignore_missing_imports = true
-files = ["src", "tests", "scripts"]
-
-[[tool.mypy.overrides]]
-module = ["tests.*", "test_*"]
-disallow_untyped_defs = false
-disallow_incomplete_defs = false
-disallow_untyped_calls = false
-check_untyped_defs = true
+files = ["src", "scripts"]

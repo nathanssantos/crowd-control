@@ -1,0 +1,41 @@
+{
+  "reasons": {
+    "C901": "The command dispatcher of the voice process (process/main.py handle) and its settings parser (process/settings.py configure) branch once per protocol command or field. Splitting them is a refactor of the process protocol; accepted on 2026-11-29, to be paid down.",
+    "PLR0911": "The command dispatcher of the voice process (process/main.py handle) and its settings parser (process/settings.py configure) branch once per protocol command or field. Splitting them is a refactor of the process protocol; accepted on 2026-11-29, to be paid down.",
+    "PLR0912": "The command dispatcher of the voice process (process/main.py handle) and its settings parser (process/settings.py configure) branch once per protocol command or field. Splitting them is a refactor of the process protocol; accepted on 2026-11-29, to be paid down.",
+    "PLR0915": "The command dispatcher of the voice process (process/main.py handle) and its settings parser (process/settings.py configure) branch once per protocol command or field. Splitting them is a refactor of the process protocol; accepted on 2026-11-29, to be paid down.",
+    "PLR0913": "Functions written before the options-object rule reached Python: three or more positional parameters, or more than five in all. Each fix changes every caller; accepted on 2026-11-29, to be paid down.",
+    "PLR0917": "Functions written before the options-object rule reached Python: three or more positional parameters, or more than five in all. Each fix changes every caller; accepted on 2026-11-29, to be paid down."
+  },
+  "findings": [
+    "C901|voice/src/assistant_voice/process/main.py|`handle` is too complex (24 > 14)",
+    "C901|voice/src/assistant_voice/process/settings.py|`configure` is too complex (25 > 14)",
+    "PLR0911|voice/src/assistant_voice/process/main.py|Too many return statements (13 > 6)",
+    "PLR0912|voice/src/assistant_voice/process/main.py|Too many branches (23 > 12)",
+    "PLR0912|voice/src/assistant_voice/process/settings.py|Too many branches (24 > 12)",
+    "PLR0913|voice/src/assistant_voice/measurement/noise.py|Too many arguments in function definition (7 > 5)",
+    "PLR0913|voice/src/assistant_voice/process/engine.py|Too many arguments in function definition (10 > 5)",
+    "PLR0913|voice/src/assistant_voice/process/player.py|Too many arguments in function definition (6 > 5)",
+    "PLR0913|voice/src/assistant_voice/speech.py|Too many arguments in function definition (6 > 5)",
+    "PLR0913|voice/src/assistant_voice/vocabulary.py|Too many arguments in function definition (6 > 5)",
+    "PLR0915|voice/src/assistant_voice/process/main.py|Too many statements (59 > 50)",
+    "PLR0915|voice/src/assistant_voice/process/settings.py|Too many statements (56 > 50)",
+    "PLR0917|voice/src/assistant_voice/measurement/bench_wake.py|Too many positional arguments (4 > 3)",
+    "PLR0917|voice/src/assistant_voice/measurement/noise.py|Too many positional arguments (4 > 3)",
+    "PLR0917|voice/src/assistant_voice/measurement/noise.py|Too many positional arguments (5 > 3)",
+    "PLR0917|voice/src/assistant_voice/measurement/noise.py|Too many positional arguments (7 > 3)",
+    "PLR0917|voice/src/assistant_voice/measurement/render.py|Too many positional arguments (4 > 3)",
+    "PLR0917|voice/src/assistant_voice/measurement/render.py|Too many positional arguments (5 > 3)",
+    "PLR0917|voice/src/assistant_voice/measurement/voice_harness.py|Too many positional arguments (4 > 3)",
+    "PLR0917|voice/src/assistant_voice/measurement/voice_harness.py|Too many positional arguments (4 > 3)",
+    "PLR0917|voice/src/assistant_voice/models.py|Too many positional arguments (4 > 3)",
+    "PLR0917|voice/src/assistant_voice/models.py|Too many positional arguments (4 > 3)",
+    "PLR0917|voice/src/assistant_voice/phrases.py|Too many positional arguments (4 > 3)",
+    "PLR0917|voice/src/assistant_voice/process/engine.py|Too many positional arguments (4 > 3)",
+    "PLR0917|voice/src/assistant_voice/process/player.py|Too many positional arguments (6 > 3)",
+    "PLR0917|voice/src/assistant_voice/process/runtime.py|Too many positional arguments (4 > 3)",
+    "PLR0917|voice/src/assistant_voice/term_correction.py|Too many positional arguments (5 > 3)",
+    "PLR0917|voice/src/assistant_voice/transcription.py|Too many positional arguments (4 > 3)",
+    "PLR0917|voice/src/assistant_voice/wake.py|Too many positional arguments (4 > 3)"
+  ]
+}
