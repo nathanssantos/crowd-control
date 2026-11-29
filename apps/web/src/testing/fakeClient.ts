@@ -46,6 +46,7 @@ export function fakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
     assistantTalk: unexpected('assistantTalk'),
     assistantShowWindow: unexpected('assistantShowWindow'),
     assistantStop: unexpected('assistantStop'),
+    assistantInterrupt: unexpected('assistantInterrupt'),
     assistantOpenInClaudeCode: unexpected('assistantOpenInClaudeCode'),
     terminalOpening: unexpected('terminalOpening'),
     assistantItemShown: () => Promise.resolve(),

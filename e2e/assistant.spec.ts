@@ -30,6 +30,7 @@ const TAB_FOR_THE_WIDGET = { width: 384, height: 600 };
 const BACKDROPS = { dark: '#0b0d12', light: '#f4f1ea' } as const;
 const AN_ANSWER_SPOKEN_MS = 1000 * 15; // 15 s
 const HELD_LONGER_THAN_A_TAP_MS = 400;
+const A_SLOW_TURN_ENDS_MS = 1000 * 25; // 25 s
 
 test.describe.configure({ mode: 'serial' });
 
@@ -61,7 +62,9 @@ async function reach(page: Page, state: AssistantState): Promise<void> {
 async function calm(page: Page): Promise<void> {
   await simulate(page, { kind: 'hand_over', terminalId: null });
   await call(page, 'POST', '/assistant/mute', { muted: true });
-  await reach(page, 'idle');
+  await expect
+    .poll(async () => (await assistantOf(page)).view.status.state, { timeout: A_SLOW_TURN_ENDS_MS })
+    .toBe('idle');
 }
 
 async function captionText(page: Page): Promise<string> {
@@ -197,7 +200,7 @@ test('holding the call button listens while it is held and speaks one phrase wit
   await expect(talk).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('"para" over the voice stops it, and the rest of the answer stays written', async ({
+test('"para" over the voice stops it, the work shows as thinking until it ends, and the rest of the answer stays written', async ({
   page,
 }) => {
   await openFace(page);
@@ -205,6 +208,7 @@ test('"para" over the voice stops it, and the rest of the answer stays written',
   await expect(stateLine(page)).toContainText('Falando');
   await expect(page.getByRole('button', { name: 'Calar' })).toBeEnabled();
   await simulate(page, { kind: 'say', text: 'para', durationMs: 150 });
+  await expect(stateLine(page)).toContainText('Pensando');
   await expect(stateLine(page)).toContainText(AT_REST);
   await expect
     .poll(async () => (await assistantOf(page)).view.captions.some((caption) => caption.cut))
@@ -214,11 +218,32 @@ test('"para" over the voice stops it, and the rest of the answer stays written',
     .toContain('O resto da história ficava escrito na tela');
 });
 
-test('the stop button silences the voice', async ({ page }) => {
+test('while its own turn thinks, the stop button reads Parar, and a click interrupts the work and rests', async ({
+  page,
+}) => {
+  await openFace(page);
+  await ask(page, 'pensa devagar');
+  await expect(stateLine(page)).toContainText('Pensando');
+  const stopWork = page.getByRole('button', { name: 'Parar' });
+  await expect(stopWork).toBeEnabled();
+  await stopWork.click();
+  await expect(stateLine(page)).toContainText(AT_REST);
+  await expect(page.getByRole('button', { name: 'Calar' })).toBeDisabled();
+  const view = (await assistantOf(page)).view;
+  expect(view.status.rootTurnRunning).toBe(false);
+  const answer = view.captions.filter((caption) => caption.role === 'assistant').at(-1);
+  expect(answer?.outcome).toBe('canceled');
+  expect(answer?.text).not.toContain('Pensei devagar');
+});
+
+test('the stop button silences the voice, and the work shows as thinking until it ends', async ({
+  page,
+}) => {
   await openFace(page);
   await ask(page, 'conta uma história');
   await expect(stateLine(page)).toContainText('Falando');
   await page.getByRole('button', { name: 'Calar' }).click();
+  await expect(stateLine(page)).toContainText('Pensando');
   await expect(stateLine(page)).toContainText(AT_REST);
 });
 
@@ -474,7 +499,7 @@ async function pose(page: Page, { state, line }: { state: PosedState; line: Loca
 test('every state is captured in both themes, in the sidebar and in the floating window', async ({
   page,
 }) => {
-  test.setTimeout(1000 * 130);
+  test.setTimeout(1000 * 210);
   await page.clock.install();
   mkdirSync(SHOTS, { recursive: true });
   for (const theme of ['dark', 'light'] as const) {

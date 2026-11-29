@@ -250,6 +250,9 @@ function useAssistantActions() {
     stop: () => {
       send(() => client.assistantStop());
     },
+    interrupt: () => {
+      send(() => client.assistantInterrupt());
+    },
     openInTheLargerWindow: () => {
       send(() =>
         client.assistantShowWindow({
@@ -1013,14 +1016,15 @@ function SpeechButtons({
   onVolumeOpen,
 }: AssistantLayoutProps & VolumeToggle) {
   const silent = !speaksAloud(settings);
+  const stopsWork = view.status.rootTurnRunning;
   return (
     <>
       <IconButton
-        label={words.stop}
-        tooltip={words.stopHint}
+        label={stopsWork ? words.stopWork : words.stop}
+        tooltip={stopsWork ? words.stopWorkHint(settings.name) : words.stopHint}
         size="sm"
-        disabled={view.status.state !== 'speaking'}
-        onClick={actions.stop}
+        disabled={!stopsWork && view.status.state !== 'speaking'}
+        onClick={stopsWork ? actions.interrupt : actions.stop}
       >
         <StopSpeakingIcon />
       </IconButton>

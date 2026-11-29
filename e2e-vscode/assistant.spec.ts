@@ -124,12 +124,13 @@ test('the talk shortcut turns the call on, a simulated phrase gets an answer, th
   await calm();
 });
 
-test('"para" over the simulated voice stops it, and the rest stays written', async () => {
+test('"para" over the simulated voice stops it, the work shows as thinking until it ends, and the rest stays written', async () => {
   await talk(TARGET, 'tap');
   await simulate(TARGET, { kind: 'say', text: 'conta uma história', durationMs: 150 });
   await expect(face().getByRole('status')).toContainText('Falando');
   await saveShot(window(), 'assistant-speaking');
   await simulate(TARGET, { kind: 'say', text: 'para', durationMs: 150 });
+  await expect(face().getByRole('status')).toContainText('Pensando');
   await expect(face().getByRole('status')).toContainText(AT_REST);
   await expect.poll(wasCut).toBe(true);
   await expect

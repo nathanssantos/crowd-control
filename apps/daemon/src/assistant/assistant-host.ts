@@ -99,6 +99,7 @@ export interface AssistantHost {
   home: () => string;
   setMuted: (muted: boolean) => AssistantStatus;
   stopSpeaking: () => void;
+  interruptRootTurn: () => void;
   simulate: ((body: SimulateBody) => SimulatedAnswer) | null;
   scriptedService: ScriptedService | null;
   persona: () => PersonaView;
@@ -785,6 +786,9 @@ function runtimeMethods({ runtime, options }: HostParts) {
     },
     stopSpeaking: () => {
       runtime.stopSpeaking();
+    },
+    interruptRootTurn: () => {
+      runtime.interruptRootTurn();
     },
   };
 }

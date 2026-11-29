@@ -286,6 +286,7 @@ function assistantCalls({
   | 'assistantTalk'
   | 'assistantShowWindow'
   | 'assistantStop'
+  | 'assistantInterrupt'
   | 'assistantOpenInClaudeCode'
   | 'assistantItemShown'
   | 'assistantAnswerItem'
@@ -303,6 +304,9 @@ function assistantCalls({
     },
     assistantStop: async () => {
       await post('/assistant/stop');
+    },
+    assistantInterrupt: async () => {
+      await post('/assistant/interrupt');
     },
     assistantOpenInClaudeCode: async () =>
       openInClaudeCodeResultSchema.parse(await answerTo('/assistant/open-in-claude-code')),

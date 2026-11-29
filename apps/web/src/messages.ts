@@ -651,6 +651,8 @@ export const messages = {
     volumeHint: (aloud: boolean, percent: number) =>
       aloud ? `Voz ligada, volume em ${String(percent)}%.` : 'Sem voz: a resposta vem só em texto.',
     stopHint: 'Calar a voz. O resto vai para a legenda.',
+    stopWork: 'Parar',
+    stopWorkHint: (name: string) => `Parar: cala a voz e interrompe o que ${name} está fazendo.`,
     modeLabel: (auto: boolean) => (auto ? 'Modo automático' : 'Modo manual'),
     modeHint: (auto: boolean) =>
       auto

@@ -171,14 +171,39 @@ describe('the routes of the assistant', () => {
     });
   });
 
-  it('stop silences the voice', async () => {
+  it('stop silences the voice, and the turn shows as thinking until it ends', async () => {
     const { post, snapshot, say, clock } = await start();
     await post('/api/assistant/talk', { action: 'tap' });
     await say('conta uma história');
     clock.advance(700);
     expect((await snapshot()).view.status.state).toBe('speaking');
     expect((await post('/api/assistant/stop')).statusCode).toBe(204);
+    expect((await snapshot()).view.status.state).toBe('thinking');
+    clock.advance(LONG);
     expect((await snapshot()).view.status.state).toBe('idle');
+  });
+
+  it('interrupt stops the assistant own running turn: it rests, and the answer never comes', async () => {
+    const { post, snapshot, say, clock } = await start();
+    await post('/api/assistant/talk', { action: 'tap' });
+    await say('pensa devagar');
+    expect((await snapshot()).view.status).toMatchObject({
+      state: 'thinking',
+      rootTurnRunning: true,
+    });
+    expect((await post('/api/assistant/interrupt')).statusCode).toBe(204);
+    expect((await snapshot()).view.status).toMatchObject({ state: 'idle', rootTurnRunning: false });
+    clock.advance(LONG);
+    const view = (await snapshot()).view;
+    expect(view.status.state).toBe('idle');
+    expect(view.captions.map((caption) => caption.text).join('\n')).not.toContain('Pensei devagar');
+  });
+
+  it('interrupt with nothing running changes nothing', async () => {
+    const { post, snapshot } = await start();
+    const before = (await snapshot()).view.status;
+    expect((await post('/api/assistant/interrupt')).statusCode).toBe(204);
+    expect((await snapshot()).view.status).toEqual(before);
   });
 
   it('a change of the settings reaches the assistant: the call by voice opens the microphone', async () => {
@@ -190,13 +215,15 @@ describe('the routes of the assistant', () => {
     expect(state.wakePhrases).toEqual(['ei Case', 'oi Case', 'ô Case']);
   });
 
-  it('"fica quieto" turns the silent mode on in the settings of the service', async () => {
+  it('"fica quieto" turns the silent mode on in the settings of the service, and the turn shows as thinking until it ends', async () => {
     const { post, snapshot, say, clock, manager } = await start();
     await post('/api/assistant/talk', { action: 'tap' });
     await say('conta uma história');
     clock.advance(700);
     await say('fica quieto');
     expect(manager.snapshot().settings.assistant?.voiceOn).toBe(false);
+    expect((await snapshot()).view.status.state).toBe('thinking');
+    clock.advance(LONG);
     expect((await snapshot()).view.status.state).toBe('idle');
   });
 

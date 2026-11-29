@@ -244,6 +244,54 @@ describe('the face of the assistant', () => {
     expect(assistantStop).toHaveBeenCalledTimes(1);
   });
 
+  it('while its own turn runs, the stop button becomes Parar, says it interrupts what the assistant is doing, and a click interrupts', async () => {
+    const assistantInterrupt = vi
+      .fn<ApiClient['assistantInterrupt']>()
+      .mockResolvedValue(undefined);
+    const { assistantStop, user } = renderFace({
+      status: { state: 'thinking', rootTurnRunning: true },
+      client: { assistantInterrupt },
+    });
+    expect(screen.queryByRole('button', { name: 'Calar' })).toBeNull();
+    const stopWork = screen.getByRole('button', { name: 'Parar' });
+    expect(stopWork).toBeEnabled();
+    stopWork.focus();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      `Parar: cala a voz e interrompe o que ${NAME} está fazendo.`,
+    );
+    await user.click(stopWork);
+    expect(assistantInterrupt).toHaveBeenCalledTimes(1);
+    expect(assistantStop).not.toHaveBeenCalled();
+  });
+
+  it('with no own turn running, the stop button stays Calar and only silences the voice', async () => {
+    const { assistantStop, user } = renderFace({
+      status: { state: 'speaking', rootTurnRunning: false },
+    });
+    expect(screen.queryByRole('button', { name: 'Parar' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Calar' }));
+    expect(assistantStop).toHaveBeenCalledTimes(1);
+  });
+
+  it('while an attached project conversation works, the stop button stays Calar and waits for a voice to silence', () => {
+    renderFace({
+      status: {
+        state: 'thinking',
+        rootTurnRunning: false,
+        projectConversation: {
+          folder: '/dev/shop',
+          sessionId: 'session-1',
+          terminalId: 'terminal-1',
+          origin: 'running',
+          title: 'Corrige o frete',
+          canType: true,
+        },
+      },
+    });
+    expect(screen.queryByRole('button', { name: 'Parar' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Calar' })).toBeDisabled();
+  });
+
   it('the call and wake listening are the only listening controls: no mute, no talk, no toggle of the call by voice', () => {
     renderFace({ wakeByVoice: true });
     expect(callButton()).toBeInTheDocument();
