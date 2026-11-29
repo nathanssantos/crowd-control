@@ -6,7 +6,8 @@ export default defineConfig({
     include: ['src/**/*.test.ts'],
     exclude: ['src/**/*.integration.test.ts'],
     coverage: {
-      include: ['src/framing.ts', 'src/schemas.ts', 'src/playbackHeader.ts', 'src/inbound.ts'],
+      include: ['src/**/*.ts'],
+      exclude: ['src/**/*.test.ts'],
       thresholds: { lines: 95, branches: 90, functions: 95, statements: 95 },
     },
   },
