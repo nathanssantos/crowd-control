@@ -83,13 +83,6 @@ final class SpeechSource {
         }
     }
 
-    func useDeviceClock() {
-        withLock {
-            offlineEpochNanoseconds = nil
-            pulledFrames = 0
-        }
-    }
-
     func openSpeech(_ speech: String, sampleRate: Int) {
         withLock { segments.append(Segment(speech: speech, sampleRate: sampleRate, startAbsolute: writtenAbsolute)) }
     }
@@ -140,8 +133,6 @@ final class SpeechSource {
     var queuedFrames: Int { withLock { writtenAbsolute - readAbsolute } }
 
     var isActive: Bool { withLock { !segments.isEmpty || pendingStop != nil } }
-
-    var hasOpenSpeech: Bool { withLock { segments.last.map { $0.endAbsolute == nil } ?? false } }
 
     private func withLock<Value>(_ body: () -> Value) -> Value {
         os_unfair_lock_lock(&lock)

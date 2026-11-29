@@ -84,8 +84,6 @@ final class AudioProcessMonitor {
         onChange = nil
     }
 
-    var currentSnapshot: [AudioInputProcess] { lastSnapshot }
-
     func refresh() {
         observeNewProcessObjects()
         let snapshot = otherInputProcesses()

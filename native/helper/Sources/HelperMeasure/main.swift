@@ -447,12 +447,6 @@ final class DeviceRig {
         }.start()
     }
 
-    var totalCapturedBytes: Int {
-        byteLock.lock()
-        defer { byteLock.unlock() }
-        return capturedBytes
-    }
-
     func close() {
         byteLock.lock()
         reading = false
@@ -481,12 +475,6 @@ final class DeviceRig {
         byteLock.lock()
         defer { byteLock.unlock() }
         return Array(capturedSamples[start...])
-    }
-
-    func bytesArriving(within seconds: Double) -> Int {
-        let before = totalCapturedBytes
-        usleep(useconds_t(seconds * 1_000_000))
-        return totalCapturedBytes - before
     }
 
     func observerSeesHelper() throws -> Bool {

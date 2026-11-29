@@ -23,7 +23,6 @@ protocol AudioBackend: AnyObject {
     var captureStartedAtUptimeNanoseconds: UInt64? { get }
     var inputLatencyNanoseconds: UInt64 { get }
     var outputLatencyNanoseconds: UInt64 { get }
-    var outputLatencyMethod: String { get }
     var speech: SpeechSource { get }
     var onSpeechMarks: (([SpeechMark]) -> Void)? { get set }
     func startCapture(
@@ -53,7 +52,6 @@ final class TestAudioBackend: AudioBackend {
     var onSpeechMarks: (([SpeechMark]) -> Void)?
     let inputLatencyNanoseconds: UInt64 = 0
     let outputLatencyNanoseconds: UInt64 = 0
-    let outputLatencyMethod = "offlineRenderHasNoDevice"
     private let queue: DispatchQueue
     private let captureQueue: DispatchQueue
     var captureFile: URL?
@@ -293,7 +291,6 @@ final class LiveAudioBackend: AudioBackend {
     let captureSource = "microphone"
     let speech = SpeechSource()
     var onSpeechMarks: (([SpeechMark]) -> Void)?
-    let outputLatencyMethod = "presentationLatencyPlusIOBuffer"
     private let queue: DispatchQueue
     private let setupQueue = DispatchQueue(label: "crowd-control.helper.audio-setup")
     private let meter: LevelMeter
