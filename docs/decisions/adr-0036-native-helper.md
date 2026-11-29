@@ -362,5 +362,7 @@ Decided:
   detector only, and dropped for lacking the phrase.
 - **The spoken answer pauses an open follow-up tap**, as it already closed the continuation, unless the person is
   speaking in it. The window opens the tap again when the speech ends. So the tap never records the answer itself.
-- **What is said during the turn does not interrupt it.** The service keeps it for the end of the turn, or types it
-  ahead into a working project conversation (`docs/assistant-plan.md`, section 11).
+- **What is said during the turn does not interrupt it.** The service keeps it for the end of the turn. Since
+  29/11/2026 it is no longer typed ahead into a working project conversation. It waits until the session is idle with
+  no open question, because a text in Claude Code's queue answered a question that opened later in the turn
+  (21:44:29–21:44:34 that day; `docs/assistant-plan.md`, section 11).
