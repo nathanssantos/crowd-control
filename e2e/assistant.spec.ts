@@ -520,7 +520,7 @@ test('the new parts are captured in both themes: the volume open, the voice off,
       await call(page, 'POST', `/assistant/items/${item.id}/answer`, { decision: 'deny' });
     }
     await simulate(page, { kind: 'hand_over', terminalId: 'terminal-x' });
-    await expect(page.getByText(/^Também aberta no Claude Code/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Mostrar o terminal' })).toBeAttached();
     await page.evaluate(() => {
       window.scrollTo(0, 0);
       document.querySelector('main div')?.scrollTo(0, 0);

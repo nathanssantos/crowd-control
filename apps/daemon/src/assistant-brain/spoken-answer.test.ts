@@ -99,8 +99,8 @@ const REAL_LIST_ANSWER = [
   'Combinado, e anotei como regra. A cada frente que terminar, eu junto na integração na hora, e a cada prova que passar, levo para a sua extensão, em levas pequenas.',
   '',
   'O que já está pronto e esperando para ir para você:',
-  '- o TARS se ligando sozinho à conversa;',
-  '- o diagnóstico do "Ei, TARS";',
+  '- o Nina se ligando sozinho à conversa;',
+  '- o diagnóstico do "Ei, Nina";',
   '- os botões de escuta;',
   '- a fila de fala enquanto eu penso;',
   '- o fim do "o resto está na tela";',
@@ -111,7 +111,7 @@ const REAL_LIST_ANSWER = [
 ].join('\n');
 
 const REAL_LIST_SPOKEN =
-  'Combinado, e anotei como regra. A cada frente que terminar, eu junto na integração na hora, e a cada prova que passar, levo para a sua extensão, em levas pequenas. O que já está pronto e esperando para ir para você: o TARS se ligando sozinho à conversa. o diagnóstico do "Ei, TARS". os botões de escuta. a fila de fala enquanto eu penso. o fim do "o resto está na tela". a saída do quadro azul. o tamanho de letra.';
+  'Combinado, e anotei como regra. A cada frente que terminar, eu junto na integração na hora, e a cada prova que passar, levo para a sua extensão, em levas pequenas. O que já está pronto e esperando para ir para você: o Nina se ligando sozinho à conversa. o diagnóstico do "Ei, Nina". os botões de escuta. a fila de fala enquanto eu penso. o fim do "o resto está na tela". a saída do quadro azul. o tamanho de letra.';
 
 const OPENING_PARAGRAPH =
   'Terminei a rodada de revisão e juntei o que os revisores acharam em uma lista só, separando o que era defeito de verdade do que era gosto. Rodei os testes do pacote que mudou e todos passaram, e a lista de dependências também ficou limpa.';
@@ -326,7 +326,7 @@ describe('the summary made for the voice', () => {
   it('a summary that names only some items of a list is refused; one that sums the list up or names every item is kept', () => {
     const answered = { answer: REAL_LIST_ANSWER, language: 'pt-BR' as const };
     const partial =
-      'Combinado, vou juntando cada frente. Já estão prontos o TARS se ligando sozinho à conversa, o diagnóstico do Ei, TARS e os botões de escuta.';
+      'Combinado, vou juntando cada frente. Já estão prontos o Nina se ligando sozinho à conversa, o diagnóstico do Ei, Nina e os botões de escuta.';
     const summedUp =
       'Combinado, vou juntando cada frente e levando para a sua extensão. Sete melhorias da voz e da tela já estão prontas, e falta um conserto antes de recarregar.';
     const everyItem = `Já estão prontos ${REAL_LIST_SPOKEN.slice(REAL_LIST_SPOKEN.indexOf(': ') + 2)}`;
@@ -352,7 +352,7 @@ describe('the summary made for the voice', () => {
       () =>
         Promise.resolve({
           spoken:
-            'Já estão prontos o TARS se ligando sozinho à conversa, o diagnóstico do Ei, TARS e os botões de escuta.',
+            'Já estão prontos o Nina se ligando sozinho à conversa, o diagnóstico do Ei, Nina e os botões de escuta.',
           leftOut: true,
         }),
     ],
@@ -369,7 +369,7 @@ describe('the summary made for the voice', () => {
       });
       expect(part).toEqual(spokenFallback(REAL_LIST_ANSWER));
       expect(warnings).toEqual([`spoken summary not used: ${reason} after 8004 ms`]);
-      expect(warnings.join(' ')).not.toContain('TARS');
+      expect(warnings.join(' ')).not.toContain('Nina');
     },
   );
 

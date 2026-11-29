@@ -99,12 +99,12 @@ describe('the spoken summary of a final answer', () => {
         type: 'result',
         subtype: 'success',
         result:
-          '{"spoken":"Já estão prontos o diagnóstico do "Ei, TARS" e os botões de escuta.","leftOut":true}',
+          '{"spoken":"Já estão prontos o diagnóstico do "Ei, Nina" e os botões de escuta.","leftOut":true}',
       }),
     );
     transport.last().output.end();
     expect(await pending).toEqual({
-      spoken: 'Já estão prontos o diagnóstico do "Ei, TARS" e os botões de escuta.',
+      spoken: 'Já estão prontos o diagnóstico do "Ei, Nina" e os botões de escuta.',
       leftOut: true,
     });
   });
