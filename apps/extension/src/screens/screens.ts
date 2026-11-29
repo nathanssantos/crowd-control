@@ -116,7 +116,7 @@ function escapedAttribute(text: string): string {
     .replaceAll('>', '&gt;');
 }
 
-export const EMBEDDER_PARAMETER = 'embedder';
+const EMBEDDER_PARAMETER = 'embedder';
 
 function scriptValue(value: string): string {
   return JSON.stringify(value).replaceAll('<', '\\u003c');

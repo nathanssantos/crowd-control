@@ -10,7 +10,7 @@ export function openTerminalMessage(terminalId: string): OpenTerminalMessage {
   return { type: OPEN_TERMINAL_MESSAGE_TYPE, terminalId };
 }
 
-export const EMBEDDER_PARAMETER = 'embedder';
+const EMBEDDER_PARAMETER = 'embedder';
 
 export interface Embedder {
   window: Window;
