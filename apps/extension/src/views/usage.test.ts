@@ -23,6 +23,28 @@ describe('consumption in the status bar', () => {
     });
   });
 
+  it('a plan without the 5 h limit shows only the week', () => {
+    const workspace = withAccounts();
+    workspace.limits = { ...workspace.limits, default: { seven_day: limit('seven_day', 0.3) } };
+    expect(usageBarOf(workspace, { clock: CLOCK, projectId: 'p-shop' })?.text).toBe(
+      '$(dashboard) semana 30%',
+    );
+  });
+
+  it('a plan with the 5 h limit keeps its place after the window resets and before a new reading', () => {
+    const workspace = withAccounts();
+    workspace.limits = {
+      ...workspace.limits,
+      default: {
+        five_hour: limit('five_hour', 0.9, { resetsAt: '2026-11-27T14:00:00.000Z' }),
+        seven_day: limit('seven_day', 0.3),
+      },
+    };
+    expect(usageBarOf(workspace, { clock: CLOCK, projectId: 'p-shop' })?.text).toBe(
+      '$(dashboard) 5 h – · semana 30%',
+    );
+  });
+
   it('follows the account the project allows first', () => {
     expect(
       usageBarOf(withAccounts(), { clock: CLOCK, projectId: 'p-stock' })?.accessibleLabel,
@@ -57,7 +79,7 @@ describe('consumption in the status bar', () => {
     expect(usageBarOf(atLimit, { clock: CLOCK, projectId: 'p-stock' })).toEqual({
       text: '$(dashboard) Todas as contas no limite',
       tooltip:
-        'Trabalho: 5 h – · semana no limite\nConta desta máquina: 5 h no limite · semana –\nReserva: Sem leitura ainda',
+        'Trabalho: semana no limite\nConta desta máquina: 5 h no limite · semana –\nReserva: Sem leitura ainda',
       accessibleLabel: 'Consumo: Todas as contas no limite.',
     });
     const noneOn = workspaceWith({});

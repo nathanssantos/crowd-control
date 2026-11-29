@@ -73,6 +73,7 @@ export interface AccountUsage {
   name: string;
   enabled: boolean;
   inUse: boolean;
+  hasSessionLimit: boolean;
   windows: UsageWindowView[];
 }
 
@@ -123,6 +124,7 @@ function accountsUsage(workspace: UsageState, query: UsageQuery): AccountUsage[]
     name: accountName(account),
     enabled: account.enabled,
     inUse: current?.id === account.id,
+    hasSessionLimit: workspace.limits[account.id]?.[SESSION_LIMIT] !== undefined,
     windows: limitsInEffect(workspace, { accountId: account.id, now })
       .map(windowView)
       .sort(byWindowOrder),
@@ -150,7 +152,9 @@ function shortLevels(usage: AccountUsage): string {
   if (usage.windows.length === 0) return USAGE_TEXTS.unread;
   const session = usage.windows.find((window) => window.limitType === SESSION_LIMIT);
   const week = usage.windows.find((window) => window.limitType === WEEK_LIMIT);
-  return `${USAGE_TEXTS.sessionShort} ${levelText(session)} · ${USAGE_TEXTS.weekShort} ${levelText(week)}`;
+  const weekLevel = `${USAGE_TEXTS.weekShort} ${levelText(week)}`;
+  if (!usage.hasSessionLimit) return weekLevel;
+  return `${USAGE_TEXTS.sessionShort} ${levelText(session)} · ${weekLevel}`;
 }
 
 export interface UsageBarView {
