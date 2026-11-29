@@ -1,454 +1,468 @@
-# A extensão do VS Code
+# The VS Code extension
 
-A extensão é cliente do serviço local ([ADR-0029](decisions/adr-0029-extensao-do-vscode.md)). Ela mostra o que o
-serviço sabe. Não conversa com o Claude Code: a conversa fica no terminal. O código está em `apps/extension`.
+The extension is a client of the local service ([ADR-0029](decisions/adr-0029-extensao-do-vscode.md)). It shows what the
+service knows. It does not talk to Claude Code: the conversation stays in the terminal. The code is in `apps/extension`.
 
-## Como ela acha o serviço
+## How it finds the service
 
-1. **A pasta de dados.** Vale `CROWD_CONTROL_HOME`. Sem a variável, vale o ajuste `crowdControl.home`. Sem os dois,
-   vale `~/.crowd-control`.
-2. **O anúncio.** O serviço grava `service.json` na pasta, com o processo e a porta. O token fica em `token`.
-3. **A prova.** A extensão só confia num serviço se o processo existe e se `GET /api/info` responde com o token
-   daquela pasta, na versão de protocolo que ela lê.
-4. **A subida.** Sem anúncio, ou com o processo morto, a extensão sobe o serviço
-   ([ADR-0031](decisions/adr-0031-pacote-aponta-para-a-checkout.md)). O comando vem do ajuste
-   `crowdControl.serviceCommand`. Vazio, vale o `bin/crowd-control` do repositório: o do ajuste
-   `crowdControl.repository`, senão o gravado no pacote, senão o de onde a extensão roda. O comando roda solto do VS
-   Code, na pasta de dados, com `CROWD_CONTROL_HOME` apontando para ela. A saída vai para `service.log`, na mesma
-   pasta. A extensão espera até 1 minuto pela primeira resposta.
-   - **O Node.** Antes de subir, a extensão procura o Node de `.nvmrc` como o `bin/crowd-control` procura: na pasta do
-     nvm, ou o `node` do PATH na mesma versão. Sem ele, a barra de status diz qual Node falta e o comando para
-     instalar. Nada sobe.
-   - **Uma subida por vez.** A janela que vai subir cria `service.lock` na pasta de dados, de forma exclusiva. Outra
-     janela que acha o arquivo espera o serviço responder. Um arquivo de processo morto, ou de mais de um minuto, vale
-     como abandonado.
-5. **Quem responde e não prova.** Um serviço que recusa o token, que fala outro protocolo, ou um endereço que não é o
-   serviço: a extensão não sobe outro por cima. Ela diz o motivo e tenta de novo.
+1. **The data folder.** `CROWD_CONTROL_HOME` applies. Without the variable, the `crowdControl.home` setting applies.
+   Without either, `~/.crowd-control` applies.
+2. **The announcement.** The service writes `service.json` to the folder, with the process and the port. The token is in
+   `token`.
+3. **The proof.** The extension only trusts a service if the process exists and if `GET /api/info` answers with that
+   folder's token, in the protocol version it reads.
+4. **The start.** With no announcement, or with the process dead, the extension starts the service
+   ([ADR-0031](decisions/adr-0031-pacote-aponta-para-a-checkout.md)). The command comes from the
+   `crowdControl.serviceCommand` setting. When empty, the repository's `bin/crowd-control` applies: the one from the
+   `crowdControl.repository` setting, else the one recorded in the package, else the one the extension runs from. The
+   command runs detached from VS Code, in the data folder, with `CROWD_CONTROL_HOME` pointing to it. The output goes to
+   `service.log`, in the same folder. The extension waits up to 1 minute for the first answer.
+   - **Node.** Before starting, the extension looks for the `.nvmrc` Node the way `bin/crowd-control` does: in the nvm
+     folder, or the `node` on the PATH with the same version. Without it, the status bar says which Node is missing and
+     the command to install it. Nothing starts.
+   - **One start at a time.** The window that will start the service creates `service.lock` in the data folder,
+     exclusively. Another window that finds the file waits for the service to answer. A file from a dead process, or
+     older than one minute, counts as abandoned.
+5. **Something answers and does not prove itself.** A service that rejects the token, that speaks another protocol, or
+   an address that is not the service: the extension does not start another one on top. It says why and tries again.
 
-Fechar o VS Code não para o serviço, nem quando a última janela fecha. Duas janelas usam o mesmo serviço.
+Closing VS Code does not stop the service, not even when the last window closes. Two windows use the same service.
 
-## Como ela fica em dia
+## How it stays up to date
 
-- Lê `GET /api/workspace` uma vez e abre `GET /api/events?after=<id>`, um WebSocket.
-- Cada evento entra no estado por `applyToWorkspace`, de `packages/core`.
-- Um evento que ela não conhece é descartado, com um aviso no canal de saída.
-- Se o WebSocket cai, ela tenta de novo depois de 1 s, 2 s, 4 s, até 30 s entre tentativas. Com o mesmo serviço,
-  ela retoma do último evento lido. Com um serviço novo, ela lê o estado inteiro de novo.
-- Nenhuma falha sobe para o VS Code. A extensão mostra o estado e segue tentando.
+- It reads `GET /api/workspace` once and opens `GET /api/events?after=<id>`, a WebSocket.
+- Each event enters the state through `applyToWorkspace`, from `packages/core`.
+- An event it does not know is discarded, with a warning in the output channel.
+- If the WebSocket drops, it tries again after 1 s, 2 s, 4 s, up to 30 s between attempts. With the same service, it
+  resumes from the last event read. With a new service, it reads the whole state again.
+- No failure reaches VS Code. The extension shows the state and keeps trying.
 
-A extensão manda o token como o cookie que `/auth?token=` gravaria, e manda a origem do próprio serviço
-(`http://127.0.0.1:<porta>`). O serviço exige a origem no WebSocket.
+The extension sends the token as the cookie that `/auth?token=` would write, and sends the service's own origin
+(`http://127.0.0.1:<porta>`). The service requires the origin on the WebSocket.
 
-## O que cada parte mostra
+## What each part shows
 
-| Parte | Mostra |
+| Part | Shows |
 |---|---|
-| Barra de status, à esquerda | O estado da conexão, quantas coisas esperam por você e se os avisos estão desligados. Clicar mostra o serviço |
-| Barra de status, consumo | A conta em uso para o projeto da janela, com o nível da sessão de 5 h e da semana. A dica traz cada janela de consumo e a hora em que volta. Clicar lista todas as contas, na ordem de uso. Sem leitura, diz "Sem leitura ainda" |
-| "Precisa de você" | As sessões do terminal que esperam, com a pergunta ou o comando exato. As pendências das fontes e dos loops, inclusive o loop que terminou. Agrupado por projeto. Clicar numa pendência abre o endereço dela no navegador. Clicar numa sessão vai para o terminal dela. Cada pendência tem "Dispensar". O grupo "Dispensadas" guarda as dispensadas, com "Restaurar" |
-| "Sessões" | Toda sessão do terminal observada, por projeto, com o estado, o título e a última atividade. A sessão de uma pasta que não é projeto fica sob o nome da pasta |
-| "Crowd Control: Atualizar" | Lê o estado inteiro de novo |
-| "Crowd Control: Mostrar o serviço" | Escreve no canal de saída "Crowd Control" onde está o serviço, o processo, o protocolo e o estado. Nunca o token |
-| "Crowd Control: Mostrar as contas" | A mesma lista do clique no consumo |
-| "Crowd Control: Ligar ou desligar os avisos" | Troca `alertsEnabled` no serviço (`POST /api/settings`). Também é o sino no título de "Precisa de você". Vale para todas as janelas e para o aviso do sistema |
+| Status bar, on the left | The connection state, how many things wait for you and whether alerts are off. Clicking shows the service |
+| Status bar, usage | The account in use for the window's project, with the level of the 5 h session and of the week. The tooltip lists each usage window and the time it resets. Clicking lists every account, in order of use. With no reading, it says "Sem leitura ainda" ("No reading yet") |
+| "Precisa de você" ("Needs you") | The terminal sessions that are waiting, with the question or the exact command. The pending items from sources and loops, including a loop that finished. Grouped by project. Clicking a pending item opens its address in the browser. Clicking a session goes to its terminal. Each pending item has "Dispensar" ("Dismiss"). The "Dispensadas" ("Dismissed") group keeps the dismissed ones, with "Restaurar" ("Restore") |
+| "Sessões" ("Sessions") | Every observed terminal session, by project, with the state, the title and the last activity. A session from a folder that is not a project sits under the folder's name |
+| "Crowd Control: Atualizar" ("Refresh") | Reads the whole state again |
+| "Crowd Control: Mostrar o serviço" ("Show the service") | Writes to the "Crowd Control" output channel where the service is, the process, the protocol and the state. Never the token |
+| "Crowd Control: Mostrar as contas" ("Show the accounts") | The same list as clicking the usage item |
+| "Crowd Control: Ligar ou desligar os avisos" ("Turn alerts on or off") | Toggles `alertsEnabled` in the service (`POST /api/settings`). It is also the bell in the "Precisa de você" title. It applies to every window and to the system alert |
 
-A barra de status tem cinco estados:
+The status bar has five states:
 
-| Estado | Texto |
+| State | Text |
 |---|---|
-| Procurando | "Procurando o serviço…" |
-| Subindo | "Subindo o serviço…" |
-| Conectada | "Nada espera por você." ou "2 coisas esperam por você." |
-| Conexão perdida | "Sem conexão com o serviço. Nova tentativa às 15:00." |
-| Fora do ar | "Serviço fora do ar. Nova tentativa às 15:00.", com o motivo na dica |
+| Searching | "Procurando o serviço…" |
+| Starting | "Subindo o serviço…" |
+| Connected | "Nada espera por você." or "2 coisas esperam por você." |
+| Connection lost | "Sem conexão com o serviço. Nova tentativa às 15:00." |
+| Down | "Serviço fora do ar. Nova tentativa às 15:00.", with the reason in the tooltip |
 
-Cada item das listas tem um nome acessível completo, que inclui o que a linha corta. A dica de cada item traz o texto
-inteiro.
+Each list item has a full accessible name, which includes what the row cuts off. Each item's tooltip carries the whole
+text.
 
-Dispensar e restaurar usam `POST /api/waiting/dismiss` e `POST /api/waiting/restore`, com a chave `<projeto>:<id>`.
-Uma sessão do terminal não se dispensa: ela sai da lista quando a pessoa responde.
+Dismiss and restore use `POST /api/waiting/dismiss` and `POST /api/waiting/restore`, with the key `<projeto>:<id>`.
+A terminal session cannot be dismissed: it leaves the list when the person answers.
 
-Os loops e as telas embutidas estão em "As telas embutidas", abaixo.
+Loops and the embedded screens are under "The embedded screens", below.
 
-## O aviso na janela
+## The alert in the window
 
-Quando uma sessão começa a esperar, uma janela do VS Code mostra uma notificação: o projeto, o título da sessão e o
-que ela espera ("pergunta no terminal", "pede permissão no terminal"). O comando nunca entra no aviso. O botão "Ir
-para o terminal" leva ao terminal da sessão. Com os avisos desligados, nada aparece. O som e a notificação do sistema
-continuam no serviço. A extensão nunca toca som.
+When a session starts waiting, a VS Code window shows a notification: the project, the session title and what it waits
+for ("pergunta no terminal" ("asks in the terminal"), "pede permissão no terminal" ("asks for permission in the
+terminal")). The command never goes into the alert. The "Ir para o terminal" ("Go to the terminal") button leads to the
+session's terminal. With alerts off, nothing appears. The sound and the system notification stay in the service. The
+extension never plays a sound.
 
-### Qual janela avisa
+### Which window alerts
 
-Avisa uma janela só: a que tem aberta a pasta da sessão, senão a que tem o foco, senão a que teve o foco por último.
-Cada janela se anuncia na pasta de dados, e uma reivindicação exclusiva garante que o aviso sai uma vez. A regra
-inteira, e o que ela não cobre, está na [ADR-0030](decisions/adr-0030-qual-janela-avisa-e-age.md).
+Only one window alerts: the one that has the session's folder open, else the one that has focus, else the one that had
+focus last. Each window announces itself in the data folder, and an exclusive claim ensures the alert goes out once. The
+whole rule, and what it does not cover, is in [ADR-0030](decisions/adr-0030-qual-janela-avisa-e-age.md).
 
-### Ir para o terminal
+### Go to the terminal
 
-A extensão procura, nesta ordem:
+The extension looks, in this order, for:
 
-1. O terminal cujo shell está na cadeia de processos do `claude` da sessão (`pid` da sessão, e os pais dele).
-2. Se a sessão diz que roda em outro programa (`termProgram` diferente de `vscode`), ela está fora do VS Code.
-3. O primeiro terminal cuja pasta é a pasta da sessão: a pasta atual pela integração do shell, ou a pasta em que o
-   terminal abriu.
+1. The terminal whose shell is in the process chain of the session's `claude` (the session's `pid`, and its parents).
+2. If the session says it runs in another program (`termProgram` other than `vscode`), it is outside VS Code.
+3. The first terminal whose folder is the session's folder: the current folder through shell integration, or the folder
+   the terminal opened in.
 
-Sem nenhum, a extensão diz que a sessão está fora do VS Code e mostra a pasta.
+With none, the extension says the session is outside VS Code and shows the folder.
 
-## As contas no terminal
+## Accounts in the terminal
 
-As regras de qual conta vale e de quando trocar são as do `packages/core` (`accountForProject`, `accountMoveFor`,
-`everyAccountAtLimit`), pela [ADR-0018](decisions/adr-0018-varias-contas-e-troca-automatica.md) e pelos itens 7 e 8
-da [ADR-0029](decisions/adr-0029-extensao-do-vscode.md). A extensão só aplica.
+The rules for which account applies and when to switch are those of `packages/core` (`accountForProject`,
+`accountMoveFor`, `everyAccountAtLimit`), per [ADR-0018](decisions/adr-0018-varias-contas-e-troca-automatica.md) and
+items 7 and 8 of [ADR-0029](decisions/adr-0029-extensao-do-vscode.md). The extension only applies them.
 
-### As pastas da janela viram projetos
+### The window's folders become projects
 
-Ao ligar e a cada troca de pasta, a extensão registra cada pasta aberta (`POST /api/projects`). Uma pasta que já é
-projeto continua o mesmo projeto. Fechar uma janela nunca tira um projeto.
+On activation and on every folder change, the extension registers each open folder (`POST /api/projects`). A folder that
+is already a project stays the same project. Closing a window never removes a project.
 
-### O terminal novo nasce na conta em uso
+### A new terminal starts on the account in use
 
-A extensão põe `CLAUDE_CONFIG_DIR` no ambiente dos terminais novos do VS Code, com a pasta da conta que vale para o
-projeto da janela. Para a conta desta máquina, ela tira a variável: o `claude` usa a pasta de sempre. Quando a conta em
-uso muda, só os terminais novos mudam. Um terminal já aberto fica como estava, e o VS Code marca na aba que o ambiente
-dele ficou velho. Sem nenhuma conta com folga, os terminais ficam como estão.
+The extension puts `CLAUDE_CONFIG_DIR` in the environment of new VS Code terminals, with the folder of the account that
+applies to the window's project. For this machine's account, it removes the variable: `claude` uses its usual folder.
+When the account in use changes, only new terminals change. A terminal already open stays as it was, and VS Code marks
+on its tab that its environment is stale. With no account that has headroom, terminals stay as they are.
 
-### A troca reabre a conversa
+### The switch reopens the conversation
 
-Quando a regra manda uma sessão trocar de conta, a janela dona do terminal dela age:
+When the rule tells a session to switch accounts, the window that owns its terminal acts:
 
-1. Espera a hora. Com a sessão trabalhando, ou com um agente rodando em segundo plano, espera o fim. A lista "Sessões"
-   mostra "troca para <conta> no fim do turno".
-2. Manda `SIGINT` ao `claude` da sessão. Se ele não sair em 3 s, manda `SIGTERM`. O shell nunca recebe sinal.
-3. Escreve no mesmo terminal `CLAUDE_CONFIG_DIR='<pasta>' claude --resume <sessão>`. Para a conta desta máquina,
-   escreve `env -u CLAUDE_CONFIG_DIR claude --resume <sessão>`, para não herdar a variável que o terminal já tenha.
-4. Quando a sessão volta com o processo novo, avisa o serviço (`POST /api/terminal-sessions/:id/account-changed`).
-5. Se o turno tinha parado no limite, escreve "A conta anterior chegou ao limite. Continue de onde parou.". Se havia
-   agente em segundo plano, a mesma frase diz que ele parou junto.
+1. It waits for the right moment. With the session working, or with an agent running in the background, it waits for
+   the end. The "Sessões" list shows "troca para <conta> no fim do turno" ("switches to <conta> at the end of the turn").
+2. It sends `SIGINT` to the session's `claude`. If it does not exit within 3 s, it sends `SIGTERM`. The shell never
+   receives a signal.
+3. It types into the same terminal `CLAUDE_CONFIG_DIR='<pasta>' claude --resume <sessão>`. For this machine's account,
+   it types `env -u CLAUDE_CONFIG_DIR claude --resume <sessão>`, so as not to inherit any variable the terminal already
+   has.
+4. When the session comes back with the new process, it tells the service
+   (`POST /api/terminal-sessions/:id/account-changed`).
+5. If the turn had stopped at the limit, it types "A conta anterior chegou ao limite. Continue de onde parou." ("The
+   previous account reached its limit. Continue where you stopped."). If there was an agent in the background, the same
+   sentence says it stopped too.
 
-A janela dona é a que tem o shell do terminal na cadeia de processos do `claude`. A pasta nunca basta para fechar um
-processo.
+The owning window is the one that has the terminal's shell in the `claude` process chain. The folder is never enough to
+close a process.
 
-### Fora do VS Code
+### Outside VS Code
 
-Uma sessão de outro programa de terminal, ou sem terminal casado, nunca é fechada. Uma janela mostra, uma vez por
-troca, o aviso com o comando para reabrir e o botão "Copiar comando".
+A session from another terminal program, or with no matched terminal, is never closed. One window shows, once per
+switch, the alert with the command to reopen it and the "Copiar comando" ("Copy command") button.
 
-### Todas as contas no limite
+### Every account at the limit
 
-Quando todas as contas que servem às sessões chegam ao limite, uma janela avisa uma vez, com a hora em que a primeira
-volta. A barra de consumo diz "Todas as contas no limite".
+When every account that serves the sessions reaches its limit, one window alerts once, with the time the first one
+comes back. The usage bar says "Todas as contas no limite" ("All accounts at the limit").
 
-### A lista de contas
+### The account list
 
-Clicar no consumo lista as contas. Escolher uma oferece "Usar primeiro" (`POST /api/accounts/order`), "Ligar" ou
-"Desligar" (`POST /api/accounts/:id`) e "Abrir a tela de contas", que abre `/accounts` do serviço no navegador. O token
-nunca vai no endereço: se o navegador nunca abriu o link do serviço, a tela pede esse link. O comando "Crowd Control:
-Ligar ou desligar a troca automática de conta" troca `accountSwitching.automatic` (`POST /api/settings`).
+Clicking the usage item lists the accounts. Choosing one offers "Usar primeiro" ("Use first")
+(`POST /api/accounts/order`), "Ligar" ("Turn on") or "Desligar" ("Turn off") (`POST /api/accounts/:id`) and "Abrir a
+tela de contas" ("Open the accounts screen"), which opens the service's `/accounts` in the browser. The token never goes
+in the address: if the browser has never opened the service link, the screen asks for that link. The command "Crowd
+Control: Ligar ou desligar a troca automática de conta" ("Turn automatic account switching on or off") toggles
+`accountSwitching.automatic` (`POST /api/settings`).
 
-### A prova com duas contas de verdade
+### The proof with two real accounts
 
-A prova automática usa um `claude` de mentira. A prova com o Claude Code de verdade pede duas contas:
+The automated proof uses a fake `claude`. The proof with the real Claude Code needs two accounts:
 
-1. Na lista de contas da tela do serviço, adicione a segunda conta e rode no terminal o comando de login que a tela
-   mostra (`CLAUDE_CONFIG_DIR='<pasta>' claude`, depois `/login`).
-2. Confira as duas contas na lista ("Conferir").
-3. Abra um terminal do VS Code numa pasta de projeto, rode `claude` e mande um pedido.
-4. Nos ajustes, baixe a marca da sessão de 5 h para menos que o uso atual da primeira conta. No fim do turno, o
-   `claude` fecha e reabre com `--resume` na outra conta, e a conversa segue com o histórico. Pôr a outra conta
-   primeiro não move a sessão: a conta dela ainda tem folga.
+1. In the account list on the service screen, add the second account and run in the terminal the login command the
+   screen shows (`CLAUDE_CONFIG_DIR='<pasta>' claude`, then `/login`).
+2. Check both accounts in the list ("Conferir" ("Check")).
+3. Open a VS Code terminal in a project folder, run `claude` and send a request.
+4. In the settings, lower the 5 h session mark below the first account's current usage. At the end of the turn,
+   `claude` closes and reopens with `--resume` on the other account, and the conversation continues with its history.
+   Putting the other account first does not move the session: its account still has headroom.
 
-Uma conta sem ninguém conectado nunca é a conta em uso, nunca recebe a troca e não conta como conta com folga.
+An account with nobody signed in is never the account in use, never receives the switch and does not count as an account
+with headroom.
 
-## As telas embutidas
+## The embedded screens
 
-Os loops, a configuração do projeto, o adaptador, a configuração da máquina, as contas, os ajustes e a observação são
-telas do serviço (`apps/web`). A extensão abre cada uma num painel do VS Code, um painel por tela. Abrir de novo
-mostra o painel que já existe.
+Loops, the project setup, the adapter, the machine setup, accounts, settings and observation are service screens
+(`apps/web`). The extension opens each one in a VS Code panel, one panel per screen. Opening again shows the panel that
+already exists.
 
-| Tela | Endereço | Como abrir |
+| Screen | Address | How to open |
 |---|---|---|
-| Loops de um projeto | `/projects/:id/loops` | "Crowd Control: Abrir loops" |
-| Um loop | `/projects/:id/loops/:scope` | Clicar no loop na lista "Loops", ou na pendência do loop em "Precisa de você" |
-| Configuração do projeto | `/projects/:id/setup` | "Crowd Control: Configurar o projeto", ou o item "Configurar o projeto" em "Precisa de você" |
-| Adaptador | `/projects/:id/adapter` | "Crowd Control: Adaptador" |
-| Configuração da máquina | `/setup` | "Crowd Control: Configurar a máquina" |
-| Contas | `/accounts` | "Crowd Control: Contas", ou "Abrir a tela de contas" na lista de contas |
-| Ajustes | `/settings` | "Crowd Control: Ajustes" |
-| Observação | `/observation` | "Crowd Control: Observação" |
+| A project's loops | `/projects/:id/loops` | "Crowd Control: Abrir loops" ("Open loops") |
+| One loop | `/projects/:id/loops/:scope` | Click the loop in the "Loops" list, or the loop's pending item in "Precisa de você" |
+| Project setup | `/projects/:id/setup` | "Crowd Control: Configurar o projeto" ("Set up the project"), or the "Configurar o projeto" item in "Precisa de você" |
+| Adapter | `/projects/:id/adapter` | "Crowd Control: Adaptador" ("Adapter") |
+| Machine setup | `/setup` | "Crowd Control: Configurar a máquina" ("Set up the machine") |
+| Accounts | `/accounts` | "Crowd Control: Contas" ("Accounts"), or "Abrir a tela de contas" in the account list |
+| Settings | `/settings` | "Crowd Control: Ajustes" ("Settings") |
+| Observation | `/observation` | "Crowd Control: Observação" ("Observation") |
 
-Uma tela de projeto usa o projeto da janela. Com mais de um, a extensão pergunta qual.
+A project screen uses the window's project. With more than one, the extension asks which.
 
-### O painel
+### The panel
 
-- O painel tem um `iframe` com a tela do serviço. O tema vai na consulta (`?theme=dark` ou `?theme=light`), pelo tema
-  do VS Code. Quando o tema muda, o painel recarrega a tela no tema novo.
-- O token vai no fragmento (`#token=…`), nunca na consulta. A tela lê o token, tira o fragmento do endereço, guarda o
-  token só em memória e o manda em `Authorization: Bearer` em toda chamada. O canal de eventos abre com um bilhete de
-  `POST /api/events/ticket`. Aberta num navegador, a tela segue com o cookie, como antes.
-- A política do painel só deixa emoldurar a origem do serviço e só roda o script dele, com um `nonce`.
-- O serviço só se deixa emoldurar pelo VS Code: `frame-ancestors 'self' vscode-webview: vscode-file://vscode-app`.
+- The panel has an `iframe` with the service screen. The theme goes in the query (`?theme=dark` or `?theme=light`),
+  following the VS Code theme. When the theme changes, the panel reloads the screen in the new theme.
+- The token goes in the fragment (`#token=…`), never in the query. The screen reads the token, removes the fragment from
+  the address, keeps the token only in memory and sends it in `Authorization: Bearer` on every call. The event channel
+  opens with a ticket from `POST /api/events/ticket`. Opened in a browser, the screen keeps using the cookie, as before.
+- The panel's policy only allows framing the service's origin and only runs its script, with a `nonce`.
+- The service only lets VS Code frame it: `frame-ancestors 'self' vscode-webview: vscode-file://vscode-app`.
 
-### O terminal pedido pela tela
+### The terminal requested by the screen
 
-Entrar numa conta e consertar um item do setup rodam num terminal do VS Code:
+Signing in to an account and fixing a setup item run in a VS Code terminal:
 
-1. A tela abre a abertura no serviço (`POST /api/terminals`) e manda ao painel `{ type: 'crowd-control:open-terminal',
+1. The screen creates the opening in the service (`POST /api/terminals`) and sends the panel `{ type: 'crowd-control:open-terminal',
    terminalId }`.
-2. O painel só repassa a mensagem que vem da origem do serviço. A extensão confere de novo a origem e a forma do id.
-3. A extensão busca a abertura (`GET /api/terminals/:terminalId`): o comando e a pasta. Ela abre um terminal do VS Code
-   nessa pasta, rodando esse comando por `/bin/sh -c`.
-4. Quando o terminal fecha, a extensão avisa o serviço (`POST /api/terminals/:terminalId/closed`): `exited`, com o
-   código, quando o comando terminou; `panel_closed` quando a pessoa fechou o terminal.
+2. The panel only forwards a message that comes from the service's origin. The extension checks the origin and the shape
+   of the id again.
+3. The extension fetches the opening (`GET /api/terminals/:terminalId`): the command and the folder. It opens a VS Code
+   terminal in that folder, running that command through `/bin/sh -c`.
+4. When the terminal closes, the extension tells the service (`POST /api/terminals/:terminalId/closed`): `exited`, with
+   the code, when the command finished; `panel_closed` when the person closed the terminal.
 
-O botão "Conferir" da tela segue como estava. A extensão nunca roda um comando que não veio do serviço.
+The screen's "Conferir" button stays as it was. The extension never runs a command that did not come from the service.
 
-### A lista "Loops"
+### The "Loops" list
 
-A terceira lista mostra os loops de cada projeto, pelo `GET /api/projects/:id/loops`: o nome, o estado (espera você,
-rodando, pausado, concluído) e o modo. Um loop que espera você mostra as perguntas abertas, lidas do registro dele.
-A lista se lê de novo quando o serviço avisa que o registro de um loop mudou (`loop.changed`), quando um projeto entra
-ou sai, quando uma pendência de loop muda, quando um painel de tela fecha e pelo botão "Atualizar os loops". A leitura
-de minuto em minuto fica como reserva.
+The third list shows each project's loops, through `GET /api/projects/:id/loops`: the name, the state (waiting for you,
+running, paused, done) and the mode. A loop waiting for you shows its open questions, read from its ledger.
+The list is read again when the service says a loop's ledger changed (`loop.changed`), when a project is added or
+removed, when a loop pending item changes, when a screen panel closes and through the "Atualizar os loops" ("Refresh the
+loops") button. Reading every minute stays as a fallback.
 
-### O setup em "Precisa de você"
+### Setup in "Precisa de você"
 
-A extensão roda o diagnóstico (`POST /api/projects/:id/setup-check`) dos projetos da janela: ao conectar, a cada
-troca de pasta e em "Atualizar". Um projeto com item obrigatório ou chave faltando aparece em "Precisa de você", com
-"Configurar o projeto" e quantos itens faltam. Clicar abre a configuração do projeto.
+The extension runs the diagnosis (`POST /api/projects/:id/setup-check`) for the window's projects: on connecting, on
+every folder change and on "Atualizar". A project with a required item or a missing key appears in "Precisa de você",
+with "Configurar o projeto" and how many items are missing. Clicking opens the project setup.
 
-## Falar com um agente
+## Talking to an agent
 
-O pedido pode sair falado. O ditado vai pela mesma voz do assistente, no serviço. O VS Code não grava nada.
+The request can be spoken. Dictation goes through the assistant's own voice, in the service. VS Code records nothing.
 
-- **O microfone fica na sessão.** Em "Sessões" e em "Precisa de você", cada sessão de um terminal do VS Code tem a
-  ação "Falar com esta sessão". Ela foca o terminal da sessão e pede ao serviço o ditado daquela sessão
-  (`POST /api/assistant/dictate`). Enquanto grava, a mesma linha mostra "Parar de gravar".
-- **A frase vai para a sessão, não para o assistente.** O serviço ouve uma frase, com um glossário montado da sessão
-  (o projeto, a pasta, o título e os termos de desenvolvimento), e grava `assistant.dictation_heard`. A extensão cola o
-  texto no terminal da sessão.
-- **Enviar é com você.** O texto entra na entrada do Claude Code, sem Enter. Confira e aperte Enter.
-- **Uma sessão fora do VS Code não tem microfone.** O texto só chega a um terminal do VS Code.
-- **A barra de status mostra a gravação**: "● Gravando · <projeto>". Clicar para.
-- **⌥⌘V** liga e desliga o ditado no terminal com o foco (Ctrl+Alt+V no Linux e no Windows).
-- **No mudo, sem a voz ou com a conversa aberta no Claude Code**, o serviço recusa o ditado e diz o motivo.
+- **The microphone sits on the session.** In "Sessões" and in "Precisa de você", each session in a VS Code terminal has
+  the action "Falar com esta sessão" ("Talk to this session"). It focuses the session's terminal and asks the service for
+  that session's dictation (`POST /api/assistant/dictate`). While recording, the same row shows "Parar de gravar" ("Stop
+  recording").
+- **The sentence goes to the session, not to the assistant.** The service listens to one sentence, with a glossary built
+  from the session (the project, the folder, the title and development terms), and records `assistant.dictation_heard`.
+  The extension pastes the text into the session's terminal.
+- **Sending is up to you.** The text goes into the Claude Code input, without Enter. Check it and press Enter.
+- **A session outside VS Code has no microphone.** The text only reaches a VS Code terminal.
+- **The status bar shows the recording**: "● Gravando · <projeto>" ("Recording"). Clicking stops it.
+- **⌥⌘V** turns dictation on and off in the focused terminal (Ctrl+Alt+V on Linux and Windows).
+- **On mute, without the voice or with the conversation open in Claude Code**, the service refuses dictation and says
+  why.
 
-O ditado embutido do VS Code e o comando "Preparar o ditado" saíram: o português dele não passou na medição.
+The built-in VS Code dictation and the "Preparar o ditado" ("Prepare dictation") command were removed: its Portuguese did
+not pass the measurement.
 
-## O assistente
+## The assistant
 
-A cara do assistente é a tela `/assistant` do serviço. A mesma página aparece na aba da extensão e na janela nativa do
-ajudante. O nome vem dos ajustes do serviço (`assistant.name`) e entra no título da aba, no botão da barra de status,
-nos avisos e na própria cara. O manifesto só diz "Assistente".
+The assistant face is the service's `/assistant` screen. The same page appears in the extension's tab and in the native
+helper's window. The name comes from the service settings (`assistant.name`) and goes into the tab title, the status bar
+button, the alerts and the face itself. The manifest only says "Assistente" ("Assistant").
 
-| Parte | O que faz |
+| Part | What it does |
 |---|---|
-| A aba do assistente, primeira do contêiner do Crowd Control | Mostra a cara, com o nome configurado no título. O tema segue o do VS Code. Ela começa aberta |
-| O botão na barra de status, à direita | O nome e o estado. No mudo ou esperando você, ganha o fundo de aviso. Com o ajudante do Mac, mostra ou esconde a janela nativa (`POST /api/assistant/window`). Sem ele, traz a aba para a frente |
-| O alto-falante da cara | Abre o volume, em porcentagem, e a chave da voz. Com a voz desligada, ou o volume em 0, a resposta vem só em texto |
-| Os itens que esperam você | Cada um mostra o resumo, a classe (pede autorização ou só na tela), o antes e o depois de um ajuste e os botões Negar e Aprovar. A cara avisa o serviço quando o item apareceu |
-| "Abrir no Claude Code", na cara e no comando "Crowd Control: Abrir no Claude Code" | O serviço abre a conversa num terminal e a extensão mostra esse terminal. A cara diz "Aberto no Claude Code" até a conversa voltar |
-| "Crowd Control: Falar com o assistente" (⌃⌥A) | Um toque no botão de falar: começa a ouvir, e um segundo toque para. O VS Code não avisa quando a tecla sobe, então o atalho não segura |
-| "Crowd Control: Ligar ou desligar o mudo do assistente" (⌃⌥M) | Liga ou tira o mudo, com um aviso que usa o nome |
-| "Crowd Control: Calar o assistente" (⌃⌥S) | Cala a voz. O resto vai para a legenda |
-| "Crowd Control: Ligar ou desligar a chamada por voz" | Troca `assistant.wakeByVoice` |
-| "Crowd Control: Trocar o modo do assistente" | Troca `assistant.autonomy` entre manual e automático, sem tecla. A dica do botão na barra de status diz o modo |
-| "Crowd Control: Editar a personalidade" | Abre o `persona.md` da casa do assistente no VS Code. A próxima fala já usa o texto novo |
-| "Crowd Control: Restaurar a personalidade padrão" | Volta ao texto padrão e guarda uma cópia do anterior |
+| The assistant tab, first in the Crowd Control container | Shows the face, with the configured name in the title. The theme follows VS Code's. It starts open |
+| The status bar button, on the right | The name and the state. On mute or waiting for you, it gets the warning background. With the Mac helper, it shows or hides the native window (`POST /api/assistant/window`). Without it, it brings the tab to the front |
+| The face's speaker | Opens the volume, in percent, and the voice switch. With the voice off, or the volume at 0, the answer comes as text only |
+| The items waiting for you | Each one shows the summary, the class (asks for authorization or screen only), the before and after of a setting and the Negar ("Deny") and Aprovar ("Approve") buttons. The face tells the service when the item appeared |
+| "Abrir no Claude Code" ("Open in Claude Code"), on the face and in the command "Crowd Control: Abrir no Claude Code" | The service opens the conversation in a terminal and the extension shows that terminal. The face says "Aberto no Claude Code" ("Open in Claude Code") until the conversation comes back |
+| "Crowd Control: Falar com o assistente" ("Talk to the assistant") (⌃⌥A) | One press of the talk button: it starts listening, and a second press stops. VS Code does not report when the key goes up, so the shortcut does not hold |
+| "Crowd Control: Ligar ou desligar o mudo do assistente" ("Turn the assistant's mute on or off") (⌃⌥M) | Turns mute on or off, with an alert that uses the name |
+| "Crowd Control: Calar o assistente" ("Silence the assistant") (⌃⌥S) | Silences the voice. The rest goes to the caption |
+| "Crowd Control: Ligar ou desligar a chamada por voz" ("Turn the voice wake word on or off") | Toggles `assistant.wakeByVoice` |
+| "Crowd Control: Trocar o modo do assistente" ("Change the assistant's mode") | Toggles `assistant.autonomy` between manual and automatic, with no key. The status bar button's tooltip says the mode |
+| "Crowd Control: Editar a personalidade" ("Edit the personality") | Opens the `persona.md` from the assistant home in VS Code. The next utterance already uses the new text |
+| "Crowd Control: Restaurar a personalidade padrão" ("Restore the default personality") | Goes back to the default text and keeps a copy of the previous one |
 
-**A janela nativa** é do ajudante do Mac. Ela abre a página com `?surface=widget` e segue o próprio tamanho:
+**The native window** belongs to the Mac helper. It opens the page with `?surface=widget` and follows its own size:
 
-- pequena, fica compacta: um cartão com a linha, o nome, o estado, falar e o mudo. Fora do cartão, a janela é
-  transparente;
-- maximizada ou em tela cheia, mostra a cara inteira, com a legenda, com fundo do tema.
+- small, it stays compact: a card with the line, the name, the state, talk and mute. Outside the card, the window is
+  transparent;
+- maximized or full screen, it shows the whole face, with the caption, on the theme background.
 
-Os controles da cara são ícones pequenos, sem texto e sem fundo, com a dica no passar do mouse e no foco do teclado.
-A linha é a mesma da aba, com o mesmo desenho e a mesma altura em todo lugar. Só muda o que fica em volta dela. A cor da
-linha é um parâmetro só, que hoje vem do tema.
+The face's controls are small icons, with no text and no background, with the tooltip on mouse hover and on keyboard
+focus. The line is the same as in the tab, with the same drawing and the same height everywhere. Only what surrounds it
+changes. The line's color is a single parameter, which today comes from the theme.
 
-A janela flutuante do VS Code saiu, com os três comandos `workbench.action.*` que ela usava.
+The VS Code floating window was removed, with the three `workbench.action.*` commands it used.
 
-**O canal de comandos.** O assistente pede às janelas do VS Code o que só elas fazem. O serviço grava
-`assistant.command_requested`, e a janela certa pega o comando (`POST /api/assistant/commands/:id/claim`) e devolve o
-resultado (`…/result`):
+**The command channel.** The assistant asks the VS Code windows for what only they can do. The service records
+`assistant.command_requested`, and the right window claims the command (`POST /api/assistant/commands/:id/claim`) and
+returns the result (`…/result`):
 
-| Comando | Quem pega | O que a janela faz |
+| Command | Who claims it | What the window does |
 |---|---|---|
-| `type_into_session` | A janela dona do terminal da sessão | Cola o texto no terminal e aperta Enter |
-| `focus_terminal` | A janela dona do terminal da sessão | Mostra o terminal |
-| `open_session` | A janela com a pasta do projeto aberta; sem nenhuma, a que tem o foco (ADR-0030) | Abre um terminal exatamente na pasta pedida, com a pasta de configuração da conta, e roda `claude` com o pedido como primeira mensagem |
+| `type_into_session` | The window that owns the session's terminal | Pastes the text into the terminal and presses Enter |
+| `focus_terminal` | The window that owns the session's terminal | Shows the terminal |
+| `open_session` | The window with the project folder open; with none, the one that has focus (ADR-0030) | Opens a terminal exactly in the requested folder, with the account's config folder, and runs `claude` with the request as the first message |
 
-## O simulador do assistente
+## The assistant simulator
 
 ```
 pnpm sim:assistant <cenário> [--home <pasta>] [--port <n>] [--text <frase>] [--by <nome>] [--duration <ms>]
 ```
 
-Só funciona com o serviço em modo simulado. Ele dirige o microfone de mentira por `POST /api/assistant/simulate`.
+It only works with the service in simulated mode. It drives the fake microphone through `POST /api/assistant/simulate`.
 
-| Cenário | O que acontece |
+| Scenario | What happens |
 |---|---|
-| `talk` | Um toque no botão de falar |
-| `wake` | A frase de chamada. Só acorda com a chamada por voz ligada |
-| `say` | Uma frase ao microfone. Com o microfone fechado, ninguém ouve |
-| `speak-over` | Uma frase por cima da voz dele (`para`, se nada for dito) |
-| `noise` | Um ruído curto, sem frase |
-| `mic-taken`, `mic-released` | Outro processo pega e solta o microfone |
-| `conversation` | Toque, frase e a espera pela resposta |
-| `story-and-stop` | Pede uma história e manda parar no meio |
+| `talk` | One press of the talk button |
+| `wake` | The wake phrase. It only wakes with the voice wake word on |
+| `say` | One sentence into the microphone. With the microphone closed, nobody hears it |
+| `speak-over` | One sentence over its voice (`para`, if nothing is said) |
+| `noise` | A short noise, with no sentence |
+| `mic-taken`, `mic-released` | Another process takes and releases the microphone |
+| `conversation` | Press, sentence and the wait for the answer |
+| `story-and-stop` | Asks for a story and says stop in the middle |
 
-## Como rodar em desenvolvimento
+## How to run in development
 
-O serviço que a extensão usa é o da pasta de dados. Para não usar o seu, aponte `CROWD_CONTROL_HOME` para outra pasta
-antes de abrir o VS Code.
+The service the extension uses is the one from the data folder. To avoid using yours, point `CROWD_CONTROL_HOME` to
+another folder before opening VS Code.
 
-Pelo F5:
+With F5:
 
-1. Abra a pasta `apps/extension` no VS Code.
-2. Aperte F5. A configuração "Crowd Control" compila e abre uma janela com a extensão.
+1. Open the `apps/extension` folder in VS Code.
+2. Press F5. The "Crowd Control" configuration compiles and opens a window with the extension.
 
-Pela linha de comando:
+From the command line:
 
 ```
 pnpm --filter crowd-control build
 code --extensionDevelopmentPath="$PWD/apps/extension" <pasta de um projeto>
 ```
 
-Nenhum dos dois instala a extensão no seu VS Code.
+Neither of them installs the extension in your VS Code.
 
-## O pacote
+## The package
 
 ```
 pnpm --filter crowd-control package
 ```
 
-Gera `apps/extension/dist/crowd-control.vsix`, com o `@vscode/vsce`. O pacote leva só a extensão e grava a pasta do
-repositório de onde saiu ([ADR-0031](decisions/adr-0031-pacote-aponta-para-a-checkout.md)). Para instalar no seu VS
-Code:
+It produces `apps/extension/dist/crowd-control.vsix`, with `@vscode/vsce`. The package carries only the extension and
+records the folder of the repository it came from ([ADR-0031](decisions/adr-0031-pacote-aponta-para-a-checkout.md)). To
+install it in your VS Code:
 
 ```
 code --install-extension apps/extension/dist/crowd-control.vsix
 ```
 
-Mudou o repositório de lugar? Ajuste `crowdControl.repository`, ou gere o pacote de novo.
+Moved the repository? Set `crowdControl.repository`, or build the package again.
 
-## As provas com o Claude Code de verdade
+## The proofs with the real Claude Code
 
-A prova automática nunca roda o `claude` de verdade. Estas ficam com você, depois de instalar o pacote.
+The automated proof never runs the real `claude`. These are up to you, after installing the package.
 
-**Os hooks e a lista "Sessões"**
+**The hooks and the "Sessões" list**
 
-1. Abra a tela de observação (comando "Crowd Control: Observação") e instale os hooks.
-2. Abra um terminal do VS Code numa pasta de projeto e rode `claude`.
-3. Mande um pedido. A sessão aparece em "Sessões", dentro do projeto, com o estado.
-4. Peça algo que precise de permissão. A sessão aparece em "Precisa de você", e o aviso chama na janela.
+1. Open the observation screen (command "Crowd Control: Observação") and install the hooks.
+2. Open a VS Code terminal in a project folder and run `claude`.
+3. Send a request. The session appears in "Sessões", inside the project, with its state.
+4. Ask for something that needs permission. The session appears in "Precisa de você", and the alert calls in the window.
 
-**A troca entre duas contas**
+**The switch between two accounts**
 
-1. Na tela de contas, adicione a segunda conta e faça o login pelo comando que a tela mostra.
-2. Confira as duas na lista ("Conferir"). As duas precisam mostrar quem entrou.
-3. Abra um terminal do VS Code, rode `claude` e mande um pedido.
-4. Nos ajustes, baixe a marca da sessão de 5 h para menos que o uso atual da primeira conta.
-5. No fim do turno, o `claude` fecha e reabre com `--resume` na outra conta. A conversa segue com o histórico.
+1. On the accounts screen, add the second account and sign in through the command the screen shows.
+2. Check both in the list ("Conferir"). Both must show who signed in.
+3. Open a VS Code terminal, run `claude` and send a request.
+4. In the settings, lower the 5 h session mark below the first account's current usage.
+5. At the end of the turn, `claude` closes and reopens with `--resume` on the other account. The conversation continues
+   with its history.
 
-Pôr a outra conta primeiro não basta: uma sessão cuja conta ainda tem folga fica onde está.
+Putting the other account first is not enough: a session whose account still has headroom stays where it is.
 
-**Falar com uma sessão**
+**Talking to a session**
 
-1. Suba o serviço no modo `native`, com a voz instalada (`pnpm helper:build` e `pnpm voice:setup`).
-2. Abra `claude` num terminal do VS Code. Em "Sessões", clique no microfone da sessão.
-3. Na primeira vez, o macOS pede o microfone para o ajudante.
-4. Fale o pedido em português. Confira o texto na entrada do `claude` antes do Enter.
-5. Anote como o texto saiu, principalmente os termos em inglês.
+1. Start the service in `native` mode, with the voice installed (`pnpm helper:build` and `pnpm voice:setup`).
+2. Open `claude` in a VS Code terminal. In "Sessões", click the session's microphone.
+3. The first time, macOS asks for microphone access for the helper.
+4. Speak the request in Portuguese. Check the text in the `claude` input before pressing Enter.
+5. Note how the text came out, especially the English terms.
 
-As regras com decisão (o que a barra diz, que itens a lista tem) são TypeScript puro, em `src/service` e `src/views`,
-testadas com `pnpm --filter crowd-control test:coverage`. Só `src/vscode` importa o `vscode`, e o lint recusa o
-import em outro lugar.
+The rules with decisions (what the bar says, which items the list has) are plain TypeScript, in `src/service` and
+`src/views`, tested with `pnpm --filter crowd-control test:coverage`. Only `src/vscode` imports `vscode`, and the lint
+rejects the import anywhere else.
 
-## A prova num VS Code de verdade
+## The proof in a real VS Code
 
 ```
 pnpm e2e:vscode
 ```
 
-- Compila a extensão e sobe o serviço simulado (`CROWD_CONTROL_ENGINE=scripted`) na porta 4341, com a pasta de
-  dados em `.local/e2e-vscode/home`.
-- As quatro portas da prova (4341 a 4344) saem de uma base só. Duas rodadas ao mesmo tempo, em worktrees diferentes,
-  pedem outra base: `CROWD_CONTROL_VSCODE_E2E_PORT_BASE=4361` usa de 4361 a 4364.
-- Abre o VS Code instalado pelo Playwright, com pasta de usuário e de extensões próprias em `.local/e2e-vscode/`. Outro
-  executável: `CROWD_CONTROL_VSCODE`.
-- O ambiente do VS Code aberto vem limpo de `VSCODE_*`, `ELECTRON_*`, `TERM_PROGRAM*` e `CROWD_CONTROL_*`. Sem isso,
-  um teste rodado de um terminal do VS Code se liga à janela de quem roda.
-- Simula sessões por hooks e confere a lista "Sessões", a lista "Precisa de você" e a barra de status, com o
-  consumo da conta simulada.
-- Confere o aviso: a notificação aparece, e "Ir para o terminal" foca o terminal cujo processo foi mandado ao
-  simulador. Com os avisos desligados, nada aparece. Com duas janelas, aparece uma vez.
-- Lê pendências das fixtures do serviço (`apps/daemon/fixtures`), dispensa uma e a restaura.
-- O terminal da prova é um zsh sem a configuração de quem roda (`ZDOTDIR` vazio).
-- Uma segunda prova deixa a extensão subir o próprio serviço, na porta 4342, e subir de novo quando ele morre.
-- Uma terceira usa outro serviço simulado, na porta 4343, com duas contas. O uso de uma conta se ajusta pelo arquivo
-  `scripted-usage.json` na pasta dela, que só o modo simulado lê. Um `claude` de mentira (`e2e-vscode/fake-claude.ts`),
-  primeiro no PATH do terminal da prova, grava os argumentos e a pasta da conta em `.local/e2e-vscode/fake-claude.jsonl`
-  e manda os hooks com o próprio processo. A prova confere a conta do terminal novo, a troca no fim do turno, a espera
-  pelo agente, a continuação depois do limite, a sessão de fora e o aviso de todas no limite. Antes de digitar
-  `claude`, ela confere que o `claude` do terminal é o de mentira.
-- Uma quarta usa o mesmo serviço da terceira, num projeto com o loop das fixtures. Ela confere a lista "Loops" com a
-  pergunta aberta, a tela do loop com o grafo dentro do painel, trocar o modo, retomar e pausar pela tela (o registro
-  do loop muda), a tela seguindo a troca de tema e a entrada numa conta pela configuração da máquina, que abre um
-  terminal do VS Code com o comando do serviço e registra como ele terminou.
-- Todo terminal da prova tem o `claude` de mentira primeiro no PATH, por `terminal.integrated.env`, e o VS Code da
-  prova roda com `--force-disable-user-env`, sem ler o ambiente do shell de quem roda. Sem isso, um terminal aberto
-  por `/bin/sh -c` chegava ao `claude` de verdade.
-- Uma quinta instala o pacote `.vsix` numa pasta de extensões só da prova (`code --install-extension` com
-  `--extensions-dir`), sem o modo de desenvolvimento. Duas janelas abertas no mesmo instante, cada uma com a própria
-  pasta de usuário, sobem um serviço só, na porta 4344: uma sobe e a outra espera. A pasta da janela vira projeto, a
-  sessão simulada aparece em "Sessões", e fechar as duas janelas deixa o serviço no ar. A janela reaberta mostra a
-  mesma sessão.
-- Uma sexta abre um `claude` de mentira num terminal e fala com ele pelo microfone da sessão, com a voz simulada do
-  serviço. A prova confere o terminal com o foco, a barra de status, o ditado no estado do serviço, as palavras na
-  entrada do `claude` de mentira e que nenhum Enter saiu. Depois confere a tecla e o clique na barra de status. O
-  `claude` de mentira lê o terminal tecla a tecla e grava o que foi digitado sem Enter.
-- Na mesma janela, o canal de comandos: `type_into_session` cola e envia, `focus_terminal` mostra o terminal e
-  `open_session` abre um terminal na pasta pedida, com a conta e o pedido, e a sessão nova aparece em "Sessões" naquele
-  projeto.
-- Toda janela da prova confere, antes de abrir, que o `claude` do PATH dela é o de mentira. Se o de verdade puder ser
-  alcançado, a prova falha.
-- Toda janela da prova tem a própria pasta compartilhada (`--shared-data-dir`). Sem ela, o VS Code abre
-  `~/.vscode-shared` de quem roda. Se o registro da janela mostrar outra pasta compartilhada, a prova falha.
-- O `pnpm e2e:vscode` constrói as telas e o pacote antes, porque o serviço da prova serve as telas.
-- As capturas ficam em `.local/shots/vscode/`.
-- Uma prova do assistente, no serviço da primeira, numa pasta própria: a aba mostra a cara com o nome configurado, o
-  atalho de falar e uma frase simulada chegam à legenda, "para" corta a voz e o resto fica na legenda, o mudo aparece na
-  barra de status e bloqueia o atalho, a chamada simulada não acorda com a chamada por voz desligada, a troca de nome
-  muda a aba, o botão, a cara e os avisos, e a persona editada chega à próxima resposta, com o cabeçalho quebrado
-  mantendo o último válido. Depois: o volume e a chave da voz, um item aprovado por clique, a conversa aberta no Claude
-  Code e o botão da barra de status sem e com o ajudante simulado.
-- Fecha só o VS Code que abriu e confere que nenhum processo com aquela pasta de usuário ficou.
+- It compiles the extension and starts the simulated service (`CROWD_CONTROL_ENGINE=scripted`) on port 4341, with the
+  data folder in `.local/e2e-vscode/home`.
+- The proof's four ports (4341 to 4344) come from a single base. Two rounds at the same time, in different worktrees,
+  need another base: `CROWD_CONTROL_VSCODE_E2E_PORT_BASE=4361` uses 4361 to 4364.
+- It opens the VS Code installed by Playwright, with its own user and extensions folders in `.local/e2e-vscode/`.
+  Another executable: `CROWD_CONTROL_VSCODE`.
+- The environment of the opened VS Code is cleaned of `VSCODE_*`, `ELECTRON_*`, `TERM_PROGRAM*` and `CROWD_CONTROL_*`.
+  Without that, a test run from a VS Code terminal attaches to the window of whoever runs it.
+- It simulates sessions through hooks and checks the "Sessões" list, the "Precisa de você" list and the status bar, with
+  the simulated account's usage.
+- It checks the alert: the notification appears, and "Ir para o terminal" focuses the terminal whose process was sent to
+  the simulator. With alerts off, nothing appears. With two windows, it appears once.
+- It reads pending items from the service fixtures (`apps/daemon/fixtures`), dismisses one and restores it.
+- The proof's terminal is a zsh without the configuration of whoever runs it (empty `ZDOTDIR`).
+- A second proof lets the extension start its own service, on port 4342, and start it again when it dies.
+- A third uses another simulated service, on port 4343, with two accounts. An account's usage is set through the
+  `scripted-usage.json` file in its folder, which only simulated mode reads. A fake `claude` (`e2e-vscode/fake-claude.ts`),
+  first on the PATH of the proof's terminal, records the arguments and the account folder in
+  `.local/e2e-vscode/fake-claude.jsonl` and sends the hooks with its own process. The proof checks the new terminal's
+  account, the switch at the end of the turn, the wait for the agent, the continuation after the limit, the outside
+  session and the all-at-the-limit alert. Before typing `claude`, it checks that the terminal's `claude` is the fake
+  one.
+- A fourth uses the same service as the third, in a project with the fixtures' loop. It checks the "Loops" list with
+  the open question, the loop screen with the graph inside the panel, changing the mode, resuming and pausing from the
+  screen (the loop's ledger changes), the screen following the theme change and signing in to an account from the
+  machine setup, which opens a VS Code terminal with the service's command and records how it ended.
+- Every proof terminal has the fake `claude` first on the PATH, through `terminal.integrated.env`, and the proof's VS
+  Code runs with `--force-disable-user-env`, without reading the shell environment of whoever runs it. Without that, a
+  terminal opened through `/bin/sh -c` reached the real `claude`.
+- A fifth installs the `.vsix` package in an extensions folder only for the proof (`code --install-extension` with
+  `--extensions-dir`), without development mode. Two windows opened at the same instant, each with its own user folder,
+  start a single service, on port 4344: one starts it and the other waits. The window's folder becomes a project, the
+  simulated session appears in "Sessões", and closing both windows leaves the service running. The reopened window
+  shows the same session.
+- A sixth opens a fake `claude` in a terminal and talks to it through the session's microphone, with the service's
+  simulated voice. The proof checks the focused terminal, the status bar, the dictation in the service state, the words
+  in the fake `claude` input and that no Enter went out. Then it checks the key and the click on the status bar. The
+  fake `claude` reads the terminal key by key and records what was typed without Enter.
+- In the same window, the command channel: `type_into_session` pastes and sends, `focus_terminal` shows the terminal and
+  `open_session` opens a terminal in the requested folder, with the account and the request, and the new session appears
+  in "Sessões" under that project.
+- Every proof window checks, before opening, that the `claude` on its PATH is the fake one. If the real one can be
+  reached, the proof fails.
+- Every proof window has its own shared folder (`--shared-data-dir`). Without it, VS Code opens the `~/.vscode-shared`
+  of whoever runs it. If the window's log shows another shared folder, the proof fails.
+- `pnpm e2e:vscode` builds the screens and the package first, because the proof's service serves the screens.
+- Screenshots go to `.local/shots/vscode/`.
+- An assistant proof, on the first proof's service, in its own folder: the tab shows the face with the configured name,
+  the talk shortcut and a simulated sentence reach the caption, "para" cuts the voice and the rest stays in the caption,
+  mute shows on the status bar and blocks the shortcut, the simulated wake word does not wake with the voice wake word
+  off, the name change updates the tab, the button, the face and the alerts, and the edited persona reaches the next
+  answer, with a broken header keeping the last valid one. Then: the volume and the voice switch, an item approved by
+  click, the conversation opened in Claude Code and the status bar button without and with the simulated helper.
+- It closes only the VS Code it opened and checks that no process with that user folder was left.
 
-Janelas do VS Code aparecem na tela durante a prova.
+VS Code windows appear on the screen during the proof.
 
-## O simulador de sessões
+## The session simulator
 
 ```
 pnpm sim:session <cenário> [--home <pasta>] [--port <n>] [--session <id>] [--cwd <pasta>] [--pid <n>]
                            [--config-dir <pasta>] [--term-program <nome>] [--pause <ms>]
 ```
 
-Ele manda os avisos que os hooks do Claude Code mandariam para `POST /hooks/observation`, com o segredo dos hooks
-daquela pasta de dados (`hook-secret`). Serve para ver a extensão reagir sem um `claude` de verdade e sem gastar
-token.
+It sends the notices that Claude Code hooks would send to `POST /hooks/observation`, with the hooks secret of that data
+folder (`hook-secret`). It is for watching the extension react without a real `claude` and without spending tokens.
 
-| Cenário | O que a sessão faz |
+| Scenario | What the session does |
 |---|---|
-| `start` | Começa |
-| `work` | Recebe um pedido e trabalha |
-| `ask` | Pergunta, com duas opções |
-| `permission` | Pede permissão para um comando |
-| `answer` | Recebe a resposta |
-| `finish` | Termina o turno |
-| `end` | Sai |
-| `full` | Todos, na ordem, com uma pausa entre eles |
+| `start` | Starts |
+| `work` | Receives a request and works |
+| `ask` | Asks, with two options |
+| `permission` | Asks for permission for a command |
+| `answer` | Receives the answer |
+| `finish` | Ends the turn |
+| `end` | Exits |
+| `full` | All of them, in order, with a pause between them |
 
-A porta vem do `service.json` da pasta, se `--port` não for dado. O processo (`--pid`), a pasta da conta
-(`--config-dir`) e o programa de terminal (`--term-program`, `vscode` por padrão) vão nos mesmos cabeçalhos que os
-hooks mandam. Sem `--pid`, a sessão não some quando o simulador termina. Com `--pid`, o serviço tira a sessão quando
-aquele processo morre.
+The port comes from the folder's `service.json`, if `--port` is not given. The process (`--pid`), the account folder
+(`--config-dir`) and the terminal program (`--term-program`, `vscode` by default) go in the same headers the hooks send.
+Without `--pid`, the session does not disappear when the simulator ends. With `--pid`, the service removes the session
+when that process dies.

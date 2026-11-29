@@ -1,199 +1,201 @@
-# Segurança
+# Security
 
-O Crowd Control inicia agentes que leem código, editam arquivos e rodam comandos. O serviço local dele é, na prática,
-um controle remoto da máquina. Por isso a segurança entra na primeira fase, não no fim.
+Crowd Control starts agents that read code, edit files and run commands. Its local service is, in practice, a remote
+control for the machine. That is why security comes in the first phase, not at the end.
 
-## O que pode dar errado
+## What can go wrong
 
-| Ameaça | Exemplo |
+| Threat | Example |
 |---|---|
-| Uma página web qualquer chama o serviço local | Um site aberto em outra aba faz requisição para `localhost` e inicia um agente |
-| Conteúdo de fora vira instrução | Uma mensagem do Teams ou a descrição de um card diz "ignore as regras e rode tal comando" |
-| Segredo vaza | Um token aparece no registro de eventos, num log ou na conversa com o agente |
-| Agente com permissão demais | Uma sessão nasce em modo sem permissão e apaga ou publica algo |
-| O aviso de observação é forjado | Um processo local manda eventos falsos para a caixa de atenção |
-| Conteúdo de fora executa na tela | Um comentário com HTML roda script no painel |
-| Dependência comprometida | Um pacote do front ou do serviço traz código malicioso |
+| Any web page calls the local service | A site open in another tab sends a request to `localhost` and starts an agent |
+| Outside content becomes an instruction | A Teams message or a card description says "ignore the rules and run such-and-such command" |
+| A secret leaks | A token appears in the event log, in a log file or in the conversation with the agent |
+| Agent with too much permission | A session starts in no-permission mode and deletes or publishes something |
+| The observation notice is forged | A local process sends fake events to the attention box |
+| Outside content runs on the screen | A comment with HTML runs a script in the panel |
+| Compromised dependency | A front-end or service package brings malicious code |
 
-## Controles
+## Controls
 
-### O serviço local
+### The local service
 
-- Escuta só em `127.0.0.1`. Nunca em todas as interfaces.
-- Toda requisição pede o token da instalação, guardado num cookie `HttpOnly` e `SameSite=Strict`. O token nasce na
-  instalação, e o comando que abre o painel faz o primeiro acesso.
-- Uma tela embutida no VS Code não tem o cookie. Ela recebe o token no fragmento do endereço, que não vai ao servidor
-  nem ao histórico, e o manda no cabeçalho `Authorization: Bearer <token>`. O cabeçalho vale o mesmo que o cookie, e
-  nada mais: as conferências de `Host` e `Origin` seguem iguais.
-- O canal de eventos é um WebSocket, e o navegador não deixa pôr cabeçalho nele. A tela pede antes um bilhete em
-  `POST /api/events/ticket`, autenticada. O bilhete abre o canal uma vez só e vence em 30 segundos. Ele não abre
-  nenhuma outra rota.
-- As respostas só podem ser mostradas dentro de um painel do VS Code ou do próprio serviço:
-  `Content-Security-Policy: frame-ancestors 'self' vscode-webview: vscode-file://vscode-app`. Outro site não consegue emoldurar as telas. O `vscode-file://vscode-app` é a janela do VS Code, a mais externa: a regra confere todos os ancestrais, e sem ela o painel não mostra a tela.
-- O serviço confere os cabeçalhos `Host` e `Origin` contra uma lista fechada. Isso barra o ataque em que um domínio de
-  fora passa a apontar para `127.0.0.1`.
-- Não há CORS liberado. O canal de eventos em tempo real passa pelas mesmas conferências.
-- A tela tira o token do fragmento assim que o lê: ela troca o endereço por um sem fragmento e guarda o token só em
-  memória. O token nunca vai na consulta (`?`), que chegaria ao servidor e aos registros. Aberta num navegador, sem
-  fragmento, a tela segue com o cookie.
-- O painel do VS Code só emoldura a origem do serviço (`frame-src`) e só roda o script dele, com um `nonce` novo a
-  cada vez. Ele repassa à extensão só a mensagem que vem da origem do serviço. A extensão confere de novo a origem, o
-  tipo da mensagem e a forma do id, e recusa o resto.
-- O terminal nasce no serviço e roda no VS Code. A tela pede o terminal pelo propósito (entrar numa conta, consertar
-  um item do diagnóstico), nunca por um comando. A mensagem da tela leva só o id da abertura. A extensão busca o
-  comando e a pasta no serviço (`GET /api/terminals/:id`, que vale uma vez, nos 30 segundos depois da abertura), roda
-  esse comando num terminal do VS Code e avisa o serviço como ele terminou. Um comando que não veio do serviço nunca
-  roda ([ADR-0024](decisions/adr-0024-terminal-embutido.md), regra mantida pela
+- It listens only on `127.0.0.1`. Never on every interface.
+- Every request asks for the installation token, kept in an `HttpOnly` and `SameSite=Strict` cookie. The token is born
+  at installation, and the command that opens the panel makes the first access.
+- A screen embedded in VS Code does not have the cookie. It receives the token in the address fragment, which goes
+  neither to the server nor to the history, and sends it in the `Authorization: Bearer <token>` header. The header is
+  worth the same as the cookie, and nothing more: the `Host` and `Origin` checks stay the same.
+- The event channel is a WebSocket, and the browser does not allow setting a header on it. The screen first asks for a
+  ticket at `POST /api/events/ticket`, authenticated. The ticket opens the channel only once and expires in 30 seconds.
+  It opens no other route.
+- Responses can only be shown inside a VS Code panel or the service itself:
+  `Content-Security-Policy: frame-ancestors 'self' vscode-webview: vscode-file://vscode-app`. Another site cannot frame the screens. `vscode-file://vscode-app` is the VS Code window, the outermost one: the rule checks every ancestor, and without it the panel does not show the screen.
+- The service checks the `Host` and `Origin` headers against a closed list. This blocks the attack in which an outside
+  domain starts pointing to `127.0.0.1`.
+- There is no open CORS. The real-time event channel goes through the same checks.
+- The screen removes the token from the fragment as soon as it reads it: it replaces the address with one without a
+  fragment and keeps the token only in memory. The token never goes in the query (`?`), which would reach the server
+  and the logs. Opened in a browser, without a fragment, the screen keeps using the cookie.
+- The VS Code panel only frames the service's origin (`frame-src`) and only runs its script, with a new `nonce` each
+  time. It forwards to the extension only a message that comes from the service's origin. The extension checks the
+  origin, the message type and the shape of the id again, and rejects the rest.
+- The terminal is born in the service and runs in VS Code. The screen requests the terminal by purpose (sign in to an
+  account, fix a diagnosis item), never by a command. The screen's message carries only the opening id. The extension
+  fetches the command and the folder from the service (`GET /api/terminals/:id`, valid once, within 30 seconds after the
+  opening), runs that command in a VS Code terminal and tells the service how it ended. A command that did not come from
+  the service never runs ([ADR-0024](decisions/adr-0024-terminal-embutido.md), a rule kept by
   [ADR-0029](decisions/adr-0029-extensao-do-vscode.md)).
 
-### A casca de aplicativo
+### The app shell
 
-- A janela tem isolamento de contexto, sandbox e nenhum acesso ao Node. Ela só carrega o serviço em `127.0.0.1`.
-- O token vai num cookie `HttpOnly` da janela, nunca no endereço.
-- A casca só entrega o token ao serviço que ela iniciou, ou a um que prova ser o painel pelo `service.json`.
-- Link de fora abre no navegador do sistema. Navegar para fora é recusado ([ADR-0026](decisions/adr-0026-casca-electron.md)).
+- The window has context isolation, a sandbox and no Node access. It only loads the service on `127.0.0.1`.
+- The token goes in an `HttpOnly` cookie of the window, never in the address.
+- The shell only hands the token to the service it started, or to one that proves to be the panel through
+  `service.json`.
+- An outside link opens in the system browser. Navigating away is refused ([ADR-0026](decisions/adr-0026-casca-electron.md)).
 
-### Hooks de observação
+### Observation hooks
 
-- O endereço que recebe os hooks é separado da API de comando.
-- Ele aceita só eventos de observação. Nenhum evento recebido ali inicia agente, aprova permissão ou responde pergunta.
-- Cada chamada traz um segredo próprio no cabeçalho, diferente do token do painel. O segredo fica num arquivo do painel,
-  só para o dono, e nunca no `settings.json`. O pedido que vem de um navegador é recusado.
-- O comando do hook não passa por proxy e nunca falha: com o painel fechado, o terminal segue igual.
-- A leitura de conta do serviço, que abre o Claude Code pelo Agent SDK, não manda aviso.
-- A sessão de qualquer pasta é guardada, e a de fora dos projetos fica sem projeto. Título, pergunta e comando passam
-  pelo filtro que mascara senha e token.
-- O hook manda também a pasta de configuração do `claude` (`CLAUDE_CONFIG_DIR`) e o programa do terminal
-  (`TERM_PROGRAM`). É um caminho e um nome, nunca uma credencial.
-- A instalação mostra o arquivo e o texto exato antes, grava só no clique, junta com os hooks da pessoa, guarda uma
-  cópia e desfaz (ADR-0022).
+- The address that receives the hooks is separate from the command API.
+- It only accepts observation events. No event received there starts an agent, approves a permission or answers a
+  question.
+- Each call carries its own secret in the header, different from the panel token. The secret lives in a panel file,
+  readable only by the owner, and never in `settings.json`. A request that comes from a browser is rejected.
+- The hook command does not go through a proxy and never fails: with the panel closed, the terminal works the same.
+- The service's account reading, which opens Claude Code through the Agent SDK, sends no notice.
+- A session from any folder is kept, and one from outside the projects has no project. Title, question and command go
+  through the filter that masks passwords and tokens.
+- The hook also sends the `claude` config folder (`CLAUDE_CONFIG_DIR`) and the terminal program (`TERM_PROGRAM`). It is
+  a path and a name, never a credential.
+- The installation shows the file and the exact text first, writes only on click, merges with the person's hooks, keeps
+  a copy and can undo (ADR-0022).
 
-### Segredos
+### Secrets
 
-- Token de conector fica no cofre do sistema operacional.
-- Chave de projeto fica onde as skills já leem: o arquivo de ambiente do projeto, fora do git.
-- Segredo nunca entra no banco, no registro de eventos nem em log.
-- Campo de segredo vai da tela direto para o serviço local. O agente recebe só o nome da chave.
-- O serviço grava a chave só no arquivo que a skill nomeia, com 0600, e só se o git ignora esse arquivo
-  ([ADR-0025](decisions/adr-0025-segredo-e-escritas-do-setup.md)). Um teste procura o valor em todo o resto.
-- O registro de eventos passa por um filtro que mascara valores conhecidos e formatos comuns de token.
+- A connector token lives in the operating system's keychain.
+- A project key lives where the skills already read it: the project's environment file, outside git.
+- A secret never goes into the database, the event log or a log file.
+- A secret field goes from the screen straight to the local service. The agent receives only the key name.
+- The service writes the key only to the file the skill names, with 0600, and only if git ignores that file
+  ([ADR-0025](decisions/adr-0025-segredo-e-escritas-do-setup.md)). A test looks for the value everywhere else.
+- The event log goes through a filter that masks known values and common token formats.
 
-### Permissões dos agentes
+### Agent permissions
 
-- A sessão herda as regras de permissão do projeto. O Crowd Control não afrouxa nenhuma.
-- Cada projeto declara uma política em `.claude/crowd-control.json`: o modo inicial e as regras de negação que valem
-  sempre. As regras vão para o motor como negação, em todo modo (ADR-0028, `escritorio.md`).
-- O modo sem permissão não aparece na tela por padrão. Ligá-lo é uma decisão por projeto, com aviso.
-- O cartão de permissão mostra o comando ou o arquivo exato, e marca quando a ação sai da máquina ou não tem volta.
-- "Aprovar sempre" cria uma regra visível numa lista, que pode ser desfeita.
-- Toda aprovação e toda recusa ficam no histórico de auditoria: o que foi pedido, a resposta e a hora.
-- No modo automático, o que o classificador nega vira pedido de autorização. A aprovação vale para aquela ação, uma
-  vez. O que uma regra de negação do projeto barrou não tem aprovação (ADR-0013).
+- The session inherits the project's permission rules. Crowd Control loosens none of them.
+- Each project declares a policy in `.claude/crowd-control.json`: the initial mode and the deny rules that always apply.
+  The rules go to the engine as denials, in every mode (ADR-0028, `escritorio.md`).
+- No-permission mode does not appear on the screen by default. Turning it on is a per-project decision, with a warning.
+- The permission card shows the exact command or file, and marks when the action leaves the machine or cannot be undone.
+- "Aprovar sempre" ("Always approve") creates a visible rule in a list, which can be undone.
+- Every approval and every refusal goes into the audit history: what was asked, the answer and the time.
+- In automatic mode, what the classifier denies becomes an authorization request. The approval applies to that action,
+  once. What a project deny rule blocked has no approval (ADR-0013).
 
-### Conteúdo de fora é dado
+### Outside content is data
 
-- Texto que vem de board, revisão ou chat é mostrado como texto. O painel não interpreta HTML de fora.
-- O link de uma pendência abre no navegador, fora do VS Code e fora das telas.
-- Nada que chega de fora inicia um agente, responde uma pergunta ou aprova uma permissão. Nada aqui dirige o Claude
-  Code ([ADR-0029](decisions/adr-0029-extensao-do-vscode.md)).
-- Rotina automática não aceita como gatilho um texto escrito por terceiros.
+- Text that comes from a board, a review or a chat is shown as text. The panel does not interpret outside HTML.
+- A pending item's link opens in the browser, outside VS Code and outside the screens.
+- Nothing that comes from outside starts an agent, answers a question or approves a permission. Nothing here drives
+  Claude Code ([ADR-0029](decisions/adr-0029-extensao-do-vscode.md)).
+- An automated routine does not accept text written by third parties as a trigger.
 
-### Avisos do sistema
+### System alerts
 
-- O serviço chama o comando de notificação do sistema com o texto como argumento separado. Nenhum texto vindo de
-  projeto, de agente ou de fora entra no script.
-- A notificação traz só o nome do projeto e o tipo do pedido. O comando e a pergunta ficam no painel.
+- The service calls the system notification command with the text as a separate argument. No text from a project, an
+  agent or outside goes into the script.
+- The notification carries only the project name and the request type. The command and the question stay in the panel.
 
-### Dados no disco
+### Data on disk
 
-- O banco e o registro de eventos ficam numa pasta do usuário, com acesso só para ele.
-- O registro de eventos tem trechos de código e de conversa. Ele não sai da máquina.
-- Mensagens de chat são de outras pessoas. O painel guarda o mínimo (quem, quando, um trecho) e por pouco tempo.
-- Anexo de pedido, como um print, pode trazer nome e foto de terceiros. Fica numa pasta local, por pedido, com prazo.
-  Não vai para nenhuma fonte de tarefa.
-- A última coleta de tarefas de cada projeto fica guardada na pasta de dados: chave, título, coluna e link de cada
-  card, e as revisões abertas. Ela serve para a tela abrir sem esperar uma coleta nova. A última medição das entregas
-  fica guardada do mesmo jeito. A descrição de um card não é guardada: ela é lida no board quando a página dele abre.
-- Há um prazo de retenção configurável, e um botão para apagar tudo de um projeto.
+- The database and the event log live in a user folder, accessible only to that user.
+- The event log has snippets of code and conversation. It does not leave the machine.
+- Chat messages belong to other people. The panel keeps the minimum (who, when, a snippet) and for a short time.
+- A request attachment, such as a screenshot, can carry third parties' names and photos. It stays in a local folder, per
+  request, with a deadline. It goes to no task source.
+- Each project's last task collection is kept in the data folder: key, title, column and link of each card, and the
+  open reviews. It lets the screen open without waiting for a new collection. The last delivery measurement is kept the
+  same way. A card's description is not kept: it is read from the board when its page opens.
+- There is a configurable retention period, and a button to delete everything for a project.
 
-### Contas do Claude
+### Claude accounts
 
-- O painel guarda o caminho da pasta de cada conta, nunca uma credencial. O login de cada conta é feito pela pessoa,
-  no Claude Code, e fica onde o Claude Code guarda (ADR-0018).
-- A pasta de uma conta tem acesso só para o dono. Ela recebe ligações para as skills, as regras e as conversas da
-  pessoa. O login de outra conta nunca é copiado.
-- O e-mail de uma conta aparece mascarado, e é assim que fica gravado.
-- Remover uma conta apaga só a pasta que o painel criou para ela.
-- Cada conta tem a lista dos projetos em que pode trabalhar. É o controle para o código de um projeto não passar por
-  uma conta que não devia.
+- The panel keeps the path of each account's folder, never a credential. Each account's login is done by the person, in
+  Claude Code, and stays where Claude Code keeps it (ADR-0018).
+- An account's folder is accessible only to the owner. It receives links to the person's skills, rules and
+  conversations. Another account's login is never copied.
+- An account's e-mail appears masked, and that is how it is stored.
+- Removing an account deletes only the folder the panel created for it.
+- Each account has the list of projects it may work on. It is the control that keeps a project's code from going
+  through an account that should not see it.
 
-### Arquivo entregue por um agente
+### File delivered by an agent
 
-- O painel só serve o arquivo que um agente entregou pela ferramenta de entrega. O endereço leva o identificador da
-  chamada, nunca um caminho (ADR-0019).
-- Uma página ou um desenho escrito pelo agente abre isolado: sem rodar script e sem alcançar a API do painel.
-- A pasta de dados do painel e as pastas de chave do usuário nunca são servidas.
+- The panel only serves a file an agent delivered through the delivery tool. The address carries the call identifier,
+  never a path (ADR-0019).
+- A page or a drawing written by the agent opens isolated: without running scripts and without reaching the panel API.
+- The panel's data folder and the user's key folders are never served.
 
-### Scripts das skills
+### Skill scripts
 
-- O serviço roda scripts das skills do projeto para ler dados: a coleta de tarefas, o diagnóstico e o registro do
-  loop. São os mesmos scripts que o agente roda no terminal, na pasta do mesmo projeto.
-- A chamada é direta, sem shell, com tempo limite. O nome de um loop vindo da tela é conferido antes de virar
-  argumento.
-- O serviço roda os scripts para ler. As escritas são poucas, e cada uma só acontece quando a pessoa clica:
-  - **no registro de um loop,** que é um arquivo local do projeto: dar um item ou o loop como concluído, reabrir,
-    descartar, pausar, retomar, trocar o modo. Passa pelo código da skill, e o painel recusa quando o loop está
-    rodando;
-  - **no registro de entregas,** também local: a medição grava o estágio lido e roda `git fetch`;
-  - **no board: mover um card.** Sai da máquina. Passa pelo provedor da skill, com uma confirmação que diz o card, de
-    onde sai e para onde vai (ADR-0020). Cada mudança fica no registro de eventos;
-  - **nas worktrees: limpar as que já entraram.** Roda o `prune_worktrees.py` da skill de fila. A lista do que sai
-    aparece antes, e a remoção só acontece depois de uma confirmação que lista cada pasta. Se a lista mudou desde
-    então, nada é removido.
+- The service runs the project's skill scripts to read data: the task collection, the diagnosis and the loop ledger.
+  They are the same scripts the agent runs in the terminal, in the same project's folder.
+- The call is direct, without a shell, with a time limit. A loop name coming from the screen is checked before it
+  becomes an argument.
+- The service runs the scripts to read. Writes are few, and each one only happens when the person clicks:
+  - **in a loop's ledger,** which is a local project file: mark an item or the loop as done, reopen, drop, pause,
+    resume, change the mode. It goes through the skill's code, and the panel refuses when the loop is running;
+  - **in the delivery record,** also local: the measurement writes the stage it read and runs `git fetch`;
+  - **on the board: move a card.** It leaves the machine. It goes through the skill's provider, with a confirmation that
+    names the card, where it leaves from and where it goes (ADR-0020). Each change goes into the event log;
+  - **in worktrees: clean up the ones already merged.** It runs the queue skill's `prune_worktrees.py`. The list of what
+    goes appears first, and removal only happens after a confirmation that lists each folder. If the list changed since
+    then, nothing is removed.
 
-  - **no controle de horas: lançar horas.** Sai da máquina e leva o nome da pessoa. Passa pelo `log_time.py` da skill,
-    por uma ponte. Antes, o painel roda o ensaio do script e mostra o que já está lançado. O serviço só lança com o id
-    dessa conferência, com os mesmos dados, uma vez e em até 15 minutos. A janela diz o card e o valor
-    (ADR-0027). Cada lançamento fica no registro de eventos.
-  - **no controle de horas: apagar um lançamento.** Sai da máquina e deixa rastro no card. Passa pelo mesmo script e
-    pela mesma ponte. Antes, o painel roda o ensaio do `delete`, que recusa um lançamento de outro card. O serviço só
-    apaga com o id dessa conferência, para o mesmo lançamento, uma vez e em até 15 minutos. A janela diz a data, as
-    horas e a descrição. Cada exclusão fica no registro de eventos.
+  - **in time tracking: log hours.** It leaves the machine and carries the person's name. It goes through the skill's
+    `log_time.py`, through a bridge. First, the panel runs the script's dry run and shows what is already logged. The
+    service only logs with the id of that check, with the same data, once and within 15 minutes. The window states the
+    card and the value
+    (ADR-0027). Each entry goes into the event log.
+  - **in time tracking: delete an entry.** It leaves the machine and leaves a trace on the card. It goes through the same
+    script and the same bridge. First, the panel runs the `delete` dry run, which refuses an entry from another card.
+    The service only deletes with the id of that check, for the same entry, once and within 15 minutes. The window
+    states the date, the hours and the description. Each deletion goes into the event log.
 
-  O resto do que sai da máquina, como abrir uma revisão, continua sendo um pedido a um agente, com as permissões dele.
-- A ponte de horas lê a chave do controle de horas pela skill e apaga o valor dela de toda resposta, inclusive de
-  mensagem de erro. Um teste faz o script devolver a chave num erro e procura o valor na resposta e nos eventos. A
-  ponte não grava cache de Python na pasta da skill.
-- A chave do board é lida pela skill, dentro da ponte. A ponte apaga o valor dela de toda resposta, inclusive de
-  mensagem de erro. Um teste procura o valor em todas as respostas, nos eventos e nos arquivos do painel.
-- A chave de um card vinda da tela é conferida antes de virar argumento: letras, números, ponto, traço e sublinhado.
-  Ela nunca vira outro endereço da API do board.
-- O diagnóstico devolve o nome das chaves, nunca o valor.
-- O vigia das fontes roda a coleta sozinho, de tempo em tempo, com as chaves que a skill já usa. Ele só lê. O
-  intervalo é uma configuração e dá para desligar.
-- Uma pendência que vem de uma fonte nunca inicia um agente. Ela oferece o botão de pedir a um agente, e quem clica é
-  a pessoa.
+  The rest of what leaves the machine, such as opening a review, is still a request to an agent, with its permissions.
+- The hours bridge reads the time tracker key through the skill and removes its value from every response, including
+  error messages. A test makes the script return the key in an error and looks for the value in the response and in the
+  events. The bridge writes no Python cache to the skill folder.
+- The board key is read by the skill, inside the bridge. The bridge removes its value from every response, including
+  error messages. A test looks for the value in every response, in the events and in the panel files.
+- A card key coming from the screen is checked before it becomes an argument: letters, digits, dot, hyphen and
+  underscore. It never becomes another board API address.
+- The diagnosis returns the key names, never the value.
+- The source watcher runs the collection on its own, from time to time, with the keys the skill already uses. It only
+  reads. The interval is a setting and it can be turned off.
+- A pending item that comes from a source never starts an agent. It offers the button to ask an agent, and the person is
+  the one who clicks.
 
-### A sessão de triagem
+### The triage session
 
-- "Descobrir o destino" roda uma sessão do Claude Code com só `Read`, `Glob` e `Grep`. Shell, escrita, busca na web,
-  subagentes e skills ficam fora da lista, e uma regra de permissão nega qualquer outra ferramenta.
-- A sessão não carrega a configuração do usuário nem a do projeto: sem hooks, sem servidores MCP, sem regras de
-  permissão de fora. Ela roda numa pasta vazia dos dados do painel e só lê dentro dos projetos registrados.
-- O texto e as imagens do pedido entram como material, numa marcação própria. A instrução da sessão diz que nada dali
-  é ordem. Na prova com o motor real, um pedido que mandava escrever um arquivo não escreveu nada.
-- A resposta é um JSON conferido por esquema. Um projeto que o painel não conhece nunca é sugerido. A sugestão só muda
-  o projeto da janela com o clique da pessoa, e nada é enviado sozinho.
-- O evento da triagem guarda o projeto sugerido, o custo e a duração. O texto do pedido não vai para ele.
+- "Descobrir o destino" ("Find the destination") runs a Claude Code session with only `Read`, `Glob` and `Grep`. Shell,
+  writing, web search, subagents and skills are left off the list, and a permission rule denies any other tool.
+- The session does not load the user's or the project's configuration: no hooks, no MCP servers, no outside permission
+  rules. It runs in an empty folder of the panel data and only reads inside the registered projects.
+- The request's text and images go in as material, in their own markup. The session's instruction says nothing in
+  there is an order. In the proof with the real engine, a request that asked to write a file wrote nothing.
+- The answer is a JSON checked against a schema. A project the panel does not know is never suggested. The suggestion
+  only changes the window's project when the person clicks, and nothing is sent on its own.
+- The triage event keeps the suggested project, the cost and the duration. The request text does not go into it.
 
-### Dependências
+### Dependencies
 
-- Versões travadas, com o SDK do agente fixado.
-- Auditoria de dependências na integração contínua.
-- O front não carrega script de fora em tempo de execução.
+- Locked versions, with the agent SDK pinned.
+- Dependency audit in continuous integration.
+- The front end loads no outside script at runtime.
 
-## Quando houver modo de time
+## When there is a team mode
 
-A regra já fica escrita: **nenhum servidor compartilhado comanda agente na máquina de alguém.** Se um servidor de time
-existir, cada painel envia a ele só o resumo que a pessoa aceitou compartilhar. O caminho inverso, de comando, não
-existe. Mudar isso pede uma decisão registrada própria.
+The rule is already written: **no shared server commands an agent on someone's machine.** If a team server exists, each
+panel sends it only the summary the person agreed to share. The reverse path, for commands, does not exist. Changing
+this needs its own recorded decision.

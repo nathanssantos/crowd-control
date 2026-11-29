@@ -1,146 +1,147 @@
-# Pesquisa
+# Research
 
-Levantamento feito em 25/11/2026. Cada fato tem a fonte. O que não foi confirmado numa fonte primária está marcado
-como **não confirmado** e precisa de conferência antes de virar decisão.
+Survey done on 25/11/2026. Each fact has its source. What was not confirmed in a primary source is marked
+**not confirmed** and needs checking before it becomes a decision.
 
-O levantamento é do tempo do painel que dirigia o Claude Code pela tela. Desde a
-[ADR-0029](decisions/adr-0029-extensao-do-vscode.md), nada aqui dirige o Claude Code. As seções 1 e 2 ficam como o
-registro do que levou à decisão anterior. Valem ainda: a autenticação e o plano, as APIs das fontes e a base técnica.
+The survey dates from the time of the panel that drove Claude Code from a screen. Since
+[ADR-0029](decisions/adr-0029-extensao-do-vscode.md), nothing here drives Claude Code. Sections 1 and 2 stay as the
+record of what led to the earlier decision. Still valid: authentication and plan, the source APIs and the technical base.
 
-## 1. O que já existe para dirigir o Claude Code por uma tela
+## 1. What already exists to drive Claude Code from a screen
 
-| Ferramenta | Licença e base | Como fala com o Claude Code | Worktree por tarefa | Quadro de tarefas | Fontes de fora | Situação |
+| Tool | License and base | How it talks to Claude Code | Worktree per task | Task board | Outside sources | Status |
 |---|---|---|---|---|---|---|
-| vibe-kanban | Apache-2.0; servidor em Rust e tela web | Inicia o CLI com entrada e saída em JSON e um protocolo próprio para aprovações | Sim | Sim | Só revisões do GitHub | A empresa encerrou em 10/04/2026 e o quadro hospedado saiu do ar. Segue mantido pela comunidade |
-| opcode | AGPL-3.0; Tauri 2, React, Tailwind v4, SQLite | Inicia o CLI em modo sem permissão e lê os arquivos de histórico | Não | Não | Nenhuma | Ativo |
-| Conductor | Licença não informada (**não confirmado**); só macOS | Traz o próprio Claude Code embutido. Não diz se usa SDK ou CLI | Sim | Não citado | Começa de uma issue do Linear ou do GitHub. Slack por MCP | Ativo |
-| Nimbalyst (sucessor do Crystal) | MIT; Electron, React, SQLite, node-pty | Agent SDK | Sim | Quadro de sessões. Tarefas como arquivos no repositório | Nenhuma de fora | Ativo |
-| claude-squad | AGPL-3.0; interface de terminal sobre tmux | Roda o `claude` dentro de uma sessão tmux | Sim | Não | Só `gh` | Ativo |
-| Happy | MIT; celular, web e desktop, com retransmissão cifrada | Agent SDK | Não | Não | Nenhuma | Ativo |
-| claudecodeui | AGPL-3.0; React, Vite, Express, WebSocket, node-pty, SQLite | Agent SDK. Compartilha a configuração e as sessões de `~/.claude` | Não citado | Só por plugin | Issues do GitHub | Ativo |
-| CUI | — | SDK | — | — | — | Arquivado em 20/03/2026 |
-| Sculptor | MIT; Python e Electron | Um contêiner Docker por agente | Contêiner no lugar | Não | Revisões do GitHub | Prévia de pesquisa |
+| vibe-kanban | Apache-2.0; Rust server and web screen | Starts the CLI with JSON input and output and its own protocol for approvals | Yes | Yes | Only GitHub reviews | The company shut down on 10/04/2026 and the hosted board went offline. It is still maintained by the community |
+| opcode | AGPL-3.0; Tauri 2, React, Tailwind v4, SQLite | Starts the CLI in no-permission mode and reads the history files | No | No | None | Active |
+| Conductor | License not stated (**not confirmed**); macOS only | Bundles its own Claude Code. Does not say whether it uses the SDK or the CLI | Yes | Not mentioned | Starts from a Linear or GitHub issue. Slack through MCP | Active |
+| Nimbalyst (successor to Crystal) | MIT; Electron, React, SQLite, node-pty | Agent SDK | Yes | Session board. Tasks as files in the repository | None from outside | Active |
+| claude-squad | AGPL-3.0; terminal interface on top of tmux | Runs `claude` inside a tmux session | Yes | No | Only `gh` | Active |
+| Happy | MIT; mobile, web and desktop, with encrypted relay | Agent SDK | No | No | None | Active |
+| claudecodeui | AGPL-3.0; React, Vite, Express, WebSocket, node-pty, SQLite | Agent SDK. Shares the configuration and sessions of `~/.claude` | Not mentioned | Only through a plugin | GitHub issues | Active |
+| CUI | — | SDK | — | — | — | Archived on 20/03/2026 |
+| Sculptor | MIT; Python and Electron | One Docker container per agent | Container instead | No | GitHub reviews | Research preview |
 
-### O que a Anthropic já oferece
+### What Anthropic already offers
 
-- **Aplicativo de desktop.** Sessões em paralelo, revisão de diff e um painel de tarefas em segundo plano que lista os
-  subagentes. Conectores citados: GitHub, Slack e Linear. Não tem quadro de tarefas.
-- **Visão de agentes** (`claude agents`), em prévia de pesquisa. Um processo supervisor mantém as sessões vivas sem
-  terminal aberto. Os estados são: trabalhando, precisa de resposta, ociosa, concluída, falhou, parada. Dá para
-  responder perguntas por ali, mas pedido de permissão exige entrar na sessão. Subagentes não aparecem como linhas.
-  `claude agents --json` é o jeito suportado de ler o estado por fora.
-- **Agent SDK.** "Uma biblioteca que roda o binário do Claude Code". Entrega a função de permissão e de pergunta, a
-  marca que liga cada mensagem ao subagente dela, e a retomada de sessão.
+- **Desktop app.** Parallel sessions, diff review and a background task panel that lists the subagents. Connectors
+  mentioned: GitHub, Slack and Linear. It has no task board.
+- **Agent view** (`claude agents`), in research preview. A supervisor process keeps sessions alive without an open
+  terminal. The states are: working, needs an answer, idle, done, failed, stopped. You can answer questions from
+  there, but a permission request requires entering the session. Subagents do not appear as rows.
+  `claude agents --json` is the supported way to read the state from outside.
+- **Agent SDK.** "A library that runs the Claude Code binary". It provides the permission and question function, the
+  mark that ties each message to its subagent, and session resume.
 
-### O que falta em todas
+### What all of them lack
 
-- Nenhuma junta vários boards e um chat numa lista pessoal. Nenhuma lê Teams, Jira ou ClickUp.
-- Nenhuma planeja as próximas tarefas entre fontes.
-- Nenhuma mostra a árvore de subagentes de várias sessões ao vivo. A visão oficial deixa os subagentes de fora.
-- Nenhuma tem assistente de configuração para quem não programa.
+- None brings several boards and a chat together into a personal list. None reads Teams, Jira or ClickUp.
+- None plans the next tasks across sources.
+- None shows the subagent tree of several sessions live. The official view leaves subagents out.
+- None has a setup wizard for people who do not program.
 
-Esse conjunto é o que justifica o Crowd Control existir.
+This set is what justifies Crowd Control existing.
 
-### O que vale aproveitar
+### What is worth reusing
 
-| Ideia | De onde |
+| Idea | From where |
 |---|---|
-| Os estados de sessão e o grupo "precisa de resposta" | Visão de agentes |
-| Um serviço que sobrevive à tela | Visão de agentes, claudecodeui |
-| Compartilhar `~/.claude`, para a sessão continuar usável no terminal | claudecodeui |
-| Worktree por tarefa, com limpeza | vibe-kanban, Conductor, Nimbalyst |
-| Começar um trabalho a partir de uma issue | Conductor |
-| Não depender de serviço hospedado | A lição do vibe-kanban: o quadro morreu com a empresa |
+| The session states and the "needs an answer" group | Agent view |
+| A service that outlives the screen | Agent view, claudecodeui |
+| Sharing `~/.claude`, so the session stays usable in the terminal | claudecodeui |
+| Worktree per task, with cleanup | vibe-kanban, Conductor, Nimbalyst |
+| Starting work from an issue | Conductor |
+| Not depending on a hosted service | The vibe-kanban lesson: the board died with the company |
 
-### Por que não partir de uma delas
+### Why not start from one of them
 
-- As que mais se parecem com o pedido têm licença AGPL. Dá para ler como referência, mas código delas não entra aqui.
-- A de licença permissiva mais próxima é um editor completo, com outro foco.
-- O que falta em todas é justamente o centro deste projeto: afazeres de várias fontes e setup pela tela.
+- The ones most similar to the request have an AGPL license. They can be read as reference, but their code does not
+  come in here.
+- The closest one with a permissive license is a full editor, with another focus.
+- What all of them lack is exactly the center of this project: to-dos from several sources and setup from the screen.
 
-A decisão é construir a base própria e aproveitar as ideias.
+The decision is to build our own base and reuse the ideas.
 
-## 2. Como dirigir o Claude Code por fora
+## 2. How to drive Claude Code from outside
 
-O detalhe ficou no repositório `crowd-control-classic`, em `docs/motor-claude-code.md`. Os pontos que decidiram a
-arquitetura do painel antigo:
+The detail stayed in the `crowd-control-classic` repository, in `docs/motor-claude-code.md`. The points that decided the
+old panel's architecture:
 
-- O pacote é `@anthropic-ai/claude-agent-sdk`, versão 0.3.332 em 25/11/2026.
-- Sem opção extra, a sessão pelo SDK lê a mesma configuração do CLI: projeto, usuário e local.
-- `canUseTool` recebe tanto pedido de permissão quanto pergunta com opções, e pode ficar pendente sem prazo.
-- As mensagens de subagente trazem a marca do pai. Dá para montar a árvore inteira.
-- `listSessions()` e `getSessionMessages()` leem as sessões da máquina.
-- A configuração aceita hooks do tipo `http`, que avisam um servidor local.
-- A API experimental de sessão (`createSession`) foi removida na versão 0.3.142.
-- Times de agentes são recurso do CLI, não configurável pelo SDK.
+- The package is `@anthropic-ai/claude-agent-sdk`, version 0.3.332 on 25/11/2026.
+- With no extra option, an SDK session reads the same configuration as the CLI: project, user and local.
+- `canUseTool` receives both permission requests and questions with options, and can stay pending with no deadline.
+- Subagent messages carry the parent's mark. The whole tree can be built.
+- `listSessions()` and `getSessionMessages()` read the machine's sessions.
+- The configuration accepts `http` hooks, which notify a local server.
+- The experimental session API (`createSession`) was removed in version 0.3.142.
+- Agent teams are a CLI feature, not configurable through the SDK.
 
-### Autenticação e plano
+### Authentication and plan
 
-- A documentação diz que quem constrói produto sobre o SDK deve usar chave de API, e que terceiros não podem oferecer
-  login do claude.ai nos seus produtos.
-- A mesma página diz que isso não impede uma pessoa de entrar no Claude Code, sem modificação, com a própria
-  assinatura.
-- Um artigo de suporte diz que a separação do uso do SDK, prevista para junho de 2026, está pausada: o SDK e o
-  `claude -p`, com login de plano, seguem consumindo os limites da assinatura. Desde 07/10/2026, os planos Max, Ultra e
-  Team incluem créditos mensais de API, usados com chave.
+- The documentation says that whoever builds a product on the SDK must use an API key, and that third parties cannot
+  offer claude.ai login in their products.
+- The same page says this does not stop a person from signing in to Claude Code, unmodified, with their own
+  subscription.
+- A support article says that the separation of SDK usage, planned for June 2026, is paused: the SDK and
+  `claude -p`, with plan login, keep consuming the subscription limits. Since 07/10/2026, the Max, Ultra and Team plans
+  include monthly API credits, used with a key.
 
-Leitura para este projeto: usar o Claude Code na própria máquina, com o próprio login, funciona hoje e consome o limite
-do plano da pessoa. O Crowd Control só lê a conta e o consumo. A regra já esteve para mudar, então a decisão para o
-escritório fica registrada à parte (`docs/decisions/adr-0007-autenticacao-do-claude.md`).
+Reading for this project: using Claude Code on one's own machine, with one's own login, works today and consumes the
+person's plan limit. Crowd Control only reads the account and the usage. The rule has been about to change before, so
+the decision for the office is recorded separately (`docs/decisions/adr-0007-autenticacao-do-claude.md`).
 
-### Sinais de progresso
+### Progress signals
 
-O que o Claude Code emite e servia, no painel antigo, para desenhar o fluxo de uma sessão:
+What Claude Code emits and what, in the old panel, served to draw a session's flow:
 
-| Sinal | O que a documentação diz |
+| Signal | What the documentation says |
 |---|---|
-| Lista de tarefas do agente | As ferramentas são `TaskCreate`, `TaskGet`, `TaskList` e `TaskUpdate`. As tarefas têm três estados e podem depender umas das outras. Os nomes dos campos **não estão documentados**. Elas vêm ligadas por padrão só em alguns modelos |
-| Chamada de skill | O agente chama a ferramenta `Skill`. Quando a pessoa digita o comando, o texto da skill entra como uma mensagem, e o hook `UserPromptExpansion` dispara com o nome do comando |
-| Fim de uma skill | Não há sinal para a skill que roda na conversa principal. A skill em contexto separado tem resultado próprio |
-| Subagentes | Marca do pai em cada mensagem e mensagens de tarefa em segundo plano |
-| Fluxos determinísticos do Claude Code | Documentados, com fases declaradas no script. A exposição do progresso a um programa hospedeiro **não está documentada** |
-| Metadado próprio no cabeçalho da skill | Chaves desconhecidas são ignoradas, e não há indicação de que cheguem ao programa hospedeiro. Por isso o fluxo fica num arquivo à parte |
-| Segurar uma chamada | `canUseTool` pode ficar pendente sem prazo. As funções de hook têm prazo, de duração não informada |
+| Agent task list | The tools are `TaskCreate`, `TaskGet`, `TaskList` and `TaskUpdate`. Tasks have three states and can depend on one another. The field names **are not documented**. They are on by default only in some models |
+| Skill call | The agent calls the `Skill` tool. When the person types the command, the skill text enters as a message, and the `UserPromptExpansion` hook fires with the command name |
+| End of a skill | There is no signal for a skill that runs in the main conversation. A skill in a separate context has its own result |
+| Subagents | The parent's mark on each message and background task messages |
+| Claude Code deterministic flows | Documented, with phases declared in the script. Exposing progress to a host program **is not documented** |
+| Custom metadata in the skill header | Unknown keys are ignored, and there is no sign that they reach the host program. That is why the flow lives in a separate file |
+| Holding a call | `canUseTool` can stay pending with no deadline. Hook functions have a deadline, of unstated duration |
 
-## 3. APIs das fontes
+## 3. Source APIs
 
-O detalhe e as consequências estão em `docs/conectores.md`.
+The detail and the consequences are in `docs/conectores.md`.
 
-| Fonte | Fato | Fonte do fato |
+| Source | Fact | Source of the fact |
 |---|---|---|
-| Teams | Ler conversas pede `Chat.Read` delegada, sem consentimento do administrador | Referência de permissões do Graph |
-| Teams | Ler mensagens de canal com permissão delegada exige consentimento do administrador | Referência de permissões do Graph |
-| Teams | Aviso de mudança exige endereço HTTPS público | Documentação de notificações do Graph |
-| Teams | Não há endereço de "minhas menções". A mensagem traz a lista de mencionados | Documentação de mensagens do Graph |
-| Teams | Limites numéricos específicos do Teams | **não confirmado** |
-| Jira | A busca é `/rest/api/3/search/jql`. A antiga foi removida | Base de conhecimento da Atlassian |
-| Jira | A cota por pontos (desde 02/03/2026) vale para aplicativos OAuth. Token de API não é afetado | Documentação de limites do Jira |
-| Jira | Webhook criado por API vence em 30 dias | Documentação de webhooks do Jira |
-| ClickUp | 100 requisições por minuto por token na maioria dos planos | Documentação de limites do ClickUp |
-| ClickUp | Servidor MCP oficial em beta, só com OAuth | Documentação do ClickUp |
-| GitHub | Resposta 304 a uma consulta condicional não conta na cota | Boas práticas da API do GitHub |
-| GitHub | A busca permite 30 requisições por minuto | Documentação da busca do GitHub |
-| GitLab | Limite por plano, com dois números diferentes na documentação | **não confirmado** |
+| Teams | Reading chats needs delegated `Chat.Read`, without administrator consent | Graph permissions reference |
+| Teams | Reading channel messages with delegated permission requires administrator consent | Graph permissions reference |
+| Teams | Change notifications require a public HTTPS address | Graph notifications documentation |
+| Teams | There is no "my mentions" address. The message carries the list of people mentioned | Graph messages documentation |
+| Teams | Teams-specific numeric limits | **not confirmed** |
+| Jira | Search is `/rest/api/3/search/jql`. The old one was removed | Atlassian knowledge base |
+| Jira | The points-based quota (since 02/03/2026) applies to OAuth apps. API tokens are not affected | Jira rate limit documentation |
+| Jira | A webhook created through the API expires in 30 days | Jira webhooks documentation |
+| ClickUp | 100 requests per minute per token on most plans | ClickUp rate limit documentation |
+| ClickUp | Official MCP server in beta, OAuth only | ClickUp documentation |
+| GitHub | A 304 response to a conditional request does not count against the quota | GitHub API best practices |
+| GitHub | Search allows 30 requests per minute | GitHub search documentation |
+| GitLab | Limit per plan, with two different numbers in the documentation | **not confirmed** |
 
-## 4. Escolhas de base
+## 4. Base choices
 
-| Assunto | O que as fontes dizem | Decisão |
+| Subject | What the sources say | Decision |
 |---|---|---|
-| Empacotamento | O SDK roda o binário do Claude Code a partir de um processo Node. O Tauri rodaria o Node como binário auxiliar, e o guia oficial só cobre processo curto | Serviço Node à parte, painel no navegador. Uma casca de bandeja fica para depois |
-| Banco | O Drizzle suporta `better-sqlite3`, `node:sqlite` e libsql. O `node:sqlite` ainda é candidato a estável. Trocar para Postgres pede um segundo esquema | `better-sqlite3` com Drizzle, atrás de uma porta |
-| Tempo real | O SSE sobre HTTP/1.1 fica limitado a 6 conexões por domínio | WebSocket para eventos, HTTP para comandos |
-| Componentes | O Radix Primitives segue com versões novas. O shadcn/ui passou a usar Base UI por padrão e afirma que o Radix não foi abandonado | Radix, isolado num pacote próprio |
-| Estilo | Tailwind v4 é a versão atual | Tailwind v4 |
-| Arrastar | O dnd-kit traz teclado e leitor de tela prontos. A biblioteca da Atlassian deixa a acessibilidade por conta de quem usa | dnd-kit, mais o menu "Mover para…" |
-| Árvore | O React Aria Tree é acessível e virtualizado | React Aria Tree, a confirmar com protótipo |
-| Grafo de fluxo | O React Flow (`@xyflow/react`, MIT) traz teclado e foco por padrão e aceita nós dentro de nós. A documentação dele aponta um defeito aberto do dagre com grupos ligados a nós de fora, e apresenta o elkjs como a opção mais capaz | React Flow com elkjs |
-| Assistente de passos | O React Hook Form documenta formulário de vários passos com um esquema por passo | React Hook Form e Zod |
-| Segredos | O keytar foi arquivado em 2022. O `@napi-rs/keyring` traz binários prontos (manutenção **não confirmada**) | `@napi-rs/keyring`, a confirmar na fase 0 |
-| Contrato de plugin | Grafana pede `query` e `testDatasource`. Raycast desenha as preferências a partir do manifesto. n8n separa a credencial do nó | Manifesto com esquema de configuração, teste de conexão, sincronização com cursor |
+| Packaging | The SDK runs the Claude Code binary from a Node process. Tauri would run Node as a sidecar binary, and the official guide only covers short-lived processes | Separate Node service, panel in the browser. A tray shell comes later |
+| Database | Drizzle supports `better-sqlite3`, `node:sqlite` and libsql. `node:sqlite` is still a release candidate. Switching to Postgres needs a second schema | `better-sqlite3` with Drizzle, behind a port |
+| Real time | SSE over HTTP/1.1 is limited to 6 connections per domain | WebSocket for events, HTTP for commands |
+| Components | Radix Primitives keeps shipping new versions. shadcn/ui switched to Base UI by default and states that Radix was not abandoned | Radix, isolated in its own package |
+| Styling | Tailwind v4 is the current version | Tailwind v4 |
+| Drag and drop | dnd-kit comes with keyboard and screen reader support built in. Atlassian's library leaves accessibility to the user | dnd-kit, plus the "Mover para…" ("Move to…") menu |
+| Tree | React Aria Tree is accessible and virtualized | React Aria Tree, to be confirmed with a prototype |
+| Flow graph | React Flow (`@xyflow/react`, MIT) has keyboard and focus by default and accepts nodes inside nodes. Its documentation points to an open dagre defect with groups linked to outside nodes, and presents elkjs as the more capable option | React Flow with elkjs |
+| Step wizard | React Hook Form documents multi-step forms with one schema per step | React Hook Form and Zod |
+| Secrets | keytar was archived in 2022. `@napi-rs/keyring` ships prebuilt binaries (maintenance **not confirmed**) | `@napi-rs/keyring`, to be confirmed in phase 0 |
+| Plugin contract | Grafana asks for `query` and `testDatasource`. Raycast draws the preferences from the manifest. n8n separates the credential from the node | Manifest with a configuration schema, connection test, cursor-based sync |
 
-## Fontes
+## Sources
 
-### Ferramentas existentes
+### Existing tools
 
 - https://raw.githubusercontent.com/BloopAI/vibe-kanban/HEAD/README.md
 - https://www.vibekanban.com/blog/shutdown
@@ -178,7 +179,7 @@ O detalhe e as consequências estão em `docs/conectores.md`.
 - https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api
 - https://docs.gitlab.com/user/gitlab_com/rate_limits/
 
-### Base técnica
+### Technical base
 
 - https://v2.tauri.app/learn/sidecar-nodejs/
 - https://orm.drizzle.team/docs/connect-node-sqlite
