@@ -51,6 +51,15 @@ export { createModelJudge, createModelRelayCheck, type ModelCheckOptions } from 
 export { type AssistantTurn, FIXED_RULES, type Persona } from './prompt.ts';
 export { type StartQuery } from './start-query.ts';
 export { createSentenceCutter, cutSentences, type SentenceCutter } from './sentences.ts';
+export {
+  type AnswerSummary,
+  type AnswerSummaryRequest,
+  createModelAnswerSummarizer,
+  SPOKEN_SUMMARY_MODEL,
+  SPOKEN_SUMMARY_RULES,
+  SPOKEN_SUMMARY_WAIT_MS,
+  type SummarizeAnswer,
+} from './spoken-summary.ts';
 export { type SituationInput, situationDelta, situationText } from './situation.ts';
 export {
   ALWAYS_LOADED_TOOLS,

@@ -50,13 +50,14 @@ export interface BrainTurn {
   name: string;
   model: string;
   persona: PersonaForTurn;
+  answersNotice?: string;
 }
 
 export type BrainEvent =
   | { kind: 'started'; turnId: string; text: string; source: 'typed' | 'service' }
   | { kind: 'piece'; turnId: string; text: string }
   | { kind: 'acted'; turnId: string }
-  | { kind: 'done'; turnId: string; waitsForYou: boolean }
+  | { kind: 'done'; turnId: string; waitsForYou: boolean; notice?: boolean }
   | { kind: 'failed'; turnId: string; reason: string };
 
 export interface Brain {

@@ -15,6 +15,15 @@ const ANSWERED_IN_THE_TERMINAL: Readonly<Record<SpeechLanguage, string>> = {
   en: 'I answered in the terminal.',
 };
 
+const NOTICE_MARK: Readonly<Record<SpeechLanguage, string>> = {
+  'pt-BR': 'Aviso:',
+  en: 'Notice:',
+};
+
+export function noticeMark(language: SpeechLanguage): string {
+  return NOTICE_MARK[language];
+}
+
 export function answeredInTheTerminal(language: SpeechLanguage): string {
   return ANSWERED_IN_THE_TERMINAL[language];
 }

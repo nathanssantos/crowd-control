@@ -921,8 +921,13 @@ O texto daqui para baixo é a personalidade: como ele fala e para que serve.
 - **Your utterance to a project assistant is shown before it goes (decided).** The sentence appears on the face for
   about three seconds and goes on by itself, unless you say "não" ("no") or correct it. With TARS, which does not touch
   code, it goes straight.
-- **The spoken answer is a summary.** A code agent's answer is long, with tables and code. The voice says one or two
-  sentences, and the full text stays in the terminal and in the caption.
+- **The spoken answer is a summary (built, ADR-0041).** A code agent's answer is long, with tables and code. A fast
+  model turns the final answer into two to four spoken sentences, with the question to you when there is one. If it
+  takes more than 4 s or fails, the voice says whole paragraphs and list items, never a sentence cut at a colon. The
+  full text stays in the terminal, and "O resto está na tela." is said only when something was left out.
+- **TARS's notices are marked, and your reply goes back to TARS (built, ADR-0041).** While a project conversation is
+  attached, TARS's speech starts with "Aviso:". What you say in the window right after it goes to TARS; outside that
+  window, it goes to the project conversation.
 - **TARS is still the one who coordinates.** Sending a request to a project's assistant is the same "request to an
   agent" of section 7, with the same rules.
 

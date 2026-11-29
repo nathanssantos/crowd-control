@@ -10,6 +10,7 @@ import {
   createModelCardWriter,
   createModelOwnerCardWriter,
   type OwnerCardWriter,
+  createModelAnswerSummarizer,
   createModelChecker,
   createModelJudge,
   createModelRelayCheck,
@@ -19,6 +20,9 @@ import {
   type RewriteInput,
   type UserServerDefinitions,
   type RunAssistantTool,
+  SPOKEN_SUMMARY_MODEL,
+  SPOKEN_SUMMARY_WAIT_MS,
+  type SummarizeAnswer,
 } from '@crowd-control/assistant-brain';
 import {
   type AssistantGate,
@@ -164,6 +168,7 @@ export interface AssistantBrainServicesOptions {
   git?: RunGit;
   writeCard?: CardWriter;
   writeOwnerCard?: OwnerCardWriter;
+  summarizeAnswer?: SummarizeAnswer;
   desktop?: () => AssistantDesktop | null;
 }
 
@@ -864,6 +869,18 @@ function followProjectEvent(parts: ProjectEventParts, event: Recorded): void {
   }
 }
 
+function answerSummarizer({ options, modelCheck }: ServiceContext): SummarizeAnswer {
+  return (
+    options.summarizeAnswer ??
+    ((request) =>
+      createModelAnswerSummarizer({
+        ...modelCheck(),
+        model: SPOKEN_SUMMARY_MODEL,
+        timeoutMs: SPOKEN_SUMMARY_WAIT_MS,
+      })(request))
+  );
+}
+
 function projectTerminalBrain(
   { context, commands }: Pick<WiringParts, 'context' | 'commands'>,
   links: Parameters<ProjectConversationsOptions['brainFor']>[0],
@@ -879,6 +896,7 @@ function projectTerminalBrain(
     seen: links.seen,
     language: context.answerLanguage,
     speech: 'final_answer',
+    summarize: answerSummarizer(context),
   });
 }
 
@@ -1297,6 +1315,7 @@ function createBrains(wiring: WiringParts, gate: AssistantGate) {
     inTerminal: () => handedOverTerminal(wiring.state) !== null,
     project: () => currentProject()?.brain ?? null,
     projects,
+    language: wiring.context.answerLanguage,
   });
   return {
     ...tools,

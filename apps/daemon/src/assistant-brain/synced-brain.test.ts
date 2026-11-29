@@ -142,3 +142,108 @@ describe('a project conversation attached to the window', () => {
     expect(heard).toEqual([{ kind: 'done', turnId: 'p-1', waitsForYou: false }]);
   });
 });
+
+describe('the root speaking while a project conversation is attached', () => {
+  function attachedRig(language: 'pt-BR' | 'en' = 'pt-BR') {
+    const calls: string[] = [];
+    const service = {
+      ...part('service', calls),
+      release: () => undefined,
+      resume: () => undefined,
+      released: () => false,
+      lastPersona: () => null,
+      warm: () => Promise.resolve(),
+    };
+    const terminal = part('terminal', calls);
+    const project = part('project', calls);
+    const sent: { to: string; turn: BrainTurn }[] = [];
+    const recording = (name: string) => (turn: BrainTurn) => sent.push({ to: name, turn });
+    let attached = true;
+    let inTerminal = false;
+    const brain = createSyncedBrain({
+      service: { ...service, send: recording('service') },
+      terminal: { ...terminal, send: recording('terminal') } as unknown as TerminalBrain,
+      inTerminal: () => inTerminal,
+      project: () =>
+        attached ? ({ ...project, send: recording('project') } as unknown as TerminalBrain) : null,
+      language: () => language,
+    });
+    const heard: BrainEvent[] = [];
+    brain.listen((event) => heard.push(event));
+    return {
+      brain,
+      heard,
+      sent,
+      service,
+      terminal,
+      detach: () => (attached = false),
+      openInTerminal: () => (inTerminal = true),
+    };
+  }
+
+  it('its speech starts with the notice mark once per turn, and its end says it was a notice', () => {
+    const { heard, service } = attachedRig();
+    service.emit({
+      kind: 'piece',
+      turnId: 'service-1',
+      text: 'A sessão do seletor mandou outra pergunta.',
+    });
+    service.emit({ kind: 'piece', turnId: 'service-1', text: ' Ela espera você.' });
+    service.emit({ kind: 'done', turnId: 'service-1', waitsForYou: false });
+    expect(heard).toEqual([
+      {
+        kind: 'piece',
+        turnId: 'service-1',
+        text: 'Aviso: A sessão do seletor mandou outra pergunta.',
+      },
+      { kind: 'piece', turnId: 'service-1', text: ' Ela espera você.' },
+      { kind: 'done', turnId: 'service-1', waitsForYou: false, notice: true },
+    ]);
+  });
+
+  it('the mark is in the voice language, and the root in its own terminal is marked too', () => {
+    const { heard, terminal, openInTerminal } = attachedRig('en');
+    openInTerminal();
+    terminal.emit({
+      kind: 'piece',
+      turnId: 'terminal-service-1',
+      text: 'The picker session asked again.',
+    });
+    expect(heard).toEqual([
+      {
+        kind: 'piece',
+        turnId: 'terminal-service-1',
+        text: 'Notice: The picker session asked again.',
+      },
+    ]);
+  });
+
+  it('with no project conversation attached, the root speaks unmarked', () => {
+    const { heard, service, detach } = attachedRig();
+    detach();
+    service.emit({ kind: 'piece', turnId: 'service-1', text: 'Mesclei a revisão.' });
+    service.emit({ kind: 'done', turnId: 'service-1', waitsForYou: false });
+    expect(heard).toEqual([
+      { kind: 'piece', turnId: 'service-1', text: 'Mesclei a revisão.' },
+      { kind: 'done', turnId: 'service-1', waitsForYou: false },
+    ]);
+  });
+
+  it('a request that answers a notice goes to the root, and any other request to the attached conversation', () => {
+    const { brain, sent, openInTerminal } = attachedRig();
+    brain.send({ ...TURN, turnId: 'turn-2', text: 'já respondi ela', answersNotice: 'service-1' });
+    brain.send({ ...TURN, turnId: 'turn-3', text: 'então abre o PR' });
+    openInTerminal();
+    brain.send({
+      ...TURN,
+      turnId: 'turn-4',
+      text: 'tudo bem',
+      answersNotice: 'terminal-service-1',
+    });
+    expect(sent.map(({ to, turn }) => [to, turn.text])).toEqual([
+      ['service', 'já respondi ela'],
+      ['project', 'então abre o PR'],
+      ['terminal', 'tudo bem'],
+    ]);
+  });
+});

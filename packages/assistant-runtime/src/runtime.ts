@@ -81,6 +81,7 @@ interface Turn {
   listensAfter: boolean;
   acted: boolean;
   held: string;
+  notice: boolean;
 }
 
 interface Continuable {
@@ -185,6 +186,7 @@ interface Core {
   wokeByVoice: boolean;
   pendingRequest: PendingRequest | null;
   windowState: AssistantStatus['window'];
+  noticeWindow: string | null;
 }
 
 function createCore(options: AssistantRuntimeOptions): Core {
@@ -224,6 +226,7 @@ function createCore(options: AssistantRuntimeOptions): Core {
     wokeByVoice: options.settings().wakeByVoice,
     pendingRequest: null,
     windowState: NO_WINDOW,
+    noticeWindow: null,
   };
 }
 
@@ -438,6 +441,7 @@ function openConversation(core: Core): void {
 function fallAsleep(core: Core, sleep: { tone: boolean }): void {
   if (core.conversation !== 'open') return;
   core.conversation = 'asleep';
+  core.noticeWindow = null;
   cancelTimer(core, 'conversation');
   send(core, { kind: 'follow_up', seconds: null });
   if (core.phase === 'listening' && core.talk === 'none') core.phase = 'idle';
@@ -559,7 +563,10 @@ function finishTurn(core: Core): void {
   core.turn = null;
   unduck(core);
   if (foreground) core.phase = waits ? 'waiting' : 'idle';
-  if (speaksAloud(core.options.settings()) && finished.listensAfter) armWindow(core);
+  const opensWindow = speaksAloud(core.options.settings()) && finished.listensAfter;
+  const noticeWindowOpens = opensWindow && finished.notice && core.conversation === 'open';
+  core.noticeWindow = noticeWindowOpens ? finished.id : null;
+  if (opensWindow) armWindow(core);
 }
 
 function speechAlreadyEnded(core: Core): void {
@@ -591,12 +598,19 @@ function openTurn(core: Core, opening: { id: string; listensAfter?: boolean }): 
     listensAfter,
     acted: false,
     held: '',
+    notice: false,
   };
+  core.noticeWindow = null;
   core.phase = 'thinking';
 }
 
-function startTurn(core: Core, text: string): void {
+function noticeAnswered(core: Core): string | null {
+  return core.turn === null ? core.noticeWindow : null;
+}
+
+function startTurn(core: Core, request: { text: string; answersNotice: string | null }): void {
   const { options } = core;
+  const { text, answersNotice } = request;
   const id = options.newId();
   const current = options.settings();
   openTurn(core, { id });
@@ -606,6 +620,7 @@ function startTurn(core: Core, text: string): void {
     name: current.name,
     model: current.model,
     persona: options.persona(),
+    ...(answersNotice === null ? {} : { answersNotice }),
   });
 }
 
@@ -666,7 +681,7 @@ function sendPendingRequest(core: Core): void {
   personLine(core, { id: sent.id, text: sent.text, outcome: 'done' });
   giveWayToANewRequest(core);
   cancelTimer(core, 'conversation');
-  startTurn(core, sent.text);
+  startTurn(core, { text: sent.text, answersNotice: null });
   if (!speaksAloud(core.options.settings())) armWindow(core);
 }
 
@@ -807,7 +822,8 @@ function heldOrDropped(core: Core, utterance: { heard: HeardUtterance; kind: Add
     armWindow(core);
     return true;
   }
-  if (kind === 'request' && (core.pendingRequest !== null || holdsSpokenRequests(core))) {
+  const holds = core.pendingRequest !== null || holdsSpokenRequests(core);
+  if (kind === 'request' && noticeAnswered(core) === null && holds) {
     core.talk = 'none';
     core.continuable = null;
     holdRequest(core, { text: heard.text, id: heard.id });
@@ -836,9 +852,10 @@ function answerRequest(
 ): void {
   const { joined, request, captionId, captionAt } = answered.person;
   if (joined && core.turn !== null && core.turn.caption.text !== '') showTurn(core, { cut: true });
+  const answersNotice = noticeAnswered(core);
   giveWayToANewRequest(core);
   cancelTimer(core, 'conversation');
-  startTurn(core, request);
+  startTurn(core, { text: request, answersNotice });
   if (core.turn !== null && !answered.overlapsOwnVoice) {
     core.continuable = {
       turnId: core.turn.id,
@@ -1121,6 +1138,7 @@ function followBrain(
     case 'done':
       turn.done = true;
       turn.waitsForYou = event.waitsForYou;
+      turn.notice = event.notice === true;
       showTurn(core, { outcome: 'done' });
       if (turn.pending.length === 0 && !core.continuing) finishTurn(core);
       break;

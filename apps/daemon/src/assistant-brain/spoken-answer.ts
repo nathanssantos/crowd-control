@@ -1,6 +1,10 @@
+import type { AnswerSummary, SummarizeAnswer } from '@crowd-control/assistant-brain';
 import type { SpeechLanguage } from '@crowd-control/assistant-gate';
+import { answeredInTheTerminal } from './service-speech.ts';
 
 export const SPOKEN_BUDGET = 400;
+export const DIRECT_ANSWER_LENGTH = 240;
+export const SUMMARY_LENGTH_LIMIT = 500;
 const FUNCTION_WORDS: Readonly<Record<SpeechLanguage, ReadonlySet<string>>> = {
   'pt-BR': new Set([
     'o',
@@ -51,6 +55,12 @@ const FENCE = /```[\s\S]*?(?:```|$)/gu;
 const INLINE_CODE = /`[^`\n]*`/gu;
 const BARE_ADDRESS = /\b(?:https?:\/\/|www\.)\S+/giu;
 const HEADING_OR_BULLET = /^\s*(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+)/u;
+const HEADING = /^\s*#{1,6}\s+/u;
+const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/u;
+const TABLE_ROW = /^\s*\|/u;
+const INDENTED = /^\s+\S/u;
+const ENDS_A_THOUGHT = /[.!?…:]$/u;
+
 const EMPHASIS = /(\*\*|__|\*|_)(\S[^*_]*)\1/gu;
 const SENTENCE_END = /[.!?…](?=\s|$)/gu;
 
@@ -165,4 +175,184 @@ export function languageOfText(text: string): SpeechLanguage | null {
   const english = count('en');
   if (portuguese === english) return null;
   return portuguese > english ? 'pt-BR' : 'en';
+}
+
+interface RawUnits {
+  units: string[];
+  leftOut: boolean;
+}
+
+interface UnitReader {
+  units: string[][];
+  current: string[] | null;
+  currentIsItem: boolean;
+  leftOut: boolean;
+}
+
+function closeUnit(reader: UnitReader): void {
+  if (reader.current !== null) reader.units.push(reader.current);
+  reader.current = null;
+  reader.currentIsItem = false;
+}
+
+function readLine(reader: UnitReader, line: string): void {
+  if (line.trim() === '' || HEADING.test(line)) {
+    closeUnit(reader);
+    return;
+  }
+  if (TABLE_ROW.test(line)) {
+    reader.leftOut = true;
+    closeUnit(reader);
+    return;
+  }
+  const continuesItem = reader.currentIsItem && INDENTED.test(line) && !LIST_ITEM.test(line);
+  if (LIST_ITEM.test(line) || (reader.currentIsItem && !continuesItem)) closeUnit(reader);
+  if (reader.current === null) {
+    reader.current = [];
+    reader.currentIsItem = LIST_ITEM.test(line);
+  }
+  reader.current.push(line);
+}
+
+function rawUnitsOf(answer: string): RawUnits {
+  const withoutFences = answer.replace(FENCE, '\n\n');
+  const reader: UnitReader = {
+    units: [],
+    current: null,
+    currentIsItem: false,
+    leftOut: withoutFences !== answer,
+  };
+  for (const line of withoutFences.split('\n')) readLine(reader, line);
+  closeUnit(reader);
+  return { units: reader.units.map((lines) => lines.join('\n')), leftOut: reader.leftOut };
+}
+
+function spokenUnitsOf(answer: string): { units: string[]; leftOut: boolean } {
+  const raw = rawUnitsOf(answer);
+  let leftOut = raw.leftOut;
+  const units = raw.units.flatMap((unit) => {
+    const read = readable(unit);
+    if (read.leftOut) leftOut = true;
+    if (read.text === '') return [];
+    return [ENDS_A_THOUGHT.test(read.text) ? read.text : `${read.text}.`];
+  });
+  return { units, leftOut };
+}
+
+function thoughtGroups(units: readonly string[]): string[] {
+  const groups: string[] = [];
+  for (let index = 0; index < units.length; index += 1) {
+    const unit = units[index] ?? '';
+    const next = units[index + 1];
+    if (!unit.endsWith(':')) groups.push(unit);
+    else if (next === undefined) groups.push(`${unit.slice(0, -1)}.`);
+    else {
+      groups.push(`${unit} ${next}`);
+      index += 1;
+    }
+  }
+  return groups;
+}
+
+function sentencesOf(text: string): string[] {
+  const sentences: string[] = [];
+  let start = 0;
+  for (const match of text.matchAll(SENTENCE_END)) {
+    sentences.push(text.slice(start, match.index + 1).trim());
+    start = match.index + 1;
+  }
+  const rest = text.slice(start).trim();
+  return rest === '' ? sentences : [...sentences, rest];
+}
+
+function wholeSentencesWithin(text: string, room: number): string {
+  if (text.length <= room) return text;
+  const sentences = sentencesOf(text);
+  let kept = sentences[0] ?? text;
+  for (const sentence of sentences.slice(1)) {
+    if (kept.length + 1 + sentence.length > room) break;
+    kept = `${kept} ${sentence}`;
+  }
+  return kept;
+}
+
+function lastQuestionIn(units: readonly string[]): string | null {
+  const last = units.at(-1);
+  if (last === undefined) return null;
+  return sentencesOf(last).findLast((sentence) => sentence.endsWith('?')) ?? null;
+}
+
+export function questionToTheOwner(answer: string): string | null {
+  return lastQuestionIn(spokenUnitsOf(answer).units);
+}
+
+function groupsWithin(groups: readonly string[], budget: number): SpokenPart {
+  const [first, ...rest] = groups;
+  if (first === undefined) return { text: '', leftOut: false };
+  let text = wholeSentencesWithin(first, budget);
+  let leftOut = text !== first;
+  for (const group of rest) {
+    if (leftOut || text.length + 1 + group.length > budget) {
+      leftOut = true;
+      break;
+    }
+    text = `${text} ${group}`;
+  }
+  return { text, leftOut };
+}
+
+export function spokenFallback(answer: string, budget = SPOKEN_BUDGET): SpokenPart {
+  const { units, leftOut: dropped } = spokenUnitsOf(answer);
+  const kept = groupsWithin(thoughtGroups(units), budget);
+  const question = lastQuestionIn(units);
+  if (question === null || kept.text.includes(question)) {
+    return { text: kept.text, leftOut: dropped || kept.leftOut };
+  }
+  return { text: `${kept.text} ${question}`.trim(), leftOut: true };
+}
+
+export function acceptedSummary(
+  summary: AnswerSummary | null,
+  answered: { answer: string; language: SpeechLanguage },
+): SpokenPart | null {
+  if (summary === null) return null;
+  const text = readable(summary.spoken).text;
+  if (text === '' || text.length > SUMMARY_LENGTH_LIMIT) return null;
+  const written = languageOfText(text);
+  if (written !== null && written !== answered.language) return null;
+  if (questionToTheOwner(answered.answer) !== null && !text.includes('?')) return null;
+  return { text, leftOut: summary.leftOut };
+}
+
+function writtenInAnotherLanguage(answer: string, language: SpeechLanguage): boolean {
+  const written = languageOfText(answer);
+  return written !== null && written !== language;
+}
+
+function withoutSummary(answer: string, language: SpeechLanguage): SpokenPart {
+  if (writtenInAnotherLanguage(answer, language)) {
+    return { text: answeredInTheTerminal(language), leftOut: false };
+  }
+  return spokenFallback(answer);
+}
+
+export function immediateFinalAnswer(
+  answer: string,
+  speech: { language: SpeechLanguage; canSummarize: boolean },
+): SpokenPart | null {
+  if (!speech.canSummarize) return withoutSummary(answer, speech.language);
+  if (writtenInAnotherLanguage(answer, speech.language)) return null;
+  const whole = spokenFallback(answer);
+  return !whole.leftOut && whole.text.length <= DIRECT_ANSWER_LENGTH ? whole : null;
+}
+
+export async function summarizedFinalAnswer(
+  answer: string,
+  speech: { language: SpeechLanguage; summarize: SummarizeAnswer },
+): Promise<SpokenPart> {
+  const { language, summarize } = speech;
+  const summary = await Promise.resolve()
+    .then(() => summarize({ answer, language }))
+    .catch(() => null);
+  return acceptedSummary(summary, { answer, language }) ?? withoutSummary(answer, language);
 }
