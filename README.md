@@ -14,7 +14,7 @@ What it does once the five phases close:
 - **Loops on screen.** The list, the item graph, pause, resume and change mode.
 - **Setup through the screen.** The machine, the project, the connections and the team adapter.
 
-The decision is in [ADR-0029](docs/decisions/adr-0029-extensao-do-vscode.md).
+The decision is in [ADR-0029](docs/decisions/adr-0029-vscode-extension.md).
 
 ## Status
 
@@ -22,7 +22,7 @@ The five phases are done. The extension shows the status bar with the usage, the
 ("Sessions") and "Loops" lists, the notices in the window, the account in use in new terminals and the account switch
 that reopens the conversation. The loops, setup, accounts, settings and observation screens open in VS Code panels, and
 also in a browser. It installs through a `.vsix` package. The request can be spoken, through VS Code dictation, with the microphone in each session. Missing are the proofs with the real Claude Code: the hooks in a VS Code terminal and the switch
-with two accounts. The list is in [`docs/extensao.md`](docs/extensao.md) and the rest in [`docs/plano.md`](docs/plano.md).
+with two accounts. The list is in [`docs/extension.md`](docs/extension.md) and the rest in [`docs/plan.md`](docs/plan.md).
 
 ## The three pieces
 
@@ -76,7 +76,7 @@ The steps are for macOS, in a terminal.
 ## Install
 
 The package carries only the extension. The service starts from this repository, on the Node from `.nvmrc`
-([ADR-0031](docs/decisions/adr-0031-pacote-aponta-para-a-checkout.md)).
+([ADR-0031](docs/decisions/adr-0031-package-points-to-the-checkout.md)).
 
 ```
 pnpm --filter crowd-control package
@@ -88,7 +88,7 @@ Without the right Node, the status bar says which one is missing. Two windows us
 does not stop it.
 
 Moved the repository? Adjust `crowdControl.repository`, or build the package again. The proofs with the real Claude
-Code are in [`docs/extensao.md`](docs/extensao.md).
+Code are in [`docs/extension.md`](docs/extension.md).
 
 ## How to run
 
@@ -109,7 +109,7 @@ code --extensionDevelopmentPath="$PWD/apps/extension" <pasta de um projeto>
 ```
 
 The extension finds the service through the data folder (`~/.crowd-control`). With no service up, it starts one. The
-details are in [`docs/extensao.md`](docs/extensao.md).
+details are in [`docs/extension.md`](docs/extension.md).
 
 **The team's project.** Open the machine setup, from the screen list. It finds the projects with the team adapter in
 the projects folder and adds each one with a click. Then the project setup shows what is missing.
@@ -130,7 +130,7 @@ To develop the screens, `pnpm dev` starts the service and the screens with reloa
 
 | Command | What it proves |
 |---|---|
-| `pnpm gate` | The whole gate: formatting, lint, types, boundaries, tests with coverage and build ([`docs/qualidade.md`](docs/qualidade.md)) |
+| `pnpm gate` | The whole gate: formatting, lint, types, boundaries, tests with coverage and build ([`docs/quality.md`](docs/quality.md)) |
 | `pnpm e2e` | The screens in a browser, against the simulated service |
 | `pnpm e2e:vscode` | The extension in a real VS Code, opened by Playwright |
 | `pnpm sim:session <cenário>` | Sends a simulated session's notices to the service, without `claude` and without spending tokens |
@@ -161,45 +161,45 @@ No automated test spends tokens or touches your configuration.
 
 | Document | Answers |
 |---|---|
-| [`docs/visao.md`](docs/visao.md) | What it is, who it is for and the principles that settle doubts |
-| [`docs/arquitetura.md`](docs/arquitetura.md) | The pieces, how they talk and the technical base |
-| [`docs/extensao.md`](docs/extensao.md) | The extension, the proof in a real VS Code and the session simulator |
-| [`docs/skills-e-setup.md`](docs/skills-e-setup.md) | What Crowd Control reads from the skills and how the setup becomes a screen |
-| [`docs/fluxos.md`](docs/fluxos.md) | How a loop's graph is built |
-| [`docs/conectores.md`](docs/conectores.md) | The connector contract and the bridge to the skills |
-| [`docs/desenho.md`](docs/desenho.md) | The font, the state colors and the weight of each thing on the screens |
-| [`docs/acessibilidade.md`](docs/acessibilidade.md) | The screens' audit |
-| [`docs/seguranca.md`](docs/seguranca.md) | The threats and the controls |
-| [`docs/qualidade.md`](docs/qualidade.md) | The repository's gates |
+| [`docs/vision.md`](docs/vision.md) | What it is, who it is for and the principles that settle doubts |
+| [`docs/architecture.md`](docs/architecture.md) | The pieces, how they talk and the technical base |
+| [`docs/extension.md`](docs/extension.md) | The extension, the proof in a real VS Code and the session simulator |
+| [`docs/skills-and-setup.md`](docs/skills-and-setup.md) | What Crowd Control reads from the skills and how the setup becomes a screen |
+| [`docs/flows.md`](docs/flows.md) | How a loop's graph is built |
+| [`docs/connectors.md`](docs/connectors.md) | The connector contract and the bridge to the skills |
+| [`docs/design.md`](docs/design.md) | The font, the state colors and the weight of each thing on the screens |
+| [`docs/accessibility.md`](docs/accessibility.md) | The screens' audit |
+| [`docs/security.md`](docs/security.md) | The threats and the controls |
+| [`docs/quality.md`](docs/quality.md) | The repository's gates |
 | [`docs/api.md`](docs/api.md) | The local service's routes |
-| [`docs/plano.md`](docs/plano.md) | The phases and the proof of each one |
-| [`docs/pesquisa.md`](docs/pesquisa.md) | The survey, with the sources |
+| [`docs/plan.md`](docs/plan.md) | The phases and the proof of each one |
+| [`docs/research.md`](docs/research.md) | The survey, with the sources |
 | [`docs/decisions/`](docs/decisions/) | The recorded decisions, one per file |
 
 ## Decisions that apply here
 
 | # | Decision |
 |---|---|
-| [0002](docs/decisions/adr-0002-servico-local-e-painel-web.md) | Local service separate from the screen |
-| [0003](docs/decisions/adr-0003-registro-de-eventos-e-canal.md) | Event log as the source of the state |
-| [0004](docs/decisions/adr-0004-conector-com-contrato-e-ponte-para-as-skills.md) | A source is a connector, and the first one is the bridge to the skills |
-| [0005](docs/decisions/adr-0005-skill-nunca-se-reimplementa.md) | A skill is never reimplemented |
-| [0006](docs/decisions/adr-0006-base-tecnica.md) | Technical base |
-| [0007](docs/decisions/adr-0007-autenticacao-do-claude.md) | Claude authentication (open for the office) |
-| [0008](docs/decisions/adr-0008-varios-projetos-numa-maquina.md) | Several projects on one machine |
-| [0009](docs/decisions/adr-0009-fluxo-generico-de-varias-fontes.md) | Generic flow: one model, several sources |
-| [0015](docs/decisions/adr-0015-avisos-que-chamam-a-pessoa.md) | Notices that call the person |
-| [0017](docs/decisions/adr-0017-loop-lido-pela-ponte.md) | The loop is read through a bridge, with the skill's own code |
-| [0018](docs/decisions/adr-0018-varias-contas-e-troca-automatica.md) | Several Claude accounts, with an order of preference and automatic switch |
-| [0021](docs/decisions/adr-0021-pausar-retomar-e-trocar-o-modo-pela-tela.md) | The screen pauses, resumes and changes the mode of a stopped loop |
-| [0022](docs/decisions/adr-0022-observacao-por-hooks-de-comando.md) | Terminal sessions observed through command hooks |
-| [0024](docs/decisions/adr-0024-terminal-embutido.md) | Only the rule for where the terminal command is born |
-| [0025](docs/decisions/adr-0025-segredo-e-escritas-do-setup.md) | A secret typed on the screen and the setup's writes |
-| [0027](docs/decisions/adr-0027-fontes-pelo-kit-plano-horas-e-triagem.md) | Only the connector kit |
-| [0028](docs/decisions/adr-0028-pronto-para-o-escritorio.md) | Only the adapter wizard |
-| [0029](docs/decisions/adr-0029-extensao-do-vscode.md) | Crowd Control becomes a VS Code extension, with no chat |
-| [0030](docs/decisions/adr-0030-qual-janela-avisa-e-age.md) | Which VS Code window notifies and acts |
-| [0031](docs/decisions/adr-0031-pacote-aponta-para-a-checkout.md) | The extension package points to the checkout, without carrying the service |
-| [0032](docs/decisions/adr-0032-falar-com-um-agente.md) | Talking to an agent through VS Code dictation |
+| [0002](docs/decisions/adr-0002-local-service-and-web-panel.md) | Local service separate from the screen |
+| [0003](docs/decisions/adr-0003-event-log-and-channel.md) | Event log as the source of the state |
+| [0004](docs/decisions/adr-0004-connector-with-a-contract-and-a-bridge-to-the-skills.md) | A source is a connector, and the first one is the bridge to the skills |
+| [0005](docs/decisions/adr-0005-a-skill-is-never-reimplemented.md) | A skill is never reimplemented |
+| [0006](docs/decisions/adr-0006-technical-base.md) | Technical base |
+| [0007](docs/decisions/adr-0007-claude-authentication.md) | Claude authentication (open for the office) |
+| [0008](docs/decisions/adr-0008-several-projects-on-one-machine.md) | Several projects on one machine |
+| [0009](docs/decisions/adr-0009-generic-flow-from-several-sources.md) | Generic flow: one model, several sources |
+| [0015](docs/decisions/adr-0015-alerts-that-call-the-person.md) | Notices that call the person |
+| [0017](docs/decisions/adr-0017-loop-read-by-the-bridge.md) | The loop is read through a bridge, with the skill's own code |
+| [0018](docs/decisions/adr-0018-several-accounts-and-automatic-switching.md) | Several Claude accounts, with an order of preference and automatic switch |
+| [0021](docs/decisions/adr-0021-pause-resume-and-change-the-mode-from-the-screen.md) | The screen pauses, resumes and changes the mode of a stopped loop |
+| [0022](docs/decisions/adr-0022-observation-through-command-hooks.md) | Terminal sessions observed through command hooks |
+| [0024](docs/decisions/adr-0024-embedded-terminal.md) | Only the rule for where the terminal command is born |
+| [0025](docs/decisions/adr-0025-secret-and-setup-writes.md) | A secret typed on the screen and the setup's writes |
+| [0027](docs/decisions/adr-0027-sources-through-the-kit-plan-hours-and-triage.md) | Only the connector kit |
+| [0028](docs/decisions/adr-0028-ready-for-the-office.md) | Only the adapter wizard |
+| [0029](docs/decisions/adr-0029-vscode-extension.md) | Crowd Control becomes a VS Code extension, with no chat |
+| [0030](docs/decisions/adr-0030-which-window-notifies-and-acts.md) | Which VS Code window notifies and acts |
+| [0031](docs/decisions/adr-0031-package-points-to-the-checkout.md) | The extension package points to the checkout, without carrying the service |
+| [0032](docs/decisions/adr-0032-talk-to-an-agent.md) | Talking to an agent through VS Code dictation |
 
 The other decisions apply in the `crowd-control-classic` repository, where the old panel stayed parked.

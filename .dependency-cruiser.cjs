@@ -28,7 +28,7 @@ module.exports = {
     {
       name: 'core-stays-pure',
       comment:
-        'The domain and its projections depend on the contract and nothing else (docs/arquitetura.md).',
+        'The domain and its projections depend on the contract and nothing else (docs/architecture.md).',
       severity: 'error',
       from: { path: '^packages/core/src', pathNot: TESTS },
       to: { pathNot: ['^packages/core/src', '^packages/protocol/src'] },
@@ -131,7 +131,7 @@ module.exports = {
     },
     {
       name: 'one-icon-family',
-      comment: 'Every icon comes from Phosphor, through @crowd-control/ui (docs/desenho.md).',
+      comment: 'Every icon comes from Phosphor, through @crowd-control/ui (docs/design.md).',
       severity: 'error',
       from: {},
       to: {

@@ -3,7 +3,7 @@
 The typed contract is in `packages/protocol`. This document lists the addresses. Every route sits under `/api`, requires
 the installation token (in the cookie or in the `Authorization: Bearer <token>` header) and returns JSON. An error returns `{ error, message }` with the matching HTTP code.
 
-The service does not drive Claude Code ([ADR-0029](decisions/adr-0029-extensao-do-vscode.md)). It keeps the projects,
+The service does not drive Claude Code ([ADR-0029](decisions/adr-0029-vscode-extension.md)). It keeps the projects,
 accounts and settings, observes the terminal sessions, reads loops and sources and calls the person.
 
 ## Queries
@@ -115,7 +115,7 @@ reports it through the port's `microphone_health` event. Without the brain, the 
   through) comes from the helper.
 
 - **The settings** live in `settings.assistant` and change through `POST /api/settings` with `{ assistant: { … } }`,
-  with only the fields that change. The list is in section 2 of `docs/plano-assistente.md`.
+  with only the fields that change. The list is in section 2 of `docs/assistant-plan.md`.
 - **The assistant file** is `<pasta dos projetos>/.claude/assistant.md`, or the `assistant.local.md` next to it, which
   applies first, or the one from `personaPath`. The header carries `name`, `wake`, `voice`, `color`, `model`,
   `conversation` (`pinned`, `latest`, `new` or a session id), `runs` (`service` or `terminal`) and the personality
@@ -215,14 +215,14 @@ The panel and the service apply each event with `applyToWorkspace`, from `packag
   its sessions with no project.
 
 Each new pending item plays the system alert once, and so does a terminal session that waits 10 seconds
-([ADR-0015](decisions/adr-0015-avisos-que-chamam-a-pessoa.md)). When no account has headroom for a project with an open
+([ADR-0015](decisions/adr-0015-alerts-that-call-the-person.md)). When no account has headroom for a project with an open
 session, the alert plays once, and only plays again after that stopped being true. With `alertsEnabled`
 off, nothing plays.
 
 ## The account of terminal sessions
 
 The rules live in pure functions in `packages/core`, which the extension and the service use
-([ADR-0018](decisions/adr-0018-varias-contas-e-troca-automatica.md), item 8 of ADR-0029):
+([ADR-0018](decisions/adr-0018-several-accounts-and-automatic-switching.md), item 8 of ADR-0029):
 
 | Function | Says |
 |---|---|
