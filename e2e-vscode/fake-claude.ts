@@ -93,10 +93,27 @@ function fireHook(event: string, extra: Record<string, unknown> = {}): Promise<v
 }
 
 let thinking: NodeJS.Timeout | null = null;
+const ANSWERS_VARIABLE = 'FAKE_CLAUDE_ANSWERS';
+const answersThroughObservation =
+  settingsFile === undefined && process.env[ANSWERS_VARIABLE] === '1';
+
+function submitted(prompt: string): Promise<void> {
+  return settingsFile === undefined
+    ? sendStep(target, { ...session, prompt, transcriptPath: transcript }, 'work').catch(
+        () => undefined,
+      )
+    : fireHook('UserPromptSubmit', { prompt });
+}
+
+function finished(): Promise<void> {
+  return settingsFile === undefined
+    ? sendStep(target, { ...session, transcriptPath: transcript }, 'finish').catch(() => undefined)
+    : fireHook('Stop');
+}
 
 async function answer(prompt: string): Promise<void> {
-  if (settingsFile === undefined) return;
-  await fireHook('UserPromptSubmit', { prompt });
+  if (settingsFile === undefined && !answersThroughObservation) return;
+  await submitted(prompt);
   record({ event: 'prompted', text: prompt });
   const delay = prompt.includes(SLOW_WORD) ? SLOW_THINKING_MS : THINKING_MS;
   thinking = setTimeout(() => {
@@ -113,7 +130,7 @@ async function answer(prompt: string): Promise<void> {
       })}\n`,
     );
     record({ event: 'answered', text });
-    void fireHook('Stop');
+    void finished();
   }, delay);
 }
 
@@ -122,7 +139,7 @@ function interrupt(): void {
   clearTimeout(thinking);
   thinking = null;
   record({ event: 'interrupted' });
-  void fireHook('Stop');
+  void finished();
 }
 
 record({ event: 'started', argv, configDirectory, directory: process.cwd() });

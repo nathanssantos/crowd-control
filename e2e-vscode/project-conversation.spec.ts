@@ -21,6 +21,7 @@ import {
   closeEditor,
   launchEditor,
   type LaunchedEditor,
+  openTerminal,
   processesOfTheTestEditor,
 } from './vscode.ts';
 
@@ -155,4 +156,50 @@ test('"cancela" interrupts Claude Code in the terminal with Escape', async () =>
   expect(ofTheConversation('answered').map((entry) => entry.text)).not.toContain(
     fakeAnswerTo(slow),
   );
+});
+
+test('a session already running in a terminal of this window is listed, followed as it runs and typed into', async () => {
+  const before = new Set(records().map((entry) => entry.pid));
+  await openTerminal(window(), 2);
+  await window().keyboard.type('FAKE_CLAUDE_ANSWERS=1 claude');
+  await window().keyboard.press('Enter');
+  await expect
+    .poll(() =>
+      records().find(
+        (entry) =>
+          entry.event === 'started' &&
+          !before.has(entry.pid) &&
+          entry.directory === PROJECT_CONVERSATION_PROJECT,
+      ),
+    )
+    .toBeTruthy();
+  const running = records().find((entry) => entry.event === 'started' && !before.has(entry.pid));
+  fakePid = running?.pid ?? 0;
+  const sessionId = running?.sessionId ?? '';
+  await expect
+    .poll(
+      async () =>
+        (await call('GET')).project?.sessions.find((each) => each.sessionId === sessionId)?.place,
+    )
+    .toBe('vscode');
+  const chosen = await call('POST', { project: { sessionId } });
+  expect(chosen.opened).toBeNull();
+  expect(chosen.project?.attached).toMatchObject({ origin: 'running', canType: true, sessionId });
+  const request = 'mostra o diff da vitrine';
+  await talk(TARGET, 'tap');
+  await simulate(TARGET, { kind: 'say', text: request });
+  await expect.poll(() => ofTheConversation('input').map((entry) => entry.text)).toContain(request);
+  await expect
+    .poll(() => spokenAnswerTo(request), { timeout: ANSWER_SPOKEN_MS })
+    .toBeGreaterThan(0);
+});
+
+test('"cancela" interrupts the running session with Escape too', async () => {
+  const slow = `refaz o build ${SLOW_WORD}`;
+  await talk(TARGET, 'tap');
+  await simulate(TARGET, { kind: 'say', text: slow });
+  await expect.poll(() => ofTheConversation('prompted').map((entry) => entry.text)).toContain(slow);
+  await talk(TARGET, 'tap');
+  await simulate(TARGET, { kind: 'say', text: 'cancela' });
+  await expect.poll(() => ofTheConversation('interrupted')).toHaveLength(1);
 });
