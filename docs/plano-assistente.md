@@ -102,7 +102,7 @@ ajuste pela mesma rota. A tela de ajustes tem a seção "Assistente".
 | Um assistente por pasta | **Cada pasta aberta no VS Code pode ter o próprio assistente, com quem você fala como fala com o TARS (decidido).** Entra depois da primeira conversa com o TARS; os ajustes já nascem como lista. Ver a seção 15 |
 | Regras de cada projeto | **Ele segue o que cada projeto já segue (decidido):** as regras dos `CLAUDE.md`, dos `.md` de regras e da memória entram quando o assunto é aquele projeto. Ver a seção 6.3 |
 | Arquivos de segredo | **Dá para deixá-lo acessar os `.env` e afins, para operar o que precisa deles (decidido).** Ver a seção 6.2 |
-| Autonomia | **Modo automático (decidido em 28/11/2026).** Ele age sozinho no que você pediu e só para no que é arriscado ou no que você não pediu. Ver a seção 9 |
+| Autonomia | **Dois modos, manual e automático, trocados por um botão na janela dele (decidido em 28/11/2026).** O padrão é o manual. Ver a seção 9 |
 | Como você autoriza | **De qualquer forma, e em parte (decidido):** não só "pode", e ele entende "só os dois primeiros" |
 | Pedido a um agente | **Sem perguntar só quando repete o que você pediu (decidido).** Se a ideia veio dele, de uma mensagem, de uma página ou de outro agente, ele pede autorização |
 | Só na tela | **Produção, apagar sem volta e permissão de agente (decidido):** nunca só por voz. Ele traz a tela e você clica |
@@ -240,6 +240,9 @@ Como isso vira a persona padrão, o primeiro texto do arquivo editável **(propo
   ele só reescreve do mesmo jeito: mostra a diferença e espera a autorização.
 - Resposta falada em português, em uma ou duas frases. O detalhe vai para a tela, nunca para a voz.
 - Humor nunca no lugar da informação: primeiro o fato, depois a piada, se couber.
+- **O número do humor é a frequência (decidido em 28/11/2026).** Em 75%, no máximo uma piada a cada três respostas,
+  nunca em duas seguidas, e nenhuma quando ele pede autorização, relata um erro ou você está com pressa. Na primeira
+  conversa de verdade ele brincava em quase toda fala.
 - Quando não sabe ou não consegue, diz isso direto. Honestidade vence o humor.
 - Um ajuste de "discrição" não aparece no filme: fica de fora.
 
@@ -415,19 +418,29 @@ acessibilidade e automação (apps e janelas), gravação de tela (só se ele pr
   configurado no título, a cara, a legenda do que ele ouviu e disse, e os controles.
 - Um botão fixo na barra de status, com o nome configurado e destaque de cor. Ele abre a cara numa **janela nativa do
   ajudante (decidido)**: sempre na frente, sobre um aplicativo em tela cheia e em todos os espaços, com tamanho livre,
-  fundo transparente e sem roubar o foco do que você digita. Ela mostra a mesma página da aba, num formato compacto, e
-  deixa o clique passar enquanto ele só ouve ou fala. Não depende de janela nenhuma do VS Code e não pede permissão.
+  e sem roubar o foco do que você digita. Ela mostra a mesma página da aba, num formato compacto. Não depende de
+  janela nenhuma do VS Code e não pede permissão.
+  - **A janela recebe o mouse (decidido em 28/11/2026).** Os botões respondem, a dica aparece e arrastar pelo corpo
+    move a janela. Na primeira versão o clique passava para o que estava atrás: os botões não respondiam e o botão
+    direito abria o menu do VS Code.
+  - **Compacta, ela é um círculo de vidro (decidido em 28/11/2026):** fundo semitransparente, com o desfoque do que
+    está atrás. O nome, a linha e o estado ficam alinhados ao centro.
   - **O botão direito abre o menu da janela (decidido):** maximizar, tela cheia, voltar ao tamanho compacto, sempre
     na frente e esconder. Em tela cheia ela ocupa um espaço próprio do macOS, como qualquer aplicativo: você passa
     para ela e para as outras telas com os gestos. A conversa por voz não depende de a janela estar à vista.
   - Maximizada ou em tela cheia, a página mostra o formato inteiro: a linha grande, a legenda, os controles e o que
     espera autorização. Compacta, mostra só a linha, o estado, falar e mudo.
-  - O botão direito funciona sempre, mesmo quando a janela deixa o clique comum passar.
+  - O botão direito abre esse menu em qualquer ponto da janela, em qualquer formato.
   - **(a provar)** O comportamento sobre tela cheia, o foco do teclado e a memória que ela soma.
   - Windows e Linux ficam para depois: lá, um widget Electron faria o mesmo papel.
 - O botão de mudo fica na cara e na barra de status, e mostra se ele está ouvindo.
 - **Os botões da cara são discretos (decidido):** só o ícone, pequeno, sem rótulo e sem preenchimento, com a dica
   ao passar o mouse. O nome de cada um continua existindo para leitor de tela.
+- **Cada botão tem um desenho próprio (decidido em 28/11/2026).** O microfone é você falar com ele. A orelha é ele
+  ouvir ou não ouvir. A mão e a seta dupla são o modo manual e o automático. O estado de cada botão se lê no desenho,
+  sem passar o mouse. Na primeira versão, falar e mudo eram dois microfones.
+- **O botão do modo (decidido em 28/11/2026)** troca entre manual e automático, como o shift+tab do Claude Code. Ver a
+  seção 9.1.
 - A cara mostra o que espera autorização, item por item, com um botão em cada um, e o que só vale com clique.
 
 **Como ela é (proposta)**
@@ -445,6 +458,22 @@ acessibilidade e automação (apps e janelas), gravação de tela (só se ele pr
 - Referências de partida: os componentes Siri Wave e Dither Orb (WebGL, licença a conferir) e o visualizador "aura" da
   LiveKit. A cor e a forma seguem os tokens do tema do VS Code.
 
+**Sinais desenhados com a linha (proposta, com protótipo em andamento)**
+
+- A linha deixa de ser só uma onda e vira um traço que desenha. Ela se dobra num sinal, segura um instante e volta a
+  ser linha. É o mesmo traço: o mesmo brilho, a mesma cor e a mesma distorção.
+- Cada sinal é um caminho de um traço só, como num osciloscópio em modo XY. Enquanto ele fala, o sinal treme com a voz.
+- **De onde vem o sinal:**
+  - do estado: dormindo, mudo, esperando você;
+  - do resultado de uma ação: feito, recusado, esperando autorização. O serviço dispara, sem o modelo;
+  - da reação dele a uma fala, escolhida de uma lista fechada. Ele não desenha livremente.
+- **Primeiro conjunto:** feito, recusado, dúvida, atenção, pensando, cadeado, coração, sorriso, piscadela, joinha,
+  sono, lupa, envelope, relógio, lâmpada, nota musical, seta para cima e infinito.
+- **Letras e números** saem de uma fonte de um traço só, das feitas para plotter. Com ela ele escreve "ok", um número
+  ou uma contagem.
+- **Limites:** no máximo um sinal por resposta, nunca no lugar de uma informação. A frequência das reações segue o
+  ajuste de humor. Com movimento reduzido, o sinal aparece sem a animação.
+
 O nível do som chega à cara umas 30 vezes por segundo, por um canal que **não grava** no registro de eventos. O canal
 de hoje grava tudo o que passa por ele.
 
@@ -454,8 +483,13 @@ Estas regras valem para qualquer nome e qualquer personalidade. Elas não são a
 
 ### 9.1 Modo automático e cinco classes
 
-**Ele trabalha em modo automático (decidido em 28/11/2026).** Você pede, ele faz. Ele não pede um sim para cada passo.
-Só para em dois casos: quando a ação é arriscada, ou quando ela não é o que você pediu.
+**Dois modos, como no Claude Code (decidido em 28/11/2026).** Um botão na janela dele troca o modo, como o shift+tab.
+
+- **Manual, o padrão:** todo clique no navegador e toda ação conferida pedem o seu sim.
+- **Automático:** você pede, ele faz. Ele só para em dois casos: quando a ação é arriscada, ou quando ela não é o que
+  você pediu.
+
+A tabela descreve o modo automático.
 
 | Classe | Exemplos | Como sai |
 |---|---|---|
@@ -469,8 +503,8 @@ Só para em dois casos: quando a ação é arriscada, ou quando ela não é o qu
   não vê a explicação do cérebro. Na dúvida, ou se ele não responde a tempo, a ação espera o seu sim.
 - **O que ele confere:** se a ação é o que você pediu ou um passo necessário disso, e se ela não envia, publica, apaga
   ou gasta além do pedido. Um texto de página, de mensagem ou de outro agente nunca conta como pedido seu.
-- **Um ajuste (`autonomy`) volta ao modo antigo:** em "confirmar", toda ação conferida e todo clique pedem o seu sim.
-  Passar para "confirmar" é livre. Voltar para "automático" pede a sua autorização.
+- **O ajuste é `autonomy`:** `manual` (padrão) ou `auto`. O botão da janela troca na hora, porque o clique é seu.
+  Pedir por voz para ir ao automático pede a sua confirmação. Voltar ao manual é livre.
 - **A voz nunca lê dado cru.** Quando algo espera você, ele diz numa frase curta o que é. Coordenada, código e
   identificador ficam na tela.
 - **Limite de hoje (28/11/2026):** o portão ainda não recebe o endereço da página nem o tipo do campo. Só o número de
