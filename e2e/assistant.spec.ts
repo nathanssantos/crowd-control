@@ -63,6 +63,10 @@ async function calm(page: Page): Promise<void> {
   await reach(page, 'idle');
 }
 
+async function captionText(page: Page): Promise<string> {
+  return (await assistantOf(page)).view.captions.map((caption) => caption.text).join('\n');
+}
+
 function stateLine(page: Page) {
   return page.getByRole('status');
 }
@@ -107,9 +111,8 @@ test('a tap, a phrase and the answer: the states change and the caption shows bo
   await simulate(page, { kind: 'say', text: 'qual o seu humor', durationMs: 150 });
   await expect(stateLine(page)).toContainText('Falando');
   await expect(stateLine(page)).toContainText(AT_REST, { timeout: AN_ANSWER_SPOKEN_MS });
-  const caption = page.getByRole('region', { name: 'Legenda' });
-  await expect(caption).toContainText('qual o seu humor');
-  await expect(caption).toContainText('Humor em 75 por cento.');
+  await expect.poll(() => captionText(page)).toContain('qual o seu humor');
+  await expect.poll(() => captionText(page)).toContain('Humor em 75 por cento.');
 });
 
 test('in an open conversation the face follows one spoken turn: rest, listening, thinking, speaking', async ({
@@ -183,10 +186,10 @@ test('holding the button listens while it is held', async ({ page }) => {
   // eslint-disable-next-line sonarjs/no-fixed-wait-in-tests -- holding longer than a tap is the behaviour under test
   await page.waitForTimeout(HELD_LONGER_THAN_A_TAP_MS);
   await page.mouse.up();
-  await expect(page.getByRole('region', { name: 'Legenda' })).toContainText('Ouvi: oi.');
+  await expect.poll(() => captionText(page)).toContain('Ouvi: oi.');
 });
 
-test('"para" over the voice stops it, and the rest of the answer stays in the caption', async ({
+test('"para" over the voice stops it, and the rest of the answer stays written', async ({
   page,
 }) => {
   await openFace(page);
@@ -195,11 +198,12 @@ test('"para" over the voice stops it, and the rest of the answer stays in the ca
   await expect(page.getByRole('button', { name: 'Calar' })).toBeEnabled();
   await simulate(page, { kind: 'say', text: 'para', durationMs: 150 });
   await expect(stateLine(page)).toContainText(AT_REST);
-  const caption = page.getByRole('region', { name: 'Legenda' });
-  await expect(caption).toContainText('Parou de falar aqui. O resto ficou só na tela.');
-  await expect(caption).toContainText('O resto da história ficava escrito na tela', {
-    timeout: 10_000,
-  });
+  await expect
+    .poll(async () => (await assistantOf(page)).view.captions.some((caption) => caption.cut))
+    .toBe(true);
+  await expect
+    .poll(() => captionText(page), { timeout: 10_000 })
+    .toContain('O resto da história ficava escrito na tela');
 });
 
 test('the stop button silences the voice', async ({ page }) => {
@@ -263,7 +267,7 @@ test('with the voice off, nothing is spoken and the answer comes only as text', 
   await page.getByRole('button', { name: 'Voz', exact: true }).click();
   await expect(page.getByText('Sem voz: a resposta vem só em texto.')).toBeVisible();
   await ask(page, 'oi de novo');
-  await expect(page.getByRole('region', { name: 'Legenda' })).toContainText('Ouvi: oi de novo.');
+  await expect.poll(() => captionText(page)).toContain('Ouvi: oi de novo.');
   await expect
     .poll(async () => (await assistantOf(page)).view.captions.at(-1))
     .toMatchObject({ role: 'assistant', voiced: 0, outcome: 'done' });
@@ -299,25 +303,6 @@ test('items that wait show their class and change, are marked as shown, and a cl
   await waiting.getByRole('button', { name: 'Aprovar: Mudar o modelo para o Opus' }).click();
   await expect(waiting).toBeHidden();
   expect((await assistantOf(page)).view.items).toEqual([]);
-});
-
-test('a request written in the face shows as the person words and gets an answer', async ({
-  page,
-}) => {
-  await openFace(page);
-  await page.locator('main').hover();
-  const field = page.getByRole('textbox', { name: `Escrever para ${NAME}` });
-  await expect(field).toBeVisible();
-  await field.fill('conta uma história');
-  await field.press('Enter');
-  await expect(field).toHaveValue('');
-  const captions = page.getByRole('region', { name: 'Legenda' });
-  await expect(captions.getByText('conta uma história', { exact: true }).last()).toBeVisible();
-  await expect(captions.getByText(/Era uma vez/).last()).toBeVisible();
-  await field.fill('rascunho');
-  await field.press('Escape');
-  await expect(field).toHaveValue('');
-  await calm(page);
 });
 
 test('also open in Claude Code, the face says so and talking still works until it comes back', async ({

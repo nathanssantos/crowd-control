@@ -4,11 +4,9 @@ import {
   effectiveAssistantSettings,
 } from '@crowd-control/core';
 import {
-  type AssistantCaption,
   type AssistantSettings,
   type AssistantState,
   type AssistantStatus,
-  type AssistantConversations,
   type AssistantView,
   type PendingRequestAction,
   speaksAloud,
@@ -18,9 +16,7 @@ import {
 } from '@crowd-control/protocol';
 import {
   Banner,
-  Button,
   cx,
-  FOCUS_RING,
   IconButton,
   AutoModeIcon,
   EffortIcon,
@@ -34,7 +30,6 @@ import {
   SilenceIcon,
   Select,
   Slider,
-  TextField,
   TouchScope,
   StopSpeakingIcon,
   TalkIcon,
@@ -45,17 +40,7 @@ import {
   WakeOffIcon,
   WarningIcon,
 } from '@crowd-control/ui';
-import {
-  type PointerEvent,
-  type ReactNode,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
-import { useMutation } from '@tanstack/react-query';
-import { ApiError } from '../../api/errors.ts';
+import { type PointerEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { FailureNotice } from '../../components/FailureNotice.tsx';
 import { useDocumentTitle } from '../../lib/useDocumentTitle.ts';
 import { messages } from '../../messages.ts';
@@ -75,13 +60,6 @@ import { SpeechRateSlider } from './SpeechRateSlider.tsx';
 import { useOpenInClaudeCode } from './useOpenInClaudeCode.ts';
 import { VoiceChoice } from './VoiceChoice.tsx';
 import { useReducedMotion } from './useReducedMotion.ts';
-import {
-  chosenConversationOf,
-  NEW_CONVERSATION,
-  NEW_PROJECT_CONVERSATION,
-  projectValueOf,
-  useAssistantConversations,
-} from './useAssistantConversations.ts';
 import { effortAccepted, useAssistantModels } from './useAssistantModels.ts';
 import { WaitingItems } from './WaitingItems.tsx';
 
@@ -102,7 +80,6 @@ const STATE_TONES: Record<AssistantState, string> = {
 const LINE_HEIGHT = 'h-36';
 const CIRCLE_LINE_HEIGHT = 'h-[86%]';
 const GLASS_TINT = 'bg-canvas/20';
-const CONTROLS_BACKING = 'bg-canvas/70';
 const LINE_HEIGHT_WITHOUT_STATUS_ROW = 'h-47';
 const PRESSED = 'aria-pressed:text-accent';
 type StatusText = 'shown' | 'hidden';
@@ -115,6 +92,8 @@ const WATERMARK_HEIGHT = 42;
 const WATERMARK_LARGEST_PX = 96;
 const DEFAULT_EFFORT = 'default';
 const FADES_IN = 'transition-opacity duration-150 group-focus-within:opacity-100';
+const ICON_HALO =
+  '[&_svg]:[filter:drop-shadow(0_0_1px_var(--color-canvas))_drop-shadow(0_0_3px_var(--color-canvas))]';
 const MUTED = 'aria-pressed:text-attention-ink';
 const CIRCLE_FADE = [
   '[--line-fade-solid:30%] [--line-fade-clear:72%]',
@@ -190,43 +169,6 @@ function Watermark({ name }: { name: string }) {
   );
 }
 
-function ReopenHere({
-  sessionId,
-  onOpened,
-}: {
-  sessionId: string;
-  onOpened: (opened: AssistantConversations['opened']) => void;
-}) {
-  const client = useApiClient();
-  const reopen = useMutation({
-    mutationFn: () => client.assistantReopenProjectConversation(sessionId),
-    onSuccess: (answer) => {
-      onOpened(answer.opened);
-    },
-  });
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-start justify-between gap-2">
-        <p className="text-xs text-pretty text-ink-muted">{words.cannotTypeHere}</p>
-        <Button
-          size="sm"
-          disabled={reopen.isPending}
-          onClick={() => {
-            reopen.mutate();
-          }}
-        >
-          {words.reopenHere}
-        </Button>
-      </div>
-      {reopen.isError ? (
-        <p role="alert" className="text-xs text-pretty text-danger-ink">
-          {reopen.error instanceof ApiError ? reopen.error.message : words.reopenFailed}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
 function folderName(path: string): string {
   return (
     path
@@ -281,73 +223,6 @@ function Notices({ status, wakeByVoice }: { status: AssistantStatus; wakeByVoice
     );
   }
   return <>{notices}</>;
-}
-
-function CaptionLine({ caption, name }: { caption: AssistantCaption; name: string }) {
-  const said = caption.text.slice(0, caption.voiced);
-  const rest = caption.text.slice(caption.voiced);
-  const voiceCut = caption.role === 'assistant' && caption.cut;
-  const notSent = caption.role === 'person' && caption.outcome === 'canceled';
-  return (
-    <li className="flex flex-col gap-0.5" data-role={caption.role}>
-      <span className="text-xs font-medium text-ink-muted">
-        {caption.role === 'person' ? words.you : name}
-      </span>
-      {caption.text === '' ? null : (
-        <p
-          className={cx(
-            'text-sm text-pretty wrap-break-word',
-            notSent && 'text-ink-muted line-through',
-          )}
-        >
-          {voiceCut ? (
-            <>
-              {said}
-              <span className="text-ink-muted">{rest}</span>
-            </>
-          ) : (
-            caption.text
-          )}
-        </p>
-      )}
-      {voiceCut ? <p className="text-xs text-ink-muted">{words.cutHere}</p> : null}
-      {caption.outcome === 'failed' ? (
-        <p className="text-xs text-danger-ink">{words.failed}</p>
-      ) : null}
-      {caption.outcome === 'canceled' ? (
-        <p className="text-xs text-ink-muted">{notSent ? words.notSent : words.canceled}</p>
-      ) : null}
-    </li>
-  );
-}
-
-function Captions({ captions, name }: { captions: AssistantCaption[]; name: string }) {
-  const list = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    const element = list.current;
-    if (element !== null) element.scrollTop = element.scrollHeight;
-  }, [captions]);
-  return (
-    <section
-      ref={list}
-      aria-label={words.captionLabel}
-      tabIndex={0}
-      className={cx(
-        'min-h-24 flex-1 basis-0 overflow-y-auto border-t border-line pt-3',
-        FOCUS_RING,
-      )}
-    >
-      {captions.length === 0 ? (
-        <p className="text-sm text-ink-muted">{words.nothingYet}</p>
-      ) : (
-        <ol className="flex flex-col gap-3">
-          {captions.map((caption) => (
-            <CaptionLine key={caption.id} caption={caption} name={name} />
-          ))}
-        </ol>
-      )}
-    </section>
-  );
 }
 
 function useAssistantActions() {
@@ -413,43 +288,6 @@ function useOpenAskedByTheWindow(compact: boolean, open: () => void) {
     );
     open();
   }, [compact, open]);
-}
-
-function WriteBox({
-  name,
-  onWrite,
-}: {
-  name: string;
-  onWrite: (text: string, onSent: () => void) => void;
-}) {
-  const [text, setText] = useState('');
-  return (
-    <TextField
-      size="sm"
-      labelHidden
-      label={words.writeLabel(name)}
-      placeholder={words.writePlaceholder}
-      enterKeyHint="send"
-      autoComplete="off"
-      value={text}
-      onChange={(event) => {
-        setText(event.target.value);
-      }}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          setText('');
-          return;
-        }
-        if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
-        event.preventDefault();
-        const asked = text.trim();
-        if (asked === '') return;
-        onWrite(asked, () => {
-          setText((current) => (current.trim() === asked ? '' : current));
-        });
-      }}
-    />
-  );
 }
 
 type Settings = ReturnType<typeof effectiveAssistantSettings>;
@@ -611,11 +449,8 @@ interface ProjectPlace {
   pendingDestination: string;
 }
 
-function projectPlaceOf(
-  attachedProject: AssistantStatus['projectConversation'],
-  conversations: AssistantConversations | null,
-): ProjectPlace {
-  const projectName = folderName(attachedProject?.folder ?? conversations?.project?.folder ?? '');
+function projectPlaceOf(attachedProject: AssistantStatus['projectConversation']): ProjectPlace {
+  const projectName = folderName(attachedProject?.folder ?? '');
   return {
     projectName,
     whereTheVoiceIs:
@@ -747,19 +582,43 @@ function EffortCycle({ choice, saving, save }: ChoiceControlProps) {
   );
 }
 
+function EffortSelect({ choice, saving, save }: ChoiceControlProps) {
+  const { effortShown, effortChoices } = choice;
+  return (
+    <Select
+      label={words.effortLabel}
+      labelHidden
+      size="sm"
+      appearance="quiet"
+      value={effortShown ?? DEFAULT_EFFORT}
+      disabled={saving || effortChoices.length < 2}
+      options={effortChoices.map((effort) => ({
+        value: effort ?? DEFAULT_EFFORT,
+        label: effortNameOf(effort),
+      }))}
+      onValueChange={(effort) => {
+        save({
+          effort: (effort === DEFAULT_EFFORT ? null : effort) as AssistantSettings['effort'],
+        });
+      }}
+    />
+  );
+}
+
 function ModelAndEffort({
   choice,
   settings,
   saving,
   save,
 }: ChoiceControlProps & SettingControlProps) {
-  const { models, currentModel, effortShown, effortChoices } = choice;
+  const { models, currentModel } = choice;
   return (
-    <div className="flex flex-wrap items-center gap-1">
+    <div className="flex flex-wrap items-center gap-1 [&>*]:shrink-0">
       <Select
         label={words.modelLabel}
         labelHidden
         size="sm"
+        appearance="quiet"
         value={settings.model}
         disabled={saving}
         options={[
@@ -770,23 +629,9 @@ function ModelAndEffort({
           save({ model });
         }}
       />
-      <Select
-        label={words.effortLabel}
-        labelHidden
-        size="sm"
-        value={effortShown ?? DEFAULT_EFFORT}
-        disabled={saving || effortChoices.length < 2}
-        options={effortChoices.map((effort) => ({
-          value: effort ?? DEFAULT_EFFORT,
-          label: effortNameOf(effort),
-        }))}
-        onValueChange={(effort) => {
-          save({
-            effort: (effort === DEFAULT_EFFORT ? null : effort) as AssistantSettings['effort'],
-          });
-        }}
-      />
+      <EffortSelect choice={choice} saving={saving} save={save} />
       <VoiceChoice
+        appearance="quiet"
         name={settings.name}
         current={settings.voice}
         saving={saving}
@@ -794,112 +639,6 @@ function ModelAndEffort({
           save({ voice });
         }}
       />
-    </div>
-  );
-}
-
-const PROJECT_PLACES = ['vscode', 'elsewhere', 'history'] as const;
-
-function projectOptionsOf(
-  project: NonNullable<AssistantConversations['project']>,
-  projectName: string,
-) {
-  return [
-    {
-      value: NEW_PROJECT_CONVERSATION,
-      label: words.newProjectConversation,
-      group: words.projectPlaces.vscode(projectName),
-    },
-    ...PROJECT_PLACES.flatMap((place) =>
-      project.sessions
-        .filter((each) => each.place === place)
-        .map((each) => ({
-          value: projectValueOf(each.sessionId),
-          label: words.projectSession(
-            projectName,
-            each.title ?? words.conversationFrom(each.lastActivityAt),
-          ),
-          group: words.projectPlaces[place](projectName),
-        })),
-    ),
-  ];
-}
-
-function conversationOptionsOf(conversations: AssistantConversations, projectName: string) {
-  return [
-    {
-      value: NEW_CONVERSATION,
-      label: words.newConversation,
-      group: words.assistantConversations,
-    },
-    ...conversations.conversations.map((each) => ({
-      value: each.sessionId,
-      label: words.conversationFrom(each.startedAt),
-      group: words.assistantConversations,
-    })),
-    ...(conversations.project === undefined
-      ? []
-      : projectOptionsOf(conversations.project, projectName)),
-  ];
-}
-
-function chosenConversationIn(
-  conversations: AssistantConversations,
-  attachedProject: AssistantStatus['projectConversation'],
-): string {
-  return attachedProject === null
-    ? chosenConversationOf(conversations)
-    : projectValueOf(attachedProject.sessionId);
-}
-
-interface ConversationChoiceProps {
-  status: AssistantStatus;
-  projectName: string;
-  handOver: HandOver;
-  conversationsOfPage: ReturnType<typeof useAssistantConversations>;
-}
-
-function ConversationChoice({
-  status,
-  projectName,
-  handOver,
-  conversationsOfPage,
-}: ConversationChoiceProps) {
-  const { conversations, choose } = conversationsOfPage;
-  if (conversations === null) return null;
-  const attachedProject = status.projectConversation;
-  const chosenConversation = chosenConversationIn(conversations, attachedProject);
-  const conversationOptions = conversationOptionsOf(conversations, projectName);
-  return (
-    <div className="flex flex-col gap-1">
-      <Select
-        label={words.conversationLabel}
-        labelHidden
-        size="sm"
-        value={chosenConversation}
-        disabled={choose.isPending || status.handedOverTo !== null}
-        options={[
-          ...conversationOptions,
-          ...(conversationOptions.some((option) => option.value === chosenConversation)
-            ? []
-            : [{ value: chosenConversation, label: words.olderConversation }]),
-        ]}
-        onValueChange={(value) => {
-          choose.mutate(value, {
-            onSuccess: (answer) => {
-              handOver.showOpened(answer.opened);
-            },
-          });
-        }}
-      />
-      {attachedProject?.canType === false && attachedProject.sessionId !== null ? (
-        <ReopenHere
-          sessionId={attachedProject.sessionId}
-          onOpened={(opened) => {
-            handOver.showOpened(opened);
-          }}
-        />
-      ) : null}
     </div>
   );
 }
@@ -952,7 +691,7 @@ function CircleControls(props: AssistantLayoutProps) {
         data-controls-top=""
         className={cx(
           'absolute top-[16%] flex items-center gap-0.5 rounded-full transition-opacity duration-150 group-focus-within:opacity-100',
-          CONTROLS_BACKING,
+          ICON_HALO,
           shownWhen(pointerInside),
         )}
       >
@@ -972,7 +711,7 @@ function CircleControls(props: AssistantLayoutProps) {
         data-controls=""
         className={cx(
           'absolute bottom-[18%] flex items-center gap-0.5 rounded-full transition-opacity duration-150 group-focus-within:opacity-100',
-          CONTROLS_BACKING,
+          ICON_HALO,
           shownWhen(pointerInside),
         )}
       >
@@ -1125,7 +864,6 @@ function FullFace(props: AssistantLayoutProps) {
         data-face=""
         className={cx(
           'relative shrink-0 overflow-hidden [container-type:size]',
-          !inTab && 'rounded-xl bg-surface',
           statusText === 'shown' ? LINE_HEIGHT : LINE_HEIGHT_WITHOUT_STATUS_ROW,
         )}
       >
@@ -1262,25 +1000,13 @@ function FullControls(props: AssistantLayoutProps & VolumeToggle) {
   );
 }
 
-function FullBelowControls(
-  props: AssistantLayoutProps &
-    VolumeToggle & { conversationsOfPage: ConversationChoiceProps['conversationsOfPage'] },
-) {
-  const { view, settings, place, heard, pointerInside, actions, saver, save, handOver } = props;
+function FullBelowControls(props: AssistantLayoutProps & VolumeToggle) {
+  const { view, settings, heard, pointerInside, actions, saver, save } = props;
   const { status } = view;
   const silent = !speaksAloud(settings);
   const controlsShown = shownWhen(props.inTab || pointerInside);
   return (
     <>
-      <div data-write="" className={cx('flex flex-col gap-2', FADES_IN, controlsShown)}>
-        <ConversationChoice
-          status={status}
-          projectName={place.projectName}
-          handOver={handOver}
-          conversationsOfPage={props.conversationsOfPage}
-        />
-        <WriteBox name={settings.name} onWrite={actions.write} />
-      </div>
       <ModeAnnouncement heard={heard} />
       {props.volumeOpen ? (
         <div className={cx(FADES_IN, controlsShown)}>
@@ -1294,16 +1020,11 @@ function FullBelowControls(
       ) : null}
       <WaitingItems items={view.items} />
       <Failures actions={actions} saver={saver} />
-      {props.inTab ? null : <Captions captions={view.captions} name={settings.name} />}
     </>
   );
 }
 
-type FullAssistantProps = AssistantLayoutProps &
-  VolumeToggle & {
-    surface: Surface;
-    conversationsOfPage: ConversationChoiceProps['conversationsOfPage'];
-  };
+type FullAssistantProps = AssistantLayoutProps & VolumeToggle & { surface: Surface };
 
 function FullAssistant(props: FullAssistantProps) {
   const { surface, settings, onPointerInside } = props;
@@ -1365,8 +1086,6 @@ function useAssistantInputs() {
   const actions = useAssistantActions();
   const handOver = useOpenInClaudeCode();
   const choice = useModelChoice(settings);
-  const lastAnswer = view.captions.findLast((each) => each.role === 'assistant');
-  const conversationsOfPage = useAssistantConversations(lastAnswer?.id ?? '');
   const heard = useChoiceAnnouncement({
     autonomy: settings.autonomy,
     model: choice.modelLabel,
@@ -1382,13 +1101,12 @@ function useAssistantInputs() {
     actions,
     handOver,
     choice,
-    conversationsOfPage,
     heard,
   };
 }
 
 export function AssistantPage() {
-  const { surface, levels, conversationsOfPage, ...inputs } = useAssistantInputs();
+  const { surface, levels, ...inputs } = useAssistantInputs();
   const { view, settings, saver, actions, handOver } = inputs;
   const volumeId = useId();
   const [volumeOpen, setVolumeOpen] = useState(false);
@@ -1405,7 +1123,7 @@ export function AssistantPage() {
   const layout: AssistantLayoutProps = {
     ...inputs,
     statusText: statusTextOf(window.location.search),
-    place: projectPlaceOf(status.projectConversation, conversationsOfPage.conversations),
+    place: projectPlaceOf(status.projectConversation),
     face: (
       <AssistantLine
         status={status}
@@ -1428,7 +1146,6 @@ export function AssistantPage() {
     <FullAssistant
       {...layout}
       surface={surface}
-      conversationsOfPage={conversationsOfPage}
       volumeId={volumeId}
       volumeOpen={volumeOpen}
       onVolumeOpen={setVolumeOpen}

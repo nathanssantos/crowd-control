@@ -46,15 +46,15 @@ describe('height of the controls', () => {
     );
     expect(screen.getByRole('button', { name: 'Send' })).toHaveClass(
       CONTROL_HEIGHTS[size],
-      TOUCH_TARGET,
+      TOUCH_TARGETS.coarse,
     );
     expect(screen.getByRole('combobox', { name: 'Mode' })).toHaveClass(
       CONTROL_HEIGHTS[size],
-      TOUCH_TARGET,
+      TOUCH_TARGETS.coarse,
     );
     expect(screen.getByRole('button', { name: 'Attach' })).toHaveClass(
       CONTROL_SQUARES[size],
-      TOUCH_SQUARE,
+      TOUCH_SQUARES.coarse,
     );
   });
 
@@ -68,7 +68,7 @@ describe('height of the controls', () => {
     render(<TextField label="Name" />);
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveClass(
       CONTROL_HEIGHTS.md,
-      TOUCH_TARGET,
+      TOUCH_TARGETS.coarse,
     );
   });
 
@@ -107,8 +107,18 @@ describe('height of the controls', () => {
 });
 
 describe('growth on touch', () => {
-  it('outside a scope the controls grow on a narrow screen and on touch, as before', () => {
+  it('outside a scope the controls grow only on touch, never because the screen is narrow', () => {
     render(<Button>Send</Button>);
+    expect(screen.getByRole('button', { name: 'Send' })).toHaveClass(TOUCH_TARGETS.coarse);
+    expect(screen.getByRole('button', { name: 'Send' })).not.toHaveClass('max-shell:min-h-11');
+  });
+
+  it('a scope can still ask for growth on a narrow screen', () => {
+    render(
+      <TouchScope growth="narrow-or-coarse">
+        <Button>Send</Button>
+      </TouchScope>,
+    );
     expect(screen.getByRole('button', { name: 'Send' })).toHaveClass(TOUCH_TARGET);
   });
 

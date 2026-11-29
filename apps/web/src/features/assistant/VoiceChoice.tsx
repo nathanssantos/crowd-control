@@ -1,4 +1,4 @@
-import { IconButton, PreviewVoiceIcon, Select } from '@crowd-control/ui';
+import { cx, IconButton, PreviewVoiceIcon, Select, type SelectAppearance } from '@crowd-control/ui';
 import { messages } from '../../messages.ts';
 import { chooseOrInstall, useAssistantVoices } from './useAssistantVoices.ts';
 import { detailOf, orderedVoices, refusalOf, sampleOf } from './voiceWords.ts';
@@ -79,12 +79,14 @@ export function VoiceChoice({
   saving,
   onChoose,
   labelHidden = true,
+  appearance = 'field',
 }: {
   name: string;
   current: string;
   saving: boolean;
   onChoose: (voiceId: string) => void;
   labelHidden?: boolean;
+  appearance?: SelectAppearance;
 }) {
   const { voices, install, preview } = useAssistantVoices();
   if (voices === null) return null;
@@ -94,10 +96,14 @@ export function VoiceChoice({
     ? ordered.find((voice) => voice.id === install.variables)
     : undefined;
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-1" data-voice-choice="">
+    <div
+      className={cx('flex flex-col gap-1', appearance === 'field' && 'min-w-0 flex-1')}
+      data-voice-choice=""
+    >
       <div className="flex items-center gap-1">
         <Select
-          className="min-w-0 flex-1"
+          className={appearance === 'field' ? 'min-w-0 flex-1' : undefined}
+          appearance={appearance}
           label={words.control(chosen?.label ?? current)}
           labelHidden={labelHidden}
           size="sm"

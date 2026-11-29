@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
+import type { AssistantSnapshot } from '@crowd-control/protocol';
 import { E2E_DIRECTORY, E2E_ORIGIN } from '../playwright.config.ts';
 import { postToService, signIn, waitUntilAnimationsEnd } from './support.ts';
 
@@ -70,9 +71,17 @@ test('in the tab, send now sends it to the conversation at once', async ({ page 
   const pending = page.getByRole('region', { name: 'Pedido esperando' });
   await pending.getByRole('button', { name: 'Mandar agora' }).click();
   await expect(pending).toBeHidden();
-  await expect(
-    page.getByRole('region', { name: 'Legenda' }).getByText('conta uma história').last(),
-  ).toBeVisible();
+  await expect
+    .poll(async () => {
+      const response = await page.request.get(`${E2E_ORIGIN}/api/assistant`, {
+        headers: { origin: E2E_ORIGIN },
+      });
+      const { view } = (await response.json()) as AssistantSnapshot;
+      return view.captions.some(
+        (caption) => caption.role === 'person' && caption.text === 'conta uma história',
+      );
+    })
+    .toBe(true);
 });
 
 for (const theme of ['dark', 'light'] as const) {

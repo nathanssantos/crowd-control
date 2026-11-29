@@ -509,7 +509,7 @@ test('the mode shows only with the other controls, and the button that comes bac
   );
 });
 
-test('the page lets the glass show: no layer paints more than the light tint, and the line, the watermark and the controls read', async ({
+test('the page lets the glass show: no layer paints more than the light tint, the line and the watermark read, and the icons read on their halo', async ({
   page,
 }) => {
   mkdirSync(SHOTS, { recursive: true });
@@ -529,6 +529,14 @@ test('the page lets the glass show: no layer paints more than the light tint, an
         };
         const backgroundsAbove = (element: Element) =>
           layersAbove(element).map((layer) => getComputedStyle(layer).backgroundColor);
+        const haloColorOf = (element: Element) => {
+          const halo = document.createElement('span');
+          halo.style.color = 'var(--color-canvas)';
+          element.append(halo);
+          const color = getComputedStyle(halo).color;
+          halo.remove();
+          return color;
+        };
         const canvas = circle.querySelector('canvas');
         const watermark = circle.querySelector('[data-watermark]');
         const icon = circle.querySelector('[data-controls] button');
@@ -552,20 +560,26 @@ test('the page lets the glass show: no layer paints more than the light tint, an
             ink: getComputedStyle(watermark).color,
             backgrounds: backgroundsAbove(watermark),
           },
-          icon: { ink: getComputedStyle(icon).color, backgrounds: backgroundsAbove(icon) },
+          icon: { ink: getComputedStyle(icon).color, halo: haloColorOf(icon) },
+          halo: getComputedStyle(icon.querySelector('svg') ?? icon).filter,
         };
       });
       const contrastOf = async ({ ink, backgrounds }: { ink: string; backgrounds: string[] }) => {
         const [parsedInk = []] = await parsedColors(widget, [ink]);
         return contrastOver(parsedInk, await groundUnder(widget, { backdrop, backgrounds }));
       };
+      const [iconInk = [], iconHalo = []] = await parsedColors(widget, [
+        painted.icon.ink,
+        painted.icon.halo,
+      ]);
       const read = {
         heaviest: Math.max(
           ...(await parsedColors(widget, painted.resting)).map((color) => color[3] ?? 0),
         ),
         line: await contrastOf(painted.line),
         watermark: await contrastOf(painted.watermark),
-        icon: await contrastOf(painted.icon),
+        icon: contrastOver(iconInk, iconHalo),
+        halo: painted.halo,
       };
       const where = `${engine}, ${theme} over ${backdrop}`;
       test.info().annotations.push({
@@ -573,6 +587,7 @@ test('the page lets the glass show: no layer paints more than the light tint, an
         description: `${where}: linha ${read.line.toFixed(2)}, marca ${read.watermark.toFixed(2)}, ícone ${read.icon.toFixed(2)}, camada mais opaca ${read.heaviest.toFixed(2)}`,
       });
       expect(read.heaviest, where).toBeLessThanOrEqual(GLASS_ALPHA + 0.01);
+      expect(read.halo, where).toContain('drop-shadow');
       expect(read.icon, where).toBeGreaterThanOrEqual(3);
       expect(read.line, where).toBeGreaterThan(read.watermark);
       const name = `${engine}-${theme}-circle-on-${backdrop.slice(1)}`;

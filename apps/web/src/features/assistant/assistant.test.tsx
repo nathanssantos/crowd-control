@@ -243,52 +243,6 @@ describe('the face of the assistant', () => {
   });
 });
 
-describe('the caption', () => {
-  it('with nothing said yet, it says how to start', () => {
-    renderFace();
-    expect(
-      within(screen.getByRole('region', { name: 'Legenda' })).getByText(
-        'Nada ainda. Aperte Falar e diga alguma coisa.',
-      ),
-    ).toBeInTheDocument();
-  });
-
-  it('shows what it heard and what it said, with who said each', () => {
-    renderFace({
-      captions: [
-        caption({ id: 'a', text: 'oi' }),
-        caption({ id: 'b', role: 'assistant', text: 'Ouvi: oi.', voiced: 9 }),
-      ],
-    });
-    const items = within(screen.getByRole('region', { name: 'Legenda' })).getAllByRole('listitem');
-    expect(items.map((item) => item.textContent)).toEqual(['Vocêoi', `${NAME}Ouvi: oi.`]);
-  });
-
-  it('when the voice was cut, the rest stays on the screen with a note', () => {
-    renderFace({
-      captions: [
-        caption({ id: 'b', role: 'assistant', text: 'Primeira. Segunda.', voiced: 9, cut: true }),
-      ],
-    });
-    const region = screen.getByRole('region', { name: 'Legenda' });
-    expect(within(region).getByText('Segunda.')).toHaveClass('text-ink-muted');
-    expect(
-      within(region).getByText('Parou de falar aqui. O resto ficou só na tela.'),
-    ).toBeInTheDocument();
-  });
-
-  it('a failed answer and a canceled one say so', () => {
-    renderFace({
-      captions: [
-        caption({ id: 'f', role: 'assistant', outcome: 'failed' }),
-        caption({ id: 'x', role: 'assistant', text: 'Era', outcome: 'canceled', cut: true }),
-      ],
-    });
-    expect(screen.getByText('Não consegui responder.')).toBeInTheDocument();
-    expect(screen.getByText('Cancelado.')).toBeInTheDocument();
-  });
-});
-
 describe('the name as a watermark', () => {
   it('is off by default: nothing is drawn for it, and the face still carries the name as its heading', () => {
     renderFace();
@@ -414,17 +368,6 @@ describe('choosing the voice in the face', () => {
   });
 });
 
-describe('a request that was not sent', () => {
-  it('stays in the captions struck through, saying it was not sent', () => {
-    renderFace({
-      captions: [caption({ id: 'p', text: 'apaga a branch', outcome: 'canceled' })],
-    });
-    const line = screen.getByText('apaga a branch');
-    expect(line).toHaveClass('line-through');
-    expect(screen.getByText('Não enviado')).toBeInTheDocument();
-  });
-});
-
 describe('a request waiting before it goes to a project', () => {
   const attached = {
     folder: '/projects/shop',
@@ -459,19 +402,6 @@ describe('a request waiting before it goes to a project', () => {
     await waitFor(() => {
       expect(assistantPendingRequest).toHaveBeenCalledTimes(3);
     });
-  });
-
-  it('typing in the text box does not send the pending request', async () => {
-    const assistantPendingRequest = vi
-      .fn<ApiClient['assistantPendingRequest']>()
-      .mockResolvedValue(undefined);
-    const assistantWrite = vi.fn<ApiClient['assistantWrite']>().mockResolvedValue(undefined);
-    const { user } = renderFace({
-      status: { projectConversation: attached, pendingRequest },
-      client: { assistantPendingRequest, assistantWrite },
-    });
-    await user.type(screen.getByRole('textbox', { name: `Escrever para ${NAME}` }), 'oi{Enter}');
-    expect(assistantPendingRequest).not.toHaveBeenCalled();
   });
 
   it('is announced once with its text, in one polite region, never as a count down', () => {
@@ -532,167 +462,6 @@ describe('a request waiting before it goes to a project', () => {
       Object.defineProperty(window, 'innerHeight', { configurable: true, value: 768 });
       window.dispatchEvent(new Event('resize'));
     }
-  });
-});
-
-describe('choosing the conversation of the voice', () => {
-  const listed = {
-    folder: '/projects',
-    chosen: null,
-    current: 'claude-2',
-    conversations: [
-      { sessionId: 'claude-2', startedAt: '2026-11-28T14:30:00.000Z' },
-      { sessionId: 'claude-1', startedAt: '2026-11-27T09:05:00.000Z' },
-    ],
-  };
-
-  it('shows the conversation in use, lists the past ones and a new one, and a choice is sent', async () => {
-    const assistantChooseConversation = vi
-      .fn<ApiClient['assistantChooseConversation']>()
-      .mockResolvedValue({ ...listed, chosen: { sessionId: null }, current: null });
-    const { user } = renderFace({
-      client: {
-        assistantConversations: () => Promise.resolve(listed),
-        assistantChooseConversation,
-      },
-    });
-    const choice = await screen.findByRole('combobox', { name: 'Conversa' });
-    expect(choice).toHaveTextContent(/^Conversa de 28\/11/);
-    await user.click(choice);
-    expect(screen.getAllByRole('option').map((option) => option.textContent)).toHaveLength(3);
-    await user.click(screen.getByRole('option', { name: 'Conversa nova' }));
-    expect(assistantChooseConversation).toHaveBeenCalledWith(null);
-    await waitFor(() => {
-      expect(screen.getByRole('combobox', { name: 'Conversa' })).toHaveTextContent('Conversa nova');
-    });
-  });
-
-  const withProject = {
-    ...listed,
-    folder: '/home/assistant',
-    project: {
-      folder: '/projects/shop',
-      attached: null,
-      sessions: [
-        {
-          sessionId: 'p-1',
-          title: 'Ajustar o checkout',
-          lastActivityAt: '2026-11-29T10:00:00.000Z',
-          place: 'vscode' as const,
-        },
-        {
-          sessionId: 'p-2',
-          title: 'Revisar o PR 12',
-          lastActivityAt: '2026-11-29T09:00:00.000Z',
-          place: 'elsewhere' as const,
-        },
-        {
-          sessionId: 'p-3',
-          title: null,
-          lastActivityAt: '2026-11-28T18:00:00.000Z',
-          place: 'history' as const,
-        },
-      ],
-    },
-  };
-
-  it('lists the project sessions by where they are, and a choice attaches the voice to one', async () => {
-    const attached = {
-      folder: '/projects/shop',
-      sessionId: 'p-1',
-      terminalId: 't-9',
-      origin: 'running' as const,
-      title: 'Ajustar o checkout',
-      canType: true,
-    };
-    const assistantChooseProjectConversation = vi
-      .fn<ApiClient['assistantChooseProjectConversation']>()
-      .mockResolvedValue({
-        ...withProject,
-        project: { ...withProject.project, attached },
-        opened: null,
-      });
-    const { user } = renderFace({
-      client: {
-        assistantConversations: () => Promise.resolve(withProject),
-        assistantChooseProjectConversation,
-      },
-    });
-    await user.click(await screen.findByRole('combobox', { name: 'Conversa' }));
-    expect(
-      within(screen.getByRole('group', { name: 'Projeto shop: abertas no VS Code' }))
-        .getAllByRole('option')
-        .map((option) => option.textContent),
-    ).toEqual(['Conversa nova no projeto', 'shop · Ajustar o checkout']);
-    expect(
-      screen.getByRole('group', { name: 'Projeto shop: abertas fora do VS Code' }),
-    ).toHaveTextContent('Revisar o PR 12');
-    expect(screen.getByRole('group', { name: 'Projeto shop: histórico' })).toHaveTextContent(
-      /Conversa de 28\/11/,
-    );
-    await user.click(screen.getByRole('option', { name: 'shop · Ajustar o checkout' }));
-    expect(assistantChooseProjectConversation).toHaveBeenCalledWith('p-1');
-  });
-
-  it('on a project conversation, the state says where the voice is, and one open elsewhere says it cannot be typed into from here', async () => {
-    renderFace({
-      status: {
-        projectConversation: {
-          folder: '/projects/shop',
-          sessionId: 'p-2',
-          terminalId: null,
-          origin: 'running',
-          title: 'Revisar o PR 12',
-          canType: false,
-        },
-      },
-      client: { assistantConversations: () => Promise.resolve(withProject) },
-    });
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'na conversa Revisar o PR 12 do projeto shop',
-    );
-    expect(await screen.findByRole('combobox', { name: 'Conversa' })).toHaveTextContent(
-      'shop · Revisar o PR 12',
-    );
-    expect(screen.getByText(/daqui não dá para digitar nela/)).toBeInTheDocument();
-  });
-
-  it('a session open elsewhere offers to reopen it here, and a refusal shows the service sentence as it comes', async () => {
-    const assistantReopenProjectConversation = vi
-      .fn<ApiClient['assistantReopenProjectConversation']>()
-      .mockRejectedValue(
-        new ApiError({
-          status: 409,
-          code: 'busy',
-          message: 'A outra janela ainda está com a conversa aberta.',
-        }),
-      );
-    const { user } = renderFace({
-      status: {
-        projectConversation: {
-          folder: '/projects/shop',
-          sessionId: 'p-2',
-          terminalId: null,
-          origin: 'running',
-          title: 'Revisar o PR 12',
-          canType: false,
-        },
-      },
-      client: {
-        assistantConversations: () => Promise.resolve(withProject),
-        assistantReopenProjectConversation,
-      },
-    });
-    await user.click(await screen.findByRole('button', { name: 'Reabrir aqui' }));
-    expect(assistantReopenProjectConversation).toHaveBeenCalledWith('p-2');
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'A outra janela ainda está com a conversa aberta.',
-    );
-  });
-
-  it('without the list from the service, there is no conversation control', () => {
-    renderFace();
-    expect(screen.queryByRole('combobox', { name: 'Conversa' })).toBeNull();
   });
 });
 
@@ -1079,6 +848,38 @@ describe('the items that wait for authorization', () => {
   });
 });
 
+describe('what the face no longer shows, in any format', () => {
+  const said = [
+    caption({ id: 'a', text: 'abre o relatório' }),
+    caption({ id: 'b', role: 'assistant', text: 'Abri o relatório.', voiced: 9 }),
+  ];
+
+  it('in a browser there are no messages, no conversation picker and no box to write', () => {
+    renderFace({ captions: said });
+    expect(screen.queryByRole('region', { name: 'Legenda' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Conversa' })).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
+  it('on a project conversation, the state still says where the voice is', () => {
+    renderFace({
+      status: {
+        projectConversation: {
+          folder: '/projects/shop',
+          sessionId: 'p-2',
+          terminalId: null,
+          origin: 'running',
+          title: 'Revisar o PR 12',
+          canType: false,
+        },
+      },
+    });
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'na conversa Revisar o PR 12 do projeto shop',
+    );
+  });
+});
+
 describe('inside a tab of VS Code', () => {
   const said = [
     caption({ id: 'a', text: 'abre o relatório' }),
@@ -1102,10 +903,16 @@ describe('inside a tab of VS Code', () => {
     expect(within(face).queryByRole('button', { name: 'Abrir no Claude Code' })).toBeNull();
   });
 
-  it('in a browser, outside VS Code, the messages and the button over the line stay', () => {
+  it('has no conversation picker and no box to write, since the chat of the terminal does both', () => {
+    embedPage();
+    renderFace();
+    expect(screen.queryByRole('combobox', { name: 'Conversa' })).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
+  it('in a browser, outside VS Code, the button stays over the line', () => {
     renderFace({ captions: said });
     expect(document.documentElement.dataset.surface).toBe('panel');
-    expect(screen.getByRole('region', { name: 'Legenda' })).toHaveTextContent('Abri o relatório.');
     const face = document.querySelector<HTMLElement>('[data-face]');
     if (face === null) throw new Error('the face is missing');
     expect(within(face).getByRole('button', { name: 'Abrir no Claude Code' })).toBeInTheDocument();
@@ -1195,43 +1002,6 @@ describe('the conversation in Claude Code', () => {
   it('handed over in a browser, there is no terminal to show', () => {
     renderFace({ status: { state: 'idle', handedOverTo: 't1' } });
     expect(screen.queryByRole('button', { name: 'Mostrar o terminal' })).toBeNull();
-  });
-});
-
-describe('writing in the face', () => {
-  it('Enter sends the trimmed request and clears the field; an empty field sends nothing', async () => {
-    const assistantWrite = vi.fn<ApiClient['assistantWrite']>().mockResolvedValue(undefined);
-    const { user } = renderFace({ client: { assistantWrite } });
-    const field = screen.getByRole('textbox', { name: `Escrever para ${NAME}` });
-    await user.type(field, '{Enter}');
-    expect(assistantWrite).not.toHaveBeenCalled();
-    await user.type(field, '  abre o relatório  {Enter}');
-    expect(assistantWrite).toHaveBeenCalledWith('abre o relatório');
-    await waitFor(() => {
-      expect(field).toHaveValue('');
-    });
-  });
-
-  it('Escape clears what was written without sending it', async () => {
-    const assistantWrite = vi.fn<ApiClient['assistantWrite']>().mockResolvedValue(undefined);
-    const { user } = renderFace({ client: { assistantWrite } });
-    const field = screen.getByRole('textbox', { name: `Escrever para ${NAME}` });
-    await user.type(field, 'rascunho{Escape}');
-    expect(field).toHaveValue('');
-    expect(assistantWrite).not.toHaveBeenCalled();
-  });
-
-  it('a request that fails stays in the field', async () => {
-    const assistantWrite = vi
-      .fn<ApiClient['assistantWrite']>()
-      .mockRejectedValue(new Error('offline'));
-    const { user } = renderFace({ client: { assistantWrite } });
-    const field = screen.getByRole('textbox', { name: `Escrever para ${NAME}` });
-    await user.type(field, 'abre o relatório{Enter}');
-    await waitFor(() => {
-      expect(assistantWrite).toHaveBeenCalled();
-    });
-    expect(field).toHaveValue('abre o relatório');
   });
 });
 
@@ -1327,10 +1097,8 @@ describe('the native window of the helper', () => {
     resizeTo(1280, 800);
     renderFace({ items: [item()] });
     expect(document.documentElement.dataset.surface).toBe('widget-full');
-    expect(screen.getByRole('region', { name: 'Legenda' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Esperando a sua autorização' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Volume e voz' })).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: `Escrever para ${NAME}` })).toBeInTheDocument();
   });
 
   it('follows its size as the window changes', () => {
