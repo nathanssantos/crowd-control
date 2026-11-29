@@ -51,7 +51,12 @@ function bench() {
     claim: () => true,
     finish: () => true,
   };
-  const hold = createTypingHold({ channel, sessions: () => sessions });
+  const transcriptsThatEnded = new Set<string>();
+  const hold = createTypingHold({
+    channel,
+    sessions: () => sessions,
+    turnEndedInTranscript: (session) => transcriptsThatEnded.has(session.id),
+  });
   let nextId = 0;
   const event = (domain: DomainEvent) => {
     nextId += 1;
@@ -62,7 +67,7 @@ function bench() {
     event({ type: 'terminal.session_seen', payload: { session } });
   };
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-  return { hold, sessions, requested, event, see, settle };
+  return { hold, sessions, requested, event, see, settle, transcriptsThatEnded };
 }
 
 describe('typing into a session only when it is ready for a new request', () => {
@@ -120,7 +125,7 @@ describe('typing into a session only when it is ready for a new request', () => 
     expect(requested).toHaveLength(1);
   });
 
-  it('a session whose state nobody knows holds the text until it is seen idle', async () => {
+  it('a session nobody has heard of since a restart, whose transcript does not show the turn ended, holds the text until it is seen idle', async () => {
     const { hold, requested, see, settle } = bench();
     see(inState(SESSION, { state: 'unknown', at: '2026-11-29T21:48:07.405Z' }));
     void hold.commands.run({ kind: 'type_into_session', sessionId: SESSION, text: 'Boa.' });
@@ -128,6 +133,14 @@ describe('typing into a session only when it is ready for a new request', () => 
     expect(requested).toEqual([]);
     see(ready(SESSION, '2026-11-29T21:48:37.853Z'));
     await settle();
+    expect(requested).toHaveLength(1);
+  });
+
+  it('a session nobody has heard of since a restart, whose transcript shows the turn ended, takes the text at once', async () => {
+    const { hold, requested, see, transcriptsThatEnded } = bench();
+    transcriptsThatEnded.add(SESSION);
+    see(inState(SESSION, { state: 'unknown', at: '2026-11-29T21:48:07.405Z' }));
+    await hold.commands.run({ kind: 'type_into_session', sessionId: SESSION, text: 'Boa.' });
     expect(requested).toHaveLength(1);
   });
 

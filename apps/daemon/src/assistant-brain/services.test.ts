@@ -1298,7 +1298,13 @@ describe('each project rules, delivered by the service', () => {
 });
 
 describe('typing into a session only when it is ready, wired in the service', () => {
-  function hubSession({ state, at }: { state: 'waiting' | 'working' | 'idle'; at: string }) {
+  function hubSession({
+    state,
+    at,
+  }: {
+    state: 'waiting' | 'working' | 'idle' | 'unknown';
+    at: string;
+  }) {
     return {
       type: 'terminal.session_seen' as const,
       payload: {
@@ -1345,6 +1351,38 @@ describe('typing into a session only when it is ready, wired in the service', ()
     seeSession(hubSession({ state: 'idle', at: '2026-11-29T21:48:07.405Z' }));
     await settle();
     expect(typedTexts(commandsSent())).toEqual(['Boa.']);
+    services.stop();
+  });
+
+  it('after a restart, a session whose transcript shows its turn ended takes the text at once', async () => {
+    const { services, seeSession, commandsSent, settle, claudeHome } = setup();
+    const folder = join(claudeHome, 'projects', '-repos-web-port');
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(
+      join(folder, 'hub.jsonl'),
+      [
+        { type: 'user', isSidechain: false, message: { role: 'user', content: 'Boa.' } },
+        { type: 'assistant', isSidechain: false, message: { stop_reason: 'end_turn' } },
+        { type: 'system', subtype: 'stop_hook_summary', isSidechain: false },
+      ]
+        .map((entry) => JSON.stringify(entry))
+        .join('\n'),
+    );
+    await services.start();
+    seeSession(hubSession({ state: 'unknown', at: '2026-11-29T21:48:07.405Z' }));
+    void services.commands.run({ kind: 'type_into_session', sessionId: 'hub', text: 'Boa.' });
+    await settle();
+    expect(typedTexts(commandsSent())).toEqual(['Boa.']);
+    services.stop();
+  });
+
+  it('after a restart, a session with no transcript to read holds the text', async () => {
+    const { services, seeSession, commandsSent, settle } = setup();
+    await services.start();
+    seeSession(hubSession({ state: 'unknown', at: '2026-11-29T21:48:07.405Z' }));
+    void services.commands.run({ kind: 'type_into_session', sessionId: 'hub', text: 'Boa.' });
+    await settle();
+    expect(typedTexts(commandsSent())).toEqual([]);
     services.stop();
   });
 

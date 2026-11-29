@@ -82,6 +82,7 @@ import {
 } from './brain-adapter.ts';
 import { createSyncedBrain } from './synced-brain.ts';
 import { createTerminalBrain, type TerminalBrain, terminalTarget } from './terminal-brain.ts';
+import { transcriptPathOf, transcriptShowsTurnEnded } from './transcript-tail.ts';
 import { createTypingHold, type TypingHold } from './typing-hold.ts';
 import { TERMINAL_RULES } from './terminal-prompts.ts';
 import { isAlive } from '../observation/machine.ts';
@@ -1400,6 +1401,8 @@ function createWiring(
   const typingHold = createTypingHold({
     channel: answerChannel,
     sessions: () => options.manager.snapshot().terminals,
+    turnEndedInTranscript: (session) =>
+      transcriptShowsTurnEnded(transcriptPathOf(session, options.config.claudeConfigDirectory)),
   });
   return {
     wiring: {

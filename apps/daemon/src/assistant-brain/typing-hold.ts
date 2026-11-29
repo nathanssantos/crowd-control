@@ -9,6 +9,7 @@ import type { CommandResult, EventCommandChannel } from './command-channel.ts';
 export interface TypingHoldOptions {
   channel: EventCommandChannel;
   sessions: () => Readonly<Record<string, TerminalSession>>;
+  turnEndedInTranscript: (session: TerminalSession) => boolean;
 }
 
 export interface TypingHold {
@@ -23,6 +24,7 @@ interface HeldTyping {
 }
 
 const READY_FOR_TEXT: ReadonlySet<TerminalState> = new Set(['idle', 'failed']);
+const UNKNOWN_STATE: TerminalState = 'unknown';
 
 const SESSIONS_MOVED: ReadonlySet<string> = new Set([
   'terminal.session_seen',
@@ -46,13 +48,19 @@ function learnedTerminal(event: EventEnvelope): { terminalId: string; sessionId:
   return terminalId === null || sessionId === null ? null : { terminalId, sessionId };
 }
 
-export function createTypingHold({ channel, sessions }: TypingHoldOptions): TypingHold {
+export function createTypingHold({
+  channel,
+  sessions,
+  turnEndedInTranscript,
+}: TypingHoldOptions): TypingHold {
   const sessionOfTerminal = new Map<string, string>();
   let held: HeldTyping[] = [];
   const notReadyForText = (sessionId: string) => {
     const session = sessions()[sessionId];
     if (session === undefined) return false;
-    return session.waiting !== null || !READY_FOR_TEXT.has(session.state);
+    if (session.waiting !== null) return true;
+    if (session.state === UNKNOWN_STATE) return !turnEndedInTranscript(session);
+    return !READY_FOR_TEXT.has(session.state);
   };
   const release = () => {
     const kept: HeldTyping[] = [];
