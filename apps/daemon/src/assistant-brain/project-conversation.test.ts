@@ -126,6 +126,7 @@ describe('the conversations a folder offers', () => {
       ],
     });
     expect(projects.list('/dev/shop')).toEqual({
+      folder: '/dev/shop',
       attached: null,
       sessions: [
         {

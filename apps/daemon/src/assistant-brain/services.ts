@@ -127,6 +127,7 @@ export interface AssistantBrainServicesOptions {
   host: () => Pick<AssistantHost, 'setMuted' | 'stopSpeaking'> & {
     changeIdentity: (patch: IdentityPatch) => unknown;
     conversations?: () => { folder: string };
+    windowFolder?: () => string | null;
     setProjectConversation?: (conversation: ProjectConversation | null) => void;
   };
   now: () => Date;
@@ -660,7 +661,8 @@ export function createAssistantBrainServices(
       if (sameFolderAsWindow(folder)) projectSettings.seen(seen);
     },
   });
-  const windowFolder = () => options.host().conversations?.().folder ?? home();
+  const windowFolder = () =>
+    options.host().windowFolder?.() ?? options.host().conversations?.().folder ?? home();
   const sameFolderAsWindow = (folder: string) => sameFolder(folder, windowFolder());
   const currentProject = () => projects.current(windowFolder());
   const projectSettings = createTerminalSettings({

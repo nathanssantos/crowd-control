@@ -96,6 +96,7 @@ export interface AssistantHost {
   changeIdentity: (patch: IdentityPatch) => PersonaView;
   assistants: () => FolderAssistant[];
   windowAssistant: (folders: readonly string[], windowId: string | null) => FolderAssistant | null;
+  windowFolder: () => string | null;
   conversations: () => AssistantConversations;
   chooseConversation: (sessionId: string | null) => ChooseConversationOutcome;
   levels: Pick<LevelsBroadcast, 'subscribe'>;
@@ -120,6 +121,7 @@ export interface AssistantHostOptions {
   brain?: Brain | null;
   takeUtterance?: (utterance: MicrophoneUtterance) => boolean;
   takeBack?: () => boolean;
+  scriptedVoice?: boolean;
 }
 
 const OWNER_ONLY_DIRECTORY = 0o700;
@@ -157,15 +159,17 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
   const stored = () => assistantSettingsOf(manager.snapshot().settings);
   const levels = options.levels ?? createLevelsBroadcast();
   const scripted = options.mode === 'scripted';
-  const voice: ScriptedVoice | null = scripted ? createScriptedVoice({ clock, newId }) : null;
+  const voice: ScriptedVoice | null =
+    scripted || options.scriptedVoice === true ? createScriptedVoice({ clock, newId }) : null;
   const scriptedService = scripted ? createScriptedService({ manager, newId, now }) : null;
-  const deferred = !scripted && options.startVoice !== undefined ? deferredVoice() : null;
+  const deferred = voice === null && options.startVoice !== undefined ? deferredVoice() : null;
   const log = options.log ?? ((message: string) => process.stderr.write(`${message}\n`));
   let native: NativeVoice | null = null;
   let stopped = false;
   let windowStatus: AssistantWindowStatus = NO_WINDOW;
   let nativeWindow: NativeWindowState | null = null;
   let menuSent = '';
+  let windowFolders: readonly string[] = [];
   const home = () => {
     const workspaceSettings = manager.snapshot().settings;
     const folder = assistantHomeOf({
@@ -483,7 +487,9 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     personaForTurn: () => persona.current(),
     restorePersona: () => persona.restore(),
     changeIdentity,
+    windowFolder: () => windowFolders[0] ?? null,
     windowAssistant: (folders, windowId) => {
+      windowFolders = folders;
       const found = assistantOfWindow(listAssistants(), {
         workspaceFolders: folders,
         rootId: ROOT_ASSISTANT_ID,

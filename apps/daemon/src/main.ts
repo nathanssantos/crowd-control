@@ -110,6 +110,9 @@ if (config.assistant === 'native' && config.assistantBrain === 'real') {
     now,
     newId: randomUUID,
     desktop: () => voiceDesktop,
+    ...(config.assistantSimulation === 'voice-and-models'
+      ? (await import('./assistant-brain/simulated-models.ts')).simulatedModels()
+      : {}),
   });
 }
 const echoBrain =
@@ -159,6 +162,7 @@ const assistant = createAssistantHost({
   newId: randomUUID,
   now,
   brain: assistantBrain?.brain ?? echoBrain,
+  ...(config.assistantSimulation === 'voice-and-models' ? { scriptedVoice: true } : {}),
   ...(assistantBrain ? { takeUtterance: assistantBrain.flow.takeUtterance } : {}),
   takeBack: () => assistantBrain?.handOver.takeBack('asked') ?? false,
 });

@@ -60,9 +60,10 @@ export function registerAssistantRoutes(
   assistant: AssistantHost,
   projects?: ProjectConversationChoice,
 ): void {
+  const projectFolder = () => assistant.windowFolder() ?? assistant.conversations().folder;
   const conversations = (): AssistantConversations => {
     const known = assistant.conversations();
-    return projects ? { ...known, project: projects.list(known.folder) } : known;
+    return projects ? { ...known, project: projects.list(projectFolder()) } : known;
   };
 
   server.get(ASSISTANT_ROUTE, () => assistant.snapshot());
@@ -101,15 +102,12 @@ export function registerAssistantRoutes(
         const body: ErrorResponse = { error: 'unavailable', message: NO_PROJECT_CONVERSATIONS };
         return reply.code(409).send(body);
       }
-      const { opened } = await projects.attach(
-        assistant.conversations().folder,
-        choice.project.sessionId,
-      );
+      const { opened } = await projects.attach(projectFolder(), choice.project.sessionId);
       return { ...conversations(), opened };
     }
     const outcome = assistant.chooseConversation(choice.sessionId);
     if (outcome === 'chosen') {
-      projects?.detach(assistant.conversations().folder, 'asked');
+      projects?.detach(projectFolder(), 'asked');
       return conversations();
     }
     const body: ErrorResponse = { error: outcome, message: CONVERSATION_REFUSALS[outcome] };

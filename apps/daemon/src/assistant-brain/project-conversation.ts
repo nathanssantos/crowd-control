@@ -140,6 +140,7 @@ export function createProjectConversations(
       .history(folder)
       .filter((session) => !live.some((each) => each.sessionId === session.sessionId));
     return {
+      folder,
       attached: held.get(keyOf(folder))?.conversation ?? null,
       sessions: [...live, ...past].slice(0, SESSIONS_LISTED),
     };

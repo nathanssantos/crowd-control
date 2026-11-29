@@ -1,0 +1,158 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, type Page, test } from '@playwright/test';
+import {
+  type AssistantConversations,
+  type AssistantSnapshot,
+  LOOPBACK_HOST,
+  SESSION_COOKIE,
+  TOKEN_FILE,
+} from '@crowd-control/protocol';
+import { assistantOf, simulate, talk } from './assistant-simulator.ts';
+import { fakeAnswerTo, SLOW_WORD } from './fake-claude-answers.ts';
+import type { FakeClaudeRecord } from './fake-claude.ts';
+import {
+  FAKE_CLAUDE_LOG,
+  PROJECT_CONVERSATION_HOME,
+  PROJECT_CONVERSATION_PORT,
+  PROJECT_CONVERSATION_PROJECT,
+} from './playwright.config.ts';
+import {
+  closeEditor,
+  launchEditor,
+  type LaunchedEditor,
+  processesOfTheTestEditor,
+} from './vscode.ts';
+
+const TARGET = { home: PROJECT_CONVERSATION_HOME, port: PROJECT_CONVERSATION_PORT };
+const CONVERSATION_ROUTE = '/api/assistant/conversation';
+const SPOKEN = 'roda os testes da vitrine';
+const TYPED = 'e o deploy?';
+const ANSWER_SPOKEN_MS = 1000 * 30; // 30 s
+
+test.describe.configure({ mode: 'serial' });
+
+let editor: LaunchedEditor | undefined;
+let fakePid = 0;
+
+function window(): Page {
+  if (!editor) throw new Error('the editor did not open');
+  return editor.window;
+}
+
+async function call(method: string, body?: unknown): Promise<AssistantConversations> {
+  const origin = `http://${LOOPBACK_HOST}:${String(TARGET.port)}`;
+  const token = readFileSync(join(TARGET.home, TOKEN_FILE), 'utf8').trim();
+  const response = await fetch(`${origin}${CONVERSATION_ROUTE}`, {
+    method,
+    headers: {
+      cookie: `${SESSION_COOKIE}=${token}`,
+      origin,
+      'content-type': 'application/json',
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  if (!response.ok)
+    throw new Error(`${method} answered ${String(response.status)}: ${await response.text()}`);
+  return (await response.json()) as AssistantConversations;
+}
+
+function records(): FakeClaudeRecord[] {
+  if (!existsSync(FAKE_CLAUDE_LOG)) return [];
+  return readFileSync(FAKE_CLAUDE_LOG, 'utf8')
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => JSON.parse(line) as FakeClaudeRecord);
+}
+
+function ofTheConversation(event: FakeClaudeRecord['event']): FakeClaudeRecord[] {
+  return records().filter((entry) => entry.pid === fakePid && entry.event === event);
+}
+
+async function captions(): Promise<AssistantSnapshot['view']['captions']> {
+  return (await assistantOf(TARGET)).view.captions;
+}
+
+async function spokenAnswerTo(prompt: string): Promise<number> {
+  const answer = (await captions()).find(
+    (caption) =>
+      caption.role === 'assistant' &&
+      caption.text.includes(fakeAnswerTo(prompt).split('.')[0] ?? ''),
+  );
+  return answer?.voiced ?? -1;
+}
+
+test.beforeAll(async () => {
+  editor = await launchEditor({
+    folder: PROJECT_CONVERSATION_PROJECT,
+    environment: { CROWD_CONTROL_HOME: PROJECT_CONVERSATION_HOME },
+  });
+});
+
+test.afterAll(async () => {
+  await closeEditor(editor);
+  editor = undefined;
+  await expect.poll(processesOfTheTestEditor).toEqual([]);
+});
+
+test('a new project conversation opens as Claude Code in the folder, in a terminal of this window', async () => {
+  await expect
+    .poll(async () => (await call('GET')).project?.folder)
+    .toBe(PROJECT_CONVERSATION_PROJECT);
+  const chosen = await call('POST', { project: { sessionId: null } });
+  expect(chosen.opened?.inVsCode).toBe(true);
+  await expect
+    .poll(() =>
+      records().find(
+        (entry) =>
+          entry.event === 'started' &&
+          entry.directory === PROJECT_CONVERSATION_PROJECT &&
+          (entry.argv ?? []).includes('--settings'),
+      ),
+    )
+    .toBeTruthy();
+  const started = records().findLast(
+    (entry) => entry.event === 'started' && entry.directory === PROJECT_CONVERSATION_PROJECT,
+  );
+  fakePid = started?.pid ?? 0;
+  expect(started?.argv).toContain('--append-system-prompt');
+  expect(started?.argv).not.toContain('--mcp-config');
+  await expect(window().getByRole('textbox', { name: /Crowd Control/ })).toBeVisible();
+  await expect
+    .poll(async () => (await assistantOf(TARGET)).view.status.projectConversation?.origin)
+    .toBe('opened');
+});
+
+test('a spoken request appears typed in the terminal, and the answer is captioned and spoken', async () => {
+  await talk(TARGET, 'tap');
+  await simulate(TARGET, { kind: 'say', text: SPOKEN });
+  await expect.poll(() => ofTheConversation('input').map((entry) => entry.text)).toContain(SPOKEN);
+  await expect.poll(() => spokenAnswerTo(SPOKEN), { timeout: ANSWER_SPOKEN_MS }).toBeGreaterThan(0);
+});
+
+test('a prompt typed in the terminal is captioned and spoken', async () => {
+  const terminal = window().getByRole('textbox', { name: /Crowd Control/ });
+  await terminal.click();
+  await window().keyboard.type(TYPED);
+  await window().keyboard.press('Enter');
+  await expect.poll(() => ofTheConversation('input').map((entry) => entry.text)).toContain(TYPED);
+  await expect
+    .poll(async () =>
+      (await captions()).some((caption) => caption.role === 'person' && caption.text === TYPED),
+    )
+    .toBe(true);
+  await expect.poll(() => spokenAnswerTo(TYPED), { timeout: ANSWER_SPOKEN_MS }).toBeGreaterThan(0);
+});
+
+test('"cancela" interrupts Claude Code in the terminal with Escape', async () => {
+  const slow = `abre o painel ${SLOW_WORD}`;
+  await talk(TARGET, 'tap');
+  await simulate(TARGET, { kind: 'say', text: slow });
+  await expect.poll(() => ofTheConversation('prompted').map((entry) => entry.text)).toContain(slow);
+  await talk(TARGET, 'tap');
+  await simulate(TARGET, { kind: 'say', text: 'cancela' });
+  await expect.poll(() => ofTheConversation('interrupted')).toHaveLength(1);
+  expect(ofTheConversation('answered').map((entry) => entry.text)).not.toContain(
+    fakeAnswerTo(slow),
+  );
+});

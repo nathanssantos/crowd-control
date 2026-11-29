@@ -16,6 +16,7 @@ const OWN: AssistantConversations = {
   conversations: [{ sessionId: 'assistant-1', startedAt: '2026-11-29T10:00:00.000Z' }],
 };
 const LISTED: ProjectConversations = {
+  folder: FOLDER,
   attached: null,
   sessions: [
     { sessionId: 'session-1', title: 'Corrige o frete', lastActivityAt: '', place: 'vscode' },
@@ -26,7 +27,8 @@ function setup(withProjects = true) {
   const server = Fastify();
   const calls: string[] = [];
   const host = {
-    conversations: () => OWN,
+    windowFolder: () => FOLDER,
+    conversations: () => ({ ...OWN, folder: '/dev' }),
     chooseConversation: (sessionId: string | null) => {
       calls.push(`assistant:${String(sessionId)}`);
       return 'chosen' as const;
@@ -58,7 +60,7 @@ describe('choosing the conversation of a folder', () => {
   it('lists the folder sessions and a new conversation next to the assistant ones', async () => {
     const { server } = setup();
     const reply = await server.inject({ method: 'GET', url: ASSISTANT_CONVERSATION_ROUTE });
-    expect(reply.json()).toEqual({ ...OWN, project: LISTED });
+    expect(reply.json()).toEqual({ ...OWN, folder: '/dev', project: LISTED });
   });
 
   it('a project conversation, new or from the list, is attached in the folder of the window', async () => {

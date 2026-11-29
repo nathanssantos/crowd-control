@@ -35,6 +35,17 @@ export const PACKAGED_E2E_USER_DATA = [
 ] as const;
 export const PACKAGED_E2E_PROJECT = join(VSCODE_E2E_DIRECTORY, 'projects', 'balcao');
 export const PACKAGED_VSIX = join(REPOSITORY, 'apps', 'extension', 'dist', 'crowd-control.vsix');
+export const PROJECT_CONVERSATION_PORT = PORT_BASE + 4;
+export const PROJECT_CONVERSATION_HOME = join(VSCODE_E2E_DIRECTORY, 'home-project-conversation');
+export const PROJECT_CONVERSATION_CLAUDE_HOME = join(
+  VSCODE_E2E_DIRECTORY,
+  'claude-home-project-conversation',
+);
+export const PROJECT_CONVERSATION_ASSISTANT_HOME = join(
+  VSCODE_E2E_DIRECTORY,
+  'assistant-home-project-conversation',
+);
+export const PROJECT_CONVERSATION_PROJECT = join(VSCODE_E2E_DIRECTORY, 'projects', 'vitrine');
 const DAEMON_FIXTURES = join(REPOSITORY, 'apps', 'daemon', 'fixtures');
 const PROJECT_CLAUDE = join(VSCODE_E2E_PROJECT, '.claude');
 const FAKE_CLAUDE_SCRIPT = join(REPOSITORY, 'e2e-vscode', 'fake-claude.ts');
@@ -68,9 +79,14 @@ if (!process.env.CROWD_CONTROL_VSCODE_E2E_PREPARED) {
     PACKAGED_E2E_EXTENSIONS,
     PACKAGED_E2E_CLAUDE_HOME,
     PACKAGED_E2E_PROJECT,
+    PROJECT_CONVERSATION_HOME,
+    PROJECT_CONVERSATION_CLAUDE_HOME,
+    PROJECT_CONVERSATION_ASSISTANT_HOME,
+    PROJECT_CONVERSATION_PROJECT,
   ]) {
     mkdirSync(directory, { recursive: true });
   }
+  writeFileSync(join(PROJECT_CONVERSATION_PROJECT, 'README.md'), '# Vitrine\n');
   writeFileSync(join(VSCODE_E2E_PROJECT, 'README.md'), '# Loja\n');
   mkdirSync(DICTATION_PROJECT, { recursive: true });
   writeFileSync(join(DICTATION_PROJECT, 'README.md'), '# Mesa\n');
@@ -117,7 +133,13 @@ if (!process.env.CROWD_CONTROL_VSCODE_E2E_PREPARED) {
   process.env.CROWD_CONTROL_VSCODE_E2E_PREPARED = '1';
 }
 
-function scriptedService(options: { port: number; home: string; claudeHome: string; log: string }) {
+function scriptedService(options: {
+  port: number;
+  home: string;
+  claudeHome: string;
+  log: string;
+  environment?: Record<string, string>;
+}) {
   return {
     command: `pnpm --filter @crowd-control/daemon start > "${options.log}" 2>&1`,
     cwd: REPOSITORY,
@@ -134,6 +156,7 @@ function scriptedService(options: { port: number; home: string; claudeHome: stri
       CROWD_CONTROL_PERSONAL_SKILLS: join(VSCODE_E2E_DIRECTORY, 'personal-skills'),
       CROWD_CONTROL_BROWSE_ROOT: join(VSCODE_E2E_DIRECTORY, 'projects'),
       PATH: [VSCODE_E2E_PROGRAMS, process.env.PATH ?? ''].join(delimiter),
+      ...options.environment,
     },
   };
 }
@@ -161,6 +184,18 @@ export default defineConfig({
       home: ACCOUNTS_E2E_HOME,
       claudeHome: ACCOUNTS_E2E_CLAUDE_HOME,
       log: join(VSCODE_E2E_DIRECTORY, 'service-accounts.log'),
+    }),
+    scriptedService({
+      port: PROJECT_CONVERSATION_PORT,
+      home: PROJECT_CONVERSATION_HOME,
+      claudeHome: PROJECT_CONVERSATION_CLAUDE_HOME,
+      log: join(VSCODE_E2E_DIRECTORY, 'service-project-conversation.log'),
+      environment: {
+        CROWD_CONTROL_ASSISTANT: 'native',
+        CROWD_CONTROL_ASSISTANT_BRAIN: 'real',
+        CROWD_CONTROL_ASSISTANT_SIMULATION: 'voice-and-models',
+        CROWD_CONTROL_ASSISTANT_HOME: PROJECT_CONVERSATION_ASSISTANT_HOME,
+      },
     }),
   ],
 });

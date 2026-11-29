@@ -456,6 +456,7 @@ export const projectSessionSchema = z.object({
 export type ProjectSession = z.infer<typeof projectSessionSchema>;
 
 export const projectConversationsSchema = z.object({
+  folder: z.string(),
   attached: projectConversationSchema.nullable(),
   sessions: z.array(projectSessionSchema),
 });
