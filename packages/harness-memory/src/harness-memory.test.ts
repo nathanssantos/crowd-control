@@ -6,31 +6,38 @@ import {
   checkMemory,
   fileHash,
   MEMORY_FILE,
-  pendingAttempts,
+  pendingRecords,
   readMemory,
-  stampAttempt,
+  stampRecord,
   writeMemory,
 } from './harness-memory.ts';
-import type { Attempt, HarnessMemory } from './schema.ts';
+import type { Cause, HarnessMemory, SimRecord } from './schema.ts';
 
 const PROMPT = 'packages/brain/prompt.ts';
 const PERSONA = 'packages/runtime/persona.md';
+const SONNET = 'claude-sonnet-5-5';
 
-function attempt(id: string, overrides: Partial<Attempt> = {}): Attempt {
+function record(id: string, overrides: Partial<SimRecord> = {}): SimRecord {
   return {
     id,
-    at: '2026-11-29',
+    rationale: 'Do what was asked; do not announce',
+    predicted: 'narration in 0/20 answers',
+    observed: null,
+    model: SONNET,
+    domain: 'conversation',
+    files: ['brain:prompt.ts'],
     commit: 'abc1234',
-    what: 'A rule that does something.',
-    files: [PROMPT],
-    domain: { model: 'claude-sonnet-5-5', setting: 'browser proof' },
-    predicted: ['it stops doing the wrong thing'],
-    fixed: null,
-    missed: null,
-    measured: null,
-    accepted: true,
+    kept: true,
     ...overrides,
   };
+}
+
+function cause(
+  id: string,
+  records: SimRecord[],
+  rootCause = 'It narrates what it was asked',
+): Cause {
+  return { id, rootCause, records };
 }
 
 function repository(memory: Partial<HarnessMemory> = {}) {
@@ -41,26 +48,18 @@ function repository(memory: Partial<HarnessMemory> = {}) {
   writeFileSync(join(root, PROMPT), 'rules v1\n');
   writeFileSync(join(root, PERSONA), 'persona v1\n');
   const full: HarnessMemory = {
-    version: 1,
+    version: 3,
     harness: [PROMPT, PERSONA],
+    sessions: { C: 'sessao-c' },
+    models: [SONNET],
+    domains: ['conversation', 'voice'],
+    paths: { brain: 'packages/brain', runtime: 'packages/runtime' },
     nextId: 3,
     aliases: {},
     covered: {},
-    problems: [
-      {
-        id: 'P1',
-        name: 'The model narrates what it was just asked.',
-        openedAt: '2026-11-28',
-        evidence: ['session B'],
-        attempts: [attempt('P1.1')],
-      },
-      {
-        id: 'P2',
-        name: 'The persona jokes in every answer.',
-        openedAt: '2026-11-28',
-        evidence: ['session B'],
-        attempts: [attempt('P2.1', { files: [PERSONA] })],
-      },
+    causes: [
+      cause('P1', [record('P1.1')]),
+      cause('P2', [record('P2.1', { files: ['runtime:persona.md'] })], 'It jokes in every answer'),
     ],
     ...memory,
   };
@@ -70,25 +69,30 @@ function repository(memory: Partial<HarnessMemory> = {}) {
 
 function stampedRepository() {
   const { root, memory } = repository();
-  const stamped = stampAttempt(stampAttempt(memory, root, 'P1.1'), root, 'P2.1');
+  const stamped = stampRecord(stampRecord(memory, root, 'P1.1'), root, 'P2.1');
   writeMemory(root, stamped);
   return { root, memory: stamped };
 }
 
+function withCauses(memory: HarnessMemory, causes: Cause[]): HarnessMemory {
+  return { ...memory, causes };
+}
+
 describe('the harness memory check', () => {
-  it('passes when every watched file has the hash an attempt recorded', () => {
+  it('passes when every watched file has the hash a record recorded, through the path legend', () => {
     const { root, memory } = stampedRepository();
     expect(checkMemory(memory, root)).toEqual([]);
-    expect(memory.covered[PROMPT]).toEqual({ sha256: fileHash(root, PROMPT), attempt: 'P1.1' });
+    expect(memory.covered[PROMPT]).toEqual({ sha256: fileHash(root, PROMPT), record: 'P1.1' });
   });
 
-  it('fails when a watched file changed with no attempt, and says what to do', () => {
+  it('fails when a watched file changed with no record, and says what to do', () => {
     const { root, memory } = stampedRepository();
     writeFileSync(join(root, PROMPT), 'rules v2\n');
-    const errors = checkMemory(memory, root);
-    expect(errors).toHaveLength(1);
-    expect(errors[0]).toContain(`${PROMPT} changed since P1.1 recorded it`);
-    expect(errors[0]).toContain('pnpm sim:stamp <attempt id>');
+    expect(checkMemory(memory, root)).toEqual([
+      expect.stringMatching(
+        /^packages\/brain\/prompt\.ts changed since P1\.1 recorded it\..*pnpm sim:stamp <record id>\.$/u,
+      ),
+    ]);
   });
 
   it('fails when a watched file was never recorded', () => {
@@ -99,113 +103,127 @@ describe('the harness memory check', () => {
     ]);
   });
 
-  it('fails when the stamp points to an attempt that does not list the file', () => {
+  it('fails when the stamp points to a record that does not list the file, or does not exist', () => {
     const { root, memory } = stampedRepository();
-    const wrong = {
-      ...memory,
-      covered: { ...memory.covered, [PROMPT]: { sha256: fileHash(root, PROMPT), attempt: 'P2.1' } },
-    };
-    expect(checkMemory(wrong, root)).toEqual([
-      `covered.${PROMPT} points to P2.1, which does not list ${PROMPT} in files.`,
-    ]);
-  });
-
-  it('fails when the stamp points to an attempt that does not exist', () => {
-    const { root, memory } = stampedRepository();
-    const wrong = {
-      ...memory,
-      covered: { ...memory.covered, [PROMPT]: { sha256: fileHash(root, PROMPT), attempt: 'P9.1' } },
-    };
-    expect(checkMemory(wrong, root)).toEqual([
-      `covered.${PROMPT} points to P9.1, which does not exist.`,
-    ]);
+    const hash = fileHash(root, PROMPT);
+    expect(
+      checkMemory(
+        { ...memory, covered: { ...memory.covered, [PROMPT]: { sha256: hash, record: 'P2.1' } } },
+        root,
+      ),
+    ).toEqual([`covered.${PROMPT} points to P2.1, which does not list ${PROMPT} in files.`]);
+    expect(
+      checkMemory(
+        { ...memory, covered: { ...memory.covered, [PROMPT]: { sha256: hash, record: 'P9.1' } } },
+        root,
+      ),
+    ).toEqual([`covered.${PROMPT} points to P9.1, which does not exist.`]);
   });
 
   it('fails when a watched file does not exist', () => {
     const { root, memory } = stampedRepository();
-    const wrong = { ...memory, harness: [...memory.harness, 'gone.ts'] };
-    expect(checkMemory(wrong, root)).toEqual([expect.stringContaining('gone.ts does not exist')]);
+    expect(checkMemory({ ...memory, harness: [...memory.harness, 'gone.ts'] }, root)).toEqual([
+      expect.stringContaining('gone.ts does not exist'),
+    ]);
   });
 
-  it('fails on repeated ids, ids out of order, a dangling replacement or alias, and a stale nextId', () => {
+  it('fails on repeated ids, ids out of order, a dangling kept or alias, and a stale nextId', () => {
     const { root, memory } = stampedRepository();
-    const [first, second] = memory.problems;
-    if (first === undefined || second === undefined) throw new Error('fixture');
-    const broken: HarnessMemory = {
-      ...memory,
+    const broken = {
+      ...withCauses(memory, [
+        cause('P1', [record('P1.2', { kept: 'P5.1' })]),
+        cause('P1', [record('P1.1', { files: ['runtime:persona.md'] })]),
+      ]),
       nextId: 1,
       aliases: { P1: 'P2', P7: 'P8' },
-      problems: [
-        { ...first, attempts: [attempt('P1.2', { replacedBy: 'P5.1' })] },
-        { ...second, id: 'P1', attempts: [attempt('P1.1', { files: [PERSONA] })] },
-      ],
     };
-    const errors = checkMemory(broken, root);
-    expect(errors).toEqual(
+    expect(checkMemory(broken, root)).toEqual(
       expect.arrayContaining([
-        'The problem id P1 is used twice.',
+        'The cause id P1 is used twice.',
         'nextId must be greater than P1.',
-        'P1: attempt 1 must have the id P1.1, not P1.2.',
-        'P1.2: replacedBy names P5.1, which does not exist.',
-        'The alias P1 is still a problem id.',
+        'P1: record 1 must have the id P1.1, not P1.2.',
+        'P1.2 kept: names P5.1, which does not exist.',
+        'The alias P1 is still a cause id.',
         'The alias P7 points to P8, which does not exist.',
       ]),
     );
   });
 
-  it('fails when only one of fixed and missed is filled, or a measurement does not say how', () => {
+  it('a model or a domain outside the vocabulary fails', () => {
     const { root, memory } = stampedRepository();
-    const [first] = memory.problems;
-    if (first === undefined) throw new Error('fixture');
-    const broken: HarnessMemory = {
-      ...memory,
-      problems: [
-        {
-          ...first,
-          attempts: [attempt('P1.1', { fixed: ['x'], missed: null, measured: 'proof' })],
-        },
-        {
-          ...first,
-          id: 'P2',
-          attempts: [attempt('P2.1', { fixed: [], missed: [], measured: null, files: [PERSONA] })],
-        },
-      ],
-    };
+    const broken = withCauses(memory, [
+      cause('P1', [record('P1.1', { model: 'some model', domain: 'coding stuff' })]),
+      cause('P2', [record('P2.1', { files: ['runtime:persona.md'] })]),
+    ]);
     expect(checkMemory(broken, root)).toEqual([
-      'P1.1: fixed and missed are both null (not measured) or both lists.',
-      'P2.1: a measured attempt says how in measured.',
+      'P1.1 model: some model is not one of models.',
+      'P1.1 domain: coding stuff is not one of domains.',
     ]);
   });
 });
 
-describe('reading the memory', () => {
-  it('a malformed entry fails with the field named', () => {
+describe('the limits of a record', () => {
+  it.each([
+    ['rationale', 91],
+    ['predicted', 91],
+    ['observed', 92],
+  ] as const)(
+    '%s over 90 characters fails with the entry, the field and the excess',
+    (field, length) => {
+      const { root, memory } = stampedRepository();
+      const broken = withCauses(memory, [
+        cause('P1', [record('P1.1', { [field]: 'x'.repeat(length) })]),
+        cause('P2', [record('P2.1', { files: ['runtime:persona.md'] })]),
+      ]);
+      expect(checkMemory(broken, root)).toEqual([
+        `P1.1 ${field}: ${String(length)} characters, ${String(length - 90)} over the limit of 90.`,
+      ]);
+    },
+  );
+
+  it('a root cause over 80 characters fails', () => {
     const { root, memory } = stampedRepository();
-    const [first] = memory.problems;
-    if (first === undefined) throw new Error('fixture');
-    writeFileSync(
-      join(root, MEMORY_FILE),
-      JSON.stringify({
-        ...memory,
-        problems: [{ ...first, attempts: [{ ...first.attempts[0], predicted: 'x' }] }],
-      }),
-    );
-    expect(readMemory(root).errors).toEqual([
-      expect.stringContaining('problems.0.attempts.0.predicted'),
+    const broken = withCauses(memory, [
+      cause('P1', [record('P1.1')], 'y'.repeat(81)),
+      cause('P2', [record('P2.1', { files: ['runtime:persona.md'] })]),
+    ]);
+    expect(checkMemory(broken, root)).toEqual([
+      'P1 rootCause: 81 characters, 1 over the limit of 80.',
     ]);
   });
 
-  it('an unknown field and a bad date are refused', () => {
+  it('a path to a session log fails: entries cite the session label', () => {
     const { root, memory } = stampedRepository();
-    writeFileSync(join(root, MEMORY_FILE), JSON.stringify({ ...memory, extra: 1, version: 1 }));
-    expect(readMemory(root).errors[0]).toContain('extra');
-    const [first] = memory.problems;
-    if (first === undefined) throw new Error('fixture');
+    const broken = withCauses(memory, [
+      cause('P1', [record('P1.1', { observed: 'see .local/assistant-live/sessao-c.jsonl' })]),
+      cause('P2', [record('P2.1', { files: ['runtime:persona.md'] })]),
+    ]);
+    expect(checkMemory(broken, root)).toEqual([
+      'P1.1: cite a session by its label in sessions, never by its path.',
+    ]);
+  });
+});
+
+describe('reading and writing the memory', () => {
+  it('a malformed entry fails with the field named', () => {
+    const { root, memory } = stampedRepository();
     writeFileSync(
       join(root, MEMORY_FILE),
-      JSON.stringify({ ...memory, problems: [{ ...first, openedAt: 'ontem' }] }),
+      JSON.stringify(
+        withCauses(memory, [
+          cause('P1', [{ ...record('P1.1'), predicted: ['a list'] } as unknown as SimRecord]),
+        ]),
+      ),
     );
-    expect(readMemory(root).errors).toEqual([expect.stringContaining('problems.0.openedAt')]);
+    expect(readMemory(root).errors).toEqual([
+      expect.stringContaining('causes.0.records.0.predicted'),
+    ]);
+  });
+
+  it('an unknown field is refused', () => {
+    const { root, memory } = stampedRepository();
+    writeFileSync(join(root, MEMORY_FILE), JSON.stringify({ ...memory, extra: 1 }));
+    expect(readMemory(root).errors[0]).toContain('extra');
   });
 
   it('a file that is not JSON, or no file, says so', () => {
@@ -215,47 +233,37 @@ describe('reading the memory', () => {
     expect(readMemory(mkdtempSync(join(tmpdir(), 'empty-'))).errors[0]).toContain('does not exist');
   });
 
-  it('what is written reads back the same', () => {
+  it('what is written reads back the same, with short lists on one line', () => {
     const { root, memory } = stampedRepository();
     expect(readMemory(root).memory).toEqual(memory);
   });
 });
 
 describe('stamping and pending', () => {
-  it('stamping an unknown attempt or one with no watched file is refused', () => {
+  it('stamping an unknown record or one with no watched file is refused', () => {
     const { root, memory } = repository();
-    expect(() => stampAttempt(memory, root, 'P9.1')).toThrow('There is no attempt P9.1');
-    const [first] = memory.problems;
-    if (first === undefined) throw new Error('fixture');
-    const elsewhere = {
-      ...memory,
-      problems: [{ ...first, attempts: [attempt('P1.1', { files: ['other.ts'] })] }],
-    };
-    expect(() => stampAttempt(elsewhere, root, 'P1.1')).toThrow('lists no watched file');
+    expect(() => stampRecord(memory, root, 'P9.1')).toThrow('There is no record P9.1');
+    const decision = withCauses(memory, [cause('P1', [record('P1.1', { files: [] })])]);
+    expect(() => stampRecord(decision, root, 'P1.1')).toThrow('lists no watched file');
   });
 
-  it('stamping writes only the watched files of that attempt', () => {
+  it('stamping writes only the watched files of that record', () => {
     const { root, memory } = repository();
-    const [first] = memory.problems;
-    if (first === undefined) throw new Error('fixture');
-    const mixed = {
-      ...memory,
-      problems: [{ ...first, attempts: [attempt('P1.1', { files: [PROMPT, 'other.ts'] })] }],
-    };
-    expect(Object.keys(stampAttempt(mixed, root, 'P1.1').covered)).toEqual([PROMPT]);
+    const mixed = withCauses(memory, [
+      cause('P1', [record('P1.1', { files: ['brain:prompt.ts', 'other.ts'] })]),
+    ]);
+    expect(Object.keys(stampRecord(mixed, root, 'P1.1').covered)).toEqual([PROMPT]);
   });
 
-  it('pending lists the attempts not measured yet', () => {
+  it('pending lists records not observed yet and observations that say untested', () => {
     const { memory } = stampedRepository();
-    const [first, second] = memory.problems;
-    if (first === undefined || second === undefined) throw new Error('fixture');
-    const measured = {
-      ...memory,
-      problems: [
-        { ...first, attempts: [attempt('P1.1', { fixed: [], missed: ['x'], measured: 'proof' })] },
-        second,
-      ],
-    };
-    expect(pendingAttempts(measured).map((pending) => pending.id)).toEqual(['P2.1']);
+    const mixed = withCauses(memory, [
+      cause('P1', [
+        record('P1.1', { observed: 'C: 19/20 no narration' }),
+        record('P1.2', { observed: 'proof: allow in 1.2 s; conversation untested' }),
+        record('P1.3'),
+      ]),
+    ]);
+    expect(pendingRecords(mixed).map((pending) => pending.id)).toEqual(['P1.2', 'P1.3']);
   });
 });
