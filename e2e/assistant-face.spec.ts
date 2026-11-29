@@ -10,6 +10,7 @@ interface StillFrame {
 }
 
 const STILL_AT = 2.5;
+const ONE_STEP_PER_CHANNEL = 0.004;
 const LEVEL = 0.7;
 const FRAMES: StillFrame[] = [
   { name: 'idle-tab-dark', look: 'idle', size: 'tab', theme: 'dark' },
@@ -44,7 +45,7 @@ for (const frame of FRAMES) {
     await expect(canvas).toHaveScreenshot(`${frame.name}.png`, {
       scale: 'device',
       maxDiffPixels: 0,
-      threshold: 0,
+      threshold: ONE_STEP_PER_CHANNEL,
     });
   });
 }

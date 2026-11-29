@@ -1,11 +1,20 @@
 import type { LevelsFrame } from '@crowd-control/protocol';
-import { cx, SegmentedRadio, Slider, Switch } from '@crowd-control/ui';
-import { useEffect, useRef, useState } from 'react';
+import { Button, cx, SegmentedRadio, Slider, Switch, TextField } from '@crowd-control/ui';
+import { type SyntheticEvent, useEffect, useRef, useState } from 'react';
 import { useDocumentTitle } from '../../lib/useDocumentTitle.ts';
 import { messages } from '../../messages.ts';
 import { FACE_LOOKS, type FaceLook } from './faceMotion.ts';
 import { OscilloscopeLine } from './OscilloscopeLine.tsx';
-import { GALLERY_SIZES, type GallerySize, galleryQueryOf } from './signsGalleryQuery.ts';
+import { isSignId, SIGN_IDS } from './signs/signLibrary.ts';
+import { DEFAULT_HOLD_MS, type FaceSign } from './signs/signMotion.ts';
+import { TEXT_LIMIT } from './signs/strokeFont.ts';
+import { HERSHEY_ACKNOWLEDGEMENT } from './signs/strokeFontGlyphs.ts';
+import {
+  GALLERY_SIZES,
+  type GalleryQuery,
+  type GallerySize,
+  galleryQueryOf,
+} from './signsGalleryQuery.ts';
 import { THEME_LINE_COLOR } from './tokenColors.ts';
 
 const words = messages.signsGallery;
@@ -25,12 +34,22 @@ function isSize(value: string): value is GallerySize {
   return GALLERY_SIZES.some((size) => size === value);
 }
 
+function signAskedBy(asked: GalleryQuery): FaceSign | null {
+  if (asked.sign !== null && isSignId(asked.sign)) {
+    return { kind: 'symbol', id: asked.sign, holdMs: DEFAULT_HOLD_MS };
+  }
+  if (asked.text !== null) return { kind: 'text', text: asked.text, holdMs: DEFAULT_HOLD_MS };
+  return null;
+}
+
 export function SignsGalleryPage() {
   const [asked] = useState(() => galleryQueryOf(window.location.search));
   const [look, setLook] = useState<FaceLook>(asked.look);
   const [level, setLevel] = useState(asked.level);
   const [size, setSize] = useState<GallerySize>(asked.size);
   const [reducedMotion, setReducedMotion] = useState(asked.reducedMotion);
+  const [sign, setSign] = useState<FaceSign | null>(() => signAskedBy(asked));
+  const [text, setText] = useState(asked.text ?? '');
   const levels = useRef<LevelsFrame | null>(null);
   useDocumentTitle(words.title);
 
@@ -39,6 +58,10 @@ export function SignsGalleryPage() {
   }, [level]);
 
   const percent = Math.round(level * WHOLE);
+  const write = (event: SyntheticEvent) => {
+    event.preventDefault();
+    if (text.trim() !== '') setSign({ kind: 'text', text, holdMs: DEFAULT_HOLD_MS });
+  };
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto flex max-w-310 flex-col gap-4 px-3 py-4">
@@ -59,6 +82,7 @@ export function SignsGalleryPage() {
               levels={levels}
               reducedMotion={reducedMotion}
               lineColor={THEME_LINE_COLOR}
+              sign={sign}
               {...(asked.stillAt === null ? {} : { stillAt: asked.stillAt })}
             />
           </div>
@@ -98,6 +122,50 @@ export function SignsGalleryPage() {
             onCheckedChange={setReducedMotion}
           />
         </div>
+        <section aria-labelledby="signs-title" className="flex flex-col gap-2">
+          <h2 id="signs-title" className="text-sm font-semibold">
+            {words.signs}
+          </h2>
+          <ul className="flex flex-wrap gap-2">
+            {SIGN_IDS.map((id) => (
+              <li key={id}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    setSign({ kind: 'symbol', id, holdMs: DEFAULT_HOLD_MS });
+                  }}
+                >
+                  {words.signNames[id]}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <form className="flex flex-wrap items-end gap-2" onSubmit={write}>
+          <TextField
+            className="w-64"
+            label={words.text}
+            hint={words.textHint}
+            maxLength={TEXT_LIMIT}
+            value={text}
+            onChange={(event) => {
+              setText(event.target.value);
+            }}
+          />
+          <Button type="submit" size="sm" variant="primary">
+            {words.write}
+          </Button>
+        </form>
+        <section aria-labelledby="font-title" className="flex flex-col gap-1">
+          <h2 id="font-title" className="text-sm font-semibold">
+            {words.fontTitle}
+          </h2>
+          <p className="text-xs text-ink-muted">{words.fontNote}</p>
+          <p lang="en" className="text-xs text-ink-muted">
+            {HERSHEY_ACKNOWLEDGEMENT}
+          </p>
+        </section>
       </div>
     </div>
   );
