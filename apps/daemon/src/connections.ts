@@ -33,62 +33,71 @@ export interface ConnectionsOptions {
 const UNAVAILABLE: ConnectionsResponse = { available: false, checkedAt: null, connections: [] };
 const NEVER_CHECKED: ConnectionsResponse = { available: true, checkedAt: null, connections: [] };
 
+function collectScriptOf(options: ConnectionsOptions, projectPath: string): string | null {
+  const skill = skillDirectoryWith(options, {
+    projectPath,
+    skill: QUEUE_SKILL,
+    file: COLLECT_SCRIPT,
+  });
+  return skill ? join(skill, COLLECT_SCRIPT) : null;
+}
+
+async function collect(
+  options: ConnectionsOptions,
+  {
+    script,
+    projectPath,
+    sources,
+  }: { script: string; projectPath: string; sources: DescribedSource[] },
+): Promise<Record<string, unknown>> {
+  try {
+    const output = await options.run([script, ...sources.map((source) => source.source)], {
+      cwd: projectPath,
+      timeoutMs: COLLECT_TIMEOUT_MS,
+    });
+    return collectedSchema.parse(JSON.parse(output));
+  } catch {
+    throw new SetupCheckFailed('The queue skill did not answer as expected.');
+  }
+}
+
+async function checkConnections(
+  options: ConnectionsOptions,
+  projectPath: string,
+): Promise<ConnectionsResponse> {
+  const script = collectScriptOf(options, projectPath);
+  const described = script ? await options.bridge.describe(projectPath) : null;
+  if (!script || !described) return UNAVAILABLE;
+  const sources = described.sources;
+  const collected = await collect(options, { script, projectPath, sources });
+  return {
+    available: true,
+    checkedAt: options.now().toISOString(),
+    connections: sources.map((source) => connectionOf(source, collected[source.source])),
+  };
+}
+
 export function createConnections(options: ConnectionsOptions): ConnectionsReader {
   const lastChecks = new Map<string, ConnectionsResponse>();
   const inFlight = new Map<string, Promise<ConnectionsResponse>>();
 
-  function collectScript(projectPath: string): string | null {
-    const skill = skillDirectoryWith(options, {
-      projectPath,
-      skill: QUEUE_SKILL,
-      file: COLLECT_SCRIPT,
-    });
-    return skill ? join(skill, COLLECT_SCRIPT) : null;
-  }
-
-  async function check(projectPath: string): Promise<ConnectionsResponse> {
-    const script = collectScript(projectPath);
-    const described = script ? await options.bridge.describe(projectPath) : null;
-    if (!script || !described) return UNAVAILABLE;
-    const sources = described.sources;
-    const collected = await collect(script, projectPath, sources);
-    const response = {
-      available: true,
-      checkedAt: options.now().toISOString(),
-      connections: sources.map((source) => connectionOf(source, collected[source.source])),
-    };
-    lastChecks.set(projectPath, response);
-    return response;
-  }
-
-  async function collect(
-    script: string,
-    projectPath: string,
-    sources: DescribedSource[],
-  ): Promise<Record<string, unknown>> {
-    try {
-      const output = await options.run([script, ...sources.map((source) => source.source)], {
-        cwd: projectPath,
-        timeoutMs: COLLECT_TIMEOUT_MS,
-      });
-      return collectedSchema.parse(JSON.parse(output));
-    } catch {
-      throw new SetupCheckFailed('The queue skill did not answer as expected.');
-    }
-  }
-
   return {
     latest(projectPath) {
-      if (!collectScript(projectPath)) return UNAVAILABLE;
+      if (!collectScriptOf(options, projectPath)) return UNAVAILABLE;
       return lastChecks.get(projectPath) ?? NEVER_CHECKED;
     },
 
     check(projectPath) {
       const running = inFlight.get(projectPath);
       if (running) return running;
-      const started = check(projectPath).finally(() => {
-        inFlight.delete(projectPath);
-      });
+      const started = checkConnections(options, projectPath)
+        .then((response) => {
+          if (response.available) lastChecks.set(projectPath, response);
+          return response;
+        })
+        .finally(() => {
+          inFlight.delete(projectPath);
+        });
       inFlight.set(projectPath, started);
       return started;
     },
