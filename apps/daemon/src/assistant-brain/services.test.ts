@@ -6,8 +6,13 @@ import type {
   AssistantBrainOptions,
   AssistantTurn,
   RunAssistantTool,
+  UserServerDefinitions,
 } from '@crowd-control/assistant-brain';
-import { createScriptedJudge, createScriptedRelay } from '@crowd-control/assistant-gate';
+import {
+  createScriptedChecker,
+  createScriptedJudge,
+  createScriptedRelay,
+} from '@crowd-control/assistant-gate';
 import type { BrainEvent } from '@crowd-control/assistant-runtime';
 import {
   ASSISTANT_COMMANDS_ROUTE,
@@ -15,6 +20,7 @@ import {
   ASSISTANT_STREAM,
   assistantToolId,
   type AssistantState,
+  type IdentityPatch,
   type JudgeVerdict,
   OPEN_IN_CLAUDE_CODE_ROUTE,
   assistantSettingsOf,
@@ -57,12 +63,26 @@ function setup(
   const terminals: TerminalPurpose[] = [];
   const gitCalls: string[][] = [];
   const muted = { count: 0 };
+  const identities: IdentityPatch[] = [];
   const clock = { at: Date.parse('2026-11-28T12:00:00.000Z') };
   let ids = 0;
   let run: RunAssistantTool = () => Promise.reject(new Error('no tool server'));
   const judge = createScriptedJudge((items) =>
     items.map((item) => ({ itemId: item.id, verdict }) as JudgeVerdict),
   );
+  const checkerLife = { warms: 0, closes: 0 };
+  const checker = Object.assign(
+    createScriptedChecker(() => 'ask'),
+    {
+      warm: () => {
+        checkerLife.warms += 1;
+      },
+      close: () => {
+        checkerLife.closes += 1;
+      },
+    },
+  );
+  const storedServers: Record<string, UserServerDefinitions[string]> = {};
   const services = createAssistantBrainServices({
     config: {
       dataDirectory,
@@ -90,6 +110,7 @@ function setup(
         return STARTING_ASSISTANT_STATUS;
       },
       stopSpeaking: () => undefined,
+      changeIdentity: (patch) => identities.push(patch),
     }),
     now: () => new Date(clock.at),
     newId: () => `id-${String((ids += 1))}`,
@@ -109,6 +130,8 @@ function setup(
     },
     judge,
     relay: createScriptedRelay(() => 'no'),
+    checker,
+    userServerDefinitions: () => storedServers,
     listMcpServers: () =>
       Promise.resolve([
         {
@@ -168,6 +191,8 @@ function setup(
     clock,
     claudeHome,
     cardsWritten,
+    storedServers,
+    checkerLife,
     registerShop: () => manager.registerProject(join(projects, 'shop'), 'shop').id,
     seeSession: (event: { payload: { session: Parameters<typeof manager.recordTerminal>[0] } }) => {
       manager.recordTerminal(event.payload.session);
@@ -429,7 +454,12 @@ describe('the assistant brain, wired in the service', () => {
         setMode: () => Promise.reject(new Error('unused')),
       },
       openTerminal: () => Promise.reject(new Error('unused')),
-      host: () => ({ setMuted: () => STARTING_ASSISTANT_STATUS, stopSpeaking: () => undefined }),
+      userServerDefinitions: () => ({}),
+      host: () => ({
+        setMuted: () => STARTING_ASSISTANT_STATUS,
+        stopSpeaking: () => undefined,
+        changeIdentity: () => undefined,
+      }),
       now: () => new Date(),
       newId: () => 'x',
       toolServer: () => ({ type: 'http', url: 'http://x' }),
@@ -476,6 +506,46 @@ describe('memory, cards, files and secrets, wired in the service', () => {
       isError: true,
       text: expect.stringContaining('secret_file') as unknown,
     });
+  });
+
+  it('the spare checker starts with the session only in automatic mode, and stops with it', async () => {
+    const { services, manager, checkerLife } = setup();
+    await services.warm({ name: 'Case', model: 'sonnet', persona: TURN.persona });
+    expect(checkerLife.warms).toBe(0);
+    manager.updateSettings({
+      assistant: { ...assistantSettingsOf(manager.snapshot().settings), autonomy: 'auto' },
+    });
+    await services.warm({ name: 'Case', model: 'sonnet', persona: TURN.persona });
+    expect(checkerLife.warms).toBe(1);
+    services.stop();
+    expect(checkerLife.closes).toBe(1);
+  });
+
+  it('typing a secret value the service knows is never allowed', async () => {
+    const { services } = await withProject();
+    services.mask.remember(['sk-live-9f8a7b6c5d4e']);
+    expect(
+      await services.routes.tools.run('browser_type', {
+        target: 'Busca',
+        text: 'a chave é sk-live-9f8a7b6c5d4e',
+      }),
+    ).toMatchObject({ isError: true, text: expect.stringContaining('secret_value') as unknown });
+    await services.routes.tools.run('browser_type', { target: 'Busca', text: 'Galãs Feios' });
+    expect(services.gate.items()).toMatchObject([{ toolName: 'mcp__assistant__browser_type' }]);
+  });
+
+  it('a user server goes with its own stored env and headers, which the mask then hides', async () => {
+    const { services, sessions, settle, storedServers } = setup();
+    storedServers.figma = {
+      type: 'http',
+      url: 'https://f',
+      headers: { Authorization: 'Bearer figd-9f8a7b6c5d4e3f2a' },
+    };
+    await services.start();
+    services.brain.send(TURN);
+    await settle();
+    expect(sessions[0]!.options.mcpServers).toHaveProperty('figma', storedServers.figma);
+    expect(services.mask.mask('Bearer figd-9f8a7b6c5d4e3f2a')).not.toContain('figd');
   });
 
   it('a memory taken from a tool result is refused, whatever the session sends', async () => {
@@ -533,7 +603,12 @@ describe('memory, cards, files and secrets, wired in the service', () => {
         setMode: () => Promise.reject(new Error('unused')),
       },
       openTerminal: () => Promise.reject(new Error('unused')),
-      host: () => ({ setMuted: () => STARTING_ASSISTANT_STATUS, stopSpeaking: () => undefined }),
+      userServerDefinitions: () => ({}),
+      host: () => ({
+        setMuted: () => STARTING_ASSISTANT_STATUS,
+        stopSpeaking: () => undefined,
+        changeIdentity: () => undefined,
+      }),
       now: () => new Date(),
       newId: () => 'x',
       toolServer: () => ({ type: 'http', url: 'http://x' }),
@@ -565,7 +640,12 @@ describe('memory, cards, files and secrets, wired in the service', () => {
         setMode: () => Promise.reject(new Error('unused')),
       },
       openTerminal: () => Promise.reject(new Error('unused')),
-      host: () => ({ setMuted: () => STARTING_ASSISTANT_STATUS, stopSpeaking: () => undefined }),
+      userServerDefinitions: () => ({}),
+      host: () => ({
+        setMuted: () => STARTING_ASSISTANT_STATUS,
+        stopSpeaking: () => undefined,
+        changeIdentity: () => undefined,
+      }),
       now: () => new Date(),
       newId: () => 'x',
       toolServer: () => ({ type: 'http', url: 'http://x' }),

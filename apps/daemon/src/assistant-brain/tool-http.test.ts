@@ -1,5 +1,6 @@
 import {
   createAssistantGate,
+  createScriptedChecker,
   createScriptedJudge,
   createScriptedRelay,
 } from '@crowd-control/assistant-gate';
@@ -18,6 +19,7 @@ function toolServer() {
   const gate = createAssistantGate({
     judge: createScriptedJudge(() => []),
     relay: createScriptedRelay(() => 'no'),
+    checker: createScriptedChecker(() => 'ask'),
     settings: { read: () => undefined },
     record: () => undefined,
     now: () => new Date('2026-11-28T12:00:00.000Z'),
