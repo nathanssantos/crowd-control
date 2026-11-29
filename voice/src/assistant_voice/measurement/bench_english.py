@@ -68,7 +68,7 @@ def render_all(items: list[dict[str, object]]) -> None:
                 continue
             text = str(item["text"])
             if engine == "kokoro":
-                pieces = [s.pcm for s in speaker.speak(text, voice=name, english_terms=terms, english_pronunciation=False)]
+                pieces = [s.pcm for s in speaker.speak(text, voice=name, foreign_terms=terms, foreign_pronunciation=False)]
                 write_wav(path, resample(concatenate(pieces), SPEECH_SAMPLE_RATE))
             else:
                 render_macos(speakable_text(text, terms), name, "pt", path)
@@ -76,7 +76,7 @@ def render_all(items: list[dict[str, object]]) -> None:
     for item in items:
         path = clip_path("kokoro:pm_alex", str(item["id"]), english_pronunciation=True)
         if not path.exists():
-            pieces = [s.pcm for s in speaker.speak(str(item["text"]), voice="pm_alex", english_terms=terms)]
+            pieces = [s.pcm for s in speaker.speak(str(item["text"]), voice="pm_alex", foreign_terms=terms)]
             write_wav(path, trim_silence(resample(concatenate(pieces), SPEECH_SAMPLE_RATE)))
 
 
@@ -96,7 +96,7 @@ def save_samples(directory: Path) -> list[Path]:
     saved = []
     for index, text in enumerate(SAMPLE_SENTENCES, start=1):
         for label, english in (("antes", False), ("depois", True)):
-            pieces = [s.pcm for s in speaker.speak(text, voice="pm_alex", english_terms=terms, english_pronunciation=english)]
+            pieces = [s.pcm for s in speaker.speak(text, voice="pm_alex", foreign_terms=terms, foreign_pronunciation=english)]
             path = directory / f"{index}-{label}.wav"
             write_wav(path, concatenate(pieces))
             saved.append(path)

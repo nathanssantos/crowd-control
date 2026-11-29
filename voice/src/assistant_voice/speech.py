@@ -5,14 +5,17 @@ import numpy as np
 
 from assistant_voice.audio import Pcm, float_to_pcm16
 from assistant_voice.defaults import DEFAULT_VOICE
+from assistant_voice.english_g2p import EnglishG2P
 from assistant_voice.english_phonemes import EnglishPhonemes
 from assistant_voice.models import KOKORO_CONFIG, KOKORO_VOICES, KOKORO_WEIGHTS
 from assistant_voice.sentences import split_sentences
-from assistant_voice.speakable import SpeechSegment, speakable_segments
+from assistant_voice.speakable import ENGLISH, PORTUGUESE, SpeechSegment, speakable_segments
+from assistant_voice.voices import kokoro_language_code, speaks_english
 
 KOKORO_SAMPLE_RATE = 24000
 KOKORO_REPOSITORY = "hexgrad/Kokoro-82M"
 PORTUGUESE_LANGUAGE_CODE = "p"
+BRITISH_CODE = "b"
 
 
 MAXIMUM_PHONEMES = 510
@@ -26,6 +29,25 @@ class SpokenSentence:
     pcm: Pcm
 
 
+class VoiceNotInstalledError(RuntimeError):
+    pass
+
+
+def phoneme_chunks(phonemes: str, limit: int = MAXIMUM_PHONEMES) -> list[str]:
+    chunks: list[str] = []
+    current = ""
+    for word in phonemes.split(" "):
+        candidate = f"{current} {word}" if current else word
+        if len(candidate) > limit and current:
+            chunks.append(current)
+            current = word[:limit]
+        else:
+            current = candidate[:limit]
+    if current:
+        chunks.append(current)
+    return chunks
+
+
 class KokoroSpeaker:
     def __init__(self, *, device: str = "cpu") -> None:
         from kokoro import KModel, KPipeline
@@ -36,13 +58,39 @@ class KokoroSpeaker:
         self._model = self._model.to(device).eval()
         self._pipeline = KPipeline(lang_code=PORTUGUESE_LANGUAGE_CODE, repo_id=KOKORO_REPOSITORY, model=self._model)
         self._english = EnglishPhonemes()
+        self._english_speech: dict[bool, EnglishG2P] = {}
 
     def _portuguese(self, text: str) -> str:
         return str(self._pipeline.g2p(text)[0])
 
-    def phonemes(self, segments: Sequence[SpeechSegment], *, english_pronunciation: bool = True) -> str:
+    def _english_sentence(self, british: bool) -> EnglishG2P:
+        if british not in self._english_speech:
+            self._english_speech[british] = EnglishG2P(british=british)
+        return self._english_speech[british]
+
+    def phonemes(
+        self,
+        segments: Sequence[SpeechSegment],
+        *,
+        language: str = PORTUGUESE,
+        british: bool = False,
+        foreign_pronunciation: bool = True,
+    ) -> str:
+        if language == ENGLISH:
+            return self._english_phonemes(segments, british, foreign_pronunciation)
+        return self._portuguese_phonemes(segments, foreign_pronunciation)
+
+    def _english_phonemes(self, segments: Sequence[SpeechSegment], british: bool, foreign_pronunciation: bool) -> str:
+        english = self._english_sentence(british)
+        parts = [
+            self._portuguese(segment.text) if segment.foreign and foreign_pronunciation else english.phonemes(segment.text)
+            for segment in segments
+        ]
+        return " ".join(part.strip() for part in parts if part.strip())
+
+    def _portuguese_phonemes(self, segments: Sequence[SpeechSegment], foreign_pronunciation: bool) -> str:
         english = [
-            self._english.term(segment.text) if segment.english and english_pronunciation else None
+            self._english.term(segment.text) if segment.foreign and foreign_pronunciation else None
             for segment in segments
         ]
         if not any(english):
@@ -63,14 +111,9 @@ class KokoroSpeaker:
         from kokoro import KPipeline
 
         pack = self._pipeline.load_voice(voice_path).to(self._model.device)
-        output = KPipeline.infer(self._model, phonemes, pack, speed)
-        return output.audio.detach().cpu().numpy()
-
-    def _render_text(self, text: str, voice_path: str, speed: float) -> np.ndarray:
         pieces = [
-            result.audio.detach().cpu().numpy()
-            for result in self._pipeline(text, voice=voice_path, speed=speed, split_pattern=None)
-            if result.audio is not None
+            KPipeline.infer(self._model, chunk, pack, speed).audio.detach().cpu().numpy()
+            for chunk in phoneme_chunks(phonemes)
         ]
         return np.concatenate(pieces) if pieces else np.zeros(0, dtype=np.float32)
 
@@ -80,17 +123,20 @@ class KokoroSpeaker:
         *,
         voice: str = DEFAULT_VOICE,
         speed: float = 1.0,
-        english_terms: Sequence[str] = (),
+        foreign_terms: Sequence[str] = (),
         keep_words: Sequence[str] = (),
-        english_pronunciation: bool = True,
+        foreign_pronunciation: bool = True,
     ) -> Iterator[SpokenSentence]:
-        voice_path = str(KOKORO_VOICES[voice].path)
+        voice_file = KOKORO_VOICES[voice]
+        if not voice_file.path.exists():
+            raise VoiceNotInstalledError(f"voice {voice} is not installed")
+        language = ENGLISH if speaks_english(voice) else PORTUGUESE
+        british = kokoro_language_code(voice) == BRITISH_CODE
         for sentence in split_sentences(text):
-            segments = speakable_segments(sentence, english_terms, keep_words)
+            segments = speakable_segments(sentence, foreign_terms, keep_words, language)
             spoken = " ".join("".join(segment.text for segment in segments).split())
-            phonemes = self.phonemes(segments, english_pronunciation=english_pronunciation)
-            if 0 < len(phonemes) <= MAXIMUM_PHONEMES:
-                samples = self._render(phonemes, voice_path, speed)
-            else:
-                samples = self._render_text(spoken, voice_path, speed)
+            phonemes = self.phonemes(
+                segments, language=language, british=british, foreign_pronunciation=foreign_pronunciation
+            )
+            samples = self._render(phonemes, str(voice_file.path), speed) if phonemes else np.zeros(0, np.float32)
             yield SpokenSentence(sentence, spoken, Pcm(float_to_pcm16(samples), KOKORO_SAMPLE_RATE))

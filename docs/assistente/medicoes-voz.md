@@ -710,3 +710,28 @@ mas o arquivo é um só `.npy` e precisa ser baixado inteiro antes de recortar.
 - [Modelo hey-claude (treino no M2, só CPU)](https://huggingface.co/gdiamos/hey-claude)
 - [openwakeword-train, fórum do Home Assistant](https://community.home-assistant.io/t/tool-openwakeword-train-train-your-own-wake-words-locally-tts-examples-real-mic-negatives-onnx-tflite-export/1026289)
 - Tamanhos dos arquivos: API do Hugging Face (`paths-info`) e do GitHub, consultadas em 28/11/2026.
+
+## English voices (round 9)
+
+All voices come from Kokoro-82M (Apache-2.0), revision `f3ff3571`, the engine already in use. The catalog in
+`voice/src/assistant_voice/models.py` lists every American, British and Brazilian voice with its size and sha256;
+`voice/src/assistant_voice/voices.py` adds label, language, accent, gender and the model card grade. Setup still
+downloads only the three Portuguese voices. Any other voice is installed on request, with
+`python -m assistant_voice.setup --voice <id>` or the `voice.install` command, and is checked by size and sha256.
+
+- **Language follows the voice.** The first letter of the id picks it: `a` American English, `b` British English,
+  `p` Brazilian Portuguese. Hearing stays Portuguese.
+- **English phonemes.** `english_g2p.py` reads the misaki gold and silver lexicons (American or British) and asks
+  espeak only for words missing from them. It does not use the misaki English pipeline, because that one downloads a
+  spaCy model on first use.
+- **Speakable English.** The same rules as Portuguese, in English words: numbers, times (`fourteen thirty`,
+  `nine oh five`), percent, versions, tickets, URLs (`dot`, `port`), paths (`slash`), spelled acronyms. Product and
+  project names stay as written.
+- **Portuguese inside English.** A word with a Portuguese accent mark, the capitalised words after it (`São Paulo`)
+  and the session titles are spoken with Portuguese phonemes.
+- **Prosody.** Kokoro exposes speed and voice blending (the average of two voice tensors). There is no pitch, energy
+  or pause control. Calm delivery comes from the voice choice and a speed of 0.85 to 0.95.
+- **Not measured yet.** The English voice files could not be downloaded on this machine: the TLS certificate check
+  failed (a self-signed certificate in the chain, likely a VPN). Checks stayed on. Samples exist only for the
+  Portuguese voices; `python -m assistant_voice.measurement.voice_samples --out <folder>` renders the rest once the
+  voices are installed.

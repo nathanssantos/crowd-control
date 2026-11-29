@@ -7,6 +7,7 @@ from assistant_voice.glossary import build_initial_prompt
 from assistant_voice.models import KOKORO_VOICES
 from assistant_voice.phrases import NAME_PLACEHOLDER, WakePhraseMatcher, expand_wake_phrases, spelling_key
 from assistant_voice.vocabulary import Vocabulary
+from assistant_voice.voices import speaks_english
 
 SUPPORTED_PLAYBACK_RATES = (16000, 24000)
 DEFAULT_END_OF_SPEECH_MS = 1000
@@ -70,6 +71,9 @@ class VoiceSettings:
     @cached_property
     def english_terms(self) -> tuple[str, ...]:
         return tuple(term.canonical for term in self.vocabulary.spoken_english_terms())
+
+    def foreign_terms_for(self, voice: str) -> tuple[str, ...]:
+        return self.sessions if speaks_english(voice) else self.english_terms
 
     def describe(self) -> dict[str, object]:
         return {
