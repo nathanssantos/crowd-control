@@ -1,18 +1,11 @@
 {
-  "path": ["apps", "packages"],
+  "path": ["apps", "packages", "e2e", "e2e-vscode", "tools"],
   "minTokens": 100,
   "minLines": 10,
-  "ignore": [
-    "**/node_modules/**",
-    "**/dist/**",
-    "**/coverage/**",
-    "**/release/**",
-    "**/stage/**",
-    "**/*.test.ts",
-    "**/*.test.tsx"
-  ],
+  "format": ["typescript", "tsx", "javascript"],
+  "ignore": ["**/node_modules/**", "**/dist/**", "**/coverage/**", "**/release/**", "**/stage/**"],
   "ignorePattern": ["(?m)^import\\s[^;]*;"],
   "reporters": ["console"],
-  "threshold": 2,
+  "threshold": 0,
   "absolute": true
 }

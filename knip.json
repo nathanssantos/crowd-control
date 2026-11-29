@@ -8,7 +8,8 @@
         "e2e-vscode/*.spec.ts",
         "e2e-vscode/fake-claude.ts"
       ],
-      "project": ["tools/**/*.js", "e2e/**/*.ts", "e2e-vscode/**/*.ts"]
+      "project": ["tools/**/*.js", "e2e/**/*.ts", "e2e-vscode/**/*.ts"],
+      "ignoreBinaries": ["swift"]
     },
     "apps/daemon": {
       "project": ["src/**/*.ts"],
@@ -28,10 +29,14 @@
     },
     "packages/assistant-voice-pipeline": {
       "entry": ["src/**/*.integration.test.ts"],
-      "project": ["src/**/*.ts"]
+      "project": ["src/**/*.ts"],
+      "ignoreBinaries": ["say"]
     },
     "packages/harness-memory": {
-      "entry": ["src/cli.ts"],
+      "project": ["src/**/*.ts"]
+    },
+    "packages/quality": {
+      "entry": ["src/main.ts"],
       "project": ["src/**/*.ts"]
     },
     "packages/*": {

@@ -3,6 +3,7 @@ import vitest from '@vitest/eslint-plugin';
 import reactHooks from 'eslint-plugin-react-hooks';
 import reactRefresh from 'eslint-plugin-react-refresh';
 import regexp from 'eslint-plugin-regexp';
+import sonarjs from 'eslint-plugin-sonarjs';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 import noComments from './tools/eslint/no-comments.js';
@@ -45,6 +46,65 @@ const VSCODE_OUTSIDE_THE_ADAPTER = {
   message: 'Only apps/extension/src/vscode talks to the VS Code API; decisions stay testable.',
 };
 
+const SOURCES = [
+  'apps/*/src/**/*.{ts,tsx}',
+  'packages/*/src/**/*.{ts,tsx}',
+  'packages/*/scripts/**/*.ts',
+  'e2e/**/*.ts',
+  'e2e-vscode/**/*.ts',
+  'playwright.config.ts',
+];
+
+const TESTS = [
+  '**/*.test.{ts,tsx}',
+  '**/src/testing/**',
+  '**/src/testing.ts',
+  'packages/assistant-voice-pipeline/src/integration-rig.ts',
+  'e2e/**',
+  'e2e-vscode/**',
+  'playwright.config.ts',
+];
+
+const RULES_THE_TYPE_CHECKER_DECIDES = {
+  rules: [
+    'sonarjs/null-dereference',
+    'sonarjs/argument-type',
+    'sonarjs/function-return-type',
+    'sonarjs/different-types-comparison',
+    'sonarjs/no-alphabetical-sort',
+  ],
+  reason:
+    'JavaScript symbolic checks that ignore the TypeScript types. strictTypeChecked decides them, and require-array-sort-compare is the typed form of the sort rule. Every sample read on 2026-11-29 was a false positive.',
+};
+
+const HOTSPOTS_THAT_TESTS_NEED = {
+  rules: [
+    'sonarjs/publicly-writable-directories',
+    'sonarjs/no-clear-text-protocols',
+    'sonarjs/no-hardcoded-ip',
+    'sonarjs/no-os-command-from-path',
+  ],
+  reason:
+    'Tests build throwaway folders under the system temp folder, call the local service over http on the loopback address and run node and git from the PATH.',
+};
+
+const RULES_REACT_ALREADY_ENFORCES = {
+  rules: ['sonarjs/prefer-read-only-props'],
+  reason:
+    'React never hands a component writable props, and react-hooks already refuses mutation during render; a Readonly wrapper on each props type adds noise and catches nothing more.',
+};
+
+function turnedOff(...groups) {
+  return Object.fromEntries(groups.flatMap((group) => group.rules.map((rule) => [rule, 'off'])));
+}
+
+const SIZE_LIMITS = {
+  complexity: ['error', 14],
+  'max-depth': ['error', 3],
+  'max-params': ['error', 2],
+  'max-lines-per-function': ['error', { max: 50, skipBlankLines: true, skipComments: true }],
+};
+
 const typeChecked = {
   extends: [tseslint.configs.strictTypeChecked, tseslint.configs.stylisticTypeChecked],
   languageOptions: {
@@ -71,6 +131,7 @@ const typeChecked = {
       'error',
       { argsIgnorePattern: '^_', varsIgnorePattern: '^_', ignoreRestSiblings: true },
     ],
+    '@typescript-eslint/require-array-sort-compare': ['error', { ignoreStringArrays: true }],
   },
 };
 
@@ -116,7 +177,7 @@ export default tseslint.config(
   },
   {
     files: [
-      'packages/{account-probe,assistant-brain,assistant-helper-client,assistant-voice-pipeline,harness-memory}/src/**/*.ts',
+      'packages/{account-probe,assistant-brain,assistant-helper-client,assistant-voice-pipeline,harness-memory,quality}/src/**/*.ts',
       'packages/assistant-brain/scripts/**/*.ts',
     ],
     ...typeChecked,
@@ -181,6 +242,23 @@ export default tseslint.config(
     files: ['e2e/**/*.ts', 'e2e-vscode/**/*.ts', 'playwright.config.ts'],
     ...typeChecked,
     languageOptions: { ...typeChecked.languageOptions, globals: globals.node },
+  },
+  {
+    files: SOURCES,
+    plugins: { sonarjs },
+    rules: {
+      ...sonarjs.configs.recommended.rules,
+      ...turnedOff(RULES_THE_TYPE_CHECKER_DECIDES, RULES_REACT_ALREADY_ENFORCES),
+    },
+  },
+  {
+    files: TESTS,
+    rules: turnedOff(HOTSPOTS_THAT_TESTS_NEED),
+  },
+  {
+    files: SOURCES,
+    ignores: TESTS,
+    rules: SIZE_LIMITS,
   },
   {
     files: ['**/*.test.{ts,tsx}'],
