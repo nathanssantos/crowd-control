@@ -12,9 +12,10 @@ import type {
 } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import type { CommandResult } from './command-channel.ts';
-import { createProjectConversations, NOT_IN_VSCODE, VOICE_RULE } from './project-conversation.ts';
+import { createProjectConversations, NOT_IN_VSCODE } from './project-conversation.ts';
 import { projectHistory, titleOfTranscript, transcriptsFolderOf } from './project-history.ts';
 import { createTerminalBrain } from './terminal-brain.ts';
+import { PROJECT_VOICE_RULE } from './terminal-prompts.ts';
 
 const SECRET = 'hook-secret-0123456789-abcdefghijklmnopqrstuvwxyz';
 const TURN = { name: 'Vega', model: 'opus', persona: { prompt: '', honesty: 90, humor: 75 } };
@@ -180,7 +181,7 @@ describe('a project conversation the service opens', () => {
     expect(command()).toContain('claude --settings');
     expect(command()).not.toContain('--resume');
     expect(command()).not.toContain('--mcp-config');
-    expect(command()).toContain(VOICE_RULE);
+    expect(command()).toContain(PROJECT_VOICE_RULE);
     expect(command()).toContain("--model 'opus' --effort 'medium'");
     expect(command()).toContain("CLAUDE_CONFIG_DIR='/accounts/work'");
     const curl = readFileSync(join(dataDirectory, 'project-hook-curl-token-1.conf'), 'utf8');

@@ -26,12 +26,8 @@ import {
 } from './hand-over.ts';
 import type { HookTarget } from './terminal-hook.ts';
 import type { TerminalBrain, TerminalSeen, TypingTarget } from './terminal-brain.ts';
+import { PROJECT_VOICE_RULE } from './terminal-prompts.ts';
 
-export const VOICE_RULE = [
-  'The person may be talking to you by voice through Crowd Control, and hears your answer read aloud.',
-  'Begin every answer with one or two short sentences that can be said aloud, in the language of the question.',
-  'Put the detail after them; it stays on the screen.',
-].join(' ');
 export const NOT_IN_VSCODE =
   'Essa conversa está num terminal fora do VS Code. Para falar com ela, reabra a conversa aqui.';
 export const SESSIONS_LISTED = 12;
@@ -284,7 +280,7 @@ export function createProjectConversations(
         '--settings',
         shellQuoted(settingsFile),
         '--append-system-prompt',
-        shellQuoted(VOICE_RULE),
+        shellQuoted(PROJECT_VOICE_RULE),
         ...sessionFlags(options.sessionOptions()),
       ];
       return { command: parts.join(' '), directory: purpose.folder };
