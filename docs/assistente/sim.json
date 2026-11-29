@@ -15,16 +15,16 @@
   "aliases": {},
   "covered": {
     "packages/assistant-brain/src/prompt.ts": {
-      "sha256": "0d293ab7951c25ad3c2ff61501d7dc0450d0d7d79663fcf625de5414d3c91933",
-      "attempt": "P11.2"
+      "sha256": "f31d3eb3a39636997acce39f061026cbb40dc48486305268adf49def88c961b9",
+      "attempt": "P4.4"
     },
     "packages/assistant-runtime/src/default-persona.md": {
       "sha256": "997b84207ee8a96f2f8020695d3d244c0b45442703d4c248c92c41dd71e4466e",
       "attempt": "P5.1"
     },
     "packages/assistant-brain/src/checker.ts": {
-      "sha256": "56e13a5f8224bafedc396c71355b835847b350526b54fb42ac24accb7ec4c161",
-      "attempt": "P9.1"
+      "sha256": "68d0aace3b10eff64f2129ce5459db223040039f2a124149bc3233b45ed9efc4",
+      "attempt": "P8.5"
     },
     "packages/assistant-gate/src/declarations.ts": {
       "sha256": "4deb015a2c85eedc81f0df78d00fa902c022d2c1cc9b12bf9583e01d7f8dae39",
@@ -164,7 +164,7 @@
       "openedAt": "2026-11-28",
       "evidence": [
         "session B (main checkout .local/assistant-live/sessao-2026-11-29T00-38-06-877Z.jsonl): 32 s of tool calls before the first sentence.",
-        "decided on 2026-11-29, after session C: silence while it does what was asked is not a problem; do not add announcements to fill it"
+        "decided on 2026-11-29, after session C: silence while it works on what was asked is accepted, and an occasional short line about what it is about to do is fine; what must not come back is step-by-step narration or repeating the request."
       ],
       "attempts": [
         {
@@ -211,7 +211,8 @@
             "it still spoke \"Estou preenchendo o campo Username agora\" once"
           ],
           "measured": "The browser proof at e150886.",
-          "accepted": true
+          "accepted": true,
+          "replacedBy": "P4.4"
         },
         {
           "id": "P4.3",
@@ -237,9 +238,32 @@
             "one answer narrated a step: \"Abri o Chrome; agora tento de novo o YouTube.\""
           ],
           "measured": "session C (sessao-2026-11-29T10-32-07-668Z in .local/assistant-live), 20 turns, real microphone, manual mode",
-          "accepted": true,
           "passed": 19,
-          "total": 20
+          "total": 20,
+          "accepted": true,
+          "replacedBy": "P4.4"
+        },
+        {
+          "id": "P4.4",
+          "at": "2026-11-29",
+          "commit": "2a8dd13",
+          "what": "The rule softened: it does what was asked, may now and then say in a few words what it is about to do, never narrates each step or repeats the request, and working quietly is fine. The previous wording (P4.3) measured in session C: 19 of 20 answers had no narration, one narrated a step, and the first sentence came after 10 to 28 s in 7 of 20 turns.",
+          "files": [
+            "packages/assistant-brain/src/prompt.ts"
+          ],
+          "domain": {
+            "model": "claude-sonnet-5-5",
+            "setting": "real conversation"
+          },
+          "predicted": [
+            "at most an occasional short line before a long piece of work",
+            "no step-by-step narration",
+            "no repeating of the request"
+          ],
+          "fixed": null,
+          "missed": null,
+          "measured": null,
+          "accepted": true
         }
       ]
     },
@@ -402,9 +426,9 @@
             "one held batch was spoken with its key combination: \"Fazer 5 ações no Chrome: “alt+f”\""
           ],
           "measured": "session C (sessao-2026-11-29T10-32-07-668Z in .local/assistant-live), 20 turns, real microphone, manual mode",
-          "accepted": true,
           "passed": 2,
-          "total": 3
+          "total": 3,
+          "accepted": true
         },
         {
           "id": "P8.2",
@@ -452,6 +476,52 @@
           "fixed": null,
           "missed": null,
           "measured": null,
+          "accepted": true
+        },
+        {
+          "id": "P8.4",
+          "at": "2026-11-29",
+          "commit": "fda2fe1",
+          "what": "The default mode is automatic; a stored manual mode stays manual.",
+          "files": [
+            "packages/protocol/src/assistant-defaults.ts"
+          ],
+          "domain": {
+            "model": "claude-sonnet-5-5",
+            "setting": "real conversation"
+          },
+          "predicted": [
+            "in a real conversation, a click, a shortcut and a batch of them that the person asked for run with no question",
+            "typing what the person asked runs after the checker"
+          ],
+          "fixed": null,
+          "missed": null,
+          "measured": null,
+          "accepted": true
+        },
+        {
+          "id": "P8.5",
+          "at": "2026-11-29",
+          "commit": "07d9528",
+          "what": "With automatic as the default, the spare checker process rests (is closed) when the mode goes to manual and is warmed again when it returns to automatic; the service still closes it when it stops.",
+          "files": [
+            "packages/assistant-brain/src/checker.ts",
+            "apps/daemon/src/assistant-brain/services.ts"
+          ],
+          "domain": {
+            "model": "claude-sonnet-5-5",
+            "setting": "unit tests"
+          },
+          "predicted": [
+            "no spare checker process is left running in manual mode or after the service stops",
+            "returning to automatic starts one spare again"
+          ],
+          "fixed": [
+            "resting closes the spare and a later warm starts a new one",
+            "the service rests it on manual, warms it on auto and closes it on stop"
+          ],
+          "missed": [],
+          "measured": "checker.test.ts and services.test.ts with a fake process starter.",
           "accepted": true
         }
       ]

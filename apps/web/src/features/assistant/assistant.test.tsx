@@ -299,8 +299,16 @@ describe('the name as a watermark', () => {
 });
 
 describe('the mode of the assistant', () => {
+  it('starts in the automatic mode when the person never chose one', () => {
+    renderFace();
+    expect(screen.getByRole('button', { name: 'Modo automático' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
+
   it('the mode button names the mode, switches it through the settings and the change is heard', async () => {
-    const { updateSettings, user, store } = renderFace();
+    const { updateSettings, user, store } = renderFace({ settings: { autonomy: 'manual' } });
     const button = screen.getByRole('button', { name: 'Modo manual' });
     expect(button).toHaveAttribute('aria-pressed', 'false');
     await user.click(button);
@@ -329,7 +337,7 @@ describe('the mode of the assistant', () => {
       'Calar',
       'Volume e voz',
       'Chamada por voz',
-      'Modo manual',
+      'Modo automático',
     ].map((name) => screen.getByRole('button', { name }).querySelector('svg')?.innerHTML ?? '');
     expect(new Set(drawings).size).toBe(drawings.length);
   });

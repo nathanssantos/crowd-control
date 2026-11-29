@@ -983,9 +983,9 @@ describe('the levels and the lifetime', () => {
 
   it('the status carries the mode of acting, and a new status goes out when it changes', () => {
     const rig = bench();
-    expect(rig.runtime.status().autonomy).toBe('manual');
-    rig.change({ autonomy: 'auto' });
-    expect(rig.statuses.at(-1)?.autonomy).toBe('auto');
+    expect(rig.runtime.status().autonomy).toBe('auto');
+    rig.change({ autonomy: 'manual' });
+    expect(rig.statuses.at(-1)?.autonomy).toBe('manual');
   });
 
   it('the status carries the model and the effort in use', () => {
