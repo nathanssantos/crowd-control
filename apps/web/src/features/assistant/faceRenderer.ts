@@ -38,10 +38,7 @@ import { type FaceColors, faceColorsFrom, type Rgb } from './tokenColors.ts';
 
 export type FaceRenderer = 'webgl' | 'line' | 'none';
 
-export interface FaceLevels extends LevelsFrame {
-  inputBands?: readonly number[];
-  outputBands?: readonly number[];
-}
+export type FaceLevels = LevelsFrame;
 
 export interface FaceInputs {
   look: () => FaceLook;
