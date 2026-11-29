@@ -4,7 +4,7 @@ import type { Brain, BrainEvent, BrainTurn } from '@crowd-control/assistant-runt
 import type { SpeechLanguage } from '@crowd-control/assistant-gate';
 import type { AssistantCommand, ProposalItem, UserUtterance } from '@crowd-control/protocol';
 import type { CommandChannel } from './command-channel.ts';
-import { heldSentence, restOnScreen } from './service-speech.ts';
+import { heldSentence } from './service-speech.ts';
 import {
   firstSentences,
   immediateFinalAnswer,
@@ -97,7 +97,6 @@ interface OpenTurn {
   origin: Origin;
   follower: TranscriptFollower | null;
   spokenLength: number;
-  leftOut: boolean;
   heldBefore: ReadonlySet<string>;
   taken: string[];
   finalText: string | null;
@@ -299,11 +298,9 @@ function createSpeaking({ emit, mask }: TerminalParts) {
   const opening = (open: OpenTurn, block: string) => {
     const part = spokenPart(block, 0);
     const said = firstSentences(part.text, SENTENCES_PER_BLOCK);
-    if (part.leftOut || said.length < part.text.length) open.leftOut = true;
     if (said !== '') speak(open, said);
   };
   const speakPart = (open: OpenTurn, part: SpokenPart) => {
-    if (part.leftOut) open.leftOut = true;
     if (part.text !== '') speak(open, part.text);
   };
   return { speak, opening, speakPart };
@@ -362,7 +359,6 @@ function createClosing(
       fail(open.id, NO_ANSWER_TEXT);
       return;
     }
-    if (open.leftOut) speak(open, restOnScreen(language()));
     if (state.turn === open) state.turn = null;
     emit({ kind: 'done', turnId: open.id, waitsForYou: options.waitsForYou() });
   };
@@ -528,7 +524,6 @@ function createPrompted(parts: TerminalParts, speech: TurnSpeech): TerminalBrain
       origin,
       follower: transcriptPath === null ? null : new TranscriptFollower(transcriptPath),
       spokenLength: 0,
-      leftOut: false,
       heldBefore: heldIds(options.gate.items()),
       taken: [],
       finalText: null,

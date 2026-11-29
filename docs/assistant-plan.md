@@ -962,7 +962,7 @@ O texto daqui para baixo é a personalidade: como ele fala e para que serve.
 - **The spoken answer is a summary (built, ADR-0041).** A code agent's answer is long, with tables and code. A fast
   model turns the final answer into two to four spoken sentences, with the question to you when there is one. If it
   takes more than 4 s or fails, the voice says whole paragraphs and list items, never a sentence cut at a colon. The
-  full text stays in the terminal, and "O resto está na tela." is said only when something was left out.
+  full text stays in the terminal, and the voice ends there, without saying the rest is on the screen.
 - **TARS's notices are marked, and your reply goes back to TARS (built, ADR-0041).** While a project conversation is
   attached, TARS's speech starts with "Aviso:". What you say in the window right after it goes to TARS; outside that
   window, it goes to the project conversation.
