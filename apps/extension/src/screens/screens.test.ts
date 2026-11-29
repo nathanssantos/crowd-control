@@ -112,6 +112,7 @@ describe('the page of the panel', () => {
     frameUrl: `${ORIGIN}/accounts?theme=dark#token=t"<x>&y`,
     nonce: 'n0nce',
     title: 'Contas "do" Claude',
+    theme: 'dark',
   });
 
   it('frames only the service, and runs only scripts with its nonce', () => {
@@ -127,6 +128,19 @@ describe('the page of the panel', () => {
       'src="http://127.0.0.1:4341/accounts?theme=dark#token=t&quot;&lt;x&gt;&amp;y"',
     );
     expect(html).toContain('title="Contas &quot;do&quot; Claude"');
+  });
+
+  it('lets the background of the view show through, with the frame in the same color scheme as the screen', () => {
+    expect(html).toContain('background:transparent');
+    expect(html).toContain('iframe{color-scheme:dark}');
+    const light = webviewHtml({
+      origin: ORIGIN,
+      frameUrl: ORIGIN,
+      nonce: 'n',
+      title: 't',
+      theme: 'light',
+    });
+    expect(light).toContain('iframe{color-scheme:light}');
   });
 
   it('relays to the extension only the messages that come from the service origin', () => {

@@ -35,16 +35,13 @@ export function startScreenPanels(options: {
     const address = options.address();
     if (address === null) return;
     const origin = originOf(address.port);
+    const theme = themeOfColorKind(vscode.window.activeColorTheme.kind);
     open.panel.webview.html = webviewHtml({
       origin,
       title: open.title,
       nonce: randomBytes(16).toString('base64url'),
-      frameUrl: embeddedUrl({
-        origin,
-        screen: open.screen,
-        theme: themeOfColorKind(vscode.window.activeColorTheme.kind),
-        token: address.token,
-      }),
+      theme,
+      frameUrl: embeddedUrl({ origin, screen: open.screen, theme, token: address.token }),
     });
   };
 
