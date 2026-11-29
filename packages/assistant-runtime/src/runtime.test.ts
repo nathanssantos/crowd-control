@@ -2543,6 +2543,18 @@ describe('what the person says while the assistant own turn is running', () => {
     expect(thinker.sent).toHaveLength(1);
   });
 
+  it('mute does not end the running turn: after the mute is lifted it shows thinking until the turn ends, then rests', () => {
+    const { thinker, rig, end } = working();
+    rig.runtime.setMuted(true);
+    expect(rig.state()).toBe('muted');
+    rig.runtime.setMuted(false);
+    expect(rig.state()).toBe('thinking');
+    expect(thinker.interrupted).toEqual([]);
+    end();
+    expect(rig.state()).toBe('idle');
+    expect(rig.said()[0]).toMatchObject({ text: 'Abri.', outcome: 'done', voiced: 0 });
+  });
+
   it('a turn that fails still sends what was waiting', () => {
     const { raw, thinker, first } = working();
     raw.emit(heard('e manda por email'));

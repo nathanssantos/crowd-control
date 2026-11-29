@@ -1536,6 +1536,7 @@ function lifecycleControls(core: Core): LifecycleControls {
       if (next) leaveForGood(core);
       core.muted = next;
       core.pressedThroughMute = false;
+      if (!next && core.phase === 'idle' && turnRunning(core)) core.phase = 'thinking';
       publish(core);
     },
     stopSpeaking: () => {
