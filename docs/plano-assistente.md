@@ -42,6 +42,7 @@ ajuste pela mesma rota. A tela de ajustes tem a seção "Assistente".
 | `home` | Vazio: `<pasta dos projetos>/assistant` | A casa do assistente: a personalidade, a memória e os cartões moram lá |
 | `personaPath` | Vazio: o `persona.md` da casa | O arquivo da personalidade. Caminho relativo fica dentro da casa; `~/` vale |
 | `model` | Sonnet | O modelo do cérebro |
+| `effort` | O padrão do modelo | O nível de esforço do raciocínio: baixo, médio, alto e os níveis acima, quando o modelo aceita. Mais esforço responde melhor e demora mais |
 | `voice` | `pm_alex`, do Kokoro | A fala |
 | `voiceOn` | Ligada | Desligada, ele não manda nada para sintetizar e responde só na legenda. Mudar não pede autorização |
 | `speechVolume` | 80% | O volume da voz, de 0 a 100%. Em 0 é o mesmo que a voz desligada. Mudar não pede autorização |
@@ -454,6 +455,10 @@ acessibilidade e automação (apps e janelas), gravação de tela (só se ele pr
   sem passar o mouse. Na primeira versão, falar e mudo eram dois microfones.
 - **O botão do modo (decidido em 28/11/2026)** troca entre manual e automático, como o shift+tab do Claude Code. Ver a
   seção 9.1.
+- **Modelo e esforço na cara (decidido em 28/11/2026).** Dois seletores trocam o modelo da conversa e o nível de
+  esforço do raciocínio. A lista de modelos e os níveis que cada um aceita vêm do próprio Claude Code.
+- **Em repouso, a cara não mostra botão nenhum (decidido em 28/11/2026).** Os controles só aparecem quando o mouse
+  entra na cara, e somem quando ele sai. O modo em uso continua legível por uma marca discreta.
 - A cara mostra o que espera autorização, item por item, com um botão em cada um, e o que só vale com clique.
 
 **Como ela é (proposta)**
