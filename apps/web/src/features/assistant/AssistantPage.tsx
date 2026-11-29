@@ -79,9 +79,11 @@ const STATE_TONES: Record<AssistantState, string> = {
 };
 
 const LINE_HEIGHT = 'h-36';
+const LINE_HEIGHT_WITHOUT_STATUS_ROW = 'h-47';
 const PRESSED = 'aria-pressed:text-accent';
 type StatusText = 'shown' | 'hidden';
-const STATUS_TEXT = 'shown' as StatusText;
+const STATUS_TEXT: StatusText = 'shown';
+const STATUS_TEXT_PARAMETER = 'statusText';
 const WATERMARK_SHORTEST = 3;
 const WATERMARK_LETTER = 0.68;
 const WATERMARK_WIDTH = 70;
@@ -96,16 +98,23 @@ const RECORDING = 'aria-pressed:text-accent aria-pressed:ring-2 aria-pressed:rin
 
 const LIVELY: ReadonlySet<AssistantState> = new Set(['listening', 'speaking', 'waiting']);
 
+function statusTextOf(search: string): StatusText {
+  const asked = new URLSearchParams(search).get(STATUS_TEXT_PARAMETER);
+  return asked === 'shown' || asked === 'hidden' ? asked : STATUS_TEXT;
+}
+
 function StateLine({
   name,
   state,
   conversation,
+  statusText,
   onGlass = false,
   className,
 }: {
   name: string;
   state: AssistantState;
   conversation: AssistantStatus['conversation'];
+  statusText: StatusText;
   onGlass?: boolean;
   className?: string;
 }) {
@@ -114,9 +123,9 @@ function StateLine({
     <p
       role="status"
       aria-live="polite"
-      data-status-text={STATUS_TEXT}
+      data-status-text={statusText}
       className={cx(
-        STATUS_TEXT === 'shown' ? 'flex shrink-0 items-center gap-1.5' : 'sr-only',
+        statusText === 'shown' ? 'flex shrink-0 items-center gap-1.5' : 'sr-only',
         className ?? 'text-xs font-medium',
         onGlass ? 'text-ink' : STATE_TONES[state],
       )}
@@ -366,6 +375,7 @@ export function AssistantPage() {
   const { status } = view;
   const blocked = status.muted || status.reason !== null;
   const compact = surface === 'widget-compact';
+  const statusText = statusTextOf(window.location.search);
   const changeNotice = changeNoticeOf(view);
   const silent = !speaksAloud(settings);
   const save = (assistant: Partial<AssistantSettings>) => {
@@ -533,6 +543,29 @@ export function AssistantPage() {
     </>
   );
 
+  const stateLine = (
+    <StateLine
+      name={settings.name}
+      state={status.state}
+      conversation={status.conversation}
+      statusText={statusText}
+      className="min-w-0 truncate text-base font-semibold tracking-title"
+    />
+  );
+  const cornerControls = (
+    <div className="flex items-center gap-2">
+      <span aria-hidden="true" className="text-ink-muted" data-mode-mark={settings.autonomy}>
+        {auto ? <AutoModeIcon size="small" /> : <ManualModeIcon size="small" />}
+      </span>
+      <span className={cx(FADES_IN, pointerInside ? 'opacity-100' : 'opacity-0')}>
+        <OpenInClaudeCodeButton
+          onOpen={handOver.open}
+          disabled={handOver.opening.kind === 'opening' || status.handedOverTo !== null}
+        />
+      </span>
+    </div>
+  );
+
   if (compact) {
     return (
       <TouchScope growth="none">
@@ -572,6 +605,7 @@ export function AssistantPage() {
                 name={settings.name}
                 state={status.state}
                 conversation={status.conversation}
+                statusText={statusText}
                 onGlass
                 className="truncate text-sm font-semibold"
               />
@@ -624,38 +658,27 @@ export function AssistantPage() {
             surface === 'widget-full' ? 'max-w-3xl' : 'min-h-104 max-w-xl',
           )}
         >
-          <header className="flex items-center justify-between gap-3">
-            <h1 className="sr-only">{settings.name}</h1>
-            <StateLine
-              name={settings.name}
-              state={status.state}
-              conversation={status.conversation}
-              className="min-w-0 truncate text-base font-semibold tracking-title"
-            />
-            <div className="flex items-center gap-2">
-              <span
-                aria-hidden="true"
-                className="text-ink-muted"
-                data-mode-mark={settings.autonomy}
-              >
-                {auto ? <AutoModeIcon size="small" /> : <ManualModeIcon size="small" />}
-              </span>
-              <span className={cx(FADES_IN, pointerInside ? 'opacity-100' : 'opacity-0')}>
-                <OpenInClaudeCodeButton
-                  onOpen={handOver.open}
-                  disabled={handOver.opening.kind === 'opening' || status.handedOverTo !== null}
-                />
-              </span>
-            </div>
-          </header>
+          <h1 className="sr-only">{settings.name}</h1>
+          {statusText === 'shown' ? (
+            <header className="flex items-center justify-between gap-3">
+              {stateLine}
+              {cornerControls}
+            </header>
+          ) : (
+            stateLine
+          )}
           <div
+            data-face=""
             className={cx(
               'relative shrink-0 overflow-hidden rounded-xl bg-surface [container-type:size]',
-              LINE_HEIGHT,
+              statusText === 'shown' ? LINE_HEIGHT : LINE_HEIGHT_WITHOUT_STATUS_ROW,
             )}
           >
             <Watermark name={settings.name} />
             <div className="absolute inset-0">{line}</div>
+            {statusText === 'shown' ? null : (
+              <div className="absolute top-2 right-2">{cornerControls}</div>
+            )}
           </div>
           {changeNotice === null ? null : (
             <Banner tone="accent" icon={<WarningIcon />}>
