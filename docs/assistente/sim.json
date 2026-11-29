@@ -228,10 +228,17 @@
             "no narration",
             "the silence during long tool work returns, covered by the face thinking state"
           ],
-          "fixed": null,
-          "missed": null,
-          "measured": null,
-          "accepted": true
+          "fixed": [
+            "no narration of the request in 19 of 20 answers: it acted and reported the result",
+            "the silence during long tool work returned as predicted: the first sentence came after 10 to 28 s in 7 of 20 turns, and the person did not complain about it in this session"
+          ],
+          "missed": [
+            "one answer narrated a step: \"Abri o Chrome; agora tento de novo o YouTube.\""
+          ],
+          "measured": "session C (sessao-2026-11-29T10-32-07-668Z in .local/assistant-live), 20 turns, real microphone, manual mode",
+          "accepted": true,
+          "passed": 19,
+          "total": 20
         }
       ]
     },
@@ -258,9 +265,11 @@
           "predicted": [
             "about one joke in three answers at 75%"
           ],
-          "fixed": null,
-          "missed": null,
-          "measured": null,
+          "fixed": [
+            "6 dry remarks in 20 answers (30%), never in two answers in a row, none in the 3 answers that asked for an authorization"
+          ],
+          "missed": [],
+          "measured": "session C (sessao-2026-11-29T10-32-07-668Z in .local/assistant-live), 20 turns, real microphone, manual mode",
           "accepted": true
         }
       ]
@@ -350,9 +359,12 @@
           "predicted": [
             "no noise opening becomes a request"
           ],
-          "fixed": null,
-          "missed": null,
-          "measured": null,
+          "fixed": [
+            "a video played aloud on the same Mac for about six minutes (10:35 to 10:41 UTC) and nothing of it was delivered as a request",
+            "no invented text was delivered in 20 turns"
+          ],
+          "missed": [],
+          "measured": "session C (sessao-2026-11-29T10-32-07-668Z in .local/assistant-live), 20 turns, real microphone, manual mode; typing on the keyboard during an open conversation was not exercised",
           "accepted": true
         }
       ]
@@ -362,7 +374,8 @@
       "name": "Every browser click asks by voice, and the item is read aloud as raw JSON.",
       "openedAt": "2026-11-28",
       "evidence": [
-        "session B (main checkout .local/assistant-live/sessao-2026-11-29T00-38-06-877Z.jsonl): \"Espera sua autorização: Agir na página do Chrome: {...}\"."
+        "session B (main checkout .local/assistant-live/sessao-2026-11-29T00-38-06-877Z.jsonl): \"Espera sua autorização: Agir na página do Chrome: {...}\".",
+        "session C, in manual mode (the default): three calls were held, and the person answered \"Tá autorizado meu amigo, se eu te pedir é porque já tava autorizado\""
       ],
       "attempts": [
         {
@@ -381,10 +394,16 @@
           "predicted": [
             "the voice never reads JSON, coordinates or ids"
           ],
-          "fixed": null,
-          "missed": null,
-          "measured": null,
-          "accepted": true
+          "fixed": [
+            "the held items were spoken as short sentences with no JSON, coordinates or ids: \"Clicar na página do Chrome\", \"Fazer 4 ações no Chrome\""
+          ],
+          "missed": [
+            "one held batch was spoken with its key combination: \"Fazer 5 ações no Chrome: “alt+f”\""
+          ],
+          "measured": "session C (sessao-2026-11-29T10-32-07-668Z in .local/assistant-live), 20 turns, real microphone, manual mode",
+          "accepted": true,
+          "passed": 2,
+          "total": 3
         },
         {
           "id": "P8.2",
