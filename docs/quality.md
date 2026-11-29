@@ -138,8 +138,9 @@ The assistant's helper is Swift, in `native/helper/`. Its static checks run in t
 tests stay outside, because they start the helper. `helper:test` holds the helper at 80% of lines and functions.
 It uses Swift Testing (the command line tools do not ship XCTest), and runs the unit tests
 and every command through the real sockets, with a WAV in place of the microphone and the output rendered off the
-device. No test records the microphone, plays on the speakers or opens a permission dialog. It takes about 20 s on this
-machine.
+device. No test records the microphone, plays on the speakers or opens a permission dialog. The suites run one at a
+time (`--no-parallel`): the spectrum and level tests count the frames the helper emits per second of sound, and a
+suite starting helpers beside them took frames away. It takes about 45 s on this machine.
 
 The TypeScript client, `packages/assistant-helper-client`, has two parts:
 

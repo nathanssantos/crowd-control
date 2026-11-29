@@ -9,7 +9,7 @@ profiles="$build/codecov"
 
 rm -f "$profiles"/*.profraw
 test_status=0
-bash scripts/test.sh --enable-code-coverage || test_status=$?
+bash scripts/test.sh --enable-code-coverage --no-parallel || test_status=$?
 
 merged="$(mktemp)"
 xcrun llvm-profdata merge -sparse "$profiles"/*.profraw -o "$merged"
