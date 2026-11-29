@@ -78,7 +78,7 @@ export interface SetupBridgeOptions {
 export function createSetupBridge(options: SetupBridgeOptions): SetupBridge {
   function skillOf(projectPath: string): string | null {
     if (!existsSync(join(projectPath, TEAM_ADAPTER))) return null;
-    return skillDirectoryWith(options, projectPath, SETUP_SKILL, DOCTOR_SCRIPT);
+    return skillDirectoryWith(options, { projectPath, skill: SETUP_SKILL, file: DOCTOR_SCRIPT });
   }
 
   async function answer<T>(

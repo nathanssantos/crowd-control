@@ -54,7 +54,11 @@ function adapterFileOf(projectPath: string): string {
 }
 
 function schemaPathOf(folders: SkillFolders, projectPath: string): string | null {
-  const skill = skillDirectoryWith(folders, projectPath, ADAPTER_SCHEMA_SKILL, ADAPTER_SCHEMA_FILE);
+  const skill = skillDirectoryWith(folders, {
+    projectPath,
+    skill: ADAPTER_SCHEMA_SKILL,
+    file: ADAPTER_SCHEMA_FILE,
+  });
   return skill === null ? null : join(skill, ADAPTER_SCHEMA_FILE);
 }
 

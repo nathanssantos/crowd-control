@@ -16,11 +16,15 @@ export interface RunPythonOptions {
 
 export type RunPython = (argumentsList: string[], options: RunPythonOptions) => Promise<string>;
 
+export interface SkillFile {
+  projectPath: string;
+  skill: string;
+  file: string;
+}
+
 export function skillDirectoryWith(
   folders: SkillFolders,
-  projectPath: string,
-  skill: string,
-  file: string,
+  { projectPath, skill, file }: SkillFile,
 ): string | null {
   const candidates = [
     join(folders.personalSkillsDirectory, skill),

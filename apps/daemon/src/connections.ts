@@ -38,7 +38,11 @@ export function createConnections(options: ConnectionsOptions): ConnectionsReade
   const inFlight = new Map<string, Promise<ConnectionsResponse>>();
 
   function collectScript(projectPath: string): string | null {
-    const skill = skillDirectoryWith(options, projectPath, QUEUE_SKILL, COLLECT_SCRIPT);
+    const skill = skillDirectoryWith(options, {
+      projectPath,
+      skill: QUEUE_SKILL,
+      file: COLLECT_SCRIPT,
+    });
     return skill ? join(skill, COLLECT_SCRIPT) : null;
   }
 

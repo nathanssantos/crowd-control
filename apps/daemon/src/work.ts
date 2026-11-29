@@ -31,7 +31,7 @@ export interface WorkReader {
 
 function queueSkillOf(folders: SkillFolders, projectPath: string): string | null {
   if (!existsSync(join(projectPath, TEAM_ADAPTER))) return null;
-  return skillDirectoryWith(folders, projectPath, QUEUE_SKILL, COLLECT_SCRIPT);
+  return skillDirectoryWith(folders, { projectPath, skill: QUEUE_SKILL, file: COLLECT_SCRIPT });
 }
 
 export function workReaderOptions(
