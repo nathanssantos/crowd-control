@@ -126,7 +126,12 @@ async function answer(prompt: string): Promise<void> {
         type: 'assistant',
         uuid: `answer-${String(Date.now())}`,
         isSidechain: false,
-        message: { role: 'assistant', model: FAKE_MODEL, content: [{ type: 'text', text }] },
+        message: {
+          role: 'assistant',
+          model: FAKE_MODEL,
+          stop_reason: 'end_turn',
+          content: [{ type: 'text', text }],
+        },
       })}\n`,
     );
     record({ event: 'answered', text });
