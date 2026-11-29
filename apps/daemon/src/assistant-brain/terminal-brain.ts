@@ -3,8 +3,8 @@ import type { Brain, BrainEvent, BrainTurn } from '@crowd-control/assistant-runt
 import type { SpeechLanguage } from '@crowd-control/assistant-gate';
 import type { AssistantCommand, ProposalItem, UserUtterance } from '@crowd-control/protocol';
 import type { CommandChannel } from './command-channel.ts';
-import { heldSentence, restOnScreen } from './service-speech.ts';
-import { firstSentences, spokenPart } from './spoken-answer.ts';
+import { answeredInTheTerminal, heldSentence, restOnScreen } from './service-speech.ts';
+import { firstSentences, languageOfText, spokenPart } from './spoken-answer.ts';
 
 export const TERMINAL_CLOSED = 'O terminal da conversa fechou no meio da resposta.';
 export const NOT_TYPED = 'A fala não chegou ao terminal da conversa.';
@@ -71,6 +71,7 @@ export interface TerminalBrainOptions {
   every?: (delayMs: number, task: () => void) => () => void;
   seen?: (seen: TerminalSeen) => void;
   warn?: (message: string) => void;
+  speech?: 'opening_of_each_block' | 'final_answer';
 }
 
 export interface TerminalBrain extends Brain {
@@ -91,6 +92,7 @@ interface OpenTurn {
   leftOut: boolean;
   heldBefore: ReadonlySet<string>;
   taken: string[];
+  finalText: string | null;
 }
 
 interface TranscriptLine {
@@ -162,7 +164,7 @@ export class TranscriptFollower {
     this.offset = existsSync(path) ? statSync(path).size : 0;
   }
 
-  read(): string[] {
+  read(): { text: string; endsTurn: boolean }[] {
     if (!existsSync(this.path)) return [];
     const size = statSync(this.path).size;
     if (size <= this.offset) return [];
@@ -185,14 +187,15 @@ export class TranscriptFollower {
       this.model = mainThreadModel(line) ?? this.model;
       if (mainThreadTurnEnded(line)) this.ended = true;
     }
-    return lines.flatMap((line) =>
-      mainThreadTexts(line)
+    return lines.flatMap((line) => {
+      const endsTurn = mainThreadTurnEnded(line);
+      return mainThreadTexts(line)
         .filter((block) => !this.seen.has(block.key))
         .map((block) => {
           this.seen.add(block.key);
-          return block.text;
-        }),
-    );
+          return { text: block.text, endsTurn };
+        });
+    });
   }
 }
 
@@ -242,13 +245,37 @@ export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrai
     open.spokenLength += text.length;
   };
 
+  const finalAnswerOnly = options.speech === 'final_answer';
+
+  const opening = (open: OpenTurn, block: string) => {
+    const part = spokenPart(block, 0);
+    const said = firstSentences(part.text, SENTENCES_PER_BLOCK);
+    if (part.leftOut || said.length < part.text.length) open.leftOut = true;
+    if (said !== '') speak(open, said);
+  };
+
+  const speakTheFinalAnswer = (open: OpenTurn) => {
+    const final = open.finalText;
+    if (final === null) return;
+    open.finalText = null;
+    const written = languageOfText(final);
+    if (written !== null && written !== language()) {
+      speak(open, answeredInTheTerminal(language()));
+      return;
+    }
+    opening(open, final);
+  };
+
+  const answered = (open: OpenTurn) => open.spokenLength > 0 || open.finalText !== null;
+
   const take = (open: OpenTurn, block: string) => {
+    if (finalAnswerOnly) {
+      open.finalText = block;
+      return;
+    }
     if (open.taken.some((each) => sameWords(each, block))) return;
     open.taken.push(block);
-    const part = spokenPart(block, 0);
-    const opening = firstSentences(part.text, SENTENCES_PER_BLOCK);
-    if (part.leftOut || opening.length < part.text.length) open.leftOut = true;
-    if (opening !== '') speak(open, opening);
+    opening(open, block);
   };
 
   let reportedModel: string | null = null;
@@ -256,7 +283,9 @@ export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrai
   const readNew = () => {
     const open = turn;
     if (open?.follower == null) return;
-    for (const block of open.follower.read()) take(open, block);
+    for (const block of open.follower.read()) {
+      if (!finalAnswerOnly || block.endsTurn) take(open, block.text);
+    }
     const model = open.follower.lastModel;
     if (model !== null && model !== reportedModel) {
       reportedModel = model;
@@ -306,6 +335,7 @@ export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrai
     if (open === null) return;
     stopPolling();
     readNew();
+    speakTheFinalAnswer(open);
     const proposed = options.gate
       .items()
       .filter((item) => item.state === 'proposed' && !open.heldBefore.has(item.id));
@@ -393,6 +423,7 @@ export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrai
         leftOut: false,
         heldBefore: heldIds(options.gate.items()),
         taken: [],
+        finalText: null,
       };
       if (origin !== 'voice') {
         emit({
@@ -420,7 +451,7 @@ export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrai
       readNew();
       const lastMessage = stop.lastMessage?.trim() ?? '';
       if (lastMessage !== '') take(open, lastMessage);
-      if (open.spokenLength === 0 && stop.backgroundWork === true) return;
+      if (!answered(open) && stop.backgroundWork === true) return;
       if (lastMessage !== '' || open.follower?.sawTheTurnEnd === true) {
         finish();
         return;

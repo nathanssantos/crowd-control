@@ -603,6 +603,28 @@ describe('the assistant brain, wired in the service', () => {
     services.stop();
   });
 
+  it('a project conversation speaks only its final answer, in the answer language', async () => {
+    const { services, projects, dataDirectory } = setup();
+    await services.start();
+    const folder = join(projects, 'assistant');
+    await services.projects.attach(folder, null);
+    const brain = services.projects.current(folder)?.brain;
+    const heard: string[] = [];
+    brain?.listen((event) => {
+      if (event.kind === 'piece') heard.push(event.text.trim());
+    });
+    const transcript = join(dataDirectory, 'final.jsonl');
+    writeFileSync(transcript, '');
+    await brain?.prompted({ prompt: 'oi', transcriptPath: transcript, source: 'user' });
+    const line = (uuid: string, stopReason: string, text: string) =>
+      `${JSON.stringify({ type: 'assistant', uuid, message: { stop_reason: stopReason, content: [{ type: 'text', text }] } })}\n`;
+    appendFileSync(transcript, line('p1', 'tool_use', 'Vou olhar os logs.'));
+    appendFileSync(transcript, line('p2', 'end_turn', 'Está tudo no ar.'));
+    brain?.stopped({ transcriptPath: transcript });
+    expect(heard).toEqual(['Está tudo no ar.']);
+    services.stop();
+  });
+
   it('a change of model or effort on the face goes to the attached project conversation, the way it can take it', async () => {
     const { services, manager, projects, server, commandsSent, settle } = setup();
     await services.start();

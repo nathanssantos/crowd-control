@@ -1,4 +1,51 @@
+import type { SpeechLanguage } from '@crowd-control/assistant-gate';
+
 export const SPOKEN_BUDGET = 400;
+const FUNCTION_WORDS: Readonly<Record<SpeechLanguage, ReadonlySet<string>>> = {
+  'pt-BR': new Set([
+    'o',
+    'os',
+    'as',
+    'de',
+    'do',
+    'da',
+    'que',
+    'não',
+    'é',
+    'em',
+    'um',
+    'uma',
+    'para',
+    'com',
+    'está',
+    'no',
+    'na',
+    'eu',
+    'você',
+  ]),
+  en: new Set([
+    'the',
+    'and',
+    'is',
+    'are',
+    'to',
+    'of',
+    'that',
+    'this',
+    'it',
+    'with',
+    'for',
+    'on',
+    'not',
+    'was',
+    'have',
+    'i',
+    'you',
+    'we',
+    'will',
+  ]),
+};
+const WORD = /\p{L}+/gu;
 
 const FENCE = /```[\s\S]*?(?:```|$)/gu;
 const INLINE_CODE = /`[^`\n]*`/gu;
@@ -78,4 +125,14 @@ export function firstSentences(text: string, count: number): string {
     if (found === count) return text.slice(0, match.index + 1);
   }
   return text;
+}
+
+export function languageOfText(text: string): SpeechLanguage | null {
+  const words = text.toLowerCase().match(WORD) ?? [];
+  const count = (language: SpeechLanguage) =>
+    words.filter((word) => FUNCTION_WORDS[language].has(word)).length;
+  const portuguese = count('pt-BR');
+  const english = count('en');
+  if (portuguese === english) return null;
+  return portuguese > english ? 'pt-BR' : 'en';
 }

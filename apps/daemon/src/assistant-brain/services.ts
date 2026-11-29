@@ -700,6 +700,8 @@ export function createAssistantBrainServices(
         waitsForYou: () => false,
         mask: mask.mask,
         seen,
+        language: answerLanguage,
+        speech: 'final_answer',
       }),
     seen: (folder, seen) => {
       if (sameFolderAsWindow(folder)) projectSettings.seen(seen);
