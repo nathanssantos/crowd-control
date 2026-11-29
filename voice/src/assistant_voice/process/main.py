@@ -19,7 +19,7 @@ from assistant_voice.process.messages import PROTOCOL_VERSION, Command, CommandE
 from assistant_voice.process.player import SpeechPlayer, SpeechRequest
 from assistant_voice.process.runtime import READY, KokoroRuntime, WhisperRuntime
 from assistant_voice.process.server import ControlServer
-from assistant_voice.process.settings import ConfigurationError, utterance_terms
+from assistant_voice.process.settings import ConfigurationError, end_of_speech_ms, utterance_terms
 from assistant_voice.process.timeline import PlaybackTimeline
 from assistant_voice.vad import SileroVad
 
@@ -133,8 +133,13 @@ class VoiceProcess:
             if mode not in PUSH_TO_TALK_MODES:
                 raise CommandError("param.invalid", f"mode must be one of {list(PUSH_TO_TALK_MODES)}", param="mode")
             try:
+                silence = end_of_speech_ms(params) if "endOfSpeechMs" in params else None
                 self.engine.open_push_to_talk(
-                    utterance_id, utterance_terms(params), mode=str(mode), timeout_seconds=float(timeout)
+                    utterance_id,
+                    utterance_terms(params),
+                    mode=str(mode),
+                    timeout_seconds=float(timeout),
+                    end_of_speech_ms=silence,
                 )
             except ConfigurationError as error:
                 raise CommandError("param.invalid", str(error), param=error.field) from error

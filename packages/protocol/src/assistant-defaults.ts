@@ -7,6 +7,7 @@ export const DEFAULT_ASSISTANT_VALUES = {
   stopPhrases: ['para', 'chega', 'quieto', 'silêncio'],
   closingPhrases: ['valeu', 'tchau', 'pode dormir', 'era isso'],
   conversationIdleSeconds: 30,
+  endOfSpeechMs: 1000,
   home: null,
   personaPath: null,
   model: 'sonnet',

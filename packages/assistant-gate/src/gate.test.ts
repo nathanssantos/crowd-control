@@ -803,6 +803,7 @@ describe('own settings', () => {
       'color',
       'conversationIdleSeconds',
       'effort',
+      'endOfSpeechMs',
       'home',
       'listeningHours',
       'model',
@@ -846,6 +847,16 @@ describe('own settings', () => {
     expect(await harness.screen('setting_change', { key: 'voiceOn', value: false })).toMatchObject({
       verdict: 'run',
     });
+    expect(harness.gate.items()).toEqual([]);
+  });
+
+  it('the wait after the person stops speaking changes freely in both directions', async () => {
+    const harness = createHarness({ settings: { endOfSpeechMs: 1000 } });
+    for (const value of [1600, 600]) {
+      expect(await harness.screen('setting_change', { key: 'endOfSpeechMs', value })).toMatchObject(
+        { verdict: 'run' },
+      );
+    }
     expect(harness.gate.items()).toEqual([]);
   });
 

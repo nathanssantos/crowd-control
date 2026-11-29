@@ -11,7 +11,7 @@
     "voice/src/assistant_voice/transcript_quality.py",
     "voice/src/assistant_voice/request_text.py"
   ],
-  "nextId": 13,
+  "nextId": 14,
   "aliases": {},
   "covered": {
     "packages/assistant-brain/src/prompt.ts": {
@@ -39,8 +39,8 @@
       "attempt": "P12.1"
     },
     "voice/src/assistant_voice/vad.py": {
-      "sha256": "e08f8f4a7e6987b4b902fd4f1c4361a8c31f9287a26f4f4d8c8a9e1845d1b8e7",
-      "attempt": "P7.1"
+      "sha256": "4e3eb286af7beb371b4200f9e2095c3b430d70d12cc5ec47d8ca2e07220cffd8",
+      "attempt": "P13.1"
     },
     "voice/src/assistant_voice/transcript_quality.py": {
       "sha256": "4da2aa306dc04b157b2cb69a999cf10e55feaf90a6cb3bed1308b83d636e4e38",
@@ -695,6 +695,70 @@
           "fixed": [],
           "missed": [],
           "measured": "Nothing to measure: it records content, not a change.",
+          "accepted": true
+        }
+      ]
+    },
+    {
+      "id": "P13",
+      "name": "The detector closes an utterance after 400 ms of silence, so a pause to think in the middle of a sentence sends half of it.",
+      "openedAt": "2026-11-29",
+      "evidence": [
+        "session C (main checkout .local/assistant-live/sessao-2026-11-29T10-32-07-668Z.jsonl): \"Pô, eu quero que tu abra o YouTube pra mim e procura aí\" reached the brain cut, and the owner said the assistant goes ahead when he pauses to think."
+      ],
+      "attempts": [
+        {
+          "id": "P13.1",
+          "at": "2026-11-29",
+          "commit": null,
+          "what": "In a conversation (tap, push-to-talk, follow-up) an utterance closes after the endOfSpeechMs setting (default 1000 ms); wake listening and speech over the assistant keep 400 ms; a tap can ask for its own silence (a short one while an answer to an authorization is awaited).",
+          "files": [
+            "voice/src/assistant_voice/vad.py",
+            "voice/src/assistant_voice/process/engine.py",
+            "voice/src/assistant_voice/process/settings.py",
+            "voice/src/assistant_voice/process/main.py"
+          ],
+          "domain": {
+            "model": "voice pipeline (the conversation ran on claude-sonnet-5-5)",
+            "setting": "voice corpus"
+          },
+          "predicted": [
+            "no corpus request split at a pause inside it at 1000 ms, where 400 ms splits some",
+            "short answers and stop words still close in about 0.4 s",
+            "about 0.6 s more from the end of speech to the utterance in a conversation"
+          ],
+          "fixed": [
+            "at 1000 ms no corpus request is split by a pause inside it; at 400 ms 5 of 32 dictations were split",
+            "an answer to an authorization closes 1.27 s after the end of speech with a tap of 400 ms; wake listening and speech over the assistant keep 400 ms"
+          ],
+          "missed": [
+            "end of speech to utterance in a conversation rose from 1.43 s to 1.91 s (+0.48 s)",
+            "synthetic voices pause at most 448 ms; the literature says 1000 ms still cuts about 30% of the pauses of a person thinking",
+            "the pipeline does not yet open the tap with 400 ms while it waits for a yes or a no"
+          ],
+          "measured": "The voice corpus (155 requests) and the helper in test mode, 3 runs per setting (docs/assistente/medicoes-voz.md, section 'Quanto silêncio fecha uma fala').",
+          "accepted": true
+        },
+        {
+          "id": "P13.2",
+          "at": "2026-11-29",
+          "commit": null,
+          "what": "The same longer silence as P13.1, in a real conversation.",
+          "files": [
+            "voice/src/assistant_voice/vad.py",
+            "voice/src/assistant_voice/process/engine.py"
+          ],
+          "domain": {
+            "model": "voice pipeline (the conversation ran on claude-sonnet-5-5)",
+            "setting": "real conversation"
+          },
+          "predicted": [
+            "a pause to think inside a sentence no longer sends half of it",
+            "the answers do not feel slower than the pause gained"
+          ],
+          "fixed": null,
+          "missed": null,
+          "measured": null,
           "accepted": true
         }
       ]

@@ -9,6 +9,7 @@ from assistant_voice.measurement.voice_harness import SpokenFile, VoiceRig, seco
 TEST_NAME = "Vega"
 RENAMED = "Nina"
 QUIET_WAIT_SECONDS = 4.0
+CONVERSATION_TAIL_SECONDS = 2.0
 
 
 @pytest.fixture(scope="module")
@@ -58,7 +59,7 @@ def test_speech_without_the_phrase_gives_nothing(rig):
 
 def test_push_to_talk_gives_the_utterance_without_a_phrase(rig):
     client = voice_client(rig)
-    spoken = spoken_file(rig.audio_dir, "ptt", [0.5, "Pausa o loop do crowd control.", 1.0])
+    spoken = spoken_file(rig.audio_dir, "ptt", [0.5, "Pausa o loop do crowd control.", CONVERSATION_TAIL_SECONDS])
     marker = uptime_ns()
     opened = client.request("ptt.open", {"id": "ptt-1", "glossary": ["useEffect"]})
     assert opened["ok"], opened
@@ -124,7 +125,7 @@ def test_rename_changes_the_phrase_at_once(rig):
 def test_a_skill_said_aloud_arrives_written_as_the_skill(rig):
     client = voice_client(rig)
     assert client.request("configure", {"skills": ["workflow-loop"], "projects": ["web-port"]})["ok"]
-    spoken = spoken_file(rig.audio_dir, "skill", [0.5, "Roda o workflow loop no web port.", 1.0])
+    spoken = spoken_file(rig.audio_dir, "skill", [0.5, "Roda o workflow loop no web port.", CONVERSATION_TAIL_SECONDS])
     marker = uptime_ns()
     client.request("ptt.open", {"id": "ptt-skill"})
     rig.play_as_microphone(spoken)
@@ -149,7 +150,7 @@ def test_speech_reports_the_caption_and_what_the_voice_said(rig):
 
 def test_a_tap_gives_the_utterance_when_the_person_stops_speaking(rig):
     client = voice_client(rig)
-    spoken = spoken_file(rig.audio_dir, "tap", [0.5, "Pausa o loop do crowd control.", 1.5])
+    spoken = spoken_file(rig.audio_dir, "tap", [0.5, "Pausa o loop do crowd control.", CONVERSATION_TAIL_SECONDS])
     marker = uptime_ns()
     assert client.request("ptt.open", {"id": "tap-1", "mode": "tap", "timeoutSeconds": 5})["ok"]
     rig.play_as_microphone(spoken)

@@ -23,6 +23,13 @@ describe('the settings of the assistant', () => {
     expect(assistantSettingsOf({})).toEqual(DEFAULT_ASSISTANT_SETTINGS);
   });
 
+  it('the wait after the person stops speaking starts at a second and stays from 400 ms to 3 s', () => {
+    expect(DEFAULT_ASSISTANT_SETTINGS.endOfSpeechMs).toBe(1000);
+    expect(assistantSettingSchemas.endOfSpeechMs.safeParse(399).success).toBe(false);
+    expect(assistantSettingSchemas.endOfSpeechMs.safeParse(3001).success).toBe(false);
+    expect(assistantSettingSchemas.endOfSpeechMs.safeParse(1200).success).toBe(true);
+  });
+
   it('the call by voice starts off in this phase', () => {
     expect(DEFAULT_ASSISTANT_SETTINGS.wakeByVoice).toBe(false);
   });
