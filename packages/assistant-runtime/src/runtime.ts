@@ -30,6 +30,7 @@ export const TAP_MS = 350;
 export const LISTEN_TIMEOUT_MS = 1000 * 8; // 8 s
 export const TRANSCRIPTION_GRACE_MS = 1000 * 5; // 5 s
 export const NOISE_GRACE_MS = 800;
+export const HEARD_NOTHING_MS = 2500;
 export const HOURS_CHECK_MS = 1000 * 60; // 1 min
 export const VOLUME_STEP = 0.2;
 const VOLUME_STEPS = 100;
@@ -126,6 +127,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
   let talk: Talk = 'none';
   let conversation: Conversation = 'asleep';
   let conversationTitle: string | null = null;
+  let beforeSpeech: Phase | null = null;
   const announcements = new Set<string>();
   let pressedAt = 0;
   let ducked = false;
@@ -315,6 +317,24 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     });
   };
 
+  const personAddressesIt = (overlapsAssistant: boolean) =>
+    !overlapsAssistant &&
+    phase !== 'speaking' &&
+    phase !== 'thinking' &&
+    reason === null &&
+    !muted &&
+    dictation === null &&
+    awaitingDictation === null &&
+    (talk !== 'none' || conversation === 'open' || phase === 'listening' || phase === 'waiting');
+
+  function backFromSpeech() {
+    cancelTimer('heard_nothing');
+    const before = beforeSpeech;
+    beforeSpeech = null;
+    if (before === null || phase !== 'listening' || talk !== 'none') return;
+    phase = before === 'waiting' ? 'waiting' : 'idle';
+  }
+
   const leaveConversation = () => {
     silenceTurn();
     phase = 'idle';
@@ -447,9 +467,20 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
   };
 
   const onUtterance = (text: string, id: string, at: string, overlapsOwnVoice: boolean) => {
+    cancelTimer('heard_nothing');
+    const before = beforeSpeech;
+    beforeSpeech = null;
+    const ignored = () => {
+      if (before !== null && phase === 'listening' && talk === 'none') {
+        phase = before === 'waiting' ? 'waiting' : 'idle';
+      }
+    };
     if (deliverDictation(text, id)) return;
     const listeningOpen = conversation === 'open' && phase !== 'speaking' && talk === 'none';
-    if (listeningOpen && overlapsOwnVoice) return;
+    if (listeningOpen && overlapsOwnVoice) {
+      ignored();
+      return;
+    }
     const addressed = phase !== 'idle' || talk !== 'none' || conversation === 'open';
     if (!addressed || reason !== null || muted) return;
     const current = settings();
@@ -460,6 +491,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     });
     if (kind === 'noise') {
       unduck();
+      ignored();
       return;
     }
     if (!overlapsOwnVoice) speechAlreadyEnded();
@@ -528,6 +560,12 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
         break;
       case 'speech_started':
         cancelTimer('noise');
+        if (personAddressesIt(event.overlapsAssistant)) {
+          beforeSpeech ??= phase;
+          phase = 'listening';
+          cancelTimer('heard_nothing');
+          cancelTimer('transcription');
+        }
         if (!event.overlapsAssistant && phase !== 'speaking') cancelTimer('conversation');
         if (talk === 'tap') cancelTimer('listen');
         if ((phase === 'speaking' || event.overlapsAssistant) && !ducked && turn !== null) {
@@ -539,6 +577,10 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
         if (ducked) arm('noise', NOISE_GRACE_MS, unduck);
         if (talk === 'tap') listenUntilQuiet();
         if (turn === null && !timers.has('conversation')) armWindow();
+        if (beforeSpeech !== null) arm('heard_nothing', HEARD_NOTHING_MS, backFromSpeech);
+        break;
+      case 'utterance_dropped':
+        backFromSpeech();
         break;
       case 'utterance':
         if (options.takeUtterance?.(event.utterance) === true) break;

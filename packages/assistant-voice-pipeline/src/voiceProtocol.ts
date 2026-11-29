@@ -25,6 +25,7 @@ export const voiceEventSchemas = {
       .array(z.object({ heard: z.string(), term: z.string(), rule: z.string().optional() }))
       .optional(),
   }),
+  'utterance.dropped': z.object({ id: z.string(), reason: z.string() }),
   'speak.started': z.object({ id: z.string() }),
   'speak.finished': z.object({ id: z.string(), reason: z.enum(['done', 'stopped', 'failed']) }),
   error: z.object({ code: z.string(), message: z.string(), speechId: z.string().optional() }),

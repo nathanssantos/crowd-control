@@ -232,7 +232,9 @@ export function createScriptedVoice(options: {
         }
         case 'noise': {
           if (!microphoneOpen) return { heard: false };
-          personSays(body.durationMs ?? NOISE_MS, () => undefined);
+          personSays(body.durationMs ?? NOISE_MS, () => {
+            emit({ kind: 'utterance_dropped', reason: 'noise' });
+          });
           return { heard: true };
         }
         case 'microphone_taken':

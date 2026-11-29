@@ -110,6 +110,35 @@ test('a tap, a phrase and the answer: the states change and the caption shows bo
   await expect(caption).toContainText('Humor em 75 por cento.');
 });
 
+test('in an open conversation the face follows one spoken turn: rest, listening, thinking, speaking', async ({
+  page,
+}) => {
+  await openFace(page);
+  await ask(page, 'qual o seu humor');
+  await expect(stateLine(page)).toContainText(AT_REST, { timeout: 15_000 });
+  await page.evaluate(() => {
+    const line = document.querySelector('[role="status"]');
+    const seen: string[] = [];
+    Object.assign(window, { seenStates: seen });
+    if (line === null) return;
+    seen.push(line.textContent);
+    new MutationObserver(() => {
+      const text = line.textContent;
+      if (seen.at(-1) !== text) seen.push(text);
+    }).observe(line, { subtree: true, childList: true, characterData: true });
+  });
+  await simulate(page, { kind: 'say', text: 'conta uma história', durationMs: 900 });
+  await expect(stateLine(page)).toContainText('Falando', { timeout: 15_000 });
+  const seen = await page.evaluate(
+    () => (window as unknown as { seenStates: string[] }).seenStates,
+  );
+  const order = ['Em conversa', 'Ouvindo', 'Pensando', 'Falando'].map((word) =>
+    seen.findIndex((text) => text.includes(word)),
+  );
+  expect(order.every((index) => index >= 0)).toBe(true);
+  expect([...order].sort((a, b) => a - b)).toEqual(order);
+});
+
 test('holding the button listens while it is held', async ({ page }) => {
   await openFace(page);
   const talk = page.getByRole('button', { name: 'Falar' });
