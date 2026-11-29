@@ -684,19 +684,18 @@ describe('being told to stop', () => {
     expect(rig.runtime.status().ducked).toBe(true);
   });
 
-  it('"para" stops the voice, the rest of the answer goes to the caption, and the work goes on', () => {
+  it('"para" mid-turn stops the voice, the rest goes to the caption, the work goes on, and the word reaches the brain when the turn ends', () => {
     const rig = bench();
     askAndHearTheStory(rig);
     rig.say('para', 500);
     expect(rig.kinds()).toContain('stop_speaking');
     expect(rig.runtime.status()).toMatchObject({ state: 'idle', ducked: false });
     expect(rig.heard()).toEqual(['conta uma história', 'para']);
-    const spokenBeforeTheStop = rig.kinds().filter((kind) => kind === 'speak').length;
     rig.clock.advance(LONG);
     const answer = rig.said()[0];
     expect(answer).toMatchObject({ cut: true, outcome: 'done', voiced: 0 });
     expect(answer?.text).toContain('O resto da história ficava escrito na tela');
-    expect(rig.kinds().filter((kind) => kind === 'speak')).toHaveLength(spokenBeforeTheStop);
+    expect(rig.said()[1]?.text).toBe('Ouvi: para.');
   });
 
   it('the stop phrases are matched with accents and case folded', () => {
@@ -722,15 +721,16 @@ describe('being told to stop', () => {
     expect(rig.kinds()).toContain('stop_speaking');
   });
 
-  it('"cancela" stops the voice and interrupts the brain', () => {
+  it('"cancela" mid-turn stops the voice and reaches the brain as a message, without interrupting the work', () => {
     const rig = bench();
     askAndHearTheStory(rig);
     rig.say('cancela', 300);
+    expect(rig.state()).toBe('idle');
     rig.clock.advance(LONG);
     const answer = rig.said()[0];
-    expect(answer).toMatchObject({ outcome: 'canceled', cut: true });
-    expect(answer?.text).not.toContain('O resto da história');
-    expect(rig.state()).toBe('idle');
+    expect(answer).toMatchObject({ outcome: 'done', cut: true });
+    expect(answer?.text).toContain('O resto da história');
+    expect(rig.said()[1]?.text).toBe('Ouvi: cancela.');
   });
 
   it('"fica quieto" turns the silent mode on: the next answer is only on the screen', () => {
@@ -2046,7 +2046,7 @@ describe('a new request to a project conversation that is working', () => {
     return { brain, sent, interrupted };
   }
 
-  it('is typed without interrupting it; only "cancela" interrupts', () => {
+  it('is typed without interrupting it, and so is "cancela"', () => {
     const { brain, sent, interrupted } = countingBrain();
     const rig = bench({ projectRequestDelayMs: 0 }, { brain });
     rig.runtime.setProjectConversation(PROJECT);
@@ -2054,11 +2054,10 @@ describe('a new request to a project conversation that is working', () => {
     rig.say('roda os testes');
     rig.runtime.talk('tap');
     rig.say('e olha o lint também');
-    expect(sent).toEqual(['roda os testes', 'e olha o lint também']);
-    expect(interrupted).toEqual([]);
     rig.runtime.talk('tap');
     rig.say('cancela');
-    expect(interrupted).toHaveLength(1);
+    expect(sent).toEqual(['roda os testes', 'e olha o lint também', 'cancela']);
+    expect(interrupted).toEqual([]);
   });
 
   it('in the assistant own conversation a new request waits for the turn instead of replacing it', () => {
@@ -2146,50 +2145,60 @@ describe('what the person says while the assistant own turn is running', () => {
     ]);
   });
 
-  it('an order to stop the work, said mid-turn, reaches the brain as a queued message and the turn is not killed', () => {
-    const { raw, thinker, rig, first, end } = working();
-    raw.emit(heard('para o que está fazendo'));
-    expect(thinker.interrupted).toEqual([]);
-    expect(personLine(rig, 'para o que está fazendo')?.outcome).toBe('open');
-    end();
-    expect(thinker.sent.map((turn) => turn.text)).toEqual([
-      'abre o relatório',
-      'para o que está fazendo',
-    ]);
-    expect(thinker.interrupted).not.toContain(first);
-  });
+  it.each(['para o que está fazendo', 'encerra isso', 'pausa o trabalho'])(
+    'an order to stop the work, "%s", said mid-turn, reaches the brain as a queued message and the turn is not killed',
+    (order) => {
+      const { raw, thinker, rig, end } = working();
+      raw.emit(heard(order));
+      expect(thinker.interrupted).toEqual([]);
+      expect(personLine(rig, order)?.outcome).toBe('open');
+      end();
+      expect(thinker.sent.map((turn) => turn.text)).toEqual(['abre o relatório', order]);
+      expect(thinker.interrupted).toEqual([]);
+    },
+  );
 
-  it('a stop phrase while a request waits is obeyed at once and never queued, and the request still goes', () => {
+  it('a bare stop phrase mid-turn only silences the voice: the turn keeps running and the word joins the queue', () => {
     const { raw, thinker, rig, end } = working();
     raw.emit(heard('e manda por email'));
     raw.emit(heard('para'));
-    expect(personLine(rig, 'para')?.outcome).toBe('done');
+    expect(rig.state()).toBe('idle');
+    expect(thinker.interrupted).toEqual([]);
+    expect(personLine(rig, 'para')?.outcome).toBe('open');
     expect(thinker.sent).toHaveLength(1);
+    end();
+    expect(thinker.sent.map((turn) => turn.text)).toEqual([
+      'abre o relatório',
+      'e manda por email para',
+    ]);
+    expect(rig.commands()).not.toContainEqual(expect.objectContaining({ text: 'Abri.' }));
+  });
+
+  it('"cancela" mid-turn neither interrupts the turn nor drops what waited: it joins the queue', () => {
+    const { raw, thinker, rig, end } = working();
+    raw.emit(heard('e manda por email'));
+    raw.emit(heard('cancela'));
+    expect(thinker.interrupted).toEqual([]);
+    expect(personLine(rig, 'e manda por email')?.outcome).toBe('open');
+    end();
+    expect(thinker.sent.map((turn) => turn.text)).toEqual([
+      'abre o relatório',
+      'e manda por email cancela',
+    ]);
+  });
+
+  it('a closing phrase mid-turn closes the conversation without interrupting the turn, is never sent, and what waited still goes', () => {
+    const { raw, thinker, rig, end } = working();
+    raw.emit(heard('e manda por email'));
+    raw.emit(heard('valeu'));
+    expect(rig.runtime.status().conversation).toBe('asleep');
+    expect(thinker.interrupted).toEqual([]);
+    expect(personLine(rig, 'e manda por email')?.outcome).toBe('open');
     end();
     expect(thinker.sent.map((turn) => turn.text)).toEqual([
       'abre o relatório',
       'e manda por email',
     ]);
-  });
-
-  it('"cancela" interrupts the turn and drops what was waiting, shown as canceled', () => {
-    const { raw, thinker, rig, first, end } = working();
-    raw.emit(heard('e manda por email'));
-    raw.emit(heard('cancela'));
-    expect(thinker.interrupted).toEqual([first]);
-    expect(personLine(rig, 'e manda por email')?.outcome).toBe('canceled');
-    end();
-    expect(thinker.sent.map((turn) => turn.text)).toEqual(['abre o relatório']);
-  });
-
-  it('a closing phrase closes the conversation and drops what was waiting', () => {
-    const { raw, thinker, rig, end } = working();
-    raw.emit(heard('e manda por email'));
-    raw.emit(heard('valeu'));
-    expect(rig.runtime.status().conversation).toBe('asleep');
-    expect(personLine(rig, 'e manda por email')?.outcome).toBe('canceled');
-    end();
-    expect(thinker.sent).toHaveLength(1);
   });
 
   it('mute drops what was waiting', () => {
