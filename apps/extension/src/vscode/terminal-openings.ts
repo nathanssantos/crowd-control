@@ -11,13 +11,22 @@ export interface TerminalOpenings {
   dispose: () => void;
 }
 
-export function startTerminalOpenings(options: {
+interface TerminalOpeningsOptions {
   withService: (act: (actions: ServiceActions) => Promise<void>) => Promise<void>;
   log: vscode.LogOutputChannel;
-}): TerminalOpenings {
-  const opened = new Map<vscode.Terminal, string>();
+}
 
-  const closing = vscode.window.onDidCloseTerminal((terminal) => {
+type OpenedTerminals = Map<vscode.Terminal, string>;
+
+function terminalOf(opened: OpenedTerminals, terminalId: string): vscode.Terminal | undefined {
+  return [...opened].find(([, id]) => id === terminalId)?.[0];
+}
+
+function reportClosing(
+  opened: OpenedTerminals,
+  options: TerminalOpeningsOptions,
+): vscode.Disposable {
+  return vscode.window.onDidCloseTerminal((terminal) => {
     const terminalId = opened.get(terminal);
     if (terminalId === undefined) return;
     opened.delete(terminal);
@@ -25,6 +34,11 @@ export function startTerminalOpenings(options: {
     options.log.info(`Terminal ${terminalId} fechou: ${body.end}.`);
     void options.withService((actions) => actions.terminalClosed(terminalId, body));
   });
+}
+
+export function startTerminalOpenings(options: TerminalOpeningsOptions): TerminalOpenings {
+  const opened: OpenedTerminals = new Map();
+  const closing = reportClosing(opened, options);
 
   const openFrom = async (actions: ServiceActions, terminalId: string): Promise<string | null> => {
     const opening = await actions
@@ -55,11 +69,11 @@ export function startTerminalOpenings(options: {
       }),
     openFrom,
     show: (terminalId) => {
-      const terminal = [...opened].find(([, id]) => id === terminalId)?.[0];
+      const terminal = terminalOf(opened, terminalId);
       terminal?.show(false);
       return terminal !== undefined;
     },
-    terminal: (terminalId) => [...opened].find(([, id]) => id === terminalId)?.[0],
+    terminal: (terminalId) => terminalOf(opened, terminalId),
     dispose: () => {
       closing.dispose();
     },
