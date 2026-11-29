@@ -101,6 +101,7 @@ final class PermissionProbe {
         }
         guard created == noErr else { return OSStatus(created) }
         defer { AEDisposeDesc(&descriptor) }
-        return AEDeterminePermissionToAutomateTarget(&descriptor, AEEventClass(typeWildCard), AEEventID(typeWildCard), askUserIfNeeded)
+        return AEDeterminePermissionToAutomateTarget(
+            &descriptor, AEEventClass(typeWildCard), AEEventID(typeWildCard), askUserIfNeeded)
     }
 }

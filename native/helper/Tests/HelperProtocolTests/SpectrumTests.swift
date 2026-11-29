@@ -47,7 +47,9 @@ private func at(seconds: Double) -> UInt64 {
     }
 
     @Test func silenceGivesZeros() {
-        #expect(bands(Signal.silence(seconds: 0.3, sampleRate: 16_000), sampleRate: 16_000) == [Double](repeating: 0, count: 24))
+        #expect(
+            bands(Signal.silence(seconds: 0.3, sampleRate: 16_000), sampleRate: 16_000)
+                == [Double](repeating: 0, count: 24))
         let floorNoise = Signal.tone(frequency: 1_000, amplitude: 0.000_05, seconds: 0.3, sampleRate: 16_000)
         #expect(bands(floorNoise, sampleRate: 16_000).allSatisfy { $0 == 0 })
     }
@@ -75,7 +77,8 @@ private func at(seconds: Double) -> UInt64 {
     @Test func aSideWithNothingNewForLongerThanItsLastBurstGivesZeros() {
         let analyzer = BandAnalyzer(sampleRate: 16_000)
         #expect(analyzer.take(scale: SpectrumBands.capture, at: at(seconds: 0)) == [Double](repeating: 0, count: 24))
-        analyzer.add(Signal.tone(frequency: 1_000, amplitude: 0.5, seconds: 0.1, sampleRate: 16_000), at: at(seconds: 0))
+        analyzer.add(
+            Signal.tone(frequency: 1_000, amplitude: 0.5, seconds: 0.1, sampleRate: 16_000), at: at(seconds: 0))
         #expect(analyzer.take(scale: SpectrumBands.capture, at: at(seconds: 0.1)).contains { $0 > 0 })
         #expect(analyzer.take(scale: SpectrumBands.capture, at: at(seconds: 0.3)) == [Double](repeating: 0, count: 24))
     }
@@ -91,7 +94,9 @@ private func at(seconds: Double) -> UInt64 {
         var time = 0.0
         while time < 1 {
             while nextBurst * burst < tone.count, Double(nextBurst) * burstSeconds <= time {
-                analyzer.add(Array(tone[(nextBurst * burst)..<((nextBurst + 1) * burst)]), at: at(seconds: Double(nextBurst + 1) * burstSeconds))
+                analyzer.add(
+                    Array(tone[(nextBurst * burst)..<((nextBurst + 1) * burst)]),
+                    at: at(seconds: Double(nextBurst + 1) * burstSeconds))
                 nextBurst += 1
             }
             frames.append(analyzer.take(scale: SpectrumBands.capture, at: at(seconds: time + burstSeconds)))
@@ -114,7 +119,9 @@ private func at(seconds: Double) -> UInt64 {
         var time = 0.0
         while time < 1.3 {
             while nextBurst * burst < tone.count, Double(nextBurst) * burstSeconds <= time {
-                analyzer.add(Array(tone[(nextBurst * burst)..<((nextBurst + 1) * burst)]), at: at(seconds: Double(nextBurst + 1) * burstSeconds))
+                analyzer.add(
+                    Array(tone[(nextBurst * burst)..<((nextBurst + 1) * burst)]),
+                    at: at(seconds: Double(nextBurst + 1) * burstSeconds))
                 nextBurst += 1
             }
             levels.append(analyzer.takeReading(at: at(seconds: time + burstSeconds)).rootMeanSquare)
@@ -138,7 +145,9 @@ private func at(seconds: Double) -> UInt64 {
     }
 
     @Test func aFullScaleSineReadsAsItsMeanSquareInItsBand() {
-        let decibels = BandAnalyzer.decibels(of: Signal.tone(frequency: center(ofBand: 12), amplitude: 1, seconds: 0.3, sampleRate: 16_000), sampleRate: 16_000)
+        let decibels = BandAnalyzer.decibels(
+            of: Signal.tone(frequency: center(ofBand: 12), amplitude: 1, seconds: 0.3, sampleRate: 16_000),
+            sampleRate: 16_000)
         #expect(abs(decibels[12] - 20 * log10(1 / 2.0.squareRoot())) < 0.5)
     }
 }

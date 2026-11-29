@@ -53,10 +53,14 @@ public final class UnixStreamSocket {
             var address = sockaddr_un()
             address.sun_family = sa_family_t(AF_UNIX)
             let bytes = Array(path.utf8)
-            guard bytes.count < MemoryLayout.size(ofValue: address.sun_path) else { throw ClientError("socket path too long: \(path)") }
+            guard bytes.count < MemoryLayout.size(ofValue: address.sun_path) else {
+                throw ClientError("socket path too long: \(path)")
+            }
             withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: bytes) }
             let connected = withUnsafePointer(to: &address) { pointer in
-                pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(candidate, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
+                pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    connect(candidate, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+                }
             }
             if connected == 0 {
                 descriptor = candidate
@@ -137,7 +141,9 @@ public final class HelperClient {
     }
 
     @discardableResult
-    public func send(_ command: String, _ params: [String: JSONValue] = [:], timeout: TimeInterval = 5) throws -> ControlReply {
+    public func send(_ command: String, _ params: [String: JSONValue] = [:], timeout: TimeInterval = 5) throws
+        -> ControlReply
+    {
         condition.lock()
         nextIdentifier += 1
         let id = JSONValue.string("c\(nextIdentifier)")
@@ -162,7 +168,9 @@ public final class HelperClient {
         return replies.removeValue(forKey: id)!
     }
 
-    public func waitForEvent(_ name: String, timeout: TimeInterval, matching: (ControlEvent) -> Bool = { _ in true }) throws -> ControlEvent {
+    public func waitForEvent(_ name: String, timeout: TimeInterval, matching: (ControlEvent) -> Bool = { _ in true })
+        throws -> ControlEvent
+    {
         let deadline = Date().addingTimeInterval(timeout)
         condition.lock()
         defer { condition.unlock() }
@@ -208,7 +216,9 @@ public final class HelperClient {
             case .response(let id, let result):
                 replies[id] = ControlReply(id: id, result: result, receivedAtUptimeNanoseconds: receivedAt)
             case .event(let name, let uptime, let payload):
-                events.append(ControlEvent(name: name, uptimeNanoseconds: uptime, data: payload, receivedAtUptimeNanoseconds: receivedAt))
+                events.append(
+                    ControlEvent(
+                        name: name, uptimeNanoseconds: uptime, data: payload, receivedAtUptimeNanoseconds: receivedAt))
                 if events.count > 10_000 { events.removeFirst(events.count - 10_000) }
             }
         }
@@ -338,7 +348,9 @@ public enum Goertzel {
 }
 
 public enum PlaybackWriter {
-    public static func stream(_ samples: [Float], to path: String, header: PlaybackHeader? = nil, closeWhenDone: Bool = true) throws -> UnixStreamSocket {
+    public static func stream(
+        _ samples: [Float], to path: String, header: PlaybackHeader? = nil, closeWhenDone: Bool = true
+    ) throws -> UnixStreamSocket {
         let socket = try UnixStreamSocket(path: path)
         if let header { try socket.write(header.line) }
         try socket.write(PCM.int16LittleEndianData(from: samples))

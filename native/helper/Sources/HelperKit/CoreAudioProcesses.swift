@@ -4,17 +4,24 @@ import Foundation
 import HelperProtocol
 
 enum CoreAudioProperty {
-    static func address(_ selector: AudioObjectPropertySelector, scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
+    static func address(
+        _ selector: AudioObjectPropertySelector, scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal
+    ) -> AudioObjectPropertyAddress {
         AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
     }
 
-    static func scalar<Value>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal, as type: Value.Type, qualifier: [UInt8] = []) -> Value? {
+    static func scalar<Value>(
+        _ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
+        scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal, as type: Value.Type, qualifier: [UInt8] = []
+    ) -> Value? {
         var address = address(selector, scope: scope)
         var size = UInt32(MemoryLayout<Value>.size)
-        let storage = UnsafeMutableRawPointer.allocate(byteCount: MemoryLayout<Value>.size, alignment: MemoryLayout<Value>.alignment)
+        let storage = UnsafeMutableRawPointer.allocate(
+            byteCount: MemoryLayout<Value>.size, alignment: MemoryLayout<Value>.alignment)
         defer { storage.deallocate() }
         let status: OSStatus = qualifier.withUnsafeBytes { qualifierBytes in
-            AudioObjectGetPropertyData(object, &address, UInt32(qualifier.count), qualifierBytes.baseAddress, &size, storage)
+            AudioObjectGetPropertyData(
+                object, &address, UInt32(qualifier.count), qualifierBytes.baseAddress, &size, storage)
         }
         guard status == noErr else { return nil }
         return storage.load(as: Value.self)
@@ -24,7 +31,8 @@ enum CoreAudioProperty {
         var address = address(selector)
         var size: UInt32 = 0
         guard AudioObjectGetPropertyDataSize(object, &address, 0, nil, &size) == noErr, size > 0 else { return [] }
-        var objects = [AudioObjectID](repeating: kAudioObjectUnknown, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        var objects = [AudioObjectID](
+            repeating: kAudioObjectUnknown, count: Int(size) / MemoryLayout<AudioObjectID>.size)
         guard AudioObjectGetPropertyData(object, &address, 0, nil, &size, &objects) == noErr else { return [] }
         return Array(objects.prefix(Int(size) / MemoryLayout<AudioObjectID>.size))
     }
@@ -58,7 +66,8 @@ final class AudioProcessMonitor {
         self.onChange = onChange
         lastSnapshot = otherInputProcesses()
         var listAddress = CoreAudioProperty.address(kAudioHardwarePropertyProcessObjectList)
-        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &listAddress, queue) { [weak self] _, _ in
+        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &listAddress, queue) {
+            [weak self] _, _ in
             self?.refresh()
         }
         observeNewProcessObjects()
@@ -87,8 +96,9 @@ final class AudioProcessMonitor {
 
     func otherInputProcesses() -> [AudioInputProcess] {
         let entries = processObjects().compactMap { object -> AudioInputProcess? in
-            guard let running = CoreAudioProperty.scalar(object, kAudioProcessPropertyIsRunningInput, as: UInt32.self), running != 0,
-                  let pid = CoreAudioProperty.scalar(object, kAudioProcessPropertyPID, as: pid_t.self)
+            guard let running = CoreAudioProperty.scalar(object, kAudioProcessPropertyIsRunningInput, as: UInt32.self),
+                running != 0,
+                let pid = CoreAudioProperty.scalar(object, kAudioProcessPropertyPID, as: pid_t.self)
             else { return nil }
             return AudioInputProcess(
                 pid: pid,
@@ -115,12 +125,14 @@ final class AudioProcessMonitor {
     private func processObject(pid: pid_t) -> AudioObjectID? {
         var pidValue = pid
         let qualifier = withUnsafeBytes(of: &pidValue) { Array($0) }
-        guard let object = CoreAudioProperty.scalar(
-            AudioObjectID(kAudioObjectSystemObject),
-            kAudioHardwarePropertyTranslatePIDToProcessObject,
-            as: AudioObjectID.self,
-            qualifier: qualifier
-        ), object != kAudioObjectUnknown else { return nil }
+        guard
+            let object = CoreAudioProperty.scalar(
+                AudioObjectID(kAudioObjectSystemObject),
+                kAudioHardwarePropertyTranslatePIDToProcessObject,
+                as: AudioObjectID.self,
+                qualifier: qualifier
+            ), object != kAudioObjectUnknown
+        else { return nil }
         return object
     }
 
@@ -144,13 +156,16 @@ final class AudioProcessMonitor {
 
 enum OutputDevice {
     static func bufferMilliseconds() -> Double? {
-        guard let device = CoreAudioProperty.scalar(
-            AudioObjectID(kAudioObjectSystemObject),
-            kAudioHardwarePropertyDefaultOutputDevice,
-            as: AudioObjectID.self
-        ), device != kAudioObjectUnknown,
-            let frames = CoreAudioProperty.scalar(device, kAudioDevicePropertyBufferFrameSize, scope: kAudioObjectPropertyScopeOutput, as: UInt32.self),
-            let rate = CoreAudioProperty.scalar(device, kAudioDevicePropertyNominalSampleRate, as: Float64.self), rate > 0
+        guard
+            let device = CoreAudioProperty.scalar(
+                AudioObjectID(kAudioObjectSystemObject),
+                kAudioHardwarePropertyDefaultOutputDevice,
+                as: AudioObjectID.self
+            ), device != kAudioObjectUnknown,
+            let frames = CoreAudioProperty.scalar(
+                device, kAudioDevicePropertyBufferFrameSize, scope: kAudioObjectPropertyScopeOutput, as: UInt32.self),
+            let rate = CoreAudioProperty.scalar(device, kAudioDevicePropertyNominalSampleRate, as: Float64.self),
+            rate > 0
         else { return nil }
         return Double(frames) / rate * 1000
     }

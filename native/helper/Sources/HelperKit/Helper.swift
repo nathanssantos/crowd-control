@@ -68,19 +68,24 @@ public final class Helper {
     }
 
     public func start() throws {
-        try FileManager.default.createDirectory(at: options.dataDirectory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try FileManager.default.createDirectory(
+            at: options.dataDirectory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         try acquireLock()
         try queue.sync {
-            control = try ControlServer(path: path(Helper.controlSocketName), queue: queue) { [weak self] request, reply in
+            control = try ControlServer(path: path(Helper.controlSocketName), queue: queue) {
+                [weak self] request, reply in
                 self?.handle(request, reply: reply)
             }
             captureStream = try CaptureStreamServer(path: path(Helper.captureSocketName), queue: queue)
-            playbackStream = try PlaybackStreamServer(path: path(Helper.playbackSocketName), queue: queue, callbacks: .init(
-                streamOpened: { [weak self] header in self?.playbackStreamOpened(header) },
-                samplesReceived: { [weak self] samples in self?.playbackSamplesReceived(samples) },
-                streamClosed: { [weak self] in self?.playbackStreamClosed() },
-                refused: { [weak self] reason in self?.broadcast(EventName.playRefused, ["reason": .string(reason)]) }
-            ))
+            playbackStream = try PlaybackStreamServer(
+                path: path(Helper.playbackSocketName), queue: queue,
+                callbacks: .init(
+                    streamOpened: { [weak self] header in self?.playbackStreamOpened(header) },
+                    samplesReceived: { [weak self] samples in self?.playbackSamplesReceived(samples) },
+                    streamClosed: { [weak self] in self?.playbackStreamClosed() },
+                    refused: { [weak self] reason in self?.broadcast(EventName.playRefused, ["reason": .string(reason)])
+                    }
+                ))
             backend.onSpeechMarks = { [weak self] marks in self?.handleSpeechMarks(marks) }
             processMonitor.start { [weak self] processes in
                 self?.broadcast(EventName.micUsersChanged, ["processes": .array(processes.map(\.json))])
@@ -161,11 +166,18 @@ public final class Helper {
             case .failure(let failure): reply(ControlLine.failure(id: request.id, failure: failure))
             }
         }
-        guard let descriptor = CommandCatalog.descriptor(named: request.command), let handler = handlers[request.command] else {
-            return respond(.failure(ControlFailure(code: ErrorCode.unknownCommand, message: "Unknown command '\(request.command)'.")))
+        guard let descriptor = CommandCatalog.descriptor(named: request.command),
+            let handler = handlers[request.command]
+        else {
+            return respond(
+                .failure(
+                    ControlFailure(code: ErrorCode.unknownCommand, message: "Unknown command '\(request.command)'.")))
         }
         if descriptor.testModeOnly, !options.testMode {
-            return respond(.failure(ControlFailure(code: ErrorCode.testModeOnly, message: "'\(request.command)' only exists in test mode.")))
+            return respond(
+                .failure(
+                    ControlFailure(
+                        code: ErrorCode.testModeOnly, message: "'\(request.command)' only exists in test mode.")))
         }
         do {
             try handler(request, respond)
@@ -224,33 +236,42 @@ public final class Helper {
     private func registerCaptureHandlers() {
         handlers[CommandName.captureStart] = { [unowned self] request, respond in
             guard !self.backend.isCapturing else {
-                throw ControlFailure(code: ErrorCode.captureAlreadyRunning, message: "Capture is running; use capture.setVoiceProcessing to change it.")
+                throw ControlFailure(
+                    code: ErrorCode.captureAlreadyRunning,
+                    message: "Capture is running; use capture.setVoiceProcessing to change it.")
             }
             let settings = try self.voiceProcessing.applying(request)
             if !self.options.testMode, !self.permissions.isGranted(.microphone) {
                 throw ControlFailure.permissionMissing(.microphone)
             }
             let stream = self.captureStream
-            let sink = CaptureSink(meter: self.meter, deliver: { data in stream?.broadcast(data) }, clock: { [weak self] frame, uptime in
-                guard let self else { return }
-                self.broadcast(EventName.captureClock, [
-                    "frame": .number(frame),
-                    "uptimeNs": .number(Double(uptime)),
-                    "sampleRate": .number(StreamFormat.sampleRate),
-                    "inputLatencyNs": .number(Double(self.backend.inputLatencyNanoseconds)),
-                ])
-            })
+            let sink = CaptureSink(
+                meter: self.meter, deliver: { data in stream?.broadcast(data) },
+                clock: { [weak self] frame, uptime in
+                    guard let self else { return }
+                    self.broadcast(
+                        EventName.captureClock,
+                        [
+                            "frame": .number(frame),
+                            "uptimeNs": .number(Double(uptime)),
+                            "sampleRate": .number(StreamFormat.sampleRate),
+                            "inputLatencyNs": .number(Double(self.backend.inputLatencyNanoseconds)),
+                        ])
+                })
             self.voiceProcessing = settings
-            self.backend.startCapture(settings: settings, sink: sink, ended: { [weak self] in
-                self?.captureEnded(reason: "sourceEnded")
-            }, completion: { [weak self] failure in
-                guard let self else { return }
-                if let failure { return respond(.failure(failure)) }
-                self.updateActivity()
-                let description = self.captureDescription()
-                self.broadcast(EventName.captureStarted, description)
-                respond(.success(description))
-            })
+            self.backend.startCapture(
+                settings: settings, sink: sink,
+                ended: { [weak self] in
+                    self?.captureEnded(reason: "sourceEnded")
+                },
+                completion: { [weak self] failure in
+                    guard let self else { return }
+                    if let failure { return respond(.failure(failure)) }
+                    self.updateActivity()
+                    let description = self.captureDescription()
+                    self.broadcast(EventName.captureStarted, description)
+                    respond(.success(description))
+                })
         }
         handlers[CommandName.captureStop] = { [unowned self] _, respond in
             let wasCapturing = self.backend.isCapturing
@@ -258,9 +279,14 @@ public final class Helper {
                 self.updateActivity()
                 self.waitForRelease(until: uptimeNanoseconds() + UInt64(Helper.releaseWaitSeconds * 1e9)) { held in
                     if wasCapturing {
-                        self.broadcast(EventName.captureStopped, ["reason": "command", "heldByThisProcess": .bool(held)])
+                        self.broadcast(
+                            EventName.captureStopped, ["reason": "command", "heldByThisProcess": .bool(held)])
                     }
-                    respond(.success(["wasCapturing": .bool(wasCapturing), "heldByThisProcess": .bool(held), "released": .bool(!held)]))
+                    respond(
+                        .success([
+                            "wasCapturing": .bool(wasCapturing), "heldByThisProcess": .bool(held),
+                            "released": .bool(!held),
+                        ]))
                 }
             }
         }
@@ -276,16 +302,21 @@ public final class Helper {
             let appliesNow = self.backend.isCapturing && self.backend.captureSource == "microphone"
             let reply = {
                 self.voiceProcessing = settings
-                respond(.success([
-                    "voiceProcessing": settings.json,
-                    "appliedToRunningCapture": .bool(appliesNow),
-                    "source": .string(self.backend.captureSource),
-                ]))
+                respond(
+                    .success([
+                        "voiceProcessing": settings.json,
+                        "appliedToRunningCapture": .bool(appliesNow),
+                        "source": .string(self.backend.captureSource),
+                    ]))
             }
             guard appliesNow else { return reply() }
             self.backend.applyVoiceProcessing(settings) { failure in
                 if let failure {
-                    respond(.failure(ControlFailure(code: ErrorCode.captureFailed, message: "Voice processing did not switch: \(failure.message)")))
+                    respond(
+                        .failure(
+                            ControlFailure(
+                                code: ErrorCode.captureFailed,
+                                message: "Voice processing did not switch: \(failure.message)")))
                     return
                 }
                 reply()
@@ -304,13 +335,17 @@ public final class Helper {
 
     private func captureEnded(reason: String) {
         updateActivity()
-        broadcast(EventName.captureStopped, ["reason": .string(reason), "heldByThisProcess": .bool(processMonitor.ownProcessHoldsInput())])
+        broadcast(
+            EventName.captureStopped,
+            ["reason": .string(reason), "heldByThisProcess": .bool(processMonitor.ownProcessHoldsInput())])
     }
 
     private func waitForRelease(until deadline: UInt64, completion: @escaping (Bool) -> Void) {
         let held = processMonitor.ownProcessHoldsInput()
         guard held, uptimeNanoseconds() < deadline else { return completion(held) }
-        queue.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.waitForRelease(until: deadline, completion: completion) }
+        queue.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            self?.waitForRelease(until: deadline, completion: completion)
+        }
     }
 
     private func playbackStreamOpened(_ header: PlaybackHeader) {
@@ -336,14 +371,16 @@ public final class Helper {
         openSpeech = nil
         if let resampler = open.resampler { backend.speech.append(resampler.finish()) }
         if backend.speech.closeSpeech() {
-            broadcast(EventName.playFinished, [
-                "speech": .string(open.speech),
-                "playedMs": 0,
-                "outputEndUptimeNs": .null,
-                "audibleUntilUptimeNs": .null,
-                "outputLatencyNs": .number(Double(backend.outputLatencyNanoseconds)),
-                "clock": .null,
-            ])
+            broadcast(
+                EventName.playFinished,
+                [
+                    "speech": .string(open.speech),
+                    "playedMs": 0,
+                    "outputEndUptimeNs": .null,
+                    "audibleUntilUptimeNs": .null,
+                    "outputLatencyNs": .number(Double(backend.outputLatencyNanoseconds)),
+                    "clock": .null,
+                ])
             backend.scheduleIdleCheck()
         }
         updateActivity()
@@ -419,7 +456,9 @@ public final class Helper {
         }
         handlers[CommandName.playSetVolume] = { [unowned self] request, respond in
             guard let level = try request.number("volume") else { throw ControlFailure.missingParam("volume") }
-            guard (0...1).contains(level) else { throw ControlFailure.invalidParam("volume", "must be between 0 and 1") }
+            guard (0...1).contains(level) else {
+                throw ControlFailure.invalidParam("volume", "must be between 0 and 1")
+            }
             self.speechVolume = level
             self.applyVolume()
             respond(.success(self.playbackDescription()))
@@ -460,7 +499,8 @@ public final class Helper {
             } catch HotkeySpec.ParseError.unknownModifier(let name) {
                 throw ControlFailure(code: ErrorCode.hotkeyUnknownModifier, message: "Unknown modifier '\(name)'.")
             } catch {
-                throw ControlFailure(code: ErrorCode.hotkeyNeedsModifier, message: "Key '\(key)' needs command, option or control.")
+                throw ControlFailure(
+                    code: ErrorCode.hotkeyNeedsModifier, message: "Key '\(key)' needs command, option or control.")
             }
             self.onMain(respond) {
                 try self.hotkeys.register(spec)
@@ -476,20 +516,26 @@ public final class Helper {
         }
         handlers[CommandName.testSetCaptureFile] = { [unowned self] request, respond in
             let path = try request.requiredString("path")
-            guard FileManager.default.isReadableFile(atPath: path) else { throw ControlFailure.invalidParam("path", "must be a readable file") }
+            guard FileManager.default.isReadableFile(atPath: path) else {
+                throw ControlFailure.invalidParam("path", "must be a readable file")
+            }
             guard let testBackend = self.backend as? TestAudioBackend else {
-                throw ControlFailure(code: ErrorCode.testModeOnly, message: "Only the test backend reads a capture file.")
+                throw ControlFailure(
+                    code: ErrorCode.testModeOnly, message: "Only the test backend reads a capture file.")
             }
             let atNextStart = try request.bool("atNextStart") ?? false
             guard atNextStart || !testBackend.isCapturing else {
-                throw ControlFailure(code: ErrorCode.captureAlreadyRunning, message: "Stop the capture before changing its file.")
+                throw ControlFailure(
+                    code: ErrorCode.captureAlreadyRunning, message: "Stop the capture before changing its file.")
             }
             testBackend.captureFile = URL(fileURLWithPath: path)
             respond(.success(["captureFile": .string(path)]))
         }
         handlers[CommandName.testInjectHotkey] = { [unowned self] request, respond in
             let phase = try request.requiredString("phase")
-            guard phase == "pressed" || phase == "released" else { throw ControlFailure.invalidParam("phase", "must be pressed or released") }
+            guard phase == "pressed" || phase == "released" else {
+                throw ControlFailure.invalidParam("phase", "must be pressed or released")
+            }
             self.onMain(respond) {
                 try self.hotkeys.inject(pressed: phase == "pressed")
                 return ["injected": .string(phase)]
@@ -506,11 +552,16 @@ public final class Helper {
             self.playbackStreamOpened(PlaybackHeader(sampleRate: Tone.sampleRate, speech: speech))
             self.playbackSamplesReceived(Tone.asleep())
             self.playbackStreamClosed()
-            respond(.success(["speech": .string(speech), "tone": .string(tone), "durationMs": .number(Tone.durationMilliseconds)]))
+            respond(
+                .success([
+                    "speech": .string(speech), "tone": .string(tone), "durationMs": .number(Tone.durationMilliseconds),
+                ]))
         }
         handlers[CommandName.urlOpen] = { [unowned self] request, respond in
             guard let address = try request.string("url") else { throw ControlFailure.missingParam("url") }
-            guard let url = URL(string: address), let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http", url.host != nil else {
+            guard let url = URL(string: address), let scheme = url.scheme?.lowercased(),
+                scheme == "https" || scheme == "http", url.host != nil
+            else {
                 throw ControlFailure(code: ErrorCode.urlInvalid, message: "Only http and https addresses open.")
             }
             if self.options.testMode {
@@ -521,7 +572,11 @@ public final class Helper {
                 if opened {
                     respond(.success(["url": .string(url.absoluteString), "opened": .bool(true)]))
                 } else {
-                    respond(.failure(ControlFailure(code: ErrorCode.urlOpenFailed, message: "The browser did not open \(url.absoluteString).")))
+                    respond(
+                        .failure(
+                            ControlFailure(
+                                code: ErrorCode.urlOpenFailed,
+                                message: "The browser did not open \(url.absoluteString).")))
                 }
             }
         }
@@ -545,7 +600,9 @@ public final class Helper {
         }
         handlers[CommandName.windowList] = { [unowned self] request, respond in
             let layers = try request.string("layers") ?? "normal"
-            guard layers == "normal" || layers == "all" else { throw ControlFailure.invalidParam("layers", "must be normal or all") }
+            guard layers == "normal" || layers == "all" else {
+                throw ControlFailure.invalidParam("layers", "must be normal or all")
+            }
             respond(.success(self.desktop.listWindows(allLayers: layers == "all")))
         }
         handlers[CommandName.windowFocus] = { [unowned self] request, respond in
@@ -586,10 +643,12 @@ public final class Helper {
         handlers[CommandName.permissionsRequest] = { [unowned self] request, respond in
             let which = try request.requiredString("which")
             guard let permission = Permission(rawValue: which) else {
-                throw ControlFailure.invalidParam("which", "must be one of \(Permission.allCases.map(\.rawValue).joined(separator: ", "))")
+                throw ControlFailure.invalidParam(
+                    "which", "must be one of \(Permission.allCases.map(\.rawValue).joined(separator: ", "))")
             }
             if self.options.testMode {
-                throw ControlFailure(code: ErrorCode.refusedInTestMode, message: "Test mode never shows a permission dialog.")
+                throw ControlFailure(
+                    code: ErrorCode.refusedInTestMode, message: "Test mode never shows a permission dialog.")
             }
             let target = try request.string("automationTarget") ?? PermissionProbe.defaultAutomationTarget
             DispatchQueue.main.async {
@@ -606,7 +665,8 @@ public final class Helper {
         if let assistantWindow { return assistantWindow }
         let created = AssistantWindowController(dataDirectory: options.dataDirectory, offscreen: options.testMode)
         created.onChange = { [weak self] state in self?.broadcast(EventName.windowChanged, state) }
-        created.onMenuSelected = { [weak self] id in self?.broadcast(EventName.windowMenuSelected, ["id": .string(id)]) }
+        created.onMenuSelected = { [weak self] id in self?.broadcast(EventName.windowMenuSelected, ["id": .string(id)])
+        }
         created.onLoaded = { [weak self] url in self?.broadcast(EventName.windowLoaded, ["url": .string(url)]) }
         assistantWindow = created
         return created
@@ -615,10 +675,14 @@ public final class Helper {
     private func registerWindowHandlers() {
         handlers[CommandName.windowShow] = { [unowned self] request, respond in
             let address = try request.requiredString("url")
-            guard let url = URL(string: address), url.scheme != nil else { throw ControlFailure.invalidParam("url", "must be an absolute URL") }
+            guard let url = URL(string: address), url.scheme != nil else {
+                throw ControlFailure.invalidParam("url", "must be an absolute URL")
+            }
             let token = try request.string("token")
             let mode = try request.string("mode").map { value -> WindowMode in
-                guard let parsed = WindowMode(rawValue: value) else { throw ControlFailure.invalidParam("mode", "must be widget or window") }
+                guard let parsed = WindowMode(rawValue: value) else {
+                    throw ControlFailure.invalidParam("mode", "must be widget or window")
+                }
                 return parsed
             }
             self.onMain(respond) {
@@ -657,7 +721,9 @@ public final class Helper {
             }
         }
         handlers[CommandName.windowSetInteractive] = { [unowned self] request, respond in
-            guard let interactive = try request.bool("interactive") else { throw ControlFailure.missingParam("interactive") }
+            guard let interactive = try request.bool("interactive") else {
+                throw ControlFailure.missingParam("interactive")
+            }
             self.onMain(respond) {
                 let controller = self.windowController()
                 controller.setInteractive(interactive)
@@ -666,7 +732,8 @@ public final class Helper {
         }
         handlers[CommandName.windowPerform] = { [unowned self] request, respond in
             guard let action = WindowAction(rawValue: try request.requiredString("action")) else {
-                throw ControlFailure.invalidParam("action", "must be one of \(WindowAction.allCases.map(\.rawValue).joined(separator: ", "))")
+                throw ControlFailure.invalidParam(
+                    "action", "must be one of \(WindowAction.allCases.map(\.rawValue).joined(separator: ", "))")
             }
             self.onMain(respond) { self.windowController().perform(action) }
         }
@@ -700,7 +767,9 @@ public final class Helper {
             let kind = try request.requiredString("kind")
             let x = try request.number("x") ?? 0.5
             let y = try request.number("y") ?? 0.5
-            guard (0...1).contains(x), (0...1).contains(y) else { throw ControlFailure.invalidParam("x", "x and y are fractions of the page, 0 to 1") }
+            guard (0...1).contains(x), (0...1).contains(y) else {
+                throw ControlFailure.invalidParam("x", "x and y are fractions of the page, 0 to 1")
+            }
             self.onMain(respond) {
                 try self.windowController().sendPointer(kind, fractionX: x, fractionY: y)
                 return ["sent": .string(kind)]
@@ -722,7 +791,9 @@ public final class Helper {
         if audioActive, levelTimer == nil {
             _ = meter.take()
             let timer = DispatchSource.makeTimerSource(queue: queue)
-            timer.schedule(deadline: .now() + .milliseconds(Helper.levelIntervalMilliseconds), repeating: .milliseconds(Helper.levelIntervalMilliseconds), leeway: .milliseconds(2))
+            timer.schedule(
+                deadline: .now() + .milliseconds(Helper.levelIntervalMilliseconds),
+                repeating: .milliseconds(Helper.levelIntervalMilliseconds), leeway: .milliseconds(2))
             timer.setEventHandler { [weak self] in self?.emitLevels() }
             timer.resume()
             levelTimer = timer
@@ -737,14 +808,16 @@ public final class Helper {
 
     private func emitLevels() {
         let levels = meter.take()
-        broadcast(EventName.levels, [
-            "input": .number(levels.input),
-            "output": .number(levels.output),
-            "inputDbfs": .number(PCM.decibelsFullScale(rootMeanSquare: levels.input)),
-            "outputDbfs": .number(PCM.decibelsFullScale(rootMeanSquare: levels.output)),
-            "inputBands": Helper.bandsJSON(levels.inputBands),
-            "outputBands": Helper.bandsJSON(levels.outputBands),
-        ])
+        broadcast(
+            EventName.levels,
+            [
+                "input": .number(levels.input),
+                "output": .number(levels.output),
+                "inputDbfs": .number(PCM.decibelsFullScale(rootMeanSquare: levels.input)),
+                "outputDbfs": .number(PCM.decibelsFullScale(rootMeanSquare: levels.output)),
+                "inputBands": Helper.bandsJSON(levels.inputBands),
+                "outputBands": Helper.bandsJSON(levels.outputBands),
+            ])
         if !audioActive {
             levelTimer?.cancel()
             levelTimer = nil

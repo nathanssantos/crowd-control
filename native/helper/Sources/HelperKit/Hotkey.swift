@@ -30,9 +30,12 @@ final class HotkeyRegistrar {
         unregister()
         var reference: EventHotKeyRef?
         let hotKeyID = EventHotKeyID(signature: HotkeyRegistrar.signature, id: HotkeyRegistrar.identifier)
-        let status = RegisterEventHotKey(spec.keyCode, spec.carbonModifiers, hotKeyID, GetApplicationEventTarget(), 0, &reference)
+        let status = RegisterEventHotKey(
+            spec.keyCode, spec.carbonModifiers, hotKeyID, GetApplicationEventTarget(), 0, &reference)
         guard status == noErr, let reference else {
-            throw ControlFailure(code: ErrorCode.hotkeyRegistrationFailed, message: "The system refused the hotkey (status \(status)). Another app may hold it.")
+            throw ControlFailure(
+                code: ErrorCode.hotkeyRegistrationFailed,
+                message: "The system refused the hotkey (status \(status)). Another app may hold it.")
         }
         hotKeyReference = reference
         current = spec
@@ -48,12 +51,18 @@ final class HotkeyRegistrar {
         guard current != nil else { throw ControlFailure(code: ErrorCode.hotkeyNotSet, message: "No hotkey is set.") }
         var event: EventRef?
         let kind = UInt32(pressed ? kEventHotKeyPressed : kEventHotKeyReleased)
-        guard CreateEvent(nil, OSType(kEventClassKeyboard), kind, 0, EventAttributes(kEventAttributeNone), &event) == noErr, let event else {
-            throw ControlFailure(code: ErrorCode.hotkeyRegistrationFailed, message: "The test event could not be created.")
+        guard
+            CreateEvent(nil, OSType(kEventClassKeyboard), kind, 0, EventAttributes(kEventAttributeNone), &event)
+                == noErr, let event
+        else {
+            throw ControlFailure(
+                code: ErrorCode.hotkeyRegistrationFailed, message: "The test event could not be created.")
         }
         defer { ReleaseEvent(event) }
         var hotKeyID = EventHotKeyID(signature: HotkeyRegistrar.signature, id: HotkeyRegistrar.identifier)
-        SetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), MemoryLayout<EventHotKeyID>.size, &hotKeyID)
+        SetEventParameter(
+            event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+            MemoryLayout<EventHotKeyID>.size, &hotKeyID)
         SendEventToEventTarget(event, GetApplicationEventTarget())
     }
 
@@ -68,13 +77,17 @@ final class HotkeyRegistrar {
             nil,
             &hotKeyID
         )
-        guard status == noErr, hotKeyID.signature == HotkeyRegistrar.signature else { return OSStatus(eventNotHandledErr) }
+        guard status == noErr, hotKeyID.signature == HotkeyRegistrar.signature else {
+            return OSStatus(eventNotHandledErr)
+        }
         onPhase?(GetEventKind(event) == UInt32(kEventHotKeyPressed) ? "pressed" : "released")
         return noErr
     }
 }
 
-private func hotkeyEventCallback(_: EventHandlerCallRef?, event: EventRef?, userData: UnsafeMutableRawPointer?) -> OSStatus {
+private func hotkeyEventCallback(_: EventHandlerCallRef?, event: EventRef?, userData: UnsafeMutableRawPointer?)
+    -> OSStatus
+{
     guard let event, let userData else { return OSStatus(eventNotHandledErr) }
     return Unmanaged<HotkeyRegistrar>.fromOpaque(userData).takeUnretainedValue().handle(event)
 }

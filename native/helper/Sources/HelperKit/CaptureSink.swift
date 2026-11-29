@@ -73,10 +73,11 @@ final class CaptureSink {
 
     static func firstChannel(of buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
         guard buffer.format.channelCount > channelsDownmixedByTheConverter,
-              let source = buffer.floatChannelData,
-              let mono = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: buffer.format.sampleRate, channels: 1, interleaved: false),
-              let copy = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: buffer.frameLength),
-              let destination = copy.floatChannelData
+            let source = buffer.floatChannelData,
+            let mono = AVAudioFormat(
+                commonFormat: .pcmFormatFloat32, sampleRate: buffer.format.sampleRate, channels: 1, interleaved: false),
+            let copy = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: buffer.frameLength),
+            let destination = copy.floatChannelData
         else { return nil }
         copy.frameLength = buffer.frameLength
         destination[0].update(from: source[0], count: Int(buffer.frameLength))
@@ -94,7 +95,9 @@ final class CaptureSink {
         guard let converter else { return }
         let ratio = CaptureSink.streamFormat.sampleRate / buffer.format.sampleRate
         let capacity = AVAudioFrameCount((Double(buffer.frameLength) * ratio).rounded(.up)) + 64
-        guard let output = AVAudioPCMBuffer(pcmFormat: CaptureSink.streamFormat, frameCapacity: capacity) else { return }
+        guard let output = AVAudioPCMBuffer(pcmFormat: CaptureSink.streamFormat, frameCapacity: capacity) else {
+            return
+        }
         var supplied = false
         var error: NSError?
         _ = converter.convert(to: output, error: &error) { _, status in
@@ -128,7 +131,10 @@ final class WAVCaptureFeeder {
     private var finished = false
     private var started = false
 
-    init(audio: WAVAudio, chunkFrames: Int, queue: DispatchQueue, deliver: @escaping (AVAudioPCMBuffer, UInt64) -> Void, ended: @escaping () -> Void) {
+    init(
+        audio: WAVAudio, chunkFrames: Int, queue: DispatchQueue, deliver: @escaping (AVAudioPCMBuffer, UInt64) -> Void,
+        ended: @escaping () -> Void
+    ) {
         self.audio = audio
         self.chunkFrames = chunkFrames
         format = AVAudioFormat(
@@ -148,7 +154,9 @@ final class WAVCaptureFeeder {
                 || (framesHeard == self.audio.frameCount && self.deliveredFrames < framesHeard)
             {
                 let count = min(self.chunkFrames, framesHeard - self.deliveredFrames)
-                let heardAt = self.startedAtUptimeNanoseconds + UInt64(Double(self.deliveredFrames) / Double(self.audio.sampleRate) * 1e9)
+                let heardAt =
+                    self.startedAtUptimeNanoseconds
+                    + UInt64(Double(self.deliveredFrames) / Double(self.audio.sampleRate) * 1e9)
                 deliver(self.makeBuffer(from: self.deliveredFrames, count: count), heardAt)
                 self.deliveredFrames += count
             }

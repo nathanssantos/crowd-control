@@ -52,8 +52,11 @@ final class SpeechSource {
             nextGeneration += 1
             return nextGeneration
         }
-        let node = AVAudioSourceNode(format: SpeechSource.format) { [unowned self] isSilence, timestamp, frameCount, bufferList in
-            self.render(generation: generation, isSilence: isSilence, timestamp: timestamp, frameCount: Int(frameCount), bufferList: bufferList)
+        let node = AVAudioSourceNode(format: SpeechSource.format) {
+            [unowned self] isSilence, timestamp, frameCount, bufferList in
+            self.render(
+                generation: generation, isSilence: isSilence, timestamp: timestamp, frameCount: Int(frameCount),
+                bufferList: bufferList)
         }
         return (node, generation)
     }
@@ -146,7 +149,10 @@ final class SpeechSource {
         return body()
     }
 
-    private func render(generation: Int, isSilence: UnsafeMutablePointer<ObjCBool>, timestamp: UnsafePointer<AudioTimeStamp>, frameCount: Int, bufferList: UnsafeMutablePointer<AudioBufferList>) -> OSStatus {
+    private func render(
+        generation: Int, isSilence: UnsafeMutablePointer<ObjCBool>, timestamp: UnsafePointer<AudioTimeStamp>,
+        frameCount: Int, bufferList: UnsafeMutablePointer<AudioBufferList>
+    ) -> OSStatus {
         let buffers = UnsafeMutableAudioBufferListPointer(bufferList)
         guard let output = buffers.first?.mData?.assumingMemoryBound(to: Float.self) else { return noErr }
         output.initialize(repeating: 0, count: frameCount)
@@ -218,10 +224,13 @@ final class SpeechSource {
     private func cycleClock(_ timestamp: AudioTimeStamp) -> CycleClock {
         if let epoch = offlineEpochNanoseconds {
             let start = epoch + UInt64(Double(pulledFrames) / SpeechSource.sampleRate * 1e9)
-            return CycleClock(startNanoseconds: start, clock: "offlineRender", sinkFrame: offlineSinkFrames + pulledFrames)
+            return CycleClock(
+                startNanoseconds: start, clock: "offlineRender", sinkFrame: offlineSinkFrames + pulledFrames)
         }
         if timestamp.mFlags.contains(.hostTimeValid) {
-            return CycleClock(startNanoseconds: UInt64(AVAudioTime.seconds(forHostTime: timestamp.mHostTime) * 1e9), clock: "renderHostTime", sinkFrame: nil)
+            return CycleClock(
+                startNanoseconds: UInt64(AVAudioTime.seconds(forHostTime: timestamp.mHostTime) * 1e9),
+                clock: "renderHostTime", sinkFrame: nil)
         }
         return CycleClock(startNanoseconds: uptimeNanoseconds(), clock: "renderCallback", sinkFrame: nil)
     }
@@ -246,7 +255,7 @@ final class StreamResampler {
 
     init?(inputSampleRate: Int) {
         guard let input = AVAudioFormat(standardFormatWithSampleRate: Double(inputSampleRate), channels: 1),
-              let converter = AVAudioConverter(from: input, to: SpeechSource.format)
+            let converter = AVAudioConverter(from: input, to: SpeechSource.format)
         else { return nil }
         converter.sampleRateConverterQuality = AVAudioQuality.max.rawValue
         inputFormat = input
@@ -254,9 +263,13 @@ final class StreamResampler {
     }
 
     func process(_ samples: [Float]) -> [Float] {
-        guard !samples.isEmpty, let buffer = AVAudioPCMBuffer(pcmFormat: inputFormat, frameCapacity: AVAudioFrameCount(samples.count)) else { return [] }
+        guard !samples.isEmpty,
+            let buffer = AVAudioPCMBuffer(pcmFormat: inputFormat, frameCapacity: AVAudioFrameCount(samples.count))
+        else { return [] }
         buffer.frameLength = AVAudioFrameCount(samples.count)
-        samples.withUnsafeBufferPointer { buffer.floatChannelData![0].update(from: $0.baseAddress!, count: samples.count) }
+        samples.withUnsafeBufferPointer {
+            buffer.floatChannelData![0].update(from: $0.baseAddress!, count: samples.count)
+        }
         return convert(buffer)
     }
 

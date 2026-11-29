@@ -14,7 +14,10 @@ public struct CommandDescriptor: Equatable, Sendable {
     public let permissionForExtraDetail: Permission?
     public let testModeOnly: Bool
 
-    public init(_ name: String, permission: Permission? = nil, permissionForExtraDetail: Permission? = nil, testModeOnly: Bool = false) {
+    public init(
+        _ name: String, permission: Permission? = nil, permissionForExtraDetail: Permission? = nil,
+        testModeOnly: Bool = false
+    ) {
         self.name = name
         self.permission = permission
         self.permissionForExtraDetail = permissionForExtraDetail
@@ -164,7 +167,9 @@ public struct VoiceProcessingSettings: Equatable, Sendable {
     public var json: JSONValue {
         [
             "enabled": .bool(enabled),
-            "otherAudioDucking": ["level": .string(otherAudioDuckingLevel.rawValue), "advanced": .bool(advancedDucking)],
+            "otherAudioDucking": [
+                "level": .string(otherAudioDuckingLevel.rawValue), "advanced": .bool(advancedDucking),
+            ],
         ]
     }
 

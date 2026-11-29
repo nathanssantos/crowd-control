@@ -50,7 +50,8 @@ public struct HelperOptions {
         }
         guard let dataDirectory else { throw UsageError(description: "--data-dir is required\n\(usage)") }
         if !testMode, captureFile != nil || playbackSink != nil || denyAllPermissions {
-            throw UsageError(description: "--capture-file, --playback-sink and --deny-all-permissions need --test-mode\n\(usage)")
+            throw UsageError(
+                description: "--capture-file, --playback-sink and --deny-all-permissions need --test-mode\n\(usage)")
         }
         return HelperOptions(
             dataDirectory: dataDirectory,

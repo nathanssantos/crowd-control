@@ -3,13 +3,15 @@ import HelperClient
 import HelperProtocol
 import Testing
 
-private let packageRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+private let packageRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+    .deletingLastPathComponent()
 private let helperBinary = HelperProcess.locateBinary(packageRoot: packageRoot)
 
 private let commandsCoveredHere: Set<String> = [
     CommandName.hello, CommandName.quit,
     CommandName.captureStart, CommandName.captureStop, CommandName.captureStatus, CommandName.captureSetVoiceProcessing,
-    CommandName.playStop, CommandName.playDuck, CommandName.playUnduck, CommandName.playStatus, CommandName.playSetVolume,
+    CommandName.playStop, CommandName.playDuck, CommandName.playUnduck, CommandName.playStatus,
+    CommandName.playSetVolume,
     CommandName.playTone, CommandName.urlOpen,
     CommandName.testSetCaptureFile,
     CommandName.windowShow, CommandName.windowHide, CommandName.windowSetFrame, CommandName.windowSetMode,
@@ -48,7 +50,9 @@ private func withHelper(
     try body(Session(process: process, client: client))
 }
 
-private func writeWAV(_ samples: [Float], sampleRate: Int, channels: Int, into directory: URL, name: String = "input.wav") throws -> String {
+private func writeWAV(
+    _ samples: [Float], sampleRate: Int, channels: Int, into directory: URL, name: String = "input.wav"
+) throws -> String {
     let url = directory.appendingPathComponent(name)
     try WAVAudio(sampleRate: sampleRate, channels: channels, interleavedSamples: samples).encodedInt16().write(to: url)
     return url.path
@@ -59,7 +63,8 @@ private func code(_ reply: ControlReply) -> String? { reply.failure?.code }
 private let offlineRenderQuantumNanoseconds = 10_000_000.0
 private let offlineRenderTickNanoseconds = 5_000_000.0
 private let schedulingMarginNanoseconds = 5_000_000.0
-private let offlineRenderLagNanoseconds = offlineRenderQuantumNanoseconds + offlineRenderTickNanoseconds + schedulingMarginNanoseconds
+private let offlineRenderLagNanoseconds =
+    offlineRenderQuantumNanoseconds + offlineRenderTickNanoseconds + schedulingMarginNanoseconds
 
 private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double {
     client.discardEvents()
@@ -104,7 +109,9 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
 
     @Test func aWAVFedAsTheMicrophoneArrivesAsSixteenKilohertzMonoWithLevels() throws {
         let tone = Signal.tone(frequency: 440, amplitude: 0.5, seconds: 1, sampleRate: 48_000, channels: 2)
-        try withHelper("capture", files: { ["--capture-file", try writeWAV(tone, sampleRate: 48_000, channels: 2, into: $0)] }) { session throws in
+        try withHelper(
+            "capture", files: { ["--capture-file", try writeWAV(tone, sampleRate: 48_000, channels: 2, into: $0)] }
+        ) { session throws in
             let reader = try CaptureReader(path: session.process.capturePath)
             defer { reader.close() }
             usleep(50_000)
@@ -124,7 +131,9 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
             #expect(abs(reader.data.count - 32_000) < 1_600)
             let level = PCM.rootMeanSquare(PCM.floats(fromInt16LittleEndian: reader.data))
             #expect(abs(level - 0.5 / 2.0.squareRoot()) < 0.05)
-            let inputLevels = session.client.events(named: EventName.levels).compactMap { $0.data["input"]?.doubleValue }
+            let inputLevels = session.client.events(named: EventName.levels).compactMap {
+                $0.data["input"]?.doubleValue
+            }
             #expect(inputLevels.count >= 20 && inputLevels.count <= 45)
             #expect(inputLevels.contains { $0 > 0.2 })
             #expect(try session.client.send(CommandName.captureStatus).unwrap()["capturing"] == false)
@@ -133,7 +142,9 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
 
     @Test func captureStopReleasesTheSourceAndASecondStartIsRefused() throws {
         let long = Signal.tone(frequency: 300, amplitude: 0.3, seconds: 5, sampleRate: 16_000)
-        try withHelper("capstop", files: { ["--capture-file", try writeWAV(long, sampleRate: 16_000, channels: 1, into: $0)] }) { session throws in
+        try withHelper(
+            "capstop", files: { ["--capture-file", try writeWAV(long, sampleRate: 16_000, channels: 1, into: $0)] }
+        ) { session throws in
             try session.client.send(CommandName.captureStart).unwrap()
             #expect(code(try session.client.send(CommandName.captureStart)) == ErrorCode.captureAlreadyRunning)
             let stop = try session.client.send(CommandName.captureStop).unwrap()
@@ -154,25 +165,32 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
 
     @Test func voiceProcessingIsASwitchThatTheNextCaptureCarries() throws {
         try withHelper("voiceproc") { session throws in
-            let reply = try session.client.send(CommandName.captureSetVoiceProcessing, ["voiceProcessing": true, "otherAudioDuckingLevel": "mid"]).unwrap()
+            let reply = try session.client.send(
+                CommandName.captureSetVoiceProcessing, ["voiceProcessing": true, "otherAudioDuckingLevel": "mid"]
+            ).unwrap()
             #expect(reply["voiceProcessing"]?["enabled"] == true)
             #expect(reply["voiceProcessing"]?["otherAudioDucking"]?["level"] == "mid")
             #expect(reply["appliedToRunningCapture"] == false)
-            #expect(code(try session.client.send(CommandName.captureSetVoiceProcessing, ["otherAudioDuckingLevel": "loud"])) == ErrorCode.invalidParam)
+            #expect(
+                code(try session.client.send(CommandName.captureSetVoiceProcessing, ["otherAudioDuckingLevel": "loud"]))
+                    == ErrorCode.invalidParam)
             let status = try session.client.send(CommandName.captureStatus).unwrap()
             #expect(status["voiceProcessing"]?["enabled"] == true)
         }
     }
 
     @Test func aPlaybackStreamIsRenderedAndReportsStartAndFinish() throws {
-        try withHelper("playback", files: { ["--playback-sink", $0.appendingPathComponent("out.wav").path] }) { session throws in
+        try withHelper("playback", files: { ["--playback-sink", $0.appendingPathComponent("out.wav").path] }) {
+            session throws in
             let tone = Signal.tone(frequency: 440, amplitude: 0.5, seconds: 0.5, sampleRate: 16_000)
             let writer = try PlaybackWriter.stream(tone, to: session.process.playbackPath)
             defer { writer.close() }
             _ = try session.client.waitForEvent(EventName.playStarted, timeout: 3)
             #expect(try session.client.send(CommandName.playStatus).unwrap()["playing"] == true)
             _ = try session.client.waitForEvent(EventName.playFinished, timeout: 3)
-            let outputLevels = session.client.events(named: EventName.levels).compactMap { $0.data["output"]?.doubleValue }
+            let outputLevels = session.client.events(named: EventName.levels).compactMap {
+                $0.data["output"]?.doubleValue
+            }
             #expect(outputLevels.contains { $0 > 0.2 })
             let rendered = try WAVAudio.parse(Data(contentsOf: session.directory.appendingPathComponent("out.wav")))
             let loudFrames = rendered.interleavedSamples.filter { abs($0) > 0.3 }.count
@@ -253,11 +271,18 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
 
     @Test func theHotkeyRegistersAndItsPressAndReleaseBecomeEvents() throws {
         try withHelper("hotkey") { session throws in
-            #expect(code(try session.client.send(CommandName.testInjectHotkey, ["phase": "pressed"])) == ErrorCode.hotkeyNotSet)
-            #expect(code(try session.client.send(CommandName.hotkeySet, ["key": "hyper"])) == ErrorCode.hotkeyUnknownKey)
+            #expect(
+                code(try session.client.send(CommandName.testInjectHotkey, ["phase": "pressed"]))
+                    == ErrorCode.hotkeyNotSet)
+            #expect(
+                code(try session.client.send(CommandName.hotkeySet, ["key": "hyper"])) == ErrorCode.hotkeyUnknownKey)
             #expect(code(try session.client.send(CommandName.hotkeySet, ["key": "a"])) == ErrorCode.hotkeyNeedsModifier)
-            #expect(code(try session.client.send(CommandName.hotkeySet, ["key": "f19", "modifiers": ["fn"]])) == ErrorCode.hotkeyUnknownModifier)
-            let set = try session.client.send(CommandName.hotkeySet, ["key": "F19", "modifiers": ["control", "option", "command", "shift"]]).unwrap()
+            #expect(
+                code(try session.client.send(CommandName.hotkeySet, ["key": "f19", "modifiers": ["fn"]]))
+                    == ErrorCode.hotkeyUnknownModifier)
+            let set = try session.client.send(
+                CommandName.hotkeySet, ["key": "F19", "modifiers": ["control", "option", "command", "shift"]]
+            ).unwrap()
             #expect(set["registered"] == true)
             #expect(set["hotkey"]?["key"] == "f19")
             try session.client.send(CommandName.testInjectHotkey, ["phase": "pressed"]).unwrap()
@@ -265,9 +290,13 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
             #expect(pressed.data["hotkey"]?["key"] == "f19")
             try session.client.send(CommandName.testInjectHotkey, ["phase": "released"]).unwrap()
             _ = try session.client.waitForEvent(EventName.hotkeyReleased, timeout: 2)
-            #expect(code(try session.client.send(CommandName.testInjectHotkey, ["phase": "held"])) == ErrorCode.invalidParam)
+            #expect(
+                code(try session.client.send(CommandName.testInjectHotkey, ["phase": "held"])) == ErrorCode.invalidParam
+            )
             #expect(try session.client.send(CommandName.hotkeyClear).unwrap()["cleared"] == true)
-            #expect(code(try session.client.send(CommandName.testInjectHotkey, ["phase": "pressed"])) == ErrorCode.hotkeyNotSet)
+            #expect(
+                code(try session.client.send(CommandName.testInjectHotkey, ["phase": "pressed"]))
+                    == ErrorCode.hotkeyNotSet)
         }
     }
 
@@ -280,9 +309,17 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
             }
             #expect(code(try session.client.send(CommandName.appActivate, ["pid": 999_999])) == ErrorCode.appNotRunning)
             #expect(code(try session.client.send(CommandName.appActivate)) == ErrorCode.missingParam)
-            #expect(code(try session.client.send(CommandName.appOpen, ["bundleId": "local.crowd-control.absent-app"])) == ErrorCode.appNotFound)
-            #expect(code(try session.client.send(CommandName.appOpen, ["path": "/Applications/Absent Crowd Control Fixture.app"])) == ErrorCode.appNotFound)
-            #expect(code(try session.client.send(CommandName.appOpen, ["name": "Absent Crowd Control Fixture"])) == ErrorCode.appNotFound)
+            #expect(
+                code(try session.client.send(CommandName.appOpen, ["bundleId": "local.crowd-control.absent-app"]))
+                    == ErrorCode.appNotFound)
+            #expect(
+                code(
+                    try session.client.send(
+                        CommandName.appOpen, ["path": "/Applications/Absent Crowd Control Fixture.app"]))
+                    == ErrorCode.appNotFound)
+            #expect(
+                code(try session.client.send(CommandName.appOpen, ["name": "Absent Crowd Control Fixture"]))
+                    == ErrorCode.appNotFound)
             #expect(code(try session.client.send(CommandName.appOpen)) == ErrorCode.missingParam)
         }
     }
@@ -301,7 +338,9 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
         try withHelper("denied", files: { _ in ["--deny-all-permissions"] }) { session throws in
             let status = try session.client.send(CommandName.permissionsStatus).unwrap()
             #expect(status["simulated"] == true)
-            for key in ["microphone", "accessibility", "screenRecording", "notifications"] { #expect(status[key] == "denied") }
+            for key in ["microphone", "accessibility", "screenRecording", "notifications"] {
+                #expect(status[key] == "denied")
+            }
             #expect(status["automation"]?["com.apple.systemevents"] == "denied")
             let windows = try session.client.send(CommandName.windowList).unwrap()["windows"]?.arrayValue ?? []
             if let first = windows.first?["windowId"]?.intValue {
@@ -317,14 +356,18 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
 
     @Test func notificationsNeedTheAppBundle() throws {
         try withHelper("notify") { session throws in
-            #expect(code(try session.client.send(CommandName.notificationShow, ["title": "t", "body": "b"])) == ErrorCode.notificationUnavailable)
+            #expect(
+                code(try session.client.send(CommandName.notificationShow, ["title": "t", "body": "b"]))
+                    == ErrorCode.notificationUnavailable)
             #expect(code(try session.client.send(CommandName.notificationShow)) == ErrorCode.missingParam)
         }
     }
 
     @Test func permissionStatusReportsWithoutPromptingAndTestModeRefusesToRequest() throws {
         try withHelper("perms") { session throws in
-            let status = try session.client.send(CommandName.permissionsStatus, ["automationTargets": ["com.apple.finder"]]).unwrap()
+            let status = try session.client.send(
+                CommandName.permissionsStatus, ["automationTargets": ["com.apple.finder"]]
+            ).unwrap()
             #expect(status["simulated"] == false)
             let allowed: Set<String> = ["granted", "denied", "restricted", "notDetermined", "notGranted"]
             for key in ["microphone", "accessibility", "screenRecording"] {
@@ -332,17 +375,25 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
             }
             #expect(status["automation"]?["com.apple.finder"]?.stringValue != nil)
             #expect(status["notifications"] == "unavailableOutsideBundle")
-            let withoutNotifications = try session.client.send(CommandName.permissionsStatus, ["includeNotifications": false]).unwrap()
+            let withoutNotifications = try session.client.send(
+                CommandName.permissionsStatus, ["includeNotifications": false]
+            ).unwrap()
             #expect(withoutNotifications["notifications"] == "notChecked")
-            #expect(code(try session.client.send(CommandName.permissionsRequest, ["which": "microphone"])) == ErrorCode.refusedInTestMode)
-            #expect(code(try session.client.send(CommandName.permissionsRequest, ["which": "camera"])) == ErrorCode.invalidParam)
+            #expect(
+                code(try session.client.send(CommandName.permissionsRequest, ["which": "microphone"]))
+                    == ErrorCode.refusedInTestMode)
+            #expect(
+                code(try session.client.send(CommandName.permissionsRequest, ["which": "camera"]))
+                    == ErrorCode.invalidParam)
         }
     }
 
     @Test func liveModeRefusesTheTestOnlyCommand() throws {
         try withHelper("live", testMode: false) { session throws in
             #expect(try session.client.send(CommandName.hello).unwrap()["mode"] == "live")
-            #expect(code(try session.client.send(CommandName.testInjectHotkey, ["phase": "pressed"])) == ErrorCode.testModeOnly)
+            #expect(
+                code(try session.client.send(CommandName.testInjectHotkey, ["phase": "pressed"]))
+                    == ErrorCode.testModeOnly)
         }
     }
 
@@ -368,7 +419,8 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
 
     @Test func aSecondHelperOnTheSameFolderRefusesToStart() throws {
         try withHelper("single") { session throws in
-            let second = HelperProcess(binary: helperBinary, dataDirectory: session.directory, extraArguments: ["--test-mode"])
+            let second = HelperProcess(
+                binary: helperBinary, dataDirectory: session.directory, extraArguments: ["--test-mode"])
             try second.start()
             #expect(second.waitForExit(timeout: 3))
             #expect(second.process.terminationStatus != 0)
@@ -377,9 +429,11 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
     }
 
     @Test func aTwentyFourKilohertzStreamKeepsTheBandAboveEightKilohertz() throws {
-        try withHelper("rate24", files: { ["--playback-sink", $0.appendingPathComponent("out.wav").path] }) { session throws in
+        try withHelper("rate24", files: { ["--playback-sink", $0.appendingPathComponent("out.wav").path] }) {
+            session throws in
             let high = Signal.tone(frequency: 10_000, amplitude: 0.5, seconds: 0.6, sampleRate: 24_000)
-            let writer = try PlaybackWriter.stream(high, to: session.process.playbackPath, header: PlaybackHeader(sampleRate: 24_000, speech: "high-band"))
+            let writer = try PlaybackWriter.stream(
+                high, to: session.process.playbackPath, header: PlaybackHeader(sampleRate: 24_000, speech: "high-band"))
             defer { writer.close() }
             let started = try session.client.waitForEvent(EventName.playStarted, timeout: 3)
             #expect(started.data["speech"] == "high-band")
@@ -394,7 +448,8 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
     }
 
     @Test func aRawStreamWithoutHeaderStaysSixteenKilohertz() throws {
-        try withHelper("rate16", files: { ["--playback-sink", $0.appendingPathComponent("out.wav").path] }) { session throws in
+        try withHelper("rate16", files: { ["--playback-sink", $0.appendingPathComponent("out.wav").path] }) {
+            session throws in
             let tone = Signal.tone(frequency: 6_000, amplitude: 0.5, seconds: 0.6, sampleRate: 16_000)
             let writer = try PlaybackWriter.stream(tone, to: session.process.playbackPath)
             defer { writer.close() }
@@ -415,17 +470,20 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
             let socket = try UnixStreamSocket(path: session.process.playbackPath)
             defer { socket.close() }
             try socket.write(Data("CCPCM/1 rate=44100\n".utf8))
-            #expect(try session.client.waitForEvent(EventName.playRefused, timeout: 2).data["reason"] == "invalidHeader")
+            #expect(
+                try session.client.waitForEvent(EventName.playRefused, timeout: 2).data["reason"] == "invalidHeader")
             #expect(socket.read(timeout: 1) == nil)
             #expect(session.client.events(named: EventName.playStarted).isEmpty)
         }
     }
 
     @Test func theSpeechTimelineSaysWhenTheVoiceReachedAndLeftTheOutput() throws {
-        try withHelper("timeline", files: { ["--playback-sink", $0.appendingPathComponent("out.wav").path] }) { session throws in
+        try withHelper("timeline", files: { ["--playback-sink", $0.appendingPathComponent("out.wav").path] }) {
+            session throws in
             let tone = Signal.tone(frequency: 440, amplitude: 0.5, seconds: 0.5, sampleRate: 24_000)
             let openedAt = uptimeNanoseconds()
-            let writer = try PlaybackWriter.stream(tone, to: session.process.playbackPath, header: PlaybackHeader(sampleRate: 24_000, speech: "t1"))
+            let writer = try PlaybackWriter.stream(
+                tone, to: session.process.playbackPath, header: PlaybackHeader(sampleRate: 24_000, speech: "t1"))
             defer { writer.close() }
             let started = try session.client.waitForEvent(EventName.playStarted, timeout: 3)
             let finished = try session.client.waitForEvent(EventName.playFinished, timeout: 3)
@@ -449,7 +507,8 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
     @Test func aStopEndsTheTimelineWhereTheSoundWasCut() throws {
         try withHelper("stoptimeline") { session throws in
             let tone = Signal.tone(frequency: 440, amplitude: 0.5, seconds: 3, sampleRate: 16_000)
-            let writer = try PlaybackWriter.stream(tone, to: session.process.playbackPath, header: PlaybackHeader(speech: "cut"), closeWhenDone: false)
+            let writer = try PlaybackWriter.stream(
+                tone, to: session.process.playbackPath, header: PlaybackHeader(speech: "cut"), closeWhenDone: false)
             defer { writer.close() }
             let started = try session.client.waitForEvent(EventName.playStarted, timeout: 3)
             usleep(300_000)
@@ -466,7 +525,9 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
 
     @Test func theCaptureClockMapsEverySixteenKilohertzFrameToTheHelperClock() throws {
         let long = Signal.tone(frequency: 300, amplitude: 0.3, seconds: 2.5, sampleRate: 48_000)
-        try withHelper("clock", files: { ["--capture-file", try writeWAV(long, sampleRate: 48_000, channels: 1, into: $0)] }) { session throws in
+        try withHelper(
+            "clock", files: { ["--capture-file", try writeWAV(long, sampleRate: 48_000, channels: 1, into: $0)] }
+        ) { session throws in
             let started = try session.client.send(CommandName.captureStart).unwrap()
             let startedAt = try #require(started["startedAtUptimeNs"]?.doubleValue)
             _ = try session.client.waitForEvent(EventName.captureStopped, timeout: 5)
@@ -528,7 +589,9 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
             let long = Signal.tone(frequency: 440, amplitude: 0.2, seconds: 2, sampleRate: 16_000)
             let writer = try PlaybackWriter.stream(long, to: session.process.playbackPath, closeWhenDone: false)
             defer { writer.close() }
-            _ = try session.client.waitForEvent(EventName.playStarted, timeout: 3) { $0.data["speech"]?.stringValue != "tone-1" }
+            _ = try session.client.waitForEvent(EventName.playStarted, timeout: 3) {
+                $0.data["speech"]?.stringValue != "tone-1"
+            }
             #expect(code(try session.client.send(CommandName.playTone)) == ErrorCode.playBusy)
             try session.client.send(CommandName.playStop).unwrap()
         }
@@ -539,7 +602,9 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
             let reply = try session.client.send(CommandName.urlOpen, ["url": "https://www.youtube.com"]).unwrap()
             #expect(reply["url"]?.stringValue == "https://www.youtube.com")
             #expect(reply["opened"]?.boolValue == false)
-            #expect(code(try session.client.send(CommandName.urlOpen, ["url": "file:///etc/hosts"])) == ErrorCode.urlInvalid)
+            #expect(
+                code(try session.client.send(CommandName.urlOpen, ["url": "file:///etc/hosts"])) == ErrorCode.urlInvalid
+            )
             #expect(code(try session.client.send(CommandName.urlOpen, ["url": "youtube"])) == ErrorCode.urlInvalid)
             #expect(code(try session.client.send(CommandName.urlOpen)) == ErrorCode.missingParam)
         }
@@ -547,16 +612,27 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
 
     @Test func aTestCanSwapTheCaptureFileBetweenCaptures() throws {
         let first = Signal.tone(frequency: 300, amplitude: 0.3, seconds: 0.3, sampleRate: 16_000)
-        try withHelper("swapfile", files: { ["--capture-file", try writeWAV(first, sampleRate: 16_000, channels: 1, into: $0)] }) { session throws in
-            let second = try writeWAV(Signal.tone(frequency: 300, amplitude: 0.3, seconds: 1.0, sampleRate: 16_000), sampleRate: 16_000, channels: 1, into: session.directory, name: "second.wav")
-            #expect(try session.client.send(CommandName.testSetCaptureFile, ["path": .string(second)]).unwrap()["captureFile"]?.stringValue == second)
+        try withHelper(
+            "swapfile", files: { ["--capture-file", try writeWAV(first, sampleRate: 16_000, channels: 1, into: $0)] }
+        ) { session throws in
+            let second = try writeWAV(
+                Signal.tone(frequency: 300, amplitude: 0.3, seconds: 1.0, sampleRate: 16_000), sampleRate: 16_000,
+                channels: 1, into: session.directory, name: "second.wav")
+            #expect(
+                try session.client.send(CommandName.testSetCaptureFile, ["path": .string(second)]).unwrap()[
+                    "captureFile"]?.stringValue == second)
             let reader = try CaptureReader(path: session.process.capturePath)
             defer { reader.close() }
             usleep(50_000)
             try session.client.send(CommandName.captureStart).unwrap()
-            #expect(code(try session.client.send(CommandName.testSetCaptureFile, ["path": .string(second)])) == ErrorCode.captureAlreadyRunning)
-            let third = try writeWAV(Signal.tone(frequency: 300, amplitude: 0.3, seconds: 0.5, sampleRate: 16_000), sampleRate: 16_000, channels: 1, into: session.directory, name: "third.wav")
-            try session.client.send(CommandName.testSetCaptureFile, ["path": .string(third), "atNextStart": true]).unwrap()
+            #expect(
+                code(try session.client.send(CommandName.testSetCaptureFile, ["path": .string(second)]))
+                    == ErrorCode.captureAlreadyRunning)
+            let third = try writeWAV(
+                Signal.tone(frequency: 300, amplitude: 0.3, seconds: 0.5, sampleRate: 16_000), sampleRate: 16_000,
+                channels: 1, into: session.directory, name: "third.wav")
+            try session.client.send(CommandName.testSetCaptureFile, ["path": .string(third), "atNextStart": true])
+                .unwrap()
             _ = try session.client.waitForEvent(EventName.captureStopped, timeout: 3)
             reader.read(for: 0.2)
             #expect(abs(reader.data.count - 32_000) < 1_600)
@@ -564,13 +640,17 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
             _ = try session.client.waitForEvent(EventName.captureStopped, timeout: 3)
             reader.read(for: 0.2)
             #expect(abs(reader.data.count - 48_000) < 1_600)
-            #expect(code(try session.client.send(CommandName.testSetCaptureFile, ["path": "/nonexistent.wav"])) == ErrorCode.invalidParam)
+            #expect(
+                code(try session.client.send(CommandName.testSetCaptureFile, ["path": "/nonexistent.wav"]))
+                    == ErrorCode.invalidParam)
         }
     }
 
     @Test func liveModeRefusesToSwapTheCaptureFile() throws {
         try withHelper("liveswap", testMode: false) { session throws in
-            #expect(code(try session.client.send(CommandName.testSetCaptureFile, ["path": "/etc/hosts"])) == ErrorCode.testModeOnly)
+            #expect(
+                code(try session.client.send(CommandName.testSetCaptureFile, ["path": "/etc/hosts"]))
+                    == ErrorCode.testModeOnly)
         }
     }
 }
@@ -586,7 +666,9 @@ private func bandFrames(_ client: HelperClient, _ key: String) -> [[Double]] {
 
 private func captureBands(of samples: [Float], sampleRate: Int, label: String) throws -> [[Double]] {
     var frames: [[Double]] = []
-    try withHelper(label, files: { ["--capture-file", try writeWAV(samples, sampleRate: sampleRate, channels: 1, into: $0)] }) { session throws in
+    try withHelper(
+        label, files: { ["--capture-file", try writeWAV(samples, sampleRate: sampleRate, channels: 1, into: $0)] }
+    ) { session throws in
         let reader = try CaptureReader(path: session.process.capturePath)
         defer { reader.close() }
         try session.client.send(CommandName.captureStart).unwrap()
@@ -600,7 +682,8 @@ private func captureBands(of samples: [Float], sampleRate: Int, label: String) t
 private func playbackBands(of samples: [Float], sampleRate: Int, label: String) throws -> [[Double]] {
     var frames: [[Double]] = []
     try withHelper(label) { session throws in
-        let writer = try PlaybackWriter.stream(samples, to: session.process.playbackPath, header: PlaybackHeader(sampleRate: sampleRate, speech: label))
+        let writer = try PlaybackWriter.stream(
+            samples, to: session.process.playbackPath, header: PlaybackHeader(sampleRate: sampleRate, speech: label))
         defer { writer.close() }
         _ = try session.client.waitForEvent(EventName.playFinished, timeout: 10)
         usleep(100_000)
@@ -620,17 +703,23 @@ private let smallBandLeak = 0.1
         #expect(frames.allSatisfy { $0.count == SpectrumBands.count })
         let steady = frames.dropFirst(3).dropLast(3)
         #expect(steady.allSatisfy { $0[toneBand] > 0.6 })
-        #expect(steady.allSatisfy { frame in frame.enumerated().allSatisfy { $0.offset == toneBand || $0.element <= smallBandLeak } })
+        #expect(
+            steady.allSatisfy { frame in
+                frame.enumerated().allSatisfy { $0.offset == toneBand || $0.element <= smallBandLeak }
+            })
     }
 
     @Test func aSilentMicrophoneGivesZeros() throws {
-        let frames = try captureBands(of: Signal.silence(seconds: 1, sampleRate: 16_000), sampleRate: 16_000, label: "bandsilent")
+        let frames = try captureBands(
+            of: Signal.silence(seconds: 1, sampleRate: 16_000), sampleRate: 16_000, label: "bandsilent")
         #expect(frames.count >= 20)
         #expect(frames.allSatisfy { $0 == [Double](repeating: 0, count: SpectrumBands.count) })
     }
 
     @Test func speechFedAsTheMicrophoneMovesManyBands() throws {
-        let frames = try captureBands(of: Signal.speechLike(amplitude: 0.1, seconds: 2, sampleRate: 16_000), sampleRate: 16_000, label: "bandspeech")
+        let frames = try captureBands(
+            of: Signal.speechLike(amplitude: 0.1, seconds: 2, sampleRate: 16_000), sampleRate: 16_000,
+            label: "bandspeech")
         #expect((frames.map { $0.filter { $0 > 0.2 }.count }.max() ?? 0) >= 12)
         let moving = (0..<SpectrumBands.count).filter { band in
             let values = frames.map { $0[band] }
@@ -640,7 +729,9 @@ private let smallBandLeak = 0.1
     }
 
     @Test func theAssistantsOwnSpeechMovesTheOutputBands() throws {
-        let frames = try playbackBands(of: Signal.speechLike(amplitude: 0.3, seconds: 2, sampleRate: 24_000), sampleRate: 24_000, label: "bandplayed")
+        let frames = try playbackBands(
+            of: Signal.speechLike(amplitude: 0.3, seconds: 2, sampleRate: 24_000), sampleRate: 24_000,
+            label: "bandplayed")
         #expect(frames.count >= 30)
         let moving = (0..<SpectrumBands.count).filter { band in
             let values = frames.map { $0[band] }
@@ -652,7 +743,8 @@ private let smallBandLeak = 0.1
     @Test func aSteadyPlayedSoundGivesNoZeroLevelWhileItSounds() throws {
         try withHelper("steadylevel") { session throws in
             let tone = Signal.tone(frequency: 440, amplitude: 0.5, seconds: 1, sampleRate: 24_000)
-            let writer = try PlaybackWriter.stream(tone, to: session.process.playbackPath, header: PlaybackHeader(sampleRate: 24_000, speech: "steady"))
+            let writer = try PlaybackWriter.stream(
+                tone, to: session.process.playbackPath, header: PlaybackHeader(sampleRate: 24_000, speech: "steady"))
             defer { writer.close() }
             _ = try session.client.waitForEvent(EventName.playFinished, timeout: 10)
             usleep(100_000)
@@ -665,10 +757,15 @@ private let smallBandLeak = 0.1
     }
 
     @Test func aPlayedToneLightsItsOutputBandAndNoOther() throws {
-        let frames = try playbackBands(of: Signal.tone(frequency: bandCenter(toneBand), amplitude: 0.02, seconds: 1, sampleRate: 24_000), sampleRate: 24_000, label: "bandplaytone")
+        let frames = try playbackBands(
+            of: Signal.tone(frequency: bandCenter(toneBand), amplitude: 0.02, seconds: 1, sampleRate: 24_000),
+            sampleRate: 24_000, label: "bandplaytone")
         let lit = frames.filter { $0[toneBand] > 0.6 }
         #expect(lit.count >= 20)
         let steady = lit.dropFirst(3).dropLast(3)
-        #expect(steady.allSatisfy { frame in frame.enumerated().allSatisfy { $0.offset == toneBand || $0.element <= smallBandLeak } }, "\(lit)")
+        #expect(
+            steady.allSatisfy { frame in
+                frame.enumerated().allSatisfy { $0.offset == toneBand || $0.element <= smallBandLeak }
+            }, "\(lit)")
     }
 }

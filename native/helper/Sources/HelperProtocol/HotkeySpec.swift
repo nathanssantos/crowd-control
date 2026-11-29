@@ -54,7 +54,8 @@ public struct HotkeySpec: Equatable, Sendable {
         if !isFunctionKey, normalizedModifiers.isDisjoint(with: modifiersThatFreeAKey) {
             throw ParseError.needsModifier(key)
         }
-        return HotkeySpec(key: normalizedKey, keyCode: code, modifiers: normalizedModifiers.sorted(), carbonModifiers: mask)
+        return HotkeySpec(
+            key: normalizedKey, keyCode: code, modifiers: normalizedModifiers.sorted(), carbonModifiers: mask)
     }
 
     public var json: JSONValue {

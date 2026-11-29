@@ -35,7 +35,9 @@ public struct WAVAudio: Equatable, Sendable {
             let identifier = fourCC(bytes, offset)
             let size = Int(readUInt32(bytes, offset + 4))
             let body = offset + 8
-            guard body + size <= bytes.count || identifier == "data" else { throw WAVError("chunk '\(identifier)' is truncated") }
+            guard body + size <= bytes.count || identifier == "data" else {
+                throw WAVError("chunk '\(identifier)' is truncated")
+            }
             if identifier == "fmt " {
                 guard size >= 16 else { throw WAVError("fmt chunk is too short") }
                 var code = readUInt16(bytes, body)
@@ -48,9 +50,13 @@ public struct WAVAudio: Equatable, Sendable {
                 guard let format else { throw WAVError("data chunk comes before fmt chunk") }
                 let end = min(bytes.count, body + size)
                 let samples = try decodeSamples(bytes[body..<end], code: format.code, bits: format.bits)
-                guard format.channels > 0, format.sampleRate > 0 else { throw WAVError("invalid channel count or sample rate") }
+                guard format.channels > 0, format.sampleRate > 0 else {
+                    throw WAVError("invalid channel count or sample rate")
+                }
                 let usable = samples.count - samples.count % format.channels
-                return WAVAudio(sampleRate: format.sampleRate, channels: format.channels, interleavedSamples: Array(samples[0..<usable]))
+                return WAVAudio(
+                    sampleRate: format.sampleRate, channels: format.channels,
+                    interleavedSamples: Array(samples[0..<usable]))
             }
             offset = body + size + (size % 2)
         }
@@ -95,7 +101,8 @@ public struct WAVAudio: Equatable, Sendable {
     }
 
     private static func readUInt32(_ bytes: [UInt8], _ offset: Int) -> UInt32 {
-        UInt32(bytes[offset]) | UInt32(bytes[offset + 1]) << 8 | UInt32(bytes[offset + 2]) << 16 | UInt32(bytes[offset + 3]) << 24
+        UInt32(bytes[offset]) | UInt32(bytes[offset + 1]) << 8 | UInt32(bytes[offset + 2]) << 16 | UInt32(
+            bytes[offset + 3]) << 24
     }
 }
 
@@ -131,7 +138,8 @@ public final class WAVFileWriter {
     private var dataBytes = 0
 
     public init(url: URL, sampleRate: Int, channels: Int) throws {
-        FileManager.default.createFile(atPath: url.path, contents: WAVHeader.int16(sampleRate: sampleRate, channels: channels, dataBytes: 0))
+        FileManager.default.createFile(
+            atPath: url.path, contents: WAVHeader.int16(sampleRate: sampleRate, channels: channels, dataBytes: 0))
         handle = try FileHandle(forWritingTo: url)
         self.sampleRate = sampleRate
         self.channels = channels
@@ -154,7 +162,9 @@ public final class WAVFileWriter {
 }
 
 public enum Signal {
-    public static func tone(frequency: Double, amplitude: Float, seconds: Double, sampleRate: Int, channels: Int = 1) -> [Float] {
+    public static func tone(frequency: Double, amplitude: Float, seconds: Double, sampleRate: Int, channels: Int = 1)
+        -> [Float]
+    {
         let frames = Int(seconds * Double(sampleRate))
         var samples = [Float](repeating: 0, count: frames * channels)
         for frame in 0..<frames {
@@ -169,7 +179,9 @@ public enum Signal {
     }
 
     static let syllablesPerSecond = 4.0
-    static let vowelFormants: [(first: Double, second: Double)] = [(700, 1_200), (300, 2_300), (500, 900), (400, 2_000)]
+    static let vowelFormants: [(first: Double, second: Double)] = [
+        (700, 1_200), (300, 2_300), (500, 900), (400, 2_000),
+    ]
     static let highestHarmonicHz = 7_600.0
 
     public static func speechLike(amplitude: Float, seconds: Double, sampleRate: Int) -> [Float] {

@@ -25,7 +25,8 @@ struct MeasureOptions {
             case "--runs": options.runs = Int(remaining.popFirst() ?? "") ?? options.runs
             case "--capture-runs": options.captureRuns = Int(remaining.popFirst() ?? "") ?? options.captureRuns
             case "--out": options.output = URL(fileURLWithPath: remaining.popFirst() ?? "")
-            case "--data-dir": options.dataDirectory = URL(fileURLWithPath: remaining.popFirst() ?? "", isDirectory: true)
+            case "--data-dir":
+                options.dataDirectory = URL(fileURLWithPath: remaining.popFirst() ?? "", isDirectory: true)
             case "--voice-processing": options.voiceProcessing = remaining.popFirst() == "on"
             case "--ducking-level": options.duckingLevel = remaining.popFirst() ?? options.duckingLevel
             case "--advanced-ducking": options.advancedDucking = remaining.popFirst() != "off"
@@ -76,7 +77,9 @@ func measureStopLatency(_ options: MeasureOptions) throws -> JSONValue {
         let sentAt = uptimeNanoseconds()
         let reply = try client.send(CommandName.playStop).unwrap()
         roundTrips.append(Double(uptimeNanoseconds() - sentAt) / 1e6)
-        guard reply["method"]?.stringValue == "observedRenderedSilence", let value = reply["silencedAfterMs"]?.doubleValue else {
+        guard reply["method"]?.stringValue == "observedRenderedSilence",
+            let value = reply["silencedAfterMs"]?.doubleValue
+        else {
             throw ClientError("unexpected play.stop reply: \(reply)")
         }
         silenced.append(value)
@@ -91,11 +94,13 @@ func measureCaptureDelay(_ options: MeasureOptions) throws -> JSONValue {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let onsetSeconds = 0.4
     let sampleRate = 48_000
-    let samples = Signal.silence(seconds: onsetSeconds, sampleRate: sampleRate, channels: 2)
+    let samples =
+        Signal.silence(seconds: onsetSeconds, sampleRate: sampleRate, channels: 2)
         + Signal.tone(frequency: 1000, amplitude: 0.5, seconds: 0.3, sampleRate: sampleRate, channels: 2)
     let wav = directory.appendingPathComponent("onset.wav")
     try WAVAudio(sampleRate: sampleRate, channels: 2, interleavedSamples: samples).encodedInt16().write(to: wav)
-    let helper = HelperProcess(binary: options.binary, dataDirectory: directory, extraArguments: ["--test-mode", "--capture-file", wav.path])
+    let helper = HelperProcess(
+        binary: options.binary, dataDirectory: directory, extraArguments: ["--test-mode", "--capture-file", wav.path])
     try helper.start()
     defer {
         helper.stop()
@@ -112,7 +117,9 @@ func measureCaptureDelay(_ options: MeasureOptions) throws -> JSONValue {
         let started = try client.send(CommandName.captureStart).unwrap()
         guard let startedAt = started["startedAtUptimeNs"]?.doubleValue else { throw ClientError("no start time") }
         reader.read(for: 2) { data in ToneDetectorIndex.firstLoud(in: data) != nil }
-        guard let index = ToneDetectorIndex.firstLoud(in: reader.data), let arrival = reader.arrivalUptime(ofByte: index * 2) else {
+        guard let index = ToneDetectorIndex.firstLoud(in: reader.data),
+            let arrival = reader.arrivalUptime(ofByte: index * 2)
+        else {
             throw ClientError("tone never arrived")
         }
         let expected = startedAt + onsetSeconds * 1e9
@@ -147,11 +154,14 @@ func measureMicrophoneUsers(_ options: MeasureOptions) throws -> JSONValue {
     return try helper.connect().send(CommandName.micUsers).unwrap()
 }
 
-func withSinkHelper<Value>(_ options: MeasureOptions, label: String, _ body: (HelperProcess, HelperClient, URL) throws -> Value) throws -> Value {
+func withSinkHelper<Value>(
+    _ options: MeasureOptions, label: String, _ body: (HelperProcess, HelperClient, URL) throws -> Value
+) throws -> Value {
     let directory = HelperProcess.temporaryDataDirectory(label: label)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let sink = directory.appendingPathComponent("out.wav")
-    let helper = HelperProcess(binary: options.binary, dataDirectory: directory, extraArguments: ["--test-mode", "--playback-sink", sink.path])
+    let helper = HelperProcess(
+        binary: options.binary, dataDirectory: directory, extraArguments: ["--test-mode", "--playback-sink", sink.path])
     try helper.start()
     defer {
         helper.stop()
@@ -160,11 +170,18 @@ func withSinkHelper<Value>(_ options: MeasureOptions, label: String, _ body: (He
     return try body(helper, try helper.connect(), sink)
 }
 
-func playAndWait(_ client: HelperClient, _ helper: HelperProcess, samples: [Float], rate: Int, speech: String) throws -> (started: ControlEvent, finished: ControlEvent) {
-    let writer = try PlaybackWriter.stream(samples, to: helper.playbackPath, header: PlaybackHeader(sampleRate: rate, speech: speech))
+func playAndWait(_ client: HelperClient, _ helper: HelperProcess, samples: [Float], rate: Int, speech: String) throws
+    -> (started: ControlEvent, finished: ControlEvent)
+{
+    let writer = try PlaybackWriter.stream(
+        samples, to: helper.playbackPath, header: PlaybackHeader(sampleRate: rate, speech: speech))
     defer { writer.close() }
-    let started = try client.waitForEvent(EventName.playStarted, timeout: 5) { $0.data["speech"]?.stringValue == speech }
-    let finished = try client.waitForEvent(EventName.playFinished, timeout: 10) { $0.data["speech"]?.stringValue == speech }
+    let started = try client.waitForEvent(EventName.playStarted, timeout: 5) {
+        $0.data["speech"]?.stringValue == speech
+    }
+    let finished = try client.waitForEvent(EventName.playFinished, timeout: 10) {
+        $0.data["speech"]?.stringValue == speech
+    }
     return (started, finished)
 }
 
@@ -172,7 +189,9 @@ func measureBand(_ options: MeasureOptions) throws -> JSONValue {
     try withSinkHelper(options, label: "band") { helper, client, sink in
         var rows: [JSONValue] = []
         var index = 0
-        for (rate, frequencies) in [(16_000, [1_000.0, 4_000, 6_000, 7_000, 7_500]), (24_000, [1_000.0, 4_000, 8_000, 10_000, 11_000, 11_500])] {
+        for (rate, frequencies) in [
+            (16_000, [1_000.0, 4_000, 6_000, 7_000, 7_500]), (24_000, [1_000.0, 4_000, 8_000, 10_000, 11_000, 11_500]),
+        ] {
             for frequency in frequencies {
                 index += 1
                 let tone = Signal.tone(frequency: frequency, amplitude: 0.5, seconds: 0.5, sampleRate: rate)
@@ -181,7 +200,10 @@ func measureBand(_ options: MeasureOptions) throws -> JSONValue {
                 guard let start = started.data["offlineSinkFrame"]?.intValue else { throw ClientError("no sink frame") }
                 let window = rendered.interleavedSamples[(start + 4_800)..<(start + 19_200)]
                 let amplitude = Goertzel.amplitude(of: frequency, in: window, sampleRate: 48_000)
-                rows.append(["streamRate": .number(rate), "frequencyHz": .number(frequency), "gainDb": .number(20 * log10(amplitude / 0.5))])
+                rows.append([
+                    "streamRate": .number(rate), "frequencyHz": .number(frequency),
+                    "gainDb": .number(20 * log10(amplitude / 0.5)),
+                ])
             }
         }
         return .array(rows)
@@ -196,12 +218,13 @@ func measureTimeline(_ options: MeasureOptions) throws -> JSONValue {
         for run in 0..<options.runs {
             let rate = run % 2 == 0 ? 16_000 : 24_000
             let tone = Signal.tone(frequency: 440, amplitude: 0.5, seconds: 0.4, sampleRate: rate)
-            let (started, finished) = try playAndWait(client, helper, samples: tone, rate: rate, speech: "timeline-\(run)")
+            let (started, finished) = try playAndWait(
+                client, helper, samples: tone, rate: rate, speech: "timeline-\(run)")
             let rendered = try WAVAudio.parse(Data(contentsOf: sink))
             guard let startFrame = started.data["offlineSinkFrame"]?.intValue,
-                  let start = started.data["outputStartUptimeNs"]?.doubleValue,
-                  let end = finished.data["outputEndUptimeNs"]?.doubleValue,
-                  let firstLoud = rendered.interleavedSamples[startFrame...].firstIndex(where: { abs($0) > 0.01 })
+                let start = started.data["outputStartUptimeNs"]?.doubleValue,
+                let end = finished.data["outputEndUptimeNs"]?.doubleValue,
+                let firstLoud = rendered.interleavedSamples[startFrame...].firstIndex(where: { abs($0) > 0.01 })
             else { throw ClientError("incomplete timeline") }
             resamplerDelay[String(rate)]?.append(Double(firstLoud - startFrame) / 48.0)
             eventDelay.append((Double(started.receivedAtUptimeNanoseconds) - start) / 1e6)
@@ -229,7 +252,9 @@ func loopback(_ options: MeasureOptions) throws -> JSONValue {
     click += Signal.tone(frequency: 2_000, amplitude: 0.5, seconds: 0.01, sampleRate: 24_000)
     click += Signal.silence(seconds: 0.7, sampleRate: 24_000)
     client.discardEvents()
-    let writer = try PlaybackWriter.stream(click, to: directory.appendingPathComponent("playback.sock").path, header: PlaybackHeader(sampleRate: 24_000, speech: "loopback"))
+    let writer = try PlaybackWriter.stream(
+        click, to: directory.appendingPathComponent("playback.sock").path,
+        header: PlaybackHeader(sampleRate: 24_000, speech: "loopback"))
     defer { writer.close() }
     var started: ControlEvent?
     let deadline = Date().addingTimeInterval(5)
@@ -239,20 +264,22 @@ func loopback(_ options: MeasureOptions) throws -> JSONValue {
     }
     reader.read(for: 0.3)
     let clocks = client.events(named: EventName.captureClock)
-    let baseline = PCM.rootMeanSquare(PCM.floats(fromInt16LittleEndian: reader.data.prefix(StreamFormat.bytes(forMilliseconds: 800))))
+    let baseline = PCM.rootMeanSquare(
+        PCM.floats(fromInt16LittleEndian: reader.data.prefix(StreamFormat.bytes(forMilliseconds: 800))))
     let samples = PCM.floats(fromInt16LittleEndian: reader.data)
     let threshold = Float(max(0.05, baseline * 8))
     guard let started,
-          let outputStart = started.data["outputStartUptimeNs"]?.doubleValue,
-          let outputLatency = started.data["outputLatencyNs"]?.doubleValue,
-          let clock = clocks.last,
-          let clockFrame = clock.data["frame"]?.doubleValue,
-          let clockUptime = clock.data["uptimeNs"]?.doubleValue,
-          let inputLatency = clock.data["inputLatencyNs"]?.doubleValue
+        let outputStart = started.data["outputStartUptimeNs"]?.doubleValue,
+        let outputLatency = started.data["outputLatencyNs"]?.doubleValue,
+        let clock = clocks.last,
+        let clockFrame = clock.data["frame"]?.doubleValue,
+        let clockUptime = clock.data["uptimeNs"]?.doubleValue,
+        let inputLatency = clock.data["inputLatencyNs"]?.doubleValue
     else { throw ClientError("the playback or the capture clock did not arrive") }
     let expectedClickNs = outputStart + clickOffsetSeconds * 1e9
     let searchFrom = max(0, Int(clockFrame + (expectedClickNs - clockUptime) / 1e9 * 16_000) - 1_600)
-    guard searchFrom < samples.count, let heard = samples[searchFrom...].firstIndex(where: { abs($0) >= threshold }) else {
+    guard searchFrom < samples.count, let heard = samples[searchFrom...].firstIndex(where: { abs($0) >= threshold })
+    else {
         return ["found": false, "thresholdDbfs": .number(PCM.decibelsFullScale(rootMeanSquare: Double(threshold)))]
     }
     let heardAtNs = clockUptime + (Double(heard) - clockFrame) / 16_000 * 1e9
@@ -296,30 +323,41 @@ func echoReturn(_ options: MeasureOptions) throws -> JSONValue {
         if startBytes == nil, !client.events(named: EventName.playStarted).isEmpty { startBytes = reader.data.count }
         if startBytes != nil, !client.events(named: EventName.playFinished).isEmpty { endBytes = reader.data.count }
     }
-    guard let playbackStartBytes = startBytes, let playbackEndBytes = endBytes, playbackEndBytes > playbackStartBytes else {
+    guard let playbackStartBytes = startBytes, let playbackEndBytes = endBytes, playbackEndBytes > playbackStartBytes
+    else {
         throw ClientError("playback did not start and finish while capturing")
     }
     reader.read(for: 0.3)
-    let baseline = PCM.rootMeanSquare(PCM.floats(fromInt16LittleEndian: reader.data.subdata(in: StreamFormat.bytes(forMilliseconds: 300)..<max(StreamFormat.bytes(forMilliseconds: 300), baselineBytes))))
-    let during = PCM.rootMeanSquare(PCM.floats(fromInt16LittleEndian: reader.data.subdata(in: playbackStartBytes..<playbackEndBytes)))
+    let baseline = PCM.rootMeanSquare(
+        PCM.floats(
+            fromInt16LittleEndian: reader.data.subdata(
+                in: StreamFormat.bytes(
+                    forMilliseconds: 300)..<max(StreamFormat.bytes(forMilliseconds: 300), baselineBytes))))
+    let during = PCM.rootMeanSquare(
+        PCM.floats(fromInt16LittleEndian: reader.data.subdata(in: playbackStartBytes..<playbackEndBytes)))
     let playedLevel = PCM.rootMeanSquare(played)
     return [
         "voiceProcessing": .bool(options.voiceProcessing),
         "playedDbfs": .number(PCM.decibelsFullScale(rootMeanSquare: playedLevel)),
         "capturedBaselineDbfs": .number(PCM.decibelsFullScale(rootMeanSquare: baseline)),
         "capturedDuringPlaybackDbfs": .number(PCM.decibelsFullScale(rootMeanSquare: during)),
-        "echoReturnDb": .number(PCM.decibelsFullScale(rootMeanSquare: during) - PCM.decibelsFullScale(rootMeanSquare: playedLevel)),
-        "aboveBaselineDb": .number(PCM.decibelsFullScale(rootMeanSquare: during) - PCM.decibelsFullScale(rootMeanSquare: baseline)),
+        "echoReturnDb": .number(
+            PCM.decibelsFullScale(rootMeanSquare: during) - PCM.decibelsFullScale(rootMeanSquare: playedLevel)),
+        "aboveBaselineDb": .number(
+            PCM.decibelsFullScale(rootMeanSquare: during) - PCM.decibelsFullScale(rootMeanSquare: baseline)),
     ]
 }
 
 func listenFor(_ options: MeasureOptions) throws -> JSONValue {
     let (client, _) = try runningHelper(options)
-    let started = try client.send(CommandName.captureStart, [
-        "voiceProcessing": .bool(options.voiceProcessing),
-        "otherAudioDuckingLevel": .string(options.duckingLevel),
-        "advancedDucking": .bool(options.advancedDucking),
-    ]).unwrap()
+    let started = try client.send(
+        CommandName.captureStart,
+        [
+            "voiceProcessing": .bool(options.voiceProcessing),
+            "otherAudioDuckingLevel": .string(options.duckingLevel),
+            "advancedDucking": .bool(options.advancedDucking),
+        ]
+    ).unwrap()
     let status = try client.send(CommandName.captureStatus).unwrap()
     usleep(useconds_t(options.seconds * 1_000_000))
     let stopped = try client.send(CommandName.captureStop, [:], timeout: 5).unwrap()
@@ -335,7 +373,8 @@ func listenFor(_ options: MeasureOptions) throws -> JSONValue {
 func stopOnSpeakers(_ options: MeasureOptions) throws -> JSONValue {
     let (client, directory) = try runningHelper(options)
     let tone = Signal.tone(frequency: 523, amplitude: 0.2, seconds: 4, sampleRate: StreamFormat.sampleRate)
-    let writer = try PlaybackWriter.stream(tone, to: directory.appendingPathComponent("playback.sock").path, closeWhenDone: false)
+    let writer = try PlaybackWriter.stream(
+        tone, to: directory.appendingPathComponent("playback.sock").path, closeWhenDone: false)
     defer { writer.close() }
     _ = try client.waitForEvent(EventName.playStarted, timeout: 3)
     usleep(1_000_000)
@@ -345,7 +384,9 @@ func stopOnSpeakers(_ options: MeasureOptions) throws -> JSONValue {
 func playLongTone(_ options: MeasureOptions) throws -> JSONValue {
     let (client, directory) = try runningHelper(options)
     let tone = Signal.tone(frequency: 440, amplitude: 0.15, seconds: options.seconds, sampleRate: 24_000)
-    let writer = try PlaybackWriter.stream(tone, to: directory.appendingPathComponent("playback.sock").path, header: PlaybackHeader(sampleRate: 24_000, speech: "attended-tone"))
+    let writer = try PlaybackWriter.stream(
+        tone, to: directory.appendingPathComponent("playback.sock").path,
+        header: PlaybackHeader(sampleRate: 24_000, speech: "attended-tone"))
     defer { writer.close() }
     let started = try client.waitForEvent(EventName.playStarted, timeout: 5)
     let finished = try client.waitForEvent(EventName.playFinished, timeout: options.seconds + 10)
@@ -377,7 +418,9 @@ final class DeviceRig {
 
     init(binary: URL) throws {
         helper = HelperProcess(binary: binary, dataDirectory: HelperProcess.temporaryDataDirectory(label: "devices"))
-        observer = HelperProcess(binary: binary, dataDirectory: HelperProcess.temporaryDataDirectory(label: "observer"), extraArguments: ["--test-mode"])
+        observer = HelperProcess(
+            binary: binary, dataDirectory: HelperProcess.temporaryDataDirectory(label: "observer"),
+            extraArguments: ["--test-mode"])
         try helper.start()
         try observer.start()
         client = try helper.connect()
@@ -463,12 +506,14 @@ final class DeviceRig {
 
     func playTone(seconds: Double, speech: String) throws -> UnixStreamSocket {
         let tone = Signal.tone(frequency: echoToneFrequency, amplitude: 0.05, seconds: seconds, sampleRate: 24_000)
-        return try PlaybackWriter.stream(tone, to: helper.playbackPath, header: PlaybackHeader(sampleRate: 24_000, speech: speech))
+        return try PlaybackWriter.stream(
+            tone, to: helper.playbackPath, header: PlaybackHeader(sampleRate: 24_000, speech: speech))
     }
 
     func play(seconds: Double, speech: String) throws -> UnixStreamSocket {
         let tone = Signal.tone(frequency: 440, amplitude: 0.02, seconds: seconds, sampleRate: 24_000)
-        return try PlaybackWriter.stream(tone, to: helper.playbackPath, header: PlaybackHeader(sampleRate: 24_000, speech: speech))
+        return try PlaybackWriter.stream(
+            tone, to: helper.playbackPath, header: PlaybackHeader(sampleRate: 24_000, speech: speech))
     }
 
     func playedMilliseconds(_ speech: String, timeout: Double) -> Double? {
@@ -476,10 +521,15 @@ final class DeviceRig {
     }
 
     func playback(_ speech: String, timeout: Double) -> (played: Double?, gapMs: Double?) {
-        guard let finished = try? client.waitForEvent(EventName.playFinished, timeout: timeout, matching: { $0.data["speech"]?.stringValue == speech }) else { return (nil, nil) }
+        guard
+            let finished = try? client.waitForEvent(
+                EventName.playFinished, timeout: timeout, matching: { $0.data["speech"]?.stringValue == speech })
+        else { return (nil, nil) }
         let started = client.events(named: EventName.playStarted).last { $0.data["speech"]?.stringValue == speech }
         let played = finished.data["playedMs"]?.doubleValue
-        guard let start = started?.data["outputStartUptimeNs"]?.doubleValue, let end = finished.data["outputEndUptimeNs"]?.doubleValue, let played else { return (played, nil) }
+        guard let start = started?.data["outputStartUptimeNs"]?.doubleValue,
+            let end = finished.data["outputEndUptimeNs"]?.doubleValue, let played
+        else { return (played, nil) }
         return (played, (end - start) / 1e6 - played)
     }
 
@@ -499,16 +549,19 @@ func levelDbfs(_ samples: [Float]) -> Double {
 
 func toneDb(_ samples: [Float]) -> Double {
     guard !samples.isEmpty else { return -120 }
-    let amplitude = Goertzel.amplitude(of: echoToneFrequency, in: samples[...], sampleRate: Double(StreamFormat.sampleRate))
+    let amplitude = Goertzel.amplitude(
+        of: echoToneFrequency, in: samples[...], sampleRate: Double(StreamFormat.sampleRate))
     return amplitude > 0 ? max(-120, 20 * log10(amplitude)) : -120
 }
 
 func devices(_ options: MeasureOptions) throws -> JSONValue {
     let rig = try DeviceRig(binary: options.binary)
     defer { rig.close() }
-    let microphone = try rig.client.send(CommandName.permissionsStatus, ["includeNotifications": false]).unwrap()["microphone"]?.stringValue
+    let microphone = try rig.client.send(CommandName.permissionsStatus, ["includeNotifications": false]).unwrap()[
+        "microphone"]?.stringValue
     guard microphone == "granted" else {
-        throw ClientError("the microphone is \(microphone ?? "unknown") for this process; the devices test never asks for it")
+        throw ClientError(
+            "the microphone is \(microphone ?? "unknown") for this process; the devices test never asks for it")
     }
     try rig.client.send(CommandName.playSetVolume, ["volume": 0.5]).unwrap()
 
@@ -524,11 +577,15 @@ func devices(_ options: MeasureOptions) throws -> JSONValue {
         let (played, gap) = rig.playback(speech, timeout: 6)
         writer.close()
         try rig.client.send(CommandName.captureStop).unwrap()
-        rig.record("capture starts during playback (\(label))", start.ok && level > noiseFloorBoundDbfs && abs((played ?? 0) - 1_500) < 2 && (gap ?? 9_999) < voiceUnitStartGapLimitMs, [
-            "startOk": .bool(start.ok), "startMs": .number(start.milliseconds), "error": .optional(start.error),
-            "samples": .number(heard.count), "capturedDbfs": .number(level),
-            "playedMs": played.map(JSONValue.number) ?? .null, "gapMs": gap.map(JSONValue.number) ?? .null,
-        ])
+        rig.record(
+            "capture starts during playback (\(label))",
+            start.ok && level > noiseFloorBoundDbfs && abs((played ?? 0) - 1_500) < 2
+                && (gap ?? 9_999) < voiceUnitStartGapLimitMs,
+            [
+                "startOk": .bool(start.ok), "startMs": .number(start.milliseconds), "error": .optional(start.error),
+                "samples": .number(heard.count), "capturedDbfs": .number(level),
+                "playedMs": played.map(JSONValue.number) ?? .null, "gapMs": gap.map(JSONValue.number) ?? .null,
+            ])
         usleep(200_000)
     }
 
@@ -549,12 +606,17 @@ func devices(_ options: MeasureOptions) throws -> JSONValue {
         let floor = levelDbfs(baseline)
         let rise = toneDb(during) - toneDb(baseline)
         let echoMustRise = !voiceProcessing
-        rig.record("playback starts during capture (\(label))", start.ok && floor > noiseFloorBoundDbfs && levelDbfs(during) > noiseFloorBoundDbfs && (!echoMustRise || rise > echoRiseBoundDb) && abs((played ?? 0) - 1_200) < 2 && output > 0.001, [
-            "startOk": .bool(start.ok), "error": .optional(start.error),
-            "noiseFloorDbfs": .number(floor), "capturedDuringPlaybackDbfs": .number(levelDbfs(during)),
-            "toneBeforeDb": .number(toneDb(baseline)), "toneDuringDb": .number(toneDb(during)), "ownVoiceRiseDb": .number(rise),
-            "playedMs": played.map(JSONValue.number) ?? .null, "maximumOutputLevel": .number(output),
-        ])
+        rig.record(
+            "playback starts during capture (\(label))",
+            start.ok && floor > noiseFloorBoundDbfs && levelDbfs(during) > noiseFloorBoundDbfs
+                && (!echoMustRise || rise > echoRiseBoundDb) && abs((played ?? 0) - 1_200) < 2 && output > 0.001,
+            [
+                "startOk": .bool(start.ok), "error": .optional(start.error),
+                "noiseFloorDbfs": .number(floor), "capturedDuringPlaybackDbfs": .number(levelDbfs(during)),
+                "toneBeforeDb": .number(toneDb(baseline)), "toneDuringDb": .number(toneDb(during)),
+                "ownVoiceRiseDb": .number(rise),
+                "playedMs": played.map(JSONValue.number) ?? .null, "maximumOutputLevel": .number(output),
+            ])
         usleep(200_000)
     }
 
@@ -568,19 +630,27 @@ func devices(_ options: MeasureOptions) throws -> JSONValue {
     var togglesOk = toggleStart.ok
     for enabled in [true, false, true] {
         let began = uptimeNanoseconds()
-        let reply = try rig.client.send(CommandName.captureSetVoiceProcessing, ["voiceProcessing": .bool(enabled)], timeout: 10)
+        let reply = try rig.client.send(
+            CommandName.captureSetVoiceProcessing, ["voiceProcessing": .bool(enabled)], timeout: 10)
         let milliseconds = Double(uptimeNanoseconds() - began) / 1e6
         let level = levelDbfs(rig.captured(for: 0.4))
         togglesOk = togglesOk && reply.failure == nil && level > noiseFloorBoundDbfs
-        toggles.append(["voiceProcessing": .bool(enabled), "ok": .bool(reply.failure == nil), "switchMs": .number(milliseconds), "capturedDbfs": .number(level)])
+        toggles.append([
+            "voiceProcessing": .bool(enabled), "ok": .bool(reply.failure == nil), "switchMs": .number(milliseconds),
+            "capturedDbfs": .number(level),
+        ])
     }
     let (toggledPlayed, toggledGap) = rig.playback(speech, timeout: 20)
     writer.close()
     try rig.client.send(CommandName.captureStop).unwrap()
     let toggleGapLimit = Double(toggles.count) * voiceUnitStartGapLimitMs
-    rig.record("voice processing toggled during capture and playback", togglesOk && abs((toggledPlayed ?? 0) - 8_000) < 2 && (toggledGap ?? 9_999) < toggleGapLimit, [
-        "toggles": .array(toggles), "playedMs": toggledPlayed.map(JSONValue.number) ?? .null, "gapMs": toggledGap.map(JSONValue.number) ?? .null,
-    ])
+    rig.record(
+        "voice processing toggled during capture and playback",
+        togglesOk && abs((toggledPlayed ?? 0) - 8_000) < 2 && (toggledGap ?? 9_999) < toggleGapLimit,
+        [
+            "toggles": .array(toggles), "playedMs": toggledPlayed.map(JSONValue.number) ?? .null,
+            "gapMs": toggledGap.map(JSONValue.number) ?? .null,
+        ])
     try rig.client.send(CommandName.captureSetVoiceProcessing, ["voiceProcessing": false]).unwrap()
 
     let muteStart = try rig.startCapture(voiceProcessing: true)
@@ -592,11 +662,15 @@ func devices(_ options: MeasureOptions) throws -> JSONValue {
     usleep(2_500_000)
     let heldAfter = try rig.held()
     let observedAfter = try rig.observerSeesHelper()
-    rig.record("stopping releases the device, and the system agrees", muteStart.ok && muteFloor > noiseFloorBoundDbfs && heldWhile && observedWhile && !heldAfter && !observedAfter && stopReply["released"] == true, [
-        "noiseFloorDbfs": .number(muteFloor),
-        "heldWhileCapturing": .bool(heldWhile), "otherProcessSawItWhileCapturing": .bool(observedWhile),
-        "heldAfterStop": .bool(heldAfter), "otherProcessSawItAfterStop": .bool(observedAfter),
-    ])
+    rig.record(
+        "stopping releases the device, and the system agrees",
+        muteStart.ok && muteFloor > noiseFloorBoundDbfs && heldWhile && observedWhile && !heldAfter && !observedAfter
+            && stopReply["released"] == true,
+        [
+            "noiseFloorDbfs": .number(muteFloor),
+            "heldWhileCapturing": .bool(heldWhile), "otherProcessSawItWhileCapturing": .bool(observedWhile),
+            "heldAfterStop": .bool(heldAfter), "otherProcessSawItAfterStop": .bool(observedAfter),
+        ])
 
     var cycles: [JSONValue] = []
     var cyclesOk = true
@@ -607,17 +681,23 @@ func devices(_ options: MeasureOptions) throws -> JSONValue {
         let stop = try rig.client.send(CommandName.captureStop).unwrap()
         let released = stop["released"]?.boolValue ?? false
         cyclesOk = cyclesOk && start.ok && level > noiseFloorBoundDbfs && released
-        cycles.append(["vp": .bool(voiceProcessing), "ok": .bool(start.ok && level > noiseFloorBoundDbfs), "startMs": .number(start.milliseconds), "capturedDbfs": .number(level), "released": .bool(released)])
+        cycles.append([
+            "vp": .bool(voiceProcessing), "ok": .bool(start.ok && level > noiseFloorBoundDbfs),
+            "startMs": .number(start.milliseconds), "capturedDbfs": .number(level), "released": .bool(released),
+        ])
     }
     usleep(2_500_000)
     let observedAtEnd = try rig.observerSeesHelper()
     let startTimes = cycles.compactMap { $0["startMs"]?.doubleValue }
     let cycleLevels = cycles.compactMap { $0["capturedDbfs"]?.doubleValue }
-    rig.record("20 start and stop cycles", cyclesOk && !observedAtEnd, [
-        "capturedDbfs": summary(cycleLevels),
-        "cycles": .number(cycles.count), "failed": .number(cycles.filter { $0["ok"] != true || $0["released"] != true }.count),
-        "startMs": summary(startTimes), "otherProcessSawItAtEnd": .bool(observedAtEnd),
-    ])
+    rig.record(
+        "20 start and stop cycles", cyclesOk && !observedAtEnd,
+        [
+            "capturedDbfs": summary(cycleLevels),
+            "cycles": .number(cycles.count),
+            "failed": .number(cycles.filter { $0["ok"] != true || $0["released"] != true }.count),
+            "startMs": summary(startTimes), "otherProcessSawItAtEnd": .bool(observedAtEnd),
+        ])
     try checkTheCompactWindow(rig)
     return ["checks": .array(rig.checks), "failures": .number(rig.failures)]
 }
@@ -625,7 +705,9 @@ func devices(_ options: MeasureOptions) throws -> JSONValue {
 func cpuSeconds(of process: Process) -> Double {
     var info = rusage_info_v2()
     let status = withUnsafeMutablePointer(to: &info) { pointer in
-        pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(process.processIdentifier, RUSAGE_INFO_V2, $0) }
+        pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
+            proc_pid_rusage(process.processIdentifier, RUSAGE_INFO_V2, $0)
+        }
     }
     guard status == 0 else { return .nan }
     var timebase = mach_timebase_info_data_t()
@@ -672,10 +754,11 @@ func zerosBetweenSound(_ events: [ControlEvent], _ key: String) -> Int {
 }
 
 func recordedFrames(_ events: [ControlEvent], level: String, bands: String) -> JSONValue {
-    .array(events.compactMap { event in
-        guard let value = event.data[level], let spectrum = event.data[bands] else { return nil }
-        return ["level": value, "bands": spectrum]
-    })
+    .array(
+        events.compactMap { event in
+            guard let value = event.data[level], let spectrum = event.data[bands] else { return nil }
+            return ["level": value, "bands": spectrum]
+        })
 }
 
 func rawBandDecibels(_ samples: [Float], sampleRate: Int = StreamFormat.sampleRate) -> JSONValue {
@@ -691,14 +774,16 @@ func rawBandDecibels(_ samples: [Float], sampleRate: Int = StreamFormat.sampleRa
     guard !frames.isEmpty else { return .null }
     let rounded = { (value: Double) in JSONValue.number((value * 10).rounded() / 10) }
     let percentile = { (share: Double) -> JSONValue in
-        .array((0..<SpectrumBands.count).map { band in
-            let sorted = frames.map { $0[band] }.sorted()
-            return rounded(sorted[min(sorted.count - 1, Int(Double(sorted.count) * share))])
-        })
+        .array(
+            (0..<SpectrumBands.count).map { band in
+                let sorted = frames.map { $0[band] }.sorted()
+                return rounded(sorted[min(sorted.count - 1, Int(Double(sorted.count) * share))])
+            })
     }
     return [
         "frames": .number(frames.count),
-        "maximumDbfsPerBand": .array((0..<SpectrumBands.count).map { band in rounded(frames.map { $0[band] }.max() ?? -120) }),
+        "maximumDbfsPerBand": .array(
+            (0..<SpectrumBands.count).map { band in rounded(frames.map { $0[band] }.max() ?? -120) }),
         "medianDbfsPerBand": percentile(0.5),
         "p90DbfsPerBand": percentile(0.9),
         "p99DbfsPerBand": percentile(0.99),
@@ -710,8 +795,11 @@ let defaultSpeechVolume: Float = 0.8
 func spectrumOnDevices(_ options: MeasureOptions) throws -> JSONValue {
     let rig = try DeviceRig(binary: options.binary)
     defer { rig.close() }
-    let microphone = try rig.client.send(CommandName.permissionsStatus, ["includeNotifications": false]).unwrap()["microphone"]?.stringValue
-    guard microphone == "granted" else { throw ClientError("the microphone is \(microphone ?? "unknown") for this process; this never asks for it") }
+    let microphone = try rig.client.send(CommandName.permissionsStatus, ["includeNotifications": false]).unwrap()[
+        "microphone"]?.stringValue
+    guard microphone == "granted" else {
+        throw ClientError("the microphone is \(microphone ?? "unknown") for this process; this never asks for it")
+    }
     try rig.client.send(CommandName.playSetVolume, ["volume": .number(Double(defaultSpeechVolume))]).unwrap()
     let process = rig.helper.process
     let seconds = options.seconds
@@ -735,12 +823,14 @@ func spectrumOnDevices(_ options: MeasureOptions) throws -> JSONValue {
 
     let played = try options.play.map { try WAVAudio.parse(Data(contentsOf: $0)) }
     let playedRate = played?.sampleRate ?? 24_000
-    let speech = played?.interleavedSamples ?? Signal.speechLike(amplitude: 0.3, seconds: seconds + 1, sampleRate: playedRate)
+    let speech =
+        played?.interleavedSamples ?? Signal.speechLike(amplitude: 0.3, seconds: seconds + 1, sampleRate: playedRate)
     let speakingSeconds = played.map { Double($0.frameCount) / Double($0.sampleRate) } ?? seconds
     rig.client.discardEvents()
     var heard: [Float] = []
     let speaking = try phase {
-        let writer = try PlaybackWriter.stream(speech, to: rig.helper.playbackPath, header: PlaybackHeader(sampleRate: playedRate, speech: "spectrum"))
+        let writer = try PlaybackWriter.stream(
+            speech, to: rig.helper.playbackPath, header: PlaybackHeader(sampleRate: playedRate, speech: "spectrum"))
         defer { writer.close() }
         _ = try rig.client.waitForEvent(EventName.playStarted, timeout: 5)
         heard = rig.captured(for: speakingSeconds)
@@ -781,7 +871,8 @@ func spectrumOnDevices(_ options: MeasureOptions) throws -> JSONValue {
 func spectrumOfACaptureFile(_ options: MeasureOptions) throws -> JSONValue {
     guard let file = options.captureFile else { throw ClientError("--capture-file is required") }
     let directory = HelperProcess.temporaryDataDirectory(label: "spectrum-capture")
-    let helper = HelperProcess(binary: options.binary, dataDirectory: directory, extraArguments: ["--test-mode", "--capture-file", file.path])
+    let helper = HelperProcess(
+        binary: options.binary, dataDirectory: directory, extraArguments: ["--test-mode", "--capture-file", file.path])
     try helper.start()
     defer {
         helper.stop()
@@ -795,7 +886,8 @@ func spectrumOfACaptureFile(_ options: MeasureOptions) throws -> JSONValue {
     usleep(100_000)
     let events = client.events(named: EventName.levels)
     if let framesOutput = options.framesOutput {
-        try (["personSpeaking": recordedFrames(events, level: "input", bands: "inputBands")] as JSONValue).lineEncoded.write(to: framesOutput)
+        try (["personSpeaking": recordedFrames(events, level: "input", bands: "inputBands")] as JSONValue).lineEncoded
+            .write(to: framesOutput)
     }
     return [
         "inputBands": bandReport(bandsOf(events, "inputBands")),
@@ -807,11 +899,11 @@ func spectrumOfACaptureFile(_ options: MeasureOptions) throws -> JSONValue {
 func writeFacePage(in directory: URL) throws -> URL {
     let url = directory.appendingPathComponent("face.html")
     let html = """
-    <!doctype html><html><body style="margin:0;background:transparent;font:13px -apple-system">
-    <div data-window-drag style="position:fixed;inset:0;display:grid;place-items:center;color:white">
-      <button style="background:none;border:1px solid #fff8;color:white;border-radius:12px">Falar</button>
-    </div></body></html>
-    """
+        <!doctype html><html><body style="margin:0;background:transparent;font:13px -apple-system">
+        <div data-window-drag style="position:fixed;inset:0;display:grid;place-items:center;color:white">
+          <button style="background:none;border:1px solid #fff8;color:white;border-radius:12px">Falar</button>
+        </div></body></html>
+        """
     try Data(html.utf8).write(to: url)
     return url
 }
@@ -823,7 +915,8 @@ func checkTheCompactWindow(_ rig: DeviceRig) throws {
     usleep(500_000)
     let inspected = try rig.client.send(CommandName.windowInspect).unwrap()
     try rig.client.send(CommandName.windowHide).unwrap()
-    let ok = inspected["windowUnderCenter"] == true && inspected["windowUnderCorner"] == false
+    let ok =
+        inspected["windowUnderCenter"] == true && inspected["windowUnderCorner"] == false
         && inspected["hitCenterIsPage"] == true && inspected["ignoresMouseEvents"] == false
         && inspected["canBecomeKey"] == false && inspected["glass"]?["masked"] == true && inspected["square"] == true
     rig.record("the compact window takes the mouse inside its circle only", ok, ["inspected": inspected])
@@ -831,7 +924,8 @@ func checkTheCompactWindow(_ rig: DeviceRig) throws {
 
 let arguments = Array(CommandLine.arguments.dropFirst())
 let subcommand = arguments.first.flatMap { $0.hasPrefix("--") ? nil : $0 } ?? "series"
-let options = MeasureOptions.parse(subcommand == "series" && arguments.first != "series" ? arguments : Array(arguments.dropFirst()))
+let options = MeasureOptions.parse(
+    subcommand == "series" && arguments.first != "series" ? arguments : Array(arguments.dropFirst()))
 do {
     let report: JSONValue
     switch subcommand {

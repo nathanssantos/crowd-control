@@ -3,7 +3,8 @@ import HelperClient
 import HelperProtocol
 import Testing
 
-private let packageRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+private let packageRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+    .deletingLastPathComponent()
 
 private struct Fixture {
     let root: JSONValue
@@ -36,7 +37,9 @@ private func kind(_ value: JSONValue) -> String {
     }
 }
 
-private func shapeMismatches(_ actual: JSONValue, _ expected: JSONValue, optional: Set<String> = [], path: String) -> [String] {
+private func shapeMismatches(_ actual: JSONValue, _ expected: JSONValue, optional: Set<String> = [], path: String)
+    -> [String]
+{
     switch (actual, expected) {
     case (.null, _), (_, .null):
         return []
@@ -109,9 +112,12 @@ private final class ShapeChecker {
         let wav = directory.appendingPathComponent("in.wav")
         let tone = Signal.tone(frequency: 300, amplitude: 0.3, seconds: 1.2, sampleRate: 48_000)
         try WAVAudio(sampleRate: 48_000, channels: 1, interleavedSamples: tone).encodedInt16().write(to: wav)
-        let process = HelperProcess(binary: HelperProcess.locateBinary(packageRoot: packageRoot), dataDirectory: directory, extraArguments: [
-            "--test-mode", "--capture-file", wav.path, "--playback-sink", directory.appendingPathComponent("out.wav").path,
-        ])
+        let process = HelperProcess(
+            binary: HelperProcess.locateBinary(packageRoot: packageRoot), dataDirectory: directory,
+            extraArguments: [
+                "--test-mode", "--capture-file", wav.path, "--playback-sink",
+                directory.appendingPathComponent("out.wav").path,
+            ])
         try process.start()
         defer {
             process.stop()
@@ -127,7 +133,8 @@ private final class ShapeChecker {
         let pid = try #require(front["app"]?["pid"]?.intValue)
         try checker.command(client, CommandName.appActivate, ["pid": .number(pid)])
 
-        try checker.command(client, CommandName.hotkeySet, ["key": "F19", "modifiers": ["control", "option", "command", "shift"]])
+        try checker.command(
+            client, CommandName.hotkeySet, ["key": "F19", "modifiers": ["control", "option", "command", "shift"]])
         try checker.command(client, CommandName.testInjectHotkey, ["phase": "pressed"])
         try checker.command(client, CommandName.testInjectHotkey, ["phase": "released"])
         try checker.event(try client.waitForEvent(EventName.hotkeyReleased, timeout: 2))
@@ -141,7 +148,8 @@ private final class ShapeChecker {
         try checker.command(client, CommandName.captureStop)
 
         let short = Signal.tone(frequency: 440, amplitude: 0.5, seconds: 0.3, sampleRate: 24_000)
-        let first = try PlaybackWriter.stream(short, to: process.playbackPath, header: PlaybackHeader(sampleRate: 24_000, speech: "fixture-1"))
+        let first = try PlaybackWriter.stream(
+            short, to: process.playbackPath, header: PlaybackHeader(sampleRate: 24_000, speech: "fixture-1"))
         try checker.event(try client.waitForEvent(EventName.playFinished, timeout: 3))
         first.close()
         try checker.command(client, CommandName.playStatus)
@@ -149,7 +157,8 @@ private final class ShapeChecker {
         let long = Signal.tone(frequency: 440, amplitude: 0.5, seconds: 3, sampleRate: 16_000)
         let second = try PlaybackWriter.stream(long, to: process.playbackPath, closeWhenDone: false)
         defer { second.close() }
-        try checker.event(try client.waitForEvent(EventName.playStarted, timeout: 3) { $0.data["speech"] != "fixture-1" })
+        try checker.event(
+            try client.waitForEvent(EventName.playStarted, timeout: 3) { $0.data["speech"] != "fixture-1" })
         let refused = try UnixStreamSocket(path: process.playbackPath)
         try checker.event(try client.waitForEvent(EventName.playRefused, timeout: 2))
         refused.close()
@@ -169,8 +178,16 @@ private final class ShapeChecker {
         try checker.command(client, CommandName.windowState)
         try checker.command(client, CommandName.windowInspect)
         try checker.command(client, CommandName.testWindowPointer, ["kind": "moved", "x": 0.5, "y": 0.5])
-        try checker.command(client, CommandName.windowSetMenu, ["items": [["id": "window.maximize", "label": "Maximizar"], ["separator": true], ["label": "Mais", "items": [["id": "ask.later", "label": "Perguntar depois"]]]]])
-        try checker.command(client, CommandName.windowShow, ["url": .string(page.absoluteString), "token": "abc", "mode": "widget"])
+        try checker.command(
+            client, CommandName.windowSetMenu,
+            [
+                "items": [
+                    ["id": "window.maximize", "label": "Maximizar"], ["separator": true],
+                    ["label": "Mais", "items": [["id": "ask.later", "label": "Perguntar depois"]]],
+                ]
+            ])
+        try checker.command(
+            client, CommandName.windowShow, ["url": .string(page.absoluteString), "token": "abc", "mode": "widget"])
         try checker.event(try client.waitForEvent(EventName.windowLoaded, timeout: 10))
         try checker.command(client, CommandName.testWindowScript, ["script": "location.hash"])
         try checker.command(client, CommandName.windowSetFrame, ["width": 400, "height": 150])

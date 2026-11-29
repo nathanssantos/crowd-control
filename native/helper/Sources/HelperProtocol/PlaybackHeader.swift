@@ -28,7 +28,9 @@ public struct PlaybackHeader: Equatable, Sendable {
         guard Array(bytes[0..<compared]) == Array(magic[0..<compared]) else { return .raw }
         guard bytes.count >= magic.count else { return streamEnded ? .raw : .needMoreBytes }
         guard let newline = bytes.firstIndex(of: 0x0A) else {
-            if bytes.count > maximumBytes || streamEnded { return .invalid("the header has no newline within \(maximumBytes) bytes") }
+            if bytes.count > maximumBytes || streamEnded {
+                return .invalid("the header has no newline within \(maximumBytes) bytes")
+            }
             return .needMoreBytes
         }
         guard newline < maximumBytes else { return .invalid("the header is longer than \(maximumBytes) bytes") }
@@ -59,7 +61,9 @@ public struct PlaybackHeader: Equatable, Sendable {
             switch parts[0] {
             case "rate":
                 guard let rate = Int(value), sampleRates.contains(rate) else {
-                    return .failure(Reason(description: "rate must be one of \(sampleRates.map(String.init).joined(separator: ", "))"))
+                    return .failure(
+                        Reason(
+                            description: "rate must be one of \(sampleRates.map(String.init).joined(separator: ", "))"))
                 }
                 sampleRate = rate
             case "speech":

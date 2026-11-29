@@ -31,7 +31,9 @@ import Testing
     }
 
     @Test func paramsThatAreNotAnObjectAreRefused() {
-        guard case .failure(let failure) = ControlRequest.parse(line: Data(#"{"id":1,"command":"a","params":[1]}"#.utf8)) else {
+        guard
+            case .failure(let failure) = ControlRequest.parse(line: Data(#"{"id":1,"command":"a","params":[1]}"#.utf8))
+        else {
             Issue.record("array params accepted")
             return
         }
@@ -50,7 +52,9 @@ import Testing
 
     @Test func anIntegerParamRefusesFractions() {
         let request = ControlRequest(id: 1, command: "x", params: ["windowId": 1.5])
-        #expect(throws: ControlFailure.invalidParam("windowId", "must be an integer")) { try request.integer("windowId") }
+        #expect(throws: ControlFailure.invalidParam("windowId", "must be an integer")) {
+            try request.integer("windowId")
+        }
     }
 }
 
@@ -165,7 +169,9 @@ import Testing
         var data = WAVHeader.int16(sampleRate: 16_000, channels: 1, dataBytes: 8)
         data.replaceSubrange(20..<22, with: [3, 0])
         data.replaceSubrange(34..<36, with: [32, 0])
-        for value: Float in [0.25, -0.75] { withUnsafeBytes(of: value.bitPattern.littleEndian) { data.append(contentsOf: $0) } }
+        for value: Float in [0.25, -0.75] {
+            withUnsafeBytes(of: value.bitPattern.littleEndian) { data.append(contentsOf: $0) }
+        }
         #expect(try WAVAudio.parse(data).interleavedSamples == [0.25, -0.75])
     }
 
@@ -202,12 +208,16 @@ import Testing
 
     @Test func aLetterAloneWouldStealTypingAndIsRefused() {
         #expect(throws: HotkeySpec.ParseError.needsModifier("a")) { try HotkeySpec.parse(key: "a", modifiers: []) }
-        #expect(throws: HotkeySpec.ParseError.needsModifier("a")) { try HotkeySpec.parse(key: "a", modifiers: ["shift"]) }
+        #expect(throws: HotkeySpec.ParseError.needsModifier("a")) {
+            try HotkeySpec.parse(key: "a", modifiers: ["shift"])
+        }
     }
 
     @Test func unknownKeysAndModifiersAreNamed() {
         #expect(throws: HotkeySpec.ParseError.unknownKey("hyper")) { try HotkeySpec.parse(key: "hyper", modifiers: []) }
-        #expect(throws: HotkeySpec.ParseError.unknownModifier("fn")) { try HotkeySpec.parse(key: "f5", modifiers: ["fn"]) }
+        #expect(throws: HotkeySpec.ParseError.unknownModifier("fn")) {
+            try HotkeySpec.parse(key: "f5", modifiers: ["fn"])
+        }
     }
 }
 
@@ -218,7 +228,11 @@ import Testing
     }
 
     @Test func onlyTheTestHooksAreTestModeOnly() {
-        #expect(CommandCatalog.all.filter(\.testModeOnly).map(\.name) == [CommandName.testInjectHotkey, CommandName.testSetCaptureFile, CommandName.testMenuSelect, CommandName.testWindowScript, CommandName.testWindowPointer])
+        #expect(
+            CommandCatalog.all.filter(\.testModeOnly).map(\.name) == [
+                CommandName.testInjectHotkey, CommandName.testSetCaptureFile, CommandName.testMenuSelect,
+                CommandName.testWindowScript, CommandName.testWindowPointer,
+            ])
     }
 
     @Test func theCommandsThatTouchAPermissionDeclareIt() {
@@ -234,7 +248,8 @@ import Testing
     }
 
     @Test func voiceProcessingParamsOverrideOnlyWhatTheyName() throws {
-        let request = ControlRequest(id: 1, command: "x", params: ["voiceProcessing": true, "otherAudioDuckingLevel": "max"])
+        let request = ControlRequest(
+            id: 1, command: "x", params: ["voiceProcessing": true, "otherAudioDuckingLevel": "max"])
         let settings = try VoiceProcessingSettings.listeningOnly.applying(request)
         #expect(settings == VoiceProcessingSettings(enabled: true, otherAudioDuckingLevel: .max, advancedDucking: true))
     }
@@ -275,16 +290,25 @@ import Testing
 
     @Test func aHeaderGivesTheRateTheSpeechAndHowManyBytesItTook() {
         let bytes = Data("CCPCM/1 rate=24000 speech=reply-42\n".utf8) + Data([0x10, 0x20])
-        #expect(PlaybackHeader.detect(bytes) == .header(PlaybackHeader(sampleRate: 24_000, speech: "reply-42"), consumedBytes: bytes.count - 2))
+        #expect(
+            PlaybackHeader.detect(bytes)
+                == .header(PlaybackHeader(sampleRate: 24_000, speech: "reply-42"), consumedBytes: bytes.count - 2))
     }
 
     @Test func theFieldsMayComeInAnyOrderAndRateDefaultsToSixteenKilohertz() {
-        #expect(PlaybackHeader.detect(Data("CCPCM/1 speech=a\n".utf8)) == .header(PlaybackHeader(sampleRate: 16_000, speech: "a"), consumedBytes: 17))
-        #expect(PlaybackHeader.detect(Data("CCPCM/1 speech=a rate=16000\n".utf8)) == .header(PlaybackHeader(sampleRate: 16_000, speech: "a"), consumedBytes: 28))
+        #expect(
+            PlaybackHeader.detect(Data("CCPCM/1 speech=a\n".utf8))
+                == .header(PlaybackHeader(sampleRate: 16_000, speech: "a"), consumedBytes: 17))
+        #expect(
+            PlaybackHeader.detect(Data("CCPCM/1 speech=a rate=16000\n".utf8))
+                == .header(PlaybackHeader(sampleRate: 16_000, speech: "a"), consumedBytes: 28))
     }
 
     @Test func aWrongRateAnUnknownFieldOrABadSpeechIsInvalid() {
-        for line in ["CCPCM/1 rate=44100\n", "CCPCM/1 rate=24000 volume=2\n", "CCPCM/1 speech=has/slash\n", "CCPCM/1 rate\n", "CCPCM/1 \n"] {
+        for line in [
+            "CCPCM/1 rate=44100\n", "CCPCM/1 rate=24000 volume=2\n", "CCPCM/1 speech=has/slash\n", "CCPCM/1 rate\n",
+            "CCPCM/1 \n",
+        ] {
             guard case .invalid = PlaybackHeader.detect(Data(line.utf8)) else {
                 Issue.record("accepted \(line)")
                 continue
@@ -338,7 +362,8 @@ private func lineData(_ value: JSONValue) -> Data {
     @Test func everyFixtureResponseAndFailureParsesAsAResponse() throws {
         let fixture = try loadFixture()
         for (name, entry) in fixture["commands"]?.objectValue ?? [:] {
-            guard case .response(_, .success) = ControlInbound.parse(line: lineData(try #require(entry["response"]))) else {
+            guard case .response(_, .success) = ControlInbound.parse(line: lineData(try #require(entry["response"])))
+            else {
                 Issue.record("the response of \(name) is not a success line")
                 continue
             }
@@ -354,7 +379,8 @@ private func lineData(_ value: JSONValue) -> Data {
 
     @Test func everyFixtureEventParsesWithTheNameItIsFiledUnder() throws {
         for (name, entry) in try loadFixture()["events"]?.objectValue ?? [:] {
-            guard case .event(let parsedName, _, _) = ControlInbound.parse(line: lineData(try #require(entry["line"]))) else {
+            guard case .event(let parsedName, _, _) = ControlInbound.parse(line: lineData(try #require(entry["line"])))
+            else {
                 Issue.record("\(name) is not an event line")
                 continue
             }
@@ -365,7 +391,9 @@ private func lineData(_ value: JSONValue) -> Data {
     @Test func theFixtureHeaderLineIsAValidPlaybackHeader() throws {
         let header = try #require(try loadFixture()["playbackHeader"])
         let line = try #require(header["line"]?.stringValue)
-        #expect(PlaybackHeader.detect(Data(line.utf8)) == .header(PlaybackHeader(sampleRate: 24_000, speech: "reply-42"), consumedBytes: line.utf8.count))
+        #expect(
+            PlaybackHeader.detect(Data(line.utf8))
+                == .header(PlaybackHeader(sampleRate: 24_000, speech: "reply-42"), consumedBytes: line.utf8.count))
         #expect(header["sampleRates"]?.arrayValue?.compactMap(\.intValue) == PlaybackHeader.sampleRates)
     }
 }

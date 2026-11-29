@@ -27,7 +27,11 @@ final class ControlServer {
                 for output in framer.append(data) {
                     switch output {
                     case .overflow:
-                        connection.send(ControlLine.failure(id: .null, failure: ControlFailure(code: ErrorCode.lineTooLong, message: "The line is longer than 1 MiB.")))
+                        connection.send(
+                            ControlLine.failure(
+                                id: .null,
+                                failure: ControlFailure(
+                                    code: ErrorCode.lineTooLong, message: "The line is longer than 1 MiB.")))
                     case .line(let line):
                         switch ControlRequest.parse(line: line) {
                         case .failure(let parseFailure):
@@ -72,12 +76,14 @@ final class CaptureStreamServer {
 
     private func accept(_ descriptor: Int32, queue: DispatchQueue) {
         var connection: StreamConnection?
-        let created = StreamConnection(descriptor: descriptor, queue: queue, onData: { _ in }, onClose: { [weak self] in
-            guard let self, let connection else { return }
-            self.lock.lock()
-            self.clients[connection.identifier] = nil
-            self.lock.unlock()
-        })
+        let created = StreamConnection(
+            descriptor: descriptor, queue: queue, onData: { _ in },
+            onClose: { [weak self] in
+                guard let self, let connection else { return }
+                self.lock.lock()
+                self.clients[connection.identifier] = nil
+                self.lock.unlock()
+            })
         connection = created
         lock.lock()
         clients[created.identifier] = created

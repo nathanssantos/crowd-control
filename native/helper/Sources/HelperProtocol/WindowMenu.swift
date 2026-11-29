@@ -21,7 +21,10 @@ public struct WindowMenuItem: Equatable, Sendable {
     public let separator: Bool
     public let items: [WindowMenuItem]
 
-    public init(id: String?, label: String, enabled: Bool = true, checked: Bool = false, separator: Bool = false, items: [WindowMenuItem] = []) {
+    public init(
+        id: String?, label: String, enabled: Bool = true, checked: Bool = false, separator: Bool = false,
+        items: [WindowMenuItem] = []
+    ) {
         self.id = id
         self.label = label
         self.enabled = enabled
@@ -52,7 +55,9 @@ public struct WindowMenuItem: Equatable, Sendable {
 
     public static func parseList(_ value: JSONValue?, depth: Int = 0) throws -> [WindowMenuItem] {
         guard let array = value?.arrayValue else { throw ParseError(description: "items must be a list") }
-        guard array.count <= maximumItems else { throw ParseError(description: "a menu has at most \(maximumItems) items") }
+        guard array.count <= maximumItems else {
+            throw ParseError(description: "a menu has at most \(maximumItems) items")
+        }
         return try array.map { try parse($0, depth: depth) }
     }
 
@@ -70,7 +75,9 @@ public struct WindowMenuItem: Equatable, Sendable {
             children = []
         }
         let id = value["id"]?.stringValue
-        guard id != nil || !children.isEmpty else { throw ParseError(description: "an item without a submenu needs an id") }
+        guard id != nil || !children.isEmpty else {
+            throw ParseError(description: "an item without a submenu needs an id")
+        }
         return WindowMenuItem(
             id: id,
             label: label,
@@ -109,7 +116,9 @@ public enum WindowURL {
     }
 
     public static func withoutFragment(_ url: URL) -> String {
-        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url.absoluteString }
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            return url.absoluteString
+        }
         components.fragment = nil
         return components.url?.absoluteString ?? url.absoluteString
     }

@@ -8,7 +8,9 @@ final class AssistantWebView: WKWebView {
     private(set) var lastMouseDown: NSEvent?
     private var hoverArea: NSTrackingArea?
 
-    static let hoverOptions: NSTrackingArea.Options = [.activeAlways, .mouseMoved, .mouseEnteredAndExited, .inVisibleRect]
+    static let hoverOptions: NSTrackingArea.Options = [
+        .activeAlways, .mouseMoved, .mouseEnteredAndExited, .inVisibleRect,
+    ]
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
@@ -26,7 +28,9 @@ final class AssistantWebView: WKWebView {
     }
 
     var tracksHoverWhenInactive: Bool {
-        trackingAreas.contains { $0.owner === self && $0.options.contains(.activeAlways) && $0.options.contains(.mouseMoved) }
+        trackingAreas.contains {
+            $0.owner === self && $0.options.contains(.activeAlways) && $0.options.contains(.mouseMoved)
+        }
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -118,58 +122,58 @@ enum WindowPageScript {
     static let hoverAttribute = "data-window-hover"
     static let hoverFunction = "__crowdControlHover"
     static let source = """
-    document.addEventListener('pointerdown', (event) => {
-      if (event.button !== 0 || !(event.target instanceof Element)) return;
-      if (!event.target.closest('[\(dragAttribute)]')) return;
-      if (event.target.closest('button, a, input, textarea, select, [contenteditable], [\(noDragAttribute)]')) return;
-      window.webkit?.messageHandlers?.\(dragMessage)?.postMessage(null);
-    }, true);
-    (() => {
-      let current = null;
-      const fire = (target, type, related, x, y, bubbles) => {
-        const Kind = type.startsWith('pointer') ? PointerEvent : MouseEvent;
-        target.dispatchEvent(new Kind(type, {
-          bubbles, cancelable: bubbles, composed: true, clientX: x ?? 0, clientY: y ?? 0,
-          relatedTarget: related, pointerType: 'mouse', isPrimary: true, view: window,
-        }));
-      };
-      const chain = (element) => {
-        const list = [];
-        for (let at = element; at; at = at.parentElement) list.push(at);
-        return list;
-      };
-      window.\(hoverFunction) = (x, y) => {
-        const next = x === null ? null : document.elementFromPoint(x, y);
-        if (next !== current) {
-          const leaving = current ? chain(current).filter((each) => !next || !each.contains(next)) : [];
-          const entering = next ? chain(next).filter((each) => !current || !each.contains(current)).reverse() : [];
-          if (current) {
-            current.removeAttribute('\(hoverAttribute)');
-            fire(current, 'pointerout', next, x, y, true);
-            fire(current, 'mouseout', next, x, y, true);
-            for (const each of leaving) {
-              fire(each, 'pointerleave', next, x, y, false);
-              fire(each, 'mouseleave', next, x, y, false);
+        document.addEventListener('pointerdown', (event) => {
+          if (event.button !== 0 || !(event.target instanceof Element)) return;
+          if (!event.target.closest('[\(dragAttribute)]')) return;
+          if (event.target.closest('button, a, input, textarea, select, [contenteditable], [\(noDragAttribute)]')) return;
+          window.webkit?.messageHandlers?.\(dragMessage)?.postMessage(null);
+        }, true);
+        (() => {
+          let current = null;
+          const fire = (target, type, related, x, y, bubbles) => {
+            const Kind = type.startsWith('pointer') ? PointerEvent : MouseEvent;
+            target.dispatchEvent(new Kind(type, {
+              bubbles, cancelable: bubbles, composed: true, clientX: x ?? 0, clientY: y ?? 0,
+              relatedTarget: related, pointerType: 'mouse', isPrimary: true, view: window,
+            }));
+          };
+          const chain = (element) => {
+            const list = [];
+            for (let at = element; at; at = at.parentElement) list.push(at);
+            return list;
+          };
+          window.\(hoverFunction) = (x, y) => {
+            const next = x === null ? null : document.elementFromPoint(x, y);
+            if (next !== current) {
+              const leaving = current ? chain(current).filter((each) => !next || !each.contains(next)) : [];
+              const entering = next ? chain(next).filter((each) => !current || !each.contains(current)).reverse() : [];
+              if (current) {
+                current.removeAttribute('\(hoverAttribute)');
+                fire(current, 'pointerout', next, x, y, true);
+                fire(current, 'mouseout', next, x, y, true);
+                for (const each of leaving) {
+                  fire(each, 'pointerleave', next, x, y, false);
+                  fire(each, 'mouseleave', next, x, y, false);
+                }
+              }
+              if (next) {
+                next.setAttribute('\(hoverAttribute)', '');
+                fire(next, 'pointerover', current, x, y, true);
+                fire(next, 'mouseover', current, x, y, true);
+                for (const each of entering) {
+                  fire(each, 'pointerenter', current, x, y, false);
+                  fire(each, 'mouseenter', current, x, y, false);
+                }
+              }
+              current = next;
             }
-          }
-          if (next) {
-            next.setAttribute('\(hoverAttribute)', '');
-            fire(next, 'pointerover', current, x, y, true);
-            fire(next, 'mouseover', current, x, y, true);
-            for (const each of entering) {
-              fire(each, 'pointerenter', current, x, y, false);
-              fire(each, 'mouseenter', current, x, y, false);
+            if (next) {
+              fire(next, 'pointermove', null, x, y, true);
+              fire(next, 'mousemove', null, x, y, true);
             }
-          }
-          current = next;
-        }
-        if (next) {
-          fire(next, 'pointermove', null, x, y, true);
-          fire(next, 'mousemove', null, x, y, true);
-        }
-      };
-    })();
-    """
+          };
+        })();
+        """
 }
 
 struct StoredWindow: Codable {
@@ -227,7 +231,9 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
         webView = AssistantWebView(frame: .zero, configuration: configuration)
         webView.setValue(false, forKey: "drawsBackground")
         widget = WidgetPanel(
-            contentRect: NSRect(origin: .zero, size: AssistantWindowController.widgetSize(AssistantWindowController.defaultWidgetDiameter)),
+            contentRect: NSRect(
+                origin: .zero,
+                size: AssistantWindowController.widgetSize(AssistantWindowController.defaultWidgetDiameter)),
             styleMask: [.borderless, .nonactivatingPanel, .resizable],
             backing: .buffered,
             defer: true
@@ -412,7 +418,8 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
     func evaluate(_ script: String, completion: @escaping (Result<JSONValue, ControlFailure>) -> Void) {
         webView.evaluateJavaScript(script) { value, error in
             if let error {
-                return completion(.failure(ControlFailure(code: ErrorCode.windowScriptFailed, message: error.localizedDescription)))
+                return completion(
+                    .failure(ControlFailure(code: ErrorCode.windowScriptFailed, message: error.localizedDescription)))
             }
             completion(.success(["result": .optional(value.map { String(describing: $0) })]))
         }
@@ -458,7 +465,8 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
 
     private func menuItem(_ item: WindowMenuItem) -> NSMenuItem {
         if item.separator { return .separator() }
-        let menuItem = NSMenuItem(title: item.label, action: item.items.isEmpty ? #selector(menuItemChosen(_:)) : nil, keyEquivalent: "")
+        let menuItem = NSMenuItem(
+            title: item.label, action: item.items.isEmpty ? #selector(menuItemChosen(_:)) : nil, keyEquivalent: "")
         menuItem.target = self
         menuItem.representedObject = item.id
         menuItem.isEnabled = item.enabled
@@ -513,9 +521,13 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
     }
 
     private func defaultFrame(for mode: WindowMode) -> NSRect {
-        let size = mode == .widget ? AssistantWindowController.widgetSize(AssistantWindowController.defaultWidgetDiameter) : AssistantWindowController.defaultWindowSize
+        let size =
+            mode == .widget
+            ? AssistantWindowController.widgetSize(AssistantWindowController.defaultWidgetDiameter)
+            : AssistantWindowController.defaultWindowSize
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        let origin = mode == .widget
+        let origin =
+            mode == .widget
             ? NSPoint(x: screen.maxX - size.width - 24, y: screen.minY + 24)
             : NSPoint(x: screen.midX - size.width / 2, y: screen.midY - size.height / 2)
         return NSRect(origin: origin, size: size)
@@ -537,7 +549,8 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
 
     private func dragRequested() {
         dragRequests += 1
-        guard mode == .widget, !offscreen, let event = webView.lastMouseDown, NSEvent.pressedMouseButtons & 1 == 1 else { return }
+        guard mode == .widget, !offscreen, let event = webView.lastMouseDown, NSEvent.pressedMouseButtons & 1 == 1
+        else { return }
         widget.performDrag(with: event)
     }
 
@@ -565,8 +578,14 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
             x: widgetContainer.bounds.width * AssistantWindowController.cornerProbeFraction,
             y: widgetContainer.bounds.height * AssistantWindowController.cornerProbeFraction
         )
-        let hitCenter = widgetContainer.superview == nil ? widgetContainer.hitTest(local) : widgetContainer.hitTest(widgetContainer.convert(local, to: widgetContainer.superview))
-        let hitCorner = widgetContainer.superview == nil ? widgetContainer.hitTest(localCorner) : widgetContainer.hitTest(widgetContainer.convert(localCorner, to: widgetContainer.superview))
+        let hitCenter =
+            widgetContainer.superview == nil
+            ? widgetContainer.hitTest(local)
+            : widgetContainer.hitTest(widgetContainer.convert(local, to: widgetContainer.superview))
+        let hitCorner =
+            widgetContainer.superview == nil
+            ? widgetContainer.hitTest(localCorner)
+            : widgetContainer.hitTest(widgetContainer.convert(localCorner, to: widgetContainer.superview))
         let event = NSEvent.mouseEvent(
             with: .rightMouseDown, location: widgetContainer.convert(local, to: nil), modifierFlags: [],
             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: widget.windowNumber, context: nil,
@@ -582,8 +601,10 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
         let windowNumber = widget.windowNumber
         return [
             "mode": .string(mode.rawValue),
-            "windowUnderCenter": .bool(NSWindow.windowNumber(at: center, belowWindowWithWindowNumber: 0) == windowNumber),
-            "windowUnderCorner": .bool(NSWindow.windowNumber(at: corner, belowWindowWithWindowNumber: 0) == windowNumber),
+            "windowUnderCenter": .bool(
+                NSWindow.windowNumber(at: center, belowWindowWithWindowNumber: 0) == windowNumber),
+            "windowUnderCorner": .bool(
+                NSWindow.windowNumber(at: corner, belowWindowWithWindowNumber: 0) == windowNumber),
             "hitCenterIsPage": .bool(hitCenter?.isDescendant(of: webView) ?? false),
             "hitCornerIsNothing": .bool(hitCorner == nil),
             "ignoresMouseEvents": .bool(widget.ignoresMouseEvents),
@@ -596,9 +617,14 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
                 "behindWindow": .bool(glass.blendingMode == .behindWindow),
                 "material": .string(glass.material == .hudWindow ? "hudWindow" : String(glass.material.rawValue)),
                 "masked": .bool(glass.maskImage != nil),
-                "belowPage": .bool(widgetContainer.subviews.firstIndex(of: glass).map { $0 < (widgetContainer.subviews.firstIndex(of: webView) ?? 0) } ?? false),
+                "belowPage": .bool(
+                    widgetContainer.subviews.firstIndex(of: glass).map {
+                        $0 < (widgetContainer.subviews.firstIndex(of: webView) ?? 0)
+                    } ?? false),
             ],
-            "square": .bool(abs(frame.width - frame.height) < 0.5 && abs(storedFrame(of: widget).width - storedFrame(of: widget).height) < 0.5),
+            "square": .bool(
+                abs(frame.width - frame.height) < 0.5
+                    && abs(storedFrame(of: widget).width - storedFrame(of: widget).height) < 0.5),
             "diameter": .number(Double(storedFrame(of: widget).width)),
             "hasShadow": .bool(widget.hasShadow),
             "menuForRightClick": .array(titles),
@@ -608,14 +634,22 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
 
     func sendPointer(_ kind: String, fractionX: Double, fractionY: Double) throws {
         let bounds = webView.bounds
-        let local = NSPoint(x: bounds.width * fractionX, y: bounds.height * (webView.isFlipped ? fractionY : 1 - fractionY))
+        let local = NSPoint(
+            x: bounds.width * fractionX, y: bounds.height * (webView.isFlipped ? fractionY : 1 - fractionY))
         let location = webView.convert(local, to: nil)
-        let types: [String: NSEvent.EventType] = ["moved": .mouseMoved, "down": .leftMouseDown, "up": .leftMouseUp, "rightDown": .rightMouseDown]
-        guard let type = types[kind] else { throw ControlFailure.invalidParam("kind", "must be moved, down, up or rightDown") }
-        guard let event = NSEvent.mouseEvent(
-            with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: active.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: type == .mouseMoved ? 0 : 1
-        ) else { throw ControlFailure(code: ErrorCode.internalFailure, message: "The event could not be built.") }
+        let types: [String: NSEvent.EventType] = [
+            "moved": .mouseMoved, "down": .leftMouseDown, "up": .leftMouseUp, "rightDown": .rightMouseDown,
+        ]
+        guard let type = types[kind] else {
+            throw ControlFailure.invalidParam("kind", "must be moved, down, up or rightDown")
+        }
+        guard
+            let event = NSEvent.mouseEvent(
+                with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: active.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                pressure: type == .mouseMoved ? 0 : 1
+            )
+        else { throw ControlFailure(code: ErrorCode.internalFailure, message: "The event could not be built.") }
         if type == .mouseMoved {
             webView.mouseMoved(with: event)
         } else {
@@ -624,15 +658,20 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
     }
 
     private func restore() {
-        guard let data = try? Data(contentsOf: storeURL), let stored = try? JSONDecoder().decode(StoredWindow.self, from: data) else {
+        guard let data = try? Data(contentsOf: storeURL),
+            let stored = try? JSONDecoder().decode(StoredWindow.self, from: data)
+        else {
             setUpContainer()
             return
         }
         alwaysOnTop = stored.alwaysOnTop
         if let values = stored.widget, values.count == 4 {
-            frames[.widget] = AssistantWindowController.squared(NSRect(x: values[0], y: values[1], width: values[2], height: values[3]))
+            frames[.widget] = AssistantWindowController.squared(
+                NSRect(x: values[0], y: values[1], width: values[2], height: values[3]))
         }
-        if let values = stored.window, values.count == 4 { frames[.window] = NSRect(x: values[0], y: values[1], width: values[2], height: values[3]) }
+        if let values = stored.window, values.count == 4 {
+            frames[.window] = NSRect(x: values[0], y: values[1], width: values[2], height: values[3])
+        }
         setUpContainer()
         if WindowMode(rawValue: stored.mode) == .window { setMode(.window) }
     }
@@ -656,7 +695,9 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
         func values(_ frame: NSRect?) -> [Double]? {
             frame.map { [Double($0.origin.x), Double($0.origin.y), Double($0.width), Double($0.height)] }
         }
-        let stored = StoredWindow(mode: mode.rawValue, widget: values(frames[.widget]), window: values(frames[.window]), alwaysOnTop: alwaysOnTop)
+        let stored = StoredWindow(
+            mode: mode.rawValue, widget: values(frames[.widget]), window: values(frames[.window]),
+            alwaysOnTop: alwaysOnTop)
         guard let data = try? JSONEncoder().encode(stored) else { return }
         try? data.write(to: storeURL, options: .atomic)
     }
@@ -703,8 +744,13 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
         onLoaded?(WindowURL.withoutFragment(url))
     }
 
-    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        guard let target = navigationAction.request.url, let current = currentURL else { return decisionHandler(.cancel) }
+    func webView(
+        _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+    ) {
+        guard let target = navigationAction.request.url, let current = currentURL else {
+            return decisionHandler(.cancel)
+        }
         let sameOrigin = target.scheme == current.scheme && target.host == current.host && target.port == current.port
         let sameFile = target.isFileURL && current.isFileURL && target.path == current.path
         decisionHandler(sameOrigin && (!target.isFileURL || sameFile) ? .allow : .cancel)

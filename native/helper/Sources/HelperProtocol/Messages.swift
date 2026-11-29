@@ -39,7 +39,8 @@ public enum ErrorCode {
     public static let internalFailure = "internal"
 
     public static let all = [
-        invalidJSON, missingCommand, invalidParams, lineTooLong, unknownCommand, testModeOnly, missingParam, invalidParam,
+        invalidJSON, missingCommand, invalidParams, lineTooLong, unknownCommand, testModeOnly, missingParam,
+        invalidParam,
         permissionMissing, refusedInTestMode, captureAlreadyRunning, captureNoSource, captureFailed, hotkeyUnknownKey,
         hotkeyUnknownModifier, hotkeyNeedsModifier, hotkeyRegistrationFailed, hotkeyNotSet, appNotFound, appNotRunning,
         appOpenFailed, windowNotFound, windowFocusFailed, notificationUnavailable, notificationFailed,
@@ -99,18 +100,28 @@ public struct ControlRequest: Sendable {
 
     public static func parse(line: Data) -> Result<ControlRequest, RequestParseFailure> {
         guard let value = try? JSONValue.decode(line), let fields = value.objectValue else {
-            return .failure(RequestParseFailure(id: .null, failure: ControlFailure(code: ErrorCode.invalidJSON, message: "The line is not a JSON object.")))
+            return .failure(
+                RequestParseFailure(
+                    id: .null,
+                    failure: ControlFailure(code: ErrorCode.invalidJSON, message: "The line is not a JSON object.")))
         }
         let id = fields["id"] ?? .null
         guard let command = fields["command"]?.stringValue, !command.isEmpty else {
-            return .failure(RequestParseFailure(id: id, failure: ControlFailure(code: ErrorCode.missingCommand, message: "The request has no 'command' string.")))
+            return .failure(
+                RequestParseFailure(
+                    id: id,
+                    failure: ControlFailure(
+                        code: ErrorCode.missingCommand, message: "The request has no 'command' string.")))
         }
         let params: [String: JSONValue]
         switch fields["params"] {
         case nil, .some(.null): params = [:]
         case .some(.object(let object)): params = object
         default:
-            return .failure(RequestParseFailure(id: id, failure: ControlFailure(code: ErrorCode.invalidParams, message: "'params' must be an object.")))
+            return .failure(
+                RequestParseFailure(
+                    id: id,
+                    failure: ControlFailure(code: ErrorCode.invalidParams, message: "'params' must be an object.")))
         }
         return .success(ControlRequest(id: id, command: command, params: params))
     }
@@ -150,7 +161,9 @@ public struct ControlRequest: Sendable {
 
     public func integer(_ name: String) throws -> Int? {
         guard let value = try number(name) else { return nil }
-        guard value.rounded() == value, abs(value) < 9.0e15 else { throw ControlFailure.invalidParam(name, "must be an integer") }
+        guard value.rounded() == value, abs(value) < 9.0e15 else {
+            throw ControlFailure.invalidParam(name, "must be an integer")
+        }
         return Int(value)
     }
 
@@ -159,7 +172,9 @@ public struct ControlRequest: Sendable {
         case nil, .some(.null): return nil
         case .some(.array(let values)):
             return try values.map { value in
-                guard let text = value.stringValue else { throw ControlFailure.invalidParam(name, "must be a list of strings") }
+                guard let text = value.stringValue else {
+                    throw ControlFailure.invalidParam(name, "must be a list of strings")
+                }
                 return text
             }
         default: throw ControlFailure.invalidParam(name, "must be a list of strings")
@@ -182,7 +197,8 @@ public enum ControlLine {
     }
 
     public static func event(name: String, uptimeNanoseconds: UInt64, data: JSONValue) -> Data {
-        JSONValue.object(["event": .string(name), "uptimeNs": .number(Double(uptimeNanoseconds)), "data": data]).lineEncoded
+        JSONValue.object(["event": .string(name), "uptimeNs": .number(Double(uptimeNanoseconds)), "data": data])
+            .lineEncoded
     }
 }
 
@@ -201,7 +217,8 @@ public enum ControlInbound: Sendable {
         if ok {
             return .response(id: id, result: .success(value["result"] ?? .null))
         }
-        let failure = value["error"].flatMap(ControlFailure.init(json:))
+        let failure =
+            value["error"].flatMap(ControlFailure.init(json:))
             ?? ControlFailure(code: "response.malformed", message: "The error response has no code.")
         return .response(id: id, result: .failure(failure))
     }
