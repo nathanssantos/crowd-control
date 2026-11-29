@@ -78,24 +78,40 @@ NON_WAKE_SENTENCES = (
 )
 
 DICTATION_PROMPTS = (
-    "Refatora o hook useSessionState para usar um reducer. Mantém a mesma API pública e roda os testes do pacote core.",
-    "O build quebrou no typecheck do daemon. Lê o erro, corrige o tipo do payload e não mexe no schema do Zod.",
     (
-        "Cria um endpoint GET para listar os loops ativos. Usa o mesmo padrão de rota do workspace manager "
+        "Refatora o hook useSessionState para usar um reducer. Mantém a mesma API pública e roda "
+        "os testes do pacote core."
+    ),
+    (
+        "O build quebrou no typecheck do daemon. Lê o erro, corrige o tipo do payload e não mexe "
+        "no schema do Zod."
+    ),
+    (
+        "Cria um endpoint GET para listar os loops ativos. Usa o mesmo padrão de rota do "
+        "workspace manager "
         "e escreve um teste de integração."
     ),
-    "Faz o rebase da branch na main e resolve os conflitos no package.json. Depois abre o pull request como draft.",
     (
-        "Tem um memory leak no WebSocket do painel. Confere se o listener sai no cleanup do useEffect. "
+        "Faz o rebase da branch na main e resolve os conflitos no package.json. Depois abre o pull "
+        "request como draft."
+    ),
+    (
+        "Tem um memory leak no WebSocket do painel. Confere se o listener sai no cleanup do "
+        "useEffect. "
         "Me mostra o diff antes do commit."
     ),
-    "Adiciona uma feature flag para a cara do assistente. O default fica desligado, e a flag vem das settings.",
     (
-        "Roda o lint e o prettier no repositório inteiro. Se algum teste falhar, me explica o motivo "
+        "Adiciona uma feature flag para a cara do assistente. O default fica desligado, e a flag "
+        "vem das settings."
+    ),
+    (
+        "Roda o lint e o prettier no repositório inteiro. Se algum teste falhar, me explica o "
+        "motivo "
         "antes de atualizar o snapshot."
     ),
     (
-        "Troca o fetch por um AbortController com timeout de cinco segundos. Loga um warning quando cancelar "
+        "Troca o fetch por um AbortController com timeout de cinco segundos. Loga um warning "
+        "quando cancelar "
         "e cobre o caso com um teste."
     ),
 )

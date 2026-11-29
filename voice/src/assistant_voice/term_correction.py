@@ -100,9 +100,15 @@ def _rule_for(
         and sounds_alike(window, term)
     ):
         return "soundAlike"
-    if rules.context_aliases and window_compact in rules.aliases.get(term_compact, ()):
-        if not rules.alias_context or any(word in rules.alias_context for word in tokens_before):
-            return "contextAlias"
+    in_context = not rules.alias_context or any(
+        word in rules.alias_context for word in tokens_before
+    )
+    if (
+        rules.context_aliases
+        and window_compact in rules.aliases.get(term_compact, ())
+        and in_context
+    ):
+        return "contextAlias"
     return None
 
 

@@ -5,6 +5,8 @@ from assistant_voice.audio import SPEECH_SAMPLE_RATE, Pcm, float_to_pcm16
 
 ROOM_FLOOR_RMS = 1e-4
 LEVEL_WINDOW_SECONDS = 1 / 30
+SPACE_BAR_SHARE = 0.15
+PAUSE_SHARE = 0.05
 
 
 def _band(samples: np.ndarray, low: float, high: float) -> np.ndarray:
@@ -37,7 +39,7 @@ def typing(seconds: float, level: float, seed: int, keys_per_second: float = 6.0
     moment = 0.2
     while moment < seconds - 0.3:
         start = round(moment * SPEECH_SAMPLE_RATE)
-        space = generator.random() < 0.15
+        space = generator.random() < SPACE_BAR_SHARE
         press = _transient(
             generator, 40, 12 if space else 6, 150 if space else 900, 2500 if space else 6000
         )
@@ -47,7 +49,7 @@ def typing(seconds: float, level: float, seed: int, keys_per_second: float = 6.0
             end = min(total, offset + len(burst))
             clicks[offset:end] += burst[: end - offset]
         moment += generator.exponential(1 / keys_per_second) + 0.04
-        if generator.random() < 0.05:
+        if generator.random() < PAUSE_SHARE:
             moment += generator.uniform(0.4, 1.2)
     peak = windowed_peak_rms(clicks)
     if peak > 0:

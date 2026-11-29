@@ -1,4 +1,3 @@
-import os
 import socket
 import threading
 from collections.abc import Callable
@@ -28,7 +27,7 @@ class ControlServer:
     def start(self) -> None:
         self._path.unlink(missing_ok=True)
         self._listener.bind(str(self._path))
-        os.chmod(self._path, 0o600)
+        self._path.chmod(0o600)
         self._listener.listen()
         threading.Thread(target=self._accept, name="control-accept", daemon=True).start()
 

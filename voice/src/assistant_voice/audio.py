@@ -8,6 +8,7 @@ import numpy as np
 from scipy.signal import resample_poly
 
 SPEECH_SAMPLE_RATE = 16000
+PCM_16_BIT_SAMPLE_BYTES = 2
 PCM16_MAX = 32767
 
 
@@ -23,7 +24,7 @@ class Pcm:
 
 def read_wav(path: Path) -> Pcm:
     with wave.open(str(path), "rb") as wav:
-        if wav.getsampwidth() != 2:
+        if wav.getsampwidth() != PCM_16_BIT_SAMPLE_BYTES:
             raise ValueError(f"{path}: expected 16-bit PCM, got {wav.getsampwidth() * 8}-bit")
         frames = np.frombuffer(wav.readframes(wav.getnframes()), dtype="<i2")
         channels = wav.getnchannels()

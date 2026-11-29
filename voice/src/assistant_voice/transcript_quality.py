@@ -8,6 +8,7 @@ from assistant_voice.text_folding import fold_words
 MAXIMUM_SPAN_WORDS = 12
 MINIMUM_REPEATS = 3
 MINIMUM_REPEATED_WORDS = 6
+MINIMUM_REPEATS_TO_COMPARE = 2
 PORTUGUESE_AND_ENGLISH_LETTERS = frozenset("abcdefghijklmnopqrstuvwxyzáàâãéêíóôõúüç")
 LETTER = re.compile(r"[^\W\d_]", re.UNICODE)
 ANNOTATION = re.compile(r"\*[^*]*\*|\[[^\]]*\]|\([^)]*\)")
@@ -39,7 +40,7 @@ def longest_repetition(text: str) -> Repetition:
             repeats = 1
             while words[start + repeats * size : start + (repeats + 1) * size] == span:
                 repeats += 1
-            if repeats >= 2 and repeats * size > best.words:
+            if repeats >= MINIMUM_REPEATS_TO_COMPARE and repeats * size > best.words:
                 best = Repetition(" ".join(span), repeats)
     return best
 

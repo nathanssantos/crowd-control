@@ -36,7 +36,7 @@ class SpeechRequest:
     rate: float | None = None
 
 
-class _Stopped(Exception):
+class _StoppedError(Exception):
     pass
 
 
@@ -99,7 +99,7 @@ class SpeechPlayer:
             try:
                 self._play(request, generation)
                 reason = "done"
-            except _Stopped:
+            except _StoppedError:
                 reason = "stopped"
             except VoiceNotInstalledError as error:
                 reason = "failed"
@@ -133,7 +133,7 @@ class SpeechPlayer:
 
     def _check(self, generation: int) -> None:
         if generation != self._stop_generation:
-            raise _Stopped
+            raise _StoppedError
 
     def _play(self, request: SpeechRequest, generation: int) -> None:
         speaker = self._kokoro.speaker(KOKORO_READY_TIMEOUT_SECONDS)

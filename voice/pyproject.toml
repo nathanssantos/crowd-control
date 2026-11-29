@@ -68,6 +68,7 @@ ignore = ["S603", "PLC0415", "RUF001"]
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S108", "S607", "PLR2004"]
 "src/assistant_voice/process/**" = ["BLE001"]
+"src/assistant_voice/english_g2p.py" = ["S105"]
 
 [tool.ruff.lint.mccabe]
 max-complexity = 14

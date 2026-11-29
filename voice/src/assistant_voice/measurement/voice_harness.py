@@ -1,3 +1,4 @@
+import contextlib
 import itertools
 import json
 import os
@@ -32,7 +33,9 @@ def locate_helper_binary() -> Path:
         return Path(override)
     if not HELPER_BINARY.exists():
         subprocess.run(
-            ["swift", "build", "--product", "crowd-control-helper"], cwd=HELPER_PACKAGE, check=True
+            ["swift", "build", "--product", "crowd-control-helper"],  # noqa: S607 -- the developer's own Swift toolchain, from the PATH
+            cwd=HELPER_PACKAGE,
+            check=True,
         )
     return HELPER_BINARY
 
@@ -169,10 +172,8 @@ class HelperRun:
 
     def stop(self) -> None:
         if self.control is not None:
-            try:
+            with contextlib.suppress(OSError, TimeoutError):
                 self.control.request("helper.quit", timeout=5)
-            except (OSError, TimeoutError):
-                pass
             self.control.close()
             self.control = None
         if self.process is not None:
@@ -230,10 +231,8 @@ class VoiceRun:
 
     def stop(self) -> None:
         if self.client is not None:
-            try:
+            with contextlib.suppress(OSError, TimeoutError):
                 self.client.request("voice.quit", timeout=5)
-            except (OSError, TimeoutError):
-                pass
             self.client.close()
             self.client = None
         if self.process is not None:
@@ -290,13 +289,15 @@ class VoiceRig:
         return self.root / "audio"
 
     def start_voice(self) -> LineClient:
-        assert self.voice is not None
+        if self.voice is None:
+            raise RuntimeError("the voice process was not set up")
         client = self.voice.start()
         self.voice.wait_until_ready()
         return client
 
     def play_as_microphone(self, spoken: SpokenFile) -> tuple[LineClient, int]:
-        assert self.helper is not None and self.voice is not None and self.voice.client is not None
+        if self.helper is None or self.voice is None or self.voice.client is None:
+            raise RuntimeError("the helper and the voice process must be running")
         self.helper.stop()
         marker = uptime_ns()
         control = self.helper.start(spoken.path)

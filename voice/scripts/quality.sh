@@ -5,6 +5,7 @@ cd "$voice_dir"
 uv_bin=$(command -v uv || echo "$HOME/.local/bin/uv")
 ruff="ruff@0.17.6"
 mypy="mypy@2.4.1"
+vulture="vulture@2.16"
 
 echo "python: no comments"
 "$uv_bin" run --no-project --python 3.12 python scripts/no_comments.py src tests scripts
@@ -15,6 +16,8 @@ reports=$(mktemp -d)
 echo "python: lint"
 "$uv_bin" tool run "$ruff" check --output-format json --exit-zero . >"$reports/ruff.json"
 QUALITY_ROOT="$root_dir" node "$root_dir/packages/quality/src/main.ts" baseline-check python-ruff ruff voice "$reports/ruff.json"
+echo "python: unused code"
+"$uv_bin" tool run "$vulture" src scripts tests --min-confidence 80
 echo "python: types"
 mypy_status=0
 "$uv_bin" tool run "$mypy" >"$reports/mypy.txt" || mypy_status=$?
