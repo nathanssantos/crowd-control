@@ -101,12 +101,18 @@ line. A suppression in the code is allowed only with its reason on the same line
 Every TypeScript package has thresholds in its `vitest.config.ts`, held by `pnpm test:coverage`. They count every
 source file except tests and test helpers. Packages at 95% lines and functions and 90% branches: protocol, core,
 account-probe, connector-kit, connector-skills-bridge, harness-memory, quality, assistant-brain, assistant-gate,
-assistant-runtime, assistant-helper-client, extension. The others hold the level measured on 2026-11-29 and only go
+assistant-runtime, assistant-helper-client, assistant-voice-pipeline, extension. The others hold the level measured on 2026-11-29 and only go
 up: daemon (lines 94, branches 87, functions 90), web (90, 82, 90), ui (95, 83, 93).
 
 Files left out of a package's coverage are named one by one, with the proof that runs them:
 
 - `apps/extension/src/vscode/*.ts`, each file listed: they need the VS Code API. Proved by `pnpm e2e:vscode`.
+- `packages/assistant-voice-pipeline/src/factory.ts` and `voiceProcess.ts`: they start the real helper and the real
+  voice process. Proved by `pnpm assistant:pipeline:test` (21 tests).
+- `packages/assistant-voice-pipeline/src/live/main.ts`, `live/service.ts` and `live/session.ts`: the attended live
+  session, which starts the service, the helper and the voice process. Proved by `shutdown.integration.test.ts` in
+  the same suite and by `pnpm assistant:live`.
+- Test helpers (`src/testing/`, `testing-fakes.ts`, `integration-rig.ts`) are test code, not product.
 
 `helper:test` holds the Swift helper at 80% of lines and functions. `voice:test` runs from `voice/` with branch
 coverage, including the voice process the end-to-end test starts as a child, and holds 65%; the measurement scripts
