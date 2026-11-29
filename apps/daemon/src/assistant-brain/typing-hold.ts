@@ -44,15 +44,10 @@ export function createTypingHold({ channel, sessions }: TypingHoldOptions): Typi
   let held: HeldTyping[] = [];
   const asksThePerson = (sessionId: string) => (sessions()[sessionId]?.waiting ?? null) !== null;
   const release = () => {
-    const stillAsking = new Set<string>();
     const kept: HeldTyping[] = [];
     for (const each of held) {
-      if (stillAsking.has(each.sessionId) || asksThePerson(each.sessionId)) {
-        stillAsking.add(each.sessionId);
-        kept.push(each);
-        continue;
-      }
-      void channel.run(each.command).then(each.settle);
+      if (asksThePerson(each.sessionId)) kept.push(each);
+      else void channel.run(each.command).then(each.settle);
     }
     held = kept;
   };

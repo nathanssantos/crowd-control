@@ -103,6 +103,20 @@ describe('typing into a session that asks the person something', () => {
     ]);
   });
 
+  it('a text that arrives as the question closes waits behind the one already held', async () => {
+    const { hold, sessions, requested, see, settle } = bench();
+    see(asking(SESSION, '2026-11-29T21:44:31.785Z'));
+    void hold.commands.run({ kind: 'type_into_session', sessionId: SESSION, text: 'Boa.' });
+    sessions[SESSION] = working(SESSION, '2026-11-29T21:44:34.264Z');
+    void hold.commands.run({ kind: 'type_into_session', sessionId: SESSION, text: 'Segue.' });
+    see(working(SESSION, '2026-11-29T21:44:34.264Z'));
+    await settle();
+    expect(requested.map((command) => ('text' in command ? command.text : null))).toEqual([
+      'Boa.',
+      'Segue.',
+    ]);
+  });
+
   it('holds what goes into the terminal of a session that was handed over', async () => {
     const { hold, requested, event, see, settle } = bench();
     event({
