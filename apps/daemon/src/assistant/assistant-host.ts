@@ -21,9 +21,11 @@ import {
   type AssistantMode,
   type EventEnvelope,
   type AssistantSnapshot,
+  type AssistantSettingsPatch,
   type AssistantStatus,
   type AssistantWindowStatus,
   assistantSettingsOf,
+  FALLBACK_ASSISTANT_MODELS,
   NO_WINDOW,
   settingsWithIdentity,
   ROOT_ASSISTANT_ID,
@@ -47,8 +49,8 @@ import { createLevelsBroadcast, type LevelsBroadcast } from './levels-broadcast.
 import { folderAssistants } from './folder-assistants.ts';
 import { createPersonaFile, type PersonaFile } from './persona-file.ts';
 import {
-  CLICKS_PASS_MENU_ID,
   deferredVoice,
+  chosenFromMenu,
   menuSignature,
   type NativeVoice,
   type NativeVoiceStart,
@@ -214,6 +216,9 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
   const followHandOver = (event: EventEnvelope) => {
     if (event.type === 'assistant.handed_over') runtime.setHandedOver(event.payload.terminalId);
     if (event.type === 'assistant.taken_back') runtime.setHandedOver(null);
+    if (event.type === 'assistant.terminal_seen') {
+      runtime.setTerminalPermissionMode(event.payload.permissionMode);
+    }
   };
 
   const setWindow = (next: AssistantWindowStatus) => {
@@ -236,12 +241,39 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     };
   };
 
+  function changeIdentity(patch: IdentityPatch): PersonaView {
+    persona.reload();
+    const file = persona.path();
+    writeFileSync(file, withFrontMatter(readFileSync(file, 'utf8'), frontMatterOf(patch)));
+    const view = persona.reload();
+    runtime.settingsChanged();
+    native?.settingsChanged();
+    sendMenu(nativeWindow);
+    return view;
+  }
+
+  const menuChoices = () => ({
+    models: FALLBACK_ASSISTANT_MODELS,
+    model: settings().model,
+    effort: settings().effort,
+  });
+
   const sendMenu = (state: NativeWindowState | null) => {
     if (native === null) return;
-    const signature = state === null ? '' : menuSignature(state);
+    const signature = state === null ? '' : menuSignature(state, menuChoices());
     if (state !== null && signature === menuSent) return;
     menuSent = signature;
-    void native.setWindowMenu(windowMenu(state)).catch(warn('window menu'));
+    void native.setWindowMenu(windowMenu(state, menuChoices())).catch(warn('window menu'));
+  };
+
+  const chooseFromMenu = (id: string) => {
+    const chosen = chosenFromMenu(id);
+    if (chosen === null) return;
+    if ('model' in chosen && persona.identity().model !== undefined) {
+      changeIdentity({ model: chosen.model });
+      return;
+    }
+    manager.updateSettings({ assistant: chosen as AssistantSettingsPatch });
   };
 
   const followWindow = (voiceRunning: NativeVoice) =>
@@ -250,9 +282,8 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
         nativeWindow = event.state;
         setWindow(windowStatusOf(event.state));
         sendMenu(event.state);
-      } else if (event.kind === 'menu_selected' && event.id === CLICKS_PASS_MENU_ID) {
-        const interactive = !(nativeWindow?.interactive ?? true);
-        void voiceRunning.setWindowInteractive(interactive).catch(warn('window clicks'));
+      } else if (event.kind === 'menu_selected') {
+        chooseFromMenu(event.id);
       }
     });
 
@@ -405,15 +436,7 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     persona: () => persona.reload(),
     personaForTurn: () => persona.current(),
     restorePersona: () => persona.restore(),
-    changeIdentity: (patch) => {
-      persona.reload();
-      const file = persona.path();
-      writeFileSync(file, withFrontMatter(readFileSync(file, 'utf8'), frontMatterOf(patch)));
-      const view = persona.reload();
-      runtime.settingsChanged();
-      native?.settingsChanged();
-      return view;
-    },
+    changeIdentity,
     windowAssistant: (folders, windowId) => {
       const found = assistantOfWindow(listAssistants(), {
         workspaceFolders: folders,
@@ -433,7 +456,11 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     start: () => {
       watchPersona();
       stopListening = options.store.subscribe((event) => {
-        if (event.type === 'assistant.handed_over' || event.type === 'assistant.taken_back') {
+        if (
+          event.type === 'assistant.handed_over' ||
+          event.type === 'assistant.taken_back' ||
+          event.type === 'assistant.terminal_seen'
+        ) {
           followHandOver(event);
           return;
         }
@@ -442,6 +469,7 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
           watchPersona();
           runtime.settingsChanged();
           native?.settingsChanged();
+          sendMenu(nativeWindow);
         });
       });
       runtime.start();

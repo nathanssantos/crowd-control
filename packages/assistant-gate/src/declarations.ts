@@ -489,6 +489,14 @@ const ASSISTANT_TOOL_DECLARATIONS: [string, ToolDeclaration][] = [
   declare('browser_read', { classify: 'free', summarize: () => 'Ler a página aberta' }),
   declare('mute', { classify: 'free', summarize: () => 'Pôr no mudo' }),
   declare('stop_speaking', { classify: 'free', summarize: () => 'Parar de falar' }),
+  declare('conversation_open', {
+    classify: 'free',
+    summarize: () => 'Abrir a própria conversa no Claude Code',
+  }),
+  declare('conversation_close', {
+    classify: 'free',
+    summarize: () => 'Fechar a conversa no Claude Code e trazê-la de volta',
+  }),
   declare('quiet_mode', {
     classify: 'free',
     summarize: ({ on }) => (on ? 'Ligar o modo silencioso' : 'Desligar o modo silencioso'),

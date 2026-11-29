@@ -12,7 +12,8 @@ export type VoiceEvent =
   | { kind: 'microphone_taken'; by: string }
   | { kind: 'microphone_released' }
   | { kind: 'push_to_talk'; pressed: boolean }
-  | { kind: 'microphone_health'; delivering: boolean; problem?: 'silent' | 'permission' };
+  | { kind: 'microphone_health'; delivering: boolean; problem?: 'silent' | 'permission' }
+  | { kind: 'utterance_dropped'; reason: string };
 
 export type VoiceCommand =
   | { kind: 'open_microphone'; glossary: string[] }
@@ -47,6 +48,7 @@ export interface BrainTurn {
 }
 
 export type BrainEvent =
+  | { kind: 'started'; turnId: string; text: string; source: 'typed' | 'service' }
   | { kind: 'piece'; turnId: string; text: string }
   | { kind: 'done'; turnId: string; waitsForYou: boolean }
   | { kind: 'failed'; turnId: string; reason: string };

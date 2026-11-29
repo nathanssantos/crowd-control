@@ -191,7 +191,7 @@ test('a session the assistant opens is born in exactly the folder asked, with th
     )
     .toMatchObject({
       directory: NEW_SESSION_FOLDER,
-      argv: ['corrige o frete'],
+      argv: ['--', 'corrige o frete'],
       configDirectory: null,
     });
   const born = records()

@@ -561,6 +561,38 @@ export const messages = {
     wakeByVoiceDescription: (phrase: string) => `Ele ouve "${phrase}" sem você apertar nada.`,
     volume: 'Volume da voz',
     volumeButton: 'Volume e voz',
+    muteHint: (muted: boolean) =>
+      muted
+        ? 'No mudo: ele não ouve. Clique para voltar a ouvir.'
+        : 'Ouvindo. Clique para pôr no mudo.',
+    volumeHint: (aloud: boolean, percent: number) =>
+      aloud ? `Voz ligada, volume em ${String(percent)}%.` : 'Sem voz: a resposta vem só em texto.',
+    stopHint: 'Calar a voz. O resto vai para a legenda.',
+    modeLabel: (auto: boolean) => (auto ? 'Modo automático' : 'Modo manual'),
+    modeHint: (auto: boolean) =>
+      auto
+        ? 'Automático: você pede, ele faz. Só para no que é arriscado ou fora do pedido. Clique para o manual.'
+        : 'Manual: cada ação pede o seu sim. Clique para o automático.',
+    modelLabel: 'Modelo',
+    effortLabel: 'Esforço',
+    efforts: {
+      default: 'Padrão do modelo',
+      low: 'Baixo',
+      medium: 'Médio',
+      high: 'Alto',
+      xhigh: 'Muito alto',
+      max: 'Máximo',
+    } as Record<string, string>,
+    modelControl: (model: string) => `Modelo: ${model}`,
+    modelHint: (model: string, next: string) => `Modelo: ${model}. Clique para ${next}.`,
+    effortControl: (effort: string) => `Esforço: ${effort}`,
+    effortHint: (effort: string, next: string) => `Esforço: ${effort}. Clique para ${next}.`,
+    effortNotAccepted: (model: string) =>
+      `${model} não aceita o esforço escolhido; vale o padrão dele.`,
+    noEffort: (model: string) => `${model} não tem nível de esforço.`,
+    modelChanged: (model: string) => `Modelo: ${model}. Vale a partir da próxima fala.`,
+    effortChanged: (effort: string) => `Esforço: ${effort}. Vale a partir da próxima fala.`,
+    modeChanged: (auto: boolean) => (auto ? 'Modo automático ligado.' : 'Modo manual ligado.'),
     percent: (value: number) => `${String(value)}%`,
     voiceOn: 'Voz',
     voiceOnDescription: 'Desligada, ele responde só em texto. Nada é sintetizado.',
@@ -568,8 +600,8 @@ export const messages = {
     openInClaudeCode: 'Abrir no Claude Code',
     openInClaudeCodeFailed: 'A conversa não abriu no Claude Code.',
     runInTerminal: 'Rode este comando num terminal para abrir a conversa:',
-    handedOver: 'Aberto no Claude Code. A conversa continua no terminal.',
-    handedOverBack: 'Feche o terminal para a conversa voltar para cá.',
+    handedOver: 'Também aberta no Claude Code. O que você fala ou digita aparece nos dois lugares.',
+    handedOverBack: 'Fechar o terminal não perde nada: a conversa continua aqui.',
     showTerminal: 'Mostrar o terminal',
     itemsTitle: 'Esperando a sua autorização',
     itemAuthorize: 'Pede autorização',

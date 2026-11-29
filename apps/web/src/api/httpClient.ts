@@ -1,5 +1,6 @@
 import type { WorkspaceState } from '@crowd-control/core';
 import {
+  assistantModelsResponseSchema,
   accountResponseSchema,
   accountSchema,
   adapterPreviewSchema,
@@ -200,6 +201,8 @@ export function createHttpClient({ onUnauthorized, token = null }: HttpClientOpt
     assistantAnswerItem: async (itemId, decision) => {
       await post(`/assistant/items/${encodeURIComponent(itemId)}/answer`, { decision });
     },
+    assistantModels: async () =>
+      assistantModelsResponseSchema.parse(await getJson('/assistant/models')).models,
     changeAssistantIdentity: async (patch) => {
       await post('/assistant/identity', patch);
     },

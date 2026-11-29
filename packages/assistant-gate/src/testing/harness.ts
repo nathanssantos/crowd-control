@@ -46,6 +46,8 @@ export const SAMPLE_INPUTS: Readonly<Record<AssistantToolName, Record<string, un
   browser_read: {},
   mute: {},
   stop_speaking: {},
+  conversation_open: {},
+  conversation_close: {},
   quiet_mode: { on: true },
   slack_send: { recipients: ['#deploys', '@revisor'], text: 'Subiu a versão' },
   teams_send: { recipients: ['Plantão'], text: 'Subiu a versão' },

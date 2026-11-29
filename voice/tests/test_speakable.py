@@ -32,8 +32,21 @@ def test_text_that_cannot_be_read_as_written_becomes_speakable(written, spoken):
 
 
 def test_the_configured_name_is_never_spelled_letter_by_letter():
-    assert speakable_text("Ei, ZED, tudo bem?", keep_words=["ZED"]) == "Êi, ZED, tudo bem?"
+    assert speakable_text("Ei, ZED, tudo bem?", keep_words=["ZED"]) == "Êi, Zed, tudo bem?"
     assert speakable_text("Ei, ZED, tudo bem?") == "Êi, zê é dê, tudo bem?"
+
+
+@pytest.mark.parametrize(
+    ("name", "written", "spoken"),
+    [
+        ("CASE", "O CASE está ouvindo. Diga ei CASE.", "O Case está ouvindo. Diga êi Case."),
+        ("CASE", "Ô, case, abre o loop.", "Oh, case, abre o loop."),
+        ("Ana-Lu", "Ei, Ana-Lu.", "Êi, Ana-Lu."),
+        ("R2D2", "Ei, R2D2.", "Êi, R2D2."),
+    ],
+)
+def test_the_name_is_written_as_a_word_whatever_its_case(name, written, spoken):
+    assert speakable_text(written, keep_words=[name]) == spoken
 
 
 def test_vocabulary_terms_become_english_segments_in_their_spoken_form():

@@ -499,6 +499,40 @@ idioma. Nenhum serve:
   nenhum ruído. E pedir a detecção dobra o tempo do large (0,78 s para 1,54 s). Ficou de fora; a regra de idioma usa as
   letras do texto.
 
+## Som de outro programa
+
+Medido em 28/11/2026 com os alto-falantes e o microfone do próprio MacBook, a unidade de voz ligada e o volume de saída
+em 100. Medição feita pela coordenação, com os dispositivos de verdade.
+
+- A voz `say` do macOS (outro processo) disse "Ei, társ.", depois "Que horas são agora?", depois "Ei, társ, abre o
+  navegador para mim, por favor.". Não saiu nenhum `wake` nem pedido, e o estado nunca saiu de dormindo.
+- A entrada chegou a picos de 0,013 a 0,032 em dois segundos, com média de no máximo 0,003. Uma voz de verdade, nas mesmas
+  sessões, tem média de 0,0026 e picos de 0,05; o silêncio tem média de 0,0002. Com o volume em 38, as mesmas frases não
+  subiram acima do silêncio.
+- Na segunda conversa de verdade, uma live do YouTube tocou alto pelos mesmos alto-falantes por cerca de um minuto e meio
+  com a conversa aberta (00:44:50 a 00:46:21 em `sessao-2026-11-29T00-38-06-877Z.jsonl`), e nada dela chegou como fala
+  da pessoa.
+
+**O que isso responde.** A unidade de voz tira também o som de outro programa do próprio Mac, o bastante para ele não
+acordar o assistente nem abrir o detector de fala. Ela não cobre o som de fora do Mac (uma televisão, um telefone, outra
+pessoa): isso fica com o verificador da voz do dono.
+
+## O nome dito como palavra
+
+O dono ouviu "ei T.A.R.S", o nome soletrado. Conferido nos fonemas que o Kokoro produz, em 28/11/2026: o nome padrão já
+saía como palavra ("tˈaɾəs", sozinho e na frase "Diga ei TARS e o seu pedido."). Quem soletrou foi a voz `say` do macOS,
+lendo o nome em maiúsculas. Mas um nome curto em maiúsculas saía soletrado pelo próprio assistente: "EVA" virava "é vê
+á", e "HAL" virava "agá á ele" no meio da frase.
+
+**A regra agora:** o nome configurado é sempre dito como palavra, em qualquer frase e com qualquer caixa. Um nome só de
+letras maiúsculas é lido como palavra ("EVA" vira "Eva", "ˈɛvæ"); um nome com hífen ou com número fica como está
+("Ana-Lu", "R2D2" dito "érre dois dê dois"). A chamada lida em voz alta sai como a pessoa diz: "êi" e "oh", com o nome
+como palavra. As amostras, `pm_alex`:
+
+- `.local/assistant-samples/name/sozinho.wav`: o nome sozinho;
+- `.local/assistant-samples/name/na-frase.wav`: "TARS está ouvindo. Diga ei
+  TARS e o seu pedido."
+
 ## O que isso diz ao plano
 
 - **O large cabe nesta máquina,** com folga de processador: 0,8 a 1,1 s por fala. Com o Kokoro, o detector e o small,

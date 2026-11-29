@@ -20,6 +20,7 @@ import {
   createAssistantRuntime,
   type DictationHeard,
   HEALTH_SETTLE_MS,
+  HEARD_NOTHING_MS,
   HOURS_CHECK_MS,
   LISTEN_TIMEOUT_MS,
   NOISE_GRACE_MS,
@@ -90,6 +91,7 @@ function bench(
   const brain = parts.brain === undefined ? createScriptedBrain({ clock }) : parts.brain;
   const statuses: AssistantStatus[] = [];
   const captions = new Map<string, AssistantCaption>();
+  const publishedCaptions: AssistantCaption[] = [];
   const levels: { input: number; output: number }[] = [];
   const changes: AssistantSettingsPatch[] = [];
   const dictated: DictationHeard[] = [];
@@ -101,7 +103,10 @@ function bench(
     clock,
     newId: sequentialIds('turn'),
     onStatus: (status) => statuses.push(status),
-    onCaption: (caption) => captions.set(caption.id, caption),
+    onCaption: (caption) => {
+      captions.set(caption.id, caption);
+      publishedCaptions.push(caption);
+    },
     onLevels: (frame) => levels.push(frame),
     ...(parts.take === undefined ? {} : { takeUtterance: parts.take }),
     changeSettings: (patch) => {
@@ -125,6 +130,7 @@ function bench(
     commands,
     kinds: () => commands().map((command) => command.kind),
     captions: () => [...captions.values()],
+    publishedCaptions: () => [...publishedCaptions],
     said: () => [...captions.values()].filter((caption) => caption.role === 'assistant'),
     heard: () =>
       [...captions.values()]
@@ -1132,19 +1138,118 @@ describe('dictation into a session', () => {
 });
 
 describe('the conversation opened in Claude Code and the window', () => {
-  it('handed over, the state says so and talking is refused until it comes back', () => {
+  function terminalBrain() {
+    const listeners: ((event: BrainEvent) => void)[] = [];
+    const sent: string[] = [];
+    const brain: Brain = {
+      listen: (listener) => {
+        listeners.push(listener);
+        return () => undefined;
+      },
+      send: (turn) => sent.push(turn.text),
+      interrupt: () => undefined,
+    };
+    const emit = (event: BrainEvent) => {
+      for (const listener of listeners) listener(event);
+    };
+    return { brain, emit, sent };
+  }
+
+  it('handed over, the status names the terminal and talking still works', () => {
     const rig = bench();
     askAndHearTheStory(rig);
     rig.runtime.setHandedOver('terminal-1');
-    expect(rig.runtime.status()).toMatchObject({
-      state: 'handed_over',
-      handedOverTo: 'terminal-1',
-    });
+    expect(rig.runtime.status()).toMatchObject({ state: 'idle', handedOverTo: 'terminal-1' });
     expect(rig.kinds()).toContain('stop_speaking');
-    expect(rig.runtime.talk('tap')).toBe('handed_over');
-    rig.runtime.setHandedOver(null);
-    expect(rig.runtime.status()).toMatchObject({ state: 'idle', handedOverTo: null });
     expect(rig.runtime.talk('tap')).toBe('accepted');
+    rig.runtime.setHandedOver(null);
+    expect(rig.runtime.status()).toMatchObject({ handedOverTo: null });
+  });
+
+  it('the terminal mode shows only while the conversation is open there', () => {
+    const rig = bench();
+    rig.runtime.setTerminalPermissionMode('plan');
+    expect(rig.runtime.status().terminalPermissionMode).toBeNull();
+    rig.runtime.setHandedOver('terminal-1');
+    rig.runtime.setTerminalPermissionMode('plan');
+    expect(rig.runtime.status().terminalPermissionMode).toBe('plan');
+    rig.runtime.setHandedOver(null);
+    expect(rig.runtime.status().terminalPermissionMode).toBeNull();
+  });
+
+  it('a turn typed in the terminal shows the typed words, thinks, speaks and ends without listening after', () => {
+    const raw = rawVoice();
+    const { brain, emit } = terminalBrain();
+    const rig = bench({}, { voice: raw, brain });
+    rig.runtime.setHandedOver('terminal-1');
+    emit({ kind: 'started', turnId: 'typed-1', text: 'qual o status do build?', source: 'typed' });
+    expect(rig.heard()).toEqual(['qual o status do build?']);
+    expect(rig.state()).toBe('thinking');
+    emit({ kind: 'piece', turnId: 'typed-1', text: 'O build passou.' });
+    expect(rig.state()).toBe('speaking');
+    const speak = raw.voice.commands().find((command) => command.kind === 'speak');
+    emit({ kind: 'done', turnId: 'typed-1', waitsForYou: false });
+    raw.emit({
+      kind: 'spoken',
+      speechId: speak?.kind === 'speak' ? speak.speechId : '',
+      completed: true,
+    });
+    expect(rig.said().at(-1)).toMatchObject({ text: 'O build passou.', outcome: 'done' });
+    expect(rig.state()).toBe('idle');
+    expect(
+      raw.voice
+        .commands()
+        .some((command) => command.kind === 'follow_up' && command.seconds !== null),
+    ).toBe(false);
+  });
+
+  it('a notice the service typed shows no words of the person, and the answer is still spoken', () => {
+    const raw = rawVoice();
+    const { brain, emit } = terminalBrain();
+    const rig = bench({}, { voice: raw, brain });
+    emit({
+      kind: 'started',
+      turnId: 'service-1',
+      text: '[Aviso do serviço] o deploy terminou',
+      source: 'service',
+    });
+    expect(rig.heard()).toEqual([]);
+    emit({ kind: 'piece', turnId: 'service-1', text: 'O deploy terminou.' });
+    expect(raw.voice.commands().some((command) => command.kind === 'speak')).toBe(true);
+  });
+
+  it('with the voice off, a typed turn is only text', () => {
+    const raw = rawVoice();
+    const { brain, emit } = terminalBrain();
+    const rig = bench({ voiceOn: false }, { voice: raw, brain });
+    emit({ kind: 'started', turnId: 'typed-1', text: 'oi', source: 'typed' });
+    emit({ kind: 'piece', turnId: 'typed-1', text: 'Oi.' });
+    emit({ kind: 'done', turnId: 'typed-1', waitsForYou: false });
+    expect(raw.voice.commands().some((command) => command.kind === 'speak')).toBe(false);
+    expect(rig.said().at(-1)).toMatchObject({ text: 'Oi.', outcome: 'done' });
+    expect(rig.state()).toBe('idle');
+  });
+
+  it('a typed turn replaces the one in progress, and the same turn started twice opens once', () => {
+    const raw = rawVoice();
+    const { brain, emit } = terminalBrain();
+    const rig = bench({}, { voice: raw, brain });
+    emit({ kind: 'started', turnId: 'typed-1', text: 'um', source: 'typed' });
+    emit({ kind: 'piece', turnId: 'typed-1', text: 'Primeiro.' });
+    emit({ kind: 'started', turnId: 'typed-2', text: 'dois', source: 'typed' });
+    emit({ kind: 'started', turnId: 'typed-2', text: 'dois', source: 'typed' });
+    expect(rig.heard()).toEqual(['um', 'dois']);
+    expect(raw.voice.commands().map((command) => command.kind)).toContain('stop_speaking');
+    expect(rig.state()).toBe('thinking');
+  });
+
+  it('while unavailable, a started turn is ignored', () => {
+    const raw = rawVoice();
+    const { brain, emit } = terminalBrain();
+    const rig = bench({}, { voice: raw, brain });
+    rig.runtime.setVoiceProblem('voice_start_failed');
+    emit({ kind: 'started', turnId: 'typed-1', text: 'oi', source: 'typed' });
+    expect(rig.heard()).toEqual([]);
   });
 
   it('the native window, available or not, shown or not, is part of the status', () => {
@@ -1332,5 +1437,100 @@ describe('an announcement spoken through the assistant', () => {
     muted.runtime.setMuted(true);
     expect(muted.runtime.announce('oi')).toBe('muted');
     expect(bench({}, { voice: null }).runtime.announce('oi')).toBe('unavailable');
+  });
+});
+
+describe('a caption goes out only when it changed', () => {
+  it('a piece that adds nothing and a repeated end publish nothing new', () => {
+    const listeners = new Set<(event: BrainEvent) => void>();
+    const turns: string[] = [];
+    const brain: Brain = {
+      listen: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      send: (turn) => turns.push(turn.turnId),
+      interrupt: () => undefined,
+    };
+    const tell = (event: BrainEvent) => {
+      for (const listener of listeners) listener(event);
+    };
+    const rig = bench({ voiceOn: false }, { brain });
+    rig.runtime.talk('tap');
+    rig.say('oi');
+    const turnId = turns[0] ?? '';
+    tell({ kind: 'piece', turnId, text: 'Olá.' });
+    tell({ kind: 'piece', turnId, text: '' });
+    tell({ kind: 'done', turnId, waitsForYou: false });
+    tell({ kind: 'done', turnId, waitsForYou: false });
+    const signatures = rig
+      .publishedCaptions()
+      .filter((caption) => caption.role === 'assistant')
+      .map((caption) => JSON.stringify(caption));
+    expect(signatures).toHaveLength(2);
+    expect(new Set(signatures).size).toBe(2);
+  });
+});
+
+describe('listening shows from the first moment of the person speech', () => {
+  function inConversation() {
+    const rig = bench({ wakeByVoice: true });
+    rig.voice.simulate({ kind: 'wake' });
+    rig.say('qual é o placar');
+    rig.clock.advance(LONG / 10);
+    expect(rig.state()).toBe('idle');
+    return rig;
+  }
+
+  it('the state is listening as soon as the speech starts, before the phrase arrives', () => {
+    const rig = inConversation();
+    const before = rig.statuses.length;
+    rig.voice.simulate({ kind: 'say', text: 'e o tempo amanhã', durationMs: 3000 });
+    expect(rig.state()).toBe('listening');
+    expect(rig.heard()).toEqual(['qual é o placar']);
+    rig.clock.advance(3000);
+    expect(rig.heard()).toEqual(['qual é o placar', 'e o tempo amanhã']);
+    const states = rig.statuses.slice(before).map((status) => status.state);
+    expect(states.slice(0, 2)).toEqual(['listening', 'thinking']);
+    expect(states.filter((state, index) => state === states[index - 1])).toEqual([]);
+  });
+
+  it('a capture the voice drops goes back to rest, with no turn', () => {
+    const rig = inConversation();
+    const turns = rig.said().length;
+    rig.voice.simulate({ kind: 'noise', durationMs: 300 });
+    expect(rig.state()).toBe('listening');
+    rig.clock.advance(300);
+    expect(rig.state()).toBe('idle');
+    expect(rig.said()).toHaveLength(turns);
+  });
+
+  it('a capture that ends with nothing at all goes back to rest after a while', () => {
+    const raw = rawVoice();
+    const rig = bench({}, { voice: raw });
+    rig.runtime.talk('tap');
+    rig.runtime.talk('tap');
+    rig.clock.advance(TRANSCRIPTION_GRACE_MS);
+    expect(rig.runtime.status()).toMatchObject({ state: 'idle', conversation: 'open' });
+    raw.emit({ kind: 'speech_started', at: '', overlapsAssistant: false });
+    expect(rig.state()).toBe('listening');
+    raw.emit({ kind: 'speech_ended', at: '' });
+    rig.clock.advance(HEARD_NOTHING_MS - 1);
+    expect(rig.state()).toBe('listening');
+    rig.clock.advance(1);
+    expect(rig.state()).toBe('idle');
+  });
+
+  it('its own voice heard back never shows listening', () => {
+    const rig = inConversation();
+    const before = rig.statuses.length;
+    rig.voice.simulate({ kind: 'say', text: 'conta uma história', durationMs: 100 });
+    rig.clock.advance(1500);
+    expect(rig.state()).toBe('speaking');
+    rig.voice.simulate({ kind: 'noise', durationMs: 200 });
+    rig.clock.advance(300);
+    const afterSpeaking = rig.statuses.slice(before).map((status) => status.state);
+    const firstSpeaking = afterSpeaking.indexOf('speaking');
+    expect(afterSpeaking.slice(firstSpeaking)).not.toContain('listening');
   });
 });

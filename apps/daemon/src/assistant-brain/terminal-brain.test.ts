@@ -1,0 +1,348 @@
+import { appendFileSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { BrainEvent, BrainTurn } from '@crowd-control/assistant-runtime';
+import type { AssistantCommand, ProposalItem, UserUtterance } from '@crowd-control/protocol';
+import { describe, expect, it } from 'vitest';
+import type { CommandResult } from './command-channel.ts';
+import { REST_ON_SCREEN } from './spoken-answer.ts';
+import {
+  createTerminalBrain,
+  mainThreadModel,
+  mainThreadTexts,
+  NOT_TYPED,
+  SERVICE_MARK,
+  TERMINAL_CLOSED,
+  type TerminalBrainOptions,
+} from './terminal-brain.ts';
+
+const TURN: Omit<BrainTurn, 'turnId' | 'text'> = {
+  name: 'Vega',
+  model: 'sonnet',
+  persona: { prompt: '', honesty: 90, humor: 75 },
+};
+
+const SAID: UserUtterance = {
+  id: 'u1',
+  text: 'qual o status do build?',
+  capturedAt: '2026-11-28T12:00:00.000Z',
+  source: 'microphone',
+  overlapsAssistantSpeech: false,
+};
+
+function line(entry: object): string {
+  return `${JSON.stringify(entry)}\n`;
+}
+
+function assistantText(uuid: string, text: string, sidechain = false): string {
+  return line({
+    type: 'assistant',
+    uuid,
+    isSidechain: sidechain,
+    message: { role: 'assistant', content: [{ type: 'text', text }] },
+  });
+}
+
+function rig(overrides: Partial<TerminalBrainOptions> = {}) {
+  const folder = mkdtempSync(join(tmpdir(), 'terminal-brain-'));
+  const transcript = join(folder, 'session.jsonl');
+  writeFileSync(transcript, assistantText('before', 'Uma resposta de antes.'));
+  const commands: AssistantCommand[] = [];
+  const started: [UserUtterance | null, string | null][] = [];
+  const items: ProposalItem[] = [];
+  const events: BrainEvent[] = [];
+  let terminal: string | null = 'terminal-1';
+  let outcome: CommandResult = { outcome: 'done', message: null };
+  let poll: () => void = () => undefined;
+  const brain = createTerminalBrain({
+    terminalId: () => terminal,
+    commands: {
+      run: (command) => {
+        commands.push(command);
+        return Promise.resolve(outcome);
+      },
+    },
+    gate: {
+      startTurn: (utterance, typed) => started.push([utterance, typed ?? null]),
+      items: () => items,
+    },
+    utteranceFor: (text) => (text === SAID.text ? SAID : null),
+    noticeFor: () => Promise.resolve(null),
+    context: () => Promise.resolve('Memória: nada.'),
+    waitsForYou: () => false,
+    every: (_delay, task) => {
+      poll = task;
+      return () => {
+        poll = () => undefined;
+      };
+    },
+    ...overrides,
+  });
+  brain.listen((event) => events.push(event));
+  const settle = () =>
+    new Promise((resolve) => {
+      setImmediate(resolve);
+    });
+  return {
+    brain,
+    transcript,
+    commands,
+    started,
+    items,
+    events,
+    settle,
+    poll: () => {
+      poll();
+    },
+    write: (text: string) => {
+      appendFileSync(transcript, text);
+    },
+    closeTerminal: () => {
+      terminal = null;
+    },
+    failCommands: (message: string) => {
+      outcome = { outcome: 'failed', message };
+    },
+  };
+}
+
+describe('the transcript of the terminal session', () => {
+  it('gives the text blocks of the main thread only', () => {
+    expect(mainThreadTexts(assistantText('a', 'Oi.'))).toEqual([{ key: 'a:0', text: 'Oi.' }]);
+    expect(mainThreadTexts(assistantText('b', 'Do subagente.', true))).toEqual([]);
+    expect(
+      mainThreadTexts(
+        line({
+          type: 'assistant',
+          uuid: 'c',
+          message: {
+            content: [
+              { type: 'thinking', thinking: 'pensando' },
+              { type: 'tool_use', name: 'Bash', input: {} },
+              { type: 'text', text: '  ' },
+            ],
+          },
+        }),
+      ),
+    ).toEqual([]);
+    expect(mainThreadTexts(line({ type: 'user', message: { content: 'oi' } }))).toEqual([]);
+    expect(mainThreadTexts('not json')).toEqual([]);
+    expect(mainThreadTexts(line({ type: 'assistant', message: { content: 'texto' } }))).toEqual([]);
+  });
+});
+
+describe('the conversation open in the terminal, by voice', () => {
+  it('a spoken request is typed in the terminal, and each new block after the prompt is spoken once', async () => {
+    const { brain, transcript, commands, started, events, settle, poll, write } = rig();
+    brain.send({ ...TURN, turnId: 'turn-1', text: SAID.text });
+    await settle();
+    expect(commands).toEqual([
+      { kind: 'type_into_terminal', terminalId: 'terminal-1', text: SAID.text },
+    ]);
+    expect(started).toEqual([[SAID, null]]);
+    expect(brain.busy()).toBe(true);
+    const context = await brain.prompted({ prompt: SAID.text, transcriptPath: transcript });
+    expect(context).toBe('Memória: nada.');
+    write(line({ type: 'user', message: { content: SAID.text } }));
+    write(assistantText('a1', 'Vou olhar.'));
+    write(assistantText('side', 'Texto do subagente.', true));
+    poll();
+    poll();
+    write(assistantText('a2', 'O build passou.'));
+    brain.stopped({ transcriptPath: transcript });
+    expect(events).toEqual([
+      { kind: 'piece', turnId: 'turn-1', text: 'Vou olhar.' },
+      { kind: 'piece', turnId: 'turn-1', text: ' O build passou.' },
+      { kind: 'done', turnId: 'turn-1', waitsForYou: false },
+    ]);
+    expect(brain.busy()).toBe(false);
+  });
+
+  it('the context goes only when it changed since the last prompt', async () => {
+    const { brain, transcript } = rig();
+    expect(await brain.prompted({ prompt: 'um', transcriptPath: transcript })).toBe(
+      'Memória: nada.',
+    );
+    brain.stopped({ transcriptPath: transcript });
+    expect(await brain.prompted({ prompt: 'dois', transcriptPath: transcript })).toBeNull();
+  });
+
+  it('what the gate decided and the project cards go with the prompt, and a new item waits for the person', async () => {
+    const { brain, transcript, events, items, write } = rig({
+      context: undefined,
+      noticeFor: () => Promise.resolve('A pessoa aprovou: mesclar.'),
+      attach: (words) => Promise.resolve(`Cartão para: ${words}`),
+    });
+    brain.send({ ...TURN, turnId: 'turn-1', text: SAID.text });
+    expect(await brain.prompted({ prompt: SAID.text, transcriptPath: transcript })).toBe(
+      `A pessoa aprovou: mesclar.\n\nCartão para: ${SAID.text}`,
+    );
+    items.push({ id: 'i1', state: 'proposed', summary: 'Publicar' } as ProposalItem);
+    write(assistantText('a1', 'Preciso da sua autorização.'));
+    brain.stopped({ transcriptPath: transcript });
+    expect(events.map((event) => (event.kind === 'piece' ? event.text : event.kind))).toEqual([
+      'Preciso da sua autorização.',
+      ' Espera sua autorização: Publicar.',
+      'done',
+    ]);
+  });
+
+  it('a long answer is spoken short, and ends saying the rest is on the screen', async () => {
+    const { brain, transcript, events, write } = rig();
+    brain.send({ ...TURN, turnId: 'turn-1', text: SAID.text });
+    await brain.prompted({ prompt: SAID.text, transcriptPath: transcript });
+    write(assistantText('a1', 'O build passou.\n\n```\npnpm gate\n```\n\nDetalhes abaixo.'));
+    brain.stopped({ transcriptPath: transcript });
+    expect(events).toEqual([
+      { kind: 'piece', turnId: 'turn-1', text: 'O build passou.' },
+      { kind: 'piece', turnId: 'turn-1', text: ` ${REST_ON_SCREEN}` },
+      { kind: 'done', turnId: 'turn-1', waitsForYou: false },
+    ]);
+  });
+
+  it('"para" interrupts the turn in the terminal, and only that turn', async () => {
+    const { brain, transcript, commands } = rig();
+    brain.send({ ...TURN, turnId: 'turn-1', text: SAID.text });
+    await brain.prompted({ prompt: SAID.text, transcriptPath: transcript });
+    brain.interrupt('other');
+    brain.interrupt('turn-1');
+    expect(commands.at(-1)).toEqual({ kind: 'interrupt_terminal', terminalId: 'terminal-1' });
+    expect(commands).toHaveLength(2);
+  });
+
+  it('the terminal closing in the middle fails the turn, and the request waiting to be typed too', async () => {
+    const { brain, transcript, events } = rig();
+    brain.send({ ...TURN, turnId: 'turn-1', text: SAID.text });
+    await brain.prompted({ prompt: SAID.text, transcriptPath: transcript });
+    brain.send({ ...TURN, turnId: 'turn-2', text: 'e o deploy?' });
+    brain.closed();
+    expect(events).toEqual([
+      { kind: 'failed', turnId: 'turn-2', reason: TERMINAL_CLOSED },
+      { kind: 'failed', turnId: 'turn-1', reason: TERMINAL_CLOSED },
+    ]);
+    expect(brain.busy()).toBe(false);
+  });
+
+  it('a request that does not reach the terminal fails with the reason', async () => {
+    const { brain, events, settle, failCommands } = rig();
+    failCommands('Nenhuma janela dona do terminal respondeu a tempo.');
+    brain.send({ ...TURN, turnId: 'turn-1', text: SAID.text });
+    await settle();
+    expect(events).toEqual([
+      {
+        kind: 'failed',
+        turnId: 'turn-1',
+        reason: 'Nenhuma janela dona do terminal respondeu a tempo.',
+      },
+    ]);
+  });
+
+  it('with no terminal, a request fails at once', async () => {
+    const { brain, events, settle, closeTerminal } = rig();
+    closeTerminal();
+    brain.send({ ...TURN, turnId: 'turn-1', text: SAID.text });
+    brain.interrupt('turn-1');
+    await settle();
+    expect(events).toEqual([{ kind: 'failed', turnId: 'turn-1', reason: NOT_TYPED }]);
+    expect(brain.serviceTurn('o deploy terminou')).toBe(false);
+  });
+});
+
+describe('the conversation open in the terminal, by keyboard', () => {
+  it('a prompt typed in the terminal starts a turn with the typed words, and the answer is spoken', async () => {
+    const { brain, transcript, started, events, write } = rig();
+    await brain.prompted({ prompt: 'e o deploy?', transcriptPath: transcript });
+    write(assistantText('a1', 'Está no ar.'));
+    brain.stopped({ transcriptPath: transcript });
+    expect(events).toEqual([
+      { kind: 'started', turnId: 'terminal-typed-1', text: 'e o deploy?', source: 'typed' },
+      { kind: 'piece', turnId: 'terminal-typed-1', text: 'Está no ar.' },
+      { kind: 'done', turnId: 'terminal-typed-1', waitsForYou: false },
+    ]);
+    expect(started).toEqual([[null, 'e o deploy?']]);
+  });
+
+  it('a block already in the transcript before the prompt is never spoken', async () => {
+    const { brain, transcript, events } = rig();
+    await brain.prompted({ prompt: 'oi', transcriptPath: transcript });
+    brain.stopped({ transcriptPath: transcript });
+    expect(events.filter((event) => event.kind === 'piece')).toEqual([]);
+  });
+
+  it('a new prompt before the stop ends the previous turn first', async () => {
+    const { brain, transcript, events } = rig();
+    await brain.prompted({ prompt: 'um', transcriptPath: transcript });
+    await brain.prompted({ prompt: 'dois', transcriptPath: null });
+    brain.stopped({ transcriptPath: null });
+    expect(events.map((event) => `${event.kind}:${event.turnId}`)).toEqual([
+      'started:terminal-typed-1',
+      'done:terminal-typed-1',
+      'started:terminal-typed-2',
+      'done:terminal-typed-2',
+    ]);
+  });
+});
+
+describe('what the terminal reports about itself', () => {
+  it('the effort and the mode come from the hooks, and the model from the messages of the main thread', async () => {
+    const seen: object[] = [];
+    const { brain, transcript, write } = rig({ seen: (report) => seen.push(report) });
+    await brain.prompted({
+      prompt: 'oi',
+      transcriptPath: transcript,
+      permissionMode: 'plan',
+      effort: 'high',
+    });
+    write(
+      line({
+        type: 'assistant',
+        uuid: 'm1',
+        isSidechain: true,
+        message: { model: 'claude-haiku-5', content: [{ type: 'text', text: 'Do subagente.' }] },
+      }),
+    );
+    write(
+      line({
+        type: 'assistant',
+        uuid: 'm2',
+        message: { model: 'claude-opus-5-5', content: [{ type: 'text', text: 'Oi.' }] },
+      }),
+    );
+    write(
+      line({
+        type: 'assistant',
+        uuid: 'm3',
+        message: { model: 'claude-opus-5-5', content: [{ type: 'tool_use', name: 'Bash' }] },
+      }),
+    );
+    brain.stopped({ transcriptPath: transcript, permissionMode: null, effort: null });
+    expect(seen).toEqual([
+      { effort: 'high', permissionMode: 'plan' },
+      { model: 'claude-opus-5-5' },
+    ]);
+    expect(mainThreadModel('not json')).toBeNull();
+    expect(mainThreadModel(line({ type: 'assistant', message: { model: '' } }))).toBeNull();
+  });
+});
+
+describe('a notice of the service while the conversation is in the terminal', () => {
+  it('is typed in the terminal marked as from the service, and its answer is spoken without words of the person', async () => {
+    const { brain, transcript, commands, events, started, write, settle } = rig();
+    expect(brain.serviceTurn('o deploy terminou')).toBe(true);
+    await settle();
+    const text = `${SERVICE_MARK} o deploy terminou`;
+    expect(commands).toEqual([{ kind: 'type_into_terminal', terminalId: 'terminal-1', text }]);
+    expect(await brain.prompted({ prompt: text, transcriptPath: transcript })).toBe(
+      'Memória: nada.',
+    );
+    write(assistantText('a1', 'O deploy terminou.'));
+    brain.stopped({ transcriptPath: transcript });
+    expect(events[0]).toEqual({
+      kind: 'started',
+      turnId: 'terminal-service-1',
+      text,
+      source: 'service',
+    });
+    expect(started).toEqual([[null, null]]);
+  });
+});

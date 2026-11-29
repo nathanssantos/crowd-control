@@ -20,6 +20,7 @@ import {
   type UserServerDefinitions,
   type RunAssistantTool,
   type SituationInput,
+  FIXED_RULES,
 } from '@crowd-control/assistant-brain';
 import {
   type AssistantGate,
@@ -67,6 +68,10 @@ import {
   type CreateBrain,
   type SessionExtras,
 } from './brain-adapter.ts';
+import { createSyncedBrain } from './synced-brain.ts';
+import { createTerminalBrain, SERVICE_MARK } from './terminal-brain.ts';
+import { TERMINAL_HOOK_PATH } from './terminal-hook.ts';
+import { createTerminalSettings } from './terminal-settings.ts';
 import { createEventCommandChannel, type EventCommandChannel } from './command-channel.ts';
 import { createHandOver, type HandOverService } from './hand-over.ts';
 import { createMemory } from './memory.ts';
@@ -139,6 +144,15 @@ export interface AssistantBrainServices {
   start: () => Promise<void>;
   stop: () => void;
 }
+
+const IDLE_CHECK_MS = 200;
+const EXIT_COMMAND = '/exit';
+
+export const TERMINAL_RULES = [
+  FIXED_RULES,
+  'This conversation also shows as text in a terminal: give the short spoken answer first, then the detail.',
+  `A message that starts with ${SERVICE_MARK} comes from the service, not from the person.`,
+].join('\n');
 
 const SESSION_TOOLS: ReadonlySet<string> = new Set(
   ['agent_request', 'agent_answer'].map(assistantToolId),
@@ -452,6 +466,10 @@ export function createAssistantBrainServices(
       flowForTools?.utteranceById(utteranceId)?.capturedAt ?? now().toISOString(),
     openSession: (input) => launchSession(input),
     desktop: options.desktop ?? (() => null),
+    conversation: {
+      open: () => conversation.open(),
+      close: () => conversation.close(),
+    },
     realBrowser: () => {
       if (settings().claudeInChrome) return CHROME_NAVIGATE;
       return userServersInUse.includes(PLAYWRIGHT) ? PLAYWRIGHT_NAVIGATE : null;
@@ -488,8 +506,20 @@ export function createAssistantBrainServices(
     };
   };
 
+  const conversation = {
+    open: (): boolean => false,
+    close: (): Promise<boolean> => Promise.resolve(false),
+  };
   let flow: AuthorizationFlow | null = null;
-  const brain = createBrainAdapter({
+  const serviceContext = async () => {
+    const owner = await cards.ownerCard().catch(() => null);
+    return [
+      ...(owner === null ? [] : [`Regras gerais da pessoa (valem sempre):\n${owner}`]),
+      `Memória (o que a pessoa pediu para lembrar):\n${memory.index()}`,
+      `Cartões dos projetos:\n${cards.index()}`,
+    ].join('\n\n');
+  };
+  const serviceBrain = createBrainAdapter({
     createBrain: options.createBrain ?? createAssistantBrain,
     home,
     gate,
@@ -512,18 +542,45 @@ export function createAssistantBrainServices(
     compacted: () => {
       delivery.forget();
     },
-    context: async () => {
-      const owner = await cards.ownerCard().catch(() => null);
-      return [
-        ...(owner === null ? [] : [`Regras gerais da pessoa (valem sempre):\n${owner}`]),
-        `Memória (o que a pessoa pediu para lembrar):\n${memory.index()}`,
-        `Cartões dos projetos:\n${cards.index()}`,
-      ].join('\n\n');
-    },
+    context: serviceContext,
     mask: mask.mask,
     turnEnded: (result) => {
       process.stderr.write(`${ASSISTANT_TURN_REPORT_PREFIX}${JSON.stringify(result)}\n`);
     },
+  });
+  let handedOverTerminal: () => string | null = () => null;
+  const terminalBrain = createTerminalBrain({
+    terminalId: () => handedOverTerminal(),
+    commands,
+    gate,
+    utteranceFor: (text) => flow?.utteranceFor(text) ?? null,
+    noticeFor: (utterance) => flow?.noticeFor(utterance) ?? Promise.resolve(null),
+    context: serviceContext,
+    attach: (words) => delivery.cardsFor(words),
+    waitsForYou: () => flow?.waitsForYou() ?? false,
+    mask: mask.mask,
+    seen: (seen) => {
+      terminalSettings.seen(seen);
+    },
+  });
+  const terminalSettings = createTerminalSettings({
+    settings: () => ({ model: settings().model, effort: settings().effort }),
+    write: (patch) => {
+      manager.updateSettings({ assistant: patch });
+    },
+    recordMode: (permissionMode) => {
+      record({ type: 'assistant.terminal_seen', payload: { permissionMode } });
+    },
+    inTerminal: () => handedOverTerminal() !== null,
+    idle: () => !terminalBrain.busy(),
+    restart: () => {
+      void conversation.close();
+    },
+  });
+  const brain = createSyncedBrain({
+    service: serviceBrain,
+    terminal: terminalBrain,
+    inTerminal: () => handedOverTerminal() !== null,
   });
   const authorization = createAuthorizationFlow({
     gate,
@@ -555,15 +612,56 @@ export function createAssistantBrainServices(
     persona: () => brain.lastPersona() ?? { name: settings().name, prompt: '' },
     toolsUrl: `http://${LOOPBACK_HOST}:${String(config.port)}${ASSISTANT_TOOLS_PATH}`,
     toolsSecret,
+    hookUrl: `http://${LOOPBACK_HOST}:${String(config.port)}${TERMINAL_HOOK_PATH}`,
+    rules: TERMINAL_RULES,
+    sessionOptions: () => ({ model: settings().model, effort: settings().effort }),
     openTerminal: options.openTerminal,
     release: () => {
       brain.release();
     },
     resume: () => {
+      terminalBrain.closed();
       brain.resume();
     },
     record,
   });
+  handedOverTerminal = () => handOver.current()?.terminalId ?? null;
+  conversation.open = () => {
+    if (handOver.current() !== null) return false;
+    const openWhenIdle = () => {
+      if (serviceBrain.busy()) {
+        setTimeout(openWhenIdle, IDLE_CHECK_MS).unref();
+        return;
+      }
+      void handOver.open().catch(() => undefined);
+    };
+    setTimeout(openWhenIdle, IDLE_CHECK_MS).unref();
+    return true;
+  };
+  conversation.close = async () => {
+    const terminalId = handedOverTerminal();
+    if (terminalId === null) return false;
+    const result = await commands.run({
+      kind: 'type_into_terminal',
+      terminalId,
+      text: EXIT_COMMAND,
+    });
+    return result.outcome === 'done';
+  };
+
+  const followTerminal = (event: EventEnvelope) => {
+    if (event.type === 'assistant.handed_over') terminalSettings.opened();
+    if (event.type === 'workspace.settings_changed') {
+      queueMicrotask(() => {
+        terminalSettings.settingsChanged();
+      });
+    }
+    if (event.type === 'assistant.taken_back' && terminalSettings.reopenAfterClose()) {
+      setTimeout(() => {
+        void handOver.open().catch(() => undefined);
+      }, 0).unref();
+    }
+  };
 
   let unsubscribe: () => void = () => undefined;
   let noticeBook = EMPTY_NOTICE_BOOK;
@@ -609,6 +707,14 @@ export function createAssistantBrainServices(
         holdsSecret: holdsSecret(toolsSecret),
         availableTools: () => gate.availableTools(),
       },
+      terminalHook: {
+        holdsSecret: holdsSecret(toolsSecret),
+        brain: terminalBrain,
+        active: () => handOver.current() !== null,
+        ended: () => {
+          handOver.takeBack('session_ended');
+        },
+      },
     },
     start: async () => {
       collectNotices();
@@ -620,6 +726,7 @@ export function createAssistantBrainServices(
           return;
         }
         handOver.watch(event);
+        followTerminal(event);
         if (!event.type.startsWith('assistant.')) queueMicrotask(collectNotices);
       });
       await ensureAssistantHome(home(), options.git ?? runGit);

@@ -18,15 +18,25 @@ import {
   cx,
   FOCUS_RING,
   IconButton,
+  AutoModeIcon,
+  EffortIcon,
+  ListeningIcon,
+  ManualModeIcon,
+  ModelIcon,
   MutedIcon,
+  NotListeningIcon,
   ProblemIcon,
   PulseDot,
   SilenceIcon,
+  Select,
   Slider,
+  StopSpeakingIcon,
   TalkIcon,
   VoiceIcon,
+  VoiceOffIcon,
   VolumeIcon,
   WakeIcon,
+  WakeOffIcon,
   WarningIcon,
 } from '@crowd-control/ui';
 import {
@@ -50,6 +60,7 @@ import { useSurface } from './useSurface.ts';
 import { useAssistantLevels } from './useAssistantLevels.ts';
 import { useOpenInClaudeCode } from './useOpenInClaudeCode.ts';
 import { useReducedMotion } from './useReducedMotion.ts';
+import { effortAccepted, useAssistantModels } from './useAssistantModels.ts';
 import { WaitingItems } from './WaitingItems.tsx';
 
 const words = messages.assistant;
@@ -68,6 +79,18 @@ const STATE_TONES: Record<AssistantState, string> = {
 
 const LINE_HEIGHT = 'h-36';
 const PRESSED = 'aria-pressed:text-accent';
+type StatusText = 'shown' | 'hidden';
+const STATUS_TEXT = 'shown' as StatusText;
+const WATERMARK_SHORTEST = 3;
+const WATERMARK_LETTER = 0.68;
+const WATERMARK_WIDTH = 70;
+const WATERMARK_HEIGHT = 42;
+const WATERMARK_LARGEST_PX = 96;
+const DEFAULT_EFFORT = 'default';
+const FADES_IN = 'transition-opacity duration-150 group-focus-within:opacity-100';
+const MUTED = 'aria-pressed:text-attention-ink';
+const CIRCLE_FADE =
+  '[mask-image:radial-gradient(closest-side,black_30%,transparent_72%)] [-webkit-mask-image:radial-gradient(closest-side,black_30%,transparent_72%)] [&:has(canvas[data-sign=drawing])]:[mask-image:radial-gradient(closest-side,black_75%,transparent)] [&:has(canvas[data-sign=drawing])]:[-webkit-mask-image:radial-gradient(closest-side,black_75%,transparent)]';
 const RECORDING = 'aria-pressed:text-accent aria-pressed:ring-2 aria-pressed:ring-accent';
 
 const LIVELY: ReadonlySet<AssistantState> = new Set(['listening', 'speaking', 'waiting']);
@@ -76,17 +99,26 @@ function StateLine({
   name,
   state,
   conversation,
+  onGlass = false,
+  className,
 }: {
   name: string;
   state: AssistantState;
   conversation: AssistantStatus['conversation'];
+  onGlass?: boolean;
+  className?: string;
 }) {
   const open = conversation === 'open' && state === 'idle';
   return (
     <p
       role="status"
       aria-live="polite"
-      className={cx('flex shrink-0 items-center gap-1.5 text-xs font-medium', STATE_TONES[state])}
+      data-status-text={STATUS_TEXT}
+      className={cx(
+        STATUS_TEXT === 'shown' ? 'flex shrink-0 items-center gap-1.5' : 'sr-only',
+        className ?? 'text-xs font-medium',
+        onGlass ? 'text-ink' : STATE_TONES[state],
+      )}
     >
       {LIVELY.has(state) || open ? (
         <PulseDot />
@@ -96,6 +128,23 @@ function StateLine({
       <span className="sr-only">{`${name}:`}</span>{' '}
       {open ? words.conversationOpen : words.states[state]}
     </p>
+  );
+}
+
+function Watermark({ name }: { name: string }) {
+  const letters = Math.max(name.length, WATERMARK_SHORTEST);
+  return (
+    <span
+      aria-hidden="true"
+      data-watermark=""
+      className="pointer-events-none absolute inset-0 grid place-items-center overflow-hidden font-black whitespace-nowrap text-ink/15 uppercase select-none"
+      style={{
+        fontSize: `min(calc(${String(WATERMARK_WIDTH)}cqw / ${String(letters * WATERMARK_LETTER)}), ${String(WATERMARK_HEIGHT)}cqh, ${String(WATERMARK_LARGEST_PX)}px)`,
+        lineHeight: 1,
+      }}
+    >
+      {name}
+    </span>
   );
 }
 
@@ -275,7 +324,7 @@ function VolumePanel({
           save({ voiceOn: !settings.voiceOn });
         }}
       >
-        <VoiceIcon />
+        {settings.voiceOn ? <VoiceIcon /> : <VoiceOffIcon />}
       </IconButton>
     </div>
   );
@@ -293,8 +342,27 @@ export function AssistantPage() {
   const holding = useRef(false);
   const volumeId = useId();
   const [volumeOpen, setVolumeOpen] = useState(false);
+  const [pointerInside, setPointerInside] = useState(false);
+  const models = useAssistantModels();
+  const currentModel = models.find((model) => model.id === settings.model);
+  const modelLabel = currentModel?.label ?? settings.model;
+  const effortShown = effortAccepted(currentModel, settings.effort) ? settings.effort : null;
+  const effortName = (effort: string | null) => words.efforts[effort ?? 'default'] ?? effort ?? '';
+  const [heard, setHeard] = useState('');
+  const shown = useRef({ autonomy: settings.autonomy, model: modelLabel, effort: effortShown });
+  useEffect(() => {
+    const before = shown.current;
+    shown.current = { autonomy: settings.autonomy, model: modelLabel, effort: effortShown };
+    if (before.autonomy !== settings.autonomy) {
+      setHeard(words.modeChanged(settings.autonomy === 'auto'));
+    } else if (before.model !== modelLabel) {
+      setHeard(words.modelChanged(modelLabel));
+    } else if (before.effort !== effortShown) {
+      setHeard(words.effortChanged(words.efforts[effortShown ?? 'default'] ?? ''));
+    }
+  }, [settings.autonomy, modelLabel, effortShown]);
   const { status } = view;
-  const blocked = status.muted || status.reason !== null || status.handedOverTo !== null;
+  const blocked = status.muted || status.reason !== null;
   const compact = surface === 'widget-compact';
   const changeNotice = changeNoticeOf(view);
   const silent = !speaksAloud(settings);
@@ -331,6 +399,7 @@ export function AssistantPage() {
   const talkButton = (
     <IconButton
       label={words.talk}
+      touchSquare={!compact}
       tooltip={words.talkHint}
       size="sm"
       className={cx('touch-none select-none', RECORDING)}
@@ -349,16 +418,113 @@ export function AssistantPage() {
   const muteButton = (
     <IconButton
       label={words.mute}
+      touchSquare={!compact}
+      tooltip={words.muteHint(status.muted)}
       size="sm"
-      className={PRESSED}
+      className={MUTED}
       aria-pressed={status.muted}
       disabled={status.reason !== null}
       onClick={() => {
         actions.mute(!status.muted);
       }}
     >
-      <MutedIcon />
+      {status.muted ? <NotListeningIcon /> : <ListeningIcon />}
     </IconButton>
+  );
+  const auto = settings.autonomy === 'auto';
+  const modeButton = (
+    <IconButton
+      label={words.modeLabel(auto)}
+      touchSquare={!compact}
+      tooltip={words.modeHint(auto)}
+      size="sm"
+      className={PRESSED}
+      aria-pressed={auto}
+      disabled={saver.saving}
+      onClick={() => {
+        save({ autonomy: auto ? 'manual' : 'auto' });
+      }}
+    >
+      {auto ? <AutoModeIcon /> : <ManualModeIcon />}
+    </IconButton>
+  );
+  const modeAnnouncement = (
+    <span className="sr-only" aria-live="polite">
+      {heard}
+    </span>
+  );
+  const effortChoices: (string | null)[] = [null, ...(currentModel?.effortLevels ?? [])];
+  const nextModel =
+    models[(models.findIndex((model) => model.id === settings.model) + 1) % models.length];
+  const nextEffort =
+    effortChoices[(effortChoices.indexOf(effortShown) + 1) % effortChoices.length] ?? null;
+  const effortTooltip =
+    currentModel?.effortLevels.length === 0
+      ? words.noEffort(modelLabel)
+      : `${words.effortHint(effortName(effortShown), effortName(nextEffort))}${
+          effortShown === settings.effort ? '' : ` ${words.effortNotAccepted(modelLabel)}`
+        }`;
+  const modelCycle = (
+    <IconButton
+      label={words.modelControl(modelLabel)}
+      tooltip={words.modelHint(modelLabel, nextModel?.label ?? modelLabel)}
+      size="sm"
+      touchSquare={!compact}
+      disabled={saver.saving}
+      onClick={() => {
+        if (nextModel !== undefined) save({ model: nextModel.id });
+      }}
+    >
+      <ModelIcon />
+    </IconButton>
+  );
+  const effortCycle = (
+    <IconButton
+      label={words.effortControl(effortName(effortShown))}
+      tooltip={effortTooltip}
+      size="sm"
+      touchSquare={!compact}
+      disabled={saver.saving || effortChoices.length < 2}
+      onClick={() => {
+        save({ effort: nextEffort as AssistantSettings['effort'] });
+      }}
+    >
+      <EffortIcon />
+    </IconButton>
+  );
+  const modelAndEffort = (
+    <div className="flex items-center gap-1">
+      <Select
+        label={words.modelLabel}
+        labelHidden
+        size="sm"
+        value={settings.model}
+        disabled={saver.saving}
+        options={[
+          ...models.map((model) => ({ value: model.id, label: model.label })),
+          ...(currentModel === undefined ? [{ value: settings.model, label: settings.model }] : []),
+        ]}
+        onValueChange={(model) => {
+          save({ model });
+        }}
+      />
+      <Select
+        label={words.effortLabel}
+        labelHidden
+        size="sm"
+        value={effortShown ?? DEFAULT_EFFORT}
+        disabled={saver.saving || effortChoices.length < 2}
+        options={effortChoices.map((effort) => ({
+          value: effort ?? DEFAULT_EFFORT,
+          label: effortName(effort),
+        }))}
+        onValueChange={(effort) => {
+          save({
+            effort: (effort === DEFAULT_EFFORT ? null : effort) as AssistantSettings['effort'],
+          });
+        }}
+      />
+    </div>
   );
   const failures = (
     <>
@@ -373,34 +539,86 @@ export function AssistantPage() {
 
   if (compact) {
     return (
-      <div className="relative h-full overflow-hidden rounded-xl bg-surface">
-        <div className={cx('absolute inset-x-0 top-1/2 -translate-y-1/2', LINE_HEIGHT)}>{line}</div>
-        <div className="relative flex h-full flex-col justify-between gap-2 p-2.5">
-          <header className="flex items-center justify-between gap-3">
-            <h1 className="min-w-0 truncate text-base font-semibold tracking-title">
-              {settings.name}
-            </h1>
+      <div className="grid h-full place-items-center">
+        <div
+          data-window-drag=""
+          data-pointer-inside={pointerInside ? 'true' : 'false'}
+          onPointerEnter={() => {
+            setPointerInside(true);
+          }}
+          onPointerLeave={() => {
+            setPointerInside(false);
+          }}
+          className="group relative grid size-[min(100vw,100vh)] place-items-center overflow-hidden rounded-full bg-canvas/70"
+        >
+          <div
+            className={cx(
+              'pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 [container-type:size]',
+              LINE_HEIGHT,
+            )}
+          >
+            <Watermark name={settings.name} />
+            <div className={cx('absolute inset-0', CIRCLE_FADE)}>{line}</div>
+          </div>
+          <h1 className="sr-only">{settings.name}</h1>
+          <div
+            data-status-place=""
+            className={cx(
+              'absolute top-[18%] flex max-w-[70%] items-center gap-1 transition-opacity duration-150 group-focus-within:opacity-0',
+              pointerInside && 'opacity-0',
+            )}
+          >
+            <span aria-hidden="true" className="text-ink" data-mode-mark={settings.autonomy}>
+              {auto ? <AutoModeIcon size="small" /> : <ManualModeIcon size="small" />}
+            </span>
             <StateLine
               name={settings.name}
               state={status.state}
               conversation={status.conversation}
+              onGlass
+              className="truncate text-sm font-semibold"
             />
-          </header>
-          {changeNotice === null ? null : (
-            <p className="truncate text-xs text-ink-muted">{changeNotice}</p>
-          )}
-          {failures}
-          <div className="flex items-center justify-end gap-1">
+          </div>
+          <div
+            data-window-no-drag=""
+            data-controls-top=""
+            className={cx(
+              'absolute top-[16%] flex items-center gap-0.5 transition-opacity duration-150 group-focus-within:opacity-100',
+              pointerInside ? 'opacity-100' : 'opacity-0',
+            )}
+          >
+            {modelCycle}
+            {effortCycle}
+          </div>
+          <div
+            data-window-no-drag=""
+            data-controls=""
+            className={cx(
+              'absolute bottom-[18%] flex items-center gap-0.5 rounded-full transition-opacity duration-150 group-focus-within:opacity-100',
+              pointerInside ? 'opacity-100' : 'opacity-0',
+            )}
+          >
             {talkButton}
             {muteButton}
+            {modeButton}
           </div>
+          {modeAnnouncement}
         </div>
       </div>
     );
   }
 
   return (
-    <div className="h-full overflow-y-auto">
+    <div
+      {...(surface === 'widget-full' ? { 'data-window-drag': '' } : {})}
+      onPointerEnter={() => {
+        setPointerInside(true);
+      }}
+      onPointerLeave={() => {
+        setPointerInside(false);
+      }}
+      className="group h-full overflow-y-auto"
+    >
       <div
         className={cx(
           'mx-auto flex h-full flex-col gap-3 px-3 py-3',
@@ -408,23 +626,33 @@ export function AssistantPage() {
         )}
       >
         <header className="flex items-center justify-between gap-3">
-          <h1 className="min-w-0 truncate text-base font-semibold tracking-title">
-            {settings.name}
-          </h1>
+          <h1 className="sr-only">{settings.name}</h1>
+          <StateLine
+            name={settings.name}
+            state={status.state}
+            conversation={status.conversation}
+            className="min-w-0 truncate text-base font-semibold tracking-title"
+          />
           <div className="flex items-center gap-2">
-            <StateLine
-              name={settings.name}
-              state={status.state}
-              conversation={status.conversation}
-            />
-            <OpenInClaudeCodeButton
-              onOpen={handOver.open}
-              disabled={handOver.opening.kind === 'opening' || status.handedOverTo !== null}
-            />
+            <span aria-hidden="true" className="text-ink-muted" data-mode-mark={settings.autonomy}>
+              {auto ? <AutoModeIcon size="small" /> : <ManualModeIcon size="small" />}
+            </span>
+            <span className={cx(FADES_IN, pointerInside ? 'opacity-100' : 'opacity-0')}>
+              <OpenInClaudeCodeButton
+                onOpen={handOver.open}
+                disabled={handOver.opening.kind === 'opening' || status.handedOverTo !== null}
+              />
+            </span>
           </div>
         </header>
-        <div className={cx('relative shrink-0 overflow-hidden rounded-xl bg-surface', LINE_HEIGHT)}>
-          {line}
+        <div
+          className={cx(
+            'relative shrink-0 overflow-hidden rounded-xl bg-surface [container-type:size]',
+            LINE_HEIGHT,
+          )}
+        >
+          <Watermark name={settings.name} />
+          <div className="absolute inset-0">{line}</div>
         </div>
         {changeNotice === null ? null : (
           <Banner tone="accent" icon={<WarningIcon />}>
@@ -433,19 +661,28 @@ export function AssistantPage() {
         )}
         <Notices status={status} wakeByVoice={settings.wakeByVoice} />
         <OpeningNotice opening={handOver.opening} />
-        <div className="flex items-center justify-center gap-1">
+        <div
+          data-controls=""
+          className={cx(
+            'flex flex-wrap items-center justify-center gap-1',
+            FADES_IN,
+            pointerInside ? 'opacity-100' : 'opacity-0',
+          )}
+        >
           {talkButton}
           {muteButton}
           <IconButton
             label={words.stop}
+            tooltip={words.stopHint}
             size="sm"
             disabled={status.state !== 'speaking'}
             onClick={actions.stop}
           >
-            <SilenceIcon />
+            <StopSpeakingIcon />
           </IconButton>
           <IconButton
             label={words.volumeButton}
+            tooltip={words.volumeHint(!silent, Math.round(settings.speechVolume * WHOLE))}
             size="sm"
             className="aria-expanded:text-accent"
             aria-expanded={volumeOpen}
@@ -454,7 +691,7 @@ export function AssistantPage() {
               setVolumeOpen((open) => !open);
             }}
           >
-            <VolumeIcon />
+            {silent ? <SilenceIcon /> : <VolumeIcon />}
           </IconButton>
           <IconButton
             label={words.wakeByVoice}
@@ -467,11 +704,16 @@ export function AssistantPage() {
               save({ wakeByVoice: !settings.wakeByVoice });
             }}
           >
-            <WakeIcon />
+            {settings.wakeByVoice ? <WakeIcon /> : <WakeOffIcon />}
           </IconButton>
+          {modeButton}
+          {modelAndEffort}
         </div>
+        {modeAnnouncement}
         {volumeOpen ? (
-          <VolumePanel id={volumeId} settings={settings} saving={saver.saving} save={save} />
+          <div className={cx(FADES_IN, pointerInside ? 'opacity-100' : 'opacity-0')}>
+            <VolumePanel id={volumeId} settings={settings} saving={saver.saving} save={save} />
+          </div>
         ) : null}
         {status.muted || silent ? (
           <p className="text-xs text-pretty text-ink-muted">

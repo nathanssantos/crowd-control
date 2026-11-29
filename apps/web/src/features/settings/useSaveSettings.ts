@@ -1,7 +1,8 @@
+import { assistantViewOf } from '@crowd-control/core';
 import { type IdentityPatch, type SettingsBody } from '@crowd-control/protocol';
 import { useMutation } from '@tanstack/react-query';
 import { useRef } from 'react';
-import { useApiClient } from '../../panelContext.ts';
+import { useApiClient, usePanelStore } from '../../panelContext.ts';
 
 export interface SettingsSaver {
   save: (body: SettingsBody) => void;
@@ -12,7 +13,10 @@ export interface SettingsSaver {
 
 const IDENTITY_KEYS = ['name', 'wakePhrases', 'voice', 'color', 'model'] as const;
 
-function splitIdentity(body: SettingsBody): {
+function splitIdentity(
+  body: SettingsBody,
+  declared: ReadonlySet<string>,
+): {
   identity: IdentityPatch | null;
   rest: SettingsBody | null;
 } {
@@ -21,8 +25,9 @@ function splitIdentity(body: SettingsBody): {
   const identity: Record<string, unknown> = {};
   const stored: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(assistant)) {
-    if ((IDENTITY_KEYS as readonly string[]).includes(key)) identity[key] = value;
-    else stored[key] = value;
+    if ((IDENTITY_KEYS as readonly string[]).includes(key) && declared.has(key)) {
+      identity[key] = value;
+    } else stored[key] = value;
   }
   const keepsStored = Object.keys(stored).length > 0 || Object.keys(others).length > 0;
   return {
@@ -35,10 +40,13 @@ function splitIdentity(body: SettingsBody): {
 
 export function useSaveSettings(onSaved?: (body: SettingsBody) => void): SettingsSaver {
   const client = useApiClient();
+  const identityInFile = usePanelStore(
+    (state) => assistantViewOf(state.workspace).persona?.identity,
+  );
   const requestInFlight = useRef(false);
   const saving = useMutation({
     mutationFn: async (body: SettingsBody) => {
-      const { identity, rest } = splitIdentity(body);
+      const { identity, rest } = splitIdentity(body, new Set(Object.keys(identityInFile ?? {})));
       if (identity !== null) await client.changeAssistantIdentity(identity);
       if (rest !== null) await client.updateSettings(rest);
     },

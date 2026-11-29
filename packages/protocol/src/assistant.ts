@@ -4,6 +4,7 @@ import { DEFAULT_ASSISTANT_VALUES, ROOT_ASSISTANT_ID } from './assistant-default
 export { ROOT_ASSISTANT_ID };
 import {
   ASSISTANT_AUTONOMY_MODES,
+  type AssistantAutonomy,
   proposalItemSchema,
   SECRET_FILE_MODES,
 } from './assistant-gate.ts';
@@ -60,6 +61,14 @@ export const assistantModelSchema = z.object({
 export type AssistantModel = z.infer<typeof assistantModelSchema>;
 
 export const assistantModelsResponseSchema = z.object({ models: z.array(assistantModelSchema) });
+
+export const FALLBACK_ASSISTANT_MODELS: readonly AssistantModel[] = [
+  { id: 'opus', label: 'Opus', effortLevels: [...EFFORT_LEVELS] },
+  { id: 'sonnet', label: 'Sonnet', effortLevels: [...EFFORT_LEVELS] },
+  { id: 'haiku', label: 'Haiku', effortLevels: [...EFFORT_LEVELS] },
+];
+
+export type Autonomy = AssistantAutonomy;
 
 const clockTimeSchema = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u);
 const phraseSchema = z.string().trim().min(1).max(PHRASE_LENGTH);
@@ -204,6 +213,7 @@ export const assistantStatusSchema = z.object({
   dictatingFor: z.string().nullable(),
   handedOverTo: z.string().nullable(),
   autonomy: z.enum(ASSISTANT_AUTONOMY_MODES).default('manual'),
+  terminalPermissionMode: z.string().nullable().default(null),
   window: z.object({
     available: z.boolean(),
     visible: z.boolean(),
@@ -242,6 +252,7 @@ export const STARTING_ASSISTANT_STATUS: AssistantStatus = {
   dictatingFor: null,
   handedOverTo: null,
   autonomy: 'manual',
+  terminalPermissionMode: null,
   window: NO_WINDOW,
 };
 

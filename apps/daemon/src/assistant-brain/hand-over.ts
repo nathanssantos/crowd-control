@@ -28,6 +28,9 @@ export interface HandOverOptions {
   persona: () => { name: string; prompt: string };
   toolsUrl: string;
   toolsSecret: string;
+  hookUrl?: string;
+  rules?: string;
+  sessionOptions?: () => { model: string; effort: string | null };
   openTerminal: (purpose: TerminalPurpose) => Promise<OpenedTerminal>;
   release: () => void;
   resume: () => void;
@@ -42,6 +45,48 @@ export interface HandOverService {
   current: () => HandOver | null;
 }
 
+const HOOK_TIMEOUT_SECONDS = 20;
+const STOP_TIMEOUT_SECONDS = 5;
+const END_TIMEOUT_SECONDS = 2;
+const HOOK_MAX_SECONDS = 18;
+
+export function terminalHookCurlConfig(url: string, secret: string): string {
+  return [
+    `url = "${url}"`,
+    'request = "POST"',
+    'header = "content-type: application/json"',
+    `header = "authorization: ${TOKEN_SCHEME} ${secret}"`,
+    'noproxy = "*"',
+    'connect-timeout = 1',
+    `max-time = ${String(HOOK_MAX_SECONDS)}`,
+    'silent',
+    '',
+  ].join('\n');
+}
+
+export function terminalHookSettings(curlFile: string): { hooks: Record<string, unknown[]> } {
+  const command = `curl -q --config ${shellQuoted(curlFile)} --data-binary @- 2>/dev/null; true`;
+  const entry = (timeout: number, background: boolean) => ({
+    hooks: [{ type: 'command', command, timeout, ...(background ? { async: true } : {}) }],
+  });
+  return {
+    hooks: {
+      UserPromptSubmit: [entry(HOOK_TIMEOUT_SECONDS, false)],
+      Stop: [entry(STOP_TIMEOUT_SECONDS, true)],
+      SessionEnd: [entry(END_TIMEOUT_SECONDS, false)],
+    },
+  };
+}
+
+function sessionFlags(session: { model: string; effort: string | null } | undefined): string[] {
+  if (session === undefined) return [];
+  return [
+    '--model',
+    shellQuoted(session.model),
+    ...(session.effort === null ? [] : ['--effort', shellQuoted(session.effort)]),
+  ];
+}
+
 export function shellQuoted(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
@@ -49,6 +94,7 @@ export function shellQuoted(value: string): string {
 export function createHandOver(options: HandOverOptions): HandOverService {
   let handedOver: HandOver | null = null;
   let configFile: string | null = null;
+  let hookFiles: string[] = [];
   let terminalSessionId: string | null = null;
 
   function writeToolsConfig(): string {
@@ -70,9 +116,34 @@ export function createHandOver(options: HandOverOptions): HandOverService {
     return file;
   }
 
+  function ownerOnlyFile(prefix: string, text: string): string {
+    const file = join(
+      options.dataDirectory,
+      `${prefix}-${randomBytes(FILE_SUFFIX_BYTES).toString('hex')}.${prefix.endsWith('curl') ? 'conf' : 'json'}`,
+    );
+    writeFileSync(file, text, { mode: OWNER_ONLY_FILE });
+    chmodSync(file, OWNER_ONLY_FILE);
+    return file;
+  }
+
+  function writeHookSettings(hookUrl: string): string {
+    const curlFile = ownerOnlyFile(
+      'assistant-hook-curl',
+      terminalHookCurlConfig(hookUrl, options.toolsSecret),
+    );
+    const settingsFile = ownerOnlyFile(
+      'assistant-hooks',
+      `${JSON.stringify(terminalHookSettings(curlFile), null, 2)}\n`,
+    );
+    hookFiles = [curlFile, settingsFile];
+    return settingsFile;
+  }
+
   function removeToolsConfig(): void {
     if (configFile !== null) rmSync(configFile, { force: true });
     configFile = null;
+    for (const file of hookFiles) rmSync(file, { force: true });
+    hookFiles = [];
   }
 
   function takeBack(reason: TakeBackReason): boolean {
@@ -94,6 +165,11 @@ export function createHandOver(options: HandOverOptions): HandOverService {
       configFile = writeToolsConfig();
       const { name, prompt } = options.persona();
       const configDirectory = options.configDirectory();
+      const settingsFile =
+        options.hookUrl === undefined ? null : writeHookSettings(options.hookUrl);
+      const appended = [options.rules, `Seu nome é ${name}.`, prompt]
+        .filter((part): part is string => part !== undefined && part !== '')
+        .join('\n\n');
       const parts = [
         ...(configDirectory === null ? [] : [`CLAUDE_CONFIG_DIR=${shellQuoted(configDirectory)}`]),
         CLAUDE,
@@ -102,9 +178,11 @@ export function createHandOver(options: HandOverOptions): HandOverService {
         '--name',
         shellQuoted(name),
         '--append-system-prompt',
-        shellQuoted(`Seu nome é ${name}.\n\n${prompt}`),
+        shellQuoted(options.rules === undefined ? `Seu nome é ${name}.\n\n${prompt}` : appended),
         '--mcp-config',
         shellQuoted(configFile),
+        ...(settingsFile === null ? [] : ['--settings', shellQuoted(settingsFile)]),
+        ...sessionFlags(options.sessionOptions?.()),
       ];
       return Promise.resolve({ command: parts.join(' '), directory: options.home() });
     },

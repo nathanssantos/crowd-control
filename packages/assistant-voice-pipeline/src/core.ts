@@ -515,6 +515,9 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
         }
         emit({ kind: 'utterance', utterance: utteranceFrom(event.data) });
         return;
+      case 'utterance.dropped':
+        emit({ kind: 'utterance_dropped', reason: event.data.reason });
+        return;
       case 'speak.finished':
         if (event.data.reason !== 'done') finishSpeech(event.data.id, false);
         return;

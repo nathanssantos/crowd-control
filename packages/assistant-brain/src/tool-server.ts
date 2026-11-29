@@ -47,6 +47,9 @@ export const ASSISTANT_TOOL_DESCRIPTIONS: Readonly<Record<AssistantToolName, str
   browser_read: 'Read the open page.',
   mute: 'Stop hearing.',
   stop_speaking: 'Stop speaking now.',
+  conversation_open:
+    'Open your own conversation in a Claude Code terminal, where the person also sees it as text and can type.',
+  conversation_close: 'Close your conversation in the Claude Code terminal and take it back.',
   quiet_mode: 'Silent mode on or off: answers on screen only.',
   slack_send: 'Send a Slack message.',
   teams_send: 'Send a Teams message.',
@@ -81,6 +84,8 @@ export const ALWAYS_LOADED_TOOLS: ReadonlySet<AssistantToolName> = new Set([
   'focus_window',
   'mute',
   'stop_speaking',
+  'conversation_open',
+  'conversation_close',
   'quiet_mode',
   'agent_request',
   'agent_answer',

@@ -8,9 +8,16 @@ import type { ServiceActions } from '../service/actions.ts';
 import { messageOf } from '../service/service-client.ts';
 import { processChain } from '../terminals/process-chain.ts';
 import { processOfSession } from '../terminals/match.ts';
+import type { TerminalOpenings } from './terminal-openings.ts';
 import type { WindowPresence } from './window-presence.ts';
 
+export const ESCAPE = '\u001b';
+
 type OpenSession = Extract<AssistantCommand, { kind: 'open_session' }>;
+type OnOpenedTerminal = Extract<
+  AssistantCommand,
+  { kind: 'type_into_terminal' | 'interrupt_terminal' }
+>;
 
 export interface AssistantCommands {
   onEvent: (event: EventEnvelope) => void;
@@ -19,6 +26,7 @@ export interface AssistantCommands {
 export function startAssistantCommands(options: {
   presence: Pick<WindowPresence, 'windowId' | 'terminalWithShell' | 'records'>;
   workspace: () => WorkspaceState | null;
+  openings?: Pick<TerminalOpenings, 'terminal'>;
   withService: (act: (actions: ServiceActions) => Promise<void>) => Promise<void>;
   log: vscode.LogOutputChannel;
 }): AssistantCommands {
@@ -52,12 +60,35 @@ export function startAssistantCommands(options: {
     });
   };
 
+  const onOpenedTerminal = async (commandId: string, command: OnOpenedTerminal) => {
+    const terminal = options.openings?.terminal(command.terminalId);
+    if (terminal === undefined) return;
+    await options.withService(async (actions) => {
+      if (!(await actions.claimCommand(commandId, presence.windowId))) return;
+      try {
+        if (command.kind === 'type_into_terminal') {
+          terminal.sendText(pastedText(command.text, { submit: true }), false);
+        } else {
+          terminal.sendText(ESCAPE, false);
+        }
+        log.info(`Comando ${command.kind} no terminal ${command.terminalId}.`);
+        await finished(actions, commandId, null);
+      } catch (error) {
+        await finished(actions, commandId, messageOf(error));
+      }
+    });
+  };
+
   const carryOut = async (
     event: Extract<EventEnvelope, { type: 'assistant.command_requested' }>,
   ) => {
     const { commandId, command } = event.payload;
     if (command.kind === 'open_session') {
       await openSession(commandId, command);
+      return;
+    }
+    if (command.kind === 'type_into_terminal' || command.kind === 'interrupt_terminal') {
+      await onOpenedTerminal(commandId, command);
       return;
     }
     const session = options.workspace()?.terminals[command.sessionId];
