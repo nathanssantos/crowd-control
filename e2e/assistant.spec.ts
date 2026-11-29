@@ -218,6 +218,24 @@ test('"para" over the voice stops it, the work shows as thinking until it ends, 
     .toContain('O resto da história ficava escrito na tela');
 });
 
+test('while its own turn thinks, the stop button reads Parar, and a click interrupts the work and rests', async ({
+  page,
+}) => {
+  await openFace(page);
+  await ask(page, 'pensa devagar');
+  await expect(stateLine(page)).toContainText('Pensando');
+  const stopWork = page.getByRole('button', { name: 'Parar' });
+  await expect(stopWork).toBeEnabled();
+  await stopWork.click();
+  await expect(stateLine(page)).toContainText(AT_REST);
+  await expect(page.getByRole('button', { name: 'Calar' })).toBeDisabled();
+  const view = (await assistantOf(page)).view;
+  expect(view.status.rootTurnRunning).toBe(false);
+  const answer = view.captions.filter((caption) => caption.role === 'assistant').at(-1);
+  expect(answer?.outcome).toBe('canceled');
+  expect(answer?.text).not.toContain('Pensei devagar');
+});
+
 test('the stop button silences the voice, and the work shows as thinking until it ends', async ({
   page,
 }) => {

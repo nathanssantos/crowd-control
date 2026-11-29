@@ -779,6 +779,11 @@ conversation, and not while listening for the wake word.
   - Nothing said aloud kills the turn. An order to stop, end or pause the work, in any words, goes through the same
     queue and reaches the agent when the turn ends, in TARS's own conversation and in a project conversation. The
     interrupt button and Esc are the abort.
+  - While TARS's own turn runs, the face's stop button reads "Parar" ("Stop") instead of "Calar" ("Silence"). One click
+    silences the voice, interrupts the turn and drops what waited for it. With no own turn running, and in an attached
+    project conversation (where Esc in Claude Code is the abort), it stays "Calar" and only silences the voice.
+  - Silencing the voice never hides the work: while the turn still runs here, the state shows thinking, however the
+    conversation was left. It rests when the turn ends. A hand-over releases the session, so the state rests.
   - A stop phrase said alone ("para", "chega") and "cancela" also silence the voice at once, and then go through the
     queue like any request.
   - A closing phrase closes the conversation and silences the voice, but the turn goes on and what waited still goes.

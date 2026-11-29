@@ -126,6 +126,7 @@ export interface ApiClient {
   assistantTalk: (action: TalkAction) => Promise<void>;
   assistantShowWindow: (body: WindowBody) => Promise<void>;
   assistantStop: () => Promise<void>;
+  assistantInterrupt: () => Promise<void>;
   assistantOpenInClaudeCode: () => Promise<OpenInClaudeCodeResult>;
   terminalOpening: (terminalId: string) => Promise<OpenedTerminal>;
   assistantItemShown: (itemId: string) => Promise<void>;
