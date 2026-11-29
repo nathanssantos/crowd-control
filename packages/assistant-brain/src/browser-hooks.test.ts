@@ -119,6 +119,23 @@ describe('the browser facts through the session hooks', () => {
     ).toBe('allow');
   });
 
+  it('a search costs five calls: navigate, read, click by ref, type, Enter', async () => {
+    const { before, after } = session();
+    const flow: [string, Record<string, unknown>, string][] = [
+      ['navigate', { url: 'https://the-internet.herokuapp.com/login' }, NAVIGATED],
+      ['read_page', { filter: 'interactive' }, 'searchbox "Busca" [ref_9] type="search"'],
+      ['computer', { action: 'left_click', ref: 'ref_9' }, 'Clicked'],
+      ['computer', { action: 'type', text: 'Galãs Feios' }, 'Typed'],
+      ['computer', { action: 'key', text: 'Enter' }, 'Pressed'],
+    ];
+    const answers: (string | undefined)[] = [];
+    for (const [tool, input, text] of flow) {
+      answers.push(decision(await before(tool, input)).permissionDecision);
+      await after(tool, input, text);
+    }
+    expect(answers).toEqual(['allow', 'allow', 'allow', 'allow', 'allow']);
+  });
+
   it('typing after a click by coordinate is refused with what to do', async () => {
     const { ran, before } = session();
     await ran('navigate', { url: 'https://the-internet.herokuapp.com/login' }, NAVIGATED);
