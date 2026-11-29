@@ -35,7 +35,13 @@ node_dependencies() {
 }
 
 lockfile_vulnerabilities() {
-  "$(pinned_tool osv-scanner)" scan source --lockfile pnpm-lock.yaml --lockfile voice/uv.lock
+  local scanner
+  scanner="$(pinned_tool osv-scanner)"
+  export OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY="$repository/.local/osv-databases"
+  "$scanner" scan source --offline-vulnerabilities --download-offline-databases \
+    --lockfile pnpm-lock.yaml --lockfile voice/uv.lock >/dev/null 2>&1 || true
+  "$scanner" scan source --offline --offline-vulnerabilities \
+    --lockfile pnpm-lock.yaml --lockfile voice/uv.lock
 }
 
 python_dependencies() {
