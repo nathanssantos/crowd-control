@@ -2,7 +2,7 @@ import { assistantToolInputSchemas, type AssistantToolName } from '@crowd-contro
 import { describe, expect, it } from 'vitest';
 import {
   CLAUDE_IN_CHROME_SERVER,
-  CLAUDE_IN_CHROME_TOOLS,
+  CLAUDE_IN_CHROME_TOOL_NAMES,
   containsCardNumber,
   hostOf,
   TOOL_DECLARATIONS,
@@ -13,7 +13,7 @@ const TOOL_NAMES = Object.keys(assistantToolInputSchemas) as AssistantToolName[]
 
 describe('tool declarations', () => {
   it('every tool of the contract and of the Chrome table has a declaration, and nothing else', () => {
-    const chrome = Object.keys(CLAUDE_IN_CHROME_TOOLS).map(
+    const chrome = CLAUDE_IN_CHROME_TOOL_NAMES.map(
       (name) => `mcp__${CLAUDE_IN_CHROME_SERVER}__${name}`,
     );
     expect([...TOOL_DECLARATIONS.keys()].sort()).toEqual(
@@ -21,7 +21,7 @@ describe('tool declarations', () => {
     );
   });
 
-  it.each(Object.keys(CLAUDE_IN_CHROME_TOOLS))('the Chrome tool %s has a summary', (name) => {
+  it.each(CLAUDE_IN_CHROME_TOOL_NAMES)('the Chrome tool %s has a summary', (name) => {
     const declaration = TOOL_DECLARATIONS.get(`mcp__${CLAUDE_IN_CHROME_SERVER}__${name}`)!;
     expect(declaration.summarize({ action: 'x' }).length).toBeGreaterThan(0);
   });

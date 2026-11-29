@@ -52,6 +52,14 @@ describe('opening an agent session', () => {
     ]);
   });
 
+  it('refuses a request that would open the shell mode, and opens nothing', async () => {
+    const { sent, launch } = setup();
+    const answer = await launch({ project: 'shop', request: ' !npm publish' });
+    expect(answer.isError).toBe(true);
+    expect(answer.text).toContain('modo shell');
+    expect(sent).toEqual([]);
+  });
+
   it('opens in a worktree of the project when one is named', async () => {
     const { root, sent, launch } = setup();
     await launch({ project: 'shop', worktree: 'shop-feature', request: 'continua' });

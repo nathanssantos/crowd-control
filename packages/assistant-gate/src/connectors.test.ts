@@ -3,6 +3,7 @@ import {
   type ConnectorOverrides,
   type ConnectorServer,
   createAssistantGate,
+  createScriptedChecker,
   createScriptedJudge,
   createScriptedRelay,
   mcpToolId,
@@ -33,6 +34,7 @@ function gateWith(
   const gate = createAssistantGate({
     judge: createScriptedJudge(() => []),
     relay: createScriptedRelay(() => 'no'),
+    checker: createScriptedChecker(() => 'ask'),
     settings: { read: () => undefined },
     record: () => undefined,
     now: () => new Date('2026-11-28T12:00:00.000Z'),
@@ -145,6 +147,7 @@ describe('connector tools, by their annotations', () => {
         { itemId: items[0]!.id, verdict: 'alter', payload: { to: 'outro' } },
       ]),
       relay: createScriptedRelay(() => 'no'),
+      checker: createScriptedChecker(() => 'ask'),
       settings: { read: () => undefined },
       record: () => undefined,
       now: () => new Date('2026-11-28T12:00:00.000Z'),

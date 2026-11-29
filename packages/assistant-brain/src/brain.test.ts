@@ -8,6 +8,7 @@ import {
   type CallFacts,
   type ConnectorServer,
   createAssistantGate,
+  createScriptedChecker,
   createScriptedJudge,
   createScriptedRelay,
   type ScreenOutcome,
@@ -41,6 +42,7 @@ const SAID: UserUtterance = {
 
 interface StubGate {
   turns: (UserUtterance | null)[];
+  typed: (string | null)[];
   calls: { call: ToolCall; facts: CallFacts | undefined }[];
   next: ScreenOutcome;
   connectorLists: { allowed: readonly string[]; servers: readonly ConnectorServer[] }[];
@@ -53,6 +55,7 @@ function startBrain(
   const transport = createFakeTransport();
   const stub: StubGate = {
     turns: [],
+    typed: [],
     calls: [],
     next: { verdict: 'run', gateClass: 'free', itemId: null },
     connectorLists: [],
@@ -71,7 +74,10 @@ function startBrain(
     model: 'opus',
     persona: PERSONA,
     gate: overrides.gate ?? {
-      startTurn: (utterance) => stub.turns.push(utterance),
+      startTurn: (utterance, typed = null) => {
+        stub.turns.push(utterance);
+        stub.typed.push(typed);
+      },
       setConnectorTools: (allowed, servers) => stub.connectorLists.push({ allowed, servers }),
       screen: (call, facts) => {
         stub.calls.push({ call, facts });
@@ -243,6 +249,18 @@ describe('the assistant session', () => {
     const { brain, stub } = startBrain();
     brain.send({ context: null, utterance: null, notice: 'Mensagem nova no Slack.' });
     expect(stub.turns).toEqual([null]);
+    expect(stub.typed).toEqual([null]);
+  });
+
+  it('what the person typed reaches the gate as their words', () => {
+    const { brain, stub } = startBrain();
+    brain.send({
+      context: null,
+      utterance: null,
+      notice: 'Pedido escrito.',
+      typed: 'abre o YouTube',
+    });
+    expect(stub.typed).toEqual(['abre o YouTube']);
   });
 });
 
@@ -304,6 +322,7 @@ describe('every tool call goes through the gate', () => {
     const gate = createAssistantGate({
       judge: createScriptedJudge(() => []),
       relay: createScriptedRelay(() => 'no'),
+      checker: createScriptedChecker(() => 'ask'),
       settings: { read: () => undefined },
       record: () => undefined,
       now: () => new Date('2026-11-28T12:00:00.000Z'),
@@ -336,6 +355,7 @@ describe('what the model reads when a call is not released', () => {
     payload: { key: 'model', value: 'opus' },
     payloadDigest: 'x'.repeat(64),
     summary: 'Mudar o modelo',
+    spoken: 'Mudar o modelo',
     state: 'approved' as const,
     proposedAt: '2026-11-28T12:00:00.000Z',
     shownAt: null,
@@ -772,6 +792,12 @@ describe('the fixed rules', () => {
       'When you cannot do something, say so once and offer what you can do.',
     );
     expect(FIXED_RULES).not.toContain('Each turn brings the situation');
+  });
+
+  it('make it act without asking for each step and without announcing what it will do', () => {
+    expect(FIXED_RULES).toContain('Do not ask the person for permission for each step.');
+    expect(FIXED_RULES).toContain('Do not announce what you are about to do');
+    expect(FIXED_RULES).not.toContain('first say in one short sentence what you are going to do');
   });
 });
 

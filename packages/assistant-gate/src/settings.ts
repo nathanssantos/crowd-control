@@ -1,5 +1,6 @@
 import { type AssistantSettingKey, assistantSettingSchemas } from '@crowd-control/protocol';
 import { canonicalJson } from './digest.ts';
+import { speakable, spokenText } from './spoken.ts';
 
 interface SettingRule {
   label: string;
@@ -40,6 +41,10 @@ const SETTING_RULES: Readonly<Record<AssistantSettingKey, SettingRule>> = Object
   claudeInChrome: {
     label: 'o Claude in Chrome',
     hearsLess: (before, after) => before === true && after === false,
+  },
+  autonomy: {
+    label: 'o modo de agir',
+    hearsLess: (_before, after) => after === 'manual',
   },
   secretFiles: {
     label: 'a leitura dos arquivos de segredo',
@@ -84,4 +89,17 @@ function shown(value: unknown): string {
 
 export function settingSummary(key: AssistantSettingKey, before: unknown, after: unknown): string {
   return `Mudar ${SETTING_RULES[key].label}: de ${shown(before)} para ${shown(after)}`;
+}
+
+function spokenValue(value: unknown): string | null {
+  if (typeof value === 'string') return spokenText(value);
+  if (typeof value === 'boolean') return value ? 'ligado' : 'desligado';
+  if (typeof value === 'number') return String(value);
+  return null;
+}
+
+export function settingSpoken(key: AssistantSettingKey, after: unknown): string {
+  const value = spokenValue(after);
+  const change = `Mudar ${SETTING_RULES[key].label}`;
+  return speakable(value === null ? change : `${change} para ${value}`);
 }

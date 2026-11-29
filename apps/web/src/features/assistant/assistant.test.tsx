@@ -478,6 +478,7 @@ function item(overrides: Partial<ProposalItem> = {}): ProposalItem {
     payload: {},
     payloadDigest: 'd',
     summary: 'Mudar o modelo',
+    spoken: 'Mudar o modelo',
     state: 'proposed',
     proposedAt: AT,
     shownAt: null,
