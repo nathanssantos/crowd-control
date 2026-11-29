@@ -4,9 +4,11 @@ import {
   DEFAULT_ASSISTANT_SETTINGS,
   itemAnswerRoute,
   itemShownRoute,
+  projectOptionsBodySchema,
   settingsWithIdentity,
   voiceInstallPath,
 } from './assistant.ts';
+import { featureIsOn } from './model.ts';
 import { DEFAULT_PORT, LOOPBACK_HOST, serviceRecordSchema } from './service.ts';
 import {
   connectionFixSchema,
@@ -221,5 +223,21 @@ describe('assistant routes and identity', () => {
       ...DEFAULT_ASSISTANT_SETTINGS,
       ...identity,
     });
+  });
+});
+
+describe('feature switches', () => {
+  it('a feature with no switch saved is on, and a saved switch decides', () => {
+    expect(featureIsOn({}, 'loops')).toBe(true);
+    expect(featureIsOn({ features: { loops: false } }, 'loops')).toBe(false);
+    expect(featureIsOn({ features: { loops: false } }, 'assistant')).toBe(true);
+  });
+});
+
+describe('project conversation options', () => {
+  it('a change needs a model or an effort, and refuses an empty body', () => {
+    expect(projectOptionsBodySchema.safeParse({ model: 'opus' }).success).toBe(true);
+    expect(projectOptionsBodySchema.safeParse({ effort: 'high' }).success).toBe(true);
+    expect(projectOptionsBodySchema.safeParse({}).success).toBe(false);
   });
 });
