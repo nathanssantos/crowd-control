@@ -802,6 +802,7 @@ describe('own settings', () => {
       'closingPhrases',
       'color',
       'conversationIdleSeconds',
+      'effort',
       'home',
       'listeningHours',
       'model',

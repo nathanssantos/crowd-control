@@ -452,6 +452,22 @@ describe('the mode setting', () => {
   });
 });
 
+describe('what the conversation costs', () => {
+  it.each([
+    ['model', 'opus', 'sonnet'],
+    ['effort', 'high', null],
+    ['effort', null, 'low'],
+  ])(
+    'the brain changing the %s asks the person, in automatic mode too',
+    async (key, value, before) => {
+      const harness = autoHarness('allow', { settings: { [key]: before } });
+      const outcome = await harness.screen('setting_change', { key, value });
+      expect(classOf(outcome)).toBe('authorize');
+      expect(harness.checker.calls).toHaveLength(0);
+    },
+  );
+});
+
 describe('screen only and the sensitive typing do not change in automatic mode', () => {
   function facts(field: BrowserFieldKind | null): CallFacts {
     return { pageUrl: null, field };
