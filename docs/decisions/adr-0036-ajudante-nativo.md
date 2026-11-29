@@ -323,3 +323,18 @@ Decidido:
   quadrado em quatro pontos, e os cantos deixam o clique passar.
 - **O vidro se escolhe com a janela aberta** (`window.setGlass`, e `--glass` na ferramenta ao vivo). A lista tem só os
   materiais do sistema que o AppKit não descreve como opacos. O padrão segue `hudWindow` até a escolha de olho.
+
+## Rodada 12: o resto do pedido enquanto o assistente pensa
+
+Decidido:
+
+- **Um toque de continuação abre no fim do áudio de cada pedido**, por 4 s (`CONTINUE_WINDOW_MS` do serviço): no
+  `ptt.closed` de um toque e no `wake` que traz o pedido junto. Antes, o toque só abria depois da resposta falada, e
+  a fala que voltava durante o pensamento não era anunciada nem transcrita. A resposta falada fecha o toque, a não ser
+  que a pessoa já esteja falando nele. Um pedido encerrado pela própria pessoa (soltar a tecla ou tocar de novo) não
+  abre continuação.
+- **Uma fala que começa antes do texto do pedido anterior espera esse texto.** O `speech_started` chega à porta logo
+  depois do pedido, na ordem do áudio, para o serviço juntar os dois pedaços. Se o texto não vier em 15 s, ele sai
+  mesmo assim.
+- **Esperando um sim ou um não, a janela termina num silêncio curto**: o serviço manda `endOfSpeechMs: 400` no
+  `follow_up`, e o pipeline o passa ao `ptt.open` do toque.
