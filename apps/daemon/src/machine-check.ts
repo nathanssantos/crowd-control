@@ -125,7 +125,7 @@ function isSupported(version: string): boolean {
 }
 
 function versionIn(output: string | null): string | null {
-  return output === null ? null : (/\d+\.\d+\.\d+/.exec(output)?.[0] ?? null);
+  return output === null ? null : (/(?<!\d)\d+\.\d+\.\d+/.exec(output)?.[0] ?? null);
 }
 
 const runProgram: RunProgram = (file, argumentsList) =>

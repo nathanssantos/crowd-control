@@ -3,7 +3,6 @@ const CLOSERS = new Set(['"', '”', '’', "'", ')', ']', '»']);
 const MINIMUM_SENTENCE_CHARACTERS = 12;
 const BULLET = /^[-*•]\s+/;
 const WHITESPACE = /\s/;
-const LAST_TOKEN = /(\S+)$/;
 const OPENING_MARKS = /^[("'“‘«[]+/;
 const SINGLE_CAPITAL = /^\p{Lu}$/u;
 const DIGITS = /^\d+$/;
@@ -51,10 +50,16 @@ function tidy(sentence: string): string {
 
 function dotDoesNotEnd(segment: string, dot: number): boolean {
   const before = segment.slice(0, dot);
-  const token = (LAST_TOKEN.exec(before)?.[1] ?? '').replace(OPENING_MARKS, '');
+  const token = lastToken(before).replace(OPENING_MARKS, '');
   if (ABBREVIATIONS.has(token.toLowerCase())) return true;
   if (SINGLE_CAPITAL.test(token)) return true;
   return DIGITS.test(token) && before.trim() === token;
+}
+
+function lastToken(text: string): string {
+  let start = text.length;
+  while (start > 0 && !WHITESPACE.test(text.charAt(start - 1))) start -= 1;
+  return text.slice(start);
 }
 
 function nextCut(buffer: string): { end: number; rest: number } | null {

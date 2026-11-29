@@ -22,11 +22,14 @@ function checker(options: {
   projects?: string;
   pythonVersion?: string;
   pythonInUse?: string;
+  claudeOutput?: string;
   asked?: string[];
 }) {
   const run: RunProgram = (file, argumentsList) => {
     options.asked?.push(file);
-    if (file.endsWith('claude')) return Promise.resolve('2.1.332 (Claude Code)\n');
+    if (file.endsWith('claude')) {
+      return Promise.resolve(options.claudeOutput ?? '2.1.332 (Claude Code)\n');
+    }
     if (argumentsList.includes('-c') && file.startsWith(options.bin)) {
       const version = options.pythonVersion ?? '3.12.4';
       return Promise.resolve(JSON.stringify({ path: file, version }));
@@ -57,6 +60,17 @@ describe('the check of the machine', () => {
         found: { path: python, version: '3.12.4', supported: true },
       },
     });
+  });
+
+  it('reads the version where it starts, even after a long run of digits', async () => {
+    const bin = folder();
+    program(bin, 'claude');
+    const digits = '9'.repeat(50_000);
+    const check = await checker({
+      bin,
+      claudeOutput: `build ${digits} 2.1.333 (Claude Code)`,
+    }).check();
+    expect(check.claudeCode.version).toBe('2.1.333');
   });
 
   it('a machine without them says so instead of failing', async () => {

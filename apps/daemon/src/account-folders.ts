@@ -66,11 +66,13 @@ function shellQuoted(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
-const EMAIL_IN_TEXT = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
+const EMAIL_SHAPED_RUN = /[\w.+-]+(?:@[\w-]+(?:\.[\w-]+)+)?/g;
 
 export function withEmailsMasked(text: string | null): string | null {
   if (text === null) return null;
-  return text.replace(EMAIL_IN_TEXT, (email) => maskedEmail(email) ?? '•••');
+  return text.replace(EMAIL_SHAPED_RUN, (run) =>
+    run.includes('@') ? (maskedEmail(run) ?? '•••') : run,
+  );
 }
 
 export function maskedEmail(email: string | null): string | null {

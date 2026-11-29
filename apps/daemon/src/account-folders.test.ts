@@ -120,4 +120,10 @@ describe('an e-mail inside another text of the account', () => {
       'a•••@x.test and c•••@y.example.org',
     );
   });
+
+  it('a long run of word characters with no email is kept as it is, and an email after it is masked', () => {
+    const run = 'a'.repeat(50_000);
+    expect(withEmailsMasked(`${run} dev@company.test`)).toBe(`${run} d•••@company.test`);
+    expect(withEmailsMasked('team@localhost')).toBe('team@localhost');
+  });
 });
