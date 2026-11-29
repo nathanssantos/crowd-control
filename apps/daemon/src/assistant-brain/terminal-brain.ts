@@ -384,7 +384,12 @@ function createFinalAnswer(
     }
     if (state.turn === open) state.turn = null;
     state.summarizing.add(open.id);
-    void summarizedFinalAnswer(mask(final), { language: language(), summarize }).then((part) => {
+    const speech = {
+      language: language(),
+      summarize,
+      ...(options.warn ? { warn: options.warn } : {}),
+    };
+    void summarizedFinalAnswer(mask(final), speech).then((part) => {
       if (!state.summarizing.delete(open.id)) return;
       speakPart(open, part);
       close(open);

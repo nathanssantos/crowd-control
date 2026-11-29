@@ -728,6 +728,22 @@ describe('a project conversation speaks only its final answer', () => {
     expect(said.join(' ')).not.toContain('O resto está na tela');
   });
 
+  it('a summary that is not used leaves its reason in the brain warnings, and the fallback is spoken', async () => {
+    const warnings: string[] = [];
+    const { brain, transcript, events, settle } = rig({
+      speech: 'final_answer',
+      summarize: () => Promise.resolve(null),
+      warn: (message) => warnings.push(message),
+    });
+    await brain.prompted({ prompt: 'toca por voz', transcriptPath: transcript, source: 'user' });
+    brain.stopped({ transcriptPath: transcript, lastMessage: TWO_AGENTS_ANSWER });
+    await settle();
+    expect(pieces(events)).toHaveLength(1);
+    expect(warnings).toEqual([
+      expect.stringMatching(/^spoken summary not used: unreadable after \d+ ms$/u),
+    ]);
+  });
+
   it('"para" while the summary is being made drops it, and nothing is spoken late', async () => {
     let answer: (summary: { spoken: string; leftOut: boolean }) => void = (_summary) => undefined;
     const { brain, transcript, events, settle } = rig({

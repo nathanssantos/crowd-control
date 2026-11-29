@@ -16,7 +16,7 @@
     "runtime": "packages/assistant-runtime/src",
     "protocol": "packages/protocol/src"
   },
-  "nextId": 24,
+  "nextId": 26,
   "aliases": {
 
   },
@@ -62,8 +62,8 @@
       "record": "P17.1"
     },
     "packages/assistant-brain/src/spoken-summary.ts": {
-      "sha256": "33624ac0d9acfbcaf5293d5d578da7c6bd91a2a14178ddea37a9b0a8914e86e3",
-      "record": "P22.1"
+      "sha256": "fea91f05e9f90e5fd3ac16191c1b68ed6e673d25de12d5b6d6c2076cde8f6bcf",
+      "record": "P25.1"
     }
   },
   "causes": [
@@ -585,6 +585,40 @@
           "model": "claude-opus-5-5",
           "domain": "voice",
           "files": ["brain:tool-server.ts", "gate:declarations.ts"],
+          "commit": null,
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": "P24",
+      "rootCause": "Summary missed its 4 s bound: 9 of 13 long answers fell back (events 29/11)",
+      "records": [
+        {
+          "id": "P24.1",
+          "rationale": "Bound 4 s to 8 s; read replies with raw quotes; log each fallback reason and late replies",
+          "predicted": "long answers: a summary spoken in 10/13 or more; each fallback logs its reason",
+          "observed": "tests: each reason logged with its ms, late replies timed; conversation untested",
+          "model": "claude-haiku-5-5",
+          "domain": "conversation",
+          "files": ["brain:spoken-summary.ts", "daemon:spoken-answer.ts", "daemon:terminal-brain.ts"],
+          "commit": null,
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": "P25",
+      "rootCause": "Speech stopped inside a list; owner: never cut a block, read it to the end",
+      "records": [
+        {
+          "id": "P25.1",
+          "rationale": "A list is summed up whole or named in full; partial lists refused; 450 characters at most",
+          "predicted": "0 summaries name part of a list; 0 refused for length",
+          "observed": "tests: 3 of 7 items refused; summed up, full and one example kept; conversation untested",
+          "model": "claude-haiku-5-5",
+          "domain": "conversation",
+          "files": ["brain:spoken-summary.ts", "daemon:spoken-answer.ts"],
           "commit": null,
           "kept": true
         }
