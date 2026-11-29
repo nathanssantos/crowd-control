@@ -1,9 +1,4 @@
-import type {
-  AssistantCommand,
-  DomainEvent,
-  EventEnvelope,
-  TerminalSession,
-} from '@crowd-control/protocol';
+import type { AssistantCommand, DomainEvent, TerminalSession } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import type { CommandResult, EventCommandChannel } from './command-channel.ts';
 import { createTypingHold } from './typing-hold.ts';
@@ -52,7 +47,7 @@ function bench() {
   let nextId = 0;
   const event = (domain: DomainEvent) => {
     nextId += 1;
-    hold.watch({ ...domain, id: nextId, at: '', stream: 'test' } as EventEnvelope);
+    hold.watch({ ...domain, id: nextId, at: '', stream: 'test' });
   };
   const see = (session: TerminalSession) => {
     sessions[session.id] = session;

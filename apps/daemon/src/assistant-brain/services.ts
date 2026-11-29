@@ -1387,12 +1387,11 @@ function createFlow(
   return authorization;
 }
 
-export function createAssistantBrainServices(
-  options: AssistantBrainServicesOptions,
-): AssistantBrainServices {
-  const context = createServiceContext(options);
-  const state = initialState(context);
-  const { gate, checker } = createGate(context);
+function createWiring(
+  context: ServiceContext,
+  state: ServicesState,
+): { wiring: WiringParts; typingHold: TypingHold } {
+  const { options } = context;
   const answerChannel = createEventCommandChannel({
     record: context.record,
     newId: options.newId,
@@ -1402,14 +1401,26 @@ export function createAssistantBrainServices(
     channel: answerChannel,
     sessions: () => options.manager.snapshot().terminals,
   });
-  const { commands } = typingHold;
-  const wiring: WiringParts = {
-    context,
-    state,
-    knowledge: createKnowledge(context),
-    commands,
-    answerChannel,
+  return {
+    wiring: {
+      context,
+      state,
+      knowledge: createKnowledge(context),
+      commands: typingHold.commands,
+      answerChannel,
+    },
+    typingHold,
   };
+}
+
+export function createAssistantBrainServices(
+  options: AssistantBrainServicesOptions,
+): AssistantBrainServices {
+  const context = createServiceContext(options);
+  const state = initialState(context);
+  const { gate, checker } = createGate(context);
+  const { wiring, typingHold } = createWiring(context, state);
+  const { commands } = wiring;
   const brains = createBrains(wiring, gate);
   const { brain, projects } = brains;
   const authorization = createFlow(wiring, { gate, brain });

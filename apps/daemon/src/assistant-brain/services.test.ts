@@ -1327,7 +1327,6 @@ describe('typing into a session that asks the person something, wired in the ser
 
   function typedTexts(sent: ReturnType<ReturnType<typeof setup>['commandsSent']>): string[] {
     return sent.flatMap((event) => {
-      if (event.type !== 'assistant.command_requested') return [];
       const { command } = event.payload;
       return command.kind === 'type_into_session' ? [command.text] : [];
     });
