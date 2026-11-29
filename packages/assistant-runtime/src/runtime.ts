@@ -44,8 +44,8 @@ export const HOURS_CHECK_MS = 1000 * 60; // 1 min
 const VOLUME_STEP = 0.2;
 const VOLUME_STEPS = 100;
 
-export type TalkOutcome = 'accepted' | 'muted' | 'unavailable' | 'handed_over';
-export type AnnounceOutcome = 'spoken' | 'voice_off' | 'muted' | 'unavailable';
+export type TalkOutcome = 'accepted' | 'unavailable' | 'handed_over';
+export type AnnounceOutcome = 'spoken' | 'voice_off' | 'unavailable';
 
 export interface DictationTarget {
   sessionId: string;
@@ -83,7 +83,6 @@ interface Turn {
   acted: boolean;
   held: string;
   notice: boolean;
-  askedThroughMute: boolean;
 }
 
 interface QueuedRequest {
@@ -173,9 +172,6 @@ interface Core {
   microphoneProblem: MicrophoneProblem | null;
   reportedProblem: MicrophoneProblem | null;
   phase: Phase;
-  muted: boolean;
-  pressedThroughMute: boolean;
-  muteSent: boolean;
   takenBy: string | null;
   talk: Talk;
   conversation: Conversation;
@@ -218,9 +214,6 @@ function createCore(options: AssistantRuntimeOptions): Core {
     microphoneProblem: null,
     reportedProblem: null,
     phase: 'idle',
-    muted: false,
-    pressedThroughMute: false,
-    muteSent: false,
     takenBy: null,
     talk: 'none',
     conversation: 'asleep',
@@ -292,30 +285,14 @@ function arm(core: Core, timer: { name: string; delayMs: number; task: () => voi
 function wakeAllowed(core: Core): boolean {
   return (
     core.reason === null &&
-    !core.muted &&
     core.options.settings().wakeByVoice &&
     core.takenBy === null &&
     !core.outsideHours
   );
 }
 
-function hearsThePerson(core: Core): boolean {
-  return !core.muted || core.pressedThroughMute;
-}
-
-function exchangeThroughMute(core: Core): boolean {
-  return core.pressedThroughMute || core.turn?.askedThroughMute === true;
-}
-
-function settlePressThroughMute(core: Core): void {
-  if (core.talk === 'none' && core.phase !== 'listening') core.pressedThroughMute = false;
-}
-
-function syncMute(core: Core): void {
-  const muted = core.muted && !core.pressedThroughMute;
-  if (muted === core.muteSent) return;
-  core.muteSent = muted;
-  send(core, { kind: 'mute', muted });
+function nothingKeepsTheMicrophoneOpen(core: Core): boolean {
+  return !core.options.settings().wakeByVoice && core.conversation !== 'open';
 }
 
 function syncWake(core: Core): void {
@@ -327,20 +304,12 @@ function syncWake(core: Core): void {
   send(core, { kind: 'wake_by_voice', enabled, phrases });
 }
 
-function inConversation(core: Core): boolean {
-  const { phase } = core;
-  return (
-    (phase === 'thinking' || phase === 'speaking' || phase === 'waiting') && core.takenBy === null
-  );
-}
-
 function microphoneWanted(core: Core): boolean {
   if (core.reason !== null) return false;
-  if (core.muted) return core.pressedThroughMute;
   return (
     core.talk !== 'none' ||
+    core.phase === 'listening' ||
     core.dictation !== null ||
-    inConversation(core) ||
     core.conversation === 'open' ||
     wakeAllowed(core)
   );
@@ -365,7 +334,7 @@ function syncVolume(core: Core): void {
 
 function stateOf(core: Core): AssistantStatus['state'] {
   if (core.reason !== null && (speechBlocked(core) || core.phase === 'idle')) return 'unavailable';
-  return core.muted && !exchangeThroughMute(core) ? 'muted' : core.phase;
+  return core.phase;
 }
 
 function statusOf(core: Core): AssistantStatus {
@@ -378,7 +347,7 @@ function statusOf(core: Core): AssistantStatus {
     effort: current.effort,
     state: stateOf(core),
     reason: core.reason,
-    muted: core.muted,
+    muted: nothingKeepsTheMicrophoneOpen(core),
     microphoneOpen: core.microphoneOpen,
     microphoneTakenBy: core.takenBy,
     outsideListeningHours: core.outsideHours,
@@ -395,8 +364,6 @@ function statusOf(core: Core): AssistantStatus {
 }
 
 function publish(core: Core): void {
-  settlePressThroughMute(core);
-  syncMute(core);
   syncWake(core);
   syncMicrophone(core);
   syncVolume(core);
@@ -560,7 +527,6 @@ function personAddressesIt(core: Core, overlapsAssistant: boolean): boolean {
     phase !== 'speaking' &&
     phase !== 'thinking' &&
     core.reason === null &&
-    hearsThePerson(core) &&
     core.dictation === null &&
     core.awaitingDictation === null &&
     (talk !== 'none' ||
@@ -689,7 +655,6 @@ function openTurn(core: Core, opening: { id: string; listensAfter?: boolean }): 
     acted: false,
     held: '',
     notice: false,
-    askedThroughMute: core.muted && core.pressedThroughMute,
   };
   core.noticeWindow = null;
   core.phase = 'thinking';
@@ -769,7 +734,7 @@ function settleTypedAhead(
 }
 
 function sendQueuedRequests(core: Core): void {
-  if (core.queued.length === 0 || turnRunning(core) || core.reason !== null || core.muted) return;
+  if (core.queued.length === 0 || turnRunning(core) || core.reason !== null) return;
   const queued = core.queued.splice(0);
   for (const each of queued) {
     personLine(core, { id: each.id, text: each.text, at: each.at, outcome: 'done' });
@@ -786,8 +751,7 @@ function dropQueuedRequests(core: Core): void {
 }
 
 function voiceOn(core: Core): boolean {
-  const heardThroughMute = core.turn?.askedThroughMute === true;
-  return speaksAloud(core.options.settings()) && (!core.muted || heardThroughMute);
+  return speaksAloud(core.options.settings());
 }
 
 function waitsInItsTerminal(core: Core): boolean {
@@ -968,7 +932,7 @@ function addressedKind(
     return null;
   }
   const addressed = core.phase !== 'idle' || core.talk !== 'none' || core.conversation === 'open';
-  if (!addressed || core.reason !== null || !hearsThePerson(core)) return null;
+  if (!addressed || core.reason !== null) return null;
   const current = core.options.settings();
   const kind = interruptionOf(heard.text, {
     wakePhrases: wakePhrasesOf(current),
@@ -1119,9 +1083,7 @@ function onUtterance(core: Core, heard: HeardUtterance): void {
     return;
   }
   if (kind === 'close') {
-    if (!turnRunning(core)) interruptTurn(core);
-    leaveConversation(core);
-    fallAsleep(core, { tone: true });
+    hangUp(core, { tone: true });
     return;
   }
   obeyCommand(core, kind);
@@ -1155,7 +1117,6 @@ function onSpeechStarted(core: Core, overlapsAssistant: boolean): void {
     cancelTimer(core, 'transcription');
   }
   if (!overlapsAssistant && core.phase !== 'speaking') cancelTimer(core, 'conversation');
-  if (core.talk === 'tap') cancelTimer(core, 'listen');
   if ((core.phase === 'speaking' || overlapsAssistant) && !core.ducked && core.turn !== null) {
     core.ducked = true;
     send(core, { kind: 'duck', ducked: true });
@@ -1172,7 +1133,6 @@ function onSpeechEnded(core: Core): void {
       },
     });
   }
-  if (core.talk === 'tap') listenUntilQuiet(core);
   if (core.turn === null && !core.timers.has('conversation')) armWindow(core);
   if (core.beforeSpeech !== null) {
     arm(core, {
@@ -1211,6 +1171,11 @@ function onHeard(core: Core, utterance: MicrophoneUtterance): void {
   });
 }
 
+function followPushToTalkKey(core: Core, pressed: boolean): void {
+  const { capture } = talkFrom(core, pressed ? 'press' : 'release');
+  if (capture?.kind === 'cancel_hold') send(core, capture);
+}
+
 function followVoice(core: Core, event: VoiceEvent): void {
   switch (event.kind) {
     case 'speech_started':
@@ -1240,7 +1205,7 @@ function followVoice(core: Core, event: VoiceEvent): void {
       healthReported(core, microphoneProblemOf(event));
       break;
     case 'push_to_talk':
-      talkFrom(core, event.pressed ? 'press' : 'release');
+      followPushToTalkKey(core, event.pressed);
       break;
     default:
       break;
@@ -1399,7 +1364,6 @@ function dictateFrom(
 ): TalkOutcome {
   const { action, target } = request;
   if (core.reason !== null) return 'unavailable';
-  if (core.muted) return 'muted';
   const now = core.options.clock.now().getTime();
   const start = (mode: Dictation['mode']) => {
     if (core.phase === 'speaking') leaveConversation(core);
@@ -1422,42 +1386,56 @@ function dictateFrom(
   return 'accepted';
 }
 
-function asksForTheMicrophone(core: Core, action: TalkAction): boolean {
-  return action === 'press' || (action === 'tap' && core.talk === 'none');
+interface TalkStep {
+  outcome: TalkOutcome;
+  capture: VoiceCommand | null;
 }
 
-function openConversationUnlessMuted(core: Core): void {
-  if (!core.muted) openConversation(core);
+function hangUp(core: Core, sleep: { tone: boolean }): void {
+  if (!turnRunning(core)) interruptTurn(core);
+  leaveConversation(core);
+  fallAsleep(core, sleep);
 }
 
-function talkFrom(core: Core, action: TalkAction): TalkOutcome {
-  if (core.reason !== null) return 'unavailable';
+function startCall(core: Core): void {
+  send(core, { kind: 'ask_microphone' });
+  openConversation(core);
+  keepListeningThroughTheTurn(core);
+}
+
+function toggleCall(core: Core): void {
+  if (core.conversation === 'open') hangUp(core, { tone: false });
+  else startCall(core);
+}
+
+function holdBecameATap(core: Core): void {
+  core.talk = 'none';
+  cancelTimer(core, 'listen');
+  leaveListening(core);
+  toggleCall(core);
+}
+
+function talkFrom(core: Core, action: TalkAction): TalkStep {
+  if (core.reason !== null) return { outcome: 'unavailable', capture: null };
   const now = core.options.clock.now().getTime();
-  if (asksForTheMicrophone(core, action)) {
-    if (core.muted) core.pressedThroughMute = true;
-    send(core, { kind: 'ask_microphone' });
-  }
   if (action === 'press') {
+    send(core, { kind: 'ask_microphone' });
     beginListening(core, 'hold');
     core.pressedAt = now;
     cancelTimer(core, 'listen');
-    openConversationUnlessMuted(core);
-  } else if (action === 'release') {
-    if (core.talk !== 'hold') return 'accepted';
-    if (now - core.pressedAt < TAP_MS) {
-      core.talk = 'tap';
-      listenUntilQuiet(core);
-    } else {
-      endListening(core);
-    }
-  } else if (core.talk === 'none') {
-    beginListening(core, 'tap');
-    listenUntilQuiet(core);
-    openConversationUnlessMuted(core);
-  } else {
-    endListening(core);
+    return { outcome: 'accepted', capture: { kind: 'talk', action } };
   }
-  return 'accepted';
+  if (action === 'tap') {
+    toggleCall(core);
+    return { outcome: 'accepted', capture: null };
+  }
+  if (core.talk !== 'hold') return { outcome: 'accepted', capture: { kind: 'talk', action } };
+  if (now - core.pressedAt < TAP_MS) {
+    holdBecameATap(core);
+    return { outcome: 'accepted', capture: { kind: 'cancel_hold' } };
+  }
+  endListening(core);
+  return { outcome: 'accepted', capture: { kind: 'talk', action } };
 }
 
 function stopListening(core: Core): void {
@@ -1532,10 +1510,13 @@ function lifecycleControls(core: Core): LifecycleControls {
       if (changeReason(core)) publish(core);
     },
     setMuted: (next) => {
-      if (next === core.muted || core.reason !== null) return;
-      if (next) leaveForGood(core);
-      core.muted = next;
-      core.pressedThroughMute = false;
+      if (next === nothingKeepsTheMicrophoneOpen(core)) return;
+      if (next) {
+        stopListening(core);
+        hangUp(core, { tone: false });
+      }
+      const { wakeByVoice } = core.options.settings();
+      if (wakeByVoice === next) core.options.changeSettings({ wakeByVoice: !next });
       publish(core);
     },
     stopSpeaking: () => {
@@ -1560,9 +1541,9 @@ function talkControls(core: Core): TalkControls {
   const { options } = core;
   return {
     talk: (action) => {
-      const outcome = talkFrom(core, action);
+      const { outcome, capture } = talkFrom(core, action);
       publish(core);
-      if (outcome === 'accepted') send(core, { kind: 'talk', action });
+      if (capture !== null) send(core, capture);
       return outcome;
     },
     dictate: (action, target) => {
@@ -1573,7 +1554,6 @@ function talkControls(core: Core): TalkControls {
     },
     announce: (text, voice) => {
       if (speechBlocked(core)) return 'unavailable';
-      if (core.muted) return 'muted';
       if (!speaksAloud(options.settings())) return 'voice_off';
       const speechId = options.newId();
       core.announcements.add(speechId);
