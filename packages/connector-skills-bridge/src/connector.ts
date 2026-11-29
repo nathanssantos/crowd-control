@@ -85,11 +85,15 @@ export function sourceItemsOf(snapshot: WorkSnapshot): SourceItem[] {
 
 const NOT_CONFIGURED: WorkSourceState = { state: 'not_configured' };
 
-function resultOf(
-  snapshot: WorkSnapshot | null,
-  before: WorkSnapshot | null,
-  now: Date,
-): SyncResult {
+function resultOf({
+  snapshot,
+  before,
+  now,
+}: {
+  snapshot: WorkSnapshot | null;
+  before: WorkSnapshot | null;
+  now: Date;
+}): SyncResult {
   if (!snapshot) {
     return {
       states: { [TASKS_SOURCE]: NOT_CONFIGURED, [CODE_SOURCE]: NOT_CONFIGURED },
@@ -120,12 +124,12 @@ export function createSkillsBridgeConnector(dependencies: SkillsBridgeDependenci
     appliesTo: (context: ConnectorContext) => dependencies.appliesTo(context.projectPath),
     latest: (context) => {
       const snapshot = dependencies.latest(context.projectPath);
-      return snapshot ? resultOf(snapshot, null, context.now()) : null;
+      return snapshot ? resultOf({ snapshot, before: null, now: context.now() }) : null;
     },
     sync: async (context) => {
       const before = dependencies.latest(context.projectPath);
       const snapshot = await dependencies.collect(context.projectPath);
-      return resultOf(snapshot, before, context.now());
+      return resultOf({ snapshot, before, now: context.now() });
     },
   };
 }

@@ -101,6 +101,25 @@ describe('the skills bridge as a connector', () => {
     });
   });
 
+  it('a draft review keeps the draft status', () => {
+    const snapshot = snapshotOfCollected(
+      {
+        code: {
+          'shop/web': {
+            mine: [{ number: 43, title: 'Draft', draft: true }],
+            marked_as_reviewer: [],
+          },
+        },
+      },
+      COLLECTED_AT,
+    );
+    expect(sourceItemsOf(snapshot)[0]?.status).toEqual({ raw: 'draft', category: 'in_review' });
+  });
+
+  it('a project never collected has no latest result', () => {
+    expect(bridge().latest(at('healthy'))).toBeNull();
+  });
+
   it('a card that left the collection is reported as removed', async () => {
     collectedBy.shrunk = { tasks: { ...healthyTasks, in_flight: [] }, code: healthyCode };
     const saved = snapshotOfCollected(collectedBy.healthy, COLLECTED_AT);

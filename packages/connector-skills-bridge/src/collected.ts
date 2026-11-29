@@ -124,16 +124,22 @@ function itemsOf(tasks: z.infer<typeof collectedTasksSchema>): WorkItem[] {
 
 function reviewsOf(code: Record<string, z.infer<typeof collectedRepositorySchema>>): Review[] {
   return Object.entries(code).flatMap(([repository, reviews]) => [
-    ...reviews.mine.map((review) => reviewOf(repository, review, 'mine')),
-    ...reviews.marked_as_reviewer.map((review) => reviewOf(repository, review, 'reviewer')),
+    ...reviews.mine.map((review) => reviewOf({ repository, review, role: 'mine' })),
+    ...reviews.marked_as_reviewer.map((review) =>
+      reviewOf({ repository, review, role: 'reviewer' }),
+    ),
   ]);
 }
 
-function reviewOf(
-  repository: string,
-  review: z.infer<typeof collectedReviewSchema>,
-  role: ReviewRole,
-): Review {
+function reviewOf({
+  repository,
+  review,
+  role,
+}: {
+  repository: string;
+  review: CollectedReview;
+  role: ReviewRole;
+}): Review {
   const cardKeys = cardsDeliveredBy(review);
   return {
     repository,
@@ -163,16 +169,16 @@ function reviewPendingsOf(
   return Object.entries(code).flatMap(([repository, reviews]) => [
     ...reviews.mine.flatMap((review) =>
       kindsOfMine(review).map((kind) =>
-        reviewPending(
+        reviewPending({
           repository,
           review,
           kind,
-          kind === 'open_threads' ? review.open_threads.length : null,
-        ),
+          count: kind === 'open_threads' ? review.open_threads.length : null,
+        }),
       ),
     ),
     ...reviews.marked_as_reviewer.map((review) =>
-      reviewPending(repository, review, 'review_requested', null),
+      reviewPending({ repository, review, kind: 'review_requested', count: null }),
     ),
   ]);
 }
@@ -194,12 +200,17 @@ function kindsOfMine(review: CollectedReview): PendingKind[] {
   ];
 }
 
-function reviewPending(
-  repository: string,
-  review: CollectedReview,
-  kind: PendingKind,
-  count: number | null,
-): FoundPending {
+function reviewPending({
+  repository,
+  review,
+  kind,
+  count,
+}: {
+  repository: string;
+  review: CollectedReview;
+  kind: PendingKind;
+  count: number | null;
+}): FoundPending {
   return {
     id: `code:${kind}:${repository}:${String(review.number)}`,
     source: 'code',
@@ -216,21 +227,39 @@ function cardPendingsOf(tasks: z.infer<typeof collectedTasksSchema>): FoundPendi
   const toMove = z.array(cardToMoveSchema).safeParse(tasks.cards_to_move);
   return [
     ...tasks.rejected.map((card) =>
-      cardPending('card_rejected', card.key, card.title, card.url ?? null, null),
+      cardPending({
+        kind: 'card_rejected',
+        key: card.key,
+        title: card.title,
+        url: card.url ?? null,
+        detail: null,
+      }),
     ),
     ...(toMove.success ? toMove.data : []).map((card) =>
-      cardPending('card_to_move', card.key, card.title, null, card.why ?? null),
+      cardPending({
+        kind: 'card_to_move',
+        key: card.key,
+        title: card.title,
+        url: null,
+        detail: card.why ?? null,
+      }),
     ),
   ];
 }
 
-function cardPending(
-  kind: PendingKind,
-  key: string,
-  title: string,
-  url: string | null,
-  detail: string | null,
-): FoundPending {
+function cardPending({
+  kind,
+  key,
+  title,
+  url,
+  detail,
+}: {
+  kind: PendingKind;
+  key: string;
+  title: string;
+  url: string | null;
+  detail: string | null;
+}): FoundPending {
   return {
     id: `tasks:${kind}:${key}`,
     source: 'tasks',
