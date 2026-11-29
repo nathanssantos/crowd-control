@@ -314,8 +314,10 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
     private var pendingSave: DispatchWorkItem?
     private var pendingCompact = false
 
-    init(dataDirectory: URL, offscreen: Bool) {
-        storeURL = dataDirectory.appendingPathComponent("window.json")
+    static let storeFileName = "window.json"
+
+    init(storeURL: URL, offscreen: Bool) {
+        self.storeURL = storeURL
         self.offscreen = offscreen
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
@@ -858,6 +860,7 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
         }
         let stored = StoredWindow(mode: mode.rawValue, widget: values(frames[.widget]), window: values(frames[.window]), alwaysOnTop: alwaysOnTop)
         guard let data = try? JSONEncoder().encode(stored) else { return }
+        try? FileManager.default.createDirectory(at: storeURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: storeURL, options: .atomic)
     }
 

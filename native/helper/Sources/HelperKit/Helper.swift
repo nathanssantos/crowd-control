@@ -604,7 +604,10 @@ public final class Helper {
 
     private func windowController() -> AssistantWindowController {
         if let assistantWindow { return assistantWindow }
-        let created = AssistantWindowController(dataDirectory: options.dataDirectory, offscreen: options.testMode)
+        let created = AssistantWindowController(
+            storeURL: options.windowState ?? options.dataDirectory.appendingPathComponent(AssistantWindowController.storeFileName),
+            offscreen: options.testMode
+        )
         created.onChange = { [weak self] state in self?.broadcast(EventName.windowChanged, state) }
         created.onMenuSelected = { [weak self] id in self?.broadcast(EventName.windowMenuSelected, ["id": .string(id)]) }
         created.onLoaded = { [weak self] url in self?.broadcast(EventName.windowLoaded, ["url": .string(url)]) }

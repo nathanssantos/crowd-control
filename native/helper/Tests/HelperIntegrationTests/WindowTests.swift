@@ -281,6 +281,25 @@ private func code(_ reply: ControlReply) -> String? { reply.failure?.code }
         }
     }
 
+    @Test func aWindowStateFileOutsideTheDataFolderKeepsThePlaceAcrossFreshFolders() throws {
+        let place = HelperProcess.temporaryDataDirectory(label: "winplace")
+        defer { try? FileManager.default.removeItem(at: place) }
+        let file = place.appendingPathComponent("kept").appendingPathComponent("window.json")
+        try withWindowHelper("winplace-a", extra: ["--window-state", file.path]) { _, client, folder throws in
+            defer { try? FileManager.default.removeItem(at: folder) }
+            try client.send(CommandName.windowSetFrame, ["x": 300, "y": 200, "width": 280]).unwrap()
+            usleep(600_000)
+        }
+        try withWindowHelper("winplace-b", extra: ["--window-state", file.path]) { _, client, folder throws in
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let frame = try client.send(CommandName.windowState).unwrap()["frame"]
+            #expect(frame?["x"]?.doubleValue == 300)
+            #expect(frame?["y"]?.doubleValue == 200)
+            #expect(frame?["width"]?.doubleValue == 280)
+            #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent("window.json").path))
+        }
+    }
+
     @Test func aStoredPositionOffEveryScreenComesBackOnAScreenWithItsSize() throws {
         let folder = HelperProcess.temporaryDataDirectory(label: "winoffscreen")
         defer { try? FileManager.default.removeItem(at: folder) }

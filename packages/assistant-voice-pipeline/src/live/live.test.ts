@@ -330,6 +330,7 @@ describe('the private service', () => {
       CROWD_CONTROL_SYSTEM_ALERTS: 'off',
       CROWD_CONTROL_SOURCE_WATCH: 'off',
       CROWD_CONTROL_HELPER_BINARY: '/build/helper',
+      CROWD_CONTROL_HELPER_WINDOW_STATE: '/repo/.local/assistant-live/window.json',
       CROWD_CONTROL_OWNER_PID: '777',
       CLAUDE_CONFIG_DIR: '/private/data/claude',
     });

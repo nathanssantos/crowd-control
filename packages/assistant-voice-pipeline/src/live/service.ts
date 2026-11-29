@@ -31,6 +31,10 @@ export function privateHome(dataFolder: string): string {
   return join(dataFolder, 'assistant-home');
 }
 
+export function liveWindowState(repository: string): string {
+  return join(repository, '.local', 'assistant-live', 'window.json');
+}
+
 export function serviceEnvironment(
   plan: PrivateServicePlan,
   inherited: NodeJS.ProcessEnv,
@@ -48,6 +52,7 @@ export function serviceEnvironment(
     CROWD_CONTROL_SYSTEM_ALERTS: 'off',
     CROWD_CONTROL_SOURCE_WATCH: 'off',
     CROWD_CONTROL_HELPER_BINARY: plan.helperBinary ?? '',
+    CROWD_CONTROL_HELPER_WINDOW_STATE: liveWindowState(plan.repository),
     CROWD_CONTROL_OWNER_PID: String(plan.ownerPid),
   };
   delete environment.CROWD_CONTROL_DEV_ORIGINS;
