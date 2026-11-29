@@ -3,6 +3,7 @@ import { personWantsMicrophone, reconcileCapture } from './capture.ts';
 import type { PipelineContext } from './pipelineContext.ts';
 import { DUCK_LEVEL } from './pipelineTypes.ts';
 import {
+  cancelHold,
   closeContinuation,
   closeFollowUp,
   endPushToTalk,
@@ -99,6 +100,9 @@ const VOICE_COMMAND_HANDLERS: VoiceCommandHandlers = {
   },
   talk: (context, command) => {
     talk(context, command.action);
+  },
+  cancel_hold: (context) => {
+    cancelHold(context);
   },
   ask_microphone: (context) => {
     personWantsMicrophone(context);

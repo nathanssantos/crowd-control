@@ -220,8 +220,6 @@ describe('when the assistant cannot run', () => {
     const rig = bench({ wakeByVoice: true }, { voice: rawVoice(), brain: null });
     expect(rig.runtime.status()).toMatchObject({ state: 'unavailable', reason: 'no_brain' });
     expect(rig.kinds()).not.toContain('open_microphone');
-    rig.runtime.setMuted(true);
-    expect(rig.runtime.status().muted).toBe(false);
   });
 
   it('a voice that is still starting or failed is unavailable with its reason, and comes back when fixed', () => {
@@ -251,7 +249,7 @@ describe('when the assistant cannot run', () => {
   it('a microphone that delivers no audio is unavailable with its reason, never listening', () => {
     const raw = rawVoice();
     const rig = bench({}, { voice: raw });
-    rig.runtime.talk('tap');
+    rig.runtime.talk('press');
     expect(rig.state()).toBe('listening');
     raw.emit({ kind: 'microphone_health', delivering: false });
     rig.clock.advance(HEALTH_SETTLE_MS);
@@ -315,26 +313,31 @@ describe('when the assistant cannot run', () => {
   });
 });
 
-describe('push-to-talk', () => {
-  it('with the call by voice off, nothing listens in the background', () => {
-    const rig = bench();
-    expect(rig.state()).toBe('idle');
-    expect(rig.runtime.status().microphoneOpen).toBe(false);
-    expect(rig.kinds()).not.toContain('open_microphone');
-    expect(rig.commands()).toContainEqual({
-      kind: 'wake_by_voice',
-      enabled: false,
-      phrases: ['ei Case', 'oi Case', 'ô Case'],
-    });
-  });
+const CALL_SILENCE_MS = DEFAULT_ASSISTANT_SETTINGS.conversationIdleSeconds * 1000;
 
-  it('a tap opens the microphone, the phrase goes to the caption and the answer is spoken', () => {
+function talkCommands(rig: Bench) {
+  return rig
+    .commands()
+    .filter((command) => command.kind === 'talk' || command.kind === 'cancel_hold');
+}
+
+function openFollowUps(commands: VoiceCommand[]) {
+  return commands.filter((command) => command.kind === 'follow_up' && command.seconds !== null);
+}
+
+describe('the call button', () => {
+  it('a tap turns the call on: the conversation and the microphone open, and what is said is answered aloud', () => {
     const rig = bench();
     expect(rig.runtime.talk('tap')).toBe('accepted');
-    expect(rig.runtime.status()).toMatchObject({ state: 'listening', microphoneOpen: true });
+    expect(rig.runtime.status()).toMatchObject({
+      state: 'idle',
+      conversation: 'open',
+      microphoneOpen: true,
+      muted: false,
+      talk: 'none',
+    });
     expect(rig.say('oi')).toBe(true);
     expect(rig.heard()).toEqual(['oi']);
-    expect(rig.state()).toBe('thinking');
     rig.clock.advance(THINKING);
     expect(rig.state()).toBe('speaking');
     expect(rig.commands()).toContainEqual({
@@ -344,71 +347,105 @@ describe('push-to-talk', () => {
       voice: 'pm_alex',
       rate: 1,
     });
-    rig.clock.advance(LONG);
-    expect(rig.state()).toBe('idle');
-    expect(rig.said()).toEqual([
-      expect.objectContaining({ text: 'Ouvi: oi.', voiced: 9, cut: false, outcome: 'done' }),
-    ]);
-    expect(rig.runtime.status().microphoneOpen).toBe(false);
+    rig.clock.advance(LONG / 10);
+    expect(rig.say('e agora')).toBe(true);
+    expect(rig.heard()).toEqual(['oi', 'e agora']);
   });
 
-  it('holding the button listens while held, and the release sends what was said', () => {
+  it('a tap during a call hangs up, and with wake listening off the pipeline gets the closed microphone', () => {
     const rig = bench();
-    rig.runtime.talk('press');
-    rig.voice.simulate({ kind: 'say', text: 'oi', durationMs: 2000 });
-    rig.clock.advance(TAP_MS + 100);
-    expect(rig.runtime.status()).toMatchObject({ state: 'listening', talk: 'hold' });
-    rig.runtime.talk('release');
-    expect(rig.heard()).toEqual(['oi']);
-    expect(rig.runtime.status()).toMatchObject({ state: 'thinking', talk: 'none' });
-  });
-
-  it('a release with nobody speaking ends the hold, and the open conversation keeps listening', () => {
-    const rig = bench();
-    rig.runtime.talk('press');
-    rig.clock.advance(TAP_MS + 100);
-    rig.runtime.talk('release');
+    rig.runtime.talk('tap');
+    rig.runtime.talk('tap');
     expect(rig.runtime.status()).toMatchObject({
-      state: 'listening',
-      talk: 'none',
-      conversation: 'open',
-      microphoneOpen: true,
+      conversation: 'asleep',
+      microphoneOpen: false,
+      muted: true,
     });
+    expect(rig.commands().slice(-2)).toEqual([
+      { kind: 'follow_up', seconds: null },
+      { kind: 'close_microphone' },
+    ]);
+    expect(rig.say('oi')).toBe(false);
   });
 
-  it('a release right after the press keeps listening, as a tap, until a second tap', () => {
+  it('a press released at once is a tap: it turns the call on and the pipeline drops its hold', () => {
     const rig = bench();
     rig.runtime.talk('press');
     rig.clock.advance(TAP_MS - 50);
     rig.runtime.talk('release');
-    expect(rig.runtime.status()).toMatchObject({ state: 'listening', talk: 'tap' });
+    expect(rig.runtime.status()).toMatchObject({
+      state: 'idle',
+      talk: 'none',
+      conversation: 'open',
+      microphoneOpen: true,
+    });
+    expect(talkCommands(rig)).toEqual([{ kind: 'talk', action: 'press' }, { kind: 'cancel_hold' }]);
+  });
+
+  it('a press released at once during a call hangs up', () => {
+    const rig = bench();
     rig.runtime.talk('tap');
-    expect(rig.runtime.status()).toMatchObject({ talk: 'none', conversation: 'open' });
+    rig.runtime.talk('press');
+    rig.runtime.talk('release');
+    expect(rig.runtime.status()).toMatchObject({ conversation: 'asleep', microphoneOpen: false });
+  });
+
+  it('holding with no call speaks one phrase: the answer is spoken and the microphone closes after', () => {
+    const rig = bench();
+    rig.runtime.talk('press');
+    rig.voice.simulate({ kind: 'say', text: 'oi', durationMs: 2000 });
+    rig.clock.advance(TAP_MS + 100);
+    expect(rig.runtime.status()).toMatchObject({
+      state: 'listening',
+      talk: 'hold',
+      microphoneOpen: true,
+    });
+    rig.runtime.talk('release');
+    expect(rig.heard()).toEqual(['oi']);
+    expect(rig.runtime.status()).toMatchObject({
+      state: 'thinking',
+      talk: 'none',
+      conversation: 'asleep',
+      microphoneOpen: false,
+    });
+    rig.clock.advance(THINKING);
+    expect(rig.state()).toBe('speaking');
+    expect(rig.commands()).toContainEqual(
+      expect.objectContaining({ kind: 'speak', text: 'Ouvi: oi.' }),
+    );
+    rig.clock.advance(LONG);
+    expect(rig.runtime.status()).toMatchObject({ state: 'idle', microphoneOpen: false });
+    expect(openFollowUps(rig.commands())).toEqual([]);
+    expect(rig.say('mais uma')).toBe(false);
+  });
+
+  it('holding during a call speaks one phrase, and the call stays on', () => {
+    const rig = bench();
+    rig.runtime.talk('tap');
+    rig.runtime.talk('press');
+    rig.voice.simulate({ kind: 'say', text: 'oi', durationMs: 2000 });
+    rig.clock.advance(TAP_MS + 100);
+    rig.runtime.talk('release');
+    expect(rig.heard()).toEqual(['oi']);
+    rig.clock.advance(LONG / 10);
+    expect(rig.runtime.status()).toMatchObject({ conversation: 'open', microphoneOpen: true });
+    expect(rig.say('e agora')).toBe(true);
+  });
+
+  it('a hold that brings no phrase closes the microphone after the wait for the transcription', () => {
+    const rig = bench();
+    rig.runtime.talk('press');
+    rig.clock.advance(TAP_MS);
+    rig.runtime.talk('release');
+    expect(rig.runtime.status()).toMatchObject({ state: 'listening', microphoneOpen: true });
+    rig.clock.advance(TRANSCRIPTION_GRACE_MS);
+    expect(rig.runtime.status()).toMatchObject({ state: 'idle', microphoneOpen: false });
   });
 
   it('a release without a press changes nothing', () => {
     const rig = bench();
     rig.runtime.talk('release');
-    expect(rig.state()).toBe('idle');
-  });
-
-  it('a tap with nobody speaking gives up after a while', () => {
-    const rig = bench();
-    rig.runtime.talk('tap');
-    rig.clock.advance(LISTEN_TIMEOUT_MS - 1);
-    expect(rig.state()).toBe('listening');
-    rig.clock.advance(1);
-    expect(rig.state()).toBe('idle');
-  });
-
-  it('speech keeps a tap listening, and the wait starts again when the speech ends', () => {
-    const rig = bench();
-    rig.runtime.talk('tap');
-    rig.voice.simulate({ kind: 'noise', durationMs: LISTEN_TIMEOUT_MS });
-    rig.clock.advance(LISTEN_TIMEOUT_MS);
-    expect(rig.state()).toBe('listening');
-    rig.clock.advance(LISTEN_TIMEOUT_MS);
-    expect(rig.state()).toBe('idle');
+    expect(rig.runtime.status()).toMatchObject({ state: 'idle', conversation: 'asleep' });
   });
 
   it('a held button keeps listening however long it is held', () => {
@@ -418,37 +455,28 @@ describe('push-to-talk', () => {
     expect(rig.state()).toBe('listening');
   });
 
-  it('a release that brings no phrase goes back to idle after the wait for the transcription', () => {
-    const rig = bench();
-    rig.runtime.talk('press');
-    rig.clock.advance(TAP_MS);
-    rig.runtime.talk('release');
-    rig.clock.advance(TRANSCRIPTION_GRACE_MS);
-    expect(rig.state()).toBe('idle');
-  });
-
-  it('the push-to-talk key of the helper works like the button', () => {
+  it('the push-to-talk key of the helper holds like the button, and a quick press of it turns the call on', () => {
     const rig = bench();
     rig.voice.simulate({ kind: 'key', pressed: true });
     expect(rig.runtime.status()).toMatchObject({ state: 'listening', talk: 'hold' });
-    rig.clock.advance(TAP_MS);
     rig.voice.simulate({ kind: 'key', pressed: false });
-    expect(rig.runtime.status().talk).toBe('none');
-    expect(rig.kinds()).not.toContain('talk');
+    expect(rig.runtime.status()).toMatchObject({ talk: 'none', conversation: 'open' });
+    expect(talkCommands(rig)).toEqual([{ kind: 'cancel_hold' }]);
   });
 
-  it('the button tells the pipeline to open its push-to-talk, and a refused talk tells it nothing', () => {
+  it('the button tells the pipeline to open and close its hold, and a refused talk tells it nothing', () => {
     const rig = bench();
     rig.runtime.talk('press');
     rig.clock.advance(TAP_MS);
     rig.runtime.talk('release');
-    expect(rig.commands().filter((command) => command.kind === 'talk')).toEqual([
+    expect(talkCommands(rig)).toEqual([
       { kind: 'talk', action: 'press' },
       { kind: 'talk', action: 'release' },
     ]);
     rig.runtime.setVoiceProblem('voice_starting');
-    rig.runtime.talk('tap');
-    expect(rig.commands().filter((command) => command.kind === 'talk')).toHaveLength(2);
+    expect(rig.runtime.talk('tap')).toBe('unavailable');
+    expect(rig.runtime.talk('press')).toBe('unavailable');
+    expect(talkCommands(rig)).toHaveLength(2);
   });
 
   it('pressing while it speaks silences it, and the rest of the answer goes to the caption', () => {
@@ -463,25 +491,136 @@ describe('push-to-talk', () => {
   });
 });
 
-describe('mute', () => {
-  it('mute closes the microphone and stops the call by voice until it is lifted', () => {
+describe('the call ends by itself', () => {
+  it('after the silence of the conversation the call ends with the tone', () => {
+    const rig = bench();
+    rig.runtime.talk('tap');
+    rig.clock.advance(CALL_SILENCE_MS - 1);
+    expect(rig.runtime.status().conversation).toBe('open');
+    rig.clock.advance(1);
+    expect(rig.runtime.status()).toMatchObject({ conversation: 'asleep', microphoneOpen: false });
+    expect(rig.commands()).toContainEqual({ kind: 'tone', tone: 'asleep' });
+  });
+
+  it('a closing phrase ends the call and is never sent to the brain', () => {
+    const rig = bench();
+    rig.runtime.talk('tap');
+    rig.say('tchau');
+    expect(rig.runtime.status()).toMatchObject({ conversation: 'asleep', microphoneOpen: false });
+    rig.clock.advance(LONG);
+    expect(rig.said()).toEqual([]);
+  });
+
+  it('after the call ends, wake listening on keeps the microphone open only for the wake phrase', () => {
     const rig = bench({ wakeByVoice: true });
-    expect(rig.runtime.status().microphoneOpen).toBe(true);
-    rig.runtime.setMuted(true);
+    rig.runtime.talk('tap');
+    rig.clock.advance(CALL_SILENCE_MS);
     expect(rig.runtime.status()).toMatchObject({
-      state: 'muted',
+      conversation: 'asleep',
+      microphoneOpen: true,
+      muted: false,
+    });
+    expect(rig.commands().findLast((command) => command.kind === 'wake_by_voice')).toMatchObject({
+      enabled: true,
+    });
+    rig.say('vamos almoçar');
+    expect(rig.heard()).toEqual([]);
+  });
+
+  it('after the call ends, wake listening off closes the microphone', () => {
+    const rig = bench();
+    rig.runtime.talk('tap');
+    rig.say('tchau');
+    expect(rig.runtime.status()).toMatchObject({ microphoneOpen: false, muted: true });
+    expect(rig.commands().at(-1)).toEqual({ kind: 'close_microphone' });
+  });
+});
+
+describe('wake listening', () => {
+  it('on with no call, only the wake phrase is listened for and the conversation stays closed', () => {
+    const rig = bench({ wakeByVoice: true });
+    expect(rig.runtime.status()).toMatchObject({
+      state: 'idle',
+      conversation: 'asleep',
+      microphoneOpen: true,
+      muted: false,
+    });
+    rig.say('vamos almoçar');
+    expect(rig.heard()).toEqual([]);
+  });
+
+  it('a recognized wake phrase turns the call on, and the call keeps hearing without the name', () => {
+    const rig = bench({ wakeByVoice: true });
+    rig.voice.simulate({ kind: 'wake' });
+    expect(rig.runtime.status()).toMatchObject({ state: 'listening', conversation: 'open' });
+    rig.say('qual é o placar');
+    rig.clock.advance(LONG / 10);
+    rig.say('e o tempo amanhã');
+    expect(rig.heard()).toEqual(['qual é o placar', 'e o tempo amanhã']);
+  });
+
+  it('off with no call, the microphone is closed, the status says so, and the pipeline is never muted', () => {
+    const rig = bench();
+    expect(rig.runtime.status()).toMatchObject({
+      state: 'idle',
+      conversation: 'asleep',
+      microphoneOpen: false,
+      muted: true,
+    });
+    expect(rig.kinds()).not.toContain('open_microphone');
+    expect(rig.commands()).toContainEqual({
+      kind: 'wake_by_voice',
+      enabled: false,
+      phrases: ['ei Case', 'oi Case', 'ô Case'],
+    });
+    expect(rig.say('oi')).toBe(false);
+    rig.runtime.talk('tap');
+    rig.runtime.talk('tap');
+    expect(rig.kinds()).not.toContain('mute');
+  });
+
+  it('a turn running with no call does not open the microphone', () => {
+    const rig = bench();
+    rig.runtime.talk('press');
+    rig.voice.simulate({ kind: 'say', text: 'conta uma história', durationMs: 2000 });
+    rig.clock.advance(TAP_MS + 100);
+    rig.runtime.talk('release');
+    expect(rig.state()).toBe('thinking');
+    expect(rig.runtime.status().microphoneOpen).toBe(false);
+    rig.clock.advance(THINKING);
+    expect(rig.runtime.status()).toMatchObject({ state: 'speaking', microphoneOpen: false });
+  });
+});
+
+describe('closing the microphone through mute', () => {
+  it('muting turns wake listening off and hangs up; unmuting turns wake listening on', () => {
+    const rig = bench({ wakeByVoice: true });
+    rig.runtime.talk('tap');
+    rig.runtime.setMuted(true);
+    expect(rig.changes).toEqual([{ wakeByVoice: false }]);
+    expect(rig.runtime.status()).toMatchObject({
+      state: 'idle',
+      conversation: 'asleep',
       muted: true,
       microphoneOpen: false,
     });
-    expect(rig.commands()).toContainEqual({ kind: 'mute', muted: true });
     expect(rig.voice.simulate({ kind: 'wake' }).heard).toBe(false);
     rig.runtime.setMuted(true);
     rig.runtime.setMuted(false);
-    expect(rig.runtime.status()).toMatchObject({ state: 'idle', microphoneOpen: true });
+    expect(rig.changes).toEqual([{ wakeByVoice: false }, { wakeByVoice: true }]);
+    expect(rig.runtime.status()).toMatchObject({ muted: false, microphoneOpen: true });
     expect(rig.voice.simulate({ kind: 'wake' }).heard).toBe(true);
   });
 
-  it('mute while it speaks cuts the voice, and the rest goes to the caption', () => {
+  it('muting a call with wake listening off hangs up without touching the setting', () => {
+    const rig = bench();
+    rig.runtime.talk('tap');
+    rig.runtime.setMuted(true);
+    expect(rig.changes).toEqual([]);
+    expect(rig.runtime.status()).toMatchObject({ conversation: 'asleep', muted: true });
+  });
+
+  it('muting while it speaks cuts the voice, and the rest goes to the caption', () => {
     const rig = bench();
     askAndHearTheStory(rig);
     rig.runtime.setMuted(true);
@@ -489,148 +628,7 @@ describe('mute', () => {
     rig.clock.advance(LONG);
     expect(rig.kinds().filter((kind) => kind === 'speak')).toHaveLength(1);
     expect(rig.said()[0]?.text).toContain('O resto da história');
-    expect(rig.state()).toBe('muted');
-  });
-});
-
-function mutedBench(overrides: Partial<AssistantSettings> = {}) {
-  const rig = bench(overrides);
-  rig.runtime.setMuted(true);
-  const commandsBefore = rig.commands().length;
-  return { ...rig, commandsSincePress: () => rig.commands().slice(commandsBefore) };
-}
-
-function lastMuteOf(commands: VoiceCommand[]) {
-  return commands.findLast((command) => command.kind === 'mute');
-}
-
-describe('push-to-talk through mute', () => {
-  it('a press while muted opens the microphone for that one phrase, and the mute comes back once it is heard', () => {
-    const rig = mutedBench();
-    expect(rig.runtime.talk('press')).toBe('accepted');
-    expect(rig.runtime.status()).toMatchObject({
-      state: 'listening',
-      muted: true,
-      talk: 'hold',
-      microphoneOpen: true,
-    });
-    expect(rig.commandsSincePress()).toContainEqual({ kind: 'mute', muted: false });
-    rig.voice.simulate({ kind: 'say', text: 'oi', durationMs: 2000 });
-    rig.clock.advance(TAP_MS + 100);
-    rig.runtime.talk('release');
-    expect(rig.heard()).toEqual(['oi']);
-    expect(rig.runtime.status()).toMatchObject({ muted: true, microphoneOpen: false });
-    expect(lastMuteOf(rig.commands())).toEqual({ kind: 'mute', muted: true });
-  });
-
-  it('a tap while muted listens through the mute, and the mute comes back once the phrase is heard', () => {
-    const rig = mutedBench();
-    expect(rig.runtime.talk('tap')).toBe('accepted');
-    expect(rig.runtime.status()).toMatchObject({ state: 'listening', microphoneOpen: true });
-    expect(rig.say('oi')).toBe(true);
-    expect(rig.heard()).toEqual(['oi']);
-    expect(rig.runtime.status()).toMatchObject({ muted: true, microphoneOpen: false });
-    expect(lastMuteOf(rig.commands())).toEqual({ kind: 'mute', muted: true });
-  });
-
-  it('a tap while muted that hears nothing gives the mute back after the wait', () => {
-    const rig = mutedBench();
-    rig.runtime.talk('tap');
-    rig.clock.advance(LISTEN_TIMEOUT_MS);
-    expect(rig.runtime.status()).toMatchObject({
-      state: 'muted',
-      talk: 'none',
-      microphoneOpen: false,
-    });
-    expect(lastMuteOf(rig.commands())).toEqual({ kind: 'mute', muted: true });
-  });
-
-  it('a hold released while muted that brings no phrase gives the mute back after the wait for the transcription', () => {
-    const rig = mutedBench();
-    rig.runtime.talk('press');
-    rig.clock.advance(TAP_MS);
-    rig.runtime.talk('release');
-    expect(rig.runtime.status().microphoneOpen).toBe(true);
-    rig.clock.advance(TRANSCRIPTION_GRACE_MS);
-    expect(rig.runtime.status()).toMatchObject({ state: 'muted', microphoneOpen: false });
-    expect(lastMuteOf(rig.commands())).toEqual({ kind: 'mute', muted: true });
-  });
-
-  it('a press while muted never turns on the call by voice nor opens a follow-up window after the answer', () => {
-    const rig = mutedBench({ wakeByVoice: true });
-    rig.runtime.talk('tap');
-    rig.say('oi');
-    rig.clock.advance(LONG);
-    expect(rig.runtime.status()).toMatchObject({
-      state: 'muted',
-      conversation: 'asleep',
-      microphoneOpen: false,
-    });
-    expect(
-      rig
-        .commandsSincePress()
-        .some(
-          (command) =>
-            (command.kind === 'wake_by_voice' && command.enabled) ||
-            (command.kind === 'follow_up' && command.seconds !== null),
-        ),
-    ).toBe(false);
-    expect(rig.say('mais uma')).toBe(false);
-  });
-
-  it('the answer to a press made while muted is spoken, and the state shows that exchange before the mute again', () => {
-    const rig = mutedBench();
-    rig.runtime.talk('tap');
-    rig.say('oi');
-    expect(rig.runtime.status()).toMatchObject({ state: 'thinking', muted: true });
-    rig.clock.advance(THINKING);
-    expect(rig.runtime.status()).toMatchObject({ state: 'speaking', muted: true });
-    expect(rig.commandsSincePress()).toContainEqual(
-      expect.objectContaining({ kind: 'speak', text: 'Ouvi: oi.' }),
-    );
-    rig.clock.advance(LONG);
-    expect(rig.runtime.status()).toMatchObject({ state: 'muted', microphoneOpen: false });
-  });
-
-  it('while muted, a turn that no press asked for stays silent', () => {
-    const listeners: ((event: BrainEvent) => void)[] = [];
-    const brain: Brain = {
-      listen: (listener) => {
-        listeners.push(listener);
-        return () => undefined;
-      },
-      send: () => undefined,
-      interrupt: () => undefined,
-    };
-    const rig = bench({}, { brain });
-    rig.runtime.setMuted(true);
-    for (const listener of listeners) {
-      listener({ kind: 'piece', turnId: 'service-1', text: 'Mesclei a revisão.' });
-    }
-    expect(rig.kinds()).not.toContain('speak');
-    expect(rig.state()).toBe('muted');
-  });
-
-  it('the push-to-talk key of the helper also opens the microphone through mute', () => {
-    const rig = mutedBench();
-    rig.voice.simulate({ kind: 'key', pressed: true });
-    expect(rig.runtime.status()).toMatchObject({
-      state: 'listening',
-      talk: 'hold',
-      microphoneOpen: true,
-    });
-    expect(lastMuteOf(rig.commands())).toEqual({ kind: 'mute', muted: false });
-  });
-
-  it('lifting the mute in the middle of a press keeps the press and keeps the pipeline unmuted', () => {
-    const rig = mutedBench();
-    rig.runtime.talk('press');
-    rig.runtime.setMuted(false);
-    expect(rig.runtime.status()).toMatchObject({ state: 'listening', muted: false, talk: 'hold' });
-    rig.clock.advance(TAP_MS);
-    rig.runtime.talk('release');
-    rig.clock.advance(TRANSCRIPTION_GRACE_MS);
-    expect(lastMuteOf(rig.commands())).toEqual({ kind: 'mute', muted: false });
+    expect(rig.runtime.status()).toMatchObject({ state: 'idle', muted: true });
   });
 });
 
@@ -725,7 +723,7 @@ describe('the call by voice', () => {
 
   it('turning it off keeps a push that is listening', () => {
     const rig = bench({ wakeByVoice: true });
-    rig.runtime.talk('tap');
+    rig.runtime.talk('press');
     rig.change({ wakeByVoice: false });
     expect(rig.runtime.status()).toMatchObject({ state: 'listening', microphoneOpen: true });
   });
@@ -763,7 +761,7 @@ describe('another process on the microphone', () => {
   it('push-to-talk still opens the microphone: the person asked for it', () => {
     const rig = bench();
     rig.voice.simulate({ kind: 'microphone_taken', by: 'Code' });
-    rig.runtime.talk('tap');
+    rig.runtime.talk('press');
     expect(rig.runtime.status()).toMatchObject({ state: 'listening', microphoneOpen: true });
   });
 
@@ -792,7 +790,7 @@ describe('the hours of listening', () => {
 
   it('push-to-talk works outside the hours', () => {
     const rig = bench({ wakeByVoice: true, listeningHours: OUTSIDE });
-    expect(rig.runtime.talk('tap')).toBe('accepted');
+    expect(rig.runtime.talk('press')).toBe('accepted');
     expect(rig.state()).toBe('listening');
   });
 
@@ -879,7 +877,6 @@ describe('being told to stop', () => {
     rig.say('fica quieto', 300);
     expect(rig.changes).toEqual([{ voiceOn: false }]);
     const spokenBeforeTheSilence = rig.kinds().filter((kind) => kind === 'speak').length;
-    rig.runtime.talk('tap');
     rig.say('oi');
     rig.clock.advance(LONG);
     expect(rig.said().at(-1)).toMatchObject({ text: 'Ouvi: oi.', voiced: 0, outcome: 'done' });
@@ -930,11 +927,12 @@ describe('being told to stop', () => {
     const rig = bench();
     rig.runtime.talk('tap');
     rig.say('oi');
-    rig.runtime.talk('tap');
-    rig.say('para');
+    rig.say('para', 300);
     rig.clock.advance(LONG);
     expect(rig.said()[0]).toMatchObject({ text: 'Ouvi: oi.', cut: true, voiced: 0 });
-    expect(rig.kinds()).not.toContain('speak');
+    expect(rig.commands()).not.toContainEqual(
+      expect.objectContaining({ kind: 'speak', text: 'Ouvi: oi.' }),
+    );
   });
 
   it('the stop button silences it the same way', () => {
@@ -959,7 +957,7 @@ describe('being told to stop', () => {
 
   it('the stop button does nothing when it is not speaking', () => {
     const rig = bench();
-    rig.runtime.talk('tap');
+    rig.runtime.talk('press');
     rig.runtime.stopSpeaking();
     expect(rig.state()).toBe('listening');
   });
@@ -1009,11 +1007,11 @@ describe('the answers of the brain', () => {
     expect(rig.state()).toBe('idle');
   });
 
-  it('an answer that asks something waits for the person, and the next tap listens', () => {
+  it('an answer that asks something waits for the person, and the call hears the answer', () => {
     const rig = bench();
     rig.runtime.talk('tap');
     rig.say('me faz uma pergunta');
-    rig.clock.advance(LONG);
+    rig.clock.advance(LONG / 10);
     expect(rig.state()).toBe('waiting');
     expect(rig.runtime.status().microphoneOpen).toBe(true);
     rig.say('pode');
@@ -1024,7 +1022,7 @@ describe('the answers of the brain', () => {
     const rig = bench();
     rig.runtime.talk('tap');
     rig.say('me faz uma pergunta');
-    rig.clock.advance(LONG);
+    rig.clock.advance(LONG / 10);
     rig.say('chega');
     expect(rig.state()).toBe('idle');
   });
@@ -1033,7 +1031,7 @@ describe('the answers of the brain', () => {
     const rig = bench();
     rig.runtime.talk('tap');
     rig.say('me faz uma pergunta');
-    rig.clock.advance(LONG);
+    rig.clock.advance(LONG / 10);
     rig.say('pode falar');
     expect(rig.state()).toBe('idle');
   });
@@ -1042,7 +1040,6 @@ describe('the answers of the brain', () => {
     const rig = bench();
     rig.runtime.talk('tap');
     rig.say('me faz uma pergunta');
-    rig.runtime.talk('tap');
     rig.say('para');
     rig.clock.advance(LONG);
     expect(rig.state()).toBe('idle');
@@ -1142,10 +1139,10 @@ describe('a turn the service starts', () => {
   it('never takes over a conversation under way, nor one handed over to Claude Code', () => {
     const { brain, emit } = serviceBrain();
     const rig = bench({}, { brain });
-    rig.runtime.talk('tap');
+    rig.runtime.talk('press');
     emit({ kind: 'piece', turnId: 'service-1', text: 'x' });
     expect(rig.said()).toEqual([]);
-    rig.runtime.talk('tap');
+    rig.runtime.talk('release');
     rig.runtime.setHandedOver('t');
     emit({ kind: 'piece', turnId: 'service-2', text: 'y' });
     expect(rig.said()).toEqual([]);
@@ -1245,7 +1242,6 @@ describe('the voice and its volume', () => {
     rig.runtime.talk('tap');
     rig.say('fala mais baixo');
     expect(rig.changes.at(-1)).toEqual({ speechVolume: 0.4, voiceOn: true });
-    rig.runtime.talk('tap');
     rig.say('ei Case, fala mais alto');
     expect(rig.changes.at(-1)?.speechVolume).toBeCloseTo(0.6);
     expect(rig.state()).toBe('idle');
@@ -1256,7 +1252,6 @@ describe('the voice and its volume', () => {
     rig.runtime.talk('tap');
     rig.say('mais baixo');
     expect(rig.changes.at(-1)).toEqual({ speechVolume: 0, voiceOn: false });
-    rig.runtime.talk('tap');
     rig.say('mais alto');
     expect(rig.changes.at(-1)).toEqual({ speechVolume: 0.2, voiceOn: true });
     const loud = bench({ speechVolume: 0.95 });
@@ -1340,12 +1335,13 @@ describe('dictation into a session', () => {
     expect(rig.runtime.status().dictatingFor).toBeNull();
   });
 
-  it('mute blocks the dictation and ends one under way; without a pipeline it is refused', () => {
+  it('dictating works with the microphone closed, muting ends one under way, and without a pipeline it is refused', () => {
     const rig = bench();
-    rig.runtime.dictate('tap', TARGET);
+    expect(rig.runtime.status().muted).toBe(true);
+    expect(rig.runtime.dictate('tap', TARGET)).toBe('accepted');
+    rig.runtime.setMuted(false);
     rig.runtime.setMuted(true);
     expect(rig.runtime.status().dictatingFor).toBeNull();
-    expect(rig.runtime.dictate('tap', TARGET)).toBe('muted');
     expect(bench({}, { voice: null }).runtime.dictate('tap', TARGET)).toBe('unavailable');
   });
 
@@ -1622,7 +1618,7 @@ describe('the open conversation after a wake', () => {
     expect(taken.runtime.status().conversation).toBe('asleep');
   });
 
-  it('with the call by voice off, the button opens the conversation just the same', () => {
+  it('with wake listening off, the call button opens the conversation just the same', () => {
     const rig = bench();
     rig.runtime.talk('tap');
     rig.say('primeira');
@@ -1718,11 +1714,11 @@ describe('an announcement spoken through the assistant', () => {
     ).toEqual([0.85, 1.25]);
   });
 
-  it('with the voice off, muted or unavailable it says why and speaks nothing', () => {
+  it('with the voice off or unavailable it says why and speaks nothing; a closed microphone does not stop it', () => {
     expect(bench({ voiceOn: false }).runtime.announce('oi')).toBe('voice_off');
-    const muted = bench();
-    muted.runtime.setMuted(true);
-    expect(muted.runtime.announce('oi')).toBe('muted');
+    const closed = bench();
+    expect(closed.runtime.status().muted).toBe(true);
+    expect(closed.runtime.announce('oi')).toBe('spoken');
     expect(bench({}, { voice: null }).runtime.announce('oi')).toBe('unavailable');
   });
 });
@@ -1941,8 +1937,6 @@ describe('listening shows from the first moment of the person speech', () => {
     const raw = rawVoice();
     const rig = bench({}, { voice: raw });
     rig.runtime.talk('tap');
-    rig.runtime.talk('tap');
-    rig.clock.advance(TRANSCRIPTION_GRACE_MS);
     expect(rig.runtime.status()).toMatchObject({ state: 'idle', conversation: 'open' });
     raw.emit({ kind: 'speech_started', at: '', overlapsAssistant: false });
     expect(rig.state()).toBe('listening');
@@ -2116,20 +2110,57 @@ describe('the microphone permission and the speech that does not need it', () =>
   };
   const asks = (rig: Bench) => rig.kinds().filter((kind) => kind === 'ask_microphone').length;
 
-  it('only an action of the person asks for the microphone: talking, turning the call by voice on, attaching a conversation', () => {
+  it('only the person asks for the microphone: wake listening on, a call, a press, attaching a conversation', () => {
     const raw = rawVoice();
-    const rig = bench({ wakeByVoice: true }, { voice: raw });
+    const rig = bench({}, { voice: raw });
     expect(asks(rig)).toBe(0);
     rig.runtime.talk('tap');
     expect(asks(rig)).toBe(1);
     rig.runtime.talk('tap');
     expect(asks(rig)).toBe(1);
-    rig.change({ wakeByVoice: false });
-    rig.change({ wakeByVoice: true });
+    rig.runtime.talk('press');
     expect(asks(rig)).toBe(2);
+    rig.change({ wakeByVoice: true });
+    rig.change({ wakeByVoice: true });
+    expect(asks(rig)).toBe(3);
     rig.runtime.setProjectConversation(PROJECT);
     rig.runtime.setProjectConversation({ ...PROJECT, title: 'outro título' });
-    expect(asks(rig)).toBe(3);
+    expect(asks(rig)).toBe(4);
+  });
+
+  it('wake listening on at start asks for the microphone and listens for the wake phrase, with no talk action', () => {
+    const raw = rawVoice();
+    const rig = bench({ wakeByVoice: true }, { voice: raw });
+    const sent = rig.commands().map((command) => command.kind);
+    expect(sent).not.toContain('talk');
+    expect(sent.indexOf('ask_microphone')).toBeGreaterThanOrEqual(0);
+    expect(sent.indexOf('ask_microphone')).toBeLessThan(sent.indexOf('open_microphone'));
+    expect(rig.commands()).toContainEqual({
+      kind: 'wake_by_voice',
+      enabled: true,
+      phrases: ['ei Case', 'oi Case', 'ô Case'],
+    });
+    expect(rig.runtime.status()).toMatchObject({ microphoneOpen: true, muted: false });
+  });
+
+  it('wake listening asks for the microphone again whenever the voice comes back, right before it opens it', () => {
+    const raw = rawVoice();
+    const rig = bench({ wakeByVoice: true }, { voice: raw });
+    rig.runtime.setVoiceProblem('voice_starting');
+    const before = rig.commands().length;
+    rig.runtime.setVoiceProblem(null);
+    expect(rig.commands().slice(before)).toEqual([
+      { kind: 'ask_microphone' },
+      { kind: 'wake_by_voice', enabled: true, phrases: ['ei Case', 'oi Case', 'ô Case'] },
+      { kind: 'open_microphone', glossary: [] },
+    ]);
+  });
+
+  it('with wake listening off nothing asks for the microphone at start', () => {
+    const raw = rawVoice();
+    const rig = bench({}, { voice: raw });
+    expect(asks(rig)).toBe(0);
+    expect(rig.kinds()).not.toContain('open_microphone');
   });
 
   it('the dialog waiting for an answer has its own reason, and a permission never asked blocks nothing', () => {
@@ -2192,9 +2223,9 @@ describe('a new request to a project conversation that is working', () => {
     rig.runtime.setProjectConversation(PROJECT);
     rig.runtime.talk('tap');
     rig.say('roda os testes');
-    rig.runtime.talk('tap');
+    rig.clock.advance(CONTINUE_WINDOW_MS + 1);
     rig.say('e olha o lint também');
-    rig.runtime.talk('tap');
+    rig.clock.advance(CONTINUE_WINDOW_MS + 1);
     rig.say('cancela');
     expect(sent).toEqual(['roda os testes', 'e olha o lint também', 'cancela']);
     expect(interrupted).toEqual([]);
@@ -2205,10 +2236,11 @@ describe('a new request to a project conversation that is working', () => {
     const rig = bench({}, { brain });
     rig.runtime.talk('tap');
     rig.say('roda os testes');
-    rig.runtime.talk('tap');
+    rig.clock.advance(CONTINUE_WINDOW_MS + 1);
     rig.say('e olha o lint também');
     expect(interrupted).toEqual([]);
     expect(sent).toEqual(['roda os testes']);
+    expect(rig.heard()).toEqual(['roda os testes', 'e olha o lint também']);
   });
 
   it('while it waits for an answer in its terminal, a spoken request stays pending, even with no delay, until it is answered', () => {
@@ -2581,13 +2613,17 @@ describe('what the person says while the assistant own turn is running', () => {
     },
   );
 
-  it('mute drops what was waiting', () => {
+  it('muting hangs up the call mid-turn and drops what was waiting, even with the microphone already closed', () => {
     const { raw, thinker, rig, end } = working();
     raw.emit(heard('e manda por email'));
+    rig.clock.advance(DEFAULT_ASSISTANT_SETTINGS.conversationIdleSeconds * 1000);
+    rig.runtime.talk('tap');
+    expect(rig.runtime.status()).toMatchObject({ conversation: 'asleep', muted: true });
     rig.runtime.setMuted(true);
+    expect(rig.runtime.status()).toMatchObject({ conversation: 'asleep', microphoneOpen: false });
     expect(personLine(rig, 'e manda por email')?.outcome).toBe('canceled');
     end();
-    expect(thinker.sent).toHaveLength(1);
+    expect(thinker.sent.map((turn) => turn.text)).toEqual(['abre o relatório']);
   });
 
   it('a turn that fails still sends what was waiting', () => {

@@ -47,7 +47,7 @@ function report(where: string, measured: Measured[]): void {
 test.beforeEach(async ({ page }) => {
   await signIn(page);
   await postToService(page, '/settings', { assistant: { name: 'Case', voiceOn: true } });
-  await postToService(page, '/assistant/mute', { muted: false });
+  await postToService(page, '/assistant/mute', { muted: true });
 });
 
 test('every control of the face in the tab is small, the waiting items included, with the pointer inside', async ({

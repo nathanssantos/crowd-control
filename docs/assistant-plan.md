@@ -487,19 +487,29 @@ accessibility and automation (apps and windows), screen recording (only if it ne
     hide. In full screen it takes a macOS space of its own, like any application: you move to it and to the other
     screens with gestures. The voice conversation does not depend on the window being in view.
   - Maximized or in full screen, the page shows the full format: the large line, the caption, the controls and what
-    waits for authorization. Compact, it shows only the line, the state, talk and mute.
+    waits for authorization. Compact, it shows only the line, the state, the call and wake listening.
   - The right button opens that menu at any point of the window, in any format.
   - **(to prove)** The behavior over full screen, keyboard focus and the memory it adds.
   - Windows and Linux are left for later: there, an Electron widget would play the same role.
-- The mute button sits on the face and in the status bar, and shows whether it is listening.
-- **The ear is the only listening control on the face (decided on 29/11/2026).** Listening means the voice wake word,
-  when that setting is on, plus the follow-up window after an answer. Mute closes the microphone. The tooltip says
-  this, with the first wake phrase when the wake word is on. The bell of the voice wake word left the face: it decided
-  the same thing as the ear.
+- **Two listening controls: wake listening and the call (decided on 29/11/2026, replacing the ear).** The
+  microphone used to stay open even with the wake phrase off. Now it is open only while one of the two says so.
+  - **"Escutar o Ei {nome}"** (wake listening) is the `wakeByVoice` setting. On, the microphone is open only to wait for
+    the wake phrase. Off, the microphone is closed, unless a call is on.
+  - On, the wake listener runs from service start, with no click and no face open. The service asks for the microphone
+    each time the listener starts: at start, when the voice comes back, when the hours begin. Before this, only a click
+    asked, and a permission never granted (a new helper build loses it) left the listener waiting in silence.
+  - **"Ligação"** (the call) is the open conversation. You speak freely, with no wake phrase, and the answers are
+    spoken. It turns on by a tap, or by itself when the wake phrase is heard. It ends after the silence of the
+    conversation (`conversationIdleSeconds`), with a closing phrase, or with another tap. Holding the button speaks one
+    phrase and lets go, with or without a call.
+  - After the call, the microphone follows wake listening: only the wake phrase, or closed.
+  - There is no mute control anymore. The status `muted` means nothing keeps the microphone open. The mute route and
+    the assistant's own "stop hearing" tool turn wake listening off and hang up.
+  - The hints are built from the configured name and wake phrase.
 - **The face buttons are discreet (decided):** icon only, small, with no label and no fill, with the tooltip on hover.
   The name of each one still exists for screen readers.
-- **Each button has its own drawing (decided on 28/11/2026).** The microphone is you talking to it. The ear is it
-  listening or not listening. The hand and the double arrow are manual and automatic mode. The state of each button
+- **Each button has its own drawing (decided on 28/11/2026).** The microphone is the call. The ear is wake
+  listening on or off. The hand and the double arrow are manual and automatic mode. The state of each button
   reads from the drawing, without hovering. In the first version, talk and mute were two microphones.
 - **The mode button (decided on 28/11/2026)** switches between manual and automatic, like shift+tab in Claude Code.
   See section 9.1.
@@ -722,17 +732,14 @@ conversation, and not while listening for the wake word.
   microphone icon appears in the tray the same way. The assistant does not hide or bypass this notice. The name that
   appears is the helper's ("Crowd Control"), fixed in the package; the assistant's name changes in the settings.
 - **The voice wake word turns on and off (decided).** It is a setting, with a switch in the settings screen and a VS Code
-  command. Since 29/11/2026 it has no switch on the face: the ear is the only listening control there.
+  command, and on the face since 29/11/2026 as "Escutar o Ei {nome}".
   - **Off:** nothing listens in the background, the microphone is released and the system icon is off. You talk to it
-    through the face button or the shortcut: the microphone opens when you press and closes when you finish.
+    through the call: a tap opens it, holding speaks one phrase.
   - **On:** the listening of section 4.1.
   - The rest does not change: its voice, going quiet, voice authorization and the face work in both modes.
   - It turns it on and off itself when you ask, under the settings rule of section 2. Turning it off asks for no
     authorization, like every request to listen less.
-  - Mute is something else: it is for the moment, and closes the microphone. Since 29/11/2026 the button and the
-    shortcut still work on mute: a press opens the microphone for that one phrase, and the mute comes back once it is
-    heard. Its answer is spoken, under the voice setting. Nothing else listens during that press, and no follow-up
-    window opens after the answer. Everything else stays silent on mute.
+  - Since 29/11/2026 there is no separate mute: closing the microphone is wake listening off with no call.
 - **The wake word only wakes; after that the conversation stays open (decided).**
   - Awake, it hears whatever you say without the wake phrase: its answer, your next utterance, and so on.
   - **It goes back to sleep when you stay silent for a while.** The time counts from the end of its speech. The
@@ -769,10 +776,10 @@ conversation, and not while listening for the wake word.
     queue like any request.
   - A closing phrase closes the conversation and silences the voice, but the turn goes on and what waited still goes.
     The closing words themselves are never sent.
-  - The wake phrase alone, the volume and the silent mode act at once and never wait. Mute drops what was waiting,
-    which stays in the caption as not sent.
-- **Mute:** a button on the face and in the status bar. Mute **releases the microphone**, it does not just discard the
-  audio: the system icon goes out with it. The same holds for meetings and outside the hours.
+  - The wake phrase alone, the volume and the silent mode act at once and never wait. Hanging up by a tap or a closing
+    phrase does not drop what was waiting: it still goes when the turn ends. The mute route drops it, and it stays in
+    the caption as not sent.
+- **A closed microphone is released,** it does not just discard the audio: the system icon goes out with it. The same holds for meetings and outside the hours.
 - **Meeting:** it stops listening when **any other process** records the microphone, and comes back when that process
   releases it. The helper reads this in macOS's list of audio processes. The simple "microphone in use" signal does not
   work, because the assistant itself uses it. A Meet call appears as Chrome, so the rule does not try to guess the

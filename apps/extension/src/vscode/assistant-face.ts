@@ -12,11 +12,11 @@ import {
   assistantStatusOf,
   faceButtonAction,
   modeNotice,
-  muteNotice,
   restoredPersonaNotice,
   talkRefusal,
   talkRefusedNotice,
-  wakeByVoiceNotice,
+  wakeListeningNotice,
+  wakePhraseOf,
 } from '../assistant/assistant.ts';
 import {
   embeddedUrl,
@@ -189,13 +189,6 @@ function faceWindowCommands(options: AssistantFaceOptions): vscode.Disposable[] 
       }),
     ),
     vscode.commands.registerCommand('crowdControl.assistant.talk', () => talk(options, 'tap')),
-    vscode.commands.registerCommand('crowdControl.assistant.toggleMute', async () => {
-      const muted = !assistantStatusOf(options.workspace()).muted;
-      await options.withService(async (actions) => {
-        await actions.assistantMute(muted);
-        void vscode.window.showInformationMessage(muteNotice(nameOf(options), muted));
-      });
-    }),
     vscode.commands.registerCommand('crowdControl.assistant.stop', () =>
       options.withService((actions) => actions.assistantStop()),
     ),
@@ -219,10 +212,15 @@ function faceSettingCommands(options: AssistantFaceOptions): vscode.Disposable[]
     }),
     vscode.commands.registerCommand('crowdControl.assistant.toggleWakeByVoice', async () => {
       const workspace = options.workspace();
-      const on = !(workspace?.settings.assistant?.wakeByVoice ?? false);
+      const on = workspace === null || !effectiveAssistantSettings(workspace).wakeByVoice;
+      const notice = wakeListeningNotice({
+        name: nameOf(options),
+        wakePhrase: wakePhraseOf(workspace),
+        on,
+      });
       await options.withService(async (actions) => {
         await actions.setAssistant({ wakeByVoice: on });
-        void vscode.window.showInformationMessage(wakeByVoiceNotice(nameOf(options), on));
+        void vscode.window.showInformationMessage(notice);
       });
     }),
     vscode.commands.registerCommand('crowdControl.assistant.editPersona', () =>

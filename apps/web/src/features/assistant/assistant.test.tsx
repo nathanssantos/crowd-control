@@ -74,7 +74,6 @@ function renderFace(scene: Scene = {}) {
     },
   });
   const assistantTalk = vi.fn<ApiClient['assistantTalk']>().mockResolvedValue(undefined);
-  const assistantMute = vi.fn<ApiClient['assistantMute']>().mockResolvedValue(IDLE);
   const assistantStop = vi.fn<ApiClient['assistantStop']>().mockResolvedValue(undefined);
   const updateSettings = vi
     .fn<ApiClient['updateSettings']>()
@@ -88,7 +87,6 @@ function renderFace(scene: Scene = {}) {
     store,
     client: fakeClient({
       assistantTalk,
-      assistantMute,
       assistantStop,
       updateSettings,
       openAssistantLevels,
@@ -97,7 +95,6 @@ function renderFace(scene: Scene = {}) {
   });
   return {
     assistantTalk,
-    assistantMute,
     assistantStop,
     updateSettings,
     openAssistantLevels,
@@ -108,7 +105,9 @@ function renderFace(scene: Scene = {}) {
   };
 }
 
-const talkButton = () => screen.getByRole('button', { name: 'Falar' });
+const WAKE_LISTENING = `Escutar o "Ei ${NAME}"`;
+const callButton = () => screen.getByRole('button', { name: 'Ligação' });
+const wakeListeningButton = () => screen.getByRole('button', { name: WAKE_LISTENING });
 
 beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
@@ -143,10 +142,10 @@ describe('the face of the assistant', () => {
     expect(screen.getByRole('status')).toHaveTextContent(word);
   });
 
-  it('holding the talk button presses and releases, in that order', async () => {
+  it('holding the call button presses and releases, in that order', async () => {
     const { assistantTalk } = renderFace();
-    fireEvent.pointerDown(talkButton(), { button: 0, pointerId: 1 });
-    fireEvent.pointerUp(talkButton(), { pointerId: 1 });
+    fireEvent.pointerDown(callButton(), { button: 0, pointerId: 1 });
+    fireEvent.pointerUp(callButton(), { pointerId: 1 });
     await vi.waitFor(() => {
       expect(assistantTalk.mock.calls).toEqual([['press'], ['release']]);
     });
@@ -154,88 +153,84 @@ describe('the face of the assistant', () => {
 
   it('a button other than the main one does not talk, and a release without a press is ignored', async () => {
     const { assistantTalk } = renderFace();
-    fireEvent.pointerDown(talkButton(), { button: 2, pointerId: 1 });
-    fireEvent.pointerUp(talkButton(), { pointerId: 1 });
+    fireEvent.pointerDown(callButton(), { button: 2, pointerId: 1 });
+    fireEvent.pointerUp(callButton(), { pointerId: 1 });
     await act(async () => {
       await Promise.resolve();
     });
     expect(assistantTalk).not.toHaveBeenCalled();
   });
 
-  it('the keyboard taps the talk button; the click that follows a pointer does not tap again', async () => {
+  it('the keyboard taps the call button; the click that follows a pointer does not tap again', async () => {
     const { assistantTalk, user } = renderFace();
-    talkButton().focus();
+    callButton().focus();
     await user.keyboard('{Enter}');
-    await user.click(talkButton());
+    await user.click(callButton());
     await vi.waitFor(() => {
       expect(assistantTalk.mock.calls).toEqual([['tap'], ['press'], ['release']]);
     });
   });
 
-  it('the talk button is pressed while it listens to a push', () => {
-    renderFace({ status: { state: 'listening', talk: 'tap' } });
-    expect(talkButton()).toHaveAttribute('aria-pressed', 'true');
+  it('with no call the call button is not pressed and says how to call or speak one phrase', async () => {
+    renderFace({ status: { conversation: 'asleep' } });
+    expect(callButton()).toHaveAttribute('aria-pressed', 'false');
+    callButton().focus();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'Toque para ligar, ou segure para falar uma frase.',
+    );
   });
 
-  it('muted: the talk button still talks, and the face says it can talk anyway', async () => {
-    const { assistantMute, assistantTalk, user } = renderFace({
-      status: { state: 'muted', muted: true },
-    });
-    expect(talkButton()).toBeEnabled();
-    expect(screen.getByText('No mudo. Aperte Falar para falar mesmo assim.')).toBeInTheDocument();
-    await user.click(talkButton());
+  it('during a call the call button is pressed and says how to hang up', async () => {
+    renderFace({ status: { conversation: 'open' } });
+    expect(callButton()).toHaveAttribute('aria-pressed', 'true');
+    callButton().focus();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'Ligação aberta: fale à vontade. Clique para encerrar.',
+    );
+  });
+
+  it('the call button draws a phone, and another drawing while the call is on', () => {
+    const { unmount } = renderFace({ status: { conversation: 'asleep' } });
+    const closed = callButton().querySelector('svg')?.innerHTML ?? '';
+    unmount();
+    renderFace({ status: { conversation: 'open' } });
+    const open = callButton().querySelector('svg')?.innerHTML ?? '';
+    expect(closed).not.toBe('');
+    expect(open).not.toBe(closed);
+  });
+
+  it('the call button works with the microphone closed', async () => {
+    const { assistantTalk, user } = renderFace({ status: { muted: true } });
+    expect(callButton()).toBeEnabled();
+    await user.click(callButton());
     expect(assistantTalk).toHaveBeenCalledWith('press');
-    const mute = screen.getByRole('button', { name: 'Mudo' });
-    expect(mute).toHaveAttribute('aria-pressed', 'true');
-    await user.click(mute);
-    expect(assistantMute).toHaveBeenCalledWith(false);
   });
 
-  it.each(['listening', 'thinking', 'speaking'] as const)(
-    'muted: while a press is %s through the mute the face hides the mute paragraph, and shows it again once muted',
-    (state) => {
-      const { store } = renderFace({ status: { state, muted: true } });
-      expect(screen.queryByText('No mudo. Aperte Falar para falar mesmo assim.')).toBeNull();
-      act(() => {
-        const workspace = store.getState().workspace;
-        store.getState().seedWorkspace({
-          ...workspace,
-          assistant: {
-            ...emptyAssistantView(),
-            status: { ...IDLE, state: 'muted', muted: true },
-          },
-        });
-      });
-      expect(screen.getByText('No mudo. Aperte Falar para falar mesmo assim.')).toBeInTheDocument();
-    },
-  );
-
-  it.each([
-    {
-      when: 'listening with the call by voice on',
-      scene: { wakeByVoice: true },
-      hint: 'Ouvindo: atende a "Ei Case" e continua a conversa. Clique para o mudo.',
-    },
-    {
-      when: 'listening with the call by voice off',
-      scene: { wakeByVoice: false },
-      hint: 'Ouvindo: continua a conversa depois de cada resposta. Clique para o mudo.',
-    },
-    {
-      when: 'muted',
-      scene: { status: { state: 'muted' as const, muted: true } },
-      hint: 'No mudo: o microfone fica fechado. Aperte Falar para falar mesmo assim.',
-    },
-  ])('the ear says what it listens to when $when', async ({ scene, hint }) => {
-    renderFace(scene);
-    screen.getByRole('button', { name: 'Mudo' }).focus();
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(hint);
+  it('wake listening off: the button is not pressed, says the microphone is closed, and turns the setting on', async () => {
+    const { updateSettings, user } = renderFace({ wakeByVoice: false });
+    expect(wakeListeningButton()).toHaveAttribute('aria-pressed', 'false');
+    wakeListeningButton().focus();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      `Não está escutando: o microfone fica fechado. Clique para escutar o "Ei ${NAME}".`,
+    );
+    await user.click(wakeListeningButton());
+    expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { wakeByVoice: true } });
   });
 
-  it('mute is a button that turns the mute on', async () => {
-    const { assistantMute, user } = renderFace();
-    await user.click(screen.getByRole('button', { name: 'Mudo' }));
-    expect(assistantMute).toHaveBeenCalledWith(true);
+  it('wake listening on: the button is pressed, says what it listens for, and turns the setting off', async () => {
+    const { updateSettings, user } = renderFace({ wakeByVoice: true });
+    expect(wakeListeningButton()).toHaveAttribute('aria-pressed', 'true');
+    wakeListeningButton().focus();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      `Escutando o "Ei ${NAME}". Clique para parar de escutar.`,
+    );
+    await user.click(wakeListeningButton());
+    expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { wakeByVoice: false } });
+  });
+
+  it('the wake listening button is built from the configured name and wake phrase', () => {
+    renderFace({ settings: { name: 'Nina', wakePhrases: ['olá {nome}'] } });
+    expect(screen.getByRole('button', { name: 'Escutar o "Olá Nina"' })).toBeInTheDocument();
   });
 
   it('stop only works while it speaks', () => {
@@ -249,15 +244,18 @@ describe('the face of the assistant', () => {
     expect(assistantStop).toHaveBeenCalledTimes(1);
   });
 
-  it('the ear is the only listening control: the face has no toggle of the call by voice', () => {
+  it('the call and wake listening are the only listening controls: no mute, no talk, no toggle of the call by voice', () => {
     renderFace({ wakeByVoice: true });
-    expect(screen.getByRole('button', { name: 'Mudo' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Chamada por voz' })).toBeNull();
+    expect(callButton()).toBeInTheDocument();
+    expect(wakeListeningButton()).toBeInTheDocument();
+    for (const name of ['Mudo', 'Falar', 'Chamada por voz']) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
   });
 
   it('every control of the face is a small icon with no label written on it', () => {
     renderFace();
-    for (const name of ['Falar', 'Mudo', 'Calar', 'Volume e voz']) {
+    for (const name of ['Ligação', WAKE_LISTENING, 'Calar', 'Volume e voz']) {
       const control = screen.getByRole('button', { name });
       expect(control).toHaveTextContent('');
     }
@@ -327,8 +325,8 @@ describe('the mode of the assistant', () => {
   });
 
   it('each control has its own drawing, and the ear and the speaker change shape with their state', () => {
-    renderFace({ status: { muted: true }, settings: { voiceOn: false } });
-    const drawings = ['Falar', 'Mudo', 'Calar', 'Volume e voz', 'Modo automático'].map(
+    renderFace({ wakeByVoice: false, settings: { voiceOn: false } });
+    const drawings = ['Ligação', WAKE_LISTENING, 'Calar', 'Volume e voz', 'Modo automático'].map(
       (name) => screen.getByRole('button', { name }).querySelector('svg')?.innerHTML ?? '',
     );
     expect(new Set(drawings).size).toBe(drawings.length);
@@ -485,7 +483,7 @@ describe('a request waiting before it goes to a project', () => {
         ),
       ).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Mandar agora' })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Falar' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Ligação' })).toBeNull();
     } finally {
       window.history.replaceState(null, '', '/');
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
@@ -675,11 +673,11 @@ describe('the open conversation on the face', () => {
 });
 
 describe('the notices of the face', () => {
-  it('unavailable says what is missing', () => {
+  it('unavailable says what is missing, the call is disabled, and wake listening can still be set', () => {
     renderFace({ status: { state: 'unavailable', reason: 'no_voice_pipeline' } });
     expect(screen.getByText('A voz ainda não está instalada nesta máquina.')).toBeInTheDocument();
-    expect(talkButton()).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Mudo' })).toBeDisabled();
+    expect(callButton()).toBeDisabled();
+    expect(wakeListeningButton()).toBeEnabled();
   });
 
   it.each([
@@ -1125,7 +1123,7 @@ describe('the conversation in Claude Code', () => {
         'Também aberta no Claude Code. O que você fala ou digita aparece nos dois lugares.',
       ),
     ).toBeNull();
-    expect(talkButton()).toBeEnabled();
+    expect(callButton()).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Abrir no Claude Code' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Mostrar o terminal' }));
     expect(postMessage).toHaveBeenCalledWith(
@@ -1165,12 +1163,12 @@ describe('the native window of the helper', () => {
     resizeTo(1024, 768);
   });
 
-  it('small, it is compact: the same line, the state, talk and mute, and the caption waits for the large window', () => {
+  it('small, it is compact: the same line, the state, call and wake listening, and the caption waits for the large window', () => {
     resizeTo(360, 140);
     renderFace({ captions: [caption({ id: 'a', text: 'oi' })], items: [item()] });
     expect(document.documentElement.dataset.surface).toBe('widget-compact');
-    expect(talkButton()).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Mudo' })).toBeInTheDocument();
+    expect(callButton()).toBeInTheDocument();
+    expect(wakeListeningButton()).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Volume e voz' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Esperando a sua autorização' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Legenda' })).toBeNull();
@@ -1249,13 +1247,14 @@ describe('the native window of the helper', () => {
     { size: [360, 140], surface: 'widget-compact' },
     { size: [1280, 800], surface: 'widget-full' },
   ] as const)(
-    'in the $surface window the ear is the only listening control, with no toggle of the call by voice',
+    'in the $surface window the call and wake listening are the listening controls, with no mute',
     ({ size, surface }) => {
       resizeTo(size[0], size[1]);
       renderFace({ wakeByVoice: true });
       expect(document.documentElement.dataset.surface).toBe(surface);
-      expect(screen.getByRole('button', { name: 'Mudo' })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Chamada por voz' })).toBeNull();
+      expect(callButton()).toBeInTheDocument();
+      expect(wakeListeningButton()).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Mudo' })).toBeNull();
     },
   );
 

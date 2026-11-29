@@ -8,6 +8,8 @@ import { signIn, waitUntilAnimationsEnd } from './support.ts';
 
 const NAME = 'Case';
 const AT_REST = /Pronto|Em conversa, pode falar/;
+const CALL_OPEN = 'Em conversa, pode falar';
+const WAKE_LISTENING = `Escutar o "Ei ${NAME}"`;
 const SHOTS = join(E2E_DIRECTORY, '..', 'shots', 'face');
 const SIDEBAR = { width: 300, height: 560 };
 const FLOATING = { width: 420, height: 320 };
@@ -59,7 +61,6 @@ async function reach(page: Page, state: AssistantState): Promise<void> {
 async function calm(page: Page): Promise<void> {
   await simulate(page, { kind: 'hand_over', terminalId: null });
   await call(page, 'POST', '/assistant/mute', { muted: true });
-  await call(page, 'POST', '/assistant/mute', { muted: false });
   await reach(page, 'idle');
 }
 
@@ -100,14 +101,17 @@ test('the face carries the name, draws the line in WebGL out of reading, and say
   await expect(stateLine(page)).toHaveText(`${NAME}: Pronto`);
 });
 
-test('a tap, a phrase and the answer: the states change and the caption shows both', async ({
+test('a tap turns the call on, and a phrase gets the answer: the states change and the caption shows both', async ({
   page,
 }) => {
   await openFace(page);
-  await page.getByRole('button', { name: 'Falar' }).focus();
+  await page.getByRole('button', { name: 'Ligação' }).focus();
   await page.keyboard.press('Enter');
-  await expect(stateLine(page)).toContainText('Ouvindo');
-  await expect(page.getByRole('button', { name: 'Falar' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(stateLine(page)).toContainText(CALL_OPEN);
+  await expect(page.getByRole('button', { name: 'Ligação' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await simulate(page, { kind: 'say', text: 'qual o seu humor', durationMs: 150 });
   await expect(stateLine(page)).toContainText('Falando');
   await expect(stateLine(page)).toContainText(AT_REST, { timeout: AN_ANSWER_SPOKEN_MS });
@@ -175,9 +179,11 @@ test('at rest the face shows no control; the pointer and the keyboard bring them
   await expect.poll(opacity).toBe('1');
 });
 
-test('holding the button listens while it is held', async ({ page }) => {
+test('holding the call button listens while it is held and speaks one phrase without a call', async ({
+  page,
+}) => {
   await openFace(page);
-  const talk = page.getByRole('button', { name: 'Falar' });
+  const talk = page.getByRole('button', { name: 'Ligação' });
   await talk.hover();
   await page.mouse.down();
   await expect(stateLine(page)).toContainText('Ouvindo');
@@ -187,6 +193,8 @@ test('holding the button listens while it is held', async ({ page }) => {
   await page.waitForTimeout(HELD_LONGER_THAN_A_TAP_MS);
   await page.mouse.up();
   await expect.poll(() => captionText(page)).toContain('Ouvi: oi.');
+  expect((await assistantOf(page)).view.status.conversation).toBe('asleep');
+  await expect(talk).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('"para" over the voice stops it, and the rest of the answer stays written', async ({
@@ -214,46 +222,60 @@ test('the stop button silences the voice', async ({ page }) => {
   await expect(stateLine(page)).toContainText(AT_REST);
 });
 
-test('on mute the talk button still talks: a tap listens to one phrase, and the mute comes back after it', async ({
+test('with wake listening off the microphone is closed, the call opens it, and hanging up closes it again', async ({
   page,
 }) => {
   await openFace(page);
-  const mute = page.getByRole('button', { name: 'Mudo' });
-  await mute.click();
-  await expect(stateLine(page)).toContainText('No mudo');
-  await expect(mute).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByText('No mudo. Aperte Falar para falar mesmo assim.')).toBeVisible();
-  expect((await assistantOf(page)).view.status.microphoneOpen).toBe(false);
-  await page.getByRole('button', { name: 'Falar' }).focus();
+  const callButton = page.getByRole('button', { name: 'Ligação' });
+  await expect(page.getByRole('button', { name: WAKE_LISTENING })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+  expect((await assistantOf(page)).view.status).toMatchObject({
+    muted: true,
+    microphoneOpen: false,
+  });
+  expect(await simulate(page, { kind: 'say', text: 'ninguém ouve', durationMs: 150 })).toBe(false);
+  await callButton.focus();
   await page.keyboard.press('Enter');
-  await expect(stateLine(page)).toContainText('Ouvindo');
+  await expect(stateLine(page)).toContainText(CALL_OPEN);
   await expect.poll(async () => (await assistantOf(page)).view.status.microphoneOpen).toBe(true);
   expect(await simulate(page, { kind: 'say', text: 'qual o seu humor', durationMs: 150 })).toBe(
     true,
   );
   await expect(stateLine(page)).toContainText('Falando');
-  await expect.poll(() => captionText(page)).toContain('qual o seu humor');
-  await expect(stateLine(page)).toContainText('No mudo', { timeout: AN_ANSWER_SPOKEN_MS });
-  await expect(mute).toHaveAttribute('aria-pressed', 'true');
-  const after = (await assistantOf(page)).view.status;
-  expect(after).toMatchObject({ muted: true, microphoneOpen: false, conversation: 'asleep' });
+  await expect(stateLine(page)).toContainText(AT_REST, { timeout: AN_ANSWER_SPOKEN_MS });
+  await callButton.focus();
+  await page.keyboard.press('Enter');
+  await expect(callButton).toHaveAttribute('aria-pressed', 'false');
+  expect((await assistantOf(page)).view.status).toMatchObject({
+    conversation: 'asleep',
+    microphoneOpen: false,
+  });
   expect(await simulate(page, { kind: 'say', text: 'mais uma', durationMs: 150 })).toBe(false);
-  await mute.click();
-  await expect(stateLine(page)).toContainText(AT_REST);
 });
 
-test('the face has no toggle of the call by voice; off, a wake does nothing, and turned on in the settings a wake listens', async ({
+test('the face has no mute and no switch of the call by voice; wake listening turned on from the face makes a wake open the call', async ({
   page,
 }) => {
   await openFace(page);
-  await expect(page.getByRole('button', { name: 'Mudo' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Mudo' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Chamada por voz' })).toHaveCount(0);
   expect(await simulate(page, { kind: 'wake' })).toBe(false);
   await expect(stateLine(page)).toContainText(AT_REST);
-  await call(page, 'POST', '/settings', { assistant: { wakeByVoice: true } });
+  const wakeListening = page.getByRole('button', { name: WAKE_LISTENING });
+  await wakeListening.focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await assistantOf(page)).settings.wakeByVoice).toBe(true);
+  await expect(wakeListening).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(async () => (await assistantOf(page)).view.status.microphoneOpen).toBe(true);
+  expect((await assistantOf(page)).view.status.conversation).toBe('asleep');
   expect(await simulate(page, { kind: 'wake' })).toBe(true);
   await expect(stateLine(page)).toContainText('Ouvindo');
+  await expect(page.getByRole('button', { name: 'Ligação' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
 });
 
 test('the speaker button opens the volume in percent, moved by keyboard, and the voice switch next to it', async ({
@@ -332,7 +354,7 @@ test('also open in Claude Code, the face shows no notice, the open button turns 
       },
     ),
   ).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Falar' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Ligação' })).toBeEnabled();
   await simulate(page, { kind: 'hand_over', terminalId: null });
   await expect(show).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Abrir no Claude Code' })).toBeAttached();
@@ -402,7 +424,7 @@ for (const theme of ['dark', 'light'] as const) {
   });
 }
 
-type PosedState = Exclude<AssistantState, 'unavailable' | 'handed_over'>;
+type PosedState = Exclude<AssistantState, 'unavailable' | 'handed_over' | 'muted'>;
 
 interface Pose {
   reach: (page: Page) => Promise<void>;
@@ -436,12 +458,6 @@ const POSES: Record<PosedState, Pose> = {
     reach: async (page) => {
       await ask(page, 'me faz uma pergunta');
       await reach(page, 'waiting');
-    },
-    lineSettlesMs: 600,
-  },
-  muted: {
-    reach: async (page) => {
-      await call(page, 'POST', '/assistant/mute', { muted: true });
     },
     lineSettlesMs: 600,
   },

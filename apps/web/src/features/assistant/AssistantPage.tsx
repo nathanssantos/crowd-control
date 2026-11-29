@@ -19,6 +19,8 @@ import {
   Banner,
   cx,
   IconButton,
+  CallIcon,
+  CallOpenIcon,
   AutoModeIcon,
   EffortIcon,
   ListeningIcon,
@@ -34,7 +36,6 @@ import {
   TouchScope,
   Tooltip,
   StopSpeakingIcon,
-  TalkIcon,
   VoiceIcon,
   VoiceOffIcon,
   VolumeIcon,
@@ -100,7 +101,6 @@ const NOT_READ_YET = 'not-read-yet';
 const FADES_IN = 'transition-opacity duration-150 group-focus-within:opacity-100';
 const ICON_HALO =
   '[&_svg]:[filter:drop-shadow(0_0_1px_var(--color-canvas))_drop-shadow(0_0_3px_var(--color-canvas))]';
-const MUTED = 'aria-pressed:text-attention-ink';
 const CIRCLE_FADE = [
   '[--line-fade-solid:30%] [--line-fade-clear:72%]',
   '[&:has(canvas[data-sign=drawing])]:[--line-fade-solid:75%] [&:has(canvas[data-sign=drawing])]:[--line-fade-clear:100%]',
@@ -246,9 +246,6 @@ function useAssistantActions() {
     failure,
     talk: (action: TalkAction) => {
       send(() => client.assistantTalk(action));
-    },
-    mute: (muted: boolean) => {
-      send(() => client.assistantMute(muted));
     },
     stop: () => {
       send(() => client.assistantStop());
@@ -496,21 +493,22 @@ function projectPlaceOf(attachedProject: AssistantStatus['projectConversation'])
   };
 }
 
-interface TalkButtonProps {
+interface CallButtonProps {
   status: AssistantStatus;
   blocked: boolean;
   talkPress: TalkPress;
   talk: (action: TalkAction) => void;
 }
 
-function TalkButton({ status, blocked, talkPress, talk }: TalkButtonProps) {
+function CallButton({ status, blocked, talkPress, talk }: CallButtonProps) {
+  const open = status.conversation === 'open';
   return (
     <IconButton
-      label={words.talk}
-      tooltip={words.talkHint}
+      label={words.call}
+      tooltip={words.callHint(open)}
       size="sm"
       className={cx('touch-none select-none', RECORDING)}
-      aria-pressed={status.talk !== 'none'}
+      aria-pressed={open}
       disabled={blocked}
       onPointerDown={talkPress.press}
       onPointerUp={talkPress.release}
@@ -519,34 +517,27 @@ function TalkButton({ status, blocked, talkPress, talk }: TalkButtonProps) {
         if (event.detail === 0) talk('tap');
       }}
     >
-      <TalkIcon />
+      {open ? <CallOpenIcon /> : <CallIcon />}
     </IconButton>
   );
 }
 
-function MuteButton({
-  status,
-  settings,
-  onMute,
-}: {
-  status: AssistantStatus;
-  settings: Settings;
-  onMute: (muted: boolean) => void;
-}) {
-  const wakePhrase = settings.wakeByVoice ? (wakePhrasesOf(settings)[0] ?? settings.name) : null;
+function WakeListeningButton({ settings, saving, save }: SettingControlProps) {
+  const on = settings.wakeByVoice;
+  const wakePhrase = wakePhrasesOf(settings)[0] ?? settings.name;
   return (
     <IconButton
-      label={words.mute}
-      tooltip={words.muteHint({ muted: status.muted, wakePhrase })}
+      label={words.wakeListening(wakePhrase)}
+      tooltip={words.wakeListeningHint({ on, wakePhrase })}
       size="sm"
-      className={MUTED}
-      aria-pressed={status.muted}
-      disabled={status.reason !== null}
+      className={PRESSED}
+      aria-pressed={on}
+      disabled={saving}
       onClick={() => {
-        onMute(!status.muted);
+        save({ wakeByVoice: !on });
       }}
     >
-      {status.muted ? <NotListeningIcon /> : <ListeningIcon />}
+      {on ? <ListeningIcon /> : <NotListeningIcon />}
     </IconButton>
   );
 }
@@ -760,8 +751,8 @@ function CircleControls(props: AssistantLayoutProps) {
           shownWhen(pointerInside),
         )}
       >
-        <TalkButton status={status} blocked={blocked} talkPress={talkPress} talk={actions.talk} />
-        <MuteButton status={status} settings={settings} onMute={actions.mute} />
+        <CallButton status={status} blocked={blocked} talkPress={talkPress} talk={actions.talk} />
+        <WakeListeningButton settings={settings} saving={saver.saving} save={save} />
         <ModeButton settings={settings} saving={saver.saving} save={save} />
       </div>
     </>
@@ -1063,13 +1054,13 @@ function FullControls(props: AssistantLayoutProps & VolumeToggle) {
         shownWhen(inTab || pointerInside),
       )}
     >
-      <TalkButton
+      <CallButton
         status={view.status}
         blocked={blocked}
         talkPress={talkPress}
         talk={actions.talk}
       />
-      <MuteButton status={view.status} settings={settings} onMute={actions.mute} />
+      <WakeListeningButton {...control} />
       <SpeechButtons {...props} />
       <ModeButton {...control} />
       {inTab ? <HandOverButton status={view.status} handOver={handOver} /> : null}
@@ -1080,9 +1071,7 @@ function FullControls(props: AssistantLayoutProps & VolumeToggle) {
 
 function FullBelowControls(props: AssistantLayoutProps & VolumeToggle) {
   const { view, settings, heard, pointerInside, actions, saver, save } = props;
-  const { status } = view;
   const silent = !speaksAloud(settings);
-  const mutedAtRest = status.state === 'muted';
   const controlsShown = shownWhen(props.inTab || pointerInside);
   return (
     <>
@@ -1092,11 +1081,7 @@ function FullBelowControls(props: AssistantLayoutProps & VolumeToggle) {
           <VolumePanel id={props.volumeId} settings={settings} saving={saver.saving} save={save} />
         </div>
       ) : null}
-      {mutedAtRest || silent ? (
-        <p className="text-xs text-pretty text-ink-muted">
-          {mutedAtRest ? words.mutedHint : words.voiceOff}
-        </p>
-      ) : null}
+      {silent ? <p className="text-xs text-pretty text-ink-muted">{words.voiceOff}</p> : null}
       <WaitingItems items={view.items} />
       <Failures actions={actions} saver={saver} />
     </>

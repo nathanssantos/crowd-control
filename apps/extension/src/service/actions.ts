@@ -57,7 +57,6 @@ export interface ServiceActions {
   terminalOpening: (terminalId: string) => Promise<OpenedTerminal>;
   terminalClosed: (terminalId: string, body: CloseTerminalBody) => Promise<void>;
   assistantTalk: (action: TalkAction) => Promise<void>;
-  assistantMute: (muted: boolean) => Promise<void>;
   assistantStop: () => Promise<void>;
   assistantPersona: () => Promise<PersonaView>;
   restoreAssistantPersona: () => Promise<RestoredPersona>;
@@ -144,7 +143,6 @@ function assistantActions({ post, ask, statusOf }: ServiceCalls): AssistantActio
     `${underApi(ASSISTANT_COMMANDS_ROUTE)}/${encodeURIComponent(commandId)}`;
   return {
     assistantTalk: (action) => post('/assistant/talk', { action }),
-    assistantMute: (muted) => post('/assistant/mute', { muted }),
     assistantStop: () => post('/assistant/stop', {}),
     assistantPersona: async () => personaViewSchema.parse(await ask('/assistant/persona', 'GET')),
     restoreAssistantPersona: async () =>

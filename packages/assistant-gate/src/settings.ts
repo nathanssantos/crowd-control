@@ -86,7 +86,7 @@ export const SETTINGS: Readonly<Record<AssistantSettingKey, SettingEntry>> = Obj
   },
   wakeByVoice: {
     kind: 'switch',
-    label: { 'pt-BR': 'a chamada por voz', en: 'the voice wake' },
+    label: { 'pt-BR': 'a escuta da chamada por voz', en: 'wake listening' },
     gateClass: 'checked',
     narrowing: TURNING_OFF,
     takesEffect: 'now',
