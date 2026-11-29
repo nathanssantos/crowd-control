@@ -382,7 +382,11 @@ describe('a conversation the service did not open', () => {
     brain.send({ ...TURN, turnId: 'voice-1', text: 'abre o relatório' });
     await settle();
     expect(commands).toEqual([]);
-    expect(events.at(-1)).toEqual({ kind: 'failed', turnId: 'voice-1', reason: 'Fora do VS Code.' });
+    expect(events.at(-1)).toEqual({
+      kind: 'failed',
+      turnId: 'voice-1',
+      reason: 'Fora do VS Code.',
+    });
     expect(brain.serviceTurn('aviso')).toBe(false);
   });
 });
