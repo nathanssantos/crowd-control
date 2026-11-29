@@ -34,7 +34,7 @@ function streamOf(event: DomainEvent): string {
   return TERMINAL_AUDIT.has(event.type) ? TERMINALS_STREAM : WORKSPACE_STREAM;
 }
 
-export function createEventStore(database: Database, now: () => Date): EventStore {
+function preparedStatements(database: Database) {
   database.exec(`
     CREATE TABLE IF NOT EXISTS events (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -45,29 +45,33 @@ export function createEventStore(database: Database, now: () => Date): EventStor
     );
     CREATE INDEX IF NOT EXISTS events_by_stream ON events (stream, id);
   `);
-  const insert = database.prepare<[string, string, string, string]>(
-    'INSERT INTO events (at, stream, type, payload) VALUES (?, ?, ?, ?)',
-  );
-  const selectAfter = database.prepare<[number], EventRow>(
-    'SELECT id, at, stream, type, payload FROM events WHERE id > ? ORDER BY id',
-  );
-  const selectStream = database.prepare<[string, number], EventRow>(
-    'SELECT id, at, stream, type, payload FROM events WHERE stream = ? AND id > ? ORDER BY id',
-  );
-  const selectLast = database.prepare<[], { id: number | null }>(
-    'SELECT MAX(id) AS id FROM events',
-  );
-  const listeners = new Set<EventListener>();
+  return {
+    insert: database.prepare<[string, string, string, string]>(
+      'INSERT INTO events (at, stream, type, payload) VALUES (?, ?, ?, ?)',
+    ),
+    selectAfter: database.prepare<[number], EventRow>(
+      'SELECT id, at, stream, type, payload FROM events WHERE id > ? ORDER BY id',
+    ),
+    selectStream: database.prepare<[string, number], EventRow>(
+      'SELECT id, at, stream, type, payload FROM events WHERE stream = ? AND id > ? ORDER BY id',
+    ),
+    selectLast: database.prepare<[], { id: number | null }>('SELECT MAX(id) AS id FROM events'),
+  };
+}
 
-  function toEnvelopes(rows: EventRow[]): EventEnvelope[] {
-    return rows.flatMap((row) => {
-      try {
-        return [parseEnvelope({ ...row, payload: JSON.parse(row.payload) as unknown })];
-      } catch {
-        return [];
-      }
-    });
-  }
+function toEnvelopes(rows: EventRow[]): EventEnvelope[] {
+  return rows.flatMap((row) => {
+    try {
+      return [parseEnvelope({ ...row, payload: JSON.parse(row.payload) as unknown })];
+    } catch {
+      return [];
+    }
+  });
+}
+
+export function createEventStore(database: Database, now: () => Date): EventStore {
+  const { insert, selectAfter, selectStream, selectLast } = preparedStatements(database);
+  const listeners = new Set<EventListener>();
 
   return {
     append(event) {
