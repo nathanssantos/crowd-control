@@ -19,6 +19,7 @@ import { createPanelStore } from '../../store/panelStore.ts';
 import { fakeClient } from '../../testing/fakeClient.ts';
 import { embedPage } from '../../testing/embedding.ts';
 import { renderWithPanel } from '../../testing/renderWithPanel.tsx';
+import { VOICES } from '../../testing/fixtures.ts';
 import { AssistantPage } from './AssistantPage.tsx';
 
 const NAME = 'Case';
@@ -340,6 +341,69 @@ describe('the mode of the assistant', () => {
       'Modo automático',
     ].map((name) => screen.getByRole('button', { name }).querySelector('svg')?.innerHTML ?? '');
     expect(new Set(drawings).size).toBe(drawings.length);
+  });
+});
+
+describe('choosing the voice in the face', () => {
+  it('lists the voices by language with their accent and grade, and an installed one is chosen at once', async () => {
+    const { updateSettings, user } = renderFace({
+      settings: { voice: 'pm_alex' },
+      client: { assistantVoices: () => Promise.resolve(VOICES) },
+    });
+    const choice = await screen.findByRole('combobox', { name: 'Voz: Alex' });
+    await user.click(choice);
+    const american = screen.getByRole('group', { name: 'Inglês (Estados Unidos)' });
+    expect(within(american).getByRole('option', { name: /Heart/ })).toHaveTextContent(
+      'americano · nota A',
+    );
+    await user.click(screen.getByRole('option', { name: /Heart/ }));
+    expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { voice: 'af_heart' } });
+  });
+
+  it('a voice not on disk shows its size, is downloaded on choosing it, and then becomes the voice', async () => {
+    const assistantInstallVoice = vi
+      .fn<ApiClient['assistantInstallVoice']>()
+      .mockResolvedValue({ ...VOICES[1]!, installed: true });
+    const { updateSettings, user } = renderFace({
+      settings: { voice: 'pm_alex' },
+      client: { assistantVoices: () => Promise.resolve(VOICES), assistantInstallVoice },
+    });
+    await user.click(await screen.findByRole('combobox', { name: 'Voz: Alex' }));
+    expect(screen.getByRole('option', { name: /Emma/ })).toHaveTextContent('baixar 0,5 MB');
+    await user.click(screen.getByRole('option', { name: /Emma/ }));
+    expect(assistantInstallVoice).toHaveBeenCalledWith('bf_emma');
+    await waitFor(() => {
+      expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { voice: 'bf_emma' } });
+    });
+  });
+
+  it('a refused certificate says to check the VPN, and the voice stays the same', async () => {
+    const assistantInstallVoice = vi
+      .fn<ApiClient['assistantInstallVoice']>()
+      .mockRejectedValue(new ApiError(409, 'tls', 'refused'));
+    const { updateSettings, user } = renderFace({
+      settings: { voice: 'pm_alex' },
+      client: { assistantVoices: () => Promise.resolve(VOICES), assistantInstallVoice },
+    });
+    await user.click(await screen.findByRole('combobox', { name: 'Voz: Alex' }));
+    await user.click(screen.getByRole('option', { name: /Emma/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Confira se a VPN está ligada');
+    expect(updateSettings).not.toHaveBeenCalledWith({ assistant: { voice: 'bf_emma' } });
+  });
+
+  it('the preview speaks a short sentence in the current voice, in its language', async () => {
+    const assistantPreviewVoice = vi
+      .fn<ApiClient['assistantPreviewVoice']>()
+      .mockResolvedValue(undefined);
+    const { user } = renderFace({
+      settings: { voice: 'af_heart' },
+      client: { assistantVoices: () => Promise.resolve(VOICES), assistantPreviewVoice },
+    });
+    await user.click(await screen.findByRole('button', { name: 'Ouvir a voz Heart' }));
+    expect(assistantPreviewVoice).toHaveBeenCalledWith(
+      'af_heart',
+      `Hello, I'm ${NAME}. This is how I sound.`,
+    );
   });
 });
 
@@ -920,13 +984,11 @@ describe('the native window of the helper', () => {
     const assistantOpenInClaudeCode = vi
       .fn<ApiClient['assistantOpenInClaudeCode']>()
       .mockResolvedValue({ terminalId: 'terminal-x', sessionId: 'claude-1' });
-    const terminalOpening = vi
-      .fn<ApiClient['terminalOpening']>()
-      .mockResolvedValue({
-        terminalId: 'terminal-x',
-        command: 'claude --resume claude-1',
-        directory: '/home',
-      });
+    const terminalOpening = vi.fn<ApiClient['terminalOpening']>().mockResolvedValue({
+      terminalId: 'terminal-x',
+      command: 'claude --resume claude-1',
+      directory: '/home',
+    });
     renderFace({ client: { assistantOpenInClaudeCode, terminalOpening } });
     await waitFor(() => {
       expect(assistantOpenInClaudeCode).toHaveBeenCalledTimes(1);

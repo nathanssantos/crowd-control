@@ -22,6 +22,12 @@ function plural(count: number, one: string, many: string): string {
   return count === 1 ? `1 ${one}` : `${count} ${many}`;
 }
 
+const BYTES_PER_MEGABYTE = 1000 * 1000;
+
+function megabytes(bytes: number): string {
+  return `${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(bytes / BYTES_PER_MEGABYTE)} MB`;
+}
+
 export const messages = {
   productName: 'Crowd Control',
   close: 'Fechar',
@@ -541,6 +547,41 @@ export const messages = {
     weekdaysLabel: 'Dias da semana',
   },
 
+  voices: {
+    control: (voice: string) => `Voz: ${voice}`,
+    preview: (voice: string) => `Ouvir a voz ${voice}`,
+    languages: {
+      'pt-BR': 'Português (Brasil)',
+      'en-US': 'Inglês (Estados Unidos)',
+      'en-GB': 'Inglês (Reino Unido)',
+    },
+    accents: {
+      'pt-BR': 'brasileiro',
+      'en-US': 'americano',
+      'en-GB': 'britânico',
+    },
+    grade: (grade: string) => `nota ${grade}`,
+    toDownload: (bytes: number) => `baixar ${megabytes(bytes)}`,
+    installing: (voice: string, bytes: number) => `Baixando a voz ${voice} (${megabytes(bytes)})…`,
+    refusals: {
+      tls: 'A voz não baixou: o certificado da conexão foi recusado. Confira se a VPN está ligada e tente de novo.',
+      checksum: 'A voz baixada veio diferente do esperado e foi descartada. Tente de novo.',
+      network:
+        'A voz não baixou: o servidor das vozes não respondeu. Confira a conexão e tente de novo.',
+      unknown_voice: 'Essa voz não está mais no catálogo.',
+      other: 'A voz não baixou. Tente de novo.',
+    },
+    samplePortuguese: (name: string) => `Olá, eu sou ${name}. É assim que eu falo.`,
+    sampleEnglish: (name: string) => `Hello, I'm ${name}. This is how I sound.`,
+    answerLanguage: 'Língua das respostas',
+    answerLanguages: {
+      voice: 'A mesma da voz',
+      'pt-BR': 'Sempre em português',
+      en: 'Sempre em inglês',
+    },
+    screenStaysPortuguese:
+      'Com uma voz em inglês, as respostas e a legenda vêm em inglês. Os textos da tela continuam em português.',
+  },
   assistant: {
     states: {
       idle: 'Pronto',

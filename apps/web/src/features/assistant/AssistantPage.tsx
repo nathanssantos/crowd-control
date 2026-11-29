@@ -63,6 +63,7 @@ import { THEME_LINE_COLOR } from './tokenColors.ts';
 import { useSurface } from './useSurface.ts';
 import { useAssistantLevels } from './useAssistantLevels.ts';
 import { useOpenInClaudeCode } from './useOpenInClaudeCode.ts';
+import { VoiceChoice } from './VoiceChoice.tsx';
 import { useReducedMotion } from './useReducedMotion.ts';
 import {
   chosenConversationOf,
@@ -589,7 +590,7 @@ export function AssistantPage() {
     </IconButton>
   );
   const modelAndEffort = (
-    <div className="flex items-center gap-1">
+    <div className="flex flex-wrap items-center gap-1">
       <Select
         label={words.modelLabel}
         labelHidden
@@ -618,6 +619,14 @@ export function AssistantPage() {
           save({
             effort: (effort === DEFAULT_EFFORT ? null : effort) as AssistantSettings['effort'],
           });
+        }}
+      />
+      <VoiceChoice
+        name={settings.name}
+        current={settings.voice}
+        saving={saver.saving}
+        onChoose={(voice) => {
+          save({ voice });
         }}
       />
     </div>

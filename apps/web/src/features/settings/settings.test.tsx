@@ -8,7 +8,7 @@ import { ApiError } from '../../api/errors.ts';
 import { createPanelStore } from '../../store/panelStore.ts';
 import { sizesOfControls } from '../../testing/controlSizes.ts';
 import { fakeClient } from '../../testing/fakeClient.ts';
-import { envelopes, projectRegistered } from '../../testing/fixtures.ts';
+import { envelopes, projectRegistered, VOICES } from '../../testing/fixtures.ts';
 import { renderWithPanel } from '../../testing/renderWithPanel.tsx';
 import { SettingsPage } from './SettingsPage.tsx';
 
@@ -277,7 +277,10 @@ describe('the assistant in the settings', () => {
   });
 
   it('the voice, the model, the speech and the call by voice save one at a time', async () => {
-    const { updateSettings, user } = renderSettings({ assistant });
+    const { updateSettings, user } = renderSettings(
+      { assistant },
+      { assistantVoices: () => Promise.resolve(VOICES) },
+    );
     await user.click(within(region()).getByRole('switch', { name: 'Chamada por voz' }));
     expect(saved(updateSettings)).toEqual({ assistant: { wakeByVoice: true } });
     await settle();
@@ -287,16 +290,20 @@ describe('the assistant in the settings', () => {
     await choose(user, 'Modelo', 'Haiku');
     expect(saved(updateSettings)).toEqual({ assistant: { model: 'haiku' } });
     await settle();
-    await choose(user, 'Voz', 'pm_santa');
-    expect(saved(updateSettings)).toEqual({ assistant: { voice: 'pm_santa' } });
+    await user.click(await within(region()).findByRole('combobox', { name: /^Voz: / }));
+    await user.click(screen.getByRole('option', { name: /Heart/ }));
+    expect(saved(updateSettings)).toEqual({ assistant: { voice: 'af_heart' } });
   });
 
-  it('a model or a voice the list does not have is still shown as chosen', () => {
-    renderSettings({
-      assistant: { ...assistant, model: 'outro', voice: 'pf_dora', voiceOn: false },
-    });
+  it('a model or a voice the list does not have is still shown as chosen', async () => {
+    renderSettings(
+      { assistant: { ...assistant, model: 'outro', voice: 'pf_dora', voiceOn: false } },
+      { assistantVoices: () => Promise.resolve(VOICES) },
+    );
     expect(within(region()).getByRole('combobox', { name: 'Modelo' })).toHaveTextContent('outro');
-    expect(within(region()).getByRole('combobox', { name: 'Voz' })).toHaveTextContent('pf_dora');
+    expect(
+      await within(region()).findByRole('combobox', { name: 'Voz: pf_dora' }),
+    ).toHaveTextContent('pf_dora');
     expect(within(region()).getByRole('switch', { name: 'Voz' })).not.toBeChecked();
   });
 
@@ -445,5 +452,18 @@ describe('the assistant in the settings', () => {
     expect(saved(updateSettings)).toEqual({
       assistant: { secretFiles: { caixa: 'read', shop: 'read' } },
     });
+  });
+});
+
+describe('the voice in the settings', () => {
+  it('chooses the voice, says the screen stays in Portuguese, and saves the language of the answers', async () => {
+    const { updateSettings, user } = renderSettings(
+      {},
+      { assistantVoices: () => Promise.resolve(VOICES) },
+    );
+    await screen.findByRole('combobox', { name: /^Voz: / });
+    expect(screen.getByText(/Os textos da tela continuam em português/)).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Sempre em inglês' }));
+    expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { answerLanguage: 'en' } });
   });
 });
