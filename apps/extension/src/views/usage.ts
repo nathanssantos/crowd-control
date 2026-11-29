@@ -109,7 +109,14 @@ function byWindowOrder(a: UsageWindowView, b: UsageWindowView): number {
   return rank(a) - rank(b) || a.name.localeCompare(b.name, 'pt-BR');
 }
 
-function accountsUsage(workspace: UsageState, now: Date, projectId: string | null): AccountUsage[] {
+export interface UsageQuery {
+  clock: Clock;
+  projectId: string | null;
+}
+
+function accountsUsage(workspace: UsageState, query: UsageQuery): AccountUsage[] {
+  const { projectId } = query;
+  const now = query.clock.now;
   const current = accountForProject(workspace, projectId, now);
   return accountsInOrder(workspace).map((account) => ({
     accountId: account.id,
@@ -126,12 +133,13 @@ export function levelText(window: UsageWindowView | undefined): string {
   return window.percent === null ? '?' : `${String(window.percent)}%`;
 }
 
+function levelSentence(window: UsageWindowView): string {
+  if (window.reached) return USAGE_TEXTS.limitReached;
+  return window.percent === null ? 'sem número' : `${String(window.percent)}% usada`;
+}
+
 export function windowSentence(window: UsageWindowView, clock: Clock): string {
-  const level = window.reached
-    ? USAGE_TEXTS.limitReached
-    : window.percent === null
-      ? 'sem número'
-      : `${String(window.percent)}% usada`;
+  const level = levelSentence(window);
   const back = window.resetsAt === null ? '' : `, volta às ${clockTime(window.resetsAt, clock)}`;
   return `${window.name}: ${level}${back}`;
 }
@@ -149,13 +157,10 @@ export interface UsageBarView {
   accessibleLabel: string;
 }
 
-export function usageBarOf(
-  workspace: UsageState | null,
-  clock: Clock,
-  projectId: string | null,
-): UsageBarView | null {
+export function usageBarOf(workspace: UsageState | null, query: UsageQuery): UsageBarView | null {
   if (workspace === null) return null;
-  const usage = accountsUsage(workspace, clock.now, projectId);
+  const { clock } = query;
+  const usage = accountsUsage(workspace, query);
   const current = usage.find((account) => account.inUse);
   if (!current) {
     const sentence = usage.some((account) => account.enabled)
@@ -187,12 +192,9 @@ export interface AccountPickItem {
   detail: string;
 }
 
-export function accountPickItems(
-  workspace: UsageState,
-  clock: Clock,
-  projectId: string | null,
-): AccountPickItem[] {
-  return accountsUsage(workspace, clock.now, projectId).map((usage) => {
+export function accountPickItems(workspace: UsageState, query: UsageQuery): AccountPickItem[] {
+  const { clock } = query;
+  return accountsUsage(workspace, query).map((usage) => {
     const marks = [
       usage.inUse ? USAGE_TEXTS.inUse : null,
       usage.enabled ? null : USAGE_TEXTS.disabled,

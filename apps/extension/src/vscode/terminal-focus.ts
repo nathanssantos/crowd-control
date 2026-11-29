@@ -32,21 +32,26 @@ async function openTerminals(): Promise<OpenTerminal<vscode.Terminal>[]> {
   );
 }
 
+export interface SessionTerminalRequest {
+  terminalId: string;
+  workspace: WorkspaceState | null;
+  log: vscode.LogOutputChannel;
+}
+
 export async function terminalForSession(
-  terminalId: string,
-  workspace: WorkspaceState | null,
-  log: vscode.LogOutputChannel,
+  request: SessionTerminalRequest,
 ): Promise<vscode.Terminal | null> {
+  const { terminalId, workspace, log } = request;
   const session = workspace?.terminals[terminalId];
   if (!session) {
     void vscode.window.showInformationMessage('Esta sessão não está mais aberta.');
     return null;
   }
-  const match = terminalOfSession(
+  const match = terminalOfSession({
     session,
-    await openTerminals(),
-    processChain(processOfSession(session)),
-  );
+    terminals: await openTerminals(),
+    processChain: processChain(processOfSession(session)),
+  });
   log.info(`Terminal da sessão ${terminalId}: ${match.kind}.`);
   if (match.kind === 'outside') {
     void vscode.window.showInformationMessage(outsideMessage(match.directory));
@@ -55,11 +60,7 @@ export async function terminalForSession(
   return match.handle;
 }
 
-export async function focusTerminalOf(
-  terminalId: string,
-  workspace: WorkspaceState | null,
-  log: vscode.LogOutputChannel,
-): Promise<void> {
-  const terminal = await terminalForSession(terminalId, workspace, log);
+export async function focusTerminalOf(request: SessionTerminalRequest): Promise<void> {
+  const terminal = await terminalForSession(request);
   terminal?.show(false);
 }

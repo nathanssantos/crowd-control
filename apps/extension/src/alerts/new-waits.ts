@@ -39,12 +39,18 @@ const NOTICE_VERBS = {
 
 export const GO_TO_TERMINAL = 'Ir para o terminal';
 
-export function noticeOf(
-  session: WaitingTerminal,
-  workspace: Pick<WorkspaceState, 'projects'>,
-  log: Warner,
-): string {
+export function noticeOf(options: {
+  session: WaitingTerminal;
+  workspace: Pick<WorkspaceState, 'projects'>;
+  log: Warner;
+}): string {
+  const { session, workspace, log } = options;
   const place = placeOfSession(session, workspace);
-  const verb = lookUp(NOTICE_VERBS, session.waiting.kind, NOTICE_VERBS.other, log);
+  const verb = lookUp({
+    labels: NOTICE_VERBS,
+    value: session.waiting.kind,
+    fallback: NOTICE_VERBS.other,
+    log,
+  });
   return `${place.name}: ${session.title ?? TEXTS.untitledSession} ${verb}.`;
 }

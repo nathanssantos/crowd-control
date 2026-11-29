@@ -14,7 +14,7 @@ import {
 const CLOCK = { now: new Date('2026-11-27T15:00:00.000Z'), timeZone: 'UTC' };
 describe('consumption in the status bar', () => {
   it('shows the account in use for the project of the window, with its 5 h and week levels', () => {
-    const bar = usageBarOf(withAccounts(), CLOCK, 'p-shop');
+    const bar = usageBarOf(withAccounts(), { clock: CLOCK, projectId: 'p-shop' });
     expect(bar).toEqual({
       text: '$(dashboard) 5 h 42% · semana 18%',
       tooltip:
@@ -24,14 +24,14 @@ describe('consumption in the status bar', () => {
   });
 
   it('follows the account the project allows first', () => {
-    expect(usageBarOf(withAccounts(), CLOCK, 'p-stock')?.accessibleLabel).toBe(
-      'Consumo de Trabalho: 5 h 7% · semana –.',
-    );
+    expect(
+      usageBarOf(withAccounts(), { clock: CLOCK, projectId: 'p-stock' })?.accessibleLabel,
+    ).toBe('Consumo de Trabalho: 5 h 7% · semana –.');
   });
 
   it('says there is no reading yet instead of inventing numbers', () => {
     const workspace = workspaceWith({});
-    expect(usageBarOf(workspace, CLOCK, null)).toEqual({
+    expect(usageBarOf(workspace, { clock: CLOCK, projectId: null })).toEqual({
       text: '$(dashboard) Sem leitura ainda',
       tooltip: 'Conta desta máquina (em uso)\nSem leitura ainda',
       accessibleLabel: 'Consumo de Conta desta máquina: Sem leitura ainda.',
@@ -43,7 +43,9 @@ describe('consumption in the status bar', () => {
     workspace.limits.default = {
       five_hour: limit('five_hour', 0.9, { resetsAt: '2026-11-27T14:00:00.000Z' }),
     };
-    expect(usageBarOf(workspace, CLOCK, 'p-shop')?.text).toBe('$(dashboard) Sem leitura ainda');
+    expect(usageBarOf(workspace, { clock: CLOCK, projectId: 'p-shop' })?.text).toBe(
+      '$(dashboard) Sem leitura ainda',
+    );
   });
 
   it('says when every account is at its limit, or when none is on', () => {
@@ -52,7 +54,7 @@ describe('consumption in the status bar', () => {
       default: { five_hour: limit('five_hour', 1, { status: 'rejected' }) },
       work: { seven_day: limit('seven_day', 0.5, { usingOverage: true }) },
     };
-    expect(usageBarOf(atLimit, CLOCK, 'p-stock')).toEqual({
+    expect(usageBarOf(atLimit, { clock: CLOCK, projectId: 'p-stock' })).toEqual({
       text: '$(dashboard) Todas as contas no limite',
       tooltip:
         'Trabalho: 5 h – · semana no limite\nConta desta máquina: 5 h no limite · semana –\nReserva: Sem leitura ainda',
@@ -60,28 +62,32 @@ describe('consumption in the status bar', () => {
     });
     const noneOn = workspaceWith({});
     noneOn.accounts = { default: { ...noneOn.accounts.default!, enabled: false } };
-    expect(usageBarOf(noneOn, CLOCK, null)?.text).toBe('$(dashboard) Nenhuma conta ligada');
+    expect(usageBarOf(noneOn, { clock: CLOCK, projectId: null })?.text).toBe(
+      '$(dashboard) Nenhuma conta ligada',
+    );
     const nothing = { ...noneOn, accountOrder: [] };
-    expect(usageBarOf(nothing, CLOCK, null)?.tooltip).toBe('Nenhuma conta ligada');
+    expect(usageBarOf(nothing, { clock: CLOCK, projectId: null })?.tooltip).toBe(
+      'Nenhuma conta ligada',
+    );
   });
 
   it('never shows an account nobody signed into as the one in use', () => {
     const workspace = withAccounts();
     workspace.accounts.off = { ...workspace.accounts.off!, enabled: true, identity: null };
     workspace.accountOrder = ['off', 'default'];
-    expect(usageBarOf(workspace, CLOCK, 'p-shop')?.accessibleLabel).toBe(
+    expect(usageBarOf(workspace, { clock: CLOCK, projectId: 'p-shop' })?.accessibleLabel).toBe(
       'Consumo de Conta desta máquina: 5 h 42% · semana 18%.',
     );
   });
 
   it('is absent before the first state arrives', () => {
-    expect(usageBarOf(null, CLOCK, null)).toBeNull();
+    expect(usageBarOf(null, { clock: CLOCK, projectId: null })).toBeNull();
   });
 });
 
 describe('the list of accounts', () => {
   it('lists every account in order, with its levels and marks', () => {
-    expect(accountPickItems(withAccounts(), CLOCK, 'p-shop')).toEqual([
+    expect(accountPickItems(withAccounts(), { clock: CLOCK, projectId: 'p-shop' })).toEqual([
       {
         accountId: 'work',
         label: 'Trabalho',
@@ -110,8 +116,7 @@ describe('a usage window in words', () => {
     const view = (each: UsageLimit) =>
       accountPickItems(
         { ...withAccounts(), limits: { default: { [each.limitType]: each } } },
-        CLOCK,
-        'p-shop',
+        { clock: CLOCK, projectId: 'p-shop' },
       )[1]?.detail;
     expect(view(limit('model:Sonnet', 0.3))).toBe('Semana (Sonnet): 30% usada, volta às 16:00');
     expect(view(limit('extra_usage', 0.3, { label: 'Créditos' }))).toBe(
@@ -129,7 +134,7 @@ describe('a usage window in words', () => {
       five_hour: limit('five_hour', 0.4),
     };
     expect(
-      accountPickItems(workspace, CLOCK, 'p-shop')[1]
+      accountPickItems(workspace, { clock: CLOCK, projectId: 'p-shop' })[1]
         ?.detail.split(' · ')
         .map((part) => part.split(':')[0]),
     ).toEqual(['Sessão de 5 h', 'Semana', 'Semana (Opus)', 'Semana (Sonnet)']);

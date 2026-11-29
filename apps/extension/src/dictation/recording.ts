@@ -15,12 +15,13 @@ export interface Recording<Handle> {
 
 type RecordingWorkspace = Pick<WorkspaceState, 'projects' | 'terminals'>;
 
-export function recordingOf<Handle>(
-  terminal: Handle,
-  session: TerminalSession | null,
-  workspace: RecordingWorkspace | null,
-  now: Date,
-): Recording<Handle> {
+export function recordingOf<Handle>(options: {
+  terminal: Handle;
+  session: TerminalSession | null;
+  workspace: RecordingWorkspace | null;
+  now: Date;
+}): Recording<Handle> {
+  const { terminal, session, workspace, now } = options;
   const project =
     session?.projectId === null || session?.projectId === undefined
       ? undefined
@@ -59,11 +60,12 @@ export function speakable(session: TerminalSession): boolean {
   return runsInTheEditor(session);
 }
 
-export function sessionInTerminal(
-  terminalProcessId: number | null,
-  workspace: RecordingWorkspace | null,
-  chainOf: (pid: number) => readonly number[],
-): TerminalSession | null {
+export function sessionInTerminal(options: {
+  terminalProcessId: number | null;
+  workspace: RecordingWorkspace | null;
+  chainOf: (pid: number) => readonly number[];
+}): TerminalSession | null {
+  const { terminalProcessId, workspace, chainOf } = options;
   if (terminalProcessId === null || workspace === null) return null;
   const inside = Object.values(workspace.terminals)
     .flatMap((session) => (typeof session.pid === 'number' ? [{ session, pid: session.pid }] : []))

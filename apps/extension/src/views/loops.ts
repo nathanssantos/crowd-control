@@ -33,28 +33,40 @@ const LOOP_ICONS: Readonly<Record<LoopStatusKind, string>> = {
   other: 'circle-outline',
 };
 
-export function loopsNodes(entries: readonly ProjectLoops[], now: Date, log: Warner): ViewNode[] {
+export interface NodeContext {
+  now: Date;
+  log: Warner;
+}
+
+export function loopsNodes(entries: readonly ProjectLoops[], context: NodeContext): ViewNode[] {
   const groups = new PlaceGroups();
   for (const { project, loops, questions } of entries) {
-    for (const loop of loopsInOrder(loops, now)) {
+    for (const loop of loopsInOrder(loops, context.now)) {
       groups.add(
         placeOfProject(project),
-        loopNode(project, loop, questions[loop.scope] ?? [], now, log),
+        loopNode({ project, loop, questions: questions[loop.scope] ?? [] }, context),
       );
     }
   }
   return groups.nodes((count) => (count === 1 ? '1 loop' : `${String(count)} loops`));
 }
 
-function loopNode(
-  project: Project,
-  loop: LoopSummary,
-  questions: LoopQuestion[],
-  now: Date,
-  log: Warner,
-): ViewNode {
+interface LoopOfProject {
+  project: Project;
+  loop: LoopSummary;
+  questions: LoopQuestion[];
+}
+
+function loopNode(entry: LoopOfProject, context: NodeContext): ViewNode {
+  const { project, loop, questions } = entry;
+  const { now, log } = context;
   const status = loopStatus(loop, now);
-  const state = lookUp(LOOP_STATES, status.kind, LOOP_STATES.other, log);
+  const state = lookUp({
+    labels: LOOP_STATES,
+    value: status.kind,
+    fallback: LOOP_STATES.other,
+    log,
+  });
   const name = loopName(loop);
   const mode = `modo ${loop.mode}`;
   const asked = questions.length === 1 ? '1 pergunta' : `${String(questions.length)} perguntas`;
@@ -64,7 +76,7 @@ function loopNode(
     description: [state, mode].join(' · '),
     tooltip: [name, `${state} · ${mode}`, loop.status ?? '', loop.scope].join('\n'),
     accessibleLabel: sentences([name, state, mode, ...(questions.length > 0 ? [asked] : [])]),
-    icon: lookUp(LOOP_ICONS, status.kind, LOOP_ICONS.other, log),
+    icon: lookUp({ labels: LOOP_ICONS, value: status.kind, fallback: LOOP_ICONS.other, log }),
     action: {
       kind: 'open_screen',
       screen: { kind: 'loop', projectId: project.id, scope: loop.scope },

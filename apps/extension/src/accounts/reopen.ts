@@ -27,11 +27,12 @@ export interface ReopenRequest {
 export type ReopenOutcome =
   'reopened' | 'no_process' | 'refused_shell' | 'still_running' | 'not_seen_again';
 
-async function until(
-  condition: () => boolean,
-  deadlineMs: number,
-  dependencies: Pick<ReopenDependencies, 'sleep' | 'now'>,
-): Promise<boolean> {
+async function until(options: {
+  condition: () => boolean;
+  deadlineMs: number;
+  dependencies: Pick<ReopenDependencies, 'sleep' | 'now'>;
+}): Promise<boolean> {
+  const { condition, deadlineMs, dependencies } = options;
   const deadline = dependencies.now().getTime() + deadlineMs;
   while (!condition()) {
     if (dependencies.now().getTime() >= deadline) return false;
@@ -50,16 +51,18 @@ export async function reopenSession(
   if (pid === shellPid) return 'refused_shell';
   const gone = () => !dependencies.isAlive(pid);
   dependencies.signal(pid, 'SIGINT');
-  if (!(await until(gone, INTERRUPT_GRACE_MS, dependencies))) {
+  if (!(await until({ condition: gone, deadlineMs: INTERRUPT_GRACE_MS, dependencies }))) {
     dependencies.signal(pid, 'SIGTERM');
-    if (!(await until(gone, TERMINATE_GRACE_MS, dependencies))) return 'still_running';
+    if (!(await until({ condition: gone, deadlineMs: TERMINATE_GRACE_MS, dependencies })))
+      return 'still_running';
   }
   dependencies.sendText(command);
   const seenAgain = () => {
     const now = dependencies.sessionNow(session.id);
     return now !== undefined && (now.pid ?? null) !== null && now.pid !== pid;
   };
-  if (!(await until(seenAgain, REOPEN_DEADLINE_MS, dependencies))) return 'not_seen_again';
+  if (!(await until({ condition: seenAgain, deadlineMs: REOPEN_DEADLINE_MS, dependencies })))
+    return 'not_seen_again';
   await dependencies.report(session.id, {
     fromAccountId: move.fromAccountId,
     toAccountId: move.toAccountId,

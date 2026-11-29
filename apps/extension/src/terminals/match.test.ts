@@ -12,30 +12,52 @@ const OPEN = [
 
 describe('the terminal of a session', () => {
   it('is the one whose shell is in the process chain of claude', () => {
-    expect(terminalOfSession(terminal({ pid: 900 }), OPEN, [900, 500, 1])).toEqual({
+    expect(
+      terminalOfSession({
+        session: terminal({ pid: 900 }),
+        terminals: OPEN,
+        processChain: [900, 500, 1],
+      }),
+    ).toEqual({
       kind: 'by_process',
       handle: 'shop-shell',
     });
   });
 
   it('falls back to the terminal in the folder of the session', () => {
-    expect(terminalOfSession(terminal(), OPEN, [])).toEqual({
+    expect(terminalOfSession({ session: terminal(), terminals: OPEN, processChain: [] })).toEqual({
       kind: 'by_folder',
       handle: 'shop-folder',
     });
-    expect(terminalOfSession(terminal({ pid: 901 }), OPEN, [901, 77])).toEqual({
+    expect(
+      terminalOfSession({
+        session: terminal({ pid: 901 }),
+        terminals: OPEN,
+        processChain: [901, 77],
+      }),
+    ).toEqual({
       kind: 'by_folder',
       handle: 'shop-folder',
     });
   });
 
   it('says the session is outside when no terminal matches', () => {
-    expect(terminalOfSession(terminal({ directory: '/work/estoque' }), OPEN, [])).toEqual({
+    expect(
+      terminalOfSession({
+        session: terminal({ directory: '/work/estoque' }),
+        terminals: OPEN,
+        processChain: [],
+      }),
+    ).toEqual({
       kind: 'outside',
       directory: '/work/estoque',
     });
     expect(
-      terminalOfSession(terminal(), [{ handle: 'x', processId: null, cwd: null }], []),
+      terminalOfSession({
+        session: terminal(),
+        terminals: [{ handle: 'x', processId: null, cwd: null }],
+        processChain: [],
+      }),
     ).toEqual({
       kind: 'outside',
       directory: '/work/loja',
@@ -43,11 +65,23 @@ describe('the terminal of a session', () => {
   });
 
   it('says a session of another terminal program is outside, even in the same folder', () => {
-    expect(terminalOfSession(terminal({ termProgram: 'iTerm.app' }), OPEN, [])).toEqual({
+    expect(
+      terminalOfSession({
+        session: terminal({ termProgram: 'iTerm.app' }),
+        terminals: OPEN,
+        processChain: [],
+      }),
+    ).toEqual({
       kind: 'outside',
       directory: '/work/loja',
     });
-    expect(terminalOfSession(terminal({ termProgram: 'vscode' }), OPEN, [])).toMatchObject({
+    expect(
+      terminalOfSession({
+        session: terminal({ termProgram: 'vscode' }),
+        terminals: OPEN,
+        processChain: [],
+      }),
+    ).toMatchObject({
       kind: 'by_folder',
     });
   });

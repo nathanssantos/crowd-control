@@ -30,7 +30,9 @@ const CLOCK = { now: NOW, timeZone: 'UTC' };
 
 describe('the account of new terminals', () => {
   it('sets the folder of the account in use for the project of the window', () => {
-    expect(terminalEnvironmentFor(withAccounts(), 'p-stock', NOW)).toEqual({
+    expect(
+      terminalEnvironmentFor({ workspace: withAccounts(), projectId: 'p-stock', now: NOW }),
+    ).toEqual({
       kind: 'set',
       folder: '/accounts/work',
       accountName: 'Trabalho',
@@ -38,7 +40,9 @@ describe('the account of new terminals', () => {
   });
 
   it('removes the variable for the machine account', () => {
-    expect(terminalEnvironmentFor(withAccounts(), 'p-shop', NOW)).toEqual({
+    expect(
+      terminalEnvironmentFor({ workspace: withAccounts(), projectId: 'p-shop', now: NOW }),
+    ).toEqual({
       kind: 'remove',
       accountName: 'Conta desta máquina',
     });
@@ -47,7 +51,9 @@ describe('the account of new terminals', () => {
   it('keeps what terminals have when no account has room', () => {
     const workspace = withAccounts();
     workspace.limits = { default: { five_hour: limit('five_hour', 1, { status: 'rejected' }) } };
-    expect(terminalEnvironmentFor(workspace, 'p-shop', NOW)).toEqual({ kind: 'keep' });
+    expect(terminalEnvironmentFor({ workspace, projectId: 'p-shop', now: NOW })).toEqual({
+      kind: 'keep',
+    });
   });
 
   it('says which account the variable stands for', () => {
@@ -170,7 +176,7 @@ describe('the move of a session, as the core decides it', () => {
   it('tells about a session outside VS Code, with the command to reopen it', () => {
     const workspace = withAccounts();
     const session = terminal({ id: 'far', title: null, termProgram: 'iTerm.app' });
-    expect(outsideNotice(session, workspace.accounts.work!, workspace)).toEqual({
+    expect(outsideNotice({ session, target: workspace.accounts.work!, workspace })).toEqual({
       text: 'Loja: Sessão sem título precisa passar para a conta Trabalho. Ela roda fora do VS Code: reabra com o comando.',
       command: "CLAUDE_CONFIG_DIR='/accounts/work' claude --resume 'far'",
     });
@@ -204,10 +210,12 @@ describe('every account at its limit', () => {
   it('is told when it starts, not while it lasts, and not before the first state', () => {
     const fine = { ...withAccounts(), terminals: { t1: terminal() } };
     const blocked = atTheLimit();
-    expect(limitStarted(fine, blocked, NOW)).toEqual(everyAccountAtLimit(blocked, NOW));
-    expect(limitStarted(blocked, blocked, NOW)).toBeNull();
-    expect(limitStarted(null, blocked, NOW)).toBeNull();
-    expect(limitStarted(fine, null, NOW)).toBeNull();
+    expect(limitStarted({ before: fine, after: blocked, now: NOW })).toEqual(
+      everyAccountAtLimit(blocked, NOW),
+    );
+    expect(limitStarted({ before: blocked, after: blocked, now: NOW })).toBeNull();
+    expect(limitStarted({ before: null, after: blocked, now: NOW })).toBeNull();
+    expect(limitStarted({ before: fine, after: null, now: NOW })).toBeNull();
   });
 
   it('says when the first account comes back, when it is known', () => {

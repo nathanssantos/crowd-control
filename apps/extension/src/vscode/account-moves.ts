@@ -44,7 +44,7 @@ export function startAccountMoves(options: {
   const showOutside = (session: TerminalSession, move: AccountMove, workspace: WorkspaceState) => {
     const target = workspace.accounts[move.toAccountId];
     if (!target) return;
-    const notice = outsideNotice(session, target, workspace);
+    const notice = outsideNotice({ session, target, workspace });
     void vscode.window.showInformationMessage(notice.text, COPY_COMMAND).then((choice) => {
       if (choice === COPY_COMMAND) void vscode.env.clipboard.writeText(notice.command);
     });
@@ -108,7 +108,7 @@ export function startAccountMoves(options: {
     });
     if (action === 'wait' || action === 'another_window') return;
     handled.add(key);
-    if (!claimAlert(presence.dataFolder(), key, new Date())) return;
+    if (!claimAlert({ dataFolder: presence.dataFolder(), key, now: new Date() })) return;
     log.info(`Troca de conta da sessão ${session.id}: ${action}.`);
     if (action === 'notify_outside') {
       showOutside(session, move, workspace);
@@ -118,7 +118,7 @@ export function startAccountMoves(options: {
   };
 
   const announceTheLimit = (before: WorkspaceState | null, after: WorkspaceState | null) => {
-    const every = limitStarted(before, after, new Date());
+    const every = limitStarted({ before, after, now: new Date() });
     if (every === null) return;
     const decision = decideAlert({
       dataFolder: presence.dataFolder(),

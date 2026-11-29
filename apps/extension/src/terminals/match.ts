@@ -22,11 +22,12 @@ export function runsInTheEditor(session: Pick<TerminalSession, 'termProgram'>): 
   return (session.termProgram ?? VSCODE_TERM_PROGRAM) === VSCODE_TERM_PROGRAM;
 }
 
-export function terminalOfSession<Handle>(
-  session: TerminalSession,
-  terminals: readonly OpenTerminal<Handle>[],
-  processChain: readonly number[],
-): TerminalMatch<Handle> {
+export function terminalOfSession<Handle>(options: {
+  session: TerminalSession;
+  terminals: readonly OpenTerminal<Handle>[];
+  processChain: readonly number[];
+}): TerminalMatch<Handle> {
+  const { session, terminals, processChain } = options;
   const byProcess = processChain
     .map((pid) => terminals.find((terminal) => terminal.processId === pid))
     .find((terminal) => terminal !== undefined);

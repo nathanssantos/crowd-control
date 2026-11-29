@@ -13,15 +13,25 @@ const NODE: ViewNode = {
 
 describe('what the menus read from a node', () => {
   it('joins the role, the microphone and the recording mark, in that order', () => {
-    expect(contextValueOf(NODE, null)).toBeUndefined();
-    expect(contextValueOf({ ...NODE, role: 'pending' }, null)).toBe('pending');
-    expect(contextValueOf({ ...NODE, speakTo: 't1' }, null)).toBe('speakable');
-    expect(contextValueOf({ ...NODE, role: 'waiting_session', speakTo: 't1' }, 't2')).toBe(
-      'waiting_session speakable',
+    expect(contextValueOf(NODE, { recordingSessionId: null })).toBeUndefined();
+    expect(contextValueOf({ ...NODE, role: 'pending' }, { recordingSessionId: null })).toBe(
+      'pending',
     );
-    expect(contextValueOf({ ...NODE, role: 'waiting_session', speakTo: 't1' }, 't1')).toBe(
-      'waiting_session speakable recording',
+    expect(contextValueOf({ ...NODE, speakTo: 't1' }, { recordingSessionId: null })).toBe(
+      'speakable',
     );
+    expect(
+      contextValueOf(
+        { ...NODE, role: 'waiting_session', speakTo: 't1' },
+        { recordingSessionId: 't2' },
+      ),
+    ).toBe('waiting_session speakable');
+    expect(
+      contextValueOf(
+        { ...NODE, role: 'waiting_session', speakTo: 't1' },
+        { recordingSessionId: 't1' },
+      ),
+    ).toBe('waiting_session speakable recording');
   });
 });
 
@@ -33,11 +43,17 @@ describe('the session the assistant can talk to', () => {
   };
 
   it('is marked only for a session inside one of the window folders, first so the other marks keep their place', () => {
-    expect(contextValueOf(session, null, ['/projects/shop'])).toBe('assistant_target speakable');
-    expect(contextValueOf(session, 's1', ['/projects/shop'])).toBe(
-      'assistant_target speakable recording',
-    );
-    expect(contextValueOf(session, null, ['/projects/blog'])).toBe('speakable');
-    expect(contextValueOf(session, null, ['/projects/sho'])).toBe('speakable');
+    expect(
+      contextValueOf(session, { recordingSessionId: null, windowFolders: ['/projects/shop'] }),
+    ).toBe('assistant_target speakable');
+    expect(
+      contextValueOf(session, { recordingSessionId: 's1', windowFolders: ['/projects/shop'] }),
+    ).toBe('assistant_target speakable recording');
+    expect(
+      contextValueOf(session, { recordingSessionId: null, windowFolders: ['/projects/blog'] }),
+    ).toBe('speakable');
+    expect(
+      contextValueOf(session, { recordingSessionId: null, windowFolders: ['/projects/sho'] }),
+    ).toBe('speakable');
   });
 });

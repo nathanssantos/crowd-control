@@ -90,7 +90,11 @@ export function startDictation(dependencies: DictationDependencies): Dictation {
     vscode.commands.registerCommand(SPEAK_TO_SESSION_COMMAND, async (target: string | ViewNode) => {
       const sessionId = speakToOf(target);
       if (sessionId === null) return;
-      const terminal = await terminalForSession(sessionId, dependencies.workspace(), log);
+      const terminal = await terminalForSession({
+        terminalId: sessionId,
+        workspace: dependencies.workspace(),
+        log,
+      });
       if (terminal) await start(terminal, sessionId);
     }),
     vscode.commands.registerCommand(SPEAK_IN_TERMINAL_COMMAND, async () => {
@@ -100,9 +104,11 @@ export function startDictation(dependencies: DictationDependencies): Dictation {
         return;
       }
       const processId = (await terminal.processId) ?? null;
-      const session = sessionInTerminal(processId, dependencies.workspace(), (pid) =>
-        processChain(pid),
-      );
+      const session = sessionInTerminal({
+        terminalProcessId: processId,
+        workspace: dependencies.workspace(),
+        chainOf: (pid) => processChain(pid),
+      });
       await start(terminal, session?.id ?? `${TERMINAL_TARGET_PREFIX}${String(processId)}`);
     }),
     vscode.commands.registerCommand(STOP_SPEAKING_COMMAND, stop),

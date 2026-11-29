@@ -77,11 +77,12 @@ export interface OutsideNotice {
   command: string;
 }
 
-export function outsideNotice(
-  session: TerminalSession,
-  target: Account,
-  workspace: Pick<WorkspaceState, 'projects'>,
-): OutsideNotice {
+export function outsideNotice(options: {
+  session: TerminalSession;
+  target: Account;
+  workspace: Pick<WorkspaceState, 'projects'>;
+}): OutsideNotice {
+  const { session, target, workspace } = options;
   const place = placeOfSession(session, workspace);
   const title = session.title ?? TEXTS.untitledSession;
   return {
@@ -97,11 +98,12 @@ type LimitState = Pick<
   'accounts' | 'accountOrder' | 'limits' | 'settings' | 'terminals'
 >;
 
-export function limitStarted(
-  before: LimitState | null,
-  after: LimitState | null,
-  now: Date,
-): EveryAccountAtLimit | null {
+export function limitStarted(options: {
+  before: LimitState | null;
+  after: LimitState | null;
+  now: Date;
+}): EveryAccountAtLimit | null {
+  const { before, after, now } = options;
   if (before === null || after === null) return null;
   if (everyAccountAtLimit(before, now) !== null) return null;
   return everyAccountAtLimit(after, now);

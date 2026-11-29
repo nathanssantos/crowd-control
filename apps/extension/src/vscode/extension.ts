@@ -260,7 +260,7 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
   const loopsTimer = setInterval(refreshLoops, LOOPS_REFRESH_MS);
 
   const goToTerminal = (terminalId: string) =>
-    focusTerminalOf(terminalId, supervisor.snapshot().workspace, log);
+    focusTerminalOf({ terminalId, workspace: supervisor.snapshot().workspace, log });
   const presence = startWindowPresence({ dataFolder, log });
   const alerts = startWindowAlerts({ presence, log, goToTerminal });
   const moves = startAccountMoves({
@@ -273,11 +273,11 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
   let appliedEnvironment = '';
   const applyEnvironment = (workspace: WorkspaceState | null) => {
     if (workspace === null) return;
-    const environment = terminalEnvironmentFor(
+    const environment = terminalEnvironmentFor({
       workspace,
-      projectOfFolders(workspace.projects, workspaceFolders()),
-      new Date(),
-    );
+      projectId: projectOfFolders(workspace.projects, workspaceFolders()),
+      now: new Date(),
+    });
     const signature = JSON.stringify(environment);
     if (signature === appliedEnvironment) return;
     appliedEnvironment = signature;
@@ -412,11 +412,10 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
         void vscode.window.showWarningMessage('Sem conexão com o serviço do Crowd Control.');
         return;
       }
-      const items = accountPickItems(
-        workspace,
-        { now: new Date() },
-        projectOfFolders(workspace.projects, workspaceFolders()),
-      );
+      const items = accountPickItems(workspace, {
+        clock: { now: new Date() },
+        projectId: projectOfFolders(workspace.projects, workspaceFolders()),
+      });
       const picked = await vscode.window.showQuickPick(items, {
         title: 'Contas do Claude',
         placeHolder: 'O consumo de cada conta, na ordem de uso',

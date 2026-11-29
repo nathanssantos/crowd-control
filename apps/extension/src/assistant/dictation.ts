@@ -7,7 +7,7 @@ export function dictationBar(workspace: WorkspaceState | null, now: Date): Recor
   const sessionId = assistantStatusOf(workspace).dictatingFor;
   if (sessionId === null) return null;
   const session = workspace.terminals[sessionId] ?? null;
-  return recordingStatus(recordingOf(null, session, workspace, now));
+  return recordingStatus(recordingOf({ terminal: null, session, workspace, now }));
 }
 
 export function dictatingFor(workspace: WorkspaceState | null): string | null {

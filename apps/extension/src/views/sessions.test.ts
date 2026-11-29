@@ -25,7 +25,7 @@ describe('Sessões', () => {
         terminal({ id: 'stock', projectId: STOCK.id, directory: STOCK.path, state: 'failed' }),
       ],
     });
-    const nodes = sessionsNodes(workspace, CLOCK, silentLog);
+    const nodes = sessionsNodes(workspace, { clock: CLOCK, log: silentLog });
     expect(nodes.map((node) => [node.label, node.description])).toEqual([
       ['Estoque', '1 sessão'],
       ['Loja', '2 sessões'],
@@ -53,7 +53,7 @@ describe('Sessões', () => {
         }),
       ],
     });
-    const [session] = sessionsNodes(workspace, CLOCK, silentLog)[0]?.children ?? [];
+    const [session] = sessionsNodes(workspace, { clock: CLOCK, log: silentLog })[0]?.children ?? [];
     expect(session).toMatchObject({
       id: 'session:t1',
       label: 'Sessão sem título',
@@ -71,7 +71,7 @@ describe('Sessões', () => {
     const workspace = workspaceWith({
       terminals: [terminal({ state: 'unknown', agents: [{ id: 'a1', agentType: null }] })],
     });
-    const [session] = sessionsNodes(workspace, CLOCK, silentLog)[0]?.children ?? [];
+    const [session] = sessionsNodes(workspace, { clock: CLOCK, log: silentLog })[0]?.children ?? [];
     expect(session?.description).toBe('Sem notícia · 12:05 · 1 subagente');
     expect(session?.icon).toBe('question');
   });
@@ -80,8 +80,10 @@ describe('Sessões', () => {
     const warnings: string[] = [];
     const workspace = workspaceWith({ terminals: [terminal({ state: 'paused' as 'idle' })] });
     const [session] =
-      sessionsNodes(workspace, CLOCK, { warn: (message) => warnings.push(message) })[0]?.children ??
-      [];
+      sessionsNodes(workspace, {
+        clock: CLOCK,
+        log: { warn: (message) => warnings.push(message) },
+      })[0]?.children ?? [];
     expect(session?.description).toBe('Sem notícia · 12:05');
     expect(session?.icon).toBe('question');
     expect(warnings).toHaveLength(2);
@@ -106,7 +108,7 @@ describe('Sessões', () => {
         }),
       ],
     });
-    const [folder] = sessionsNodes(workspace, CLOCK, silentLog);
+    const [folder] = sessionsNodes(workspace, { clock: CLOCK, log: silentLog });
     expect(folder).toMatchObject({ id: 'folder:/tmp/rascunho', label: 'rascunho', icon: 'folder' });
     expect(folder?.children.map((node) => node.label)).toEqual(['Depois', 'Antes']);
   });
@@ -125,7 +127,7 @@ describe('Sessões', () => {
         lastActivityAt: '2026-11-27T12:00:00.000Z',
       }),
     };
-    const [shop] = sessionsNodes(workspace, CLOCK, silentLog);
+    const [shop] = sessionsNodes(workspace, { clock: CLOCK, log: silentLog });
     expect(shop?.children.map((node) => node.description)).toEqual([
       'Trabalhando · 12:05 · troca para Conta desta máquina no fim do turno',
       'Pronta · 12:00 · trocando para Conta desta máquina',
@@ -142,7 +144,7 @@ describe('Sessões', () => {
         terminal({ id: 'there', termProgram: 'iTerm.app' }),
       ],
     });
-    const nodes = sessionsNodes(workspace, CLOCK, silentLog)[0]?.children ?? [];
+    const nodes = sessionsNodes(workspace, { clock: CLOCK, log: silentLog })[0]?.children ?? [];
     expect(nodes.map((node) => [node.id, node.speakTo])).toEqual([
       ['session:here', 'here'],
       ['session:there', undefined],
@@ -150,7 +152,7 @@ describe('Sessões', () => {
   });
 
   it('is empty without sessions', () => {
-    expect(sessionsNodes(workspaceWith({}), CLOCK, silentLog)).toEqual([]);
+    expect(sessionsNodes(workspaceWith({}), { clock: CLOCK, log: silentLog })).toEqual([]);
   });
 });
 
