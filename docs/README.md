@@ -1,32 +1,32 @@
-# Documentação
+# Documentation
 
-Leia nesta ordem na primeira vez:
+Read in this order the first time:
 
-1. [`visao.md`](visao.md): o problema, o que o Crowd Control faz e os princípios.
-2. [`arquitetura.md`](arquitetura.md): as três peças e como se falam.
-3. [`extensao.md`](extensao.md): a extensão do VS Code, a prova num VS Code de verdade e o simulador de sessões.
-4. [`skills-e-setup.md`](skills-e-setup.md): o que o Crowd Control lê das skills e o setup pela tela.
-5. [`fluxos.md`](fluxos.md): o grafo de um loop.
-6. [`conectores.md`](conectores.md): as fontes das pendências e o contrato de conector.
-7. [`seguranca.md`](seguranca.md): ameaças e controles.
-8. [`plano.md`](plano.md): as fases e o que falta decidir.
+1. [`visao.md`](visao.md): the problem, what Crowd Control does and the principles.
+2. [`arquitetura.md`](arquitetura.md): the three pieces and how they talk.
+3. [`extensao.md`](extensao.md): the VS Code extension, the proof in a real VS Code and the session simulator.
+4. [`skills-e-setup.md`](skills-e-setup.md): what Crowd Control reads from the skills and the setup through the screen.
+5. [`fluxos.md`](fluxos.md): the graph of a loop.
+6. [`conectores.md`](conectores.md): the sources of the pending items and the connector contract.
+7. [`seguranca.md`](seguranca.md): threats and controls.
+8. [`plano.md`](plano.md): the phases and what is left to decide.
 
-Para consultar:
+For reference:
 
-- [`acessibilidade.md`](acessibilidade.md): a auditoria das telas, o que foi consertado e o que ficou aceito.
-- [`desenho.md`](desenho.md): as escolhas de desenho das telas.
-- [`qualidade.md`](qualidade.md): os portões do repositório.
-- [`api.md`](api.md): as rotas do serviço local.
-- [`pesquisa.md`](pesquisa.md): o levantamento, com as fontes e a data de conferência.
-- [`decisions/`](decisions/): as decisões registradas. A
-  [ADR-0029](decisions/adr-0029-extensao-do-vscode.md) diz o que fica e quais decisões antigas deixam de valer aqui.
-  Cada uma dessas traz a marca "Não vale neste repositório desde a ADR-0029". As sessões do terminal estão na
+- [`acessibilidade.md`](acessibilidade.md): the audit of the screens, what was fixed and what was accepted.
+- [`desenho.md`](desenho.md): the design choices of the screens.
+- [`qualidade.md`](qualidade.md): the repository's gates.
+- [`api.md`](api.md): the routes of the local service.
+- [`pesquisa.md`](pesquisa.md): the survey, with the sources and the check date.
+- [`decisions/`](decisions/): the recorded decisions.
+  [ADR-0029](decisions/adr-0029-extensao-do-vscode.md) says what stays and which old decisions no longer apply here.
+  Each of those carries the mark "Does not apply in this repository since ADR-0029". The terminal sessions are in
   [ADR-0022](decisions/adr-0022-observacao-por-hooks-de-comando.md).
 
-## Como escrever aqui
+## How to write here
 
-- Português, com frase curta e voz ativa.
-- Fato sobre ferramenta de fora leva link e data. O que não foi conferido leva a marca **não confirmado**.
-- Decisão nova, ou exceção a uma decisão, vira um arquivo em `decisions/`, com o próximo número.
-- Um documento descreve o estado atual. O que mudou e por quê fica na decisão registrada.
-- Nenhum nome de pessoa.
+- Portuguese, with short sentences and active voice.
+- A fact about an outside tool carries a link and a date. What was not checked carries the mark **not confirmed**.
+- A new decision, or an exception to a decision, becomes a file in `decisions/`, with the next number.
+- A document describes the current state. What changed and why stays in the recorded decision.
+- No person's name.

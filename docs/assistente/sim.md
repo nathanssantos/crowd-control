@@ -1,15 +1,15 @@
-# A memória de quem mexe no assistente (SIM)
+# The memory of whoever changes the assistant (SIM)
 
-O assistente se comporta pelo que está num punhado de arquivos: as regras fixas, a persona, as regras do conferidor e
-do juiz, a descrição das ferramentas, a classe de cada uma e o que conta como fala. Mexer neles é mexer no arranjo do
-assistente. Esta página diz como registrar cada mexida, para ninguém repetir o que já falhou.
+The assistant behaves by what is in a handful of files: the fixed rules, the persona, the rules of the checker and of
+the judge, the description of the tools, the class of each one and what counts as speech. Changing them is changing
+the assistant's harness. This page says how to record each change, so no one repeats what already failed.
 
-A técnica vem do artigo "Self-Improvement Memory" (arXiv 2611.18856). É uma memória para quem edita o arranjo, nunca
-para o agente que faz as tarefas.
+The technique comes from the paper "Self-Improvement Memory" (arXiv 2611.18856). It is a memory for whoever edits the
+harness, never for the agent that does the tasks.
 
-## O arquivo e o registro
+## The file and the record
 
-`docs/assistente/sim.json`, um arquivo só. Cada registro é um cartão de seis linhas curtas:
+`docs/assistente/sim.json`, a single file. Each record is a card of six short lines:
 
 ```
 rootCause   Long silence while tools run before the first sentence (B: 32 s)
@@ -20,80 +20,80 @@ model       claude-sonnet-5-5
 domain      conversation
 ```
 
-- **`rootCause`:** a causa que se supõe. Escrita uma vez só: os registros que atacam a mesma causa ficam juntos
-  debaixo dela.
-- **`rationale`:** a mudança, dita como a regra que ela traz.
-- **`predicted`:** o que se espera, escrito **antes** de medir. Com número sempre que houver contagem.
-- **`observed`:** o que se mediu, numa linha, com o lugar numa palavra ("C: …", "proof: …", "corpus: …"). Quando
-  parte deu certo e parte não, a mesma linha diz as duas. Fica `null` enquanto nada foi medido. Um lugar que ainda
-  falta medir se escreve como `untested` ("conversation untested").
-- **`model` e `domain`:** de uma lista fechada no topo do arquivo, sem frase.
-- **Além do cartão, só o que o portão precisa:** `id`, `files` (os arquivos que a mudança tocou), `commit` e `kept`
-  (`true`, `false` ou o id do registro que a substituiu).
-- Uma decisão da pessoa que contraria um conserto óbvio é um registro próprio, com a decisão no `rationale`, sem
-  arquivos e com `kept: true`.
+- **`rootCause`:** the supposed cause. Written only once: the records that attack the same cause stay together under
+  it.
+- **`rationale`:** the change, stated as the rule it brings.
+- **`predicted`:** what is expected, written **before** measuring. With a number whenever there is a count.
+- **`observed`:** what was measured, in one line, with the place in one word ("C: …", "proof: …", "corpus: …"). When
+  part worked and part did not, the same line says both. It stays `null` while nothing was measured. A place still to
+  be measured is written as `untested` ("conversation untested").
+- **`model` and `domain`:** from a closed list at the top of the file, no sentence.
+- **Besides the card, only what the gate needs:** `id`, `files` (the files the change touched), `commit` and `kept`
+  (`true`, `false` or the id of the record that replaced it).
+- A decision of the person that goes against an obvious fix is a record of its own, with the decision in the
+  `rationale`, no files and `kept: true`.
 
-**No topo do arquivo, ditos uma vez:** `sessions` (as sessões A, B, C e o nome do log de cada uma), `models`,
-`domains`, `paths` (o atalho dos caminhos: `brain:prompt.ts` é `packages/assistant-brain/src/prompt.ts`), a lista
-dos arquivos vigiados (`harness`) e a marca de cada um (`covered`).
+**At the top of the file, said once:** `sessions` (sessions A, B, C and the name of the log of each one), `models`,
+`domains`, `paths` (the shorthand for paths: `brain:prompt.ts` is `packages/assistant-brain/src/prompt.ts`), the list
+of watched files (`harness`) and the stamp of each one (`covered`).
 
-**Os limites, que o `pnpm sim:check` confere:** a causa com até 80 caracteres; `rationale`, `predicted` e
-`observed` com até 90 cada. Um registro cita a sessão pela letra, nunca pelo caminho do log. A mensagem do erro diz
-o registro, o campo e quanto passou.
+**The limits, which `pnpm sim:check` checks:** the cause with up to 80 characters; `rationale`, `predicted` and
+`observed` with up to 90 each. A record cites the session by its letter, never by the path of the log. The error
+message says the record, the field and how much it went over.
 
-O texto do arquivo é em inglês, como o código. Nenhum nome de pessoa.
+The text of the file is in English, like the code. No person's name.
 
-## A regra
+## The rule
 
-1. Antes de editar um arquivo vigiado, leia o `sim.json` inteiro.
-2. Diga qual causa a mudança ataca. Se nenhuma serve, abra uma nova.
-3. Escreva o `predicted` **antes** de medir.
-4. Rode `pnpm sim:stamp <registro>`. Ele grava a marca do conteúdo dos arquivos vigiados daquele registro.
-5. Depois de medir (uma sessão de verdade, uma prova, um corpus), escreva o `observed`.
-6. Nunca apague um registro. Uma mudança desfeita ganha um registro novo, que diz isso, e o antigo ganha no `kept`
-   o id do novo.
-7. Depois de trocar de modelo, reavalie os registros mantidos em vez de confiar neles.
+1. Before editing a watched file, read the whole `sim.json`.
+2. Say which cause the change attacks. If none fits, open a new one.
+3. Write the `predicted` **before** measuring.
+4. Run `pnpm sim:stamp <registro>`. It writes the stamp of the content of that record's watched files.
+5. After measuring (a real session, a proof, a corpus), write the `observed`.
+6. Never delete a record. An undone change gets a new record that says so, and the old one gets the id of the new one
+   in `kept`.
+7. After switching models, reassess the kept records instead of trusting them.
 
-`pnpm sim:pending` lista os registros sem `observed` e os que ainda dizem `untested`.
+`pnpm sim:pending` lists the records without `observed` and the ones that still say `untested`.
 
-## O portão
+## The gate
 
-`pnpm sim:check` roda dentro do `pnpm gate`. Ele falha quando:
+`pnpm sim:check` runs inside `pnpm gate`. It fails when:
 
-- o arquivo não passa no esquema (a mensagem diz o campo);
-- um id se repete, ou uma referência aponta para o que não existe;
-- uma linha passa do limite, ou o `model` e o `domain` não estão na lista do topo;
-- um arquivo vigiado não existe;
-- um arquivo vigiado mudou e nenhum registro gravou o conteúdo atual. A mensagem diz o que fazer.
+- the file does not pass the schema (the message says the field);
+- an id repeats, or a reference points to something that does not exist;
+- a line goes over the limit, or the `model` and the `domain` are not in the list at the top;
+- a watched file does not exist;
+- a watched file changed and no record wrote its current content. The message says what to do.
 
-Uma convenção mantida só pela disciplina não tem portão. Este é o portão.
+A convention kept only by discipline has no gate. This is the gate.
 
-## O assistente não lê
+## The assistant does not read it
 
-As ferramentas de arquivo do próprio assistente recusam o `sim.json`: ler e procurar no conteúdo. Ele não pode
-ajustar o que faz pelo que mediram dele.
+The assistant's own file tools refuse `sim.json`: both reading it and searching its content. It cannot adjust what it
+does by what was measured about it.
 
-## A limpeza no checkpoint
+## The cleanup at the checkpoint
 
-A memória é lida inteira antes de cada mudança, então crescer tem custo. Por isso ela é limpa de tempos em tempos.
+The memory is read whole before every change, so growing has a cost. That is why it is cleaned from time to time.
 
-- **Quando:** num checkpoint, quando o assistente está funcionando bem numa conversa de verdade. Nunca no meio de uma
-  rodada de consertos, e nunca com registro pendente de medição.
-- **Quem decide:** a pessoa. Ela escolhe entre começar do zero e curar o que há.
-- **Curar é manter o que ainda ensina:**
-  - o registro que falhou e o porquê, quando o erro pode voltar. É o que impede alguém de tentar de novo;
-  - a mudança que está valendo hoje, com o que foi medido;
-  - uma decisão da pessoa que contraria o que pareceria um conserto óbvio.
-- **E tirar o que não ensina mais:** registros intermediários já substituídos, problemas resolvidos por algo que saiu
-  do produto e medições repetidas.
-- **Como:** a versão antiga fica no histórico do git, com o commit citado no topo do arquivo novo. Depois da limpeza,
-  `pnpm sim:stamp` e `pnpm sim:check`.
+- **When:** at a checkpoint, when the assistant is working well in a real conversation. Never in the middle of a round
+  of fixes, and never with a record still waiting to be measured.
+- **Who decides:** the person. They choose between starting from scratch and curating what is there.
+- **Curating is keeping what still teaches:**
+  - the record that failed and why, when the error can come back. It is what stops someone from trying again;
+  - the change in force today, with what was measured;
+  - a decision of the person that goes against what would look like an obvious fix.
+- **And removing what no longer teaches:** intermediate records already replaced, problems solved by something that
+  left the product, and repeated measurements.
+- **How:** the old version stays in the git history, with the commit cited at the top of the new file. After the
+  cleanup, `pnpm sim:stamp` and `pnpm sim:check`.
 
-Durante o trabalho a regra de cima continua valendo: nada se apaga. A limpeza é um ato à parte, decidido, e não um
-jeito de sumir com um registro que deu errado.
+During the work the rule above still holds: nothing is deleted. The cleanup is a separate act, decided, and not a way
+to make a record that went wrong disappear.
 
-## O que não entra aqui
+## What does not go here
 
-O `sim.json` vigia o arranjo do assistente. Decisões sobre como as frentes trabalham (por exemplo, quanto cada frente
-testa, no `CLAUDE.md` da raiz) não entram nele. Elas vivem no `CLAUDE.md`. Para quem mexe no arranjo, vale o mesmo:
-durante o trabalho roda o teste do que mudou e um `pnpm sim:check`; o portão inteiro roda quem integra.
+`sim.json` watches the assistant's harness. Decisions about how the fronts work (for example, how much each front
+tests, in the root `CLAUDE.md`) do not go into it. They live in `CLAUDE.md`. For whoever changes the harness, the same
+holds: during the work, run the test of what changed and one `pnpm sim:check`; whoever integrates runs the whole gate.

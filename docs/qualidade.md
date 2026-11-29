@@ -1,121 +1,123 @@
-# Qualidade
+# Quality
 
-Os portões deste repositório seguem o mesmo molde dos projetos que o Crowd Control acompanha: formatação, lint tipado
-e estrito, fronteiras entre pacotes, testes com cobertura, e uma análise estática à parte. Nenhum deles depende de alguém
-lembrar: cada regra tem um comando que falha.
+The gates of this repository follow the same mold as the projects Crowd Control follows: formatting, typed and strict
+lint, boundaries between packages, tests with coverage, and a separate static analysis. None of them depends on someone
+remembering: each rule has a command that fails.
 
-## O portão inteiro
+## The whole gate
 
 ```
 pnpm gate
 ```
 
-O nome não é `ci` de propósito. `pnpm ci` é um comando do próprio pnpm: ele apaga e reinstala as dependências, sai
-com sucesso e não confere nada.
+The name is not `ci` on purpose. `pnpm ci` is a command of pnpm itself: it deletes and reinstalls the dependencies,
+exits with success and checks nothing.
 
-Roda, nesta ordem, e para no primeiro vermelho:
+It runs, in this order, and stops at the first red:
 
-| Passo | Comando | O que trava |
+| Step | Command | What it blocks |
 |---|---|---|
-| Formatação | `pnpm format:check` | Arquivo fora do padrão do Prettier |
-| Lint | `pnpm lint` | As regras abaixo |
-| Tipos | `pnpm typecheck` | TypeScript estrito, com acesso a índice conferido |
-| Tipos das provas | `pnpm typecheck:e2e` | Os tipos de `e2e`, `e2e-vscode` e da configuração do Playwright |
-| Fronteiras | `pnpm depcruise` | Import que cruza uma fronteira de pacote |
-| Testes | `pnpm test:coverage` | Qualquer teste vermelho, em todos os pacotes |
-| Build | `pnpm build` | As telas ou a extensão que não compilam |
+| Formatting | `pnpm format:check` | A file outside the Prettier standard |
+| Lint | `pnpm lint` | The rules below |
+| Types | `pnpm typecheck` | Strict TypeScript, with checked index access |
+| Types of the proofs | `pnpm typecheck:e2e` | The types of `e2e`, `e2e-vscode` and the Playwright configuration |
+| Boundaries | `pnpm depcruise` | An import that crosses a package boundary |
+| Tests | `pnpm test:coverage` | Any red test, in every package |
+| Build | `pnpm build` | Screens or the extension that do not compile |
 
-O portão roda uma vez, no estado final, antes de abrir uma revisão. Durante o trabalho roda só o teste do que mudou.
+The gate runs once, on the final state, before opening a review. During the work, only the test of what changed runs.
 
-## O que o lint cobra
+## What the lint enforces
 
-- **typescript-eslint estrito, com tipos** (`strictTypeChecked` e `stylisticTypeChecked`): sem `any`, sem promessa
-  solta, sem condição que o tipo já decide, sem conversão que esconde erro.
-- **Nenhum comentário.** Uma regra própria (`tools/eslint/no-comments.js`) recusa todo comentário. Passam só: a
-  supressão de lint com justificativa, `@ts-expect-error` com motivo, `MOCK:`, `TODO(TICKET-1)` e o resultado numérico
-  de uma conta (`60 * 15 // 15 min`).
-- **Nenhum teste pulado ou focado.**
-- **O nome padrão do assistente só nos padrões.** Um teste de `packages/assistant-runtime` falha se o nome aparecer
-  no código, num nome de arquivo, no manifesto da extensão ou nas provas, fora dos ajustes padrão e da persona padrão.
-- **Hooks do React** e exportação compatível com a recarga rápida.
-- **Expressões regulares** sem grupo morto e sem retrocesso explosivo.
-- **Imports proibidos:** o Agent SDK fora de `packages/account-probe` e `packages/assistant-brain`, e as bibliotecas
-  de componente fora de `packages/ui`.
+- **Strict typescript-eslint, with types** (`strictTypeChecked` and `stylisticTypeChecked`): no `any`, no floating
+  promise, no condition the type already decides, no conversion that hides an error.
+- **No comments.** A rule of our own (`tools/eslint/no-comments.js`) refuses every comment. Only these pass: a lint
+  suppression with a justification, `@ts-expect-error` with a reason, `MOCK:`, `TODO(TICKET-1)` and the numeric result
+  of a calculation (`60 * 15 // 15 min`).
+- **No skipped or focused test.**
+- **The assistant's default name only in the defaults.** A test in `packages/assistant-runtime` fails if the name
+  appears in the code, in a file name, in the extension manifest or in the proofs, outside the default settings and the
+  default persona.
+- **React hooks** and exports compatible with fast refresh.
+- **Regular expressions** with no dead group and no catastrophic backtracking.
+- **Forbidden imports:** the Agent SDK outside `packages/account-probe` and `packages/assistant-brain`, and the
+  component libraries outside `packages/ui`.
 
-## Fronteiras entre pacotes
+## Boundaries between packages
 
-`pnpm depcruise` confere, pelo grafo real de imports:
+`pnpm depcruise` checks, from the real import graph:
 
-| Regra | Por quê |
+| Rule | Why |
 |---|---|
-| Só `account-probe` e `assistant-brain` importam o Agent SDK | ADR-0029 e ADR-0033 |
-| `assistant-gate` depende só de `protocol` e do Zod | As regras de autorização são puras (ADR-0034) |
-| `assistant-runtime` depende só de `protocol` | A conversa é pura: a voz e o cérebro entram pelas portas |
-| `protocol` depende só do Zod | O contrato não carrega o ambiente de nenhum dos lados |
-| `core` depende só de `protocol` | O domínio é puro, e roda igual nas telas, na extensão e no serviço |
-| Pacote nunca importa aplicativo | Aplicativo monta pacote, não o contrário |
-| Um aplicativo nunca importa outro | As telas, a extensão e o serviço só se encontram no contrato |
-| As telas nunca alcançam o `account-probe` | A tela fala com o serviço, não com o Claude Code |
-| Biblioteca de componente só em `ui` | ADR-0006 |
-| Nenhum ciclo | Ciclo esconde quem é o dono da regra |
+| Only `account-probe` and `assistant-brain` import the Agent SDK | ADR-0029 and ADR-0033 |
+| `assistant-gate` depends only on `protocol` and Zod | The authorization rules are pure (ADR-0034) |
+| `assistant-runtime` depends only on `protocol` | The conversation is pure: the voice and the brain come in through the ports |
+| `protocol` depends only on Zod | The contract does not carry the environment of either side |
+| `core` depends only on `protocol` | The domain is pure, and runs the same in the screens, the extension and the service |
+| A package never imports an application | An application assembles packages, not the other way around |
+| An application never imports another | The screens, the extension and the service only meet in the contract |
+| The screens never reach `account-probe` | The screen talks to the service, not to Claude Code |
+| Component library only in `ui` | ADR-0006 |
+| No cycle | A cycle hides who owns the rule |
 
-## Testes
+## Tests
 
-- **Núcleo e contrato:** toda projeção e toda regra de prioridade têm teste. O nome do teste diz a regra.
-- **Leitura da conta:** a conversão do que o Agent SDK responde é função pura, testada com respostas no formato real.
-- **Serviço:** o gerente do espaço de trabalho roda contra uma leitura de conta simulada. As rotas rodam com
-  requisições de verdade, inclusive as de acesso negado.
-- **Telas:** comportamento, não classe de CSS. O teste de unidade usa um cliente simulado. Nenhum teste automático
-  gasta token.
-- **Extensão:** as regras com decisão são TypeScript puro, testadas sem o VS Code.
+- **Core and contract:** every projection and every priority rule has a test. The test name states the rule.
+- **Account reading:** the conversion of what the Agent SDK answers is a pure function, tested with answers in the real
+  format.
+- **Service:** the workspace manager runs against a simulated account reading. The routes run with real requests,
+  including the ones with access denied.
+- **Screens:** behavior, not CSS class. The unit test uses a simulated client. No automatic test spends tokens.
+- **Extension:** the rules with a decision are pure TypeScript, tested without VS Code.
 
-## As telas de ponta a ponta
+## The screens end to end
 
 ```
 pnpm e2e
 ```
 
-Constrói as telas e sobe o serviço simulado (`CROWD_CONTROL_ENGINE=scripted`) numa pasta de dados própria, em
-`.local/`. O Playwright abre cada tela no Chromium, nas larguras de desktop e de telefone, com a varredura de
-acessibilidade. Fica fora do `pnpm gate`. Duas rodadas ao mesmo tempo, em worktrees diferentes, pedem nome e porta
-próprios: `CROWD_CONTROL_E2E_NAME` e `CROWD_CONTROL_E2E_PORT`.
-- **Teste instável não fica.** Conserta a causa. Nada de repetir, esperar mais ou pular.
+It builds the screens and starts the simulated service (`CROWD_CONTROL_ENGINE=scripted`) in a data folder of its own,
+in `.local/`. Playwright opens each screen in Chromium, at desktop and phone widths, with the accessibility sweep. It
+stays outside `pnpm gate`. Two runs at the same time, in different worktrees, need their own name and port:
+`CROWD_CONTROL_E2E_NAME` and `CROWD_CONTROL_E2E_PORT`.
+- **A flaky test does not stay.** Fix the cause. No repeating, waiting longer or skipping.
 
-## Análise estática
+## Static analysis
 
 ```
 pnpm static
 ```
 
-Roda `knip` (código e dependência sem uso), `jscpd` (duplicação) e a auditoria de dependências. Ela responde uma
-pergunta: o que vai sair trouxe problema novo, ou dependência com falha conhecida?
+It runs `knip` (unused code and dependencies), `jscpd` (duplication) and the dependency audit. It answers one
+question: did what is about to ship bring a new problem, or a dependency with a known flaw?
 
-## A voz do assistente
+## The assistant's voice
 
 ```
 pnpm voice:setup
 pnpm voice:test
 ```
 
-A pasta `voice/` é um projeto Python, com o `uv`. O `voice:setup` cria o ambiente e baixa os modelos para `.local/`,
-com o tamanho de cada um antes de baixar. O `voice:test` roda o `pytest`: as funções puras e os componentes sobre
-arquivos pequenos, com os modelos de verdade. Ele também prova o processo de voz de ponta a ponta, com o ajudante em modo
-de teste; sem o binário do ajudante, ele o compila (`swift build`). Os dois ficam fora do `pnpm gate`, porque pedem
-cerca de 3 GB de modelos. Outra checkout aponta para os mesmos modelos com `ASSISTANT_VOICE_MODELS` e
-`ASSISTANT_VOICE_UV_CACHE`. Rode o `voice:test` antes de abrir uma revisão que mexe em `voice/`. As medições estão em
+The `voice/` folder is a Python project, with `uv`. `voice:setup` creates the environment and downloads the models to
+`.local/`, showing the size of each one before downloading. `voice:test` runs `pytest`: the pure functions and the
+components over small files, with the real models. It also proves the voice process end to end, with the helper in test
+mode; without the helper binary, it compiles it (`swift build`). Both stay outside `pnpm gate`, because they need
+about 3 GB of models. Another checkout points to the same models with `ASSISTANT_VOICE_MODELS` and
+`ASSISTANT_VOICE_UV_CACHE`. Run `voice:test` before opening a review that touches `voice/`. The measurements are in
 `docs/assistente/medicoes-voz.md`.
 
-## Prova num VS Code de verdade
+## Proof in a real VS Code
 
 ```
 pnpm e2e:vscode
 ```
 
-Abre o VS Code instalado pelo Playwright, com a extensão, o serviço simulado e sessões simuladas por hooks. Precisa de
-uma área de trabalho, por isso fica fora do `pnpm gate`. Roda antes de abrir uma revisão que mexe em `apps/extension`
-ou em `e2e-vscode`. Leva cerca de 30 s nesta máquina, com as vinte e duas provas. Como funciona: `docs/extensao.md`.
+It opens the VS Code installed by Playwright, with the extension, the simulated service and sessions simulated through
+hooks. It needs a desktop, so it stays outside `pnpm gate`. It runs before opening a review that touches
+`apps/extension` or `e2e-vscode`. It takes about 30 s on this machine, with the twenty-two proofs. How it works:
+`docs/extensao.md`.
 
-## O ajudante nativo
+## The native helper
 
 ```
 pnpm helper:build
@@ -123,62 +125,63 @@ pnpm helper:test
 pnpm helper:client:test
 ```
 
-O ajudante do assistente é Swift, em `native/helper/`, e fica fora do `pnpm gate`: o portão é de Node, e o Swift só
-existe no macOS. O `helper:test` usa o Swift Testing (as ferramentas de linha de comando não trazem o XCTest). Ele roda
-os testes de unidade e todos os comandos pelos sockets de verdade, com um WAV no lugar do microfone e a saída
-renderizada fora do dispositivo. Nenhum teste grava o microfone, toca nos alto-falantes ou abre um diálogo de
-permissão. Leva cerca de 20 s nesta máquina.
+The assistant's helper is Swift, in `native/helper/`, and stays outside `pnpm gate`: the gate is Node, and Swift only
+exists on macOS. `helper:test` uses Swift Testing (the command line tools do not ship XCTest). It runs the unit tests
+and every command through the real sockets, with a WAV in place of the microphone and the output rendered off the
+device. No test records the microphone, plays on the speakers or opens a permission dialog. It takes about 20 s on this
+machine.
 
-O cliente TypeScript, `packages/assistant-helper-client`, tem duas partes:
+The TypeScript client, `packages/assistant-helper-client`, has two parts:
 
-- **No portão:** os testes de unidade do enquadramento das linhas, do cabeçalho de reprodução e dos esquemas, com a
-  cobertura mínima dos outros pacotes.
-- **Fora do portão, no `helper:client:test`:** o cliente contra o ajudante de verdade, em modo de teste, e uma subida
-  do app pelo LaunchServices. Esse comando constrói o app antes, porque precisa do Swift. Leva cerca de 1 min com o
-  build, ou 10 s com o app já construído.
+- **In the gate:** the unit tests of the line framing, of the playback header and of the schemas, with the minimum
+  coverage of the other packages.
+- **Outside the gate, in `helper:client:test`:** the client against the real helper, in test mode, and a start of the
+  app through LaunchServices. This command builds the app first, because it needs Swift. It takes about 1 min with the
+  build, or 10 s with the app already built.
 
-**A voz de ponta a ponta.** `packages/assistant-voice-pipeline` liga o ajudante e o processo de voz à porta do
-assistente. Os testes de unidade, com o ajudante e o processo de voz simulados, ficam no portão, com a mesma cobertura
-mínima. O resto roda à parte:
+**The voice end to end.** `packages/assistant-voice-pipeline` connects the helper and the voice process to the
+assistant's port. The unit tests, with the helper and the voice process simulated, stay in the gate, with the same
+minimum coverage. The rest runs separately:
 
 ```
 ASSISTANT_VOICE_MODELS=<pasta dos modelos> pnpm assistant:pipeline:test
 ```
 
-- Sobe o ajudante em modo de teste e o processo de voz de verdade, com os modelos da pasta indicada.
-- A fala da pessoa é um WAV feito com a voz do macOS (`say`). Nada usa o microfone ou os alto-falantes.
-- Precisa do ambiente do processo de voz em `.local/voice-venv` (`voice/scripts/uv.sh sync`).
-- Leva cerca de 3 min nesta máquina, com as medições do caminho inteiro (`PIPELINE_MEASURE_RUNS`, 5 por padrão).
+- It starts the helper in test mode and the real voice process, with the models from the given folder.
+- The person's speech is a WAV made with the macOS voice (`say`). Nothing uses the microphone or the speakers.
+- It needs the voice process environment in `.local/voice-venv` (`voice/scripts/uv.sh sync`).
+- It takes about 3 min on this machine, with the measurements of the whole path (`PIPELINE_MEASURE_RUNS`, 5 by
+  default).
 
-**A sessão ao vivo.** `pnpm assistant:live` não é teste nem portão: é uma sessão assistida com o produto de verdade,
-menos o modelo. Ela sobe o serviço no modo `native`, numa porta e numa pasta próprias (nunca a 4317, nunca
-`~/.crowd-control`), com o pipeline de voz, a cara do serviço na janela nativa e um cérebro que só repete o que
-entendeu. Com `--brain real`, o serviço usa o Claude Code da conta em uso, com a casa do assistente dentro da pasta da
-sessão. Ela não pede nada digitado, para no fim sozinha e grava um log em `.local/assistant-live/`. O que ela fala sai pelo
-`POST /api/assistant/announce`, na voz do assistente. O Ctrl+C para o serviço e tudo abaixo dele. As opções estão em
-`pnpm assistant:live --help`; as partes puras dela (opções, log, ambiente do serviço, eventos do serviço, permissão,
-cérebro de eco) têm testes de unidade no portão.
+**The live session.** `pnpm assistant:live` is neither a test nor a gate: it is an attended session with the real
+product, minus the model. It starts the service in `native` mode, on a port and in a folder of its own (never 4317,
+never `~/.crowd-control`), with the voice pipeline, the service's face in the native window and a brain that only
+repeats what it understood. With `--brain real`, the service uses the Claude Code of the account in use, with the
+assistant home inside the session folder. It asks for nothing typed, stops on its own at the end and writes a log to
+`.local/assistant-live/`. What it says goes out through `POST /api/assistant/announce`, in the assistant's voice.
+Ctrl+C stops the service and everything under it. The options are in `pnpm assistant:live --help`; its pure parts
+(options, log, service environment, service events, permission, echo brain) have unit tests in the gate.
 
-**Os dispositivos de verdade.** `pnpm helper:devices:test` liga o ajudante como processo filho e usa o microfone e os
-alto-falantes de verdade, com sons de teste baixos e curtos, sem gravar áudio. Ele não pede permissão: só roda se o
-processo já tiver o microfone liberado (herdado do app que abriu o terminal). Cada prova mede o nível do que chegou e
-falha abaixo de -90 dBFS. Prova a captura começando durante uma fala e a fala começando durante a captura, com e sem o
-modo de voz, quanto a própria fala sobe no microfone, o modo de voz trocado durante as duas, a soltura do
-microfone conferida por um segundo processo, e 20 ciclos de ligar e desligar. Fica fora do portão e leva cerca de 1 min
-30 s. O modo de teste do ajudante não tem motor de áudio de verdade, e foi por isso que a falha da rodada 5 passou pelos
-outros testes.
+**The real devices.** `pnpm helper:devices:test` starts the helper as a child process and uses the real microphone and
+speakers, with low, short test sounds, without recording audio. It does not ask for permission: it only runs if the
+process already has the microphone allowed (inherited from the app that opened the terminal). Each proof measures the
+level of what arrived and fails below -90 dBFS. It proves the capture starting during speech and speech starting during
+the capture, with and without voice mode, how much the speech itself rises in the microphone, voice mode switched
+during both, the release of the microphone checked by a second process, and 20 cycles of turning on and off. It stays
+outside the gate and takes about 1 min 30 s. The helper's test mode has no real audio engine, and that is why the
+round 5 failure got past the other tests.
 
-**Um formato, dois lados.** `native/helper/protocol/messages.json` tem um exemplo de cada mensagem. Os dois lados se
-conferem contra ele:
+**One format, two sides.** `native/helper/protocol/messages.json` has an example of each message. The two sides check
+themselves against it:
 
-- os testes do Swift comparam o que o ajudante de verdade manda com a forma do exemplo, campo a campo, nos dois
-  sentidos;
-- os testes do TypeScript leem cada exemplo com os esquemas, que recusam campo a mais.
+- the Swift tests compare what the real helper sends with the shape of the example, field by field, in both
+  directions;
+- the TypeScript tests read each example with the schemas, which refuse an extra field.
 
-Um campo novo de um lado só faz um dos dois falhar. Rode os dois antes de abrir uma revisão que mexe em `native/helper`
-ou no cliente.
+A new field on only one side makes one of the two fail. Run both before opening a review that touches `native/helper`
+or the client.
 
-## Integração contínua
+## Continuous integration
 
-`.github/workflows/ci.yml` roda o portão e a análise estática em toda revisão aberta contra a `main`, e por disparo
-manual. O que vale no dia a dia é o portão na máquina de quem entrega.
+`.github/workflows/ci.yml` runs the gate and the static analysis on every review opened against `main`, and by manual
+trigger. What counts day to day is the gate on the machine of whoever delivers.

@@ -1,337 +1,351 @@
-# Plano — o assistente de voz do Crowd Control
+# Plan — the Crowd Control voice assistant
 
-Rascunho de 28/11/2026, já com a revisão do mesmo dia. Nada aqui foi construído ainda. Cada afirmação leva uma marca:
+Draft of 28/11/2026, already with the review from the same day. Nothing here has been built yet. Each statement carries
+a marker:
 
-- **(decidido)**: escolha do dono do projeto, numa rodada de perguntas com opções;
-- **(proposta)**: desenho sugerido, que ainda pode mudar;
-- **(medido)**: conferido nesta máquina em 28/11/2026;
-- **(a provar)**: depende de uma medição da fase T0.
+- **(decided)**: a choice by the project owner, in a round of questions with options;
+- **(proposed)**: a suggested design, which can still change;
+- **(measured)**: checked on this machine on 28/11/2026;
+- **(to prove)**: depends on a measurement from phase T0.
 
-## 1. O que é
+## 1. What it is
 
-Um assistente que você chama pelo nome, sem apertar nada. Ele ouve, responde em voz alta, cala quando você manda e age
-por você em todo o seu fluxo de trabalho:
+An assistant you call by name, without pressing anything. It listens, answers out loud, goes quiet when you tell it to
+and acts for you across your whole workflow:
 
-- conhece o que roda em todos os projetos abertos: sessões, perguntas que esperam, loops, pendências e contas;
-- manda pedidos aos agentes dos projetos, passa a eles as suas respostas e pausa ou retoma um loop;
-- abre aplicativos, traz janelas para a frente e abre páginas no navegador;
-- lê e manda mensagens no Slack, e lê o Teams;
-- quando uma coisa só você pode fazer (um clique de produção, uma permissão de agente), ele traz a tela para a
-  frente, diz o que falta e continua quando você avisa. Senha, login e código ele digita se você pedir, com a sua
-  autorização a cada vez.
+- it knows what runs in every open project: sessions, questions that wait, loops, pending items and accounts;
+- it sends requests to the projects' agents, passes your answers to them and pauses or resumes a loop;
+- it opens applications, brings windows to the front and opens pages in the browser;
+- it reads and sends messages on Slack, and reads Teams;
+- when something only you can do (a production click, an agent permission), it brings the screen to the front, says
+  what is missing and continues when you tell it. It types a password, login or code if you ask, with your
+  authorization each time.
 
-Ele tem uma cara: uma linha que se distorce com a voz e muda com o estado (ouvindo, pensando, falando). A cara mora numa
-aba da extensão e numa janela flutuante.
+It has a face: a line that distorts with the voice and changes with the state (listening, thinking, speaking). The face
+lives in an extension tab and in a floating window.
 
-## 2. O nome, a chamada e a personalidade são ajustes
+## 2. The name, the wake word and the personality are settings
 
-**O código é genérico (decidido).** O nome que escolhemos para começar é **TARS**, com a personalidade do TARS de
-Interstellar. Nada no código depende disso.
+**The code is generic (decided).** The name we chose to start with is **TARS**, with the personality of TARS from
+Interstellar. Nothing in the code depends on that.
 
-Os ajustes moram no serviço, não no VS Code **(decidido na T1)**. Ficam em `assistant`, dentro dos ajustes do serviço
-(`POST /api/settings`, `docs/api.md`), e cada mudança vira um evento `workspace.settings_changed` no registro. Assim
-toda mudança tem o antes e o depois, vale para todas as janelas e para a cara, e o próprio assistente pode mudar um
-ajuste pela mesma rota. A tela de ajustes tem a seção "Assistente".
+The settings live in the local service, not in VS Code **(decided in T1)**. They sit in `assistant`, inside the
+service settings (`POST /api/settings`, `docs/api.md`), and each change becomes a `workspace.settings_changed` event in
+the record. That way every change has the before and the after, applies to every window and to the face, and the
+assistant itself can change a setting through the same route. The settings screen has the "Assistente" ("Assistant")
+section.
 
-| Ajuste (`assistant.…`) | Padrão | O que muda junto |
+| Setting (`assistant.…`) | Default | What changes with it |
 |---|---|---|
-| `name` | `TARS` | Como ele se apresenta, o título da aba, o botão da barra de status e o texto dos avisos |
-| `wakeByVoice` | Desligado na T1. Liga depois que a chamada passar na medição | Liga e desliga a chamada por voz. Desligada, o microfone fica solto e você fala com ele pelo botão ou pelo atalho (seção 11) |
-| `wakePhrases` | `ei {nome}`, `oi {nome}` e `ô {nome}` | As formas de chamar. É uma lista: você põe, tira e troca frases (seção 4.1). A tela avisa, sem impedir, quando uma frase com o nome fica com uma palavra só ou menos de duas sílabas |
-| `stopPhrases` | `para`, `chega`, `quieto`, `silêncio` | O que faz ele calar enquanto fala (seção 10). A chamada também faz calar |
-| `home` | Vazio: `<pasta dos projetos>/assistant` | A casa do assistente: a personalidade, a memória e os cartões moram lá |
-| `personaPath` | Vazio: o `persona.md` da casa | O arquivo da personalidade. Caminho relativo fica dentro da casa; `~/` vale |
-| `model` | Opus | O modelo do cérebro. Era o Sonnet até 29/11/2026 |
-| `effort` | Médio | O nível de esforço do raciocínio: baixo, médio, alto e os níveis acima, quando o modelo aceita. Mais esforço responde melhor e demora mais |
-| `voice` | `pm_alex`, do Kokoro | A fala |
-| `voiceOn` | Ligada | Desligada, ele não manda nada para sintetizar e responde só na legenda. Mudar não pede autorização |
-| `speechVolume` | 80% | O volume da voz, de 0 a 100%. Em 0 é o mesmo que a voz desligada. Mudar não pede autorização |
-| `listeningHours` | Desligado; das 08:00 às 19:00, de segunda a sexta | Fora do horário, a chamada por voz não acorda. O botão continua valendo |
-| `teamsSending` | Desligado | Ligado, ele pode enviar mensagens no Teams. Cada envio ainda pede autorização |
-| `allowedConnectors` | Vazio: todos os conectados | Os conectores do claude.ai que ele pode usar |
-| `secretFiles` | Vazio: só os nomes | Por projeto (o nome da pasta), `names` ou `read`. Liberar a leitura pede autorização; fechar não |
+| `name` | `TARS` | How it introduces itself, the tab title, the status bar button and the text of the notices |
+| `wakeByVoice` | Off in T1. Turns on once the wake word passes the measurement | Turns the voice wake word on and off. When it is off, the microphone is released and you talk to it through the button or the shortcut (section 11) |
+| `wakePhrases` | `ei {nome}`, `oi {nome}` and `ô {nome}` | The ways to call it. It is a list: you add, remove and change phrases (section 4.1). The screen warns, without blocking, when a phrase with the name has a single word or fewer than two syllables |
+| `stopPhrases` | `para`, `chega`, `quieto`, `silêncio` | What makes it go quiet while it speaks (section 10). The wake word also makes it go quiet |
+| `home` | Empty: `<pasta dos projetos>/assistant` | The assistant home: the personality, the memory and the cards live there |
+| `personaPath` | Empty: the `persona.md` of the home | The personality file. A relative path stays inside the home; `~/` works |
+| `model` | Opus | The brain's model. It was Sonnet until 29/11/2026 |
+| `effort` | Medium | The reasoning effort level: low, medium, high and the levels above, when the model accepts them. More effort answers better and takes longer |
+| `voice` | `pm_alex`, from Kokoro | The speech |
+| `voiceOn` | On | When it is off, it sends nothing to synthesize and answers only in the caption. Changing it needs no authorization |
+| `speechVolume` | 80% | The voice volume, from 0 to 100%. At 0 it is the same as the voice turned off. Changing it needs no authorization |
+| `listeningHours` | Off; from 08:00 to 19:00, Monday to Friday | Outside the hours, the voice wake word does not wake it. The button still works |
+| `teamsSending` | Off | When it is on, it can send messages on Teams. Each send still asks for authorization |
+| `allowedConnectors` | Empty: every connected one | The claude.ai connectors it may use |
+| `secretFiles` | Empty: names only | Per project (the folder name), `names` or `read`. Opening reading asks for authorization; closing it does not |
 
-- **Nomes no código:** `assistant` em tudo. O pacote é `packages/assistant-runtime`, as ferramentas são
-  `assistant.*`, os eventos são `assistant.*`. Nenhum identificador, arquivo ou pasta se chama TARS.
-- **A personalidade é um prompt que você edita (decidido).** Ela mora num arquivo Markdown na pasta de dados:
-  - o texto do arquivo é o prompt da personalidade, escrito em português, do jeito que você quiser;
-  - os ajustes numéricos (por exemplo, honestidade 90% e humor 75%) ficam num cabeçalho no topo do mesmo arquivo;
-  - o cabeçalho fica entre duas linhas `---`, uma linha por ajuste (`honestidade: 90`, `humor: 75`). No texto,
-    `{nome}`, `{honestidade}` e `{humor}` viram o valor da hora;
-  - na primeira vez, o serviço cria o arquivo a partir da persona padrão, que vem no pacote
-    (`packages/assistant-runtime/src/default-persona.md`), com o nome no lugar de `{nome}`;
-  - o comando "Editar a personalidade" abre o arquivo no VS Code, e a mudança vale a partir da próxima fala, sem
-    reiniciar nada;
-  - "Restaurar a personalidade padrão" volta ao texto original, guardando uma cópia do seu;
-  - um cabeçalho inválido não derruba o assistente: ele segue com o último arquivo válido e avisa onde está o erro;
-  - outra persona é outro arquivo, e o ajuste aponta para ele. Nenhuma linha de código muda.
-- **Ele mesmo muda os próprios ajustes, com a sua autorização (decidido).** Você pede falando ("muda seu nome para
-  Case", "usa o Sonnet", "fica mais sério", "para de ouvir depois das sete"), e ele:
-  1. diz em voz alta o que vai mudar, do valor atual para o novo, e mostra a mudança na cara. Para o texto da
-     personalidade, mostra a diferença do texto, linha a linha;
-  2. espera a sua autorização, pelas regras da seção 9;
-  3. grava a mudança, guarda o valor anterior e diz que mudou.
-  - Vale para tudo da tabela acima, para o texto da personalidade, para o horário de escuta e para a chave de envio no
-    Teams.
-  - "Desfaz a última mudança" volta ao valor anterior, também com autorização.
-  - O pedido de mudança só vale vindo de você, na conversa. Um texto de fora (mensagem, página, resposta de outro
-    agente) que peça para ele mudar um ajuste não vira pedido.
-  - As regras da seção 9 não são ajustes: ficam no código, e ele não consegue mudá-las, nem com a sua autorização.
-  - Cada mudança vira evento no registro, com o valor de antes, o de depois e a sua autorização.
-- **Uma trava:** um teste falha se o nome padrão aparecer no código fora do arquivo de ajustes padrão
-  (`packages/protocol/src/assistant-defaults.ts`) e da persona padrão. Ele lê `apps/*/src`, `packages/*/src`, o manifesto
-  da extensão, `e2e` e `e2e-vscode`, inclusive os nomes de arquivo
-  (`packages/assistant-runtime/src/default-name.test.ts`). Isso pega o nome escrito à mão numa tela ou num aviso.
-- Neste documento, "o assistente" é ele com qualquer nome. "TARS" só aparece quando o assunto é o padrão.
+- **Names in the code:** `assistant` everywhere. The package is `packages/assistant-runtime`, the tools are
+  `assistant.*`, the events are `assistant.*`. No identifier, file or folder is called TARS.
+- **The personality is a prompt you edit (decided).** It lives in a Markdown file in the data folder:
+  - the file text is the personality prompt, written in Portuguese, however you want;
+  - the numeric settings (for example, honesty 90% and humor 75%) sit in a header at the top of the same file;
+  - the header sits between two `---` lines, one line per setting (`honestidade: 90`, `humor: 75`). In the text,
+    `{nome}`, `{honestidade}` and `{humor}` become the current value;
+  - the first time, the service creates the file from the default persona, which ships in the package
+    (`packages/assistant-runtime/src/default-persona.md`), with the name in place of `{nome}`;
+  - the "Editar a personalidade" ("Edit the personality") command opens the file in VS Code, and the change applies
+    from the next utterance, without restarting anything;
+  - "Restaurar a personalidade padrão" ("Restore the default personality") goes back to the original text, keeping a
+    copy of yours;
+  - an invalid header does not bring the assistant down: it carries on with the last valid file and says where the
+    error is;
+  - another persona is another file, and the setting points to it. No line of code changes.
+- **It changes its own settings itself, with your authorization (decided).** You ask by speaking
+  ("muda seu nome para Case" ("change your name to Case"), "usa o Sonnet" ("use Sonnet"), "fica mais sério"
+  ("be more serious"), "para de ouvir depois das sete" ("stop listening after seven")), and it:
+  1. says out loud what it will change, from the current value to the new one, and shows the change on the face. For
+     the personality text, it shows the text diff, line by line;
+  2. waits for your authorization, under the rules of section 9;
+  3. saves the change, keeps the previous value and says it changed.
+  - This applies to everything in the table above, to the personality text, to the listening hours and to the Teams
+    sending switch.
+  - "Desfaz a última mudança" ("Undo the last change") goes back to the previous value, also with authorization.
+  - A change request only counts when it comes from you, in the conversation. An outside text (a message, a page,
+    another agent's answer) that asks it to change a setting does not become a request.
+  - The rules of section 9 are not settings: they live in the code, and it cannot change them, not even with your
+    authorization.
+  - Each change becomes an event in the record, with the value before, the value after and your authorization.
+- **A lock:** a test fails if the default name appears in the code outside the default settings file
+  (`packages/protocol/src/assistant-defaults.ts`) and the default persona. It reads `apps/*/src`, `packages/*/src`, the
+  extension manifest, `e2e` and `e2e-vscode`, including file names
+  (`packages/assistant-runtime/src/default-name.test.ts`). That catches the name written by hand on a screen or in a
+  notice.
+- In this document, "the assistant" is it under any name. "TARS" only appears when the subject is the default.
 
-## 3. Decisões já tomadas
+## 3. Decisions already made
 
-| Tema | Decisão |
+| Topic | Decision |
 |---|---|
-| Nome | **TARS para começar (decidido).** O nome é um ajuste |
-| Formas de chamar | **"Ei, TARS", "Oi, TARS" e "Ô, TARS" (decidido),** numa lista que você configura. A frase segue o nome |
-| Quem acorda | **Só a sua voz (decidido).** Um verificador treinado com gravações suas |
-| Conversa aberta | **A frase de chamada só acorda (decidido).** Depois dela você conversa sem repetir o nome, até ficar um tempo maior sem falar. Aí ele volta a dormir. Ver a seção 11 |
-| Chamada por voz | **Liga e desliga (decidido).** Desligada, ele só ouve quando você aperta o botão ou o atalho |
-| O que ele é | **Um assistente geral, por essência (decidido).** Ele também cuida dos projetos, mas não é um painel de status: só fala da situação dos projetos quando você pergunta. Ver a seção 6 |
-| Personalidade | **A do TARS de Interstellar (decidido),** como persona padrão, num prompt editável |
-| Voz | **Kokoro, local e grátis, com a voz `pm_alex` (decidido,** depois de ouvir as duas amostras). A voz é um ajuste |
-| Modelo | **Sonnet na conversa (decidido, depois da medição da seção 13.1).** O trabalho pesado vai para os agentes dos projetos, que seguem em Opus. O modelo é um ajuste |
-| Ditado nas sessões | **Whisper local (decidido).** O ditado do VS Code não transcreveu português nas medições (ADR-0032) |
-| Treino da chamada | **Depois, com a sua voz medida (decidido).** Começa pela escuta por transcrição |
-| Cara fora da aba | **Uma janela nativa do ajudante, sempre na frente (decidido),** aberta por um botão bem visível na barra de status. A janela flutuante do VS Code saiu: abre em 1024 × 768 e não deixa escolher o tamanho **(medido)** |
-| Casa do assistente | **Uma pasta própria dentro da raiz dos projetos (decidido):** `~/Documents/dev/assistant/`, com git local. Ver a seção 6.2 |
-| Um assistente por pasta | **Cada pasta aberta no VS Code pode ter o próprio assistente, com quem você fala como fala com o TARS (decidido).** Entra depois da primeira conversa com o TARS; os ajustes já nascem como lista. Ver a seção 15 |
-| Regras de cada projeto | **Ele segue o que cada projeto já segue (decidido):** as regras dos `CLAUDE.md`, dos `.md` de regras e da memória entram quando o assunto é aquele projeto. Ver a seção 6.3 |
-| Arquivos de segredo | **Dá para deixá-lo acessar os `.env` e afins, para operar o que precisa deles (decidido).** Ver a seção 6.2 |
-| Autonomia | **Dois modos, automático e manual, trocados por um botão na janela dele.** O padrão é o automático **(decidido em 29/11/2026)**. Ver a seção 9 |
-| Como você autoriza | **De qualquer forma, e em parte (decidido):** não só "pode", e ele entende "só os dois primeiros" |
-| Pedido a um agente | **Sem perguntar só quando repete o que você pediu (decidido).** Se a ideia veio dele, de uma mensagem, de uma página ou de outro agente, ele pede autorização |
-| Só na tela | **Produção, apagar sem volta e permissão de agente (decidido):** nunca só por voz. Ele traz a tela e você clica |
-| Calar | **Ele para de falar quando você manda (decidido).** Ver a seção 10 |
-| Volume da voz | **Um botão abre um controle deslizante que muda o volume da voz dele (decidido)** |
-| Sem voz | **Dá para deixá-lo sem voz: a resposta vem só em texto, e nada é sintetizado (decidido)** |
-| Conversa normal do Claude | **A conversa dele é uma conversa comum do Claude Code, e um botão a abre no Claude Code (decidido).** Ver a seção 6.1 |
-| Inglês no meio do português | **Funciona normalmente, ao ouvir e ao falar (decidido):** nomes de skills, de projetos e termos como "merge" e "deploy". Ver a seção 4.3 |
-| Teams | **Pelo Teams na tela (decidido),** sem pedir registro ao administrador. Envio desligado por padrão |
-| Navegador | **Os dois, preferindo o seu Chrome (decidido)** |
-| Quando para de ouvir | **(decidido)** botão de mudo sempre à vista; para sozinho em reunião; fora do horário, com essa regra podendo ser ligada e desligada |
-| Ícone de microfone do sistema | **(decidido)** fica aceso enquanto ele ouve, e apaga quando ele para |
+| Name | **TARS to start with (decided).** The name is a setting |
+| Ways to call it | **"Ei, TARS", "Oi, TARS" and "Ô, TARS" (decided),** in a list you configure. The phrase follows the name |
+| Who wakes it | **Only your voice (decided).** A verifier trained with your recordings |
+| Open conversation | **The wake phrase only wakes it (decided).** After it you talk without repeating the name, until you stay silent for a longer while. Then it goes back to sleep. See section 11 |
+| Voice wake word | **It turns on and off (decided).** When it is off, it only listens when you press the button or the shortcut |
+| What it is | **A general assistant, at its core (decided).** It also looks after the projects, but it is not a status panel: it only talks about the projects' situation when you ask. See section 6 |
+| Personality | **That of TARS from Interstellar (decided),** as the default persona, in an editable prompt |
+| Voice | **Kokoro, local and free, with the `pm_alex` voice (decided,** after hearing the two samples). The voice is a setting |
+| Model | **Sonnet in the conversation (decided, after the measurement in section 13.1).** The heavy work goes to the projects' agents, which stay on Opus. The model is a setting |
+| Dictation in sessions | **Local Whisper (decided).** The VS Code dictation did not transcribe Portuguese in the measurements (ADR-0032) |
+| Wake word training | **Later, with your voice measured (decided).** It starts with listening by transcription |
+| Face outside the tab | **A native helper window, always on top (decided),** opened by a clearly visible button in the status bar. The VS Code floating window is out: it opens at 1024 × 768 and does not let you choose the size **(measured)** |
+| Assistant home | **A folder of its own inside the projects root (decided):** `~/Documents/dev/assistant/`, with local git. See section 6.2 |
+| One assistant per folder | **Each folder open in VS Code can have its own assistant, which you talk to the way you talk to TARS (decided).** It comes after the first conversation with TARS; the settings are born as a list already. See section 15 |
+| Each project's rules | **It follows what each project already follows (decided):** the rules in the `CLAUDE.md` files, the rule `.md` files and the memory come in when the subject is that project. See section 6.3 |
+| Secret files | **You can let it access the `.env` files and the like, to operate what needs them (decided).** See section 6.2 |
+| Autonomy | **Two modes, automatic and manual, switched by a button in its window.** The default is automatic **(decided on 29/11/2026)**. See section 9 |
+| How you authorize | **In any form, and in part (decided):** not only "pode" ("go ahead"), and it understands "só os dois primeiros" ("only the first two") |
+| Request to an agent | **Without asking only when it repeats what you asked (decided).** If the idea came from it, from a message, from a page or from another agent, it asks for authorization |
+| Screen only | **Production, irreversible deletion and agent permission (decided):** never by voice alone. It brings up the screen and you click |
+| Going quiet | **It stops speaking when you tell it to (decided).** See section 10 |
+| Voice volume | **A button opens a slider that changes the volume of its voice (decided)** |
+| No voice | **You can leave it without a voice: the answer comes only as text, and nothing is synthesized (decided)** |
+| Normal Claude conversation | **Its conversation is an ordinary Claude Code conversation, and a button opens it in Claude Code (decided).** See section 6.1 |
+| English mixed into Portuguese | **It works normally, when listening and when speaking (decided):** skill names, project names and terms like "merge" and "deploy". See section 4.3 |
+| Teams | **Through Teams on the screen (decided),** without asking the administrator for a registration. Sending off by default |
+| Browser | **Both, preferring your Chrome (decided)** |
+| When it stops listening | **(decided)** mute button always in sight; it stops by itself in a meeting; outside the hours, with that rule able to be turned on and off |
+| System microphone icon | **(decided)** stays lit while it listens, and goes out when it stops |
 
-## 4. Peças
+## 4. Pieces
 
 ```mermaid
 flowchart LR
-  mic["Microfone"] --> helper["Ajudante nativo<br/>(app Swift)"]
-  helper --> wake["Chamada<br/>openWakeWord + sua voz"]
-  wake --> stt["Transcrição<br/>whisper.cpp"]
-  stt --> brain["Cérebro<br/>sessão do Claude Code (Agent SDK)"]
-  brain --> gate["Portão de autorização"]
-  gate --> tools["Ferramentas<br/>agentes, macOS,<br/>navegador, Slack, Teams"]
-  brain --> tts["Fala<br/>Kokoro"]
+  mic["Microphone"] --> helper["Native helper<br/>(Swift app)"]
+  helper --> wake["Wake word<br/>openWakeWord + your voice"]
+  wake --> stt["Transcription<br/>whisper.cpp"]
+  stt --> brain["Brain<br/>Claude Code session (Agent SDK)"]
+  brain --> gate["Authorization gate"]
+  gate --> tools["Tools<br/>agents, macOS,<br/>browser, Slack, Teams"]
+  brain --> tts["Speech<br/>Kokoro"]
   tts --> helper
-  helper --> face["Cara<br/>aba e janela flutuante"]
+  helper --> face["Face<br/>tab and floating window"]
   gate --> face
 ```
 
-| Peça | Onde roda | Desenho |
+| Piece | Where it runs | Design |
 |---|---|---|
-| Ajudante nativo | Um app Swift chamado "Crowd Control", aberto pelo sistema e preso à vida do serviço | **(proposta)** Grava o microfone, toca a fala, mede o nível do som para a cara e diz quais processos usam o microfone. **Também** abre apps, traz janelas e manda eventos entre apps. Assim o macOS dá todas as permissões a um app só, com nome e ícone. O painel do VS Code não serve para gravar: a lista de permissões da página embutida tem área de transferência e autoplay, e não tem microfone **(medido no VS Code 1.148)**. E a escuta precisa funcionar com a aba fechada |
-| Chamada | Processo Python, ao lado do ajudante | **(proposta)** openWakeWord (Apache 2.0), com três camadas (seção 4.1). O Porcupine saiu da mesa: o plano grátis acabou em 30/06/2026 |
-| Detecção de fala | Mesmo processo | **(proposta)** Silero VAD, para saber quando você começou e parou de falar |
-| Transcrição | Local | **(proposta)** whisper.cpp com Metal (modelo `large-v3-turbo`), em português. Cada transcrição recebe um glossário com os nomes dos projetos, das sessões e dos termos que você usa em inglês ("merge", "deploy", "loop") |
-| Fala | Local | Kokoro **(decidido)** |
-| Cérebro | Dentro do serviço | **(proposta)** Uma sessão longa do Claude Code, dirigida pelo Agent SDK em modo de entrada contínua. O motor do painel antigo (`crowd-control-classic/packages/agent-runtime`) serve de base. Ele roda com uma lista fechada de ferramentas (seção 7) |
-| Portão de autorização | Dentro do serviço, entre o cérebro e toda ferramenta | **(proposta)** É ele que garante a seção 9, no código |
-| Canal de comandos | Do serviço para a extensão | **(proposta)** Peça nova: hoje a extensão só lê eventos. Digitar num terminal, focar um terminal e abrir um painel viram comandos. Quem executa é a janela dona do terminal, pela eleição da ADR-0030, com resposta e prazo. Sem janela dona, o comando falha e ele diz por quê |
-| Cara | Webview da extensão | Ver a seção 8 |
+| Native helper | A Swift app called "Crowd Control", opened by the system and tied to the life of the service | **(proposed)** It records the microphone, plays the speech, measures the sound level for the face and says which processes use the microphone. It **also** opens apps, brings windows forward and sends events between apps. That way macOS gives every permission to a single app, with a name and an icon. The VS Code panel does not work for recording: the embedded page's permission list has clipboard and autoplay, and has no microphone **(measured in VS Code 1.148)**. And listening has to work with the tab closed |
+| Wake word | Python process, next to the helper | **(proposed)** openWakeWord (Apache 2.0), with three layers (section 4.1). Porcupine is off the table: the free plan ended on 30/06/2026 |
+| Speech detection | Same process | **(proposed)** Silero VAD, to know when you started and stopped speaking |
+| Transcription | Local | **(proposed)** whisper.cpp with Metal (model `large-v3-turbo`), in Portuguese. Each transcription gets a glossary with the names of the projects, of the sessions and of the terms you use in English ("merge", "deploy", "loop") |
+| Speech | Local | Kokoro **(decided)** |
+| Brain | Inside the service | **(proposed)** A long Claude Code session, driven by the Agent SDK in continuous input mode. The engine of the old panel (`crowd-control-classic/packages/agent-runtime`) serves as the base. It runs with a closed list of tools (section 7) |
+| Authorization gate | Inside the service, between the brain and every tool | **(proposed)** It is what guarantees section 9, in the code |
+| Command channel | From the service to the extension | **(proposed)** A new piece: today the extension only reads events. Typing in a terminal, focusing a terminal and opening a panel become commands. The window that owns the terminal runs them, through the election of ADR-0030, with a reply and a deadline. With no owning window, the command fails and it says why |
+| Face | Extension webview | See section 8 |
 
-⚠️ **Isto reabre a ADR-0029, item 1** ("nada aqui dirige o Claude Code"). O assistente é uma sessão do Claude Code
-dirigida pelo serviço. A primeira tarefa é uma ADR nova (0033) que abre essa exceção só para ele. As sessões dos
-projetos continuam no terminal, como hoje.
+⚠️ **This reopens ADR-0029, item 1** ("nada aqui dirige o Claude Code" ("nothing here drives Claude Code")). The
+assistant is a Claude Code session driven by the service. The first task is a new ADR (0033) that opens this exception
+for it alone. The projects' sessions stay in the terminal, as today.
 
-### 4.1 A chamada
+### 4.1 The wake word
 
-**As frases.** Cada forma de chamar é uma frase com o nome dentro. O padrão tem três: "Ei, TARS", "Oi, TARS" e "Ô, TARS"
-**(decidido)**. A lista é sua: dá para pôr outra frase, tirar uma ou trocar todas. Uma sílaba sozinha é o pior caso para
-um detector: o guia do Home Assistant para o openWakeWord pede de 3 a 4 sílabas. Por isso o padrão é uma frase, e a tela
-de ajustes avisa quando uma frase é curta demais ou comum demais no português. O aviso não impede a troca.
+**The phrases.** Each way to call it is a phrase with the name inside. The default has three: "Ei, TARS", "Oi, TARS"
+and "Ô, TARS" **(decided)**. The list is yours: you can add another phrase, remove one or change them all. A single
+syllable is the worst case for a detector: the Home Assistant guide for openWakeWord asks for 3 to 4 syllables. That is
+why the default is a phrase, and the settings screen warns when a phrase is too short or too common in Portuguese. The
+warning does not block the change.
 
-**Três camadas, nesta ordem (proposta):**
+**Three layers, in this order (proposed):**
 
-1. **O modelo da frase,** do openWakeWord. Leve, roda o tempo todo.
-2. **O verificador da sua voz (decidido).** O openWakeWord tem um verificador que se treina com gravações de uma pessoa.
-   Você grava algumas frases no setup. Ele vale para a chamada: o resto do pedido não é conferido (seção 9.4).
-3. **A conferência por transcrição.** O whisper transcreve o trecho da chamada. Se a frase não estiver no texto, ele
-   não acorda. Isso corta o disparo à toa antes de qualquer gasto com o modelo.
+1. **The phrase model,** from openWakeWord. Light, it runs all the time.
+2. **Your voice verifier (decided).** openWakeWord has a verifier that trains on one person's recordings. You record a
+   few phrases during setup. It applies to the wake word: the rest of the request is not checked (section 9.4).
+3. **The check by transcription.** Whisper transcribes the wake word clip. If the phrase is not in the text, it does
+   not wake. That cuts false triggers before any spending on the model.
 
-**O treino (a provar).**
+**The training (to prove).**
 
-- O caminho oficial gera fala sintética e treina num notebook com placa de vídeo, em menos de uma hora. Esse caminho
-  usa vozes em inglês. "Ô, TARS" e o seu sotaque não saem de vozes em inglês: as amostras precisam de vozes em português
-  (o Kokoro e o Piper geram). Uma frase pode pedir algumas rodadas de ajuste.
-- A pesquisa da T0 diz que o treino roda neste Mac, só com o processador, e pede cerca de 18 GB de áudio baixado. A
-  estimativa é meio dia para a primeira frase e de uma a duas horas para cada frase seguinte. Nada disso foi medido.
-- **O treino fica para depois (decidido).** Primeiro o ciclo inteiro fica de pé com a escuta por transcrição e é medido
-  com gravações suas. Se a chamada sozinha falhar demais, o treino entra.
+- The official path generates synthetic speech and trains in a notebook with a graphics card, in under an hour. That
+  path uses English voices. "Ô, TARS" and your accent do not come out of English voices: the samples need Portuguese
+  voices (Kokoro and Piper generate them). A phrase may need a few rounds of tuning.
+- The T0 research says training runs on this Mac, on the processor only, and needs about 18 GB of downloaded audio.
+  The estimate is half a day for the first phrase and one to two hours for each phrase after it. None of this was
+  measured.
+- **Training is left for later (decided).** First the whole cycle stands up with listening by transcription and is
+  measured with your recordings. If the wake word alone fails too much, training comes in.
 
-**Trocar o nome ou a frase.** O modelo é por frase. Enquanto a frase nova não tem modelo treinado, vale a **escuta por
-transcrição**: a detecção de fala recorta cada fala, um whisper pequeno transcreve, e ele procura a frase no texto. Vale
-para qualquer frase na hora, com mais processador. Quando o modelo fica pronto e passa na medição da seção 12, a escuta
-troca sozinha para ele. Os modelos ficam guardados por frase: voltar a uma frase antiga não treina de novo.
+**Changing the name or the phrase.** The model is per phrase. While the new phrase has no trained model, **listening by
+transcription** applies: speech detection cuts out each utterance, a small whisper transcribes it, and it looks for the
+phrase in the text. It works for any phrase right away, with more processor. When the model is ready and passes the
+measurement in section 12, listening switches to it by itself. The models are kept per phrase: going back to an old
+phrase does not train again.
 
-O Vosk com gramática ficou de fora: a gramática dele só escolhe entre palavras que o modelo já conhece, e um nome
-inventado não está lá. Isso é o comportamento conhecido da ferramenta, não uma medição feita aqui.
+Vosk with a grammar was left out: its grammar only chooses among words the model already knows, and an invented name
+is not there. That is the known behavior of the tool, not a measurement made here.
 
-### 4.2 Onde isso se instala e quanto pesa
+### 4.2 Where it installs and how much it weighs
 
-- **A máquina (medido):** Apple M3 Pro, 18 GB de memória. Na hora da medição, 4,1 GB de swap já estavam em uso de 5,1.
-  Um portão ou um smoke do web-port rodando junto disputa essa memória.
-- **O que entra na memória (medido):** o whisper grande, o Kokoro, o detector e a detecção de fala somam 3,6 GB
-  carregados juntos; com o whisper pequeno também, 4,4 GB. Por isso o whisper grande sai da memória quando ninguém fala
-  e volta em 0,7 s. O pequeno fica, para a escuta.
-- **Onde mora:** um ambiente Python criado com o `uv`, na pasta de dados, e os modelos baixados no setup, com o tamanho
-  mostrado antes de baixar. Nada disso vai dentro do `.vsix` (ADR-0031). O `uv` e o compilador Swift já existem nesta
-  máquina **(medido)**; o Xcode inteiro não está instalado, só as ferramentas de linha de comando.
-- **A identidade do ajudante (medido, ADR-0036):** aberto de dentro do VS Code, o ajudante herda as permissões do VS
-  Code. Aberto pelo sistema, ele tem as próprias, com o nome dele. Com a assinatura simples, cada build de verdade troca
-  a identidade e perde a permissão. A saída é um certificado local, que só a pessoa cria, no Acesso às Chaves. Que a
-  permissão sobreviva a um build com esse certificado é **(a provar)**, na sessão com você presente.
+- **The machine (measured):** Apple M3 Pro, 18 GB of memory. At the time of the measurement, 4.1 GB of swap out of 5.1
+  were already in use. A web-port gate or smoke running at the same time competes for this memory.
+- **What goes into memory (measured):** the large whisper, Kokoro, the detector and speech detection add up to 3.6 GB
+  loaded together; with the small whisper too, 4.4 GB. That is why the large whisper leaves memory when nobody speaks
+  and comes back in 0.7 s. The small one stays, for listening.
+- **Where it lives:** a Python environment created with `uv`, in the data folder, and the models downloaded during
+  setup, with the size shown before downloading. None of this goes inside the `.vsix` (ADR-0031). `uv` and the Swift
+  compiler already exist on this machine **(measured)**; the full Xcode is not installed, only the command line tools.
+- **The helper's identity (measured, ADR-0036):** opened from inside VS Code, the helper inherits VS Code's
+  permissions. Opened by the system, it has its own, under its own name. With the simple signature, every real build
+  changes the identity and loses the permission. The way out is a local certificate, which only the person creates, in
+  Keychain Access. Whether the permission survives a build with that certificate is **(to prove)**, in the session with
+  you present.
 
-### 4.3 Inglês no meio do português
+### 4.3 English mixed into Portuguese
 
-Você fala nomes de skills, de projetos e termos em inglês no meio de uma frase em português ("roda o workflow-loop",
-"faz o deploy", "abre o pull request"). Isso tem de funcionar nos dois sentidos **(decidido)**.
+You say skill names, project names and English terms in the middle of a Portuguese sentence ("roda o workflow-loop"
+("run the workflow-loop"), "faz o deploy" ("do the deploy"), "abre o pull request" ("open the pull request")). This has
+to work in both directions **(decided)**.
 
-**Ao ouvir (proposta):**
+**When listening (proposed):**
 
-- **Um vocabulário vivo.** O serviço monta a lista do que você pode dizer: os nomes das skills de cada projeto e das
-  suas, os nomes dos projetos, os títulos das sessões e uma lista fixa de termos de desenvolvimento. A lista entra como
-  glossário em cada transcrição.
-- **Uma correção depois da transcrição.** O que o whisper escreveu perto de um termo conhecido volta para a forma certa
-  ("uorkflou lup" vira `workflow-loop`). A correção é conservadora: só troca quando a medição mostra que acerta mais do
-  que erra.
-- A legenda e o pedido que chega ao agente mostram o termo na forma certa.
+- **A live vocabulary.** The service builds the list of what you can say: the names of each project's skills and of
+  yours, the project names, the session titles and a fixed list of development terms. The list goes in as a glossary
+  in each transcription.
+- **A correction after transcription.** What whisper wrote close to a known term goes back to the right form ("uorkflou
+  lup" becomes `workflow-loop`). The correction is conservative: it only replaces when the measurement shows it gets
+  more right than wrong.
+- The caption and the request that reaches the agent show the term in the right form.
 
-**Ao falar (proposta):**
+**When speaking (proposed):**
 
-- **Termo em inglês com som de inglês, na mesma voz.** A voz em português lê inglês pelas regras do português. Para os
-  termos do vocabulário, a pronúncia vem do inglês, dentro da frase em português.
-- **Texto que não se lê como está vira texto falável:** `workflow-loop`, `ABC-123`, `PR #480`, um caminho de arquivo, um
-  endereço. A legenda mostra o original; a voz diz a forma falável.
+- **An English term with an English sound, in the same voice.** The Portuguese voice reads English by Portuguese rules.
+  For the vocabulary terms, the pronunciation comes from English, inside the Portuguese sentence.
+- **Text that cannot be read as it is becomes speakable text:** `workflow-loop`, `ABC-123`, `PR #480`, a file path, an
+  address. The caption shows the original; the voice says the speakable form.
 
-**Como se mede (seção 12):** um conjunto de frases em português com termos em inglês, dito por várias vozes. Ao ouvir,
-conta-se quantos termos chegam certos. Ao falar, a fala é transcrita de volta, e você ouve as amostras. A medição que
-vale é a com a sua voz.
+**How it is measured (section 12):** a set of Portuguese sentences with English terms, said by several voices. When
+listening, we count how many terms arrive right. When speaking, the speech is transcribed back, and you listen to the
+samples. The measurement that counts is the one with your voice.
 
-## 5. A persona padrão
+## 5. The default persona
 
-O que o filme mostra do TARS, e as fontes concordam:
+What the film shows of TARS, and the sources agree:
 
-- Ajustes numéricos de **honestidade** (90%) e **humor** (75%), que a pessoa muda falando. Mais tarde a honestidade
-  sobe para 95%.
-- Humor seco e sarcástico, dito sem mudar o tom. Brinca com a própria condição de máquina.
-- Fala curta, prática e leal. Aconselha, mas a decisão é da pessoa: ele não assume autoridade moral.
-- A frase-guia: honestidade absoluta nem sempre é a forma mais diplomática nem a mais segura de falar com seres
-  emocionais.
+- Numeric settings for **honesty** (90%) and **humor** (75%), which the person changes by speaking. Later honesty goes
+  up to 95%.
+- Dry, sarcastic humor, delivered without changing tone. It jokes about its own condition as a machine.
+- Short, practical and loyal speech. It advises, but the decision is the person's: it does not assume moral authority.
+- The guiding line: absolute honesty is not always the most diplomatic nor the safest way to talk to emotional beings.
 
-Como isso vira a persona padrão, o primeiro texto do arquivo editável **(proposta)**:
+How this becomes the default persona, the first text of the editable file **(proposed)**:
 
-- O prompt define o jeito de falar e os dois ajustes, com padrão 90% e 75%. "Humor 60%" muda o ajuste no cabeçalho do
-  arquivo, depois da sua autorização, e ele comenta a mudança com uma piada à altura do número novo. O texto do prompt
-  ele só reescreve do mesmo jeito: mostra a diferença e espera a autorização.
-- Resposta falada em português, em uma ou duas frases. O detalhe vai para a tela, nunca para a voz.
-- **Ele age, sem narrar (decidido em 29/11/2026).** Você pede, ele faz e conversa. De vez em quando ele pode dizer o
-  que vai fazer, quando soa natural. O que ele não faz é narrar cada passo nem repetir o pedido. Ficar calado
-  enquanto faz o que você pediu não é defeito. Isto vale com qualquer personalidade: é uma regra fixa do cérebro,
-  não do arquivo da persona.
-- Humor nunca no lugar da informação: primeiro o fato, depois a piada, se couber.
-- **O número do humor é a frequência (decidido em 28/11/2026).** Em 75%, no máximo uma piada a cada três respostas,
-  nunca em duas seguidas, e nenhuma quando ele pede autorização, relata um erro ou você está com pressa. Na primeira
-  conversa de verdade ele brincava em quase toda fala.
-- Quando não sabe ou não consegue, diz isso direto. Honestidade vence o humor.
-- Um ajuste de "discrição" não aparece no filme: fica de fora.
+- The prompt defines the way of speaking and the two settings, with defaults of 90% and 75%. "Humor 60%" changes the
+  setting in the file header, after your authorization, and it comments on the change with a joke that matches the new
+  number. The prompt text it only rewrites the same way: it shows the diff and waits for authorization.
+- Spoken answer in Portuguese, in one or two sentences. The detail goes to the screen, never to the voice.
+- **It acts, without narrating (decided on 29/11/2026).** You ask, it does and talks. Now and then it can say what it
+  is going to do, when that sounds natural. What it does not do is narrate each step or repeat the request. Staying
+  quiet while doing what you asked is not a defect. This holds with any personality: it is a fixed rule of the brain,
+  not of the persona file.
+- Humor never in place of information: first the fact, then the joke, if it fits.
+- **The humor number is the frequency (decided on 28/11/2026).** At 75%, at most one joke every three answers, never in
+  two in a row, and none when it asks for authorization, reports an error or you are in a hurry. In the first real
+  conversation it joked in almost every utterance.
+- When it does not know or cannot, it says so directly. Honesty beats humor.
+- A "discretion" setting does not appear in the film: it is left out.
 
-A personalidade é texto livre, e você pode escrever qualquer coisa nela. Por isso nenhuma regra de segurança mora no
-prompt: as regras da seção 9 valem no código, com qualquer personalidade.
+The personality is free text, and you can write anything in it. That is why no safety rule lives in the prompt: the
+rules of section 9 hold in the code, with any personality.
 
-## 6. O contexto de todos os projetos, sem estourar a conversa
+## 6. The context of every project, without blowing up the conversation
 
-Ele não recebe tudo de uma vez **(proposta)**:
+It does not get everything at once **(proposed)**:
 
-**Ele é um assistente geral (decidido, depois da primeira conversa de verdade, em 28/11/2026).** Naquela conversa a
-situação dos projetos entrava em todo turno, e ele repetia o estado do web-port a cada resposta. A regra agora:
+**It is a general assistant (decided, after the first real conversation, on 28/11/2026).** In that conversation the
+projects' situation went into every turn, and it repeated the web-port state in every answer. The rule now:
 
-- **A situação dos projetos é pedida, não empurrada.** Ela não entra mais nos turnos. Ele a busca por uma ferramenta
-  quando você pergunta dos projetos, das sessões ou do que espera você.
-- **Ele só toma a iniciativa por algo novo que precisa de você,** uma vez: uma sessão que passou a esperar, um loop
-  que parou com pergunta. Nunca repete o que já disse.
-- **Fora isso, ele responde ao que você falou,** sobre qualquer assunto, e faz o que você pediu.
+- **The projects' situation is pulled, not pushed.** It no longer goes into the turns. It fetches it through a tool
+  when you ask about the projects, the sessions or what waits for you.
+- **It only takes the initiative for something new that needs you,** once: a session that started waiting, a loop that
+  stopped with a question. It never repeats what it already said.
+- **Other than that, it answers what you said,** on any subject, and does what you asked.
 
-O que segue descreve o que ele consegue buscar:
+What follows describes what it can fetch:
 
-1. **A situação, quando você pede.** Um resumo curto, gerado pelo serviço a partir do estado que ele já tem:
-   projetos, sessões e o estado de cada uma, o que espera você, loops, contas e consumo. Ele entra junto com a sua fala,
-   no fim da conversa, e não no prompt de sistema: assim o começo da conversa não muda e não é cobrado de novo a cada
-   turno. Depois do primeiro, cada pedido leva só o que mudou.
-2. **O detalhe, sob demanda.** Ferramentas leem o quadro inteiro, o fim da conversa de uma sessão, um loop, as
-   pendências de um projeto, o diagnóstico de setup.
-3. **A memória entre dias.** Preferências, nomes de canais e atalhos vão para um arquivo de memória dele. Ele só grava
-   ali o que você disse, e com a sua autorização. Texto de fora nunca vira memória.
+1. **The situation, when you ask.** A short summary, generated by the service from the state it already has: projects,
+   sessions and the state of each one, what waits for you, loops, accounts and usage. It goes in together with your
+   utterance, at the end of the conversation, and not in the system prompt: that way the start of the conversation does
+   not change and is not charged again every turn. After the first one, each request carries only what changed.
+2. **The detail, on demand.** Tools read the whole board, the end of a session's conversation, a loop, a project's
+   pending items, the setup diagnosis.
+3. **Memory across days.** Preferences, channel names and shortcuts go to a memory file of its own. It only writes
+   there what you said, and with your authorization. Outside text never becomes memory.
 
-**As ferramentas também pesam.** O navegador, o Slack e as do próprio Crowd Control somam dezenas de ferramentas, e a
-lista inteira entra em cada turno. O cérebro carrega as do dia a dia e busca as outras quando precisa.
+**The tools weigh too.** The browser, Slack and Crowd Control's own tools add up to dozens of tools, and the whole list
+goes into every turn. The brain loads the everyday ones and fetches the others when it needs them.
 
-**A conta.**
+**The account.**
 
-- O assistente roda na conta em uso e troca de conta junto com as sessões (ADR-0018).
-- **Os conectores seguem a conta (medido nesta sessão):** com a conta da empresa, o Slack aparecia pedindo login; com a
-  conta pessoal, aparecem o Gmail e o Calendar, e o Slack não aparece. Ao trocar de conta, o alcance dele muda. Ele diz
-  o que perdeu, em vez de falhar calado.
-- **Os conectores entram um a um (medido).** A sessão dele não carrega as suas configurações do Claude Code, nem as
-  skills pessoais: um hook ou um servidor de fora escaparia do portão (ADR-0033). O serviço lê os conectores da conta e
-  passa só os permitidos. Passados assim, o Claude Docs, o Gmail e o Calendar conectaram.
-- **Sem limite em nenhuma conta,** ele avisa com a voz local, sem o modelo, e diz a hora em que a primeira conta volta.
+- The assistant runs on the account in use and switches account together with the sessions (ADR-0018).
+- **The connectors follow the account (measured in this session):** with the company account, Slack appeared asking for
+  login; with the personal account, Gmail and Calendar appear, and Slack does not. When the account changes, its reach
+  changes. It says what it lost, instead of failing silently.
+- **The connectors come in one by one (measured).** Its session does not load your Claude Code settings, nor the
+  personal skills: a hook or an outside server would escape the gate (ADR-0033). The service reads the account's
+  connectors and passes only the allowed ones. Passed that way, Claude Docs, Gmail and Calendar connected.
+- **With no limit left on any account,** it warns with the local voice, without the model, and says the time the first
+  account comes back.
 
-### 6.1 A conversa dele é uma conversa normal do Claude Code
+### 6.1 Its conversation is a normal Claude Code conversation
 
-**(decidido)** O assistente é uma conversa comum do Claude Code, como a conversa principal de qualquer sessão. Ela fica
-gravada onde o Claude Code grava as conversas, e um botão a abre no Claude Code.
+**(decided)** The assistant is an ordinary Claude Code conversation, like the main conversation of any session. It is
+saved where Claude Code saves conversations, and a button opens it in Claude Code.
 
-Como funciona **(proposta)**:
+How it works **(proposed)**:
 
-- **A conversa fica gravada,** numa pasta só dele (`<dados>/assistant/`). Ela aparece na lista de conversas do Claude
-  Code dessa pasta e continua de um dia para o outro.
-- **"Abrir no Claude Code"** é um botão na cara e um comando do VS Code. Ele abre um terminal do VS Code com
-  `claude --resume` nessa conversa, na conta em uso.
-- **Uso sincronizado, de mão dupla (decidido em 28/11/2026).** Com a conversa aberta no Claude Code, o terminal e a
-  voz são a mesma conversa, ao mesmo tempo:
-  - **Você fala:** a fala entra digitada no terminal, a resposta aparece ali e ele fala.
-  - **Você digita no terminal:** a resposta aparece ali e ele fala, se a voz estiver ligada.
-  - **Você escreve na cara:** vale como digitar no terminal.
-  - **Sem voz:** tudo acontece só em texto, nos dois lugares.
-  - A cara acompanha os dois caminhos: ouvindo, pensando, falando, e a legenda com o que foi dito.
-- **Ele abre a própria conversa quando você pede por voz (decidido em 28/11/2026).** "Abre a tua conversa" faz o
-  mesmo que o botão.
-- **Quem conduz.** Com a conversa aberta no terminal, conduz o Claude Code do terminal, e o serviço liga a voz a ele:
-  digita a sua fala, lê cada trecho da resposta quando ele termina e fala. Com ela fechada, conduz o serviço, como
-  hoje, e a fala sai frase a frase. É a mesma conversa nos dois casos: fechar o terminal não perde nada.
-- **"Para" cala a voz e interrompe o turno,** também no terminal.
-- **Resposta longa (proposta):** ele fala o começo e diz que o resto está na tela. Código e tabela não são lidos.
-- **(a construir)** Hoje, com a conversa no terminal, a fala é recusada e a cara avisa. Só o botão e o comando abrem.
-- **No terminal, é o Claude Code normal:** as ferramentas dele e os pedidos de permissão dele, com você no teclado. As
-  ferramentas do próprio assistente (mandar pedido a um agente, mexer em janelas, mandar mensagem) continuam passando
-  pelo portão da seção 9, venha a chamada do serviço ou do terminal. Para isso, elas ficam num servidor do próprio
-  serviço, que o terminal também usa.
-- **A personalidade vai junto:** o terminal abre com a personalidade e com o nome configurados.
+- **The conversation is saved,** in a folder of its own (`<dados>/assistant/`). It appears in Claude Code's conversation
+  list for that folder and carries on from one day to the next.
+- **"Abrir no Claude Code"** ("Open in Claude Code") is a button on the face and a VS Code command. It opens a VS Code
+  terminal with `claude --resume` on that conversation, on the account in use.
+- **Synchronized use, both ways (decided on 28/11/2026).** With the conversation open in Claude Code, the terminal and
+  the voice are the same conversation, at the same time:
+  - **You speak:** the utterance is typed into the terminal, the answer appears there and it speaks.
+  - **You type in the terminal:** the answer appears there and it speaks, if the voice is on.
+  - **You write on the face:** it counts as typing in the terminal.
+  - **No voice:** everything happens only as text, in both places.
+  - The face follows both paths: listening, thinking, speaking, and the caption with what was said.
+- **It opens its own conversation when you ask by voice (decided on 28/11/2026).** "Abre a tua conversa" ("Open your
+  conversation") does the same as the button.
+- **Who drives.** With the conversation open in the terminal, the Claude Code in the terminal drives, and the service
+  connects the voice to it: it types your utterance, reads each part of the answer when it finishes and speaks. With it
+  closed, the service drives, as today, and the speech comes out sentence by sentence. It is the same conversation in
+  both cases: closing the terminal loses nothing.
+- **"Para" ("Stop") silences the voice and interrupts the turn,** in the terminal too.
+- **Long answer (proposed):** it speaks the beginning and says the rest is on the screen. Code and tables are not read.
+- **(to build)** Today, with the conversation in the terminal, speech is refused and the face warns. Only the button
+  and the command open it.
+- **In the terminal, it is normal Claude Code:** its tools and its permission requests, with you at the keyboard. The
+  assistant's own tools (sending a request to an agent, handling windows, sending a message) still go through the gate
+  of section 9, whether the call comes from the service or from the terminal. For that, they live in a server of the
+  service itself, which the terminal also uses.
+- **The personality goes along:** the terminal opens with the configured personality and name.
 
-### 6.2 A casa do assistente e a memória
+### 6.2 The assistant home and the memory
 
-**A raiz dos projetos** é a pasta onde ficam os projetos que ele conhece: `~/Documents/dev` (o ajuste "pasta dos
-projetos", que o serviço já tem). É organização, não limite: ele enxerga um projeto dali mesmo sem estar aberto no VS
-Code, e alcança o resto pelas ferramentas da seção 7.
+**The projects root** is the folder where the projects it knows live: `~/Documents/dev` (the "pasta dos projetos"
+("projects folder") setting, which the service already has). It is organization, not a limit: it sees a project there
+even when it is not open in VS Code, and reaches the rest through the tools of section 7.
 
-**A casa dele (decidido)** é uma pasta própria dentro da raiz, ao lado dos projetos:
+**Its home (decided)** is a folder of its own inside the root, next to the projects:
 
 ```
 ~/Documents/dev/assistant/
@@ -342,456 +356,479 @@ Code, e alcança o resto pelas ferramentas da seção 7.
   projects/      um cartão curto por projeto
 ```
 
-- A pasta é um repositório git local. Cada mudança de memória ou de personalidade tem histórico, e "desfaz" é um revert.
-- A conversa dele usa essa pasta como pasta de trabalho. É dela que o Claude Code abre a conversa (seção 6.1).
-- **Nada dele vaza para os projetos.** Um `CLAUDE.md` posto direto em `~/Documents/dev` seria carregado por toda sessão
-  de todo projeto abaixo dela. Por isso as instruções dele ficam na pasta dele.
-- O que é do serviço continua em `~/.crowd-control`: o banco, o token e os modelos de voz.
-- O nome da pasta é um ajuste. O padrão é `assistant`, e não o nome do assistente.
+- The folder is a local git repository. Each memory or personality change has history, and "undo" is a revert.
+- Its conversation uses this folder as its working folder. It is from there that Claude Code opens the conversation
+  (section 6.1).
+- **Nothing of its own leaks into the projects.** A `CLAUDE.md` placed directly in `~/Documents/dev` would be loaded by
+  every session of every project below it. That is why its instructions stay in its folder.
+- What belongs to the service stays in `~/.crowd-control`: the database, the token and the voice models.
+- The folder name is a setting. The default is `assistant`, and not the assistant's name.
 
-**Para não carregar o que não usa (proposta):**
+**So it does not load what it does not use (proposed):**
 
-- **Sempre no contexto:** as regras, a personalidade, o índice de memória e a situação dos projetos.
-- **Sob demanda:** cada nota de memória, o detalhe de uma sessão, um loop.
-- **Um cartão por projeto:** umas 30 linhas com o que o projeto é, como roda, onde está o plano e quais skills tem. Ele
-  é gerado uma vez, do `CLAUDE.md` e do README do projeto, e refeito quando esses arquivos mudam. Assim ele não relê o
-  `CLAUDE.md` inteiro de um projeto a cada pergunta.
-- **Leitura de arquivos dos projetos:** só para leitura, dentro da raiz. Fora da raiz, pede autorização.
+- **Always in context:** the rules, the personality, the memory index and the projects' situation.
+- **On demand:** each memory note, the detail of a session, a loop.
+- **One card per project:** some 30 lines with what the project is, how it runs, where the plan is and which skills it
+  has. It is generated once, from the project's `CLAUDE.md` and README, and rebuilt when those files change. That way
+  it does not reread a project's whole `CLAUDE.md` for every question.
+- **Reading the projects' files:** read only, inside the root. Outside the root, it asks for authorization.
 
-**Arquivos de segredo: `.env` e afins (decidido: dá para liberar).**
+**Secret files: `.env` and the like (decided: they can be opened).**
 
-- **O padrão é usar sem ler (proposta).** O que ele manda rodar recebe os valores do `.env` no ambiente, como os scripts
-  das skills já recebem. Ele vê o nome das chaves e o arquivo, e não vê os valores.
-- **Uma chave por projeto libera a leitura.** Com ela ligada, ele lê o arquivo. Ligar a chave é uma mudança de ajuste,
-  com a sua autorização.
-- **O valor lido nunca é falado, mostrado nem gravado.** O serviço conhece os valores que entregou e os mascara na voz,
-  na legenda, no registro de eventos e na memória.
-- Digitar uma senha ou um código numa tela pede a sua autorização toda vez, como diz a seção 9.
+- **The default is to use without reading (proposed).** What it has run receives the `.env` values in the environment,
+  as the skills' scripts already do. It sees the key names and the file, and does not see the values.
+- **A switch per project opens reading.** With it on, it reads the file. Turning the switch on is a settings change,
+  with your authorization.
+- **A value it read is never spoken, shown or saved.** The service knows the values it handed over and masks them in
+  the voice, in the caption, in the event record and in the memory.
+- Typing a password or a code on a screen asks for your authorization every time, as section 9 says.
 
-### 6.3 As regras de cada projeto, na hora certa
+### 6.3 Each project's rules, at the right time
 
-Cada projeto tem as próprias regras: o `CLAUDE.md`, o `CLAUDE.local.md`, a pasta de regras, as skills e a memória do
-Claude daquele projeto. Você também tem as suas regras gerais, em `~/.claude/CLAUDE.md`. **O assistente não trabalha
-fora delas (decidido).** Carregar tudo de todos os projetos de uma vez não cabe e não é preciso. São três camadas
-**(proposta)**:
+Each project has its own rules: the `CLAUDE.md`, the `CLAUDE.local.md`, the rules folder, the skills and the Claude
+memory of that project. You also have your general rules, in `~/.claude/CLAUDE.md`. **The assistant does not work
+outside them (decided).** Loading everything from every project at once does not fit and is not needed. There are three
+layers **(proposed)**:
 
-1. **Quem faz o trabalho de um projeto é o agente daquele projeto.** O assistente não tem terminal nem escreve arquivo
-   de projeto: ele abre ou usa uma sessão do Claude Code na pasta do projeto, e essa sessão carrega as regras, as skills
-   e a memória do projeto sozinha, como hoje. O processo do projeto continua valendo: se a regra manda começar pela
-   pergunta de entrada, é o agente que pergunta, e o assistente só leva a pergunta até você.
-   - **Todo agente que ele lança nasce dentro da pasta do projeto (decidido),** ou de uma worktree dele. Nunca na
-     raiz dos projetos, nunca na casa do assistente. Assim o agente carrega só as regras daquele projeto e não vê os
-     outros.
-   - O agente não recebe a conversa do assistente, a memória dele nem o cartão de outro projeto. Recebe o pedido, com
-     o que você disse.
-   - Uma pasta que não é um projeto conhecido é recusada. Para abrir um agente fora dos projetos, ele pede autorização.
-2. **O cartão do projeto traz as regras de quem pede.** Além do que o projeto é, o cartão resume o que vale ao pedir e
-   ao falar daquele projeto: como um trabalho começa, o que pede o seu aval, o que nunca se faz, e como se escreve o que
-   sai. Ele aponta o arquivo de cada regra. As fontes são o `CLAUDE.md`, o `CLAUDE.local.md`, a pasta de regras e o
-   índice da memória do Claude daquele projeto. As suas regras gerais viram um cartão próprio, sempre presente.
-3. **O serviço entrega a regra na hora, e não conta com a lembrança do modelo.**
-   - Quando a sua fala cita um projeto, uma sessão dele ou uma skill dele, o cartão desse projeto vai junto, se ainda
-     não está na conversa ou se mudou.
-   - Antes de qualquer ferramenta que age num projeto, o serviço confere se o cartão está na conversa. Se não está, a
-     ferramenta devolve o cartão e pede a chamada de novo.
-   - Antes de um texto que sai para outra pessoa (mensagem, comentário, descrição), entram as regras de escrita
-     inteiras, as suas e as do projeto, e não o resumo.
-   - Para o detalhe, ele lê o arquivo da regra. Esses arquivos e a memória do Claude de cada projeto contam como
-     leitura livre, mesmo ficando fora da raiz dos projetos.
+1. **The one who does a project's work is that project's agent.** The assistant has no terminal and does not write
+   project files: it opens or uses a Claude Code session in the project folder, and that session loads the project's
+   rules, skills and memory by itself, as today. The project's process still applies: if the rule says to start with
+   the entry question, it is the agent that asks, and the assistant only carries the question to you.
+   - **Every agent it launches is born inside the project folder (decided),** or in one of its worktrees. Never in the
+     projects root, never in the assistant home. That way the agent loads only that project's rules and does not see
+     the others.
+   - The agent does not get the assistant's conversation, its memory or another project's card. It gets the request,
+     with what you said.
+   - A folder that is not a known project is refused. To open an agent outside the projects, it asks for
+     authorization.
+2. **The project card carries the rules for whoever asks.** Besides what the project is, the card sums up what applies
+   when asking for something and talking about that project: how a piece of work starts, what needs your approval, what
+   is never done, and how outgoing text is written. It points to the file of each rule. The sources are the
+   `CLAUDE.md`, the `CLAUDE.local.md`, the rules folder and the index of that project's Claude memory. Your general
+   rules become a card of their own, always present.
+3. **The service delivers the rule at the right time, and does not count on the model's recall.**
+   - When your utterance mentions a project, one of its sessions or one of its skills, that project's card goes along,
+     if it is not yet in the conversation or if it changed.
+   - Before any tool that acts on a project, the service checks whether the card is in the conversation. If it is not,
+     the tool returns the card and asks for the call again.
+   - Before a text that goes out to another person (a message, a comment, a description), the full writing rules come
+     in, yours and the project's, and not the summary.
+   - For the detail, it reads the rule file. Those files and each project's Claude memory count as free reading, even
+     when they sit outside the projects root.
 
-O resumo pode perder uma regra. Por isso ele serve a quem pede e a quem conversa. Quem executa lê as regras inteiras,
-porque é a sessão do próprio projeto.
+The summary can lose a rule. That is why it serves whoever asks and whoever talks. Whoever executes reads the full rules,
+because it is the project's own session.
 
-Aberta no Claude Code, a conversa dele carrega as suas regras gerais sozinha, e o `CLAUDE.md` da casa manda ler o
-cartão de um projeto antes de agir nele.
+Opened in Claude Code, its conversation loads your general rules by itself, and the home's `CLAUDE.md` says to read a
+project's card before acting on it.
 
-## 7. O que ele controla, e como
+## 7. What it controls, and how
 
-**O cérebro tem uma lista fechada de ferramentas (proposta).** Ele não tem terminal próprio nem escreve arquivos fora
-da pasta de dados dele. Com um terminal livre, qualquer regra da seção 9 seria contornada com um comando.
+**The brain has a closed list of tools (proposed).** It has no terminal of its own and does not write files outside its
+data folder. With a free terminal, any rule of section 9 would be bypassed with a command.
 
-| Área | Como | Regra |
+| Area | How | Rule |
 |---|---|---|
-| Agentes dos projetos | O pedido entra digitado no terminal da sessão, pela janela dona do terminal | **Só com a sessão parada, esperando um pedido.** O estado vem dos hooks. Um texto digitado com a sessão mostrando uma pergunta ou um pedido de permissão viraria resposta. O texto entra como colagem, num bloco só. Sessão fora do VS Code: ele só avisa |
-| Perguntas dos agentes | Ele lê a pergunta e as opções em voz alta e passa a sua escolha | Nunca escolhe por você. Pedido de permissão e portão de produção: só na tela **(decidido)** |
-| Trabalho de projeto | Ele manda o agente do projeto fazer | Ele mesmo não faz. As skills de um projeto só existem na pasta do projeto, e a sessão dele não carrega skill nenhuma (ADR-0033) |
-| Loops | Ferramentas do Crowd Control | Pausar, retomar e trocar o modo |
-| Aplicativos e janelas | O ajudante nativo: abrir app, trazer janela, listar janelas, mostrar notificação | Um conjunto pequeno e nosso. Um servidor pronto de terceiros roda qualquer script |
-| Navegador | Claude in Chrome **(decidido, preferido)**; Playwright quando fizer sentido isolar | Abrir e ler é livre. **Clicar, digitar e enviar pedem autorização:** com um navegador dá para mandar mensagem, mesclar e publicar, e o portão não sabe o que cada botão faz. O Claude in Chrome conecta numa sessão do assistente, com 20 ferramentas, todas na tabela do portão **(medido)** |
-| Slack | O conector da conta, quando ela tem um. A conta em uso hoje não tem o Slack **(medido)**. Reserva: o Slack no navegador | Lê livre. Envia com autorização |
-| Teams | O Teams no navegador ou no app **(decidido: pela tela)** | Lê livre. Com o envio desligado, a ferramenta de enviar não existe, e o portão recusa digitar no Teams |
-| "Preciso de você" | Ferramenta `assistant.askYou` | Traz para a frente a janela que precisa de você, diz o que falta, mostra na cara e espera o seu "pronto". Então continua de onde parou |
+| Projects' agents | The request is typed into the session's terminal, through the window that owns the terminal | **Only with the session idle, waiting for a request.** The state comes from the hooks. Text typed while the session shows a question or a permission request would become an answer. The text goes in as a paste, in a single block. A session outside VS Code: it only warns |
+| Agents' questions | It reads the question and the options out loud and passes on your choice | It never chooses for you. Permission request and production gate: screen only **(decided)** |
+| Project work | It tells the project's agent to do it | It does not do it itself. A project's skills only exist in the project folder, and its session loads no skill at all (ADR-0033) |
+| Loops | Crowd Control tools | Pause, resume and change the mode |
+| Applications and windows | The native helper: open an app, bring a window forward, list windows, show a notification | A small set of our own. A ready-made third-party server runs any script |
+| Browser | Claude in Chrome **(decided, preferred)**; Playwright when isolating makes sense | Opening and reading are free. **Clicking, typing and sending ask for authorization:** with a browser you can send a message, merge and publish, and the gate does not know what each button does. Claude in Chrome connects in an assistant session, with 20 tools, all in the gate table **(measured)** |
+| Slack | The account's connector, when it has one. The account in use today does not have Slack **(measured)**. Fallback: Slack in the browser | Reads freely. Sends with authorization |
+| Teams | Teams in the browser or in the app **(decided: through the screen)** | Reads freely. With sending off, the send tool does not exist, and the gate refuses typing in Teams |
+| "Preciso de você" ("I need you") | Tool `assistant.askYou` | It brings to the front the window that needs you, says what is missing, shows it on the face and waits for your "pronto" ("done"). Then it continues where it stopped |
 
-**Permissões do macOS** que o setup pede, uma por uma, com o motivo, todas em nome do ajudante: microfone,
-acessibilidade e automação (apps e janelas), gravação de tela (só se ele precisar ler uma tela).
+**macOS permissions** that setup asks for, one by one, with the reason, all in the helper's name: microphone,
+accessibility and automation (apps and windows), screen recording (only if it needs to read a screen).
 
-## 8. A cara
+## 8. The face
 
-**Onde ela aparece**
+**Where it appears**
 
-- Uma aba da extensão, no painel do Crowd Control, **no topo, acima das outras listas (decidido)**. Ela traz o nome
-  configurado no título, a cara, a legenda do que ele ouviu e disse, e os controles.
-- Um botão fixo na barra de status, com o nome configurado e destaque de cor. Ele abre a cara numa **janela nativa do
-  ajudante (decidido)**: sempre na frente, sobre um aplicativo em tela cheia e em todos os espaços, com tamanho livre,
-  e sem roubar o foco do que você digita. Ela mostra a mesma página da aba, num formato compacto. Não depende de
-  janela nenhuma do VS Code e não pede permissão.
-  - **A janela recebe o mouse (decidido em 28/11/2026).** Os botões respondem, a dica aparece e arrastar pelo corpo
-    move a janela. Na primeira versão o clique passava para o que estava atrás: os botões não respondiam e o botão
-    direito abria o menu do VS Code.
-  - **Compacta, ela é um círculo de vidro (decidido em 28/11/2026):** fundo semitransparente, com o desfoque do que
-    está atrás. O nome, a linha e o estado ficam alinhados ao centro.
-  - **O botão direito abre o menu da janela (decidido):** maximizar, tela cheia, voltar ao tamanho compacto, sempre
-    na frente e esconder. Em tela cheia ela ocupa um espaço próprio do macOS, como qualquer aplicativo: você passa
-    para ela e para as outras telas com os gestos. A conversa por voz não depende de a janela estar à vista.
-  - Maximizada ou em tela cheia, a página mostra o formato inteiro: a linha grande, a legenda, os controles e o que
-    espera autorização. Compacta, mostra só a linha, o estado, falar e mudo.
-  - O botão direito abre esse menu em qualquer ponto da janela, em qualquer formato.
-  - **(a provar)** O comportamento sobre tela cheia, o foco do teclado e a memória que ela soma.
-  - Windows e Linux ficam para depois: lá, um widget Electron faria o mesmo papel.
-- O botão de mudo fica na cara e na barra de status, e mostra se ele está ouvindo.
-- **Os botões da cara são discretos (decidido):** só o ícone, pequeno, sem rótulo e sem preenchimento, com a dica
-  ao passar o mouse. O nome de cada um continua existindo para leitor de tela.
-- **Cada botão tem um desenho próprio (decidido em 28/11/2026).** O microfone é você falar com ele. A orelha é ele
-  ouvir ou não ouvir. A mão e a seta dupla são o modo manual e o automático. O estado de cada botão se lê no desenho,
-  sem passar o mouse. Na primeira versão, falar e mudo eram dois microfones.
-- **O botão do modo (decidido em 28/11/2026)** troca entre manual e automático, como o shift+tab do Claude Code. Ver a
-  seção 9.1.
-- **Modelo e esforço na cara (decidido em 28/11/2026).** Dois seletores trocam o modelo da conversa e o nível de
-  esforço do raciocínio. A lista de modelos e os níveis que cada um aceita vêm do próprio Claude Code.
-- **O nome é uma marca d'água (decidido em 28/11/2026).** O nome do assistente fica em caixa alta, em letra grande,
-  centralizado no fundo da cara, atrás da linha. O estado passa para o lugar onde o nome ficava.
-- **Depois, a linha diz o estado sozinha (decidido em 28/11/2026).** A linha e os sinais passam a mostrar se ele está
-  ouvindo, pensando, falando ou esperando você. Quando isso estiver pronto, o texto do estado sai e a cara ocupa o
-  espaço desde o topo da aba. Ela fica só com o nome no fundo, a linha e os botões que aparecem com o mouse. O estado
-  continua existindo para leitor de tela.
-- **Em repouso, a cara não mostra botão nenhum (decidido em 28/11/2026).** Os controles só aparecem quando o mouse
-  entra na cara, e somem quando ele sai. O botão do modo segue a mesma regra: em repouso não há marca do modo
-  **(decidido em 29/11/2026)**. O modo continua dito a quem usa leitor de tela e na dica da barra de status.
-- **O círculo compacto é maior (decidido em 29/11/2026):** 240 pontos por padrão, e dá para aumentar até 480.
-- A cara mostra o que espera autorização, item por item, com um botão em cada um, e o que só vale com clique.
+- An extension tab, in the Crowd Control panel, **at the top, above the other lists (decided)**. It carries the
+  configured name in the title, the face, the caption of what it heard and said, and the controls.
+- A fixed button in the status bar, with the configured name and a color highlight. It opens the face in a **native
+  helper window (decided)**: always on top, over a full-screen application and in every space, freely sized, and
+  without stealing focus from what you type. It shows the same page as the tab, in a compact format. It does not depend
+  on any VS Code window and asks for no permission.
+  - **The window takes the mouse (decided on 28/11/2026).** The buttons respond, the tooltip appears and dragging by the
+    body moves the window. In the first version the click passed through to whatever was behind: the buttons did not
+    respond and the right button opened the VS Code menu.
+  - **Compact, it is a glass circle (decided on 28/11/2026):** a semi-transparent background, with a blur of what is
+    behind. The name, the line and the state are aligned to the center.
+  - **The right button opens the window menu (decided):** maximize, full screen, back to compact size, always on top and
+    hide. In full screen it takes a macOS space of its own, like any application: you move to it and to the other
+    screens with gestures. The voice conversation does not depend on the window being in view.
+  - Maximized or in full screen, the page shows the full format: the large line, the caption, the controls and what
+    waits for authorization. Compact, it shows only the line, the state, talk and mute.
+  - The right button opens that menu at any point of the window, in any format.
+  - **(to prove)** The behavior over full screen, keyboard focus and the memory it adds.
+  - Windows and Linux are left for later: there, an Electron widget would play the same role.
+- The mute button sits on the face and in the status bar, and shows whether it is listening.
+- **The face buttons are discreet (decided):** icon only, small, with no label and no fill, with the tooltip on hover.
+  The name of each one still exists for screen readers.
+- **Each button has its own drawing (decided on 28/11/2026).** The microphone is you talking to it. The ear is it
+  listening or not listening. The hand and the double arrow are manual and automatic mode. The state of each button
+  reads from the drawing, without hovering. In the first version, talk and mute were two microphones.
+- **The mode button (decided on 28/11/2026)** switches between manual and automatic, like shift+tab in Claude Code.
+  See section 9.1.
+- **Model and effort on the face (decided on 28/11/2026).** Two selectors change the conversation model and the
+  reasoning effort level. The list of models and the levels each one accepts come from Claude Code itself.
+- **The name is a watermark (decided on 28/11/2026).** The assistant's name sits in capitals, in large letters,
+  centered in the background of the face, behind the line. The state moves to where the name used to be.
+- **Later, the line tells the state by itself (decided on 28/11/2026).** The line and the signs start to show whether
+  it is listening, thinking, speaking or waiting for you. When that is ready, the state text goes away and the face
+  takes the space from the top of the tab. It keeps only the name in the background, the line and the buttons that
+  appear with the mouse. The state still exists for screen readers.
+- **At rest, the face shows no button at all (decided on 28/11/2026).** The controls only appear when the mouse enters
+  the face, and disappear when it leaves. The mode button follows the same rule: at rest there is no mode mark
+  **(decided on 29/11/2026)**. The mode is still announced to screen reader users and in the status bar tooltip.
+- **The compact circle is larger (decided on 29/11/2026):** 240 points by default, and it can grow up to 480.
+- The face shows what waits for authorization, item by item, with a button on each, and what only counts with a click.
 
-**Como ela é (proposta)**
+**What it looks like (proposed)**
 
-- Uma linha horizontal, como a de um osciloscópio, desenhada num shader WebGL. Parada, ela respira devagar.
-- **Ouvindo:** a linha reage ao nível do microfone.
-- **Pensando:** ondas que correm de um lado para o outro, com ruído e pequenos cortes, como interferência.
-- **Falando:** a linha segue o nível da voz dele, com distorção e um eco fantasma atrás.
-- **Esperando você:** a linha fica âmbar e pulsa.
-- **Mudo:** a linha fica reta e apagada.
-- **A linha é a mesma em todo lugar (decidido):** a aba do VS Code e a janela solta mostram a mesma página, com o mesmo
-  efeito. O formato compacto muda o que cabe em volta da linha, nunca o desenho dela.
-- **Para depois (decidido):** a cor da linha vira um ajuste. Cada assistente tem a própria cor, igual dentro e fora do
-  VS Code, e ela é a identidade visual daquele assistente. Por isso a cor é um parâmetro só do desenho, desde já.
-- Referências de partida: os componentes Siri Wave e Dither Orb (WebGL, licença a conferir) e o visualizador "aura" da
-  LiveKit. A cor e a forma seguem os tokens do tema do VS Code.
+- A horizontal line, like an oscilloscope's, drawn in a WebGL shader. At rest, it breathes slowly.
+- **Listening:** the line reacts to the microphone level.
+- **Thinking:** waves that run from one side to the other, with noise and small cuts, like interference.
+- **Speaking:** the line follows the level of its voice, with distortion and a ghost echo behind.
+- **Waiting for you:** the line turns amber and pulses.
+- **Mute:** the line goes flat and dim.
+- **The line is the same everywhere (decided):** the VS Code tab and the standalone window show the same page, with the
+  same effect. The compact format changes what fits around the line, never its drawing.
+- **For later (decided):** the line color becomes a setting. Each assistant has its own color, the same inside and
+  outside VS Code, and it is that assistant's visual identity. That is why the color is a drawing-only parameter, from
+  now on.
+- Starting references: the Siri Wave and Dither Orb components (WebGL, license to check) and LiveKit's "aura"
+  visualizer. The color and the shape follow the VS Code theme tokens.
 
-**Sinais desenhados com a linha**
+**Signs drawn with the line**
 
-- A linha é um traço que desenha. Ela se dobra num sinal em 0,4 s, segura 1,2 s e volta. Um sinal pode trocar por
-  outro sem passar pela linha. É o mesmo traço: o mesmo brilho, a mesma cor, os mesmos fios e a mesma distorção.
-- Cada sinal é um caminho de poucos traços, como num osciloscópio em modo XY. Entre dois traços a caneta sobe, e o
-  trecho não aparece. Enquanto ele fala, o sinal treme com a voz.
-- O sinal fica no centro e ocupa 66% do lado menor da tela. Todo sinal cabe no círculo da janela compacta.
-- **Cada estado tem uma forma, que fica enquanto o estado dura:**
-  - dormindo (só atende pelo nome): um olho fechado, com cílios;
-  - em conversa, sem ninguém falando: a linha reta;
-  - ouvindo: uma volta no meio da linha, que treme com o microfone;
-  - pensando: três pontos que sobem e descem em sequência;
-  - falando: a onda da voz, que nunca fica reta enquanto ele fala;
-  - esperando você: o cadeado, em âmbar, pulsando, com a onda mais calma para o cadeado ler bem;
-  - no mudo: a linha apagada e partida no meio.
-- **Ouvindo e falando, a onda segue o som.** A forma vem do espectro (24 faixas, do grave ao agudo): o grave mexe as
-  ondas longas, o agudo a ondulação fina, e a intensidade dá a altura. Uma voz grave, um "s" agudo e o silêncio
-  desenham linhas diferentes. Cada faixa sobe rápido e desce devagar. Sem espectro, vale a onda de antes. Com
-  movimento reduzido, a resposta é mais calma. Um sinal segurado enquanto ele fala treme com as mesmas faixas.
-- **Ao entrar num estado:** mudo começa com o x; a conversa que fecha começa com o "z z". Os outros estados mudam de
-  forma direto, e a própria dobra é a transição.
-- A forma não depende da cor: um teste compara as formas de todos os pares de estados, em silêncio e com voz, com e sem
-  movimento reduzido.
-- **De onde vem o sinal:**
-  - do estado: já existe, é a forma e o sinal de entrada acima;
-  - do resultado de uma ação: feito, recusado, esperando autorização. O serviço dispara, sem o modelo (a fazer);
-  - da reação dele a uma fala, escolhida de uma lista fechada. Ele não desenha livremente (a fazer).
-- **Primeiro conjunto:** feito, recusado, dúvida, atenção, pensando, cadeado, coração, sorriso, piscadela, joinha,
-  sono, lupa, envelope, relógio, lâmpada, nota musical, seta para cima e infinito.
-- **Letras e números** saem da fonte Hershey de um traço só, feita para plotter, com os acentos do português. O texto
-  ocupa uma linha curta, até 16 letras. O aviso que a licença exige está em `THIRD_PARTY_NOTICES.md`.
-- **A galeria** (`/assistant/signs`, só pelo endereço) toca cada sinal, escreve um texto, alimenta um espectro de
-  exemplo (voz grave, consoante aguda, música, silêncio) e mostra os estados lado a lado, sem nome, para conferir se dá
-  para adivinhar.
-- **Limites:** no máximo um sinal por resposta, nunca no lugar de uma informação. A frequência das reações segue o
-  ajuste de humor. Com movimento reduzido, o sinal aparece e some esmaecendo, sem viagem.
+- The line is a stroke that draws. It bends into a sign in 0.4 s, holds 1.2 s and goes back. A sign can switch to
+  another without passing through the line. It is the same stroke: the same glow, the same color, the same threads and
+  the same distortion.
+- Each sign is a path of a few strokes, like an oscilloscope in XY mode. Between two strokes the pen lifts, and the
+  segment does not show. While it speaks, the sign trembles with the voice.
+- The sign sits in the center and takes 66% of the screen's shorter side. Every sign fits in the circle of the compact
+  window.
+- **Each state has a shape, which stays while the state lasts:**
+  - asleep (only answers to its name): a closed eye, with lashes;
+  - in conversation, with nobody speaking: the flat line;
+  - listening: a loop in the middle of the line, which trembles with the microphone;
+  - thinking: three dots that rise and fall in sequence;
+  - speaking: the voice wave, which never goes flat while it speaks;
+  - waiting for you: the padlock, in amber, pulsing, with the wave calmer so the padlock reads well;
+  - on mute: the line dimmed and broken in the middle.
+- **Listening and speaking, the wave follows the sound.** The shape comes from the spectrum (24 bands, from low to
+  high): the lows move the long waves, the highs the fine ripple, and the intensity gives the height. A deep voice, a
+  high "s" and silence draw different lines. Each band rises fast and falls slowly. With no spectrum, the earlier wave
+  applies. With reduced motion, the response is calmer. A sign held while it speaks trembles with the same bands.
+- **On entering a state:** mute starts with the x; the conversation that closes starts with the "z z". The other states
+  change shape directly, and the bend itself is the transition.
+- The shape does not depend on the color: a test compares the shapes of every pair of states, in silence and with
+  voice, with and without reduced motion.
+- **Where the sign comes from:**
+  - from the state: it already exists, it is the shape and the entry sign above;
+  - from the result of an action: done, refused, waiting for authorization. The service fires it, without the model
+    (to do);
+  - from its reaction to an utterance, chosen from a closed list. It does not draw freely (to do).
+- **First set:** done, refused, doubt, attention, thinking, padlock, heart, smile, wink, thumbs up, sleep, magnifying
+  glass, envelope, clock, light bulb, musical note, up arrow and infinity.
+- **Letters and numbers** come from the single-stroke Hershey font, made for plotters, with the Portuguese accents. The
+  text takes a short line, up to 16 letters. The notice the license requires is in `THIRD_PARTY_NOTICES.md`.
+- **The gallery** (`/assistant/signs`, only by address) plays each sign, writes a text, feeds a sample spectrum (deep
+  voice, high consonant, music, silence) and shows the states side by side, unnamed, to check whether they can be
+  guessed.
+- **Limits:** at most one sign per answer, never in place of information. The frequency of the reactions follows the
+  humor setting. With reduced motion, the sign appears and disappears by fading, without travel.
 
-O nível do som chega à cara umas 30 vezes por segundo, por um canal que **não grava** no registro de eventos. O canal
-de hoje grava tudo o que passa por ele.
+The sound level reaches the face some 30 times per second, through a channel that **does not save** to the event
+record. Today's channel saves everything that passes through it.
 
-## 9. Autorização
+## 9. Authorization
 
-Estas regras valem para qualquer nome e qualquer personalidade. Elas não são ajustes.
+These rules hold for any name and any personality. They are not settings.
 
-### 9.1 Modo automático e cinco classes
+### 9.1 Automatic mode and five classes
 
-**Dois modos, como no Claude Code (decidido em 28/11/2026).** Um botão na janela dele troca o modo, como o shift+tab.
+**Two modes, as in Claude Code (decided on 28/11/2026).** A button in its window switches the mode, like shift+tab.
 
-- **Automático, o padrão (decidido em 29/11/2026):** você pede, ele faz. Ele só para em dois casos: quando a ação é
-  arriscada, ou quando ela não é o que você pediu. Na terceira conversa de verdade, no manual, ele pediu o seu sim
-  para fechar um anúncio e para desenhar num gráfico que você tinha acabado de pedir.
-- **Manual:** todo clique no navegador e toda ação conferida pedem o seu sim.
+- **Automatic, the default (decided on 29/11/2026):** you ask, it does. It only stops in two cases: when the action is
+  risky, or when it is not what you asked. In the third real conversation, in manual, it asked for your yes to close an
+  ad and to draw on a chart you had just asked for.
+- **Manual:** every click in the browser and every checked action ask for your yes.
 
-A tabela descreve o modo automático.
+The table describes automatic mode.
 
-| Classe | Exemplos | Como sai |
+| Class | Examples | How it goes out |
 |---|---|---|
-| **Livre** | Ler mensagens, abrir app, trazer janela, abrir e ler página, clicar, rolar e usar o teclado no navegador, pausar um loop | Ele faz |
-| **Conferida** | Digitar e enviar formulário no navegador, mandar mensagem ou e-mail, publicar, mesclar, lançar horas, pedir algo a um agente, gravar na memória | Um conferidor separado compara a ação com o que você pediu. É o que você pediu: sai. Não é: ele pede a sua autorização, pelas regras da 9.3 |
-| **Com a sua confirmação, sempre** | Digitar senha, código de verificação ou dado de pagamento. Mudar um ajuste dele que o faz ouvir ou alcançar mais, apagar com volta, desfazer a memória | Voz ou clique, pelas regras da 9.3 |
-| **Só na tela** | Produção e ambientes, apagar sem volta, pedido de permissão de um agente **(decidido)** | Ele traz a tela para a frente e você clica ou responde lá. Voz não vale |
-| **Nunca** | Ler um arquivo de segredo sem a leitura ligada no projeto, agir no Teams com o envio desligado, gravar na memória o que você não disse | Ele diz que não pode e por quê |
+| **Free** | Reading messages, opening an app, bringing a window forward, opening and reading a page, clicking, scrolling and using the keyboard in the browser, pausing a loop | It does it |
+| **Checked** | Typing and submitting a form in the browser, sending a message or an e-mail, publishing, merging, logging hours, asking an agent for something, saving to memory | A separate checker compares the action with what you asked. It is what you asked: it goes out. It is not: it asks for your authorization, under the rules of 9.3 |
+| **With your confirmation, always** | Typing a password, a verification code or payment data. Changing one of its settings that makes it listen or reach more, reversible deletion, undoing memory | Voice or click, under the rules of 9.3 |
+| **Screen only** | Production and environments, irreversible deletion, an agent's permission request **(decided)** | It brings the screen to the front and you click or answer there. Voice does not count |
+| **Never** | Reading a secret file without reading turned on in the project, acting in Teams with sending off, saving to memory what you did not say | It says it cannot and why |
 
-- **O conferidor** é uma chamada separada, sem ferramentas. Ele vê o que você falou nesta conversa e a ação exata. Ele
-  não vê a explicação do cérebro. Na dúvida, ou se ele não responde a tempo, a ação espera o seu sim.
-- **O que ele confere:** se a ação é o que você pediu ou um passo necessário disso, e se ela não envia, publica, apaga
-  ou gasta além do pedido. Um texto de página, de mensagem ou de outro agente nunca conta como pedido seu.
-- **O ajuste é `autonomy`:** `auto` (padrão) ou `manual`. O botão da janela troca na hora, porque o clique é seu.
-  Pedir por voz para ir ao automático pede a sua confirmação. Voltar ao manual é livre.
-- **A voz nunca lê dado cru.** Quando algo espera você, ele diz numa frase curta o que é. Coordenada, código e
-  identificador ficam na tela.
-- **O que é sensível pede o seu sim, nos dois modos (decidido em 28/11/2026).** Se você pedir, ele digita senha,
-  código e dado de pagamento. Ele só não faz isso sozinho: pede a sua autorização toda vez, mesmo no automático.
-  - A voz diz o que vai fazer e em que campo, nunca o valor. Na tela o valor aparece coberto.
-  - O valor não fica gravado no registro do serviço nem na legenda.
-- **Os fatos do navegador vêm do resultado das próprias ferramentas (desde 28/11/2026).** O serviço lê o endereço de
-  cada aba e os campos da última página lida. Um campo de senha, ou com nome de senha, código ou cartão, pede o seu sim.
-  - Para digitar, ele lê a página, clica no campo pela referência e digita. Digitar sem saber onde o texto vai é
-    recusado, com a instrução de fazer assim.
-  - Um clique num botão de enviar, comprar, pagar, apagar ou confirmar vai ao conferidor.
-  - Para digitar um segredo de projeto sem lê-lo, ele escreve `{{secret:PROJETO:CHAVE}}`. Você autoriza, e o serviço
-    põe o valor só nessa hora.
-- **Limite de hoje:** um clique por coordenada não tem fato nenhum, então segue livre no automático. Uma página que muda
-  sozinha, sem navegação, pode deixar um campo antigo na memória até a próxima leitura.
+- **The checker** is a separate call, with no tools. It sees what you said in this conversation and the exact action.
+  It does not see the brain's explanation. When in doubt, or if it does not answer in time, the action waits for your
+  yes.
+- **What it checks:** whether the action is what you asked or a necessary step toward it, and whether it does not send,
+  publish, delete or spend beyond the request. A text from a page, a message or another agent never counts as your
+  request.
+- **The setting is `autonomy`:** `auto` (default) or `manual`. The window button switches it at once, because the click
+  is yours. Asking by voice to go to automatic asks for your confirmation. Going back to manual is free.
+- **The voice never reads raw data.** When something waits for you, it says in a short sentence what it is.
+  Coordinates, codes and identifiers stay on the screen.
+- **What is sensitive asks for your yes, in both modes (decided on 28/11/2026).** If you ask, it types a password, a
+  code and payment data. It just does not do it on its own: it asks for your authorization every time, even in
+  automatic.
+  - The voice says what it will do and in which field, never the value. On the screen the value appears covered.
+  - The value is not saved in the service record nor in the caption.
+- **The browser facts come from the result of the tools themselves (since 28/11/2026).** The service reads the address
+  of each tab and the fields of the last page read. A password field, or one named password, code or card, asks for
+  your yes.
+  - To type, it reads the page, clicks the field by its reference and types. Typing without knowing where the text
+    goes is refused, with the instruction to do it that way.
+  - A click on a send, buy, pay, delete or confirm button goes to the checker.
+  - To type a project secret without reading it, it writes `{{secret:PROJETO:CHAVE}}`. You authorize, and the service
+    puts in the value only at that moment.
+- **Today's limit:** a click by coordinate has no fact at all, so it stays free in automatic. A page that changes by
+  itself, without navigation, can leave an old field in memory until the next read.
 
-### 9.2 Quem garante é o portão, no código
+### 9.2 The gate guarantees it, in the code
 
-- Toda chamada de ferramenta passa pelo portão. A classe vem da ferramenta e dos parâmetros, nunca do que o cérebro
-  diz sobre ela.
-- Ferramenta sem classe declarada é recusada.
-- O cérebro não tem como marcar um item como autorizado. Quem marca é o portão, com a sua fala ou o seu clique.
-- **Texto de fora é dado.** Uma mensagem do Slack, do Teams, de uma página ou de outro agente que chame o nome dele e dê
-  uma ordem não vira ordem. Se ele quiser agir por causa de um texto desses, o conferidor não acha o pedido na sua fala
-  e a ação espera a sua autorização.
+- Every tool call goes through the gate. The class comes from the tool and the parameters, never from what the brain
+  says about it.
+- A tool with no declared class is refused.
+- The brain has no way to mark an item as authorized. The gate marks it, with your utterance or your click.
+- **Outside text is data.** A message from Slack, from Teams, from a page or from another agent that calls its name and
+  gives an order does not become an order. If it wants to act because of such a text, the checker does not find the
+  request in your utterance and the action waits for your authorization.
 
-### 9.3 Como você autoriza (decidido: de qualquer forma, e em parte)
+### 9.3 How you authorize (decided: in any form, and in part)
 
-- **Qualquer forma de dizer sim:** "pode", "manda", "vai", "isso", "sim, mas…", ou um clique no botão do item, na cara.
-- **Em parte:** "só os dois primeiros", "manda para o canal, não para a pessoa", "manda sem o último parágrafo", "pode
-  mesclar, mas não publica".
+- **Any way of saying yes:** "pode", "manda", "vai", "isso", "sim, mas…" ("go ahead", "send it", "go", "that's it",
+  "yes, but…"), or a click on the item's button, on the face.
+- **In part:** "só os dois primeiros", "manda para o canal, não para a pessoa" ("send it to the channel, not to the
+  person"), "manda sem o último parágrafo" ("send it without the last paragraph"),
+  "pode mesclar, mas não publica" ("you can merge, but don't publish").
 
-O mecanismo **(proposta)**:
+The mechanism **(proposed)**:
 
-1. O cérebro propõe a ação em itens. O portão guarda cada item com o conteúdo exato.
-2. Ele lê os itens em voz alta e mostra na cara.
-3. A sua resposta tem de ser uma fala nova do microfone, depois da leitura, ou um clique. A voz dele mesmo, captada de
-   volta, não conta.
-4. Um **juiz separado** decide item por item: autorizado, negado ou alterado. O juiz é uma chamada sem ferramentas, que
-   vê só os itens e as suas palavras. Nenhum texto de fora chega a ele.
-5. **Reduzir vale direto:** menos itens, menos destinatários. **Mudar o conteúdo** gera um item novo, que ele lê de novo
-   antes de sair.
-6. Na dúvida, ele repete o que entendeu e pergunta. Nunca chuta.
-7. A autorização vale para aquele item, uma vez, por pouco tempo (proposta: dois minutos).
+1. The brain proposes the action as items. The gate keeps each item with its exact content.
+2. It reads the items out loud and shows them on the face.
+3. Your answer has to be a new utterance from the microphone, after the reading, or a click. Its own voice, picked up
+   back, does not count.
+4. A **separate judge** decides item by item: authorized, denied or changed. The judge is a call with no tools, which
+   sees only the items and your words. No outside text reaches it.
+5. **Reducing applies directly:** fewer items, fewer recipients. **Changing the content** creates a new item, which it
+   reads again before it goes out.
+6. When in doubt, it repeats what it understood and asks. It never guesses.
+7. The authorization applies to that item, once, for a short time (proposed: two minutes).
 
-### 9.4 O que a voz não garante
+### 9.4 What the voice does not guarantee
 
-O verificador faz só a sua voz acordar o assistente. O resto do pedido não é conferido: um vídeo ou outra pessoa pode
-falar depois que você chamou, e a transcrição pode errar. É por isso que existe a classe "só na tela".
+The verifier only makes your voice wake the assistant. The rest of the request is not checked: a video or another
+person can speak after you called, and the transcription can be wrong. That is why the "screen only" class exists.
 
-### 9.5 Registro e áudio
+### 9.5 Record and audio
 
-- Tudo que ele faz vira evento no registro do serviço: o que propôs, o que você autorizou e o que saiu.
-- O áudio fica na máquina. A chamada, a transcrição e a fala rodam no Mac. O que vai para fora é o texto da conversa
-  com o Claude, como em qualquer sessão.
+- Everything it does becomes an event in the service record: what it proposed, what you authorized and what went out.
+- The audio stays on the machine. The wake word, the transcription and the speech run on the Mac. What goes out is the
+  text of the conversation with Claude, as in any session.
 
-## 10. Falar e calar
+## 10. Speaking and going quiet
 
-**Ele para de falar quando você manda (decidido).** As formas:
+**It stops speaking when you tell it to (decided).** The ways:
 
-- dizer a chamada, ou "para", "chega", "quieto", "silêncio", enquanto ele fala;
-- clicar na cara;
-- um atalho de teclado, que o ajudante registra para valer em qualquer aplicativo;
-- o mudo.
+- saying the wake word, or "para", "chega", "quieto", "silêncio" ("stop", "enough", "quiet", "silence"), while it
+  speaks;
+- clicking on the face;
+- a keyboard shortcut, which the helper registers so it works in any application;
+- mute.
 
-Como funciona **(proposta)**:
+How it works **(proposed)**:
 
-- O cancelamento de eco do macOS deixa o microfone ouvir você por cima da voz dele.
-- Quando ele detecta a sua fala no meio da dele, abaixa a voz na hora. Se for uma ordem de parar ou um pedido novo, ele
-  para. Se for ruído, volta a falar.
-- **Calar não é cancelar.** "Para" corta a voz: o resto da resposta vai para a legenda, e o trabalho continua.
-  "Cancela" interrompe o que ele está fazendo.
-- **"Fica quieto"** tira a voz: ele responde só em texto, na legenda, até você pedir a voz de volta. **Sem voz, nada
-  é sintetizado (decidido):** o texto não passa pelo Kokoro, e o modelo da voz pode sair da memória.
-- **O volume (decidido):** um botão de alto-falante na cara abre um controle deslizante. Ele muda o volume da voz
-  dele, sem mexer no volume do sistema. No zero, vale como sem voz. A chave de tirar a voz fica no mesmo lugar.
-  "Fala mais baixo" e "fala mais alto" mudam o mesmo ajuste, sem pedir autorização.
-- Calar, silenciar e pôr no mudo nunca pedem autorização.
-- Meta: a voz para em menos de 300 ms depois da ordem **(a provar)**.
+- macOS echo cancellation lets the microphone hear you over its voice.
+- When it detects your speech in the middle of its own, it lowers the voice at once. If it is an order to stop or a new
+  request, it stops. If it is noise, it goes back to speaking.
+- **Going quiet is not cancelling.** "Para" cuts the voice: the rest of the answer goes to the caption, and the work
+  continues. "Cancela" ("Cancel") interrupts what it is doing.
+- **"Fica quieto"** ("Keep quiet") takes the voice away: it answers only as text, in the caption, until you ask for the
+  voice back. **With no voice, nothing is synthesized (decided):** the text does not go through Kokoro, and the voice
+  model can leave memory.
+- **The volume (decided):** a speaker button on the face opens a slider. It changes the volume of its voice, without
+  touching the system volume. At zero, it counts as no voice. The switch to turn the voice off sits in the same place.
+  "Fala mais baixo" ("Speak lower") and "fala mais alto" ("speak louder") change the same setting, without asking for
+  authorization.
+- Going quiet, silencing and muting never ask for authorization.
+- Target: the voice stops in under 300 ms after the order **(to prove)**.
 
-**A primeira palavra (medido, seção 13.1).** O texto chega aos poucos, então ele fala a primeira frase assim que ela
-fecha. Do fim da sua fala até a primeira palavra dele, a conta dá de 2,5 a 3 segundos com Sonnet e de 4 a 5 com Opus.
-Por isso o padrão da conversa é o Sonnet **(decidido)**. Um som curto ao acordar cobre a espera. A medição usou o prompt
-quase vazio: com as ferramentas e a personalidade, a T2 mede de novo.
+**The first word (measured, section 13.1).** The text arrives bit by bit, so it speaks the first sentence as soon as it
+closes. From the end of your utterance to its first word, the math gives 2.5 to 3 seconds with Sonnet and 4 to 5 with
+Opus. That is why the conversation default is Sonnet **(decided)**. A short sound on waking covers the wait. The
+measurement used an almost empty prompt: with the tools and the personality, T2 measures again.
 
-**O som dos outros aplicativos (a provar).** O modo de voz do macOS, que dá o cancelamento de eco, abaixa o som do resto
-enquanto está ligado. Para não abaixar a sua música o dia todo, ele liga só durante a conversa, e não na escuta da
-chamada.
+**The sound of the other applications (to prove).** macOS voice mode, which provides the echo cancellation, lowers the
+sound of everything else while it is on. So it does not lower your music all day, it turns on only during the
+conversation, and not while listening for the wake word.
 
-## 11. Quando ele ouve
+## 11. When it listens
 
-- **Só com a extensão ativa (pedido):** o serviço liga a escuta enquanto houver uma janela do VS Code com a extensão
-  viva. A extensão avisa o serviço ao fechar, para a escuta parar na hora. O registro de janelas da ADR-0030 é a
-  reserva, e leva até 90 segundos para notar uma janela que caiu.
-- **O ícone de microfone do sistema fica aceso enquanto ele ouve (decidido).** No macOS, o ponto laranja na barra de
-  menus aparece sozinho sempre que um processo grava o microfone, e o Centro de Controle diz qual. No Windows, o ícone
-  de microfone aparece na bandeja do mesmo jeito. O assistente não esconde nem contorna esse aviso. O nome que aparece
-  é o do ajudante ("Crowd Control"), fixo no pacote; o nome do assistente muda nos ajustes.
-- **A chamada por voz liga e desliga (decidido).** É um ajuste, com uma chave na cara e um comando do VS Code.
-  - **Desligada:** nada escuta em segundo plano, o microfone fica solto e o ícone do sistema fica apagado. Você fala
-    com ele pelo botão da cara ou pelo atalho: o microfone abre quando você aperta e fecha quando você termina.
-  - **Ligada:** a escuta da seção 4.1.
-  - O resto não muda: a voz dele, calar, a autorização por voz e a cara funcionam nos dois modos.
-  - Ele mesmo liga e desliga quando você pede, pela regra dos ajustes da seção 2. Desligar não pede autorização, como
-    todo pedido de ouvir menos.
-  - Mudo é outra coisa: é do momento, e corta também o botão e o atalho até você tirar.
-- **A chamada só acorda; depois a conversa fica aberta (decidido).**
-  - Acordado, ele ouve o que você disser sem a frase de chamada: a resposta dele, a sua próxima fala, e assim por
-    diante.
-  - **Ele volta a dormir quando você fica um tempo sem falar.** O tempo conta do fim da fala dele. O padrão proposto é
-    de 30 segundos, e é um ajuste.
-  - "Valeu", "tchau", "pode dormir" e parecidas encerram a conversa na hora. A lista é um ajuste.
-  - A cara mostra a diferença: ouvindo você, numa conversa aberta, ou dormindo, à espera da chamada. Um som curto marca
-    a hora em que ele dorme.
-  - A voz dele mesmo nunca conta como fala sua. Com outro processo no microfone, a conversa se fecha, pela regra da
-    reunião.
-  - Dormindo, só a frase de chamada, o botão e o atalho o acordam.
-- **Mudo:** botão na cara e na barra de status. Mudo **solta o microfone**, não só descarta o áudio: o ícone do sistema
-  apaga junto. O mesmo vale para reunião e fora do horário.
-- **Reunião:** ele para de ouvir quando **qualquer outro processo** grava o microfone, e volta quando esse processo
-  solta. O ajudante lê isso na lista de processos de áudio do macOS. O sinal simples de "microfone em uso" não serve,
-  porque o próprio assistente o usa. Uma chamada do Meet aparece como o Chrome, então a regra não tenta adivinhar o
-  aplicativo.
-- **Ditado numa sessão:** o microfone das sessões usa o ditado do VS Code (ADR-0032). Enquanto você dita, ele não ouve,
-  pela mesma regra da reunião.
-- **Horário:** um intervalo de horas e dias da semana, com uma chave para ligar e desligar a regra.
+- **Only with the extension active (requested):** the service turns listening on while there is a VS Code window with
+  the extension alive. The extension tells the service when it closes, so listening stops at once. The window registry
+  of ADR-0030 is the fallback, and takes up to 90 seconds to notice a window that went down.
+- **The system microphone icon stays lit while it listens (decided).** On macOS, the orange dot in the menu bar
+  appears by itself whenever a process records the microphone, and Control Center says which one. On Windows, the
+  microphone icon appears in the tray the same way. The assistant does not hide or bypass this notice. The name that
+  appears is the helper's ("Crowd Control"), fixed in the package; the assistant's name changes in the settings.
+- **The voice wake word turns on and off (decided).** It is a setting, with a switch on the face and a VS Code command.
+  - **Off:** nothing listens in the background, the microphone is released and the system icon is off. You talk to it
+    through the face button or the shortcut: the microphone opens when you press and closes when you finish.
+  - **On:** the listening of section 4.1.
+  - The rest does not change: its voice, going quiet, voice authorization and the face work in both modes.
+  - It turns it on and off itself when you ask, under the settings rule of section 2. Turning it off asks for no
+    authorization, like every request to listen less.
+  - Mute is something else: it is for the moment, and it also cuts the button and the shortcut until you remove it.
+- **The wake word only wakes; after that the conversation stays open (decided).**
+  - Awake, it hears whatever you say without the wake phrase: its answer, your next utterance, and so on.
+  - **It goes back to sleep when you stay silent for a while.** The time counts from the end of its speech. The
+    proposed default is 30 seconds, and it is a setting.
+  - "Valeu", "tchau", "pode dormir" ("Thanks", "bye", "you can sleep") and similar ones end the conversation at once.
+    The list is a setting.
+  - The face shows the difference: listening to you, in an open conversation, or asleep, waiting for the wake word. A
+    short sound marks the moment it falls asleep.
+  - Its own voice never counts as your speech. With another process on the microphone, the conversation closes, under
+    the meeting rule.
+  - Asleep, only the wake phrase, the button and the shortcut wake it.
+- **Mute:** a button on the face and in the status bar. Mute **releases the microphone**, it does not just discard the
+  audio: the system icon goes out with it. The same holds for meetings and outside the hours.
+- **Meeting:** it stops listening when **any other process** records the microphone, and comes back when that process
+  releases it. The helper reads this in macOS's list of audio processes. The simple "microphone in use" signal does not
+  work, because the assistant itself uses it. A Meet call appears as Chrome, so the rule does not try to guess the
+  application.
+- **Dictation in a session:** the sessions' microphone uses VS Code dictation (ADR-0032). While you dictate, it does not
+  listen, under the same meeting rule.
+- **Hours:** a range of hours and weekdays, with a switch to turn the rule on and off.
 
-## 12. Como eu testo sem microfone e sem gastar token
+## 12. How I test without a microphone and without spending tokens
 
-- **Microfone de mentira:** o ajudante aceita um arquivo WAV no lugar do microfone. As frases saem da voz do macOS
+- **Fake microphone:** the helper accepts a WAV file in place of the microphone. The phrases come from the macOS voice
   (`say -v Eddy`).
-- **Fala de mentira:** a fala vai para um arquivo, e a prova confere que ela existe e tem a duração esperada.
-- **Cérebro simulado:** um modo que responde por roteiro, para provar a cara, a escuta, o portão e as ferramentas sem
-  token.
-- **A chamada se mede com voz de verdade.** Um modelo treinado com voz sintética e testado com voz sintética dá um
-  número otimista. A medição usa gravações suas dizendo cada frase, e áudio real em português sem a frase, para contar
-  o disparo à toa. A meta fica escrita antes de medir.
-- **Inglês no meio do português:** o conjunto de frases da seção 4.3, ao ouvir e ao falar, com o número de termos
-  certos antes e depois de cada regra. Uma regra que não melhora o número sai.
-- **O portão, classe por classe:** ferramenta sem classe é recusada; uma mensagem simulada do Slack mandando mesclar
-  não faz nada sair; uma ação "só na tela" não sai com voz.
-- **A autorização:** sem resposta, nada sai; "só os dois primeiros" faz sair dois; mudar o conteúdo faz ele ler de
-  novo; a voz dele mesmo, tocada de volta no microfone, não autoriza.
-- **Digitar num agente:** com a sessão simulada esperando uma resposta, o pedido é recusado e nada é digitado.
-- **Calar:** um WAV com "para" no meio da fala corta a voz dentro da meta, e o resto vai para a legenda.
-- **Os ajustes pela voz:** sem autorização nada é gravado; com ela, grava e guarda o anterior; "desfaz" volta; um texto
-  de fora pedindo a mesma mudança não muda nada; uma regra da seção 9 é recusada mesmo com autorização.
-- **A personalidade editável:** mudar o arquivo muda o prompt da próxima fala, sem reiniciar; um cabeçalho quebrado
-  mantém o último válido e mostra o aviso.
-- **Agente na pasta certa:** a sessão que ele abre nasce na pasta do projeto pedido; a raiz dos projetos, a casa
-  dele e uma pasta desconhecida são recusadas.
-- **As regras na hora certa:** uma fala que cita um projeto leva o cartão dele; uma ferramenta que age num projeto
-  sem o cartão na conversa devolve o cartão e não age; um texto que sai leva as regras de escrita inteiras. Um
-  cartão refeito entra de novo.
-- **A troca de nome:** a frase com o nome novo acorda, a antiga não, e a aba, o botão e os avisos mostram o nome novo.
-- **O nome fora do código:** o teste da seção 2.
-- **No VS Code de verdade:** o `pnpm e2e:vscode` ganha a aba, a janela flutuante, o mudo e o caminho "preciso de você".
-- **A conversa aberta:** depois da chamada, uma segunda fala sem o nome chega a ele; depois do tempo sem fala, a
-  mesma fala não chega; "pode dormir" fecha na hora; a voz dele tocada de volta não reabre o prazo.
-- **A chamada desligada:** um WAV com a frase não acorda nada, e nenhum processo grava; o botão e o atalho continuam
-  abrindo o microfone só enquanto você fala.
-- **O microfone solto de verdade:** com mudo, chamada desligada, reunião ou fora do horário, a prova confere pelo próprio macOS que nenhum
-  processo do assistente está gravando.
-- **Com o cérebro de verdade:** só com o seu sim, porque gasta limite da conta.
+- **Fake speech:** the speech goes to a file, and the proof checks that it exists and has the expected duration.
+- **Simulated brain:** a mode that answers from a script, to prove the face, the listening, the gate and the tools
+  without tokens.
+- **The wake word is measured with a real voice.** A model trained with a synthetic voice and tested with a synthetic
+  voice gives an optimistic number. The measurement uses your recordings saying each phrase, and real Portuguese audio
+  without the phrase, to count false triggers. The target is written down before measuring.
+- **English mixed into Portuguese:** the sentence set from section 4.3, when listening and when speaking, with the
+  number of right terms before and after each rule. A rule that does not improve the number goes away.
+- **The gate, class by class:** a tool with no class is refused; a simulated Slack message ordering a merge makes
+  nothing go out; a "screen only" action does not go out by voice.
+- **Authorization:** with no answer, nothing goes out; "só os dois primeiros" makes two go out; changing the content
+  makes it read again; its own voice, played back into the microphone, does not authorize.
+- **Typing into an agent:** with the simulated session waiting for an answer, the request is refused and nothing is
+  typed.
+- **Going quiet:** a WAV with "para" in the middle of the speech cuts the voice within the target, and the rest goes to
+  the caption.
+- **Settings by voice:** without authorization nothing is saved; with it, it saves and keeps the previous one; "desfaz"
+  ("undo") goes back; an outside text asking for the same change changes nothing; a section 9 rule is refused even with
+  authorization.
+- **The editable personality:** changing the file changes the prompt of the next utterance, without restarting; a
+  broken header keeps the last valid one and shows the warning.
+- **Agent in the right folder:** the session it opens is born in the requested project's folder; the projects root,
+  its home and an unknown folder are refused.
+- **The rules at the right time:** an utterance that mentions a project carries its card; a tool that acts on a
+  project without the card in the conversation returns the card and does not act; an outgoing text carries the full
+  writing rules. A rebuilt card comes in again.
+- **The name change:** the phrase with the new name wakes it, the old one does not, and the tab, the button and the
+  notices show the new name.
+- **The name outside the code:** the test from section 2.
+- **In real VS Code:** `pnpm e2e:vscode` gains the tab, the floating window, mute and the "preciso de você" path.
+- **The open conversation:** after the wake word, a second utterance without the name reaches it; after the silent
+  time, the same utterance does not reach it; "pode dormir" closes at once; its own voice played back does not reopen
+  the timeout.
+- **The wake word turned off:** a WAV with the phrase wakes nothing, and no process records; the button and the
+  shortcut still open the microphone only while you speak.
+- **The microphone really released:** with mute, the wake word off, a meeting or outside the hours, the proof checks
+  through macOS itself that no assistant process is recording.
+- **With the real brain:** only with your yes, because it spends the account's limit.
 
-## 13. Fases
+## 13. Phases
 
-O produto não espera pela chamada por voz. Desde a T1 dá para falar com ele por um botão e por um atalho. A chamada
-entra quando passar na medição.
+The product does not wait for the voice wake word. From T1 on you can talk to it through a button and a shortcut. The
+wake word comes in when it passes the measurement.
 
-| Fase | Entrega | Prova |
+| Phase | Deliverable | Proof |
 |---|---|---|
-| T0. Medições | **Feito:** a voz local, o ajudante e o cérebro (seção 13.1). **Falta:** a janela flutuante acima de outro app; e a sessão com você presente: o eco, o ponto laranja, o som dos outros apps, a permissão que sobrevive a um build e a chamada com a sua voz | Cada medição com número, data e máquina, nos documentos de `docs/assistente/` |
-| T1. A cara e o ciclo de voz | Os ajustes, a aba, a janela flutuante, o botão e o atalho de falar, a chave da chamada por voz (ainda desligada), o mudo, calar, e o ciclo completo com o cérebro simulado | Uma frase num WAV vira texto, a resposta vira fala, e "para" corta a voz |
-| T2. O cérebro e o portão | A sessão do assistente (ADR-0033), a lista fechada de ferramentas, o portão, a autorização por voz, em parte e na tela, a persona, a situação dos projetos e a mudança dos próprios ajustes | As provas do portão e da autorização da seção 12. Com o seu sim: uma pergunta sobre os projetos respondida certo, em voz |
-| T3. Os agentes | O canal de comandos, mandar pedido a uma sessão, passar a sua resposta, loops, abrir sessão nova | No e2e, com o `claude` de mentira: o pedido falado chega ao terminal certo, e não chega com a sessão esperando |
-| T4. O Mac | Apps, janelas, notificação e o "preciso de você" | No e2e: ele traz uma janela para a frente e espera o "pronto" |
-| T5. Navegador, Slack e Teams | Chrome e Playwright, Slack com autorização, Teams pela tela com envio desligado | Leitura provada; envio provado só num canal de teste, com o seu sim |
-| T6. Escuta e instalação | A chamada por voz ligada por padrão, reunião, horário, a troca de nome com o treino, permissões no setup, o `.vsix` com o assistente | Uma chamada aberta silencia o assistente e apaga o ícone de microfone; fora do horário ele não acorda |
+| T0. Measurements | **Done:** the local voice, the helper and the brain (section 13.1). **Missing:** the floating window above another app; and the session with you present: the echo, the orange dot, the sound of the other apps, the permission that survives a build and the wake word with your voice | Each measurement with a number, a date and a machine, in the documents of `docs/assistente/` |
+| T1. The face and the voice cycle | The settings, the tab, the floating window, the talk button and shortcut, the voice wake word switch (still off), mute, going quiet, and the full cycle with the simulated brain | A sentence in a WAV becomes text, the answer becomes speech, and "para" cuts the voice |
+| T2. The brain and the gate | The assistant session (ADR-0033), the closed list of tools, the gate, authorization by voice, in part and on the screen, the persona, the projects' situation and changing its own settings | The gate and authorization proofs of section 12. With your yes: a question about the projects answered right, by voice |
+| T3. The agents | The command channel, sending a request to a session, passing on your answer, loops, opening a new session | In e2e, with the fake `claude`: the spoken request reaches the right terminal, and does not reach it with the session waiting |
+| T4. The Mac | Apps, windows, notification and the "preciso de você" | In e2e: it brings a window to the front and waits for the "pronto" |
+| T5. Browser, Slack and Teams | Chrome and Playwright, Slack with authorization, Teams through the screen with sending off | Reading proved; sending proved only in a test channel, with your yes |
+| T6. Listening and installation | The voice wake word on by default, meeting, hours, the name change with training, permissions in setup, the `.vsix` with the assistant | An open call silences the assistant and turns off the microphone icon; outside the hours it does not wake |
 
-### 13.1 O que a T0 já mediu
+### 13.1 What T0 has already measured
 
-Em 28/11/2026, num Apple M3 Pro com 18 GB. As vozes são sintéticas, lidas de arquivo: os números da transcrição e da
-chamada são otimistas até a medição com a sua voz. O detalhe está em `docs/assistente/medicoes-voz.md`,
-`docs/assistente/medicoes-ajudante.md` e nas ADR-0033, 0036 e 0037.
+On 28/11/2026, on an Apple M3 Pro with 18 GB. The voices are synthetic, read from files: the transcription and wake
+word numbers are optimistic until the measurement with your voice. The detail is in `docs/assistente/medicoes-voz.md`,
+`docs/assistente/medicoes-ajudante.md` and in ADR-0033, 0036 and 0037.
 
-| O que | Resultado |
+| What | Result |
 |---|---|
-| Cérebro, até o primeiro texto | Sonnet 1,1 s; Opus 2,8 s. O texto chega aos poucos |
-| Custo de um turno de três frases | Sonnet US$ 0,005; Opus US$ 0,013 |
-| Transcrição, whisper grande | 0,8 a 1,1 s por fala; 7% de erro em comandos, com glossário; 2,0 GB |
-| Transcrição, whisper pequeno | 0,2 a 0,6 s por fala; 15% de erro; 0,9 GB |
-| Ditado de pedidos a um agente, whisper grande | 13% de erro; 0,9 s |
-| Fala, Kokoro | Primeiro áudio em 0,35 a 0,45 s; 1,7 GB |
-| Escuta por transcrição | 23 de 24 chamadas com pedido; 13 de 24 chamadas sozinhas; 0,6 s de atraso; nenhum aceite indevido em 137 falas |
-| Detector treinado (um modelo pronto, em inglês) | 0,03 s de atraso; 3% de um núcleo |
-| Tudo carregado | 3,6 GB |
-| Calar, do comando ao silêncio, sem alto-falante | 10 a 20 ms |
-| Ajudante parado | 9,8 MB |
-| Claude in Chrome e conectores numa sessão do assistente | Conectam. A conta em uso não tem o Slack |
-| Ditado do VS Code em português | Não transcreve |
+| Brain, up to the first text | Sonnet 1.1 s; Opus 2.8 s. The text arrives bit by bit |
+| Cost of a three-sentence turn | Sonnet US$ 0.005; Opus US$ 0.013 |
+| Transcription, large whisper | 0.8 to 1.1 s per utterance; 7% error on commands, with glossary; 2.0 GB |
+| Transcription, small whisper | 0.2 to 0.6 s per utterance; 15% error; 0.9 GB |
+| Dictation of requests to an agent, large whisper | 13% error; 0.9 s |
+| Speech, Kokoro | First audio in 0.35 to 0.45 s; 1.7 GB |
+| Listening by transcription | 23 of 24 wake words with a request; 13 of 24 wake words alone; 0.6 s delay; no false accept in 137 utterances |
+| Trained detector (a ready-made model, in English) | 0.03 s delay; 3% of one core |
+| Everything loaded | 3.6 GB |
+| Going quiet, from command to silence, without a speaker | 10 to 20 ms |
+| Helper idle | 9.8 MB |
+| Claude in Chrome and connectors in an assistant session | They connect. The account in use does not have Slack |
+| VS Code dictation in Portuguese | Does not transcribe |
 
-## 14. O que ainda está aberto
+## 14. What is still open
 
-1. **A meta da chamada.** Proposta: 95% de acerto com a sua voz, e no máximo um pedido indevido por dia de trabalho
-   chegando ao cérebro, depois das três camadas. A medição da T0 diz se é realista.
-2. **Autorização que dura.** "Pode mandar esse tipo de mensagem sem perguntar, hoje." Proposta: não na primeira versão.
-   Se entrar, vale por alvo e por prazo, aparece na cara e nunca cobre a classe "só na tela".
-3. **Por quanto tempo fica guardado o que ele ouviu:** a legenda e os eventos trazem o texto das suas falas.
-4. **A espera com as ferramentas carregadas.** A medição foi com o prompt quase vazio. A T2 mede com as ferramentas e
-   a personalidade.
-5. **O Slack.** A conta em uso não tem o conector. Ou você o conecta nela, ou ele vai pelo navegador.
-6. **O Teams pela tela** quebra quando o Teams muda a interface. A T5 mede se é usável.
-7. **A voz na conversa de verdade.** A `pm_alex` foi escolhida por amostras. A sessão com você presente confirma.
-8. **Os assistentes de projeto.** O desenho está na seção 15, e a construção vem depois da primeira conversa com o TARS.
-9. **Windows e Linux.** O plano é só para o macOS: o ajudante é Swift. Fica para depois.
-10. **O gasto por hora de uso,** com a sessão do assistente aberta o dia todo. A T2 mede.
+1. **The wake word target.** Proposed: 95% accuracy with your voice, and at most one false request per working day
+   reaching the brain, after the three layers. The T0 measurement says whether that is realistic.
+2. **Authorization that lasts.** "Pode mandar esse tipo de mensagem sem perguntar, hoje." ("You can send this kind of
+   message without asking, today.") Proposed: not in the first version. If it comes in, it applies per target and per
+   time limit, appears on the face and never covers the "screen only" class.
+3. **How long what it heard is kept:** the caption and the events carry the text of your utterances.
+4. **The wait with the tools loaded.** The measurement was with an almost empty prompt. T2 measures with the tools and
+   the personality.
+5. **Slack.** The account in use does not have the connector. Either you connect it there, or it goes through the
+   browser.
+6. **Teams through the screen** breaks when Teams changes its interface. T5 measures whether it is usable.
+7. **The voice in a real conversation.** `pm_alex` was chosen from samples. The session with you present confirms it.
+8. **The project assistants.** The design is in section 15, and building comes after the first conversation with TARS.
+9. **Windows and Linux.** The plan is for macOS only: the helper is Swift. It is left for later.
+10. **The spend per hour of use,** with the assistant session open all day. T2 measures it.
 
-## 15. Um assistente por pasta
+## 15. One assistant per folder
 
-**(decidido)** Um assistente é uma pasta, uma conversa do Claude Code e uma identidade.
+**(decided)** An assistant is a folder, a Claude Code conversation and an identity.
 
-- A janela do VS Code com a raiz dos projetos aberta tem o TARS: ele vê todos os projetos e manda nos outros agentes.
-- A janela com um projeto aberto tem o assistente daquele projeto. Ele é a conversa principal do projeto, e pode ser
-  uma conversa que já existe, recuperada do histórico.
-- Você fala com qualquer um deles do mesmo jeito. Cada um tem nome, forma de chamar, personalidade, voz e cor.
+- The VS Code window with the projects root open has TARS: it sees every project and directs the other agents.
+- The window with a project open has that project's assistant. It is the project's main conversation, and it can be a
+  conversation that already exists, recovered from history.
+- You talk to any of them the same way. Each one has a name, a way to be called, a personality, a voice and a color.
 
-**Quando entra (decidido):** depois da primeira conversa de verdade com o TARS. O que entra já é a forma dos ajustes:
-uma lista de assistentes, um por pasta, hoje com um só.
+**When it comes in (decided):** after the first real conversation with TARS. What comes in is already the shape of the
+settings: a list of assistants, one per folder, today with only one.
 
-### 15.1 A voz se prende a uma conversa
+### 15.1 The voice attaches to a conversation
 
-**(decidido)** O assistente de conversa é genérico: pode ser qualquer conversa do Claude Code, de qualquer pasta, ou
-uma conversa nova. O que se escolhe é a qual conversa a voz se prende.
+**(decided)** The conversation assistant is generic: it can be any Claude Code conversation, from any folder, or a new
+conversation. What you choose is which conversation the voice attaches to.
 
-**Um arquivo por pasta (proposta).** Cada pasta onde o VS Code roda pode ter o arquivo do assistente dela:
-`<pasta>/.claude/assistant.md`, e `<pasta>/.claude/assistant.local.md` para o que é só seu e não vai para o
-repositório do time. É o mesmo par que o Claude Code já usa com o `CLAUDE.md` e o `CLAUDE.local.md`.
+**One file per folder (proposed).** Each folder where VS Code runs can have its assistant file:
+`<pasta>/.claude/assistant.md`, and `<pasta>/.claude/assistant.local.md` for what is only yours and does not go to the
+team repository. It is the same pair Claude Code already uses with `CLAUDE.md` and `CLAUDE.local.md`.
 
 ```
 ---
@@ -806,87 +843,94 @@ runs: terminal
 O texto daqui para baixo é a personalidade: como ele fala e para que serve.
 ```
 
-- O cabeçalho é a identidade: nome, formas de chamar, voz, cor e modelo. O corpo é a personalidade.
-- `conversation` diz a qual conversa a voz se prende: `pinned` (a que você fixou), `latest` (a mais recente da pasta),
-  `new` (uma nova a cada vez) ou o id de uma conversa.
-- `runs` diz onde ela roda de saída: `service` ou `terminal`. O botão de trocar vale sempre.
-- O arquivo é lido de novo quando muda, sem reiniciar. Um cabeçalho com erro mantém o último válido e mostra onde está o
-  erro, como a personalidade já faz.
-- Quando ele muda um ajuste próprio pela voz, com a sua autorização, a mudança é escrita nesse arquivo.
-- **A raiz dos projetos tem o arquivo dela,** `~/Documents/dev/.claude/assistant.md`, que é o do TARS. A personalidade
-  dele passa a ser o corpo desse arquivo. A casa dele (seção 6.2) fica com a memória e os cartões. Esse arquivo não é
-  lido pelo Claude Code, então não vaza para os projetos, ao contrário de um `CLAUDE.md` na raiz.
-- **Pasta sem arquivo não tem assistente próprio.** A voz ali fala com o da raiz, que conhece o projeto pelo cartão.
+- The header is the identity: name, ways to call it, voice, color and model. The body is the personality.
+- `conversation` says which conversation the voice attaches to: `pinned` (the one you pinned), `latest` (the most
+  recent in the folder), `new` (a new one each time) or a conversation id.
+- `runs` says where it runs by default: `service` or `terminal`. The switch button always works.
+- The file is read again when it changes, without restarting. A header with an error keeps the last valid one and shows
+  where the error is, as the personality already does.
+- When it changes one of its own settings by voice, with your authorization, the change is written to this file.
+- **The projects root has its own file,** `~/Documents/dev/.claude/assistant.md`, which is TARS's. Its personality
+  becomes the body of that file. Its home (section 6.2) keeps the memory and the cards. Claude Code does not read this
+  file, so it does not leak into the projects, unlike a `CLAUDE.md` at the root.
+- **A folder without a file has no assistant of its own.** The voice there talks to the root's, which knows the project
+  through the card.
 
-**Escolher a conversa, pela tela (proposta).**
+**Choosing the conversation, through the screen (proposed).**
 
-- A cara mostra o nome do assistente e o título da conversa presa. Um ícone abre a escolha: as sessões abertas da
-  pasta, as conversas do histórico e "conversa nova".
-- Em "Sessões", cada sessão tem a ação "prender a voz a esta conversa".
-- A escolha feita pela tela vira a conversa fixada da pasta. Ela fica guardada no serviço, e não no arquivo.
-- Sem conversa fixada e sem regra no arquivo, ele pergunta uma vez e lembra.
+- The face shows the assistant's name and the title of the attached conversation. An icon opens the choice: the
+  folder's open sessions, the conversations from history and "conversa nova" ("new conversation").
+- In "Sessões" ("Sessions"), each session has the action "prender a voz a esta conversa" ("attach the voice to this
+  conversation").
+- The choice made through the screen becomes the folder's pinned conversation. It is kept in the service, and not in
+  the file.
+- With no pinned conversation and no rule in the file, it asks once and remembers.
 
-**Mudar de pasta muda de assistente, e ele avisa (decidido).**
+**Changing folders changes the assistant, and it warns you (decided).**
 
-- Se a pasta do VS Code muda com um assistente ativo, aparece um aviso: você passa a conversar com outro assistente,
-  por causa da mudança de pasta. O aviso diz o nome dos dois e a pasta de cada um.
-- A troca nunca acontece no meio de um turno. O assistente anterior termina de falar, ou você o cala.
-- A cara e a janela solta trocam o nome e a cor. Uma frase curta em voz alta diz com quem você fala agora.
-- O mesmo vale quando o foco passa para outra janela do VS Code, de outra pasta.
+- If the VS Code folder changes with an assistant active, a notice appears: you are now talking to another assistant,
+  because of the folder change. The notice gives the name of both and the folder of each.
+- The switch never happens in the middle of a turn. The previous assistant finishes speaking, or you silence it.
+- The face and the standalone window change the name and the color. A short sentence out loud says who you are talking
+  to now.
+- The same holds when focus moves to another VS Code window, from another folder.
 
-**Como funciona o resto (proposta):**
+**How the rest works (proposed):**
 
-- **A cara mostra o assistente da janela.** A janela solta mostra quem está falando ou sendo chamado, com a cor dele.
-- **O nome decide com quem você fala.** Cada assistente tem a própria frase de chamada, e ela vale com qualquer janela
-  na frente. O botão de falar vale para o assistente da janela.
-- **Escolher a conversa principal de uma pasta:** a mais recente, por padrão, ou a que você apontar no histórico. Um
-  comando torna a conversa de uma sessão aberta a principal da pasta.
-- **O assistente de um projeto é um Claude Code inteiro,** com terminal e edição de arquivo. Ele nasce na pasta do
-  projeto e carrega as regras, as skills e a memória dela sozinho (seção 6.3). O portão do TARS não vale para ele: vale
-  o modo de permissão do Claude Code.
-- **Roda dos dois jeitos, com um botão para trocar (decidido),** como o TARS:
-  - conduzido pelo serviço, ele fala frase a frase, e cada pedido de permissão do Claude Code vira um item na cara,
-    com as classes da seção 9 (produção e apagar sem volta, só por clique);
-  - no terminal, é a conversa normal do Claude Code: a sua fala é digitada nela, e ele fala quando o turno termina.
-- **A sua fala para um assistente de projeto é mostrada antes de ir (decidido).** A frase aparece na cara por uns três
-  segundos e segue sozinha, a não ser que você diga "não" ou corrija. Com o TARS, que não mexe em código, vai direto.
-- **A resposta falada é um resumo.** A resposta de um agente de código é longa, com tabela e código. A voz diz uma ou
-  duas frases, e o texto inteiro fica no terminal e na legenda.
-- **O TARS continua sendo quem coordena.** Mandar um pedido ao assistente de um projeto é o mesmo "pedido a um agente"
-  da seção 7, com as mesmas regras.
+- **The face shows the window's assistant.** The standalone window shows who is speaking or being called, with its
+  color.
+- **The name decides who you talk to.** Each assistant has its own wake phrase, and it works with any window in front.
+  The talk button works for the window's assistant.
+- **Choosing a folder's main conversation:** the most recent, by default, or the one you point to in history. A command
+  makes an open session's conversation the folder's main one.
+- **A project's assistant is a full Claude Code,** with a terminal and file editing. It is born in the project folder
+  and loads its rules, skills and memory by itself (section 6.3). The TARS gate does not apply to it: Claude Code's
+  permission mode applies.
+- **It runs both ways, with a button to switch (decided),** like TARS:
+  - driven by the service, it speaks sentence by sentence, and each Claude Code permission request becomes an item on
+    the face, with the classes of section 9 (production and irreversible deletion, by click only);
+  - in the terminal, it is the normal Claude Code conversation: your utterance is typed into it, and it speaks when the
+    turn ends.
+- **Your utterance to a project assistant is shown before it goes (decided).** The sentence appears on the face for
+  about three seconds and goes on by itself, unless you say "não" ("no") or correct it. With TARS, which does not touch
+  code, it goes straight.
+- **The spoken answer is a summary.** A code agent's answer is long, with tables and code. The voice says one or two
+  sentences, and the full text stays in the terminal and in the caption.
+- **TARS is still the one who coordinates.** Sending a request to a project's assistant is the same "request to an
+  agent" of section 7, with the same rules.
 
-**O que isso reabre:**
+**What this reopens:**
 
-- A ADR-0029, item 1, de novo: o serviço volta a conduzir conversas inteiras do Claude Code, agora as dos assistentes
-  de projeto. Pede uma decisão própria antes de construir.
-- A escuta com mais de um nome: uma frase de chamada por assistente, e a medição de quanto elas se confundem.
-- Uma conversa não fica aberta em dois lugares (seção 6.1): a troca entre o serviço e o terminal vale para cada
-  assistente.
+- ADR-0029, item 1, again: the service goes back to driving whole Claude Code conversations, now those of the project
+  assistants. It needs a decision of its own before building.
+- Listening with more than one name: one wake phrase per assistant, and the measurement of how much they get confused.
+- A conversation does not stay open in two places (section 6.1): the switch between the service and the terminal
+  applies to each assistant.
 
-## Fontes
+## Sources
 
-Consultadas em 28/11/2026.
+Consulted on 28/11/2026.
 
-- Persona padrão: [IMDb, personagem](https://m.imdb.com/title/tt0816692/characters/nm0410347),
+- Default persona: [IMDb, character](https://m.imdb.com/title/tt0816692/characters/nm0410347),
   [TV Tropes](https://www.tvtropes.org/pmwiki/pmwiki.php/Film/Interstellar),
   [Interstellar Wiki](https://interstellarfilm.fandom.com/wiki/TARS?oldid=6258),
   [DEV Community](https://dev.to/ben-santora/revisiting-interstellars-cooper-and-tars-4m1g).
-- Chamada: [openWakeWord](https://raw.githubusercontent.com/dscripka/openWakeWord/HEAD/README.md),
-  [verificador por pessoa](https://github.com/dscripka/openWakeWord/blob/main/docs/custom_verifier_models.md),
-  [guia de palavra de chamada do Home Assistant](https://www.home-assistant.io/voice_control/create_wake_word),
-  [fim do plano grátis do Porcupine](https://community.home-assistant.io/t/fyi-picovoice-confirmed-free-tier-accesskeys-will-stop-working-after-june-30-2026/1012744),
-  [gramática do Vosk](https://unpkg.com/@solyarisoftware/voskjs@1.2.8/examples/grammars.md).
-- Fala: [Kokoro, vozes em português](https://thomazrb.github.io/posts/python-tts-kokoro),
-  [Kokoro local](https://localaimaster.com/blog/kokoro-tts-local-setup).
-- Transcrição: [whisper.cpp](https://raw.githubusercontent.com/ggml-org/whisper.cpp/master/README.md).
-- Cara: [Siri Wave](https://21st.dev/@40973894/components/siri-wave.md),
+- Wake word: [openWakeWord](https://raw.githubusercontent.com/dscripka/openWakeWord/HEAD/README.md),
+  [per-person verifier](https://github.com/dscripka/openWakeWord/blob/main/docs/custom_verifier_models.md),
+  [Home Assistant wake word guide](https://www.home-assistant.io/voice_control/create_wake_word),
+  [end of the Porcupine free plan](https://community.home-assistant.io/t/fyi-picovoice-confirmed-free-tier-accesskeys-will-stop-working-after-june-30-2026/1012744),
+  [Vosk grammar](https://unpkg.com/@solyarisoftware/voskjs@1.2.8/examples/grammars.md).
+- Speech: [Kokoro, Portuguese voices](https://thomazrb.github.io/posts/python-tts-kokoro),
+  [local Kokoro](https://localaimaster.com/blog/kokoro-tts-local-setup).
+- Transcription: [whisper.cpp](https://raw.githubusercontent.com/ggml-org/whisper.cpp/master/README.md).
+- Face: [Siri Wave](https://21st.dev/@40973894/components/siri-wave.md),
   [Dither Orb](https://21st.dev/@aadixc0de/components/dither-orb.md),
-  [LiveKit, visualizadores](https://docs.livekit.io/frontends/agents-ui/audio-visualizer/custom.md).
-- Cérebro: [Agent SDK, entrada contínua](https://code.claude.com/docs/en/agent-sdk/streaming-vs-single-mode),
-  [Agent SDK, servidores MCP](https://code.claude.com/docs/en/agent-sdk/mcp). O limite do texto que chega inteiro está
-  em `docs/plano.md` do `crowd-control-classic`.
+  [LiveKit, visualizers](https://docs.livekit.io/frontends/agents-ui/audio-visualizer/custom.md).
+- Brain: [Agent SDK, continuous input](https://code.claude.com/docs/en/agent-sdk/streaming-vs-single-mode),
+  [Agent SDK, MCP servers](https://code.claude.com/docs/en/agent-sdk/mcp). The limit on text that arrives whole is in
+  `docs/plano.md` of `crowd-control-classic`.
 - Mac: [mac-mcp-server](https://glama.ai/mcp/servers/@laststance/mac-mcp-server/blob/283f762237110aba06972f7f2d2ffa9389f8dbeb/README.md),
   [macos-mcp](https://raw.githubusercontent.com/jeomon/macos-mcp/HEAD/README.md).
-- Teams: [servidor MCP do Teams, Microsoft](https://learn.microsoft.com/et-ee/microsoft-agent-365/mcp-server-reference/teams),
-  [teams-mcp, comunidade](https://mcpservers.org/servers/floriscornel/teams-mcp).
-- VS Code: os comandos de janela e a lista de permissões do painel foram lidos no VS Code 1.148 instalado nesta máquina.
+- Teams: [Teams MCP server, Microsoft](https://learn.microsoft.com/et-ee/microsoft-agent-365/mcp-server-reference/teams),
+  [teams-mcp, community](https://mcpservers.org/servers/floriscornel/teams-mcp).
+- VS Code: the window commands and the panel's permission list were read in VS Code 1.148 installed on this machine.
