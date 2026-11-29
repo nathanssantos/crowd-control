@@ -317,6 +317,7 @@ export const commandSchemas = {
       square: z.boolean(),
       diameter: z.number(),
       hasShadow: z.boolean(),
+      edgeBand: z.strictObject({ insideOwnedShare: z.number(), outsideOwnedShare: z.number() }),
       menuForRightClick: z.array(z.string()),
       dragRequests: z.number(),
     }),
