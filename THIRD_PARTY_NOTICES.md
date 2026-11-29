@@ -10,8 +10,8 @@ Dados de terceiros que viajam com o Crowd Control, com o aviso que a licença de
   [kamalmostafa/hershey-fonts](https://github.com/kamalmostafa/hershey-fonts), conferido em 28/11/2026. Os glifos dos
   códigos 32 a 126 foram copiados no mesmo formato de texto, sem mudança.
 - **Licença:** livre para qualquer uso, comercial ou não, com duas condições: o aviso abaixo acompanha os dados, e os
-  dados não vão para o formato distribuído pelo NTIS. O formato daqui não é o do NTIS. A galeria de sinais
-  (`/assistant/signs`) mostra o aviso na tela.
+  dados não vão para o formato distribuído pelo NTIS. O formato daqui não é o do NTIS. Este arquivo viaja
+  dentro do pacote da extensão (`crowd-control.vsix`).
 
 O texto da licença, como o pacote o distribui:
 

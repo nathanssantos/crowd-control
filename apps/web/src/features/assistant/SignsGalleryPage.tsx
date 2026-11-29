@@ -2,6 +2,7 @@ import { Button, cx, SegmentedRadio, Select, Slider, Switch, TextField } from '@
 import { type RefObject, type SyntheticEvent, useEffect, useRef, useState } from 'react';
 import { useDocumentTitle } from '../../lib/useDocumentTitle.ts';
 import { messages } from '../../messages.ts';
+import { signsGalleryWords } from './signsGalleryWords.ts';
 import { FACE_LOOKS, type FaceLook } from './faceMotion.ts';
 import type { FaceLevels } from './faceRenderer.ts';
 import { OscilloscopeLine } from './OscilloscopeLine.tsx';
@@ -27,7 +28,7 @@ import {
 } from './spectrumPresets.ts';
 import { THEME_LINE_COLOR } from './tokenColors.ts';
 
-const words = messages.signsGallery;
+const words = signsGalleryWords;
 const WHOLE = 100;
 const MS_PER_SECOND = 1000;
 

@@ -94,8 +94,9 @@ apart, when a batch closes: `pnpm static-analysis`.
 pnpm e2e
 ```
 
-It builds the screens and starts the simulated service (`CROWD_CONTROL_ENGINE=scripted`) in a data folder of its own,
-in `.local/`. Playwright opens each screen in Chromium, at desktop and phone widths, with the accessibility sweep. It
+It builds the screens in the proof mode (`build:proofs`, into `.local/web-proofs`, the only build with the signs
+gallery) and starts the simulated service (`CROWD_CONTROL_ENGINE=scripted`) on them, in a data folder of its own, in
+`.local/`. Playwright opens each screen in Chromium, at desktop and phone widths, with the accessibility sweep. It
 stays outside `pnpm gate`. Two runs at the same time, in different worktrees, need their own name and port:
 `CROWD_CONTROL_E2E_NAME` and `CROWD_CONTROL_E2E_PORT`.
 
@@ -200,7 +201,7 @@ load of other suites. Whoever integrates runs them one at a time, with nothing e
 
 | Suite | Needs first |
 | --- | --- |
-| `pnpm e2e` | the screens built (it builds them itself) |
+| `pnpm e2e` | the proof build of the screens (it builds it itself) |
 | `pnpm e2e:vscode` | the screens and the extension built (it builds them itself) |
 | `pnpm assistant:pipeline:test` | the screens built (`pnpm --filter @crowd-control/web build`), the helper (it builds it) and the voice environment (`voice/scripts/uv.sh sync`) |
 | `pnpm helper:client:test` | the helper app (it builds it) |

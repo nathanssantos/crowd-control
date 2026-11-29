@@ -15,6 +15,7 @@ export const E2E_PROJECTS = join(E2E_DIRECTORY, 'projects');
 export const E2E_PROJECT_NAME = 'loja';
 export const E2E_LOOP_SCOPE = 'epic-9';
 export const E2E_SERVICE_LOG = join(E2E_DIRECTORY, 'service.log');
+const E2E_WEB_DIST = join(import.meta.dirname, '.local', 'web-proofs');
 const E2E_PROGRAMS = join(E2E_DIRECTORY, 'bin');
 const E2E_PERSONAL_SKILLS = join(E2E_DIRECTORY, 'personal-skills');
 const DAEMON_FIXTURES = join(import.meta.dirname, 'apps', 'daemon', 'fixtures');
@@ -125,9 +126,7 @@ export default defineConfig({
       CROWD_CONTROL_SYSTEM_ALERTS: 'off',
       CROWD_CONTROL_SOURCE_WATCH: 'off',
       CROWD_CONTROL_PERSONAL_SKILLS: E2E_PERSONAL_SKILLS,
-      ...(process.env.CROWD_CONTROL_E2E_WEB_DIST
-        ? { CROWD_CONTROL_WEB_DIST: process.env.CROWD_CONTROL_E2E_WEB_DIST }
-        : {}),
+      CROWD_CONTROL_WEB_DIST: process.env.CROWD_CONTROL_E2E_WEB_DIST ?? E2E_WEB_DIST,
       CROWD_CONTROL_BROWSE_ROOT: E2E_PROJECTS,
       PATH: [E2E_PROGRAMS, process.env.PATH ?? ''].join(delimiter),
     },

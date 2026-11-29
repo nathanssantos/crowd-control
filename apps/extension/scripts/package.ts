@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { statSync } from 'node:fs';
+import { copyFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import process from 'node:process';
 import { build } from 'esbuild';
@@ -19,6 +19,11 @@ await build({
   external: ['vscode', 'bufferutil', 'utf-8-validate'],
   define: { 'process.env.CROWD_CONTROL_PACKAGED_REPOSITORY': JSON.stringify(repository) },
 });
+
+copyFileSync(
+  resolve(repository, 'THIRD_PARTY_NOTICES.md'),
+  resolve(extension, 'dist', 'THIRD_PARTY_NOTICES.md'),
+);
 
 execFileSync(
   'pnpm',

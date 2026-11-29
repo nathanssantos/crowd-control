@@ -560,8 +560,11 @@ accessibility and automation (apps and windows), screen recording (only if it ne
 - **First set:** done, refused, doubt, attention, thinking, padlock, heart, smile, wink, thumbs up, sleep, magnifying
   glass, envelope, clock, light bulb, musical note, up arrow and infinity.
 - **Letters and numbers** come from the single-stroke Hershey font, made for plotters, with the Portuguese accents. The
-  text takes a short line, up to 16 letters. The notice the license requires is in `THIRD_PARTY_NOTICES.md`.
-- **The gallery** (`/assistant/signs`, only by address) plays each sign, writes a text, feeds a sample spectrum (deep
+  text takes a short line, up to 16 letters. The notice the license requires is in `THIRD_PARTY_NOTICES.md`, which
+  ships inside the extension package.
+- **The gallery** (`/assistant/signs`) exists only in the build made for the end-to-end proofs
+  (`pnpm --filter @crowd-control/web build:proofs`, written to `.local/web-proofs`, which `pnpm e2e` serves). The
+  product build has neither the route nor the page. It plays each sign, writes a text, feeds a sample spectrum (deep
   voice, high consonant, music, silence) and shows the states side by side, unnamed, to check whether they can be
   guessed.
 - **Limits:** at most one sign per answer, never in place of information. The frequency of the reactions follows the

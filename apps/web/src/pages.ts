@@ -49,8 +49,11 @@ export const assistantPage = lazyPage(() =>
   ),
 );
 
-export const signsGalleryPage = lazyPage(() =>
-  import('./features/assistant/SignsGalleryPage.tsx').then(
-    (module) => () => createElement(module.SignsGalleryPage),
-  ),
-);
+export const signsGalleryPage =
+  import.meta.env.MODE === 'proofs'
+    ? lazyPage(() =>
+        import('./features/assistant/SignsGalleryPage.tsx').then(
+          (module) => () => createElement(module.SignsGalleryPage),
+        ),
+      )
+    : null;

@@ -1,13 +1,13 @@
 import type { AssistantState } from '@crowd-control/protocol';
 import { Button, Switch } from '@crowd-control/ui';
 import { type RefObject, useState } from 'react';
-import { messages } from '../../messages.ts';
+import { signsGalleryWords } from './signsGalleryWords.ts';
 import type { FaceLevels } from './faceRenderer.ts';
 import { OscilloscopeLine } from './OscilloscopeLine.tsx';
 import type { Conversation } from './signs/stateShapes.ts';
 import { THEME_LINE_COLOR } from './tokenColors.ts';
 
-const words = messages.signsGallery;
+const words = signsGalleryWords;
 
 const GUESSES = [
   { key: 'asleep', state: 'idle', conversation: 'asleep' },

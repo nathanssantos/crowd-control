@@ -43,7 +43,9 @@ export function App({ client, store }: PanelServices) {
                 <Route path="settings" element={<settingsPage.Host />} />
                 <Route path="observation" element={<observationPage.Host />} />
                 <Route path="assistant" element={<assistantPage.Host />} />
-                <Route path="assistant/signs" element={<signsGalleryPage.Host />} />
+                {signsGalleryPage === null ? null : (
+                  <Route path="assistant/signs" element={<signsGalleryPage.Host />} />
+                )}
                 <Route path="projects/:projectId/loops" element={<loopsPage.Host />} />
                 <Route path="projects/:projectId/loops/:scope" element={<loopPage.Host />} />
                 <Route path="projects/:projectId/setup" element={<setupPage.Host />} />

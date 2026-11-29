@@ -25,7 +25,7 @@
     "static-analysis": "bash tools/static-analysis/run.sh gate",
     "static-analysis:baseline": "bash tools/static-analysis/run.sh baseline",
     "gate": "pnpm format:check && pnpm sim:check && pnpm depcruise && pnpm lint && pnpm typecheck && pnpm typecheck:e2e && pnpm quality && pnpm test:coverage && pnpm build",
-    "e2e": "pnpm --filter @crowd-control/web build && playwright test",
+    "e2e": "pnpm --filter @crowd-control/web build:proofs && playwright test",
     "typecheck:e2e": "tsc --noEmit -p tsconfig.json",
     "e2e:vscode": "pnpm --filter @crowd-control/web build && pnpm --filter crowd-control package && pnpm --filter crowd-control build && playwright test --config e2e-vscode/playwright.config.ts",
     "sim:session": "node e2e-vscode/sim-session.ts",
