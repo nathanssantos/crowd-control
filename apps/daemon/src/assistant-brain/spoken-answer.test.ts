@@ -219,15 +219,17 @@ describe('the spoken answer when no summary is made: a block is spoken whole or 
   });
 
   it('when the list after a colon goes past the ceiling, the lead sentence is left out with it, never spoken alone', () => {
-    const longItem = `- ${'O primeiro revisa cada arquivo do PR com cuidado e anota os achados '.repeat(14)}antes de voltar.`;
-    const part = spokenFallback(
-      [
-        'Combinado, a gente toca por voz daqui para frente. Coloquei dois agentes para trabalhar ao mesmo tempo:',
-        '',
-        longItem,
-      ].join('\n'),
+    const items = Array.from(
+      { length: 30 },
+      (_, index) => `- O agente ${String(index + 1)} revisa um arquivo do PR.`,
     );
-    expect(part).toEqual({
+    const answer = [
+      'Combinado, a gente toca por voz daqui para frente. Coloquei trinta agentes para trabalhar ao mesmo tempo:',
+      '',
+      ...items,
+    ].join('\n');
+    expect(answer.length).toBeGreaterThan(SPOKEN_CEILING);
+    expect(spokenFallback(answer)).toEqual({
       text: 'Combinado, a gente toca por voz daqui para frente.',
       leftOut: true,
     });
