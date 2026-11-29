@@ -2130,6 +2130,19 @@ describe('a reply goes to whoever spoke last', () => {
     });
   });
 
+  it('a notice is answered once: after that reply is cancelled, the next request goes to the project', () => {
+    const { rig, sent, spokenTurn, inConversation } = attached();
+    inConversation();
+    spokenTurn({ turnId: 'service-1', text: NOTICE, notice: true });
+    rig.say('tá, já respondi ela');
+    expect(sent.at(-1)).toMatchObject({ answersNotice: 'service-1' });
+    rig.say('cancela');
+    rig.say('então abre o PR');
+    rig.clock.advance(DELAY);
+    expect(sent.at(-1)?.text).toBe('então abre o PR');
+    expect(sent.at(-1)).not.toHaveProperty('answersNotice');
+  });
+
   it('a request spoken after a project answer still goes to the project conversation, shown first', () => {
     const { rig, sent, inConversation } = attached();
     inConversation();
