@@ -112,6 +112,13 @@ export function closeContinuation(context: PipelineContext): void {
   if (state.pushToTalk === 'tap' && !state.speechOpen) endPushToTalk(context, 'ptt.cancel');
 }
 
+export function pauseFollowUpForSpeech(context: PipelineContext): void {
+  const { state } = context;
+  if (!state.followUpTap || state.speechOpen) return;
+  state.followUpTap = false;
+  if (state.pushToTalk === 'tap') endPushToTalk(context, 'ptt.cancel');
+}
+
 export function closeFollowUp(context: PipelineContext): void {
   const { state } = context;
   state.followUpUntil = null;

@@ -159,6 +159,46 @@ function bench(
 
 type Bench = ReturnType<typeof bench>;
 
+function manualBrain() {
+  const listeners = new Set<(event: BrainEvent) => void>();
+  const sent: BrainTurn[] = [];
+  const interrupted: string[] = [];
+  const brain: Brain = {
+    listen: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    send: (turn) => sent.push(turn),
+    interrupt: (turnId) => interrupted.push(turnId),
+  };
+  return {
+    brain,
+    sent,
+    interrupted,
+    emit: (event: BrainEvent) => {
+      for (const listener of listeners) listener(event);
+    },
+    last: () => sent.at(-1)?.turnId ?? '',
+  };
+}
+
+let heardCount = 0;
+function heard(text: string): VoiceEvent {
+  heardCount += 1;
+  return {
+    kind: 'utterance',
+    utterance: {
+      id: `heard-${String(heardCount)}`,
+      text,
+      capturedAt: '',
+      source: 'microphone',
+      overlapsAssistantSpeech: false,
+    },
+  };
+}
+
 function askAndHearTheStory(rig: Bench) {
   rig.runtime.talk('tap');
   rig.say('conta uma história');
@@ -784,19 +824,18 @@ describe('being told to stop', () => {
     expect(rig.runtime.status().ducked).toBe(true);
   });
 
-  it('"para" stops the voice, the rest of the answer goes to the caption, and the work goes on', () => {
+  it('"para" mid-turn stops the voice, the rest goes to the caption, the work goes on, and the word reaches the brain when the turn ends', () => {
     const rig = bench();
     askAndHearTheStory(rig);
     rig.say('para', 500);
     expect(rig.kinds()).toContain('stop_speaking');
     expect(rig.runtime.status()).toMatchObject({ state: 'idle', ducked: false });
     expect(rig.heard()).toEqual(['conta uma história', 'para']);
-    const spokenBeforeTheStop = rig.kinds().filter((kind) => kind === 'speak').length;
     rig.clock.advance(LONG);
     const answer = rig.said()[0];
     expect(answer).toMatchObject({ cut: true, outcome: 'done', voiced: 0 });
     expect(answer?.text).toContain('O resto da história ficava escrito na tela');
-    expect(rig.kinds().filter((kind) => kind === 'speak')).toHaveLength(spokenBeforeTheStop);
+    expect(rig.said()[1]?.text).toBe('Ouvi: para.');
   });
 
   it('the stop phrases are matched with accents and case folded', () => {
@@ -822,15 +861,16 @@ describe('being told to stop', () => {
     expect(rig.kinds()).toContain('stop_speaking');
   });
 
-  it('"cancela" stops the voice and interrupts the brain', () => {
+  it('"cancela" mid-turn stops the voice and reaches the brain as a message, without interrupting the work', () => {
     const rig = bench();
     askAndHearTheStory(rig);
     rig.say('cancela', 300);
+    expect(rig.state()).toBe('idle');
     rig.clock.advance(LONG);
     const answer = rig.said()[0];
-    expect(answer).toMatchObject({ outcome: 'canceled', cut: true });
-    expect(answer?.text).not.toContain('O resto da história');
-    expect(rig.state()).toBe('idle');
+    expect(answer).toMatchObject({ outcome: 'done', cut: true });
+    expect(answer?.text).toContain('O resto da história');
+    expect(rig.said()[1]?.text).toBe('Ouvi: cancela.');
   });
 
   it('"fica quieto" turns the silent mode on: the next answer is only on the screen', () => {
@@ -875,12 +915,14 @@ describe('being told to stop', () => {
     expect(rig.heard()).toEqual(['conta uma história']);
   });
 
-  it('a new request over the voice stops it and asks the brain again', () => {
+  it('a new request over the voice stops the voice, waits for the turn to end and then goes to the brain', () => {
     const rig = bench();
     askAndHearTheStory(rig);
     rig.say('qual o seu humor', 300);
-    expect(rig.said()[0]).toMatchObject({ outcome: 'canceled', cut: true });
-    rig.clock.advance(THINKING);
+    expect(rig.said()[0]).toMatchObject({ outcome: 'open', cut: true });
+    expect(rig.state()).toBe('thinking');
+    rig.clock.advance(LONG);
+    expect(rig.said()[0]).toMatchObject({ outcome: 'done', cut: true });
     expect(rig.said()[1]?.text).toContain('Humor em 75');
   });
 
@@ -930,11 +972,14 @@ describe('being told to stop', () => {
     expect(rig.kinds()).toContain('stop_speaking');
   });
 
-  it('a stop phrase removed from the settings no longer stops it', () => {
+  it('a stop phrase removed from the settings no longer stops it: it waits as a request', () => {
     const rig = bench({ stopPhrases: ['chega'] });
     askAndHearTheStory(rig);
     rig.say('para', 300);
-    expect(rig.said()[0]).toMatchObject({ outcome: 'canceled' });
+    expect(rig.captions()).toContainEqual(
+      expect.objectContaining({ role: 'person', text: 'para', outcome: 'open' }),
+    );
+    expect(rig.said()[0]?.outcome).not.toBe('canceled');
     expect(rig.state()).toBe('thinking');
   });
 });
@@ -1683,46 +1728,6 @@ describe('an announcement spoken through the assistant', () => {
 });
 
 describe('a pause in the middle of a request, while the assistant thinks', () => {
-  function manualBrain() {
-    const listeners = new Set<(event: BrainEvent) => void>();
-    const sent: BrainTurn[] = [];
-    const interrupted: string[] = [];
-    const brain: Brain = {
-      listen: (listener) => {
-        listeners.add(listener);
-        return () => {
-          listeners.delete(listener);
-        };
-      },
-      send: (turn) => sent.push(turn),
-      interrupt: (turnId) => interrupted.push(turnId),
-    };
-    return {
-      brain,
-      sent,
-      interrupted,
-      emit: (event: BrainEvent) => {
-        for (const listener of listeners) listener(event);
-      },
-      last: () => sent.at(-1)?.turnId ?? '',
-    };
-  }
-
-  let heardCount = 0;
-  function heard(text: string): VoiceEvent {
-    heardCount += 1;
-    return {
-      kind: 'utterance',
-      utterance: {
-        id: `heard-${String(heardCount)}`,
-        text,
-        capturedAt: '',
-        source: 'microphone',
-        overlapsAssistantSpeech: false,
-      },
-    };
-  }
-
   function thinking() {
     const raw = rawVoice();
     const thinker = manualBrain();
@@ -1796,7 +1801,7 @@ describe('a pause in the middle of a request, while the assistant thinks', () =>
     expect(rig.heard()).toEqual(['abre o relatório do mês passado e manda por email']);
   });
 
-  it('once the answer is being spoken, speaking again is a new request, as before', () => {
+  it('once the answer is being spoken, speaking again is not joined: it waits for the turn and goes alone', () => {
     const { raw, thinker, rig, speakAgain } = thinking();
     thinker.emit({ kind: 'piece', turnId: thinker.last(), text: 'Abrindo.' });
     expect(rig.state()).toBe('speaking');
@@ -1805,34 +1810,42 @@ describe('a pause in the middle of a request, while the assistant thinks', () =>
     raw.emit({ kind: 'spoken', speechId: speak.speechId, completed: true });
     speakAgain();
     raw.emit(heard('o de março'));
+    expect(thinker.sent.map((turn) => turn.text)).toEqual(['abre o relatório']);
+    thinker.emit({ kind: 'done', turnId: thinker.last(), waitsForYou: false });
     expect(thinker.sent.at(-1)?.text).toBe('o de março');
   });
 
-  it('with the voice off, an answer already on the screen counts as given: speaking again is a new request', () => {
+  it('with the voice off, an answer already on the screen counts as given: speaking again is not joined and waits for the turn', () => {
     const { raw, thinker, rig, speakAgain } = thinking();
     rig.change({ voiceOn: false });
     thinker.emit({ kind: 'piece', turnId: thinker.last(), text: 'Abrindo.' });
     speakAgain();
     expect(rig.state()).toBe('thinking');
     raw.emit(heard('o de março'));
+    expect(thinker.interrupted).toEqual([]);
+    thinker.emit({ kind: 'done', turnId: thinker.last(), waitsForYou: false });
     expect(thinker.sent.at(-1)?.text).toBe('o de março');
   });
 
-  it('after the window, speaking again is a new request', () => {
+  it('after the window, speaking again is not joined: it waits for the turn and goes alone', () => {
     const { raw, thinker, rig, speakAgain } = thinking();
     rig.clock.advance(CONTINUE_WINDOW_MS + 1);
     speakAgain();
     expect(rig.state()).toBe('thinking');
     raw.emit(heard('do mês passado'));
+    expect(thinker.interrupted).toEqual([]);
+    thinker.emit({ kind: 'done', turnId: thinker.last(), waitsForYou: false });
     expect(thinker.sent.at(-1)?.text).toBe('do mês passado');
   });
 
-  it('when a tool already ran in the turn, it is not joined: the new speech is a new request', () => {
+  it('when a tool already ran in the turn, it is not joined: the new speech waits for the turn and goes alone', () => {
     const { raw, thinker, rig, speakAgain } = thinking();
     thinker.emit({ kind: 'acted', turnId: thinker.last() });
     speakAgain();
     expect(rig.state()).toBe('thinking');
     raw.emit(heard('do mês passado'));
+    expect(thinker.interrupted).toEqual([]);
+    thinker.emit({ kind: 'done', turnId: thinker.last(), waitsForYou: false });
     expect(thinker.sent.at(-1)?.text).toBe('do mês passado');
   });
 
@@ -2173,7 +2186,7 @@ describe('a new request to a project conversation that is working', () => {
     return { brain, sent, interrupted };
   }
 
-  it('is typed without interrupting it; only "cancela" interrupts', () => {
+  it('is typed without interrupting it, and so is "cancela"', () => {
     const { brain, sent, interrupted } = countingBrain();
     const rig = bench({ projectRequestDelayMs: 0 }, { brain });
     rig.runtime.setProjectConversation(PROJECT);
@@ -2181,21 +2194,21 @@ describe('a new request to a project conversation that is working', () => {
     rig.say('roda os testes');
     rig.runtime.talk('tap');
     rig.say('e olha o lint também');
-    expect(sent).toEqual(['roda os testes', 'e olha o lint também']);
-    expect(interrupted).toEqual([]);
     rig.runtime.talk('tap');
     rig.say('cancela');
-    expect(interrupted).toHaveLength(1);
+    expect(sent).toEqual(['roda os testes', 'e olha o lint também', 'cancela']);
+    expect(interrupted).toEqual([]);
   });
 
-  it('in the assistant own conversation a new request still replaces the turn', () => {
-    const { brain, interrupted } = countingBrain();
+  it('in the assistant own conversation a new request waits for the turn instead of replacing it', () => {
+    const { brain, sent, interrupted } = countingBrain();
     const rig = bench({}, { brain });
     rig.runtime.talk('tap');
     rig.say('roda os testes');
     rig.runtime.talk('tap');
     rig.say('e olha o lint também');
-    expect(interrupted).toHaveLength(1);
+    expect(interrupted).toEqual([]);
+    expect(sent).toEqual(['roda os testes']);
   });
 
   it('while it waits for an answer in its terminal, a spoken request stays pending, even with no delay, until it is answered', () => {
@@ -2314,5 +2327,349 @@ describe('a reply goes to whoever spoke last', () => {
     rig.clock.advance(DELAY);
     expect(sent.at(-1)).toMatchObject({ text: 'já respondi' });
     expect(sent.at(-1)).not.toHaveProperty('answersNotice');
+  });
+});
+
+describe('what the person says while the assistant own turn is running', () => {
+  function working(overrides: Partial<AssistantSettings> = {}) {
+    const raw = rawVoice();
+    const thinker = manualBrain();
+    const rig = bench(overrides, { voice: raw, brain: thinker.brain });
+    rig.runtime.talk('tap');
+    raw.emit(heard('abre o relatório'));
+    rig.clock.advance(CONTINUE_WINDOW_MS + 1);
+    const first = thinker.last();
+    const end = () => {
+      thinker.emit({ kind: 'piece', turnId: first, text: 'Abri.' });
+      thinker.emit({ kind: 'done', turnId: first, waitsForYou: false });
+      const speak = rig.commands().findLast((command) => command.kind === 'speak');
+      if (speak?.kind === 'speak') {
+        raw.emit({ kind: 'spoken', speechId: speak.speechId, completed: true });
+      }
+    };
+    return { raw, thinker, rig, first, end };
+  }
+
+  function personLine(rig: Bench, text: string) {
+    return rig.captions().find((caption) => caption.role === 'person' && caption.text === text);
+  }
+
+  it('a request said while it thinks is kept, shown as waiting, and goes when the turn ends', () => {
+    const { raw, thinker, rig, end } = working();
+    raw.emit(heard('e manda por email'));
+    expect(thinker.sent.map((turn) => turn.text)).toEqual(['abre o relatório']);
+    expect(thinker.interrupted).toEqual([]);
+    expect(personLine(rig, 'e manda por email')?.outcome).toBe('open');
+    expect(rig.state()).toBe('thinking');
+    end();
+    expect(thinker.sent.at(-1)?.text).toBe('e manda por email');
+    expect(personLine(rig, 'e manda por email')?.outcome).toBe('done');
+    expect(rig.state()).toBe('thinking');
+  });
+
+  it('the answer of the running turn is still spoken after a request waits', () => {
+    const { raw, thinker, rig, first } = working();
+    raw.emit(heard('e manda por email'));
+    thinker.emit({ kind: 'piece', turnId: first, text: 'Abri.' });
+    expect(rig.commands().findLast((command) => command.kind === 'speak')).toMatchObject({
+      text: 'Abri.',
+    });
+  });
+
+  it('several requests said during one turn go together, in order, as one request', () => {
+    const { raw, thinker, end } = working();
+    raw.emit(heard('e manda por email'));
+    raw.emit(heard('para o time todo'));
+    end();
+    expect(thinker.sent.map((turn) => turn.text)).toEqual([
+      'abre o relatório',
+      'e manda por email para o time todo',
+    ]);
+  });
+
+  it.each(['para o que está fazendo', 'encerra isso', 'pausa o trabalho'])(
+    'an order to stop the work, "%s", said mid-turn, reaches the brain as a queued message and the turn is not killed',
+    (order) => {
+      const { raw, thinker, rig, end } = working();
+      raw.emit(heard(order));
+      expect(thinker.interrupted).toEqual([]);
+      expect(personLine(rig, order)?.outcome).toBe('open');
+      end();
+      expect(thinker.sent.map((turn) => turn.text)).toEqual(['abre o relatório', order]);
+      expect(thinker.interrupted).toEqual([]);
+    },
+  );
+
+  it('a bare stop phrase mid-turn only silences the voice: the turn keeps running and the word joins the queue', () => {
+    const { raw, thinker, rig, end } = working();
+    raw.emit(heard('e manda por email'));
+    raw.emit(heard('para'));
+    expect(rig.state()).toBe('idle');
+    expect(thinker.interrupted).toEqual([]);
+    expect(personLine(rig, 'para')?.outcome).toBe('open');
+    expect(thinker.sent).toHaveLength(1);
+    end();
+    expect(thinker.sent.map((turn) => turn.text)).toEqual([
+      'abre o relatório',
+      'e manda por email para',
+    ]);
+    expect(rig.commands()).not.toContainEqual(expect.objectContaining({ text: 'Abri.' }));
+  });
+
+  it('"cancela" mid-turn neither interrupts the turn nor drops what waited: it joins the queue', () => {
+    const { raw, thinker, rig, end } = working();
+    raw.emit(heard('e manda por email'));
+    raw.emit(heard('cancela'));
+    expect(thinker.interrupted).toEqual([]);
+    expect(personLine(rig, 'e manda por email')?.outcome).toBe('open');
+    end();
+    expect(thinker.sent.map((turn) => turn.text)).toEqual([
+      'abre o relatório',
+      'e manda por email cancela',
+    ]);
+  });
+
+  it('a closing phrase mid-turn closes the conversation without interrupting the turn, is never sent, and what waited still goes', () => {
+    const { raw, thinker, rig, end } = working();
+    raw.emit(heard('e manda por email'));
+    raw.emit(heard('valeu'));
+    expect(rig.runtime.status().conversation).toBe('asleep');
+    expect(thinker.interrupted).toEqual([]);
+    expect(personLine(rig, 'e manda por email')?.outcome).toBe('open');
+    end();
+    expect(thinker.sent.map((turn) => turn.text)).toEqual([
+      'abre o relatório',
+      'e manda por email',
+    ]);
+  });
+
+  const callsWhileItWorks = [
+    {
+      call: 'a wake',
+      begin: (rig: Bench, raw: Rig) => {
+        raw.emit({ kind: 'wake', phrase: 'ei Case', at: '' });
+        expect(rig.state()).toBe('listening');
+      },
+    },
+    {
+      call: 'pressing the talk button',
+      begin: (rig: Bench) => {
+        rig.runtime.talk('press');
+        expect(rig.state()).toBe('listening');
+        rig.clock.advance(TAP_MS);
+        rig.runtime.talk('release');
+      },
+    },
+  ];
+
+  it.each(callsWhileItWorks)(
+    'thinking: $call does not cut the answer, which is still spoken when it arrives, and the request is queued',
+    ({ begin }) => {
+      const { raw, thinker, rig, first } = working({ wakeByVoice: true });
+      begin(rig, raw);
+      raw.emit(heard('e manda por email'));
+      expect(personLine(rig, 'e manda por email')?.outcome).toBe('open');
+      expect(thinker.sent).toHaveLength(1);
+      thinker.emit({ kind: 'piece', turnId: first, text: 'Abri.' });
+      expect(rig.commands().findLast((command) => command.kind === 'speak')).toMatchObject({
+        text: 'Abri.',
+      });
+      expect(rig.said()[0]).toMatchObject({ text: 'Abri.', cut: false });
+    },
+  );
+
+  it.each(callsWhileItWorks)(
+    'thinking: an answer that arrives while $call listens is spoken after the request, and the request goes when it ends',
+    ({ begin }) => {
+      const { raw, thinker, rig, first } = working({ wakeByVoice: true });
+      begin(rig, raw);
+      thinker.emit({ kind: 'piece', turnId: first, text: 'Abri.' });
+      thinker.emit({ kind: 'done', turnId: first, waitsForYou: false });
+      expect(rig.kinds()).not.toContain('speak');
+      raw.emit(heard('e manda por email'));
+      const speak = rig.commands().findLast((command) => command.kind === 'speak');
+      expect(speak).toMatchObject({ text: 'Abri.' });
+      expect(thinker.sent).toHaveLength(1);
+      if (speak?.kind === 'speak') {
+        raw.emit({ kind: 'spoken', speechId: speak.speechId, completed: true });
+      }
+      expect(rig.said()[0]).toMatchObject({ text: 'Abri.', cut: false, voiced: 5 });
+      expect(thinker.sent.map((turn) => turn.text)).toEqual([
+        'abre o relatório',
+        'e manda por email',
+      ]);
+      expect(personLine(rig, 'e manda por email')?.outcome).toBe('done');
+    },
+  );
+
+  it('thinking: a wake with nothing said after it goes back to the turn, and the answer that came meanwhile is spoken', () => {
+    const { raw, thinker, rig, first } = working({ wakeByVoice: true });
+    raw.emit({ kind: 'wake', phrase: 'ei Case', at: '' });
+    thinker.emit({ kind: 'piece', turnId: first, text: 'Abri.' });
+    rig.clock.advance(LISTEN_TIMEOUT_MS);
+    expect(rig.state()).toBe('speaking');
+    expect(rig.commands().findLast((command) => command.kind === 'speak')).toMatchObject({
+      text: 'Abri.',
+    });
+    expect(rig.said()[0]).toMatchObject({ cut: false });
+  });
+
+  it.each(callsWhileItWorks)(
+    'speaking: $call cuts the voice, the rest of the answer goes only to the caption, and the request is queued',
+    ({ begin }) => {
+      const { raw, thinker, rig, first, end } = working({ wakeByVoice: true });
+      thinker.emit({ kind: 'piece', turnId: first, text: 'Abrindo. ' });
+      expect(rig.state()).toBe('speaking');
+      begin(rig, raw);
+      expect(rig.kinds()).toContain('stop_speaking');
+      raw.emit(heard('e manda por email'));
+      expect(personLine(rig, 'e manda por email')?.outcome).toBe('open');
+      end();
+      expect(rig.said()[0]).toMatchObject({ text: 'Abrindo. Abri.', cut: true, outcome: 'done' });
+      expect(rig.commands()).not.toContainEqual(expect.objectContaining({ text: 'Abri.' }));
+      expect(thinker.sent.map((turn) => turn.text)).toEqual([
+        'abre o relatório',
+        'e manda por email',
+      ]);
+    },
+  );
+
+  it('mute drops what was waiting', () => {
+    const { raw, thinker, rig, end } = working();
+    raw.emit(heard('e manda por email'));
+    rig.runtime.setMuted(true);
+    expect(personLine(rig, 'e manda por email')?.outcome).toBe('canceled');
+    end();
+    expect(thinker.sent).toHaveLength(1);
+  });
+
+  it('a turn that fails still sends what was waiting', () => {
+    const { raw, thinker, first } = working();
+    raw.emit(heard('e manda por email'));
+    expect(thinker.sent).toHaveLength(1);
+    thinker.emit({ kind: 'failed', turnId: first, reason: 'caiu' });
+    expect(thinker.sent.at(-1)?.text).toBe('e manda por email');
+  });
+
+  it('in an open conversation the microphone keeps listening through the whole turn, not only the pause after the request', () => {
+    const { rig } = working();
+    const window = DEFAULT_ASSISTANT_SETTINGS.conversationIdleSeconds;
+    const listening = () =>
+      rig.commands().filter((command) => command.kind === 'follow_up' && command.seconds === window)
+        .length;
+    const before = listening();
+    expect(before).toBeGreaterThan(0);
+    rig.clock.advance(LONG);
+    expect(listening()).toBeGreaterThan(before + 1);
+    expect(rig.commands()).not.toContainEqual({ kind: 'follow_up', seconds: null });
+  });
+
+  it('the listening through the turn stops when the turn ends, and the window after the answer takes over', () => {
+    const { rig, end } = working();
+    const windowMs = DEFAULT_ASSISTANT_SETTINGS.conversationIdleSeconds * 1000;
+    const followUps = (from: number) =>
+      rig
+        .commands()
+        .slice(from)
+        .filter((command) => command.kind === 'follow_up').length;
+    const duringTheTurn = rig.commands().length;
+    rig.clock.advance(windowMs);
+    expect(followUps(duringTheTurn)).toBeGreaterThan(0);
+    end();
+    const afterTheEnd = rig.commands().length;
+    rig.clock.advance(windowMs - 1);
+    expect(followUps(afterTheEnd)).toBe(0);
+  });
+});
+
+describe('what the person says while a project conversation is working', () => {
+  const RUNNING = {
+    folder: '/dev/shop',
+    sessionId: 'session-1',
+    terminalId: 'terminal-1',
+    origin: 'running' as const,
+    title: 'Corrige o frete',
+    canType: true,
+  };
+
+  function working(overrides: Partial<AssistantSettings> = {}, project = RUNNING) {
+    const raw = rawVoice();
+    const thinker = manualBrain();
+    const rig = bench(
+      { projectRequestDelayMs: 0, ...overrides },
+      { voice: raw, brain: thinker.brain },
+    );
+    rig.runtime.setProjectConversation(project);
+    rig.runtime.talk('tap');
+    raw.emit(heard('roda os testes'));
+    rig.clock.advance(CONTINUE_WINDOW_MS + 1);
+    return { raw, thinker, rig, first: thinker.last() };
+  }
+
+  function lineOf(rig: Bench, text: string) {
+    return rig.captions().find((caption) => caption.role === 'person' && caption.text === text);
+  }
+
+  function lastSpoken(rig: Bench) {
+    return rig.commands().findLast((command) => command.kind === 'speak');
+  }
+
+  it('is typed at once, the running answer is still followed, and the line waits until Claude Code takes it', () => {
+    const { raw, thinker, rig, first } = working();
+    raw.emit(heard('e olha o lint'));
+    expect(thinker.sent.map((turn) => turn.text)).toEqual(['roda os testes', 'e olha o lint']);
+    expect(thinker.interrupted).toEqual([]);
+    expect(lineOf(rig, 'e olha o lint')?.outcome).toBe('open');
+    thinker.emit({ kind: 'piece', turnId: first, text: 'Os testes passaram.' });
+    expect(lastSpoken(rig)).toMatchObject({ text: 'Os testes passaram.' });
+    thinker.emit({ kind: 'done', turnId: first, waitsForYou: false });
+    const speech = lastSpoken(rig);
+    raw.emit({
+      kind: 'spoken',
+      speechId: speech?.kind === 'speak' ? speech.speechId : '',
+      completed: true,
+    });
+    const typedAhead = thinker.last();
+    thinker.emit({ kind: 'started', turnId: typedAhead, text: 'e olha o lint', source: 'voice' });
+    expect(lineOf(rig, 'e olha o lint')?.outcome).toBe('done');
+    expect(rig.state()).toBe('thinking');
+    thinker.emit({ kind: 'piece', turnId: typedAhead, text: 'O lint passou.' });
+    expect(lastSpoken(rig)).toMatchObject({ text: 'O lint passou.' });
+  });
+
+  it('with a delay, what is said while it works is shown for the delay first and then typed ahead', () => {
+    const { raw, thinker, rig } = working({ projectRequestDelayMs: 3000 });
+    raw.emit(heard('e olha o lint'));
+    expect(rig.runtime.status().pendingRequest?.text).toBe('e olha o lint');
+    expect(thinker.sent).toHaveLength(1);
+    rig.clock.advance(3000);
+    expect(thinker.sent.at(-1)?.text).toBe('e olha o lint');
+    expect(thinker.interrupted).toEqual([]);
+    expect(rig.runtime.status().pendingRequest).toBeNull();
+    expect(lineOf(rig, 'e olha o lint')?.outcome).toBe('open');
+  });
+
+  it('an order to stop the work, said mid-turn, is typed into the terminal and the turn is not killed', () => {
+    const { raw, thinker, rig } = working();
+    raw.emit(heard('para o que está fazendo'));
+    expect(thinker.sent.at(-1)?.text).toBe('para o que está fazendo');
+    expect(thinker.interrupted).toEqual([]);
+    expect(rig.state()).toBe('thinking');
+  });
+
+  it('a request typed ahead that never reaches the terminal shows as failed, and the running turn goes on', () => {
+    const { raw, thinker, rig } = working();
+    raw.emit(heard('e olha o lint'));
+    thinker.emit({ kind: 'failed', turnId: thinker.last(), reason: 'não chegou' });
+    expect(lineOf(rig, 'e olha o lint')?.outcome).toBe('failed');
+    expect(rig.state()).toBe('thinking');
+  });
+
+  it('a project conversation that cannot take text holds what is said until the turn ends', () => {
+    const { raw, thinker, first } = working({}, { ...RUNNING, canType: false });
+    raw.emit(heard('e olha o lint'));
+    expect(thinker.sent).toHaveLength(1);
+    thinker.emit({ kind: 'done', turnId: first, waitsForYou: false });
+    expect(thinker.sent.at(-1)?.text).toBe('e olha o lint');
   });
 });
