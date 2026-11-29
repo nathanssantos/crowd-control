@@ -11,7 +11,7 @@ export default defineConfig({
     coverage: {
       include: ['src/**/*.{ts,tsx}'],
       exclude: ['src/**/*.test.{ts,tsx}'],
-      thresholds: { lines: 90, branches: 82, functions: 89, statements: 89 },
+      thresholds: { lines: 90, branches: 82, functions: 90, statements: 89 },
     },
   },
 });

@@ -6,7 +6,7 @@ import type { ApiClient } from '../../api/client.ts';
 import { ApiError } from '../../api/errors.ts';
 import { createPanelStore } from '../../store/panelStore.ts';
 import { fakeClient } from '../../testing/fakeClient.ts';
-import { embedPage } from '../../testing/embedding.ts';
+import { embedPage, PANEL_ORIGIN } from '../../testing/embedding.ts';
 import { envelopes, FIXTURE_TIME, shopRegistered } from '../../testing/fixtures.ts';
 import { renderWithPanel } from '../../testing/renderWithPanel.tsx';
 import { MachinePage } from './MachinePage.tsx';
@@ -272,7 +272,7 @@ describe('signing in to an account in a terminal', () => {
     const sent = await screen.findByRole('region', { name: 'Terminal aberto no VS Code' });
     expect(postMessage).toHaveBeenCalledExactlyOnceWith(
       { type: 'crowd-control:open-terminal', terminalId: 't-3' },
-      '*',
+      PANEL_ORIGIN,
     );
     expect(sent).not.toHaveTextContent('claude');
     expect(sent).toHaveFocus();

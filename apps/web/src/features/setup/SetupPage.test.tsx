@@ -9,7 +9,7 @@ import { fakeClient } from '../../testing/fakeClient.ts';
 import { envelopes, FIXTURE_TIME, shopRegistered } from '../../testing/fixtures.ts';
 import { renderWithPanel } from '../../testing/renderWithPanel.tsx';
 import { readyDetails, SETUP_READY, setupDetails, setupReport } from '../../testing/setup.ts';
-import { embedPage } from '../../testing/embedding.ts';
+import { embedPage, PANEL_ORIGIN } from '../../testing/embedding.ts';
 import { SetupPage } from './SetupPage.tsx';
 
 const NEVER_CHECKED: ConnectionsResponse = { available: true, checkedAt: null, connections: [] };
@@ -446,7 +446,7 @@ describe('fixing a tool in a terminal', () => {
     const sent = await screen.findByRole('region', { name: 'Terminal aberto no VS Code' });
     expect(postMessage).toHaveBeenCalledExactlyOnceWith(
       { type: 'crowd-control:open-terminal', terminalId: 't-9' },
-      '*',
+      PANEL_ORIGIN,
     );
     expect(sent).not.toHaveTextContent('gh auth login');
   });

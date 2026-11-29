@@ -17,7 +17,7 @@ import type { ApiClient, LevelsStreamHandlers } from '../../api/client.ts';
 import { ApiError } from '../../api/errors.ts';
 import { createPanelStore } from '../../store/panelStore.ts';
 import { fakeClient } from '../../testing/fakeClient.ts';
-import { embedPage } from '../../testing/embedding.ts';
+import { embedPage, PANEL_ORIGIN } from '../../testing/embedding.ts';
 import { renderWithPanel } from '../../testing/renderWithPanel.tsx';
 import { VOICES } from '../../testing/fixtures.ts';
 import { AssistantPage } from './AssistantPage.tsx';
@@ -1132,7 +1132,7 @@ describe('the conversation in Claude Code', () => {
     });
     expect(postMessage).not.toHaveBeenCalledWith(
       { type: 'crowd-control:open-terminal', terminalId: 't1' },
-      '*',
+      PANEL_ORIGIN,
     );
     expect(screen.queryByText('claude --resume abc')).toBeNull();
   });
@@ -1188,7 +1188,7 @@ describe('the conversation in Claude Code', () => {
     await user.click(screen.getByRole('button', { name: 'Mostrar o terminal' }));
     expect(postMessage).toHaveBeenCalledWith(
       { type: 'crowd-control:show-terminal', terminalId: 't1' },
-      '*',
+      PANEL_ORIGIN,
     );
   });
 
