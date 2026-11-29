@@ -14,7 +14,8 @@ import { createEventStore } from './event-store.ts';
 import { buildServer } from './http.ts';
 import { createLoopReader, loopReaderOptions } from './loops.ts';
 import { createObservationServices } from './observation/observation-services.ts';
-import { createLoopWatch } from './loop-watch.ts';
+import { createFeatureSwitchboard } from './features.ts';
+import { createLoopWatch, keepLoopsWatched } from './loop-watch.ts';
 import { createPendingWatcher } from './pending-watcher.ts';
 import { createScriptedProbe } from './scripted-probe.ts';
 import { watchOwner } from './owner-watch.ts';
@@ -30,7 +31,6 @@ import { WorkspaceManager } from './workspace-manager.ts';
 
 const REPOSITORY = fileURLToPath(new URL('../../..', import.meta.url));
 const ACCOUNT_REFRESH_MS = 1000 * 60 * 5; // 5 min
-const LOOP_FOLDERS_CHECK_MS = 1000 * 60; // 1 min
 
 const config = configFromEnvironment(process.env);
 const token = loadOrCreateToken(config.dataDirectory);
@@ -92,14 +92,6 @@ const loopWatch = createLoopWatch({
     void pendings.check(projectId, { collect: false }).catch(() => undefined);
   },
 });
-store.subscribe((event) => {
-  if (event.type === 'project.registered' || event.type === 'project.removed') {
-    setImmediate(loopWatch.sync);
-  }
-});
-loopWatch.sync();
-const loopFoldersTimer = setInterval(loopWatch.sync, LOOP_FOLDERS_CHECK_MS);
-loopFoldersTimer.unref();
 let voiceDesktop: AssistantDesktop | null = null;
 if (config.assistant === 'native' && config.assistantBrain === 'real') {
   const { createAssistantBrainServices } = await import('./assistant-brain/services.ts');
@@ -184,26 +176,66 @@ const server = await buildServer({
   ...(assistantBrain ? { assistantBrain: assistantBrain.routes } : {}),
 });
 observation.hooks.refreshDelivery();
-assistant.start();
-void assistantBrain
-  ?.warm({
-    name: assistantSettingsOf(manager.snapshot().settings).name,
-    model: assistantSettingsOf(manager.snapshot().settings).model,
-    persona: assistant.personaForTurn(),
-  })
-  .catch(() => undefined);
-void assistantBrain?.start().catch((error: unknown) => {
-  process.stderr.write(`The assistant home could not be prepared: ${String(error)}\n`);
+
+function startAssistant(): () => Promise<void> {
+  void assistantBrain?.start().catch((error: unknown) => {
+    process.stderr.write(`The assistant home could not be prepared: ${String(error)}\n`);
+  });
+  assistant.start();
+  void assistantBrain
+    ?.warm({
+      name: assistantSettingsOf(manager.snapshot().settings).name,
+      model: assistantSettingsOf(manager.snapshot().settings).model,
+      persona: assistant.personaForTurn(),
+    })
+    .catch(() => undefined);
+  const followedProjects = assistantBrain?.projects ?? null;
+  const stopFollowingProjects =
+    followedProjects === null
+      ? () => undefined
+      : observation.terminals.listen((raw) => {
+          followedProjects.observed(raw);
+        });
+  return async () => {
+    stopFollowingProjects();
+    assistantBrain?.pause();
+    await assistant.stop();
+  };
+}
+
+function every(delayMs: number, task: () => void): () => void {
+  const timer = setInterval(task, delayMs);
+  timer.unref();
+  return () => {
+    clearInterval(timer);
+  };
+}
+
+const features = createFeatureSwitchboard({
+  settings: () => manager.snapshot().settings,
+  pieces: {
+    terminalWatch: observation.terminals.start,
+    loopWatch: () =>
+      keepLoopsWatched(loopWatch, {
+        every,
+        projectsChanged: (listener) =>
+          store.subscribe((event) => {
+            if (event.type === 'project.registered' || event.type === 'project.removed') {
+              setImmediate(listener);
+            }
+          }),
+      }),
+    pendingWatch: config.watchesSources ? pendings.start : () => () => undefined,
+    assistant: startAssistant,
+  },
+  warn: (message) => {
+    process.stderr.write(`${message}\n`);
+  },
 });
-const stopWatchingTerminals = observation.terminals.start();
-const followedProjects = assistantBrain?.projects ?? null;
-const stopFollowingProjects =
-  followedProjects === null
-    ? () => undefined
-    : observation.terminals.listen((raw) => {
-        followedProjects.observed(raw);
-      });
-const stopWatching = config.watchesSources ? pendings.start() : () => undefined;
+store.subscribe((event) => {
+  if (event.type === 'workspace.settings_changed') setImmediate(() => void features.sync());
+});
+void features.sync();
 const usageTimer = setInterval(() => void manager.refreshAccounts(), ACCOUNT_REFRESH_MS);
 usageTimer.unref();
 void manager.refreshAccounts();
@@ -222,14 +254,9 @@ let stopping = false;
 async function stop(): Promise<void> {
   if (stopping) return;
   stopping = true;
-  stopWatching();
-  stopWatchingTerminals();
-  stopFollowingProjects();
   stopWatchingOwner();
-  await assistant.stop();
+  await features.stopAll();
   assistantBrain?.stop();
-  loopWatch.stop();
-  clearInterval(loopFoldersTimer);
   clearInterval(usageTimer);
   withdrawService(config.dataDirectory, process.pid);
   setupServices.terminals.closeAll();

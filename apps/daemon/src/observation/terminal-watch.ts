@@ -409,3 +409,21 @@ export function createTerminalWatch(dependencies: TerminalWatchDependencies): Te
     },
   };
 }
+
+export function receivingOnlyWhileStarted(watch: TerminalWatch): TerminalWatch {
+  let started = false;
+  return {
+    ...watch,
+    receive: (raw, process) => {
+      if (started) watch.receive(raw, process);
+    },
+    start: () => {
+      started = true;
+      const stop = watch.start();
+      return () => {
+        started = false;
+        stop();
+      };
+    },
+  };
+}

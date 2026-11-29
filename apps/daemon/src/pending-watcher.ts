@@ -1,6 +1,7 @@
 import { loopName, loopStatus, loopWaitsForPerson, openLoopQuestions } from '@crowd-control/core';
 import {
   DEFAULT_SOURCE_WATCH_MINUTES,
+  featureIsOn,
   type FinishedLoop,
   type LoopSummary,
   type Pending,
@@ -257,7 +258,9 @@ export function createPendingWatcher(dependencies: PendingWatcherDependencies): 
 
   async function tick(): Promise<void> {
     const state = manager.snapshot();
-    const minutes = state.settings.sourceWatchMinutes ?? DEFAULT_SOURCE_WATCH_MINUTES;
+    const minutes = featureIsOn(state.settings, 'needsYou')
+      ? (state.settings.sourceWatchMinutes ?? DEFAULT_SOURCE_WATCH_MINUTES)
+      : 0;
     await Promise.all(
       Object.values(state.projects).map((project) =>
         check(project.id, { collect: collectionDue({ now, collectedAt, minutes }, project.id) }),

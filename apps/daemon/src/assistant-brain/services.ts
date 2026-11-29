@@ -185,7 +185,39 @@ export interface AssistantBrainServices {
   mask: SecretMask;
   warm: (shape: Parameters<BrainAdapter['warm']>[0]) => Promise<void>;
   start: () => Promise<void>;
+  pause: () => void;
   stop: () => void;
+}
+
+export interface PausableChecker extends WarmChecker {
+  close: () => void;
+  pause: () => void;
+  resume: () => void;
+}
+
+export function pausableChecker(checker: WarmChecker): PausableChecker {
+  let paused = false;
+  return {
+    check: async (request) => {
+      try {
+        return await checker.check(request);
+      } finally {
+        if (paused) checker.rest?.();
+      }
+    },
+    warm: () => {
+      if (!paused) checker.warm?.();
+    },
+    rest: () => checker.rest?.(),
+    close: () => checker.close?.(),
+    pause: () => {
+      paused = true;
+      checker.rest?.();
+    },
+    resume: () => {
+      paused = false;
+    },
+  };
 }
 
 const IDLE_CHECK_MS = 200;
@@ -373,7 +405,7 @@ function restoreRecorded({ options, settings }: ServiceContext): string | null {
   return lastSessionIn(recorded);
 }
 
-function createGate(context: ServiceContext): { gate: AssistantGate; checker: WarmChecker } {
+function createGate(context: ServiceContext): { gate: AssistantGate; checker: PausableChecker } {
   const { options, modelCheck, mask } = context;
   const judge: Judge = options.judge ?? {
     decide: (items, utterance) => createModelJudge(modelCheck()).decide(items, utterance),
@@ -382,7 +414,7 @@ function createGate(context: ServiceContext): { gate: AssistantGate; checker: Wa
     isFaithfulRelay: (utterance, requestText) =>
       createModelRelayCheck(modelCheck()).isFaithfulRelay(utterance, requestText),
   };
-  const checker: WarmChecker = options.checker ?? createModelChecker(modelCheck);
+  const checker = pausableChecker(options.checker ?? createModelChecker(modelCheck));
   const gate = createAssistantGate({
     judge,
     relay,
@@ -1157,7 +1189,7 @@ interface Running {
   state: ServicesState;
   brain: BrainAdapter;
   authorization: AuthorizationFlow;
-  checker: WarmChecker;
+  checker: PausableChecker;
   handOver: HandOverService;
   projects: ProjectConversationsService;
   followWindow: () => void;
@@ -1219,12 +1251,21 @@ function followEvent(running: Running, event: EventEnvelope): void {
   if (!event.type.startsWith('assistant.')) queueMicrotask(notices.check);
 }
 
-function startAndStop(running: Running): Pick<AssistantBrainServices, 'start' | 'stop'> {
+function startAndStop(running: Running): Pick<AssistantBrainServices, 'start' | 'pause' | 'stop'> {
   const { context, brain, checker } = running;
   const { options } = context;
   let unsubscribe: () => void = () => undefined;
+  const pause = () => {
+    unsubscribe();
+    unsubscribe = () => undefined;
+    running.notices.stop();
+    brain.release();
+    checker.pause();
+  };
   return {
     start: async () => {
+      checker.resume();
+      brain.resume();
       running.notices.check();
       unsubscribe = options.store.subscribe((event) => {
         followEvent(running, event);
@@ -1232,11 +1273,10 @@ function startAndStop(running: Running): Pick<AssistantBrainServices, 'start' | 
       running.followWindow();
       await ensureAssistantHome(context.home(), options.git ?? runGit);
     },
+    pause,
     stop: () => {
-      unsubscribe();
-      running.notices.stop();
-      brain.release();
-      checker.close?.();
+      pause();
+      checker.close();
     },
   };
 }

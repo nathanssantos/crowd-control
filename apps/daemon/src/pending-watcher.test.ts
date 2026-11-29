@@ -254,6 +254,15 @@ describe('when the service looks', () => {
     expect(kinds(pendings())).toEqual(['loop_paused:epic-9']);
   });
 
+  it('with needs-you turned off the sources are not collected, and the paused loops still reach the assistant', async () => {
+    const { watcher, manager, pendings, pauseLoop, claude } = setup();
+    manager.updateSettings({ features: { needsYou: false } });
+    writeFileSync(join(claude, 'collect-fails'), '');
+    pauseLoop('epic-9');
+    await watcher.tick();
+    expect(kinds(pendings())).toEqual(['loop_paused:epic-9']);
+  });
+
   it('two checks of the same project asked together run once', async () => {
     const { watcher, projectId } = setup();
     const [first, second] = await Promise.all([

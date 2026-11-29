@@ -49,12 +49,14 @@ export interface DeferredVoice {
   pipeline: VoicePipeline;
   attach: (voice: VoicePipeline) => void;
   drop: () => void;
+  detach: () => void;
 }
 
 export function deferredVoice(): DeferredVoice {
   const listeners = new Set<(event: VoiceEvent) => void>();
   let waiting: VoiceCommand[] | null = [];
   let attached: VoicePipeline | null = null;
+  let stopHearing: () => void = () => undefined;
   return {
     pipeline: {
       listen: (listener) => {
@@ -70,7 +72,7 @@ export function deferredVoice(): DeferredVoice {
     },
     attach: (voice) => {
       attached = voice;
-      voice.listen((event) => {
+      stopHearing = voice.listen((event) => {
         for (const listener of listeners) listener(event);
       });
       for (const command of waiting ?? []) voice.send(command);
@@ -78,6 +80,12 @@ export function deferredVoice(): DeferredVoice {
     },
     drop: () => {
       waiting = null;
+    },
+    detach: () => {
+      stopHearing();
+      stopHearing = () => undefined;
+      attached = null;
+      waiting = [];
     },
   };
 }

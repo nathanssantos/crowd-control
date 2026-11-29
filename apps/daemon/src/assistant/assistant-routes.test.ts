@@ -105,6 +105,18 @@ describe('the routes of the assistant', () => {
     expect(state.view.persona).toMatchObject({ honesty: 90, humor: 75, problem: null });
   });
 
+  it('with the assistant turned off it refuses to talk, and answers again once it is on', async () => {
+    const { post, snapshot, manager } = await start();
+    manager.updateSettings({ features: { assistant: false } });
+    const refused = await post('/api/assistant/talk', { action: 'tap' });
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json()).toMatchObject({ error: 'assistant_off' });
+    expect((await post('/api/assistant/announce', { text: 'oi' })).statusCode).toBe(409);
+    expect((await snapshot()).view.status.state).toBe('idle');
+    manager.updateSettings({ features: { assistant: true } });
+    expect((await post('/api/assistant/talk', { action: 'tap' })).statusCode).toBe(204);
+  });
+
   it('a tap, a phrase and the answer go through the service and land in the caption', async () => {
     const { post, snapshot, say, clock } = await start();
     expect((await post('/api/assistant/talk', { action: 'tap' })).statusCode).toBe(204);
