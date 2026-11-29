@@ -1120,13 +1120,11 @@ describe('the conversation in Claude Code', () => {
   });
 
   it('handed over in a browser, the button shows the command that opens its terminal', async () => {
-    const terminalOpening = vi
-      .fn<ApiClient['terminalOpening']>()
-      .mockResolvedValue({
-        terminalId: 't1',
-        command: 'claude --resume s1',
-        directory: '/dev/shop',
-      });
+    const terminalOpening = vi.fn<ApiClient['terminalOpening']>().mockResolvedValue({
+      terminalId: 't1',
+      command: 'claude --resume s1',
+      directory: '/dev/shop',
+    });
     const { user } = renderFace({
       status: { state: 'idle', handedOverTo: 't1' },
       client: { terminalOpening },
