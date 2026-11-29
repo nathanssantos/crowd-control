@@ -26,6 +26,18 @@ const SETTINGS: PipelineSettings = {
   glossary: ['loja'],
 };
 
+const MICROPHONE_CHURN_ROUNDS = 200;
+
+async function churnTheMicrophone(pipeline: ReturnType<typeof createPipelineCore>) {
+  pipeline.send({ kind: 'open_microphone', glossary: [] });
+  await settle();
+  for (let round = 0; round < MICROPHONE_CHURN_ROUNDS; round += 1) {
+    pipeline.send({ kind: 'close_microphone' });
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
+  }
+  await settle();
+}
+
 async function started(
   options: { captureConnected?: boolean; hotkey?: boolean; rates?: number[] } = {},
 ) {
@@ -1023,13 +1035,7 @@ describe('never silently deaf', () => {
       message: 'This command needs the microphone permission.',
     });
     const starts = () => helper.names().filter((name) => name === 'capture.start').length;
-    pipeline.send({ kind: 'open_microphone', glossary: [] });
-    await settle();
-    for (let round = 0; round < 200; round += 1) {
-      pipeline.send({ kind: 'close_microphone' });
-      pipeline.send({ kind: 'open_microphone', glossary: [] });
-    }
-    await settle();
+    await churnTheMicrophone(pipeline);
     expect(starts()).toBe(1);
     expect(pipeline.health()).toMatchObject({
       microphone: 'failed',
@@ -1058,13 +1064,7 @@ describe('never silently deaf', () => {
     const { helper, pipeline, clock } = await started();
     helper.failures.set('capture.start', { code: 'capture.failed', message: 'busy' });
     const starts = () => helper.names().filter((name) => name === 'capture.start').length;
-    pipeline.send({ kind: 'open_microphone', glossary: [] });
-    await settle();
-    for (let round = 0; round < 200; round += 1) {
-      pipeline.send({ kind: 'close_microphone' });
-      pipeline.send({ kind: 'open_microphone', glossary: [] });
-    }
-    await settle();
+    await churnTheMicrophone(pipeline);
     expect(starts()).toBe(1);
     clock.advance(CAPTURE_RETRY_DELAYS_MS[0] ?? 0);
     await settle();

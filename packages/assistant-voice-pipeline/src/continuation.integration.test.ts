@@ -1,13 +1,6 @@
-import { randomBytes } from 'node:crypto';
-import {
-  type Brain,
-  type BrainEvent,
-  type BrainTurn,
-  createAssistantRuntime,
-} from '@crowd-control/assistant-runtime';
-import { DEFAULT_ASSISTANT_SETTINGS } from '@crowd-control/protocol';
+import { type Brain, type BrainEvent, type BrainTurn } from '@crowd-control/assistant-runtime';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { realClock, Rig, spokenWav, TEST_NAME, uptimeNs, waitFor } from './integration-rig.ts';
+import { Rig, startRuntimeOn, spokenWav, TEST_NAME, uptimeNs, waitFor } from './integration-rig.ts';
 
 const THINKING_MS = 1000 * 9; // 9 s
 const PAUSE_SECONDS = 1.5;
@@ -42,24 +35,7 @@ const slowBrain: Brain = {
 
 beforeAll(async () => {
   await rig.start();
-  createAssistantRuntime({
-    voice: rig.running.pipeline,
-    brain: slowBrain,
-    settings: () => ({
-      ...DEFAULT_ASSISTANT_SETTINGS,
-      name: TEST_NAME,
-      wakeByVoice: true,
-      conversationIdleSeconds: WINDOW_SECONDS,
-    }),
-    persona: () => ({ prompt: '', honesty: 90, humor: 75 }),
-    clock: realClock,
-    newId: () => randomBytes(8).toString('hex'),
-    onStatus: () => undefined,
-    onCaption: () => undefined,
-    onLevels: () => undefined,
-    changeSettings: () => undefined,
-    onDictation: () => undefined,
-  }).start();
+  startRuntimeOn({ rig, brain: slowBrain, conversationIdleSeconds: WINDOW_SECONDS });
 });
 
 afterAll(async () => {

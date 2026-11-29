@@ -1,8 +1,15 @@
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { RuntimeClock, VoiceEvent } from '@crowd-control/assistant-runtime';
+import {
+  type Brain,
+  createAssistantRuntime,
+  type RuntimeClock,
+  type VoiceEvent,
+} from '@crowd-control/assistant-runtime';
+import { DEFAULT_ASSISTANT_SETTINGS } from '@crowd-control/protocol';
 import type { Hotkey, PipelineSettings } from './core.ts';
 import { type RunningVoicePipeline, startVoicePipeline } from './factory.ts';
 import { voiceHelloSchema } from './voiceProtocol.ts';
@@ -289,4 +296,31 @@ export async function waitFor<T>(
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
   throw new Error(`timed out waiting for ${what}`);
+}
+
+export interface RuntimeOnRig {
+  rig: Rig;
+  brain: Brain;
+  conversationIdleSeconds: number;
+}
+
+export function startRuntimeOn({ rig, brain, conversationIdleSeconds }: RuntimeOnRig): void {
+  createAssistantRuntime({
+    voice: rig.running.pipeline,
+    brain,
+    settings: () => ({
+      ...DEFAULT_ASSISTANT_SETTINGS,
+      name: TEST_NAME,
+      wakeByVoice: true,
+      conversationIdleSeconds,
+    }),
+    persona: () => ({ prompt: '', honesty: 90, humor: 75 }),
+    clock: realClock,
+    newId: () => randomBytes(8).toString('hex'),
+    onStatus: () => undefined,
+    onCaption: () => undefined,
+    onLevels: () => undefined,
+    changeSettings: () => undefined,
+    onDictation: () => undefined,
+  }).start();
 }
