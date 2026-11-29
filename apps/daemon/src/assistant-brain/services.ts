@@ -14,7 +14,9 @@ import {
   createModelJudge,
   createModelRelayCheck,
   listAccountMcpServers,
+  type ModelChoice,
   readUserServerDefinitions,
+  type RewriteInput,
   type UserServerDefinitions,
   type RunAssistantTool,
   type SituationInput,
@@ -24,7 +26,10 @@ import {
   type CallFacts,
   type Checker,
   createAssistantGate,
+  createBrowserFacts,
   NO_FACTS,
+  projectSecretsIn,
+  secretPlaceholder,
   type ToolCall,
   type Judge,
   type RelayCheck,
@@ -56,7 +61,12 @@ import { holdsSecret, loadOrCreateSecret } from '../security.ts';
 import { Refused } from '../errors.ts';
 import type { WorkspaceManager } from '../workspace-manager.ts';
 import { type AuthorizationFlow, createAuthorizationFlow } from './authorization.ts';
-import { type BrainAdapter, createBrainAdapter, type CreateBrain } from './brain-adapter.ts';
+import {
+  type BrainAdapter,
+  createBrainAdapter,
+  type CreateBrain,
+  type SessionExtras,
+} from './brain-adapter.ts';
 import { createEventCommandChannel, type EventCommandChannel } from './command-channel.ts';
 import { createHandOver, type HandOverService } from './hand-over.ts';
 import { createMemory } from './memory.ts';
@@ -74,6 +84,7 @@ import { createSessionLauncher } from './session-launcher.ts';
 import type { AssistantDesktop } from './desktop.ts';
 import { EMPTY_NOTICE_BOOK, mayInterrupt, nextNotices, noticeFacts } from './notice-policy.ts';
 import { createProjectFiles } from './project-files.ts';
+import { loadProjectEnvironment } from './secret-files.ts';
 import { createSecretMask, type SecretMask } from './secret-mask.ts';
 import type { AssistantBrainRoutes } from './routes.ts';
 import { createToolRunner } from './tool-runner.ts';
@@ -136,6 +147,22 @@ const PROJECT_TOOLS: ReadonlySet<string> = new Set(
   ['loop_pause', 'loop_resume', 'loop_set_mode', 'publish', 'merge', 'deploy'].map(assistantToolId),
 );
 const OPEN_SESSION_TOOL = assistantToolId('open_session');
+
+const ASSISTANT_WARNING_PREFIX = 'assistant.warning ';
+
+function withSecrets(value: unknown, values: ReadonlyMap<string, string>): unknown {
+  if (typeof value === 'string') {
+    return [...values].reduce(
+      (text, [placeholder, secret]) => text.split(placeholder).join(secret),
+      value,
+    );
+  }
+  if (Array.isArray(value)) return value.map((inner) => withSecrets(inner, values));
+  if (typeof value !== 'object' || value === null) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, inner]) => [key, withSecrets(inner, values)]),
+  );
+}
 
 function stringsIn(value: unknown): string[] {
   if (typeof value === 'string') return [value];
@@ -222,6 +249,9 @@ export function createAssistantBrainServices(
     record,
     now,
     newId,
+    protect: (values) => {
+      mask.protect(values);
+    },
   });
 
   const commands = createEventCommandChannel({ record, newId, now });
@@ -335,9 +365,55 @@ export function createAssistantBrainServices(
   };
   const carriesSecretValue = (input: unknown): boolean =>
     stringsIn(input).some((text) => mask.mask(text) !== text);
+  const browserFacts = createBrowserFacts();
+  const injectedSecrets = createSecretMask();
+  let modelChoices: readonly ModelChoice[] | null = null;
+  const rewriteInput: RewriteInput = (call) => {
+    const secrets = stringsIn(call.input).flatMap(projectSecretsIn);
+    if (secrets.length === 0) return Promise.resolve({ kind: 'unchanged' });
+    const values = new Map<string, string>();
+    for (const secret of secrets) {
+      const folder = cards.projects().find((project) => project.name === secret.project);
+      const value = folder ? loadProjectEnvironment(folder.path, mask)[secret.key] : undefined;
+      if (value === undefined) {
+        return Promise.resolve({
+          kind: 'refused',
+          reason: `O projeto ${secret.project} não tem a chave ${secret.key} no arquivo .env. Nada foi digitado.`,
+        });
+      }
+      values.set(secretPlaceholder(secret), value);
+    }
+    mask.protect([...values.values()]);
+    injectedSecrets.protect([...values.values()]);
+    return Promise.resolve({
+      kind: 'rewritten',
+      input: withSecrets(call.input, values) as Record<string, unknown>,
+    });
+  };
+  const session: SessionExtras = {
+    effort: () => settings().effort,
+    knownModels: () => modelChoices,
+    modelsListed: (models) => {
+      modelChoices = models;
+    },
+    warn: (text) => {
+      process.stderr.write(`${ASSISTANT_WARNING_PREFIX}${text}\n`);
+    },
+    rewriteInput,
+    afterTool: (call, response) => {
+      browserFacts.observe(call, response);
+      if (injectedSecrets.size() === 0) return undefined;
+      const covered = injectedSecrets.maskDeep(response);
+      return JSON.stringify(covered) === JSON.stringify(response) ? undefined : covered;
+    },
+  };
   const factsOf = (call: ToolCall): Promise<CallFacts> => {
     const input = call.input as { path?: unknown } | null;
-    const known = { ...NO_FACTS, carriesSecretValue: carriesSecretValue(call.input) };
+    const known = {
+      ...NO_FACTS,
+      carriesSecretValue: carriesSecretValue(call.input),
+      ...browserFacts.factsFor(call),
+    };
     if (!FILE_TOOLS.has(call.toolName) || typeof input?.path !== 'string') {
       return Promise.resolve(known);
     }
@@ -431,6 +507,7 @@ export function createAssistantBrainServices(
     waitsForYou: () => flow?.waitsForYou() ?? false,
     factsOf,
     beforeGate: delivery.beforeGate,
+    session,
     attach: (words) => delivery.cardsFor(words),
     compacted: () => {
       delivery.forget();
@@ -518,6 +595,12 @@ export function createAssistantBrainServices(
     },
     routes: {
       gate,
+      models: () =>
+        (modelChoices ?? []).map(({ id, label, effortLevels }) => ({
+          id,
+          label,
+          effortLevels: [...effortLevels],
+        })),
       flow: authorization,
       handOver,
       commands,

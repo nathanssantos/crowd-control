@@ -131,6 +131,14 @@ describe('secret files', () => {
 });
 
 describe('the mask', () => {
+  it('a value the person types into a sensitive field is hidden even when it looks plain', () => {
+    const mask = createSecretMask();
+    mask.protect(['abcd', '1234', 'abc', '  ']);
+    expect(mask.mask('senha abcd, código 1234, abc')).toBe(
+      `senha ${SECRET_MASK}, código ${SECRET_MASK}, abc`,
+    );
+  });
+
   it('a value the service handed over is replaced everywhere it appears', () => {
     const mask = createSecretMask();
     mask.remember(['Zq8!vR2#kT9w', 'postgres://app:S3cr3t-pw@db:5432/app']);

@@ -1,4 +1,5 @@
 import {
+  type AfterTool,
   type AssistantBrain,
   type AssistantBrainOptions,
   type AssistantMcpServer,
@@ -6,10 +7,12 @@ import {
   type BrainTurnResult,
   type FactsOf,
   type GatePort,
+  type ModelChoice,
   type Persona,
+  type RewriteInput,
 } from '@crowd-control/assistant-brain';
 import type { Brain, BrainEvent, BrainTurn } from '@crowd-control/assistant-runtime';
-import type { ProposalItem, UserUtterance } from '@crowd-control/protocol';
+import type { EffortLevel, ProposalItem, UserUtterance } from '@crowd-control/protocol';
 
 export const RELEASED = 'A conversa do assistente está aberta no Claude Code.';
 const HONESTY = 'honestidade';
@@ -32,6 +35,7 @@ export interface BrainAdapterOptions {
   waitsForYou: () => boolean;
   factsOf?: FactsOf;
   beforeGate?: BeforeGate;
+  session?: SessionExtras;
   context?: () => Promise<string>;
   attach?: (words: string) => Promise<string | null>;
   compacted?: () => void;
@@ -49,7 +53,17 @@ export interface BrainAdapter extends Brain {
   warm: (shape: Omit<BrainTurn, 'turnId' | 'text'>) => Promise<void>;
 }
 
+export interface SessionExtras {
+  effort: () => EffortLevel | null;
+  knownModels: () => readonly ModelChoice[] | null;
+  modelsListed: (models: readonly ModelChoice[]) => void;
+  warn: (text: string) => void;
+  rewriteInput: RewriteInput;
+  afterTool: AfterTool;
+}
+
 interface Running {
+  effort: EffortLevel | null;
   brain: AssistantBrain;
   persona: string;
   model: string;
@@ -125,6 +139,8 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
     const configDirectory = options.configDirectory();
     const persona = JSON.stringify(turnPersona);
     const chrome = options.chrome?.() ?? false;
+    const extras = options.session;
+    const effort = extras?.effort() ?? null;
     if (running === null) {
       const brain = options.createBrain({
         dataDirectory: options.home(),
@@ -136,6 +152,14 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
         gate: options.gate,
         ...(options.factsOf ? { factsOf: options.factsOf } : {}),
         ...(options.beforeGate ? { beforeGate: options.beforeGate } : {}),
+        ...(extras
+          ? {
+              effort,
+              knownModels: extras.knownModels(),
+              rewriteInput: extras.rewriteInput,
+              afterTool: extras.afterTool,
+            }
+          : {}),
         resume: options.storedSession(),
         handlers: {
           onText: (text) => {
@@ -158,9 +182,11 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
             lastContext = null;
             options.compacted?.();
           },
+          onModels: (models) => extras?.modelsListed(models),
+          onWarning: (text) => extras?.warn(text),
         },
       });
-      running = { brain, persona, model, configDirectory, chrome };
+      running = { brain, persona, model, configDirectory, chrome, effort };
       return brain;
     }
     const current = running;
@@ -171,6 +197,10 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
     if (current.model !== model) {
       await current.brain.changeModel(model);
       current.model = model;
+    }
+    if (current.effort !== effort) {
+      await current.brain.changeEffort(effort);
+      current.effort = effort;
     }
     if (current.configDirectory !== configDirectory || current.chrome !== chrome) {
       current.brain.changeAccount({
