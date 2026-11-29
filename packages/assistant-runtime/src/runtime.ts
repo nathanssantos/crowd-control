@@ -340,9 +340,13 @@ function syncVolume(core: Core): void {
   send(core, { kind: 'volume', volume: speechVolume });
 }
 
+function turnRunsHere(core: Core): boolean {
+  return turnRunning(core) && core.handedOverTo === null;
+}
+
 function stateOf(core: Core): AssistantStatus['state'] {
   if (core.reason !== null && (speechBlocked(core) || core.phase === 'idle')) return 'unavailable';
-  return core.phase;
+  return core.phase === 'idle' && turnRunsHere(core) ? 'thinking' : core.phase;
 }
 
 function statusOf(core: Core): AssistantStatus {
@@ -1535,7 +1539,6 @@ function lifecycleControls(core: Core): LifecycleControls {
       if (next) {
         stopListening(core);
         leaveForGood(core);
-        if (turnRunning(core)) core.phase = 'thinking';
         if (wakeByVoice) core.options.changeSettings({ wakeByVoice: false });
       } else if (nothingKeepsTheMicrophoneOpen(core)) {
         core.options.changeSettings({ wakeByVoice: true });
