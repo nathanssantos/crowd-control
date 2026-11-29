@@ -166,6 +166,11 @@ function holdEnded(context: PipelineContext): void {
   endPushToTalk(context, 'ptt.close');
 }
 
+export function cancelHold(context: PipelineContext): void {
+  if (context.state.pushToTalk === 'hold') endPushToTalk(context, 'ptt.cancel');
+  openFollowUp(context);
+}
+
 function tapped(context: PipelineContext): void {
   const { state } = context;
   if (state.muted) return;

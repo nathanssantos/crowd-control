@@ -862,6 +862,30 @@ describe('the talk and volume commands of the port', () => {
     expect(voice.names().at(-1)).toBe('ptt.close');
   });
 
+  it('a hold the runtime turned into a call tap is dropped, never closed as a phrase, and the call window opens', async () => {
+    const { voice, pipeline, clock } = await started();
+    pipeline.send({ kind: 'talk', action: 'press' });
+    pipeline.send({ kind: 'follow_up', seconds: 30 });
+    pipeline.send({ kind: 'cancel_hold' });
+    await settle();
+    expect(voice.names()).not.toContain('ptt.close');
+    expect(voice.names().at(-1)).toBe('ptt.cancel');
+    expect(pipeline.diagnostics().pushToTalk).toBe('none');
+    clock.advance(ECHO_TAIL_MS);
+    await settle();
+    expect(voice.last('ptt.open')).toMatchObject({ mode: 'tap', timeoutSeconds: 29.6 });
+  });
+
+  it('dropping a hold with no call window open leaves the push-to-talk closed', async () => {
+    const { voice, pipeline, clock } = await started();
+    pipeline.send({ kind: 'talk', action: 'press' });
+    pipeline.send({ kind: 'cancel_hold' });
+    clock.advance(ECHO_TAIL_MS);
+    await settle();
+    expect(opens(voice)).toBe(1);
+    expect(pipeline.diagnostics().pushToTalk).toBe('none');
+  });
+
   it('a follow-up with less than a second left, while muted, or during a held talk opens nothing', async () => {
     const { voice, pipeline, clock } = await started();
     pipeline.send({ kind: 'follow_up', seconds: 0.5 });

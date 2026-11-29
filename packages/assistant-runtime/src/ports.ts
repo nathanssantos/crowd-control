@@ -29,6 +29,7 @@ export type VoiceCommand =
   | { kind: 'duck'; ducked: boolean }
   | { kind: 'volume'; volume: number }
   | { kind: 'talk'; action: TalkAction }
+  | { kind: 'cancel_hold' }
   | { kind: 'ask_microphone' }
   | { kind: 'follow_up'; seconds: number | null; endOfSpeechMs?: number }
   | { kind: 'tone'; tone: 'asleep' };
