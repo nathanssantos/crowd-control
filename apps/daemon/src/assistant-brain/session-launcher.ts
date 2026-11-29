@@ -4,6 +4,7 @@ import type { ToolAnswer } from '@crowd-control/assistant-brain';
 import type { RunGit } from '../assistant-home.ts';
 import type { CommandChannel } from './command-channel.ts';
 import type { ProjectFolder } from './project-cards.ts';
+import { opensShellMode, SHELL_MODE_REFUSED } from './shell-mode.ts';
 
 const WORKTREE_LINE = /^worktree (.+)$/gmu;
 
@@ -46,6 +47,7 @@ export function createSessionLauncher(options: SessionLauncherOptions) {
   }
 
   return async ({ project, worktree, request }: SessionRequest): Promise<ToolAnswer> => {
+    if (opensShellMode(request)) return refused(SHELL_MODE_REFUSED);
     const root = real(options.projectsFolder());
     const asked = real(join(root, project));
     if (asked === root)
