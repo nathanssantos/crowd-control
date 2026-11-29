@@ -80,10 +80,10 @@ export function deferredVoice(): DeferredVoice {
   };
 }
 
-export const MODEL_MENU_PREFIX = 'assistant.model:';
-export const EFFORT_MENU_PREFIX = 'assistant.effort:';
-export const DEFAULT_EFFORT_MENU_ID = `${EFFORT_MENU_PREFIX}default`;
-export const VOICE_MENU_PREFIX = 'assistant.voice:';
+const MODEL_MENU_PREFIX = 'assistant.model:';
+const EFFORT_MENU_PREFIX = 'assistant.effort:';
+const DEFAULT_EFFORT_MENU_ID = `${EFFORT_MENU_PREFIX}default`;
+const VOICE_MENU_PREFIX = 'assistant.voice:';
 
 const EFFORT_WORDS: Readonly<Record<string, string>> = {
   low: 'Baixo',

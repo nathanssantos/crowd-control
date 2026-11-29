@@ -1,7 +1,7 @@
 import { EFFORT_LEVELS, type EffortLevel } from '@crowd-control/protocol';
 import type { TerminalSeen } from './terminal-brain.ts';
 
-export const RESTART_CHECK_MS = 500;
+const RESTART_CHECK_MS = 500;
 const MODEL_ALIASES = ['opus', 'sonnet', 'haiku', 'fable'] as const;
 
 export interface SessionValues {

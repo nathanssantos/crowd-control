@@ -1,4 +1,4 @@
-export const OWNER_CHECK_MS = 1000;
+const OWNER_CHECK_MS = 1000;
 
 export function processIsAlive(pid: number): boolean {
   try {

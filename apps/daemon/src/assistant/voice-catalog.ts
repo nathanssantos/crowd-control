@@ -26,7 +26,7 @@ function voice(id: string, grade: string | null, installed: boolean): AssistantV
   };
 }
 
-export const SCRIPTED_VOICE_THAT_FAILS = 'bf_lily';
+const SCRIPTED_VOICE_THAT_FAILS = 'bf_lily';
 
 export function createScriptedVoiceCatalog(): VoiceCatalog {
   const voices = new Map<string, AssistantVoice>(

@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { TerminalBrain } from './terminal-brain.ts';
 
 export const TERMINAL_HOOK_PATH = '/hooks/assistant-terminal';
-export const CONTEXT_WAIT_MS = 1000 * 15; // 15 s
+const CONTEXT_WAIT_MS = 1000 * 15; // 15 s
 
 const hookSchema = z.looseObject({
   hook_event_name: z.string(),

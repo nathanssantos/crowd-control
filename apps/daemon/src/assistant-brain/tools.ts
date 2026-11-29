@@ -21,8 +21,8 @@ import type { ProjectFiles } from './project-files.ts';
 import { opensShellMode, SHELL_MODE_REFUSED } from './shell-mode.ts';
 
 export const NOT_AVAILABLE_YET = 'Esta ferramenta ainda não está disponível neste serviço.';
-export const CONVERSATION_ALREADY_OPEN = 'A conversa já está aberta no Claude Code.';
-export const CONVERSATION_NOT_OPEN = 'A conversa não está aberta no Claude Code.';
+const CONVERSATION_ALREADY_OPEN = 'A conversa já está aberta no Claude Code.';
+const CONVERSATION_NOT_OPEN = 'A conversa não está aberta no Claude Code.';
 const PAUSED_BY_THE_ASSISTANT = 'Pausado pelo assistente, a pedido da pessoa.';
 const MAX_JSON_CHARS = 4_000;
 

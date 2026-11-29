@@ -115,7 +115,7 @@ export function mainThreadTexts(line: string): { key: string; text: string }[] {
   });
 }
 
-export class TranscriptFollower {
+class TranscriptFollower {
   private offset: number;
   private partial = '';
   private readonly seen = new Set<string>();
