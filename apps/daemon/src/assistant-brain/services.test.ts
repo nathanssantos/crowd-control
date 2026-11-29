@@ -1444,8 +1444,8 @@ describe('the assistant speaks first only for something new', () => {
     }
   });
 
-  it('a stopped service announces nothing when a wait becomes due', async () => {
-    const { services, sessions, seeSession, status, clock } = setup();
+  it('a stopped service keeps no check waiting for a wait to become due', async () => {
+    const { services, seeSession, status, clock } = setup();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       await services.warm(PERSONA_SHAPE);
@@ -1453,10 +1453,9 @@ describe('the assistant speaks first only for something new', () => {
       status('idle');
       seeSession(waiting('new', new Date(clock.at).toISOString()));
       await vi.advanceTimersByTimeAsync(0);
+      expect(vi.getTimerCount()).toBe(1);
       services.stop();
-      clock.at += WAIT_BEFORE_CALLING_MS;
-      await vi.advanceTimersByTimeAsync(WAIT_BEFORE_CALLING_MS);
-      expect(sessions[0]!.sent).toEqual([]);
+      expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();
     }
