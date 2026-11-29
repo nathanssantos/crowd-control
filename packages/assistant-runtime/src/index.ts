@@ -12,7 +12,6 @@ export type {
   Brain,
   BrainEvent,
   BrainTurn,
-  LevelsReading,
   MicrophoneUtterance,
   PersonaForTurn,
   RuntimeClock,

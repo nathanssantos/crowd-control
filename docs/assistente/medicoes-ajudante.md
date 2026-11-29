@@ -302,6 +302,38 @@ canto, acerta o que está atrás; `ignoresMouseEvents` fica falso; o quadro é q
 O ajudante gasta menos: saíram o relógio de 100 ms e os monitores globais do mouse. A diferença no WindowServer fica
 dentro do ruído dos outros apps na tela.
 
+## Rodada 10: o espectro do som
+
+**As faixas.** 24 faixas em mel, de 80 Hz a 8 kHz. A captura usa uma janela de 64 ms; a saída, de 85 ms a 24 e
+48 kHz. Num tom puro, a faixa dele passa de 0,6 e nenhuma outra passa de 0,1, nas 24 faixas, a 16, 24 e 48 kHz. No
+espaçamento em log, um tom abaixo de uns 280 Hz acendia as vizinhas com até 0,54.
+
+**Os pisos.** Esta noite a sala teve som de fundo em quase toda rodada, com medianas de até -57 dBFS nas faixas da voz.
+Na rodada mais quieta, o p90 de cada faixa ficou em -70,8 dBFS ou abaixo. O piso da captura ficou em -68 dBFS e o teto
+em -28 dBFS. A saída começa em silêncio digital: piso em -80 dBFS e teto em -30 dBFS.
+
+**As entregas de 100 ms.** Na primeira medida com os dispositivos, só um quadro em três tinha faixas: a unidade de voz
+e o misturador entregam cerca de 100 ms de uma vez. Agora cada entrega se espalha pelo tempo dela.
+
+**Medido com os dispositivos** (`crowd-control-helper-measure spectrum --voice-processing on --seconds 10`,
+29/11/2026, ajudante de release):
+
+- Sala quieta, microfone aberto: o nível máximo foi -63,6 dBFS. Em 254 de 303 quadros, as 24 faixas vieram em zero.
+  Os outros 49 seguiram sons curtos da sala, com no máximo 0,55.
+- Fala de teste tocada pela saída (um sinal com fundamental, formantes e chiado, a 24 kHz): 245 de 305 quadros com
+  faixas, todas as 24 acesas na mediana desses quadros. O máximo vai de 1 no grave a 0,64–0,87 no resto.
+
+**O custo** (CPU do ajudante em 10 s, modo de voz ligado):
+
+| | Parado | Ouvindo | Falando |
+|---|---|---|---|
+| Antes (4 rodadas) | 0,03 a 0,05 % | 9,9 a 15,8 % | 10,4 a 15,9 % |
+| Com o espectro (4 rodadas) | 0,04 a 0,06 % | 10,0 a 18,1 % | 10,3 a 16,9 % |
+
+A diferença fica dentro do ruído, que vem da unidade de voz. Medido sozinho, num build otimizado, cada quadro custa
+4,3 µs a 16 kHz e 12,3 µs a 48 kHz: os dois lados juntos gastam cerca de 0,05 % de um núcleo a 30 quadros por
+segundo. Parado, nada muda: o relógio dos níveis só roda com som.
+
 ## Ainda não medido: a sessão assistida
 
 `native/helper/measure-attended.sh` está pronto e não foi rodado. Ele precisa de alguém na frente do Mac. O roteiro

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { isRunning } from '@crowd-control/assistant-helper-client';
+import { LEVELS_BAND_COUNT } from '@crowd-control/protocol';
 import { z } from 'zod';
 import { Rig, spokenWav, TEST_NAME, uptimeNs, waitFor } from './integration-rig.ts';
 
@@ -61,6 +62,26 @@ describe('the voice pipeline against the real helper and voice process, in test 
     await rig.next('levels', marker, 30_000, (event) => event.output > 0.01);
     const spoken = await rig.next('spoken', marker, 30_000, (event) => event.speechId === 'say-1');
     expect(spoken.event.completed).toBe(true);
+  });
+
+  it('the spectrum reaches the port: the voice moves the output bands, a person moves the input bands', async () => {
+    const lit = (bands: readonly number[] | undefined) =>
+      (bands ?? []).filter((band) => band > 0).length;
+    const marker = uptimeNs();
+    rig.running.pipeline.send({
+      kind: 'speak',
+      speechId: 'bands-1',
+      text: 'O deploy terminou e a loja voltou ao ar.',
+      voice: 'pm_alex',
+    });
+    const spoken = await rig.next('levels', marker, 30_000, (event) => lit(event.outputBands) >= 8);
+    expect(spoken.event.outputBands).toHaveLength(LEVELS_BAND_COUNT);
+    await rig.next('spoken', marker, 30_000, (event) => event.speechId === 'bands-1');
+
+    const heard = uptimeNs();
+    await rig.play(spokenWav(rig.root, 'bands', [0.3, 'Abre o painel da loja, por favor.', 0.5]));
+    const person = await rig.next('levels', heard, 30_000, (event) => lit(event.inputBands) >= 8);
+    expect(person.event.inputBands).toHaveLength(LEVELS_BAND_COUNT);
   });
 
   it('stop_speaking gives spoken(false) quickly', async () => {

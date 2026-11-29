@@ -1,11 +1,11 @@
-import type { LevelsFrame } from '@crowd-control/protocol';
+import type { LevelsFrame, SoundLevels } from '@crowd-control/protocol';
 
 export const LEVELS_EVERY_MS = 33;
 
 export type LevelsListener = (frame: LevelsFrame) => void;
 
 export interface LevelsBroadcast {
-  publish: (levels: Omit<LevelsFrame, 'at'>) => void;
+  publish: (levels: SoundLevels) => void;
   subscribe: (listener: LevelsListener) => () => void;
 }
 

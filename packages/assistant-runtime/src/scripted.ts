@@ -1,4 +1,8 @@
-import type { SimulateBody, SimulatedAnswer } from '@crowd-control/protocol';
+import {
+  LEVELS_BAND_COUNT,
+  type SimulateBody,
+  type SimulatedAnswer,
+} from '@crowd-control/protocol';
 import { folded } from './phrases.ts';
 import { TAP_MS } from './runtime.ts';
 import type {
@@ -33,6 +37,16 @@ const PERSON_FLOOR = 0.25;
 const PERSON_SPREAD = 0.5;
 const VOICE_FLOOR = 0.3;
 const VOICE_SPREAD = 0.6;
+const BANDS_SEED = 20_261_129;
+const FORMANT_BAND = 7;
+const FORMANT_WIDTH_BANDS = 6;
+const FORMANT_SWING_BANDS = 3;
+const FORMANT_SWINGS_PER_SECOND = 0.9;
+const BAND_BASE_SHARE = 0.35;
+const BAND_FORMANT_SHARE = 0.9;
+const BAND_STEADY_SHARE = 0.6;
+const BAND_JITTER_SHARE = 0.4;
+const BAND_DECIMALS = 1000;
 
 export type VoiceSimulation = Extract<
   SimulateBody,
@@ -77,6 +91,7 @@ export function createScriptedVoice(options: {
   let personUntil = 0;
   let ticking: (() => void) | null = null;
   let random = SEED;
+  let bandsRandom = BANDS_SEED;
 
   const emit = (event: VoiceEvent) => {
     for (const listener of [...listeners]) listener(event);
@@ -88,6 +103,25 @@ export function createScriptedVoice(options: {
   };
   const wave = (perSecond: number) =>
     Math.abs(Math.sin((clock.now().getTime() / MS_PER_SECOND) * Math.PI * 2 * perSecond));
+
+  const nextBandsRandom = () => {
+    bandsRandom = (bandsRandom * LCG_MULTIPLIER + LCG_INCREMENT) % LCG_MODULUS;
+    return bandsRandom / LCG_MODULUS;
+  };
+  const bandsOf = (level: number, swingPhase: number) => {
+    if (level === 0) return Array.from({ length: LEVELS_BAND_COUNT }, () => 0);
+    const seconds = clock.now().getTime() / MS_PER_SECOND;
+    const formant =
+      FORMANT_BAND +
+      FORMANT_SWING_BANDS *
+        Math.sin((seconds * FORMANT_SWINGS_PER_SECOND + swingPhase) * Math.PI * 2);
+    return Array.from({ length: LEVELS_BAND_COUNT }, (_, band) => {
+      const distance = (band - formant) / FORMANT_WIDTH_BANDS;
+      const shape = BAND_BASE_SHARE + BAND_FORMANT_SHARE * Math.exp(-distance * distance);
+      const jitter = BAND_STEADY_SHARE + BAND_JITTER_SHARE * nextBandsRandom();
+      return Math.round(Math.min(1, level * shape * jitter) * BAND_DECIMALS) / BAND_DECIMALS;
+    });
+  };
 
   const levels = () => {
     const personSpeaks = clock.now().getTime() < personUntil;
@@ -102,12 +136,16 @@ export function createScriptedVoice(options: {
         : (VOICE_FLOOR + VOICE_SPREAD * wave(VOICED_SYLLABLES_PER_SECOND) * nextRandom()) *
           (ducked ? DUCKED_SHARE : 1) *
           volume;
-    return { input: Math.min(input, 1), output: Math.min(output, 1) };
+    return {
+      input: Math.min(input, 1),
+      output: Math.min(output, 1),
+      inputBands: bandsOf(personSpeaks && microphoneOpen ? Math.min(input, 1) : 0, 0),
+      outputBands: bandsOf(Math.min(output, 1), 0.5),
+    };
   };
 
   const tick = () => {
-    const { input, output } = levels();
-    emit({ kind: 'levels', input, output });
+    emit({ kind: 'levels', ...levels() });
     ticking = microphoneOpen || current !== null ? clock.after(LEVELS_EVERY_MS, tick) : null;
   };
 

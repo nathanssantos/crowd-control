@@ -1,4 +1,4 @@
-import type { TalkAction, UserUtterance } from '@crowd-control/protocol';
+import type { SoundLevels, TalkAction, UserUtterance } from '@crowd-control/protocol';
 
 export type MicrophoneUtterance = Extract<UserUtterance, { source: 'microphone' }>;
 
@@ -7,7 +7,7 @@ export type VoiceEvent =
   | { kind: 'speech_started'; at: string; overlapsAssistant: boolean }
   | { kind: 'utterance'; utterance: MicrophoneUtterance }
   | { kind: 'speech_ended'; at: string }
-  | { kind: 'levels'; input: number; output: number }
+  | ({ kind: 'levels' } & SoundLevels)
   | { kind: 'spoken'; speechId: string; completed: boolean }
   | { kind: 'microphone_taken'; by: string }
   | { kind: 'microphone_released' }
@@ -28,7 +28,6 @@ export type VoiceCommand =
   | { kind: 'follow_up'; seconds: number | null }
   | { kind: 'tone'; tone: 'asleep' };
 
-export type LevelsReading = Omit<Extract<VoiceEvent, { kind: 'levels' }>, 'kind'>;
 
 export interface VoicePipeline {
   listen: (listener: (event: VoiceEvent) => void) => () => void;

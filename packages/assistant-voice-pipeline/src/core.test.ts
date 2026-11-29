@@ -380,6 +380,25 @@ describe('levels, the microphone holder and the hotkey', () => {
     ]);
   });
 
+  it('the spectrum passes through with the levels, and a helper without it sends only the levels', async () => {
+    const { helper, events } = await started();
+    const inputBands = Array.from({ length: 24 }, (_, band) => band / 24);
+    const outputBands = Array.from({ length: 24 }, () => 0);
+    helper.emit('levels', {
+      input: 0.2,
+      output: 0,
+      inputDbfs: -14,
+      outputDbfs: -120,
+      inputBands,
+      outputBands,
+    });
+    helper.emit('levels', { input: 0.1, output: 0, inputDbfs: -20, outputDbfs: -120 });
+    expect(events).toEqual([
+      { kind: 'levels', input: 0.2, output: 0, inputBands, outputBands },
+      { kind: 'levels', input: 0.1, output: 0 },
+    ]);
+  });
+
   it('holding the hotkey records a push-to-talk utterance and releasing it closes it', async () => {
     const { helper, voice, pipeline, events, clock } = await started();
     helper.emit('hotkey.pressed', { hotkey: { key: 'f19', modifiers: ['control'] } });

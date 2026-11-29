@@ -4,6 +4,7 @@ import {
   type AssistantSettingsPatch,
   type AssistantStatus,
   NO_WINDOW,
+  type SoundLevels,
   ROOT_ASSISTANT_ID,
   speaksAloud,
   type TalkAction,
@@ -15,7 +16,6 @@ import { withinListeningHours } from './hours.ts';
 import { interruptionOf } from './phrases.ts';
 import type {
   Brain,
-  LevelsReading,
   MicrophoneUtterance,
   BrainEvent,
   PersonaForTurn,
@@ -38,7 +38,6 @@ const VOLUME_STEPS = 100;
 
 export type TalkOutcome = 'accepted' | 'muted' | 'unavailable' | 'handed_over';
 export type AnnounceOutcome = 'spoken' | 'voice_off' | 'muted' | 'unavailable';
-export type WriteOutcome = 'sent' | 'unavailable';
 
 export interface DictationTarget {
   sessionId: string;
@@ -85,7 +84,7 @@ export interface AssistantRuntimeOptions {
   newId: () => string;
   onStatus: (status: AssistantStatus) => void;
   onCaption: (caption: AssistantCaption) => void;
-  onLevels: (levels: LevelsReading) => void;
+  onLevels: (levels: SoundLevels) => void;
   changeSettings: (patch: AssistantSettingsPatch) => void;
   onDictation: (heard: DictationHeard) => void;
   takeUtterance?: (utterance: MicrophoneUtterance) => boolean;
@@ -103,7 +102,6 @@ export interface AssistantRuntime {
   setConversationTitle: (title: string | null) => void;
   stopSpeaking: () => void;
   announce: (text: string) => AnnounceOutcome;
-  write: (text: string) => WriteOutcome;
   settingsChanged: () => void;
   status: () => AssistantStatus;
   dispose: () => void;
@@ -596,8 +594,8 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
         );
         break;
       case 'levels': {
-        const { kind: _levels, ...reading } = event;
-        options.onLevels(reading);
+        const { kind: _kind, ...levels } = event;
+        options.onLevels(levels);
         return;
       }
       case 'spoken':
@@ -808,27 +806,6 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
       if (phase === 'idle') phase = 'speaking';
       publish();
       return 'spoken';
-    },
-    write: (text) => {
-      if (reason !== null) return 'unavailable';
-      const id = options.newId();
-      options.onCaption({
-        id,
-        assistantId,
-        role: 'person',
-        text,
-        at: clock.now().toISOString(),
-        voiced: 0,
-        cut: false,
-        outcome: 'done',
-      });
-      talk = 'none';
-      interruptTurn();
-      cancelTimer('conversation');
-      startTurn(text);
-      if (!speaksAloud(settings())) armWindow();
-      publish();
-      return 'sent';
     },
     setConversationTitle: (title) => {
       conversationTitle = title;

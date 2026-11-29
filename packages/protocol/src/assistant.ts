@@ -484,9 +484,20 @@ export type SimulateBody = z.infer<typeof simulateBodySchema>;
 export const simulatedAnswerSchema = z.object({ heard: z.boolean() });
 export type SimulatedAnswer = z.infer<typeof simulatedAnswerSchema>;
 
+export const LEVELS_BAND_COUNT = 24;
+
+const levelsBandsSchema = z
+  .array(z.number().min(0).max(1))
+  .refine((bands) => bands.length === 0 || bands.length === LEVELS_BAND_COUNT, {
+    error: `bands are empty or exactly ${String(LEVELS_BAND_COUNT)}`,
+  });
+
 export const levelsFrameSchema = z.object({
   input: z.number().min(0).max(1),
   output: z.number().min(0).max(1),
+  inputBands: levelsBandsSchema.optional(),
+  outputBands: levelsBandsSchema.optional(),
   at: z.number(),
 });
 export type LevelsFrame = z.infer<typeof levelsFrameSchema>;
+export type SoundLevels = Omit<LevelsFrame, 'at'>;

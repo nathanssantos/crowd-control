@@ -729,6 +729,12 @@ public final class Helper {
         }
     }
 
+    static let bandDecimals = 1000.0
+
+    static func bandsJSON(_ bands: [Double]) -> JSONValue {
+        .array(bands.map { .number(($0 * bandDecimals).rounded() / bandDecimals) })
+    }
+
     private func emitLevels() {
         let levels = meter.take()
         broadcast(EventName.levels, [
@@ -736,6 +742,8 @@ public final class Helper {
             "output": .number(levels.output),
             "inputDbfs": .number(PCM.decibelsFullScale(rootMeanSquare: levels.input)),
             "outputDbfs": .number(PCM.decibelsFullScale(rootMeanSquare: levels.output)),
+            "inputBands": Helper.bandsJSON(levels.inputBands),
+            "outputBands": Helper.bandsJSON(levels.outputBands),
         ])
         if !audioActive {
             levelTimer?.cancel()

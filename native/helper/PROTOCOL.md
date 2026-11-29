@@ -75,7 +75,7 @@ Failure:
 Event:
 
 ```json
-{"event": "levels", "uptimeNs": 123456789012, "data": {"input": 0.12, "output": 0.0, "inputDbfs": -18.4, "outputDbfs": -120}}
+{"event": "levels", "uptimeNs": 123456789012, "data": {"input": 0.12, "output": 0.0, "inputDbfs": -18.4, "outputDbfs": -120, "inputBands": [0, 0, 0.12, "…"], "outputBands": [0, 0, 0, "…"]}}
 ```
 
 `uptimeNs` is the helper's `DispatchTime` uptime in nanoseconds (the Mach absolute clock, the same in every process
@@ -249,7 +249,7 @@ What the real devices showed (`pnpm helper:devices:test`, see `docs/assistente/m
 | `play.finished` | `speech`, `playedMs`, `outputEndUptimeNs`, `audibleUntilUptimeNs`, `outputLatencyNs`, `clock` | The writer closed and the last sample left the output. For a stream with no audio, `playedMs` is 0 and the times and `clock` are null |
 | `play.stopped` | the `play.stop` result | After `play.stop` |
 | `play.refused` | `reason` (`busy` or `invalidHeader`) | A playback connection was closed without playing |
-| `levels` | `input`, `output` (RMS, 0…1), `inputDbfs`, `outputDbfs` (−120 for silence) | About 30 times per second while capture or playback is active, and once more after both end |
+| `levels` | `input`, `output` (RMS, 0…1), `inputDbfs`, `outputDbfs` (−120 for silence), `inputBands`, `outputBands` (24 numbers each, 0…1; see "The spectrum") | About 30 times per second while capture or playback is active, and once more after both end |
 | `mic.usersChanged` | `processes`, as in `mic.users` | The set of other processes capturing audio input changed |
 | `hotkey.pressed`, `hotkey.released` | `hotkey` {`key`, `modifiers`} | The push-to-talk key went down or up, in any app |
 | `window.changed` | the window state | The window was shown, hidden, moved, resized, changed mode, entered or left full screen, or got a new menu |
@@ -257,6 +257,24 @@ What the real devices showed (`pnpm helper:devices:test`, see `docs/assistente/m
 | `window.loaded` | `url` (without the fragment) | The page finished loading |
 
 `levels` are for the face only. They are not meant for the event log.
+
+### The spectrum
+
+- `inputBands` is what the microphone hears, after the voice unit. `outputBands` is the assistant's own speech, as it is
+  played, after the volume.
+- Each has 24 bands, from low to high, in equal mel steps from 80 Hz to 8 kHz (mel = 2595 × log10(1 + f / 700)). The
+  edges are 80, 162, 254, 354, 466, 589, 725, 876, 1043, 1227, 1431, 1656, 1905, 2180, 2485, 2822, 3194, 3605, 4061,
+  4564, 5120, 5736, 6416, 7168 and 8000 Hz.
+- The helper measures them with Accelerate (Hann window, real FFT), over a window of 64 ms for the capture and 85 ms for
+  24 and 48 kHz output. It measures again for every `levels` event.
+- The audio units deliver about 100 ms at a time. The helper plays each delivery out over its own length, so every
+  `levels` event has its own spectrum, about 100 ms behind the sound.
+- A band's value is its energy in dBFS mapped onto 0…1, linear in decibels. 0 is the floor or below it: a quiet room
+  gives exact zeros. 1 is the ceiling or above it. The capture maps −68 dBFS to 0 and −28 dBFS to 1. The playback maps
+  −80 dBFS to 0 and −30 dBFS to 1.
+- A side with no audio for longer than its last delivery and 50 ms sends 24 zeros.
+- 24 coarse energies, 30 times a second, are not enough to rebuild speech. They are still kept off the event log and
+  off the disk, like the levels.
 
 ## Error codes
 
@@ -353,6 +371,9 @@ pnpm helper:build        # swift build -c release, assemble build/Crowd Control.
 pnpm helper:test         # Swift Testing: unit tests and every command over the real sockets, in test mode
 pnpm helper:client:test  # the TypeScript client against the real helper and the real app
 ```
+
+`crowd-control-helper-measure spectrum --binary <helper> --voice-processing on` opens the real microphone and
+speakers: it measures the helper's CPU while idle, listening and speaking, and prints the bands it sent.
 
 **The shapes live in one file:** `protocol/messages.json` has one example of every request, response and event. The
 Swift tests compare what the real helper sends with it, field by field, and the TypeScript client

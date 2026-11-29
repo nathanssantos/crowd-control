@@ -167,4 +167,46 @@ public enum Signal {
     public static func silence(seconds: Double, sampleRate: Int, channels: Int = 1) -> [Float] {
         [Float](repeating: 0, count: Int(seconds * Double(sampleRate)) * channels)
     }
+
+    static let syllablesPerSecond = 4.0
+    static let vowelFormants: [(first: Double, second: Double)] = [(700, 1_200), (300, 2_300), (500, 900), (400, 2_000)]
+    static let highestHarmonicHz = 7_600.0
+
+    public static func speechLike(amplitude: Float, seconds: Double, sampleRate: Int) -> [Float] {
+        let frames = Int(seconds * Double(sampleRate))
+        let rate = Double(sampleRate)
+        let highest = min(highestHarmonicHz, rate / 2 - 200)
+        var samples = [Float](repeating: 0, count: frames)
+        var phase = 0.0
+        var noise: UInt32 = 20_261_129
+        var previousNoise = 0.0
+        for frame in 0..<frames {
+            let time = Double(frame) / rate
+            let syllable = Int(time * syllablesPerSecond)
+            let withinSyllable = time * syllablesPerSecond - Double(syllable)
+            let fundamental = 135 + 25 * sin(2 * Double.pi * 0.7 * time)
+            phase += fundamental / rate
+            let formants = vowelFormants[syllable % vowelFormants.count]
+            let voicedEnvelope = syllable % 5 == 4 ? 0 : pow(sin(Double.pi * min(1, withinSyllable / 0.8)), 2)
+            var voiced = 0.0
+            if voicedEnvelope > 0 {
+                var harmonic = 1
+                while Double(harmonic) * fundamental < highest {
+                    let frequency = Double(harmonic) * fundamental
+                    let first = exp(-pow((frequency - formants.first) / 160, 2))
+                    let second = exp(-pow((frequency - formants.second) / 320, 2))
+                    let weight = (1 + 6 * first + 4 * second) / Double(harmonic)
+                    voiced += weight * sin(2 * Double.pi * phase * Double(harmonic))
+                    harmonic += 1
+                }
+            }
+            noise = noise &* 1_664_525 &+ 1_013_904_223
+            let white = Double(noise) / Double(UInt32.max) * 2 - 1
+            let hiss = white - previousNoise
+            previousNoise = white
+            let fricativeEnvelope = syllable % 3 == 2 && withinSyllable > 0.75 ? 1.0 : 0.0
+            samples[frame] = amplitude * Float(0.12 * voiced * voicedEnvelope + 0.35 * hiss * fricativeEnvelope)
+        }
+        return samples
+    }
 }

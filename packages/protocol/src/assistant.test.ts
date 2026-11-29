@@ -5,6 +5,8 @@ import {
   assistantSettingsOf,
   assistantSettingsSchema,
   DEFAULT_ASSISTANT_SETTINGS,
+  LEVELS_BAND_COUNT,
+  levelsFrameSchema,
   phraseWithName,
   ROOT_ASSISTANT_ID,
   speaksAloud,
@@ -118,5 +120,36 @@ describe('the events of the assistant', () => {
         payload: { caption },
       }).payload,
     ).toEqual({ caption: { ...caption, assistantId: ROOT_ASSISTANT_ID } });
+  });
+});
+
+describe('the frame of the sound levels', () => {
+  const bands = Array.from({ length: LEVELS_BAND_COUNT }, (_, band) => band / LEVELS_BAND_COUNT);
+
+  it('carries the spectrum as two lists of 24 bands, or none', () => {
+    expect(
+      levelsFrameSchema.safeParse({
+        input: 0.1,
+        output: 0,
+        inputBands: bands,
+        outputBands: bands,
+        at: 1,
+      }).success,
+    ).toBe(true);
+    expect(levelsFrameSchema.safeParse({ input: 0.1, output: 0, at: 1 }).success).toBe(true);
+    expect(
+      levelsFrameSchema.safeParse({ input: 0.1, output: 0, inputBands: [], at: 1 }).success,
+    ).toBe(true);
+  });
+
+  it('refuses a spectrum of another length or outside 0 to 1', () => {
+    expect(
+      levelsFrameSchema.safeParse({ input: 0, output: 0, inputBands: bands.slice(1), at: 1 })
+        .success,
+    ).toBe(false);
+    expect(
+      levelsFrameSchema.safeParse({ input: 0, output: 0, outputBands: bands.map(() => 2), at: 1 })
+        .success,
+    ).toBe(false);
   });
 });
