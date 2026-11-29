@@ -612,7 +612,33 @@ func devices(_ options: MeasureOptions) throws -> JSONValue {
         "cycles": .number(cycles.count), "failed": .number(cycles.filter { $0["ok"] != true || $0["released"] != true }.count),
         "startMs": summary(startTimes), "otherProcessSawItAtEnd": .bool(observedAtEnd),
     ])
+    try checkTheCompactWindow(rig)
     return ["checks": .array(rig.checks), "failures": .number(rig.failures)]
+}
+
+func writeFacePage(in directory: URL) throws -> URL {
+    let url = directory.appendingPathComponent("face.html")
+    let html = """
+    <!doctype html><html><body style="margin:0;background:transparent;font:13px -apple-system">
+    <div data-window-drag style="position:fixed;inset:0;display:grid;place-items:center;color:white">
+      <button style="background:none;border:1px solid #fff8;color:white;border-radius:12px">Falar</button>
+    </div></body></html>
+    """
+    try Data(html.utf8).write(to: url)
+    return url
+}
+
+func checkTheCompactWindow(_ rig: DeviceRig) throws {
+    let page = try writeFacePage(in: rig.helper.dataDirectory)
+    try rig.client.send(CommandName.windowShow, ["url": .string(page.absoluteString), "mode": "widget"]).unwrap()
+    _ = try? rig.client.waitForEvent(EventName.windowLoaded, timeout: 10)
+    usleep(500_000)
+    let inspected = try rig.client.send(CommandName.windowInspect).unwrap()
+    try rig.client.send(CommandName.windowHide).unwrap()
+    let ok = inspected["windowUnderCenter"] == true && inspected["windowUnderCorner"] == false
+        && inspected["hitCenterIsPage"] == true && inspected["ignoresMouseEvents"] == false
+        && inspected["canBecomeKey"] == false && inspected["glass"]?["masked"] == true && inspected["square"] == true
+    rig.record("the compact window takes the mouse inside its circle only", ok, ["inspected": inspected])
 }
 
 let arguments = Array(CommandLine.arguments.dropFirst())
