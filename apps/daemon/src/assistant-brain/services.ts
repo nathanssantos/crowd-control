@@ -515,11 +515,10 @@ export function createAssistantBrainServices(
       options.userServerDefinitions ??
       ((folder: string | null) => readUserServerDefinitions(accountConfigFile(folder)))
     )(directory);
-    const userServers = allowedUserServers(
-      servers,
-      new Set(settings().allowedMcpServers ?? connectedUserServers(servers)),
+    const userServers = allowedUserServers(servers, {
+      allowed: new Set(settings().allowedMcpServers ?? connectedUserServers(servers)),
       definitions,
-    );
+    });
     mask.remember(Object.values(userServers).flatMap(secretValuesOfServer));
     userServersInUse = Object.keys(userServers);
     return {
