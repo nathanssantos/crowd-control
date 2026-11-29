@@ -1,5 +1,5 @@
 export const OPEN_TERMINAL_MESSAGE_TYPE = 'crowd-control:open-terminal';
-export const SHOW_TERMINAL_MESSAGE_TYPE = 'crowd-control:show-terminal';
+const SHOW_TERMINAL_MESSAGE_TYPE = 'crowd-control:show-terminal';
 
 export interface OpenTerminalMessage {
   type: typeof OPEN_TERMINAL_MESSAGE_TYPE;

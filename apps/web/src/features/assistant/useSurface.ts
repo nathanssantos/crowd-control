@@ -8,11 +8,11 @@ const FULL_WIDTH = 640;
 const FULL_HEIGHT = 480;
 const SURFACE_ATTRIBUTE = 'data-surface';
 
-export function asksForWidget(search: string): boolean {
+function asksForWidget(search: string): boolean {
   return new URLSearchParams(search).get(SURFACE_PARAMETER) === WIDGET;
 }
 
-export function surfaceOf(widget: boolean, size: { width: number; height: number }): Surface {
+function surfaceOf(widget: boolean, size: { width: number; height: number }): Surface {
   if (!widget) return 'panel';
   return size.width >= FULL_WIDTH && size.height >= FULL_HEIGHT ? 'widget-full' : 'widget-compact';
 }
