@@ -38,11 +38,15 @@ final class Desktop {
         return nil
     }
 
-    func openApp(bundleId: String?, path: String?, name: String? = nil, activate: Bool, completion: @escaping (Result<JSONValue, ControlFailure>) -> Void) {
+    func openApp(
+        bundleId: String?, path: String?, name: String? = nil, activate: Bool,
+        completion: @escaping (Result<JSONValue, ControlFailure>) -> Void
+    ) {
         let url: URL
         if let name {
             guard let found = Desktop.applicationNamed(name) else {
-                return completion(.failure(ControlFailure(code: ErrorCode.appNotFound, message: "No app named \(name).")))
+                return completion(
+                    .failure(ControlFailure(code: ErrorCode.appNotFound, message: "No app named \(name).")))
             }
             url = found
         } else if let path {
@@ -53,13 +57,16 @@ final class Desktop {
         } else if let bundleId, let found = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId) {
             url = found
         } else {
-            return completion(.failure(ControlFailure(code: ErrorCode.appNotFound, message: "No app with bundle id \(bundleId ?? "").")))
+            return completion(
+                .failure(
+                    ControlFailure(code: ErrorCode.appNotFound, message: "No app with bundle id \(bundleId ?? "").")))
         }
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = activate
         NSWorkspace.shared.openApplication(at: url, configuration: configuration) { application, error in
             if let error {
-                return completion(.failure(ControlFailure(code: ErrorCode.appOpenFailed, message: error.localizedDescription)))
+                return completion(
+                    .failure(ControlFailure(code: ErrorCode.appOpenFailed, message: error.localizedDescription)))
             }
             completion(.success(Desktop.describe(application)))
         }
@@ -104,7 +111,10 @@ final class Desktop {
                 ],
             ]
         }
-        return ["windows": .array(windows), "titlesNeed": .string(Permission.screenRecording.rawValue), "screenRecording": .string(permissions.screenRecording())]
+        return [
+            "windows": .array(windows), "titlesNeed": .string(Permission.screenRecording.rawValue),
+            "screenRecording": .string(permissions.screenRecording()),
+        ]
     }
 
     func focusWindow(id: Int) throws -> JSONValue {
@@ -115,14 +125,19 @@ final class Desktop {
         let application = AXUIElementCreateApplication(window.pid)
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(application, kAXWindowsAttribute as CFString, &value) == .success,
-              let elements = value as? [AXUIElement]
+            let elements = value as? [AXUIElement]
         else {
-            throw ControlFailure(code: ErrorCode.windowFocusFailed, message: "The app does not list its windows to accessibility.")
+            throw ControlFailure(
+                code: ErrorCode.windowFocusFailed, message: "The app does not list its windows to accessibility.")
         }
-        guard let element = elements.first(where: { Desktop.frame(of: $0).map { Desktop.sameFrame($0, window.bounds) } ?? false })
-            ?? elements.first(where: { window.title != nil && Desktop.title(of: $0) == window.title })
+        guard
+            let element = elements.first(where: {
+                Desktop.frame(of: $0).map { Desktop.sameFrame($0, window.bounds) } ?? false
+            })
+                ?? elements.first(where: { window.title != nil && Desktop.title(of: $0) == window.title })
         else {
-            throw ControlFailure(code: ErrorCode.windowFocusFailed, message: "The window was not found through accessibility.")
+            throw ControlFailure(
+                code: ErrorCode.windowFocusFailed, message: "The window was not found through accessibility.")
         }
         let raised = AXUIElementPerformAction(element, kAXRaiseAction as CFString)
         AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
@@ -130,10 +145,16 @@ final class Desktop {
         return ["windowId": .number(id), "raised": .bool(raised == .success), "activated": .bool(activated)]
     }
 
-    func showNotification(title: String, body: String, completion: @escaping (Result<JSONValue, ControlFailure>) -> Void) {
+    func showNotification(
+        title: String, body: String, completion: @escaping (Result<JSONValue, ControlFailure>) -> Void
+    ) {
         if permissions.denyAll { return completion(.failure(ControlFailure.permissionMissing(.notifications))) }
         guard permissions.runsInsideBundle else {
-            return completion(.failure(ControlFailure(code: ErrorCode.notificationUnavailable, message: "Notifications need the helper to run from its app bundle.")))
+            return completion(
+                .failure(
+                    ControlFailure(
+                        code: ErrorCode.notificationUnavailable,
+                        message: "Notifications need the helper to run from its app bundle.")))
         }
         let center = UNUserNotificationCenter.current()
         center.getNotificationSettings { settings in
@@ -146,7 +167,9 @@ final class Desktop {
             let identifier = UUID().uuidString
             center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil)) { error in
                 if let error {
-                    return completion(.failure(ControlFailure(code: ErrorCode.notificationFailed, message: error.localizedDescription)))
+                    return completion(
+                        .failure(
+                            ControlFailure(code: ErrorCode.notificationFailed, message: error.localizedDescription)))
                 }
                 completion(.success(["notificationId": .string(identifier)]))
             }
@@ -163,19 +186,24 @@ final class Desktop {
     }
 
     private static func onScreenWindows(allLayers: Bool = false) -> [WindowInfo] {
-        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+        guard
+            let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+                as? [[String: Any]]
+        else {
             return []
         }
         return list.compactMap { entry in
             let layer = entry[kCGWindowLayer as String] as? Int ?? 0
             guard allLayers || layer == 0,
-                  let id = entry[kCGWindowNumber as String] as? Int,
-                  let pid = entry[kCGWindowOwnerPID as String] as? Int
+                let id = entry[kCGWindowNumber as String] as? Int,
+                let pid = entry[kCGWindowOwnerPID as String] as? Int
             else { return nil }
             let boundsDictionary = entry[kCGWindowBounds as String] as? NSDictionary
             let bounds = boundsDictionary.flatMap { CGRect(dictionaryRepresentation: $0) } ?? .zero
             let title = (entry[kCGWindowName as String] as? String).flatMap { $0.isEmpty ? nil : $0 }
-            return WindowInfo(id: id, layer: layer, pid: pid_t(pid), owner: entry[kCGWindowOwnerName as String] as? String, title: title, bounds: bounds)
+            return WindowInfo(
+                id: id, layer: layer, pid: pid_t(pid), owner: entry[kCGWindowOwnerName as String] as? String,
+                title: title, bounds: bounds)
         }
     }
 
@@ -183,19 +211,24 @@ final class Desktop {
         var positionValue: CFTypeRef?
         var sizeValue: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &positionValue) == .success,
-              AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &sizeValue) == .success,
-              let positionValue, let sizeValue
+            AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &sizeValue) == .success,
+            let positionValue, let sizeValue,
+            CFGetTypeID(positionValue) == AXValueGetTypeID(),
+            CFGetTypeID(sizeValue) == AXValueGetTypeID()
         else { return nil }
         var position = CGPoint.zero
         var size = CGSize.zero
-        AXValueGetValue(positionValue as! AXValue, .cgPoint, &position)
-        AXValueGetValue(sizeValue as! AXValue, .cgSize, &size)
+        guard AXValueGetValue(unsafeBitCast(positionValue, to: AXValue.self), .cgPoint, &position),
+            AXValueGetValue(unsafeBitCast(sizeValue, to: AXValue.self), .cgSize, &size)
+        else { return nil }
         return CGRect(origin: position, size: size)
     }
 
     private static func title(of element: AXUIElement) -> String? {
         var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXTitleAttribute as CFString, &value) == .success else { return nil }
+        guard AXUIElementCopyAttributeValue(element, kAXTitleAttribute as CFString, &value) == .success else {
+            return nil
+        }
         return value as? String
     }
 

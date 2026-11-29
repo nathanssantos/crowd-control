@@ -126,8 +126,8 @@ public final class BandAnalyzer {
         }
     }
 
-    private func seconds(_ from: UInt64, _ to: UInt64) -> Double {
-        to > from ? Double(to - from) / 1e9 : 0
+    private func seconds(_ start: UInt64, _ end: UInt64) -> Double {
+        end > start ? Double(end - start) / 1e9 : 0
     }
 
     private func arrived(count: Int, at uptime: UInt64) {
