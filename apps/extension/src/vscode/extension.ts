@@ -366,6 +366,7 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
   const assistantCommands = startAssistantCommands({
     presence,
     workspace: () => supervisor.snapshot().workspace,
+    openings,
     withService,
     log,
   });

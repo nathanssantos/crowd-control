@@ -14,6 +14,8 @@ const name = z.string().trim().min(1);
 export const assistantCommandSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('type_into_session'), sessionId: name, text: name }),
   z.object({ kind: z.literal('focus_terminal'), sessionId: name }),
+  z.object({ kind: z.literal('type_into_terminal'), terminalId: name, text: name }),
+  z.object({ kind: z.literal('interrupt_terminal'), terminalId: name }),
   z.object({
     kind: z.literal('open_session'),
     projectId: name.nullable(),
