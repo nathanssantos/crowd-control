@@ -44,13 +44,19 @@ export interface EditorWindow {
   messages: () => Promise<unknown[]>;
 }
 
+function framedBy(path: string, embedderOrigin: string): string {
+  const framed = new URL(path, embedderOrigin);
+  framed.searchParams.set('embedder', embedderOrigin);
+  return `${framed.pathname}${framed.search}`;
+}
+
 export async function openInsideAnEditor(page: Page, path: string): Promise<EditorWindow> {
   await page.route(`${E2E_ORIGIN}${EMBEDDING_PAGE}`, (route) =>
     route.fulfill({
       contentType: 'text/html',
       body: `<!doctype html><html><body style="margin:0">
 <script>window.received = []; window.addEventListener('message', (event) => window.received.push(event.data));</script>
-<iframe title="screen" src="${path}" style="width:100vw;height:100vh;border:0"></iframe>
+<iframe title="screen" src="${framedBy(path, E2E_ORIGIN)}" style="width:100vw;height:100vh;border:0"></iframe>
 </body></html>`,
     }),
   );
@@ -87,18 +93,26 @@ export async function postToService(page: Page, path: string, data: unknown): Pr
   expect(response.ok(), `${path}: ${String(response.status())}`).toBe(true);
 }
 
-export async function waitUntilAnimationsEnd(root: Locator): Promise<void> {
+export async function waitUntilAnimationsEnd(
+  root: Locator,
+  { except = [] }: { except?: readonly string[] } = {},
+): Promise<void> {
   await expect
     .poll(() =>
       root.evaluate(
-        (element) =>
+        (element, ignoredNames) =>
           element.ownerDocument
             .getAnimations()
             .filter(
               (animation) =>
                 animation.playState === 'running' &&
-                animation.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY,
+                animation.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY &&
+                !(
+                  animation instanceof CSSAnimation &&
+                  ignoredNames.includes(animation.animationName)
+                ),
             ).length,
+        [...except],
       ),
     )
     .toBe(0);

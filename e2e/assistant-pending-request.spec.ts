@@ -12,6 +12,7 @@ const BACKDROPS = { dark: '#0b0d12', light: '#f4f1ea' } as const;
 const LONG_REQUEST =
   'roda os testes do checkout, depois abre o relatório de cobertura e me diz o que caiu desde ontem';
 const LONG_WAIT_MS = 10000;
+const TIME_LEFT_ANIMATIONS = ['pending-request-countdown', 'pending-request-ring'];
 
 test.describe.configure({ mode: 'serial' });
 
@@ -53,7 +54,7 @@ test('in the tab, the pending request shows where it goes, and Escape cancels it
   const pending = page.getByRole('region', { name: 'Pedido esperando' });
   await expect(pending).toContainText('roda os testes');
   await expect(pending).toContainText('para a conversa Ajustar o checkout do projeto');
-  await waitUntilAnimationsEnd(page.locator('html'));
+  await waitUntilAnimationsEnd(page.locator('html'), { except: TIME_LEFT_ANIMATIONS });
   mkdirSync(SHOTS, { recursive: true });
   await page.screenshot({ path: join(SHOTS, 'pending-tab.png') });
   await page.keyboard.press('Escape');
@@ -125,7 +126,7 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(widget.locator('[data-pending-request] .sr-only')).toContainText(LONG_REQUEST);
     await expect(widget.getByRole('button', { name: 'Mandar agora' })).toBeVisible();
     await expect(widget.getByRole('button', { name: 'Cancelar o pedido' })).toBeVisible();
-    await waitUntilAnimationsEnd(widget.locator('html'));
+    await waitUntilAnimationsEnd(widget.locator('html'), { except: TIME_LEFT_ANIMATIONS });
     mkdirSync(SHOTS, { recursive: true });
     await page.screenshot({ path: join(SHOTS, `pending-circle-${theme}.png`) });
     await widget.getByRole('button', { name: 'Cancelar o pedido' }).click();
