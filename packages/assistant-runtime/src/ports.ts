@@ -28,7 +28,6 @@ export type VoiceCommand =
   | { kind: 'follow_up'; seconds: number | null }
   | { kind: 'tone'; tone: 'asleep' };
 
-
 export interface VoicePipeline {
   listen: (listener: (event: VoiceEvent) => void) => () => void;
   send: (command: VoiceCommand) => void;
