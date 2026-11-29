@@ -509,7 +509,7 @@
           "id": "P19.1",
           "rationale": "Format with Ruff and apply lint fixes; no logic change",
           "predicted": "no behaviour change; voice suite all pass",
-          "observed": null,
+          "observed": "tests: voice 380/380 pass; conversation untested",
           "model": "voice-pipeline",
           "domain": "harness",
           "files": ["voice:vad.py", "voice:transcript_quality.py", "voice:request_text.py"],
