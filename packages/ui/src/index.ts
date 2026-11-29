@@ -63,7 +63,7 @@ export { Switch, type SwitchProps } from './components/Switch.tsx';
 export { TextArea, type TextAreaProps } from './components/TextArea.tsx';
 export { TextField, type TextFieldProps } from './components/TextField.tsx';
 export { TextLink, type TextLinkProps } from './components/TextLink.tsx';
-export { Tooltip, type TooltipProps } from './components/Tooltip.tsx';
+export { Tooltip, type TooltipPlacement, type TooltipProps } from './components/Tooltip.tsx';
 export { cx } from './cx.ts';
 export { inReadingOrder } from './flow/flowGeometry.ts';
 export { FlowGraph, type FlowGraphProps, type FlowNodeToReveal } from './flow/FlowGraph.tsx';

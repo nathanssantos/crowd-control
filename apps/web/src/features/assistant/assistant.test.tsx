@@ -494,18 +494,20 @@ describe('the model and the effort on the face', () => {
   });
 });
 
-describe('the model and the effort in the circle', () => {
-  function inCircle() {
-    window.history.replaceState(null, '', '/assistant?surface=widget');
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 168 });
-    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 168 });
-  }
+function inCircle() {
+  window.history.replaceState(null, '', '/assistant?surface=widget');
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 168 });
+  Object.defineProperty(window, 'innerHeight', { configurable: true, value: 168 });
+}
 
-  afterEach(() => {
-    window.history.replaceState(null, '', '/');
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
-    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 768 });
-  });
+function backToTheBrowser() {
+  window.history.replaceState(null, '', '/');
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
+  Object.defineProperty(window, 'innerHeight', { configurable: true, value: 768 });
+}
+
+describe('the model and the effort in the circle', () => {
+  afterEach(backToTheBrowser);
 
   it('each is a button that names the value and moves to the next one on a click', async () => {
     inCircle();
@@ -514,6 +516,97 @@ describe('the model and the effort in the circle', () => {
     expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { model: 'haiku' } });
     await user.click(screen.getByRole('button', { name: 'Esforço: Padrão do modelo' }));
     expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { effort: 'low' } });
+  });
+});
+
+describe('the conversation the voice follows, on the face', () => {
+  const FOLLOWED = {
+    folder: '/projects/shop',
+    sessionId: 'p-1',
+    terminalId: null,
+    origin: 'running' as const,
+    title: 'Ajustar o checkout',
+    canType: true,
+    model: 'sonnet',
+    effort: 'high',
+    optionsControl: 'typed' as const,
+  };
+  const faceLine = () => {
+    const line = document.querySelector('[data-face-line]');
+    if (!(line instanceof HTMLElement)) throw new Error('no face line');
+    return line;
+  };
+
+  afterEach(backToTheBrowser);
+
+  it('hovering the face shows the title, the model and the effort of the attached conversation', async () => {
+    const { user } = renderFace({ status: { projectConversation: FOLLOWED } });
+    await user.hover(faceLine());
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent('Ajustar o checkout');
+    expect(tooltip).toHaveTextContent('Modelo: Sonnet');
+    expect(tooltip).toHaveTextContent('Esforço: Alto');
+  });
+
+  it('hovering the circle shows the same conversation', async () => {
+    inCircle();
+    const { user } = renderFace({ status: { projectConversation: FOLLOWED } });
+    await user.hover(faceLine());
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Ajustar o checkout');
+  });
+
+  it('with no conversation attached, hovering the face shows nothing', async () => {
+    const { user } = renderFace();
+    await user.hover(faceLine());
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('the model and effort controls show the attached conversation, a choice goes to it, and detached they show the settings again', async () => {
+    const assistantProjectOptions = vi
+      .fn<ApiClient['assistantProjectOptions']>()
+      .mockResolvedValue(undefined);
+    const { store, updateSettings, user } = renderFace({
+      settings: { model: 'opus', effort: 'low' },
+      status: { projectConversation: FOLLOWED },
+      client: { assistantProjectOptions },
+    });
+    expect(screen.getByRole('combobox', { name: 'Modelo' })).toHaveTextContent('Sonnet');
+    expect(screen.getByRole('combobox', { name: 'Esforço' })).toHaveTextContent('Alto');
+    await user.click(screen.getByRole('combobox', { name: 'Modelo' }));
+    await user.click(screen.getByRole('option', { name: 'Haiku' }));
+    await waitFor(() => {
+      expect(assistantProjectOptions).toHaveBeenLastCalledWith({ model: 'haiku' });
+    });
+    expect(updateSettings).not.toHaveBeenCalled();
+    act(() => {
+      store.getState().seedWorkspace({
+        ...store.getState().workspace,
+        assistant: { ...emptyAssistantView(), status: { ...IDLE, projectConversation: null } },
+      });
+    });
+    expect(screen.getByRole('combobox', { name: 'Modelo' })).toHaveTextContent('Opus');
+    expect(screen.getByRole('combobox', { name: 'Esforço' })).toHaveTextContent('Baixo');
+  });
+
+  it('a conversation whose options cannot change from the face has controls that are off and say why', () => {
+    const reason = 'Essa conversa roda fora do VS Code: o modelo e o esforço não mudam daqui.';
+    renderFace({
+      status: {
+        projectConversation: { ...FOLLOWED, canType: false, optionsControl: 'read_only' },
+      },
+    });
+    expect(screen.getByRole('combobox', { name: `Modelo. ${reason}` })).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: `Esforço. ${reason}` })).toBeDisabled();
+  });
+
+  it('in the circle, the cycle buttons name the conversation values and are off when it cannot change', () => {
+    inCircle();
+    renderFace({
+      status: { projectConversation: { ...FOLLOWED, optionsControl: 'read_only' } },
+    });
+    expect(screen.getByRole('button', { name: /^Modelo: Sonnet\. Essa conversa/u })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Esforço: Alto\. Essa conversa/u })).toBeDisabled();
   });
 });
 

@@ -1,5 +1,6 @@
 import {
   ASSISTANT_CONVERSATION_ROUTE,
+  ASSISTANT_OF_WINDOW_ROUTE,
   type AssistantConversations,
   type ProjectConversations,
 } from '@crowd-control/protocol';
@@ -27,8 +28,13 @@ const LISTED: ProjectConversations = {
 function setup(withProjects = true) {
   const server = Fastify();
   const calls: string[] = [];
+  const window = { folder: FOLDER };
   const host = {
-    windowFolder: () => FOLDER,
+    windowFolder: () => window.folder,
+    windowAssistant: (folders: readonly string[]) => {
+      window.folder = folders[0] ?? FOLDER;
+      return null;
+    },
     conversations: () => ({ ...OWN, folder: '/dev' }),
     chooseConversation: (sessionId: string | null) => {
       calls.push(`assistant:${String(sessionId)}`);
@@ -52,6 +58,9 @@ function setup(withProjects = true) {
     detach: (folder) => {
       calls.push(`detach:${folder}`);
       return true;
+    },
+    follow: (folder) => {
+      calls.push(`follow:${folder}`);
     },
   };
   registerAssistantRoutes(server, {
@@ -103,6 +112,16 @@ describe('choosing the conversation of a folder', () => {
     await post({ sessionId: 'assistant-1' });
     expect(calls).toContain('assistant:assistant-1');
     expect(calls).toContain(`detach:${FOLDER}`);
+  });
+
+  it('a window telling its folders makes the live conversation of its folder followed', async () => {
+    const { server, calls } = setup();
+    await server.inject({
+      method: 'POST',
+      url: ASSISTANT_OF_WINDOW_ROUTE,
+      payload: { folders: ['/dev/blog'], windowId: null },
+    });
+    expect(calls).toEqual(['follow:/dev/blog']);
   });
 
   it('without the assistant brain, a project conversation is refused', async () => {

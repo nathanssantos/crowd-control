@@ -489,6 +489,31 @@ test('the controls come with the pointer the window relays, leave with it, and s
   await expect.poll(opacity).toBe('1');
 });
 
+test('hovering the line shows the conversation the voice follows, with its model and effort, and nothing once it is detached', async ({
+  page,
+}) => {
+  const widget = await openCircle(page, 'dark', BACKDROPS.dark);
+  await postToService(page, '/assistant/conversation', {
+    project: { sessionId: 'scripted-vscode' },
+  });
+  try {
+    await relayPointer(widget, '[data-face-line]');
+    const tooltip = widget.getByRole('tooltip');
+    await expect(tooltip).toContainText('Ajustar o checkout');
+    await expect(tooltip).toContainText('Modelo: Sonnet');
+    await expect(tooltip).toContainText('Esforço: Alto');
+    mkdirSync(SHOTS, { recursive: true });
+    await page.screenshot({
+      path: join(SHOTS, `${test.info().project.name}-circle-conversation-tooltip.png`),
+    });
+    await postToService(page, '/assistant/conversation', { sessionId: null });
+    await expect(tooltip).toHaveCount(0);
+  } finally {
+    await relayPointer(widget, null);
+    await postToService(page, '/assistant/conversation', { sessionId: null });
+  }
+});
+
 test('the mode shows only with the other controls, and the button that comes back shows the mode chosen', async ({
   page,
 }) => {

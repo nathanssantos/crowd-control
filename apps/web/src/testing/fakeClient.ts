@@ -57,6 +57,7 @@ export function fakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
     assistantInstallVoice: unexpected('assistantInstallVoice'),
     assistantPreviewVoice: unexpected('assistantPreviewVoice'),
     assistantPendingRequest: unexpected('assistantPendingRequest'),
+    assistantProjectOptions: unexpected('assistantProjectOptions'),
     openAssistantLevels: () => ({ close: () => undefined }),
     ...overrides,
   };

@@ -24,6 +24,7 @@ import { Tab, TabList, TabPanel, Tabs } from './Tabs.tsx';
 import { TextArea } from './TextArea.tsx';
 import { TextField } from './TextField.tsx';
 import { TextLink } from './TextLink.tsx';
+import { Tooltip } from './Tooltip.tsx';
 
 describe('class name helper', () => {
   it('joins what is set and drops what is not', () => {
@@ -743,6 +744,28 @@ describe('small additions to existing components', () => {
     await waitFor(() => {
       expect(screen.queryByRole('tooltip')).toBeNull();
     });
+  });
+
+  it('a disabled tooltip stays closed on hover and its trigger stays the same element', async () => {
+    const { rerender } = render(
+      <Tooltip content="Ajustar o checkout" disabled>
+        <div data-testid="face">face</div>
+      </Tooltip>,
+    );
+    const face = screen.getByTestId('face');
+    const user = userEvent.setup();
+    await user.hover(face);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    await user.unhover(face);
+    rerender(
+      <Tooltip content="Ajustar o checkout">
+        <div data-testid="face">face</div>
+      </Tooltip>,
+    );
+    expect(screen.getByTestId('face')).toBe(face);
+    await user.hover(face);
+    expect(await screen.findByRole('tooltip', { name: 'Ajustar o checkout' })).toBeInTheDocument();
   });
 
   it('a dialog without content is described by its description alone', () => {

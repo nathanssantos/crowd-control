@@ -35,6 +35,9 @@ describe('the scripted project conversations', () => {
         origin: 'running',
         title: 'Ajustar o checkout',
         canType: true,
+        model: 'sonnet',
+        effort: 'high',
+        optionsControl: 'typed',
       },
     ]);
     expect(choice.list(FOLDER).attached?.sessionId).toBe('scripted-vscode');
@@ -43,7 +46,12 @@ describe('the scripted project conversations', () => {
   it('a session running elsewhere is followed without a terminal and cannot be typed into', async () => {
     const { choice, shown } = scripted();
     await choice.attach(FOLDER, { sessionId: 'scripted-elsewhere' });
-    expect(shown[0]).toMatchObject({ terminalId: null, origin: 'running', canType: false });
+    expect(shown[0]).toMatchObject({
+      terminalId: null,
+      origin: 'running',
+      canType: false,
+      optionsControl: 'read_only',
+    });
   });
 
   it('a session from the history is resumed in a new terminal', async () => {

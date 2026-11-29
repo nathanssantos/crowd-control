@@ -9,6 +9,7 @@ import {
   type AssistantStatus,
   type AssistantView,
   type PendingRequestAction,
+  type ProjectOptionsBody,
   speaksAloud,
   type TalkAction,
   wakePhrasesOf,
@@ -31,6 +32,7 @@ import {
   Select,
   Slider,
   TouchScope,
+  Tooltip,
   StopSpeakingIcon,
   TalkIcon,
   VoiceIcon,
@@ -60,7 +62,12 @@ import { SpeechRateSlider } from './SpeechRateSlider.tsx';
 import { useOpenInClaudeCode } from './useOpenInClaudeCode.ts';
 import { VoiceChoice } from './VoiceChoice.tsx';
 import { useReducedMotion } from './useReducedMotion.ts';
-import { effortAccepted, useAssistantModels } from './useAssistantModels.ts';
+import { useAssistantModels } from './useAssistantModels.ts';
+import {
+  type AttachedConversation,
+  type OptionsChoice,
+  optionsChoiceOf,
+} from './conversationOptions.ts';
 import { WaitingItems } from './WaitingItems.tsx';
 
 const words = messages.assistant;
@@ -91,6 +98,7 @@ const WATERMARK_WIDTH = 68;
 const WATERMARK_HEIGHT = 42;
 const WATERMARK_LARGEST_PX = 96;
 const DEFAULT_EFFORT = 'default';
+const NOT_READ_YET = 'not-read-yet';
 const FADES_IN = 'transition-opacity duration-150 group-focus-within:opacity-100';
 const ICON_HALO =
   '[&_svg]:[filter:drop-shadow(0_0_1px_var(--color-canvas))_drop-shadow(0_0_3px_var(--color-canvas))]';
@@ -262,6 +270,9 @@ function useAssistantActions() {
     pendingRequest: (action: PendingRequestAction) => {
       send(() => client.assistantPendingRequest(action));
     },
+    conversationOptions: (patch: ProjectOptionsBody) => {
+      send(() => client.assistantProjectOptions(patch));
+    },
   };
 }
 
@@ -353,34 +364,66 @@ function effortNameOf(effort: string | null): string {
   return words.efforts[effort ?? 'default'] ?? effort ?? '';
 }
 
-function useModelChoice(settings: Settings) {
+interface OptionsPatch {
+  model?: string;
+  effort?: string | null;
+}
+
+interface ModelChoiceSources {
+  settings: Settings;
+  attached: AttachedConversation;
+  saver: Saver;
+  actions: Actions;
+}
+
+function saveOptionsTo(
+  { saver, actions }: Pick<ModelChoiceSources, 'saver' | 'actions'>,
+  { target, patch }: { target: OptionsChoice['target']; patch: OptionsPatch },
+): void {
+  if (target === 'settings') {
+    saver.save({ assistant: patch as Partial<AssistantSettings> });
+    return;
+  }
+  if (target === 'conversation') actions.conversationOptions(patch as ProjectOptionsBody);
+}
+
+function useModelChoice({ settings, attached, saver, actions }: ModelChoiceSources) {
   const models = useAssistantModels();
-  const currentModel = models.find((model) => model.id === settings.model);
-  const modelLabel = currentModel?.label ?? settings.model;
-  const effortShown = effortAccepted(currentModel, settings.effort) ? settings.effort : null;
-  const effortChoices: (string | null)[] = [null, ...(currentModel?.effortLevels ?? [])];
-  const nextModel =
-    models[(models.findIndex((model) => model.id === settings.model) + 1) % models.length];
-  const nextEffort =
-    effortChoices[(effortChoices.indexOf(effortShown) + 1) % effortChoices.length] ?? null;
+  const options = optionsChoiceOf(models, {
+    service: { model: settings.model, effort: settings.effort },
+    attached,
+  });
   return {
+    ...options,
     models,
-    currentModel,
-    modelLabel,
-    effortShown,
-    effortChoices,
-    nextModel,
-    nextEffort,
-    effortAccepted: effortShown === settings.effort,
+    modelLabel: options.currentModel?.label ?? options.model ?? words.notReadYet,
+    saving: options.target === 'settings' && saver.saving,
+    readOnlyReason: options.target === 'read_only' ? words.optionsReadOnly : null,
+    save: (patch: OptionsPatch) => {
+      saveOptionsTo({ saver, actions }, { target: options.target, patch });
+    },
   };
+}
+
+function effortLabelOf(choice: ModelChoice): string {
+  const unseen = choice.target !== 'settings' && choice.model === null;
+  return unseen && choice.effortShown === null
+    ? words.notReadYet
+    : effortNameOf(choice.effortShown);
+}
+
+function controlNameOf(choice: ModelChoice, control: string): string {
+  return choice.readOnlyReason === null
+    ? control
+    : words.readOnlyControl(control, choice.readOnlyReason);
 }
 
 type ModelChoice = ReturnType<typeof useModelChoice>;
 
 function effortTooltipOf(choice: ModelChoice): string {
-  const { currentModel, modelLabel, effortShown, nextEffort } = choice;
+  const { currentModel, modelLabel, nextEffort } = choice;
   if (currentModel?.effortLevels.length === 0) return words.noEffort(modelLabel);
-  const hint = words.effortHint(effortNameOf(effortShown), effortNameOf(nextEffort));
+  const hint = words.effortHint(effortLabelOf(choice), effortNameOf(nextEffort));
   return choice.effortAccepted ? hint : `${hint} ${words.effortNotAccepted(modelLabel)}`;
 }
 
@@ -539,20 +582,22 @@ function ModeAnnouncement({ heard }: { heard: string }) {
 
 interface ChoiceControlProps {
   choice: ModelChoice;
-  saving: boolean;
-  save: Save;
 }
 
-function ModelCycle({ choice, saving, save }: ChoiceControlProps) {
+function choiceLocked(choice: ModelChoice): boolean {
+  return choice.saving || choice.readOnlyReason !== null;
+}
+
+function ModelCycle({ choice }: ChoiceControlProps) {
   const { modelLabel, nextModel } = choice;
   return (
     <IconButton
-      label={words.modelControl(modelLabel)}
+      label={controlNameOf(choice, words.modelControl(modelLabel))}
       tooltip={words.modelHint(modelLabel, nextModel?.label ?? modelLabel)}
       size="sm"
-      disabled={saving}
+      disabled={choiceLocked(choice)}
       onClick={() => {
-        if (nextModel !== undefined) save({ model: nextModel.id });
+        if (nextModel !== undefined) choice.save({ model: nextModel.id });
       }}
     >
       <ModelIcon />
@@ -560,15 +605,15 @@ function ModelCycle({ choice, saving, save }: ChoiceControlProps) {
   );
 }
 
-function EffortCycle({ choice, saving, save }: ChoiceControlProps) {
+function EffortCycle({ choice }: ChoiceControlProps) {
   return (
     <IconButton
-      label={words.effortControl(effortNameOf(choice.effortShown))}
+      label={controlNameOf(choice, words.effortControl(effortLabelOf(choice)))}
       tooltip={effortTooltipOf(choice)}
       size="sm"
-      disabled={saving || choice.effortChoices.length < 2}
+      disabled={choiceLocked(choice) || choice.effortChoices.length < 2}
       onClick={() => {
-        save({ effort: choice.nextEffort as AssistantSettings['effort'] });
+        choice.save({ effort: choice.nextEffort });
       }}
     >
       <EffortIcon />
@@ -576,24 +621,47 @@ function EffortCycle({ choice, saving, save }: ChoiceControlProps) {
   );
 }
 
-function EffortSelect({ choice, saving, save }: ChoiceControlProps) {
+function EffortSelect({ choice }: ChoiceControlProps) {
   const { effortShown, effortChoices } = choice;
+  const listed = effortChoices.includes(effortShown)
+    ? effortChoices
+    : [effortShown, ...effortChoices];
   return (
     <Select
-      label={words.effortLabel}
+      label={controlNameOf(choice, words.effortLabel)}
       labelHidden
       size="sm"
       appearance="quiet"
       value={effortShown ?? DEFAULT_EFFORT}
-      disabled={saving || effortChoices.length < 2}
-      options={effortChoices.map((effort) => ({
+      disabled={choiceLocked(choice) || effortChoices.length < 2}
+      options={listed.map((effort) => ({
         value: effort ?? DEFAULT_EFFORT,
-        label: effortNameOf(effort),
+        label: effort === effortShown ? effortLabelOf(choice) : effortNameOf(effort),
       }))}
       onValueChange={(effort) => {
-        save({
-          effort: (effort === DEFAULT_EFFORT ? null : effort) as AssistantSettings['effort'],
-        });
+        choice.save({ effort: effort === DEFAULT_EFFORT ? null : effort });
+      }}
+    />
+  );
+}
+
+function ModelSelect({ choice }: ChoiceControlProps) {
+  const { models, currentModel, modelLabel } = choice;
+  const shown = choice.model ?? NOT_READ_YET;
+  return (
+    <Select
+      label={controlNameOf(choice, words.modelLabel)}
+      labelHidden
+      size="sm"
+      appearance="quiet"
+      value={shown}
+      disabled={choiceLocked(choice)}
+      options={[
+        ...models.map((model) => ({ value: model.id, label: model.label })),
+        ...(currentModel === undefined ? [{ value: shown, label: modelLabel }] : []),
+      ]}
+      onValueChange={(model) => {
+        choice.save({ model });
       }}
     />
   );
@@ -605,25 +673,10 @@ function ModelAndEffort({
   saving,
   save,
 }: ChoiceControlProps & SettingControlProps) {
-  const { models, currentModel } = choice;
   return (
     <div className="flex flex-wrap items-center gap-1 [&>*]:shrink-0">
-      <Select
-        label={words.modelLabel}
-        labelHidden
-        size="sm"
-        appearance="quiet"
-        value={settings.model}
-        disabled={saving}
-        options={[
-          ...models.map((model) => ({ value: model.id, label: model.label })),
-          ...(currentModel === undefined ? [{ value: settings.model, label: settings.model }] : []),
-        ]}
-        onValueChange={(model) => {
-          save({ model });
-        }}
-      />
-      <EffortSelect choice={choice} saving={saving} save={save} />
+      <ModelSelect choice={choice} />
+      <EffortSelect choice={choice} />
       <VoiceChoice
         appearance="quiet"
         name={settings.name}
@@ -689,8 +742,8 @@ function CircleControls(props: AssistantLayoutProps) {
           shownWhen(pointerInside),
         )}
       >
-        <ModelCycle choice={choice} saving={saver.saving} save={save} />
-        <EffortCycle choice={choice} saving={saver.saving} save={save} />
+        <ModelCycle choice={choice} />
+        <EffortCycle choice={choice} />
         <OpenInClaudeCodeButton
           onOpen={() => {
             handOver.open(actions.openInTheLargerWindow);
@@ -760,6 +813,45 @@ function CircleCenter(props: AssistantLayoutProps) {
   );
 }
 
+function ConversationSummary({
+  attached,
+  choice,
+}: {
+  attached: NonNullable<AttachedConversation>;
+  choice: ModelChoice;
+}) {
+  return (
+    <span className="flex flex-col">
+      <span>{attached.title ?? words.newProjectConversation}</span>
+      <span>{words.modelControl(choice.modelLabel)}</span>
+      <span>{words.effortControl(effortLabelOf(choice))}</span>
+    </span>
+  );
+}
+
+function ConversationTooltip({
+  status,
+  choice,
+  children,
+}: {
+  status: AssistantStatus;
+  choice: ModelChoice;
+  children: ReactNode;
+}) {
+  const attached = status.projectConversation;
+  return (
+    <Tooltip
+      placement="over"
+      disabled={attached === null}
+      content={
+        attached === null ? null : <ConversationSummary attached={attached} choice={choice} />
+      }
+    >
+      {children}
+    </Tooltip>
+  );
+}
+
 function CompactAssistant(props: AssistantLayoutProps) {
   const { view, settings, place, face, heard, pointerInside, onPointerInside } = props;
   return (
@@ -776,15 +868,18 @@ function CompactAssistant(props: AssistantLayoutProps) {
           }}
           className={`group relative grid size-[min(100vw,100vh)] place-items-center overflow-hidden rounded-full ${GLASS_TINT}`}
         >
-          <div
-            className={cx(
-              'pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 [container-type:size]',
-              CIRCLE_LINE_HEIGHT,
-            )}
-          >
-            {settings.nameWatermark ? <Watermark name={settings.name} /> : null}
-            <div className={cx('absolute inset-0', CIRCLE_FADE)}>{face}</div>
-          </div>
+          <ConversationTooltip status={view.status} choice={props.choice}>
+            <div
+              data-face-line=""
+              className={cx(
+                'absolute inset-x-0 top-1/2 -translate-y-1/2 [container-type:size]',
+                CIRCLE_LINE_HEIGHT,
+              )}
+            >
+              {settings.nameWatermark ? <Watermark name={settings.name} /> : null}
+              <div className={cx('absolute inset-0', CIRCLE_FADE)}>{face}</div>
+            </div>
+          </ConversationTooltip>
           <h1 className="sr-only">{settings.name}</h1>
           <CircleCenter {...props} />
           <PendingAnnouncement
@@ -862,7 +957,11 @@ function FullFace(props: AssistantLayoutProps) {
         )}
       >
         {settings.nameWatermark ? <Watermark name={settings.name} /> : null}
-        <div className="absolute inset-0">{face}</div>
+        <ConversationTooltip status={status} choice={props.choice}>
+          <div data-face-line="" className="absolute inset-0">
+            {face}
+          </div>
+        </ConversationTooltip>
         {statusText === 'shown' || inTab ? null : (
           <div className="absolute top-2 right-2">{corner}</div>
         )}
@@ -1079,7 +1178,12 @@ function useAssistantInputs() {
   const saver = useSaveSettings();
   const actions = useAssistantActions();
   const handOver = useOpenInClaudeCode();
-  const choice = useModelChoice(settings);
+  const choice = useModelChoice({
+    settings,
+    attached: view.status.projectConversation,
+    saver,
+    actions,
+  });
   const heard = useChoiceAnnouncement({
     autonomy: settings.autonomy,
     model: choice.modelLabel,
