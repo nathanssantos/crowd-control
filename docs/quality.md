@@ -192,7 +192,28 @@ themselves against it:
 A new field on only one side makes one of the two fail. Run both before opening a review that touches `native/helper`
 or the client.
 
+## Suites that need a build and a quiet machine
+
+These suites start real processes and measure time, so they need what they start to be built, and they fail under the
+load of other suites. Whoever integrates runs them one at a time, with nothing else heavy running:
+
+| Suite | Needs first |
+| --- | --- |
+| `pnpm e2e` | the screens built (it builds them itself) |
+| `pnpm e2e:vscode` | the screens and the extension built (it builds them itself) |
+| `pnpm assistant:pipeline:test` | the screens built (`pnpm --filter @crowd-control/web build`), the helper (it builds it) and the voice environment (`voice/scripts/uv.sh sync`) |
+| `pnpm helper:client:test` | the helper app (it builds it) |
+| `pnpm voice:test` | the voice environment and the models (`pnpm voice:setup`) |
+| `pnpm helper:test` | nothing; it builds the helper |
+
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs the gate on every review opened against `main`, and by manual trigger. It runs on
-macOS, because the gate includes the Swift and Python checks. What counts day to day is the gate on the machine of whoever delivers.
+`.github/workflows/ci.yml` runs on every review opened against `main`, and by manual trigger, in two jobs:
+
+- **typescript-and-python** (Linux): formatting, the SIM check, boundaries, lint, types, knip and jscpd, the Python
+  checks, the tests with coverage, the build, `pnpm audit` and the licence check.
+- **swift-helper** (macOS, the only place the Swift toolchain runs): ShellCheck, the Swift compiler with warnings as
+  errors, swift-format, SwiftLint and `pnpm helper:test`.
+
+The pinned tools of the heavy script are macOS binaries, so `pnpm static-analysis` runs on the integrator's machine,
+not in CI. What counts day to day is the gate on the machine of whoever delivers.

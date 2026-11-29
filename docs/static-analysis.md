@@ -30,7 +30,7 @@ dependency blocks, an analysis that does not finish blocks, no flaky or skipped 
 | Swift compiler | `swift build` of sources and tests with `-warnings-as-errors` | Any warning | Nothing |
 | Swift format | `swift format lint --strict` (Apache-2.0, ships with the toolchain), `native/helper/.swift-format` | Any difference | Nothing |
 | Swift lint | SwiftLint 0.65.1 (MIT), `native/helper/.swiftlint.yml` | A finding not in the `swift-lint` baseline | Nothing |
-| Python | the no-comments checker (`voice/scripts/no_comments.py`), Ruff 0.17 format and lint (MIT), vulture 2.16 at 80% confidence (MIT), mypy 2.4 (MIT): strict on sources and scripts, checked bodies in tests. The daemon's bridge scripts (`apps/daemon/bridge`) get the comment check, Ruff with the voice config and strict mypy | Any comment, any format difference, any unused code vulture is sure of, a finding not in the `python-ruff` or `python-mypy` baseline | Nothing |
+| Python (`voice/` and the daemon's `apps/daemon/bridge/`) | the no-comments checker (`voice/scripts/no_comments.py`), Ruff 0.17 format and lint (MIT), vulture 2.16 at 80% confidence (MIT), mypy 2.4 (MIT): strict on sources and scripts, checked bodies in tests. The daemon's bridge scripts (`apps/daemon/bridge`) get the comment check, Ruff with the voice config and strict mypy | Any comment, any format difference, any unused code vulture is sure of, a finding not in the `python-ruff` or `python-mypy` baseline | Nothing |
 
 The pinned tools that are not npm packages (SwiftLint, ShellCheck, gitleaks, Periphery, osv-scanner) are downloaded
 once from their GitHub releases into `.local/tools/`, checked against the SHA-256 in
@@ -65,20 +65,19 @@ line. A suppression in the code is allowed only with its reason on the same line
 
 ### What is accepted today, and why
 
-- **ESLint (507 suppressions):** the size limits and the bug patterns in code that existed before these rules, mostly
-  in the assistant service and brain, the extension, the runtime and the assistant screens, which other lanes were
-  changing on 2026-11-29. They are reduced lane by lane.
-- **knip (33):** exports that no other module uses, in the directories other lanes were changing, and one in
-  `packages/assistant-brain/src/prompt.ts`, a file the SIM memory watches.
-- **jscpd (7):** repeated setup in the brain services test and in assistant end-to-end specs.
-- **SwiftLint (42):** long files, types and functions in the helper, and functions with 4 or 5 parameters.
-- **Strict concurrency (131 warnings):** the helper still builds in the Swift 5 language mode.
+Every list was paid down to zero on 2026-11-29, except these, each with its reason:
+
+- **ESLint: no suppressions left.** Ten lines carry a suppression with its reason beside it: five commands that run
+  the person's own `git`, `claude` or `node` from their `PATH`, two Fastify callbacks whose three arguments Fastify
+  defines, two messages to the VS Code webview whose origin is made per panel (the extension checks the sender's
+  origin), and one end-to-end wait where holding longer than a tap is the behaviour under test.
+- **knip, jscpd, Ruff, mypy: zero.**
+- **SwiftLint (2):** the header reader's text decoding, which waits for a test of a malformed header, and the
+  four-argument tone helper whose only caller is the unstable spectrum test, left untouched until its lane fixes it.
+- **Strict concurrency (131 warnings):** the helper still builds in the Swift 5 language mode; moving to Swift 6 needs
+  the audio and window threading redesigned.
 - **gitleaks (11):** deliberate fake secrets in the tests of secret masking.
 - **Periphery (1):** `lockDescriptor`, held only to keep the helper's lock file open.
-- **Ruff (33):** functions with three or more positional parameters or more than five in all (26), and the two
-  dispatchers of the voice process that branch once per command or setting (7).
-- **mypy (68):** values read from JSON typed as `object`: 62 in the measurement benches, 5 in the settings parser, 1
-  lambda.
 
 ## Rules turned off, and why
 

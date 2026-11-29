@@ -13,8 +13,8 @@ permissions:
   contents: read
 
 jobs:
-  gate:
-    runs-on: macos-latest
+  typescript-and-python:
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -25,4 +25,30 @@ jobs:
           cache: pnpm
       - uses: astral-sh/setup-uv@v6
       - run: pnpm install --frozen-lockfile
-      - run: pnpm gate
+      - run: pnpm format:check
+      - run: pnpm sim:check
+      - run: pnpm depcruise
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm typecheck:e2e
+      - run: bash tools/static-analysis/typescript.sh
+      - run: pnpm quality:python
+      - run: pnpm test:coverage
+      - run: pnpm build
+      - run: pnpm audit
+      - run: node packages/quality/src/main.ts licences
+
+  swift-helper:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: bash tools/static-analysis/shell.sh
+      - run: pnpm quality:swift
+      - run: pnpm helper:test
