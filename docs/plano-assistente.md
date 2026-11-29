@@ -460,8 +460,9 @@ acessibilidade e automação (apps e janelas), gravação de tela (só se ele pr
 - **O nome é uma marca d'água (decidido em 28/11/2026).** O nome do assistente fica em caixa alta, em letra grande,
   centralizado no fundo da cara, atrás da linha. O estado passa para o lugar onde o nome ficava.
 - **Depois, a linha diz o estado sozinha (decidido em 28/11/2026).** A linha e os sinais passam a mostrar se ele está
-  ouvindo, pensando, falando ou esperando você. Quando isso estiver claro, o texto do estado sai. A cara fica só com o
-  nome no fundo, a linha e os botões que aparecem com o mouse. O estado continua existindo para leitor de tela.
+  ouvindo, pensando, falando ou esperando você. Quando isso estiver pronto, o texto do estado sai e a cara ocupa o
+  espaço desde o topo da aba. Ela fica só com o nome no fundo, a linha e os botões que aparecem com o mouse. O estado
+  continua existindo para leitor de tela.
 - **Em repouso, a cara não mostra botão nenhum (decidido em 28/11/2026).** Os controles só aparecem quando o mouse
   entra na cara, e somem quando ele sai. O modo em uso continua legível por uma marca discreta.
 - A cara mostra o que espera autorização, item por item, com um botão em cada um, e o que só vale com clique.
