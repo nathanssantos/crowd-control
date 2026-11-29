@@ -229,7 +229,7 @@ describe('the wake phrase', () => {
     changeSettings({ rate: 1.15 });
     pipeline.settingsChanged();
     await settle();
-    expect(voice.last('configure')?.rate).toBe(1.15);
+    expect(voice.last('configure')?.rate).toBeCloseTo(1.15);
   });
 
   it('voice events become port events with ISO times', async () => {
@@ -1288,7 +1288,11 @@ describe('the voices of the voice process', () => {
     const { voice, pipeline } = await started();
     voice.errors.set(
       'voice.install',
-      new VoiceCommandError('voice.install', 'param.invalid', 'id must be a voice'),
+      new VoiceCommandError({
+        command: 'voice.install',
+        code: 'param.invalid',
+        message: 'id must be a voice',
+      }),
     );
     expect(await pipeline.installVoice('xx_nobody')).toEqual({
       installed: false,

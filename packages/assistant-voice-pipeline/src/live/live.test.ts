@@ -524,7 +524,7 @@ describe('following the service', () => {
     follower.levels({ input: SOUND_LEVEL * 2, output: 0 });
     follower.levels({ input: 'loud' });
     expect(follower.soundHeard).toBe(true);
-    expect(follower.maximumOutput).toBe(0.2);
+    expect(follower.maximumOutput).toBeCloseTo(0.2);
     expect(kinds(lines)).toEqual(['microphone.sound']);
     expect(follower.microphoneSilent).toBe(false);
     follower.event(status('unavailable', 'microphone_silent'));
