@@ -36,6 +36,16 @@ describe('the live channel of the sound levels', () => {
     expect(frames).toEqual([{ input: 0.3, output: 0.4, at: 1000 }]);
   });
 
+  it('a frame goes out whole, with every field the voice gave, not only the two levels', () => {
+    const { broadcast, run } = bench();
+    const frames: unknown[] = [];
+    broadcast.subscribe((frame) => frames.push(frame));
+    const reading = { input: 0.3, output: 0.4, inputBands: [0.1, 0.2] };
+    broadcast.publish(reading);
+    run();
+    expect(frames).toEqual([{ ...reading, at: 1000 }]);
+  });
+
   it('the next frame waits for the rest of the interval', () => {
     const { broadcast, run, scheduled, advance } = bench();
     broadcast.subscribe(() => undefined);

@@ -1,7 +1,24 @@
 import { Slider as RadixSlider } from 'radix-ui';
 import { useId } from 'react';
+import { type ControlSize, TOUCH_TRACKS, type TouchGrowth } from '../controlSize.ts';
 import { cx } from '../cx.ts';
 import { FOCUS_RING } from '../focusRing.ts';
+import { useTouchGrowth } from '../touchScope.ts';
+
+const LABEL_CLASSES: Record<ControlSize, string> = {
+  sm: 'text-xs text-ink-muted',
+  md: 'text-sm font-medium text-ink',
+};
+
+const VALUE_CLASSES: Record<ControlSize, string> = {
+  sm: 'text-xs',
+  md: 'text-sm',
+};
+
+const GAPS: Record<ControlSize, string> = {
+  sm: 'gap-1',
+  md: 'gap-2',
+};
 
 export interface SliderProps {
   label: string;
@@ -14,6 +31,8 @@ export interface SliderProps {
   step?: number;
   disabled?: boolean;
   className?: string;
+  size?: ControlSize;
+  touch?: TouchGrowth;
 }
 
 export function Slider({
@@ -27,15 +46,18 @@ export function Slider({
   step = 1,
   disabled = false,
   className,
+  size = 'md',
+  touch,
 }: SliderProps) {
   const labelId = useId();
+  const growth = useTouchGrowth(touch);
   return (
-    <div className={cx('flex min-w-0 flex-col gap-2', className)}>
+    <div className={cx('flex min-w-0 flex-col', GAPS[size], className)}>
       <div className="flex items-baseline justify-between gap-3">
-        <span id={labelId} className="text-sm font-medium text-ink">
+        <span id={labelId} className={LABEL_CLASSES[size]}>
           {label}
         </span>
-        <span aria-hidden="true" className="text-sm text-ink-muted tabular-nums">
+        <span aria-hidden="true" className={cx('text-ink-muted tabular-nums', VALUE_CLASSES[size])}>
           {valueText}
         </span>
       </div>
@@ -51,7 +73,10 @@ export function Slider({
         onValueCommit={([next = value]) => {
           onValueCommit?.(next);
         }}
-        className="relative flex h-6 w-full touch-none items-center select-none data-disabled:opacity-50 max-shell:h-11"
+        className={cx(
+          'relative flex h-6 w-full touch-none items-center select-none data-disabled:opacity-50',
+          TOUCH_TRACKS[growth],
+        )}
       >
         <RadixSlider.Track className="relative h-1.5 grow overflow-hidden rounded-full bg-raised">
           <RadixSlider.Range className="absolute h-full rounded-full bg-accent" />

@@ -1,5 +1,6 @@
 import type { WorkspaceState } from '@crowd-control/core';
 import {
+  assistantConversationsSchema,
   assistantModelsResponseSchema,
   accountResponseSchema,
   accountSchema,
@@ -186,6 +187,9 @@ export function createHttpClient({ onUnauthorized, token = null }: HttpClientOpt
     assistantTalk: async (action) => {
       await post('/assistant/talk', { action });
     },
+    assistantWrite: async (text) => {
+      await post('/assistant/write', { text });
+    },
     assistantMute: async (muted) =>
       mutedSchema.parse(await answerTo('/assistant/mute', { muted })).status,
     assistantStop: async () => {
@@ -203,6 +207,10 @@ export function createHttpClient({ onUnauthorized, token = null }: HttpClientOpt
     },
     assistantModels: async () =>
       assistantModelsResponseSchema.parse(await getJson('/assistant/models')).models,
+    assistantConversations: async () =>
+      assistantConversationsSchema.parse(await getJson('/assistant/conversation')),
+    assistantChooseConversation: async (sessionId) =>
+      assistantConversationsSchema.parse(await answerTo('/assistant/conversation', { sessionId })),
     changeAssistantIdentity: async (patch) => {
       await post('/assistant/identity', patch);
     },

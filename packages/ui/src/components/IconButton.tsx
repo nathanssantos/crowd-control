@@ -1,8 +1,14 @@
 import type { ComponentProps, ReactNode } from 'react';
-import { CONTROL_SQUARES, type ControlSize, TOUCH_SQUARE } from '../controlSize.ts';
+import {
+  CONTROL_SQUARES,
+  type ControlSize,
+  TOUCH_SQUARES,
+  type TouchGrowth,
+} from '../controlSize.ts';
 import { cx } from '../cx.ts';
 import { FOCUS_RING } from '../focusRing.ts';
 import { IconScope } from '../icons.ts';
+import { useTouchGrowth } from '../touchScope.ts';
 import { Tooltip } from './Tooltip.tsx';
 
 export type IconButtonVariant = 'ghost' | 'outline';
@@ -21,7 +27,7 @@ export interface IconButtonProps extends Omit<ComponentProps<'button'>, 'aria-la
   variant?: IconButtonVariant;
   size?: IconButtonSize;
   tooltip?: boolean | string;
-  touchSquare?: boolean;
+  touch?: TouchGrowth;
 }
 
 export function IconButton({
@@ -30,7 +36,7 @@ export function IconButton({
   variant = 'ghost',
   size = 'md',
   tooltip = true,
-  touchSquare = true,
+  touch,
   className,
   type,
   ...rest
@@ -45,7 +51,7 @@ export function IconButton({
         FOCUS_RING,
         VARIANT_CLASSES[variant],
         CONTROL_SQUARES[size],
-        touchSquare && TOUCH_SQUARE,
+        TOUCH_SQUARES[useTouchGrowth(touch)],
         className,
       )}
       {...rest}

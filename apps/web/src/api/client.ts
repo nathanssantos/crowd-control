@@ -1,5 +1,6 @@
 import type { WorkspaceState } from '@crowd-control/core';
 import type {
+  AssistantConversations,
   Account,
   AccountResponse,
   AdapterPreview,
@@ -98,6 +99,7 @@ export interface ApiClient {
   openEvents: (after: number, handlers: EventStreamHandlers) => EventStream;
   assistant: () => Promise<AssistantSnapshot>;
   assistantTalk: (action: TalkAction) => Promise<void>;
+  assistantWrite: (text: string) => Promise<void>;
   assistantMute: (muted: boolean) => Promise<AssistantStatus>;
   assistantStop: () => Promise<void>;
   assistantOpenInClaudeCode: () => Promise<HandOver>;
@@ -106,5 +108,7 @@ export interface ApiClient {
   assistantAnswerItem: (itemId: string, decision: ItemDecision) => Promise<void>;
   changeAssistantIdentity: (patch: IdentityPatch) => Promise<void>;
   assistantModels: () => Promise<AssistantModel[]>;
+  assistantConversations: () => Promise<AssistantConversations>;
+  assistantChooseConversation: (sessionId: string | null) => Promise<AssistantConversations>;
   openAssistantLevels: (handlers: LevelsStreamHandlers) => EventStream;
 }

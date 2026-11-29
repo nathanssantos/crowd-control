@@ -335,6 +335,44 @@ describe('the mode of the assistant', () => {
   });
 });
 
+describe('choosing the conversation of the voice', () => {
+  const listed = {
+    folder: '/projects',
+    chosen: null,
+    current: 'claude-2',
+    conversations: [
+      { sessionId: 'claude-2', startedAt: '2026-11-28T14:30:00.000Z' },
+      { sessionId: 'claude-1', startedAt: '2026-11-27T09:05:00.000Z' },
+    ],
+  };
+
+  it('shows the conversation in use, lists the past ones and a new one, and a choice is sent', async () => {
+    const assistantChooseConversation = vi
+      .fn<ApiClient['assistantChooseConversation']>()
+      .mockResolvedValue({ ...listed, chosen: { sessionId: null }, current: null });
+    const { user } = renderFace({
+      client: {
+        assistantConversations: () => Promise.resolve(listed),
+        assistantChooseConversation,
+      },
+    });
+    const choice = await screen.findByRole('combobox', { name: 'Conversa' });
+    expect(choice).toHaveTextContent(/^Conversa de 28\/11/);
+    await user.click(choice);
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toHaveLength(3);
+    await user.click(screen.getByRole('option', { name: 'Conversa nova' }));
+    expect(assistantChooseConversation).toHaveBeenCalledWith(null);
+    await waitFor(() => {
+      expect(screen.getByRole('combobox', { name: 'Conversa' })).toHaveTextContent('Conversa nova');
+    });
+  });
+
+  it('without the list from the service, there is no conversation control', () => {
+    renderFace();
+    expect(screen.queryByRole('combobox', { name: 'Conversa' })).toBeNull();
+  });
+});
+
 describe('the model and the effort on the face', () => {
   it('the tab shows the model and the effort the service publishes, and a choice saves it', async () => {
     const { updateSettings, user } = renderFace({ settings: { model: 'sonnet', effort: 'high' } });
@@ -781,6 +819,43 @@ describe('the conversation in Claude Code', () => {
   });
 });
 
+describe('writing in the face', () => {
+  it('Enter sends the trimmed request and clears the field; an empty field sends nothing', async () => {
+    const assistantWrite = vi.fn<ApiClient['assistantWrite']>().mockResolvedValue(undefined);
+    const { user } = renderFace({ client: { assistantWrite } });
+    const field = screen.getByRole('textbox', { name: `Escrever para ${NAME}` });
+    await user.type(field, '{Enter}');
+    expect(assistantWrite).not.toHaveBeenCalled();
+    await user.type(field, '  abre o relatório  {Enter}');
+    expect(assistantWrite).toHaveBeenCalledWith('abre o relatório');
+    await waitFor(() => {
+      expect(field).toHaveValue('');
+    });
+  });
+
+  it('Escape clears what was written without sending it', async () => {
+    const assistantWrite = vi.fn<ApiClient['assistantWrite']>().mockResolvedValue(undefined);
+    const { user } = renderFace({ client: { assistantWrite } });
+    const field = screen.getByRole('textbox', { name: `Escrever para ${NAME}` });
+    await user.type(field, 'rascunho{Escape}');
+    expect(field).toHaveValue('');
+    expect(assistantWrite).not.toHaveBeenCalled();
+  });
+
+  it('a request that fails stays in the field', async () => {
+    const assistantWrite = vi
+      .fn<ApiClient['assistantWrite']>()
+      .mockRejectedValue(new Error('offline'));
+    const { user } = renderFace({ client: { assistantWrite } });
+    const field = screen.getByRole('textbox', { name: `Escrever para ${NAME}` });
+    await user.type(field, 'abre o relatório{Enter}');
+    await waitFor(() => {
+      expect(assistantWrite).toHaveBeenCalled();
+    });
+    expect(field).toHaveValue('abre o relatório');
+  });
+});
+
 describe('the native window of the helper', () => {
   function resizeTo(width: number, height: number) {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
@@ -808,6 +883,7 @@ describe('the native window of the helper', () => {
     expect(screen.queryByRole('region', { name: 'Legenda' })).toBeNull();
     expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
     expect(screen.getByRole('status')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: `Escrever para ${NAME}` })).toBeNull();
   });
 
   it('maximized or in full screen, it shows the whole face on its themed background', () => {
@@ -817,6 +893,7 @@ describe('the native window of the helper', () => {
     expect(screen.getByRole('region', { name: 'Legenda' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Esperando a sua autorização' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Volume e voz' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: `Escrever para ${NAME}` })).toBeInTheDocument();
   });
 
   it('follows its size as the window changes', () => {

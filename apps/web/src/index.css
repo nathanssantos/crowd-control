@@ -17,3 +17,15 @@
     background-color: transparent;
   }
 }
+
+@property --line-fade-solid {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 30%;
+}
+
+@property --line-fade-clear {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 72%;
+}

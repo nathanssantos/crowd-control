@@ -298,6 +298,25 @@ test('items that wait show their class and change, are marked as shown, and a cl
   expect((await assistantOf(page)).view.items).toEqual([]);
 });
 
+test('a request written in the face shows as the person words and gets an answer', async ({
+  page,
+}) => {
+  await openFace(page);
+  await page.locator('main').hover();
+  const field = page.getByRole('textbox', { name: `Escrever para ${NAME}` });
+  await expect(field).toBeVisible();
+  await field.fill('conta uma história');
+  await field.press('Enter');
+  await expect(field).toHaveValue('');
+  const captions = page.getByRole('region', { name: 'Legenda' });
+  await expect(captions.getByText('conta uma história', { exact: true }).last()).toBeVisible();
+  await expect(captions.getByText(/Era uma vez/).last()).toBeVisible();
+  await field.fill('rascunho');
+  await field.press('Escape');
+  await expect(field).toHaveValue('');
+  await calm(page);
+});
+
 test('also open in Claude Code, the face says so and talking still works until it comes back', async ({
   page,
 }) => {

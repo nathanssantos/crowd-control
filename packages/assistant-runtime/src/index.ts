@@ -12,6 +12,7 @@ export type {
   Brain,
   BrainEvent,
   BrainTurn,
+  LevelsReading,
   MicrophoneUtterance,
   PersonaForTurn,
   RuntimeClock,
@@ -25,6 +26,7 @@ export {
   type DictationHeard,
   type DictationTarget,
   type AnnounceOutcome,
+  type WriteOutcome,
   type TalkOutcome,
 } from './runtime.ts';
 export {

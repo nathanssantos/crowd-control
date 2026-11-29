@@ -207,8 +207,13 @@ function lastSecretFilesIn(events: readonly EventEnvelope[]): Record<string, Sec
 }
 
 function lastSessionIn(events: readonly EventEnvelope[]): string | null {
-  const started = events.findLast((event) => event.type === 'assistant.conversation_started');
-  return started?.type === 'assistant.conversation_started' ? started.payload.sessionId : null;
+  const last = events.findLast(
+    (event) =>
+      event.type === 'assistant.conversation_started' ||
+      event.type === 'assistant.conversation_chosen',
+  );
+  if (last?.type === 'assistant.conversation_started') return last.payload.sessionId;
+  return last?.type === 'assistant.conversation_chosen' ? last.payload.sessionId : null;
 }
 
 export function createAssistantBrainServices(
@@ -723,6 +728,13 @@ export function createAssistantBrainServices(
           authorization.statusChanged(event.payload.status.state);
           assistantState = event.payload.status.state;
           flushNotices();
+          return;
+        }
+        if (event.type === 'assistant.conversation_chosen') {
+          if (event.payload.sessionId === sessionId) return;
+          sessionId = event.payload.sessionId;
+          brain.release();
+          brain.resume();
           return;
         }
         handOver.watch(event);

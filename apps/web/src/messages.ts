@@ -618,6 +618,13 @@ export const messages = {
     nothingYet: 'Nada ainda. Aperte Falar e diga alguma coisa.',
     cutHere: 'Parou de falar aqui. O resto ficou só na tela.',
     conversationOpen: 'Em conversa, pode falar',
+    writeLabel: (name: string) => `Escrever para ${name}`,
+    writePlaceholder: 'Escreva um pedido e aperte Enter',
+    conversationLabel: 'Conversa',
+    newConversation: 'Conversa nova',
+    olderConversation: 'Conversa mais antiga',
+    conversationFrom: (startedAt: string) =>
+      `Conversa de ${new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(startedAt))}`,
     failed: 'Não consegui responder.',
     canceled: 'Cancelado.',
     unavailable: {

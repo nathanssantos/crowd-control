@@ -28,6 +28,8 @@ export type VoiceCommand =
   | { kind: 'follow_up'; seconds: number | null }
   | { kind: 'tone'; tone: 'asleep' };
 
+export type LevelsReading = Omit<Extract<VoiceEvent, { kind: 'levels' }>, 'kind'>;
+
 export interface VoicePipeline {
   listen: (listener: (event: VoiceEvent) => void) => () => void;
   send: (command: VoiceCommand) => void;

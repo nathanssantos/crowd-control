@@ -289,7 +289,7 @@ export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrai
     },
     send: (brainTurn: BrainTurn) => {
       const utterance = options.utteranceFor(brainTurn.text);
-      options.gate.startTurn(utterance);
+      options.gate.startTurn(utterance, utterance === null ? brainTurn.text : null);
       typedVoice.push({ turnId: brainTurn.turnId, text: brainTurn.text });
       void typeIn(brainTurn.text, brainTurn.turnId);
     },
