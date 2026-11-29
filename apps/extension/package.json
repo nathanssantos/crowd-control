@@ -287,7 +287,7 @@
         {
           "command": "crowdControl.talkThroughAssistant",
           "when": "view == crowdControl.sessions && viewItem =~ /assistant_target/",
-          "group": "assistant@1"
+          "group": "inline@2"
         },
         {
           "command": "crowdControl.speakToSession",

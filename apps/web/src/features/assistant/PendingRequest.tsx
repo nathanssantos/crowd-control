@@ -1,0 +1,215 @@
+import type { AssistantStatus } from '@crowd-control/protocol';
+import { CancelRequestIcon, IconButton, SendNowIcon } from '@crowd-control/ui';
+import { type CSSProperties, useEffect, useState } from 'react';
+import { messages } from '../../messages.ts';
+
+const words = messages.assistant;
+const TYPING_TARGETS = 'input, textarea, select, [contenteditable="true"], [role="combobox"]';
+
+export type Pending = NonNullable<AssistantStatus['pendingRequest']>;
+
+function timeLeftOf(pending: Pending, delayMs: number, now: number) {
+  const leftMs = Math.max(0, Date.parse(pending.sendsAt) - now);
+  return { leftMs, fraction: delayMs <= 0 ? 0 : Math.min(1, leftMs / delayMs) };
+}
+
+function useKeysWhilePending(pending: Pending | null, onSend: () => void, onCancel: () => void) {
+  useEffect(() => {
+    if (pending === null) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.target instanceof Element && event.target.closest(TYPING_TARGETS) !== null) return;
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        onSend();
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        onCancel();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [pending, onSend, onCancel]);
+}
+
+export function PendingAnnouncement({
+  pending,
+  destination,
+}: {
+  pending: Pending | null;
+  destination: string;
+}) {
+  return (
+    <p aria-live="polite" className="sr-only">
+      {pending === null ? '' : words.pendingAnnounced(pending.text, destination)}
+    </p>
+  );
+}
+
+function Countdown({
+  pending,
+  delayMs,
+  reducedMotion,
+}: {
+  pending: Pending;
+  delayMs: number;
+  reducedMotion: boolean;
+}) {
+  const [start] = useState(() => timeLeftOf(pending, delayMs, Date.now()));
+  const style = {
+    '--pending-from': `${String(start.fraction * 100)}%`,
+    width: `${String(start.fraction * 100)}%`,
+    ...(reducedMotion
+      ? {}
+      : { animation: `pending-request-countdown ${String(start.leftMs)}ms linear forwards` }),
+  } as CSSProperties;
+  return (
+    <div aria-hidden="true" className="h-0.5 w-full overflow-hidden rounded-full bg-line">
+      <div data-countdown="" className="h-full rounded-full bg-accent" style={style} />
+    </div>
+  );
+}
+
+function Ring({
+  pending,
+  delayMs,
+  reducedMotion,
+}: {
+  pending: Pending;
+  delayMs: number;
+  reducedMotion: boolean;
+}) {
+  const [start] = useState(() => timeLeftOf(pending, delayMs, Date.now()));
+  const style = {
+    '--pending-from': String(1 - start.fraction),
+    strokeDashoffset: String(1 - start.fraction),
+    ...(reducedMotion
+      ? {}
+      : { animation: `pending-request-ring ${String(start.leftMs)}ms linear forwards` }),
+  } as CSSProperties;
+  return (
+    <svg
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 size-full"
+      viewBox="0 0 100 100"
+    >
+      <circle
+        data-countdown=""
+        cx="50"
+        cy="50"
+        r="49"
+        fill="none"
+        pathLength="1"
+        strokeDasharray="1"
+        className="stroke-accent"
+        strokeWidth="1"
+        transform="rotate(-90 50 50)"
+        style={style}
+      />
+    </svg>
+  );
+}
+
+export function PendingRequestControls({
+  onSend,
+  onCancel,
+}: {
+  onSend: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div className="flex items-center gap-1">
+      <IconButton label={words.sendNow} tooltip={words.sendNowHint} size="sm" onClick={onSend}>
+        <SendNowIcon />
+      </IconButton>
+      <IconButton
+        label={words.cancelRequest}
+        tooltip={words.cancelRequestHint}
+        size="sm"
+        onClick={onCancel}
+      >
+        <CancelRequestIcon />
+      </IconButton>
+    </div>
+  );
+}
+
+export function PendingRequest({
+  pending,
+  destination,
+  delayMs,
+  reducedMotion,
+  onSend,
+  onCancel,
+}: {
+  pending: Pending;
+  destination: string;
+  delayMs: number;
+  reducedMotion: boolean;
+  onSend: () => void;
+  onCancel: () => void;
+}) {
+  useKeysWhilePending(pending, onSend, onCancel);
+  return (
+    <section
+      aria-label={words.pendingTitle}
+      data-pending-request=""
+      className="flex flex-col gap-2 rounded-lg bg-surface px-3 py-2.5"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <p className="text-base font-medium text-pretty wrap-break-word">{pending.text}</p>
+          <p className="text-xs text-ink-muted">{destination}</p>
+        </div>
+        <PendingRequestControls onSend={onSend} onCancel={onCancel} />
+      </div>
+      <Countdown
+        key={pending.id + pending.sendsAt}
+        pending={pending}
+        delayMs={delayMs}
+        reducedMotion={reducedMotion}
+      />
+    </section>
+  );
+}
+
+export function PendingRequestInTheCircle({
+  pending,
+  destination,
+  delayMs,
+  reducedMotion,
+  onSend,
+  onCancel,
+}: {
+  pending: Pending;
+  destination: string;
+  delayMs: number;
+  reducedMotion: boolean;
+  onSend: () => void;
+  onCancel: () => void;
+}) {
+  useKeysWhilePending(pending, onSend, onCancel);
+  return (
+    <>
+      <Ring
+        key={pending.id + pending.sendsAt}
+        pending={pending}
+        delayMs={delayMs}
+        reducedMotion={reducedMotion}
+      />
+      <div data-pending-request="" className="absolute top-[16%] max-w-[70%]">
+        <p
+          aria-hidden="true"
+          className="line-clamp-2 text-center text-xs font-medium text-ink wrap-break-word"
+        >
+          {pending.text}
+        </p>
+        <p className="sr-only">{words.pendingInTheCircle(pending.text, destination)}</p>
+      </div>
+      <div data-window-no-drag="" className="absolute bottom-[18%] rounded-full bg-canvas/70">
+        <PendingRequestControls onSend={onSend} onCancel={onCancel} />
+      </div>
+    </>
+  );
+}

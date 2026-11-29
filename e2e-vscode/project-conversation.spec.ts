@@ -35,6 +35,7 @@ test.describe.configure({ mode: 'serial' });
 
 let editor: LaunchedEditor | undefined;
 let fakePid = 0;
+let runningSessionId = '';
 
 function window(): Page {
   if (!editor) throw new Error('the editor did not open');
@@ -176,6 +177,7 @@ test('a session already running in a terminal of this window is listed, followed
   const running = records().find((entry) => entry.event === 'started' && !before.has(entry.pid));
   fakePid = running?.pid ?? 0;
   const sessionId = running?.sessionId ?? '';
+  runningSessionId = sessionId;
   await expect
     .poll(
       async () =>
@@ -202,4 +204,20 @@ test('"cancela" interrupts the running session with Escape too', async () => {
   await talk(TARGET, 'tap');
   await simulate(TARGET, { kind: 'say', text: 'cancela' });
   await expect.poll(() => ofTheConversation('interrupted')).toHaveLength(1);
+});
+
+test('the Sessions view attaches the voice to a session of this window through the assistant', async () => {
+  await call('POST', { sessionId: null });
+  await expect.poll(async () => (await call('GET')).project?.attached ?? null).toBeNull();
+  await window().getByRole('tab', { name: 'Crowd Control' }).click();
+  const session = window()
+    .getByRole('tree', { name: 'Sessões' })
+    .getByRole('treeitem', { name: /^Sessão sem título\./ })
+    .first();
+  await expect(session).toBeVisible();
+  await session.click();
+  await session.getByRole('button', { name: 'Falar com esta sessão pelo assistente' }).click();
+  await expect
+    .poll(async () => (await call('GET')).project?.attached?.sessionId ?? null)
+    .toBe(runningSessionId);
 });

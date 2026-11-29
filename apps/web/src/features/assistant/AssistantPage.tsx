@@ -8,7 +8,9 @@ import {
   type AssistantSettings,
   type AssistantState,
   type AssistantStatus,
+  type AssistantConversations,
   type AssistantView,
+  type PendingRequestAction,
   speaksAloud,
   type TalkAction,
   wakePhrasesOf,
@@ -16,6 +18,7 @@ import {
 } from '@crowd-control/protocol';
 import {
   Banner,
+  Button,
   cx,
   FOCUS_RING,
   IconButton,
@@ -51,6 +54,8 @@ import {
   useRef,
   useState,
 } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import { ApiError } from '../../api/errors.ts';
 import { FailureNotice } from '../../components/FailureNotice.tsx';
 import { useDocumentTitle } from '../../lib/useDocumentTitle.ts';
 import { messages } from '../../messages.ts';
@@ -61,6 +66,12 @@ import { OscilloscopeLine } from './OscilloscopeLine.tsx';
 import { THEME_LINE_COLOR } from './tokenColors.ts';
 import { useSurface } from './useSurface.ts';
 import { useAssistantLevels } from './useAssistantLevels.ts';
+import {
+  PendingAnnouncement,
+  PendingRequest,
+  PendingRequestInTheCircle,
+} from './PendingRequest.tsx';
+import { SpeechRateSlider } from './SpeechRateSlider.tsx';
 import { useOpenInClaudeCode } from './useOpenInClaudeCode.ts';
 import { VoiceChoice } from './VoiceChoice.tsx';
 import { useReducedMotion } from './useReducedMotion.ts';
@@ -176,6 +187,43 @@ function Watermark({ name }: { name: string }) {
     >
       {name}
     </span>
+  );
+}
+
+function ReopenHere({
+  sessionId,
+  onOpened,
+}: {
+  sessionId: string;
+  onOpened: (opened: AssistantConversations['opened']) => void;
+}) {
+  const client = useApiClient();
+  const reopen = useMutation({
+    mutationFn: () => client.assistantReopenProjectConversation(sessionId),
+    onSuccess: (answer) => {
+      onOpened(answer.opened);
+    },
+  });
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-xs text-pretty text-ink-muted">{words.cannotTypeHere}</p>
+        <Button
+          size="sm"
+          disabled={reopen.isPending}
+          onClick={() => {
+            reopen.mutate();
+          }}
+        >
+          {words.reopenHere}
+        </Button>
+      </div>
+      {reopen.isError ? (
+        <p role="alert" className="text-xs text-pretty text-danger-ink">
+          {reopen.error instanceof ApiError ? reopen.error.message : words.reopenFailed}
+        </p>
+      ) : null}
+    </div>
   );
 }
 
@@ -330,6 +378,9 @@ function useAssistantActions() {
         }),
       );
     },
+    pendingRequest: (action: PendingRequestAction) => {
+      send(() => client.assistantPendingRequest(action));
+    },
     write: (text: string, onSent: () => void) => {
       send(async () => {
         await client.assistantWrite(text);
@@ -408,35 +459,44 @@ function VolumePanel({
   const [moving, setMoving] = useState<number | null>(null);
   const percent = Math.round((moving ?? settings.speechVolume) * WHOLE);
   return (
-    <div id={id} className="flex items-end gap-2 rounded-lg bg-surface px-3 py-3">
-      <Slider
-        size="sm"
-        className="min-w-0 flex-1"
-        label={words.volume}
-        value={percent}
-        valueText={words.percent(percent)}
-        disabled={saving}
-        onValueChange={(value) => {
-          setMoving(value / WHOLE);
-        }}
-        onValueCommit={(value) => {
-          setMoving(null);
-          save({ speechVolume: value / WHOLE });
+    <div id={id} className="flex flex-col gap-3 rounded-lg bg-surface px-3 py-3">
+      <div className="flex items-end gap-2">
+        <Slider
+          size="sm"
+          className="min-w-0 flex-1"
+          label={words.volume}
+          value={percent}
+          valueText={words.percent(percent)}
+          disabled={saving}
+          onValueChange={(value) => {
+            setMoving(value / WHOLE);
+          }}
+          onValueCommit={(value) => {
+            setMoving(null);
+            save({ speechVolume: value / WHOLE });
+          }}
+        />
+        <IconButton
+          label={words.voiceOn}
+          tooltip={words.voiceOnDescription}
+          size="sm"
+          className={PRESSED}
+          aria-pressed={settings.voiceOn}
+          disabled={saving}
+          onClick={() => {
+            save({ voiceOn: !settings.voiceOn });
+          }}
+        >
+          {settings.voiceOn ? <VoiceIcon /> : <VoiceOffIcon />}
+        </IconButton>
+      </div>
+      <SpeechRateSlider
+        rate={settings.speechRate}
+        saving={saving}
+        onSave={(speechRate) => {
+          save({ speechRate });
         }}
       />
-      <IconButton
-        label={words.voiceOn}
-        tooltip={words.voiceOnDescription}
-        size="sm"
-        className={PRESSED}
-        aria-pressed={settings.voiceOn}
-        disabled={saving}
-        onClick={() => {
-          save({ voiceOn: !settings.voiceOn });
-        }}
-      >
-        {settings.voiceOn ? <VoiceIcon /> : <VoiceOffIcon />}
-      </IconButton>
     </div>
   );
 }
@@ -656,6 +716,14 @@ export function AssistantPage() {
           projectName,
           attachedProject.title ?? words.newProjectConversation,
         );
+  const pending = status.pendingRequest;
+  const pendingDestination = words.pendingTo(projectName, attachedProject?.title ?? null);
+  const sendPending = () => {
+    actions.pendingRequest('send');
+  };
+  const cancelPending = () => {
+    actions.pendingRequest('cancel');
+  };
   const chosenConversation =
     conversations === null
       ? null
@@ -722,8 +790,13 @@ export function AssistantPage() {
             });
           }}
         />
-        {attachedProject?.canType === false ? (
-          <p className="text-xs text-pretty text-ink-muted">{words.cannotTypeHere}</p>
+        {attachedProject?.canType === false && attachedProject.sessionId !== null ? (
+          <ReopenHere
+            sessionId={attachedProject.sessionId}
+            onOpened={(opened) => {
+              handOver.showOpened(opened);
+            }}
+          />
         ) : null}
       </div>
     );
@@ -804,39 +877,53 @@ export function AssistantPage() {
                 className="truncate text-sm font-semibold"
               />
             </div>
-            <div
-              data-window-no-drag=""
-              data-controls-top=""
-              className={cx(
-                'absolute top-[16%] flex items-center gap-0.5 rounded-full transition-opacity duration-150 group-focus-within:opacity-100',
-                CONTROLS_BACKING,
-                pointerInside ? 'opacity-100' : 'opacity-0',
-              )}
-            >
-              {modelCycle}
-              {effortCycle}
-              <OpenInClaudeCodeButton
-                onOpen={() => {
-                  handOver.open(actions.openInTheLargerWindow);
-                }}
-                disabled={status.handedOverTo !== null}
-                waiting={handOver.opening.kind === 'opening'}
-                tooltip={status.handedOverTo === null ? undefined : words.handedOver}
+            {pending === null ? (
+              <>
+                <div
+                  data-window-no-drag=""
+                  data-controls-top=""
+                  className={cx(
+                    'absolute top-[16%] flex items-center gap-0.5 rounded-full transition-opacity duration-150 group-focus-within:opacity-100',
+                    CONTROLS_BACKING,
+                    pointerInside ? 'opacity-100' : 'opacity-0',
+                  )}
+                >
+                  {modelCycle}
+                  {effortCycle}
+                  <OpenInClaudeCodeButton
+                    onOpen={() => {
+                      handOver.open(actions.openInTheLargerWindow);
+                    }}
+                    disabled={status.handedOverTo !== null}
+                    waiting={handOver.opening.kind === 'opening'}
+                    tooltip={status.handedOverTo === null ? undefined : words.handedOver}
+                  />
+                </div>
+                <div
+                  data-window-no-drag=""
+                  data-controls=""
+                  className={cx(
+                    'absolute bottom-[18%] flex items-center gap-0.5 rounded-full transition-opacity duration-150 group-focus-within:opacity-100',
+                    CONTROLS_BACKING,
+                    pointerInside ? 'opacity-100' : 'opacity-0',
+                  )}
+                >
+                  {talkButton}
+                  {muteButton}
+                  {modeButton}
+                </div>
+              </>
+            ) : (
+              <PendingRequestInTheCircle
+                pending={pending}
+                destination={pendingDestination}
+                delayMs={settings.projectRequestDelayMs}
+                reducedMotion={reducedMotion}
+                onSend={sendPending}
+                onCancel={cancelPending}
               />
-            </div>
-            <div
-              data-window-no-drag=""
-              data-controls=""
-              className={cx(
-                'absolute bottom-[18%] flex items-center gap-0.5 rounded-full transition-opacity duration-150 group-focus-within:opacity-100',
-                CONTROLS_BACKING,
-                pointerInside ? 'opacity-100' : 'opacity-0',
-              )}
-            >
-              {talkButton}
-              {muteButton}
-              {modeButton}
-            </div>
+            )}
+            <PendingAnnouncement pending={pending} destination={pendingDestination} />
             {modeAnnouncement}
           </div>
         </div>
@@ -884,6 +971,17 @@ export function AssistantPage() {
               <div className="absolute top-2 right-2">{cornerControls}</div>
             )}
           </div>
+          {pending === null ? null : (
+            <PendingRequest
+              pending={pending}
+              destination={pendingDestination}
+              delayMs={settings.projectRequestDelayMs}
+              reducedMotion={reducedMotion}
+              onSend={sendPending}
+              onCancel={cancelPending}
+            />
+          )}
+          <PendingAnnouncement pending={pending} destination={pendingDestination} />
           {changeNotice === null ? null : (
             <Banner tone="accent" icon={<WarningIcon />}>
               {changeNotice}
