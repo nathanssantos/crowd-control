@@ -6,7 +6,8 @@ from assistant_voice.voices import VOICE_CATALOG, engine_speed, speaks_english
 
 SHORT_ENGLISH = "Good evening. Everything is under control."
 LONG_ENGLISH = (
-    "I have checked the three projects: the build on web-port passed at 14:30, the review of PR #480 is waiting "
+    "I have checked the three projects: the build on web-port passed at 14:30, "
+    "the review of PR #480 is waiting "
     "for you, and the loop in crowd-control is paused until you say otherwise."
 )
 PORTUGUESE_SENTENCE = (
@@ -39,14 +40,16 @@ def render(directory: Path) -> list[str]:
             spoken = speaker.speak(text, voice=info.voice_id, speed=speed, foreign_terms=terms)
             write_wav(directory / name, concatenate([item.pcm for item in spoken]))
             rows.append(
-                f"| `{name}` | {info.voice_id} | {info.accent} | {info.gender} | {info.grade or '-'} | {info.pace:g} |"
+                f"| `{name}` | {info.voice_id} | {info.accent} | {info.gender} "
+                f"| {info.grade or '-'} | {info.pace:g} |"
             )
     readme = [
         "# Voice samples",
         "",
-        "The voices the product offers, from Kokoro (Apache-2.0), rendered on this Mac at their tuned pace, which is",
-        "what the `rate` setting 1 sounds like. English voices say the same two sentences; Portuguese voices say one",
-        "sentence. Grades are the ones the Kokoro model card gives each voice.",
+        "The voices the product offers, from Kokoro (Apache-2.0), rendered on this Mac at their",
+        "tuned pace, which is what the `rate` setting 1 sounds like. English voices say the same",
+        "two sentences; Portuguese voices say one sentence. Grades are the ones the Kokoro model",
+        "card gives each voice.",
         "",
         f'- Short: "{SHORT_ENGLISH}"',
         f'- Long: "{LONG_ENGLISH}"',
@@ -59,7 +62,10 @@ def render(directory: Path) -> list[str]:
         readme += [
             "Not rendered yet, because the voice file is not on disk: " + ", ".join(missing) + ".",
             "Run `pnpm voice:setup`, then render again with",
-            "`voice/scripts/uv.sh run python -m assistant_voice.measurement.voice_samples --out <this folder>`.",
+            (
+                "`voice/scripts/uv.sh run python -m assistant_voice.measurement.voice_samples"
+                " --out <this folder>`."
+            ),
             "",
         ]
     (directory / "README.md").write_text("\n".join(readme))

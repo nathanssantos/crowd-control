@@ -2,7 +2,7 @@ import argparse
 import statistics
 import time
 
-from assistant_voice.audio import concatenate, write_wav
+from assistant_voice.audio import Pcm, concatenate, write_wav
 from assistant_voice.defaults import DEFAULT_VOICES
 from assistant_voice.measurement.corpus import ANSWERS
 from assistant_voice.measurement.process_stats import save_result
@@ -29,6 +29,7 @@ def run(device: str) -> dict[str, object]:
         }
         for label in ("one-sentence", "two-sentences"):
             first_audio, whole_audio, audio_seconds = [], [], 0.0
+            pieces: list[Pcm] = []
             for _ in range(REPETITIONS):
                 call_started = time.monotonic()
                 pieces = []

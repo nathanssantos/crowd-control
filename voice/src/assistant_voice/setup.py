@@ -28,9 +28,11 @@ from assistant_voice.voices import OFFERED_VOICE_FILES
 
 DOWNLOAD_CHUNK_BYTES = 4 * 1024 * 1024
 SETUP_MODEL_FILES: tuple[ModelFile, ...] = (*ENGINE_MODEL_FILES, *OFFERED_VOICE_FILES)
+VOICE_FLAG_WITH_IDS = 2
 VOICE_FLAG_HELP = (
     "usage: python -m assistant_voice.setup [--voice <id> ...]\n"
-    "  --voice  developer tool: fetch any voice of the engine's table, offered to the product or not"
+    "  --voice  developer tool: fetch any voice of the engine's table,"
+    " offered to the product or not"
 )
 
 
@@ -98,7 +100,7 @@ def _download(model: ModelFile) -> float:
     started = time.monotonic()
     try:
         with (
-            urllib.request.urlopen(model.url, context=context) as response,
+            urllib.request.urlopen(model.url, context=context) as response,  # noqa: S310 -- model.url is one of the fixed https sources in models.py
             partial.open("wb") as target,
         ):
             shutil.copyfileobj(response, target, DOWNLOAD_CHUNK_BYTES)
@@ -108,7 +110,8 @@ def _download(model: ModelFile) -> float:
         if not isinstance(cause, ssl.SSLCertVerificationError):
             raise DownloadError(f"download failed for {model.url}: {cause}") from error
         raise TlsInterceptedError(
-            f"TLS certificate check failed for {model.url}. A VPN may be intercepting the connection. "
+            f"TLS certificate check failed for {model.url}. "
+            "A VPN may be intercepting the connection. "
             "Certificate checks stay on: stop and report."
         ) from error
     elapsed = time.monotonic() - started
@@ -119,9 +122,8 @@ def _download(model: ModelFile) -> float:
 def fetch_models() -> None:
     manifest = _read_manifest()
     total = sum(model.size_bytes for model in SETUP_MODEL_FILES)
-    print(
-        f"Models: {len(SETUP_MODEL_FILES)} files, {format_size(total)} in total, into {models_dir()}"
-    )
+    count = len(SETUP_MODEL_FILES)
+    print(f"Models: {count} files, {format_size(total)} in total, into {models_dir()}")
     for model in SETUP_MODEL_FILES:
         if model.path.exists():
             manifest[model.key] = {**manifest.get(model.key, {}), **_verify(model, model.path)}
@@ -175,7 +177,10 @@ def build_whisper_cpp() -> None:
         )
         print(f"  cloned in {time.monotonic() - started:.1f} s")
     commit = subprocess.run(
-        ["git", "-C", str(source), "rev-parse", "HEAD"], check=True, capture_output=True, text=True
+        ["git", "-C", str(source), "rev-parse", "HEAD"],  # noqa: S607 -- the developer's own git, from the PATH
+        check=True,
+        capture_output=True,
+        text=True,
     ).stdout.strip()
     if commit != WHISPER_CPP_COMMIT:
         raise RuntimeError(
@@ -225,7 +230,7 @@ def main() -> None:
     if sys.argv[1:2] in (["-h"], ["--help"]) or sys.argv[1:] == ["--voice"]:
         print(VOICE_FLAG_HELP)
         return
-    if len(sys.argv) > 2 and sys.argv[1] == "--voice":
+    if len(sys.argv) > VOICE_FLAG_WITH_IDS and sys.argv[1] == "--voice":
         for voice_id in sys.argv[2:]:
             print(json.dumps(install_voice(voice_id)))
         return

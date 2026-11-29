@@ -72,7 +72,8 @@ def test_the_engine_language_comes_from_the_voice():
         "b",
         "p",
     ]
-    assert speaks_english("bm_lewis") and not speaks_english("pm_santa")
+    assert speaks_english("bm_lewis")
+    assert not speaks_english("pm_santa")
 
 
 def test_an_unknown_voice_is_refused():

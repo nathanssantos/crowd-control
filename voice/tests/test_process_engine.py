@@ -1,3 +1,5 @@
+from collections.abc import Sequence
+
 import numpy as np
 import pytest
 
@@ -27,7 +29,7 @@ class ScriptedTranscriber:
 
 
 class Rig:
-    def __init__(self, small: list[str] = (), large: list[str] = ()) -> None:
+    def __init__(self, small: Sequence[str] = (), large: Sequence[str] = ()) -> None:
         self.events: list[tuple[str, dict[str, object]]] = []
         self.small = ScriptedTranscriber("whisperSmall", list(small))
         self.large = ScriptedTranscriber("whisperLarge", list(large))
@@ -476,7 +478,10 @@ def test_speech_after_an_utterance_in_a_new_tap_is_announced_at_once_and_arrives
         data for name, data in rig.events if name == "utterance" and data["id"] == "second"
     )
     assert second["text"] == "E procura os vídeos do GTA."
-    assert second["audioEndAt"] - second["audioStartAt"] >= 1400
+    audio_start, audio_end = second["audioStartAt"], second["audioEndAt"]
+    assert isinstance(audio_start, int)
+    assert isinstance(audio_end, int)
+    assert audio_end - audio_start >= 1400
 
 
 def test_a_continuation_tap_drops_a_lone_filler_and_a_plain_tap_keeps_it():

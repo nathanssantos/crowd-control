@@ -239,12 +239,12 @@ class VoiceProcess:
             self.player.speak(SpeechRequest(speech_id, text, str(voice), rate))
             return {"id": speech_id}
         if command.name == "playback.timing":
-            speech_id = params.get("speech")
-            if not isinstance(speech_id, str):
+            timed_speech = params.get("speech")
+            if not isinstance(timed_speech, str):
                 raise CommandError("param.missing", "speech is required", param="speech")
             start = _uptime_to_epoch(params.get("audibleFromUptimeNs"))
             end = _uptime_to_epoch(params.get("audibleUntilUptimeNs"))
-            return {"corrected": self.timeline.correct(speech_id, start, end)}
+            return {"corrected": self.timeline.correct(timed_speech, start, end)}
         if command.name == "voices.list":
             return {"voices": [voice.describe() for voice in VOICE_CATALOG.values()]}
         if command.name == "voice.install":

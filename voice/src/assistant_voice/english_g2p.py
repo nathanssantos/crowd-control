@@ -20,7 +20,7 @@ def espeak_fallback(british: bool) -> Fallback:
 
     def phonemes(word: str) -> str | None:
         result, _rating = backend(SimpleNamespace(text=word))
-        return result
+        return result if isinstance(result, str) else None
 
     return phonemes
 

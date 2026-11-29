@@ -35,6 +35,8 @@ PORTUGUESE_LETTER_NAMES = {
     "z": "zê",
 }
 INTERJECTION_RESPELLINGS = {"ô": "oh", "ei": "êi"}
+LONGEST_SPELLED_TAG = 3
+FIRST_TWO_DIGIT_MINUTE = 10
 
 URL = re.compile(r"\bhttps?://([^\s/]+?)(?:/\S*?)?(?=[.,;:!?]?(?:\s|$))")
 VERSION = re.compile(r"\b[vV](\d+(?:\.\d+){0,3})(?:-([A-Za-z]+)\.?(\d+)?)?\b|\b(\d+\.\d+\.\d+)\b")
@@ -98,7 +100,7 @@ def _english_clock(hours: int, minutes: int) -> str:
     hour_words = num2words(hours, lang="en")
     if minutes == 0:
         return f"{hour_words} o'clock"
-    if minutes < 10:
+    if minutes < FIRST_TWO_DIGIT_MINUTE:
         return f"{hour_words} oh {num2words(minutes, lang='en')}"
     return f"{hour_words} {num2words(minutes, lang='en')}"
 
@@ -131,7 +133,7 @@ FORMS = {
 
 def number_words(digits: str, language: str = PORTUGUESE) -> str:
     value = float(digits.replace(",", ".")) if ("," in digits or "." in digits) else int(digits)
-    return num2words(value, lang=FORMS[language].number_language)
+    return str(num2words(value, lang=FORMS[language].number_language))
 
 
 def spelled(letters: str, language: str = PORTUGUESE) -> str:
@@ -160,7 +162,9 @@ def _version(match: re.Match[str], language: str) -> str:
     )
     if match.group(2):
         tag = match.group(2)
-        spoken += ", " + (spelled(tag, language) if len(tag) <= 3 else tag.lower())
+        spoken += ", " + (
+            spelled(tag, language) if len(tag) <= LONGEST_SPELLED_TAG else tag.lower()
+        )
         if match.group(3):
             spoken += " " + number_words(match.group(3), language)
     return spoken

@@ -41,8 +41,14 @@ class Transcript:
     highest_no_speech_probability: float = 0.0
 
 
+def _number(value: object) -> float:
+    return float(value) if isinstance(value, (int, float, str)) and value else 0.0
+
+
 def transcript_from(payload: dict[str, object], seconds: float) -> Transcript:
-    segments = [segment for segment in payload.get("segments") or [] if isinstance(segment, dict)]
+    raw_segments = payload.get("segments")
+    listed = raw_segments if isinstance(raw_segments, list) else []
+    segments = [segment for segment in listed if isinstance(segment, dict)]
     log_probabilities = [
         float(segment["avg_logprob"]) for segment in segments if "avg_logprob" in segment
     ]
@@ -53,9 +59,7 @@ def transcript_from(payload: dict[str, object], seconds: float) -> Transcript:
         text=" ".join(str(payload.get("text", "")).split()),
         seconds=seconds,
         detected_language=str(payload.get("detected_language", "")),
-        detected_language_probability=float(
-            payload.get("detected_language_probability", 0.0) or 0.0
-        ),
+        detected_language_probability=_number(payload.get("detected_language_probability")),
         lowest_average_log_probability=min(log_probabilities, default=0.0),
         highest_no_speech_probability=max(no_speech, default=0.0),
     )

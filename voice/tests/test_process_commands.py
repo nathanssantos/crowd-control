@@ -9,7 +9,7 @@ from assistant_voice.setup import ChecksumMismatchError, DownloadError, TlsInter
 
 
 def _process():
-    spoken = []
+    spoken: list[object] = []
     return SimpleNamespace(
         engine=SimpleNamespace(settings=VoiceSettings(name="Vega")),
         player=SimpleNamespace(speak=spoken.append),

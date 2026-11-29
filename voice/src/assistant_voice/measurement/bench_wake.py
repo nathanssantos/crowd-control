@@ -50,10 +50,6 @@ class StreamEvent:
     end_sample: int
 
 
-def stream_path() -> str:
-    return str(work_dir() / "stream.wav")
-
-
 def events_path() -> Path:
     return work_dir() / "stream-events.json"
 
