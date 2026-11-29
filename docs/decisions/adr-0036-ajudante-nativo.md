@@ -1,311 +1,322 @@
-# ADR-0036 — O ajudante nativo é um app próprio, aberto pelo LaunchServices, com assinatura estável
+# ADR-0036 — The native helper is its own app, opened by LaunchServices, with a stable signature
 
-- **Estado:** aceita. O certificado próprio e a prova com o microfone de verdade ficam para a sessão assistida
-- **Data:** 28/11/2026
+- **Status:** accepted. The own certificate and the proof with the real microphone are left for the attended session
+- **Date:** 28/11/2026
 
-## Contexto
+## Context
 
-O assistente de voz precisa de permissões do macOS: microfone, acessibilidade, automação e, talvez, gravação de tela
-(`docs/plano-assistente.md`, seções 4, 7 e 11). O plano pôs todas num processo só, o ajudante "Crowd Control", em
-`native/helper/`. Duas perguntas ficaram abertas:
+The voice assistant needs macOS permissions: microphone, accessibility, automation and, maybe, screen recording
+(`docs/plano-assistente.md`, sections 4, 7 and 11). The plan put all of them in a single process, the "Crowd Control"
+helper, in `native/helper/`. Two questions were left open:
 
-1. **Em nome de quem o macOS pede e guarda a permissão?** O ajudante é subido pelo serviço, e o serviço nasce da
-   extensão do VS Code.
-2. **O que faz a permissão sobreviver a um novo build?** Sem isso, cada build pede o microfone de novo.
+1. **On whose behalf does macOS ask for and keep the permission?** The helper is started by the service, and the
+   service is born from the VS Code extension.
+2. **What makes the permission survive a new build?** Without it, each build asks for the microphone again.
 
-### Como o macOS atribui o pedido
+### How macOS attributes the request
 
-- O TCC, o sistema de privacidade do macOS, procura o **código responsável**: "the nearest 'parent' of the process that
-  the user knows about". O algoritmo "is complex and evolves over time" ([thread 751802](https://developer.apple.com/forums/thread/751802), resposta da Apple, DTS).
-- Uma ferramenta rodada do Terminal tem o Terminal como responsável. Um processo filho de um app tem esse app como
-  responsável ([thread 756510](https://developer.apple.com/forums/thread/756510), DTS). O macOS segue a cadeia de pai
-  para filho, com exceções que ele não documenta ([thread 805245](https://developer.apple.com/forums/thread/805245), DTS).
-- **Não há API pública para abrir mão da responsabilidade:** "There is no general API for managing this"
-  ([thread 731504](https://developer.apple.com/forums/thread/731504), DTS). A função `responsibility_spawnattrs_setdisclaim`,
-  que o LLDB, o Chromium e o Qt Creator usam, não está em nenhum cabeçalho público. Só fontes de fora a descrevem
-  ([blog do Qt](https://www.qt.io/blog/the-curious-case-of-the-responsible-process)).
-- O mesmo blog mediu que um app aberto pelo `open` (LaunchServices) tem o launchd como pai e vira responsável por si
-  mesmo. Ele mediu também um app aberto de dentro do VS Code: o responsável era o Electron do VS Code. A descrição de uso
-  do microfone (`NSMicrophoneUsageDescription`) também é lida do responsável. Isso é medição de terceiros, não texto da
-  Apple.
+- TCC, the macOS privacy system, looks for the **responsible code**: "the nearest 'parent' of the process that
+  the user knows about". The algorithm "is complex and evolves over time" ([thread 751802](https://developer.apple.com/forums/thread/751802), Apple's answer, DTS).
+- A tool run from Terminal has Terminal as responsible. A child process of an app has that app as responsible
+  ([thread 756510](https://developer.apple.com/forums/thread/756510), DTS). macOS follows the chain from parent to
+  child, with exceptions it does not document ([thread 805245](https://developer.apple.com/forums/thread/805245), DTS).
+- **There is no public API to give up responsibility:** "There is no general API for managing this"
+  ([thread 731504](https://developer.apple.com/forums/thread/731504), DTS). The function `responsibility_spawnattrs_setdisclaim`,
+  which LLDB, Chromium and Qt Creator use, is in no public header. Only outside sources describe it
+  ([Qt blog](https://www.qt.io/blog/the-curious-case-of-the-responsible-process)).
+- The same blog measured that an app opened by `open` (LaunchServices) has launchd as parent and becomes responsible
+  for itself. It also measured an app opened from inside VS Code: the responsible was VS Code's Electron. The
+  microphone usage description (`NSMicrophoneUsageDescription`) is also read from the responsible. This is a
+  third-party measurement, not Apple text.
 
-**Medido nesta máquina em 28/11/2026, sem nenhum diálogo** (Apple M3 Pro, macOS 27.2.1):
+**Measured on this machine on 28/11/2026, with no dialog at all** (Apple M3 Pro, macOS 27.2.1):
 
-| Como o ajudante subiu | Pai | `permissions.status` |
+| How the helper started | Parent | `permissions.status` |
 |---|---|---|
-| Como filho, pelos testes, dentro de um terminal do VS Code | o processo de teste | microfone `granted`, acessibilidade `granted`, gravação de tela `granted` |
-| Pelo `launch.sh` (`open -n -g -j`) | launchd (pid 1) | microfone `notDetermined`, acessibilidade `notGranted`, gravação de tela `notGranted` |
+| As a child, by the tests, inside a VS Code terminal | the test process | microphone `granted`, accessibility `granted`, screen recording `granted` |
+| Through `launch.sh` (`open -n -g -j`) | launchd (pid 1) | microphone `notDetermined`, accessibility `notGranted`, screen recording `notGranted` |
 
-Como filho, o ajudante herda as permissões do VS Code e falaria em nome dele. Aberto pelo LaunchServices, ele tem as
-próprias permissões, ainda não pedidas. O nome no diálogo ainda não foi visto: isso é da sessão assistida.
+As a child, the helper inherits VS Code's permissions and would speak on its behalf. Opened by LaunchServices, it has
+its own permissions, not yet requested. The name in the dialog has not been seen yet: that belongs to the attended
+session.
 
-### O que faz a permissão sobreviver a um novo build
+### What makes the permission survive a new build
 
-- O macOS grava o **requisito designado** (DR) da assinatura do app e, a cada acesso, confere se a versão atual o
-  satisfaz ([TN3127](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements)).
-- **Assinatura ad hoc:** "has a DR but it's tied to that specific version of the code". "If you tweak the code and run it
+- macOS stores the **designated requirement** (DR) of the app's signature and, on each access, checks whether the
+  current version satisfies it ([TN3127](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements)).
+- **Ad hoc signature:** "has a DR but it's tied to that specific version of the code". "If you tweak the code and run it
   again, macOS repeats that prompt" (TN3127). "Ad hoc signed code does not include a stable DR"
   ([thread 795739](https://developer.apple.com/forums/thread/795739), DTS). "99 times out of a 100 this is caused by the
   program not having a stable signing identity" ([thread 707177](https://developer.apple.com/forums/thread/707177), DTS).
-- **Certificado próprio (autoassinado):** "Stability is determined through the DR, and does not depend on the nature of
+- **Own certificate (self-signed):** "Stability is determined through the DR, and does not depend on the nature of
   the certificate authority used. … Self-signed identities and homemade certificate authorities (CA) work by default for
   this case" ([Code Signing Guide, About](https://developer.apple.com/library/archive/documentation/Security/Conceptual/CodeSigningGuide/AboutCS/AboutCS.html)).
-  O certificado do Certificate Assistant só serve para isso: validar o DR do código assinado
+  The Certificate Assistant's certificate only serves that purpose: validating the DR of the signed code
   ([Code Signing Guide, Procedures](https://developer.apple.com/library/archive/documentation/Security/Conceptual/CodeSigningGuide/Procedures/Procedures.html)).
-  Que o TCC aceita esse DR entre builds é inferência: junta as duas frases acima. A sessão assistida prova.
-- **Developer ID:** o DR leva `anchor apple generic`, o identificador e o Team ID (`certificate leaf[subject.OU]`).
-  É estável, e é o único que outro Mac aceita sem aviso (TN3127). Pede a conta paga de desenvolvedor da Apple.
-- Trocar de identidade também troca o DR, e o macOS pede de novo (TN3127).
+  That TCC accepts this DR across builds is an inference: it joins the two sentences above. The attended session proves
+  it.
+- **Developer ID:** the DR carries `anchor apple generic`, the identifier and the Team ID (`certificate leaf[subject.OU]`).
+  It is stable, and it is the only one another Mac accepts without a warning (TN3127). It needs the paid Apple
+  developer account.
+- Switching identity also switches the DR, and macOS asks again (TN3127).
 
-**Medido nesta máquina em 28/11/2026:**
+**Measured on this machine on 28/11/2026:**
 
-- O DR do ajudante assinado ad hoc é `cdhash H"2796251e…"`.
-- Um build sem mudança dá o mesmo cdhash.
-- Mudar só o `CFBundleVersion` do `Info.plist` dá outro: `80a1c0a6…` com a versão 1, `b7534fa1…` com a versão 2.
-  Qualquer mudança no código ou no pacote vira um app novo para o TCC.
+- The DR of the ad hoc signed helper is `cdhash H"2796251e…"`.
+- A build with no change gives the same cdhash.
+- Changing only the `CFBundleVersion` in `Info.plist` gives another one: `80a1c0a6…` with version 1, `b7534fa1…` with
+  version 2. Any change in the code or the bundle becomes a new app for TCC.
 
-### O resto do que o ajudante usa
+### The rest of what the helper uses
 
-- **Microfone sem sandbox e sem hardened runtime:** o direito `com.apple.security.device.audio-input` pertence ao
-  hardened runtime ([documentação](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.device.audio-input)).
-  Sem hardened runtime, ele não faz falta (inferência, apoiada na [thread 698926](https://developer.apple.com/forums/thread/698926)).
-  A descrição de uso é obrigatória: sem ela, pedir o microfone "raises an exception"
+- **Microphone without sandbox and without hardened runtime:** the `com.apple.security.device.audio-input` entitlement
+  belongs to the hardened runtime ([documentation](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.device.audio-input)).
+  Without hardened runtime, it is not needed (inference, backed by [thread 698926](https://developer.apple.com/forums/thread/698926)).
+  The usage description is mandatory: without it, requesting the microphone "raises an exception"
   ([requestAccess](https://developer.apple.com/documentation/avfoundation/avcapturedevice/requestaccess(for:completionhandler:))).
-- **Conferir sem pedir:** `AVCaptureDevice.authorizationStatus`
-  ([documentação](https://developer.apple.com/documentation/avfoundation/avcapturedevice/authorizationstatus(for:))),
-  `AXIsProcessTrusted` ([documentação](https://developer.apple.com/documentation/applicationservices/1460720-axisprocesstrusted)),
+- **Check without asking:** `AVCaptureDevice.authorizationStatus`
+  ([documentation](https://developer.apple.com/documentation/avfoundation/avcapturedevice/authorizationstatus(for:))),
+  `AXIsProcessTrusted` ([documentation](https://developer.apple.com/documentation/applicationservices/1460720-axisprocesstrusted)),
   `CGPreflightScreenCaptureAccess` ("reports the current state without prompting",
-  [thread 839069](https://developer.apple.com/forums/thread/839069)) e `AEDeterminePermissionToAutomateTarget` com
-  `askUserIfNeeded` falso ("do not prompt the user", cabeçalho `AppleEvents.h`).
-- **Títulos de janela:** `CGWindowListCopyWindowInfo` "never triggers an authorization prompt"; sem gravação de tela,
-  o nome da janela não vem ([WWDC19, sessão 701](https://developer.apple.com/videos/play/wwdc2019/701/)). Desde então,
-  quais campos vêm sem permissão não é documentado (thread 839069). A ausência do título não serve de teste de permissão.
-- **Atalho global:** `NSEvent.addGlobalMonitorForEvents` precisa de acessibilidade
-  ([documentação](https://developer.apple.com/documentation/appkit/nsevent/addglobalmonitorforevents(matching:handler:))),
-  e o `CGEventTap` precisa de Monitoramento de Entrada ([thread 724608](https://developer.apple.com/forums/thread/724608)).
-  O `RegisterEventHotKey` do Carbon é o que a Apple "likes the most", embora não o recomende por ser do Carbon
-  ([thread 735223](https://developer.apple.com/forums/thread/735223)). Nenhuma fonte da Apple diz que ele dispensa
-  permissão: isso vem de quem usa. Nos testes, ele registrou sem pedir nada. Desde o macOS 15, o sistema recusou em
-  algumas versões o atalho com só `option` e `shift` ([thread 763878](https://developer.apple.com/forums/thread/763878)).
-- **O som dos outros apps:** o modo de voz abaixa o resto do áudio. Desde o macOS 14, a propriedade
-  `voiceProcessingOtherAudioDuckingConfiguration` escolhe o quanto (`default`, `min`, `mid`, `max`) e liga o abaixamento
-  avançado, que abaixa mais quando alguém fala e menos no silêncio
-  ([documentação](https://developer.apple.com/documentation/avfaudio/avaudioinputnode/voiceprocessingotheraudioduckingconfiguration),
-  [WWDC23, sessão 10235](https://developer.apple.com/videos/play/wwdc2023/10235/)). Nenhuma fonte mostra como desligar
-  de todo ([thread 839831](https://developer.apple.com/forums/thread/839831), sem resposta).
-- **Quem usa o microfone:** as propriedades de processo do Core Audio (`kAudioHardwarePropertyProcessObjectList`,
-  `kAudioProcessPropertyIsRunningInput`, PID e bundle id) não pedem permissão nesta máquina. O cabeçalho não diz desde
-  que versão existem; as torneiras de áudio que dependem delas são do macOS 14.2. Um relato sem resposta da Apple diz
-  que o aviso de mudança do `IsRunningInput` não disparava no macOS 15.0.1
+  [thread 839069](https://developer.apple.com/forums/thread/839069)) and `AEDeterminePermissionToAutomateTarget` with
+  `askUserIfNeeded` false ("do not prompt the user", header `AppleEvents.h`).
+- **Window titles:** `CGWindowListCopyWindowInfo` "never triggers an authorization prompt"; without screen recording,
+  the window name does not come ([WWDC19, session 701](https://developer.apple.com/videos/play/wwdc2019/701/)). Since
+  then, which fields come without permission is not documented (thread 839069). The absence of the title does not work
+  as a permission test.
+- **Global shortcut:** `NSEvent.addGlobalMonitorForEvents` needs accessibility
+  ([documentation](https://developer.apple.com/documentation/appkit/nsevent/addglobalmonitorforevents(matching:handler:))),
+  and `CGEventTap` needs Input Monitoring ([thread 724608](https://developer.apple.com/forums/thread/724608)).
+  Carbon's `RegisterEventHotKey` is the one Apple "likes the most", although it does not recommend it because it is
+  Carbon ([thread 735223](https://developer.apple.com/forums/thread/735223)). No Apple source says it needs no
+  permission: that comes from people who use it. In the tests, it registered without asking for anything. Since
+  macOS 15, the system has refused, in some versions, a shortcut with only `option` and `shift`
+  ([thread 763878](https://developer.apple.com/forums/thread/763878)).
+- **Other apps' sound:** voice mode lowers the rest of the audio. Since macOS 14, the property
+  `voiceProcessingOtherAudioDuckingConfiguration` chooses how much (`default`, `min`, `mid`, `max`) and turns on
+  advanced ducking, which lowers more when someone speaks and less in silence
+  ([documentation](https://developer.apple.com/documentation/avfaudio/avaudioinputnode/voiceprocessingotheraudioduckingconfiguration),
+  [WWDC23, session 10235](https://developer.apple.com/videos/play/wwdc2023/10235/)). No source shows how to turn it off
+  completely ([thread 839831](https://developer.apple.com/forums/thread/839831), unanswered).
+- **Who uses the microphone:** Core Audio's process properties (`kAudioHardwarePropertyProcessObjectList`,
+  `kAudioProcessPropertyIsRunningInput`, PID and bundle id) do not ask for permission on this machine. The header does
+  not say since which version they exist; the audio taps that depend on them are from macOS 14.2. A report with no
+  answer from Apple says the `IsRunningInput` change notification did not fire on macOS 15.0.1
   ([thread 770348](https://developer.apple.com/forums/thread/770348)).
 
-Todas as fontes foram consultadas em 28/11/2026.
+All sources were consulted on 28/11/2026.
 
-## Decisão
+## Decision
 
-1. **O ajudante é um app próprio**, `Crowd Control.app`, com o bundle id `local.crowd-control.helper`, `LSUIElement`
-   (sem ícone no Dock) e a descrição de uso do microfone em português. O nome do assistente nunca entra no pacote.
-2. **Ele sobe pelo LaunchServices, nunca como filho.** O serviço chama `native/helper/launch.sh <pasta> --owner-pid
-   <pid do serviço>`, que usa `open -n -g -j`. O ajudante sai sozinho quando o serviço sai. Isso troca o "filho do
-   serviço" da tabela da seção 4 do plano: o ciclo de vida fica preso ao serviço pelo `--owner-pid`, e a permissão fica
-   em nome do ajudante.
-3. **Nenhum comando abre diálogo, salvo `permissions.request`.** Os outros conferem a permissão sem pedir e falham com
-   `permission.missing`. O setup é quem pede, uma permissão por vez, com o motivo na tela.
-4. **Agora, assinatura ad hoc.** Ela serve aos testes e ao desenvolvimento, que nunca usam o microfone de verdade.
-5. **Recomendado para o uso diário: um certificado próprio, criado na máquina.** Ele é grátis e dá um DR estável. A
-   pessoa cria o certificado uma vez; ninguém o cria por ela, e nada aqui toca as chaves:
-   1. Abra o Acesso às Chaves (Keychain Access) e escolha **Acesso às Chaves > Assistente de Certificado > Criar um
-      Certificado**.
-   2. Nome: `Crowd Control Local`. Tipo de identidade: **Raiz autoassinada**. Tipo de certificado: **Assinatura de
-      código**. Clique em **Criar**.
-   3. No terminal, na checkout: `CROWD_CONTROL_HELPER_SIGN_IDENTITY="Crowd Control Local" pnpm helper:build`.
-   4. Na primeira assinatura, o macOS pergunta se o `codesign` pode usar a chave. Clique em **Sempre Permitir**.
-   5. Confira o DR: `codesign -d -r - "native/helper/build/Crowd Control.app"` deve mostrar `identifier
-      "local.crowd-control.helper" and certificate leaf = H"…"`, e não `cdhash`.
-   6. Rode `native/helper/measure-attended.sh` com a mesma variável: a etapa 8 prova que a permissão sobrevive a um
-      novo build.
-6. **Para levar a outro Mac: Developer ID.** Só ele passa pelo Gatekeeper sem aviso. Fica para quando houver
-   distribuição.
+1. **The helper is its own app**, `Crowd Control.app`, with bundle id `local.crowd-control.helper`, `LSUIElement`
+   (no Dock icon) and the microphone usage description in Portuguese. The assistant's name never goes into the bundle.
+2. **It starts through LaunchServices, never as a child.** The service calls `native/helper/launch.sh <pasta> --owner-pid
+   <pid do serviço>`, which uses `open -n -g -j`. The helper exits on its own when the service exits. This replaces the
+   "child of the service" in the table in section 4 of the plan: the lifecycle stays tied to the service through
+   `--owner-pid`, and the permission stays on behalf of the helper.
+3. **No command opens a dialog, except `permissions.request`.** The others check the permission without asking and fail
+   with `permission.missing`. Setup is what asks, one permission at a time, with the reason on screen.
+4. **For now, ad hoc signature.** It serves the tests and development, which never use the real microphone.
+5. **Recommended for daily use: an own certificate, created on the machine.** It is free and gives a stable DR. The
+   person creates the certificate once; nobody creates it for them, and nothing here touches the keys:
+   1. Open Keychain Access (Acesso às Chaves) and choose **Acesso às Chaves > Assistente de Certificado > Criar um
+      Certificado** (Keychain Access > Certificate Assistant > Create a Certificate).
+   2. Name: `Crowd Control Local`. Identity type: **Raiz autoassinada** (Self-Signed Root). Certificate type:
+      **Assinatura de código** (Code Signing). Click **Criar** (Create).
+   3. In the terminal, in the checkout: `CROWD_CONTROL_HELPER_SIGN_IDENTITY="Crowd Control Local" pnpm helper:build`.
+   4. On the first signature, macOS asks whether `codesign` can use the key. Click **Sempre Permitir** (Always Allow).
+   5. Check the DR: `codesign -d -r - "native/helper/build/Crowd Control.app"` must show `identifier
+      "local.crowd-control.helper" and certificate leaf = H"…"`, and not `cdhash`.
+   6. Run `native/helper/measure-attended.sh` with the same variable: step 8 proves that the permission survives a new
+      build.
+6. **To take it to another Mac: Developer ID.** Only it passes Gatekeeper without a warning. It waits until there is
+   distribution.
 
-## Consequências
+## Consequences
 
-- Com ad hoc, cada build é um app novo para o TCC: a permissão do microfone se perde, e o macOS pergunta de novo. A
-  lista de Privacidade pode ganhar linhas repetidas de "Crowd Control". Nos testes automáticos isso não aparece, porque
-  eles nunca usam o microfone de verdade.
-- Trocar de ad hoc para o certificado próprio, ou do certificado para o Developer ID, pede as permissões uma vez mais.
-- O serviço não é o pai do ajudante: ele não lê a saída nem o código de saída do processo. O canal é o socket de
-  controle, e o log vai para `<pasta>/helper.log`.
-- Um app aberto pelo LaunchServices fica registrado no banco do LaunchServices com o caminho da checkout. Mudar a
-  checkout de lugar só pede um novo `pnpm helper:build`.
+- With ad hoc, each build is a new app for TCC: the microphone permission is lost, and macOS asks again. The Privacy
+  list can get repeated "Crowd Control" rows. In the automated tests this does not show up, because they never use the
+  real microphone.
+- Switching from ad hoc to the own certificate, or from the certificate to Developer ID, asks for the permissions one
+  more time.
+- The service is not the helper's parent: it does not read the process's output or exit code. The channel is the
+  control socket, and the log goes to `<pasta>/helper.log`.
+- An app opened by LaunchServices stays registered in the LaunchServices database with the checkout's path. Moving the
+  checkout only needs a new `pnpm helper:build`.
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- **Subir o ajudante como filho do serviço.** O responsável seria o VS Code: o diálogo e a lista de Privacidade
-  mostrariam o VS Code, a descrição de uso lida seria a dele, e o ajudante herdaria tudo o que o VS Code já tem
-  (medido acima). Mudar de janela ou de terminal mudaria quem responde.
-- **Abrir mão da responsabilidade com `responsibility_spawnattrs_setdisclaim`.** Funciona no LLDB e no Chromium, mas é
-  interface privada. Pode mudar ou sumir em qualquer versão do macOS.
-- **Um `LaunchAgent` com `AssociatedBundleIdentifiers`.** Instala arquivo em `~/Library/LaunchAgents` e põe o ajudante
-  para subir com a sessão, mesmo sem o VS Code. O assistente só deve ouvir com a extensão ativa (seção 11 do plano).
-- **Só assinatura ad hoc.** A permissão se perde a cada build.
-- **Developer ID já.** Pede a conta paga, e hoje só esta máquina usa o ajudante.
+- **Starting the helper as a child of the service.** The responsible would be VS Code: the dialog and the Privacy list
+  would show VS Code, the usage description read would be its own, and the helper would inherit everything VS Code
+  already has (measured above). Changing window or terminal would change who answers.
+- **Giving up responsibility with `responsibility_spawnattrs_setdisclaim`.** It works in LLDB and Chromium, but it is a
+  private interface. It can change or disappear in any macOS version.
+- **A `LaunchAgent` with `AssociatedBundleIdentifiers`.** It installs a file in `~/Library/LaunchAgents` and makes the
+  helper start with the login session, even without VS Code. The assistant should only listen with the extension
+  active (section 11 of the plan).
+- **Ad hoc signature only.** The permission is lost on every build.
+- **Developer ID right away.** It needs the paid account, and today only this machine uses the helper.
 
-## A janela do assistente (construída na rodada 3)
+## The assistant window (built in round 3)
 
-A janela flutuante do VS Code foi medida e recusada: 1024 × 768, sem controle de tamanho, e fecha com a janela de onde
-saiu. A cara fora do VS Code passa a ser uma janela do ajudante (seção 8 do plano). O protocolo está em
-`native/helper/PROTOCOL.md`, seção "The assistant window". Decidido assim:
+The VS Code floating window was measured and rejected: 1024 × 768, no size control, and it closes with the window it
+came from. The face outside VS Code becomes a helper window (section 8 of the plan). The protocol is in
+`native/helper/PROTOCOL.md`, section "The assistant window". Decided as follows:
 
-- **Dois modos, duas janelas, uma página.** O widget é um `NSPanel` que não ativa o app: nível flutuante, em todo
-  espaço e sobre apps em tela cheia, fundo transparente, 360 × 140 por padrão. A janela é um `NSWindow` comum: nível
-  normal, pode ser ampliada e entrar na tela cheia do macOS num espaço só dela. A mesma `WKWebView` passa de uma para a
-  outra. Trocar o estilo de um painel já criado (tirar o `nonactivatingPanel`) não funciona bem no AppKit; duas janelas
-  evitam isso. No modo janela o app aparece no Dock e no Cmd+Tab, como qualquer app; no widget, não.
-- **O menu do botão direito é dado.** O serviço manda a lista (`window.setMenu`), e o clique volta como evento com o
-  id. Cinco ids o ajudante também executa sozinho: maximizar, tela cheia, tamanho compacto, sempre na frente e ocultar.
-  Uma entrada nova não pede mudança no Swift. Até o serviço mandar o menu, vale uma lista de reserva com rótulos em
-  português.
-- **O clique que passa e o botão direito.** O macOS deixa a janela receber todos os cliques ou nenhum
-  (`ignoresMouseEvents`). Decidir clique a clique pediria um event tap, e o event tap pede a permissão de Monitoramento
-  de Entrada. O ajudante decide pela posição do ponteiro, com um monitor global só de movimento do mouse, que não pede
-  permissão:
-  - na borda (12 pt), o widget recebe o clique: o botão direito abre o menu, e arrastar move;
-  - com Option apertado, o widget inteiro recebe;
-  - no meio, sem Option, o clique passa para o app de baixo.
-  O limite: o botão direito no meio do widget só funciona com Option, ou quando o serviço torna o widget interativo
-  (`window.setInteractive`).
-- **O token** vai pelo socket de controle e entra no fragmento do endereço. O ajudante não o guarda em disco, não o
-  registra em log e não o devolve em estado nem em evento.
-- **Memória.** Modo, tamanho e posição de cada modo, e o "sempre na frente", ficam em `window.json` na pasta de dados.
-- **Nos testes automáticos a janela é invisível:** alfa 0, nunca ativa o app, nunca muda a política de ativação, nunca
-  entra em tela cheia, e o clique sempre passa. Por isso os testes não provam: a janela acima de outro app, sobre a tela
-  cheia ou em todo espaço; o foco que fica onde a pessoa digita; o arrasto; o menu aparecendo de verdade; a tela cheia.
-  A etapa 6b do `measure-attended.sh` confere tudo isso com a pessoa, e mede a memória dos processos do WebKit.
+- **Two modes, two windows, one page.** The widget is an `NSPanel` that does not activate the app: floating level, on
+  every space and over full-screen apps, transparent background, 360 × 140 by default. The window is an ordinary
+  `NSWindow`: normal level, it can be maximized and enter macOS full screen in a space of its own. The same `WKWebView`
+  moves from one to the other. Changing the style of an already created panel (removing `nonactivatingPanel`) does not
+  work well in AppKit; two windows avoid that. In window mode the app shows up in the Dock and in Cmd+Tab, like any
+  app; in the widget, it does not.
+- **The right-click menu is data.** The service sends the list (`window.setMenu`), and the click comes back as an event
+  with the id. Five ids the helper also executes by itself: maximize, full screen, compact size, always on top and
+  hide. A new entry needs no change in Swift. Until the service sends the menu, a fallback list with Portuguese labels
+  applies.
+- **The click that passes through and the right button.** macOS lets the window receive all clicks or none
+  (`ignoresMouseEvents`). Deciding click by click would need an event tap, and the event tap needs the Input Monitoring
+  permission. The helper decides by the pointer position, with a global monitor of mouse movement only, which needs no
+  permission:
+  - on the edge (12 pt), the widget receives the click: the right button opens the menu, and dragging moves it;
+  - with Option held, the whole widget receives it;
+  - in the middle, without Option, the click passes to the app below.
+  The limit: the right button in the middle of the widget only works with Option, or when the service makes the widget
+  interactive (`window.setInteractive`).
+- **The token** goes through the control socket and goes into the address fragment. The helper does not keep it on
+  disk, does not log it and does not return it in state or in an event.
+- **Memory.** Mode, size and position of each mode, and "always on top", are kept in `window.json` in the data folder.
+- **In the automated tests the window is invisible:** alpha 0, it never activates the app, never changes the activation
+  policy, never enters full screen, and the click always passes through. So the tests do not prove: the window above
+  another app, over full screen or on every space; the focus that stays where the person types; the drag; the menu
+  really appearing; full screen. Step 6b of `measure-attended.sh` checks all of this with the person, and measures the
+  memory of the WebKit processes.
 
-### Antes de construir: o que tinha sido anotado
+### Before building: what had been noted
 
-O plano põe a cara numa janela flutuante do VS Code (seção 8). A raia da cara mede essa janela primeiro. Se ela não
-ficar acima dos outros apps, a reserva é uma janela do próprio ajudante, mostrando a página `/assistant` do serviço.
-Isto registra o que ela pede, lido no SDK do macOS desta máquina (`AppKit/NSWindow.h`) em 28/11/2026. Nada foi
-construído nem medido.
+The plan puts the face in a VS Code floating window (section 8). The face lane measures that window first. If it does
+not stay above the other apps, the fallback is a window of the helper itself, showing the service's `/assistant` page.
+This records what it needs, read in the macOS SDK on this machine (`AppKit/NSWindow.h`) on 28/11/2026. Nothing was
+built or measured.
 
-- **O tipo de janela:** um `NSPanel` com o estilo `nonactivatingPanel`. O cabeçalho diz que esse painel "does not
-  activate the owning application": clicar nele não tira o foco do app em que a pessoa trabalha. Com
-  `hidesOnDeactivate = false`, ele não some quando outro app está na frente. O ajudante já é `LSUIElement`, então a
-  janela não põe ícone no Dock.
-- **O nível:** `NSFloatingWindowLevel` fica acima das janelas comuns de todos os apps. `NSStatusWindowLevel` fica
-  acima também dos outros painéis flutuantes. O segundo cobre menus de outros apps, então o primeiro é o ponto de
-  partida.
-- **Todos os espaços e tela cheia:** `collectionBehavior` com `canJoinAllSpaces` (aparece em todo espaço do Mission
-  Control), `fullScreenAuxiliary` ("can be shown with the fullscreen window", diz o cabeçalho), `stationary` (o Mission
-  Control não a move) e `ignoresCycle` (o Cmd+` não passa por ela). Se ela aparece de fato sobre um app em tela cheia no
-  macOS 27, e com o Stage Manager, só a medição diz.
-- **Clique que atravessa:** `ignoresMouseEvents = true` deixa todo clique passar para o app de baixo, e vale para a
-  janela inteira. A cara precisa de clique quando espera uma autorização (seção 9). Então o modo muda pelo estado: ela
-  deixa o clique passar enquanto só ouve ou fala, e o recebe quando há um item para autorizar. O serviço manda a troca
-  por um comando do ajudante. Seguir o mouse para alternar sozinha pediria um monitor global de eventos, que não precisa
-  de acessibilidade para o mouse, mas é mais uma peça.
-- **A página:** um `WKWebView` (WebKit, presente no SDK das ferramentas de linha de comando) abre
-  `http://127.0.0.1:<porta>/assistant`. A janela é de primeiro nível, sem moldura de outro site: a regra
-  `frame-ancestors` não se aplica. A origem da página é a do próprio serviço, que já passa nas conferências de `Host` e
-  `Origin`. O nível do som chega pelo canal de eventos, como na aba do VS Code. A página não usa microfone: o áudio é do
-  ajudante.
-- **O token:** o mesmo caminho da tela embutida no VS Code (`docs/seguranca.md`). O serviço manda ao ajudante, pelo
-  socket de controle (modo 0600 numa pasta 0700), um comando com o endereço e o token. O ajudante guarda o token só em
-  memória e abre a página com o token no fragmento (`#token=…`). A página tira o fragmento e usa o cabeçalho
-  `Authorization`. O token nunca vai na linha de comando (o `ps` mostra os argumentos), no ambiente, num arquivo ou num
-  log do ajudante.
-- **Permissões:** nenhuma. Mostrar uma janela não pede gravação de tela nem acessibilidade.
-- **O que custa:** três comandos novos no protocolo (`panel.show` com endereço e token, `panel.hide` e
-  `panel.setInteractive`), a janela, e o WebKit ligado ao ajudante. Cada `WKWebView` sobe um processo de conteúdo à
-  parte. A memória que isso soma ao ajudante (hoje 9,8 MB) não foi medida.
-- **O que medir antes de construir:** se a janela fica acima de um app em tela cheia e em todo espaço; se o clique num
-  painel que não ativa leva o foco do teclado para a página; e quanto o WebKit soma de memória.
+- **The window type:** an `NSPanel` with the `nonactivatingPanel` style. The header says this panel "does not
+  activate the owning application": clicking it does not take focus from the app the person works in. With
+  `hidesOnDeactivate = false`, it does not disappear when another app is in front. The helper is already
+  `LSUIElement`, so the window puts no icon in the Dock.
+- **The level:** `NSFloatingWindowLevel` stays above the ordinary windows of all apps. `NSStatusWindowLevel` also stays
+  above the other floating panels. The second covers other apps' menus, so the first is the starting point.
+- **All spaces and full screen:** `collectionBehavior` with `canJoinAllSpaces` (shows up on every Mission Control
+  space), `fullScreenAuxiliary` ("can be shown with the fullscreen window", the header says), `stationary` (Mission
+  Control does not move it) and `ignoresCycle` (Cmd+` does not go through it). Whether it really shows up over a
+  full-screen app on macOS 27, and with Stage Manager, only the measurement says.
+- **Click that goes through:** `ignoresMouseEvents = true` lets every click pass to the app below, and it applies to the
+  whole window. The face needs clicks when it waits for an approval (section 9). So the mode changes with the state: it
+  lets the click pass while it only listens or speaks, and receives it when there is an item to approve. The service
+  sends the switch through a helper command. Following the mouse to switch by itself would need a global event monitor,
+  which does not need accessibility for the mouse, but is one more piece.
+- **The page:** a `WKWebView` (WebKit, present in the command line tools SDK) opens
+  `http://127.0.0.1:<porta>/assistant`. The window is top-level, with no frame from another site: the `frame-ancestors`
+  rule does not apply. The page's origin is the service's own, which already passes the `Host` and `Origin` checks. The
+  sound level arrives through the event channel, as in the VS Code tab. The page does not use the microphone: the audio
+  belongs to the helper.
+- **The token:** the same path as the screen embedded in VS Code (`docs/seguranca.md`). The service sends the helper,
+  through the control socket (mode 0600 in a 0700 folder), a command with the address and the token. The helper keeps
+  the token only in memory and opens the page with the token in the fragment (`#token=…`). The page removes the
+  fragment and uses the `Authorization` header. The token never goes on the command line (`ps` shows the arguments), in
+  the environment, in a file or in a helper log.
+- **Permissions:** none. Showing a window needs neither screen recording nor accessibility.
+- **What it costs:** three new commands in the protocol (`panel.show` with address and token, `panel.hide` and
+  `panel.setInteractive`), the window, and WebKit linked to the helper. Each `WKWebView` starts a separate content
+  process. The memory this adds to the helper (today 9.8 MB) was not measured.
+- **What to measure before building:** whether the window stays above a full-screen app and on every space; whether a
+  click on a non-activating panel takes keyboard focus to the page; and how much memory WebKit adds.
 
-## Rodada 5: a captura sempre pela unidade de voz
+## Round 5: capture always through the voice unit
 
-A sessão ao vivo com a pessoa mostrou a captura falhando (-10875) e o assistente surdo por 3 minutos. As medidas da
-causa estão em `docs/assistente/medicoes-ajudante.md`, seção "Rodada 5". Decidido:
+The live session with the person showed capture failing (-10875) and the assistant deaf for 3 minutes. The
+measurements of the cause are in `docs/assistente/medicoes-ajudante.md`, section "Rodada 5". Decided:
 
-- **A captura sempre usa a unidade de voz do macOS.** O ajuste `voiceProcessing` liga ou desvia o processamento
-  (`isVoiceProcessingBypassed`), na hora, sem refazer o motor. Refazer o motor custava 1,5 s e uma pausa na fala. Isto
-  muda a seção 10 do plano, que deixava o modo de voz desligado na escuta da chamada: a unidade agora roda sempre que
-  o microfone está aberto, só desviada. Se a unidade desviada ainda abaixa o som dos outros apps é medida da sessão
-  assistida. Se abaixar, a saída é o abaixamento mínimo, já o padrão, ou voltar a trocar de motor só fora das falas.
-- **A fala troca de motor sem buraco**, e o microfone só conta como ligado quando entrega áudio. Uma falha volta como
-  estado ao pipeline e em voz alta na sessão, nunca em silêncio.
+- **Capture always uses the macOS voice unit.** The `voiceProcessing` setting turns processing on or bypasses it
+  (`isVoiceProcessingBypassed`), right away, without rebuilding the engine. Rebuilding the engine cost 1.5 s and a pause
+  in speech. This changes section 10 of the plan, which left voice mode off while listening for the wake word: the unit
+  now always runs while the microphone is open, only bypassed. Whether the bypassed unit still lowers other apps' sound
+  is a measurement for the attended session. If it does, the way out is the minimum ducking, already the default, or
+  going back to switching engines only outside utterances.
+- **Speech switches engines without a gap**, and the microphone only counts as on when it delivers audio. A failure
+  comes back as state to the pipeline and aloud in the session, never in silence.
 
-## Rodada 6: o canal 0 e o motor simples de volta
+## Round 6: channel 0 and the simple engine back
 
-A unidade desviada da rodada 5 parecia funcionar, mas o microfone entregava só zeros. As medidas estão em
-`docs/assistente/medicoes-ajudante.md`, seção "Rodada 6". Decidido:
+The bypassed unit from round 5 seemed to work, but the microphone delivered only zeros. The measurements are in
+`docs/assistente/medicoes-ajudante.md`, section "Rodada 6". Decided:
 
-- **A captura converte só o canal 0** quando o motor entrega mais de 2 canais. A unidade de voz entrega 9 canais iguais,
-  e o conversor não sabe misturar 9 canais sem mapa.
-- **Sem o modo de voz, a captura volta ao motor simples de entrada.** Desviada, a unidade entrega o som 35 dB mais baixo.
-  Trocar o modo de voz volta a trocar de motor, com uma pausa de cerca de 0,6 s na fala. Por isso o pipeline deixa o
-  modo de voz sempre ligado com o microfone aberto.
-- **Ligado quer dizer som.** O ajudante recusa um início cujo primeiro trecho fica abaixo de -90 dBFS, e o pipeline só
-  chama o microfone de ligado com níveis acima disso. O teste dos dispositivos mede o nível, nunca bytes.
+- **Capture converts only channel 0** when the engine delivers more than 2 channels. The voice unit delivers 9 identical
+  channels, and the converter cannot mix 9 channels without a map.
+- **Without voice mode, capture goes back to the simple input engine.** Bypassed, the unit delivers the sound 35 dB
+  lower. Switching voice mode switches engines again, with a pause of about 0.6 s in speech. That is why the pipeline
+  keeps voice mode always on while the microphone is open.
+- **On means sound.** The helper refuses a start whose first chunk is below -90 dBFS, and the pipeline only calls the
+  microphone on with levels above that. The device test measures the level, never bytes.
 
-## Rodada 7: a conversa aberta e a vida dos processos
+## Round 7: the open conversation and the life of the processes
 
-As medidas estão em `docs/assistente/medicoes-ajudante.md`, seção "Rodada 7". Decidido:
+The measurements are in `docs/assistente/medicoes-ajudante.md`, section "Rodada 7". Decided:
 
-- **A janela de conversa é um toque de escuta que abre depois da resposta**, 400 ms depois do fim do som, e recomeça a
-  cada janela. Ele não abre enquanto o assistente fala nem enquanto o pedido da chamada ainda não chegou.
-- **Silêncio é silêncio digital.** O ajudante recusa só um início sem nenhuma amostra diferente de zero, e o pipeline
-  conta como som qualquer nível acima de -110 dBFS. O limite de -90 dBFS da rodada 6 recusava um microfone quieto.
-- **A permissão do microfone que falta é um estado**, com motivo próprio, conferido a cada 5 s. Nenhuma tentativa
-  repete sem espera.
-- **A árvore de processos segue o dono.** A ferramenta é dona do serviço, e o serviço é dono do ajudante e do
-  processo de voz. Cada um para quando o dono some, de qualquer jeito que ele suma.
-- **Dois comandos novos:** `play.tone`, um som curto gerado na hora, no volume da fala; e `url.open`, só para endereços
-  `http` e `https`. O `app.open` também acha um app pelo nome que a pessoa vê. O pipeline exporta um objeto `desktop`
-  no formato que o serviço espera (`AssistantDesktop`), e uma recusa do ajudante chega como erro com o código dele.
+- **The conversation window is a listening tap that opens after the answer**, 400 ms after the end of the sound, and
+  restarts with each window. It does not open while the assistant speaks or while the wake word's request has not
+  arrived yet.
+- **Silence is digital silence.** The helper refuses only a start with no non-zero sample at all, and the pipeline
+  counts as sound any level above -110 dBFS. The -90 dBFS limit from round 6 refused a quiet microphone.
+- **The missing microphone permission is a state**, with its own reason, checked every 5 s. No attempt repeats without
+  waiting.
+- **The process tree follows the owner.** The tool owns the service, and the service owns the helper and the voice
+  process. Each one stops when its owner goes away, however it goes away.
+- **Two new commands:** `play.tone`, a short sound generated on the spot, at the speech volume; and `url.open`, only for
+  `http` and `https` addresses. `app.open` also finds an app by the name the person sees. The pipeline exports a
+  `desktop` object in the shape the service expects (`AssistantDesktop`), and a refusal from the helper arrives as an
+  error with its code.
 
-## Rodada 8: a janela compacta é um círculo de vidro que recebe o mouse
+## Round 8: the compact window is a glass circle that receives the mouse
 
-As medidas estão em `docs/assistente/medicoes-ajudante.md`, seção "Rodada 8". Decidido:
+The measurements are in `docs/assistente/medicoes-ajudante.md`, section "Rodada 8". Decided:
 
-- **A janela recebe o mouse.** Saíram a borda de 12 pt e a regra do Option. O painel continua sem virar a janela
-  principal: recebe o clique sem tirar o foco do que a pessoa digita.
-- **A página marca onde se arrasta.** Um elemento dentro de `[data-window-drag]` move a janela, menos os controles e
-  o que estiver dentro de `[data-window-no-drag]`. O ajudante põe o script na página e move a janela.
-- **A dica chega pela ponte do ajudante.** Com a janela fora de foco, o ajudante entrega a posição do mouse à página
-  e dispara os eventos de entrada e saída. A página usa `data-window-hover`, nunca `:hover`, para o que precisa
-  aparecer no widget.
-- **Compacta, é um círculo:** quadro quadrado, de 168 pt (120 a 360) (since round 12: 240 pt, 160 to 480), com o vidro (`hudWindow`, desfoque do que está
-  atrás, seguindo a aparência do sistema), a página e a sombra recortados no círculo. Um retângulo guardado por um
-  ajudante antigo volta quadrado. Maximizada e em tela cheia, ela fica opaca, com o fundo da página: o vidro foi
-  pedido para o widget, e o texto longo lê melhor sobre fundo firme.
+- **The window receives the mouse.** The 12 pt edge and the Option rule are gone. The panel still does not become the
+  main window: it receives the click without taking focus from what the person types.
+- **The page marks where to drag.** An element inside `[data-window-drag]` moves the window, except the controls and
+  whatever is inside `[data-window-no-drag]`. The helper puts the script on the page and moves the window.
+- **The hint arrives through the helper's bridge.** With the window out of focus, the helper hands the mouse position to
+  the page and fires the enter and leave events. The page uses `data-window-hover`, never `:hover`, for what needs to
+  appear in the widget.
+- **Compact, it is a circle:** square frame, 168 pt (120 to 360) (since round 12: 240 pt, 160 to 480), with the glass
+  (`hudWindow`, a blur of what is behind, following the system appearance), the page and the shadow clipped to the
+  circle. A rectangle stored by an old helper comes back square. Maximized and in full screen, it is opaque, with the
+  page background: the glass was asked for the widget, and long text reads better on a solid background.
 
-## Rodada 10: o espectro do som para a cara
+## Round 10: the sound spectrum for the face
 
-As medidas estão em `docs/assistente/medicoes-ajudante.md`, seção "Rodada 10". Decidido:
+The measurements are in `docs/assistente/medicoes-ajudante.md`, section "Rodada 10". Decided:
 
-- **O ajudante mede o espectro onde o som está**: o que o microfone ouve, depois da unidade de voz, e a fala do
-  assistente, como é tocada. São 24 faixas em mel, de 80 Hz a 8 kHz, cada uma de 0 a 1 numa escala de decibéis com
-  piso, medidas com o Accelerate no ritmo dos níveis.
-- **Em mel, não em log.** Com a janela de 64 ms, um tom abaixo de uns 280 Hz acendia as faixas vizinhas no log. Em mel,
-  um tom acende só a faixa dele.
-- **O espectro vai junto com os níveis**, na mesma mensagem e no mesmo canal, e segue a mesma regra: nunca vai para o
-  registro de eventos nem para o disco, e só chega à cara local. São 24 energias grossas, 30 vezes por segundo, das
-  quais não se reconstrói a fala.
-- **Cada entrega de som se espalha pelo tempo dela.** As unidades de áudio entregam cerca de 100 ms de uma vez, e o
-  relógio de 33 ms achava o espectro vazio duas vezes em três.
+- **The helper measures the spectrum where the sound is**: what the microphone hears, after the voice unit, and the
+  assistant's speech, as it is played. They are 24 mel bands, from 80 Hz to 8 kHz, each from 0 to 1 on a decibel scale
+  with a floor, measured with Accelerate at the pace of the levels.
+- **In mel, not log.** With the 64 ms window, a tone below about 280 Hz lit the neighboring bands in log. In mel, a tone
+  lights only its own band.
+- **The spectrum goes along with the levels**, in the same message and on the same channel, and follows the same rule:
+  it never goes to the event record or to disk, and only reaches the local face. They are 24 coarse energies, 30 times
+  per second, from which speech cannot be reconstructed.
+- **Each sound delivery spreads over its own time.** The audio units deliver about 100 ms at once, and the 33 ms clock
+  found the spectrum empty two times in three.
 
-## Rodada 11: o nível em todo quadro e a escala da fala
+## Round 11: the level on every frame and the speech scale
 
-As medidas estão em `docs/assistente/medicoes-ajudante.md`, seção "Rodada 11". Decidido:
+The measurements are in `docs/assistente/medicoes-ajudante.md`, section "Rodada 11". Decided:
 
-- **O nível segue o mesmo relógio do espectro.** `input` e `output` são o RMS do som espalhado desde o quadro anterior.
-  Antes, dois quadros em três vinham em zero enquanto o assistente falava, e a linha piscava.
-- **A escala da fala vai de -72 a -22 dBFS.** O teto é o p99 da faixa mais forte da voz real no volume padrão (0,8).
-  Com -80 a -30, o grave ficava quase sempre perto do teto.
-- **Uma captura nova começa um trecho de fala novo.** O serviço manda `capture.reset` ao processo de voz antes de cada
-  `capture.start`. Antes, uma fala cortada pelo fim de uma captura engolia o começo da fala seguinte, e a pessoa
-  falando por cima do assistente se perdia.
+- **The level follows the same clock as the spectrum.** `input` and `output` are the RMS of the sound spread since the
+  previous frame. Before, two frames in three came as zero while the assistant spoke, and the line flickered.
+- **The speech scale goes from -72 to -22 dBFS.** The ceiling is the p99 of the strongest band of the real voice at the
+  default volume (0.8). With -80 to -30, the low end stayed almost always near the ceiling.
+- **A new capture starts a new speech segment.** The service sends `capture.reset` to the voice process before each
+  `capture.start`. Before, an utterance cut by the end of a capture swallowed the start of the next utterance, and the
+  person speaking over the assistant was lost.
 
 ## Round 12: dragging by the face, a larger circle and a glass to choose
 

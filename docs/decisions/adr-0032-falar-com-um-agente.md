@@ -1,83 +1,89 @@
-# ADR-0032 — Falar com um agente pelo ditado do VS Code
+# ADR-0032 — Talking to an agent through VS Code dictation
 
-- **Estado:** aceita
-- **Data:** 28/11/2026
+- **Status:** accepted
+- **Date:** 28/11/2026
 
-## Contexto
+## Context
 
-A pessoa quer mandar o pedido a um agente falando, sem digitar. A conversa fica no terminal, com o próprio Claude
-Code ([ADR-0029](adr-0029-extensao-do-vscode.md)). O pedido precisava de uma solução gratuita e confiável, e de um
-lugar claro para o botão.
+The person wants to send the request to an agent by speaking, without typing. The conversation stays in the terminal,
+with Claude Code itself ([ADR-0029](adr-0029-extensao-do-vscode.md)). The request needed a free and reliable
+solution, and a clear place for the button.
 
-Lido no VS Code 1.148 instalado (pasta `Contents/Resources/app/out`, só leitura) e medido na prova:
+Read in the installed VS Code 1.148 (folder `Contents/Resources/app/out`, read-only) and measured in the proof:
 
-- O ditado no terminal são dois comandos: `workbench.action.terminal.startVoice` ("Start Dictation in Terminal") e
-  `workbench.action.terminal.stopVoice` ("Stop Dictation in Terminal"). O primeiro também para, se já está gravando.
-  Os nomes `workbench.action.terminal.startDictation` e `stopDictation` só existem como chave de tradução desses
-  títulos: a lista de comandos do VS Code não os tem.
-- O motor embutido roda no próprio computador. O áudio sai do microfone na janela (`getUserMedia`, 16 kHz, mono). A
-  transcrição roda num processo à parte do VS Code (`localTranscriptionMain`), com o modelo
-  `nemotron-3.5-asr-streaming-0.6b`. Medido nesta máquina: o modelo tem 757 MB e o motor que o roda, 70 MB. Os dois
-  ficam na pasta de usuário do VS Code e baixam uma vez.
-- O embutido roda em macOS com Apple silicon, Linux (x64 e arm64) e Windows (x64 e arm64). Não roda em Mac com Intel.
-  Ele não pede conta do Copilot. Ele respeita `dictation.enabled`.
-- O texto entra no terminal pelo `sendText` sem quebra de linha: nunca aperta Enter.
-- O ditado para sozinho quando outro terminal fica ativo, quando o terminal fecha, aos 20 min, e quando a pessoa
-  clica no microfone que ele desenha no terminal.
-- A dica de idioma é `agents.voice.language`. Português é o valor `pt`, que o VS Code lê como `pt-PT`. Com a dica
-  automática, o VS Code usa o idioma da própria interface, não o do sistema.
-- Medido com um microfone simulado: com a dica `pt` ou `pt-BR`, o ditado não transcreve nada e para depois de um
-  minuto ("transcription stream stalled for 60000ms"). Com `en` ou a automática numa interface em inglês, ele
-  transcreve: "fix the total of the cart" virou "fix the total of the card". A fala em português, com a dica
-  automática, sai trocada: "corrige o total do carrinho" virou "Toda do curso".
-- Com `dictation.experimental.llmCleanup` ligado (o padrão), o VS Code manda o TEXTO transcrito a um modelo do
-  Copilot para limpar. O áudio não vai.
-- O comando do VS Code some da paleta quando os recursos de IA estão desligados (`chat.disableAIFeatures`). Chamado
-  pela extensão, ele roda assim mesmo: a prova roda com esse ajuste desligado.
-- Nenhuma API diz à extensão se o ditado está gravando. Os menus e as teclas leem a chave `terminalDictationInProgress`.
+- Dictation in the terminal is two commands: `workbench.action.terminal.startVoice` ("Start Dictation in Terminal")
+  and `workbench.action.terminal.stopVoice` ("Stop Dictation in Terminal"). The first one also stops, if it is already
+  recording. The names `workbench.action.terminal.startDictation` and `stopDictation` only exist as translation keys of
+  those titles: VS Code's command list does not have them.
+- The built-in engine runs on the computer itself. The audio comes from the microphone in the window (`getUserMedia`,
+  16 kHz, mono). Transcription runs in a separate VS Code process (`localTranscriptionMain`), with the model
+  `nemotron-3.5-asr-streaming-0.6b`. Measured on this machine: the model is 757 MB and the engine that runs it, 70 MB.
+  Both stay in the VS Code user folder and download once.
+- The built-in one runs on macOS with Apple silicon, Linux (x64 and arm64) and Windows (x64 and arm64). It does not
+  run on an Intel Mac. It does not ask for a Copilot account. It respects `dictation.enabled`.
+- The text goes into the terminal through `sendText` with no line break: it never presses Enter.
+- Dictation stops on its own when another terminal becomes active, when the terminal closes, at 20 min, and when the
+  person clicks the microphone it draws in the terminal.
+- The language hint is `agents.voice.language`. Portuguese is the value `pt`, which VS Code reads as `pt-PT`. With the
+  automatic hint, VS Code uses the language of its own interface, not the system's.
+- Measured with a simulated microphone: with the hint `pt` or `pt-BR`, dictation transcribes nothing and stops after a
+  minute ("transcription stream stalled for 60000ms"). With `en` or the automatic one on an English interface, it
+  transcribes: "fix the total of the cart" became "fix the total of the card". Speech in Portuguese, with the
+  automatic hint, comes out garbled: "corrige o total do carrinho" ("fix the cart total") became "Toda do curso".
+- With `dictation.experimental.llmCleanup` on (the default), VS Code sends the transcribed TEXT to a Copilot model to
+  clean it up. The audio does not go.
+- The VS Code command disappears from the palette when the AI features are off (`chat.disableAIFeatures`). Called by
+  the extension, it runs anyway: the proof runs with that setting off.
+- No API tells the extension whether dictation is recording. The menus and the keys read the
+  `terminalDictationInProgress` key.
 
-## Decisão
+## Decision
 
-1. **O motor é o ditado do VS Code.** A extensão não grava áudio nem leva modelo. Ela só foca o terminal certo e chama
-   `startVoice` ou `stopVoice`.
-2. **O microfone fica na sessão.** Cada sessão de "Sessões" e cada sessão que espera em "Precisa de você" tem a ação
-   "Falar com esta sessão". Ela acha o terminal da sessão como "Ir para o terminal" acha (a cadeia de processos, depois
-   a pasta), foca esse terminal e começa o ditado nele. Enquanto grava, a mesma linha mostra "Parar de gravar".
-3. **Uma sessão fora do VS Code não tem microfone.** O ditado só chega a um terminal do VS Code.
-4. **A barra de status mostra a gravação**: "● Gravando · <projeto>", com o nome da sessão no nome acessível. Clicar
-   para o ditado.
-5. **⌥⌘V liga e desliga o ditado no terminal com o foco** (Ctrl+Alt+V no Linux e no Windows). É a tecla que o VS Code
-   já usa para ditar no editor. A ⌥⌘M, proposta antes, não tem atalho no VS Code, mas o menu Janela do VS Code no macOS
-   tem "Minimizar" (⌘M), e o macOS costuma ligar ⌥⌘M a "Minimizar todas". Isso não foi medido: por isso a troca.
-6. **Enviar é sempre da pessoa.** O texto entra na entrada do Claude Code. A pessoa confere e aperta Enter. Não existe
-   ajuste para enviar sozinho.
-7. **"Crowd Control: Preparar o ditado"** mostra o estado (o ditado roda nesta máquina? `dictation.enabled`, a dica de
-   idioma, a limpeza por modelo) e oferece, só num clique, desligar a limpeza. Nenhum ajuste do VS Code muda sem esse
-   clique. Ela não oferece a dica `pt`, porque essa dica faz o ditado parar de transcrever. Com a dica em português,
-   ela avisa e oferece voltar ao automático.
-8. **Onde o embutido não roda**, o microfone diz isso e aponta a extensão VS Code Speech, que traz o ditado ao VS Code.
-   Não existe motor de reserva nosso.
+1. **The engine is VS Code dictation.** The extension does not record audio or carry a model. It only focuses the
+   right terminal and calls `startVoice` or `stopVoice`.
+2. **The microphone stays on the session.** Each session in "Sessões" ("Sessions") and each session that waits in
+   "Precisa de você" ("Needs you") has the action "Falar com esta sessão" ("Talk to this session"). It finds the
+   session's terminal the way "Ir para o terminal" ("Go to terminal") finds it (the process chain, then the folder),
+   focuses that terminal and starts dictation in it. While recording, the same row shows "Parar de gravar" ("Stop
+   recording").
+3. **A session outside VS Code has no microphone.** Dictation only reaches a VS Code terminal.
+4. **The status bar shows the recording**: "● Gravando · <projeto>" ("● Recording · <project>"), with the session's
+   name in the accessible name. Clicking stops dictation.
+5. **⌥⌘V turns dictation on and off in the focused terminal** (Ctrl+Alt+V on Linux and Windows). It is the key VS Code
+   already uses to dictate in the editor. ⌥⌘M, proposed before, has no shortcut in VS Code, but VS Code's Window menu
+   on macOS has "Minimizar" ("Minimize") (⌘M), and macOS usually binds ⌥⌘M to "Minimizar todas" ("Minimize All").
+   This was not measured: hence the change.
+6. **Sending is always the person's.** The text goes into Claude Code's input. The person checks it and presses Enter.
+   There is no setting to send on its own.
+7. **"Crowd Control: Preparar o ditado"** ("Crowd Control: Prepare dictation") shows the state (does dictation run on
+   this machine? `dictation.enabled`, the language hint, the model cleanup) and offers, only on a click, to turn off
+   the cleanup. No VS Code setting changes without that click. It does not offer the `pt` hint, because that hint
+   makes dictation stop transcribing. With the hint in Portuguese, it warns and offers to go back to automatic.
+8. **Where the built-in one does not run**, the microphone says so and points to the VS Code Speech extension, which
+   brings dictation to VS Code. There is no fallback engine of ours.
 
-## Consequências
+## Consequences
 
-- O ditado é gratuito e o áudio não sai da máquina. O primeiro uso baixa o modelo (cerca de 830 MB).
-- **Português ainda não funciona bem no ditado embutido do VS Code 1.148.** O microfone, a gravação e a entrada do
-  texto funcionam. O que falha é a transcrição em português. Isso é do VS Code, e a escolha do motor fica de pé para
-  quando ele melhorar. Se a prova com a voz da pessoa confirmar a falha, a alternativa mais próxima é o `/voice` do
-  Claude Code, com o custo de privacidade descrito abaixo.
-- O ditado do VS Code é marcado como experimental. Um VS Code novo pode mudar os comandos. A prova automática pega isso.
-- A barra de status é nossa e não vê o ditado parar sozinho. Ela some quando paramos, quando outro terminal fica ativo,
-  quando o terminal fecha e aos 20 min. Se a pessoa parar pelo microfone dentro do terminal, a barra fica até o próximo
-  clique nela, que só confirma a parada. Os botões da linha e as teclas sempre leem o estado certo.
-- Numa rodada da prova, parar logo depois de começar, antes de o ditado ouvir a primeira palavra, não parou o ditado
-  do VS Code. A causa provável é o modelo ainda carregando. A prova agora para só depois de ouvir a palavra.
-- Com a limpeza ligada e o Copilot conectado, o texto ditado vai a um modelo do Copilot. "Preparar o ditado" deixa
-  desligar isso.
+- Dictation is free and the audio does not leave the machine. The first use downloads the model (about 830 MB).
+- **Portuguese does not yet work well in the built-in dictation of VS Code 1.148.** The microphone, the recording and
+  the text input work. What fails is the transcription in Portuguese. That is VS Code's, and the engine choice stands
+  for when it improves. If the proof with the person's voice confirms the failure, the closest alternative is Claude
+  Code's `/voice`, with the privacy cost described below.
+- VS Code dictation is marked as experimental. A new VS Code may change the commands. The automatic proof catches
+  that.
+- The status bar is ours and does not see dictation stop on its own. It disappears when we stop, when another terminal
+  becomes active, when the terminal closes and at 20 min. If the person stops through the microphone inside the
+  terminal, the bar stays until the next click on it, which only confirms the stop. The row buttons and the keys always
+  read the right state.
+- In one round of the proof, stopping right after starting, before dictation heard the first word, did not stop VS
+  Code's dictation. The likely cause is the model still loading. The proof now stops only after hearing the word.
+- With the cleanup on and Copilot connected, the dictated text goes to a Copilot model. "Preparar o ditado" lets the
+  person turn that off.
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- **O `/voice` do próprio Claude Code.** É gratuito, não gasta token e entende português (`language: pt`). Mas o áudio
-  vai aos servidores da Anthropic, e ele grava segurando a barra de espaço dentro do programa. Uma extensão não
-  consegue segurar essa tecla.
-- **whisper.cpp.** Roda no computador, mas a extensão teria de gravar o microfone e levar o modelo. Isso é o que o VS
-  Code já faz.
+- **Claude Code's own `/voice`.** It is free, spends no tokens and understands Portuguese (`language: pt`). But the
+  audio goes to Anthropic's servers, and it records while the space bar is held inside the program. An extension
+  cannot hold that key.
+- **whisper.cpp.** It runs on the computer, but the extension would have to record the microphone and carry the model.
+  That is what VS Code already does.

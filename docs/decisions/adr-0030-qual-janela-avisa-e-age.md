@@ -1,59 +1,61 @@
-# ADR-0030 — Qual janela do VS Code avisa e qual age sobre uma sessão
+# ADR-0030 — Which VS Code window notifies and which acts on a session
 
-- **Estado:** aceita
-- **Data:** 27/11/2026
+- **Status:** accepted
+- **Date:** 27/11/2026
 
-## Contexto
+## Context
 
-Várias janelas do VS Code usam o mesmo serviço ([ADR-0029](adr-0029-extensao-do-vscode.md), item 11). Cada janela
-roda a extensão de novo e recebe os mesmos eventos. Sem uma regra, duas janelas mostrariam o mesmo aviso, e duas
-poderiam fechar o mesmo `claude` para trocar de conta (item 8).
+Several VS Code windows use the same service ([ADR-0029](adr-0029-extensao-do-vscode.md), item 11). Each window runs
+the extension again and receives the same events. Without a rule, two windows would show the same notice, and two
+could close the same `claude` to switch accounts (item 8).
 
-Três coisas pedem uma janela só:
+Three things call for a single window:
 
-- o aviso de que uma sessão espera (item 6);
-- a troca de conta de uma sessão, que fecha e reabre o `claude` num terminal;
-- o aviso de que todas as contas estão no limite.
+- the notice that a session is waiting (item 6);
+- switching a session's account, which closes and reopens `claude` in a terminal;
+- the notice that all accounts are at the limit.
 
-O terminal de uma sessão vive numa janela só. Só essa janela consegue escrever nele.
+A session's terminal lives in a single window. Only that window can write to it.
 
-## Decisão
+## Decision
 
-1. **Cada janela se anuncia na pasta de dados.** Ela grava `<pasta de dados>/extension-windows/<id>.json`: o processo
-   da extensão, as pastas abertas, se tem o foco, quando teve o foco e o processo do shell de cada terminal dela. Ela
-   regrava a cada 30 s, a cada troca de foco, de pasta e de terminal, e apaga o arquivo ao fechar. Um registro de mais
-   de 90 s, ou de processo morto, não conta.
-2. **Todas as janelas fazem a mesma conta**, com os mesmos registros:
-   - **Aviso de espera:** a janela cuja pasta contém a pasta da sessão, a mais funda. Senão, a janela com o foco.
-     Senão, a que teve o foco por último. No empate, o menor id.
-   - **Troca de conta:** a janela dona do terminal, isto é, a que tem um shell na cadeia de processos do `claude` da
-     sessão. Só ela age. Sem dona, ou com a sessão em outro programa de terminal, ninguém age: a janela escolhida pela
-     regra do aviso mostra o comando para reabrir.
-   - **Todas as contas no limite:** a janela com o foco, ou a que teve o foco por último.
-3. **Uma reivindicação exclusiva garante uma vez só.** Antes de avisar ou de agir, a janela escolhida cria um arquivo
-   em `<pasta de dados>/extension-alerts/`, com o nome tirado do que vai fazer (a sessão e a hora da espera; a sessão,
-   as contas e a última troca; a hora em que a primeira conta volta). A criação é exclusiva (`O_EXCL`). Se o arquivo já
-   existe, ela não faz nada. Arquivo com mais de um dia é apagado.
-4. **A pasta da sessão nunca basta para agir.** Fechar um processo só acontece pelo casamento do shell na cadeia de
-   processos. A pasta serve para escolher quem avisa e para "Ir para o terminal", nunca para fechar um `claude`.
+1. **Each window announces itself in the data folder.** It writes `<pasta de dados>/extension-windows/<id>.json`: the
+   extension's process, the open folders, whether it has focus, when it had focus and the shell process of each of its
+   terminals. It rewrites it every 30 s, on every change of focus, folder and terminal, and deletes the file on close.
+   A record older than 90 s, or of a dead process, does not count.
+2. **All windows do the same calculation**, with the same records:
+   - **Waiting notice:** the window whose folder contains the session's folder, the deepest one. Otherwise, the window
+     with focus. Otherwise, the one that had focus last. On a tie, the smallest id.
+   - **Account switch:** the window that owns the terminal, that is, the one that has a shell in the process chain of
+     the session's `claude`. Only it acts. With no owner, or with the session in another terminal program, nobody
+     acts: the window chosen by the notice rule shows the command to reopen.
+   - **All accounts at the limit:** the window with focus, or the one that had focus last.
+3. **An exclusive claim guarantees only once.** Before notifying or acting, the chosen window creates a file in
+   `<pasta de dados>/extension-alerts/`, named after what it is going to do (the session and the time of the wait; the
+   session, the accounts and the last switch; the time the first account comes back). Creation is exclusive
+   (`O_EXCL`). If the file already exists, it does nothing. A file older than a day is deleted.
+4. **The session's folder is never enough to act.** Closing a process only happens by matching the shell in the
+   process chain. The folder serves to choose who notifies and for "Ir para o terminal" ("Go to terminal"), never to
+   close a `claude`.
 
-## O que esta decisão não cobre
+## What this decision does not cover
 
-- **Relógios e pastas diferentes.** A regra vale para janelas da mesma máquina, com a mesma pasta de dados.
-- **Registro atrasado.** Uma janela que acabou de abrir um terminal se anuncia de novo antes de decidir uma troca.
-  Outra janela pode ler o registro dela com até 30 s de atraso. No pior caso, ninguém age naquele evento, e a decisão
-  se refaz no evento seguinte.
-- **Janela travada.** Uma janela que trava com o registro em dia pode ganhar a eleição e não avisar. O registro dela
-  some em 90 s.
-- **Quem desliga a troca.** A troca automática obedece `accountSwitching.automatic`, pela regra da
+- **Different clocks and folders.** The rule applies to windows on the same machine, with the same data folder.
+- **A late record.** A window that just opened a terminal announces itself again before deciding a switch. Another
+  window may read its record up to 30 s late. In the worst case, nobody acts on that event, and the decision is
+  remade on the next event.
+- **A frozen window.** A window that freezes with its record up to date may win the election and not notify. Its
+  record disappears in 90 s.
+- **Who turns off the switch.** The automatic switch obeys `accountSwitching.automatic`, by the rule of
   [ADR-0018](adr-0018-varias-contas-e-troca-automatica.md).
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- **Um campo no serviço dizendo qual janela avisa.** Pediria ao serviço conhecer as janelas e seus terminais, e
-  traria de volta a coordenação que a pasta de dados já resolve, sem rota nova. Fica como caminho se a conta das
-  janelas divergir na prática.
-- **Toda janela avisa.** Duas janelas abertas mostrariam o mesmo aviso duas vezes, e duas poderiam fechar o mesmo
+- **A field in the service saying which window notifies.** It would require the service to know the windows and their
+  terminals, and it would bring back the coordination the data folder already solves, with no new route. It stays as
+  a path if the windows' calculation diverges in practice.
+- **Every window notifies.** Two open windows would show the same notice twice, and two could close the same
   `claude`.
-- **A primeira janela que abriu manda.** Ela pode não ter a pasta nem o terminal da sessão.
-- **Casar o terminal pela pasta para agir.** Duas sessões na mesma pasta fariam a extensão fechar o `claude` errado.
+- **The first window that opened is in charge.** It may have neither the folder nor the session's terminal.
+- **Matching the terminal by folder to act.** Two sessions in the same folder would make the extension close the
+  wrong `claude`.

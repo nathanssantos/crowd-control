@@ -1,45 +1,48 @@
-# ADR-0031 — O pacote da extensão aponta para a checkout, sem levar o serviço
+# ADR-0031 — The extension package points to the checkout, without carrying the service
 
-- **Estado:** aceita
-- **Data:** 27/11/2026
+- **Status:** accepted
+- **Date:** 27/11/2026
 
-## Contexto
+## Context
 
-A fase 5 instala a extensão por um pacote `.vsix`. A extensão sobe o serviço quando ele não está no ar
-([ADR-0029](adr-0029-extensao-do-vscode.md), item 11). Duas formas eram possíveis: o pacote leva o serviço e as
-telas, ou o pacote aponta para uma checkout do repositório, onde o serviço já roda.
+Phase 5 installs the extension through a `.vsix` package. The extension starts the service when it is not up
+([ADR-0029](adr-0029-extensao-do-vscode.md), item 11). Two ways were possible: the package carries the service and
+the screens, or the package points to a checkout of the repository, where the service already runs.
 
-Medido em 27/11/2026 nesta máquina (macOS, arm64):
+Measured on 27/11/2026 on this machine (macOS, arm64):
 
-- O serviço lê a conta pelo Agent SDK. O pacote de plataforma dele tem **366 MB** (`claude-agent-sdk-darwin-arm64`).
-- O banco usa `better-sqlite3`, nativo. Ele traz um binário por plataforma (2 MB cada) e só carrega no Node para o
-  qual foi feito.
-- O serviço precisa do Node 24. O Node da extensão é o do VS Code, que é outro. Levar o serviço no pacote não
-  dispensa o Node 24 na máquina.
+- The service reads the account through the Agent SDK. Its platform package is **366 MB**
+  (`claude-agent-sdk-darwin-arm64`).
+- The database uses `better-sqlite3`, which is native. It brings one binary per platform (2 MB each) and only loads on
+  the Node it was built for.
+- The service needs Node 24. The extension's Node is VS Code's, which is a different one. Carrying the service in the
+  package does not remove the need for Node 24 on the machine.
 
-## Decisão
+## Decision
 
-1. **O pacote leva só a extensão** (o `dist/extension.cjs`, o ícone e o manifesto).
-2. **O pacote grava, ao ser feito, a pasta da checkout de onde saiu.** A extensão sobe o serviço pelo
-   `bin/crowd-control` dessa pasta. O ajuste `crowdControl.repository` troca a pasta, e o ajuste
-   `crowdControl.serviceCommand` troca o comando inteiro.
-3. **A extensão acha o Node como o `bin/crowd-control` acha:** a versão de `.nvmrc`, na pasta do nvm, ou o `node` do
-   PATH, se for a mesma versão. Sem ele, a barra de status diz qual Node falta e como instalar. Nada sobe.
-4. **Uma subida por vez.** Antes de subir o serviço, a janela cria `service.lock` na pasta de dados, de forma
-   exclusiva. A outra janela que achar o arquivo espera o serviço responder. Um arquivo de processo morto, ou de mais
-   de um minuto, vale como abandonado.
-5. **O serviço fica no ar** depois que a última janela fecha, como diz a ADR-0029. A decisão 1 do plano fecha assim.
+1. **The package carries only the extension** (`dist/extension.cjs`, the icon and the manifest).
+2. **The package records, when it is built, the checkout folder it came from.** The extension starts the service
+   through that folder's `bin/crowd-control`. The `crowdControl.repository` setting changes the folder, and the
+   `crowdControl.serviceCommand` setting changes the whole command.
+3. **The extension finds Node the way `bin/crowd-control` does:** the `.nvmrc` version, in the nvm folder, or the
+   `node` on the PATH, if it is the same version. Without it, the status bar says which Node is missing and how to
+   install it. Nothing starts.
+4. **One start at a time.** Before starting the service, the window creates `service.lock` in the data folder,
+   exclusively. The other window that finds the file waits for the service to answer. A file from a dead process, or
+   older than one minute, counts as abandoned.
+5. **The service stays up** after the last window closes, as ADR-0029 says. Decision 1 of the plan closes this way.
 
-## Consequências
+## Consequences
 
-- O pacote tem menos de 1 MB e serve a qualquer plataforma. Ele só funciona na máquina que tem a checkout, com
-  `pnpm install` feito. Instalar é um pacote local, não uma publicação.
-- A primeira subida roda `pnpm start`, que constrói as telas antes de subir o serviço: leva alguns segundos.
-- Mudar de lugar a checkout pede o ajuste `crowdControl.repository`, ou um pacote novo.
+- The package is under 1 MB and serves any platform. It only works on the machine that has the checkout, with
+  `pnpm install` done. Installing is a local package, not a publication.
+- The first start runs `pnpm start`, which builds the screens before starting the service: it takes a few seconds.
+- Moving the checkout to another place requires the `crowdControl.repository` setting, or a new package.
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- **Levar o serviço e as telas no pacote.** Centenas de MB por causa do Agent SDK, um pacote por plataforma por causa
-  do `better-sqlite3`, e o Node 24 continuaria fazendo falta.
-- **Rodar o serviço no Node do VS Code.** A versão muda a cada VS Code, e o binário nativo quebraria.
-- **Pedir sempre a pasta num ajuste.** Instalar e abrir uma pasta deixaria de bastar.
+- **Carrying the service and the screens in the package.** Hundreds of MB because of the Agent SDK, one package per
+  platform because of `better-sqlite3`, and Node 24 would still be missing.
+- **Running the service on VS Code's Node.** The version changes with every VS Code, and the native binary would
+  break.
+- **Always asking for the folder in a setting.** Installing and opening a folder would no longer be enough.

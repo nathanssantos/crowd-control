@@ -1,60 +1,64 @@
-# ADR-0020 — Mover um card passa pelo provedor da skill, com confirmação
+# ADR-0020 — Moving a card goes through the skill's provider, with confirmation
 
-- **Estado:** aceita. Num board ClickUp, falta a skill saber mover para qualquer coluna
-- **Não vale neste repositório desde a ADR-0029**
-- **Data:** 25/11/2026
+- **Status:** accepted. On a ClickUp board, the skill still cannot move to any column
+- **Does not apply in this repository since ADR-0029**
+- **Date:** 25/11/2026
 
-## Contexto
+## Context
 
-O quadro mostra as colunas reais do board, e a pessoa espera arrastar um card. Mover um card escreve num sistema de
-fora, que outras pessoas veem. O projeto já tem regras para isso: estados que só a entrega fecha, campos que precisam
-estar preenchidos, o caminho que cada tipo de card segue, o último estado que é do time. Essas regras moram no
-`projeto.json` e nos provedores da skill de fila.
+The board shows the board's real columns, and the person expects to drag a card. Moving a card writes to an outside
+system that other people see. The project already has rules for this: states that only the delivery closes, fields
+that must be filled in, the path each card type follows, the last state that belongs to the team. These rules live in
+`projeto.json` and in the queue skill's providers.
 
-O que existe em cada provedor, lido em 25/11/2026:
+What exists in each provider, read on 25/11/2026:
 
-| Provedor | Mover para uma coluna (`move_to`) | Assumir um card (`claim`) | Ler um card (`card`) |
+| Provider | Move to a column (`move_to`) | Claim a card (`claim`) | Read a card (`card`) |
 |---|---|---|---|
-| Jira | Sim, com ensaio (`dry_run`) | Sim | Sim |
-| ClickUp | **Não** | Sim, pelo caminho de `tasks.claim.path` | Sim |
-| Linear | Não | Não | Não |
+| Jira | Yes, with a dry run (`dry_run`) | Yes | Yes |
+| ClickUp | **No** | Yes, through the path in `tasks.claim.path` | Yes |
+| Linear | No | No | No |
 
-O `move_card.py` da skill deriva o destino do código (revisão aberta, mesclada, publicada). Ele não serve para um
-destino escolhido pela pessoa, e cobre só a entrega registrada.
+The skill's `move_card.py` derives the destination from the code (review open, merged, published). It does not serve
+a destination the person chooses, and it covers only the recorded delivery.
 
-## Decisão
+## Decision
 
-1. **O painel move pelo provedor da skill,** por uma ponte em Python (`apps/daemon/bridge/board_card.py`). A ponte
-   carrega a configuração e o provedor da skill instalada e chama as funções dele. O painel não fala com a API do
-   board.
-2. **Duas formas de mover, nesta ordem:** `move_to`, quando o provedor tem. Senão `claim`, e aí o único destino
-   oferecido é o fim de `tasks.claim.path`, só a partir de um passo dele. Sem nenhuma das duas, o quadro só mostra, e
-   diz por quê.
-3. **Coluna que a regra fecha não é oferecida:** as de `tasks.final_statuses`, e as que vêm depois de
-   `tasks.terminal_status_for_us`. A ponte confere de novo na hora de mover: a tela não é a única trava.
-4. **O que só o card sabe é o script que responde.** Campo obrigatório vazio, transição que não existe, card que não
-   volta: antes da confirmação, o painel roda o ensaio do provedor, e mostra o motivo com as palavras dele.
-5. **Toda mudança pede confirmação.** A janela diz o card, de onde sai e para onde vai, e que a mudança é escrita na
-   hora. Arrastar só abre a janela. Quando a forma é `claim`, ela diz também que o card fica no nome da pessoa.
-6. **O que a pessoa confirmou não muda embaixo dela.** Uma coleta que termina com a janela aberta não troca a origem.
-   Na hora de mover, a ponte relê o card: se ele não está mais onde a pessoa viu, o painel recusa e mostra onde está.
-7. **Depois de mover, vale o que o board diz.** A ponte relê o card, e é esse estado que aparece. Um caminho de vários
-   passos que para no meio aparece como parado, com os passos dados.
-8. **Cada mudança fica registrada** no evento `board.card_moved`: o card, de onde, para onde, onde ficou.
-9. **O segredo não sai da ponte.** Ela lê a chave pela skill e apaga o valor de toda resposta, inclusive de mensagem
-   de erro.
+1. **The panel moves through the skill's provider,** by a Python bridge (`apps/daemon/bridge/board_card.py`). The
+   bridge loads the configuration and the provider of the installed skill and calls its functions. The panel does not
+   talk to the board's API.
+2. **Two ways to move, in this order:** `move_to`, when the provider has it. Otherwise `claim`, and then the only
+   destination offered is the end of `tasks.claim.path`, and only from one of its steps. With neither, the board only
+   shows, and says why.
+3. **A column the rule closes is not offered:** those in `tasks.final_statuses`, and those that come after
+   `tasks.terminal_status_for_us`. The bridge checks again at move time: the screen is not the only lock.
+4. **What only the card knows, the script answers.** An empty required field, a transition that does not exist, a
+   card that does not go back: before the confirmation, the panel runs the provider's dry run, and shows the reason in
+   the provider's words.
+5. **Every change asks for confirmation.** The dialog names the card, where it leaves from and where it goes, and that
+   the change is written right away. Dragging only opens the dialog. When the way is `claim`, it also says the card
+   goes under the person's name.
+6. **What the person confirmed does not change under them.** A collection that ends with the dialog open does not
+   change the origin. At move time, the bridge rereads the card: if it is no longer where the person saw it, the panel
+   refuses and shows where it is.
+7. **After moving, what the board says is what counts.** The bridge rereads the card, and that state is what shows. A
+   multi-step path that stops halfway shows as stopped, with the steps taken.
+8. **Every change is recorded** in the `board.card_moved` event: the card, from where, to where, where it ended up.
+9. **The secret does not leave the bridge.** It reads the key through the skill and erases the value from every
+   response, including error messages.
 
-## Consequências
+## Consequences
 
-- Um projeto com Jira move para qualquer coluna aberta hoje.
-- Um projeto com ClickUp só assume card, até a skill ganhar `move_to` e `status_of` no provedor, com o mesmo contrato
-  do Jira. Quando ganhar, o painel passa a oferecer as outras colunas sem mudar de código.
-- A ponte depende de nomes do provedor: `move_to`, `claim`, `card`, `status_of` e `resolve_status`. Um nome que some
-  tira a função da tela, com o motivo. Ele nunca vira escrita errada.
-- Num projeto sem as colunas na coleta, valem as de `tasks.statuses`, e depois os estados em que os cards estão.
+- A project with Jira moves to any open column today.
+- A project with ClickUp only claims cards, until the skill gets `move_to` and `status_of` in the provider, with the
+  same contract as Jira. When it does, the panel starts offering the other columns without a code change.
+- The bridge depends on provider names: `move_to`, `claim`, `card`, `status_of` and `resolve_status`. A name that
+  disappears removes the function from the screen, with the reason. It never turns into a wrong write.
+- In a project without the columns in the collection, those in `tasks.statuses` apply, and then the states the cards
+  are in.
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- **Chamar a API do board direto.** Duplica a regra de cada provedor, o que a ADR-0005 proíbe.
-- **Pedir a um agente para mover.** Gasta token e demora, para uma ação que o provedor já faz em um segundo.
-- **Mover ao soltar, e oferecer desfazer.** Desfazer escreve de novo num sistema que outras pessoas já viram mudar.
+- **Calling the board's API directly.** It duplicates each provider's rule, which ADR-0005 forbids.
+- **Asking an agent to move.** It spends tokens and takes time, for an action the provider already does in a second.
+- **Moving on drop, and offering undo.** Undo writes again to a system that other people already saw change.

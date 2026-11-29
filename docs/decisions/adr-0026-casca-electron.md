@@ -1,67 +1,70 @@
-# ADR-0026 — A casca Electron: bandeja, serviço à parte e janela trancada
+# ADR-0026 — The Electron shell: tray, separate service and locked window
 
-- **Estado:** aceita. Sem assinatura da Apple, por decisão; só macOS por enquanto
-- **Não vale neste repositório desde a ADR-0029**
-- **Data:** 25/11/2026
+- **Status:** accepted. No Apple signature, by decision; macOS only for now
+- **Does not apply in this repository since ADR-0029**
+- **Date:** 25/11/2026
 
-## Contexto
+## Context
 
-A ADR-0002 pediu uma casca para instalar sem terminal: ícone na bandeja que sobe o serviço e abre o painel, com o
-serviço num processo à parte. A janela da casca carrega o painel, que conversa com um serviço capaz de rodar agentes.
+ADR-0002 asked for a shell to install without a terminal: a tray icon that starts the service and opens the panel,
+with the service in a separate process. The shell's window loads the panel, which talks to a service able to run
+agents.
 
-## Decisão
+## Decision
 
-1. **`apps/desktop`, com Electron 45.3.0 fixo.** O build da casca não entra no `pnpm gate`. O gate roda só os testes
-   das regras dela, que não importam o Electron.
-2. **O serviço é um processo à parte.** Em desenvolvimento, é o mesmo comando do terminal, no Node do repositório. No
-   aplicativo, é o serviço empacotado, rodado pelo próprio binário com `ELECTRON_RUN_AS_NODE`. Ele não morre se a
-   casca cair, e a casca seguinte o encontra.
-3. **A casca só confia num serviço que prova ser o dela.** O serviço grava `service.json` (pid e porta) na pasta de
-   dados, com acesso só do dono. A casca usa um serviço já no ar só se o pid está vivo e a porta responde como o
-   painel. Ela entrega o token só ao processo que acabou de iniciar, ou a esse serviço provado. Porta tomada por
-   outro programa: a casca avisa e não inicia nada.
-4. **A janela entra pelo cookie, não pelo link.** O token vai para um cookie `HttpOnly` da sessão da janela. O
-   endereço nunca o carrega.
-5. **A janela é trancada.** `contextIsolation`, `sandbox` e `webSecurity` ligados, `nodeIntegration` e `webview`
-   desligados, sem preload. A sessão só carrega o endereço do serviço em `127.0.0.1`. Link de fora abre no navegador
-   do sistema. Navegar para fora, anexar `webview` ou pedir permissão além de notificação e cópia é recusado.
-6. **Bandeja:** abrir o painel, iniciar ou parar o serviço, abrir ao entrar no sistema e sair. Parar o serviço, ou
-   sair, com agentes trabalhando pede confirmação e diz quantos param. Um serviço aberto fora do aplicativo não se
-   para pela bandeja.
-7. **Uma instância só.** Abrir de novo traz a janela que existe.
-8. **Fechar a janela não para nada.** A casca fica na bandeja.
-9. **O `PATH` do serviço é o do shell de login da pessoa,** para ele achar `claude`, `gh` e o Python, mesmo aberto
-   pelo Finder.
-10. **Imagem local sem assinatura:** `pnpm --filter @crowd-control/desktop dist:mac` gera o `.dmg`.
+1. **`apps/desktop`, with Electron 45.3.0 pinned.** The shell's build does not enter `pnpm gate`. The gate runs only
+   the tests of its rules, which do not import Electron.
+2. **The service is a separate process.** In development, it is the same command as in the terminal, on the
+   repository's Node. In the app, it is the packaged service, run by the binary itself with `ELECTRON_RUN_AS_NODE`. It
+   does not die if the shell crashes, and the next shell finds it.
+3. **The shell only trusts a service that proves it is its own.** The service writes `service.json` (pid and port) to
+   the data folder, with access for the owner only. The shell uses a service already running only if the pid is alive
+   and the port answers like the panel. It hands the token only to the process it just started, or to that proven
+   service. A port taken by another program: the shell warns and starts nothing.
+4. **The window gets in through the cookie, not the link.** The token goes into an `HttpOnly` cookie of the window's
+   session. The address never carries it.
+5. **The window is locked.** `contextIsolation`, `sandbox` and `webSecurity` on, `nodeIntegration` and `webview` off,
+   no preload. The session only loads the service's address on `127.0.0.1`. An outside link opens in the system
+   browser. Navigating outside, attaching a `webview` or asking for a permission beyond notification and copy is
+   refused.
+6. **Tray:** open the panel, start or stop the service, open at login and quit. Stopping the service, or quitting,
+   with agents working asks for confirmation and says how many stop. A service opened outside the app is not stopped
+   from the tray.
+7. **A single instance.** Opening again brings up the window that exists.
+8. **Closing the window stops nothing.** The shell stays in the tray.
+9. **The service's `PATH` is the one from the person's login shell,** so it finds `claude`, `gh` and Python, even
+   when opened from Finder.
+10. **Unsigned local image:** `pnpm --filter @crowd-control/desktop dist:mac` builds the `.dmg`.
 
-## Consequências
+## Consequences
 
-- O aplicativo passa de 800 MB, quase tudo o binário do Claude Code que vem com o Agent SDK. O `.dmg` tem 320 MB.
-- O binário aceita rodar como Node (`ELECTRON_RUN_AS_NODE`). Para tirar isso, o serviço vai para um `utilityProcess`
-  e o fusível de rodar como Node sai. Isso não depende de assinatura da Apple: a assinatura local do próprio
-  empacotador basta. Fica como item da fase 6.
-- **O aplicativo não terá assinatura da Apple** (decisão de 25/11/2026). Uma imagem gerada na própria máquina abre
-  normalmente. Uma imagem baixada de outro lugar abre só depois de a pessoa liberar em Ajustes do Sistema, Privacidade
-  e Segurança, "Abrir mesmo assim". O guia de entrada explica esse passo. Sem assinatura também não há atualização
-  automática pelo mecanismo do macOS: a atualização é instalar a imagem nova por cima, e os dados ficam na pasta do
-  usuário, fora do aplicativo.
-- O download do Electron e do que o empacotador baixa usa os certificados do sistema (`--use-system-ca`). Numa rede
-  que inspeciona o TLS, o Node não confia na autoridade da empresa sem isso. A soma de verificação do Electron é a
-  fixada no pacote.
+- The app goes over 800 MB, almost all of it the Claude Code binary that comes with the Agent SDK. The `.dmg` is
+  320 MB.
+- The binary accepts running as Node (`ELECTRON_RUN_AS_NODE`). To remove that, the service moves to a
+  `utilityProcess` and the run-as-Node fuse goes away. This does not depend on an Apple signature: the packager's own
+  local signature is enough. It stays as an item of phase 6.
+- **The app will not have an Apple signature** (decision of 25/11/2026). An image built on the machine itself opens
+  normally. An image downloaded from elsewhere only opens after the person allows it in System Settings, Privacy and
+  Security, "Abrir mesmo assim" ("Open Anyway"). The getting-started guide explains this step. Without a signature
+  there is also no automatic update through the macOS mechanism: updating means installing the new image over the
+  old one, and the data stays in the user's folder, outside the app.
+- The download of Electron and of what the packager downloads uses the system certificates (`--use-system-ca`). On a
+  network that inspects TLS, Node does not trust the company's authority without it. Electron's checksum is the one
+  pinned in the package.
 
-## Como se prova
+## How it is proven
 
-`pnpm --filter @crowd-control/desktop proof` abre a casca com o motor simulado numa pasta de rascunho e confere catorze
-pontos: a janela abre o painel, sem token no endereço, abre a configuração da máquina com os arquivos carregados sob
-demanda, todo arquivo do painel é servido (também depois de recarregar numa tela interna), um arquivo que falta
-responde 404, a janela é isolada e sem Node, não alcança fora da máquina, não navega para fora, o serviço roda noutro
-processo, a segunda cópia cede à primeira, fechar a janela mantém o serviço e sair
-para o serviço que ela iniciou. Com `CROWD_CONTROL_PROOF_APP` apontando o binário do `.app`, confere o aplicativo
-empacotado.
+`pnpm --filter @crowd-control/desktop proof` opens the shell with the simulated engine in a scratch folder and checks
+fourteen points: the window opens the panel, with no token in the address, opens the machine settings with the files
+loaded on demand, every panel file is served (also after reloading on an inner screen), a missing file answers 404,
+the window is isolated and without Node, does not reach outside the machine, does not navigate outside, the service
+runs in another process, the second copy yields to the first, closing the window keeps the service and quitting
+stops the service it started. With `CROWD_CONTROL_PROOF_APP` pointing to the `.app` binary, it checks the packaged
+app.
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- **Tauri.** Já descartado na ADR-0002: o SDK exige Node.
-- **`utilityProcess` agora.** O serviço morreria junto com a casca, e os agentes também.
-- **Abrir o painel no navegador do sistema.** Funciona, e é o que o comando de terminal faz. A casca existe para
-  quem não quer terminal, e a janela própria permite trancar a navegação.
+- **Tauri.** Already rejected in ADR-0002: the SDK requires Node.
+- **`utilityProcess` now.** The service would die along with the shell, and so would the agents.
+- **Opening the panel in the system browser.** It works, and it is what the terminal command does. The shell exists
+  for whoever does not want a terminal, and its own window allows locking navigation.

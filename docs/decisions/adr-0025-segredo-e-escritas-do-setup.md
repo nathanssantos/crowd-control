@@ -1,47 +1,50 @@
-# ADR-0025 — Segredo digitado na tela e as escritas do setup
+# ADR-0025 — A secret typed on the screen and the setup's writes
 
-- **Estado:** aceita
-- **Data:** 25/11/2026
+- **Status:** accepted
+- **Date:** 25/11/2026
 
-## Contexto
+## Context
 
-A skill de setup pede chaves (tokens das fontes, senhas das personas locais) e grava cada uma no arquivo de ambiente
-do projeto. No terminal, a pessoa cola o valor numa pergunta do agente, e o valor passa pela conversa. Na tela, ele
-pode ir direto ao arquivo, sem passar por modelo nenhum. O assistente também grava a identidade da pessoa e mexe nas
-notas pessoais que contradizem o time.
+The setup skill asks for keys (source tokens, passwords of the local personas) and writes each one to the project's
+environment file. In the terminal, the person pastes the value into an agent's question, and the value goes through
+the conversation. On the screen, it can go straight to the file, without going through any model. The wizard also
+writes the person's identity and changes the personal notes that contradict the team.
 
-## Decisão
+## Decision
 
-1. **O campo é mascarado e vai direto ao serviço.** O valor sai da tela numa única requisição. O campo é limpo no
-   envio, antes da resposta. Nada fica no estado da página, no armazenamento do navegador ou no endereço.
-2. **O serviço grava só no arquivo que a skill nomeia**, e só uma chave que o projeto pede (`local_env.required`).
-   Nome e arquivo vêm da ponte da skill (`apps/daemon/bridge/setup_project.py`), que usa o `env_keys` do `doctor.py`.
-3. **Antes de gravar, o git precisa ignorar o arquivo.** O serviço confere o caminho e o destino real dele com
-   `git check-ignore`. Arquivo fora da pasta do projeto, link para fora dela, arquivo já versionado ou pasta sem git:
-   o serviço recusa e a tela diz por quê, antes de a pessoa digitar.
-4. **O arquivo fica com permissão 0600,** inclusive quando já existia aberto a todos. A linha da chave é trocada; o
-   resto do arquivo fica como estava.
-5. **O valor é uma linha.** Quebra de linha ou caractere de controle é recusado, para ninguém injetar outra chave.
-6. **O padrão do projeto não passa pela tela.** "Usar o padrão do ambiente local" manda só o nome. O serviço pede o
-   valor à ponte e grava.
-7. **O valor nunca vai para o registro de eventos, log, resposta ou mensagem de erro.** O evento `setup.saved` leva o
-   nome da chave e o arquivo. A recusa não repete o corpo da requisição.
-8. **A identidade vai para `projeto.local.json`**, mesclada com o que já estava, e com a mesma conferência do git. As
-   notas pessoais só mudam no arquivo do projeto, uma linha por clique, e só se a linha ainda é a mesma que foi lida.
-   O arquivo global da pessoa só é mostrado.
-9. **O diagnóstico que acha falta não é um erro.** O `doctor.py` sai com código 1 quando falta algo. O serviço lê a
-   resposta mesmo assim, desde que ela exista.
+1. **The field is masked and goes straight to the service.** The value leaves the screen in a single request. The
+   field is cleared on send, before the response. Nothing stays in the page state, in browser storage or in the
+   address.
+2. **The service writes only to the file the skill names**, and only a key the project asks for
+   (`local_env.required`). Name and file come from the skill's bridge (`apps/daemon/bridge/setup_project.py`), which
+   uses `doctor.py`'s `env_keys`.
+3. **Before writing, git must ignore the file.** The service checks the path and its real target with
+   `git check-ignore`. A file outside the project folder, a link pointing outside it, a file already versioned or a
+   folder without git: the service refuses and the screen says why, before the person types.
+4. **The file gets permission 0600,** including when it already existed open to everyone. The key's line is replaced;
+   the rest of the file stays as it was.
+5. **The value is one line.** A line break or control character is refused, so nobody injects another key.
+6. **The project's default does not go through the screen.** "Usar o padrão do ambiente local" ("Use the local
+   environment default") sends only the name. The service asks the bridge for the value and writes it.
+7. **The value never goes to the event record, log, response or error message.** The `setup.saved` event carries the
+   key's name and the file. The refusal does not repeat the request body.
+8. **The identity goes to `projeto.local.json`**, merged with what was already there, and with the same git check. The
+   personal notes only change in the project's file, one line per click, and only if the line is still the same one
+   that was read. The person's global file is only shown.
+9. **A diagnosis that finds something missing is not an error.** `doctor.py` exits with code 1 when something is
+   missing. The service reads the response anyway, as long as it exists.
 
-## Como se prova
+## How it is proven
 
-- Um teste do serviço grava uma chave e procura o valor no banco (com o WAL), em todo arquivo da pasta de dados, em
-  toda resposta da API, nos quadros do WebSocket, na saída do processo e no console. Ele só aparece no arquivo do
-  projeto. Pôr o valor no evento faz o teste falhar.
-- O teste de ponta a ponta digita a chave na tela e procura o valor nos arquivos do projeto, nos dados do serviço, no
-  log do serviço, no HTML e no armazenamento do navegador.
+- A service test writes a key and looks for the value in the database (with the WAL), in every file of the data
+  folder, in every API response, in the WebSocket frames, in the process output and in the console. It only shows up
+  in the project's file. Putting the value in the event makes the test fail.
+- The end-to-end test types the key on the screen and looks for the value in the project's files, in the service's
+  data, in the service's log, in the HTML and in browser storage.
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- **Cofre do sistema para as chaves do projeto.** As skills leem o arquivo de ambiente. Um segundo lugar faria a skill
-  e o painel discordarem. O cofre fica para os tokens de conector do próprio painel.
-- **Mandar o valor ao agente da skill de setup.** É o caminho do terminal, e o motivo desta decisão é evitá-lo.
+- **The system keychain for the project's keys.** The skills read the environment file. A second place would make the
+  skill and the panel disagree. The keychain is kept for the panel's own connector tokens.
+- **Sending the value to the setup skill's agent.** It is the terminal path, and the reason for this decision is to
+  avoid it.

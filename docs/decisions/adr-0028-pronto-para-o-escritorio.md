@@ -1,75 +1,79 @@
-# ADR-0028 — Pronto para o escritório: a política do projeto vale no motor, e o modo guiado só muda a tela
+# ADR-0028 — Ready for the office: the project's policy applies in the engine, and guided mode only changes the screen
 
-- **Estado:** aceita
-- **Não vale neste repositório desde a ADR-0029**, menos o assistente do adaptador
-- **Data:** 25/11/2026
+- **Status:** accepted
+- **Does not apply in this repository since ADR-0029**, except the adapter wizard
+- **Date:** 25/11/2026
 
-## Contexto
+## Context
 
-Um time quer dizer, num arquivo do repositório, o que um agente nunca faz naquele projeto e em que modo ele começa.
-O painel já perguntava as permissões pela tela, e o modo padrão era uma configuração da pessoa. Faltava o que é do
-projeto, e faltava a garantia de que nada na tela passa por cima disso.
+A team wants to say, in a repository file, what an agent never does in that project and which mode it starts in. The
+panel already asked for permissions through the screen, and the default mode was a setting of the person. What
+belongs to the project was missing, and so was the guarantee that nothing on the screen overrides it.
 
-## Decisão
+## Decision
 
-1. **A política mora em `.claude/crowd-control.json`,** no bloco `permissions`, ao lado das ações. É versionada com o
-   código, e quem revisa o repositório vê quem mudou o quê.
-2. **As regras de negação vão para o motor.** O serviço as passa ao Claude Code em `disallowedTools`, no formato das
-   regras dele. O Claude Code aplica a negação em todo modo, antes de perguntar. O painel não tenta reconhecer as
-   regras por conta própria.
-3. **O que uma regra barrou não tem aprovação.** Vale a ADR-0013: só o que o classificador nega vira pedido de
-   autorização.
-4. **O modo inicial do projeto vence o padrão do painel** nas sessões novas, e a troca do padrão não mexe nas sessões
-   desse projeto. A pessoa ainda troca o modo de uma sessão pelo cabeçalho.
-5. **O arquivo é lido a cada início do agente.** Não há cópia guardada que possa ficar para trás do repositório.
-6. **O que está errado no arquivo não vale, e a tela diz.** Nada de "melhor esforço" silencioso numa regra de
-   segurança.
+1. **The policy lives in `.claude/crowd-control.json`,** in the `permissions` block, next to the actions. It is
+   versioned with the code, and whoever reviews the repository sees who changed what.
+2. **The deny rules go to the engine.** The service passes them to Claude Code in `disallowedTools`, in the format of
+   its rules. Claude Code applies the denial in every mode, before asking. The panel does not try to recognize the
+   rules on its own.
+3. **What a rule blocked has no approval.** ADR-0013 applies: only what the classifier denies becomes an
+   authorization request.
+4. **The project's initial mode beats the panel's default** in new sessions, and changing the default does not touch
+   that project's sessions. The person still changes a session's mode through the header.
+5. **The file is read at every start of the agent.** There is no kept copy that could fall behind the repository.
+6. **What is wrong in the file does not apply, and the screen says so.** No silent "best effort" on a security rule.
 
-7. **O modo guiado é uma configuração do painel, de quem usa.** Ele muda a tela: palavras comuns no lugar da
-   conversa técnica, formulários para os pedidos comuns, botões grandes para responder. Ele não muda o que o agente
-   pode fazer, nem a política do projeto.
-8. **Os formulários vêm das ações do projeto.** Cada lacuna do pedido vira um campo. O texto montado aparece antes do
-   envio, e só o clique envia. Não há formulário sem ação declarada: o projeto decide o que é comum.
+7. **Guided mode is a panel setting, of whoever uses it.** It changes the screen: common words instead of the
+   technical conversation, forms for the common requests, big buttons to answer. It does not change what the agent can
+   do, nor the project's policy.
+8. **The forms come from the project's actions.** Each gap in the request becomes a field. The built text shows
+   before sending, and only the click sends. There is no form without a declared action: the project decides what is
+   common.
 
-9. **O assistente do adaptador lê o esquema das skills,** em `setup-project/projeto.schema.json`. O painel não guarda
-   uma cópia do formato do `projeto.json`: quem conhece o formato são as skills, e o esquema anda com elas. Sem
-   esquema, o painel não escreve o arquivo. O dono do produto confirmou em 25/11/2026: o esquema mora no repositório
-   das skills.
-10. **O serviço monta o arquivo e a tela o mostra inteiro antes de gravar.** A gravação leva a versão lida e é recusada
-    se o arquivo mudou. As chaves que o esquema não descreve ficam como estão. Nada vai para o git sem a pessoa.
-11. **A acessibilidade se mede por uma varredura automática no ponta a ponta,** nos dois temas, mais provas de teclado.
-    Uma exceção à varredura nomeia a regra e o elemento, nunca a regra inteira, e tem um teste que prova o motivo
-    (`docs/acessibilidade.md`).
+9. **The adapter wizard reads the skills' schema,** in `setup-project/projeto.schema.json`. The panel does not keep a
+   copy of the `projeto.json` format: the skills know the format, and the schema moves with them. Without a schema,
+   the panel does not write the file. The product owner confirmed on 25/11/2026: the schema lives in the skills
+   repository.
+10. **The service builds the file and the screen shows it whole before writing.** The write carries the version read
+    and is refused if the file changed. The keys the schema does not describe stay as they are. Nothing goes to git
+    without the person.
+11. **Accessibility is measured by an automatic sweep in the end-to-end test,** in both themes, plus keyboard proofs.
+    An exception to the sweep names the rule and the element, never the whole rule, and has a test that proves the
+    reason (`docs/acessibilidade.md`).
 
-## Como se prova
+## How it is proven
 
-- **A negação no motor de verdade, provada em 25/11/2026,** com o Agent SDK 0.3.332 numa pasta de rascunho. Com
-  `disallowedTools: ['Bash(echo:*)']`, o Claude Code recusou o comando `echo` nos modos `default`, `auto` e
-  `bypassPermissions`. Nos três, a resposta foi "Permission to use Bash with command … has been denied.", e a função
-  de permissão do painel nunca foi chamada.
-- O resto se prova pelos testes do serviço, do motor simulado e pelo ponta a ponta (`e2e/permission-policy.spec.ts`).
+- **The denial in the real engine, proven on 25/11/2026,** with Agent SDK 0.3.332 in a scratch folder. With
+  `disallowedTools: ['Bash(echo:*)']`, Claude Code refused the `echo` command in the `default`, `auto` and
+  `bypassPermissions` modes. In all three, the answer was "Permission to use Bash with command … has been denied.",
+  and the panel's permission function was never called.
+- The rest is proven by the service tests, the simulated engine and the end-to-end test
+  (`e2e/permission-policy.spec.ts`).
 
-## Consequências
+## Consequences
 
-- Uma regra escrita no repositório protege toda máquina que roda o painel, sem configurar nada na máquina.
-- Uma sessão que já está com o agente no ar segue com as regras do início dele. A tela diz que a mudança vale a partir
-  do próximo início.
-- O formato das regras é o do Claude Code. Se ele mudar, muda para o terminal também.
-- Enquanto as skills não publicarem o esquema, o assistente do adaptador não aparece para nenhum projeto real. O
-  esquema de exemplo do painel serve de proposta.
-- No modo guiado a pessoa não vê o comando antes de aprovar, a não ser que abra os detalhes. A frase diz o tipo de
-  ação e o arquivo. Quem precisa do comando usa o modo completo.
+- A rule written in the repository protects every machine that runs the panel, without configuring anything on the
+  machine.
+- A session that already has the agent running keeps the rules from its start. The screen says the change applies
+  from the next start.
+- The rule format is Claude Code's. If it changes, it changes for the terminal too.
+- Until the skills publish the schema, the adapter wizard does not show up for any real project. The panel's sample
+  schema serves as a proposal.
+- In guided mode the person does not see the command before approving, unless they open the details. The sentence
+  says the kind of action and the file. Whoever needs the command uses full mode.
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- **Conferir as regras no painel, na função de permissão.** Não cobre o modo automático, em que o classificador aprova
-  sem perguntar, e seria reimplementar o reconhecimento de regras do Claude Code.
-- **Gravar as regras em `.claude/settings.json` do projeto.** Mexe num arquivo que é do Claude Code e do time, e a
-  regra passaria a valer também fora do painel, sem o time ter pedido.
-- **Escrever o formato do `projeto.json` dentro do painel.** Ficaria para trás das skills na primeira mudança delas, e
-  o painel passaria a inventar campos.
-- **Rodar a skill `setup-project` para gravar.** Ela conversa com a pessoa no terminal e não tem um comando que
-  receba os valores prontos. O painel só monta e grava o JSON que o esquema descreve, sem reimplementar o diagnóstico.
-- **Tratar o modo inicial como teto.** Recusado pelo dono do produto em 25/11/2026: o modo inicial é só o começo, e a
-  pessoa troca o modo de uma sessão pelo cabeçalho. Uma chave `maxMode` pode entrar mais tarde, se o time pedir um
-  teto.
+- **Checking the rules in the panel, in the permission function.** It does not cover auto mode, in which the
+  classifier approves without asking, and it would reimplement Claude Code's rule recognition.
+- **Writing the rules to the project's `.claude/settings.json`.** It touches a file that belongs to Claude Code and
+  the team, and the rule would also apply outside the panel, without the team having asked.
+- **Writing the `projeto.json` format inside the panel.** It would fall behind the skills at their first change, and
+  the panel would start inventing fields.
+- **Running the `setup-project` skill to write.** It talks to the person in the terminal and has no command that
+  receives the values ready. The panel only builds and writes the JSON the schema describes, without reimplementing
+  the diagnosis.
+- **Treating the initial mode as a ceiling.** Refused by the product owner on 25/11/2026: the initial mode is only the
+  start, and the person changes a session's mode through the header. A `maxMode` key may come later, if the team asks
+  for a ceiling.
