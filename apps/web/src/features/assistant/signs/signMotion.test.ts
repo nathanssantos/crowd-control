@@ -5,6 +5,7 @@ import {
   type FaceSign,
   FADE_MS,
   FOLD_MS,
+  RESTING_LINE,
   resolvedShape,
   restingTimeline,
   type SignTimeline,
@@ -27,6 +28,7 @@ function run(steps: { atMs: number; request: FaceSign | null; reduced?: boolean 
     (timeline, step) =>
       advanceTimeline(timeline, {
         request: step.request,
+        rest: RESTING_LINE,
         pathOf,
         nowMs: step.atMs,
         reduced: step.reduced ?? false,
@@ -36,7 +38,7 @@ function run(steps: { atMs: number; request: FaceSign | null; reduced?: boolean 
 }
 
 function foldAt(timeline: SignTimeline, nowMs: number): number {
-  return resolvedShape(shapeAt(timeline, nowMs).shape, CANVAS).fold;
+  return resolvedShape(shapeAt(timeline, nowMs).shape, { canvas: CANVAS, time: 0 }).fold;
 }
 
 describe('how a sign comes and goes', () => {
@@ -61,9 +63,12 @@ describe('how a sign comes and goes', () => {
 
   it('the points travel: halfway, each point sits between the line and the sign', () => {
     const timeline = run([{ atMs: 0, request: heart }]);
-    const line = resolvedShape({ kind: 'line' }, CANVAS);
-    const sign = resolvedShape({ kind: 'sign', path: resampled(SIGNS.heart) }, CANVAS);
-    const half = resolvedShape(shapeAt(timeline, FOLD_MS / 2).shape, CANVAS);
+    const line = resolvedShape({ kind: 'line' }, { canvas: CANVAS, time: 0 });
+    const sign = resolvedShape(
+      { kind: 'sign', path: resampled(SIGNS.heart) },
+      { canvas: CANVAS, time: 0 },
+    );
+    const half = resolvedShape(shapeAt(timeline, FOLD_MS / 2).shape, { canvas: CANVAS, time: 0 });
     const index = Math.floor(PATH_POINTS / 3);
     expect(half.points[index * 2]).toBeCloseTo(
       ((line.points[index * 2] ?? 0) + (sign.points[index * 2] ?? 0)) / 2,

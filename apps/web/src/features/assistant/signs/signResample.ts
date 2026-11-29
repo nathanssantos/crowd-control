@@ -1,4 +1,4 @@
-import type { Point, Segment, SignFit, SignPath, Stroke } from './signPath.ts';
+import type { Point, Segment, SignFit, SignMotion, SignPath, Stroke } from './signPath.ts';
 
 export const PATH_POINTS = 256;
 const PIECES_PER_CURVE = 24;
@@ -6,6 +6,8 @@ const SMALLEST_STROKE_POINTS = 2;
 
 export interface ResampledPath {
   fit: SignFit;
+  motion: SignMotion;
+  strokeOf: Uint8Array;
   width: number;
   height: number;
   points: Float32Array;
@@ -107,6 +109,7 @@ export function resampled(path: SignPath, budget = PATH_POINTS): ResampledPath {
   const counts = pointBudget(strokes.map(lengthOf), budget);
   const points = new Float32Array(budget * 2);
   const ink = new Float32Array(budget);
+  const strokeOf = new Uint8Array(budget);
   let cursor = 0;
   strokes.forEach((stroke, strokeIndex) => {
     const spots = evenlyAlong(stroke, counts[strokeIndex] ?? SMALLEST_STROKE_POINTS);
@@ -114,8 +117,17 @@ export function resampled(path: SignPath, budget = PATH_POINTS): ResampledPath {
       points[cursor * 2] = spot[0];
       points[cursor * 2 + 1] = spot[1];
       ink[cursor] = spotIndex < spots.length - 1 ? 1 : 0;
+      strokeOf[cursor] = strokeIndex;
       cursor += 1;
     });
   });
-  return { fit: path.fit, width: path.width, height: path.height, points, ink };
+  return {
+    fit: path.fit,
+    motion: path.motion,
+    strokeOf,
+    width: path.width,
+    height: path.height,
+    points,
+    ink,
+  };
 }

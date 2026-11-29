@@ -11,9 +11,11 @@ export interface Stroke {
 }
 
 export type SignFit = 'symbol' | 'text';
+export type SignMotion = 'still' | 'bob';
 
 export interface SignPath {
   fit: SignFit;
+  motion: SignMotion;
   width: number;
   height: number;
   strokes: readonly Stroke[];
@@ -75,6 +77,10 @@ export function circle(center: Point, radius: number): Stroke {
   return arc({ center, radius, from: Math.PI / 2, to: Math.PI / 2 + FULL_TURN });
 }
 
+export function bobbing(path: SignPath): SignPath {
+  return { ...path, motion: 'bob' };
+}
+
 export function sign(...strokes: readonly Stroke[]): SignPath {
-  return { fit: 'symbol', width: SIGN_BOX, height: SIGN_BOX, strokes };
+  return { fit: 'symbol', motion: 'still', width: SIGN_BOX, height: SIGN_BOX, strokes };
 }

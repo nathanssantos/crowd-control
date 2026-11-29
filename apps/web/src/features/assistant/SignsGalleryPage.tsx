@@ -1,20 +1,24 @@
-import type { LevelsFrame } from '@crowd-control/protocol';
-import { Button, cx, SegmentedRadio, Slider, Switch, TextField } from '@crowd-control/ui';
+import { Button, cx, SegmentedRadio, Select, Slider, Switch, TextField } from '@crowd-control/ui';
 import { type SyntheticEvent, useEffect, useRef, useState } from 'react';
 import { useDocumentTitle } from '../../lib/useDocumentTitle.ts';
 import { messages } from '../../messages.ts';
 import { FACE_LOOKS, type FaceLook } from './faceMotion.ts';
+import type { FaceLevels } from './faceRenderer.ts';
 import { OscilloscopeLine } from './OscilloscopeLine.tsx';
 import { isSignId, SIGN_IDS } from './signs/signLibrary.ts';
 import { DEFAULT_HOLD_MS, type FaceSign } from './signs/signMotion.ts';
+import type { Conversation } from './signs/stateShapes.ts';
 import { TEXT_LIMIT } from './signs/strokeFont.ts';
 import { HERSHEY_ACKNOWLEDGEMENT } from './signs/strokeFontGlyphs.ts';
+import { SignsGuessStrip } from './SignsGuessStrip.tsx';
 import {
+  CONVERSATIONS,
   GALLERY_SIZES,
   type GalleryQuery,
   type GallerySize,
   galleryQueryOf,
 } from './signsGalleryQuery.ts';
+import { SPECTRUM_PRESETS, type SpectrumPreset, spectrumOf } from './spectrumPresets.ts';
 import { THEME_LINE_COLOR } from './tokenColors.ts';
 
 const words = messages.signsGallery;
@@ -28,6 +32,14 @@ const FACE_FRAMES: Record<GallerySize, string> = {
 
 function isLook(value: string): value is FaceLook {
   return FACE_LOOKS.some((look) => look === value);
+}
+
+function isConversation(value: string): value is Conversation {
+  return CONVERSATIONS.some((conversation) => conversation === value);
+}
+
+function isSpectrum(value: string): value is SpectrumPreset {
+  return SPECTRUM_PRESETS.some((preset) => preset === value);
 }
 
 function isSize(value: string): value is GallerySize {
@@ -45,17 +57,26 @@ function signAskedBy(asked: GalleryQuery): FaceSign | null {
 export function SignsGalleryPage() {
   const [asked] = useState(() => galleryQueryOf(window.location.search));
   const [look, setLook] = useState<FaceLook>(asked.look);
+  const [conversation, setConversation] = useState<Conversation>(asked.conversation);
+  const [stateShapes, setStateShapes] = useState(asked.stateShapes);
   const [level, setLevel] = useState(asked.level);
+  const [spectrum, setSpectrum] = useState<SpectrumPreset>(asked.spectrum);
   const [size, setSize] = useState<GallerySize>(asked.size);
   const [reducedMotion, setReducedMotion] = useState(asked.reducedMotion);
   const [sign, setSign] = useState<FaceSign | null>(() => signAskedBy(asked));
   const [text, setText] = useState(asked.text ?? '');
-  const levels = useRef<LevelsFrame | null>(null);
+  const levels = useRef<FaceLevels | null>(null);
   useDocumentTitle(words.title);
 
   useEffect(() => {
-    levels.current = { input: level, output: level, at: 0 };
-  }, [level]);
+    const bands = spectrumOf(spectrum);
+    levels.current = {
+      input: level,
+      output: level,
+      at: 0,
+      ...(bands === null ? {} : { inputBands: bands, outputBands: bands }),
+    };
+  }, [level, spectrum]);
 
   const percent = Math.round(level * WHOLE);
   const write = (event: SyntheticEvent) => {
@@ -82,6 +103,8 @@ export function SignsGalleryPage() {
               levels={levels}
               reducedMotion={reducedMotion}
               lineColor={THEME_LINE_COLOR}
+              conversation={conversation}
+              stateShapes={stateShapes}
               sign={sign}
               {...(asked.stillAt === null ? {} : { stillAt: asked.stillAt })}
             />
@@ -101,6 +124,14 @@ export function SignsGalleryPage() {
             }))}
           />
           <SegmentedRadio
+            label={words.conversation}
+            value={conversation}
+            onValueChange={(value) => {
+              if (isConversation(value)) setConversation(value);
+            }}
+            segments={CONVERSATIONS.map((value) => ({ value, label: words.conversations[value] }))}
+          />
+          <SegmentedRadio
             label={words.size}
             value={size}
             onValueChange={(value) => {
@@ -117,12 +148,33 @@ export function SignsGalleryPage() {
               setLevel(value / WHOLE);
             }}
           />
+          <Select
+            size="sm"
+            className="w-44"
+            label={words.spectrum}
+            value={spectrum}
+            onValueChange={(value) => {
+              if (isSpectrum(value)) setSpectrum(value);
+            }}
+            options={SPECTRUM_PRESETS.map((value) => ({ value, label: words.spectra[value] }))}
+          />
           <Switch
             label={words.reducedMotion}
             checked={reducedMotion}
             onCheckedChange={setReducedMotion}
           />
+          <Switch
+            label={words.stateShapes}
+            checked={stateShapes}
+            onCheckedChange={setStateShapes}
+          />
         </div>
+        <SignsGuessStrip
+          levels={levels}
+          reducedMotion={reducedMotion}
+          stateShapes={stateShapes}
+          stillAt={asked.stillAt}
+        />
         <section aria-labelledby="signs-title" className="flex flex-col gap-2">
           <h2 id="signs-title" className="text-sm font-semibold">
             {words.signs}

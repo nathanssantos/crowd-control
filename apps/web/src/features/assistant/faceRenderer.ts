@@ -4,7 +4,10 @@ import {
   type FaceLook,
   type FaceWeights,
   fallbackHeight,
+  heardSpectrum,
   levelToward,
+  SPECTRUM_BANDS,
+  spectrumToward,
   motionFor,
   weightsFor,
   weightsToward,
@@ -21,22 +24,32 @@ import {
   advanceTimeline,
   type FaceSign,
   heldTimeline,
+  RESTING_LINE,
+  type RestingShape,
   resolvedShape,
   restingTimeline,
+  type SignTimeline,
   shapeAt,
 } from './signs/signMotion.ts';
+import { type FaceRest, restKeyOf } from './signs/stateShapes.ts';
 import { PATH_POINTS, type ResampledPath, resampled } from './signs/signResample.ts';
 import { textPath } from './signs/strokeFont.ts';
 import { type FaceColors, faceColorsFrom, type Rgb } from './tokenColors.ts';
 
 export type FaceRenderer = 'webgl' | 'line' | 'none';
 
+export interface FaceLevels extends LevelsFrame {
+  inputBands?: readonly number[];
+  outputBands?: readonly number[];
+}
+
 export interface FaceInputs {
   look: () => FaceLook;
-  levels: () => LevelsFrame | null;
+  levels: () => FaceLevels | null;
   reduced: () => boolean;
   stillAt: () => number | null;
   sign: () => FaceSign | null;
+  rest: () => FaceRest;
   lineColor: string;
 }
 
@@ -55,6 +68,8 @@ interface Frame {
   input: number;
   output: number;
   echo: number;
+  inputBands: Float32Array | null;
+  outputBands: Float32Array | null;
   glitches: number;
   colors: FaceColors;
   drawing: Drawing | null;
@@ -72,6 +87,7 @@ const FALLBACK_WIDTH = 1.5;
 const FALLBACK_INK = 0.5;
 const CHANNEL = 255;
 const LARGEST_COLUMNS = 16384;
+const WAITING_CALM = 0.8;
 
 const SHARED_UNIFORMS = [
   'u_time',
@@ -81,7 +97,17 @@ const SHARED_UNIFORMS = [
   'u_margin',
   'u_span',
 ] as const;
-const COLUMN_UNIFORMS = [...SHARED_UNIFORMS, 'u_input', 'u_output', 'u_echo'] as const;
+const COLUMN_UNIFORMS = [
+  ...SHARED_UNIFORMS,
+  'u_input',
+  'u_output',
+  'u_echo',
+  'u_inputBands',
+  'u_outputBands',
+  'u_inputSpectrum',
+  'u_outputSpectrum',
+] as const;
+const SILENT_SPECTRUM = new Float32Array(SPECTRUM_BANDS);
 const FACE_UNIFORMS = [
   ...SHARED_UNIFORMS,
   'u_size',
@@ -196,6 +222,10 @@ function webglPainter(canvas: HTMLCanvasElement): Painter | null {
       gl.uniform1f(columns.at.u_input, frame.input);
       gl.uniform1f(columns.at.u_output, frame.output);
       gl.uniform1f(columns.at.u_echo, frame.echo);
+      gl.uniform1fv(columns.at.u_inputBands, frame.inputBands ?? SILENT_SPECTRUM);
+      gl.uniform1fv(columns.at.u_outputBands, frame.outputBands ?? SILENT_SPECTRUM);
+      gl.uniform1f(columns.at.u_inputSpectrum, frame.inputBands === null ? 0 : 1);
+      gl.uniform1f(columns.at.u_outputSpectrum, frame.outputBands === null ? 0 : 1);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -242,7 +272,7 @@ function cssOf(rgb: Rgb, alpha: number): string {
 
 function fallbackPath(context: CanvasRenderingContext2D, frame: Frame, drawing: Drawing) {
   const middle = frame.height / 2;
-  const amplitude = middle + (trembleOf(frame) - middle) * drawing.fold;
+  const amplitude = middle + (trembleOf(frame) * drawing.calm - middle) * drawing.fold;
   const lifted = (index: number) => {
     const before = Math.max(index - 1, 0);
     const after = Math.min(index + 1, PATH_POINTS - 1);
@@ -302,6 +332,23 @@ function linePainter(canvas: HTMLCanvasElement): Painter | null {
   };
 }
 
+function restingShapes(): (rest: FaceRest) => RestingShape {
+  const known = new Map<string, RestingShape>();
+  return (rest) => {
+    const key = restKeyOf(rest);
+    const cached = known.get(key);
+    if (cached !== undefined) return cached;
+    const shaped: RestingShape =
+      rest.kind === 'line'
+        ? RESTING_LINE
+        : rest.kind === 'figure'
+          ? { key, shape: { kind: 'figure', figure: rest.figure } }
+          : { key, shape: { kind: 'sign', path: resampled(SIGNS[rest.id]) } };
+    known.set(key, shaped);
+    return shaped;
+  };
+}
+
 function signPaths(): (sign: FaceSign) => ResampledPath | null {
   const known = new WeakMap<FaceSign, ResampledPath | null>();
   return (sign) => {
@@ -312,6 +359,12 @@ function signPaths(): (sign: FaceSign) => ResampledPath | null {
     known.set(sign, result);
     return result;
   };
+}
+
+function showingOf(timeline: SignTimeline): string {
+  const { request } = timeline;
+  if (request === null || timeline.returnsAtMs === null) return '';
+  return request.kind === 'symbol' ? request.id : 'text';
 }
 
 export function startFace(canvas: HTMLCanvasElement, inputs: FaceInputs): () => void {
@@ -328,12 +381,15 @@ export function startFace(canvas: HTMLCanvasElement, inputs: FaceInputs): () => 
     attributeFilter: ['data-theme'],
   });
   const pathOf = signPaths();
+  const restingShapeOf = restingShapes();
   let weights = weightsFor(inputs.look());
   let input = 0;
   let output = 0;
   let echo = 0;
+  let inputBands: Float32Array | null = null;
+  let outputBands: Float32Array | null = null;
   let time = 0;
-  let timeline = restingTimeline();
+  let timeline = restingTimeline(restingShapeOf(inputs.rest()));
   let last = performance.now();
   let frameId = 0;
 
@@ -345,22 +401,29 @@ export function startFace(canvas: HTMLCanvasElement, inputs: FaceInputs): () => 
     const levels = inputs.levels();
     const heardInput = (levels?.input ?? 0) * motion.levelShare;
     const heardOutput = (levels?.output ?? 0) * motion.levelShare;
+    const heardInputBands = heardSpectrum(levels?.inputBands, motion.levelShare);
+    const heardOutputBands = heardSpectrum(levels?.outputBands, motion.levelShare);
     const stillAt = inputs.stillAt();
     const sign = inputs.sign();
+    const rest = restingShapeOf(inputs.rest());
     if (stillAt === null) {
       time += elapsed * motion.pace;
       weights = weightsToward(weights, weightsFor(inputs.look()), elapsed);
       input = levelToward(input, heardInput, elapsed);
       output = levelToward(output, heardOutput, elapsed);
       echo = echoToward(echo, output, elapsed);
-      timeline = advanceTimeline(timeline, { request: sign, pathOf, nowMs: now, reduced });
+      inputBands = spectrumToward(inputBands, heardInputBands, elapsed);
+      outputBands = spectrumToward(outputBands, heardOutputBands, elapsed);
+      timeline = advanceTimeline(timeline, { request: sign, rest, pathOf, nowMs: now, reduced });
     } else {
       time = stillAt;
       weights = weightsFor(inputs.look());
       input = heardInput;
       output = heardOutput;
       echo = heardOutput;
-      timeline = heldTimeline(sign, sign === null ? null : pathOf(sign));
+      inputBands = heardInputBands;
+      outputBands = heardOutputBands;
+      timeline = heldTimeline(sign, { path: sign === null ? null : pathOf(sign), rest });
     }
     const dpr = window.devicePixelRatio || 1;
     const width = Math.max(1, Math.round(canvas.clientWidth * dpr));
@@ -372,9 +435,15 @@ export function startFace(canvas: HTMLCanvasElement, inputs: FaceInputs): () => 
     const shapeNow = shapeAt(timeline, now);
     const drawing = shapeNow.resting
       ? null
-      : { ...resolvedShape(shapeNow.shape, { width, height }), presence: shapeNow.presence };
+      : {
+          ...resolvedShape(shapeNow.shape, { canvas: { width, height }, time }),
+          presence: shapeNow.presence,
+          calm: 1 - WAITING_CALM * weights.waiting,
+        };
     const signState = drawing === null ? 'none' : 'drawing';
     if (canvas.dataset.sign !== signState) canvas.dataset.sign = signState;
+    const showing = showingOf(timeline);
+    if (canvas.dataset.showing !== showing) canvas.dataset.showing = showing;
     painter.draw({
       width,
       height,
@@ -384,6 +453,8 @@ export function startFace(canvas: HTMLCanvasElement, inputs: FaceInputs): () => 
       input,
       output,
       echo,
+      inputBands,
+      outputBands,
       glitches: motion.glitches,
       colors,
       drawing,

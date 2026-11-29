@@ -1,4 +1,5 @@
 import { CHUNK_POINTS, COLUMNS_PER_PIXEL, PATH_CHUNKS } from './signs/pathUniforms.ts';
+import { SPECTRUM_BANDS } from './faceMotion.ts';
 import { PATH_POINTS } from './signs/signResample.ts';
 
 export const FACE_VERTEX_SHADER = `
@@ -23,6 +24,11 @@ export const FACE_COLUMN_FRAGMENT_SHADER = `${COMMON}
 uniform float u_input;
 uniform float u_output;
 uniform float u_echo;
+uniform float u_inputBands[${String(SPECTRUM_BANDS)}];
+uniform float u_outputBands[${String(SPECTRUM_BANDS)}];
+uniform float u_inputSpectrum;
+uniform float u_outputSpectrum;
+const int BANDS = ${String(SPECTRUM_BANDS)};
 
 const float PI = 3.14159265;
 
@@ -55,12 +61,25 @@ float idleWave(float x, float t) {
   return envelope(x) * (0.05 * breath * sin(x * 7.0 + t * 0.6) + 0.016 * sin(x * 19.0 - t * 0.9));
 }
 
+float bandShape(float x, float t, float phase, float bands[BANDS]) {
+  float sum = 0.0;
+  for (int k = 0; k < BANDS; k++) {
+    float position = float(k) / float(BANDS - 1);
+    float frequency = 5.0 * pow(14.0, position);
+    float weight = 1.0 - 0.6 * position;
+    float offset = hash(float(k) * 1.7) * 6.2831853;
+    sum += bands[k] * weight * sin(x * frequency + t * (1.5 + 0.22 * frequency) + offset + phase * (1.0 + position));
+  }
+  return softClip(sum / 2.4);
+}
+
 float listenWave(float x, float t) {
   float reach = 0.05 + 0.62 * u_input;
   float w = 0.55 * sin(x * 11.0 + t * 3.2)
     + 0.3 * sin(x * 23.0 - t * 4.6 + 1.3)
     + 0.15 * sin(x * 43.0 + t * 7.4);
-  return envelope(x) * reach * w;
+  float heard = mix(w, bandShape(x, t, 0.0, u_inputBands), u_inputSpectrum);
+  return envelope(x) * reach * heard;
 }
 
 float thinkWave(float x, float t, float phase) {
@@ -93,9 +112,10 @@ float speakWave(float x, float t, float level, float phase) {
   float w = 0.55 * sin(x * 13.0 + t * 5.4 + phase)
     + 0.3 * sin(x * 29.0 - t * 8.1 + phase * 1.7)
     + 0.15 * sin(x * 61.0 + t * 12.7 - phase);
-  float shaped = softClip(w * drive) / softClip(drive);
+  float voiced = mix(w, bandShape(x, t, phase, u_outputBands), u_outputSpectrum);
+  float shaped = softClip(voiced * drive) / softClip(drive);
   float jitter = (noise(vec2(x * 55.0 + phase * 5.0, t * 16.0)) - 0.5) * 0.22 * level * u_glitches;
-  return envelope(x) * (0.06 + 0.66 * level) * (shaped + jitter);
+  return envelope(x) * (0.16 + 0.56 * level) * (shaped + jitter);
 }
 
 float waitWave(float x, float t) {

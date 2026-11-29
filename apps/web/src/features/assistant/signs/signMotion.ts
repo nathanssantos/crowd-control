@@ -1,4 +1,12 @@
-import { type Canvas, type PlacedPath, placedLine, placedSign } from './signLayout.ts';
+import {
+  bobbed,
+  type Canvas,
+  type PlacedPath,
+  placedFigure,
+  placedLine,
+  placedSign,
+  type RestingFigure,
+} from './signLayout.ts';
 import type { SignId } from './signLibrary.ts';
 import { PATH_POINTS, type ResampledPath } from './signResample.ts';
 
@@ -12,7 +20,13 @@ export type FaceSign =
 export type Shape =
   | { kind: 'line' }
   | { kind: 'sign'; path: ResampledPath }
+  | { kind: 'figure'; figure: RestingFigure }
   | { kind: 'blend'; from: Shape; to: Shape; amount: number };
+
+export interface RestingShape {
+  key: string;
+  shape: Shape;
+}
 
 export interface SignTimeline {
   request: FaceSign | null;
@@ -21,6 +35,7 @@ export interface SignTimeline {
   startedMs: number;
   returnsAtMs: number | null;
   reduced: boolean;
+  rest: RestingShape;
 }
 
 export interface ShapeNow {
@@ -34,15 +49,18 @@ export interface ResolvedShape extends PlacedPath {
 }
 
 const LINE: Shape = { kind: 'line' };
+const FIGURE_SWING: Record<RestingFigure, number> = { asleep: 1, listening: 0.72, muted: 1 };
+export const RESTING_LINE: RestingShape = { key: 'line', shape: LINE };
 
-export function restingTimeline(): SignTimeline {
+export function restingTimeline(rest: RestingShape = RESTING_LINE): SignTimeline {
   return {
     request: null,
-    from: LINE,
-    to: LINE,
+    from: rest.shape,
+    to: rest.shape,
     startedMs: Number.NEGATIVE_INFINITY,
     returnsAtMs: null,
     reduced: false,
+    rest,
   };
 }
 
@@ -90,38 +108,58 @@ export function advanceTimeline(
   timeline: SignTimeline,
   options: {
     request: FaceSign | null;
+    rest: RestingShape;
     pathOf: (sign: FaceSign) => ResampledPath | null;
     nowMs: number;
     reduced: boolean;
   },
 ): SignTimeline {
-  const { request, nowMs, reduced } = options;
+  const { request, rest, nowMs, reduced } = options;
   if (request !== timeline.request) {
     const path = request === null ? null : options.pathOf(request);
     if (path === null || request === null) {
-      return { ...moveTo(timeline, { to: LINE, nowMs, reduced }), request, returnsAtMs: null };
+      return {
+        ...moveTo(timeline, { to: rest.shape, nowMs, reduced }),
+        request,
+        returnsAtMs: null,
+        rest,
+      };
     }
     return {
       ...moveTo(timeline, { to: { kind: 'sign', path }, nowMs, reduced }),
       request,
       returnsAtMs: nowMs + moveDurationMs(reduced) + request.holdMs,
+      rest,
     };
   }
   if (timeline.returnsAtMs !== null && nowMs >= timeline.returnsAtMs) {
     return {
       request,
       from: timeline.to,
-      to: LINE,
+      to: rest.shape,
       startedMs: timeline.returnsAtMs,
       returnsAtMs: null,
       reduced,
+      rest,
+    };
+  }
+  if (timeline.returnsAtMs === null && rest.key !== timeline.rest.key) {
+    return {
+      ...moveTo(timeline, { to: rest.shape, nowMs, reduced }),
+      request,
+      returnsAtMs: null,
+      rest,
     };
   }
   return timeline;
 }
 
-export function heldTimeline(sign: FaceSign | null, path: ResampledPath | null): SignTimeline {
-  const shape: Shape = path === null ? LINE : { kind: 'sign', path };
+export function heldTimeline(
+  sign: FaceSign | null,
+  options: { path: ResampledPath | null; rest: RestingShape },
+): SignTimeline {
+  const shape: Shape =
+    options.path === null ? options.rest.shape : { kind: 'sign', path: options.path };
   return {
     request: sign,
     from: shape,
@@ -129,14 +167,24 @@ export function heldTimeline(sign: FaceSign | null, path: ResampledPath | null):
     startedMs: Number.NEGATIVE_INFINITY,
     returnsAtMs: null,
     reduced: false,
+    rest: options.rest,
   };
 }
 
-export function resolvedShape(shape: Shape, canvas: Canvas): ResolvedShape {
+export function resolvedShape(
+  shape: Shape,
+  options: { canvas: Canvas; time: number },
+): ResolvedShape {
+  const { canvas } = options;
   if (shape.kind === 'line') return { ...placedLine(canvas), fold: 0 };
-  if (shape.kind === 'sign') return { ...placedSign(shape.path, canvas), fold: 1 };
-  const from = resolvedShape(shape.from, canvas);
-  const to = resolvedShape(shape.to, canvas);
+  if (shape.kind === 'figure') {
+    return { ...placedFigure(shape.figure, canvas), fold: FIGURE_SWING[shape.figure] };
+  }
+  if (shape.kind === 'sign') {
+    return { ...bobbed(placedSign(shape.path, canvas), shape.path, options), fold: 1 };
+  }
+  const from = resolvedShape(shape.from, options);
+  const to = resolvedShape(shape.to, options);
   const points = new Float32Array(PATH_POINTS * 2);
   const ink = new Float32Array(PATH_POINTS);
   const keep = 1 - shape.amount;

@@ -14,6 +14,7 @@ export interface Drawing {
   ink: Float32Array;
   fold: number;
   presence: number;
+  calm: number;
 }
 
 export interface PathUniforms {
@@ -91,7 +92,7 @@ export function pathUniformsOf(drawing: Drawing, canvas: Canvas & { dpr: number 
   }
   const spacing = inkedSpacing(drawing);
   const middle = canvas.height / 2;
-  const amplitude = middle + (trembleOf(canvas) - middle) * drawing.fold;
+  const amplitude = middle + (trembleOf(canvas) * drawing.calm - middle) * drawing.fold;
   return {
     path,
     chunks: chunksOf(drawing.points),

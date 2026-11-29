@@ -16,8 +16,8 @@ test('the line ends at the right edge with no lit column of its own', async ({ p
     data: { muted: false },
   });
   expect(unmuted.ok()).toBe(true);
-  await page.goto('/assistant?theme=dark');
-  const canvas = page.locator('canvas');
+  await page.goto('/assistant/signs?theme=dark&size=tab&conversation=open&reduced=1');
+  const canvas = page.locator('[data-face-size] canvas');
   await expect(canvas).toHaveAttribute('data-renderer', 'webgl');
   const measure = async () => {
     const shot = (

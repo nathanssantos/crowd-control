@@ -69,10 +69,11 @@ for (const frame of FRAMES) {
       level: String(LEVEL),
       still: String(STILL_AT),
       theme: frame.theme,
+      shapes: '0',
       ...(frame.reduced === true ? { reduced: '1' } : {}),
     });
     await page.goto(`/assistant/signs?${query.toString()}`);
-    const canvas = page.locator('canvas');
+    const canvas = page.locator('[data-face-size] canvas');
     await expect(canvas).toHaveAttribute('data-renderer', 'webgl');
     await expect(canvas).toHaveAttribute('data-sign', 'none');
     await page.waitForTimeout(SETTLED_MS);

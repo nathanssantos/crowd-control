@@ -6,6 +6,7 @@ import {
   polyline,
   type SignPath,
   type Stroke,
+  bobbing,
   sign,
 } from './signPath.ts';
 
@@ -47,7 +48,7 @@ export const SIGNS = {
     circle([0, -0.66], DOT),
   ),
   attention: sign(polyline([0, 0.8], [0, -0.36]), circle([0, -0.68], DOT)),
-  thinking: sign(circle([-0.56, 0], 0.13), circle([0, 0], 0.13), circle([0.56, 0], 0.13)),
+  thinking: bobbing(sign(circle([-0.56, 0], 0.13), circle([0, 0], 0.13), circle([0.56, 0], 0.13))),
   lock: sign(
     {
       from: [-0.34, 0.04],
@@ -77,22 +78,23 @@ export const SIGNS = {
   ),
   wink: sign(
     face(),
-    polyline([-0.44, 0.22], [-0.3, 0.3], [-0.16, 0.22]),
-    polyline([0.3, 0.38], [0.3, 0.16]),
+    arc({ center: [-0.3, 0.42], radius: 0.18, from: Math.PI * 1.08, to: Math.PI * 1.92 }),
+    circle([0.3, 0.3], 0.09),
     smileMouth(),
   ),
-  thumbsUp: sign(closedPolyline([-0.67, -0.6], [-0.37, -0.6], [-0.37, 0.12], [-0.67, 0.12]), {
-    from: [-0.3, 0.11],
+  thumbsUp: sign(closedPolyline([-0.8, -0.56], [-0.56, -0.56], [-0.56, 0.12], [-0.8, 0.12]), {
+    from: [-0.46, 0.1],
     segments: [
-      { kind: 'line', to: [-0.08, 0.23] },
-      { kind: 'cubic', first: [0.04, 0.36], second: [0.06, 0.55], to: [0.11, 0.74] },
-      { kind: 'cubic', first: [0.28, 0.76], second: [0.32, 0.45], to: [0.23, 0.23] },
-      { kind: 'line', to: [0.61, 0.23] },
-      { kind: 'cubic', first: [0.78, 0.23], second: [0.78, 0.05], to: [0.64, 0.02] },
-      { kind: 'cubic', first: [0.76, -0.03], second: [0.76, -0.19], to: [0.61, -0.2] },
-      { kind: 'cubic', first: [0.71, -0.26], second: [0.69, -0.41], to: [0.56, -0.41] },
-      { kind: 'cubic', first: [0.64, -0.48], second: [0.59, -0.62], to: [0.47, -0.62] },
-      { kind: 'line', to: [-0.3, -0.6] },
+      { kind: 'line', to: [-0.24, 0.22] },
+      { kind: 'cubic', first: [-0.12, 0.42], second: [-0.12, 0.64], to: [-0.06, 0.8] },
+      { kind: 'cubic', first: [0.02, 0.9], second: [0.26, 0.88], to: [0.22, 0.6] },
+      { kind: 'line', to: [0.16, 0.26] },
+      { kind: 'line', to: [0.56, 0.26] },
+      { kind: 'cubic', first: [0.76, 0.26], second: [0.76, 0.02], to: [0.56, 0.0] },
+      { kind: 'cubic', first: [0.74, -0.02], second: [0.74, -0.28], to: [0.54, -0.3] },
+      { kind: 'cubic', first: [0.7, -0.34], second: [0.68, -0.6], to: [0.48, -0.6] },
+      { kind: 'line', to: [-0.46, -0.6] },
+      { kind: 'line', to: [-0.46, 0.1] },
     ],
   }),
   sleep: sign(
@@ -114,15 +116,26 @@ export const SIGNS = {
   clock: sign(circle([0, 0], 0.84), polyline([0, 0.54], [0, 0], [0.38, -0.16])),
   lightBulb: sign(
     {
-      from: [-0.24, -0.4],
+      from: [-0.24, -0.36],
       segments: [
-        { kind: 'cubic', first: [-0.26, -0.12], second: [-0.56, 0.02], to: [-0.56, 0.36] },
-        ...arcSegments({ center: [0, 0.36], radius: 0.56, from: Math.PI, to: 0 }),
-        { kind: 'cubic', first: [0.56, 0.02], second: [0.26, -0.12], to: [0.24, -0.4] },
+        { kind: 'cubic', first: [-0.26, -0.1], second: [-0.58, 0.04], to: [-0.58, 0.36] },
+        ...arcSegments({ center: [0, 0.36], radius: 0.58, from: Math.PI, to: 0 }),
+        { kind: 'cubic', first: [0.58, 0.04], second: [0.26, -0.1], to: [0.24, -0.36] },
       ],
     },
-    polyline([-0.24, -0.56], [0.24, -0.56]),
-    polyline([-0.14, -0.74], [0.14, -0.74]),
+    polyline(
+      [-0.12, -0.36],
+      [-0.12, 0.06],
+      [-0.24, 0.3],
+      [-0.08, 0.16],
+      [0, 0.34],
+      [0.08, 0.16],
+      [0.24, 0.3],
+      [0.12, 0.06],
+      [0.12, -0.36],
+    ),
+    polyline([-0.26, -0.54], [0.26, -0.54]),
+    polyline([-0.16, -0.72], [0.16, -0.72]),
   ),
   musicalNote: sign(circle([-0.28, -0.52], 0.22), {
     from: [-0.06, -0.52],

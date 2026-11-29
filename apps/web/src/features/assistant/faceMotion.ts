@@ -56,6 +56,25 @@ export function levelToward(current: number, heard: number, elapsedS: number): n
   return eased(current, heard, elapsedS, heard > current ? LEVEL_RISES_S : LEVEL_FALLS_S);
 }
 
+export const SPECTRUM_BANDS = 24;
+
+export function heardSpectrum(
+  bands: readonly number[] | undefined,
+  share: number,
+): Float32Array | null {
+  if (bands?.length !== SPECTRUM_BANDS) return null;
+  return Float32Array.from(bands, (band) => Math.min(Math.max(band, 0), 1) * share);
+}
+
+export function spectrumToward(
+  current: Float32Array | null,
+  heard: Float32Array | null,
+  elapsedS: number,
+): Float32Array | null {
+  if (heard === null) return null;
+  return heard.map((band, index) => levelToward(current?.[index] ?? 0, band, elapsedS));
+}
+
 export function echoToward(current: number, level: number, elapsedS: number): number {
   return eased(current, level, elapsedS, ECHO_FOLLOWS_S);
 }

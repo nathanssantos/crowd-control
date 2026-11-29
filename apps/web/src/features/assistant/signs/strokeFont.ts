@@ -181,6 +181,7 @@ export function textPath(text: string): SignPath | null {
   );
   return {
     fit: 'text',
+    motion: 'still',
     width: Math.max(width, 1),
     height: Math.max(height, SMALLEST_HEIGHT),
     strokes,
