@@ -198,6 +198,12 @@ describe('what the store knows of a tab', () => {
     expect(facts.factsFor(chrome('computer', { action: 'screenshot' }))?.pageUrl).toBeNull();
   });
 
+  it('tabs_context_mcp gives the address of a tab never seen before', () => {
+    const facts = createBrowserFacts();
+    facts.observe(chrome('tabs_context_mcp'), CHROME_TABS_CONTEXT);
+    expect(facts.factsFor(chrome('computer', { action: 'screenshot' }))?.pageUrl).toBe(LOGIN_PAGE);
+  });
+
   it('tabs_context_mcp gives the address, and a new address forgets the refs', () => {
     const facts = createBrowserFacts();
     facts.observe(chrome('read_page'), CHROME_READ_PAGE);

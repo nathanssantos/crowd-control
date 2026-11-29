@@ -132,6 +132,10 @@ describe('a sensitive field asks the person, in both modes', () => {
     },
   );
 
+  it('a password type is sensitive whatever its name', () => {
+    expect(sensitiveKindOf({ role: 'textbox', name: 'Chave', type: 'password' })).toBe('password');
+  });
+
   it('accents and case do not hide a sensitive word', () => {
     expect(sensitiveKindOf({ role: 'textbox', name: 'SENHA', type: null })).toBe('password');
     expect(sensitiveKindOf({ role: 'textbox', name: 'Cartão', type: null })).toBe('payment');

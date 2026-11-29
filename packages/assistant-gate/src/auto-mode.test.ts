@@ -546,10 +546,12 @@ describe('Chrome browser_batch', () => {
   it('a sensitive member makes the whole batch ask the person', async () => {
     const harness = autoHarness('allow');
     const card = { name: 'form_input', input: { ref: 'r', value: '4111 1111 1111 1111' } };
-    const input = batch(click, card, typed);
+    const other = { name: 'form_input', input: { ref: 's', value: '5555-5555-5555-4444' } };
+    const input = batch(click, card, typed, other);
     expect(await screenedIn(harness, chrome('browser_batch'), input)).toBe('sensitive');
     expect(harness.checker.calls).toHaveLength(0);
     expect(JSON.stringify(harness.gate.presentedItems())).not.toContain('4111');
+    expect(JSON.stringify(harness.gate.presentedItems())).not.toContain('5555');
   });
 
   it('in manual mode a batch of clicks asks', async () => {
