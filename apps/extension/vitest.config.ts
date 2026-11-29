@@ -13,6 +13,8 @@ export default defineConfig({
         'src/vscode/assistant-commands.ts',
         'src/vscode/assistant-face.ts',
         'src/vscode/dictation.ts',
+        'src/vscode/extension-commands.ts',
+        'src/vscode/extension-hub.ts',
         'src/vscode/extension.ts',
         'src/vscode/node-tree.ts',
         'src/vscode/screen-panels.ts',
