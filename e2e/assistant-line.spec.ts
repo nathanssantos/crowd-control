@@ -11,11 +11,11 @@ test('the line ends at the right edge with no lit column of its own', async ({ p
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize(TAB);
   await signIn(page);
-  const unmuted = await page.request.post(`${E2E_ORIGIN}/api/assistant/mute`, {
+  const atRest = await page.request.post(`${E2E_ORIGIN}/api/assistant/mute`, {
     headers: { origin: E2E_ORIGIN },
-    data: { muted: false },
+    data: { muted: true },
   });
-  expect(unmuted.ok()).toBe(true);
+  expect(atRest.ok()).toBe(true);
   await page.goto('/assistant/signs?theme=dark&size=tab&conversation=open&reduced=1');
   const canvas = page.locator('[data-face-size] canvas');
   await expect(canvas).toHaveAttribute('data-renderer', 'webgl');

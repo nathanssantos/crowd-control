@@ -84,7 +84,6 @@ async function command(issued: AssistantCommand): Promise<void> {
 test.beforeAll(async () => {
   mkdirSync(NEW_SESSION_FOLDER, { recursive: true });
   await mute(TARGET, true);
-  await mute(TARGET, false);
   editor = await launchEditor({
     folder: DICTATION_PROJECT,
     environment: { CROWD_CONTROL_HOME: VSCODE_E2E_HOME },

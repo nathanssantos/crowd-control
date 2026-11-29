@@ -21,19 +21,16 @@ test.beforeEach(async ({ page }) => {
   await signIn(page);
   const response = await page.request.post(`${E2E_ORIGIN}/api/settings`, {
     headers: { origin: E2E_ORIGIN },
-    data: { assistant: { name: NAME, autonomy: 'manual', nameWatermark: true } },
+    data: {
+      assistant: { name: NAME, autonomy: 'manual', nameWatermark: true, wakeByVoice: false },
+    },
   });
   expect(response.ok()).toBe(true);
-  const asleep = await page.request.post(`${E2E_ORIGIN}/api/assistant/mute`, {
+  const hungUp = await page.request.post(`${E2E_ORIGIN}/api/assistant/mute`, {
     headers: { origin: E2E_ORIGIN },
     data: { muted: true },
   });
-  expect(asleep.ok()).toBe(true);
-  const unmuted = await page.request.post(`${E2E_ORIGIN}/api/assistant/mute`, {
-    headers: { origin: E2E_ORIGIN },
-    data: { muted: false },
-  });
-  expect(unmuted.ok()).toBe(true);
+  expect(hungUp.ok()).toBe(true);
   await page.setViewportSize(CIRCLE);
 });
 
@@ -477,10 +474,10 @@ test('the controls come with the pointer the window relays, leave with it, and s
   await expect(widget.locator('[data-mode-mark]')).toHaveCount(0);
   await relayPointer(widget, 'h1');
   await expect.poll(opacity).toBe('1');
-  await relayPointer(widget, '[data-controls] button[aria-label="Mudo"] svg');
-  await expect(widget.getByRole('tooltip')).toContainText('Ouvindo');
+  await relayPointer(widget, '[data-controls] button[aria-label="Ligação"] svg');
+  await expect(widget.getByRole('tooltip')).toContainText('Toque para ligar');
   const hovered = await widget
-    .getByRole('button', { name: 'Mudo' })
+    .getByRole('button', { name: 'Ligação' })
     .evaluate((button) => getComputedStyle(button).backgroundColor);
   expect(hovered).not.toBe('rgba(0, 0, 0, 0)');
   await relayPointer(widget, null);
