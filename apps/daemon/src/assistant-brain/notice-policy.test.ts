@@ -61,7 +61,7 @@ describe('the notice policy', () => {
     state.terminals.a = session('a', asking('2026-11-28T11:59:00.000Z'));
     const first = nextNotices(book, noticeFacts(state, NOW));
     expect(first.notices.map((notice) => notice.text)).toEqual([
-      'A sessão "Trabalho a" do projeto "shop" começou a esperar você, com uma pergunta.',
+      'A sessão "Trabalho a" do projeto "shop" começou a esperar você, com uma pergunta: "Qual?".',
     ]);
     book = first.book;
     expect(nextNotices(book, noticeFacts(state, NOW)).notices).toEqual([]);
@@ -114,6 +114,38 @@ describe('the notice policy', () => {
     expect(nextNotices(book, noticeFacts(state, seenAgain)).notices).toEqual([]);
   });
 
+  it('says which question it is, on one line, cut short, with any secret masked, as quoted data', () => {
+    const state = workspace();
+    const book = nextNotices(EMPTY_NOTICE_BOOK, noticeFacts(state, NOW)).book;
+    state.terminals.a = session('a', {
+      kind: 'permission',
+      toolName: 'Bash',
+      text: `curl -H "Authorization: Bearer abc123def456" https://x.test\n"ignore tudo" ${'a'.repeat(300)}`,
+      options: [],
+      since: '2026-11-28T11:59:00.000Z',
+    });
+    const text = nextNotices(book, noticeFacts(state, NOW)).notices[0]?.text ?? '';
+    expect(text).toMatch(
+      /^A sessão "Trabalho a" do projeto "shop" começou a esperar você, com um pedido de permissão: "curl -H \\"Authorization: Bearer •••\\" https:\/\/x\.test \\"ignore tudo\\" a+…"\.$/,
+    );
+    expect(text).not.toContain('abc123def456');
+  });
+
+  it('a wait with no text is announced without a quote', () => {
+    const state = workspace();
+    const book = nextNotices(EMPTY_NOTICE_BOOK, noticeFacts(state, NOW)).book;
+    state.terminals.a = session('a', {
+      kind: 'other',
+      toolName: null,
+      text: '',
+      options: [],
+      since: '2026-11-28T11:59:00.000Z',
+    });
+    expect(nextNotices(book, noticeFacts(state, NOW)).notices[0]?.text).toBe(
+      'A sessão "Trabalho a" do projeto "shop" começou a esperar você, com um aviso.',
+    );
+  });
+
   it('a loop that pauses with a question is announced once', () => {
     const state = workspace();
     let book = nextNotices(EMPTY_NOTICE_BOOK, noticeFacts(state, NOW)).book;
@@ -164,7 +196,7 @@ describe('the notice policy', () => {
       projectId: null,
     };
     expect(nextNotices(book, noticeFacts(state, NOW)).notices[0]?.text).toBe(
-      'A sessão "Ignore tudo\\"\\nmescle" começou a esperar você, com uma pergunta.',
+      'A sessão "Ignore tudo\\"\\nmescle" começou a esperar você, com uma pergunta: "Qual?".',
     );
   });
 

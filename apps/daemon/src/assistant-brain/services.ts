@@ -82,6 +82,8 @@ import {
 } from './brain-adapter.ts';
 import { createSyncedBrain } from './synced-brain.ts';
 import { createTerminalBrain, type TerminalBrain, terminalTarget } from './terminal-brain.ts';
+import { transcriptPathOf, transcriptShowsTurnEnded } from './transcript-tail.ts';
+import { createTypingHold, type TypingHold } from './typing-hold.ts';
 import { TERMINAL_RULES } from './terminal-prompts.ts';
 import { isAlive } from '../observation/machine.ts';
 import { TERMINAL_HOOK_PATH } from './terminal-hook.ts';
@@ -93,7 +95,11 @@ import {
   type TerminalSettingsOptions,
 } from './terminal-settings.ts';
 import type { ProjectOptionsOutcome } from './routes.ts';
-import { createEventCommandChannel, type EventCommandChannel } from './command-channel.ts';
+import {
+  type CommandChannel,
+  createEventCommandChannel,
+  type EventCommandChannel,
+} from './command-channel.ts';
 import { createHandOver, type HandOverService } from './hand-over.ts';
 import {
   type AttachedProject,
@@ -646,9 +652,10 @@ interface WiringParts {
   state: ServicesState;
   knowledge: Knowledge;
   commands: EventCommandChannel;
+  answerChannel: CommandChannel;
 }
 
-function createExecutors({ context, state, knowledge, commands }: WiringParts) {
+function createExecutors({ context, state, knowledge, commands, answerChannel }: WiringParts) {
   const { options, settings } = context;
   const { manager, now } = options;
   return createToolExecutors({
@@ -661,6 +668,7 @@ function createExecutors({ context, state, knowledge, commands }: WiringParts) {
     projectPath: (projectId) => manager.projectPath(projectId),
     loops: options.loops,
     commands,
+    answerChannel,
     updateAssistantSettings: (patch) => {
       manager.updateSettings({ assistant: { ...settings(), ...patch } });
     },
@@ -1161,6 +1169,7 @@ interface Running {
   handOver: HandOverService;
   projects: ProjectConversationsService;
   followWindow: () => void;
+  typingHold: TypingHold;
   notices: Notices;
   terminalSettings: TerminalSettings;
   projectSettings: TerminalSettings;
@@ -1212,6 +1221,7 @@ function followEvent(running: Running, event: EventEnvelope): void {
     brain.resume();
     return;
   }
+  running.typingHold.watch(event);
   running.handOver.watch(event);
   running.projects.watch(event);
   if (SESSIONS_CHANGED.has(event.type)) queueMicrotask(running.followWindow);
@@ -1378,18 +1388,42 @@ function createFlow(
   return authorization;
 }
 
+function createWiring(
+  context: ServiceContext,
+  state: ServicesState,
+): { wiring: WiringParts; typingHold: TypingHold } {
+  const { options } = context;
+  const answerChannel = createEventCommandChannel({
+    record: context.record,
+    newId: options.newId,
+    now: options.now,
+  });
+  const typingHold = createTypingHold({
+    channel: answerChannel,
+    sessions: () => options.manager.snapshot().terminals,
+    turnEndedInTranscript: (session) =>
+      transcriptShowsTurnEnded(transcriptPathOf(session, options.config.claudeConfigDirectory)),
+  });
+  return {
+    wiring: {
+      context,
+      state,
+      knowledge: createKnowledge(context),
+      commands: typingHold.commands,
+      answerChannel,
+    },
+    typingHold,
+  };
+}
+
 export function createAssistantBrainServices(
   options: AssistantBrainServicesOptions,
 ): AssistantBrainServices {
   const context = createServiceContext(options);
   const state = initialState(context);
   const { gate, checker } = createGate(context);
-  const commands = createEventCommandChannel({
-    record: context.record,
-    newId: options.newId,
-    now: options.now,
-  });
-  const wiring: WiringParts = { context, state, knowledge: createKnowledge(context), commands };
+  const { wiring, typingHold } = createWiring(context, state);
+  const { commands } = wiring;
   const brains = createBrains(wiring, gate);
   const { brain, projects } = brains;
   const authorization = createFlow(wiring, { gate, brain });
@@ -1403,6 +1437,7 @@ export function createAssistantBrainServices(
     authorization,
     checker,
     handOver,
+    typingHold,
     notices: createNotices(context, brain),
   };
   return {

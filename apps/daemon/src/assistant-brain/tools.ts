@@ -53,6 +53,7 @@ export interface ToolExecutorDependencies {
   projectPath: (projectId: string) => string;
   loops: Pick<LoopReader, 'read' | 'pause' | 'resume' | 'setMode'>;
   commands: CommandChannel;
+  answerChannel: CommandChannel;
   updateAssistantSettings: (patch: AssistantSettingsPatch) => void;
   changeIdentity: (patch: IdentityPatch) => void;
   voiceRefusal?: (voiceId: string) => string | null;
@@ -149,10 +150,13 @@ function sessionSummary(dependencies: ToolExecutorDependencies, sessionId: strin
 }
 
 function agentExecutors(dependencies: ToolExecutorDependencies): ToolExecutors {
-  const { commands } = dependencies;
-  const typed = async (sessionId: string, text: string): Promise<ToolAnswer> => {
+  const { commands, answerChannel } = dependencies;
+  const typed = async (
+    channel: CommandChannel,
+    { sessionId, text }: { sessionId: string; text: string },
+  ): Promise<ToolAnswer> => {
     if (opensShellMode(text)) return refused(SHELL_MODE_REFUSED);
-    const result = await commands.run({ kind: 'type_into_session', sessionId, text });
+    const result = await channel.run({ kind: 'type_into_session', sessionId, text });
     return result.outcome === 'done'
       ? said('Entregue no terminal da sessão.')
       : refused(result.message ?? 'O terminal da sessão não recebeu o texto.');
@@ -173,7 +177,7 @@ function agentExecutors(dependencies: ToolExecutorDependencies): ToolExecutors {
           refused('A sessão não está parada esperando um pedido. Nada foi digitado.'),
         );
       }
-      return typed(sessionId, text);
+      return typed(commands, { sessionId, text });
     },
     agent_answer: ({ sessionId, answer }) => {
       const found = sessionOf(dependencies, sessionId);
@@ -183,7 +187,7 @@ function agentExecutors(dependencies: ToolExecutorDependencies): ToolExecutors {
           refused('A sessão não está esperando uma resposta. Nada foi digitado.'),
         );
       }
-      return typed(sessionId, answer);
+      return typed(answerChannel, { sessionId, text: answer });
     },
   };
 }
