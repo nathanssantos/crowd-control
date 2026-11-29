@@ -18,7 +18,7 @@ export const DEFAULT_ASSISTANT_VALUES = {
   allowedConnectors: null,
   allowedMcpServers: null,
   claudeInChrome: true,
-  autonomy: 'manual',
+  autonomy: 'auto',
   secretFiles: {},
   color: null,
   effort: null,

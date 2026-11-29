@@ -215,7 +215,7 @@ export const assistantStatusSchema = z.object({
   talk: z.enum(TALK_MODES),
   dictatingFor: z.string().nullable(),
   handedOverTo: z.string().nullable(),
-  autonomy: z.enum(ASSISTANT_AUTONOMY_MODES).default('manual'),
+  autonomy: z.enum(ASSISTANT_AUTONOMY_MODES).default('auto'),
   terminalPermissionMode: z.string().nullable().default(null),
   window: z.object({
     available: z.boolean(),
@@ -254,7 +254,7 @@ export const STARTING_ASSISTANT_STATUS: AssistantStatus = {
   talk: 'none',
   dictatingFor: null,
   handedOverTo: null,
-  autonomy: 'manual',
+  autonomy: 'auto',
   terminalPermissionMode: null,
   window: NO_WINDOW,
 };

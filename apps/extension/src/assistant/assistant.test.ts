@@ -46,7 +46,7 @@ describe('the assistant in the editor', () => {
   it('the status bar button carries the name and the state', () => {
     expect(assistantBar(workspaceWith({}))).toEqual({
       text: '$(mic) Case',
-      tooltip: 'Case: pronto. Modo manual. Clique para abrir a cara.',
+      tooltip: 'Case: pronto. Modo automático. Clique para abrir a cara.',
       accessibleLabel: 'Case, pronto. Abrir a cara.',
       alarming: false,
     });
@@ -95,7 +95,7 @@ describe('the assistant in the editor', () => {
     const bar = assistantBar(workspaceWith({ state: 'idle', handedOverTo: 't' }));
     expect(bar.text).toBe('$(terminal) Case');
     expect(bar.tooltip).toBe(
-      `Case: pronto. Modo manual. ${ALSO_IN_CLAUDE_CODE} Clique para abrir a cara.`,
+      `Case: pronto. Modo automático. ${ALSO_IN_CLAUDE_CODE} Clique para abrir a cara.`,
     );
     expect(bar.accessibleLabel).toBe(`Case, pronto. ${ALSO_IN_CLAUDE_CODE} Abrir a cara.`);
     expect(ALSO_IN_CLAUDE_CODE).toBe(
@@ -139,17 +139,17 @@ describe('the mode of the assistant', () => {
     expect(modeNotice('Case', 'auto')).toContain('modo automático');
   });
 
-  it('the status bar tooltip carries the automatic mode when it is on', () => {
+  it('the status bar tooltip carries the manual mode when the person chose it', () => {
     const workspace = workspaceWith({ state: 'idle' });
-    const auto = {
+    const manual = {
       ...workspace,
       settings: {
         ...workspace.settings,
-        assistant: { ...DEFAULT_ASSISTANT_SETTINGS, name: 'Case', autonomy: 'auto' as const },
+        assistant: { ...DEFAULT_ASSISTANT_SETTINGS, name: 'Case', autonomy: 'manual' as const },
       },
     };
-    expect(assistantBar(auto).tooltip).toBe(
-      'Case: pronto. Modo automático. Clique para abrir a cara.',
+    expect(assistantBar(manual).tooltip).toBe(
+      'Case: pronto. Modo manual. Clique para abrir a cara.',
     );
   });
 });
