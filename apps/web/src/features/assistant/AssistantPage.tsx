@@ -85,6 +85,9 @@ const STATE_TONES: Record<AssistantState, string> = {
 };
 
 const LINE_HEIGHT = 'h-36';
+const CIRCLE_LINE_HEIGHT = 'h-[86%]';
+const GLASS_TINT = 'bg-canvas/20';
+const CONTROLS_BACKING = 'bg-canvas/70';
 const LINE_HEIGHT_WITHOUT_STATUS_ROW = 'h-47';
 const PRESSED = 'aria-pressed:text-accent';
 type StatusText = 'shown' | 'hidden';
@@ -92,7 +95,7 @@ const STATUS_TEXT: StatusText = 'hidden';
 const STATUS_TEXT_PARAMETER = 'statusText';
 const WATERMARK_SHORTEST = 3;
 const WATERMARK_LETTER = 0.68;
-const WATERMARK_WIDTH = 70;
+const WATERMARK_WIDTH = 68;
 const WATERMARK_HEIGHT = 42;
 const WATERMARK_LARGEST_PX = 96;
 const DEFAULT_EFFORT = 'default';
@@ -158,7 +161,7 @@ function Watermark({ name }: { name: string }) {
     <span
       aria-hidden="true"
       data-watermark=""
-      className="pointer-events-none absolute inset-0 grid place-items-center overflow-hidden font-black whitespace-nowrap text-ink/15 uppercase select-none"
+      className="pointer-events-none absolute inset-0 grid place-items-center overflow-hidden font-black whitespace-nowrap text-ink/5 uppercase select-none"
       style={{
         fontSize: `min(calc(${String(WATERMARK_WIDTH)}cqw / ${String(letters * WATERMARK_LETTER)}), ${String(WATERMARK_HEIGHT)}cqh, ${String(WATERMARK_LARGEST_PX)}px)`,
         lineHeight: 1,
@@ -636,9 +639,6 @@ export function AssistantPage() {
   );
   const cornerControls = (
     <div className="flex items-center gap-2">
-      <span aria-hidden="true" className="text-ink-muted" data-mode-mark={settings.autonomy}>
-        {auto ? <AutoModeIcon size="small" /> : <ManualModeIcon size="small" />}
-      </span>
       <span className={cx(FADES_IN, pointerInside ? 'opacity-100' : 'opacity-0')}>
         <OpenInClaudeCodeButton
           onOpen={handOver.open}
@@ -661,12 +661,12 @@ export function AssistantPage() {
             onPointerLeave={() => {
               setPointerInside(false);
             }}
-            className="group relative grid size-[min(100vw,100vh)] place-items-center overflow-hidden rounded-full bg-canvas/70"
+            className={`group relative grid size-[min(100vw,100vh)] place-items-center overflow-hidden rounded-full ${GLASS_TINT}`}
           >
             <div
               className={cx(
                 'pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 [container-type:size]',
-                LINE_HEIGHT,
+                CIRCLE_LINE_HEIGHT,
               )}
             >
               <Watermark name={settings.name} />
@@ -680,9 +680,6 @@ export function AssistantPage() {
                 pointerInside && 'opacity-0',
               )}
             >
-              <span aria-hidden="true" className="text-ink" data-mode-mark={settings.autonomy}>
-                {auto ? <AutoModeIcon size="small" /> : <ManualModeIcon size="small" />}
-              </span>
               <StateLine
                 name={settings.name}
                 state={status.state}
@@ -696,7 +693,8 @@ export function AssistantPage() {
               data-window-no-drag=""
               data-controls-top=""
               className={cx(
-                'absolute top-[16%] flex items-center gap-0.5 transition-opacity duration-150 group-focus-within:opacity-100',
+                'absolute top-[16%] flex items-center gap-0.5 rounded-full transition-opacity duration-150 group-focus-within:opacity-100',
+                CONTROLS_BACKING,
                 pointerInside ? 'opacity-100' : 'opacity-0',
               )}
             >
@@ -708,6 +706,7 @@ export function AssistantPage() {
               data-controls=""
               className={cx(
                 'absolute bottom-[18%] flex items-center gap-0.5 rounded-full transition-opacity duration-150 group-focus-within:opacity-100',
+                CONTROLS_BACKING,
                 pointerInside ? 'opacity-100' : 'opacity-0',
               )}
             >

@@ -161,7 +161,7 @@ test('at rest the face shows no control; the pointer and the keyboard bring them
       heading.dispatchEvent(new PointerEvent(type, { bubbles: true, relatedTarget: null }));
     }, kind);
   await expect.poll(opacity).toBe('0');
-  await expect(page.locator('[data-mode-mark="manual"]')).toBeVisible();
+  await expect(page.locator('[data-mode-mark]')).toHaveCount(0);
   await pointer('pointerover');
   await expect.poll(opacity).toBe('1');
   await pointer('pointerout');

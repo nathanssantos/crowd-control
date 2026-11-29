@@ -198,6 +198,14 @@ describe('the real brain behind the runtime port', () => {
     expect(brains).toHaveLength(1);
   });
 
+  it('a tool that runs during a turn tells the runtime that turn acted', async () => {
+    const { adapter, brains, events, settle } = harness();
+    adapter.send(turn({ turnId: 'turn-7' }));
+    await settle();
+    brains[0]!.options.afterTool?.({ toolName: 'Read', input: {} }, {});
+    expect(events).toContainEqual({ kind: 'acted', turnId: 'turn-7' });
+  });
+
   it('is busy from a turn sent until the turn ends', async () => {
     const { adapter, brains, settle } = harness();
     expect(adapter.busy()).toBe(false);

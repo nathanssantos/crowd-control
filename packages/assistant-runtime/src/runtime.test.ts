@@ -20,6 +20,7 @@ import type {
   VoicePipeline,
 } from './ports.ts';
 import {
+  CONTINUE_WINDOW_MS,
   createAssistantRuntime,
   type DictationHeard,
   HEALTH_SETTLE_MS,
@@ -1450,6 +1451,152 @@ describe('an announcement spoken through the assistant', () => {
     muted.runtime.setMuted(true);
     expect(muted.runtime.announce('oi')).toBe('muted');
     expect(bench({}, { voice: null }).runtime.announce('oi')).toBe('unavailable');
+  });
+});
+
+describe('a pause in the middle of a request, while the assistant thinks', () => {
+  function manualBrain() {
+    const listeners = new Set<(event: BrainEvent) => void>();
+    const sent: BrainTurn[] = [];
+    const interrupted: string[] = [];
+    const brain: Brain = {
+      listen: (listener) => {
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      },
+      send: (turn) => sent.push(turn),
+      interrupt: (turnId) => interrupted.push(turnId),
+    };
+    return {
+      brain,
+      sent,
+      interrupted,
+      emit: (event: BrainEvent) => {
+        for (const listener of listeners) listener(event);
+      },
+      last: () => sent.at(-1)?.turnId ?? '',
+    };
+  }
+
+  let heardCount = 0;
+  function heard(text: string): VoiceEvent {
+    heardCount += 1;
+    return {
+      kind: 'utterance',
+      utterance: {
+        id: `heard-${String(heardCount)}`,
+        text,
+        capturedAt: '',
+        source: 'microphone',
+        overlapsAssistantSpeech: false,
+      },
+    };
+  }
+
+  function thinking() {
+    const raw = rawVoice();
+    const thinker = manualBrain();
+    const rig = bench({}, { voice: raw, brain: thinker.brain });
+    rig.runtime.talk('tap');
+    raw.emit({ kind: 'speech_started', at: '', overlapsAssistant: false });
+    raw.emit({ kind: 'speech_ended', at: '' });
+    raw.emit(heard('abre o relatório'));
+    expect(rig.state()).toBe('thinking');
+    const speakAgain = () => {
+      raw.emit({ kind: 'speech_started', at: '', overlapsAssistant: false });
+    };
+    return { raw, thinker, rig, speakAgain };
+  }
+
+  it('speaking again shows listening, cancels nothing yet, and the next piece joins the first in one request and one caption', () => {
+    const { raw, thinker, rig, speakAgain } = thinking();
+    const first = thinker.last();
+    speakAgain();
+    expect(rig.state()).toBe('listening');
+    expect(thinker.interrupted).toEqual([]);
+    raw.emit({ kind: 'speech_ended', at: '' });
+    raw.emit(heard('do mês passado'));
+    expect(thinker.interrupted).toEqual([first]);
+    expect(thinker.sent.map((turn) => turn.text)).toEqual([
+      'abre o relatório',
+      'abre o relatório do mês passado',
+    ]);
+    expect(rig.heard()).toEqual(['abre o relatório do mês passado']);
+    expect(rig.state()).toBe('thinking');
+  });
+
+  it('a third piece chains the same way', () => {
+    const { raw, thinker, rig, speakAgain } = thinking();
+    speakAgain();
+    raw.emit(heard('do mês passado'));
+    speakAgain();
+    raw.emit(heard('e manda por email'));
+    expect(thinker.sent.at(-1)?.text).toBe('abre o relatório do mês passado e manda por email');
+    expect(rig.heard()).toEqual(['abre o relatório do mês passado e manda por email']);
+  });
+
+  it('once the answer is being spoken, speaking again is a new request, as before', () => {
+    const { raw, thinker, rig, speakAgain } = thinking();
+    thinker.emit({ kind: 'piece', turnId: thinker.last(), text: 'Abrindo.' });
+    expect(rig.state()).toBe('speaking');
+    const speak = rig.commands().find((command) => command.kind === 'speak');
+    if (speak?.kind !== 'speak') throw new Error('nothing was spoken');
+    raw.emit({ kind: 'spoken', speechId: speak.speechId, completed: true });
+    speakAgain();
+    raw.emit(heard('o de março'));
+    expect(thinker.sent.at(-1)?.text).toBe('o de março');
+  });
+
+  it('with the voice off, an answer already on the screen counts as given: speaking again is a new request', () => {
+    const { raw, thinker, rig, speakAgain } = thinking();
+    rig.change({ voiceOn: false });
+    thinker.emit({ kind: 'piece', turnId: thinker.last(), text: 'Abrindo.' });
+    speakAgain();
+    expect(rig.state()).toBe('thinking');
+    raw.emit(heard('o de março'));
+    expect(thinker.sent.at(-1)?.text).toBe('o de março');
+  });
+
+  it('after the window, speaking again is a new request', () => {
+    const { raw, thinker, rig, speakAgain } = thinking();
+    rig.clock.advance(CONTINUE_WINDOW_MS + 1);
+    speakAgain();
+    expect(rig.state()).toBe('thinking');
+    raw.emit(heard('do mês passado'));
+    expect(thinker.sent.at(-1)?.text).toBe('do mês passado');
+  });
+
+  it('when a tool already ran in the turn, it is not joined: the new speech is a new request', () => {
+    const { raw, thinker, rig, speakAgain } = thinking();
+    thinker.emit({ kind: 'acted', turnId: thinker.last() });
+    speakAgain();
+    expect(rig.state()).toBe('thinking');
+    raw.emit(heard('do mês passado'));
+    expect(thinker.sent.at(-1)?.text).toBe('do mês passado');
+  });
+
+  it('a dropped capture cancels nothing: the turn goes on, and an answer that came meanwhile is spoken', () => {
+    const { raw, thinker, rig, speakAgain } = thinking();
+    speakAgain();
+    thinker.emit({ kind: 'piece', turnId: thinker.last(), text: 'Abrindo o relatório.' });
+    thinker.emit({ kind: 'done', turnId: thinker.last(), waitsForYou: false });
+    expect(rig.kinds()).not.toContain('speak');
+    raw.emit({ kind: 'utterance_dropped', reason: 'noise' });
+    expect(thinker.interrupted).toEqual([]);
+    expect(rig.state()).toBe('speaking');
+    const speak = rig.commands().find((command) => command.kind === 'speak');
+    expect(speak).toMatchObject({ text: 'Abrindo o relatório.' });
+  });
+
+  it('when nothing is heard after the pause, the turn goes on thinking', () => {
+    const { raw, thinker, rig, speakAgain } = thinking();
+    speakAgain();
+    raw.emit({ kind: 'speech_ended', at: '' });
+    rig.clock.advance(HEARD_NOTHING_MS);
+    expect(rig.state()).toBe('thinking');
+    expect(thinker.interrupted).toEqual([]);
   });
 });
 

@@ -92,6 +92,20 @@ describe('the authorization flow in the service', () => {
     expect(await flow.noticeFor(said)).toBeNull();
   });
 
+  it('a request joined from two pieces said in a row maps back to the microphone, with the words joined', () => {
+    const { flow, mic } = setup();
+    const first = mic('abre o relatório');
+    const second = mic('do mês passado');
+    flow.takeUtterance(first);
+    flow.takeUtterance(second);
+    expect(flow.utteranceFor('abre o relatório do mês passado')).toEqual({
+      ...second,
+      text: 'abre o relatório do mês passado',
+      capturedAt: first.capturedAt,
+    });
+    expect(flow.utteranceFor('relatório do mês')).toBeNull();
+  });
+
   it('the assistant own voice does not reach the judge', async () => {
     const { flow, judge, merge, mic, readOut, advance } = setup();
     await merge();
