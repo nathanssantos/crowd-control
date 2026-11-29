@@ -204,8 +204,8 @@ describe('the real voice pipeline in the native mode', () => {
       voice: DEFAULT_ASSISTANT_SETTINGS.voice,
     });
     expect(seen.settings?.().glossary).toContain('merge');
-    expect(running.talk('tap')).toBe('accepted');
-    expect(voice.sent.at(-1)).toEqual({ kind: 'talk', action: 'tap' });
+    expect(running.talk('press')).toBe('accepted');
+    expect(voice.sent.at(-1)).toEqual({ kind: 'talk', action: 'press' });
   });
 
   it('the voices come from the voice process, and a voice is installed only on request', async () => {

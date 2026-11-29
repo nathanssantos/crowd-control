@@ -34,7 +34,6 @@ export type { ProjectConversationChoice } from './project-conversation-choice.ts
 const SOCKET_OPEN = 1;
 
 const REFUSALS = {
-  muted: 'The assistant is muted. Unmute it to talk.',
   unavailable: 'The assistant is not available on this machine yet.',
   handed_over: 'The conversation is open in Claude Code. Close that terminal to talk here.',
 } as const;
@@ -58,7 +57,6 @@ const CONVERSATION_REFUSALS = {
   unknown: 'That conversation is not one of the assistant conversations.',
 } as const;
 const ANNOUNCE_REFUSALS = {
-  muted: REFUSALS.muted,
   unavailable: REFUSALS.unavailable,
   voice_off: 'The voice is off, so nothing is spoken.',
 } as const;
