@@ -75,91 +75,98 @@ function ofProject(projectId: string): string {
   return `/projects/${encodeURIComponent(projectId)}`;
 }
 
-export function serviceActions(address: ServiceAddress, fetcher: Fetcher): ServiceActions {
+interface ServiceCalls {
+  post: (path: string, body: unknown) => Promise<void>;
+  ask: (path: string, method: 'GET' | 'POST') => Promise<unknown>;
+  statusOf: (path: string, body: unknown) => Promise<number>;
+}
+
+function callsTo(address: ServiceAddress, fetcher: Fetcher): ServiceCalls {
   return {
-    dismiss: (key) => postToService(address, '/waiting/dismiss', { key }, fetcher),
-    restore: (key) => postToService(address, '/waiting/restore', { key }, fetcher),
-    setAlerts: (enabled) =>
-      postToService(address, '/settings', { alertsEnabled: enabled }, fetcher),
-    setSwitching: (switching) =>
-      postToService(address, '/settings', { accountSwitching: switching }, fetcher),
-    registerProject: (path, name) => postToService(address, '/projects', { path, name }, fetcher),
-    orderAccounts: (accountIds) =>
-      postToService(address, '/accounts/order', { accountIds }, fetcher),
+    post: (path, body) => postToService({ address, path, body, fetcher }),
+    ask: (path, method) => askService({ address, path, method, fetcher }),
+    statusOf: (path, body) => postForStatus({ address, path, body, fetcher }),
+  };
+}
+
+type WorkspaceActions = Pick<
+  ServiceActions,
+  | 'dismiss'
+  | 'restore'
+  | 'setAlerts'
+  | 'setSwitching'
+  | 'registerProject'
+  | 'orderAccounts'
+  | 'setAccountEnabled'
+  | 'reportAccountChange'
+  | 'terminalOpening'
+  | 'terminalClosed'
+>;
+
+function workspaceActions({ post, ask }: ServiceCalls): WorkspaceActions {
+  return {
+    dismiss: (key) => post('/waiting/dismiss', { key }),
+    restore: (key) => post('/waiting/restore', { key }),
+    setAlerts: (enabled) => post('/settings', { alertsEnabled: enabled }),
+    setSwitching: (switching) => post('/settings', { accountSwitching: switching }),
+    registerProject: (path, name) => post('/projects', { path, name }),
+    orderAccounts: (accountIds) => post('/accounts/order', { accountIds }),
     setAccountEnabled: (accountId, enabled) =>
-      postToService(address, `/accounts/${encodeURIComponent(accountId)}`, { enabled }, fetcher),
+      post(`/accounts/${encodeURIComponent(accountId)}`, { enabled }),
     reportAccountChange: (sessionId, change) =>
-      postToService(
-        address,
-        `/terminal-sessions/${encodeURIComponent(sessionId)}/account-changed`,
-        change,
-        fetcher,
-      ),
+      post(`/terminal-sessions/${encodeURIComponent(sessionId)}/account-changed`, change),
+    terminalOpening: async (terminalId) =>
+      openedTerminalSchema.parse(await ask(`/terminals/${encodeURIComponent(terminalId)}`, 'GET')),
+    terminalClosed: (terminalId, body) =>
+      post(`/terminals/${encodeURIComponent(terminalId)}/closed`, body),
+  };
+}
+
+type ProjectActions = Pick<ServiceActions, 'loops' | 'ledger' | 'checkSetup'>;
+
+function projectActions({ ask }: ServiceCalls): ProjectActions {
+  return {
     loops: async (projectId) =>
-      loopsResponseSchema.parse(
-        await askService(address, `${ofProject(projectId)}/loops`, 'GET', fetcher),
-      ),
+      loopsResponseSchema.parse(await ask(`${ofProject(projectId)}/loops`, 'GET')),
     ledger: async (projectId, scope) =>
       loopResponseSchema.parse(
-        await askService(
-          address,
-          `${ofProject(projectId)}/loops/${encodeURIComponent(scope)}`,
-          'GET',
-          fetcher,
-        ),
+        await ask(`${ofProject(projectId)}/loops/${encodeURIComponent(scope)}`, 'GET'),
       ).ledger,
     checkSetup: async (projectId) =>
-      setupResponseSchema.parse(
-        await askService(address, `${ofProject(projectId)}/setup-check`, 'POST', fetcher),
-      ),
-    terminalOpening: async (terminalId) =>
-      openedTerminalSchema.parse(
-        await askService(address, `/terminals/${encodeURIComponent(terminalId)}`, 'GET', fetcher),
-      ),
-    terminalClosed: (terminalId, body) =>
-      postToService(address, `/terminals/${encodeURIComponent(terminalId)}/closed`, body, fetcher),
-    assistantTalk: (action) => postToService(address, '/assistant/talk', { action }, fetcher),
-    assistantMute: (muted) => postToService(address, '/assistant/mute', { muted }, fetcher),
-    assistantStop: () => postToService(address, '/assistant/stop', {}, fetcher),
-    assistantPersona: async () =>
-      personaViewSchema.parse(await askService(address, '/assistant/persona', 'GET', fetcher)),
-    restoreAssistantPersona: async () =>
-      restoredPersonaSchema.parse(
-        await askService(address, '/assistant/persona/restore', 'POST', fetcher),
-      ),
-    setAssistant: (patch) => postToService(address, '/settings', { assistant: patch }, fetcher),
-    dictate: (sessionId, action) =>
-      postToService(address, underApi(ASSISTANT_DICTATE_ROUTE), { sessionId, action }, fetcher),
-    showAssistantWindow: (visible) =>
-      postToService(address, underApi(ASSISTANT_WINDOW_ROUTE), { visible }, fetcher),
-    windowAssistant: (folders, windowId) =>
-      postToService(address, underApi(ASSISTANT_OF_WINDOW_ROUTE), { folders, windowId }, fetcher),
-    talkThroughAssistant: (sessionId) =>
-      postToService(
-        address,
-        underApi(ASSISTANT_CONVERSATION_ROUTE),
-        { project: { sessionId } },
-        fetcher,
-      ),
-    openInClaudeCode: async () =>
-      handOverSchema.parse(
-        await askService(address, underApi(OPEN_IN_CLAUDE_CODE_ROUTE), 'POST', fetcher),
-      ),
-    claimCommand: async (commandId, windowId) =>
-      (await postForStatus(
-        address,
-        `${underApi(ASSISTANT_COMMANDS_ROUTE)}/${encodeURIComponent(commandId)}/claim`,
-        { windowId },
-        fetcher,
-      )) === CLAIMED,
-    finishCommand: (commandId, body) =>
-      postToService(
-        address,
-        `${underApi(ASSISTANT_COMMANDS_ROUTE)}/${encodeURIComponent(commandId)}/result`,
-        body,
-        fetcher,
-      ),
+      setupResponseSchema.parse(await ask(`${ofProject(projectId)}/setup-check`, 'POST')),
   };
+}
+
+type AssistantActions = Omit<ServiceActions, keyof WorkspaceActions | keyof ProjectActions>;
+
+function assistantActions({ post, ask, statusOf }: ServiceCalls): AssistantActions {
+  const commandPath = (commandId: string) =>
+    `${underApi(ASSISTANT_COMMANDS_ROUTE)}/${encodeURIComponent(commandId)}`;
+  return {
+    assistantTalk: (action) => post('/assistant/talk', { action }),
+    assistantMute: (muted) => post('/assistant/mute', { muted }),
+    assistantStop: () => post('/assistant/stop', {}),
+    assistantPersona: async () => personaViewSchema.parse(await ask('/assistant/persona', 'GET')),
+    restoreAssistantPersona: async () =>
+      restoredPersonaSchema.parse(await ask('/assistant/persona/restore', 'POST')),
+    setAssistant: (patch) => post('/settings', { assistant: patch }),
+    dictate: (sessionId, action) => post(underApi(ASSISTANT_DICTATE_ROUTE), { sessionId, action }),
+    showAssistantWindow: (visible) => post(underApi(ASSISTANT_WINDOW_ROUTE), { visible }),
+    windowAssistant: (folders, windowId) =>
+      post(underApi(ASSISTANT_OF_WINDOW_ROUTE), { folders, windowId }),
+    talkThroughAssistant: (sessionId) =>
+      post(underApi(ASSISTANT_CONVERSATION_ROUTE), { project: { sessionId } }),
+    openInClaudeCode: async () =>
+      handOverSchema.parse(await ask(underApi(OPEN_IN_CLAUDE_CODE_ROUTE), 'POST')),
+    claimCommand: async (commandId, windowId) =>
+      (await statusOf(`${commandPath(commandId)}/claim`, { windowId })) === CLAIMED,
+    finishCommand: (commandId, body) => post(`${commandPath(commandId)}/result`, body),
+  };
+}
+
+export function serviceActions(address: ServiceAddress, fetcher: Fetcher): ServiceActions {
+  const calls = callsTo(address, fetcher);
+  return { ...workspaceActions(calls), ...projectActions(calls), ...assistantActions(calls) };
 }
 
 export function addressWhenConnected(connection: ConnectionState): ServiceAddress | null {

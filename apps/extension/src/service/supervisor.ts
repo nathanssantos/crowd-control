@@ -71,231 +71,288 @@ export function retryDelayMs(failures: number): number {
   return Math.min(FIRST_RETRY_MS * 2 ** failures, LONGEST_RETRY_MS);
 }
 
-export function createSupervisor(dependencies: SupervisorDependencies): Supervisor {
-  const { log, now } = dependencies;
-  let connection: ConnectionState = { kind: 'searching', folder: dependencies.folder() };
-  let workspace: WorkspaceState = emptyWorkspace();
-  let loaded = false;
-  let lastEventId = 0;
-  let generation = 0;
-  let failures = 0;
-  let socket: EventSocket | null = null;
-  let cancelRetry: () => void = () => undefined;
-  let resumable: FoundService | null = null;
+interface SupervisorState {
+  connection: ConnectionState;
+  workspace: WorkspaceState;
+  loaded: boolean;
+  lastEventId: number;
+  generation: number;
+  failures: number;
+  socket: EventSocket | null;
+  cancelRetry: () => void;
+  resumable: FoundService | null;
+}
 
-  function emit(): void {
-    dependencies.onChange(snapshot());
+interface SupervisorContext {
+  dependencies: SupervisorDependencies;
+  state: SupervisorState;
+  retry: () => void;
+}
+
+interface AttemptScope extends SupervisorContext {
+  ofThisGeneration: number;
+}
+
+function isCurrent(scope: AttemptScope): boolean {
+  return scope.ofThisGeneration === scope.state.generation;
+}
+
+function snapshotOf(state: SupervisorState): Snapshot {
+  return { connection: state.connection, workspace: state.loaded ? state.workspace : null };
+}
+
+function emit(context: SupervisorContext): void {
+  context.dependencies.onChange(snapshotOf(context.state));
+}
+
+function become(context: SupervisorContext, next: ConnectionState): void {
+  context.state.connection = next;
+  emit(context);
+}
+
+function stopEverything(state: SupervisorState): void {
+  state.cancelRetry();
+  state.cancelRetry = () => undefined;
+  state.socket?.close();
+  state.socket = null;
+}
+
+function scheduleRetry(context: SupervisorContext): Date {
+  const { dependencies, state } = context;
+  const delay = retryDelayMs(state.failures);
+  state.failures += 1;
+  const ofThisGeneration = state.generation;
+  state.cancelRetry = dependencies.later(delay, () => {
+    if (ofThisGeneration === state.generation) context.retry();
+  });
+  return new Date(dependencies.now().getTime() + delay);
+}
+
+function fail(context: SupervisorContext, failure: { folder: string; problem: Problem }): void {
+  const { folder, problem } = failure;
+  context.dependencies.log.warn(`Serviço fora do ar (${problem.kind}).`);
+  const retryAt = scheduleRetry(context);
+  become(context, { kind: 'unreachable', folder, problem, retryAt });
+}
+
+function parsedOrUndefined(context: SupervisorContext, text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    context.dependencies.log.warn('Descartei uma mensagem do serviço que não é JSON.');
+    return undefined;
   }
+}
 
-  function snapshot(): Snapshot {
-    return { connection, workspace: loaded ? workspace : null };
+function fold(context: SupervisorContext, text: string): void {
+  const { dependencies, state } = context;
+  const raw = parsedOrUndefined(context, text);
+  if (raw === undefined) return;
+  let envelope;
+  try {
+    envelope = parseEnvelope(raw);
+  } catch (error) {
+    dependencies.log.warn(`Descartei um evento que a extensão não lê: ${messageOf(error)}`);
+    state.lastEventId = Math.max(state.lastEventId, idOf(raw));
+    return;
   }
+  if (envelope.id <= state.lastEventId) return;
+  state.lastEventId = envelope.id;
+  state.workspace = applyToWorkspace(state.workspace, envelope);
+  emit(context);
+  dependencies.onEvent(envelope);
+}
 
-  function become(next: ConnectionState): void {
-    connection = next;
-    emit();
-  }
-
-  function stopEverything(): void {
-    cancelRetry();
-    cancelRetry = () => undefined;
-    socket?.close();
-    socket = null;
-  }
-
-  function scheduleRetry(): Date {
-    const delay = retryDelayMs(failures);
-    failures += 1;
-    const ofThisGeneration = generation;
-    cancelRetry = dependencies.later(delay, () => {
-      if (ofThisGeneration === generation) void attempt();
-    });
-    return new Date(now().getTime() + delay);
-  }
-
-  function fail(folder: string, problem: Problem): void {
-    log.warn(`Serviço fora do ar (${problem.kind}).`);
-    const retryAt = scheduleRetry();
-    become({ kind: 'unreachable', folder, problem, retryAt });
-  }
-
-  function fold(text: string): void {
-    let raw: unknown;
-    try {
-      raw = JSON.parse(text);
-    } catch {
-      log.warn('Descartei uma mensagem do serviço que não é JSON.');
-      return;
-    }
-    let envelope;
-    try {
-      envelope = parseEnvelope(raw);
-    } catch (error) {
-      log.warn(`Descartei um evento que a extensão não lê: ${messageOf(error)}`);
-      lastEventId = Math.max(lastEventId, idOf(raw));
-      return;
-    }
-    if (envelope.id <= lastEventId) return;
-    lastEventId = envelope.id;
-    workspace = applyToWorkspace(workspace, envelope);
-    emit();
-    dependencies.onEvent(envelope);
-  }
-
-  function follow(service: FoundService, ofThisGeneration: number): void {
-    socket = dependencies.openSocket(
-      eventsSocketUrl(service.address.port, lastEventId),
-      serviceHeaders(service.address),
-      {
-        onOpen: () => {
-          if (ofThisGeneration !== generation) return;
-          failures = 0;
-          log.info(`Conectada ao serviço na porta ${String(service.address.port)}.`);
-          become({ kind: 'connected', service });
-        },
-        onMessage: (text) => {
-          if (ofThisGeneration === generation) fold(text);
-        },
-        onClose: (message) => {
-          if (ofThisGeneration !== generation) return;
-          socket = null;
-          resumable = service;
-          log.warn(`Perdi os eventos do serviço: ${message}`);
-          const retryAt = scheduleRetry();
-          become({ kind: 'reconnecting', service, message, retryAt });
-        },
+function follow(scope: AttemptScope, service: FoundService): void {
+  const { dependencies, state } = scope;
+  state.socket = dependencies.openSocket({
+    url: eventsSocketUrl(service.address.port, state.lastEventId),
+    headers: serviceHeaders(service.address),
+    handlers: {
+      onOpen: () => {
+        if (!isCurrent(scope)) return;
+        state.failures = 0;
+        dependencies.log.info(`Conectada ao serviço na porta ${String(service.address.port)}.`);
+        become(scope, { kind: 'connected', service });
       },
-    );
-  }
+      onMessage: (text) => {
+        if (isCurrent(scope)) fold(scope, text);
+      },
+      onClose: (message) => {
+        if (!isCurrent(scope)) return;
+        state.socket = null;
+        state.resumable = service;
+        dependencies.log.warn(`Perdi os eventos do serviço: ${message}`);
+        const retryAt = scheduleRetry(scope);
+        become(scope, { kind: 'reconnecting', service, message, retryAt });
+      },
+    },
+  });
+}
 
-  async function waitForTheStartedService(
-    folder: string,
-    ofThisGeneration: number,
-  ): Promise<Location | null> {
-    const deadline = now().getTime() + START_DEADLINE_MS;
-    let location: Location = { kind: 'absent', reason: { kind: 'no_record' } };
-    while (now().getTime() < deadline) {
-      await dependencies.sleep(START_POLL_MS);
-      if (ofThisGeneration !== generation) return null;
-      location = await dependencies.locate(folder);
-      if (ofThisGeneration !== generation) return null;
-      if (location.kind === 'found') return location;
-    }
-    return location;
+async function waitForTheStartedService(
+  scope: AttemptScope,
+  folder: string,
+): Promise<Location | null> {
+  const { dependencies } = scope;
+  const deadline = dependencies.now().getTime() + START_DEADLINE_MS;
+  let location: Location = { kind: 'absent', reason: { kind: 'no_record' } };
+  while (dependencies.now().getTime() < deadline) {
+    await dependencies.sleep(START_POLL_MS);
+    if (!isCurrent(scope)) return null;
+    location = await dependencies.locate(folder);
+    if (!isCurrent(scope)) return null;
+    if (location.kind === 'found') return location;
   }
+  return location;
+}
 
-  async function found(folder: string, ofThisGeneration: number): Promise<FoundService | null> {
-    const location = await dependencies.locate(folder);
-    if (ofThisGeneration !== generation) return null;
-    if (location.kind === 'found') return location.service;
-    if (!needsStarting(location.reason)) {
-      fail(folder, location.reason);
-      return null;
-    }
-    const plan = dependencies.startPlan();
-    if (plan.kind !== 'command') {
-      fail(folder, plan);
-      return null;
-    }
-    if (!dependencies.claimStart(folder)) {
-      log.info('Outra janela está subindo o serviço. Espero ele responder.');
-      return waitUntilStarted(folder, null, ofThisGeneration);
-    }
-    let logFile: string;
-    try {
-      logFile = dependencies.start({
-        command: plan.command,
-        folder,
-        environment: dependencies.environment,
-      });
-    } catch (error) {
-      dependencies.releaseStart(folder);
-      fail(folder, { kind: 'start_failed', message: messageOf(error) });
-      return null;
-    }
-    log.info(`Subi o serviço com: ${plan.command}`);
-    try {
-      return await waitUntilStarted(folder, logFile, ofThisGeneration);
-    } finally {
-      dependencies.releaseStart(folder);
-    }
-  }
+async function waitUntilStarted(
+  scope: AttemptScope,
+  start: { folder: string; logFile: string | null },
+): Promise<FoundService | null> {
+  const { folder, logFile } = start;
+  become(scope, { kind: 'starting', folder, logFile });
+  const started = await waitForTheStartedService(scope, folder);
+  if (started === null) return null;
+  if (started.kind === 'found') return started.service;
+  fail(scope, { folder, problem: { kind: 'start_timeout', logFile } });
+  return null;
+}
 
-  async function waitUntilStarted(
-    folder: string,
-    logFile: string | null,
-    ofThisGeneration: number,
-  ): Promise<FoundService | null> {
-    become({ kind: 'starting', folder, logFile });
-    const started = await waitForTheStartedService(folder, ofThisGeneration);
-    if (started === null) return null;
-    if (started.kind === 'found') return started.service;
-    fail(folder, { kind: 'start_timeout', logFile });
+async function startAndWait(
+  scope: AttemptScope,
+  start: { folder: string; command: string },
+): Promise<FoundService | null> {
+  const { dependencies } = scope;
+  const { folder, command } = start;
+  let logFile: string;
+  try {
+    logFile = dependencies.start({ command, folder, environment: dependencies.environment });
+  } catch (error) {
+    dependencies.releaseStart(folder);
+    fail(scope, { folder, problem: { kind: 'start_failed', message: messageOf(error) } });
     return null;
   }
-
-  function resumes(service: FoundService): boolean {
-    return (
-      loaded &&
-      resumable !== null &&
-      resumable.folder === service.folder &&
-      resumable.record.pid === service.record.pid &&
-      resumable.record.startedAt === service.record.startedAt
-    );
+  dependencies.log.info(`Subi o serviço com: ${command}`);
+  try {
+    return await waitUntilStarted(scope, { folder, logFile });
+  } finally {
+    dependencies.releaseStart(folder);
   }
+}
 
-  async function connect(ofThisGeneration: number): Promise<void> {
-    const folder = dependencies.folder();
-    become({ kind: 'searching', folder });
-    const service = await found(folder, ofThisGeneration);
-    if (service === null) return;
-    if (!resumes(service)) {
-      let fresh: WorkspaceState;
-      try {
-        fresh = await dependencies.fetchWorkspace(service.address);
-      } catch (error) {
-        if (ofThisGeneration === generation) {
-          fail(folder, { kind: 'workspace_failed', message: messageOf(error) });
-        }
-        return;
-      }
-      if (ofThisGeneration !== generation) return;
-      workspace = fresh;
-      loaded = true;
-      lastEventId = fresh.lastEventId;
-      emit();
+async function found(scope: AttemptScope, folder: string): Promise<FoundService | null> {
+  const { dependencies } = scope;
+  const location = await dependencies.locate(folder);
+  if (!isCurrent(scope)) return null;
+  if (location.kind === 'found') return location.service;
+  if (!needsStarting(location.reason)) {
+    fail(scope, { folder, problem: location.reason });
+    return null;
+  }
+  const plan = dependencies.startPlan();
+  if (plan.kind !== 'command') {
+    fail(scope, { folder, problem: plan });
+    return null;
+  }
+  if (!dependencies.claimStart(folder)) {
+    dependencies.log.info('Outra janela está subindo o serviço. Espero ele responder.');
+    return waitUntilStarted(scope, { folder, logFile: null });
+  }
+  return startAndWait(scope, { folder, command: plan.command });
+}
+
+function resumes(state: SupervisorState, service: FoundService): boolean {
+  const { resumable } = state;
+  return (
+    state.loaded &&
+    resumable !== null &&
+    resumable.folder === service.folder &&
+    resumable.record.pid === service.record.pid &&
+    resumable.record.startedAt === service.record.startedAt
+  );
+}
+
+async function loadWorkspace(
+  scope: AttemptScope,
+  connection: { folder: string; service: FoundService },
+): Promise<boolean> {
+  const { dependencies, state } = scope;
+  let fresh: WorkspaceState;
+  try {
+    fresh = await dependencies.fetchWorkspace(connection.service.address);
+  } catch (error) {
+    if (isCurrent(scope)) {
+      const problem: Problem = { kind: 'workspace_failed', message: messageOf(error) };
+      fail(scope, { folder: connection.folder, problem });
     }
-    resumable = null;
-    follow(service, ofThisGeneration);
+    return false;
   }
+  if (!isCurrent(scope)) return false;
+  state.workspace = fresh;
+  state.loaded = true;
+  state.lastEventId = fresh.lastEventId;
+  emit(scope);
+  return true;
+}
 
-  async function attempt(): Promise<void> {
-    stopEverything();
-    generation += 1;
-    const ofThisGeneration = generation;
-    try {
-      await connect(ofThisGeneration);
-    } catch (error) {
-      if (ofThisGeneration === generation) {
-        fail(dependencies.folder(), { kind: 'unexpected', message: messageOf(error) });
-      }
+async function connect(scope: AttemptScope): Promise<void> {
+  const folder = scope.dependencies.folder();
+  become(scope, { kind: 'searching', folder });
+  const service = await found(scope, folder);
+  if (service === null) return;
+  if (!resumes(scope.state, service) && !(await loadWorkspace(scope, { folder, service }))) return;
+  scope.state.resumable = null;
+  follow(scope, service);
+}
+
+async function attempt(context: SupervisorContext): Promise<void> {
+  const { dependencies, state } = context;
+  stopEverything(state);
+  state.generation += 1;
+  const scope: AttemptScope = { ...context, ofThisGeneration: state.generation };
+  try {
+    await connect(scope);
+  } catch (error) {
+    if (isCurrent(scope)) {
+      const problem: Problem = { kind: 'unexpected', message: messageOf(error) };
+      fail(context, { folder: dependencies.folder(), problem });
     }
   }
+}
 
-  return {
-    start: () => {
-      void attempt();
+export function createSupervisor(dependencies: SupervisorDependencies): Supervisor {
+  const state: SupervisorState = {
+    connection: { kind: 'searching', folder: dependencies.folder() },
+    workspace: emptyWorkspace(),
+    loaded: false,
+    lastEventId: 0,
+    generation: 0,
+    failures: 0,
+    socket: null,
+    cancelRetry: () => undefined,
+    resumable: null,
+  };
+  const context: SupervisorContext = {
+    dependencies,
+    state,
+    retry: () => {
+      void attempt(context);
     },
+  };
+  return {
+    start: context.retry,
     refresh: () => {
-      failures = 0;
-      resumable = null;
-      void attempt();
+      state.failures = 0;
+      state.resumable = null;
+      void attempt(context);
     },
     dispose: () => {
-      generation += 1;
-      stopEverything();
+      state.generation += 1;
+      stopEverything(state);
     },
-    snapshot,
+    snapshot: () => snapshotOf(state),
   };
 }
 

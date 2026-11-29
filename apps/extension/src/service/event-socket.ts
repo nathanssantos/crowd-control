@@ -10,13 +10,15 @@ export interface EventSocket {
   close: () => void;
 }
 
-export type OpenEventSocket = (
-  url: string,
-  headers: Record<string, string>,
-  handlers: EventSocketHandlers,
-) => EventSocket;
+export interface EventSocketRequest {
+  url: string;
+  headers: Record<string, string>;
+  handlers: EventSocketHandlers;
+}
 
-export const openWebSocket: OpenEventSocket = (url, headers, handlers) => {
+export type OpenEventSocket = (request: EventSocketRequest) => EventSocket;
+
+export const openWebSocket: OpenEventSocket = ({ url, headers, handlers }) => {
   const { origin, ...rest } = headers;
   const socket = new WebSocket(url, { headers: rest, ...(origin ? { origin } : {}) });
   socket.binaryType = 'nodebuffer';

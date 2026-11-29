@@ -98,7 +98,7 @@ function bench(options: {
       if (next instanceof Error) return Promise.reject(next);
       return Promise.resolve(structuredClone(next ?? emptyWorkspace()));
     },
-    openSocket: (url, headers, handlers) => {
+    openSocket: ({ url, headers, handlers }) => {
       const socket: OpenedSocket = { url, headers, handlers, closed: false };
       sockets.push(socket);
       return {

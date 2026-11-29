@@ -68,45 +68,39 @@ export async function fetchWorkspace(
   return (await response.json()) as WorkspaceState;
 }
 
-export async function postToService(
-  address: ServiceAddress,
-  path: string,
-  body: unknown,
-  fetcher: Fetcher,
-): Promise<void> {
-  const response = await fetcher(`${originOf(address.port)}${API_PREFIX}${path}`, {
+export interface ServiceRequest {
+  address: ServiceAddress;
+  path: string;
+  fetcher: Fetcher;
+}
+
+function postWith(request: ServiceRequest & { body: unknown }): Promise<Response> {
+  const { address, path, body, fetcher } = request;
+  return fetcher(`${originOf(address.port)}${API_PREFIX}${path}`, {
     method: 'POST',
     headers: { ...serviceHeaders(address), 'content-type': 'application/json' },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
+}
+
+export async function postToService(request: ServiceRequest & { body: unknown }): Promise<void> {
+  const response = await postWith(request);
   if (!response.ok) {
     throw new Error(`the service answered ${String(response.status)}`);
   }
 }
 
-export async function postForStatus(
-  address: ServiceAddress,
-  path: string,
-  body: unknown,
-  fetcher: Fetcher,
-): Promise<number> {
-  const response = await fetcher(`${originOf(address.port)}${API_PREFIX}${path}`, {
-    method: 'POST',
-    headers: { ...serviceHeaders(address), 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  });
+export async function postForStatus(request: ServiceRequest & { body: unknown }): Promise<number> {
+  const response = await postWith(request);
   await response.body?.cancel();
   return response.status;
 }
 
 export async function askService(
-  address: ServiceAddress,
-  path: string,
-  method: 'GET' | 'POST',
-  fetcher: Fetcher,
+  request: ServiceRequest & { method: 'GET' | 'POST' },
 ): Promise<unknown> {
+  const { address, path, method, fetcher } = request;
   const response = await fetcher(`${originOf(address.port)}${API_PREFIX}${path}`, {
     method,
     headers: serviceHeaders(address),
