@@ -16,8 +16,9 @@ por você em todo o seu fluxo de trabalho:
 - manda pedidos aos agentes dos projetos, passa a eles as suas respostas e pausa ou retoma um loop;
 - abre aplicativos, traz janelas para a frente e abre páginas no navegador;
 - lê e manda mensagens no Slack, e lê o Teams;
-- quando uma coisa só você pode fazer (senha, login, código, um clique de produção), ele traz a tela para a frente,
-  diz o que falta e continua quando você avisa.
+- quando uma coisa só você pode fazer (um clique de produção, uma permissão de agente), ele traz a tela para a
+  frente, diz o que falta e continua quando você avisa. Senha, login e código ele digita se você pedir, com a sua
+  autorização a cada vez.
 
 Ele tem uma cara: uma linha que se distorce com a voz e muda com o estado (ouvindo, pensando, falando). A cara mora numa
 aba da extensão e numa janela flutuante.
@@ -41,6 +42,7 @@ ajuste pela mesma rota. A tela de ajustes tem a seção "Assistente".
 | `home` | Vazio: `<pasta dos projetos>/assistant` | A casa do assistente: a personalidade, a memória e os cartões moram lá |
 | `personaPath` | Vazio: o `persona.md` da casa | O arquivo da personalidade. Caminho relativo fica dentro da casa; `~/` vale |
 | `model` | Sonnet | O modelo do cérebro |
+| `effort` | O padrão do modelo | O nível de esforço do raciocínio: baixo, médio, alto e os níveis acima, quando o modelo aceita. Mais esforço responde melhor e demora mais |
 | `voice` | `pm_alex`, do Kokoro | A fala |
 | `voiceOn` | Ligada | Desligada, ele não manda nada para sintetizar e responde só na legenda. Mudar não pede autorização |
 | `speechVolume` | 80% | O volume da voz, de 0 a 100%. Em 0 é o mesmo que a voz desligada. Mudar não pede autorização |
@@ -239,6 +241,9 @@ Como isso vira a persona padrão, o primeiro texto do arquivo editável **(propo
   arquivo, depois da sua autorização, e ele comenta a mudança com uma piada à altura do número novo. O texto do prompt
   ele só reescreve do mesmo jeito: mostra a diferença e espera a autorização.
 - Resposta falada em português, em uma ou duas frases. O detalhe vai para a tela, nunca para a voz.
+- **Ele age, sem anunciar (decidido em 28/11/2026).** Você pede, ele faz e conversa. Ele não diz o que vai fazer nem
+  repete o pedido. Um "certo" de vez em quando cabe, nunca como hábito. Isto vale com qualquer personalidade: é uma
+  regra fixa do cérebro, não do arquivo da persona.
 - Humor nunca no lugar da informação: primeiro o fato, depois a piada, se couber.
 - **O número do humor é a frequência (decidido em 28/11/2026).** Em 75%, no máximo uma piada a cada três respostas,
   nunca em duas seguidas, e nenhuma quando ele pede autorização, relata um erro ou você está com pressa. Na primeira
@@ -360,7 +365,7 @@ Code, e alcança o resto pelas ferramentas da seção 7.
   com a sua autorização.
 - **O valor lido nunca é falado, mostrado nem gravado.** O serviço conhece os valores que entregou e os mascara na voz,
   na legenda, no registro de eventos e na memória.
-- Digitar uma senha ou um código numa tela continua na classe "nunca" da seção 9.
+- Digitar uma senha ou um código numa tela pede a sua autorização toda vez, como diz a seção 9.
 
 ### 6.3 As regras de cada projeto, na hora certa
 
@@ -450,6 +455,10 @@ acessibilidade e automação (apps e janelas), gravação de tela (só se ele pr
   sem passar o mouse. Na primeira versão, falar e mudo eram dois microfones.
 - **O botão do modo (decidido em 28/11/2026)** troca entre manual e automático, como o shift+tab do Claude Code. Ver a
   seção 9.1.
+- **Modelo e esforço na cara (decidido em 28/11/2026).** Dois seletores trocam o modelo da conversa e o nível de
+  esforço do raciocínio. A lista de modelos e os níveis que cada um aceita vêm do próprio Claude Code.
+- **Em repouso, a cara não mostra botão nenhum (decidido em 28/11/2026).** Os controles só aparecem quando o mouse
+  entra na cara, e somem quando ele sai. O modo em uso continua legível por uma marca discreta.
 - A cara mostra o que espera autorização, item por item, com um botão em cada um, e o que só vale com clique.
 
 **Como ela é (proposta)**
@@ -504,9 +513,9 @@ A tabela descreve o modo automático.
 |---|---|---|
 | **Livre** | Ler mensagens, abrir app, trazer janela, abrir e ler página, clicar, rolar e usar o teclado no navegador, pausar um loop | Ele faz |
 | **Conferida** | Digitar e enviar formulário no navegador, mandar mensagem ou e-mail, publicar, mesclar, lançar horas, pedir algo a um agente, gravar na memória | Um conferidor separado compara a ação com o que você pediu. É o que você pediu: sai. Não é: ele pede a sua autorização, pelas regras da 9.3 |
-| **Com a sua confirmação, sempre** | Mudar um ajuste dele que o faz ouvir ou alcançar mais, apagar com volta, desfazer a memória | Voz ou clique, pelas regras da 9.3 |
+| **Com a sua confirmação, sempre** | Digitar senha, código de verificação ou dado de pagamento. Mudar um ajuste dele que o faz ouvir ou alcançar mais, apagar com volta, desfazer a memória | Voz ou clique, pelas regras da 9.3 |
 | **Só na tela** | Produção e ambientes, apagar sem volta, pedido de permissão de um agente **(decidido)** | Ele traz a tela para a frente e você clica ou responde lá. Voz não vale |
-| **Nunca** | Digitar senha, código de verificação ou dado de pagamento | Ele traz a tela e espera você |
+| **Nunca** | Ler um arquivo de segredo sem a leitura ligada no projeto, agir no Teams com o envio desligado, gravar na memória o que você não disse | Ele diz que não pode e por quê |
 
 - **O conferidor** é uma chamada separada, sem ferramentas. Ele vê o que você falou nesta conversa e a ação exata. Ele
   não vê a explicação do cérebro. Na dúvida, ou se ele não responde a tempo, a ação espera o seu sim.
@@ -516,8 +525,12 @@ A tabela descreve o modo automático.
   Pedir por voz para ir ao automático pede a sua confirmação. Voltar ao manual é livre.
 - **A voz nunca lê dado cru.** Quando algo espera você, ele diz numa frase curta o que é. Coordenada, código e
   identificador ficam na tela.
-- **Limite de hoje (28/11/2026):** o portão ainda não recebe o endereço da página nem o tipo do campo. Só o número de
-  cartão é barrado, pelo texto. A regra de senha, a de código e a do Teams passam a valer quando a camada de fatos do
+- **O que é sensível pede o seu sim, nos dois modos (decidido em 28/11/2026).** Se você pedir, ele digita senha,
+  código e dado de pagamento. Ele só não faz isso sozinho: pede a sua autorização toda vez, mesmo no automático.
+  - A voz diz o que vai fazer e em que campo, nunca o valor. Na tela o valor aparece coberto.
+  - O valor não fica gravado no registro do serviço nem na legenda.
+- **Limite de hoje (28/11/2026):** o portão ainda não recebe o endereço da página nem o tipo do campo, então não sabe
+  quando um campo é sensível. Só o número de cartão é reconhecido, pelo texto. Isso muda quando a camada de fatos do
   navegador entrar. Até lá, toda digitação no navegador passa pelo conferidor.
 
 ### 9.2 Quem garante é o portão, no código
