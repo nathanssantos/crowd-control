@@ -449,7 +449,7 @@ describe('the assistant brain, wired in the service', () => {
     });
     appendFileSync(
       transcript,
-      `${JSON.stringify({ type: 'assistant', uuid: 'a1', message: { content: [{ type: 'text', text: 'Está no ar.' }] } })}\n`,
+      `${JSON.stringify({ type: 'assistant', uuid: 'a1', message: { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Está no ar.' }] } })}\n`,
     );
     await hook({ hook_event_name: 'Stop' });
     expect(events.slice(-2)).toEqual([
@@ -588,7 +588,7 @@ describe('the assistant brain, wired in the service', () => {
     await services.start();
     const folder = join(projects, 'assistant');
     const before = manager.snapshot().settings.assistant;
-    const running = (state: 'working' | 'idle', termProgram = 'vscode') =>
+    const running = (state: 'working' | 'idle', termProgram = 'vscode') => {
       manager.recordTerminal({
         id: 'session-running',
         projectId: null,
@@ -601,6 +601,7 @@ describe('the assistant brain, wired in the service', () => {
         lastActivityAt: '2026-11-28T11:00:00.000Z',
         termProgram,
       });
+    };
     const change = (payload: object) =>
       server.inject({ method: 'POST', url: ASSISTANT_PROJECT_OPTIONS_ROUTE, payload });
     expect((await change({ model: 'sonnet' })).statusCode).toBe(409);

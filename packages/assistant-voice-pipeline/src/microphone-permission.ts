@@ -1,4 +1,12 @@
-import type { HelperPort } from './core.ts';
+import type {
+  CommandName,
+  CommandParams,
+  CommandResult,
+} from '@crowd-control/assistant-helper-client';
+
+export interface HelperCommands {
+  command<C extends CommandName>(name: C, params?: CommandParams<C>): Promise<CommandResult<C>>;
+}
 
 export type MicrophoneStatus = 'granted' | 'refused' | 'undetermined';
 export type MicrophoneAnswer = 'granted' | 'denied' | 'timeout';
@@ -13,9 +21,7 @@ export interface AnswerWait {
   pollMs?: number;
 }
 
-export async function microphoneStatus(
-  helper: Pick<HelperPort, 'command'>,
-): Promise<MicrophoneStatus> {
+export async function microphoneStatus(helper: HelperCommands): Promise<MicrophoneStatus> {
   const status = await helper.command('permissions.status', { includeNotifications: false });
   if (status.microphone === 'granted') return 'granted';
   if (status.microphone === 'denied' || status.microphone === 'restricted') return 'refused';
@@ -23,7 +29,7 @@ export async function microphoneStatus(
 }
 
 export async function askForMicrophone(
-  helper: Pick<HelperPort, 'command'>,
+  helper: HelperCommands,
   wait: AnswerWait,
 ): Promise<MicrophoneAnswer> {
   void helper.command('permissions.request', { which: 'microphone' }).catch(() => undefined);

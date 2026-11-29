@@ -118,7 +118,13 @@ describe('open in Claude Code', () => {
     const settings = JSON.parse(readFileSync(settingsFile, 'utf8')) as ReturnType<
       typeof terminalHookSettings
     >;
-    expect(Object.keys(settings.hooks)).toEqual(['UserPromptSubmit', 'Stop', 'SessionEnd']);
+    expect(Object.keys(settings.hooks)).toEqual([
+      'UserPromptSubmit',
+      'PermissionRequest',
+      'PostToolBatch',
+      'Stop',
+      'SessionEnd',
+    ]);
     expect(settings.hooks.UserPromptSubmit).toEqual([
       {
         hooks: [

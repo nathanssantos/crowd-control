@@ -320,10 +320,11 @@ describe('a project conversation already running', () => {
   it('a permission prompt on its screen marks it as waiting in its terminal until the session moves on', async () => {
     const { projects, events } = bench({ sessions: [session({})] });
     attachedFrom(await projects.attach('/dev/shop', 'session-running'));
-    const seen = (waiting: TerminalSession['waiting']) =>
+    const seen = (waiting: TerminalSession['waiting']) => {
       projects.watch(
         envelope({ type: 'terminal.session_seen', payload: { session: session({ waiting }) } }),
       );
+    };
     seen({ kind: 'permission', toolName: 'Bash', text: 'rm -rf build', options: [], since: '' });
     expect(projects.current('/dev/shop')?.conversation.waitingInTerminal).toBe(true);
     seen(null);
