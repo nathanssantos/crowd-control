@@ -98,6 +98,7 @@ export interface ApiClient {
   openEvents: (after: number, handlers: EventStreamHandlers) => EventStream;
   assistant: () => Promise<AssistantSnapshot>;
   assistantTalk: (action: TalkAction) => Promise<void>;
+  assistantWrite: (text: string) => Promise<void>;
   assistantMute: (muted: boolean) => Promise<AssistantStatus>;
   assistantStop: () => Promise<void>;
   assistantOpenInClaudeCode: () => Promise<HandOver>;

@@ -30,6 +30,7 @@ import {
   SilenceIcon,
   Select,
   Slider,
+  TextField,
   TouchScope,
   StopSpeakingIcon,
   TalkIcon,
@@ -291,7 +292,50 @@ function useAssistantActions() {
     stop: () => {
       send(() => client.assistantStop());
     },
+    write: (text: string, onSent: () => void) => {
+      send(async () => {
+        await client.assistantWrite(text);
+        onSent();
+      });
+    },
   };
+}
+
+function WriteBox({
+  name,
+  onWrite,
+}: {
+  name: string;
+  onWrite: (text: string, onSent: () => void) => void;
+}) {
+  const [text, setText] = useState('');
+  return (
+    <TextField
+      size="sm"
+      labelHidden
+      label={words.writeLabel(name)}
+      placeholder={words.writePlaceholder}
+      enterKeyHint="send"
+      autoComplete="off"
+      value={text}
+      onChange={(event) => {
+        setText(event.target.value);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          setText('');
+          return;
+        }
+        if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        const asked = text.trim();
+        if (asked === '') return;
+        onWrite(asked, () => {
+          setText((current) => (current.trim() === asked ? '' : current));
+        });
+      }}
+    />
+  );
 }
 
 function VolumePanel({
@@ -734,6 +778,9 @@ export function AssistantPage() {
             </IconButton>
             {modeButton}
             {modelAndEffort}
+          </div>
+          <div data-write="" className={cx(FADES_IN, pointerInside ? 'opacity-100' : 'opacity-0')}>
+            <WriteBox name={settings.name} onWrite={actions.write} />
           </div>
           {modeAnnouncement}
           {volumeOpen ? (

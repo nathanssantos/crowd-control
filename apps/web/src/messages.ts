@@ -618,6 +618,8 @@ export const messages = {
     nothingYet: 'Nada ainda. Aperte Falar e diga alguma coisa.',
     cutHere: 'Parou de falar aqui. O resto ficou só na tela.',
     conversationOpen: 'Em conversa, pode falar',
+    writeLabel: (name: string) => `Escrever para ${name}`,
+    writePlaceholder: 'Escreva um pedido e aperte Enter',
     failed: 'Não consegui responder.',
     canceled: 'Cancelado.',
     unavailable: {

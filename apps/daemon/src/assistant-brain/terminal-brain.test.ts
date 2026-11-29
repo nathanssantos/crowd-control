@@ -131,6 +131,18 @@ describe('the transcript of the terminal session', () => {
   });
 });
 
+describe('the conversation open in the terminal, written in the face', () => {
+  it('a written request is typed in the terminal and reaches the gate as written words', async () => {
+    const { brain, commands, started, settle } = rig();
+    brain.send({ ...TURN, turnId: 'turn-1', text: 'abre o relatório' });
+    await settle();
+    expect(commands).toEqual([
+      { kind: 'type_into_terminal', terminalId: 'terminal-1', text: 'abre o relatório' },
+    ]);
+    expect(started).toEqual([[null, 'abre o relatório']]);
+  });
+});
+
 describe('the conversation open in the terminal, by voice', () => {
   it('a spoken request is typed in the terminal, and each new block after the prompt is spoken once', async () => {
     const { brain, transcript, commands, started, events, settle, poll, write } = rig();

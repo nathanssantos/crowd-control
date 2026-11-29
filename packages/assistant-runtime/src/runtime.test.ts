@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 import type {
   Brain,
   BrainEvent,
+  BrainTurn,
   MicrophoneUtterance,
   PersonaForTurn,
   VoiceCommand,
@@ -1437,6 +1438,31 @@ describe('an announcement spoken through the assistant', () => {
     muted.runtime.setMuted(true);
     expect(muted.runtime.announce('oi')).toBe('muted');
     expect(bench({}, { voice: null }).runtime.announce('oi')).toBe('unavailable');
+  });
+});
+
+describe('a request written in the face', () => {
+  it('shows as the person words and goes to the brain as a turn, even muted', () => {
+    const sent: BrainTurn[] = [];
+    const brain: Brain = {
+      listen: () => () => undefined,
+      send: (turn) => sent.push(turn),
+      interrupt: () => undefined,
+    };
+    const rig = bench({}, { brain });
+    expect(rig.runtime.write('abre o relatório')).toBe('sent');
+    expect(rig.heard()).toEqual(['abre o relatório']);
+    expect(rig.state()).toBe('thinking');
+    const muted = bench({}, { brain });
+    muted.runtime.setMuted(true);
+    expect(muted.runtime.write('fecha o relatório')).toBe('sent');
+    expect(sent.map((turn) => turn.text)).toEqual(['abre o relatório', 'fecha o relatório']);
+  });
+
+  it('without a brain or a voice it says it is unavailable and shows nothing', () => {
+    const rig = bench({}, { brain: null });
+    expect(rig.runtime.write('oi')).toBe('unavailable');
+    expect(rig.heard()).toEqual([]);
   });
 });
 

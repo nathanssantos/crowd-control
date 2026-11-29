@@ -37,6 +37,7 @@ const VOLUME_STEPS = 100;
 
 export type TalkOutcome = 'accepted' | 'muted' | 'unavailable' | 'handed_over';
 export type AnnounceOutcome = 'spoken' | 'voice_off' | 'muted' | 'unavailable';
+export type WriteOutcome = 'sent' | 'unavailable';
 
 export interface DictationTarget {
   sessionId: string;
@@ -101,6 +102,7 @@ export interface AssistantRuntime {
   setConversationTitle: (title: string | null) => void;
   stopSpeaking: () => void;
   announce: (text: string) => AnnounceOutcome;
+  write: (text: string) => WriteOutcome;
   settingsChanged: () => void;
   status: () => AssistantStatus;
   dispose: () => void;
@@ -803,6 +805,27 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
       if (phase === 'idle') phase = 'speaking';
       publish();
       return 'spoken';
+    },
+    write: (text) => {
+      if (reason !== null) return 'unavailable';
+      const id = options.newId();
+      options.onCaption({
+        id,
+        assistantId,
+        role: 'person',
+        text,
+        at: clock.now().toISOString(),
+        voiced: 0,
+        cut: false,
+        outcome: 'done',
+      });
+      talk = 'none';
+      interruptTurn();
+      cancelTimer('conversation');
+      startTurn(text);
+      if (!speaksAloud(settings())) armWindow();
+      publish();
+      return 'sent';
     },
     setConversationTitle: (title) => {
       conversationTitle = title;

@@ -25,6 +25,7 @@ export {
   type DictationHeard,
   type DictationTarget,
   type AnnounceOutcome,
+  type WriteOutcome,
   type TalkOutcome,
 } from './runtime.ts';
 export {

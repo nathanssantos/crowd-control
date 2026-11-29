@@ -186,6 +186,9 @@ export function createHttpClient({ onUnauthorized, token = null }: HttpClientOpt
     assistantTalk: async (action) => {
       await post('/assistant/talk', { action });
     },
+    assistantWrite: async (text) => {
+      await post('/assistant/write', { text });
+    },
     assistantMute: async (muted) =>
       mutedSchema.parse(await answerTo('/assistant/mute', { muted })).status,
     assistantStop: async () => {
