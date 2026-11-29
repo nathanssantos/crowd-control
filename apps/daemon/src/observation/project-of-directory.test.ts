@@ -25,6 +25,18 @@ describe('the project of a folder', () => {
     expect(projectOfDirectory(shop, projects)?.id).toBe('p1');
   });
 
+  it('the closest one wins in any order of the list, and the list stays as it was given', () => {
+    const { shop } = folders();
+    const inner = join(shop, 'src');
+    const projects = [
+      { id: 'inner', path: inner },
+      { id: 'outer', path: shop },
+    ];
+    const given = projects.map((project) => project.id);
+    expect(projectOfDirectory(inner, projects)?.id).toBe('inner');
+    expect(projects.map((project) => project.id)).toEqual(given);
+  });
+
   it('is the one the worktree belongs to, wherever the worktree lives', () => {
     const { shop, worktree } = folders();
     expect(projectOfDirectory(join(worktree, 'src'), [{ id: 'p1', path: shop }])?.id).toBe('p1');
