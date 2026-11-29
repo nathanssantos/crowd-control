@@ -1,4 +1,4 @@
-import { type Point, polyline, type SignPath, type Stroke } from './signPath.ts';
+import type { Point, Segment, SignPath, Stroke } from './signPath.ts';
 import { FIRST_GLYPH_CODE, ROMAN_SIMPLEX_GLYPHS } from './strokeFontGlyphs.ts';
 
 export const TEXT_LIMIT = 16;
@@ -10,6 +10,7 @@ const SMALL_TOP = -5;
 const BASELINE = 9;
 const SMALLEST_HEIGHT = BASELINE - CAP_TOP;
 const DOT_EXTENT = 2;
+const SHARPEST_SMOOTH_TURN = Math.PI / 3.5;
 
 const ACUTE = '́';
 const GRAVE = '̀';
@@ -100,10 +101,11 @@ function markStrokes(mark: string, center: number, top: number): Point[][] {
       return [
         [
           [center, BASELINE],
-          [center, BASELINE + 2],
-          [center + 2, BASELINE + 3],
-          [center + 1.5, BASELINE + 5],
-          [center - 1.5, BASELINE + 5.5],
+          [center - 0.5, BASELINE + 3],
+          [center + 2, BASELINE + 3.5],
+          [center + 3, BASELINE + 5.5],
+          [center + 1.5, BASELINE + 7.5],
+          [center - 2.5, BASELINE + 7.5],
         ],
       ];
     default:
@@ -126,6 +128,35 @@ function composed(character: string): Glyph | null {
   };
 }
 
+function middleOf(a: Point, b: Point): Point {
+  return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+}
+
+function turnAt(before: Point, at: Point, after: Point): number {
+  const incoming = Math.atan2(at[1] - before[1], at[0] - before[0]);
+  const outgoing = Math.atan2(after[1] - at[1], after[0] - at[0]);
+  const turn = Math.abs(outgoing - incoming) % (Math.PI * 2);
+  return turn > Math.PI ? Math.PI * 2 - turn : turn;
+}
+
+export function smoothed(points: readonly Point[]): Stroke {
+  const [first = [0, 0]] = points;
+  const segments: Segment[] = [];
+  for (let index = 1; index < points.length - 1; index += 1) {
+    const before = points[index - 1] ?? first;
+    const at = points[index] ?? first;
+    const after = points[index + 1] ?? first;
+    if (turnAt(before, at, after) > SHARPEST_SMOOTH_TURN) {
+      segments.push({ kind: 'line', to: at });
+      continue;
+    }
+    segments.push({ kind: 'line', to: middleOf(before, at) });
+    segments.push({ kind: 'quadratic', control: at, to: middleOf(at, after) });
+  }
+  segments.push({ kind: 'line', to: points.at(-1) ?? first });
+  return { from: first, segments };
+}
+
 export function textPath(text: string): SignPath | null {
   const characters = Array.from(text.trim().normalize('NFC')).slice(0, TEXT_LIMIT);
   const placed: Point[][] = [];
@@ -146,7 +177,12 @@ export function textPath(text: string): SignPath | null {
   const middleY = (Math.min(...ys) + Math.max(...ys)) / 2;
   const { width, height } = extentOf(all);
   const strokes: Stroke[] = placed.map((points) =>
-    polyline(...points.map(([x, y]): Point => [x - middleX, middleY - y])),
+    smoothed(points.map(([x, y]): Point => [x - middleX, middleY - y])),
   );
-  return { width: Math.max(width, 1), height: Math.max(height, SMALLEST_HEIGHT), strokes };
+  return {
+    fit: 'text',
+    width: Math.max(width, 1),
+    height: Math.max(height, SMALLEST_HEIGHT),
+    strokes,
+  };
 }

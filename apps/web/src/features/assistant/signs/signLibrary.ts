@@ -81,25 +81,25 @@ export const SIGNS = {
     polyline([0.3, 0.38], [0.3, 0.16]),
     smileMouth(),
   ),
-  thumbsUp: sign(closedPolyline([-0.82, -0.72], [-0.48, -0.72], [-0.48, 0.12], [-0.82, 0.12]), {
-    from: [-0.4, 0.1],
+  thumbsUp: sign(closedPolyline([-0.67, -0.6], [-0.37, -0.6], [-0.37, 0.12], [-0.67, 0.12]), {
+    from: [-0.3, 0.11],
     segments: [
-      { kind: 'line', to: [-0.14, 0.24] },
-      { kind: 'cubic', first: [0, 0.4], second: [0.02, 0.62], to: [0.08, 0.84] },
-      { kind: 'cubic', first: [0.28, 0.86], second: [0.32, 0.5], to: [0.22, 0.24] },
-      { kind: 'line', to: [0.66, 0.24] },
-      { kind: 'cubic', first: [0.86, 0.24], second: [0.86, 0.04], to: [0.7, 0] },
-      { kind: 'cubic', first: [0.84, -0.06], second: [0.84, -0.24], to: [0.66, -0.26] },
-      { kind: 'cubic', first: [0.78, -0.32], second: [0.76, -0.5], to: [0.6, -0.5] },
-      { kind: 'cubic', first: [0.7, -0.58], second: [0.64, -0.74], to: [0.5, -0.74] },
-      { kind: 'line', to: [-0.4, -0.72] },
+      { kind: 'line', to: [-0.08, 0.23] },
+      { kind: 'cubic', first: [0.04, 0.36], second: [0.06, 0.55], to: [0.11, 0.74] },
+      { kind: 'cubic', first: [0.28, 0.76], second: [0.32, 0.45], to: [0.23, 0.23] },
+      { kind: 'line', to: [0.61, 0.23] },
+      { kind: 'cubic', first: [0.78, 0.23], second: [0.78, 0.05], to: [0.64, 0.02] },
+      { kind: 'cubic', first: [0.76, -0.03], second: [0.76, -0.19], to: [0.61, -0.2] },
+      { kind: 'cubic', first: [0.71, -0.26], second: [0.69, -0.41], to: [0.56, -0.41] },
+      { kind: 'cubic', first: [0.64, -0.48], second: [0.59, -0.62], to: [0.47, -0.62] },
+      { kind: 'line', to: [-0.3, -0.6] },
     ],
   }),
   sleep: sign(
     polyline([-0.7, -0.16], [-0.26, -0.16], [-0.7, -0.66], [-0.26, -0.66]),
     polyline([-0.04, 0.72], [0.68, 0.72], [-0.04, -0.06], [0.68, -0.06]),
   ),
-  magnifier: sign(circle([-0.16, 0.16], 0.5), polyline([0.2, -0.2], [0.72, -0.72])),
+  magnifier: sign(circle([-0.16, 0.16], 0.5), polyline([0.2, -0.2], [0.68, -0.68])),
   envelope: sign(
     polyline(
       [-0.8, 0.52],

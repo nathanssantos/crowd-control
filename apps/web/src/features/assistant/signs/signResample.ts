@@ -1,10 +1,11 @@
-import type { Point, Segment, SignPath, Stroke } from './signPath.ts';
+import type { Point, Segment, SignFit, SignPath, Stroke } from './signPath.ts';
 
 export const PATH_POINTS = 256;
 const PIECES_PER_CURVE = 24;
 const SMALLEST_STROKE_POINTS = 2;
 
 export interface ResampledPath {
+  fit: SignFit;
   width: number;
   height: number;
   points: Float32Array;
@@ -116,5 +117,5 @@ export function resampled(path: SignPath, budget = PATH_POINTS): ResampledPath {
       cursor += 1;
     });
   });
-  return { width: path.width, height: path.height, points, ink };
+  return { fit: path.fit, width: path.width, height: path.height, points, ink };
 }

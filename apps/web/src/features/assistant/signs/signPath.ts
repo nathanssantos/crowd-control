@@ -10,7 +10,10 @@ export interface Stroke {
   segments: readonly Segment[];
 }
 
+export type SignFit = 'symbol' | 'text';
+
 export interface SignPath {
+  fit: SignFit;
   width: number;
   height: number;
   strokes: readonly Stroke[];
@@ -73,5 +76,5 @@ export function circle(center: Point, radius: number): Stroke {
 }
 
 export function sign(...strokes: readonly Stroke[]): SignPath {
-  return { width: SIGN_BOX, height: SIGN_BOX, strokes };
+  return { fit: 'symbol', width: SIGN_BOX, height: SIGN_BOX, strokes };
 }

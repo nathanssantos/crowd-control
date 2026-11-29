@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { startFace } from './faceRenderer.ts';
+import { SIGNS } from './signs/signLibrary.ts';
+import { DEFAULT_HOLD_MS, type FaceSign } from './signs/signMotion.ts';
 import { faceColorsFrom, THEME_LINE_COLOR } from './tokenColors.ts';
 
 const TEAL = 'rgb(0, 128, 128)';
+const REFUSED: FaceSign = { kind: 'symbol', id: 'refused', holdMs: DEFAULT_HOLD_MS };
 
 function flatContext() {
   const context = {
@@ -137,6 +140,38 @@ describe('the face renderer', () => {
       expect(flat.stroke).toHaveBeenCalled();
     });
     expect(flat.strokeStyle).toBe('rgb(255 153 0 / 1)');
+    stop();
+  });
+
+  it('without WebGL a sign is still drawn, lifting the pen between its strokes', async () => {
+    const flat = flatContext();
+    let pensDown = 0;
+    let lastFrame = 0;
+    flat.beginPath.mockImplementation(() => {
+      pensDown = 0;
+    });
+    flat.moveTo.mockImplementation(() => {
+      pensDown += 1;
+    });
+    flat.stroke.mockImplementation(() => {
+      lastFrame = pensDown;
+    });
+    const canvas = canvasWith({ webgl: null, flat });
+    Object.defineProperty(canvas, 'clientWidth', { value: 300 });
+    Object.defineProperty(canvas, 'clientHeight', { value: 150 });
+    const stop = startFace(canvas, {
+      look: () => 'idle',
+      levels: () => null,
+      reduced: () => false,
+      stillAt: () => 1,
+      sign: () => REFUSED,
+      lineColor: THEME_LINE_COLOR,
+    });
+    await vi.waitFor(() => {
+      expect(flat.stroke).toHaveBeenCalled();
+    });
+    expect(canvas.dataset.sign).toBe('drawing');
+    expect(lastFrame).toBe(SIGNS.refused.strokes.length);
     stop();
   });
 });
