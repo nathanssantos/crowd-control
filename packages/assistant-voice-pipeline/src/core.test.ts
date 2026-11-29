@@ -559,7 +559,7 @@ describe('the talk and volume commands of the port', () => {
     outputLatencyNs: 0,
     clock: 'offlineRender' as const,
   });
-  const utterance = (source: 'wake' | 'pushToTalk', text: string) => ({
+  const utterance = (source: 'wake' | 'followUp' | 'pushToTalk', text: string) => ({
     name: 'utterance' as const,
     at: 4_000,
     data: {
