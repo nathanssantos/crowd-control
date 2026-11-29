@@ -6,7 +6,7 @@ import type { AssistantCommand, ProposalItem, UserUtterance } from '@crowd-contr
 import { describe, expect, it } from 'vitest';
 import type { CommandResult } from './command-channel.ts';
 import type { AnswerSummaryRequest } from '@crowd-control/assistant-brain';
-import { answeredInTheTerminal, restOnScreen } from './service-speech.ts';
+import { answeredInTheTerminal } from './service-speech.ts';
 import {
   createTerminalBrain,
   mainThreadModel,
@@ -286,12 +286,11 @@ describe('the conversation open in the terminal, by voice', () => {
     expect(events.map((event) => (event.kind === 'piece' ? event.text : event.kind))).toEqual([
       'The build passed.',
       ' Waiting for your approval: Publish the report.',
-      ' The rest is on the screen.',
       'done',
     ]);
   });
 
-  it('a long answer is spoken short, and ends saying the rest is on the screen', async () => {
+  it('a long answer is spoken short, and ends there without saying the rest is on the screen', async () => {
     const { brain, transcript, events, write } = rig();
     brain.send({ ...TURN, turnId: 'turn-1', text: SAID.text });
     await brain.prompted({ prompt: SAID.text, transcriptPath: transcript });
@@ -299,7 +298,6 @@ describe('the conversation open in the terminal, by voice', () => {
     brain.stopped({ transcriptPath: transcript });
     expect(events).toEqual([
       { kind: 'piece', turnId: 'turn-1', text: 'O build passou.' },
-      { kind: 'piece', turnId: 'turn-1', text: ` ${restOnScreen('pt-BR')}` },
       { kind: 'done', turnId: 'turn-1', waitsForYou: false },
     ]);
   });
@@ -540,18 +538,8 @@ describe('a long turn of a busy session', () => {
     );
     write(STOP_SUMMARY);
     poll();
-    expect(pieces(events)).toEqual([
-      'Rodei os testes. Três falharam.',
-      'O deploy está verde.',
-      restOnScreen('pt-BR'),
-    ]);
-    expect(events.map((event) => event.kind)).toEqual([
-      'started',
-      'piece',
-      'piece',
-      'piece',
-      'done',
-    ]);
+    expect(pieces(events)).toEqual(['Rodei os testes. Três falharam.', 'O deploy está verde.']);
+    expect(events.map((event) => event.kind)).toEqual(['started', 'piece', 'piece', 'done']);
   });
 
   it('the stop hook carries the last message: it is spoken at once, and once even when the transcript has it too', async () => {
@@ -699,7 +687,7 @@ describe('a project conversation speaks only its final answer', () => {
     expect(brain.busy()).toBe(false);
   });
 
-  it('the rest is said to be on the screen only when the summary leaves content out', async () => {
+  it('a summary that leaves content out ends with the summary, never saying the rest is on the screen', async () => {
     const { brain, transcript, events, settle } = rig({
       speech: 'final_answer',
       summarize: () => Promise.resolve({ spoken: HOOK_WAIT_SUMMARY, leftOut: true }),
@@ -707,7 +695,7 @@ describe('a project conversation speaks only its final answer', () => {
     await brain.prompted({ prompt: 'e a fala?', transcriptPath: transcript, source: 'user' });
     brain.stopped({ transcriptPath: transcript, lastMessage: HOOK_WAIT_ANSWER });
     await settle();
-    expect(pieces(events)).toEqual([HOOK_WAIT_SUMMARY, restOnScreen('pt-BR')]);
+    expect(pieces(events)).toEqual([HOOK_WAIT_SUMMARY]);
   });
 
   it('a final answer written in another language is summarized in the voice language', async () => {
@@ -737,7 +725,7 @@ describe('a project conversation speaks only its final answer', () => {
     expect(said).toHaveLength(1);
     expect(said[0]).toContain('ao mesmo tempo: Um revisa o PR 482');
     expect(said[0]?.endsWith('te conto o resultado.')).toBe(true);
-    expect(said).not.toContain(restOnScreen('pt-BR'));
+    expect(said.join(' ')).not.toContain('O resto está na tela');
   });
 
   it('"para" while the summary is being made drops it, and nothing is spoken late', async () => {

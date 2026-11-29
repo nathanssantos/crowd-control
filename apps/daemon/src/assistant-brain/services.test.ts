@@ -704,7 +704,7 @@ describe('the assistant brain, wired in the service', () => {
     brain?.stopped({ transcriptPath: transcript, lastMessage: answer });
     await settle();
     expect(summariesAsked).toEqual([{ answer, language: 'pt-BR' }]);
-    expect(heard).toEqual([SPOKEN_SUMMARY, 'O resto está na tela.']);
+    expect(heard).toEqual([SPOKEN_SUMMARY]);
     services.stop();
   });
 
