@@ -21,7 +21,7 @@ export interface OptionsChoice {
   nextEffort: string | null;
 }
 
-export function optionsTargetOf(attached: AttachedConversation): OptionsTarget {
+function optionsTargetOf(attached: AttachedConversation): OptionsTarget {
   if (attached === null) return 'settings';
   const control = attached.optionsControl;
   return control === 'typed' || control === 'restart' ? 'conversation' : 'read_only';
