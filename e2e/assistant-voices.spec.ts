@@ -56,18 +56,17 @@ test('in the tab, an installed voice is chosen from the list grouped by language
   await expect(page.getByRole('combobox', { name: 'Voz: Dora' })).toBeVisible();
 });
 
-test('in the settings, a voice not on disk is downloaded on choosing it and becomes the voice', async ({
+test('in the settings, every voice is heard from its row, and one not on disk is downloaded on choosing it', async ({
   page,
 }) => {
   await page.goto('/settings');
   const assistant = page.getByRole('region', { name: 'Assistente' });
-  await assistant.getByRole('combobox', { name: 'Voz: Alex' }).click();
-  await expect(page.getByRole('option', { name: /Emma/ })).toContainText('baixar 0,5 MB');
-  await page.getByRole('option', { name: /Emma/ }).click();
+  const british = assistant.getByRole('group', { name: 'Inglês (Reino Unido)' });
+  await expect(british.getByRole('radio', { name: /^Emma/ })).toBeVisible();
+  await expect(assistant.getByRole('button', { name: 'Ouvir a voz Dora' })).toBeEnabled();
+  await british.getByRole('radio', { name: /^Emma/ }).click();
   await expect.poll(() => voiceSetting(page)).toBe('bf_emma');
-  await assistant.getByRole('combobox', { name: 'Voz: Emma' }).click();
-  await expect(page.getByRole('option', { name: /Emma/ })).not.toContainText('baixar');
-  await page.keyboard.press('Escape');
+  await expect(assistant.getByRole('button', { name: 'Ouvir a voz Emma' })).toBeVisible();
   await expect(assistant.getByText(/Os textos da tela continuam em português/)).toBeVisible();
   mkdirSync(SHOTS, { recursive: true });
   await assistant.screenshot({ path: join(SHOTS, 'voices-settings.png') });
@@ -78,8 +77,7 @@ test('a download refused by the certificate says to check the VPN, and the voice
 }) => {
   await page.goto('/settings');
   const assistant = page.getByRole('region', { name: 'Assistente' });
-  await assistant.getByRole('combobox', { name: 'Voz: Alex' }).click();
-  await page.getByRole('option', { name: /Lily/ }).click();
+  await assistant.getByRole('button', { name: /^Baixar a voz Lily/ }).click();
   await expect(assistant.getByRole('alert')).toContainText('Confira se a VPN está ligada');
   expect(await voiceSetting(page)).toBe('pm_alex');
 });
