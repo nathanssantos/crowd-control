@@ -7,9 +7,10 @@ export interface TooltipProps {
   content: ReactNode;
   children: ReactNode;
   side?: 'top' | 'right' | 'bottom' | 'left';
+  disabled?: boolean;
 }
 
-export function Tooltip({ content, children, side = 'top' }: TooltipProps) {
+export function Tooltip({ content, children, side = 'top', disabled = false }: TooltipProps) {
   const [open, setOpen] = useState(false);
   const opening = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stopOpening = () => {
@@ -31,7 +32,7 @@ export function Tooltip({ content, children, side = 'top' }: TooltipProps) {
   };
   return (
     <RadixTooltip.Provider delayDuration={OPEN_DELAY_MS}>
-      <RadixTooltip.Root open={open} onOpenChange={setOpen}>
+      <RadixTooltip.Root open={open && !disabled} onOpenChange={setOpen}>
         <RadixTooltip.Trigger asChild onPointerEnter={relayedEnter} onPointerLeave={relayedLeave}>
           {children}
         </RadixTooltip.Trigger>
