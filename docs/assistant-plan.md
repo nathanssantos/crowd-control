@@ -45,7 +45,8 @@ section.
 | `personaPath` | Empty: the `persona.md` of the home | The personality file. A relative path stays inside the home; `~/` works |
 | `model` | Opus | The brain's model. It was Sonnet until 29/11/2026 |
 | `effort` | Medium | The reasoning effort level: low, medium, high and the levels above, when the model accepts them. More effort answers better and takes longer |
-| `voice` | `pm_alex`, from Kokoro | The speech |
+| `voice` | `pm_alex`, from Kokoro | The speech: one of the six offered voices. Changing it needs no authorization |
+| `answerLanguage` | The voice's | The language of the answers: the voice's, Portuguese or English. Hearing stays Portuguese. Changing it needs no authorization |
 | `voiceOn` | On | When it is off, it sends nothing to synthesize and answers only in the caption. Changing it needs no authorization |
 | `speechVolume` | 80% | The voice volume, from 0 to 100%. At 0 it is the same as the voice turned off. Changing it needs no authorization |
 | `listeningHours` | Off; from 08:00 to 19:00, Monday to Friday | Outside the hours, the voice wake word does not wake it. The button still works |
@@ -102,8 +103,8 @@ section.
 | Voice wake word | **It turns on and off (decided).** When it is off, it only listens when you press the button or the shortcut |
 | What it is | **A general assistant, at its core (decided).** It also looks after the projects, but it is not a status panel: it only talks about the projects' situation when you ask. See section 6 |
 | Personality | **That of TARS from Interstellar (decided),** as the default persona, in an editable prompt |
-| Voice | **Kokoro, local and free, with the `pm_alex` voice (decided,** after hearing the two samples). The voice is a setting |
-| Model | **Sonnet in the conversation (decided, after the measurement in section 13.1).** The heavy work goes to the projects' agents, which stay on Opus. The model is a setting |
+| Voice | **Kokoro, local and free (decided).** Six voices are offered, each chosen by ear from samples: three Portuguese (`pm_alex`, the default, `pm_santa`, `pf_dora`) and three British English (`bm_daniel`, `bm_george`, `bm_lewis`, chosen on 29/11/2026). Each keeps the pace it had in its sample. No voice is cloned from an actor. The voice is a setting, and the answer follows the voice's language: you speak Portuguese and an English voice answers in English |
+| Model | **Opus at medium effort in the conversation (decided on 29/11/2026;** it was Sonnet after the measurement in section 13.1). The model and the effort are settings |
 | Dictation in sessions | **Local Whisper (decided).** The VS Code dictation did not transcribe Portuguese in the measurements (ADR-0032) |
 | Wake word training | **Later, with your voice measured (decided).** It starts with listening by transcription |
 | Face outside the tab | **A native helper window, always on top (decided),** opened by a clearly visible button in the status bar. The VS Code floating window is out: it opens at 1024 × 768 and does not let you choose the size **(measured)** |
