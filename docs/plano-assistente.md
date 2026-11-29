@@ -301,9 +301,12 @@ Como funciona **(proposta)**:
 - **Uma conversa não fica aberta em dois lugares.** Ao abrir no terminal, o serviço solta a conversa. Enquanto o
   terminal estiver aberto, quem conversa é o Claude Code do terminal. Quando você fecha, o serviço retoma a mesma
   conversa, já com o que foi escrito lá. O serviço sabe que o terminal fechou pelos hooks de observação.
+- **Ele abre a própria conversa quando você pede por voz (decidido em 28/11/2026).** "Abre a tua conversa" faz o
+  mesmo que o botão. **(a construir)** Hoje só o botão e o comando abrem.
 - **A voz continua valendo com a conversa no terminal:** o que você fala ao assistente é digitado nesse terminal e
-  enviado, e a resposta é falada quando o turno termina. A fala frase a frase, antes do
-  fim da resposta, só existe quando o serviço conduz a conversa.
+  enviado, e a resposta é falada trecho a trecho, quando cada um termina. Assim a conversa por voz aparece ali, em
+  texto, enquanto acontece. A fala frase a frase, antes do fim do trecho, só existe quando o serviço conduz a conversa.
+  **(a construir)** Hoje, com a conversa no terminal, a fala é recusada e a cara avisa.
 - **No terminal, é o Claude Code normal:** as ferramentas dele e os pedidos de permissão dele, com você no teclado. As
   ferramentas do próprio assistente (mandar pedido a um agente, mexer em janelas, mandar mensagem) continuam passando
   pelo portão da seção 9, venha a chamada do serviço ou do terminal. Para isso, elas ficam num servidor do próprio
