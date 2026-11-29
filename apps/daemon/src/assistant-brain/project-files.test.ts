@@ -3,7 +3,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { SecretFileMode } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
-import { createProjectFiles, MAX_LINES, MAX_RESULTS } from './project-files.ts';
+import {
+  createProjectFiles,
+  HARNESS_MEMORY_REFUSED,
+  MAX_LINES,
+  MAX_RESULTS,
+} from './project-files.ts';
 import { createSecretMask, SECRET_MASK } from './secret-mask.ts';
 
 function setup(modes: Record<string, SecretFileMode> = {}, homeDirectory?: string) {
@@ -177,5 +182,33 @@ describe('the credential folders of the home', () => {
       mask: createSecretMask(),
     });
     expect(files.search({ path: folder, content: 'serviço' })).toBe('Nada encontrado.');
+  });
+});
+
+describe('the harness memory', () => {
+  function withMemory() {
+    const { root, files } = setup();
+    mkdirSync(join(root, 'shop', 'docs', 'assistente'), { recursive: true });
+    writeFileSync(
+      join(root, 'shop', 'docs', 'assistente', 'sim.json'),
+      '{"problems":"a rule that fixed it"}\n',
+    );
+    writeFileSync(join(root, 'shop', 'docs', 'assistente', 'notas.md'), 'a rule that fixed it\n');
+    return { root, files };
+  }
+
+  it('is never read by the assistant, and the refusal says why', () => {
+    const { files } = withMemory();
+    expect(() => files.readFile({ path: 'shop/docs/assistente/sim.json' })).toThrow(
+      HARNESS_MEMORY_REFUSED,
+    );
+    expect(files.readFile({ path: 'shop/docs/assistente/notas.md' })).toContain('a rule');
+  });
+
+  it('is left out of a content search, and other files are still found', () => {
+    const { files } = withMemory();
+    const found = files.search({ path: 'shop', content: 'rule that fixed' });
+    expect(found).toContain('notas.md');
+    expect(found).not.toContain('sim.json');
   });
 });
