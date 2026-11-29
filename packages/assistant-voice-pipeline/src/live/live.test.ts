@@ -253,9 +253,8 @@ async function decide(statuses: string[], waitMs = 2_000, mayAsk = true) {
   const helper = new PermissionHelper(statuses);
   const printed: string[] = [];
   let time = 0;
-  const decision = await ensureMicrophone(
-    helper,
-    {
+  const decision = await ensureMicrophone(helper, {
+    io: {
       print: (line) => printed.push(line),
       sleep: (ms) => {
         time += ms;
@@ -265,7 +264,7 @@ async function decide(statuses: string[], waitMs = 2_000, mayAsk = true) {
     },
     waitMs,
     mayAsk,
-  );
+  });
   return { decision, printed, asked: helper.asked };
 }
 

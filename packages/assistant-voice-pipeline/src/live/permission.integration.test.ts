@@ -27,9 +27,11 @@ describe('the microphone permission against the helper in test mode', () => {
       };
       const printed: string[] = [];
       const decision = await ensureMicrophone(observed, {
-        print: (line) => printed.push(line),
-        sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-        now: Date.now,
+        io: {
+          print: (line) => printed.push(line),
+          sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+          now: Date.now,
+        },
       });
       expect(decision).toBe('denied');
       expect(printed).toEqual([DENIED_LINE]);

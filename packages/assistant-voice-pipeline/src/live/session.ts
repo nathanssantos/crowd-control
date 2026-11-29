@@ -254,12 +254,10 @@ export async function runLiveSession(
 
     let microphone = options.microphone;
     if (microphone) {
-      const decision = await ensureMicrophone(
-        helper,
-        { print, sleep: (ms) => delay(ms), now: Date.now },
-        undefined,
-        options.helperBinary === null,
-      );
+      const decision = await ensureMicrophone(helper, {
+        io: { print, sleep: (ms) => delay(ms), now: Date.now },
+        mayAsk: options.helperBinary === null,
+      });
       log.entry('microphone.permission', { decision });
       microphone = decision === 'granted';
     }
