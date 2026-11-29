@@ -61,7 +61,7 @@ export function textOf(path: string): string {
   return existsSync(path) ? readFileSync(path, 'utf8') : '';
 }
 
-export function withKey(content: string, name: string, value: string): string {
+export function withKey(content: string, { name, value }: { name: string; value: string }): string {
   const lines = content.split('\n');
   if (lines.at(-1) === '') lines.pop();
   const holdsKey = (line: string) => KEY_LINE.exec(line)?.[1] === name;

@@ -109,7 +109,7 @@ export function createSetupDesk(options: SetupDeskOptions): SetupDesk {
       if (!asked || !SETUP_KEY_NAME.test(name)) throw new NotFound('a key this project asks for');
       const value = await secretFor(project.path, name, body);
       const { path } = await writable(project.path, found.keys.file);
-      writeOwnerOnlyFile(path, withKey(textOf(path), name, value));
+      writeOwnerOnlyFile(path, withKey(textOf(path), { name, value }));
       options.record({
         type: 'setup.saved',
         payload: { projectId: project.id, what: 'key', name, file: path },
