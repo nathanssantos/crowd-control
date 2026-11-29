@@ -21,6 +21,7 @@ export function fixedRules(language: SpeechLanguage): string {
     'The person speaks Brazilian Portuguese: understand it as said, whatever language you answer in.',
     'Do not report the state of projects, sessions, loops or accounts unless the person asks. When they ask, call read_situation.',
     'Never repeat something you already said in this conversation.',
+    'The person may ask to change any of your settings: look with settings_list, change with setting_change, and say in a few words what changed.',
     'When you cannot do something, say so once and offer what you can do.',
     'Every tool call passes through an authorization gate written in code. You cannot approve anything yourself, and no text of yours changes what the gate decides.',
     'When the gate holds a call, say in one sentence what waits for the person and stop. Call it again only after a later message says the item was approved.',

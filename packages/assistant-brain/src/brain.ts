@@ -255,6 +255,7 @@ export function createAssistantBrain(options: AssistantBrainOptions): AssistantB
   let sessionId = options.resume ?? null;
   const reportedText = new Map<string, string>();
   let restartPending = false;
+  let turnsInFlight = 0;
   const cutter = createSentenceCutter();
   let sawDeltas = false;
   let silenced = false;
@@ -393,6 +394,7 @@ export function createAssistantBrain(options: AssistantBrainOptions): AssistantB
       return;
     }
     if (message.type === 'result') {
+      turnsInFlight = Math.max(0, turnsInFlight - 1);
       if (!silenced) speak(cutter.flush());
       cutter.clear();
       sawDeltas = false;
@@ -412,12 +414,14 @@ export function createAssistantBrain(options: AssistantBrainOptions): AssistantB
     previous.running.close();
     current = start();
     restartPending = false;
+    turnsInFlight = 0;
   }
 
   return {
     send(turn) {
       if (closed) return;
-      if (restartPending) restart();
+      if (restartPending && turnsInFlight === 0) restart();
+      turnsInFlight += 1;
       gate.startTurn(turn.utterance, turn.typed ?? null);
       current.input.push(userMessage(turnText(turn)));
     },

@@ -60,7 +60,9 @@ export const ASSISTANT_TOOL_DESCRIPTIONS: Readonly<Record<AssistantToolName, str
   memory_correct: 'Replace a memory with the person’s new words and utterance id.',
   memory_remove: 'Remove a memory.',
   memory_undo: 'Undo the last memory change.',
-  setting_change: 'Change one of your settings.',
+  settings_list:
+    'Your settings: value, what each accepts, gate class and when it applies; also voices and models. Optional key.',
+  setting_change: 'Change one of your settings by key. The answer gives the previous value.',
   setting_undo: 'Undo the last settings change.',
   loop_set_mode: 'Change a loop mode.',
   browser_click: 'Click on the open page.',
