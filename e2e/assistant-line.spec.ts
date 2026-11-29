@@ -1,11 +1,26 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { E2E_ORIGIN } from '../playwright.config.ts';
-import { signIn } from './support.ts';
+import { type Pixels, pixelsOf, postToService, signIn } from './support.ts';
 
 const TAB = { width: 384, height: 600 };
+const CIRCLE = { width: 240, height: 240 };
 const LIT = 150;
 const REFERENCE_FROM_THE_EDGE = 24;
 const LINE_DRAWN_MS = 1000 * 10; // 10 s
+const TAB_PAGE = '/embedding-vscode-tab';
+const SLOW_REQUEST = 'pensa devagar';
+const ASIDE_WHILE_THINKING = 'e manda por email';
+const JOINS_THE_REQUEST_MS = 1000 * 5; // 5 s
+const ASIDE_MS = 1000 * 6; // 6 s
+const STATE_CHANGES_MS = 1000 * 10; // 10 s
+const SIDES = [
+  [0.1, 0.25],
+  [0.75, 0.9],
+] as const;
+const DOTS = [0.33, 0.67] as const;
+const LINE_MOVES_SHARE_OF_HEIGHT = 0.015;
+const RING_SHARE_OF_HEIGHT = 0.06;
+const RINGS_KEPT_SHARE = 0.8;
 
 test('the line ends at the right edge with no lit column of its own', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -58,4 +73,147 @@ test('the line ends at the right edge with no lit column of its own', async ({ p
   const lit = await measure();
   expect(lit.inside).toBeGreaterThan(0);
   expect(lit.edge).toBeLessThanOrEqual(lit.inside);
+});
+
+interface ThinkingFace {
+  sideLit: number;
+  ringColumns: number;
+  sideSwing: number;
+}
+
+interface Column {
+  lit: number;
+  brightestRow: number;
+  span: number;
+}
+
+function litAt({ data, width }: Pixels, x: number, y: number): number {
+  const at = (y * width + x) * 4;
+  return Math.max(data[at] ?? 0, data[at + 1] ?? 0, data[at + 2] ?? 0);
+}
+
+function columnAt(pixels: Pixels, x: number): Column {
+  let lit = 0;
+  let brightest = 0;
+  let brightestRow = -1;
+  let first = -1;
+  let last = -1;
+  for (let y = 0; y < pixels.height; y += 1) {
+    const light = litAt(pixels, x, y);
+    if (light > brightest) {
+      brightest = light;
+      brightestRow = y;
+    }
+    if (light <= LIT) continue;
+    lit += 1;
+    if (first < 0) first = y;
+    last = y;
+  }
+  return { lit, brightestRow, span: last - first };
+}
+
+function columnsBetween(pixels: Pixels, [from, to]: readonly [number, number]): Column[] {
+  const columns: Column[] = [];
+  for (let x = Math.round(from * pixels.width); x < Math.round(to * pixels.width); x += 1) {
+    columns.push(columnAt(pixels, x));
+  }
+  return columns;
+}
+
+function thinkingFaceOf(pixels: Pixels): ThinkingFace {
+  const sides = SIDES.flatMap((side) => columnsBetween(pixels, side));
+  const rows = sides.filter((column) => column.lit > 0).map((column) => column.brightestRow);
+  const ringSpan = RING_SHARE_OF_HEIGHT * pixels.height;
+  return {
+    sideLit: sides.reduce((sum, column) => sum + column.lit, 0),
+    ringColumns: columnsBetween(pixels, DOTS).filter((column) => column.span >= ringSpan).length,
+    sideSwing: rows.length === 0 ? 0 : (Math.max(...rows) - Math.min(...rows)) / pixels.height,
+  };
+}
+
+async function measureThinkingFace(page: Page, canvas: Locator, shot: string) {
+  const png = await canvas.screenshot({
+    scale: 'device',
+    path: `.local/shots/face/${shot}-${test.info().project.name}.png`,
+  });
+  return thinkingFaceOf(await pixelsOf(page, png));
+}
+
+async function assistantState(page: Page): Promise<string> {
+  const response = await page.request.get(`${E2E_ORIGIN}/api/assistant`, {
+    headers: { origin: E2E_ORIGIN },
+  });
+  return ((await response.json()) as { view: { status: { state: string } } }).view.status.state;
+}
+
+async function openInATab(page: Page): Promise<Locator> {
+  await page.setViewportSize(TAB);
+  await page.route(`${E2E_ORIGIN}${TAB_PAGE}`, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html><html><head><style>
+html,body{margin:0;width:100%;height:100%;background:rgb(24, 24, 24)}
+iframe{border:0;width:100%;height:100%;background:transparent;color-scheme:dark}
+</style></head><body><iframe title="face" src="/assistant?theme=dark"></iframe></body></html>`,
+    }),
+  );
+  await page.goto(TAB_PAGE);
+  const canvas = page.frameLocator('iframe[title="face"]').locator('canvas').first();
+  await expect(canvas).toHaveAttribute('data-renderer', 'webgl');
+  return canvas;
+}
+
+async function expectALineThatMovesWithTheVoice(page: Page, canvas: Locator, shot: string) {
+  await expect(canvas).toHaveAttribute('data-hearing', 'true');
+  await expect(canvas).toHaveAttribute('data-rest', 'sign:thinking');
+  await expect
+    .poll(async () => (await measureThinkingFace(page, canvas, shot)).sideSwing, {
+      timeout: ASIDE_MS / 2,
+    })
+    .toBeGreaterThan(LINE_MOVES_SHARE_OF_HEIGHT);
+  return measureThinkingFace(page, canvas, shot);
+}
+
+test('thinking: while the person speaks, the dots stay and a line across the face moves with the voice, then goes away', async ({
+  page,
+}) => {
+  test.setTimeout(1000 * 60); // 1 min
+  await signIn(page);
+  await postToService(page, '/assistant/mute', { muted: true });
+  await postToService(page, '/assistant/mute', { muted: false });
+  const tab = await openInATab(page);
+  await postToService(page, '/assistant/talk', { action: 'tap' });
+  await postToService(page, '/assistant/simulate', {
+    kind: 'say',
+    text: SLOW_REQUEST,
+    durationMs: 300,
+  });
+  await expect.poll(() => assistantState(page), { timeout: STATE_CHANGES_MS }).toBe('thinking');
+  // eslint-disable-next-line sonarjs/no-fixed-wait-in-tests -- speech inside the first seconds joins the request, so the aside must come after them
+  await page.waitForTimeout(JOINS_THE_REQUEST_MS);
+  const tabThinking = await measureThinkingFace(page, tab, 'thinking-alone-tab');
+  expect(tabThinking.sideLit).toBe(0);
+  await postToService(page, '/assistant/simulate', {
+    kind: 'say',
+    text: ASIDE_WHILE_THINKING,
+    durationMs: ASIDE_MS,
+  });
+  const tabHeard = await expectALineThatMovesWithTheVoice(page, tab, 'thinking-heard-tab');
+  expect(tabHeard.sideLit).toBeGreaterThan(0);
+  expect(tabHeard.ringColumns).toBeGreaterThanOrEqual(tabThinking.ringColumns * RINGS_KEPT_SHARE);
+  await page.setViewportSize(CIRCLE);
+  await page.goto('/assistant?surface=widget&theme=dark');
+  const circle = page.locator('canvas').first();
+  await expect(circle).toHaveAttribute('data-renderer', 'webgl');
+  const circleHeard = await expectALineThatMovesWithTheVoice(page, circle, 'thinking-heard-circle');
+  expect(circleHeard.sideLit).toBeGreaterThan(0);
+  await expect(circle).toHaveAttribute('data-hearing', 'false', { timeout: ASIDE_MS });
+  expect(await assistantState(page)).toBe('thinking');
+  await expect
+    .poll(async () => (await measureThinkingFace(page, circle, 'thinking-alone-circle')).sideLit)
+    .toBe(0);
+  const circleThinking = await measureThinkingFace(page, circle, 'thinking-alone-circle');
+  expect(circleHeard.ringColumns).toBeGreaterThanOrEqual(
+    circleThinking.ringColumns * RINGS_KEPT_SHARE,
+  );
 });
