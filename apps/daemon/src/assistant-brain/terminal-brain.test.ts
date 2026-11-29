@@ -741,6 +741,24 @@ describe('a project conversation speaks only its final answer', () => {
     expect(brain.busy()).toBe(false);
   });
 
+  it('a new prompt before the summary arrives drops it: the old answer is never spoken over the new turn', async () => {
+    let answer: (summary: { spoken: string; leftOut: boolean }) => void = (_summary) => undefined;
+    const { brain, transcript, events, settle } = rig({
+      speech: 'final_answer',
+      summarize: () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    });
+    await brain.prompted({ prompt: 'toca por voz', transcriptPath: transcript, source: 'user' });
+    brain.stopped({ transcriptPath: transcript, lastMessage: TWO_AGENTS_ANSWER });
+    await brain.prompted({ prompt: 'e agora?', transcriptPath: transcript, source: 'user' });
+    answer({ spoken: TWO_AGENTS_SUMMARY, leftOut: false });
+    await settle();
+    expect(pieces(events)).toEqual([]);
+    expect(events.filter((event) => event.kind === 'done')).toEqual([]);
+  });
+
   it('a thought is never spoken nor captioned, in either mode', async () => {
     const { brain, transcript, events, poll, write } = rig();
     await brain.prompted({ prompt: 'e o deploy?', transcriptPath: transcript, source: 'user' });
