@@ -90,7 +90,7 @@ export function createPendingWatcher(dependencies: PendingWatcherDependencies): 
     const paused = loopsNow.filter((loop) => loopWaitsForPerson(loop, now()));
     return Promise.all(
       paused.map(async (loop): Promise<Pending> => {
-        const ledger = await loops.read(project.path, loop.scope);
+        const ledger = await loops.read({ projectPath: project.path, scope: loop.scope });
         const open = openLoopQuestions(ledger);
         return {
           id: `loops:loop_paused:${loop.scope}`,
@@ -111,7 +111,7 @@ export function createPendingWatcher(dependencies: PendingWatcherDependencies): 
   async function recordFinish(project: Project, loop: LoopSummary): Promise<void> {
     const changedMsAgo = now().getTime() - Date.parse(loop.updatedAt);
     if (!(changedMsAgo < FINISH_WORTH_TELLING_MS)) return;
-    const ledger = await loops.read(project.path, loop.scope);
+    const ledger = await loops.read({ projectPath: project.path, scope: loop.scope });
     const known = manager.finishedLoop(project.id, loop.scope);
     const sameEnd = known !== null && known.endedAt === ledger.endedAt;
     if (sameEnd && (known.reportUrl !== null || loop.reportUrl === null)) return;

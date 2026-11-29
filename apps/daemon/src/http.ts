@@ -55,6 +55,7 @@ import {
   LoopBridgeFailed,
   LoopChangeRefused,
   LoopNotFound,
+  type LoopAt,
   type LoopReader,
   LoopSkillMissing,
 } from './loops.ts';
@@ -315,50 +316,51 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
 
   registerAdapterRoutes(server, { config, manager });
 
+  const loopAt = ({ projectId, scope }: { projectId: string; scope: string }): LoopAt => ({
+    projectPath: manager.projectPath(projectId),
+    scope,
+  });
+
   server.get<OfProject>(`${API_PREFIX}/projects/:projectId/loops`, (request) =>
     loops.list(manager.projectPath(request.params.projectId)),
   );
 
   server.get<OfLoop>(`${API_PREFIX}/projects/:projectId/loops/:scope`, async (request) => ({
-    ledger: await loops.read(manager.projectPath(request.params.projectId), request.params.scope),
+    ledger: await loops.read(loopAt(request.params)),
   }));
 
   server.post<{ Params: { projectId: string; scope: string; itemNumber: string } }>(
     `${API_PREFIX}/projects/:projectId/loops/:scope/items/:itemNumber`,
     async (request) => ({
-      ledger: await loops.markItem(
-        manager.projectPath(request.params.projectId),
-        request.params.scope,
-        request.params.itemNumber,
-        markLoopItemBodySchema.parse(request.body).state,
-      ),
+      ledger: await loops.markItem(loopAt(request.params), {
+        itemNumber: request.params.itemNumber,
+        state: markLoopItemBodySchema.parse(request.body).state,
+      }),
     }),
   );
 
   server.post<OfLoop>(`${API_PREFIX}/projects/:projectId/loops/:scope/status`, async (request) => {
     const { projectId, scope } = request.params;
     const { status } = setLoopStatusBodySchema.parse(request.body);
-    const ledger = await loops.setStatus(manager.projectPath(projectId), scope, status);
+    const ledger = await loops.setStatus(loopAt({ projectId, scope }), status);
     await pendings.check(projectId, { collect: false });
     return { ledger };
   });
 
   server.post<OfLoop>(`${API_PREFIX}/projects/:projectId/loops/:scope/pause`, async (request) => ({
     ledger: await loops.pause(
-      manager.projectPath(request.params.projectId),
-      request.params.scope,
+      loopAt(request.params),
       pauseLoopBodySchema.parse(request.body).question,
     ),
   }));
 
   server.post<OfLoop>(`${API_PREFIX}/projects/:projectId/loops/:scope/resume`, async (request) => ({
-    ledger: await loops.resume(manager.projectPath(request.params.projectId), request.params.scope),
+    ledger: await loops.resume(loopAt(request.params)),
   }));
 
   server.post<OfLoop>(`${API_PREFIX}/projects/:projectId/loops/:scope/mode`, async (request) => ({
     ledger: await loops.setMode(
-      manager.projectPath(request.params.projectId),
-      request.params.scope,
+      loopAt(request.params),
       setLoopModeBodySchema.parse(request.body).mode,
     ),
   }));
