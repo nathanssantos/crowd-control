@@ -348,6 +348,20 @@ describe('closing a loop from the list', () => {
     expect(setLoopStatus).not.toHaveBeenCalled();
   });
 
+  it('Escape closes the dialog and changes nothing', async () => {
+    const setLoopStatus = vi.fn<ApiClient['setLoopStatus']>();
+    const user = renderLoops({
+      loops: () => Promise.resolve(listing([summary('epic-9')])),
+      setLoopStatus,
+    });
+    await user.click(await screen.findByRole('button', { name: /^Opções de epic-9/ }));
+    await user.click(screen.getByRole('menuitem', { name: 'Concluir o loop' }));
+    expect(screen.getByRole('dialog', { name: 'Concluir o loop' })).toBeVisible();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(setLoopStatus).not.toHaveBeenCalled();
+  });
+
   it('a refusal of the service shows what it said, inside the dialog', async () => {
     const setLoopStatus = vi
       .fn<ApiClient['setLoopStatus']>()
@@ -804,6 +818,26 @@ describe('pausing, resuming and changing the mode of a loop', () => {
     expect(within(dialog).getByRole('button', { name: 'Pausar o loop' })).toBeDisabled();
     await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('Escape closes the pause dialog without pausing', async () => {
+    const pauseLoop = vi.fn<ApiClient['pauseLoop']>();
+    const paused = renderLoop({ loop: () => Promise.resolve(stalled()), pauseLoop });
+    await paused.user.click(await screen.findByRole('button', { name: 'Pausar o loop' }));
+    expect(screen.getByRole('dialog', { name: 'Pausar o loop' })).toBeVisible();
+    await paused.user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(pauseLoop).not.toHaveBeenCalled();
+  });
+
+  it('Escape closes the resume dialog without resuming', async () => {
+    const resumeLoop = vi.fn<ApiClient['resumeLoop']>();
+    const resumed = renderLoop({ loop: () => Promise.resolve(ledger()), resumeLoop });
+    await resumed.user.click(await screen.findByRole('button', { name: 'Retomar o loop' }));
+    expect(screen.getByRole('dialog', { name: 'Retomar o loop' })).toBeVisible();
+    await resumed.user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(resumeLoop).not.toHaveBeenCalled();
   });
 
   it('resuming says that no agent starts by itself and what an item in progress means', async () => {

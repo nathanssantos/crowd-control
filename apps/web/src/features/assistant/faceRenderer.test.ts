@@ -42,6 +42,55 @@ function canvasWith(contexts: { webgl: unknown; flat: unknown }) {
   return canvas;
 }
 
+interface FakeGl {
+  context: WebGLRenderingContext;
+  calls: Map<string, unknown[][]>;
+}
+
+function fakeWebgl(answers: Partial<Record<string, (...args: unknown[]) => unknown>> = {}): FakeGl {
+  const calls = new Map<string, unknown[][]>();
+  const defaults: Record<string, (...args: unknown[]) => unknown> = {
+    getShaderParameter: () => true,
+    getProgramParameter: () => true,
+    getExtension: () => ({}),
+    getParameter: () => 4096,
+    getUniformLocation: (_program, name) => ({ name }),
+    getAttribLocation: () => 0,
+    checkFramebufferStatus: () => 'FRAMEBUFFER_COMPLETE',
+    getShaderInfoLog: () => 'syntax error',
+  };
+  const context = new Proxy(
+    {},
+    {
+      get: (_target, property) => {
+        if (typeof property !== 'string') return undefined;
+        if (/^[A-Z0-9_]+$/u.test(property)) return property;
+        return (...args: unknown[]) => {
+          calls.set(property, [...(calls.get(property) ?? []), args]);
+          const answer = answers[property] ?? defaults[property];
+          return answer === undefined ? {} : answer(...args);
+        };
+      },
+    },
+  ) as WebGLRenderingContext;
+  return { context, calls };
+}
+
+function uniformSet(gl: FakeGl, name: string): unknown[] {
+  return (gl.calls.get('uniform1f') ?? [])
+    .filter(([location]) => (location as { name: string } | null)?.name === name)
+    .map(([, value]) => value);
+}
+
+const STILL_FACE = {
+  look: () => 'idle' as const,
+  levels: () => null,
+  reduced: () => true,
+  stillAt: () => 1,
+  rest: () => ({ kind: 'line' as const }),
+  lineColor: THEME_LINE_COLOR,
+};
+
 afterEach(() => {
   vi.restoreAllMocks();
   document.body.innerHTML = '';
@@ -178,5 +227,77 @@ describe('the face renderer', () => {
     expect(canvas.dataset.sign).toBe('drawing');
     expect(lastFrame).toBe(SIGNS.refused.strokes.length);
     stop();
+  });
+});
+
+describe('the face renderer with WebGL', () => {
+  it('says it draws with WebGL and paints each frame in two passes: the columns, then the face', async () => {
+    const gl = fakeWebgl();
+    const canvas = canvasWith({ webgl: gl.context, flat: flatContext() });
+    const stop = startFace(canvas, { ...STILL_FACE, sign: () => null });
+    expect(canvas.dataset.renderer).toBe('webgl');
+    await vi.waitFor(() => {
+      expect(gl.calls.get('drawArrays')?.length).toBeGreaterThanOrEqual(2);
+    });
+    expect((gl.calls.get('drawArrays')?.length ?? 0) % 2).toBe(0);
+    expect(uniformSet(gl, 'u_drawing').at(-1)).toBe(0);
+    stop();
+  });
+
+  it('a sign reaches the face shader as a drawing with its path', async () => {
+    const gl = fakeWebgl();
+    const canvas = canvasWith({ webgl: gl.context, flat: flatContext() });
+    Object.defineProperty(canvas, 'clientWidth', { value: 300 });
+    Object.defineProperty(canvas, 'clientHeight', { value: 150 });
+    const stop = startFace(canvas, { ...STILL_FACE, sign: () => REFUSED });
+    await vi.waitFor(() => {
+      expect(uniformSet(gl, 'u_drawing')).toContain(1);
+    });
+    expect(canvas.dataset.sign).toBe('drawing');
+    expect(gl.calls.get('uniform4fv')?.length).toBeGreaterThan(0);
+    stop();
+  });
+
+  it('stopping the face releases its programs, buffer, texture and framebuffer', () => {
+    const gl = fakeWebgl();
+    const canvas = canvasWith({ webgl: gl.context, flat: flatContext() });
+    const stop = startFace(canvas, { ...STILL_FACE, sign: () => null });
+    stop();
+    expect(gl.calls.get('deleteProgram')).toHaveLength(2);
+    expect(gl.calls.get('deleteBuffer')).toHaveLength(1);
+    expect(gl.calls.get('deleteTexture')).toHaveLength(1);
+    expect(gl.calls.get('deleteFramebuffer')).toHaveLength(1);
+  });
+
+  it('a shader that does not compile falls back to the line and says why in the console', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const gl = fakeWebgl({ getShaderParameter: () => false });
+    const canvas = canvasWith({ webgl: gl.context, flat: flatContext() });
+    const stop = startFace(canvas, { ...STILL_FACE, sign: () => null });
+    expect(canvas.dataset.renderer).toBe('line');
+    expect(warn).toHaveBeenCalledWith('the face shader did not compile', 'syntax error');
+    stop();
+  });
+
+  it('a program that does not link falls back to the line', () => {
+    const gl = fakeWebgl({ getProgramParameter: () => false });
+    const canvas = canvasWith({ webgl: gl.context, flat: flatContext() });
+    const stop = startFace(canvas, { ...STILL_FACE, sign: () => null });
+    expect(canvas.dataset.renderer).toBe('line');
+    stop();
+  });
+
+  it('without float textures, or with an incomplete framebuffer, it falls back to the line', () => {
+    for (const answers of [
+      { getExtension: () => null },
+      { checkFramebufferStatus: () => 'FRAMEBUFFER_UNSUPPORTED' },
+    ]) {
+      const gl = fakeWebgl(answers);
+      const canvas = canvasWith({ webgl: gl.context, flat: flatContext() });
+      const stop = startFace(canvas, { ...STILL_FACE, sign: () => null });
+      expect(canvas.dataset.renderer).toBe('line');
+      stop();
+      vi.restoreAllMocks();
+    }
   });
 });

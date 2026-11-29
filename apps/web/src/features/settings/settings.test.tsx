@@ -380,6 +380,15 @@ describe('the assistant in the settings', () => {
     expect(saved(updateSettings)).toEqual({ assistant: { speechVolume: 0.51 } });
   });
 
+  it('the pace moves one step by keyboard, shows the new pace and saves it as a rate', async () => {
+    const { updateSettings, user } = renderSettings();
+    const slider = screen.getByRole('slider', { name: 'Ritmo da fala' });
+    slider.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(saved(updateSettings)).toEqual({ assistant: { speechRate: 1.05 } });
+    expect(slider).toHaveAttribute('aria-valuetext', '1,05×');
+  });
+
   it('the home folder and the sending in Teams are settings too', async () => {
     const { updateSettings, user } = renderSettings({ assistant: { ...assistant, home: '/casa' } });
     await user.clear(within(region()).getByRole('textbox', { name: 'Pasta da casa' }));
