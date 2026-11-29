@@ -980,6 +980,7 @@ function FullBelowControls(props: AssistantLayoutProps & VolumeToggle) {
   const { view, settings, heard, pointerInside, actions, saver, save } = props;
   const { status } = view;
   const silent = !speaksAloud(settings);
+  const mutedAtRest = status.state === 'muted';
   const controlsShown = shownWhen(props.inTab || pointerInside);
   return (
     <>
@@ -989,9 +990,9 @@ function FullBelowControls(props: AssistantLayoutProps & VolumeToggle) {
           <VolumePanel id={props.volumeId} settings={settings} saving={saver.saving} save={save} />
         </div>
       ) : null}
-      {status.muted || silent ? (
+      {mutedAtRest || silent ? (
         <p className="text-xs text-pretty text-ink-muted">
-          {status.muted ? words.mutedHint : words.voiceOff}
+          {mutedAtRest ? words.mutedHint : words.voiceOff}
         </p>
       ) : null}
       <WaitingItems items={view.items} />

@@ -191,6 +191,25 @@ describe('the face of the assistant', () => {
     expect(assistantMute).toHaveBeenCalledWith(false);
   });
 
+  it.each(['listening', 'thinking', 'speaking'] as const)(
+    'muted: while a press is %s through the mute the face hides the mute paragraph, and shows it again once muted',
+    (state) => {
+      const { store } = renderFace({ status: { state, muted: true } });
+      expect(screen.queryByText('No mudo. Aperte Falar para falar mesmo assim.')).toBeNull();
+      act(() => {
+        const workspace = store.getState().workspace;
+        store.getState().seedWorkspace({
+          ...workspace,
+          assistant: {
+            ...emptyAssistantView(),
+            status: { ...IDLE, state: 'muted', muted: true },
+          },
+        });
+      });
+      expect(screen.getByText('No mudo. Aperte Falar para falar mesmo assim.')).toBeInTheDocument();
+    },
+  );
+
   it.each([
     {
       when: 'listening with the call by voice on',
