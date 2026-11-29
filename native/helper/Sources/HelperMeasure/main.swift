@@ -12,6 +12,9 @@ struct MeasureOptions {
     var duckingLevel = "min"
     var advancedDucking = true
     var seconds = 8.0
+    var play: URL?
+    var captureFile: URL?
+    var framesOutput: URL?
 
     static func parse(_ arguments: [String]) -> MeasureOptions {
         var options = MeasureOptions(binary: URL(fileURLWithPath: ".build/release/crowd-control-helper"))
@@ -27,6 +30,9 @@ struct MeasureOptions {
             case "--ducking-level": options.duckingLevel = remaining.popFirst() ?? options.duckingLevel
             case "--advanced-ducking": options.advancedDucking = remaining.popFirst() != "off"
             case "--seconds": options.seconds = Double(remaining.popFirst() ?? "") ?? options.seconds
+            case "--play": options.play = URL(fileURLWithPath: remaining.popFirst() ?? "")
+            case "--capture-file": options.captureFile = URL(fileURLWithPath: remaining.popFirst() ?? "")
+            case "--frames-out": options.framesOutput = URL(fileURLWithPath: remaining.popFirst() ?? "")
             default:
                 FileHandle.standardError.write(Data("unknown argument \(argument)\n".utf8))
                 exit(64)
@@ -646,9 +652,35 @@ func bandReport(_ frames: [[Double]]) -> JSONValue {
     ]
 }
 
-func rawBandDecibels(_ samples: [Float]) -> JSONValue {
-    let step = StreamFormat.sampleRate * 33 / 1000
-    let analyzer = BandAnalyzer(sampleRate: Double(StreamFormat.sampleRate))
+let longestGapCountedAsFlicker = 3
+
+func zerosBetweenSound(_ events: [ControlEvent], _ key: String) -> Int {
+    let values = events.compactMap { $0.data[key]?.doubleValue }
+    var count = 0
+    var run = 0
+    var soundBefore = false
+    for value in values {
+        if value == 0 {
+            run += 1
+            continue
+        }
+        if soundBefore, run > 0, run <= longestGapCountedAsFlicker { count += run }
+        soundBefore = true
+        run = 0
+    }
+    return count
+}
+
+func recordedFrames(_ events: [ControlEvent], level: String, bands: String) -> JSONValue {
+    .array(events.compactMap { event in
+        guard let value = event.data[level], let spectrum = event.data[bands] else { return nil }
+        return ["level": value, "bands": spectrum]
+    })
+}
+
+func rawBandDecibels(_ samples: [Float], sampleRate: Int = StreamFormat.sampleRate) -> JSONValue {
+    let step = sampleRate * 33 / 1000
+    let analyzer = BandAnalyzer(sampleRate: Double(sampleRate))
     var frames: [[Double]] = []
     var index = 0
     while index + step <= samples.count {
@@ -673,12 +705,14 @@ func rawBandDecibels(_ samples: [Float]) -> JSONValue {
     ]
 }
 
+let defaultSpeechVolume: Float = 0.8
+
 func spectrumOnDevices(_ options: MeasureOptions) throws -> JSONValue {
     let rig = try DeviceRig(binary: options.binary)
     defer { rig.close() }
     let microphone = try rig.client.send(CommandName.permissionsStatus, ["includeNotifications": false]).unwrap()["microphone"]?.stringValue
     guard microphone == "granted" else { throw ClientError("the microphone is \(microphone ?? "unknown") for this process; this never asks for it") }
-    try rig.client.send(CommandName.playSetVolume, ["volume": 0.5]).unwrap()
+    try rig.client.send(CommandName.playSetVolume, ["volume": .number(Double(defaultSpeechVolume))]).unwrap()
     let process = rig.helper.process
     let seconds = options.seconds
     func phase(_ body: () throws -> Void) rethrows -> Double {
@@ -699,18 +733,28 @@ func spectrumOnDevices(_ options: MeasureOptions) throws -> JSONValue {
     let listening = phase { quiet = rig.captured(for: seconds) }
     let listeningEvents = rig.client.events(named: EventName.levels)
 
-    let speech = Signal.speechLike(amplitude: 0.3, seconds: seconds + 1, sampleRate: 24_000)
+    let played = try options.play.map { try WAVAudio.parse(Data(contentsOf: $0)) }
+    let playedRate = played?.sampleRate ?? 24_000
+    let speech = played?.interleavedSamples ?? Signal.speechLike(amplitude: 0.3, seconds: seconds + 1, sampleRate: playedRate)
+    let speakingSeconds = played.map { Double($0.frameCount) / Double($0.sampleRate) } ?? seconds
     rig.client.discardEvents()
     var heard: [Float] = []
     let speaking = try phase {
-        let writer = try PlaybackWriter.stream(speech, to: rig.helper.playbackPath, header: PlaybackHeader(sampleRate: 24_000, speech: "spectrum"))
+        let writer = try PlaybackWriter.stream(speech, to: rig.helper.playbackPath, header: PlaybackHeader(sampleRate: playedRate, speech: "spectrum"))
         defer { writer.close() }
         _ = try rig.client.waitForEvent(EventName.playStarted, timeout: 5)
-        heard = rig.captured(for: seconds)
+        heard = rig.captured(for: speakingSeconds)
     }
     let speakingEvents = rig.client.events(named: EventName.levels)
     _ = try? rig.client.send(CommandName.playStop)
     try rig.client.send(CommandName.captureStop).unwrap()
+    if let framesOutput = options.framesOutput {
+        let frames: JSONValue = [
+            "quietRoom": recordedFrames(listeningEvents, level: "input", bands: "inputBands"),
+            "assistantSpeaking": recordedFrames(speakingEvents, level: "output", bands: "outputBands"),
+        ]
+        try frames.lineEncoded.write(to: framesOutput)
+    }
     return [
         "voiceProcessing": .bool(options.voiceProcessing),
         "seconds": .number(seconds),
@@ -728,7 +772,35 @@ func spectrumOnDevices(_ options: MeasureOptions) throws -> JSONValue {
             "inputBands": bandReport(bandsOf(speakingEvents, "inputBands")),
             "levelFrames": .number(speakingEvents.count),
             "levelFramesWithOutputAtZero": .number(speakingEvents.filter { $0.data["output"]?.doubleValue == 0 }.count),
+            "outputZerosBetweenSound": .number(zerosBetweenSound(speakingEvents, "output")),
+            "rawPlayedBands": rawBandDecibels(speech.map { $0 * defaultSpeechVolume }, sampleRate: playedRate),
         ],
+    ]
+}
+
+func spectrumOfACaptureFile(_ options: MeasureOptions) throws -> JSONValue {
+    guard let file = options.captureFile else { throw ClientError("--capture-file is required") }
+    let directory = HelperProcess.temporaryDataDirectory(label: "spectrum-capture")
+    let helper = HelperProcess(binary: options.binary, dataDirectory: directory, extraArguments: ["--test-mode", "--capture-file", file.path])
+    try helper.start()
+    defer {
+        helper.stop()
+        helper.removeDataDirectory()
+    }
+    let client = try helper.connect()
+    let reader = try CaptureReader(path: helper.capturePath)
+    defer { reader.close() }
+    try client.send(CommandName.captureStart).unwrap()
+    _ = try client.waitForEvent(EventName.captureStopped, timeout: 120)
+    usleep(100_000)
+    let events = client.events(named: EventName.levels)
+    if let framesOutput = options.framesOutput {
+        try (["personSpeaking": recordedFrames(events, level: "input", bands: "inputBands")] as JSONValue).lineEncoded.write(to: framesOutput)
+    }
+    return [
+        "inputBands": bandReport(bandsOf(events, "inputBands")),
+        "levelFrames": .number(events.count),
+        "inputZerosBetweenSound": .number(zerosBetweenSound(events, "input")),
     ]
 }
 
@@ -780,6 +852,7 @@ do {
     case "loopback": report = try loopback(options)
     case "tone": report = try playLongTone(options)
     case "spectrum": report = try spectrumOnDevices(options)
+    case "spectrum-capture": report = try spectrumOfACaptureFile(options)
     case "devices":
         report = try devices(options)
         if report["failures"]?.intValue != 0 {

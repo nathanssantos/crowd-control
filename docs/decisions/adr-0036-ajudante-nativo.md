@@ -294,3 +294,15 @@ As medidas estão em `docs/assistente/medicoes-ajudante.md`, seção "Rodada 10"
   quais não se reconstrói a fala.
 - **Cada entrega de som se espalha pelo tempo dela.** As unidades de áudio entregam cerca de 100 ms de uma vez, e o
   relógio de 33 ms achava o espectro vazio duas vezes em três.
+
+## Rodada 11: o nível em todo quadro e a escala da fala
+
+As medidas estão em `docs/assistente/medicoes-ajudante.md`, seção "Rodada 11". Decidido:
+
+- **O nível segue o mesmo relógio do espectro.** `input` e `output` são o RMS do som espalhado desde o quadro anterior.
+  Antes, dois quadros em três vinham em zero enquanto o assistente falava, e a linha piscava.
+- **A escala da fala vai de -72 a -22 dBFS.** O teto é o p99 da faixa mais forte da voz real no volume padrão (0,8).
+  Com -80 a -30, o grave ficava quase sempre perto do teto.
+- **Uma captura nova começa um trecho de fala novo.** O serviço manda `capture.reset` ao processo de voz antes de cada
+  `capture.start`. Antes, uma fala cortada pelo fim de uma captura engolia o começo da fala seguinte, e a pessoa
+  falando por cima do assistente se perdia.

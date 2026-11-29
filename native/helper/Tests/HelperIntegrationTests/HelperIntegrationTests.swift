@@ -649,6 +649,21 @@ private let smallBandLeak = 0.1
         #expect(moving.count >= 12)
     }
 
+    @Test func aSteadyPlayedSoundGivesNoZeroLevelWhileItSounds() throws {
+        try withHelper("steadylevel") { session throws in
+            let tone = Signal.tone(frequency: 440, amplitude: 0.5, seconds: 1, sampleRate: 24_000)
+            let writer = try PlaybackWriter.stream(tone, to: session.process.playbackPath, header: PlaybackHeader(sampleRate: 24_000, speech: "steady"))
+            defer { writer.close() }
+            _ = try session.client.waitForEvent(EventName.playFinished, timeout: 10)
+            usleep(100_000)
+            let levels = session.client.events(named: EventName.levels).compactMap { $0.data["output"]?.doubleValue }
+            #expect(levels.filter { $0 > 0.2 }.count >= 25)
+            let first = levels.firstIndex { $0 > 0 } ?? 0
+            let last = levels.lastIndex { $0 > 0 } ?? 0
+            #expect(!levels[first...last].contains(0), "\(levels)")
+        }
+    }
+
     @Test func aPlayedToneLightsItsOutputBandAndNoOther() throws {
         let frames = try playbackBands(of: Signal.tone(frequency: bandCenter(toneBand), amplitude: 0.02, seconds: 1, sampleRate: 24_000), sampleRate: 24_000, label: "bandplaytone")
         let lit = frames.filter { $0[toneBand] > 0.6 }

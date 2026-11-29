@@ -268,10 +268,11 @@ What the real devices showed (`pnpm helper:devices:test`, see `docs/assistente/m
 - The helper measures them with Accelerate (Hann window, real FFT), over a window of 64 ms for the capture and 85 ms for
   24 and 48 kHz output. It measures again for every `levels` event.
 - The audio units deliver about 100 ms at a time. The helper plays each delivery out over its own length, so every
-  `levels` event has its own spectrum, about 100 ms behind the sound.
+  `levels` event has its own spectrum and its own level, about 100 ms behind the sound. `input` and `output` are the RMS
+  of the sound played out since the previous event.
 - A band's value is its energy in dBFS mapped onto 0…1, linear in decibels. 0 is the floor or below it: a quiet room
   gives exact zeros. 1 is the ceiling or above it. The capture maps −68 dBFS to 0 and −28 dBFS to 1. The playback maps
-  −80 dBFS to 0 and −30 dBFS to 1.
+  −72 dBFS to 0 and −22 dBFS to 1.
 - A side with no audio for longer than its last delivery and 50 ms sends 24 zeros.
 - 24 coarse energies, 30 times a second, are not enough to rebuild speech. They are still kept off the event log and
   off the disk, like the levels.

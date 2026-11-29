@@ -24,7 +24,7 @@ public enum SpectrumBands {
     public static let finestBinHz = 16.0
 
     public static let capture = BandScale(floorDbfs: -68, ceilingDbfs: -28)
-    public static let playback = BandScale(floorDbfs: -80, ceilingDbfs: -30)
+    public static let playback = BandScale(floorDbfs: -72, ceilingDbfs: -22)
 
     static func mel(_ hertz: Double) -> Double {
         2_595 * log10(1 + hertz / 700)
@@ -47,6 +47,20 @@ public enum SpectrumBands {
     }
 }
 
+public struct SoundReading: Equatable, Sendable {
+    public let rootMeanSquare: Double
+    public let decibels: [Double]
+
+    public static let silent = SoundReading(
+        rootMeanSquare: 0,
+        decibels: [Double](repeating: SpectrumBands.silentDbfs, count: SpectrumBands.count)
+    )
+
+    public func bands(_ scale: BandScale) -> [Double] {
+        decibels.map(scale.value(ofDbfs:))
+    }
+}
+
 public final class BandAnalyzer {
     public static let longestBurstSeconds = 0.5
     public static let holdSeconds = 0.05
@@ -66,6 +80,8 @@ public final class BandAnalyzer {
     private var lastAdd: UInt64?
     private var lastBurstFrames = 0
     private var lastTake: UInt64?
+    private var playedUpTo = 0
+    private var lastLevel = 0.0
     private var ordered: [Float]
     private var real: [Float]
     private var imaginary: [Float]
@@ -119,6 +135,7 @@ public final class BandAnalyzer {
             position = max(position, Double(written - longestLag))
         } else {
             position = Double(written)
+            playedUpTo = written
         }
         written += count
         lastAdd = uptime
@@ -148,19 +165,46 @@ public final class BandAnalyzer {
         samples.withUnsafeBufferPointer { add($0, at: uptime) }
     }
 
-    public func takeDecibels(at uptime: UInt64 = uptimeNanoseconds()) -> [Double] {
-        let silent = [Double](repeating: SpectrumBands.silentDbfs, count: SpectrumBands.count)
-        guard let lastAdd else { return silent }
+    public func takeReading(at uptime: UInt64 = uptimeNanoseconds()) -> SoundReading {
+        guard let lastAdd else { return .silent }
         position += seconds(lastTake ?? uptime, uptime) * sampleRate
         position = min(Double(written), max(position, Double(written - longestLag)))
         lastTake = uptime
+        let end = Int(position)
         let quiet = seconds(lastAdd, uptime) > Double(lastBurstFrames) / sampleRate + BandAnalyzer.holdSeconds
-        guard !quiet else { return silent }
-        return decibels(endingAt: Int(position))
+        guard !quiet else {
+            playedUpTo = end
+            lastLevel = 0
+            return .silent
+        }
+        let start = max(playedUpTo, written - capacity)
+        if end > start { lastLevel = rootMeanSquare(from: start, to: end) }
+        playedUpTo = end
+        return SoundReading(rootMeanSquare: lastLevel, decibels: decibels(endingAt: end))
+    }
+
+    public func takeDecibels(at uptime: UInt64 = uptimeNanoseconds()) -> [Double] {
+        takeReading(at: uptime).decibels
     }
 
     public func take(scale: BandScale, at uptime: UInt64 = uptimeNanoseconds()) -> [Double] {
-        takeDecibels(at: uptime).map(scale.value(ofDbfs:))
+        takeReading(at: uptime).bands(scale)
+    }
+
+    private func rootMeanSquare(from start: Int, to end: Int) -> Double {
+        var sum: Float = 0
+        ring.withUnsafeBufferPointer { values in
+            var index = start
+            while index < end {
+                let offset = index % capacity
+                let run = min(end - index, capacity - offset)
+                var part: Float = 0
+                vDSP_svesq(values.baseAddress! + offset, 1, &part, vDSP_Length(run))
+                sum += part
+                index += run
+            }
+        }
+        return (Double(sum) / Double(end - start)).squareRoot()
     }
 
     public func decibels() -> [Double] {

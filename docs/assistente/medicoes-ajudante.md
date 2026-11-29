@@ -334,6 +334,44 @@ A diferença fica dentro do ruído, que vem da unidade de voz. Medido sozinho, n
 4,3 µs a 16 kHz e 12,3 µs a 48 kHz: os dois lados juntos gastam cerca de 0,05 % de um núcleo a 30 quadros por
 segundo. Parado, nada muda: o relógio dos níveis só roda com som.
 
+## Rodada 11: o nível em todo quadro e a escala da fala
+
+**O nível piscava.** O `output` era a média do que chegou desde o quadro anterior. Como o som chega em blocos de cerca
+de 100 ms, dois quadros em três não tinham nada. Agora o nível usa o mesmo relógio do espectro.
+
+Medido com os dispositivos (`crowd-control-helper-measure spectrum --play`, a voz real do assistente, três frases, 9 s,
+volume 0,8, 29/11/2026):
+
+| | Quadros | `output` em 0 | Zeros no meio da fala (buracos de até 3 quadros) |
+|---|---|---|---|
+| Antes | 285 | 207 | 150 |
+| Depois | 284 | 54 | 0 |
+
+Os 54 zeros que ficam são as pausas entre as frases e o fim.
+
+**A escala da fala.** O teto passou para o p99 da faixa mais forte da voz real no volume padrão: -23 dBFS. Medido
+fora do ajudante, na mesma voz:
+
+| | Grave (mediana / p90) | Agudo (mediana) | Quadros no teto |
+|---|---|---|---|
+| -80 a -30 dBFS | 0,74 a 0,84 / 0,95 a 1 | 0,15 a 0,22 | 1,5 % |
+| -72 a -22 dBFS | 0,58 a 0,68 / 0,79 a 0,87 | 0 a 0,06 | 0 |
+
+Nos quadros de consoante, o agudo fica 3,2 vezes acima do agudo das vogais (1,9 vezes antes). As consoantes do Kokoro
+são fracas, cerca de -60 dBFS por faixa no agudo. O Kokoro também não sustenta uma consoante: "Shhhh." sai igual a uma
+vogal.
+
+**A sala quieta**, com o microfone aberto na mesma rodada: o nível máximo foi -79,8 dBFS, e nenhum dos 182 quadros
+teve faixa acima de zero.
+
+**Os quadros de verdade** estão em `apps/web/src/features/assistant/spectrumFrames.json`. São só números, nunca áudio:
+
+- `assistantSpeaking`: a voz real, pelo ajudante real.
+- `vowel`: um "Aaaa" do Kokoro, pelo mesmo caminho.
+- `consonant`: os quadros da fala em que o agudo vence o grave.
+- `personSpeaking`: uma voz do `say`, no nível de quem fala perto do microfone, pelo arquivo de captura.
+- `quietRoom`: 3 s de microfone aberto numa sala quieta.
+
 ## Ainda não medido: a sessão assistida
 
 `native/helper/measure-attended.sh` está pronto e não foi rodado. Ele precisa de alguém na frente do Mac. O roteiro

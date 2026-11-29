@@ -11,26 +11,25 @@ struct MeasuredLevels {
 
 final class LevelMeter {
     private let lock = NSLock()
-    private var input = LevelAccumulator()
-    private var output = LevelAccumulator()
-    private let inputSpectrum = BandAnalyzer(sampleRate: Double(StreamFormat.sampleRate))
-    private var outputSpectrum: BandAnalyzer?
+    private let inputSound = BandAnalyzer(sampleRate: Double(StreamFormat.sampleRate))
+    private var outputSound: BandAnalyzer?
 
     func addInput(_ samples: UnsafeBufferPointer<Int16>) {
         lock.lock()
-        input.add(samples)
-        inputSpectrum.add(samples)
+        inputSound.add(samples)
         lock.unlock()
     }
 
     func take() -> MeasuredLevels {
         lock.lock()
         defer { lock.unlock() }
+        let input = inputSound.takeReading()
+        let output = outputSound?.takeReading() ?? .silent
         return MeasuredLevels(
-            input: input.take(),
-            output: output.take(),
-            inputBands: inputSpectrum.take(scale: SpectrumBands.capture),
-            outputBands: outputSpectrum?.take(scale: SpectrumBands.playback) ?? [Double](repeating: 0, count: SpectrumBands.count)
+            input: input.rootMeanSquare,
+            output: output.rootMeanSquare,
+            inputBands: input.bands(SpectrumBands.capture),
+            outputBands: output.bands(SpectrumBands.playback)
         )
     }
 
@@ -39,13 +38,10 @@ final class LevelMeter {
         let count = Int(buffer.frameLength)
         lock.lock()
         defer { lock.unlock() }
-        for channel in 0..<Int(buffer.format.channelCount) {
-            output.add(UnsafeBufferPointer(start: channels[channel], count: count))
+        if outputSound?.sampleRate != buffer.format.sampleRate {
+            outputSound = BandAnalyzer(sampleRate: buffer.format.sampleRate)
         }
-        if outputSpectrum?.sampleRate != buffer.format.sampleRate {
-            outputSpectrum = BandAnalyzer(sampleRate: buffer.format.sampleRate)
-        }
-        outputSpectrum?.add(UnsafeBufferPointer(start: channels[0], count: count))
+        outputSound?.add(UnsafeBufferPointer(start: channels[0], count: count))
     }
 }
 
