@@ -24,6 +24,24 @@ private func withWindowHelper(_ label: String, directory: URL? = nil, extra: [St
     try body(process, client, folder)
 }
 
+private func pointerPage(in directory: URL) throws -> URL {
+    let url = directory.appendingPathComponent("pointer.html")
+    let html = """
+    <!doctype html><html><body style="margin:0;background:transparent">
+    <div data-window-drag style="position:fixed;inset:0">
+      <button id="speak" style="position:absolute;left:40%;top:40%;width:20%;height:20%">Falar</button>
+    </div>
+    <script>
+      window.counts = { enter: 0, click: 0 };
+      document.getElementById('speak').addEventListener('mouseenter', () => { window.counts.enter += 1; });
+      document.getElementById('speak').addEventListener('click', () => { window.counts.click += 1; });
+    </script>
+    </body></html>
+    """
+    try Data(html.utf8).write(to: url)
+    return url
+}
+
 private func ids(_ state: JSONValue) -> [String] {
     state["menu"]?.arrayValue?.compactMap { $0["id"]?.stringValue } ?? []
 }
@@ -38,8 +56,8 @@ private func code(_ reply: ControlReply) -> String? { reply.failure?.code }
             #expect(state["visible"] == false)
             #expect(state["mode"] == "widget")
             #expect(state["offscreen"] == true)
-            #expect(state["frame"]?["width"]?.doubleValue == 360)
-            #expect(state["frame"]?["height"]?.doubleValue == 140)
+            #expect(state["frame"]?["width"]?.doubleValue == 168)
+            #expect(state["frame"]?["height"]?.doubleValue == 168)
             #expect(ids(state) == WindowAction.allCases.map(\.rawValue))
         }
     }
@@ -111,11 +129,11 @@ private func code(_ reply: ControlReply) -> String? { reply.failure?.code }
             try client.send(CommandName.testMenuSelect, ["id": "window.maximize"]).unwrap()
             var state = try client.send(CommandName.windowState).unwrap()
             #expect(state["mode"] == "window")
-            #expect((state["frame"]?["width"]?.doubleValue ?? 0) > 360)
+            #expect((state["frame"]?["width"]?.doubleValue ?? 0) > 168)
             try client.send(CommandName.testMenuSelect, ["id": "window.compact"]).unwrap()
             state = try client.send(CommandName.windowState).unwrap()
             #expect(state["mode"] == "widget")
-            #expect(state["frame"]?["width"]?.doubleValue == 360)
+            #expect(state["frame"]?["width"]?.doubleValue == 168)
             let onTop = state["alwaysOnTop"]?.boolValue
             try client.send(CommandName.testMenuSelect, ["id": "window.toggleAlwaysOnTop"]).unwrap()
             #expect(try client.send(CommandName.windowState).unwrap()["alwaysOnTop"]?.boolValue == onTop.map { !$0 })
@@ -128,6 +146,81 @@ private func code(_ reply: ControlReply) -> String? { reply.failure?.code }
                 "window.maximize", "window.compact", "window.toggleAlwaysOnTop", "window.hide",
             ])
             #expect(code(try client.send(CommandName.windowPerform, ["action": "window.dance"])) == ErrorCode.invalidParam)
+        }
+    }
+
+    @Test func theCompactWindowIsAGlassCircleThatTakesTheMouseAndOpensOurMenu() throws {
+        try withWindowHelper("winshape") { _, client, folder throws in
+            defer { try? FileManager.default.removeItem(at: folder) }
+            try client.send(CommandName.windowShow, ["url": .string(try page(in: folder).absoluteString)]).unwrap()
+            _ = try client.waitForEvent(EventName.windowLoaded, timeout: 10)
+            let inspected = try client.send(CommandName.windowInspect).unwrap()
+            #expect(inspected["mode"] == "widget")
+            #expect(inspected["hitCenterIsPage"] == true)
+            #expect(inspected["hitCornerIsNothing"] == true)
+            #expect(inspected["canBecomeKey"] == false)
+            #expect(inspected["acceptsFirstMouse"] == true)
+            #expect(inspected["acceptsMouseMovedEvents"] == true)
+            #expect(inspected["tracksHoverWhenInactive"] == true)
+            #expect(inspected["glass"]?["present"] == true)
+            #expect(inspected["glass"]?["behindWindow"] == true)
+            #expect(inspected["glass"]?["material"] == "hudWindow")
+            #expect(inspected["glass"]?["masked"] == true)
+            #expect(inspected["glass"]?["belowPage"] == true)
+            #expect(inspected["square"] == true)
+            #expect(inspected["diameter"]?.doubleValue == 168)
+            #expect(inspected["hasShadow"] == true)
+            #expect(inspected["menuForRightClick"]?.arrayValue?.compactMap(\.stringValue) == WindowMenuItem.fallback.map { $0.separator ? "-" : $0.label })
+            let planned: JSONValue = [["id": "window.maximize", "label": "Maximizar"], ["separator": true], ["id": "window.hide", "label": "Esconder"]]
+            try client.send(CommandName.windowSetMenu, ["items": planned]).unwrap()
+            #expect(try client.send(CommandName.windowInspect).unwrap()["menuForRightClick"]?.arrayValue?.compactMap(\.stringValue) == ["Maximizar", "-", "Esconder"])
+        }
+    }
+
+    @Test func thePageGetsHoverAndTheFirstClickAndMarksWhereTheWindowIsDragged() throws {
+        try withWindowHelper("winpointer") { _, client, folder throws in
+            defer { try? FileManager.default.removeItem(at: folder) }
+            try client.send(CommandName.windowShow, ["url": .string(try pointerPage(in: folder).absoluteString)]).unwrap()
+            _ = try client.waitForEvent(EventName.windowLoaded, timeout: 10)
+            func counts() throws -> String {
+                try client.send(CommandName.testWindowScript, ["script": "JSON.stringify(window.counts)"]).unwrap()["result"]?.stringValue ?? ""
+            }
+            try client.send(CommandName.testWindowPointer, ["kind": "moved", "x": 0.1, "y": 0.1]).unwrap()
+            try client.send(CommandName.testWindowPointer, ["kind": "moved", "x": 0.5, "y": 0.5]).unwrap()
+            usleep(300_000)
+            #expect(try counts() == "{\"enter\":1,\"click\":0}")
+            try client.send(CommandName.testWindowPointer, ["kind": "down", "x": 0.5, "y": 0.5]).unwrap()
+            try client.send(CommandName.testWindowPointer, ["kind": "up", "x": 0.5, "y": 0.5]).unwrap()
+            usleep(300_000)
+            #expect(try client.send(CommandName.testWindowScript, ["script": "window.counts.click"]).unwrap()["result"]?.stringValue == "1")
+            #expect(try client.send(CommandName.windowInspect).unwrap()["dragRequests"]?.doubleValue == 0)
+            try client.send(CommandName.testWindowPointer, ["kind": "down", "x": 0.2, "y": 0.8]).unwrap()
+            try client.send(CommandName.testWindowPointer, ["kind": "up", "x": 0.2, "y": 0.8]).unwrap()
+            usleep(300_000)
+            #expect(try client.send(CommandName.windowInspect).unwrap()["dragRequests"]?.doubleValue == 1)
+            #expect(code(try client.send(CommandName.testWindowPointer, ["kind": "wiggle"])) == ErrorCode.invalidParam)
+            #expect(code(try client.send(CommandName.testWindowPointer, ["kind": "moved", "x": 2])) == ErrorCode.invalidParam)
+        }
+    }
+
+    @Test func theCircleStaysSquareWithinItsLimitsAndAnOldRectangleComesBackSquare() throws {
+        let folder = HelperProcess.temporaryDataDirectory(label: "winsquare")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let old = #"{"mode":"widget","widget":[1000,40,360,140],"alwaysOnTop":true}"#
+        try Data(old.utf8).write(to: folder.appendingPathComponent("window.json"))
+        try withWindowHelper("winsquare", directory: folder) { _, client, _ throws in
+            var frame = try client.send(CommandName.windowState).unwrap()["frame"]
+            #expect(frame?["width"]?.doubleValue == 140)
+            #expect(frame?["height"]?.doubleValue == 140)
+            #expect(frame?["x"]?.doubleValue == 1220)
+            #expect(frame?["y"]?.doubleValue == 40)
+            frame = try client.send(CommandName.windowSetFrame, ["width": 900, "height": 100]).unwrap()["frame"]
+            #expect(frame?["width"]?.doubleValue == 360)
+            #expect(frame?["height"]?.doubleValue == 360)
+            frame = try client.send(CommandName.windowSetFrame, ["height": 10]).unwrap()["frame"]
+            #expect(frame?["width"]?.doubleValue == 120)
+            #expect(frame?["height"]?.doubleValue == 120)
         }
     }
 
@@ -150,7 +243,8 @@ private func code(_ reply: ControlReply) -> String? { reply.failure?.code }
             #expect(state["frame"]?["width"]?.doubleValue == 800)
             try client.send(CommandName.windowSetMode, ["mode": "widget"]).unwrap()
             state = try client.send(CommandName.windowState).unwrap()
-            #expect(state["frame"]?["width"]?.doubleValue == 420)
+            #expect(state["frame"]?["width"]?.doubleValue == 360)
+            #expect(state["frame"]?["height"]?.doubleValue == 360)
             #expect(state["frame"]?["x"]?.doubleValue == 100)
         }
     }

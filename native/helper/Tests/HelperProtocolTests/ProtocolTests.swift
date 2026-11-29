@@ -218,7 +218,7 @@ import Testing
     }
 
     @Test func onlyTheTestHooksAreTestModeOnly() {
-        #expect(CommandCatalog.all.filter(\.testModeOnly).map(\.name) == [CommandName.testInjectHotkey, CommandName.testSetCaptureFile, CommandName.testMenuSelect, CommandName.testWindowScript])
+        #expect(CommandCatalog.all.filter(\.testModeOnly).map(\.name) == [CommandName.testInjectHotkey, CommandName.testSetCaptureFile, CommandName.testMenuSelect, CommandName.testWindowScript, CommandName.testWindowPointer])
     }
 
     @Test func theCommandsThatTouchAPermissionDeclareIt() {

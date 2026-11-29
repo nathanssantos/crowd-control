@@ -1055,6 +1055,68 @@
         }
       }
     },
+    "window.inspect": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c92",
+        "command": "window.inspect",
+        "params": {}
+      },
+      "response": {
+        "id": "c92",
+        "ok": true,
+        "result": {
+          "mode": "widget",
+          "windowUnderCenter": true,
+          "windowUnderCorner": false,
+          "hitCenterIsPage": true,
+          "hitCornerIsNothing": true,
+          "ignoresMouseEvents": false,
+          "canBecomeKey": false,
+          "acceptsFirstMouse": true,
+          "acceptsMouseMovedEvents": true,
+          "tracksHoverWhenInactive": true,
+          "glass": {
+            "present": true,
+            "behindWindow": true,
+            "material": "hudWindow",
+            "masked": true,
+            "belowPage": true
+          },
+          "square": true,
+          "diameter": 168,
+          "hasShadow": true,
+          "menuForRightClick": [
+            "Maximizar",
+            "Tela cheia",
+            "Tamanho compacto",
+            "Sempre na frente",
+            "-",
+            "Ocultar"
+          ],
+          "dragRequests": 0
+        }
+      }
+    },
+    "test.windowPointer": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c93",
+        "command": "test.windowPointer",
+        "params": {
+          "kind": "moved",
+          "x": 0.5,
+          "y": 0.5
+        }
+      },
+      "response": {
+        "id": "c93",
+        "ok": true,
+        "result": {
+          "sent": "moved"
+        }
+      }
+    },
     "test.menuSelect": {
       "realInTestMode": true,
       "request": {
