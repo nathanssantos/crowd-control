@@ -11,6 +11,7 @@ const CIRCLE = { width: 168, height: 168 };
 const SAFE_SIDE = CIRCLE.width / Math.SQRT2;
 const SETTLE_MS = 400;
 const SMALL_CONTROL_PX = 32;
+const LINE_CLEARANCE_PX = 8;
 const GLASS_ALPHA = 0.2;
 const BACKDROPS = { dark: '#0b0d12', light: '#f4f1ea' } as const;
 
@@ -122,7 +123,7 @@ test('a circle the size of the window, with the name, the line and the state ins
   }
 });
 
-for (const side of [168, 240, 480]) {
+for (const side of [160, 168, 240, 480]) {
   test(`at ${String(side)} points the watermark, the line and the controls scale inside the safe square, and the controls stay small`, async ({
     page,
   }) => {
@@ -169,7 +170,15 @@ for (const side of [168, 240, 480]) {
       expect(part.bottom).toBeLessThanOrEqual(side - margin + 1);
     }
     expect(measured.lineHeight).toBeGreaterThan(side * 0.8);
+    const band = measured.controlsTop;
+    const bottomBand = measured.controls;
+    if (band === null || bottomBand === null) throw new Error('a band is missing');
+    expect(band.bottom).toBeLessThan(side / 2 - LINE_CLEARANCE_PX);
+    expect(bottomBand.top).toBeGreaterThan(side / 2 + LINE_CLEARANCE_PX);
     expect(measured.buttons.length).toBeGreaterThan(0);
+    await expect(
+      widget.locator('[data-controls-top]').getByRole('button', { name: 'Abrir no Claude Code' }),
+    ).toBeVisible();
     for (const height of measured.buttons) expect(height).toBeLessThanOrEqual(SMALL_CONTROL_PX);
     if (side === 240) {
       mkdirSync(SHOTS, { recursive: true });

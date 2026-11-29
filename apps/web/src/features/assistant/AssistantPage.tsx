@@ -12,9 +12,11 @@ import {
   speaksAloud,
   type TalkAction,
   wakePhrasesOf,
+  WINDOW_ACTION_PARAMETER,
 } from '@crowd-control/protocol';
 import {
   Banner,
+  CommandIcon,
   cx,
   FOCUS_RING,
   IconButton,
@@ -305,6 +307,15 @@ function useAssistantActions() {
     stop: () => {
       send(() => client.assistantStop());
     },
+    openInTheLargerWindow: () => {
+      send(() =>
+        client.assistantShowWindow({
+          visible: true,
+          format: 'window',
+          action: 'open_in_claude_code',
+        }),
+      );
+    },
     write: (text: string, onSent: () => void) => {
       send(async () => {
         await client.assistantWrite(text);
@@ -312,6 +323,24 @@ function useAssistantActions() {
       });
     },
   };
+}
+
+function useOpenAskedByTheWindow(compact: boolean, open: () => void) {
+  const asked = useRef(false);
+  useEffect(() => {
+    if (compact || asked.current) return;
+    const parameters = new URLSearchParams(window.location.search);
+    if (parameters.get(WINDOW_ACTION_PARAMETER) !== 'open_in_claude_code') return;
+    asked.current = true;
+    parameters.delete(WINDOW_ACTION_PARAMETER);
+    const query = parameters.toString();
+    window.history.replaceState(
+      null,
+      '',
+      `${window.location.pathname}${query === '' ? '' : `?${query}`}${window.location.hash}`,
+    );
+    open();
+  }, [compact, open]);
 }
 
 function WriteBox({
@@ -434,6 +463,7 @@ export function AssistantPage() {
   const { status } = view;
   const blocked = status.muted || status.reason !== null;
   const compact = surface === 'widget-compact';
+  useOpenAskedByTheWindow(compact, handOver.open);
   const statusText = statusTextOf(window.location.search);
   const changeNotice = changeNoticeOf(view);
   const silent = !speaksAloud(settings);
@@ -700,6 +730,17 @@ export function AssistantPage() {
             >
               {modelCycle}
               {effortCycle}
+              <IconButton
+                label={words.openInClaudeCode}
+                tooltip={
+                  status.handedOverTo === null ? words.openInClaudeCodeFromCircle : words.handedOver
+                }
+                size="sm"
+                disabled={status.handedOverTo !== null}
+                onClick={actions.openInTheLargerWindow}
+              >
+                <CommandIcon />
+              </IconButton>
             </div>
             <div
               data-window-no-drag=""

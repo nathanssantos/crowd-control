@@ -27,6 +27,7 @@ const CHOICES = {
   models: FALLBACK_ASSISTANT_MODELS,
   model: DEFAULT_ASSISTANT_SETTINGS.model,
   effort: DEFAULT_ASSISTANT_SETTINGS.effort,
+  handedOver: false,
 };
 const FACE = { url: 'http://127.0.0.1:4999/assistant?surface=widget', token: 'secret' };
 
@@ -74,7 +75,9 @@ function fakeVoice(): FakeVoice {
       fake.calls.push('settingsChanged');
     },
     showWindow: (shown) => {
-      fake.calls.push(`show ${shown.url} ${shown.token}`);
+      fake.calls.push(
+        `show ${shown.url} ${shown.token}${shown.mode === undefined ? '' : ` ${shown.mode}`}`,
+      );
       return Promise.resolve(undefined);
     },
     hideWindow: () => {
@@ -120,7 +123,10 @@ function settle() {
   });
 }
 
-function start(startVoice: (settings: () => PipelineSettings) => Promise<NativeVoiceStart>) {
+function start(
+  startVoice: (settings: () => PipelineSettings) => Promise<NativeVoiceStart>,
+  takeBack: () => boolean = () => false,
+) {
   const bench = createTestBench();
   const manager = bench.newManager();
   const clock = manualClock();
@@ -138,6 +144,7 @@ function start(startVoice: (settings: () => PipelineSettings) => Promise<NativeV
     startVoice,
     faceAddress: () => FACE,
     log: (message) => logged.push(message),
+    takeBack,
   });
   host.start();
   const status = () => assistantViewOf(manager.snapshot()).status;
@@ -243,13 +250,60 @@ describe('the real voice pipeline in the native mode', () => {
       'window.maximize',
       'window.fullScreen',
       'window.compact',
+      'window.larger',
+      'window.smaller',
       'window.toggleAlwaysOnTop',
+      'assistant.openInClaudeCode',
       'window.hide',
     ]);
     const calls = voice.calls.length;
     voice.window({ kind: 'menu_selected', id: 'window.maximize' });
     voice.window({ kind: 'loaded', url: FACE.url });
     expect(voice.calls).toHaveLength(calls);
+  });
+
+  it('the compact window offers larger and smaller, and the window format does not', () => {
+    const idsOf = (state: NativeWindowState) =>
+      windowMenu(state, CHOICES).flatMap((entry) =>
+        'id' in entry && entry.id !== undefined ? [entry.id] : [],
+      );
+    expect(idsOf(windowState({ mode: 'widget' }))).toEqual(
+      expect.arrayContaining(['window.larger', 'window.smaller']),
+    );
+    expect(idsOf(windowState({ mode: 'window' }))).not.toContain('window.larger');
+    expect(idsOf(windowState({ mode: 'window' }))).not.toContain('window.smaller');
+  });
+
+  it('the menu opens in Claude Code from any format, and offers to close it there once it is open', () => {
+    const idsOf = (choices: typeof CHOICES, mode: 'widget' | 'window') =>
+      windowMenu(windowState({ mode }), choices).flatMap((entry) =>
+        'id' in entry && entry.id !== undefined ? [entry.id] : [],
+      );
+    for (const mode of ['widget', 'window'] as const) {
+      expect(idsOf(CHOICES, mode)).toContain('assistant.openInClaudeCode');
+      const open = idsOf({ ...CHOICES, handedOver: true }, mode);
+      expect(open).toContain('assistant.takeBack');
+      expect(open).not.toContain('assistant.openInClaudeCode');
+    }
+  });
+
+  it('choosing open shows the window format with the open action, and choosing close takes the conversation back', async () => {
+    const voice = fakeVoice();
+    const takenBack: string[] = [];
+    start(
+      () => Promise.resolve({ available: true, voice }),
+      () => {
+        takenBack.push('asked');
+        return true;
+      },
+    );
+    await settle();
+    voice.window({ kind: 'changed', state: windowState() });
+    voice.window({ kind: 'menu_selected', id: 'assistant.openInClaudeCode' });
+    await settle();
+    expect(voice.calls.at(-1)).toMatch(/^show \S*action=open_in_claude_code\S* secret window$/);
+    voice.window({ kind: 'menu_selected', id: 'assistant.takeBack' });
+    expect(takenBack).toEqual(['asked']);
   });
 
   it('the menu carries the model and the effort, checks the current ones, and a choice changes the setting', async () => {
