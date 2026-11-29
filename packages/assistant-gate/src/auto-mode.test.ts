@@ -63,7 +63,7 @@ function autoHarness(
 }
 
 function manualHarness() {
-  const harness = createHarness({ checker: 'allow' });
+  const harness = createHarness({ checker: 'allow', settings: { autonomy: 'manual' } });
   harness.gate.setConnectorTools(['playwright', 'figma', 'mail'], [PLAYWRIGHT, FIGMA, ANNOTATED]);
   return harness;
 }
@@ -197,7 +197,7 @@ describe('checked calls', () => {
   });
 
   it.each(CHECKED_ASSISTANT_TOOLS)('in manual mode, %s never calls the checker', async (name) => {
-    const harness = createHarness({ checker: 'allow' });
+    const harness = createHarness({ checker: 'allow', settings: { autonomy: 'manual' } });
     expect(classOf(await harness.screen(name))).toBe('authorize');
     expect(harness.checker.calls).toHaveLength(0);
   });

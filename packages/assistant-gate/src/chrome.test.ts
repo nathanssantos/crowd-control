@@ -2,7 +2,7 @@ import type { BrowserFieldKind } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import type { ScreenOutcome } from './gate.ts';
 import { CLAUDE_IN_CHROME_TOOL_NAMES } from './declarations.ts';
-import { createHarness } from './testing/harness.ts';
+import { createManualHarness } from './testing/harness.ts';
 
 function chrome(name: string): string {
   return `mcp__claude-in-chrome__${name}`;
@@ -26,7 +26,7 @@ async function screened(
   callFacts = facts(),
   settings: Record<string, unknown> = {},
 ): Promise<string> {
-  const harness = createHarness({ settings });
+  const harness = createManualHarness({ settings });
   return classOf(await harness.gate.screen({ toolName: chrome(name), input }, callFacts));
 }
 

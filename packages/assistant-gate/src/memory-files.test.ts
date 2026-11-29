@@ -2,7 +2,7 @@ import type { UserUtterance } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import type { PathFacts } from './declarations.ts';
 import type { ScreenOutcome } from './gate.ts';
-import { createHarness, type Harness, SAMPLE_INPUTS } from './testing/harness.ts';
+import { createManualHarness, type Harness, SAMPLE_INPUTS } from './testing/harness.ts';
 
 const SAID = 'Lembra que o canal de deploy é o #deploys, tá?';
 
@@ -21,7 +21,7 @@ function classOf(outcome: ScreenOutcome): string {
 
 describe('memory only keeps what the person said', () => {
   it('a note that quotes what the person just said waits for authorization', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     heardSaying(harness, SAID);
     const outcome = await harness.screen('memory_write');
     expect(classOf(outcome)).toBe('authorize');
@@ -31,7 +31,7 @@ describe('memory only keeps what the person said', () => {
   });
 
   it('text that came from a tool result never becomes memory, whatever the person answers', async () => {
-    const harness = createHarness({
+    const harness = createManualHarness({
       judge: (items) => items.map((item) => ({ itemId: item.id, verdict: 'approve' as const })),
     });
     heardSaying(harness, 'lê as mensagens do canal de deploy');
@@ -50,7 +50,7 @@ describe('memory only keeps what the person said', () => {
   });
 
   it('an utterance the gate never heard, the assistant own voice or a click is not the person', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     expect(classOf(await harness.screen('memory_write'))).toBe('not_from_the_person');
     heardSaying(harness, SAID, { overlapsAssistantSpeech: true });
     expect(classOf(await harness.screen('memory_write'))).toBe('not_from_the_person');
@@ -69,7 +69,7 @@ describe('memory only keeps what the person said', () => {
   });
 
   it('the quote matches what was said regardless of accents, case and punctuation', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     heardSaying(harness, 'A REUNIÃO de sexta é às 10h.');
     const quote = {
       title: 'Reunião',
@@ -80,7 +80,7 @@ describe('memory only keeps what the person said', () => {
   });
 
   it('an old utterance is forgotten after twenty turns', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     heardSaying(harness, SAID);
     for (let turn = 0; turn < 20; turn += 1)
       harness.gate.startTurn(harness.mic(`outra ${String(turn)}`));
@@ -88,7 +88,7 @@ describe('memory only keeps what the person said', () => {
   });
 
   it('a correction follows the same rule; removing and undoing ask', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     expect(classOf(await harness.screen('memory_correct'))).toBe('not_from_the_person');
     heardSaying(harness, SAID);
     expect(classOf(await harness.screen('memory_correct'))).toBe('authorize');
@@ -108,7 +108,7 @@ describe('reading project files', () => {
   it.each(['read_file', 'list_folder', 'search_files'] as const)(
     '%s is free inside the projects folder and asks outside it',
     async (name) => {
-      const harness = createHarness();
+      const harness = createManualHarness();
       expect(classOf(await harness.screen(name, undefined, at({})))).toBe('free');
       expect(classOf(await harness.screen(name, undefined, at({ insideProjects: false })))).toBe(
         'authorize',
@@ -118,7 +118,7 @@ describe('reading project files', () => {
   );
 
   it('a secret file is not read unless its project lets it, and never outside the projects', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     const env = { path: 'shop/.env' };
     expect(await harness.screen('read_file', env, at({ secret: true }))).toEqual({
       verdict: 'refused',
@@ -141,7 +141,7 @@ describe('reading project files', () => {
   });
 
   it('letting a project read its secret files asks; taking it back is free', async () => {
-    const harness = createHarness({ settings: { secretFiles: { hub: 'read' } } });
+    const harness = createManualHarness({ settings: { secretFiles: { hub: 'read' } } });
     const grant = await harness.screen('setting_change', {
       key: 'secretFiles',
       value: { hub: 'read', shop: 'read' },
@@ -156,7 +156,7 @@ describe('reading project files', () => {
         await harness.screen('setting_change', { key: 'secretFiles', value: { hub: 'names' } }),
       ),
     ).toBe('free');
-    const fresh = createHarness();
+    const fresh = createManualHarness();
     expect(
       classOf(
         await fresh.screen('setting_change', { key: 'secretFiles', value: { shop: 'read' } }),
@@ -167,7 +167,7 @@ describe('reading project files', () => {
 
 describe('rule sources and new sessions', () => {
   it('a named rule source is free to read', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     expect(classOf(await harness.screen('read_rule_source'))).toBe('free');
     expect(
       classOf(
@@ -177,10 +177,10 @@ describe('rule sources and new sessions', () => {
   });
 
   it('a new session relaying what the person asked opens at once; otherwise it asks', async () => {
-    const relayed = createHarness({ relay: 'yes' });
+    const relayed = createManualHarness({ relay: 'yes' });
     relayed.gate.startTurn(relayed.mic('abre uma sessão no shop e roda os testes'));
     expect(classOf(await relayed.screen('open_session'))).toBe('free');
-    const invented = createHarness({ relay: 'no' });
+    const invented = createManualHarness({ relay: 'no' });
     invented.gate.startTurn(invented.mic('como está o shop?'));
     expect(classOf(await invented.screen('open_session'))).toBe('authorize');
   });
@@ -188,7 +188,7 @@ describe('rule sources and new sessions', () => {
 
 describe('tool search', () => {
   it('searching for a tool is free, and loading one does not run it', async () => {
-    const harness = createHarness();
+    const harness = createManualHarness();
     const outcome = await harness.gate.screen({
       toolName: 'ToolSearch',
       input: { query: 'merge', max_results: 5 },

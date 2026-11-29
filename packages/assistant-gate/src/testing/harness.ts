@@ -1,6 +1,7 @@
 import {
   type AssistantGateEvent,
   type CheckerDecision,
+  DEFAULT_ASSISTANT_SETTINGS,
   type AssistantSettingKey,
   type AssistantToolName,
   assistantToolId,
@@ -101,6 +102,7 @@ export function createHarness(options: HarnessOptions = {}) {
     wakeByVoice: true,
     model: 'opus',
     teamsSending: false,
+    autonomy: DEFAULT_ASSISTANT_SETTINGS.autonomy,
     ...options.settings,
   };
   const script = { judge: options.judge ?? (() => []) };
@@ -187,3 +189,7 @@ export function createHarness(options: HarnessOptions = {}) {
 }
 
 export type Harness = ReturnType<typeof createHarness>;
+
+export function createManualHarness(options: HarnessOptions = {}) {
+  return createHarness({ ...options, settings: { autonomy: 'manual', ...options.settings } });
+}
