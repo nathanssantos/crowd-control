@@ -91,23 +91,29 @@ export function parseNavigated(text: string): string | null {
   return null;
 }
 
+function jsonObjectOfLine(line: string): unknown {
+  const trimmed = line.trim();
+  if (!trimmed.startsWith('{')) return null;
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    return null;
+  }
+}
+
+function availableTabsOf(parsed: unknown): [string, string][] {
+  if (!isRecord(parsed) || !Array.isArray(parsed.availableTabs)) return [];
+  return parsed.availableTabs.flatMap((tab: unknown): [string, string][] => {
+    if (!isRecord(tab) || typeof tab.url !== 'string') return [];
+    if (typeof tab.tabId !== 'number' && typeof tab.tabId !== 'string') return [];
+    return [[String(tab.tabId), tab.url]];
+  });
+}
+
 export function parseTabsContext(text: string): Map<string, string> {
   const tabs = new Map<string, string>();
   for (const line of text.split('\n')) {
-    const trimmed = line.trim();
-    if (!trimmed.startsWith('{')) continue;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(trimmed);
-    } catch {
-      continue;
-    }
-    if (!isRecord(parsed) || !Array.isArray(parsed.availableTabs)) continue;
-    for (const tab of parsed.availableTabs) {
-      if (!isRecord(tab) || typeof tab.url !== 'string') continue;
-      if (typeof tab.tabId !== 'number' && typeof tab.tabId !== 'string') continue;
-      tabs.set(String(tab.tabId), tab.url);
-    }
+    for (const [tabId, url] of availableTabsOf(jsonObjectOfLine(line))) tabs.set(tabId, url);
   }
   return tabs;
 }
@@ -231,7 +237,22 @@ function forgetPage(tab: TabState): void {
   tab.focused = null;
 }
 
-function clickOn(tab: TabState, target: BrowserTarget | null, keepsUrl: boolean): void {
+interface Click {
+  target: BrowserTarget | null;
+  keepsUrl: boolean;
+}
+
+interface KeyPress {
+  keys: string;
+  keepsUrl: boolean;
+}
+
+interface FoundRefs {
+  found: Map<string, BrowserTarget>;
+  keepTypes: boolean;
+}
+
+function clickOn(tab: TabState, { target, keepsUrl }: Click): void {
   if (isEditable(target)) {
     tab.focused = target;
     return;
@@ -243,7 +264,7 @@ function clickOn(tab: TabState, target: BrowserTarget | null, keepsUrl: boolean)
   forgetPage(tab);
 }
 
-function pressKeys(tab: TabState, keys: string, keepsUrl: boolean): void {
+function pressKeys(tab: TabState, { keys, keepsUrl }: KeyPress): void {
   if (!pressesOnlyControlKeys(keys)) return;
   if (pressesSubmit(keys) && !keepsUrl) {
     forgetPage(tab);
@@ -262,11 +283,11 @@ function applyChromeInput(tab: TabState, call: BrowserCall): void {
   const action = stringOf(input.action) ?? '';
   if (KEEPS_THE_PAGE.has(action)) return;
   if (CLICKS.has(action)) {
-    clickOn(tab, refOf(tab, input.ref), false);
+    clickOn(tab, { target: refOf(tab, input.ref), keepsUrl: false });
     return;
   }
   if (action === 'key') {
-    pressKeys(tab, stringOf(input.text) ?? '', false);
+    pressKeys(tab, { keys: stringOf(input.text) ?? '', keepsUrl: false });
     return;
   }
   forgetPage(tab);
@@ -274,13 +295,16 @@ function applyChromeInput(tab: TabState, call: BrowserCall): void {
 
 function applyPlaywrightInput(tab: TabState, call: BrowserCall): void {
   const { input } = call;
-  if (call.tool === 'browser_click') clickOn(tab, refOf(tab, input.ref), true);
-  if (call.tool === 'browser_press_key') pressKeys(tab, stringOf(input.key) ?? '', true);
+  if (call.tool === 'browser_click')
+    clickOn(tab, { target: refOf(tab, input.ref), keepsUrl: true });
+  if (call.tool === 'browser_press_key') {
+    pressKeys(tab, { keys: stringOf(input.key) ?? '', keepsUrl: true });
+  }
   if (call.tool === 'browser_type' && input.submit === true) tab.focused = null;
   if (call.tool === 'browser_tabs' || call.tool === 'browser_navigate_back') forgetPage(tab);
 }
 
-function mergeRefs(tab: TabState, found: Map<string, BrowserTarget>, keepTypes: boolean): void {
+function mergeRefs(tab: TabState, { found, keepTypes }: FoundRefs): void {
   for (const [ref, target] of found) {
     const known = tab.refs.get(ref);
     if (known?.role !== target.role) {
@@ -327,126 +351,141 @@ function chromeTargets(tab: TabState, call: BrowserCall): (BrowserTarget | null)
   return [];
 }
 
-export function createBrowserFacts(): BrowserFacts {
-  const servers = new Map<string, ServerState>();
+interface Observation {
+  call: BrowserCall;
+  text: string;
+}
 
-  function tabsOf(server: string): ServerState {
-    let tabs = servers.get(server);
-    if (tabs === undefined) {
-      tabs = new Map();
-      servers.set(server, tabs);
-    }
-    return tabs;
+function tabsOf(servers: Map<string, ServerState>, server: string): ServerState {
+  let tabs = servers.get(server);
+  if (tabs === undefined) {
+    tabs = new Map();
+    servers.set(server, tabs);
   }
+  return tabs;
+}
 
-  function tabOf(call: BrowserCall): TabState | null {
-    const key = tabKeyOf(call);
-    if (key === null) return null;
-    const tabs = tabsOf(call.server);
-    let tab = tabs.get(key);
-    if (tab === undefined) {
-      tab = freshTab();
-      tabs.set(key, tab);
-    }
-    return tab;
+function tabOf(servers: Map<string, ServerState>, call: BrowserCall): TabState | null {
+  const key = tabKeyOf(call);
+  if (key === null) return null;
+  const tabs = tabsOf(servers, call.server);
+  let tab = tabs.get(key);
+  if (tab === undefined) {
+    tab = freshTab();
+    tabs.set(key, tab);
   }
+  return tab;
+}
 
-  function observeChrome(call: BrowserCall, text: string): void {
-    if (call.tool === 'tabs_context_mcp') {
-      const tabs = tabsOf(CHROME_SERVER);
-      for (const [key, url] of parseTabsContext(text)) {
-        const tab = tabs.get(key);
-        if (tab === undefined) tabs.set(key, freshTab(url));
-        else if (tab.url !== url) {
-          forgetPage(tab);
-          tab.url = url;
-        }
-      }
-      return;
-    }
-    if (call.tool === 'browser_batch') {
-      observeBatch(call, text);
-      return;
-    }
-    const tab = tabOf(call);
-    if (tab === null) return;
-    applyChromeInput(tab, call);
-    if (call.tool === 'navigate') tab.url = parseNavigated(text);
-    if (call.tool === 'read_page') mergeRefs(tab, parseChromeRefs(text), false);
-    if (call.tool === 'find') mergeRefs(tab, parseChromeFind(text), true);
-  }
-
-  function observeBatch(call: BrowserCall, text: string): void {
-    const actions = Array.isArray(call.input.actions) ? call.input.actions : [];
-    const segments = batchSegments(text);
-    for (const action of actions) {
-      if (!isRecord(action) || typeof action.name !== 'string' || !isRecord(action.input)) return;
-      const at = segments.findIndex((segment) => segment.name === action.name);
-      if (at < 0) return;
-      const [segment] = segments.splice(0, at + 1).slice(-1);
-      observeChrome(
-        { server: CHROME_SERVER, tool: action.name, input: action.input },
-        segment?.text ?? '',
-      );
-    }
-  }
-
-  function observePlaywright(call: BrowserCall, text: string): void {
-    const tab = tabOf(call);
-    if (tab === null) return;
-    applyPlaywrightInput(tab, call);
-    const url = parsePlaywrightUrl(text);
-    if (url !== null && url !== tab.url) {
+function observeTabsContext(servers: Map<string, ServerState>, text: string): void {
+  const tabs = tabsOf(servers, CHROME_SERVER);
+  for (const [key, url] of parseTabsContext(text)) {
+    const tab = tabs.get(key);
+    if (tab === undefined) tabs.set(key, freshTab(url));
+    else if (tab.url !== url) {
       forgetPage(tab);
       tab.url = url;
     }
-    mergeRefs(tab, parsePlaywrightRefs(text), false);
   }
+}
 
-  function chromeBatchFacts(call: BrowserCall): Pick<CallFacts, 'pageUrl' | 'seen' | 'members'> {
-    const actions = Array.isArray(call.input.actions) ? call.input.actions : [];
-    const simulated = new Map<string, TabState>();
-    const members = actions.map((action) => {
-      if (!isRecord(action) || typeof action.name !== 'string' || !isRecord(action.input)) {
-        return { pageUrl: null, field: null, seen: { targets: [null] } } satisfies CallFacts;
-      }
-      const member: BrowserCall = { server: CHROME_SERVER, tool: action.name, input: action.input };
-      const key = tabKeyOf(member) ?? '';
-      const known = simulated.get(key) ?? tabsOf(CHROME_SERVER).get(key);
-      const tab = known === undefined ? freshTab() : cloneTab(known);
-      const facts: CallFacts = {
-        pageUrl: tab.url,
-        field: null,
-        seen: { targets: chromeTargets(tab, member) },
-      };
-      applyChromeInput(tab, member);
-      simulated.set(key, tab);
-      return facts;
+function observeChrome(servers: Map<string, ServerState>, { call, text }: Observation): void {
+  if (call.tool === 'tabs_context_mcp') {
+    observeTabsContext(servers, text);
+    return;
+  }
+  if (call.tool === 'browser_batch') {
+    observeBatch(servers, { call, text });
+    return;
+  }
+  const tab = tabOf(servers, call);
+  if (tab === null) return;
+  applyChromeInput(tab, call);
+  if (call.tool === 'navigate') tab.url = parseNavigated(text);
+  if (call.tool === 'read_page') {
+    mergeRefs(tab, { found: parseChromeRefs(text), keepTypes: false });
+  }
+  if (call.tool === 'find') mergeRefs(tab, { found: parseChromeFind(text), keepTypes: true });
+}
+
+function observeBatch(servers: Map<string, ServerState>, { call, text }: Observation): void {
+  const actions = Array.isArray(call.input.actions) ? call.input.actions : [];
+  const segments = batchSegments(text);
+  for (const action of actions) {
+    if (!isRecord(action) || typeof action.name !== 'string' || !isRecord(action.input)) return;
+    const at = segments.findIndex((segment) => segment.name === action.name);
+    if (at < 0) return;
+    const [segment] = segments.splice(0, at + 1).slice(-1);
+    observeChrome(servers, {
+      call: { server: CHROME_SERVER, tool: action.name, input: action.input },
+      text: segment?.text ?? '',
     });
-    return { pageUrl: members[0]?.pageUrl ?? null, seen: { targets: [] }, members };
   }
+}
 
+function observePlaywright(servers: Map<string, ServerState>, { call, text }: Observation): void {
+  const tab = tabOf(servers, call);
+  if (tab === null) return;
+  applyPlaywrightInput(tab, call);
+  const url = parsePlaywrightUrl(text);
+  if (url !== null && url !== tab.url) {
+    forgetPage(tab);
+    tab.url = url;
+  }
+  mergeRefs(tab, { found: parsePlaywrightRefs(text), keepTypes: false });
+}
+
+type PageFacts = Pick<CallFacts, 'pageUrl' | 'seen' | 'members'>;
+
+function chromeBatchFacts(servers: Map<string, ServerState>, call: BrowserCall): PageFacts {
+  const actions = Array.isArray(call.input.actions) ? call.input.actions : [];
+  const simulated = new Map<string, TabState>();
+  const members = actions.map((action) => {
+    if (!isRecord(action) || typeof action.name !== 'string' || !isRecord(action.input)) {
+      return { pageUrl: null, field: null, seen: { targets: [null] } } satisfies CallFacts;
+    }
+    const member: BrowserCall = { server: CHROME_SERVER, tool: action.name, input: action.input };
+    const key = tabKeyOf(member) ?? '';
+    const known = simulated.get(key) ?? tabsOf(servers, CHROME_SERVER).get(key);
+    const tab = known === undefined ? freshTab() : cloneTab(known);
+    const facts: CallFacts = {
+      pageUrl: tab.url,
+      field: null,
+      seen: { targets: chromeTargets(tab, member) },
+    };
+    applyChromeInput(tab, member);
+    simulated.set(key, tab);
+    return facts;
+  });
+  return { pageUrl: members[0]?.pageUrl ?? null, seen: { targets: [] }, members };
+}
+
+function factsForBrowserCall(servers: Map<string, ServerState>, browser: BrowserCall): PageFacts {
+  if (browser.server === CHROME_SERVER && browser.tool === 'browser_batch') {
+    return chromeBatchFacts(servers, browser);
+  }
+  const key = tabKeyOf(browser);
+  const tab = (key === null ? undefined : tabsOf(servers, browser.server).get(key)) ?? freshTab();
+  const targets =
+    browser.server === CHROME_SERVER
+      ? chromeTargets(tab, browser)
+      : playwrightTargets(tab, browser);
+  return { pageUrl: tab.url, seen: { targets } };
+}
+
+export function createBrowserFacts(): BrowserFacts {
+  const servers = new Map<string, ServerState>();
   return {
     observe(call, response) {
       const browser = browserCallOf(call);
       if (browser === null) return;
-      const text = resultText(response);
-      if (browser.server === CHROME_SERVER) observeChrome(browser, text);
-      else observePlaywright(browser, text);
+      const observation = { call: browser, text: resultText(response) };
+      if (browser.server === CHROME_SERVER) observeChrome(servers, observation);
+      else observePlaywright(servers, observation);
     },
     factsFor(call) {
       const browser = browserCallOf(call);
-      if (browser === null) return null;
-      if (browser.server === CHROME_SERVER && browser.tool === 'browser_batch') {
-        return chromeBatchFacts(browser);
-      }
-      const key = tabKeyOf(browser);
-      const tab = (key === null ? undefined : tabsOf(browser.server).get(key)) ?? freshTab();
-      const targets =
-        browser.server === CHROME_SERVER
-          ? chromeTargets(tab, browser)
-          : playwrightTargets(tab, browser);
-      return { pageUrl: tab.url, seen: { targets } };
+      return browser === null ? null : factsForBrowserCall(servers, browser);
     },
   };
 }

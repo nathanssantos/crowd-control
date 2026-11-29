@@ -153,7 +153,10 @@ describe('connector tools, by their annotations', () => {
       now: () => new Date('2026-11-28T12:00:00.000Z'),
       newId: (() => {
         let next = 0;
-        return () => `item-${String((next += 1))}`;
+        return () => {
+          next += 1;
+          return `item-${String(next)}`;
+        };
       })(),
     });
     gate.setConnectorTools([GMAIL], [GMAIL_SERVER]);
