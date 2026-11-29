@@ -1,40 +1,4 @@
 {
-  "reasons": {
-    "exports": "Exports no other module uses, in directories other lanes were changing on 2026-11-29 (the assistant service and brain, the extension, the runtime, the assistant screens, the daemon owner watch, the terminal message), and fixedRules in packages/assistant-brain/src/prompt.ts, a file the SIM memory watches. The list only shrinks."
-  },
-  "findings": [
-    "exports|apps/daemon/src/assistant-brain/services.ts|TERMINAL_RULES",
-    "exports|apps/daemon/src/assistant-brain/terminal-brain.ts|TranscriptFollower",
-    "exports|apps/daemon/src/assistant-brain/terminal-hook.ts|CONTEXT_WAIT_MS",
-    "exports|apps/daemon/src/assistant-brain/terminal-settings.ts|RESTART_CHECK_MS",
-    "exports|apps/daemon/src/assistant-brain/tools.ts|CONVERSATION_ALREADY_OPEN",
-    "exports|apps/daemon/src/assistant-brain/tools.ts|CONVERSATION_NOT_OPEN",
-    "exports|apps/daemon/src/assistant/folder-assistants.ts|assistantFileIn",
-    "exports|apps/daemon/src/assistant/native-voice.ts|DEFAULT_EFFORT_MENU_ID",
-    "exports|apps/daemon/src/assistant/native-voice.ts|EFFORT_MENU_PREFIX",
-    "exports|apps/daemon/src/assistant/native-voice.ts|MODEL_MENU_PREFIX",
-    "exports|apps/daemon/src/assistant/native-voice.ts|VOICE_MENU_PREFIX",
-    "exports|apps/daemon/src/assistant/voice-catalog.ts|SCRIPTED_VOICE_THAT_FAILS",
-    "exports|apps/daemon/src/owner-watch.ts|OWNER_CHECK_MS",
-    "exports|apps/extension/src/service/start-lock.ts|START_LOCK_LIFETIME_MS",
-    "exports|apps/extension/src/vscode/assistant-commands.ts|ESCAPE",
-    "exports|apps/extension/src/vscode/assistant-face.ts|ASSISTANT_VIEW",
-    "exports|apps/extension/src/vscode/dictation.ts|SPEAK_IN_TERMINAL_COMMAND",
-    "exports|apps/extension/src/vscode/dictation.ts|SPEAK_TO_SESSION_COMMAND",
-    "exports|apps/extension/src/vscode/dictation.ts|STOP_SPEAKING_COMMAND",
-    "exports|apps/web/src/features/assistant/PendingRequest.tsx|PendingRequestControls",
-    "exports|apps/web/src/features/assistant/useAssistantConversations.ts|PROJECT_PREFIX",
-    "exports|apps/web/src/features/assistant/useSurface.ts|asksForWidget",
-    "exports|apps/web/src/features/assistant/useSurface.ts|surfaceOf",
-    "exports|apps/web/src/features/terminal/terminalMessage.ts|SHOW_TERMINAL_MESSAGE_TYPE",
-    "exports|packages/assistant-brain/src/prompt.ts|fixedRules",
-    "exports|packages/assistant-runtime/src/persona.ts|CONVERSATION_CHOICES",
-    "exports|packages/assistant-runtime/src/persona.ts|RUNS_CHOICES",
-    "exports|packages/assistant-runtime/src/phrases.ts|CANCEL_PHRASES",
-    "exports|packages/assistant-runtime/src/phrases.ts|LOUDER_PHRASES",
-    "exports|packages/assistant-runtime/src/phrases.ts|QUIET_PHRASES",
-    "exports|packages/assistant-runtime/src/phrases.ts|SOFTER_PHRASES",
-    "exports|packages/assistant-runtime/src/phrases.ts|VOICE_BACK_PHRASES",
-    "exports|packages/assistant-runtime/src/runtime.ts|VOLUME_STEP"
-  ]
+  "reasons": {},
+  "findings": []
 }

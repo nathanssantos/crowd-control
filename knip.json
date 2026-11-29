@@ -14,8 +14,7 @@
     },
     "apps/daemon": {
       "project": ["src/**/*.ts"],
-      "ignoreDependencies": ["@types/ws"],
-      "ignoreBinaries": ["afplay"]
+      "ignoreDependencies": ["@types/ws"]
     },
     "apps/extension": {
       "project": ["src/**/*.ts"]
@@ -37,7 +36,6 @@
       "project": ["src/**/*.ts"]
     },
     "packages/quality": {
-      "entry": ["src/main.ts"],
       "project": ["src/**/*.ts"]
     },
     "packages/*": {
