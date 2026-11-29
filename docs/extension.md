@@ -71,6 +71,49 @@ A terminal session cannot be dismissed: it leaves the list when the person answe
 
 Loops and the embedded screens are under "The embedded screens", below.
 
+## Turning a feature off
+
+Four features can be turned off: "Precisa de você" ("Needs you"), "Sessões" ("Sessions"), "Loops" and the assistant.
+A feature that is off runs nothing in the background: no timer, no file watch, no process and no network. The choice
+lives in the service settings (`features` in `POST /api/settings`), so it survives a restart and applies to every
+window. Every feature starts on. Turning one back on starts its pieces again, without a restart.
+
+Where to switch:
+
+- the "..." menu of each view: "Desligar <função>" ("Turn <feature> off") for that view, and "Ligar <função>" ("Turn
+  <feature> on") for each feature that is off;
+- the command palette, which shows only the command that changes the current state;
+- the "Funções" ("Features") section of the settings screen.
+
+A feature that is off takes its view out of the sidebar, through a `when` clause on the view. The assistant also takes
+its status bar item, its shortcuts and its buttons on the session rows. While the assistant is off, the service refuses
+any change to it (`409 assistant_off`).
+
+Hiding a view through VS Code's own "Views and more actions" menu does not turn its feature off. VS Code does not tell
+the extension that a view was hidden there: `visible` is also false when the view is collapsed or when another
+container fills the sidebar. And the container's own "..." menu (`viewContainer/title`) is a proposed API, allowed only
+in the debug container (checked in VS Code 1.148).
+
+### What each feature needs
+
+A piece shared by several features keeps running while any of them is on.
+
+| Piece | Where | What it costs while on | Needed by |
+|---|---|---|---|
+| Terminal watch | service | a 15 s tick, and every hook event the terminals send | Needs you, Sessions, assistant |
+| Loop watch | service | a file watch on each project's `.claude/loops`, and a check of the folders every minute | Needs you, Loops, assistant |
+| Pending watch | service | a 1 min tick that reads each project's loops with Python | Needs you, assistant |
+| Source collection | service | the project's collection script (Python, and the network the skill uses), every "Conferir as fontes sozinho" ("Check the sources by itself") interval | Needs you |
+| Assistant | service | the persona file read every 400 ms, the helper app with the microphone and the face window, the voice process with its whisper servers, the Claude session and the spare checker session | assistant |
+| Loops refresh | extension | a 1 min read of the loops of every project | Loops |
+| Window alert | extension | a notification when a session starts waiting | Needs you |
+| Assistant face | extension | the status bar item, the view and the window's folders sent to the service on focus | assistant |
+
+The rest is not a feature and keeps running: the connection to the service, the account usage reading (every 5 min and
+after a turn, only for registered accounts), the window presence, the owner watch and the hooks installed in Claude
+Code. The hooks stay installed because the person installed them. With the three features that watch the terminals
+off, the service drops what the hooks send.
+
 ## The alert in the window
 
 When a session starts waiting, a VS Code window shows a notification: the project, the session title and what it waits
