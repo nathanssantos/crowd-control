@@ -1,0 +1,83 @@
+import { TOKEN_SCHEME } from '@crowd-control/protocol';
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import type { TerminalBrain } from './terminal-brain.ts';
+
+export const TERMINAL_HOOK_PATH = '/hooks/assistant-terminal';
+export const CONTEXT_WAIT_MS = 1000 * 15; // 15 s
+
+const hookSchema = z.looseObject({
+  hook_event_name: z.string(),
+  prompt: z.string().optional(),
+  transcript_path: z.string().max(4_096).optional(),
+});
+
+export interface TerminalHookOptions {
+  holdsSecret: (candidate: string | undefined) => boolean;
+  brain: Pick<TerminalBrain, 'prompted' | 'stopped'>;
+  active: () => boolean;
+  ended: () => void;
+  contextWaitMs?: number;
+}
+
+function secretOf(header: string | string[] | undefined): string | undefined {
+  const value = Array.isArray(header) ? header[0] : header;
+  const prefix = `${TOKEN_SCHEME} `;
+  return value?.startsWith(prefix) ? value.slice(prefix.length) : undefined;
+}
+
+function withinTime<T>(work: Promise<T>, waitMs: number, fallback: T): Promise<T> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      resolve(fallback);
+    }, waitMs);
+    timer.unref();
+    void work.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      () => {
+        clearTimeout(timer);
+        resolve(fallback);
+      },
+    );
+  });
+}
+
+export function registerTerminalHook(server: FastifyInstance, options: TerminalHookOptions): void {
+  server.post(TERMINAL_HOOK_PATH, async (request, reply) => {
+    if (request.headers.origin !== undefined) {
+      return reply.code(403).send({ error: 'from_a_browser' });
+    }
+    if (!options.holdsSecret(secretOf(request.headers.authorization))) {
+      return reply.code(401).send({ error: 'not_signed_in' });
+    }
+    const parsed = hookSchema.safeParse(request.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'not_a_hook' });
+    if (!options.active()) return reply.code(204).send();
+    const hook = parsed.data;
+    const transcriptPath = hook.transcript_path ?? null;
+    switch (hook.hook_event_name) {
+      case 'UserPromptSubmit': {
+        const context = await withinTime(
+          options.brain.prompted({ prompt: hook.prompt ?? '', transcriptPath }),
+          options.contextWaitMs ?? CONTEXT_WAIT_MS,
+          null,
+        );
+        if (context === null) return reply.code(204).send();
+        return reply.send({
+          hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: context },
+        });
+      }
+      case 'Stop':
+        options.brain.stopped({ transcriptPath });
+        return reply.code(204).send();
+      case 'SessionEnd':
+        options.ended();
+        return reply.code(204).send();
+      default:
+        return reply.code(204).send();
+    }
+  });
+}

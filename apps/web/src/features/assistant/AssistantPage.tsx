@@ -294,7 +294,7 @@ export function AssistantPage() {
   const volumeId = useId();
   const [volumeOpen, setVolumeOpen] = useState(false);
   const { status } = view;
-  const blocked = status.muted || status.reason !== null || status.handedOverTo !== null;
+  const blocked = status.muted || status.reason !== null;
   const compact = surface === 'widget-compact';
   const changeNotice = changeNoticeOf(view);
   const silent = !speaksAloud(settings);

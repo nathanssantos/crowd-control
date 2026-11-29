@@ -14,6 +14,7 @@ import { NotFound } from '../errors.ts';
 import type { AuthorizationFlow } from './authorization.ts';
 import type { EventCommandChannel } from './command-channel.ts';
 import type { HandOverService } from './hand-over.ts';
+import { registerTerminalHook, type TerminalHookOptions } from './terminal-hook.ts';
 import { registerToolHttp, type ToolHttpOptions } from './tool-http.ts';
 
 export interface AssistantBrainRoutes {
@@ -22,6 +23,7 @@ export interface AssistantBrainRoutes {
   handOver: Pick<HandOverService, 'open' | 'takeBack' | 'current'>;
   commands: Pick<EventCommandChannel, 'claim' | 'finish'>;
   tools: ToolHttpOptions;
+  terminalHook?: TerminalHookOptions;
 }
 
 interface OfItem {
@@ -92,4 +94,5 @@ export function registerAssistantBrainRoutes(
   );
 
   registerToolHttp(server, routes.tools);
+  if (routes.terminalHook) registerTerminalHook(server, routes.terminalHook);
 }

@@ -653,17 +653,18 @@ describe('the conversation in Claude Code', () => {
     );
   });
 
-  it('handed over, the face says so, blocks talking, and offers the terminal back', async () => {
+  it('also open in Claude Code, the face says so, talking still works, and it offers the terminal', async () => {
     const { postMessage } = embedPage();
-    const { user } = renderFace({ status: { state: 'handed_over', handedOverTo: 't1' } });
-    expect(screen.getByRole('status')).toHaveTextContent(`${NAME}: No Claude Code`);
+    const { user } = renderFace({ status: { state: 'idle', handedOverTo: 't1' } });
     expect(
-      screen.getByText('Aberto no Claude Code. A conversa continua no terminal.'),
+      screen.getByText(
+        'Também aberta no Claude Code. O que você fala ou digita aparece nos dois lugares.',
+      ),
     ).toBeInTheDocument();
     expect(
-      screen.getByText('Feche o terminal para a conversa voltar para cá.'),
+      screen.getByText('Fechar o terminal não perde nada: a conversa continua aqui.'),
     ).toBeInTheDocument();
-    expect(talkButton()).toBeDisabled();
+    expect(talkButton()).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Abrir no Claude Code' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Mostrar o terminal' }));
     expect(postMessage).toHaveBeenCalledWith(
@@ -673,7 +674,7 @@ describe('the conversation in Claude Code', () => {
   });
 
   it('handed over in a browser, there is no terminal to show', () => {
-    renderFace({ status: { state: 'handed_over', handedOverTo: 't1' } });
+    renderFace({ status: { state: 'idle', handedOverTo: 't1' } });
     expect(screen.queryByRole('button', { name: 'Mostrar o terminal' })).toBeNull();
   });
 });

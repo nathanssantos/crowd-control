@@ -18,6 +18,8 @@ import type { ProjectCards } from './project-cards.ts';
 import type { ProjectFiles } from './project-files.ts';
 
 export const NOT_AVAILABLE_YET = 'Esta ferramenta ainda não está disponível neste serviço.';
+export const CONVERSATION_ALREADY_OPEN = 'A conversa já está aberta no Claude Code.';
+export const CONVERSATION_NOT_OPEN = 'A conversa não está aberta no Claude Code.';
 const PAUSED_BY_THE_ASSISTANT = 'Pausado pelo assistente, a pedido da pessoa.';
 const MAX_JSON_CHARS = 4_000;
 
@@ -37,6 +39,7 @@ export interface ToolExecutorDependencies {
   saidAt: (utteranceId: string) => string;
   openSession: (input: AssistantToolInput<'open_session'>) => Promise<ToolAnswer>;
   desktop: () => AssistantDesktop | null;
+  conversation?: { open: () => boolean; close: () => Promise<boolean> };
   realBrowser: () => string | null;
   readRuleSource: (input: AssistantToolInput<'read_rule_source'>) => string;
 }
@@ -168,6 +171,16 @@ export function createToolExecutors(dependencies: ToolExecutorDependencies): Too
       dependencies.stopSpeaking();
       return Promise.resolve(said('Parei de falar.'));
     },
+    conversation_open: () =>
+      Promise.resolve(
+        dependencies.conversation?.open() === true
+          ? said('A conversa abre no Claude Code assim que esta resposta terminar.')
+          : refused(CONVERSATION_ALREADY_OPEN),
+      ),
+    conversation_close: async () =>
+      (await dependencies.conversation?.close()) === true
+        ? said('A conversa fecha no Claude Code e volta para cá.')
+        : refused(CONVERSATION_NOT_OPEN),
     quiet_mode: ({ on }) => {
       dependencies.updateAssistantSettings({ voiceOn: !on });
       return Promise.resolve(said(on ? 'Sem voz: respondo só em texto.' : 'Voz de volta.'));

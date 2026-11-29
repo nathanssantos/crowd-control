@@ -3,11 +3,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DomainEvent, EventEnvelope, TerminalPurpose } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
-import { createHandOver, shellQuoted } from './hand-over.ts';
+import {
+  createHandOver,
+  shellQuoted,
+  terminalHookCurlConfig,
+  terminalHookSettings,
+} from './hand-over.ts';
 
 const SECRET = 'tool-secret-0123456789-abcdefghijklmnopqrstuvwxyz';
 
-function setup(options: { sessionId?: string | null; failOpen?: boolean } = {}) {
+function setup(options: { sessionId?: string | null; failOpen?: boolean; synced?: boolean } = {}) {
   const dataDirectory = mkdtempSync(join(tmpdir(), 'crowd-control-hand-over-'));
   const events: DomainEvent[] = [];
   const opened: TerminalPurpose[] = [];
@@ -20,6 +25,9 @@ function setup(options: { sessionId?: string | null; failOpen?: boolean } = {}) 
     persona: () => ({ name: 'Case', prompt: "Fala curta, sem 'aspas'." }),
     toolsUrl: 'http://127.0.0.1:4317/mcp/assistant',
     toolsSecret: SECRET,
+    ...(options.synced
+      ? { hookUrl: 'http://127.0.0.1:4317/hooks/assistant-terminal', rules: 'Regras fixas.' }
+      : {}),
     openTerminal: (purpose) => {
       opened.push(purpose);
       return options.failOpen
@@ -62,6 +70,38 @@ describe('open in Claude Code', () => {
         },
       },
     });
+  });
+
+  it('synced, the terminal gets its own hooks and the fixed rules, and the files go away when it comes back', async () => {
+    const { service } = setup({ synced: true });
+    const { command } = await service.commandFor();
+    expect(command).toContain(
+      shellQuoted("Regras fixas.\n\nSeu nome é Case.\n\nFala curta, sem 'aspas'."),
+    );
+    const settingsFile = /--settings '([^']+)'/u.exec(command)?.[1] ?? '';
+    expect(statSync(settingsFile).mode & 0o777).toBe(0o600);
+    const settings = JSON.parse(readFileSync(settingsFile, 'utf8')) as ReturnType<
+      typeof terminalHookSettings
+    >;
+    expect(Object.keys(settings.hooks)).toEqual(['UserPromptSubmit', 'Stop', 'SessionEnd']);
+    expect(settings.hooks.UserPromptSubmit).toEqual([
+      {
+        hooks: [
+          { type: 'command', command: expect.stringContaining('--config') as unknown, timeout: 20 },
+        ],
+      },
+    ]);
+    expect(settings.hooks.Stop?.[0]).toMatchObject({ hooks: [{ async: true }] });
+    const curlFile =
+      /--config '([^']+)'/u.exec(JSON.stringify(settings).replaceAll('\\', ''))?.[1] ?? '';
+    expect(readFileSync(curlFile, 'utf8')).toBe(
+      terminalHookCurlConfig('http://127.0.0.1:4317/hooks/assistant-terminal', SECRET),
+    );
+    expect(command).not.toContain(SECRET);
+    await service.open();
+    service.takeBack('asked');
+    expect(existsSync(settingsFile)).toBe(false);
+    expect(existsSync(curlFile)).toBe(false);
   });
 
   it('opening releases the conversation and opens a terminal for it', async () => {
