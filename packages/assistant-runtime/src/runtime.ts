@@ -205,6 +205,8 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     assistantId,
     conversation,
     conversationTitle,
+    model: settings().model,
+    effort: settings().effort,
     state:
       reason !== null
         ? 'unavailable'
