@@ -465,7 +465,6 @@ function fallAsleep(core: Core, sleep: { tone: boolean }): void {
   if (core.conversation !== 'open') return;
   core.conversation = 'asleep';
   cancelTimer(core, 'conversation');
-  cancelTimer(core, 'turn_listening');
   send(core, { kind: 'follow_up', seconds: null });
   if (core.phase === 'listening' && core.talk === 'none') core.phase = 'idle';
   if (sleep.tone && speaksAloud(core.options.settings()))
@@ -585,7 +584,6 @@ function finishTurn(core: Core): void {
   const waits = finished.waitsForYou && !finished.caption.cut;
   core.turn = null;
   unduck(core);
-  cancelTimer(core, 'turn_listening');
   if (foreground) core.phase = waits ? 'waiting' : 'idle';
   if (speaksAloud(core.options.settings()) && finished.listensAfter) armWindow(core);
   sendQueuedRequests(core);
@@ -1174,7 +1172,6 @@ function onTurnFailed(core: Core, failed: Turn): void {
   core.turn = failed;
   showTurn(core, { outcome: 'failed' });
   core.turn = null;
-  cancelTimer(core, 'turn_listening');
   if (core.phase === 'thinking' || core.phase === 'speaking') core.phase = 'idle';
   sendQueuedRequests(core);
 }

@@ -2151,6 +2151,7 @@ describe('what the person says while the assistant own turn is running', () => {
     raw.emit(heard('e manda por email'));
     raw.emit(heard('para'));
     expect(personLine(rig, 'para')?.outcome).toBe('done');
+    expect(thinker.sent).toHaveLength(1);
     end();
     expect(thinker.sent.map((turn) => turn.text)).toEqual([
       'abre o relatório',
@@ -2190,6 +2191,7 @@ describe('what the person says while the assistant own turn is running', () => {
   it('a turn that fails still sends what was waiting', () => {
     const { raw, thinker, first } = working();
     raw.emit(heard('e manda por email'));
+    expect(thinker.sent).toHaveLength(1);
     thinker.emit({ kind: 'failed', turnId: first, reason: 'caiu' });
     expect(thinker.sent.at(-1)?.text).toBe('e manda por email');
   });
@@ -2209,14 +2211,18 @@ describe('what the person says while the assistant own turn is running', () => {
 
   it('the listening through the turn stops when the turn ends, and the window after the answer takes over', () => {
     const { rig, end } = working();
-    end();
-    const afterTheEnd = rig.commands().length;
-    rig.clock.advance(DEFAULT_ASSISTANT_SETTINGS.conversationIdleSeconds * 1000 - 1);
-    expect(
+    const windowMs = DEFAULT_ASSISTANT_SETTINGS.conversationIdleSeconds * 1000;
+    const followUps = (from: number) =>
       rig
         .commands()
-        .slice(afterTheEnd)
-        .map((command) => command.kind),
-    ).not.toContain('follow_up');
+        .slice(from)
+        .filter((command) => command.kind === 'follow_up').length;
+    const duringTheTurn = rig.commands().length;
+    rig.clock.advance(windowMs);
+    expect(followUps(duringTheTurn)).toBeGreaterThan(0);
+    end();
+    const afterTheEnd = rig.commands().length;
+    rig.clock.advance(windowMs - 1);
+    expect(followUps(afterTheEnd)).toBe(0);
   });
 });
