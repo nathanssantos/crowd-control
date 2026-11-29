@@ -212,8 +212,7 @@ test('the Sessions view attaches the voice to a session of this window through t
   await window().getByRole('tab', { name: 'Crowd Control' }).click();
   const session = window()
     .getByRole('tree', { name: 'Sessões' })
-    .getByRole('treeitem', { name: /^Sessão sem título\./ })
-    .first();
+    .getByRole('treeitem', { name: /^mostra o diff da vitrine\./ });
   await expect(session).toBeVisible();
   await session.click();
   await session.getByRole('button', { name: 'Falar com esta sessão pelo assistente' }).click();
