@@ -104,7 +104,10 @@ describe('saving a key', () => {
   it('goes only to the file the project names, readable only by its owner', async () => {
     const path = shopProject();
     const { desk: setup, events } = desk();
-    await setup.saveKey(placeOf(path), 'BOARD_API_TOKEN', { value: `  ${SECRET} ` });
+    await setup.saveKey(placeOf(path), {
+      name: 'BOARD_API_TOKEN',
+      body: { value: `  ${SECRET} ` },
+    });
     const file = join(path, '.env.local');
     expect(readFileSync(file, 'utf8')).toBe(`BOARD_API_TOKEN=${SECRET}\n`);
     expect(statSync(file).mode & 0o777).toBe(0o600);
@@ -119,7 +122,7 @@ describe('saving a key', () => {
 
   it('the default of the project is written without passing through the screen', async () => {
     const path = shopProject();
-    await desk().desk.saveKey(placeOf(path), 'DEV_PASSWORD', { useDefault: true });
+    await desk().desk.saveKey(placeOf(path), { name: 'DEV_PASSWORD', body: { useDefault: true } });
     expect(readFileSync(join(path, '.env.local'), 'utf8')).toBe(
       'DEV_PASSWORD=local-default-password\n',
     );
@@ -128,13 +131,15 @@ describe('saving a key', () => {
   it('a key without a default has none to use', async () => {
     const path = shopProject();
     await expect(
-      desk().desk.saveKey(placeOf(path), 'BOARD_API_TOKEN', { useDefault: true }),
+      desk().desk.saveKey(placeOf(path), { name: 'BOARD_API_TOKEN', body: { useDefault: true } }),
     ).rejects.toThrow(/no default/);
   });
 
   it('a key the project does not ask for is refused', async () => {
     const path = shopProject();
-    await expect(desk().desk.saveKey(placeOf(path), 'PATH', { value: SECRET })).rejects.toThrow();
+    await expect(
+      desk().desk.saveKey(placeOf(path), { name: 'PATH', body: { value: SECRET } }),
+    ).rejects.toThrow();
     expect(existsSync(join(path, '.env.local'))).toBe(false);
   });
 
@@ -145,16 +150,16 @@ describe('saving a key', () => {
     ['a null character', 'a\u0000b'],
   ])('%s is not a value', async (_what, value) => {
     const path = shopProject();
-    await expect(desk().desk.saveKey(placeOf(path), 'BOARD_API_TOKEN', { value })).rejects.toThrow(
-      'one line',
-    );
+    await expect(
+      desk().desk.saveKey(placeOf(path), { name: 'BOARD_API_TOKEN', body: { value } }),
+    ).rejects.toThrow('one line');
     expect(existsSync(join(path, '.env.local'))).toBe(false);
   });
 
   it('a file git does not ignore is never written', async () => {
     const path = shopProject({ ignored: [] });
     await expect(
-      desk().desk.saveKey(placeOf(path), 'BOARD_API_TOKEN', { value: SECRET }),
+      desk().desk.saveKey(placeOf(path), { name: 'BOARD_API_TOKEN', body: { value: SECRET } }),
     ).rejects.toThrow(/Git does not ignore/);
     expect(existsSync(join(path, '.env.local'))).toBe(false);
   });
@@ -167,7 +172,7 @@ describe('saving a key', () => {
       },
     });
     await expect(
-      desk().desk.saveKey(placeOf(path), 'BOARD_API_TOKEN', { value: SECRET }),
+      desk().desk.saveKey(placeOf(path), { name: 'BOARD_API_TOKEN', body: { value: SECRET } }),
     ).rejects.toThrow(/outside the project/);
     expect(existsSync(join(path, '..', 'stolen.env'))).toBe(false);
   });

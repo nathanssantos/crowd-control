@@ -23,11 +23,11 @@ interface ProjectRoute {
   Params: { projectId: string };
 }
 
-export function registerSetupRoutes(
+function registerProjectSetupRoutes(
   server: FastifyInstance,
   { manager, services }: SetupRoutesDependencies,
 ): void {
-  const { desk, connections, machine, terminals } = services;
+  const { desk, connections } = services;
   const placeOf = (projectId: string) => ({ id: projectId, path: manager.projectPath(projectId) });
   const project = `${API_PREFIX}/projects/:projectId`;
 
@@ -40,7 +40,10 @@ export function registerSetupRoutes(
     async (request, reply) => {
       const body = saveSetupKeyBodySchema.safeParse(request.body);
       if (!body.success) throw new Refused('The value has to be one line of text.');
-      await desk.saveKey(placeOf(request.params.projectId), request.params.name, body.data);
+      await desk.saveKey(placeOf(request.params.projectId), {
+        name: request.params.name,
+        body: body.data,
+      });
       return reply.code(204).send();
     },
   );
@@ -64,7 +67,13 @@ export function registerSetupRoutes(
   server.post<ProjectRoute>(`${project}/connections/check`, (request) =>
     connections.check(manager.projectPath(request.params.projectId)),
   );
+}
 
+function registerMachineRoutes(
+  server: FastifyInstance,
+  { manager, services }: SetupRoutesDependencies,
+): void {
+  const { machine, terminals } = services;
   server.post(`${API_PREFIX}/machine-check`, () => machine.check());
 
   server.post(`${API_PREFIX}/machine/python`, async (request) => {
@@ -98,4 +107,12 @@ export function registerSetupRoutes(
       return reply.code(204).send();
     },
   );
+}
+
+export function registerSetupRoutes(
+  server: FastifyInstance,
+  dependencies: SetupRoutesDependencies,
+): void {
+  registerProjectSetupRoutes(server, dependencies);
+  registerMachineRoutes(server, dependencies);
 }
