@@ -184,7 +184,9 @@ test('an edit of the persona reaches the next turn of the simulated brain, and a
   await expect(face().getByRole('alert')).toContainText('erro na linha 3', { timeout: 10_000 });
   await talk(TARGET, 'tap');
   await simulate(TARGET, { kind: 'say', text: 'e o humor agora', durationMs: 150 });
-  await expect(face().getByRole('listitem').last()).toContainText('Humor em 40 por cento.');
+  await expect
+    .poll(async () => (await assistantOf(TARGET)).view.captions.at(-1)?.text ?? '')
+    .toContain('Humor em 40 por cento.');
   await saveShot(window(), 'assistant-persona-problem');
   await command('Crowd Control: Restaurar a personalidade padrão');
   await expect(notice('Info', `A personalidade de ${NAME} voltou ao padrão.`)).toBeVisible();
