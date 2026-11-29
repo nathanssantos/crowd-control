@@ -1,14 +1,17 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { BASELINE_USAGE, runBaselineCommand } from './baseline-command.ts';
 import { licenceListingSchema, licencePolicySchema, licenceViolations } from './licences.ts';
 import { type Measurement, ratchetsSchema, ratchetVerdict, recordedLower } from './ratchet.ts';
 
 export const LICENCE_POLICY_FILE = 'packages/quality/policy/licences.json';
 export const RATCHETS_FILE = 'packages/quality/policy/ratchets.json';
 const INDENT = 2;
-const USAGE =
-  'Usage: quality licences | quality ratchet <name> <count> | quality record <name> <count>';
+const USAGE = [
+  'Usage: quality licences | quality ratchet <name> <count> | quality record <name> <count>',
+  BASELINE_USAGE,
+].join('\n');
 
 export interface CliEnvironment {
   args: readonly string[];
@@ -59,6 +62,7 @@ function recordRatchet(environment: CliEnvironment, measured: Measurement): CliO
 export function runQuality(environment: CliEnvironment): CliOutcome {
   const [command, name, countText] = environment.args;
   if (command === 'licences') return checkLicences(environment);
+  if (command?.startsWith('baseline-') === true) return runBaselineCommand(environment);
   const count = countFrom(countText);
   if (name === undefined || count === null) return { exitCode: 1, lines: [USAGE] };
   if (command === 'ratchet') return checkRatchet(environment, { name, count });

@@ -11,8 +11,10 @@ import {
   runQuality,
 } from './cli.ts';
 
-const USAGE =
-  'Usage: quality licences | quality ratchet <name> <count> | quality record <name> <count>';
+const USAGE = [
+  'Usage: quality licences | quality ratchet <name> <count> | quality record <name> <count>',
+  'Usage: quality baseline-check|baseline-shrink|baseline-accept <name> <ruff|swiftlint|mypy> <folder the tool ran in> <report file>',
+].join('\n');
 const REPOSITORY_ROOT = resolve(import.meta.dirname, '../../..');
 
 function workspace(): string {
