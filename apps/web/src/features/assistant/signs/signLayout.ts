@@ -16,8 +16,7 @@ const ASLEEP_LASH_SPOTS = [-0.62, 0, 0.62];
 const LISTENING_LOOP = 0.2;
 const MUTED_GAP = 0.13;
 
-export const RESTING_FIGURES = ['asleep', 'listening', 'muted'] as const;
-export type RestingFigure = (typeof RESTING_FIGURES)[number];
+export type RestingFigure = 'asleep' | 'listening' | 'muted';
 
 export interface Canvas {
   width: number;
@@ -29,7 +28,7 @@ export interface PlacedPath {
   ink: Float32Array;
 }
 
-export function signBoxOf(canvas: Canvas): number {
+function signBoxOf(canvas: Canvas): number {
   return Math.min(canvas.width, canvas.height) * SIGN_SHARE_OF_SIDE;
 }
 
@@ -123,9 +122,16 @@ function figurePath(figure: RestingFigure, canvas: Canvas): SignPath {
   return { fit: 'symbol', motion: 'still', width: canvas.width, height: canvas.height, strokes };
 }
 
+const placedFigures = new Map<string, PlacedPath>();
+
 export function placedFigure(figure: RestingFigure, canvas: Canvas): PlacedPath {
+  const key = `${figure}:${String(canvas.width)}x${String(canvas.height)}`;
+  const known = placedFigures.get(key);
+  if (known !== undefined) return known;
   const path = resampled(figurePath(figure, canvas));
-  return { points: path.points, ink: path.ink };
+  const placed = { points: path.points, ink: path.ink };
+  placedFigures.set(key, placed);
+  return placed;
 }
 
 export function bobbed(
