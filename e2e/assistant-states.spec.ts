@@ -15,6 +15,7 @@ const WINDOW = [1, 1.35, 1.7, 2.05];
 const GRID = 28;
 const LIT = 70;
 const FARTHEST_APART = 0.25;
+const SIGN_IS_OVER_MS = 1000 * 3; // 3 s
 
 type Mask = boolean[];
 
@@ -147,4 +148,23 @@ test('the guess strip hides the names until asked, and shuffles', async ({ page 
   for (const name of NAMES) await expect(strip.getByText(name, { exact: true })).toBeVisible();
   await strip.getByRole('button', { name: 'Embaralhar' }).click();
   await expect(strip.locator('[data-guess]')).toHaveCount(GUESSES.length);
+});
+
+test('muting and falling asleep each open with a short sign, then the line keeps its shape', async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto('/assistant/signs?theme=dark&size=compact&conversation=open');
+  const face = page.locator('[data-face-size] canvas');
+  await expect(face).toHaveAttribute('data-rest', 'line');
+  await page.getByRole('radio', { name: 'No mudo' }).click();
+  await expect(face).toHaveAttribute('data-showing', 'refused');
+  await expect(face).toHaveAttribute('data-showing', '', { timeout: SIGN_IS_OVER_MS });
+  await expect(face).toHaveAttribute('data-rest', 'figure:muted');
+  await page.getByRole('radio', { name: 'Pronto' }).click();
+  await expect(face).toHaveAttribute('data-rest', 'line');
+  await page.getByRole('radio', { name: 'Dormindo' }).click();
+  await expect(face).toHaveAttribute('data-showing', 'sleep');
+  await expect(face).toHaveAttribute('data-showing', '', { timeout: SIGN_IS_OVER_MS });
+  await expect(face).toHaveAttribute('data-rest', 'figure:asleep');
 });

@@ -25,6 +25,7 @@ import {
   type RestingShape,
   resolvedShape,
   restingTimeline,
+  type SignTimeline,
   shapeAt,
 } from './signs/signMotion.ts';
 import { type FaceRest, restKeyOf } from './signs/stateShapes.ts';
@@ -336,6 +337,12 @@ function signPaths(): (sign: FaceSign) => ResampledPath | null {
   };
 }
 
+function showingOf(timeline: SignTimeline): string {
+  const { request } = timeline;
+  if (request === null || timeline.returnsAtMs === null) return '';
+  return request.kind === 'symbol' ? request.id : 'text';
+}
+
 export function startFace(canvas: HTMLCanvasElement, inputs: FaceInputs): () => void {
   const painter = webglPainter(canvas) ?? linePainter(canvas);
   canvas.dataset.renderer = painter?.kind ?? 'none';
@@ -403,6 +410,8 @@ export function startFace(canvas: HTMLCanvasElement, inputs: FaceInputs): () => 
         };
     const signState = drawing === null ? 'none' : 'drawing';
     if (canvas.dataset.sign !== signState) canvas.dataset.sign = signState;
+    const showing = showingOf(timeline);
+    if (canvas.dataset.showing !== showing) canvas.dataset.showing = showing;
     painter.draw({
       width,
       height,

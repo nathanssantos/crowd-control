@@ -147,7 +147,12 @@ export function SignsGalleryPage() {
             onCheckedChange={setStateShapes}
           />
         </div>
-        <SignsGuessStrip levels={levels} reducedMotion={reducedMotion} stillAt={asked.stillAt} />
+        <SignsGuessStrip
+          levels={levels}
+          reducedMotion={reducedMotion}
+          stateShapes={stateShapes}
+          stillAt={asked.stillAt}
+        />
         <section aria-labelledby="signs-title" className="flex flex-col gap-2">
           <h2 id="signs-title" className="text-sm font-semibold">
             {words.signs}

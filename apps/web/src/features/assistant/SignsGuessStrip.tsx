@@ -36,10 +36,12 @@ function shuffled(guesses: readonly Guess[]): Guess[] {
 export function SignsGuessStrip({
   levels,
   reducedMotion,
+  stateShapes,
   stillAt,
 }: {
   levels: RefObject<LevelsFrame | null>;
   reducedMotion: boolean;
+  stateShapes: boolean;
   stillAt: number | null;
 }) {
   const [order, setOrder] = useState<Guess[]>([...GUESSES]);
@@ -75,6 +77,7 @@ export function SignsGuessStrip({
                 conversation={guess.conversation}
                 levels={levels}
                 reducedMotion={reducedMotion}
+                stateShapes={stateShapes}
                 lineColor={THEME_LINE_COLOR}
                 {...(stillAt === null ? {} : { stillAt })}
               />

@@ -322,6 +322,7 @@ export function AssistantPage() {
   const line = (
     <OscilloscopeLine
       state={status.state}
+      conversation={status.conversation}
       levels={levels}
       reducedMotion={reducedMotion}
       lineColor={settings.color ?? THEME_LINE_COLOR}
