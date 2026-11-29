@@ -1,122 +1,125 @@
-# Medições da voz — fase T0
+# Voice measurements — phase T0
 
-Medido em 28/11/2026, num Apple M3 Pro com 18 GB de memória, macOS 27.2. Cada número tem a sua data e a sua máquina:
-estes. Quem mede de novo roda `voice/scripts/measure.sh <nome> <frase> [frase…]` e lê os resultados em
+Measured on 28/11/2026, on an Apple M3 Pro with 18 GB of memory, macOS 27.2. Every number has its date and its machine:
+these. To measure again, run `voice/scripts/measure.sh <nome> <frase> [frase…]` and read the results in
 `.local/assistant-work/results/`.
 
-## Antes de ler: as vozes são sintéticas
+## Before reading: the voices are synthetic
 
-Todo o áudio de teste saiu de arquivo, nunca do microfone nem dos alto-falantes:
+All the test audio came from files, never from the microphone or the speakers:
 
-- as vozes do macOS em português do Brasil, gravadas em arquivo com `say -o … --data-format=LEI16@16000` (Eddy, Flo,
-  Luciana, Reed, Rocko, Sandy, Shelley, Grandma e Grandpa);
-- o próprio Kokoro (`pm_alex`, `pm_santa` e `pf_dora`), reamostrado para 16 kHz.
+- the macOS Brazilian Portuguese voices, recorded to file with `say -o … --data-format=LEI16@16000` (Eddy, Flo,
+  Luciana, Reed, Rocko, Sandy, Shelley, Grandma and Grandpa);
+- Kokoro itself (`pm_alex`, `pm_santa` and `pf_dora`), resampled to 16 kHz.
 
-**Voz sintética dá número otimista em algumas coisas e pessimista em outras.** Ela é limpa, sem ruído e sem eco, o que
-favorece o reconhecimento. Mas as vozes em português leem mal as palavras em inglês ("Slack" sai "os like", "Teams" sai
-"tems"), e muitos erros abaixo são da voz, não do whisper. **A medição de verdade pede gravações do dono:** cada frase
-de chamada, os comandos do dia a dia e áudio real sem a frase, para contar o disparo à toa (plano, seção 12).
+**A synthetic voice gives optimistic numbers on some things and pessimistic ones on others.** It is clean, with no noise
+and no echo, which helps recognition. But the Portuguese voices read English words badly ("Slack" comes out "os like",
+"Teams" comes out "tems"), and many errors below come from the voice, not from whisper. **The real measurement needs
+recordings of the owner:** each wake phrase, the everyday commands and real audio without the phrase, to count false
+triggers (plan, section 12).
 
 ## Downloads
 
-Tudo em `.local/assistant-models/`, no worktree. Fontes, tamanhos e somas conferidos pelo `pnpm voice:setup`, que grava
-`manifest.json` com a URL, o tamanho, o SHA-256 e o tempo de cada arquivo.
+Everything in `.local/assistant-models/`, in the worktree. Sources, sizes and checksums checked by `pnpm voice:setup`, which
+writes `manifest.json` with the URL, the size, the SHA-256 and the time of each file.
 
-| Arquivo | Fonte | Bytes | SHA-256 | Soma publicada conferida | Tempo |
+| File | Source | Bytes | SHA-256 | Published checksum checked | Time |
 |---|---|---|---|---|---|
-| `ggml-large-v3-turbo.bin` | huggingface.co/ggerganov/whisper.cpp, revisão `5359861c` | 1.624.555.275 | `1fc70f77…e8e2bc69` | SHA-256 do Hugging Face e SHA-1 `4af2b29d…` do README do whisper.cpp | 212,3 s |
-| `ggml-small.bin` | o mesmo | 487.601.967 | `1be3a9b2…ffea987b` | SHA-256 do Hugging Face e SHA-1 `55356645…` do README | 45,9 s |
-| `kokoro-v1_0.pth` | huggingface.co/hexgrad/Kokoro-82M, revisão `f3ff3571` | 327.212.226 | `496dba11…f18ad1e4` | SHA-256 do Hugging Face | 32,6 s |
-| `config.json` (Kokoro) | o mesmo | 2.351 | `5abb01e2…9b43c17f` | SHA-1 do blob no git | 0,2 s |
-| `voices/pm_alex.pt` | o mesmo | 523.425 | `cf0ba8c5…b188a526` | SHA-256 do Hugging Face | 1,7 s |
-| `voices/pm_santa.pt` | o mesmo | 523.430 | `d4210316…d7198c29` | SHA-256 do Hugging Face | 1,5 s |
-| `voices/pf_dora.pt` | o mesmo | 523.425 | `07e4ff98…f51f5eb7` | SHA-256 do Hugging Face | 1,4 s |
-| `melspectrogram.onnx` | github.com/dscripka/openWakeWord, release v0.5.1 | 1.087.958 | `ba2b0e0f…65eb176f` | nenhuma publicada | 0,4 s |
-| `embedding_model.onnx` | o mesmo | 1.326.578 | `70d16429…d3075c1f` | nenhuma publicada | 0,4 s |
-| `hey_jarvis_v0.1.onnx` | o mesmo | 1.271.370 | `94a13cfe…2ee0d2cb` | nenhuma publicada | 0,4 s |
-| `silero_vad.onnx` | github.com/snakers4/silero-vad, tag v6.3 | 2.204.103 | `f6f4407b…48e09b31` | SHA-1 do blob no git | 0,5 s |
-| whisper.cpp | github.com/ggml-org/whisper.cpp, tag v1.9.6, commit `96ec4d98` conferido | 115 MB com o build | — | commit da tag | clone 2,7 s, build 32,4 s |
-| Pacotes Python | PyPI, travados em `voice/uv.lock` | cerca de 287 MB de wheels (cmake: 52 MB) | — | hashes do `uv.lock` | 28,6 s |
+| `ggml-large-v3-turbo.bin` | huggingface.co/ggerganov/whisper.cpp, revision `5359861c` | 1,624,555,275 | `1fc70f77…e8e2bc69` | Hugging Face SHA-256 and SHA-1 `4af2b29d…` from the whisper.cpp README | 212.3 s |
+| `ggml-small.bin` | same | 487,601,967 | `1be3a9b2…ffea987b` | Hugging Face SHA-256 and SHA-1 `55356645…` from the README | 45.9 s |
+| `kokoro-v1_0.pth` | huggingface.co/hexgrad/Kokoro-82M, revision `f3ff3571` | 327,212,226 | `496dba11…f18ad1e4` | Hugging Face SHA-256 | 32.6 s |
+| `config.json` (Kokoro) | same | 2,351 | `5abb01e2…9b43c17f` | SHA-1 of the git blob | 0.2 s |
+| `voices/pm_alex.pt` | same | 523,425 | `cf0ba8c5…b188a526` | Hugging Face SHA-256 | 1.7 s |
+| `voices/pm_santa.pt` | same | 523,430 | `d4210316…d7198c29` | Hugging Face SHA-256 | 1.5 s |
+| `voices/pf_dora.pt` | same | 523,425 | `07e4ff98…f51f5eb7` | Hugging Face SHA-256 | 1.4 s |
+| `melspectrogram.onnx` | github.com/dscripka/openWakeWord, release v0.5.1 | 1,087,958 | `ba2b0e0f…65eb176f` | none published | 0.4 s |
+| `embedding_model.onnx` | same | 1,326,578 | `70d16429…d3075c1f` | none published | 0.4 s |
+| `hey_jarvis_v0.1.onnx` | same | 1,271,370 | `94a13cfe…2ee0d2cb` | none published | 0.4 s |
+| `silero_vad.onnx` | github.com/snakers4/silero-vad, tag v6.3 | 2,204,103 | `f6f4407b…48e09b31` | SHA-1 of the git blob | 0.5 s |
+| whisper.cpp | github.com/ggml-org/whisper.cpp, tag v1.9.6, commit `96ec4d98` checked | 115 MB with the build | — | the tag's commit | clone 2.7 s, build 32.4 s |
+| Python packages | PyPI, locked in `voice/uv.lock` | about 287 MB of wheels (cmake: 52 MB) | — | `uv.lock` hashes | 28.6 s |
 
-- As somas completas estão em `voice/src/assistant_voice/models.py`: o setup recusa um arquivo que não bate.
-- O openWakeWord não publica soma dos seus modelos. O SHA-256 gravado é o do primeiro download.
-- O whisper.cpp compilou com Metal (`MTL : EMBED_LIBRARY = 1`), sem Xcode: a biblioteca do Metal vai embutida e compila
-  na primeira execução (menos de 0,1 s por biblioteca, medido no log).
-- O cmake veio do PyPI, pelo `uv`. Nada do Homebrew.
+- The full checksums are in `voice/src/assistant_voice/models.py`: setup refuses a file that does not match.
+- openWakeWord publishes no checksum for its models. The SHA-256 written down is the one from the first download.
+- whisper.cpp compiled with Metal (`MTL : EMBED_LIBRARY = 1`), without Xcode: the Metal library is embedded and compiles
+  on the first run (under 0.1 s per library, measured in the log).
+- cmake came from PyPI, through `uv`. Nothing from Homebrew.
 
-**Tamanho em disco:** modelos 2,4 GB (whisper 2,0 GB, Kokoro 326 MB, o resto 6 MB); whisper.cpp com o build 115 MB;
-ambiente Python 1,3 GB (o PyTorch sozinho tem 569 MB); cache do `uv` 1,2 GB, que pode ser apagado. As wheels baixadas
-somam cerca de 0,3 GB, como previsto. Instaladas, ocupam 1,3 GB.
+**Disk size:** models 2.4 GB (whisper 2.0 GB, Kokoro 326 MB, the rest 6 MB); whisper.cpp with the build 115 MB;
+Python environment 1.3 GB (PyTorch alone takes 569 MB); `uv` cache 1.2 GB, which can be deleted. The downloaded wheels
+add up to about 0.3 GB, as predicted. Installed, they take 1.3 GB.
 
-## Transcrição (whisper.cpp com Metal, pelo `whisper-server`)
+## Transcription (whisper.cpp with Metal, through `whisper-server`)
 
 | | large-v3-turbo | small |
 |---|---|---|
-| Carga, primeira vez depois do download (disco frio) | 6,6 s (uma medição) | não medido |
-| Carga, arquivo já no cache do sistema | 0,67 a 0,82 s | 0,30 a 0,35 s |
-| Primeira transcrição depois da carga | 0,78 s | 0,22 s |
-| Fala de 2,9 s (mediana de 3) | 0,78 s | 0,22 s |
-| Fala de 7,5 s | 0,86 a 0,93 s | 0,33 s |
-| Fala de 22,0 s | 1,08 s | 0,60 s |
-| Pico de memória do processo (`peak memory footprint`) | 2,0 GB | 0,87 GB |
+| Load, first time after the download (cold disk) | 6.6 s (one measurement) | not measured |
+| Load, file already in the system cache | 0.67 to 0.82 s | 0.30 to 0.35 s |
+| First transcription after the load | 0.78 s | 0.22 s |
+| 2.9 s utterance (median of 3) | 0.78 s | 0.22 s |
+| 7.5 s utterance | 0.86 to 0.93 s | 0.33 s |
+| 22.0 s utterance | 1.08 s | 0.60 s |
+| Process peak memory (`peak memory footprint`) | 2.0 GB | 0.87 GB |
 
-- O large tem um custo fixo de uns 0,7 s por pedido: o whisper sempre processa uma janela de 30 s. Uma fala curta
-  custa quase o mesmo que uma de 8 s.
+- The large has a fixed cost of about 0.7 s per request: whisper always processes a 30 s window. A short utterance
+  costs almost the same as an 8 s one.
 
-### Erros em 24 comandos do dia a dia, 4 vozes (96 falas)
+### Errors in 24 everyday commands, 4 voices (96 utterances)
 
-Taxa de erro por palavra, com acento, caixa e pontuação ignorados.
+Word error rate, with accents, case and punctuation ignored.
 
-| | Sem glossário | Com glossário |
+| | No glossary | With glossary |
 |---|---|---|
-| large-v3-turbo | 14,1% (50 de 96 frases com algum erro) | **7,1%** (30 de 96) |
-| small | 24,2% (62 de 96) | 15,1% (46 de 96) |
+| large-v3-turbo | 14.1% (50 of 96 sentences with some error) | **7.1%** (30 of 96) |
+| small | 24.2% (62 of 96) | 15.1% (46 of 96) |
 
-Por voz, com glossário: large Eddy 8,4%, Flo 11,7%, `pm_alex` 2,2%, `pm_santa` 6,2%; small Eddy 16,2%, Flo 32,4%,
-`pm_alex` 5,6%, `pm_santa` 6,2%.
+Per voice, with glossary: large Eddy 8.4%, Flo 11.7%, `pm_alex` 2.2%, `pm_santa` 6.2%; small Eddy 16.2%, Flo 32.4%,
+`pm_alex` 5.6%, `pm_santa` 6.2%.
 
-O glossário usado: "Conversa de um desenvolvedor com o assistente. Termos usados: web-port, crowd control, loja, revisão
-do pull request da loja, testes do web-port, merge, deploy, loop, pull request, branch, build, commit, pipeline, card,
-Slack, Teams, VS Code, TARS."
+The glossary used ("A developer's conversation with the assistant. Terms used: …"): "Conversa de um desenvolvedor com o
+assistente. Termos usados: web-port, crowd control, loja, revisão do pull request da loja, testes do web-port, merge,
+deploy, loop, pull request, branch, build, commit, pipeline, card, Slack, Teams, VS Code, TARS."
 
-- O glossário corta o erro pela metade nos dois modelos. "Loop" deixa de virar "lobby" e "Lope", "web-port" deixa de
-  virar "UbiPort", "crowd control" deixa de virar "Cloud Control".
-- O que sobra é, na maior parte, a voz sintética lendo inglês: "Slack" → "os like", "Teams" → "TEMS", "para de
+- The glossary cuts the error in half in both models. "Loop" stops turning into "lobby" and "Lope", "web-port" stops
+  turning into "UbiPort", "crowd control" stops turning into "Cloud Control".
+- What is left is mostly the synthetic voice reading English: "Slack" → "os like", "Teams" → "TEMS", "para de
   falar" → "Flajifalak".
 
-### Ditado de pedidos a um agente (8 pedidos de 2 a 3 frases, 4 vozes, falas de 6,2 a 8,9 s)
+### Dictating requests to an agent (8 requests of 2 to 3 sentences, 4 voices, utterances of 6.2 to 8.9 s)
 
-O ditado do VS Code não transcreveu português aqui, segundo a medição da trilha do ajudante. O ditado das sessões tende
-a passar por este caminho. Pedidos como "Tem um memory leak no WebSocket do painel. Confere se o listener sai no cleanup
-do useEffect. Me mostra o diff antes do commit."
+VS Code dictation did not transcribe Portuguese here, according to the helper track's measurement. Session dictation
+tends to go through this path. Requests such as "Tem um memory leak no WebSocket do painel. Confere se o listener sai no
+cleanup do useEffect. Me mostra o diff antes do commit."
 
-| | Sem glossário | Glossário do projeto | Glossário do projeto + termos de código |
+| | No glossary | Project glossary | Project glossary + code terms |
 |---|---|---|---|
-| large-v3-turbo | 20,4% | 18,4% | **13,0%** |
-| small | 35,9% | 29,9% | 24,6% |
-| Tempo por pedido (mediana) | large 0,85 a 0,90 s; small 0,33 a 0,44 s | | |
+| large-v3-turbo | 20.4% | 18.4% | **13.0%** |
+| small | 35.9% | 29.9% | 24.6% |
+| Time per request (median) | large 0.85 to 0.90 s; small 0.33 to 0.44 s | | |
 
-- Os termos de código no glossário (hook, reducer, typecheck, payload, useEffect, AbortController…) valem mais que o
-  glossário do projeto.
-- As vozes do macOS leem os termos em inglês como palavras em português ("memory leak" sai "memorilha"), e nenhum
-  modelo conserta isso. Com o Kokoro, o large fica em 8,6% a 9,1%.
-- A conta conta "5" contra "cinco" e "package. Json" como erro. A taxa real de quem lê o texto é um pouco menor.
+- The code terms in the glossary (hook, reducer, typecheck, payload, useEffect, AbortController…) are worth more than
+  the project glossary.
+- The macOS voices read English terms as Portuguese words ("memory leak" comes out "memorilha"), and no model fixes
+  that. With Kokoro, the large stays at 8.6% to 9.1%.
+- The count scores "5" against "cinco" and "package. Json" as errors. The real rate for someone reading the text is a
+  little lower.
 
-## Fala (Kokoro na CPU)
+## Speech (Kokoro on the CPU)
 
 | | `pm_alex` | `pm_santa` |
 |---|---|---|
-| Carga do modelo (as duas vozes juntas) | 3,8 s | |
-| Primeira fala depois da carga | 0,39 s | 0,35 s |
-| Uma frase (3,1 s de áudio): primeiro áudio = áudio inteiro | 0,34 s | 0,36 s |
-| Duas frases (6,9 s de áudio): primeiro áudio | 0,45 s | 0,45 s |
-| Duas frases: áudio inteiro | 0,77 s | 0,77 s |
-| Pico de memória do processo | 1,74 GB | |
+| Model load (both voices together) | 3.8 s | |
+| First speech after the load | 0.39 s | 0.35 s |
+| One sentence (3.1 s of audio): first audio = whole audio | 0.34 s | 0.36 s |
+| Two sentences (6.9 s of audio): first audio | 0.45 s | 0.45 s |
+| Two sentences: whole audio | 0.77 s | 0.77 s |
+| Process peak memory | 1.74 GB | |
 
-- O Kokoro gera fala uns 9 vezes mais rápido que o tempo real, só na CPU. O Metal (MPS) não foi medido: a CPU já basta.
-- O pico de 1,74 GB é do processo Python inteiro (PyTorch, o modelo e o fonemizador).
+- Kokoro generates speech about 9 times faster than real time, on the CPU alone. Metal (MPS) was not measured: the CPU
+  is already enough.
+- The 1.74 GB peak is the whole Python process (PyTorch, the model and the phonemizer).
 
-**As amostras, para escolher a voz** (24 kHz, a saída do Kokoro):
+**The samples, to choose the voice** (24 kHz, Kokoro's output):
 
 - `.local/assistant-samples/pm_alex-one-sentence.wav`
 - `.local/assistant-samples/pm_alex-two-sentences.wav`
@@ -125,588 +128,601 @@ do useEffect. Me mostra o diff antes do commit."
 - `.local/assistant-samples/pm_santa-two-sentences.wav`
 - `.local/assistant-samples/pm_santa-persona.wav`
 
-As frases: "O loop da loja está parado esperando por você."; "O build do web-port passou e o pull request está pronto
+The sentences: "O loop da loja está parado esperando por você."; "O build do web-port passou e o pull request está pronto
 para o merge. Quer que eu avise o time no canal do deploy?"; "Honestidade em noventa por cento. Os testes falharam, e
-não fui eu." As mesmas, reamostradas para 16 kHz, estão em `.local/assistant-samples/16khz/`.
+não fui eu." The same ones, resampled to 16 kHz, are in `.local/assistant-samples/16khz/`.
 
-### Tocar a 16 kHz custa pouco
+### Playing at 16 kHz costs little
 
-O ajudante toca PCM de 16 kHz. O Kokoro gera a 24 kHz. Reamostrar para 16 kHz:
+The helper plays 16 kHz PCM. Kokoro generates at 24 kHz. Resampling to 16 kHz:
 
-- leva de 0,6 a 1,1 ms para 3 a 7 s de fala;
-- corta a faixa de 8 a 12 kHz, que tem **de 0,6% a 0,9% da energia** da voz. É onde mora o chiado do "s" e do "x". A
-  diferença se ouve como uma voz um pouco mais abafada, não como erro;
-- o ajudante já toca a 48 kHz por dentro. Aceitar 24 kHz no `playback.sock` guardaria essa faixa sem custo. A
-  sugestão: o ajudante aceita a taxa da fala (16 ou 24 kHz). Até lá, 16 kHz funciona.
+- takes 0.6 to 1.1 ms for 3 to 7 s of speech;
+- cuts the 8 to 12 kHz band, which holds **0.6% to 0.9% of the energy** of the voice. That is where the hiss of "s" and
+  "x" lives. The difference sounds like a slightly more muffled voice, not like an error;
+- the helper already plays at 48 kHz internally. Accepting 24 kHz on `playback.sock` would keep that band at no cost.
+  The suggestion: the helper accepts the speech's rate (16 or 24 kHz). Until then, 16 kHz works.
 
-## A chamada
+## The wake word
 
-O fluxo da seção 4.1, sem o modelo treinado. Um arquivo de 589 s (9,8 min) junta 185 falas com pausas de 0,6 a 1,6 s e
-um ruído baixo: 96 comandos, 32 frases sem a chamada, 24 chamadas sozinhas ("Ei, Tars.", "Ô, Tars."), 24 chamadas
-seguidas de um pedido ("Ô, Tars, manda o agente do web-port rodar os testes.") e 9 "Hey Jarvis" em inglês.
+The flow in section 4.1, without the trained model. A 589 s (9.8 min) file joins 185 utterances with pauses of 0.6 to
+1.6 s and low noise: 96 commands, 32 sentences without the wake word, 24 wake words alone ("Ei, Tars.", "Ô, Tars."), 24
+wake words followed by a request ("Ô, Tars, manda o agente do web-port rodar os testes.") and 9 "Hey Jarvis" in English.
 
-### Detector de base (openWakeWord, modelo pronto `hey_jarvis`)
+### Baseline detector (openWakeWord, ready-made `hey_jarvis` model)
 
-Ele valida o caminho e mede o custo. Ele não ouve "Ei, Tars".
+It validates the path and measures the cost. It does not hear "Ei, Tars".
 
 | | |
 |---|---|
-| Carga | 0,55 s |
-| Processador, rodando direto sobre os 589 s | 16,95 s de CPU: **2,9% de um núcleo** |
-| Memória do processo | 182 MB |
-| "Hey Jarvis" pegos | 8 de 9 |
-| Disparos à toa em 9,8 min | 0 |
-| Atraso do fim da frase até a detecção | mediana 27 ms, máximo 59 ms |
+| Load | 0.55 s |
+| Processor, running straight over the 589 s | 16.95 s of CPU: **2.9% of one core** |
+| Process memory | 182 MB |
+| "Hey Jarvis" caught | 8 of 9 |
+| False triggers in 9.8 min | 0 |
+| Delay from end of sentence to detection | median 27 ms, max 59 ms |
 
-### Escuta por transcrição (Silero VAD recorta, whisper small transcreve, a frase é procurada no texto)
+### Listening by transcription (Silero VAD cuts, whisper small transcribes, the phrase is searched in the text)
 
-| | Com o nome no glossário | Sem glossário |
+| | With the name in the glossary | No glossary |
 |---|---|---|
-| Chamadas pegas | **36 de 48** | 32 de 48 |
-| Chamada seguida de pedido | **23 de 24** | 23 de 24 |
-| Chamada sozinha | 13 de 24 | 9 de 24 |
-| Aceites indevidos nas 137 falas sem a chamada | **0** | 0 |
-| Atraso do fim da frase até a decisão | mediana 0,61 s, máximo 0,63 s | mediana 0,61 s |
-| Processador (VAD + whisper, só CPU) | 5,9 s em 589 s: 1,0% de um núcleo | 0,9% |
-| Tempo de transcrição somado | 39 s em 589 s: o whisper fica ocupado 6,6% do tempo | 38 s |
-| Memória | VAD 139 MB + whisper small 0,87 GB | igual |
+| Wake words caught | **36 of 48** | 32 of 48 |
+| Wake word followed by a request | **23 of 24** | 23 of 24 |
+| Wake word alone | 13 of 24 | 9 of 24 |
+| False accepts in the 137 utterances without the wake word | **0** | 0 |
+| Delay from end of sentence to decision | median 0.61 s, max 0.63 s | median 0.61 s |
+| Processor (VAD + whisper, CPU only) | 5.9 s in 589 s: 1.0% of one core | 0.9% |
+| Summed transcription time | 39 s in 589 s: whisper is busy 6.6% of the time | 38 s |
+| Memory | VAD 139 MB + whisper small 0.87 GB | same |
 
-- O atraso é a pausa que o VAD espera para fechar a fala (400 ms) mais a transcrição (0,2 s).
-- O processador não conta o trabalho do Metal, que roda na GPU. O tempo de transcrição somado diz quanto a GPU trabalha.
-- Por voz, com o nome no glossário: as três do Kokoro, Luciana e Reed pegaram 4 de 4; Eddy e Shelley, 3 de 4; Flo,
-  Grandma, Grandpa, Rocko e Sandy, 2 de 4. Os erros caem quase todos na chamada sozinha, uma fala de 0,85 s que o
-  whisper ouve como "Eita!", "O start", "Pull request" ou nada.
+- The delay is the pause the VAD waits for to close the utterance (400 ms) plus the transcription (0.2 s).
+- The processor figure does not count the Metal work, which runs on the GPU. The summed transcription time says how much
+  the GPU works.
+- Per voice, with the name in the glossary: the three Kokoro voices, Luciana and Reed caught 4 of 4; Eddy and Shelley, 3
+  of 4; Flo, Grandma, Grandpa, Rocko and Sandy, 2 of 4. The errors fall almost all on the wake word alone, a 0.85 s
+  utterance that whisper hears as "Eita!", "O start", "Pull request" or nothing.
 
-### Conferência por transcrição (depois de uma detecção, transcreve a janela de 2 s antes e 0,3 s depois)
+### Confirmation by transcription (after a detection, transcribes the window of 2 s before and 0.3 s after)
 
-Sem modelo treinado da frase, a detecção é simulada 0,1 s depois do fim de cada chamada sozinha. As janelas negativas
-terminam no fim de cada comando e de cada frase sem a chamada.
+Without a trained model of the phrase, the detection is simulated 0.1 s after the end of each wake word alone. The
+negative windows end at the end of each command and of each sentence without the wake word.
 
 | | large-v3-turbo | small |
 |---|---|---|
-| Chamadas aceitas | 14 de 24 | 16 de 24 |
-| Aceites indevidos em 128 janelas sem a chamada | 0 | 0 |
-| Tempo da conferência (mediana, máximo) | 0,76 s, 1,83 s | 0,21 s, 2,32 s |
+| Wake words accepted | 14 of 24 | 16 of 24 |
+| False accepts in 128 windows without the wake word | 0 | 0 |
+| Confirmation time (median, max) | 0.76 s, 1.83 s | 0.21 s, 2.32 s |
 
-- O small aceita tanto quanto o large e custa um quarto do tempo. A conferência pode usar o small.
-- As chamadas perdidas são as mesmas da escuta: a fala curta e isolada.
+- The small accepts as much as the large and costs a quarter of the time. Confirmation can use the small.
+- The missed wake words are the same as in listening: the short, isolated utterance.
 
-### Como o whisper escreve o nome padrão
+### How whisper writes the default name
 
-O texto dado às vozes foi "Tars". Grafias que apareceram, nos dois modelos:
+The text given to the voices was "Tars". Spellings that showed up, in both models:
 
-- **o nome:** Tars, TARS, Tarz, Tarst, Taras, Tarras, Tares, Taurus, Thals, Torres, "stars" (em "O stars"), SARS;
-- **colado na interjeição:** OTARS, Otares, Eitares, Eitaras, EITARAS;
-- **a interjeição de "ei":** Ei, E, E aí, Em, OK, Hey, ou nenhuma;
-- **a interjeição de "ô":** O, Oh, Ou, Ao, Opa, ou nenhuma;
-- **perdidas:** "Eita!", "O start", "All starts", "Pull request", "Four stars", "TORTS", "HOTERS", ou texto vazio.
-- O Kokoro lê "Ô" como "o circunflexo" e "Ei" como "A". Para gravar as chamadas, o texto foi escrito "Oh, Tars" e
-  "Êi, Tars". Ele também diz "Tars" como "Taras".
+- **the name:** Tars, TARS, Tarz, Tarst, Taras, Tarras, Tares, Taurus, Thals, Torres, "stars" (in "O stars"), SARS;
+- **stuck to the interjection:** OTARS, Otares, Eitares, Eitaras, EITARAS;
+- **the "ei" interjection:** Ei, E, E aí, Em, OK, Hey, or none;
+- **the "ô" interjection:** O, Oh, Ou, Ao, Opa, or none;
+- **lost:** "Eita!", "O start", "All starts", "Pull request", "Four stars", "TORTS", "HOTERS", or empty text.
+- Kokoro reads "Ô" as "o circunflexo" and "Ei" as "A". To record the wake words, the text was written "Oh, Tars" and
+  "Êi, Tars". It also says "Tars" as "Taras".
 
-A tolerância saiu dessas grafias (`voice/src/assistant_voice/phrases.py`). Cada regra pega casos que as outras não
-pegam. Contagem sobre as 48 transcrições de chamada:
+The tolerance came from these spellings (`voice/src/assistant_voice/phrases.py`). Each rule catches cases the others do
+not catch. Count over the 48 wake word transcriptions:
 
-| Regra | large, com glossário | small, com glossário |
+| Rule | large, with glossary | small, with glossary |
 |---|---|---|
-| Só igualdade, depois de tirar acento e caixa | 13 | 17 |
-| Todas as regras | **41** | **43** |
-| Sem as grafias da interjeição | 24 | 40 |
-| Sem o nome sozinho no começo | 32 | 29 |
-| Sem a interjeição colada no nome | 41 | 41 |
-| Sem a vogal inserida no nome | 40 | 42 |
+| Equality only, after removing accents and case | 13 | 17 |
+| All the rules | **41** | **43** |
+| Without the interjection spellings | 24 | 40 |
+| Without the name alone at the start | 32 | 29 |
+| Without the interjection stuck to the name | 41 | 41 |
+| Without the vowel inserted in the name | 40 | 42 |
 
-As regras: acento, caixa e pontuação ignorados; `th` vira `t`, `z` vira `s`, letra repetida vira uma; até 1 letra de
-diferença num nome de 4 a 7 letras (0 até 3, 2 a partir de 8); vogal inserida depois da primeira vogal ("Taras",
-"Taurus"); a interjeição colada no nome ("Eitares"); o nome sozinho no começo da fala; as grafias das interjeições.
-Nenhuma frase das 137 sem a chamada foi aceita, entre elas "e tá tudo certo com o deploy", "o tal do loop parou de
-novo" e "ei, tá pronto o café?".
+The rules: accents, case and punctuation ignored; `th` becomes `t`, `z` becomes `s`, a repeated letter becomes one; up to
+1 letter of difference in a name of 4 to 7 letters (0 up to 3, 2 from 8 on); a vowel inserted after the first vowel
+("Taras", "Taurus"); the interjection stuck to the name ("Eitares"); the name alone at the start of the utterance; the
+interjection spellings. None of the 137 sentences without the wake word was accepted, among them "e tá tudo certo com o
+deploy", "o tal do loop parou de novo" and "ei, tá pronto o café?".
 
-**Pôr o nome no glossário ajuda.** Sem ele, o whisper troca o nome por uma palavra conhecida: nos testes automáticos,
-com outro nome, "Juno" virou "joão" e "julho". O custo: em fala curta e confusa, o glossário às vezes vira texto
-inventado ("Pull request" no lugar de "Ô, Tars").
+**Putting the name in the glossary helps.** Without it, whisper swaps the name for a known word: in the automated tests,
+with another name, "Juno" became "joão" and "julho". The cost: in short, unclear speech, the glossary sometimes turns
+into invented text ("Pull request" in place of "Ô, Tars").
 
-## Tudo carregado ao mesmo tempo
+## Everything loaded at the same time
 
-Kokoro, detector e VAD num processo Python; whisper large e whisper small cada um no seu servidor. Depois de transcrever
-5 falas nos dois, gerar uma fala de duas frases e rodar o detector e o VAD sobre 60 s:
+Kokoro, detector and VAD in one Python process; whisper large and whisper small each in its own server. After
+transcribing 5 utterances in both, generating a two-sentence utterance and running the detector and the VAD over 60 s:
 
-| Processo | Pico de memória | Residente depois do exercício |
+| Process | Peak memory | Resident after the exercise |
 |---|---|---|
-| Python (Kokoro + detector + VAD) | 1,60 GB | 1,28 GB |
-| whisper large | 1,96 GB | 1,88 GB |
-| whisper small | 0,80 GB | 0,76 GB |
-| **Total com o large** | **3,56 GB** | 3,16 GB |
-| **Total com o large e o small** | **4,36 GB** | 3,92 GB |
+| Python (Kokoro + detector + VAD) | 1.60 GB | 1.28 GB |
+| whisper large | 1.96 GB | 1.88 GB |
+| whisper small | 0.80 GB | 0.76 GB |
+| **Total with the large** | **3.56 GB** | 3.16 GB |
+| **Total with the large and the small** | **4.36 GB** | 3.92 GB |
 
-Carga de tudo, com os arquivos no cache do sistema: 10,9 s. A sessão do cérebro (Claude Code) não está na conta.
+Load of everything, with the files in the system cache: 10.9 s. The brain session (Claude Code) is not in the count.
 
-## O processo de voz, de ponta a ponta
+## The voice process, end to end
 
-Medido em 28/11/2026, na mesma máquina, com o ajudante de verdade em modo de teste: um WAV no lugar do microfone, a
-saída gravada em arquivo, nada no alto-falante. O cliente faz o papel do serviço. O protocolo está em `voice/PROTOCOL.md`;
-a medição roda com `voice/scripts/uv.sh run python -m assistant_voice.measurement.bench_voice_process --name <nome>`.
-Os tempos usam o relógio do ajudante (`uptimeNs`): o fim da fala é o início da captura mais a posição da fala no WAV.
-Três repetições de cada, voz Eddy, nome de teste "Vega".
+Measured on 28/11/2026, on the same machine, with the real helper in test mode: a WAV in place of the microphone, the
+output written to a file, nothing on the speaker. The client plays the role of the service. The protocol is in
+`voice/PROTOCOL.md`; the measurement runs with
+`voice/scripts/uv.sh run python -m assistant_voice.measurement.bench_voice_process --name <nome>`.
+The times use the helper's clock (`uptimeNs`): the end of the utterance is the capture start plus the utterance's
+position in the WAV. Three repetitions of each, voice Eddy, test name "Vega".
 
-| Do quê | Até quê | Mediana (mín. a máx.) |
+| From | To | Median (min. to max.) |
 |---|---|---|
-| Fim da fala "Ei, Vega, abre o loop da loja." | evento `wake` | 0,66 s (0,64 a 0,73) |
-| Fim da mesma fala, **large carregado** | evento `utterance` | **1,44 s** (1,40 a 1,46) |
-| Fim da mesma fala, **large descarregado** | evento `utterance` | **2,75 s** (2,02 a 3,70) |
-| `ptt.close`, large carregado | evento `utterance` | 0,77 s (0,76 a 0,78) |
-| `ptt.close`, large descarregado no `ptt.open` | evento `utterance` | 0,78 s (0,77 a 0,84) |
-| Comando `speak` (duas frases) | primeiro áudio no `playback.sock` | **0,31 s** (0,29 a 1,71) |
-| Comando `speak` | `play.started` do ajudante | 0,31 s (0,29 a 1,71) |
-| Início da fala da pessoa sobre a voz do assistente | evento `speech.overAssistant` | **46 ms** (46 a 47) |
+| End of the utterance "Ei, Vega, abre o loop da loja." | `wake` event | 0.66 s (0.64 to 0.73) |
+| End of the same utterance, **large loaded** | `utterance` event | **1.44 s** (1.40 to 1.46) |
+| End of the same utterance, **large unloaded** | `utterance` event | **2.75 s** (2.02 to 3.70) |
+| `ptt.close`, large loaded | `utterance` event | 0.77 s (0.76 to 0.78) |
+| `ptt.close`, large unloaded at `ptt.open` | `utterance` event | 0.78 s (0.77 to 0.84) |
+| `speak` command (two sentences) | first audio on `playback.sock` | **0.31 s** (0.29 to 1.71) |
+| `speak` command | the helper's `play.started` | 0.31 s (0.29 to 1.71) |
+| Start of the person's speech over the assistant's voice | `speech.overAssistant` event | **46 ms** (46 to 47) |
 
-- O `wake` sai depois da pausa que fecha a fala (400 ms) e da transcrição do small. O `utterance` espera mais a
-  transcrição do large.
-- Com o large descarregado, a fala espera ele voltar: de 0,7 a 2 s com o arquivo no cache do sistema.
-- O push-to-talk quase não sente o large descarregado: o `ptt.open` já começa a carregar, e ele fica pronto enquanto a
-  pessoa fala.
-- O máximo de 1,71 s do `speak` é a primeira fala depois de carregar o Kokoro. As outras ficaram entre 0,29 e 0,32 s.
-- Os 46 ms do sinal de fala sobre o assistente incluem um quadro do VAD (32 ms) e a entrega do áudio pelo ajudante.
+- `wake` comes out after the pause that closes the utterance (400 ms) and the small's transcription. `utterance` also
+  waits for the large's transcription.
+- With the large unloaded, the utterance waits for it to come back: 0.7 to 2 s with the file in the system cache.
+- Push-to-talk barely feels the unloaded large: `ptt.open` already starts loading it, and it is ready while the person
+  speaks.
+- The 1.71 s max of `speak` is the first speech after loading Kokoro. The others stayed between 0.29 and 0.32 s.
+- The 46 ms of the speech-over-the-assistant signal include one VAD frame (32 ms) and the helper's delivery of the audio.
 
-**Parado, com o large descarregado** (escuta da chamada ligada, 30 s de silêncio com ruído baixo):
+**Idle, with the large unloaded** (wake word listening on, 30 s of silence with low noise):
 
-| Processo | Processador | Memória (`footprint`) | Residente |
+| Process | Processor | Memory (`footprint`) | Resident |
 |---|---|---|---|
-| Processo de voz (Python: VAD, Kokoro, servidor de controle) | 2,9% de um núcleo | 986 MB | 1.163 MB |
-| whisper small (`whisper-server`) | 0,5% de um núcleo | 712 MB | 754 MB |
-| **Total** | **3,3% de um núcleo** | **1,7 GB** | 1,9 GB |
+| Voice process (Python: VAD, Kokoro, control server) | 2.9% of one core | 986 MB | 1,163 MB |
+| whisper small (`whisper-server`) | 0.5% of one core | 712 MB | 754 MB |
+| **Total** | **3.3% of one core** | **1.7 GB** | 1.9 GB |
 
-- O processador parado é o VAD, que roda em cada quadro de 32 ms. O whisper small só trabalha quando alguém fala.
-- O processo fica pronto (small e Kokoro carregados) em 4,7 s.
+- The idle processor use is the VAD, which runs on every 32 ms frame. whisper small only works when someone speaks.
+- The process is ready (small and Kokoro loaded) in 4.7 s.
 
-### O ciclo inteiro, da fala da pessoa ao primeiro som da resposta
+### The whole cycle, from the person's speech to the first sound of the reply
 
-A trilha do pipeline mediu, em 28/11/2026, o ciclo com este processo de voz, o ajudante em modo de teste e o runtime do
-assistente com um cérebro que responde na hora, sem modelo (`docs/assistente/medicoes-ajudante.md`, "Rodada 3"). Voz
-Eddy, nome de teste "Vega", 10 vezes cada caminho. Lado a lado com o que este documento mede sozinho:
+On 28/11/2026, the pipeline track measured the cycle with this voice process, the helper in test mode and the assistant
+runtime with a brain that answers right away, with no model (`docs/assistente/medicoes-ajudante.md`, "Round 3").
+Voice Eddy, test name "Vega", 10 times each path. Side by side with what this document measures on its own:
 
-| Trecho | Pelo nome ("Ei, Vega, abre o loop da loja.") | Pelo botão de falar |
+| Stretch | By name ("Ei, Vega, abre o loop da loja.") | By the push-to-talk button |
 |---|---|---|
-| Até o pedido transcrito (este processo, acima) | 1,44 s com o large carregado | 0,77 s depois de soltar a tecla |
-| Até o pedido transcrito (pipeline) | mediana 1,53 s (1,41 a 2,94) | mediana 0,78 s (0,76 a 1,50) |
-| Do pedido transcrito ao primeiro som da resposta (pipeline) | mediana 0,28 s (0,24 a 0,36) | mediana 0,25 s (0,19 a 0,34) |
-| Do `speak` ao primeiro áudio (este processo, acima) | 0,31 s | 0,31 s |
-| **Ciclo inteiro, do fim da fala ao primeiro som (pipeline)** | **mediana 1,83 s** (1,68 a 3,27) | **mediana 1,04 s** (0,95 a 1,74) |
+| Up to the transcribed request (this process, above) | 1.44 s with the large loaded | 0.77 s after releasing the key |
+| Up to the transcribed request (pipeline) | median 1.53 s (1.41 to 2.94) | median 0.78 s (0.76 to 1.50) |
+| From the transcribed request to the first sound of the reply (pipeline) | median 0.28 s (0.24 to 0.36) | median 0.25 s (0.19 to 0.34) |
+| From `speak` to the first audio (this process, above) | 0.31 s | 0.31 s |
+| **Whole cycle, from the end of speech to the first sound (pipeline)** | **median 1.83 s** (1.68 to 3.27) | **median 1.04 s** (0.95 to 1.74) |
 
-- O máximo de cada série é a primeira vez, quando o large carrega sob demanda.
-- Com o cérebro de verdade, soma-se o tempo até a primeira palavra dele: 1,1 s com Sonnet (plano, seção 13.1).
+- The max of each series is the first time, when the large loads on demand.
+- With the real brain, add the time to its first word: 1.1 s with Sonnet (plan, section 13.1).
 
-### Quando o processo morre
+### When the process dies
 
-Cada `whisper-server` roda sob um vigia (`/bin/sh`) que lê um cano aberto pelo processo de voz. Se o processo morre,
-mesmo por SIGKILL, o cano fecha e o vigia derruba o servidor. Medido em 28/11/2026, com o small e o large carregados:
-depois do SIGKILL no processo de voz, os 4 processos filhos (2 vigias e 2 servidores) somem em 23 a 26 ms, em 3 de 3
-vezes. Sem o vigia, os dois servidores ficaram órfãos, o large segurando cerca de 1,6 GB; o teste
-`test_voice_process_children.py` reprovou assim e passa com ele. O `voice.hello` lista os pids dos filhos.
+Each `whisper-server` runs under a watchdog (`/bin/sh`) that reads a pipe opened by the voice process. If the process
+dies, even by SIGKILL, the pipe closes and the watchdog takes the server down. Measured on 28/11/2026, with the small and
+the large loaded: after SIGKILL on the voice process, the 4 child processes (2 watchdogs and 2 servers) are gone in 23
+to 26 ms, in 3 of 3 runs. Without the watchdog, the two servers were left orphaned, the large holding about 1.6 GB; the
+test `test_voice_process_children.py` failed that way and passes with it. `voice.hello` lists the children's pids.
 
-## Inglês no meio do português (seção 4.3 do plano)
+## English mixed into Portuguese (plan section 4.3)
 
-Medido em 28/11/2026, na mesma máquina. **As vozes são sintéticas, e a voz do dono decide.** As vozes em português do
-macOS e do Kokoro leem inglês pelas regras do português ("release" sai "reliase", "Heliase"), e cada uma de um jeito.
-Isso mede o caminho, não o acerto real com a fala do dono.
+Measured on 28/11/2026, on the same machine. **The voices are synthetic, and the owner's voice decides.** The Portuguese
+voices of macOS and Kokoro read English by Portuguese rules ("release" comes out "reliase", "Heliase"), each one in its
+own way. This measures the path, not the real accuracy with the owner's speech.
 
-**O conjunto.** 42 frases do tipo que o dono diz, com 81 termos em inglês ("roda o workflow-loop na ABC-123", "faz o
-deploy da release", "abre o pull request e pede review", "manda o standup"), e 40 frases sem termo nenhum. Quatro vozes
-(Eddy, Flo, `pm_alex`, `pm_santa`): 324 termos ditos. O vocabulário tem 68 termos: 17 skills, 2 projetos, 2 títulos de
-sessão e os 47 termos fixos de `voice/src/assistant_voice/data/development_terms.txt`. Um termo conta como certo quando
-sai na forma canônica (`workflow-loop`, `pull request`), sem contar maiúscula. O código: `measurement/bench_english.py`.
+**The set.** 42 sentences of the kind the owner says, with 81 English terms ("roda o workflow-loop na ABC-123", "faz o
+deploy da release", "abre o pull request e pede review", "manda o standup"), and 40 sentences with no term at all. Four
+voices (Eddy, Flo, `pm_alex`, `pm_santa`): 324 terms spoken. The vocabulary has 68 terms: 17 skills, 2 projects, 2
+session titles and the 47 fixed terms of `voice/src/assistant_voice/data/development_terms.txt`. A term counts as right
+when it comes out in the canonical form (`workflow-loop`, `pull request`), ignoring capitals. The code:
+`measurement/bench_english.py`.
 
-**Os termos fixos.** A lista pedida (merge, deploy, pull request, branch, commit, rebase, review, release, loop, staging,
-hotfix, standup, rollback, build, pipeline, worktree) mais as palavras em inglês que aparecem nos documentos deste
-repositório e no `CLAUDE.md` do web-port (skill, token, script, hook, card, board, prompt, gate, lint, cache, main,
+**The fixed terms.** The requested list (merge, deploy, pull request, branch, commit, rebase, review, release, loop,
+staging, hotfix, standup, rollback, build, pipeline, worktree) plus the English words that appear in this repository's
+documents and in the web-port `CLAUDE.md` (skill, token, script, hook, card, board, prompt, gate, lint, cache, main,
 develop, tag, webhook, issue, fix, timeout, smoke, schema, payload, mock, changelog, reviewer, frontend, backend,
-feature, bug, ticket, pull, push, log). Ficaram de fora as que o dono fala em português ("teste", "agente").
+feature, bug, ticket, pull, push, log). Left out: the ones the owner says in Portuguese ("teste", "agente").
 
-### Ao ouvir: termos certos de 324
+### When listening: correct terms out of 324
 
-| Etapa | whisper large | whisper small |
+| Stage | whisper large | whisper small |
 |---|---|---|
-| Sem glossário | 97 (30%) | 69 (21%) |
-| Com o vocabulário no prompt | 167 (52%) | 154 (48%) |
-| Vocabulário + correção | **211 (65%)** | **197 (61%)** |
-| Correções erradas, nas frases com termo | 0 | 2 |
-| Correções nas 40 frases sem termo (160 falas) | **0** | **0** |
+| No glossary | 97 (30%) | 69 (21%) |
+| With the vocabulary in the prompt | 167 (52%) | 154 (48%) |
+| Vocabulary + correction | **211 (65%)** | **197 (61%)** |
+| Wrong corrections, in the sentences with a term | 0 | 2 |
+| Corrections in the 40 sentences with no term (160 utterances) | **0** | **0** |
 
-Por voz, large com vocabulário e correção: Eddy 51 de 81, Flo 35, `pm_alex` 65, `pm_santa` 60.
+Per voice, large with vocabulary and correction: Eddy 51 of 81, Flo 35, `pm_alex` 65, `pm_santa` 60.
 
-**Cada regra da correção, sozinha, sobre o large com vocabulário** (167 sem correção):
+**Each correction rule, alone, on the large with vocabulary** (167 without correction):
 
-| Regra | Termos certos | Correções erradas | Ficou? |
+| Rule | Correct terms | Wrong corrections | Kept? |
 |---|---|---|---|
-| Mesmo termo com outra separação ("work flow loop", "Workflow Loop", "web port", "front-end") | 184 (+17) | 0 | sim |
-| Som parecido ("reliase", "standupi", "pool request"): até 1 letra de diferença a cada 4, depois de normalizar o som | 193 (+26) | 0 | sim |
-| Confusão medida com contexto ("lobby" ou "lope" vira `loop` só depois de "roda", "pausa", "retoma", "abre"…) | 168 (+1) | 0 | sim, por um termo e nenhum erro |
-| As três juntas | 211 (+44) | 0 | |
+| Same term with a different separation ("work flow loop", "Workflow Loop", "web port", "front-end") | 184 (+17) | 0 | yes |
+| Similar sound ("reliase", "standupi", "pool request"): up to 1 letter of difference per 4, after normalizing the sound | 193 (+26) | 0 | yes |
+| Measured confusion with context ("lobby" or "lope" becomes `loop` only after "roda", "pausa", "retoma", "abre"…) | 168 (+1) | 0 | yes, for one term and no error |
+| The three together | 211 (+44) | 0 | |
 
-O som parecido nasceu errando, e cada trava saiu de uma medição (sempre junto com a regra da separação, sem o alias):
+The similar-sound rule started out making mistakes, and each guard came from a measurement (always together with the
+separation rule, without the alias):
 
-| Versão do som parecido | large | erradas | small | erradas |
+| Similar-sound version | large | wrong | small | wrong |
 |---|---|---|---|---|
-| Só som igual | 190 | 4 ("comitê" virava `commit`) | 186 | 5 |
-| Até 1 letra a cada 4, sem trava | 214 | 9 | 199 | 17 |
-| + nunca troca um termo por outro ("review" virava `reviewer`) | 219 | 4 | 205 | 11 |
-| + nunca corrige palavra com acento do português | 218 | 0 | 204 | 6 |
-| + nunca junta uma palavra a mais ("Build a" virava `build`, "Web-port de" virava `web-port`) | **210** | **0** | **196** | **2** |
-| A mesma, com 1 letra a cada 5 | 207 | 0 | 196 | 2 |
-| A mesma, com 1 letra a cada 6 | 199 | 0 | 188 | 2 |
+| Same sound only | 190 | 4 ("comitê" became `commit`) | 186 | 5 |
+| Up to 1 letter per 4, no guard | 214 | 9 | 199 | 17 |
+| + never swaps one term for another ("review" became `reviewer`) | 219 | 4 | 205 | 11 |
+| + never corrects a word with a Portuguese accent | 218 | 0 | 204 | 6 |
+| + never absorbs an extra word ("Build a" became `build`, "Web-port de" became `web-port`) | **210** | **0** | **196** | **2** |
+| The same, with 1 letter per 5 | 207 | 0 | 196 | 2 |
+| The same, with 1 letter per 6 | 199 | 0 | 188 | 2 |
 
-- A última trava custa 8 termos no large e tira 4 correções erradas do small. Ficou, porque a correção tem de ser
-  conservadora.
-- Os limites mais justos (1 letra a cada 5 ou 6) pegam menos termos e não erram menos: ficou 1 a cada 4.
-- Joguei fora o alias "lupe" para `loop`: nenhuma transcrição o mostrou.
-- As regras foram ajustadas sobre este mesmo conjunto, sem um conjunto separado para conferir. O número é otimista
-  também por isso: a medição com a voz do dono é a que vale.
+- The last guard costs 8 terms on the large and removes 4 wrong corrections from the small. It stayed, because the
+  correction has to be conservative.
+- Tighter limits (1 letter per 5 or 6) catch fewer terms and make no fewer mistakes: 1 per 4 stayed.
+- I dropped the alias "lupe" for `loop`: no transcription showed it.
+- The rules were tuned on this same set, with no separate set to check against. The number is optimistic for that
+  reason too: the measurement with the owner's voice is the one that counts.
 
-**O idioma.** Com `pt` fixo, o large acertou 167 termos; com o idioma automático, 170. Mas o automático trocou frases
-inteiras para árabe, russo e japonês, e o erro nas frases sem termo subiu de 5,5% para 6,9%. **Fica `pt` fixo.**
+**The language.** With `pt` fixed, the large got 167 terms right; with automatic language, 170. But automatic switched
+whole sentences to Arabic, Russian and Japanese, and the error in the sentences with no term rose from 5.5% to 6.9%.
+**`pt` stays fixed.**
 
-### O tamanho do prompt
+### The prompt size
 
-Large, 42 frases com termo e 20 sem, vozes Eddy e `pm_alex` (162 termos ditos). O prompt cresce com termos que não
-estão nas frases:
+Large, 42 sentences with a term and 20 without, voices Eddy and `pm_alex` (162 terms spoken). The prompt grows with
+terms that are not in the sentences:
 
-| Termos no prompt | Caracteres | Termos certos | Com correção | Erro nas frases sem termo |
+| Terms in the prompt | Characters | Correct terms | With correction | Error in sentences with no term |
 |---|---|---|---|---|
-| 0 | 0 | 54 | 93 | 2,6% |
-| 20 | 315 | 85 | 108 | 2,2% |
-| 40 | 496 | 89 | 112 | 2,6% |
-| 66 | 687 | **93** | **118** | 2,6% |
-| 100 | 978 | 77 | 109 | 2,9% |
-| 150 | 1.503 | 60 | 103 | 2,9% |
+| 0 | 0 | 54 | 93 | 2.6% |
+| 20 | 315 | 85 | 108 | 2.2% |
+| 40 | 496 | 89 | 112 | 2.6% |
+| 66 | 687 | **93** | **118** | 2.6% |
+| 100 | 978 | 77 | 109 | 2.9% |
+| 150 | 1,503 | 60 | 103 | 2.9% |
 
-- Até uns 700 caracteres, cada termo a mais ajuda. Passando disso, piora: o whisper guarda só o fim de um prompt longo,
-  e o começo, onde estão os termos do projeto em foco, cai fora.
-- **O prompt para em 700 caracteres** (`VOCABULARY_PROMPT_BUDGET`), cerca de 66 termos. A ordem: as palavras do pedido
-  (no push-to-talk), o nome do assistente, o glossário livre, o projeto em foco e os outros projetos, as skills na ordem
-  que o serviço manda, os títulos de sessão e os termos fixos.
+- Up to about 700 characters, each extra term helps. Past that, it gets worse: whisper keeps only the end of a long
+  prompt, and the start, where the terms of the project in focus are, falls out.
+- **The prompt stops at 700 characters** (`VOCABULARY_PROMPT_BUDGET`), about 66 terms. The order: the words of the
+  request (in push-to-talk), the assistant's name, the free glossary, the project in focus and the other projects, the
+  skills in the order the service sends, the session titles and the fixed terms.
 
-### Ao falar: o termo em inglês com som de inglês
+### When speaking: the English term with an English sound
 
-O Kokoro lê a frase pelo fonemizador do português. Para cada termo do vocabulário, a fala usa os fonemas do inglês, do
-dicionário americano que vem com o próprio Kokoro (`misaki`, `us_gold` e `us_silver`), dentro da frase em português. A
-frase passa inteira pelo fonemizador com uma palavra no lugar de cada termo, para o português não perder o contexto (o
-"o" antes de um termo virava "ó"). Palavra que falta no dicionário vira composta ("worktree" = "work" + "tree") ou
-plural; se nem assim, o termo sai lido em português, como antes. Dos 66 termos falados do vocabulário, todos têm
-fonemas em inglês.
+Kokoro reads the sentence through the Portuguese phonemizer. For each vocabulary term, the speech uses the English
+phonemes, from the American dictionary that comes with Kokoro itself (`misaki`, `us_gold` and `us_silver`), inside the
+Portuguese sentence. The whole sentence goes through the phonemizer with one word in place of each term, so the
+Portuguese does not lose its context (the "o" before a term turned into "ó"). A word missing from the dictionary becomes
+a compound ("worktree" = "work" + "tree") or a plural; if even that fails, the term is read in Portuguese, as before. Of
+the 66 spoken vocabulary terms, all have English phonemes.
 
-A fala da `pm_alex` transcrita de volta pelo large (81 termos ditos):
+The `pm_alex` speech transcribed back by the large (81 terms spoken):
 
-| Como a voz diz o termo | Sem glossário | Com vocabulário | Com vocabulário + correção |
+| How the voice says the term | No glossary | With vocabulary | With vocabulary + correction |
 |---|---|---|---|
-| Em português (antes) | 30 | 47 | 65 |
-| Em inglês (depois) | **58** | **67** | **75** |
+| In Portuguese (before) | 30 | 47 | 65 |
+| In English (after) | **58** | **67** | **75** |
 
-O texto falável vale nos dois casos: `workflow-loop` vira "workflow loop", `ABC-123` vira "á bê cê cento e vinte e três",
-`PR #480` vira "pê erre quatrocentos e oitenta", `v1.0.0-rc.21` vira "versão um ponto zero ponto zero, erre cê vinte e
-um", `14:30` vira "catorze e trinta". A legenda mantém o original. "Ô" e "Ei" agora saem certos ("Oh", "Êi").
+The speakable text applies in both cases: `workflow-loop` becomes "workflow loop", `ABC-123` becomes "á bê cê cento e
+vinte e três", `PR #480` becomes "pê erre quatrocentos e oitenta", `v1.0.0-rc.21` becomes "versão um ponto zero ponto
+zero, erre cê vinte e um", `14:30` becomes "catorze e trinta". The caption keeps the original. "Ô" and "Ei" now come out
+right ("Oh", "Êi").
 
-**As amostras, para ouvir** (`pm_alex`, 24 kHz; "antes" lê o termo em português, "depois" em inglês; as frases estão em
-`frases.txt` na mesma pasta):
+**The samples, to listen to** (`pm_alex`, 24 kHz; "antes" (before) reads the term in Portuguese, "depois" (after) in
+English; the sentences are in `frases.txt` in the same folder):
 
-- `.local/assistant-samples/english-terms/1-antes.wav` e `1-depois.wav`: "Roda o
+- `.local/assistant-samples/english-terms/1-antes.wav` and `1-depois.wav`: "Roda o
   workflow-loop na ABC-123."
-- `.local/assistant-samples/english-terms/2-antes.wav` e `2-depois.wav`: "Faz o
+- `.local/assistant-samples/english-terms/2-antes.wav` and `2-depois.wav`: "Faz o
   deploy da release v1.0.0-rc.21 hoje às 14:30."
-- `.local/assistant-samples/english-terms/3-antes.wav` e `3-depois.wav`: "Abre o
+- `.local/assistant-samples/english-terms/3-antes.wav` and `3-depois.wav`: "Abre o
   pull request e pede review."
-- `.local/assistant-samples/english-terms/4-antes.wav` e `4-depois.wav`: "Manda o
+- `.local/assistant-samples/english-terms/4-antes.wav` and `4-depois.wav`: "Manda o
   standup e depois faz o rollback do hotfix."
 
-## A chamada sozinha não vira pedido
+## The wake word alone does not become a request
 
-Na primeira conversa de verdade (28/11/2026, `sessao-2026-11-28T22-53-02-001Z.jsonl`), o dono disse só a chamada para
-pedir atenção, e três vezes em dois minutos o que chegou ao cérebro como pedido foi "E aí?" ou "E aí": o whisper escreveu
-"E aí" para "Ei", e o nome se perdeu ou ficou de fora. O cérebro respondeu com a situação dos projetos.
+In the first real conversation (28/11/2026, `sessao-2026-11-28T22-53-02-001Z.jsonl`), the owner said only the wake word
+to ask for attention, and three times in two minutes what reached the brain as a request was "E aí?" or "E aí": whisper
+wrote "E aí" for "Ei", and the name got lost or left out. The brain answered with the status of the projects.
 
-**A regra.** O pedido é o que vem depois da chamada. A chamada sai do começo de toda transcrição, em qualquer caminho
-(chamada, continuação da conversa, botão de falar), com as grafias toleradas e depois de interjeições soltas ("hum",
-"ou"). Se não sobra nada, ou só interjeições, não há pedido: a chamada sozinha é um `wake` e nada mais. As grafias vêm do
-registro ("E aí") e das medições da rodada 1 ("Ei", "E", "E aí", "Em", "OK", "Hey", "Ô", "O", "Oh", "Ou", "Ao", "Opa",
-"Eita").
+**The rule.** The request is what comes after the wake word. The wake word is removed from the start of every
+transcription, on any path (wake word, conversation follow-up, push-to-talk button), with the tolerated spellings and
+after loose interjections ("hum", "ou"). If nothing is left, or only interjections, there is no request: the wake word
+alone is a `wake` and nothing more. The spellings come from the record ("E aí") and from the round 1 measurements ("Ei",
+"E", "E aí", "Em", "OK", "Hey", "Ô", "O", "Oh", "Ou", "Ao", "Opa", "Eita").
 
-**A interjeição sem o nome.** Uma fala que é só interjeição ("E aí?", "Oi", "Hum", "Eita!") também cai, mesmo sem o nome.
-Palavras que podem ser resposta ("tá", "ok", "sim", "não", "isso", "pode", "vai", "manda", "é") nunca caem. Os números:
+**The interjection without the name.** An utterance that is only an interjection ("E aí?", "Oi", "Hum", "Eita!") also
+drops, even without the name. Words that can be an answer ("tá", "ok", "sim", "não", "isso", "pode", "vai", "manda",
+"é") never drop. The numbers:
 
-| Conjunto | Falas | Caem | Mudam |
+| Set | Utterances | Dropped | Changed |
 |---|---|---|---|
-| Frases de referência dos pedidos (comandos, ditado, inglês no meio, frases comuns, respostas) | 128 | **0** | 0 |
-| Transcrições de pedidos de verdade, com erro, das medições anteriores | 371 | **0** | 0 |
-| Chamada seguida de pedido, transcrita pelos dois whispers | 48 | **0** | só a chamada sai |
-| Falas da pessoa no registro da primeira conversa | 6 | **3** ("E aí?", "E aí", "E aí") | 0 |
-| Chamada dita sozinha, transcrita (vozes sintéticas) | 144 | 96 | |
+| Reference sentences of the requests (commands, dictation, English mixed in, common sentences, answers) | 128 | **0** | 0 |
+| Transcriptions of real requests, with errors, from earlier measurements | 371 | **0** | 0 |
+| Wake word followed by a request, transcribed by both whispers | 48 | **0** | only the wake word is removed |
+| The person's utterances in the record of the first conversation | 6 | **3** ("E aí?", "E aí", "E aí") | 0 |
+| Wake word said alone, transcribed (synthetic voices) | 144 | 96 | |
 
-- Das 144 chamadas sozinhas, a regra antiga, dentro de uma conversa, deixava passar 59 como pedido; a nova deixa 48.
-  As 48 que sobram são o whisper ouvindo outra coisa ("O que é isso?", "Ei, Torres.", "Pull request."): não há como
-  saber que não são pedidos sem arriscar os de verdade.
-- "E aí, tudo certo?" passa: tem palavras além da interjeição.
-- "E" sozinho fica, porque "é" é uma resposta. O whisper escreveu "E..." para a chamada 3 vezes.
+- Of the 144 wake words alone, the old rule, inside a conversation, let 59 through as requests; the new one lets 48.
+  The 48 that remain are whisper hearing something else ("O que é isso?", "Ei, Torres.", "Pull request."): there is no
+  way to know they are not requests without risking the real ones.
+- "E aí, tudo certo?" passes: it has words beyond the interjection.
+- "E" alone stays, because "é" is an answer. Whisper wrote "E..." for the wake word 3 times.
 
-**A configuração recusada.** O serviço mandou as frases com o nome escrito dentro (`'ei TARS'`), o `configure` recusou e
-nada avisou. Agora a recusa também sai como evento `error` (`configure.refused`, com o campo). O contrato: as frases são
-modelos com `{nome}`, e o nome vai à parte, em `name`.
+**The refused configuration.** The service sent the phrases with the name written inside (`'ei TARS'`), `configure`
+refused, and nothing warned. Now the refusal also comes out as an `error` event (`configure.refused`, with the field).
+The contract: the phrases are templates with `{nome}`, and the name goes separately, in `name`.
 
-## Teclado e texto inventado
+## Keyboard and invented text
 
-Na segunda conversa de verdade (29/11/2026, `sessao-2026-11-29T00-38-06-877Z.jsonl`), às 00:43:47, com a conversa
-aberta, chegou ao cérebro como fala da pessoa `"Fortem, hvað er það?"` repetido 14 vezes (321 caracteres). A pessoa não
-falava: digitava no teclado do MacBook, com o microfone embutido ao lado das teclas.
+In the second real conversation (29/11/2026, `sessao-2026-11-29T00-38-06-877Z.jsonl`), at 00:43:47, with the
+conversation open, `"Fortem, hvað er það?"` repeated 14 times (321 characters) reached the brain as the person's speech.
+The person was not speaking: they were typing on the MacBook keyboard, with the built-in microphone next to the keys.
 
-**O que foi.** O whisper inventou texto sobre o som das teclas. As provas:
-- no registro, entre o fim da fala do assistente (00:43:16) e a entrega (00:43:47), o microfone ficou em média em
-  0,0001 (pico de 0,002 a 0,009 em batidas soltas), contra 0,0026 de média e 0,05 de pico quando a pessoa fala;
-- a frase repetida é a assinatura conhecida do whisper inventando sobre ruído, e ele a escreveu em islandês com o idioma
-  fixo em português;
-- a conversa aberta usa um `tap`, e até esta rodada o `tap` mandava ao whisper tudo desde a abertura: uns 30 s de
-  digitação. Medido aqui com teclado sintético, o whisper large escreve alguma coisa em **141 de 141** trechos de 20 s de
-  ruído: "E aí" (37), "ENDE"/"END" (51), "So," (12), "*music*" e parecidos (16), "Se inscreva no canal e ative o sininho
-  para receber notificações" (1). O "E aí" da primeira conversa pode ter sido a mesma coisa.
+**What it was.** Whisper invented text over the sound of the keys. The evidence:
+- in the record, between the end of the assistant's speech (00:43:16) and the delivery (00:43:47), the microphone
+  averaged 0.0001 (peak of 0.002 to 0.009 on single taps), against an average of 0.0026 and a peak of 0.05 when the
+  person speaks;
+- the repeated sentence is the known signature of whisper inventing over noise, and it wrote it in Icelandic with the
+  language fixed to Portuguese;
+- the open conversation uses a `tap`, and until this round the `tap` sent whisper everything since it opened: about 30 s
+  of typing. Measured here with a synthetic keyboard, whisper large writes something in **141 of 141** stretches of 20 s
+  of noise: "E aí" (37), "ENDE"/"END" (51), "So," (12), "*music*" and similar (16), "Se inscreva no canal e ative o
+  sininho para receber notificações" (1). The "E aí" of the first conversation may have been the same thing.
 
-**O detector de fala.** O Silero não abriu com cliques curtos de teclado em nenhum nível (até 0,05). Abriu com batidas
-graves (150 a 250 ms, 80 a 1.200 Hz) em níveis baixos, como a mesa ou a tecla de espaço: 22 aberturas em 96 trechos de
-20 s. Medido sobre 573 falas de pedido e 48 respostas curtas ("sim", "não", "pode", "isso", "manda", "vai", "tá", "ok",
-em 6 vozes):
+**The speech detector.** Silero did not open on short keyboard clicks at any level (up to 0.05). It opened on low
+thumps (150 to 250 ms, 80 to 1,200 Hz) at low levels, like the desk or the space bar: 22 openings in 96 stretches of
+20 s. Measured over 573 request utterances and 48 short answers ("sim", "não", "pode", "isso", "manda", "vai", "tá",
+"ok", in 6 voices):
 
-| Ajuste | Aberturas no ruído | Pedidos perdidos | Respostas curtas perdidas |
+| Setting | Openings in the noise | Requests lost | Short answers lost |
 |---|---|---|---|
-| Antes (limiar 0,5, fala mínima de 200 ms) | 22 | 0 | 0 |
-| Limiar 0,7 | 16 | 0 | 0 |
-| Fala mínima de 300 ms | 5 | 0 | 1 |
-| Fala mínima de 400 ms | 0 | 0 | 7 |
-| **Pelo menos 6 quadros com voz e 4 seguidos** | **0** | **0** | **0** |
+| Before (threshold 0.5, minimum speech of 200 ms) | 22 | 0 | 0 |
+| Threshold 0.7 | 16 | 0 | 0 |
+| Minimum speech of 300 ms | 5 | 0 | 1 |
+| Minimum speech of 400 ms | 0 | 0 | 7 |
+| **At least 6 frames with voice and 4 in a row** | **0** | **0** | **0** |
 
-No ruído, as aberturas tinham de 1 a 5 quadros com voz e no máximo 3 seguidos. Na fala, a resposta mais curta tinha 7 e
-5. O corte fica um quadro abaixo da fala mais curta. O `tap` agora manda ao whisper só a fala, e um botão de falar sem
-voz cai antes do whisper (`littleVoice`).
+In the noise, the openings had 1 to 5 frames with voice and at most 3 in a row. In speech, the shortest answer had 7 and
+5. The cut sits one frame below the shortest speech. The `tap` now sends whisper only the speech, and a push-to-talk with
+no voice drops before whisper (`littleVoice`).
 
-**A segunda rede, depois do whisper** (cada regra testada sozinha sobre o caso do registro):
+**The second net, after whisper** (each rule tested alone on the record's case):
 
-| Regra | Caso do registro | Pedidos de verdade que caem (621 deste corpus, 371 de rodadas anteriores, 18 do registro) | Ruído que cai |
+| Rule | Record's case | Real requests that drop (621 from this corpus, 371 from earlier rounds, 18 from the record) | Noise that drops |
 |---|---|---|---|
-| Laço: o mesmo trecho 3 vezes seguidas, com 6 palavras ou mais, ou compressão acima de 2,4 | cai (14 repetições, compressão 9,6) | 0 (compressão máxima de 1,6) | |
-| Idioma: 40% ou mais das palavras com letras fora do português e do inglês | cai (50%) | 0 (máximo de 29%, num pedido mal transcrito) | |
-| Só anotação ou texto medido sobre ruído puro ("*music*", "ENDE", "So,") | | 0 | os 80 trechos que ainda viravam pedido |
+| Loop: the same stretch 3 times in a row, with 6 words or more, or compression above 2.4 | drops (14 repetitions, compression 9.6) | 0 (max compression of 1.6) | |
+| Language: 40% or more of the words with letters outside Portuguese and English | drops (50%) | 0 (max of 29%, in a badly transcribed request) | |
+| Only an annotation or text measured over pure noise ("*music*", "ENDE", "So,") | | 0 | the 80 stretches that still became requests |
 
-**O que o whisper informa** (`verbose_json` do servidor): `avg_logprob` e `no_speech_prob` por trecho, e a detecção de
-idioma. Nenhum serve:
-- `no_speech_prob` volta sempre 0 neste servidor;
-- `avg_logprob` se mistura: pedidos de -0,99 a -0,01; ruído de -0,87 a 0;
-- o idioma detectado erra a fala curta ("Sim." como indonésio, "Isso." como chinês: 30 das 621 falas fora de português
-  e inglês) e chama o ruído de inglês. Com probabilidade de 0,9 ou mais, não derruba nenhuma fala de verdade, mas também
-  nenhum ruído. E pedir a detecção dobra o tempo do large (0,78 s para 1,54 s). Ficou de fora; a regra de idioma usa as
-  letras do texto.
+**What whisper reports** (the server's `verbose_json`): `avg_logprob` and `no_speech_prob` per segment, and the language
+detection. None of them helps:
+- `no_speech_prob` always comes back 0 on this server;
+- `avg_logprob` overlaps: requests from -0.99 to -0.01; noise from -0.87 to 0;
+- the detected language gets short speech wrong ("Sim." as Indonesian, "Isso." as Chinese: 30 of the 621 utterances
+  outside Portuguese and English) and calls the noise English. With a probability of 0.9 or more, it drops no real
+  speech, but no noise either. And asking for detection doubles the large's time (0.78 s to 1.54 s). It stayed out; the
+  language rule uses the letters of the text.
 
-## Som de outro programa
+## Sound from another program
 
-Medido em 28/11/2026 com os alto-falantes e o microfone do próprio MacBook, a unidade de voz ligada e o volume de saída
-em 100. Medição feita pela coordenação, com os dispositivos de verdade.
+Measured on 28/11/2026 with the MacBook's own speakers and microphone, the voice unit on and the output volume at 100.
+Measurement made by the coordinator, with the real devices.
 
-- A voz `say` do macOS (outro processo) disse "Ei, társ.", depois "Que horas são agora?", depois "Ei, társ, abre o
-  navegador para mim, por favor.". Não saiu nenhum `wake` nem pedido, e o estado nunca saiu de dormindo.
-- A entrada chegou a picos de 0,013 a 0,032 em dois segundos, com média de no máximo 0,003. Uma voz de verdade, nas mesmas
-  sessões, tem média de 0,0026 e picos de 0,05; o silêncio tem média de 0,0002. Com o volume em 38, as mesmas frases não
-  subiram acima do silêncio.
-- Na segunda conversa de verdade, uma live do YouTube tocou alto pelos mesmos alto-falantes por cerca de um minuto e meio
-  com a conversa aberta (00:44:50 a 00:46:21 em `sessao-2026-11-29T00-38-06-877Z.jsonl`), e nada dela chegou como fala
-  da pessoa.
+- The macOS `say` voice (another process) said "Ei, társ.", then "Que horas são agora?", then "Ei, társ, abre o
+  navegador para mim, por favor.". No `wake` or request came out, and the state never left sleeping.
+- The input reached peaks of 0.013 to 0.032 within two seconds, with an average of at most 0.003. A real voice, in the
+  same sessions, averages 0.0026 with peaks of 0.05; silence averages 0.0002. With the volume at 38, the same sentences
+  did not rise above silence.
+- In the second real conversation, a YouTube live stream played loud through the same speakers for about a minute and a
+  half with the conversation open (00:44:50 to 00:46:21 in `sessao-2026-11-29T00-38-06-877Z.jsonl`), and none of it
+  arrived as the person's speech.
 
-**O que isso responde.** A unidade de voz tira também o som de outro programa do próprio Mac, o bastante para ele não
-acordar o assistente nem abrir o detector de fala. Ela não cobre o som de fora do Mac (uma televisão, um telefone, outra
-pessoa): isso fica com o verificador da voz do dono.
+**What this answers.** The voice unit also removes the sound of another program on the Mac itself, enough that it does
+not wake the assistant or open the speech detector. It does not cover sound from outside the Mac (a TV, a phone, another
+person): that is left to the owner's voice verifier.
 
-## O nome dito como palavra
+## The name said as a word
 
-O dono ouviu "ei T.A.R.S", o nome soletrado. Conferido nos fonemas que o Kokoro produz, em 28/11/2026: o nome padrão já
-saía como palavra ("tˈaɾəs", sozinho e na frase "Diga ei TARS e o seu pedido."). Quem soletrou foi a voz `say` do macOS,
-lendo o nome em maiúsculas. Mas um nome curto em maiúsculas saía soletrado pelo próprio assistente: "EVA" virava "é vê
-á", e "HAL" virava "agá á ele" no meio da frase.
+The owner heard "ei T.A.R.S", the name spelled out. Checked in the phonemes Kokoro produces, on 28/11/2026: the default
+name already came out as a word ("tˈaɾəs", alone and in the sentence "Diga ei TARS e o seu pedido."). The one that
+spelled it was the macOS `say` voice, reading the name in capitals. But a short name in capitals was spelled out by the
+assistant itself: "EVA" became "é vê á", and "HAL" became "agá á ele" in the middle of the sentence.
 
-**A regra agora:** o nome configurado é sempre dito como palavra, em qualquer frase e com qualquer caixa. Um nome só de
-letras maiúsculas é lido como palavra ("EVA" vira "Eva", "ˈɛvæ"); um nome com hífen ou com número fica como está
-("Ana-Lu", "R2D2" dito "érre dois dê dois"). A chamada lida em voz alta sai como a pessoa diz: "êi" e "oh", com o nome
-como palavra. As amostras, `pm_alex`:
+**The rule now:** the configured name is always said as a word, in any sentence and with any case. A name made only of
+capital letters is read as a word ("EVA" becomes "Eva", "ˈɛvæ"); a name with a hyphen or a number stays as it is
+("Ana-Lu", "R2D2" said "érre dois dê dois"). The wake word read aloud comes out the way the person says it: "êi" and
+"oh", with the name as a word. The samples, `pm_alex`:
 
-- `.local/assistant-samples/name/sozinho.wav`: o nome sozinho;
+- `.local/assistant-samples/name/sozinho.wav`: the name alone;
 - `.local/assistant-samples/name/na-frase.wav`: "TARS está ouvindo. Diga ei
   TARS e o seu pedido."
 
-## Quanto silêncio fecha uma fala
+## How much silence closes an utterance
 
-Na terceira conversa de verdade (29/11/2026, `sessao-2026-11-29T10-32-07-668Z.jsonl`), o dono disse: "tem que dar um
+In the third real conversation (29/11/2026, `sessao-2026-11-29T10-32-07-668Z.jsonl`), the owner said: "tem que dar um
 pouco mais de tempo sem eu falar antes de começar a pensar; senão eu paro um pouco para pensar no meio da frase e ele
-já vai". O detector fechava a fala depois de 400 ms de silêncio.
+já vai" ("it has to give a bit more time without me talking before it starts thinking; otherwise I stop for a moment to
+think in the middle of the sentence and it already goes"). The detector closed the utterance after 400 ms of silence.
 
-**O que o registro mostra** (ele tem só eventos, sem áudio, então não dá para medir as pausas dele em milissegundos):
-duas das 17 falas chegaram cortadas no meio. "Pô, eu quero que tu abra o YouTube pra mim e procura aí" (o assistente
-respondeu que a frase parou no "procura aí"), e "Tá, mas dado o histórico do Bitcoin aí e que ele já teve a sua alta bem
-além disso," seguida, 31 s depois, de "O resto da pergunta é…".
+**What the record shows** (it has only events, no audio, so its pauses cannot be measured in milliseconds): two of the
+17 utterances arrived cut in the middle. "Pô, eu quero que tu abra o YouTube pra mim e procura aí" (the assistant
+replied that the sentence stopped at "procura aí"), and "Tá, mas dado o histórico do Bitcoin aí e que ele já teve a sua
+alta bem além disso," followed, 31 s later, by "O resto da pergunta é…".
 
-**As pausas dentro de um pedido, no corpus** (155 pedidos com voz sintética: comandos, ditados de 2 a 3 frases, falas de
-3 a 22 s). A maior pausa dentro de um pedido: comandos 128 ms; chamada com pedido 192 ms; ditados 448 ms, entre as
-frases. Com 400 ms, 5 dos 32 ditados se partiriam; com 600 ms ou mais, nenhum. A voz sintética não para para pensar:
-esses números são o piso.
+**The pauses inside a request, in the corpus** (155 requests with a synthetic voice: commands, dictations of 2 to 3
+sentences, utterances of 3 to 22 s). The longest pause inside a request: commands 128 ms; wake word with request 192 ms;
+dictations 448 ms, between sentences. With 400 ms, 5 of the 32 dictations would split; with 600 ms or more, none. A
+synthetic voice does not stop to think: these numbers are the floor.
 
-**O que a literatura diz** (conferido em 29/11/2026):
-- Heldner e Edlund, "Pauses, gaps and overlaps in conversations", *Journal of Phonetics* 38 (2010), em três corpora de
-  conversa: um limiar de silêncio de 500 ms, comum em detectores de fim de fala, pega 56% a 60% das pausas dentro da
-  fala de uma pessoa (que não são fim de turno); com 1.000 ms, ainda pega 28% a 31%. A troca de turno mais comum tem
-  uma folga de uns 200 ms. [PDF](https://staff.fnwi.uva.nl/r.fernandezrovira/teaching/cosp/cosp2016/docs/HeldnerEdlund2010.pdf)
-- OpenAI Realtime: `silence_duration_ms` padrão de 500 ms no modo por silêncio, e um modo por conteúdo
-  (`semantic_vad`). [Guia](https://developers.openai.com/api/docs/guides/realtime-vad)
-- LiveKit Agents: espera mínima de 0,5 s e máxima de 3 s (6 s nas versões antigas), com um modelo que decide pelo
-  conteúdo entre as duas. [Ajuste de turnos](https://docs.livekit.io/agents/logic/turns/tuning/)
-- Pipecat: `stop_secs` de 0,2 s quando há um detector de turno por conteúdo, e 0,8 s nos exemplos sem ele.
-  [Silero no Pipecat](https://docs.pipecat.ai/api-reference/server/utilities/audio/silero-vad-analyzer)
+**What the literature says** (checked on 29/11/2026):
+- Heldner and Edlund, "Pauses, gaps and overlaps in conversations", *Journal of Phonetics* 38 (2010), in three
+  conversation corpora: a 500 ms silence threshold, common in end-of-speech detectors, catches 56% to 60% of the pauses
+  within one person's speech (which are not turn ends); with 1,000 ms, it still catches 28% to 31%. The most common turn
+  change has a gap of about 200 ms. [PDF](https://staff.fnwi.uva.nl/r.fernandezrovira/teaching/cosp/cosp2016/docs/HeldnerEdlund2010.pdf)
+- OpenAI Realtime: default `silence_duration_ms` of 500 ms in silence mode, and a content-based mode
+  (`semantic_vad`). [Guide](https://developers.openai.com/api/docs/guides/realtime-vad)
+- LiveKit Agents: minimum wait of 0.5 s and maximum of 3 s (6 s in older versions), with a model that decides by content
+  between the two. [Turn tuning](https://docs.livekit.io/agents/logic/turns/tuning/)
+- Pipecat: `stop_secs` of 0.2 s when there is a content-based turn detector, and 0.8 s in the examples without one.
+  [Silero in Pipecat](https://docs.pipecat.ai/api-reference/server/utilities/audio/silero-vad-analyzer)
 
-**A escolha: 1.000 ms na conversa, ajustável de 400 a 3.000 ms.** Os produtos ficam em 0,5 s porque contam com um
-modelo que lê o conteúdo; sem ele, 0,8 s é o exemplo. A literatura diz que 500 ms corta mais da metade das pausas de
-quem pensa no meio da frase, e 1.000 ms corta perto de 30%: metade do erro, pelo preço de 0,6 s a mais. Passar de 1 s
-cobra mais latência em toda resposta e ganha pouco. O resto fica para a outra metade, que a trilha da cara está
-construindo: quando ele volta a falar enquanto o assistente ainda pensa, as duas partes viram um pedido só.
+**The choice: 1,000 ms in conversation, adjustable from 400 to 3,000 ms.** The products sit at 0.5 s because they rely on
+a model that reads the content; without one, 0.8 s is the example. The literature says 500 ms cuts more than half of the
+pauses of someone thinking mid-sentence, and 1,000 ms cuts close to 30%: half the error, for the price of 0.6 s more.
+Going past 1 s charges more latency on every reply and gains little. The rest is left to the other half, which the
+assistant face track is building: when the person starts talking again while the assistant is still thinking, both parts
+become a single request.
 
-**O custo, medido com o ajudante em modo de teste** (voz Eddy, "Abre o loop da loja e me diz se o build passou.", 3
-vezes cada, whisper large carregado), do fim da fala até o `utterance`:
+**The cost, measured with the helper in test mode** (voice Eddy, "Abre o loop da loja e me diz se o build passou.", 3
+times each, whisper large loaded), from the end of the utterance to `utterance`:
 
-| Silêncio que fecha | Mediana | Faixa |
+| Silence that closes | Median | Range |
 |---|---|---|
-| 400 ms (antes) | 1,43 s | 1,28 a 1,98 s |
-| **1.000 ms (agora)** | **1,91 s** | 1,89 a 1,92 s |
-| 400 ms pedido pelo próprio toque (resposta a uma autorização) | 1,27 s | 1,25 a 1,27 s |
+| 400 ms (before) | 1.43 s | 1.28 to 1.98 s |
+| **1,000 ms (now)** | **1.91 s** | 1.89 to 1.92 s |
+| 400 ms requested by the tap itself (reply to an authorization) | 1.27 s | 1.25 to 1.27 s |
 
-**O que continua rápido:**
-- **a chamada** ("ei, nome"): a escuta da chamada fecha em 400 ms;
-- **mandar parar e interromper:** a fala que começa por cima da voz do assistente fecha em 400 ms, e o sinal de fala
-  sobre o assistente continua saindo em uns 46 ms, antes de qualquer fechamento;
-- **a resposta a uma autorização** ("pode", "não"): o toque aceita o próprio `endOfSpeechMs`. A proposta para a trilha do
-  pipeline: quando o runtime espera um sim ou um não, abrir o toque da continuação com `endOfSpeechMs: 400`.
+**What stays fast:**
+- **the wake word** ("ei, nome"): wake word listening closes at 400 ms;
+- **telling it to stop and interrupting:** speech that starts over the assistant's voice closes at 400 ms, and the
+  speech-over-the-assistant signal still comes out in about 46 ms, before any closing;
+- **the reply to an authorization** ("pode", "não"): the tap accepts its own `endOfSpeechMs`. The proposal for the
+  pipeline track: when the runtime waits for a yes or a no, open the follow-up tap with `endOfSpeechMs: 400`.
 
-**O ajuste.** `endOfSpeechMs` entrou nos ajustes do assistente (`packages/protocol`), livre no portão nos dois sentidos
-(`packages/assistant-gate/src/settings.ts`), e chega ao processo de voz pelo `configure` (o pipeline o repassa). "Espera
-mais antes de responder" muda esse número.
+**The setting.** `endOfSpeechMs` joined the assistant settings (`packages/protocol`), free in the gate in both directions
+(`packages/assistant-gate/src/settings.ts`), and reaches the voice process through `configure` (the pipeline passes it
+on). "Espera mais antes de responder" ("Wait longer before answering") changes this number.
 
-## O que isso diz ao plano
+## What this tells the plan
 
-- **O large cabe nesta máquina,** com folga de processador: 0,8 a 1,1 s por fala. Com o Kokoro, o detector e o small,
-  o assistente pede uns 4,4 GB. Num Mac de 18 GB com 4,1 GB de swap já em uso (seção 4.2), isso pesa quando um portão
-  roda junto. A saída que o plano já previa: descarregar o large quando ninguém fala (ele volta em 0,7 s com o arquivo
-  no cache) e usar o small na escuta e na conferência.
-- **O primeiro áudio do Kokoro serve para conversa:** 0,35 a 0,45 s depois que o texto chega. O gargalo é o cérebro, não
-  a voz.
-- **A escuta por transcrição já funciona para a chamada seguida de pedido** (23 de 24), com 0 aceite indevido em 137
-  falas e 1% de um núcleo. A chamada sozinha e curta é o ponto fraco (13 de 24).
-- **O modelo treinado da frase vale o esforço** pelo atraso (27 ms contra 0,61 s) e pela chamada sozinha. O custo dele é
-  pequeno: 2,9% de um núcleo e 182 MB.
-- **O processo de voz parado pesa 1,7 GB e 3,3% de um núcleo,** com o large descarregado. Um pedido chega ao serviço
-  1,4 s depois que a pessoa para de falar, com o large carregado, e 2,8 s com ele descarregado. O push-to-talk chega em
-  0,8 s nos dois casos.
-- **Inglês no meio do português:** com o vocabulário no prompt e a correção, o large acerta 65% dos termos ditos por
-  vozes sintéticas que leem inglês em português, contra 30% sem nada, e não corrige nenhuma palavra comum. Falando, o
-  termo com som de inglês sobrevive à transcrição em 58 de 81 casos, contra 30.
-- **O ditado das sessões** pode usar o large com um glossário de termos de código: 13% de erro com voz sintética, 0,9 s
-  por pedido.
+- **The large fits on this machine,** with processor to spare: 0.8 to 1.1 s per utterance. With Kokoro, the detector
+  and the small, the assistant needs about 4.4 GB. On an 18 GB Mac with 4.1 GB of swap already in use (section 4.2),
+  that weighs when a gate runs at the same time. The way out the plan already predicted: unload the large when nobody
+  speaks (it comes back in 0.7 s with the file in the cache) and use the small for listening and confirmation.
+- **Kokoro's first audio works for conversation:** 0.35 to 0.45 s after the text arrives. The bottleneck is the brain,
+  not the voice.
+- **Listening by transcription already works for the wake word followed by a request** (23 of 24), with 0 false accepts
+  in 137 utterances and 1% of one core. The short wake word alone is the weak point (13 of 24).
+- **The trained phrase model is worth the effort** for the delay (27 ms against 0.61 s) and for the wake word alone. Its
+  cost is small: 2.9% of one core and 182 MB.
+- **The idle voice process weighs 1.7 GB and 3.3% of one core,** with the large unloaded. A request reaches the service
+  1.4 s after the person stops speaking, with the large loaded, and 2.8 s with it unloaded. Push-to-talk arrives in
+  0.8 s in both cases.
+- **English mixed into Portuguese:** with the vocabulary in the prompt and the correction, the large gets 65% of the
+  terms spoken by synthetic voices that read English in Portuguese, against 30% with nothing, and corrects no common
+  word. When speaking, the term with an English sound survives transcription in 58 of 81 cases, against 30.
+- **Session dictation** can use the large with a glossary of code terms: 13% error with a synthetic voice, 0.9 s per
+  request.
 
-## Pesquisa: treinar o modelo da frase e o verificador (não executado)
+## Research: training the phrase model and the verifier (not executed)
 
-Fontes conferidas em 28/11/2026. Nada aqui foi baixado nem rodado.
+Sources checked on 28/11/2026. Nothing here was downloaded or run.
 
-### O que o treino oficial pede
+### What the official training needs
 
-O caminho oficial é o notebook `automatic_model_training.ipynb` do openWakeWord. Ele roda o `train.py` em três passos:
-gera as falas (`--generate_clips`), aumenta as falas com ruído e eco (`--augment_clips`) e treina (`--train_model`).
+The official path is openWakeWord's `automatic_model_training.ipynb` notebook. It runs `train.py` in three steps:
+it generates the utterances (`--generate_clips`), augments them with noise and echo (`--augment_clips`) and trains
+(`--train_model`).
 
-| Peça | De onde vem | Tamanho |
+| Piece | Where it comes from | Size |
 |---|---|---|
-| Falas sintéticas da frase | `piper-sample-generator`, com o modelo `en_US-libritts_r-medium.pt` (só inglês) | 204 MB o modelo |
-| Negativos pré-calculados (2.000 h do ACAV100M) | `davidscripka/openwakeword_features`, arquivo `openwakeword_features_ACAV100M_2000_hrs_16bit.npy` | **17,3 GB** |
-| Validação de disparo à toa (11 h) | o mesmo conjunto, `validation_set_features.npy` | 185 MB |
-| Eco de salas (MIT) | `davidscripka/MIT_environmental_impulse_responses` | 32 MB |
-| Ruído de fundo | um pedaço do AudioSet (`bal_train09.tar`) e 1 h do Free Music Archive | não confirmado (o AudioSet não respondeu à consulta de tamanho) |
-| Modelos de base | `melspectrogram.onnx` e `embedding_model.onnx` da v0.5.1 | já baixados nesta fase |
+| Synthetic utterances of the phrase | `piper-sample-generator`, with the `en_US-libritts_r-medium.pt` model (English only) | 204 MB the model |
+| Precomputed negatives (2,000 h of ACAV100M) | `davidscripka/openwakeword_features`, file `openwakeword_features_ACAV100M_2000_hrs_16bit.npy` | **17.3 GB** |
+| False trigger validation (11 h) | the same dataset, `validation_set_features.npy` | 185 MB |
+| Room echo (MIT) | `davidscripka/MIT_environmental_impulse_responses` | 32 MB |
+| Background noise | a piece of AudioSet (`bal_train09.tar`) and 1 h of the Free Music Archive | not confirmed (AudioSet did not answer the size query) |
+| Base models | `melspectrogram.onnx` and `embedding_model.onnx` from v0.5.1 | already downloaded in this phase |
 
-- O notebook usa `n_samples = 1000`, `n_samples_val = 1000` e `steps = 10000`. O texto do próprio notebook fala em 5.000
-  exemplos: há uma divergência entre o texto e o código.
-- A geração das falas leva "~10 minutos" numa T4 do Colab, segundo o notebook. O README promete um modelo básico "em
-  menos de uma hora" no Colab.
-- O notebook diz que o treino automático "só é suportado no Linux", por causa do Piper. Ele não fala em CUDA no treino
-  em si: o modelo da frase é uma rede pequena sobre os embeddings, e o grosso do trabalho é gerar e aumentar as falas.
+- The notebook uses `n_samples = 1000`, `n_samples_val = 1000` and `steps = 10000`. The notebook's own text talks about
+  5,000 examples: the text and the code disagree.
+- Generating the utterances takes "~10 minutes" on a Colab T4, according to the notebook. The README promises a basic
+  model "in under an hour" on Colab.
+- The notebook says automatic training "is only supported on Linux", because of Piper. It does not mention CUDA for the
+  training itself: the phrase model is a small network over the embeddings, and the bulk of the work is generating and
+  augmenting the utterances.
 
-### Roda neste Mac?
+### Does it run on this Mac?
 
-- **Não há medição publicada do treino oficial no Apple silicon.** O que existe é relato de terceiros:
-  - o modelo `hey-claude` diz ter treinado um modelo do openWakeWord num MacBook Air M2, **só com CPU, em cerca de 8
-    minutos**, com 2.000 positivos, 7.600 negativos e 50.000 passos, e "cerca de uma hora de ponta a ponta". O
-    repositório ligado a ele mudou depois para outra técnica, e o passo a passo do Mac não está mais lá;
-  - o `openwakeword-train` (25/09/2026) treina localmente "em numpy", com falas do edge-tts. O edge-tts é um serviço da
-    Microsoft na rede, o que foge da regra de rodar tudo na máquina.
-- A leitura: o treino em si cabe neste Mac (é pequeno). O que trava é a pilha do notebook, feita para Linux (Piper com
-  `piper-phonemize`, TensorFlow para o `.tflite`). Sem o `.tflite`, o `.onnx` basta, porque aqui rodamos com
-  `onnxruntime`.
-- **(a provar)** O tempo real neste M3 Pro. A estimativa, pelos relatos: de 10 a 30 minutos para gerar 2.000 falas com
-  Kokoro (medido aqui: o Kokoro gera fala 9 vezes mais rápido que o tempo real na CPU), menos de 15 minutos de treino,
-  e algumas rodadas de ajuste por frase.
+- **There is no published measurement of the official training on Apple silicon.** What exists is third-party reports:
+  - the `hey-claude` model says it trained an openWakeWord model on a MacBook Air M2, **CPU only, in about 8
+    minutes**, with 2,000 positives, 7,600 negatives and 50,000 steps, and "about an hour end to end". The
+    repository linked to it later moved to another technique, and the Mac walkthrough is no longer there;
+  - `openwakeword-train` (25/09/2026) trains locally "in numpy", with utterances from edge-tts. edge-tts is a Microsoft
+    network service, which breaks the rule of running everything on the machine.
+- The reading: the training itself fits on this Mac (it is small). What blocks it is the notebook's stack, built for
+  Linux (Piper with `piper-phonemize`, TensorFlow for the `.tflite`). Without the `.tflite`, the `.onnx` is enough,
+  because here we run with `onnxruntime`.
+- **(to prove)** The real time on this M3 Pro. The estimate, from the reports: 10 to 30 minutes to generate 2,000
+  utterances with Kokoro (measured here: Kokoro generates speech 9 times faster than real time on the CPU), under 15
+  minutes of training, and a few tuning rounds per phrase.
 
-### Vozes em português para as falas sintéticas
+### Portuguese voices for the synthetic utterances
 
-- **Kokoro:** já está aqui, com três vozes em português (`pm_alex`, `pm_santa`, `pf_dora`). Para variar mais, o Kokoro
-  aceita misturar vozes (a média de dois pacotes de voz) e mudar a velocidade. Achado desta fase: o fonemizador do
-  Kokoro lê "Ô" como "o circunflexo" e "Ei" como "A". O texto da frase precisa ser escrito para a fala (`Oh`, `Êi`).
-  Ele também diz "Tars" como "Taras" (insere uma vogal).
-- **Piper:** tem vozes do português do Brasil (`pt_BR-faber-medium`, `pt_BR-cadu-medium`, `pt_BR-jeff-medium`,
-  `pt_BR-edresson-low`), cerca de 63 MB cada, no repositório `rhasspy/piper-voices`. O `piper-sample-generator` aceita
-  essas vozes `.onnx`. Só o gerador especial, que mistura falantes, é exclusivo do inglês.
-- Poucas vozes dão pouca variedade. O modelo `hey-claude` usou cerca de 1.030 falantes. Com 3 vozes do Kokoro e 4 do
-  Piper, a variedade vem de misturar vozes, mudar a velocidade e do aumento com ruído e eco.
+- **Kokoro:** already here, with three Portuguese voices (`pm_alex`, `pm_santa`, `pf_dora`). For more variety, Kokoro
+  accepts mixing voices (the average of two voice packs) and changing the speed. Finding from this phase: Kokoro's
+  phonemizer reads "Ô" as "o circunflexo" and "Ei" as "A". The phrase text has to be written for speech (`Oh`, `Êi`).
+  It also says "Tars" as "Taras" (it inserts a vowel).
+- **Piper:** has Brazilian Portuguese voices (`pt_BR-faber-medium`, `pt_BR-cadu-medium`, `pt_BR-jeff-medium`,
+  `pt_BR-edresson-low`), about 63 MB each, in the `rhasspy/piper-voices` repository. `piper-sample-generator` accepts
+  these `.onnx` voices. Only the special generator, which mixes speakers, is English-only.
+- Few voices give little variety. The `hey-claude` model used about 1,030 speakers. With 3 Kokoro voices and 4 Piper
+  voices, the variety comes from mixing voices, changing the speed and from the noise and echo augmentation.
 
-### O verificador da sua voz
+### Your voice verifier
 
-- É uma regressão logística sobre os mesmos embeddings do openWakeWord, treinada por
+- It is a logistic regression over the same openWakeWord embeddings, trained by
   `openwakeword.train_custom_verifier(positive_reference_clips, negative_reference_clips, output_path, model_name)`.
-- **Gravações:** no mínimo 3 da pessoa dizendo a frase, no ambiente real, e no mínimo uns 10 segundos de fala da
-  pessoa sem a frase. Opcional: uns 5 segundos de ruído do ambiente e disparos à toa já coletados, que a documentação
-  chama de uma das formas mais eficazes de cortar disparo à toa.
-- **Limites ditos pela própria documentação:** ele não é verificação de locutor de verdade; vale para o ambiente onde
-  se gravou; e precisa de gravações de cada pessoa. O treino leva segundos: é uma regressão logística.
-- O verificador só roda quando o modelo da frase passa de `custom_verifier_threshold`. Ou seja, ele depende de um modelo
-  da frase treinado.
+- **Recordings:** at least 3 of the person saying the phrase, in the real environment, and at least about 10 seconds of
+  the person's speech without the phrase. Optional: about 5 seconds of ambient noise and false triggers already
+  collected, which the documentation calls one of the most effective ways to cut false triggers.
+- **Limits stated by the documentation itself:** it is not real speaker verification; it holds for the environment
+  where the recording was made; and it needs recordings of each person. Training takes seconds: it is a logistic
+  regression.
+- The verifier only runs when the phrase model goes above `custom_verifier_threshold`. In other words, it depends on a
+  trained phrase model.
 
-### Recomendação
+### Recommendation
 
-1. **Começar pela escuta por transcrição**, que já existe e não pede treino (ver os números acima). Ela vale para
-   qualquer frase, na hora.
-2. **Treinar o modelo da frase aqui, no Mac, sem o notebook:** gerar as falas com o Kokoro (que já está aqui) e com as
-   quatro vozes do Piper, aumentar com o eco do MIT e com ruído, e treinar com o código de treino do openWakeWord
-   (`openwakeword.train`) em PyTorch na CPU, exportando `.onnx`. Sem TensorFlow.
-3. **O verificador vem depois do modelo da frase,** com as gravações do dono: 3 a 10 frases e 10 a 30 segundos de fala
-   sem a frase.
-4. **A medição de verdade usa as gravações do dono,** como diz a seção 12 do plano.
+1. **Start with listening by transcription**, which already exists and needs no training (see the numbers above). It
+   works for any phrase, right away.
+2. **Train the phrase model here, on the Mac, without the notebook:** generate the utterances with Kokoro (already here)
+   and with the four Piper voices, augment with the MIT echo and with noise, and train with openWakeWord's training
+   code (`openwakeword.train`) in PyTorch on the CPU, exporting `.onnx`. No TensorFlow.
+3. **The verifier comes after the phrase model,** with the owner's recordings: 3 to 10 phrases and 10 to 30 seconds of
+   speech without the phrase.
+4. **The real measurement uses the owner's recordings,** as section 12 of the plan says.
 
-### O que teria de ser baixado
+### What would have to be downloaded
 
-| Item | Fonte | Tamanho |
+| Item | Source | Size |
 |---|---|---|
-| Negativos pré-calculados (ACAV100M, 2.000 h) | `huggingface.co/datasets/davidscripka/openwakeword_features` | 17,28 GB |
-| Validação de disparo à toa | o mesmo conjunto, `validation_set_features.npy` | 184,8 MB |
-| Eco de salas do MIT | `huggingface.co/datasets/davidscripka/MIT_environmental_impulse_responses` | 31,9 MB |
-| Ruído de fundo (FMA, 1 h) | `huggingface.co/datasets/rudraml/fma`, configuração `small` | cerca de 0,5 GB para 1 h (estimado, não conferido) |
-| Vozes do Piper em português (4) | `huggingface.co/rhasspy/piper-voices`, `pt/pt_BR/*` | 63 MB cada, 253 MB no total |
-| `piper-sample-generator` | `github.com/rhasspy/piper-sample-generator` | pequeno |
-| Pacotes de treino do openWakeWord (`openwakeword[full]` sem TensorFlow: `torchaudio`, `torchmetrics`, `audiomentations`, `speechbrain`...) | PyPI | algumas centenas de MB (estimado) |
+| Precomputed negatives (ACAV100M, 2,000 h) | `huggingface.co/datasets/davidscripka/openwakeword_features` | 17.28 GB |
+| False trigger validation | the same dataset, `validation_set_features.npy` | 184.8 MB |
+| MIT room echo | `huggingface.co/datasets/davidscripka/MIT_environmental_impulse_responses` | 31.9 MB |
+| Background noise (FMA, 1 h) | `huggingface.co/datasets/rudraml/fma`, `small` configuration | about 0.5 GB for 1 h (estimated, not checked) |
+| Portuguese Piper voices (4) | `huggingface.co/rhasspy/piper-voices`, `pt/pt_BR/*` | 63 MB each, 253 MB in total |
+| `piper-sample-generator` | `github.com/rhasspy/piper-sample-generator` | small |
+| openWakeWord training packages (`openwakeword[full]` without TensorFlow: `torchaudio`, `torchmetrics`, `audiomentations`, `speechbrain`...) | PyPI | a few hundred MB (estimated) |
 
-O peso está nos negativos: 17,3 GB. Uma saída para economizar é usar só uma fatia dele (o `hey-claude` usou 27,8%),
-mas o arquivo é um só `.npy` e precisa ser baixado inteiro antes de recortar.
+The weight is in the negatives: 17.3 GB. One way to save is to use only a slice of it (`hey-claude` used 27.8%), but
+the file is a single `.npy` and has to be downloaded whole before cutting.
 
-**Quanto tempo (estimado, a provar):** meio dia para montar e rodar a primeira frase, contando o download de 17 GB
-(uns 35 minutos na velocidade medida aqui, cerca de 8 MB/s), e de 1 a 2 horas por frase nas rodadas seguintes.
+**How long (estimated, to prove):** half a day to set up and run the first phrase, counting the 17 GB download (about
+35 minutes at the speed measured here, about 8 MB/s), and 1 to 2 hours per phrase in the following rounds.
 
-### Fontes
+### Sources
 
-- [Notebook de treino automático do openWakeWord](https://github.com/dscripka/openWakeWord/blob/main/notebooks/automatic_model_training.ipynb)
-- [Verificador por pessoa](https://github.com/dscripka/openWakeWord/blob/main/docs/custom_verifier_models.md)
+- [openWakeWord automatic training notebook](https://github.com/dscripka/openWakeWord/blob/main/notebooks/automatic_model_training.ipynb)
+- [Per-person verifier](https://github.com/dscripka/openWakeWord/blob/main/docs/custom_verifier_models.md)
 - [piper-sample-generator](https://github.com/rhasspy/piper-sample-generator)
-- [Vozes do Piper](https://huggingface.co/rhasspy/piper-voices)
-- [Modelo hey-claude (treino no M2, só CPU)](https://huggingface.co/gdiamos/hey-claude)
-- [openwakeword-train, fórum do Home Assistant](https://community.home-assistant.io/t/tool-openwakeword-train-train-your-own-wake-words-locally-tts-examples-real-mic-negatives-onnx-tflite-export/1026289)
-- Tamanhos dos arquivos: API do Hugging Face (`paths-info`) e do GitHub, consultadas em 28/11/2026.
+- [Piper voices](https://huggingface.co/rhasspy/piper-voices)
+- [hey-claude model (training on the M2, CPU only)](https://huggingface.co/gdiamos/hey-claude)
+- [openwakeword-train, Home Assistant forum](https://community.home-assistant.io/t/tool-openwakeword-train-train-your-own-wake-words-locally-tts-examples-real-mic-negatives-onnx-tflite-export/1026289)
+- File sizes: Hugging Face API (`paths-info`) and GitHub API, queried on 28/11/2026.

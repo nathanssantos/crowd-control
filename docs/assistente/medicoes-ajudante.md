@@ -1,407 +1,417 @@
-# Medições do ajudante nativo
+# Native helper measurements
 
-Fase T0 do `docs/plano-assistente.md`, a parte do ajudante. O protocolo está em `native/helper/PROTOCOL.md`, e a
-identidade na [ADR-0036](../decisions/adr-0036-ajudante-nativo.md).
+Phase T0 of `docs/plano-assistente.md`, the helper part. The protocol is in `native/helper/PROTOCOL.md`, and the
+identity in [ADR-0036](../decisions/adr-0036-ajudante-nativo.md).
 
-- **Data:** 28/11/2026, em duas rodadas.
-- **Máquina:** Apple M3 Pro, 18 GB de memória, macOS 27.2.1 (26B131), Swift 6.3.3 das ferramentas de linha de comando,
-  sem o Xcode.
-- **Código medido:** a primeira rodada em `bf37545`; a segunda depois de `d438f58`, que troca a reprodução por uma fonte
-  própria do `AVAudioEngine`, aceita 24 kHz e marca a linha do tempo de cada fala.
-- **Nenhuma medição usou o microfone nem os alto-falantes.** A entrada é um WAV, e a saída é renderizada fora do
-  dispositivo (o modo offline do `AVAudioEngine`). O que pede o som de verdade está na última seção.
+- **Date:** 28/11/2026, in two rounds.
+- **Machine:** Apple M3 Pro, 18 GB of memory, macOS 27.2.1 (26B131), Swift 6.3.3 from the command line tools,
+  without Xcode.
+- **Code measured:** the first round at `bf37545`; the second after `d438f58`, which replaces playback with an
+  `AVAudioEngine` source of its own, accepts 24 kHz and marks the timeline of each utterance.
+- **No measurement used the microphone or the speakers.** The input is a WAV, and the output is rendered off the device
+  (the offline mode of `AVAudioEngine`). What needs real sound is in the last section.
 
-## Medido
+## Measured
 
-| Medição | Número | Rodada | Como |
+| Measurement | Number | Round | How |
 |---|---|---|---|
-| Build limpo (release) | **67 s** de relógio (51 s de CPU) | 1 | `rm -rf .build build` e `time pnpm helper:build` |
-| Build sem mudança | **1,2 s** | 1 | o mesmo comando de novo |
-| Tamanho do app | **700 KB** (o binário tem 692 KB) | 1 | `du -sk "build/Crowd Control.app"` |
-| Memória do ajudante parado | **9,8 MB** de footprint; RSS de 52 MB | 1 | aberto pelo `launch.sh`, em modo de uso, 30 s parado; `footprint -p` e `ps -o rss`. O RSS conta as páginas das bibliotecas do sistema, divididas com outros processos |
-| Processador do ajudante parado | **0,11 s** de CPU em 35 s | 1 | `ps -o time` |
-| `play.stop` até o silêncio, 20 vezes | mínimo **0,1 ms**, mediana **7,3 ms**, máximo **9,9 ms** | 2 | ver abaixo. Na rodada 1, com o `AVAudioPlayerNode`: 10,2 / 17,7 / 19,9 ms |
-| Atraso da captura com o WAV, 10 vezes | mínimo **5,6 ms**, mediana **5,6 ms**, máximo **5,8 ms** | 2 | ver abaixo |
-| O mesmo atraso, depois que o bloco encheu | mínimo **0,3 ms**, mediana **0,3 ms**, máximo **0,5 ms** | 2 | ver abaixo |
-| Resposta em frequência, fala a 16 kHz | plana até **6 kHz**; −1,4 dB em 7 kHz; −24 dB em 7,5 kHz | 2 | ver abaixo |
-| Resposta em frequência, fala a 24 kHz | plana até **10 kHz**; −12 dB em 11 kHz; −44 dB em 11,5 kHz | 2 | ver abaixo |
-| Linha do tempo: duração de uma fala | erro de **0 ms** em 20 falas | 2 | ver abaixo |
-| Linha do tempo: primeiro som depois do início marcado | **0,02 ms** (1 amostra), a 16 e a 24 kHz | 2 | ver abaixo |
-| Linha do tempo: evento chega depois do início marcado | mínimo **10,4 ms**, mediana **10,9 ms**, máximo **11,8 ms** | 2 | ver abaixo |
-| Quem gravava o microfone na hora | **ninguém**: `{"processes": []}` | 1 e 2 | `mic.users` |
-| Testes do ajudante | **78 testes, 11 suítes**, cerca de 20 s com o build | 2 | `pnpm helper:test` |
-| Testes do cliente TypeScript | **79** de unidade (no portão) e **8** contra o ajudante de verdade, 5 s | 2 | `vitest` e `pnpm helper:client:test` |
+| Clean build (release) | **67 s** wall clock (51 s of CPU) | 1 | `rm -rf .build build` and `time pnpm helper:build` |
+| Build with no change | **1.2 s** | 1 | the same command again |
+| App size | **700 KB** (the binary is 692 KB) | 1 | `du -sk "build/Crowd Control.app"` |
+| Idle helper memory | **9.8 MB** footprint; RSS of 52 MB | 1 | opened by `launch.sh`, in use mode, 30 s idle; `footprint -p` and `ps -o rss`. RSS counts the pages of the system libraries, shared with other processes |
+| Idle helper processor | **0.11 s** of CPU in 35 s | 1 | `ps -o time` |
+| `play.stop` to silence, 20 times | min **0.1 ms**, median **7.3 ms**, max **9.9 ms** | 2 | see below. In round 1, with `AVAudioPlayerNode`: 10.2 / 17.7 / 19.9 ms |
+| Capture delay with the WAV, 10 times | min **5.6 ms**, median **5.6 ms**, max **5.8 ms** | 2 | see below |
+| The same delay, after the block filled | min **0.3 ms**, median **0.3 ms**, max **0.5 ms** | 2 | see below |
+| Frequency response, 16 kHz speech | flat up to **6 kHz**; −1.4 dB at 7 kHz; −24 dB at 7.5 kHz | 2 | see below |
+| Frequency response, 24 kHz speech | flat up to **10 kHz**; −12 dB at 11 kHz; −44 dB at 11.5 kHz | 2 | see below |
+| Timeline: duration of an utterance | error of **0 ms** in 20 utterances | 2 | see below |
+| Timeline: first sound after the marked start | **0.02 ms** (1 sample), at 16 and at 24 kHz | 2 | see below |
+| Timeline: event arrives after the marked start | min **10.4 ms**, median **10.9 ms**, max **11.8 ms** | 2 | see below |
+| Who was recording the microphone at the time | **nobody**: `{"processes": []}` | 1 and 2 | `mic.users` |
+| Helper tests | **78 tests, 11 suites**, about 20 s with the build | 2 | `pnpm helper:test` |
+| TypeScript client tests | **79** unit (in the gate) and **8** against the real helper, 5 s | 2 | `vitest` and `pnpm helper:client:test` |
 
-### `play.stop` até o silêncio
+### `play.stop` to silence
 
-- O ajudante, em modo de teste, toca um tom de 3 s pelo socket. Depois de 300 ms vem o `play.stop`. O número é o tempo
-  entre o comando chegar e o primeiro bloco de saída sem som. A saída se renderiza em blocos de 10 ms, puxados a cada
-  5 ms.
-- Os 20 valores da rodada 2, em ms: 7,3 · 9,5 · 0,1 · 9,8 · 6,2 · 9,6 · 9,9 · 3,7 · 1,5 · 6,1 · 7,3 · 0,2 · 2,2 · 0,6 ·
-  9,7 · 9,0 · 7,6 · 4,2 · 9,7 · 9,8.
-- O número caiu porque a fonte nova esvazia a fila e o próximo bloco já sai em silêncio. Ele fica entre 0 e um bloco,
-  conforme o momento do comando.
-- **A meta é 300 ms.** Nos alto-falantes soma-se a latência do dispositivo de saída. Em modo de uso, o `play.stop`
-  responde com uma estimativa (o tempo da chamada, mais o buffer de E/S, mais a latência de apresentação), não com uma
-  observação. A sessão assistida confere de ouvido.
+- The helper, in test mode, plays a 3 s tone through the socket. After 300 ms comes `play.stop`. The number is the time
+  between the command arriving and the first output block with no sound. The output is rendered in 10 ms blocks, pulled
+  every 5 ms.
+- The 20 values of round 2, in ms: 7.3 · 9.5 · 0.1 · 9.8 · 6.2 · 9.6 · 9.9 · 3.7 · 1.5 · 6.1 · 7.3 · 0.2 · 2.2 · 0.6 ·
+  9.7 · 9.0 · 7.6 · 4.2 · 9.7 · 9.8.
+- The number dropped because the new source empties the queue and the next block already comes out silent. It stays
+  between 0 and one block, depending on when the command arrives.
+- **The target is 300 ms.** On the speakers, the output device's latency adds up. In use mode, `play.stop` replies with
+  an estimate (the time of the call, plus the I/O buffer, plus the presentation latency), not with an observation. The
+  attended session checks it by ear.
 
-### Atraso da captura
+### Capture delay
 
-- O WAV tem 0,4 s de silêncio e um tom de 1 kHz, em 48 kHz estéreo. O ajudante o entrega em blocos de 1024 quadros
-  (21,3 ms), como faz o microfone, e converte para 16 kHz mono. O cliente lê o socket e marca a hora de cada leitura.
-- O primeiro número vai do instante em que o tom "soou" no WAV até os bytes chegarem ao cliente. O tom começa 5,3 ms
-  antes do fim do bloco, e por isso o número fica perto de 5,5 ms. Num microfone, essa espera vai de 0 ao tamanho do
-  bloco.
-- O segundo número tira essa espera: é o caminho do ajudante (conversão, socket e leitura).
+- The WAV has 0.4 s of silence and a 1 kHz tone, in 48 kHz stereo. The helper delivers it in blocks of 1024 frames
+  (21.3 ms), as the microphone does, and converts it to 16 kHz mono. The client reads the socket and marks the time of
+  each read.
+- The first number goes from the instant the tone "sounded" in the WAV to the bytes reaching the client. The tone starts
+  5.3 ms before the end of the block, and that is why the number is close to 5.5 ms. On a microphone, that wait goes
+  from 0 to the block size.
+- The second number removes that wait: it is the helper's path (conversion, socket and read).
 
-### Resposta em frequência
+### Frequency response
 
-- Um tom de 0,5 de amplitude, 0,5 s, toca por uma fala com cabeçalho. O número é o ganho do tom na saída renderizada
-  (48 kHz), medido com o filtro de Goertzel numa janela de 0,3 s no meio da fala.
-- O ajudante reamostra cada fala para 48 kHz com o `AVAudioConverter` em qualidade máxima, algoritmo normal. O algoritmo
-  "mastering" deixou a banda igual, mas somou cerca de 30 ms de atraso no fim da fala, e por isso ficou de fora.
-- Medido, por frequência:
+- A tone of 0.5 amplitude, 0.5 s, plays through an utterance with a header. The number is the tone's gain in the
+  rendered output (48 kHz), measured with the Goertzel filter on a 0.3 s window in the middle of the utterance.
+- The helper resamples each utterance to 48 kHz with `AVAudioConverter` at maximum quality, normal algorithm. The
+  "mastering" algorithm left the band the same, but added about 30 ms of delay at the end of the utterance, and so it
+  was left out.
+- Measured, per frequency:
 
-  | Fala | 1 kHz | 4 kHz | 6 kHz | 7 kHz | 7,5 kHz | 8 kHz | 10 kHz | 11 kHz | 11,5 kHz |
+  | Speech | 1 kHz | 4 kHz | 6 kHz | 7 kHz | 7.5 kHz | 8 kHz | 10 kHz | 11 kHz | 11.5 kHz |
   |---|---|---|---|---|---|---|---|---|---|
-  | 16 kHz | 0,0 dB | 0,0 dB | 0,0 dB | −1,4 dB | −24,5 dB | | | | |
-  | 24 kHz | 0,0 dB | 0,0 dB | | | | 0,0 dB | 0,0 dB | −12,1 dB | −44,4 dB |
+  | 16 kHz | 0.0 dB | 0.0 dB | 0.0 dB | −1.4 dB | −24.5 dB | | | | |
+  | 24 kHz | 0.0 dB | 0.0 dB | | | | 0.0 dB | 0.0 dB | −12.1 dB | −44.4 dB |
 
-- A 24 kHz, a fala do Kokoro guarda a banda até 10 kHz, onde mora o "s".
+- At 24 kHz, Kokoro's speech keeps the band up to 10 kHz, where the "s" lives.
 
-### Linha do tempo da fala
+### Speech timeline
 
-- 20 falas de 0,4 s, metade a 16 kHz e metade a 24 kHz, no relógio offline do modo de teste.
-- A diferença entre o fim e o início marcados é a duração da fala, sem erro.
-- O primeiro som aparece no arquivo da saída 1 amostra depois do início marcado. É o atraso do reamostrador.
-- O evento `play.started` chega cerca de 11 ms depois do instante que ele marca. Em modo de teste, um bloco de 10 ms só
-  se renderiza depois que o seu tempo passou. O evento serve para mapear o tempo, não para avisar na hora: o instante
-  certo está dentro dele.
-- **No modo de uso, nada disso foi medido.** O instante vem do relógio do ciclo de áudio (`renderHostTime`), e a
-  latência até o alto-falante é uma estimativa. A etapa 3b da sessão assistida mede o caminho real do alto-falante ao
-  microfone e diz quanto a estimativa erra.
+- 20 utterances of 0.4 s, half at 16 kHz and half at 24 kHz, on the offline clock of test mode.
+- The difference between the marked end and start is the duration of the utterance, with no error.
+- The first sound appears in the output file 1 sample after the marked start. That is the resampler's delay.
+- The `play.started` event arrives about 11 ms after the instant it marks. In test mode, a 10 ms block is only rendered
+  after its time has passed. The event serves to map time, not to notify right away: the exact instant is inside it.
+- **In use mode, none of this was measured.** The instant comes from the audio cycle clock (`renderHostTime`), and the
+  latency to the speaker is an estimate. Step 3b of the attended session measures the real path from the speaker to the
+  microphone and says how far off the estimate is.
 
-## Rodada 3: o caminho inteiro da voz
+## Round 3: the whole voice path
 
-Medido em 28/11/2026 com `packages/assistant-voice-pipeline`: o ajudante em modo de teste, o processo de voz de
-verdade (whisper e Kokoro, os modelos de `.local/assistant-models` da checkout principal, só lidos) e o runtime do
-assistente com um cérebro que responde na hora, sem modelo. A fala da pessoa é um WAV feito com a voz Eddy do macOS
-(`say`), com o nome de teste "Vega". 10 vezes cada caminho.
+Measured on 28/11/2026 with `packages/assistant-voice-pipeline`: the helper in test mode, the real voice process
+(whisper and Kokoro, the models from `.local/assistant-models` of the main checkout, read only) and the assistant
+runtime with a brain that answers right away, with no model. The person's speech is a WAV made with the macOS Eddy
+voice (`say`), with the test name "Vega". 10 times each path.
 
-| Caminho | Até a transcrição | Da transcrição ao primeiro som da resposta | Total |
+| Path | Up to the transcription | From the transcription to the first sound of the reply | Total |
 |---|---|---|---|
-| Chamada: do fim da fala ("Ei, Vega, abre o loop da loja.") ao primeiro som da resposta | mediana **1.525 ms** (1.407 a 2.943) | mediana **279 ms** (240 a 362) | mínimo **1.677 ms**, mediana **1.826 ms**, máximo **3.266 ms** |
-| Botão de falar: de soltar a tecla ao primeiro som da resposta | mediana **782 ms** (757 a 1.500) | mediana **247 ms** (191 a 336) | mínimo **948 ms**, mediana **1.039 ms**, máximo **1.743 ms** |
+| Wake word: from the end of the utterance ("Ei, Vega, abre o loop da loja.") to the first sound of the reply | median **1,525 ms** (1,407 to 2,943) | median **279 ms** (240 to 362) | min **1,677 ms**, median **1,826 ms**, max **3,266 ms** |
+| Push-to-talk button: from releasing the key to the first sound of the reply | median **782 ms** (757 to 1,500) | median **247 ms** (191 to 336) | min **948 ms**, median **1,039 ms**, max **1,743 ms** |
 
-- Os 10 totais da chamada, em ms: 3.266 · 1.949 · 1.677 · 1.698 · 1.919 · 1.938 · 2.466 · 1.693 · 1.732 · 1.716.
-- Os 10 totais do botão, em ms: 1.743 · 1.031 · 1.011 · 1.058 · 1.029 · 1.047 · 1.051 · 1.120 · 994 · 948.
-- **O primeiro de cada série é o mais lento:** o whisper grande carrega sob demanda na primeira vez.
-- **Até a transcrição**, na chamada, entra o fim da fala que o detector espera (400 ms de silêncio) e a transcrição
-  pelo whisper grande. No botão não há essa espera, e a tecla é solta 0,3 s depois do fim da fala.
-- **Da transcrição ao primeiro som** entram o runtime, a síntese da primeira frase pelo Kokoro, a escrita pelo socket e o
-  primeiro bloco da saída. Com o modelo de verdade, soma-se o tempo até a primeira palavra dele.
-- O instante final é o `outputStartUptimeNs` do `play.started` do ajudante, no relógio do ajudante. O instante inicial
-  vem do WAV (`capture.started` mais a posição do fim da fala) ou da hora em que o teste soltou a tecla.
-- **Os relógios.** O `process.hrtime` do Node e o relógio do ajudante (o mesmo do processo de voz,
-  `CLOCK_UPTIME_RAW`) diferiam em 77 mil segundos nesta máquina: o do Node conta o tempo em que o Mac dormiu. Os testes
-  convertem pelo atraso mínimo dos eventos do ajudante. O serviço nunca deve comparar um tempo do ajudante com
-  `hrtime` ou `Date` sem essa conversão.
+- The 10 wake word totals, in ms: 3,266 · 1,949 · 1,677 · 1,698 · 1,919 · 1,938 · 2,466 · 1,693 · 1,732 · 1,716.
+- The 10 button totals, in ms: 1,743 · 1,031 · 1,011 · 1,058 · 1,029 · 1,047 · 1,051 · 1,120 · 994 · 948.
+- **The first of each series is the slowest:** whisper large loads on demand the first time.
+- **Up to the transcription**, for the wake word, includes the end of speech the detector waits for (400 ms of silence)
+  and the transcription by whisper large. The button has no such wait, and the key is released 0.3 s after the end of
+  the utterance.
+- **From the transcription to the first sound** includes the runtime, Kokoro's synthesis of the first sentence, the
+  write through the socket and the first output block. With the real model, add the time to its first word.
+- The final instant is the `outputStartUptimeNs` of the helper's `play.started`, on the helper's clock. The starting
+  instant comes from the WAV (`capture.started` plus the position of the end of the utterance) or from the time the test
+  released the key.
+- **The clocks.** Node's `process.hrtime` and the helper's clock (the same as the voice process,
+  `CLOCK_UPTIME_RAW`) differed by 77 thousand seconds on this machine: Node's counts the time the Mac slept. The tests
+  convert using the minimum delay of the helper's events. The service must never compare a helper time with
+  `hrtime` or `Date` without that conversion.
 
-- **Uma segunda série de 10**, na rodada completa do `pnpm assistant:pipeline:test`, confirmou: chamada com mediana de
-  1.668 ms (1.613 a 2.445), botão com mediana de 1.010 ms (965 a 1.439).
+- **A second series of 10**, in the full `pnpm assistant:pipeline:test` run, confirmed: wake word with a median of
+  1,668 ms (1,613 to 2,445), button with a median of 1,010 ms (965 to 1,439).
 
-**Calar uma resposta (`stop_speaking`), 10 vezes**, com uma frase longa tocando havia 300 ms:
+**Silencing a reply (`stop_speaking`), 10 times**, with a long sentence that had been playing for 300 ms:
 
-| Medição | Mínimo | Mediana | Máximo |
+| Measurement | Min | Median | Max |
 |---|---|---|---|
-| Do comando ao `spoken(false)` na porta | 1,6 ms | 7,6 ms | 12,6 ms |
-| Do `play.stop` ao primeiro bloco sem som, medido pelo ajudante | 0,8 ms | 5,1 ms | 9,8 ms |
+| From the command to `spoken(false)` on the port | 1.6 ms | 7.6 ms | 12.6 ms |
+| From `play.stop` to the first block with no sound, measured by the helper | 0.8 ms | 5.1 ms | 9.8 ms |
 
-A meta do plano é 300 ms. Nos alto-falantes soma-se a latência do dispositivo, que a sessão assistida mede.
+The plan's target is 300 ms. On the speakers, the device latency adds up, which the attended session measures.
 
-**A memória da janela**, em modo de teste (janela invisível, alfa 0), com uma página simples, 4 s depois de abrir:
+**The window's memory**, in test mode (invisible window, alpha 0), with a simple page, 4 s after opening:
 
-| Processo | Footprint |
+| Process | Footprint |
 |---|---|
-| O ajudante, sem a janela | 9,5 MB |
-| O ajudante, com a janela | 23 MB |
-| `com.apple.WebKit.WebContent` (novo) | 10 MB |
-| `com.apple.WebKit.GPU` (novo) | 9,4 MB |
-| `com.apple.WebKit.Networking` (novo) | 5,0 MB |
+| The helper, without the window | 9.5 MB |
+| The helper, with the window | 23 MB |
+| `com.apple.WebKit.WebContent` (new) | 10 MB |
+| `com.apple.WebKit.GPU` (new) | 9.4 MB |
+| `com.apple.WebKit.Networking` (new) | 5.0 MB |
 
-A janela soma cerca de 38 MB. A cara de verdade, com animação, deve pesar mais: a etapa 6b da sessão assistida mede com
-a janela à vista.
+The window adds about 38 MB. The real assistant face, with animation, should weigh more: step 6b of the attended session
+measures with the window in view.
 
-## Rodada 4: a sessão ao vivo, com som e janela
+## Round 4: the live session, with sound and window
 
-Rodado em 28/11/2026 com `pnpm assistant:live`, no modo de uso (app aberto pelo LaunchServices), sem o microfone.
+Run on 28/11/2026 with `pnpm assistant:live`, in use mode (app opened by LaunchServices), without the microphone.
 
-- **Uma frase** (`--say "O deploy da branch main terminou sem erro."`): o Kokoro (voz `pm_alex`) falou pelos
-  alto-falantes. O ajudante mediu 2.875 ms tocados e nível máximo de saída 0,114. A rodada inteira levou 10 s, contando
-  a subida dos dois processos.
-- **20 s com a janela** (`--no-microphone --window widget --seconds 20`):
-  - soaram "TARS está pronto, sem microfone." (2.425 ms) e, 20 s depois, "TARS parou de ouvir." (1.750 ms);
-  - a janela apareceu: a lista de janelas do sistema mostrou uma janela do ajudante no nível flutuante (camada 3),
-    360 × 140, no canto de baixo à direita da tela em que a pessoa estava;
-  - o app da frente era o Google Chrome antes e depois de a janela aparecer: ela não tirou o foco;
-  - depois de ocultada, a lista do sistema não tinha mais nenhuma janela do ajudante, e nenhum processo ficou no ar;
-  - memória no fim: ajudante 27 MB, processo de voz 1,4 GB, whisper pequeno 679 MB.
-- **Dois defeitos que só a rodada de verdade mostrou**, corrigidos:
-  - no modo de uso, o primeiro áudio de uma fala pedia o motor antes de a fala existir, e o motor não subia: nada
-    tocava. Em modo de teste o motor offline não tinha essa condição;
-  - o `launch.sh` abre o app escondido (`open -j`), e o macOS não mostra janela de app escondido. O ajudante agora
-    se mostra sem se ativar antes de abrir a janela.
+- **One sentence** (`--say "O deploy da branch main terminou sem erro."`): Kokoro (voice `pm_alex`) spoke through the
+  speakers. The helper measured 2,875 ms played and a max output level of 0.114. The whole round took 10 s, counting
+  the startup of the two processes.
+- **20 s with the window** (`--no-microphone --window widget --seconds 20`):
+  - "TARS está pronto, sem microfone." (2,425 ms) played and, 20 s later, "TARS parou de ouvir." (1,750 ms);
+  - the window appeared: the system window list showed a helper window at the floating level (layer 3),
+    360 × 140, in the bottom right corner of the screen the person was on;
+  - the frontmost app was Google Chrome before and after the window appeared: it did not take focus;
+  - after it was hidden, the system list had no helper window left, and no process stayed up;
+  - memory at the end: helper 27 MB, voice process 1.4 GB, whisper small 679 MB.
+- **Two defects that only the real round showed**, fixed:
+  - in use mode, the first audio of an utterance asked for the engine before the utterance existed, and the engine did
+    not start: nothing played. In test mode the offline engine did not have this condition;
+  - `launch.sh` opens the app hidden (`open -j`), and macOS does not show a window of a hidden app. The helper now
+    shows itself without activating before opening the window.
 
-## Rodada 5: a falha do microfone e os dispositivos de verdade
+## Round 5: the microphone failure and the real devices
 
-**O que aconteceu.** Na sessão ao vivo com a pessoa, a captura falhou com o erro -10875 ao inicializar a saída, e a
-sessão seguiu surda por 3 minutos sem dizer nada.
+**What happened.** In the live session with the person, the capture failed with error -10875 when initializing the
+output, and the session went on deaf for 3 minutes without saying anything.
 
-**A causa, reproduzida aqui com o ajudante como processo filho (que herda a permissão do VS Code):**
+**The cause, reproduced here with the helper as a child process (which inherits the VS Code permission):**
 
-1. O ajudante ligava o modo de voz antes de montar o caminho da fala no motor. Com a saída já ligada ao modo de voz, a
-   unidade de saída não inicializa (-10875). Montar a fala primeiro e ligar o modo de voz depois resolve. Não tinha a ver
-   com a fala tocando, com taxas de amostragem nem com a ordem da permissão: a falha acontecia com a saída em silêncio.
-2. Logo depois de a unidade de voz parar, os dispositivos levam cerca de 1,1 s para assentar. Um motor ligado antes
-   disso falha ou liga sem entregar áudio.
-3. Ligar a unidade de voz pausa por cerca de 0,4 s qualquer outra saída do mesmo dispositivo (medido num motor à parte,
-   sem nada do ajudante). Por isso trocar o modo de voz no meio de uma fala abria um buraco de até 1,9 s.
+1. The helper turned on voice mode before building the speech path in the engine. With the output already tied to voice
+   mode, the output unit does not initialize (-10875). Building the speech first and turning on voice mode afterwards
+   solves it. It had nothing to do with speech playing, sample rates or the order of the permission: the failure
+   happened with the output silent.
+2. Right after the voice unit stops, the devices take about 1.1 s to settle. An engine started before that fails or
+   starts without delivering audio.
+3. Turning on the voice unit pauses any other output of the same device for about 0.4 s (measured on a separate engine,
+   with nothing of the helper). That is why switching voice mode in the middle of an utterance opened a gap of up to
+   1.9 s.
 
-**O conserto:** a captura usa sempre a unidade de voz, e o `voiceProcessing` liga ou desvia o processamento na hora,
-sem mexer no motor. A fala troca de motor sem buraco: o motor novo liga com o velho ainda tocando, e a fala passa a ele
-só depois. O ajudante espera os dispositivos assentarem, confere que o microfone entregou o primeiro trecho de áudio e
-tenta de novo quando não entregou. O pipeline tenta de novo um `capture.start` que falhou, avisa quando o microfone não
-entrega áudio (`listenHealth`), e a sessão ao vivo fala em voz alta e termina com código 3 quando ele não volta.
+**The fix:** capture always uses the voice unit, and `voiceProcessing` turns the processing on or bypasses it on the
+fly, without touching the engine. Speech switches engines with no gap: the new engine starts with the old one still
+playing, and the speech moves to it only afterwards. The helper waits for the devices to settle, checks that the
+microphone delivered the first chunk of audio and tries again when it did not. The pipeline retries a `capture.start`
+that failed, warns when the microphone delivers no audio (`listenHealth`), and the live session speaks aloud and exits
+with code 3 when it does not come back.
 
-**`pnpm helper:devices:test`, 28/11/2026, nesta máquina** (alto-falantes e microfone do MacBook Pro, 48 kHz):
+**`pnpm helper:devices:test`, 28/11/2026, on this machine** (MacBook Pro speakers and microphone, 48 kHz):
 
-| Prova | Resultado |
+| Proof | Result |
 |---|---|
-| A captura liga durante uma fala, sem o modo de voz | liga em 1,9 s; áudio chegando; a fala toca inteira (1.500 ms), com uma pausa de 601 ms |
-| A captura liga durante uma fala, com o modo de voz | liga em 2,5 s; áudio chegando; a fala toca inteira, com uma pausa de 674 ms |
-| Uma fala começa durante a captura, com e sem o modo de voz | a fala toca inteira (1.000 ms), sem pausa; a captura continua entregando áudio |
-| O modo de voz trocado três vezes durante captura e fala | cada troca em 17 a 39 ms; o áudio continua; a fala toca inteira, com 85 ms de pausa no total |
-| Parar solta o microfone | o ajudante e um segundo processo (pela lista do sistema) concordam: preso durante, solto depois |
-| 20 ciclos de ligar e desligar | 20 de 20; cada início em 2,9 s de mediana (1,6 s o primeiro) |
+| Capture starts during an utterance, without voice mode | starts in 1.9 s; audio arriving; the utterance plays in full (1,500 ms), with a 601 ms pause |
+| Capture starts during an utterance, with voice mode | starts in 2.5 s; audio arriving; the utterance plays in full, with a 674 ms pause |
+| An utterance starts during capture, with and without voice mode | the utterance plays in full (1,000 ms), with no pause; capture keeps delivering audio |
+| Voice mode switched three times during capture and speech | each switch in 17 to 39 ms; the audio continues; the utterance plays in full, with 85 ms of pause in total |
+| Stopping releases the microphone | the helper and a second process (through the system list) agree: held during, released after |
+| 20 on and off cycles | 20 of 20; each start in 2.9 s median (1.6 s the first) |
 
-**A sessão ao vivo pelo pipeline**, com o ajudante como processo filho, sem janela, 12 s: o microfone passou de
-"ligando" a "recebendo áudio" em 2,7 s, antes da saudação; a saudação tocou (3.850 ms); a linha "com o microfone
-recebendo áudio" só apareceu depois disso.
+**The live session through the pipeline**, with the helper as a child process, no window, 12 s: the microphone went
+from "ligando" ("starting") to "recebendo áudio" ("receiving audio") in 2.7 s, before the greeting; the greeting played
+(3,850 ms); the line "com o microfone recebendo áudio" ("with the microphone receiving audio") only appeared after that.
 
-**O que só a sessão com a pessoa prova:** o app aberto pelo LaunchServices com a permissão dele (cada build ad hoc pede o
-clique de novo), o ponto laranja, o abaixamento do som dos outros apps com a unidade de voz desviada, e a conversa com a
-voz dela.
+**What only the session with the person proves:** the app opened by LaunchServices with its own permission (each ad hoc
+build asks for the click again), the orange dot, the lowering of other apps' sound with the voice unit bypassed, and the
+conversation with the person's voice.
 
-## Rodada 6: o microfone mudo e a sessão no serviço de verdade
+## Round 6: the mute microphone and the session on the real service
 
-**O que aconteceu.** Depois da rodada 5, a sessão dizia "o microfone está recebendo áudio" e o microfone entregava só
-zeros. O teste dos dispositivos contava bytes, e o "ligado" vinha do relógio da captura. Os dois andam com silêncio
-digital, então os dois passaram.
+**What happened.** After round 5, the session said "o microfone está recebendo áudio" ("the microphone is receiving
+audio") and the microphone delivered only zeros. The devices test counted bytes, and "ligado" ("on") came from the
+capture clock. Both move with digital silence, so both passed.
 
-**A causa.** A unidade de voz entrega 9 canais. O conversor para 16 kHz mono recebia os 9 sem um mapa de canais e
-devolvia zeros. Medido num motor à parte, sem nada do ajudante: o canal 0 tem som (-53 dBFS com o modo de voz, -88
-dBFS desviado), e todos os 9 canais são iguais. O caminho da rodada 4 tinha 1 canal e por isso funcionava. O sistema via
-o ajudante segurando o microfone o tempo todo: o problema era só a conversão.
+**The cause.** The voice unit delivers 9 channels. The converter to 16 kHz mono received all 9 without a channel map and
+returned zeros. Measured on a separate engine, with nothing of the helper: channel 0 has sound (-53 dBFS with voice
+mode, -88 dBFS bypassed), and all 9 channels are equal. The round 4 path had 1 channel and that is why it worked. The
+system saw the helper holding the microphone the whole time: the problem was only the conversion.
 
-**O conserto.** O ajudante pega o canal 0 antes de converter. Sem o modo de voz, volta o motor simples de entrada da
-rodada 4: desviada, a unidade de voz entrega o som 35 dB mais baixo. Um início só conta quando o primeiro trecho passa
-de -90 dBFS. O pipeline só chama o microfone de ligado quando os níveis passam de -90 dBFS. Só zeros por 3 s viram
-"o microfone só entrega silêncio", e silêncio por 5 s depois de ligado vira "o microfone ficou em silêncio". Nos dois
-casos ele para, tenta de novo e avisa o runtime (`microphone_health`), que mostra `microphone_silent` na cara. O
-pipeline deixa o modo de voz sempre ligado: trocar de motor no meio de uma fala abre pausas de 0,6 s.
+**The fix.** The helper takes channel 0 before converting. Without voice mode, the simple input engine of round 4 comes
+back: bypassed, the voice unit delivers the sound 35 dB lower. A start only counts when the first chunk goes above
+-90 dBFS. The pipeline only calls the microphone on when the levels go above -90 dBFS. Only zeros for 3 s become
+"o microfone só entrega silêncio" ("the microphone only delivers silence"), and silence for 5 s after starting becomes
+"o microfone ficou em silêncio" ("the microphone went silent"). In both cases it stops, tries again and tells the
+runtime (`microphone_health`), which shows `microphone_silent` on the assistant face. The pipeline leaves voice mode
+always on: switching engines in the middle of an utterance opens 0.6 s pauses.
 
-**`pnpm helper:devices:test`, 28/11/2026, com o conserto** (tom de 1 kHz em amplitude 0,05 a 24 kHz):
+**`pnpm helper:devices:test`, 28/11/2026, with the fix** (1 kHz tone at amplitude 0.05 at 24 kHz):
 
-| Prova | Resultado |
+| Proof | Result |
 |---|---|
-| A captura liga durante uma fala, sem o modo de voz | -29 dBFS capturados; a fala toca inteira, sem pausa |
-| A captura liga durante uma fala, com o modo de voz | -65 dBFS capturados; a fala toca inteira, com 675 ms de pausa |
-| Fala durante a captura, sem o modo de voz | piso de -26 dBFS; o tom sobe 34 dB no microfone (a própria voz voltando) |
-| Fala durante a captura, com o modo de voz | piso de -55 dBFS; o tom ainda sobe 26 dB: o cancelamento de eco não tira tudo |
-| O modo de voz trocado três vezes | -74, -84 e -66 dBFS depois de cada troca; cada troca leva de 1,6 a 2,5 s |
-| Parar solta o microfone | piso de -62 dBFS durante; o ajudante e um segundo processo concordam |
-| 20 ciclos | 20 de 20, de -71 a -23 dBFS |
+| Capture starts during an utterance, without voice mode | -29 dBFS captured; the utterance plays in full, with no pause |
+| Capture starts during an utterance, with voice mode | -65 dBFS captured; the utterance plays in full, with a 675 ms pause |
+| Speech during capture, without voice mode | floor of -26 dBFS; the tone rises 34 dB at the microphone (its own voice coming back) |
+| Speech during capture, with voice mode | floor of -55 dBFS; the tone still rises 26 dB: echo cancellation does not remove everything |
+| Voice mode switched three times | -74, -84 and -66 dBFS after each switch; each switch takes 1.6 to 2.5 s |
+| Stopping releases the microphone | floor of -62 dBFS during; the helper and a second process agree |
+| 20 cycles | 20 of 20, from -71 to -23 dBFS |
 
-**O mesmo teste no código da rodada 5** (o ajudante de `ea57250`): as 7 provas falham, com -120 dBFS (só zeros) em
-todas, enquanto o sistema via o microfone preso.
+**The same test on the round 5 code** (the helper at `ea57250`): all 7 proofs fail, with -120 dBFS (only zeros) in all
+of them, while the system saw the microphone held.
 
-**Uma frase tocada pelos alto-falantes do próprio Mac** (`say -v Eddy`, `afplay` em volume 0,35, 4 s) não serve de
-prova pelo ar. Com a unidade de voz já tocando a fala dela, o microfone ficou abaixo de 0,0005 durante toda a frase. Num
-motor novo, a mesma frase subiu 20 dB sobre o silêncio. O cancelamento de eco trata o som do Mac como eco, o que é o
-certo para o produto. A prova pelo ar precisa de outra fonte: uma pessoa ou outro aparelho.
+**A sentence played through the Mac's own speakers** (`say -v Eddy`, `afplay` at volume 0.35, 4 s) does not work as an
+over-the-air proof. With the voice unit already playing its speech, the microphone stayed below 0.0005 for the whole
+sentence. On a new engine, the same sentence rose 20 dB above silence. Echo cancellation treats the Mac's sound as echo,
+which is right for the product. The over-the-air proof needs another source: a person or another device.
 
-**Como o whisper pequeno escreve as frases de chamada**, com o prompt da chamada, a partir de vozes sintéticas: "Oi,
-TARS" sai certo ou colado ("Oitares", "OITARES"), e o casamento já aceita os dois. As vozes da Apple erram o nome
-("TIRS", "DIRS", "TTIS"), e isso fica de fora: afrouxar a distância do nome traria chamadas falsas. O caso novo aceito é
-o nome soletrado ("Oi, T-A-R-S.").
+**How whisper small writes the wake phrases**, with the wake word prompt, from synthetic voices: "Oi, TARS" comes out
+right or stuck together ("Oitares", "OITARES"), and the matching already accepts both. The Apple voices get the name
+wrong ("TIRS", "DIRS", "TTIS"), and that stays out: loosening the name distance would bring false wake words. The new
+accepted case is the spelled-out name ("Oi, T-A-R-S.").
 
-**A sessão no serviço de verdade.** `pnpm assistant:live` sobe o serviço no modo `native`, numa porta e numa pasta
-próprias, com o cérebro de eco. A janela mostra a mesma página da aba e do widget. Fotos de 28/11/2026, com uma frase
-tocando: a linha da janela compacta (360 × 140) e a da maximizada (1800 × 1130, a tela do MacBook) é a mesma do
-navegador no mesmo tamanho: mesma espessura, mesmo brilho, mesma cor. A única diferença é um tique claro de 1 px na
-ponta direita da linha, que o WebKit desenha e o Chromium não.
+**The session on the real service.** `pnpm assistant:live` starts the service in `native` mode, on its own port and
+folder, with the echo brain. The window shows the same page as the tab and the widget. Photos from 28/11/2026, with a
+sentence playing: the line in the compact window (360 × 140) and in the maximized one (1800 × 1130, the MacBook screen)
+is the same as the browser's at the same size: same thickness, same brightness, same color. The only difference is a
+light 1 px tick at the right end of the line, which WebKit draws and Chromium does not.
 
-## Rodada 7: a conversa aberta, a enxurrada e o Ctrl+C
+## Round 7: the open conversation, the flood and Ctrl+C
 
-Três falhas da primeira conversa com o cérebro real, e as causas:
+Three failures of the first conversation with the real brain, and their causes:
 
-1. **A conversa não ficava aberta.** O runtime manda `follow_up` já na chamada, com a pessoa ainda falando o pedido.
-   O pipeline abria ali o toque de escuta, e ignorava o `follow_up` seguinte, o do fim da resposta, porque o toque
-   ainda estava aberto. O toque vencia contado da chamada, ou fechava no próprio pedido ou na cauda da fala do
-   assistente. Agora o toque abre só quando a resposta acabou e passaram 400 ms do eco, recomeça a cada janela, e
-   volta a ouvir pelo tempo que falta quando fecha por tempo ou por ruído. O teste de integração com o processo de
-   voz de verdade entrega a segunda frase, sem o nome, dentro da janela, e não entrega depois dela. No código da
-   rodada 6 a mesma prova falha: a segunda frase não chega.
-2. **A enxurrada.** Com o diálogo da permissão aberto, cada `capture.start` recusado virava "microfone falhou". O
-   runtime ficava indisponível e fechava o microfone. O pipeline zerava a espera e dizia "desligado". O runtime
-   voltava a querer o microfone, e o `capture.start` saía de novo, sem pausa: 12.815 tentativas em segundos. Agora a
-   permissão que falta é um estado (`microphone_permission`), conferido a cada 5 s, e nenhuma outra falha pula a sua
-   espera, mesmo com o microfone fechado e aberto de novo. As reconexões ao ajudante e ao processo de voz também
-   esperam mais a cada tentativa, até 5 s.
-3. **O Ctrl+C deixava tudo no ar.** A ferramenta morria sem parar o serviço, e o dono do ajudante e do processo de
-   voz é o serviço, que seguia vivo: por isso o `--owner-pid` não disparava. Agora a ferramenta para o serviço no
-   SIGINT e no SIGTERM e espera por ele. O serviço tem o próprio dono (`CROWD_CONTROL_OWNER_PID`, só da ferramenta) e
-   espera a voz parar antes de sair. O teste mata a ferramenta com SIGINT e com SIGKILL e não encontra nenhum
-   processo da árvore.
+1. **The conversation did not stay open.** The runtime sends `follow_up` already at the wake word, with the person still
+   saying the request. The pipeline opened the listening tap right there, and ignored the next `follow_up`, the one at
+   the end of the reply, because the tap was still open. The tap expired counted from the wake word, or closed on the
+   request itself or on the tail of the assistant's speech. Now the tap opens only when the reply has ended and 400 ms
+   of echo have passed, restarts at each window, and goes back to listening for the remaining time when it closes by
+   timeout or by noise. The integration test with the real voice process delivers the second sentence, without the
+   name, inside the window, and does not deliver it after the window. On the round 6 code the same proof fails: the
+   second sentence does not arrive.
+2. **The flood.** With the permission dialog open, each refused `capture.start` became "microfone falhou" ("microphone
+   failed"). The runtime became unavailable and closed the microphone. The pipeline reset the wait and said "desligado"
+   ("off"). The runtime wanted the microphone again, and `capture.start` went out again, with no pause: 12,815 attempts
+   in seconds. Now the missing permission is a state (`microphone_permission`), checked every 5 s, and no other failure
+   skips its wait, even with the microphone closed and opened again. Reconnections to the helper and to the voice
+   process also wait longer on each attempt, up to 5 s.
+3. **Ctrl+C left everything running.** The tool died without stopping the service, and the owner of the helper and of
+   the voice process is the service, which stayed alive: that is why `--owner-pid` did not fire. Now the tool stops the
+   service on SIGINT and SIGTERM and waits for it. The service has its own owner (`CROWD_CONTROL_OWNER_PID`, only from
+   the tool) and waits for the voice to stop before exiting. The test kills the tool with SIGINT and with SIGKILL and
+   finds no process of the tree.
 
-**Outros achados desta rodada:**
+**Other findings from this round:**
 
-- O conversor de taxa do ajudante entregava só 256 quadros da cauda ao fim de um trecho grande. O resto se perdia (66
-  ms num trecho de 240 ms), o que podia cortar o fim de uma fala. Agora ele esvazia o conversor até o fim.
-- O `capture.start` com a unidade de voz passa de 5 s em aparelho de verdade. Os comandos do motor de áudio ganharam
-  20 s.
-- O início da captura recusava um microfone quieto demais (abaixo de -90 dBFS). Agora recusa só silêncio digital, e o
-  pipeline conta como som qualquer nível acima de -110 dBFS.
+- The helper's rate converter delivered only 256 frames of the tail at the end of a large chunk. The rest was lost (66
+  ms in a 240 ms chunk), which could cut the end of an utterance. Now it drains the converter to the end.
+- `capture.start` with the voice unit takes more than 5 s on a real device. The audio engine commands got 20 s.
+- The capture start refused a microphone that was too quiet (below -90 dBFS). Now it refuses only digital silence, and
+  the pipeline counts any level above -110 dBFS as sound.
 
-## Rodada 8: a janela compacta recebe o mouse
+## Round 8: the compact window receives the mouse
 
-**Por que o clique passava.** O widget deixava todo clique ir para o app de trás, menos na borda de 12 pt ou com Option
-apertado (`ignoresMouseEvents` decidido pela posição do ponteiro). Por isso o botão direito abria o menu do VS Code e
-nenhum botão respondia.
+**Why the click went through.** The widget let every click go to the app behind it, except on the 12 pt edge or with
+Option held (`ignoresMouseEvents` decided by the pointer position). That is why the right button opened the VS Code menu
+and no button responded.
 
-**Agora:** o widget recebe os cliques dentro do círculo sem virar a janela principal, e a página responde ao primeiro
-clique. Um clique no canto do quadrado, fora do círculo, vai para o que está atrás. O botão direito abre o nosso menu
-em qualquer ponto.
+**Now:** the widget receives clicks inside the circle without becoming the main window, and the page responds to the
+first click. A click in the corner of the square, outside the circle, goes to what is behind. The right button opens our
+menu anywhere.
 
-**A dica ao passar o mouse.** O WebKit só acompanha o mouse quando a janela é a principal (a área de rastreio dele é
-"ativa na janela principal"), e o widget nunca é. Uma área de rastreio sempre ativa do ajudante entrega a posição à
-página, e um script do ajudante dispara os eventos de entrada e saída de verdade no elemento sob o ponteiro
-(`pointerover`, `mouseenter` e os outros). O `:hover` do CSS não acontece assim: o elemento recebe o atributo
-`data-window-hover`.
+**The hover hint.** WebKit only tracks the mouse when the window is the main one (its tracking area is "active in the
+main window"), and the widget never is. An always-active tracking area of the helper delivers the position to the page,
+and a helper script fires the real enter and leave events on the element under the pointer (`pointerover`,
+`mouseenter` and the others). CSS `:hover` does not happen this way: the element receives the
+`data-window-hover` attribute.
 
-**Medido na janela de verdade** (`pnpm helper:devices:test`, 28/11/2026): no centro, o macOS acerta o nosso painel; no
-canto, acerta o que está atrás; `ignoresMouseEvents` fica falso; o quadro é quadrado (168 pt).
+**Measured on the real window** (`pnpm helper:devices:test`, 28/11/2026): at the center, macOS hits our panel; at the
+corner, it hits what is behind; `ignoresMouseEvents` stays false; the frame is square (168 pt).
 
-**O custo do vidro** (CPU em 10 s, janela compacta à vista, duas rodadas de cada):
+**The cost of the glass** (CPU in 10 s, compact window in view, two rounds of each):
 
-| | Ajudante, parado | Ajudante, linha mexendo | Página, linha mexendo | WindowServer, parado / linha |
+| | Helper, idle | Helper, line moving | Page, line moving | WindowServer, idle / line |
 |---|---|---|---|---|
-| Rodada 7 (sem vidro, borda e Option) | 0,3 e 0,4 % | 1,4 e 2,8 % | 1,7 e 2,9 % | 14,5 e 14,6 % / 33,6 e 34,4 % |
-| Rodada 8 (vidro, círculo) | 0,0 e 0,1 % | 1,2 e 1,8 % | 1,7 e 2,3 % | 14,1 e 12,9 % / 34,6 e 37,9 % |
+| Round 7 (no glass, edge and Option) | 0.3 and 0.4 % | 1.4 and 2.8 % | 1.7 and 2.9 % | 14.5 and 14.6 % / 33.6 and 34.4 % |
+| Round 8 (glass, circle) | 0.0 and 0.1 % | 1.2 and 1.8 % | 1.7 and 2.3 % | 14.1 and 12.9 % / 34.6 and 37.9 % |
 
-O ajudante gasta menos: saíram o relógio de 100 ms e os monitores globais do mouse. A diferença no WindowServer fica
-dentro do ruído dos outros apps na tela.
+The helper uses less: the 100 ms timer and the global mouse monitors are gone. The difference in WindowServer is within
+the noise of the other apps on screen.
 
-## Rodada 10: o espectro do som
+## Round 10: the sound spectrum
 
-**As faixas.** 24 faixas em mel, de 80 Hz a 8 kHz. A captura usa uma janela de 64 ms; a saída, de 85 ms a 24 e
-48 kHz. Num tom puro, a faixa dele passa de 0,6 e nenhuma outra passa de 0,1, nas 24 faixas, a 16, 24 e 48 kHz. No
-espaçamento em log, um tom abaixo de uns 280 Hz acendia as vizinhas com até 0,54.
+**The bands.** 24 mel bands, from 80 Hz to 8 kHz. Capture uses a 64 ms window; output, 85 ms at 24 and
+48 kHz. On a pure tone, its band goes above 0.6 and no other goes above 0.1, across the 24 bands, at 16, 24 and 48 kHz.
+With log spacing, a tone below about 280 Hz lit up its neighbors with up to 0.54.
 
-**Os pisos.** Esta noite a sala teve som de fundo em quase toda rodada, com medianas de até -57 dBFS nas faixas da voz.
-Na rodada mais quieta, o p90 de cada faixa ficou em -70,8 dBFS ou abaixo. O piso da captura ficou em -68 dBFS e o teto
-em -28 dBFS. A saída começa em silêncio digital: piso em -80 dBFS e teto em -30 dBFS.
+**The floors.** Tonight the room had background sound in almost every round, with medians of up to -57 dBFS in the voice
+bands. In the quietest round, the p90 of each band was at -70.8 dBFS or below. The capture floor stayed at -68 dBFS and
+the ceiling at -28 dBFS. The output starts in digital silence: floor at -80 dBFS and ceiling at -30 dBFS.
 
-**As entregas de 100 ms.** Na primeira medida com os dispositivos, só um quadro em três tinha faixas: a unidade de voz
-e o misturador entregam cerca de 100 ms de uma vez. Agora cada entrega se espalha pelo tempo dela.
+**The 100 ms deliveries.** In the first measurement with the devices, only one frame in three had bands: the voice unit
+and the mixer deliver about 100 ms at once. Now each delivery is spread over its own time.
 
-**Medido com os dispositivos** (`crowd-control-helper-measure spectrum --voice-processing on --seconds 10`,
-29/11/2026, ajudante de release):
+**Measured with the devices** (`crowd-control-helper-measure spectrum --voice-processing on --seconds 10`,
+29/11/2026, release helper):
 
-- Sala quieta, microfone aberto: o nível máximo foi -63,6 dBFS. Em 254 de 303 quadros, as 24 faixas vieram em zero.
-  Os outros 49 seguiram sons curtos da sala, com no máximo 0,55.
-- Fala de teste tocada pela saída (um sinal com fundamental, formantes e chiado, a 24 kHz): 245 de 305 quadros com
-  faixas, todas as 24 acesas na mediana desses quadros. O máximo vai de 1 no grave a 0,64–0,87 no resto.
+- Quiet room, microphone open: the max level was -63.6 dBFS. In 254 of 303 frames, all 24 bands came in at zero.
+  The other 49 followed short room sounds, with at most 0.55.
+- Test speech played through the output (a signal with a fundamental, formants and hiss, at 24 kHz): 245 of 305 frames
+  with bands, all 24 lit at the median of those frames. The max goes from 1 in the low range to 0.64–0.87 in the rest.
 
-**O custo** (CPU do ajudante em 10 s, modo de voz ligado):
+**The cost** (helper CPU in 10 s, voice mode on):
 
-| | Parado | Ouvindo | Falando |
+| | Idle | Listening | Speaking |
 |---|---|---|---|
-| Antes (4 rodadas) | 0,03 a 0,05 % | 9,9 a 15,8 % | 10,4 a 15,9 % |
-| Com o espectro (4 rodadas) | 0,04 a 0,06 % | 10,0 a 18,1 % | 10,3 a 16,9 % |
+| Before (4 rounds) | 0.03 to 0.05 % | 9.9 to 15.8 % | 10.4 to 15.9 % |
+| With the spectrum (4 rounds) | 0.04 to 0.06 % | 10.0 to 18.1 % | 10.3 to 16.9 % |
 
-A diferença fica dentro do ruído, que vem da unidade de voz. Medido sozinho, num build otimizado, cada quadro custa
-4,3 µs a 16 kHz e 12,3 µs a 48 kHz: os dois lados juntos gastam cerca de 0,05 % de um núcleo a 30 quadros por
-segundo. Parado, nada muda: o relógio dos níveis só roda com som.
+The difference is within the noise, which comes from the voice unit. Measured alone, in an optimized build, each frame
+costs 4.3 µs at 16 kHz and 12.3 µs at 48 kHz: both sides together use about 0.05 % of one core at 30 frames per
+second. Idle, nothing changes: the level timer only runs with sound.
 
-## Rodada 11: o nível em todo quadro e a escala da fala
+## Round 11: the level on every frame and the speech scale
 
-**O nível piscava.** O `output` era a média do que chegou desde o quadro anterior. Como o som chega em blocos de cerca
-de 100 ms, dois quadros em três não tinham nada. Agora o nível usa o mesmo relógio do espectro.
+**The level flickered.** `output` was the average of what arrived since the previous frame. Since the sound arrives in
+blocks of about 100 ms, two frames in three had nothing. Now the level uses the same clock as the spectrum.
 
-Medido com os dispositivos (`crowd-control-helper-measure spectrum --play`, a voz real do assistente, três frases, 9 s,
-volume 0,8, 29/11/2026):
+Measured with the devices (`crowd-control-helper-measure spectrum --play`, the assistant's real voice, three sentences,
+9 s, volume 0.8, 29/11/2026):
 
-| | Quadros | `output` em 0 | Zeros no meio da fala (buracos de até 3 quadros) |
+| | Frames | `output` at 0 | Zeros in the middle of speech (gaps of up to 3 frames) |
 |---|---|---|---|
-| Antes | 285 | 207 | 150 |
-| Depois | 284 | 54 | 0 |
+| Before | 285 | 207 | 150 |
+| After | 284 | 54 | 0 |
 
-Os 54 zeros que ficam são as pausas entre as frases e o fim.
+The 54 zeros left are the pauses between the sentences and the end.
 
-**A escala da fala.** O teto passou para o p99 da faixa mais forte da voz real no volume padrão: -23 dBFS. Medido
-fora do ajudante, na mesma voz:
+**The speech scale.** The ceiling moved to the p99 of the strongest band of the real voice at the default volume:
+-23 dBFS. Measured outside the helper, on the same voice:
 
-| | Grave (mediana / p90) | Agudo (mediana) | Quadros no teto |
+| | Low (median / p90) | High (median) | Frames at the ceiling |
 |---|---|---|---|
-| -80 a -30 dBFS | 0,74 a 0,84 / 0,95 a 1 | 0,15 a 0,22 | 1,5 % |
-| -72 a -22 dBFS | 0,58 a 0,68 / 0,79 a 0,87 | 0 a 0,06 | 0 |
+| -80 to -30 dBFS | 0.74 to 0.84 / 0.95 to 1 | 0.15 to 0.22 | 1.5 % |
+| -72 to -22 dBFS | 0.58 to 0.68 / 0.79 to 0.87 | 0 to 0.06 | 0 |
 
-Nos quadros de consoante, o agudo fica 3,2 vezes acima do agudo das vogais (1,9 vezes antes). As consoantes do Kokoro
-são fracas, cerca de -60 dBFS por faixa no agudo. O Kokoro também não sustenta uma consoante: "Shhhh." sai igual a uma
-vogal.
+In consonant frames, the high range sits 3.2 times above the high range of the vowels (1.9 times before). Kokoro's
+consonants are weak, about -60 dBFS per band in the high range. Kokoro also does not sustain a consonant: "Shhhh."
+comes out the same as a vowel.
 
-**A sala quieta**, com o microfone aberto na mesma rodada: o nível máximo foi -79,8 dBFS, e nenhum dos 182 quadros
-teve faixa acima de zero.
+**The quiet room**, with the microphone open in the same round: the max level was -79.8 dBFS, and none of the 182
+frames had a band above zero.
 
-**Os quadros de verdade** estão em `apps/web/src/features/assistant/spectrumFrames.json`. São só números, nunca áudio:
+**The real frames** are in `apps/web/src/features/assistant/spectrumFrames.json`. They are numbers only, never audio:
 
-- `assistantSpeaking`: a voz real, pelo ajudante real.
-- `vowel`: um "Aaaa" do Kokoro, pelo mesmo caminho.
-- `consonant`: os quadros da fala em que o agudo vence o grave.
-- `personSpeaking`: uma voz do `say`, no nível de quem fala perto do microfone, pelo arquivo de captura.
-- `quietRoom`: 3 s de microfone aberto numa sala quieta.
+- `assistantSpeaking`: the real voice, through the real helper.
+- `vowel`: an "Aaaa" from Kokoro, through the same path.
+- `consonant`: the speech frames where the high range beats the low range.
+- `personSpeaking`: a `say` voice, at the level of someone speaking close to the microphone, through the capture file.
+- `quietRoom`: 3 s of open microphone in a quiet room.
 
-## Ainda não medido: a sessão assistida
+## Not measured yet: the attended session
 
-`native/helper/measure-attended.sh` está pronto e não foi rodado. Ele precisa de alguém na frente do Mac. O roteiro
-diz, em português, o que a pessoa vai ver e onde clicar:
+`native/helper/measure-attended.sh` is ready and has not been run. It needs someone in front of the Mac. The script
+says, in Portuguese, what the person will see and where to click:
 
-1. **O diálogo do microfone.** O script pede a permissão. A pessoa confere que o diálogo diz "Crowd Control" e mostra o
-   texto do ajudante, e clica em **Permitir**.
-2. **O ponto laranja.** O microfone abre por 8 s. A pessoa confere o ponto laranja e o nome "Crowd Control" na Central
-   de Controle. Quando o microfone fecha, ela aperta Enter no instante em que o ponto apaga.
-3. **O cancelamento de eco.** Em silêncio, o Mac toca dois tons por 3 s, sem e com o modo de voz. O número é quanto o
-   som dele volta pelo microfone acima do silêncio, nos dois casos.
-4. **A linha do tempo (3b no script).** Em silêncio, o Mac toca um estalo curto, sem e com o modo de voz. O script
-   acha o estalo na captura, pelo `capture.clock`, e compara a hora com a prevista pelo `play.started`. O número é o
-   erro da estimativa de latência (`estimateErrorMs`).
-5. **O som dos outros apps.** Com uma música tocando em outro app, o script abre o microfone em cinco configurações de
-   abaixamento. A pessoa diz quanto a música abaixou em cada uma (0, 1 ou 2).
-6. **Calar nos alto-falantes.** Um tom toca e para. A pessoa diz se parou na hora.
-7. **Outro app no microfone.** A pessoa abre o Gravador, o FaceTime ou uma chamada. O script espera o evento
-   `mic.usersChanged` com esse app na lista.
-8. **A janela do assistente (6b no script).** A janela aparece com uma página de teste. A pessoa confere:
-   - que ela não tirou o foco do app em que estava, e que um clique na borda deixa o texto indo para o TextEdit;
-   - que um clique no meio passa para o app de baixo, e que ela se arrasta pela borda;
-   - que ela fica por cima de outro app em tela cheia e vai junto para outra mesa;
-   - o menu do botão direito na borda, e com Option no meio;
-   - Maximizar, depois Tela cheia, uma troca de mesa enquanto um som de 12 s toca (o som não pode cortar), e Tamanho
-     compacto.
-   O script mede a memória que a janela soma: os processos novos do WebKit e o ajudante.
-9. **A permissão depois de um novo build.** O script reconstrói o app com outra versão, assinado ad hoc, e confere se o
-   microfone voltou a `notDetermined`. A pessoa olha quantas linhas "Crowd Control" ficaram em Privacidade > Microfone.
-10. **Com o certificado próprio**, se `CROWD_CONTROL_HELPER_SIGN_IDENTITY` estiver definido: o mesmo, esperando que a
-   permissão continue `granted`.
+1. **The microphone dialog.** The script asks for the permission. The person checks that the dialog says
+   "Crowd Control" and shows the helper's text, and clicks **Permitir** ("Allow").
+2. **The orange dot.** The microphone opens for 8 s. The person checks the orange dot and the name "Crowd Control" in
+   the Central de Controle (Control Center). When the microphone closes, they press Enter at the instant the dot goes
+   out.
+3. **Echo cancellation.** In silence, the Mac plays two tones for 3 s, without and with voice mode. The number is how
+   much of its sound comes back through the microphone above silence, in both cases.
+4. **The timeline (3b in the script).** In silence, the Mac plays a short click, without and with voice mode. The script
+   finds the click in the capture, through `capture.clock`, and compares the time with the one predicted by
+   `play.started`. The number is the error of the latency estimate (`estimateErrorMs`).
+5. **The sound of other apps.** With music playing in another app, the script opens the microphone in five lowering
+   settings. The person says how much the music went down in each one (0, 1 or 2).
+6. **Silencing on the speakers.** A tone plays and stops. The person says whether it stopped right away.
+7. **Another app on the microphone.** The person opens Gravador (Voice Memos), FaceTime or a call. The script waits for
+   the `mic.usersChanged` event with that app in the list.
+8. **The assistant window (6b in the script).** The window appears with a test page. The person checks:
+   - that it did not take focus from the app they were in, and that a click on the edge leaves the text going to
+     TextEdit;
+   - that a click in the middle goes through to the app below, and that it can be dragged by the edge;
+   - that it stays on top of another full-screen app and goes along to another desktop;
+   - the right-click menu on the edge, and with Option in the middle;
+   - "Maximizar" ("Maximize"), then "Tela cheia" ("Full screen"), a desktop switch while a 12 s sound plays (the sound
+     must not cut), and "Tamanho compacto" ("Compact size").
+   The script measures the memory the window adds: the new WebKit processes and the helper.
+9. **The permission after a new build.** The script rebuilds the app with another version, ad hoc signed, and checks
+   whether the microphone went back to `notDetermined`. The person looks at how many "Crowd Control" rows are left in
+   "Privacidade > Microfone" (Privacy > Microphone).
+10. **With our own certificate**, if `CROWD_CONTROL_HELPER_SIGN_IDENTITY` is set: the same, expecting the
+   permission to stay `granted`.
 
-Os resultados vão para `native/helper/build/attended-<data>.log`.
+Results go to `native/helper/build/attended-<data>.log`.
