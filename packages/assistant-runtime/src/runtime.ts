@@ -90,6 +90,10 @@ interface QueuedRequest {
   at: string;
 }
 
+interface TypedAhead extends QueuedRequest {
+  turnId: string;
+}
+
 interface Continuable {
   turnId: string;
   text: string;
@@ -192,6 +196,7 @@ interface Core {
   wokeByVoice: boolean;
   pendingRequest: PendingRequest | null;
   queued: QueuedRequest[];
+  typedAhead: TypedAhead[];
   windowState: AssistantStatus['window'];
 }
 
@@ -232,6 +237,7 @@ function createCore(options: AssistantRuntimeOptions): Core {
     wokeByVoice: options.settings().wakeByVoice,
     pendingRequest: null,
     queued: [],
+    typedAhead: [],
     windowState: NO_WINDOW,
   };
 }
@@ -622,30 +628,63 @@ function openTurn(core: Core, opening: { id: string; listensAfter?: boolean }): 
   core.phase = 'thinking';
 }
 
-function startTurn(core: Core, text: string): void {
+function sendToBrain(core: Core, turn: { turnId: string; text: string }): void {
   const { options } = core;
-  const id = options.newId();
   const current = options.settings();
-  openTurn(core, { id });
   options.brain?.send({
-    turnId: id,
-    text,
+    turnId: turn.turnId,
+    text: turn.text,
     name: current.name,
     model: current.model,
     persona: options.persona(),
   });
+}
+
+function startTurn(core: Core, text: string): void {
+  const turnId = core.options.newId();
+  openTurn(core, { id: turnId });
+  sendToBrain(core, { turnId, text });
   keepListeningThroughTheTurn(core);
 }
 
-function queueRequest(core: Core, heard: HeardUtterance): void {
+function typesAhead(core: Core): boolean {
+  return core.projectConversation?.canType === true;
+}
+
+function keepTheTurnWhileItWaits(core: Core, request: QueuedRequest): void {
   core.talk = 'none';
   core.continuable = null;
   if (core.phase === 'speaking') silenceTurn(core);
   unduck(core);
   core.phase = 'thinking';
-  personLine(core, { id: heard.id, text: heard.text, at: heard.at, outcome: 'open' });
-  core.queued.push({ id: heard.id, text: heard.text, at: heard.at });
+  personLine(core, { ...request, outcome: 'open' });
+}
+
+function queueRequest(core: Core, request: QueuedRequest): void {
+  keepTheTurnWhileItWaits(core, request);
+  core.queued.push(request);
   keepListeningThroughTheTurn(core);
+}
+
+function typeAhead(core: Core, request: QueuedRequest): void {
+  keepTheTurnWhileItWaits(core, request);
+  const turnId = core.options.newId();
+  core.typedAhead.push({ ...request, turnId });
+  sendToBrain(core, { turnId, text: request.text });
+  keepListeningThroughTheTurn(core);
+}
+
+function settleTypedAhead(
+  core: Core,
+  settled: { turnId: string; outcome: AssistantCaption['outcome'] },
+): boolean {
+  const index = core.typedAhead.findIndex((each) => each.turnId === settled.turnId);
+  if (index < 0) return false;
+  const [taken] = core.typedAhead.splice(index, 1);
+  if (taken !== undefined) {
+    personLine(core, { id: taken.id, text: taken.text, at: taken.at, outcome: settled.outcome });
+  }
+  return true;
 }
 
 function sendQueuedRequests(core: Core): void {
@@ -719,6 +758,10 @@ function sendPendingRequest(core: Core): void {
   const sent = core.pendingRequest;
   core.pendingRequest = null;
   cancelTimer(core, 'pending_request');
+  if (turnRunning(core) && typesAhead(core)) {
+    typeAhead(core, { id: sent.id, text: sent.text, at: core.options.clock.now().toISOString() });
+    return;
+  }
   personLine(core, { id: sent.id, text: sent.text, outcome: 'done' });
   giveWayToANewRequest(core);
   cancelTimer(core, 'conversation');
@@ -877,7 +920,7 @@ function joinsTheTurn(core: Core, joining: Continuable | null): boolean {
 }
 
 function waitsForTheTurn(core: Core, joining: Continuable | null): boolean {
-  return turnRunning(core) && core.projectConversation === null && !joinsTheTurn(core, joining);
+  return turnRunning(core) && !joinsTheTurn(core, joining);
 }
 
 function showPersonRequest(
@@ -958,7 +1001,9 @@ function onUtterance(core: Core, heard: HeardUtterance): void {
   cancelTimer(core, 'transcription');
   if (heldOrDropped(core, { heard, kind })) return;
   if (kind === 'request' && waitsForTheTurn(core, joining)) {
-    queueRequest(core, heard);
+    const request = { id: heard.id, text: heard.text, at: heard.at };
+    if (typesAhead(core)) typeAhead(core, request);
+    else queueRequest(core, request);
     return;
   }
   const person = showPersonRequest(core, { heard, kind, joining });
@@ -1139,7 +1184,18 @@ function adoptsServiceTurn(core: Core, event: BrainEvent): boolean {
   );
 }
 
+function takeTypedAhead(core: Core, turnId: string): void {
+  if (!settleTypedAhead(core, { turnId, outcome: 'done' })) return;
+  if (core.turn !== null || speechBlocked(core)) return;
+  openTurn(core, { id: turnId });
+  keepListeningThroughTheTurn(core);
+}
+
 function adoptStartedTurn(core: Core, event: Extract<BrainEvent, { kind: 'started' }>): void {
+  if (event.source === 'voice') {
+    takeTypedAhead(core, event.turnId);
+    return;
+  }
   if (speechBlocked(core) || core.turn?.id === event.turnId) return;
   if (core.turn !== null) silenceTurn(core);
   if (event.source === 'typed') {
@@ -1203,6 +1259,13 @@ function followBrain(
 function onBrain(core: Core, event: BrainEvent): void {
   if (event.kind === 'started') {
     adoptStartedTurn(core, event);
+    publish(core);
+    return;
+  }
+  if (
+    event.kind === 'failed' &&
+    settleTypedAhead(core, { turnId: event.turnId, outcome: 'failed' })
+  ) {
     publish(core);
     return;
   }

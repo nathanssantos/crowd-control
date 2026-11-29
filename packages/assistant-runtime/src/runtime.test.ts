@@ -2226,3 +2226,87 @@ describe('what the person says while the assistant own turn is running', () => {
     expect(followUps(afterTheEnd)).toBe(0);
   });
 });
+
+describe('what the person says while a project conversation is working', () => {
+  const RUNNING = {
+    folder: '/dev/shop',
+    sessionId: 'session-1',
+    terminalId: 'terminal-1',
+    origin: 'running' as const,
+    title: 'Corrige o frete',
+    canType: true,
+  };
+
+  function working(overrides: Partial<AssistantSettings> = {}, project = RUNNING) {
+    const raw = rawVoice();
+    const thinker = manualBrain();
+    const rig = bench(
+      { projectRequestDelayMs: 0, ...overrides },
+      { voice: raw, brain: thinker.brain },
+    );
+    rig.runtime.setProjectConversation(project);
+    rig.runtime.talk('tap');
+    raw.emit(heard('roda os testes'));
+    rig.clock.advance(CONTINUE_WINDOW_MS + 1);
+    return { raw, thinker, rig, first: thinker.last() };
+  }
+
+  function lineOf(rig: Bench, text: string) {
+    return rig.captions().find((caption) => caption.role === 'person' && caption.text === text);
+  }
+
+  function lastSpoken(rig: Bench) {
+    return rig.commands().findLast((command) => command.kind === 'speak');
+  }
+
+  it('is typed at once, the running answer is still followed, and the line waits until Claude Code takes it', () => {
+    const { raw, thinker, rig, first } = working();
+    raw.emit(heard('e olha o lint'));
+    expect(thinker.sent.map((turn) => turn.text)).toEqual(['roda os testes', 'e olha o lint']);
+    expect(thinker.interrupted).toEqual([]);
+    expect(lineOf(rig, 'e olha o lint')?.outcome).toBe('open');
+    thinker.emit({ kind: 'piece', turnId: first, text: 'Os testes passaram.' });
+    expect(lastSpoken(rig)).toMatchObject({ text: 'Os testes passaram.' });
+    thinker.emit({ kind: 'done', turnId: first, waitsForYou: false });
+    const speech = lastSpoken(rig);
+    raw.emit({
+      kind: 'spoken',
+      speechId: speech?.kind === 'speak' ? speech.speechId : '',
+      completed: true,
+    });
+    const typedAhead = thinker.last();
+    thinker.emit({ kind: 'started', turnId: typedAhead, text: 'e olha o lint', source: 'voice' });
+    expect(lineOf(rig, 'e olha o lint')?.outcome).toBe('done');
+    expect(rig.state()).toBe('thinking');
+    thinker.emit({ kind: 'piece', turnId: typedAhead, text: 'O lint passou.' });
+    expect(lastSpoken(rig)).toMatchObject({ text: 'O lint passou.' });
+  });
+
+  it('with a delay, what is said while it works is shown for the delay first and then typed ahead', () => {
+    const { raw, thinker, rig } = working({ projectRequestDelayMs: 3000 });
+    raw.emit(heard('e olha o lint'));
+    expect(rig.runtime.status().pendingRequest?.text).toBe('e olha o lint');
+    expect(thinker.sent).toHaveLength(1);
+    rig.clock.advance(3000);
+    expect(thinker.sent.at(-1)?.text).toBe('e olha o lint');
+    expect(thinker.interrupted).toEqual([]);
+    expect(rig.runtime.status().pendingRequest).toBeNull();
+    expect(lineOf(rig, 'e olha o lint')?.outcome).toBe('open');
+  });
+
+  it('a request typed ahead that never reaches the terminal shows as failed, and the running turn goes on', () => {
+    const { raw, thinker, rig } = working();
+    raw.emit(heard('e olha o lint'));
+    thinker.emit({ kind: 'failed', turnId: thinker.last(), reason: 'não chegou' });
+    expect(lineOf(rig, 'e olha o lint')?.outcome).toBe('failed');
+    expect(rig.state()).toBe('thinking');
+  });
+
+  it('a project conversation that cannot take text holds what is said until the turn ends', () => {
+    const { raw, thinker, first } = working({}, { ...RUNNING, canType: false });
+    raw.emit(heard('e olha o lint'));
+    expect(thinker.sent).toHaveLength(1);
+    thinker.emit({ kind: 'done', turnId: first, waitsForYou: false });
+    expect(thinker.sent.at(-1)?.text).toBe('e olha o lint');
+  });
+});
