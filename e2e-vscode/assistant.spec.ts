@@ -228,6 +228,9 @@ test('also open in Claude Code, the face says so and talking still works until i
   );
   await expect(banner).toBeVisible();
   await expect(face().getByRole('button', { name: 'Falar' })).toBeEnabled();
+  await expect(assistantButton()).toHaveAccessibleName(
+    `${NAME}, pronto. Também aberta no Claude Code. O que você fala ou digita aparece nos dois lugares. Abrir a cara.`,
+  );
   await banner.scrollIntoViewIfNeeded();
   await saveShot(window(), 'assistant-handed-over');
   await simulate(TARGET, { kind: 'hand_over', terminalId: null });

@@ -30,6 +30,10 @@ const STATE_WORDS: Record<AssistantStatus['state'], string> = {
   unavailable: 'indisponível',
 };
 
+export const ALSO_IN_CLAUDE_CODE =
+  'Também aberta no Claude Code. O que você fala ou digita aparece nos dois lugares.';
+const IN_CLAUDE_CODE_ICON = '$(terminal)';
+
 const STATE_ICONS: Record<AssistantStatus['state'], string> = {
   idle: '$(mic)',
   listening: '$(mic-filled)',
@@ -61,13 +65,15 @@ export function assistantBar(workspace: WorkspaceState | null): AssistantBar {
       alarming: false,
     };
   }
-  const { state } = assistantStatusOf(workspace);
+  const { state, handedOverTo } = assistantStatusOf(workspace);
   const word = STATE_WORDS[state];
   const shown = state === 'muted' || state === 'waiting' ? ` · ${word}` : '';
+  const alsoOpen = handedOverTo === null ? '' : ` ${ALSO_IN_CLAUDE_CODE}`;
+  const icon = handedOverTo === null ? STATE_ICONS[state] : IN_CLAUDE_CODE_ICON;
   return {
-    text: `${STATE_ICONS[state]} ${name}${shown}`,
-    tooltip: `${name}: ${word}. Clique para abrir a cara.`,
-    accessibleLabel: `${name}, ${word}. Abrir a cara.`,
+    text: `${icon} ${name}${shown}`,
+    tooltip: `${name}: ${word}.${alsoOpen} Clique para abrir a cara.`,
+    accessibleLabel: `${name}, ${word}.${alsoOpen} Abrir a cara.`,
     alarming: state === 'muted' || state === 'waiting',
   };
 }
