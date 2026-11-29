@@ -2,6 +2,7 @@ import queue
 import threading
 import time
 import uuid
+from collections import deque
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Protocol
@@ -10,6 +11,7 @@ import numpy as np
 
 from assistant_voice.audio import SPEECH_SAMPLE_RATE, Pcm
 from assistant_voice.lone_phrase import may_be_a_lone_phrase
+from assistant_voice.phantom_phrases import screen_phantom
 from assistant_voice.phrases import WakeMatch
 from assistant_voice.process.settings import VoiceSettings, configure
 from assistant_voice.process.timeline import PlaybackTimeline
@@ -25,6 +27,7 @@ from assistant_voice.vad import (
 )
 
 KEPT_AUDIO_SECONDS = 120
+KEPT_VAD_FRAMES = KEPT_AUDIO_SECONDS * SPEECH_SAMPLE_RATE // VAD_FRAME_SAMPLES
 WAKE_SOURCE = "wake"
 FOLLOW_UP_SOURCE = "followUp"
 PUSH_TO_TALK_SOURCE = "pushToTalk"
@@ -47,6 +50,7 @@ class TranscriptionJob:
     utterance_id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
     utterance_terms: tuple[str, ...] = ()
     continuation: bool = False
+    voiced_frames: int = 0
 
 
 LITTLE_VOICE = "littleVoice"
@@ -145,6 +149,7 @@ class VoiceEngine:
         self._received_samples = 0
         self._last_arrival = clock()
         self._pending = np.zeros(0, dtype=np.int16)
+        self._voiced_frame_starts: deque[int] = deque(maxlen=KEPT_VAD_FRAMES)
         self._segmenter = UtteranceSegmenter(self._segmenter_settings)
         self._segmenter_base = 0
         self._announced = False
@@ -224,16 +229,20 @@ class VoiceEngine:
         last = max(first, end - self._audio_first_sample)
         return Pcm(self._audio[first:last].copy(), SPEECH_SAMPLE_RATE)
 
+    def _voiced_frames_between(self, start: int, end: int) -> int:
+        return sum(1 for frame_start in self._voiced_frame_starts if start <= frame_start < end)
+
     def on_audio(self, samples: np.ndarray, arrival: float) -> None:
         with self._lock:
             self._keep(samples)
             self._received_samples += len(samples)
             self._last_arrival = arrival
             self._pending = np.concatenate([self._pending, samples])
+            first_pending_sample = self._received_samples - len(self._pending)
             frame_count = len(self._pending) // VAD_FRAME_SAMPLES
             for index in range(frame_count):
                 frame = self._pending[index * VAD_FRAME_SAMPLES : (index + 1) * VAD_FRAME_SAMPLES]
-                self._push_frame(frame)
+                self._push_frame(frame, first_pending_sample + index * VAD_FRAME_SAMPLES)
             self._pending = self._pending[frame_count * VAD_FRAME_SAMPLES :]
         self.expire_push_to_talk()
         with self._lock:
@@ -242,11 +251,14 @@ class VoiceEngine:
     def _attending(self, moment: float) -> bool:
         return self._push_to_talk is not None or moment <= self._awaiting_request_until
 
-    def _push_frame(self, frame: np.ndarray) -> None:
+    def _push_frame(self, frame: np.ndarray, frame_start: int) -> None:
         was_speaking = self._segmenter.in_speech
         probability = self._vad_probability(frame)
+        voiced = probability >= self._segmenter_settings.start_threshold
+        if voiced:
+            self._voiced_frame_starts.append(frame_start)
         if self._push_to_talk is not None:
-            self._push_to_talk.count_voice(probability >= self._segmenter_settings.start_threshold)
+            self._push_to_talk.count_voice(voiced)
         speech_start = self._segmenter.speech_start_sample
         utterance = self._segmenter.push(probability, self._closing_silence_ms())
         start_sample = self._segmenter.speech_start_sample
@@ -345,7 +357,15 @@ class VoiceEngine:
             source = WAKE_SOURCE
         else:
             return
-        self.jobs.put(TranscriptionJob(source, self._slice(start, end), start_time, end_time))
+        self.jobs.put(
+            TranscriptionJob(
+                source,
+                self._slice(start, end),
+                start_time,
+                end_time,
+                voiced_frames=self._voiced_frames_between(start, end),
+            )
+        )
 
     def open_push_to_talk(self, request: PushToTalkRequest) -> None:
         if request.mode not in PUSH_TO_TALK_MODES:
@@ -377,6 +397,7 @@ class VoiceEngine:
             utterance_id=opened.utterance_id,
             utterance_terms=opened.terms,
             continuation=opened.continuation,
+            voiced_frames=self._voiced_frames_between(first, end),
         )
 
     def _queue_push_to_talk(self, job: TranscriptionJob, opened: _PushToTalk) -> None:
@@ -521,6 +542,9 @@ class VoiceEngine:
         if request.dropped:
             self._drop(job, text, request.dropped)
             return
+        if phantom := screen_phantom(request.text, text, job.voiced_frames):
+            self._drop(job, text, phantom)
+            return
         self._deliver(job, request.text)
 
     def _run_spoken_request(self, job: TranscriptionJob) -> None:
@@ -536,6 +560,9 @@ class VoiceEngine:
                 self._emit_wake(job, request.wake, text, request_follows=False)
             if job.source == PUSH_TO_TALK_SOURCE or request.wake is not None:
                 self._drop(job, text, request.dropped)
+            return
+        if phantom := screen_phantom(request.text, text, job.voiced_frames):
+            self._drop(job, text, phantom)
             return
         if job.source == FOLLOW_UP_SOURCE:
             with self._lock:

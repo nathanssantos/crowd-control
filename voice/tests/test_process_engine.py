@@ -626,3 +626,80 @@ def test_wake_diagnostics_show_the_second_hearing_of_a_lone_phrase():
         "Opsar.",
         "Ô, Vega.",
     )
+
+
+def test_a_phantom_thanks_on_the_least_voice_the_detector_lets_through_never_reaches_the_brain():
+    rig = Rig(large=["Obrigado."])
+    rig.engine.open_push_to_talk(PushToTalkRequest("tap-phantom", (), mode="tap"))
+    rig.feed(0.2)
+    rig.engine.process_pending()
+    assert "utterance" not in rig.names()
+    assert rig.data("utterance.dropped") == {
+        "id": "tap-phantom",
+        "source": "pushToTalk",
+        "reason": "phantomPhrase",
+        "rawText": "Obrigado.",
+    }
+
+
+def test_a_thanks_said_with_a_full_voice_in_the_conversation_window_is_delivered():
+    rig = Rig(large=["Obrigado."])
+    rig.engine.open_push_to_talk(PushToTalkRequest("tap-thanks", (), mode="tap"))
+    rig.feed(0.8)
+    rig.engine.process_pending()
+    assert rig.data("utterance")["text"] == "Obrigado."
+
+
+def test_a_held_push_to_talk_counts_only_the_voice_not_the_silence_around_it():
+    rig = Rig(large=["Obrigado."])
+    rig.engine.open_push_to_talk(PushToTalkRequest("hold-phantom", ()))
+    rig.feed(0.0, silence_seconds=2.0)
+    rig.feed(0.2, silence_seconds=2.0)
+    rig.engine.close_push_to_talk()
+    rig.engine.process_pending()
+    assert rig.data("utterance.dropped")["reason"] == "phantomPhrase"
+
+
+def test_a_phantom_after_a_lone_wake_phrase_is_dropped_with_an_event():
+    rig = Rig(small=["Ô, Vega."], large=["Tchau."])
+    rig.feed(0.5)
+    rig.engine.process_pending()
+    rig.feed(0.2)
+    rig.engine.process_pending()
+    assert "utterance" not in rig.names()
+    assert rig.data("utterance.dropped")["source"] == "followUp"
+    assert rig.data("utterance.dropped")["reason"] == "phantomPhrase"
+
+
+def test_a_phantom_glued_to_a_short_wake_phrase_is_dropped_after_the_wake():
+    rig = Rig(small=["Ei, Vega, obrigado."], large=["Ei, Vega, obrigado."])
+    rig.feed(0.3)
+    rig.engine.process_pending()
+    assert rig.names() == ["wake", "utterance.dropped"]
+    assert rig.data("utterance.dropped")["reason"] == "phantomPhrase"
+
+
+def test_a_wake_phrase_and_a_thanks_said_in_full_deliver_the_thanks():
+    rig = Rig(small=["Ei, Vega, obrigado."], large=["Ei, Vega, obrigado."])
+    rig.feed(1.2)
+    rig.engine.process_pending()
+    assert rig.data("utterance")["text"] == "obrigado."
+
+
+def test_a_normal_request_on_the_least_voice_is_untouched_by_the_phantom_screen():
+    rig = Rig(large=["Abre o loop."])
+    rig.engine.open_push_to_talk(PushToTalkRequest("tap-short", (), mode="tap"))
+    rig.feed(0.2)
+    rig.engine.process_pending()
+    assert rig.data("utterance")["text"] == "Abre o loop."
+
+
+def test_a_phantom_in_the_window_that_opens_right_after_the_assistant_spoke_is_dropped():
+    rig = Rig(large=["Obrigado."])
+    rig.timeline.extend("answer-1", START, 0.3)
+    rig.feed(0.0, silence_seconds=0.7)
+    rig.engine.open_push_to_talk(PushToTalkRequest("follow-up-tap", (), mode="tap"))
+    rig.feed(0.2)
+    rig.engine.process_pending()
+    assert "utterance" not in rig.names()
+    assert rig.data("utterance.dropped")["reason"] == "phantomPhrase"
