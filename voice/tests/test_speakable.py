@@ -14,10 +14,7 @@ TERMS = ("workflow-loop", "deploy", "release", "pull request", "review")
         ("Mescla feat/vscode-extension hoje.", "Mescla feat barra vscode extension hoje."),
         ("Abre src/app/main.ts agora.", "Abre main ponto ts agora."),
         ("Veja https://www.github.com/org/repo/pull/9.", "Veja github ponto com."),
-        (
-            "Abre http://localhost:5173 agora.",
-            "Abre localhost, porta cinco mil, cento e setenta e três agora.",
-        ),
+        ("Abre http://localhost:5173 agora.", "Abre localhost, porta cinco mil, cento e setenta e três agora."),
         ("Sobe a v1.0.0-rc.21.", "Sobe a versão um ponto zero ponto zero, erre cê vinte e um."),
         ("Saiu a 2.4.1 ontem.", "Saiu a versão dois ponto quatro ponto um ontem."),
         ("Começa às 14:30.", "Começa às catorze e trinta."),
@@ -71,9 +68,7 @@ def test_a_term_said_with_spaces_is_still_the_term():
 
 
 def test_words_that_only_contain_a_term_stay_portuguese():
-    assert all(
-        not segment.english for segment in speakable_segments("O deployment e o reviewer.", TERMS)
-    )
+    assert all(not segment.english for segment in speakable_segments("O deployment e o reviewer.", TERMS))
 
 
 def test_without_terms_everything_is_portuguese():

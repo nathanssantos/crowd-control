@@ -16,9 +16,7 @@ TEMPLATES = ("ei {nome}", "oi {nome}", "ô {nome}")
 FULL = MatchTolerance()
 
 
-def matcher(
-    name: str = NAME, tolerance: MatchTolerance = FULL, templates=TEMPLATES
-) -> WakePhraseMatcher:
+def matcher(name: str = NAME, tolerance: MatchTolerance = FULL, templates=TEMPLATES) -> WakePhraseMatcher:
     return WakePhraseMatcher(expand_wake_phrases(templates, name), name, tolerance)
 
 
@@ -46,32 +44,18 @@ def test_name_inside_a_sentence_without_the_call_does_not_match():
 def test_match_returns_the_request_after_the_phrase():
     match = matcher().find("Ei, Juno, abre o loop da loja.")
     assert match is not None
-    assert (match.phrase, match.heard, match.remainder) == (
-        "ei Juno",
-        "ei juno",
-        "abre o loop da loja",
-    )
+    assert (match.phrase, match.heard, match.remainder) == ("ei Juno", "ei juno", "abre o loop da loja")
 
 
-@pytest.mark.parametrize(
-    "heard", ["Ou, Juno.", "Oh, Juno.", "Ao Juno, abre o loop.", "E aí, Juno.", "E, Juno."]
-)
+@pytest.mark.parametrize("heard", ["Ou, Juno.", "Oh, Juno.", "Ao Juno, abre o loop.", "E aí, Juno.", "E, Juno."])
 def test_interjection_spelled_the_way_whisper_writes_it_matches(heard):
     assert matcher().find(heard) is not None
-    assert (
-        matcher(tolerance=replace(FULL, word_spellings={}, name_alone_at_start=False)).find(heard)
-        is None
-    )
+    assert matcher(tolerance=replace(FULL, word_spellings={}, name_alone_at_start=False)).find(heard) is None
 
 
 def test_name_alone_at_the_start_of_the_transcript_matches():
     assert matcher().find("Juno, abre o loop da loja.") is not None
-    assert (
-        matcher(tolerance=replace(FULL, name_alone_at_start=False)).find(
-            "Juno, abre o loop da loja."
-        )
-        is None
-    )
+    assert matcher(tolerance=replace(FULL, name_alone_at_start=False)).find("Juno, abre o loop da loja.") is None
 
 
 def test_name_one_edit_away_matches_for_names_of_four_to_seven_letters():
@@ -109,10 +93,7 @@ def test_a_different_first_vowel_is_not_an_inserted_vowel():
 
 def test_interjection_glued_to_the_name_matches():
     assert matcher().find("Eijuno, abre o loop.") is not None
-    assert (
-        matcher(tolerance=replace(FULL, word_glued_to_name=False)).find("Eijuno, abre o loop.")
-        is None
-    )
+    assert matcher(tolerance=replace(FULL, word_glued_to_name=False)).find("Eijuno, abre o loop.") is None
 
 
 def test_words_after_the_name_in_the_template_are_required():
@@ -153,12 +134,7 @@ def test_request_text_is_empty_when_the_phrase_ends_the_transcript():
 
 @pytest.mark.parametrize(
     "heard",
-    [
-        "Oi, Juno. Abra o calendário.",
-        "Oi Juno, que horas são?",
-        "Oijuno, abre o calendário.",
-        "OIJUNO QUE HORAS SÃO",
-    ],
+    ["Oi, Juno. Abra o calendário.", "Oi Juno, que horas são?", "Oijuno, abre o calendário.", "OIJUNO QUE HORAS SÃO"],
 )
 def test_oi_calls_the_assistant_as_the_synthetic_voices_were_transcribed(heard):
     found = matcher().find(heard)

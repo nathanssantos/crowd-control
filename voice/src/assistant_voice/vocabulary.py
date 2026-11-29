@@ -26,11 +26,7 @@ class Term:
 
 @cache
 def development_terms() -> tuple[str, ...]:
-    text = (
-        importlib.resources.files("assistant_voice.data")
-        .joinpath(DEVELOPMENT_TERMS_FILE)
-        .read_text()
-    )
+    text = importlib.resources.files("assistant_voice.data").joinpath(DEVELOPMENT_TERMS_FILE).read_text()
     return tuple(line.strip() for line in text.splitlines() if line.strip())
 
 
@@ -53,9 +49,7 @@ class Vocabulary:
         focus_project: str = "",
         include_development: bool = True,
     ) -> "Vocabulary":
-        ordered_projects = sorted(
-            _clean(projects), key=lambda project: project.casefold() != focus_project.casefold()
-        )
+        ordered_projects = sorted(_clean(projects), key=lambda project: project.casefold() != focus_project.casefold())
         groups = (
             (EXTRA, _clean(extra)),
             (PROJECT, ordered_projects),
@@ -78,9 +72,7 @@ class Vocabulary:
     def spoken_english_terms(self) -> tuple[Term, ...]:
         return tuple(term for term in self.terms if term.kind != SESSION)
 
-    def prompt(
-        self, *, leading: Iterable[str] = (), character_budget: int = VOCABULARY_PROMPT_BUDGET
-    ) -> str:
+    def prompt(self, *, leading: Iterable[str] = (), character_budget: int = VOCABULARY_PROMPT_BUDGET) -> str:
         return build_initial_prompt(
             extra_terms=(*leading, *self.canonical_terms()), character_budget=character_budget
         )

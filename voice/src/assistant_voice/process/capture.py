@@ -57,9 +57,7 @@ class CaptureReader:
                 usable = len(data) - len(data) % 2
                 leftover = data[usable:]
                 if usable:
-                    self._engine.on_audio(
-                        np.frombuffer(data[:usable], dtype="<i2").astype(np.int16), arrival
-                    )
+                    self._engine.on_audio(np.frombuffer(data[:usable], dtype="<i2").astype(np.int16), arrival)
         except OSError:
             pass
         finally:

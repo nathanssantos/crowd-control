@@ -4,12 +4,7 @@ import psutil
 
 from assistant_voice.audio import SPEECH_SAMPLE_RATE, Pcm, read_wav
 from assistant_voice.measurement.corpus import ANSWERS
-from assistant_voice.measurement.process_stats import (
-    TIME_COMMAND,
-    logs_dir,
-    parse_time_report,
-    save_result,
-)
+from assistant_voice.measurement.process_stats import TIME_COMMAND, logs_dir, parse_time_report, save_result
 from assistant_voice.models import WHISPER_LARGE, WHISPER_SMALL
 from assistant_voice.paths import work_dir
 from assistant_voice.speech import KokoroSpeaker
@@ -40,9 +35,7 @@ def main() -> None:
         list(detector.stream(excerpt))
         utterances = detect_utterances(excerpt, vad)
         for utterance in utterances[:5]:
-            clip = Pcm(
-                excerpt.samples[utterance.start_sample : utterance.end_sample], SPEECH_SAMPLE_RATE
-            )
+            clip = Pcm(excerpt.samples[utterance.start_sample : utterance.end_sample], SPEECH_SAMPLE_RATE)
             large.transcribe(clip)
             small.transcribe(clip)
         list(speaker.speak(ANSWERS["two-sentences"]))

@@ -10,12 +10,7 @@ import numpy as np
 from assistant_voice.audio import SPEECH_SAMPLE_RATE, Pcm, read_wav, write_wav
 from assistant_voice.defaults import DEFAULT_WAKE_PHRASE_TEMPLATES
 from assistant_voice.measurement.bench_whisper import glossary_prompt
-from assistant_voice.measurement.process_stats import (
-    TIME_COMMAND,
-    logs_dir,
-    parse_time_report,
-    save_result,
-)
+from assistant_voice.measurement.process_stats import TIME_COMMAND, logs_dir, parse_time_report, save_result
 from assistant_voice.measurement.render import Clip, load_corpus
 from assistant_voice.models import WHISPER_LARGE, WHISPER_SMALL
 from assistant_voice.paths import work_dir
@@ -66,9 +61,7 @@ def build_stream(clips: list[Clip]) -> tuple[Pcm, list[StreamEvent]]:
     events: list[StreamEvent] = []
     position = 0
     for clip in chosen:
-        gap = np.zeros(
-            round(generator.uniform(*GAP_RANGE_SECONDS) * SPEECH_SAMPLE_RATE), dtype=np.int16
-        )
+        gap = np.zeros(round(generator.uniform(*GAP_RANGE_SECONDS) * SPEECH_SAMPLE_RATE), dtype=np.int16)
         samples = read_wav(clip.path).samples
         pieces += [gap, samples]
         start = position + len(gap)
@@ -76,9 +69,7 @@ def build_stream(clips: list[Clip]) -> tuple[Pcm, list[StreamEvent]]:
         position = start + len(samples)
     pieces.append(np.zeros(SPEECH_SAMPLE_RATE * 2, dtype=np.int16))
     stream = np.concatenate(pieces).astype(np.int32)
-    noise = (
-        np.random.default_rng(STREAM_SEED).normal(0, NOISE_AMPLITUDE, len(stream)).astype(np.int32)
-    )
+    noise = np.random.default_rng(STREAM_SEED).normal(0, NOISE_AMPLITUDE, len(stream)).astype(np.int32)
     return Pcm(np.clip(stream + noise, -32768, 32767).astype(np.int16), SPEECH_SAMPLE_RATE), events
 
 
@@ -100,10 +91,7 @@ def run_stream() -> dict[str, object]:
     write_wav(work_dir() / "stream.wav", pcm)
     with open(events_path(), "w") as handle:
         json.dump([asdict(event) for event in events], handle, indent=1, ensure_ascii=False)
-    return {
-        "audio_seconds": round(pcm.seconds, 1),
-        "events": dict(Counter(event.kind for event in events)),
-    }
+    return {"audio_seconds": round(pcm.seconds, 1), "events": dict(Counter(event.kind for event in events))}
 
 
 def run_detector() -> dict[str, object]:
@@ -171,10 +159,7 @@ def run_listener(name: str, templates: tuple[str, ...], prompt: str) -> dict[str
         listener = TranscriptionListener(SileroVad(), server, matcher, prompt=prompt)
         cpu_started, wall_started = time.process_time(), time.monotonic()
         heard = list(listener.listen(pcm))
-        cpu_seconds, wall_seconds = (
-            time.process_time() - cpu_started,
-            time.monotonic() - wall_started,
-        )
+        cpu_seconds, wall_seconds = time.process_time() - cpu_started, time.monotonic() - wall_started
         server_cpu_seconds = sum(server_process.cpu_times()[:2]) - server_cpu_before
     finally:
         server.stop()
@@ -185,9 +170,7 @@ def run_listener(name: str, templates: tuple[str, ...], prompt: str) -> dict[str
         event = overlapping_event(events, item.utterance_start_sample, item.utterance_end_sample)
         is_wake = event is not None and event.kind in WAKE_KINDS
         if is_wake:
-            spellings.append(
-                {"voice": event.voice, "said": event.text, "heard": item.transcript.text}
-            )
+            spellings.append({"voice": event.voice, "said": event.text, "heard": item.transcript.text})
         if item.match is None:
             continue
         if is_wake:
@@ -195,16 +178,12 @@ def run_listener(name: str, templates: tuple[str, ...], prompt: str) -> dict[str
             delay = seconds(item.decided_at_sample - event.end_sample) + item.transcript.seconds
             caught.setdefault(index, delay)
         else:
-            false_accepts.append(
-                {"heard": item.transcript.text, "said": event.text if event else ""}
-            )
+            false_accepts.append({"heard": item.transcript.text, "said": event.text if event else ""})
     by_voice: dict[str, list[int]] = defaultdict(lambda: [0, 0])
     for index, event in enumerate(wake_events):
         by_voice[event.voice][1] += 1
         by_voice[event.voice][0] += index in caught
-    phrase_alone_delays = [
-        delay for index, delay in caught.items() if wake_events[index].kind == "wake"
-    ]
+    phrase_alone_delays = [delay for index, delay in caught.items() if wake_events[index].kind == "wake"]
     return {
         "prompt": prompt,
         "audio_seconds": round(pcm.seconds, 1),
@@ -216,14 +195,10 @@ def run_listener(name: str, templates: tuple[str, ...], prompt: str) -> dict[str
         "cpu_share_of_one_core": round((cpu_seconds + server_cpu_seconds) / pcm.seconds, 4),
         "wake_phrases": len(wake_events),
         "caught": len(caught),
-        "caught_by_voice": {
-            voice: f"{hit}/{total}" for voice, (hit, total) in sorted(by_voice.items())
-        },
+        "caught_by_voice": {voice: f"{hit}/{total}" for voice, (hit, total) in sorted(by_voice.items())},
         "false_accepts": false_accepts,
         "delay_after_phrase_end_seconds": {
-            "median": round(float(np.median(phrase_alone_delays)), 3)
-            if phrase_alone_delays
-            else None,
+            "median": round(float(np.median(phrase_alone_delays)), 3) if phrase_alone_delays else None,
             "max": round(max(phrase_alone_delays), 3) if phrase_alone_delays else None,
         },
         "heard_wake_utterances": spellings,
@@ -231,9 +206,7 @@ def run_listener(name: str, templates: tuple[str, ...], prompt: str) -> dict[str
     }
 
 
-def run_check(
-    name: str, templates: tuple[str, ...], model_key: str, prompt: str
-) -> dict[str, object]:
+def run_check(name: str, templates: tuple[str, ...], model_key: str, prompt: str) -> dict[str, object]:
     pcm, events = load_stream()
     matcher = make_matcher(name, templates)
     after_end = round(CHECK_FIRES_AFTER_END_SECONDS * SPEECH_SAMPLE_RATE)
@@ -262,9 +235,7 @@ def run_check(
         "prompt": prompt,
         "wake_phrases": sum(total for _, total in by_voice.values()),
         "accepted": sum(hit for hit, _ in by_voice.values()),
-        "accepted_by_voice": {
-            voice: f"{hit}/{total}" for voice, (hit, total) in sorted(by_voice.items())
-        },
+        "accepted_by_voice": {voice: f"{hit}/{total}" for voice, (hit, total) in sorted(by_voice.items())},
         "misses": misses,
         "negative_windows": negatives,
         "false_accepts": false_accepts,
@@ -296,9 +267,7 @@ def main() -> None:
         result = run_listener(arguments.name, templates, prompt)
     else:
         result = run_check(arguments.name, templates, arguments.model, prompt)
-    label = arguments.label or (
-        f"wake-{arguments.step}" + (f"-{arguments.model}" if arguments.step == "check" else "")
-    )
+    label = arguments.label or (f"wake-{arguments.step}" + (f"-{arguments.model}" if arguments.step == "check" else ""))
     print(save_result(label, result))
 
 

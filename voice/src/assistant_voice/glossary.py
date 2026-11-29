@@ -1,16 +1,6 @@
 from collections.abc import Iterable
 
-DEVELOPER_TERMS = (
-    "merge",
-    "deploy",
-    "loop",
-    "pull request",
-    "branch",
-    "commit",
-    "review",
-    "push",
-    "pipeline",
-)
+DEVELOPER_TERMS = ("merge", "deploy", "loop", "pull request", "branch", "commit", "review", "push", "pipeline")
 PROMPT_CHARACTER_BUDGET = 600
 PROMPT_OPENING = "Conversa de um desenvolvedor com o assistente. Termos usados: "
 

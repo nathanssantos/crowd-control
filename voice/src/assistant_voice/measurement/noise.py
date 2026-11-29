@@ -13,9 +13,7 @@ def _band(samples: np.ndarray, low: float, high: float) -> np.ndarray:
     return lfilter(numerator, denominator, samples)
 
 
-def _transient(
-    generator: np.random.Generator, length_ms: float, decay_ms: float, low: float, high: float
-) -> np.ndarray:
+def _transient(generator: np.random.Generator, length_ms: float, decay_ms: float, low: float, high: float) -> np.ndarray:
     length = round(length_ms * SPEECH_SAMPLE_RATE / 1000)
     envelope = np.exp(-np.arange(length) / (decay_ms * SPEECH_SAMPLE_RATE / 1000))
     return _band(generator.normal(0, 1, length) * envelope, low, high)
@@ -38,9 +36,7 @@ def typing(seconds: float, level: float, seed: int, keys_per_second: float = 6.0
     while moment < seconds - 0.3:
         start = round(moment * SPEECH_SAMPLE_RATE)
         space = generator.random() < 0.15
-        press = _transient(
-            generator, 40, 12 if space else 6, 150 if space else 900, 2500 if space else 6000
-        )
+        press = _transient(generator, 40, 12 if space else 6, 150 if space else 900, 2500 if space else 6000)
         release_at = start + round(generator.uniform(0.06, 0.12) * SPEECH_SAMPLE_RATE)
         release = _transient(generator, 30, 5, 1200, 6500) * 0.5
         for offset, burst in ((start, press), (release_at, release)):
@@ -55,15 +51,7 @@ def typing(seconds: float, level: float, seed: int, keys_per_second: float = 6.0
     return Pcm(float_to_pcm16(signal + clicks), SPEECH_SAMPLE_RATE)
 
 
-def thumps(
-    seconds: float,
-    level: float,
-    seed: int,
-    keys_per_second: float,
-    burst_ms: float,
-    low: float,
-    high: float,
-) -> Pcm:
+def thumps(seconds: float, level: float, seed: int, keys_per_second: float, burst_ms: float, low: float, high: float) -> Pcm:
     generator = np.random.default_rng(seed)
     total = round(seconds * SPEECH_SAMPLE_RATE)
     signal = generator.normal(0, ROOM_FLOOR_RMS, total)

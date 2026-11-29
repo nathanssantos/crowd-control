@@ -34,9 +34,7 @@ FILLER_TERMS = tuple(
 
 
 def vocabulary() -> Vocabulary:
-    return Vocabulary.build(
-        skills=SKILLS, projects=PROJECTS, sessions=SESSIONS, focus_project="web-port"
-    )
+    return Vocabulary.build(skills=SKILLS, projects=PROJECTS, sessions=SESSIONS, focus_project="web-port")
 
 
 def english_terms() -> tuple[str, ...]:
@@ -48,10 +46,7 @@ def corpus() -> list[dict[str, object]]:
         {"id": f"en-{index:02d}", "text": text, "terms": list(terms)}
         for index, (text, terms) in enumerate(SENTENCES_WITH_TERMS)
     ]
-    items += [
-        {"id": f"pt-{index:02d}", "text": text, "terms": []}
-        for index, text in enumerate(SENTENCES_WITHOUT_TERMS)
-    ]
+    items += [{"id": f"pt-{index:02d}", "text": text, "terms": []} for index, text in enumerate(SENTENCES_WITHOUT_TERMS)]
     return items
 
 
@@ -73,12 +68,7 @@ def render_all(items: list[dict[str, object]]) -> None:
                 continue
             text = str(item["text"])
             if engine == "kokoro":
-                pieces = [
-                    s.pcm
-                    for s in speaker.speak(
-                        text, voice=name, english_terms=terms, english_pronunciation=False
-                    )
-                ]
+                pieces = [s.pcm for s in speaker.speak(text, voice=name, english_terms=terms, english_pronunciation=False)]
                 write_wav(path, resample(concatenate(pieces), SPEECH_SAMPLE_RATE))
             else:
                 render_macos(speakable_text(text, terms), name, "pt", path)
@@ -86,10 +76,7 @@ def render_all(items: list[dict[str, object]]) -> None:
     for item in items:
         path = clip_path("kokoro:pm_alex", str(item["id"]), english_pronunciation=True)
         if not path.exists():
-            pieces = [
-                s.pcm
-                for s in speaker.speak(str(item["text"]), voice="pm_alex", english_terms=terms)
-            ]
+            pieces = [s.pcm for s in speaker.speak(str(item["text"]), voice="pm_alex", english_terms=terms)]
             write_wav(path, trim_silence(resample(concatenate(pieces), SPEECH_SAMPLE_RATE)))
 
 
@@ -109,12 +96,7 @@ def save_samples(directory: Path) -> list[Path]:
     saved = []
     for index, text in enumerate(SAMPLE_SENTENCES, start=1):
         for label, english in (("antes", False), ("depois", True)):
-            pieces = [
-                s.pcm
-                for s in speaker.speak(
-                    text, voice="pm_alex", english_terms=terms, english_pronunciation=english
-                )
-            ]
+            pieces = [s.pcm for s in speaker.speak(text, voice="pm_alex", english_terms=terms, english_pronunciation=english)]
             path = directory / f"{index}-{label}.wav"
             write_wav(path, concatenate(pieces))
             saved.append(path)
@@ -132,9 +114,7 @@ def terms_right(text: str, terms: list[str]) -> int:
     return sum(1 for term in terms if term_pattern(term).search(text))
 
 
-def transcribe_all(
-    items: list[dict[str, object]], model_key: str, runs: dict[str, str]
-) -> dict[str, object]:
+def transcribe_all(items: list[dict[str, object]], model_key: str, runs: dict[str, str]) -> dict[str, object]:
     output: dict[str, object] = {}
     with WhisperServer(MODELS[model_key]) as server:
         for label, (prompt, language, voices, english) in runs.items():
@@ -142,9 +122,7 @@ def transcribe_all(
             for voice in voices:
                 for item in items:
                     path = clip_path(voice, str(item["id"]), english_pronunciation=english)
-                    texts[f"{voice}|{item['id']}"] = server.transcribe(
-                        read_wav(path), prompt=prompt, language=language
-                    ).text
+                    texts[f"{voice}|{item['id']}"] = server.transcribe(read_wav(path), prompt=prompt, language=language).text
             output[label] = texts
     return output
 
@@ -155,9 +133,7 @@ def prompt_with(terms_count: int) -> str:
     return Vocabulary.build(extra=terms, include_development=False).prompt(character_budget=100_000)
 
 
-def score(
-    texts: dict[str, str], items: list[dict[str, object]], rules: CorrectionRules | None
-) -> dict[str, object]:
+def score(texts: dict[str, str], items: list[dict[str, object]], rules: CorrectionRules | None) -> dict[str, object]:
     by_id = {str(item["id"]): item for item in items}
     terms = vocabulary().canonical_terms()
     said = right = false_corrections = 0
@@ -179,14 +155,7 @@ def score(
             for correction in corrected.corrections:
                 if correction.term not in expected:
                     false_corrections += 1
-                    wrong.append(
-                        {
-                            "voice": voice,
-                            "heard": correction.heard,
-                            "term": correction.term,
-                            "text": text,
-                        }
-                    )
+                    wrong.append({"voice": voice, "heard": correction.heard, "term": correction.term, "text": text})
     return {
         "terms_right": right,
         "terms_said": said,
@@ -196,9 +165,7 @@ def score(
     }
 
 
-def misses(
-    texts: dict[str, str], items: list[dict[str, object]], rules: CorrectionRules | None
-) -> list[str]:
+def misses(texts: dict[str, str], items: list[dict[str, object]], rules: CorrectionRules | None) -> list[str]:
     by_id = {str(item["id"]): item for item in items}
     terms = vocabulary().canonical_terms()
     found = []

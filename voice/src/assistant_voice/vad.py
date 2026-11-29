@@ -42,13 +42,8 @@ class Utterance:
         return self.voiced_frames / self.speech_frames if self.speech_frames else 0.0
 
 
-def has_enough_voice(
-    voiced_frames: int, longest_voiced_run: int, settings: SegmenterSettings
-) -> bool:
-    return (
-        voiced_frames >= settings.minimum_voiced_frames
-        and longest_voiced_run >= settings.minimum_voiced_run_frames
-    )
+def has_enough_voice(voiced_frames: int, longest_voiced_run: int, settings: SegmenterSettings) -> bool:
+    return voiced_frames >= settings.minimum_voiced_frames and longest_voiced_run >= settings.minimum_voiced_run_frames
 
 
 @dataclass
@@ -80,9 +75,7 @@ class UtteranceSegmenter:
             return None
         return self._speech_start_frame * self.settings.frame_samples
 
-    def push(
-        self, speech_probability: float, minimum_silence_ms: int | None = None
-    ) -> Utterance | None:
+    def push(self, speech_probability: float, minimum_silence_ms: int | None = None) -> Utterance | None:
         frame = self._frame_index
         self._frame_index += 1
         if self._speech_start_frame is None:
@@ -99,9 +92,7 @@ class UtteranceSegmenter:
             self._silent_frames = 0
             return None
         self._silent_frames += 1
-        silence_ms = (
-            self.settings.minimum_silence_ms if minimum_silence_ms is None else minimum_silence_ms
-        )
+        silence_ms = self.settings.minimum_silence_ms if minimum_silence_ms is None else minimum_silence_ms
         if self._silent_frames < self.settings.frames_for(silence_ms):
             return None
         return self._close(decided_at_frame=frame + 1)
@@ -126,10 +117,7 @@ class UtteranceSegmenter:
         padding = round(self.settings.padding_ms * self.settings.sample_rate / 1000)
         return Utterance(
             start_sample=max(0, start_frame * frame_samples - padding),
-            end_sample=min(
-                decided_at_frame * frame_samples,
-                (self._last_speech_frame + 1) * frame_samples + padding,
-            ),
+            end_sample=min(decided_at_frame * frame_samples, (self._last_speech_frame + 1) * frame_samples + padding),
             decided_at_sample=decided_at_frame * frame_samples,
             voiced_frames=self._voiced_frames,
             longest_voiced_run=self._longest_voiced_run,
@@ -145,9 +133,7 @@ class SileroVad:
         options.inter_op_num_threads = 1
         options.intra_op_num_threads = 1
         self._session = onnxruntime.InferenceSession(
-            str(model_path or SILERO_VAD.path),
-            sess_options=options,
-            providers=["CPUExecutionProvider"],
+            str(model_path or SILERO_VAD.path), sess_options=options, providers=["CPUExecutionProvider"]
         )
         self.reset()
 
@@ -161,11 +147,7 @@ class SileroVad:
         window = np.concatenate([self._context, pcm16_to_float(frame).reshape(1, -1)], axis=1)
         output, self._state = self._session.run(
             None,
-            {
-                "input": window,
-                "state": self._state,
-                "sr": np.array(SPEECH_SAMPLE_RATE, dtype=np.int64),
-            },
+            {"input": window, "state": self._state, "sr": np.array(SPEECH_SAMPLE_RATE, dtype=np.int64)},
         )
         self._context = window[:, -VAD_CONTEXT_SAMPLES:]
         return float(output[0][0])
@@ -176,9 +158,7 @@ def frames(pcm: Pcm, frame_samples: int) -> Iterator[np.ndarray]:
         yield pcm.samples[start : start + frame_samples]
 
 
-def detect_utterances(
-    pcm: Pcm, vad: SileroVad, settings: SegmenterSettings | None = None
-) -> list[Utterance]:
+def detect_utterances(pcm: Pcm, vad: SileroVad, settings: SegmenterSettings | None = None) -> list[Utterance]:
     require_speech_rate(pcm)
     vad.reset()
     segmenter = UtteranceSegmenter(settings or SegmenterSettings())

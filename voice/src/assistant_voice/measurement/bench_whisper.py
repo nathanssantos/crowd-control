@@ -5,12 +5,7 @@ from collections import defaultdict
 from assistant_voice.audio import read_wav
 from assistant_voice.glossary import build_initial_prompt
 from assistant_voice.measurement.corpus import GLOSSARY_EXTRA_TERMS, PROJECT_NAMES, SESSION_TITLES
-from assistant_voice.measurement.process_stats import (
-    TIME_COMMAND,
-    logs_dir,
-    parse_time_report,
-    save_result,
-)
+from assistant_voice.measurement.process_stats import TIME_COMMAND, logs_dir, parse_time_report, save_result
 from assistant_voice.measurement.render import load_corpus
 from assistant_voice.models import WHISPER_LARGE, WHISPER_SMALL
 from assistant_voice.text_metrics import total_word_error_rate, word_errors
@@ -22,9 +17,7 @@ MODELS = {"large": WHISPER_LARGE, "small": WHISPER_SMALL}
 
 def glossary_prompt(name: str) -> str:
     return build_initial_prompt(
-        project_names=PROJECT_NAMES,
-        session_titles=SESSION_TITLES,
-        extra_terms=(*GLOSSARY_EXTRA_TERMS, name),
+        project_names=PROJECT_NAMES, session_titles=SESSION_TITLES, extra_terms=(*GLOSSARY_EXTRA_TERMS, name)
     )
 
 
@@ -32,13 +25,8 @@ def run(model_key: str, name: str) -> dict[str, object]:
     clips = load_corpus()
     prompt = glossary_prompt(name)
     log_path = logs_dir() / f"whisper-server-{model_key}.log"
-    server = WhisperServer(
-        MODELS[model_key], command_prefix=TIME_COMMAND, log_path=log_path
-    ).start()
-    result: dict[str, object] = {
-        "model": MODELS[model_key].relative_path,
-        "load_seconds": round(server.load_seconds, 2),
-    }
+    server = WhisperServer(MODELS[model_key], command_prefix=TIME_COMMAND, log_path=log_path).start()
+    result: dict[str, object] = {"model": MODELS[model_key].relative_path, "load_seconds": round(server.load_seconds, 2)}
     try:
         warmup_clip = read_wav(next(clip for clip in clips if clip.kind == "timing").path)
         result["first_request_seconds"] = round(server.transcribe(warmup_clip).seconds, 3)
@@ -66,10 +54,7 @@ def run(model_key: str, name: str) -> dict[str, object]:
             all_pairs = [pair for pairs in pairs_by_voice.values() for pair in pairs]
             accuracy[label] = {
                 "word_error_rate": round(total_word_error_rate(all_pairs), 4),
-                "by_voice": {
-                    voice: round(total_word_error_rate(pairs), 4)
-                    for voice, pairs in pairs_by_voice.items()
-                },
+                "by_voice": {voice: round(total_word_error_rate(pairs), 4) for voice, pairs in pairs_by_voice.items()},
                 "sentences_with_errors": len(mistakes),
                 "sentences": len(all_pairs),
                 "mistakes": mistakes,

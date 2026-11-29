@@ -12,10 +12,7 @@ def test_a_new_speech_queues_after_the_one_still_playing():
     timeline = PlaybackTimeline()
     timeline.extend("a", now=10.0, seconds=2.0)
     timeline.extend("b", now=11.0, seconds=1.0)
-    assert [(i.speech_id, i.start, i.end) for i in timeline.intervals] == [
-        ("a", 10.0, 12.0),
-        ("b", 12.0, 13.0),
-    ]
+    assert [(i.speech_id, i.start, i.end) for i in timeline.intervals] == [("a", 10.0, 12.0), ("b", 12.0, 13.0)]
 
 
 def test_stop_cuts_what_was_still_to_play():

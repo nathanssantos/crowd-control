@@ -20,9 +20,7 @@ FAILED = "failed"
 
 
 class WhisperRuntime:
-    def __init__(
-        self, name: str, model: ModelFile, emit: Emit, log_dir: Path, *, threads: int = 4
-    ) -> None:
+    def __init__(self, name: str, model: ModelFile, emit: Emit, log_dir: Path, *, threads: int = 4) -> None:
         self.name = name
         self._model = model
         self._emit = emit
@@ -47,24 +45,16 @@ class WhisperRuntime:
             self._emit("model.state", {"model": self.name, "state": LOADING})
             started = time.monotonic()
             try:
-                self._server = WhisperServer(
-                    self._model, threads=self._threads, log_path=self._log_path
-                ).start()
+                self._server = WhisperServer(self._model, threads=self._threads, log_path=self._log_path).start()
             except Exception as error:
                 self.state = FAILED
-                self._emit(
-                    "model.state", {"model": self.name, "state": FAILED, "error": str(error)}
-                )
+                self._emit("model.state", {"model": self.name, "state": FAILED, "error": str(error)})
                 raise
             self.state = READY
             self.last_used = time.monotonic()
             self._emit(
                 "model.state",
-                {
-                    "model": self.name,
-                    "state": READY,
-                    "loadSeconds": round(time.monotonic() - started, 3),
-                },
+                {"model": self.name, "state": READY, "loadSeconds": round(time.monotonic() - started, 3)},
             )
 
     def load_in_background(self) -> None:
@@ -133,14 +123,7 @@ class KokoroRuntime:
             self._ready.set()
             return
         self.state = READY
-        self._emit(
-            "model.state",
-            {
-                "model": self.name,
-                "state": READY,
-                "loadSeconds": round(time.monotonic() - started, 3),
-            },
-        )
+        self._emit("model.state", {"model": self.name, "state": READY, "loadSeconds": round(time.monotonic() - started, 3)})
         self._ready.set()
 
     def speaker(self, timeout: float) -> "KokoroSpeaker":

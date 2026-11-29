@@ -7,15 +7,11 @@ def test_text_splits_after_each_sentence_ending():
 
 
 def test_short_fragment_joins_the_next_sentence():
-    assert split_sentences("Pronto. O loop da loja voltou a rodar.") == [
-        "Pronto. O loop da loja voltou a rodar."
-    ]
+    assert split_sentences("Pronto. O loop da loja voltou a rodar.") == ["Pronto. O loop da loja voltou a rodar."]
 
 
 def test_numbers_with_a_dot_do_not_split():
-    assert split_sentences("A versão 1.5 saiu hoje de manhã.") == [
-        "A versão 1.5 saiu hoje de manhã."
-    ]
+    assert split_sentences("A versão 1.5 saiu hoje de manhã.") == ["A versão 1.5 saiu hoje de manhã."]
 
 
 def test_line_breaks_and_spaces_collapse():
