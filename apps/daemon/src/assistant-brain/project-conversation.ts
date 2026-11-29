@@ -96,6 +96,10 @@ interface Held extends AttachedProject {
 interface Observed {
   hook_event_name?: unknown;
   session_id?: unknown;
+  agent_id?: unknown;
+  source?: unknown;
+  last_assistant_message?: unknown;
+  background_tasks?: unknown;
   transcript_path?: unknown;
   prompt?: unknown;
   permission_mode?: unknown;
@@ -108,6 +112,12 @@ export function sameFolder(left: string, right: string): boolean {
 }
 
 const textOf = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+
+function effortOf(value: unknown): string | null {
+  if (typeof value === 'object' && value !== null)
+    return textOf((value as { level?: unknown }).level);
+  return textOf(value);
+}
 
 export function createProjectConversations(
   options: ProjectConversationsOptions,
@@ -187,7 +197,14 @@ export function createProjectConversations(
     };
     const brain = options.brainFor({
       target,
-      seen: (seen) => options.seen?.(current.folder, seen),
+      seen: (seen) => {
+        options.seen?.(current.folder, seen);
+        const model = seen.model ?? current.model ?? null;
+        const effort = seen.effort ?? current.effort ?? null;
+        if (model === (current.model ?? null) && effort === (current.effort ?? null)) return;
+        current = { ...current, model, effort };
+        record(current);
+      },
     });
     brain.listen((event) => {
       for (const listener of listeners) listener(event);
@@ -336,7 +353,7 @@ export function createProjectConversations(
     observed: (raw) => {
       const hook = (raw ?? {}) as Observed;
       const sessionId = textOf(hook.session_id);
-      if (sessionId === null) return;
+      if (sessionId === null || textOf(hook.agent_id) !== null) return;
       const found = [...held].find(
         ([, entry]) =>
           entry.conversation.origin === 'running' && entry.conversation.sessionId === sessionId,
@@ -346,18 +363,25 @@ export function createProjectConversations(
       const transcriptPath = textOf(hook.transcript_path);
       const reported = {
         permissionMode: textOf(hook.permission_mode),
-        effort: textOf(hook.effort),
+        effort: effortOf(hook.effort),
       };
       switch (hook.hook_event_name) {
         case 'UserPromptSubmit':
           void entry.brain.prompted({
             prompt: textOf(hook.prompt) ?? '',
             transcriptPath,
+            source: textOf(hook.source),
             ...reported,
           });
           return;
         case 'Stop':
-          entry.brain.stopped({ transcriptPath, ...reported });
+          entry.brain.stopped({
+            transcriptPath,
+            lastMessage: textOf(hook.last_assistant_message),
+            backgroundWork:
+              Array.isArray(hook.background_tasks) && hook.background_tasks.length > 0,
+            ...reported,
+          });
           return;
         case 'SessionEnd':
           detach(key, 'session_ended');

@@ -12,7 +12,16 @@ const hookSchema = z.looseObject({
   prompt: z.string().optional(),
   transcript_path: z.string().max(4_096).optional(),
   permission_mode: z.string().max(100).optional(),
-  effort: z.string().max(100).optional(),
+  effort: z
+    .union([
+      z.string().max(100),
+      z.object({ level: z.string().max(100) }).transform((effort) => effort.level),
+    ])
+    .optional(),
+  source: z.string().max(100).optional(),
+  agent_id: z.string().max(200).optional(),
+  last_assistant_message: z.string().optional(),
+  background_tasks: z.array(z.unknown()).optional(),
 });
 
 export interface HookTarget {
@@ -79,13 +88,19 @@ function registerHookRoute(
     const target = targetOf(request.params.token ?? '');
     if (target === null) return reply.code(204).send();
     const hook = parsed.data;
+    if (hook.agent_id !== undefined) return reply.code(204).send();
     if (hook.session_id !== undefined) target.sessionSeen?.(hook.session_id);
     const transcriptPath = hook.transcript_path ?? null;
     const reported = { permissionMode: hook.permission_mode ?? null, effort: hook.effort ?? null };
     switch (hook.hook_event_name) {
       case 'UserPromptSubmit': {
         const context = await withinTime(
-          target.brain.prompted({ prompt: hook.prompt ?? '', transcriptPath, ...reported }),
+          target.brain.prompted({
+            prompt: hook.prompt ?? '',
+            transcriptPath,
+            source: hook.source ?? null,
+            ...reported,
+          }),
           contextWaitMs,
           null,
         );
@@ -95,7 +110,12 @@ function registerHookRoute(
         });
       }
       case 'Stop':
-        target.brain.stopped({ transcriptPath, ...reported });
+        target.brain.stopped({
+          transcriptPath,
+          lastMessage: hook.last_assistant_message ?? null,
+          backgroundWork: (hook.background_tasks?.length ?? 0) > 0,
+          ...reported,
+        });
         return reply.code(204).send();
       case 'SessionEnd':
         target.ended();

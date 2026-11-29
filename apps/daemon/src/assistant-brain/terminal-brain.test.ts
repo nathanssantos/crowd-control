@@ -10,7 +10,9 @@ import {
   createTerminalBrain,
   mainThreadModel,
   mainThreadTexts,
+  NO_ANSWER_TEXT,
   NOT_TYPED,
+  STOP_TEXT_WAIT_MS,
   SERVICE_MARK,
   TERMINAL_CLOSED,
   type TerminalBrainOptions,
@@ -40,9 +42,46 @@ function assistantText(uuid: string, text: string, sidechain = false): string {
     type: 'assistant',
     uuid,
     isSidechain: sidechain,
-    message: { role: 'assistant', content: [{ type: 'text', text }] },
+    message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text }] },
   });
 }
+
+function entry(uuid: string, stopReason: string, content: object[]): string {
+  return line({
+    type: 'assistant',
+    uuid,
+    isSidechain: false,
+    message: {
+      id: 'msg_turn',
+      role: 'assistant',
+      model: 'claude-test',
+      stop_reason: stopReason,
+      content,
+    },
+  });
+}
+
+function toolWork(uuid: string): string {
+  return [
+    entry(`${uuid}-thinking`, 'tool_use', [
+      { type: 'thinking', thinking: 'pensando', signature: 's' },
+    ]),
+    entry(`${uuid}-tool`, 'tool_use', [
+      { type: 'tool_use', id: `${uuid}-call`, name: 'Bash', input: {} },
+    ]),
+    line({
+      type: 'user',
+      uuid: `${uuid}-result`,
+      isSidechain: false,
+      message: {
+        role: 'user',
+        content: [{ type: 'tool_result', tool_use_id: `${uuid}-call`, content: 'ok' }],
+      },
+    }),
+  ].join('');
+}
+
+const STOP_SUMMARY = line({ type: 'system', subtype: 'stop_hook_summary', isSidechain: false });
 
 function rig(overrides: Partial<TerminalBrainOptions> = {}) {
   const folder = mkdtempSync(join(tmpdir(), 'terminal-brain-'));
@@ -308,14 +347,17 @@ describe('the conversation open in the terminal, by keyboard', () => {
   });
 
   it('a new prompt before the stop ends the previous turn first', async () => {
-    const { brain, transcript, events } = rig();
+    const { brain, transcript, events, write } = rig();
     await brain.prompted({ prompt: 'um', transcriptPath: transcript });
+    write(assistantText('a1', 'Um.'));
     await brain.prompted({ prompt: 'dois', transcriptPath: null });
-    brain.stopped({ transcriptPath: null });
+    brain.stopped({ transcriptPath: null, lastMessage: 'Dois.' });
     expect(events.map((event) => `${event.kind}:${event.turnId}`)).toEqual([
       'started:terminal-typed-1',
+      'piece:terminal-typed-1',
       'done:terminal-typed-1',
       'started:terminal-typed-2',
+      'piece:terminal-typed-2',
       'done:terminal-typed-2',
     ]);
   });
@@ -413,5 +455,120 @@ describe('a conversation the service did not open', () => {
       reason: 'Fora do VS Code.',
     });
     expect(brain.serviceTurn('aviso')).toBe(false);
+  });
+});
+
+describe('a long turn of a busy session', () => {
+  const pieces = (events: BrainEvent[]) =>
+    events.flatMap((event) => (event.kind === 'piece' ? [event.text.trim()] : []));
+
+  it('tool work is silent, text between tools is spoken by its opening, and the last text is found after the stop', async () => {
+    const { brain, transcript, events, poll, write } = rig();
+    await brain.prompted({ prompt: 'e o deploy?', transcriptPath: transcript, source: 'user' });
+    write(toolWork('first'));
+    poll();
+    expect(pieces(events)).toEqual([]);
+    expect(
+      await brain.prompted({
+        prompt: '<teammate-message>o revisor terminou</teammate-message>',
+        transcriptPath: transcript,
+        source: 'system',
+      }),
+    ).toBeNull();
+    write(
+      entry('between', 'tool_use', [
+        {
+          type: 'text',
+          text: 'Rodei os testes. Três falharam. Vou abrir o primeiro e ver o log inteiro.',
+        },
+      ]),
+    );
+    write(toolWork('second'));
+    poll();
+    expect(pieces(events)).toEqual(['Rodei os testes. Três falharam.']);
+    brain.stopped({ transcriptPath: transcript, backgroundWork: false });
+    expect(events.some((event) => event.kind === 'done')).toBe(false);
+    write(
+      entry('final', 'end_turn', [{ type: 'text', text: 'O deploy está verde.\n\n| tabela |' }]),
+    );
+    write(STOP_SUMMARY);
+    poll();
+    expect(pieces(events)).toEqual([
+      'Rodei os testes. Três falharam.',
+      'O deploy está verde.',
+      restOnScreen('pt-BR'),
+    ]);
+    expect(events.map((event) => event.kind)).toEqual([
+      'started',
+      'piece',
+      'piece',
+      'piece',
+      'done',
+    ]);
+  });
+
+  it('the stop hook carries the last message: it is spoken at once, and once even when the transcript has it too', async () => {
+    const { brain, transcript, events, poll, write } = rig();
+    await brain.prompted({ prompt: 'e o deploy?', transcriptPath: transcript, source: 'user' });
+    write(toolWork('first'));
+    brain.stopped({ transcriptPath: transcript, lastMessage: 'O deploy está verde.' });
+    write(entry('final', 'end_turn', [{ type: 'text', text: 'O deploy está verde.' }]));
+    poll();
+    expect(pieces(events)).toEqual(['O deploy está verde.']);
+    expect(events.at(-1)).toMatchObject({ kind: 'done' });
+  });
+
+  it('a turn whose text never arrives ends as not found after the bound, never as an empty answer', async () => {
+    const warnings: string[] = [];
+    const { brain, transcript, events, poll, write } = rig({
+      warn: (message) => warnings.push(message),
+    });
+    await brain.prompted({ prompt: 'e o deploy?', transcriptPath: transcript, source: 'user' });
+    write(toolWork('first'));
+    brain.stopped({ transcriptPath: transcript });
+    for (let waited = 0; waited < STOP_TEXT_WAIT_MS - 100; waited += 100) poll();
+    expect(events.map((event) => event.kind)).toEqual(['started']);
+    poll();
+    expect(events.at(-1)).toEqual({
+      kind: 'failed',
+      turnId: 'terminal-typed-1',
+      reason: NO_ANSWER_TEXT,
+    });
+    expect(events.some((event) => event.kind === 'done')).toBe(false);
+    expect(warnings).toEqual([expect.stringContaining('no answer text')]);
+  });
+
+  it('a stop that pauses for background work with nothing said yet keeps the answer open for the next stop', async () => {
+    const { brain, transcript, events, poll, write } = rig();
+    await brain.prompted({ prompt: 'e o deploy?', transcriptPath: transcript, source: 'user' });
+    write(toolWork('first'));
+    brain.stopped({ transcriptPath: transcript, backgroundWork: true });
+    for (let waited = 0; waited <= STOP_TEXT_WAIT_MS; waited += 100) poll();
+    expect(events.map((event) => event.kind)).toEqual(['started']);
+    await brain.prompted({
+      prompt: '<task-notification>pronto</task-notification>',
+      transcriptPath: transcript,
+    });
+    write(entry('final', 'end_turn', [{ type: 'text', text: 'O deploy está verde.' }]));
+    brain.stopped({ transcriptPath: transcript, backgroundWork: false });
+    expect(pieces(events)).toEqual(['O deploy está verde.']);
+    expect(events.map((event) => event.kind)).toEqual(['started', 'piece', 'done']);
+  });
+
+  it('a prompt the engine injects never closes the person turn nor opens one of its own', async () => {
+    const { brain, transcript, events } = rig();
+    await brain.prompted({ prompt: 'e o deploy?', transcriptPath: transcript, source: 'user' });
+    await brain.prompted({
+      prompt: 'o agente terminou',
+      transcriptPath: transcript,
+      source: 'system',
+    });
+    await brain.prompted({
+      prompt: '<task-notification>x</task-notification>',
+      transcriptPath: transcript,
+    });
+    expect(events).toEqual([
+      { kind: 'started', turnId: 'terminal-typed-1', text: 'e o deploy?', source: 'typed' },
+    ]);
   });
 });

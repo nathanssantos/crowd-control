@@ -287,7 +287,16 @@ describe('a project conversation already running', () => {
     expect(brainEvents).toEqual([
       { kind: 'started', turnId: 'terminal-typed-1', text: 'e o deploy?', source: 'typed' },
     ]);
-    projects.observed({ hook_event_name: 'Stop', session_id: 'session-running' });
+    projects.observed({
+      hook_event_name: 'Stop',
+      session_id: 'session-running',
+      last_assistant_message: 'O deploy está verde.',
+    });
+    expect(brainEvents.at(-2)).toEqual({
+      kind: 'piece',
+      turnId: 'terminal-typed-1',
+      text: 'O deploy está verde.',
+    });
     expect(brainEvents.at(-1)).toEqual({
       kind: 'done',
       turnId: 'terminal-typed-1',
@@ -298,7 +307,7 @@ describe('a project conversation already running', () => {
       session_id: 'someone-else',
       prompt: 'x',
     });
-    expect(brainEvents).toHaveLength(2);
+    expect(brainEvents).toHaveLength(3);
     projects.current('/dev/shop')?.brain.send({ ...TURN, turnId: 'voice-1', text: 'para' });
     await settle();
     expect(commands.at(-1)).toEqual({
@@ -306,6 +315,30 @@ describe('a project conversation already running', () => {
       sessionId: 'session-running',
       text: 'para',
     });
+  });
+
+  it('the hooks from inside its subagents never start or close its turn', async () => {
+    const { projects, brainEvents, settle } = bench({ sessions: [session({})] });
+    attachedFrom(await projects.attach('/dev/shop', 'session-running'));
+    projects.observed({
+      hook_event_name: 'UserPromptSubmit',
+      session_id: 'session-running',
+      prompt: 'e o deploy?',
+    });
+    await settle();
+    for (const hook_event_name of ['UserPromptSubmit', 'Stop']) {
+      projects.observed({
+        hook_event_name,
+        session_id: 'session-running',
+        agent_id: 'agent-1',
+        prompt: 'tarefa do agente',
+        last_assistant_message: 'Terminei a minha parte.',
+      });
+    }
+    await settle();
+    expect(brainEvents).toEqual([
+      { kind: 'started', turnId: 'terminal-typed-1', text: 'e o deploy?', source: 'typed' },
+    ]);
   });
 
   it('outside VS Code it is followed, but a spoken request says why it cannot be typed', async () => {

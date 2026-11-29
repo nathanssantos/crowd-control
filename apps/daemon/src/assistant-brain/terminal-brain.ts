@@ -4,12 +4,17 @@ import type { SpeechLanguage } from '@crowd-control/assistant-gate';
 import type { AssistantCommand, ProposalItem, UserUtterance } from '@crowd-control/protocol';
 import type { CommandChannel } from './command-channel.ts';
 import { heldSentence, restOnScreen } from './service-speech.ts';
-import { spokenPart } from './spoken-answer.ts';
+import { firstSentences, spokenPart } from './spoken-answer.ts';
 
 export const TERMINAL_CLOSED = 'O terminal da conversa fechou no meio da resposta.';
 export const NOT_TYPED = 'A fala não chegou ao terminal da conversa.';
 export const SERVICE_MARK = '[Aviso do serviço]';
+export const NO_ANSWER_TEXT = 'Não achei o texto da resposta. Ela está no terminal da conversa.';
+export const STOP_TEXT_WAIT_MS = 2000;
+export const SENTENCES_PER_BLOCK = 2;
 const POLL_MS = 100;
+const ENGINE_MESSAGE = '<';
+const PERSON_SOURCE = 'user';
 const READ_CHUNK_BYTES = 64 * 1024; // 64 KB
 
 export interface TerminalReport {
@@ -20,10 +25,18 @@ export interface TerminalReport {
 export interface TerminalPrompt extends TerminalReport {
   prompt: string;
   transcriptPath: string | null;
+  source?: string | null;
 }
 
 export interface TerminalStop extends TerminalReport {
   transcriptPath: string | null;
+  lastMessage?: string | null;
+  backgroundWork?: boolean;
+}
+
+export function typedByThePerson(prompt: Pick<TerminalPrompt, 'prompt' | 'source'>): boolean {
+  if (prompt.source !== undefined && prompt.source !== null) return prompt.source === PERSON_SOURCE;
+  return !prompt.prompt.trimStart().startsWith(ENGINE_MESSAGE);
 }
 
 export interface TerminalSeen {
@@ -57,6 +70,7 @@ export interface TerminalBrainOptions {
   mask?: (text: string) => string;
   every?: (delayMs: number, task: () => void) => () => void;
   seen?: (seen: TerminalSeen) => void;
+  warn?: (message: string) => void;
 }
 
 export interface TerminalBrain extends Brain {
@@ -76,13 +90,27 @@ interface OpenTurn {
   spokenLength: number;
   leftOut: boolean;
   heldBefore: ReadonlySet<string>;
+  taken: string[];
 }
 
 interface TranscriptLine {
   type?: unknown;
   isSidechain?: unknown;
   uuid?: unknown;
-  message?: { content?: unknown; model?: unknown };
+  message?: { content?: unknown; model?: unknown; stop_reason?: unknown };
+}
+
+const STILL_WORKING = 'tool_use';
+
+export function mainThreadTurnEnded(line: string): boolean {
+  try {
+    const entry = JSON.parse(line) as TranscriptLine;
+    if (entry.type !== 'assistant' || entry.isSidechain === true) return false;
+    const reason = entry.message?.stop_reason;
+    return typeof reason === 'string' && reason !== STILL_WORKING;
+  } catch {
+    return false;
+  }
 }
 
 export function mainThreadModel(line: string): string | null {
@@ -120,9 +148,14 @@ export class TranscriptFollower {
   private partial = '';
   private readonly seen = new Set<string>();
   private model: string | null = null;
+  private ended = false;
 
   get lastModel(): string | null {
     return this.model;
+  }
+
+  get sawTheTurnEnd(): boolean {
+    return this.ended;
   }
 
   constructor(private readonly path: string) {
@@ -148,7 +181,10 @@ export class TranscriptFollower {
     }
     const lines = (this.partial + Buffer.concat(chunks).toString('utf8')).split('\n');
     this.partial = lines.pop() ?? '';
-    for (const line of lines) this.model = mainThreadModel(line) ?? this.model;
+    for (const line of lines) {
+      this.model = mainThreadModel(line) ?? this.model;
+      if (mainThreadTurnEnded(line)) this.ended = true;
+    }
     return lines.flatMap((line) =>
       mainThreadTexts(line)
         .filter((block) => !this.seen.has(block.key))
@@ -207,9 +243,12 @@ export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrai
   };
 
   const take = (open: OpenTurn, block: string) => {
-    const part = spokenPart(block, open.spokenLength);
-    if (part.leftOut) open.leftOut = true;
-    if (part.text !== '') speak(open, part.text);
+    if (open.taken.some((each) => sameWords(each, block))) return;
+    open.taken.push(block);
+    const part = spokenPart(block, 0);
+    const opening = firstSentences(part.text, SENTENCES_PER_BLOCK);
+    if (part.leftOut || opening.length < part.text.length) open.leftOut = true;
+    if (opening !== '') speak(open, opening);
   };
 
   let reportedModel: string | null = null;
@@ -271,9 +310,26 @@ export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrai
       .items()
       .filter((item) => item.state === 'proposed' && !open.heldBefore.has(item.id));
     for (const item of proposed) speak(open, heldSentence(item.spoken, language()));
+    if (open.spokenLength === 0) {
+      options.warn?.(
+        `the turn ${open.id} ended with no answer text: ${open.follower === null ? 'the hook gave no transcript path' : 'the transcript and the stop hook had no text'}`,
+      );
+      fail(open.id, NO_ANSWER_TEXT);
+      return;
+    }
     if (open.leftOut) speak(open, restOnScreen(language()));
     turn = null;
     emit({ kind: 'done', turnId: open.id, waitsForYou: options.waitsForYou() });
+  };
+
+  const finishWhenTheTextLands = (open: OpenTurn) => {
+    stopPolling();
+    let waited = 0;
+    stopPolling = every(POLL_MS, () => {
+      readNew();
+      waited += POLL_MS;
+      if (open.follower?.sawTheTurnEnd === true || waited >= STOP_TEXT_WAIT_MS) finish();
+    });
   };
 
   async function contextNow(): Promise<string | null> {
@@ -321,8 +377,9 @@ export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrai
           : { kind: 'interrupt_session', sessionId: target.sessionId },
       );
     },
-    prompted: async ({ prompt, transcriptPath, ...reported }) => {
+    prompted: async ({ prompt, transcriptPath, source, ...reported }) => {
       report(reported);
+      if (!typedByThePerson({ prompt, source })) return null;
       if (turn !== null) finish();
       const { id, origin, text } = originOf(prompt);
       const utterance = origin === 'voice' ? options.utteranceFor(text) : null;
@@ -335,6 +392,7 @@ export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrai
         spokenLength: 0,
         leftOut: false,
         heldBefore: heldIds(options.gate.items()),
+        taken: [],
       };
       if (origin !== 'voice') {
         emit({
@@ -357,7 +415,17 @@ export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrai
     },
     stopped: (stop) => {
       report(stop);
-      finish();
+      const open = turn;
+      if (open === null) return;
+      readNew();
+      const lastMessage = stop.lastMessage?.trim() ?? '';
+      if (lastMessage !== '') take(open, lastMessage);
+      if (open.spokenLength === 0 && stop.backgroundWork === true) return;
+      if (lastMessage !== '' || open.follower?.sawTheTurnEnd === true) {
+        finish();
+        return;
+      }
+      finishWhenTheTextLands(open);
     },
     closed: () => {
       for (const waiting of typedVoice.splice(0)) fail(waiting.turnId, TERMINAL_CLOSED);
