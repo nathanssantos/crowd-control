@@ -2,22 +2,13 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { E2E_DIRECTORY, E2E_ORIGIN } from '../playwright.config.ts';
-import { signIn } from './support.ts';
+import { postToService, signIn, waitUntilAnimationsEnd } from './support.ts';
 
 const NAME = 'Case';
 const SHOTS = join(E2E_DIRECTORY, '..', 'shots', 'face');
 const TAB = { width: 300, height: 560 };
-const SETTLE_MS = 400;
 
 test.describe.configure({ mode: 'serial' });
-
-async function post(page: Page, path: string, data: unknown): Promise<void> {
-  const response = await page.request.post(`${E2E_ORIGIN}/api${path}`, {
-    headers: { origin: E2E_ORIGIN },
-    data,
-  });
-  expect(response.ok(), `${path}: ${String(response.status())}`).toBe(true);
-}
 
 async function voiceSetting(page: Page): Promise<string> {
   const response = await page.request.get(`${E2E_ORIGIN}/api/assistant`, {
@@ -28,13 +19,13 @@ async function voiceSetting(page: Page): Promise<string> {
 
 test.beforeEach(async ({ page }) => {
   await signIn(page);
-  await post(page, '/settings', { assistant: { name: NAME, voice: 'pm_alex' } });
+  await postToService(page, '/settings', { assistant: { name: NAME, voice: 'pm_alex' } });
 });
 
 test.afterAll(async ({ browser }) => {
   const page = await browser.newPage();
   await signIn(page);
-  await post(page, '/settings', { assistant: { voice: 'pm_alex' } });
+  await postToService(page, '/settings', { assistant: { voice: 'pm_alex' } });
   await page.close();
 });
 
@@ -48,7 +39,7 @@ test('in the tab, an installed voice is chosen from the list grouped by language
   await expect(choice).toBeVisible();
   await choice.click();
   await expect(page.getByRole('group', { name: 'Inglês (Reino Unido)' })).toBeVisible();
-  await page.waitForTimeout(SETTLE_MS);
+  await waitUntilAnimationsEnd(page.locator('html'));
   mkdirSync(SHOTS, { recursive: true });
   await page.screenshot({ path: join(SHOTS, 'voices-tab-list.png') });
   await page.getByRole('option', { name: /Dora/ }).click();

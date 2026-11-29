@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { signIn } from './support.ts';
+import { type Pixels, pixelsOf, signIn } from './support.ts';
 
 const STILL_AT = 2.2;
 const LEVEL = 0.6;
@@ -13,6 +13,46 @@ interface Trace {
   extrema: number;
   height: number;
   room: number;
+}
+
+function brightestRowPerColumn({ width, height, data }: Pixels): number[] {
+  const brightest: number[] = [];
+  for (let x = 0; x < width; x += 1) {
+    let best = 0;
+    let row = height / 2;
+    for (let y = 0; y < height; y += 1) {
+      const at = (y * width + x) * 4;
+      const light = Math.max(data[at] ?? 0, data[at + 1] ?? 0, data[at + 2] ?? 0);
+      if (light > best) {
+        best = light;
+        row = y;
+      }
+    }
+    brightest.push(row);
+  }
+  return brightest;
+}
+
+function traceFrom(pixels: Pixels): Trace {
+  const brightest = brightestRowPerColumn(pixels);
+  const smooth = brightest.map((_, x) => {
+    const nearby = brightest.slice(Math.max(0, x - SMOOTHING_COLUMNS), x + SMOOTHING_COLUMNS + 1);
+    return nearby.reduce((sum, row) => sum + row, 0) / nearby.length;
+  });
+  let extrema = 0;
+  let rising: boolean | null = null;
+  for (let x = 1; x < smooth.length; x += 1) {
+    const step = (smooth[x] ?? 0) - (smooth[x - 1] ?? 0);
+    if (Math.abs(step) < 0.5) continue;
+    const up = step > 0;
+    if (rising !== null && up !== rising) extrema += 1;
+    rising = up;
+  }
+  return {
+    extrema,
+    height: Math.max(...smooth) - Math.min(...smooth),
+    room: pixels.height,
+  };
 }
 
 async function traceOf(page: Page, query: Record<string, string>): Promise<Trace> {
@@ -30,54 +70,7 @@ async function traceOf(page: Page, query: Record<string, string>): Promise<Trace
   const canvas = page.locator('[data-face-size] canvas');
   await expect(canvas).toHaveAttribute('data-renderer', 'webgl');
   await expect(canvas).toHaveAttribute('data-sign', 'none');
-  const png = (await canvas.screenshot({ scale: 'device' })).toString('base64');
-  return page.evaluate(
-    async ({ shot, smoothing }) => {
-      const image = new Image();
-      image.src = `data:image/png;base64,${shot}`;
-      await image.decode();
-      const painter = document.createElement('canvas');
-      painter.width = image.width;
-      painter.height = image.height;
-      const context = painter.getContext('2d');
-      if (context === null) throw new Error('no 2d context');
-      context.drawImage(image, 0, 0);
-      const { data } = context.getImageData(0, 0, image.width, image.height);
-      const brightest: number[] = [];
-      for (let x = 0; x < image.width; x += 1) {
-        let best = 0;
-        let row = image.height / 2;
-        for (let y = 0; y < image.height; y += 1) {
-          const at = (y * image.width + x) * 4;
-          const light = Math.max(data[at] ?? 0, data[at + 1] ?? 0, data[at + 2] ?? 0);
-          if (light > best) {
-            best = light;
-            row = y;
-          }
-        }
-        brightest.push(row);
-      }
-      const smooth = brightest.map((_, x) => {
-        const window = brightest.slice(Math.max(0, x - smoothing), x + smoothing + 1);
-        return window.reduce((sum, row) => sum + row, 0) / window.length;
-      });
-      let extrema = 0;
-      let rising: boolean | null = null;
-      for (let x = 1; x < smooth.length; x += 1) {
-        const step = (smooth[x] ?? 0) - (smooth[x - 1] ?? 0);
-        if (Math.abs(step) < 0.5) continue;
-        const up = step > 0;
-        if (rising !== null && up !== rising) extrema += 1;
-        rising = up;
-      }
-      return {
-        extrema,
-        height: Math.max(...smooth) - Math.min(...smooth),
-        room: image.height,
-      };
-    },
-    { shot: png, smoothing: SMOOTHING_COLUMNS },
-  );
+  return traceFrom(await pixelsOf(page, await canvas.screenshot({ scale: 'device' })));
 }
 
 for (const look of ['listening', 'speaking']) {

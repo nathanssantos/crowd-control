@@ -1,22 +1,13 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_DIRECTORY, E2E_ORIGIN } from '../playwright.config.ts';
-import { signIn } from './support.ts';
+import { E2E_DIRECTORY } from '../playwright.config.ts';
+import { postToService, signIn, waitUntilAnimationsEnd } from './support.ts';
 
 const NAME = 'Case';
 const SHOTS = join(E2E_DIRECTORY, '..', 'shots', 'face');
-const SETTLE_MS = 400;
 
 test.describe.configure({ mode: 'serial' });
-
-async function post(page: Page, path: string, data: unknown): Promise<void> {
-  const response = await page.request.post(`${E2E_ORIGIN}/api${path}`, {
-    headers: { origin: E2E_ORIGIN },
-    data,
-  });
-  expect(response.ok(), `${path}: ${String(response.status())}`).toBe(true);
-}
 
 async function openFace(page: Page) {
   await page.goto('/assistant?theme=dark');
@@ -28,14 +19,14 @@ async function openFace(page: Page) {
 
 test.beforeEach(async ({ page }) => {
   await signIn(page);
-  await post(page, '/settings', { assistant: { name: NAME } });
-  await post(page, '/assistant/conversation', { sessionId: null });
+  await postToService(page, '/settings', { assistant: { name: NAME } });
+  await postToService(page, '/assistant/conversation', { sessionId: null });
 });
 
 test.afterAll(async ({ browser }) => {
   const page = await browser.newPage();
   await signIn(page);
-  await post(page, '/assistant/conversation', { sessionId: null });
+  await postToService(page, '/assistant/conversation', { sessionId: null });
   await page.close();
 });
 
@@ -51,7 +42,7 @@ test('the Conversa control lists the project sessions by place, and a session op
     'Revisar o PR 12',
   );
   await expect(page.getByRole('group', { name: /histórico$/ })).toContainText('Migração do banco');
-  await page.waitForTimeout(SETTLE_MS);
+  await waitUntilAnimationsEnd(page.locator('html'));
   mkdirSync(SHOTS, { recursive: true });
   await page.screenshot({ path: join(SHOTS, 'project-conversations-list.png') });
   await page.getByRole('option', { name: /Revisar o PR 12/ }).click();

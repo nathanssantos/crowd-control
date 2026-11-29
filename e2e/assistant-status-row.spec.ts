@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { E2E_DIRECTORY, E2E_ORIGIN } from '../playwright.config.ts';
-import { signIn } from './support.ts';
+import { postToService, signIn, waitUntilAnimationsEnd } from './support.ts';
 
 const NAME = 'Case';
 const SHOTS = join(E2E_DIRECTORY, '..', 'shots', 'face');
@@ -11,22 +11,13 @@ const WINDOW = { width: 1280, height: 800 };
 const CIRCLE = { width: 168, height: 168 };
 const BACKDROPS = { dark: '#0b0d12', light: '#f4f1ea' } as const;
 const THEMES = ['dark', 'light'] as const;
-const SETTLE_MS = 400;
 
 test.describe.configure({ mode: 'serial' });
 
-async function call(page: Page, path: string, data: unknown): Promise<void> {
-  const response = await page.request.post(`${E2E_ORIGIN}/api${path}`, {
-    headers: { origin: E2E_ORIGIN },
-    data,
-  });
-  expect(response.ok(), `${path}: ${String(response.status())}`).toBe(true);
-}
-
 test.beforeEach(async ({ page }) => {
   await signIn(page);
-  await call(page, '/settings', { assistant: { name: NAME, autonomy: 'manual' } });
-  await call(page, '/assistant/mute', { muted: false });
+  await postToService(page, '/settings', { assistant: { name: NAME, autonomy: 'manual' } });
+  await postToService(page, '/assistant/mute', { muted: false });
 });
 
 interface Layout {
@@ -86,10 +77,10 @@ test('with the status hidden, no state is drawn, the face starts at the top, and
   expect(Math.abs(hidden.talkTop - shown.talkTop)).toBeLessThanOrEqual(1);
   await expect(page.locator('[data-mode-mark]')).toHaveCount(0);
   await expect(page.getByRole('status')).toHaveAttribute('aria-live', 'polite');
-  await call(page, '/assistant/talk', { action: 'tap' });
+  await postToService(page, '/assistant/talk', { action: 'tap' });
   await expect(page.getByRole('status')).toContainText('Ouvindo');
-  await call(page, '/assistant/mute', { muted: true });
-  await call(page, '/assistant/mute', { muted: false });
+  await postToService(page, '/assistant/mute', { muted: true });
+  await postToService(page, '/assistant/mute', { muted: false });
 });
 
 test('with the status hidden, the window and the full screen start with the face too', async ({
@@ -134,12 +125,12 @@ test('screenshots of the three surfaces with the status hidden, in both themes',
   for (const theme of THEMES) {
     await page.setViewportSize(TAB);
     await openTab(page, 'hidden', theme);
-    await page.waitForTimeout(SETTLE_MS);
+    await waitUntilAnimationsEnd(page.locator('html'));
     await page.screenshot({ path: join(SHOTS, `${theme}-no-status-tab.png`) });
     await page.setViewportSize(WINDOW);
     await page.goto(`/assistant?surface=widget&theme=${theme}&statusText=hidden`);
     await expect(page.getByRole('status')).toContainText('Pronto');
-    await page.waitForTimeout(SETTLE_MS);
+    await waitUntilAnimationsEnd(page.locator('html'));
     await page.screenshot({ path: join(SHOTS, `${theme}-no-status-window.png`) });
     await page.setViewportSize(CIRCLE);
     await page.route(`${E2E_ORIGIN}/widget-backdrop`, (route) =>
@@ -151,10 +142,9 @@ test('screenshots of the three surfaces with the status hidden, in both themes',
       }),
     );
     await page.goto('/widget-backdrop');
-    await expect(page.frameLocator('iframe[title="widget"]').getByRole('status')).toContainText(
-      'Pronto',
-    );
-    await page.waitForTimeout(SETTLE_MS);
+    const widget = page.frameLocator('iframe[title="widget"]');
+    await expect(widget.getByRole('status')).toContainText('Pronto');
+    await waitUntilAnimationsEnd(widget.locator('html'));
     await page.screenshot({ path: join(SHOTS, `${theme}-no-status-circle.png`) });
     await page.unrouteAll({ behavior: 'ignoreErrors' });
   }

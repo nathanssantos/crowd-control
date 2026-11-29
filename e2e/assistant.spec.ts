@@ -2,9 +2,9 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import type { AssistantSnapshot, AssistantState, SimulateBody } from '@crowd-control/protocol';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { E2E_DIRECTORY, E2E_ORIGIN } from '../playwright.config.ts';
-import { signIn } from './support.ts';
+import { signIn, waitUntilAnimationsEnd } from './support.ts';
 
 const NAME = 'Case';
 const AT_REST = /Pronto|Em conversa, pode falar/;
@@ -26,6 +26,8 @@ const WIDGET_COMPACT = { width: 168, height: 168 };
 const WIDGET_FULL = { width: 1280, height: 800 };
 const TAB_FOR_THE_WIDGET = { width: 384, height: 600 };
 const BACKDROPS = { dark: '#0b0d12', light: '#f4f1ea' } as const;
+const AN_ANSWER_SPOKEN_MS = 1000 * 15; // 15 s
+const HELD_LONGER_THAN_A_TAP_MS = 400;
 
 test.describe.configure({ mode: 'serial' });
 
@@ -104,7 +106,7 @@ test('a tap, a phrase and the answer: the states change and the caption shows bo
   await expect(page.getByRole('button', { name: 'Falar' })).toHaveAttribute('aria-pressed', 'true');
   await simulate(page, { kind: 'say', text: 'qual o seu humor', durationMs: 150 });
   await expect(stateLine(page)).toContainText('Falando');
-  await expect(stateLine(page)).toContainText(AT_REST, { timeout: 15_000 });
+  await expect(stateLine(page)).toContainText(AT_REST, { timeout: AN_ANSWER_SPOKEN_MS });
   const caption = page.getByRole('region', { name: 'Legenda' });
   await expect(caption).toContainText('qual o seu humor');
   await expect(caption).toContainText('Humor em 75 por cento.');
@@ -115,7 +117,7 @@ test('in an open conversation the face follows one spoken turn: rest, listening,
 }) => {
   await openFace(page);
   await ask(page, 'qual o seu humor');
-  await expect(stateLine(page)).toContainText(AT_REST, { timeout: 15_000 });
+  await expect(stateLine(page)).toContainText(AT_REST, { timeout: AN_ANSWER_SPOKEN_MS });
   await page.evaluate(() => {
     const line = document.querySelector('[role="status"]');
     const seen: string[] = [];
@@ -128,7 +130,7 @@ test('in an open conversation the face follows one spoken turn: rest, listening,
     }).observe(line, { subtree: true, childList: true, characterData: true });
   });
   await simulate(page, { kind: 'say', text: 'conta uma história', durationMs: 900 });
-  await expect(stateLine(page)).toContainText('Falando', { timeout: 15_000 });
+  await expect(stateLine(page)).toContainText('Falando');
   const seen = await page.evaluate(
     () => (window as unknown as { seenStates: string[] }).seenStates,
   );
@@ -178,7 +180,7 @@ test('holding the button listens while it is held', async ({ page }) => {
   await expect(stateLine(page)).toContainText('Ouvindo');
   expect((await assistantOf(page)).view.status.talk).toBe('hold');
   await simulate(page, { kind: 'say', text: 'oi', durationMs: 600 });
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(HELD_LONGER_THAN_A_TAP_MS);
   await page.mouse.up();
   await expect(page.getByRole('region', { name: 'Legenda' })).toContainText('Ouvi: oi.');
 });
@@ -395,41 +397,64 @@ for (const theme of ['dark', 'light'] as const) {
   });
 }
 
-const POSES: Record<
-  Exclude<AssistantState, 'unavailable' | 'handed_over'>,
-  (page: Page) => Promise<void>
-> = {
-  idle: (page) => page.waitForTimeout(400),
-  listening: async (page) => {
-    await call(page, 'POST', '/assistant/talk', { action: 'tap' });
-    await simulate(page, { kind: 'say', text: 'oi', durationMs: 6000 });
-    await page.waitForTimeout(1200);
+type PosedState = Exclude<AssistantState, 'unavailable' | 'handed_over'>;
+
+interface Pose {
+  reach: (page: Page) => Promise<void>;
+  lineSettlesMs: number;
+}
+
+const POSES: Record<PosedState, Pose> = {
+  idle: { reach: () => Promise.resolve(), lineSettlesMs: 400 },
+  listening: {
+    reach: async (page) => {
+      await call(page, 'POST', '/assistant/talk', { action: 'tap' });
+      await simulate(page, { kind: 'say', text: 'oi', durationMs: 6000 });
+    },
+    lineSettlesMs: 1200,
   },
-  thinking: async (page) => {
-    await ask(page, 'pensa devagar');
-    await reach(page, 'thinking');
-    await page.waitForTimeout(800);
+  thinking: {
+    reach: async (page) => {
+      await ask(page, 'pensa devagar');
+      await reach(page, 'thinking');
+    },
+    lineSettlesMs: 800,
   },
-  speaking: async (page) => {
-    await ask(page, 'conta uma história');
-    await reach(page, 'speaking');
-    await page.waitForTimeout(1500);
+  speaking: {
+    reach: async (page) => {
+      await ask(page, 'conta uma história');
+      await reach(page, 'speaking');
+    },
+    lineSettlesMs: 1500,
   },
-  waiting: async (page) => {
-    await ask(page, 'me faz uma pergunta');
-    await reach(page, 'waiting');
-    await page.waitForTimeout(600);
+  waiting: {
+    reach: async (page) => {
+      await ask(page, 'me faz uma pergunta');
+      await reach(page, 'waiting');
+    },
+    lineSettlesMs: 600,
   },
-  muted: async (page) => {
-    await call(page, 'POST', '/assistant/mute', { muted: true });
-    await page.waitForTimeout(600);
+  muted: {
+    reach: async (page) => {
+      await call(page, 'POST', '/assistant/mute', { muted: true });
+    },
+    lineSettlesMs: 600,
   },
 };
+
+const POSED_STATES = Object.keys(POSES) as PosedState[];
+
+async function pose(page: Page, { state, line }: { state: PosedState; line: Locator }) {
+  await POSES[state].reach(page);
+  await expect(line).toHaveAttribute('data-look', state);
+  await page.clock.runFor(POSES[state].lineSettlesMs);
+}
 
 test('every state is captured in both themes, in the sidebar and in the floating window', async ({
   page,
 }) => {
-  test.setTimeout(1000 * 150);
+  test.setTimeout(1000 * 130);
+  await page.clock.install();
   mkdirSync(SHOTS, { recursive: true });
   for (const theme of ['dark', 'light'] as const) {
     for (const [size, viewport] of [
@@ -438,10 +463,10 @@ test('every state is captured in both themes, in the sidebar and in the floating
     ] as const) {
       await page.setViewportSize(viewport);
       await openFace(page, theme);
-      for (const [state, pose] of Object.entries(POSES)) {
+      for (const state of POSED_STATES) {
         await calm(page);
-        await pose(page);
-        await expect(stateLine(page)).toContainText(STATE_WORDS[state as AssistantState]);
+        await pose(page, { state, line: page.locator('canvas') });
+        await expect(stateLine(page)).toContainText(STATE_WORDS[state]);
         await expect(page.locator('canvas')).toHaveAttribute('data-look', state);
         await page.screenshot({ path: join(SHOTS, `${theme}-${size}-${state}.png`) });
       }
@@ -452,7 +477,8 @@ test('every state is captured in both themes, in the sidebar and in the floating
 test('the new parts are captured in both themes: the volume open, the voice off, items waiting, handed over', async ({
   page,
 }) => {
-  test.setTimeout(1000 * 120);
+  test.setTimeout(1000 * 110);
+  await page.clock.install();
   mkdirSync(SHOTS, { recursive: true });
   for (const theme of ['dark', 'light'] as const) {
     await page.setViewportSize(SIDEBAR);
@@ -466,7 +492,7 @@ test('the new parts are captured in both themes: the volume open, the voice off,
     await expect(page.getByText('Sem voz: a resposta vem só em texto.')).toBeVisible();
     await expect(voice).toHaveAttribute('aria-pressed', 'false');
     await expect(voice).toBeEnabled();
-    await page.waitForTimeout(400);
+    await waitUntilAnimationsEnd(page.locator('html'));
     await page.screenshot({ path: join(SHOTS, `${theme}-sidebar-voice-off.png`) });
     await call(page, 'POST', '/settings', { assistant: { voiceOn: true } });
     await simulate(page, {
@@ -504,10 +530,11 @@ test('the new parts are captured in both themes: the volume open, the voice off,
       await openWidget(page, theme, backdrop);
       await ask(page, 'conta uma história');
       await reach(page, 'speaking');
-      await page.waitForTimeout(1200);
+      await page.clock.runFor(1200);
       await page.screenshot({ path: join(SHOTS, `${theme}-widget-compact-on-${name}.png`) });
       await page.setViewportSize(WIDGET_FULL);
-      await page.waitForTimeout(800);
+      await page.clock.runFor(800);
+      await waitUntilAnimationsEnd(page.frameLocator('iframe[title="widget"]').locator('html'));
       await page.screenshot({ path: join(SHOTS, `${theme}-widget-full-on-${name}.png`) });
       await page.unrouteAll({ behavior: 'ignoreErrors' });
     }
@@ -517,26 +544,27 @@ test('the new parts are captured in both themes: the volume open, the voice off,
 test('the widget draws the same line as the tab, in every state, side by side', async ({
   page,
 }) => {
-  test.setTimeout(1000 * 150);
+  test.setTimeout(1000 * 140);
+  await page.clock.install();
   mkdirSync(SHOTS, { recursive: true });
   const drawingOf = (canvas: ReturnType<Page['locator']>) =>
     canvas.evaluate((element) => {
       const { renderer, look, rest, showing } = (element as HTMLCanvasElement).dataset;
       return { renderer, look, rest, showing };
     });
-  for (const [state, pose] of Object.entries(POSES)) {
+  for (const state of POSED_STATES) {
     await page.setViewportSize(TAB_FOR_THE_WIDGET);
     await calm(page);
     await openFace(page, 'dark');
-    await pose(page);
     const tab = page.locator('canvas');
+    await pose(page, { state, line: tab });
     const inTab = await drawingOf(tab);
     await tab.screenshot({ path: join(SHOTS, `line-${state}-tab.png`) });
     await page.setViewportSize(WIDGET_COMPACT);
     await calm(page);
     await openWidget(page, 'dark', BACKDROPS.light);
-    await pose(page);
     const widget = page.frameLocator('iframe[title="widget"]').locator('canvas');
+    await pose(page, { state, line: widget });
     const inWidget = await drawingOf(widget);
     await widget.screenshot({ path: join(SHOTS, `line-${state}-widget.png`) });
     await page.unrouteAll({ behavior: 'ignoreErrors' });

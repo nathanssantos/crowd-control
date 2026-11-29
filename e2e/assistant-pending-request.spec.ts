@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { E2E_DIRECTORY, E2E_ORIGIN } from '../playwright.config.ts';
-import { signIn } from './support.ts';
+import { postToService, signIn, waitUntilAnimationsEnd } from './support.ts';
 
 const NAME = 'Case';
 const SHOTS = join(E2E_DIRECTORY, '..', 'shots', 'face');
@@ -11,17 +11,8 @@ const BACKDROPS = { dark: '#0b0d12', light: '#f4f1ea' } as const;
 const LONG_REQUEST =
   'roda os testes do checkout, depois abre o relatório de cobertura e me diz o que caiu desde ontem';
 const LONG_WAIT_MS = 10000;
-const SETTLE_MS = 400;
 
 test.describe.configure({ mode: 'serial' });
-
-async function post(page: Page, path: string, data: unknown): Promise<void> {
-  const response = await page.request.post(`${E2E_ORIGIN}/api${path}`, {
-    headers: { origin: E2E_ORIGIN },
-    data,
-  });
-  expect(response.ok(), `${path}: ${String(response.status())}`).toBe(true);
-}
 
 async function pendingOf(page: Page): Promise<unknown> {
   const response = await page.request.get(`${E2E_ORIGIN}/api/assistant`, {
@@ -33,15 +24,19 @@ async function pendingOf(page: Page): Promise<unknown> {
 
 test.beforeEach(async ({ page }) => {
   await signIn(page);
-  await post(page, '/settings', { assistant: { name: NAME, projectRequestDelayMs: LONG_WAIT_MS } });
-  await post(page, '/assistant/conversation', { project: { sessionId: 'scripted-vscode' } });
+  await postToService(page, '/settings', {
+    assistant: { name: NAME, projectRequestDelayMs: LONG_WAIT_MS },
+  });
+  await postToService(page, '/assistant/conversation', {
+    project: { sessionId: 'scripted-vscode' },
+  });
 });
 
 test.afterAll(async ({ browser }) => {
   const page = await browser.newPage();
   await signIn(page);
-  await post(page, '/settings', { assistant: { projectRequestDelayMs: 3000 } });
-  await post(page, '/assistant/conversation', { sessionId: null });
+  await postToService(page, '/settings', { assistant: { projectRequestDelayMs: 3000 } });
+  await postToService(page, '/assistant/conversation', { sessionId: null });
   await page.close();
 });
 
@@ -50,11 +45,14 @@ test('in the tab, the pending request shows where it goes, and Escape cancels it
 }) => {
   await page.setViewportSize(TAB);
   await page.goto('/assistant?theme=dark');
-  await post(page, '/assistant/simulate', { kind: 'pending_request', text: 'roda os testes' });
+  await postToService(page, '/assistant/simulate', {
+    kind: 'pending_request',
+    text: 'roda os testes',
+  });
   const pending = page.getByRole('region', { name: 'Pedido esperando' });
   await expect(pending).toContainText('roda os testes');
   await expect(pending).toContainText('para a conversa Ajustar o checkout do projeto');
-  await page.waitForTimeout(SETTLE_MS);
+  await waitUntilAnimationsEnd(page.locator('html'));
   mkdirSync(SHOTS, { recursive: true });
   await page.screenshot({ path: join(SHOTS, 'pending-tab.png') });
   await page.keyboard.press('Escape');
@@ -65,7 +63,10 @@ test('in the tab, the pending request shows where it goes, and Escape cancels it
 test('in the tab, send now sends it to the conversation at once', async ({ page }) => {
   await page.setViewportSize(TAB);
   await page.goto('/assistant?theme=dark');
-  await post(page, '/assistant/simulate', { kind: 'pending_request', text: 'conta uma história' });
+  await postToService(page, '/assistant/simulate', {
+    kind: 'pending_request',
+    text: 'conta uma história',
+  });
   const pending = page.getByRole('region', { name: 'Pedido esperando' });
   await pending.getByRole('button', { name: 'Mandar agora' }).click();
   await expect(pending).toBeHidden();
@@ -91,7 +92,10 @@ for (const theme of ['dark', 'light'] as const) {
     await page.goto('/widget-backdrop');
     const widget = page.frameLocator('iframe[title="widget"]');
     await expect(widget.getByRole('heading', { level: 1, name: NAME })).toBeAttached();
-    await post(page, '/assistant/simulate', { kind: 'pending_request', text: LONG_REQUEST });
+    await postToService(page, '/assistant/simulate', {
+      kind: 'pending_request',
+      text: LONG_REQUEST,
+    });
     const shown = widget.locator('[data-pending-request] p[aria-hidden="true"]');
     await expect(shown).toBeVisible();
     const fit = await shown.evaluate((element) => {
@@ -112,7 +116,7 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(widget.locator('[data-pending-request] .sr-only')).toContainText(LONG_REQUEST);
     await expect(widget.getByRole('button', { name: 'Mandar agora' })).toBeVisible();
     await expect(widget.getByRole('button', { name: 'Cancelar o pedido' })).toBeVisible();
-    await page.waitForTimeout(SETTLE_MS);
+    await waitUntilAnimationsEnd(widget.locator('html'));
     mkdirSync(SHOTS, { recursive: true });
     await page.screenshot({ path: join(SHOTS, `pending-circle-${theme}.png`) });
     await widget.getByRole('button', { name: 'Cancelar o pedido' }).click();

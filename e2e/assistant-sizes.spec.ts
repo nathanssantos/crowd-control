@@ -1,8 +1,8 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, type Locator, type Page, test } from '@playwright/test';
-import { E2E_DIRECTORY, E2E_ORIGIN } from '../playwright.config.ts';
-import { signIn } from './support.ts';
+import { expect, type Locator, test } from '@playwright/test';
+import { E2E_DIRECTORY } from '../playwright.config.ts';
+import { postToService, signIn } from './support.ts';
 
 const SHOTS = join(E2E_DIRECTORY, '..', 'shots', 'face');
 const SMALL_CONTROL_PX = 32;
@@ -40,24 +40,14 @@ async function heightsIn(scope: Locator, selector: string): Promise<Measured[]> 
 }
 
 function report(where: string, measured: Measured[]): void {
-  test.info().annotations.push({
-    type: 'altura',
-    description: `${where}: ${measured.map((item) => `${item.name}=${String(item.height)}`).join(', ')}`,
-  });
-}
-
-async function call(page: Page, path: string, data: unknown): Promise<void> {
-  const response = await page.request.post(`${E2E_ORIGIN}/api${path}`, {
-    headers: { origin: E2E_ORIGIN },
-    data,
-  });
-  expect(response.ok(), `${path}: ${String(response.status())}`).toBe(true);
+  const heights = measured.map((item) => `${item.name}=${String(item.height)}`).join(', ');
+  test.info().annotations.push({ type: 'altura', description: `${where}: ${heights}` });
 }
 
 test.beforeEach(async ({ page }) => {
   await signIn(page);
-  await call(page, '/settings', { assistant: { name: 'Case', voiceOn: true } });
-  await call(page, '/assistant/mute', { muted: false });
+  await postToService(page, '/settings', { assistant: { name: 'Case', voiceOn: true } });
+  await postToService(page, '/assistant/mute', { muted: false });
 });
 
 test('every control of the face in the tab is small, the waiting items included, with the pointer inside', async ({
@@ -66,7 +56,7 @@ test('every control of the face in the tab is small, the waiting items included,
   await page.setViewportSize(TAB);
   await page.goto('/assistant?theme=dark');
   await expect(page.getByRole('heading', { level: 1, name: 'Case' })).toBeAttached();
-  await call(page, '/assistant/simulate', {
+  await postToService(page, '/assistant/simulate', {
     kind: 'propose',
     summary: 'Mudar o modelo para o Opus',
     gateClass: 'authorize',
