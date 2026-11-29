@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import {
+  type AssistantRuntime,
   type Brain,
   type BrainEvent,
   createAssistantRuntime,
@@ -8,6 +9,7 @@ import {
 import { DEFAULT_ASSISTANT_SETTINGS } from '@crowd-control/protocol';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { realClock, Rig, spokenWav, TEST_NAME, uptimeNs, waitFor } from './integration-rig.ts';
+import { ECHO_TAIL_MS } from './pipelineTypes.ts';
 
 const RUNS = Number(process.env.PIPELINE_MEASURE_RUNS ?? '5');
 const ANSWER = 'Certo, já faço.';
@@ -15,6 +17,7 @@ const RELEASE_AFTER_SPEECH_S = 0.3;
 const PLAYING_BEFORE_STOP_MS = 300;
 
 const rig = new Rig();
+let runtime: AssistantRuntime;
 const brainListeners = new Set<(event: BrainEvent) => void>();
 const instantBrain: Brain = {
   listen: (listener) => {
@@ -65,7 +68,7 @@ function nextAnswerStart(after: number): Promise<{ speech: string; outputStartUp
 
 beforeAll(async () => {
   await rig.start();
-  const runtime = createAssistantRuntime({
+  runtime = createAssistantRuntime({
     voice: rig.running.pipeline,
     brain: instantBrain,
     settings: () => ({ ...DEFAULT_ASSISTANT_SETTINGS, name: TEST_NAME, wakeByVoice: true }),
@@ -150,9 +153,10 @@ describe('the whole voice loop, with a brain that answers at once', () => {
     expect(measured.wake).toHaveLength(RUNS);
   });
 
-  it('a push-to-talk request is answered on the helper output', async () => {
+  it('a push-to-talk request with no call is answered on the helper output, and opens no call', async () => {
     const wav = spokenWav(rig.root, 'loop-ptt', [0.5, 'Pausa o loop do crowd control.', 1.5]);
-    const { helper } = rig.running;
+    const { helper, pipeline } = rig.running;
+    if (runtime.status().conversation === 'open') runtime.talk('tap');
     for (let run = 0; run < RUNS; run += 1) {
       await rig.stopCapture();
       await helper.command('test.setCaptureFile', { path: wav.path });
@@ -179,7 +183,9 @@ describe('the whole voice loop, with a brain that answers at once', () => {
         totalMs: (outputStartUptimeNs - releasedAt) / 1e6,
       });
       await rig.next('spoken', marker, 30_000, (event) => event.speechId === speech);
-      await rig.followUpOpen();
+      await new Promise((resolve) => setTimeout(resolve, ECHO_TAIL_MS * 2));
+      expect(runtime.status().conversation).toBe('asleep');
+      expect(pipeline.diagnostics().pushToTalk).toBe('none');
     }
     expect(measured.pushToTalk).toHaveLength(RUNS);
   });
