@@ -41,8 +41,8 @@ export function createSystemAlerter(platform: NodeJS.Platform = process.platform
   const ignoreFailure = () => undefined;
   return {
     alert({ title, body }) {
-      execFile('osascript', [...NOTIFICATION_SCRIPT, body, title], ignoreFailure);
-      execFile('afplay', [ALERT_SOUND], ignoreFailure);
+      execFile('/usr/bin/osascript', [...NOTIFICATION_SCRIPT, body, title], ignoreFailure);
+      execFile('/usr/bin/afplay', [ALERT_SOUND], ignoreFailure);
     },
   };
 }
