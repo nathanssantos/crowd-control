@@ -298,12 +298,21 @@ Como funciona **(proposta)**:
   Code dessa pasta e continua de um dia para o outro.
 - **"Abrir no Claude Code"** é um botão na cara e um comando do VS Code. Ele abre um terminal do VS Code com
   `claude --resume` nessa conversa, na conta em uso.
-- **Uma conversa não fica aberta em dois lugares.** Ao abrir no terminal, o serviço solta a conversa. Enquanto o
-  terminal estiver aberto, quem conversa é o Claude Code do terminal. Quando você fecha, o serviço retoma a mesma
-  conversa, já com o que foi escrito lá. O serviço sabe que o terminal fechou pelos hooks de observação.
-- **A voz continua valendo com a conversa no terminal:** o que você fala ao assistente é digitado nesse terminal e
-  enviado, e a resposta é falada quando o turno termina. A fala frase a frase, antes do
-  fim da resposta, só existe quando o serviço conduz a conversa.
+- **Uso sincronizado, de mão dupla (decidido em 28/11/2026).** Com a conversa aberta no Claude Code, o terminal e a
+  voz são a mesma conversa, ao mesmo tempo:
+  - **Você fala:** a fala entra digitada no terminal, a resposta aparece ali e ele fala.
+  - **Você digita no terminal:** a resposta aparece ali e ele fala, se a voz estiver ligada.
+  - **Você escreve na cara:** vale como digitar no terminal.
+  - **Sem voz:** tudo acontece só em texto, nos dois lugares.
+  - A cara acompanha os dois caminhos: ouvindo, pensando, falando, e a legenda com o que foi dito.
+- **Ele abre a própria conversa quando você pede por voz (decidido em 28/11/2026).** "Abre a tua conversa" faz o
+  mesmo que o botão.
+- **Quem conduz.** Com a conversa aberta no terminal, conduz o Claude Code do terminal, e o serviço liga a voz a ele:
+  digita a sua fala, lê cada trecho da resposta quando ele termina e fala. Com ela fechada, conduz o serviço, como
+  hoje, e a fala sai frase a frase. É a mesma conversa nos dois casos: fechar o terminal não perde nada.
+- **"Para" cala a voz e interrompe o turno,** também no terminal.
+- **Resposta longa (proposta):** ele fala o começo e diz que o resto está na tela. Código e tabela não são lidos.
+- **(a construir)** Hoje, com a conversa no terminal, a fala é recusada e a cara avisa. Só o botão e o comando abrem.
 - **No terminal, é o Claude Code normal:** as ferramentas dele e os pedidos de permissão dele, com você no teclado. As
   ferramentas do próprio assistente (mandar pedido a um agente, mexer em janelas, mandar mensagem) continuam passando
   pelo portão da seção 9, venha a chamada do serviço ou do terminal. Para isso, elas ficam num servidor do próprio
