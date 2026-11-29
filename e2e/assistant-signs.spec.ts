@@ -1,12 +1,13 @@
 import { join } from 'node:path';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { E2E_DIRECTORY } from '../playwright.config.ts';
-import { signIn } from './support.ts';
+import { type Pixels, pixelsOf, signIn } from './support.ts';
 
 const SHOTS = join(E2E_DIRECTORY, '..', 'shots', 'signs');
 const LIT = 150;
 const STILL_AT = 2.5;
 const BACK_TO_THE_LINE_MS = 1000 * 4; // 4 s
+const TEXT_WRITTEN_MS = 600;
 const SIGNS: Record<string, string> = {
   done: 'Feito',
   refused: 'Recusado',
@@ -37,46 +38,27 @@ interface LitSpread {
   height: number;
 }
 
+function spreadOfLitPixels({ width, height, data }: Pixels): LitSpread {
+  let count = 0;
+  let farthest = 0;
+  let leftmost = width;
+  let rightmost = 0;
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const at = (y * width + x) * 4;
+      const brightness = ((data[at] ?? 0) + (data[at + 1] ?? 0) + (data[at + 2] ?? 0)) / 3;
+      if (brightness <= LIT) continue;
+      count += 1;
+      farthest = Math.max(farthest, Math.hypot(x - width / 2, y - height / 2));
+      leftmost = Math.min(leftmost, x);
+      rightmost = Math.max(rightmost, x);
+    }
+  }
+  return { count, farthestFromCenter: farthest, leftmost, rightmost, width, height };
+}
+
 async function litSpread(page: Page, canvas: Locator, path: string): Promise<LitSpread> {
-  const png = (await canvas.screenshot({ path })).toString('base64');
-  return page.evaluate(
-    async ({ shot, threshold }) => {
-      const image = new Image();
-      image.src = `data:image/png;base64,${shot}`;
-      await image.decode();
-      const painter = document.createElement('canvas');
-      painter.width = image.width;
-      painter.height = image.height;
-      const context = painter.getContext('2d');
-      if (context === null) throw new Error('no 2d context');
-      context.drawImage(image, 0, 0);
-      const { data } = context.getImageData(0, 0, image.width, image.height);
-      let count = 0;
-      let farthest = 0;
-      let leftmost = image.width;
-      let rightmost = 0;
-      for (let y = 0; y < image.height; y += 1) {
-        for (let x = 0; x < image.width; x += 1) {
-          const at = (y * image.width + x) * 4;
-          const brightness = ((data[at] ?? 0) + (data[at + 1] ?? 0) + (data[at + 2] ?? 0)) / 3;
-          if (brightness <= threshold) continue;
-          count += 1;
-          farthest = Math.max(farthest, Math.hypot(x - image.width / 2, y - image.height / 2));
-          leftmost = Math.min(leftmost, x);
-          rightmost = Math.max(rightmost, x);
-        }
-      }
-      return {
-        count,
-        farthestFromCenter: farthest,
-        leftmost,
-        rightmost,
-        width: image.width,
-        height: image.height,
-      };
-    },
-    { shot: png, threshold: LIT },
-  );
+  return spreadOfLitPixels(await pixelsOf(page, await canvas.screenshot({ path })));
 }
 
 async function openGallery(page: Page, query: Record<string, string>) {
@@ -128,11 +110,12 @@ test('a sign clicked in the gallery folds in, holds and goes back to the line', 
 });
 
 test('a short text is written with the stroke font', async ({ page }, info) => {
+  await page.clock.install();
   const canvas = await openGallery(page, { size: 'tab' });
   await page.getByRole('textbox', { name: 'Texto para escrever' }).fill('olá 10');
   await page.getByRole('button', { name: 'Escrever', exact: true }).click();
   await expect(canvas).toHaveAttribute('data-sign', 'drawing');
-  await page.waitForTimeout(600);
+  await page.clock.runFor(TEXT_WRITTEN_MS);
   const spread = await litSpread(page, canvas, join(SHOTS, `${info.project.name}-tab-text.png`));
   expect(spread.count).toBeGreaterThan(0);
   expect(spread.leftmost).toBeGreaterThan(0);

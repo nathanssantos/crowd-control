@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, type FrameLocator, type Page } from '@playwright/test';
+import { expect, type FrameLocator, type Locator, type Page } from '@playwright/test';
 import { E2E_HOME, E2E_ORIGIN, E2E_PROJECT_NAME, E2E_PROJECTS } from '../playwright.config.ts';
 
 export const PROJECT = 'Loja';
@@ -77,4 +77,65 @@ export async function openTerminalsWithoutTheService(page: Page): Promise<void> 
         })
       : route.fallback(),
   );
+}
+
+export async function postToService(page: Page, path: string, data: unknown): Promise<void> {
+  const response = await page.request.post(`${E2E_ORIGIN}/api${path}`, {
+    headers: { origin: E2E_ORIGIN },
+    data,
+  });
+  expect(response.ok(), `${path}: ${String(response.status())}`).toBe(true);
+}
+
+export async function waitUntilAnimationsEnd(root: Locator): Promise<void> {
+  await expect
+    .poll(() =>
+      root.evaluate(
+        (element) =>
+          element.ownerDocument
+            .getAnimations()
+            .filter(
+              (animation) =>
+                animation.playState === 'running' &&
+                animation.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY,
+            ).length,
+      ),
+    )
+    .toBe(0);
+}
+
+export interface Pixels {
+  width: number;
+  height: number;
+  data: Uint8Array;
+}
+
+const BYTES_PER_ENCODED_CHUNK = 0x8000;
+
+export async function pixelsOf(page: Page, png: Buffer): Promise<Pixels> {
+  const decoded = await page.evaluate(
+    async ({ shot, chunk }) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${shot}`;
+      await image.decode();
+      const painter = document.createElement('canvas');
+      painter.width = image.width;
+      painter.height = image.height;
+      const context = painter.getContext('2d');
+      if (context === null) throw new Error('no 2d context');
+      context.drawImage(image, 0, 0);
+      const { data } = context.getImageData(0, 0, image.width, image.height);
+      let binary = '';
+      for (let index = 0; index < data.length; index += chunk) {
+        binary += String.fromCharCode(...data.subarray(index, index + chunk));
+      }
+      return { width: image.width, height: image.height, rgba: btoa(binary) };
+    },
+    { shot: png.toString('base64'), chunk: BYTES_PER_ENCODED_CHUNK },
+  );
+  return {
+    width: decoded.width,
+    height: decoded.height,
+    data: Buffer.from(decoded.rgba, 'base64'),
+  };
 }

@@ -120,6 +120,11 @@ final class PlaybackStreamServer {
         var refused: (String) -> Void
     }
 
+    private struct ReceivedChunk {
+        let data: Data
+        let streamEnded: Bool
+    }
+
     private let listener: UnixSocketListener
     private var active: StreamConnection?
     private var headerResolved = false
@@ -148,12 +153,14 @@ final class PlaybackStreamServer {
             queue: queue,
             onData: { [weak self] data in
                 guard let self, let connection, self.active === connection else { return }
-                self.receive(data, connection: connection, callbacks: callbacks, streamEnded: false)
+                self.receive(
+                    ReceivedChunk(data: data, streamEnded: false), connection: connection, callbacks: callbacks)
             },
             onClose: { [weak self] in
                 guard let self, let connection, self.active === connection else { return }
                 if !self.headerResolved {
-                    self.receive(Data(), connection: connection, callbacks: callbacks, streamEnded: true)
+                    self.receive(
+                        ReceivedChunk(data: Data(), streamEnded: true), connection: connection, callbacks: callbacks)
                 }
                 guard self.active === connection else { return }
                 self.active = nil
@@ -164,13 +171,13 @@ final class PlaybackStreamServer {
         active = created
     }
 
-    private func receive(_ data: Data, connection: StreamConnection, callbacks: Callbacks, streamEnded: Bool) {
+    private func receive(_ chunk: ReceivedChunk, connection: StreamConnection, callbacks: Callbacks) {
         guard !headerResolved else {
-            callbacks.samplesReceived(decode(data))
+            callbacks.samplesReceived(decode(chunk.data))
             return
         }
-        pendingPrefix.append(data)
-        switch PlaybackHeader.detect(pendingPrefix, streamEnded: streamEnded) {
+        pendingPrefix.append(chunk.data)
+        switch PlaybackHeader.detect(pendingPrefix, streamEnded: chunk.streamEnded) {
         case .needMoreBytes:
             return
         case .raw:

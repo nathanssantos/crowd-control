@@ -20,6 +20,13 @@ public struct WAVAudio: Equatable, Sendable {
 
     public var durationSeconds: Double { sampleRate == 0 ? 0 : Double(frameCount) / Double(sampleRate) }
 
+    private struct ChunkFormat {
+        let code: UInt16
+        let channels: Int
+        let sampleRate: Int
+        let bits: Int
+    }
+
     private static let formatPCM: UInt16 = 1
     private static let formatFloat: UInt16 = 3
     private static let formatExtensible: UInt16 = 0xFFFE
@@ -30,7 +37,7 @@ public struct WAVAudio: Equatable, Sendable {
             throw WAVError("not a RIFF/WAVE file")
         }
         var offset = 12
-        var format: (code: UInt16, channels: Int, sampleRate: Int, bits: Int)?
+        var format: ChunkFormat?
         while offset + 8 <= bytes.count {
             let identifier = fourCC(bytes, offset)
             let size = Int(readUInt32(bytes, offset + 4))
@@ -45,7 +52,7 @@ public struct WAVAudio: Equatable, Sendable {
                 let sampleRate = Int(readUInt32(bytes, body + 4))
                 let bits = Int(readUInt16(bytes, body + 14))
                 if code == formatExtensible, size >= 26 { code = readUInt16(bytes, body + 24) }
-                format = (code, channels, sampleRate, bits)
+                format = ChunkFormat(code: code, channels: channels, sampleRate: sampleRate, bits: bits)
             } else if identifier == "data" {
                 guard let format else { throw WAVError("data chunk comes before fmt chunk") }
                 let end = min(bytes.count, body + size)
@@ -161,10 +168,16 @@ public final class WAVFileWriter {
     }
 }
 
-public enum Signal {
-    public static func tone(frequency: Double, amplitude: Float, seconds: Double, sampleRate: Int, channels: Int = 1)
-        -> [Float]
-    {
+public struct SineTone: Sendable {
+    public let frequency: Double
+    public let amplitude: Float
+
+    public init(frequency: Double, amplitude: Float) {
+        self.frequency = frequency
+        self.amplitude = amplitude
+    }
+
+    public func samples(seconds: Double, sampleRate: Int, channels: Int = 1) -> [Float] {
         let frames = Int(seconds * Double(sampleRate))
         var samples = [Float](repeating: 0, count: frames * channels)
         for frame in 0..<frames {
@@ -172,6 +185,12 @@ public enum Signal {
             for channel in 0..<channels { samples[frame * channels + channel] = value }
         }
         return samples
+    }
+}
+
+public enum Signal {
+    public static func tone(frequency: Double, amplitude: Float, seconds: Double, sampleRate: Int) -> [Float] {
+        SineTone(frequency: frequency, amplitude: amplitude).samples(seconds: seconds, sampleRate: sampleRate)
     }
 
     public static func silence(seconds: Double, sampleRate: Int, channels: Int = 1) -> [Float] {

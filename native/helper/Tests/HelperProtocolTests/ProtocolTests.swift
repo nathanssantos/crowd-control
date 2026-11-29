@@ -97,7 +97,7 @@ import Testing
     }
 
     @Test func wholeNumbersEncodeWithoutAFraction() {
-        #expect(String(decoding: JSONValue.number(3).lineEncoded, as: UTF8.self) == "3\n")
+        #expect(String(bytes: JSONValue.number(3).lineEncoded, encoding: .utf8) == "3\n")
     }
 }
 
@@ -138,7 +138,7 @@ import Testing
     }
 
     @Test func theRootMeanSquareOfASineIsItsAmplitudeOverRootTwo() {
-        let tone = Signal.tone(frequency: 1000, amplitude: 0.5, seconds: 1, sampleRate: 16_000)
+        let tone = SineTone(frequency: 1000, amplitude: 0.5).samples(seconds: 1, sampleRate: 16_000)
         #expect(abs(PCM.rootMeanSquare(tone) - 0.5 / 2.0.squareRoot()) < 0.001)
     }
 

@@ -5,6 +5,13 @@ import Foundation
 import HelperProtocol
 import UserNotifications
 
+struct AppToOpen {
+    let bundleId: String?
+    let path: String?
+    let name: String?
+    let activate: Bool
+}
+
 final class Desktop {
     private let permissions: PermissionProbe
 
@@ -38,31 +45,31 @@ final class Desktop {
         return nil
     }
 
-    func openApp(
-        bundleId: String?, path: String?, name: String? = nil, activate: Bool,
-        completion: @escaping (Result<JSONValue, ControlFailure>) -> Void
-    ) {
+    func openApp(_ app: AppToOpen, completion: @escaping (Result<JSONValue, ControlFailure>) -> Void) {
         let url: URL
-        if let name {
+        if let name = app.name {
             guard let found = Desktop.applicationNamed(name) else {
                 return completion(
                     .failure(ControlFailure(code: ErrorCode.appNotFound, message: "No app named \(name).")))
             }
             url = found
-        } else if let path {
+        } else if let path = app.path {
             guard FileManager.default.fileExists(atPath: path) else {
                 return completion(.failure(ControlFailure(code: ErrorCode.appNotFound, message: "No app at \(path).")))
             }
             url = URL(fileURLWithPath: path)
-        } else if let bundleId, let found = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId) {
+        } else if let bundleId = app.bundleId,
+            let found = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId)
+        {
             url = found
         } else {
             return completion(
                 .failure(
-                    ControlFailure(code: ErrorCode.appNotFound, message: "No app with bundle id \(bundleId ?? "").")))
+                    ControlFailure(code: ErrorCode.appNotFound, message: "No app with bundle id \(app.bundleId ?? "").")
+                ))
         }
         let configuration = NSWorkspace.OpenConfiguration()
-        configuration.activates = activate
+        configuration.activates = app.activate
         NSWorkspace.shared.openApplication(at: url, configuration: configuration) { application, error in
             if let error {
                 return completion(

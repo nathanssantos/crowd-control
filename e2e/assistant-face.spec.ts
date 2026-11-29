@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { expect, type Page, test } from '@playwright/test';
-import { signIn } from './support.ts';
+import { expect, type Locator, type Page, test } from '@playwright/test';
+import { type Pixels, pixelsOf, signIn } from './support.ts';
 
 interface StillFrame {
   name: string;
@@ -12,7 +12,6 @@ interface StillFrame {
 
 const STILL_AT = 2.5;
 const ONE_STEP_PER_CHANNEL = 1;
-const SETTLED_MS = 150;
 const LEVEL = 0.7;
 const FRAMES: StillFrame[] = [
   { name: 'idle-tab-dark', look: 'idle', size: 'tab', theme: 'dark' },
@@ -30,34 +29,29 @@ const FRAMES: StillFrame[] = [
   { name: 'thinking-tab-reduced', look: 'thinking', size: 'tab', theme: 'dark', reduced: true },
 ];
 
-async function largestDifference(page: Page, actual: Buffer, reference: Buffer) {
-  return page.evaluate(
-    async ({ first, second }) => {
-      const pixels = async (png: string) => {
-        const image = new Image();
-        image.src = `data:image/png;base64,${png}`;
-        await image.decode();
-        const painter = document.createElement('canvas');
-        painter.width = image.width;
-        painter.height = image.height;
-        const context = painter.getContext('2d');
-        if (context === null) throw new Error('no 2d context');
-        context.drawImage(image, 0, 0);
-        return context.getImageData(0, 0, image.width, image.height).data;
-      };
-      const [a, b] = await Promise.all([pixels(first), pixels(second)]);
-      if (a.length !== b.length) return { largest: Number.POSITIVE_INFINITY, differing: a.length };
-      let largest = 0;
-      let differing = 0;
-      for (let index = 0; index < a.length; index += 1) {
-        const step = Math.abs((a[index] ?? 0) - (b[index] ?? 0));
-        largest = Math.max(largest, step);
-        if (step > 0) differing += 1;
-      }
-      return { largest, differing };
-    },
-    { first: actual.toString('base64'), second: reference.toString('base64') },
-  );
+function largestDifference(actual: Pixels, reference: Pixels): number {
+  if (actual.data.length !== reference.data.length) return Number.POSITIVE_INFINITY;
+  let largest = 0;
+  for (let index = 0; index < actual.data.length; index += 1) {
+    largest = Math.max(largest, Math.abs((actual.data[index] ?? 0) - (reference.data[index] ?? 0)));
+  }
+  return largest;
+}
+
+async function steadyScreenshot(page: Page, canvas: Locator): Promise<Buffer> {
+  const shots: { png: Buffer; pixels: Pixels }[] = [];
+  await expect
+    .poll(async () => {
+      const png = await canvas.screenshot({ scale: 'device' });
+      shots.push({ png, pixels: await pixelsOf(page, png) });
+      const [before, now] = shots.slice(-2);
+      if (before === undefined || now === undefined) return false;
+      return largestDifference(now.pixels, before.pixels) <= ONE_STEP_PER_CHANNEL;
+    })
+    .toBe(true);
+  const steady = shots.at(-1);
+  if (steady === undefined) throw new Error('no screenshot of the line');
+  return steady.png;
 }
 
 for (const frame of FRAMES) {
@@ -76,15 +70,17 @@ for (const frame of FRAMES) {
     const canvas = page.locator('[data-face-size] canvas');
     await expect(canvas).toHaveAttribute('data-renderer', 'webgl');
     await expect(canvas).toHaveAttribute('data-sign', 'none');
-    await page.waitForTimeout(SETTLED_MS);
-    const actual = await canvas.screenshot({ scale: 'device' });
+    const actual = await steadyScreenshot(page, canvas);
     const referencePath = info.snapshotPath(`${frame.name}.png`);
     if (info.config.updateSnapshots === 'all' || !existsSync(referencePath)) {
       expect(info.config.updateSnapshots, `no reference at ${referencePath}`).not.toBe('none');
       writeFileSync(referencePath, actual);
       return;
     }
-    const difference = await largestDifference(page, actual, readFileSync(referencePath));
-    expect(difference.largest).toBeLessThanOrEqual(ONE_STEP_PER_CHANNEL);
+    const difference = largestDifference(
+      await pixelsOf(page, actual),
+      await pixelsOf(page, readFileSync(referencePath)),
+    );
+    expect(difference).toBeLessThanOrEqual(ONE_STEP_PER_CHANNEL);
   });
 }

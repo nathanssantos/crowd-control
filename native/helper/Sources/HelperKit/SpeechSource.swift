@@ -55,8 +55,9 @@ final class SpeechSource {
         let node = AVAudioSourceNode(format: SpeechSource.format) {
             [unowned self] isSilence, timestamp, frameCount, bufferList in
             self.render(
-                generation: generation, isSilence: isSilence, timestamp: timestamp, frameCount: Int(frameCount),
-                bufferList: bufferList)
+                generation: generation,
+                request: RenderRequest(
+                    isSilence: isSilence, timestamp: timestamp, frameCount: Int(frameCount), bufferList: bufferList))
         }
         return (node, generation)
     }
@@ -140,52 +141,51 @@ final class SpeechSource {
         return body()
     }
 
-    private func render(
-        generation: Int, isSilence: UnsafeMutablePointer<ObjCBool>, timestamp: UnsafePointer<AudioTimeStamp>,
-        frameCount: Int, bufferList: UnsafeMutablePointer<AudioBufferList>
-    ) -> OSStatus {
-        let buffers = UnsafeMutableAudioBufferListPointer(bufferList)
+    private func render(generation: Int, request: RenderRequest) -> OSStatus {
+        let buffers = UnsafeMutableAudioBufferListPointer(request.bufferList)
         guard let output = buffers.first?.mData?.assumingMemoryBound(to: Float.self) else { return noErr }
-        output.initialize(repeating: 0, count: frameCount)
+        output.initialize(repeating: 0, count: request.frameCount)
         guard os_unfair_lock_trylock(&lock) else {
-            isSilence.pointee = true
+            request.isSilence.pointee = true
             return noErr
         }
         defer { os_unfair_lock_unlock(&lock) }
         guard generation == activeGeneration else {
-            isSilence.pointee = true
+            request.isSilence.pointee = true
             return noErr
         }
-        let cycle = cycleClock(timestamp.pointee)
-        pulledFrames += frameCount
+        let cycle = cycleClock(request.timestamp.pointee)
+        pulledFrames += request.frameCount
         if let stopped = pendingStop {
             pendingStop = nil
-            marks.append(mark(.stopped, stopped, cycle: cycle, offset: 0))
+            marks.append(mark(.stopped, stopped, at: RenderPosition(cycle: cycle, offset: 0)))
         }
         var offset = 0
-        while offset < frameCount, !segments.isEmpty {
+        while offset < request.frameCount, !segments.isEmpty {
             let segmentEnd = segments[0].endAbsolute ?? writtenAbsolute
             let available = segmentEnd - readAbsolute
             if available == 0 {
                 guard segments[0].endAbsolute != nil else { break }
                 let finished = segments.removeFirst()
-                if finished.started { marks.append(mark(.finished, finished, cycle: cycle, offset: offset)) }
+                if finished.started {
+                    marks.append(mark(.finished, finished, at: RenderPosition(cycle: cycle, offset: offset)))
+                }
                 continue
             }
             if !segments[0].started {
                 segments[0].started = true
-                marks.append(mark(.started, segments[0], cycle: cycle, offset: offset))
+                marks.append(mark(.started, segments[0], at: RenderPosition(cycle: cycle, offset: offset)))
             }
-            let count = min(frameCount - offset, available)
+            let count = min(request.frameCount - offset, available)
             copy(count, into: output + offset)
             segments[0].playedFrames += count
             offset += count
         }
         if let first = segments.first, first.endAbsolute == readAbsolute, first.started {
             let finished = segments.removeFirst()
-            marks.append(mark(.finished, finished, cycle: cycle, offset: offset))
+            marks.append(mark(.finished, finished, at: RenderPosition(cycle: cycle, offset: offset)))
         }
-        isSilence.pointee = ObjCBool(offset == 0)
+        request.isSilence.pointee = ObjCBool(offset == 0)
         return noErr
     }
 
@@ -212,6 +212,18 @@ final class SpeechSource {
         let sinkFrame: Int?
     }
 
+    private struct RenderPosition {
+        let cycle: CycleClock
+        let offset: Int
+    }
+
+    private struct RenderRequest {
+        let isSilence: UnsafeMutablePointer<ObjCBool>
+        let timestamp: UnsafePointer<AudioTimeStamp>
+        let frameCount: Int
+        let bufferList: UnsafeMutablePointer<AudioBufferList>
+    }
+
     private func cycleClock(_ timestamp: AudioTimeStamp) -> CycleClock {
         if let epoch = offlineEpochNanoseconds {
             let start = epoch + UInt64(Double(pulledFrames) / SpeechSource.sampleRate * 1e9)
@@ -226,8 +238,10 @@ final class SpeechSource {
         return CycleClock(startNanoseconds: uptimeNanoseconds(), clock: "renderCallback", sinkFrame: nil)
     }
 
-    private func mark(_ kind: SpeechMark.Kind, _ segment: Segment, cycle: CycleClock, offset: Int) -> SpeechMark {
-        SpeechMark(
+    private func mark(_ kind: SpeechMark.Kind, _ segment: Segment, at position: RenderPosition) -> SpeechMark {
+        let cycle = position.cycle
+        let offset = position.offset
+        return SpeechMark(
             kind: kind,
             speech: segment.speech,
             sampleRate: segment.sampleRate,
