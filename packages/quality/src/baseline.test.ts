@@ -72,6 +72,13 @@ describe('reading reports', () => {
 });
 
 describe('comparing with the baseline', () => {
+  it('a number in the message does not change the key, so a long function that grows stays the same finding', () => {
+    expect(keyOf(LONG_FUNCTION)).toBe('C901|voice/src/main.py|`handle` is too complex (# > #)');
+    expect(keyOf({ ...LONG_FUNCTION, message: '`handle` is too complex (31 > 14)' })).toBe(
+      keyOf(LONG_FUNCTION),
+    );
+  });
+
   it('a finding already accepted passes, and the line it sits on does not matter', () => {
     expect(beyondTheBaseline(baselineOf([LONG_FUNCTION]), [LONG_FUNCTION])).toEqual([]);
   });

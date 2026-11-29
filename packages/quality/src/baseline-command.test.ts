@@ -10,7 +10,7 @@ const COMPLEX = {
   filename: 'src/main.py',
   message: '`handle` is too complex (24 > 14)',
 };
-const COMPLEX_KEY = 'C901|voice/src/main.py|`handle` is too complex (24 > 14)';
+const COMPLEX_KEY = 'C901|voice/src/main.py|`handle` is too complex (# > #)';
 
 function repository(report: unknown[], baseline?: unknown): string {
   const root = mkdtempSync(join(tmpdir(), 'quality-baseline-'));

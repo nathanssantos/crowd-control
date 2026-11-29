@@ -26,8 +26,10 @@ const swiftlintSchema = z.array(
 const MYPY_ERROR = /^(?<file>[^:\n]+):\d+(?::\d+)?: error: (?<rest>.+)$/u;
 const MYPY_RULE = /\s\[(?<rule>[\w-]+)\]$/u;
 
+const NUMBER = /\d+/gu;
+
 export function keyOf(finding: Finding): string {
-  return `${finding.rule}|${finding.file}|${finding.message}`;
+  return `${finding.rule}|${finding.file}|${finding.message.replace(NUMBER, '#')}`;
 }
 
 export function findingsFrom(
