@@ -21,6 +21,12 @@ export interface FakeService {
   close: () => Promise<void>;
 }
 
+function answerToGet(state: FakeService, path: string): unknown {
+  if (path === '/api/info') return state.infoBody;
+  if (path === '/api/workspace') return state.workspace;
+  return state.answers[path] ?? null;
+}
+
 export async function startFakeService(): Promise<FakeService> {
   const folder = mkdtempSync(join(tmpdir(), 'crowd-control-extension-'));
   const sockets: WebSocket[] = [];
@@ -71,12 +77,7 @@ export async function startFakeService(): Promise<FakeService> {
       });
       return;
     }
-    const body =
-      path === '/api/info'
-        ? state.infoBody
-        : path === '/api/workspace'
-          ? state.workspace
-          : (state.answers[path] ?? null);
+    const body = answerToGet(state, path);
     if (body === null) {
       response.writeHead(404).end();
       return;

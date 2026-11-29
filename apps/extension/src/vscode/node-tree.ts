@@ -6,6 +6,13 @@ export const OPEN_PENDING_COMMAND = 'crowdControl.openPending';
 export const GO_TO_TERMINAL_COMMAND = 'crowdControl.goToTerminal';
 export const OPEN_SCREEN_COMMAND = 'crowdControl.openScreen';
 
+function collapsibleStateOf(node: ViewNode): vscode.TreeItemCollapsibleState {
+  if (node.children.length === 0) return vscode.TreeItemCollapsibleState.None;
+  return node.collapsed
+    ? vscode.TreeItemCollapsibleState.Collapsed
+    : vscode.TreeItemCollapsibleState.Expanded;
+}
+
 export class NodeTree implements vscode.TreeDataProvider<ViewNode>, vscode.Disposable {
   private nodes: ViewNode[] = [];
   private readonly changed = new vscode.EventEmitter<undefined>();
@@ -38,13 +45,7 @@ export class NodeTree implements vscode.TreeDataProvider<ViewNode>, vscode.Dispo
   }
 
   getTreeItem(node: ViewNode): vscode.TreeItem {
-    const collapsible =
-      node.children.length === 0
-        ? vscode.TreeItemCollapsibleState.None
-        : node.collapsed
-          ? vscode.TreeItemCollapsibleState.Collapsed
-          : vscode.TreeItemCollapsibleState.Expanded;
-    const item = new vscode.TreeItem(node.label, collapsible);
+    const item = new vscode.TreeItem(node.label, collapsibleStateOf(node));
     item.id = node.id;
     item.description = node.description;
     item.tooltip = node.tooltip;
