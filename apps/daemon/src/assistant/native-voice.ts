@@ -101,6 +101,12 @@ export function windowMenu(state: NativeWindowState | null, choices: MenuChoices
     { id: 'window.maximize', label: 'Maximizar' },
     { id: 'window.fullScreen', label: 'Tela cheia', checked: state?.fullScreen ?? false },
     { id: 'window.compact', label: 'Tamanho compacto' },
+    ...(state === null || state.mode === 'widget'
+      ? [
+          { id: 'window.larger', label: 'Maior' },
+          { id: 'window.smaller', label: 'Menor' },
+        ]
+      : []),
     {
       id: 'window.toggleAlwaysOnTop',
       label: 'Sempre na frente',
