@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type {
   AccountTools,
+  AnswerSummaryRequest,
   AssistantBrainOptions,
   AssistantTurn,
   RunAssistantTool,
@@ -49,6 +50,8 @@ import { RESTART_CHECK_MS } from './terminal-settings.ts';
 import { createAssistantBrainServices } from './services.ts';
 import type { AssistantDesktop } from './desktop.ts';
 import { createDesktop } from '@crowd-control/assistant-voice-pipeline';
+
+const SPOKEN_SUMMARY = 'Corrigi o frete e os testes passaram. Quer que eu abra o PR?';
 
 const TURN = {
   turnId: 'turn-1',
@@ -112,6 +115,7 @@ function setup(
     },
   );
   const storedServers: Record<string, UserServerDefinitions[string]> = {};
+  const summariesAsked: AnswerSummaryRequest[] = [];
   const services = createAssistantBrainServices({
     config: {
       dataDirectory,
@@ -198,6 +202,10 @@ function setup(
       );
     },
     writeOwnerCard: () => Promise.resolve('- Escreva simples. (CLAUDE.md)'),
+    summarizeAnswer: (request) => {
+      summariesAsked.push(request);
+      return Promise.resolve({ spoken: SPOKEN_SUMMARY, leftOut: true });
+    },
   });
   const events: BrainEvent[] = [];
   services.brain.listen((event) => events.push(event));
@@ -224,6 +232,7 @@ function setup(
     dataDirectory,
     manager,
     services,
+    summariesAsked,
     sessions,
     terminals,
     gitCalls,
@@ -653,6 +662,40 @@ describe('the assistant brain, wired in the service', () => {
     appendFileSync(transcript, line('p2', 'end_turn', 'Está tudo no ar.'));
     brain?.stopped({ transcriptPath: transcript });
     expect(heard).toEqual(['Está tudo no ar.']);
+    services.stop();
+  });
+
+  it('a long final answer of a project conversation is spoken as its summary, from the summarizer the services were given', async () => {
+    const { services, projects, dataDirectory, summariesAsked, settle } = setup();
+    await services.start();
+    const folder = join(projects, 'assistant');
+    await services.projects.attach(folder, { sessionId: null });
+    const brain = services.projects.current(folder)?.brain;
+    const heard: string[] = [];
+    brain?.listen((event) => {
+      if (event.kind === 'piece') heard.push(event.text.trim());
+    });
+    const transcript = join(dataDirectory, 'long.jsonl');
+    writeFileSync(transcript, '');
+    await brain?.prompted({
+      prompt: 'corrige o frete',
+      transcriptPath: transcript,
+      source: 'user',
+    });
+    const answer = [
+      'Corrigi o cálculo do frete:',
+      '',
+      '- O desconto agora vale só acima de 200 reais.',
+      '- A tabela de São Paulo foi atualizada com os valores de dezembro e os testes cobrem os dois casos.',
+      '',
+      '```ts\nconst frete = 1;\n```',
+      '',
+      'Quer que eu abra o PR?',
+    ].join('\n');
+    brain?.stopped({ transcriptPath: transcript, lastMessage: answer });
+    await settle();
+    expect(summariesAsked).toEqual([{ answer, language: 'pt-BR' }]);
+    expect(heard).toEqual([SPOKEN_SUMMARY, 'O resto está na tela.']);
     services.stop();
   });
 

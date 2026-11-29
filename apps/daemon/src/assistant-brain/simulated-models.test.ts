@@ -34,3 +34,18 @@ describe('the simulated models of the scripted service', () => {
     expect(models.checker).toBeDefined();
   });
 });
+
+describe('the simulated spoken summary', () => {
+  it('is made from the answer itself, by whole thoughts, with no model', async () => {
+    const models = simulatedModels();
+    await expect(
+      models.summarizeAnswer?.({
+        answer: 'Coloquei dois agentes:\n\n- um revisa\n- outro testa',
+        language: 'pt-BR',
+      }),
+    ).resolves.toEqual({
+      spoken: 'Coloquei dois agentes: um revisa. outro testa.',
+      leftOut: false,
+    });
+  });
+});
