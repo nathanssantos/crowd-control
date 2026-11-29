@@ -1,6 +1,7 @@
 import type { LoopClosing, LoopItemState, LoopLedger } from '@crowd-control/protocol';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
+import type { ApiClient, LoopReference } from '../../api/client.ts';
 import { useApiClient } from '../../panelContext.ts';
 import { loopQueryKey, loopsQueryKey } from './loopStatus.ts';
 
@@ -22,25 +23,34 @@ export interface LoopActions {
   error: unknown;
 }
 
+interface LoopChangeRequest {
+  client: ApiClient;
+  loop: LoopReference;
+  wanted: LoopChange;
+}
+
+function sendLoopChange({ client, loop, wanted }: LoopChangeRequest): Promise<LoopLedger> {
+  switch (wanted.kind) {
+    case 'item':
+      return client.markLoopItem({ ...loop, itemNumber: wanted.itemNumber, state: wanted.state });
+    case 'status':
+      return client.setLoopStatus({ ...loop, status: wanted.status });
+    case 'pause':
+      return client.pauseLoop({ ...loop, question: wanted.question });
+    case 'resume':
+      return client.resumeLoop(loop.projectId, loop.scope);
+    case 'mode':
+      return client.setLoopMode({ ...loop, mode: wanted.mode });
+  }
+}
+
 export function useLoopActions(projectId: string, scope: string): LoopActions {
   const client = useApiClient();
   const queryClient = useQueryClient();
   const changeInFlight = useRef(false);
   const change = useMutation({
-    mutationFn: (wanted: LoopChange): Promise<LoopLedger> => {
-      switch (wanted.kind) {
-        case 'item':
-          return client.markLoopItem(projectId, scope, wanted.itemNumber, wanted.state);
-        case 'status':
-          return client.setLoopStatus(projectId, scope, wanted.status);
-        case 'pause':
-          return client.pauseLoop(projectId, scope, wanted.question);
-        case 'resume':
-          return client.resumeLoop(projectId, scope);
-        case 'mode':
-          return client.setLoopMode(projectId, scope, wanted.mode);
-      }
-    },
+    mutationFn: (wanted: LoopChange) =>
+      sendLoopChange({ client, loop: { projectId, scope }, wanted }),
     onSuccess: (ledger) => {
       queryClient.setQueryData(loopQueryKey(projectId, scope), ledger);
       void queryClient.invalidateQueries({ queryKey: loopsQueryKey(projectId) });

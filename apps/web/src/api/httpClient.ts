@@ -43,6 +43,7 @@ import type {
   EventStream,
   EventStreamHandlers,
   LevelsStreamHandlers,
+  LoopReference,
 } from './client.ts';
 import { ApiError } from './errors.ts';
 
@@ -58,7 +59,28 @@ export interface HttpClientOptions {
 
 const EVENTS_TICKET_PATH = '/events/ticket';
 
+interface Transport {
+  send: (path: string, init: RequestInit) => Promise<Response>;
+  getJson: (path: string) => Promise<unknown>;
+  post: (path: string, body?: unknown) => Promise<Response>;
+  answerTo: (path: string, body?: unknown) => Promise<unknown>;
+}
+
 export function createHttpClient({ onUnauthorized, token = null }: HttpClientOptions): ApiClient {
+  const transport = createTransport({ onUnauthorized, token });
+  return {
+    ...workspaceCalls(transport),
+    ...accountCalls(transport),
+    ...loopCalls(transport),
+    ...projectSetupCalls(transport),
+    ...machineCalls(transport),
+    ...assistantCalls(transport),
+    ...assistantConversationCalls(transport),
+    ...streamCalls({ transport, token }),
+  };
+}
+
+function createTransport({ onUnauthorized, token = null }: HttpClientOptions): Transport {
   const authorization: Record<string, string> =
     token === null ? {} : { [TOKEN_HEADER]: `Bearer ${token}` };
 
@@ -92,18 +114,27 @@ export function createHttpClient({ onUnauthorized, token = null }: HttpClientOpt
     return (await post(path, body)).json();
   }
 
-  function projectPath(projectId: string): string {
-    return `/projects/${encodeURIComponent(projectId)}`;
-  }
+  return { send, getJson, post, answerTo };
+}
 
-  function loopPath(projectId: string, scope: string): string {
-    return `${projectPath(projectId)}/loops/${encodeURIComponent(scope)}`;
-  }
+function projectPath(projectId: string): string {
+  return `/projects/${encodeURIComponent(projectId)}`;
+}
 
-  async function ledgerAfter(path: string, body?: unknown) {
-    return loopResponseSchema.parse(await answerTo(path, body)).ledger;
-  }
+function loopPath({ projectId, scope }: LoopReference): string {
+  return `${projectPath(projectId)}/loops/${encodeURIComponent(scope)}`;
+}
 
+function accountPath(accountId: string): string {
+  return `/accounts/${encodeURIComponent(accountId)}`;
+}
+
+type Calls<Name extends keyof ApiClient> = Pick<ApiClient, Name>;
+
+function workspaceCalls({
+  getJson,
+  answerTo,
+}: Transport): Calls<'info' | 'workspace' | 'directories' | 'registerProject'> {
   return {
     info: async () => serverInfoSchema.parse(await getJson('/info')),
     workspace: async () => (await getJson('/workspace')) as WorkspaceState,
@@ -113,35 +144,73 @@ export function createHttpClient({ onUnauthorized, token = null }: HttpClientOpt
     },
     registerProject: async (body) =>
       registeredProjectSchema.parse(await answerTo('/projects', body)).project,
+  };
+}
+
+function accountCalls({
+  send,
+  answerTo,
+}: Transport): Calls<
+  'addAccount' | 'updateAccount' | 'orderAccounts' | 'checkAccount' | 'removeAccount'
+> {
+  return {
     addAccount: async (label) =>
       accountResponseSchema.parse(await answerTo('/accounts', { label })),
     updateAccount: async (accountId, body) =>
-      savedAccountSchema.parse(await answerTo(`/accounts/${encodeURIComponent(accountId)}`, body))
-        .account,
+      savedAccountSchema.parse(await answerTo(accountPath(accountId), body)).account,
     orderAccounts: async (accountIds) =>
       orderAccountsBodySchema.parse(await answerTo('/accounts/order', { accountIds })).accountIds,
     checkAccount: async (accountId) =>
-      accountResponseSchema.parse(
-        await answerTo(`/accounts/${encodeURIComponent(accountId)}/check`),
-      ),
+      accountResponseSchema.parse(await answerTo(`${accountPath(accountId)}/check`)),
     removeAccount: async (accountId) => {
-      await send(`/accounts/${encodeURIComponent(accountId)}`, { method: 'DELETE' });
+      await send(accountPath(accountId), { method: 'DELETE' });
     },
+  };
+}
+
+function loopCalls({
+  getJson,
+  answerTo,
+}: Transport): Calls<
+  'loops' | 'loop' | 'markLoopItem' | 'setLoopStatus' | 'pauseLoop' | 'resumeLoop' | 'setLoopMode'
+> {
+  async function ledgerAfter(path: string, body?: unknown) {
+    return loopResponseSchema.parse(await answerTo(path, body)).ledger;
+  }
+
+  return {
     loops: async (projectId) =>
       loopsResponseSchema.parse(await getJson(`${projectPath(projectId)}/loops`)),
     loop: async (projectId, scope) =>
-      loopResponseSchema.parse(await getJson(loopPath(projectId, scope))).ledger,
-    markLoopItem: async (projectId, scope, itemNumber, state) =>
-      ledgerAfter(`${loopPath(projectId, scope)}/items/${encodeURIComponent(itemNumber)}`, {
-        state,
-      }),
-    setLoopStatus: async (projectId, scope, status) =>
-      ledgerAfter(`${loopPath(projectId, scope)}/status`, { status }),
-    pauseLoop: async (projectId, scope, question) =>
-      ledgerAfter(`${loopPath(projectId, scope)}/pause`, { question }),
-    resumeLoop: async (projectId, scope) => ledgerAfter(`${loopPath(projectId, scope)}/resume`),
-    setLoopMode: async (projectId, scope, mode) =>
-      ledgerAfter(`${loopPath(projectId, scope)}/mode`, { mode }),
+      loopResponseSchema.parse(await getJson(loopPath({ projectId, scope }))).ledger,
+    markLoopItem: async ({ itemNumber, state, ...loop }) =>
+      ledgerAfter(`${loopPath(loop)}/items/${encodeURIComponent(itemNumber)}`, { state }),
+    setLoopStatus: async ({ status, ...loop }) =>
+      ledgerAfter(`${loopPath(loop)}/status`, { status }),
+    pauseLoop: async ({ question, ...loop }) =>
+      ledgerAfter(`${loopPath(loop)}/pause`, { question }),
+    resumeLoop: async (projectId, scope) => ledgerAfter(`${loopPath({ projectId, scope })}/resume`),
+    setLoopMode: async ({ mode, ...loop }) => ledgerAfter(`${loopPath(loop)}/mode`, { mode }),
+  };
+}
+
+function projectSetupCalls({
+  getJson,
+  post,
+  answerTo,
+}: Transport): Calls<
+  | 'adapter'
+  | 'previewAdapter'
+  | 'writeAdapter'
+  | 'checkSetup'
+  | 'setupDetails'
+  | 'saveSetupKey'
+  | 'saveSetupIdentity'
+  | 'decideSetupNote'
+  | 'connections'
+  | 'checkConnections'
+> {
+  return {
     adapter: async (projectId) =>
       adapterResponseSchema.parse(await getJson(`${projectPath(projectId)}/adapter`)),
     previewAdapter: async (projectId, values) =>
@@ -154,7 +223,7 @@ export function createHttpClient({ onUnauthorized, token = null }: HttpClientOpt
       setupResponseSchema.parse(await answerTo(`${projectPath(projectId)}/setup-check`)),
     setupDetails: async (projectId) =>
       setupDetailsResponseSchema.parse(await getJson(`${projectPath(projectId)}/setup`)),
-    saveSetupKey: async (projectId, name, body) => {
+    saveSetupKey: async ({ projectId, name, body }) => {
       await post(`${projectPath(projectId)}/setup/keys/${encodeURIComponent(name)}`, body);
     },
     saveSetupIdentity: async (projectId, body) => {
@@ -169,6 +238,26 @@ export function createHttpClient({ onUnauthorized, token = null }: HttpClientOpt
       connectionsResponseSchema.parse(
         await answerTo(`${projectPath(projectId)}/connections/check`),
       ),
+  };
+}
+
+function machineCalls({
+  getJson,
+  post,
+  answerTo,
+}: Transport): Calls<
+  | 'checkMachine'
+  | 'choosePython'
+  | 'chooseProjectsFolder'
+  | 'openTerminal'
+  | 'terminalOpening'
+  | 'updateSettings'
+  | 'testAlert'
+  | 'observation'
+  | 'installObservation'
+  | 'uninstallObservation'
+> {
+  return {
     checkMachine: async () => machineCheckSchema.parse(await answerTo('/machine-check')),
     choosePython: async (path) =>
       settingsResponseSchema.parse(await answerTo('/machine/python', { path })).settings,
@@ -176,6 +265,8 @@ export function createHttpClient({ onUnauthorized, token = null }: HttpClientOpt
       settingsResponseSchema.parse(await answerTo('/machine/projects-folder', { path })).settings,
     openTerminal: async (purpose) =>
       openedTerminalSchema.parse(await answerTo('/terminals', { purpose })),
+    terminalOpening: async (terminalId) =>
+      openedTerminalSchema.parse(await getJson(`/terminals/${encodeURIComponent(terminalId)}`)),
     updateSettings: async (body) =>
       settingsResponseSchema.parse(await answerTo('/settings', body)).settings,
     testAlert: async () => {
@@ -186,6 +277,27 @@ export function createHttpClient({ onUnauthorized, token = null }: HttpClientOpt
       observationStatusSchema.parse(await answerTo('/observation/install', { fingerprint })),
     uninstallObservation: async (fingerprint) =>
       observationStatusSchema.parse(await answerTo('/observation/uninstall', { fingerprint })),
+  };
+}
+
+function assistantCalls({
+  getJson,
+  post,
+  answerTo,
+}: Transport): Calls<
+  | 'assistant'
+  | 'assistantTalk'
+  | 'assistantShowWindow'
+  | 'assistantWrite'
+  | 'assistantMute'
+  | 'assistantStop'
+  | 'assistantOpenInClaudeCode'
+  | 'assistantItemShown'
+  | 'assistantAnswerItem'
+  | 'assistantPendingRequest'
+  | 'changeAssistantIdentity'
+> {
+  return {
     assistant: async () => assistantSnapshotSchema.parse(await getJson('/assistant')),
     assistantTalk: async (action) => {
       await post('/assistant/talk', { action });
@@ -203,14 +315,36 @@ export function createHttpClient({ onUnauthorized, token = null }: HttpClientOpt
     },
     assistantOpenInClaudeCode: async () =>
       openInClaudeCodeResultSchema.parse(await answerTo('/assistant/open-in-claude-code')),
-    terminalOpening: async (terminalId) =>
-      openedTerminalSchema.parse(await getJson(`/terminals/${encodeURIComponent(terminalId)}`)),
     assistantItemShown: async (itemId) => {
       await post(`/assistant/items/${encodeURIComponent(itemId)}/shown`);
     },
     assistantAnswerItem: async (itemId, decision) => {
       await post(`/assistant/items/${encodeURIComponent(itemId)}/answer`, { decision });
     },
+    assistantPendingRequest: async (action) => {
+      await post('/assistant/pending-request', { action });
+    },
+    changeAssistantIdentity: async (patch) => {
+      await post('/assistant/identity', patch);
+    },
+  };
+}
+
+function assistantConversationCalls({
+  getJson,
+  post,
+  answerTo,
+}: Transport): Calls<
+  | 'assistantModels'
+  | 'assistantVoices'
+  | 'assistantInstallVoice'
+  | 'assistantPreviewVoice'
+  | 'assistantConversations'
+  | 'assistantReopenProjectConversation'
+  | 'assistantChooseProjectConversation'
+  | 'assistantChooseConversation'
+> {
+  return {
     assistantModels: async () =>
       assistantModelsResponseSchema.parse(await getJson('/assistant/models')).models,
     assistantVoices: async () =>
@@ -229,39 +363,49 @@ export function createHttpClient({ onUnauthorized, token = null }: HttpClientOpt
       assistantConversationsSchema.parse(
         await answerTo('/assistant/conversation', { project: { sessionId, reopen: true } }),
       ),
-    assistantPendingRequest: async (action) => {
-      await post('/assistant/pending-request', { action });
-    },
     assistantChooseProjectConversation: async (sessionId) =>
       assistantConversationsSchema.parse(
         await answerTo('/assistant/conversation', { project: { sessionId } }),
       ),
     assistantChooseConversation: async (sessionId) =>
       assistantConversationsSchema.parse(await answerTo('/assistant/conversation', { sessionId })),
-    changeAssistantIdentity: async (patch) => {
-      await post('/assistant/identity', patch);
-    },
+  };
+}
+
+interface StreamCallsOptions {
+  transport: Transport;
+  token: string | null;
+}
+
+function streamCalls({
+  transport,
+  token,
+}: StreamCallsOptions): Calls<'openEvents' | 'openAssistantLevels'> {
+  function withTicket(open: (ticket: string | null) => EventStream, onFailure: () => void) {
+    if (token === null) return open(null);
+    return openTicketedSocket({
+      open,
+      onFailure,
+      ticket: async () =>
+        eventsTicketSchema.parse(await transport.answerTo(EVENTS_TICKET_PATH)).ticket,
+    });
+  }
+
+  return {
     openEvents: (after, handlers) =>
-      withTicket((ticket) => openEventSocket(after, handlers, ticket), handlers.onClose),
+      withTicket((ticket) => openEventSocket({ after, handlers, ticket }), handlers.onClose),
     openAssistantLevels: (handlers) =>
       withTicket((ticket) => openLevelsSocket(handlers, ticket), handlers.onClose),
   };
-
-  function withTicket(open: (ticket: string | null) => EventStream, onFailure: () => void) {
-    if (token === null) return open(null);
-    return openTicketedSocket(
-      open,
-      onFailure,
-      async () => eventsTicketSchema.parse(await answerTo(EVENTS_TICKET_PATH)).ticket,
-    );
-  }
 }
 
-function openTicketedSocket(
-  open: (ticket: string) => EventStream,
-  onFailure: () => void,
-  ticket: () => Promise<string>,
-): EventStream {
+interface TicketedSocketOptions {
+  open: (ticket: string) => EventStream;
+  onFailure: () => void;
+  ticket: () => Promise<string>;
+}
+
+function openTicketedSocket({ open, onFailure, ticket }: TicketedSocketOptions): EventStream {
   let closed = false;
   let stream: EventStream | null = null;
   ticket().then(
@@ -283,8 +427,14 @@ function openTicketedSocket(
 async function failureOf(response: Response): Promise<ApiError> {
   const body: unknown = await response.json().catch(() => null);
   const parsed = errorResponseSchema.safeParse(body);
-  if (parsed.success) return new ApiError(response.status, parsed.data.error, parsed.data.message);
-  return new ApiError(response.status, 'unknown', response.statusText);
+  if (parsed.success) {
+    return new ApiError({
+      status: response.status,
+      code: parsed.data.error,
+      message: parsed.data.message,
+    });
+  }
+  return new ApiError({ status: response.status, code: 'unknown', message: response.statusText });
 }
 
 function knownEnvelope(raw: unknown): EventEnvelope[] {
@@ -296,11 +446,13 @@ function knownEnvelope(raw: unknown): EventEnvelope[] {
   }
 }
 
-function openEventSocket(
-  after: number,
-  handlers: EventStreamHandlers,
-  ticket: string | null,
-): EventStream {
+interface EventSocketOptions {
+  after: number;
+  handlers: EventStreamHandlers;
+  ticket: string | null;
+}
+
+function openEventSocket({ after, handlers, ticket }: EventSocketOptions): EventStream {
   const socket = new WebSocket(
     socketUrl(EVENTS_SOCKET_PATH, [`after=${String(after)}`, ...ticketParameter(ticket)]),
   );

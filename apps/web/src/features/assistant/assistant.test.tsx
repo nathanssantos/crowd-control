@@ -231,7 +231,8 @@ describe('the face of the assistant', () => {
   it('a request the service refuses shows a notice', async () => {
     const { user } = renderFace({
       client: {
-        assistantStop: () => Promise.reject(new ApiError(409, 'refused', 'no')),
+        assistantStop: () =>
+          Promise.reject(new ApiError({ status: 409, code: 'refused', message: 'no' })),
       },
       status: { state: 'speaking' },
     });
@@ -380,7 +381,7 @@ describe('choosing the voice in the face', () => {
   it('a refused certificate says to check the VPN, and the voice stays the same', async () => {
     const assistantInstallVoice = vi
       .fn<ApiClient['assistantInstallVoice']>()
-      .mockRejectedValue(new ApiError(409, 'tls', 'refused'));
+      .mockRejectedValue(new ApiError({ status: 409, code: 'tls', message: 'refused' }));
     const { updateSettings, user } = renderFace({
       settings: { voice: 'pm_alex' },
       client: { assistantVoices: () => Promise.resolve(VOICES), assistantInstallVoice },
@@ -654,7 +655,11 @@ describe('choosing the conversation of the voice', () => {
     const assistantReopenProjectConversation = vi
       .fn<ApiClient['assistantReopenProjectConversation']>()
       .mockRejectedValue(
-        new ApiError(409, 'busy', 'A outra janela ainda está com a conversa aberta.'),
+        new ApiError({
+          status: 409,
+          code: 'busy',
+          message: 'A outra janela ainda está com a conversa aberta.',
+        }),
       );
     const { user } = renderFace({
       status: {
@@ -1058,7 +1063,10 @@ describe('the items that wait for authorization', () => {
   it('a decision the service refuses shows a notice', async () => {
     const { user } = renderFace({
       items: [item()],
-      client: { assistantAnswerItem: () => Promise.reject(new ApiError(409, 'refused', 'no')) },
+      client: {
+        assistantAnswerItem: () =>
+          Promise.reject(new ApiError({ status: 409, code: 'refused', message: 'no' })),
+      },
     });
     await user.click(screen.getByRole('button', { name: 'Aprovar: Mudar o modelo' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('A resposta não chegou ao serviço.');
@@ -1114,7 +1122,10 @@ describe('the conversation in Claude Code', () => {
 
   it('a hand-over the service refuses shows a notice', async () => {
     const { user } = renderFace({
-      client: { assistantOpenInClaudeCode: () => Promise.reject(new ApiError(404, 'x', 'y')) },
+      client: {
+        assistantOpenInClaudeCode: () =>
+          Promise.reject(new ApiError({ status: 404, code: 'x', message: 'y' })),
+      },
     });
     await user.click(screen.getByRole('button', { name: 'Abrir no Claude Code' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(

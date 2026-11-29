@@ -9,6 +9,7 @@ import {
   SkeletonRows,
   WarningIcon,
 } from '@crowd-control/ui';
+import type { SaveSetupKeyBody } from '@crowd-control/protocol';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { FailureNotice } from '../../components/FailureNotice.tsx';
@@ -72,8 +73,8 @@ function useProjectSetup(projectId: string) {
         queries.setQueryData(connectionsKey, await client.checkConnections(projectId));
       });
     },
-    saveKey: async (name: string, body: Parameters<typeof client.saveSetupKey>[2]) => {
-      await client.saveSetupKey(projectId, name, body);
+    saveKey: async (name: string, body: SaveSetupKeyBody) => {
+      await client.saveSetupKey({ projectId, name, body });
       await readDetailsAgain();
     },
     saveIdentity: async (body: Parameters<typeof client.saveSetupIdentity>[1]) => {

@@ -102,7 +102,9 @@ describe('before anything is written', () => {
   it('a file that changed meanwhile is not written, and the reason is shown', async () => {
     const user = renderPage(status(), {
       installObservation: () =>
-        Promise.reject(new ApiError(400, 'refused', 'the settings file changed')),
+        Promise.reject(
+          new ApiError({ status: 400, code: 'refused', message: 'the settings file changed' }),
+        ),
     });
     await user.click(await screen.findByRole('button', { name: 'Gravar os hooks' }));
     expect(await screen.findByText('Nada foi gravado.')).toBeInTheDocument();
@@ -172,7 +174,8 @@ describe('undoing', () => {
 describe('when the file cannot be reached', () => {
   it('the page says so and offers another try', async () => {
     renderPage(status(), {
-      observation: () => Promise.reject(new ApiError(500, 'failed', 'no access')),
+      observation: () =>
+        Promise.reject(new ApiError({ status: 500, code: 'failed', message: 'no access' })),
     });
     expect(
       await screen.findByText('Não deu para ler a configuração do Claude Code.'),

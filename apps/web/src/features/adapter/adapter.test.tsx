@@ -178,7 +178,10 @@ describe('the adapter wizard', () => {
     const user = renderPage({
       adapter: read,
       previewAdapter: previewOf('{}\n'),
-      writeAdapter: () => Promise.reject(new ApiError(409, 'refused', 'The adapter changed.')),
+      writeAdapter: () =>
+        Promise.reject(
+          new ApiError({ status: 409, code: 'refused', message: 'The adapter changed.' }),
+        ),
     });
     await user.click(await screen.findByRole('button', { name: '4.Conferir e gravar' }));
     await user.click(await screen.findByRole('button', { name: 'Gravar o adaptador' }));

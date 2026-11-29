@@ -92,7 +92,9 @@ describe('settings screen', () => {
   it('a test alert that fails says so', async () => {
     const testAlert = vi
       .fn<ApiClient['testAlert']>()
-      .mockRejectedValue(new ApiError(500, 'internal', 'no sound device'));
+      .mockRejectedValue(
+        new ApiError({ status: 500, code: 'internal', message: 'no sound device' }),
+      );
     const { user } = renderSettings({}, { testAlert });
     await user.click(screen.getByRole('button', { name: 'Testar aviso' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('O aviso de teste não saiu.');
@@ -159,7 +161,9 @@ describe('settings screen', () => {
   it('a save that fails says why', async () => {
     const updateSettings = vi
       .fn<ApiClient['updateSettings']>()
-      .mockRejectedValue(new ApiError(500, 'internal', 'The settings file is read-only.'));
+      .mockRejectedValue(
+        new ApiError({ status: 500, code: 'internal', message: 'The settings file is read-only.' }),
+      );
     const { user } = renderSettings({}, { updateSettings });
     await user.click(screen.getByRole('switch', { name: 'Trocar de conta sozinho' }));
     expect(await screen.findByText('Não deu para gravar a configuração.')).toBeInTheDocument();
