@@ -11,7 +11,7 @@ import { processOfSession } from '../terminals/match.ts';
 import type { TerminalOpenings } from './terminal-openings.ts';
 import type { WindowPresence } from './window-presence.ts';
 
-export const ESCAPE = '\u001b';
+const ESCAPE = '\u001b';
 
 type OpenSession = Extract<AssistantCommand, { kind: 'open_session' }>;
 type OnOpenedTerminal = Extract<

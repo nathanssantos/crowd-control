@@ -28,7 +28,7 @@ import type { ServiceActions } from '../service/actions.ts';
 import { originOf, type ServiceAddress } from '../service/service-client.ts';
 import type { TerminalOpenings } from './terminal-openings.ts';
 
-export const ASSISTANT_VIEW = 'crowdControl.assistant';
+const ASSISTANT_VIEW = 'crowdControl.assistant';
 const FOCUS_VIEW_COMMAND = `${ASSISTANT_VIEW}.focus`;
 const BAR_PRIORITY = 1000;
 

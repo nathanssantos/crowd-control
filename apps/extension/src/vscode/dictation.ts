@@ -10,9 +10,9 @@ import type { ViewNode } from '../views/view-node.ts';
 import type { NodeTree } from './node-tree.ts';
 import { terminalForSession } from './terminal-focus.ts';
 
-export const SPEAK_TO_SESSION_COMMAND = 'crowdControl.speakToSession';
-export const STOP_SPEAKING_COMMAND = 'crowdControl.stopSpeaking';
-export const SPEAK_IN_TERMINAL_COMMAND = 'crowdControl.speakInTerminal';
+const SPEAK_TO_SESSION_COMMAND = 'crowdControl.speakToSession';
+const STOP_SPEAKING_COMMAND = 'crowdControl.stopSpeaking';
+const SPEAK_IN_TERMINAL_COMMAND = 'crowdControl.speakInTerminal';
 const DICTATING_CONTEXT = 'crowdControl.dictating';
 const RECORDING_PRIORITY = 101;
 const TERMINAL_TARGET_PREFIX = 'terminal-';
