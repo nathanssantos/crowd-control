@@ -145,6 +145,7 @@ describe('the whole voice loop, with a brain that answers at once', () => {
         totalMs: (outputStartUptimeNs - speechEnd) / 1e6,
       });
       await rig.next('spoken', marker, 30_000, (event) => event.speechId === speech);
+      await rig.followUpOpen();
     }
     expect(measured.wake).toHaveLength(RUNS);
   });
@@ -178,6 +179,7 @@ describe('the whole voice loop, with a brain that answers at once', () => {
         totalMs: (outputStartUptimeNs - releasedAt) / 1e6,
       });
       await rig.next('spoken', marker, 30_000, (event) => event.speechId === speech);
+      await rig.followUpOpen();
     }
     expect(measured.pushToTalk).toHaveLength(RUNS);
   });

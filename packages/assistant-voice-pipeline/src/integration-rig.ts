@@ -22,6 +22,7 @@ const modelsDirectory =
   process.env.ASSISTANT_VOICE_MODELS ?? join(repository, '.local/assistant-models');
 
 const AUDIBLE_WAIT_MS = 10_000;
+const FOLLOW_UP_WAIT_MS = 5_000;
 export const TEST_NAME = 'Vega';
 const TEST_HOTKEY: Hotkey = {
   key: 'F19',
@@ -172,6 +173,18 @@ export class Rig {
 
   toHelperClock(hrtimeNs: number): number {
     return hrtimeNs - this.clockOffsetNs;
+  }
+
+  async followUpOpen(): Promise<void> {
+    const { pipeline } = this.running;
+    await waitFor(
+      () => {
+        const { pushToTalk, capturing } = pipeline.diagnostics();
+        return pushToTalk === 'tap' && capturing;
+      },
+      FOLLOW_UP_WAIT_MS,
+      'the follow-up window to open',
+    );
   }
 
   async audibleFor(audibleFromUptimeNs: number, milliseconds: number): Promise<void> {
