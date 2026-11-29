@@ -1315,6 +1315,7 @@ function createBrains(wiring: WiringParts, gate: AssistantGate) {
     inTerminal: () => handedOverTerminal(wiring.state) !== null,
     project: () => currentProject()?.brain ?? null,
     projects,
+    language: wiring.context.answerLanguage,
   });
   return {
     ...tools,

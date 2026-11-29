@@ -1,20 +1,49 @@
+import type { SpeechLanguage } from '@crowd-control/assistant-gate';
 import type { BrainEvent } from '@crowd-control/assistant-runtime';
 import type { BrainAdapter } from './brain-adapter.ts';
+import { noticeMark } from './service-speech.ts';
 import type { TerminalBrain } from './terminal-brain.ts';
+
+type Listener = (event: BrainEvent) => void;
+
+function spokenByTheRoot(
+  listener: Listener,
+  { attached, language }: { attached: () => boolean; language: () => SpeechLanguage },
+): Listener {
+  const marked = new Set<string>();
+  return (event) => {
+    if (!attached()) {
+      listener(event);
+      return;
+    }
+    if (event.kind === 'piece' && !marked.has(event.turnId)) {
+      marked.add(event.turnId);
+      listener({ ...event, text: `${noticeMark(language())} ${event.text.trimStart()}` });
+      return;
+    }
+    if (event.kind === 'done' || event.kind === 'failed') marked.delete(event.turnId);
+    listener(event.kind === 'done' ? { ...event, notice: true } : event);
+  };
+}
 
 export function createSyncedBrain(parts: {
   service: BrainAdapter;
   terminal: TerminalBrain;
   inTerminal: () => boolean;
   project?: () => TerminalBrain | null;
-  projects?: { listen: (listener: (event: BrainEvent) => void) => () => void };
+  projects?: { listen: (listener: Listener) => () => void };
+  language?: () => SpeechLanguage;
 }): BrainAdapter {
   const { service, terminal, inTerminal } = parts;
   const project = parts.project ?? (() => null);
+  const root = {
+    attached: () => project() !== null,
+    language: parts.language ?? ((): SpeechLanguage => 'pt-BR'),
+  };
   return {
-    listen: (listener: (event: BrainEvent) => void) => {
-      const leaveService = service.listen(listener);
-      const leaveTerminal = terminal.listen(listener);
+    listen: (listener: Listener) => {
+      const leaveService = service.listen(spokenByTheRoot(listener, root));
+      const leaveTerminal = terminal.listen(spokenByTheRoot(listener, root));
       const leaveProjects = parts.projects?.listen(listener) ?? (() => undefined);
       return () => {
         leaveService();
@@ -24,7 +53,7 @@ export function createSyncedBrain(parts: {
     },
     send: (turn) => {
       const attached = project();
-      if (attached !== null) attached.send(turn);
+      if (attached !== null && turn.answersNotice === undefined) attached.send(turn);
       else if (inTerminal()) terminal.send(turn);
       else service.send(turn);
     },

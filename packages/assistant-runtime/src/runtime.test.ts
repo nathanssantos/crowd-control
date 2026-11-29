@@ -2074,3 +2074,92 @@ describe('a new request to a project conversation that is working', () => {
     expect(rig.runtime.status().pendingRequest).toBeNull();
   });
 });
+
+describe('a reply goes to whoever spoke last', () => {
+  const DELAY = 3000;
+  const PROJECT = {
+    folder: '/dev/shop',
+    sessionId: 'session-1',
+    terminalId: 'terminal-1',
+    origin: 'opened' as const,
+    title: 'Corrige o frete',
+    canType: true,
+  };
+  const NOTICE = 'Aviso: a sessão do seletor mandou outra pergunta.';
+
+  function attached() {
+    const listeners: ((event: BrainEvent) => void)[] = [];
+    const sent: BrainTurn[] = [];
+    const brain: Brain = {
+      listen: (listener) => {
+        listeners.push(listener);
+        return () => undefined;
+      },
+      send: (turn) => sent.push(turn),
+      interrupt: () => undefined,
+    };
+    const emit = (event: BrainEvent) => {
+      for (const listener of listeners) listener(event);
+    };
+    const rig = bench({ projectRequestDelayMs: DELAY }, { brain });
+    rig.runtime.setProjectConversation(PROJECT);
+    const spokenTurn = (turn: { turnId: string; text: string; notice: boolean }) => {
+      emit({ kind: 'piece', turnId: turn.turnId, text: turn.text });
+      emit({ kind: 'done', turnId: turn.turnId, waitsForYou: false, notice: turn.notice });
+      rig.clock.advance(LONG / 20);
+    };
+    const inConversation = () => {
+      rig.runtime.talk('tap');
+      rig.say('como está o frete');
+      rig.clock.advance(DELAY);
+      spokenTurn({ turnId: sent.at(-1)?.turnId ?? '', text: 'O frete está certo.', notice: false });
+    };
+    return { rig, sent, spokenTurn, inConversation };
+  }
+
+  it('a request spoken in the window right after a notice answers that notice and goes at once', () => {
+    const { rig, sent, spokenTurn, inConversation } = attached();
+    inConversation();
+    spokenTurn({ turnId: 'service-1', text: NOTICE, notice: true });
+    expect(rig.runtime.status().conversation).toBe('open');
+    rig.say('tá, tudo bem, eu já respondi ela');
+    expect(rig.runtime.status().pendingRequest).toBeNull();
+    expect(sent.at(-1)).toMatchObject({
+      text: 'tá, tudo bem, eu já respondi ela',
+      answersNotice: 'service-1',
+    });
+  });
+
+  it('a request spoken after a project answer still goes to the project conversation, shown first', () => {
+    const { rig, sent, inConversation } = attached();
+    inConversation();
+    rig.say('então abre o PR');
+    expect(rig.runtime.status().pendingRequest?.text).toBe('então abre o PR');
+    rig.clock.advance(DELAY);
+    expect(sent.at(-1)?.text).toBe('então abre o PR');
+    expect(sent.at(-1)).not.toHaveProperty('answersNotice');
+  });
+
+  it('after the window of the notice closes, a request goes to the project conversation again', () => {
+    const { rig, sent, spokenTurn, inConversation } = attached();
+    inConversation();
+    spokenTurn({ turnId: 'service-1', text: NOTICE, notice: true });
+    rig.clock.advance(LONG);
+    expect(rig.runtime.status().conversation).toBe('asleep');
+    rig.runtime.talk('tap');
+    rig.say('já respondi');
+    rig.clock.advance(DELAY);
+    expect(sent.at(-1)?.text).toBe('já respondi');
+    expect(sent.at(-1)).not.toHaveProperty('answersNotice');
+  });
+
+  it('a notice spoken while the conversation sleeps opens no window to answer it', () => {
+    const { rig, sent, spokenTurn } = attached();
+    spokenTurn({ turnId: 'service-1', text: NOTICE, notice: true });
+    rig.runtime.talk('tap');
+    rig.say('já respondi');
+    rig.clock.advance(DELAY);
+    expect(sent.at(-1)).toMatchObject({ text: 'já respondi' });
+    expect(sent.at(-1)).not.toHaveProperty('answersNotice');
+  });
+});
