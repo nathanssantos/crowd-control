@@ -9,4 +9,5 @@ export interface ProjectConversationChoice {
     { opened: OpenedConversation | null } | { refused: 'open_elsewhere'; message: string }
   >;
   detach: (folder: string, reason: 'asked') => boolean;
+  follow?: (folder: string) => void;
 }

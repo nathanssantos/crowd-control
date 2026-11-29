@@ -56,6 +56,7 @@ function bench(
     history?: ProjectSession[];
     claimed?: boolean;
     alive?: (pid: number) => boolean;
+    now?: () => Date;
   } = {},
 ) {
   const dataDirectory = mkdtempSync(join(tmpdir(), 'project-conversation-'));
@@ -107,6 +108,7 @@ function bench(
         every: () => () => undefined,
       }),
     newToken: () => 'token-1',
+    ...(options.now === undefined ? {} : { now: options.now }),
   });
   projects.listen((event) => brainEvents.push(event));
   const settle = () =>
@@ -460,5 +462,181 @@ describe('reopening a conversation here', () => {
     expect(events.some((event) => event.type === 'assistant.project_conversation_detached')).toBe(
       false,
     );
+  });
+});
+
+describe('following the live conversation of the folder', () => {
+  const FOLDER = '/dev/shop';
+  const attachedEvents = (events: DomainEvent[]) =>
+    events.filter((event) => event.type === 'assistant.project_conversation_attached');
+  const detachedEvents = (events: DomainEvent[]) =>
+    events.filter((event) => event.type === 'assistant.project_conversation_detached');
+  const clockAt = (iso: string) => {
+    const clock = { at: iso };
+    return { clock, now: () => new Date(clock.at) };
+  };
+
+  it('attaches the running VS Code session of the folder with the newest activity, never one elsewhere, dead or from the history', () => {
+    const sessions = [
+      session({ id: 'vscode-older', lastActivityAt: '2026-11-29T10:01:00.000Z' }),
+      session({ id: 'vscode-newest', lastActivityAt: '2026-11-29T10:03:00.000Z' }),
+      session({
+        id: 'iterm-newer',
+        termProgram: 'iTerm.app',
+        lastActivityAt: '2026-11-29T10:09:00.000Z',
+      }),
+      session({ id: 'vscode-dead', pid: 999, lastActivityAt: '2026-11-29T10:08:00.000Z' }),
+      session({
+        id: 'other-folder',
+        directory: '/dev/blog',
+        lastActivityAt: '2026-11-29T10:07:00.000Z',
+      }),
+    ];
+    const { projects } = bench({
+      sessions,
+      alive: (pid) => pid !== 999,
+      history: [
+        {
+          sessionId: 'old',
+          title: 'x',
+          lastActivityAt: '2026-11-29T11:00:00.000Z',
+          place: 'history',
+        },
+      ],
+    });
+    projects.follow(FOLDER);
+    expect(projects.current(FOLDER)?.conversation).toMatchObject({
+      sessionId: 'vscode-newest',
+      origin: 'running',
+      canType: true,
+    });
+  });
+
+  it('with no running VS Code session in the folder, nothing is attached', () => {
+    const { projects, events } = bench({
+      sessions: [session({ termProgram: 'iTerm.app' })],
+      history: [{ sessionId: 'old', title: 'x', lastActivityAt: '', place: 'history' }],
+    });
+    projects.follow(FOLDER);
+    expect(projects.current(FOLDER)).toBeNull();
+    expect(events).toEqual([]);
+  });
+
+  it('a newer conversation started in the folder becomes the attached one', () => {
+    const sessions = [session({ id: 'first', lastActivityAt: '2026-11-29T10:01:00.000Z' })];
+    const { projects, events } = bench({ sessions });
+    projects.follow(FOLDER);
+    sessions.push(session({ id: 'second', lastActivityAt: '2026-11-29T10:02:00.000Z' }));
+    projects.follow(FOLDER);
+    expect(projects.current(FOLDER)?.conversation.sessionId).toBe('second');
+    expect(detachedEvents(events)).toEqual([
+      {
+        type: 'assistant.project_conversation_detached',
+        payload: { folder: FOLDER, reason: 'replaced' },
+      },
+    ]);
+  });
+
+  it('following the session already attached records nothing, however often it looks', () => {
+    const { projects, events } = bench({ sessions: [session({})] });
+    projects.follow(FOLDER);
+    projects.follow(FOLDER);
+    projects.follow(FOLDER);
+    expect(attachedEvents(events)).toHaveLength(1);
+    expect(detachedEvents(events)).toEqual([]);
+  });
+
+  it('choosing the session already attached records nothing and keeps it', async () => {
+    const { projects, events } = bench({ sessions: [session({})] });
+    await projects.attach(FOLDER, { sessionId: 'session-running' });
+    const before = projects.current(FOLDER)?.brain;
+    for (let click = 0; click < 3; click += 1) {
+      await projects.attach(FOLDER, { sessionId: 'session-running' });
+    }
+    expect(attachedEvents(events)).toHaveLength(1);
+    expect(detachedEvents(events)).toEqual([]);
+    expect(projects.current(FOLDER)?.brain).toBe(before);
+  });
+
+  it('when the attached session ends, the next running one is attached, and with none left it stays detached', () => {
+    const sessions = [
+      session({ id: 'newest', lastActivityAt: '2026-11-29T10:03:00.000Z' }),
+      session({ id: 'next', lastActivityAt: '2026-11-29T10:02:00.000Z' }),
+    ];
+    const { projects, events } = bench({ sessions });
+    projects.follow(FOLDER);
+    projects.observed({ hook_event_name: 'SessionEnd', session_id: 'newest' });
+    expect(projects.current(FOLDER)?.conversation.sessionId).toBe('next');
+    sessions.splice(0, sessions.length);
+    projects.watch(envelope({ type: 'terminal.session_closed', payload: { terminalId: 'next' } }));
+    expect(projects.current(FOLDER)).toBeNull();
+    expect(detachedEvents(events).map((event) => event.payload)).toEqual([
+      { folder: FOLDER, reason: 'session_ended' },
+      { folder: FOLDER, reason: 'session_ended' },
+    ]);
+  });
+
+  it('a session that ended is not attached again while it shows no newer activity', () => {
+    const sessions = [session({ id: 'ended', lastActivityAt: '2026-11-29T10:03:00.000Z' })];
+    const { clock, now } = clockAt('2026-11-29T10:04:00.000Z');
+    const { projects } = bench({ sessions, now });
+    projects.follow(FOLDER);
+    projects.observed({ hook_event_name: 'SessionEnd', session_id: 'ended' });
+    projects.follow(FOLDER);
+    expect(projects.current(FOLDER)).toBeNull();
+    clock.at = '2026-11-29T10:06:00.000Z';
+    sessions[0] = session({ id: 'ended', lastActivityAt: '2026-11-29T10:05:00.000Z' });
+    projects.follow(FOLDER);
+    expect(projects.current(FOLDER)?.conversation.sessionId).toBe('ended');
+  });
+
+  it("a person's choice holds until another running session in the folder shows activity newer than the choice", async () => {
+    const sessions = [
+      session({ id: 'newest', lastActivityAt: '2026-11-29T10:03:00.000Z' }),
+      session({ id: 'chosen', lastActivityAt: '2026-11-29T10:01:00.000Z' }),
+    ];
+    const { now } = clockAt('2026-11-29T10:05:00.000Z');
+    const { projects } = bench({ sessions, now });
+    await projects.attach(FOLDER, { sessionId: 'chosen' });
+    projects.follow(FOLDER);
+    expect(projects.current(FOLDER)?.conversation.sessionId).toBe('chosen');
+    sessions[1] = session({ id: 'chosen', lastActivityAt: '2026-11-29T10:06:00.000Z' });
+    projects.follow(FOLDER);
+    expect(projects.current(FOLDER)?.conversation.sessionId).toBe('chosen');
+    sessions[0] = session({ id: 'newest', lastActivityAt: '2026-11-29T10:07:00.000Z' });
+    projects.follow(FOLDER);
+    expect(projects.current(FOLDER)?.conversation.sessionId).toBe('newest');
+  });
+
+  it("choosing the assistant's own conversation keeps the folder detached until a session there shows activity newer than the choice", () => {
+    const sessions = [session({ lastActivityAt: '2026-11-29T10:03:00.000Z' })];
+    const { now } = clockAt('2026-11-29T10:05:00.000Z');
+    const { projects } = bench({ sessions, now });
+    projects.follow(FOLDER);
+    projects.detach(FOLDER, 'asked');
+    projects.follow(FOLDER);
+    expect(projects.current(FOLDER)).toBeNull();
+    sessions[0] = session({ lastActivityAt: '2026-11-29T10:06:00.000Z' });
+    projects.follow(FOLDER);
+    expect(projects.current(FOLDER)?.conversation.sessionId).toBe('session-running');
+  });
+
+  it('a conversation the service opened is not replaced while it waits to learn its session', async () => {
+    const sessions: TerminalSession[] = [];
+    const { now } = clockAt('2026-11-29T10:00:00.000Z');
+    const { projects } = bench({ sessions, now });
+    await projects.attach(FOLDER, { sessionId: null });
+    sessions.push(session({ id: 'its-own', lastActivityAt: '2026-11-29T10:01:00.000Z' }));
+    projects.follow(FOLDER);
+    expect(projects.current(FOLDER)?.conversation).toMatchObject({
+      origin: 'opened',
+      sessionId: null,
+    });
+    projects.hookTarget('token-1')?.sessionSeen?.('its-own');
+    projects.follow(FOLDER);
+    expect(projects.current(FOLDER)?.conversation).toMatchObject({
+      origin: 'opened',
+      sessionId: 'its-own',
+    });
   });
 });

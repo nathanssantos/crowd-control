@@ -66,6 +66,7 @@ export interface ProjectConversationsOptions {
   }) => TerminalBrain;
   seen?: (folder: string, seen: TerminalSeen) => void;
   newToken?: () => string;
+  now?: () => Date;
 }
 
 export interface AttachedProject {
@@ -86,6 +87,7 @@ export interface ProjectConversationsService {
   list: (folder: string) => ProjectConversations;
   attach: (folder: string, choice: AttachChoice) => Promise<AttachOutcome>;
   detach: (folder: string, reason: End) => boolean;
+  follow: (folder: string) => void;
   commandFor: (
     purpose: Extract<TerminalPurpose, { kind: 'project_conversation' }>,
   ) => TerminalCommand;
@@ -132,6 +134,9 @@ interface Conversations {
   held: Map<string, Held>;
   opening: Map<string, string>;
   listeners: Set<(event: BrainEvent) => void>;
+  chosenAt: Map<string, number>;
+  endedAt: Map<string, number>;
+  now: () => number;
   keyOf: (folder: string) => string;
   list: (folder: string) => ProjectConversations;
   detach: (folder: string, reason: End) => boolean;
@@ -170,6 +175,9 @@ function removeHeld(core: Conversations, { key, reason }: { key: string; reason:
   const found = core.held.get(key);
   if (!found) return false;
   core.held.delete(key);
+  if (reason === 'session_ended' && found.conversation.sessionId !== null) {
+    core.endedAt.set(found.conversation.sessionId, core.now());
+  }
   for (const file of found.files) rmSync(file, { force: true });
   found.brain.closed();
   core.options.record({
@@ -194,6 +202,9 @@ function createConversations(options: ProjectConversationsOptions): Conversation
     held,
     opening,
     listeners: new Set(),
+    chosenAt: new Map(),
+    endedAt: new Map(),
+    now: () => (options.now ?? (() => new Date()))().getTime(),
     keyOf,
     list,
     detach: (folder, reason) => removeHeld(core, { key: keyOf(folder), reason }),
@@ -253,17 +264,16 @@ function hold(core: Conversations, holding: Holding): Held {
   return entry;
 }
 
+function runsNow(options: ProjectConversationsOptions, session: TerminalSession): boolean {
+  const isAlive = options.isAlive ?? (() => true);
+  return session.pid === null || session.pid === undefined || isAlive(session.pid);
+}
+
 function liveSession(
   options: ProjectConversationsOptions,
   sessionId: string,
 ): TerminalSession | undefined {
-  const isAlive = options.isAlive ?? (() => true);
-  return options
-    .sessions()
-    .find(
-      (each) =>
-        each.id === sessionId && (each.pid === null || each.pid === undefined || isAlive(each.pid)),
-    );
+  return options.sessions().find((each) => each.id === sessionId && runsNow(options, each));
 }
 
 async function openInNewTerminal(
@@ -315,25 +325,116 @@ function attachRunning(
   };
 }
 
+function stillTheSame(
+  here: ProjectConversation,
+  { live, reopen }: { live: TerminalSession | undefined; reopen: boolean },
+): boolean {
+  if (here.origin === 'opened') return true;
+  if (live === undefined) return false;
+  const inVsCode = live.termProgram === 'vscode';
+  return inVsCode === here.canType && (inVsCode || !reopen);
+}
+
 function createAttach(
   core: Conversations,
   newToken: () => string,
 ): ProjectConversationsService['attach'] {
   return async (folder, { sessionId, reopen = false }) => {
     const here = core.held.get(core.keyOf(folder))?.conversation;
-    if (sessionId !== null && here?.origin === 'opened' && here.sessionId === sessionId) {
+    const live = sessionId === null ? undefined : liveSession(core.options, sessionId);
+    if (
+      sessionId !== null &&
+      here?.sessionId === sessionId &&
+      stillTheSame(here, { live, reopen })
+    ) {
+      markChosen(core, folder);
       return { attached: here, opened: null };
     }
-    const live = sessionId === null ? undefined : liveSession(core.options, sessionId);
     if (live !== undefined && reopen && live.termProgram !== 'vscode') {
       return { refused: 'open_elsewhere', message: STILL_OPEN_ELSEWHERE };
     }
     core.detach(folder, 'replaced');
+    markChosen(core, folder);
     if (live !== undefined && sessionId !== null) {
       return attachRunning(core, { folder, sessionId, live });
     }
     return openInNewTerminal({ core, newToken }, { folder, sessionId });
   };
+}
+
+function chosenEntry(core: Conversations, folder: string): [string, number] | undefined {
+  return [...core.chosenAt].find(([key]) => sameFolder(key, folder));
+}
+
+function markChosen(core: Conversations, folder: string): void {
+  const before = chosenEntry(core, folder);
+  if (before !== undefined) core.chosenAt.delete(before[0]);
+  core.chosenAt.set(folder, core.now());
+}
+
+function endedBeforeItsLastActivity(core: Conversations, session: TerminalSession): boolean {
+  const endedAt = core.endedAt.get(session.id);
+  return endedAt !== undefined && Date.parse(session.lastActivityAt) <= endedAt;
+}
+
+function followableSessions(core: Conversations, folder: string): TerminalSession[] {
+  const { options } = core;
+  return options
+    .sessions()
+    .filter(
+      (session) =>
+        session.termProgram === 'vscode' &&
+        sameFolder(session.directory, folder) &&
+        runsNow(options, session) &&
+        !endedBeforeItsLastActivity(core, session),
+    )
+    .sort((left, right) => Date.parse(right.lastActivityAt) - Date.parse(left.lastActivityAt));
+}
+
+function choiceStillHolds(
+  core: Conversations,
+  { folder, followable }: { folder: string; followable: TerminalSession[] },
+): boolean {
+  const chosen = chosenEntry(core, folder);
+  if (chosen === undefined) return false;
+  const [key, chosenAt] = chosen;
+  const attachedId = core.held.get(core.keyOf(folder))?.conversation.sessionId ?? null;
+  const newerElsewhere = followable.some(
+    (session) => session.id !== attachedId && Date.parse(session.lastActivityAt) > chosenAt,
+  );
+  if (!newerElsewhere) return true;
+  core.chosenAt.delete(key);
+  return false;
+}
+
+function waitsForItsOwnSession(core: Conversations, folder: string): boolean {
+  const here = core.held.get(core.keyOf(folder))?.conversation;
+  const opening = [...core.opening.keys()].some((key) => sameFolder(key, folder));
+  return opening || (here?.origin === 'opened' && here.sessionId === null);
+}
+
+function followTheNewest(core: Conversations, folder: string): void {
+  if (waitsForItsOwnSession(core, folder)) return;
+  const followable = followableSessions(core, folder);
+  if (choiceStillHolds(core, { folder, followable })) return;
+  const here = core.held.get(core.keyOf(folder))?.conversation ?? null;
+  const newest = followable[0];
+  if (newest === undefined) {
+    const attachedEnded =
+      here?.origin === 'running' &&
+      here.sessionId !== null &&
+      liveSession(core.options, here.sessionId) === undefined;
+    if (attachedEnded) core.detach(folder, 'session_ended');
+    return;
+  }
+  if (here?.sessionId === newest.id) return;
+  core.detach(folder, 'replaced');
+  attachRunning(core, { folder, sessionId: newest.id, live: newest });
+}
+
+function endAndFollow(core: Conversations, key: string): void {
+  core.detach(key, 'session_ended');
+  followTheNewest(core, key);
 }
 
 function writeOwnerOnly(file: string, text: string): string {
@@ -384,7 +485,7 @@ function hookTargetFor(core: Conversations, token: string): HookTarget | null {
   return {
     brain: entry.brain,
     ended: () => {
-      core.detach(key, 'session_ended');
+      endAndFollow(core, key);
     },
     waiting: (waits) => {
       markWaiting(core, { entry, waits });
@@ -432,6 +533,7 @@ function observeHook(core: Conversations, raw: unknown): void {
   const hook = (raw ?? {}) as Observed;
   const sessionId = textOf(hook.session_id);
   if (sessionId === null || textOf(hook.agent_id) !== null) return;
+  if (hook.hook_event_name === 'SessionEnd') core.endedAt.set(sessionId, core.now());
   const found = runningEntry(core, sessionId);
   if (!found) return;
   const [key, entry] = found;
@@ -443,7 +545,7 @@ function observeHook(core: Conversations, raw: unknown): void {
       entry.brain.stopped(observedStop(hook));
       return;
     case 'SessionEnd':
-      core.detach(key, 'session_ended');
+      endAndFollow(core, key);
       return;
     default:
   }
@@ -468,7 +570,7 @@ function watchTerminals(core: Conversations, event: EventEnvelope): void {
   }
   if (event.type === 'terminal.session_closed') {
     const found = runningEntry(core, event.payload.terminalId);
-    if (found) core.detach(found[0], 'session_ended');
+    if (found) endAndFollow(core, found[0]);
   }
 }
 
@@ -480,7 +582,13 @@ export function createProjectConversations(
   return {
     list: core.list,
     attach: createAttach(core, newToken),
-    detach: core.detach,
+    detach: (folder, reason) => {
+      if (reason === 'asked') markChosen(core, folder);
+      return core.detach(folder, reason);
+    },
+    follow: (folder) => {
+      followTheNewest(core, folder);
+    },
     commandFor: (purpose) => conversationCommand(core, purpose),
     current: (folder) => core.held.get(core.keyOf(folder)) ?? null,
     hookTarget: (token) => hookTargetFor(core, token),

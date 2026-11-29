@@ -72,9 +72,13 @@ function refused(reply: FastifyReply, body: ErrorResponse) {
   return reply.code(409).send(body);
 }
 
+function projectFolderOf(assistant: AssistantHost): string {
+  return assistant.windowFolder() ?? assistant.conversations().folder;
+}
+
 function registerIdentityRoutes(
   server: FastifyInstance,
-  { assistant, pendingRequests }: AssistantRoutes,
+  { assistant, pendingRequests, projects }: AssistantRoutes,
 ): void {
   server.post(ASSISTANT_PENDING_REQUEST_ROUTE, async (request, reply) => {
     const { action } = pendingRequestBodySchema.parse(request.body);
@@ -90,7 +94,9 @@ function registerIdentityRoutes(
 
   server.post(ASSISTANT_OF_WINDOW_ROUTE, (request) => {
     const { folders, windowId } = windowFoldersBodySchema.parse(request.body);
-    return { assistant: assistant.windowAssistant(folders, windowId) };
+    const windowAssistant = assistant.windowAssistant(folders, windowId);
+    projects?.follow?.(projectFolderOf(assistant));
+    return { assistant: windowAssistant };
   });
 
   server.post(ASSISTANT_IDENTITY_ROUTE, async (request, reply) => {
@@ -160,7 +166,7 @@ function registerConversationRoutes(
   server: FastifyInstance,
   { assistant, projects }: AssistantRoutes,
 ): void {
-  const projectFolder = () => assistant.windowFolder() ?? assistant.conversations().folder;
+  const projectFolder = () => projectFolderOf(assistant);
   const conversations = (): AssistantConversations => {
     const known = assistant.conversations();
     return projects ? { ...known, project: projects.list(projectFolder()) } : known;

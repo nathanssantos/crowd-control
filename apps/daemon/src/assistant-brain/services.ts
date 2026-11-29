@@ -920,13 +920,17 @@ function createProjectSettings(
   });
 }
 
+function windowFolderOf(context: ServiceContext): string {
+  const host = context.options.host();
+  return host.windowFolder?.() ?? host.conversations?.().folder ?? context.home();
+}
+
 function createProjectSide(parts: WiringParts) {
   const { context, knowledge, commands } = parts;
   const { options } = context;
   const { config } = options;
   const wanted = createProjectWanted(context);
-  const windowFolder = () =>
-    options.host().windowFolder?.() ?? options.host().conversations?.().folder ?? context.home();
+  const windowFolder = () => windowFolderOf(context);
   const sameFolderAsWindow = (folder: string) => sameFolder(folder, windowFolder());
   const directoryOf = (folder: string) =>
     configDirectoryOf({ context, lookup: knowledge.lookup }, folder);
@@ -960,6 +964,7 @@ function createProjectSide(parts: WiringParts) {
     seen: (folder, seen) => {
       if (sameFolderAsWindow(folder)) projectSettings.seen(seen);
     },
+    now: options.now,
   });
   const currentProject = () => projects.current(windowFolder());
   const projectSettings = createProjectSettings(parts, {
@@ -1122,10 +1127,16 @@ interface Running {
   checker: WarmChecker;
   handOver: HandOverService;
   projects: ProjectConversationsService;
+  followWindow: () => void;
   notices: Notices;
   terminalSettings: TerminalSettings;
   projectSettings: TerminalSettings;
 }
+
+const SESSIONS_CHANGED: ReadonlySet<string> = new Set([
+  'terminal.session_seen',
+  'terminal.session_closed',
+]);
 
 function followTerminal(running: Running, event: EventEnvelope): void {
   const { terminalSettings, projectSettings, handOver } = running;
@@ -1170,6 +1181,7 @@ function followEvent(running: Running, event: EventEnvelope): void {
   }
   running.handOver.watch(event);
   running.projects.watch(event);
+  if (SESSIONS_CHANGED.has(event.type)) queueMicrotask(running.followWindow);
   followTerminal(running, event);
   if (!event.type.startsWith('assistant.')) queueMicrotask(notices.collect);
 }
@@ -1184,6 +1196,7 @@ function startAndStop(running: Running): Pick<AssistantBrainServices, 'start' | 
       unsubscribe = options.store.subscribe((event) => {
         followEvent(running, event);
       });
+      running.followWindow();
       await ensureAssistantHome(context.home(), options.git ?? runGit);
     },
     stop: () => {
@@ -1291,6 +1304,9 @@ function createBrains(wiring: WiringParts, gate: AssistantGate) {
   const serviceBrain = createServiceBrain({ ...wiring, ...tools, gate });
   const { terminalBrain, terminalSettings } = createTerminalSide(wiring, gate);
   const { projects, projectSettings, currentProject, projectOptions } = createProjectSide(wiring);
+  const followWindow = () => {
+    projects.follow(windowFolderOf(wiring.context));
+  };
   const brain = createSyncedBrain({
     service: serviceBrain,
     terminal: terminalBrain,
@@ -1306,6 +1322,7 @@ function createBrains(wiring: WiringParts, gate: AssistantGate) {
     projects,
     projectSettings,
     projectOptions,
+    followWindow,
     brain,
   };
 }
