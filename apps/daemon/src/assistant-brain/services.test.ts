@@ -485,7 +485,7 @@ describe('the assistant brain, wired in the service', () => {
     manager.updateSettings({ assistant: { effort: 'medium' } });
     await services.handOver.open();
     const { command } = await services.handOver.commandFor();
-    expect(command).toContain("--model 'sonnet' --effort 'medium'");
+    expect(command).toContain("--model 'opus' --effort 'medium'");
     const transcript = join(dataDirectory, 'session.jsonl');
     writeFileSync(transcript, '');
     const secret = readFileSync(join(dataDirectory, ASSISTANT_TOOLS_SECRET_FILE), 'utf8').trim();

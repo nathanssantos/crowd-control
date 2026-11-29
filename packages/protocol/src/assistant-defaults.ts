@@ -10,7 +10,7 @@ export const DEFAULT_ASSISTANT_VALUES = {
   endOfSpeechMs: 1000,
   home: null,
   personaPath: null,
-  model: 'sonnet',
+  model: 'opus',
   voice: 'pm_alex',
   voiceOn: true,
   speechVolume: 0.8,
@@ -22,5 +22,5 @@ export const DEFAULT_ASSISTANT_VALUES = {
   autonomy: 'auto',
   secretFiles: {},
   color: null,
-  effort: null,
+  effort: 'medium',
 };

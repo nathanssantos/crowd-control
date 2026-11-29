@@ -26,7 +26,7 @@ import {
 const CHOICES = {
   models: FALLBACK_ASSISTANT_MODELS,
   model: DEFAULT_ASSISTANT_SETTINGS.model,
-  effort: null,
+  effort: DEFAULT_ASSISTANT_SETTINGS.effort,
 };
 const FACE = { url: 'http://127.0.0.1:4999/assistant?surface=widget', token: 'secret' };
 
@@ -265,16 +265,16 @@ describe('the real voice pipeline in the native mode', () => {
     }
     const submenu = (label: string) =>
       (voice.menus.at(-1) as Entry[]).find((entry) => entry.label === label)?.items ?? [];
-    expect(submenu('Modelo').find((entry) => entry.checked)?.label).toBe('Sonnet');
-    expect(submenu('Esforço').find((entry) => entry.checked)?.label).toBe('Padrão do modelo');
-    voice.window({ kind: 'menu_selected', id: 'assistant.model:opus' });
+    expect(submenu('Modelo').find((entry) => entry.checked)?.label).toBe('Opus');
+    expect(submenu('Esforço').find((entry) => entry.checked)?.label).toBe('Médio');
+    voice.window({ kind: 'menu_selected', id: 'assistant.model:sonnet' });
     voice.window({ kind: 'menu_selected', id: 'assistant.effort:high' });
     await settle();
     expect(assistantSettingsOf(manager.snapshot().settings)).toMatchObject({
-      model: 'opus',
+      model: 'sonnet',
       effort: 'high',
     });
-    expect(submenu('Modelo').find((entry) => entry.checked)?.label).toBe('Opus');
+    expect(submenu('Modelo').find((entry) => entry.checked)?.label).toBe('Sonnet');
     expect(submenu('Esforço').find((entry) => entry.checked)?.label).toBe('Alto');
     voice.window({ kind: 'menu_selected', id: 'assistant.effort:default' });
     await settle();

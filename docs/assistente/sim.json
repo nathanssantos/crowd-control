@@ -1,13 +1,34 @@
 {
   "version": 3,
-  "harness": ["packages/assistant-brain/src/prompt.ts", "packages/assistant-runtime/src/default-persona.md", "packages/assistant-brain/src/checker.ts", "packages/assistant-brain/src/judge.ts", "packages/assistant-brain/src/tool-server.ts", "packages/assistant-gate/src/declarations.ts", "voice/src/assistant_voice/vad.py", "voice/src/assistant_voice/transcript_quality.py", "voice/src/assistant_voice/request_text.py"],
+  "harness": [
+    "packages/assistant-brain/src/prompt.ts",
+    "packages/assistant-runtime/src/default-persona.md",
+    "packages/assistant-brain/src/checker.ts",
+    "packages/assistant-brain/src/judge.ts",
+    "packages/assistant-brain/src/tool-server.ts",
+    "packages/assistant-gate/src/declarations.ts",
+    "voice/src/assistant_voice/vad.py",
+    "voice/src/assistant_voice/transcript_quality.py",
+    "voice/src/assistant_voice/request_text.py"
+  ],
   "sessions": {
     "A": "sessao-2026-11-28T22-53-02-001Z",
     "B": "sessao-2026-11-29T00-38-06-877Z",
     "C": "sessao-2026-11-29T10-32-07-668Z"
   },
-  "models": ["claude-sonnet-5-5", "voice-pipeline"],
-  "domains": ["conversation", "browser", "voice", "cost", "gate", "harness"],
+  "models": [
+    "claude-opus-5-5",
+    "claude-sonnet-5-5",
+    "voice-pipeline"
+  ],
+  "domains": [
+    "conversation",
+    "browser",
+    "voice",
+    "cost",
+    "gate",
+    "harness"
+  ],
   "paths": {
     "brain": "packages/assistant-brain/src",
     "gate": "packages/assistant-gate/src",
@@ -16,10 +37,8 @@
     "runtime": "packages/assistant-runtime/src",
     "protocol": "packages/protocol/src"
   },
-  "nextId": 14,
-  "aliases": {
-
-  },
+  "nextId": 15,
+  "aliases": {},
   "covered": {
     "packages/assistant-brain/src/prompt.ts": {
       "sha256": "f31d3eb3a39636997acce39f061026cbb40dc48486305268adf49def88c961b9",
@@ -70,7 +89,12 @@
           "observed": "B: 0/12 turns with unsolicited status",
           "model": "claude-sonnet-5-5",
           "domain": "conversation",
-          "files": ["brain:prompt.ts", "brain:tool-server.ts", "brain:brain.ts", "daemon:brain-adapter.ts"],
+          "files": [
+            "brain:prompt.ts",
+            "brain:tool-server.ts",
+            "brain:brain.ts",
+            "daemon:brain-adapter.ts"
+          ],
           "commit": "71c3aea",
           "kept": true
         }
@@ -87,7 +111,11 @@
           "observed": "proof: 6.8k; 9.6-9.7k with servers; B: US$ 0.03-0.04, 23.4k cache tokens",
           "model": "claude-sonnet-5-5",
           "domain": "cost",
-          "files": ["brain:tool-server.ts", "gate:declarations.ts", "brain:brain.ts"],
+          "files": [
+            "brain:tool-server.ts",
+            "gate:declarations.ts",
+            "brain:brain.ts"
+          ],
           "commit": "71c3aea",
           "kept": true
         }
@@ -104,7 +132,10 @@
           "observed": "B: not isolated, 32 s after 9 tool calls; isolated run untested",
           "model": "claude-sonnet-5-5",
           "domain": "conversation",
-          "files": ["daemon:brain-adapter.ts", "daemon:services.ts"],
+          "files": [
+            "daemon:brain-adapter.ts",
+            "daemon:services.ts"
+          ],
           "commit": "71c3aea",
           "kept": true
         }
@@ -121,7 +152,9 @@
           "observed": "proof: \"Conferindo o campo.\"; owner: it narrates the request",
           "model": "claude-sonnet-5-5",
           "domain": "conversation",
-          "files": ["brain:prompt.ts"],
+          "files": [
+            "brain:prompt.ts"
+          ],
           "commit": "42568c7",
           "kept": "P4.2"
         },
@@ -132,7 +165,9 @@
           "observed": "C: 19/20 no narration, 1 narrated a step; proof: 1 narration",
           "model": "claude-sonnet-5-5",
           "domain": "conversation",
-          "files": ["brain:prompt.ts"],
+          "files": [
+            "brain:prompt.ts"
+          ],
           "commit": "c3ed096",
           "kept": "P4.4"
         },
@@ -154,7 +189,9 @@
           "observed": null,
           "model": "claude-sonnet-5-5",
           "domain": "conversation",
-          "files": ["brain:prompt.ts"],
+          "files": [
+            "brain:prompt.ts"
+          ],
           "commit": "2a8dd13",
           "kept": true
         }
@@ -171,7 +208,9 @@
           "observed": "C: 6/20, never two in a row, 0 in 3 asks",
           "model": "claude-sonnet-5-5",
           "domain": "conversation",
-          "files": ["runtime:default-persona.md"],
+          "files": [
+            "runtime:default-persona.md"
+          ],
           "commit": "421f9a7",
           "kept": true
         }
@@ -188,7 +227,11 @@
           "observed": "B: 0 in 12 turns",
           "model": "voice-pipeline",
           "domain": "voice",
-          "files": ["voice:request_text.py", "voice:phrases.py", "voice:process/engine.py"],
+          "files": [
+            "voice:request_text.py",
+            "voice:phrases.py",
+            "voice:process/engine.py"
+          ],
           "commit": "860255b",
           "kept": true
         }
@@ -205,7 +248,12 @@
           "observed": "corpus: 22->0/96, 0/1,010 lost; C: 0 from 6 min of video; typing untested",
           "model": "voice-pipeline",
           "domain": "voice",
-          "files": ["voice:vad.py", "voice:transcript_quality.py", "voice:transcription.py", "voice:process/engine.py"],
+          "files": [
+            "voice:vad.py",
+            "voice:transcript_quality.py",
+            "voice:transcription.py",
+            "voice:process/engine.py"
+          ],
           "commit": "2894b9c",
           "kept": true
         }
@@ -222,7 +270,10 @@
           "observed": "C: 2/3 clean; 1 read its keys (\"alt+f\")",
           "model": "claude-sonnet-5-5",
           "domain": "browser",
-          "files": ["gate:declarations.ts", "daemon:brain-adapter.ts"],
+          "files": [
+            "gate:declarations.ts",
+            "daemon:brain-adapter.ts"
+          ],
           "commit": "42568c7",
           "kept": true
         },
@@ -233,7 +284,11 @@
           "observed": "proof: checker 1.2 s spare, 1.7 s cold; typing in 7 calls; conversation untested",
           "model": "claude-sonnet-5-5",
           "domain": "browser",
-          "files": ["gate:declarations.ts", "brain:checker.ts", "brain:judge.ts"],
+          "files": [
+            "gate:declarations.ts",
+            "brain:checker.ts",
+            "brain:judge.ts"
+          ],
           "commit": "42568c7",
           "kept": true
         },
@@ -244,7 +299,9 @@
           "observed": null,
           "model": "claude-sonnet-5-5",
           "domain": "browser",
-          "files": ["protocol:assistant-defaults.ts"],
+          "files": [
+            "protocol:assistant-defaults.ts"
+          ],
           "commit": "fda2fe1",
           "kept": true
         },
@@ -255,7 +312,10 @@
           "observed": "tests: rest, warm and close as predicted",
           "model": "claude-sonnet-5-5",
           "domain": "gate",
-          "files": ["brain:checker.ts", "daemon:services.ts"],
+          "files": [
+            "brain:checker.ts",
+            "daemon:services.ts"
+          ],
           "commit": "07d9528",
           "kept": true
         }
@@ -272,7 +332,10 @@
           "observed": "proof: first \"oi\" allowed in 1.3 s; the repeat asked in 1.9 s",
           "model": "claude-sonnet-5-5",
           "domain": "gate",
-          "files": ["brain:checker.ts", "gate:gate.ts"],
+          "files": [
+            "brain:checker.ts",
+            "gate:gate.ts"
+          ],
           "commit": "80316f9",
           "kept": true
         }
@@ -289,7 +352,11 @@
           "observed": "proof: username in 7 calls; password path untested (model refused)",
           "model": "claude-sonnet-5-5",
           "domain": "browser",
-          "files": ["gate:declarations.ts", "gate:browser-facts.ts", "daemon:services.ts"],
+          "files": [
+            "gate:declarations.ts",
+            "gate:browser-facts.ts",
+            "daemon:services.ts"
+          ],
           "commit": "80316f9",
           "kept": true
         }
@@ -306,7 +373,9 @@
           "observed": "proof: 0 calls, refused in words",
           "model": "claude-sonnet-5-5",
           "domain": "browser",
-          "files": ["brain:prompt.ts"],
+          "files": [
+            "brain:prompt.ts"
+          ],
           "commit": "97ad023",
           "kept": "P11.2"
         },
@@ -317,7 +386,9 @@
           "observed": null,
           "model": "claude-sonnet-5-5",
           "domain": "browser",
-          "files": ["brain:prompt.ts"],
+          "files": [
+            "brain:prompt.ts"
+          ],
           "commit": "3b924f0",
           "kept": true
         },
@@ -328,7 +399,11 @@
           "observed": null,
           "model": "claude-sonnet-5-5",
           "domain": "browser",
-          "files": ["brain:prompt.ts", "gate:declarations.ts", "daemon:services.ts"],
+          "files": [
+            "brain:prompt.ts",
+            "gate:declarations.ts",
+            "daemon:services.ts"
+          ],
           "commit": "80316f9",
           "kept": true
         }
@@ -345,7 +420,10 @@
           "observed": "nothing to measure",
           "model": "claude-sonnet-5-5",
           "domain": "harness",
-          "files": ["brain:tool-server.ts", "gate:declarations.ts"],
+          "files": [
+            "brain:tool-server.ts",
+            "gate:declarations.ts"
+          ],
           "commit": "86d6076",
           "kept": true
         }
@@ -362,7 +440,31 @@
           "observed": "corpus: 0 split (5/32 at 400 ms); +0.48 s to utterance; conversation untested",
           "model": "voice-pipeline",
           "domain": "voice",
-          "files": ["voice:vad.py", "voice:process/engine.py", "voice:process/settings.py", "voice:process/main.py"],
+          "files": [
+            "voice:vad.py",
+            "voice:process/engine.py",
+            "voice:process/settings.py",
+            "voice:process/main.py"
+          ],
+          "commit": null,
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": "P14",
+      "rootCause": "Owner: the conversation runs on Opus 5.5 at medium effort, no longer Sonnet 5.5",
+      "records": [
+        {
+          "id": "P14.1",
+          "rationale": "Default model opus, default effort medium; every record above was measured on Sonnet",
+          "predicted": "kept edits still hold; first sentence slower (28/11: Opus 2.8 s, Sonnet 1.1 s)",
+          "observed": null,
+          "model": "claude-opus-5-5",
+          "domain": "conversation",
+          "files": [
+            "protocol:assistant-defaults.ts"
+          ],
           "commit": null,
           "kept": true
         }
