@@ -78,7 +78,7 @@ export function terminalHookSettings(curlFile: string): { hooks: Record<string, 
   };
 }
 
-function sessionFlags(session: { model: string; effort: string | null } | undefined): string[] {
+export function sessionFlags(session: { model: string; effort: string | null } | undefined): string[] {
   if (session === undefined) return [];
   return [
     '--model',

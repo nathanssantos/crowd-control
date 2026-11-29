@@ -69,7 +69,7 @@ import {
   type SessionExtras,
 } from './brain-adapter.ts';
 import { createSyncedBrain } from './synced-brain.ts';
-import { createTerminalBrain, SERVICE_MARK } from './terminal-brain.ts';
+import { createTerminalBrain, SERVICE_MARK, terminalTarget } from './terminal-brain.ts';
 import { TERMINAL_HOOK_PATH } from './terminal-hook.ts';
 import { createTerminalSettings } from './terminal-settings.ts';
 import { createEventCommandChannel, type EventCommandChannel } from './command-channel.ts';
@@ -556,7 +556,7 @@ export function createAssistantBrainServices(
   });
   let handedOverTerminal: () => string | null = () => null;
   const terminalBrain = createTerminalBrain({
-    terminalId: () => handedOverTerminal(),
+    target: () => terminalTarget(handedOverTerminal()),
     commands,
     gate,
     utteranceFor: (text) => flow?.utteranceFor(text) ?? null,
