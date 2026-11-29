@@ -64,9 +64,11 @@ describe('what the service says, in English', () => {
     const servers = [
       { name: 'mail', tools: [{ name: 'purge', annotations: { destructive: true } }] },
     ];
-    const purge = connectorDeclarations(['mail'], servers, CONNECTOR_OVERRIDES).get(
-      'mcp__mail__purge',
-    )!;
+    const purge = connectorDeclarations({
+      allowed: ['mail'],
+      servers,
+      overrides: CONNECTOR_OVERRIDES,
+    }).get('mcp__mail__purge')!;
     expect(purge.speak({}, 'en')).toBe('Destructive action. mail, purge');
     expect(purge.speak({})).toBe('Ação destrutiva. mail, purge');
   });

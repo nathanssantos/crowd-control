@@ -1079,7 +1079,11 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
         .filter(([, declaration]) => reading.isAvailable(declaration))
         .map(([toolName]) => toolName),
     setConnectorTools: (allowed, servers) => {
-      state.connectorTools = connectorDeclarations(allowed, servers, state.connectorOverrides);
+      state.connectorTools = connectorDeclarations({
+        allowed,
+        servers,
+        overrides: state.connectorOverrides,
+      });
     },
     startTurn: (utterance, typed = null) => {
       beginTurn(state, { utterance, typed });

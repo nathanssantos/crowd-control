@@ -405,6 +405,10 @@ function quoted(text: string): string {
   return `“${text}”`;
 }
 
+function searchDetail(label: string, value: string | undefined): string {
+  return value === undefined ? '' : ` ${label} ${quoted(value)}`;
+}
+
 export const SETTING_CHANGE_TOOL = assistantToolId('setting_change');
 export const SETTING_UNDO_TOOL = assistantToolId('setting_undo');
 const FOCUS_TERMINAL_TOOL = assistantToolId('focus_terminal');
@@ -461,7 +465,7 @@ const ASSISTANT_TOOL_DECLARATIONS: [string, ToolDeclaration][] = [
   declare('search_files', {
     classify: (_input, context) => fileAccess(context),
     summarize: ({ path, name, content }) =>
-      `Procurar em ${path}${name === undefined ? '' : ` pelo nome ${quoted(name)}`}${content === undefined ? '' : ` pelo texto ${quoted(content)}`}`,
+      `Procurar em ${path}${searchDetail('pelo nome', name)}${searchDetail('pelo texto', content)}`,
     speak: ({ path }) => `Procurar arquivos na pasta ${spokenName(lastPathPart(path))}`,
   }),
   declare('slack_read', {
@@ -805,29 +809,36 @@ function typedTexts(tool: ExternalBrowserTool, input: Record<string, unknown>): 
   return typedValues(tool, input).join(' ');
 }
 
-function withTyped(sentence: string, typed: string, language: SpeechLanguage = 'pt-BR'): string {
+interface SpokenWithTyped {
+  sentence: string;
+  typed: string;
+}
+
+function withTyped(
+  { sentence, typed }: SpokenWithTyped,
+  language: SpeechLanguage = 'pt-BR',
+): string {
   return typed.length > 0 ? `${sentence}: ${spokenText(typed, language)}` : sentence;
 }
 
-function spokenOfBrowserTool(
-  tool: ExternalBrowserTool,
-  input: Record<string, unknown>,
-  language: SpeechLanguage,
-): string {
+function spokenByAction(rule: ExternalBrowserTool['rule'], language: SpeechLanguage) {
+  if (typeof rule === 'string') return undefined;
+  return language === 'en' ? rule.english : rule.spoken;
+}
+
+function spokenOfBrowserTool({ tool, input }: BatchMember, language: SpeechLanguage): string {
   const { rule } = tool;
   const value = typeof rule === 'string' ? null : fieldValue(rule, input);
   const label = language === 'en' ? tool.english : tool.label;
-  const byAction =
-    typeof rule === 'string' ? undefined : language === 'en' ? rule.english : rule.spoken;
+  const byAction = spokenByAction(rule, language);
   const sentence = value === null ? label : (byAction?.[value] ?? label);
   const browserClass = browserClassOf(rule, input);
   const typed = browserClass === 'step' ? '' : typedTexts(tool, input);
-  return withTyped(sentence, typed, language);
+  return withTyped({ sentence, typed }, language);
 }
 
 function classifyBrowserTool(
-  tool: ExternalBrowserTool,
-  input: Record<string, unknown>,
+  { tool, input }: BatchMember,
   context: ClassifyContext,
 ): Classification {
   const values = typedValues(tool, input);
@@ -849,11 +860,11 @@ function declareExternal(tool: ExternalBrowserTool): ToolDeclaration {
   return Object.freeze({
     parse: parseExternal,
     classify: (input: Record<string, unknown>, context: ClassifyContext) =>
-      classifyBrowserTool(tool, input, context),
+      classifyBrowserTool({ tool, input }, context),
     summarize: (input: Record<string, unknown>) =>
       `${tool.label}: ${canonicalJson(input).slice(0, SUMMARY_DETAIL_CHARS)}`,
     speak: (input: Record<string, unknown>, language: SpeechLanguage = 'pt-BR') =>
-      speakable(spokenOfBrowserTool(tool, input, language), language),
+      speakable(spokenOfBrowserTool({ tool, input }, language), language),
     shrinkableLists: [],
     availability: 'always' as const,
   });
@@ -911,7 +922,7 @@ const BROWSER_BATCH_DECLARATION: ToolDeclaration = Object.freeze({
   classify: (input: Record<string, unknown>, context: ClassifyContext) =>
     strictest(
       (membersOf(input) ?? []).map((member, index) =>
-        classifyBrowserTool(member.tool, member.input, {
+        classifyBrowserTool(member, {
           ...context,
           facts: context.facts.members?.[index] ?? context.facts,
         }),
@@ -929,7 +940,7 @@ const BROWSER_BATCH_DECLARATION: ToolDeclaration = Object.freeze({
     const count = String(members.length);
     const sentence =
       language === 'en' ? `Do ${count} actions in Chrome` : `Fazer ${count} ações no Chrome`;
-    return speakable(withTyped(sentence, typed, language), language);
+    return speakable(withTyped({ sentence, typed }, language), language);
   },
   shrinkableLists: [],
   availability: 'always' as const,
@@ -1085,12 +1096,19 @@ const DESTRUCTIVE_WARNING: Readonly<Record<SpeechLanguage, string>> = {
   en: 'Destructive action. ',
 };
 
-function declareConnectorTool(
-  server: string,
-  toolName: string,
-  rule: ConnectorRule,
-  destructive: boolean,
-): ToolDeclaration {
+interface ConnectorToolRule {
+  server: string;
+  toolName: string;
+  rule: ConnectorRule;
+  destructive: boolean;
+}
+
+function declareConnectorTool({
+  server,
+  toolName,
+  rule,
+  destructive,
+}: ConnectorToolRule): ToolDeclaration {
   const warning = destructive ? 'Ação destrutiva. ' : '';
   return Object.freeze({
     parse: parseExternal,
@@ -1100,8 +1118,10 @@ function declareConnectorTool(
     speak: (input: Record<string, unknown>, language: SpeechLanguage = 'pt-BR') =>
       speakable(
         withTyped(
-          `${destructive ? DESTRUCTIVE_WARNING[language] : ''}${spokenName(server, language)}, ${spokenName(toolName, language)}`,
-          rule.typedOf(input),
+          {
+            sentence: `${destructive ? DESTRUCTIVE_WARNING[language] : ''}${spokenName(server, language)}, ${spokenName(toolName, language)}`,
+            typed: rule.typedOf(input),
+          },
           language,
         ),
         language,
@@ -1111,11 +1131,17 @@ function declareConnectorTool(
   });
 }
 
-export function connectorDeclarations(
-  allowed: readonly string[],
-  servers: readonly ConnectorServer[],
-  overrides: ConnectorOverrides,
-): Map<string, ToolDeclaration> {
+interface ConnectorChoice {
+  allowed: readonly string[];
+  servers: readonly ConnectorServer[];
+  overrides: ConnectorOverrides;
+}
+
+export function connectorDeclarations({
+  allowed,
+  servers,
+  overrides,
+}: ConnectorChoice): Map<string, ToolDeclaration> {
   const declarations = new Map<string, ToolDeclaration>();
   for (const server of servers) {
     if (!allowed.includes(server.name)) continue;
@@ -1127,7 +1153,10 @@ export function connectorDeclarations(
       const rule = connectorRule(tool.annotations, serverOverrides[tool.name]);
       if (rule === null) continue;
       const destructive = tool.annotations?.destructive === true;
-      declarations.set(id, declareConnectorTool(server.name, tool.name, rule, destructive));
+      declarations.set(
+        id,
+        declareConnectorTool({ server: server.name, toolName: tool.name, rule, destructive }),
+      );
     }
   }
   return declarations;
