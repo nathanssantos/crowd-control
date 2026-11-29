@@ -21,7 +21,7 @@ test.beforeEach(async ({ page }) => {
   await signIn(page);
   const response = await page.request.post(`${E2E_ORIGIN}/api/settings`, {
     headers: { origin: E2E_ORIGIN },
-    data: { assistant: { name: NAME, autonomy: 'manual' } },
+    data: { assistant: { name: NAME, autonomy: 'manual', nameWatermark: true } },
   });
   expect(response.ok()).toBe(true);
   const asleep = await page.request.post(`${E2E_ORIGIN}/api/assistant/mute`, {
@@ -563,6 +563,17 @@ test('the page lets the glass show: no layer paints more than the light tint, an
       await relayPointer(widget, null);
       await page.waitForTimeout(SETTLE_MS);
       await page.screenshot({ path: join(SHOTS, `${name}-rest.png`) });
+      await page.request.post(`${E2E_ORIGIN}/api/settings`, {
+        headers: { origin: E2E_ORIGIN },
+        data: { assistant: { nameWatermark: false } },
+      });
+      await expect(widget.locator('[data-watermark]')).toHaveCount(0);
+      await page.waitForTimeout(SETTLE_MS);
+      await page.screenshot({ path: join(SHOTS, `${name}-rest-without-the-name.png`) });
+      await page.request.post(`${E2E_ORIGIN}/api/settings`, {
+        headers: { origin: E2E_ORIGIN },
+        data: { assistant: { nameWatermark: true } },
+      });
       await page.unrouteAll({ behavior: 'ignoreErrors' });
     }
   }

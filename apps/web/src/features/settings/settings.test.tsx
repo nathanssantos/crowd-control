@@ -509,3 +509,13 @@ describe('the voice in the settings', () => {
     ).toHaveAttribute('aria-valuetext', '3 s');
   });
 });
+
+describe('the name in the background', () => {
+  it('is off by default, and turning it on saves only that', async () => {
+    const { updateSettings, user } = renderSettings();
+    const toggle = screen.getByRole('switch', { name: 'Nome ao fundo' });
+    expect(toggle).not.toBeChecked();
+    await user.click(toggle);
+    expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { nameWatermark: true } });
+  });
+});

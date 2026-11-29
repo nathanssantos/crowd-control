@@ -289,8 +289,14 @@ describe('the caption', () => {
 });
 
 describe('the name as a watermark', () => {
-  it('the name is drawn behind the line as decoration, and the face still carries it as its heading', () => {
+  it('is off by default: nothing is drawn for it, and the face still carries the name as its heading', () => {
     renderFace();
+    expect(document.querySelector('[data-watermark]')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: NAME })).toBeInTheDocument();
+  });
+
+  it('turned on, the name is drawn behind the line as decoration, and the face still carries it as its heading', () => {
+    renderFace({ settings: { nameWatermark: true } });
     const watermark = document.querySelector('[data-watermark]');
     expect(watermark).toHaveTextContent(NAME);
     expect(watermark).toHaveAttribute('aria-hidden', 'true');

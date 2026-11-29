@@ -862,7 +862,7 @@ export function AssistantPage() {
                 CIRCLE_LINE_HEIGHT,
               )}
             >
-              <Watermark name={settings.name} />
+              {settings.nameWatermark ? <Watermark name={settings.name} /> : null}
               <div className={cx('absolute inset-0', CIRCLE_FADE)}>{line}</div>
             </div>
             <h1 className="sr-only">{settings.name}</h1>
@@ -971,7 +971,7 @@ export function AssistantPage() {
               statusText === 'shown' ? LINE_HEIGHT : LINE_HEIGHT_WITHOUT_STATUS_ROW,
             )}
           >
-            <Watermark name={settings.name} />
+            {settings.nameWatermark ? <Watermark name={settings.name} /> : null}
             <div className="absolute inset-0">{line}</div>
             {statusText === 'shown' ? null : (
               <div className="absolute top-2 right-2">{cornerControls}</div>

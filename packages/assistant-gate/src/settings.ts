@@ -255,6 +255,13 @@ export const SETTINGS: Readonly<Record<AssistantSettingKey, SettingEntry>> = Obj
     takesEffect: 'now',
     stored: 'settings',
   },
+  nameWatermark: {
+    kind: 'switch',
+    label: { 'pt-BR': 'o nome ao fundo', en: 'the name in the background' },
+    gateClass: 'free',
+    takesEffect: 'now',
+    stored: 'settings',
+  },
   color: {
     kind: 'text',
     label: { 'pt-BR': 'a cor da linha', en: 'the line color' },

@@ -160,6 +160,7 @@ export const assistantSettingsObjectSchema = z.object({
       error: `the speech rate moves in steps of ${String(SPEECH_RATE_STEP)}`,
     }),
   projectRequestDelayMs: z.number().int().min(0).max(LONGEST_PROJECT_REQUEST_DELAY_MS),
+  nameWatermark: z.boolean(),
   listeningHours: listeningHoursSchema,
   teamsSending: z.boolean(),
   allowedConnectors: z.array(z.string().trim().min(1).max(PHRASE_LENGTH)).nullable(),
