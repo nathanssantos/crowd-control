@@ -163,7 +163,8 @@
       "name": "Long silence while tools run before the first sentence (32 s in session B).",
       "openedAt": "2026-11-28",
       "evidence": [
-        "session B (main checkout .local/assistant-live/sessao-2026-11-29T00-38-06-877Z.jsonl): 32 s of tool calls before the first sentence."
+        "session B (main checkout .local/assistant-live/sessao-2026-11-29T00-38-06-877Z.jsonl): 32 s of tool calls before the first sentence.",
+        "decided on 2026-11-29, after session C: silence while it does what was asked is not a problem; do not add announcements to fill it"
       ],
       "attempts": [
         {
@@ -230,7 +231,7 @@
           ],
           "fixed": [
             "no narration of the request in 19 of 20 answers: it acted and reported the result",
-            "the silence during long tool work returned as predicted: the first sentence came after 10 to 28 s in 7 of 20 turns, and the person did not complain about it in this session"
+            "the silence during long tool work returned as predicted: the first sentence came after 10 to 28 s in 7 of 20 turns, and the person said afterwards that this silence is fine"
           ],
           "missed": [
             "one answer narrated a step: \"Abri o Chrome; agora tento de novo o YouTube.\""
