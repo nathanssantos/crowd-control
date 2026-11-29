@@ -299,7 +299,7 @@ export function ObservationPage() {
     <div className="relative h-full overflow-y-auto">
       <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6">
         <ObservationHeader status={status} />
-        <p className="text-sm text-pretty text-ink-muted">{words.intro}</p>
+        <p className="text-dense text-pretty text-ink-muted">{words.intro}</p>
         <ObservationBody status={status} done={done} notes={notes} />
       </div>
     </div>

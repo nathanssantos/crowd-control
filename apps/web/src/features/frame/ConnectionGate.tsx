@@ -17,8 +17,8 @@ export function ConnectionGate({ children }: { children: ReactNode }) {
         <div className="flex max-w-md flex-col items-center gap-3 text-center">
           <SignInIcon size="illustration" className="text-ink-muted" />
           <h1 className="text-xl font-semibold">{messages.signIn.title}</h1>
-          <p className="text-sm text-ink-muted">{messages.signIn.description}</p>
-          <p className="text-sm text-ink-muted">{messages.signIn.hint}</p>
+          <p className="text-dense text-ink-muted">{messages.signIn.description}</p>
+          <p className="text-dense text-ink-muted">{messages.signIn.hint}</p>
           <Button
             variant="primary"
             onClick={() => {

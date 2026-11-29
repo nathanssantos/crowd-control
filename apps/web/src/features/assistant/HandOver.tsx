@@ -41,7 +41,7 @@ export function OpeningNotice({ opening }: { opening: Opening }) {
   if (opening.kind !== 'to_run') return null;
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-sm">{words.noVsCodeWindow}</p>
+      <p className="text-dense">{words.noVsCodeWindow}</p>
       <CommandToCopy command={opening.command} />
     </div>
   );

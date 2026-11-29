@@ -70,7 +70,7 @@ export function PauseLoopDialog({ projectId, scope, title, onClose }: PauseLoopD
       }
     >
       <div className="flex flex-col gap-3">
-        <p className="text-sm text-ink-muted">{words.pauseDescription}</p>
+        <p className="text-dense text-ink-muted">{words.pauseDescription}</p>
         <PauseQuestion question={question} pausing={pausing} onQuestion={setQuestion} />
         {actions.failed ? (
           <FailureNotice summary={words.changeFailed} error={actions.error} />

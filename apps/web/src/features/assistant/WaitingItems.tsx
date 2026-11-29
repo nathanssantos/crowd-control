@@ -100,7 +100,7 @@ function WaitingItem({
       data-item={item.id}
       className="flex flex-col gap-2 rounded-lg border-l-2 border-attention bg-attention-soft px-3 py-2.5"
     >
-      <p id={summaryId} className="text-sm font-medium text-pretty wrap-break-word">
+      <p id={summaryId} className="text-dense font-medium text-pretty wrap-break-word">
         {item.summary}
       </p>
       {screenOnly ? <p className="text-xs text-attention-ink">{words.itemScreenOnlyHint}</p> : null}

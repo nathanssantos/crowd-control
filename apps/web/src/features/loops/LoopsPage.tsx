@@ -60,7 +60,7 @@ function LoopRowLink({ projectId, loop, now }: Omit<LoopRowProps, 'onConclude'>)
           {name === null ? null : (
             <span className="font-mono text-xs text-ink-muted">{loop.scope}</span>
           )}
-          <span className="text-sm font-medium wrap-break-word">{name ?? loop.scope}</span>
+          <span className="text-dense font-medium wrap-break-word">{name ?? loop.scope}</span>
         </span>
         <LoopStatusChip loop={loop} now={now} />
       </span>

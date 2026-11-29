@@ -267,7 +267,7 @@ export function AccountsPage() {
       <div className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-6">
         <div className="flex flex-col gap-2">
           <h1 className="text-xl font-semibold tracking-title">{words.title}</h1>
-          <p className="text-sm text-pretty text-ink-muted">{words.intro}</p>
+          <p className="text-dense text-pretty text-ink-muted">{words.intro}</p>
         </div>
         <AccountList
           accounts={accounts}

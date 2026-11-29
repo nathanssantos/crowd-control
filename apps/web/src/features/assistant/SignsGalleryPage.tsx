@@ -309,7 +309,7 @@ export function SignsGalleryPage() {
       <div className="mx-auto flex max-w-310 flex-col gap-4 px-3 py-4">
         <header className="flex flex-col gap-1">
           <h1 className="text-base font-semibold tracking-title">{words.title}</h1>
-          <p className="text-sm text-ink-muted">{words.intro}</p>
+          <p className="text-dense text-ink-muted">{words.intro}</p>
         </header>
         <FacePreview settings={settings} levels={levels} sign={sign} stillAt={asked.stillAt} />
         <div className="flex flex-wrap items-end gap-4">

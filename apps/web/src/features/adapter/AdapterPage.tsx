@@ -290,7 +290,7 @@ function StepNav({ steps, stepId, onChoose }: StepNavProps) {
                 onChoose(each.id);
               }}
               className={cx(
-                'flex min-h-9 w-full items-center gap-2 rounded-md px-2.5 text-left text-sm',
+                'flex min-h-9 w-full items-center gap-2 rounded-md px-2.5 text-left text-dense',
                 'transition-colors duration-150 hover:bg-raised max-shell:min-h-11',
                 each.id === stepId && 'bg-accent-soft font-medium text-accent-ink',
                 FOCUS_RING,

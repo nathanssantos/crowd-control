@@ -54,7 +54,7 @@ function AccountLine({
     <li className="flex flex-col gap-2 py-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <span className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
-          <span className="text-sm font-medium wrap-break-word">{label}</span>
+          <span className="text-dense font-medium wrap-break-word">{label}</span>
           <span className="flex items-center gap-1 text-dense wrap-break-word text-ink-muted">
             {signedIn ? <DoneIcon className="text-success-ink" /> : <WarningIcon active />}
             {identityLine(account)}

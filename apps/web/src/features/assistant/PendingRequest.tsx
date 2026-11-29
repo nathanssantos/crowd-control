@@ -188,7 +188,7 @@ export function PendingRequest({
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <p className="text-base font-medium text-pretty wrap-break-word">{pending.text}</p>
+          <p className="text-dense font-medium text-pretty wrap-break-word">{pending.text}</p>
           <p className="text-xs text-ink-muted">{destination}</p>
         </div>
         <PendingRequestControls onSend={onSend} onCancel={onCancel} />

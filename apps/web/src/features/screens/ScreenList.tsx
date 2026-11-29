@@ -34,7 +34,7 @@ function LinkGroup({ title, links }: { title: string; links: ScreenLink[] }) {
       <ul className="flex flex-col gap-1">
         {links.map((link) => (
           <li key={link.to}>
-            <TextLink asChild className="min-h-6 text-sm max-shell:min-h-11">
+            <TextLink asChild className="min-h-6 text-dense max-shell:min-h-11">
               <Link to={link.to}>{link.label}</Link>
             </TextLink>
           </li>

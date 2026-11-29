@@ -87,7 +87,7 @@ function QuestionRow({ question, now }: { question: LoopQuestion; now: number })
   const asked = question.askedAt === null ? null : formatRelativeTime(question.askedAt, now);
   return (
     <li className="flex flex-col gap-1 px-4 py-3">
-      <span className="text-sm wrap-break-word">{question.text}</span>
+      <span className="text-dense wrap-break-word">{question.text}</span>
       <span className="flex flex-wrap items-center gap-x-2 text-xs text-ink-muted">
         {question.blocking ? <Badge tone="attention">{messages.loops.blocking}</Badge> : null}
         {asked === null ? null : (
