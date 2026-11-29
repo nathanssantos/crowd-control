@@ -61,16 +61,16 @@ accounts and settings, observes the terminal sessions, reads loops and sources a
 | `POST /api/terminal-sessions/:terminalId/account-changed` | `AccountChangedBody`: `{ fromAccountId, toAccountId, reason }` | 204. The extension says it reopened the session on another account. Records `terminal.account_changed`, which shows on the session and never plays an alert. 404 for a target account that does not exist |
 | `POST /api/events/ticket` | — | `EventsTicket`: `{ ticket, expiresAt }`. A ticket to open the event channel once, within 30 seconds |
 | `POST /api/terminals/:terminalId/closed` | `CloseTerminalBody`: `{ end: 'exited', exitCode }` or `{ end: 'panel_closed' }` | 204. Records `terminal.closed`. 404 for a terminal that was not opened, 400 for one that already ended |
-| `POST /api/assistant/talk` | `TalkBody`: `{ action }`, `press`, `release` or `tap` | 204. 409 with `error: 'unavailable'` without the voice or the brain. On mute it still talks: the microphone opens for that one phrase and closes again once it is heard, without the voice wake word or the follow-up window. The answer to that phrase is spoken, and the state goes back to `muted` when it ends. A `release` less than 350 ms after the `press` becomes a tap |
-| `POST /api/assistant/mute` | `MuteBody`: `{ muted }` | `{ status }`. Mute releases the microphone and silences the voice. The talk button still opens the microphone for one phrase, and its answer is spoken |
+| `POST /api/assistant/talk` | `TalkBody`: `{ action }`, `press`, `release` or `tap` | 204. 409 with `error: 'unavailable'` without the voice or the brain. The call button. A `tap`, or a `release` less than 350 ms after the `press`, turns the call on or hangs it up: on, the conversation is open and the microphone hears anything said. A held `press` speaks one phrase, with or without a call: the microphone opens for it and, with no call and wake listening off, closes again once it is heard. The answer is spoken |
+| `POST /api/assistant/mute` | `MuteBody`: `{ muted }` | `{ status }`. Closes the microphone: `muted: true` turns wake listening (`wakeByVoice`) off, hangs up the call and silences the voice; `muted: false` turns wake listening on. Talking and dictating still work on a closed microphone |
 | `POST /api/assistant/stop` | — | 204. Silences the voice. The rest of the answer goes to the caption |
 | `POST /api/assistant/persona/restore` | — | `RestoredPersona`: `{ path, backup }`. Writes the default persona and keeps the previous text in `assistant-<hora>.md`, next to it. `backup` is `null` when there was no file |
 | `POST /api/assistant/simulate` | `SimulateBody`: `wake`, `say` (`text`, `durationMs`), `noise`, `microphone_taken` (`by`), `microphone_released`, `key` (`pressed`), `propose` (`summary`, `gateClass`, `setting`), `hand_over` (`terminalId` or `null`), `helper` (`installed`) or `command` (`command`) | `{ heard }`. Only exists in simulated mode. It makes the fake microphone hear, puts an item in the queue, opens or closes the conversation in the terminal, fakes the Mac helper or sends a command to the windows. With the microphone closed, `heard` is `false` and nothing happens |
-| `POST /api/assistant/dictate` | `DictateBody`: `{ sessionId, action }` | 204. A session's dictation: the next sentence goes to its terminal, without Enter, and records `assistant.dictation_heard`. 409 with `error: 'muted'`, `'unavailable'` or `'handed_over'` |
+| `POST /api/assistant/dictate` | `DictateBody`: `{ sessionId, action }` | 204. A session's dictation: the next sentence goes to its terminal, without Enter, and records `assistant.dictation_heard`. 409 with `error: 'unavailable'` or `'handed_over'`. A closed microphone does not refuse it: the press opens it |
 | `GET /api/assistants` | — | `{ assistants }`: the assistant of the projects folder and one per project that has `.claude/assistant.md` or `.claude/assistant.local.md`, with `id`, `name` and `folder` |
 | `POST /api/assistant/identity` | `IdentityPatch`: `name`, `wakePhrases`, `voice`, `color`, `model` | `{ persona }`. Writes to the assistant file's header and leaves the rest of the file as it was |
 | `POST /api/assistant/window-assistant` | `{ folders, windowId }`: the window's folders | `{ assistant }`: that window's assistant. If it changed, records `assistant.window_assistant_changed`, never in the middle of an utterance |
-| `POST /api/assistant/announce` | `{ text }` | 204. Speaks the text in the assistant's voice, and the face shows "Falando" ("Speaking"). 409 with `voice_off`, `muted` or `unavailable` |
+| `POST /api/assistant/announce` | `{ text }` | 204. Speaks the text in the assistant's voice, and the face shows "Falando" ("Speaking"). 409 with `voice_off` or `unavailable`. A closed microphone does not stop it |
 | `POST /api/assistant/window` | `WindowBody`: `{ visible }` | `{ status }`. Shows or hides the face's native window. 409 with `error: 'unavailable'` without the Mac helper |
 | `GET /api/assistant/items` | — | `{ items }`: the gate items, with state, summary, content and deadlines. Only in `native` mode |
 | `POST /api/assistant/items/:itemId/shown` | — | 204. The face showed the item. The click now counts. 404 for an item that does not exist. In simulated mode, a scripted version records `assistant.gate.shown` |
@@ -105,8 +105,11 @@ two ports: `VoicePipeline` and `Brain`. In simulated mode, both are scripted and
 A microphone that sends no sound leaves the assistant `unavailable` with `microphone_silent`, never listening: the voice
 reports it through the port's `microphone_health` event. Without the brain, the reason is `no_brain`.
 
-- **The Talk button** opens the voice's push-to-talk through the port's `talk` command. The helper's global shortcut does
-  the same, without going through the service.
+- **The call button** holds the voice's push-to-talk through the port's `talk` command. A quick press is a call tap:
+  the runtime sends `cancel_hold`, and the voice drops the hold without closing it as a phrase. The helper's global
+  shortcut holds the same way, without going through the service.
+- **The microphone is open only** while wake listening is on, a call is on, or a hold or a dictation lasts. A running
+  turn alone does not open it. The runtime never sends `mute` to the voice: a closed microphone is `close_microphone`.
 - **The volume** (`speechVolume`, from 0 to 1) goes to the voice through the `volume` command. With the voice off
   (`voiceOn: false`) or the volume at 0, the assistant sends nothing to synthesize: the answer stays in the caption only.
 - **The native window** opens the face at `/assistant?surface=widget`, with the token in the fragment. It starts out
@@ -167,7 +170,7 @@ in 30 seconds.
 | `setup.saved` | The setup wrote a key, the identity or a note: the name and the file, never the value |
 | `terminal.session_seen`, `terminal.session_closed` | A terminal session, whole, and its exit |
 | `terminal.account_changed` | The extension reopened a session on another account: from which, to which and why |
-| `assistant.status_changed` | The assistant's whole state: `state` (`idle`, `listening`, `thinking`, `speaking`, `waiting`, `muted`, `handed_over`, `unavailable`), the reason, mute, whether the microphone is open, who else uses it, whether it is outside hours, whether the voice is lowered, the talk button mode, the dictation session (`dictatingFor`), the terminal of the open conversation (`handedOverTo`) and the native window (`window`) |
+| `assistant.status_changed` | The assistant's whole state: `state` (`idle`, `listening`, `thinking`, `speaking`, `waiting`, `muted`, `handed_over`, `unavailable`), the reason, `muted` (nothing keeps the microphone open: wake listening off and no call; the runtime no longer sends the `muted` state), whether the microphone is open, who else uses it, whether it is outside hours, whether the voice is lowered, the talk button mode, the dictation session (`dictatingFor`), the terminal of the open conversation (`handedOverTo`) and the native window (`window`) |
 | `assistant.dictation_heard` | The sentence dictated to a session: `{ sessionId, utteranceId, text }`. The extension pastes the text into its terminal, without Enter |
 | `assistant.caption` | One caption line, new or updated by id: who spoke, the text, how many characters came out as voice, whether the voice was cut and how it ended (`open`, `done`, `failed`, `canceled`) |
 | `assistant.persona_loaded` | The persona read: the path, the valid numbers and the problem with the current file |

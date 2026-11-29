@@ -241,8 +241,8 @@ The request can be spoken. Dictation goes through the assistant's own voice, in 
 - **A session outside VS Code has no microphone.** The text only reaches a VS Code terminal.
 - **The status bar shows the recording**: "● Gravando · <projeto>" ("Recording"). Clicking stops it.
 - **⌥⌘V** turns dictation on and off in the focused terminal (Ctrl+Alt+V on Linux and Windows).
-- **On mute, without the voice or with the conversation open in Claude Code**, the service refuses dictation and says
-  why.
+- **Without the voice or with the conversation open in Claude Code**, the service refuses dictation and says why. A
+  closed microphone does not refuse it: the press opens it.
 
 The built-in VS Code dictation and the "Preparar o ditado" ("Prepare dictation") command were removed: its Portuguese did
 not pass the measurement.
@@ -256,21 +256,20 @@ button, the alerts and the face itself. The manifest only says "Assistente" ("As
 | Part | What it does |
 |---|---|
 | The assistant tab, first in the Crowd Control container | Shows the face, with the configured name in the title. The theme follows VS Code's. It starts open |
-| The status bar button, on the right | The name and the state. On mute or waiting for you, it gets the warning background. With the Mac helper, it shows or hides the native window (`POST /api/assistant/window`). Without it, it brings the tab to the front |
+| The status bar button, on the right | The name and the state. At rest with the microphone closed (wake listening off and no call), it shows the closed microphone, without standing out. Waiting for you, it gets the warning background. With the Mac helper, it shows or hides the native window (`POST /api/assistant/window`). Without it, it brings the tab to the front |
 | The face's speaker | Opens the volume, in percent, and the voice switch. With the voice off, or the volume at 0, the answer comes as text only |
 | The items waiting for you | Each one shows the summary, the class (asks for authorization or screen only), the before and after of a setting and the Negar ("Deny") and Aprovar ("Approve") buttons. The face tells the service when the item appeared |
 | "Abrir no Claude Code" ("Open in Claude Code"), on the face and in the command "Crowd Control: Abrir no Claude Code" | The service opens the conversation in a terminal and the extension shows that terminal. The face says "Aberto no Claude Code" ("Open in Claude Code") until the conversation comes back |
-| "Crowd Control: Falar com o assistente" ("Talk to the assistant") (⌃⌥A) | One press of the talk button: it starts listening, and a second press stops. VS Code does not report when the key goes up, so the shortcut does not hold |
-| "Crowd Control: Ligar ou desligar o mudo do assistente" ("Turn the assistant's mute on or off") (⌃⌥M) | Turns mute on or off, with an alert that uses the name |
+| "Crowd Control: Ligar ou encerrar a ligação com o assistente" ("Start or end the call with the assistant") (⌃⌥A) | A tap of the call button: it turns the call on, and a second press hangs up. VS Code does not report when the key goes up, so the shortcut does not hold. Holding for one phrase is the face button or the helper's global shortcut |
 | "Crowd Control: Calar o assistente" ("Silence the assistant") (⌃⌥S) | Silences the voice. The rest goes to the caption |
-| "Crowd Control: Ligar ou desligar a chamada por voz" ("Turn the voice wake word on or off") | Toggles `assistant.wakeByVoice` |
+| "Crowd Control: Ligar ou desligar a escuta da chamada por voz" ("Turn wake listening on or off") (⌃⌥M) | Toggles `assistant.wakeByVoice`, with an alert built from the name and the wake phrase. The mute command is gone |
 | "Crowd Control: Trocar o modo do assistente" ("Change the assistant's mode") | Toggles `assistant.autonomy` between manual and automatic, with no key. The status bar button's tooltip says the mode |
 | "Crowd Control: Editar a personalidade" ("Edit the personality") | Opens the `persona.md` from the assistant home in VS Code. The next utterance already uses the new text |
 | "Crowd Control: Restaurar a personalidade padrão" ("Restore the default personality") | Goes back to the default text and keeps a copy of the previous one |
 
 **The native window** belongs to the Mac helper. It opens the page with `?surface=widget` and follows its own size:
 
-- small, it stays compact: a card with the line, the name, the state, talk and mute. Outside the card, the window is
+- small, it stays compact: a card with the line, the name, the state, the call and wake listening. Outside the card, the window is
   transparent;
 - maximized or full screen, it shows the whole face, with the caption, on the theme background.
 
@@ -300,7 +299,7 @@ It only works with the service in simulated mode. It drives the fake microphone 
 
 | Scenario | What happens |
 |---|---|
-| `talk` | One press of the talk button |
+| `talk` | A tap of the call button |
 | `wake` | The wake phrase. It only wakes with the voice wake word on |
 | `say` | One sentence into the microphone. With the microphone closed, nobody hears it |
 | `speak-over` | One sentence over its voice (`para`, if nothing is said) |
@@ -433,8 +432,8 @@ pnpm e2e:vscode
 - Screenshots go to `.local/shots/vscode/`.
 - An assistant proof, on the first proof's service, in its own folder: the tab shows the face with the configured name,
   the talk shortcut and a simulated sentence reach the caption, "para" cuts the voice and the rest stays in the caption,
-  mute shows on the status bar and the talk shortcut still listens through it, the simulated wake word does not wake
-  with the voice wake word off, the name change updates the tab, the button, the face and the alerts, and the edited
+  the mute shortcut toggles wake listening and the talk shortcut toggles the call, the simulated wake word does not wake
+  with wake listening off, the name change updates the tab, the button, the face and the alerts, and the edited
   persona reaches the next answer, with a broken header keeping the last valid one. Then: the volume and the voice switch, an item approved by
   click, the conversation opened in Claude Code and the status bar button without and with the simulated helper.
 - It closes only the VS Code it opened and checks that no process with that user folder was left.
