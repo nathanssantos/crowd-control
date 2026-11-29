@@ -8,8 +8,8 @@ export interface OptionBodyProps {
   controlId: string;
   control: ReactNode;
   label: string;
-  tag?: string | undefined;
-  description?: string | undefined;
+  tag?: string;
+  description?: string;
   descriptionId: string;
   descriptionClamped: boolean;
   onChooseOutsideTheLabel: () => void;

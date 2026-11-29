@@ -130,6 +130,12 @@ test.afterAll(async () => {
   await expect.poll(listeners).toEqual([]);
 });
 
+function whatTheWindowSaid(log: string): 'started' | 'waited' | 'neither' {
+  if (log.includes('Subi o serviço com:')) return 'started';
+  if (log.includes('Outra janela está subindo')) return 'waited';
+  return 'neither';
+}
+
 test('the packaged extension installs into the test profile only', () => {
   expect(existsSync(PACKAGED_VSIX)).toBe(true);
   timings.vsixBytes = readFileSync(PACKAGED_VSIX).byteLength;
@@ -149,14 +155,8 @@ test('two windows opened at the same moment start one service between them', asy
   expect(listeners()).toEqual([String(announced()?.pid)]);
   expect(serviceLog().match(/Crowd Control is running/gu)).toHaveLength(1);
   expect(serviceLog()).not.toContain('EADDRINUSE');
-  const said = [extensionLog(FIRST), extensionLog(SECOND)].map((log) =>
-    log.includes('Subi o serviço com:')
-      ? 'started'
-      : log.includes('Outra janela está subindo')
-        ? 'waited'
-        : 'neither',
-  );
-  expect(said.sort()).toEqual(['started', 'waited']);
+  const said = [extensionLog(FIRST), extensionLog(SECOND)].map(whatTheWindowSaid);
+  expect(said.toSorted()).toEqual(['started', 'waited']);
   expect(existsSync(join(PACKAGED_E2E_HOME, 'service.lock'))).toBe(false);
   await saveShot(first.window, 'packaged-two-windows');
 });
