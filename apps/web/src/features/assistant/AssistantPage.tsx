@@ -19,6 +19,8 @@ import {
   Banner,
   cx,
   IconButton,
+  CallIcon,
+  CallOpenIcon,
   AutoModeIcon,
   EffortIcon,
   ListeningIcon,
@@ -34,7 +36,6 @@ import {
   TouchScope,
   Tooltip,
   StopSpeakingIcon,
-  TalkIcon,
   VoiceIcon,
   VoiceOffIcon,
   VolumeIcon,
@@ -519,7 +520,7 @@ function CallButton({ status, blocked, talkPress, talk }: CallButtonProps) {
         if (event.detail === 0) talk('tap');
       }}
     >
-      <TalkIcon />
+      {open ? <CallOpenIcon /> : <CallIcon />}
     </IconButton>
   );
 }

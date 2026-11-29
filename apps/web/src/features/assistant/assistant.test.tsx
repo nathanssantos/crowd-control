@@ -189,6 +189,16 @@ describe('the face of the assistant', () => {
     );
   });
 
+  it('the call button draws a phone, and another drawing while the call is on', () => {
+    const { unmount } = renderFace({ status: { conversation: 'asleep' } });
+    const closed = callButton().querySelector('svg')?.innerHTML ?? '';
+    unmount();
+    renderFace({ status: { conversation: 'open' } });
+    const open = callButton().querySelector('svg')?.innerHTML ?? '';
+    expect(closed).not.toBe('');
+    expect(open).not.toBe(closed);
+  });
+
   it('the call button works with the microphone closed', async () => {
     const { assistantTalk, user } = renderFace({ status: { muted: true } });
     expect(callButton()).toBeEnabled();
