@@ -9,7 +9,10 @@ import {
 } from '@crowd-control/protocol';
 import { z } from 'zod';
 import { canonicalJson } from './digest.ts';
+import type { SpeechLanguage } from './language.ts';
+import { ENGLISH_SPEECH } from './spoken-english.ts';
 import { lastPathPart, speakable, spokenName, spokenText } from './spoken.ts';
+import { hostOf } from './url.ts';
 
 export interface PathFacts {
   insideProjects: boolean;
@@ -93,7 +96,7 @@ export interface ToolDeclaration {
     context: ClassifyContext,
   ) => Classification | Promise<Classification>;
   readonly summarize: (input: Record<string, unknown>) => string;
-  readonly speak: (input: Record<string, unknown>) => string;
+  readonly speak: (input: Record<string, unknown>, language?: SpeechLanguage) => string;
   readonly shrinkableLists: readonly string[];
   readonly availability: Availability;
 }
@@ -192,9 +195,14 @@ function knownTargets(facts: CallFacts): BrowserTarget[] {
   return (facts.seen?.targets ?? []).filter((target) => target !== null);
 }
 const TEAMS_HOSTS = ['teams.microsoft.com', 'teams.live.com', 'teams.cloud.microsoft'];
-const HOST_OF_URL = /^[a-z][\w+.-]*:\/\/(?:[^/?#@]*@)?([^/?#:]+)/i;
 const CARD_NUMBER_CANDIDATE = /\d(?:[ -]?\d){12,18}/g;
 const LUHN_DOUBLED_ABOVE = 9;
+
+function englishSpeechOf<N extends AssistantToolName>(
+  name: N,
+): (input: AssistantToolInput<N>) => string {
+  return ENGLISH_SPEECH[name];
+}
 
 function declare<N extends AssistantToolName>(
   name: N,
@@ -212,16 +220,18 @@ function declare<N extends AssistantToolName>(
         ? (_input, context) => fixedClass(classify, context)
         : (input, context) => classify(input as AssistantToolInput<N>, context),
     summarize: (input) => rule.summarize(input as AssistantToolInput<N>),
-    speak: (input) => speakable((rule.speak ?? rule.summarize)(input as AssistantToolInput<N>)),
+    speak: (input, language = 'pt-BR') => {
+      const typed = input as AssistantToolInput<N>;
+      if (language === 'en') return speakable(englishSpeechOf(name)(typed), 'en');
+      return speakable((rule.speak ?? rule.summarize)(typed));
+    },
     shrinkableLists: rule.shrinkableLists ?? [],
     availability: rule.availability ?? 'always',
   };
   return [assistantToolId(name), Object.freeze(declaration)];
 }
 
-export function hostOf(url: string): string | null {
-  return HOST_OF_URL.exec(url)?.[1]?.toLowerCase() ?? null;
-}
+export { hostOf };
 
 function isTeamsAddress(url: string | null): boolean {
   const host = url === null ? null : hostOf(url);
@@ -506,7 +516,7 @@ const ASSISTANT_TOOL_DECLARATIONS: [string, ToolDeclaration][] = [
     summarize: ({ recipients, text }) =>
       `Mandar no Slack para ${recipients.join(', ')}: ${quoted(text)}`,
     speak: ({ recipients, text }) =>
-      `Mandar no Slack para ${recipients.map(spokenName).join(', ')}: ${spokenText(text)}`,
+      `Mandar no Slack para ${recipients.map((recipient) => spokenName(recipient)).join(', ')}: ${spokenText(text)}`,
     shrinkableLists: ['recipients'],
   }),
   declare('teams_send', {
@@ -514,7 +524,7 @@ const ASSISTANT_TOOL_DECLARATIONS: [string, ToolDeclaration][] = [
     summarize: ({ recipients, text }) =>
       `Mandar no Teams para ${recipients.join(', ')}: ${quoted(text)}`,
     speak: ({ recipients, text }) =>
-      `Mandar no Teams para ${recipients.map(spokenName).join(', ')}: ${spokenText(text)}`,
+      `Mandar no Teams para ${recipients.map((recipient) => spokenName(recipient)).join(', ')}: ${spokenText(text)}`,
     shrinkableLists: ['recipients'],
     availability: 'teams_sending',
   }),
@@ -626,10 +636,12 @@ interface ByField {
   values: Readonly<Record<string, BrowserClass>>;
   otherwise: BrowserClass;
   spoken?: Readonly<Record<string, string>>;
+  english?: Readonly<Record<string, string>>;
 }
 
 interface ExternalBrowserTool {
   label: string;
+  english: string;
   rule: BrowserClass | ByField;
   textFields?: readonly string[];
 }
@@ -642,26 +654,80 @@ function chromeToolId(toolName: string): string {
 }
 
 export const CLAUDE_IN_CHROME_TOOLS: Readonly<Record<string, ExternalBrowserTool>> = {
-  navigate: { label: 'Abrir uma página no Chrome', rule: 'free' },
-  read_page: { label: 'Ler a página do Chrome', rule: 'free' },
-  get_page_text: { label: 'Ler o texto da página do Chrome', rule: 'free' },
-  find: { label: 'Procurar na página do Chrome', rule: 'free' },
-  tabs_context_mcp: { label: 'Ver as abas do Chrome', rule: 'free' },
-  tabs_create_mcp: { label: 'Abrir uma aba no Chrome', rule: 'free' },
-  read_console_messages: { label: 'Ler o console da página', rule: 'free' },
-  read_network_requests: { label: 'Ler as requisições da página', rule: 'free' },
-  resize_window: { label: 'Mudar o tamanho da janela do Chrome', rule: 'free' },
-  list_connected_browsers: { label: 'Listar os navegadores conectados', rule: 'free' },
-  select_browser: { label: 'Escolher o navegador', rule: 'free' },
-  switch_browser: { label: 'Trocar de navegador', rule: 'free' },
-  tabs_close_mcp: { label: 'Fechar uma aba do Chrome', rule: 'step' },
-  javascript_tool: { label: 'Rodar um script na página do Chrome', rule: 'checked' },
-  file_upload: { label: 'Enviar um arquivo pelo Chrome', rule: 'checked' },
-  upload_image: { label: 'Enviar uma imagem pelo Chrome', rule: 'checked' },
-  gif_creator: { label: 'Gravar a tela do Chrome', rule: 'checked' },
-  form_input: { label: 'Preencher um campo no Chrome', rule: 'typing', textFields: ['value'] },
+  navigate: { label: 'Abrir uma página no Chrome', english: 'Open a page in Chrome', rule: 'free' },
+  read_page: { label: 'Ler a página do Chrome', english: 'Read the Chrome page', rule: 'free' },
+  get_page_text: {
+    label: 'Ler o texto da página do Chrome',
+    english: 'Read the text of the Chrome page',
+    rule: 'free',
+  },
+  find: { label: 'Procurar na página do Chrome', english: 'Search the Chrome page', rule: 'free' },
+  tabs_context_mcp: {
+    label: 'Ver as abas do Chrome',
+    english: 'See the Chrome tabs',
+    rule: 'free',
+  },
+  tabs_create_mcp: {
+    label: 'Abrir uma aba no Chrome',
+    english: 'Open a tab in Chrome',
+    rule: 'free',
+  },
+  read_console_messages: {
+    label: 'Ler o console da página',
+    english: 'Read the page console',
+    rule: 'free',
+  },
+  read_network_requests: {
+    label: 'Ler as requisições da página',
+    english: 'Read the page requests',
+    rule: 'free',
+  },
+  resize_window: {
+    label: 'Mudar o tamanho da janela do Chrome',
+    english: 'Resize the Chrome window',
+    rule: 'free',
+  },
+  list_connected_browsers: {
+    label: 'Listar os navegadores conectados',
+    english: 'List the connected browsers',
+    rule: 'free',
+  },
+  select_browser: { label: 'Escolher o navegador', english: 'Choose the browser', rule: 'free' },
+  switch_browser: { label: 'Trocar de navegador', english: 'Switch browsers', rule: 'free' },
+  tabs_close_mcp: {
+    label: 'Fechar uma aba do Chrome',
+    english: 'Close a Chrome tab',
+    rule: 'step',
+  },
+  javascript_tool: {
+    label: 'Rodar um script na página do Chrome',
+    english: 'Run a script on the Chrome page',
+    rule: 'checked',
+  },
+  file_upload: {
+    label: 'Enviar um arquivo pelo Chrome',
+    english: 'Upload a file through Chrome',
+    rule: 'checked',
+  },
+  upload_image: {
+    label: 'Enviar uma imagem pelo Chrome',
+    english: 'Upload an image through Chrome',
+    rule: 'checked',
+  },
+  gif_creator: {
+    label: 'Gravar a tela do Chrome',
+    english: 'Record the Chrome screen',
+    rule: 'checked',
+  },
+  form_input: {
+    label: 'Preencher um campo no Chrome',
+    english: 'Fill a field in Chrome',
+    rule: 'typing',
+    textFields: ['value'],
+  },
   computer: {
     label: 'Agir na página do Chrome',
+    english: 'Act on the Chrome page',
     rule: {
       field: 'action',
       values: {
@@ -689,6 +755,16 @@ export const CLAUDE_IN_CHROME_TOOLS: Readonly<Record<string, ExternalBrowserTool
         hover: 'Passar o mouse na página do Chrome',
         key: 'Apertar teclas no Chrome',
         type: 'Digitar no Chrome',
+      },
+      english: {
+        left_click: 'Click on the Chrome page',
+        right_click: 'Right-click on the Chrome page',
+        double_click: 'Double-click on the Chrome page',
+        triple_click: 'Triple-click on the Chrome page',
+        left_click_drag: 'Drag on the Chrome page',
+        hover: 'Hover on the Chrome page',
+        key: 'Press keys in Chrome',
+        type: 'Type in Chrome',
       },
     },
     textFields: ['text'],
@@ -729,18 +805,24 @@ function typedTexts(tool: ExternalBrowserTool, input: Record<string, unknown>): 
   return typedValues(tool, input).join(' ');
 }
 
-function withTyped(sentence: string, typed: string): string {
-  return typed.length > 0 ? `${sentence}: ${spokenText(typed)}` : sentence;
+function withTyped(sentence: string, typed: string, language: SpeechLanguage = 'pt-BR'): string {
+  return typed.length > 0 ? `${sentence}: ${spokenText(typed, language)}` : sentence;
 }
 
-function spokenOfBrowserTool(tool: ExternalBrowserTool, input: Record<string, unknown>): string {
+function spokenOfBrowserTool(
+  tool: ExternalBrowserTool,
+  input: Record<string, unknown>,
+  language: SpeechLanguage,
+): string {
   const { rule } = tool;
   const value = typeof rule === 'string' ? null : fieldValue(rule, input);
-  const sentence =
-    typeof rule === 'string' || value === null ? tool.label : (rule.spoken?.[value] ?? tool.label);
+  const label = language === 'en' ? tool.english : tool.label;
+  const byAction =
+    typeof rule === 'string' ? undefined : language === 'en' ? rule.english : rule.spoken;
+  const sentence = value === null ? label : (byAction?.[value] ?? label);
   const browserClass = browserClassOf(rule, input);
   const typed = browserClass === 'step' ? '' : typedTexts(tool, input);
-  return withTyped(sentence, typed);
+  return withTyped(sentence, typed, language);
 }
 
 function classifyBrowserTool(
@@ -770,7 +852,8 @@ function declareExternal(tool: ExternalBrowserTool): ToolDeclaration {
       classifyBrowserTool(tool, input, context),
     summarize: (input: Record<string, unknown>) =>
       `${tool.label}: ${canonicalJson(input).slice(0, SUMMARY_DETAIL_CHARS)}`,
-    speak: (input: Record<string, unknown>) => speakable(spokenOfBrowserTool(tool, input)),
+    speak: (input: Record<string, unknown>, language: SpeechLanguage = 'pt-BR') =>
+      speakable(spokenOfBrowserTool(tool, input, language), language),
     shrinkableLists: [],
     availability: 'always' as const,
   });
@@ -836,14 +919,17 @@ const BROWSER_BATCH_DECLARATION: ToolDeclaration = Object.freeze({
     ),
   summarize: (input: Record<string, unknown>) =>
     `${BROWSER_BATCH_LABEL}: ${canonicalJson(input).slice(0, SUMMARY_DETAIL_CHARS)}`,
-  speak: (input: Record<string, unknown>) => {
+  speak: (input: Record<string, unknown>, language: SpeechLanguage = 'pt-BR') => {
     const members = membersOf(input) ?? [];
     const typed = members
       .filter((member) => browserClassOf(member.tool.rule, member.input) !== 'step')
       .map((member) => typedTexts(member.tool, member.input))
       .filter((text) => text.length > 0)
       .join(' ');
-    return speakable(withTyped(`Fazer ${String(members.length)} ações no Chrome`, typed));
+    const count = String(members.length);
+    const sentence =
+      language === 'en' ? `Do ${count} actions in Chrome` : `Fazer ${count} ações no Chrome`;
+    return speakable(withTyped(sentence, typed, language), language);
   },
   shrinkableLists: [],
   availability: 'always' as const,
@@ -855,7 +941,8 @@ const TOOL_SEARCH_DECLARATION: ToolDeclaration = Object.freeze({
   parse: parseExternal,
   classify: () => FREE,
   summarize: () => 'Procurar uma ferramenta',
-  speak: () => 'Procurar uma ferramenta',
+  speak: (_input: Record<string, unknown>, language: SpeechLanguage = 'pt-BR') =>
+    language === 'en' ? 'Search for a tool' : 'Procurar uma ferramenta',
   shrinkableLists: [],
   availability: 'always' as const,
 });
@@ -993,6 +1080,11 @@ function connectorRule(
   return fixedConnectorRule(annotations.readOnly === true ? 'free' : 'checked');
 }
 
+const DESTRUCTIVE_WARNING: Readonly<Record<SpeechLanguage, string>> = {
+  'pt-BR': 'Ação destrutiva. ',
+  en: 'Destructive action. ',
+};
+
 function declareConnectorTool(
   server: string,
   toolName: string,
@@ -1005,9 +1097,14 @@ function declareConnectorTool(
     classify: rule.classify,
     summarize: (input: Record<string, unknown>) =>
       `${warning}${server}, ${toolName}: ${canonicalJson(input).slice(0, SUMMARY_DETAIL_CHARS)}`,
-    speak: (input: Record<string, unknown>) =>
+    speak: (input: Record<string, unknown>, language: SpeechLanguage = 'pt-BR') =>
       speakable(
-        withTyped(`${warning}${spokenName(server)}, ${spokenName(toolName)}`, rule.typedOf(input)),
+        withTyped(
+          `${destructive ? DESTRUCTIVE_WARNING[language] : ''}${spokenName(server, language)}, ${spokenName(toolName, language)}`,
+          rule.typedOf(input),
+          language,
+        ),
+        language,
       ),
     shrinkableLists: [],
     availability: 'always' as const,

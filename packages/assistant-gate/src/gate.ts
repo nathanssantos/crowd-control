@@ -34,6 +34,7 @@ import {
   type ToolDeclaration,
 } from './declarations.ts';
 import { callDigest, deepFreeze } from './digest.ts';
+import { answerLanguageOf, type SpeechLanguage } from './language.ts';
 import { spokenName, spokenText } from './spoken.ts';
 import { narrows } from './narrowing.ts';
 import {
@@ -191,8 +192,26 @@ function coverValue(value: unknown, values: readonly string[]): unknown {
   );
 }
 
-function sensitiveSpoken(sensitive: SensitiveTyping): string {
+const SENSITIVE_SPOKEN_ENGLISH: Readonly<Record<SensitiveKind, string>> = {
+  password: 'the password',
+  one_time_code: 'the code',
+  payment: 'the payment data',
+  card_number: 'a card number',
+  secret_value: 'a secret',
+  project_secret: 'a project secret',
+};
+
+function sensitiveSpoken(sensitive: SensitiveTyping, language: SpeechLanguage): string {
   const [secret] = sensitive.secrets ?? [];
+  if (language === 'en') {
+    const what =
+      secret === undefined
+        ? `Type ${SENSITIVE_SPOKEN_ENGLISH[sensitive.kind]}`
+        : `Type the secret ${spokenName(secret.key, 'en')} of the project ${spokenName(secret.project, 'en')}`;
+    return sensitive.field === null
+      ? what
+      : `${what} in the field ${spokenText(sensitive.field, 'en')}`;
+  }
   const what =
     secret === undefined
       ? `Digitar ${SENSITIVE_SPOKEN[sensitive.kind]}`
@@ -276,6 +295,10 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
   function keepSaid(words: PersonWords): void {
     said.push(words);
     if (said.length > UTTERANCES_KEPT) said.shift();
+  }
+
+  function speechLanguage(): SpeechLanguage {
+    return answerLanguageOf(settings.read('answerLanguage'), settings.read('voice'));
   }
 
   function autonomy(): AssistantAutonomy {
@@ -471,7 +494,7 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
       payload: { key, value: setting.after },
       gateClass: 'authorize',
       summary: settingSummary(key, setting.before, setting.after),
-      spoken: settingSpoken(key, setting.after),
+      spoken: settingSpoken(key, setting.after, speechLanguage()),
       setting,
       undoOf,
     };
@@ -528,7 +551,7 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
       payload,
       gateClass: classification.gateClass === 'screen_only' ? 'screen_only' : 'authorize',
       summary: declaration.summarize(payload),
-      spoken: declaration.speak(payload),
+      spoken: declaration.speak(payload, speechLanguage()),
       setting: null,
       undoOf: null,
     };
@@ -540,7 +563,7 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
       {
         ...held,
         summary: declaration.summarize(coverValue(payload, covered) as typeof payload),
-        spoken: sensitiveSpoken(sensitive),
+        spoken: sensitiveSpoken(sensitive, speechLanguage()),
         covered,
       },
       true,
@@ -759,7 +782,7 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
       payload: altered,
       gateClass,
       summary: declaration.summarize(altered),
-      spoken: declaration.speak(altered),
+      spoken: declaration.speak(altered, speechLanguage()),
       setting: null,
       undoOf: null,
     };
