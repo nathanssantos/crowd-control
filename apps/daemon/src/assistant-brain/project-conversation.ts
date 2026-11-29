@@ -47,7 +47,7 @@ export interface ProjectConversationsOptions {
   hookUrl: string;
   hookSecret: string;
   configDirectoryOf: (folder: string) => string | null;
-  sessionOptions: () => { model: string; effort: string | null };
+  sessionOptions: (folder: string) => { model: string; effort: string | null };
   openTerminal: (purpose: TerminalPurpose) => Promise<OpenedTerminal>;
   commands?: CommandChannel;
   record: (event: DomainEvent) => void;
@@ -265,6 +265,7 @@ export function createProjectConversations(
           origin: 'running',
           title: live.title,
           canType: live.termProgram === 'vscode',
+          optionsControl: live.termProgram === 'vscode' ? 'typed' : 'read_only',
         },
         null,
         [],
@@ -292,6 +293,7 @@ export function createProjectConversations(
         origin: 'opened',
         title: titleOf(folder, sessionId),
         canType: true,
+        optionsControl: 'restart',
       },
       token,
       files,
@@ -332,7 +334,7 @@ export function createProjectConversations(
         shellQuoted(settingsFile),
         '--append-system-prompt',
         shellQuoted(PROJECT_VOICE_RULE),
-        ...sessionFlags(options.sessionOptions()),
+        ...sessionFlags(options.sessionOptions(purpose.folder)),
       ];
       return { command: parts.join(' '), directory: purpose.folder };
     },

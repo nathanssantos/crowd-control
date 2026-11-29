@@ -52,6 +52,7 @@ import {
   type OpenedTerminal,
   PROJECT_CONVERSATION_HOOK_PATH,
   type ProjectConversation,
+  type ProjectOptionsBody,
   type SecretFileMode,
   type TerminalPurpose,
 } from '@crowd-control/protocol';
@@ -75,7 +76,12 @@ import { createTerminalBrain, terminalTarget } from './terminal-brain.ts';
 import { TERMINAL_RULES } from './terminal-prompts.ts';
 import { isAlive } from '../observation/machine.ts';
 import { TERMINAL_HOOK_PATH } from './terminal-hook.ts';
-import { createTerminalSettings } from './terminal-settings.ts';
+import {
+  createTerminalSettings,
+  RESTART_CHECK_MS,
+  type SessionValues,
+} from './terminal-settings.ts';
+import type { ProjectOptionsOutcome } from './routes.ts';
 import { createEventCommandChannel, type EventCommandChannel } from './command-channel.ts';
 import { createHandOver, type HandOverService } from './hand-over.ts';
 import {
@@ -164,6 +170,8 @@ export interface AssistantBrainServices {
 }
 
 const IDLE_CHECK_MS = 200;
+const MODEL_COMMAND = '/model';
+const EFFORT_COMMAND = '/effort';
 const EXIT_COMMAND = '/exit';
 
 const SESSION_TOOLS: ReadonlySet<string> = new Set(
@@ -600,7 +608,11 @@ export function createAssistantBrainServices(
       void conversation.close();
     },
   });
-  const projectSessionValues = () => ({ model: settings().model, effort: settings().effort });
+  const projectWanted = new Map<string, SessionValues>();
+  const projectSessionValues = (folder: string): SessionValues => {
+    const chosen = [...projectWanted].find(([key]) => sameFolder(key, folder))?.[1];
+    return chosen ?? { model: settings().model, effort: settings().effort };
+  };
   const configDirectoryOf = (folder: string) => {
     const projectId = projectIdOf(folder);
     return (
@@ -671,7 +683,7 @@ export function createAssistantBrainServices(
   const sameFolderAsWindow = (folder: string) => sameFolder(folder, windowFolder());
   const currentProject = () => projects.current(windowFolder());
   const projectSettings = createTerminalSettings({
-    settings: projectSessionValues,
+    settings: () => projectSessionValues(windowFolder()),
     recordMode: (permissionMode) => {
       record({ type: 'assistant.terminal_seen', payload: { permissionMode } });
     },
@@ -683,6 +695,46 @@ export function createAssistantBrainServices(
       void commands.run({ kind: 'type_into_terminal', terminalId, text: EXIT_COMMAND });
     },
   });
+  const typeWhenIdle = (folder: string, sessionId: string, patch: ProjectOptionsBody) => {
+    const attempt = () => {
+      const entry = projects.current(folder);
+      if (entry?.conversation.sessionId !== sessionId) return;
+      const session = manager.snapshot().terminals[sessionId];
+      if (entry.brain.busy() || session?.state === 'working' || session?.waiting) {
+        setTimeout(attempt, RESTART_CHECK_MS).unref();
+        return;
+      }
+      const lines = [
+        ...(patch.model === undefined ? [] : [`${MODEL_COMMAND} ${patch.model}`]),
+        ...(patch.effort === undefined ? [] : [`${EFFORT_COMMAND} ${patch.effort}`]),
+      ];
+      void lines.reduce<Promise<unknown>>(
+        (previous, text) =>
+          previous.then(() => commands.run({ kind: 'type_into_session', sessionId, text })),
+        Promise.resolve(),
+      );
+    };
+    attempt();
+  };
+
+  const changeProjectOptions = (patch: ProjectOptionsBody): ProjectOptionsOutcome => {
+    const conversation = currentProject()?.conversation;
+    if (conversation === undefined) return { outcome: 'none' };
+    if (conversation.optionsControl === 'restart') {
+      projectWanted.set(conversation.folder, {
+        ...projectSessionValues(conversation.folder),
+        ...patch,
+      });
+      projectSettings.settingsChanged();
+      return { outcome: 'applied', control: 'restart' };
+    }
+    if (conversation.optionsControl === 'typed' && conversation.sessionId !== null) {
+      typeWhenIdle(conversation.folder, conversation.sessionId, patch);
+      return { outcome: 'applied', control: 'typed' };
+    }
+    return { outcome: 'read_only' };
+  };
+
   const brain = createSyncedBrain({
     service: serviceBrain,
     terminal: terminalBrain,
@@ -818,6 +870,7 @@ export function createAssistantBrainServices(
       flow: authorization,
       handOver,
       projects,
+      projectOptions: changeProjectOptions,
       commands,
       tools: {
         run: runner.fromATerminal,
