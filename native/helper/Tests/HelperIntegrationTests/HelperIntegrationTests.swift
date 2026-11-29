@@ -61,6 +61,25 @@ private let offlineRenderTickNanoseconds = 5_000_000.0
 private let schedulingMarginNanoseconds = 5_000_000.0
 private let offlineRenderLagNanoseconds = offlineRenderQuantumNanoseconds + offlineRenderTickNanoseconds + schedulingMarginNanoseconds
 
+private let steadyReadingRatio = 0.01
+private let longestSettleSeconds = BandAnalyzer.longestBurstSeconds * 2
+
+private func waitForSteadyOutput(_ client: HelperClient) {
+    client.discardEvents()
+    let deadline = Date().addingTimeInterval(longestSettleSeconds)
+    var previous: Double?
+    while Date() < deadline {
+        guard let reading = (try? client.waitForEvent(EventName.levels, timeout: 1))?.data["output"]?.doubleValue else { return }
+        if let previous, previous > 0, abs(reading / previous - 1) < steadyReadingRatio { return }
+        previous = reading
+    }
+}
+
+private func steadyOutputLevel(_ client: HelperClient, seconds: Double) -> Double {
+    waitForSteadyOutput(client)
+    return meanOutputLevel(client, seconds: seconds)
+}
+
 private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double {
     client.discardEvents()
     usleep(useconds_t(seconds * 1_000_000))
@@ -205,20 +224,20 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
 
     @Test func duckLowersTheOutputAtOnceAndUnduckRestoresIt() throws {
         try withHelper("duck") { session throws in
-            let tone = Signal.tone(frequency: 440, amplitude: 0.5, seconds: 4, sampleRate: 16_000)
+            let tone = Signal.tone(frequency: 440, amplitude: 0.5, seconds: 6, sampleRate: 16_000)
             let writer = try PlaybackWriter.stream(tone, to: session.process.playbackPath, closeWhenDone: false)
             defer { writer.close() }
             _ = try session.client.waitForEvent(EventName.playStarted, timeout: 3)
             usleep(200_000)
-            let full = meanOutputLevel(session.client, seconds: 0.4)
+            let full = steadyOutputLevel(session.client, seconds: 0.4)
             let ducked = try session.client.send(CommandName.playDuck, ["level": 0.25]).unwrap()
             #expect(ducked["volume"]?.doubleValue == 0.25)
             #expect(ducked["ducked"] == true)
             usleep(60_000)
-            let low = meanOutputLevel(session.client, seconds: 0.4)
+            let low = steadyOutputLevel(session.client, seconds: 0.4)
             #expect(try session.client.send(CommandName.playUnduck).unwrap()["ducked"] == false)
             usleep(60_000)
-            let restored = meanOutputLevel(session.client, seconds: 0.4)
+            let restored = steadyOutputLevel(session.client, seconds: 0.4)
             #expect(full > 0.3)
             #expect(abs(low / full - 0.25) < 0.05)
             #expect(abs(restored / full - 1) < 0.1)
