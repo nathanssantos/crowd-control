@@ -116,6 +116,25 @@ describe('the microphone', () => {
     expect(helper.names().filter((name) => name === 'capture.start')).toHaveLength(2);
   });
 
+  it('a close that arrives while the voice process resets keeps the capture closed', async () => {
+    const { helper, voice, pipeline } = await started();
+    const send = voice.command.bind(voice);
+    let finishReset: () => void = () => undefined;
+    voice.command = (name, params) =>
+      name === 'capture.reset'
+        ? new Promise<void>((resolve) => {
+            finishReset = resolve;
+          }).then(() => send(name, params))
+        : send(name, params);
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
+    await settle();
+    pipeline.send({ kind: 'close_microphone' });
+    finishReset();
+    await settle();
+    expect(helper.names()).not.toContain('capture.start');
+    expect(pipeline.diagnostics().capturing).toBe(false);
+  });
+
   it('waits for the voice process to hear the capture socket before starting the capture', async () => {
     const { helper, voice, pipeline } = await started({ captureConnected: false });
     pipeline.send({ kind: 'open_microphone', glossary: [] });
