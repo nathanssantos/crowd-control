@@ -223,6 +223,20 @@ describe('the wake phrase', () => {
     expect(voice.last('configure')?.rate).toBe(1.15);
   });
 
+  it('a wake heard at the end of an utterance says that its request follows', async () => {
+    const { voice, events } = await started();
+    voice.emit({
+      name: 'wake',
+      at: 1_000,
+      data: { phrase: 'ei Vega', audioEndAt: 2_000, utteranceId: 'u1' },
+    });
+    voice.emit({ name: 'wake', at: 3_000, data: { phrase: 'ô Vega' } });
+    expect(events.filter((event) => event.kind === 'wake')).toEqual([
+      { kind: 'wake', phrase: 'ei Vega', at: new Date(2_000).toISOString(), requestFollows: true },
+      { kind: 'wake', phrase: 'ô Vega', at: new Date(3_000).toISOString() },
+    ]);
+  });
+
   it('voice events become port events with ISO times', async () => {
     const { voice, events } = await started();
     voice.emit({ name: 'wake', at: 1_000, data: { phrase: 'ei Vega', audioEndAt: 2_000 } });

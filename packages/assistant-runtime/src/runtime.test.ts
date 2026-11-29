@@ -27,6 +27,7 @@ import {
   HEARD_NOTHING_MS,
   HOURS_CHECK_MS,
   LISTEN_TIMEOUT_MS,
+  REQUEST_TEXT_WAIT_MS,
   NOISE_GRACE_MS,
   QUICK_ANSWER_END_OF_SPEECH_MS,
   TAP_MS,
@@ -489,6 +490,25 @@ describe('the call by voice', () => {
     raw.emit(spoken('vamos almoçar'));
     expect(rig.heard()).toEqual([]);
     expect(rig.state()).toBe('idle');
+  });
+
+  it('a request said with the wake is still heard when its transcription takes longer than the conversation window', () => {
+    const raw = rawVoice();
+    const rig = bench({ wakeByVoice: true, conversationIdleSeconds: 5 }, { voice: raw });
+    raw.emit({ kind: 'wake', phrase: 'ei Case', at: '', requestFollows: true });
+    rig.clock.advance(1000 * 7);
+    expect(rig.runtime.status().conversation).toBe('open');
+    raw.emit(spoken('abre o relatório'));
+    expect(rig.heard()).toEqual(['abre o relatório']);
+    expect(rig.state()).toBe('thinking');
+  });
+
+  it('a transcription that never comes after the wake lets the conversation sleep after the bound', () => {
+    const raw = rawVoice();
+    const rig = bench({ wakeByVoice: true, conversationIdleSeconds: 5 }, { voice: raw });
+    raw.emit({ kind: 'wake', phrase: 'ei Case', at: '', requestFollows: true });
+    rig.clock.advance(REQUEST_TEXT_WAIT_MS + 1000 * 5);
+    expect(rig.runtime.status().conversation).toBe('asleep');
   });
 
   it('a wake with nothing said after it goes back to idle', () => {

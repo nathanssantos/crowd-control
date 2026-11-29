@@ -5,7 +5,7 @@ import type { BrainEvent, BrainTurn } from '@crowd-control/assistant-runtime';
 import type { AssistantCommand, ProposalItem, UserUtterance } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import type { CommandResult } from './command-channel.ts';
-import { restOnScreen } from './service-speech.ts';
+import { answeredInTheTerminal, restOnScreen } from './service-speech.ts';
 import {
   createTerminalBrain,
   mainThreadModel,
@@ -570,5 +570,73 @@ describe('a long turn of a busy session', () => {
     expect(events).toEqual([
       { kind: 'started', turnId: 'terminal-typed-1', text: 'e o deploy?', source: 'typed' },
     ]);
+  });
+});
+
+describe('a project conversation speaks only its final answer', () => {
+  const pieces = (events: BrainEvent[]) =>
+    events.flatMap((event) => (event.kind === 'piece' ? [event.text.trim()] : []));
+  const thinking = (uuid: string, text: string) =>
+    entry(uuid, 'tool_use', [{ type: 'thinking', thinking: text, signature: 's' }]);
+  const redacted = (uuid: string) =>
+    entry(uuid, 'tool_use', [{ type: 'redacted_thinking', data: 'x' }]);
+
+  it('thoughts, text between tools and tool work are silent; the opening of the final answer is spoken', async () => {
+    const { brain, transcript, events, poll, write } = rig({ speech: 'final_answer' });
+    await brain.prompted({ prompt: 'e o deploy?', transcriptPath: transcript, source: 'user' });
+    write(thinking('t1', 'Let me check the deploy logs first.'));
+    write(redacted('t2'));
+    write(entry('between', 'tool_use', [{ type: 'text', text: 'Now I will run the tests.' }]));
+    write(toolWork('first'));
+    poll();
+    expect(pieces(events)).toEqual([]);
+    write(
+      entry('final', 'end_turn', [
+        { type: 'text', text: 'O deploy está verde. Os testes passaram. Detalhes no terminal.' },
+      ]),
+    );
+    brain.stopped({ transcriptPath: transcript });
+    expect(pieces(events)).toEqual([
+      'O deploy está verde. Os testes passaram.',
+      restOnScreen('pt-BR'),
+    ]);
+    expect(events.at(-1)).toMatchObject({ kind: 'done' });
+  });
+
+  it('a final answer written in another language is not read with this voice: a fixed line says it is in the terminal', async () => {
+    const { brain, transcript, events } = rig({ speech: 'final_answer' });
+    await brain.prompted({ prompt: 'e o deploy?', transcriptPath: transcript, source: 'user' });
+    brain.stopped({
+      transcriptPath: transcript,
+      lastMessage: 'The deploy is green and the tests passed. I will watch it for you.',
+    });
+    expect(pieces(events)).toEqual([answeredInTheTerminal('pt-BR')]);
+  });
+
+  it('the stop message is the final answer, and a text that never ended the turn is never spoken', async () => {
+    const { brain, transcript, events, write } = rig({ speech: 'final_answer' });
+    await brain.prompted({ prompt: 'e o deploy?', transcriptPath: transcript, source: 'user' });
+    write(entry('between', 'tool_use', [{ type: 'text', text: 'Vou olhar os logs agora.' }]));
+    brain.stopped({ transcriptPath: transcript, lastMessage: 'Está tudo no ar.' });
+    expect(pieces(events)).toEqual(['Está tudo no ar.']);
+  });
+
+  it('when the turn ends without its final text, the last text between tools is still not spoken', async () => {
+    const { brain, transcript, events, poll, write } = rig({ speech: 'final_answer' });
+    await brain.prompted({ prompt: 'e o deploy?', transcriptPath: transcript, source: 'user' });
+    write(entry('between', 'tool_use', [{ type: 'text', text: 'Vou olhar os logs agora.' }]));
+    write(toolWork('first'));
+    brain.stopped({ transcriptPath: transcript });
+    for (let waited = 0; waited <= STOP_TEXT_WAIT_MS; waited += 100) poll();
+    expect(pieces(events)).toEqual([]);
+    expect(events.at(-1)).toMatchObject({ kind: 'failed', reason: NO_ANSWER_TEXT });
+  });
+
+  it('a thought is never spoken nor captioned, in either mode', async () => {
+    const { brain, transcript, events, poll, write } = rig();
+    await brain.prompted({ prompt: 'e o deploy?', transcriptPath: transcript, source: 'user' });
+    write(thinking('t1', 'Let me think about the deploy.'));
+    poll();
+    expect(pieces(events)).toEqual([]);
   });
 });
