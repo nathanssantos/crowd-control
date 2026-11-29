@@ -187,6 +187,7 @@ interface AssistantChange {
 interface HostState {
   native: NativeVoice | null;
   stopped: boolean;
+  startedTimes: number;
   windowStatus: AssistantWindowStatus;
   nativeWindow: NativeWindowState | null;
   menuSent: string;
@@ -227,6 +228,7 @@ function initialHostState(options: AssistantHostOptions, scripted: boolean): Hos
   return {
     native: null,
     stopped: false,
+    startedTimes: 0,
     windowStatus: NO_WINDOW,
     nativeWindow: null,
     menuSent: '',
@@ -530,6 +532,7 @@ async function startNativeVoice(
   start: NonNullable<AssistantHostOptions['startVoice']>,
 ): Promise<void> {
   const { runtime } = parts;
+  const startedAs = parts.state.startedTimes;
   runtime.setVoiceProblem('voice_starting');
   const started = await start(() => pipelineSettingsOf(parts)).catch(
     (error: unknown): NativeVoiceStart => ({
@@ -538,13 +541,15 @@ async function startNativeVoice(
       detail: String(error),
     }),
   );
+  const outdated = parts.state.stopped || parts.state.startedTimes !== startedAs;
   if (!started.available) {
+    if (outdated) return;
     parts.deferred?.drop();
     parts.log(`The assistant voice is unavailable (${started.reason}): ${started.detail}`);
     runtime.setVoiceProblem(voiceProblemOf(started.reason));
     return;
   }
-  if (parts.state.stopped) {
+  if (outdated) {
     await started.voice.stop();
     return;
   }
@@ -681,6 +686,8 @@ function followSettings(parts: HostParts): void {
 
 function startHost(parts: HostParts): void {
   const { options, runtime, state } = parts;
+  state.stopped = false;
+  state.startedTimes += 1;
   watchPersona(parts);
   state.stopListening = options.store.subscribe((event) => {
     if (
@@ -707,17 +714,31 @@ function startHost(parts: HostParts): void {
   }
 }
 
+function forgetVoice({ state, options, deferred }: HostParts): void {
+  const voiceStarted = state.native !== null;
+  state.native = null;
+  state.nativeWindow = null;
+  state.menuSent = '';
+  state.windowStatus = NO_WINDOW;
+  if (voiceStarted && options.voiceCatalog === undefined) state.voiceCatalog = null;
+  deferred?.detach();
+}
+
 async function stopHost(parts: HostParts): Promise<void> {
   const { state } = parts;
   state.stopped = true;
   state.stopListening();
   state.stopWatching();
   state.stopFollowingWindow();
+  state.stopListening = () => undefined;
+  state.stopWatching = () => undefined;
+  state.stopFollowingWindow = () => undefined;
+  state.watchedPath = '';
   state.wakeDiagnostics?.stop();
   state.wakeDiagnostics = null;
   parts.runtime.dispose();
   const running = state.native;
-  state.native = null;
+  forgetVoice(parts);
   await running?.stop().catch(parts.warn('stop'));
 }
 

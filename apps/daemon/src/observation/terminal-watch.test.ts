@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createTerminalWatch,
   type ProcessOfHook,
+  receivingOnlyWhileStarted,
   WAIT_BEFORE_CALLING_MS,
 } from './terminal-watch.ts';
 
@@ -432,6 +433,45 @@ describe('when the service starts again', () => {
     hook('PostToolBatch');
     expect(session()?.state).toBe('working');
     stop();
+  });
+});
+
+describe('a terminal watch that is turned off', () => {
+  const event = { pid: PID, configDirectory: null, termProgram: null };
+
+  it('drops the hook events while it is stopped, and follows them again once started', () => {
+    const { watch, shop, sessions } = bench();
+    const gated = receivingOnlyWhileStarted(watch);
+    const heard: unknown[] = [];
+    gated.listen((raw) => heard.push(raw));
+    const raw = { hook_event_name: 'SessionStart', session_id: 't1', cwd: shop };
+    gated.receive(raw, event);
+    expect(sessions).toEqual({});
+    expect(heard).toEqual([]);
+    const stop = gated.start();
+    gated.receive(raw, event);
+    expect(sessions.t1?.state).toBe('idle');
+    stop();
+    gated.receive({ ...raw, session_id: 't2' }, event);
+    expect(Object.keys(sessions)).toEqual(['t1']);
+    expect(heard).toHaveLength(1);
+  });
+
+  it('stops calling the person about a wait once it is stopped', () => {
+    const { watch, shop, called, runScheduled } = bench();
+    const gated = receivingOnlyWhileStarted(watch);
+    const stop = gated.start();
+    gated.receive(
+      { hook_event_name: 'UserPromptSubmit', session_id: 't1', cwd: shop, prompt: 'Go' },
+      event,
+    );
+    gated.receive(
+      { hook_event_name: 'PermissionRequest', session_id: 't1', cwd: shop, ...question },
+      event,
+    );
+    stop();
+    runScheduled();
+    expect(called).toEqual([]);
   });
 });
 

@@ -4,6 +4,7 @@ import type { Project } from '@crowd-control/protocol';
 
 const LEDGER_SUFFIX = '.md';
 export const LOOP_CHANGE_SETTLE_MS = 300;
+export const LOOP_FOLDERS_CHECK_MS = 1000 * 60; // 1 min
 
 export type WatchFolder = (
   folder: string,
@@ -89,5 +90,26 @@ export function createLoopWatch(dependencies: LoopWatchDependencies): LoopWatch 
       for (const cancel of settling.values()) cancel();
       settling.clear();
     },
+  };
+}
+
+export interface KeepWatchingOptions {
+  projectsChanged: (listener: () => void) => () => void;
+  every: (delayMs: number, task: () => void) => () => void;
+}
+
+export function keepLoopsWatched(loopWatch: LoopWatch, options: KeepWatchingOptions): () => void {
+  let watching = true;
+  const syncWhileWatching = () => {
+    if (watching) loopWatch.sync();
+  };
+  loopWatch.sync();
+  const stopChecking = options.every(LOOP_FOLDERS_CHECK_MS, syncWhileWatching);
+  const stopListening = options.projectsChanged(syncWhileWatching);
+  return () => {
+    watching = false;
+    stopListening();
+    stopChecking();
+    loopWatch.stop();
   };
 }

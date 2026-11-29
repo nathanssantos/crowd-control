@@ -7,7 +7,11 @@ import { accountOfFolder } from './account-of-folder.ts';
 import { createHookInstaller, type HookInstaller } from './hook-installer.ts';
 import { claudeVersionOnPath, isAlive, later, modifiedAt } from './machine.ts';
 import { OLDEST_CLAUDE_VERSION } from './observation-hooks.ts';
-import { createTerminalWatch, type TerminalWatch } from './terminal-watch.ts';
+import {
+  createTerminalWatch,
+  receivingOnlyWhileStarted,
+  type TerminalWatch,
+} from './terminal-watch.ts';
 
 const CONVERSATIONS_FOLDER = 'projects';
 const SETTINGS_FILE = 'settings.json';
@@ -58,7 +62,7 @@ export function createObservationServices(
 ): ObservationServices {
   const { config, now } = options;
   const hookSecret = loadOrCreateHookSecret(config.dataDirectory);
-  const terminals = watchTerminals(options);
+  const terminals = receivingOnlyWhileStarted(watchTerminals(options));
   return {
     terminals,
     hooks: createHookInstaller({

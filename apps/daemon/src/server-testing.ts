@@ -69,6 +69,8 @@ export async function startTestServer(
   const work = createWorkReader(workReaderOptions(config, now));
   const setup = createSetupCheck(setupCheckOptions(config, now));
   let nextId = 0;
+  const observation = createObservationServices({ config, manager, now });
+  observation.terminals.start();
   const server = await buildServer({
     config,
     access: createAccessPolicy(TEST_TOKEN, {
@@ -81,7 +83,7 @@ export async function startTestServer(
     loops,
     setup,
     pendings: createPendingWatcher({ manager, work, loops, now }),
-    observation: createObservationServices({ config, manager, now }),
+    observation,
     ...(options.assistant ? { assistant: options.assistant(manager, config) } : {}),
     ...(options.setup === false
       ? {}

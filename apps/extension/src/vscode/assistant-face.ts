@@ -25,6 +25,7 @@ import {
   themeOfColorKind,
   webviewHtml,
 } from '../screens/screens.ts';
+import { featureOn } from '../features/feature-switches.ts';
 import type { ServiceActions } from '../service/actions.ts';
 import { originOf, type ServiceAddress } from '../service/service-client.ts';
 import type { TerminalOpenings } from './terminal-openings.ts';
@@ -94,12 +95,19 @@ function fill(options: AssistantFaceOptions, webview: vscode.Webview): void {
 }
 
 function tellWindowFolders(options: AssistantFaceOptions): void {
+  if (!featureOn(options.workspace(), 'assistant')) return;
   const folders = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
   void options.withService((actions) => actions.windowAssistant(folders, options.windowId));
 }
 
 function renderFace(context: FaceContext, bar: vscode.StatusBarItem): void {
   const { options, state } = context;
+  if (!featureOn(options.workspace(), 'assistant')) {
+    bar.hide();
+    state.shownAt = '';
+    return;
+  }
+  bar.show();
   const shown = assistantBar(options.workspace());
   bar.text = shown.text;
   bar.tooltip = shown.tooltip;

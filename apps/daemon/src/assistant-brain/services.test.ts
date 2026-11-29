@@ -48,7 +48,7 @@ import { registerAssistantBrainRoutes } from './routes.ts';
 import { WAIT_BEFORE_CALLING_MS } from '../observation/terminal-watch.ts';
 import { TERMINAL_HOOK_PATH } from './terminal-hook.ts';
 import { RESTART_CHECK_MS } from './terminal-settings.ts';
-import { createAssistantBrainServices } from './services.ts';
+import { createAssistantBrainServices, pausableChecker } from './services.ts';
 import type { AssistantDesktop } from './desktop.ts';
 import { createDesktop } from '@crowd-control/assistant-voice-pipeline';
 import type { WakeDiagnosticsControl } from '../assistant/wake-diagnostics.ts';
@@ -85,6 +85,7 @@ function setup(
     options: AssistantBrainOptions;
     sent: AssistantTurn[];
     accounts: AccountTools[];
+    closed: boolean;
   }[] = [];
   const terminals: TerminalPurpose[] = [];
   const gitCalls: string[][] = [];
@@ -165,7 +166,12 @@ function setup(
     newId: () => `id-${String(nextId())}`,
     ...(desktop === undefined ? {} : { desktop: () => desktop }),
     createBrain: (options) => {
-      const session = { options, sent: [] as AssistantTurn[], accounts: [] as AccountTools[] };
+      const session = {
+        options,
+        sent: [] as AssistantTurn[],
+        accounts: [] as AccountTools[],
+        closed: false,
+      };
       sessions.push(session);
       return {
         send: (turn) => session.sent.push(turn),
@@ -175,7 +181,9 @@ function setup(
         changeEffort: () => Promise.resolve(),
         changePersona: () => undefined,
         changeAccount: (account) => session.accounts.push(account),
-        close: () => undefined,
+        close: () => {
+          session.closed = true;
+        },
       };
     },
     judge,
@@ -978,6 +986,54 @@ describe('memory, cards, files and secrets, wired in the service', () => {
     await settle();
     expect(checkerLife.warms).toBe(1);
     services.stop();
+  });
+
+  it('turning the assistant off closes its session, rests the spare and stops following events; turning it on warms them again', async () => {
+    const { services, sessions, checkerLife, settle, manager } = setup();
+    const shape = { name: 'Case', model: 'sonnet', persona: TURN.persona };
+    await services.start();
+    await services.warm(shape);
+    services.pause();
+    expect(sessions.map((session) => session.closed)).toEqual([true]);
+    expect(checkerLife).toMatchObject({ warms: 1, rests: 1, closes: 0 });
+    manager.updateSettings({
+      assistant: { ...assistantSettingsOf(manager.snapshot().settings), autonomy: 'manual' },
+    });
+    await settle();
+    await services.warm(shape);
+    expect(checkerLife.rests).toBe(1);
+    expect(sessions).toHaveLength(1);
+    manager.updateSettings({
+      assistant: { ...assistantSettingsOf(manager.snapshot().settings), autonomy: 'auto' },
+    });
+    await services.start();
+    await services.warm(shape);
+    expect(sessions.map((session) => session.closed)).toEqual([true, false]);
+    expect(checkerLife.warms).toBe(2);
+    services.stop();
+  });
+
+  it('a spare checker paused while a check runs is put to rest when the check ends', async () => {
+    let answer: (decision: 'ask') => void = (_decision) => undefined;
+    const life = { warms: 0, rests: 0 };
+    const checker = pausableChecker({
+      check: () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+      warm: () => {
+        life.warms += 1;
+      },
+      rest: () => {
+        life.rests += 1;
+      },
+    });
+    const checking = checker.check({} as Parameters<typeof checker.check>[0]);
+    checker.pause();
+    checker.warm?.();
+    answer('ask');
+    await checking;
+    expect(life).toEqual({ warms: 0, rests: 2 });
   });
 
   it('a sensitive value typed waits for the person, and nothing recorded holds it', async () => {

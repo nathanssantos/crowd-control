@@ -16,7 +16,7 @@ import {
   DEFAULT_ASSISTANT_SETTINGS,
   FALLBACK_ASSISTANT_MODELS,
 } from '@crowd-control/protocol';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { counter, createTestBench } from '../testing.ts';
 import { type AssistantHost, createAssistantHost } from './assistant-host.ts';
 import { createScriptedVoiceCatalog } from './voice-catalog.ts';
@@ -38,6 +38,7 @@ const CHOICES = {
   voice: 'pm_alex',
 };
 const WITHOUT_A_CATALOG = { ...CHOICES, voices: [] };
+const PERSONA_POLL_MS = 400;
 const FACE = { url: 'http://127.0.0.1:4999/assistant?surface=widget', token: 'secret' };
 
 interface FakeVoice extends NativeVoice {
@@ -530,6 +531,65 @@ describe('the real voice pipeline in the native mode', () => {
     finish({ available: true, voice });
     await settle();
     expect(voice.stopped).toBe(true);
+  });
+
+  it('turning the assistant off stops its voice, and turning it on starts a new one without a restart', async () => {
+    const first = fakeVoice();
+    const second = fakeVoice();
+    const voices = [first, second];
+    const { host: running, status } = start(() =>
+      Promise.resolve({ available: true, voice: voices.shift() ?? fakeVoice() }),
+    );
+    await settle();
+    await running.stop();
+    expect(first.stopped).toBe(true);
+    running.start();
+    await settle();
+    expect(status()).toMatchObject({ state: 'idle', reason: null });
+    expect(running.talk('tap')).toBe('accepted');
+    expect(second.sent.at(-1)).toEqual({ kind: 'talk', action: 'tap' });
+    expect(first.sent).not.toContainEqual({ kind: 'talk', action: 'tap' });
+  });
+
+  it('a voice that finishes starting after the assistant was turned off and on again is stopped, not used', async () => {
+    const late = fakeVoice();
+    const current = fakeVoice();
+    let finishLate: (started: NativeVoiceStart) => void = (_started) => undefined;
+    const starts: (() => Promise<NativeVoiceStart>)[] = [
+      () =>
+        new Promise((resolve) => {
+          finishLate = resolve;
+        }),
+      () => Promise.resolve({ available: true, voice: current }),
+    ];
+    const { host: running } = start(
+      () => (starts.shift() ?? starts[0])?.() ?? new Promise(() => undefined),
+    );
+    await running.stop();
+    running.start();
+    await settle();
+    finishLate({ available: true, voice: late });
+    await settle();
+    expect(late.stopped).toBe(true);
+    expect(running.talk('tap')).toBe('accepted');
+    expect(current.sent.at(-1)).toEqual({ kind: 'talk', action: 'tap' });
+  });
+
+  it('turning the assistant off stops reading the persona file, and turning it on reads it again', async () => {
+    const intervals = vi.spyOn(globalThis, 'setInterval');
+    const cleared = vi.spyOn(globalThis, 'clearInterval');
+    const { host: running } = start(() => new Promise<NativeVoiceStart>((_resolve) => undefined));
+    const personaPolls = () =>
+      intervals.mock.calls.flatMap(([, delay], index) =>
+        delay === PERSONA_POLL_MS ? [intervals.mock.results[index]?.value as unknown] : [],
+      );
+    const [firstPoll] = personaPolls();
+    await running.stop();
+    expect(cleared).toHaveBeenCalledWith(firstPoll);
+    running.start();
+    expect(personaPolls()).toHaveLength(2);
+    intervals.mockRestore();
+    cleared.mockRestore();
   });
 
   it('a deferred voice drops what waited once the start failed', () => {

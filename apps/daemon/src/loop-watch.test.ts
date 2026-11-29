@@ -2,7 +2,13 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createLoopWatch, LOOP_CHANGE_SETTLE_MS, loopsFolderOf } from './loop-watch.ts';
+import {
+  createLoopWatch,
+  keepLoopsWatched,
+  LOOP_CHANGE_SETTLE_MS,
+  LOOP_FOLDERS_CHECK_MS,
+  loopsFolderOf,
+} from './loop-watch.ts';
 
 function bench(folders: Set<string>) {
   const watched = new Map<string, (fileName: string | null) => void>();
@@ -50,6 +56,66 @@ function bench(folders: Set<string>) {
 }
 
 const SHOP_LOOPS = loopsFolderOf('/work/loja');
+const STOCK_LOOPS = loopsFolderOf('/work/estoque');
+
+function keeper(run: ReturnType<typeof bench>) {
+  const checks: { delayMs: number; task: () => void; stopped: boolean }[] = [];
+  const listeners = new Set<() => void>();
+  const stop = keepLoopsWatched(run.watch, {
+    every: (delayMs, task) => {
+      const entry = { delayMs, task, stopped: false };
+      checks.push(entry);
+      return () => {
+        entry.stopped = true;
+      };
+    },
+    projectsChanged: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  });
+  return {
+    stop,
+    checks,
+    tellProjectsChanged: () => {
+      for (const listener of listeners) listener();
+    },
+    listeners,
+  };
+}
+
+describe('the loop watch kept while a feature needs it', () => {
+  it('watches the loop folders, checks them every minute and when projects change', () => {
+    const folders = new Set([SHOP_LOOPS]);
+    const run = bench(folders);
+    const kept = keeper(run);
+    expect([...run.watched.keys()]).toEqual([SHOP_LOOPS]);
+    expect(kept.checks.map((check) => check.delayMs)).toEqual([LOOP_FOLDERS_CHECK_MS]);
+    folders.add(STOCK_LOOPS);
+    kept.tellProjectsChanged();
+    expect([...run.watched.keys()]).toEqual([SHOP_LOOPS, STOCK_LOOPS]);
+  });
+
+  it('closes every folder watcher, the minute check and the project listener once stopped', () => {
+    const run = bench(new Set([SHOP_LOOPS, STOCK_LOOPS]));
+    const kept = keeper(run);
+    kept.stop();
+    expect(run.watched.size).toBe(0);
+    expect(run.closed).toEqual([SHOP_LOOPS, STOCK_LOOPS]);
+    expect(kept.checks.every((check) => check.stopped)).toBe(true);
+    expect(kept.listeners.size).toBe(0);
+  });
+
+  it('watches nothing again when a late check arrives after it stopped', () => {
+    const run = bench(new Set([SHOP_LOOPS]));
+    const kept = keeper(run);
+    kept.stop();
+    kept.checks[0]?.task();
+    expect(run.watched.size).toBe(0);
+  });
+});
 
 describe('the watch over the loop ledgers', () => {
   it('watches the loops folder of each project that has one', () => {

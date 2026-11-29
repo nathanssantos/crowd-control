@@ -6,6 +6,7 @@ import {
   ASSISTANT_OF_WINDOW_ROUTE,
   ASSISTANT_WINDOW_ROUTE,
   type AssistantSettingsPatch,
+  type Feature,
   type CommandResultBody,
   type HandOver,
   handOverSchema,
@@ -46,6 +47,7 @@ export interface ServiceActions {
   dismiss: (key: string) => Promise<void>;
   restore: (key: string) => Promise<void>;
   setAlerts: (enabled: boolean) => Promise<void>;
+  setFeature: (feature: Feature, on: boolean) => Promise<void>;
   setSwitching: (switching: AccountSwitching) => Promise<void>;
   registerProject: (path: string, name: string) => Promise<void>;
   orderAccounts: (accountIds: string[]) => Promise<void>;
@@ -93,6 +95,7 @@ type WorkspaceActions = Pick<
   | 'dismiss'
   | 'restore'
   | 'setAlerts'
+  | 'setFeature'
   | 'setSwitching'
   | 'registerProject'
   | 'orderAccounts'
@@ -107,6 +110,7 @@ function workspaceActions({ post, ask }: ServiceCalls): WorkspaceActions {
     dismiss: (key) => post('/waiting/dismiss', { key }),
     restore: (key) => post('/waiting/restore', { key }),
     setAlerts: (enabled) => post('/settings', { alertsEnabled: enabled }),
+    setFeature: (feature, on) => post('/settings', { features: { [feature]: on } }),
     setSwitching: (switching) => post('/settings', { accountSwitching: switching }),
     registerProject: (path, name) => post('/projects', { path, name }),
     orderAccounts: (accountIds) => post('/accounts/order', { accountIds }),

@@ -8,6 +8,7 @@ import {
   switchingSentence,
   switchingToggled,
 } from '../accounts/account-actions.ts';
+import { FEATURE_COMMANDS, featureNotice } from '../features/feature-switches.ts';
 import type { Screen } from '../screens/screens.ts';
 import { serviceReport } from '../views/status.ts';
 import { accountPickItems, projectOfFolders, projectsOfFolders } from '../views/usage.ts';
@@ -98,6 +99,17 @@ export function accountCommands(hub: Hub, panels: ScreenPanels): vscode.Disposab
       );
     }),
   ];
+}
+
+export function featureCommands(hub: Hub): vscode.Disposable[] {
+  return FEATURE_COMMANDS.map(({ id, feature, on }) =>
+    vscode.commands.registerCommand(id, () =>
+      hub.withService(async (actions) => {
+        await actions.setFeature(feature, on);
+        void vscode.window.showInformationMessage(featureNotice(feature, on));
+      }),
+    ),
+  );
 }
 
 export function nodeCommands(

@@ -8,6 +8,8 @@ import {
   addAccountBodySchema,
   API_PREFIX,
   ASSISTANT_LEVELS_SOCKET_PATH,
+  ASSISTANT_OFF,
+  ASSISTANT_ROUTE,
   accountChangedBodySchema,
   changeObservationBodySchema,
   type ErrorResponse,
@@ -16,6 +18,7 @@ import {
   EVENTS_TICKET_PARAMETER,
   EVENTS_TICKET_ROUTE,
   type EventsTicket,
+  featureIsOn,
   markLoopItemBodySchema,
   OBSERVATION_CONFIG_DIRECTORY_HEADER,
   OBSERVATION_PID_HEADER,
@@ -441,8 +444,23 @@ function registerLoopRoutes(server: FastifyInstance, dependencies: ServerDepende
   }));
 }
 
+function changesTheAssistant(request: FastifyRequest): boolean {
+  if (request.method === 'GET') return false;
+  const path = request.url.split('?')[0] ?? '';
+  return path === ASSISTANT_ROUTE || path.startsWith(`${ASSISTANT_ROUTE}/`);
+}
+
 function registerAssistantSide(server: FastifyInstance, dependencies: ServerDependencies): void {
   const { manager } = dependencies;
+  server.addHook('preHandler', async (request, reply) => {
+    if (!changesTheAssistant(request)) return;
+    if (featureIsOn(manager.snapshot().settings, 'assistant')) return;
+    return refuse(reply, {
+      status: 409,
+      error: ASSISTANT_OFF,
+      message: 'The assistant is turned off.',
+    });
+  });
   if (dependencies.setupServices) {
     registerSetupRoutes(server, { manager, services: dependencies.setupServices });
   }

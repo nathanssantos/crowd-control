@@ -89,17 +89,19 @@ describe('what the extension asks the service to change', () => {
     ]);
   });
 
-  it('dismisses and restores by key, and switches the alerts, with the cookie and the origin', async () => {
+  it('dismisses and restores by key, switches the alerts and turns a feature off, with the cookie and the origin', async () => {
     const fake = await startFakeService();
     services.push(fake);
     const actions = serviceActions({ port: fake.port, token: TOKEN }, fetch);
     await actions.dismiss('p-shop:pr-12');
     await actions.restore('p-shop:pr-12');
     await actions.setAlerts(false);
+    await actions.setFeature('loops', false);
     expect(fake.posted).toEqual([
       { path: '/api/waiting/dismiss', body: { key: 'p-shop:pr-12' } },
       { path: '/api/waiting/restore', body: { key: 'p-shop:pr-12' } },
       { path: '/api/settings', body: { alertsEnabled: false } },
+      { path: '/api/settings', body: { features: { loops: false } } },
     ]);
   });
 
