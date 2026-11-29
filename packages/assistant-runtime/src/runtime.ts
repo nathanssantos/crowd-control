@@ -206,6 +206,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     assistantId,
     conversation,
     conversationTitle,
+    autonomy: settings().autonomy,
     state:
       reason !== null
         ? 'unavailable'

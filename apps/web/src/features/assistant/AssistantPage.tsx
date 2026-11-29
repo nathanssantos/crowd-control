@@ -9,6 +9,7 @@ import {
   type AssistantState,
   type AssistantStatus,
   type AssistantView,
+  type Autonomy,
   speaksAloud,
   type TalkAction,
   wakePhrasesOf,
@@ -18,15 +19,22 @@ import {
   cx,
   FOCUS_RING,
   IconButton,
+  AutoModeIcon,
+  ListeningIcon,
+  ManualModeIcon,
   MutedIcon,
+  NotListeningIcon,
   ProblemIcon,
   PulseDot,
   SilenceIcon,
   Slider,
+  StopSpeakingIcon,
   TalkIcon,
   VoiceIcon,
+  VoiceOffIcon,
   VolumeIcon,
   WakeIcon,
+  WakeOffIcon,
   WarningIcon,
 } from '@crowd-control/ui';
 import {
@@ -68,6 +76,9 @@ const STATE_TONES: Record<AssistantState, string> = {
 
 const LINE_HEIGHT = 'h-36';
 const PRESSED = 'aria-pressed:text-accent';
+const MUTED = 'aria-pressed:text-attention-ink';
+const CIRCLE_FADE =
+  '[mask-image:radial-gradient(closest-side,black_55%,transparent)] [-webkit-mask-image:radial-gradient(closest-side,black_55%,transparent)]';
 const RECORDING = 'aria-pressed:text-accent aria-pressed:ring-2 aria-pressed:ring-accent';
 
 const LIVELY: ReadonlySet<AssistantState> = new Set(['listening', 'speaking', 'waiting']);
@@ -275,7 +286,7 @@ function VolumePanel({
           save({ voiceOn: !settings.voiceOn });
         }}
       >
-        <VoiceIcon />
+        {settings.voiceOn ? <VoiceIcon /> : <VoiceOffIcon />}
       </IconButton>
     </div>
   );
@@ -293,6 +304,13 @@ export function AssistantPage() {
   const holding = useRef(false);
   const volumeId = useId();
   const [volumeOpen, setVolumeOpen] = useState(false);
+  const [modeHeard, setModeHeard] = useState<Autonomy | null>(null);
+  const shownMode = useRef<Autonomy>(settings.autonomy);
+  useEffect(() => {
+    if (shownMode.current === settings.autonomy) return;
+    shownMode.current = settings.autonomy;
+    setModeHeard(settings.autonomy);
+  }, [settings.autonomy]);
   const { status } = view;
   const blocked = status.muted || status.reason !== null || status.handedOverTo !== null;
   const compact = surface === 'widget-compact';
@@ -333,6 +351,7 @@ export function AssistantPage() {
       tooltip={words.talkHint}
       size="sm"
       className={cx('touch-none select-none', RECORDING)}
+      data-window-region="control"
       aria-pressed={status.talk !== 'none'}
       disabled={blocked}
       onPointerDown={press}
@@ -348,16 +367,40 @@ export function AssistantPage() {
   const muteButton = (
     <IconButton
       label={words.mute}
+      tooltip={words.muteHint(status.muted)}
       size="sm"
-      className={PRESSED}
+      className={MUTED}
       aria-pressed={status.muted}
       disabled={status.reason !== null}
+      data-window-region="control"
       onClick={() => {
         actions.mute(!status.muted);
       }}
     >
-      <MutedIcon />
+      {status.muted ? <NotListeningIcon /> : <ListeningIcon />}
     </IconButton>
+  );
+  const auto = settings.autonomy === 'auto';
+  const modeButton = (
+    <IconButton
+      label={words.modeLabel(auto)}
+      tooltip={words.modeHint(auto)}
+      size="sm"
+      className={PRESSED}
+      aria-pressed={auto}
+      disabled={saver.saving}
+      data-window-region="control"
+      onClick={() => {
+        save({ autonomy: auto ? 'manual' : 'auto' });
+      }}
+    >
+      {auto ? <AutoModeIcon /> : <ManualModeIcon />}
+    </IconButton>
+  );
+  const modeAnnouncement = (
+    <span className="sr-only" aria-live="polite">
+      {modeHeard === null ? '' : words.modeChanged(modeHeard === 'auto')}
+    </span>
   );
   const failures = (
     <>
@@ -372,27 +415,42 @@ export function AssistantPage() {
 
   if (compact) {
     return (
-      <div className="relative h-full overflow-hidden rounded-xl bg-surface">
-        <div className={cx('absolute inset-x-0 top-1/2 -translate-y-1/2', LINE_HEIGHT)}>{line}</div>
-        <div className="relative flex h-full flex-col justify-between gap-2 p-2.5">
-          <header className="flex items-center justify-between gap-3">
-            <h1 className="min-w-0 truncate text-base font-semibold tracking-title">
-              {settings.name}
-            </h1>
+      <div className="grid h-full place-items-center">
+        <div
+          data-window-region="drag"
+          className="group relative grid size-[min(100vw,100vh)] place-items-center overflow-hidden rounded-full bg-canvas/70 [-webkit-app-region:drag]"
+        >
+          <div
+            className={cx(
+              'pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2',
+              LINE_HEIGHT,
+              CIRCLE_FADE,
+            )}
+          >
+            {line}
+          </div>
+          <h1 className="absolute top-[18%] max-w-[70%] truncate text-sm font-semibold tracking-title">
+            {settings.name}
+          </h1>
+          <div className="absolute bottom-[24%] flex items-center gap-1 transition-opacity duration-150 group-focus-within:opacity-0 group-hover:opacity-0">
+            <span aria-hidden="true" className="text-ink-muted" data-mode-mark={settings.autonomy}>
+              {auto ? <AutoModeIcon size="small" /> : <ManualModeIcon size="small" />}
+            </span>
             <StateLine
               name={settings.name}
               state={status.state}
               conversation={status.conversation}
             />
-          </header>
-          {changeNotice === null ? null : (
-            <p className="truncate text-xs text-ink-muted">{changeNotice}</p>
-          )}
-          {failures}
-          <div className="flex items-center justify-end gap-1">
+          </div>
+          <div
+            data-window-region="control"
+            className="absolute bottom-[12%] flex items-center gap-0.5 rounded-full opacity-0 transition-opacity duration-150 [-webkit-app-region:no-drag] group-focus-within:opacity-100 group-hover:opacity-100"
+          >
             {talkButton}
             {muteButton}
+            {modeButton}
           </div>
+          {modeAnnouncement}
         </div>
       </div>
     );
@@ -437,14 +495,16 @@ export function AssistantPage() {
           {muteButton}
           <IconButton
             label={words.stop}
+            tooltip={words.stopHint}
             size="sm"
             disabled={status.state !== 'speaking'}
             onClick={actions.stop}
           >
-            <SilenceIcon />
+            <StopSpeakingIcon />
           </IconButton>
           <IconButton
             label={words.volumeButton}
+            tooltip={words.volumeHint(!silent, Math.round(settings.speechVolume * WHOLE))}
             size="sm"
             className="aria-expanded:text-accent"
             aria-expanded={volumeOpen}
@@ -453,7 +513,7 @@ export function AssistantPage() {
               setVolumeOpen((open) => !open);
             }}
           >
-            <VolumeIcon />
+            {silent ? <SilenceIcon /> : <VolumeIcon />}
           </IconButton>
           <IconButton
             label={words.wakeByVoice}
@@ -466,9 +526,11 @@ export function AssistantPage() {
               save({ wakeByVoice: !settings.wakeByVoice });
             }}
           >
-            <WakeIcon />
+            {settings.wakeByVoice ? <WakeIcon /> : <WakeOffIcon />}
           </IconButton>
+          {modeButton}
         </div>
+        {modeAnnouncement}
         {volumeOpen ? (
           <VolumePanel id={volumeId} settings={settings} saving={saver.saving} save={save} />
         ) : null}

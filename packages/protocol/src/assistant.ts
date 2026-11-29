@@ -43,6 +43,9 @@ const ANNOUNCEMENT_LENGTH = 400;
 const MIN_CONVERSATION_SECONDS = 5;
 const MAX_CONVERSATION_SECONDS = 600;
 
+export const AUTONOMY_MODES = ['manual', 'auto'] as const;
+export type Autonomy = (typeof AUTONOMY_MODES)[number];
+
 const clockTimeSchema = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u);
 const phraseSchema = z.string().trim().min(1).max(PHRASE_LENGTH);
 
@@ -80,6 +83,7 @@ export const assistantSettingsObjectSchema = z.object({
   claudeInChrome: z.boolean(),
   secretFiles: z.record(z.string().trim().min(1).max(PHRASE_LENGTH), z.enum(SECRET_FILE_MODES)),
   color: z.string().trim().min(1).max(PHRASE_LENGTH).nullable(),
+  autonomy: z.enum(AUTONOMY_MODES),
 });
 
 function fromStored(value: unknown): unknown {
@@ -172,6 +176,7 @@ export const assistantStatusSchema = z.object({
   state: assistantStateSchema,
   conversation: z.enum(CONVERSATION_STATES).default('asleep'),
   conversationTitle: z.string().nullable().default(null),
+  autonomy: z.enum(AUTONOMY_MODES).default('manual'),
   reason: unavailableReasonSchema.nullable(),
   muted: z.boolean(),
   microphoneOpen: z.boolean(),
@@ -207,6 +212,7 @@ export const STARTING_ASSISTANT_STATUS: AssistantStatus = {
   state: 'unavailable',
   conversation: 'asleep',
   conversationTitle: null,
+  autonomy: 'manual',
   reason: 'no_voice_pipeline',
   muted: false,
   microphoneOpen: false,

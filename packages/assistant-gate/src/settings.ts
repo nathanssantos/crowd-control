@@ -28,6 +28,10 @@ const SETTING_RULES: Readonly<Record<AssistantSettingKey, SettingRule>> = Object
   listeningHours: { label: 'o horário de escuta' },
   teamsSending: { label: 'o envio no Teams' },
   color: { label: 'a cor da linha' },
+  autonomy: {
+    label: 'o modo',
+    hearsLess: (_before, after) => after === 'manual',
+  },
   allowedConnectors: { label: 'os conectores liberados' },
   allowedMcpServers: {
     label: 'os servidores MCP liberados',

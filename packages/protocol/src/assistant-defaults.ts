@@ -20,4 +20,5 @@ export const DEFAULT_ASSISTANT_VALUES = {
   claudeInChrome: true,
   secretFiles: {},
   color: null,
+  autonomy: 'manual',
 };

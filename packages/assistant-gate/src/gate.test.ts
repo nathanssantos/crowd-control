@@ -760,6 +760,7 @@ describe('own settings', () => {
     expect(Object.keys(assistantSettingSchemas).sort()).toEqual([
       'allowedConnectors',
       'allowedMcpServers',
+      'autonomy',
       'claudeInChrome',
       'closingPhrases',
       'color',
@@ -780,6 +781,21 @@ describe('own settings', () => {
       'wakeByVoice',
       'wakePhrases',
     ]);
+  });
+
+  it('going back to the manual mode is free, and going to the automatic one waits for authorization', async () => {
+    const back = createHarness({ settings: { autonomy: 'auto' } });
+    expect(await back.screen('setting_change', { key: 'autonomy', value: 'manual' })).toMatchObject(
+      {
+        verdict: 'run',
+      },
+    );
+    const forward = createHarness({ settings: { autonomy: 'manual' } });
+    expect(
+      await forward.screen('setting_change', { key: 'autonomy', value: 'auto' }),
+    ).toMatchObject({
+      verdict: 'held',
+    });
   });
 
   it('changing the volume or turning the voice off or on needs no authorization', async () => {

@@ -561,6 +561,19 @@ export const messages = {
     wakeByVoiceDescription: (phrase: string) => `Ele ouve "${phrase}" sem você apertar nada.`,
     volume: 'Volume da voz',
     volumeButton: 'Volume e voz',
+    muteHint: (muted: boolean) =>
+      muted
+        ? 'No mudo: ele não ouve. Clique para voltar a ouvir.'
+        : 'Ouvindo. Clique para pôr no mudo.',
+    volumeHint: (aloud: boolean, percent: number) =>
+      aloud ? `Voz ligada, volume em ${String(percent)}%.` : 'Sem voz: a resposta vem só em texto.',
+    stopHint: 'Calar a voz. O resto vai para a legenda.',
+    modeLabel: (auto: boolean) => (auto ? 'Modo automático' : 'Modo manual'),
+    modeHint: (auto: boolean) =>
+      auto
+        ? 'Automático: você pede, ele faz. Só para no que é arriscado ou fora do pedido. Clique para o manual.'
+        : 'Manual: cada ação pede o seu sim. Clique para o automático.',
+    modeChanged: (auto: boolean) => (auto ? 'Modo automático ligado.' : 'Modo manual ligado.'),
     percent: (value: number) => `${String(value)}%`,
     voiceOn: 'Voz',
     voiceOnDescription: 'Desligada, ele responde só em texto. Nada é sintetizado.',
