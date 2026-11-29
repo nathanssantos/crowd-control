@@ -1,5 +1,5 @@
 import { Button, cx, SegmentedRadio, Select, Slider, Switch, TextField } from '@crowd-control/ui';
-import { type SyntheticEvent, useEffect, useRef, useState } from 'react';
+import { type RefObject, type SyntheticEvent, useEffect, useRef, useState } from 'react';
 import { useDocumentTitle } from '../../lib/useDocumentTitle.ts';
 import { messages } from '../../messages.ts';
 import { FACE_LOOKS, type FaceLook } from './faceMotion.ts';
@@ -61,25 +61,30 @@ function signAskedBy(asked: GalleryQuery): FaceSign | null {
   return null;
 }
 
-export function SignsGalleryPage() {
-  const [asked] = useState(() => galleryQueryOf(window.location.search));
-  const [look, setLook] = useState<FaceLook>(asked.look);
-  const [conversation, setConversation] = useState<Conversation>(asked.conversation);
-  const [stateShapes, setStateShapes] = useState(asked.stateShapes);
-  const [level, setLevel] = useState(asked.level);
-  const [spectrum, setSpectrum] = useState<SpectrumPreset>(asked.spectrum);
-  const [size, setSize] = useState<GallerySize>(asked.size);
-  const [reducedMotion, setReducedMotion] = useState(asked.reducedMotion);
-  const [sign, setSign] = useState<FaceSign | null>(() => signAskedBy(asked));
-  const [text, setText] = useState(asked.text ?? '');
-  const levels = useRef<FaceLevels | null>(null);
-  useDocumentTitle(words.title);
+interface GallerySettings {
+  look: FaceLook;
+  conversation: Conversation;
+  stateShapes: boolean;
+  level: number;
+  spectrum: SpectrumPreset;
+  size: GallerySize;
+  reducedMotion: boolean;
+}
 
+type ChangeSettings = (change: Partial<GallerySettings>) => void;
+
+interface RecordedLevelsOptions {
+  level: number;
+  spectrum: SpectrumPreset;
+  stillAt: number | null;
+}
+
+function useRecordedLevels({ level, spectrum, stillAt }: RecordedLevelsOptions) {
+  const levels = useRef<FaceLevels | null>(null);
   useEffect(() => {
     const started = performance.now();
     const feed = () => {
-      const elapsedMs =
-        asked.stillAt === null ? performance.now() - started : asked.stillAt * MS_PER_SECOND;
+      const elapsedMs = stillAt === null ? performance.now() - started : stillAt * MS_PER_SECOND;
       const bands = spectrumOf(spectrum, elapsedMs);
       const heard = recordedLevelOf(spectrum, elapsedMs) ?? level;
       levels.current = {
@@ -94,13 +99,210 @@ export function SignsGalleryPage() {
     return () => {
       clearInterval(timer);
     };
-  }, [level, spectrum, asked.stillAt]);
+  }, [level, spectrum, stillAt]);
+  return levels;
+}
 
-  const percent = Math.round(level * WHOLE);
+interface SettingsControlsProps {
+  settings: GallerySettings;
+  onChange: ChangeSettings;
+}
+
+function FaceStateControls({ settings, onChange }: SettingsControlsProps) {
+  return (
+    <>
+      <SegmentedRadio
+        className="max-w-full overflow-x-auto"
+        label={words.look}
+        value={settings.look}
+        onValueChange={(value) => {
+          if (isLook(value)) onChange({ look: value });
+        }}
+        segments={FACE_LOOKS.map((value) => ({
+          value,
+          label: messages.assistant.states[value],
+        }))}
+      />
+      <SegmentedRadio
+        label={words.conversation}
+        value={settings.conversation}
+        onValueChange={(value) => {
+          if (isConversation(value)) onChange({ conversation: value });
+        }}
+        segments={CONVERSATIONS.map((value) => ({ value, label: words.conversations[value] }))}
+      />
+      <SegmentedRadio
+        label={words.size}
+        value={settings.size}
+        onValueChange={(value) => {
+          if (isSize(value)) onChange({ size: value });
+        }}
+        segments={GALLERY_SIZES.map((value) => ({ value, label: words.sizes[value] }))}
+      />
+    </>
+  );
+}
+
+function LineControls({ settings, onChange }: SettingsControlsProps) {
+  const percent = Math.round(settings.level * WHOLE);
+  return (
+    <>
+      <Slider
+        className="w-48"
+        label={words.level}
+        value={percent}
+        valueText={messages.assistant.percent(percent)}
+        onValueChange={(value) => {
+          onChange({ level: value / WHOLE });
+        }}
+      />
+      <Select
+        size="sm"
+        className="w-60"
+        label={words.spectrum}
+        value={settings.spectrum}
+        onValueChange={(value) => {
+          if (isSpectrum(value)) onChange({ spectrum: value });
+        }}
+        options={SPECTRUM_PRESETS.map((value) => ({ value, label: words.spectra[value] }))}
+      />
+      <Switch
+        label={words.reducedMotion}
+        checked={settings.reducedMotion}
+        onCheckedChange={(reducedMotion) => {
+          onChange({ reducedMotion });
+        }}
+      />
+      <Switch
+        label={words.stateShapes}
+        checked={settings.stateShapes}
+        onCheckedChange={(stateShapes) => {
+          onChange({ stateShapes });
+        }}
+      />
+    </>
+  );
+}
+
+interface FacePreviewProps {
+  settings: GallerySettings;
+  levels: RefObject<FaceLevels | null>;
+  sign: FaceSign | null;
+  stillAt: number | null;
+}
+
+function FacePreview({ settings, levels, sign, stillAt }: FacePreviewProps) {
+  return (
+    <div className="flex justify-center">
+      <div
+        data-face-size={settings.size}
+        className={cx(
+          'relative max-w-full shrink-0 overflow-hidden bg-surface',
+          FACE_FRAMES[settings.size],
+        )}
+      >
+        <OscilloscopeLine
+          state={settings.look}
+          levels={levels}
+          reducedMotion={settings.reducedMotion}
+          lineColor={THEME_LINE_COLOR}
+          conversation={settings.conversation}
+          stateShapes={settings.stateShapes}
+          sign={sign}
+          {...(stillAt === null ? {} : { stillAt })}
+        />
+      </div>
+    </div>
+  );
+}
+
+function SignButtons({ onSign }: { onSign: (sign: FaceSign) => void }) {
+  return (
+    <section aria-labelledby="signs-title" className="flex flex-col gap-2">
+      <h2 id="signs-title" className="text-sm font-semibold">
+        {words.signs}
+      </h2>
+      <ul className="flex flex-wrap gap-2">
+        {SIGN_IDS.map((id) => (
+          <li key={id}>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                onSign({ kind: 'symbol', id, holdMs: DEFAULT_HOLD_MS });
+              }}
+            >
+              {words.signNames[id]}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+interface TextSignFormProps {
+  firstText: string;
+  onSign: (sign: FaceSign) => void;
+}
+
+function TextSignForm({ firstText, onSign }: TextSignFormProps) {
+  const [text, setText] = useState(firstText);
   const write = (event: SyntheticEvent) => {
     event.preventDefault();
-    if (text.trim() !== '') setSign({ kind: 'text', text, holdMs: DEFAULT_HOLD_MS });
+    if (text.trim() !== '') onSign({ kind: 'text', text, holdMs: DEFAULT_HOLD_MS });
   };
+  return (
+    <form className="flex flex-wrap items-end gap-2" onSubmit={write}>
+      <TextField
+        className="w-64"
+        label={words.text}
+        hint={words.textHint}
+        maxLength={TEXT_LIMIT}
+        value={text}
+        onChange={(event) => {
+          setText(event.target.value);
+        }}
+      />
+      <Button type="submit" size="sm" variant="primary">
+        {words.write}
+      </Button>
+    </form>
+  );
+}
+
+function FontCredit() {
+  return (
+    <section aria-labelledby="font-title" className="flex flex-col gap-1">
+      <h2 id="font-title" className="text-sm font-semibold">
+        {words.fontTitle}
+      </h2>
+      <p className="text-xs text-ink-muted">{words.fontNote}</p>
+      <p lang="en" className="text-xs text-ink-muted">
+        {HERSHEY_ACKNOWLEDGEMENT}
+      </p>
+    </section>
+  );
+}
+
+export function SignsGalleryPage() {
+  const [asked] = useState(() => galleryQueryOf(window.location.search));
+  const [settings, setSettings] = useState<GallerySettings>(() => ({
+    look: asked.look,
+    conversation: asked.conversation,
+    stateShapes: asked.stateShapes,
+    level: asked.level,
+    spectrum: asked.spectrum,
+    size: asked.size,
+    reducedMotion: asked.reducedMotion,
+  }));
+  const [sign, setSign] = useState<FaceSign | null>(() => signAskedBy(asked));
+  const levels = useRecordedLevels({ ...settings, stillAt: asked.stillAt });
+  useDocumentTitle(words.title);
+  const change: ChangeSettings = (patch) => {
+    setSettings((current) => ({ ...current, ...patch }));
+  };
+
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto flex max-w-310 flex-col gap-4 px-3 py-4">
@@ -108,135 +310,20 @@ export function SignsGalleryPage() {
           <h1 className="text-base font-semibold tracking-title">{words.title}</h1>
           <p className="text-sm text-ink-muted">{words.intro}</p>
         </header>
-        <div className="flex justify-center">
-          <div
-            data-face-size={size}
-            className={cx(
-              'relative max-w-full shrink-0 overflow-hidden bg-surface',
-              FACE_FRAMES[size],
-            )}
-          >
-            <OscilloscopeLine
-              state={look}
-              levels={levels}
-              reducedMotion={reducedMotion}
-              lineColor={THEME_LINE_COLOR}
-              conversation={conversation}
-              stateShapes={stateShapes}
-              sign={sign}
-              {...(asked.stillAt === null ? {} : { stillAt: asked.stillAt })}
-            />
-          </div>
-        </div>
+        <FacePreview settings={settings} levels={levels} sign={sign} stillAt={asked.stillAt} />
         <div className="flex flex-wrap items-end gap-4">
-          <SegmentedRadio
-            className="max-w-full overflow-x-auto"
-            label={words.look}
-            value={look}
-            onValueChange={(value) => {
-              if (isLook(value)) setLook(value);
-            }}
-            segments={FACE_LOOKS.map((value) => ({
-              value,
-              label: messages.assistant.states[value],
-            }))}
-          />
-          <SegmentedRadio
-            label={words.conversation}
-            value={conversation}
-            onValueChange={(value) => {
-              if (isConversation(value)) setConversation(value);
-            }}
-            segments={CONVERSATIONS.map((value) => ({ value, label: words.conversations[value] }))}
-          />
-          <SegmentedRadio
-            label={words.size}
-            value={size}
-            onValueChange={(value) => {
-              if (isSize(value)) setSize(value);
-            }}
-            segments={GALLERY_SIZES.map((value) => ({ value, label: words.sizes[value] }))}
-          />
-          <Slider
-            className="w-48"
-            label={words.level}
-            value={percent}
-            valueText={messages.assistant.percent(percent)}
-            onValueChange={(value) => {
-              setLevel(value / WHOLE);
-            }}
-          />
-          <Select
-            size="sm"
-            className="w-60"
-            label={words.spectrum}
-            value={spectrum}
-            onValueChange={(value) => {
-              if (isSpectrum(value)) setSpectrum(value);
-            }}
-            options={SPECTRUM_PRESETS.map((value) => ({ value, label: words.spectra[value] }))}
-          />
-          <Switch
-            label={words.reducedMotion}
-            checked={reducedMotion}
-            onCheckedChange={setReducedMotion}
-          />
-          <Switch
-            label={words.stateShapes}
-            checked={stateShapes}
-            onCheckedChange={setStateShapes}
-          />
+          <FaceStateControls settings={settings} onChange={change} />
+          <LineControls settings={settings} onChange={change} />
         </div>
         <SignsGuessStrip
           levels={levels}
-          reducedMotion={reducedMotion}
-          stateShapes={stateShapes}
+          reducedMotion={settings.reducedMotion}
+          stateShapes={settings.stateShapes}
           stillAt={asked.stillAt}
         />
-        <section aria-labelledby="signs-title" className="flex flex-col gap-2">
-          <h2 id="signs-title" className="text-sm font-semibold">
-            {words.signs}
-          </h2>
-          <ul className="flex flex-wrap gap-2">
-            {SIGN_IDS.map((id) => (
-              <li key={id}>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => {
-                    setSign({ kind: 'symbol', id, holdMs: DEFAULT_HOLD_MS });
-                  }}
-                >
-                  {words.signNames[id]}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </section>
-        <form className="flex flex-wrap items-end gap-2" onSubmit={write}>
-          <TextField
-            className="w-64"
-            label={words.text}
-            hint={words.textHint}
-            maxLength={TEXT_LIMIT}
-            value={text}
-            onChange={(event) => {
-              setText(event.target.value);
-            }}
-          />
-          <Button type="submit" size="sm" variant="primary">
-            {words.write}
-          </Button>
-        </form>
-        <section aria-labelledby="font-title" className="flex flex-col gap-1">
-          <h2 id="font-title" className="text-sm font-semibold">
-            {words.fontTitle}
-          </h2>
-          <p className="text-xs text-ink-muted">{words.fontNote}</p>
-          <p lang="en" className="text-xs text-ink-muted">
-            {HERSHEY_ACKNOWLEDGEMENT}
-          </p>
-        </section>
+        <SignButtons onSign={setSign} />
+        <TextSignForm firstText={asked.text ?? ''} onSign={setSign} />
+        <FontCredit />
       </div>
     </div>
   );

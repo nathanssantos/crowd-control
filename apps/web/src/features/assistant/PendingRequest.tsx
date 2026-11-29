@@ -8,12 +8,23 @@ const TYPING_TARGETS = 'input, textarea, select, [contenteditable="true"], [role
 
 export type Pending = NonNullable<AssistantStatus['pendingRequest']>;
 
-function timeLeftOf(pending: Pending, delayMs: number, now: number) {
+interface CountdownStart {
+  pending: Pending;
+  delayMs: number;
+}
+
+function timeLeftOf({ pending, delayMs }: CountdownStart, now: number) {
   const leftMs = Math.max(0, Date.parse(pending.sendsAt) - now);
   return { leftMs, fraction: delayMs <= 0 ? 0 : Math.min(1, leftMs / delayMs) };
 }
 
-function useKeysWhilePending(pending: Pending | null, onSend: () => void, onCancel: () => void) {
+interface PendingKeys {
+  pending: Pending | null;
+  onSend: () => void;
+  onCancel: () => void;
+}
+
+function useKeysWhilePending({ pending, onSend, onCancel }: PendingKeys) {
   useEffect(() => {
     if (pending === null) return undefined;
     const onKey = (event: KeyboardEvent) => {
@@ -74,7 +85,7 @@ function Countdown({
   delayMs: number;
   reducedMotion: boolean;
 }) {
-  const [start] = useState(() => timeLeftOf(pending, delayMs, Date.now()));
+  const [start] = useState(() => timeLeftOf({ pending, delayMs }, Date.now()));
   const style = {
     '--pending-from': `${String(start.fraction * 100)}%`,
     width: `${String(start.fraction * 100)}%`,
@@ -98,7 +109,7 @@ function Ring({
   delayMs: number;
   reducedMotion: boolean;
 }) {
-  const [start] = useState(() => timeLeftOf(pending, delayMs, Date.now()));
+  const [start] = useState(() => timeLeftOf({ pending, delayMs }, Date.now()));
   const style = {
     '--pending-from': String(1 - start.fraction),
     strokeDashoffset: String(1 - start.fraction),
@@ -129,7 +140,7 @@ function Ring({
   );
 }
 
-export function PendingRequestControls({
+function PendingRequestControls({
   onSend,
   onCancel,
 }: {
@@ -168,7 +179,7 @@ export function PendingRequest({
   onSend: () => void;
   onCancel: () => void;
 }) {
-  useKeysWhilePending(pending, onSend, onCancel);
+  useKeysWhilePending({ pending, onSend, onCancel });
   return (
     <section
       aria-label={words.pendingTitle}
@@ -207,7 +218,7 @@ export function PendingRequestInTheCircle({
   onSend: () => void;
   onCancel: () => void;
 }) {
-  useKeysWhilePending(pending, onSend, onCancel);
+  useKeysWhilePending({ pending, onSend, onCancel });
   return (
     <>
       <Ring

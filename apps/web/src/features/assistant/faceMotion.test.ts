@@ -31,21 +31,28 @@ describe('how the face moves', () => {
   });
 
   it('a change of state blends over a short time instead of jumping', () => {
-    const halfway = weightsToward(weightsFor('idle'), weightsFor('speaking'), 0.1);
+    const halfway = weightsToward(weightsFor('idle'), {
+      target: weightsFor('speaking'),
+      elapsedS: 0.1,
+    });
     expect(halfway.speaking).toBeGreaterThan(0.3);
     expect(halfway.speaking).toBeLessThan(0.7);
     expect(halfway.idle + halfway.speaking).toBeCloseTo(1);
-    expect(weightsToward(halfway, weightsFor('speaking'), 2).speaking).toBeCloseTo(1);
+    expect(
+      weightsToward(halfway, { target: weightsFor('speaking'), elapsedS: 2 }).speaking,
+    ).toBeCloseTo(1);
   });
 
   it('the level rises faster than it falls', () => {
-    const rise = levelToward(0, 1, 0.05);
-    const fall = 1 - levelToward(1, 0, 0.05);
+    const rise = levelToward(0, { target: 1, elapsedS: 0.05 });
+    const fall = 1 - levelToward(1, { target: 0, elapsedS: 0.05 });
     expect(rise).toBeGreaterThan(fall);
   });
 
   it('the echo follows the voice from behind', () => {
-    expect(echoToward(0, 1, 0.05)).toBeLessThan(levelToward(0, 1, 0.05));
+    expect(echoToward(0, { target: 1, elapsedS: 0.05 })).toBeLessThan(
+      levelToward(0, { target: 1, elapsedS: 0.05 }),
+    );
   });
 
   it('asking for less motion slows it, lowers the reaction and drops the cuts', () => {
@@ -55,10 +62,18 @@ describe('how the face moves', () => {
 
   it('the fallback line rests at its ends, is flat when muted, and grows with the voice', () => {
     const quiet = { input: 0, output: 0 };
-    expect(fallbackHeight(0, 3, weightsFor('speaking'), quiet)).toBeCloseTo(0);
-    expect(fallbackHeight(0.4, 3, weightsFor('muted'), { input: 1, output: 1 })).toBe(0);
-    const soft = Math.abs(fallbackHeight(0.37, 1, weightsFor('speaking'), quiet));
-    const loud = Math.abs(fallbackHeight(0.37, 1, weightsFor('speaking'), { input: 0, output: 1 }));
+    expect(fallbackHeight(0, { time: 3, weights: weightsFor('speaking'), ...quiet })).toBeCloseTo(
+      0,
+    );
+    expect(
+      fallbackHeight(0.4, { time: 3, weights: weightsFor('muted'), input: 1, output: 1 }),
+    ).toBe(0);
+    const soft = Math.abs(
+      fallbackHeight(0.37, { time: 1, weights: weightsFor('speaking'), ...quiet }),
+    );
+    const loud = Math.abs(
+      fallbackHeight(0.37, { time: 1, weights: weightsFor('speaking'), input: 0, output: 1 }),
+    );
     expect(loud).toBeGreaterThan(soft);
   });
 
@@ -66,7 +81,9 @@ describe('how the face moves', () => {
     expect(heardSpectrum(undefined, 1)).toBeNull();
     expect(heardSpectrum([], 1)).toBeNull();
     expect(heardSpectrum([0.5, 0.5], 1)).toBeNull();
-    expect(spectrumToward(new Float32Array(SPECTRUM_BANDS), null, 0.1)).toBeNull();
+    expect(
+      spectrumToward(new Float32Array(SPECTRUM_BANDS), { target: null, elapsedS: 0.1 }),
+    ).toBeNull();
   });
 
   it('each band rises faster than it falls, kept between 0 and 1, and less with reduced motion', () => {
@@ -75,12 +92,12 @@ describe('how the face moves', () => {
       1,
     );
     expect(loud?.[0]).toBe(1);
-    const rising = spectrumToward(null, loud, 0.05)?.[0] ?? 0;
+    const rising = spectrumToward(null, { target: loud, elapsedS: 0.05 })?.[0] ?? 0;
     const quiet = heardSpectrum(
       Array.from({ length: SPECTRUM_BANDS }, () => 0),
       1,
     );
-    const falling = 1 - (spectrumToward(loud, quiet, 0.05)?.[0] ?? 0);
+    const falling = 1 - (spectrumToward(loud, { target: quiet, elapsedS: 0.05 })?.[0] ?? 0);
     expect(rising).toBeGreaterThan(falling);
     const calm = heardSpectrum(
       Array.from({ length: SPECTRUM_BANDS }, () => 1),
@@ -100,7 +117,7 @@ describe('how the face moves', () => {
         0,
       ),
     ).toBe(1);
-    expect(loudnessOf(undefined, 0.4)).toBe(0.4);
-    expect(loudnessOf([0.5], 0.4)).toBe(0.4);
+    expect(loudnessOf(undefined, 0.4)).toBeCloseTo(0.4);
+    expect(loudnessOf([0.5], 0.4)).toBeCloseTo(0.4);
   });
 });

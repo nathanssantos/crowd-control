@@ -481,7 +481,7 @@ describe('a request waiting before it goes to a project', () => {
     });
     expect(announced).toHaveLength(1);
     expect(announced[0]).toHaveTextContent('roda os testes do checkout');
-    expect(announced[0]).not.toHaveTextContent(/\d+ s/);
+    expect(announced[0]).not.toHaveTextContent(/\d s/);
   });
 
   it('a correction keeps the first announcement and reads only the new text', () => {

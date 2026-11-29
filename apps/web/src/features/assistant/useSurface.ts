@@ -8,7 +8,7 @@ const FULL_WIDTH = 640;
 const FULL_HEIGHT = 480;
 const SURFACE_ATTRIBUTE = 'data-surface';
 
-export function asksForWidget(search: string): boolean {
+function asksForWidget(search: string): boolean {
   return new URLSearchParams(search).get(SURFACE_PARAMETER) === WIDGET;
 }
 

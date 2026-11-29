@@ -14,7 +14,12 @@ export interface ResampledPath {
   ink: Float32Array;
 }
 
-function onSegment(from: Point, segment: Segment, at: number): Point {
+interface SegmentFrom {
+  from: Point;
+  segment: Segment;
+}
+
+function onSegment({ from, segment }: SegmentFrom, at: number): Point {
   const rest = 1 - at;
   if (segment.kind === 'line') {
     return [from[0] + (segment.to[0] - from[0]) * at, from[1] + (segment.to[1] - from[1]) * at];
@@ -43,7 +48,7 @@ export function flattened(stroke: Stroke): Point[] {
   for (const segment of stroke.segments) {
     const pieces = segment.kind === 'line' ? 1 : PIECES_PER_CURVE;
     for (let piece = 1; piece <= pieces; piece += 1) {
-      points.push(onSegment(from, segment, piece / pieces));
+      points.push(onSegment({ from, segment }, piece / pieces));
     }
     from = segment.to;
   }

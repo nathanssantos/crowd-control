@@ -69,56 +69,72 @@ export function placedSign(path: ResampledPath, canvas: Canvas): PlacedPath {
   return { points, ink: path.ink };
 }
 
+interface FigureFrame {
+  canvas: Canvas;
+  box: number;
+  middleX: number;
+  middleY: number;
+}
+
+function asleepStrokes({ box, middleX, middleY }: FigureFrame): Stroke[] {
+  const half = (box * ASLEEP_WIDTH) / 2;
+  const sag = box * ASLEEP_SAG;
+  const radius = (half * half + sag * sag) / (2 * sag);
+  const reach = Math.asin(half / radius);
+  const center: Point = [middleX, middleY - sag + radius];
+  const lash = box * ASLEEP_LASH;
+  const lashes = ASLEEP_LASH_SPOTS.map((spot) => {
+    const angle = -Math.PI / 2 + spot * reach;
+    const direction: Point = [Math.cos(angle), Math.sin(angle)];
+    return polyline(
+      [center[0] + direction[0] * radius, center[1] + direction[1] * radius],
+      [center[0] + direction[0] * (radius + lash), center[1] + direction[1] * (radius + lash)],
+    );
+  });
+  return [arc({ center, radius, from: -Math.PI / 2 - reach, to: -Math.PI / 2 + reach }), ...lashes];
+}
+
+function listeningStrokes({ canvas, box, middleX, middleY }: FigureFrame): Stroke[] {
+  const radius = box * LISTENING_LOOP;
+  const loop = arc({
+    center: [middleX, middleY + radius],
+    radius,
+    from: -Math.PI / 2,
+    to: Math.PI * 1.5,
+  });
+  return [
+    {
+      from: [0, middleY],
+      segments: [
+        { kind: 'line', to: [middleX, middleY] },
+        ...loop.segments,
+        { kind: 'line', to: [canvas.width, middleY] },
+      ],
+    },
+  ];
+}
+
+function mutedStrokes({ canvas, box, middleX, middleY }: FigureFrame): Stroke[] {
+  const gap = box * MUTED_GAP;
+  return [
+    polyline([0, middleY], [middleX - gap, middleY]),
+    polyline([middleX + gap, middleY], [canvas.width, middleY]),
+  ];
+}
+
+const FIGURE_STROKES: Record<RestingFigure, (frame: FigureFrame) => Stroke[]> = {
+  asleep: asleepStrokes,
+  listening: listeningStrokes,
+  muted: mutedStrokes,
+};
+
 function figurePath(figure: RestingFigure, canvas: Canvas): SignPath {
-  const box = signBoxOf(canvas);
-  const middleX = canvas.width / 2;
-  const middleY = canvas.height / 2;
-  const strokes: Stroke[] = (() => {
-    if (figure === 'asleep') {
-      const half = (box * ASLEEP_WIDTH) / 2;
-      const sag = box * ASLEEP_SAG;
-      const radius = (half * half + sag * sag) / (2 * sag);
-      const reach = Math.asin(half / radius);
-      const center: Point = [middleX, middleY - sag + radius];
-      const lash = box * ASLEEP_LASH;
-      const lashes = ASLEEP_LASH_SPOTS.map((spot) => {
-        const angle = -Math.PI / 2 + spot * reach;
-        const direction: Point = [Math.cos(angle), Math.sin(angle)];
-        return polyline(
-          [center[0] + direction[0] * radius, center[1] + direction[1] * radius],
-          [center[0] + direction[0] * (radius + lash), center[1] + direction[1] * (radius + lash)],
-        );
-      });
-      return [
-        arc({ center, radius, from: -Math.PI / 2 - reach, to: -Math.PI / 2 + reach }),
-        ...lashes,
-      ];
-    }
-    if (figure === 'listening') {
-      const radius = box * LISTENING_LOOP;
-      const loop = arc({
-        center: [middleX, middleY + radius],
-        radius,
-        from: -Math.PI / 2,
-        to: Math.PI * 1.5,
-      });
-      return [
-        {
-          from: [0, middleY],
-          segments: [
-            { kind: 'line', to: [middleX, middleY] },
-            ...loop.segments,
-            { kind: 'line', to: [canvas.width, middleY] },
-          ],
-        },
-      ];
-    }
-    const gap = box * MUTED_GAP;
-    return [
-      polyline([0, middleY], [middleX - gap, middleY]),
-      polyline([middleX + gap, middleY], [canvas.width, middleY]),
-    ];
-  })();
+  const strokes = FIGURE_STROKES[figure]({
+    canvas,
+    box: signBoxOf(canvas),
+    middleX: canvas.width / 2,
+    middleY: canvas.height / 2,
+  });
   return { fit: 'symbol', motion: 'still', width: canvas.width, height: canvas.height, strokes };
 }
 
@@ -134,19 +150,20 @@ export function placedFigure(figure: RestingFigure, canvas: Canvas): PlacedPath 
   return placed;
 }
 
-export function bobbed(
-  placed: PlacedPath,
-  path: ResampledPath,
-  options: { canvas: Canvas; time: number },
-): PlacedPath {
+export interface Bobbing {
+  path: ResampledPath;
+  canvas: Canvas;
+  time: number;
+}
+
+export function bobbed(placed: PlacedPath, { path, canvas, time }: Bobbing): PlacedPath {
   if (path.motion !== 'bob') return placed;
-  const lift = signBoxOf(options.canvas) * BOB_SHARE;
+  const lift = signBoxOf(canvas) * BOB_SHARE;
   const points = placed.points.slice();
   for (let index = 0; index < PATH_POINTS; index += 1) {
     const stroke = path.strokeOf[index] ?? 0;
     points[index * 2 + 1] =
-      (points[index * 2 + 1] ?? 0) +
-      lift * Math.sin(options.time * BOB_SPEED - stroke * BOB_STAGGER);
+      (points[index * 2 + 1] ?? 0) + lift * Math.sin(time * BOB_SPEED - stroke * BOB_STAGGER);
   }
   return { points, ink: placed.ink };
 }
