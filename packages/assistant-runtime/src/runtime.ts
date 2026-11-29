@@ -66,6 +66,7 @@ interface Dictation extends DictationTarget {
 type Phase = 'idle' | 'listening' | 'thinking' | 'speaking' | 'waiting';
 type Talk = AssistantStatus['talk'];
 type Conversation = AssistantStatus['conversation'];
+type SpeechStarted = Extract<VoiceEvent, { kind: 'speech_started' }>;
 
 interface Piece {
   speechId: string;
@@ -187,6 +188,8 @@ interface Core {
   pressedAt: number;
   ducked: boolean;
   microphoneOpen: boolean;
+  personSpeaking: boolean;
+  speechEndedAt: number;
   outsideHours: boolean;
   turn: Turn | null;
   publishedStatus: string;
@@ -232,6 +235,8 @@ function createCore(options: AssistantRuntimeOptions): Core {
     pressedAt: 0,
     ducked: false,
     microphoneOpen: false,
+    personSpeaking: false,
+    speechEndedAt: Number.NEGATIVE_INFINITY,
     outsideHours: false,
     turn: null,
     publishedStatus: '',
@@ -351,6 +356,7 @@ function syncMicrophone(core: Core): void {
   const glossary = core.dictation?.glossary ?? [];
   const signature = JSON.stringify(wanted ? glossary : null);
   core.microphoneOpen = wanted;
+  if (!wanted) core.personSpeaking = false;
   if (signature === core.microphoneSent) return;
   core.microphoneSent = signature;
   send(core, wanted ? { kind: 'open_microphone', glossary } : { kind: 'close_microphone' });
@@ -370,16 +376,18 @@ function stateOf(core: Core): AssistantStatus['state'] {
 
 function statusOf(core: Core): AssistantStatus {
   const current = core.options.settings();
+  const state = stateOf(core);
   return {
     assistantId: core.assistantId,
     conversation: core.conversation,
     conversationTitle: core.conversationTitle,
     model: current.model,
     effort: current.effort,
-    state: stateOf(core),
+    state,
     reason: core.reason,
     muted: core.muted,
     microphoneOpen: core.microphoneOpen,
+    hearingWhileThinking: core.personSpeaking && state === 'thinking',
     microphoneTakenBy: core.takenBy,
     outsideListeningHours: core.outsideHours,
     ducked: core.ducked,
@@ -1141,7 +1149,20 @@ function wakeUp(core: Core, wake: { requestFollows?: boolean }): boolean {
   return true;
 }
 
-function onSpeechStarted(core: Core, overlapsAssistant: boolean): void {
+function openPersonSpeech(core: Core, started: SpeechStarted): void {
+  const endedBefore = Date.parse(started.at) <= core.speechEndedAt;
+  core.personSpeaking = !started.overlapsAssistant && hearsThePerson(core) && !endedBefore;
+}
+
+function closePersonSpeech(core: Core, endedAt: string): void {
+  core.personSpeaking = false;
+  const audioTime = Date.parse(endedAt);
+  if (!Number.isNaN(audioTime)) core.speechEndedAt = audioTime;
+}
+
+function onSpeechStarted(core: Core, started: SpeechStarted): void {
+  const { overlapsAssistant } = started;
+  openPersonSpeech(core, started);
   cancelTimer(core, 'noise');
   if (!overlapsAssistant && core.phase === 'thinking' && continuableNow(core)) {
     core.beforeSpeech = 'thinking';
@@ -1162,7 +1183,8 @@ function onSpeechStarted(core: Core, overlapsAssistant: boolean): void {
   }
 }
 
-function onSpeechEnded(core: Core): void {
+function onSpeechEnded(core: Core, endedAt: string): void {
+  closePersonSpeech(core, endedAt);
   if (core.ducked) {
     arm(core, {
       name: 'noise',
@@ -1214,10 +1236,10 @@ function onHeard(core: Core, utterance: MicrophoneUtterance): void {
 function followVoice(core: Core, event: VoiceEvent): void {
   switch (event.kind) {
     case 'speech_started':
-      onSpeechStarted(core, event.overlapsAssistant);
+      onSpeechStarted(core, event);
       break;
     case 'speech_ended':
-      onSpeechEnded(core);
+      onSpeechEnded(core, event.at);
       break;
     case 'utterance_dropped':
       cancelTimer(core, 'request_text');
