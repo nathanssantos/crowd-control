@@ -200,7 +200,7 @@ test('holding the call button listens while it is held and speaks one phrase wit
   await expect(talk).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('"para" over the voice stops it, and the rest of the answer stays written', async ({
+test('"para" over the voice stops it, the work shows as thinking until it ends, and the rest of the answer stays written', async ({
   page,
 }) => {
   await openFace(page);
@@ -208,6 +208,7 @@ test('"para" over the voice stops it, and the rest of the answer stays written',
   await expect(stateLine(page)).toContainText('Falando');
   await expect(page.getByRole('button', { name: 'Calar' })).toBeEnabled();
   await simulate(page, { kind: 'say', text: 'para', durationMs: 150 });
+  await expect(stateLine(page)).toContainText('Pensando');
   await expect(stateLine(page)).toContainText(AT_REST);
   await expect
     .poll(async () => (await assistantOf(page)).view.captions.some((caption) => caption.cut))
@@ -217,11 +218,14 @@ test('"para" over the voice stops it, and the rest of the answer stays written',
     .toContain('O resto da história ficava escrito na tela');
 });
 
-test('the stop button silences the voice', async ({ page }) => {
+test('the stop button silences the voice, and the work shows as thinking until it ends', async ({
+  page,
+}) => {
   await openFace(page);
   await ask(page, 'conta uma história');
   await expect(stateLine(page)).toContainText('Falando');
   await page.getByRole('button', { name: 'Calar' }).click();
+  await expect(stateLine(page)).toContainText('Pensando');
   await expect(stateLine(page)).toContainText(AT_REST);
 });
 
