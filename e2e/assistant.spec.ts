@@ -340,11 +340,10 @@ for (const theme of ['dark', 'light'] as const) {
   });
 }
 
-const POSES: Record<Exclude<AssistantState, 'unavailable'>, (page: Page) => Promise<void>> = {
-  handed_over: async (page) => {
-    await simulate(page, { kind: 'hand_over', terminalId: 'terminal-x' });
-    await page.waitForTimeout(600);
-  },
+const POSES: Record<
+  Exclude<AssistantState, 'unavailable' | 'handed_over'>,
+  (page: Page) => Promise<void>
+> = {
   idle: (page) => page.waitForTimeout(400),
   listening: async (page) => {
     await call(page, 'POST', '/assistant/talk', { action: 'tap' });
@@ -388,10 +387,7 @@ test('every state is captured in both themes, in the sidebar and in the floating
         await calm(page);
         await pose(page);
         await expect(stateLine(page)).toContainText(STATE_WORDS[state as AssistantState]);
-        await expect(page.locator('canvas')).toHaveAttribute(
-          'data-look',
-          state === 'handed_over' ? 'muted' : state,
-        );
+        await expect(page.locator('canvas')).toHaveAttribute('data-look', state);
         await page.screenshot({ path: join(SHOTS, `${theme}-${size}-${state}.png`) });
       }
     }
@@ -438,7 +434,7 @@ test('the new parts are captured in both themes: the volume open, the voice off,
       await call(page, 'POST', `/assistant/items/${item.id}/answer`, { decision: 'deny' });
     }
     await simulate(page, { kind: 'hand_over', terminalId: 'terminal-x' });
-    await expect(stateLine(page)).toContainText('No Claude Code');
+    await expect(page.getByText(/^Também aberta no Claude Code/)).toBeVisible();
     await page.evaluate(() => {
       window.scrollTo(0, 0);
       document.querySelector('main div')?.scrollTo(0, 0);
