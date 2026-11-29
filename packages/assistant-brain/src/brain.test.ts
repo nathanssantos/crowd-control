@@ -794,11 +794,10 @@ describe('the fixed rules', () => {
     expect(FIXED_RULES).not.toContain('Each turn brings the situation');
   });
 
-  it('make it act without asking for each step, and say first what a long step will do', () => {
+  it('make it act without asking for each step and without announcing what it will do', () => {
     expect(FIXED_RULES).toContain('Do not ask the person for permission for each step.');
-    expect(FIXED_RULES).toContain(
-      'Before a tool call that may take a while, first say in one short sentence what you are going to do.',
-    );
+    expect(FIXED_RULES).toContain('Do not announce what you are about to do');
+    expect(FIXED_RULES).not.toContain('first say in one short sentence what you are going to do');
   });
 });
 
