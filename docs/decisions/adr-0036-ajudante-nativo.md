@@ -263,3 +263,19 @@ As medidas estão em `docs/assistente/medicoes-ajudante.md`, seção "Rodada 7".
 - **Dois comandos novos:** `play.tone`, um som curto gerado na hora, no volume da fala; e `url.open`, só para endereços
   `http` e `https`. O `app.open` também acha um app pelo nome que a pessoa vê. O pipeline exporta um objeto `desktop`
   no formato que o serviço espera (`AssistantDesktop`), e uma recusa do ajudante chega como erro com o código dele.
+
+## Rodada 8: a janela compacta é um círculo de vidro que recebe o mouse
+
+As medidas estão em `docs/assistente/medicoes-ajudante.md`, seção "Rodada 8". Decidido:
+
+- **A janela recebe o mouse.** Saíram a borda de 12 pt e a regra do Option. O painel continua sem virar a janela
+  principal: recebe o clique sem tirar o foco do que a pessoa digita.
+- **A página marca onde se arrasta.** Um elemento dentro de `[data-window-drag]` move a janela, menos os controles e
+  o que estiver dentro de `[data-window-no-drag]`. O ajudante põe o script na página e move a janela.
+- **A dica chega pela ponte do ajudante.** Com a janela fora de foco, o ajudante entrega a posição do mouse à página
+  e dispara os eventos de entrada e saída. A página usa `data-window-hover`, nunca `:hover`, para o que precisa
+  aparecer no widget.
+- **Compacta, é um círculo:** quadro quadrado, de 168 pt (120 a 360), com o vidro (`hudWindow`, desfoque do que está
+  atrás, seguindo a aparência do sistema), a página e a sombra recortados no círculo. Um retângulo guardado por um
+  ajudante antigo volta quadrado. Maximizada e em tela cheia, ela fica opaca, com o fundo da página: o vidro foi
+  pedido para o widget, e o texto longo lê melhor sobre fundo firme.
