@@ -614,8 +614,13 @@ describe('http client of the local service', () => {
 
   it('opens the conversation in Claude Code, reads an opening, and marks and answers an item', async () => {
     const client = createHttpClient({ onUnauthorized });
-    fetchMock.mockResolvedValueOnce(answer({ terminalId: 't1', sessionId: 's1' }));
-    expect(await client.assistantOpenInClaudeCode()).toEqual({ terminalId: 't1', sessionId: 's1' });
+    const result = {
+      terminalId: 't1',
+      sessionId: 's1',
+      opened: { terminalId: 't1', inVsCode: true, command: 'claude' },
+    };
+    fetchMock.mockResolvedValueOnce(answer(result));
+    expect(await client.assistantOpenInClaudeCode()).toEqual(result);
     expect(lastCall().path).toBe(OPEN_IN_CLAUDE_CODE_ROUTE);
     fetchMock.mockResolvedValueOnce(
       answer({ terminalId: 't1', command: 'claude', directory: '/d' }),

@@ -50,7 +50,9 @@ import type { EventStore } from '../event-store.ts';
 import type { WorkspaceManager } from '../workspace-manager.ts';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { assistantHomeOf } from '../assistant-home.ts';
+import type { ProjectConversationChoice } from './project-conversation-choice.ts';
 import { conversationsOf } from './conversations.ts';
+import { createScriptedProjectConversations } from './scripted-project-conversations.ts';
 import {
   createScriptedVoiceCatalog,
   type VoiceCatalog,
@@ -104,6 +106,7 @@ export interface AssistantHost {
   windowAssistant: (folders: readonly string[], windowId: string | null) => FolderAssistant | null;
   conversations: () => AssistantConversations;
   voices: () => readonly AssistantVoice[] | null;
+  scriptedProjects: ProjectConversationChoice | null;
   installVoice: (voiceId: string) => Promise<VoiceInstallOutcome | null>;
   chooseConversation: (sessionId: string | null) => ChooseConversationOutcome;
   levels: Pick<LevelsBroadcast, 'subscribe'>;
@@ -128,6 +131,7 @@ export interface AssistantHostOptions {
   brain?: Brain | null;
   takeUtterance?: (utterance: MicrophoneUtterance) => boolean;
   takeBack?: () => boolean;
+  openInClaudeCode?: () => Promise<{ opened: { inVsCode: boolean } }>;
   voiceCatalog?: VoiceCatalog;
 }
 
@@ -300,12 +304,23 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
 
   const chooseFromMenu = (id: string) => {
     if (id === OPEN_IN_CLAUDE_CODE_MENU_ID) {
-      if (native !== null) {
+      const showTheCommand = () => {
+        if (native === null) return;
         void showNativeWindow(native, true, {
           format: 'window',
           action: 'open_in_claude_code',
         }).catch(warn('window'));
+      };
+      if (options.openInClaudeCode === undefined) {
+        showTheCommand();
+        return;
       }
+      void options
+        .openInClaudeCode()
+        .then(({ opened }) => {
+          if (!opened.inVsCode) showTheCommand();
+        })
+        .catch(warn('open in Claude Code'));
       return;
     }
     if (id === TAKE_BACK_MENU_ID) {
@@ -516,6 +531,11 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     },
     assistants: listAssistants,
     voices: () => voiceCatalog?.list() ?? null,
+    scriptedProjects: scripted
+      ? createScriptedProjectConversations((conversation) => {
+          runtime.setProjectConversation(conversation);
+        })
+      : null,
     installVoice: async (voiceId) => {
       if (voiceCatalog === null) return null;
       const outcome = await voiceCatalog.install(voiceId);

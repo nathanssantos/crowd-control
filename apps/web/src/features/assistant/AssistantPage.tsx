@@ -464,7 +464,10 @@ export function AssistantPage() {
   const { status } = view;
   const blocked = status.muted || status.reason !== null;
   const compact = surface === 'widget-compact';
-  useOpenAskedByTheWindow(compact, handOver.open);
+  useOpenAskedByTheWindow(compact, () => {
+    if (status.handedOverTo === null) handOver.open();
+    else handOver.showCommand(status.handedOverTo);
+  });
   const statusText = statusTextOf(window.location.search);
   const changeNotice = changeNoticeOf(view);
   const silent = !speaksAloud(settings);
@@ -680,8 +683,11 @@ export function AssistantPage() {
     <div className="flex items-center gap-2">
       <span className={cx(FADES_IN, pointerInside ? 'opacity-100' : 'opacity-0')}>
         <OpenInClaudeCodeButton
-          onOpen={handOver.open}
-          disabled={handOver.opening.kind === 'opening' || status.handedOverTo !== null}
+          onOpen={() => {
+            handOver.open();
+          }}
+          disabled={status.handedOverTo !== null}
+          waiting={handOver.opening.kind === 'opening'}
         />
       </span>
     </div>
@@ -739,17 +745,14 @@ export function AssistantPage() {
             >
               {modelCycle}
               {effortCycle}
-              <IconButton
-                label={words.openInClaudeCode}
-                tooltip={
-                  status.handedOverTo === null ? words.openInClaudeCodeFromCircle : words.handedOver
-                }
-                size="sm"
+              <OpenInClaudeCodeButton
+                onOpen={() => {
+                  handOver.open(actions.openInTheLargerWindow);
+                }}
                 disabled={status.handedOverTo !== null}
-                onClick={actions.openInTheLargerWindow}
-              >
-                <CommandIcon />
-              </IconButton>
+                waiting={handOver.opening.kind === 'opening'}
+                tooltip={status.handedOverTo === null ? undefined : words.handedOver}
+              />
             </div>
             <div
               data-window-no-drag=""

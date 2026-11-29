@@ -21,7 +21,7 @@ import {
   EVENTS_SOCKET_PATH,
   EVENTS_TICKET_PARAMETER,
   eventsTicketSchema,
-  handOverSchema,
+  openInClaudeCodeResultSchema,
   levelsFrameSchema,
   loopResponseSchema,
   loopsResponseSchema,
@@ -202,7 +202,7 @@ export function createHttpClient({ onUnauthorized, token = null }: HttpClientOpt
       await post('/assistant/stop');
     },
     assistantOpenInClaudeCode: async () =>
-      handOverSchema.parse(await answerTo('/assistant/open-in-claude-code')),
+      openInClaudeCodeResultSchema.parse(await answerTo('/assistant/open-in-claude-code')),
     terminalOpening: async (terminalId) =>
       openedTerminalSchema.parse(await getJson(`/terminals/${encodeURIComponent(terminalId)}`)),
     assistantItemShown: async (itemId) => {
@@ -225,6 +225,10 @@ export function createHttpClient({ onUnauthorized, token = null }: HttpClientOpt
     },
     assistantConversations: async () =>
       assistantConversationsSchema.parse(await getJson('/assistant/conversation')),
+    assistantChooseProjectConversation: async (sessionId) =>
+      assistantConversationsSchema.parse(
+        await answerTo('/assistant/conversation', { project: { sessionId } }),
+      ),
     assistantChooseConversation: async (sessionId) =>
       assistantConversationsSchema.parse(await answerTo('/assistant/conversation', { sessionId })),
     changeAssistantIdentity: async (patch) => {

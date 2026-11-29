@@ -639,9 +639,12 @@ export const messages = {
     voiceOnDescription: 'Desligada, ele responde só em texto. Nada é sintetizado.',
     voiceOff: 'Sem voz: a resposta vem só em texto.',
     openInClaudeCode: 'Abrir no Claude Code',
-    openInClaudeCodeFromCircle: 'Abrir no Claude Code, na janela maior',
+    openInClaudeCodeFromCircle: 'Abrir no Claude Code',
+    openingInClaudeCode: 'Abrindo no Claude Code…',
     openInClaudeCodeFailed: 'A conversa não abriu no Claude Code.',
     runInTerminal: 'Rode este comando num terminal para abrir a conversa:',
+    noVsCodeWindow:
+      'Nenhuma janela do VS Code com a extensão respondeu. Rode este comando num terminal para abrir a conversa:',
     handedOver: 'Também aberta no Claude Code. O que você fala ou digita aparece nos dois lugares.',
     handedOverBack: 'Fechar o terminal não perde nada: a conversa continua aqui.',
     showTerminal: 'Mostrar o terminal',

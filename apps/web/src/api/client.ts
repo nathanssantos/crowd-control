@@ -16,7 +16,7 @@ import type {
   DecideSetupNoteBody,
   DirectoryListing,
   EventEnvelope,
-  HandOver,
+  OpenInClaudeCodeResult,
   LoopClosing,
   LoopItemState,
   LoopLedger,
@@ -105,7 +105,7 @@ export interface ApiClient {
   assistantWrite: (text: string) => Promise<void>;
   assistantMute: (muted: boolean) => Promise<AssistantStatus>;
   assistantStop: () => Promise<void>;
-  assistantOpenInClaudeCode: () => Promise<HandOver>;
+  assistantOpenInClaudeCode: () => Promise<OpenInClaudeCodeResult>;
   terminalOpening: (terminalId: string) => Promise<OpenedTerminal>;
   assistantItemShown: (itemId: string) => Promise<void>;
   assistantAnswerItem: (itemId: string, decision: ItemDecision) => Promise<void>;
@@ -116,5 +116,6 @@ export interface ApiClient {
   assistantPreviewVoice: (voiceId: string, text: string) => Promise<void>;
   assistantConversations: () => Promise<AssistantConversations>;
   assistantChooseConversation: (sessionId: string | null) => Promise<AssistantConversations>;
+  assistantChooseProjectConversation: (sessionId: string | null) => Promise<AssistantConversations>;
   openAssistantLevels: (handlers: LevelsStreamHandlers) => EventStream;
 }

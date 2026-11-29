@@ -826,33 +826,50 @@ describe('the items that wait for authorization', () => {
 });
 
 describe('the conversation in Claude Code', () => {
-  const handOver = { terminalId: 't1', sessionId: 'abc' };
-  const opened = { terminalId: 't1', command: 'claude --resume abc', directory: '/dev/assistant' };
+  const inVsCode = {
+    terminalId: 't1',
+    sessionId: 'abc',
+    opened: { terminalId: 't1', inVsCode: true, command: 'claude --resume abc' },
+  };
+  const noWindow = { ...inVsCode, opened: { ...inVsCode.opened, inVsCode: false } };
 
-  it('inside the editor, the button asks the editor to open the terminal of the conversation', async () => {
+  it('when a VS Code window opened the terminal, the page does nothing more, not even ask its editor', async () => {
     const { postMessage } = embedPage();
     const assistantOpenInClaudeCode = vi
       .fn<ApiClient['assistantOpenInClaudeCode']>()
-      .mockResolvedValue(handOver);
+      .mockResolvedValue(inVsCode);
     const { user } = renderFace({ client: { assistantOpenInClaudeCode } });
     await user.click(screen.getByRole('button', { name: 'Abrir no Claude Code' }));
-    await vi.waitFor(() => {
-      expect(postMessage).toHaveBeenCalledWith(
-        { type: 'crowd-control:open-terminal', terminalId: 't1' },
-        '*',
-      );
+    await waitFor(() => {
+      expect(assistantOpenInClaudeCode).toHaveBeenCalledTimes(1);
     });
+    expect(postMessage).not.toHaveBeenCalledWith(
+      { type: 'crowd-control:open-terminal', terminalId: 't1' },
+      '*',
+    );
+    expect(screen.queryByText('claude --resume abc')).toBeNull();
   });
 
-  it('in a browser, the face shows the command to run', async () => {
+  it('when no VS Code window answered, the face says so and shows the command to run', async () => {
     const { user } = renderFace({
-      client: {
-        assistantOpenInClaudeCode: () => Promise.resolve(handOver),
-        terminalOpening: (terminalId) => Promise.resolve({ ...opened, terminalId }),
-      },
+      client: { assistantOpenInClaudeCode: () => Promise.resolve(noWindow) },
     });
     await user.click(screen.getByRole('button', { name: 'Abrir no Claude Code' }));
     expect(await screen.findByText('claude --resume abc')).toBeInTheDocument();
+    expect(
+      screen.getByText(/Nenhuma janela do VS Code com a extensão respondeu/),
+    ).toBeInTheDocument();
+  });
+
+  it('while the service waits for a window, the button shows it is opening', async () => {
+    const { user } = renderFace({
+      client: { assistantOpenInClaudeCode: () => new Promise(() => undefined) },
+    });
+    await user.click(screen.getByRole('button', { name: 'Abrir no Claude Code' }));
+    expect(screen.getByRole('button', { name: 'Abrir no Claude Code' })).toHaveAttribute(
+      'aria-busy',
+      'true',
+    );
   });
 
   it('a hand-over the service refuses shows a notice', async () => {
@@ -958,17 +975,39 @@ describe('the native window of the helper', () => {
     expect(screen.queryByRole('textbox', { name: `Escrever para ${NAME}` })).toBeNull();
   });
 
-  it('in the circle, the open button asks for the larger window, which then opens the conversation in Claude Code', async () => {
+  it('in the circle, the open button opens the conversation, and asks for the larger window only when no VS Code window answered', async () => {
     resizeTo(240, 240);
     const assistantShowWindow = vi
       .fn<ApiClient['assistantShowWindow']>()
       .mockResolvedValue(undefined);
-    const { user } = renderFace({ client: { assistantShowWindow } });
+    const assistantOpenInClaudeCode = vi
+      .fn<ApiClient['assistantOpenInClaudeCode']>()
+      .mockResolvedValueOnce({
+        terminalId: 't1',
+        sessionId: 'abc',
+        opened: { terminalId: 't1', inVsCode: true, command: 'claude' },
+      })
+      .mockResolvedValueOnce({
+        terminalId: 't2',
+        sessionId: 'abc',
+        opened: { terminalId: 't2', inVsCode: false, command: 'claude' },
+      });
+    const { user } = renderFace({ client: { assistantShowWindow, assistantOpenInClaudeCode } });
     await user.click(screen.getByRole('button', { name: 'Abrir no Claude Code' }));
-    expect(assistantShowWindow).toHaveBeenCalledWith({
-      visible: true,
-      format: 'window',
-      action: 'open_in_claude_code',
+    await waitFor(() => {
+      expect(assistantOpenInClaudeCode).toHaveBeenCalledTimes(1);
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Abrir no Claude Code' })).toBeEnabled();
+    });
+    expect(assistantShowWindow).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Abrir no Claude Code' }));
+    await waitFor(() => {
+      expect(assistantShowWindow).toHaveBeenCalledWith({
+        visible: true,
+        format: 'window',
+        action: 'open_in_claude_code',
+      });
     });
   });
 
@@ -978,20 +1017,17 @@ describe('the native window of the helper', () => {
     expect(screen.getByRole('button', { name: 'Abrir no Claude Code' })).toBeDisabled();
   });
 
-  it('the larger window asked to open does it once, and the request leaves the address', async () => {
+  it('the larger window asked to show the command reads it once, without opening again, and the request leaves the address', async () => {
     window.history.replaceState(null, '', '/assistant?surface=widget&action=open_in_claude_code');
     resizeTo(1280, 800);
-    const assistantOpenInClaudeCode = vi
-      .fn<ApiClient['assistantOpenInClaudeCode']>()
-      .mockResolvedValue({ terminalId: 'terminal-x', sessionId: 'claude-1' });
     const terminalOpening = vi.fn<ApiClient['terminalOpening']>().mockResolvedValue({
       terminalId: 'terminal-x',
       command: 'claude --resume claude-1',
       directory: '/home',
     });
-    renderFace({ client: { assistantOpenInClaudeCode, terminalOpening } });
+    renderFace({ status: { handedOverTo: 'terminal-x' }, client: { terminalOpening } });
     await waitFor(() => {
-      expect(assistantOpenInClaudeCode).toHaveBeenCalledTimes(1);
+      expect(terminalOpening).toHaveBeenCalledWith('terminal-x');
     });
     expect(window.location.search).toBe('?surface=widget');
     expect(await screen.findByText('claude --resume claude-1')).toBeInTheDocument();

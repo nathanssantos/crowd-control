@@ -131,6 +131,13 @@ function start(
   startVoice: (settings: () => PipelineSettings) => Promise<NativeVoiceStart>,
   takeBack: () => boolean = () => false,
 ) {
+  return startWith(startVoice, { takeBack });
+}
+
+function startWith(
+  startVoice: (settings: () => PipelineSettings) => Promise<NativeVoiceStart>,
+  extra: Partial<Parameters<typeof createAssistantHost>[0]>,
+) {
   const bench = createTestBench();
   const manager = bench.newManager();
   const clock = manualClock();
@@ -148,7 +155,7 @@ function start(
     startVoice,
     faceAddress: () => FACE,
     log: (message) => logged.push(message),
-    takeBack,
+    ...extra,
   });
   host.start();
   const status = () => assistantViewOf(manager.snapshot()).status;
@@ -308,6 +315,28 @@ describe('the real voice pipeline in the native mode', () => {
       const open = idsOf({ ...CHOICES, handedOver: true }, mode);
       expect(open).toContain('assistant.takeBack');
       expect(open).not.toContain('assistant.openInClaudeCode');
+    }
+  });
+
+  it('choosing open opens the conversation, and shows the window format only when no VS Code window answered', async () => {
+    for (const inVsCode of [true, false]) {
+      const voice = fakeVoice();
+      const opened: boolean[] = [];
+      startWith(() => Promise.resolve({ available: true, voice }), {
+        openInClaudeCode: () => {
+          opened.push(inVsCode);
+          return Promise.resolve({ opened: { inVsCode } });
+        },
+      });
+      await settle();
+      voice.window({ kind: 'changed', state: windowState() });
+      const calls = voice.calls.length;
+      voice.window({ kind: 'menu_selected', id: 'assistant.openInClaudeCode' });
+      await settle();
+      expect(opened).toEqual([inVsCode]);
+      const shown = voice.calls.slice(calls).filter((call) => call.startsWith('show '));
+      expect(shown).toHaveLength(inVsCode ? 0 : 1);
+      await host?.stop();
     }
   });
 
