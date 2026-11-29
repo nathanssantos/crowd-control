@@ -53,3 +53,4 @@ export {
 export { pressesOnlyControlKeys } from './declarations.ts';
 export { SPOKEN_TEXT_CHARS } from './spoken.ts';
 export { type BrowserFacts, createBrowserFacts } from './browser-facts.ts';
+export { answerLanguageOf, type SpeechLanguage, voiceLanguage } from './language.ts';

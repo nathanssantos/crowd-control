@@ -32,7 +32,10 @@ function session(id: string, overrides: Partial<TerminalSession> = {}): Terminal
   };
 }
 
-async function setup(result: CommandResult = { outcome: 'done', message: null }) {
+async function setup(
+  result: CommandResult = { outcome: 'done', message: null },
+  voiceRefusal?: (voiceId: string) => string | null,
+) {
   const root = mkdtempSync(join(tmpdir(), 'crowd-control-tools-'));
   const home = await ensureAssistantHome(join(root, 'assistant'));
   mkdirSync(join(root, 'shop'));
@@ -136,6 +139,7 @@ async function setup(result: CommandResult = { outcome: 'done', message: null })
     },
     updateAssistantSettings: (patch) => patches.push(patch),
     changeIdentity: (patch) => identities.push(patch),
+    ...(voiceRefusal === undefined ? {} : { voiceRefusal }),
     mute: () => {
       host.muted += 1;
     },
@@ -401,6 +405,18 @@ describe('the tools the service runs', () => {
       { color: '#123456' },
     ]);
     expect(patches).toEqual([]);
+  });
+
+  it('a voice that is not installed is refused, and an installed one changes the identity', async () => {
+    const { run, identities } = await setup({ outcome: 'done', message: null }, (voiceId) =>
+      voiceId === 'af_heart' ? 'The voice Heart is not installed. Install it first.' : null,
+    );
+    expect(await run('setting_change', { key: 'voice', value: 'af_heart' })).toEqual({
+      text: 'The voice Heart is not installed. Install it first.',
+      isError: true,
+    });
+    await run('setting_change', { key: 'voice', value: 'pf_dora' });
+    expect(identities).toEqual([{ voice: 'pf_dora' }]);
   });
 
   it('hears and speaks less, asks the person, and turns the voice off and on', async () => {

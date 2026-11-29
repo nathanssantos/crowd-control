@@ -29,7 +29,14 @@ export const voiceEventSchemas = {
   'utterance.dropped': z.object({ id: z.string(), reason: z.string() }),
   'speak.started': z.object({ id: z.string() }),
   'speak.finished': z.object({ id: z.string(), reason: z.enum(['done', 'stopped', 'failed']) }),
-  error: z.object({ code: z.string(), message: z.string(), speechId: z.string().optional() }),
+  error: z.object({
+    code: z.string(),
+    message: z.string(),
+    speechId: z.string().optional(),
+    voice: z.string().optional(),
+    tls: z.boolean().optional(),
+  }),
+  'voice.installed': z.object({ id: z.string(), sizeBytes: z.number() }),
   'model.state': z.object({ model: z.string(), state: z.string() }),
   'ptt.closed': z.object({ id: z.string(), reason: z.string() }),
 } as const;
@@ -49,6 +56,8 @@ export type VoiceProcessCommand =
   | 'ptt.close'
   | 'ptt.cancel'
   | 'speak'
+  | 'voices.list'
+  | 'voice.install'
   | 'speak.stop'
   | 'playback.timing'
   | 'voice.quit';

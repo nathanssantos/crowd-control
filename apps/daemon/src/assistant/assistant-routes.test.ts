@@ -330,6 +330,50 @@ describe('the routes of the assistant', () => {
     expect(refused.json()).toMatchObject({ error: 'voice_off' });
   });
 
+  it('the voices are listed, one is installed only on request, and a refused download says why', async () => {
+    const { server, post } = await start();
+    const listed = await server.inject({
+      method: 'GET',
+      url: '/api/assistant/voices',
+      headers: SIGNED_IN,
+    });
+    const voices = listed.json<{ voices: { id: string; installed: boolean; language: string }[] }>()
+      .voices;
+    expect(voices.filter((voice) => voice.installed).map((voice) => voice.language)).toEqual([
+      'pt-BR',
+      'pt-BR',
+      'pt-BR',
+    ]);
+    expect(voices.find((voice) => voice.id === 'bf_emma')?.installed).toBe(false);
+    const installed = await post('/api/assistant/voices/bf_emma/install');
+    expect(installed.json()).toMatchObject({ voice: { id: 'bf_emma', installed: true } });
+    const refused = await post('/api/assistant/voices/bf_lily/install');
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json()).toMatchObject({ error: 'tls' });
+    expect((await post('/api/assistant/voices/nobody/install')).json()).toMatchObject({
+      error: 'unknown_voice',
+    });
+  });
+
+  it('a voice that is not installed is refused as the voice, in the settings and in the identity', async () => {
+    const { post } = await start();
+    for (const [url, payload] of [
+      ['/api/settings', { assistant: { voice: 'bf_emma' } }],
+      ['/api/assistant/identity', { voice: 'bf_emma' }],
+    ] as const) {
+      const refused = await post(url, payload);
+      expect(refused.statusCode).toBe(409);
+      expect(refused.json()).toMatchObject({
+        error: 'voice_not_installed',
+        message: expect.stringContaining('Install it first') as unknown,
+      });
+    }
+    expect((await post('/api/settings', { assistant: { voice: 'nobody' } })).statusCode).toBe(409);
+    await post('/api/assistant/voices/bf_emma/install');
+    expect((await post('/api/settings', { assistant: { voice: 'bf_emma' } })).statusCode).toBe(200);
+    expect((await post('/api/assistant/identity', { voice: 'pf_dora' })).statusCode).toBe(200);
+  });
+
   it('a conversation is chosen for the folder among the assistant ones, never while open in Claude Code', async () => {
     const { server, post, store } = await start();
     store.append({ type: 'assistant.conversation_started', payload: { sessionId: 'claude-1' } });

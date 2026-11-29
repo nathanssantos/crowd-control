@@ -1469,6 +1469,17 @@ describe('an announcement spoken through the assistant', () => {
     expect(rig.captions()).toEqual([]);
   });
 
+  it('an announcement can be spoken in another voice, for a preview, without changing the setting', () => {
+    const raw = rawVoice();
+    const rig = bench({}, { voice: raw });
+    expect(rig.runtime.announce('Hello, I am Case.', 'bf_emma')).toBe('spoken');
+    expect(rig.commands().find((command) => command.kind === 'speak')).toMatchObject({
+      text: 'Hello, I am Case.',
+      voice: 'bf_emma',
+    });
+    expect(rig.changes).toEqual([]);
+  });
+
   it('with the voice off, muted or unavailable it says why and speaks nothing', () => {
     expect(bench({ voiceOn: false }).runtime.announce('oi')).toBe('voice_off');
     const muted = bench();

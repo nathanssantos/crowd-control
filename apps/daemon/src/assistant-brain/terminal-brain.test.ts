@@ -5,7 +5,7 @@ import type { BrainEvent, BrainTurn } from '@crowd-control/assistant-runtime';
 import type { AssistantCommand, ProposalItem, UserUtterance } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import type { CommandResult } from './command-channel.ts';
-import { REST_ON_SCREEN } from './spoken-answer.ts';
+import { restOnScreen } from './service-speech.ts';
 import {
   createTerminalBrain,
   mainThreadModel,
@@ -190,12 +190,37 @@ describe('the conversation open in the terminal, by voice', () => {
     expect(await brain.prompted({ prompt: SAID.text, transcriptPath: transcript })).toBe(
       `A pessoa aprovou: mesclar.\n\nCartão para: ${SAID.text}`,
     );
-    items.push({ id: 'i1', state: 'proposed', summary: 'Publicar' } as ProposalItem);
+    items.push({
+      id: 'i1',
+      state: 'proposed',
+      summary: 'Publicar: {"projectId":"shop-4821"}',
+      spoken: 'Publicar',
+    } as ProposalItem);
     write(assistantText('a1', 'Preciso da sua autorização.'));
     brain.stopped({ transcriptPath: transcript });
     expect(events.map((event) => (event.kind === 'piece' ? event.text : event.kind))).toEqual([
       'Preciso da sua autorização.',
       ' Espera sua autorização: Publicar.',
+      'done',
+    ]);
+  });
+
+  it('in English the held item and the rest on the screen are said in English', async () => {
+    const { brain, transcript, events, items, write } = rig({ language: () => 'en' });
+    brain.send({ ...TURN, turnId: 'turn-1', text: SAID.text });
+    await brain.prompted({ prompt: SAID.text, transcriptPath: transcript });
+    items.push({
+      id: 'i1',
+      state: 'proposed',
+      summary: 'x',
+      spoken: 'Publish the report',
+    } as ProposalItem);
+    write(assistantText('a1', 'The build passed.\n\n```\npnpm gate\n```'));
+    brain.stopped({ transcriptPath: transcript });
+    expect(events.map((event) => (event.kind === 'piece' ? event.text : event.kind))).toEqual([
+      'The build passed.',
+      ' Waiting for your approval: Publish the report.',
+      ' The rest is on the screen.',
       'done',
     ]);
   });
@@ -208,7 +233,7 @@ describe('the conversation open in the terminal, by voice', () => {
     brain.stopped({ transcriptPath: transcript });
     expect(events).toEqual([
       { kind: 'piece', turnId: 'turn-1', text: 'O build passou.' },
-      { kind: 'piece', turnId: 'turn-1', text: ` ${REST_ON_SCREEN}` },
+      { kind: 'piece', turnId: 'turn-1', text: ` ${restOnScreen('pt-BR')}` },
       { kind: 'done', turnId: 'turn-1', waitsForYou: false },
     ]);
   });

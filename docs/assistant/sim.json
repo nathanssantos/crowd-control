@@ -16,14 +16,14 @@
     "runtime": "packages/assistant-runtime/src",
     "protocol": "packages/protocol/src"
   },
-  "nextId": 16,
+  "nextId": 17,
   "aliases": {
 
   },
   "covered": {
     "packages/assistant-brain/src/prompt.ts": {
-      "sha256": "f31d3eb3a39636997acce39f061026cbb40dc48486305268adf49def88c961b9",
-      "record": "P4.4"
+      "sha256": "7ad119fcaa8c4f93a4c39434f2d9bd0794771ccc85181c82ea8fdc710f8b1975",
+      "record": "P16.1"
     },
     "packages/assistant-runtime/src/default-persona.md": {
       "sha256": "997b84207ee8a96f2f8020695d3d244c0b45442703d4c248c92c41dd71e4466e",
@@ -34,8 +34,8 @@
       "record": "P8.4"
     },
     "packages/assistant-gate/src/declarations.ts": {
-      "sha256": "4deb015a2c85eedc81f0df78d00fa902c022d2c1cc9b12bf9583e01d7f8dae39",
-      "record": "P12.1"
+      "sha256": "01c28ce3f79ccf837ba3f843405c895b1b88c92f95b0808c1d722d92abd872e2",
+      "record": "P16.2"
     },
     "packages/assistant-brain/src/judge.ts": {
       "sha256": "596fcb061e83fd94d9023ae1fde2e433aa642c85e8b773d38a00e69bb3643fd8",
@@ -398,6 +398,34 @@
           "domain": "voice",
           "files": ["voice:request_text.py", "voice:process/engine.py", "voice:process/main.py"],
           "commit": null,
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": "P16",
+      "rootCause": "Answers only in Portuguese; an English voice should answer in English",
+      "records": [
+        {
+          "id": "P16.1",
+          "rationale": "Answer in the setting's language (default: the voice's); always understand Portuguese",
+          "predicted": "English voice: English answers; Portuguese still understood",
+          "observed": null,
+          "model": "claude-opus-5-5",
+          "domain": "conversation",
+          "files": ["brain:prompt.ts"],
+          "commit": "f526798",
+          "kept": true
+        },
+        {
+          "id": "P16.2",
+          "rationale": "Held items and the service's own lines are spoken in the answer language",
+          "predicted": "English voice: 0 Portuguese lines from the service",
+          "observed": "tests: every declaration has an English line; conversation untested",
+          "model": "claude-opus-5-5",
+          "domain": "voice",
+          "files": ["gate:declarations.ts", "daemon:service-speech.ts", "daemon:brain-adapter.ts", "daemon:terminal-brain.ts"],
+          "commit": "bd478e5",
           "kept": true
         }
       ]

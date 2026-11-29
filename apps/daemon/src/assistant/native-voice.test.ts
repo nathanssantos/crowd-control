@@ -14,6 +14,7 @@ import {
 import { afterEach, describe, expect, it } from 'vitest';
 import { createTestBench } from '../testing.ts';
 import { type AssistantHost, createAssistantHost } from './assistant-host.ts';
+import { createScriptedVoiceCatalog } from './voice-catalog.ts';
 import {
   deferredVoice,
   type NativeVoice,
@@ -28,7 +29,10 @@ const CHOICES = {
   model: DEFAULT_ASSISTANT_SETTINGS.model,
   effort: DEFAULT_ASSISTANT_SETTINGS.effort,
   handedOver: false,
+  voices: createScriptedVoiceCatalog().list(),
+  voice: 'pm_alex',
 };
+const WITHOUT_A_CATALOG = { ...CHOICES, voices: [] };
 const FACE = { url: 'http://127.0.0.1:4999/assistant?surface=widget', token: 'secret' };
 
 interface FakeVoice extends NativeVoice {
@@ -92,6 +96,8 @@ function fakeVoice(): FakeVoice {
       fake.menus.push(items);
       return Promise.resolve(undefined);
     },
+    voices: () => Promise.resolve([]),
+    installVoice: () => Promise.resolve({ installed: false, reason: 'network' }),
     listenWindow: (listener) => {
       windowListeners.add(listener);
       return () => windowListeners.delete(listener);
@@ -178,6 +184,38 @@ describe('the real voice pipeline in the native mode', () => {
     expect(voice.sent.at(-1)).toEqual({ kind: 'talk', action: 'tap' });
   });
 
+  it('the voices come from the voice process, and a voice is installed only on request', async () => {
+    const voice = fakeVoice();
+    const heart = {
+      id: 'af_heart',
+      label: 'Heart',
+      language: 'en-US' as const,
+      accent: 'American',
+      gender: 'female',
+      grade: 'A',
+      installed: false,
+      sizeBytes: 523425,
+    };
+    const listed = [heart];
+    voice.voices = () => Promise.resolve(listed);
+    const installs: string[] = [];
+    voice.installVoice = (id) => {
+      installs.push(id);
+      listed[0] = { ...heart, installed: true };
+      return Promise.resolve({ installed: true, sizeBytes: 523425 });
+    };
+    const { host: running } = start(() => Promise.resolve({ available: true, voice }));
+    await settle();
+    expect(running.voices()).toEqual([heart]);
+    expect(installs).toEqual([]);
+    expect(running.voiceRefusal('af_heart')).toContain('Install it first');
+    expect(await running.installVoice('af_heart')).toEqual({
+      kind: 'installed',
+      voice: { ...heart, installed: true },
+    });
+    expect(running.voiceRefusal('af_heart')).toBeNull();
+  });
+
   it('the pipeline gets the phrase templates and the name, so a rename reaches the voice process', async () => {
     const seen: { settings: (() => PipelineSettings) | null } = { settings: null };
     const { manager } = start((settings) => {
@@ -218,7 +256,7 @@ describe('the real voice pipeline in the native mode', () => {
     expect(running.showWindow(true)).toBe('shown');
     await settle();
     expect(voice.calls).toEqual([`show ${FACE.url} ${FACE.token}`, 'interactive true']);
-    expect(voice.menus).toEqual([windowMenu(null, CHOICES)]);
+    expect(voice.menus).toEqual([windowMenu(null, WITHOUT_A_CATALOG)]);
     voice.window({ kind: 'changed', state: windowState() });
     expect(status().window).toEqual({
       available: true,
@@ -228,7 +266,7 @@ describe('the real voice pipeline in the native mode', () => {
       size: { width: 360, height: 220 },
       clicksPass: false,
     });
-    expect(voice.menus.at(-1)).toEqual(windowMenu(windowState(), CHOICES));
+    expect(voice.menus.at(-1)).toEqual(windowMenu(windowState(), WITHOUT_A_CATALOG));
     voice.window({
       kind: 'changed',
       state: windowState({ frame: { x: 9, y: 9, width: 1280, height: 800 } }),
@@ -272,6 +310,26 @@ describe('the real voice pipeline in the native mode', () => {
     );
     expect(idsOf(windowState({ mode: 'window' }))).not.toContain('window.larger');
     expect(idsOf(windowState({ mode: 'window' }))).not.toContain('window.smaller');
+  });
+
+  it('the Voz submenu lists the installed voices only, with a check on the current one, and a choice sets it', async () => {
+    const voz = windowMenu(windowState(), CHOICES).find(
+      (entry) => 'label' in entry && entry.label === 'Voz',
+    ) as { items: { id: string; label: string; checked?: boolean }[] } | undefined;
+    expect(voz?.items.map((item) => item.id)).toEqual([
+      'assistant.voice:pm_alex',
+      'assistant.voice:pm_santa',
+      'assistant.voice:pf_dora',
+    ]);
+    expect(voz?.items.filter((item) => item.checked === true).map((item) => item.id)).toEqual([
+      'assistant.voice:pm_alex',
+    ]);
+    const voice = fakeVoice();
+    const { manager } = start(() => Promise.resolve({ available: true, voice }));
+    await settle();
+    voice.window({ kind: 'changed', state: windowState() });
+    voice.window({ kind: 'menu_selected', id: 'assistant.voice:pf_dora' });
+    expect(manager.snapshot().settings.assistant?.voice).toBe('pf_dora');
   });
 
   it('the menu opens in Claude Code from any format, and offers to close it there once it is open', () => {

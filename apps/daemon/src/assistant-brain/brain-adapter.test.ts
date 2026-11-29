@@ -314,6 +314,43 @@ describe('the real brain behind the runtime port', () => {
     expect(state.session).toBe('claude-7');
   });
 
+  it('in English the held item is announced in English, and the session answers in English', async () => {
+    const language = { now: 'en' as 'en' | 'pt-BR' };
+    const { adapter, brains, events, items, settle } = harness({
+      session: {
+        effort: () => null,
+        knownModels: () => null,
+        modelsListed: () => undefined,
+        warn: () => undefined,
+        rewriteInput: () => Promise.resolve({ kind: 'unchanged' }),
+        afterTool: () => undefined,
+        answerLanguage: () => language.now,
+      },
+    });
+    adapter.send(turn());
+    await settle();
+    expect(brains[0]!.options.persona.answerLanguage).toBe('en');
+    items.push({ ...item('item-1', 'proposed'), spoken: 'Merge a change request' });
+    brains[0]!.options.handlers.onTurnEnd({
+      isError: false,
+      durationMs: 1,
+      inputTokens: 0,
+      outputTokens: 0,
+      cacheReadTokens: 0,
+      cacheCreationTokens: 0,
+      costUsd: 0,
+    });
+    expect(events).toContainEqual({
+      kind: 'piece',
+      turnId: 'turn-1',
+      text: 'Waiting for your approval: Merge a change request.',
+    });
+    language.now = 'pt-BR';
+    adapter.send(turn({ turnId: 'turn-2' }));
+    await settle();
+    expect(brains[0]!.personas.at(-1)?.answerLanguage).toBe('pt-BR');
+  });
+
   it('the effort starts the session and a change reaches it, and the models are reported', async () => {
     const chosen = { effort: 'high' as 'high' | 'low' | null };
     const listed: unknown[] = [];

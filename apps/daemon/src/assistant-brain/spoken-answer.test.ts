@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { REST_ON_SCREEN, SPOKEN_BUDGET, spokenPart } from './spoken-answer.ts';
+import { restOnScreen } from './service-speech.ts';
+import { SPOKEN_BUDGET, spokenPart } from './spoken-answer.ts';
 
 describe('what is spoken of an answer written for a terminal', () => {
   it('a short answer is spoken whole', () => {
@@ -52,6 +53,7 @@ describe('what is spoken of an answer written for a terminal', () => {
 
   it('once the budget is spent, the next block is left out', () => {
     expect(spokenPart('Mais uma coisa.', SPOKEN_BUDGET)).toEqual({ text: '', leftOut: true });
-    expect(REST_ON_SCREEN).toBe('O resto está na tela.');
+    expect(restOnScreen('pt-BR')).toBe('O resto está na tela.');
+    expect(restOnScreen('en')).toBe('The rest is on the screen.');
   });
 });
