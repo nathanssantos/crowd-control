@@ -38,6 +38,11 @@ const SECRET_INPUT = {
   'data-lpignore': 'true',
 } as const;
 
+function inputTypeOf({ secret, search }: { secret: boolean; search: boolean }): string {
+  if (secret) return 'password';
+  return search ? 'search' : 'text';
+}
+
 export function TextField({
   label,
   labelHidden = false,
@@ -60,7 +65,7 @@ export function TextField({
       </label>
       <input
         id={fieldId}
-        type={secret ? 'password' : search ? 'search' : 'text'}
+        type={inputTypeOf({ secret, search })}
         {...describedBy}
         className={cx(
           'w-full rounded-md border border-line-strong bg-surface text-ink',

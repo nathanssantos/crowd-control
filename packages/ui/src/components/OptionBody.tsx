@@ -15,6 +15,10 @@ export interface OptionBodyProps {
   onChooseOutsideTheLabel: () => void;
 }
 
+function clampedMarker(clamped: boolean): Record<string, string> {
+  return clamped ? { [CLAMPED_TEXT_ATTRIBUTE]: '' } : {};
+}
+
 function isOutsideTheLabel(target: EventTarget): boolean {
   return target instanceof Element && target.closest('label, button') === null;
 }
@@ -53,7 +57,7 @@ export function OptionBody({
         <span
           id={descriptionId}
           className={cx('pl-7.5 text-xs text-ink-muted', descriptionClamped && 'line-clamp-2')}
-          {...(descriptionClamped ? { [CLAMPED_TEXT_ATTRIBUTE]: '' } : {})}
+          {...clampedMarker(descriptionClamped)}
         >
           {description}
         </span>

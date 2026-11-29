@@ -12,8 +12,7 @@ export interface FlowWords {
 
 export function flowNodeName(
   label: string,
-  node: Pick<FlowNode, 'state'>,
-  words: FlowWords,
+  { node, words }: { node: Pick<FlowNode, 'state'>; words: FlowWords },
 ): string {
   return `${label}, ${words.states[node.state].toLowerCase()}`;
 }

@@ -47,6 +47,98 @@ export interface DialogProps extends Omit<
   footer?: ReactNode;
 }
 
+type ContentProps = ComponentProps<typeof RadixDialog.Content>;
+
+function useFocusReturn({
+  onOpenAutoFocus,
+  onCloseAutoFocus,
+}: Pick<ContentProps, 'onOpenAutoFocus' | 'onCloseAutoFocus'>): Required<
+  Pick<ContentProps, 'onOpenAutoFocus' | 'onCloseAutoFocus'>
+> {
+  const focusedBeforeOpening = useRef<HTMLElement | null>(null);
+  return {
+    onOpenAutoFocus: (event) => {
+      focusedBeforeOpening.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      onOpenAutoFocus?.(event);
+    },
+    onCloseAutoFocus: (event) => {
+      onCloseAutoFocus?.(event);
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      focusedBeforeOpening.current?.focus();
+    },
+  };
+}
+
+function DialogHeading({
+  title,
+  titleHidden,
+  description,
+}: Pick<DialogProps, 'title' | 'titleHidden' | 'description'>) {
+  return (
+    <div className={cx('flex flex-col gap-1 px-5 pt-5 pr-16', titleHidden && 'sr-only')}>
+      <RadixDialog.Title className="text-base font-semibold tracking-title text-balance">
+        {title}
+      </RadixDialog.Title>
+      {description === undefined ? null : (
+        <RadixDialog.Description className="text-dense text-pretty text-ink-muted">
+          {description}
+        </RadixDialog.Description>
+      )}
+    </div>
+  );
+}
+
+function DialogBody({ children, flush }: Pick<DialogProps, 'children' | 'flush'>) {
+  if (children === null || children === undefined || children === false) {
+    return <div className="h-4" />;
+  }
+  return (
+    <div
+      className={cx('relative flex min-h-0 flex-1 flex-col overflow-y-auto', !flush && 'px-5 py-4')}
+    >
+      {children}
+    </div>
+  );
+}
+
+function DialogFooter({ footer }: Pick<DialogProps, 'footer'>) {
+  if (footer === undefined) return null;
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3">
+      {footer}
+    </div>
+  );
+}
+
+function DialogCloseButton({ closeLabel }: Pick<DialogProps, 'closeLabel'>) {
+  return (
+    <RadixDialog.Close asChild>
+      <IconButton label={closeLabel} tooltip={false} className="absolute top-3 right-3">
+        <CloseIcon size="button" />
+      </IconButton>
+    </RadixDialog.Close>
+  );
+}
+
+function contentClasses({
+  placement,
+  size,
+  className,
+}: {
+  placement: DialogPlacement;
+  size: DialogSize;
+  className: string | undefined;
+}): string {
+  return cx(
+    'relative flex min-h-0 flex-col bg-overlay text-ink shadow-xl focus:outline-none',
+    PLACEMENT_CLASSES[placement],
+    placement === 'center' && SIZE_CLASSES[size],
+    className,
+  );
+}
+
 export function Dialog({
   open,
   onOpenChange,
@@ -65,7 +157,7 @@ export function Dialog({
   onInteractOutside,
   ...contentProps
 }: DialogProps) {
-  const focusedBeforeOpening = useRef<HTMLElement | null>(null);
+  const focusReturn = useFocusReturn({ onOpenAutoFocus, onCloseAutoFocus });
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       <RadixDialog.Portal>
@@ -79,60 +171,17 @@ export function Dialog({
             {...(description === undefined ? { 'aria-describedby': undefined } : {})}
             {...contentProps}
             {...{ [MODAL_DIALOG_ATTRIBUTE]: '' }}
-            onOpenAutoFocus={(event) => {
-              focusedBeforeOpening.current =
-                document.activeElement instanceof HTMLElement ? document.activeElement : null;
-              onOpenAutoFocus?.(event);
-            }}
-            onCloseAutoFocus={(event) => {
-              onCloseAutoFocus?.(event);
-              if (event.defaultPrevented) return;
-              event.preventDefault();
-              focusedBeforeOpening.current?.focus();
-            }}
+            {...focusReturn}
             onInteractOutside={(event) => {
               if (comesFromTheGuide(event.target)) event.preventDefault();
               onInteractOutside?.(event);
             }}
-            className={cx(
-              'relative flex min-h-0 flex-col bg-overlay text-ink shadow-xl focus:outline-none',
-              PLACEMENT_CLASSES[placement],
-              placement === 'center' && SIZE_CLASSES[size],
-              className,
-            )}
+            className={contentClasses({ placement, size, className })}
           >
-            <div className={cx('flex flex-col gap-1 px-5 pt-5 pr-16', titleHidden && 'sr-only')}>
-              <RadixDialog.Title className="text-base font-semibold tracking-title text-balance">
-                {title}
-              </RadixDialog.Title>
-              {description === undefined ? null : (
-                <RadixDialog.Description className="text-dense text-pretty text-ink-muted">
-                  {description}
-                </RadixDialog.Description>
-              )}
-            </div>
-            {children === null || children === undefined || children === false ? (
-              <div className="h-4" />
-            ) : (
-              <div
-                className={cx(
-                  'relative flex min-h-0 flex-1 flex-col overflow-y-auto',
-                  !flush && 'px-5 py-4',
-                )}
-              >
-                {children}
-              </div>
-            )}
-            {footer === undefined ? null : (
-              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3">
-                {footer}
-              </div>
-            )}
-            <RadixDialog.Close asChild>
-              <IconButton label={closeLabel} tooltip={false} className="absolute top-3 right-3">
-                <CloseIcon size="button" />
-              </IconButton>
-            </RadixDialog.Close>
+            <DialogHeading title={title} titleHidden={titleHidden} description={description} />
+            <DialogBody flush={flush}>{children}</DialogBody>
+            <DialogFooter footer={footer} />
+            <DialogCloseButton closeLabel={closeLabel} />
           </RadixDialog.Content>
         </RadixDialog.Overlay>
       </RadixDialog.Portal>

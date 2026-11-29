@@ -106,7 +106,7 @@ export const FLOW_OPENING_VIEWPORT: FlowViewport = { x: 0, y: 0, zoom: 1 };
 
 const REVEAL_MARGIN = 16;
 
-function shiftToShow(start: number, size: number, room: number): number {
+function shiftToShow({ start, size, room }: { start: number; size: number; room: number }): number {
   if (start < REVEAL_MARGIN) return REVEAL_MARGIN - start;
   const overflow = start + size + REVEAL_MARGIN - room;
   return overflow > 0 ? -Math.min(overflow, start - REVEAL_MARGIN) : 0;
@@ -114,12 +114,15 @@ function shiftToShow(start: number, size: number, room: number): number {
 
 export function viewportShowing(
   node: FlowBox,
-  viewport: FlowViewport,
-  container: FlowContainer,
+  { viewport, container }: { viewport: FlowViewport; container: FlowContainer },
 ): FlowViewport | null {
   const left = node.x * viewport.zoom + viewport.x;
   const top = node.y * viewport.zoom + viewport.y;
-  const dx = shiftToShow(left, FLOW_NODE_WIDTH * viewport.zoom, container.width);
-  const dy = shiftToShow(top, node.height * viewport.zoom, container.height);
+  const dx = shiftToShow({
+    start: left,
+    size: FLOW_NODE_WIDTH * viewport.zoom,
+    room: container.width,
+  });
+  const dy = shiftToShow({ start: top, size: node.height * viewport.zoom, room: container.height });
   return dx === 0 && dy === 0 ? null : { ...viewport, x: viewport.x + dx, y: viewport.y + dy };
 }

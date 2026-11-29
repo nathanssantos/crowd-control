@@ -226,33 +226,33 @@ describe('bringing a card into the view', () => {
 
   it('a node inside the view leaves the view where it is', () => {
     expect(
-      viewportShowing(card(100, 40), { x: 0, y: 0, zoom: 1 }, { width: 900, height: 480 }),
+      viewportShowing(card(100, 40), {
+        viewport: { x: 0, y: 0, zoom: 1 },
+        container: { width: 900, height: 480 },
+      }),
     ).toBeNull();
   });
 
   it('a node past the right edge pulls the view just enough to show it whole', () => {
-    const next = viewportShowing(
-      card(800, 40),
-      { x: 0, y: 0, zoom: 1 },
-      { width: 900, height: 480 },
-    );
+    const next = viewportShowing(card(800, 40), {
+      viewport: { x: 0, y: 0, zoom: 1 },
+      container: { width: 900, height: 480 },
+    });
     expect(next).toEqual({ x: -(800 + FLOW_NODE_WIDTH + 16 - 900), y: 0, zoom: 1 });
   });
 
   it('a node above or left of the view comes back with a margin', () => {
-    const next = viewportShowing(
-      card(100, 40),
-      { x: -400, y: -300, zoom: 1 },
-      { width: 900, height: 480 },
-    );
+    const next = viewportShowing(card(100, 40), {
+      viewport: { x: -400, y: -300, zoom: 1 },
+      container: { width: 900, height: 480 },
+    });
     expect(next).toEqual({ x: -84, y: -24, zoom: 1 });
   });
 
   it('a tall card past the bottom edge comes up by its own height', () => {
     const next = viewportShowing(
       { x: 100, y: 400, height: 140 },
-      { x: 0, y: 0, zoom: 1 },
-      { width: 900, height: 480 },
+      { viewport: { x: 0, y: 0, zoom: 1 }, container: { width: 900, height: 480 } },
     );
     expect(next).toEqual({ x: 0, y: -(400 + 140 + 16 - 480), zoom: 1 });
   });
@@ -260,7 +260,9 @@ describe('bringing a card into the view', () => {
 
 describe('words of a flow', () => {
   it('a node is named by its label and its state in lower case', () => {
-    expect(flowNodeName('3 · Screen', { state: 'ready' }, words)).toBe('3 · Screen, can start');
+    expect(flowNodeName('3 · Screen', { node: { state: 'ready' }, words })).toBe(
+      '3 · Screen, can start',
+    );
   });
 });
 

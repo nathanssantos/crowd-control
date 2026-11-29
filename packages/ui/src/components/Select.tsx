@@ -58,6 +58,65 @@ export interface SelectProps {
   touch?: TouchGrowth;
 }
 
+function SelectItem({ option }: { option: SelectOption }) {
+  return (
+    <RadixSelect.Item
+      value={option.value}
+      disabled={option.disabled === true}
+      className={cx(
+        'flex min-h-9 items-center justify-between gap-3 rounded-sm px-2 text-sm select-none max-shell:min-h-11',
+        'data-disabled:opacity-60 data-highlighted:bg-accent-soft data-highlighted:text-accent-ink',
+        'data-highlighted:outline-none',
+      )}
+    >
+      <span className="flex min-w-0 items-baseline gap-2">
+        <RadixSelect.ItemText>{option.label}</RadixSelect.ItemText>
+        {option.detail === undefined ? null : (
+          <span className="truncate text-xs text-ink-muted">{option.detail}</span>
+        )}
+      </span>
+      <RadixSelect.ItemIndicator>
+        <CheckIcon />
+      </RadixSelect.ItemIndicator>
+    </RadixSelect.Item>
+  );
+}
+
+function SelectOptions({ options }: { options: readonly SelectOption[] }) {
+  return groupsOf(options).map((group) => {
+    const items = group.options.map((option) => <SelectItem key={option.value} option={option} />);
+    if (group.name === null) return items;
+    return (
+      <RadixSelect.Group key={group.name}>
+        <RadixSelect.Label className="px-2 pt-2 pb-1 text-xs font-semibold text-ink-muted">
+          {group.name}
+        </RadixSelect.Label>
+        {items}
+      </RadixSelect.Group>
+    );
+  });
+}
+
+function SelectPopup({ options }: { options: readonly SelectOption[] }) {
+  return (
+    <RadixSelect.Portal>
+      <RadixSelect.Content
+        position="popper"
+        sideOffset={4}
+        collisionPadding={8}
+        className={cx(
+          'z-80 max-h-(--radix-select-content-available-height) min-w-(--radix-select-trigger-width)',
+          'overflow-hidden rounded-lg border border-line bg-overlay text-ink shadow-lg motion-safe:animate-fade-in',
+        )}
+      >
+        <RadixSelect.Viewport className="p-1">
+          <SelectOptions options={options} />
+        </RadixSelect.Viewport>
+      </RadixSelect.Content>
+    </RadixSelect.Portal>
+  );
+}
+
 export function Select({
   label,
   labelHidden = false,
@@ -103,53 +162,7 @@ export function Select({
             <ChooseIcon />
           </RadixSelect.Icon>
         </RadixSelect.Trigger>
-        <RadixSelect.Portal>
-          <RadixSelect.Content
-            position="popper"
-            sideOffset={4}
-            collisionPadding={8}
-            className={cx(
-              'z-80 max-h-(--radix-select-content-available-height) min-w-(--radix-select-trigger-width)',
-              'overflow-hidden rounded-lg border border-line bg-overlay text-ink shadow-lg motion-safe:animate-fade-in',
-            )}
-          >
-            <RadixSelect.Viewport className="p-1">
-              {groupsOf(options).map((group) => {
-                const items = group.options.map((option) => (
-                  <RadixSelect.Item
-                    key={option.value}
-                    value={option.value}
-                    disabled={option.disabled === true}
-                    className={cx(
-                      'flex min-h-9 items-center justify-between gap-3 rounded-sm px-2 text-sm select-none max-shell:min-h-11',
-                      'data-disabled:opacity-60 data-highlighted:bg-accent-soft data-highlighted:text-accent-ink',
-                      'data-highlighted:outline-none',
-                    )}
-                  >
-                    <span className="flex min-w-0 items-baseline gap-2">
-                      <RadixSelect.ItemText>{option.label}</RadixSelect.ItemText>
-                      {option.detail === undefined ? null : (
-                        <span className="truncate text-xs text-ink-muted">{option.detail}</span>
-                      )}
-                    </span>
-                    <RadixSelect.ItemIndicator>
-                      <CheckIcon />
-                    </RadixSelect.ItemIndicator>
-                  </RadixSelect.Item>
-                ));
-                if (group.name === null) return items;
-                return (
-                  <RadixSelect.Group key={group.name}>
-                    <RadixSelect.Label className="px-2 pt-2 pb-1 text-xs font-semibold text-ink-muted">
-                      {group.name}
-                    </RadixSelect.Label>
-                    {items}
-                  </RadixSelect.Group>
-                );
-              })}
-            </RadixSelect.Viewport>
-          </RadixSelect.Content>
-        </RadixSelect.Portal>
+        <SelectPopup options={options} />
       </RadixSelect.Root>
     </div>
   );

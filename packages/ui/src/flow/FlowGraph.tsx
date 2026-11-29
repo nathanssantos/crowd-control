@@ -17,6 +17,7 @@ import {
   createContext,
   type FocusEvent,
   type ReactNode,
+  type RefObject,
   useCallback,
   useContext,
   useEffect,
@@ -95,18 +96,15 @@ function paneOf(element: Element): DOMRect | null {
   return element.closest(`[${PANE_ATTRIBUTE}]`)?.getBoundingClientRect() ?? null;
 }
 
-function StepNodeView({ data }: NodeProps<StepNode>) {
-  const setup = useContext(CardSetupContext);
-  const { getViewport, setViewport } = useReactFlow();
-  const card = useRef<HTMLButtonElement>(null);
-  const { node, box } = data;
-  const reportHeight = setup?.reportHeight;
-
+function useReportedHeight(
+  card: RefObject<HTMLButtonElement | null>,
+  { nodeId, reportHeight }: { nodeId: string; reportHeight: CardSetup['reportHeight'] | undefined },
+) {
   useLayoutEffect(() => {
     const element = card.current;
     if (element === null || reportHeight === undefined) return;
     const measure = () => {
-      reportHeight(node.id, element.offsetHeight);
+      reportHeight(nodeId, element.offsetHeight);
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -114,14 +112,23 @@ function StepNodeView({ data }: NodeProps<StepNode>) {
     return () => {
       observer.disconnect();
     };
-  }, [node.id, reportHeight]);
+  }, [card, nodeId, reportHeight]);
+}
+
+function StepNodeView({ data }: NodeProps<StepNode>) {
+  const setup = useContext(CardSetupContext);
+  const { getViewport, setViewport } = useReactFlow();
+  const card = useRef<HTMLButtonElement>(null);
+  const { node, box } = data;
+  useReportedHeight(card, { nodeId: node.id, reportHeight: setup?.reportHeight });
 
   if (setup === null) return null;
   const identity = setup.identityOf(node);
   const bringIntoView = (event: FocusEvent<HTMLElement>) => {
     if (!event.target.matches(':focus-visible')) return;
     const room = paneOf(event.currentTarget);
-    const next = room === null ? null : viewportShowing(box, getViewport(), room);
+    const next =
+      room === null ? null : viewportShowing(box, { viewport: getViewport(), container: room });
     if (next !== null) void setViewport(next);
   };
   return (
@@ -268,8 +275,7 @@ function RevealOnRequest({ reveal, geometry }: RevealOnRequestProps) {
     if (!pane || nodeId === null || boxX === undefined || boxY === undefined) return;
     const next = viewportShowing(
       { x: boxX, y: boxY, height: boxHeight ?? 0 },
-      getViewport(),
-      pane.getBoundingClientRect(),
+      { viewport: getViewport(), container: pane.getBoundingClientRect() },
     );
     if (next !== null) void setViewport(next);
     pane
@@ -290,6 +296,164 @@ function edgeLook(kind: 'then' | 'needs', touchesRunning: boolean) {
     : { style: { stroke, strokeWidth: 1, opacity: 0.6 } };
 }
 
+function useMeasuredGeometry(layout: FlowLayout) {
+  const [heights, setHeights] = useState<FlowCardHeights>({});
+  const reportHeight = useCallback((nodeId: string, height: number) => {
+    if (height <= 0) return;
+    setHeights((known) => (known[nodeId] === height ? known : { ...known, [nodeId]: height }));
+  }, []);
+  const geometry = useMemo(() => flowGeometry(layout, heights), [layout, heights]);
+  return { geometry, reportHeight };
+}
+
+function laneNodesOf(geometry: FlowGeometry): LaneNode[] {
+  return geometry.lanes.map((lane, index) => ({
+    id: `lane:${index}`,
+    type: LANE_NODE,
+    position: { x: -LANE_BLEED, y: lane.y },
+    width: geometry.width + LANE_BLEED * 2,
+    height: lane.height,
+    data: { tinted: lane.tinted },
+    selectable: false,
+    draggable: false,
+    focusable: false,
+    zIndex: -1,
+  }));
+}
+
+function stepNodesOf(geometry: FlowGeometry, shown: FlowNode[]): StepNode[] {
+  return shown.flatMap((node) => {
+    const box = geometry.nodes[node.id];
+    if (box === undefined) return [];
+    return [
+      {
+        id: node.id,
+        type: STEP_NODE,
+        position: { x: box.x, y: box.y },
+        width: FLOW_NODE_WIDTH,
+        height: box.height,
+        style: TAKES_THE_POINTER,
+        data: { node, box },
+      },
+    ];
+  });
+}
+
+function edgesOf(flowEdges: Flow['edges'], shown: FlowNode[]): Edge[] {
+  const stateOf = new Map(shown.map((node) => [node.id, node.state]));
+  return flowEdges
+    .filter((edge) => stateOf.has(edge.from) && stateOf.has(edge.to))
+    .map((edge) => ({
+      id: `${edge.kind}:${edge.from}:${edge.to}`,
+      source: edge.from,
+      target: edge.to,
+      type: 'smoothstep',
+      focusable: false,
+      selectable: false,
+      ...edgeLook(
+        edge.kind,
+        stateOf.get(edge.from) === 'running' || stateOf.get(edge.to) === 'running',
+      ),
+    }));
+}
+
+function useGraphElements({
+  flow,
+  layout,
+  parentId,
+  geometry,
+}: {
+  flow: Flow;
+  layout: FlowLayout;
+  parentId: string | null;
+  geometry: FlowGeometry;
+}) {
+  const shown = useMemo(
+    () =>
+      inLayoutOrder(
+        flow.nodes.filter((node) => node.parentId === parentId),
+        layout,
+      ),
+    [flow.nodes, layout, parentId],
+  );
+  const nodes = useMemo<(StepNode | LaneNode)[]>(
+    () => [...laneNodesOf(geometry), ...stepNodesOf(geometry, shown)],
+    [geometry, shown],
+  );
+  const edges = useMemo(() => edgesOf(flow.edges, shown), [flow.edges, shown]);
+  return { shown, nodes, edges };
+}
+
+function useFitOptions(shown: FlowNode[]): FitOptions {
+  const nodeSet = shown.map((node) => node.id).join(ID_SEPARATOR);
+  return useMemo(() => fitOptionsFor(nodeSet === '' ? [] : nodeSet.split(ID_SEPARATOR)), [nodeSet]);
+}
+
+type CardSetupOptions = Pick<
+  FlowGraphProps,
+  'flow' | 'words' | 'onSelect' | 'nodeLabel' | 'identityOf' | 'noteOf'
+> & { selectedId: string | null; reportHeight: CardSetup['reportHeight'] };
+
+function useCardSetup({
+  flow,
+  words,
+  selectedId,
+  onSelect,
+  nodeLabel,
+  identityOf,
+  noteOf,
+  reportHeight,
+}: CardSetupOptions): CardSetup {
+  return useMemo<CardSetup>(
+    () => ({
+      words,
+      selectedId,
+      childCountOf: (nodeId) => flow.nodes.filter((node) => node.parentId === nodeId).length,
+      labelOf: nodeLabel ?? ((node) => node.label),
+      identityOf: identityOf ?? (() => null),
+      noteOf: noteOf ?? (() => null),
+      select: onSelect ?? (() => undefined),
+      reportHeight,
+    }),
+    [flow.nodes, identityOf, nodeLabel, noteOf, onSelect, reportHeight, selectedId, words],
+  );
+}
+
+interface FlowCanvasProps {
+  nodes: (StepNode | LaneNode)[];
+  edges: Edge[];
+  reveal: FlowNodeToReveal | null;
+  geometry: FlowGeometry;
+}
+
+function FlowCanvas({ nodes, edges, reveal, geometry }: FlowCanvasProps) {
+  return (
+    <div {...{ [PANE_ATTRIBUTE]: '' }} className="relative min-w-0 flex-1">
+      <ReactFlow
+        className={ATTRIBUTION_CLASSES}
+        nodes={nodes}
+        edges={edges}
+        nodeTypes={NODE_TYPES}
+        defaultViewport={FLOW_OPENING_VIEWPORT}
+        minZoom={MIN_ZOOM}
+        maxZoom={MAX_ZOOM}
+        nodesDraggable={false}
+        nodesConnectable={false}
+        nodesFocusable={false}
+        edgesFocusable={false}
+        elementsSelectable={false}
+        deleteKeyCode={null}
+        zoomOnScroll={false}
+        zoomOnDoubleClick={false}
+        panOnScroll
+        disableKeyboardA11y
+      >
+        <RevealOnRequest reveal={reveal} geometry={geometry} />
+      </ReactFlow>
+    </div>
+  );
+}
+
 export function FlowGraph({
   flow,
   layout,
@@ -306,89 +470,19 @@ export function FlowGraph({
   reveal = null,
   className,
 }: FlowGraphProps) {
-  const [heights, setHeights] = useState<FlowCardHeights>({});
-  const reportHeight = useCallback((nodeId: string, height: number) => {
-    if (height <= 0) return;
-    setHeights((known) => (known[nodeId] === height ? known : { ...known, [nodeId]: height }));
-  }, []);
-  const geometry = useMemo(() => flowGeometry(layout, heights), [layout, heights]);
-  const shown = useMemo(
-    () =>
-      inLayoutOrder(
-        flow.nodes.filter((node) => node.parentId === parentId),
-        layout,
-      ),
-    [flow.nodes, layout, parentId],
-  );
-
-  const nodes = useMemo<(StepNode | LaneNode)[]>(() => {
-    const lanes: LaneNode[] = geometry.lanes.map((lane, index) => ({
-      id: `lane:${index}`,
-      type: LANE_NODE,
-      position: { x: -LANE_BLEED, y: lane.y },
-      width: geometry.width + LANE_BLEED * 2,
-      height: lane.height,
-      data: { tinted: lane.tinted },
-      selectable: false,
-      draggable: false,
-      focusable: false,
-      zIndex: -1,
-    }));
-    const steps: StepNode[] = shown.flatMap((node) => {
-      const box = geometry.nodes[node.id];
-      if (box === undefined) return [];
-      return [
-        {
-          id: node.id,
-          type: STEP_NODE,
-          position: { x: box.x, y: box.y },
-          width: FLOW_NODE_WIDTH,
-          height: box.height,
-          style: TAKES_THE_POINTER,
-          data: { node, box },
-        },
-      ];
-    });
-    return [...lanes, ...steps];
-  }, [geometry, shown]);
-
-  const edges = useMemo<Edge[]>(() => {
-    const stateOf = new Map(shown.map((node) => [node.id, node.state]));
-    return flow.edges
-      .filter((edge) => stateOf.has(edge.from) && stateOf.has(edge.to))
-      .map((edge) => ({
-        id: `${edge.kind}:${edge.from}:${edge.to}`,
-        source: edge.from,
-        target: edge.to,
-        type: 'smoothstep',
-        focusable: false,
-        selectable: false,
-        ...edgeLook(
-          edge.kind,
-          stateOf.get(edge.from) === 'running' || stateOf.get(edge.to) === 'running',
-        ),
-      }));
-  }, [flow.edges, shown]);
-
-  const nodeSet = shown.map((node) => node.id).join(ID_SEPARATOR);
-  const fit = useMemo(
-    () => fitOptionsFor(nodeSet === '' ? [] : nodeSet.split(ID_SEPARATOR)),
-    [nodeSet],
-  );
-
-  const setup = useMemo<CardSetup>(
-    () => ({
-      words,
-      selectedId,
-      childCountOf: (nodeId) => flow.nodes.filter((node) => node.parentId === nodeId).length,
-      labelOf: nodeLabel ?? ((node) => node.label),
-      identityOf: identityOf ?? (() => null),
-      noteOf: noteOf ?? (() => null),
-      select: onSelect ?? (() => undefined),
-      reportHeight,
-    }),
-    [flow.nodes, identityOf, nodeLabel, noteOf, onSelect, reportHeight, selectedId, words],
-  );
+  const { geometry, reportHeight } = useMeasuredGeometry(layout);
+  const { shown, nodes, edges } = useGraphElements({ flow, layout, parentId, geometry });
+  const fit = useFitOptions(shown);
+  const setup = useCardSetup({
+    flow,
+    words,
+    selectedId,
+    onSelect,
+    nodeLabel,
+    identityOf,
+    noteOf,
+    reportHeight,
+  });
 
   return (
     <div
@@ -403,29 +497,7 @@ export function FlowGraph({
             {laneLabel === undefined ? null : (
               <LaneNames geometry={geometry} laneLabel={laneLabel} />
             )}
-            <div {...{ [PANE_ATTRIBUTE]: '' }} className="relative min-w-0 flex-1">
-              <ReactFlow
-                className={ATTRIBUTION_CLASSES}
-                nodes={nodes}
-                edges={edges}
-                nodeTypes={NODE_TYPES}
-                defaultViewport={FLOW_OPENING_VIEWPORT}
-                minZoom={MIN_ZOOM}
-                maxZoom={MAX_ZOOM}
-                nodesDraggable={false}
-                nodesConnectable={false}
-                nodesFocusable={false}
-                edgesFocusable={false}
-                elementsSelectable={false}
-                deleteKeyCode={null}
-                zoomOnScroll={false}
-                zoomOnDoubleClick={false}
-                panOnScroll
-                disableKeyboardA11y
-              >
-                <RevealOnRequest reveal={reveal} geometry={geometry} />
-              </ReactFlow>
-            </div>
+            <FlowCanvas nodes={nodes} edges={edges} reveal={reveal} geometry={geometry} />
           </div>
         </ReactFlowProvider>
       </CardSetupContext>

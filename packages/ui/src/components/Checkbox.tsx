@@ -16,6 +16,13 @@ export interface CheckboxProps {
   children?: ReactNode;
 }
 
+const BOX_CLASSES = cx(
+  'inline-flex size-5 shrink-0 items-center justify-center rounded-sm border border-line-strong',
+  'bg-surface disabled:cursor-not-allowed disabled:opacity-60',
+  'data-[state=checked]:border-accent data-[state=checked]:bg-accent data-[state=checked]:text-accent-contrast',
+  FOCUS_RING,
+);
+
 export function Checkbox({
   label,
   tag,
@@ -52,12 +59,7 @@ export function Checkbox({
             }}
             disabled={disabled}
             {...describedBy}
-            className={cx(
-              'inline-flex size-5 shrink-0 items-center justify-center rounded-sm border border-line-strong',
-              'bg-surface disabled:cursor-not-allowed disabled:opacity-60',
-              'data-[state=checked]:border-accent data-[state=checked]:bg-accent data-[state=checked]:text-accent-contrast',
-              FOCUS_RING,
-            )}
+            className={BOX_CLASSES}
           >
             <RadixCheckbox.Indicator className="inline-flex">
               <CheckIcon size="small" />
