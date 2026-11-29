@@ -816,7 +816,9 @@ describe('own settings', () => {
       'personaPath',
       'personaText',
       'personaTraits',
+      'projectRequestDelayMs',
       'secretFiles',
+      'speechRate',
       'speechVolume',
       'stopPhrases',
       'teamsSending',
@@ -852,6 +854,22 @@ describe('own settings', () => {
     expect(await harness.screen('setting_change', { key: 'voiceOn', value: false })).toMatchObject({
       verdict: 'run',
     });
+    expect(harness.gate.items()).toEqual([]);
+  });
+
+  it('the speech rate and the wait before a spoken project request change freely, in range', async () => {
+    const harness = createManualHarness();
+    for (const [key, value] of [
+      ['speechRate', 1.15],
+      ['speechRate', 0.7],
+      ['projectRequestDelayMs', 0],
+      ['projectRequestDelayMs', 10_000],
+    ] as const) {
+      expect(await harness.screen('setting_change', { key, value })).toMatchObject({
+        verdict: 'run',
+        gateClass: 'free',
+      });
+    }
     expect(harness.gate.items()).toEqual([]);
   });
 
