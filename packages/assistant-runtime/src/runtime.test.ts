@@ -1869,6 +1869,14 @@ describe('a spoken request to a project conversation, shown before it goes', () 
     expect(rig.heard()).toEqual(['corrige o frete de São Paulo']);
   });
 
+  it('keeps listening through a window longer than the conversation silence', () => {
+    const rig = held({ projectRequestDelayMs: 10_000, conversationIdleSeconds: 5 });
+    rig.clock.advance(1000 * 7);
+    expect(rig.runtime.status()).toMatchObject({ conversation: 'open', microphoneOpen: true });
+    expect(rig.say('corrige o frete de São Paulo')).toBe(true);
+    expect(rig.runtime.status().pendingRequest?.text).toBe('corrige o frete de São Paulo');
+  });
+
   it('the stop word only silences the voice: the request stays pending and goes', () => {
     const rig = held();
     expect(rig.say('para')).toBe(true);

@@ -29,6 +29,7 @@ import type {
 } from './ports.ts';
 
 const MS_PER_SECOND = 1000;
+const PENDING_WINDOW_MARGIN_SECONDS = 1;
 export const HEALTH_SETTLE_MS = 1000;
 export const TAP_MS = 350;
 export const LISTEN_TIMEOUT_MS = 1000 * 8; // 8 s
@@ -225,7 +226,6 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
       (talk !== 'none' ||
         dictation !== null ||
         inConversation ||
-        pendingRequest !== null ||
         conversation === 'open' ||
         wakeAllowed());
     const glossary = dictation?.glossary ?? [];
@@ -317,7 +317,12 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     return true;
   }
 
-  const windowSeconds = () => settings().conversationIdleSeconds;
+  const windowSeconds = () => {
+    const current = settings();
+    if (pendingRequest === null) return current.conversationIdleSeconds;
+    const pendingSeconds = Math.ceil(current.projectRequestDelayMs / MS_PER_SECOND);
+    return Math.max(current.conversationIdleSeconds, pendingSeconds + PENDING_WINDOW_MARGIN_SECONDS);
+  };
 
   const armWindow = () => {
     if (conversation !== 'open') return;
@@ -506,8 +511,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
       sendsAt: new Date(clock.now().getTime() + delayMs).toISOString(),
     };
     if (phase === 'listening') phase = 'idle';
-    if (conversation === 'open') armWindow();
-    else openConversation();
+    armWindow();
     arm('pending_request', delayMs, sendPendingRequest);
   };
 
@@ -607,8 +611,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
       ignored();
       return;
     }
-    const addressed =
-      phase !== 'idle' || talk !== 'none' || conversation === 'open' || pendingRequest !== null;
+    const addressed = phase !== 'idle' || talk !== 'none' || conversation === 'open';
     if (!addressed || reason !== null || muted) return;
     const current = settings();
     const kind = interruptionOf(text, {
