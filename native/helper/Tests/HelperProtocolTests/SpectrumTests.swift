@@ -39,7 +39,8 @@ private func at(seconds: Double) -> UInt64 {
 
     @Test(arguments: [16_000, 24_000, 48_000].flatMap { rate in (0..<SpectrumBands.count).map { (rate, $0) } })
     func aPureToneLightsItsBandAndNoOther(sampleRate: Int, band: Int) {
-        let tone = Signal.tone(frequency: center(ofBand: band), amplitude: 0.02, seconds: 0.3, sampleRate: sampleRate)
+        let tone = SineTone(frequency: center(ofBand: band), amplitude: 0.02).samples(
+            seconds: 0.3, sampleRate: sampleRate)
         let values = bands(tone, sampleRate: sampleRate)
         #expect(values[band] > 0.6)
         let others = values.enumerated().filter { $0.offset != band }.map(\.element)
@@ -50,7 +51,7 @@ private func at(seconds: Double) -> UInt64 {
         #expect(
             bands(Signal.silence(seconds: 0.3, sampleRate: 16_000), sampleRate: 16_000)
                 == [Double](repeating: 0, count: 24))
-        let floorNoise = Signal.tone(frequency: 1_000, amplitude: 0.000_05, seconds: 0.3, sampleRate: 16_000)
+        let floorNoise = SineTone(frequency: 1_000, amplitude: 0.000_05).samples(seconds: 0.3, sampleRate: 16_000)
         #expect(bands(floorNoise, sampleRate: 16_000).allSatisfy { $0 == 0 })
     }
 
@@ -78,7 +79,7 @@ private func at(seconds: Double) -> UInt64 {
         let analyzer = BandAnalyzer(sampleRate: 16_000)
         #expect(analyzer.take(scale: SpectrumBands.capture, at: at(seconds: 0)) == [Double](repeating: 0, count: 24))
         analyzer.add(
-            Signal.tone(frequency: 1_000, amplitude: 0.5, seconds: 0.1, sampleRate: 16_000), at: at(seconds: 0))
+            SineTone(frequency: 1_000, amplitude: 0.5).samples(seconds: 0.1, sampleRate: 16_000), at: at(seconds: 0))
         #expect(analyzer.take(scale: SpectrumBands.capture, at: at(seconds: 0.1)).contains { $0 > 0 })
         #expect(analyzer.take(scale: SpectrumBands.capture, at: at(seconds: 0.3)) == [Double](repeating: 0, count: 24))
     }
@@ -86,7 +87,7 @@ private func at(seconds: Double) -> UInt64 {
     @Test func audioThatArrivesInBurstsIsPlayedOutSoEveryFrameHasItsSpectrum() {
         let burstSeconds = 0.1
         let frameSeconds = 0.033
-        let tone = Signal.tone(frequency: center(ofBand: 10), amplitude: 0.02, seconds: 1, sampleRate: 16_000)
+        let tone = SineTone(frequency: center(ofBand: 10), amplitude: 0.02).samples(seconds: 1, sampleRate: 16_000)
         let burst = Int(burstSeconds * 16_000)
         let analyzer = BandAnalyzer(sampleRate: 16_000)
         var frames: [[Double]] = []
@@ -111,7 +112,7 @@ private func at(seconds: Double) -> UInt64 {
     @Test func aSteadySoundInBurstsGivesALevelInEveryFrameWithNoZeroWhileItSounds() {
         let burstSeconds = 0.1
         let frameSeconds = 0.033
-        let tone = Signal.tone(frequency: 440, amplitude: 0.5, seconds: 1, sampleRate: 48_000)
+        let tone = SineTone(frequency: 440, amplitude: 0.5).samples(seconds: 1, sampleRate: 48_000)
         let burst = Int(burstSeconds * 48_000)
         let analyzer = BandAnalyzer(sampleRate: 48_000)
         var levels: [Double] = []
@@ -146,7 +147,7 @@ private func at(seconds: Double) -> UInt64 {
 
     @Test func aFullScaleSineReadsAsItsMeanSquareInItsBand() {
         let decibels = BandAnalyzer.decibels(
-            of: Signal.tone(frequency: center(ofBand: 12), amplitude: 1, seconds: 0.3, sampleRate: 16_000),
+            of: SineTone(frequency: center(ofBand: 12), amplitude: 1).samples(seconds: 0.3, sampleRate: 16_000),
             sampleRate: 16_000)
         #expect(abs(decibels[12] - 20 * log10(1 / 2.0.squareRoot())) < 0.5)
     }
