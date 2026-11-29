@@ -16,34 +16,34 @@
     "runtime": "packages/assistant-runtime/src",
     "protocol": "packages/protocol/src"
   },
-  "nextId": 18,
+  "nextId": 19,
   "aliases": {
 
   },
   "covered": {
     "packages/assistant-brain/src/prompt.ts": {
-      "sha256": "7ad119fcaa8c4f93a4c39434f2d9bd0794771ccc85181c82ea8fdc710f8b1975",
-      "record": "P16.1"
+      "sha256": "271bc368fcd4d7fdf57104720d013afc00f2580c1e94289bed85ab0fa3075504",
+      "record": "P18.1"
     },
     "packages/assistant-runtime/src/default-persona.md": {
-      "sha256": "997b84207ee8a96f2f8020695d3d244c0b45442703d4c248c92c41dd71e4466e",
-      "record": "P5.1"
+      "sha256": "14b52b2b75e1c9c8af935f80da35dd26decb65f241b891e4dc105b380a59d044",
+      "record": "P18.3"
     },
     "packages/assistant-brain/src/checker.ts": {
       "sha256": "68d0aace3b10eff64f2129ce5459db223040039f2a124149bc3233b45ed9efc4",
       "record": "P8.4"
     },
     "packages/assistant-gate/src/declarations.ts": {
-      "sha256": "01c28ce3f79ccf837ba3f843405c895b1b88c92f95b0808c1d722d92abd872e2",
-      "record": "P16.2"
+      "sha256": "4c4f36c167fbf49797dfb1d97ad4bc6755ac1622f9c612f7468e4c6227178209",
+      "record": "P18.4"
     },
     "packages/assistant-brain/src/judge.ts": {
       "sha256": "596fcb061e83fd94d9023ae1fde2e433aa642c85e8b773d38a00e69bb3643fd8",
       "record": "P8.2"
     },
     "packages/assistant-brain/src/tool-server.ts": {
-      "sha256": "4405e1f25f9596673725f39e2583d5d223838ee742076659a6ba4154c766675d",
-      "record": "P12.1"
+      "sha256": "19771ce90f1ab2a9279b8f60e6fcd3a4c3f17c423912a65b72e1c4a5833842f4",
+      "record": "P18.2"
     },
     "voice/src/assistant_voice/vad.py": {
       "sha256": "4e3eb286af7beb371b4200f9e2095c3b430d70d12cc5ec47d8ca2e07220cffd8",
@@ -447,6 +447,56 @@
           "domain": "conversation",
           "files": ["daemon:terminal-prompts.ts"],
           "commit": "c1f894a",
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": "P18",
+      "rootCause": "Only some settings changed by voice; each rule lived in its own place",
+      "records": [
+        {
+          "id": "P18.1",
+          "rationale": "Fixed rule: any setting may change; look with settings_list, change with setting_change",
+          "predicted": "asked to change a setting, the brain lists, changes and says what changed in a few words",
+          "observed": null,
+          "model": "claude-opus-5-5",
+          "domain": "conversation",
+          "files": ["brain:prompt.ts"],
+          "commit": "c188a54",
+          "kept": true
+        },
+        {
+          "id": "P18.2",
+          "rationale": "settings_list, on demand, gives each value, range, step, class, plus voices and models",
+          "predicted": "slower, louder, back as it was: one step from the listed value, or the previous value",
+          "observed": null,
+          "model": "claude-opus-5-5",
+          "domain": "conversation",
+          "files": ["brain:tool-server.ts"],
+          "commit": "c188a54",
+          "kept": true
+        },
+        {
+          "id": "P18.3",
+          "rationale": "The default persona no longer fixes Portuguese; the answer language setting decides",
+          "predicted": "English voice or setting: the persona never pulls answers back to Portuguese",
+          "observed": null,
+          "model": "claude-opus-5-5",
+          "domain": "conversation",
+          "files": ["runtime:default-persona.md"],
+          "commit": "c0366e0",
+          "kept": true
+        },
+        {
+          "id": "P18.4",
+          "rationale": "The setting_change summary and spoken line come from the settings registry",
+          "predicted": "a held setting is said with its label and value, in the answer language",
+          "observed": null,
+          "model": "claude-opus-5-5",
+          "domain": "gate",
+          "files": ["gate:declarations.ts"],
+          "commit": "df2f40d",
           "kept": true
         }
       ]
