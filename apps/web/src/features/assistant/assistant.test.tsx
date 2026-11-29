@@ -407,6 +407,17 @@ describe('choosing the voice in the face', () => {
   });
 });
 
+describe('a request that was not sent', () => {
+  it('stays in the captions struck through, saying it was not sent', () => {
+    renderFace({
+      captions: [caption({ id: 'p', text: 'apaga a branch', outcome: 'canceled' })],
+    });
+    const line = screen.getByText('apaga a branch');
+    expect(line).toHaveClass('line-through');
+    expect(screen.getByText('Não enviado')).toBeInTheDocument();
+  });
+});
+
 describe('a request waiting before it goes to a project', () => {
   const attached = {
     folder: '/projects/shop',
@@ -464,6 +475,29 @@ describe('a request waiting before it goes to a project', () => {
     expect(announced).toHaveLength(1);
     expect(announced[0]).toHaveTextContent('roda os testes do checkout');
     expect(announced[0]).not.toHaveTextContent(/\d+ s/);
+  });
+
+  it('a correction keeps the first announcement and reads only the new text', () => {
+    const { store } = renderFace({ status: { projectConversation: attached, pendingRequest } });
+    act(() => {
+      const workspace = store.getState().workspace;
+      const view = workspace.assistant ?? emptyAssistantView();
+      store.getState().seedWorkspace({
+        ...workspace,
+        assistant: {
+          ...view,
+          status: {
+            ...view.status,
+            pendingRequest: { ...pendingRequest, text: 'roda os testes do carrinho' },
+          },
+        },
+      });
+    });
+    const regions = screen
+      .getAllByText((_, element) => element?.getAttribute('aria-live') === 'polite')
+      .map((element) => element.textContent);
+    expect(regions.filter((text) => text?.startsWith('Pedido esperando'))).toHaveLength(1);
+    expect(regions).toContain('Pedido corrigido: roda os testes do carrinho');
   });
 
   it('in the circle, the text fits two lines and the whole of it is in the accessible text, with send and cancel', () => {

@@ -33,6 +33,27 @@ function useKeysWhilePending(pending: Pending | null, onSend: () => void, onCanc
   }, [pending, onSend, onCancel]);
 }
 
+function AnnouncementOfOneRequest({
+  pending,
+  destination,
+}: {
+  pending: Pending;
+  destination: string;
+}) {
+  const [first] = useState(() => words.pendingAnnounced(pending.text, destination));
+  const [firstText] = useState(pending.text);
+  return (
+    <>
+      <p aria-live="polite" className="sr-only">
+        {first}
+      </p>
+      <p aria-live="polite" className="sr-only">
+        {pending.text === firstText ? '' : words.pendingCorrected(pending.text)}
+      </p>
+    </>
+  );
+}
+
 export function PendingAnnouncement({
   pending,
   destination,
@@ -40,11 +61,8 @@ export function PendingAnnouncement({
   pending: Pending | null;
   destination: string;
 }) {
-  return (
-    <p aria-live="polite" className="sr-only">
-      {pending === null ? '' : words.pendingAnnounced(pending.text, destination)}
-    </p>
-  );
+  if (pending === null) return null;
+  return <AnnouncementOfOneRequest key={pending.id} pending={pending} destination={destination} />;
 }
 
 function Countdown({

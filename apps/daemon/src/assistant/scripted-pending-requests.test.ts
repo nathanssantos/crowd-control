@@ -7,6 +7,7 @@ function bench(delayMs = 3000) {
   const clock = manualClock();
   const shown: AssistantStatus['pendingRequest'][] = [];
   const sent: string[] = [];
+  const dropped: string[] = [];
   let ids = 0;
   const pending = createScriptedPendingRequests({
     clock,
@@ -14,8 +15,9 @@ function bench(delayMs = 3000) {
     delayMs: () => delayMs,
     show: (each) => shown.push(each),
     send: (text) => sent.push(text),
+    drop: (text) => dropped.push(text),
   });
-  return { clock, shown, sent, pending };
+  return { clock, shown, sent, dropped, pending };
 }
 
 describe('a request that waits before it goes to the project', () => {
@@ -33,24 +35,27 @@ describe('a request that waits before it goes to the project', () => {
     expect(shown.at(-1)).toBeNull();
   });
 
-  it('a new utterance replaces the text and starts the wait again', () => {
-    const { clock, sent, pending } = bench();
+  it('a correction keeps the same request, replaces the text and starts the wait again', () => {
+    const { clock, sent, shown, pending } = bench();
     pending.hold('roda os testes');
+    const first = shown.at(-1)?.id;
     clock.advance(2000);
     pending.hold('roda os testes do checkout');
+    expect(shown.at(-1)?.id).toBe(first);
     clock.advance(2000);
     expect(sent).toEqual([]);
     clock.advance(1000);
     expect(sent).toEqual(['roda os testes do checkout']);
   });
 
-  it('send goes now, cancel drops it, and with nothing waiting both say so', () => {
-    const { clock, sent, pending } = bench();
+  it('send goes now, cancel drops it and leaves it as not sent, and with nothing waiting both say so', () => {
+    const { clock, sent, dropped, pending } = bench();
     pending.hold('roda os testes');
     expect(pending.act('send')).toBe('done');
     expect(sent).toEqual(['roda os testes']);
     pending.hold('apaga a branch');
     expect(pending.act('cancel')).toBe('done');
+    expect(dropped).toEqual(['apaga a branch']);
     clock.advance(5000);
     expect(sent).toEqual(['roda os testes']);
     expect(pending.act('cancel')).toBe('none');

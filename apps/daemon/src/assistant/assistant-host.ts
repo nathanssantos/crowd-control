@@ -196,6 +196,18 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
         send: (text) => {
           runtime.write(text);
         },
+        drop: (text) => {
+          manager.recordAssistantCaption({
+            id: newId(),
+            assistantId: runtime.status().assistantId,
+            role: 'person',
+            text,
+            at: now().toISOString(),
+            voiced: 0,
+            cut: false,
+            outcome: 'canceled',
+          });
+        },
       })
     : null;
   let voiceCatalog: VoiceCatalog | null =

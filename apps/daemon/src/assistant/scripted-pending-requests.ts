@@ -12,6 +12,7 @@ export function createScriptedPendingRequests(options: {
   delayMs: () => number;
   show: (pending: AssistantStatus['pendingRequest']) => void;
   send: (text: string) => void;
+  drop: (text: string) => void;
 }): ScriptedPendingRequests {
   let pending: NonNullable<AssistantStatus['pendingRequest']> | null = null;
   let cancelTimer: () => void = () => undefined;
@@ -38,7 +39,7 @@ export function createScriptedPendingRequests(options: {
         return;
       }
       pending = {
-        id: options.newId(),
+        id: pending?.id ?? options.newId(),
         text,
         sendsAt: new Date(options.clock.now().getTime() + delayMs).toISOString(),
       };
@@ -47,8 +48,13 @@ export function createScriptedPendingRequests(options: {
     },
     act: (action) => {
       if (pending === null) return 'none';
-      if (action === 'send') sendNow();
-      else clear();
+      if (action === 'send') {
+        sendNow();
+        return 'done';
+      }
+      const { text } = pending;
+      clear();
+      options.drop(text);
       return 'done';
     },
   };

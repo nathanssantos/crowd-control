@@ -703,6 +703,8 @@ export const messages = {
     pendingInTheCircle: (text: string, destination: string) =>
       `Pedido esperando, ${destination}: ${text}`,
     reopenHere: 'Reabrir aqui',
+    notSent: 'Não enviado',
+    pendingCorrected: (text: string) => `Pedido corrigido: ${text}`,
     reopenFailed: 'A conversa não reabriu aqui.',
     speechRate: 'Ritmo da fala',
     speechRateHint: '1,00×: o ritmo da própria voz',

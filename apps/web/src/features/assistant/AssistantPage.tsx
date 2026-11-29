@@ -287,13 +287,19 @@ function CaptionLine({ caption, name }: { caption: AssistantCaption; name: strin
   const said = caption.text.slice(0, caption.voiced);
   const rest = caption.text.slice(caption.voiced);
   const voiceCut = caption.role === 'assistant' && caption.cut;
+  const notSent = caption.role === 'person' && caption.outcome === 'canceled';
   return (
     <li className="flex flex-col gap-0.5" data-role={caption.role}>
       <span className="text-xs font-medium text-ink-muted">
         {caption.role === 'person' ? words.you : name}
       </span>
       {caption.text === '' ? null : (
-        <p className="text-sm text-pretty wrap-break-word">
+        <p
+          className={cx(
+            'text-sm text-pretty wrap-break-word',
+            notSent && 'text-ink-muted line-through',
+          )}
+        >
           {voiceCut ? (
             <>
               {said}
@@ -309,7 +315,7 @@ function CaptionLine({ caption, name }: { caption: AssistantCaption; name: strin
         <p className="text-xs text-danger-ink">{words.failed}</p>
       ) : null}
       {caption.outcome === 'canceled' ? (
-        <p className="text-xs text-ink-muted">{words.canceled}</p>
+        <p className="text-xs text-ink-muted">{notSent ? words.notSent : words.canceled}</p>
       ) : null}
     </li>
   );
