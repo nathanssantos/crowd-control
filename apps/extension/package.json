@@ -208,12 +208,7 @@
       },
       {
         "command": "crowdControl.assistant.talk",
-        "title": "Falar com o assistente",
-        "category": "Crowd Control"
-      },
-      {
-        "command": "crowdControl.assistant.toggleMute",
-        "title": "Ligar ou desligar o mudo do assistente",
+        "title": "Ligar ou encerrar a ligação com o assistente",
         "category": "Crowd Control"
       },
       {
@@ -228,7 +223,7 @@
       },
       {
         "command": "crowdControl.assistant.toggleWakeByVoice",
-        "title": "Ligar ou desligar a chamada por voz",
+        "title": "Ligar ou desligar a escuta da chamada por voz",
         "category": "Crowd Control"
       },
       {
@@ -365,7 +360,7 @@
         "mac": "ctrl+alt+a"
       },
       {
-        "command": "crowdControl.assistant.toggleMute",
+        "command": "crowdControl.assistant.toggleWakeByVoice",
         "key": "ctrl+alt+m",
         "mac": "ctrl+alt+m"
       },
