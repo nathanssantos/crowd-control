@@ -32,7 +32,7 @@
     "sim:stamp": "node packages/harness-memory/src/cli.ts stamp",
     "sim:pending": "node packages/harness-memory/src/cli.ts pending",
     "helper:build": "bash native/helper/scripts/build-app.sh",
-    "helper:test": "bash native/helper/scripts/test.sh",
+    "helper:test": "bash native/helper/scripts/test-coverage.sh",
     "helper:client:test": "pnpm helper:build && swift build --package-path native/helper --product crowd-control-helper && pnpm --filter @crowd-control/assistant-helper-client test:integration",
     "helper:devices:test": "bash native/helper/scripts/devices-test.sh",
     "assistant:pipeline:test": "swift build --package-path native/helper --product crowd-control-helper && pnpm --filter @crowd-control/assistant-voice-pipeline test:integration",
