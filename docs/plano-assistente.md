@@ -496,6 +496,10 @@ acessibilidade e automação (apps e janelas), gravação de tela (só se ele pr
   - falando: a onda da voz, que nunca fica reta enquanto ele fala;
   - esperando você: o cadeado, em âmbar, pulsando, com a onda mais calma para o cadeado ler bem;
   - no mudo: a linha apagada e partida no meio.
+- **Ouvindo e falando, a onda segue o som.** A forma vem do espectro (24 faixas, do grave ao agudo): o grave mexe as
+  ondas longas, o agudo a ondulação fina, e a intensidade dá a altura. Uma voz grave, um "s" agudo e o silêncio
+  desenham linhas diferentes. Cada faixa sobe rápido e desce devagar. Sem espectro, vale a onda de antes. Com
+  movimento reduzido, a resposta é mais calma. Um sinal segurado enquanto ele fala treme com as mesmas faixas.
 - **Ao entrar num estado:** mudo começa com o x; a conversa que fecha começa com o "z z". Os outros estados mudam de
   forma direto, e a própria dobra é a transição.
 - A forma não depende da cor: um teste compara as formas de todos os pares de estados, em silêncio e com voz, com e sem
@@ -508,8 +512,9 @@ acessibilidade e automação (apps e janelas), gravação de tela (só se ele pr
   sono, lupa, envelope, relógio, lâmpada, nota musical, seta para cima e infinito.
 - **Letras e números** saem da fonte Hershey de um traço só, feita para plotter, com os acentos do português. O texto
   ocupa uma linha curta, até 16 letras. O aviso que a licença exige está em `THIRD_PARTY_NOTICES.md`.
-- **A galeria** (`/assistant/signs`, só pelo endereço) toca cada sinal, escreve um texto e mostra os estados lado a
-  lado, sem nome, para conferir se dá para adivinhar.
+- **A galeria** (`/assistant/signs`, só pelo endereço) toca cada sinal, escreve um texto, alimenta um espectro de
+  exemplo (voz grave, consoante aguda, música, silêncio) e mostra os estados lado a lado, sem nome, para conferir se dá
+  para adivinhar.
 - **Limites:** no máximo um sinal por resposta, nunca no lugar de uma informação. A frequência das reações segue o
   ajuste de humor. Com movimento reduzido, o sinal aparece e some esmaecendo, sem viagem.
 
