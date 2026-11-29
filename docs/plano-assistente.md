@@ -464,7 +464,9 @@ acessibilidade e automação (apps e janelas), gravação de tela (só se ele pr
   espaço desde o topo da aba. Ela fica só com o nome no fundo, a linha e os botões que aparecem com o mouse. O estado
   continua existindo para leitor de tela.
 - **Em repouso, a cara não mostra botão nenhum (decidido em 28/11/2026).** Os controles só aparecem quando o mouse
-  entra na cara, e somem quando ele sai. O modo em uso continua legível por uma marca discreta.
+  entra na cara, e somem quando ele sai. O botão do modo segue a mesma regra: em repouso não há marca do modo
+  **(decidido em 29/11/2026)**. O modo continua dito a quem usa leitor de tela e na dica da barra de status.
+- **O círculo compacto é maior (decidido em 29/11/2026):** 240 pontos por padrão, e dá para aumentar até 480.
 - A cara mostra o que espera autorização, item por item, com um botão em cada um, e o que só vale com clique.
 
 **Como ela é (proposta)**
