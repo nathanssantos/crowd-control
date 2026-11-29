@@ -37,7 +37,7 @@
     "runtime": "packages/assistant-runtime/src",
     "protocol": "packages/protocol/src"
   },
-  "nextId": 15,
+  "nextId": 16,
   "aliases": {},
   "covered": {
     "packages/assistant-brain/src/prompt.ts": {
@@ -466,6 +466,27 @@
             "protocol:assistant-defaults.ts"
           ],
           "commit": "b21c10d",
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": "P15",
+      "rootCause": "Whisper writes lone fillers as Um/Eta; one joins the request in a continuation",
+      "records": [
+        {
+          "id": "P15.1",
+          "rationale": "A continuation tap drops an utterance that is only measured filler spellings",
+          "predicted": "corpus: 0 real requests dropped; lone filler spellings dropped in a continuation",
+          "observed": null,
+          "model": "voice-pipeline",
+          "domain": "voice",
+          "files": [
+            "voice:request_text.py",
+            "voice:process/engine.py",
+            "voice:process/main.py"
+          ],
+          "commit": null,
           "kept": true
         }
       ]
