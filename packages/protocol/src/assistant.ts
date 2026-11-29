@@ -151,7 +151,9 @@ export const assistantSettingsObjectSchema = z.object({
     .number()
     .min(SLOWEST_SPEECH_RATE)
     .max(FASTEST_SPEECH_RATE)
-    .refine(isSpeechRateStep, { error: `the speech rate moves in steps of ${String(SPEECH_RATE_STEP)}` }),
+    .refine(isSpeechRateStep, {
+      error: `the speech rate moves in steps of ${String(SPEECH_RATE_STEP)}`,
+    }),
   projectRequestDelayMs: z.number().int().min(0).max(LONGEST_PROJECT_REQUEST_DELAY_MS),
   listeningHours: listeningHoursSchema,
   teamsSending: z.boolean(),
