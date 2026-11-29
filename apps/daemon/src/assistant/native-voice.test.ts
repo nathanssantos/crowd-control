@@ -543,12 +543,13 @@ describe('the real voice pipeline in the native mode', () => {
     await settle();
     await running.stop();
     expect(first.stopped).toBe(true);
+    const sentToTheStoppedVoice = first.sent.length;
     running.start();
     await settle();
     expect(status()).toMatchObject({ state: 'idle', reason: null });
     expect(running.talk('tap')).toBe('accepted');
-    expect(second.sent.at(-1)).toEqual({ kind: 'talk', action: 'tap' });
-    expect(first.sent).not.toContainEqual({ kind: 'talk', action: 'tap' });
+    expect(second.sent.at(-1)).toMatchObject({ kind: 'open_microphone' });
+    expect(first.sent).toHaveLength(sentToTheStoppedVoice);
   });
 
   it('a voice that finishes starting after the assistant was turned off and on again is stopped, not used', async () => {
@@ -572,7 +573,7 @@ describe('the real voice pipeline in the native mode', () => {
     await settle();
     expect(late.stopped).toBe(true);
     expect(running.talk('tap')).toBe('accepted');
-    expect(current.sent.at(-1)).toEqual({ kind: 'talk', action: 'tap' });
+    expect(current.sent.at(-1)).toMatchObject({ kind: 'open_microphone' });
   });
 
   it('turning the assistant off stops reading the persona file, and turning it on reads it again', async () => {
