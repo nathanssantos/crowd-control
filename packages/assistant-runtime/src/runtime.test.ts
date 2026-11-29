@@ -984,7 +984,7 @@ describe('the levels and the lifetime', () => {
     expect(rig.levels.at(-1)?.outputBands).toHaveLength(LEVELS_BAND_COUNT);
     const statusesBefore = rig.statuses.length;
     rig.clock.advance(1000);
-    expect(rig.statuses.length).toBe(statusesBefore);
+    expect(rig.statuses).toHaveLength(statusesBefore);
   });
 
   it('a levels reading reaches the listener whole, with every field the voice gave', () => {
@@ -1000,7 +1000,7 @@ describe('the levels and the lifetime', () => {
     const count = rig.statuses.length;
     rig.runtime.settingsChanged();
     rig.runtime.stopSpeaking();
-    expect(rig.statuses.length).toBe(count);
+    expect(rig.statuses).toHaveLength(count);
   });
 
   it('the status carries the mode of acting, and a new status goes out when it changes', () => {
@@ -1062,7 +1062,7 @@ describe('the voice and its volume', () => {
     expect(rig.changes.at(-1)).toEqual({ speechVolume: 0.4, voiceOn: true });
     rig.runtime.talk('tap');
     rig.say('ei Case, fala mais alto');
-    expect(rig.changes.at(-1)?.speechVolume).toBe(0.6);
+    expect(rig.changes.at(-1)?.speechVolume).toBeCloseTo(0.6);
     expect(rig.state()).toBe('idle');
   });
 
@@ -2053,14 +2053,10 @@ describe('a new request to a project conversation that is working', () => {
   };
 
   function countingBrain() {
-    const listeners: ((event: BrainEvent) => void)[] = [];
     const sent: string[] = [];
     const interrupted: string[] = [];
     const brain: Brain = {
-      listen: (listener) => {
-        listeners.push(listener);
-        return () => undefined;
-      },
+      listen: () => () => undefined,
       send: (turn) => sent.push(turn.text),
       interrupt: (turnId) => interrupted.push(turnId),
     };
