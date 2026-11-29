@@ -77,6 +77,8 @@ export { CLAMPED_TEXT_ATTRIBUTE, FOCUS_RING, MODAL_DIALOG_ATTRIBUTE } from './fo
 export { TONE_RAIL_CLASSES, type Tone } from './tone.ts';
 export {
   AutoModeIcon,
+  CallIcon,
+  CallOpenIcon,
   CancelRequestIcon,
   InstallVoiceIcon,
   SendNowIcon,

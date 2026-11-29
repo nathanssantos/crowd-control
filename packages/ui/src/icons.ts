@@ -34,6 +34,8 @@ import {
   MicrophoneSlashIcon as MicrophoneSlashGlyph,
   PackageIcon as PackageGlyph,
   PaperPlaneRightIcon as PaperPlaneRightGlyph,
+  PhoneIcon as PhoneGlyph,
+  PhoneCallIcon as PhoneCallGlyph,
   PlugsIcon as PlugsGlyph,
   RepeatIcon as RepeatGlyph,
   SlidersHorizontalIcon as SlidersHorizontalGlyph,
@@ -262,6 +264,14 @@ export function CheckStepIcon(props: IconProps) {
 
 export function TalkIcon(props: IconProps) {
   return createElement(Drawn, { glyph: MicrophoneGlyph, ...props });
+}
+
+export function CallIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: PhoneGlyph, ...props });
+}
+
+export function CallOpenIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: PhoneCallGlyph, ...props });
 }
 
 export function MutedIcon(props: IconProps) {

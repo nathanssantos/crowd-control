@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { EmptyState } from './components/EmptyState.tsx';
 import { IconButton } from './components/IconButton.tsx';
 import { Tab, TabList, Tabs } from './components/Tabs.tsx';
-import { FolderIcon, IconScope, RefreshIcon, StepsIcon } from './icons.ts';
+import { CallIcon, CallOpenIcon, FolderIcon, IconScope, RefreshIcon, StepsIcon } from './icons.ts';
 
 function drawing(icon: ReactNode): {
   markup: string;
@@ -44,6 +44,14 @@ describe('icons of the panel', () => {
     ['illustration', '36'],
   ] as const)('the %s size draws at %s px', (size, pixels) => {
     expect(drawing(<FolderIcon size={size} />).pixels).toBe(pixels);
+  });
+
+  it('the call is a phone, and the open call is another drawing at the same size', () => {
+    const closed = drawing(<CallIcon size="button" />);
+    const open = drawing(<CallOpenIcon size="button" />);
+    expect(open.markup).not.toBe(closed.markup);
+    expect([closed.pixels, open.pixels]).toEqual(['18', '18']);
+    expect([closed.hidden, open.hidden]).toEqual(['true', 'true']);
   });
 
   it('without a size an icon is the one of dense rows', () => {
