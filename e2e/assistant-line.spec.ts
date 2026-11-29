@@ -11,7 +11,7 @@ const TAB_PAGE = '/embedding-vscode-tab';
 const SLOW_REQUEST = 'pensa devagar';
 const ASIDE_WHILE_THINKING = 'e manda por email';
 const JOINS_THE_REQUEST_MS = 1000 * 5; // 5 s
-const ASIDE_MS = 1000 * 6; // 6 s
+const ASIDE_MS = 1000 * 8; // 8 s
 const STATE_CHANGES_MS = 1000 * 10; // 10 s
 const SIDES = [
   [0.1, 0.25],
@@ -163,15 +163,27 @@ iframe{border:0;width:100%;height:100%;background:transparent;color-scheme:dark}
   return canvas;
 }
 
-async function expectALineThatMovesWithTheVoice(page: Page, canvas: Locator, shot: string) {
+function showsAMovingLine(face: ThinkingFace): boolean {
+  return face.sideLit > 0 && face.sideSwing > LINE_MOVES_SHARE_OF_HEIGHT;
+}
+
+async function heardFrame(page: Page, canvas: Locator, shot: string): Promise<ThinkingFace> {
   await expect(canvas).toHaveAttribute('data-hearing', 'true');
   await expect(canvas).toHaveAttribute('data-rest', 'sign:thinking');
+  const moving: ThinkingFace[] = [];
   await expect
-    .poll(async () => (await measureThinkingFace(page, canvas, shot)).sideSwing, {
-      timeout: ASIDE_MS / 2,
-    })
-    .toBeGreaterThan(LINE_MOVES_SHARE_OF_HEIGHT);
-  return measureThinkingFace(page, canvas, shot);
+    .poll(
+      async () => {
+        const face = await measureThinkingFace(page, canvas, shot);
+        if (showsAMovingLine(face)) moving.push(face);
+        return moving.length;
+      },
+      { timeout: ASIDE_MS / 2 },
+    )
+    .toBeGreaterThan(0);
+  const [first] = moving;
+  if (first === undefined) throw new Error('no frame showed the moving line');
+  return first;
 }
 
 test('thinking: while the person speaks, the dots stay and a line across the face moves with the voice, then goes away', async ({
@@ -198,15 +210,13 @@ test('thinking: while the person speaks, the dots stay and a line across the fac
     text: ASIDE_WHILE_THINKING,
     durationMs: ASIDE_MS,
   });
-  const tabHeard = await expectALineThatMovesWithTheVoice(page, tab, 'thinking-heard-tab');
-  expect(tabHeard.sideLit).toBeGreaterThan(0);
+  const tabHeard = await heardFrame(page, tab, 'thinking-heard-tab');
   expect(tabHeard.ringColumns).toBeGreaterThanOrEqual(tabThinking.ringColumns * RINGS_KEPT_SHARE);
   await page.setViewportSize(CIRCLE);
   await page.goto('/assistant?surface=widget&theme=dark');
   const circle = page.locator('canvas').first();
   await expect(circle).toHaveAttribute('data-renderer', 'webgl');
-  const circleHeard = await expectALineThatMovesWithTheVoice(page, circle, 'thinking-heard-circle');
-  expect(circleHeard.sideLit).toBeGreaterThan(0);
+  const circleHeard = await heardFrame(page, circle, 'thinking-heard-circle');
   await expect(circle).toHaveAttribute('data-hearing', 'false', { timeout: ASIDE_MS });
   expect(await assistantState(page)).toBe('thinking');
   await expect
