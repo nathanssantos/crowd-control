@@ -79,7 +79,16 @@ export function roomNoise(frames: number): Int16Array {
   return Int16Array.from({ length: frames }, (_, index) => (index % 3) - 1);
 }
 
-export function spokenWav(directory: string, name: string, parts: (string | number)[]): SpokenWav {
+export interface ClippedSpeech {
+  say: string;
+  seconds: number;
+}
+
+export function spokenWav(
+  directory: string,
+  name: string,
+  parts: (string | number | ClippedSpeech)[],
+): SpokenWav {
   const pieces: Int16Array[] = [];
   let speechStartSeconds = -1;
   let speechEndSeconds = 0;
@@ -90,6 +99,7 @@ export function spokenWav(directory: string, name: string, parts: (string | numb
       position += part;
       return;
     }
+    const text = typeof part === 'string' ? part : part.say;
     const clip = join(directory, `${name}-${String(index)}.wav`);
     execFileSync('say', [
       '-v',
@@ -98,9 +108,11 @@ export function spokenWav(directory: string, name: string, parts: (string | numb
       `--data-format=LEI16@${String(SAMPLE_RATE)}`,
       '-o',
       clip,
-      part,
+      text,
     ]);
-    const speech = trimmed(pcmOfWav(clip));
+    const whole = trimmed(pcmOfWav(clip));
+    const speech =
+      typeof part === 'string' ? whole : whole.subarray(0, Math.round(part.seconds * SAMPLE_RATE));
     if (speechStartSeconds < 0) speechStartSeconds = position;
     pieces.push(speech);
     position += speech.length / SAMPLE_RATE;
