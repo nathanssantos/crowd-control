@@ -4,7 +4,7 @@ import type {
   VoicePipelineController,
   WindowEvent,
 } from '@crowd-control/assistant-voice-pipeline';
-import type { AssistantWindowStatus, VoiceProblem } from '@crowd-control/protocol';
+import type { AssistantModel, AssistantWindowStatus, VoiceProblem } from '@crowd-control/protocol';
 
 export type NativeWindowState = Extract<WindowEvent, { kind: 'changed' }>['state'];
 type MenuEntries = Parameters<VoicePipelineController['setWindowMenu']>[0];
@@ -73,7 +73,30 @@ export function deferredVoice(): DeferredVoice {
   };
 }
 
-export function windowMenu(state: NativeWindowState | null): MenuEntries {
+export const MODEL_MENU_PREFIX = 'assistant.model:';
+export const EFFORT_MENU_PREFIX = 'assistant.effort:';
+export const DEFAULT_EFFORT_MENU_ID = `${EFFORT_MENU_PREFIX}default`;
+
+const EFFORT_WORDS: Readonly<Record<string, string>> = {
+  low: 'Baixo',
+  medium: 'Médio',
+  high: 'Alto',
+  xhigh: 'Muito alto',
+  max: 'Máximo',
+};
+
+export interface MenuChoices {
+  models: readonly AssistantModel[];
+  model: string;
+  effort: string | null;
+}
+
+export function windowMenu(state: NativeWindowState | null, choices: MenuChoices): MenuEntries {
+  const current = choices.models.find((model) => model.id === choices.model);
+  const accepted =
+    choices.effort !== null && (current?.effortLevels.includes(choices.effort) ?? false)
+      ? choices.effort
+      : null;
   return [
     { id: 'window.maximize', label: 'Maximizar' },
     { id: 'window.fullScreen', label: 'Tela cheia', checked: state?.fullScreen ?? false },
@@ -84,8 +107,36 @@ export function windowMenu(state: NativeWindowState | null): MenuEntries {
       checked: state?.alwaysOnTop ?? false,
     },
     { separator: true },
+    {
+      label: 'Modelo',
+      items: choices.models.map((model) => ({
+        id: `${MODEL_MENU_PREFIX}${model.id}`,
+        label: model.label,
+        checked: model.id === choices.model,
+      })),
+    },
+    {
+      label: 'Esforço',
+      enabled: (current?.effortLevels.length ?? 0) > 0,
+      items: [
+        { id: DEFAULT_EFFORT_MENU_ID, label: 'Padrão do modelo', checked: accepted === null },
+        ...(current?.effortLevels ?? []).map((level) => ({
+          id: `${EFFORT_MENU_PREFIX}${level}`,
+          label: EFFORT_WORDS[level] ?? level,
+          checked: level === accepted,
+        })),
+      ],
+    },
+    { separator: true },
     { id: 'window.hide', label: 'Esconder' },
   ];
+}
+
+export function chosenFromMenu(id: string): { model: string } | { effort: string | null } | null {
+  if (id.startsWith(MODEL_MENU_PREFIX)) return { model: id.slice(MODEL_MENU_PREFIX.length) };
+  if (id === DEFAULT_EFFORT_MENU_ID) return { effort: null };
+  if (id.startsWith(EFFORT_MENU_PREFIX)) return { effort: id.slice(EFFORT_MENU_PREFIX.length) };
+  return null;
 }
 
 export function windowStatusOf(state: NativeWindowState): AssistantWindowStatus {
@@ -99,6 +150,6 @@ export function windowStatusOf(state: NativeWindowState): AssistantWindowStatus 
   };
 }
 
-export function menuSignature(state: NativeWindowState): string {
-  return JSON.stringify([state.fullScreen, state.alwaysOnTop, state.interactive]);
+export function menuSignature(state: NativeWindowState, choices: MenuChoices): string {
+  return JSON.stringify([state.fullScreen, state.alwaysOnTop, choices.model, choices.effort]);
 }

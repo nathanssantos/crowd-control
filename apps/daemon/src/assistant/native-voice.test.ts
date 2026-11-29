@@ -6,7 +6,11 @@ import {
 import { manualClock } from '@crowd-control/assistant-runtime/testing';
 import type { PipelineSettings, WindowEvent } from '@crowd-control/assistant-voice-pipeline';
 import { assistantViewOf } from '@crowd-control/core';
-import { DEFAULT_ASSISTANT_SETTINGS } from '@crowd-control/protocol';
+import {
+  assistantSettingsOf,
+  DEFAULT_ASSISTANT_SETTINGS,
+  FALLBACK_ASSISTANT_MODELS,
+} from '@crowd-control/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createTestBench } from '../testing.ts';
 import { type AssistantHost, createAssistantHost } from './assistant-host.ts';
@@ -19,6 +23,11 @@ import {
   windowMenu,
 } from './native-voice.ts';
 
+const CHOICES = {
+  models: FALLBACK_ASSISTANT_MODELS,
+  model: DEFAULT_ASSISTANT_SETTINGS.model,
+  effort: null,
+};
 const FACE = { url: 'http://127.0.0.1:4999/assistant?surface=widget', token: 'secret' };
 
 interface FakeVoice extends NativeVoice {
@@ -202,7 +211,7 @@ describe('the real voice pipeline in the native mode', () => {
     expect(running.showWindow(true)).toBe('shown');
     await settle();
     expect(voice.calls).toEqual([`show ${FACE.url} ${FACE.token}`, 'interactive true']);
-    expect(voice.menus).toEqual([windowMenu(null)]);
+    expect(voice.menus).toEqual([windowMenu(null, CHOICES)]);
     voice.window({ kind: 'changed', state: windowState() });
     expect(status().window).toEqual({
       available: true,
@@ -212,7 +221,7 @@ describe('the real voice pipeline in the native mode', () => {
       size: { width: 360, height: 220 },
       clicksPass: false,
     });
-    expect(voice.menus.at(-1)).toEqual(windowMenu(windowState()));
+    expect(voice.menus.at(-1)).toEqual(windowMenu(windowState(), CHOICES));
     voice.window({
       kind: 'changed',
       state: windowState({ frame: { x: 9, y: 9, width: 1280, height: 800 } }),
@@ -241,6 +250,30 @@ describe('the real voice pipeline in the native mode', () => {
     voice.window({ kind: 'menu_selected', id: 'window.maximize' });
     voice.window({ kind: 'loaded', url: FACE.url });
     expect(voice.calls).toHaveLength(calls);
+  });
+
+  it('the menu carries the model and the effort, checks the current ones, and a choice changes the setting', async () => {
+    const voice = fakeVoice();
+    const { manager } = start(() => Promise.resolve({ available: true, voice }));
+    await settle();
+    voice.window({ kind: 'changed', state: windowState() });
+    type Entry = { id?: string; label?: string; checked?: boolean; items?: Entry[] };
+    const submenu = (label: string) =>
+      (voice.menus.at(-1) as Entry[]).find((entry) => entry.label === label)?.items ?? [];
+    expect(submenu('Modelo').find((entry) => entry.checked)?.label).toBe('Sonnet');
+    expect(submenu('Esforço').find((entry) => entry.checked)?.label).toBe('Padrão do modelo');
+    voice.window({ kind: 'menu_selected', id: 'assistant.model:opus' });
+    voice.window({ kind: 'menu_selected', id: 'assistant.effort:high' });
+    await settle();
+    expect(assistantSettingsOf(manager.snapshot().settings)).toMatchObject({
+      model: 'opus',
+      effort: 'high',
+    });
+    expect(submenu('Modelo').find((entry) => entry.checked)?.label).toBe('Opus');
+    expect(submenu('Esforço').find((entry) => entry.checked)?.label).toBe('Alto');
+    voice.window({ kind: 'menu_selected', id: 'assistant.effort:default' });
+    await settle();
+    expect(assistantSettingsOf(manager.snapshot().settings).effort).toBeNull();
   });
 
   it('a settings change reaches the pipeline, and stopping the service stops it', async () => {
