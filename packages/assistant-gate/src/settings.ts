@@ -9,31 +9,14 @@ import { canonicalJson } from './digest.ts';
 import type { SpeechLanguage } from './language.ts';
 import { speakable, spokenText } from './spoken.ts';
 
-export const SETTING_KINDS = [
-  'choice',
-  'number',
-  'switch',
-  'text',
-  'list',
-  'path',
-  'record',
-] as const;
-export type SettingKind = (typeof SETTING_KINDS)[number];
+export type SettingKind = 'choice' | 'number' | 'switch' | 'text' | 'list' | 'path' | 'record';
 
-export const SETTING_CLASSES = ['free', 'checked', 'authorize'] as const;
-export type SettingClass = (typeof SETTING_CLASSES)[number];
+export type SettingClass = 'free' | 'checked' | 'authorize';
 
-export const SETTING_EFFECTS = [
-  'now',
-  'next_sentence',
-  'next_turn',
-  'restarts_session',
-  'next_start',
-] as const;
-export type SettingEffect = (typeof SETTING_EFFECTS)[number];
+export type SettingEffect =
+  'now' | 'next_sentence' | 'next_turn' | 'restarts_session' | 'next_start';
 
-export const SETTING_STORES = ['settings', 'identity', 'persona'] as const;
-export type SettingStore = (typeof SETTING_STORES)[number];
+export type SettingStore = 'settings' | 'identity' | 'persona';
 
 type Words = Readonly<Record<SpeechLanguage, string>>;
 
@@ -353,21 +336,15 @@ export function isValidSettingValue(key: AssistantSettingKey, value: unknown): b
   return assistantSettingSchemas[key].safeParse(value).success;
 }
 
-export function settingClassOf(
-  key: AssistantSettingKey,
-  before: unknown,
-  after: unknown,
-): SettingClass {
-  const entry = SETTINGS[key];
-  return entry.narrowing?.applies(before, after) === true ? 'free' : entry.gateClass;
+export interface SettingTransition {
+  key: AssistantSettingKey;
+  before: unknown;
+  after: unknown;
 }
 
-export function changesWithoutAuthorization(
-  key: AssistantSettingKey,
-  before: unknown,
-  after: unknown,
-): boolean {
-  return settingClassOf(key, before, after) === 'free';
+export function settingClassOf({ key, before, after }: SettingTransition): SettingClass {
+  const entry = SETTINGS[key];
+  return entry.narrowing?.applies(before, after) === true ? 'free' : entry.gateClass;
 }
 
 export interface SettingRange {
@@ -416,7 +393,7 @@ function numberText(value: number): string {
   return String(Number(value.toFixed(4)));
 }
 
-export function settingAccepts(key: AssistantSettingKey): string {
+function settingAccepts(key: AssistantSettingKey): string {
   const range = settingRange(key);
   const orNull = range.nullable ? ', or null for the default' : '';
   if (range.options !== undefined) return `one of ${range.options.join(', ')}${orNull}`;
@@ -444,7 +421,7 @@ function shown(value: unknown): string {
   return canonicalJson(value);
 }
 
-export function settingSummary(key: AssistantSettingKey, before: unknown, after: unknown): string {
+export function settingSummary({ key, before, after }: SettingTransition): string {
   return `Mudar ${SETTINGS[key].label['pt-BR']}: de ${shown(before)} para ${shown(after)}`;
 }
 
@@ -458,7 +435,13 @@ const SWITCH_WORDS: Readonly<Record<SpeechLanguage, { on: string; off: string }>
   en: { on: 'on', off: 'off' },
 };
 
-function spokenNumber(value: number, entry: SettingEntry, language: SpeechLanguage): string {
+interface SpokenSettingValue<T> {
+  entry: SettingEntry;
+  value: T;
+  language: SpeechLanguage;
+}
+
+function spokenNumber({ entry, value, language }: SpokenSettingValue<number>): string {
   const spoken = entry.spokenNumber;
   if (spoken === undefined) return numberText(value);
   const scaled = numberText(value * spoken.scale);
@@ -466,13 +449,13 @@ function spokenNumber(value: number, entry: SettingEntry, language: SpeechLangua
   return `${written} ${spoken.unit[language]}`;
 }
 
-function spokenValue(entry: SettingEntry, value: unknown, language: SpeechLanguage): string | null {
+function spokenValue({ entry, value, language }: SpokenSettingValue<unknown>): string | null {
   if (value === null) return entry.nullWords?.[language] ?? null;
   if (entry.kind === 'path' || entry.kind === 'record') return null;
   if (typeof value === 'boolean') {
     return value ? SWITCH_WORDS[language].on : SWITCH_WORDS[language].off;
   }
-  if (typeof value === 'number') return spokenNumber(value, entry, language);
+  if (typeof value === 'number') return spokenNumber({ entry, value, language });
   if (typeof value === 'string') {
     const choice = entry.choiceWords?.[value];
     return choice === undefined ? spokenText(value, language) : choice[language];
@@ -483,11 +466,16 @@ function spokenValue(entry: SettingEntry, value: unknown, language: SpeechLangua
   return null;
 }
 
-export function settingSpoken(
-  key: string,
-  after: unknown,
-  language: SpeechLanguage = 'pt-BR',
-): string {
+export interface SettingTarget {
+  key: string;
+  after: unknown;
+}
+
+export function settingSpoken(key: string, after: unknown): string {
+  return settingSpokenIn('pt-BR', { key, after });
+}
+
+export function settingSpokenIn(language: SpeechLanguage, { key, after }: SettingTarget): string {
   if (!isSettingKey(key)) {
     return speakable(
       language === 'en' ? `Change the setting ${key}` : `Mudar o ajuste ${key}`,
@@ -495,7 +483,7 @@ export function settingSpoken(
     );
   }
   const entry = SETTINGS[key];
-  const value = spokenValue(entry, after, language);
+  const value = spokenValue({ entry, value: after, language });
   const change = language === 'en' ? `Change ${entry.label.en}` : `Mudar ${entry.label['pt-BR']}`;
   const to = language === 'en' ? 'to' : 'para';
   return speakable(value === null ? change : `${change} ${to} ${value}`, language);

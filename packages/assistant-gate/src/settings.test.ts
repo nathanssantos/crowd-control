@@ -17,7 +17,7 @@ import {
   settingChangedText,
   settingClassOf,
   settingRange,
-  settingSpoken,
+  settingSpokenIn,
   settingsListText,
 } from './settings.ts';
 import { createHarness } from './testing/harness.ts';
@@ -92,7 +92,7 @@ describe('the settings registry', () => {
 
   it('keeps in the identity file exactly the settings the identity patch accepts', () => {
     const inIdentity = SETTING_KEYS.filter((key) => SETTINGS[key].stored === 'identity');
-    expect(inIdentity.sort()).toEqual(Object.keys(identityPatchSchema.shape).sort());
+    expect(inIdentity.toSorted()).toEqual(Object.keys(identityPatchSchema.shape).toSorted());
   });
 
   it.each(SETTING_KEYS.filter((key) => SETTINGS[key].kind === 'record'))(
@@ -133,8 +133,8 @@ describe('the settings registry', () => {
     ['wakeByVoice', true, false],
     ['secretFiles', { shop: 'read' }, { shop: 'names' }],
   ] as const)('narrowing %s is free', (key, before, after) => {
-    expect(settingClassOf(key, before, after)).toBe('free');
-    expect(settingClassOf(key, after, before)).not.toBe('free');
+    expect(settingClassOf({ key, before, after })).toBe('free');
+    expect(settingClassOf({ key, before: after, after: before })).not.toBe('free');
   });
 });
 
@@ -209,7 +209,7 @@ describe('how a change is said', () => {
     ['effort', null, 'en', 'Change the effort to the default'],
     ['home', '/Users/x/casa', 'pt-BR', 'Mudar a pasta da casa'],
   ] as const)('%s to %s in %s', (key, value, language, sentence) => {
-    expect(settingSpoken(key, value, language)).toBe(sentence);
+    expect(settingSpokenIn(language, { key, after: value })).toBe(sentence);
   });
 
   it('the answer carries the previous value, so the brain can go back to it', () => {
