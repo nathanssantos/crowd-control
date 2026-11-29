@@ -67,12 +67,16 @@ line. A suppression in the code is allowed only with its reason on the same line
 
 Every list was paid down to zero on 2026-11-29, except these, each with its reason:
 
-- **ESLint: no suppressions left.** Ten lines carry a suppression with its reason beside it: five commands that run
-  the person's own `git`, `claude` or `node` from their `PATH`, two Fastify callbacks whose three arguments Fastify
-  defines, two messages to the VS Code webview whose origin is made per panel (the extension checks the sender's
-  origin), and one end-to-end wait where holding longer than a tap is the behaviour under test.
+- **ESLint: no suppressions left in `eslint-suppressions.json`.** Eleven lines carry a suppression with its reason
+  beside it: six commands that run the person's own `git`, `claude`, `node` or `pnpm` from their `PATH`, two Fastify
+  callbacks whose three arguments Fastify defines, one test that runs the panel's own script with fakes, one test of a
+  source that rejects with something that is not an `Error`, and one end-to-end wait where holding longer than a tap
+  is the behaviour under test.
+- **Ruff: six lines** carry a `noqa` with its reason: the developer's own `git` and Swift toolchain from the `PATH`,
+  two `urlopen` calls (a fixed https model source and the local whisper server on the loopback address), a seeded
+  random generator in a benchmark, and the bridge's catch-all around the skill's ledger parser.
 - **knip, jscpd, SwiftLint, Ruff, mypy: zero.**
-- **Strict concurrency (131 warnings):** the helper still builds in the Swift 5 language mode; moving to Swift 6 needs
+- **Strict concurrency (100 warnings):** the helper still builds in the Swift 5 language mode; moving to Swift 6 needs
   the audio and window threading redesigned.
 - **gitleaks (11):** deliberate fake secrets in the tests of secret masking.
 - **Periphery (1):** `lockDescriptor`, held only to keep the helper's lock file open.
