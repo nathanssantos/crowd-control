@@ -83,7 +83,7 @@ const DEFAULT_EFFORT = 'default';
 const FADES_IN = 'transition-opacity duration-150 group-focus-within:opacity-100';
 const MUTED = 'aria-pressed:text-attention-ink';
 const CIRCLE_FADE =
-  '[mask-image:radial-gradient(closest-side,black_30%,transparent_72%)] [-webkit-mask-image:radial-gradient(closest-side,black_30%,transparent_72%)]';
+  '[mask-image:radial-gradient(closest-side,black_30%,transparent_72%)] [-webkit-mask-image:radial-gradient(closest-side,black_30%,transparent_72%)] [&:has(canvas[data-sign=drawing])]:[mask-image:radial-gradient(closest-side,black_75%,transparent)] [&:has(canvas[data-sign=drawing])]:[-webkit-mask-image:radial-gradient(closest-side,black_75%,transparent)]';
 const RECORDING = 'aria-pressed:text-accent aria-pressed:ring-2 aria-pressed:ring-accent';
 
 const LIVELY: ReadonlySet<AssistantState> = new Set(['listening', 'speaking', 'waiting']);
