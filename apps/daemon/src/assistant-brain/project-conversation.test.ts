@@ -728,6 +728,17 @@ describe('the session last used in a folder', () => {
     expect(statSync(join(dataDirectory, LAST_USED_SESSIONS_FILE)).mode & 0o777).toBe(0o600);
   });
 
+  it('a conversation the service opened is remembered once its session is known', async () => {
+    const { now } = clockAt('2026-11-29T10:05:00.000Z');
+    const { projects, dataDirectory } = bench({ now });
+    await projects.attach(FOLDER, { sessionId: null });
+    projects.hookTarget('token-1')?.sessionSeen?.('its-own');
+    expect(savedIn(dataDirectory)).toEqual({
+      version: 1,
+      folders: [{ folder: FOLDER, sessionId: 'its-own', usedAt: '2026-11-29T10:05:00.000Z' }],
+    });
+  });
+
   it('activity in a side session never takes the voice from the session remembered', () => {
     const sessions = [mainThread(), sideSession()];
     const { clock, now } = clockAt('2026-11-29T10:05:00.000Z');
