@@ -136,14 +136,20 @@ test('"para" over the simulated voice stops it, and the rest stays written', asy
     .toContain('O resto da história ficava escrito na tela');
 });
 
-test('mute from the shortcut shows on the status bar, and talking says it is muted', async () => {
+test('mute from the shortcut shows on the status bar, and the talk shortcut still listens through it', async () => {
   await window().keyboard.press('Control+Alt+KeyM');
   await expect(notice('Info', `${NAME} está no mudo. O microfone está solto.`)).toBeVisible();
   await expect(assistantButton()).toHaveText(new RegExp(`${NAME} · no mudo`));
-  await expect(face().getByRole('button', { name: 'Falar' })).toBeDisabled();
+  await expect(face().getByRole('button', { name: 'Falar' })).toBeEnabled();
   await window().keyboard.press('Control+Alt+KeyA');
-  await expect(notice('Warning', `${NAME} está no mudo. Tire do mudo para falar.`)).toBeVisible();
-  expect((await assistantOf(TARGET)).view.status.microphoneOpen).toBe(false);
+  await expect(face().getByRole('status')).toContainText('Ouvindo');
+  await expect.poll(async () => (await assistantOf(TARGET)).view.status.microphoneOpen).toBe(true);
+  await window().keyboard.press('Control+Alt+KeyA');
+  await expect(face().getByRole('status')).toContainText('No mudo', { timeout: 10_000 });
+  expect((await assistantOf(TARGET)).view.status).toMatchObject({
+    muted: true,
+    microphoneOpen: false,
+  });
   await window().keyboard.press('Control+Alt+KeyM');
   await expect(notice('Info', `${NAME} voltou a ouvir.`)).toBeVisible();
   await expect(face().getByRole('status')).toContainText(AT_REST);

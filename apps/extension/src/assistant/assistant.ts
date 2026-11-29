@@ -11,7 +11,7 @@ import {
 } from '@crowd-control/protocol';
 
 export type FaceButtonAction = { kind: 'focus_view' } | { kind: 'toggle_window'; visible: boolean };
-export type TalkRefusal = 'muted' | 'unavailable' | 'offline';
+export type TalkRefusal = 'unavailable' | 'offline';
 
 export interface AssistantBar {
   text: string;
@@ -89,14 +89,11 @@ export function faceButtonAction(window: AssistantStatus['window']): FaceButtonA
 export function talkRefusal(workspace: WorkspaceState | null): TalkRefusal | null {
   if (workspace === null) return 'offline';
   const status = assistantStatusOf(workspace);
-  if (status.reason !== null) return 'unavailable';
-  return status.muted ? 'muted' : null;
+  return status.reason === null ? null : 'unavailable';
 }
 
 export function talkRefusedNotice(name: string, refusal: TalkRefusal): string {
   switch (refusal) {
-    case 'muted':
-      return `${name} está no mudo. Tire do mudo para falar.`;
     case 'unavailable':
       return `${name} ainda não está disponível nesta máquina.`;
     case 'offline':

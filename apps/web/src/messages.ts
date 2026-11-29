@@ -23,6 +23,10 @@ interface Noun {
   many: string;
 }
 
+function sentenceStart(text: string): string {
+  return text.charAt(0).toLocaleUpperCase('pt-BR') + text.slice(1);
+}
+
 function plural(count: number, { one, many }: Noun): string {
   return count === 1 ? `1 ${one}` : `${count} ${many}`;
 }
@@ -626,17 +630,17 @@ export const messages = {
     },
     talk: 'Falar',
     talkHint: 'Segure para falar, ou toque e fale.',
-    mutedHint: 'No mudo. Tire do mudo para falar.',
+    mutedHint: 'No mudo. Aperte Falar para falar mesmo assim.',
     mute: 'Mudo',
     stop: 'Calar',
-    wakeByVoice: 'Chamada por voz',
-    wakeByVoiceDescription: (phrase: string) => `Ele ouve "${phrase}" sem você apertar nada.`,
     volume: 'Volume da voz',
     volumeButton: 'Volume e voz',
-    muteHint: (muted: boolean) =>
-      muted
-        ? 'No mudo: ele não ouve. Clique para voltar a ouvir.'
-        : 'Ouvindo. Clique para pôr no mudo.',
+    muteHint: ({ muted, wakePhrase }: { muted: boolean; wakePhrase: string | null }) => {
+      if (muted) return 'No mudo: o microfone fica fechado. Aperte Falar para falar mesmo assim.';
+      return wakePhrase === null
+        ? 'Ouvindo: continua a conversa depois de cada resposta. Clique para o mudo.'
+        : `Ouvindo: atende a "${sentenceStart(wakePhrase)}" e continua a conversa. Clique para o mudo.`;
+    },
     volumeHint: (aloud: boolean, percent: number) =>
       aloud ? `Voz ligada, volume em ${String(percent)}%.` : 'Sem voz: a resposta vem só em texto.',
     stopHint: 'Calar a voz. O resto vai para a legenda.',
