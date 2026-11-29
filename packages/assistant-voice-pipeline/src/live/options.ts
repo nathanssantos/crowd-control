@@ -1,7 +1,9 @@
+import { GLASS_MATERIALS } from '@crowd-control/assistant-helper-client';
 import { DEFAULT_ASSISTANT_SETTINGS } from '@crowd-control/protocol';
 
 export type LiveWindow = 'widget' | 'window' | 'none';
 export type LiveBrain = 'echo' | 'real';
+export type LiveGlass = (typeof GLASS_MATERIALS)[number];
 
 export interface LiveOptions {
   name: string;
@@ -16,6 +18,7 @@ export interface LiveOptions {
   projects: string[];
   snapshots: boolean;
   helperBinary: string | null;
+  glass: LiveGlass | null;
 }
 
 export class LiveOptionsError extends Error {
@@ -38,6 +41,8 @@ export const LIVE_USAGE = `pnpm assistant:live [opções]
   --projects <pasta>       a pasta dos projetos, só lida (padrão: a pasta pessoal)
   --project <pasta>        um projeto que o assistente conhece; repita para mais de um
   --snapshots              fotografa a janela, compacta e maximizada, enquanto uma frase toca
+  --glass <material>       o vidro da janela compacta, para escolher de olho (padrão: o do ajudante, hudWindow):
+                           ${GLASS_MATERIALS.join(', ')}
   --helper-binary <path>   desenvolvimento: sobe o ajudante como processo filho (ele herda a permissão do app que o abriu)`;
 
 function numberOf(flag: string, value: string, minimum: number, maximum: number): number {
@@ -64,6 +69,7 @@ export function parseLiveOptions(argv: readonly string[]): LiveOptions {
     projects: [],
     snapshots: false,
     helperBinary: null,
+    glass: null,
   };
   const rest = [...argv];
   const valueFor = (flag: string): string => {
@@ -119,6 +125,15 @@ export function parseLiveOptions(argv: readonly string[]): LiveOptions {
       case '--projects':
         options.projectsFolder = valueFor(flag);
         break;
+      case '--glass': {
+        const value = valueFor(flag);
+        const material = GLASS_MATERIALS.find((each) => each === value);
+        if (material === undefined) {
+          throw new LiveOptionsError(`--glass aceita ${GLASS_MATERIALS.join(', ')}`);
+        }
+        options.glass = material;
+        break;
+      }
       case '--project':
         options.projects.push(valueFor(flag));
         break;

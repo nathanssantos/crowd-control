@@ -46,6 +46,7 @@ export {
   type PlaybackSampleRate,
   PROTOCOL_VERSION,
   WINDOW_ACTIONS,
+  GLASS_MATERIALS,
   type WindowMenuEntry,
   type WindowState,
 } from './schemas.ts';
