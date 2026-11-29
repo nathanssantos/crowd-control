@@ -1,7 +1,11 @@
-import { TOKEN_SCHEME } from '@crowd-control/protocol';
+import { PROJECT_CONVERSATION_HOOK_PATH, TOKEN_SCHEME } from '@crowd-control/protocol';
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
-import { registerTerminalHook, TERMINAL_HOOK_PATH } from './terminal-hook.ts';
+import {
+  registerProjectConversationHook,
+  registerTerminalHook,
+  TERMINAL_HOOK_PATH,
+} from './terminal-hook.ts';
 
 const SECRET = 'hook-secret';
 
@@ -114,5 +118,52 @@ describe('the hooks of the assistant terminal', () => {
     ).toBe(204);
     expect(closed.prompts).toEqual([]);
     expect(prompts).toEqual([]);
+  });
+});
+
+describe('the hooks of a project conversation the service opened', () => {
+  it('reach the conversation of their token, name its session, and end it; another token reaches nothing', async () => {
+    const server = Fastify();
+    const prompts: string[] = [];
+    const sessions: string[] = [];
+    const ended = { count: 0 };
+    registerProjectConversationHook(server, {
+      holdsSecret: (candidate) => candidate === SECRET,
+      targetOf: (token) =>
+        token === 'token-1'
+          ? {
+              brain: {
+                prompted: ({ prompt }) => {
+                  prompts.push(prompt);
+                  return Promise.resolve(null);
+                },
+                stopped: () => undefined,
+              },
+              ended: () => {
+                ended.count += 1;
+              },
+              sessionSeen: (sessionId) => sessions.push(sessionId),
+            }
+          : null,
+    });
+    const hook = (token: string, body: object) =>
+      server.inject({
+        method: 'POST',
+        url: `${PROJECT_CONVERSATION_HOOK_PATH}/${token}`,
+        headers: { authorization: `${TOKEN_SCHEME} ${SECRET}` },
+        payload: body,
+      });
+    const reply = await hook('token-1', {
+      hook_event_name: 'UserPromptSubmit',
+      prompt: 'roda os testes',
+      session_id: 'session-1',
+    });
+    expect(reply.statusCode).toBe(204);
+    expect(prompts).toEqual(['roda os testes']);
+    expect(sessions).toEqual(['session-1']);
+    await hook('token-2', { hook_event_name: 'UserPromptSubmit', prompt: 'x', session_id: 's' });
+    expect(prompts).toEqual(['roda os testes']);
+    await hook('token-1', { hook_event_name: 'SessionEnd', session_id: 'session-1' });
+    expect(ended.count).toBe(1);
   });
 });

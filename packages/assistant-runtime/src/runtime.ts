@@ -4,6 +4,7 @@ import {
   type AssistantSettingsPatch,
   type AssistantStatus,
   NO_WINDOW,
+  type ProjectConversation,
   type SoundLevels,
   ROOT_ASSISTANT_ID,
   speaksAloud,
@@ -110,6 +111,7 @@ export interface AssistantRuntime {
   setMuted: (muted: boolean) => void;
   setHandedOver: (terminalId: string | null) => void;
   setTerminalPermissionMode: (mode: string | null) => void;
+  setProjectConversation: (conversation: ProjectConversation | null) => void;
   setWindow: (window: AssistantStatus['window']) => void;
   setVoiceProblem: (problem: VoiceProblem | null) => void;
   setConversationTitle: (title: string | null) => void;
@@ -161,6 +163,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
   let awaitingDictation: string | null = null;
   let handedOverTo: string | null = null;
   let terminalPermissionMode: string | null = null;
+  let projectConversation: ProjectConversation | null = null;
   let windowState: AssistantStatus['window'] = NO_WINDOW;
   const timers = new Map<string, () => void>();
   const subscriptions: (() => void)[] = [];
@@ -242,6 +245,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     handedOverTo,
     autonomy: settings().autonomy,
     terminalPermissionMode,
+    projectConversation,
     window: windowState,
   });
 
@@ -871,7 +875,12 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
       publish();
     },
     setTerminalPermissionMode: (mode) => {
-      terminalPermissionMode = handedOverTo === null ? null : mode;
+      terminalPermissionMode = handedOverTo === null && projectConversation === null ? null : mode;
+      publish();
+    },
+    setProjectConversation: (conversation) => {
+      projectConversation = conversation;
+      if (conversation === null && handedOverTo === null) terminalPermissionMode = null;
       publish();
     },
     setWindow: (next) => {

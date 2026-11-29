@@ -379,7 +379,9 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
     registerSetupRoutes(server, { manager, services: dependencies.setupServices });
   }
 
-  if (dependencies.assistant) registerAssistantRoutes(server, dependencies.assistant);
+  if (dependencies.assistant) {
+    registerAssistantRoutes(server, dependencies.assistant, dependencies.assistantBrain?.projects);
+  }
   if (dependencies.assistantBrain) {
     registerAssistantBrainRoutes(server, dependencies.assistantBrain);
   }

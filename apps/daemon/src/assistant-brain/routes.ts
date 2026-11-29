@@ -16,7 +16,12 @@ import { NotFound } from '../errors.ts';
 import type { AuthorizationFlow } from './authorization.ts';
 import type { EventCommandChannel } from './command-channel.ts';
 import type { HandOverService } from './hand-over.ts';
-import { registerTerminalHook, type TerminalHookOptions } from './terminal-hook.ts';
+import type { ProjectConversationsService } from './project-conversation.ts';
+import {
+  registerProjectConversationHook,
+  registerTerminalHook,
+  type TerminalHookOptions,
+} from './terminal-hook.ts';
 import { registerToolHttp, type ToolHttpOptions } from './tool-http.ts';
 
 export interface AssistantBrainRoutes {
@@ -27,6 +32,7 @@ export interface AssistantBrainRoutes {
   commands: Pick<EventCommandChannel, 'claim' | 'finish'>;
   tools: ToolHttpOptions;
   terminalHook?: TerminalHookOptions;
+  projects?: Pick<ProjectConversationsService, 'hookTarget' | 'list' | 'attach' | 'detach'>;
 }
 
 interface OfItem {
@@ -99,4 +105,11 @@ export function registerAssistantBrainRoutes(
 
   registerToolHttp(server, routes.tools);
   if (routes.terminalHook) registerTerminalHook(server, routes.terminalHook);
+  const { projects, terminalHook } = routes;
+  if (projects && terminalHook) {
+    registerProjectConversationHook(server, {
+      holdsSecret: terminalHook.holdsSecret,
+      targetOf: (token) => projects.hookTarget(token),
+    });
+  }
 }

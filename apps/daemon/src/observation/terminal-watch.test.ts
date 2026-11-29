@@ -430,6 +430,23 @@ describe('what the endpoint hands over', () => {
     expect(watch.lastEventAt()).toBeNull();
   });
 
+  it('hands every event it follows, whole, to whoever listens', () => {
+    const { watch } = bench();
+    const heard: unknown[] = [];
+    const leave = watch.listen((raw) => heard.push(raw));
+    const raw = {
+      hook_event_name: 'UserPromptSubmit',
+      session_id: 't1',
+      cwd: '/x',
+      prompt: 'e o deploy?',
+    };
+    watch.receive(raw, { pid: null, configDirectory: null, termProgram: null });
+    watch.receive('nothing', { pid: null, configDirectory: null, termProgram: null });
+    leave();
+    watch.receive(raw, { pid: null, configDirectory: null, termProgram: null });
+    expect(heard).toEqual([raw]);
+  });
+
   it('says when the last event arrived', () => {
     const { hook, watch } = bench();
     hook('SessionStart');

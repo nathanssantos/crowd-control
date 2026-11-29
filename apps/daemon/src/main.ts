@@ -76,6 +76,10 @@ const setupServices = createSetupServices({
     assistantBrain === null
       ? Promise.reject(new Refused('The assistant runs in simulated mode here.'))
       : assistantBrain.handOver.commandFor(),
+  projectConversation: (purpose) => {
+    if (assistantBrain === null) throw new Refused('The assistant runs in simulated mode here.');
+    return assistantBrain.projects.commandFor(purpose);
+  },
 });
 const pendings = createPendingWatcher({ manager, work, loops, now });
 const loopWatch = createLoopWatch({
@@ -184,6 +188,13 @@ void assistantBrain?.start().catch((error: unknown) => {
   process.stderr.write(`The assistant home could not be prepared: ${String(error)}\n`);
 });
 const stopWatchingTerminals = observation.terminals.start();
+const followedProjects = assistantBrain?.projects ?? null;
+const stopFollowingProjects =
+  followedProjects === null
+    ? () => undefined
+    : observation.terminals.listen((raw) => {
+        followedProjects.observed(raw);
+      });
 const stopWatching = config.watchesSources ? pendings.start() : () => undefined;
 const usageTimer = setInterval(() => void manager.refreshAccounts(), ACCOUNT_REFRESH_MS);
 usageTimer.unref();
@@ -205,6 +216,7 @@ async function stop(): Promise<void> {
   stopping = true;
   stopWatching();
   stopWatchingTerminals();
+  stopFollowingProjects();
   stopWatchingOwner();
   await assistant.stop();
   assistantBrain?.stop();

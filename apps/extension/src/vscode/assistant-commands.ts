@@ -18,6 +18,7 @@ type OnOpenedTerminal = Extract<
   AssistantCommand,
   { kind: 'type_into_terminal' | 'interrupt_terminal' }
 >;
+type OpenTerminal = Extract<AssistantCommand, { kind: 'open_terminal' }>;
 
 export interface AssistantCommands {
   onEvent: (event: EventEnvelope) => void;
@@ -26,7 +27,7 @@ export interface AssistantCommands {
 export function startAssistantCommands(options: {
   presence: Pick<WindowPresence, 'windowId' | 'terminalWithShell' | 'records'>;
   workspace: () => WorkspaceState | null;
-  openings?: Pick<TerminalOpenings, 'terminal'>;
+  openings?: Pick<TerminalOpenings, 'terminal' | 'openFrom'>;
   withService: (act: (actions: ServiceActions) => Promise<void>) => Promise<void>;
   log: vscode.LogOutputChannel;
 }): AssistantCommands {
@@ -57,6 +58,18 @@ export function startAssistantCommands(options: {
       terminal.sendText(session.command, true);
       log.info(`Sessão nova em ${session.directory}.`);
       await finished(actions, commandId, null);
+    });
+  };
+
+  const openTerminal = async (commandId: string, command: OpenTerminal) => {
+    const openings = options.openings;
+    if (openings === undefined) return;
+    const elected = windowToAlert(presence.records(), command.directory);
+    if (elected !== null && elected !== presence.windowId) return;
+    await options.withService(async (actions) => {
+      if (!(await actions.claimCommand(commandId, presence.windowId))) return;
+      const failure = await openings.openFrom(actions, command.terminalId);
+      await finished(actions, commandId, failure);
     });
   };
 
@@ -91,6 +104,10 @@ export function startAssistantCommands(options: {
       await onOpenedTerminal(commandId, command);
       return;
     }
+    if (command.kind === 'open_terminal') {
+      await openTerminal(commandId, command);
+      return;
+    }
     const session = options.workspace()?.terminals[command.sessionId];
     if (!session) return;
     const owned = await presence.terminalWithShell(processChain(processOfSession(session)));
@@ -102,6 +119,7 @@ export function startAssistantCommands(options: {
         if (command.kind === 'type_into_session') {
           owned.terminal.sendText(pastedText(command.text, { submit: true }), false);
         }
+        if (command.kind === 'interrupt_session') owned.terminal.sendText(ESCAPE, false);
         log.info(`Comando ${command.kind} na sessão ${command.sessionId}.`);
         await finished(actions, commandId, null);
       } catch (error) {

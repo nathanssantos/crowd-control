@@ -1192,6 +1192,29 @@ describe('the conversation opened in Claude Code and the window', () => {
     expect(rig.runtime.status().terminalPermissionMode).toBeNull();
   });
 
+  it('a project conversation attached shows in the status, with its terminal mode', () => {
+    const rig = bench();
+    const conversation = {
+      folder: '/dev/shop',
+      sessionId: 'session-1',
+      terminalId: 'terminal-1',
+      origin: 'opened' as const,
+      title: 'Corrige o frete',
+      canType: true,
+    };
+    rig.runtime.setProjectConversation(conversation);
+    rig.runtime.setTerminalPermissionMode('auto');
+    expect(rig.runtime.status()).toMatchObject({
+      projectConversation: conversation,
+      terminalPermissionMode: 'auto',
+    });
+    rig.runtime.setProjectConversation(null);
+    expect(rig.runtime.status()).toMatchObject({
+      projectConversation: null,
+      terminalPermissionMode: null,
+    });
+  });
+
   it('a turn typed in the terminal shows the typed words, thinks, speaks and ends without listening after', () => {
     const raw = rawVoice();
     const { brain, emit } = terminalBrain();

@@ -5,6 +5,7 @@ import { messageOf } from '../service/service-client.ts';
 
 export interface TerminalOpenings {
   open: (terminalId: string) => Promise<void>;
+  openFrom: (actions: ServiceActions, terminalId: string) => Promise<string | null>;
   show: (terminalId: string) => boolean;
   terminal: (terminalId: string) => vscode.Terminal | undefined;
   dispose: () => void;
@@ -25,24 +26,34 @@ export function startTerminalOpenings(options: {
     void options.withService((actions) => actions.terminalClosed(terminalId, body));
   });
 
+  const openFrom = async (actions: ServiceActions, terminalId: string): Promise<string | null> => {
+    const opening = await actions
+      .terminalOpening(terminalId)
+      .then((found) => ({ found, failure: '' }))
+      .catch((error: unknown) => ({ found: null, failure: messageOf(error) }));
+    if (opening.found === null) {
+      options.log.warn(`O serviço não entregou o terminal ${terminalId}: ${opening.failure}`);
+      return opening.failure;
+    }
+    const { found } = opening;
+    const terminal = vscode.window.createTerminal({
+      name: 'Crowd Control',
+      cwd: found.directory,
+      shellPath: OPENING_SHELL,
+      shellArgs: openingShellArgs(found.command),
+    });
+    opened.set(terminal, found.terminalId);
+    terminal.show();
+    options.log.info(`Abri o terminal ${found.terminalId} em ${found.directory}.`);
+    return null;
+  };
+
   return {
     open: (terminalId) =>
       options.withService(async (actions) => {
-        const opening = await actions.terminalOpening(terminalId).catch((error: unknown) => {
-          options.log.warn(`O serviço não entregou o terminal ${terminalId}: ${messageOf(error)}`);
-          return null;
-        });
-        if (opening === null) return;
-        const terminal = vscode.window.createTerminal({
-          name: 'Crowd Control',
-          cwd: opening.directory,
-          shellPath: OPENING_SHELL,
-          shellArgs: openingShellArgs(opening.command),
-        });
-        opened.set(terminal, opening.terminalId);
-        terminal.show();
-        options.log.info(`Abri o terminal ${opening.terminalId} em ${opening.directory}.`);
+        await openFrom(actions, terminalId);
       }),
+    openFrom,
     show: (terminalId) => {
       const terminal = [...opened].find(([, id]) => id === terminalId)?.[0];
       terminal?.show(false);

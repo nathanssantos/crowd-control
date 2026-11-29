@@ -1,0 +1,328 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { BrainEvent } from '@crowd-control/assistant-runtime';
+import type {
+  AssistantCommand,
+  DomainEvent,
+  EventEnvelope,
+  ProjectSession,
+  TerminalPurpose,
+  TerminalSession,
+} from '@crowd-control/protocol';
+import { describe, expect, it } from 'vitest';
+import type { CommandResult } from './command-channel.ts';
+import { createProjectConversations, NOT_IN_VSCODE, VOICE_RULE } from './project-conversation.ts';
+import { projectHistory, titleOfTranscript, transcriptsFolderOf } from './project-history.ts';
+import { createTerminalBrain } from './terminal-brain.ts';
+
+const SECRET = 'hook-secret-0123456789-abcdefghijklmnopqrstuvwxyz';
+const TURN = { name: 'Vega', model: 'opus', persona: { prompt: '', honesty: 90, humor: 75 } };
+
+function session(overrides: Partial<TerminalSession>): TerminalSession {
+  return {
+    id: 'session-running',
+    projectId: null,
+    directory: '/dev/shop',
+    title: 'Corrige o frete',
+    state: 'idle',
+    waiting: null,
+    agents: [],
+    startedAt: '2026-11-29T10:00:00.000Z',
+    lastActivityAt: '2026-11-29T10:05:00.000Z',
+    termProgram: 'vscode',
+    ...overrides,
+  };
+}
+
+function envelope(event: DomainEvent): EventEnvelope {
+  return { ...event, id: 1, stream: 'terminals', at: '' };
+}
+
+function bench(
+  options: {
+    sessions?: TerminalSession[];
+    history?: ProjectSession[];
+    claimed?: boolean;
+  } = {},
+) {
+  const dataDirectory = mkdtempSync(join(tmpdir(), 'project-conversation-'));
+  const events: DomainEvent[] = [];
+  const purposes: TerminalPurpose[] = [];
+  const commands: AssistantCommand[] = [];
+  const brainEvents: BrainEvent[] = [];
+  const result: CommandResult =
+    options.claimed === false
+      ? { outcome: 'expired', message: null }
+      : { outcome: 'done', message: null };
+  const channel = {
+    run: (command: AssistantCommand) => {
+      commands.push(command);
+      return Promise.resolve(result);
+    },
+  };
+  let lastCommand = '';
+  const projects = createProjectConversations({
+    dataDirectory,
+    hookUrl: 'http://127.0.0.1:4317/hooks/project-conversation',
+    hookSecret: SECRET,
+    configDirectoryOf: () => '/accounts/work',
+    sessionOptions: () => ({ model: 'opus', effort: 'medium' }),
+    openTerminal: (purpose) => {
+      purposes.push(purpose);
+      const built = purpose.kind === 'project_conversation' ? projects.commandFor(purpose) : null;
+      lastCommand = built?.command ?? '';
+      return Promise.resolve({
+        terminalId: `terminal-${String(purposes.length)}`,
+        command: lastCommand,
+        directory: built?.directory ?? '',
+      });
+    },
+    commands: channel,
+    record: (event) => events.push(event),
+    sessions: () => options.sessions ?? [],
+    history: () => options.history ?? [],
+    brainFor: ({ target, seen }) =>
+      createTerminalBrain({
+        target,
+        commands: channel,
+        gate: { startTurn: () => undefined, items: () => [] },
+        utteranceFor: () => null,
+        noticeFor: () => Promise.resolve(null),
+        waitsForYou: () => false,
+        seen,
+        every: () => () => undefined,
+      }),
+    newToken: () => 'token-1',
+  });
+  projects.listen((event) => brainEvents.push(event));
+  const settle = () =>
+    new Promise((resolve) => {
+      setImmediate(resolve);
+    });
+  return {
+    projects,
+    dataDirectory,
+    events,
+    purposes,
+    commands,
+    brainEvents,
+    settle,
+    command: () => lastCommand,
+  };
+}
+
+describe('the conversations a folder offers', () => {
+  it('lists the sessions running in the folder first, then the history without repeating them', () => {
+    const { projects } = bench({
+      sessions: [
+        session({}),
+        session({ id: 'session-iterm', termProgram: 'iTerm.app', title: null }),
+        session({ id: 'other-folder', directory: '/dev/blog' }),
+      ],
+      history: [
+        { sessionId: 'session-running', title: 'x', lastActivityAt: '', place: 'history' },
+        { sessionId: 'session-old', title: 'Deploy', lastActivityAt: '', place: 'history' },
+      ],
+    });
+    expect(projects.list('/dev/shop')).toEqual({
+      attached: null,
+      sessions: [
+        {
+          sessionId: 'session-running',
+          title: 'Corrige o frete',
+          lastActivityAt: '2026-11-29T10:05:00.000Z',
+          place: 'vscode',
+        },
+        {
+          sessionId: 'session-iterm',
+          title: null,
+          lastActivityAt: '2026-11-29T10:05:00.000Z',
+          place: 'elsewhere',
+        },
+        { sessionId: 'session-old', title: 'Deploy', lastActivityAt: '', place: 'history' },
+      ],
+    });
+  });
+
+  it('the history comes from the transcripts folder of the account, newest first, with a title', () => {
+    const config = mkdtempSync(join(tmpdir(), 'project-history-'));
+    const folder = mkdtempSync(join(tmpdir(), 'project-folder-'));
+    const transcripts = transcriptsFolderOf(config, folder);
+    mkdirSync(transcripts, { recursive: true });
+    writeFileSync(
+      join(transcripts, 'older.jsonl'),
+      `${JSON.stringify({ type: 'user', message: { role: 'user', content: 'Corrige o frete da loja' } })}\n`,
+    );
+    writeFileSync(
+      join(transcripts, 'newer.jsonl'),
+      `${JSON.stringify({ type: 'summary', summary: 'Deploy da revisão' })}\n`,
+    );
+    const listed = projectHistory(config, folder, 10);
+    expect(listed.map((each) => each.sessionId).sort()).toEqual(['newer', 'older']);
+    expect(listed.find((each) => each.sessionId === 'older')?.title).toBe(
+      'Corrige o frete da loja',
+    );
+    expect(
+      titleOfTranscript(`${JSON.stringify({ type: 'custom-title', customTitle: 'Frete' })}\n`),
+    ).toBe('Frete');
+  });
+});
+
+describe('a project conversation the service opens', () => {
+  it('a new one is Claude Code in the folder, with our hooks, the voice rule and the session values', async () => {
+    const { projects, purposes, commands, events, command, dataDirectory } = bench();
+    const { attached, opened } = await projects.attach('/dev/shop', null);
+    expect(purposes).toEqual([
+      { kind: 'project_conversation', folder: '/dev/shop', sessionId: null },
+    ]);
+    expect(command()).toContain('claude --settings');
+    expect(command()).not.toContain('--resume');
+    expect(command()).not.toContain('--mcp-config');
+    expect(command()).toContain(VOICE_RULE);
+    expect(command()).toContain("--model 'opus' --effort 'medium'");
+    expect(command()).toContain("CLAUDE_CONFIG_DIR='/accounts/work'");
+    const curl = readFileSync(join(dataDirectory, 'project-hook-curl-token-1.conf'), 'utf8');
+    expect(curl).toContain('url = "http://127.0.0.1:4317/hooks/project-conversation/token-1"');
+    expect(commands).toEqual([
+      { kind: 'open_terminal', terminalId: 'terminal-1', directory: '/dev/shop' },
+    ]);
+    expect(opened).toEqual({ terminalId: 'terminal-1', inVsCode: true, command: command() });
+    expect(attached).toMatchObject({ origin: 'opened', terminalId: 'terminal-1', canType: true });
+    expect(events.at(-1)).toEqual({
+      type: 'assistant.project_conversation_attached',
+      payload: attached,
+    });
+  });
+
+  it('when no VS Code window claims the terminal, the command to run by hand is offered', async () => {
+    const { projects, command } = bench({ claimed: false });
+    const { opened } = await projects.attach('/dev/shop', null);
+    expect(opened).toEqual({ terminalId: 'terminal-1', inVsCode: false, command: command() });
+  });
+
+  it('one from the history is resumed, and a spoken request is typed into its terminal', async () => {
+    const { projects, command, commands, settle } = bench();
+    await projects.attach('/dev/shop', 'session-old');
+    expect(command()).toContain("--resume 'session-old'");
+    projects
+      .current('/dev/shop')
+      ?.brain.send({ ...TURN, turnId: 'voice-1', text: 'roda os testes' });
+    await settle();
+    expect(commands.at(-1)).toEqual({
+      kind: 'type_into_terminal',
+      terminalId: 'terminal-1',
+      text: 'roda os testes',
+    });
+  });
+
+  it('its hooks name the session, and its end lets the conversation go and removes its files', async () => {
+    const { projects, events, dataDirectory } = bench();
+    await projects.attach('/dev/shop', null);
+    const target = projects.hookTarget('token-1');
+    expect(projects.hookTarget('another')).toBeNull();
+    target?.sessionSeen?.('session-new');
+    expect(projects.current('/dev/shop')?.conversation.sessionId).toBe('session-new');
+    expect(events.at(-1)).toMatchObject({
+      type: 'assistant.project_conversation_attached',
+      payload: { sessionId: 'session-new' },
+    });
+    target?.ended();
+    expect(projects.current('/dev/shop')).toBeNull();
+    expect(events.at(-1)).toEqual({
+      type: 'assistant.project_conversation_detached',
+      payload: { folder: '/dev/shop', reason: 'session_ended' },
+    });
+    expect(existsSync(join(dataDirectory, 'project-hooks-token-1.json'))).toBe(false);
+  });
+
+  it('its terminal closing lets it go', async () => {
+    const { projects, events } = bench();
+    await projects.attach('/dev/shop', null);
+    projects.watch(
+      envelope({
+        type: 'terminal.closed',
+        payload: { terminalId: 'terminal-1', end: 'exited', exitCode: 0 },
+      }),
+    );
+    expect(events.at(-1)).toMatchObject({
+      type: 'assistant.project_conversation_detached',
+      payload: { reason: 'terminal_closed' },
+    });
+  });
+});
+
+describe('a project conversation already running', () => {
+  it('in a VS Code terminal it is followed through the observation hooks and typed into by its session', async () => {
+    const { projects, purposes, brainEvents, commands, settle } = bench({
+      sessions: [session({})],
+    });
+    const { attached, opened } = await projects.attach('/dev/shop', 'session-running');
+    expect(purposes).toEqual([]);
+    expect(opened).toBeNull();
+    expect(attached).toMatchObject({ origin: 'running', canType: true, title: 'Corrige o frete' });
+    projects.observed({
+      hook_event_name: 'UserPromptSubmit',
+      session_id: 'session-running',
+      prompt: 'e o deploy?',
+      permission_mode: 'auto',
+    });
+    await settle();
+    expect(brainEvents).toEqual([
+      { kind: 'started', turnId: 'terminal-typed-1', text: 'e o deploy?', source: 'typed' },
+    ]);
+    projects.observed({ hook_event_name: 'Stop', session_id: 'session-running' });
+    expect(brainEvents.at(-1)).toEqual({
+      kind: 'done',
+      turnId: 'terminal-typed-1',
+      waitsForYou: false,
+    });
+    projects.observed({
+      hook_event_name: 'UserPromptSubmit',
+      session_id: 'someone-else',
+      prompt: 'x',
+    });
+    expect(brainEvents).toHaveLength(2);
+    projects.current('/dev/shop')?.brain.send({ ...TURN, turnId: 'voice-1', text: 'para' });
+    await settle();
+    expect(commands.at(-1)).toEqual({
+      kind: 'type_into_session',
+      sessionId: 'session-running',
+      text: 'para',
+    });
+  });
+
+  it('outside VS Code it is followed, but a spoken request says why it cannot be typed', async () => {
+    const { projects, brainEvents, commands, settle } = bench({
+      sessions: [session({ termProgram: 'iTerm.app' })],
+    });
+    const { attached } = await projects.attach('/dev/shop', 'session-running');
+    expect(attached.canType).toBe(false);
+    projects
+      .current('/dev/shop')
+      ?.brain.send({ ...TURN, turnId: 'voice-1', text: 'roda os testes' });
+    await settle();
+    expect(commands).toEqual([]);
+    expect(brainEvents.at(-1)).toEqual({
+      kind: 'failed',
+      turnId: 'voice-1',
+      reason: NOT_IN_VSCODE,
+    });
+  });
+
+  it('its session ending lets it go, and choosing another replaces it', async () => {
+    const { projects, events } = bench({ sessions: [session({})] });
+    await projects.attach('/dev/shop', 'session-running');
+    await projects.attach('/dev/shop', null);
+    expect(
+      events.filter((event) => event.type === 'assistant.project_conversation_detached'),
+    ).toEqual([
+      {
+        type: 'assistant.project_conversation_detached',
+        payload: { folder: '/dev/shop', reason: 'replaced' },
+      },
+    ]);
+    expect(projects.detach('/dev/shop', 'asked')).toBe(true);
+    expect(projects.detach('/dev/shop', 'asked')).toBe(false);
+  });
+});

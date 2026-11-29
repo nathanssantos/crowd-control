@@ -21,9 +21,21 @@ import {
   talkBodySchema,
   windowBodySchema,
   writeBodySchema,
+  type AssistantConversations,
+  type OpenedConversation,
+  type ProjectConversations,
 } from '@crowd-control/protocol';
 import type { FastifyInstance } from 'fastify';
 import type { AssistantHost } from './assistant-host.ts';
+
+export interface ProjectConversationChoice {
+  list: (folder: string) => ProjectConversations;
+  attach: (
+    folder: string,
+    sessionId: string | null,
+  ) => Promise<{ opened: OpenedConversation | null }>;
+  detach: (folder: string, reason: 'asked') => boolean;
+}
 
 const SOCKET_OPEN = 1;
 
@@ -44,6 +56,7 @@ const VOICE_INSTALL_REFUSAL_MESSAGES = {
 interface OfVoice {
   Params: { voiceId: string };
 }
+const NO_PROJECT_CONVERSATIONS = 'Project conversations need the assistant running with its brain.';
 const CONVERSATION_REFUSALS = {
   handed_over: 'The conversation is open in Claude Code. Close that terminal to choose another.',
   unknown: 'That conversation is not one of the assistant conversations.',
@@ -54,7 +67,16 @@ const ANNOUNCE_REFUSALS = {
   voice_off: 'The voice is off, so nothing is spoken.',
 } as const;
 
-export function registerAssistantRoutes(server: FastifyInstance, assistant: AssistantHost): void {
+export function registerAssistantRoutes(
+  server: FastifyInstance,
+  assistant: AssistantHost,
+  projects?: ProjectConversationChoice,
+): void {
+  const conversations = (): AssistantConversations => {
+    const known = assistant.conversations();
+    return projects ? { ...known, project: projects.list(known.folder) } : known;
+  };
+
   server.get(ASSISTANT_ROUTE, () => assistant.snapshot());
 
   server.get(ASSISTANTS_ROUTE, () => ({ assistants: assistant.assistants() }));
@@ -106,13 +128,26 @@ export function registerAssistantRoutes(server: FastifyInstance, assistant: Assi
     return reply.code(409).send(body);
   });
 
-  server.get(ASSISTANT_CONVERSATION_ROUTE, () => assistant.conversations());
+  server.get(ASSISTANT_CONVERSATION_ROUTE, () => conversations());
 
   server.post(ASSISTANT_CONVERSATION_ROUTE, async (request, reply) => {
-    const outcome = assistant.chooseConversation(
-      conversationChoiceBodySchema.parse(request.body).sessionId,
-    );
-    if (outcome === 'chosen') return assistant.conversations();
+    const choice = conversationChoiceBodySchema.parse(request.body);
+    if ('project' in choice) {
+      if (!projects) {
+        const body: ErrorResponse = { error: 'unavailable', message: NO_PROJECT_CONVERSATIONS };
+        return reply.code(409).send(body);
+      }
+      const { opened } = await projects.attach(
+        assistant.conversations().folder,
+        choice.project.sessionId,
+      );
+      return { ...conversations(), opened };
+    }
+    const outcome = assistant.chooseConversation(choice.sessionId);
+    if (outcome === 'chosen') {
+      projects?.detach(assistant.conversations().folder, 'asked');
+      return conversations();
+    }
     const body: ErrorResponse = { error: outcome, message: CONVERSATION_REFUSALS[outcome] };
     return reply.code(409).send(body);
   });
