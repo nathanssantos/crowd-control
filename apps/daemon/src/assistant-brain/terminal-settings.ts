@@ -44,10 +44,21 @@ const later = (delayMs: number, task: () => void) => {
 };
 
 interface SettingsState {
-  terminal: SessionValues;
+  terminal: SessionValues | null;
   lastMode: string | null;
   restartWanted: boolean;
   reopen: boolean;
+}
+
+function terminalNow({
+  options,
+  state,
+}: {
+  options: TerminalSettingsOptions;
+  state: SettingsState;
+}) {
+  state.terminal ??= options.settings();
+  return state.terminal;
 }
 
 function adoptSeen(
@@ -59,15 +70,17 @@ function adoptSeen(
     options.recordMode(seen.permissionMode);
   }
   const wanted = options.settings();
+  const before = terminalNow({ options, state });
   if (seen.model !== undefined) {
-    const model = settingOfModel(seen.model, state.terminal.model);
-    if (model !== state.terminal.model) {
-      state.terminal = { ...state.terminal, model };
+    const model = settingOfModel(seen.model, before.model);
+    if (model !== before.model) {
+      state.terminal = { ...before, model };
       if (wanted.model !== model) options.write?.({ model });
     }
   }
-  if (seen.effort !== undefined && isEffort(seen.effort) && seen.effort !== state.terminal.effort) {
-    state.terminal = { ...state.terminal, effort: seen.effort };
+  const current = terminalNow({ options, state });
+  if (seen.effort !== undefined && isEffort(seen.effort) && seen.effort !== current.effort) {
+    state.terminal = { ...current, effort: seen.effort };
     if (wanted.effort !== seen.effort) options.write?.({ effort: seen.effort });
   }
 }
@@ -75,7 +88,7 @@ function adoptSeen(
 export function createTerminalSettings(options: TerminalSettingsOptions): TerminalSettings {
   const after = options.after ?? later;
   const state: SettingsState = {
-    terminal: options.settings(),
+    terminal: null,
     lastMode: null,
     restartWanted: false,
     reopen: false,
@@ -83,7 +96,8 @@ export function createTerminalSettings(options: TerminalSettingsOptions): Termin
 
   const matches = () => {
     const wanted = options.settings();
-    return wanted.model === state.terminal.model && wanted.effort === state.terminal.effort;
+    const terminal = terminalNow({ options, state });
+    return wanted.model === terminal.model && wanted.effort === terminal.effort;
   };
 
   const tryRestart = () => {

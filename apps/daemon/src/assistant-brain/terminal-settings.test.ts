@@ -44,6 +44,21 @@ describe('the model and the effort, one value in the face and in the terminal', 
     expect(settingOfModel('opus', 'opus')).toBe('opus');
   });
 
+  it('creating it reads no setting, so the service can build it before the assistant host exists', () => {
+    let reads = 0;
+    createTerminalSettings({
+      settings: () => {
+        reads += 1;
+        throw new ReferenceError('the assistant host does not exist yet');
+      },
+      recordMode: () => undefined,
+      inTerminal: () => false,
+      idle: () => true,
+      restart: () => undefined,
+    });
+    expect(reads).toBe(0);
+  });
+
   it('a change in the terminal writes the setting once, and the same report again writes nothing', () => {
     const { sync, written } = setup();
     sync.opened();
