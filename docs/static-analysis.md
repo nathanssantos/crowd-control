@@ -30,7 +30,7 @@ dependency blocks, an analysis that does not finish blocks, no flaky or skipped 
 | Swift compiler | `swift build` of sources and tests with `-warnings-as-errors` | Any warning | Nothing |
 | Swift format | `swift format lint --strict` (Apache-2.0, ships with the toolchain), `native/helper/.swift-format` | Any difference | Nothing |
 | Swift lint | SwiftLint 0.65.1 (MIT), `native/helper/.swiftlint.yml` | A finding not in the `swift-lint` baseline | Nothing |
-| Python | the no-comments checker (`voice/scripts/no_comments.py`), Ruff 0.17 format and lint (MIT), vulture 2.16 at 80% confidence (MIT), mypy 2.4 (MIT): strict on sources and scripts, checked bodies in tests | Any comment, any format difference, any unused code vulture is sure of, a finding not in the `python-ruff` or `python-mypy` baseline | Nothing |
+| Python | the no-comments checker (`voice/scripts/no_comments.py`), Ruff 0.17 format and lint (MIT), vulture 2.16 at 80% confidence (MIT), mypy 2.4 (MIT): strict on sources and scripts, checked bodies in tests. The daemon's bridge scripts (`apps/daemon/bridge`) get the comment check, Ruff with the voice config and strict mypy | Any comment, any format difference, any unused code vulture is sure of, a finding not in the `python-ruff` or `python-mypy` baseline | Nothing |
 
 The pinned tools that are not npm packages (SwiftLint, ShellCheck, gitleaks, Periphery, osv-scanner) are downloaded
 once from their GitHub releases into `.local/tools/`, checked against the SHA-256 in
