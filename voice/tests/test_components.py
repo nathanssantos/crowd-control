@@ -116,3 +116,10 @@ def test_a_sentence_that_already_has_the_placeholder_word_still_gets_english_pho
 def test_spoken_sentences_keep_the_caption_and_the_speakable_form(speaker):
     spoken = list(speaker.speak("Abre o PR #480.", voice="pm_alex"))
     assert [(item.sentence, item.spoken) for item in spoken] == [("Abre o PR #480.", "Abre o pê erre quatrocentos e oitenta.")]
+
+
+def test_an_upper_case_name_is_spoken_as_a_word_not_spelled(speaker):
+    spelled = speaker.phonemes(speakable_segments("Diga ei EVA.", ()))
+    as_word = speaker.phonemes(speakable_segments("Diga ei EVA.", (), keep_words=("EVA",)))
+    assert "ˈɛvæ" in as_word
+    assert "ˈɛvæ" not in spelled
