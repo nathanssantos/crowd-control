@@ -2,35 +2,50 @@ import AVFoundation
 import Foundation
 import HelperProtocol
 
+struct MeasuredLevels {
+    let input: Double
+    let output: Double
+    let inputBands: [Double]
+    let outputBands: [Double]
+}
+
 final class LevelMeter {
     private let lock = NSLock()
     private var input = LevelAccumulator()
     private var output = LevelAccumulator()
+    private let inputSpectrum = BandAnalyzer(sampleRate: Double(StreamFormat.sampleRate))
+    private var outputSpectrum: BandAnalyzer?
 
     func addInput(_ samples: UnsafeBufferPointer<Int16>) {
         lock.lock()
         input.add(samples)
+        inputSpectrum.add(samples)
         lock.unlock()
     }
 
-    func addOutput(_ samples: UnsafeBufferPointer<Float>) {
-        lock.lock()
-        output.add(samples)
-        lock.unlock()
-    }
-
-    func take() -> (input: Double, output: Double) {
+    func take() -> MeasuredLevels {
         lock.lock()
         defer { lock.unlock() }
-        return (input.take(), output.take())
+        return MeasuredLevels(
+            input: input.take(),
+            output: output.take(),
+            inputBands: inputSpectrum.take(scale: SpectrumBands.capture),
+            outputBands: outputSpectrum?.take(scale: SpectrumBands.playback) ?? [Double](repeating: 0, count: SpectrumBands.count)
+        )
     }
 
     func addOutput(buffer: AVAudioPCMBuffer) {
-        guard let channels = buffer.floatChannelData else { return }
+        guard let channels = buffer.floatChannelData, buffer.format.sampleRate > 0 else { return }
         let count = Int(buffer.frameLength)
+        lock.lock()
+        defer { lock.unlock() }
         for channel in 0..<Int(buffer.format.channelCount) {
-            addOutput(UnsafeBufferPointer(start: channels[channel], count: count))
+            output.add(UnsafeBufferPointer(start: channels[channel], count: count))
         }
+        if outputSpectrum?.sampleRate != buffer.format.sampleRate {
+            outputSpectrum = BandAnalyzer(sampleRate: buffer.format.sampleRate)
+        }
+        outputSpectrum?.add(UnsafeBufferPointer(start: channels[0], count: count))
     }
 }
 

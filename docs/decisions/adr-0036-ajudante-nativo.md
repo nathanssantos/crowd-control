@@ -279,3 +279,18 @@ As medidas estão em `docs/assistente/medicoes-ajudante.md`, seção "Rodada 8".
   atrás, seguindo a aparência do sistema), a página e a sombra recortados no círculo. Um retângulo guardado por um
   ajudante antigo volta quadrado. Maximizada e em tela cheia, ela fica opaca, com o fundo da página: o vidro foi
   pedido para o widget, e o texto longo lê melhor sobre fundo firme.
+
+## Rodada 10: o espectro do som para a cara
+
+As medidas estão em `docs/assistente/medicoes-ajudante.md`, seção "Rodada 10". Decidido:
+
+- **O ajudante mede o espectro onde o som está**: o que o microfone ouve, depois da unidade de voz, e a fala do
+  assistente, como é tocada. São 24 faixas em mel, de 80 Hz a 8 kHz, cada uma de 0 a 1 numa escala de decibéis com
+  piso, medidas com o Accelerate no ritmo dos níveis.
+- **Em mel, não em log.** Com a janela de 64 ms, um tom abaixo de uns 280 Hz acendia as faixas vizinhas no log. Em mel,
+  um tom acende só a faixa dele.
+- **O espectro vai junto com os níveis**, na mesma mensagem e no mesmo canal, e segue a mesma regra: nunca vai para o
+  registro de eventos nem para o disco, e só chega à cara local. São 24 energias grossas, 30 vezes por segundo, das
+  quais não se reconstrói a fala.
+- **Cada entrega de som se espalha pelo tempo dela.** As unidades de áudio entregam cerca de 100 ms de uma vez, e o
+  relógio de 33 ms achava o espectro vazio duas vezes em três.

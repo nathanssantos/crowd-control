@@ -574,3 +574,86 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
         }
     }
 }
+
+private func bandCenter(_ band: Int) -> Double {
+    let edges = SpectrumBands.edges()
+    return (edges[band] * edges[band + 1]).squareRoot()
+}
+
+private func bandFrames(_ client: HelperClient, _ key: String) -> [[Double]] {
+    client.events(named: EventName.levels).compactMap { $0.data[key]?.arrayValue?.compactMap(\.doubleValue) }
+}
+
+private func captureBands(of samples: [Float], sampleRate: Int, label: String) throws -> [[Double]] {
+    var frames: [[Double]] = []
+    try withHelper(label, files: { ["--capture-file", try writeWAV(samples, sampleRate: sampleRate, channels: 1, into: $0)] }) { session throws in
+        let reader = try CaptureReader(path: session.process.capturePath)
+        defer { reader.close() }
+        try session.client.send(CommandName.captureStart).unwrap()
+        _ = try session.client.waitForEvent(EventName.captureStopped, timeout: 5)
+        usleep(100_000)
+        frames = bandFrames(session.client, "inputBands")
+    }
+    return frames
+}
+
+private func playbackBands(of samples: [Float], sampleRate: Int, label: String) throws -> [[Double]] {
+    var frames: [[Double]] = []
+    try withHelper(label) { session throws in
+        let writer = try PlaybackWriter.stream(samples, to: session.process.playbackPath, header: PlaybackHeader(sampleRate: sampleRate, speech: label))
+        defer { writer.close() }
+        _ = try session.client.waitForEvent(EventName.playFinished, timeout: 10)
+        usleep(100_000)
+        frames = bandFrames(session.client, "outputBands")
+    }
+    return frames
+}
+
+private let toneBand = 9
+private let smallBandLeak = 0.1
+
+@Suite struct SpectrumThroughTheHelper {
+    @Test func aToneFedAsTheMicrophoneLightsItsBandAndNoOther() throws {
+        let tone = Signal.tone(frequency: bandCenter(toneBand), amplitude: 0.02, seconds: 1, sampleRate: 48_000)
+        let frames = try captureBands(of: tone, sampleRate: 48_000, label: "bandtone")
+        #expect(frames.count >= 20)
+        #expect(frames.allSatisfy { $0.count == SpectrumBands.count })
+        let steady = frames.dropFirst(3).dropLast(3)
+        #expect(steady.allSatisfy { $0[toneBand] > 0.6 })
+        #expect(steady.allSatisfy { frame in frame.enumerated().allSatisfy { $0.offset == toneBand || $0.element <= smallBandLeak } })
+    }
+
+    @Test func aSilentMicrophoneGivesZeros() throws {
+        let frames = try captureBands(of: Signal.silence(seconds: 1, sampleRate: 16_000), sampleRate: 16_000, label: "bandsilent")
+        #expect(frames.count >= 20)
+        #expect(frames.allSatisfy { $0 == [Double](repeating: 0, count: SpectrumBands.count) })
+    }
+
+    @Test func speechFedAsTheMicrophoneMovesManyBands() throws {
+        let frames = try captureBands(of: Signal.speechLike(amplitude: 0.1, seconds: 2, sampleRate: 16_000), sampleRate: 16_000, label: "bandspeech")
+        #expect((frames.map { $0.filter { $0 > 0.2 }.count }.max() ?? 0) >= 12)
+        let moving = (0..<SpectrumBands.count).filter { band in
+            let values = frames.map { $0[band] }
+            return (values.max() ?? 0) - (values.min() ?? 0) > 0.3
+        }
+        #expect(moving.count >= 12)
+    }
+
+    @Test func theAssistantsOwnSpeechMovesTheOutputBands() throws {
+        let frames = try playbackBands(of: Signal.speechLike(amplitude: 0.3, seconds: 2, sampleRate: 24_000), sampleRate: 24_000, label: "bandplayed")
+        #expect(frames.count >= 30)
+        let moving = (0..<SpectrumBands.count).filter { band in
+            let values = frames.map { $0[band] }
+            return (values.max() ?? 0) - (values.min() ?? 0) > 0.3
+        }
+        #expect(moving.count >= 12)
+    }
+
+    @Test func aPlayedToneLightsItsOutputBandAndNoOther() throws {
+        let frames = try playbackBands(of: Signal.tone(frequency: bandCenter(toneBand), amplitude: 0.02, seconds: 1, sampleRate: 24_000), sampleRate: 24_000, label: "bandplaytone")
+        let lit = frames.filter { $0[toneBand] > 0.6 }
+        #expect(lit.count >= 20)
+        let steady = lit.dropFirst(3).dropLast(3)
+        #expect(steady.allSatisfy { frame in frame.enumerated().allSatisfy { $0.offset == toneBand || $0.element <= smallBandLeak } }, "\(lit)")
+    }
+}

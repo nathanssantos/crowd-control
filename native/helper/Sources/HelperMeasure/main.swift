@@ -616,6 +616,122 @@ func devices(_ options: MeasureOptions) throws -> JSONValue {
     return ["checks": .array(rig.checks), "failures": .number(rig.failures)]
 }
 
+func cpuSeconds(of process: Process) -> Double {
+    var info = rusage_info_v2()
+    let status = withUnsafeMutablePointer(to: &info) { pointer in
+        pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(process.processIdentifier, RUSAGE_INFO_V2, $0) }
+    }
+    guard status == 0 else { return .nan }
+    var timebase = mach_timebase_info_data_t()
+    mach_timebase_info(&timebase)
+    let ticks = Double(info.ri_user_time + info.ri_system_time)
+    return ticks * Double(timebase.numer) / Double(timebase.denom) / 1e9
+}
+
+func bandsOf(_ events: [ControlEvent], _ key: String) -> [[Double]] {
+    events.compactMap { event in
+        event.data[key]?.arrayValue?.compactMap(\.doubleValue)
+    }.filter { !$0.isEmpty }
+}
+
+func bandReport(_ frames: [[Double]]) -> JSONValue {
+    guard !frames.isEmpty else { return ["frames": 0] }
+    let maximum = (0..<SpectrumBands.count).map { band in frames.map { $0[band] }.max() ?? 0 }
+    let lit = frames.map { $0.filter { $0 > 0 }.count }
+    return [
+        "frames": .number(frames.count),
+        "framesWithAnyBandAboveZero": .number(lit.filter { $0 > 0 }.count),
+        "bandsAboveZeroPerFrame": summary(lit.map(Double.init)),
+        "maximumPerBand": .array(maximum.map { .number(($0 * 100).rounded() / 100) }),
+    ]
+}
+
+func rawBandDecibels(_ samples: [Float]) -> JSONValue {
+    let step = StreamFormat.sampleRate * 33 / 1000
+    let analyzer = BandAnalyzer(sampleRate: Double(StreamFormat.sampleRate))
+    var frames: [[Double]] = []
+    var index = 0
+    while index + step <= samples.count {
+        analyzer.add(Array(samples[index..<(index + step)]))
+        frames.append(analyzer.takeDecibels())
+        index += step
+    }
+    guard !frames.isEmpty else { return .null }
+    let rounded = { (value: Double) in JSONValue.number((value * 10).rounded() / 10) }
+    let percentile = { (share: Double) -> JSONValue in
+        .array((0..<SpectrumBands.count).map { band in
+            let sorted = frames.map { $0[band] }.sorted()
+            return rounded(sorted[min(sorted.count - 1, Int(Double(sorted.count) * share))])
+        })
+    }
+    return [
+        "frames": .number(frames.count),
+        "maximumDbfsPerBand": .array((0..<SpectrumBands.count).map { band in rounded(frames.map { $0[band] }.max() ?? -120) }),
+        "medianDbfsPerBand": percentile(0.5),
+        "p90DbfsPerBand": percentile(0.9),
+        "p99DbfsPerBand": percentile(0.99),
+    ]
+}
+
+func spectrumOnDevices(_ options: MeasureOptions) throws -> JSONValue {
+    let rig = try DeviceRig(binary: options.binary)
+    defer { rig.close() }
+    let microphone = try rig.client.send(CommandName.permissionsStatus, ["includeNotifications": false]).unwrap()["microphone"]?.stringValue
+    guard microphone == "granted" else { throw ClientError("the microphone is \(microphone ?? "unknown") for this process; this never asks for it") }
+    try rig.client.send(CommandName.playSetVolume, ["volume": 0.5]).unwrap()
+    let process = rig.helper.process
+    let seconds = options.seconds
+    func phase(_ body: () throws -> Void) rethrows -> Double {
+        let before = cpuSeconds(of: process)
+        let began = uptimeNanoseconds()
+        try body()
+        let elapsed = Double(uptimeNanoseconds() - began) / 1e9
+        return (cpuSeconds(of: process) - before) / elapsed * 100
+    }
+    usleep(1_000_000)
+    let idle = phase { usleep(useconds_t(seconds * 1_000_000)) }
+
+    let start = try rig.startCapture(voiceProcessing: options.voiceProcessing)
+    guard start.ok else { throw ClientError("capture did not start: \(start.error ?? "")") }
+    _ = rig.captured(for: 1)
+    rig.client.discardEvents()
+    var quiet: [Float] = []
+    let listening = phase { quiet = rig.captured(for: seconds) }
+    let listeningEvents = rig.client.events(named: EventName.levels)
+
+    let speech = Signal.speechLike(amplitude: 0.3, seconds: seconds + 1, sampleRate: 24_000)
+    rig.client.discardEvents()
+    var heard: [Float] = []
+    let speaking = try phase {
+        let writer = try PlaybackWriter.stream(speech, to: rig.helper.playbackPath, header: PlaybackHeader(sampleRate: 24_000, speech: "spectrum"))
+        defer { writer.close() }
+        _ = try rig.client.waitForEvent(EventName.playStarted, timeout: 5)
+        heard = rig.captured(for: seconds)
+    }
+    let speakingEvents = rig.client.events(named: EventName.levels)
+    _ = try? rig.client.send(CommandName.playStop)
+    try rig.client.send(CommandName.captureStop).unwrap()
+    return [
+        "voiceProcessing": .bool(options.voiceProcessing),
+        "seconds": .number(seconds),
+        "cpuPercent": ["idle": .number(idle), "listening": .number(listening), "speaking": .number(speaking)],
+        "quietRoom": [
+            "capturedDbfs": .number(levelDbfs(quiet)),
+            "rawBands": rawBandDecibels(quiet),
+            "inputBands": bandReport(bandsOf(listeningEvents, "inputBands")),
+            "levelFrames": .number(listeningEvents.count),
+        ],
+        "speaking": [
+            "capturedDbfs": .number(levelDbfs(heard)),
+            "rawCapturedBands": rawBandDecibels(heard),
+            "outputBands": bandReport(bandsOf(speakingEvents, "outputBands")),
+            "inputBands": bandReport(bandsOf(speakingEvents, "inputBands")),
+            "levelFrames": .number(speakingEvents.count),
+            "levelFramesWithOutputAtZero": .number(speakingEvents.filter { $0.data["output"]?.doubleValue == 0 }.count),
+        ],
+    ]
+}
+
 func writeFacePage(in directory: URL) throws -> URL {
     let url = directory.appendingPathComponent("face.html")
     let html = """
@@ -663,6 +779,7 @@ do {
     case "wait-mic-user": report = try waitForOtherMicrophoneUser(options)
     case "loopback": report = try loopback(options)
     case "tone": report = try playLongTone(options)
+    case "spectrum": report = try spectrumOnDevices(options)
     case "devices":
         report = try devices(options)
         if report["failures"]?.intValue != 0 {
