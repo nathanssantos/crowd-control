@@ -1,9 +1,9 @@
 import {
   checkMemory,
   MEMORY_FILE,
-  pendingAttempts,
+  pendingRecords,
   readMemory,
-  stampAttempt,
+  stampRecord,
   writeMemory,
 } from './harness-memory.ts';
 
@@ -27,9 +27,9 @@ switch (command) {
     break;
   }
   case 'stamp': {
-    if (argument === undefined) fail(['Usage: pnpm sim:stamp <attempt id>']);
+    if (argument === undefined) fail(['Usage: pnpm sim:stamp <record id>']);
     try {
-      writeMemory(root, stampAttempt(memory, root, argument));
+      writeMemory(root, stampRecord(memory, root, argument));
     } catch (error) {
       fail([error instanceof Error ? error.message : String(error)]);
     }
@@ -37,13 +37,12 @@ switch (command) {
     break;
   }
   case 'pending': {
-    for (const attempt of pendingAttempts(memory)) {
-      process.stdout.write(
-        `${attempt.id} (${attempt.at}, ${attempt.domain.setting}): ${attempt.what}\n`,
-      );
+    for (const record of pendingRecords(memory)) {
+      process.stdout.write(`${record.id} (${record.observed ?? 'not measured'}): ${record.rationale}
+`);
     }
     break;
   }
   default:
-    fail(['Usage: sim check | sim stamp <attempt id> | sim pending']);
+    fail(['Usage: sim check | sim stamp <record id> | sim pending']);
 }

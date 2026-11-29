@@ -7,34 +7,54 @@ assistente. Esta página diz como registrar cada mexida, para ninguém repetir o
 A técnica vem do artigo "Self-Improvement Memory" (arXiv 2611.18856). É uma memória para quem edita o arranjo, nunca
 para o agente que faz as tarefas.
 
-## O arquivo
+## O arquivo e o registro
 
-`docs/assistente/sim.json`, um arquivo só, organizado por problema.
+`docs/assistente/sim.json`, um arquivo só. Cada registro é um cartão de seis linhas curtas:
 
-- **Problema:** a causa que se supõe, numa frase, com a data e onde foi visto (uma sessão, uma prova, um teste).
-- **Tentativa,** debaixo de cada problema:
-  - a mudança e os arquivos que ela tocou;
-  - o modelo e o cenário em que foi medida;
-  - o que se previu que ela resolveria, escrito **antes** de medir;
-  - depois da medição, o que resolveu (`fixed`) e o que faltou (`missed`), e onde se mediu (`measured`);
-  - se entrou (`accepted`), e qual tentativa a substituiu (`replacedBy`).
-- Uma mudança medida em dois cenários (uma prova e uma conversa de verdade) vira duas tentativas. Enquanto um cenário
-  não foi medido, `fixed` e `missed` ficam `null`.
-- O texto do arquivo é em inglês, como o código. Nenhum nome de pessoa.
-- A lista dos arquivos vigiados está no próprio arquivo, em `harness`.
+```
+rootCause   Long silence while tools run before the first sentence (B: 32 s)
+rationale   Do what was asked; do not announce; speak on a result
+predicted   narration in 0/20 answers
+observed    C: 19/20 no narration, 1 narrated a step; proof: 1 narration
+model       claude-sonnet-5-5
+domain      conversation
+```
+
+- **`rootCause`:** a causa que se supõe. Escrita uma vez só: os registros que atacam a mesma causa ficam juntos
+  debaixo dela.
+- **`rationale`:** a mudança, dita como a regra que ela traz.
+- **`predicted`:** o que se espera, escrito **antes** de medir. Com número sempre que houver contagem.
+- **`observed`:** o que se mediu, numa linha, com o lugar numa palavra ("C: …", "proof: …", "corpus: …"). Quando
+  parte deu certo e parte não, a mesma linha diz as duas. Fica `null` enquanto nada foi medido. Um lugar que ainda
+  falta medir se escreve como `untested` ("conversation untested").
+- **`model` e `domain`:** de uma lista fechada no topo do arquivo, sem frase.
+- **Além do cartão, só o que o portão precisa:** `id`, `files` (os arquivos que a mudança tocou), `commit` e `kept`
+  (`true`, `false` ou o id do registro que a substituiu).
+- Uma decisão da pessoa que contraria um conserto óbvio é um registro próprio, com a decisão no `rationale`, sem
+  arquivos e com `kept: true`.
+
+**No topo do arquivo, ditos uma vez:** `sessions` (as sessões A, B, C e o nome do log de cada uma), `models`,
+`domains`, `paths` (o atalho dos caminhos: `brain:prompt.ts` é `packages/assistant-brain/src/prompt.ts`), a lista
+dos arquivos vigiados (`harness`) e a marca de cada um (`covered`).
+
+**Os limites, que o `pnpm sim:check` confere:** a causa com até 80 caracteres; `rationale`, `predicted` e
+`observed` com até 90 cada. Um registro cita a sessão pela letra, nunca pelo caminho do log. A mensagem do erro diz
+o registro, o campo e quanto passou.
+
+O texto do arquivo é em inglês, como o código. Nenhum nome de pessoa.
 
 ## A regra
 
 1. Antes de editar um arquivo vigiado, leia o `sim.json` inteiro.
-2. Diga qual problema a mudança ataca. Se nenhum serve, abra um novo.
-3. Escreva o previsto **antes** de medir.
-4. Rode `pnpm sim:stamp <tentativa>`. Ele grava a marca do conteúdo dos arquivos vigiados daquela tentativa.
-5. Depois de medir (uma sessão de verdade, uma prova, um corpus), preencha o que resolveu e o que faltou.
-6. Nunca apague uma tentativa. Uma mudança desfeita ganha uma tentativa nova, que diz isso, e a antiga ganha
-   `replacedBy`.
-7. Depois de trocar de modelo, reavalie as tentativas aceitas em vez de confiar nelas.
+2. Diga qual causa a mudança ataca. Se nenhuma serve, abra uma nova.
+3. Escreva o `predicted` **antes** de medir.
+4. Rode `pnpm sim:stamp <registro>`. Ele grava a marca do conteúdo dos arquivos vigiados daquele registro.
+5. Depois de medir (uma sessão de verdade, uma prova, um corpus), escreva o `observed`.
+6. Nunca apague um registro. Uma mudança desfeita ganha um registro novo, que diz isso, e o antigo ganha no `kept`
+   o id do novo.
+7. Depois de trocar de modelo, reavalie os registros mantidos em vez de confiar neles.
 
-`pnpm sim:pending` lista as tentativas que ainda esperam medição.
+`pnpm sim:pending` lista os registros sem `observed` e os que ainda dizem `untested`.
 
 ## O portão
 
@@ -42,8 +62,9 @@ para o agente que faz as tarefas.
 
 - o arquivo não passa no esquema (a mensagem diz o campo);
 - um id se repete, ou uma referência aponta para o que não existe;
+- uma linha passa do limite, ou o `model` e o `domain` não estão na lista do topo;
 - um arquivo vigiado não existe;
-- um arquivo vigiado mudou e nenhuma tentativa registrou o conteúdo atual. A mensagem diz o que fazer.
+- um arquivo vigiado mudou e nenhum registro gravou o conteúdo atual. A mensagem diz o que fazer.
 
 Uma convenção mantida só pela disciplina não tem portão. Este é o portão.
 
@@ -57,19 +78,19 @@ ajustar o que faz pelo que mediram dele.
 A memória é lida inteira antes de cada mudança, então crescer tem custo. Por isso ela é limpa de tempos em tempos.
 
 - **Quando:** num checkpoint, quando o assistente está funcionando bem numa conversa de verdade. Nunca no meio de uma
-  rodada de consertos, e nunca com tentativa pendente de medição.
+  rodada de consertos, e nunca com registro pendente de medição.
 - **Quem decide:** a pessoa. Ela escolhe entre começar do zero e curar o que há.
 - **Curar é manter o que ainda ensina:**
-  - a tentativa que falhou e o porquê, quando o erro pode voltar. É o que impede alguém de tentar de novo;
+  - o registro que falhou e o porquê, quando o erro pode voltar. É o que impede alguém de tentar de novo;
   - a mudança que está valendo hoje, com o que foi medido;
   - uma decisão da pessoa que contraria o que pareceria um conserto óbvio.
-- **E tirar o que não ensina mais:** tentativas intermediárias já substituídas, problemas resolvidos por algo que saiu
+- **E tirar o que não ensina mais:** registros intermediários já substituídos, problemas resolvidos por algo que saiu
   do produto e medições repetidas.
 - **Como:** a versão antiga fica no histórico do git, com o commit citado no topo do arquivo novo. Depois da limpeza,
   `pnpm sim:stamp` e `pnpm sim:check`.
 
 Durante o trabalho a regra de cima continua valendo: nada se apaga. A limpeza é um ato à parte, decidido, e não um
-jeito de sumir com uma tentativa que deu errado.
+jeito de sumir com um registro que deu errado.
 
 ## O que não entra aqui
 
