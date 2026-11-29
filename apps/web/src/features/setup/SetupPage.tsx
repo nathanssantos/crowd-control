@@ -88,121 +88,134 @@ function useProjectSetup(projectId: string) {
   };
 }
 
-function SetupOfProject({ projectId, projectName }: { projectId: string; projectName: string }) {
-  const setup = useProjectSetup(projectId);
-  const { check, details, connections, checkingConnections } = setup;
-  const [tab, setTab] = useState<SetupTab>('steps');
-  const openedSteps = useOpenedSteps();
-  const [askedKey, setAskedKey] = useState<AskedKey | null>(null);
-  const handoff = useTerminalHandoff();
-  useDocumentTitle(words.title(projectName));
+type ProjectSetup = ReturnType<typeof useProjectSetup>;
+type Report = NonNullable<ProjectSetup['check']['data']>['report'];
+type Known = NonNullable<NonNullable<ProjectSetup['details']['data']>['details']>;
+type CheckedConnections = NonNullable<ProjectSetup['connections']['data']>['connections'];
 
-  const now = useNow() ?? check.dataUpdatedAt;
-  const report = check.data?.report ?? null;
-  const known = details.data?.details ?? null;
-  const checkedConnections =
-    connections.data?.checkedAt == null ? null : connections.data.connections;
-  const steps = setupSteps({ report, details: known, connections: checkedConnections });
-  const missing = steps.filter((step) => step.state === 'missing').length;
-  const everyStepRead = report !== null && known !== null;
+interface StepContext {
+  projectId: string;
+  setup: ProjectSetup;
+  report: Report | null;
+  known: Known | null;
+  handoff: ReturnType<typeof useTerminalHandoff>;
+  askedKey: AskedKey | null;
+  checkedConnections: CheckedConnections | null;
+  goToKey: (name: string) => void;
+}
+
+function detailsOr({ known, setup }: StepContext, content: (found: Known) => ReactNode): ReactNode {
+  const { details } = setup;
+  if (known !== null) return content(known);
+  if (details.isError) {
+    return (
+      <FailureNotice
+        summary={words.detailsFailed}
+        error={details.error}
+        onRetry={() => {
+          void details.refetch();
+        }}
+      />
+    );
+  }
+  if (details.data?.available === false) {
+    return <p className="text-dense text-ink-muted">{words.noAdapter}</p>;
+  }
+  return <SkeletonRows label={messages.loading} rows={3} />;
+}
+
+function toolsContent({ projectId, setup, report, handoff }: StepContext): ReactNode {
+  const { check } = setup;
+  if (check.isError) {
+    return (
+      <FailureNotice
+        summary={words.failed}
+        error={check.error}
+        onRetry={() => {
+          void check.refetch();
+        }}
+      />
+    );
+  }
+  if (report === null) return <SkeletonRows label={words.checking} rows={4} />;
+  return (
+    <>
+      <ToolsStep
+        report={report}
+        busy={handoff.busy}
+        onRun={(item) => {
+          handoff.open({ kind: 'setup_fix', projectId, item });
+        }}
+      />
+      <TerminalHandoffPanel
+        handoff={handoff}
+        checking={check.isFetching}
+        onCheck={() => {
+          void check.refetch();
+        }}
+      />
+    </>
+  );
+}
+
+function proofResult({ setup, checkedConnections, goToKey }: StepContext): ReactNode {
+  if (setup.checkingConnections.busy) return <SkeletonRows label={words.proofRunning} rows={3} />;
+  if (checkedConnections === null) return null;
+  return <ConnectionList connections={checkedConnections} onGoToKey={goToKey} />;
+}
+
+function proofContent(context: StepContext): ReactNode {
+  const { checkingConnections } = context.setup;
+  return (
+    <>
+      <p className="text-dense text-pretty text-ink-muted">{words.proofIntro}</p>
+      {proofResult(context)}
+      {checkingConnections.failure === null ? null : (
+        <FailureNotice summary={messages.connections.failed} error={checkingConnections.failure} />
+      )}
+      <Button
+        className="self-start"
+        disabled={checkingConnections.busy}
+        onClick={context.setup.checkConnections}
+      >
+        {checkingConnections.busy ? words.proofRunning : words.proofRun}
+      </Button>
+    </>
+  );
+}
+
+const STEP_CONTENT: Record<SetupStepId, (context: StepContext) => ReactNode> = {
+  tools: toolsContent,
+  keys: (context) =>
+    detailsOr(context, (found) => (
+      <KeysStep keys={found.keys} asked={context.askedKey} save={context.setup.saveKey} />
+    )),
+  identity: (context) =>
+    detailsOr(context, (found) => (
+      <IdentityStep
+        identity={found.identity}
+        foundLogin={context.report?.codeHostLogin ?? null}
+        save={context.setup.saveIdentity}
+      />
+    )),
+  notes: (context) =>
+    detailsOr(context, (found) => (
+      <NotesStep notes={found.notes} decide={context.setup.decideNote} />
+    )),
+  proof: proofContent,
+};
+
+interface SetupHeaderProps {
+  projectName: string;
+  setup: ProjectSetup;
+  report: Report | null;
+  now: number;
+}
+
+function SetupHeader({ projectName, setup, report, now }: SetupHeaderProps) {
+  const { check, details } = setup;
   const checkedWhen = report === null ? null : formatRelativeTime(report.checkedAt, now);
-  const available = check.data?.available ?? true;
-
-  const goToKey = (name: string) => {
-    setTab('steps');
-    openedSteps.onToggle('keys', true);
-    setAskedKey((before) => ({ name, times: (before?.times ?? 0) + 1 }));
-  };
-
-  const detailsOr = (content: (found: NonNullable<typeof known>) => ReactNode): ReactNode => {
-    if (known !== null) return content(known);
-    if (details.isError) {
-      return (
-        <FailureNotice
-          summary={words.detailsFailed}
-          error={details.error}
-          onRetry={() => {
-            void details.refetch();
-          }}
-        />
-      );
-    }
-    if (details.data?.available === false) {
-      return <p className="text-dense text-ink-muted">{words.noAdapter}</p>;
-    }
-    return <SkeletonRows label={messages.loading} rows={3} />;
-  };
-
-  const contentOf: Record<SetupStepId, () => ReactNode> = {
-    tools: () => {
-      if (check.isError) {
-        return (
-          <FailureNotice
-            summary={words.failed}
-            error={check.error}
-            onRetry={() => {
-              void check.refetch();
-            }}
-          />
-        );
-      }
-      if (report === null) return <SkeletonRows label={words.checking} rows={4} />;
-      return (
-        <>
-          <ToolsStep
-            report={report}
-            busy={handoff.busy}
-            onRun={(item) => {
-              handoff.open({ kind: 'setup_fix', projectId, item });
-            }}
-          />
-          <TerminalHandoffPanel
-            handoff={handoff}
-            checking={check.isFetching}
-            onCheck={() => {
-              void check.refetch();
-            }}
-          />
-        </>
-      );
-    },
-    keys: () =>
-      detailsOr((found) => <KeysStep keys={found.keys} asked={askedKey} save={setup.saveKey} />),
-    identity: () =>
-      detailsOr((found) => (
-        <IdentityStep
-          identity={found.identity}
-          foundLogin={report?.codeHostLogin ?? null}
-          save={setup.saveIdentity}
-        />
-      )),
-    notes: () => detailsOr((found) => <NotesStep notes={found.notes} decide={setup.decideNote} />),
-    proof: () => (
-      <>
-        <p className="text-dense text-pretty text-ink-muted">{words.proofIntro}</p>
-        {checkingConnections.busy ? (
-          <SkeletonRows label={words.proofRunning} rows={3} />
-        ) : checkedConnections === null ? null : (
-          <ConnectionList connections={checkedConnections} onGoToKey={goToKey} />
-        )}
-        {checkingConnections.failure === null ? null : (
-          <FailureNotice
-            summary={messages.connections.failed}
-            error={checkingConnections.failure}
-          />
-        )}
-        <Button
-          className="self-start"
-          disabled={checkingConnections.busy}
-          onClick={setup.checkConnections}
-        >
-          {checkingConnections.busy ? words.proofRunning : words.proofRun}
-        </Button>
-      </>
-    ),
-  };
-
-  const header = (
+  return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <h1 className="min-w-0 basis-full text-xl font-semibold tracking-title wrap-break-word sm:flex-1 sm:basis-0">
         {words.title(projectName)}
@@ -223,47 +236,107 @@ function SetupOfProject({ projectId, projectName }: { projectId: string; project
       </Button>
     </div>
   );
+}
+
+interface SetupStepsProps {
+  context: StepContext;
+  steps: ReturnType<typeof setupSteps>;
+  openedSteps: ReturnType<typeof useOpenedSteps>;
+}
+
+function SetupSteps({ context, steps, openedSteps }: SetupStepsProps) {
+  const { check } = context.setup;
+  if (!(check.data?.available ?? true)) {
+    return (
+      <div>
+        <EmptyState icon={<SetupIcon />} title={words.unavailable} />
+      </div>
+    );
+  }
+  const missing = steps.filter((step) => step.state === 'missing').length;
+  const everyStepRead = context.report !== null && context.known !== null;
+  return (
+    <div className="flex flex-col gap-5">
+      {everyStepRead ? (
+        <Banner
+          tone={missing === 0 ? 'success' : 'neutral'}
+          role="status"
+          icon={missing === 0 ? <DoneIcon /> : <WarningIcon active />}
+        >
+          {missing === 0 ? words.allReady : words.missing(missing)}
+        </Banner>
+      ) : null}
+      {check.isFetching ? (
+        <span role="status" className="text-xs text-ink-muted">
+          {words.checking}
+        </span>
+      ) : null}
+      <Checklist
+        label={words.stepsLabel}
+        suggestedId={firstStepToDo(steps)}
+        {...openedSteps}
+        steps={steps.map((step) => ({
+          id: step.id,
+          title: words.stepNames[step.id],
+          state: step.state,
+          content: STEP_CONTENT[step.id](context),
+        }))}
+      />
+    </div>
+  );
+}
+
+function checkedConnectionsOf(
+  response: ProjectSetup['connections']['data'],
+): CheckedConnections | null {
+  return response?.checkedAt == null ? null : response.connections;
+}
+
+function useAskedKey(showKeys: () => void) {
+  const [askedKey, setAskedKey] = useState<AskedKey | null>(null);
+  const goToKey = (name: string) => {
+    showKeys();
+    setAskedKey((before) => ({ name, times: (before?.times ?? 0) + 1 }));
+  };
+  return { askedKey, goToKey };
+}
+
+function SetupOfProject({ projectId, projectName }: { projectId: string; projectName: string }) {
+  const setup = useProjectSetup(projectId);
+  const { check, details, connections, checkingConnections } = setup;
+  const [tab, setTab] = useState<SetupTab>('steps');
+  const openedSteps = useOpenedSteps();
+  const { askedKey, goToKey } = useAskedKey(() => {
+    setTab('steps');
+    openedSteps.onToggle('keys', true);
+  });
+  const handoff = useTerminalHandoff();
+  useDocumentTitle(words.title(projectName));
+
+  const now = useNow() ?? check.dataUpdatedAt;
+  const report = check.data?.report ?? null;
+  const known = details.data?.details ?? null;
+  const checkedConnections = checkedConnectionsOf(connections.data);
+  const steps = setupSteps({ report, details: known, connections: checkedConnections });
+  const context: StepContext = {
+    projectId,
+    setup,
+    report,
+    known,
+    handoff,
+    askedKey,
+    checkedConnections,
+    goToKey,
+  };
 
   return (
     <SetupTabs
       tab={tab}
       onTabChange={setTab}
-      header={header}
+      header={<SetupHeader projectName={projectName} setup={setup} report={report} now={now} />}
       steps={
         <>
-          {available ? (
-            <div className="flex flex-col gap-5">
-              {everyStepRead ? (
-                <Banner
-                  tone={missing === 0 ? 'success' : 'neutral'}
-                  role="status"
-                  icon={missing === 0 ? <DoneIcon /> : <WarningIcon active />}
-                >
-                  {missing === 0 ? words.allReady : words.missing(missing)}
-                </Banner>
-              ) : null}
-              {check.isFetching ? (
-                <span role="status" className="text-xs text-ink-muted">
-                  {words.checking}
-                </span>
-              ) : null}
-              <Checklist
-                label={words.stepsLabel}
-                suggestedId={firstStepToDo(steps)}
-                {...openedSteps}
-                steps={steps.map((step) => ({
-                  id: step.id,
-                  title: words.stepNames[step.id],
-                  state: step.state,
-                  content: contentOf[step.id](),
-                }))}
-              />
-            </div>
-          ) : (
-            <div>
-              <EmptyState icon={<SetupIcon />} title={words.unavailable} />
-            </div>
-          )}
+          <SetupSteps context={context} steps={steps} openedSteps={openedSteps} />
           <AdapterSection projectId={projectId} />
         </>
       }
