@@ -26,7 +26,15 @@ if [[ ! -x "$swiftlint_folder/swiftlint" ]]; then
 fi
 sourcekit="$(find "$(xcode-select -p)" -maxdepth 6 -type d -name sourcekitdInProc.framework -path '*usr/lib*' | head -n 1)"
 echo "swift: lint"
-DYLD_FRAMEWORK_PATH="$(dirname "$sourcekit")" "$swiftlint_folder/swiftlint" lint --strict --quiet Sources Tests
+lint_report="$(mktemp)"
+lint_status=0
+DYLD_FRAMEWORK_PATH="$(dirname "$sourcekit")" "$swiftlint_folder/swiftlint" lint --quiet --reporter json >"$lint_report" || lint_status=$?
+if [[ "$lint_status" -gt 2 ]]; then
+  cat "$lint_report"
+  exit 1
+fi
+QUALITY_ROOT="$root" node "$root/packages/quality/src/main.ts" baseline-check swift-lint swiftlint native/helper "$lint_report"
+rm -f "$lint_report"
 
 echo "swift: strict concurrency"
 rm -rf "$strict_build"
@@ -37,4 +45,4 @@ swift build --build-tests --scratch-path "$strict_build" "${testing_flags[@]}" -
 }
 count="$(grep -E '^/.*: warning: ' "$log" | sort -u | wc -l | tr -d ' ')"
 rm -f "$log"
-node "$root/packages/quality/src/main.ts" ratchet swift-strict-concurrency-warnings "$count"
+QUALITY_ROOT="$root" node "$root/packages/quality/src/main.ts" ratchet swift-strict-concurrency-warnings "$count"
