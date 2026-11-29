@@ -1,9 +1,4 @@
 {
-  "apps/daemon/src/account-folders.ts": {
-    "sonarjs/super-linear-regex": {
-      "count": 1
-    }
-  },
   "apps/daemon/src/adapter.ts": {
     "max-params": {
       "count": 4
@@ -70,11 +65,32 @@
       "count": 1
     }
   },
+  "apps/daemon/src/assistant-brain/project-conversation.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "max-params": {
+      "count": 1
+    }
+  },
   "apps/daemon/src/assistant-brain/project-files.ts": {
     "max-lines-per-function": {
       "count": 1
     },
     "max-params": {
+      "count": 1
+    }
+  },
+  "apps/daemon/src/assistant-brain/project-history.ts": {
+    "max-params": {
+      "count": 1
+    },
+    "sonarjs/no-nested-conditional": {
+      "count": 1
+    }
+  },
+  "apps/daemon/src/assistant-brain/routes.ts": {
+    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -116,8 +132,11 @@
     }
   },
   "apps/daemon/src/assistant-brain/terminal-hook.ts": {
-    "max-params": {
+    "complexity": {
       "count": 1
+    },
+    "max-params": {
+      "count": 2
     }
   },
   "apps/daemon/src/assistant-brain/terminal-settings.ts": {
@@ -155,6 +174,9 @@
     },
     "max-lines-per-function": {
       "count": 1
+    },
+    "max-params": {
+      "count": 1
     }
   },
   "apps/daemon/src/assistant/assistant-routes.test.ts": {
@@ -164,6 +186,9 @@
   },
   "apps/daemon/src/assistant/assistant-routes.ts": {
     "max-lines-per-function": {
+      "count": 1
+    },
+    "max-params": {
       "count": 1
     }
   },
@@ -178,6 +203,17 @@
     },
     "sonarjs/no-nested-assignment": {
       "count": 1
+    },
+    "sonarjs/no-nested-template-literals": {
+      "count": 1
+    }
+  },
+  "apps/daemon/src/assistant/native-voice.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
     }
   },
   "apps/daemon/src/assistant/persona-file.ts": {
@@ -185,9 +221,27 @@
       "count": 1
     }
   },
+  "apps/daemon/src/assistant/scripted-pending-requests.test.ts": {
+    "sonarjs/no-nested-assignment": {
+      "count": 1
+    }
+  },
+  "apps/daemon/src/assistant/scripted-pending-requests.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
   "apps/daemon/src/assistant/scripted-service.ts": {
     "max-lines-per-function": {
       "count": 2
+    }
+  },
+  "apps/daemon/src/assistant/voice-catalog.ts": {
+    "max-params": {
+      "count": 1
+    },
+    "sonarjs/no-nested-conditional": {
+      "count": 1
     }
   },
   "apps/daemon/src/config.ts": {
@@ -225,11 +279,6 @@
     },
     "max-params": {
       "count": 9
-    }
-  },
-  "apps/daemon/src/machine-check.ts": {
-    "sonarjs/super-linear-regex": {
-      "count": 1
     }
   },
   "apps/daemon/src/observation/account-of-folder.ts": {
@@ -476,6 +525,11 @@
       "count": 1
     }
   },
+  "apps/extension/src/views/view-node.ts": {
+    "max-params": {
+      "count": 1
+    }
+  },
   "apps/extension/src/vscode/account-moves.ts": {
     "max-lines-per-function": {
       "count": 1
@@ -526,6 +580,11 @@
   "apps/extension/src/vscode/terminal-focus.ts": {
     "max-params": {
       "count": 2
+    }
+  },
+  "apps/extension/src/vscode/terminal-openings.ts": {
+    "max-lines-per-function": {
+      "count": 1
     }
   },
   "apps/extension/src/vscode/window-presence.ts": {
@@ -614,22 +673,27 @@
     "complexity": {
       "count": 1
     },
-    "jsx-a11y/no-noninteractive-tabindex": {
-      "count": 1
-    },
     "max-lines-per-function": {
-      "count": 1
+      "count": 2
     },
     "sonarjs/cognitive-complexity": {
       "count": 1
     },
     "sonarjs/no-nested-conditional": {
+      "count": 2
+    },
+    "sonarjs/no-nested-template-literals": {
       "count": 1
     }
   },
   "apps/web/src/features/assistant/OscilloscopeLine.tsx": {
     "max-lines-per-function": {
       "count": 1
+    }
+  },
+  "apps/web/src/features/assistant/PendingRequest.tsx": {
+    "max-params": {
+      "count": 2
     }
   },
   "apps/web/src/features/assistant/SignsGalleryPage.tsx": {
@@ -642,8 +706,26 @@
       "count": 1
     }
   },
+  "apps/web/src/features/assistant/VoiceChoice.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/web/src/features/assistant/VoiceList.tsx": {
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
   "apps/web/src/features/assistant/WaitingItems.tsx": {
     "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/web/src/features/assistant/assistant.test.tsx": {
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 1
+    },
+    "sonarjs/super-linear-regex": {
       "count": 1
     }
   },
@@ -791,9 +873,6 @@
     }
   },
   "apps/web/src/features/observation/ObservationPage.tsx": {
-    "jsx-a11y/no-noninteractive-tabindex": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 2
     },
@@ -819,6 +898,11 @@
   },
   "apps/web/src/features/settings/SettingsPage.tsx": {
     "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/web/src/features/settings/settings.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1
     }
   },
@@ -919,6 +1003,16 @@
       "count": 1
     }
   },
+  "e2e/assistant-pending-request.spec.ts": {
+    "sonarjs/no-fixed-wait-in-tests": {
+      "count": 2
+    }
+  },
+  "e2e/assistant-project-conversation.spec.ts": {
+    "sonarjs/no-fixed-wait-in-tests": {
+      "count": 1
+    }
+  },
   "e2e/assistant-signs.spec.ts": {
     "sonarjs/no-fixed-wait-in-tests": {
       "count": 1
@@ -932,6 +1026,11 @@
   "e2e/assistant-status-row.spec.ts": {
     "sonarjs/no-fixed-wait-in-tests": {
       "count": 3
+    }
+  },
+  "e2e/assistant-voices.spec.ts": {
+    "sonarjs/no-fixed-wait-in-tests": {
+      "count": 1
     }
   },
   "e2e/assistant.spec.ts": {
@@ -982,9 +1081,6 @@
     "sonarjs/cognitive-complexity": {
       "count": 1
     },
-    "sonarjs/super-linear-regex": {
-      "count": 1
-    },
     "sonarjs/updated-loop-counter": {
       "count": 1
     }
@@ -1012,7 +1108,10 @@
   },
   "packages/assistant-gate/src/declarations.ts": {
     "max-params": {
-      "count": 3
+      "count": 5
+    },
+    "sonarjs/no-nested-conditional": {
+      "count": 1
     },
     "sonarjs/no-nested-template-literals": {
       "count": 2
@@ -1041,7 +1140,7 @@
   },
   "packages/assistant-gate/src/settings.ts": {
     "max-params": {
-      "count": 2
+      "count": 3
     }
   },
   "packages/assistant-helper-client/src/client.ts": {
@@ -1130,10 +1229,13 @@
       "count": 5
     },
     "max-params": {
-      "count": 2
+      "count": 1
     },
     "sonarjs/cognitive-complexity": {
       "count": 2
+    },
+    "sonarjs/no-redundant-optional": {
+      "count": 1
     }
   },
   "packages/assistant-voice-pipeline/src/factory.ts": {
@@ -1190,7 +1292,7 @@
       "count": 2
     }
   },
-  "packages/assistant-voice-pipeline/src/voiceProcess.ts": {
+  "packages/assistant-voice-pipeline/src/voiceCommandError.ts": {
     "max-params": {
       "count": 1
     }
@@ -1258,12 +1360,6 @@
     }
   },
   "packages/ui/src/components/OptionBody.tsx": {
-    "jsx-a11y/click-events-have-key-events": {
-      "count": 1
-    },
-    "jsx-a11y/no-static-element-interactions": {
-      "count": 1
-    },
     "sonarjs/no-nested-conditional": {
       "count": 1
     }

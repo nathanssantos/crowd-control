@@ -107,6 +107,12 @@ const RULES_REACT_ALREADY_ENFORCES = {
     'React never hands a component writable props, and react-hooks already refuses mutation during render; a Readonly wrapper on each props type adds noise and catches nothing more.',
 };
 
+const SCROLLING_BLOCKS_TAKE_FOCUS = {
+  options: { tags: ['pre', 'section'], roles: ['tabpanel'], allowExpressionValues: true },
+  reason:
+    'A block that scrolls on its own takes focus so the keyboard can scroll it; the end-to-end accessibility scan (scrollable-region-focusable) requires it.',
+};
+
 function turnedOff(...groups) {
   return Object.fromEntries(groups.flatMap((group) => group.rules.map((rule) => [rule, 'off'])));
 }
@@ -282,6 +288,10 @@ export default tseslint.config(
     files: ['apps/web/src/**/*.tsx', 'packages/ui/src/**/*.tsx'],
     ignores: TESTS,
     ...jsxA11y.flatConfigs.recommended,
+    rules: {
+      ...jsxA11y.flatConfigs.recommended.rules,
+      'jsx-a11y/no-noninteractive-tabindex': ['error', SCROLLING_BLOCKS_TAKE_FOCUS.options],
+    },
   },
   {
     files: ['**/*.test.{ts,tsx}'],
