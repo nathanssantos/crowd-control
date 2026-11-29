@@ -433,9 +433,9 @@ pnpm e2e:vscode
 - Screenshots go to `.local/shots/vscode/`.
 - An assistant proof, on the first proof's service, in its own folder: the tab shows the face with the configured name,
   the talk shortcut and a simulated sentence reach the caption, "para" cuts the voice and the rest stays in the caption,
-  mute shows on the status bar and blocks the shortcut, the simulated wake word does not wake with the voice wake word
-  off, the name change updates the tab, the button, the face and the alerts, and the edited persona reaches the next
-  answer, with a broken header keeping the last valid one. Then: the volume and the voice switch, an item approved by
+  mute shows on the status bar and the talk shortcut still listens through it, the simulated wake word does not wake
+  with the voice wake word off, the name change updates the tab, the button, the face and the alerts, and the edited
+  persona reaches the next answer, with a broken header keeping the last valid one. Then: the volume and the voice switch, an item approved by
   click, the conversation opened in Claude Code and the status bar button without and with the simulated helper.
 - It closes only the VS Code it opened and checks that no process with that user folder was left.
 

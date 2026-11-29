@@ -490,6 +490,10 @@ accessibility and automation (apps and windows), screen recording (only if it ne
   - **(to prove)** The behavior over full screen, keyboard focus and the memory it adds.
   - Windows and Linux are left for later: there, an Electron widget would play the same role.
 - The mute button sits on the face and in the status bar, and shows whether it is listening.
+- **The ear is the only listening control on the face (decided on 29/11/2026).** Listening means the voice wake word,
+  when that setting is on, plus the follow-up window after an answer. Mute closes the microphone. The tooltip says
+  this, with the first wake phrase when the wake word is on. The bell of the voice wake word left the face: it decided
+  the same thing as the ear.
 - **The face buttons are discreet (decided):** icon only, small, with no label and no fill, with the tooltip on hover.
   The name of each one still exists for screen readers.
 - **Each button has its own drawing (decided on 28/11/2026).** The microphone is you talking to it. The ear is it
@@ -709,14 +713,17 @@ conversation, and not while listening for the wake word.
   appears by itself whenever a process records the microphone, and Control Center says which one. On Windows, the
   microphone icon appears in the tray the same way. The assistant does not hide or bypass this notice. The name that
   appears is the helper's ("Crowd Control"), fixed in the package; the assistant's name changes in the settings.
-- **The voice wake word turns on and off (decided).** It is a setting, with a switch on the face and a VS Code command.
+- **The voice wake word turns on and off (decided).** It is a setting, with a switch in the settings screen and a VS Code
+  command. Since 29/11/2026 it has no switch on the face: the ear is the only listening control there.
   - **Off:** nothing listens in the background, the microphone is released and the system icon is off. You talk to it
     through the face button or the shortcut: the microphone opens when you press and closes when you finish.
   - **On:** the listening of section 4.1.
   - The rest does not change: its voice, going quiet, voice authorization and the face work in both modes.
   - It turns it on and off itself when you ask, under the settings rule of section 2. Turning it off asks for no
     authorization, like every request to listen less.
-  - Mute is something else: it is for the moment, and it also cuts the button and the shortcut until you remove it.
+  - Mute is something else: it is for the moment, and closes the microphone. Since 29/11/2026 the button and the
+    shortcut still work on mute: a press opens the microphone for that one phrase, and the mute comes back once it is
+    heard. Nothing else listens during that press, and no follow-up window opens after the answer.
 - **The wake word only wakes; after that the conversation stays open (decided).**
   - Awake, it hears whatever you say without the wake phrase: its answer, your next utterance, and so on.
   - **It goes back to sleep when you stay silent for a while.** The time counts from the end of its speech. The
