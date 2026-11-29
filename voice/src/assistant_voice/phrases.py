@@ -15,7 +15,7 @@ SPELLING_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 PORTUGUESE_INTERJECTION_SPELLINGS: Mapping[str, tuple[str, ...]] = {
-    "ei": ("e", "e ai", "em", "ok", "hey"),
+    "ei": ("e", "e ai", "em", "ok", "hey", "eita"),
     "o": ("oh", "ou", "ao", "opa"),
 }
 
@@ -27,6 +27,14 @@ def expand_wake_phrases(templates: Sequence[str], name: str) -> tuple[str, ...]:
             raise ValueError(f"wake phrase without {NAME_PLACEHOLDER}: {template!r}")
         expanded.append(template.replace(NAME_PLACEHOLDER, name))
     return tuple(expanded)
+
+
+def written_wake_phrases(templates: Sequence[str], name: str) -> str:
+    sentences = []
+    for template in templates:
+        sentence = template.replace(f" {NAME_PLACEHOLDER}", f", {NAME_PLACEHOLDER}").replace(NAME_PLACEHOLDER, name)
+        sentences.append(sentence[:1].upper() + sentence[1:] + ".")
+    return " ".join(sentences)
 
 
 def spelling_key(word: str) -> str:

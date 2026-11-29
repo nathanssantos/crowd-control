@@ -82,3 +82,21 @@ def test_the_voice_list_is_the_six_offered_voices_with_their_pace():
         ("bm_george", 0.95),
         ("bm_lewis", 0.92),
     ]
+
+
+def test_wake_diagnose_turns_the_diagnostics_on_and_off_and_refuses_anything_else():
+    calls = []
+    process = SimpleNamespace(
+        engine=SimpleNamespace(set_wake_diagnostics=lambda enabled: calls.append(enabled) or (1000.5 if enabled else None))
+    )
+    assert VoiceProcess.handle(process, Command(1, "wake.diagnose", {"enabled": True})) == {
+        "enabled": True,
+        "untilAt": 1000500,
+    }
+    assert VoiceProcess.handle(process, Command(2, "wake.diagnose", {"enabled": False})) == {
+        "enabled": False,
+        "untilAt": None,
+    }
+    with pytest.raises(CommandError):
+        VoiceProcess.handle(process, Command(3, "wake.diagnose", {"enabled": "yes"}))
+    assert calls == [True, False]

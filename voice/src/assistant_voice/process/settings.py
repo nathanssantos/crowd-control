@@ -4,7 +4,13 @@ from functools import cached_property
 
 from assistant_voice.defaults import DEFAULT_ASSISTANT_NAME, DEFAULT_VOICE, DEFAULT_WAKE_PHRASE_TEMPLATES
 from assistant_voice.glossary import build_initial_prompt
-from assistant_voice.phrases import NAME_PLACEHOLDER, WakePhraseMatcher, expand_wake_phrases, spelling_key
+from assistant_voice.phrases import (
+    NAME_PLACEHOLDER,
+    WakePhraseMatcher,
+    expand_wake_phrases,
+    spelling_key,
+    written_wake_phrases,
+)
 from assistant_voice.vocabulary import Vocabulary
 from assistant_voice.voices import OFFERED_VOICE_IDS, VOICE_CATALOG, speaks_english
 
@@ -53,6 +59,10 @@ class VoiceSettings:
     @cached_property
     def wake_prompt(self) -> str:
         return build_initial_prompt(extra_terms=(*self.glossary, self.name))
+
+    @cached_property
+    def lone_phrase_prompt(self) -> str:
+        return written_wake_phrases(self.wake_phrases, self.name)
 
     @cached_property
     def vocabulary(self) -> Vocabulary:

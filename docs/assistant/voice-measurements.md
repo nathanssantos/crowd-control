@@ -600,6 +600,57 @@ times each, whisper large loaded), from the end of the utterance to `utterance`:
 (`packages/assistant-gate/src/settings.ts`), and reaches the voice process through `configure` (the pipeline passes it
 on). "Espera mais antes de responder" ("Wait longer before answering") changes this number.
 
+## A lone wake phrase that does not wake (round 11)
+
+In the owner's first use of the installed product (29/11/2026), "Ei TARS" said alone did not wake the assistant. Wake
+listening was on, and the small whisper transcribed three clips (1.0 s, 7.8 s and 0.9 s), but no `wake` came out. No
+recording exists of what the small whisper wrote.
+
+**Where it is lost.** It is lost in the small whisper's text, not in the speech detector or in the drop rules. The
+measurement covered 684 scenes: 114 lone phrases ("Ei, Tars.", "Oi, Tars.", "Ô, Tars.", 0.55 to 1.12 s), each at 3
+levels and with or without a breath before. The phrases came from the corpus, 7 macOS voices at 3 rates and 3 Kokoro
+voices at 3 speeds. They ran through the voice engine with the settings the service sends (the service's glossary, the
+name `TARS`, the three phrases). The detector passed every one. The drop rules (`littleVoice`, `notSpeech`,
+`fillerOnly`, interjections) are not on the wake path. **379 of 684 woke (55%)**: loud 163/228, normal 131/228, quiet
+85/228. Every miss was the matcher finding no phrase in what the small whisper wrote.
+
+**What the small whisper writes.** The wake prompt is "Conversa de um desenvolvedor com o assistente. Termos usados:
+<glossary>, TARS.". It pulls the short phrase toward the glossary and toward invented sentences: "E está." (21 times),
+"O que é isso?" (13), "Pull request." (12), "O site.", "Eita!", "Opsar.", "Goitares.", "O Flash.", "A TARS.". Without
+the glossary, 60% woke; with the large whisper and the same prompt, 64 of 114. With only the phrases as prompt ("Ei,
+TARS. Oi, TARS. Ô, TARS."), 106 of 114 woke. But that prompt alone made the small whisper echo it over speech from a
+video-like stream: 19 false wakes in 9 streams of 90 s.
+
+**The rule.** The first hearing stays as it was. A second hearing happens only when all of these hold:
+- the utterance has no wake phrase;
+- it is 1.5 s or shorter;
+- it starts and ends in quiet: the loudest of its first and last 3 frames is under 30% of its loudest frame (real
+  phrases: 8.4% at most; the echoes in the video stream: 68% or more);
+- what the first hearing wrote has 4 syllables or fewer, and is not only reply words (`ok`, `sim`, `tá`...).
+
+The second hearing transcribes the same audio again with only the phrases as prompt. It wakes only when that text is
+exactly one phrase, with nothing before or after it. "Eita" is now also accepted for "ei": the small whisper wrote
+"Eita, TARS." for 6 of the 8 phrases the second hearing still missed.
+
+| | Before | After |
+|---|---|---|
+| Lone phrases that wake | 379/684 (55%) | **634/684 (93%)** |
+| loud / normal / quiet | 163 / 131 / 85 of 228 | 217 / 214 / 203 of 228 |
+| Phrases of 0.7 s or less | 115/198 | 181/198 |
+| False wakes: 163 requests and sentences | 0 | 0 |
+| False wakes: 48 short answers | 1 ("Tá." written "TARS.") | 1 (the same) |
+| False wakes: 141 stretches of keyboard, thumps, room and system sounds | 0 | 0 |
+| False wakes: 9 video-like streams of 90 s (speech, quiet, with typing) | 0 | 0 |
+
+The second hearing costs one more small transcription, about 0.2 s, only for short quiet-edged utterances with no
+phrase. Without the syllable cap, one short sentence in the video stream ("Para listar os loops.") woke as "Oi, TARS.";
+the cap removes it and costs 17 of the 684 phrases. The voices are synthetic: a real room, a real microphone and the
+owner's own voice have not been measured. The tool is `python -m assistant_voice.measurement.bench_lone_wake`.
+
+**Seeing a missed wake.** `wake.diagnose` turns on, for 5 minutes, a `wake.heard` event for every speech that wake
+listening hears. It says what the small whisper wrote, what the second hearing wrote, and why it did not wake (`woke`,
+`noWakePhrase`, `tooLittleVoice`). Nothing is written to disk.
+
 ## What this tells the plan
 
 - **The large fits on this machine,** with processor to spare: 0.8 to 1.1 s per utterance. With Kokoro, the detector
