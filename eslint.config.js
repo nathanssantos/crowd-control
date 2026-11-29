@@ -5,6 +5,7 @@ import reactRefresh from 'eslint-plugin-react-refresh';
 import regexp from 'eslint-plugin-regexp';
 import sonarjs from 'eslint-plugin-sonarjs';
 import globals from 'globals';
+import jsxA11y from 'eslint-plugin-jsx-a11y';
 import tseslint from 'typescript-eslint';
 import noComments from './tools/eslint/no-comments.js';
 
@@ -276,6 +277,11 @@ export default tseslint.config(
     files: SOURCES,
     ignores: TESTS,
     rules: SIZE_LIMITS,
+  },
+  {
+    files: ['apps/web/src/**/*.tsx', 'packages/ui/src/**/*.tsx'],
+    ignores: TESTS,
+    ...jsxA11y.flatConfigs.recommended,
   },
   {
     files: ['**/*.test.{ts,tsx}'],
