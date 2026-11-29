@@ -3,7 +3,7 @@ import type { SoundLevels, TalkAction, UserUtterance } from '@crowd-control/prot
 export type MicrophoneUtterance = Extract<UserUtterance, { source: 'microphone' }>;
 
 export type VoiceEvent =
-  | { kind: 'wake'; phrase: string; at: string }
+  | { kind: 'wake'; phrase: string; at: string; requestFollows?: boolean }
   | { kind: 'speech_started'; at: string; overlapsAssistant: boolean }
   | { kind: 'utterance'; utterance: MicrophoneUtterance }
   | { kind: 'speech_ended'; at: string }

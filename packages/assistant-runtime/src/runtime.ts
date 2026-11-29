@@ -31,6 +31,7 @@ import type {
 const MS_PER_SECOND = 1000;
 const PENDING_WINDOW_MARGIN_SECONDS = 1;
 export const HEALTH_SETTLE_MS = 1000;
+export const REQUEST_TEXT_WAIT_MS = 1000 * 15; // 15 s
 export const TAP_MS = 350;
 export const LISTEN_TIMEOUT_MS = 1000 * 8; // 8 s
 export const TRANSCRIPTION_GRACE_MS = 1000 * 5; // 5 s
@@ -355,11 +356,19 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     );
   };
 
-  const armWindow = () => {
-    if (conversation !== 'open') return;
+  const armConversationTimer = () => {
     arm('conversation', windowSeconds() * MS_PER_SECOND, () => {
+      if (timers.has('request_text')) {
+        armConversationTimer();
+        return;
+      }
       fallAsleep({ tone: true });
     });
+  };
+
+  const armWindow = () => {
+    if (conversation !== 'open') return;
+    armConversationTimer();
     send({
       kind: 'follow_up',
       seconds: windowSeconds(),
@@ -763,6 +772,8 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
         phase = 'listening';
         listenUntilQuiet();
         openConversation();
+        if (event.requestFollows === true)
+          arm('request_text', REQUEST_TEXT_WAIT_MS, () => undefined);
         break;
       case 'speech_started':
         cancelTimer('noise');
@@ -791,9 +802,11 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
         if (beforeSpeech !== null) arm('heard_nothing', HEARD_NOTHING_MS, backFromSpeech);
         break;
       case 'utterance_dropped':
+        cancelTimer('request_text');
         backFromSpeech();
         break;
       case 'utterance':
+        cancelTimer('request_text');
         if (options.takeUtterance?.(event.utterance) === true) break;
         onUtterance(
           event.utterance.text,

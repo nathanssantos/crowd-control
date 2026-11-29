@@ -682,6 +682,7 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
           kind: 'wake',
           phrase: event.data.phrase,
           at: isoFromEpochMs(event.data.audioEndAt ?? event.at),
+          ...(event.data.utteranceId === undefined ? {} : { requestFollows: true }),
         });
         if (event.data.utteranceId !== undefined) requestAudioEnded();
         return;
