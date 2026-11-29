@@ -4,10 +4,15 @@ import { signIn } from './support.ts';
 const STILL_AT = 2.2;
 const LEVEL = 0.6;
 const SMOOTHING_COLUMNS = 3;
+const RECORDED_MOMENTS = ['0.5', '1', '1.5', '2', '2.5', '3'];
+const HIGHEST_SHARE = 0.85;
+const LOUDEST_SHARE = 0.3;
+const QUIETEST_SHARE = 0.5;
 
 interface Trace {
   extrema: number;
   height: number;
+  room: number;
 }
 
 async function traceOf(page: Page, query: Record<string, string>): Promise<Trace> {
@@ -65,7 +70,11 @@ async function traceOf(page: Page, query: Record<string, string>): Promise<Trace
         if (rising !== null && up !== rising) extrema += 1;
         rising = up;
       }
-      return { extrema, height: Math.max(...smooth) - Math.min(...smooth) };
+      return {
+        extrema,
+        height: Math.max(...smooth) - Math.min(...smooth),
+        room: image.height,
+      };
     },
     { shot: png, smoothing: SMOOTHING_COLUMNS },
   );
@@ -91,3 +100,31 @@ for (const look of ['listening', 'speaking']) {
     expect(calm.height).toBeLessThan(moving.height);
   });
 }
+
+test('the recorded voice: a vowel and a consonant draw different lines, and a pause is quieter', async ({
+  page,
+}) => {
+  await signIn(page);
+  const vowel = await traceOf(page, { look: 'speaking', spectrum: 'vowel', still: '0.6' });
+  const consonant = await traceOf(page, { look: 'speaking', spectrum: 'consonant', still: '0.6' });
+  const pause = await traceOf(page, { look: 'speaking', spectrum: 'quietRoom', still: '0.6' });
+  expect(consonant.extrema).toBeGreaterThan(vowel.extrema * 2);
+  expect(pause.height).toBeLessThan(vowel.height / 3);
+  expect(pause.height).toBeGreaterThan(0);
+});
+
+test('the recorded voice lifts the line when it is loud, lowers it in the pauses, and never holds it at the top', async ({
+  page,
+}) => {
+  await signIn(page);
+  const heights: number[] = [];
+  let room = 0;
+  for (const still of RECORDED_MOMENTS) {
+    const trace = await traceOf(page, { look: 'speaking', spectrum: 'assistantSpeaking', still });
+    heights.push(trace.height);
+    room = trace.room;
+  }
+  expect(Math.max(...heights)).toBeLessThan(room * HIGHEST_SHARE);
+  expect(Math.max(...heights)).toBeGreaterThan(room * LOUDEST_SHARE);
+  expect(Math.min(...heights)).toBeLessThan(Math.max(...heights) * QUIETEST_SHARE);
+});

@@ -66,6 +66,14 @@ export function heardSpectrum(
   return Float32Array.from(bands, (band) => Math.min(Math.max(band, 0), 1) * share);
 }
 
+const LOUD_BAND_RMS = 0.45;
+
+export function loudnessOf(bands: readonly number[] | undefined, level: number): number {
+  if (bands?.length !== SPECTRUM_BANDS) return level;
+  const squares = bands.reduce((sum, band) => sum + Math.min(Math.max(band, 0), 1) ** 2, 0);
+  return Math.min(Math.sqrt(squares / SPECTRUM_BANDS) / LOUD_BAND_RMS, 1);
+}
+
 export function spectrumToward(
   current: Float32Array | null,
   heard: Float32Array | null,

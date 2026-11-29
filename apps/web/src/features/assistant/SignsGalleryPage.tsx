@@ -18,11 +18,18 @@ import {
   type GallerySize,
   galleryQueryOf,
 } from './signsGalleryQuery.ts';
-import { SPECTRUM_PRESETS, type SpectrumPreset, spectrumOf } from './spectrumPresets.ts';
+import {
+  SPECTRUM_FRAME_MS,
+  recordedLevelOf,
+  SPECTRUM_PRESETS,
+  type SpectrumPreset,
+  spectrumOf,
+} from './spectrumPresets.ts';
 import { THEME_LINE_COLOR } from './tokenColors.ts';
 
 const words = messages.signsGallery;
 const WHOLE = 100;
+const MS_PER_SECOND = 1000;
 
 const FACE_FRAMES: Record<GallerySize, string> = {
   compact: 'size-42 rounded-full',
@@ -69,14 +76,25 @@ export function SignsGalleryPage() {
   useDocumentTitle(words.title);
 
   useEffect(() => {
-    const bands = spectrumOf(spectrum);
-    levels.current = {
-      input: level,
-      output: level,
-      at: 0,
-      ...(bands === null ? {} : { inputBands: bands, outputBands: bands }),
+    const started = performance.now();
+    const feed = () => {
+      const elapsedMs =
+        asked.stillAt === null ? performance.now() - started : asked.stillAt * MS_PER_SECOND;
+      const bands = spectrumOf(spectrum, elapsedMs);
+      const heard = recordedLevelOf(spectrum, elapsedMs) ?? level;
+      levels.current = {
+        input: heard,
+        output: heard,
+        at: 0,
+        ...(bands === null ? {} : { inputBands: bands, outputBands: bands }),
+      };
     };
-  }, [level, spectrum]);
+    feed();
+    const timer = setInterval(feed, SPECTRUM_FRAME_MS);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [level, spectrum, asked.stillAt]);
 
   const percent = Math.round(level * WHOLE);
   const write = (event: SyntheticEvent) => {
@@ -150,7 +168,7 @@ export function SignsGalleryPage() {
           />
           <Select
             size="sm"
-            className="w-44"
+            className="w-60"
             label={words.spectrum}
             value={spectrum}
             onValueChange={(value) => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SPECTRUM_BANDS } from './faceMotion.ts';
-import { spectrumOf } from './spectrumPresets.ts';
+import { recordedLevelOf, SPECTRUM_FRAME_MS, spectrumOf } from './spectrumPresets.ts';
 
 function loudest(bands: number[] | null): number {
   const values = bands ?? [];
@@ -27,5 +27,30 @@ describe('the spectra the gallery can feed', () => {
   it('silence is all zeros, and no spectrum is no spectrum at all', () => {
     expect(spectrumOf('silence')?.every((band) => band === 0)).toBe(true);
     expect(spectrumOf('none')).toBeNull();
+  });
+
+  it('a recording plays its frames in time, and starts again at the end', () => {
+    const first = spectrumOf('assistantSpeaking', 0);
+    const next = spectrumOf('assistantSpeaking', SPECTRUM_FRAME_MS);
+    expect(first).toHaveLength(SPECTRUM_BANDS);
+    expect(next).not.toEqual(first);
+    const lap = Array.from({ length: 1000 }, (_, frame) =>
+      spectrumOf('vowel', frame * SPECTRUM_FRAME_MS),
+    );
+    const again = lap.findIndex((bands, frame) => frame > 0 && bands === lap[0]);
+    expect(again).toBeGreaterThan(1);
+  });
+
+  it('the recorded quiet room is silence, and the recorded consonants are louder up high', () => {
+    expect(spectrumOf('quietRoom', 0)?.every((band) => band === 0)).toBe(true);
+    const high = (bands: number[] | null) => (bands ?? []).slice(16).reduce((a, b) => a + b, 0);
+    const low = (bands: number[] | null) => (bands ?? []).slice(0, 6).reduce((a, b) => a + b, 0);
+    const consonant = spectrumOf('consonant', 0);
+    expect(high(consonant)).toBeGreaterThan(low(consonant));
+  });
+
+  it('a recording carries its own level, and a drawn spectrum has none', () => {
+    expect(recordedLevelOf('assistantSpeaking', 0)).toBeGreaterThan(0);
+    expect(recordedLevelOf('lowVoice', 0)).toBeNull();
   });
 });
