@@ -15,7 +15,7 @@ const TOKEN_SHAPES: readonly RegExp[] = [
 const CREDENTIAL_IN_ADDRESS = /(\/\/[^\s:/@]+:)[^\s/@]+@/g;
 const AUTHORIZATION = /\b(bearer|basic)\s+[\w+./=~-]{6,}/gi;
 const NAMED_SECRET =
-  /\b([\w-]*(?:password|passwd|secret|token|api[_-]?key|credential)[\w-]*)(["']?\s*[:=]\s*["']?)[^\s"',;&]+/gi;
+  /\b([\w-]*(?:password|passwd|secret|token|apikey|api_key|api-key|credential)[\w-]*)(["']?\s*[:=]\s*["']?)[^\s"',;&]+/gi;
 const SECRET_OPTION = /(--(?:password|token|secret|api-key)\s+)\S+/gi;
 
 export function withSecretsMasked(text: string): string {
