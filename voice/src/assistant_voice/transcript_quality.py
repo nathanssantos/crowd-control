@@ -62,7 +62,8 @@ def foreign_letter_share(text: str) -> float:
         1
         for word in words
         if any(
-            LETTER.match(char) and unicodedata.normalize("NFC", char.lower()) not in PORTUGUESE_AND_ENGLISH_LETTERS
+            LETTER.match(char)
+            and unicodedata.normalize("NFC", char.lower()) not in PORTUGUESE_AND_ENGLISH_LETTERS
             for char in word
         )
     )

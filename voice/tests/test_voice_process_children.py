@@ -19,7 +19,11 @@ def test_a_killed_voice_process_leaves_no_whisper_server_behind():
         assert time.monotonic() < deadline
         time.sleep(0.1)
     client.request("model.load", {"model": "whisperLarge"})
-    client.wait_event("model.state", 120, where=lambda data: data["model"] == "whisperLarge" and data["state"] == "ready")
+    client.wait_event(
+        "model.state",
+        120,
+        where=lambda data: data["model"] == "whisperLarge" and data["state"] == "ready",
+    )
     children = client.request("voice.hello")["result"]["children"]
     pids = [child["pid"] for child in children]
     assert {child["model"] for child in children} == {"whisperSmall", "whisperLarge"}
@@ -28,7 +32,14 @@ def test_a_killed_voice_process_leaves_no_whisper_server_behind():
     os.kill(voice.process.pid, signal.SIGKILL)
     voice.process.wait()
     deadline = time.monotonic() + CHILD_EXIT_SECONDS
-    while time.monotonic() < deadline and any(psutil.pid_exists(pid) and psutil.Process(pid).status() != psutil.STATUS_ZOMBIE for pid in pids):
+    while time.monotonic() < deadline and any(
+        psutil.pid_exists(pid) and psutil.Process(pid).status() != psutil.STATUS_ZOMBIE
+        for pid in pids
+    ):
         time.sleep(0.1)
-    alive = [pid for pid in pids if psutil.pid_exists(pid) and psutil.Process(pid).status() != psutil.STATUS_ZOMBIE]
+    alive = [
+        pid
+        for pid in pids
+        if psutil.pid_exists(pid) and psutil.Process(pid).status() != psutil.STATUS_ZOMBIE
+    ]
     assert alive == []

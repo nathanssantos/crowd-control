@@ -29,7 +29,11 @@ def digest_file(path: Path) -> FileDigests:
 
 def published_checksum_matches(published_checksum: str, digests: FileDigests) -> bool:
     kind, _, expected = published_checksum.partition(":")
-    actual = {"sha256": digests.sha256, "sha1": digests.sha1, "git-blob-sha1": digests.git_blob_sha1}.get(kind)
+    actual = {
+        "sha256": digests.sha256,
+        "sha1": digests.sha1,
+        "git-blob-sha1": digests.git_blob_sha1,
+    }.get(kind)
     if actual is None:
         raise ValueError(f"unknown checksum kind: {kind}")
     return actual == expected

@@ -60,7 +60,9 @@ def resample(pcm: Pcm, target_rate: int) -> Pcm:
     if pcm.sample_rate == target_rate:
         return pcm
     divisor = gcd(pcm.sample_rate, target_rate)
-    converted = resample_poly(pcm16_to_float(pcm.samples), target_rate // divisor, pcm.sample_rate // divisor)
+    converted = resample_poly(
+        pcm16_to_float(pcm.samples), target_rate // divisor, pcm.sample_rate // divisor
+    )
     return Pcm(float_to_pcm16(converted), target_rate)
 
 

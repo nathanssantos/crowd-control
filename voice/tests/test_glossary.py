@@ -2,7 +2,9 @@ from assistant_voice.glossary import PROMPT_OPENING, build_initial_prompt
 
 
 def test_prompt_lists_projects_then_sessions_then_terms():
-    prompt = build_initial_prompt(project_names=["loja"], session_titles=["testes"], extra_terms=["merge"])
+    prompt = build_initial_prompt(
+        project_names=["loja"], session_titles=["testes"], extra_terms=["merge"]
+    )
     assert prompt == f"{PROMPT_OPENING}loja, testes, merge."
 
 

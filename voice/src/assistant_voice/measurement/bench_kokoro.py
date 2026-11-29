@@ -16,12 +16,17 @@ def run(device: str) -> dict[str, object]:
     from assistant_voice.speech import KokoroSpeaker
 
     speaker = KokoroSpeaker(device=device)
-    result: dict[str, object] = {"device": device, "load_seconds": round(time.monotonic() - started, 2)}
+    result: dict[str, object] = {
+        "device": device,
+        "load_seconds": round(time.monotonic() - started, 2),
+    }
     voices: dict[str, object] = {}
     for voice in DEFAULT_VOICES:
         warmup_started = time.monotonic()
         list(speaker.speak(ANSWERS["one-sentence"], voice=voice))
-        per_answer: dict[str, object] = {"first_call_seconds": round(time.monotonic() - warmup_started, 3)}
+        per_answer: dict[str, object] = {
+            "first_call_seconds": round(time.monotonic() - warmup_started, 3)
+        }
         for label in ("one-sentence", "two-sentences"):
             first_audio, whole_audio, audio_seconds = [], [], 0.0
             for _ in range(REPETITIONS):
@@ -42,7 +47,9 @@ def run(device: str) -> dict[str, object]:
         samples = {}
         for label, text in ANSWERS.items():
             path = samples_dir() / f"{voice}-{label}.wav"
-            write_wav(path, concatenate([spoken.pcm for spoken in speaker.speak(text, voice=voice)]))
+            write_wav(
+                path, concatenate([spoken.pcm for spoken in speaker.speak(text, voice=voice)])
+            )
             samples[label] = str(path)
         per_answer["samples"] = samples
         voices[voice] = per_answer

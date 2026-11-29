@@ -15,7 +15,9 @@ def test_default_name_appears_only_in_the_defaults_module():
         str(path.relative_to(VOICE_PROJECT))
         for folder in SCANNED_FOLDERS
         for path in (VOICE_PROJECT / folder).rglob("*")
-        if path.is_file() and path.suffix in {".py", ".sh", ".toml"} and path.resolve() != defaults_file
+        if path.is_file()
+        and path.suffix in {".py", ".sh", ".toml"}
+        and path.resolve() != defaults_file
         if name_pattern.search(path.read_text(errors="replace"))
     ]
     assert offenders == []

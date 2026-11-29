@@ -1,6 +1,11 @@
 import pytest
 
-from assistant_voice.process.settings import ConfigurationError, VoiceSettings, configure, utterance_terms
+from assistant_voice.process.settings import (
+    ConfigurationError,
+    VoiceSettings,
+    configure,
+    utterance_terms,
+)
 
 BASE = VoiceSettings(name="Vega", wake_phrases=("ei {nome}",))
 
@@ -45,7 +50,11 @@ def test_invalid_settings_are_refused_with_the_field(params, field):
 
 def test_settings_not_mentioned_stay_as_they_were():
     changed = configure(BASE, {"voice": "pm_santa", "playbackSampleRate": 24000})
-    assert (changed.name, changed.voice, changed.playback_sample_rate) == ("Vega", "pm_santa", 24000)
+    assert (changed.name, changed.voice, changed.playback_sample_rate) == (
+        "Vega",
+        "pm_santa",
+        24000,
+    )
 
 
 def test_utterance_terms_are_optional():
@@ -54,10 +63,23 @@ def test_utterance_terms_are_optional():
 
 
 def test_the_vocabulary_follows_skills_projects_sessions_and_focus():
-    settings = configure(BASE, {"skills": ["workflow-loop"], "projects": ["crowd-control", "web-port"], "focusProject": "web-port"})
-    assert settings.vocabulary.canonical_terms()[:3] == ("web-port", "crowd-control", "workflow-loop")
+    settings = configure(
+        BASE,
+        {
+            "skills": ["workflow-loop"],
+            "projects": ["crowd-control", "web-port"],
+            "focusProject": "web-port",
+        },
+    )
+    assert settings.vocabulary.canonical_terms()[:3] == (
+        "web-port",
+        "crowd-control",
+        "workflow-loop",
+    )
     assert "workflow-loop" in settings.english_terms
-    assert settings.request_prompt(("useEffect",)).index("useEffect") < settings.request_prompt().index("web-port")
+    assert settings.request_prompt(("useEffect",)).index(
+        "useEffect"
+    ) < settings.request_prompt().index("web-port")
 
 
 def test_the_end_of_speech_silence_defaults_to_a_second_and_stays_within_bounds():

@@ -35,7 +35,9 @@ class Detection:
 
 
 class StockWakeDetector:
-    def __init__(self, model_path: Path | None = None, *, threshold: float = DETECTOR_THRESHOLD) -> None:
+    def __init__(
+        self, model_path: Path | None = None, *, threshold: float = DETECTOR_THRESHOLD
+    ) -> None:
         from openwakeword.model import Model
 
         path = model_path or OPEN_WAKE_WORD_STOCK_MODEL.path
@@ -77,7 +79,12 @@ def check_window(pcm: Pcm, at_sample: int) -> Pcm:
 
 
 def check_by_transcription(
-    pcm: Pcm, at_sample: int, whisper: WhisperServer, matcher: WakePhraseMatcher, *, prompt: str = ""
+    pcm: Pcm,
+    at_sample: int,
+    whisper: WhisperServer,
+    matcher: WakePhraseMatcher,
+    *,
+    prompt: str = "",
 ) -> CheckResult:
     transcript = whisper.transcribe(check_window(pcm, at_sample), prompt=prompt)
     match = matcher.find(transcript.text)
@@ -117,7 +124,10 @@ class TranscriptionListener:
             utterance = segmenter.push(self._vad.probability(frame))
             if utterance is None:
                 continue
-            clip = Pcm(np.array(pcm.samples[utterance.start_sample : utterance.end_sample]), pcm.sample_rate)
+            clip = Pcm(
+                np.array(pcm.samples[utterance.start_sample : utterance.end_sample]),
+                pcm.sample_rate,
+            )
             transcript = self._whisper.transcribe(clip, prompt=self._prompt)
             yield HeardWake(
                 utterance.start_sample,

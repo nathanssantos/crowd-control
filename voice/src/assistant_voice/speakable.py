@@ -5,9 +5,32 @@ from dataclasses import dataclass
 from num2words import num2words
 
 PORTUGUESE_LETTER_NAMES = {
-    "a": "á", "b": "bê", "c": "cê", "d": "dê", "e": "é", "f": "efe", "g": "gê", "h": "agá", "i": "i",
-    "j": "jota", "k": "cá", "l": "ele", "m": "eme", "n": "ene", "o": "ó", "p": "pê", "q": "quê", "r": "erre",
-    "s": "esse", "t": "tê", "u": "u", "v": "vê", "w": "dáblio", "x": "xis", "y": "ípsilon", "z": "zê",
+    "a": "á",
+    "b": "bê",
+    "c": "cê",
+    "d": "dê",
+    "e": "é",
+    "f": "efe",
+    "g": "gê",
+    "h": "agá",
+    "i": "i",
+    "j": "jota",
+    "k": "cá",
+    "l": "ele",
+    "m": "eme",
+    "n": "ene",
+    "o": "ó",
+    "p": "pê",
+    "q": "quê",
+    "r": "erre",
+    "s": "esse",
+    "t": "tê",
+    "u": "u",
+    "v": "vê",
+    "w": "dáblio",
+    "x": "xis",
+    "y": "ípsilon",
+    "z": "zê",
 }
 INTERJECTION_RESPELLINGS = {"ô": "oh", "ei": "êi"}
 
@@ -113,7 +136,11 @@ RULES: tuple[Rule, ...] = (
 )
 
 
-def _apply(pieces: list[_Piece], pattern: re.Pattern[str], replace: Callable[[re.Match[str]], _Piece | None]) -> list[_Piece]:
+def _apply(
+    pieces: list[_Piece],
+    pattern: re.Pattern[str],
+    replace: Callable[[re.Match[str]], _Piece | None],
+) -> list[_Piece]:
     result: list[_Piece] = []
     for piece in pieces:
         if piece.final:
@@ -134,7 +161,9 @@ def _apply(pieces: list[_Piece], pattern: re.Pattern[str], replace: Callable[[re
 
 
 def _term_pattern(english_terms: Iterable[str]) -> re.Pattern[str] | None:
-    spoken = sorted({_words(term).casefold() for term in english_terms if term.strip()}, key=len, reverse=True)
+    spoken = sorted(
+        {_words(term).casefold() for term in english_terms if term.strip()}, key=len, reverse=True
+    )
     if not spoken:
         return None
     alternatives = "|".join(r"[\s_-]+".join(map(re.escape, term.split())) for term in spoken)
@@ -158,12 +187,18 @@ def speakable_segments(
     pieces = [_Piece(text)]
     name_pattern = _name_pattern(keep_words)
     if name_pattern is not None:
-        pieces = _apply(pieces, name_pattern, lambda match: _Piece(spoken_as_word(match.group(0)), final=True))
+        pieces = _apply(
+            pieces, name_pattern, lambda match: _Piece(spoken_as_word(match.group(0)), final=True)
+        )
     for pattern, rule in RULES:
         pieces = _apply(pieces, pattern, lambda match, rule=rule: _Piece(rule(match), final=True))
     term_pattern = _term_pattern(english_terms)
     if term_pattern is not None:
-        pieces = _apply(pieces, term_pattern, lambda match: _Piece(_words(match.group(0)), english=True, final=True))
+        pieces = _apply(
+            pieces,
+            term_pattern,
+            lambda match: _Piece(_words(match.group(0)), english=True, final=True),
+        )
     pieces = _apply(pieces, ACRONYM, lambda match: _Piece(spelled(match.group(0)), final=True))
     pieces = _apply(pieces, IDENTIFIER, lambda match: _Piece(_words(match.group(0)), final=True))
     pieces = _apply(pieces, INTERJECTION, lambda match: _Piece(_interjection(match), final=True))
@@ -176,5 +211,11 @@ def speakable_segments(
     return segments
 
 
-def speakable_text(text: str, english_terms: Sequence[str] = (), keep_words: Sequence[str] = ()) -> str:
-    return " ".join("".join(segment.text for segment in speakable_segments(text, english_terms, keep_words)).split())
+def speakable_text(
+    text: str, english_terms: Sequence[str] = (), keep_words: Sequence[str] = ()
+) -> str:
+    return " ".join(
+        "".join(
+            segment.text for segment in speakable_segments(text, english_terms, keep_words)
+        ).split()
+    )

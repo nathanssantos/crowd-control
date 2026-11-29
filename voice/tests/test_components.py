@@ -21,7 +21,16 @@ NAME_PROMPT = build_initial_prompt(extra_terms=(TEST_NAME,))
 def render(tmp_path: Path, text: str, voice: str = "Eddy (Português (Brasil))") -> Pcm:
     path = tmp_path / f"{abs(hash((text, voice)))}.wav"
     subprocess.run(
-        ["say", "-v", voice, "--file-format=WAVE", f"--data-format=LEI16@{SPEECH_SAMPLE_RATE}", "-o", str(path), text],
+        [
+            "say",
+            "-v",
+            voice,
+            "--file-format=WAVE",
+            f"--data-format=LEI16@{SPEECH_SAMPLE_RATE}",
+            "-o",
+            str(path),
+            text,
+        ],
         check=True,
     )
     return read_wav(path)
@@ -39,7 +48,9 @@ def matcher():
 
 
 def test_transcription_turns_portuguese_speech_into_text(tmp_path, small_whisper):
-    transcript = small_whisper.transcribe(render(tmp_path, "Abre o loop da loja."), prompt="Termos: loop, loja.")
+    transcript = small_whisper.transcribe(
+        render(tmp_path, "Abre o loop da loja."), prompt="Termos: loop, loja."
+    )
     assert "loja" in transcript.text.casefold()
 
 
@@ -49,9 +60,18 @@ def test_transcription_refuses_audio_that_is_not_16_khz(small_whisper):
 
 
 def test_speech_comes_out_one_sentence_at_a_time():
-    spoken = list(KokoroSpeaker().speak("O build passou sem erro. Quer que eu avise o time?", voice="pm_santa"))
-    assert [item.sentence for item in spoken] == ["O build passou sem erro.", "Quer que eu avise o time?"]
-    assert all(item.pcm.sample_rate == KOKORO_SAMPLE_RATE and item.pcm.seconds > 0.5 for item in spoken)
+    spoken = list(
+        KokoroSpeaker().speak(
+            "O build passou sem erro. Quer que eu avise o time?", voice="pm_santa"
+        )
+    )
+    assert [item.sentence for item in spoken] == [
+        "O build passou sem erro.",
+        "Quer que eu avise o time?",
+    ]
+    assert all(
+        item.pcm.sample_rate == KOKORO_SAMPLE_RATE and item.pcm.seconds > 0.5 for item in spoken
+    )
 
 
 def test_vad_finds_each_utterance_between_silences(tmp_path):
@@ -72,16 +92,24 @@ def test_stock_detector_fires_on_its_phrase_and_not_on_portuguese(tmp_path):
     assert not list(detector.stream(concatenate([silence(1.0), other, silence(1.0)])))
 
 
-def test_check_by_transcription_accepts_the_phrase_and_refuses_other_speech(tmp_path, small_whisper, matcher):
+def test_check_by_transcription_accepts_the_phrase_and_refuses_other_speech(
+    tmp_path, small_whisper, matcher
+):
     phrase = concatenate([silence(0.5), render(tmp_path, f"Ei, {TEST_NAME}."), silence(0.5)])
-    accepted = check_by_transcription(phrase, len(phrase.samples) - 4000, small_whisper, matcher, prompt=NAME_PROMPT)
+    accepted = check_by_transcription(
+        phrase, len(phrase.samples) - 4000, small_whisper, matcher, prompt=NAME_PROMPT
+    )
     assert accepted.accepted, accepted.transcript.text
     other = concatenate([silence(0.5), render(tmp_path, "Ei, tá pronto o café?"), silence(0.5)])
-    refused = check_by_transcription(other, len(other.samples) - 4000, small_whisper, matcher, prompt=NAME_PROMPT)
+    refused = check_by_transcription(
+        other, len(other.samples) - 4000, small_whisper, matcher, prompt=NAME_PROMPT
+    )
     assert not refused.accepted, refused.transcript.text
 
 
-def test_listening_by_transcription_wakes_on_the_phrase_and_keeps_the_request(tmp_path, small_whisper, matcher):
+def test_listening_by_transcription_wakes_on_the_phrase_and_keeps_the_request(
+    tmp_path, small_whisper, matcher
+):
     stream = concatenate(
         [
             silence(1.0),
@@ -91,7 +119,11 @@ def test_listening_by_transcription_wakes_on_the_phrase_and_keeps_the_request(tm
             silence(1.0),
         ]
     )
-    heard = list(TranscriptionListener(SileroVad(), small_whisper, matcher, prompt=NAME_PROMPT).listen(stream))
+    heard = list(
+        TranscriptionListener(SileroVad(), small_whisper, matcher, prompt=NAME_PROMPT).listen(
+            stream
+        )
+    )
     woken = [item for item in heard if item.match is not None]
     assert len(woken) == 1, [item.transcript.text for item in heard]
     assert "loja" in woken[0].match.remainder
@@ -115,7 +147,9 @@ def test_a_sentence_that_already_has_the_placeholder_word_still_gets_english_pho
 
 def test_spoken_sentences_keep_the_caption_and_the_speakable_form(speaker):
     spoken = list(speaker.speak("Abre o PR #480.", voice="pm_alex"))
-    assert [(item.sentence, item.spoken) for item in spoken] == [("Abre o PR #480.", "Abre o pê erre quatrocentos e oitenta.")]
+    assert [(item.sentence, item.spoken) for item in spoken] == [
+        ("Abre o PR #480.", "Abre o pê erre quatrocentos e oitenta.")
+    ]
 
 
 def test_an_upper_case_name_is_spoken_as_a_word_not_spelled(speaker):

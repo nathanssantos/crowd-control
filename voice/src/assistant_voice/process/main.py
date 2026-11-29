@@ -51,7 +51,11 @@ class VoiceProcess:
             timeline=self.timeline,
         )
         self.player = SpeechPlayer(
-            helper_dir / "playback.sock", self.kokoro, self.timeline, self.emit, lambda: self.engine.settings
+            helper_dir / "playback.sock",
+            self.kokoro,
+            self.timeline,
+            self.emit,
+            lambda: self.engine.settings,
         )
         self.capture = CaptureReader(helper_dir / "capture.sock", self.engine, self.emit)
 
@@ -65,7 +69,9 @@ class VoiceProcess:
         self.kokoro.load_in_background()
         self.capture.start()
         threading.Thread(target=self._transcribe_forever, name="transcriber", daemon=True).start()
-        threading.Thread(target=self._unload_idle_forever, name="idle-unloader", daemon=True).start()
+        threading.Thread(
+            target=self._unload_idle_forever, name="idle-unloader", daemon=True
+        ).start()
 
     def _transcribe_forever(self) -> None:
         while not self._stopping.is_set():
@@ -77,10 +83,19 @@ class VoiceProcess:
             self.engine.expire_push_to_talk()
 
     def children(self) -> list[dict[str, object]]:
-        return [{"model": model.name, "pid": pid} for model in (self.small, self.large) for pid in model.pids()]
+        return [
+            {"model": model.name, "pid": pid}
+            for model in (self.small, self.large)
+            for pid in model.pids()
+        ]
 
     def models(self) -> dict[str, str]:
-        return {"vad": READY, SMALL_MODEL: self.small.state, LARGE_MODEL: self.large.state, "kokoro": self.kokoro.state}
+        return {
+            "vad": READY,
+            SMALL_MODEL: self.small.state,
+            LARGE_MODEL: self.large.state,
+            "kokoro": self.kokoro.state,
+        }
 
     def _model(self, params: dict[str, object]) -> WhisperRuntime:
         name = params.get("model")
@@ -88,7 +103,9 @@ class VoiceProcess:
             return self.large
         if name == SMALL_MODEL:
             return self.small
-        raise CommandError("param.invalid", f"model must be {LARGE_MODEL} or {SMALL_MODEL}", param="model")
+        raise CommandError(
+            "param.invalid", f"model must be {LARGE_MODEL} or {SMALL_MODEL}", param="model"
+        )
 
     def handle(self, command: Command) -> dict[str, object]:
         params = command.params
@@ -118,7 +135,9 @@ class VoiceProcess:
         if command.name == "wake.set":
             enabled = params.get("enabled")
             if not isinstance(enabled, bool):
-                raise CommandError("param.invalid", "enabled must be true or false", param="enabled")
+                raise CommandError(
+                    "param.invalid", "enabled must be true or false", param="enabled"
+                )
             self.engine.wake_listening = enabled
             return {"wakeListening": enabled}
         if command.name == "capture.reset":
@@ -129,9 +148,15 @@ class VoiceProcess:
             mode = params.get("mode", HOLD_MODE)
             timeout = params.get("timeoutSeconds", DEFAULT_TAP_TIMEOUT_SECONDS)
             if isinstance(timeout, bool) or not isinstance(timeout, int | float) or timeout <= 0:
-                raise CommandError("param.invalid", "timeoutSeconds must be a positive number", param="timeoutSeconds")
+                raise CommandError(
+                    "param.invalid",
+                    "timeoutSeconds must be a positive number",
+                    param="timeoutSeconds",
+                )
             if mode not in PUSH_TO_TALK_MODES:
-                raise CommandError("param.invalid", f"mode must be one of {list(PUSH_TO_TALK_MODES)}", param="mode")
+                raise CommandError(
+                    "param.invalid", f"mode must be one of {list(PUSH_TO_TALK_MODES)}", param="mode"
+                )
             try:
                 silence = end_of_speech_ms(params) if "endOfSpeechMs" in params else None
                 self.engine.open_push_to_talk(
@@ -155,11 +180,21 @@ class VoiceProcess:
             return {"id": self.engine.cancel_push_to_talk()}
         if command.name == "speak":
             text = params.get("text")
-            if not isinstance(text, str) or not text.strip() or len(text) > MAXIMUM_SPEECH_CHARACTERS:
-                raise CommandError("param.invalid", f"text must have 1 to {MAXIMUM_SPEECH_CHARACTERS} characters", param="text")
+            if (
+                not isinstance(text, str)
+                or not text.strip()
+                or len(text) > MAXIMUM_SPEECH_CHARACTERS
+            ):
+                raise CommandError(
+                    "param.invalid",
+                    f"text must have 1 to {MAXIMUM_SPEECH_CHARACTERS} characters",
+                    param="text",
+                )
             voice = params.get("voice", self.engine.settings.voice)
             if voice not in KOKORO_VOICES:
-                raise CommandError("param.invalid", f"voice must be one of {sorted(KOKORO_VOICES)}", param="voice")
+                raise CommandError(
+                    "param.invalid", f"voice must be one of {sorted(KOKORO_VOICES)}", param="voice"
+                )
             speech_id = str(params.get("id") or uuid.uuid4().hex[:12])
             self.player.speak(SpeechRequest(speech_id, text, str(voice)))
             return {"id": speech_id}
@@ -204,7 +239,9 @@ def _uptime_to_epoch(uptime_ns: object) -> float | None:
     if uptime_ns is None:
         return None
     if isinstance(uptime_ns, bool) or not isinstance(uptime_ns, int):
-        raise CommandError("param.invalid", "uptime values are integer nanoseconds", param="uptimeNs")
+        raise CommandError(
+            "param.invalid", "uptime values are integer nanoseconds", param="uptimeNs"
+        )
     return time.time() - (time.clock_gettime_ns(time.CLOCK_UPTIME_RAW) - uptime_ns) / 1e9
 
 

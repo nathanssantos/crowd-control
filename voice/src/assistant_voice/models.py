@@ -92,13 +92,19 @@ KOKORO_VOICES = {
     )
 }
 OPEN_WAKE_WORD_MELSPECTROGRAM = _open_wake_word(
-    "melspectrogram.onnx", 1087958, "ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f"
+    "melspectrogram.onnx",
+    1087958,
+    "ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f",
 )
 OPEN_WAKE_WORD_EMBEDDING = _open_wake_word(
-    "embedding_model.onnx", 1326578, "70d164290c1d095d1d4ee149bc5e00543250a7316b59f31d056cff7bd3075c1f"
+    "embedding_model.onnx",
+    1326578,
+    "70d164290c1d095d1d4ee149bc5e00543250a7316b59f31d056cff7bd3075c1f",
 )
 OPEN_WAKE_WORD_STOCK_MODEL = _open_wake_word(
-    "hey_jarvis_v0.1.onnx", 1271370, "94a13cfe60075b132f6a472e7e462e8123ee70861bc3fb58434a73712ee0d2cb"
+    "hey_jarvis_v0.1.onnx",
+    1271370,
+    "94a13cfe60075b132f6a472e7e462e8123ee70861bc3fb58434a73712ee0d2cb",
 )
 SILERO_VAD = ModelFile(
     key="silero_vad",

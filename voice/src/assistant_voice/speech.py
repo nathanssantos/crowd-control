@@ -31,16 +31,22 @@ class KokoroSpeaker:
         from kokoro import KModel, KPipeline
 
         self._model = KModel(
-            repo_id=KOKORO_REPOSITORY, config=str(KOKORO_CONFIG.path), model=str(KOKORO_WEIGHTS.path)
+            repo_id=KOKORO_REPOSITORY,
+            config=str(KOKORO_CONFIG.path),
+            model=str(KOKORO_WEIGHTS.path),
         )
         self._model = self._model.to(device).eval()
-        self._pipeline = KPipeline(lang_code=PORTUGUESE_LANGUAGE_CODE, repo_id=KOKORO_REPOSITORY, model=self._model)
+        self._pipeline = KPipeline(
+            lang_code=PORTUGUESE_LANGUAGE_CODE, repo_id=KOKORO_REPOSITORY, model=self._model
+        )
         self._english = EnglishPhonemes()
 
     def _portuguese(self, text: str) -> str:
         return str(self._pipeline.g2p(text)[0])
 
-    def phonemes(self, segments: Sequence[SpeechSegment], *, english_pronunciation: bool = True) -> str:
+    def phonemes(
+        self, segments: Sequence[SpeechSegment], *, english_pronunciation: bool = True
+    ) -> str:
         english = [
             self._english.term(segment.text) if segment.english and english_pronunciation else None
             for segment in segments
@@ -49,15 +55,20 @@ class KokoroSpeaker:
             return self._portuguese("".join(segment.text for segment in segments))
         placeholder_phonemes = self._portuguese(PLACEHOLDER_WORD)
         text = "".join(
-            PLACEHOLDER_WORD if phonemes else segment.text for segment, phonemes in zip(segments, english, strict=True)
+            PLACEHOLDER_WORD if phonemes else segment.text
+            for segment, phonemes in zip(segments, english, strict=True)
         )
         pieces = self._portuguese(text).split(placeholder_phonemes)
         inserted = [phonemes for phonemes in english if phonemes]
         if len(pieces) != len(inserted) + 1:
             return " ".join(
-                phonemes or self._portuguese(segment.text) for segment, phonemes in zip(segments, english, strict=True)
+                phonemes or self._portuguese(segment.text)
+                for segment, phonemes in zip(segments, english, strict=True)
             )
-        return "".join(piece + (inserted[index] if index < len(inserted) else "") for index, piece in enumerate(pieces))
+        return "".join(
+            piece + (inserted[index] if index < len(inserted) else "")
+            for index, piece in enumerate(pieces)
+        )
 
     def _render(self, phonemes: str, voice_path: str, speed: float) -> np.ndarray:
         from kokoro import KPipeline

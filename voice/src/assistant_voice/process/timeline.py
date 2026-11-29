@@ -22,7 +22,9 @@ class PlaybackTimeline:
             return
         start = max(now, last.end if last is not None else now)
         self.intervals.append(PlaybackInterval(speech_id, start, start + seconds))
-        self.intervals = [interval for interval in self.intervals if interval.end >= now - KEPT_HISTORY_SECONDS]
+        self.intervals = [
+            interval for interval in self.intervals if interval.end >= now - KEPT_HISTORY_SECONDS
+        ]
 
     def correct(self, speech_id: str, start: float | None, end: float | None) -> bool:
         for interval in self.intervals:
@@ -44,7 +46,9 @@ class PlaybackTimeline:
         return None
 
     def overlaps(self, start: float, end: float, tail: float = ECHO_TAIL_SECONDS) -> bool:
-        return any(interval.start <= end and start <= interval.end + tail for interval in self.intervals)
+        return any(
+            interval.start <= end and start <= interval.end + tail for interval in self.intervals
+        )
 
     def playing_until(self) -> float:
         return self.intervals[-1].end if self.intervals else 0.0

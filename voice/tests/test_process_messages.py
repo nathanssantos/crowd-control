@@ -28,7 +28,11 @@ def test_bad_lines_have_a_code(line, code):
 def test_replies_and_events_are_one_json_line_each():
     assert json.loads(success("a", {"x": 1})) == {"id": "a", "ok": True, "result": {"x": 1}}
     error = json.loads(failure("a", CommandError("param.invalid", "bad", param="text")))
-    assert error == {"id": "a", "ok": False, "error": {"code": "param.invalid", "message": "bad", "param": "text"}}
+    assert error == {
+        "id": "a",
+        "ok": False,
+        "error": {"code": "param.invalid", "message": "bad", "param": "text"},
+    }
     line = event("wake", {"phrase": "ei Vega"}, moment=1.5)
     assert line.endswith(b"\n") and line.count(b"\n") == 1
     assert json.loads(line) == {"event": "wake", "at": 1500, "data": {"phrase": "ei Vega"}}

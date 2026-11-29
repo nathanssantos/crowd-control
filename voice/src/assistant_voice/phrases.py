@@ -40,7 +40,9 @@ def without_inserted_vowels(key: str) -> str:
     first_vowel = next((index for index, letter in enumerate(key) if letter in VOWELS), None)
     if first_vowel is None:
         return key
-    return key[: first_vowel + 1] + "".join(letter for letter in key[first_vowel + 1 :] if letter not in VOWELS)
+    return key[: first_vowel + 1] + "".join(
+        letter for letter in key[first_vowel + 1 :] if letter not in VOWELS
+    )
 
 
 def allowed_name_distance(name_key: str) -> int:
@@ -119,7 +121,9 @@ class _PhrasePattern:
 
 
 class WakePhraseMatcher:
-    def __init__(self, phrases: Sequence[str], name: str, tolerance: MatchTolerance | None = None) -> None:
+    def __init__(
+        self, phrases: Sequence[str], name: str, tolerance: MatchTolerance | None = None
+    ) -> None:
         self._name_key = spelling_key(name)
         if not self._name_key:
             raise ValueError("assistant name has no letters")
@@ -162,15 +166,23 @@ class WakePhraseMatcher:
     def _spelled_name_span(self, heard: list[str], position: int) -> int | None:
         letters = len(self._name_key)
         spelled = heard[position : position + letters]
-        if len(spelled) == letters and all(len(word) == 1 for word in spelled) and "".join(spelled) == self._name_key:
+        if (
+            len(spelled) == letters
+            and all(len(word) == 1 for word in spelled)
+            and "".join(spelled) == self._name_key
+        ):
             return letters
         return None
 
     def _name_span(self, heard: list[str], position: int) -> int | None:
-        if self._tolerance.name_spelled_letter_by_letter and (spelled := self._spelled_name_span(heard, position)):
+        if self._tolerance.name_spelled_letter_by_letter and (
+            spelled := self._spelled_name_span(heard, position)
+        ):
             return spelled
         for size in sorted({len(self._name_words), 1}, reverse=True):
-            if position + size <= len(heard) and self._is_name("".join(heard[position : position + size])):
+            if position + size <= len(heard) and self._is_name(
+                "".join(heard[position : position + size])
+            ):
                 return size
         return None
 
@@ -194,11 +206,17 @@ class WakePhraseMatcher:
         after = self._words_at(pattern.words_after_name, heard, position)
         return None if after is None else (after[0], penalty + after[1])
 
-    def _match_at(self, pattern: _PhrasePattern, heard: list[str], start: int) -> tuple[int, float] | None:
+    def _match_at(
+        self, pattern: _PhrasePattern, heard: list[str], start: int
+    ) -> tuple[int, float] | None:
         before = pattern.words_before_name
         if before and self._tolerance.word_glued_to_name and start < len(heard):
             leading = self._words_at(before[:-1], heard, start)
-            if leading is not None and leading[0] < len(heard) and self._name_glued_after(before[-1], heard[leading[0]]):
+            if (
+                leading is not None
+                and leading[0] < len(heard)
+                and self._name_glued_after(before[-1], heard[leading[0]])
+            ):
                 return self._after_name(pattern, heard, leading[0] + 1, leading[1] + GLUED_PENALTY)
         found = self._words_at(before, heard, start)
         if found is None and start == 0 and self._tolerance.name_alone_at_start and before:
@@ -207,7 +225,6 @@ class WakePhraseMatcher:
             return None
         name_penalty = self._name_penalty("".join(heard[found[0] : found[0] + name_size]))
         return self._after_name(pattern, heard, found[0] + name_size, found[1] + name_penalty)
-
 
     def _is_name_span_at(self, heard: list[str], start: int, end: int) -> bool:
         return self._name_span(heard, start) == end - start
@@ -227,7 +244,9 @@ class WakePhraseMatcher:
                 matched = self._match_at(pattern, heard.words, start)
                 if matched is not None:
                     end, penalty = matched
-                    name_only = bool(pattern.words_before_name) and self._is_name_span_at(heard.words, start, end)
+                    name_only = bool(pattern.words_before_name) and self._is_name_span_at(
+                        heard.words, start, end
+                    )
                     return WakeMatch(
                         phrase=pattern.phrase,
                         heard=" ".join(heard.words[start:end]),

@@ -31,7 +31,9 @@ def locate_helper_binary() -> Path:
     if override:
         return Path(override)
     if not HELPER_BINARY.exists():
-        subprocess.run(["swift", "build", "--product", "crowd-control-helper"], cwd=HELPER_PACKAGE, check=True)
+        subprocess.run(
+            ["swift", "build", "--product", "crowd-control-helper"], cwd=HELPER_PACKAGE, check=True
+        )
     return HELPER_BINARY
 
 
@@ -87,12 +89,16 @@ class LineClient:
         self._socket.sendall(line.encode())
         return request_id
 
-    def request(self, command: str, params: dict[str, object] | None = None, timeout: float = 30.0) -> dict[str, object]:
+    def request(
+        self, command: str, params: dict[str, object] | None = None, timeout: float = 30.0
+    ) -> dict[str, object]:
         request_id = self.send(command, params)
         received = self.wait(lambda message: message.get("id") == request_id, timeout)
         return received.message
 
-    def wait(self, predicate: Callable[[dict[str, object]], bool], timeout: float, after: int = 0) -> Received:
+    def wait(
+        self, predicate: Callable[[dict[str, object]], bool], timeout: float, after: int = 0
+    ) -> Received:
         deadline = time.monotonic() + timeout
         with self._condition:
             while True:
@@ -101,18 +107,30 @@ class LineClient:
                         return received
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
-                    names = [m.message.get("event", m.message.get("id")) for m in self._messages[-20:]]
+                    names = [
+                        m.message.get("event", m.message.get("id")) for m in self._messages[-20:]
+                    ]
                     raise TimeoutError(f"no matching message in {timeout} s; last: {names}")
                 self._condition.wait(remaining)
 
     def wait_event(
-        self, name: str, timeout: float, after: int = 0, where: Callable[[dict[str, object]], bool] = lambda _: True
+        self,
+        name: str,
+        timeout: float,
+        after: int = 0,
+        where: Callable[[dict[str, object]], bool] = lambda _: True,
     ) -> Received:
-        return self.wait(lambda message: message.get("event") == name and where(message.get("data", {})), timeout, after)
+        return self.wait(
+            lambda message: message.get("event") == name and where(message.get("data", {})),
+            timeout,
+            after,
+        )
 
     def events(self, name: str, after: int = 0) -> list[Received]:
         with self._condition:
-            return [m for m in self._messages if m.message.get("event") == name and m.uptime_ns >= after]
+            return [
+                m for m in self._messages if m.message.get("event") == name and m.uptime_ns >= after
+            ]
 
     def close(self) -> None:
         self._socket.close()
@@ -143,7 +161,9 @@ class HelperRun:
             stderr=log,
         )
         process = self.process
-        wait_for(self.directory / "playback.sock", SOCKET_WAIT_SECONDS, lambda: process.poll() is None)
+        wait_for(
+            self.directory / "playback.sock", SOCKET_WAIT_SECONDS, lambda: process.poll() is None
+        )
         self.control = LineClient(self.directory / "control.sock")
         return self.control
 
@@ -191,7 +211,9 @@ class VoiceRun:
             env={**os.environ, **self.environment},
         )
         process = self.process
-        wait_for(self.data_directory / "voice.sock", VOICE_START_SECONDS, lambda: process.poll() is None)
+        wait_for(
+            self.data_directory / "voice.sock", VOICE_START_SECONDS, lambda: process.poll() is None
+        )
         self.client = LineClient(self.data_directory / "voice.sock")
         return self.client
 
@@ -229,7 +251,9 @@ class SpokenFile:
     segments: tuple[tuple[float, float], ...]
 
 
-def spoken_file(directory: Path, name: str, parts: list[str | float], voice: str = "Eddy") -> SpokenFile:
+def spoken_file(
+    directory: Path, name: str, parts: list[str | float], voice: str = "Eddy"
+) -> SpokenFile:
     pieces: list[Pcm] = []
     segments: list[tuple[float, float]] = []
     position = 0.0
@@ -276,7 +300,9 @@ class VoiceRig:
         self.helper.stop()
         marker = uptime_ns()
         control = self.helper.start(spoken.path)
-        self.voice.client.wait_event("audio.capture", 10, after=marker, where=lambda data: data.get("connected") is True)
+        self.voice.client.wait_event(
+            "audio.capture", 10, after=marker, where=lambda data: data.get("connected") is True
+        )
         reply = control.request("capture.start")
         if not reply.get("ok"):
             raise RuntimeError(f"capture.start failed: {reply}")
@@ -292,5 +318,3 @@ class VoiceRig:
 
 def seconds_to_ns(seconds: float) -> int:
     return round(seconds * 1e9)
-
-
