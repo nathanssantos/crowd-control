@@ -816,12 +816,29 @@ func writeFacePage(in directory: URL) throws -> URL {
     return url
 }
 
+let faceDragDistance = (x: -120.0, y: 60.0)
+
 func checkTheCompactWindow(_ rig: DeviceRig) throws {
     let page = try writeFacePage(in: rig.helper.dataDirectory)
     try rig.client.send(CommandName.windowShow, ["url": .string(page.absoluteString), "mode": "widget"]).unwrap()
     _ = try? rig.client.waitForEvent(EventName.windowLoaded, timeout: 10)
     usleep(500_000)
-    let inspected = try rig.client.send(CommandName.windowInspect).unwrap()
+    var inspected = try rig.client.send(CommandName.windowInspect).unwrap()
+    let deadline = Date().addingTimeInterval(5)
+    while (inspected["pageLayout"]?["dragAreas"]?.doubleValue ?? 0) < 1, Date() < deadline {
+        usleep(50_000)
+        inspected = try rig.client.send(CommandName.windowInspect).unwrap()
+    }
+    let dragged = try rig.client.send(CommandName.windowReplayDrag, ["x": 0.5, "y": 0.85, "dx": .number(faceDragDistance.x), "dy": .number(faceDragDistance.y)]).unwrap()
+    let movedX = (dragged["after"]?["x"]?.doubleValue ?? 0) - (dragged["before"]?["x"]?.doubleValue ?? 0)
+    let movedY = (dragged["after"]?["y"]?.doubleValue ?? 0) - (dragged["before"]?["y"]?.doubleValue ?? 0)
+    let pressed = try rig.client.send(CommandName.windowReplayDrag, ["x": 0.5, "y": 0.5]).unwrap()
+    let frameAfter = try rig.client.send(CommandName.windowState).unwrap()["frame"]
+    rig.record("dragging the face moves the real window, and a press on a control does not", movedX == faceDragDistance.x && movedY == faceDragDistance.y
+        && dragged["reachedPage"] == false && pressed["after"] == pressed["before"] && pressed["reachedPage"] == true
+        && frameAfter?["x"]?.doubleValue == dragged["after"]?["x"]?.doubleValue, [
+        "dragged": dragged, "pressedOnControl": pressed, "frameAfter": frameAfter ?? .null,
+    ])
     try rig.client.send(CommandName.windowHide).unwrap()
     let ok = inspected["windowUnderCenter"] == true && inspected["windowUnderCorner"] == false
         && inspected["hitCenterIsPage"] == true && inspected["ignoresMouseEvents"] == false

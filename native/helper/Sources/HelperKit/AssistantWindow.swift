@@ -69,14 +69,18 @@ final class AssistantWebView: WKWebView {
         return CGPoint(x: point.x, y: isFlipped ? point.y : bounds.height - point.y)
     }
 
-    static func screenOffset(of event: NSEvent, from start: NSEvent) -> CGVector {
-        guard let now = event.cgEvent?.location, let then = start.cgEvent?.location else { return .zero }
-        return CGVector(dx: now.x - then.x, dy: then.y - now.y)
+    static func screenOffset(of event: NSEvent, from start: CGPoint) -> CGVector {
+        guard let now = event.cgEvent?.location else { return .zero }
+        return CGVector(dx: now.x - start.x, dy: start.y - now.y)
     }
 
     override func mouseDown(with event: NSEvent) {
         lastPressReachedPage = false
         guard let target = dragTarget, target.windowDragAllowed, layout.pressMovesWindow(at: pagePoint(event)) else {
+            lastPressReachedPage = true
+            return super.mouseDown(with: event)
+        }
+        guard let start = event.cgEvent?.location else {
             lastPressReachedPage = true
             return super.mouseDown(with: event)
         }
@@ -93,7 +97,7 @@ final class AssistantWebView: WKWebView {
                 }
                 return
             }
-            let offset = AssistantWebView.screenOffset(of: next, from: event)
+            let offset = AssistantWebView.screenOffset(of: next, from: start)
             if !moved, hypot(offset.dx, offset.dy) >= AssistantWebView.dragThreshold { moved = true }
             if moved { target.windowDragMoved(to: NSPoint(x: origin.x + offset.dx, y: origin.y + offset.dy)) }
             guard next.type == .leftMouseUp else { continue }
