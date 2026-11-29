@@ -210,6 +210,19 @@ Com a conversa aberta no Claude Code, o terminal conduz e a voz se liga a ele:
 - **As ferramentas do próprio Claude Code** no terminal seguem o modo de permissão do Claude Code, com a pessoa no
   teclado. As ferramentas do assistente continuam passando pelo portão.
 
+### Modelo, esforço e modo: um valor só
+
+- **O terminal abre com o que a cara tem:** `--model` e, quando há, `--effort`. Os dois valem só para essa sessão.
+- **Terminal → cara:** o esforço e o modo vêm do gancho (`effort`, `permission_mode`), e o modelo vem de cada
+  mensagem da conversa principal na transcrição. O serviço escreve o ajuste só numa mudança de verdade, e o modo do
+  terminal aparece no status (`terminalPermissionMode`) enquanto a conversa está aberta lá.
+- **Cara → terminal:** `/model <nome>` e `/effort <nível>` digitados no terminal gravam o valor como padrão da pessoa
+  para todas as sessões, e a escolha só desta sessão existe só no seletor, por tecla. Por isso uma mudança na cara
+  fecha o terminal quando ele está parado e o abre de novo, com `--resume` e os valores novos. A última mudança vence,
+  de qualquer lado.
+- **O modo do Claude Code não muda de fora com uma sessão aberta.** Só a tecla do próprio Claude Code muda, e nenhum
+  gancho avisa a troca na hora: o status mostra o modo que o gancho seguinte informar.
+
 ## Alternativas descartadas
 
 - **O prompt e as ferramentas do Claude Code (`preset: claude_code`).** Trazem shell, escrita de arquivo e um prompt
