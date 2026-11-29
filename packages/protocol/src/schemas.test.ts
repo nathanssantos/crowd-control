@@ -5,6 +5,7 @@ import {
   itemAnswerRoute,
   itemShownRoute,
   settingsWithIdentity,
+  voiceInstallPath,
 } from './assistant.ts';
 import { DEFAULT_PORT, LOOPBACK_HOST, serviceRecordSchema } from './service.ts';
 import {
@@ -195,6 +196,7 @@ describe('assistant routes and identity', () => {
   it('the item routes encode the id so a slash cannot reach another route', () => {
     expect(itemShownRoute('a/b c')).toBe('/api/assistant/items/a%2Fb%20c/shown');
     expect(itemAnswerRoute('a/b c')).toBe('/api/assistant/items/a%2Fb%20c/answer');
+    expect(voiceInstallPath('pm/alex')).toBe('/api/assistant/voices/pm%2Falex/install');
   });
 
   it('an identity changes only the fields it names', () => {
