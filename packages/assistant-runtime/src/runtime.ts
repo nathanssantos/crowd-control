@@ -605,7 +605,7 @@ function openTurn(core: Core, opening: { id: string; listensAfter?: boolean }): 
 }
 
 function noticeAnswered(core: Core): string | null {
-  return core.conversation === 'open' && core.turn === null ? core.noticeWindow : null;
+  return core.turn === null ? core.noticeWindow : null;
 }
 
 function startTurn(core: Core, request: { text: string; answersNotice: string | null }): void {
