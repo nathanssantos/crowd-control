@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { createSetupBridge } from './setup-bridge.ts';
 import { SetupCheckFailed } from './setup-check.ts';
 import { createSetupDesk } from './setup-details.ts';
-import { SHOP_ADAPTER, shopProject } from './setup-testing.ts';
+import { SHOP_ADAPTER, shopProject } from './testing/shop-project.ts';
 import { pythonRunner } from './skill-files.ts';
 
 const SECRET = 'board-secret-5f1c9a';

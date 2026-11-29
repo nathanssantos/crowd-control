@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { createConnections } from './connections.ts';
 import { createSetupBridge } from './setup-bridge.ts';
 import { SetupCheckFailed } from './setup-check.ts';
-import { shopProject } from './setup-testing.ts';
+import { shopProject } from './testing/shop-project.ts';
 import { pythonRunner, type RunPython } from './skill-files.ts';
 
 const CHECKED_AT = '2026-11-25T12:00:00.000Z';
