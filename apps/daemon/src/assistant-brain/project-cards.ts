@@ -63,20 +63,44 @@ function sourcesHash(sources: object): string {
   return createHash('sha256').update(JSON.stringify(sources)).digest('hex');
 }
 
-export function createProjectCards(options: ProjectCardsOptions): ProjectCards {
-  const git = options.git ?? runGit;
-  const cardFile = (name: string) => join(options.home(), CARDS_FOLDER, `${name}.md`);
+interface StoredCard {
+  file: string;
+  sources: object;
+  write: () => Promise<string | null>;
+  message: string;
+}
 
-  const projects = (): ProjectFolder[] => {
-    const root = options.projectsFolder();
-    if (!existsSync(root)) return [];
-    const home = basename(options.home());
-    return readdirSync(root, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.') && entry.name !== home)
-      .map((entry) => ({ name: entry.name, path: join(root, entry.name) }))
-      .filter((project) => PROJECT_MARKERS.some((marker) => existsSync(join(project.path, marker))))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  };
+async function freshCard(
+  { options, git }: { options: ProjectCardsOptions; git: RunGit },
+  card: StoredCard,
+): Promise<string | null> {
+  const hash = sourcesHash(card.sources);
+  const stored = existsSync(card.file) ? readFileSync(card.file, 'utf8') : null;
+  if (stored !== null && SOURCES_LINE.exec(stored)?.[1] === hash) {
+    return stored.replace(FRONT_MATTER, '');
+  }
+  const text = await card.write();
+  if (text === null) return null;
+  writeFileSync(card.file, `---\nsources: ${hash}\n---\n${text}\n`);
+  await commitHomeChange({ home: options.home(), message: card.message }, git);
+  return `${text}\n`;
+}
+
+function projectFolders(options: ProjectCardsOptions): ProjectFolder[] {
+  const root = options.projectsFolder();
+  if (!existsSync(root)) return [];
+  const home = basename(options.home());
+  return readdirSync(root, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.') && entry.name !== home)
+    .map((entry) => ({ name: entry.name, path: join(root, entry.name) }))
+    .filter((project) => PROJECT_MARKERS.some((marker) => existsSync(join(project.path, marker))))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function createProjectCards(options: ProjectCardsOptions): ProjectCards {
+  const store = { options, git: options.git ?? runGit };
+  const cardFile = (name: string) => join(options.home(), CARDS_FOLDER, `${name}.md`);
+  const projects = () => projectFolders(options);
 
   return {
     projects,
@@ -92,33 +116,25 @@ export function createProjectCards(options: ProjectCardsOptions): ProjectCards {
       const project = projects().find((candidate) => candidate.name === name);
       if (!project) throw new Refused(`Não há projeto ${name} na pasta dos projetos.`);
       const sources = projectSources(project, options.claudeConfigDirectory());
-      const hash = sourcesHash(sources);
-      const file = cardFile(name);
-      const stored = existsSync(file) ? readFileSync(file, 'utf8') : null;
-      if (stored !== null && SOURCES_LINE.exec(stored)?.[1] === hash) {
-        return stored.replace(FRONT_MATTER, '');
-      }
-      const card = await options.writeCard(sources);
+      const card = await freshCard(store, {
+        file: cardFile(name),
+        sources,
+        write: () => options.writeCard(sources),
+        message: `card: ${name}`,
+      });
       if (card === null)
         throw new Refused(`O cartão do projeto ${name} não pôde ser escrito agora.`);
-      writeFileSync(file, `---\nsources: ${hash}\n---\n${card}\n`);
-      await commitHomeChange(options.home(), `card: ${name}`, git);
-      return `${card}\n`;
+      return card;
     },
     ownerCard: async () => {
       const sources = { claudeMd: ownerRules(options.claudeConfigDirectory()) };
       if (sources.claudeMd === null) return null;
-      const hash = sourcesHash(sources);
-      const file = join(options.home(), OWNER_CARD_FILE);
-      const stored = existsSync(file) ? readFileSync(file, 'utf8') : null;
-      if (stored !== null && SOURCES_LINE.exec(stored)?.[1] === hash) {
-        return stored.replace(FRONT_MATTER, '');
-      }
-      const card = await options.writeOwnerCard(sources);
-      if (card === null) return null;
-      writeFileSync(file, `---\nsources: ${hash}\n---\n${card}\n`);
-      await commitHomeChange(options.home(), 'card: owner rules', git);
-      return `${card}\n`;
+      return freshCard(store, {
+        file: join(options.home(), OWNER_CARD_FILE),
+        sources,
+        write: () => options.writeOwnerCard(sources),
+        message: 'card: owner rules',
+      });
     },
   };
 }
