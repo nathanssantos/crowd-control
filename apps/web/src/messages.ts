@@ -532,9 +532,11 @@ export const messages = {
     shortWakePhrase: (phrase: string) =>
       `"${phrase}" é curta demais. Uma frase de três ou quatro sílabas dispara menos à toa.`,
     stopPhrases: 'Palavras que fazem ele calar',
-    stopPhrasesHint: 'Separadas por vírgula. A chamada também faz ele calar.',
+    stopPhrasesHint:
+      'Separadas por vírgula. A chamada também faz ele calar. Calar não interrompe o trabalho.',
     closingPhrases: 'Palavras que encerram a conversa',
-    closingPhrasesHint: 'Separadas por vírgula. Ele volta a dormir na hora e não responde a elas.',
+    closingPhrasesHint:
+      'Separadas por vírgula. Ele volta a dormir na hora e não responde a elas. O trabalho em andamento continua.',
     conversationIdle: 'Silêncio que encerra a conversa',
     seconds: (seconds: number) => `${String(seconds)} s`,
     wakeByVoice: 'Chamada por voz',
