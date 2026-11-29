@@ -598,6 +598,7 @@ export const messages = {
     voiceOnDescription: 'Desligada, ele responde só em texto. Nada é sintetizado.',
     voiceOff: 'Sem voz: a resposta vem só em texto.',
     openInClaudeCode: 'Abrir no Claude Code',
+    openInClaudeCodeFromCircle: 'Abrir no Claude Code, na janela maior',
     openInClaudeCodeFailed: 'A conversa não abriu no Claude Code.',
     runInTerminal: 'Rode este comando num terminal para abrir a conversa:',
     handedOver: 'Também aberta no Claude Code. O que você fala ou digita aparece nos dois lugares.',

@@ -1,5 +1,6 @@
 import type { WorkspaceState } from '@crowd-control/core';
 import type {
+  WindowBody,
   AssistantConversations,
   Account,
   AccountResponse,
@@ -99,6 +100,7 @@ export interface ApiClient {
   openEvents: (after: number, handlers: EventStreamHandlers) => EventStream;
   assistant: () => Promise<AssistantSnapshot>;
   assistantTalk: (action: TalkAction) => Promise<void>;
+  assistantShowWindow: (body: WindowBody) => Promise<void>;
   assistantWrite: (text: string) => Promise<void>;
   assistantMute: (muted: boolean) => Promise<AssistantStatus>;
   assistantStop: () => Promise<void>;

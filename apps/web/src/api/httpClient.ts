@@ -187,6 +187,9 @@ export function createHttpClient({ onUnauthorized, token = null }: HttpClientOpt
     assistantTalk: async (action) => {
       await post('/assistant/talk', { action });
     },
+    assistantShowWindow: async (body) => {
+      await post('/assistant/window', body);
+    },
     assistantWrite: async (text) => {
       await post('/assistant/write', { text });
     },

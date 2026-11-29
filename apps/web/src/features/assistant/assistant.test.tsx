@@ -894,6 +894,47 @@ describe('the native window of the helper', () => {
     expect(screen.queryByRole('textbox', { name: `Escrever para ${NAME}` })).toBeNull();
   });
 
+  it('in the circle, the open button asks for the larger window, which then opens the conversation in Claude Code', async () => {
+    resizeTo(240, 240);
+    const assistantShowWindow = vi
+      .fn<ApiClient['assistantShowWindow']>()
+      .mockResolvedValue(undefined);
+    const { user } = renderFace({ client: { assistantShowWindow } });
+    await user.click(screen.getByRole('button', { name: 'Abrir no Claude Code' }));
+    expect(assistantShowWindow).toHaveBeenCalledWith({
+      visible: true,
+      format: 'window',
+      action: 'open_in_claude_code',
+    });
+  });
+
+  it('in the circle, with the conversation also open in Claude Code, the open button is off', () => {
+    resizeTo(240, 240);
+    renderFace({ status: { handedOverTo: 'terminal-x' } });
+    expect(screen.getByRole('button', { name: 'Abrir no Claude Code' })).toBeDisabled();
+  });
+
+  it('the larger window asked to open does it once, and the request leaves the address', async () => {
+    window.history.replaceState(null, '', '/assistant?surface=widget&action=open_in_claude_code');
+    resizeTo(1280, 800);
+    const assistantOpenInClaudeCode = vi
+      .fn<ApiClient['assistantOpenInClaudeCode']>()
+      .mockResolvedValue({ terminalId: 'terminal-x', sessionId: 'claude-1' });
+    const terminalOpening = vi
+      .fn<ApiClient['terminalOpening']>()
+      .mockResolvedValue({
+        terminalId: 'terminal-x',
+        command: 'claude --resume claude-1',
+        directory: '/home',
+      });
+    renderFace({ client: { assistantOpenInClaudeCode, terminalOpening } });
+    await waitFor(() => {
+      expect(assistantOpenInClaudeCode).toHaveBeenCalledTimes(1);
+    });
+    expect(window.location.search).toBe('?surface=widget');
+    expect(await screen.findByText('claude --resume claude-1')).toBeInTheDocument();
+  });
+
   it('maximized or in full screen, it shows the whole face on its themed background', () => {
     resizeTo(1280, 800);
     renderFace({ items: [item()] });

@@ -97,7 +97,11 @@ export function registerAssistantRoutes(server: FastifyInstance, assistant: Assi
   });
 
   server.post(ASSISTANT_WINDOW_ROUTE, async (request, reply) => {
-    const outcome = assistant.showWindow(windowBodySchema.parse(request.body).visible);
+    const { visible, format, action } = windowBodySchema.parse(request.body);
+    const outcome = assistant.showWindow(visible, {
+      ...(format === undefined ? {} : { format }),
+      ...(action === undefined ? {} : { action }),
+    });
     if (outcome === 'unavailable') {
       const body: ErrorResponse = { error: 'unavailable', message: NO_WINDOW };
       return reply.code(409).send(body);
