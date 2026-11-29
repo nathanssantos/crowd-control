@@ -1,4 +1,5 @@
 export {
+  acceptedEffort,
   type AccountTools,
   type AssistantBrain,
   type AssistantBrainOptions,
@@ -10,6 +11,7 @@ export {
   type BrainTurnResult,
   type ContextUsage,
   createAssistantBrain,
+  type ModelChoice,
   type SessionSettings,
 } from './brain.ts';
 export {
@@ -23,7 +25,15 @@ export {
   listAccountMcpServers,
   type ListMcpServersOptions,
 } from './connectors.ts';
-export { type BeforeGate, type FactsOf, type GatePort, messageForTheModel } from './guard.ts';
+export {
+  type AfterTool,
+  type BeforeGate,
+  type FactsOf,
+  type GatePort,
+  type InputRewrite,
+  messageForTheModel,
+  type RewriteInput,
+} from './guard.ts';
 export {
   CARD_LINES,
   CARD_RULES,

@@ -59,6 +59,7 @@ interface FakeBrain {
   accounts: AccountTools[];
   cancels: number;
   closes: number;
+  efforts: (string | null)[];
 }
 
 function harness(overrides: Partial<BrainAdapterOptions> = {}) {
@@ -81,6 +82,7 @@ function harness(overrides: Partial<BrainAdapterOptions> = {}) {
         accounts: [],
         cancels: 0,
         closes: 0,
+        efforts: [],
       };
       brains.push(fake);
       return {
@@ -92,6 +94,10 @@ function harness(overrides: Partial<BrainAdapterOptions> = {}) {
         },
         changeModel: (model) => {
           fake.models.push(model);
+          return Promise.resolve();
+        },
+        changeEffort: (effort) => {
+          fake.efforts.push(effort);
           return Promise.resolve();
         },
         changePersona: (persona) => fake.personas.push(persona),
@@ -298,6 +304,36 @@ describe('the real brain behind the runtime port', () => {
     await settle();
     expect(brains[1]!.options.resume).toBe('claude-7');
     expect(state.session).toBe('claude-7');
+  });
+
+  it('the effort starts the session and a change reaches it, and the models are reported', async () => {
+    const chosen = { effort: 'high' as 'high' | 'low' | null };
+    const listed: unknown[] = [];
+    const warnings: string[] = [];
+    const known = [
+      { id: 'sonnet', label: 'Sonnet', resolved: null, effortLevels: ['high' as const] },
+    ];
+    const { adapter, brains, settle } = harness({
+      session: {
+        effort: () => chosen.effort,
+        knownModels: () => known,
+        modelsListed: (models) => listed.push(models),
+        warn: (text) => warnings.push(text),
+        rewriteInput: () => Promise.resolve({ kind: 'unchanged' }),
+        afterTool: () => undefined,
+      },
+    });
+    adapter.send(turn());
+    await settle();
+    expect(brains[0]!.options).toMatchObject({ effort: 'high', knownModels: known });
+    chosen.effort = 'low';
+    adapter.send(turn({ turnId: 'turn-2' }));
+    await settle();
+    expect(brains[0]!.efforts).toEqual(['low']);
+    brains[0]!.options.handlers.onModels?.(known);
+    brains[0]!.options.handlers.onWarning?.('não aceita');
+    expect(listed).toEqual([known]);
+    expect(warnings).toEqual(['não aceita']);
   });
 
   it('a new persona, a new model and a new account reach the running session', async () => {

@@ -86,6 +86,7 @@ export interface HarnessOptions {
   judge?: (items: readonly JudgeItem[], utterance: UserUtterance) => readonly JudgeVerdict[];
   relay?: RelayAnswer | ((utterance: UserUtterance, requestText: string) => RelayAnswer);
   checker?: CheckerDecision | CheckerScript;
+  protect?: (values: readonly string[]) => void;
 }
 
 export function createHarness(options: HarnessOptions = {}) {
@@ -107,8 +108,8 @@ export function createHarness(options: HarnessOptions = {}) {
     typeof relayAnswer === 'function' ? relayAnswer(utterance, requestText) : relayAnswer,
   );
   const checkerAnswer = options.checker ?? 'ask';
-  const checker = createScriptedChecker((call, said) =>
-    typeof checkerAnswer === 'function' ? checkerAnswer(call, said) : checkerAnswer,
+  const checker = createScriptedChecker((request) =>
+    typeof checkerAnswer === 'function' ? checkerAnswer(request) : checkerAnswer,
   );
   const gate = createAssistantGate({
     judge,
@@ -116,6 +117,7 @@ export function createHarness(options: HarnessOptions = {}) {
     checker,
     settings: { read: (key) => settings[key] },
     record: (event) => events.push(event),
+    ...(options.protect === undefined ? {} : { protect: options.protect }),
     now: () => new Date(clock),
     newId: () => {
       nextId += 1;

@@ -974,6 +974,13 @@ describe('the levels and the lifetime', () => {
     expect(rig.statuses.at(-1)?.autonomy).toBe('auto');
   });
 
+  it('the status carries the model and the effort in use', () => {
+    const rig = bench({ model: 'sonnet', effort: null });
+    expect(rig.runtime.status()).toMatchObject({ model: 'sonnet', effort: null });
+    rig.change({ model: 'opus', effort: 'high' });
+    expect(rig.statuses.at(-1)).toMatchObject({ model: 'opus', effort: 'high' });
+  });
+
   it('after dispose, nothing from the pipeline reaches it', () => {
     const raw = rawVoice();
     const rig = bench({}, { voice: raw });

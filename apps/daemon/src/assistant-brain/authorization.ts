@@ -25,7 +25,11 @@ export interface AuthorizationFlowOptions {
 }
 
 function approvedNotice(item: ProposalItem): string {
-  return `A pessoa autorizou o item ${item.id} (${item.summary}). Chame agora ${item.toolName} com exatamente ${JSON.stringify(item.payload)}, uma vez só.`;
+  const call =
+    item.sensitive === true
+      ? 'de novo com o mesmo conteúdo que você mandou'
+      : `com exatamente ${JSON.stringify(item.payload)}`;
+  return `A pessoa autorizou o item ${item.id} (${item.summary}). Chame agora ${item.toolName} ${call}, uma vez só.`;
 }
 
 export function noticeOf(outcome: AnswerOutcome, items: readonly ProposalItem[]): string | null {
