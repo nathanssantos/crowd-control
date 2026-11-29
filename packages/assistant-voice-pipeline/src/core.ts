@@ -370,7 +370,7 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
       pushToTalk !== 'hold' &&
       pending.size === 0 &&
       cancelWakeWait === null &&
-      (pushToTalk === 'none' || followUpTap);
+      pushToTalk === 'none';
     if (!mayOpen()) return;
     cancelFollowUpOpen = clock.after(ECHO_TAIL_MS, () => {
       cancelFollowUpOpen = null;
@@ -380,7 +380,6 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
         followUpUntil = null;
         return;
       }
-      if (pushToTalk === 'tap') void callVoice('ptt.cancel');
       followUpTap = true;
       openPushToTalk('tap', Math.round(remainingMs / 100) / 10);
     });

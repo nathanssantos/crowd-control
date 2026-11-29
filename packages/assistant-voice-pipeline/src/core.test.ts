@@ -534,9 +534,14 @@ describe('the talk and volume commands of the port', () => {
     pipeline.send({ kind: 'follow_up', seconds: 30 });
     clock.advance(ECHO_TAIL_MS);
     await settle();
+    expect(opens(voice)).toBe(1);
+    expect(voice.names()).not.toContain('ptt.cancel');
+    clock.advance(19_000);
+    voice.emit({ name: 'ptt.closed', at: 1, data: { id: 'p1', reason: 'timeout' } });
+    clock.advance(ECHO_TAIL_MS);
+    await settle();
     expect(opens(voice)).toBe(2);
-    expect(voice.names().filter((name) => name === 'ptt.cancel')).toHaveLength(1);
-    expect(voice.last('ptt.open')).toMatchObject({ timeoutSeconds: 29.6 });
+    expect(voice.last('ptt.open')).toMatchObject({ timeoutSeconds: 10.2 });
   });
 
   it('a call said alone opens the window once the voice process stops waiting for the request', async () => {
