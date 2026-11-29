@@ -243,6 +243,8 @@ describe('the real voice pipeline in the native mode', () => {
       'window.maximize',
       'window.fullScreen',
       'window.compact',
+      'window.larger',
+      'window.smaller',
       'window.toggleAlwaysOnTop',
       'window.hide',
     ]);
@@ -250,6 +252,18 @@ describe('the real voice pipeline in the native mode', () => {
     voice.window({ kind: 'menu_selected', id: 'window.maximize' });
     voice.window({ kind: 'loaded', url: FACE.url });
     expect(voice.calls).toHaveLength(calls);
+  });
+
+  it('the compact window offers larger and smaller, and the window format does not', () => {
+    const idsOf = (state: NativeWindowState) =>
+      windowMenu(state, CHOICES).flatMap((entry) =>
+        'id' in entry && entry.id !== undefined ? [entry.id] : [],
+      );
+    expect(idsOf(windowState({ mode: 'widget' }))).toEqual(
+      expect.arrayContaining(['window.larger', 'window.smaller']),
+    );
+    expect(idsOf(windowState({ mode: 'window' }))).not.toContain('window.larger');
+    expect(idsOf(windowState({ mode: 'window' }))).not.toContain('window.smaller');
   });
 
   it('the menu carries the model and the effort, checks the current ones, and a choice changes the setting', async () => {
