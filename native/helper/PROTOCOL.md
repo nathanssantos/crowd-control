@@ -231,7 +231,7 @@ speech. `otherAudioDuckingLevel` and `advancedDucking` set how much macOS lowers
 unit runs (`voiceProcessingOtherAudioDuckingConfiguration`, macOS 14+). The default is `min` with advanced ducking on.
 Whether the bypassed unit still ducks other apps is for the attended session to measure.
 
-What the real devices showed (`pnpm helper:devices:test`, see `docs/assistente/medicoes-ajudante.md`):
+What the real devices showed (`pnpm helper:devices:test`, see `docs/assistant/helper-measurements.md`):
 
 - `capture.start` answers when the microphone delivers its first buffer: about 1.7 s, and about 2.9 s when it comes
   right after a `capture.stop` (the devices need about 1.1 s to settle after the unit stops). A start that delivers no
