@@ -474,7 +474,7 @@ test('the mode shows only with the other controls, and the button that comes bac
   );
 });
 
-test('the page lets the glass show: no layer paints more than the light tint, and the line, the watermark and the controls read', async ({
+test('the page lets the glass show: no layer paints more than the light tint, the line and the watermark read, and the icons read on their halo', async ({
   page,
 }) => {
   mkdirSync(SHOTS, { recursive: true });
@@ -525,6 +525,14 @@ test('the page lets the glass show: no layer paints more than the light tint, an
           const back = luminance(ground);
           return (Math.max(fore, back) + 0.05) / (Math.min(fore, back) + 0.05);
         };
+        const haloOf = (element: Element) => {
+          const halo = document.createElement('span');
+          halo.style.color = 'var(--color-canvas)';
+          element.append(halo);
+          const color = parse(getComputedStyle(halo).color);
+          halo.remove();
+          return color;
+        };
         const canvas = circle.querySelector('canvas');
         const watermark = circle.querySelector('[data-watermark]');
         const icon = circle.querySelector('[data-controls] button');
@@ -547,7 +555,8 @@ test('the page lets the glass show: no layer paints more than the light tint, an
           ),
           line,
           watermark: contrast(getComputedStyle(watermark).color, groundOf(watermark)),
-          icon: contrast(getComputedStyle(icon).color, groundOf(icon)),
+          icon: contrast(getComputedStyle(icon).color, haloOf(icon)),
+          halo: getComputedStyle(icon.querySelector('svg') ?? icon).filter,
         };
       }, backdrop);
       const where = `${engine}, ${theme} over ${backdrop}`;
@@ -556,6 +565,7 @@ test('the page lets the glass show: no layer paints more than the light tint, an
         description: `${where}: linha ${read.line.toFixed(2)}, marca ${read.watermark.toFixed(2)}, ícone ${read.icon.toFixed(2)}, camada mais opaca ${read.heaviest.toFixed(2)}`,
       });
       expect(read.heaviest, where).toBeLessThanOrEqual(GLASS_ALPHA + 0.01);
+      expect(read.halo, where).toContain('drop-shadow');
       expect(read.icon, where).toBeGreaterThanOrEqual(3);
       expect(read.line, where).toBeGreaterThan(read.watermark);
       const name = `${engine}-${theme}-circle-on-${backdrop.slice(1)}`;

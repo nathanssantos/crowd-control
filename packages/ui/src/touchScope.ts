@@ -1,7 +1,7 @@
 import { createContext, createElement, type ReactNode, useContext } from 'react';
 import type { TouchGrowth } from './controlSize.ts';
 
-const TouchContext = createContext<TouchGrowth>('narrow-or-coarse');
+const TouchContext = createContext<TouchGrowth>('coarse');
 
 export interface TouchScopeProps {
   growth: TouchGrowth;
