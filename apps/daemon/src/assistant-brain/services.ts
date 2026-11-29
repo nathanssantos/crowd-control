@@ -82,6 +82,8 @@ import {
 } from './brain-adapter.ts';
 import { createSyncedBrain } from './synced-brain.ts';
 import { createTerminalBrain, type TerminalBrain, terminalTarget } from './terminal-brain.ts';
+import { transcriptPathOf, transcriptShowsTurnEnded } from './transcript-tail.ts';
+import { createTypingHold, type TypingHold } from './typing-hold.ts';
 import { TERMINAL_RULES } from './terminal-prompts.ts';
 import { isAlive } from '../observation/machine.ts';
 import { TERMINAL_HOOK_PATH } from './terminal-hook.ts';
@@ -93,7 +95,11 @@ import {
   type TerminalSettingsOptions,
 } from './terminal-settings.ts';
 import type { ProjectOptionsOutcome } from './routes.ts';
-import { createEventCommandChannel, type EventCommandChannel } from './command-channel.ts';
+import {
+  type CommandChannel,
+  createEventCommandChannel,
+  type EventCommandChannel,
+} from './command-channel.ts';
 import { createHandOver, type HandOverService } from './hand-over.ts';
 import {
   type AttachedProject,
@@ -202,6 +208,10 @@ const PROJECT_TOOLS: ReadonlySet<string> = new Set(
 const OPEN_SESSION_TOOL = assistantToolId('open_session');
 
 const ASSISTANT_WARNING_PREFIX = 'assistant.warning ';
+
+function writeAssistantWarning(text: string): void {
+  process.stderr.write(`${ASSISTANT_WARNING_PREFIX}${text}\n`);
+}
 
 function withSecrets(value: unknown, values: ReadonlyMap<string, string>): unknown {
   if (typeof value === 'string') {
@@ -569,9 +579,7 @@ function createSessionExtras({
     modelsListed: (models) => {
       state.modelChoices = models;
     },
-    warn: (text) => {
-      process.stderr.write(`${ASSISTANT_WARNING_PREFIX}${text}\n`);
-    },
+    warn: writeAssistantWarning,
     rewriteInput: (call) =>
       rewriteWithSecrets({ cards: knowledge.cards, mask, injectedSecrets }, call),
     answerLanguage: context.answerLanguage,
@@ -644,9 +652,10 @@ interface WiringParts {
   state: ServicesState;
   knowledge: Knowledge;
   commands: EventCommandChannel;
+  answerChannel: CommandChannel;
 }
 
-function createExecutors({ context, state, knowledge, commands }: WiringParts) {
+function createExecutors({ context, state, knowledge, commands, answerChannel }: WiringParts) {
   const { options, settings } = context;
   const { manager, now } = options;
   return createToolExecutors({
@@ -659,6 +668,7 @@ function createExecutors({ context, state, knowledge, commands }: WiringParts) {
     projectPath: (projectId) => manager.projectPath(projectId),
     loops: options.loops,
     commands,
+    answerChannel,
     updateAssistantSettings: (patch) => {
       manager.updateSettings({ assistant: { ...settings(), ...patch } });
     },
@@ -900,6 +910,7 @@ function projectTerminalBrain(
     language: context.answerLanguage,
     speech: 'final_answer',
     summarize: answerSummarizer(context),
+    warn: writeAssistantWarning,
   });
 }
 
@@ -1112,31 +1123,40 @@ function controlConversation(
 }
 
 interface Notices {
-  collect: () => void;
-  flush: () => void;
+  check: () => void;
   stateChanged: (state: AssistantState) => void;
+  stop: () => void;
 }
 
 function createNotices({ options }: ServiceContext, brain: BrainAdapter): Notices {
   let noticeBook = EMPTY_NOTICE_BOOK;
-  let waitingNotices: string[] = [];
   let assistantState: AssistantState = 'idle';
-  const flush = () => {
-    if (waitingNotices.length === 0 || !mayInterrupt(assistantState, brain.busy())) return;
-    const notice = `Aviso do serviço. É novo e precisa da pessoa:\n${waitingNotices.join('\n')}`;
-    if (brain.serviceTurn(notice)) waitingNotices = [];
+  let checkAgain: ReturnType<typeof setTimeout> | null = null;
+  const stopCheckingAgain = () => {
+    if (checkAgain !== null) clearTimeout(checkAgain);
+    checkAgain = null;
+  };
+  const check = () => {
+    const round = nextNotices(noticeBook, noticeFacts(options.manager.snapshot(), options.now()));
+    stopCheckingAgain();
+    if (round.checkAgainInMs !== null) {
+      checkAgain = setTimeout(check, round.checkAgainInMs);
+      checkAgain.unref();
+    }
+    if (round.notices.length === 0) {
+      noticeBook = round.book;
+      return;
+    }
+    if (!mayInterrupt(assistantState, brain.busy())) return;
+    const notice = `Aviso do serviço. É novo e precisa da pessoa:\n${round.notices.map((fact) => fact.text).join('\n')}`;
+    if (brain.serviceTurn(notice)) noticeBook = round.book;
   };
   return {
-    flush,
-    collect: () => {
-      const next = nextNotices(noticeBook, noticeFacts(options.manager.snapshot(), options.now()));
-      noticeBook = next.book;
-      waitingNotices.push(...next.notices.map((fact) => fact.text));
-      flush();
-    },
+    check,
     stateChanged: (state) => {
       assistantState = state;
     },
+    stop: stopCheckingAgain,
   };
 }
 
@@ -1149,6 +1169,7 @@ interface Running {
   handOver: HandOverService;
   projects: ProjectConversationsService;
   followWindow: () => void;
+  typingHold: TypingHold;
   notices: Notices;
   terminalSettings: TerminalSettings;
   projectSettings: TerminalSettings;
@@ -1185,7 +1206,7 @@ function followEvent(running: Running, event: EventEnvelope): void {
   if (event.type === 'assistant.status_changed') {
     running.authorization.statusChanged(event.payload.status.state);
     notices.stateChanged(event.payload.status.state);
-    notices.flush();
+    notices.check();
     return;
   }
   if (event.type === 'workspace.settings_changed') {
@@ -1200,11 +1221,12 @@ function followEvent(running: Running, event: EventEnvelope): void {
     brain.resume();
     return;
   }
+  running.typingHold.watch(event);
   running.handOver.watch(event);
   running.projects.watch(event);
   if (SESSIONS_CHANGED.has(event.type)) queueMicrotask(running.followWindow);
   followTerminal(running, event);
-  if (!event.type.startsWith('assistant.')) queueMicrotask(notices.collect);
+  if (!event.type.startsWith('assistant.')) queueMicrotask(notices.check);
 }
 
 function startAndStop(running: Running): Pick<AssistantBrainServices, 'start' | 'stop'> {
@@ -1213,7 +1235,7 @@ function startAndStop(running: Running): Pick<AssistantBrainServices, 'start' | 
   let unsubscribe: () => void = () => undefined;
   return {
     start: async () => {
-      running.notices.collect();
+      running.notices.check();
       unsubscribe = options.store.subscribe((event) => {
         followEvent(running, event);
       });
@@ -1222,6 +1244,7 @@ function startAndStop(running: Running): Pick<AssistantBrainServices, 'start' | 
     },
     stop: () => {
       unsubscribe();
+      running.notices.stop();
       brain.release();
       checker.close?.();
     },
@@ -1365,18 +1388,42 @@ function createFlow(
   return authorization;
 }
 
+function createWiring(
+  context: ServiceContext,
+  state: ServicesState,
+): { wiring: WiringParts; typingHold: TypingHold } {
+  const { options } = context;
+  const answerChannel = createEventCommandChannel({
+    record: context.record,
+    newId: options.newId,
+    now: options.now,
+  });
+  const typingHold = createTypingHold({
+    channel: answerChannel,
+    sessions: () => options.manager.snapshot().terminals,
+    turnEndedInTranscript: (session) =>
+      transcriptShowsTurnEnded(transcriptPathOf(session, options.config.claudeConfigDirectory)),
+  });
+  return {
+    wiring: {
+      context,
+      state,
+      knowledge: createKnowledge(context),
+      commands: typingHold.commands,
+      answerChannel,
+    },
+    typingHold,
+  };
+}
+
 export function createAssistantBrainServices(
   options: AssistantBrainServicesOptions,
 ): AssistantBrainServices {
   const context = createServiceContext(options);
   const state = initialState(context);
   const { gate, checker } = createGate(context);
-  const commands = createEventCommandChannel({
-    record: context.record,
-    newId: options.newId,
-    now: options.now,
-  });
-  const wiring: WiringParts = { context, state, knowledge: createKnowledge(context), commands };
+  const { wiring, typingHold } = createWiring(context, state);
+  const { commands } = wiring;
   const brains = createBrains(wiring, gate);
   const { brain, projects } = brains;
   const authorization = createFlow(wiring, { gate, brain });
@@ -1390,6 +1437,7 @@ export function createAssistantBrainServices(
     authorization,
     checker,
     handOver,
+    typingHold,
     notices: createNotices(context, brain),
   };
   return {

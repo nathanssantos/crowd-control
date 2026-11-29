@@ -73,10 +73,13 @@ export { FlowStateChip, type FlowStateChipProps } from './flow/FlowStateChip.tsx
 export type { FlowWords } from './flow/flowWords.ts';
 export { type ControlSize, TOUCH_TARGET, type TouchGrowth } from './controlSize.ts';
 export { TouchScope, type TouchScopeProps } from './touchScope.ts';
+export { type TextScale, TextScaleScope, type TextScaleScopeProps } from './textScale.ts';
 export { CLAMPED_TEXT_ATTRIBUTE, FOCUS_RING, MODAL_DIALOG_ATTRIBUTE } from './focusRing.ts';
 export { TONE_RAIL_CLASSES, type Tone } from './tone.ts';
 export {
   AutoModeIcon,
+  CallIcon,
+  CallOpenIcon,
   CancelRequestIcon,
   InstallVoiceIcon,
   SendNowIcon,

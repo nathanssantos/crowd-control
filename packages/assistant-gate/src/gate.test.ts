@@ -747,7 +747,7 @@ describe('own settings', () => {
     harness.settings.wakeByVoice = false;
     expect(
       heldItem(await harness.screen('setting_change', { key: 'wakeByVoice', value: true })).summary,
-    ).toBe('Mudar a chamada por voz: de desligado para ligado');
+    ).toBe('Mudar a escuta da chamada por voz: de desligado para ligado');
     expect(heldItem(await harness.screen('setting_undo')).payload).toEqual({
       key: 'wakeByVoice',
       value: true,

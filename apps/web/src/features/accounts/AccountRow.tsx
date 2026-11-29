@@ -97,7 +97,7 @@ function AccountHeading({
       </span>
       <div className="flex min-w-0 flex-1 basis-48 flex-col gap-0.5">
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-sm font-medium wrap-break-word">{label}</span>
+          <span className="text-dense font-medium wrap-break-word">{label}</span>
           <StateChip
             tone="neutral"
             icon={AVAILABILITY_ICONS[availability]}

@@ -58,6 +58,7 @@ export {
   SPOKEN_SUMMARY_MODEL,
   SPOKEN_SUMMARY_RULES,
   SPOKEN_SUMMARY_WAIT_MS,
+  SpokenSummaryTimedOut,
   type SummarizeAnswer,
 } from './spoken-summary.ts';
 export { type SituationInput, situationDelta, situationText } from './situation.ts';

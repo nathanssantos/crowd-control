@@ -1,4 +1,4 @@
-import { Banner, Button, CommandIcon, IconButton } from '@crowd-control/ui';
+import { CommandIcon, IconButton } from '@crowd-control/ui';
 import { CommandToCopy } from '../../components/CommandToCopy.tsx';
 import { FailureNotice } from '../../components/FailureNotice.tsx';
 import { messages } from '../../messages.ts';
@@ -9,21 +9,44 @@ const words = messages.assistant;
 
 export function OpenInClaudeCodeButton({
   onOpen,
-  disabled,
   waiting = false,
-  tooltip,
+  handedOverTo,
+  offWhileHandedOver = false,
 }: {
   onOpen: () => void;
-  disabled: boolean;
   waiting?: boolean;
-  tooltip?: string;
+  offWhileHandedOver?: boolean;
+  handedOverTo: { terminalId: string; showCommand: (terminalId: string) => void } | null;
 }) {
+  if (handedOverTo !== null && offWhileHandedOver) {
+    return (
+      <IconButton label={words.openInClaudeCode} tooltip={words.handedOver} size="sm" disabled>
+        <CommandIcon />
+      </IconButton>
+    );
+  }
+  if (handedOverTo !== null) {
+    return (
+      <IconButton
+        label={words.showTerminal}
+        tooltip={words.handedOver}
+        size="sm"
+        onClick={() => {
+          const embedder = embedderOf(window);
+          if (embedder === null) handedOverTo.showCommand(handedOverTo.terminalId);
+          else askToShowTerminal(embedder, handedOverTo.terminalId);
+        }}
+      >
+        <CommandIcon />
+      </IconButton>
+    );
+  }
   return (
     <IconButton
       label={words.openInClaudeCode}
-      tooltip={waiting ? words.openingInClaudeCode : (tooltip ?? true)}
+      tooltip={waiting ? words.openingInClaudeCode : true}
       size="sm"
-      disabled={disabled || waiting}
+      disabled={waiting}
       aria-busy={waiting}
       onClick={() => {
         onOpen();
@@ -41,35 +64,8 @@ export function OpeningNotice({ opening }: { opening: Opening }) {
   if (opening.kind !== 'to_run') return null;
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-sm">{words.noVsCodeWindow}</p>
+      <p className="text-dense">{words.noVsCodeWindow}</p>
       <CommandToCopy command={opening.command} />
     </div>
-  );
-}
-
-export function HandedOverNotice({ terminalId }: { terminalId: string }) {
-  const embedder = embedderOf(window);
-  return (
-    <Banner
-      tone="accent"
-      icon={<CommandIcon />}
-      {...(embedder === null
-        ? {}
-        : {
-            action: (
-              <Button
-                size="sm"
-                onClick={() => {
-                  askToShowTerminal(embedder, terminalId);
-                }}
-              >
-                {words.showTerminal}
-              </Button>
-            ),
-          })}
-    >
-      <p className="font-medium">{words.handedOver}</p>
-      <p className="text-xs">{words.handedOverBack}</p>
-    </Banner>
   );
 }

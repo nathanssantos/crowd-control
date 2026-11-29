@@ -280,12 +280,12 @@ describe('the assistant in the settings', () => {
     expect(saved(updateSettings)).toEqual({ assistant: { stopPhrases: ['para', 'basta'] } });
   });
 
-  it('the voice, the model, the speech and the call by voice save one at a time', async () => {
+  it('the voice, the model, the speech and wake listening save one at a time', async () => {
     const { updateSettings, user } = renderSettings(
       { assistant },
       { assistantVoices: () => Promise.resolve(VOICES) },
     );
-    await user.click(within(region()).getByRole('switch', { name: 'Chamada por voz' }));
+    await user.click(within(region()).getByRole('switch', { name: 'Escutar o "Ei Case"' }));
     expect(saved(updateSettings)).toEqual({ assistant: { wakeByVoice: true } });
     await settle();
     await user.click(within(region()).getByRole('switch', { name: 'Voz' }));

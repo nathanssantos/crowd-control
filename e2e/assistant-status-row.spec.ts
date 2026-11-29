@@ -17,7 +17,7 @@ test.describe.configure({ mode: 'serial' });
 test.beforeEach(async ({ page }) => {
   await signIn(page);
   await postToService(page, '/settings', { assistant: { name: NAME, autonomy: 'manual' } });
-  await postToService(page, '/assistant/mute', { muted: false });
+  await postToService(page, '/assistant/mute', { muted: true });
 });
 
 interface Layout {
@@ -26,7 +26,7 @@ interface Layout {
   faceTop: number;
   contentTop: number;
   faceBottom: number;
-  talkTop: number;
+  callTop: number;
 }
 
 async function layoutOf(page: Page): Promise<Layout> {
@@ -34,8 +34,8 @@ async function layoutOf(page: Page): Promise<Layout> {
     const status = document.querySelector('[role="status"][data-status-text]');
     const face = document.querySelector('[data-face]');
     const content = face?.parentElement;
-    const talk = document.querySelector('button[aria-label="Falar"]');
-    if (!status || !face || !content || !talk) throw new Error('face not drawn');
+    const callButton = document.querySelector('button[aria-label="Ligação"]');
+    if (!status || !face || !content || !callButton) throw new Error('face not drawn');
     const padding = Number.parseFloat(getComputedStyle(content).paddingTop);
     return {
       statusWidth: status.getBoundingClientRect().width,
@@ -43,7 +43,7 @@ async function layoutOf(page: Page): Promise<Layout> {
       faceTop: face.getBoundingClientRect().top,
       contentTop: content.getBoundingClientRect().top + padding,
       faceBottom: face.getBoundingClientRect().bottom,
-      talkTop: talk.getBoundingClientRect().top,
+      callTop: callButton.getBoundingClientRect().top,
     };
   });
 }
@@ -74,13 +74,12 @@ test('with the status hidden, no state is drawn, the face starts at the top, and
   expect(hidden.statusWidth).toBeLessThanOrEqual(1);
   expect(Math.abs(hidden.faceTop - hidden.contentTop)).toBeLessThanOrEqual(1);
   expect(Math.abs(hidden.faceBottom - shown.faceBottom)).toBeLessThanOrEqual(1);
-  expect(Math.abs(hidden.talkTop - shown.talkTop)).toBeLessThanOrEqual(1);
+  expect(Math.abs(hidden.callTop - shown.callTop)).toBeLessThanOrEqual(1);
   await expect(page.locator('[data-mode-mark]')).toHaveCount(0);
   await expect(page.getByRole('status')).toHaveAttribute('aria-live', 'polite');
   await postToService(page, '/assistant/talk', { action: 'tap' });
-  await expect(page.getByRole('status')).toContainText('Ouvindo');
+  await expect(page.getByRole('status')).toContainText('Em conversa');
   await postToService(page, '/assistant/mute', { muted: true });
-  await postToService(page, '/assistant/mute', { muted: false });
 });
 
 test('with the status hidden, the window and the full screen start with the face too', async ({

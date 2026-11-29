@@ -220,7 +220,7 @@ function FacePreview({ settings, levels, sign, stillAt }: FacePreviewProps) {
 function SignButtons({ onSign }: { onSign: (sign: FaceSign) => void }) {
   return (
     <section aria-labelledby="signs-title" className="flex flex-col gap-2">
-      <h2 id="signs-title" className="text-sm font-semibold">
+      <h2 id="signs-title" className="text-dense font-semibold">
         {words.signs}
       </h2>
       <ul className="flex flex-wrap gap-2">
@@ -275,7 +275,7 @@ function TextSignForm({ firstText, onSign }: TextSignFormProps) {
 function FontCredit() {
   return (
     <section aria-labelledby="font-title" className="flex flex-col gap-1">
-      <h2 id="font-title" className="text-sm font-semibold">
+      <h2 id="font-title" className="text-dense font-semibold">
         {words.fontTitle}
       </h2>
       <p className="text-xs text-ink-muted">{words.fontNote}</p>
@@ -308,8 +308,8 @@ export function SignsGalleryPage() {
     <div className="h-full overflow-y-auto">
       <div className="mx-auto flex max-w-310 flex-col gap-4 px-3 py-4">
         <header className="flex flex-col gap-1">
-          <h1 className="text-base font-semibold tracking-title">{words.title}</h1>
-          <p className="text-sm text-ink-muted">{words.intro}</p>
+          <h1 className="text-sm font-semibold tracking-title">{words.title}</h1>
+          <p className="text-dense text-ink-muted">{words.intro}</p>
         </header>
         <FacePreview settings={settings} levels={levels} sign={sign} stillAt={asked.stillAt} />
         <div className="flex flex-wrap items-end gap-4">

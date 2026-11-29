@@ -105,10 +105,10 @@ describe('the routes of the assistant', () => {
     expect(state.view.persona).toMatchObject({ honesty: 90, humor: 75, problem: null });
   });
 
-  it('a tap, a phrase and the answer go through the service and land in the caption', async () => {
+  it('a tap turns the call on, and a phrase and the answer go through the service into the caption', async () => {
     const { post, snapshot, say, clock } = await start();
     expect((await post('/api/assistant/talk', { action: 'tap' })).statusCode).toBe(204);
-    expect((await snapshot()).view.status.state).toBe('listening');
+    expect((await snapshot()).view.status.conversation).toBe('open');
     await say('oi');
     clock.advance(LONG);
     const captions = (await snapshot()).view.captions.map((caption) => [
@@ -156,14 +156,17 @@ describe('the routes of the assistant', () => {
     );
   });
 
-  it('mute answers with the status, and a talk while muted is accepted and listens through the mute', async () => {
+  it('mute closes the microphone and answers with the status, and a tap then turns the call on', async () => {
     const { post, snapshot } = await start();
     const muted = await post('/api/assistant/mute', { muted: true });
-    expect(muted.json<{ status: AssistantStatus }>().status).toMatchObject({ state: 'muted' });
+    expect(muted.json<{ status: AssistantStatus }>().status).toMatchObject({
+      muted: true,
+      microphoneOpen: false,
+    });
     expect((await post('/api/assistant/talk', { action: 'tap' })).statusCode).toBe(204);
     expect((await snapshot()).view.status).toMatchObject({
-      state: 'listening',
-      muted: true,
+      conversation: 'open',
+      muted: false,
       microphoneOpen: true,
     });
   });
@@ -496,12 +499,11 @@ describe('the routes of the assistant', () => {
     expect((await snapshot()).view.captions).toEqual([]);
   });
 
-  it('a dictation while muted is refused with the reason', async () => {
+  it('a dictation with the microphone closed is accepted: the press opens it', async () => {
     const { post } = await start();
     await post('/api/assistant/mute', { muted: true });
-    const refused = await post('/api/assistant/dictate', { sessionId: 's1', action: 'tap' });
-    expect(refused.statusCode).toBe(409);
-    expect(refused.json()).toMatchObject({ error: 'muted' });
+    const accepted = await post('/api/assistant/dictate', { sessionId: 's1', action: 'tap' });
+    expect(accepted.statusCode).toBe(204);
   });
 
   it('the scripted source proposes items that wait, with their class and the setting change', async () => {

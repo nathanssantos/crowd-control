@@ -264,4 +264,9 @@ test('the Sessions view attaches the voice to a session of this window through t
   await expect
     .poll(async () => (await call('GET')).project?.attached?.sessionId ?? null)
     .toBe(runningSessionId);
+  await expect(
+    window().getByRole('button', {
+      name: /Conversa ligada: mostra o diff da vitrine\. Abrir a cara\.$/,
+    }),
+  ).toBeVisible();
 });

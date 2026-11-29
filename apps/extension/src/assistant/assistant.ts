@@ -8,6 +8,7 @@ import {
   type Autonomy,
   DEFAULT_ASSISTANT_SETTINGS,
   STARTING_ASSISTANT_STATUS,
+  wakePhrasesOf,
 } from '@crowd-control/protocol';
 
 export type FaceButtonAction = { kind: 'focus_view' } | { kind: 'toggle_window'; visible: boolean };
@@ -26,11 +27,12 @@ const STATE_WORDS: Record<AssistantStatus['state'], string> = {
   thinking: 'pensando',
   speaking: 'falando',
   waiting: 'espera você',
-  muted: 'no mudo',
+  muted: 'microfone fechado',
   handed_over: 'no Claude Code',
   unavailable: 'indisponível',
 };
 
+export const UNTITLED_PROJECT_CONVERSATION = 'uma conversa nova no projeto';
 export const ALSO_IN_CLAUDE_CODE =
   'Também aberta no Claude Code. O que você fala ou digita aparece nos dois lugares.';
 const IN_CLAUDE_CODE_ICON = '$(terminal)';
@@ -56,6 +58,11 @@ export function assistantStatusOf(workspace: WorkspaceState | null): AssistantSt
   return workspace === null ? STARTING_ASSISTANT_STATUS : assistantViewOf(workspace).status;
 }
 
+function connectedConversationWords(conversation: AssistantStatus['projectConversation']): string {
+  if (conversation === null) return '';
+  return ` Conversa ligada: ${conversation.title ?? UNTITLED_PROJECT_CONVERSATION}.`;
+}
+
 export function assistantBar(workspace: WorkspaceState | null): AssistantBar {
   const name = assistantNameOf(workspace);
   if (workspace === null) {
@@ -66,17 +73,19 @@ export function assistantBar(workspace: WorkspaceState | null): AssistantBar {
       alarming: false,
     };
   }
-  const { state, handedOverTo } = assistantStatusOf(workspace);
-  const word = STATE_WORDS[state];
+  const { state, handedOverTo, muted, projectConversation } = assistantStatusOf(workspace);
+  const shownState = state === 'idle' && muted ? 'muted' : state;
+  const word = STATE_WORDS[shownState];
   const mode = modeWords(effectiveAssistantSettings(workspace).autonomy);
-  const shown = state === 'muted' || state === 'waiting' ? ` · ${word}` : '';
+  const shown = state === 'waiting' ? ` · ${word}` : '';
   const alsoOpen = handedOverTo === null ? '' : ` ${ALSO_IN_CLAUDE_CODE}`;
-  const icon = handedOverTo === null ? STATE_ICONS[state] : IN_CLAUDE_CODE_ICON;
+  const connected = connectedConversationWords(projectConversation);
+  const icon = handedOverTo === null ? STATE_ICONS[shownState] : IN_CLAUDE_CODE_ICON;
   return {
     text: `${icon} ${name}${shown}`,
-    tooltip: `${name}: ${word}. ${mode}.${alsoOpen} Clique para abrir a cara.`,
-    accessibleLabel: `${name}, ${word}.${alsoOpen} Abrir a cara.`,
-    alarming: state === 'muted' || state === 'waiting',
+    tooltip: `${name}: ${word}. ${mode}.${connected}${alsoOpen} Clique para abrir a cara.`,
+    accessibleLabel: `${name}, ${word}.${connected}${alsoOpen} Abrir a cara.`,
+    alarming: state === 'waiting',
   };
 }
 
@@ -101,10 +110,6 @@ export function talkRefusedNotice(name: string, refusal: TalkRefusal): string {
   }
 }
 
-export function muteNotice(name: string, muted: boolean): string {
-  return muted ? `${name} está no mudo. O microfone está solto.` : `${name} voltou a ouvir.`;
-}
-
 export function modeWords(autonomy: Autonomy): string {
   return autonomy === 'auto' ? 'Modo automático' : 'Modo manual';
 }
@@ -115,10 +120,21 @@ export function modeNotice(name: string, autonomy: Autonomy): string {
     : `${name} no modo manual: cada ação pede o seu sim.`;
 }
 
-export function wakeByVoiceNotice(name: string, on: boolean): string {
-  return on
-    ? `${name} atende pela chamada por voz.`
-    : `Chamada por voz desligada. ${name} só ouve pelo botão ou pelo atalho.`;
+export function wakePhraseOf(workspace: WorkspaceState | null): string {
+  const settings =
+    workspace === null ? DEFAULT_ASSISTANT_SETTINGS : effectiveAssistantSettings(workspace);
+  const phrase = wakePhrasesOf(settings)[0] ?? settings.name;
+  return phrase.charAt(0).toLocaleUpperCase('pt-BR') + phrase.slice(1);
+}
+
+export function wakeListeningNotice(wake: {
+  name: string;
+  wakePhrase: string;
+  on: boolean;
+}): string {
+  return wake.on
+    ? `${wake.name} está escutando o "${wake.wakePhrase}".`
+    : `${wake.name} não está escutando: o microfone fica fechado.`;
 }
 
 export function restoredPersonaNotice(name: string, backup: string | null): string {

@@ -11,7 +11,6 @@ import type {
   AdapterValues,
   AdapterWritten,
   AssistantSnapshot,
-  AssistantStatus,
   ItemDecision,
   ConnectionsResponse,
   DecideSetupNoteBody,
@@ -126,7 +125,6 @@ export interface ApiClient {
   assistant: () => Promise<AssistantSnapshot>;
   assistantTalk: (action: TalkAction) => Promise<void>;
   assistantShowWindow: (body: WindowBody) => Promise<void>;
-  assistantMute: (muted: boolean) => Promise<AssistantStatus>;
   assistantStop: () => Promise<void>;
   assistantOpenInClaudeCode: () => Promise<OpenInClaudeCodeResult>;
   terminalOpening: (terminalId: string) => Promise<OpenedTerminal>;

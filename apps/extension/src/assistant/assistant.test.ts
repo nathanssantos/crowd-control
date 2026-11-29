@@ -9,15 +9,16 @@ import { describe, expect, it } from 'vitest';
 import {
   ALSO_IN_CLAUDE_CODE,
   assistantBar,
+  UNTITLED_PROJECT_CONVERSATION,
   modeNotice,
   modeWords,
   assistantNameOf,
   faceButtonAction,
-  muteNotice,
   restoredPersonaNotice,
   talkRefusal,
   talkRefusedNotice,
-  wakeByVoiceNotice,
+  wakeListeningNotice,
+  wakePhraseOf,
 } from './assistant.ts';
 
 const NAME = 'Case';
@@ -52,11 +53,19 @@ describe('the assistant in the editor', () => {
     });
   });
 
-  it('muted shows on the button, and stands out', () => {
-    expect(assistantBar(workspaceWith({ state: 'muted', muted: true }))).toMatchObject({
-      text: '$(mute) Case · no mudo',
-      alarming: true,
+  it('at rest with the microphone closed the button shows the closed microphone, without standing out', () => {
+    expect(assistantBar(workspaceWith({ state: 'idle', muted: true }))).toEqual({
+      text: '$(mute) Case',
+      tooltip: 'Case: microfone fechado. Modo automático. Clique para abrir a cara.',
+      accessibleLabel: 'Case, microfone fechado. Abrir a cara.',
+      alarming: false,
     });
+  });
+
+  it('speaking with the microphone closed still shows that it speaks', () => {
+    expect(assistantBar(workspaceWith({ state: 'speaking', muted: true })).text).toBe(
+      '$(unmute) Case',
+    );
   });
 
   it('waiting for the person stands out too', () => {
@@ -103,9 +112,34 @@ describe('the assistant in the editor', () => {
     );
   });
 
-  it('talking is refused only when unavailable or without the service, never for the mute, and the notice uses the name', () => {
+  it('the status bar names the conversation the voice is connected to, in the tooltip and the accessible name', () => {
+    const connected = {
+      folder: '/dev/web-port',
+      sessionId: 'main-thread',
+      terminalId: null,
+      origin: 'running' as const,
+      title: 'Fila de PRs do web-port',
+      canType: true,
+    };
+    const bar = assistantBar(workspaceWith({ projectConversation: connected }));
+    expect(bar.tooltip).toBe(
+      'Case: pronto. Modo automático. Conversa ligada: Fila de PRs do web-port. Clique para abrir a cara.',
+    );
+    expect(bar.accessibleLabel).toBe(
+      'Case, pronto. Conversa ligada: Fila de PRs do web-port. Abrir a cara.',
+    );
+    expect(bar.text).toBe('$(mic) Case');
+    const untitled = assistantBar(
+      workspaceWith({ projectConversation: { ...connected, title: null } }),
+    );
+    expect(untitled.accessibleLabel).toBe(
+      `Case, pronto. Conversa ligada: ${UNTITLED_PROJECT_CONVERSATION}. Abrir a cara.`,
+    );
+  });
+
+  it('talking is refused only when unavailable or without the service, never for a closed microphone, and the notice uses the name', () => {
     expect(talkRefusal(workspaceWith({}))).toBeNull();
-    expect(talkRefusal(workspaceWith({ muted: true, state: 'muted' }))).toBeNull();
+    expect(talkRefusal(workspaceWith({ muted: true }))).toBeNull();
     expect(talkRefusal(workspaceWith({ state: 'unavailable', reason: 'no_brain' }))).toBe(
       'unavailable',
     );
@@ -117,16 +151,23 @@ describe('the assistant in the editor', () => {
   });
 
   it('the notices carry the configured name', () => {
-    expect(muteNotice(NAME, true)).toBe('Case está no mudo. O microfone está solto.');
-    expect(muteNotice(NAME, false)).toBe('Case voltou a ouvir.');
-    expect(wakeByVoiceNotice(NAME, true)).toBe('Case atende pela chamada por voz.');
-    expect(wakeByVoiceNotice(NAME, false)).toBe(
-      'Chamada por voz desligada. Case só ouve pelo botão ou pelo atalho.',
+    expect(wakeListeningNotice({ name: NAME, wakePhrase: 'Ei Case', on: true })).toBe(
+      'Case está escutando o "Ei Case".',
+    );
+    expect(wakeListeningNotice({ name: NAME, wakePhrase: 'Ei Case', on: false })).toBe(
+      'Case não está escutando: o microfone fica fechado.',
     );
     expect(restoredPersonaNotice(NAME, null)).toBe('A personalidade de Case voltou ao padrão.');
     expect(restoredPersonaNotice(NAME, '/b.md')).toBe(
       'A personalidade de Case voltou ao padrão. O seu texto ficou em /b.md.',
     );
+  });
+});
+
+describe('the wake phrase of the notices', () => {
+  it('is built from the configured name and the first wake phrase, and from the default before it connects', () => {
+    expect(wakePhraseOf(workspaceWith({}, 'Plex'))).toBe('Ei Plex');
+    expect(wakePhraseOf(null)).toBe(`Ei ${DEFAULT_ASSISTANT_SETTINGS.name}`);
   });
 });
 

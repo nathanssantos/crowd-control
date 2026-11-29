@@ -576,8 +576,8 @@ describe('http client of the local service', () => {
     expect(handlers.onClose).not.toHaveBeenCalled();
   });
 
-  it('reads the assistant, and the talk, mute and stop calls carry what the face asked', async () => {
-    const status = { ...STARTING_ASSISTANT_STATUS, state: 'muted', muted: true, reason: null };
+  it('reads the assistant, and the talk and stop calls carry what the face asked', async () => {
+    const status = { ...STARTING_ASSISTANT_STATUS, state: 'idle', muted: true, reason: null };
     const snapshot = {
       mode: 'scripted',
       settings: DEFAULT_ASSISTANT_SETTINGS,
@@ -592,9 +592,6 @@ describe('http client of the local service', () => {
     await client.assistantTalk('press');
     expect(lastCall().path).toBe('/api/assistant/talk');
     expect(sentBody()).toEqual({ action: 'press' });
-    fetchMock.mockResolvedValueOnce(answer({ status }));
-    expect(await client.assistantMute(true)).toEqual(status);
-    expect(sentBody()).toEqual({ muted: true });
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
     await client.assistantStop();
     expect(lastCall().path).toBe('/api/assistant/stop');

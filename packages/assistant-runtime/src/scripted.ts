@@ -265,6 +265,9 @@ function followCommand(voice: ScriptedState, command: VoiceCommand): void {
     case 'talk':
       followTalk(voice, command.action);
       break;
+    case 'cancel_hold':
+      voice.pressedAt = null;
+      break;
     default:
       break;
   }

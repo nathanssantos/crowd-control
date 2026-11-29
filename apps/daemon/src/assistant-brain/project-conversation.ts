@@ -17,6 +17,7 @@ import { PROJECT_CONVERSATION_ENDS } from '@crowd-control/protocol';
 import { Refused } from '../errors.ts';
 import type { TerminalCommand } from '../terminals.ts';
 import type { CommandChannel } from './command-channel.ts';
+import { createLastUsedSessions, type LastUsedSessions } from './last-used-sessions.ts';
 import {
   openedInAWindow,
   sessionFlags,
@@ -136,6 +137,7 @@ interface Conversations {
   listeners: Set<(event: BrainEvent) => void>;
   chosenAt: Map<string, number>;
   endedAt: Map<string, number>;
+  lastUsed: LastUsedSessions;
   now: () => number;
   keyOf: (folder: string) => string;
   list: (folder: string) => ProjectConversations;
@@ -204,6 +206,7 @@ function createConversations(options: ProjectConversationsOptions): Conversation
     listeners: new Set(),
     chosenAt: new Map(),
     endedAt: new Map(),
+    lastUsed: createLastUsedSessions({ dataDirectory: options.dataDirectory, sameFolder }),
     now: () => (options.now ?? (() => new Date()))().getTime(),
     keyOf,
     list,
@@ -231,10 +234,31 @@ function typingTargetOf(conversation: ProjectConversation): TypingTarget | null 
   return { kind: 'session', sessionId: conversation.sessionId };
 }
 
+function rememberUse(
+  core: Conversations,
+  { folder, sessionId }: { folder: string; sessionId: string | null },
+): void {
+  if (sessionId === null) return;
+  core.lastUsed.remember({ folder, sessionId, usedAt: new Date(core.now()).toISOString() });
+}
+
+function rememberedWhenSpokenTo(
+  core: Conversations,
+  { brain, conversation }: { brain: TerminalBrain; conversation: () => ProjectConversation },
+): TerminalBrain {
+  return {
+    ...brain,
+    send: (turn) => {
+      rememberUse(core, conversation());
+      brain.send(turn);
+    },
+  };
+}
+
 function hold(core: Conversations, holding: Holding): Held {
   const { options } = core;
   let current = holding.conversation;
-  const brain = options.brainFor({
+  const followed = options.brainFor({
     target: () => typingTargetOf(current),
     seen: (seen) => {
       options.seen?.(current.folder, seen);
@@ -245,9 +269,10 @@ function hold(core: Conversations, holding: Holding): Held {
       core.record(current);
     },
   });
-  brain.listen((event) => {
+  followed.listen((event) => {
     for (const listener of core.listeners) listener(event);
   });
+  const brain = rememberedWhenSpokenTo(core, { brain: followed, conversation: () => current });
   const entry: Held = {
     get conversation() {
       return current;
@@ -348,6 +373,7 @@ function createAttach(
       stillTheSame(here, { live, reopen })
     ) {
       markChosen(core, folder);
+      rememberUse(core, { folder, sessionId });
       return { attached: here, opened: null };
     }
     if (live !== undefined && reopen && live.termProgram !== 'vscode') {
@@ -355,6 +381,7 @@ function createAttach(
     }
     core.detach(folder, 'replaced');
     markChosen(core, folder);
+    rememberUse(core, { folder, sessionId });
     if (live !== undefined && sessionId !== null) {
       return attachRunning(core, { folder, sessionId, live });
     }
@@ -399,12 +426,33 @@ function choiceStillHolds(
   if (chosen === undefined) return false;
   const [key, chosenAt] = chosen;
   const attachedId = core.held.get(core.keyOf(folder))?.conversation.sessionId ?? null;
-  const newerElsewhere = followable.some(
-    (session) => session.id !== attachedId && Date.parse(session.lastActivityAt) > chosenAt,
-  );
-  if (!newerElsewhere) return true;
+  const overtaken =
+    attachedId === null
+      ? followable.some((session) => Date.parse(session.lastActivityAt) > chosenAt)
+      : startedAfter(followable, { kept: attachedId, since: chosenAt }) !== undefined;
+  if (!overtaken) return true;
   core.chosenAt.delete(key);
   return false;
+}
+
+function startedAfter(
+  followable: TerminalSession[],
+  { kept, since }: { kept: string; since: number },
+): TerminalSession | undefined {
+  return followable.find((session) => session.id !== kept && Date.parse(session.startedAt) > since);
+}
+
+function sessionToFollow(
+  core: Conversations,
+  { folder, followable }: { folder: string; followable: TerminalSession[] },
+): TerminalSession | undefined {
+  const remembered = core.lastUsed.of(folder);
+  const kept =
+    remembered === null
+      ? undefined
+      : followable.find((session) => session.id === remembered.sessionId);
+  if (remembered === null || kept === undefined) return followable[0];
+  return startedAfter(followable, { kept: kept.id, since: Date.parse(remembered.usedAt) }) ?? kept;
 }
 
 function waitsForItsOwnSession(core: Conversations, folder: string): boolean {
@@ -413,13 +461,13 @@ function waitsForItsOwnSession(core: Conversations, folder: string): boolean {
   return opening || (here?.origin === 'opened' && here.sessionId === null);
 }
 
-function followTheNewest(core: Conversations, folder: string): void {
+function followTheFolder(core: Conversations, folder: string): void {
   if (waitsForItsOwnSession(core, folder)) return;
   const followable = followableSessions(core, folder);
   if (choiceStillHolds(core, { folder, followable })) return;
   const here = core.held.get(core.keyOf(folder))?.conversation ?? null;
-  const newest = followable[0];
-  if (newest === undefined) {
+  const target = sessionToFollow(core, { folder, followable });
+  if (target === undefined) {
     const attachedEnded =
       here?.origin === 'running' &&
       here.sessionId !== null &&
@@ -427,14 +475,17 @@ function followTheNewest(core: Conversations, folder: string): void {
     if (attachedEnded) core.detach(folder, 'session_ended');
     return;
   }
-  if (here?.sessionId === newest.id) return;
+  if (here?.sessionId === target.id) return;
   core.detach(folder, 'replaced');
-  attachRunning(core, { folder, sessionId: newest.id, live: newest });
+  attachRunning(core, { folder, sessionId: target.id, live: target });
+  if (core.lastUsed.of(folder)?.sessionId !== target.id) {
+    rememberUse(core, { folder, sessionId: target.id });
+  }
 }
 
 function endAndFollow(core: Conversations, key: string): void {
   core.detach(key, 'session_ended');
-  followTheNewest(core, key);
+  followTheFolder(core, key);
 }
 
 function writeOwnerOnly(file: string, text: string): string {
@@ -497,6 +548,7 @@ function hookTargetFor(core: Conversations, token: string): HookTarget | null {
         sessionId,
         title: entry.conversation.title ?? core.titleOf(key, sessionId),
       };
+      rememberUse(core, { folder: key, sessionId });
       core.record(entry.conversation);
     },
   };
@@ -587,7 +639,7 @@ export function createProjectConversations(
       return core.detach(folder, reason);
     },
     follow: (folder) => {
-      followTheNewest(core, folder);
+      followTheFolder(core, folder);
     },
     commandFor: (purpose) => conversationCommand(core, purpose),
     current: (folder) => core.held.get(core.keyOf(folder)) ?? null,

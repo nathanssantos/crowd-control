@@ -8,6 +8,7 @@ import {
 } from '../controlSize.ts';
 import { cx } from '../cx.ts';
 import { FOCUS_RING } from '../focusRing.ts';
+import { useBodyText } from '../textScale.ts';
 import { useTouchGrowth } from '../touchScope.ts';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -24,7 +25,7 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
   sm: 'gap-1.5 px-2.5 text-dense',
-  md: 'gap-2 px-3.5 text-sm',
+  md: 'gap-2 px-3.5',
   lg: 'gap-2 px-5 text-base',
 };
 
@@ -44,6 +45,7 @@ export function Button({
   type,
   ...rest
 }: ButtonProps) {
+  const bodyText = useBodyText();
   const classes = cx(
     'inline-flex shrink-0 items-center justify-center rounded-md border font-medium',
     'transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60',
@@ -52,6 +54,7 @@ export function Button({
     VARIANT_CLASSES[variant],
     BUTTON_HEIGHTS[size],
     SIZE_CLASSES[size],
+    size === 'md' && bodyText,
     className,
   );
   if (asChild) return <Slot.Root className={classes} {...rest} />;

@@ -11,6 +11,7 @@ import type {
 } from '@crowd-control/assistant-voice-pipeline';
 import { assistantViewOf } from '@crowd-control/core';
 import {
+  type AssistantSettingsPatch,
   assistantSettingsOf,
   DEFAULT_ASSISTANT_SETTINGS,
   FALLBACK_ASSISTANT_MODELS,
@@ -150,15 +151,21 @@ function start(
   startVoice: (settings: () => PipelineSettings) => Promise<NativeVoiceStart>,
   takeBack: () => boolean = () => false,
 ) {
-  return startWith(startVoice, { takeBack });
+  return startWith(startVoice, { hostOptions: { takeBack } });
+}
+
+interface StartChoices {
+  hostOptions?: Partial<Parameters<typeof createAssistantHost>[0]>;
+  assistant?: AssistantSettingsPatch;
 }
 
 function startWith(
   startVoice: (settings: () => PipelineSettings) => Promise<NativeVoiceStart>,
-  extra: Partial<Parameters<typeof createAssistantHost>[0]>,
+  { hostOptions = {}, assistant }: StartChoices,
 ) {
   const bench = createTestBench();
   const manager = bench.newManager();
+  if (assistant !== undefined) manager.updateSettings({ assistant });
   const clock = manualClock();
   const logged: string[] = [];
   const nextId = counter();
@@ -174,7 +181,7 @@ function startWith(
     startVoice,
     faceAddress: () => FACE,
     log: (message) => logged.push(message),
-    ...extra,
+    ...hostOptions,
   });
   host.start();
   const status = () => assistantViewOf(manager.snapshot()).status;
@@ -182,6 +189,31 @@ function startWith(
 }
 
 describe('the real voice pipeline in the native mode', () => {
+  it('with wake listening on, the voice that finishes starting is asked for the microphone and listens for the wake phrase, with no click', async () => {
+    const voice = fakeVoice();
+    let finish: (started: NativeVoiceStart) => void = (_started) => undefined;
+    const { status } = startWith(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      { assistant: { wakeByVoice: true } },
+    );
+    finish({ available: true, voice });
+    await settle();
+    const lastClose = voice.sent.findLastIndex((command) => command.kind === 'close_microphone');
+    const afterStart = voice.sent.slice(lastClose + 1).map((command) => command.kind);
+    expect(afterStart).toContain('ask_microphone');
+    expect(afterStart.indexOf('ask_microphone')).toBeLessThan(
+      afterStart.indexOf('open_microphone'),
+    );
+    expect(voice.sent.findLast((command) => command.kind === 'wake_by_voice')).toMatchObject({
+      enabled: true,
+    });
+    expect(voice.sent.map((command) => command.kind)).not.toContain('talk');
+    expect(status()).toMatchObject({ reason: null, microphoneOpen: true, conversation: 'asleep' });
+  });
+
   it('is unavailable while it starts, then the commands sent meanwhile reach it in order', async () => {
     const voice = fakeVoice();
     let finish: (started: NativeVoiceStart) => void = (_started) => undefined;
@@ -204,8 +236,8 @@ describe('the real voice pipeline in the native mode', () => {
       voice: DEFAULT_ASSISTANT_SETTINGS.voice,
     });
     expect(seen.settings?.().glossary).toContain('merge');
-    expect(running.talk('tap')).toBe('accepted');
-    expect(voice.sent.at(-1)).toEqual({ kind: 'talk', action: 'tap' });
+    expect(running.talk('press')).toBe('accepted');
+    expect(voice.sent.at(-1)).toEqual({ kind: 'talk', action: 'press' });
   });
 
   it('the voices come from the voice process, and a voice is installed only on request', async () => {
@@ -374,9 +406,11 @@ describe('the real voice pipeline in the native mode', () => {
       const voice = fakeVoice();
       const opened: boolean[] = [];
       startWith(() => Promise.resolve({ available: true, voice }), {
-        openInClaudeCode: () => {
-          opened.push(inVsCode);
-          return Promise.resolve({ opened: { inVsCode } });
+        hostOptions: {
+          openInClaudeCode: () => {
+            opened.push(inVsCode);
+            return Promise.resolve({ opened: { inVsCode } });
+          },
         },
       });
       await settle();

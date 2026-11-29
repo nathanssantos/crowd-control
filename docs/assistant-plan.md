@@ -487,19 +487,29 @@ accessibility and automation (apps and windows), screen recording (only if it ne
     hide. In full screen it takes a macOS space of its own, like any application: you move to it and to the other
     screens with gestures. The voice conversation does not depend on the window being in view.
   - Maximized or in full screen, the page shows the full format: the large line, the caption, the controls and what
-    waits for authorization. Compact, it shows only the line, the state, talk and mute.
+    waits for authorization. Compact, it shows only the line, the state, the call and wake listening.
   - The right button opens that menu at any point of the window, in any format.
   - **(to prove)** The behavior over full screen, keyboard focus and the memory it adds.
   - Windows and Linux are left for later: there, an Electron widget would play the same role.
-- The mute button sits on the face and in the status bar, and shows whether it is listening.
-- **The ear is the only listening control on the face (decided on 29/11/2026).** Listening means the voice wake word,
-  when that setting is on, plus the follow-up window after an answer. Mute closes the microphone. The tooltip says
-  this, with the first wake phrase when the wake word is on. The bell of the voice wake word left the face: it decided
-  the same thing as the ear.
+- **Two listening controls: wake listening and the call (decided on 29/11/2026, replacing the ear).** The
+  microphone used to stay open even with the wake phrase off. Now it is open only while one of the two says so.
+  - **"Escutar o Ei {nome}"** (wake listening) is the `wakeByVoice` setting. On, the microphone is open only to wait for
+    the wake phrase. Off, the microphone is closed, unless a call is on.
+  - On, the wake listener runs from service start, with no click and no face open. The service asks for the microphone
+    each time the listener starts: at start, when the voice comes back, when the hours begin. Before this, only a click
+    asked, and a permission never granted (a new helper build loses it) left the listener waiting in silence.
+  - **"Ligação"** (the call) is the open conversation. You speak freely, with no wake phrase, and the answers are
+    spoken. It turns on by a tap, or by itself when the wake phrase is heard. It ends after the silence of the
+    conversation (`conversationIdleSeconds`), with a closing phrase, or with another tap. Holding the button speaks one
+    phrase and lets go, with or without a call.
+  - After the call, the microphone follows wake listening: only the wake phrase, or closed.
+  - There is no mute control anymore. The status `muted` means nothing keeps the microphone open. The mute route and
+    the assistant's own "stop hearing" tool turn wake listening off and hang up.
+  - The hints are built from the configured name and wake phrase.
 - **The face buttons are discreet (decided):** icon only, small, with no label and no fill, with the tooltip on hover.
   The name of each one still exists for screen readers.
-- **Each button has its own drawing (decided on 28/11/2026).** The microphone is you talking to it. The ear is it
-  listening or not listening. The hand and the double arrow are manual and automatic mode. The state of each button
+- **Each button has its own drawing (decided on 28/11/2026).** The microphone is the call. The ear is wake
+  listening on or off. The hand and the double arrow are manual and automatic mode. The state of each button
   reads from the drawing, without hovering. In the first version, talk and mute were two microphones.
 - **The mode button (decided on 28/11/2026)** switches between manual and automatic, like shift+tab in Claude Code.
   See section 9.1.
@@ -546,7 +556,9 @@ accessibility and automation (apps and windows), screen recording (only if it ne
   - asleep (only answers to its name): a closed eye, with lashes;
   - in conversation, with nobody speaking: the flat line;
   - listening: a loop in the middle of the line, which trembles with the microphone;
-  - thinking: three dots that rise and fall in sequence;
+  - thinking: three dots that rise and fall in sequence. While you speak during the turn, the dots stay and a line
+    crosses the face behind them, trembling with the microphone like the listening line, at half its reach and a
+    little fainter. When you stop, the line fades and the dots stay alone;
   - speaking: the voice wave, which never goes flat while it speaks;
   - waiting for you: the padlock, in amber, pulsing, with the wave calmer so the padlock reads well;
   - on mute: the line dimmed and broken in the middle.
@@ -720,17 +732,14 @@ conversation, and not while listening for the wake word.
   microphone icon appears in the tray the same way. The assistant does not hide or bypass this notice. The name that
   appears is the helper's ("Crowd Control"), fixed in the package; the assistant's name changes in the settings.
 - **The voice wake word turns on and off (decided).** It is a setting, with a switch in the settings screen and a VS Code
-  command. Since 29/11/2026 it has no switch on the face: the ear is the only listening control there.
+  command, and on the face since 29/11/2026 as "Escutar o Ei {nome}".
   - **Off:** nothing listens in the background, the microphone is released and the system icon is off. You talk to it
-    through the face button or the shortcut: the microphone opens when you press and closes when you finish.
+    through the call: a tap opens it, holding speaks one phrase.
   - **On:** the listening of section 4.1.
   - The rest does not change: its voice, going quiet, voice authorization and the face work in both modes.
   - It turns it on and off itself when you ask, under the settings rule of section 2. Turning it off asks for no
     authorization, like every request to listen less.
-  - Mute is something else: it is for the moment, and closes the microphone. Since 29/11/2026 the button and the
-    shortcut still work on mute: a press opens the microphone for that one phrase, and the mute comes back once it is
-    heard. Its answer is spoken, under the voice setting. Nothing else listens during that press, and no follow-up
-    window opens after the answer. Everything else stays silent on mute.
+  - Since 29/11/2026 there is no separate mute: closing the microphone is wake listening off with no call.
 - **The wake word only wakes; after that the conversation stays open (decided).**
   - Awake, it hears whatever you say without the wake phrase: its answer, your next utterance, and so on.
   - **It goes back to sleep when you stay silent for a while.** The time counts from the end of its speech. The
@@ -746,28 +755,38 @@ conversation, and not while listening for the wake word.
   - In an open conversation, it keeps listening while it thinks, for the whole turn, not only in the short pause after
     your request. You do not need the wake phrase. While its voice plays, it hears the wake phrase and the button, as
     before.
+  - The face shows that it hears you while it thinks: the thinking dots stay, and a line that trembles with your voice
+    crosses the face, from the moment the voice detection opens your speech until it closes it. The status says so in
+    `hearingWhileThinking`.
   - Speaking again within the first seconds of a request, before it ran any tool, still joins the two pieces into one
     request, as before.
   - After that, a new request does not interrupt the work. In TARS's own conversation it waits, and goes when the turn
     ends. Everything said during one turn goes together, in order, as one request. If the turn fails, what waited goes
     anyway.
-  - In a project conversation that takes text, the request is typed into its terminal at once, after the three seconds
-    of section 15.1, and Claude Code's own queue gives it to the agent at the right moment, as if you had typed it. The
-    answer under way is still followed and spoken. A conversation that cannot take text holds it like TARS does.
+  - In a project conversation that takes text, the request also waits. The service types it into the terminal only
+    when the session is idle, with no open question, permission or form. Requests go one by one, in order. The answer
+    under way is still followed and spoken. A conversation that cannot take text holds it like TARS does.
+  - **Typing into a working session is gone, for safety (decided 29/11/2026).** Until then the request was typed at
+    once, into Claude Code's own queue. A queued text can answer a question that opens later in the same turn. On
+    29/11/2026 "Boa." was typed at 21:44:29, while the session worked, and went into Claude Code's queue. A question
+    opened at 21:44:31. It was answered at 21:44:34 with its first option, and the queued "Boa." left the queue 42 ms
+    later. Every text the service types (a request, a service notice, `/exit`) now waits for the idle session. Only an
+    answer the assistant gives to an open question, through `agent_answer`, goes into that question.
   - A new request said over its voice stops the voice, as in section 10. The work goes on, and the request waits.
   - The caption shows each waiting request as your line, still open. It closes when the request goes, or, in a project
-    conversation, when Claude Code takes it. A request that never reached the terminal shows as failed.
+    conversation, when the request lands in the idle session. A request that never reached the terminal shows as
+    failed.
   - Nothing said aloud kills the turn. An order to stop, end or pause the work, in any words, goes through the same
-    queue and reaches the agent at the next opportunity: in TARS's own conversation, when the turn ends; in a project
-    conversation, Claude Code hands it over after the current tool calls. The interrupt button and Esc are the abort.
+    queue and reaches the agent when the turn ends, in TARS's own conversation and in a project conversation. The
+    interrupt button and Esc are the abort.
   - A stop phrase said alone ("para", "chega") and "cancela" also silence the voice at once, and then go through the
     queue like any request.
   - A closing phrase closes the conversation and silences the voice, but the turn goes on and what waited still goes.
     The closing words themselves are never sent.
-  - The wake phrase alone, the volume and the silent mode act at once and never wait. Mute drops what was waiting,
-    which stays in the caption as not sent.
-- **Mute:** a button on the face and in the status bar. Mute **releases the microphone**, it does not just discard the
-  audio: the system icon goes out with it. The same holds for meetings and outside the hours.
+  - The wake phrase alone, the volume and the silent mode act at once and never wait. Hanging up by a tap or a closing
+    phrase does not drop what was waiting: it still goes when the turn ends. The mute route drops it, and it stays in
+    the caption as not sent.
+- **A closed microphone is released,** it does not just discard the audio: the system icon goes out with it. The same holds for meetings and outside the hours.
 - **Meeting:** it stops listening when **any other process** records the microphone, and comes back when that process
   releases it. The helper reads this in macOS's list of audio processes. The simple "microphone in use" signal does not
   work, because the assistant itself uses it. A Meet call appears as Chrome, so the rule does not try to guess the
@@ -930,6 +949,10 @@ O texto daqui para baixo é a personalidade: como ele fala e para que serve.
 - The choice made through the screen becomes the folder's pinned conversation. It is kept in the service, and not in
   the file.
 - With no pinned conversation and no rule in the file, it asks once and remembers.
+- **Built (ADR-0042, ADR-0043):** with no choice, the voice follows the folder's running VS Code session. The service
+  remembers, per folder, the session last used (chosen or spoken to) and attaches it again after a restart or a VS Code
+  reload while it still runs. Activity in a side session does not take the voice; a session started after the last use
+  does.
 
 **Changing folders changes the assistant, and it warns you (decided).**
 
@@ -961,13 +984,14 @@ O texto daqui para baixo é a personalidade: como ele fala e para que serve.
   code, it goes straight.
 - **The spoken answer is a summary (built, ADR-0041).** A code agent's answer is long, with tables and code. A fast
   model turns the final answer into two to four spoken sentences, with the question to you when there is one. If it
-  takes more than 4 s or fails, the voice says whole paragraphs and list items, never a sentence cut at a colon. The
-  full text stays in the terminal, and the voice ends there, without saying the rest is on the screen.
+  takes more than 8 s or fails, the voice says whole blocks: a paragraph, a list or a quote is read to its end or not
+  started, never a sentence cut at a colon. The full text stays in the terminal, and the voice ends there, without
+  saying the rest is on the screen.
 - **TARS's notices are marked, and your reply goes back to TARS (built, ADR-0041).** While a project conversation is
   attached, TARS's speech starts with "Aviso:". What you say in the window right after it goes to TARS; outside that
   window, it goes to the project conversation.
-  code, it goes straight. If the conversation is working when the three seconds end, the sentence is typed ahead and
-  waits in Claude Code's queue (section 11).
+  code, it goes straight. If the conversation is working when the three seconds end, the sentence waits, and is typed
+  when the session is idle with no open question (section 11).
 - **The spoken answer is a summary.** A code agent's answer is long, with tables and code. The voice says one or two
   sentences, and the full text stays in the terminal and in the caption.
 - **TARS is still the one who coordinates.** Sending a request to a project's assistant is the same "request to an

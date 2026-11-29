@@ -5,7 +5,6 @@ import {
   assistantOf,
   assistantsOf,
   changeAssistant,
-  mute,
   simulate,
   talk,
   untilState,
@@ -25,6 +24,8 @@ const TARGET = { home: VSCODE_E2E_HOME, port: VSCODE_E2E_PORT };
 const PROJECT = join(VSCODE_E2E_DIRECTORY, 'projects', 'estudio');
 const NAME = 'Case';
 const AT_REST = /Pronto|Em conversa, pode falar/;
+const CALL_OPEN = 'Em conversa, pode falar';
+const WAKE_LISTENING = `Escutar o "Ei ${NAME}"`;
 const SHORT_PHRASE_MS = 150;
 const OTHER_NAME = 'Plex';
 
@@ -73,8 +74,7 @@ async function command(title: string): Promise<void> {
 }
 
 async function calm(): Promise<void> {
-  await mute(TARGET, true);
-  await mute(TARGET, false);
+  if ((await assistantOf(TARGET)).view.status.conversation === 'open') await talk(TARGET, 'tap');
   await untilState(TARGET, 'idle');
 }
 
@@ -113,14 +113,15 @@ test('the face is the first view of the container, open, titled with the configu
   await saveShot(window(), 'assistant-view');
 });
 
-test('the talk shortcut and a simulated phrase get an answer, the tab shows no messages, and the states change', async () => {
+test('the talk shortcut turns the call on, a simulated phrase gets an answer, the tab shows no messages, and the states change', async () => {
   await window().keyboard.press('Control+Alt+KeyA');
-  await expect(face().getByRole('status')).toContainText('Ouvindo');
+  await expect(face().getByRole('status')).toContainText(CALL_OPEN);
   await simulate(TARGET, { kind: 'say', text: 'qual o seu humor', durationMs: 150 });
   await expect(face().getByRole('status')).toContainText('Falando');
   await expect(face().getByRole('status')).toContainText(AT_REST, { timeout: 15_000 });
   await expect.poll(captionText).toContain('Humor em 75 por cento.');
   await expect(face().getByRole('region', { name: 'Legenda' })).toHaveCount(0);
+  await calm();
 });
 
 test('"para" over the simulated voice stops it, and the rest stays written', async () => {
@@ -134,32 +135,43 @@ test('"para" over the simulated voice stops it, and the rest stays written', asy
   await expect
     .poll(captionText, { timeout: 10_000 })
     .toContain('O resto da história ficava escrito na tela');
+  await calm();
 });
 
-test('mute from the shortcut shows on the status bar, and the talk shortcut still listens through it', async () => {
+test('the mute shortcut toggles wake listening, and the talk shortcut toggles the call', async () => {
+  const status = async () => (await assistantOf(TARGET)).view.status;
   await window().keyboard.press('Control+Alt+KeyM');
-  await expect(notice('Info', `${NAME} está no mudo. O microfone está solto.`)).toBeVisible();
-  await expect(assistantButton()).toHaveText(new RegExp(`${NAME} · no mudo`));
-  await expect(face().getByRole('button', { name: 'Falar' })).toBeEnabled();
-  await window().keyboard.press('Control+Alt+KeyA');
-  await expect(face().getByRole('status')).toContainText('Ouvindo');
-  await expect.poll(async () => (await assistantOf(TARGET)).view.status.microphoneOpen).toBe(true);
-  await window().keyboard.press('Control+Alt+KeyA');
-  await expect(face().getByRole('status')).toContainText('No mudo', { timeout: 10_000 });
-  expect((await assistantOf(TARGET)).view.status).toMatchObject({
-    muted: true,
-    microphoneOpen: false,
-  });
+  await expect(notice('Info', `${NAME} está escutando o "Ei ${NAME}".`)).toBeVisible();
+  await expect(face().getByRole('button', { name: WAKE_LISTENING })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect.poll(async () => (await status()).microphoneOpen).toBe(true);
   await window().keyboard.press('Control+Alt+KeyM');
-  await expect(notice('Info', `${NAME} voltou a ouvir.`)).toBeVisible();
-  await expect(face().getByRole('status')).toContainText(AT_REST);
+  await expect(
+    notice('Info', `${NAME} não está escutando: o microfone fica fechado.`),
+  ).toBeVisible();
+  await expect.poll(async () => (await status()).microphoneOpen).toBe(false);
+  await expect(assistantButton()).toHaveAccessibleName(new RegExp(`^${NAME}, microfone fechado`));
+  await window().keyboard.press('Control+Alt+KeyA');
+  await expect(face().getByRole('button', { name: 'Ligação' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  expect(await status()).toMatchObject({ conversation: 'open', microphoneOpen: true });
+  await window().keyboard.press('Control+Alt+KeyA');
+  await expect(face().getByRole('button', { name: 'Ligação' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+  expect(await status()).toMatchObject({ conversation: 'asleep', microphoneOpen: false });
 });
 
-test('with the call by voice off a simulated wake does nothing, and the talk button works', async () => {
+test('with wake listening off a simulated wake does nothing, and the call button turns the call on', async () => {
   expect(await simulate(TARGET, { kind: 'wake' })).toBe(false);
   await expect(face().getByRole('status')).toContainText(AT_REST);
-  await face().getByRole('button', { name: 'Falar' }).click();
-  await expect(face().getByRole('status')).toContainText('Ouvindo');
+  await face().getByRole('button', { name: 'Ligação' }).click();
+  await expect(face().getByRole('status')).toContainText(CALL_OPEN);
   await calm();
 });
 
@@ -169,10 +181,10 @@ test('renaming in the settings changes the title, the button, the face and the n
   await expect(assistantButton(OTHER_NAME)).toBeVisible();
   await expect(window().getByRole('button', { name: `${OTHER_NAME} Section` })).toBeVisible();
   await expect(face().getByRole('heading', { level: 1, name: OTHER_NAME })).toBeVisible();
-  await command('Crowd Control: Ligar ou desligar o mudo do assistente');
-  await expect(notice('Info', `${OTHER_NAME} está no mudo. O microfone está solto.`)).toBeVisible();
+  await command('Crowd Control: Ligar ou desligar a escuta da chamada por voz');
+  await expect(notice('Info', `${OTHER_NAME} está escutando o "Ei ${OTHER_NAME}".`)).toBeVisible();
   await calm();
-  await changeAssistant(TARGET, { name: NAME });
+  await changeAssistant(TARGET, { name: NAME, wakeByVoice: false });
   await expect(assistantButton()).toBeVisible();
 });
 
@@ -234,20 +246,17 @@ test('an item that waits is shown, the service hears it was shown, and a click a
   await expect.poll(async () => (await assistantOf(TARGET)).view.items).toEqual([]);
 });
 
-test('also open in Claude Code, the face says so and talking still works until it comes back', async () => {
+test('also open in Claude Code, the status bar says so, the face shows the terminal button, and talking still works', async () => {
   await simulate(TARGET, { kind: 'hand_over', terminalId: 'terminal-x' });
-  const banner = face().getByText(
-    'Também aberta no Claude Code. O que você fala ou digita aparece nos dois lugares.',
-  );
-  await expect(banner).toBeVisible();
-  await expect(face().getByRole('button', { name: 'Falar' })).toBeEnabled();
+  const show = face().getByRole('button', { name: 'Mostrar o terminal' });
+  await expect(show).toBeAttached();
+  await expect(face().getByRole('button', { name: 'Ligação' })).toBeEnabled();
   await expect(assistantButton()).toHaveAccessibleName(
     `${NAME}, pronto. Também aberta no Claude Code. O que você fala ou digita aparece nos dois lugares. Abrir a cara.`,
   );
-  await banner.scrollIntoViewIfNeeded();
   await saveShot(window(), 'assistant-handed-over');
   await simulate(TARGET, { kind: 'hand_over', terminalId: null });
-  await expect(banner).toBeHidden();
+  await expect(show).toHaveCount(0);
 });
 
 test('after the call the conversation stays open: a second phrase needs no name, until the silence closes it', async () => {

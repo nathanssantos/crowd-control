@@ -74,7 +74,6 @@ describe('what the extension asks the service to change', () => {
     fake.answers['/api/assistant/persona/restore'] = { path: persona.path, backup: '/data/b.md' };
     const actions = serviceActions({ port: fake.port, token: TOKEN }, fetch);
     await actions.assistantTalk('tap');
-    await actions.assistantMute(true);
     await actions.assistantStop();
     await actions.setAssistant({ wakeByVoice: true });
     expect(await actions.assistantPersona()).toEqual(persona);
@@ -84,7 +83,6 @@ describe('what the extension asks the service to change', () => {
     });
     expect(fake.posted).toEqual([
       { path: '/api/assistant/talk', body: { action: 'tap' } },
-      { path: '/api/assistant/mute', body: { muted: true } },
       { path: '/api/assistant/stop', body: {} },
       { path: '/api/settings', body: { assistant: { wakeByVoice: true } } },
       { path: '/api/assistant/persona/restore', body: null },

@@ -37,7 +37,7 @@ function Region({ title, children }: { title: string; children: ReactNode }) {
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
-      <h2 id={headingId} className="text-base font-semibold tracking-title">
+      <h2 id={headingId} className="text-dense font-semibold tracking-title">
         {title}
       </h2>
       {children}
@@ -217,7 +217,7 @@ function ObservationHeader({ status }: { status: StatusQuery }) {
   const look = status.data === undefined ? null : STATE_LOOKS[status.data.state];
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <h1 className="min-w-0 flex-1 text-xl font-semibold tracking-title">{words.title}</h1>
+      <h1 className="min-w-0 flex-1 text-sm font-semibold tracking-title">{words.title}</h1>
       {look === null || status.data === undefined ? null : (
         <StateChip tone={look.tone} icon={look.icon} label={words.states[status.data.state]} />
       )}
@@ -299,7 +299,7 @@ export function ObservationPage() {
     <div className="relative h-full overflow-y-auto">
       <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6">
         <ObservationHeader status={status} />
-        <p className="text-sm text-pretty text-ink-muted">{words.intro}</p>
+        <p className="text-dense text-pretty text-ink-muted">{words.intro}</p>
         <ObservationBody status={status} done={done} notes={notes} />
       </div>
     </div>
