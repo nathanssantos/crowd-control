@@ -45,7 +45,6 @@ const VOLUME_STEPS = 100;
 
 export type TalkOutcome = 'accepted' | 'muted' | 'unavailable' | 'handed_over';
 export type AnnounceOutcome = 'spoken' | 'voice_off' | 'muted' | 'unavailable';
-export type WriteOutcome = 'sent' | 'unavailable';
 
 export interface DictationTarget {
   sessionId: string;
@@ -123,7 +122,6 @@ export interface AssistantRuntime {
   setConversationTitle: (title: string | null) => void;
   stopSpeaking: () => void;
   announce: (text: string, voice?: string) => AnnounceOutcome;
-  write: (text: string) => WriteOutcome;
   settingsChanged: () => void;
   status: () => AssistantStatus;
   dispose: () => void;
@@ -1313,7 +1311,7 @@ function lifecycleControls(core: Core): LifecycleControls {
   };
 }
 
-type TalkControls = Pick<AssistantRuntime, 'talk' | 'dictate' | 'announce' | 'write'>;
+type TalkControls = Pick<AssistantRuntime, 'talk' | 'dictate' | 'announce'>;
 
 function talkControls(core: Core): TalkControls {
   const { options } = core;
@@ -1340,19 +1338,6 @@ function talkControls(core: Core): TalkControls {
       if (core.phase === 'idle') core.phase = 'speaking';
       publish(core);
       return 'spoken';
-    },
-    write: (text) => {
-      if (speechBlocked(core)) return 'unavailable';
-      core.continuable = null;
-      core.continuing = false;
-      personLine(core, { id: options.newId(), text, outcome: 'done' });
-      core.talk = 'none';
-      giveWayToANewRequest(core);
-      cancelTimer(core, 'conversation');
-      startTurn(core, text);
-      if (!speaksAloud(options.settings())) armWindow(core);
-      publish(core);
-      return 'sent';
     },
   };
 }

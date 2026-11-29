@@ -1719,31 +1719,6 @@ describe('a pause in the middle of a request, while the assistant thinks', () =>
   });
 });
 
-describe('a request written in the face', () => {
-  it('shows as the person words and goes to the brain as a turn, even muted', () => {
-    const sent: BrainTurn[] = [];
-    const brain: Brain = {
-      listen: () => () => undefined,
-      send: (turn) => sent.push(turn),
-      interrupt: () => undefined,
-    };
-    const rig = bench({}, { brain });
-    expect(rig.runtime.write('abre o relatório')).toBe('sent');
-    expect(rig.heard()).toEqual(['abre o relatório']);
-    expect(rig.state()).toBe('thinking');
-    const muted = bench({}, { brain });
-    muted.runtime.setMuted(true);
-    expect(muted.runtime.write('fecha o relatório')).toBe('sent');
-    expect(sent.map((turn) => turn.text)).toEqual(['abre o relatório', 'fecha o relatório']);
-  });
-
-  it('without a brain or a voice it says it is unavailable and shows nothing', () => {
-    const rig = bench({}, { brain: null });
-    expect(rig.runtime.write('oi')).toBe('unavailable');
-    expect(rig.heard()).toEqual([]);
-  });
-});
-
 describe('a caption goes out only when it changed', () => {
   it('a piece that adds nothing and a repeated end publish nothing new', () => {
     const listeners = new Set<(event: BrainEvent) => void>();
@@ -1945,7 +1920,7 @@ describe('a spoken request to a project conversation, shown before it goes', () 
     expect(rig.said()).toEqual([]);
   });
 
-  it('goes straight with no delay, without a project conversation, to one that cannot take text, or written', () => {
+  it('goes straight with no delay, without a project conversation, or to one that cannot take text', () => {
     const noDelay = held({ projectRequestDelayMs: 0 });
     expect(noDelay.heard()).toEqual(['corrige o frete']);
     const ownConversation = bench({ projectRequestDelayMs: DELAY });
@@ -1957,11 +1932,6 @@ describe('a spoken request to a project conversation, shown before it goes', () 
     elsewhere.runtime.talk('tap');
     elsewhere.say('corrige o frete');
     expect(elsewhere.heard()).toEqual(['corrige o frete']);
-    const written = bench({ projectRequestDelayMs: DELAY });
-    written.runtime.setProjectConversation(PROJECT);
-    written.runtime.write('corrige o frete');
-    expect(written.runtime.status().pendingRequest).toBeNull();
-    expect(written.state()).toBe('thinking');
   });
 });
 

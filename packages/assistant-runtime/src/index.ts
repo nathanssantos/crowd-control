@@ -27,7 +27,6 @@ export {
   type DictationHeard,
   type DictationTarget,
   type AnnounceOutcome,
-  type WriteOutcome,
   type TalkOutcome,
   QUICK_ANSWER_END_OF_SPEECH_MS,
 } from './runtime.ts';
