@@ -89,10 +89,14 @@ morar no prompt: moram no código, entre o cérebro ([ADR-0033](adr-0033-sessao-
    do item. O clique nomeia o item pelo id e conta assim que o item foi mostrado, sem esperar a leitura. Item "só na tela" aceita só clique. Para o pedido de permissão de um agente,
    o portão não guarda item: oferece uma ação, trazer o terminal para a frente.
 7. **O juiz** é uma porta: decide item por item, a partir da fala. O portão confere a resposta no código:
-   - reduzir passa na hora, pelas listas que cada ferramenta declara (destinatários, entradas da memória);
+   - o conteúdo alterado é classificado de novo. Vale a classe mais estrita entre a do item e a nova. Se a nova é
+     "nunca", a resposta conta como "não entendi". Assim um "apaga com volta" não vira "apaga sem volta" pela voz;
+   - reduzir passa na hora, pelas listas que cada ferramenta declara (destinatários, entradas da memória), só quando a
+     classe não mudou;
    - qualquer outra mudança vira um item novo, que é lido de novo;
    - "não entendi" não executa nada e pede de novo, e um item sem resposta conta como "não entendi";
-   - resposta para um item que o juiz não recebeu é ignorada.
+   - resposta para um item que o juiz não recebeu é ignorada;
+   - um item aprovado só roda para uma chamada que tem, agora, a mesma classe dele.
 8. **Os ajustes próprios** são uma lista fixa de chaves, no contrato. A mudança é uma proposta com o valor de antes e o
    de depois. Ouvir menos é livre. Desfazer gera uma proposta nova, com o valor anterior, também com autorização. As
    regras do portão não são ajustes: chave fora da lista é recusada, e a tabela e a vida do item são constantes.
@@ -100,13 +104,63 @@ morar no prompt: moram no código, entre o cérebro ([ADR-0033](adr-0033-sessao-
    `assistant.gate.*`.
 10. **No serviço, o caminho é este:**
     - o item segurado vira o evento `assistant.gate.proposed`;
-    - no fim do turno, o cérebro acrescenta à fala o resumo do próprio portão ("Espera sua autorização: …"), e não a
-      paráfrase do modelo. A leitura termina quando o estado do assistente sai de "falando";
+    - no fim do turno, o cérebro acrescenta à fala a frase falada do próprio portão ("Espera sua autorização: …"), e
+      não a paráfrase do modelo. A leitura termina quando o estado do assistente sai de "falando";
     - a cara marca o item como mostrado (`POST /api/assistant/items/:id/shown`) e manda o clique
       (`POST /api/assistant/items/:id/answer`);
     - a próxima fala do microfone, com um item lido, vai ao juiz. O turno leva ao cérebro a decisão, e ele chama de
       novo com o conteúdo exato. Com o clique, o serviço abre um turno só para isso;
     - uma chamada que chega por HTTP, de um terminal, passa pelo portão no próprio servidor de ferramentas.
+
+11. **A voz nunca lê dado cru.** Cada declaração tem duas frases: o resumo, para a tela, e a frase falada
+    (`spoken`, no item). A frase falada não tem JSON, coordenada, id nem número de aba. Uma sequência de quatro ou mais
+    algarismos vira "um número". O texto digitado é falado, cortado perto de 80 caracteres. A tela guarda o resumo e o
+    conteúdo inteiros. Um teste confere todas as declarações com um conteúdo cheio de chaves, colchetes e números.
+12. **Dois modos, como no Claude Code (decidido em 28/11/2026).** O ajuste `autonomy` vale `manual` (padrão) ou `auto`.
+    O portão lê o ajuste a cada chamada: a troca vale na chamada seguinte, sem reiniciar. Um valor que não é `auto`
+    conta como `manual`. O botão da janela grava o ajuste direto, porque o clique é da pessoa. O `setting_change` do
+    cérebro para `auto` pede a confirmação da pessoa; para `manual` é livre. O modo sai no status do assistente.
+    - **Manual** é o comportamento de antes: todo clique no navegador e toda ação conferida pedem o sim.
+    - **Automático** cria a quinta classe, **conferida**:
+
+    | Ferramenta | Manual | Automático |
+    |---|---|---|
+    | Ler, navegar, abrir app, trazer janela, pausar loop, rolar, screenshot | Livre | Livre |
+    | Chrome `computer`: clicar (esquerdo, direito, duplo, triplo), arrastar, passar o mouse | Autorização | Livre |
+    | Chrome `computer` `key` e Playwright `browser_press_key` só com teclas de navegação ou controle, ou atalho com Ctrl, Cmd, Alt ou Option | Autorização | Livre |
+    | Chrome `tabs_close_mcp`; Playwright clicar, escolher opção, arrastar, soltar; `browser_click` do assistente | Autorização | Livre |
+    | Digitar: Chrome `type`, `form_input` e `key` com caractere; Playwright `browser_type`, `browser_fill_form`; `browser_type` e `browser_submit` do assistente | Autorização | Conferida |
+    | Enviar arquivo; script na página (`javascript_tool`, `browser_evaluate`, `browser_run_code`, `browser_run_code_unsafe`); diálogo; gravar a tela; instalar navegador | Autorização | Conferida |
+    | `slack_send`, `teams_send`, `publish`, `merge`, `log_hours`, `loop_set_mode` | Autorização | Conferida |
+    | `memory_write`, `memory_correct` com a citação dita pela pessoa | Autorização | Conferida |
+    | `agent_request`, `agent_answer`, `open_session` | Livre com o repasse fiel; senão autorização | Conferida |
+    | Ler arquivo fora dos projetos | Autorização | Conferida |
+    | Ferramenta de conector ou de servidor da pessoa marcada só como escrita, sem `destructive` | Autorização | Conferida |
+    | Ajuste que faz ouvir ou alcançar mais, desfazer ajuste, `memory_remove`, `memory_undo`, apagar com volta, ferramenta marcada `destructive`, `download_figma_images` | Autorização | Autorização |
+    | Publicar em ambiente, apagar sem volta, permissão de agente | Só na tela | Só na tela |
+    | Senha, código, cartão, valor de segredo conhecido digitado; citação que a pessoa não disse; arquivo de segredo | Nunca | Nunca |
+
+    - **O `browser_batch` do Chrome** (`{actions:[{name,input}]}`) classifica cada membro pela regra que ele teria
+      sozinho. Vale o mais estrito: nunca, só na tela, autorização, conferida, livre. Um membro de nome desconhecido,
+      um lote vazio ou um lote dentro de outro recusa o lote. O conferidor recebe o lote inteiro.
+    - **O conferidor** é uma porta do portão, ao lado do juiz e do repasse (`Checker`). Ele recebe a chamada (a
+      ferramenta, o conteúdo exato, o resumo do portão e os fatos da chamada) e o que a pessoa disse nesta conversa.
+      Ele responde `allow` ou `ask`. `allow` roda a chamada; `ask` segura como hoje, num item com autorização. Falha,
+      prazo estourado ou resposta ilegível é `ask`. Um item conferido e já aprovado roda sem perguntar de novo.
+    - **O que a pessoa disse** é guardado pelo serviço: as falas do microfone que não se sobrepõem à voz do
+      assistente, e o que ela digitou na janela. São as últimas 20. Aviso do serviço, resultado de ferramenta e texto
+      do próprio cérebro nunca contam.
+    - **O `action_summary` é texto do cérebro.** Ele sai do conteúdo que o conferidor vê, em qualquer profundidade,
+      e do resumo dado a ele. O digest do item continua sobre o conteúdo inteiro.
+    - **Os fatos entram pelo mesmo campo.** A entrada do conferidor já leva `facts`. Quando a camada de fatos do
+      navegador der o endereço e o tipo do campo, eles chegam sem mudar o contrato.
+    - **O repasse ficou separado.** No manual ele vale como antes. No automático, os pedidos a um agente vão ao
+      conferidor, que vê a conversa toda e não só o turno. Juntar os dois mudaria a regra do repasse ("nada
+      acrescentado") e o contrato dele.
+    - **A decisão fica registrada** no evento `assistant.gate.checked` (decisão e item segurado). O evento de execução
+      sai com a classe `checked`. A cara pode mostrar "feito porque você pediu".
+13. **Um valor de segredo conhecido, digitado no navegador, é "nunca".** O serviço confere cada texto da chamada
+    contra a máscara de segredos e passa o fato `carriesSecretValue`, como passa os fatos de caminho.
 
 ## Consequências
 
@@ -117,6 +171,10 @@ morar no prompt: moram no código, entre o cérebro ([ADR-0033](adr-0033-sessao-
 - Desfazer um ajuste aprovado roda pela ferramenta de mudar o ajuste, com o valor que o portão mostra.
 - Uma alteração de ajuste dita na resposta não muda o valor: conta como "não entendi", e o cérebro propõe de novo.
 - O portão não reconhece um código ou uma senha pelo texto. Depende do tipo do campo, que a camada do navegador dá.
+  Até ela existir (`factsOf` dá `pageUrl: null` e `field: null` para o navegador), toda digitação no automático
+  passa pelo conferidor, e as regras de senha, código e Teams não disparam.
+- No automático, um clique pode enviar um formulário que já estava preenchido. O conferidor só vê digitação e envio
+  declarados.
 
 ## O que foi provado
 
@@ -132,3 +190,6 @@ morar no prompt: moram no código, entre o cérebro ([ADR-0033](adr-0033-sessao-
 - **A classe dita pelo cérebro.** Um texto de fora pode mudar o que o cérebro diz.
 - **O juiz decidindo sozinho.** O juiz é um modelo e pode errar. O portão confere cada resposta no código.
 - **As regras no prompt.** A persona é texto livre, e qualquer texto pode desfazê-las.
+- **O conferidor com a explicação do cérebro.** O `action_summary` é escrito pelo mesmo modelo que quer agir. Marcar
+  como "não confiável" ainda deixa o texto chegar ao conferidor; tirar é mais simples e não perde nada que a pessoa
+  disse.

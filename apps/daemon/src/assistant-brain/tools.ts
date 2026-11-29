@@ -9,6 +9,8 @@ import {
   type AssistantToolInput,
   type AssistantToolName,
   assistantSettingsPatchSchema,
+  type IdentityPatch,
+  identityPatchSchema,
 } from '@crowd-control/protocol';
 import type { LoopReader } from '../loops.ts';
 import type { CommandChannel } from './command-channel.ts';
@@ -16,6 +18,7 @@ import type { AssistantDesktop } from './desktop.ts';
 import type { Memory } from './memory.ts';
 import type { ProjectCards } from './project-cards.ts';
 import type { ProjectFiles } from './project-files.ts';
+import { opensShellMode, SHELL_MODE_REFUSED } from './shell-mode.ts';
 
 export const NOT_AVAILABLE_YET = 'Esta ferramenta ainda não está disponível neste serviço.';
 const PAUSED_BY_THE_ASSISTANT = 'Pausado pelo assistente, a pedido da pessoa.';
@@ -28,6 +31,7 @@ export interface ToolExecutorDependencies {
   loops: Pick<LoopReader, 'read' | 'pause' | 'resume' | 'setMode'>;
   commands: CommandChannel;
   updateAssistantSettings: (patch: AssistantSettingsPatch) => void;
+  changeIdentity: (patch: IdentityPatch) => void;
   mute: () => void;
   stopSpeaking: () => void;
   askYou: (what: string) => void;
@@ -48,6 +52,7 @@ const SETTINGS_KEPT_IN_THE_PERSONA_FILE: ReadonlySet<string> = new Set([
   'personaText',
   'personaTraits',
 ]);
+const IDENTITY_SETTINGS: ReadonlySet<string> = new Set(Object.keys(identityPatchSchema.shape));
 
 function said(text: string): ToolAnswer {
   return { text, isError: false };
@@ -74,6 +79,7 @@ export function createToolExecutors(dependencies: ToolExecutorDependencies): Too
   };
 
   const typed = async (sessionId: string, text: string): Promise<ToolAnswer> => {
+    if (opensShellMode(text)) return refused(SHELL_MODE_REFUSED);
     const result = await commands.run({ kind: 'type_into_session', sessionId, text });
     return result.outcome === 'done'
       ? said('Entregue no terminal da sessão.')
@@ -175,6 +181,12 @@ export function createToolExecutors(dependencies: ToolExecutorDependencies): Too
     setting_change: ({ key, value }) => {
       if (SETTINGS_KEPT_IN_THE_PERSONA_FILE.has(key)) {
         return Promise.resolve(refused(NOT_AVAILABLE_YET));
+      }
+      if (IDENTITY_SETTINGS.has(key)) {
+        const identity = identityPatchSchema.strict().safeParse({ [key]: value });
+        if (!identity.success) return Promise.resolve(refused(`O valor não serve para ${key}.`));
+        dependencies.changeIdentity(identity.data);
+        return Promise.resolve(said(`Ajuste ${key} mudado.`));
       }
       const patch = assistantSettingsPatchSchema.strict().safeParse({ [key]: value });
       if (!patch.success) return Promise.resolve(refused(`O valor não serve para ${key}.`));

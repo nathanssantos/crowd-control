@@ -38,6 +38,10 @@ da [ADR-0034](adr-0034-portao-de-autorizacao.md). A sessão é a da [ADR-0033](a
    - Uma citação que veio de um resultado de ferramenta é recusada (`not_from_the_person`), com qualquer resposta da
      pessoa.
    - A nota guarda a citação, não uma paráfrase.
+   - **O título é texto do cérebro e vai para o índice que toda sessão recebe.** Ele entra numa linha só: caractere
+     de controle e quebra de linha viram espaço; `[`, `]`, `(` e `)` saem; o corte é em 80 caracteres; um título que
+     fica vazio vira "Nota". Assim um título não acrescenta linhas ao índice, e toda nota continua sendo lida,
+     corrigida, apagada e contada no teto. A citação gravada na nota também fica numa linha só.
 6. **Cada escrita, correção e remoção é um commit na casa.** Todas pedem autorização. "Desfaz" (`memory_undo`) é um
    `git revert` da última mudança da memória que ainda não foi desfeita, também com autorização. Um revert que bate
    com uma mudança posterior é recusado, e a casa fica limpa.
@@ -120,7 +124,14 @@ da [ADR-0034](adr-0034-portao-de-autorizacao.md). A sessão é a da [ADR-0033](a
     - contas de serviço;
     - exportações de realm do Keycloak (`realm-*.json`, que inclui o `realm-acme-dev.json`);
     - o token e os segredos do próprio serviço;
-    - tudo dentro da pasta de dados do serviço.
+    - tudo dentro da pasta de dados do serviço;
+    - **tudo dentro das pastas de credencial da casa da pessoa:** `.ssh`, `.aws`, `.gnupg`, `.config/gh`, `.kube`,
+      `.docker`, `.claude` e toda pasta de conta `.claude-*`, `Library/Keychains`, `Library/Cookies`, `Library/Safari`
+      e os perfis de navegador em `Library/Application Support` (Chrome, Chromium, Edge, Brave, Firefox e Safari).
+      Nada ali é lido, listado ou procurado, nem por nome. `~/.config/gh/hosts.yml`, `~/.claude/.credentials.json`,
+      `~/.kube/config` e `~/.docker/config.json` caem nessas pastas;
+    - na casa da pessoa, `.zsh_history`, `.bash_history`, `.pgpass` e `.my.cnf`.
+    - A comparação usa o caminho real (sem link) do arquivo, da pasta de dados e da casa, na leitura e na busca.
 16. **O padrão é usar sem ler.**
     - `read_env_names` lista só os nomes das chaves.
     - O que roda para um projeto recebe o `.env` no ambiente (`loadProjectEnvironment`). O executor de comandos de

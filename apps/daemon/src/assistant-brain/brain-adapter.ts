@@ -106,7 +106,7 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
     const proposed = options.gate
       .items()
       .filter((item) => item.state === 'proposed' && !open.heldBefore.has(item.id));
-    for (const item of proposed) piece(`Espera sua autorização: ${item.summary}.`);
+    for (const item of proposed) piece(`Espera sua autorização: ${item.spoken}.`);
     turn = null;
     emit({ kind: 'done', turnId: open.id, waitsForYou: options.waitsForYou() });
   };
@@ -202,7 +202,7 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
     turnId: string,
     persona: Persona,
     model: string,
-    words: { utterance: UserUtterance | null; notice: string | null },
+    words: { utterance: UserUtterance | null; notice: string | null; typed: string | null },
   ): Promise<void> {
     if (released) {
       fail(turnId, RELEASED);
@@ -221,6 +221,7 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
         context,
         utterance: words.utterance,
         notice: notice === null ? null : mask(notice),
+        typed: words.typed,
       });
     } catch (error) {
       fail(turnId, error instanceof Error ? error.message : String(error));
@@ -246,7 +247,10 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
         utterance === null
           ? `A pessoa pediu, por escrito: ${JSON.stringify(brainTurn.text)}`
           : null;
-      enqueue(() => deliver(brainTurn.turnId, persona, brainTurn.model, { utterance, notice }));
+      const typed = utterance === null ? brainTurn.text : null;
+      enqueue(() =>
+        deliver(brainTurn.turnId, persona, brainTurn.model, { utterance, notice, typed }),
+      );
     },
     interrupt: (turnId) => {
       if (turn?.id !== turnId || running === null) return;
@@ -258,7 +262,11 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
       serviceTurns += 1;
       const persona = lastPersona;
       enqueue(() =>
-        deliver(`service-${String(serviceTurns)}`, persona, lastModel, { utterance: null, notice }),
+        deliver(`service-${String(serviceTurns)}`, persona, lastModel, {
+          utterance: null,
+          notice,
+          typed: null,
+        }),
       );
       return true;
     },

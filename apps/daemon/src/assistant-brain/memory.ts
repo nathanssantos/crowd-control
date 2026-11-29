@@ -13,6 +13,13 @@ const CHANGE = /^memory: (?:write|correct|remove) /u;
 const UNDONE = /^memory: undo ([0-9a-f]+)$/u;
 const INDEX_LINE = /^- \[[^\]]*\]\(memory\/([a-z0-9-]+)\.md\)$/u;
 const NOT_A_SLUG = /[^a-z0-9]+/gu;
+const MEMORY_TITLE_CHARS = 80;
+const LINK_MARKS = /[[\]()]/gu;
+const SPACES = /\s+/gu;
+const FIRST_PRINTABLE = 0x20;
+const DELETE = 0x7f;
+const LAST_C1_CONTROL = 0x9f;
+const UNTITLED = 'Nota';
 const MARKS = /\p{M}/gu;
 
 export interface MemoryOptions {
@@ -47,6 +54,23 @@ export function slugOf(title: string): string {
   return slug.length > 0 ? slug : 'nota';
 }
 
+function isControlCharacter(code: number): boolean {
+  return code < FIRST_PRINTABLE || (code >= DELETE && code <= LAST_C1_CONTROL);
+}
+
+function singleLine(text: string): string {
+  let plain = '';
+  for (const character of text) {
+    plain += isControlCharacter(character.codePointAt(0) ?? 0) ? ' ' : character;
+  }
+  return plain.replace(SPACES, ' ').trim();
+}
+
+function indexTitle(title: string): string {
+  const plain = singleLine(title.replace(LINK_MARKS, ' ')).slice(0, MEMORY_TITLE_CHARS).trimEnd();
+  return plain.length > 0 ? plain : UNTITLED;
+}
+
 function noteText(title: string, quote: string, saidAt: string): string {
   return `# ${title}\n\n> ${quote}\n\nDito pela pessoa em ${saidAt}.\n`;
 }
@@ -77,13 +101,16 @@ export function createMemory(options: MemoryOptions): Memory {
       const file = noteFile(note);
       return existsSync(file) ? options.mask(readFileSync(file, 'utf8')) : null;
     },
-    write: async ({ title, quote, saidAt }) => {
+    write: async (spoken) => {
+      const title = indexTitle(options.mask(spoken.title));
+      const quote = singleLine(options.mask(spoken.quote));
+      const { saidAt } = spoken;
       const index = readIndex();
       const taken = new Set(notesIn(index));
-      const base = slugOf(options.mask(title));
+      const base = slugOf(title);
       let slug = base;
       for (let copy = 2; taken.has(slug); copy += 1) slug = `${base}-${String(copy)}`;
-      const line = `- [${options.mask(title)}](${NOTES_FOLDER}/${slug}.md)`;
+      const line = `- [${title}](${NOTES_FOLDER}/${slug}.md)`;
       const next = `${index.replace(/\n*$/u, '\n')}${line}\n`;
       if (
         next.split('\n').filter((each) => INDEX_LINE.test(each)).length > MEMORY_INDEX_LINES ||
@@ -93,7 +120,7 @@ export function createMemory(options: MemoryOptions): Memory {
           `O índice da memória chegou ao limite (${String(MEMORY_INDEX_LINES)} memórias). Apague ou junte memórias antes de guardar outra.`,
         );
       }
-      writeFileSync(noteFile(slug), noteText(options.mask(title), options.mask(quote), saidAt));
+      writeFileSync(noteFile(slug), noteText(title, quote, saidAt));
       writeFileSync(indexFile(), next);
       await commit(`memory: write ${slug}`);
       return slug;
@@ -101,7 +128,7 @@ export function createMemory(options: MemoryOptions): Memory {
     correct: async (note, { quote, saidAt }) => {
       const slug = known(note);
       const title = /^# (.*)$/mu.exec(readFileSync(noteFile(slug), 'utf8'))?.[1] ?? slug;
-      writeFileSync(noteFile(slug), noteText(title, options.mask(quote), saidAt));
+      writeFileSync(noteFile(slug), noteText(title, singleLine(options.mask(quote)), saidAt));
       await commit(`memory: correct ${slug}`);
       return slug;
     },

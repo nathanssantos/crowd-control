@@ -961,6 +961,13 @@ describe('the levels and the lifetime', () => {
     expect(rig.statuses.length).toBe(count);
   });
 
+  it('the status carries the mode of acting, and a new status goes out when it changes', () => {
+    const rig = bench();
+    expect(rig.runtime.status().autonomy).toBe('manual');
+    rig.change({ autonomy: 'auto' });
+    expect(rig.statuses.at(-1)?.autonomy).toBe('auto');
+  });
+
   it('after dispose, nothing from the pipeline reaches it', () => {
     const raw = rawVoice();
     const rig = bench({}, { voice: raw });

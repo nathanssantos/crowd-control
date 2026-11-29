@@ -1,5 +1,6 @@
 import {
   createAssistantGate,
+  createScriptedChecker,
   createScriptedJudge,
   createScriptedRelay,
   type ScreenOutcome,
@@ -20,6 +21,7 @@ function setup(verdict: JudgeVerdict['verdict'] = 'approve') {
   const gate = createAssistantGate({
     judge,
     relay: createScriptedRelay(() => 'no'),
+    checker: createScriptedChecker(() => 'ask'),
     settings: { read: () => undefined },
     record: () => undefined,
     now: () => new Date(clock),

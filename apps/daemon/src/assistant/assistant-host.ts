@@ -309,6 +309,7 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
       payload: {},
       payloadDigest: newId(),
       summary: body.summary,
+      spoken: body.summary,
       state: 'proposed',
       proposedAt: at.toISOString(),
       shownAt: null,

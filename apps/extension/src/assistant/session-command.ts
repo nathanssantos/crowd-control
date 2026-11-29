@@ -26,7 +26,7 @@ export function newSessionCommand(
     command.projectId === null ? undefined : workspace.projects[command.projectId]?.name;
   return {
     kind: 'ready',
-    command: `${configuration} ${CLAUDE} ${quotedForShell(command.request)}`,
+    command: `${configuration} ${CLAUDE} -- ${quotedForShell(command.request)}`,
     directory: command.directory,
     name: project ?? 'Claude Code',
   };

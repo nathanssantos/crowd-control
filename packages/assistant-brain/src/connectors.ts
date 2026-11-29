@@ -4,6 +4,9 @@ import type {
   Query,
   SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk';
+import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { probeEnvironment } from '@crowd-control/account-probe';
 import type { StartQuery } from './start-query.ts';
@@ -54,6 +57,7 @@ export async function listAccountMcpServers(
       cwd: options.dataDirectory,
       env: probeEnvironment(options.parentEnvironment ?? process.env, options.configDirectory),
       settingSources: ['user'],
+      settings: { disableAllHooks: true },
       strictMcpConfig: false,
       persistSession: false,
     },
@@ -99,9 +103,46 @@ export function connectedUserServers(servers: readonly McpServerStatus[]): strin
     .map((server) => server.name);
 }
 
+const ACCOUNT_CONFIG_FILE = '.claude.json';
+
+export type UserServerDefinitions = Readonly<Record<string, UserServerConfig>>;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function accountConfigFile(configDirectory: string | null, homeDirectory = homedir()) {
+  return join(configDirectory ?? homeDirectory, ACCOUNT_CONFIG_FILE);
+}
+
+export function readUserServerDefinitions(file: string): UserServerDefinitions {
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'));
+    const servers = isRecord(parsed) ? parsed.mcpServers : undefined;
+    if (!isRecord(servers)) return {};
+    return Object.fromEntries(
+      Object.entries(servers).filter(([, definition]) => isRecord(definition)),
+    ) as UserServerDefinitions;
+  } catch {
+    return {};
+  }
+}
+
+function typeOf(config: { type?: string }): string {
+  return config.type ?? 'stdio';
+}
+
+function sameServer(status: UserServerConfig, stored: UserServerConfig): boolean {
+  if (typeOf(status) !== typeOf(stored)) return false;
+  if ('command' in status && 'command' in stored) return status.command === stored.command;
+  if ('url' in status && 'url' in stored) return status.url === stored.url;
+  return false;
+}
+
 export function allowedUserServers(
   servers: readonly McpServerStatus[],
   allowed: ReadonlySet<string>,
+  definitions: UserServerDefinitions = {},
 ): Record<string, UserServerConfig> {
   const chosen: Record<string, UserServerConfig> = {};
   for (const server of servers) {
@@ -114,7 +155,10 @@ export function allowedUserServers(
       config !== undefined &&
       PASSED_THROUGH.has(type)
     ) {
-      chosen[server.name] = config as UserServerConfig;
+      const fromStatus = config as UserServerConfig;
+      const stored = definitions[server.name];
+      chosen[server.name] =
+        stored !== undefined && sameServer(fromStatus, stored) ? stored : fromStatus;
     }
   }
   return chosen;

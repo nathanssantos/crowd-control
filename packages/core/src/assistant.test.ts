@@ -157,6 +157,7 @@ describe('the items that wait for authorization', () => {
     payload: {},
     payloadDigest: 'd',
     summary: 'Mesclar a revisão #480',
+    spoken: 'Mesclar uma revisão',
     state: 'proposed',
     proposedAt: AT,
     shownAt: null,

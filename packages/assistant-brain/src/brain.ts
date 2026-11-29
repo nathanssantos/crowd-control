@@ -339,7 +339,7 @@ export function createAssistantBrain(options: AssistantBrainOptions): AssistantB
     send(turn) {
       if (closed) return;
       if (restartPending) restart();
-      gate.startTurn(turn.utterance);
+      gate.startTurn(turn.utterance, turn.typed ?? null);
       current.input.push(userMessage(turnText(turn)));
     },
     async contextUsage() {

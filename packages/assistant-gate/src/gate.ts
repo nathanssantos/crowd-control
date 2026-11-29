@@ -1,7 +1,10 @@
 import {
+  type AssistantAutonomy,
   type AssistantGateEvent,
   type AssistantSettingKey,
+  type CheckerDecision,
   type GateClass,
+  type HeldClass,
   type GateRefusalReason,
   type HandOff,
   ITEM_CEILING_MS,
@@ -16,6 +19,7 @@ import {
 } from '@crowd-control/protocol';
 import {
   type CallFacts,
+  type Classification,
   type ClassifyContext,
   CONNECTOR_OVERRIDES,
   type ConnectorOverrides,
@@ -33,6 +37,7 @@ import {
   changesWithoutAuthorization,
   isSettingKey,
   isValidSettingValue,
+  settingSpoken,
   settingSummary,
 } from './settings.ts';
 
@@ -58,6 +63,24 @@ export interface Judge {
   decide(items: readonly JudgeItem[], utterance: UserUtterance): Promise<readonly JudgeVerdict[]>;
 }
 
+export interface PersonWords {
+  id: string;
+  source: 'microphone' | 'typed';
+  text: string;
+  at: string;
+}
+
+export interface CheckedCall {
+  toolName: string;
+  payload: Readonly<Record<string, unknown>>;
+  summary: string;
+  facts: CallFacts;
+}
+
+export interface Checker {
+  check(call: CheckedCall, said: readonly PersonWords[]): Promise<CheckerDecision>;
+}
+
 export interface RelayCheck {
   isFaithfulRelay(utterance: UserUtterance, requestText: string): Promise<RelayAnswer>;
 }
@@ -76,7 +99,7 @@ export interface AnswerOutcome {
 
 export interface AssistantGate {
   availableTools(): string[];
-  startTurn(utterance: UserUtterance | null): void;
+  startTurn(utterance: UserUtterance | null, typed?: string | null): void;
   screen(call: ToolCall, facts?: CallFacts): Promise<ScreenOutcome>;
   setConnectorTools(allowed: readonly string[], servers: readonly ConnectorServer[]): void;
   markShown(itemIds: readonly string[], shownAt: string): void;
@@ -89,6 +112,7 @@ export interface AssistantGate {
 export interface AssistantGateDependencies {
   judge: Judge;
   relay: RelayCheck;
+  checker: Checker;
   settings: SettingsReader;
   record: (event: AssistantGateEvent) => void;
   now: () => Date;
@@ -103,8 +127,9 @@ interface UndoEntry {
 interface HeldCall {
   toolName: string;
   payload: Record<string, unknown>;
-  gateClass: 'authorize' | 'screen_only';
+  gateClass: HeldClass;
   summary: string;
+  spoken: string;
   setting: SettingChange | null;
   undoOf: UndoEntry | null;
 }
@@ -123,6 +148,7 @@ const PRESENTABLE_STATES: ReadonlySet<ProposalItem['state']> = new Set([
 ]);
 
 const UTTERANCES_KEPT = 20;
+const BRAIN_TEXT_FIELDS: ReadonlySet<string> = new Set(['action_summary']);
 const NOT_A_LETTER_OR_DIGIT = /[^\p{L}\p{N}]+/gu;
 const MARKS = /\p{M}/gu;
 
@@ -137,6 +163,27 @@ export function folded(text: string): string {
 
 function refusedAnswer(reason: GateRefusalReason): AnswerOutcome {
   return { refusal: reason, approved: [], denied: [], reproposed: [], unclear: [] };
+}
+
+export function withoutBrainText(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutBrainText);
+  if (typeof value !== 'object' || value === null) return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([field]) => !BRAIN_TEXT_FIELDS.has(field))
+      .map(([field, inner]) => [field, withoutBrainText(inner)]),
+  );
+}
+
+const HELD_STRICTNESS: Readonly<Record<HeldClass, number>> = { authorize: 0, screen_only: 1 };
+
+function stricterHeld(first: HeldClass, second: HeldClass): HeldClass {
+  return HELD_STRICTNESS[second] > HELD_STRICTNESS[first] ? second : first;
+}
+
+function heldClassOf(classification: Classification): HeldClass | null {
+  if (classification.gateClass === 'never') return null;
+  return classification.gateClass === 'screen_only' ? 'screen_only' : 'authorize';
 }
 
 function at(timestamp: string): number {
@@ -156,10 +203,10 @@ function lifeEnd(item: ProposalItem): string {
 }
 
 export function createAssistantGate(dependencies: AssistantGateDependencies): AssistantGate {
-  const { judge, relay, settings, record, now, newId } = dependencies;
+  const { judge, relay, checker, settings, record, now, newId } = dependencies;
   const items = new Map<string, ProposalItem>();
   const undoTargets = new Map<string, UndoEntry>();
-  const undoStack: UndoEntry[] = [];
+  let undoStack: UndoEntry[] = [];
   const connectorOverrides = dependencies.connectorOverrides ?? CONNECTOR_OVERRIDES;
   let connectorTools = new Map<string, ToolDeclaration>();
 
@@ -168,6 +215,17 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
   }
   let currentTurn: { utterance: UserUtterance | null } = { utterance: null };
   const heard: UserUtterance[] = [];
+  const said: PersonWords[] = [];
+  let typedTurns = 0;
+
+  function keepSaid(words: PersonWords): void {
+    said.push(words);
+    if (said.length > UTTERANCES_KEPT) said.shift();
+  }
+
+  function autonomy(): AssistantAutonomy {
+    return settings.read('autonomy') === 'auto' ? 'auto' : 'manual';
+  }
 
   function teamsSending(): boolean {
     return settings.read('teamsSending') === true;
@@ -224,6 +282,7 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
       payload: structuredClone(held.payload) as ProposalItem['payload'],
       payloadDigest: callDigest(held.toolName, held.payload),
       summary: held.summary,
+      spoken: held.spoken,
       state: 'proposed',
       proposedAt: proposedAt.toISOString(),
       shownAt: null,
@@ -260,7 +319,7 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
   function settle(itemId: string, setting: SettingChange | null): void {
     const undone = undoTargets.get(itemId);
     if (undone) {
-      undoStack.splice(undoStack.indexOf(undone), 1);
+      undoStack = undoStack.filter((entry) => entry !== undone);
       return;
     }
     if (setting) undoStack.push({ change: setting });
@@ -288,12 +347,7 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
   }
 
   function holdOrRun(held: HeldCall, runsWhenApproved: boolean): ScreenOutcome {
-    const digest = callDigest(held.toolName, held.payload);
-    const moment = now().getTime();
-    const open = [...items.values()].find(
-      (item) =>
-        item.payloadDigest === digest && OPEN_STATES.has(item.state) && at(item.expiresAt) > moment,
-    );
+    const open = openItemFor(held);
     if (open?.state === 'approved' && runsWhenApproved) return execute(open);
     return { verdict: 'held', item: open ?? propose(held, null) };
   }
@@ -338,6 +392,7 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
       payload: { key, value: setting.after },
       gateClass: 'authorize',
       summary: settingSummary(key, setting.before, setting.after),
+      spoken: settingSpoken(key, setting.after),
       setting,
       undoOf,
     };
@@ -347,6 +402,7 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
     return {
       facts,
       teamsSending: teamsSending(),
+      autonomy: autonomy(),
       relaysTheCurrentTurn: async (requestText) => {
         const turn = currentTurn;
         const { utterance } = turn;
@@ -386,17 +442,92 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
       });
       return { verdict: 'hand_off', handOff: classification.handOff };
     }
-    return holdOrRun(
-      {
-        toolName,
-        payload,
-        gateClass: classification.gateClass,
-        summary: declaration.summarize(payload),
-        setting: null,
-        undoOf: null,
-      },
-      true,
+    const held: HeldCall = {
+      toolName,
+      payload,
+      gateClass: classification.gateClass === 'screen_only' ? 'screen_only' : 'authorize',
+      summary: declaration.summarize(payload),
+      spoken: declaration.speak(payload),
+      setting: null,
+      undoOf: null,
+    };
+    if (classification.gateClass === 'checked') return screenChecked(held, declaration, facts);
+    return holdOrRun(held, true);
+  }
+
+  function openItemFor(held: HeldCall): ProposalItem | undefined {
+    const digest = callDigest(held.toolName, held.payload);
+    const moment = now().getTime();
+    return [...items.values()].find(
+      (item) =>
+        item.payloadDigest === digest &&
+        item.gateClass === held.gateClass &&
+        OPEN_STATES.has(item.state) &&
+        at(item.expiresAt) > moment,
     );
+  }
+
+  async function checkerDecision(
+    held: HeldCall,
+    declaration: ToolDeclaration,
+    facts: CallFacts,
+  ): Promise<CheckerDecision> {
+    const payload = withoutBrainText(held.payload) as Record<string, unknown>;
+    try {
+      const decision = await checker.check(
+        { toolName: held.toolName, payload, summary: declaration.summarize(payload), facts },
+        [...said],
+      );
+      return decision === 'allow' ? 'allow' : 'ask';
+    } catch {
+      return 'ask';
+    }
+  }
+
+  async function screenChecked(
+    held: HeldCall,
+    declaration: ToolDeclaration,
+    facts: CallFacts,
+  ): Promise<ScreenOutcome> {
+    if (openItemFor(held) !== undefined) return holdOrRun(held, true);
+    const decision = await checkerDecision(held, declaration, facts);
+    const payloadDigest = callDigest(held.toolName, held.payload);
+    if (decision === 'ask') {
+      const outcome = holdOrRun(held, true);
+      record({
+        type: 'assistant.gate.checked',
+        payload: {
+          toolName: held.toolName,
+          payloadDigest,
+          summary: held.summary,
+          decision,
+          heldItemId: outcome.verdict === 'held' ? outcome.item.id : null,
+        },
+      });
+      return outcome;
+    }
+    record({
+      type: 'assistant.gate.checked',
+      payload: {
+        toolName: held.toolName,
+        payloadDigest,
+        summary: held.summary,
+        decision,
+        heldItemId: null,
+      },
+    });
+    record({
+      type: 'assistant.gate.executed',
+      payload: {
+        itemId: null,
+        toolName: held.toolName,
+        gateClass: 'checked',
+        payloadDigest,
+        summary: held.summary,
+        setting: null,
+      },
+    });
+    return { verdict: 'run', gateClass: 'checked', itemId: null };
   }
 
   function present(
@@ -494,12 +625,12 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
     return 'not_awaiting';
   }
 
-  function applyVerdict(
+  async function applyVerdict(
     item: ProposalItem,
     verdict: JudgeVerdict,
     utterance: UserUtterance,
     outcome: AnswerOutcome,
-  ): void {
+  ): Promise<void> {
     if (verdict.verdict === 'approve') {
       outcome.approved.push(decide(item, 'approved', utterance, null));
       return;
@@ -515,15 +646,27 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
       outcome.unclear.push(item.id);
       return;
     }
+    const reclassified = heldClassOf(
+      await declaration.classify(altered, classifyContext(NO_FACTS)),
+    );
+    if (reclassified === null) {
+      outcome.unclear.push(item.id);
+      return;
+    }
+    const gateClass = stricterHeld(item.gateClass, reclassified);
     const held: HeldCall = {
       toolName: item.toolName,
       payload: altered,
-      gateClass: item.gateClass,
+      gateClass,
       summary: declaration.summarize(altered),
+      spoken: declaration.speak(altered),
       setting: null,
       undoOf: null,
     };
-    if (narrows(item.payload, altered, declaration.shrinkableLists)) {
+    if (
+      gateClass === item.gateClass &&
+      narrows(item.payload, altered, declaration.shrinkableLists)
+    ) {
       const narrowed = propose(held, item);
       decide(item, 'altered', utterance, narrowed);
       outcome.approved.push(decide(narrowed, 'approved', utterance, null));
@@ -575,7 +718,7 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
         continue;
       }
       judged.add(item.id);
-      applyVerdict(item, verdict, utterance, outcome);
+      await applyVerdict(item, verdict, utterance, outcome);
     }
     for (const candidate of candidates) {
       if (!judged.has(candidate.id)) outcome.unclear.push(candidate.id);
@@ -603,12 +746,22 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
     setConnectorTools: (allowed, servers) => {
       connectorTools = connectorDeclarations(allowed, servers, connectorOverrides);
     },
-    startTurn: (utterance) => {
+    startTurn: (utterance, typed = null) => {
       currentTurn = { utterance: utterance === null ? null : userUtteranceSchema.parse(utterance) };
+      if (typed !== null && typed.trim().length > 0) {
+        typedTurns += 1;
+        keepSaid({
+          id: `typed-${String(typedTurns)}`,
+          source: 'typed',
+          text: typed,
+          at: now().toISOString(),
+        });
+      }
       const spoken = currentTurn.utterance;
       if (spoken?.source !== 'microphone' || spoken.overlapsAssistantSpeech) return;
       heard.push(spoken);
       if (heard.length > UTTERANCES_KEPT) heard.shift();
+      keepSaid({ id: spoken.id, source: 'microphone', text: spoken.text, at: spoken.capturedAt });
     },
     screen,
     markShown,
