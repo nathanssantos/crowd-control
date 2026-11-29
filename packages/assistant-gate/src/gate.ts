@@ -26,12 +26,15 @@ import {
   type ConnectorServer,
   connectorDeclarations,
   NO_FACTS,
+  type SensitiveKind,
+  type SensitiveTyping,
   SETTING_CHANGE_TOOL,
   SETTING_UNDO_TOOL,
   TOOL_DECLARATIONS,
   type ToolDeclaration,
 } from './declarations.ts';
 import { callDigest, deepFreeze } from './digest.ts';
+import { spokenText } from './spoken.ts';
 import { narrows } from './narrowing.ts';
 import {
   changesWithoutAuthorization,
@@ -77,8 +80,21 @@ export interface CheckedCall {
   facts: CallFacts;
 }
 
+export interface DoneAction {
+  toolName: string;
+  summary: string;
+  at: string;
+}
+
+export interface CheckRequest {
+  call: CheckedCall;
+  said: readonly PersonWords[];
+  done: readonly DoneAction[];
+  now: string;
+}
+
 export interface Checker {
-  check(call: CheckedCall, said: readonly PersonWords[]): Promise<CheckerDecision>;
+  check(request: CheckRequest): Promise<CheckerDecision>;
 }
 
 export interface RelayCheck {
@@ -106,6 +122,7 @@ export interface AssistantGate {
   markReadOut(itemIds: readonly string[], endedAt: string): void;
   answer(utterance: UserUtterance): Promise<AnswerOutcome>;
   items(): ProposalItem[];
+  presentedItems(): ProposalItem[];
   sweep(): void;
 }
 
@@ -118,6 +135,7 @@ export interface AssistantGateDependencies {
   now: () => Date;
   newId: () => string;
   connectorOverrides?: ConnectorOverrides;
+  protect?: (values: readonly string[]) => void;
 }
 
 interface UndoEntry {
@@ -132,6 +150,7 @@ interface HeldCall {
   spoken: string;
   setting: SettingChange | null;
   undoOf: UndoEntry | null;
+  covered?: readonly string[];
 }
 
 const OPEN_STATES: ReadonlySet<ProposalItem['state']> = new Set([
@@ -149,6 +168,32 @@ const PRESENTABLE_STATES: ReadonlySet<ProposalItem['state']> = new Set([
 
 const UTTERANCES_KEPT = 20;
 const BRAIN_TEXT_FIELDS: ReadonlySet<string> = new Set(['action_summary']);
+export const CONVERSATION_WINDOW_MS = 1000 * 60 * 10; // 10 min
+export const COVERED_VALUE = '••••••';
+
+const SENSITIVE_SPOKEN: Readonly<Record<SensitiveKind, string>> = {
+  password: 'a senha',
+  one_time_code: 'o código',
+  payment: 'o dado de pagamento',
+  card_number: 'um número de cartão',
+  secret_value: 'um segredo',
+};
+
+function coverValue(value: unknown, values: readonly string[]): unknown {
+  if (typeof value === 'string') {
+    return values.reduce((text, secret) => text.split(secret).join(COVERED_VALUE), value);
+  }
+  if (Array.isArray(value)) return value.map((inner) => coverValue(inner, values));
+  if (typeof value !== 'object' || value === null) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([field, inner]) => [field, coverValue(inner, values)]),
+  );
+}
+
+function sensitiveSpoken(sensitive: SensitiveTyping): string {
+  const what = `Digitar ${SENSITIVE_SPOKEN[sensitive.kind]}`;
+  return sensitive.field === null ? what : `${what} no campo ${spokenText(sensitive.field)}`;
+}
 const NOT_A_LETTER_OR_DIGIT = /[^\p{L}\p{N}]+/gu;
 const MARKS = /\p{M}/gu;
 
@@ -183,6 +228,9 @@ function stricterHeld(first: HeldClass, second: HeldClass): HeldClass {
 
 function heldClassOf(classification: Classification): HeldClass | null {
   if (classification.gateClass === 'never') return null;
+  if (classification.gateClass === 'authorize' && classification.sensitive !== undefined) {
+    return null;
+  }
   return classification.gateClass === 'screen_only' ? 'screen_only' : 'authorize';
 }
 
@@ -205,6 +253,8 @@ function lifeEnd(item: ProposalItem): string {
 export function createAssistantGate(dependencies: AssistantGateDependencies): AssistantGate {
   const { judge, relay, checker, settings, record, now, newId } = dependencies;
   const items = new Map<string, ProposalItem>();
+  const coveredValues = new Map<string, readonly string[]>();
+  const done: DoneAction[] = [];
   const undoTargets = new Map<string, UndoEntry>();
   let undoStack: UndoEntry[] = [];
   const connectorOverrides = dependencies.connectorOverrides ?? CONNECTOR_OVERRIDES;
@@ -292,16 +342,40 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
       replaces: replaces?.id ?? null,
       setting: held.setting,
       undo: held.undoOf !== null,
+      ...(held.covered === undefined ? {} : { sensitive: true }),
     });
     items.set(item.id, item);
     if (held.undoOf) undoTargets.set(item.id, held.undoOf);
-    record({ type: 'assistant.gate.proposed', payload: { item } });
+    if (held.covered !== undefined) coveredValues.set(item.id, held.covered);
+    record({ type: 'assistant.gate.proposed', payload: { item: presented(item) } });
     return item;
+  }
+
+  function presented(item: ProposalItem): ProposalItem {
+    const covered = coveredValues.get(item.id);
+    if (covered === undefined) return item;
+    return { ...item, payload: coverValue(item.payload, covered) as ProposalItem['payload'] };
+  }
+
+  function summaryForTheChecker(toolName: string, payload: unknown, covered: readonly string[]) {
+    const plain = coverValue(withoutBrainText(payload), covered) as Record<string, unknown>;
+    return declarationOf(toolName)?.summarize(plain) ?? toolName;
+  }
+
+  function keepDone(toolName: string, payload: unknown, covered: readonly string[]): void {
+    done.push({
+      toolName,
+      summary: summaryForTheChecker(toolName, payload, covered),
+      at: now().toISOString(),
+    });
+    const oldest = now().getTime() - CONVERSATION_WINDOW_MS;
+    while (done.length > 0 && at(done[0]?.at ?? '') < oldest) done.shift();
   }
 
   function execute(item: ProposalItem): ScreenOutcome {
     replace(item, { state: 'executed' });
     settle(item.id, item.setting);
+    keepDone(item.toolName, item.payload, coveredValues.get(item.id) ?? []);
     record({
       type: 'assistant.gate.executed',
       payload: {
@@ -442,6 +516,8 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
       });
       return { verdict: 'hand_off', handOff: classification.handOff };
     }
+    const sensitive =
+      classification.gateClass === 'authorize' ? classification.sensitive : undefined;
     const held: HeldCall = {
       toolName,
       payload,
@@ -452,7 +528,22 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
       undoOf: null,
     };
     if (classification.gateClass === 'checked') return screenChecked(held, declaration, facts);
-    return holdOrRun(held, true);
+    if (sensitive === undefined) return holdOrRun(held, true);
+    dependencies.protect?.(sensitive.values);
+    return holdOrRun(
+      {
+        ...held,
+        summary: declaration.summarize(coverValue(payload, sensitive.values) as typeof payload),
+        spoken: sensitiveSpoken(sensitive),
+        covered: sensitive.values,
+      },
+      true,
+    );
+  }
+
+  function inTheConversation<T extends { at: string }>(entries: readonly T[]): T[] {
+    const oldest = now().getTime() - CONVERSATION_WINDOW_MS;
+    return entries.filter((entry) => at(entry.at) >= oldest);
   }
 
   function openItemFor(held: HeldCall): ProposalItem | undefined {
@@ -474,10 +565,12 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
   ): Promise<CheckerDecision> {
     const payload = withoutBrainText(held.payload) as Record<string, unknown>;
     try {
-      const decision = await checker.check(
-        { toolName: held.toolName, payload, summary: declaration.summarize(payload), facts },
-        [...said],
-      );
+      const decision = await checker.check({
+        call: { toolName: held.toolName, payload, summary: declaration.summarize(payload), facts },
+        said: inTheConversation(said),
+        done: inTheConversation(done),
+        now: now().toISOString(),
+      });
       return decision === 'allow' ? 'allow' : 'ask';
     } catch {
       return 'ask';
@@ -516,6 +609,7 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
         heldItemId: null,
       },
     });
+    keepDone(held.toolName, held.payload, []);
     record({
       type: 'assistant.gate.executed',
       payload: {
@@ -642,7 +736,7 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
     }
     const declaration = declarationOf(item.toolName);
     const altered = verdict.verdict === 'alter' ? declaration?.parse(verdict.payload) : null;
-    if (!declaration || !altered || item.setting) {
+    if (!declaration || !altered || item.setting || coveredValues.has(item.id)) {
       outcome.unclear.push(item.id);
       return;
     }
@@ -698,7 +792,12 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
       return refusedAnswer(reason);
     }
     const verdicts = await judge.decide(
-      candidates.map(({ id, toolName, summary, payload }) => ({ id, toolName, summary, payload })),
+      candidates.map(presented).map(({ id, toolName, summary, payload }) => ({
+        id,
+        toolName,
+        summary,
+        payload,
+      })),
       utterance,
     );
     const outcome: AnswerOutcome = {
@@ -768,6 +867,7 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
     markReadOut,
     answer,
     items: () => [...items.values()],
+    presentedItems: () => [...items.values()].map(presented),
     sweep,
   };
 }

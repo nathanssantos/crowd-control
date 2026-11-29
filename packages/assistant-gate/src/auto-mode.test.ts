@@ -1,8 +1,13 @@
 import type { AssistantToolName, BrowserFieldKind, CheckerDecision } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import type { CallFacts, ConnectorServer } from './declarations.ts';
-import { type CheckerScript, mcpToolId, type ScreenOutcome } from './index.ts';
-import { createHarness, type HarnessOptions } from './testing/harness.ts';
+import {
+  type CheckerScript,
+  CONVERSATION_WINDOW_MS,
+  mcpToolId,
+  type ScreenOutcome,
+} from './index.ts';
+import { createHarness, type HarnessOptions, tool } from './testing/harness.ts';
 
 function chrome(name: string): string {
   return `mcp__claude-in-chrome__${name}`;
@@ -10,7 +15,8 @@ function chrome(name: string): string {
 
 function classOf(outcome: ScreenOutcome): string {
   if (outcome.verdict === 'run') return outcome.gateClass;
-  if (outcome.verdict === 'held') return outcome.item.gateClass;
+  if (outcome.verdict === 'held')
+    return outcome.item.sensitive ? 'sensitive' : outcome.item.gateClass;
   if (outcome.verdict === 'refused') return outcome.reason;
   return outcome.verdict;
 }
@@ -339,6 +345,52 @@ describe('what the checker sees', () => {
     expect(said[0]?.text).toBe('pedido 5');
   });
 
+  it('only words of the present conversation, ten minutes back, with the time now', async () => {
+    const harness = autoHarness('allow');
+    harness.gate.startTurn(harness.mic('manda um oi pro João'));
+    harness.advance(CONVERSATION_WINDOW_MS + 5000);
+    harness.gate.startTurn(harness.mic('abre o YouTube', { offsetMs: 0 }));
+    await harness.screen('browser_type');
+    const [request] = harness.checker.calls;
+    expect(request?.said.map(({ text }) => text)).toEqual(['abre o YouTube']);
+    expect(request?.now).toBe(harness.iso());
+  });
+
+  it('the actions already released in the window, with the gate summary and no brain text', async () => {
+    const harness = autoHarness('allow');
+    harness.gate.startTurn(harness.mic('manda um oi no canal'));
+    await harness.screen('slack_send');
+    await harness.gate.screen({
+      toolName: chrome('computer'),
+      input: { action: 'type', text: 'oi', action_summary: 'Types what the person asked' },
+    });
+    await harness.screen('slack_send');
+    const [first, second, third] = harness.checker.calls;
+    expect(first?.done).toEqual([]);
+    expect(second?.done.map(({ toolName }) => toolName)).toEqual([tool('slack_send')]);
+    expect(third?.done.map(({ summary }) => summary)).toEqual([
+      'Mandar no Slack para #deploys, @revisor: “Subiu a versão”',
+      'Agir na página do Chrome: {"action":"type","text":"oi"}',
+    ]);
+  });
+
+  it('an action the person approved counts as done, and old actions leave the window', async () => {
+    const harness = autoHarness('ask', {
+      judge: (items) => items.map((item) => ({ itemId: item.id, verdict: 'approve' as const })),
+    });
+    const held = await harness.screen('slack_send');
+    harness.readOut([held.verdict === 'held' ? held.item.id : '']);
+    await harness.gate.answer(harness.mic('pode mandar'));
+    await harness.screen('slack_send');
+    await harness.screen('publish');
+    expect(harness.checker.calls.at(-1)?.done.map(({ toolName }) => toolName)).toEqual([
+      tool('slack_send'),
+    ]);
+    harness.advance(CONVERSATION_WINDOW_MS + 1000);
+    await harness.screen('merge');
+    expect(harness.checker.calls.at(-1)?.done).toEqual([]);
+  });
+
   it('the facts of the call', async () => {
     const harness = autoHarness('allow');
     const facts = {
@@ -400,7 +452,7 @@ describe('the mode setting', () => {
   });
 });
 
-describe('never and screen only do not change in automatic mode', () => {
+describe('screen only and the sensitive typing do not change in automatic mode', () => {
   function facts(field: BrowserFieldKind | null): CallFacts {
     return { pageUrl: null, field };
   }
@@ -411,32 +463,30 @@ describe('never and screen only do not change in automatic mode', () => {
     expect(harness.checker.calls).toHaveLength(0);
   });
 
-  it('a card number typed is never allowed', async () => {
+  it('a card number typed asks the person', async () => {
     const harness = autoHarness('allow');
     expect(
       await screenedIn(harness, chrome('computer'), {
         action: 'type',
         text: '4111 1111 1111 1111',
       }),
-    ).toBe('never');
+    ).toBe('sensitive');
   });
 
-  it('typing into a password field is never allowed', async () => {
+  it('typing into a password field asks the person', async () => {
     const harness = autoHarness('allow');
     expect(
       await screenedIn(harness, chrome('form_input'), { ref: 'r', value: 'x' }, facts('password')),
-    ).toBe('never');
+    ).toBe('sensitive');
   });
 
-  it('typing a secret value the service knows is never allowed', async () => {
+  it('typing a secret value the service knows asks the person', async () => {
     const harness = autoHarness('allow');
     const secretFacts: CallFacts = { pageUrl: null, field: null, carriesSecretValue: true };
     expect(
       await screenedIn(harness, chrome('computer'), { action: 'type', text: 'x' }, secretFacts),
-    ).toBe('secret_value');
-    expect(classOf(await harness.screen('browser_type', undefined, secretFacts))).toBe(
-      'secret_value',
-    );
+    ).toBe('sensitive');
+    expect(classOf(await harness.screen('browser_type', undefined, secretFacts))).toBe('sensitive');
     expect(
       await screenedIn(
         harness,
@@ -444,15 +494,15 @@ describe('never and screen only do not change in automatic mode', () => {
         { ref: 'e', text: 'x' },
         secretFacts,
       ),
-    ).toBe('secret_value');
+    ).toBe('sensitive');
   });
 
-  it('typing a secret value is never allowed in manual mode either', async () => {
+  it('typing a secret value asks the person in manual mode too', async () => {
     const harness = manualHarness();
     const secretFacts: CallFacts = { pageUrl: null, field: null, carriesSecretValue: true };
     expect(
       await screenedIn(harness, chrome('computer'), { action: 'type', text: 'x' }, secretFacts),
-    ).toBe('secret_value');
+    ).toBe('sensitive');
   });
 });
 
@@ -477,12 +527,13 @@ describe('Chrome browser_batch', () => {
     expect(harness.checker.calls).toHaveLength(1);
   });
 
-  it('a member that would be never makes the whole batch never', async () => {
+  it('a sensitive member makes the whole batch ask the person', async () => {
     const harness = autoHarness('allow');
     const card = { name: 'form_input', input: { ref: 'r', value: '4111 1111 1111 1111' } };
-    expect(await screenedIn(harness, chrome('browser_batch'), batch(click, card, typed))).toBe(
-      'never',
-    );
+    const input = batch(click, card, typed);
+    expect(await screenedIn(harness, chrome('browser_batch'), input)).toBe('sensitive');
+    expect(harness.checker.calls).toHaveLength(0);
+    expect(JSON.stringify(harness.gate.presentedItems())).not.toContain('4111');
   });
 
   it('in manual mode a batch of clicks asks', async () => {
