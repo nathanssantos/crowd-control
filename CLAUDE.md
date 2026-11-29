@@ -16,6 +16,14 @@ Comece por `README.md` e `docs/README.md`.
   comando do próprio pnpm, que reinstala as dependências e não confere nada.
 - **Provas de ponta a ponta:** `pnpm e2e` (as telas num navegador) e `pnpm e2e:vscode` (a extensão num VS Code de
   verdade). `pnpm sim:session` simula uma sessão do terminal.
+- **Quanto se testa, e quem:**
+  - **Durante o trabalho:** só o teste do que mudou. Os testes do pacote tocado e o arquivo de prova da tela tocada,
+    uma vez.
+  - **Uma frente não roda o portão inteiro nem a suíte inteira de ponta a ponta,** e nada duas vezes seguidas. Ela diz
+    no relatório o que rodou e o que não rodou.
+  - **Quem integra roda tudo uma vez,** no estado final de um lote de mudanças: `pnpm gate`, `pnpm e2e`,
+    `pnpm e2e:vscode` e as provas do ajudante e da voz. Um lote fecha antes de uma sessão com a pessoa ou de um envio.
+  - Teste instável não se conserta rodando de novo: acha-se a causa.
 - **Desenho:** `docs/desenho.md`. Mudança de tela se confere olhando, nas três larguras e nos dois temas.
 - **Código:** `packages/protocol` (contrato), `packages/core` (estado), `packages/account-probe` (conta e consumo),
   `packages/connector-kit` e `packages/connector-skills-bridge` (fontes), `apps/daemon` (serviço local),
