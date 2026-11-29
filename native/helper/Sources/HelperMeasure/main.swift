@@ -853,6 +853,11 @@ do {
     case "tone": report = try playLongTone(options)
     case "spectrum": report = try spectrumOnDevices(options)
     case "spectrum-capture": report = try spectrumOfACaptureFile(options)
+    case "window":
+        let rig = try DeviceRig(binary: options.binary)
+        defer { rig.close() }
+        try checkTheCompactWindow(rig)
+        report = ["checks": .array(rig.checks), "failures": .number(rig.failures)]
     case "devices":
         report = try devices(options)
         if report["failures"]?.intValue != 0 {

@@ -103,6 +103,8 @@ export const WINDOW_ACTIONS = [
   'window.maximize',
   'window.fullScreen',
   'window.compact',
+  'window.larger',
+  'window.smaller',
   'window.toggleAlwaysOnTop',
   'window.hide',
 ] as const;

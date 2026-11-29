@@ -56,8 +56,8 @@ private func code(_ reply: ControlReply) -> String? { reply.failure?.code }
             #expect(state["visible"] == false)
             #expect(state["mode"] == "widget")
             #expect(state["offscreen"] == true)
-            #expect(state["frame"]?["width"]?.doubleValue == 168)
-            #expect(state["frame"]?["height"]?.doubleValue == 168)
+            #expect(state["frame"]?["width"]?.doubleValue == 240)
+            #expect(state["frame"]?["height"]?.doubleValue == 240)
             #expect(ids(state) == WindowAction.allCases.map(\.rawValue))
         }
     }
@@ -129,11 +129,11 @@ private func code(_ reply: ControlReply) -> String? { reply.failure?.code }
             try client.send(CommandName.testMenuSelect, ["id": "window.maximize"]).unwrap()
             var state = try client.send(CommandName.windowState).unwrap()
             #expect(state["mode"] == "window")
-            #expect((state["frame"]?["width"]?.doubleValue ?? 0) > 168)
+            #expect((state["frame"]?["width"]?.doubleValue ?? 0) > 240)
             try client.send(CommandName.testMenuSelect, ["id": "window.compact"]).unwrap()
             state = try client.send(CommandName.windowState).unwrap()
             #expect(state["mode"] == "widget")
-            #expect(state["frame"]?["width"]?.doubleValue == 168)
+            #expect(state["frame"]?["width"]?.doubleValue == 240)
             let onTop = state["alwaysOnTop"]?.boolValue
             try client.send(CommandName.testMenuSelect, ["id": "window.toggleAlwaysOnTop"]).unwrap()
             #expect(try client.send(CommandName.windowState).unwrap()["alwaysOnTop"]?.boolValue == onTop.map { !$0 })
@@ -168,7 +168,7 @@ private func code(_ reply: ControlReply) -> String? { reply.failure?.code }
             #expect(inspected["glass"]?["masked"] == true)
             #expect(inspected["glass"]?["belowPage"] == true)
             #expect(inspected["square"] == true)
-            #expect(inspected["diameter"]?.doubleValue == 168)
+            #expect(inspected["diameter"]?.doubleValue == 240)
             #expect(inspected["hasShadow"] == true)
             #expect(inspected["menuForRightClick"]?.arrayValue?.compactMap(\.stringValue) == WindowMenuItem.fallback.map { $0.separator ? "-" : $0.label })
             let planned: JSONValue = [["id": "window.maximize", "label": "Maximizar"], ["separator": true], ["id": "window.hide", "label": "Esconder"]]
@@ -211,16 +211,70 @@ private func code(_ reply: ControlReply) -> String? { reply.failure?.code }
         try Data(old.utf8).write(to: folder.appendingPathComponent("window.json"))
         try withWindowHelper("winsquare", directory: folder) { _, client, _ throws in
             var frame = try client.send(CommandName.windowState).unwrap()["frame"]
-            #expect(frame?["width"]?.doubleValue == 140)
-            #expect(frame?["height"]?.doubleValue == 140)
-            #expect(frame?["x"]?.doubleValue == 1220)
+            #expect(frame?["width"]?.doubleValue == 160)
+            #expect(frame?["height"]?.doubleValue == 160)
+            #expect(frame?["x"]?.doubleValue == 1200)
             #expect(frame?["y"]?.doubleValue == 40)
             frame = try client.send(CommandName.windowSetFrame, ["width": 900, "height": 100]).unwrap()["frame"]
-            #expect(frame?["width"]?.doubleValue == 360)
-            #expect(frame?["height"]?.doubleValue == 360)
+            #expect(frame?["width"]?.doubleValue == 480)
+            #expect(frame?["height"]?.doubleValue == 480)
             frame = try client.send(CommandName.windowSetFrame, ["height": 10]).unwrap()["frame"]
-            #expect(frame?["width"]?.doubleValue == 120)
-            #expect(frame?["height"]?.doubleValue == 120)
+            #expect(frame?["width"]?.doubleValue == 160)
+            #expect(frame?["height"]?.doubleValue == 160)
+        }
+    }
+
+    @Test func theOldDefaultThatWasNeverChosenComesBackAtTheNewDefaultInTheSameCorner() throws {
+        let folder = HelperProcess.temporaryDataDirectory(label: "winolddefault")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let stored = #"{"mode":"widget","widget":[1248,24,168,168],"alwaysOnTop":true}"#
+        try Data(stored.utf8).write(to: folder.appendingPathComponent("window.json"))
+        try withWindowHelper("winolddefault", directory: folder) { _, client, _ throws in
+            let frame = try client.send(CommandName.windowState).unwrap()["frame"]
+            #expect(frame?["width"]?.doubleValue == 240)
+            #expect(frame?["height"]?.doubleValue == 240)
+            #expect(frame?["x"]?.doubleValue == 1176)
+            #expect(frame?["y"]?.doubleValue == 24)
+        }
+    }
+
+    @Test func aSizeThePersonChoseIsKeptInsideTheNewRange() throws {
+        let folder = HelperProcess.temporaryDataDirectory(label: "winchosen")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let stored = #"{"mode":"widget","widget":[1000,24,200,200],"alwaysOnTop":true}"#
+        try Data(stored.utf8).write(to: folder.appendingPathComponent("window.json"))
+        try withWindowHelper("winchosen", directory: folder) { _, client, _ throws in
+            let frame = try client.send(CommandName.windowState).unwrap()["frame"]
+            #expect(frame?["width"]?.doubleValue == 200)
+            #expect(frame?["x"]?.doubleValue == 1000)
+        }
+    }
+
+    @Test func largerAndSmallerStepTheCircleInItsCornerWithinTheRange() throws {
+        try withWindowHelper("winsteps") { _, client, folder throws in
+            defer { try? FileManager.default.removeItem(at: folder) }
+            try client.send(CommandName.windowShow, ["url": .string(try page(in: folder).absoluteString)]).unwrap()
+            let before = try client.send(CommandName.windowState).unwrap()["frame"]
+            let right = (before?["x"]?.doubleValue ?? 0) + (before?["width"]?.doubleValue ?? 0)
+            try client.send(CommandName.testMenuSelect, ["id": "window.larger"]).unwrap()
+            var frame = try client.send(CommandName.windowState).unwrap()["frame"]
+            #expect(frame?["width"]?.doubleValue == 280)
+            #expect(frame?["height"]?.doubleValue == 280)
+            #expect((frame?["x"]?.doubleValue ?? 0) + (frame?["width"]?.doubleValue ?? 0) == right)
+            #expect(frame?["y"]?.doubleValue == before?["y"]?.doubleValue)
+            for _ in 0..<10 { try client.send(CommandName.windowPerform, ["action": "window.larger"]).unwrap() }
+            #expect(try client.send(CommandName.windowState).unwrap()["frame"]?["width"]?.doubleValue == 480)
+            for _ in 0..<20 { try client.send(CommandName.windowPerform, ["action": "window.smaller"]).unwrap() }
+            frame = try client.send(CommandName.windowState).unwrap()["frame"]
+            #expect(frame?["width"]?.doubleValue == 160)
+            #expect((frame?["x"]?.doubleValue ?? 0) + (frame?["width"]?.doubleValue ?? 0) == right)
+            #expect(try client.send(CommandName.windowInspect).unwrap()["hitCornerIsNothing"] == true)
+            try client.send(CommandName.windowSetMode, ["mode": "window"]).unwrap()
+            let refused = try client.send(CommandName.windowPerform, ["action": "window.larger"]).unwrap()
+            #expect(refused["performed"] == false)
+            #expect(refused["reason"] == "notCompact")
         }
     }
 
@@ -243,8 +297,8 @@ private func code(_ reply: ControlReply) -> String? { reply.failure?.code }
             #expect(state["frame"]?["width"]?.doubleValue == 800)
             try client.send(CommandName.windowSetMode, ["mode": "widget"]).unwrap()
             state = try client.send(CommandName.windowState).unwrap()
-            #expect(state["frame"]?["width"]?.doubleValue == 360)
-            #expect(state["frame"]?["height"]?.doubleValue == 360)
+            #expect(state["frame"]?["width"]?.doubleValue == 420)
+            #expect(state["frame"]?["height"]?.doubleValue == 420)
             #expect(state["frame"]?["x"]?.doubleValue == 100)
         }
     }

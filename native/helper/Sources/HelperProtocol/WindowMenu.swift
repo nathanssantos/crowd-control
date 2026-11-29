@@ -9,6 +9,8 @@ public enum WindowAction: String, CaseIterable, Sendable {
     case maximize = "window.maximize"
     case fullScreen = "window.fullScreen"
     case compact = "window.compact"
+    case larger = "window.larger"
+    case smaller = "window.smaller"
     case toggleAlwaysOnTop = "window.toggleAlwaysOnTop"
     case hide = "window.hide"
 }
@@ -38,6 +40,8 @@ public struct WindowMenuItem: Equatable, Sendable {
         WindowMenuItem(id: WindowAction.maximize.rawValue, label: "Maximizar"),
         WindowMenuItem(id: WindowAction.fullScreen.rawValue, label: "Tela cheia"),
         WindowMenuItem(id: WindowAction.compact.rawValue, label: "Tamanho compacto"),
+        WindowMenuItem(id: WindowAction.larger.rawValue, label: "Maior"),
+        WindowMenuItem(id: WindowAction.smaller.rawValue, label: "Menor"),
         WindowMenuItem(id: WindowAction.toggleAlwaysOnTop.rawValue, label: "Sempre na frente"),
         separatorItem(),
         WindowMenuItem(id: WindowAction.hide.rawValue, label: "Ocultar"),

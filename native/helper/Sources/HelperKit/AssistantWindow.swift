@@ -180,14 +180,18 @@ struct StoredWindow: Codable {
 }
 
 final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationDelegate {
-    static let defaultWidgetDiameter: CGFloat = 168
-    static let minimumWidgetDiameter: CGFloat = 120
-    static let maximumWidgetDiameter: CGFloat = 360
+    static let defaultWidgetDiameter: CGFloat = 240
+    static let minimumWidgetDiameter: CGFloat = 160
+    static let maximumWidgetDiameter: CGFloat = 480
+    static let previousDefaultWidgetDiameter: CGFloat = 168
+    static let widgetDiameterStep: CGFloat = 40
     static let defaultWindowSize = NSSize(width: 960, height: 640)
     static let minimumSize = NSSize(width: 160, height: 60)
     static let saveDelaySeconds = 0.3
     static let offscreenOrigin = NSPoint(x: -20_000, y: -20_000)
     static let cornerProbeFraction: CGFloat = 0.06
+    static let edgeProbesPerSide = 24
+    static let edgeProbeInset: CGFloat = 2
 
     var onChange: ((JSONValue) -> Void)?
     var onMenuSelected: ((String) -> Void)?
@@ -313,9 +317,29 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
         min(maximumWidgetDiameter, max(minimumWidgetDiameter, side))
     }
 
+    static func edgeProbes(of frame: NSRect, inset: CGFloat) -> [NSPoint] {
+        let band = frame.insetBy(dx: inset, dy: inset)
+        return (0..<edgeProbesPerSide).flatMap { index -> [NSPoint] in
+            let along = (CGFloat(index) + 0.5) / CGFloat(edgeProbesPerSide)
+            let x = band.minX + band.width * along
+            let y = band.minY + band.height * along
+            return [NSPoint(x: x, y: band.minY), NSPoint(x: x, y: band.maxY), NSPoint(x: band.minX, y: y), NSPoint(x: band.maxX, y: y)]
+        }
+    }
+
     static func squared(_ frame: NSRect) -> NSRect {
         let side = diameter(min(frame.width, frame.height))
         return NSRect(x: frame.maxX - side, y: frame.minY, width: side, height: side)
+    }
+
+    static func restoredWidget(_ frame: NSRect) -> NSRect {
+        let neverChosen = frame.width == previousDefaultWidgetDiameter && frame.height == previousDefaultWidgetDiameter
+        guard neverChosen else { return squared(frame) }
+        return NSRect(x: frame.maxX - defaultWidgetDiameter, y: frame.minY, width: defaultWidgetDiameter, height: defaultWidgetDiameter)
+    }
+
+    static func resized(_ frame: NSRect, by step: CGFloat) -> NSRect {
+        squared(NSRect(x: frame.minX - step, y: frame.minY, width: frame.width + step, height: frame.height + step))
     }
 
     func setFrame(x: Double?, y: Double?, width: Double?, height: Double?) {
@@ -388,6 +412,13 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
             } else {
                 setMode(.widget)
             }
+        case .larger, .smaller:
+            guard mode == .widget else { return ["performed": false, "reason": "notCompact", "state": state()] }
+            let step = action == .larger ? AssistantWindowController.widgetDiameterStep : -AssistantWindowController.widgetDiameterStep
+            let frame = AssistantWindowController.resized(storedFrame(of: widget), by: step)
+            frames[.widget] = frame
+            applyFrame(frame, to: widget)
+            scheduleSave()
         case .toggleAlwaysOnTop:
             alwaysOnTop.toggle()
             applyLevel()
@@ -580,6 +611,11 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
             titles = menu.items.map { .string($0.isSeparatorItem ? "-" : $0.title) }
         }
         let windowNumber = widget.windowNumber
+        func ownedShare(_ inset: CGFloat) -> Double {
+            let probes = AssistantWindowController.edgeProbes(of: frame, inset: inset)
+            let owned = probes.filter { NSWindow.windowNumber(at: $0, belowWindowWithWindowNumber: 0) == windowNumber }.count
+            return Double(owned) / Double(probes.count)
+        }
         return [
             "mode": .string(mode.rawValue),
             "windowUnderCenter": .bool(NSWindow.windowNumber(at: center, belowWindowWithWindowNumber: 0) == windowNumber),
@@ -601,6 +637,10 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
             "square": .bool(abs(frame.width - frame.height) < 0.5 && abs(storedFrame(of: widget).width - storedFrame(of: widget).height) < 0.5),
             "diameter": .number(Double(storedFrame(of: widget).width)),
             "hasShadow": .bool(widget.hasShadow),
+            "edgeBand": [
+                "insideOwnedShare": .number(ownedShare(AssistantWindowController.edgeProbeInset)),
+                "outsideOwnedShare": .number(ownedShare(-AssistantWindowController.edgeProbeInset)),
+            ],
             "menuForRightClick": .array(titles),
             "dragRequests": .number(Double(dragRequests)),
         ]
@@ -630,7 +670,7 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
         }
         alwaysOnTop = stored.alwaysOnTop
         if let values = stored.widget, values.count == 4 {
-            frames[.widget] = AssistantWindowController.squared(NSRect(x: values[0], y: values[1], width: values[2], height: values[3]))
+            frames[.widget] = AssistantWindowController.restoredWidget(NSRect(x: values[0], y: values[1], width: values[2], height: values[3]))
         }
         if let values = stored.window, values.count == 4 { frames[.window] = NSRect(x: values[0], y: values[1], width: values[2], height: values[3]) }
         setUpContainer()

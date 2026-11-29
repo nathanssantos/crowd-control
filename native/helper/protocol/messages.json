@@ -1084,12 +1084,15 @@
             "belowPage": true
           },
           "square": true,
-          "diameter": 168,
+          "diameter": 240,
           "hasShadow": true,
+          "edgeBand": { "insideOwnedShare": 0.25, "outsideOwnedShare": 0 },
           "menuForRightClick": [
             "Maximizar",
             "Tela cheia",
             "Tamanho compacto",
+            "Maior",
+            "Menor",
             "Sempre na frente",
             "-",
             "Ocultar"
