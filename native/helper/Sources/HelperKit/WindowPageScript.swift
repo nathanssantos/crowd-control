@@ -1,6 +1,5 @@
 import AppKit
 import Foundation
-import HelperProtocol
 import WebKit
 
 enum WindowPageScript {

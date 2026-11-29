@@ -1,5 +1,4 @@
 import Foundation
-import HelperClient
 import HelperProtocol
 
 let arguments = Array(CommandLine.arguments.dropFirst())

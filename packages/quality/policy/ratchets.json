@@ -1,6 +1,6 @@
 {
   "swift-strict-concurrency-warnings": {
-    "count": 131,
+    "count": 100,
     "accepts": "The data-race warnings the Swift compiler gives the helper under -strict-concurrency=complete: non-Sendable captures, main actor calls from nonisolated code and values sent across isolation.",
     "why": "The package still builds in the Swift 5 language mode. Moving to Swift 6 turns each warning into an error and needs the audio and window threading redesigned; accepted on 2026-11-29, the count only goes down."
   }
