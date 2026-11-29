@@ -104,11 +104,15 @@ export class AssistantHelper {
   private readonly reconnectDelayMs: number;
   private readonly logger: HelperLogger;
 
+  private helper: LaunchedHelper;
+  private readonly launch: HelperLaunch | undefined;
+
   private constructor(
-    private helper: LaunchedHelper,
-    private readonly launch: HelperLaunch | undefined,
+    { helper, launch }: { helper: LaunchedHelper; launch: HelperLaunch | undefined },
     options: AssistantHelperOptions,
   ) {
+    this.helper = helper;
+    this.launch = launch;
     this.commandTimeoutMs = options.commandTimeoutMs ?? DEFAULT_COMMAND_TIMEOUT_MS;
     this.reconnectAttempts = options.reconnectAttempts ?? DEFAULT_RECONNECT_ATTEMPTS;
     this.reconnectDelayMs = options.reconnectDelayMs ?? DEFAULT_RECONNECT_DELAY_MS;
@@ -119,19 +123,17 @@ export class AssistantHelper {
     launch: HelperLaunch,
     options: AssistantHelperOptions = {},
   ): Promise<AssistantHelper> {
-    const client = new AssistantHelper(await launchHelper(launch), launch, options);
+    const client = new AssistantHelper({ helper: await launchHelper(launch), launch }, options);
     await client.openControl();
     return client;
   }
 
   static async attach(
-    dataDirectory: string,
-    pid: number,
+    { dataDirectory, pid }: { dataDirectory: string; pid: number },
     options: AssistantHelperOptions = {},
   ): Promise<AssistantHelper> {
     const client = new AssistantHelper(
-      { pid, dataDirectory, child: undefined },
-      undefined,
+      { helper: { pid, dataDirectory, child: undefined }, launch: undefined },
       options,
     );
     await client.openControl();
@@ -175,7 +177,7 @@ export class AssistantHelper {
         reject,
         timer,
       });
-      control.write(encodeRequest(id, name, checked.data));
+      control.write(encodeRequest({ id, command: name, params: checked.data }));
     });
   }
 

@@ -111,10 +111,13 @@ async function connected(answer?: Answer, options = {}) {
   const sockets = new FakeHelperSockets(answer);
   await sockets.listen();
   const warnings: string[] = [];
-  const client = await AssistantHelper.attach(sockets.folder, process.pid, {
-    logger: { warn: (message) => warnings.push(message) },
-    ...options,
-  });
+  const client = await AssistantHelper.attach(
+    { dataDirectory: sockets.folder, pid: process.pid },
+    {
+      logger: { warn: (message) => warnings.push(message) },
+      ...options,
+    },
+  );
   opened.push({ sockets, client });
   return { sockets, client, warnings };
 }
@@ -284,9 +287,9 @@ describe('the helper client over its sockets', () => {
 
   it('a socket that does not exist is a connection error', async () => {
     const folder = mkdtempSync(join(tmpdir(), 'helper-client-missing-'));
-    await expect(AssistantHelper.attach(folder, process.pid)).rejects.toBeInstanceOf(
-      HelperConnectionError,
-    );
+    await expect(
+      AssistantHelper.attach({ dataDirectory: folder, pid: process.pid }),
+    ).rejects.toBeInstanceOf(HelperConnectionError);
     rmSync(folder, { recursive: true, force: true });
   });
 

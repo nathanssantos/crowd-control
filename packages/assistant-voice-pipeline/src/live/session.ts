@@ -225,13 +225,16 @@ export async function runLiveSession(
       log.summary(follower.summary());
       return { exitCode: EXIT_UNAVAILABLE, logPath };
     }
-    helper = await AssistantHelper.attach(join(dataFolder, HELPER_FOLDER), 0, {
-      logger: {
-        warn: (message) => {
-          log.entry('warning', { message });
+    helper = await AssistantHelper.attach(
+      { dataDirectory: join(dataFolder, HELPER_FOLDER), pid: 0 },
+      {
+        logger: {
+          warn: (message) => {
+            log.entry('warning', { message });
+          },
         },
       },
-    });
+    );
     const hello = await helper.command('helper.hello');
     if (options.glass !== null) {
       const { glass } = await helper.command('window.setGlass', { material: options.glass });

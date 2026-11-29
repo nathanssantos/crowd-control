@@ -48,6 +48,12 @@ export class LineDecoder {
   }
 }
 
-export function encodeRequest(id: string, command: string, params: object): string {
+export interface HelperRequest {
+  id: string;
+  command: string;
+  params: object;
+}
+
+export function encodeRequest({ id, command, params }: HelperRequest): string {
   return `${JSON.stringify({ id, command, params })}\n`;
 }
