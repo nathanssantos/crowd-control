@@ -31,6 +31,7 @@ export function OptionBody({
 }: OptionBodyProps) {
   return (
     <div
+      role="presentation"
       className={cx('flex flex-col justify-center gap-0.5', TOUCH_TARGET)}
       onClick={(event) => {
         if (isOutsideTheLabel(event.target)) onChooseOutsideTheLabel();
