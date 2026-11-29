@@ -21,6 +21,7 @@ export const helperBinary =
 const modelsDirectory =
   process.env.ASSISTANT_VOICE_MODELS ?? join(repository, '.local/assistant-models');
 
+const AUDIBLE_WAIT_MS = 10_000;
 export const TEST_NAME = 'Vega';
 const TEST_HOTKEY: Hotkey = {
   key: 'F19',
@@ -171,6 +172,11 @@ export class Rig {
 
   toHelperClock(hrtimeNs: number): number {
     return hrtimeNs - this.clockOffsetNs;
+  }
+
+  async audibleFor(audibleFromUptimeNs: number, milliseconds: number): Promise<void> {
+    const until = audibleFromUptimeNs + milliseconds * 1e6;
+    await waitFor(() => this.helperNow() >= until, AUDIBLE_WAIT_MS, 'the speech to be audible');
   }
 
   private calibrate(eventUptimeNs: number): void {

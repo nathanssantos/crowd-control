@@ -29,7 +29,7 @@ export function parseInbound(text: string): Inbound {
     return { kind: 'ignored', reason: 'the line is not JSON' };
   }
   const event = eventLineSchema.safeParse(value);
-  if (event.success) return parseEvent(event.data.event, event.data.uptimeNs, event.data.data);
+  if (event.success) return parseEvent(event.data);
   const response = responseLineSchema.safeParse(value);
   if (!response.success)
     return { kind: 'ignored', reason: 'the line is neither a response nor an event' };
@@ -38,7 +38,15 @@ export function parseInbound(text: string): Inbound {
   return { kind: 'failure', id: response.data.id, failure: response.data.error };
 }
 
-function parseEvent(name: string, uptimeNs: number, data: unknown): Inbound {
+function parseEvent({
+  event: name,
+  uptimeNs,
+  data,
+}: {
+  event: string;
+  uptimeNs: number;
+  data?: unknown;
+}): Inbound {
   if (!isEventName(name)) return { kind: 'ignored', reason: `unknown event '${name}'` };
   const parsed = eventSchemas[name].safeParse(data);
   if (!parsed.success)

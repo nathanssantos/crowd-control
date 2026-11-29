@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AssistantHelper,
   type ConnectionState,
@@ -151,9 +151,10 @@ describe('the TypeScript client against the real helper in test mode', () => {
     expect((await clock).frame).toBe(0);
     expect((await clock).uptimeNs).toBe(start.startedAtUptimeNs);
     expect((await stopped).reason).toBe('sourceEnded');
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await vi.waitFor(() => {
+      expect(Math.abs(bytes - 32_000)).toBeLessThan(1_600);
+    });
     capture.destroy();
-    expect(Math.abs(bytes - 32_000)).toBeLessThan(1_600);
   });
 
   it('a 24 kHz stream with a speech id plays and reports its timeline', async () => {

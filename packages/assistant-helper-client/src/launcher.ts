@@ -2,6 +2,10 @@ import { type ChildProcess, execFile, spawn } from 'node:child_process';
 import { mkdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { promisify } from 'node:util';
+
+const runFile = promisify(execFile);
+const BASH = '/bin/bash';
 
 export const SOCKET_NAMES = {
   control: 'control.sock',
@@ -62,7 +66,7 @@ export async function launchHelper(launch: HelperLaunch): Promise<LaunchedHelper
   const windowState =
     launch.windowState === undefined ? [] : ['--window-state', launch.windowState];
   if (launch.mode === 'app') {
-    return launchApp(launch.launchScript, launch.dataDirectory, ownerPid, windowState);
+    return launchApp(launch, [...ownerArguments(ownerPid), ...windowState]);
   }
   const args = [
     '--data-dir',
@@ -85,44 +89,46 @@ export async function launchHelper(launch: HelperLaunch): Promise<LaunchedHelper
   });
   const pid = child.pid;
   if (pid === undefined) throw new HelperLaunchError(`the helper did not start: ${launch.binary}`);
-  await waitForSockets(
-    launch.dataDirectory,
-    () => child.exitCode !== null || child.signalCode !== null,
-    () => stderr,
-  );
+  await waitForSockets(launch.dataDirectory, {
+    exited: () => child.exitCode !== null || child.signalCode !== null,
+    log: () => stderr,
+  });
   return { pid, dataDirectory: launch.dataDirectory, child };
 }
 
+function ownerArguments(ownerPid: number): string[] {
+  return ['--owner-pid', String(ownerPid)];
+}
+
 async function launchApp(
-  launchScript: string,
-  dataDirectory: string,
-  ownerPid: number,
+  launch: { launchScript: string; dataDirectory: string },
   extra: string[],
 ): Promise<LaunchedHelper> {
-  const output = await new Promise<string>((resolve, reject) => {
-    execFile(
-      'bash',
-      [launchScript, dataDirectory, '--owner-pid', String(ownerPid), ...extra],
-      (error, stdout, stderr) => {
-        if (error) {
-          reject(new HelperLaunchError(`launch.sh failed: ${stderr || error.message}`));
-          return;
-        }
-        resolve(stdout);
-      },
-    );
-  });
+  const output = await launchScriptOutput([launch.launchScript, launch.dataDirectory, ...extra]);
   const pid = Number(/^pid=(\d+)$/m.exec(output)?.[1]);
   if (!Number.isInteger(pid) || pid <= 0)
     throw new HelperLaunchError(`launch.sh printed no pid: ${output}`);
-  return { pid, dataDirectory, child: undefined };
+  return { pid, dataDirectory: launch.dataDirectory, child: undefined };
 }
 
-async function waitForSockets(
-  dataDirectory: string,
-  exited: () => boolean,
-  log: () => string,
-): Promise<void> {
+async function launchScriptOutput(args: string[]): Promise<string> {
+  try {
+    const { stdout } = await runFile(BASH, args);
+    return stdout;
+  } catch (error) {
+    const failure = error as Error & { stderr?: string };
+    const detail =
+      failure.stderr === undefined || failure.stderr === '' ? failure.message : failure.stderr;
+    throw new HelperLaunchError(`launch.sh failed: ${detail}`);
+  }
+}
+
+interface SocketsWatch {
+  exited: () => boolean;
+  log: () => string;
+}
+
+async function waitForSockets(dataDirectory: string, { exited, log }: SocketsWatch): Promise<void> {
   const deadline = Date.now() + SOCKETS_TIMEOUT_MS;
   const playback = socketPaths(dataDirectory).playback;
   while (Date.now() < deadline) {

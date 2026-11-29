@@ -29,11 +29,15 @@ async function microphoneStatus(helper: Pick<HelperPort, 'command'>): Promise<St
   return 'open';
 }
 
+export interface MicrophoneRequest {
+  io: PermissionIo;
+  waitMs?: number;
+  mayAsk?: boolean;
+}
+
 export async function ensureMicrophone(
   helper: Pick<HelperPort, 'command'>,
-  io: PermissionIo,
-  waitMs = PERMISSION_WAIT_MS,
-  mayAsk = true,
+  { io, waitMs = PERMISSION_WAIT_MS, mayAsk = true }: MicrophoneRequest,
 ): Promise<MicrophoneDecision> {
   const first = await microphoneStatus(helper);
   if (first === 'granted') return 'granted';

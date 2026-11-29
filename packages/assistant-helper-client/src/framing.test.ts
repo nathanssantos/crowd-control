@@ -39,7 +39,7 @@ describe('line framing', () => {
   });
 
   it('a request is one JSON line with id, command and params', () => {
-    const line = encodeRequest('c1', 'play.duck', { level: 0.5 });
+    const line = encodeRequest({ id: 'c1', command: 'play.duck', params: { level: 0.5 } });
     expect(line.endsWith('\n')).toBe(true);
     expect(JSON.parse(line)).toEqual({ id: 'c1', command: 'play.duck', params: { level: 0.5 } });
   });

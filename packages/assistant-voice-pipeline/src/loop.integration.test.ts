@@ -12,6 +12,7 @@ import { realClock, Rig, spokenWav, TEST_NAME, uptimeNs, waitFor } from './integ
 const RUNS = Number(process.env.PIPELINE_MEASURE_RUNS ?? '5');
 const ANSWER = 'Certo, já faço.';
 const RELEASE_AFTER_SPEECH_S = 0.3;
+const PLAYING_BEFORE_STOP_MS = 300;
 
 const rig = new Rig();
 const brainListeners = new Set<(event: BrainEvent) => void>();
@@ -187,11 +188,11 @@ describe('the whole voice loop, with a brain that answers at once', () => {
     const { pipeline, helper } = rig.running;
     for (let run = 0; run < RUNS; run += 1) {
       const speechId = `stop-${String(run)}`;
-      const started = new Promise<void>((resolve) => {
+      const audibleFrom = new Promise<number>((resolve) => {
         const leave = helper.on('play.started', (data) => {
           if (data.speech !== speechId) return;
           leave();
-          resolve();
+          resolve(data.audibleFromUptimeNs);
         });
       });
       const silenced = new Promise<number>((resolve) => {
@@ -206,8 +207,7 @@ describe('the whole voice loop, with a brain that answers at once', () => {
         text: 'O loop da loja está parado desde cedo e eu já avisei o time.',
         voice: 'pm_alex',
       });
-      await started;
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      await rig.audibleFor(await audibleFrom, PLAYING_BEFORE_STOP_MS);
       const sentAt = uptimeNs();
       pipeline.send({ kind: 'stop_speaking' });
       const spoken = await rig.next(

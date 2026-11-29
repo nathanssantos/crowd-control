@@ -86,7 +86,7 @@ export class VoiceProcessClient implements VoiceProcessPort {
         reject(new Error(`${name}: no answer in ${String(COMMAND_TIMEOUT_MS)} ms`));
       }, COMMAND_TIMEOUT_MS);
       this.pending.set(id, { command: name, resolve, reject, timer });
-      socket.write(encodeRequest(id, name, params));
+      socket.write(encodeRequest({ id, command: name, params }));
     });
   }
 
@@ -194,7 +194,13 @@ export class VoiceProcessClient implements VoiceProcessPort {
     this.pending.delete(inbound.id);
     clearTimeout(pending.timer);
     if (inbound.kind === 'failure') {
-      pending.reject(new VoiceCommandError(pending.command, inbound.code, inbound.message));
+      pending.reject(
+        new VoiceCommandError({
+          command: pending.command,
+          code: inbound.code,
+          message: inbound.message,
+        }),
+      );
       return;
     }
     pending.resolve(inbound.result);
