@@ -773,6 +773,21 @@ describe('the levels of the line', () => {
     expect(openAssistantLevels).toHaveBeenCalledTimes(1);
   });
 
+  it('while it thinks and hears the person, the line is told so and the thinking dots stay the figure', () => {
+    renderFace({ status: { state: 'thinking', hearingWhileThinking: true } });
+    const line = document.querySelector('canvas');
+    expect(line).toHaveAttribute('data-hearing', 'true');
+    expect(line).toHaveAttribute('data-look', 'thinking');
+    expect(line).toHaveAttribute('data-rest', 'sign:thinking');
+  });
+
+  it('while it thinks without hearing the person, the line shows the thinking dots alone', () => {
+    renderFace({ status: { state: 'thinking', hearingWhileThinking: false } });
+    const line = document.querySelector('canvas');
+    expect(line).toHaveAttribute('data-hearing', 'false');
+    expect(line).toHaveAttribute('data-rest', 'sign:thinking');
+  });
+
   it('asking for less motion is passed to the line', () => {
     vi.stubGlobal('matchMedia', () => ({
       matches: true,

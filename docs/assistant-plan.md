@@ -546,7 +546,9 @@ accessibility and automation (apps and windows), screen recording (only if it ne
   - asleep (only answers to its name): a closed eye, with lashes;
   - in conversation, with nobody speaking: the flat line;
   - listening: a loop in the middle of the line, which trembles with the microphone;
-  - thinking: three dots that rise and fall in sequence;
+  - thinking: three dots that rise and fall in sequence. While you speak during the turn, the dots stay and a line
+    crosses the face behind them, trembling with the microphone like the listening line, at half its reach and a
+    little fainter. When you stop, the line fades and the dots stay alone;
   - speaking: the voice wave, which never goes flat while it speaks;
   - waiting for you: the padlock, in amber, pulsing, with the wave calmer so the padlock reads well;
   - on mute: the line dimmed and broken in the middle.
@@ -746,6 +748,9 @@ conversation, and not while listening for the wake word.
   - In an open conversation, it keeps listening while it thinks, for the whole turn, not only in the short pause after
     your request. You do not need the wake phrase. While its voice plays, it hears the wake phrase and the button, as
     before.
+  - The face shows that it hears you while it thinks: the thinking dots stay, and a line that trembles with your voice
+    crosses the face, from the moment the voice detection opens your speech until it closes it. The status says so in
+    `hearingWhileThinking`.
   - Speaking again within the first seconds of a request, before it ran any tool, still joins the two pieces into one
     request, as before.
   - After that, a new request does not interrupt the work. In TARS's own conversation it waits, and goes when the turn

@@ -17,6 +17,7 @@ export interface OscilloscopeLineProps {
   levels: RefObject<FaceLevels | null>;
   reducedMotion: boolean;
   lineColor: string;
+  hearingWhileThinking?: boolean;
   conversation?: Conversation;
   stateShapes?: boolean;
   stillAt?: number;
@@ -27,6 +28,7 @@ const PLAIN_LINE: FaceRest = { kind: 'line' };
 
 interface FaceInputsOptions {
   state: AssistantState;
+  hearingWhileThinking: boolean;
   reducedMotion: boolean;
   conversation: Conversation;
   stateShapes: boolean;
@@ -37,6 +39,7 @@ interface FaceInputsOptions {
 
 function useFaceInputs({
   state,
+  hearingWhileThinking,
   reducedMotion,
   conversation,
   stateShapes,
@@ -45,6 +48,7 @@ function useFaceInputs({
   rest,
 }: FaceInputsOptions) {
   const look = useRef(lookOf(state));
+  const hearing = useRef(hearingWhileThinking);
   const reduced = useRef(reducedMotion);
   const still = useRef(stillAt ?? null);
   const drawn = useRef(sign);
@@ -53,10 +57,11 @@ function useFaceInputs({
 
   useEffect(() => {
     look.current = lookOf(state);
+    hearing.current = hearingWhileThinking;
     reduced.current = reducedMotion;
     still.current = stillAt ?? null;
     resting.current = rest;
-  }, [state, reducedMotion, stillAt, rest]);
+  }, [state, hearingWhileThinking, reducedMotion, stillAt, rest]);
 
   useEffect(() => {
     drawn.current = sign;
@@ -69,7 +74,7 @@ function useFaceInputs({
     if (entry !== null) drawn.current = { kind: 'symbol', id: entry, holdMs: DEFAULT_HOLD_MS };
   }, [state, conversation, stateShapes]);
 
-  return { look, reduced, still, drawn, resting };
+  return { look, hearing, reduced, still, drawn, resting };
 }
 
 export function OscilloscopeLine({
@@ -77,6 +82,7 @@ export function OscilloscopeLine({
   levels,
   reducedMotion,
   lineColor,
+  hearingWhileThinking = false,
   conversation = 'open',
   stateShapes = true,
   stillAt,
@@ -84,8 +90,9 @@ export function OscilloscopeLine({
 }: OscilloscopeLineProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const rest = stateShapes ? restOf({ state, conversation }) : PLAIN_LINE;
-  const { look, reduced, still, drawn, resting } = useFaceInputs({
+  const { look, hearing, reduced, still, drawn, resting } = useFaceInputs({
     state,
+    hearingWhileThinking,
     reducedMotion,
     conversation,
     stateShapes,
@@ -99,6 +106,7 @@ export function OscilloscopeLine({
     if (element === null) return undefined;
     return startFace(element, {
       look: () => look.current,
+      hearingWhileThinking: () => hearing.current,
       levels: () => levels.current,
       reduced: () => reduced.current,
       stillAt: () => still.current,
@@ -106,13 +114,14 @@ export function OscilloscopeLine({
       rest: () => resting.current,
       lineColor,
     });
-  }, [levels, lineColor, look, reduced, still, drawn, resting]);
+  }, [levels, lineColor, look, hearing, reduced, still, drawn, resting]);
 
   return (
     <canvas
       ref={canvas}
       aria-hidden="true"
       data-look={lookOf(state)}
+      data-hearing={hearingWhileThinking && state === 'thinking' ? 'true' : 'false'}
       data-rest={restKeyOf(rest)}
       data-reduced-motion={reducedMotion ? 'true' : 'false'}
       className="block size-full"

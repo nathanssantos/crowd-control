@@ -2367,6 +2367,53 @@ describe('what the person says while the assistant own turn is running', () => {
     expect(rig.state()).toBe('thinking');
   });
 
+  const AUDIO_START = '2026-11-29T12:00:00.000Z';
+  const AUDIO_END = '2026-11-29T12:00:01.500Z';
+
+  it('thinking: the person speaking is reported as heard while the state stays thinking, and that stops when the speech ends', () => {
+    const { raw, rig } = working();
+    expect(rig.runtime.status()).toMatchObject({ state: 'thinking', hearingWhileThinking: false });
+    raw.emit({ kind: 'speech_started', at: AUDIO_START, overlapsAssistant: false });
+    expect(rig.runtime.status()).toMatchObject({ state: 'thinking', hearingWhileThinking: true });
+    raw.emit({ kind: 'speech_ended', at: AUDIO_END });
+    expect(rig.runtime.status()).toMatchObject({ state: 'thinking', hearingWhileThinking: false });
+  });
+
+  it('outside a thinking turn, the person speaking is shown by the listening state, never reported as heard while thinking', () => {
+    const raw = rawVoice();
+    const rig = bench({}, { voice: raw, brain: manualBrain().brain });
+    rig.runtime.talk('tap');
+    raw.emit({ kind: 'speech_started', at: AUDIO_START, overlapsAssistant: false });
+    expect(rig.runtime.status()).toMatchObject({ state: 'listening', hearingWhileThinking: false });
+  });
+
+  it('thinking: a speech start the pipeline releases after that speech already ended does not leave it reported as heard', () => {
+    const { raw, rig } = working();
+    raw.emit({ kind: 'speech_ended', at: AUDIO_END });
+    raw.emit({ kind: 'speech_started', at: AUDIO_START, overlapsAssistant: false });
+    expect(rig.runtime.status()).toMatchObject({ state: 'thinking', hearingWhileThinking: false });
+  });
+
+  it('thinking: sound over the assistant own voice is not reported as the person being heard', () => {
+    const { raw, rig } = working();
+    raw.emit({ kind: 'speech_started', at: AUDIO_START, overlapsAssistant: true });
+    expect(rig.runtime.status().hearingWhileThinking).toBe(false);
+  });
+
+  it('thinking: a microphone that stops delivering mid-speech and comes back does not leave the person reported as heard', () => {
+    const { raw, rig } = working();
+    raw.emit({ kind: 'speech_started', at: AUDIO_START, overlapsAssistant: false });
+    raw.emit({ kind: 'microphone_health', delivering: false });
+    rig.clock.advance(HEALTH_SETTLE_MS);
+    raw.emit({ kind: 'microphone_health', delivering: true });
+    rig.clock.advance(HEALTH_SETTLE_MS);
+    expect(rig.runtime.status()).toMatchObject({
+      state: 'thinking',
+      microphoneOpen: true,
+      hearingWhileThinking: false,
+    });
+  });
+
   it('the answer of the running turn is still spoken after a request waits', () => {
     const { raw, thinker, rig, first } = working();
     raw.emit(heard('e manda por email'));

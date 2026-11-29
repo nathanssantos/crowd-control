@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   echoToward,
+  FACE_LOOKS,
   fallbackHeight,
+  HEARD_LINE_SHARE,
+  heardLineWeights,
+  hearingTargetOf,
+  hearingToward,
   heardSpectrum,
   loudnessOf,
   SPECTRUM_BANDS,
@@ -41,6 +46,44 @@ describe('how the face moves', () => {
     expect(
       weightsToward(halfway, { target: weightsFor('speaking'), elapsedS: 2 }).speaking,
     ).toBeCloseTo(1);
+  });
+
+  it('thinking while the person is heard asks for the heard line; thinking alone does not', () => {
+    expect(hearingTargetOf({ look: 'thinking', hearingWhileThinking: true })).toBe(1);
+    expect(hearingTargetOf({ look: 'thinking', hearingWhileThinking: false })).toBe(0);
+  });
+
+  it.each(FACE_LOOKS.filter((look) => look !== 'thinking'))(
+    'when not thinking, the person heard adds no line to the %s look',
+    (look) => {
+      expect(hearingTargetOf({ look, hearingWhileThinking: true })).toBe(0);
+    },
+  );
+
+  it('the heard line is the listening motion alone, at a smaller reach than listening', () => {
+    expect(heardLineWeights(1)).toEqual({
+      idle: 0,
+      listening: HEARD_LINE_SHARE,
+      thinking: 0,
+      speaking: 0,
+      waiting: 0,
+      muted: 0,
+    });
+    expect(HEARD_LINE_SHARE).toBeLessThan(weightsFor('listening').listening);
+  });
+
+  it('the heard line follows the voice level', () => {
+    const at = { time: 1.3, output: 0, weights: heardLineWeights(1) };
+    const soft = fallbackHeight(0.43, { ...at, input: 0 });
+    const loud = fallbackHeight(0.43, { ...at, input: 0.9 });
+    expect(Math.abs(loud - soft)).toBeGreaterThan(0.05);
+  });
+
+  it('the heard line comes in and goes out over a short time instead of jumping', () => {
+    const halfway = hearingToward(0, { target: 1, elapsedS: 0.1 });
+    expect(halfway).toBeGreaterThan(0.3);
+    expect(halfway).toBeLessThan(0.7);
+    expect(hearingToward(1, { target: 0, elapsedS: 2 })).toBeCloseTo(0);
   });
 
   it('the level rises faster than it falls', () => {
