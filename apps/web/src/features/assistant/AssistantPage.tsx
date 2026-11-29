@@ -36,8 +36,6 @@ import {
   VoiceIcon,
   VoiceOffIcon,
   VolumeIcon,
-  WakeIcon,
-  WakeOffIcon,
   WarningIcon,
 } from '@crowd-control/ui';
 import { type PointerEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
@@ -488,15 +486,18 @@ function TalkButton({ status, blocked, talkPress, talk }: TalkButtonProps) {
 
 function MuteButton({
   status,
+  settings,
   onMute,
 }: {
   status: AssistantStatus;
+  settings: Settings;
   onMute: (muted: boolean) => void;
 }) {
+  const wakePhrase = settings.wakeByVoice ? (wakePhrasesOf(settings)[0] ?? settings.name) : null;
   return (
     <IconButton
       label={words.mute}
-      tooltip={words.muteHint(status.muted)}
+      tooltip={words.muteHint({ muted: status.muted, wakePhrase })}
       size="sm"
       className={MUTED}
       aria-pressed={status.muted}
@@ -710,7 +711,7 @@ function CircleControls(props: AssistantLayoutProps) {
         )}
       >
         <TalkButton status={status} blocked={blocked} talkPress={talkPress} talk={actions.talk} />
-        <MuteButton status={status} onMute={actions.mute} />
+        <MuteButton status={status} settings={settings} onMute={actions.mute} />
         <ModeButton settings={settings} saving={saver.saving} save={save} />
       </div>
     </>
@@ -947,24 +948,6 @@ function SpeechButtons({
   );
 }
 
-function WakeButton({ settings, saving, save }: SettingControlProps) {
-  return (
-    <IconButton
-      label={words.wakeByVoice}
-      tooltip={words.wakeByVoiceDescription(wakePhrasesOf(settings)[0] ?? settings.name)}
-      size="sm"
-      className={PRESSED}
-      aria-pressed={settings.wakeByVoice}
-      disabled={saving}
-      onClick={() => {
-        save({ wakeByVoice: !settings.wakeByVoice });
-      }}
-    >
-      {settings.wakeByVoice ? <WakeIcon /> : <WakeOffIcon />}
-    </IconButton>
-  );
-}
-
 function FullControls(props: AssistantLayoutProps & VolumeToggle) {
   const { view, settings, pointerInside, blocked, talkPress, actions, saver, save, choice } = props;
   const { inTab, handOver } = props;
@@ -984,9 +967,8 @@ function FullControls(props: AssistantLayoutProps & VolumeToggle) {
         talkPress={talkPress}
         talk={actions.talk}
       />
-      <MuteButton status={view.status} onMute={actions.mute} />
+      <MuteButton status={view.status} settings={settings} onMute={actions.mute} />
       <SpeechButtons {...props} />
-      <WakeButton {...control} />
       <ModeButton {...control} />
       {inTab ? <HandOverButton status={view.status} handOver={handOver} /> : null}
       <ModelAndEffort {...control} choice={choice} />
@@ -1106,7 +1088,7 @@ export function AssistantPage() {
   const [volumeOpen, setVolumeOpen] = useState(false);
   const [pointerInside, setPointerInside] = useState(false);
   const { status } = view;
-  const blocked = status.muted || status.reason !== null;
+  const blocked = status.reason !== null;
   const compact = surface === 'widget-compact';
   useOpenAskedByTheWindow(compact, () => {
     if (status.handedOverTo === null) handOver.open();

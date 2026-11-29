@@ -214,31 +214,42 @@ test('the stop button silences the voice', async ({ page }) => {
   await expect(stateLine(page)).toContainText(AT_REST);
 });
 
-test('mute blocks the talk button until it is lifted', async ({ page }) => {
+test('on mute the talk button still talks: a tap listens to one phrase, and the mute comes back after it', async ({
+  page,
+}) => {
   await openFace(page);
   const mute = page.getByRole('button', { name: 'Mudo' });
   await mute.click();
   await expect(stateLine(page)).toContainText('No mudo');
   await expect(mute).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('button', { name: 'Falar' })).toBeDisabled();
-  await expect(page.getByText('No mudo. Tire do mudo para falar.')).toBeVisible();
+  await expect(page.getByText('No mudo. Aperte Falar para falar mesmo assim.')).toBeVisible();
   expect((await assistantOf(page)).view.status.microphoneOpen).toBe(false);
+  await page.getByRole('button', { name: 'Falar' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(stateLine(page)).toContainText('Ouvindo');
+  await expect.poll(async () => (await assistantOf(page)).view.status.microphoneOpen).toBe(true);
+  expect(await simulate(page, { kind: 'say', text: 'qual o seu humor', durationMs: 150 })).toBe(
+    true,
+  );
+  await expect.poll(() => captionText(page)).toContain('qual o seu humor');
+  await expect(stateLine(page)).toContainText('No mudo', { timeout: AN_ANSWER_SPOKEN_MS });
+  await expect(mute).toHaveAttribute('aria-pressed', 'true');
+  const after = (await assistantOf(page)).view.status;
+  expect(after).toMatchObject({ muted: true, microphoneOpen: false, conversation: 'asleep' });
+  expect(await simulate(page, { kind: 'say', text: 'mais uma', durationMs: 150 })).toBe(false);
   await mute.click();
   await expect(stateLine(page)).toContainText(AT_REST);
-  await expect(page.getByRole('button', { name: 'Falar' })).toBeEnabled();
 });
 
-test('with the call by voice off a wake does nothing; turned on in the face, a wake listens', async ({
+test('the face has no toggle of the call by voice; off, a wake does nothing, and turned on in the settings a wake listens', async ({
   page,
 }) => {
   await openFace(page);
+  await expect(page.getByRole('button', { name: 'Mudo' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Chamada por voz' })).toHaveCount(0);
   expect(await simulate(page, { kind: 'wake' })).toBe(false);
   await expect(stateLine(page)).toContainText(AT_REST);
-  await page.getByRole('button', { name: 'Chamada por voz' }).click();
-  await expect(page.getByRole('button', { name: 'Chamada por voz' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await call(page, 'POST', '/settings', { assistant: { wakeByVoice: true } });
   await expect.poll(async () => (await assistantOf(page)).view.status.microphoneOpen).toBe(true);
   expect(await simulate(page, { kind: 'wake' })).toBe(true);
   await expect(stateLine(page)).toContainText('Ouvindo');

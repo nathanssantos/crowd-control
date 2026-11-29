@@ -177,14 +177,40 @@ describe('the face of the assistant', () => {
     expect(talkButton()).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('muted: talking is blocked and the face says how to lift it', async () => {
-    const { assistantMute, user } = renderFace({ status: { state: 'muted', muted: true } });
-    expect(talkButton()).toBeDisabled();
-    expect(screen.getByText('No mudo. Tire do mudo para falar.')).toBeInTheDocument();
+  it('muted: the talk button still talks, and the face says it can talk anyway', async () => {
+    const { assistantMute, assistantTalk, user } = renderFace({
+      status: { state: 'muted', muted: true },
+    });
+    expect(talkButton()).toBeEnabled();
+    expect(screen.getByText('No mudo. Aperte Falar para falar mesmo assim.')).toBeInTheDocument();
+    await user.click(talkButton());
+    expect(assistantTalk).toHaveBeenCalledWith('press');
     const mute = screen.getByRole('button', { name: 'Mudo' });
     expect(mute).toHaveAttribute('aria-pressed', 'true');
     await user.click(mute);
     expect(assistantMute).toHaveBeenCalledWith(false);
+  });
+
+  it.each([
+    {
+      when: 'listening with the call by voice on',
+      scene: { wakeByVoice: true },
+      hint: 'Ouvindo: atende a "Ei Case" e continua a conversa. Clique para o mudo.',
+    },
+    {
+      when: 'listening with the call by voice off',
+      scene: { wakeByVoice: false },
+      hint: 'Ouvindo: continua a conversa depois de cada resposta. Clique para o mudo.',
+    },
+    {
+      when: 'muted',
+      scene: { status: { state: 'muted' as const, muted: true } },
+      hint: 'No mudo: o microfone fica fechado. Aperte Falar para falar mesmo assim.',
+    },
+  ])('the ear says what it listens to when $when', async ({ scene, hint }) => {
+    renderFace(scene);
+    screen.getByRole('button', { name: 'Mudo' }).focus();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(hint);
   });
 
   it('mute is a button that turns the mute on', async () => {
@@ -204,25 +230,15 @@ describe('the face of the assistant', () => {
     expect(assistantStop).toHaveBeenCalledTimes(1);
   });
 
-  it('the toggle of the call by voice saves the change in the settings', async () => {
-    const { updateSettings, user } = renderFace();
-    const toggle = screen.getByRole('button', { name: 'Chamada por voz' });
-    expect(toggle).toHaveAttribute('aria-pressed', 'false');
-    await user.click(toggle);
-    expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { wakeByVoice: true } });
-  });
-
-  it('the toggle of the call by voice says the first phrase with the name in its tooltip', async () => {
-    renderFace();
-    screen.getByRole('button', { name: 'Chamada por voz' }).focus();
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      'Ele ouve "ei Case" sem você apertar nada.',
-    );
+  it('the ear is the only listening control: the face has no toggle of the call by voice', () => {
+    renderFace({ wakeByVoice: true });
+    expect(screen.getByRole('button', { name: 'Mudo' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Chamada por voz' })).toBeNull();
   });
 
   it('every control of the face is a small icon with no label written on it', () => {
     renderFace();
-    for (const name of ['Falar', 'Mudo', 'Calar', 'Volume e voz', 'Chamada por voz']) {
+    for (const name of ['Falar', 'Mudo', 'Calar', 'Volume e voz']) {
       const control = screen.getByRole('button', { name });
       expect(control).toHaveTextContent('');
     }
@@ -293,14 +309,9 @@ describe('the mode of the assistant', () => {
 
   it('each control has its own drawing, and the ear and the speaker change shape with their state', () => {
     renderFace({ status: { muted: true }, settings: { voiceOn: false } });
-    const drawings = [
-      'Falar',
-      'Mudo',
-      'Calar',
-      'Volume e voz',
-      'Chamada por voz',
-      'Modo automático',
-    ].map((name) => screen.getByRole('button', { name }).querySelector('svg')?.innerHTML ?? '');
+    const drawings = ['Falar', 'Mudo', 'Calar', 'Volume e voz', 'Modo automático'].map(
+      (name) => screen.getByRole('button', { name }).querySelector('svg')?.innerHTML ?? '',
+    );
     expect(new Set(drawings).size).toBe(drawings.length);
   });
 });
@@ -1100,6 +1111,20 @@ describe('the native window of the helper', () => {
     expect(screen.getByRole('region', { name: 'Esperando a sua autorização' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Volume e voz' })).toBeInTheDocument();
   });
+
+  it.each([
+    { size: [360, 140], surface: 'widget-compact' },
+    { size: [1280, 800], surface: 'widget-full' },
+  ] as const)(
+    'in the $surface window the ear is the only listening control, with no toggle of the call by voice',
+    ({ size, surface }) => {
+      resizeTo(size[0], size[1]);
+      renderFace({ wakeByVoice: true });
+      expect(document.documentElement.dataset.surface).toBe(surface);
+      expect(screen.getByRole('button', { name: 'Mudo' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Chamada por voz' })).toBeNull();
+    },
+  );
 
   it('follows its size as the window changes', () => {
     resizeTo(1280, 800);
