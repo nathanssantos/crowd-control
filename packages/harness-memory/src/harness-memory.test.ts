@@ -70,7 +70,10 @@ function repository(memory: Partial<HarnessMemory> = {}) {
 
 function stampedRepository() {
   const { root, memory } = repository();
-  const stamped = stampRecord(stampRecord(memory, root, 'P1.1'), root, 'P2.1');
+  const stamped = stampRecord(stampRecord(memory, { root, recordId: 'P1.1' }), {
+    root,
+    recordId: 'P2.1',
+  });
   writeMemory(root, stamped);
   return { root, memory: stamped };
 }
@@ -243,9 +246,13 @@ describe('reading and writing the memory', () => {
 describe('stamping and pending', () => {
   it('stamping an unknown record or one with no watched file is refused', () => {
     const { root, memory } = repository();
-    expect(() => stampRecord(memory, root, 'P9.1')).toThrow('There is no record P9.1');
+    expect(() => stampRecord(memory, { root, recordId: 'P9.1' })).toThrow(
+      'There is no record P9.1',
+    );
     const decision = withCauses(memory, [cause('P1', [record('P1.1', { files: [] })])]);
-    expect(() => stampRecord(decision, root, 'P1.1')).toThrow('lists no watched file');
+    expect(() => stampRecord(decision, { root, recordId: 'P1.1' })).toThrow(
+      'lists no watched file',
+    );
   });
 
   it('stamping writes only the watched files of that record', () => {
@@ -253,7 +260,7 @@ describe('stamping and pending', () => {
     const mixed = withCauses(memory, [
       cause('P1', [record('P1.1', { files: ['brain:prompt.ts', 'other.ts'] })]),
     ]);
-    expect(Object.keys(stampRecord(mixed, root, 'P1.1').covered)).toEqual([PROMPT]);
+    expect(Object.keys(stampRecord(mixed, { root, recordId: 'P1.1' }).covered)).toEqual([PROMPT]);
   });
 
   it('pending lists records not observed yet and observations that say untested', () => {

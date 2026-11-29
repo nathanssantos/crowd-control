@@ -37,7 +37,7 @@ export function runSim({ args, root }: SimRequest): SimOutcome {
   if (command === 'stamp') {
     if (argument === undefined) return failed(['Usage: pnpm sim:stamp <record id>']);
     try {
-      writeMemory(root, stampRecord(memory, root, argument));
+      writeMemory(root, stampRecord(memory, { root, recordId: argument }));
     } catch (error) {
       return failed([error instanceof Error ? error.message : String(error)]);
     }

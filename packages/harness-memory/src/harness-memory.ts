@@ -51,7 +51,8 @@ function formatted(value: unknown, depth: number): string {
   if (Array.isArray(value)) {
     if (value.every(isPrimitive))
       return `[${value.map((item) => JSON.stringify(item)).join(', ')}]`;
-    return `[\n${value.map((item) => `${inner}${formatted(item, depth + 1)}`).join(',\n')}\n${outer}]`;
+    const items = value.map((item) => inner + formatted(item, depth + 1));
+    return `[\n${items.join(',\n')}\n${outer}]`;
   }
   if (value !== null && typeof value === 'object') {
     const lines = Object.entries(value).map(
@@ -80,18 +81,32 @@ function filesOf(memory: HarnessMemory, record: SimRecord): string[] {
   return record.files.map((file) => expandedPath(memory, file));
 }
 
-function tooLong(entry: string, field: string, value: string | null, limit: number): string[] {
+interface LengthCheck {
+  entry: string;
+  field: string;
+  value: string | null;
+  limit: number;
+}
+
+function tooLong({ entry, field, value, limit }: LengthCheck): string[] {
   if (value === null || value.length <= limit) return [];
   return [
     `${entry} ${field}: ${String(value.length)} characters, ${String(value.length - limit)} over the limit of ${String(limit)}.`,
   ];
 }
 
-function recordErrors(memory: HarnessMemory, record: SimRecord, ids: ReadonlySet<string>) {
+function lineTooLong(record: SimRecord, field: 'rationale' | 'predicted' | 'observed'): string[] {
+  return tooLong({ entry: record.id, field, value: record[field], limit: LIMITS.line });
+}
+
+function recordErrors(
+  memory: HarnessMemory,
+  { record, ids }: { record: SimRecord; ids: ReadonlySet<string> },
+) {
   const errors = [
-    ...tooLong(record.id, 'rationale', record.rationale, LIMITS.line),
-    ...tooLong(record.id, 'predicted', record.predicted, LIMITS.line),
-    ...tooLong(record.id, 'observed', record.observed, LIMITS.line),
+    ...lineTooLong(record, 'rationale'),
+    ...lineTooLong(record, 'predicted'),
+    ...lineTooLong(record, 'observed'),
   ];
   if (!memory.models.includes(record.model)) {
     errors.push(`${record.id} model: ${record.model} is not one of models.`);
@@ -122,7 +137,14 @@ function structureErrors(memory: HarnessMemory): string[] {
     causeIds.add(cause.id);
     if (Number(cause.id.slice(1)) >= memory.nextId)
       errors.push(`nextId must be greater than ${cause.id}.`);
-    errors.push(...tooLong(cause.id, 'rootCause', cause.rootCause, LIMITS.rootCause));
+    errors.push(
+      ...tooLong({
+        entry: cause.id,
+        field: 'rootCause',
+        value: cause.rootCause,
+        limit: LIMITS.rootCause,
+      }),
+    );
     if (PATH_IN_TEXT.test(cause.rootCause)) {
       errors.push(`${cause.id}: cite a session by its label in sessions, never by its path.`);
     }
@@ -135,7 +157,7 @@ function structureErrors(memory: HarnessMemory): string[] {
       }
       if (seen.has(record.id)) errors.push(`The record id ${record.id} is used twice.`);
       seen.add(record.id);
-      errors.push(...recordErrors(memory, record, ids));
+      errors.push(...recordErrors(memory, { record, ids }));
     });
   }
   for (const [merged, kept] of Object.entries(memory.aliases)) {
@@ -191,7 +213,10 @@ export function checkMemory(memory: HarnessMemory, root: string): string[] {
   return [...structureErrors(memory), ...coverageErrors(memory, root)];
 }
 
-export function stampRecord(memory: HarnessMemory, root: string, recordId: string): HarnessMemory {
+export function stampRecord(
+  memory: HarnessMemory,
+  { root, recordId }: { root: string; recordId: string },
+): HarnessMemory {
   const record = allRecords(memory).find((known) => known.id === recordId);
   if (record === undefined) throw new Error(`There is no record ${recordId} in ${MEMORY_FILE}.`);
   const watched = filesOf(memory, record).filter((path) => memory.harness.includes(path));
