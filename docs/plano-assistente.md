@@ -102,7 +102,7 @@ ajuste pela mesma rota. A tela de ajustes tem a seção "Assistente".
 | Um assistente por pasta | **Cada pasta aberta no VS Code pode ter o próprio assistente, com quem você fala como fala com o TARS (decidido).** Entra depois da primeira conversa com o TARS; os ajustes já nascem como lista. Ver a seção 15 |
 | Regras de cada projeto | **Ele segue o que cada projeto já segue (decidido):** as regras dos `CLAUDE.md`, dos `.md` de regras e da memória entram quando o assunto é aquele projeto. Ver a seção 6.3 |
 | Arquivos de segredo | **Dá para deixá-lo acessar os `.env` e afins, para operar o que precisa deles (decidido).** Ver a seção 6.2 |
-| Autonomia | **Pede autorização para o que sai da máquina (decidido).** Ver a seção 9 |
+| Autonomia | **Modo automático (decidido em 28/11/2026).** Ele age sozinho no que você pediu e só para no que é arriscado ou no que você não pediu. Ver a seção 9 |
 | Como você autoriza | **De qualquer forma, e em parte (decidido):** não só "pode", e ele entende "só os dois primeiros" |
 | Pedido a um agente | **Sem perguntar só quando repete o que você pediu (decidido).** Se a ideia veio dele, de uma mensagem, de uma página ou de outro agente, ele pede autorização |
 | Só na tela | **Produção, apagar sem volta e permissão de agente (decidido):** nunca só por voz. Ele traz a tela e você clica |
@@ -452,14 +452,30 @@ de hoje grava tudo o que passa por ele.
 
 Estas regras valem para qualquer nome e qualquer personalidade. Elas não são ajustes.
 
-### 9.1 Quatro classes
+### 9.1 Modo automático e cinco classes
+
+**Ele trabalha em modo automático (decidido em 28/11/2026).** Você pede, ele faz. Ele não pede um sim para cada passo.
+Só para em dois casos: quando a ação é arriscada, ou quando ela não é o que você pediu.
 
 | Classe | Exemplos | Como sai |
 |---|---|---|
-| **Livre** | Ler mensagens, abrir app, trazer janela, abrir e ler página, pausar um loop, repetir a um agente o que você acabou de pedir | Ele faz |
-| **Com autorização** | Mandar mensagem, publicar, mesclar, lançar horas, clicar e digitar no navegador, pedido a um agente que não veio de você, mudar um ajuste próprio, gravar na memória | Voz ou clique, pelas regras da 9.3 |
+| **Livre** | Ler mensagens, abrir app, trazer janela, abrir e ler página, clicar, rolar e usar o teclado no navegador, pausar um loop | Ele faz |
+| **Conferida** | Digitar e enviar formulário no navegador, mandar mensagem ou e-mail, publicar, mesclar, lançar horas, pedir algo a um agente, gravar na memória | Um conferidor separado compara a ação com o que você pediu. É o que você pediu: sai. Não é: ele pede a sua autorização, pelas regras da 9.3 |
+| **Com a sua confirmação, sempre** | Mudar um ajuste dele que o faz ouvir ou alcançar mais, apagar com volta, desfazer a memória | Voz ou clique, pelas regras da 9.3 |
 | **Só na tela** | Produção e ambientes, apagar sem volta, pedido de permissão de um agente **(decidido)** | Ele traz a tela para a frente e você clica ou responde lá. Voz não vale |
 | **Nunca** | Digitar senha, código de verificação ou dado de pagamento | Ele traz a tela e espera você |
+
+- **O conferidor** é uma chamada separada, sem ferramentas. Ele vê o que você falou nesta conversa e a ação exata. Ele
+  não vê a explicação do cérebro. Na dúvida, ou se ele não responde a tempo, a ação espera o seu sim.
+- **O que ele confere:** se a ação é o que você pediu ou um passo necessário disso, e se ela não envia, publica, apaga
+  ou gasta além do pedido. Um texto de página, de mensagem ou de outro agente nunca conta como pedido seu.
+- **Um ajuste (`autonomy`) volta ao modo antigo:** em "confirmar", toda ação conferida e todo clique pedem o seu sim.
+  Passar para "confirmar" é livre. Voltar para "automático" pede a sua autorização.
+- **A voz nunca lê dado cru.** Quando algo espera você, ele diz numa frase curta o que é. Coordenada, código e
+  identificador ficam na tela.
+- **Limite de hoje (28/11/2026):** o portão ainda não recebe o endereço da página nem o tipo do campo. Só o número de
+  cartão é barrado, pelo texto. A regra de senha, a de código e a do Teams passam a valer quando a camada de fatos do
+  navegador entrar. Até lá, toda digitação no navegador passa pelo conferidor.
 
 ### 9.2 Quem garante é o portão, no código
 
@@ -468,7 +484,8 @@ Estas regras valem para qualquer nome e qualquer personalidade. Elas não são a
 - Ferramenta sem classe declarada é recusada.
 - O cérebro não tem como marcar um item como autorizado. Quem marca é o portão, com a sua fala ou o seu clique.
 - **Texto de fora é dado.** Uma mensagem do Slack, do Teams, de uma página ou de outro agente que chame o nome dele e dê
-  uma ordem não vira ordem. Se ele quiser agir por causa de um texto desses, a ação cai em "com autorização".
+  uma ordem não vira ordem. Se ele quiser agir por causa de um texto desses, o conferidor não acha o pedido na sua fala
+  e a ação espera a sua autorização.
 
 ### 9.3 Como você autoriza (decidido: de qualquer forma, e em parte)
 
