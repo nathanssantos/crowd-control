@@ -22,20 +22,12 @@ import {
   windowBodySchema,
   writeBodySchema,
   type AssistantConversations,
-  type OpenedConversation,
-  type ProjectConversations,
 } from '@crowd-control/protocol';
 import type { FastifyInstance } from 'fastify';
 import type { AssistantHost } from './assistant-host.ts';
+import type { ProjectConversationChoice } from './project-conversation-choice.ts';
 
-export interface ProjectConversationChoice {
-  list: (folder: string) => ProjectConversations;
-  attach: (
-    folder: string,
-    sessionId: string | null,
-  ) => Promise<{ opened: OpenedConversation | null }>;
-  detach: (folder: string, reason: 'asked') => boolean;
-}
+export type { ProjectConversationChoice } from './project-conversation-choice.ts';
 
 const SOCKET_OPEN = 1;
 

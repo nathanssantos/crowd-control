@@ -1,5 +1,7 @@
 import { wakePhraseIsShort } from '@crowd-control/assistant-runtime';
 import {
+  ANSWER_LANGUAGES,
+  type AnswerLanguage,
   type AssistantSettings as Settings,
   type AssistantSettingsPatch,
   phraseWithName,
@@ -20,16 +22,14 @@ import {
 } from '@crowd-control/ui';
 import { type KeyboardEvent, useState } from 'react';
 import { messages } from '../../messages.ts';
+import { VoiceChoice } from '../assistant/VoiceChoice.tsx';
 
 const words = messages.settings;
+const voiceWords = messages.voices;
 const MODELS = [
   { value: 'opus', label: 'Opus' },
   { value: 'sonnet', label: 'Sonnet' },
   { value: 'haiku', label: 'Haiku' },
-];
-const VOICES = [
-  { value: 'pm_alex', label: 'pm_alex' },
-  { value: 'pm_santa', label: 'pm_santa' },
 ];
 const HALF_HOURS = Array.from({ length: 48 }, (_, index) => {
   const hours = String(Math.floor(index / 2)).padStart(2, '0');
@@ -305,14 +305,28 @@ export function AssistantSettings({ settings, projects, saving, save }: Assistan
           save({ model });
         }}
       />
-      <Select
-        size="sm"
-        label={words.voice}
-        value={settings.voice}
+      <div className="flex flex-col gap-1">
+        <span className="text-xs text-ink-muted">{words.voice}</span>
+        <VoiceChoice
+          name={settings.name}
+          current={settings.voice}
+          saving={saving}
+          onChoose={(voice) => {
+            save({ voice });
+          }}
+        />
+        <p className="text-xs text-pretty text-ink-muted">{voiceWords.screenStaysPortuguese}</p>
+      </div>
+      <SegmentedRadio
+        label={voiceWords.answerLanguage}
+        value={settings.answerLanguage}
         disabled={saving}
-        options={withOption(VOICES, settings.voice)}
-        onValueChange={(voice) => {
-          save({ voice });
+        segments={ANSWER_LANGUAGES.map((language) => ({
+          value: language,
+          label: voiceWords.answerLanguages[language],
+        }))}
+        onValueChange={(answerLanguage) => {
+          save({ answerLanguage: answerLanguage as AnswerLanguage });
         }}
       />
       <CommitField

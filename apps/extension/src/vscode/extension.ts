@@ -65,6 +65,10 @@ const MACHINE_SCREENS = [
 ] as const;
 const USAGE_PRIORITY = 99;
 
+const TALK_THROUGH_ASSISTANT_COMMAND = 'crowdControl.talkThroughAssistant';
+const TALKING_THROUGH_ASSISTANT = (session: string) =>
+  `A voz do assistente agora está na sessão ${session}.`;
+
 function workspaceFolders(): string[] {
   return (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
 }
@@ -461,6 +465,13 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
       withService((actions) =>
         node.waitingKey === undefined ? Promise.resolve() : actions.restore(node.waitingKey),
       ),
+    ),
+    vscode.commands.registerCommand(TALK_THROUGH_ASSISTANT_COMMAND, (node: ViewNode) =>
+      withService(async (actions) => {
+        if (node.assistantTarget === undefined) return;
+        await actions.talkThroughAssistant(node.assistantTarget.sessionId);
+        void vscode.window.showInformationMessage(TALKING_THROUGH_ASSISTANT(node.label));
+      }),
     ),
     vscode.commands.registerCommand(OPEN_PENDING_COMMAND, (url: string) =>
       vscode.env.openExternal(vscode.Uri.parse(url)),

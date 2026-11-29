@@ -50,7 +50,11 @@ export class NodeTree implements vscode.TreeDataProvider<ViewNode>, vscode.Dispo
     item.tooltip = node.tooltip;
     item.iconPath = new vscode.ThemeIcon(node.icon);
     item.accessibilityInformation = { label: node.accessibleLabel };
-    item.contextValue = contextValueOf(node, this.recordingSessionId);
+    item.contextValue = contextValueOf(
+      node,
+      this.recordingSessionId,
+      (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath),
+    );
     if (node.action?.kind === 'open_url') {
       item.command = {
         command: OPEN_PENDING_COMMAND,

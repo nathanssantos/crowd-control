@@ -1,35 +1,30 @@
-import type { OpenedTerminal } from '@crowd-control/protocol';
 import { useRef, useState } from 'react';
 import { useApiClient } from '../../panelContext.ts';
-import { askToOpenTerminal, embeddingWindow } from '../terminal/terminalMessage.ts';
 
 export type Opening =
   | { kind: 'none' }
   | { kind: 'opening' }
   | { kind: 'failed'; error: unknown }
-  | { kind: 'to_run'; terminal: OpenedTerminal };
+  | { kind: 'to_run'; command: string };
 
 export function useOpenInClaudeCode() {
   const client = useApiClient();
   const busy = useRef(false);
   const [opening, setOpening] = useState<Opening>({ kind: 'none' });
-  const open = () => {
+  const run = (work: () => Promise<string | null>, afterCommand?: () => void) => {
     if (busy.current) return;
     busy.current = true;
     setOpening({ kind: 'opening' });
-    client
-      .assistantOpenInClaudeCode()
-      .then(async ({ terminalId }) => {
-        const embedder = embeddingWindow(window);
-        if (embedder !== null) {
-          askToOpenTerminal(embedder, terminalId);
-          setOpening({ kind: 'none' });
-          return;
-        }
-        setOpening({ kind: 'to_run', terminal: await client.terminalOpening(terminalId) });
-      })
+    work()
       .then(
-        () => undefined,
+        (command) => {
+          if (command === null) {
+            setOpening({ kind: 'none' });
+            return;
+          }
+          setOpening({ kind: 'to_run', command });
+          afterCommand?.();
+        },
         (error: unknown) => {
           setOpening({ kind: 'failed', error });
         },
@@ -38,5 +33,21 @@ export function useOpenInClaudeCode() {
         busy.current = false;
       });
   };
-  return { opening, open };
+  const open = (afterCommand?: () => void) => {
+    run(async () => {
+      const { opened } = await client.assistantOpenInClaudeCode();
+      return opened.inVsCode ? null : opened.command;
+    }, afterCommand);
+  };
+  const showCommand = (terminalId: string) => {
+    run(async () => (await client.terminalOpening(terminalId)).command);
+  };
+  const showOpened = (opened: { inVsCode: boolean; command: string } | null | undefined) => {
+    setOpening(
+      opened === null || opened === undefined || opened.inVsCode
+        ? { kind: 'none' }
+        : { kind: 'to_run', command: opened.command },
+    );
+  };
+  return { opening, open, showCommand, showOpened };
 }

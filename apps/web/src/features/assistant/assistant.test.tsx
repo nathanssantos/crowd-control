@@ -19,6 +19,7 @@ import { createPanelStore } from '../../store/panelStore.ts';
 import { fakeClient } from '../../testing/fakeClient.ts';
 import { embedPage } from '../../testing/embedding.ts';
 import { renderWithPanel } from '../../testing/renderWithPanel.tsx';
+import { VOICES } from '../../testing/fixtures.ts';
 import { AssistantPage } from './AssistantPage.tsx';
 
 const NAME = 'Case';
@@ -343,6 +344,69 @@ describe('the mode of the assistant', () => {
   });
 });
 
+describe('choosing the voice in the face', () => {
+  it('lists the voices by language with their accent and grade, and an installed one is chosen at once', async () => {
+    const { updateSettings, user } = renderFace({
+      settings: { voice: 'pm_alex' },
+      client: { assistantVoices: () => Promise.resolve(VOICES) },
+    });
+    const choice = await screen.findByRole('combobox', { name: 'Voz: Alex' });
+    await user.click(choice);
+    const american = screen.getByRole('group', { name: 'Inglês (Estados Unidos)' });
+    expect(within(american).getByRole('option', { name: /Heart/ })).toHaveTextContent(
+      'americano · nota A',
+    );
+    await user.click(screen.getByRole('option', { name: /Heart/ }));
+    expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { voice: 'af_heart' } });
+  });
+
+  it('a voice not on disk shows its size, is downloaded on choosing it, and then becomes the voice', async () => {
+    const assistantInstallVoice = vi
+      .fn<ApiClient['assistantInstallVoice']>()
+      .mockResolvedValue({ ...VOICES[1]!, installed: true });
+    const { updateSettings, user } = renderFace({
+      settings: { voice: 'pm_alex' },
+      client: { assistantVoices: () => Promise.resolve(VOICES), assistantInstallVoice },
+    });
+    await user.click(await screen.findByRole('combobox', { name: 'Voz: Alex' }));
+    expect(screen.getByRole('option', { name: /Emma/ })).toHaveTextContent('baixar 0,5 MB');
+    await user.click(screen.getByRole('option', { name: /Emma/ }));
+    expect(assistantInstallVoice).toHaveBeenCalledWith('bf_emma');
+    await waitFor(() => {
+      expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { voice: 'bf_emma' } });
+    });
+  });
+
+  it('a refused certificate says to check the VPN, and the voice stays the same', async () => {
+    const assistantInstallVoice = vi
+      .fn<ApiClient['assistantInstallVoice']>()
+      .mockRejectedValue(new ApiError(409, 'tls', 'refused'));
+    const { updateSettings, user } = renderFace({
+      settings: { voice: 'pm_alex' },
+      client: { assistantVoices: () => Promise.resolve(VOICES), assistantInstallVoice },
+    });
+    await user.click(await screen.findByRole('combobox', { name: 'Voz: Alex' }));
+    await user.click(screen.getByRole('option', { name: /Emma/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Confira se a VPN está ligada');
+    expect(updateSettings).not.toHaveBeenCalledWith({ assistant: { voice: 'bf_emma' } });
+  });
+
+  it('the preview speaks a short sentence in the current voice, in its language', async () => {
+    const assistantPreviewVoice = vi
+      .fn<ApiClient['assistantPreviewVoice']>()
+      .mockResolvedValue(undefined);
+    const { user } = renderFace({
+      settings: { voice: 'af_heart' },
+      client: { assistantVoices: () => Promise.resolve(VOICES), assistantPreviewVoice },
+    });
+    await user.click(await screen.findByRole('button', { name: 'Ouvir a voz Heart' }));
+    expect(assistantPreviewVoice).toHaveBeenCalledWith(
+      'af_heart',
+      `Hello, I'm ${NAME}. This is how I sound.`,
+    );
+  });
+});
+
 describe('choosing the conversation of the voice', () => {
   const listed = {
     folder: '/projects',
@@ -373,6 +437,96 @@ describe('choosing the conversation of the voice', () => {
     await waitFor(() => {
       expect(screen.getByRole('combobox', { name: 'Conversa' })).toHaveTextContent('Conversa nova');
     });
+  });
+
+  const withProject = {
+    ...listed,
+    folder: '/home/assistant',
+    project: {
+      folder: '/projects/shop',
+      attached: null,
+      sessions: [
+        {
+          sessionId: 'p-1',
+          title: 'Ajustar o checkout',
+          lastActivityAt: '2026-11-29T10:00:00.000Z',
+          place: 'vscode' as const,
+        },
+        {
+          sessionId: 'p-2',
+          title: 'Revisar o PR 12',
+          lastActivityAt: '2026-11-29T09:00:00.000Z',
+          place: 'elsewhere' as const,
+        },
+        {
+          sessionId: 'p-3',
+          title: null,
+          lastActivityAt: '2026-11-28T18:00:00.000Z',
+          place: 'history' as const,
+        },
+      ],
+    },
+  };
+
+  it('lists the project sessions by where they are, and a choice attaches the voice to one', async () => {
+    const attached = {
+      folder: '/projects/shop',
+      sessionId: 'p-1',
+      terminalId: 't-9',
+      origin: 'running' as const,
+      title: 'Ajustar o checkout',
+      canType: true,
+    };
+    const assistantChooseProjectConversation = vi
+      .fn<ApiClient['assistantChooseProjectConversation']>()
+      .mockResolvedValue({
+        ...withProject,
+        project: { ...withProject.project, attached },
+        opened: null,
+      });
+    const { user } = renderFace({
+      client: {
+        assistantConversations: () => Promise.resolve(withProject),
+        assistantChooseProjectConversation,
+      },
+    });
+    await user.click(await screen.findByRole('combobox', { name: 'Conversa' }));
+    expect(
+      within(screen.getByRole('group', { name: 'Projeto shop: abertas no VS Code' }))
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['Conversa nova no projeto', 'shop · Ajustar o checkout']);
+    expect(
+      screen.getByRole('group', { name: 'Projeto shop: abertas fora do VS Code' }),
+    ).toHaveTextContent('Revisar o PR 12');
+    expect(screen.getByRole('group', { name: 'Projeto shop: histórico' })).toHaveTextContent(
+      /Conversa de 28\/11/,
+    );
+    await user.click(screen.getByRole('option', { name: 'shop · Ajustar o checkout' }));
+    expect(assistantChooseProjectConversation).toHaveBeenCalledWith('p-1');
+  });
+
+  it('on a project conversation, the state says where the voice is, and one open elsewhere says it cannot be typed into from here', async () => {
+    renderFace({
+      status: {
+        projectConversation: {
+          folder: '/projects/shop',
+          sessionId: 'p-2',
+          terminalId: null,
+          origin: 'running',
+          title: 'Revisar o PR 12',
+          canType: false,
+        },
+      },
+      client: { assistantConversations: () => Promise.resolve(withProject) },
+    });
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'na conversa Revisar o PR 12 do projeto shop',
+    );
+    expect(await screen.findByRole('combobox', { name: 'Conversa' })).toHaveTextContent(
+      'shop · Revisar o PR 12',
+    );
+    expect(screen.getByText(/daqui não dá para digitar nela/)).toBeInTheDocument();
   });
 
   it('without the list from the service, there is no conversation control', () => {
@@ -762,33 +916,50 @@ describe('the items that wait for authorization', () => {
 });
 
 describe('the conversation in Claude Code', () => {
-  const handOver = { terminalId: 't1', sessionId: 'abc' };
-  const opened = { terminalId: 't1', command: 'claude --resume abc', directory: '/dev/assistant' };
+  const inVsCode = {
+    terminalId: 't1',
+    sessionId: 'abc',
+    opened: { terminalId: 't1', inVsCode: true, command: 'claude --resume abc' },
+  };
+  const noWindow = { ...inVsCode, opened: { ...inVsCode.opened, inVsCode: false } };
 
-  it('inside the editor, the button asks the editor to open the terminal of the conversation', async () => {
+  it('when a VS Code window opened the terminal, the page does nothing more, not even ask its editor', async () => {
     const { postMessage } = embedPage();
     const assistantOpenInClaudeCode = vi
       .fn<ApiClient['assistantOpenInClaudeCode']>()
-      .mockResolvedValue(handOver);
+      .mockResolvedValue(inVsCode);
     const { user } = renderFace({ client: { assistantOpenInClaudeCode } });
     await user.click(screen.getByRole('button', { name: 'Abrir no Claude Code' }));
-    await vi.waitFor(() => {
-      expect(postMessage).toHaveBeenCalledWith(
-        { type: 'crowd-control:open-terminal', terminalId: 't1' },
-        '*',
-      );
+    await waitFor(() => {
+      expect(assistantOpenInClaudeCode).toHaveBeenCalledTimes(1);
     });
+    expect(postMessage).not.toHaveBeenCalledWith(
+      { type: 'crowd-control:open-terminal', terminalId: 't1' },
+      '*',
+    );
+    expect(screen.queryByText('claude --resume abc')).toBeNull();
   });
 
-  it('in a browser, the face shows the command to run', async () => {
+  it('when no VS Code window answered, the face says so and shows the command to run', async () => {
     const { user } = renderFace({
-      client: {
-        assistantOpenInClaudeCode: () => Promise.resolve(handOver),
-        terminalOpening: (terminalId) => Promise.resolve({ ...opened, terminalId }),
-      },
+      client: { assistantOpenInClaudeCode: () => Promise.resolve(noWindow) },
     });
     await user.click(screen.getByRole('button', { name: 'Abrir no Claude Code' }));
     expect(await screen.findByText('claude --resume abc')).toBeInTheDocument();
+    expect(
+      screen.getByText(/Nenhuma janela do VS Code com a extensão respondeu/),
+    ).toBeInTheDocument();
+  });
+
+  it('while the service waits for a window, the button shows it is opening', async () => {
+    const { user } = renderFace({
+      client: { assistantOpenInClaudeCode: () => new Promise(() => undefined) },
+    });
+    await user.click(screen.getByRole('button', { name: 'Abrir no Claude Code' }));
+    expect(screen.getByRole('button', { name: 'Abrir no Claude Code' })).toHaveAttribute(
+      'aria-busy',
+      'true',
+    );
   });
 
   it('a hand-over the service refuses shows a notice', async () => {
@@ -894,17 +1065,39 @@ describe('the native window of the helper', () => {
     expect(screen.queryByRole('textbox', { name: `Escrever para ${NAME}` })).toBeNull();
   });
 
-  it('in the circle, the open button asks for the larger window, which then opens the conversation in Claude Code', async () => {
+  it('in the circle, the open button opens the conversation, and asks for the larger window only when no VS Code window answered', async () => {
     resizeTo(240, 240);
     const assistantShowWindow = vi
       .fn<ApiClient['assistantShowWindow']>()
       .mockResolvedValue(undefined);
-    const { user } = renderFace({ client: { assistantShowWindow } });
+    const assistantOpenInClaudeCode = vi
+      .fn<ApiClient['assistantOpenInClaudeCode']>()
+      .mockResolvedValueOnce({
+        terminalId: 't1',
+        sessionId: 'abc',
+        opened: { terminalId: 't1', inVsCode: true, command: 'claude' },
+      })
+      .mockResolvedValueOnce({
+        terminalId: 't2',
+        sessionId: 'abc',
+        opened: { terminalId: 't2', inVsCode: false, command: 'claude' },
+      });
+    const { user } = renderFace({ client: { assistantShowWindow, assistantOpenInClaudeCode } });
     await user.click(screen.getByRole('button', { name: 'Abrir no Claude Code' }));
-    expect(assistantShowWindow).toHaveBeenCalledWith({
-      visible: true,
-      format: 'window',
-      action: 'open_in_claude_code',
+    await waitFor(() => {
+      expect(assistantOpenInClaudeCode).toHaveBeenCalledTimes(1);
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Abrir no Claude Code' })).toBeEnabled();
+    });
+    expect(assistantShowWindow).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Abrir no Claude Code' }));
+    await waitFor(() => {
+      expect(assistantShowWindow).toHaveBeenCalledWith({
+        visible: true,
+        format: 'window',
+        action: 'open_in_claude_code',
+      });
     });
   });
 
@@ -914,20 +1107,17 @@ describe('the native window of the helper', () => {
     expect(screen.getByRole('button', { name: 'Abrir no Claude Code' })).toBeDisabled();
   });
 
-  it('the larger window asked to open does it once, and the request leaves the address', async () => {
+  it('the larger window asked to show the command reads it once, without opening again, and the request leaves the address', async () => {
     window.history.replaceState(null, '', '/assistant?surface=widget&action=open_in_claude_code');
     resizeTo(1280, 800);
-    const assistantOpenInClaudeCode = vi
-      .fn<ApiClient['assistantOpenInClaudeCode']>()
-      .mockResolvedValue({ terminalId: 'terminal-x', sessionId: 'claude-1' });
     const terminalOpening = vi.fn<ApiClient['terminalOpening']>().mockResolvedValue({
       terminalId: 'terminal-x',
       command: 'claude --resume claude-1',
       directory: '/home',
     });
-    renderFace({ client: { assistantOpenInClaudeCode, terminalOpening } });
+    renderFace({ status: { handedOverTo: 'terminal-x' }, client: { terminalOpening } });
     await waitFor(() => {
-      expect(assistantOpenInClaudeCode).toHaveBeenCalledTimes(1);
+      expect(terminalOpening).toHaveBeenCalledWith('terminal-x');
     });
     expect(window.location.search).toBe('?surface=widget');
     expect(await screen.findByText('claude --resume claude-1')).toBeInTheDocument();

@@ -24,3 +24,20 @@ describe('what the menus read from a node', () => {
     );
   });
 });
+
+describe('the session the assistant can talk to', () => {
+  const session: ViewNode = {
+    ...NODE,
+    speakTo: 's1',
+    assistantTarget: { sessionId: 's1', directory: '/projects/shop/api' },
+  };
+
+  it('is marked only for a session inside one of the window folders, first so the other marks keep their place', () => {
+    expect(contextValueOf(session, null, ['/projects/shop'])).toBe('assistant_target speakable');
+    expect(contextValueOf(session, 's1', ['/projects/shop'])).toBe(
+      'assistant_target speakable recording',
+    );
+    expect(contextValueOf(session, null, ['/projects/blog'])).toBe('speakable');
+    expect(contextValueOf(session, null, ['/projects/sho'])).toBe('speakable');
+  });
+});

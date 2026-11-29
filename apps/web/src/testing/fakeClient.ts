@@ -55,7 +55,11 @@ export function fakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
     changeAssistantIdentity: unexpected('changeAssistantIdentity'),
     assistantModels: () => Promise.reject(new Error('no models route')),
     assistantConversations: () => Promise.reject(new Error('no conversations route')),
+    assistantVoices: () => Promise.reject(new Error('no voices route')),
+    assistantInstallVoice: unexpected('assistantInstallVoice'),
+    assistantPreviewVoice: unexpected('assistantPreviewVoice'),
     assistantChooseConversation: unexpected('assistantChooseConversation'),
+    assistantChooseProjectConversation: unexpected('assistantChooseProjectConversation'),
     openAssistantLevels: () => ({ close: () => undefined }),
     ...overrides,
   };
