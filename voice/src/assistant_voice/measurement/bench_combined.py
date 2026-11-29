@@ -21,7 +21,8 @@ EXERCISE_SECONDS = 60
 
 
 def footprint_mb(process: psutil.Process) -> float:
-    return round(process.memory_info().rss / 1e6, 1)
+    resident_bytes: int = process.memory_info().rss
+    return round(resident_bytes / 1e6, 1)
 
 
 def main() -> None:

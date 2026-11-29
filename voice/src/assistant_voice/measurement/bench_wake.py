@@ -66,7 +66,7 @@ def build_stream(clips: list[Clip]) -> tuple[Pcm, list[StreamEvent]]:
         gap = np.zeros(
             round(generator.uniform(*GAP_RANGE_SECONDS) * SPEECH_SAMPLE_RATE), dtype=np.int16
         )
-        samples = read_wav(clip.path).samples
+        samples = read_wav(clip.wav_path).samples
         pieces += [gap, samples]
         start = position + len(gap)
         events.append(StreamEvent(clip.kind, clip.voice, clip.text, start, start + len(samples)))
@@ -180,16 +180,18 @@ def run_listener(name: str, templates: tuple[str, ...], prompt: str) -> dict[str
     false_accepts, spellings = [], []
     for item in heard:
         event = overlapping_event(events, item.utterance_start_sample, item.utterance_end_sample)
-        is_wake = event is not None and event.kind in WAKE_KINDS
-        if is_wake:
+        wake_event = event if event is not None and event.kind in WAKE_KINDS else None
+        if wake_event is not None:
             spellings.append(
-                {"voice": event.voice, "said": event.text, "heard": item.transcript.text}
+                {"voice": wake_event.voice, "said": wake_event.text, "heard": item.transcript.text}
             )
         if item.match is None:
             continue
-        if is_wake:
-            index = wake_events.index(event)
-            delay = seconds(item.decided_at_sample - event.end_sample) + item.transcript.seconds
+        if wake_event is not None:
+            index = wake_events.index(wake_event)
+            delay = (
+                seconds(item.decided_at_sample - wake_event.end_sample) + item.transcript.seconds
+            )
             caught.setdefault(index, delay)
         else:
             false_accepts.append(

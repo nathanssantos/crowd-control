@@ -1,5 +1,6 @@
 import argparse
 import statistics
+from pathlib import Path
 
 from assistant_voice.audio import SPEECH_SAMPLE_RATE, concatenate, read_wav, resample, write_wav
 from assistant_voice.glossary import build_initial_prompt
@@ -33,7 +34,7 @@ PROMPTS = {
 }
 
 
-def render_dictation() -> list[tuple[str, str, str]]:
+def render_dictation() -> list[tuple[str, str, Path]]:
     from assistant_voice.speech import KokoroSpeaker
 
     speaker = None
@@ -49,11 +50,11 @@ def render_dictation() -> list[tuple[str, str, str]]:
             else:
                 render_macos(text, voice_name, "pt", path=path)
             write_wav(path, trim_silence(read_wav(path)))
-            clips.append((voice, text, str(path)))
+            clips.append((voice, text, path))
     return clips
 
 
-def run(clips: list[tuple[str, str, str]]) -> dict[str, object]:
+def run(clips: list[tuple[str, str, Path]]) -> dict[str, object]:
     result: dict[str, object] = {"prompts": PROMPTS, "audio_seconds": {}}
     durations = [read_wav(path).seconds for _, _, path in clips]
     result["audio_seconds"] = {"min": round(min(durations), 1), "max": round(max(durations), 1)}

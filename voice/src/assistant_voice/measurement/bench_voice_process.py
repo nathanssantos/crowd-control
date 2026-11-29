@@ -9,6 +9,7 @@ import psutil
 from assistant_voice.measurement.process_stats import save_result
 from assistant_voice.measurement.voice_harness import (
     VoiceRig,
+    object_field,
     seconds_to_ns,
     spoken_file,
     uptime_ns,
@@ -39,7 +40,7 @@ def summary(values: list[float]) -> dict[str, float]:
 
 
 def measure_request(rig: VoiceRig, name: str, large_loaded: bool) -> dict[str, float]:
-    client = rig.voice.client
+    client = rig.voice_client()
     if large_loaded:
         client.request("model.load", {"model": "whisperLarge"})
         client.wait_event(
@@ -66,7 +67,7 @@ def measure_request(rig: VoiceRig, name: str, large_loaded: bool) -> dict[str, f
 
 
 def measure_push_to_talk(rig: VoiceRig, large_loaded: bool) -> float:
-    client = rig.voice.client
+    client = rig.voice_client()
     client.request("model.load" if large_loaded else "model.unload", {"model": "whisperLarge"})
     if large_loaded:
         client.wait_event(
@@ -82,7 +83,7 @@ def measure_push_to_talk(rig: VoiceRig, large_loaded: bool) -> float:
     rig.play_as_microphone(spoken)
     client.wait_event("speech.ended", 30, after=marker)
     closed = uptime_ns()
-    utterance_id = client.request("ptt.close")["result"]["id"]
+    utterance_id = object_field(client.request("ptt.close"), "result")["id"]
     utterance = client.wait_event(
         "utterance", 60, after=closed, where=lambda data: data["id"] == utterance_id
     )
@@ -90,7 +91,7 @@ def measure_push_to_talk(rig: VoiceRig, large_loaded: bool) -> float:
 
 
 def measure_speak(rig: VoiceRig) -> dict[str, float]:
-    client = rig.voice.client
+    client = rig.voice_client()
     control, _ = rig.play_as_microphone(spoken_file(rig.audio_dir, f"silent-{uptime_ns()}", [0.5]))
     marker = uptime_ns()
     speech_id = f"m{marker}"
@@ -109,7 +110,7 @@ def measure_speak(rig: VoiceRig) -> dict[str, float]:
 
 
 def measure_overlap(rig: VoiceRig, name: str) -> float:
-    client = rig.voice.client
+    client = rig.voice_client()
     spoken = spoken_file(rig.audio_dir, f"over-{uptime_ns()}", [1.0, f"Ei, {name}, para.", 1.5])
     marker = uptime_ns()
     speech_id = f"o{marker}"
@@ -127,10 +128,10 @@ def measure_overlap(rig: VoiceRig, name: str) -> float:
 
 
 def measure_idle(rig: VoiceRig) -> dict[str, object]:
-    client = rig.voice.client
+    client = rig.voice_client()
     client.request("model.unload", {"model": "whisperLarge"})
     rig.play_as_microphone(spoken_file(rig.audio_dir, "idle", [float(IDLE_SECONDS + 5)]))
-    voice = psutil.Process(rig.voice.process.pid)
+    voice = psutil.Process(rig.voice_pid())
     time.sleep(2)
     members = [voice, *voice.children(recursive=True)]
     before = {member.pid: sum(member.cpu_times()[:2]) for member in members}
@@ -148,7 +149,7 @@ def measure_idle(rig: VoiceRig) -> dict[str, object]:
             }
             for member in members
         ],
-        "models": client.request("voice.hello")["result"]["models"],
+        "models": object_field(client.request("voice.hello"), "result")["models"],
     }
 
 

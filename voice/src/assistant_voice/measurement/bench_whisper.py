@@ -40,12 +40,12 @@ def run(model_key: str, name: str) -> dict[str, object]:
         "load_seconds": round(server.load_seconds, 2),
     }
     try:
-        warmup_clip = read_wav(next(clip for clip in clips if clip.kind == "timing").path)
+        warmup_clip = read_wav(next(clip for clip in clips if clip.kind == "timing").wav_path)
         result["first_request_seconds"] = round(server.transcribe(warmup_clip).seconds, 3)
 
         timing = {}
         for clip in (clip for clip in clips if clip.kind == "timing"):
-            pcm = read_wav(clip.path)
+            pcm = read_wav(clip.wav_path)
             runs = [server.transcribe(pcm, prompt=prompt) for _ in range(TIMING_REPETITIONS)]
             timing[clip.clip_id] = {
                 "audio_seconds": round(pcm.seconds, 2),
@@ -59,7 +59,7 @@ def run(model_key: str, name: str) -> dict[str, object]:
             pairs_by_voice: dict[str, list[tuple[str, str]]] = defaultdict(list)
             mistakes = []
             for clip in (clip for clip in clips if clip.kind == "command"):
-                text = server.transcribe(read_wav(clip.path), prompt=used_prompt).text
+                text = server.transcribe(read_wav(clip.wav_path), prompt=used_prompt).text
                 pairs_by_voice[clip.voice].append((clip.text, text))
                 if word_errors(clip.text, text).errors:
                     mistakes.append({"voice": clip.voice, "reference": clip.text, "heard": text})
@@ -80,7 +80,7 @@ def run(model_key: str, name: str) -> dict[str, object]:
 
         spellings = []
         for clip in (clip for clip in clips if clip.kind in ("wake", "wake-command")):
-            pcm = read_wav(clip.path)
+            pcm = read_wav(clip.wav_path)
             spellings.append(
                 {
                     "voice": clip.voice,

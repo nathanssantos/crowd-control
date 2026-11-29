@@ -54,6 +54,27 @@ def wait_for(path: Path, timeout: float, alive: Callable[[], bool]) -> None:
         time.sleep(0.02)
 
 
+def object_field(message: dict[str, object], key: str) -> dict[str, object]:
+    value = message.get(key)
+    if not isinstance(value, dict):
+        raise TypeError(f"{key} is not a JSON object in {message}")
+    return value
+
+
+def integer_field(message: dict[str, object], key: str) -> int:
+    value = message.get(key)
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"{key} is not an integer in {message}")
+    return value
+
+
+def _event_matches(
+    message: dict[str, object], name: str, where: Callable[[dict[str, object]], bool]
+) -> bool:
+    data = message.get("data", {})
+    return message.get("event") == name and isinstance(data, dict) and where(data)
+
+
 @dataclass
 class Received:
     message: dict[str, object]
@@ -124,11 +145,7 @@ class LineClient:
         after: int = 0,
         where: Callable[[dict[str, object]], bool] = lambda _: True,
     ) -> Received:
-        return self.wait(
-            lambda message: message.get("event") == name and where(message.get("data", {})),
-            timeout,
-            after,
-        )
+        return self.wait(lambda message: _event_matches(message, name, where), timeout, after)
 
     def events(self, name: str, after: int = 0) -> list[Received]:
         with self._condition:
@@ -224,7 +241,9 @@ class VoiceRun:
             raise RuntimeError("voice process is not running")
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
-            models = self.client.request("voice.hello")["result"]["models"]
+            models = object_field(
+                object_field(self.client.request("voice.hello"), "result"), "models"
+            )
             if models["whisperSmall"] == "ready" and models["kokoro"] == "ready":
                 return
             time.sleep(0.1)
@@ -296,6 +315,16 @@ class VoiceRig:
         self.voice.wait_until_ready()
         return client
 
+    def voice_client(self) -> LineClient:
+        if self.voice is None or self.voice.client is None:
+            raise RuntimeError("the voice process is not running")
+        return self.voice.client
+
+    def voice_pid(self) -> int:
+        if self.voice is None or self.voice.process is None:
+            raise RuntimeError("the voice process is not running")
+        return self.voice.process.pid
+
     def play_as_microphone(self, spoken: SpokenFile) -> tuple[LineClient, int]:
         if self.helper is None or self.voice is None or self.voice.client is None:
             raise RuntimeError("the helper and the voice process must be running")
@@ -308,7 +337,7 @@ class VoiceRig:
         reply = control.request("capture.start")
         if not reply.get("ok"):
             raise RuntimeError(f"capture.start failed: {reply}")
-        return control, int(reply["result"]["startedAtUptimeNs"])
+        return control, integer_field(object_field(reply, "result"), "startedAtUptimeNs")
 
     def close(self) -> None:
         if self.voice is not None:

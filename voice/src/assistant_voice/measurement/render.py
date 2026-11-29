@@ -51,6 +51,10 @@ class Clip:
     path: str
     phrase: str = ""
 
+    @property
+    def wav_path(self) -> Path:
+        return Path(self.path)
+
 
 def corpus_dir() -> Path:
     return work_dir() / "corpus"

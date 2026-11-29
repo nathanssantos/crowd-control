@@ -22,7 +22,13 @@ from assistant_voice.measurement.noise import ROOM_FLOOR_RMS, ThumpShape, thumps
 from assistant_voice.measurement.process_stats import results_dir
 from assistant_voice.measurement.render import render_macos, trim_silence
 from assistant_voice.paths import work_dir
-from assistant_voice.vad import VAD_FRAME_SAMPLES, SegmenterSettings, SileroVad, frames
+from assistant_voice.vad import (
+    VAD_FRAME_SAMPLES,
+    SegmenterSettings,
+    SileroVad,
+    Utterance,
+    frames,
+)
 
 MAIN_CORPUS = Path(".local/assistant-work/corpus")
 SHORT_ANSWERS = ("Sim.", "Não.", "Pode.", "Isso.", "Manda.", "Vai.", "Tá.", "Ok.")
@@ -133,7 +139,7 @@ def render_noise() -> None:
 
 
 def real_clips() -> list[Clip]:
-    clips = []
+    clips: list[Clip] = []
     texts = {f"command-{i:02d}": t for i, t in enumerate(first_round.COMMAND_SENTENCES)}
     texts |= {f"non-wake-{i:02d}": t for i, t in enumerate(first_round.NON_WAKE_SENTENCES)}
     texts |= {f"dictation-{i:02d}": t for i, t in enumerate(first_round.DICTATION_PROMPTS)}
@@ -174,14 +180,14 @@ def probabilities(pcm: Pcm, vad: SileroVad) -> list[float]:
     return [vad.probability(frame) for frame in frames(pcm, VAD_FRAME_SAMPLES)]
 
 
-def utterances(probs: list[float], settings: SegmenterSettings) -> list[dict[str, object]]:
+def utterances(probs: list[float], settings: SegmenterSettings) -> list[Utterance]:
     from assistant_voice.vad import UtteranceSegmenter
 
     segmenter = UtteranceSegmenter(settings)
     found = [u for p in probs if (u := segmenter.push(p)) is not None]
     if (last := segmenter.flush()) is not None:
         found.append(last)
-    return [asdict(u) | {"voiced_share": u.voiced_share} for u in found]
+    return found
 
 
 def run_vad() -> dict[str, object]:
@@ -220,7 +226,7 @@ def run_whisper() -> dict[str, object]:
             utterances(probabilities.get(clip.clip_id, []), SegmenterSettings())
         ):
             segment = Pcm(
-                pcm.samples[int(utterance["start_sample"]) : int(utterance["end_sample"])],
+                pcm.samples[utterance.start_sample : utterance.end_sample],
                 SPEECH_SAMPLE_RATE,
             )
             jobs.append((f"{clip.clip_id}#{number}", "noise-utterance", segment))
