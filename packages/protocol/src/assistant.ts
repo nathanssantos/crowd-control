@@ -4,6 +4,7 @@ import { DEFAULT_ASSISTANT_VALUES, ROOT_ASSISTANT_ID } from './assistant-default
 export { ROOT_ASSISTANT_ID };
 import {
   ASSISTANT_AUTONOMY_MODES,
+  type AssistantAutonomy,
   proposalItemSchema,
   SECRET_FILE_MODES,
 } from './assistant-gate.ts';
@@ -47,8 +48,27 @@ const ANNOUNCEMENT_LENGTH = 400;
 const MIN_CONVERSATION_SECONDS = 5;
 const MAX_CONVERSATION_SECONDS = 600;
 
-export const AUTONOMY_MODES = ['manual', 'auto'] as const;
-export type Autonomy = (typeof AUTONOMY_MODES)[number];
+export const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+export type EffortLevel = (typeof EFFORT_LEVELS)[number];
+
+export const ASSISTANT_MODELS_ROUTE = '/api/assistant/models';
+
+export const assistantModelSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  effortLevels: z.array(z.string()),
+});
+export type AssistantModel = z.infer<typeof assistantModelSchema>;
+
+export const assistantModelsResponseSchema = z.object({ models: z.array(assistantModelSchema) });
+
+export const FALLBACK_ASSISTANT_MODELS: readonly AssistantModel[] = [
+  { id: 'opus', label: 'Opus', effortLevels: [...EFFORT_LEVELS] },
+  { id: 'sonnet', label: 'Sonnet', effortLevels: [...EFFORT_LEVELS] },
+  { id: 'haiku', label: 'Haiku', effortLevels: [...EFFORT_LEVELS] },
+];
+
+export type Autonomy = AssistantAutonomy;
 
 const clockTimeSchema = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u);
 const phraseSchema = z.string().trim().min(1).max(PHRASE_LENGTH);
@@ -88,7 +108,7 @@ export const assistantSettingsObjectSchema = z.object({
   autonomy: z.enum(ASSISTANT_AUTONOMY_MODES),
   secretFiles: z.record(z.string().trim().min(1).max(PHRASE_LENGTH), z.enum(SECRET_FILE_MODES)),
   color: z.string().trim().min(1).max(PHRASE_LENGTH).nullable(),
-  autonomy: z.enum(AUTONOMY_MODES),
+  effort: z.enum(EFFORT_LEVELS).nullable(),
 });
 
 function fromStored(value: unknown): unknown {
@@ -181,7 +201,8 @@ export const assistantStatusSchema = z.object({
   state: assistantStateSchema,
   conversation: z.enum(CONVERSATION_STATES).default('asleep'),
   conversationTitle: z.string().nullable().default(null),
-  autonomy: z.enum(AUTONOMY_MODES).default('manual'),
+  model: z.string().default(''),
+  effort: z.enum(EFFORT_LEVELS).nullable().default(null),
   reason: unavailableReasonSchema.nullable(),
   muted: z.boolean(),
   microphoneOpen: z.boolean(),
@@ -218,7 +239,8 @@ export const STARTING_ASSISTANT_STATUS: AssistantStatus = {
   state: 'unavailable',
   conversation: 'asleep',
   conversationTitle: null,
-  autonomy: 'manual',
+  model: '',
+  effort: null,
   reason: 'no_voice_pipeline',
   muted: false,
   microphoneOpen: false,
