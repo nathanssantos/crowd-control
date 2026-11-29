@@ -23,6 +23,7 @@ const SETTING_RULES: Readonly<Record<AssistantSettingKey, SettingRule>> = Object
   personaText: { label: 'o texto da personalidade' },
   personaTraits: { label: 'os ajustes da personalidade' },
   model: { label: 'o modelo' },
+  effort: { label: 'o esforço' },
   voice: { label: 'a voz' },
   voiceOn: { label: 'a voz ligada', free: true },
   speechVolume: { label: 'o volume da voz', free: true },

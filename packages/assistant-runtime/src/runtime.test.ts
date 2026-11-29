@@ -1153,6 +1153,17 @@ describe('the conversation opened in Claude Code and the window', () => {
     expect(rig.runtime.status()).toMatchObject({ handedOverTo: null });
   });
 
+  it('the terminal mode shows only while the conversation is open there', () => {
+    const rig = bench();
+    rig.runtime.setTerminalPermissionMode('plan');
+    expect(rig.runtime.status().terminalPermissionMode).toBeNull();
+    rig.runtime.setHandedOver('terminal-1');
+    rig.runtime.setTerminalPermissionMode('plan');
+    expect(rig.runtime.status().terminalPermissionMode).toBe('plan');
+    rig.runtime.setHandedOver(null);
+    expect(rig.runtime.status().terminalPermissionMode).toBeNull();
+  });
+
   it('a turn typed in the terminal shows the typed words, thinks, speaks and ends without listening after', () => {
     const raw = rawVoice();
     const { brain, emit } = terminalBrain();

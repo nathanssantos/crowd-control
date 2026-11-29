@@ -11,6 +11,8 @@ export const ITEM_LIFE_MS = 1000 * 60 * 2; // 2 min
 export const ITEM_CEILING_MS = 1000 * 60 * 10; // 10 min
 
 export const ASSISTANT_AUTONOMY_MODES = ['manual', 'auto'] as const;
+export const ASSISTANT_EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+export type AssistantEffort = (typeof ASSISTANT_EFFORT_LEVELS)[number];
 export type AssistantAutonomy = (typeof ASSISTANT_AUTONOMY_MODES)[number];
 
 export const gateClassSchema = z.enum(['free', 'checked', 'authorize', 'screen_only', 'never']);

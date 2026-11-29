@@ -214,6 +214,9 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
   const followHandOver = (event: EventEnvelope) => {
     if (event.type === 'assistant.handed_over') runtime.setHandedOver(event.payload.terminalId);
     if (event.type === 'assistant.taken_back') runtime.setHandedOver(null);
+    if (event.type === 'assistant.terminal_seen') {
+      runtime.setTerminalPermissionMode(event.payload.permissionMode);
+    }
   };
 
   const setWindow = (next: AssistantWindowStatus) => {
@@ -433,7 +436,11 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     start: () => {
       watchPersona();
       stopListening = options.store.subscribe((event) => {
-        if (event.type === 'assistant.handed_over' || event.type === 'assistant.taken_back') {
+        if (
+          event.type === 'assistant.handed_over' ||
+          event.type === 'assistant.taken_back' ||
+          event.type === 'assistant.terminal_seen'
+        ) {
           followHandOver(event);
           return;
         }

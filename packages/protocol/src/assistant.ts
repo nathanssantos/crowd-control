@@ -4,6 +4,7 @@ import { DEFAULT_ASSISTANT_VALUES, ROOT_ASSISTANT_ID } from './assistant-default
 export { ROOT_ASSISTANT_ID };
 import {
   ASSISTANT_AUTONOMY_MODES,
+  ASSISTANT_EFFORT_LEVELS,
   proposalItemSchema,
   SECRET_FILE_MODES,
 } from './assistant-gate.ts';
@@ -83,6 +84,7 @@ export const assistantSettingsObjectSchema = z.object({
   allowedMcpServers: z.array(z.string().trim().min(1).max(PHRASE_LENGTH)).nullable(),
   claudeInChrome: z.boolean(),
   autonomy: z.enum(ASSISTANT_AUTONOMY_MODES),
+  effort: z.enum(ASSISTANT_EFFORT_LEVELS).nullable(),
   secretFiles: z.record(z.string().trim().min(1).max(PHRASE_LENGTH), z.enum(SECRET_FILE_MODES)),
   color: z.string().trim().min(1).max(PHRASE_LENGTH).nullable(),
 });
@@ -187,6 +189,7 @@ export const assistantStatusSchema = z.object({
   dictatingFor: z.string().nullable(),
   handedOverTo: z.string().nullable(),
   autonomy: z.enum(ASSISTANT_AUTONOMY_MODES).default('manual'),
+  terminalPermissionMode: z.string().nullable().default(null),
   window: z.object({
     available: z.boolean(),
     visible: z.boolean(),
@@ -223,6 +226,7 @@ export const STARTING_ASSISTANT_STATUS: AssistantStatus = {
   dictatingFor: null,
   handedOverTo: null,
   autonomy: 'manual',
+  terminalPermissionMode: null,
   window: NO_WINDOW,
 };
 

@@ -93,6 +93,7 @@ export interface AssistantRuntime {
   dictate: (action: TalkAction, target: DictationTarget) => TalkOutcome;
   setMuted: (muted: boolean) => void;
   setHandedOver: (terminalId: string | null) => void;
+  setTerminalPermissionMode: (mode: string | null) => void;
   setWindow: (window: AssistantStatus['window']) => void;
   setVoiceProblem: (problem: VoiceProblem | null) => void;
   setConversationTitle: (title: string | null) => void;
@@ -139,6 +140,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
   let dictation: Dictation | null = null;
   let awaitingDictation: string | null = null;
   let handedOverTo: string | null = null;
+  let terminalPermissionMode: string | null = null;
   let windowState: AssistantStatus['window'] = NO_WINDOW;
   const timers = new Map<string, () => void>();
   const subscriptions: (() => void)[] = [];
@@ -217,6 +219,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     dictatingFor: dictation?.sessionId ?? null,
     handedOverTo,
     autonomy: settings().autonomy,
+    terminalPermissionMode,
     window: windowState,
   });
 
@@ -730,6 +733,11 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     setHandedOver: (terminalId) => {
       if (terminalId !== null) leaveConversation();
       handedOverTo = terminalId;
+      if (terminalId === null) terminalPermissionMode = null;
+      publish();
+    },
+    setTerminalPermissionMode: (mode) => {
+      terminalPermissionMode = handedOverTo === null ? null : mode;
       publish();
     },
     setWindow: (next) => {

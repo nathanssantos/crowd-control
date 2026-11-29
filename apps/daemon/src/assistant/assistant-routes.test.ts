@@ -487,10 +487,16 @@ describe('the routes of the assistant', () => {
     host.start();
     expect(host.snapshot().view.status).toMatchObject({ handedOverTo: 'terminal-9' });
     manager.recordAssistantEvent({
+      type: 'assistant.terminal_seen',
+      payload: { permissionMode: 'plan' },
+    });
+    expect(host.snapshot().view.status.terminalPermissionMode).toBe('plan');
+    manager.recordAssistantEvent({
       type: 'assistant.taken_back',
       payload: { sessionId: 's', reason: 'terminal_closed' },
     });
     expect(host.snapshot().view.status.handedOverTo).toBeNull();
+    expect(host.snapshot().view.status.terminalPermissionMode).toBeNull();
     void host.stop();
   });
 
