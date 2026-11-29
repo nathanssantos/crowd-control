@@ -234,20 +234,17 @@ test('an item that waits is shown, the service hears it was shown, and a click a
   await expect.poll(async () => (await assistantOf(TARGET)).view.items).toEqual([]);
 });
 
-test('also open in Claude Code, the face says so and talking still works until it comes back', async () => {
+test('also open in Claude Code, the status bar says so, the face shows the terminal button, and talking still works', async () => {
   await simulate(TARGET, { kind: 'hand_over', terminalId: 'terminal-x' });
-  const banner = face().getByText(
-    'Também aberta no Claude Code. O que você fala ou digita aparece nos dois lugares.',
-  );
-  await expect(banner).toBeVisible();
+  const show = face().getByRole('button', { name: 'Mostrar o terminal' });
+  await expect(show).toBeAttached();
   await expect(face().getByRole('button', { name: 'Falar' })).toBeEnabled();
   await expect(assistantButton()).toHaveAccessibleName(
     `${NAME}, pronto. Também aberta no Claude Code. O que você fala ou digita aparece nos dois lugares. Abrir a cara.`,
   );
-  await banner.scrollIntoViewIfNeeded();
   await saveShot(window(), 'assistant-handed-over');
   await simulate(TARGET, { kind: 'hand_over', terminalId: null });
-  await expect(banner).toBeHidden();
+  await expect(show).toHaveCount(0);
 });
 
 test('after the call the conversation stays open: a second phrase needs no name, until the silence closes it', async () => {

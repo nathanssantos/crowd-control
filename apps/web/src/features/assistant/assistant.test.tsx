@@ -1102,19 +1102,16 @@ describe('the conversation in Claude Code', () => {
     );
   });
 
-  it('also open in Claude Code, the face says so, talking still works, and it offers the terminal', async () => {
+  it('also open in Claude Code, the face shows no notice, talking still works, and the open button shows the terminal', async () => {
     const { postMessage } = embedPage();
     const { user } = renderFace({ status: { state: 'idle', handedOverTo: 't1' } });
     expect(
-      screen.getByText(
+      screen.queryByText(
         'Também aberta no Claude Code. O que você fala ou digita aparece nos dois lugares.',
       ),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText('Fechar o terminal não perde nada: a conversa continua aqui.'),
-    ).toBeInTheDocument();
+    ).toBeNull();
     expect(talkButton()).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Abrir no Claude Code' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Abrir no Claude Code' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Mostrar o terminal' }));
     expect(postMessage).toHaveBeenCalledWith(
       { type: 'crowd-control:show-terminal', terminalId: 't1' },
@@ -1122,9 +1119,20 @@ describe('the conversation in Claude Code', () => {
     );
   });
 
-  it('handed over in a browser, there is no terminal to show', () => {
-    renderFace({ status: { state: 'idle', handedOverTo: 't1' } });
-    expect(screen.queryByRole('button', { name: 'Mostrar o terminal' })).toBeNull();
+  it('handed over in a browser, the button shows the command that opens its terminal', async () => {
+    const terminalOpening = vi
+      .fn<ApiClient['terminalOpening']>()
+      .mockResolvedValue({
+        terminalId: 't1',
+        command: 'claude --resume s1',
+        directory: '/dev/shop',
+      });
+    const { user } = renderFace({
+      status: { state: 'idle', handedOverTo: 't1' },
+      client: { terminalOpening },
+    });
+    await user.click(screen.getByRole('button', { name: 'Mostrar o terminal' }));
+    expect(terminalOpening).toHaveBeenCalledWith('t1');
   });
 });
 
