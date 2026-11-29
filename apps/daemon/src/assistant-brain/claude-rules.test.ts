@@ -46,9 +46,15 @@ describe('the Claude rules and memory of a project and of the owner', () => {
     writeFileSync(join(folder, 'MEMORY.md'), '- [Base](base.md)\n');
     writeFileSync(join(folder, 'base.md'), 'A base é develop.\n');
     expect(claudeMemoryIndex(config, project)).toBe('- [Base](base.md)\n');
-    expect(claudeMemoryNote(config, project, 'base.md')).toBe('A base é develop.\n');
-    expect(() => claudeMemoryNote(config, project, '../../CLAUDE.md')).toThrow('nome do arquivo');
-    expect(() => claudeMemoryNote(config, project, 'nope.md')).toThrow('não tem nope.md');
+    expect(claudeMemoryNote({ configDirectory: config, projectPath: project }, 'base.md')).toBe(
+      'A base é develop.\n',
+    );
+    expect(() =>
+      claudeMemoryNote({ configDirectory: config, projectPath: project }, '../../CLAUDE.md'),
+    ).toThrow('nome do arquivo');
+    expect(() =>
+      claudeMemoryNote({ configDirectory: config, projectPath: project }, 'nope.md'),
+    ).toThrow('não tem nope.md');
     expect(claudeMemoryIndex(config, '/no/such/project')).toBeNull();
   });
 

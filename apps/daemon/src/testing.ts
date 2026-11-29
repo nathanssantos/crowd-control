@@ -93,3 +93,11 @@ export function createTestBench({ databaseOnDisk = false }: TestBenchOptions = {
       }),
   };
 }
+
+export function counter(start = 0, step = 1): () => number {
+  let current = start;
+  return () => {
+    current += step;
+    return current;
+  };
+}

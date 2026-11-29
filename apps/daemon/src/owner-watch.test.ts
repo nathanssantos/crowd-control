@@ -11,7 +11,7 @@ describe('the owner watch', () => {
     vi.useFakeTimers();
     let alive = true;
     const gone = vi.fn();
-    watchOwner(4321, gone, () => alive, 1000);
+    watchOwner(4321, { ownerGone: gone, isAlive: () => alive, intervalMs: 1000 });
     vi.advanceTimersByTime(5000);
     expect(gone).not.toHaveBeenCalled();
     alive = false;
@@ -23,7 +23,7 @@ describe('the owner watch', () => {
   it('stops watching when asked', () => {
     vi.useFakeTimers();
     const gone = vi.fn();
-    const stop = watchOwner(4321, gone, () => false, 1000);
+    const stop = watchOwner(4321, { ownerGone: gone, isAlive: () => false, intervalMs: 1000 });
     stop();
     vi.advanceTimersByTime(5000);
     expect(gone).not.toHaveBeenCalled();

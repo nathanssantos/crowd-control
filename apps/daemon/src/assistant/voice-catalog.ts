@@ -10,36 +10,38 @@ export interface VoiceCatalog {
 
 const VOICE_FILE_BYTES = 523425;
 
-function voice(id: string, grade: string | null, installed: boolean): AssistantVoice {
-  const language = id.startsWith('p') ? 'pt-BR' : id.startsWith('b') ? 'en-GB' : 'en-US';
-  const accents = { 'pt-BR': 'Brazilian', 'en-GB': 'British', 'en-US': 'American' } as const;
+const LANGUAGE_OF_PREFIX: Record<string, 'pt-BR' | 'en-GB'> = { p: 'pt-BR', b: 'en-GB' };
+const ACCENTS = { 'pt-BR': 'Brazilian', 'en-GB': 'British', 'en-US': 'American' } as const;
+
+function voice(id: string, offer: { grade: string | null; installed: boolean }): AssistantVoice {
+  const language = LANGUAGE_OF_PREFIX[id.charAt(0)] ?? 'en-US';
   const name = id.split('_')[1] ?? id;
   return {
     id,
     label: `${name.charAt(0).toUpperCase()}${name.slice(1)}`,
     language,
-    accent: accents[language],
+    accent: ACCENTS[language],
     gender: id.charAt(1) === 'f' ? 'female' : 'male',
-    grade,
-    installed,
+    grade: offer.grade,
+    installed: offer.installed,
     sizeBytes: VOICE_FILE_BYTES,
   };
 }
 
-export const SCRIPTED_VOICE_THAT_FAILS = 'bf_lily';
+const SCRIPTED_VOICE_THAT_FAILS = 'bf_lily';
 
 export function createScriptedVoiceCatalog(): VoiceCatalog {
   const voices = new Map<string, AssistantVoice>(
     [
-      voice('pm_alex', null, true),
-      voice('pm_santa', null, true),
-      voice('pf_dora', null, true),
-      voice('af_heart', 'A', false),
-      voice('af_bella', 'A-', false),
-      voice('am_michael', 'C+', false),
-      voice('bf_emma', 'B-', false),
-      voice('bm_george', 'C', false),
-      voice(SCRIPTED_VOICE_THAT_FAILS, 'D', false),
+      voice('pm_alex', { grade: null, installed: true }),
+      voice('pm_santa', { grade: null, installed: true }),
+      voice('pf_dora', { grade: null, installed: true }),
+      voice('af_heart', { grade: 'A', installed: false }),
+      voice('af_bella', { grade: 'A-', installed: false }),
+      voice('am_michael', { grade: 'C+', installed: false }),
+      voice('bf_emma', { grade: 'B-', installed: false }),
+      voice('bm_george', { grade: 'C', installed: false }),
+      voice(SCRIPTED_VOICE_THAT_FAILS, { grade: 'D', installed: false }),
     ].map((each) => [each.id, each]),
   );
   return {

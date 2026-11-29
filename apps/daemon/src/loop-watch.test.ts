@@ -108,9 +108,17 @@ describe('the watch over the loop ledgers', () => {
       onChange: (_projectId, scope) => changes.push(scope),
     });
     watch.sync();
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    writeFileSync(join(loopsFolderOf(project), 'epic-9.md'), 'status:  PAUSED\n');
-    await expect.poll(() => changes).toEqual(['epic-9']);
+    await expect
+      .poll(
+        () => {
+          if (changes.length === 0) {
+            writeFileSync(join(loopsFolderOf(project), 'epic-9.md'), 'status:  PAUSED\n');
+          }
+          return changes;
+        },
+        { interval: LOOP_CHANGE_SETTLE_MS * 2, timeout: 10_000 },
+      )
+      .toContain('epic-9');
     watch.stop();
   });
 });

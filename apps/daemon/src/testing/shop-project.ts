@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const FIXTURES = fileURLToPath(new URL('../fixtures', import.meta.url));
+const FIXTURES = fileURLToPath(new URL('../../fixtures', import.meta.url));
 const IGNORED = ['.env.local', 'CLAUDE.local.md', '.claude/projeto.local.json', '.claude/notas/'];
 
 export const SHOP_ADAPTER = {

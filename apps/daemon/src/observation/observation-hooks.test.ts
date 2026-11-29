@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, type ExecException } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingHttpHeaders } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -43,6 +43,11 @@ function hookConfig(address: string): string {
   return file;
 }
 
+function exitCodeOf(error: ExecException | null): number {
+  if (error === null) return 0;
+  return typeof error.code === 'number' ? error.code : 1;
+}
+
 function runHook(
   command: string,
   input: string,
@@ -55,7 +60,7 @@ function runHook(
       { env: { PATH: process.env.PATH ?? '', ...environment } },
       (error, stdout, stderr) => {
         resolve({
-          code: error ? (typeof error.code === 'number' ? error.code : 1) : 0,
+          code: exitCodeOf(error),
           output: stdout + stderr,
         });
       },

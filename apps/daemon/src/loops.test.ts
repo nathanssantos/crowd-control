@@ -43,7 +43,9 @@ describe('reading the loops of a project', () => {
     writeLedger(project, 'epic-9');
     const reader = createLoopReader(options);
     expect(await reader.list(project)).toEqual({ available: false, loops: [], unreadable: [] });
-    await expect(reader.read(project, 'epic-9')).rejects.toBeInstanceOf(LoopSkillMissing);
+    await expect(reader.read({ projectPath: project, scope: 'epic-9' })).rejects.toBeInstanceOf(
+      LoopSkillMissing,
+    );
   });
 
   it('the list comes from the skill of the project, with the counts of each loop', async () => {
@@ -68,7 +70,7 @@ describe('reading the loops of a project', () => {
     const { project, options } = workspace();
     installSkill(join(project, '.claude', 'skills'));
     writeLedger(project, 'epic-9');
-    const ledger = await createLoopReader(options).read(project, 'epic-9');
+    const ledger = await createLoopReader(options).read({ projectPath: project, scope: 'epic-9' });
     expect(ledger).toMatchObject({
       scope: 'epic-9',
       status: 'PAUSED',
@@ -107,7 +109,7 @@ describe('reading the loops of a project', () => {
     installSkill(join(project, '.claude', 'skills'));
     writeLedger(project, 'epic-9');
     const reader = createLoopReader(options);
-    const before = await reader.read(project, 'epic-9');
+    const before = await reader.read({ projectPath: project, scope: 'epic-9' });
     expect(before.items).toHaveLength(5);
     expect(before.ready).toEqual(['3']);
 
@@ -118,7 +120,7 @@ describe('reading the loops of a project', () => {
       .concat('| 6 | Release notes | open | docs | 4 |\n');
     writeFileSync(file, replanned);
 
-    const after = await reader.read(project, 'epic-9');
+    const after = await reader.read({ projectPath: project, scope: 'epic-9' });
     expect(after.items.map((item) => [item.number, item.state, item.deps])).toEqual([
       ['1', 'done', []],
       ['2', 'in progress', ['1']],
@@ -137,10 +139,15 @@ describe('reading the loops of a project', () => {
     installSkill(join(project, '.claude', 'skills'));
     writeLedger(project, 'epic-9');
     const reader = createLoopReader(options);
-    const ledger = await reader.markItem(project, 'epic-9', '3', 'done');
+    const ledger = await reader.markItem(
+      { projectPath: project, scope: 'epic-9' },
+      { itemNumber: '3', state: 'done' },
+    );
     expect(ledger.items.find((item) => item.number === '3')?.state).toBe('done');
     expect(
-      (await reader.read(project, 'epic-9')).items.find((item) => item.number === '3')?.state,
+      (await reader.read({ projectPath: project, scope: 'epic-9' })).items.find(
+        (item) => item.number === '3',
+      )?.state,
     ).toBe('done');
   });
 
@@ -150,14 +157,20 @@ describe('reading the loops of a project', () => {
     writeLedger(project, 'epic-9');
     const reader = createLoopReader(options);
     expect(
-      (await reader.markItem(project, 'epic-9', '1', 'open')).items.find(
-        (item) => item.number === '1',
-      )?.state,
+      (
+        await reader.markItem(
+          { projectPath: project, scope: 'epic-9' },
+          { itemNumber: '1', state: 'open' },
+        )
+      ).items.find((item) => item.number === '1')?.state,
     ).toBe('open');
     expect(
-      (await reader.markItem(project, 'epic-9', '5', 'dropped')).items.find(
-        (item) => item.number === '5',
-      )?.state,
+      (
+        await reader.markItem(
+          { projectPath: project, scope: 'epic-9' },
+          { itemNumber: '5', state: 'dropped' },
+        )
+      ).items.find((item) => item.number === '5')?.state,
     ).toBe('dropped');
   });
 
@@ -167,12 +180,18 @@ describe('reading the loops of a project', () => {
     writeLedger(project, 'epic-9');
     const reader = createLoopReader(options);
     const before = readFileSync(join(project, '.claude', 'loops', 'epic-9.md'), 'utf8');
-    await expect(reader.markItem(project, 'epic-9', '42', 'done')).rejects.toThrow(
-      'item 42 não encontrado no ledger',
-    );
-    await expect(reader.markItem(project, 'epic-9', '3; rm -rf', 'done')).rejects.toBeInstanceOf(
-      LoopNotFound,
-    );
+    await expect(
+      reader.markItem(
+        { projectPath: project, scope: 'epic-9' },
+        { itemNumber: '42', state: 'done' },
+      ),
+    ).rejects.toThrow('item 42 não encontrado no ledger');
+    await expect(
+      reader.markItem(
+        { projectPath: project, scope: 'epic-9' },
+        { itemNumber: '3; rm -rf', state: 'done' },
+      ),
+    ).rejects.toBeInstanceOf(LoopNotFound);
     expect(readFileSync(join(project, '.claude', 'loops', 'epic-9.md'), 'utf8')).toBe(before);
   });
 
@@ -181,10 +200,12 @@ describe('reading the loops of a project', () => {
     installSkill(join(project, '.claude', 'skills'));
     writeLedger(project, 'epic-9');
     const reader = createLoopReader(options);
-    const closed = await reader.setStatus(project, 'epic-9', 'done');
+    const closed = await reader.setStatus({ projectPath: project, scope: 'epic-9' }, 'done');
     expect(closed).toMatchObject({ status: 'DONE', endedAt: '2026-11-25T12:00:00Z' });
     expect((await reader.list(project)).loops[0]?.status).toBe('DONE');
-    expect((await reader.setStatus(project, 'epic-9', 'paused')).status).toBe('PAUSED');
+    expect(
+      (await reader.setStatus({ projectPath: project, scope: 'epic-9' }, 'paused')).status,
+    ).toBe('PAUSED');
   });
 
   it('a loop is paused with the question that waits, through the command of the skill', async () => {
@@ -193,7 +214,10 @@ describe('reading the loops of a project', () => {
     writeLedger(project, 'epic-9');
     const file = join(project, '.claude', 'loops', 'epic-9.md');
     writeFileSync(file, readFileSync(file, 'utf8').replace('status:  PAUSED', 'status:  RUNNING'));
-    const paused = await createLoopReader(options).pause(project, 'epic-9', 'Which tax rule?');
+    const paused = await createLoopReader(options).pause(
+      { projectPath: project, scope: 'epic-9' },
+      'Which tax rule?',
+    );
     expect(paused.status).toBe('PAUSED');
     expect(paused.questions[0]).toEqual({
       pauseNote: true,
@@ -208,7 +232,10 @@ describe('reading the loops of a project', () => {
     const { project, options } = workspace();
     installSkill(join(project, '.claude', 'skills'));
     writeLedger(project, 'epic-9');
-    const resumed = await createLoopReader(options).resume(project, 'epic-9');
+    const resumed = await createLoopReader(options).resume({
+      projectPath: project,
+      scope: 'epic-9',
+    });
     expect(resumed).toMatchObject({ status: 'RUNNING', lastTick: '2026-11-25T12:00:00Z' });
   });
 
@@ -217,13 +244,13 @@ describe('reading the loops of a project', () => {
     installSkill(join(project, '.claude', 'skills'));
     writeLedger(project, 'epic-9');
     const reader = createLoopReader(options);
-    const before = await reader.read(project, 'epic-9');
+    const before = await reader.read({ projectPath: project, scope: 'epic-9' });
     expect(before.modes).toEqual([
       { name: 'economic', limits: { devTotal: 1, devPerLane: 1, reviewers: 3 } },
       { name: 'balanced', limits: { devTotal: 5, devPerLane: 1, reviewers: 5 } },
       { name: 'performance', limits: { devTotal: null, devPerLane: null, reviewers: null } },
     ]);
-    const changed = await reader.setMode(project, 'epic-9', 'economic');
+    const changed = await reader.setMode({ projectPath: project, scope: 'epic-9' }, 'economic');
     expect(changed).toMatchObject({ mode: 'economic', limits: { devTotal: 1 } });
   });
 
@@ -231,9 +258,9 @@ describe('reading the loops of a project', () => {
     const { project, options } = workspace();
     installSkill(join(project, '.claude', 'skills'));
     writeLedger(project, 'epic-9');
-    await expect(createLoopReader(options).setMode(project, 'epic-9', 'turbo')).rejects.toThrow(
-      'modo desconhecido: turbo',
-    );
+    await expect(
+      createLoopReader(options).setMode({ projectPath: project, scope: 'epic-9' }, 'turbo'),
+    ).rejects.toThrow('modo desconhecido: turbo');
   });
 
   it('a loop that is running right now is not changed from the panel', async () => {
@@ -246,21 +273,28 @@ describe('reading the loops of a project', () => {
       ...options,
       now: () => new Date('2026-11-20T11:02:00Z'),
     });
-    await expect(whileItBeats.markItem(project, 'epic-9', '3', 'done')).rejects.toBeInstanceOf(
-      LoopChangeRefused,
-    );
-    await expect(whileItBeats.setStatus(project, 'epic-9', 'done')).rejects.toBeInstanceOf(
-      LoopChangeRefused,
-    );
-    await expect(whileItBeats.pause(project, 'epic-9', 'Why?')).rejects.toBeInstanceOf(
-      LoopChangeRefused,
-    );
-    await expect(whileItBeats.resume(project, 'epic-9')).rejects.toBeInstanceOf(LoopChangeRefused);
-    await expect(whileItBeats.setMode(project, 'epic-9', 'economic')).rejects.toBeInstanceOf(
-      LoopChangeRefused,
-    );
+    await expect(
+      whileItBeats.markItem(
+        { projectPath: project, scope: 'epic-9' },
+        { itemNumber: '3', state: 'done' },
+      ),
+    ).rejects.toBeInstanceOf(LoopChangeRefused);
+    await expect(
+      whileItBeats.setStatus({ projectPath: project, scope: 'epic-9' }, 'done'),
+    ).rejects.toBeInstanceOf(LoopChangeRefused);
+    await expect(
+      whileItBeats.pause({ projectPath: project, scope: 'epic-9' }, 'Why?'),
+    ).rejects.toBeInstanceOf(LoopChangeRefused);
+    await expect(
+      whileItBeats.resume({ projectPath: project, scope: 'epic-9' }),
+    ).rejects.toBeInstanceOf(LoopChangeRefused);
+    await expect(
+      whileItBeats.setMode({ projectPath: project, scope: 'epic-9' }, 'economic'),
+    ).rejects.toBeInstanceOf(LoopChangeRefused);
     const longAfter = createLoopReader({ ...options, now: () => new Date('2026-11-25T11:02:00Z') });
-    expect((await longAfter.setStatus(project, 'epic-9', 'done')).status).toBe('DONE');
+    expect(
+      (await longAfter.setStatus({ projectPath: project, scope: 'epic-9' }, 'done')).status,
+    ).toBe('DONE');
   });
 
   it('the personal copy of the skill wins over the copy of the project', async () => {
@@ -279,9 +313,15 @@ describe('reading the loops of a project', () => {
     const { project, options } = workspace();
     installSkill(join(project, '.claude', 'skills'));
     const reader = createLoopReader(options);
-    await expect(reader.read(project, '../../etc/passwd')).rejects.toBeInstanceOf(LoopNotFound);
-    await expect(reader.read(project, '.hidden')).rejects.toBeInstanceOf(LoopNotFound);
-    await expect(reader.read(project, 'missing')).rejects.toBeInstanceOf(LoopNotFound);
+    await expect(
+      reader.read({ projectPath: project, scope: '../../etc/passwd' }),
+    ).rejects.toBeInstanceOf(LoopNotFound);
+    await expect(reader.read({ projectPath: project, scope: '.hidden' })).rejects.toBeInstanceOf(
+      LoopNotFound,
+    );
+    await expect(reader.read({ projectPath: project, scope: 'missing' })).rejects.toBeInstanceOf(
+      LoopNotFound,
+    );
   });
 
   it('the list is read again only when a ledger changed', async () => {
@@ -326,6 +366,8 @@ describe('reading the loops of a project', () => {
       run: () => Promise.resolve('{"schemaVersion":2}'),
     });
     await expect(reader.list(project)).rejects.toBeInstanceOf(LoopBridgeFailed);
-    await expect(reader.read(project, 'epic-9')).rejects.toBeInstanceOf(LoopBridgeFailed);
+    await expect(reader.read({ projectPath: project, scope: 'epic-9' })).rejects.toBeInstanceOf(
+      LoopBridgeFailed,
+    );
   });
 });

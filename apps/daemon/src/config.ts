@@ -38,48 +38,59 @@ export interface DaemonConfig {
   python: string;
 }
 
-export function configFromEnvironment(environment: NodeJS.ProcessEnv): DaemonConfig {
+function oneOf<T extends string>(
+  value: string,
+  { variable, choices }: { variable: string; choices: readonly T[] },
+): T {
+  if (!(choices as readonly string[]).includes(value)) {
+    throw new Error(`${variable} is not one of ${choices.join(', ')}: ${value}`);
+  }
+  return value as T;
+}
+
+function portOf(environment: NodeJS.ProcessEnv): number {
   const port = Number(environment.CROWD_CONTROL_PORT ?? DEFAULT_PORT);
   if (!Number.isInteger(port) || port < 1 || port > 65_535) {
     throw new Error(
       `CROWD_CONTROL_PORT is not a valid port: ${environment.CROWD_CONTROL_PORT ?? ''}`,
     );
   }
-  const engine = environment.CROWD_CONTROL_ENGINE ?? 'claude-code';
-  if (!isEngine(engine)) {
-    throw new Error(`CROWD_CONTROL_ENGINE is not one of ${ENGINES.join(', ')}: ${engine}`);
-  }
-  const assistant =
-    environment.CROWD_CONTROL_ASSISTANT ?? (engine === 'scripted' ? 'scripted' : 'native');
-  if (!isAssistantMode(assistant)) {
-    throw new Error(
-      `CROWD_CONTROL_ASSISTANT is not one of ${ASSISTANT_MODES.join(', ')}: ${assistant}`,
-    );
-  }
-  const assistantBrain = environment.CROWD_CONTROL_ASSISTANT_BRAIN ?? 'real';
-  if (!isAssistantBrain(assistantBrain)) {
-    throw new Error(
-      `CROWD_CONTROL_ASSISTANT_BRAIN is not one of ${ASSISTANT_BRAINS.join(', ')}: ${assistantBrain}`,
-    );
-  }
-  const assistantSimulation = environment.CROWD_CONTROL_ASSISTANT_SIMULATION ?? 'off';
-  if (!(ASSISTANT_SIMULATIONS as readonly string[]).includes(assistantSimulation)) {
-    throw new Error(
-      `CROWD_CONTROL_ASSISTANT_SIMULATION is not one of ${ASSISTANT_SIMULATIONS.join(', ')}: ${assistantSimulation}`,
-    );
-  }
+  return port;
+}
+
+function modesOf(
+  environment: NodeJS.ProcessEnv,
+): Pick<DaemonConfig, 'engine' | 'assistant' | 'assistantBrain' | 'assistantSimulation'> {
+  const engine = oneOf(environment.CROWD_CONTROL_ENGINE ?? 'claude-code', {
+    variable: 'CROWD_CONTROL_ENGINE',
+    choices: ENGINES,
+  });
+  const assistant = oneOf(
+    environment.CROWD_CONTROL_ASSISTANT ?? (engine === 'scripted' ? 'scripted' : 'native'),
+    { variable: 'CROWD_CONTROL_ASSISTANT', choices: ASSISTANT_MODES },
+  );
+  const assistantBrain = oneOf(environment.CROWD_CONTROL_ASSISTANT_BRAIN ?? 'real', {
+    variable: 'CROWD_CONTROL_ASSISTANT_BRAIN',
+    choices: ASSISTANT_BRAINS,
+  });
+  const assistantSimulation = oneOf(environment.CROWD_CONTROL_ASSISTANT_SIMULATION ?? 'off', {
+    variable: 'CROWD_CONTROL_ASSISTANT_SIMULATION',
+    choices: ASSISTANT_SIMULATIONS,
+  });
+  return { engine, assistant, assistantBrain, assistantSimulation };
+}
+
+function foldersOf(
+  environment: NodeJS.ProcessEnv,
+): Pick<
+  DaemonConfig,
+  | 'browseRoot'
+  | 'dataDirectory'
+  | 'webDistDirectory'
+  | 'personalSkillsDirectory'
+  | 'claudeConfigDirectory'
+> {
   return {
-    port,
-    engine,
-    assistant,
-    assistantBrain,
-    assistantSimulation: assistantSimulation as AssistantSimulation,
-    assistantHome: optionalPath(environment.CROWD_CONTROL_ASSISTANT_HOME),
-    helperBinary: optionalPath(environment.CROWD_CONTROL_HELPER_BINARY),
-    helperWindowState: optionalPath(environment.CROWD_CONTROL_HELPER_WINDOW_STATE),
-    ownerPid: optionalPid(environment.CROWD_CONTROL_OWNER_PID),
-    systemAlerts: environment.CROWD_CONTROL_SYSTEM_ALERTS !== 'off',
-    watchesSources: environment.CROWD_CONTROL_SOURCE_WATCH !== 'off',
     browseRoot: resolve(environment.CROWD_CONTROL_BROWSE_ROOT ?? homedir()),
     dataDirectory: resolve(environment.CROWD_CONTROL_HOME ?? join(homedir(), DATA_FOLDER)),
     webDistDirectory: resolve(
@@ -90,6 +101,21 @@ export function configFromEnvironment(environment: NodeJS.ProcessEnv): DaemonCon
       environment.CROWD_CONTROL_PERSONAL_SKILLS ?? join(homedir(), '.claude', 'skills'),
     ),
     claudeConfigDirectory: resolve(environment.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude')),
+  };
+}
+
+export function configFromEnvironment(environment: NodeJS.ProcessEnv): DaemonConfig {
+  const port = portOf(environment);
+  return {
+    port,
+    ...modesOf(environment),
+    assistantHome: optionalPath(environment.CROWD_CONTROL_ASSISTANT_HOME),
+    helperBinary: optionalPath(environment.CROWD_CONTROL_HELPER_BINARY),
+    helperWindowState: optionalPath(environment.CROWD_CONTROL_HELPER_WINDOW_STATE),
+    ownerPid: optionalPid(environment.CROWD_CONTROL_OWNER_PID),
+    systemAlerts: environment.CROWD_CONTROL_SYSTEM_ALERTS !== 'off',
+    watchesSources: environment.CROWD_CONTROL_SOURCE_WATCH !== 'off',
+    ...foldersOf(environment),
     python: environment.CROWD_CONTROL_PYTHON ?? 'python3',
     developmentOrigins: (environment.CROWD_CONTROL_DEV_ORIGINS ?? '')
       .split(',')
@@ -109,16 +135,4 @@ function optionalPid(value: string | undefined): number | null {
 
 function optionalPath(value: string | undefined): string | null {
   return value === undefined || value === '' ? null : resolve(value);
-}
-
-function isAssistantBrain(value: string): value is AssistantBrainChoice {
-  return (ASSISTANT_BRAINS as readonly string[]).includes(value);
-}
-
-function isEngine(value: string): value is Engine {
-  return (ENGINES as readonly string[]).includes(value);
-}
-
-function isAssistantMode(value: string): value is AssistantMode {
-  return (ASSISTANT_MODES as readonly string[]).includes(value);
 }

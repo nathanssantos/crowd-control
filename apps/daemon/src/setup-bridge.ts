@@ -75,59 +75,68 @@ export interface SetupBridgeOptions {
   personalSkillsDirectory: string;
 }
 
+function skillOf(options: SetupBridgeOptions, projectPath: string): string | null {
+  if (!existsSync(join(projectPath, TEAM_ADAPTER))) return null;
+  return skillDirectoryWith(options, { projectPath, skill: SETUP_SKILL, file: DOCTOR_SCRIPT });
+}
+
+interface BridgeQuestion<T> {
+  projectPath: string;
+  argumentsList: string[];
+  schema: z.ZodType<T>;
+}
+
+async function answer<T>(
+  options: SetupBridgeOptions,
+  { projectPath, argumentsList, schema }: BridgeQuestion<T>,
+): Promise<T> {
+  let output: string;
+  try {
+    output = await options.run(argumentsList, {
+      cwd: projectPath,
+      timeoutMs: BRIDGE_TIMEOUT_MS,
+    });
+  } catch {
+    throw new SetupCheckFailed('The setup skill did not answer.');
+  }
+  const parsed = schema.safeParse(jsonOrNull(output));
+  if (!parsed.success) throw new SetupCheckFailed('The setup skill answered in another format.');
+  return parsed.data;
+}
+
 export function createSetupBridge(options: SetupBridgeOptions): SetupBridge {
-  function skillOf(projectPath: string): string | null {
-    if (!existsSync(join(projectPath, TEAM_ADAPTER))) return null;
-    return skillDirectoryWith(options, projectPath, SETUP_SKILL, DOCTOR_SCRIPT);
-  }
-
-  async function answer<T>(
-    projectPath: string,
-    argumentsList: string[],
-    schema: z.ZodType<T>,
-  ): Promise<T> {
-    let output: string;
-    try {
-      output = await options.run(argumentsList, {
-        cwd: projectPath,
-        timeoutMs: BRIDGE_TIMEOUT_MS,
-      });
-    } catch {
-      throw new SetupCheckFailed('The setup skill did not answer.');
-    }
-    const parsed = schema.safeParse(jsonOrNull(output));
-    if (!parsed.success) throw new SetupCheckFailed('The setup skill answered in another format.');
-    return parsed.data;
-  }
-
   return {
     async describe(projectPath) {
-      const skill = skillOf(projectPath);
+      const skill = skillOf(options, projectPath);
       if (!skill) return null;
-      const described = await answer(
+      const described = await answer(options, {
         projectPath,
-        [...ISOLATED, SETUP_BRIDGE_SCRIPT, skill, 'describe'],
-        describedSchema,
-      );
+        argumentsList: [...ISOLATED, SETUP_BRIDGE_SCRIPT, skill, 'describe'],
+        schema: describedSchema,
+      });
       return described.configured ? described : null;
     },
 
     async defaultOf(projectPath, key) {
-      const skill = skillOf(projectPath);
+      const skill = skillOf(options, projectPath);
       if (!skill) return null;
-      const found = await answer(
+      const found = await answer(options, {
         projectPath,
-        [...ISOLATED, SETUP_BRIDGE_SCRIPT, skill, 'default', key],
-        defaultSchema,
-      );
+        argumentsList: [...ISOLATED, SETUP_BRIDGE_SCRIPT, skill, 'default', key],
+        schema: defaultSchema,
+      });
       return found.value ?? null;
     },
 
     async noteConflicts(projectPath) {
-      const skill = skillOf(projectPath);
+      const skill = skillOf(options, projectPath);
       const script = skill ? join(skill, CONFLICTS_SCRIPT) : null;
       if (!script || !existsSync(script)) return [];
-      return answer(projectPath, [...WITHOUT_BYTECODE, script, '--json'], conflictsSchema);
+      return answer(options, {
+        projectPath,
+        argumentsList: [...WITHOUT_BYTECODE, script, '--json'],
+        schema: conflictsSchema,
+      });
     },
   };
 }

@@ -44,7 +44,10 @@ function writeIfMissing(path: string, text: string): void {
   if (!existsSync(path)) writeFileSync(path, text);
 }
 
-export async function commitHomeChange(home: string, message: string, git: RunGit = runGit) {
+export async function commitHomeChange(
+  { home, message }: { home: string; message: string },
+  git: RunGit = runGit,
+) {
   const changes = await git(home, ['status', '--porcelain']);
   if (changes.trim().length === 0) return false;
   await git(home, ['add', '-A']);
@@ -62,6 +65,6 @@ export async function ensureAssistantHome(home: string, git: RunGit = runGit): P
   writeIfMissing(join(home, 'projects', '.gitkeep'), '');
   if (existsSync(join(home, '.git'))) return home;
   await git(home, ['init', '-q']);
-  await commitHomeChange(home, FIRST_COMMIT, git);
+  await commitHomeChange({ home, message: FIRST_COMMIT }, git);
   return home;
 }

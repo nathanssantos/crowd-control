@@ -104,6 +104,22 @@ function titleOfPrompt(prompt: string): string | null {
   return oneLine(text, TITLE_LENGTH);
 }
 
+function notificationHappened(raw: unknown): Happened | null {
+  const notification = notificationSchema.parse(raw);
+  if (notification.notification_type === IDLE_NOTIFICATION) return { kind: 'went_idle' };
+  return ASKING_NOTIFICATIONS.has(notification.notification_type)
+    ? { kind: 'reminded', message: oneLine(notification.message, ASKED_TEXT_LENGTH) }
+    : null;
+}
+
+function agentHappened(common: z.infer<typeof commonSchema>): Happened | null {
+  if (!common.agent_id) return null;
+  if (common.hook_event_name === 'SubagentStop') {
+    return { kind: 'agent_stopped', agentId: common.agent_id };
+  }
+  return { kind: 'agent_started', agentId: common.agent_id, agentType: common.agent_type ?? null };
+}
+
 function happenedIn(raw: unknown, common: z.infer<typeof commonSchema>): Happened | null {
   switch (common.hook_event_name) {
     case 'SessionStart':
@@ -116,13 +132,8 @@ function happenedIn(raw: unknown, common: z.infer<typeof commonSchema>): Happene
     }
     case 'PostToolBatch':
       return { kind: 'acted' };
-    case 'Notification': {
-      const notification = notificationSchema.parse(raw);
-      if (notification.notification_type === IDLE_NOTIFICATION) return { kind: 'went_idle' };
-      return ASKING_NOTIFICATIONS.has(notification.notification_type)
-        ? { kind: 'reminded', message: oneLine(notification.message, ASKED_TEXT_LENGTH) }
-        : null;
-    }
+    case 'Notification':
+      return notificationHappened(raw);
     case 'Stop':
       return {
         kind: 'finished',
@@ -132,15 +143,8 @@ function happenedIn(raw: unknown, common: z.infer<typeof commonSchema>): Happene
     case 'StopFailure':
       return { kind: 'finished', failed: true, nothingInBackground: false };
     case 'SubagentStart':
-      return common.agent_id
-        ? {
-            kind: 'agent_started',
-            agentId: common.agent_id,
-            agentType: common.agent_type ?? null,
-          }
-        : null;
     case 'SubagentStop':
-      return common.agent_id ? { kind: 'agent_stopped', agentId: common.agent_id } : null;
+      return agentHappened(common);
     case 'SessionEnd':
       return { kind: 'ended' };
     default:

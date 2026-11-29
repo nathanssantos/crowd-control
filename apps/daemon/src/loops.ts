@@ -36,19 +36,24 @@ export interface LoopReaderOptions {
   run?: RunPython;
 }
 
+export interface LoopAt {
+  projectPath: string;
+  scope: string;
+}
+
+export interface LoopItemChange {
+  itemNumber: string;
+  state: LoopItemState;
+}
+
 export interface LoopReader {
   list: (projectPath: string) => Promise<LoopsResponse>;
-  read: (projectPath: string, scope: string) => Promise<LoopLedger>;
-  markItem: (
-    projectPath: string,
-    scope: string,
-    itemNumber: string,
-    state: LoopItemState,
-  ) => Promise<LoopLedger>;
-  setStatus: (projectPath: string, scope: string, status: LoopClosing) => Promise<LoopLedger>;
-  pause: (projectPath: string, scope: string, question: string) => Promise<LoopLedger>;
-  resume: (projectPath: string, scope: string) => Promise<LoopLedger>;
-  setMode: (projectPath: string, scope: string, mode: string) => Promise<LoopLedger>;
+  read: (loop: LoopAt) => Promise<LoopLedger>;
+  markItem: (loop: LoopAt, change: LoopItemChange) => Promise<LoopLedger>;
+  setStatus: (loop: LoopAt, status: LoopClosing) => Promise<LoopLedger>;
+  pause: (loop: LoopAt, question: string) => Promise<LoopLedger>;
+  resume: (loop: LoopAt) => Promise<LoopLedger>;
+  setMode: (loop: LoopAt, mode: string) => Promise<LoopLedger>;
 }
 
 export function loopReaderOptions(
@@ -62,95 +67,98 @@ export function loopReaderOptions(
   };
 }
 
+type Bridge = (projectPath: string, argumentsList: string[]) => Promise<string>;
+
+interface LoopBridge {
+  options: LoopReaderOptions;
+  bridge: Bridge;
+  skillDirectory: (projectPath: string) => string | null;
+}
+
+function skillOf({ skillDirectory }: LoopBridge, { projectPath, scope }: LoopAt): string {
+  if (!SCOPE_PATTERN.test(scope)) throw new LoopNotFound(scope);
+  const skill = skillDirectory(projectPath);
+  if (!skill) throw new LoopSkillMissing(projectPath);
+  if (!existsSync(join(loopsDirectory(projectPath), scope + LEDGER_SUFFIX))) {
+    throw new LoopNotFound(scope);
+  }
+  return skill;
+}
+
+async function readLedger(loopBridge: LoopBridge, loop: LoopAt): Promise<LoopLedger> {
+  const skill = skillOf(loopBridge, loop);
+  return answerOf(loopBridge.bridge(loop.projectPath, [skill, 'show', loop.scope]), (raw) =>
+    loopLedgerSchema.parse(raw),
+  );
+}
+
+async function changed(
+  loopBridge: LoopBridge,
+  { loop, change }: { loop: LoopAt; change: string[] },
+): Promise<LoopLedger> {
+  const now = loopBridge.options.now();
+  const skill = skillOf(loopBridge, loop);
+  const before = await answerOf(
+    loopBridge.bridge(loop.projectPath, [skill, 'show', loop.scope]),
+    (raw) => loopLedgerSchema.parse(raw),
+  );
+  if (loopStatus(before, now).kind === 'running') {
+    throw new LoopChangeRefused(
+      'This loop is running now. Ask the agent that runs it, or wait for it to stop.',
+    );
+  }
+  const answer = await answerOf(loopBridge.bridge(loop.projectPath, [skill, ...change]), (raw) =>
+    z.union([refusedChangeSchema, loopLedgerSchema]).parse(raw),
+  );
+  if ('refused' in answer) throw new LoopChangeRefused(answer.refused);
+  return answer;
+}
+
+function createListing(loopBridge: LoopBridge): LoopReader['list'] {
+  const listings = new Map<string, { signature: string; response: LoopsResponse }>();
+  return async (projectPath) => {
+    const skill = loopBridge.skillDirectory(projectPath);
+    if (!skill) return { available: false, loops: [], unreadable: [] };
+    const signature = `${skill}\u0000${ledgersSignature(projectPath)}`;
+    const known = listings.get(projectPath);
+    if (known?.signature === signature) return known.response;
+    const listing = await answerOf(loopBridge.bridge(projectPath, [skill, 'list']), (raw) =>
+      loopListingSchema.parse(raw),
+    );
+    const response = { available: true, loops: listing.loops, unreadable: listing.unreadable };
+    listings.set(projectPath, { signature, response });
+    return response;
+  };
+}
+
 export function createLoopReader(options: LoopReaderOptions): LoopReader {
   const run = options.run ?? pythonRunner(options.python);
-  const bridge = (projectPath: string, argumentsList: string[]) =>
-    run(['-I', options.bridgeScript, ...argumentsList], {
-      cwd: projectPath,
-      timeoutMs: BRIDGE_TIMEOUT_MS,
-    });
-  const listings = new Map<string, { signature: string; response: LoopsResponse }>();
-
-  function skillDirectory(projectPath: string): string | null {
-    return skillDirectoryWith(options, projectPath, LOOP_SKILL, LEDGER_SCRIPT);
-  }
-
-  function skillOf(projectPath: string, scope: string): string {
-    if (!SCOPE_PATTERN.test(scope)) throw new LoopNotFound(scope);
-    const skill = skillDirectory(projectPath);
-    if (!skill) throw new LoopSkillMissing(projectPath);
-    if (!existsSync(join(loopsDirectory(projectPath), scope + LEDGER_SUFFIX))) {
-      throw new LoopNotFound(scope);
-    }
-    return skill;
-  }
-
-  async function changed(
-    projectPath: string,
-    scope: string,
-    change: string[],
-    now: Date,
-  ): Promise<LoopLedger> {
-    const skill = skillOf(projectPath, scope);
-    const before = await answerOf(bridge(projectPath, [skill, 'show', scope]), (raw) =>
-      loopLedgerSchema.parse(raw),
-    );
-    if (loopStatus(before, now).kind === 'running') {
-      throw new LoopChangeRefused(
-        'This loop is running now. Ask the agent that runs it, or wait for it to stop.',
-      );
-    }
-    const answer = await answerOf(bridge(projectPath, [skill, ...change]), (raw) =>
-      z.union([refusedChangeSchema, loopLedgerSchema]).parse(raw),
-    );
-    if ('refused' in answer) throw new LoopChangeRefused(answer.refused);
-    return answer;
-  }
+  const loopBridge: LoopBridge = {
+    options,
+    bridge: (projectPath, argumentsList) =>
+      run(['-I', options.bridgeScript, ...argumentsList], {
+        cwd: projectPath,
+        timeoutMs: BRIDGE_TIMEOUT_MS,
+      }),
+    skillDirectory: (projectPath) =>
+      skillDirectoryWith(options, { projectPath, skill: LOOP_SKILL, file: LEDGER_SCRIPT }),
+  };
 
   return {
-    async markItem(projectPath, scope, itemNumber, state) {
+    async markItem(loop, { itemNumber, state }) {
       if (!ITEM_NUMBER_PATTERN.test(itemNumber)) {
-        throw new LoopNotFound(`${scope} item ${itemNumber}`);
+        throw new LoopNotFound(`${loop.scope} item ${itemNumber}`);
       }
-      return changed(projectPath, scope, ['mark', scope, itemNumber, state], options.now());
+      return changed(loopBridge, { loop, change: ['mark', loop.scope, itemNumber, state] });
     },
-
-    setStatus(projectPath, scope, status) {
-      return changed(projectPath, scope, ['status', scope, LEDGER_STATUS[status]], options.now());
-    },
-
-    pause(projectPath, scope, question) {
-      return changed(projectPath, scope, ['pause', scope, question], options.now());
-    },
-
-    resume(projectPath, scope) {
-      return changed(projectPath, scope, ['resume', scope], options.now());
-    },
-
-    setMode(projectPath, scope, mode) {
-      return changed(projectPath, scope, ['mode', scope, mode], options.now());
-    },
-
-    async list(projectPath) {
-      const skill = skillDirectory(projectPath);
-      if (!skill) return { available: false, loops: [], unreadable: [] };
-      const signature = `${skill}\u0000${ledgersSignature(projectPath)}`;
-      const known = listings.get(projectPath);
-      if (known?.signature === signature) return known.response;
-      const listing = await answerOf(bridge(projectPath, [skill, 'list']), (raw) =>
-        loopListingSchema.parse(raw),
-      );
-      const response = { available: true, loops: listing.loops, unreadable: listing.unreadable };
-      listings.set(projectPath, { signature, response });
-      return response;
-    },
-
-    async read(projectPath, scope) {
-      const skill = skillOf(projectPath, scope);
-      return answerOf(bridge(projectPath, [skill, 'show', scope]), (raw) =>
-        loopLedgerSchema.parse(raw),
-      );
-    },
+    setStatus: (loop, status) =>
+      changed(loopBridge, { loop, change: ['status', loop.scope, LEDGER_STATUS[status]] }),
+    pause: (loop, question) =>
+      changed(loopBridge, { loop, change: ['pause', loop.scope, question] }),
+    resume: (loop) => changed(loopBridge, { loop, change: ['resume', loop.scope] }),
+    setMode: (loop, mode) => changed(loopBridge, { loop, change: ['mode', loop.scope, mode] }),
+    list: createListing(loopBridge),
+    read: (loop) => readLedger(loopBridge, loop),
   };
 }
 

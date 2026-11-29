@@ -46,7 +46,11 @@ export function createSetupCheck(options: SetupCheckOptions): SetupCheck {
   const lastReports = new Map<string, SetupReport>();
 
   async function check(projectPath: string): Promise<SetupResponse> {
-    const skill = skillDirectoryWith(options, projectPath, SETUP_SKILL, DOCTOR_SCRIPT);
+    const skill = skillDirectoryWith(options, {
+      projectPath,
+      skill: SETUP_SKILL,
+      file: DOCTOR_SCRIPT,
+    });
     if (!skill) return { available: false, report: null };
     try {
       const output = await run([join(skill, DOCTOR_SCRIPT), '--json'], {

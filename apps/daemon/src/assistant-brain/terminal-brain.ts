@@ -115,7 +115,7 @@ export function mainThreadTexts(line: string): { key: string; text: string }[] {
   });
 }
 
-export class TranscriptFollower {
+class TranscriptFollower {
   private offset: number;
   private partial = '';
   private readonly seen = new Set<string>();
@@ -181,22 +181,60 @@ function sameWords(left: string, right: string): boolean {
   return normal(left) === normal(right);
 }
 
-export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrain {
+interface TypedVoice {
+  turnId: string;
+  text: string;
+}
+
+interface TerminalState {
+  turn: OpenTurn | null;
+  stopPolling: () => void;
+  lastContext: string | null;
+  typedTurns: number;
+  reportedModel: string | null;
+  typedVoice: TypedVoice[];
+  typedNotices: string[];
+}
+
+interface TerminalParts {
+  options: TerminalBrainOptions;
+  state: TerminalState;
+  listeners: Set<(event: BrainEvent) => void>;
+  emit: (event: BrainEvent) => void;
+  mask: (text: string) => string;
+  language: () => SpeechLanguage;
+}
+
+interface TurnSpeech {
+  speak: (open: OpenTurn, text: string) => void;
+  readNew: () => void;
+  fail: (turnId: string, reason: string) => void;
+  finish: () => void;
+}
+
+function createTerminalParts(options: TerminalBrainOptions): TerminalParts {
   const listeners = new Set<(event: BrainEvent) => void>();
-  const mask = options.mask ?? ((text: string) => text);
-  const language = options.language ?? ((): SpeechLanguage => 'pt-BR');
-  const every = options.every ?? interval;
-  const typedVoice: { turnId: string; text: string }[] = [];
-  const typedNotices: string[] = [];
-  let turn: OpenTurn | null = null;
-  let stopPolling: () => void = () => undefined;
-  let lastContext: string | null = null;
-  let typedTurns = 0;
-
-  const emit = (event: BrainEvent) => {
-    for (const listener of listeners) listener(event);
+  return {
+    options,
+    state: {
+      turn: null,
+      stopPolling: () => undefined,
+      lastContext: null,
+      typedTurns: 0,
+      reportedModel: null,
+      typedVoice: [],
+      typedNotices: [],
+    },
+    listeners,
+    emit: (event) => {
+      for (const listener of listeners) listener(event);
+    },
+    mask: options.mask ?? ((text: string) => text),
+    language: options.language ?? ((): SpeechLanguage => 'pt-BR'),
   };
+}
 
+function createReading({ options, state, emit, mask }: TerminalParts) {
   const speak = (open: OpenTurn, text: string) => {
     emit({
       kind: 'piece',
@@ -205,174 +243,196 @@ export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrai
     });
     open.spokenLength += text.length;
   };
-
   const take = (open: OpenTurn, block: string) => {
     const part = spokenPart(block, open.spokenLength);
     if (part.leftOut) open.leftOut = true;
     if (part.text !== '') speak(open, part.text);
   };
-
-  let reportedModel: string | null = null;
-
   const readNew = () => {
-    const open = turn;
+    const open = state.turn;
     if (open?.follower == null) return;
     for (const block of open.follower.read()) take(open, block);
     const model = open.follower.lastModel;
-    if (model !== null && model !== reportedModel) {
-      reportedModel = model;
+    if (model !== null && model !== state.reportedModel) {
+      state.reportedModel = model;
       options.seen?.({ model });
     }
   };
+  return { speak, readNew };
+}
 
-  const report = (from: TerminalReport) => {
-    const seen: TerminalSeen = {
-      ...(from.effort ? { effort: from.effort } : {}),
-      ...(from.permissionMode ? { permissionMode: from.permissionMode } : {}),
-    };
-    if (seen.effort !== undefined || seen.permissionMode !== undefined) options.seen?.(seen);
-  };
-
-  const run = (command: AssistantCommand) => options.commands.run(command);
-
+function createTurnSpeech(parts: TerminalParts): TurnSpeech {
+  const { options, state, emit, mask, language } = parts;
+  const { speak, readNew } = createReading(parts);
   const fail = (turnId: string, reason: string) => {
-    if (turn?.id === turnId) {
-      stopPolling();
-      turn = null;
+    if (state.turn?.id === turnId) {
+      state.stopPolling();
+      state.turn = null;
     }
     emit({ kind: 'failed', turnId, reason: mask(reason) });
   };
-
-  const typedInto = (target: TypingTarget | null, text: string) => {
-    if (target === null) return Promise.resolve({ outcome: 'failed' as const, message: NOT_TYPED });
-    if (target.kind === 'unreachable') {
-      return Promise.resolve({ outcome: 'failed' as const, message: target.message });
-    }
-    return target.kind === 'terminal'
-      ? run({ kind: 'type_into_terminal', terminalId: target.terminalId, text })
-      : run({ kind: 'type_into_session', sessionId: target.sessionId, text });
-  };
-
-  const typeIn = async (text: string, turnId: string | null) => {
-    const result = await typedInto(options.target(), text);
-    if (result.outcome !== 'done' && turnId !== null) {
-      const index = typedVoice.findIndex((each) => each.turnId === turnId);
-      if (index >= 0) typedVoice.splice(index, 1);
-      fail(turnId, result.message ?? NOT_TYPED);
-    }
-  };
-
   const finish = () => {
-    const open = turn;
+    const open = state.turn;
     if (open === null) return;
-    stopPolling();
+    state.stopPolling();
     readNew();
     const proposed = options.gate
       .items()
       .filter((item) => item.state === 'proposed' && !open.heldBefore.has(item.id));
     for (const item of proposed) speak(open, heldSentence(item.spoken, language()));
     if (open.leftOut) speak(open, restOnScreen(language()));
-    turn = null;
+    state.turn = null;
     emit({ kind: 'done', turnId: open.id, waitsForYou: options.waitsForYou() });
   };
+  return { speak, readNew, fail, finish };
+}
 
-  async function contextNow(): Promise<string | null> {
-    const context = options.context ? await options.context() : null;
-    const changed = context !== null && context !== lastContext;
-    lastContext = context;
-    return changed ? context : null;
-  }
+function reportSeen(options: TerminalBrainOptions, from: TerminalReport): void {
+  const seen: TerminalSeen = {
+    ...(from.effort ? { effort: from.effort } : {}),
+    ...(from.permissionMode ? { permissionMode: from.permissionMode } : {}),
+  };
+  if (seen.effort !== undefined || seen.permissionMode !== undefined) options.seen?.(seen);
+}
 
-  function originOf(prompt: string): { id: string; origin: Origin; text: string } {
-    const voice = typedVoice.findIndex((each) => sameWords(each.text, prompt));
-    if (voice >= 0) {
-      const [found] = typedVoice.splice(voice, 1);
-      return { id: found?.turnId ?? '', origin: 'voice', text: prompt };
-    }
-    const notice = typedNotices.findIndex((each) => sameWords(each, prompt));
-    if (notice >= 0) {
-      typedNotices.splice(notice, 1);
-      typedTurns += 1;
-      return { id: `terminal-service-${String(typedTurns)}`, origin: 'service', text: prompt };
-    }
-    typedTurns += 1;
-    return { id: `terminal-typed-${String(typedTurns)}`, origin: 'typed', text: prompt };
+function typedInto(
+  commands: CommandChannel,
+  { target, text }: { target: TypingTarget | null; text: string },
+) {
+  if (target === null) return Promise.resolve({ outcome: 'failed' as const, message: NOT_TYPED });
+  if (target.kind === 'unreachable') {
+    return Promise.resolve({ outcome: 'failed' as const, message: target.message });
   }
+  return target.kind === 'terminal'
+    ? commands.run({ kind: 'type_into_terminal', terminalId: target.terminalId, text })
+    : commands.run({ kind: 'type_into_session', sessionId: target.sessionId, text });
+}
+
+function createTyping({ options, state }: TerminalParts, speech: TurnSpeech) {
+  return async (text: string, turnId: string | null) => {
+    const result = await typedInto(options.commands, { target: options.target(), text });
+    if (result.outcome !== 'done' && turnId !== null) {
+      const index = state.typedVoice.findIndex((each) => each.turnId === turnId);
+      if (index >= 0) state.typedVoice.splice(index, 1);
+      speech.fail(turnId, result.message ?? NOT_TYPED);
+    }
+  };
+}
+
+async function contextNow({ options, state }: TerminalParts): Promise<string | null> {
+  const context = options.context ? await options.context() : null;
+  const changed = context !== null && context !== state.lastContext;
+  state.lastContext = context;
+  return changed ? context : null;
+}
+
+function originOf(state: TerminalState, prompt: string): { id: string; origin: Origin } {
+  const voice = state.typedVoice.findIndex((each) => sameWords(each.text, prompt));
+  if (voice >= 0) {
+    const [found] = state.typedVoice.splice(voice, 1);
+    return { id: found?.turnId ?? '', origin: 'voice' };
+  }
+  const notice = state.typedNotices.findIndex((each) => sameWords(each, prompt));
+  state.typedTurns += 1;
+  if (notice >= 0) {
+    state.typedNotices.splice(notice, 1);
+    return { id: `terminal-service-${String(state.typedTurns)}`, origin: 'service' };
+  }
+  return { id: `terminal-typed-${String(state.typedTurns)}`, origin: 'typed' };
+}
+
+async function extraContext(
+  parts: TerminalParts,
+  { utterance, words }: { utterance: UserUtterance | null; words: string | null },
+): Promise<string | null> {
+  const { options, mask } = parts;
+  const [context, decided, cards] = await Promise.all([
+    contextNow(parts),
+    utterance === null ? Promise.resolve(null) : options.noticeFor(utterance),
+    words !== null && options.attach ? options.attach(words) : Promise.resolve(null),
+  ]);
+  const found = [context, decided, cards].filter((part): part is string => part !== null);
+  return found.length === 0 ? null : mask(found.join('\n\n'));
+}
+
+function createPrompted(parts: TerminalParts, speech: TurnSpeech): TerminalBrain['prompted'] {
+  const { options, state, emit, mask } = parts;
+  const every = options.every ?? interval;
+  return async ({ prompt, transcriptPath, ...reported }) => {
+    reportSeen(options, reported);
+    if (state.turn !== null) speech.finish();
+    const { id, origin } = originOf(state, prompt);
+    const utterance = origin === 'voice' ? options.utteranceFor(prompt) : null;
+    if (origin === 'typed') options.gate.startTurn(null, prompt);
+    if (origin === 'service') options.gate.startTurn(null);
+    state.turn = {
+      id,
+      origin,
+      follower: transcriptPath === null ? null : new TranscriptFollower(transcriptPath),
+      spokenLength: 0,
+      leftOut: false,
+      heldBefore: heldIds(options.gate.items()),
+    };
+    if (origin !== 'voice') {
+      emit({ kind: 'started', turnId: id, text: mask(prompt), source: origin });
+    }
+    state.stopPolling();
+    state.stopPolling = every(POLL_MS, speech.readNew);
+    return extraContext(parts, { utterance, words: origin === 'service' ? null : prompt });
+  };
+}
+
+function interruptTarget(target: TypingTarget | null): AssistantCommand | null {
+  if (target === null || target.kind === 'unreachable') return null;
+  return target.kind === 'terminal'
+    ? { kind: 'interrupt_terminal', terminalId: target.terminalId }
+    : { kind: 'interrupt_session', sessionId: target.sessionId };
+}
+
+export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrain {
+  const parts = createTerminalParts(options);
+  const { state } = parts;
+  const speech = createTurnSpeech(parts);
+  const typeIn = createTyping(parts, speech);
 
   return {
     listen: (listener) => {
-      listeners.add(listener);
+      parts.listeners.add(listener);
       return () => {
-        listeners.delete(listener);
+        parts.listeners.delete(listener);
       };
     },
     send: (brainTurn: BrainTurn) => {
       const utterance = options.utteranceFor(brainTurn.text);
       options.gate.startTurn(utterance, utterance === null ? brainTurn.text : null);
-      typedVoice.push({ turnId: brainTurn.turnId, text: brainTurn.text });
+      state.typedVoice.push({ turnId: brainTurn.turnId, text: brainTurn.text });
       void typeIn(brainTurn.text, brainTurn.turnId);
     },
     interrupt: (turnId) => {
-      const target = options.target();
-      if (turn?.id !== turnId || target === null || target.kind === 'unreachable') return;
-      void run(
-        target.kind === 'terminal'
-          ? { kind: 'interrupt_terminal', terminalId: target.terminalId }
-          : { kind: 'interrupt_session', sessionId: target.sessionId },
-      );
+      const command = interruptTarget(options.target());
+      if (state.turn?.id !== turnId || command === null) return;
+      void options.commands.run(command);
     },
-    prompted: async ({ prompt, transcriptPath, ...reported }) => {
-      report(reported);
-      if (turn !== null) finish();
-      const { id, origin, text } = originOf(prompt);
-      const utterance = origin === 'voice' ? options.utteranceFor(text) : null;
-      if (origin === 'typed') options.gate.startTurn(null, text);
-      if (origin === 'service') options.gate.startTurn(null);
-      turn = {
-        id,
-        origin,
-        follower: transcriptPath === null ? null : new TranscriptFollower(transcriptPath),
-        spokenLength: 0,
-        leftOut: false,
-        heldBefore: heldIds(options.gate.items()),
-      };
-      if (origin !== 'voice') {
-        emit({
-          kind: 'started',
-          turnId: id,
-          text: mask(text),
-          source: origin === 'typed' ? 'typed' : 'service',
-        });
-      }
-      stopPolling();
-      stopPolling = every(POLL_MS, readNew);
-      const words = origin === 'service' ? null : text;
-      const [context, decided, cards] = await Promise.all([
-        contextNow(),
-        utterance === null ? Promise.resolve(null) : options.noticeFor(utterance),
-        words !== null && options.attach ? options.attach(words) : Promise.resolve(null),
-      ]);
-      const parts = [context, decided, cards].filter((part): part is string => part !== null);
-      return parts.length === 0 ? null : mask(parts.join('\n\n'));
-    },
+    prompted: createPrompted(parts, speech),
     stopped: (stop) => {
-      report(stop);
-      finish();
+      reportSeen(options, stop);
+      speech.finish();
     },
     closed: () => {
-      for (const waiting of typedVoice.splice(0)) fail(waiting.turnId, TERMINAL_CLOSED);
-      typedNotices.splice(0);
-      if (turn !== null) fail(turn.id, TERMINAL_CLOSED);
-      lastContext = null;
+      for (const waiting of state.typedVoice.splice(0))
+        speech.fail(waiting.turnId, TERMINAL_CLOSED);
+      state.typedNotices.splice(0);
+      if (state.turn !== null) speech.fail(state.turn.id, TERMINAL_CLOSED);
+      state.lastContext = null;
     },
     serviceTurn: (notice) => {
       const target = options.target();
       if (target === null || target.kind === 'unreachable') return false;
       const text = `${SERVICE_MARK} ${notice}`;
-      typedNotices.push(text);
+      state.typedNotices.push(text);
       void typeIn(text, null);
       return true;
     },
-    busy: () => turn !== null || typedVoice.length > 0 || typedNotices.length > 0,
+    busy: () => state.turn !== null || state.typedVoice.length > 0 || state.typedNotices.length > 0,
   };
 }

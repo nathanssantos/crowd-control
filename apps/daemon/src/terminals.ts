@@ -38,12 +38,27 @@ interface Ticket {
   expiry: NodeJS.Timeout;
 }
 
+function recordClosed(
+  options: TerminalsOptions,
+  payload: { terminalId: string; end: TerminalEnd; exitCode: number | null },
+): void {
+  options.record({ type: 'terminal.closed', payload });
+}
+
+function requireOpen(options: TerminalsOptions, terminalId: string): void {
+  const opening = terminalOpeningsIn(options.recorded()).find(
+    (candidate) => candidate.terminalId === terminalId,
+  );
+  if (!opening) throw new NotFound(`terminal ${terminalId}`);
+  if (opening.end !== null) throw new Refused('This terminal already ended.');
+}
+
+function exitCodeOf(ending: CloseTerminalBody): number | null {
+  return ending.end === 'exited' ? ending.exitCode : null;
+}
+
 export function createTerminals(options: TerminalsOptions): Terminals {
   const tickets = new Map<string, Ticket>();
-
-  function closed(terminalId: string, end: TerminalEnd, exitCode: number | null): void {
-    options.record({ type: 'terminal.closed', payload: { terminalId, end, exitCode } });
-  }
 
   function takeTicket(terminalId: string): Ticket | null {
     const ticket = tickets.get(terminalId);
@@ -51,6 +66,12 @@ export function createTerminals(options: TerminalsOptions): Terminals {
     tickets.delete(terminalId);
     clearTimeout(ticket.expiry);
     return ticket;
+  }
+
+  function dropUnfetched(terminalId: string): void {
+    if (takeTicket(terminalId)) {
+      recordClosed(options, { terminalId, end: 'never_fetched', exitCode: null });
+    }
   }
 
   return {
@@ -63,7 +84,7 @@ export function createTerminals(options: TerminalsOptions): Terminals {
       const opened = { terminalId, command, directory };
       options.record({ type: 'terminal.opened', payload: { ...opened, purpose } });
       const expiry = setTimeout(() => {
-        if (takeTicket(terminalId)) closed(terminalId, 'never_fetched', null);
+        dropUnfetched(terminalId);
       }, TICKET_LIFE_MS);
       expiry.unref();
       tickets.set(terminalId, { opened, expiry });
@@ -75,21 +96,15 @@ export function createTerminals(options: TerminalsOptions): Terminals {
     },
 
     close(terminalId, ending) {
-      const opening = terminalOpeningsIn(options.recorded()).find(
-        (candidate) => candidate.terminalId === terminalId,
-      );
-      if (!opening) throw new NotFound(`terminal ${terminalId}`);
-      if (opening.end !== null) throw new Refused('This terminal already ended.');
+      requireOpen(options, terminalId);
       takeTicket(terminalId);
-      closed(terminalId, ending.end, ending.end === 'exited' ? ending.exitCode : null);
+      recordClosed(options, { terminalId, end: ending.end, exitCode: exitCodeOf(ending) });
     },
 
     openings: () => terminalOpeningsIn(options.recorded()),
 
     closeAll() {
-      for (const terminalId of [...tickets.keys()]) {
-        if (takeTicket(terminalId)) closed(terminalId, 'never_fetched', null);
-      }
+      for (const terminalId of [...tickets.keys()]) dropUnfetched(terminalId);
     },
   };
 }

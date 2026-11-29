@@ -98,10 +98,10 @@ describe('a key in an environment file', () => {
     ['a commented key', '# TOKEN=old\n', '# TOKEN=old\nTOKEN=new\n'],
     ['a key with a longer name', 'TOKEN_B=1\n', 'TOKEN_B=1\nTOKEN=new\n'],
   ])('goes into %s without touching the rest', (_what, before, after) => {
-    expect(withKey(before, 'TOKEN', 'new')).toBe(after);
+    expect(withKey(before, { name: 'TOKEN', value: 'new' })).toBe(after);
   });
 
   it('keeps every character of the value', () => {
-    expect(withKey('', 'TOKEN', 'a$&=$1#b')).toBe('TOKEN=a$&=$1#b\n');
+    expect(withKey('', { name: 'TOKEN', value: 'a$&=$1#b' })).toBe('TOKEN=a$&=$1#b\n');
   });
 });

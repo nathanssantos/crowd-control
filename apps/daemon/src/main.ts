@@ -56,7 +56,10 @@ const manager = new WorkspaceManager({
   now,
 });
 const observation = createObservationServices({ config, manager, now });
-const access = createAccessPolicy(token, config.port, config.developmentOrigins);
+const access = createAccessPolicy(token, {
+  port: config.port,
+  developmentOrigins: config.developmentOrigins,
+});
 let assistantBrain: AssistantBrainServices | null = null;
 const runPython = pythonRunner(() => manager.snapshot().settings.skillsPython ?? config.python);
 const loops = createLoopReader({ ...loopReaderOptions(config), run: runPython });
@@ -240,6 +243,8 @@ function stopAndExit(): void {
   });
 }
 const stopWatchingOwner =
-  config.ownerPid === null ? () => undefined : watchOwner(config.ownerPid, stopAndExit);
+  config.ownerPid === null
+    ? () => undefined
+    : watchOwner(config.ownerPid, { ownerGone: stopAndExit });
 process.on('SIGINT', stopAndExit);
 process.on('SIGTERM', stopAndExit);

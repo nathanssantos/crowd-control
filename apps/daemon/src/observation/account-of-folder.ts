@@ -12,8 +12,10 @@ function realOf(path: string): string {
 
 export function accountOfFolder(
   configDirectory: string | null,
-  primaryConfigDirectory: string,
-  accounts: readonly Account[],
+  {
+    primaryConfigDirectory,
+    accounts,
+  }: { primaryConfigDirectory: string; accounts: readonly Account[] },
 ): string | null {
   if (configDirectory === null) return DEFAULT_ACCOUNT_ID;
   const folder = realOf(configDirectory);

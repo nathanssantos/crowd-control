@@ -5,6 +5,7 @@ import { emptyWorkspace, type WorkspaceState } from '@crowd-control/core';
 import type {
   AssistantCommand,
   AssistantSettingsPatch,
+  AssistantToolName,
   IdentityPatch,
   TerminalSession,
 } from '@crowd-control/protocol';
@@ -161,8 +162,8 @@ async function setup(
     desktop: () => desktop.current,
     realBrowser: () => browser.current,
   });
-  const run = (name: Parameters<typeof executeTool>[1], input: Record<string, unknown>) =>
-    executeTool(executors, name, input);
+  const run = (name: AssistantToolName, input: Record<string, unknown>) =>
+    executeTool(executors, { name, input });
   return {
     run,
     sent,
@@ -295,7 +296,7 @@ describe('the tools the service runs', () => {
       { kind: 'review_requested', title: 'Revisar', reference: '#12', count: null },
     ]);
     await run('read_loop', { projectId: 'shop', scope: 'epic-9' });
-    expect(loopCalls).toEqual([['read', '/repos/shop', 'epic-9']]);
+    expect(loopCalls).toEqual([['read', { projectPath: '/repos/shop', scope: 'epic-9' }]]);
   });
 
   it('a request reaches a session only when it waits for one', async () => {
@@ -443,8 +444,7 @@ describe('the tools the service runs', () => {
     const { run } = await setup();
     const broken = await executeTool(
       { read_situation: () => Promise.reject(new Error('sem banco')) },
-      'read_situation',
-      {},
+      { name: 'read_situation', input: {} },
     );
     expect(broken).toEqual({ text: 'sem banco', isError: true });
     expect(run).toBeDefined();

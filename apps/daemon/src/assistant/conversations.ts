@@ -30,6 +30,6 @@ export function conversationsOf(
     folder,
     chosen,
     current,
-    conversations: started.reverse().slice(0, CONVERSATIONS_LISTED),
+    conversations: started.toReversed().slice(0, CONVERSATIONS_LISTED),
   };
 }

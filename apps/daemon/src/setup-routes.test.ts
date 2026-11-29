@@ -9,7 +9,7 @@ import {
   TEST_HOST,
   TEST_ORIGIN,
 } from './server-testing.ts';
-import { SHOP_ADAPTER, shopProject } from './setup-testing.ts';
+import { SHOP_ADAPTER, shopProject } from './testing/shop-project.ts';
 import { createTestBench, TEST_DATABASE_FILE, type TestBench } from './testing.ts';
 
 const SECRET = 'typed-secret-7d41e0b2';

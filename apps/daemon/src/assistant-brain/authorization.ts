@@ -49,21 +49,64 @@ export function noticeOf(outcome: AnswerOutcome, items: readonly ProposalItem[])
   return lines.length > 0 ? lines.join('\n') : null;
 }
 
-function joinedUtterance(heard: readonly UserUtterance[], text: string): UserUtterance | null {
-  for (let last = heard.length - 1; last >= 0; last -= 1) {
-    let joined = '';
-    for (let first = last; first >= 0; first -= 1) {
-      const piece = heard[first];
-      if (piece === undefined) break;
-      joined = joined === '' ? piece.text : `${piece.text} ${joined}`;
-      if (joined.length > text.length) break;
-      const end = heard[last];
-      if (joined === text && end !== undefined && first !== last) {
-        return { ...end, text, capturedAt: piece.capturedAt };
-      }
+function joinedEndingAt(
+  heard: readonly UserUtterance[],
+  { last, text }: { last: number; text: string },
+): UserUtterance | null {
+  const end = heard[last];
+  if (end === undefined) return null;
+  let joined = '';
+  for (let first = last; first >= 0; first -= 1) {
+    const piece = heard[first];
+    if (piece === undefined) break;
+    joined = joined === '' ? piece.text : `${piece.text} ${joined}`;
+    if (joined.length > text.length) break;
+    if (joined === text && first !== last) {
+      return { ...end, text, capturedAt: piece.capturedAt };
     }
   }
   return null;
+}
+
+function joinedUtterance(heard: readonly UserUtterance[], text: string): UserUtterance | null {
+  for (let last = heard.length - 1; last >= 0; last -= 1) {
+    const joined = joinedEndingAt(heard, { last, text });
+    if (joined !== null) return joined;
+  }
+  return null;
+}
+
+type FlowGate = AuthorizationFlowOptions['gate'];
+
+const WAITING_STATES: ReadonlySet<ProposalItem['state']> = new Set([
+  'proposed',
+  'shown',
+  'read_out',
+]);
+
+function markPresentedAsReadOut(gate: FlowGate, now: () => Date): void {
+  const presented = gate
+    .items()
+    .filter((item) => item.state === 'proposed' || item.state === 'shown')
+    .map((item) => item.id);
+  if (presented.length > 0) gate.markReadOut(presented, now().toISOString());
+}
+
+function createClick(options: AuthorizationFlowOptions): AuthorizationFlow['click'] {
+  const { gate, now } = options;
+  return async (itemId, decision) => {
+    const outcome = await gate.answer({
+      id: options.newId(),
+      source: 'click',
+      text: decision === 'approve' ? 'Autorizar' : 'Negar',
+      capturedAt: now().toISOString(),
+      itemId,
+      decision,
+    });
+    const notice = noticeOf(outcome, gate.items());
+    if (notice !== null) options.serviceTurn(notice);
+    return outcome;
+  };
 }
 
 export function createAuthorizationFlow(options: AuthorizationFlowOptions): AuthorizationFlow {
@@ -96,35 +139,12 @@ export function createAuthorizationFlow(options: AuthorizationFlowOptions): Auth
       const leftPresenting =
         lastState !== null && PRESENTING.has(lastState) && !PRESENTING.has(state);
       lastState = state;
-      if (!leftPresenting) return;
-      const presented = gate
-        .items()
-        .filter((item) => item.state === 'proposed' || item.state === 'shown')
-        .map((item) => item.id);
-      if (presented.length > 0) gate.markReadOut(presented, now().toISOString());
+      if (leftPresenting) markPresentedAsReadOut(gate, now);
     },
     shown: (itemId) => {
       gate.markShown([itemId], now().toISOString());
     },
-    click: async (itemId, decision) => {
-      const outcome = await gate.answer({
-        id: options.newId(),
-        source: 'click',
-        text: decision === 'approve' ? 'Autorizar' : 'Negar',
-        capturedAt: now().toISOString(),
-        itemId,
-        decision,
-      });
-      const notice = noticeOf(outcome, gate.items());
-      if (notice !== null) options.serviceTurn(notice);
-      return outcome;
-    },
-    waitsForYou: () =>
-      gate
-        .items()
-        .some(
-          (item) =>
-            item.state === 'proposed' || item.state === 'shown' || item.state === 'read_out',
-        ),
+    click: createClick(options),
+    waitsForYou: () => gate.items().some((item) => WAITING_STATES.has(item.state)),
   };
 }

@@ -1,4 +1,4 @@
-export const OWNER_CHECK_MS = 1000;
+const OWNER_CHECK_MS = 1000;
 
 export function processIsAlive(pid: number): boolean {
   try {
@@ -9,11 +9,15 @@ export function processIsAlive(pid: number): boolean {
   }
 }
 
+export interface OwnerWatch {
+  ownerGone: () => void;
+  isAlive?: (pid: number) => boolean;
+  intervalMs?: number;
+}
+
 export function watchOwner(
   pid: number,
-  ownerGone: () => void,
-  isAlive: (pid: number) => boolean = processIsAlive,
-  intervalMs = OWNER_CHECK_MS,
+  { ownerGone, isAlive = processIsAlive, intervalMs = OWNER_CHECK_MS }: OwnerWatch,
 ): () => void {
   const timer = setInterval(() => {
     if (isAlive(pid)) return;

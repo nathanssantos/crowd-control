@@ -24,13 +24,8 @@ export interface ObservationServicesOptions {
   now: () => Date;
 }
 
-export function createObservationServices({
-  config,
-  manager,
-  now,
-}: ObservationServicesOptions): ObservationServices {
-  const hookSecret = loadOrCreateHookSecret(config.dataDirectory);
-  const terminals = createTerminalWatch({
+function watchTerminals({ config, manager, now }: ObservationServicesOptions): TerminalWatch {
+  return createTerminalWatch({
     projects: () => manager.knownProjects(),
     known: () => manager.snapshot().terminals,
     record: (session) => {
@@ -46,17 +41,24 @@ export function createObservationServices({
       manager.readUsageAfterTurn(session.accountId ?? null);
     },
     accountOf: (configDirectory) =>
-      accountOfFolder(
-        configDirectory,
-        config.claudeConfigDirectory,
-        Object.values(manager.snapshot().accounts),
-      ),
+      accountOfFolder(configDirectory, {
+        primaryConfigDirectory: config.claudeConfigDirectory,
+        accounts: Object.values(manager.snapshot().accounts),
+      }),
     isAlive,
     modifiedAt,
     transcriptsRoot: join(config.claudeConfigDirectory, CONVERSATIONS_FOLDER),
     now,
     later,
   });
+}
+
+export function createObservationServices(
+  options: ObservationServicesOptions,
+): ObservationServices {
+  const { config, now } = options;
+  const hookSecret = loadOrCreateHookSecret(config.dataDirectory);
+  const terminals = watchTerminals(options);
   return {
     terminals,
     hooks: createHookInstaller({

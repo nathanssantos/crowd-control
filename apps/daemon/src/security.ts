@@ -52,8 +52,7 @@ export function loadOrCreateSecret(dataDirectory: string, name: string): string 
 
 export function createAccessPolicy(
   token: string,
-  port: number,
-  developmentOrigins: string[],
+  { port, developmentOrigins }: { port: number; developmentOrigins: string[] },
 ): AccessPolicy {
   const ownOrigins = [`http://${LOOPBACK_HOST}:${port}`, `http://localhost:${port}`];
   const origins = new Set([...ownOrigins, ...developmentOrigins]);

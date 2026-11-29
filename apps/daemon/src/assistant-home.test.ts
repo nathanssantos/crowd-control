@@ -40,9 +40,9 @@ describe('the assistant home', () => {
 
   it('commits each change, and nothing when nothing changed', async () => {
     const home = await ensureAssistantHome(mkdtempSync(join(tmpdir(), 'crowd-control-home-')));
-    expect(await commitHomeChange(home, 'Nothing')).toBe(false);
+    expect(await commitHomeChange({ home, message: 'Nothing' })).toBe(false);
     writeFileSync(join(home, 'MEMORY.md'), '- canal de deploy\n');
-    expect(await commitHomeChange(home, 'Remember the deploy channel')).toBe(true);
+    expect(await commitHomeChange({ home, message: 'Remember the deploy channel' })).toBe(true);
     expect(gitLog(home)[0]).toBe('Remember the deploy channel');
   });
 

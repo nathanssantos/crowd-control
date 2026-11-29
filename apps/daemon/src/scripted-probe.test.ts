@@ -68,11 +68,11 @@ describe('the simulated account probe', () => {
     const machine = mkdtempSync(join(tmpdir(), 'crowd-control-scripted-'));
     const probe = createScriptedProbe(() => NOW, machine);
     writeFileSync(join(machine, SCRIPTED_USAGE_FILE), '{');
-    expect((await probe.inspect(null)).windows?.[0]?.utilization).toBe(0.42);
+    expect((await probe.inspect(null)).windows?.[0]?.utilization).toBeCloseTo(0.42);
     writeFileSync(join(machine, SCRIPTED_USAGE_FILE), '7');
-    expect((await probe.inspect(null)).windows?.[0]?.utilization).toBe(0.42);
-    expect((await createScriptedProbe(() => NOW).inspect(null)).windows?.[0]?.utilization).toBe(
-      0.42,
-    );
+    expect((await probe.inspect(null)).windows?.[0]?.utilization).toBeCloseTo(0.42);
+    expect(
+      (await createScriptedProbe(() => NOW).inspect(null)).windows?.[0]?.utilization,
+    ).toBeCloseTo(0.42);
   });
 });

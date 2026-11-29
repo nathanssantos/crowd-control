@@ -4,8 +4,7 @@ export interface ProjectConversationChoice {
   list: (folder: string) => ProjectConversations;
   attach: (
     folder: string,
-    sessionId: string | null,
-    choice?: { reopen?: boolean },
+    choice: { sessionId: string | null; reopen?: boolean },
   ) => Promise<
     { opened: OpenedConversation | null } | { refused: 'open_elsewhere'; message: string }
   >;

@@ -30,16 +30,14 @@ export function registerAdapterRoutes(
 
   server.post<OfProject>(`${project}/adapter/preview`, (request) =>
     previewAdapter(
-      manager.projectPath(request.params.projectId),
-      folders,
+      { projectPath: manager.projectPath(request.params.projectId), folders },
       adapterDraftBodySchema.parse(request.body).values,
     ),
   );
 
   server.post<OfProject>(`${project}/adapter`, (request) =>
     writeAdapter(
-      manager.projectPath(request.params.projectId),
-      folders,
+      { projectPath: manager.projectPath(request.params.projectId), folders },
       writeAdapterBodySchema.parse(request.body),
     ),
   );

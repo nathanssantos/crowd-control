@@ -54,7 +54,11 @@ function adapterFileOf(projectPath: string): string {
 }
 
 function schemaPathOf(folders: SkillFolders, projectPath: string): string | null {
-  const skill = skillDirectoryWith(folders, projectPath, ADAPTER_SCHEMA_SKILL, ADAPTER_SCHEMA_FILE);
+  const skill = skillDirectoryWith(folders, {
+    projectPath,
+    skill: ADAPTER_SCHEMA_SKILL,
+    file: ADAPTER_SCHEMA_FILE,
+  });
   return skill === null ? null : join(skill, ADAPTER_SCHEMA_FILE);
 }
 
@@ -142,7 +146,18 @@ function hasType(value: unknown, type: string): boolean {
   }
 }
 
-export function invalidFields(node: SchemaNode, value: unknown, path = ''): AdapterInvalidField[] {
+function childPath(path: string, key: string): string {
+  return path === '' ? key : `${path}.${key}`;
+}
+
+export function invalidFields(node: SchemaNode, value: unknown): AdapterInvalidField[] {
+  return invalidFieldsAt(node, { value, path: '' });
+}
+
+export function invalidFieldsAt(
+  node: SchemaNode,
+  { value, path }: { value: unknown; path: string },
+): AdapterInvalidField[] {
   const types = typesOf(node);
   if (types.length > 0 && !types.some((type) => hasType(value, type))) {
     return [{ path, code: 'wrong_type' }];
@@ -153,27 +168,27 @@ export function invalidFields(node: SchemaNode, value: unknown, path = ''): Adap
   if (Array.isArray(value) && node.items !== undefined) {
     const items = node.items;
     return value.flatMap((entry, index) =>
-      invalidFields(items, entry, `${path}[${String(index)}]`),
+      invalidFieldsAt(items, { value: entry, path: `${path}[${String(index)}]` }),
     );
   }
   if (!isRecord(value) || node.properties === undefined) return [];
   const properties = node.properties;
   const missing = (node.required ?? [])
     .filter((key) => value[key] === undefined)
-    .map((key): AdapterInvalidField => ({
-      path: path === '' ? key : `${path}.${key}`,
-      code: 'required',
-    }));
+    .map((key): AdapterInvalidField => ({ path: childPath(path, key), code: 'required' }));
   const wrong = Object.entries(value).flatMap(([key, entry]) => {
     const child = properties[key];
     return child === undefined
       ? []
-      : invalidFields(child, entry, path === '' ? key : `${path}.${key}`);
+      : invalidFieldsAt(child, { value: entry, path: childPath(path, key) });
   });
   return [...missing, ...wrong];
 }
 
-function composed(schema: SchemaNode, current: AdapterValues | null, values: AdapterValues) {
+function composed(
+  schema: SchemaNode,
+  { current, values }: { current: AdapterValues | null; values: AdapterValues },
+) {
   const described = Object.keys(schema.properties ?? {});
   const kept = Object.entries(current ?? {}).filter(([key]) => !described.includes(key));
   const clean = withoutBlanks(values);
@@ -189,29 +204,30 @@ function composed(schema: SchemaNode, current: AdapterValues | null, values: Ada
   };
 }
 
-function requireSchema(projectPath: string, folders: SkillFolders): SchemaNode {
+export interface AdapterTarget {
+  projectPath: string;
+  folders: SkillFolders;
+}
+
+function requireSchema({ projectPath, folders }: AdapterTarget): SchemaNode {
   const { schema } = schemaFrom(schemaPathOf(folders, projectPath));
   if (schema === null) throw new AdapterRefused('This project has no schema of the adapter.');
   return schema;
 }
 
-export function previewAdapter(
-  projectPath: string,
-  folders: SkillFolders,
-  values: AdapterValues,
-): AdapterPreview {
-  const schema = requireSchema(projectPath, folders);
-  const { current } = currentOf(projectPath);
-  const { text, keptKeys, invalid } = composed(schema, current, values);
+export function previewAdapter(target: AdapterTarget, values: AdapterValues): AdapterPreview {
+  const schema = requireSchema(target);
+  const { current } = currentOf(target.projectPath);
+  const { text, keptKeys, invalid } = composed(schema, { current, values });
   return { text, keptKeys, invalid };
 }
 
 export function writeAdapter(
-  projectPath: string,
-  folders: SkillFolders,
+  target: AdapterTarget,
   body: { values: AdapterValues; version: string | null },
 ): AdapterWritten {
-  const schema = requireSchema(projectPath, folders);
+  const { projectPath } = target;
+  const schema = requireSchema(target);
   const { current, version, problem } = currentOf(projectPath);
   if (version !== body.version) {
     throw new AdapterChanged('The adapter changed since it was read. Read it again.');
@@ -219,7 +235,7 @@ export function writeAdapter(
   if (problem !== null) {
     throw new AdapterRefused('The adapter on disk is not a JSON object. Fix it by hand first.');
   }
-  const { text, invalid } = composed(schema, current, body.values);
+  const { text, invalid } = composed(schema, { current, values: body.values });
   if (invalid.length > 0) {
     throw new AdapterRefused(
       `The adapter does not follow its schema: ${invalid.map((field) => field.path).join(', ')}`,
