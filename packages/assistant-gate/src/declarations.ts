@@ -10,6 +10,7 @@ import {
 import { z } from 'zod';
 import { canonicalJson } from './digest.ts';
 import type { SpeechLanguage } from './language.ts';
+import { settingSpoken, settingTargetSummary } from './settings.ts';
 import { ENGLISH_SPEECH } from './spoken-english.ts';
 import { lastPathPart, speakable, spokenName, spokenText } from './spoken.ts';
 import { hostOf } from './url.ts';
@@ -564,10 +565,14 @@ const ASSISTANT_TOOL_DECLARATIONS: [string, ToolDeclaration][] = [
     classify: 'authorize',
     summarize: () => 'Desfazer a última mudança da memória',
   }),
+  declare('settings_list', {
+    classify: 'free',
+    summarize: ({ key }) => (key === undefined ? 'Ver os ajustes' : `Ver o ajuste ${key}`),
+  }),
   declare('setting_change', {
     classify: 'authorize',
-    summarize: ({ key }) => `Mudar o ajuste ${key}`,
-    speak: ({ key }) => `Mudar o ajuste ${spokenName(key)}`,
+    summarize: ({ key, value }) => settingTargetSummary(key, value),
+    speak: ({ key, value }) => settingSpoken(key, value),
   }),
   declare('setting_undo', {
     classify: 'authorize',

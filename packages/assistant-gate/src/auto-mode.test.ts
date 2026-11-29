@@ -458,12 +458,13 @@ describe('what the conversation costs', () => {
     ['effort', 'high', null],
     ['effort', null, 'low'],
   ])(
-    'the brain changing the %s asks the person, in automatic mode too',
+    'the brain changing the %s goes to the checker in automatic mode, and asks in manual mode',
     async (key, value, before) => {
-      const harness = autoHarness('allow', { settings: { [key]: before } });
-      const outcome = await harness.screen('setting_change', { key, value });
-      expect(classOf(outcome)).toBe('authorize');
-      expect(harness.checker.calls).toHaveLength(0);
+      const auto = autoHarness('allow', { settings: { [key]: before } });
+      expect(classOf(await auto.screen('setting_change', { key, value }))).toBe('checked');
+      expect(auto.checker.calls).toHaveLength(1);
+      const manual = createHarness({ settings: { [key]: before, autonomy: 'manual' } });
+      expect(classOf(await manual.screen('setting_change', { key, value }))).toBe('authorize');
     },
   );
 });
