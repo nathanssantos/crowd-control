@@ -12,6 +12,7 @@ import {
   writeMemory,
 } from './harness-memory.ts';
 import type { Cause, HarnessMemory, SimRecord } from './schema.ts';
+import { runSim } from './sim-command.ts';
 
 const PROMPT = 'packages/brain/prompt.ts';
 const PERSONA = 'packages/runtime/persona.md';
@@ -265,5 +266,70 @@ describe('stamping and pending', () => {
       ]),
     ]);
     expect(pendingRecords(mixed).map((pending) => pending.id)).toEqual(['P1.2', 'P1.3']);
+  });
+});
+
+describe('the sim command', () => {
+  it('check passes on a stamped memory and fails, on stderr, when a file changed', () => {
+    const { root } = stampedRepository();
+    expect(runSim({ args: ['check'], root })).toEqual({
+      exitCode: 0,
+      out: [`sim: ${MEMORY_FILE} covers every watched file.\n`],
+      err: [],
+    });
+    writeFileSync(join(root, PROMPT), 'rules v2\n');
+    const outcome = runSim({ args: ['check'], root });
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.err[0]).toMatch(/^sim: packages\/brain\/prompt\.ts changed since P1\.1/u);
+  });
+
+  it('stamp records the files of a record, and refuses a missing or unknown id', () => {
+    const { root } = repository();
+    expect(runSim({ args: ['stamp', 'P1.1'], root })).toEqual({
+      exitCode: 0,
+      out: ['sim: stamped the files of P1.1.\n'],
+      err: [],
+    });
+    expect(runSim({ args: ['stamp'], root })).toEqual({
+      exitCode: 1,
+      out: [],
+      err: ['sim: Usage: pnpm sim:stamp <record id>\n'],
+    });
+    expect(runSim({ args: ['stamp', 'P9.9'], root }).exitCode).toBe(1);
+  });
+
+  it('pending lists the records still waiting for a measurement', () => {
+    const { root } = repository();
+    expect(runSim({ args: ['pending'], root }).out).toEqual([
+      'P1.1 (not measured): Do what was asked; do not announce\n',
+      'P2.1 (not measured): Do what was asked; do not announce\n',
+    ]);
+  });
+
+  it('an unknown command prints the usage, and a missing memory is an error', () => {
+    const { root } = repository();
+    expect(runSim({ args: ['other'], root }).err).toEqual([
+      'sim: Usage: sim check | sim stamp <record id> | sim pending\n',
+    ]);
+    const empty = mkdtempSync(join(tmpdir(), 'harness-memory-empty-'));
+    expect(runSim({ args: ['check'], root: empty })).toEqual({
+      exitCode: 1,
+      out: [],
+      err: [`sim: ${MEMORY_FILE} does not exist.\n`],
+    });
+  });
+
+  it('check refuses a root cause that cites a session by its path', () => {
+    const { root, memory } = stampedRepository();
+    writeMemory(
+      root,
+      withCauses(memory, [
+        cause('P1', [record('P1.1')], 'It narrates; see .local/session.jsonl'),
+        ...memory.causes.slice(1),
+      ]),
+    );
+    expect(runSim({ args: ['check'], root }).err).toContain(
+      'sim: P1: cite a session by its label in sessions, never by its path.\n',
+    );
   });
 });
