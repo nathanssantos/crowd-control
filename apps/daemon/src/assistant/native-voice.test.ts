@@ -257,7 +257,12 @@ describe('the real voice pipeline in the native mode', () => {
     const { manager } = start(() => Promise.resolve({ available: true, voice }));
     await settle();
     voice.window({ kind: 'changed', state: windowState() });
-    type Entry = { id?: string; label?: string; checked?: boolean; items?: Entry[] };
+    interface Entry {
+      id?: string;
+      label?: string;
+      checked?: boolean;
+      items?: Entry[];
+    }
     const submenu = (label: string) =>
       (voice.menus.at(-1) as Entry[]).find((entry) => entry.label === label)?.items ?? [];
     expect(submenu('Modelo').find((entry) => entry.checked)?.label).toBe('Sonnet');
