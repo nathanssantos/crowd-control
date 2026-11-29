@@ -58,3 +58,11 @@ def test_the_vocabulary_follows_skills_projects_sessions_and_focus():
     assert settings.vocabulary.canonical_terms()[:3] == ("web-port", "crowd-control", "workflow-loop")
     assert "workflow-loop" in settings.english_terms
     assert settings.request_prompt(("useEffect",)).index("useEffect") < settings.request_prompt().index("web-port")
+
+
+def test_the_end_of_speech_silence_defaults_to_a_second_and_stays_within_bounds():
+    assert BASE.end_of_speech_ms == 1000
+    assert configure(BASE, {"endOfSpeechMs": 1500}).end_of_speech_ms == 1500
+    for refused in (399, 3001, 1.5, True, "1000"):
+        with pytest.raises(ConfigurationError):
+            configure(BASE, {"endOfSpeechMs": refused})

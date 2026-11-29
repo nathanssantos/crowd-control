@@ -58,6 +58,7 @@ class _PushToTalk:
     mode: str = HOLD_MODE
     opened_at: float = 0.0
     timeout_seconds: float = DEFAULT_TAP_TIMEOUT_SECONDS
+    end_of_speech_ms: int | None = None
     started_speaking: bool = False
     voiced_frames: int = 0
     voiced_run: int = 0
@@ -111,6 +112,8 @@ class VoiceEngine:
         self._segmenter = UtteranceSegmenter(self._segmenter_settings)
         self._segmenter_base = 0
         self._announced = False
+        self._segment_started_at = 0.0
+        self._segment_over_assistant = False
 
     @property
     def settings(self) -> VoiceSettings:
@@ -169,7 +172,7 @@ class VoiceEngine:
         if self._push_to_talk is not None:
             self._push_to_talk.count_voice(probability >= self._segmenter_settings.start_threshold)
         speech_start = self._segmenter.speech_start_sample
-        utterance = self._segmenter.push(probability)
+        utterance = self._segmenter.push(probability, self._closing_silence_ms())
         start_sample = self._segmenter.speech_start_sample
         if not was_speaking and start_sample is not None:
             self._speech_started(self._segmenter_base + start_sample)
@@ -177,6 +180,17 @@ class VoiceEngine:
             self._speech_ended(self._segmenter_base + utterance.start_sample, self._segmenter_base + utterance.end_sample)
         elif was_speaking and not self._segmenter.in_speech and speech_start is not None:
             self._not_speech(self._segmenter_base + speech_start)
+
+    def _closing_silence_ms(self) -> int:
+        quick = self._segmenter_settings.minimum_silence_ms
+        if self._segment_over_assistant:
+            return quick
+        opened = self._push_to_talk
+        if opened is not None:
+            return opened.end_of_speech_ms or self._settings.end_of_speech_ms
+        if self._segment_started_at <= self._awaiting_request_until:
+            return self._settings.end_of_speech_ms
+        return quick
 
     def _not_speech(self, start: int) -> None:
         if self._announced:
@@ -191,9 +205,11 @@ class VoiceEngine:
 
     def _speech_started(self, sample: int) -> None:
         moment = self.sample_time(sample)
+        self._segment_started_at = moment
         if self._push_to_talk is not None and sample >= self._push_to_talk.start_sample:
             self._push_to_talk.started_speaking = True
         speech_id = self._timeline.speech_at(moment)
+        self._segment_over_assistant = speech_id is not None
         if speech_id is not None:
             self._emit(
                 "speech.overAssistant",
@@ -231,6 +247,7 @@ class VoiceEngine:
         *,
         mode: str = HOLD_MODE,
         timeout_seconds: float = DEFAULT_TAP_TIMEOUT_SECONDS,
+        end_of_speech_ms: int | None = None,
     ) -> None:
         if mode not in PUSH_TO_TALK_MODES:
             raise PushToTalkError(f"mode must be one of {list(PUSH_TO_TALK_MODES)}")
@@ -238,7 +255,7 @@ class VoiceEngine:
             if self._push_to_talk is not None:
                 raise PushToTalkError(f"push-to-talk {self._push_to_talk.utterance_id} is already open")
             self._push_to_talk = _PushToTalk(
-                utterance_id, self._received_samples, terms, mode, self._clock(), timeout_seconds
+                utterance_id, self._received_samples, terms, mode, self._clock(), timeout_seconds, end_of_speech_ms
             )
         self._preload_large()
 
