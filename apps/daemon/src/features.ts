@@ -8,7 +8,7 @@ export const BACKGROUND_PIECES = [
 ] as const;
 export type BackgroundPiece = (typeof BACKGROUND_PIECES)[number];
 
-export const FEATURES_SERVED_BY: Readonly<Record<BackgroundPiece, readonly Feature[]>> = {
+const FEATURES_SERVED_BY: Readonly<Record<BackgroundPiece, readonly Feature[]>> = {
   terminalWatch: ['needsYou', 'sessions', 'assistant'],
   loopWatch: ['needsYou', 'loops', 'assistant'],
   pendingWatch: ['needsYou', 'assistant'],
@@ -19,7 +19,7 @@ interface SwitchSettings {
   features?: FeatureSwitches;
 }
 
-export function pieceIsWanted(settings: SwitchSettings, piece: BackgroundPiece): boolean {
+function pieceIsWanted(settings: SwitchSettings, piece: BackgroundPiece): boolean {
   return FEATURES_SERVED_BY[piece].some((feature) => featureIsOn(settings, feature));
 }
 

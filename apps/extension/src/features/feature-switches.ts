@@ -1,7 +1,7 @@
 import type { WorkspaceState } from '@crowd-control/core';
 import { FEATURES, type Feature, featureIsOn } from '@crowd-control/protocol';
 
-export const FEATURE_NAMES: Readonly<Record<Feature, string>> = {
+const FEATURE_NAMES: Readonly<Record<Feature, string>> = {
   needsYou: 'Precisa de você',
   sessions: 'Sessões',
   loops: 'Loops',
