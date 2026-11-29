@@ -179,6 +179,24 @@ O motor do painel antigo (`crowd-control-classic/packages/agent-runtime`) já di
 | O servidor de ferramentas por HTTP, o canal de comandos, a abertura no terminal e a retomada | Testes com executores e terminal falsos. Nenhum `claude` de verdade |
 | A primeira frase pode ir para a fala assim que fecha: com Sonnet, por volta de 1,1 s depois do pedido; com Opus, por volta de 2,8 s, mais o tempo de fechar a frase | Suposto a partir dos números acima. Falta medir com a fala de verdade |
 
+## A conversa aberta no terminal, sincronizada com a voz (28/11/2026)
+
+Com a conversa aberta no Claude Code, o terminal conduz e a voz se liga a ele:
+
+- **Você fala:** a fala é digitada no terminal (comando `type_into_terminal`). Cada bloco de texto da conversa
+  principal que entra na transcrição depois do pedido é falado uma vez, encurtado para a voz: o primeiro parágrafo,
+  por volta de 400 caracteres, sem código, tabela nem endereço de link, e "O resto está na tela." quando algo ficou
+  de fora. Ferramentas, raciocínio e subagentes nunca são falados. O `Stop` encerra o turno.
+- **Você digita no terminal:** o turno começa sem o runtime pedir. A cara mostra o que foi digitado, pensa e fala.
+  Um turno digitado não abre a janela de conversa do microfone.
+- **O contexto do serviço** (cartões, memória, o que o portão decidiu) vai junto do pedido, pelo `additionalContext`
+  do gancho `UserPromptSubmit`. O terminal abre com ganchos próprios (`--settings`), síncronos para o pedido, sem
+  depender dos ganchos de observação da pessoa. Um aviso do serviço sem pedido da pessoa é digitado no terminal,
+  marcado com `[Aviso do serviço]`.
+- **"Para"** cala a voz e manda Escape ao terminal (comando `interrupt_terminal`).
+- **As ferramentas do próprio Claude Code** no terminal seguem o modo de permissão do Claude Code, com a pessoa no
+  teclado. As ferramentas do assistente continuam passando pelo portão.
+
 ## Alternativas descartadas
 
 - **O prompt e as ferramentas do Claude Code (`preset: claude_code`).** Trazem shell, escrita de arquivo e um prompt
