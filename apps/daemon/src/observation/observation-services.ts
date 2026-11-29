@@ -46,11 +46,10 @@ export function createObservationServices({
       manager.readUsageAfterTurn(session.accountId ?? null);
     },
     accountOf: (configDirectory) =>
-      accountOfFolder(
-        configDirectory,
-        config.claudeConfigDirectory,
-        Object.values(manager.snapshot().accounts),
-      ),
+      accountOfFolder(configDirectory, {
+        primaryConfigDirectory: config.claudeConfigDirectory,
+        accounts: Object.values(manager.snapshot().accounts),
+      }),
     isAlive,
     modifiedAt,
     transcriptsRoot: join(config.claudeConfigDirectory, CONVERSATIONS_FOLDER),
