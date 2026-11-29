@@ -723,7 +723,8 @@ conversation, and not while listening for the wake word.
     authorization, like every request to listen less.
   - Mute is something else: it is for the moment, and closes the microphone. Since 29/11/2026 the button and the
     shortcut still work on mute: a press opens the microphone for that one phrase, and the mute comes back once it is
-    heard. Nothing else listens during that press, and no follow-up window opens after the answer.
+    heard. Its answer is spoken, under the voice setting. Nothing else listens during that press, and no follow-up
+    window opens after the answer. Everything else stays silent on mute.
 - **The wake word only wakes; after that the conversation stays open (decided).**
   - Awake, it hears whatever you say without the wake phrase: its answer, your next utterance, and so on.
   - **It goes back to sleep when you stay silent for a while.** The time counts from the end of its speech. The
