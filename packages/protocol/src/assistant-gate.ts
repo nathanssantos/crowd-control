@@ -142,25 +142,34 @@ export const settingChangeSchema = z.object({
 });
 export type SettingChange = z.infer<typeof settingChangeSchema>;
 
-export const proposalItemSchema = z.object({
-  id: name,
-  assistantId: name.default(ROOT_ASSISTANT_ID),
-  toolName: name,
-  gateClass: heldClassSchema,
-  payload: z.record(z.string(), z.json()),
-  payloadDigest: name,
-  summary: name,
-  spoken: name,
-  state: proposalItemStateSchema,
-  proposedAt: timestamp,
-  shownAt: timestamp.nullable(),
-  readOutEndedAt: timestamp.nullable(),
-  expiresAt: timestamp,
-  ceilingAt: timestamp,
-  replaces: name.nullable(),
-  setting: settingChangeSchema.nullable(),
-  undo: z.boolean(),
-});
+function withSpokenSentence(value: unknown): unknown {
+  if (typeof value !== 'object' || value === null || 'spoken' in value) return value;
+  const { summary } = value as { summary?: unknown };
+  return { ...value, spoken: summary };
+}
+
+export const proposalItemSchema = z.preprocess(
+  withSpokenSentence,
+  z.object({
+    id: name,
+    assistantId: name.default(ROOT_ASSISTANT_ID),
+    toolName: name,
+    gateClass: heldClassSchema,
+    payload: z.record(z.string(), z.json()),
+    payloadDigest: name,
+    summary: name,
+    spoken: name,
+    state: proposalItemStateSchema,
+    proposedAt: timestamp,
+    shownAt: timestamp.nullable(),
+    readOutEndedAt: timestamp.nullable(),
+    expiresAt: timestamp,
+    ceilingAt: timestamp,
+    replaces: name.nullable(),
+    setting: settingChangeSchema.nullable(),
+    undo: z.boolean(),
+  }),
+);
 export type ProposalItem = z.infer<typeof proposalItemSchema>;
 
 export const judgeVerdictSchema = z.discriminatedUnion('verdict', [
