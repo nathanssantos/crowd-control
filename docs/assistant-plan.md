@@ -776,8 +776,9 @@ conversation, and not while listening for the wake word.
     queue like any request.
   - A closing phrase closes the conversation and silences the voice, but the turn goes on and what waited still goes.
     The closing words themselves are never sent.
-  - The wake phrase alone, the volume and the silent mode act at once and never wait. Hanging up, by a tap, a closing
-    phrase or the mute route, does not drop what was waiting: it still goes when the turn ends.
+  - The wake phrase alone, the volume and the silent mode act at once and never wait. Hanging up by a tap or a closing
+    phrase does not drop what was waiting: it still goes when the turn ends. The mute route drops it, and it stays in
+    the caption as not sent.
 - **A closed microphone is released,** it does not just discard the audio: the system icon goes out with it. The same holds for meetings and outside the hours.
 - **Meeting:** it stops listening when **any other process** records the microphone, and comes back when that process
   releases it. The helper reads this in macOS's list of audio processes. The simple "microphone in use" signal does not

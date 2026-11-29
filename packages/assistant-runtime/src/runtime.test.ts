@@ -2613,16 +2613,17 @@ describe('what the person says while the assistant own turn is running', () => {
     },
   );
 
-  it('muting hangs up the call mid-turn, and what waited still goes when the turn ends', () => {
+  it('muting hangs up the call mid-turn and drops what was waiting, even with the microphone already closed', () => {
     const { raw, thinker, rig, end } = working();
     raw.emit(heard('e manda por email'));
+    rig.clock.advance(DEFAULT_ASSISTANT_SETTINGS.conversationIdleSeconds * 1000);
+    rig.runtime.talk('tap');
+    expect(rig.runtime.status()).toMatchObject({ conversation: 'asleep', muted: true });
     rig.runtime.setMuted(true);
     expect(rig.runtime.status()).toMatchObject({ conversation: 'asleep', microphoneOpen: false });
+    expect(personLine(rig, 'e manda por email')?.outcome).toBe('canceled');
     end();
-    expect(thinker.sent.map((turn) => turn.text)).toEqual([
-      'abre o relatório',
-      'e manda por email',
-    ]);
+    expect(thinker.sent.map((turn) => turn.text)).toEqual(['abre o relatório']);
   });
 
   it('a turn that fails still sends what was waiting', () => {

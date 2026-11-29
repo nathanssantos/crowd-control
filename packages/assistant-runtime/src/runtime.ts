@@ -1531,13 +1531,14 @@ function lifecycleControls(core: Core): LifecycleControls {
       if (changeReason(core)) publish(core);
     },
     setMuted: (next) => {
-      if (next === nothingKeepsTheMicrophoneOpen(core)) return;
+      const { wakeByVoice } = core.options.settings();
       if (next) {
         stopListening(core);
-        hangUp(core, { tone: false });
+        leaveForGood(core);
+        if (wakeByVoice) core.options.changeSettings({ wakeByVoice: false });
+      } else if (nothingKeepsTheMicrophoneOpen(core)) {
+        core.options.changeSettings({ wakeByVoice: true });
       }
-      const { wakeByVoice } = core.options.settings();
-      if (wakeByVoice === next) core.options.changeSettings({ wakeByVoice: !next });
       publish(core);
     },
     stopSpeaking: () => {
