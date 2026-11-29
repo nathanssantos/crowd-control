@@ -33,6 +33,7 @@ export const TRANSCRIPTION_GRACE_MS = 1000 * 5; // 5 s
 export const NOISE_GRACE_MS = 800;
 export const HEARD_NOTHING_MS = 2500;
 export const CONTINUE_WINDOW_MS = 1000 * 4; // 4 s
+export const QUICK_ANSWER_END_OF_SPEECH_MS = 400;
 export const HOURS_CHECK_MS = 1000 * 60; // 1 min
 export const VOLUME_STEP = 0.2;
 const VOLUME_STEPS = 100;
@@ -302,7 +303,11 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     arm('conversation', windowSeconds() * MS_PER_SECOND, () => {
       fallAsleep({ tone: true });
     });
-    send({ kind: 'follow_up', seconds: windowSeconds() });
+    send({
+      kind: 'follow_up',
+      seconds: windowSeconds(),
+      ...(phase === 'waiting' ? { endOfSpeechMs: QUICK_ANSWER_END_OF_SPEECH_MS } : {}),
+    });
   };
 
   const openConversation = () => {

@@ -28,6 +28,7 @@ import {
   HOURS_CHECK_MS,
   LISTEN_TIMEOUT_MS,
   NOISE_GRACE_MS,
+  QUICK_ANSWER_END_OF_SPEECH_MS,
   TAP_MS,
   TRANSCRIPTION_GRACE_MS,
 } from './runtime.ts';
@@ -1525,6 +1526,37 @@ describe('a pause in the middle of a request, while the assistant thinks', () =>
     ]);
     expect(rig.heard()).toEqual(['abre o relatório do mês passado']);
     expect(rig.state()).toBe('thinking');
+  });
+
+  it('waiting for a yes or a no, the next window ends on a short silence; after a plain answer it does not', () => {
+    const raw = rawVoice();
+    const thinker = manualBrain();
+    const rig = bench({ wakeByVoice: true }, { voice: raw, brain: thinker.brain });
+    const answer = (waitsForYou: boolean) => {
+      raw.emit({ kind: 'wake', phrase: 'ei', at: '' });
+      raw.emit(heard('mescla a revisão'));
+      thinker.emit({ kind: 'piece', turnId: thinker.last(), text: 'Posso mesclar?' });
+      thinker.emit({ kind: 'done', turnId: thinker.last(), waitsForYou });
+      const speak = rig.commands().findLast((command) => command.kind === 'speak');
+      raw.emit({
+        kind: 'spoken',
+        speechId: speak?.kind === 'speak' ? speak.speechId : '',
+        completed: true,
+      });
+      return rig.commands().findLast((command) => command.kind === 'follow_up');
+    };
+    expect(answer(true)).toEqual({
+      kind: 'follow_up',
+      seconds: DEFAULT_ASSISTANT_SETTINGS.conversationIdleSeconds,
+      endOfSpeechMs: QUICK_ANSWER_END_OF_SPEECH_MS,
+    });
+    expect(rig.state()).toBe('waiting');
+    rig.runtime.talk('tap');
+    rig.runtime.talk('tap');
+    expect(answer(false)).toEqual({
+      kind: 'follow_up',
+      seconds: DEFAULT_ASSISTANT_SETTINGS.conversationIdleSeconds,
+    });
   });
 
   it('a third piece chains the same way', () => {
