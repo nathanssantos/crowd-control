@@ -2,7 +2,11 @@ import { z } from 'zod';
 import { DEFAULT_ASSISTANT_VALUES, ROOT_ASSISTANT_ID } from './assistant-defaults.ts';
 
 export { ROOT_ASSISTANT_ID };
-import { proposalItemSchema, SECRET_FILE_MODES } from './assistant-gate.ts';
+import {
+  ASSISTANT_AUTONOMY_MODES,
+  proposalItemSchema,
+  SECRET_FILE_MODES,
+} from './assistant-gate.ts';
 import {
   ASSISTANT_ITEMS_ROUTE,
   assistantCommandSchema,
@@ -78,6 +82,7 @@ export const assistantSettingsObjectSchema = z.object({
   allowedConnectors: z.array(z.string().trim().min(1).max(PHRASE_LENGTH)).nullable(),
   allowedMcpServers: z.array(z.string().trim().min(1).max(PHRASE_LENGTH)).nullable(),
   claudeInChrome: z.boolean(),
+  autonomy: z.enum(ASSISTANT_AUTONOMY_MODES),
   secretFiles: z.record(z.string().trim().min(1).max(PHRASE_LENGTH), z.enum(SECRET_FILE_MODES)),
   color: z.string().trim().min(1).max(PHRASE_LENGTH).nullable(),
 });

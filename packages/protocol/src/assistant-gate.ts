@@ -10,7 +10,10 @@ export function assistantToolId(name: string): string {
 export const ITEM_LIFE_MS = 1000 * 60 * 2; // 2 min
 export const ITEM_CEILING_MS = 1000 * 60 * 10; // 10 min
 
-export const gateClassSchema = z.enum(['free', 'authorize', 'screen_only', 'never']);
+export const ASSISTANT_AUTONOMY_MODES = ['manual', 'auto'] as const;
+export type AssistantAutonomy = (typeof ASSISTANT_AUTONOMY_MODES)[number];
+
+export const gateClassSchema = z.enum(['free', 'checked', 'authorize', 'screen_only', 'never']);
 export type GateClass = z.infer<typeof gateClassSchema>;
 
 export const heldClassSchema = z.enum(['authorize', 'screen_only']);
@@ -147,6 +150,7 @@ export const proposalItemSchema = z.object({
   payload: z.record(z.string(), z.json()),
   payloadDigest: name,
   summary: name,
+  spoken: name,
   state: proposalItemStateSchema,
   proposedAt: timestamp,
   shownAt: timestamp.nullable(),
@@ -170,6 +174,9 @@ export type JudgeVerdict = z.infer<typeof judgeVerdictSchema>;
 export const judgeAnswerSchema = z.object({ verdicts: z.array(judgeVerdictSchema) });
 export type JudgeAnswer = z.infer<typeof judgeAnswerSchema>;
 
+export const checkerDecisionSchema = z.enum(['allow', 'ask']);
+export type CheckerDecision = z.infer<typeof checkerDecisionSchema>;
+
 export const relayAnswerSchema = z.enum(['yes', 'no', 'unclear']);
 export type RelayAnswer = z.infer<typeof relayAnswerSchema>;
 
@@ -190,6 +197,7 @@ export const gateRefusalReasonSchema = z.enum([
   'unknown_item',
   'not_from_the_person',
   'secret_file',
+  'secret_value',
 ]);
 export type GateRefusalReason = z.infer<typeof gateRefusalReasonSchema>;
 
@@ -227,6 +235,13 @@ export const assistantGateEventPayloadSchemas = {
     reason: gateRefusalReasonSchema,
     itemId: name.nullable(),
     utteranceId: name.nullable(),
+  }),
+  'assistant.gate.checked': z.object({
+    toolName: name,
+    payloadDigest: name,
+    summary: name,
+    decision: checkerDecisionSchema,
+    heldItemId: name.nullable(),
   }),
   'assistant.gate.handed_off': z.object({ toolName: name, handOff: handOffSchema }),
   'assistant.gate.expired': z.object({ itemId: name }),
