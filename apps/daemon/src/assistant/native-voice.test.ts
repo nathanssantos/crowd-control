@@ -80,7 +80,9 @@ function fakeVoice(): FakeVoice {
     },
     showWindow: (shown) => {
       fake.calls.push(
-        `show ${shown.url} ${shown.token}${shown.mode === undefined ? '' : ` ${shown.mode}`}`,
+        ['show', shown.url, shown.token, ...(shown.mode === undefined ? [] : [shown.mode])].join(
+          ' ',
+        ),
       );
       return Promise.resolve(undefined);
     },
@@ -167,7 +169,7 @@ function startWith(
 describe('the real voice pipeline in the native mode', () => {
   it('is unavailable while it starts, then the commands sent meanwhile reach it in order', async () => {
     const voice = fakeVoice();
-    let finish: (started: NativeVoiceStart) => void = () => undefined;
+    let finish: (started: NativeVoiceStart) => void = (_started) => undefined;
     const seen: { settings: (() => PipelineSettings) | null } = { settings: null };
     const { status, host: running } = start((settings) => {
       seen.settings = settings;
@@ -437,7 +439,7 @@ describe('the real voice pipeline in the native mode', () => {
 
   it('a pipeline that finishes starting after the service stopped is stopped at once', async () => {
     const voice = fakeVoice();
-    let finish: (started: NativeVoiceStart) => void = () => undefined;
+    let finish: (started: NativeVoiceStart) => void = (_started) => undefined;
     start(
       () =>
         new Promise((resolve) => {
