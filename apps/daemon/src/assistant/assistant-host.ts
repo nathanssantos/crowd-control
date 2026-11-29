@@ -40,11 +40,13 @@ import {
   type ProposalItem,
   type TalkAction,
   wakePhrasesOf,
+  type AssistantConversations,
 } from '@crowd-control/protocol';
 import type { EventStore } from '../event-store.ts';
 import type { WorkspaceManager } from '../workspace-manager.ts';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { assistantHomeOf } from '../assistant-home.ts';
+import { conversationsOf } from './conversations.ts';
 import { dictationGlossary, generalGlossary } from './glossary.ts';
 import { createLevelsBroadcast, type LevelsBroadcast } from './levels-broadcast.ts';
 import { folderAssistants } from './folder-assistants.ts';
@@ -63,6 +65,7 @@ import {
 import { createScriptedService, type ScriptedService } from './scripted-service.ts';
 
 export type WindowOutcome = 'shown' | 'hidden' | 'unavailable';
+export type ChooseConversationOutcome = 'chosen' | 'handed_over' | 'unknown';
 
 export interface AssistantHost {
   mode: AssistantMode;
@@ -84,6 +87,8 @@ export interface AssistantHost {
   changeIdentity: (patch: IdentityPatch) => PersonaView;
   assistants: () => FolderAssistant[];
   windowAssistant: (folders: readonly string[], windowId: string | null) => FolderAssistant | null;
+  conversations: () => AssistantConversations;
+  chooseConversation: (sessionId: string | null) => ChooseConversationOutcome;
   levels: Pick<LevelsBroadcast, 'subscribe'>;
   start: () => void;
   stop: () => Promise<void>;
@@ -455,6 +460,24 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
       return found;
     },
     assistants: listAssistants,
+    conversations: () =>
+      conversationsOf(
+        options.store.readStream(ASSISTANT_STREAM, 0),
+        activeAssistant?.folder ?? home(),
+      ),
+    chooseConversation: (sessionId) => {
+      if (runtime.status().handedOverTo !== null) return 'handed_over';
+      const folder = activeAssistant?.folder ?? home();
+      const known = conversationsOf(options.store.readStream(ASSISTANT_STREAM, 0), folder);
+      if (sessionId !== null && !known.conversations.some((each) => each.sessionId === sessionId)) {
+        return 'unknown';
+      }
+      manager.recordAssistantEvent({
+        type: 'assistant.conversation_chosen',
+        payload: { folder, sessionId },
+      });
+      return 'chosen';
+    },
     levels,
     start: () => {
       watchPersona();

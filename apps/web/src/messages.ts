@@ -620,6 +620,11 @@ export const messages = {
     conversationOpen: 'Em conversa, pode falar',
     writeLabel: (name: string) => `Escrever para ${name}`,
     writePlaceholder: 'Escreva um pedido e aperte Enter',
+    conversationLabel: 'Conversa',
+    newConversation: 'Conversa nova',
+    olderConversation: 'Conversa mais antiga',
+    conversationFrom: (startedAt: string) =>
+      `Conversa de ${new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(startedAt))}`,
     failed: 'Não consegui responder.',
     canceled: 'Cancelado.',
     unavailable: {

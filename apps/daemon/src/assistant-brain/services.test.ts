@@ -611,6 +611,28 @@ describe('the assistant brain, wired in the service', () => {
     expect(await running).toEqual({ outcome: 'done', message: null });
   });
 
+  it('a chosen conversation is the one the brain resumes next, and a new one starts from nothing', async () => {
+    const { bench, services } = setup();
+    await services.start();
+    bench.store.append({
+      type: 'assistant.conversation_started',
+      payload: { sessionId: 'claude-1' },
+    });
+    bench.store.append({
+      type: 'assistant.conversation_chosen',
+      payload: { folder: '/projects', sessionId: 'claude-0' },
+    });
+    await expect(services.handOver.commandFor()).resolves.toMatchObject({
+      command: expect.stringContaining("--resume 'claude-0'") as unknown,
+    });
+    bench.store.append({
+      type: 'assistant.conversation_chosen',
+      payload: { folder: '/projects', sessionId: null },
+    });
+    await expect(services.handOver.commandFor()).rejects.toThrow('no conversation to open');
+    services.stop();
+  });
+
   it('a service started again finds the last conversation in the events', () => {
     const { bench } = setup();
     bench.store.append({

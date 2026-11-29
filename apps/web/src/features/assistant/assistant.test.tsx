@@ -335,6 +335,44 @@ describe('the mode of the assistant', () => {
   });
 });
 
+describe('choosing the conversation of the voice', () => {
+  const listed = {
+    folder: '/projects',
+    chosen: null,
+    current: 'claude-2',
+    conversations: [
+      { sessionId: 'claude-2', startedAt: '2026-11-28T14:30:00.000Z' },
+      { sessionId: 'claude-1', startedAt: '2026-11-27T09:05:00.000Z' },
+    ],
+  };
+
+  it('shows the conversation in use, lists the past ones and a new one, and a choice is sent', async () => {
+    const assistantChooseConversation = vi
+      .fn<ApiClient['assistantChooseConversation']>()
+      .mockResolvedValue({ ...listed, chosen: { sessionId: null }, current: null });
+    const { user } = renderFace({
+      client: {
+        assistantConversations: () => Promise.resolve(listed),
+        assistantChooseConversation,
+      },
+    });
+    const choice = await screen.findByRole('combobox', { name: 'Conversa' });
+    expect(choice).toHaveTextContent(/^Conversa de 28\/11/);
+    await user.click(choice);
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toHaveLength(3);
+    await user.click(screen.getByRole('option', { name: 'Conversa nova' }));
+    expect(assistantChooseConversation).toHaveBeenCalledWith(null);
+    await waitFor(() => {
+      expect(screen.getByRole('combobox', { name: 'Conversa' })).toHaveTextContent('Conversa nova');
+    });
+  });
+
+  it('without the list from the service, there is no conversation control', () => {
+    renderFace();
+    expect(screen.queryByRole('combobox', { name: 'Conversa' })).toBeNull();
+  });
+});
+
 describe('the model and the effort on the face', () => {
   it('the tab shows the model and the effort the service publishes, and a choice saves it', async () => {
     const { updateSettings, user } = renderFace({ settings: { model: 'sonnet', effort: 'high' } });

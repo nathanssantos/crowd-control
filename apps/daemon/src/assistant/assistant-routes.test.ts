@@ -327,6 +327,30 @@ describe('the routes of the assistant', () => {
     expect(refused.json()).toMatchObject({ error: 'voice_off' });
   });
 
+  it('a conversation is chosen for the folder among the assistant ones, never while open in Claude Code', async () => {
+    const { server, post, store } = await start();
+    store.append({ type: 'assistant.conversation_started', payload: { sessionId: 'claude-1' } });
+    const listed = await server.inject({
+      method: 'GET',
+      url: '/api/assistant/conversation',
+      headers: SIGNED_IN,
+    });
+    expect(listed.json()).toMatchObject({
+      chosen: null,
+      current: 'claude-1',
+      conversations: [{ sessionId: 'claude-1' }],
+    });
+    const unknown = await post('/api/assistant/conversation', { sessionId: 'someone-else' });
+    expect(unknown.statusCode).toBe(409);
+    expect(unknown.json()).toMatchObject({ error: 'unknown' });
+    const fresh = await post('/api/assistant/conversation', { sessionId: null });
+    expect(fresh.json()).toMatchObject({ chosen: { sessionId: null }, current: null });
+    await post('/api/assistant/simulate', { kind: 'hand_over', terminalId: 'terminal-x' });
+    const open = await post('/api/assistant/conversation', { sessionId: 'claude-1' });
+    expect(open.json()).toMatchObject({ error: 'handed_over' });
+    await post('/api/assistant/simulate', { kind: 'hand_over', terminalId: null });
+  });
+
   it('a written request shows as the person words, gets an answer, and empty text is refused', async () => {
     const { post, snapshot, clock } = await start();
     expect((await post('/api/assistant/write', { text: 'conta uma história' })).statusCode).toBe(

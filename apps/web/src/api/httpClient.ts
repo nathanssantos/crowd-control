@@ -1,5 +1,6 @@
 import type { WorkspaceState } from '@crowd-control/core';
 import {
+  assistantConversationsSchema,
   assistantModelsResponseSchema,
   accountResponseSchema,
   accountSchema,
@@ -206,6 +207,10 @@ export function createHttpClient({ onUnauthorized, token = null }: HttpClientOpt
     },
     assistantModels: async () =>
       assistantModelsResponseSchema.parse(await getJson('/assistant/models')).models,
+    assistantConversations: async () =>
+      assistantConversationsSchema.parse(await getJson('/assistant/conversation')),
+    assistantChooseConversation: async (sessionId) =>
+      assistantConversationsSchema.parse(await answerTo('/assistant/conversation', { sessionId })),
     changeAssistantIdentity: async (patch) => {
       await post('/assistant/identity', patch);
     },

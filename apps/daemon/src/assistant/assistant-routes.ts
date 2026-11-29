@@ -8,6 +8,8 @@ import {
   ASSISTANT_ROUTE,
   ASSISTANT_WINDOW_ROUTE,
   ASSISTANT_WRITE_ROUTE,
+  ASSISTANT_CONVERSATION_ROUTE,
+  conversationChoiceBodySchema,
   announceBodySchema,
   identityPatchSchema,
   windowFoldersBodySchema,
@@ -30,6 +32,10 @@ const REFUSALS = {
   handed_over: 'The conversation is open in Claude Code. Close that terminal to talk here.',
 } as const;
 const NO_WINDOW = 'The native window of the helper is not installed.';
+const CONVERSATION_REFUSALS = {
+  handed_over: 'The conversation is open in Claude Code. Close that terminal to choose another.',
+  unknown: 'That conversation is not one of the assistant conversations.',
+} as const;
 const ANNOUNCE_REFUSALS = {
   muted: REFUSALS.muted,
   unavailable: REFUSALS.unavailable,
@@ -61,6 +67,17 @@ export function registerAssistantRoutes(server: FastifyInstance, assistant: Assi
     const outcome = assistant.announce(announceBodySchema.parse(request.body).text);
     if (outcome === 'spoken') return reply.code(204).send();
     const body: ErrorResponse = { error: outcome, message: ANNOUNCE_REFUSALS[outcome] };
+    return reply.code(409).send(body);
+  });
+
+  server.get(ASSISTANT_CONVERSATION_ROUTE, () => assistant.conversations());
+
+  server.post(ASSISTANT_CONVERSATION_ROUTE, async (request, reply) => {
+    const outcome = assistant.chooseConversation(
+      conversationChoiceBodySchema.parse(request.body).sessionId,
+    );
+    if (outcome === 'chosen') return assistant.conversations();
+    const body: ErrorResponse = { error: outcome, message: CONVERSATION_REFUSALS[outcome] };
     return reply.code(409).send(body);
   });
 

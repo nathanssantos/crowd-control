@@ -62,6 +62,11 @@ import { useSurface } from './useSurface.ts';
 import { useAssistantLevels } from './useAssistantLevels.ts';
 import { useOpenInClaudeCode } from './useOpenInClaudeCode.ts';
 import { useReducedMotion } from './useReducedMotion.ts';
+import {
+  chosenConversationOf,
+  NEW_CONVERSATION,
+  useAssistantConversations,
+} from './useAssistantConversations.ts';
 import { effortAccepted, useAssistantModels } from './useAssistantModels.ts';
 import { WaitingItems } from './WaitingItems.tsx';
 
@@ -404,6 +409,8 @@ export function AssistantPage() {
   const [volumeOpen, setVolumeOpen] = useState(false);
   const [pointerInside, setPointerInside] = useState(false);
   const models = useAssistantModels();
+  const lastAnswer = view.captions.findLast((each) => each.role === 'assistant');
+  const { conversations, choose } = useAssistantConversations(lastAnswer?.id ?? '');
   const currentModel = models.find((model) => model.id === settings.model);
   const modelLabel = currentModel?.label ?? settings.model;
   const effortShown = effortAccepted(currentModel, settings.effort) ? settings.effort : null;
@@ -581,6 +588,31 @@ export function AssistantPage() {
       />
     </div>
   );
+  const chosenConversation = conversations === null ? null : chosenConversationOf(conversations);
+  const conversationChoice =
+    conversations === null || chosenConversation === null ? null : (
+      <Select
+        label={words.conversationLabel}
+        labelHidden
+        size="sm"
+        value={chosenConversation}
+        disabled={choose.isPending || status.handedOverTo !== null}
+        options={[
+          { value: NEW_CONVERSATION, label: words.newConversation },
+          ...conversations.conversations.map((each) => ({
+            value: each.sessionId,
+            label: words.conversationFrom(each.startedAt),
+          })),
+          ...(chosenConversation === NEW_CONVERSATION ||
+          conversations.conversations.some((each) => each.sessionId === chosenConversation)
+            ? []
+            : [{ value: chosenConversation, label: words.olderConversation }]),
+        ]}
+        onValueChange={(value) => {
+          choose.mutate(value);
+        }}
+      />
+    );
   const failures = (
     <>
       {actions.failure === null ? null : (
@@ -784,7 +816,15 @@ export function AssistantPage() {
             {modeButton}
             {modelAndEffort}
           </div>
-          <div data-write="" className={cx(FADES_IN, pointerInside ? 'opacity-100' : 'opacity-0')}>
+          <div
+            data-write=""
+            className={cx(
+              'flex flex-col gap-2',
+              FADES_IN,
+              pointerInside ? 'opacity-100' : 'opacity-0',
+            )}
+          >
+            {conversationChoice}
             <WriteBox name={settings.name} onWrite={actions.write} />
           </div>
           {modeAnnouncement}

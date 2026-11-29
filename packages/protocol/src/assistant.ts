@@ -23,6 +23,7 @@ export const ASSISTANT_TURN_REPORT_PREFIX = 'assistant.turn ';
 export const ASSISTANT_DICTATE_ROUTE = '/api/assistant/dictate';
 export const ASSISTANT_ANNOUNCE_ROUTE = '/api/assistant/announce';
 export const ASSISTANT_WRITE_ROUTE = '/api/assistant/write';
+export const ASSISTANT_CONVERSATION_ROUTE = '/api/assistant/conversation';
 export const ASSISTANTS_ROUTE = '/api/assistants';
 export const ASSISTANT_IDENTITY_ROUTE = '/api/assistant/identity';
 export const ASSISTANT_OF_WINDOW_ROUTE = '/api/assistant/window-assistant';
@@ -349,6 +350,10 @@ export const assistantEventPayloadSchemas = {
     to: folderAssistantSchema,
     windowId: z.string().nullable().default(null),
   }),
+  'assistant.conversation_chosen': z.object({
+    folder: z.string().min(1),
+    sessionId: z.string().min(1).nullable(),
+  }),
 } as const;
 
 export const ASSISTANT_MODES = ['scripted', 'native'] as const;
@@ -413,6 +418,25 @@ export const writeBodySchema = z.object({
   text: z.string().trim().min(1).max(WRITTEN_LENGTH),
 });
 export type WriteBody = z.infer<typeof writeBodySchema>;
+
+export const conversationChoiceBodySchema = z.object({
+  sessionId: z.string().min(1).nullable(),
+});
+export type ConversationChoiceBody = z.infer<typeof conversationChoiceBodySchema>;
+
+export const pastConversationSchema = z.object({
+  sessionId: z.string().min(1),
+  startedAt: z.string(),
+});
+export type PastConversation = z.infer<typeof pastConversationSchema>;
+
+export const assistantConversationsSchema = z.object({
+  folder: z.string(),
+  chosen: z.object({ sessionId: z.string().nullable() }).nullable(),
+  current: z.string().nullable(),
+  conversations: z.array(pastConversationSchema),
+});
+export type AssistantConversations = z.infer<typeof assistantConversationsSchema>;
 
 export const dictateBodySchema = z.object({
   sessionId: z.string().min(1),
