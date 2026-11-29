@@ -1,7 +1,47 @@
 const TESTS = '\\.test\\.tsx?$';
 
 module.exports = {
+  extends: 'dependency-cruiser/configs/recommended',
   forbidden: [
+    {
+      name: 'no-orphans',
+      comment:
+        'A module nothing imports is dead code. Configuration files are read by their tools, not imported.',
+      severity: 'error',
+      from: {
+        orphan: true,
+        pathNot: [
+          '(^|/)\\.[^/]+\\.(js|cjs|mjs|ts|json)$',
+          '\\.d\\.(c|m)?ts$',
+          '(^|/)tsconfig\\.json$',
+          '(^|/)[^/]+\\.config\\.(js|cjs|mjs|ts)$',
+        ],
+      },
+      to: {},
+    },
+    {
+      name: 'no-duplicate-dep-types',
+      comment:
+        'A package listed twice in package.json drifts. A peer dependency that is also a development dependency is how a library tests against the version it asks for.',
+      severity: 'error',
+      from: {},
+      to: { moreThanOneDependencyType: true, dependencyTypesNot: ['type-only', 'npm-peer'] },
+    },
+    {
+      name: 'not-to-deprecated',
+      comment: 'A deprecated package gets no fixes.',
+      severity: 'error',
+      from: {},
+      to: { dependencyTypes: ['deprecated'] },
+    },
+    {
+      name: 'not-to-unresolvable',
+      comment:
+        'An import that resolves to nothing fails at run time. The vscode module is the one exception: VS Code provides it to the extension, and only its types are installed.',
+      severity: 'error',
+      from: {},
+      to: { couldNotResolve: true, pathNot: '^vscode$' },
+    },
     {
       name: 'no-circular',
       comment: 'A cycle between files hides which one owns the rule.',
