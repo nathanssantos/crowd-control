@@ -151,7 +151,6 @@ record "janela: $(control window.show "{\"url\": \"file://$face_page\", \"token\
 sleep 3
 webkit_after="$(pgrep -f 'com.apple.WebKit' | sort)"
 new_webkit="$(comm -13 <(echo "$webkit_before") <(echo "$webkit_after"))"
-total_kb=0
 for pid in $new_webkit; do
   kb="$(footprint -p "$pid" 2>/dev/null | sed -n 's/.*phys_footprint: *\([0-9.]*\) *\([KMG]B\).*/\1 \2/p' | head -n 1)"
   record "processo do WebKit $pid ($(ps -o comm= -p "$pid" | xargs basename)): $kb"
