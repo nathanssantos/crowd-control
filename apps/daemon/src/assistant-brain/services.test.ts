@@ -75,6 +75,18 @@ function setup(
   const gitCalls: string[][] = [];
   const muted = { count: 0 };
   const identities: IdentityPatch[] = [];
+  const persona = {
+    text: 'Você é {nome}.',
+    view: {
+      path: '/persona.md',
+      honesty: 90,
+      humor: 75,
+      loadedAt: '',
+      problem: null,
+      identity: { name: 'Hub' } as { name?: string },
+    },
+    changes: [] as unknown[],
+  };
   const clock = { at: Date.parse('2026-11-28T12:00:00.000Z') };
   let ids = 0;
   let run: RunAssistantTool = () => Promise.reject(new Error('no tool server'));
@@ -124,7 +136,13 @@ function setup(
         return STARTING_ASSISTANT_STATUS;
       },
       stopSpeaking: () => undefined,
-      changeIdentity: (patch) => identities.push(patch),
+      changeIdentity: (patch) => {
+        identities.push(patch);
+        Object.assign(persona.view.identity, patch);
+      },
+      persona: () => persona.view,
+      personaText: () => persona.text,
+      changePersona: (change) => persona.changes.push(change),
     }),
     now: () => new Date(clock.at),
     newId: () => `id-${String((ids += 1))}`,
@@ -218,6 +236,8 @@ function setup(
     cardsWritten,
     storedServers,
     checkerLife,
+    identities,
+    persona,
     registerShop: () => manager.registerProject(join(projects, 'shop'), 'shop').id,
     seeSession: (event: { payload: { session: Parameters<typeof manager.recordTerminal>[0] } }) => {
       manager.recordTerminal(event.payload.session);
@@ -902,6 +922,21 @@ describe('memory, cards, files and secrets, wired in the service', () => {
     const recorded = JSON.stringify(bench.store.readStream(ASSISTANT_STREAM, 0));
     expect(recorded).not.toContain('sk-live-9f8a7b6c5d4e');
     expect(recorded).toContain('confira ••••••');
+  });
+
+  it('reads and changes a setting where it lives: the identity file, the persona file or the settings', async () => {
+    const { run, identities, persona, manager } = setup();
+    expect((await run('settings_list', { key: 'name' })).text).toContain(
+      '- name (the name) = "Hub"',
+    );
+    expect((await run('setting_change', { key: 'name', value: 'Outro' })).text).toContain(
+      'Changed name from "Hub" to "Outro".',
+    );
+    await run('setting_change', { key: 'voice', value: 'pm_alex' });
+    await run('setting_change', { key: 'personaTraits', value: { humor: 40 } });
+    expect(identities).toEqual([{ name: 'Outro' }]);
+    expect(assistantSettingsOf(manager.snapshot().settings).voice).toBe('pm_alex');
+    expect(persona.changes).toEqual([{ traits: { humor: 40 } }]);
   });
 
   it('letting a project read its secret files is kept in the settings and read back on restart', async () => {

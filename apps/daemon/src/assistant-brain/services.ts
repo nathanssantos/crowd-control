@@ -45,16 +45,20 @@ import {
   type AssistantSettingKey,
   type AssistantState,
   assistantSettingsOf,
+  type AssistantVoice,
   type EventEnvelope,
   type IdentityPatch,
   LOOPBACK_HOST,
   type LoopSummary,
   type OpenedTerminal,
+  type PersonaView,
   PROJECT_CONVERSATION_HOOK_PATH,
   type ProjectConversation,
   type SecretFileMode,
+  settingsWithIdentity,
   type TerminalPurpose,
 } from '@crowd-control/protocol';
+import type { PersonaChange } from '../assistant/persona-file.ts';
 import type { AssistantHost } from '../assistant/assistant-host.ts';
 import { assistantHomeOf, ensureAssistantHome, type RunGit, runGit } from '../assistant-home.ts';
 import type { DaemonConfig } from '../config.ts';
@@ -133,6 +137,10 @@ export interface AssistantBrainServicesOptions {
     setProjectConversation?: (conversation: ProjectConversation | null) => void;
     voiceRefusal?: (voiceId: string) => string | null;
     voice?: () => string;
+    persona?: () => PersonaView;
+    personaText?: () => string;
+    changePersona?: (change: PersonaChange) => unknown;
+    voices?: () => readonly AssistantVoice[] | null;
   };
   now: () => Date;
   newId: () => string;
@@ -269,17 +277,25 @@ export function createAssistantBrainServices(
 
   const voiceInUse = () => options.host().voice?.() ?? settings().voice;
   const answerLanguage = () => answerLanguageOf(settings().answerLanguage, voiceInUse());
-  const gateSettings = (key: AssistantSettingKey): unknown => {
+  const identity = () => options.host().persona?.().identity ?? {};
+  const settingValue = (key: AssistantSettingKey): unknown => {
     if (key === 'voice') return voiceInUse();
-    const stored: Record<string, unknown> = settings();
-    return stored[key];
+    if (key === 'personaText') return options.host().personaText?.() ?? null;
+    if (key === 'personaTraits') {
+      const view = options.host().persona?.();
+      return view === undefined ? null : { honestidade: view.honesty, humor: view.humor };
+    }
+    const current: Record<string, unknown> = settingsWithIdentity(settings(), identity());
+    return current[key];
   };
+  const identityDeclares = (key: AssistantSettingKey): boolean =>
+    Object.hasOwn(identity(), key) && (identity() as Record<string, unknown>)[key] !== undefined;
   const checker: WarmChecker = options.checker ?? createModelChecker(modelCheck);
   const gate = createAssistantGate({
     judge,
     relay,
     checker,
-    settings: { read: gateSettings },
+    settings: { read: settingValue },
     record,
     now,
     newId,
@@ -472,6 +488,15 @@ export function createAssistantBrainServices(
       options.host().changeIdentity(patch);
     },
     voiceRefusal: (voiceId) => options.host().voiceRefusal?.(voiceId) ?? null,
+    settingValue,
+    identityDeclares,
+    changePersona: (change) => {
+      const host = options.host();
+      if (host.changePersona === undefined) throw new Error('the persona file cannot change here');
+      host.changePersona(change);
+    },
+    voices: () => options.host().voices?.() ?? null,
+    models: () => modelChoices,
     mute: () => {
       options.host().setMuted(true);
     },
@@ -548,6 +573,8 @@ export function createAssistantBrainServices(
     toolServer,
     configDirectory,
     chrome: () => settings().claudeInChrome,
+    allowedServers: () =>
+      JSON.stringify([settings().allowedConnectors, settings().allowedMcpServers]),
     connectorsFor,
     storedSession: () => sessionId,
     sessionStarted: (id) => {

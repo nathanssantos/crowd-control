@@ -8,6 +8,7 @@ import {
   createScriptedVoice,
   type RuntimeClock,
   type ScriptedVoice,
+  withBody,
   withFrontMatter,
   type AnnounceOutcome,
   type WriteOutcome,
@@ -63,7 +64,7 @@ import { dictationGlossary, generalGlossary } from './glossary.ts';
 import { createPipelineVoiceCatalog, voiceRefusal } from './pipeline-voice-catalog.ts';
 import { createLevelsBroadcast, type LevelsBroadcast } from './levels-broadcast.ts';
 import { folderAssistants } from './folder-assistants.ts';
-import { createPersonaFile, type PersonaFile } from './persona-file.ts';
+import { createPersonaFile, type PersonaChange, type PersonaFile } from './persona-file.ts';
 import {
   deferredVoice,
   chosenFromMenu,
@@ -104,6 +105,8 @@ export interface AssistantHost {
   personaForTurn: () => PersonaForTurn;
   restorePersona: () => RestoredPersona;
   changeIdentity: (patch: IdentityPatch) => PersonaView;
+  personaText: () => string;
+  changePersona: (change: PersonaChange) => PersonaView;
   assistants: () => FolderAssistant[];
   windowAssistant: (folders: readonly string[], windowId: string | null) => FolderAssistant | null;
   windowFolder: () => string | null;
@@ -292,6 +295,19 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     runtime.settingsChanged();
     native?.settingsChanged();
     sendMenu(nativeWindow);
+    return view;
+  }
+
+  function changePersona(change: PersonaChange): PersonaView {
+    persona.reload();
+    const file = persona.path();
+    const traits = Object.fromEntries(
+      Object.entries(change.traits ?? {}).map(([trait, value]) => [trait, String(value)]),
+    );
+    const withTraits = withFrontMatter(readFileSync(file, 'utf8'), traits);
+    writeFileSync(file, change.text === undefined ? withTraits : withBody(withTraits, change.text));
+    const view = persona.reload();
+    runtime.settingsChanged();
     return view;
   }
 
@@ -535,6 +551,11 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     personaForTurn: () => persona.current(),
     restorePersona: () => persona.restore(),
     changeIdentity,
+    personaText: () => {
+      persona.reload();
+      return persona.text();
+    },
+    changePersona,
     windowFolder: () => windowFolders[0] ?? null,
     windowAssistant: (folders, windowId) => {
       windowFolders = folders;
