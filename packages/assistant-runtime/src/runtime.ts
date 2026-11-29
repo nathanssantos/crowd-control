@@ -74,7 +74,6 @@ interface Turn {
   done: boolean;
   waitsForYou: boolean;
   listensAfter: boolean;
-  spoke: boolean;
   acted: boolean;
   held: string;
 }
@@ -365,7 +364,6 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     if (turn.held !== '' && voiceOn() && !turn.caption.cut) {
       const speechId = options.newId();
       turn.pending.push({ speechId, length: turn.held.length });
-      turn.spoke = true;
       send({ kind: 'speak', speechId, text: turn.held, voice: settings().voice });
       turn.held = '';
       phase = 'speaking';
@@ -376,7 +374,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
 
   function continuableNow(): boolean {
     if (continuable === null || turn?.id !== continuable.turnId) return false;
-    if (turn.spoke || turn.acted) return false;
+    if (turn.acted) return false;
     if (!voiceOn() && turn.caption.text !== '') return false;
     return clock.now().getTime() - continuable.endedAt <= CONTINUE_WINDOW_MS;
   }
@@ -437,7 +435,6 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
       done: false,
       waitsForYou: false,
       listensAfter,
-      spoke: false,
       acted: false,
       held: '',
     };
@@ -553,11 +550,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     cancelTimer('listen');
     cancelTimer('transcription');
     const joined =
-      kind === 'request' &&
-      joining !== null &&
-      turn?.id === joining.turnId &&
-      !turn.acted &&
-      !turn.spoke;
+      kind === 'request' && joining !== null && turn?.id === joining.turnId && !turn.acted;
     const request = joined ? `${joining.text} ${text}` : text;
     const captionId = joined ? joining.captionId : id;
     const captionAt = joined ? joining.at : at;
@@ -761,7 +754,6 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
         if (!turn.caption.cut && voiceOn() && (phase === 'thinking' || phase === 'speaking')) {
           const speechId = options.newId();
           turn.pending.push({ speechId, length: event.text.length });
-          turn.spoke = true;
           send({ kind: 'speak', speechId, text: event.text, voice: settings().voice });
           phase = 'speaking';
         }

@@ -1541,7 +1541,20 @@ describe('a pause in the middle of a request, while the assistant thinks', () =>
     const { raw, thinker, rig, speakAgain } = thinking();
     thinker.emit({ kind: 'piece', turnId: thinker.last(), text: 'Abrindo.' });
     expect(rig.state()).toBe('speaking');
+    const speak = rig.commands().find((command) => command.kind === 'speak');
+    if (speak?.kind !== 'speak') throw new Error('nothing was spoken');
+    raw.emit({ kind: 'spoken', speechId: speak.speechId, completed: true });
     speakAgain();
+    raw.emit(heard('o de março'));
+    expect(thinker.sent.at(-1)?.text).toBe('o de março');
+  });
+
+  it('with the voice off, an answer already on the screen counts as given: speaking again is a new request', () => {
+    const { raw, thinker, rig, speakAgain } = thinking();
+    rig.change({ voiceOn: false });
+    thinker.emit({ kind: 'piece', turnId: thinker.last(), text: 'Abrindo.' });
+    speakAgain();
+    expect(rig.state()).toBe('thinking');
     raw.emit(heard('o de março'));
     expect(thinker.sent.at(-1)?.text).toBe('o de março');
   });
