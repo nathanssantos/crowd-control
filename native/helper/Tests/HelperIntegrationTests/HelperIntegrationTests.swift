@@ -555,9 +555,15 @@ private func meanOutputLevel(_ client: HelperClient, seconds: Double) -> Double 
             usleep(50_000)
             try session.client.send(CommandName.captureStart).unwrap()
             #expect(code(try session.client.send(CommandName.testSetCaptureFile, ["path": .string(second)])) == ErrorCode.captureAlreadyRunning)
+            let third = try writeWAV(Signal.tone(frequency: 300, amplitude: 0.3, seconds: 0.5, sampleRate: 16_000), sampleRate: 16_000, channels: 1, into: session.directory, name: "third.wav")
+            try session.client.send(CommandName.testSetCaptureFile, ["path": .string(third), "atNextStart": true]).unwrap()
             _ = try session.client.waitForEvent(EventName.captureStopped, timeout: 3)
             reader.read(for: 0.2)
             #expect(abs(reader.data.count - 32_000) < 1_600)
+            try session.client.send(CommandName.captureStart).unwrap()
+            _ = try session.client.waitForEvent(EventName.captureStopped, timeout: 3)
+            reader.read(for: 0.2)
+            #expect(abs(reader.data.count - 48_000) < 1_600)
             #expect(code(try session.client.send(CommandName.testSetCaptureFile, ["path": "/nonexistent.wav"])) == ErrorCode.invalidParam)
         }
     }

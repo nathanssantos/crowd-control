@@ -147,7 +147,7 @@ prompting, and fails with `permission.missing` when it is not granted. Only `per
 | `permissions.status` | `automationTargets` (bundle ids, default `["com.apple.systemevents"]`), `includeNotifications` (default true) | — | `microphone`, `accessibility`, `screenRecording`, `automation` {bundle id: status}, `notifications`, `simulated`, `bundleIdentifier`. **Never prompts** |
 | `permissions.request` | `which`: `microphone`, `accessibility`, `automation`, `screenRecording`, `notifications`; `automationTarget` | — | `permission`, `result`. **Shows the system dialog.** Refused in test mode |
 | `test.injectHotkey` | `phase`: `pressed` or `released` | — | `injected`. Test mode only: sends a synthetic hotkey event through the same handler as the real key |
-| `test.setCaptureFile` | `path` | — | `captureFile`. Test mode only: the next `capture.start` plays this WAV. Fails with `capture.alreadyRunning` while a capture runs |
+| `test.setCaptureFile` | `path`, `atNextStart` bool (default false) | — | `captureFile`. Test mode only: the next `capture.start` plays this WAV. Fails with `capture.alreadyRunning` while a capture runs, unless `atNextStart` is true: then the running capture goes on and the next start plays the new WAV |
 | `window.show` | `url` (absolute), `token` (optional), `mode` (optional: `widget` or `window`) | — | the window state. Loads the page with `#token=<token>` and shows the window. See "The assistant window" |
 | `window.hide` | — | — | the window state |
 | `window.setFrame` | any of `x`, `y`, `width`, `height` (points, origin at the bottom left of the main screen) | — | the window state. Applies to the current mode and is remembered |

@@ -364,7 +364,7 @@ export const commandSchemas = {
     result: z.strictObject({ result: z.string().nullable() }),
   },
   'test.setCaptureFile': {
-    params: z.strictObject({ path: z.string() }),
+    params: z.strictObject({ path: z.string(), atNextStart: z.boolean().optional() }),
     result: z.strictObject({ captureFile: z.string() }),
   },
 } as const;

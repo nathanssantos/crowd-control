@@ -480,7 +480,8 @@ public final class Helper {
             guard let testBackend = self.backend as? TestAudioBackend else {
                 throw ControlFailure(code: ErrorCode.testModeOnly, message: "Only the test backend reads a capture file.")
             }
-            guard !testBackend.isCapturing else {
+            let atNextStart = try request.bool("atNextStart") ?? false
+            guard atNextStart || !testBackend.isCapturing else {
                 throw ControlFailure(code: ErrorCode.captureAlreadyRunning, message: "Stop the capture before changing its file.")
             }
             testBackend.captureFile = URL(fileURLWithPath: path)
