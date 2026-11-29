@@ -1,4 +1,4 @@
-# ADR-0041: the voice follows the live project conversation of the window folder
+# ADR-0042: the voice follows the live project conversation of the window folder
 
 ## Context
 
