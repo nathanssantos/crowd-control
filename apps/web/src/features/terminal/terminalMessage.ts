@@ -15,9 +15,11 @@ export function embeddingWindow(page: Window): Window | null {
 }
 
 export function askToOpenTerminal(embedder: Window, terminalId: string): void {
+  // eslint-disable-next-line sonarjs/post-message -- the embedder is the VS Code webview, whose origin is made per panel; the extension checks the sender's origin
   embedder.postMessage(openTerminalMessage(terminalId), '*');
 }
 
 export function askToShowTerminal(embedder: Window, terminalId: string): void {
+  // eslint-disable-next-line sonarjs/post-message -- the embedder is the VS Code webview, whose origin is made per panel; the extension checks the sender's origin
   embedder.postMessage({ type: SHOW_TERMINAL_MESSAGE_TYPE, terminalId }, '*');
 }

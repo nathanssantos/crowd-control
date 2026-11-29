@@ -208,6 +208,7 @@ function registerGuards(
     if (refusal !== null) return refuse(reply, refusal);
   });
 
+  // eslint-disable-next-line max-params -- Fastify defines the three arguments of this hook
   server.addHook('onSend', async (_request, reply, payload) => {
     if (!reply.hasHeader('content-security-policy')) {
       void reply.header('content-security-policy', FRAME_POLICY);
@@ -215,6 +216,7 @@ function registerGuards(
     return payload;
   });
 
+  // eslint-disable-next-line max-params -- Fastify defines the three arguments of the error handler
   server.setErrorHandler((error, _request, reply) => refuse(reply, refusalOfError(error)));
 }
 

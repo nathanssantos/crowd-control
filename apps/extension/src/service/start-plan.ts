@@ -73,6 +73,7 @@ export function machineView(
     },
     nodeVersionOnPath: () => {
       try {
+        // eslint-disable-next-line sonarjs/no-os-command-from-path -- checks the node the person's PATH would start the service with
         return execFileSync('node', ['--version'], { encoding: 'utf8', timeout: 5000 });
       } catch {
         return null;

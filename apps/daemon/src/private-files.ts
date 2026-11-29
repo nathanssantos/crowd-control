@@ -38,6 +38,7 @@ function realPathOf(path: string): string {
 
 function gitExitCode(directory: string, argumentsList: string[]): Promise<number> {
   return new Promise((resolve) => {
+    // eslint-disable-next-line sonarjs/no-os-command-from-path -- the person's own git, from their PATH
     execFile('git', ['-C', directory, ...argumentsList], { timeout: GIT_TIMEOUT_MS }, (error) => {
       if (!error) resolve(0);
       else resolve(typeof error.code === 'number' ? error.code : -1);

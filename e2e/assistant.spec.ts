@@ -180,6 +180,7 @@ test('holding the button listens while it is held', async ({ page }) => {
   await expect(stateLine(page)).toContainText('Ouvindo');
   expect((await assistantOf(page)).view.status.talk).toBe('hold');
   await simulate(page, { kind: 'say', text: 'oi', durationMs: 600 });
+  // eslint-disable-next-line sonarjs/no-fixed-wait-in-tests -- holding longer than a tap is the behaviour under test
   await page.waitForTimeout(HELD_LONGER_THAN_A_TAP_MS);
   await page.mouse.up();
   await expect(page.getByRole('region', { name: 'Legenda' })).toContainText('Ouvi: oi.');

@@ -8,6 +8,7 @@ const PROCESS_EXISTS = 0;
 export function claudeVersionOnPath(): Promise<string | null> {
   return new Promise((resolve) => {
     execFile(
+      // eslint-disable-next-line sonarjs/no-os-command-from-path -- finds the person's own Claude Code on their PATH
       'claude',
       ['--version'],
       { timeout: VERSION_TIMEOUT_MS, encoding: 'utf8' },

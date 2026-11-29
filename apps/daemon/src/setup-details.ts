@@ -219,6 +219,7 @@ function configuredGitEmail(directory: string): Promise<string | null> {
   if (!existsSync(directory)) return Promise.resolve(null);
   return new Promise((resolveEmail) => {
     execFile(
+      // eslint-disable-next-line sonarjs/no-os-command-from-path -- the person's own git, from their PATH
       'git',
       ['-C', directory, 'config', 'user.email'],
       { timeout: GIT_TIMEOUT_MS, env: { ...process.env, HOME: homedir() } },

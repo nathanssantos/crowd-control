@@ -27,6 +27,7 @@ export type RunGit = (directory: string, args: readonly string[]) => Promise<str
 
 export const runGit: RunGit = (directory, args) =>
   new Promise((resolve, reject) => {
+    // eslint-disable-next-line sonarjs/no-os-command-from-path -- the person's own git, from their PATH
     execFile('git', ['-C', directory, ...args], (error, stdout) => {
       if (error) reject(new Error(error.message));
       else resolve(stdout);
