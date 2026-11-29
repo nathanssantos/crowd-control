@@ -510,6 +510,54 @@ detection. None of them helps:
   speech, but no noise either. And asking for detection doubles the large's time (0.78 s to 1.54 s). It stayed out; the
   language rule uses the letters of the text.
 
+## Stock phrases over noise (round 12)
+
+On 29/11/2026 the service's event store shows the person's caption "Obrigado." at 21:09:13Z, 21:09:17Z and 21:22:29Z,
+and very likely once around 20:16Z. Each one was typed into the attached session. The owner said nothing. The last one
+came in the follow-up window, with the room silent and the assistant quiet for some time. It is the known whisper habit
+of writing a stock phrase, such as a thank-you or a subtitle credit, over noise.
+
+**What reaches whisper.** A stretch reaches whisper only after the detector gate: 6 frames at speech probability 0.5 or
+more, with 4 in a row (192 ms). The follow-up window is a `tap` that the service opens 400 ms after the assistant's
+playback ends, and it sends whisper only the stretch that cleared the gate. So the gate opened on whatever was in the
+room at those moments. The measurement below did not reproduce it. Breath (0.4 to 1.2 s, 300 to 3,000 Hz), coughs and
+low thumps, at peaks from 0.003 to 0.1, never opened it. Murmur (a buzz with syllable rhythm) and speech played
+backwards did open it, with 7 to 92 voiced frames. The owner's mic level at those moments was not available here.
+
+**Measurement** (`assistant_voice.measurement.bench_phantom`, the real voice engine with Silero and whisper large, the
+request prompt, a `tap` like the conversation window):
+- Spoken phrases: 8 phrases ("Obrigado.", "Obrigada.", "Muito obrigado.", "Obrigado por assistir.", "Até mais.",
+  "Tchau.", "Valeu.", "Thank you."), 7 macOS voices at 150, 200 and 260 words per minute, 3 Kokoro voices at speeds
+  0.8, 1.0 and 1.25, each at 3 levels: 684 scenes. The renders lived in memory or, for macOS `say`, in a temporary folder
+  deleted file by file. No audio stayed on disk and nothing was played.
+- Requests: the 182 clips of the corpus, through the same engine.
+- Noise: 96 streams of 20 s (breath, murmur, cough, thumps, backwards speech), at 4 levels.
+
+| Measure | Value |
+|---|---|
+| Voiced seconds per syllable, spoken phrases (slowest to fastest) | 0.092 ("Obrigado por assistir" at 260 wpm) and up; 0.112 for every other phrase |
+| Voiced seconds per syllable, corpus requests | 0.133 and up |
+| Fewest voiced frames in a spoken phrase | 8 ("Tchau.", "Valeu.") |
+| Fewest voiced frames in a spoken "Obrigado." / "Obrigada." | 15 / 16 |
+| Phantom phrases whisper wrote over noise | 3, all "Tchau." or "Tchau, tchau.", over backwards speech, with 15 to 19 voiced frames |
+
+**The rule.** When the request is exactly a listed stock phrase, it needs at least 7 voiced frames and 0.08 s of voiced
+frames for each syllable of the whole transcript (`phantomPhrase`). The voiced frames are counted only inside the audio
+sent to whisper, so a held push-to-talk does not get credit for its silence. A first cut at 0.10 s per syllable dropped
+2 of the 684 spoken phrases (both "Obrigado por assistir" at 260 wpm). At 0.08 s it drops **0 of 684 spoken phrases and
+0 of 182 requests**. "Obrigado." now needs 10 voiced frames (0.32 s), and a stretch of 6 to 9 that whisper writes as
+"Obrigado." is dropped. Credit lines need far more: "Legendas pela comunidade Amara.org" needs 35 frames.
+
+**What it does not cover.** A one-syllable stock phrase ("Tchau.", "Bye.") over a stretch with as much voice as a real
+one: the 3 over backwards speech still pass. A real "Tchau" had as few as 8 voiced frames, and the floor of 7 only drops
+what barely cleared the gate. A thank-you over noise with 10 or more voiced frames also passes. What the owner's mic
+heard at 21:09 and 21:22 decides whether this is enough: the level of the voiced frames against the room floor is the
+next signal to measure, from the owner's level data.
+
+**Echo tail or evidence.** A longer echo tail would not have helped the 21:22 case: the assistant had been quiet for
+some time. The evidence check covers any stretch, at any moment. That is why the fix is the evidence check and not a
+longer `ECHO_TAIL_MS`.
+
 ## Sound from another program
 
 Measured on 28/11/2026 with the MacBook's own speakers and microphone, the voice unit on and the output volume at 100.
