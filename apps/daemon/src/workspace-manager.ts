@@ -113,7 +113,7 @@ export class WorkspaceManager {
   }
 
   updateSettings(patch: SettingsPatch): WorkspaceSettings {
-    const { assistant, ...rest } = patch;
+    const { assistant, features, ...rest } = patch;
     const current = this.workspace.settings;
     const settings: WorkspaceSettings = {
       ...current,
@@ -121,6 +121,7 @@ export class WorkspaceManager {
       ...(assistant === undefined
         ? {}
         : { assistant: withAssistantPatch(assistantSettingsOf(current), assistant) }),
+      ...(features === undefined ? {} : { features: { ...current.features, ...features } }),
     };
     this.emit({ type: 'workspace.settings_changed', payload: { settings } });
     return settings;

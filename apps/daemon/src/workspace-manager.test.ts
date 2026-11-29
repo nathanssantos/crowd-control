@@ -172,6 +172,16 @@ describe('the projects', () => {
 });
 
 describe('the settings', () => {
+  it('turn one feature off without turning the others back on, and keep it after a restart', () => {
+    const bench = createTestBench();
+    bench.newManager().updateSettings({ features: { loops: false } });
+    bench.newManager().updateSettings({ features: { assistant: false } });
+    expect(bench.newManager().snapshot().settings.features).toEqual({
+      loops: false,
+      assistant: false,
+    });
+  });
+
   it('change one field at a time and survive a restart of the service', () => {
     const bench = createTestBench();
     bench.newManager().updateSettings({ sourceWatchMinutes: 5 });
