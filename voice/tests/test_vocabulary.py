@@ -43,7 +43,7 @@ def test_the_project_in_focus_comes_first_then_skills_sessions_and_development_t
 
 
 def test_a_term_repeated_in_two_lists_stays_where_it_first_appears():
-    vocabulary = Vocabulary.build(skills=["Deploy"], include_development=True)
+    vocabulary = Vocabulary.build(skills=["Deploy"])
     assert [term for term in vocabulary.terms if term.canonical.casefold() == "deploy"] == [
         Term("Deploy", SKILL)
     ]
@@ -55,14 +55,14 @@ def test_a_skill_is_spoken_without_its_hyphens():
 
 def test_session_titles_are_not_spoken_as_english():
     vocabulary = Vocabulary.build(
-        skills=["self-review"], sessions=["revisão da loja"], include_development=False
-    )
+        skills=["self-review"], sessions=["revisão da loja"]
+    ).without_development()
     assert [term.canonical for term in vocabulary.spoken_english_terms()] == ["self-review"]
 
 
 def test_the_prompt_keeps_the_first_terms_when_the_budget_is_short():
     vocabulary = Vocabulary.build(
-        projects=["web-port"], skills=["workflow-loop", "self-review"], include_development=False
-    )
+        projects=["web-port"], skills=["workflow-loop", "self-review"]
+    ).without_development()
     prompt = vocabulary.prompt(character_budget=len(PROMPT_OPENING) + 25)
     assert prompt == f"{PROMPT_OPENING}web-port, workflow-loop."

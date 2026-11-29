@@ -18,7 +18,7 @@ from assistant_voice.audio import (
 )
 from assistant_voice.measurement import corpus as first_round
 from assistant_voice.measurement.english_corpus import SENTENCES_WITH_TERMS, SENTENCES_WITHOUT_TERMS
-from assistant_voice.measurement.noise import ROOM_FLOOR_RMS, thumps, typing
+from assistant_voice.measurement.noise import ROOM_FLOOR_RMS, ThumpShape, thumps, typing
 from assistant_voice.measurement.process_stats import results_dir
 from assistant_voice.measurement.render import render_macos, trim_silence
 from assistant_voice.paths import work_dir
@@ -78,7 +78,7 @@ def render_short_answers() -> None:
                     ),
                 )
             else:
-                render_macos(text, name, "pt", path)
+                render_macos(text, name, "pt", path=path)
             write_wav(path, trim_silence(read_wav(path)))
 
 
@@ -86,14 +86,20 @@ def render_noise() -> None:
     for level, seed, rate in itertools.product(TYPING_LEVELS, TYPING_SEEDS, TYPING_RATES):
         write_wav(
             noise_dir() / f"typing-{level}-{seed}-{rate:g}.wav",
-            typing(TYPING_SECONDS, level, seed, rate),
+            typing(TYPING_SECONDS, level, seed, keys_per_second=rate),
         )
     for (burst, low, high), level, seed, rate in itertools.product(
         THUMP_SHAPES, THUMP_LEVELS, (1, 2), THUMP_RATES
     ):
         write_wav(
             noise_dir() / f"thump-{burst}-{low}-{high}-{level}-{seed}-{rate:g}.wav",
-            thumps(TYPING_SECONDS, level, seed, rate, burst, low, high),
+            thumps(
+                TYPING_SECONDS,
+                level,
+                seed=seed,
+                keys_per_second=rate,
+                shape=ThumpShape(burst_ms=burst, low=low, high=high),
+            ),
         )
     for seconds in SILENCE_SECONDS:
         floor = np.random.default_rng(7).normal(

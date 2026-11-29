@@ -82,8 +82,8 @@ def check_by_transcription(
     pcm: Pcm,
     at_sample: int,
     whisper: WhisperServer,
-    matcher: WakePhraseMatcher,
     *,
+    matcher: WakePhraseMatcher,
     prompt: str = "",
 ) -> CheckResult:
     transcript = whisper.transcribe(check_window(pcm, at_sample), prompt=prompt)

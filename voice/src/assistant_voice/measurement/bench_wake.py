@@ -229,7 +229,7 @@ def run_listener(name: str, templates: tuple[str, ...], prompt: str) -> dict[str
 
 
 def run_check(
-    name: str, templates: tuple[str, ...], model_key: str, prompt: str
+    name: str, templates: tuple[str, ...], *, model_key: str, prompt: str
 ) -> dict[str, object]:
     pcm, events = load_stream()
     matcher = make_matcher(name, templates)
@@ -243,7 +243,7 @@ def run_check(
             if event.kind not in ("wake", "command", "non-wake"):
                 continue
             fired_at = min(event.end_sample + after_end, len(pcm.samples) - window_tail)
-            result = check_by_transcription(pcm, fired_at, server, matcher, prompt=prompt)
+            result = check_by_transcription(pcm, fired_at, server, matcher=matcher, prompt=prompt)
             durations.append(result.transcript.seconds)
             if event.kind == "wake":
                 by_voice[event.voice][1] += 1
@@ -292,7 +292,7 @@ def main() -> None:
     elif arguments.step == "listener":
         result = run_listener(arguments.name, templates, prompt)
     else:
-        result = run_check(arguments.name, templates, arguments.model, prompt)
+        result = run_check(arguments.name, templates, model_key=arguments.model, prompt=prompt)
     label = arguments.label or (
         f"wake-{arguments.step}" + (f"-{arguments.model}" if arguments.step == "check" else "")
     )

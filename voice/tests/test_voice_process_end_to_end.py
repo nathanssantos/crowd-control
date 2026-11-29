@@ -3,7 +3,7 @@ import time
 import pytest
 
 from assistant_voice.audio import write_wav
-from assistant_voice.measurement.noise import thumps
+from assistant_voice.measurement.noise import ThumpShape, thumps
 from assistant_voice.measurement.voice_harness import (
     SpokenFile,
     VoiceRig,
@@ -230,7 +230,16 @@ def test_a_refused_configure_says_which_field_and_changes_nothing(rig):
 def test_keyboard_thumps_during_an_open_tap_give_no_utterance(rig):
     client = voice_client(rig)
     path = rig.audio_dir / "thumps.wav"
-    write_wav(path, thumps(10.0, 0.004, 2, 6.0, 200, 80, 800))
+    write_wav(
+        path,
+        thumps(
+            10.0,
+            0.004,
+            seed=2,
+            keys_per_second=6.0,
+            shape=ThumpShape(burst_ms=200, low=80, high=800),
+        ),
+    )
     marker = uptime_ns()
     client.request("ptt.open", {"id": "tap-noise", "mode": "tap", "timeoutSeconds": 11})
     rig.play_as_microphone(SpokenFile(path, ()))

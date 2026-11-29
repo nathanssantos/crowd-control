@@ -140,7 +140,7 @@ def clip_path(voice: str, item_id: str, english_pronunciation: bool = False) -> 
 
 
 def render_all(items: list[dict[str, object]]) -> None:
-    from assistant_voice.speech import KokoroSpeaker
+    from assistant_voice.speech import KokoroSpeaker, SpeechWording
 
     speaker = KokoroSpeaker()
     terms = english_terms()
@@ -155,19 +155,23 @@ def render_all(items: list[dict[str, object]]) -> None:
                 pieces = [
                     s.pcm
                     for s in speaker.speak(
-                        text, voice=name, foreign_terms=terms, foreign_pronunciation=False
+                        text,
+                        voice=name,
+                        wording=SpeechWording(foreign_terms=terms, foreign_pronunciation=False),
                     )
                 ]
                 write_wav(path, resample(concatenate(pieces), SPEECH_SAMPLE_RATE))
             else:
-                render_macos(speakable_text(text, terms), name, "pt", path)
+                render_macos(speakable_text(text, terms), name, "pt", path=path)
             write_wav(path, trim_silence(read_wav(path)))
     for item in items:
         path = clip_path("kokoro:pm_alex", str(item["id"]), english_pronunciation=True)
         if not path.exists():
             pieces = [
                 s.pcm
-                for s in speaker.speak(str(item["text"]), voice="pm_alex", foreign_terms=terms)
+                for s in speaker.speak(
+                    str(item["text"]), voice="pm_alex", wording=SpeechWording(foreign_terms=terms)
+                )
             ]
             write_wav(path, trim_silence(resample(concatenate(pieces), SPEECH_SAMPLE_RATE)))
 
@@ -181,7 +185,7 @@ SAMPLE_SENTENCES = (
 
 
 def save_samples(directory: Path) -> list[Path]:
-    from assistant_voice.speech import KokoroSpeaker
+    from assistant_voice.speech import KokoroSpeaker, SpeechWording
 
     speaker = KokoroSpeaker()
     terms = english_terms()
@@ -191,7 +195,9 @@ def save_samples(directory: Path) -> list[Path]:
             pieces = [
                 s.pcm
                 for s in speaker.speak(
-                    text, voice="pm_alex", foreign_terms=terms, foreign_pronunciation=english
+                    text,
+                    voice="pm_alex",
+                    wording=SpeechWording(foreign_terms=terms, foreign_pronunciation=english),
                 )
             ]
             path = directory / f"{index}-{label}.wav"
@@ -231,7 +237,7 @@ def transcribe_all(
 def prompt_with(terms_count: int) -> str:
     real = list(vocabulary().canonical_terms())
     terms = (real + list(FILLER_TERMS))[:terms_count]
-    return Vocabulary.build(extra=terms, include_development=False).prompt(character_budget=100_000)
+    return Vocabulary.build(extra=terms).without_development().prompt(character_budget=100_000)
 
 
 def score(

@@ -4,6 +4,7 @@ import signal
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 
 from assistant_voice.models import WHISPER_LARGE, WHISPER_SMALL
@@ -12,11 +13,13 @@ from assistant_voice.process.engine import (
     DEFAULT_TAP_TIMEOUT_SECONDS,
     HOLD_MODE,
     PUSH_TO_TALK_MODES,
+    EngineParts,
     PushToTalkError,
+    PushToTalkRequest,
     VoiceEngine,
 )
 from assistant_voice.process.messages import PROTOCOL_VERSION, Command, CommandError, event
-from assistant_voice.process.player import SpeechPlayer, SpeechRequest
+from assistant_voice.process.player import SpeechPlayer, SpeechPlayerParts, SpeechRequest
 from assistant_voice.process.runtime import READY, KokoroRuntime, WhisperRuntime
 from assistant_voice.process.server import ControlServer
 from assistant_voice.process.settings import (
@@ -55,24 +58,28 @@ class VoiceProcess:
         self._stopping = threading.Event()
         self.timeline = PlaybackTimeline()
         self._vad = SileroVad()
-        self.small = WhisperRuntime(SMALL_MODEL, WHISPER_SMALL, self.emit, data_dir)
-        self.large = WhisperRuntime(LARGE_MODEL, WHISPER_LARGE, self.emit, data_dir)
+        self.small = WhisperRuntime(SMALL_MODEL, WHISPER_SMALL, self.emit, log_dir=data_dir)
+        self.large = WhisperRuntime(LARGE_MODEL, WHISPER_LARGE, self.emit, log_dir=data_dir)
         self.kokoro = KokoroRuntime(self.emit)
         self.engine = VoiceEngine(
-            vad_probability=self._vad.probability,
-            vad_reset=self._vad.reset,
-            small=self.small,
-            large=self.large,
-            preload_large=self.large.load_in_background,
-            emit=self.emit,
-            timeline=self.timeline,
+            EngineParts(
+                vad_probability=self._vad.probability,
+                vad_reset=self._vad.reset,
+                small=self.small,
+                large=self.large,
+                preload_large=self.large.load_in_background,
+                emit=self.emit,
+                timeline=self.timeline,
+            )
         )
         self.player = SpeechPlayer(
-            helper_dir / "playback.sock",
-            self.kokoro,
-            self.timeline,
-            self.emit,
-            lambda: self.engine.settings,
+            SpeechPlayerParts(
+                playback_path=helper_dir / "playback.sock",
+                kokoro=self.kokoro,
+                timeline=self.timeline,
+                emit=self.emit,
+                settings=lambda: self.engine.settings,
+            )
         )
         self.capture = CaptureReader(helper_dir / "capture.sock", self.engine, self.emit)
 
@@ -106,7 +113,7 @@ class VoiceProcess:
             for pid in model.pids()
         ]
 
-    def _install_voice(self, voice_id: str) -> None:
+    def install_voice_and_report(self, voice_id: str) -> None:
         try:
             result = install_voice(voice_id)
         except DownloadError as error:
@@ -130,7 +137,7 @@ class VoiceProcess:
             "kokoro": self.kokoro.state,
         }
 
-    def _model(self, params: dict[str, object]) -> WhisperRuntime:
+    def requested_model(self, params: dict[str, object]) -> WhisperRuntime:
         name = params.get("model")
         if name == LARGE_MODEL:
             return self.large
@@ -141,135 +148,10 @@ class VoiceProcess:
         )
 
     def handle(self, command: Command) -> dict[str, object]:
-        params = command.params
-        if command.name == "voice.hello":
-            return {
-                "protocolVersion": PROTOCOL_VERSION,
-                "pid": os.getpid(),
-                "models": self.models(),
-                "settings": self.engine.settings.describe(),
-                "wakeListening": self.engine.wake_listening,
-                "captureConnected": self.capture.connected,
-                "children": self.children(),
-            }
-        if command.name == "configure":
-            try:
-                return {"settings": self.engine.configure(params).describe()}
-            except ConfigurationError as error:
-                self.emit(
-                    "error",
-                    {
-                        "code": "configure.refused",
-                        "message": f"configure changed nothing: {error}",
-                        "field": error.field,
-                    },
-                )
-                raise CommandError("param.invalid", str(error), param=error.field) from error
-        if command.name == "wake.set":
-            enabled = params.get("enabled")
-            if not isinstance(enabled, bool):
-                raise CommandError(
-                    "param.invalid", "enabled must be true or false", param="enabled"
-                )
-            self.engine.wake_listening = enabled
-            return {"wakeListening": enabled}
-        if command.name == "capture.reset":
-            self.engine.reset_stream()
-            return {"reset": True}
-        if command.name == "ptt.open":
-            utterance_id = str(params.get("id") or uuid.uuid4().hex[:12])
-            mode = params.get("mode", HOLD_MODE)
-            timeout = params.get("timeoutSeconds", DEFAULT_TAP_TIMEOUT_SECONDS)
-            if isinstance(timeout, bool) or not isinstance(timeout, int | float) or timeout <= 0:
-                raise CommandError(
-                    "param.invalid",
-                    "timeoutSeconds must be a positive number",
-                    param="timeoutSeconds",
-                )
-            if mode not in PUSH_TO_TALK_MODES:
-                raise CommandError(
-                    "param.invalid", f"mode must be one of {list(PUSH_TO_TALK_MODES)}", param="mode"
-                )
-            try:
-                silence = end_of_speech_ms(params) if "endOfSpeechMs" in params else None
-                self.engine.open_push_to_talk(
-                    utterance_id,
-                    utterance_terms(params),
-                    mode=str(mode),
-                    timeout_seconds=float(timeout),
-                    end_of_speech_ms=silence,
-                    continuation=params.get("continuation") is True,
-                )
-            except ConfigurationError as error:
-                raise CommandError("param.invalid", str(error), param=error.field) from error
-            except PushToTalkError as error:
-                raise CommandError("ptt.alreadyOpen", str(error)) from error
-            return {"id": utterance_id, "mode": mode}
-        if command.name == "ptt.close":
-            try:
-                return {"id": self.engine.close_push_to_talk()}
-            except PushToTalkError as error:
-                raise CommandError("ptt.notOpen", str(error)) from error
-        if command.name == "ptt.cancel":
-            return {"id": self.engine.cancel_push_to_talk()}
-        if command.name == "speak":
-            text = params.get("text")
-            if (
-                not isinstance(text, str)
-                or not text.strip()
-                or len(text) > MAXIMUM_SPEECH_CHARACTERS
-            ):
-                raise CommandError(
-                    "param.invalid",
-                    f"text must have 1 to {MAXIMUM_SPEECH_CHARACTERS} characters",
-                    param="text",
-                )
-            voice = params.get("voice", self.engine.settings.voice)
-            if voice not in VOICE_CATALOG:
-                raise CommandError(
-                    "param.invalid",
-                    f"unknown voice: must be one of {list(OFFERED_VOICE_IDS)}",
-                    param="voice",
-                )
-            try:
-                rate = speech_rate(params) if "rate" in params else None
-            except ConfigurationError as error:
-                raise CommandError("param.invalid", str(error), param=error.field) from error
-            speech_id = str(params.get("id") or uuid.uuid4().hex[:12])
-            self.player.speak(SpeechRequest(speech_id, text, str(voice), rate))
-            return {"id": speech_id}
-        if command.name == "playback.timing":
-            timed_speech = params.get("speech")
-            if not isinstance(timed_speech, str):
-                raise CommandError("param.missing", "speech is required", param="speech")
-            start = _uptime_to_epoch(params.get("audibleFromUptimeNs"))
-            end = _uptime_to_epoch(params.get("audibleUntilUptimeNs"))
-            return {"corrected": self.timeline.correct(timed_speech, start, end)}
-        if command.name == "voices.list":
-            return {"voices": [voice.describe() for voice in VOICE_CATALOG.values()]}
-        if command.name == "voice.install":
-            voice_id = params.get("id")
-            if not isinstance(voice_id, str) or voice_id not in VOICE_CATALOG:
-                raise CommandError(
-                    "param.invalid", "unknown voice: id must be a voice of voices.list", param="id"
-                )
-            threading.Thread(
-                target=self._install_voice, args=(voice_id,), name="voice-install", daemon=True
-            ).start()
-            return {"id": voice_id, "installed": VOICE_CATALOG[voice_id].installed}
-        if command.name == "speak.stop":
-            return {"stopped": self.player.stop()}
-        if command.name == "model.load":
-            model = self._model(params)
-            model.load_in_background()
-            return {"model": model.name, "state": model.state}
-        if command.name == "model.unload":
-            model = self._model(params)
-            return {"model": model.name, "unloaded": model.unload("command"), "state": model.state}
-        if command.name == "voice.quit":
-            threading.Timer(0.1, self.stop).start()
-            return {"quitting": True}
-        raise CommandError("command.unknown", f"unknown command {command.name}")
+        handler = COMMAND_HANDLERS.get(command.name)
+        if handler is None:
+            raise CommandError("command.unknown", f"unknown command {command.name}")
+        return handler(self, command.params)
 
     def stop(self) -> None:
         if self._stopping.is_set():
@@ -285,6 +167,181 @@ class VoiceProcess:
         while not self._stopping.wait(OWNER_CHECK_SECONDS):
             if owner_pid is not None and not _alive(owner_pid):
                 self.stop()
+
+
+type CommandHandler = Callable[[VoiceProcess, dict[str, object]], dict[str, object]]
+
+
+def _hello(process: VoiceProcess, _params: dict[str, object]) -> dict[str, object]:
+    return {
+        "protocolVersion": PROTOCOL_VERSION,
+        "pid": os.getpid(),
+        "models": process.models(),
+        "settings": process.engine.settings.describe(),
+        "wakeListening": process.engine.wake_listening,
+        "captureConnected": process.capture.connected,
+        "children": process.children(),
+    }
+
+
+def _configure(process: VoiceProcess, params: dict[str, object]) -> dict[str, object]:
+    try:
+        return {"settings": process.engine.configure(params).describe()}
+    except ConfigurationError as error:
+        process.emit(
+            "error",
+            {
+                "code": "configure.refused",
+                "message": f"configure changed nothing: {error}",
+                "field": error.field,
+            },
+        )
+        raise CommandError("param.invalid", str(error), param=error.field) from error
+
+
+def _set_wake(process: VoiceProcess, params: dict[str, object]) -> dict[str, object]:
+    enabled = params.get("enabled")
+    if not isinstance(enabled, bool):
+        raise CommandError("param.invalid", "enabled must be true or false", param="enabled")
+    process.engine.wake_listening = enabled
+    return {"wakeListening": enabled}
+
+
+def _reset_capture(process: VoiceProcess, _params: dict[str, object]) -> dict[str, object]:
+    process.engine.reset_stream()
+    return {"reset": True}
+
+
+def _open_push_to_talk(process: VoiceProcess, params: dict[str, object]) -> dict[str, object]:
+    utterance_id = str(params.get("id") or uuid.uuid4().hex[:12])
+    mode = params.get("mode", HOLD_MODE)
+    timeout = params.get("timeoutSeconds", DEFAULT_TAP_TIMEOUT_SECONDS)
+    if isinstance(timeout, bool) or not isinstance(timeout, int | float) or timeout <= 0:
+        raise CommandError(
+            "param.invalid",
+            "timeoutSeconds must be a positive number",
+            param="timeoutSeconds",
+        )
+    if mode not in PUSH_TO_TALK_MODES:
+        raise CommandError(
+            "param.invalid", f"mode must be one of {list(PUSH_TO_TALK_MODES)}", param="mode"
+        )
+    try:
+        silence = end_of_speech_ms(params) if "endOfSpeechMs" in params else None
+        process.engine.open_push_to_talk(
+            PushToTalkRequest(
+                utterance_id,
+                utterance_terms(params),
+                mode=str(mode),
+                timeout_seconds=float(timeout),
+                end_of_speech_ms=silence,
+                continuation=params.get("continuation") is True,
+            )
+        )
+    except ConfigurationError as error:
+        raise CommandError("param.invalid", str(error), param=error.field) from error
+    except PushToTalkError as error:
+        raise CommandError("ptt.alreadyOpen", str(error)) from error
+    return {"id": utterance_id, "mode": mode}
+
+
+def _close_push_to_talk(process: VoiceProcess, _params: dict[str, object]) -> dict[str, object]:
+    try:
+        return {"id": process.engine.close_push_to_talk()}
+    except PushToTalkError as error:
+        raise CommandError("ptt.notOpen", str(error)) from error
+
+
+def _cancel_push_to_talk(process: VoiceProcess, _params: dict[str, object]) -> dict[str, object]:
+    return {"id": process.engine.cancel_push_to_talk()}
+
+
+def _speak(process: VoiceProcess, params: dict[str, object]) -> dict[str, object]:
+    text = params.get("text")
+    if not isinstance(text, str) or not text.strip() or len(text) > MAXIMUM_SPEECH_CHARACTERS:
+        raise CommandError(
+            "param.invalid",
+            f"text must have 1 to {MAXIMUM_SPEECH_CHARACTERS} characters",
+            param="text",
+        )
+    voice = params.get("voice", process.engine.settings.voice)
+    if voice not in VOICE_CATALOG:
+        raise CommandError(
+            "param.invalid",
+            f"unknown voice: must be one of {list(OFFERED_VOICE_IDS)}",
+            param="voice",
+        )
+    try:
+        rate = speech_rate(params) if "rate" in params else None
+    except ConfigurationError as error:
+        raise CommandError("param.invalid", str(error), param=error.field) from error
+    speech_id = str(params.get("id") or uuid.uuid4().hex[:12])
+    process.player.speak(SpeechRequest(speech_id, text, str(voice), rate))
+    return {"id": speech_id}
+
+
+def _playback_timing(process: VoiceProcess, params: dict[str, object]) -> dict[str, object]:
+    timed_speech = params.get("speech")
+    if not isinstance(timed_speech, str):
+        raise CommandError("param.missing", "speech is required", param="speech")
+    start = _uptime_to_epoch(params.get("audibleFromUptimeNs"))
+    end = _uptime_to_epoch(params.get("audibleUntilUptimeNs"))
+    return {"corrected": process.timeline.correct(timed_speech, start, end)}
+
+
+def _list_voices(_process: VoiceProcess, _params: dict[str, object]) -> dict[str, object]:
+    return {"voices": [voice.describe() for voice in VOICE_CATALOG.values()]}
+
+
+def _install(process: VoiceProcess, params: dict[str, object]) -> dict[str, object]:
+    voice_id = params.get("id")
+    if not isinstance(voice_id, str) or voice_id not in VOICE_CATALOG:
+        raise CommandError(
+            "param.invalid", "unknown voice: id must be a voice of voices.list", param="id"
+        )
+    threading.Thread(
+        target=process.install_voice_and_report, args=(voice_id,), name="voice-install", daemon=True
+    ).start()
+    return {"id": voice_id, "installed": VOICE_CATALOG[voice_id].installed}
+
+
+def _stop_speaking(process: VoiceProcess, _params: dict[str, object]) -> dict[str, object]:
+    return {"stopped": process.player.stop()}
+
+
+def _load_model(process: VoiceProcess, params: dict[str, object]) -> dict[str, object]:
+    model = process.requested_model(params)
+    model.load_in_background()
+    return {"model": model.name, "state": model.state}
+
+
+def _unload_model(process: VoiceProcess, params: dict[str, object]) -> dict[str, object]:
+    model = process.requested_model(params)
+    return {"model": model.name, "unloaded": model.unload("command"), "state": model.state}
+
+
+def _quit(process: VoiceProcess, _params: dict[str, object]) -> dict[str, object]:
+    threading.Timer(0.1, process.stop).start()
+    return {"quitting": True}
+
+
+COMMAND_HANDLERS: dict[str, CommandHandler] = {
+    "voice.hello": _hello,
+    "configure": _configure,
+    "wake.set": _set_wake,
+    "capture.reset": _reset_capture,
+    "ptt.open": _open_push_to_talk,
+    "ptt.close": _close_push_to_talk,
+    "ptt.cancel": _cancel_push_to_talk,
+    "speak": _speak,
+    "playback.timing": _playback_timing,
+    "voices.list": _list_voices,
+    "voice.install": _install,
+    "speak.stop": _stop_speaking,
+    "model.load": _load_model,
+    "model.unload": _unload_model,
+    "voice.quit": _quit,
+}
 
 
 def _uptime_to_epoch(uptime_ns: object) -> float | None:

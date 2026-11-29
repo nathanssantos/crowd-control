@@ -4,7 +4,12 @@ import numpy as np
 import pytest
 
 from assistant_voice.audio import SPEECH_SAMPLE_RATE, Pcm
-from assistant_voice.process.engine import PushToTalkError, VoiceEngine
+from assistant_voice.process.engine import (
+    EngineParts,
+    PushToTalkError,
+    PushToTalkRequest,
+    VoiceEngine,
+)
 from assistant_voice.process.settings import VoiceSettings
 from assistant_voice.process.timeline import PlaybackTimeline
 from assistant_voice.transcription import Transcript
@@ -38,13 +43,15 @@ class Rig:
         self.timeline = PlaybackTimeline()
         self.received = 0
         self.engine = VoiceEngine(
-            vad_probability=lambda frame: 0.9 if np.abs(frame).max() >= SPEECH_LEVEL else 0.0,
-            vad_reset=lambda: None,
-            small=self.small,
-            large=self.large,
-            preload_large=self._preload,
-            emit=lambda name, data: self.events.append((name, data)),
-            timeline=self.timeline,
+            EngineParts(
+                vad_probability=lambda frame: 0.9 if np.abs(frame).max() >= SPEECH_LEVEL else 0.0,
+                vad_reset=lambda: None,
+                small=self.small,
+                large=self.large,
+                preload_large=self._preload,
+                emit=lambda name, data: self.events.append((name, data)),
+                timeline=self.timeline,
+            ),
             settings=VoiceSettings(
                 name="Vega",
                 wake_phrases=("ei {nome}", "ô {nome}"),
@@ -134,7 +141,7 @@ def test_after_the_follow_up_window_speech_goes_back_to_wake_listening():
 
 def test_push_to_talk_transcribes_everything_between_open_and_close_with_its_terms():
     rig = Rig(large=["Refatora o useEffect."])
-    rig.engine.open_push_to_talk("ptt-1", ("useEffect",))
+    rig.engine.open_push_to_talk(PushToTalkRequest("ptt-1", ("useEffect",)))
     rig.feed(1.0)
     assert rig.engine.close_push_to_talk() == "ptt-1"
     rig.engine.process_pending()
@@ -156,9 +163,9 @@ def test_push_to_talk_transcribes_everything_between_open_and_close_with_its_ter
 
 def test_push_to_talk_cannot_open_twice():
     rig = Rig()
-    rig.engine.open_push_to_talk("a", ())
+    rig.engine.open_push_to_talk(PushToTalkRequest("a", ()))
     with pytest.raises(PushToTalkError):
-        rig.engine.open_push_to_talk("b", ())
+        rig.engine.open_push_to_talk(PushToTalkRequest("b", ()))
 
 
 def test_speech_over_the_assistant_is_signalled_before_any_transcription():
@@ -201,7 +208,7 @@ def test_a_failed_transcription_becomes_an_error_event():
 def test_the_utterance_brings_the_corrected_text_the_raw_text_and_each_correction():
     rig = Rig(large=["Roda o work flow loop no web port."])
     rig.engine.configure({"skills": ["workflow-loop"], "projects": ["web-port"]})
-    rig.engine.open_push_to_talk("ptt-2", ())
+    rig.engine.open_push_to_talk(PushToTalkRequest("ptt-2", ()))
     rig.feed(1.0)
     rig.engine.close_push_to_talk()
     rig.engine.process_pending()
@@ -216,10 +223,10 @@ def test_the_utterance_brings_the_corrected_text_the_raw_text_and_each_correctio
 
 def test_push_to_talk_terms_are_corrected_only_for_that_utterance():
     rig = Rig(large=["Chama o use effect.", "Chama o use effect."])
-    rig.engine.open_push_to_talk("a", ("useEffect",))
+    rig.engine.open_push_to_talk(PushToTalkRequest("a", ("useEffect",)))
     rig.feed(1.0)
     rig.engine.close_push_to_talk()
-    rig.engine.open_push_to_talk("b", ())
+    rig.engine.open_push_to_talk(PushToTalkRequest("b", ()))
     rig.feed(1.0)
     rig.engine.close_push_to_talk()
     rig.engine.process_pending()
@@ -229,7 +236,7 @@ def test_push_to_talk_terms_are_corrected_only_for_that_utterance():
 
 def test_a_tap_closes_itself_when_the_person_stops_speaking():
     rig = Rig(large=["Pausa o loop."])
-    rig.engine.open_push_to_talk("tap-1", (), mode="tap")
+    rig.engine.open_push_to_talk(PushToTalkRequest("tap-1", (), mode="tap"))
     rig.feed(1.0)
     rig.engine.process_pending()
     assert rig.names() == ["speech.started", "speech.ended", "ptt.closed", "utterance"]
@@ -241,7 +248,7 @@ def test_a_tap_closes_itself_when_the_person_stops_speaking():
 
 def test_a_hold_stays_open_after_the_person_stops_speaking():
     rig = Rig(large=["Pausa o loop."])
-    rig.engine.open_push_to_talk("hold-1", ())
+    rig.engine.open_push_to_talk(PushToTalkRequest("hold-1", ()))
     rig.feed(1.0)
     rig.engine.process_pending()
     assert "ptt.closed" not in rig.names()
@@ -250,7 +257,7 @@ def test_a_hold_stays_open_after_the_person_stops_speaking():
 
 def test_a_tap_with_no_speech_times_out_without_an_utterance():
     rig = Rig()
-    rig.engine.open_push_to_talk("tap-2", (), mode="tap", timeout_seconds=3.0)
+    rig.engine.open_push_to_talk(PushToTalkRequest("tap-2", (), mode="tap", timeout_seconds=3.0))
     rig.feed(0.0, silence_seconds=0.5)
     rig.now = START + 3.5
     rig.engine.expire_push_to_talk()
@@ -261,7 +268,7 @@ def test_a_tap_with_no_speech_times_out_without_an_utterance():
 
 def test_a_tap_that_heard_speech_does_not_time_out_while_the_person_talks():
     rig = Rig()
-    rig.engine.open_push_to_talk("tap-3", (), mode="tap", timeout_seconds=0.1)
+    rig.engine.open_push_to_talk(PushToTalkRequest("tap-3", (), mode="tap", timeout_seconds=0.1))
     rig.feed(1.0, silence_seconds=0.0)
     rig.now = START + 5.0
     rig.engine.expire_push_to_talk()
@@ -270,7 +277,7 @@ def test_a_tap_that_heard_speech_does_not_time_out_while_the_person_talks():
 
 def test_an_unknown_push_to_talk_mode_is_refused():
     with pytest.raises(PushToTalkError):
-        Rig().engine.open_push_to_talk("x", (), mode="latch")
+        Rig().engine.open_push_to_talk(PushToTalkRequest("x", (), mode="latch"))
 
 
 def test_a_lone_phrase_whatever_its_spelling_wakes_and_brings_no_request():
@@ -293,7 +300,7 @@ def test_the_large_transcript_with_only_interjections_after_the_phrase_is_droppe
 
 def test_the_phrase_alone_in_a_push_to_talk_is_a_wake_and_a_dropped_utterance():
     rig = Rig(large=["E aí, Vega."])
-    rig.engine.open_push_to_talk("ptt-9", ())
+    rig.engine.open_push_to_talk(PushToTalkRequest("ptt-9", ()))
     rig.feed(1.0)
     rig.engine.close_push_to_talk()
     rig.engine.process_pending()
@@ -312,7 +319,7 @@ def test_the_phrase_alone_in_a_push_to_talk_is_a_wake_and_a_dropped_utterance():
 
 def test_a_push_to_talk_that_starts_with_the_phrase_has_it_stripped():
     rig = Rig(large=["Ei, Vega, pausa o loop."])
-    rig.engine.open_push_to_talk("ptt-10", ())
+    rig.engine.open_push_to_talk(PushToTalkRequest("ptt-10", ()))
     rig.feed(1.0)
     rig.engine.close_push_to_talk()
     rig.engine.process_pending()
@@ -343,7 +350,7 @@ def test_a_real_short_sentence_in_a_follow_up_passes():
 
 def test_clicks_that_open_the_detector_are_not_speech_and_close_what_they_announced():
     rig = Rig()
-    rig.engine.open_push_to_talk("tap-n", (), mode="tap", timeout_seconds=30.0)
+    rig.engine.open_push_to_talk(PushToTalkRequest("tap-n", (), mode="tap", timeout_seconds=30.0))
     for _ in range(3):
         rig.feed(0.032, silence_seconds=0.6)
     assert "ptt.closed" not in rig.names()
@@ -354,7 +361,7 @@ def test_clicks_that_open_the_detector_are_not_speech_and_close_what_they_announ
 
 def test_a_tap_sends_only_the_speech_not_the_wait_before_it():
     rig = Rig(large=["Pausa o loop."])
-    rig.engine.open_push_to_talk("tap-cut", (), mode="tap")
+    rig.engine.open_push_to_talk(PushToTalkRequest("tap-cut", (), mode="tap"))
     rig.feed(0.0, silence_seconds=3.0)
     rig.feed(1.0)
     job = rig.engine.jobs.get_nowait()
@@ -363,7 +370,7 @@ def test_a_tap_sends_only_the_speech_not_the_wait_before_it():
 
 def test_a_hold_with_almost_no_voice_is_dropped_before_the_whisper():
     rig = Rig()
-    rig.engine.open_push_to_talk("hold-n", ())
+    rig.engine.open_push_to_talk(PushToTalkRequest("hold-n", ()))
     rig.feed(0.064, silence_seconds=2.0)
     rig.engine.close_push_to_talk()
     rig.engine.process_pending()
@@ -387,7 +394,7 @@ def test_a_hold_with_almost_no_voice_is_dropped_before_the_whisper():
 )
 def test_what_is_not_a_request_never_reaches_the_brain(heard, reason):
     rig = Rig(large=[heard])
-    rig.engine.open_push_to_talk("ptt-x", ())
+    rig.engine.open_push_to_talk(PushToTalkRequest("ptt-x", ()))
     rig.feed(1.0)
     rig.engine.close_push_to_talk()
     rig.engine.process_pending()
@@ -429,7 +436,7 @@ def test_without_the_reset_the_cut_speech_swallows_the_next_one():
 def test_a_pause_shorter_than_the_conversation_silence_keeps_the_tap_open():
     rig = Rig(large=["Abre o YouTube e procura os vídeos do GTA."])
     rig.engine.configure({"endOfSpeechMs": 1000})
-    rig.engine.open_push_to_talk("tap-pause", (), mode="tap")
+    rig.engine.open_push_to_talk(PushToTalkRequest("tap-pause", (), mode="tap"))
     rig.feed(1.0, silence_seconds=0.8)
     assert "ptt.closed" not in rig.names()
     rig.feed(1.0, silence_seconds=1.1)
@@ -442,7 +449,9 @@ def test_a_pause_shorter_than_the_conversation_silence_keeps_the_tap_open():
 def test_a_tap_can_ask_for_a_short_silence_for_a_quick_answer():
     rig = Rig(large=["Pode."])
     rig.engine.configure({"endOfSpeechMs": 1000})
-    rig.engine.open_push_to_talk("tap-answer", (), mode="tap", end_of_speech_ms=400)
+    rig.engine.open_push_to_talk(
+        PushToTalkRequest("tap-answer", (), mode="tap", end_of_speech_ms=400)
+    )
     rig.feed(0.4, silence_seconds=0.45)
     assert rig.data("ptt.closed")["reason"] == "speechEnded"
 
@@ -458,7 +467,7 @@ def test_wake_listening_keeps_its_quick_silence():
 def test_speech_over_the_assistant_closes_with_the_quick_silence():
     rig = Rig(large=["Para."])
     rig.engine.configure({"endOfSpeechMs": 3000})
-    rig.engine.open_push_to_talk("tap-stop", (), mode="tap")
+    rig.engine.open_push_to_talk(PushToTalkRequest("tap-stop", (), mode="tap"))
     rig.timeline.extend("say-9", now=START, seconds=10.0)
     rig.feed(0.4, silence_seconds=0.3)
     assert rig.data("ptt.closed")["reason"] == "speechEnded"
@@ -466,9 +475,9 @@ def test_speech_over_the_assistant_closes_with_the_quick_silence():
 
 def test_speech_after_an_utterance_in_a_new_tap_is_announced_at_once_and_arrives_whole():
     rig = Rig(large=["Abre o YouTube.", "E procura os vídeos do GTA."])
-    rig.engine.open_push_to_talk("first", (), mode="tap")
+    rig.engine.open_push_to_talk(PushToTalkRequest("first", (), mode="tap"))
     rig.feed(1.0, silence_seconds=0.6)
-    rig.engine.open_push_to_talk("second", (), mode="tap")
+    rig.engine.open_push_to_talk(PushToTalkRequest("second", (), mode="tap"))
     events_before = len(rig.events)
     rig.feed(0.1, silence_seconds=0.0)
     assert rig.names()[events_before:] == ["speech.started"]
@@ -486,9 +495,9 @@ def test_speech_after_an_utterance_in_a_new_tap_is_announced_at_once_and_arrives
 
 def test_a_continuation_tap_drops_a_lone_filler_and_a_plain_tap_keeps_it():
     rig = Rig(large=["Um.", "Um."])
-    rig.engine.open_push_to_talk("cont", (), mode="tap", continuation=True)
+    rig.engine.open_push_to_talk(PushToTalkRequest("cont", (), mode="tap", continuation=True))
     rig.feed(0.5, silence_seconds=0.6)
-    rig.engine.open_push_to_talk("plain", (), mode="tap")
+    rig.engine.open_push_to_talk(PushToTalkRequest("plain", (), mode="tap"))
     rig.feed(0.5, silence_seconds=0.6)
     rig.engine.process_pending()
     assert rig.data("utterance.dropped") == {

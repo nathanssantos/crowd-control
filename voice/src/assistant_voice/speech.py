@@ -33,6 +33,16 @@ class VoiceNotInstalledError(RuntimeError):
     pass
 
 
+@dataclass(frozen=True)
+class SpeechWording:
+    foreign_terms: Sequence[str] = ()
+    keep_words: Sequence[str] = ()
+    foreign_pronunciation: bool = True
+
+
+PLAIN_WORDING = SpeechWording()
+
+
 def phoneme_chunks(phonemes: str, limit: int = MAXIMUM_PHONEMES) -> list[str]:
     chunks: list[str] = []
     current = ""
@@ -138,9 +148,7 @@ class KokoroSpeaker:
         *,
         voice: str = DEFAULT_VOICE,
         speed: float | Callable[[], float] = 1.0,
-        foreign_terms: Sequence[str] = (),
-        keep_words: Sequence[str] = (),
-        foreign_pronunciation: bool = True,
+        wording: SpeechWording = PLAIN_WORDING,
     ) -> Iterator[SpokenSentence]:
         voice_file = KOKORO_VOICES[voice]
         if not voice_file.path.exists():
@@ -148,13 +156,15 @@ class KokoroSpeaker:
         language = ENGLISH if speaks_english(voice) else PORTUGUESE
         british = kokoro_language_code(voice) == BRITISH_CODE
         for sentence in split_sentences(text):
-            segments = speakable_segments(sentence, foreign_terms, keep_words, language)
+            segments = speakable_segments(
+                sentence, wording.foreign_terms, keep_words=wording.keep_words, language=language
+            )
             spoken = " ".join("".join(segment.text for segment in segments).split())
             phonemes = self.phonemes(
                 segments,
                 language=language,
                 british=british,
-                foreign_pronunciation=foreign_pronunciation,
+                foreign_pronunciation=wording.foreign_pronunciation,
             )
             sentence_speed = speed() if callable(speed) else speed
             samples = (

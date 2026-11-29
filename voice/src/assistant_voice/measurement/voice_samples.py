@@ -24,7 +24,7 @@ def sample_sentences(voice_id: str) -> tuple[tuple[str, str], ...]:
 
 
 def render(directory: Path) -> list[str]:
-    from assistant_voice.speech import KokoroSpeaker
+    from assistant_voice.speech import KokoroSpeaker, SpeechWording
 
     speaker = KokoroSpeaker()
     rows = ["| File | Voice | Accent | Gender | Grade | Pace |", "|---|---|---|---|---|---|"]
@@ -37,7 +37,12 @@ def render(directory: Path) -> list[str]:
         terms = () if speaks_english(info.voice_id) else PROJECT_TERMS
         for label, text in sample_sentences(info.voice_id):
             name = f"{info.voice_id}-{info.pace:g}-{label}.wav"
-            spoken = speaker.speak(text, voice=info.voice_id, speed=speed, foreign_terms=terms)
+            spoken = speaker.speak(
+                text,
+                voice=info.voice_id,
+                speed=speed,
+                wording=SpeechWording(foreign_terms=terms),
+            )
             write_wav(directory / name, concatenate([item.pcm for item in spoken]))
             rows.append(
                 f"| `{name}` | {info.voice_id} | {info.accent} | {info.gender} "

@@ -97,12 +97,12 @@ def test_check_by_transcription_accepts_the_phrase_and_refuses_other_speech(
 ):
     phrase = concatenate([silence(0.5), render(tmp_path, f"Ei, {TEST_NAME}."), silence(0.5)])
     accepted = check_by_transcription(
-        phrase, len(phrase.samples) - 4000, small_whisper, matcher, prompt=NAME_PROMPT
+        phrase, len(phrase.samples) - 4000, small_whisper, matcher=matcher, prompt=NAME_PROMPT
     )
     assert accepted.accepted, accepted.transcript.text
     other = concatenate([silence(0.5), render(tmp_path, "Ei, tá pronto o café?"), silence(0.5)])
     refused = check_by_transcription(
-        other, len(other.samples) - 4000, small_whisper, matcher, prompt=NAME_PROMPT
+        other, len(other.samples) - 4000, small_whisper, matcher=matcher, prompt=NAME_PROMPT
     )
     assert not refused.accepted, refused.transcript.text
 

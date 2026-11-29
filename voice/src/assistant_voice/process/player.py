@@ -11,7 +11,7 @@ from assistant_voice.audio import Pcm, resample
 from assistant_voice.process.runtime import KokoroRuntime
 from assistant_voice.process.settings import VoiceSettings
 from assistant_voice.process.timeline import PlaybackTimeline
-from assistant_voice.speech import VoiceNotInstalledError
+from assistant_voice.speech import SpeechWording, VoiceNotInstalledError
 from assistant_voice.voices import engine_speed
 
 Emit = Callable[[str, dict[str, object]], None]
@@ -40,21 +40,22 @@ class _StoppedError(Exception):
     pass
 
 
+@dataclass(frozen=True)
+class SpeechPlayerParts:
+    playback_path: Path
+    kokoro: KokoroRuntime
+    timeline: PlaybackTimeline
+    emit: Emit
+    settings: Callable[[], VoiceSettings]
+
+
 class SpeechPlayer:
-    def __init__(
-        self,
-        playback_path: Path,
-        kokoro: KokoroRuntime,
-        timeline: PlaybackTimeline,
-        emit: Emit,
-        settings: Callable[[], VoiceSettings],
-        clock: Callable[[], float] = time.time,
-    ) -> None:
-        self._playback_path = playback_path
-        self._kokoro = kokoro
-        self._timeline = timeline
-        self._emit = emit
-        self._settings = settings
+    def __init__(self, parts: SpeechPlayerParts, *, clock: Callable[[], float] = time.time) -> None:
+        self._playback_path = parts.playback_path
+        self._kokoro = parts.kokoro
+        self._timeline = parts.timeline
+        self._emit = parts.emit
+        self._settings = parts.settings
         self._clock = clock
         self._requests: queue.Queue[SpeechRequest | None] = queue.Queue()
         self._lock = threading.Lock()
@@ -143,8 +144,10 @@ class SpeechPlayer:
         sentences = speaker.speak(
             request.text,
             voice=request.voice,
-            foreign_terms=settings.foreign_terms_for(request.voice),
-            keep_words=(settings.name,),
+            wording=SpeechWording(
+                foreign_terms=settings.foreign_terms_for(request.voice),
+                keep_words=(settings.name,),
+            ),
             speed=lambda: engine_speed(
                 request.voice,
                 request.rate if request.rate is not None else self._settings().speech_rate,

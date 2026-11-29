@@ -120,6 +120,7 @@ class LineClient:
         self,
         name: str,
         timeout: float,
+        *,
         after: int = 0,
         where: Callable[[dict[str, object]], bool] = lambda _: True,
     ) -> Received:
@@ -251,7 +252,7 @@ class SpokenFile:
 
 
 def spoken_file(
-    directory: Path, name: str, parts: list[str | float], voice: str = "Eddy"
+    directory: Path, name: str, parts: list[str | float], *, voice: str = "Eddy"
 ) -> SpokenFile:
     pieces: list[Pcm] = []
     segments: list[tuple[float, float]] = []
@@ -261,7 +262,7 @@ def spoken_file(
             piece = silence(part)
         else:
             clip_path = directory / f"{name}-{index}.wav"
-            render_macos(part, voice, "pt", clip_path)
+            render_macos(part, voice, "pt", path=clip_path)
             piece = trim_silence(read_wav(clip_path))
             segments.append((position, position + piece.seconds))
         pieces.append(piece)

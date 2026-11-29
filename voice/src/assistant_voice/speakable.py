@@ -257,9 +257,14 @@ def _name_pattern(names: Sequence[str]) -> re.Pattern[str] | None:
     return re.compile(rf"(?<![\w-])(?:{'|'.join(map(re.escape, words))})(?![\w-])", re.IGNORECASE)
 
 
+def _rule_replacement(rule: Rule, language: str) -> Callable[[re.Match[str]], _Piece]:
+    return lambda match: _Piece(rule(match, language), final=True)
+
+
 def speakable_segments(
     text: str,
     foreign_terms: Sequence[str] = (),
+    *,
     keep_words: Sequence[str] = (),
     language: str = PORTUGUESE,
 ) -> list[SpeechSegment]:
@@ -270,9 +275,7 @@ def speakable_segments(
             pieces, name_pattern, lambda match: _Piece(spoken_as_word(match.group(0)), final=True)
         )
     for pattern, rule in RULES:
-        pieces = _apply(
-            pieces, pattern, lambda match, rule=rule: _Piece(rule(match, language), final=True)
-        )
+        pieces = _apply(pieces, pattern, _rule_replacement(rule, language))
     term_pattern = _term_pattern(foreign_terms)
     if term_pattern is not None:
         pieces = _apply(
@@ -309,8 +312,9 @@ def speakable_segments(
 def speakable_text(
     text: str,
     foreign_terms: Sequence[str] = (),
+    *,
     keep_words: Sequence[str] = (),
     language: str = PORTUGUESE,
 ) -> str:
-    segments = speakable_segments(text, foreign_terms, keep_words, language)
+    segments = speakable_segments(text, foreign_terms, keep_words=keep_words, language=language)
     return " ".join("".join(segment.text for segment in segments).split())

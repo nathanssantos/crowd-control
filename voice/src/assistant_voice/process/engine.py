@@ -81,28 +81,43 @@ class PushToTalkError(RuntimeError):
     pass
 
 
+@dataclass(frozen=True)
+class EngineParts:
+    vad_probability: Callable[[np.ndarray], float]
+    vad_reset: Callable[[], None]
+    small: Transcribing
+    large: Transcribing
+    preload_large: Callable[[], None]
+    emit: Emit
+    timeline: PlaybackTimeline
+
+
+@dataclass(frozen=True)
+class PushToTalkRequest:
+    utterance_id: str
+    terms: tuple[str, ...]
+    mode: str = HOLD_MODE
+    timeout_seconds: float = DEFAULT_TAP_TIMEOUT_SECONDS
+    end_of_speech_ms: int | None = None
+    continuation: bool = False
+
+
 class VoiceEngine:
     def __init__(
         self,
+        parts: EngineParts,
         *,
-        vad_probability: Callable[[np.ndarray], float],
-        vad_reset: Callable[[], None],
-        small: Transcribing,
-        large: Transcribing,
-        preload_large: Callable[[], None],
-        emit: Emit,
-        timeline: PlaybackTimeline,
         settings: VoiceSettings | None = None,
         segmenter_settings: SegmenterSettings | None = None,
         clock: Callable[[], float] = time.time,
     ) -> None:
-        self._vad_probability = vad_probability
-        self._vad_reset = vad_reset
-        self._small = small
-        self._large = large
-        self._preload_large = preload_large
-        self._emit = emit
-        self._timeline = timeline
+        self._vad_probability = parts.vad_probability
+        self._vad_reset = parts.vad_reset
+        self._small = parts.small
+        self._large = parts.large
+        self._preload_large = parts.preload_large
+        self._emit = parts.emit
+        self._timeline = parts.timeline
         self._settings = settings or VoiceSettings()
         self._segmenter_settings = segmenter_settings or SegmenterSettings()
         self._clock = clock
@@ -255,7 +270,7 @@ class VoiceEngine:
         opened = self._push_to_talk
         if opened is not None:
             if opened.mode == TAP_MODE and opened.started_speaking and start >= opened.start_sample:
-                self._close_tap(opened, end, "speechEnded", start=start)
+                self._close_tap(opened, end, reason="speechEnded", start=start)
             return
         if start_time <= self._awaiting_request_until:
             source = FOLLOW_UP_SOURCE
@@ -265,17 +280,8 @@ class VoiceEngine:
             return
         self.jobs.put(TranscriptionJob(source, self._slice(start, end), start_time, end_time))
 
-    def open_push_to_talk(
-        self,
-        utterance_id: str,
-        terms: tuple[str, ...],
-        *,
-        mode: str = HOLD_MODE,
-        timeout_seconds: float = DEFAULT_TAP_TIMEOUT_SECONDS,
-        end_of_speech_ms: int | None = None,
-        continuation: bool = False,
-    ) -> None:
-        if mode not in PUSH_TO_TALK_MODES:
+    def open_push_to_talk(self, request: PushToTalkRequest) -> None:
+        if request.mode not in PUSH_TO_TALK_MODES:
             raise PushToTalkError(f"mode must be one of {list(PUSH_TO_TALK_MODES)}")
         with self._lock:
             if self._push_to_talk is not None:
@@ -283,14 +289,14 @@ class VoiceEngine:
                     f"push-to-talk {self._push_to_talk.utterance_id} is already open"
                 )
             self._push_to_talk = _PushToTalk(
-                utterance_id,
+                request.utterance_id,
                 self._received_samples,
-                terms,
-                mode,
+                request.terms,
+                request.mode,
                 self._clock(),
-                timeout_seconds,
-                end_of_speech_ms,
-                continuation,
+                request.timeout_seconds,
+                request.end_of_speech_ms,
+                request.continuation,
             )
         self._preload_large()
 
@@ -325,7 +331,7 @@ class VoiceEngine:
         return opened.utterance_id
 
     def _close_tap(
-        self, opened: _PushToTalk, end: int, reason: str, start: int | None = None
+        self, opened: _PushToTalk, end: int, *, reason: str, start: int | None = None
     ) -> None:
         self._push_to_talk = None
         self._emit("ptt.closed", {"id": opened.utterance_id, "reason": reason})
@@ -341,7 +347,7 @@ class VoiceEngine:
                 self._push_to_talk = None
                 self._emit("ptt.closed", {"id": opened.utterance_id, "reason": "timeout"})
             elif opened.started_speaking and waited > TAP_MAXIMUM_SECONDS:
-                self._close_tap(opened, self._received_samples, "maximumLength")
+                self._close_tap(opened, self._received_samples, reason="maximumLength")
 
     def cancel_push_to_talk(self) -> str | None:
         with self._lock:

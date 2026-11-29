@@ -26,7 +26,7 @@ class ModelFile:
         return models_dir() / self.relative_path
 
 
-def _whisper(file_name: str, size_bytes: int, sha256: str, readme_sha1: str) -> ModelFile:
+def _whisper(file_name: str, size_bytes: int, *, sha256: str, readme_sha1: str) -> ModelFile:
     return ModelFile(
         key=file_name.removeprefix("ggml-").removesuffix(".bin"),
         url=f"https://huggingface.co/ggerganov/whisper.cpp/resolve/{WHISPER_REVISION}/{file_name}",
@@ -37,7 +37,7 @@ def _whisper(file_name: str, size_bytes: int, sha256: str, readme_sha1: str) -> 
     )
 
 
-def _kokoro(file_name: str, size_bytes: int, sha256: str, published_checksum: str) -> ModelFile:
+def _kokoro(file_name: str, size_bytes: int, *, sha256: str, published_checksum: str) -> ModelFile:
     return ModelFile(
         key=f"kokoro/{file_name}",
         url=f"https://huggingface.co/hexgrad/Kokoro-82M/resolve/{KOKORO_REVISION}/{file_name}",
@@ -62,26 +62,26 @@ def _open_wake_word(file_name: str, size_bytes: int, sha256: str) -> ModelFile:
 WHISPER_LARGE = _whisper(
     "ggml-large-v3-turbo.bin",
     1624555275,
-    "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69",
-    "4af2b29d7ec73d781377bfd1758ca957a807e941",
+    sha256="1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69",
+    readme_sha1="4af2b29d7ec73d781377bfd1758ca957a807e941",
 )
 WHISPER_SMALL = _whisper(
     "ggml-small.bin",
     487601967,
-    "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
-    "55356645c2b361a969dfd0ef2c5a50d530afd8d5",
+    sha256="1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
+    readme_sha1="55356645c2b361a969dfd0ef2c5a50d530afd8d5",
 )
 KOKORO_WEIGHTS = _kokoro(
     "kokoro-v1_0.pth",
     327212226,
-    "496dba118d1a58f5f3db2efc88dbdc216e0483fc89fe6e47ee1f2c53f18ad1e4",
-    "sha256:496dba118d1a58f5f3db2efc88dbdc216e0483fc89fe6e47ee1f2c53f18ad1e4",
+    sha256="496dba118d1a58f5f3db2efc88dbdc216e0483fc89fe6e47ee1f2c53f18ad1e4",
+    published_checksum="sha256:496dba118d1a58f5f3db2efc88dbdc216e0483fc89fe6e47ee1f2c53f18ad1e4",
 )
 KOKORO_CONFIG = _kokoro(
     "config.json",
     2351,
-    "5abb01e2403b072bf03d04fde160443e209d7a0dad49a423be15196b9b43c17f",
-    "git-blob-sha1:14a726edd3718279eac426630879ff743955b16a",
+    sha256="5abb01e2403b072bf03d04fde160443e209d7a0dad49a423be15196b9b43c17f",
+    published_checksum="git-blob-sha1:14a726edd3718279eac426630879ff743955b16a",
 )
 VOICE_CATALOG_ROWS: tuple[tuple[str, str, int, str], ...] = (
     ("af_alloy", "C", 523425, "6d877149dd8b348fbad12e5845b7e43d975390e9f3b68a811d1d86168bef5aa3"),
@@ -127,7 +127,9 @@ VOICE_CATALOG_ROWS: tuple[tuple[str, str, int, str], ...] = (
     ("pm_santa", "", 523430, "d42103169c5c872abbafb9129133af7e942bb9d272c3cc3b95c203e7d7198c29"),
 )
 KOKORO_VOICES = {
-    name: _kokoro(f"voices/{name}.pt", size_bytes, sha256, f"sha256:{sha256}")
+    name: _kokoro(
+        f"voices/{name}.pt", size_bytes, sha256=sha256, published_checksum=f"sha256:{sha256}"
+    )
     for name, _grade, size_bytes, sha256 in VOICE_CATALOG_ROWS
 }
 OPEN_WAKE_WORD_MELSPECTROGRAM = _open_wake_word(

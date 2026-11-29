@@ -6,7 +6,12 @@ import numpy as np
 import pytest
 
 from assistant_voice.audio import Pcm
-from assistant_voice.process.player import SpeechPlayer, SpeechRequest, stream_header
+from assistant_voice.process.player import (
+    SpeechPlayer,
+    SpeechPlayerParts,
+    SpeechRequest,
+    stream_header,
+)
 from assistant_voice.process.settings import VoiceSettings, configure
 from assistant_voice.process.timeline import PlaybackTimeline
 from assistant_voice.speech import SpokenSentence
@@ -30,7 +35,7 @@ class _RecordingSpeaker:
         self.speeds = []
         self._between_sentences = between_sentences
 
-    def speak(self, text, *, voice, foreign_terms, keep_words, speed):
+    def speak(self, text, *, voice, wording, speed):
         for index, sentence in enumerate(("First one.", "Second one.")):
             if index:
                 self._between_sentences()
@@ -53,7 +58,7 @@ def _drain(server):
             pass
 
 
-def _play(tmp_path, monkeypatch, request_rate, voice="pm_alex"):
+def _play(tmp_path, monkeypatch, request_rate, *, voice="pm_alex"):
     monkeypatch.chdir(tmp_path)
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     server.bind("playback.sock")
@@ -68,7 +73,13 @@ def _play(tmp_path, monkeypatch, request_rate, voice="pm_alex"):
             finished.set()
 
     player = SpeechPlayer(
-        Path("playback.sock"), _ReadyKokoro(speaker), PlaybackTimeline(), emit, lambda: settings[-1]
+        SpeechPlayerParts(
+            playback_path=Path("playback.sock"),
+            kokoro=_ReadyKokoro(speaker),
+            timeline=PlaybackTimeline(),
+            emit=emit,
+            settings=lambda: settings[-1],
+        )
     )
     player.speak(SpeechRequest("reply-1", "First one. Second one.", voice, request_rate))
     assert finished.wait(5)

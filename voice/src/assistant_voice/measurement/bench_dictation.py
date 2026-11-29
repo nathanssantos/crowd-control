@@ -47,7 +47,7 @@ def render_dictation() -> list[tuple[str, str, str]]:
                 pieces = [spoken.pcm for spoken in speaker.speak(text, voice=voice_name)]
                 write_wav(path, resample(concatenate(pieces), SPEECH_SAMPLE_RATE))
             else:
-                render_macos(text, voice_name, "pt", path)
+                render_macos(text, voice_name, "pt", path=path)
             write_wav(path, trim_silence(read_wav(path)))
             clips.append((voice, text, str(path)))
     return clips

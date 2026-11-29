@@ -66,7 +66,7 @@ def macos_voice_name(voice: str, locale: str) -> str:
     return f"{voice} (Português (Brasil))"
 
 
-def render_macos(text: str, voice: str, locale: str, path: Path) -> None:
+def render_macos(text: str, voice: str, locale: str, *, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(
         [
@@ -112,7 +112,7 @@ def build_corpus(name: str, spoken_name: str, templates: tuple[str, ...]) -> lis
     speaker = KokoroSpeaker()
     clips: list[Clip] = []
 
-    def render(clip_id: str, kind: str, voice: str, text: str, phrase: str = "") -> None:
+    def render(clip_id: str, kind: str, voice: str, *, text: str, phrase: str = "") -> None:
         engine, _, voice_name = voice.partition(":")
         path = corpus_dir() / voice.replace(":", "-") / f"{clip_id}.wav"
         if engine == "kokoro":
@@ -121,17 +121,17 @@ def build_corpus(name: str, spoken_name: str, templates: tuple[str, ...]) -> lis
             write_wav(path, resample(concatenate(pieces), SPEECH_SAMPLE_RATE))
         else:
             locale = "en" if kind == "stock-phrase" else "pt"
-            render_macos(text, voice_name, locale, path)
+            render_macos(text, voice_name, locale, path=path)
         write_wav(path, trim_silence(read_wav(path)))
         clips.append(Clip(clip_id, kind, voice, text, str(path), phrase))
 
     for voice in ACCURACY_VOICES:
         for index, sentence in enumerate(COMMAND_SENTENCES):
-            render(f"command-{index:02d}", "command", voice, sentence)
+            render(f"command-{index:02d}", "command", voice, text=sentence)
         for index, sentence in enumerate(NON_WAKE_SENTENCES):
-            render(f"non-wake-{index:02d}", "non-wake", voice, sentence)
+            render(f"non-wake-{index:02d}", "non-wake", voice, text=sentence)
     for label, text in TIMING_UTTERANCES.items():
-        render(f"timing-{label}", "timing", "macos:Eddy", text)
+        render(f"timing-{label}", "timing", "macos:Eddy", text=text)
     wake_voices = [f"macos:{voice}" for voice in MACOS_PORTUGUESE_VOICES] + [
         f"kokoro:{voice}" for voice in KOKORO_PORTUGUESE_VOICES
     ]
@@ -139,16 +139,16 @@ def build_corpus(name: str, spoken_name: str, templates: tuple[str, ...]) -> lis
         for template_index, template in enumerate(templates):
             phrase = template.replace(NAME_PLACEHOLDER, name)
             spoken = spoken_phrase(template, spoken_name)
-            render(f"wake-{template_index}", "wake", voice, spoken + ".", phrase)
+            render(f"wake-{template_index}", "wake", voice, text=spoken + ".", phrase=phrase)
             render(
                 f"wake-command-{template_index}",
                 "wake-command",
                 voice,
-                f"{spoken}, {COMMAND_SENTENCES[template_index]}.",
-                phrase,
+                text=f"{spoken}, {COMMAND_SENTENCES[template_index]}.",
+                phrase=phrase,
             )
     for voice in MACOS_ENGLISH_VOICES:
-        render("stock-phrase", "stock-phrase", f"macos:{voice}", STOCK_DETECTOR_PHRASE)
+        render("stock-phrase", "stock-phrase", f"macos:{voice}", text=STOCK_DETECTOR_PHRASE)
     index_path().write_text(
         json.dumps([asdict(clip) for clip in clips], indent=2, ensure_ascii=False)
     )

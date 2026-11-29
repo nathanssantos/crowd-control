@@ -203,7 +203,7 @@ class WakePhraseMatcher:
         return position, penalty
 
     def _after_name(
-        self, pattern: _PhrasePattern, heard: list[str], position: int, penalty: float
+        self, pattern: _PhrasePattern, heard: list[str], position: int, *, penalty: float
     ) -> tuple[int, float] | None:
         after = self._words_at(pattern.words_after_name, heard, position)
         return None if after is None else (after[0], penalty + after[1])
@@ -219,14 +219,18 @@ class WakePhraseMatcher:
                 and leading[0] < len(heard)
                 and self._name_glued_after(before[-1], heard[leading[0]])
             ):
-                return self._after_name(pattern, heard, leading[0] + 1, leading[1] + GLUED_PENALTY)
+                return self._after_name(
+                    pattern, heard, leading[0] + 1, penalty=leading[1] + GLUED_PENALTY
+                )
         found = self._words_at(before, heard, start)
         if found is None and start == 0 and self._tolerance.name_alone_at_start and before:
             found = (start, MISSING_WORD_PENALTY * len(before))
         if found is None or (name_size := self._name_span(heard, found[0])) is None:
             return None
         name_penalty = self._name_penalty("".join(heard[found[0] : found[0] + name_size]))
-        return self._after_name(pattern, heard, found[0] + name_size, found[1] + name_penalty)
+        return self._after_name(
+            pattern, heard, found[0] + name_size, penalty=found[1] + name_penalty
+        )
 
     def _is_name_span_at(self, heard: list[str], start: int, end: int) -> bool:
         return self._name_span(heard, start) == end - start

@@ -72,7 +72,7 @@ def free_port() -> int:
 
 
 def multipart_body(
-    fields: dict[str, str], file_field: str, file_name: str, file_content: bytes
+    fields: dict[str, str], file_field: str, *, file_name: str, file_content: bytes
 ) -> tuple[bytes, str]:
     boundary = f"----assistant-voice-{uuid.uuid4().hex}"
     lines: list[bytes] = []
@@ -172,7 +172,10 @@ class WhisperServer:
         if prompt:
             fields["prompt"] = prompt
         body, content_type = multipart_body(
-            fields, "file", "speech.wav", wav_bytes(require_speech_rate(pcm))
+            fields,
+            "file",
+            file_name="speech.wav",
+            file_content=wav_bytes(require_speech_rate(pcm)),
         )
         request = urllib.request.Request(
             f"http://{SERVER_HOST}:{self.port}/inference",

@@ -82,6 +82,7 @@ def _rule_for(
     window: str,
     term: str,
     rules: CorrectionRules,
+    *,
     tokens_before: Sequence[str],
     known: frozenset[str],
 ) -> str | None:
@@ -131,7 +132,7 @@ def correct_terms(
             window = text[start:end]
             before = folded[max(0, index - 2) : index]
             for term in ordered_terms:
-                rule = _rule_for(window, term, rules, before, known)
+                rule = _rule_for(window, term, rules, tokens_before=before, known=known)
                 if rule is not None:
                     replacements.append((start, end, term, Correction(window, term, rule)))
                     index += size

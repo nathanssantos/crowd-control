@@ -51,7 +51,6 @@ class Vocabulary:
         sessions: Iterable[str] = (),
         extra: Iterable[str] = (),
         focus_project: str = "",
-        include_development: bool = True,
     ) -> "Vocabulary":
         ordered_projects = sorted(
             _clean(projects), key=lambda project: project.casefold() != focus_project.casefold()
@@ -61,7 +60,7 @@ class Vocabulary:
             (PROJECT, ordered_projects),
             (SKILL, _clean(skills)),
             (SESSION, _clean(sessions)),
-            (DEVELOPMENT, list(development_terms()) if include_development else []),
+            (DEVELOPMENT, list(development_terms())),
         )
         seen: set[str] = set()
         terms: list[Term] = []
@@ -71,6 +70,9 @@ class Vocabulary:
                     seen.add(value.casefold())
                     terms.append(Term(value, kind))
         return cls(tuple(terms))
+
+    def without_development(self) -> "Vocabulary":
+        return Vocabulary(tuple(term for term in self.terms if term.kind != DEVELOPMENT))
 
     def canonical_terms(self) -> tuple[str, ...]:
         return tuple(term.canonical for term in self.terms)

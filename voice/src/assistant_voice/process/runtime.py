@@ -21,7 +21,7 @@ FAILED = "failed"
 
 class WhisperRuntime:
     def __init__(
-        self, name: str, model: ModelFile, emit: Emit, log_dir: Path, *, threads: int = 4
+        self, name: str, model: ModelFile, emit: Emit, *, log_dir: Path, threads: int = 4
     ) -> None:
         self.name = name
         self._model = model

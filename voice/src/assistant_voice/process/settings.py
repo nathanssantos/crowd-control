@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from functools import cached_property
 
@@ -164,102 +164,114 @@ def utterance_terms(params: Mapping[str, object]) -> tuple[str, ...]:
     return _terms(params, "glossary") if "glossary" in params else ()
 
 
+def _configure_name(settings: VoiceSettings, params: Mapping[str, object]) -> VoiceSettings:
+    name = _text(params, "name")
+    if not spelling_key(name):
+        raise ConfigurationError("name", "must have letters")
+    return replace(settings, name=name)
+
+
+def _configure_wake_phrases(settings: VoiceSettings, params: Mapping[str, object]) -> VoiceSettings:
+    phrases = _terms(params, "wakePhrases")
+    if not phrases:
+        raise ConfigurationError("wakePhrases", "must have at least one phrase")
+    missing = [phrase for phrase in phrases if NAME_PLACEHOLDER not in phrase]
+    if missing:
+        raise ConfigurationError(
+            "wakePhrases",
+            f"every phrase is a template with {NAME_PLACEHOLDER}, "
+            f"and the name goes in name: {missing}",
+        )
+    return replace(settings, wake_phrases=phrases)
+
+
+def _configure_focus_project(
+    settings: VoiceSettings, params: Mapping[str, object]
+) -> VoiceSettings:
+    value = params["focusProject"]
+    if not isinstance(value, str):
+        raise ConfigurationError("focusProject", "must be a string")
+    return replace(settings, focus_project=" ".join(value.split()))
+
+
+def _configure_language(settings: VoiceSettings, params: Mapping[str, object]) -> VoiceSettings:
+    language = _text(params, "language")
+    if not language.isalpha() or len(language) > LONGEST_LANGUAGE_CODE:
+        raise ConfigurationError("language", "must be a language code such as pt")
+    return replace(settings, language=language.lower())
+
+
+def _configure_voice(settings: VoiceSettings, params: Mapping[str, object]) -> VoiceSettings:
+    voice = _text(params, "voice")
+    if voice not in VOICE_CATALOG:
+        raise ConfigurationError(
+            "voice", f"unknown voice: must be one of {list(OFFERED_VOICE_IDS)}"
+        )
+    return replace(settings, voice=voice)
+
+
+def _configure_playback_sample_rate(
+    settings: VoiceSettings, params: Mapping[str, object]
+) -> VoiceSettings:
+    rate = params["playbackSampleRate"]
+    supported = [option for option in SUPPORTED_PLAYBACK_RATES if option == rate]
+    if not supported or isinstance(rate, bool):
+        raise ConfigurationError(
+            "playbackSampleRate", f"must be one of {list(SUPPORTED_PLAYBACK_RATES)}"
+        )
+    return replace(settings, playback_sample_rate=supported[0])
+
+
+def _switch(params: Mapping[str, object], field: str) -> bool:
+    value = params[field]
+    if not isinstance(value, bool):
+        raise ConfigurationError(field, "must be true or false")
+    return value
+
+
+type SettingChange = Callable[[VoiceSettings, Mapping[str, object]], VoiceSettings]
+
+SETTING_CHANGES: dict[str, SettingChange] = {
+    "name": _configure_name,
+    "wakePhrases": _configure_wake_phrases,
+    "glossary": lambda settings, params: replace(settings, glossary=_terms(params, "glossary")),
+    "skills": lambda settings, params: replace(settings, skills=_terms(params, "skills")),
+    "projects": lambda settings, params: replace(settings, projects=_terms(params, "projects")),
+    "sessions": lambda settings, params: replace(settings, sessions=_terms(params, "sessions")),
+    "focusProject": _configure_focus_project,
+    "language": _configure_language,
+    "voice": _configure_voice,
+    "playbackSampleRate": _configure_playback_sample_rate,
+    "playbackHeader": lambda settings, params: replace(
+        settings, playback_header=_switch(params, "playbackHeader")
+    ),
+    "echoCancelled": lambda settings, params: replace(
+        settings, echo_cancelled=_switch(params, "echoCancelled")
+    ),
+    "followUpSeconds": lambda settings, params: replace(
+        settings, follow_up_seconds=_positive(params, "followUpSeconds")
+    ),
+    "endOfSpeechMs": lambda settings, params: replace(
+        settings, end_of_speech_ms=end_of_speech_ms(params)
+    ),
+    "rate": lambda settings, params: replace(settings, speech_rate=speech_rate(params)),
+    "largeIdleSeconds": lambda settings, params: replace(
+        settings, large_idle_seconds=_positive(params, "largeIdleSeconds")
+    ),
+}
+
+
 def configure(current: VoiceSettings, params: Mapping[str, object]) -> VoiceSettings:
-    unknown = sorted(set(params) - CONFIGURE_FIELDS)
+    unknown = sorted(set(params) - SETTING_CHANGES.keys())
     if unknown:
         raise ConfigurationError(unknown[0], "is not a setting")
-    changes: dict[str, object] = {}
-    if "name" in params:
-        name = _text(params, "name")
-        if not spelling_key(name):
-            raise ConfigurationError("name", "must have letters")
-        changes["name"] = name
-    if "wakePhrases" in params:
-        phrases = _terms(params, "wakePhrases")
-        if not phrases:
-            raise ConfigurationError("wakePhrases", "must have at least one phrase")
-        missing = [phrase for phrase in phrases if NAME_PLACEHOLDER not in phrase]
-        if missing:
-            raise ConfigurationError(
-                "wakePhrases",
-                f"every phrase is a template with {NAME_PLACEHOLDER}, "
-                f"and the name goes in name: {missing}",
-            )
-        changes["wake_phrases"] = phrases
-    for field, attribute in (
-        ("glossary", "glossary"),
-        ("skills", "skills"),
-        ("projects", "projects"),
-        ("sessions", "sessions"),
-    ):
+    configured = current
+    for field, change in SETTING_CHANGES.items():
         if field in params:
-            changes[attribute] = _terms(params, field)
-    if "focusProject" in params:
-        value = params["focusProject"]
-        if not isinstance(value, str):
-            raise ConfigurationError("focusProject", "must be a string")
-        changes["focus_project"] = " ".join(value.split())
-    if "language" in params:
-        language = _text(params, "language")
-        if not language.isalpha() or len(language) > LONGEST_LANGUAGE_CODE:
-            raise ConfigurationError("language", "must be a language code such as pt")
-        changes["language"] = language.lower()
-    if "voice" in params:
-        voice = _text(params, "voice")
-        if voice not in VOICE_CATALOG:
-            raise ConfigurationError(
-                "voice", f"unknown voice: must be one of {list(OFFERED_VOICE_IDS)}"
-            )
-        changes["voice"] = voice
-    if "playbackSampleRate" in params:
-        rate = params["playbackSampleRate"]
-        if rate not in SUPPORTED_PLAYBACK_RATES or isinstance(rate, bool):
-            raise ConfigurationError(
-                "playbackSampleRate", f"must be one of {list(SUPPORTED_PLAYBACK_RATES)}"
-            )
-        changes["playback_sample_rate"] = rate
-    if "playbackHeader" in params:
-        if not isinstance(params["playbackHeader"], bool):
-            raise ConfigurationError("playbackHeader", "must be true or false")
-        changes["playback_header"] = params["playbackHeader"]
-    if "echoCancelled" in params:
-        if not isinstance(params["echoCancelled"], bool):
-            raise ConfigurationError("echoCancelled", "must be true or false")
-        changes["echo_cancelled"] = params["echoCancelled"]
-    if "followUpSeconds" in params:
-        changes["follow_up_seconds"] = _positive(params, "followUpSeconds")
-    if "endOfSpeechMs" in params:
-        changes["end_of_speech_ms"] = end_of_speech_ms(params)
-    if "rate" in params:
-        changes["speech_rate"] = speech_rate(params)
-    if "largeIdleSeconds" in params:
-        changes["large_idle_seconds"] = _positive(params, "largeIdleSeconds")
-    configured = replace(current, **changes)
+            configured = change(configured, params)
     if (
         configured.playback_sample_rate != SUPPORTED_PLAYBACK_RATES[0]
         and not configured.playback_header
     ):
         raise ConfigurationError("playbackSampleRate", "rates other than 16000 need playbackHeader")
     return configured
-
-
-CONFIGURE_FIELDS = frozenset(
-    {
-        "name",
-        "wakePhrases",
-        "glossary",
-        "skills",
-        "projects",
-        "sessions",
-        "focusProject",
-        "language",
-        "voice",
-        "playbackSampleRate",
-        "playbackHeader",
-        "echoCancelled",
-        "followUpSeconds",
-        "largeIdleSeconds",
-        "endOfSpeechMs",
-        "rate",
-    }
-)
