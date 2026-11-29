@@ -167,7 +167,7 @@ export function firstSentences(text: string, count: number): string {
   return text;
 }
 
-export function languageOfText(text: string): SpeechLanguage | null {
+function languageOfText(text: string): SpeechLanguage | null {
   const words = text.toLowerCase().match(WORD) ?? [];
   const count = (language: SpeechLanguage) =>
     words.filter((word) => FUNCTION_WORDS[language].has(word)).length;
