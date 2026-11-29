@@ -35,6 +35,10 @@ def test_glossary_and_utterance_terms_reach_the_request_prompt():
         ({"language": "português"}, "language"),
         ({"glossary": "loja"}, "glossary"),
         ({"colour": "blue"}, "colour"),
+        ({"rate": 0.69}, "rate"),
+        ({"rate": 1.31}, "rate"),
+        ({"rate": "1"}, "rate"),
+        ({"rate": True}, "rate"),
     ],
 )
 def test_invalid_settings_are_refused_with_the_field(params, field):
@@ -70,3 +74,9 @@ def test_the_end_of_speech_silence_defaults_to_a_second_and_stays_within_bounds(
 
 def test_an_english_voice_is_a_valid_voice():
     assert configure(BASE, {"voice": "bm_george"}).voice == "bm_george"
+
+
+def test_a_rate_inside_the_range_is_kept_and_described():
+    assert configure(BASE, {"rate": 0.85}).describe()["rate"] == 0.85
+    assert configure(BASE, {"rate": 1}).speech_rate == 1.0
+    assert BASE.describe()["rate"] == 1.0

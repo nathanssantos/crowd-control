@@ -1,4 +1,4 @@
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -122,7 +122,7 @@ class KokoroSpeaker:
         text: str,
         *,
         voice: str = DEFAULT_VOICE,
-        speed: float = 1.0,
+        speed: float | Callable[[], float] = 1.0,
         foreign_terms: Sequence[str] = (),
         keep_words: Sequence[str] = (),
         foreign_pronunciation: bool = True,
@@ -138,5 +138,6 @@ class KokoroSpeaker:
             phonemes = self.phonemes(
                 segments, language=language, british=british, foreign_pronunciation=foreign_pronunciation
             )
-            samples = self._render(phonemes, str(voice_file.path), speed) if phonemes else np.zeros(0, np.float32)
+            sentence_speed = speed() if callable(speed) else speed
+            samples = self._render(phonemes, str(voice_file.path), sentence_speed) if phonemes else np.zeros(0, np.float32)
             yield SpokenSentence(sentence, spoken, Pcm(float_to_pcm16(samples), KOKORO_SAMPLE_RATE))

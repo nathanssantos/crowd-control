@@ -32,6 +32,7 @@ class SpeechRequest:
     speech_id: str
     text: str
     voice: str
+    rate: float | None = None
 
 
 class _Stopped(Exception):
@@ -129,6 +130,7 @@ class SpeechPlayer:
             voice=request.voice,
             foreign_terms=settings.foreign_terms_for(request.voice),
             keep_words=(settings.name,),
+            speed=lambda: request.rate if request.rate is not None else self._settings().speech_rate,
         )
         for index, spoken in enumerate(sentences):
             self._check(generation)

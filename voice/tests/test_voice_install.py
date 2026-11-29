@@ -14,8 +14,9 @@ def test_a_tls_interception_stops_the_install_and_leaves_no_file(tmp_path, monke
         raise urllib.error.URLError(ssl.SSLCertVerificationError("self-signed certificate in certificate chain"))
 
     monkeypatch.setattr(setup.urllib.request, "urlopen", intercepted)
-    with pytest.raises(setup.TlsInterceptedError):
+    with pytest.raises(setup.TlsInterceptedError) as raised:
         setup.install_voice("bm_george")
+    assert raised.value.reason == "tls"
     assert not KOKORO_VOICES["bm_george"].path.exists()
 
 
@@ -28,8 +29,9 @@ def test_a_file_that_does_not_match_its_checksum_is_removed(tmp_path, monkeypatc
         return 0.1
 
     monkeypatch.setattr(setup, "_download", wrong_bytes)
-    with pytest.raises(RuntimeError):
+    with pytest.raises(setup.DownloadError) as raised:
         setup.install_voice("bm_george")
+    assert raised.value.reason == "checksum"
     assert not KOKORO_VOICES["bm_george"].path.exists()
 
 
@@ -40,3 +42,36 @@ def test_a_voice_already_on_disk_is_checked_and_not_downloaded_again(tmp_path, m
     KOKORO_VOICES["pm_alex"].path.write_bytes(content)
     monkeypatch.setattr(setup, "_download", lambda model: pytest.fail("downloaded again"))
     assert setup.install_voice("pm_alex")["downloaded"] is False
+
+
+def test_a_connection_that_fails_without_a_certificate_problem_is_a_network_failure(tmp_path, monkeypatch):
+    monkeypatch.setenv("ASSISTANT_VOICE_MODELS", str(tmp_path))
+
+    def refused(*_args, **_kwargs):
+        raise urllib.error.URLError(ConnectionRefusedError(61, "Connection refused"))
+
+    monkeypatch.setattr(setup.urllib.request, "urlopen", refused)
+    with pytest.raises(setup.DownloadError) as raised:
+        setup.install_voice("bm_george")
+    assert raised.value.reason == "network"
+    assert not KOKORO_VOICES["bm_george"].path.exists()
+
+
+def test_a_connection_cut_in_the_middle_is_a_network_failure(tmp_path, monkeypatch):
+    monkeypatch.setenv("ASSISTANT_VOICE_MODELS", str(tmp_path))
+
+    class CutResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            return False
+
+        def read(self, *_args):
+            raise TimeoutError("timed out")
+
+    monkeypatch.setattr(setup.urllib.request, "urlopen", lambda *_args, **_kwargs: CutResponse())
+    with pytest.raises(setup.DownloadError) as raised:
+        setup.install_voice("bm_george")
+    assert raised.value.reason == "network"
+    assert not KOKORO_VOICES["bm_george"].path.with_suffix(".pt.part").exists()

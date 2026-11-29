@@ -19,9 +19,9 @@ from assistant_voice.process.messages import PROTOCOL_VERSION, Command, CommandE
 from assistant_voice.process.player import SpeechPlayer, SpeechRequest
 from assistant_voice.process.runtime import READY, KokoroRuntime, WhisperRuntime
 from assistant_voice.process.server import ControlServer
-from assistant_voice.process.settings import ConfigurationError, end_of_speech_ms, utterance_terms
+from assistant_voice.process.settings import ConfigurationError, end_of_speech_ms, speech_rate, utterance_terms
 from assistant_voice.process.timeline import PlaybackTimeline
-from assistant_voice.setup import TlsInterceptedError, install_voice
+from assistant_voice.setup import DownloadError, TlsInterceptedError, install_voice
 from assistant_voice.vad import SileroVad
 from assistant_voice.voices import VOICE_CATALOG
 
@@ -31,6 +31,16 @@ OWNER_CHECK_SECONDS = 1.0
 SMALL_MODEL = "whisperSmall"
 LARGE_MODEL = "whisperLarge"
 MAXIMUM_SPEECH_CHARACTERS = 4000
+
+
+def voice_install_failure(voice_id: str, error: DownloadError) -> dict[str, object]:
+    failure: dict[str, object] = {
+        "code": "voice.installFailed",
+        "message": str(error),
+        "voice": voice_id,
+        "reason": error.reason,
+    }
+    return {**failure, "tls": True} if error.reason == TlsInterceptedError.reason else failure
 
 
 class VoiceProcess:
@@ -84,8 +94,8 @@ class VoiceProcess:
     def _install_voice(self, voice_id: str) -> None:
         try:
             result = install_voice(voice_id)
-        except TlsInterceptedError as error:
-            self.emit("error", {"code": "voice.installFailed", "message": str(error), "voice": voice_id, "tls": True})
+        except DownloadError as error:
+            self.emit("error", voice_install_failure(voice_id, error))
             return
         except Exception as error:
             self.emit("error", {"code": "voice.installFailed", "message": str(error), "voice": voice_id})
@@ -174,8 +184,12 @@ class VoiceProcess:
             voice = params.get("voice", self.engine.settings.voice)
             if voice not in KOKORO_VOICES:
                 raise CommandError("param.invalid", f"voice must be one of {sorted(KOKORO_VOICES)}", param="voice")
+            try:
+                rate = speech_rate(params) if "rate" in params else None
+            except ConfigurationError as error:
+                raise CommandError("param.invalid", str(error), param=error.field) from error
             speech_id = str(params.get("id") or uuid.uuid4().hex[:12])
-            self.player.speak(SpeechRequest(speech_id, text, str(voice)))
+            self.player.speak(SpeechRequest(speech_id, text, str(voice), rate))
             return {"id": speech_id}
         if command.name == "playback.timing":
             speech_id = params.get("speech")

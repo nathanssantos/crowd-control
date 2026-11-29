@@ -23,8 +23,17 @@ from assistant_voice.paths import models_dir, whisper_build_dir, whisper_server_
 DOWNLOAD_CHUNK_BYTES = 4 * 1024 * 1024
 
 
-class TlsInterceptedError(RuntimeError):
-    pass
+class DownloadError(RuntimeError):
+    reason = "network"
+
+
+class TlsInterceptedError(DownloadError):
+    reason = "tls"
+
+
+class ChecksumMismatchError(DownloadError):
+    reason = "checksum"
+
 MANIFEST_NAME = "manifest.json"
 
 
@@ -61,7 +70,7 @@ def _verify(model: ModelFile, path: Path) -> dict[str, object]:
         if not published_checksum_matches(checksum, digests)
     ]
     if problems:
-        raise RuntimeError(f"{model.key}: " + "; ".join(problems))
+        raise ChecksumMismatchError(f"{model.key}: " + "; ".join(problems))
     return {
         "url": model.url,
         "size_bytes": digests.size_bytes,
@@ -78,10 +87,11 @@ def _download(model: ModelFile) -> float:
     try:
         with urllib.request.urlopen(model.url, context=context) as response, partial.open("wb") as target:
             shutil.copyfileobj(response, target, DOWNLOAD_CHUNK_BYTES)
-    except (ssl.SSLCertVerificationError, urllib.error.URLError) as error:
+    except OSError as error:
         partial.unlink(missing_ok=True)
-        if not isinstance(getattr(error, "reason", error), ssl.SSLCertVerificationError):
-            raise
+        cause = error.reason if isinstance(error, urllib.error.URLError) else error
+        if not isinstance(cause, ssl.SSLCertVerificationError):
+            raise DownloadError(f"download failed for {model.url}: {cause}") from error
         raise TlsInterceptedError(
             f"TLS certificate check failed for {model.url}. A VPN may be intercepting the connection. "
             "Certificate checks stay on: stop and report."
@@ -116,7 +126,7 @@ def install_voice(voice_id: str) -> dict[str, object]:
     elapsed = _download(voice)
     try:
         verified = _verify(voice, voice.path)
-    except RuntimeError:
+    except ChecksumMismatchError:
         voice.path.unlink(missing_ok=True)
         raise
     return {"id": voice_id, **verified, "downloaded": True, "download_seconds": round(elapsed, 1)}

@@ -13,6 +13,8 @@ SUPPORTED_PLAYBACK_RATES = (16000, 24000)
 DEFAULT_END_OF_SPEECH_MS = 1000
 SHORTEST_END_OF_SPEECH_MS = 400
 LONGEST_END_OF_SPEECH_MS = 3000
+SLOWEST_SPEECH_RATE = 0.7
+FASTEST_SPEECH_RATE = 1.3
 MAXIMUM_GLOSSARY_TERMS = 200
 
 
@@ -38,6 +40,7 @@ class VoiceSettings:
     echo_cancelled: bool = False
     follow_up_seconds: float = 6.0
     end_of_speech_ms: int = DEFAULT_END_OF_SPEECH_MS
+    speech_rate: float = 1.0
     large_idle_seconds: float = 90.0
 
     @cached_property
@@ -92,6 +95,7 @@ class VoiceSettings:
             "echoCancelled": self.echo_cancelled,
             "followUpSeconds": self.follow_up_seconds,
             "endOfSpeechMs": self.end_of_speech_ms,
+            "rate": self.speech_rate,
             "largeIdleSeconds": self.large_idle_seconds,
         }
 
@@ -128,6 +132,15 @@ def end_of_speech_ms(params: Mapping[str, object], field: str = "endOfSpeechMs")
             field, f"must be a whole number of milliseconds from {SHORTEST_END_OF_SPEECH_MS} to {LONGEST_END_OF_SPEECH_MS}"
         )
     return value
+
+
+def speech_rate(params: Mapping[str, object], field: str = "rate") -> float:
+    value = params[field]
+    if isinstance(value, bool) or not isinstance(value, int | float) or not (
+        SLOWEST_SPEECH_RATE <= value <= FASTEST_SPEECH_RATE
+    ):
+        raise ConfigurationError(field, f"must be a number from {SLOWEST_SPEECH_RATE} to {FASTEST_SPEECH_RATE}")
+    return float(value)
 
 
 def utterance_terms(params: Mapping[str, object]) -> tuple[str, ...]:
@@ -190,6 +203,8 @@ def configure(current: VoiceSettings, params: Mapping[str, object]) -> VoiceSett
         changes["follow_up_seconds"] = _positive(params, "followUpSeconds")
     if "endOfSpeechMs" in params:
         changes["end_of_speech_ms"] = end_of_speech_ms(params)
+    if "rate" in params:
+        changes["speech_rate"] = speech_rate(params)
     if "largeIdleSeconds" in params:
         changes["large_idle_seconds"] = _positive(params, "largeIdleSeconds")
     configured = replace(current, **changes)
@@ -215,5 +230,6 @@ CONFIGURE_FIELDS = frozenset(
         "followUpSeconds",
         "largeIdleSeconds",
         "endOfSpeechMs",
+        "rate",
     }
 )
