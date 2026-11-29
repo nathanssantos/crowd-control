@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import { rmSync, writeFileSync } from 'node:fs';
 import { PROTOCOL_VERSION } from '@crowd-control/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
+import WebSocket from 'ws';
 import { announce, type FakeService, startFakeService, TOKEN } from '../testing/fake-service.ts';
 import { openWebSocket } from './event-socket.ts';
 import { locateService, processIsAlive } from './locate.ts';
@@ -220,7 +221,7 @@ describe('the events socket', () => {
     );
     await expect.poll(() => fake.sockets.length).toBe(1);
     socket.close();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await expect.poll(() => fake.sockets[0]?.readyState).toBe(WebSocket.CLOSED);
     expect(closed).toEqual([]);
   });
 });
