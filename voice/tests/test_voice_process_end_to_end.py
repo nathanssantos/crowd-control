@@ -2,7 +2,9 @@ import time
 
 import pytest
 
-from assistant_voice.measurement.voice_harness import VoiceRig, seconds_to_ns, spoken_file, uptime_ns
+from assistant_voice.audio import write_wav
+from assistant_voice.measurement.noise import thumps
+from assistant_voice.measurement.voice_harness import SpokenFile, VoiceRig, seconds_to_ns, spoken_file, uptime_ns
 
 TEST_NAME = "Vega"
 RENAMED = "Nina"
@@ -179,3 +181,16 @@ def test_a_refused_configure_says_which_field_and_changes_nothing(rig):
     error = client.wait_event("error", 5, after=marker, where=lambda d: d["code"] == "configure.refused")
     assert error.message["data"]["field"] == "wakePhrases"
     assert client.request("voice.hello")["result"]["settings"]["wakePhrases"] == before
+
+
+def test_keyboard_thumps_during_an_open_tap_give_no_utterance(rig):
+    client = voice_client(rig)
+    path = rig.audio_dir / "thumps.wav"
+    write_wav(path, thumps(10.0, 0.004, 2, 6.0, 200, 80, 800))
+    marker = uptime_ns()
+    client.request("ptt.open", {"id": "tap-noise", "mode": "tap", "timeoutSeconds": 11})
+    rig.play_as_microphone(SpokenFile(path, ()))
+    closed = client.wait_event("ptt.closed", 30, after=marker, where=lambda d: d["id"] == "tap-noise")
+    assert closed.message["data"]["reason"] == "timeout"
+    time.sleep(1.0)
+    assert client.events("utterance", after=marker) == []
