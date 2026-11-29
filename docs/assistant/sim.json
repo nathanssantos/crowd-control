@@ -16,7 +16,7 @@
     "runtime": "packages/assistant-runtime/src",
     "protocol": "packages/protocol/src"
   },
-  "nextId": 17,
+  "nextId": 18,
   "aliases": {
 
   },
@@ -46,16 +46,16 @@
       "record": "P12.1"
     },
     "voice/src/assistant_voice/vad.py": {
-      "sha256": "4e3eb286af7beb371b4200f9e2095c3b430d70d12cc5ec47d8ca2e07220cffd8",
-      "record": "P13.1"
+      "sha256": "1d6bd39803eea25a4bfa1d52be3fb2c019076661f3eb9741c0728125be2f786a",
+      "record": "P17.1"
     },
     "voice/src/assistant_voice/transcript_quality.py": {
-      "sha256": "4da2aa306dc04b157b2cb69a999cf10e55feaf90a6cb3bed1308b83d636e4e38",
-      "record": "P7.1"
+      "sha256": "fbb2712af357c65cdbaf0d56c73c58d172ee149793e3be0a1e386e0b43ae0448",
+      "record": "P17.1"
     },
     "voice/src/assistant_voice/request_text.py": {
-      "sha256": "20043ebe6f4ee051b06cb6f9708615855b9e378a3b628ea6b8a39ecb23fa23db",
-      "record": "P15.1"
+      "sha256": "472c9187f5b2f41a232c794128267e297b654e2ac45f01b70c32cb6c3f5afeac",
+      "record": "P17.1"
     }
   },
   "causes": [
@@ -426,6 +426,23 @@
           "domain": "voice",
           "files": ["gate:declarations.ts", "daemon:service-speech.ts", "daemon:brain-adapter.ts", "daemon:terminal-brain.ts"],
           "commit": "bd478e5",
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": "P17",
+      "rootCause": "Python harness files had no formatter or linter; style drifted by file",
+      "records": [
+        {
+          "id": "P17.1",
+          "rationale": "Format with Ruff and apply lint fixes; no logic change",
+          "predicted": "no behaviour change; voice suite all pass",
+          "observed": null,
+          "model": "voice-pipeline",
+          "domain": "harness",
+          "files": ["voice:vad.py", "voice:transcript_quality.py", "voice:request_text.py"],
+          "commit": null,
           "kept": true
         }
       ]
