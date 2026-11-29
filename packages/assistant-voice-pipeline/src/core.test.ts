@@ -18,7 +18,7 @@ import {
   TAP_TIMEOUT_SECONDS,
   VOICE_INSTALL_WAIT_MS,
 } from './core.ts';
-import { VoiceCommandError } from './voiceProcess.ts';
+import { VoiceCommandError } from './voiceCommandError.ts';
 import { collect, FakeHelper, FakeVoice, ManualClock, settle } from './testing-fakes.ts';
 
 const SETTINGS: PipelineSettings = {

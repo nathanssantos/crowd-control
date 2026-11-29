@@ -22,7 +22,7 @@ import {
 } from '@crowd-control/protocol';
 import { z } from 'zod';
 import { holderOf, isoFromEpochMs, utteranceFrom } from './mapping.ts';
-import { VoiceCommandError } from './voiceProcess.ts';
+import { VoiceCommandError } from './voiceCommandError.ts';
 import {
   speakStopSchema,
   type VoiceProcessCommand,
