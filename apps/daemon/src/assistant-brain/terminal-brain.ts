@@ -1,10 +1,17 @@
 import { closeSync, existsSync, openSync, readSync, statSync } from 'node:fs';
+import type { SummarizeAnswer } from '@crowd-control/assistant-brain';
 import type { Brain, BrainEvent, BrainTurn } from '@crowd-control/assistant-runtime';
 import type { SpeechLanguage } from '@crowd-control/assistant-gate';
 import type { AssistantCommand, ProposalItem, UserUtterance } from '@crowd-control/protocol';
 import type { CommandChannel } from './command-channel.ts';
-import { answeredInTheTerminal, heldSentence, restOnScreen } from './service-speech.ts';
-import { firstSentences, languageOfText, spokenPart } from './spoken-answer.ts';
+import { heldSentence, restOnScreen } from './service-speech.ts';
+import {
+  firstSentences,
+  immediateFinalAnswer,
+  type SpokenPart,
+  spokenPart,
+  summarizedFinalAnswer,
+} from './spoken-answer.ts';
 
 export const TERMINAL_CLOSED = 'O terminal da conversa fechou no meio da resposta.';
 export const NOT_TYPED = 'A fala não chegou ao terminal da conversa.';
@@ -72,6 +79,7 @@ export interface TerminalBrainOptions {
   seen?: (seen: TerminalSeen) => void;
   warn?: (message: string) => void;
   speech?: 'opening_of_each_block' | 'final_answer';
+  summarize?: SummarizeAnswer;
 }
 
 export interface TerminalBrain extends Brain {
@@ -233,6 +241,7 @@ interface TerminalState {
   reportedModel: string | null;
   typedVoice: TypedVoice[];
   typedNotices: string[];
+  summarizing: Set<string>;
 }
 
 interface TerminalParts {
@@ -266,6 +275,7 @@ function createTerminalParts(options: TerminalBrainOptions): TerminalParts {
       reportedModel: null,
       typedVoice: [],
       typedNotices: [],
+      summarizing: new Set(),
     },
     listeners,
     emit: (event) => {
@@ -276,7 +286,7 @@ function createTerminalParts(options: TerminalBrainOptions): TerminalParts {
   };
 }
 
-function createSpeaking({ emit, mask, language }: TerminalParts) {
+function createSpeaking({ emit, mask }: TerminalParts) {
   const speak = (open: OpenTurn, text: string) => {
     emit({
       kind: 'piece',
@@ -291,18 +301,11 @@ function createSpeaking({ emit, mask, language }: TerminalParts) {
     if (part.leftOut || said.length < part.text.length) open.leftOut = true;
     if (said !== '') speak(open, said);
   };
-  const speakTheFinalAnswer = (open: OpenTurn) => {
-    const final = open.finalText;
-    if (final === null) return;
-    open.finalText = null;
-    const written = languageOfText(final);
-    if (written !== null && written !== language()) {
-      speak(open, answeredInTheTerminal(language()));
-      return;
-    }
-    opening(open, final);
+  const speakPart = (open: OpenTurn, part: SpokenPart) => {
+    if (part.leftOut) open.leftOut = true;
+    if (part.text !== '') speak(open, part.text);
   };
-  return { speak, opening, speakTheFinalAnswer };
+  return { speak, opening, speakPart };
 }
 
 function createReading(
@@ -342,24 +345,13 @@ function noAnswerWarning(open: OpenTurn): string {
   return `the turn ${open.id} ended with no answer text: ${cause}`;
 }
 
-function createTurnSpeech(parts: TerminalParts): TurnSpeech {
-  const { options, state, emit, mask, language } = parts;
-  const { speak, opening, speakTheFinalAnswer } = createSpeaking(parts);
-  const { take, readNew } = createReading(parts, opening);
-  const every = options.every ?? interval;
-  const fail = (turnId: string, reason: string) => {
-    if (state.turn?.id === turnId) {
-      state.stopPolling();
-      state.turn = null;
-    }
-    emit({ kind: 'failed', turnId, reason: mask(reason) });
-  };
-  const finish = () => {
-    const open = state.turn;
-    if (open === null) return;
-    state.stopPolling();
-    readNew();
-    speakTheFinalAnswer(open);
+type Speak = (open: OpenTurn, text: string) => void;
+
+function createClosing(
+  { options, state, emit, language }: TerminalParts,
+  { speak, fail }: { speak: Speak; fail: (turnId: string, reason: string) => void },
+) {
+  return (open: OpenTurn) => {
     const proposed = options.gate
       .items()
       .filter((item) => item.state === 'proposed' && !open.heldBefore.has(item.id));
@@ -370,8 +362,62 @@ function createTurnSpeech(parts: TerminalParts): TurnSpeech {
       return;
     }
     if (open.leftOut) speak(open, restOnScreen(language()));
-    state.turn = null;
+    if (state.turn === open) state.turn = null;
     emit({ kind: 'done', turnId: open.id, waitsForYou: options.waitsForYou() });
+  };
+}
+
+function createFinalAnswer(
+  { options, state, mask, language }: TerminalParts,
+  {
+    speakPart,
+    close,
+  }: { speakPart: (open: OpenTurn, part: SpokenPart) => void; close: (open: OpenTurn) => void },
+) {
+  return (open: OpenTurn, final: string) => {
+    const { summarize } = options;
+    const now = immediateFinalAnswer(final, {
+      language: language(),
+      canSummarize: summarize !== undefined,
+    });
+    if (now !== null || summarize === undefined) {
+      if (now !== null) speakPart(open, now);
+      close(open);
+      return;
+    }
+    if (state.turn === open) state.turn = null;
+    state.summarizing.add(open.id);
+    void summarizedFinalAnswer(mask(final), { language: language(), summarize }).then((part) => {
+      if (!state.summarizing.delete(open.id)) return;
+      speakPart(open, part);
+      close(open);
+    });
+  };
+}
+
+function createTurnSpeech(parts: TerminalParts): TurnSpeech {
+  const { options, state, emit, mask } = parts;
+  const { speak, opening, speakPart } = createSpeaking(parts);
+  const { take, readNew } = createReading(parts, opening);
+  const every = options.every ?? interval;
+  const fail = (turnId: string, reason: string) => {
+    if (state.turn?.id === turnId) {
+      state.stopPolling();
+      state.turn = null;
+    }
+    emit({ kind: 'failed', turnId, reason: mask(reason) });
+  };
+  const close = createClosing(parts, { speak, fail });
+  const speakTheFinalAnswer = createFinalAnswer(parts, { speakPart, close });
+  const finish = () => {
+    const open = state.turn;
+    if (open === null) return;
+    state.stopPolling();
+    readNew();
+    const final = open.finalText;
+    open.finalText = null;
+    if (final === null) close(open);
+    else speakTheFinalAnswer(open, final);
   };
   const finishWhenTheTextLands = (open: OpenTurn) => {
     state.stopPolling();
@@ -461,6 +507,7 @@ function createPrompted(parts: TerminalParts, speech: TurnSpeech): TerminalBrain
     reportSeen(options, reported);
     if (!typedByThePerson({ prompt, source })) return null;
     if (state.turn !== null) speech.finish();
+    state.summarizing.clear();
     const { id, origin } = originOf(state, prompt);
     const utterance = origin === 'voice' ? options.utteranceFor(prompt) : null;
     if (origin === 'typed') options.gate.startTurn(null, prompt);
@@ -531,6 +578,7 @@ export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrai
       void typeIn(brainTurn.text, brainTurn.turnId);
     },
     interrupt: (turnId) => {
+      state.summarizing.delete(turnId);
       const command = interruptTarget(options.target());
       if (state.turn?.id !== turnId || command === null) return;
       void options.commands.run(command);
@@ -552,6 +600,10 @@ export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrai
       void typeIn(text, null);
       return true;
     },
-    busy: () => state.turn !== null || state.typedVoice.length > 0 || state.typedNotices.length > 0,
+    busy: () =>
+      state.turn !== null ||
+      state.summarizing.size > 0 ||
+      state.typedVoice.length > 0 ||
+      state.typedNotices.length > 0,
   };
 }
