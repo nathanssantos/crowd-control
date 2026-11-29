@@ -3,6 +3,7 @@ import {
   type BrowserTarget,
   type CallFacts,
   isOutwardControl,
+  projectSecretsIn,
   OUTWARD_CONTROL_WORDS,
   SENSITIVE_FIELD_WORDS,
   sensitiveKindOf,
@@ -178,5 +179,37 @@ describe('clicks with facts', () => {
 
   it.each([...OUTWARD_CONTROL_WORDS])('%s is an outward word', (word) => {
     expect(isOutwardControl(button(word))).toBe(true);
+  });
+});
+
+describe('a secret of a project, typed without being read', () => {
+  const field: BrowserTarget = { role: 'textbox', name: 'Token', type: 'text' };
+  const input = { action: 'type', text: '{{secret:shop:API_KEY}}', tabId: 1 };
+
+  it('asks the person in both modes and says which key goes in which field', async () => {
+    for (const autonomy of ['auto', 'manual']) {
+      const harness = createHarness({ settings: { autonomy }, checker: 'allow' });
+      const outcome = await harness.gate.screen(
+        { toolName: chrome('computer'), input },
+        seen([field]),
+      );
+      expect(outcome).toMatchObject({
+        verdict: 'held',
+        item: {
+          sensitive: true,
+          spoken: 'Digitar o segredo API KEY do projeto shop no campo “Token”',
+          payload: input,
+        },
+      });
+      expect(harness.checker.calls).toHaveLength(0);
+    }
+  });
+
+  it('finds every placeholder in a text, and nothing that only looks like one', () => {
+    expect(projectSecretsIn('a {{secret:shop:API_KEY}} b {{secret:blog:DB.URL}}')).toEqual([
+      { project: 'shop', key: 'API_KEY' },
+      { project: 'blog', key: 'DB.URL' },
+    ]);
+    expect(projectSecretsIn('{{secret:shop}} {secret:a:B} {{secret::B}}')).toEqual([]);
   });
 });

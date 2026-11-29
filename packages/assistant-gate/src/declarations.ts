@@ -37,12 +37,31 @@ export interface CallFacts {
 }
 
 export type SensitiveKind =
-  'password' | 'one_time_code' | 'payment' | 'card_number' | 'secret_value';
+  'password' | 'one_time_code' | 'payment' | 'card_number' | 'secret_value' | 'project_secret';
+
+export interface ProjectSecret {
+  project: string;
+  key: string;
+}
 
 export interface SensitiveTyping {
   kind: SensitiveKind;
   field: string | null;
   values: readonly string[];
+  secrets?: readonly ProjectSecret[];
+}
+
+const SECRET_PLACEHOLDER = /\{\{secret:([^:{}]+):([A-Za-z_][\w.]*)\}\}/gu;
+
+export function secretPlaceholder(secret: ProjectSecret): string {
+  return `{{secret:${secret.project}:${secret.key}}}`;
+}
+
+export function projectSecretsIn(text: string): ProjectSecret[] {
+  return [...text.matchAll(SECRET_PLACEHOLDER)].map((match) => ({
+    project: match[1] ?? '',
+    key: match[2] ?? '',
+  }));
 }
 
 export const NO_FACTS: CallFacts = Object.freeze({ pageUrl: null, field: null, path: null });
@@ -265,6 +284,8 @@ function sensitiveTyping(texts: readonly string[], facts: CallFacts): SensitiveT
   const values = texts.filter((text) => text.length > 0);
   const targets = knownTargets(facts);
   const field = targets[0]?.name ?? null;
+  const secrets = texts.flatMap(projectSecretsIn);
+  if (secrets.length > 0) return { kind: 'project_secret', field, values, secrets };
   const declared = facts.field;
   if (declared !== null && SENSITIVE_FIELDS.has(declared)) {
     return { kind: declared as SensitiveKind, field, values };

@@ -34,7 +34,7 @@ import {
   type ToolDeclaration,
 } from './declarations.ts';
 import { callDigest, deepFreeze } from './digest.ts';
-import { spokenText } from './spoken.ts';
+import { spokenName, spokenText } from './spoken.ts';
 import { narrows } from './narrowing.ts';
 import {
   changesWithoutAuthorization,
@@ -177,6 +177,7 @@ const SENSITIVE_SPOKEN: Readonly<Record<SensitiveKind, string>> = {
   payment: 'o dado de pagamento',
   card_number: 'um número de cartão',
   secret_value: 'um segredo',
+  project_secret: 'um segredo de projeto',
 };
 
 function coverValue(value: unknown, values: readonly string[]): unknown {
@@ -191,7 +192,11 @@ function coverValue(value: unknown, values: readonly string[]): unknown {
 }
 
 function sensitiveSpoken(sensitive: SensitiveTyping): string {
-  const what = `Digitar ${SENSITIVE_SPOKEN[sensitive.kind]}`;
+  const [secret] = sensitive.secrets ?? [];
+  const what =
+    secret === undefined
+      ? `Digitar ${SENSITIVE_SPOKEN[sensitive.kind]}`
+      : `Digitar o segredo ${spokenName(secret.key)} do projeto ${spokenName(secret.project)}`;
   return sensitive.field === null ? what : `${what} no campo ${spokenText(sensitive.field)}`;
 }
 const NOT_A_LETTER_OR_DIGIT = /[^\p{L}\p{N}]+/gu;
@@ -529,13 +534,14 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
     };
     if (classification.gateClass === 'checked') return screenChecked(held, declaration, facts);
     if (sensitive === undefined) return holdOrRun(held, true);
-    dependencies.protect?.(sensitive.values);
+    const covered = sensitive.kind === 'project_secret' ? [] : sensitive.values;
+    dependencies.protect?.(covered);
     return holdOrRun(
       {
         ...held,
-        summary: declaration.summarize(coverValue(payload, sensitive.values) as typeof payload),
+        summary: declaration.summarize(coverValue(payload, covered) as typeof payload),
         spoken: sensitiveSpoken(sensitive),
-        covered: sensitive.values,
+        covered,
       },
       true,
     );
