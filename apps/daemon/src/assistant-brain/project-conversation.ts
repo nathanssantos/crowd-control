@@ -27,6 +27,7 @@ import {
 import type { HookTarget } from './terminal-hook.ts';
 import type { TerminalBrain, TerminalSeen, TypingTarget } from './terminal-brain.ts';
 import { PROJECT_VOICE_RULE } from './terminal-prompts.ts';
+import { modelAlias } from './terminal-settings.ts';
 
 export const NOT_IN_VSCODE =
   'Essa conversa está num terminal fora do VS Code. Para falar com ela, reabra a conversa aqui.';
@@ -199,7 +200,7 @@ export function createProjectConversations(
       target,
       seen: (seen) => {
         options.seen?.(current.folder, seen);
-        const model = seen.model ?? current.model ?? null;
+        const model = seen.model === undefined ? (current.model ?? null) : modelAlias(seen.model);
         const effort = seen.effort ?? current.effort ?? null;
         if (model === (current.model ?? null) && effort === (current.effort ?? null)) return;
         current = { ...current, model, effort };

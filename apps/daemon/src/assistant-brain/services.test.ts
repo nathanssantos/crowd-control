@@ -517,7 +517,7 @@ describe('the assistant brain, wired in the service', () => {
     });
     appendFileSync(
       transcript,
-      `${JSON.stringify({ type: 'assistant', uuid: 'a1', message: { model: 'claude-opus-5-5', content: [{ type: 'text', text: 'Oi.' }] } })}\n`,
+      `${JSON.stringify({ type: 'assistant', uuid: 'a1', message: { model: 'claude-opus-5-5', stop_reason: 'end_turn', content: [{ type: 'text', text: 'Oi.' }] } })}\n`,
     );
     await hook({ hook_event_name: 'Stop' });
     const assistant = () => manager.snapshot().settings.assistant;
@@ -548,6 +548,36 @@ describe('the assistant brain, wired in the service', () => {
     expect((await services.handOver.commandFor()).command).toContain(
       "--model 'haiku' --effort 'high'",
     );
+    services.stop();
+  });
+
+  it('a project conversation shows its own model and effort, and never writes the assistant settings', async () => {
+    const { services, manager, projects, dataDirectory, bench, settle } = setup();
+    await services.start();
+    const folder = join(projects, 'assistant');
+    const before = manager.snapshot().settings.assistant;
+    await services.routes.projects?.attach(folder, null);
+    const brain = services.routes.projects?.current(folder)?.brain;
+    const transcript = join(dataDirectory, 'project.jsonl');
+    writeFileSync(transcript, '');
+    await brain?.prompted({
+      prompt: 'oi',
+      transcriptPath: transcript,
+      effort: 'xhigh',
+      source: 'user',
+    });
+    appendFileSync(
+      transcript,
+      `${JSON.stringify({ type: 'assistant', uuid: 'p1', message: { model: 'claude-fable-5-2', stop_reason: 'end_turn', content: [{ type: 'text', text: 'Oi.' }] } })}\n`,
+    );
+    brain?.stopped({ transcriptPath: transcript, effort: 'xhigh' });
+    await settle();
+    expect(manager.snapshot().settings.assistant).toEqual(before);
+    const attached = bench.store
+      .readStream(ASSISTANT_STREAM, 0)
+      .filter((event) => event.type === 'assistant.project_conversation_attached')
+      .at(-1);
+    expect(attached?.payload).toMatchObject({ model: 'fable', effort: 'xhigh' });
     services.stop();
   });
 

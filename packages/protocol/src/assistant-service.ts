@@ -20,6 +20,8 @@ export const projectConversationSchema = z.object({
   origin: z.enum(PROJECT_CONVERSATION_ORIGINS),
   title: z.string().nullable(),
   canType: z.boolean(),
+  model: z.string().nullable().optional(),
+  effort: z.string().nullable().optional(),
 });
 export type ProjectConversation = z.infer<typeof projectConversationSchema>;
 

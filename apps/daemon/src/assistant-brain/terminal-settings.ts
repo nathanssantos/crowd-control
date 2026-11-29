@@ -11,7 +11,7 @@ export interface SessionValues {
 
 export interface TerminalSettingsOptions {
   settings: () => SessionValues;
-  write: (patch: Partial<SessionValues>) => void;
+  write?: (patch: Partial<SessionValues>) => void;
   recordMode: (permissionMode: string) => void;
   inTerminal: () => boolean;
   idle: () => boolean;
@@ -24,6 +24,10 @@ export interface TerminalSettings {
   seen: (seen: TerminalSeen) => void;
   settingsChanged: () => void;
   reopenAfterClose: () => boolean;
+}
+
+export function modelAlias(model: string): string {
+  return MODEL_ALIASES.find((alias) => model.toLowerCase().includes(alias)) ?? model;
 }
 
 export function settingOfModel(model: string, current: string): string {
@@ -78,12 +82,12 @@ export function createTerminalSettings(options: TerminalSettingsOptions): Termin
         const model = settingOfModel(seen.model, terminal.model);
         if (model !== terminal.model) {
           terminal = { ...terminal, model };
-          if (wanted.model !== model) options.write({ model });
+          if (wanted.model !== model) options.write?.({ model });
         }
       }
       if (seen.effort !== undefined && isEffort(seen.effort) && seen.effort !== terminal.effort) {
         terminal = { ...terminal, effort: seen.effort };
-        if (wanted.effort !== seen.effort) options.write({ effort: seen.effort });
+        if (wanted.effort !== seen.effort) options.write?.({ effort: seen.effort });
       }
       if (restartWanted && matches()) restartWanted = false;
     },

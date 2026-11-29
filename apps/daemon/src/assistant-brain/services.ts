@@ -672,9 +672,6 @@ export function createAssistantBrainServices(
   const currentProject = () => projects.current(windowFolder());
   const projectSettings = createTerminalSettings({
     settings: projectSessionValues,
-    write: (patch) => {
-      manager.updateSettings({ assistant: patch });
-    },
     recordMode: (permissionMode) => {
       record({ type: 'assistant.terminal_seen', payload: { permissionMode } });
     },
