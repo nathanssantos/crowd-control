@@ -48,6 +48,10 @@ Comece por `README.md` e `docs/README.md`.
   (`CROWD_CONTROL_ENGINE=scripted`), sem gastar token.
 - **Nenhum nome de pessoa** em commit, documento ou descrição. Referência é por artefato.
 - **Commits no formato Conventional Commits**, em inglês.
+- **Quem mexe no arranjo do assistente lê a memória antes** ([docs/assistente/sim.md](docs/assistente/sim.md)). Os
+  arquivos vigiados estão em `docs/assistente/sim.json`. Antes de editar um deles: ler o arquivo inteiro, nomear o
+  problema (ou abrir um), escrever o previsto antes de medir, e depois o que resolveu e o que faltou. Nada se apaga.
+  `pnpm sim:check` trava a mudança sem tentativa; `pnpm sim:stamp <tentativa>` registra.
 
 ## Antes de mudar a arquitetura
 

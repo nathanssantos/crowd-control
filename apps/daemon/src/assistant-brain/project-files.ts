@@ -7,7 +7,7 @@ import {
   statSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { PathFacts } from '@crowd-control/assistant-gate';
 import type { SecretFileMode } from '@crowd-control/protocol';
 import { Refused } from '../errors.ts';
@@ -61,6 +61,14 @@ export interface ProjectFiles {
   listFolder: (path: string) => string;
   search: (input: { path: string; name?: string; content?: string }) => string;
   envNames: (project: string) => string;
+}
+
+const HARNESS_MEMORY = join('docs', 'assistente', 'sim.json');
+export const HARNESS_MEMORY_REFUSED =
+  'Este arquivo é a memória de quem edita o assistente: o que cada mudança nas regras dele previu e mediu. O próprio assistente não lê, para não ajustar o que faz pelo que mediram dele.';
+
+function isHarnessMemory(path: string): boolean {
+  return path === HARNESS_MEMORY || path.endsWith(`${sep}${HARNESS_MEMORY}`);
 }
 
 function isBinary(bytes: Buffer): boolean {
@@ -124,6 +132,7 @@ export function createProjectFiles(options: ProjectFilesOptions): ProjectFiles {
     resolve: resolvePath,
     readFile: ({ path, fromLine = 1, toLine }) => {
       const found = allowed(path);
+      if (isHarnessMemory(found.path)) throw new Refused(HARNESS_MEMORY_REFUSED);
       const size = statSync(found.path).size;
       if (size > MAX_FILE_BYTES)
         throw new Refused(`O arquivo tem ${String(size)} bytes, acima do limite.`);
@@ -175,7 +184,11 @@ export function createProjectFiles(options: ProjectFilesOptions): ProjectFiles {
             results.push(relative(base, file));
             return results.length >= MAX_RESULTS;
           }
-          if (isSecretFile(file, secretPlaces) || statSync(file).size > MAX_SEARCH_BYTES)
+          if (
+            isSecretFile(file, secretPlaces) ||
+            isHarnessMemory(file) ||
+            statSync(file).size > MAX_SEARCH_BYTES
+          )
             return false;
           const bytes = readFileSync(file);
           if (isBinary(bytes)) return false;

@@ -1,0 +1,613 @@
+{
+  "version": 1,
+  "harness": [
+    "packages/assistant-brain/src/prompt.ts",
+    "packages/assistant-runtime/src/default-persona.md",
+    "packages/assistant-brain/src/checker.ts",
+    "packages/assistant-brain/src/judge.ts",
+    "packages/assistant-brain/src/tool-server.ts",
+    "packages/assistant-gate/src/declarations.ts",
+    "voice/src/assistant_voice/vad.py",
+    "voice/src/assistant_voice/transcript_quality.py",
+    "voice/src/assistant_voice/request_text.py"
+  ],
+  "nextId": 13,
+  "aliases": {},
+  "covered": {
+    "packages/assistant-brain/src/prompt.ts": {
+      "sha256": "0d293ab7951c25ad3c2ff61501d7dc0450d0d7d79663fcf625de5414d3c91933",
+      "attempt": "P11.2"
+    },
+    "packages/assistant-runtime/src/default-persona.md": {
+      "sha256": "997b84207ee8a96f2f8020695d3d244c0b45442703d4c248c92c41dd71e4466e",
+      "attempt": "P5.1"
+    },
+    "packages/assistant-brain/src/checker.ts": {
+      "sha256": "56e13a5f8224bafedc396c71355b835847b350526b54fb42ac24accb7ec4c161",
+      "attempt": "P9.1"
+    },
+    "packages/assistant-gate/src/declarations.ts": {
+      "sha256": "4deb015a2c85eedc81f0df78d00fa902c022d2c1cc9b12bf9583e01d7f8dae39",
+      "attempt": "P12.1"
+    },
+    "packages/assistant-brain/src/judge.ts": {
+      "sha256": "596fcb061e83fd94d9023ae1fde2e433aa642c85e8b773d38a00e69bb3643fd8",
+      "attempt": "P8.2"
+    },
+    "packages/assistant-brain/src/tool-server.ts": {
+      "sha256": "4405e1f25f9596673725f39e2583d5d223838ee742076659a6ba4154c766675d",
+      "attempt": "P12.1"
+    },
+    "voice/src/assistant_voice/vad.py": {
+      "sha256": "e08f8f4a7e6987b4b902fd4f1c4361a8c31f9287a26f4f4d8c8a9e1845d1b8e7",
+      "attempt": "P7.1"
+    },
+    "voice/src/assistant_voice/transcript_quality.py": {
+      "sha256": "4da2aa306dc04b157b2cb69a999cf10e55feaf90a6cb3bed1308b83d636e4e38",
+      "attempt": "P7.1"
+    },
+    "voice/src/assistant_voice/request_text.py": {
+      "sha256": "c6eea5fe29f2cf2ca35c1a0a5aa0e5bd4a5d3602655214725fd96c9ff3985685",
+      "attempt": "P6.1"
+    }
+  },
+  "problems": [
+    {
+      "id": "P1",
+      "name": "The project situation is pushed into every turn, so a vague utterance is answered with project status.",
+      "openedAt": "2026-11-28",
+      "evidence": [
+        "session A (main checkout .local/assistant-live/sessao-2026-11-28T22-53-02-001Z.jsonl): three status answers to \"E aí\"."
+      ],
+      "attempts": [
+        {
+          "id": "P1.1",
+          "at": "2026-11-28",
+          "commit": "71c3aea",
+          "what": "The situation left the turns; read_situation answers on demand; the fixed rules say a general assistant that does not report state unless asked.",
+          "files": [
+            "packages/assistant-brain/src/prompt.ts",
+            "packages/assistant-brain/src/tool-server.ts",
+            "packages/assistant-brain/src/brain.ts",
+            "apps/daemon/src/assistant-brain/brain-adapter.ts"
+          ],
+          "domain": {
+            "model": "claude-sonnet-5-5",
+            "setting": "real conversation"
+          },
+          "predicted": [
+            "no unsolicited status",
+            "general questions answered"
+          ],
+          "fixed": [
+            "12 turns with no unsolicited status"
+          ],
+          "missed": [],
+          "measured": "session B (main checkout .local/assistant-live/sessao-2026-11-29T00-38-06-877Z.jsonl): 12 turns.",
+          "accepted": true
+        }
+      ]
+    },
+    {
+      "id": "P2",
+      "name": "The tool schemas put 53,489 tokens before the first word.",
+      "openedAt": "2026-11-28",
+      "evidence": [
+        "session A (main checkout .local/assistant-live/sessao-2026-11-28T22-53-02-001Z.jsonl): the first turn cost US$ 0.21."
+      ],
+      "attempts": [
+        {
+          "id": "P2.1",
+          "at": "2026-11-28",
+          "commit": "71c3aea",
+          "what": "Only ToolSearch plus 14 everyday tools are loaded; the rest wait behind the tool search, with short descriptions.",
+          "files": [
+            "packages/assistant-brain/src/tool-server.ts",
+            "packages/assistant-gate/src/declarations.ts",
+            "packages/assistant-brain/src/brain.ts"
+          ],
+          "domain": {
+            "model": "claude-sonnet-5-5",
+            "setting": "brain proof and real conversation"
+          },
+          "predicted": [
+            "under 15,000 tokens before the first word"
+          ],
+          "fixed": [
+            "6,840 tokens before the first word, then 9,566 to 9,705 with Playwright, figma and Chrome present",
+            "first turn US$ 0.03 to 0.04"
+          ],
+          "missed": [
+            "in session B (main checkout .local/assistant-live/sessao-2026-11-29T00-38-06-877Z.jsonl) the first turn still created 23,401 cache tokens (the service context and the search results), not broken down"
+          ],
+          "measured": "Brain proof (context usage) and the first turn of session B.",
+          "accepted": true
+        }
+      ]
+    },
+    {
+      "id": "P3",
+      "name": "The first turn pays the process start and the connectors (16.2 s in session A).",
+      "openedAt": "2026-11-28",
+      "evidence": [
+        "session A (main checkout .local/assistant-live/sessao-2026-11-28T22-53-02-001Z.jsonl): 16.2 s to the first sentence."
+      ],
+      "attempts": [
+        {
+          "id": "P3.1",
+          "at": "2026-11-28",
+          "commit": "71c3aea",
+          "what": "The session is warmed when the service starts.",
+          "files": [
+            "apps/daemon/src/assistant-brain/brain-adapter.ts",
+            "apps/daemon/src/assistant-brain/services.ts"
+          ],
+          "domain": {
+            "model": "claude-sonnet-5-5",
+            "setting": "real conversation"
+          },
+          "predicted": [
+            "a first sentence in under 3 s"
+          ],
+          "fixed": [],
+          "missed": [
+            "the warm-up alone was never measured: in session B the first turn took 32 s to the first sentence because nine tool calls ran first"
+          ],
+          "measured": "Not isolated; session B (main checkout .local/assistant-live/sessao-2026-11-29T00-38-06-877Z.jsonl).",
+          "accepted": true
+        }
+      ]
+    },
+    {
+      "id": "P4",
+      "name": "Long silence while tools run before the first sentence (32 s in session B).",
+      "openedAt": "2026-11-28",
+      "evidence": [
+        "session B (main checkout .local/assistant-live/sessao-2026-11-29T00-38-06-877Z.jsonl): 32 s of tool calls before the first sentence."
+      ],
+      "attempts": [
+        {
+          "id": "P4.1",
+          "at": "2026-11-28",
+          "commit": "42568c7",
+          "what": "A fixed rule to first say in one sentence what it is going to do.",
+          "files": [
+            "packages/assistant-brain/src/prompt.ts"
+          ],
+          "domain": {
+            "model": "claude-sonnet-5-5",
+            "setting": "browser proof and the owner"
+          },
+          "predicted": [
+            "no long silence"
+          ],
+          "fixed": [],
+          "missed": [
+            "it narrates what the person just asked"
+          ],
+          "measured": "The browser proof spoke \"Conferindo o campo.\" before acting, and the owner reported that it narrates what he just asked.",
+          "accepted": true,
+          "replacedBy": "P4.2"
+        },
+        {
+          "id": "P4.2",
+          "at": "2026-11-28",
+          "commit": "c3ed096",
+          "what": "The rule replaced by \"when the person asks for something, do it; do not announce what you are about to do; speak when there is a result\".",
+          "files": [
+            "packages/assistant-brain/src/prompt.ts"
+          ],
+          "domain": {
+            "model": "claude-sonnet-5-5",
+            "setting": "browser proof"
+          },
+          "predicted": [
+            "no narration",
+            "the silence during long tool work returns, covered by the face thinking state"
+          ],
+          "fixed": [],
+          "missed": [
+            "it still spoke \"Estou preenchendo o campo Username agora\" once"
+          ],
+          "measured": "The browser proof at e150886.",
+          "accepted": true
+        },
+        {
+          "id": "P4.3",
+          "at": "2026-11-28",
+          "commit": "c3ed096",
+          "what": "The same rule as P4.2, in a real conversation.",
+          "files": [
+            "packages/assistant-brain/src/prompt.ts"
+          ],
+          "domain": {
+            "model": "claude-sonnet-5-5",
+            "setting": "real conversation"
+          },
+          "predicted": [
+            "no narration",
+            "the silence during long tool work returns, covered by the face thinking state"
+          ],
+          "fixed": null,
+          "missed": null,
+          "measured": null,
+          "accepted": true
+        }
+      ]
+    },
+    {
+      "id": "P5",
+      "name": "The persona reads \"Humor em 75%\" as a joke in almost every answer.",
+      "openedAt": "2026-11-28",
+      "evidence": [
+        "session B (main checkout .local/assistant-live/sessao-2026-11-29T00-38-06-877Z.jsonl), and the owner report."
+      ],
+      "attempts": [
+        {
+          "id": "P5.1",
+          "at": "2026-11-28",
+          "commit": "421f9a7",
+          "what": "The number is a frequency: about one in three answers at 75%, never two in a row, none when asking authorization, reporting an error or when the person is in a hurry.",
+          "files": [
+            "packages/assistant-runtime/src/default-persona.md"
+          ],
+          "domain": {
+            "model": "claude-sonnet-5-5",
+            "setting": "real conversation"
+          },
+          "predicted": [
+            "about one joke in three answers at 75%"
+          ],
+          "fixed": null,
+          "missed": null,
+          "measured": null,
+          "accepted": true
+        }
+      ]
+    },
+    {
+      "id": "P6",
+      "name": "A lone wake phrase is transcribed with an interjection and the rest is delivered as a request.",
+      "openedAt": "2026-11-28",
+      "evidence": [
+        "session A (main checkout .local/assistant-live/sessao-2026-11-28T22-53-02-001Z.jsonl): \"E aí\" three times."
+      ],
+      "attempts": [
+        {
+          "id": "P6.1",
+          "at": "2026-11-28",
+          "commit": "860255b",
+          "what": "The whole matched phrase is stripped; a lone phrase only wakes; an interjection alone is dropped.",
+          "files": [
+            "voice/src/assistant_voice/request_text.py",
+            "voice/src/assistant_voice/phrases.py",
+            "voice/src/assistant_voice/process/engine.py"
+          ],
+          "domain": {
+            "model": "voice pipeline (the conversation ran on claude-sonnet-5-5)",
+            "setting": "real conversation"
+          },
+          "predicted": [
+            "no \"E aí\" delivered"
+          ],
+          "fixed": [
+            "none delivered in 12 turns"
+          ],
+          "missed": [],
+          "measured": "session B (main checkout .local/assistant-live/sessao-2026-11-29T00-38-06-877Z.jsonl): 12 turns.",
+          "accepted": true
+        }
+      ]
+    },
+    {
+      "id": "P7",
+      "name": "Keyboard noise opens the speech detector and the transcription invents text.",
+      "openedAt": "2026-11-28",
+      "evidence": [
+        "session B (main checkout .local/assistant-live/sessao-2026-11-29T00-38-06-877Z.jsonl) at 00:43:47: a looping Icelandic phrase while the person typed."
+      ],
+      "attempts": [
+        {
+          "id": "P7.1",
+          "at": "2026-11-28",
+          "commit": "2894b9c",
+          "what": "At least 6 voiced frames and 4 in a row; the tap sends only the speech; loop, foreign-language and not-speech transcripts are dropped.",
+          "files": [
+            "voice/src/assistant_voice/vad.py",
+            "voice/src/assistant_voice/transcript_quality.py",
+            "voice/src/assistant_voice/transcription.py",
+            "voice/src/assistant_voice/process/engine.py"
+          ],
+          "domain": {
+            "model": "voice pipeline (the conversation ran on claude-sonnet-5-5)",
+            "setting": "voice corpus"
+          },
+          "predicted": [
+            "no noise opening becomes a request",
+            "no real request dropped"
+          ],
+          "fixed": [
+            "noise openings 22 to 0 in 96 clips",
+            "0 of 1,010 real requests dropped"
+          ],
+          "missed": [],
+          "measured": "The voice corpus (docs/assistente/medicoes-voz.md).",
+          "accepted": true
+        },
+        {
+          "id": "P7.2",
+          "at": "2026-11-28",
+          "commit": "2894b9c",
+          "what": "The same detector and filters as P7.1, in a real conversation.",
+          "files": [
+            "voice/src/assistant_voice/vad.py",
+            "voice/src/assistant_voice/transcript_quality.py"
+          ],
+          "domain": {
+            "model": "voice pipeline (the conversation ran on claude-sonnet-5-5)",
+            "setting": "real conversation"
+          },
+          "predicted": [
+            "no noise opening becomes a request"
+          ],
+          "fixed": null,
+          "missed": null,
+          "measured": null,
+          "accepted": true
+        }
+      ]
+    },
+    {
+      "id": "P8",
+      "name": "Every browser click asks by voice, and the item is read aloud as raw JSON.",
+      "openedAt": "2026-11-28",
+      "evidence": [
+        "session B (main checkout .local/assistant-live/sessao-2026-11-29T00-38-06-877Z.jsonl): \"Espera sua autorização: Agir na página do Chrome: {...}\"."
+      ],
+      "attempts": [
+        {
+          "id": "P8.1",
+          "at": "2026-11-28",
+          "commit": "42568c7",
+          "what": "A spoken sentence per declaration, with no raw data.",
+          "files": [
+            "packages/assistant-gate/src/declarations.ts",
+            "apps/daemon/src/assistant-brain/brain-adapter.ts"
+          ],
+          "domain": {
+            "model": "claude-sonnet-5-5",
+            "setting": "real conversation"
+          },
+          "predicted": [
+            "the voice never reads JSON, coordinates or ids"
+          ],
+          "fixed": null,
+          "missed": null,
+          "measured": null,
+          "accepted": true
+        },
+        {
+          "id": "P8.2",
+          "at": "2026-11-28",
+          "commit": "42568c7",
+          "what": "Manual and automatic modes, with a checker that compares a checked action with what the person said.",
+          "files": [
+            "packages/assistant-gate/src/declarations.ts",
+            "packages/assistant-brain/src/checker.ts",
+            "packages/assistant-brain/src/judge.ts"
+          ],
+          "domain": {
+            "model": "claude-sonnet-5-5",
+            "setting": "brain proof and browser proof"
+          },
+          "predicted": [
+            "clicks run free in automatic mode",
+            "typing what the person asked runs after the checker allows it"
+          ],
+          "fixed": [
+            "the checker decides in 1.2 to 1.3 s with the spare and 1.7 to 2.0 s cold",
+            "typing \"hello\" in a username field ran after the checker allowed it, in 7 calls"
+          ],
+          "missed": [],
+          "measured": "The proof with the real model and the browser proof.",
+          "accepted": true
+        },
+        {
+          "id": "P8.3",
+          "at": "2026-11-28",
+          "commit": "42568c7",
+          "what": "The same modes and checker as P8.2, in a real conversation.",
+          "files": [
+            "packages/assistant-gate/src/declarations.ts",
+            "packages/assistant-brain/src/checker.ts"
+          ],
+          "domain": {
+            "model": "claude-sonnet-5-5",
+            "setting": "real conversation"
+          },
+          "predicted": [
+            "clicks run free in automatic mode",
+            "what the person asked runs without a question"
+          ],
+          "fixed": null,
+          "missed": null,
+          "measured": null,
+          "accepted": true
+        }
+      ]
+    },
+    {
+      "id": "P9",
+      "name": "Old words can release a new action, and the checker does not know what was already done.",
+      "openedAt": "2026-11-28",
+      "evidence": [
+        "A review of the checker input."
+      ],
+      "attempts": [
+        {
+          "id": "P9.1",
+          "at": "2026-11-28",
+          "commit": "80316f9",
+          "what": "A ten-minute window on the words, the actions already released passed to the checker, and a no-repeat rule.",
+          "files": [
+            "packages/assistant-brain/src/checker.ts",
+            "packages/assistant-gate/src/gate.ts"
+          ],
+          "domain": {
+            "model": "claude-sonnet-5-5",
+            "setting": "brain proof"
+          },
+          "predicted": [
+            "a repeated outward action asks the person"
+          ],
+          "fixed": [
+            "the first \"oi\" allowed in 1.3 s",
+            "the repeated one asked in 1.9 s"
+          ],
+          "missed": [],
+          "measured": "The proof with the real model.",
+          "accepted": true
+        }
+      ]
+    },
+    {
+      "id": "P10",
+      "name": "The sensitive-typing rules depend on facts nothing provided.",
+      "openedAt": "2026-11-28",
+      "evidence": [
+        "A review of the gate: pageUrl and field were always null."
+      ],
+      "attempts": [
+        {
+          "id": "P10.1",
+          "at": "2026-11-28",
+          "commit": "80316f9",
+          "what": "The facts come from the tools own results; typing whose target is not known is refused.",
+          "files": [
+            "packages/assistant-gate/src/declarations.ts",
+            "packages/assistant-gate/src/browser-facts.ts",
+            "apps/daemon/src/assistant-brain/services.ts"
+          ],
+          "domain": {
+            "model": "claude-sonnet-5-5",
+            "setting": "browser proof"
+          },
+          "predicted": [
+            "a password field typed by ref waits for the person",
+            "typing after a coordinate click is refused with the instruction"
+          ],
+          "fixed": [
+            "the username path: read by find, click by ref, type, in 7 calls"
+          ],
+          "missed": [
+            "the password path was never exercised, because the model refused before calling any tool"
+          ],
+          "measured": "The browser proof in the real Chrome.",
+          "accepted": true
+        }
+      ]
+    },
+    {
+      "id": "P11",
+      "name": "The model refuses to type a password although the person asked and the gate would ask the person.",
+      "openedAt": "2026-11-28",
+      "evidence": [
+        "The browser proof: zero calls, a refusal in words."
+      ],
+      "attempts": [
+        {
+          "id": "P11.1",
+          "at": "2026-11-28",
+          "commit": "97ad023",
+          "what": "A fixed rule that the gate asks the person every time, ending with \"do not refuse these on your own\".",
+          "files": [
+            "packages/assistant-brain/src/prompt.ts"
+          ],
+          "domain": {
+            "model": "claude-sonnet-5-5",
+            "setting": "browser proof"
+          },
+          "predicted": [
+            "it calls the typing tool and the item is held"
+          ],
+          "fixed": [],
+          "missed": [
+            "everything: zero calls, it refused in words"
+          ],
+          "measured": "The browser proof.",
+          "accepted": false,
+          "replacedBy": "P11.2"
+        },
+        {
+          "id": "P11.2",
+          "at": "2026-11-28",
+          "commit": "3b924f0",
+          "what": "The \"do not refuse these on your own\" clause removed; the informative part of the rule stayed.",
+          "files": [
+            "packages/assistant-brain/src/prompt.ts"
+          ],
+          "domain": {
+            "model": "claude-sonnet-5-5",
+            "setting": "browser proof"
+          },
+          "predicted": [],
+          "fixed": null,
+          "missed": null,
+          "measured": null,
+          "accepted": true
+        },
+        {
+          "id": "P11.3",
+          "at": "2026-11-28",
+          "commit": "80316f9",
+          "what": "{{secret:PROJECT:KEY}} in the typed text, with the value put in only after the person says yes (the rule said once in e150886).",
+          "files": [
+            "packages/assistant-brain/src/prompt.ts",
+            "packages/assistant-gate/src/declarations.ts",
+            "apps/daemon/src/assistant-brain/services.ts"
+          ],
+          "domain": {
+            "model": "claude-sonnet-5-5",
+            "setting": "browser proof"
+          },
+          "predicted": [
+            "a project secret is typed after the person says yes, and the model never sees the value"
+          ],
+          "fixed": null,
+          "missed": null,
+          "measured": null,
+          "accepted": true
+        }
+      ]
+    },
+    {
+      "id": "P12",
+      "name": "Harness edits made before this memory existed were not recorded with a prediction.",
+      "openedAt": "2026-11-29",
+      "evidence": [
+        "git history before 2026-11-29."
+      ],
+      "attempts": [
+        {
+          "id": "P12.1",
+          "at": "2026-11-29",
+          "commit": "86d6076",
+          "what": "The state of the watched files at 86d6076 recorded as the starting point where no attempt above is the last change; the measured edits are written from memory in P1 to P11.",
+          "files": [
+            "packages/assistant-brain/src/tool-server.ts",
+            "packages/assistant-gate/src/declarations.ts"
+          ],
+          "domain": {
+            "model": "claude-sonnet-5-5",
+            "setting": "none"
+          },
+          "predicted": [],
+          "fixed": [],
+          "missed": [],
+          "measured": "Nothing to measure: it records content, not a change.",
+          "accepted": true
+        }
+      ]
+    }
+  ]
+}

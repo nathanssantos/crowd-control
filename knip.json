@@ -30,6 +30,10 @@
       "entry": ["src/**/*.integration.test.ts"],
       "project": ["src/**/*.ts"]
     },
+    "packages/harness-memory": {
+      "entry": ["src/cli.ts"],
+      "project": ["src/**/*.ts"]
+    },
     "packages/*": {
       "project": ["src/**/*.{ts,tsx}"]
     }
