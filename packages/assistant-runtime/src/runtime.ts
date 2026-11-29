@@ -15,6 +15,7 @@ import { withinListeningHours } from './hours.ts';
 import { interruptionOf } from './phrases.ts';
 import type {
   Brain,
+  LevelsReading,
   MicrophoneUtterance,
   BrainEvent,
   PersonaForTurn,
@@ -84,7 +85,7 @@ export interface AssistantRuntimeOptions {
   newId: () => string;
   onStatus: (status: AssistantStatus) => void;
   onCaption: (caption: AssistantCaption) => void;
-  onLevels: (levels: { input: number; output: number }) => void;
+  onLevels: (levels: LevelsReading) => void;
   changeSettings: (patch: AssistantSettingsPatch) => void;
   onDictation: (heard: DictationHeard) => void;
   takeUtterance?: (utterance: MicrophoneUtterance) => boolean;
@@ -594,9 +595,11 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
           event.utterance.overlapsAssistantSpeech,
         );
         break;
-      case 'levels':
-        options.onLevels({ input: event.input, output: event.output });
+      case 'levels': {
+        const { kind: _levels, ...reading } = event;
+        options.onLevels(reading);
         return;
+      }
       case 'spoken':
         onSpoken(event.speechId, event.completed);
         break;

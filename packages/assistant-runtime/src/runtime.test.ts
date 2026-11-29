@@ -960,6 +960,14 @@ describe('the levels and the lifetime', () => {
     expect(rig.statuses.length).toBe(statusesBefore);
   });
 
+  it('a levels reading reaches the listener whole, with every field the voice gave', () => {
+    const raw = rawVoice();
+    const rig = bench({}, { voice: raw });
+    const reading = { input: 0.3, output: 0.4, inputBands: [0.1, 0.2] };
+    raw.emit({ kind: 'levels', ...reading });
+    expect(rig.levels.at(-1)).toEqual(reading);
+  });
+
   it('a status is published only when it changes', () => {
     const rig = bench();
     const count = rig.statuses.length;

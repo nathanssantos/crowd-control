@@ -334,9 +334,7 @@ describe('the routes of the assistant', () => {
     );
     clock.advance(LONG);
     const captions = (await snapshot()).view.captions;
-    expect(captions.find((caption) => caption.role === 'person')?.text).toBe(
-      'conta uma história',
-    );
+    expect(captions.find((caption) => caption.role === 'person')?.text).toBe('conta uma história');
     expect(captions.some((caption) => caption.role === 'assistant')).toBe(true);
     expect((await post('/api/assistant/write', { text: '   ' })).statusCode).toBe(400);
   });
