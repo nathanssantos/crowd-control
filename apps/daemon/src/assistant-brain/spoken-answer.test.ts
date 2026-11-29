@@ -104,6 +104,21 @@ describe('the spoken answer when no summary is made: whole thoughts only', () =>
     expect(part.text).not.toMatch(/:$/u);
   });
 
+  it('when the list after a colon does not fit, the lead sentence is left out with it, never spoken alone', () => {
+    const longItem = `- ${'O primeiro revisa cada arquivo do PR com cuidado e anota os achados '.repeat(5)}antes de voltar.`;
+    const part = spokenFallback(
+      [
+        'Combinado, a gente toca por voz daqui para frente. Coloquei dois agentes para trabalhar ao mesmo tempo:',
+        '',
+        longItem,
+      ].join('\n'),
+    );
+    expect(part).toEqual({
+      text: 'Combinado, a gente toca por voz daqui para frente.',
+      leftOut: true,
+    });
+  });
+
   it('a lead sentence with no list after it ends as a sentence, not with a colon', () => {
     expect(spokenFallback('Coloquei dois agentes para trabalhar ao mesmo tempo:')).toEqual({
       text: 'Coloquei dois agentes para trabalhar ao mesmo tempo.',
