@@ -96,7 +96,7 @@ every client receives every event; every command answers exactly once, on its ow
 | `wake.diagnostics` | `enabled: false`, `reason: expired` | The diagnostics turned themselves off |
 | `wake` | `phrase`, `text` (what the small whisper heard), `heard`, `confidence` (0 to 1), `audioStartAt`, `audioEndAt`, `overAssistant`, `utteranceId` (when the request came in the same breath), `awaitingRequestUntil` (when the phrase came alone), `source` (`wake`, `followUp`, `pushToTalk`: where the phrase was heard) | A wake phrase was found in the transcription. The transcription itself is the check. Inside a conversation or a push-to-talk, a speech that is only the phrase is reported as a `wake` too |
 | `utterance` | `id`, `text` (corrected), `rawText` (as the whisper wrote it), `corrections` [{`heard`, `term`, `rule`}], `source` (`wake`, `followUp`, `pushToTalk`), `audioStartAt`, `audioEndAt`, `overlappedOwnSpeech`, `model` | A request, transcribed by the large whisper. A wake phrase at its start is stripped, in every source. A push-to-talk always ends with an `utterance` or an `utterance.dropped` |
-| `utterance.dropped` | `id`, `source`, `reason` (`wakePhraseOnly`, `interjectionOnly`, `empty`, `littleVoice`, `repetitionLoop`, `foreignLanguage`, `notSpeech`, `fillerOnly`), `rawText` | What was said is not a request. Sent for every push-to-talk without a request, and when a request promised by `wake.utteranceId` turned out to be only the phrase. A follow-up made only of interjections is dropped without an event |
+| `utterance.dropped` | `id`, `source`, `reason` (`wakePhraseOnly`, `interjectionOnly`, `empty`, `littleVoice`, `repetitionLoop`, `foreignLanguage`, `notSpeech`, `fillerOnly`, `phantomPhrase`), `rawText` | What was said is not a request. Sent for every push-to-talk without a request, for every `phantomPhrase` in any source, and when a request promised by `wake.utteranceId` turned out to be only the phrase. A follow-up made only of interjections is dropped without an event |
 | `speak.started` | `id`, `sampleRate` | The first audio of a speech was written to `playback.sock` |
 | `speak.sentence` | `id`, `index`, `text` (the original, for the caption), `spoken` (what the voice said), `seconds` | One sentence was written |
 | `speak.finished` | `id`, `reason` (`done`, `stopped`, `failed`), `playsUntil` | All audio was written, or the speech stopped. The helper's `play.finished` says when it was heard |
@@ -121,6 +121,14 @@ every client receives every event; every command answers exactly once, on its ow
   more times, at least 6 words, or a compression ratio above 2.4: `repetitionLoop`), when 40% or more of its words have
   letters outside Portuguese and English (`foreignLanguage`), or when it is only an annotation (`*music*`, `[Música]`) or
   a text measured over pure noise ("ENDE", "END", "So,", "Se inscreva no canal…": `notSpeech`).
+- **A stock phrase needs a voice to carry it.** Over noise, whisper writes stock phrases: "Obrigado.", "Obrigada.",
+  "Muito obrigado.", "Obrigado por assistir.", "Legendas pela comunidade Amara.org", "Tchau.", "Valeu.", "Thank you.",
+  "Thanks for watching." and others (the list is `voice/src/assistant_voice/phantom_phrases.py`). When the request is
+  exactly one of them (case, punctuation and accents ignored), it passes only if the stretch had at least 7 voiced
+  frames and 0.08 s of voiced frames for each syllable of the whole transcript. A voiced frame is one with speech
+  probability at or above 0.5, counted only inside the audio sent to whisper. Otherwise it is dropped with
+  `phantomPhrase`, in every source. "Obrigado." needs 10 voiced frames (0.32 s); a clear "Obrigado" has 15 or more.
+  The same words inside a longer request are never touched.
 - **A request is what comes after the phrase.** The phrase is stripped from the front of every transcript (after
   leading interjections such as "hum" or "ou"), in any of its tolerated spellings: "Ei", "E", "E aí", "Em", "OK", "Hey"
   for "ei"; "Ô", "O", "Oh", "Ou", "Ao", "Opa" for "ô"; and the name as the tolerance allows. If nothing is left, or only
