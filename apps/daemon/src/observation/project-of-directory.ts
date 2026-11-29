@@ -41,7 +41,7 @@ function mainCheckoutOf(directory: string): string | null {
 }
 
 function deepest(projects: KnownProject[]): KnownProject | null {
-  return projects.sort((a, b) => b.path.length - a.path.length)[0] ?? null;
+  return projects.toSorted((a, b) => b.path.length - a.path.length)[0] ?? null;
 }
 
 export function projectOfDirectory(

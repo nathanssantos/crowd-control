@@ -152,7 +152,7 @@ export function createHookInstaller(options: HookInstallerOptions): HookInstalle
   function withHooks(settings: Settings, hooks: Hooks): Settings {
     const { hooks: before, ...rest } = settings;
     if (Object.keys(hooks).length === 0) return before === undefined ? settings : rest;
-    return before === undefined ? { ...settings, hooks } : { ...settings, hooks };
+    return { ...settings, hooks };
   }
 
   function countOf(hooks: Hooks, wanted: (entry: Record<string, unknown>) => boolean): number {
