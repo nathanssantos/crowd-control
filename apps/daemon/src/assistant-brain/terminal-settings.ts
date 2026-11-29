@@ -43,66 +43,78 @@ const later = (delayMs: number, task: () => void) => {
   setTimeout(task, delayMs).unref();
 };
 
+interface SettingsState {
+  terminal: SessionValues;
+  lastMode: string | null;
+  restartWanted: boolean;
+  reopen: boolean;
+}
+
+function adoptSeen(
+  { options, state }: { options: TerminalSettingsOptions; state: SettingsState },
+  seen: TerminalSeen,
+): void {
+  if (seen.permissionMode !== undefined && seen.permissionMode !== state.lastMode) {
+    state.lastMode = seen.permissionMode;
+    options.recordMode(seen.permissionMode);
+  }
+  const wanted = options.settings();
+  if (seen.model !== undefined) {
+    const model = settingOfModel(seen.model, state.terminal.model);
+    if (model !== state.terminal.model) {
+      state.terminal = { ...state.terminal, model };
+      if (wanted.model !== model) options.write?.({ model });
+    }
+  }
+  if (seen.effort !== undefined && isEffort(seen.effort) && seen.effort !== state.terminal.effort) {
+    state.terminal = { ...state.terminal, effort: seen.effort };
+    if (wanted.effort !== seen.effort) options.write?.({ effort: seen.effort });
+  }
+}
+
 export function createTerminalSettings(options: TerminalSettingsOptions): TerminalSettings {
   const after = options.after ?? later;
-  let terminal: SessionValues = options.settings();
-  let lastMode: string | null = null;
-  let restartWanted = false;
-  let reopen = false;
+  const state: SettingsState = {
+    terminal: options.settings(),
+    lastMode: null,
+    restartWanted: false,
+    reopen: false,
+  };
 
   const matches = () => {
     const wanted = options.settings();
-    return wanted.model === terminal.model && wanted.effort === terminal.effort;
+    return wanted.model === state.terminal.model && wanted.effort === state.terminal.effort;
   };
 
   const tryRestart = () => {
-    if (!restartWanted || !options.inTerminal()) return;
+    if (!state.restartWanted || !options.inTerminal()) return;
     if (!options.idle()) {
       after(RESTART_CHECK_MS, tryRestart);
       return;
     }
-    restartWanted = false;
-    reopen = true;
+    state.restartWanted = false;
+    state.reopen = true;
     options.restart();
   };
 
   return {
     opened: () => {
-      terminal = options.settings();
-      lastMode = null;
-      restartWanted = false;
+      state.terminal = options.settings();
+      state.lastMode = null;
+      state.restartWanted = false;
     },
     seen: (seen) => {
-      if (seen.permissionMode !== undefined && seen.permissionMode !== lastMode) {
-        lastMode = seen.permissionMode;
-        options.recordMode(seen.permissionMode);
-      }
-      const wanted = options.settings();
-      if (seen.model !== undefined) {
-        const model = settingOfModel(seen.model, terminal.model);
-        if (model !== terminal.model) {
-          terminal = { ...terminal, model };
-          if (wanted.model !== model) options.write?.({ model });
-        }
-      }
-      if (seen.effort !== undefined && isEffort(seen.effort) && seen.effort !== terminal.effort) {
-        terminal = { ...terminal, effort: seen.effort };
-        if (wanted.effort !== seen.effort) options.write?.({ effort: seen.effort });
-      }
-      if (restartWanted && matches()) restartWanted = false;
+      adoptSeen({ options, state }, seen);
+      if (state.restartWanted && matches()) state.restartWanted = false;
     },
     settingsChanged: () => {
       if (!options.inTerminal()) return;
-      if (matches()) {
-        restartWanted = false;
-        return;
-      }
-      restartWanted = true;
-      tryRestart();
+      state.restartWanted = !matches();
+      if (state.restartWanted) tryRestart();
     },
     reopenAfterClose: () => {
-      const wanted = reopen;
-      reopen = false;
+      const wanted = state.reopen;
+      state.reopen = false;
       return wanted;
     },
   };

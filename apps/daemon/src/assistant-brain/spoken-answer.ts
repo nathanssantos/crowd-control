@@ -49,7 +49,6 @@ const WORD = /\p{L}+/gu;
 
 const FENCE = /```[\s\S]*?(?:```|$)/gu;
 const INLINE_CODE = /`[^`\n]*`/gu;
-const MARKDOWN_LINK = /\[([^\]]+)\]\([^)]*\)/gu;
 const BARE_ADDRESS = /\b(?:https?:\/\/|www\.)\S+/giu;
 const HEADING_OR_BULLET = /^\s*(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+)/u;
 const EMPHASIS = /(\*\*|__|\*|_)(\S[^*_]*)\1/gu;
@@ -58,6 +57,37 @@ const SENTENCE_END = /[.!?…](?=\s|$)/gu;
 export interface SpokenPart {
   text: string;
   leftOut: boolean;
+}
+
+type LinkSearch =
+  { kind: 'link'; end: number; label: string } | { kind: 'retry'; from: number } | { kind: 'stop' };
+
+function linkStartingAt(text: string, open: number): LinkSearch {
+  const close = text.indexOf(']', open + 1);
+  if (close === -1) return { kind: 'stop' };
+  const target = close + 1;
+  if (close === open + 1 || text[target] !== '(') return { kind: 'retry', from: target };
+  const end = text.indexOf(')', target + 1);
+  if (end === -1) return { kind: 'stop' };
+  return { kind: 'link', end: end + 1, label: text.slice(open + 1, close) };
+}
+
+function withLinkLabels(text: string): string {
+  let result = '';
+  let copied = 0;
+  let open = text.indexOf('[');
+  while (open !== -1) {
+    const search = linkStartingAt(text, open);
+    if (search.kind === 'stop') break;
+    if (search.kind === 'retry') {
+      open = text.indexOf('[', search.from);
+      continue;
+    }
+    result += text.slice(copied, open) + search.label;
+    copied = search.end;
+    open = text.indexOf('[', copied);
+  }
+  return result + text.slice(copied);
 }
 
 function readable(paragraph: string): { text: string; leftOut: boolean } {
@@ -73,7 +103,7 @@ function readable(paragraph: string): { text: string; leftOut: boolean } {
     })
     .map((line) => line.replace(HEADING_OR_BULLET, ''))
     .join(' ');
-  const withoutLinks = kept.replace(MARKDOWN_LINK, '$1');
+  const withoutLinks = withLinkLabels(kept);
   const withoutAddresses = withoutLinks.replace(BARE_ADDRESS, () => {
     leftOut = true;
     return '';

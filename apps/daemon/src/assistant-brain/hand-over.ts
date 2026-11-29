@@ -119,140 +119,186 @@ export function shellQuoted(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
-export function createHandOver(options: HandOverOptions): HandOverService {
-  let handedOver: HandOver | null = null;
-  let configFile: string | null = null;
-  let hookFiles: string[] = [];
-  let terminalSessionId: string | null = null;
+function randomSuffix(): string {
+  return randomBytes(FILE_SUFFIX_BYTES).toString('hex');
+}
 
-  function writeToolsConfig(): string {
-    const file = join(
-      options.dataDirectory,
-      `assistant-tools-${randomBytes(FILE_SUFFIX_BYTES).toString('hex')}.json`,
-    );
-    const config = {
-      mcpServers: {
-        [ASSISTANT_SERVER]: {
-          type: 'http',
-          url: options.toolsUrl,
-          headers: { authorization: `${TOKEN_SCHEME} ${options.toolsSecret}` },
-        },
+function writeOwnerOnly(file: string, text: string): string {
+  writeFileSync(file, text, { mode: OWNER_ONLY_FILE });
+  chmodSync(file, OWNER_ONLY_FILE);
+  return file;
+}
+
+function writeToolsConfig(options: HandOverOptions): string {
+  const config = {
+    mcpServers: {
+      [ASSISTANT_SERVER]: {
+        type: 'http',
+        url: options.toolsUrl,
+        headers: { authorization: `${TOKEN_SCHEME} ${options.toolsSecret}` },
       },
-    };
-    writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`, { mode: OWNER_ONLY_FILE });
-    chmodSync(file, OWNER_ONLY_FILE);
-    return file;
-  }
+    },
+  };
+  return writeOwnerOnly(
+    join(options.dataDirectory, `assistant-tools-${randomSuffix()}.json`),
+    `${JSON.stringify(config, null, 2)}\n`,
+  );
+}
 
-  function ownerOnlyFile(prefix: string, text: string): string {
-    const file = join(
-      options.dataDirectory,
-      `${prefix}-${randomBytes(FILE_SUFFIX_BYTES).toString('hex')}.${prefix.endsWith('curl') ? 'conf' : 'json'}`,
-    );
-    writeFileSync(file, text, { mode: OWNER_ONLY_FILE });
-    chmodSync(file, OWNER_ONLY_FILE);
-    return file;
-  }
+function writeHookFiles(
+  options: HandOverOptions,
+  hookUrl: string,
+): { curlFile: string; settingsFile: string } {
+  const curlFile = writeOwnerOnly(
+    join(options.dataDirectory, `assistant-hook-curl-${randomSuffix()}.conf`),
+    terminalHookCurlConfig(hookUrl, options.toolsSecret),
+  );
+  const settingsFile = writeOwnerOnly(
+    join(options.dataDirectory, `assistant-hooks-${randomSuffix()}.json`),
+    `${JSON.stringify(terminalHookSettings(curlFile), null, 2)}\n`,
+  );
+  return { curlFile, settingsFile };
+}
 
-  function writeHookSettings(hookUrl: string): string {
-    const curlFile = ownerOnlyFile(
-      'assistant-hook-curl',
-      terminalHookCurlConfig(hookUrl, options.toolsSecret),
-    );
-    const settingsFile = ownerOnlyFile(
-      'assistant-hooks',
-      `${JSON.stringify(terminalHookSettings(curlFile), null, 2)}\n`,
-    );
-    hookFiles = [curlFile, settingsFile];
-    return settingsFile;
-  }
+interface CommandFiles {
+  sessionId: string;
+  configFile: string;
+  settingsFile: string | null;
+}
 
-  function removeToolsConfig(): void {
-    if (configFile !== null) rmSync(configFile, { force: true });
-    configFile = null;
-    for (const file of hookFiles) rmSync(file, { force: true });
-    hookFiles = [];
+function appendedPrompt(options: HandOverOptions, persona: { name: string; prompt: string }) {
+  if (options.rules === undefined) return `${ownNameLine(persona.name)}\n\n${persona.prompt}`;
+  return [options.rules, ownNameLine(persona.name), persona.prompt]
+    .filter((part) => part !== '')
+    .join('\n\n');
+}
+
+function assistantCommand(options: HandOverOptions, files: CommandFiles): string {
+  const persona = options.persona();
+  const configDirectory = options.configDirectory();
+  return [
+    ...(configDirectory === null ? [] : [`CLAUDE_CONFIG_DIR=${shellQuoted(configDirectory)}`]),
+    CLAUDE,
+    '--resume',
+    shellQuoted(files.sessionId),
+    '--name',
+    shellQuoted(persona.name),
+    '--append-system-prompt',
+    shellQuoted(appendedPrompt(options, persona)),
+    '--mcp-config',
+    shellQuoted(files.configFile),
+    ...(files.settingsFile === null ? [] : ['--settings', shellQuoted(files.settingsFile)]),
+    ...sessionFlags(options.sessionOptions?.()),
+  ].join(' ');
+}
+
+interface HandOverState {
+  handedOver: HandOver | null;
+  configFile: string | null;
+  hookFiles: string[];
+  terminalSessionId: string | null;
+}
+
+function removeToolsConfig(state: HandOverState): void {
+  if (state.configFile !== null) rmSync(state.configFile, { force: true });
+  state.configFile = null;
+  for (const file of state.hookFiles) rmSync(file, { force: true });
+  state.hookFiles = [];
+}
+
+function commandFor(options: HandOverOptions, state: HandOverState): Promise<TerminalCommand> {
+  const sessionId = options.sessionId();
+  if (sessionId === null) return Promise.reject(new Refused(NO_CONVERSATION));
+  removeToolsConfig(state);
+  const configFile = writeToolsConfig(options);
+  state.configFile = configFile;
+  const hooks = options.hookUrl === undefined ? null : writeHookFiles(options, options.hookUrl);
+  state.hookFiles = hooks === null ? [] : [hooks.curlFile, hooks.settingsFile];
+  const settingsFile = hooks?.settingsFile ?? null;
+  const command = assistantCommand(options, { sessionId, configFile, settingsFile });
+  return Promise.resolve({ command, directory: options.home() });
+}
+
+async function openConversation(
+  options: HandOverOptions,
+  state: HandOverState,
+): Promise<OpenInClaudeCodeResult> {
+  if (state.handedOver !== null) throw new Refused(ALREADY_OPEN);
+  const sessionId = options.sessionId();
+  if (sessionId === null) throw new Refused(NO_CONVERSATION);
+  options.release();
+  let opened: OpenedTerminal;
+  let current: HandOver;
+  try {
+    opened = await options.openTerminal({ kind: 'assistant_conversation' });
+    current = { terminalId: opened.terminalId, sessionId };
+    state.handedOver = current;
+  } catch (error) {
+    removeToolsConfig(state);
+    options.resume();
+    throw error;
   }
+  options.record({ type: 'assistant.handed_over', payload: current });
+  return { ...current, opened: await openedInAWindow(options.commands, opened) };
+}
+
+function watchTerminal(
+  {
+    options,
+    state,
+    takeBack,
+  }: { options: HandOverOptions; state: HandOverState; takeBack: HandOverService['takeBack'] },
+  event: EventEnvelope,
+): void {
+  if (state.handedOver === null) return;
+  if (
+    event.type === 'terminal.closed' &&
+    event.payload.terminalId === state.handedOver.terminalId
+  ) {
+    takeBack('terminal_closed');
+    return;
+  }
+  if (
+    event.type === 'terminal.session_seen' &&
+    event.payload.session.directory === options.home()
+  ) {
+    state.terminalSessionId = event.payload.session.id;
+    return;
+  }
+  if (
+    event.type === 'terminal.session_closed' &&
+    event.payload.terminalId === state.terminalSessionId
+  ) {
+    takeBack('session_ended');
+  }
+}
+
+export function createHandOver(options: HandOverOptions): HandOverService {
+  const state: HandOverState = {
+    handedOver: null,
+    configFile: null,
+    hookFiles: [],
+    terminalSessionId: null,
+  };
 
   function takeBack(reason: TakeBackReason): boolean {
-    if (handedOver === null) return false;
-    const { sessionId } = handedOver;
-    handedOver = null;
-    terminalSessionId = null;
-    removeToolsConfig();
+    if (state.handedOver === null) return false;
+    const { sessionId } = state.handedOver;
+    state.handedOver = null;
+    state.terminalSessionId = null;
+    removeToolsConfig(state);
     options.record({ type: 'assistant.taken_back', payload: { sessionId, reason } });
     options.resume();
     return true;
   }
 
   return {
-    commandFor: () => {
-      const sessionId = options.sessionId();
-      if (sessionId === null) return Promise.reject(new Refused(NO_CONVERSATION));
-      removeToolsConfig();
-      configFile = writeToolsConfig();
-      const { name, prompt } = options.persona();
-      const configDirectory = options.configDirectory();
-      const settingsFile =
-        options.hookUrl === undefined ? null : writeHookSettings(options.hookUrl);
-      const appended = [options.rules, ownNameLine(name), prompt]
-        .filter((part): part is string => part !== undefined && part !== '')
-        .join('\n\n');
-      const parts = [
-        ...(configDirectory === null ? [] : [`CLAUDE_CONFIG_DIR=${shellQuoted(configDirectory)}`]),
-        CLAUDE,
-        '--resume',
-        shellQuoted(sessionId),
-        '--name',
-        shellQuoted(name),
-        '--append-system-prompt',
-        shellQuoted(options.rules === undefined ? `${ownNameLine(name)}\n\n${prompt}` : appended),
-        '--mcp-config',
-        shellQuoted(configFile),
-        ...(settingsFile === null ? [] : ['--settings', shellQuoted(settingsFile)]),
-        ...sessionFlags(options.sessionOptions?.()),
-      ];
-      return Promise.resolve({ command: parts.join(' '), directory: options.home() });
-    },
-    open: async () => {
-      if (handedOver !== null) throw new Refused(ALREADY_OPEN);
-      const sessionId = options.sessionId();
-      if (sessionId === null) throw new Refused(NO_CONVERSATION);
-      options.release();
-      let opened: OpenedTerminal;
-      try {
-        opened = await options.openTerminal({ kind: 'assistant_conversation' });
-        handedOver = { terminalId: opened.terminalId, sessionId };
-      } catch (error) {
-        removeToolsConfig();
-        options.resume();
-        throw error;
-      }
-      const current = handedOver;
-      options.record({ type: 'assistant.handed_over', payload: current });
-      return { ...current, opened: await openedInAWindow(options.commands, opened) };
-    },
+    commandFor: () => commandFor(options, state),
+    open: () => openConversation(options, state),
     takeBack,
     watch: (event) => {
-      if (handedOver === null) return;
-      if (event.type === 'terminal.closed' && event.payload.terminalId === handedOver.terminalId) {
-        takeBack('terminal_closed');
-        return;
-      }
-      if (
-        event.type === 'terminal.session_seen' &&
-        event.payload.session.directory === options.home()
-      ) {
-        terminalSessionId = event.payload.session.id;
-        return;
-      }
-      if (
-        event.type === 'terminal.session_closed' &&
-        event.payload.terminalId === terminalSessionId
-      ) {
-        takeBack('session_ended');
-      }
+      watchTerminal({ options, state, takeBack }, event);
     },
-    current: () => handedOver,
+    current: () => state.handedOver,
   };
 }
