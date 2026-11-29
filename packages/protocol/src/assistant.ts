@@ -252,6 +252,17 @@ export const TALK_MODES = ['none', 'hold', 'tap'] as const;
 export const CONVERSATION_STATES = ['asleep', 'open'] as const;
 export const WINDOW_MODES = ['widget', 'window'] as const;
 
+export const pendingRequestSchema = z.object({
+  id: z.string(),
+  text: z.string(),
+  sendsAt: z.string(),
+});
+export type PendingRequest = z.infer<typeof pendingRequestSchema>;
+
+export const PENDING_REQUEST_ACTIONS = ['send', 'cancel'] as const;
+export const pendingRequestActionSchema = z.object({ action: z.enum(PENDING_REQUEST_ACTIONS) });
+export type PendingRequestAction = z.infer<typeof pendingRequestActionSchema>['action'];
+
 export const assistantStatusSchema = z.object({
   assistantId: z.string().default(ROOT_ASSISTANT_ID),
   state: assistantStateSchema,
@@ -271,6 +282,7 @@ export const assistantStatusSchema = z.object({
   autonomy: z.enum(ASSISTANT_AUTONOMY_MODES).default('auto'),
   terminalPermissionMode: z.string().nullable().default(null),
   projectConversation: projectConversationSchema.nullable().default(null),
+  pendingRequest: pendingRequestSchema.nullable().default(null),
   window: z.object({
     available: z.boolean(),
     visible: z.boolean(),
@@ -311,6 +323,7 @@ export const STARTING_ASSISTANT_STATUS: AssistantStatus = {
   autonomy: 'auto',
   terminalPermissionMode: null,
   projectConversation: null,
+  pendingRequest: null,
   window: NO_WINDOW,
 };
 

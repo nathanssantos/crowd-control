@@ -1800,3 +1800,122 @@ describe('listening shows from the first moment of the person speech', () => {
     expect(afterSpeaking.slice(firstSpeaking)).not.toContain('listening');
   });
 });
+
+describe('a spoken request to a project conversation, shown before it goes', () => {
+  const DELAY = 3000;
+  const PROJECT = {
+    folder: '/dev/shop',
+    sessionId: 'session-1',
+    terminalId: 'terminal-1',
+    origin: 'opened' as const,
+    title: 'Corrige o frete',
+    canType: true,
+  };
+
+  function held(overrides: Partial<AssistantSettings> = {}) {
+    const rig = bench({ projectRequestDelayMs: DELAY, ...overrides });
+    rig.runtime.setProjectConversation(PROJECT);
+    rig.runtime.talk('tap');
+    expect(rig.say('corrige o frete')).toBe(true);
+    return rig;
+  }
+
+  it('waits for the window with the text in the status, then goes by itself in silence', () => {
+    const rig = held();
+    const shownAt = rig.clock.now().getTime();
+    expect(rig.runtime.status().pendingRequest).toEqual({
+      id: expect.any(String),
+      text: 'corrige o frete',
+      sendsAt: new Date(shownAt + DELAY).toISOString(),
+    });
+    expect(rig.heard()).toEqual([]);
+    expect(rig.state()).not.toBe('thinking');
+    expect(rig.runtime.status().microphoneOpen).toBe(true);
+    rig.clock.advance(DELAY - 1);
+    expect(rig.heard()).toEqual([]);
+    rig.clock.advance(1);
+    expect(rig.heard()).toEqual(['corrige o frete']);
+    expect(rig.runtime.status()).toMatchObject({ state: 'thinking', pendingRequest: null });
+  });
+
+  it.each(['não', 'cancela', 'ei Case, não'])(
+    '"%s" drops it, leaves a canceled line and sends nothing',
+    (refusal) => {
+      const rig = held();
+      expect(rig.say(refusal)).toBe(true);
+      expect(rig.runtime.status().pendingRequest).toBeNull();
+      expect(rig.captions()).toEqual([
+        expect.objectContaining({ role: 'person', text: 'corrige o frete', outcome: 'canceled' }),
+      ]);
+      rig.clock.advance(LONG);
+      expect(rig.said()).toEqual([]);
+    },
+  );
+
+  it('anything else said in the window, without the wake word, replaces the text and restarts the window', () => {
+    const rig = held();
+    const first = rig.runtime.status().pendingRequest;
+    rig.clock.advance(DELAY - SAYING - 100);
+    expect(rig.say('corrige o frete de São Paulo')).toBe(true);
+    const correctedAt = rig.clock.now().getTime();
+    expect(rig.runtime.status().pendingRequest).toEqual({
+      id: first?.id,
+      text: 'corrige o frete de São Paulo',
+      sendsAt: new Date(correctedAt + DELAY).toISOString(),
+    });
+    rig.clock.advance(DELAY - 1);
+    expect(rig.heard()).toEqual([]);
+    rig.clock.advance(1);
+    expect(rig.heard()).toEqual(['corrige o frete de São Paulo']);
+  });
+
+  it('the stop word only silences the voice: the request stays pending and goes', () => {
+    const rig = held();
+    expect(rig.say('para')).toBe(true);
+    expect(rig.runtime.status().pendingRequest?.text).toBe('corrige o frete');
+    rig.clock.advance(DELAY);
+    expect(rig.heard()).toEqual(['para', 'corrige o frete']);
+    expect(rig.runtime.status().pendingRequest).toBeNull();
+  });
+
+  it('can be sent or dropped at once from the screen, and nothing pending says so', () => {
+    const sent = held();
+    expect(sent.runtime.settlePendingRequest('send')).toBe(true);
+    expect(sent.heard()).toEqual(['corrige o frete']);
+    expect(sent.runtime.settlePendingRequest('send')).toBe(false);
+    const dropped = held();
+    expect(dropped.runtime.settlePendingRequest('cancel')).toBe(true);
+    expect(dropped.captions()).toEqual([
+      expect.objectContaining({ text: 'corrige o frete', outcome: 'canceled' }),
+    ]);
+    expect(dropped.runtime.settlePendingRequest('cancel')).toBe(false);
+  });
+
+  it('a conversation that stops taking text drops what was pending for it', () => {
+    const rig = held();
+    rig.runtime.setProjectConversation(null);
+    expect(rig.runtime.status().pendingRequest).toBeNull();
+    rig.clock.advance(LONG);
+    expect(rig.captions()).toEqual([expect.objectContaining({ outcome: 'canceled' })]);
+    expect(rig.said()).toEqual([]);
+  });
+
+  it('goes straight with no delay, without a project conversation, to one that cannot take text, or written', () => {
+    const noDelay = held({ projectRequestDelayMs: 0 });
+    expect(noDelay.heard()).toEqual(['corrige o frete']);
+    const ownConversation = bench({ projectRequestDelayMs: DELAY });
+    ownConversation.runtime.talk('tap');
+    ownConversation.say('corrige o frete');
+    expect(ownConversation.heard()).toEqual(['corrige o frete']);
+    const elsewhere = bench({ projectRequestDelayMs: DELAY });
+    elsewhere.runtime.setProjectConversation({ ...PROJECT, canType: false });
+    elsewhere.runtime.talk('tap');
+    elsewhere.say('corrige o frete');
+    expect(elsewhere.heard()).toEqual(['corrige o frete']);
+    const written = bench({ projectRequestDelayMs: DELAY });
+    written.runtime.setProjectConversation(PROJECT);
+    written.runtime.write('corrige o frete');
+    expect(written.runtime.status().pendingRequest).toBeNull();
+    expect(written.state()).toBe('thinking');
+  });
+});

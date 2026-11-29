@@ -11,6 +11,7 @@ export type Interruption =
   | 'request';
 
 export const CANCEL_PHRASES = ['cancela', 'cancelar', 'cancela isso'];
+export const REFUSAL_PHRASES = ['nao', 'nao manda', 'nao envia'];
 export const QUIET_PHRASES = ['fica quieto', 'fique quieto', 'fica quieta', 'fique quieta'];
 export const LOUDER_PHRASES = ['fala mais alto', 'mais alto', 'aumenta o volume'];
 export const SOFTER_PHRASES = ['fala mais baixo', 'mais baixo', 'abaixa o volume'];
@@ -55,6 +56,12 @@ export function interruptionOf(
   if (phrases.stopPhrases.map(folded).includes(rest)) return 'stop';
   if (phrases.closingPhrases.map(folded).includes(rest)) return 'close';
   return 'request';
+}
+
+export function dropsPendingRequest(text: string, wakePhrases: string[]): boolean {
+  const wakes = wakePhrases.map(folded).filter((phrase) => phrase !== '');
+  const rest = withoutLeadingWake(folded(text), wakes);
+  return REFUSAL_PHRASES.includes(rest) || CANCEL_PHRASES.includes(rest);
 }
 
 function syllablesOf(word: string): number {

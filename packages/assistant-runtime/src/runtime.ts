@@ -4,6 +4,8 @@ import {
   type AssistantSettingsPatch,
   type AssistantStatus,
   NO_WINDOW,
+  type PendingRequest,
+  type PendingRequestAction,
   type ProjectConversation,
   type SoundLevels,
   ROOT_ASSISTANT_ID,
@@ -14,7 +16,7 @@ import {
   wakePhrasesOf,
 } from '@crowd-control/protocol';
 import { withinListeningHours } from './hours.ts';
-import { interruptionOf } from './phrases.ts';
+import { dropsPendingRequest, interruptionOf } from './phrases.ts';
 import type {
   Brain,
   MicrophoneUtterance,
@@ -112,6 +114,7 @@ export interface AssistantRuntime {
   setHandedOver: (terminalId: string | null) => void;
   setTerminalPermissionMode: (mode: string | null) => void;
   setProjectConversation: (conversation: ProjectConversation | null) => void;
+  settlePendingRequest: (action: PendingRequestAction) => boolean;
   setWindow: (window: AssistantStatus['window']) => void;
   setVoiceProblem: (problem: VoiceProblem | null) => void;
   setConversationTitle: (title: string | null) => void;
@@ -164,6 +167,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
   let handedOverTo: string | null = null;
   let terminalPermissionMode: string | null = null;
   let projectConversation: ProjectConversation | null = null;
+  let pendingRequest: PendingRequest | null = null;
   let windowState: AssistantStatus['window'] = NO_WINDOW;
   const timers = new Map<string, () => void>();
   const subscriptions: (() => void)[] = [];
@@ -221,6 +225,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
       (talk !== 'none' ||
         dictation !== null ||
         inConversation ||
+        pendingRequest !== null ||
         conversation === 'open' ||
         wakeAllowed());
     const glossary = dictation?.glossary ?? [];
@@ -257,6 +262,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     autonomy: settings().autonomy,
     terminalPermissionMode,
     projectConversation,
+    pendingRequest,
     window: windowState,
   });
 
@@ -476,6 +482,55 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
 
   const voiceOn = () => speaksAloud(settings()) && !muted;
 
+  const holdsSpokenRequests = () =>
+    projectConversation?.canType === true && settings().projectRequestDelayMs > 0;
+
+  const personLine = (id: string, text: string, outcome: AssistantCaption['outcome']) => {
+    options.onCaption({
+      id,
+      assistantId,
+      role: 'person',
+      text,
+      at: clock.now().toISOString(),
+      voiced: 0,
+      cut: false,
+      outcome,
+    });
+  };
+
+  const holdRequest = (text: string, id: string) => {
+    const delayMs = settings().projectRequestDelayMs;
+    pendingRequest = {
+      id: pendingRequest?.id ?? id,
+      text,
+      sendsAt: new Date(clock.now().getTime() + delayMs).toISOString(),
+    };
+    if (phase === 'listening') phase = 'idle';
+    if (conversation === 'open') armWindow();
+    else openConversation();
+    arm('pending_request', delayMs, sendPendingRequest);
+  };
+
+  function sendPendingRequest(): void {
+    if (pendingRequest === null) return;
+    const sent = pendingRequest;
+    pendingRequest = null;
+    cancelTimer('pending_request');
+    personLine(sent.id, sent.text, 'done');
+    interruptTurn();
+    cancelTimer('conversation');
+    startTurn(sent.text);
+    if (!speaksAloud(settings())) armWindow();
+  }
+
+  const dropPendingRequest = () => {
+    if (pendingRequest === null) return;
+    const dropped = pendingRequest;
+    pendingRequest = null;
+    cancelTimer('pending_request');
+    personLine(dropped.id, dropped.text, 'canceled');
+  };
+
   const changeVolume = (step: number) => {
     const current = settings();
     const speechVolume =
@@ -552,7 +607,8 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
       ignored();
       return;
     }
-    const addressed = phase !== 'idle' || talk !== 'none' || conversation === 'open';
+    const addressed =
+      phase !== 'idle' || talk !== 'none' || conversation === 'open' || pendingRequest !== null;
     if (!addressed || reason !== null || muted) return;
     const current = settings();
     const kind = interruptionOf(text, {
@@ -569,6 +625,19 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     cancelTimer('noise');
     cancelTimer('listen');
     cancelTimer('transcription');
+    if (pendingRequest !== null && dropsPendingRequest(text, wakePhrasesOf(current))) {
+      talk = 'none';
+      if (phase === 'listening') phase = 'idle';
+      dropPendingRequest();
+      armWindow();
+      return;
+    }
+    if (kind === 'request' && (pendingRequest !== null || holdsSpokenRequests())) {
+      talk = 'none';
+      continuable = null;
+      holdRequest(text, id);
+      return;
+    }
     const joined =
       kind === 'request' && joining !== null && turn?.id === joining.turnId && !turn.acted;
     const request = joined ? `${joining.text} ${text}` : text;
@@ -891,12 +960,20 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     },
     setProjectConversation: (conversation) => {
       projectConversation = conversation;
+      if (conversation?.canType !== true) dropPendingRequest();
       if (conversation === null && handedOverTo === null) terminalPermissionMode = null;
       publish();
     },
     setWindow: (next) => {
       windowState = next;
       publish();
+    },
+    settlePendingRequest: (action) => {
+      if (pendingRequest === null) return false;
+      if (action === 'send') sendPendingRequest();
+      else dropPendingRequest();
+      publish();
+      return true;
     },
     announce: (text, voice) => {
       if (reason !== null) return 'unavailable';
