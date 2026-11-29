@@ -10,8 +10,7 @@ const HONESTY_PLACEHOLDER = '{honestidade}';
 const HUMOR_PLACEHOLDER = '{humor}';
 const WHOLE = 100;
 
-export const RUNS_CHOICES = ['service', 'terminal'] as const;
-export const CONVERSATION_CHOICES = ['pinned', 'latest', 'new'] as const;
+const RUNS_CHOICES = ['service', 'terminal'] as const;
 
 export interface AssistantIdentity {
   name?: string;
