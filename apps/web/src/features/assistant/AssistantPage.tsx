@@ -262,12 +262,6 @@ function useAssistantActions() {
     pendingRequest: (action: PendingRequestAction) => {
       send(() => client.assistantPendingRequest(action));
     },
-    write: (text: string, onSent: () => void) => {
-      send(async () => {
-        await client.assistantWrite(text);
-        onSent();
-      });
-    },
   };
 }
 
