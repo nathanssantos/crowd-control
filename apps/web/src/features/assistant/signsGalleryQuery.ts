@@ -1,5 +1,6 @@
 import { FACE_LOOKS, type FaceLook } from './faceMotion.ts';
 import type { Conversation } from './signs/stateShapes.ts';
+import { SPECTRUM_PRESETS, type SpectrumPreset } from './spectrumPresets.ts';
 
 export const GALLERY_SIZES = ['compact', 'tab', 'wide'] as const;
 export const CONVERSATIONS = ['asleep', 'open'] as const satisfies readonly Conversation[];
@@ -10,6 +11,7 @@ export interface GalleryQuery {
   conversation: Conversation;
   stateShapes: boolean;
   level: number;
+  spectrum: SpectrumPreset;
   size: GallerySize;
   reducedMotion: boolean;
   stillAt: number | null;
@@ -39,6 +41,7 @@ export function galleryQueryOf(search: string): GalleryQuery {
     conversation: oneOf(CONVERSATIONS, query.get('conversation'), 'asleep'),
     stateShapes: query.get('shapes') !== OFF,
     level: level === null ? DEFAULT_LEVEL : Math.min(Math.max(level, 0), 1),
+    spectrum: oneOf(SPECTRUM_PRESETS, query.get('spectrum'), 'none'),
     size: oneOf(GALLERY_SIZES, query.get('size'), 'tab'),
     reducedMotion: query.get('reduced') === ON,
     stillAt: numberOf(query.get('still')),

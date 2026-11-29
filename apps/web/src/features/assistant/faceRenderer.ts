@@ -4,7 +4,10 @@ import {
   type FaceLook,
   type FaceWeights,
   fallbackHeight,
+  heardSpectrum,
   levelToward,
+  SPECTRUM_BANDS,
+  spectrumToward,
   motionFor,
   weightsFor,
   weightsToward,
@@ -35,9 +38,14 @@ import { type FaceColors, faceColorsFrom, type Rgb } from './tokenColors.ts';
 
 export type FaceRenderer = 'webgl' | 'line' | 'none';
 
+export interface FaceLevels extends LevelsFrame {
+  inputBands?: readonly number[];
+  outputBands?: readonly number[];
+}
+
 export interface FaceInputs {
   look: () => FaceLook;
-  levels: () => LevelsFrame | null;
+  levels: () => FaceLevels | null;
   reduced: () => boolean;
   stillAt: () => number | null;
   sign: () => FaceSign | null;
@@ -60,6 +68,8 @@ interface Frame {
   input: number;
   output: number;
   echo: number;
+  inputBands: Float32Array | null;
+  outputBands: Float32Array | null;
   glitches: number;
   colors: FaceColors;
   drawing: Drawing | null;
@@ -87,7 +97,17 @@ const SHARED_UNIFORMS = [
   'u_margin',
   'u_span',
 ] as const;
-const COLUMN_UNIFORMS = [...SHARED_UNIFORMS, 'u_input', 'u_output', 'u_echo'] as const;
+const COLUMN_UNIFORMS = [
+  ...SHARED_UNIFORMS,
+  'u_input',
+  'u_output',
+  'u_echo',
+  'u_inputBands',
+  'u_outputBands',
+  'u_inputSpectrum',
+  'u_outputSpectrum',
+] as const;
+const SILENT_SPECTRUM = new Float32Array(SPECTRUM_BANDS);
 const FACE_UNIFORMS = [
   ...SHARED_UNIFORMS,
   'u_size',
@@ -202,6 +222,10 @@ function webglPainter(canvas: HTMLCanvasElement): Painter | null {
       gl.uniform1f(columns.at.u_input, frame.input);
       gl.uniform1f(columns.at.u_output, frame.output);
       gl.uniform1f(columns.at.u_echo, frame.echo);
+      gl.uniform1fv(columns.at.u_inputBands, frame.inputBands ?? SILENT_SPECTRUM);
+      gl.uniform1fv(columns.at.u_outputBands, frame.outputBands ?? SILENT_SPECTRUM);
+      gl.uniform1f(columns.at.u_inputSpectrum, frame.inputBands === null ? 0 : 1);
+      gl.uniform1f(columns.at.u_outputSpectrum, frame.outputBands === null ? 0 : 1);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -362,6 +386,8 @@ export function startFace(canvas: HTMLCanvasElement, inputs: FaceInputs): () => 
   let input = 0;
   let output = 0;
   let echo = 0;
+  let inputBands: Float32Array | null = null;
+  let outputBands: Float32Array | null = null;
   let time = 0;
   let timeline = restingTimeline(restingShapeOf(inputs.rest()));
   let last = performance.now();
@@ -375,6 +401,8 @@ export function startFace(canvas: HTMLCanvasElement, inputs: FaceInputs): () => 
     const levels = inputs.levels();
     const heardInput = (levels?.input ?? 0) * motion.levelShare;
     const heardOutput = (levels?.output ?? 0) * motion.levelShare;
+    const heardInputBands = heardSpectrum(levels?.inputBands, motion.levelShare);
+    const heardOutputBands = heardSpectrum(levels?.outputBands, motion.levelShare);
     const stillAt = inputs.stillAt();
     const sign = inputs.sign();
     const rest = restingShapeOf(inputs.rest());
@@ -384,6 +412,8 @@ export function startFace(canvas: HTMLCanvasElement, inputs: FaceInputs): () => 
       input = levelToward(input, heardInput, elapsed);
       output = levelToward(output, heardOutput, elapsed);
       echo = echoToward(echo, output, elapsed);
+      inputBands = spectrumToward(inputBands, heardInputBands, elapsed);
+      outputBands = spectrumToward(outputBands, heardOutputBands, elapsed);
       timeline = advanceTimeline(timeline, { request: sign, rest, pathOf, nowMs: now, reduced });
     } else {
       time = stillAt;
@@ -391,6 +421,8 @@ export function startFace(canvas: HTMLCanvasElement, inputs: FaceInputs): () => 
       input = heardInput;
       output = heardOutput;
       echo = heardOutput;
+      inputBands = heardInputBands;
+      outputBands = heardOutputBands;
       timeline = heldTimeline(sign, { path: sign === null ? null : pathOf(sign), rest });
     }
     const dpr = window.devicePixelRatio || 1;
@@ -421,6 +453,8 @@ export function startFace(canvas: HTMLCanvasElement, inputs: FaceInputs): () => 
       input,
       output,
       echo,
+      inputBands,
+      outputBands,
       glitches: motion.glitches,
       colors,
       drawing,

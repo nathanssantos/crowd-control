@@ -8,6 +8,7 @@ describe('the address of the signs gallery', () => {
       conversation: 'asleep',
       stateShapes: true,
       level: 0.5,
+      spectrum: 'none',
       size: 'tab',
       reducedMotion: false,
       stillAt: null,
@@ -16,16 +17,17 @@ describe('the address of the signs gallery', () => {
     });
   });
 
-  it('reads the look, the conversation, the shapes, the level, the size, reduced motion, a still time, a sign and a text', () => {
+  it('reads the look, the conversation, the shapes, the level, the spectrum, the size, reduced motion, a still time, a sign and a text', () => {
     expect(
       galleryQueryOf(
-        '?look=speaking&conversation=open&shapes=0&level=0.8&size=compact&reduced=1&still=2.5&sign=heart&text=ok',
+        '?look=speaking&conversation=open&shapes=0&level=0.8&spectrum=sharp&size=compact&reduced=1&still=2.5&sign=heart&text=ok',
       ),
     ).toEqual({
       look: 'speaking',
       conversation: 'open',
       stateShapes: false,
       level: 0.8,
+      spectrum: 'sharp',
       size: 'compact',
       reducedMotion: true,
       stillAt: 2.5,

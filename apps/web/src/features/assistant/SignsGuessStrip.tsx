@@ -1,7 +1,8 @@
-import type { AssistantState, LevelsFrame } from '@crowd-control/protocol';
+import type { AssistantState } from '@crowd-control/protocol';
 import { Button, Switch } from '@crowd-control/ui';
 import { type RefObject, useState } from 'react';
 import { messages } from '../../messages.ts';
+import type { FaceLevels } from './faceRenderer.ts';
 import { OscilloscopeLine } from './OscilloscopeLine.tsx';
 import type { Conversation } from './signs/stateShapes.ts';
 import { THEME_LINE_COLOR } from './tokenColors.ts';
@@ -39,7 +40,7 @@ export function SignsGuessStrip({
   stateShapes,
   stillAt,
 }: {
-  levels: RefObject<LevelsFrame | null>;
+  levels: RefObject<FaceLevels | null>;
   reducedMotion: boolean;
   stateShapes: boolean;
   stillAt: number | null;

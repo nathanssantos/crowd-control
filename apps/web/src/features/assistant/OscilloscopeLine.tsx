@@ -1,7 +1,7 @@
-import type { AssistantState, LevelsFrame } from '@crowd-control/protocol';
+import type { AssistantState } from '@crowd-control/protocol';
 import { type RefObject, useEffect, useLayoutEffect, useRef } from 'react';
 import { lookOf } from './faceMotion.ts';
-import { startFace } from './faceRenderer.ts';
+import { type FaceLevels, startFace } from './faceRenderer.ts';
 import { DEFAULT_HOLD_MS, type FaceSign } from './signs/signMotion.ts';
 import {
   type Conversation,
@@ -14,7 +14,7 @@ import {
 
 export interface OscilloscopeLineProps {
   state: AssistantState;
-  levels: RefObject<LevelsFrame | null>;
+  levels: RefObject<FaceLevels | null>;
   reducedMotion: boolean;
   lineColor: string;
   conversation?: Conversation;

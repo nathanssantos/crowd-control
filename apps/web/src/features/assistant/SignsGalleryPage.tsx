@@ -1,9 +1,9 @@
-import type { LevelsFrame } from '@crowd-control/protocol';
-import { Button, cx, SegmentedRadio, Slider, Switch, TextField } from '@crowd-control/ui';
+import { Button, cx, SegmentedRadio, Select, Slider, Switch, TextField } from '@crowd-control/ui';
 import { type SyntheticEvent, useEffect, useRef, useState } from 'react';
 import { useDocumentTitle } from '../../lib/useDocumentTitle.ts';
 import { messages } from '../../messages.ts';
 import { FACE_LOOKS, type FaceLook } from './faceMotion.ts';
+import type { FaceLevels } from './faceRenderer.ts';
 import { OscilloscopeLine } from './OscilloscopeLine.tsx';
 import { isSignId, SIGN_IDS } from './signs/signLibrary.ts';
 import { DEFAULT_HOLD_MS, type FaceSign } from './signs/signMotion.ts';
@@ -18,6 +18,7 @@ import {
   type GallerySize,
   galleryQueryOf,
 } from './signsGalleryQuery.ts';
+import { SPECTRUM_PRESETS, type SpectrumPreset, spectrumOf } from './spectrumPresets.ts';
 import { THEME_LINE_COLOR } from './tokenColors.ts';
 
 const words = messages.signsGallery;
@@ -35,6 +36,10 @@ function isLook(value: string): value is FaceLook {
 
 function isConversation(value: string): value is Conversation {
   return CONVERSATIONS.some((conversation) => conversation === value);
+}
+
+function isSpectrum(value: string): value is SpectrumPreset {
+  return SPECTRUM_PRESETS.some((preset) => preset === value);
 }
 
 function isSize(value: string): value is GallerySize {
@@ -55,16 +60,23 @@ export function SignsGalleryPage() {
   const [conversation, setConversation] = useState<Conversation>(asked.conversation);
   const [stateShapes, setStateShapes] = useState(asked.stateShapes);
   const [level, setLevel] = useState(asked.level);
+  const [spectrum, setSpectrum] = useState<SpectrumPreset>(asked.spectrum);
   const [size, setSize] = useState<GallerySize>(asked.size);
   const [reducedMotion, setReducedMotion] = useState(asked.reducedMotion);
   const [sign, setSign] = useState<FaceSign | null>(() => signAskedBy(asked));
   const [text, setText] = useState(asked.text ?? '');
-  const levels = useRef<LevelsFrame | null>(null);
+  const levels = useRef<FaceLevels | null>(null);
   useDocumentTitle(words.title);
 
   useEffect(() => {
-    levels.current = { input: level, output: level, at: 0 };
-  }, [level]);
+    const bands = spectrumOf(spectrum);
+    levels.current = {
+      input: level,
+      output: level,
+      at: 0,
+      ...(bands === null ? {} : { inputBands: bands, outputBands: bands }),
+    };
+  }, [level, spectrum]);
 
   const percent = Math.round(level * WHOLE);
   const write = (event: SyntheticEvent) => {
@@ -135,6 +147,16 @@ export function SignsGalleryPage() {
             onValueChange={(value) => {
               setLevel(value / WHOLE);
             }}
+          />
+          <Select
+            size="sm"
+            className="w-44"
+            label={words.spectrum}
+            value={spectrum}
+            onValueChange={(value) => {
+              if (isSpectrum(value)) setSpectrum(value);
+            }}
+            options={SPECTRUM_PRESETS.map((value) => ({ value, label: words.spectra[value] }))}
           />
           <Switch
             label={words.reducedMotion}

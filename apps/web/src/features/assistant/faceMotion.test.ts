@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   echoToward,
   fallbackHeight,
+  heardSpectrum,
+  SPECTRUM_BANDS,
+  spectrumToward,
   levelToward,
   lookOf,
   motionFor,
@@ -56,5 +59,32 @@ describe('how the face moves', () => {
     const soft = Math.abs(fallbackHeight(0.37, 1, weightsFor('speaking'), quiet));
     const loud = Math.abs(fallbackHeight(0.37, 1, weightsFor('speaking'), { input: 0, output: 1 }));
     expect(loud).toBeGreaterThan(soft);
+  });
+
+  it('a spectrum of the wrong size, or none, means the line of today', () => {
+    expect(heardSpectrum(undefined, 1)).toBeNull();
+    expect(heardSpectrum([], 1)).toBeNull();
+    expect(heardSpectrum([0.5, 0.5], 1)).toBeNull();
+    expect(spectrumToward(new Float32Array(SPECTRUM_BANDS), null, 0.1)).toBeNull();
+  });
+
+  it('each band rises faster than it falls, kept between 0 and 1, and less with reduced motion', () => {
+    const loud = heardSpectrum(
+      Array.from({ length: SPECTRUM_BANDS }, () => 2),
+      1,
+    );
+    expect(loud?.[0]).toBe(1);
+    const rising = spectrumToward(null, loud, 0.05)?.[0] ?? 0;
+    const quiet = heardSpectrum(
+      Array.from({ length: SPECTRUM_BANDS }, () => 0),
+      1,
+    );
+    const falling = 1 - (spectrumToward(loud, quiet, 0.05)?.[0] ?? 0);
+    expect(rising).toBeGreaterThan(falling);
+    const calm = heardSpectrum(
+      Array.from({ length: SPECTRUM_BANDS }, () => 1),
+      motionFor(true).levelShare,
+    );
+    expect(calm?.[0]).toBeLessThan(1);
   });
 });
