@@ -1,6 +1,8 @@
 import { wakePhraseIsShort } from '@crowd-control/assistant-runtime';
 import {
   ANSWER_LANGUAGES,
+  LONGEST_PROJECT_REQUEST_DELAY_MS,
+  PROJECT_REQUEST_DELAY_STEP_MS,
   type AnswerLanguage,
   type AssistantSettings as Settings,
   type AssistantSettingsPatch,
@@ -22,7 +24,8 @@ import {
 } from '@crowd-control/ui';
 import { type KeyboardEvent, useState } from 'react';
 import { messages } from '../../messages.ts';
-import { VoiceChoice } from '../assistant/VoiceChoice.tsx';
+import { SpeechRateSlider } from '../assistant/SpeechRateSlider.tsx';
+import { VoiceList } from '../assistant/VoiceList.tsx';
 
 const words = messages.settings;
 const voiceWords = messages.voices;
@@ -157,6 +160,39 @@ function VolumeSlider({
         save({ speechVolume: value / WHOLE });
       }}
     />
+  );
+}
+
+function RequestDelaySlider({
+  delayMs,
+  saving,
+  save,
+}: {
+  delayMs: number;
+  saving: boolean;
+  save: (patch: AssistantSettingsPatch) => void;
+}) {
+  const [moving, setMoving] = useState<number | null>(null);
+  const shown = moving ?? delayMs;
+  return (
+    <div className="flex flex-col gap-1">
+      <Slider
+        size="sm"
+        label={words.requestDelay}
+        value={shown}
+        valueText={words.requestDelayValue(shown)}
+        min={0}
+        max={LONGEST_PROJECT_REQUEST_DELAY_MS}
+        step={PROJECT_REQUEST_DELAY_STEP_MS}
+        disabled={saving}
+        onValueChange={setMoving}
+        onValueCommit={(value) => {
+          setMoving(null);
+          save({ projectRequestDelayMs: value });
+        }}
+      />
+      <p className="text-xs text-pretty text-ink-muted">{words.requestDelayHint}</p>
+    </div>
   );
 }
 
@@ -295,6 +331,14 @@ export function AssistantSettings({ settings, projects, saving, save }: Assistan
         }}
       />
       <VolumeSlider volume={settings.speechVolume} saving={saving} save={save} />
+      <SpeechRateSlider
+        rate={settings.speechRate}
+        saving={saving}
+        onSave={(speechRate) => {
+          save({ speechRate });
+        }}
+      />
+      <RequestDelaySlider delayMs={settings.projectRequestDelayMs} saving={saving} save={save} />
       <Select
         size="sm"
         label={words.model}
@@ -306,8 +350,7 @@ export function AssistantSettings({ settings, projects, saving, save }: Assistan
         }}
       />
       <div className="flex flex-col gap-1">
-        <span className="text-xs text-ink-muted">{words.voice}</span>
-        <VoiceChoice
+        <VoiceList
           name={settings.name}
           current={settings.voice}
           saving={saving}

@@ -24,4 +24,6 @@ export const DEFAULT_ASSISTANT_VALUES = {
   color: null,
   effort: 'medium',
   answerLanguage: 'voice',
+  speechRate: 1,
+  projectRequestDelayMs: 3000,
 };

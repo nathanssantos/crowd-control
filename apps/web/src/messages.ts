@@ -499,6 +499,13 @@ export const messages = {
     cautionTerms:
       'Os termos do Claude não tratam da troca de conta ao atingir um limite. Ligar a troca automática é uma decisão sua.',
     assistantTitle: 'Assistente',
+    requestDelay: 'Espera antes de mandar um pedido ao projeto',
+    requestDelayValue: (ms: number) =>
+      ms === 0
+        ? 'na hora'
+        : `${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(ms / 1000)} s`,
+    requestDelayHint:
+      'O pedido aparece no rosto e vai sozinho depois desse tempo, a não ser que você diga "não" ou corrija.',
     assistantName: 'Nome',
     assistantNameHint: 'Como ele se apresenta. Muda a aba, o botão da barra de status e os avisos.',
     wakePhrases: 'Formas de chamar',
@@ -550,6 +557,11 @@ export const messages = {
   voices: {
     control: (voice: string) => `Voz: ${voice}`,
     preview: (voice: string) => `Ouvir a voz ${voice}`,
+    listLabel: 'Voz',
+    listen: 'Ouvir',
+    download: 'Baixar',
+    installingShort: 'Baixando…',
+    install: (voice: string, bytes: number) => `Baixar a voz ${voice} (${megabytes(bytes)})`,
     languages: {
       'pt-BR': 'Português (Brasil)',
       'en-US': 'Inglês (Estados Unidos)',
@@ -677,8 +689,28 @@ export const messages = {
     projectSession: (project: string, title: string) => `${project} · ${title}`,
     onProjectConversation: (project: string, title: string) =>
       `na conversa ${title} do projeto ${project}`,
-    cannotTypeHere:
-      'Essa conversa está aberta fora do VS Code: daqui não dá para digitar nela. Para falar com ela pelo assistente, reabra a conversa no VS Code.',
+    pendingTitle: 'Pedido esperando',
+    sendNow: 'Mandar agora',
+    sendNowHint: 'Mandar agora (Enter)',
+    cancelRequest: 'Cancelar o pedido',
+    cancelRequestHint: 'Cancelar o pedido (Esc)',
+    pendingTo: (project: string, title: string | null) =>
+      title === null
+        ? `para o projeto ${project}`
+        : `para a conversa ${title} do projeto ${project}`,
+    pendingAnnounced: (text: string, destination: string) =>
+      `Pedido esperando, ${destination}: ${text}. Vai sozinho em instantes. Enter manda agora, Esc cancela.`,
+    pendingInTheCircle: (text: string, destination: string) =>
+      `Pedido esperando, ${destination}: ${text}`,
+    reopenHere: 'Reabrir aqui',
+    notSent: 'Não enviado',
+    pendingCorrected: (text: string) => `Pedido corrigido: ${text}`,
+    reopenFailed: 'A conversa não reabriu aqui.',
+    speechRate: 'Ritmo da fala',
+    speechRateHint: '1,00×: o ritmo da própria voz',
+    speechRateValue: (rate: number) =>
+      `${new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(rate)}×`,
+    cannotTypeHere: 'Essa conversa está aberta fora do VS Code: daqui não dá para digitar nela.',
     olderConversation: 'Conversa mais antiga',
     conversationFrom: (startedAt: string) =>
       `Conversa de ${new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(startedAt))}`,

@@ -1,37 +1,9 @@
-import type { AssistantVoice, VoiceLanguage } from '@crowd-control/protocol';
 import { IconButton, PreviewVoiceIcon, Select } from '@crowd-control/ui';
-import { ApiError } from '../../api/errors.ts';
 import { messages } from '../../messages.ts';
 import { useAssistantVoices } from './useAssistantVoices.ts';
+import { detailOf, orderedVoices, refusalOf, sampleOf } from './voiceWords.ts';
 
 const words = messages.voices;
-const LANGUAGE_ORDER: readonly VoiceLanguage[] = ['pt-BR', 'en-US', 'en-GB'];
-
-function orderedVoices(voices: readonly AssistantVoice[]): AssistantVoice[] {
-  return LANGUAGE_ORDER.flatMap((language) =>
-    voices
-      .filter((voice) => voice.language === language)
-      .sort((left, right) => Number(right.installed) - Number(left.installed)),
-  );
-}
-
-function detailOf(voice: AssistantVoice): string {
-  return [
-    words.accents[voice.language],
-    voice.grade === null ? null : words.grade(voice.grade),
-    voice.installed ? null : words.toDownload(voice.sizeBytes),
-  ]
-    .filter((part): part is string => part !== null)
-    .join(' · ');
-}
-
-function refusalOf(error: unknown): string {
-  const code = error instanceof ApiError ? error.code : '';
-  return code in words.refusals
-    ? words.refusals[code as keyof typeof words.refusals]
-    : words.refusals.other;
-}
-
 export function VoiceChoice({
   name,
   current,
@@ -93,10 +65,7 @@ export function VoiceChoice({
             if (chosen === undefined) return;
             preview.mutate({
               voiceId: chosen.id,
-              text:
-                chosen.language === 'pt-BR'
-                  ? words.samplePortuguese(name)
-                  : words.sampleEnglish(name),
+              text: sampleOf(chosen, name),
             });
           }}
         >

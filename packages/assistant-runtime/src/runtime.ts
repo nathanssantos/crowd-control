@@ -112,6 +112,7 @@ export interface AssistantRuntime {
   setHandedOver: (terminalId: string | null) => void;
   setTerminalPermissionMode: (mode: string | null) => void;
   setProjectConversation: (conversation: ProjectConversation | null) => void;
+  setPendingRequest: (pending: AssistantStatus['pendingRequest']) => void;
   setWindow: (window: AssistantStatus['window']) => void;
   setVoiceProblem: (problem: VoiceProblem | null) => void;
   setConversationTitle: (title: string | null) => void;
@@ -164,6 +165,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
   let handedOverTo: string | null = null;
   let terminalPermissionMode: string | null = null;
   let projectConversation: ProjectConversation | null = null;
+  let pendingRequest: AssistantStatus['pendingRequest'] = null;
   let windowState: AssistantStatus['window'] = NO_WINDOW;
   const timers = new Map<string, () => void>();
   const subscriptions: (() => void)[] = [];
@@ -246,6 +248,7 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     autonomy: settings().autonomy,
     terminalPermissionMode,
     projectConversation,
+    pendingRequest,
     window: windowState,
   });
 
@@ -876,6 +879,10 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     },
     setTerminalPermissionMode: (mode) => {
       terminalPermissionMode = handedOverTo === null && projectConversation === null ? null : mode;
+      publish();
+    },
+    setPendingRequest: (pending) => {
+      pendingRequest = pending;
       publish();
     },
     setProjectConversation: (conversation) => {

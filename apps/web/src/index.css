@@ -29,3 +29,21 @@
   inherits: false;
   initial-value: 72%;
 }
+
+@keyframes pending-request-countdown {
+  from {
+    width: var(--pending-from);
+  }
+  to {
+    width: 0%;
+  }
+}
+
+@keyframes pending-request-ring {
+  from {
+    stroke-dashoffset: var(--pending-from);
+  }
+  to {
+    stroke-dashoffset: 1;
+  }
+}

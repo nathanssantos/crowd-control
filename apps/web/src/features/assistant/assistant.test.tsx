@@ -407,6 +407,127 @@ describe('choosing the voice in the face', () => {
   });
 });
 
+describe('a request that was not sent', () => {
+  it('stays in the captions struck through, saying it was not sent', () => {
+    renderFace({
+      captions: [caption({ id: 'p', text: 'apaga a branch', outcome: 'canceled' })],
+    });
+    const line = screen.getByText('apaga a branch');
+    expect(line).toHaveClass('line-through');
+    expect(screen.getByText('Não enviado')).toBeInTheDocument();
+  });
+});
+
+describe('a request waiting before it goes to a project', () => {
+  const attached = {
+    folder: '/projects/shop',
+    sessionId: 'p-1',
+    terminalId: 't-9',
+    origin: 'running' as const,
+    title: 'Ajustar o checkout',
+    canType: true,
+  };
+  const pendingRequest = {
+    id: 'pending-1',
+    text: 'roda os testes do checkout',
+    sendsAt: new Date(Date.now() + 3000).toISOString(),
+  };
+
+  it('shows the text, where it goes, and Enter sends it while Escape cancels it', async () => {
+    const assistantPendingRequest = vi
+      .fn<ApiClient['assistantPendingRequest']>()
+      .mockResolvedValue(undefined);
+    const { user } = renderFace({
+      status: { projectConversation: attached, pendingRequest },
+      client: { assistantPendingRequest },
+    });
+    const pending = screen.getByRole('region', { name: 'Pedido esperando' });
+    expect(pending).toHaveTextContent('roda os testes do checkout');
+    expect(pending).toHaveTextContent('para a conversa Ajustar o checkout do projeto shop');
+    await user.keyboard('{Enter}');
+    expect(assistantPendingRequest).toHaveBeenLastCalledWith('send');
+    await user.keyboard('{Escape}');
+    expect(assistantPendingRequest).toHaveBeenLastCalledWith('cancel');
+    await user.click(within(pending).getByRole('button', { name: 'Cancelar o pedido' }));
+    await waitFor(() => {
+      expect(assistantPendingRequest).toHaveBeenCalledTimes(3);
+    });
+  });
+
+  it('typing in the text box does not send the pending request', async () => {
+    const assistantPendingRequest = vi
+      .fn<ApiClient['assistantPendingRequest']>()
+      .mockResolvedValue(undefined);
+    const assistantWrite = vi.fn<ApiClient['assistantWrite']>().mockResolvedValue(undefined);
+    const { user } = renderFace({
+      status: { projectConversation: attached, pendingRequest },
+      client: { assistantPendingRequest, assistantWrite },
+    });
+    await user.type(screen.getByRole('textbox', { name: `Escrever para ${NAME}` }), 'oi{Enter}');
+    expect(assistantPendingRequest).not.toHaveBeenCalled();
+  });
+
+  it('is announced once with its text, in one polite region, never as a count down', () => {
+    renderFace({ status: { projectConversation: attached, pendingRequest } });
+    const announced = screen.getAllByText(/^Pedido esperando, para a conversa/, {
+      selector: '[aria-live="polite"]',
+    });
+    expect(announced).toHaveLength(1);
+    expect(announced[0]).toHaveTextContent('roda os testes do checkout');
+    expect(announced[0]).not.toHaveTextContent(/\d+ s/);
+  });
+
+  it('a correction keeps the first announcement and reads only the new text', () => {
+    const { store } = renderFace({ status: { projectConversation: attached, pendingRequest } });
+    act(() => {
+      const workspace = store.getState().workspace;
+      const view = workspace.assistant ?? emptyAssistantView();
+      store.getState().seedWorkspace({
+        ...workspace,
+        assistant: {
+          ...view,
+          status: {
+            ...view.status,
+            pendingRequest: { ...pendingRequest, text: 'roda os testes do carrinho' },
+          },
+        },
+      });
+    });
+    const regions = screen
+      .getAllByText((_, element) => element?.getAttribute('aria-live') === 'polite')
+      .map((element) => element.textContent);
+    expect(regions.filter((text) => text?.startsWith('Pedido esperando'))).toHaveLength(1);
+    expect(regions).toContain('Pedido corrigido: roda os testes do carrinho');
+  });
+
+  it('in the circle, the text fits two lines and the whole of it is in the accessible text, with send and cancel', () => {
+    window.history.replaceState(null, '', '/assistant?surface=widget');
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 240 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 240 });
+    window.dispatchEvent(new Event('resize'));
+    try {
+      renderFace({ status: { projectConversation: attached, pendingRequest } });
+      const shown = document.querySelector('[data-pending-request] [aria-hidden="true"]');
+      expect(shown).toHaveClass('line-clamp-2');
+      expect(
+        screen.getByText(
+          /^Pedido esperando, para a conversa Ajustar o checkout do projeto shop: roda/,
+          {
+            selector: '[data-pending-request] .sr-only',
+          },
+        ),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Mandar agora' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Falar' })).toBeNull();
+    } finally {
+      window.history.replaceState(null, '', '/');
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 768 });
+      window.dispatchEvent(new Event('resize'));
+    }
+  });
+});
+
 describe('choosing the conversation of the voice', () => {
   const listed = {
     folder: '/projects',
@@ -527,6 +648,35 @@ describe('choosing the conversation of the voice', () => {
       'shop · Revisar o PR 12',
     );
     expect(screen.getByText(/daqui não dá para digitar nela/)).toBeInTheDocument();
+  });
+
+  it('a session open elsewhere offers to reopen it here, and a refusal shows the service sentence as it comes', async () => {
+    const assistantReopenProjectConversation = vi
+      .fn<ApiClient['assistantReopenProjectConversation']>()
+      .mockRejectedValue(
+        new ApiError(409, 'busy', 'A outra janela ainda está com a conversa aberta.'),
+      );
+    const { user } = renderFace({
+      status: {
+        projectConversation: {
+          folder: '/projects/shop',
+          sessionId: 'p-2',
+          terminalId: null,
+          origin: 'running',
+          title: 'Revisar o PR 12',
+          canType: false,
+        },
+      },
+      client: {
+        assistantConversations: () => Promise.resolve(withProject),
+        assistantReopenProjectConversation,
+      },
+    });
+    await user.click(await screen.findByRole('button', { name: 'Reabrir aqui' }));
+    expect(assistantReopenProjectConversation).toHaveBeenCalledWith('p-2');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'A outra janela ainda está com a conversa aberta.',
+    );
   });
 
   it('without the list from the service, there is no conversation control', () => {

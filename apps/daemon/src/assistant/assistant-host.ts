@@ -53,6 +53,11 @@ import { assistantHomeOf } from '../assistant-home.ts';
 import type { ProjectConversationChoice } from './project-conversation-choice.ts';
 import { conversationsOf } from './conversations.ts';
 import { createScriptedProjectConversations } from './scripted-project-conversations.ts';
+import type { PendingRequestPort } from './pending-request-port.ts';
+import {
+  createScriptedPendingRequests,
+  type ScriptedPendingRequests,
+} from './scripted-pending-requests.ts';
 import {
   createScriptedVoiceCatalog,
   type VoiceCatalog,
@@ -94,6 +99,7 @@ export interface AssistantHost {
   ) => WindowOutcome;
   handOver: (terminalId: string | null) => void;
   setProjectConversation: (conversation: ProjectConversation | null) => void;
+  setPendingRequest: (pending: AssistantStatus['pendingRequest']) => void;
   home: () => string;
   setMuted: (muted: boolean) => AssistantStatus;
   stopSpeaking: () => void;
@@ -111,6 +117,7 @@ export interface AssistantHost {
   voiceRefusal: (voiceId: string) => string | null;
   voice: () => string;
   scriptedProjects: ProjectConversationChoice | null;
+  scriptedPendingRequests: PendingRequestPort | null;
   installVoice: (voiceId: string) => Promise<VoiceInstallOutcome | null>;
   chooseConversation: (sessionId: string | null) => ChooseConversationOutcome;
   levels: Pick<LevelsBroadcast, 'subscribe'>;
@@ -178,6 +185,31 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
   const voice: ScriptedVoice | null =
     scripted || options.scriptedVoice === true ? createScriptedVoice({ clock, newId }) : null;
   const scriptedService = scripted ? createScriptedService({ manager, newId, now }) : null;
+  const scriptedPendingRequests: ScriptedPendingRequests | null = scripted
+    ? createScriptedPendingRequests({
+        clock,
+        newId,
+        delayMs: () => settings().projectRequestDelayMs,
+        show: (pending) => {
+          runtime.setPendingRequest(pending);
+        },
+        send: (text) => {
+          runtime.write(text);
+        },
+        drop: (text) => {
+          manager.recordAssistantCaption({
+            id: newId(),
+            assistantId: runtime.status().assistantId,
+            role: 'person',
+            text,
+            at: now().toISOString(),
+            voiced: 0,
+            cut: false,
+            outcome: 'canceled',
+          });
+        },
+      })
+    : null;
   let voiceCatalog: VoiceCatalog | null =
     options.voiceCatalog ?? (scripted ? createScriptedVoiceCatalog() : null);
   const deferred = voice === null && options.startVoice !== undefined ? deferredVoice() : null;
@@ -469,6 +501,9 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
         case 'helper':
           setWindow({ ...windowStatus, available: body.installed, visible: false });
           return { heard: true };
+        case 'pending_request':
+          scriptedPendingRequests?.hold(body.text);
+          return { heard: true };
       }
     };
   let stopWatching: () => void = () => undefined;
@@ -512,6 +547,9 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     setProjectConversation: (conversation) => {
       runtime.setProjectConversation(conversation);
     },
+    setPendingRequest: (pending) => {
+      runtime.setPendingRequest(pending);
+    },
     handOver: (terminalId) => {
       runtime.setHandedOver(terminalId);
     },
@@ -549,6 +587,7 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     voices: () => voiceCatalog?.list() ?? null,
     voiceRefusal: (voiceId) => voiceRefusal(voiceCatalog?.list() ?? [], voiceId),
     voice: () => settings().voice,
+    scriptedPendingRequests,
     scriptedProjects: scripted
       ? createScriptedProjectConversations((conversation) => {
           runtime.setProjectConversation(conversation);
