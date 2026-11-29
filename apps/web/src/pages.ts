@@ -48,3 +48,9 @@ export const assistantPage = lazyPage(() =>
     (module) => () => createElement(module.AssistantPage),
   ),
 );
+
+export const signsGalleryPage = lazyPage(() =>
+  import('./features/assistant/SignsGalleryPage.tsx').then(
+    (module) => () => createElement(module.SignsGalleryPage),
+  ),
+);

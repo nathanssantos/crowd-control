@@ -1,0 +1,41 @@
+import { FACE_LOOKS, type FaceLook } from './faceMotion.ts';
+
+export const GALLERY_SIZES = ['compact', 'tab', 'wide'] as const;
+export type GallerySize = (typeof GALLERY_SIZES)[number];
+
+export interface GalleryQuery {
+  look: FaceLook;
+  level: number;
+  size: GallerySize;
+  reducedMotion: boolean;
+  stillAt: number | null;
+  sign: string | null;
+  text: string | null;
+}
+
+const DEFAULT_LEVEL = 0.5;
+const ON = '1';
+
+function oneOf<T extends string>(choices: readonly T[], asked: string | null, fallback: T): T {
+  return choices.find((choice) => choice === asked) ?? fallback;
+}
+
+function numberOf(asked: string | null): number | null {
+  if (asked === null || asked.trim() === '') return null;
+  const value = Number(asked);
+  return Number.isFinite(value) ? value : null;
+}
+
+export function galleryQueryOf(search: string): GalleryQuery {
+  const query = new URLSearchParams(search);
+  const level = numberOf(query.get('level'));
+  return {
+    look: oneOf(FACE_LOOKS, query.get('look'), 'idle'),
+    level: level === null ? DEFAULT_LEVEL : Math.min(Math.max(level, 0), 1),
+    size: oneOf(GALLERY_SIZES, query.get('size'), 'tab'),
+    reducedMotion: query.get('reduced') === ON,
+    stillAt: numberOf(query.get('still')),
+    sign: query.get('sign'),
+    text: query.get('text'),
+  };
+}

@@ -18,6 +18,7 @@ export interface FaceInputs {
   look: () => FaceLook;
   levels: () => LevelsFrame | null;
   reduced: () => boolean;
+  stillAt: () => number | null;
   lineColor: string;
 }
 
@@ -182,11 +183,22 @@ export function startFace(canvas: HTMLCanvasElement, inputs: FaceInputs): () => 
     last = now;
     const motion = motionFor(inputs.reduced());
     const levels = inputs.levels();
-    time += elapsed * motion.pace;
-    weights = weightsToward(weights, weightsFor(inputs.look()), elapsed);
-    input = levelToward(input, (levels?.input ?? 0) * motion.levelShare, elapsed);
-    output = levelToward(output, (levels?.output ?? 0) * motion.levelShare, elapsed);
-    echo = echoToward(echo, output, elapsed);
+    const heardInput = (levels?.input ?? 0) * motion.levelShare;
+    const heardOutput = (levels?.output ?? 0) * motion.levelShare;
+    const stillAt = inputs.stillAt();
+    if (stillAt === null) {
+      time += elapsed * motion.pace;
+      weights = weightsToward(weights, weightsFor(inputs.look()), elapsed);
+      input = levelToward(input, heardInput, elapsed);
+      output = levelToward(output, heardOutput, elapsed);
+      echo = echoToward(echo, output, elapsed);
+    } else {
+      time = stillAt;
+      weights = weightsFor(inputs.look());
+      input = heardInput;
+      output = heardOutput;
+      echo = heardOutput;
+    }
     const dpr = window.devicePixelRatio || 1;
     const width = Math.max(1, Math.round(canvas.clientWidth * dpr));
     const height = Math.max(1, Math.round(canvas.clientHeight * dpr));

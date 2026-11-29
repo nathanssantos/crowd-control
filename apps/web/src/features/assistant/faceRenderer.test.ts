@@ -52,6 +52,7 @@ describe('the face renderer', () => {
       look: () => 'speaking',
       levels: () => ({ input: 0, output: 0.8, at: 0 }),
       reduced: () => false,
+      stillAt: () => null,
       lineColor: THEME_LINE_COLOR,
     });
     expect(canvas.dataset.renderer).toBe('line');
@@ -68,6 +69,7 @@ describe('the face renderer', () => {
       look: () => 'idle',
       levels: () => null,
       reduced: () => true,
+      stillAt: () => null,
       lineColor: THEME_LINE_COLOR,
     });
     expect(canvas.dataset.renderer).toBe('none');
@@ -103,6 +105,7 @@ describe('the face renderer', () => {
       look: () => 'idle',
       levels: () => null,
       reduced: () => true,
+      stillAt: () => null,
       lineColor: TEAL,
     });
     await vi.waitFor(() => {
@@ -123,6 +126,7 @@ describe('the face renderer', () => {
       look: () => 'waiting',
       levels: () => null,
       reduced: () => false,
+      stillAt: () => null,
       lineColor: THEME_LINE_COLOR,
     });
     await vi.waitFor(() => {

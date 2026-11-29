@@ -623,6 +623,16 @@ export const messages = {
     actionFailed: 'O assistente não respondeu ao pedido.',
   },
 
+  signsGallery: {
+    title: 'Sinais da linha',
+    intro: 'Clique num sinal para a linha desenhar. Escolha o estado, o nível do som e o tamanho.',
+    look: 'Estado',
+    level: 'Nível do som',
+    size: 'Tamanho',
+    sizes: { compact: 'Compacta', tab: 'Aba', wide: 'Larga' },
+    reducedMotion: 'Movimento reduzido',
+  },
+
   screens: {
     title: 'Telas do Crowd Control',
     machine: 'Esta máquina',

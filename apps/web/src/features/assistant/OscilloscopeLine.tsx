@@ -8,6 +8,7 @@ export interface OscilloscopeLineProps {
   levels: RefObject<LevelsFrame | null>;
   reducedMotion: boolean;
   lineColor: string;
+  stillAt?: number;
 }
 
 export function OscilloscopeLine({
@@ -15,15 +16,18 @@ export function OscilloscopeLine({
   levels,
   reducedMotion,
   lineColor,
+  stillAt,
 }: OscilloscopeLineProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const look = useRef(lookOf(state));
   const reduced = useRef(reducedMotion);
+  const still = useRef(stillAt ?? null);
 
   useEffect(() => {
     look.current = lookOf(state);
     reduced.current = reducedMotion;
-  }, [state, reducedMotion]);
+    still.current = stillAt ?? null;
+  }, [state, reducedMotion, stillAt]);
 
   useLayoutEffect(() => {
     const element = canvas.current;
@@ -32,6 +36,7 @@ export function OscilloscopeLine({
       look: () => look.current,
       levels: () => levels.current,
       reduced: () => reduced.current,
+      stillAt: () => still.current,
       lineColor,
     });
   }, [levels, lineColor]);
