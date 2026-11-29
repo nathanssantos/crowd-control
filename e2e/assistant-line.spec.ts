@@ -1,15 +1,15 @@
 import { expect, test } from '@playwright/test';
 import { signIn } from './support.ts';
 
-const WIDGET = { width: 360, height: 140 };
+const TAB = { width: 384, height: 600 };
 const LIT = 150;
 const REFERENCE_FROM_THE_EDGE = 24;
 
 test('the line ends at the right edge with no lit column of its own', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.setViewportSize(WIDGET);
+  await page.setViewportSize(TAB);
   await signIn(page);
-  await page.goto('/assistant?surface=widget&theme=dark');
+  await page.goto('/assistant?theme=dark');
   const canvas = page.locator('canvas');
   await expect(canvas).toHaveAttribute('data-renderer', 'webgl');
   await page.waitForTimeout(500);
