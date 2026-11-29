@@ -58,7 +58,7 @@ function isControlCharacter(code: number): boolean {
   return code < FIRST_PRINTABLE || (code >= DELETE && code <= LAST_C1_CONTROL);
 }
 
-export function singleLine(text: string): string {
+function singleLine(text: string): string {
   let plain = '';
   for (const character of text) {
     plain += isControlCharacter(character.codePointAt(0) ?? 0) ? ' ' : character;
@@ -66,7 +66,7 @@ export function singleLine(text: string): string {
   return plain.replace(SPACES, ' ').trim();
 }
 
-export function indexTitle(title: string): string {
+function indexTitle(title: string): string {
   const plain = singleLine(title.replace(LINK_MARKS, ' ')).slice(0, MEMORY_TITLE_CHARS).trimEnd();
   return plain.length > 0 ? plain : UNTITLED;
 }
