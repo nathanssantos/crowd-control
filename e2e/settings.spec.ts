@@ -52,3 +52,20 @@ test('the watch of the sources and the switch of accounts are saved from the scr
   await page.getByRole('option', { name: 'a cada 10 min' }).click();
   await expect(watch).toContainText('a cada 10 min');
 });
+
+test('a feature turned off from the settings stays off after a reload, and turns back on', async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto('/settings');
+  const loops = page
+    .getByRole('region', { name: 'Funções' })
+    .getByRole('switch', { name: /^Loops/ });
+  await expect(loops).toBeChecked();
+  await loops.click();
+  await expect(loops).not.toBeChecked();
+  await page.reload();
+  await expect(loops).not.toBeChecked();
+  await loops.click();
+  await expect(loops).toBeChecked();
+});
