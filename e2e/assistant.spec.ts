@@ -519,30 +519,28 @@ test('the widget draws the same line as the tab, in every state, side by side', 
 }) => {
   test.setTimeout(1000 * 150);
   mkdirSync(SHOTS, { recursive: true });
-  const sizeOf = (canvas: ReturnType<Page['locator']>) =>
-    canvas.evaluate((element) => ({
-      width: element.clientWidth,
-      height: element.clientHeight,
-      renderer: (element as HTMLCanvasElement).dataset.renderer,
-      look: (element as HTMLCanvasElement).dataset.look,
-    }));
+  const drawingOf = (canvas: ReturnType<Page['locator']>) =>
+    canvas.evaluate((element) => {
+      const { renderer, look, rest, showing } = (element as HTMLCanvasElement).dataset;
+      return { renderer, look, rest, showing };
+    });
   for (const [state, pose] of Object.entries(POSES)) {
     await page.setViewportSize(TAB_FOR_THE_WIDGET);
     await calm(page);
     await openFace(page, 'dark');
     await pose(page);
     const tab = page.locator('canvas');
-    const inTab = await sizeOf(tab);
+    const inTab = await drawingOf(tab);
     await tab.screenshot({ path: join(SHOTS, `line-${state}-tab.png`) });
     await page.setViewportSize(WIDGET_COMPACT);
     await calm(page);
     await openWidget(page, 'dark', BACKDROPS.light);
     await pose(page);
     const widget = page.frameLocator('iframe[title="widget"]').locator('canvas');
-    const inWidget = await sizeOf(widget);
+    const inWidget = await drawingOf(widget);
     await widget.screenshot({ path: join(SHOTS, `line-${state}-widget.png`) });
     await page.unrouteAll({ behavior: 'ignoreErrors' });
-    expect({ ...inWidget, width: 0 }).toEqual({ ...inTab, width: 0 });
+    expect(inWidget, state).toEqual(inTab);
     expect(inTab.renderer).toBe('webgl');
   }
 });
