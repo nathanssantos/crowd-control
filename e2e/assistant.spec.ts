@@ -200,7 +200,7 @@ test('holding the call button listens while it is held and speaks one phrase wit
   await expect(talk).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('"para" over the voice stops it, the work shows as thinking until it ends, and the rest of the answer stays written', async ({
+test('"para" over the voice of a finished answer stops it, it rests, and the rest of the answer stays written', async ({
   page,
 }) => {
   await openFace(page);
@@ -208,7 +208,6 @@ test('"para" over the voice stops it, the work shows as thinking until it ends, 
   await expect(stateLine(page)).toContainText('Falando');
   await expect(page.getByRole('button', { name: 'Calar' })).toBeEnabled();
   await simulate(page, { kind: 'say', text: 'para', durationMs: 150 });
-  await expect(stateLine(page)).toContainText('Pensando');
   await expect(stateLine(page)).toContainText(AT_REST);
   await expect
     .poll(async () => (await assistantOf(page)).view.captions.some((caption) => caption.cut))
@@ -236,15 +235,30 @@ test('while its own turn thinks, the stop button reads Parar, and a click interr
   expect(answer?.text).not.toContain('Pensei devagar');
 });
 
-test('the stop button silences the voice, and the work shows as thinking until it ends', async ({
-  page,
-}) => {
+test('once the answer is done, Calar silences the voice and it rests', async ({ page }) => {
   await openFace(page);
   await ask(page, 'conta uma história');
   await expect(stateLine(page)).toContainText('Falando');
   await page.getByRole('button', { name: 'Calar' }).click();
-  await expect(stateLine(page)).toContainText('Pensando');
   await expect(stateLine(page)).toContainText(AT_REST);
+});
+
+test('"para" while its own turn still works keeps showing thinking and waits as a request, and Parar ends both', async ({
+  page,
+}) => {
+  await openFace(page);
+  await ask(page, 'pensa devagar');
+  await expect(stateLine(page)).toContainText('Pensando');
+  await simulate(page, { kind: 'say', text: 'para', durationMs: 150 });
+  const stopLine = async () =>
+    (await assistantOf(page)).view.captions.findLast(
+      (caption) => caption.role === 'person' && caption.text === 'para',
+    )?.outcome;
+  await expect.poll(stopLine).toBe('open');
+  await expect(stateLine(page)).toContainText('Pensando');
+  await page.getByRole('button', { name: 'Parar' }).click();
+  await expect(stateLine(page)).toContainText(AT_REST);
+  await expect.poll(stopLine).toBe('canceled');
 });
 
 test('with wake listening off the microphone is closed, the call opens it, and hanging up closes it again', async ({
