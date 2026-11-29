@@ -27,6 +27,7 @@ def test_glossary_and_utterance_terms_reach_the_request_prompt():
         ({"wakePhrases": []}, "wakePhrases"),
         ({"name": "!!"}, "name"),
         ({"voice": "xx_nobody"}, "voice"),
+        ({"voice": "af_heart"}, "voice"),
         ({"playbackSampleRate": 44100}, "playbackSampleRate"),
         ({"followUpSeconds": 0}, "followUpSeconds"),
         ({"echoCancelled": "yes"}, "echoCancelled"),

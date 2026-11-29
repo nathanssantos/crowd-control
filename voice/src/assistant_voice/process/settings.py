@@ -4,10 +4,9 @@ from functools import cached_property
 
 from assistant_voice.defaults import DEFAULT_ASSISTANT_NAME, DEFAULT_VOICE, DEFAULT_WAKE_PHRASE_TEMPLATES
 from assistant_voice.glossary import build_initial_prompt
-from assistant_voice.models import KOKORO_VOICES
 from assistant_voice.phrases import NAME_PLACEHOLDER, WakePhraseMatcher, expand_wake_phrases, spelling_key
 from assistant_voice.vocabulary import Vocabulary
-from assistant_voice.voices import speaks_english
+from assistant_voice.voices import OFFERED_VOICE_IDS, VOICE_CATALOG, speaks_english
 
 SUPPORTED_PLAYBACK_RATES = (16000, 24000)
 DEFAULT_END_OF_SPEECH_MS = 1000
@@ -183,8 +182,8 @@ def configure(current: VoiceSettings, params: Mapping[str, object]) -> VoiceSett
         changes["language"] = language.lower()
     if "voice" in params:
         voice = _text(params, "voice")
-        if voice not in KOKORO_VOICES:
-            raise ConfigurationError("voice", f"must be one of {sorted(KOKORO_VOICES)}")
+        if voice not in VOICE_CATALOG:
+            raise ConfigurationError("voice", f"unknown voice: must be one of {list(OFFERED_VOICE_IDS)}")
         changes["voice"] = voice
     if "playbackSampleRate" in params:
         rate = params["playbackSampleRate"]

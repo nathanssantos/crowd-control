@@ -75,3 +75,14 @@ def test_a_connection_cut_in_the_middle_is_a_network_failure(tmp_path, monkeypat
         setup.install_voice("bm_george")
     assert raised.value.reason == "network"
     assert not KOKORO_VOICES["bm_george"].path.with_suffix(".pt.part").exists()
+
+
+def test_setup_installs_every_offered_voice_by_default():
+    voice_files = [model.path.name for model in setup.SETUP_MODEL_FILES if model.path.parent.name == "voices"]
+    assert voice_files == ["pm_alex.pt", "pm_santa.pt", "pf_dora.pt", "bm_daniel.pt", "bm_george.pt", "bm_lewis.pt"]
+
+
+def test_the_voice_flag_says_it_is_a_developer_tool_for_any_engine_voice(monkeypatch, capsys):
+    monkeypatch.setattr(setup.sys, "argv", ["setup", "--help"])
+    setup.main()
+    assert "developer tool" in capsys.readouterr().out

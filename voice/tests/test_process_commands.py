@@ -53,3 +53,32 @@ def test_a_failed_install_says_why(error, reason, tls):
         reason,
         tls,
     )
+
+
+def test_the_slowest_rate_on_the_slowest_voice_is_accepted():
+    process = _process()
+    _speak(process, voice="bm_lewis", rate=0.7)
+    assert [(request.voice, request.rate) for request in process.spoken] == [("bm_lewis", 0.7)]
+
+
+def test_a_voice_the_product_does_not_offer_is_refused_as_unknown():
+    process = _process()
+    commands = (Command(1, "speak", {"text": "Oi.", "voice": "af_heart"}), Command(2, "voice.install", {"id": "af_heart"}))
+    for command in commands:
+        with pytest.raises(CommandError) as raised:
+            VoiceProcess.handle(process, command)
+        assert raised.value.code == "param.invalid"
+        assert "unknown voice" in str(raised.value)
+    assert process.spoken == []
+
+
+def test_the_voice_list_is_the_six_offered_voices_with_their_pace():
+    voices = VoiceProcess.handle(_process(), Command(1, "voices.list", {}))["voices"]
+    assert [(voice["id"], voice["pace"]) for voice in voices] == [
+        ("pm_alex", 1.0),
+        ("pm_santa", 1.0),
+        ("pf_dora", 1.0),
+        ("bm_daniel", 0.95),
+        ("bm_george", 0.95),
+        ("bm_lewis", 0.92),
+    ]
