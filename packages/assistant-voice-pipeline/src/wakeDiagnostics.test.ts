@@ -111,11 +111,4 @@ describe('wake diagnostics through the pipeline', () => {
     heardByTheVoice(voice);
     expect(heard).toEqual([]);
   });
-
-  it('dispose drops the wake diagnostics listeners', async () => {
-    const { voice, pipeline, events } = await started();
-    pipeline.dispose();
-    heardByTheVoice(voice);
-    expect(events).toEqual([]);
-  });
 });

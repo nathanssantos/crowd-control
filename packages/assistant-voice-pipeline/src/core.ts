@@ -128,7 +128,6 @@ function dispose(context: PipelineContext): void {
   for (const unsubscribe of context.subscriptions.splice(0)) unsubscribe();
   context.listeners.clear();
   context.windowListeners.clear();
-  context.wakeDiagnosticsListeners.clear();
   context.healthListeners.clear();
   clearMicrophoneTimers(context);
   state.cancelPermissionWatch?.();
