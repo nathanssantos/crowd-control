@@ -8,3 +8,4 @@ playwright-report
 test-results
 **/*.md
 docs/assistente/sim.json
+eslint-suppressions.json

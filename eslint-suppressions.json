@@ -246,9 +246,6 @@
     "max-lines-per-function": {
       "count": 1
     },
-    "sonarjs/no-all-duplicated-branches": {
-      "count": 1
-    },
     "sonarjs/no-nested-functions": {
       "count": 1
     }
@@ -275,11 +272,6 @@
   },
   "apps/daemon/src/observation/observation-services.ts": {
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "apps/daemon/src/observation/project-of-directory.ts": {
-    "sonarjs/no-misleading-array-reverse": {
       "count": 1
     }
   },
@@ -914,14 +906,6 @@
       "count": 1
     }
   },
-  "e2e-vscode/packaged.spec.ts": {
-    "sonarjs/no-misleading-array-reverse": {
-      "count": 1
-    },
-    "sonarjs/no-nested-conditional": {
-      "count": 1
-    }
-  },
   "e2e/assistant-circle.spec.ts": {
     "sonarjs/no-fixed-wait-in-tests": {
       "count": 4
@@ -1160,11 +1144,6 @@
       "count": 1
     }
   },
-  "packages/assistant-voice-pipeline/src/live/echoBrain.ts": {
-    "sonarjs/super-linear-regex": {
-      "count": 1
-    }
-  },
   "packages/assistant-voice-pipeline/src/live/live.test.ts": {
     "sonarjs/no-floating-point-equality": {
       "count": 1
@@ -1287,9 +1266,6 @@
     },
     "sonarjs/no-nested-conditional": {
       "count": 1
-    },
-    "sonarjs/no-redundant-optional": {
-      "count": 2
     }
   },
   "packages/ui/src/components/SegmentedRadio.tsx": {
