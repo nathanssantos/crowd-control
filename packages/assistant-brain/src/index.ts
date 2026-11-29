@@ -34,7 +34,7 @@ export {
   type RuleFileHeadings,
 } from './card.ts';
 export { createModelJudge, createModelRelayCheck, type ModelCheckOptions } from './judge.ts';
-export { type AssistantTurn, type Persona } from './prompt.ts';
+export { type AssistantTurn, FIXED_RULES, type Persona } from './prompt.ts';
 export { type StartQuery } from './start-query.ts';
 export { createSentenceCutter, cutSentences, type SentenceCutter } from './sentences.ts';
 export { type SituationInput, situationDelta, situationText } from './situation.ts';
