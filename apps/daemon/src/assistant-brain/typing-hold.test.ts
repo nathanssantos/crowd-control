@@ -1,0 +1,167 @@
+import type {
+  AssistantCommand,
+  DomainEvent,
+  EventEnvelope,
+  TerminalSession,
+} from '@crowd-control/protocol';
+import { describe, expect, it } from 'vitest';
+import type { CommandResult, EventCommandChannel } from './command-channel.ts';
+import { createTypingHold } from './typing-hold.ts';
+
+const SESSION = '20669cb7-e359-434c-9e9d-6bd4595d8db6';
+const ROOT_TERMINAL = 'ed4d445c-e8fd-46a9-9c4e-508d5d98712e';
+const ROOT_SESSION = '376bf5ec-0000-4000-8000-000000000000';
+const DONE: CommandResult = { outcome: 'done', message: null };
+
+function asking(id: string, since: string): TerminalSession {
+  return {
+    id,
+    projectId: 'web-port',
+    directory: '/repos/web-port',
+    title: 'Eu tive que recarregar o VS Code',
+    state: 'waiting',
+    waiting: {
+      kind: 'question',
+      toolName: 'AskUserQuestion',
+      text: 'Pode rodar a prova do VS Code agora?',
+      options: ['Pode rodar, não vou digitar (Recomendado)', 'Espera'],
+      since,
+    },
+    agents: [],
+    startedAt: since,
+    lastActivityAt: since,
+  };
+}
+
+function working(id: string, at: string): TerminalSession {
+  return { ...asking(id, at), state: 'working', waiting: null, lastActivityAt: at };
+}
+
+function bench() {
+  const sessions: Record<string, TerminalSession> = {};
+  const requested: AssistantCommand[] = [];
+  const channel: EventCommandChannel = {
+    run: (command) => {
+      requested.push(command);
+      return Promise.resolve(DONE);
+    },
+    claim: () => true,
+    finish: () => true,
+  };
+  const hold = createTypingHold({ channel, sessions: () => sessions });
+  let nextId = 0;
+  const event = (domain: DomainEvent) => {
+    nextId += 1;
+    hold.watch({ ...domain, id: nextId, at: '', stream: 'test' } as EventEnvelope);
+  };
+  const see = (session: TerminalSession) => {
+    sessions[session.id] = session;
+    event({ type: 'terminal.session_seen', payload: { session } });
+  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  return { hold, sessions, requested, event, see, settle };
+}
+
+describe('typing into a session that asks the person something', () => {
+  it('waits while the question is open, and is typed once it was answered', async () => {
+    const { hold, requested, see, settle } = bench();
+    see(asking(SESSION, '2026-11-29T21:08:56.474Z'));
+    let result: CommandResult | null = null;
+    void hold.commands
+      .run({ kind: 'type_into_session', sessionId: SESSION, text: 'Obrigado.' })
+      .then((settled) => {
+        result = settled;
+      });
+    await settle();
+    expect(requested).toEqual([]);
+    expect(result).toBeNull();
+    see(working(SESSION, '2026-11-29T21:09:13.661Z'));
+    await settle();
+    expect(requested).toEqual([
+      { kind: 'type_into_session', sessionId: SESSION, text: 'Obrigado.' },
+    ]);
+    expect(result).toEqual(DONE);
+  });
+
+  it('is typed at once into a session that asks nothing', async () => {
+    const { hold, requested, see } = bench();
+    see(working(SESSION, '2026-11-29T21:44:20.246Z'));
+    await hold.commands.run({ kind: 'type_into_session', sessionId: SESSION, text: 'Boa.' });
+    expect(requested).toHaveLength(1);
+  });
+
+  it('keeps the order of what waits, and a later text never goes first', async () => {
+    const { hold, requested, see, settle } = bench();
+    see(asking(SESSION, '2026-11-29T21:44:31.785Z'));
+    void hold.commands.run({ kind: 'type_into_session', sessionId: SESSION, text: 'Boa.' });
+    void hold.commands.run({ kind: 'type_into_session', sessionId: SESSION, text: 'Segue.' });
+    see(working(SESSION, '2026-11-29T21:44:34.264Z'));
+    await settle();
+    expect(requested.map((command) => ('text' in command ? command.text : null))).toEqual([
+      'Boa.',
+      'Segue.',
+    ]);
+  });
+
+  it('holds what goes into the terminal of a session that was handed over', async () => {
+    const { hold, requested, event, see, settle } = bench();
+    event({
+      type: 'assistant.handed_over',
+      payload: { terminalId: ROOT_TERMINAL, sessionId: ROOT_SESSION },
+    });
+    see(asking(ROOT_SESSION, '2026-11-29T21:48:30.000Z'));
+    void hold.commands.run({
+      kind: 'type_into_terminal',
+      terminalId: ROOT_TERMINAL,
+      text: '[Aviso do serviço] Aviso do serviço.',
+    });
+    await settle();
+    expect(requested).toEqual([]);
+    see(working(ROOT_SESSION, '2026-11-29T21:48:40.000Z'));
+    await settle();
+    expect(requested).toHaveLength(1);
+  });
+
+  it('holds what goes into the terminal of an attached project conversation', async () => {
+    const { hold, requested, event, see, settle } = bench();
+    event({
+      type: 'assistant.project_conversation_attached',
+      payload: {
+        folder: '/repos/web-port',
+        sessionId: SESSION,
+        terminalId: 'terminal-7',
+        origin: 'opened',
+        title: null,
+        canType: true,
+      },
+    });
+    see(asking(SESSION, '2026-11-29T21:40:13.982Z'));
+    void hold.commands.run({ kind: 'type_into_terminal', terminalId: 'terminal-7', text: '/exit' });
+    await settle();
+    expect(requested).toEqual([]);
+  });
+
+  it('a terminal whose session is not known yet is typed into at once', async () => {
+    const { hold, requested } = bench();
+    await hold.commands.run({ kind: 'type_into_terminal', terminalId: 'terminal-9', text: 'oi' });
+    expect(requested).toHaveLength(1);
+  });
+
+  it('what types nothing is never held', async () => {
+    const { hold, requested, see } = bench();
+    see(asking(SESSION, '2026-11-29T21:44:31.785Z'));
+    await hold.commands.run({ kind: 'focus_terminal', sessionId: SESSION });
+    await hold.commands.run({ kind: 'interrupt_session', sessionId: SESSION });
+    expect(requested).toHaveLength(2);
+  });
+
+  it('a session that closed while asking lets the text go, to fail in its terminal', async () => {
+    const { hold, sessions, requested, event, see, settle } = bench();
+    see(asking(SESSION, '2026-11-29T21:44:31.785Z'));
+    void hold.commands.run({ kind: 'type_into_session', sessionId: SESSION, text: 'Boa.' });
+    Reflect.deleteProperty(sessions, SESSION);
+    event({ type: 'terminal.session_closed', payload: { terminalId: SESSION } });
+    await settle();
+    expect(requested).toHaveLength(1);
+  });
+});

@@ -1297,6 +1297,68 @@ describe('each project rules, delivered by the service', () => {
   });
 });
 
+describe('typing into a session that asks the person something, wired in the service', () => {
+  function hubSession(waits: boolean, at: string) {
+    return {
+      type: 'terminal.session_seen' as const,
+      payload: {
+        session: {
+          id: 'hub',
+          projectId: null,
+          directory: '/repos/web-port',
+          title: 'Eu tive que recarregar o VS Code',
+          state: waits ? ('waiting' as const) : ('working' as const),
+          waiting: waits
+            ? {
+                kind: 'question' as const,
+                toolName: 'AskUserQuestion',
+                text: 'Esse quadro azul aparece o tempo todo. O que eu faço com ele?',
+                options: ['Tirar de vez (Recomendado)', 'Deixar'],
+                since: at,
+              }
+            : null,
+          agents: [],
+          startedAt: at,
+          lastActivityAt: at,
+        },
+      },
+    };
+  }
+
+  function typedTexts(sent: ReturnType<ReturnType<typeof setup>['commandsSent']>): string[] {
+    return sent.flatMap((event) => {
+      if (event.type !== 'assistant.command_requested') return [];
+      const { command } = event.payload;
+      return command.kind === 'type_into_session' ? [command.text] : [];
+    });
+  }
+
+  it('a text for a session with an open question waits until the question was answered', async () => {
+    const { services, seeSession, commandsSent, settle } = setup();
+    await services.start();
+    seeSession(hubSession(true, '2026-11-29T21:44:31.785Z'));
+    void services.commands.run({ kind: 'type_into_session', sessionId: 'hub', text: 'Boa.' });
+    await settle();
+    expect(typedTexts(commandsSent())).toEqual([]);
+    seeSession(hubSession(false, '2026-11-29T21:44:34.264Z'));
+    await settle();
+    expect(typedTexts(commandsSent())).toEqual(['Boa.']);
+    services.stop();
+  });
+
+  it('an answer the assistant gives to that question still reaches it', async () => {
+    const { services, seeSession, commandsSent, settle, run } = setup();
+    await services.start();
+    services.brain.send(TURN);
+    await settle();
+    seeSession(hubSession(true, '2026-11-29T21:44:31.785Z'));
+    void run('agent_answer', { sessionId: 'hub', answer: 'Deixar' });
+    await settle();
+    expect(typedTexts(commandsSent())).toEqual(['Deixar']);
+    services.stop();
+  });
+});
+
 describe('the assistant speaks first only for something new', () => {
   const PERSONA_SHAPE = {
     name: 'Case',

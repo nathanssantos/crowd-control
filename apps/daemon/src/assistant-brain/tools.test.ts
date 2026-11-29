@@ -108,6 +108,7 @@ async function setup(
     },
   ];
   const sent: AssistantCommand[] = [];
+  const answered: AssistantCommand[] = [];
   const loopCalls: unknown[][] = [];
   const patches: AssistantSettingsPatch[] = [];
   const identities: IdentityPatch[] = [];
@@ -146,6 +147,12 @@ async function setup(
     commands: {
       run: (command) => {
         sent.push(command);
+        return Promise.resolve(result);
+      },
+    },
+    answerChannel: {
+      run: (command) => {
+        answered.push(command);
         return Promise.resolve(result);
       },
     },
@@ -195,6 +202,7 @@ async function setup(
   return {
     run,
     sent,
+    answered,
     loopCalls,
     patches,
     identities,
@@ -346,11 +354,11 @@ describe('the tools the service runs', () => {
     ['agent_request', { sessionId: 'idle', text: '  \n !git push' }],
     ['agent_answer', { sessionId: 'asking', answer: '!ls' }],
   ] as const)('%s refuses a text that opens the shell mode', async (name, input) => {
-    const { run, sent } = await setup();
+    const { run, sent, answered } = await setup();
     const answer = await run(name, input);
     expect(answer.isError).toBe(true);
     expect(answer.text).toContain('modo shell');
-    expect(sent).toEqual([]);
+    expect([...sent, ...answered]).toEqual([]);
   });
 
   it('a "!" that is not the first character is typed', async () => {
@@ -359,15 +367,16 @@ describe('the tools the service runs', () => {
     expect(sent).toHaveLength(1);
   });
 
-  it('an answer reaches a session only when it asked a question', async () => {
-    const { run, sent } = await setup();
+  it('an answer reaches a session only when it asked a question, by the channel that may type into it', async () => {
+    const { run, sent, answered } = await setup();
     await run('agent_answer', { sessionId: 'asking', answer: 'A' });
     expect((await run('agent_answer', { sessionId: 'permission', answer: 'sim' })).isError).toBe(
       true,
     );
     expect((await run('agent_answer', { sessionId: 'idle', answer: 'A' })).isError).toBe(true);
     expect((await run('agent_answer', { sessionId: 'nope', answer: 'A' })).isError).toBe(true);
-    expect(sent).toEqual([{ kind: 'type_into_session', sessionId: 'asking', text: 'A' }]);
+    expect(answered).toEqual([{ kind: 'type_into_session', sessionId: 'asking', text: 'A' }]);
+    expect(sent).toEqual([]);
   });
 
   it('a command no window ran comes back as a failure', async () => {
