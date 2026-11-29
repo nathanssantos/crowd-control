@@ -114,6 +114,50 @@ export function missingPrerequisite(
   return null;
 }
 
+function helperLaunch({
+  choice,
+  paths,
+  options,
+}: {
+  choice: HelperChoice;
+  paths: PipelinePaths;
+  options: VoicePipelineOptions;
+}): HelperLaunch {
+  const common = {
+    dataDirectory: paths.helperDirectory,
+    ownerPid: options.ownerPid,
+    windowState: options.windowState,
+  };
+  if (choice.mode === 'app') return { mode: 'app', launchScript: paths.launchScript, ...common };
+  if (choice.mode === 'child') return { mode: 'child', binary: choice.binary, ...common };
+  return {
+    mode: 'test',
+    binary: choice.binary,
+    ...common,
+    captureFile: choice.captureFile,
+    playbackSink: choice.playbackSink,
+  };
+}
+
+function runningPipeline({
+  pipeline,
+  helper,
+  voice,
+}: Pick<RunningVoicePipeline, 'pipeline' | 'helper' | 'voice'>): RunningVoicePipeline {
+  return {
+    available: true,
+    pipeline,
+    helper,
+    voice,
+    desktop: createDesktop(helper),
+    stop: async () => {
+      pipeline.dispose();
+      await voice.stop();
+      await helper.stop();
+    },
+  };
+}
+
 export async function startVoicePipeline(
   options: VoicePipelineOptions,
 ): Promise<VoicePipelineStart> {
@@ -122,32 +166,7 @@ export async function startVoicePipeline(
   const missing = missingPrerequisite(paths, helperChoice);
   if (missing !== null) return { available: false, ...missing };
   const logger = options.logger ?? console;
-  const launch: HelperLaunch =
-    helperChoice.mode === 'app'
-      ? {
-          mode: 'app',
-          launchScript: paths.launchScript,
-          dataDirectory: paths.helperDirectory,
-          ownerPid: options.ownerPid,
-          windowState: options.windowState,
-        }
-      : helperChoice.mode === 'child'
-        ? {
-            mode: 'child',
-            binary: helperChoice.binary,
-            dataDirectory: paths.helperDirectory,
-            ownerPid: options.ownerPid,
-            windowState: options.windowState,
-          }
-        : {
-            mode: 'test',
-            binary: helperChoice.binary,
-            dataDirectory: paths.helperDirectory,
-            ownerPid: options.ownerPid,
-            windowState: options.windowState,
-            captureFile: helperChoice.captureFile,
-            playbackSink: helperChoice.playbackSink,
-          };
+  const launch = helperLaunch({ choice: helperChoice, paths, options });
   let helper: AssistantHelper | undefined;
   let voice: VoiceProcessClient | undefined;
   try {
@@ -171,20 +190,7 @@ export async function startVoicePipeline(
       hotkey: options.hotkey,
     });
     await pipeline.start();
-    const runningHelper = helper;
-    const runningVoice = voice;
-    return {
-      available: true,
-      pipeline,
-      helper: runningHelper,
-      voice: runningVoice,
-      desktop: createDesktop(runningHelper),
-      stop: async () => {
-        pipeline.dispose();
-        await runningVoice.stop();
-        await runningHelper.stop();
-      },
-    };
+    return runningPipeline({ pipeline, helper, voice });
   } catch (error) {
     await voice?.stop();
     await helper?.stop();

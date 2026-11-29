@@ -8,6 +8,14 @@ export default defineConfig({
     coverage: {
       include: [
         'src/core.ts',
+        'src/capture.ts',
+        'src/helperEvents.ts',
+        'src/pipelineContext.ts',
+        'src/pipelineTypes.ts',
+        'src/talk.ts',
+        'src/voiceCommands.ts',
+        'src/voiceEvents.ts',
+        'src/voiceInstall.ts',
         'src/desktop.ts',
         'src/mapping.ts',
         'src/voiceProtocol.ts',
