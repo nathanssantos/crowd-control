@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { Button } from './components/Button.tsx';
+import { Dialog } from './components/Dialog.tsx';
 import { EmptyState } from './components/EmptyState.tsx';
 import { RadioGroup, RadioOption } from './components/RadioGroup.tsx';
 import { Slider } from './components/Slider.tsx';
@@ -85,4 +86,18 @@ describe('text scale of the shared controls', () => {
       expect(screen.getByRole('button', { name: 'Copy' })).toHaveClass('text-dense');
     },
   );
+
+  it.each([
+    [null, 'text-base'],
+    ['dense', 'text-dense'],
+  ] as const)('a dialog title in the %s scale uses %s, in a semibold weight', (scale, size) => {
+    const dialog = (
+      <Dialog open onOpenChange={() => undefined} title="Pause the loop" closeLabel="Close" />
+    );
+    render(scale === null ? dialog : <TextScaleScope scale={scale}>{dialog}</TextScaleScope>);
+    expect(screen.getByRole('heading', { name: 'Pause the loop' })).toHaveClass(
+      size,
+      'font-semibold',
+    );
+  });
 });
