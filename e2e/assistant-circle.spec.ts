@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { DEFAULT_ASSISTANT_SETTINGS } from '@crowd-control/protocol';
 import { expect, type FrameLocator, type Page, test } from '@playwright/test';
 import { E2E_DIRECTORY, E2E_ORIGIN } from '../playwright.config.ts';
 import { signIn } from './support.ts';
@@ -114,7 +115,7 @@ test('a circle the size of the window, with the name, the line and the state ins
   }
 });
 
-for (const name of ['TARS', 'CASE', 'Assistenteoficial']) {
+for (const name of [DEFAULT_ASSISTANT_SETTINGS.name, 'CASE', 'Assistenteoficial']) {
   test(`the watermark ${name} fits the safe square on one line, behind the line, quiet over both backdrops`, async ({
     page,
   }) => {
