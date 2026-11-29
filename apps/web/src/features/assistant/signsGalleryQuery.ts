@@ -23,7 +23,12 @@ const DEFAULT_LEVEL = 0.5;
 const ON = '1';
 const OFF = '0';
 
-function oneOf<T extends string>(choices: readonly T[], asked: string | null, fallback: T): T {
+interface Choice<T extends string> {
+  asked: string | null;
+  fallback: T;
+}
+
+function oneOf<T extends string>(choices: readonly T[], { asked, fallback }: Choice<T>): T {
   return choices.find((choice) => choice === asked) ?? fallback;
 }
 
@@ -37,12 +42,12 @@ export function galleryQueryOf(search: string): GalleryQuery {
   const query = new URLSearchParams(search);
   const level = numberOf(query.get('level'));
   return {
-    look: oneOf(FACE_LOOKS, query.get('look'), 'idle'),
-    conversation: oneOf(CONVERSATIONS, query.get('conversation'), 'asleep'),
+    look: oneOf(FACE_LOOKS, { asked: query.get('look'), fallback: 'idle' }),
+    conversation: oneOf(CONVERSATIONS, { asked: query.get('conversation'), fallback: 'asleep' }),
     stateShapes: query.get('shapes') !== OFF,
     level: level === null ? DEFAULT_LEVEL : Math.min(Math.max(level, 0), 1),
-    spectrum: oneOf(SPECTRUM_PRESETS, query.get('spectrum'), 'none'),
-    size: oneOf(GALLERY_SIZES, query.get('size'), 'tab'),
+    spectrum: oneOf(SPECTRUM_PRESETS, { asked: query.get('spectrum'), fallback: 'none' }),
+    size: oneOf(GALLERY_SIZES, { asked: query.get('size'), fallback: 'tab' }),
     reducedMotion: query.get('reduced') === ON,
     stillAt: numberOf(query.get('still')),
     sign: query.get('sign'),
