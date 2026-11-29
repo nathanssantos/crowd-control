@@ -140,6 +140,7 @@ class VoiceProcess:
                     mode=str(mode),
                     timeout_seconds=float(timeout),
                     end_of_speech_ms=silence,
+                    continuation=params.get("continuation") is True,
                 )
             except ConfigurationError as error:
                 raise CommandError("param.invalid", str(error), param=error.field) from error

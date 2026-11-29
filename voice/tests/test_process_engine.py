@@ -459,3 +459,14 @@ def test_speech_after_an_utterance_in_a_new_tap_is_announced_at_once_and_arrives
     second = next(data for name, data in rig.events if name == "utterance" and data["id"] == "second")
     assert second["text"] == "E procura os vídeos do GTA."
     assert second["audioEndAt"] - second["audioStartAt"] >= 1400
+
+
+def test_a_continuation_tap_drops_a_lone_filler_and_a_plain_tap_keeps_it():
+    rig = Rig(large=["Um.", "Um."])
+    rig.engine.open_push_to_talk("cont", (), mode="tap", continuation=True)
+    rig.feed(0.5, silence_seconds=0.6)
+    rig.engine.open_push_to_talk("plain", (), mode="tap")
+    rig.feed(0.5, silence_seconds=0.6)
+    rig.engine.process_pending()
+    assert rig.data("utterance.dropped") == {"id": "cont", "source": "pushToTalk", "reason": "fillerOnly", "rawText": "Um."}
+    assert rig.data("utterance")["id"] == "plain"
