@@ -6,7 +6,13 @@ import {
 } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import type { ScreenOutcome } from './gate.ts';
-import { createManualHarness, type Harness, SAMPLE_INPUTS, tool } from './testing/harness.ts';
+import {
+  createHarness,
+  createManualHarness,
+  type Harness,
+  SAMPLE_INPUTS,
+  tool,
+} from './testing/harness.ts';
 
 function heldItem(outcome: ScreenOutcome): ProposalItem {
   if (outcome.verdict !== 'held') throw new Error(`expected held, got ${outcome.verdict}`);
