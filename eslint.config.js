@@ -88,6 +88,12 @@ const HOTSPOTS_THAT_TESTS_NEED = {
     'Tests build throwaway folders under the system temp folder, call the local service over http on the loopback address and run node and git from the PATH.',
 };
 
+const RULES_ANOTHER_RULE_OWNS = {
+  rules: ['sonarjs/no-unused-vars'],
+  reason:
+    '@typescript-eslint/no-unused-vars owns unused names and keeps the underscore convention for a value left out on purpose; the copy ignores the convention.',
+};
+
 const RULES_REACT_ALREADY_ENFORCES = {
   rules: ['sonarjs/prefer-read-only-props'],
   reason:
@@ -248,7 +254,11 @@ export default tseslint.config(
     plugins: { sonarjs },
     rules: {
       ...sonarjs.configs.recommended.rules,
-      ...turnedOff(RULES_THE_TYPE_CHECKER_DECIDES, RULES_REACT_ALREADY_ENFORCES),
+      ...turnedOff(
+        RULES_THE_TYPE_CHECKER_DECIDES,
+        RULES_ANOTHER_RULE_OWNS,
+        RULES_REACT_ALREADY_ENFORCES,
+      ),
     },
   },
   {
