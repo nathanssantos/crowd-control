@@ -211,6 +211,63 @@ describe('connector conformance', () => {
     expect(await failedRules(forgetful)).toEqual(['cursor_moves_on']);
   });
 
+  it('a manifest that declares one source twice is caught', async () => {
+    const twice = connector();
+    const cards = { id: 'cards', name: 'Cards' };
+    expect(
+      await failedRules({ ...twice, manifest: { ...twice.manifest, sources: [cards, cards] } }),
+    ).toContain('manifest_is_complete');
+  });
+
+  it('a healthy read that reports a source in error is caught', async () => {
+    expect(
+      await failedRules(
+        connector(
+          withHealthy((result) => ({
+            ...result,
+            states: { cards: OK, notes: { state: 'error', message: 'down' } },
+          })),
+        ),
+      ),
+    ).toContain('result_follows_the_contract');
+  });
+
+  it('a partial failure that hides the failing source is caught', async () => {
+    const hiding = connector({
+      sync: (context) =>
+        Promise.resolve(
+          context.projectPath === 'partial'
+            ? { ...resultFor('partial'), states: { cards: OK, notes: OK } }
+            : resultFor(context.projectPath),
+        ),
+    });
+    expect(await failedRules(hiding)).toEqual(['failure_stays_in_its_source']);
+  });
+
+  it('a partial failure that drops the items of the sources that worked is caught', async () => {
+    const dropping = connector({
+      sync: (context) =>
+        Promise.resolve(
+          context.projectPath === 'partial'
+            ? { ...resultFor('partial'), items: [] }
+            : resultFor(context.projectPath),
+        ),
+    });
+    expect(await failedRules(dropping)).toEqual(['failure_stays_in_its_source']);
+  });
+
+  it('a markup item that disappears is caught', async () => {
+    const losing = connector({
+      sync: (context) =>
+        Promise.resolve(
+          context.projectPath === 'markup'
+            ? { ...resultFor('markup'), items: [] }
+            : resultFor(context.projectPath),
+        ),
+    });
+    expect(await failedRules(losing)).toEqual(['text_stays_text']);
+  });
+
   it('a connector that keeps nothing between reads is caught', async () => {
     expect(await failedRules(connector({ latest: () => null }))).toEqual([
       'latest_needs_no_source',
@@ -220,7 +277,7 @@ describe('connector conformance', () => {
 
 describe('running a sync', () => {
   it('a source that throws becomes an error of each of its sources, with the reason', async () => {
-    const result = await runSync(connector(), at('failing'), 'c0');
+    const result = await runSync({ connector: connector(), context: at('failing'), cursor: 'c0' });
     expect(result).toEqual({
       states: {
         cards: { state: 'error', message: 'HTTP 503' },
@@ -237,8 +294,18 @@ describe('running a sync', () => {
     const odd = connector({
       sync: () => Promise.resolve({ items: 'none' } as unknown as SyncResult),
     });
-    const result = await runSync(odd, at('healthy'), null);
+    const result = await runSync({ connector: odd, context: at('healthy'), cursor: null });
     expect(result.items).toEqual([]);
     expect(result.states.cards).toEqual({ state: 'error', message: UNKNOWN_FORMAT });
+  });
+
+  it('a throw that is not an Error still becomes an error state, with a generic reason', async () => {
+    const odd = connector({
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the case under test is a source that rejects with something that is not an Error
+      sync: () => Promise.reject('text'),
+    });
+    const result = await runSync({ connector: odd, context: at('healthy'), cursor: null });
+    expect(result.states.cards).toEqual({ state: 'error', message: 'unknown failure' });
+    expect(result.nextCursor).toBe('none');
   });
 });
