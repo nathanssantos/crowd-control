@@ -14,8 +14,15 @@ const HEADING = /^#{1,6}\s(.*)$/u;
 const ITEM = /^(?:[-*]|\d+\.)\s/u;
 const RULE_FOLDERS = ['.claude/rules', 'docs/rules'];
 const NOTE_FILE = /^[\w.-]+\.md$/u;
-const WRITING =
-  /outras? pessoas?|para pessoas|se escreve|descri[çc][ãa]o|mensage[mn]|t[íi]tulo|thread|\bPR\b|\bMR\b|nome de pessoa|citar pessoa|\bcommit|e-?mail|writing|description/iu;
+const WRITING_WORDS = [
+  /outras? pessoas?|para pessoas|se escreve|nome de pessoa|citar pessoa/iu,
+  /descri[çc][ãa]o|mensage[mn]|t[íi]tulo|thread/iu,
+  /\bPR\b|\bMR\b|\bcommit|e-?mail|writing|description/iu,
+];
+
+function aboutWriting(text: string): boolean {
+  return WRITING_WORDS.some((words) => words.test(text));
+}
 
 export function bounded(path: string, limit: number): string | null {
   if (!existsSync(path)) return null;
@@ -39,9 +46,13 @@ export function claudeMemoryIndex(configDirectory: string, projectPath: string):
   );
 }
 
+export interface ClaudeProject {
+  configDirectory: string;
+  projectPath: string;
+}
+
 export function claudeMemoryNote(
-  configDirectory: string,
-  projectPath: string,
+  { configDirectory, projectPath }: ClaudeProject,
   file: string,
 ): string {
   if (!NOTE_FILE.test(file))
@@ -96,10 +107,10 @@ function items(lines: readonly string[]): string[] {
 
 export function writingRulesIn(markdown: string, source: string): string | null {
   const kept = blocks(markdown).flatMap((section) => {
-    if (section.heading !== '' && WRITING.test(section.heading)) {
+    if (section.heading !== '' && aboutWriting(section.heading)) {
       return [[section.heading, ...section.lines].join('\n').trim()];
     }
-    return items(section.lines).filter((item) => WRITING.test(item));
+    return items(section.lines).filter((item) => aboutWriting(item));
   });
   if (kept.length === 0) return null;
   const text = kept.join('\n\n');

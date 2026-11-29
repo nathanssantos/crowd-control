@@ -395,7 +395,7 @@ export function createAssistantBrainServices(
     if (!folder) throw new Refused(`Não há projeto ${input.project ?? ''} na pasta dos projetos.`);
     return input.file === undefined
       ? (claudeMemoryIndex(claudeConfig(), folder.path) ?? 'O projeto não tem memória do Claude.')
-      : claudeMemoryNote(claudeConfig(), folder.path, input.file);
+      : claudeMemoryNote({ configDirectory: claudeConfig(), projectPath: folder.path }, input.file);
   };
   const carriesSecretValue = (input: unknown): boolean =>
     stringsIn(input).some((text) => mask.mask(text) !== text);
