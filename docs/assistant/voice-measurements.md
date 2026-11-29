@@ -731,9 +731,10 @@ the file is a single `.npy` and has to be downloaded whole before cutting.
 
 All voices come from Kokoro-82M (Apache-2.0), revision `f3ff3571`, the engine already in use. The catalog in
 `voice/src/assistant_voice/models.py` lists every American, British and Brazilian voice with its size and sha256;
-`voice/src/assistant_voice/voices.py` adds label, language, accent, gender and the model card grade. Setup still
-downloads only the three Portuguese voices. Any other voice is installed on request, with
-`python -m assistant_voice.setup --voice <id>` or the `voice.install` command, and is checked by size and sha256.
+`voice/src/assistant_voice/voices.py` holds the six voices the product offers, with label, language, accent,
+gender, the model card grade and the pace each was chosen at. Setup downloads all six. The `voice.install` command
+fetches one of them again when its file is missing; `python -m assistant_voice.setup --voice <id>` is a developer
+tool that fetches any voice of the engine's table. Every file is checked by size and sha256.
 
 - **Language follows the voice.** The first letter of the id picks it: `a` American English, `b` British English,
   `p` Brazilian Portuguese. Hearing stays Portuguese.
@@ -750,4 +751,10 @@ downloads only the three Portuguese voices. Any other voice is installed on requ
 - **Installed and rendered on 2026-11-29.** With the VPN off, the eleven English voices were downloaded and
   checked by size and sha256, and `python -m assistant_voice.measurement.voice_samples --out <folder>` rendered 27
   samples (24 English, 3 Portuguese). An earlier attempt failed the TLS certificate check behind the VPN; checks
-  stayed on. Nobody has judged the voices by ear yet: the grades above are the model card's.
+  stayed on.
+- **Chosen by ear on 2026-11-29.** The product offers the three British voices `bm_daniel` and `bm_george` at pace
+  0.95 and `bm_lewis` at 0.92, beside the three Portuguese voices at 1. The other eight English voices were heard and
+  left out, and their files and samples were removed. The engine's speed is the voice's pace times the `rate`
+  setting, so `rate` 1 sounds like the sample that was chosen. The samples tool now renders only the six offered
+  voices at their pace: two English sentences for each British voice and one Portuguese sentence for each
+  Portuguese voice.
