@@ -11,7 +11,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createTestBench } from '../testing.ts';
 import { type AssistantHost, createAssistantHost } from './assistant-host.ts';
 import {
-  CLICKS_PASS_MENU_ID,
   deferredVoice,
   type NativeVoice,
   type NativeVoiceStart,
@@ -225,20 +224,23 @@ describe('the real voice pipeline in the native mode', () => {
     expect(voice.calls.at(-1)).toBe('hide');
   });
 
-  it('letting clicks pass is a menu entry that flips the window and shows checked', async () => {
+  it('the menu has only the planned entries, and choosing one leaves the window taking clicks', async () => {
     const voice = fakeVoice();
-    const { status } = start(() => Promise.resolve({ available: true, voice }));
+    start(() => Promise.resolve({ available: true, voice }));
     await settle();
     voice.window({ kind: 'changed', state: windowState() });
-    voice.window({ kind: 'menu_selected', id: CLICKS_PASS_MENU_ID });
-    expect(voice.calls.at(-1)).toBe('interactive false');
-    voice.window({ kind: 'changed', state: windowState({ interactive: false }) });
-    expect(status().window.clicksPass).toBe(true);
-    const menu = voice.menus.at(-1) as { id?: string; checked?: boolean }[];
-    expect(menu.find((entry) => entry.id === CLICKS_PASS_MENU_ID)?.checked).toBe(true);
+    const menu = voice.menus.at(-1) as { id?: string }[];
+    expect(menu.flatMap((entry) => (entry.id === undefined ? [] : [entry.id]))).toEqual([
+      'window.maximize',
+      'window.fullScreen',
+      'window.compact',
+      'window.toggleAlwaysOnTop',
+      'window.hide',
+    ]);
+    const calls = voice.calls.length;
     voice.window({ kind: 'menu_selected', id: 'window.maximize' });
     voice.window({ kind: 'loaded', url: FACE.url });
-    expect(voice.calls.at(-1)).toBe('interactive false');
+    expect(voice.calls).toHaveLength(calls);
   });
 
   it('a settings change reaches the pipeline, and stopping the service stops it', async () => {

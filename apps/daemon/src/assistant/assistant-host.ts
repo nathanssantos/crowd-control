@@ -47,7 +47,6 @@ import { createLevelsBroadcast, type LevelsBroadcast } from './levels-broadcast.
 import { folderAssistants } from './folder-assistants.ts';
 import { createPersonaFile, type PersonaFile } from './persona-file.ts';
 import {
-  CLICKS_PASS_MENU_ID,
   deferredVoice,
   menuSignature,
   type NativeVoice,
@@ -250,9 +249,6 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
         nativeWindow = event.state;
         setWindow(windowStatusOf(event.state));
         sendMenu(event.state);
-      } else if (event.kind === 'menu_selected' && event.id === CLICKS_PASS_MENU_ID) {
-        const interactive = !(nativeWindow?.interactive ?? true);
-        void voiceRunning.setWindowInteractive(interactive).catch(warn('window clicks'));
       }
     });
 

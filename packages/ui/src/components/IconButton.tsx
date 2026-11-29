@@ -9,8 +9,10 @@ export type IconButtonVariant = 'ghost' | 'outline';
 export type IconButtonSize = ControlSize;
 
 const VARIANT_CLASSES: Record<IconButtonVariant, string> = {
-  ghost: 'border-transparent bg-transparent hover:bg-raised active:bg-line',
-  outline: 'border-line-strong bg-surface hover:bg-raised active:bg-line',
+  ghost:
+    'border-transparent bg-transparent hover:bg-raised active:bg-line [&:has([data-window-hover])]:bg-raised',
+  outline:
+    'border-line-strong bg-surface hover:bg-raised active:bg-line [&:has([data-window-hover])]:bg-raised',
 };
 
 export interface IconButtonProps extends Omit<ComponentProps<'button'>, 'aria-label' | 'children'> {
@@ -19,6 +21,7 @@ export interface IconButtonProps extends Omit<ComponentProps<'button'>, 'aria-la
   variant?: IconButtonVariant;
   size?: IconButtonSize;
   tooltip?: boolean | string;
+  touchSquare?: boolean;
 }
 
 export function IconButton({
@@ -27,6 +30,7 @@ export function IconButton({
   variant = 'ghost',
   size = 'md',
   tooltip = true,
+  touchSquare = true,
   className,
   type,
   ...rest
@@ -41,7 +45,7 @@ export function IconButton({
         FOCUS_RING,
         VARIANT_CLASSES[variant],
         CONTROL_SQUARES[size],
-        TOUCH_SQUARE,
+        touchSquare && TOUCH_SQUARE,
         className,
       )}
       {...rest}

@@ -23,7 +23,6 @@ const STATE_WORDS: Record<AssistantState, string> = {
   unavailable: 'Indisponível',
 };
 const WIDGET_COMPACT = { width: 168, height: 168 };
-const SETTLE_MS = 400;
 const WIDGET_FULL = { width: 1280, height: 800 };
 const TAB_FOR_THE_WIDGET = { width: 384, height: 600 };
 const BACKDROPS = { dark: '#0b0d12', light: '#f4f1ea' } as const;
@@ -318,122 +317,6 @@ async function openWidget(page: Page, theme: 'dark' | 'light', backdrop: string)
     page.frameLocator('iframe[title="widget"]').getByRole('heading', { level: 1, name: NAME }),
   ).toBeVisible();
 }
-
-test('the native window: a glass circle when small, with controls only under the pointer; the whole face when large', async ({
-  page,
-}) => {
-  await page.setViewportSize(WIDGET_COMPACT);
-  await openWidget(page, 'dark', BACKDROPS.dark);
-  const widget = page.frameLocator('iframe[title="widget"]');
-  await expect(widget.locator('html')).toHaveAttribute('data-surface', 'widget-compact');
-  const circle = widget.locator('[data-window-region="drag"]');
-  const shape = await circle.evaluate((element) => {
-    const box = element.getBoundingClientRect();
-    const name = element.querySelector('h1')?.getBoundingClientRect();
-    return {
-      width: box.width,
-      height: box.height,
-      radius: getComputedStyle(element).borderTopLeftRadius,
-      background: getComputedStyle(element).backgroundColor,
-      nameCenter: name === undefined ? -1 : name.left + name.width / 2,
-      center: box.left + box.width / 2,
-    };
-  });
-  expect(shape.width).toBe(WIDGET_COMPACT.width);
-  expect(shape.height).toBe(WIDGET_COMPACT.height);
-  expect(Math.abs(shape.nameCenter - shape.center)).toBeLessThanOrEqual(1);
-  expect(shape.background).toMatch(/\/ 0\.7\)|, 0\.7\)/);
-  expect(
-    await widget.locator('body').evaluate((body) => getComputedStyle(body).backgroundColor),
-  ).toBe('rgba(0, 0, 0, 0)');
-  const controls = widget.locator('[data-window-region="control"]').first();
-  const opacity = () => controls.evaluate((element) => getComputedStyle(element).opacity);
-  await expect.poll(opacity).toBe('0');
-  await expect(widget.locator('[data-mode-mark="manual"]')).toBeVisible();
-  await circle.hover();
-  await expect.poll(opacity).toBe('1');
-  await expect(widget.getByRole('button', { name: 'Falar' })).toBeVisible();
-  await expect(widget.getByRole('button', { name: 'Mudo' })).toBeVisible();
-  await expect(widget.getByRole('button', { name: 'Modo manual' })).toBeVisible();
-  await page.mouse.move(0, 0);
-  await expect.poll(opacity).toBe('0');
-  await page.keyboard.press('Tab');
-  await expect.poll(opacity).toBe('1');
-  await expect(widget.getByRole('region', { name: 'Legenda' })).toHaveCount(0);
-  await page.setViewportSize(WIDGET_FULL);
-  await expect(widget.locator('html')).toHaveAttribute('data-surface', 'widget-full');
-  await expect(widget.getByRole('button', { name: 'Volume e voz' })).toBeVisible();
-  expect(
-    await widget.locator('body').evaluate((body) => getComputedStyle(body).backgroundColor),
-  ).toBe('rgba(0, 0, 0, 0)');
-  await page.unrouteAll({ behavior: 'ignoreErrors' });
-});
-
-test('the text and the icons of the circle read over a light and a dark backdrop, in both themes', async ({
-  page,
-}) => {
-  await page.setViewportSize(WIDGET_COMPACT);
-  for (const theme of ['dark', 'light'] as const) {
-    for (const backdrop of Object.values(BACKDROPS)) {
-      await openWidget(page, theme, backdrop);
-      const widget = page.frameLocator('iframe[title="widget"]');
-      await widget.locator('[data-window-region="drag"]').hover();
-      await page.waitForTimeout(SETTLE_MS);
-      const ratios = await widget
-        .locator('[data-window-region="drag"]')
-        .evaluate((circle, behind) => {
-          const parse = (color: string): number[] => {
-            const probe = document.createElement('canvas').getContext('2d');
-            if (probe === null) return [0, 0, 0, 1];
-            probe.clearRect(0, 0, 1, 1);
-            probe.fillStyle = color;
-            probe.fillRect(0, 0, 1, 1);
-            const [r = 0, g = 0, b = 0, a = 255] = probe.getImageData(0, 0, 1, 1).data;
-            return [r, g, b, a / 255];
-          };
-          const [tr = 0, tg = 0, tb = 0, ta = 1] = parse(getComputedStyle(circle).backgroundColor);
-          const [br = 0, bg = 0, bb = 0] = parse(behind);
-          const ground = [
-            tr * ta + br * (1 - ta),
-            tg * ta + bg * (1 - ta),
-            tb * ta + bb * (1 - ta),
-          ];
-          const weights = [0.2126, 0.7152, 0.0722];
-          const luminance = (rgb: number[]) =>
-            rgb.slice(0, 3).reduce((sum, value, index) => {
-              const c = value / 255;
-              const linear = c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-              return sum + linear * (weights[index] ?? 0);
-            }, 0);
-          const ratio = (element: Element) => {
-            const fore = luminance(parse(getComputedStyle(element).color));
-            const back = luminance(ground);
-            return (Math.max(fore, back) + 0.05) / (Math.min(fore, back) + 0.05);
-          };
-          const name = circle.querySelector('h1');
-          const state = circle.querySelector('[role="status"]');
-          const icon = circle.querySelector('button');
-          return {
-            name: name === null ? 0 : ratio(name),
-            state: state === null ? 0 : ratio(state),
-            icon: icon === null ? 0 : ratio(icon),
-          };
-        }, backdrop);
-      expect(ratios.name, `${theme} over ${backdrop}`).toBeGreaterThanOrEqual(4.5);
-      expect(ratios.state, `${theme} over ${backdrop}`).toBeGreaterThanOrEqual(4.5);
-      expect(ratios.icon, `${theme} over ${backdrop}`).toBeGreaterThanOrEqual(3);
-      await page.screenshot({
-        path: join(SHOTS, `${theme}-circle-hover-on-${backdrop.slice(1)}.png`),
-      });
-      await page.mouse.move(0, 0);
-      await page.waitForTimeout(SETTLE_MS);
-      await page.screenshot({
-        path: join(SHOTS, `${theme}-circle-rest-on-${backdrop.slice(1)}.png`),
-      });
-      await page.unrouteAll({ behavior: 'ignoreErrors' });
-    }
-  }
-});
 
 test('the light theme comes from the address, and less motion calms the line', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });

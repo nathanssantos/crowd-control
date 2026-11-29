@@ -25,8 +25,6 @@ export type NativeVoiceStart =
   | { available: true; voice: NativeVoice }
   | { available: false; reason: PipelineUnavailableReason; detail: string };
 
-export const CLICKS_PASS_MENU_ID = 'assistant.clicksPass';
-
 const PROBLEM_OF_REASON: Record<PipelineUnavailableReason, VoiceProblem> = {
   helper_missing: 'helper_missing',
   voice_environment_missing: 'voice_environment_missing',
@@ -84,12 +82,6 @@ export function windowMenu(state: NativeWindowState | null): MenuEntries {
       id: 'window.toggleAlwaysOnTop',
       label: 'Sempre na frente',
       checked: state?.alwaysOnTop ?? false,
-    },
-    { separator: true },
-    {
-      id: CLICKS_PASS_MENU_ID,
-      label: 'Deixar os cliques passarem',
-      checked: state === null ? false : !state.interactive,
     },
     { separator: true },
     { id: 'window.hide', label: 'Esconder' },

@@ -78,7 +78,7 @@ const LINE_HEIGHT = 'h-36';
 const PRESSED = 'aria-pressed:text-accent';
 const MUTED = 'aria-pressed:text-attention-ink';
 const CIRCLE_FADE =
-  '[mask-image:radial-gradient(closest-side,black_30%,transparent_85%)] [-webkit-mask-image:radial-gradient(closest-side,black_30%,transparent_85%)]';
+  '[mask-image:radial-gradient(closest-side,black_30%,transparent_72%)] [-webkit-mask-image:radial-gradient(closest-side,black_30%,transparent_72%)]';
 const RECORDING = 'aria-pressed:text-accent aria-pressed:ring-2 aria-pressed:ring-accent';
 
 const LIVELY: ReadonlySet<AssistantState> = new Set(['listening', 'speaking', 'waiting']);
@@ -309,6 +309,7 @@ export function AssistantPage() {
   const holding = useRef(false);
   const volumeId = useId();
   const [volumeOpen, setVolumeOpen] = useState(false);
+  const [pointerInside, setPointerInside] = useState(false);
   const [modeHeard, setModeHeard] = useState<Autonomy | null>(null);
   const shownMode = useRef<Autonomy>(settings.autonomy);
   useEffect(() => {
@@ -353,10 +354,10 @@ export function AssistantPage() {
   const talkButton = (
     <IconButton
       label={words.talk}
+      touchSquare={!compact}
       tooltip={words.talkHint}
       size="sm"
       className={cx('touch-none select-none', RECORDING)}
-      data-window-region="control"
       aria-pressed={status.talk !== 'none'}
       disabled={blocked}
       onPointerDown={press}
@@ -372,12 +373,12 @@ export function AssistantPage() {
   const muteButton = (
     <IconButton
       label={words.mute}
+      touchSquare={!compact}
       tooltip={words.muteHint(status.muted)}
       size="sm"
       className={MUTED}
       aria-pressed={status.muted}
       disabled={status.reason !== null}
-      data-window-region="control"
       onClick={() => {
         actions.mute(!status.muted);
       }}
@@ -389,12 +390,12 @@ export function AssistantPage() {
   const modeButton = (
     <IconButton
       label={words.modeLabel(auto)}
+      touchSquare={!compact}
       tooltip={words.modeHint(auto)}
       size="sm"
       className={PRESSED}
       aria-pressed={auto}
       disabled={saver.saving}
-      data-window-region="control"
       onClick={() => {
         save({ autonomy: auto ? 'manual' : 'auto' });
       }}
@@ -422,8 +423,15 @@ export function AssistantPage() {
     return (
       <div className="grid h-full place-items-center">
         <div
-          data-window-region="drag"
-          className="group relative grid size-[min(100vw,100vh)] place-items-center overflow-hidden rounded-full bg-canvas/70 [-webkit-app-region:drag]"
+          data-window-drag=""
+          data-pointer-inside={pointerInside ? 'true' : 'false'}
+          onPointerEnter={() => {
+            setPointerInside(true);
+          }}
+          onPointerLeave={() => {
+            setPointerInside(false);
+          }}
+          className="group relative grid size-[min(100vw,100vh)] place-items-center overflow-hidden rounded-full bg-canvas/70"
         >
           <div
             className={cx(
@@ -437,7 +445,12 @@ export function AssistantPage() {
           <h1 className="absolute top-[18%] max-w-[70%] truncate text-sm font-semibold tracking-title">
             {settings.name}
           </h1>
-          <div className="absolute bottom-[22%] flex items-center gap-1 transition-opacity duration-150 group-focus-within:opacity-0 group-hover:opacity-0">
+          <div
+            className={cx(
+              'absolute bottom-[22%] flex items-center gap-1 transition-opacity duration-150 group-focus-within:opacity-0',
+              pointerInside && 'opacity-0',
+            )}
+          >
             <span aria-hidden="true" className="text-ink" data-mode-mark={settings.autonomy}>
               {auto ? <AutoModeIcon size="small" /> : <ManualModeIcon size="small" />}
             </span>
@@ -449,8 +462,12 @@ export function AssistantPage() {
             />
           </div>
           <div
-            data-window-region="control"
-            className="absolute bottom-[18%] flex items-center gap-0.5 rounded-full opacity-0 transition-opacity duration-150 [-webkit-app-region:no-drag] group-focus-within:opacity-100 group-hover:opacity-100"
+            data-window-no-drag=""
+            data-controls=""
+            className={cx(
+              'absolute bottom-[18%] flex items-center gap-0.5 rounded-full transition-opacity duration-150 group-focus-within:opacity-100',
+              pointerInside ? 'opacity-100' : 'opacity-0',
+            )}
           >
             {talkButton}
             {muteButton}
@@ -464,11 +481,8 @@ export function AssistantPage() {
 
   return (
     <div
-      data-window-region={surface === 'widget-full' ? 'drag' : undefined}
-      className={cx(
-        'h-full overflow-y-auto',
-        surface === 'widget-full' && 'bg-canvas/70 [-webkit-app-region:drag]',
-      )}
+      {...(surface === 'widget-full' ? { 'data-window-drag': '' } : {})}
+      className="h-full overflow-y-auto"
     >
       <div
         className={cx(

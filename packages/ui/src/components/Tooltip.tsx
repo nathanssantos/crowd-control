@@ -1,5 +1,5 @@
 import { Tooltip as RadixTooltip } from 'radix-ui';
-import type { ReactNode } from 'react';
+import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 
 const OPEN_DELAY_MS = 300;
 
@@ -10,10 +10,31 @@ export interface TooltipProps {
 }
 
 export function Tooltip({ content, children, side = 'top' }: TooltipProps) {
+  const [open, setOpen] = useState(false);
+  const opening = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stopOpening = () => {
+    if (opening.current !== null) clearTimeout(opening.current);
+    opening.current = null;
+  };
+  useEffect(() => stopOpening, []);
+  const relayedEnter = (event: PointerEvent) => {
+    if (event.isTrusted) return;
+    stopOpening();
+    opening.current = setTimeout(() => {
+      setOpen(true);
+    }, OPEN_DELAY_MS);
+  };
+  const relayedLeave = (event: PointerEvent) => {
+    if (event.isTrusted) return;
+    stopOpening();
+    setOpen(false);
+  };
   return (
     <RadixTooltip.Provider delayDuration={OPEN_DELAY_MS}>
-      <RadixTooltip.Root>
-        <RadixTooltip.Trigger asChild>{children}</RadixTooltip.Trigger>
+      <RadixTooltip.Root open={open} onOpenChange={setOpen}>
+        <RadixTooltip.Trigger asChild onPointerEnter={relayedEnter} onPointerLeave={relayedLeave}>
+          {children}
+        </RadixTooltip.Trigger>
         <RadixTooltip.Portal>
           <RadixTooltip.Content
             side={side}
