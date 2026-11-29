@@ -5,6 +5,7 @@ export {
   type ConnectorServer,
   type ConnectorTool,
   type ConnectorToolAnnotations,
+  hostOf,
   mcpToolId,
   NO_FACTS,
   type PathFacts,

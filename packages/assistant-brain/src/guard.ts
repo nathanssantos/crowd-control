@@ -10,17 +10,38 @@ import { NO_FACTS } from '@crowd-control/assistant-gate';
 export type GatePort = Pick<AssistantGate, 'startTurn' | 'screen' | 'setConnectorTools'>;
 export type FactsOf = (call: ToolCall) => Promise<CallFacts>;
 export type BeforeGate = (call: ToolCall) => Promise<string | null>;
+export type InputRewrite =
+  | { kind: 'unchanged' }
+  | { kind: 'rewritten'; input: Record<string, unknown> }
+  | { kind: 'refused'; reason: string };
+export type RewriteInput = (call: ToolCall) => Promise<InputRewrite>;
+export type AfterTool = (call: ToolCall, response: unknown) => unknown;
+
+export interface ScreeningOptions {
+  gate: GatePort;
+  factsOf: FactsOf | null;
+  beforeGate?: BeforeGate | null;
+  rewriteInput?: RewriteInput | null;
+}
+
+const REFUSAL_INSTRUCTIONS: Readonly<Partial<Record<string, string>>> = {
+  blind_typing:
+    'Refused by the assistant gate (blind_typing): it does not know where this text goes. Read the page (read_page, find or browser_snapshot), click the field by its ref, then type.',
+  unknown_page:
+    'Refused by the assistant gate (unknown_page): the address of this tab is not known. Call tabs_context_mcp first, then type.',
+};
 
 const NO_PROMPT_ANSWERED =
   'No permission prompt is answered here. The assistant gate decides every call before this point.';
 const SKILL_SHELL_REFUSED = 'Skills do not run shell commands in the assistant session.';
 
-function allow(): HookJSONOutput {
+function allow(updatedInput: Record<string, unknown> | null = null): HookJSONOutput {
   return {
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
       permissionDecision: 'allow',
       permissionDecisionReason: 'Released by the assistant gate.',
+      ...(updatedInput === null ? {} : { updatedInput }),
     },
   };
 }
@@ -40,7 +61,10 @@ export function messageForTheModel(toolName: string, outcome: ScreenOutcome): st
     case 'run':
       return 'Released by the assistant gate.';
     case 'refused':
-      return `Refused by the assistant gate (${outcome.reason}). Do not try another way to do the same thing.`;
+      return (
+        REFUSAL_INSTRUCTIONS[outcome.reason] ??
+        `Refused by the assistant gate (${outcome.reason}). Do not try another way to do the same thing.`
+      );
     case 'hand_off':
       return `Only the person answers this, on the screen. To help, call ${outcome.handOff.toolName} with ${JSON.stringify(outcome.handOff.input)}.`;
     case 'held': {
@@ -53,11 +77,8 @@ export function messageForTheModel(toolName: string, outcome: ScreenOutcome): st
   }
 }
 
-export function screenEveryToolCall(
-  gate: GatePort,
-  factsOf: FactsOf | null,
-  beforeGate: BeforeGate | null = null,
-): HookCallback {
+export function screenEveryToolCall(options: ScreeningOptions): HookCallback {
+  const { gate, factsOf, beforeGate = null, rewriteInput = null } = options;
   return async (input) => {
     if (input.hook_event_name !== 'PreToolUse') return {};
     const call: ToolCall = { toolName: input.tool_name, input: input.tool_input };
@@ -65,7 +86,24 @@ export function screenEveryToolCall(
     if (held !== null) return deny(held);
     const facts = factsOf ? await factsOf(call) : NO_FACTS;
     const outcome = await gate.screen(call, facts);
-    return outcome.verdict === 'run' ? allow() : deny(messageForTheModel(call.toolName, outcome));
+    if (outcome.verdict !== 'run') return deny(messageForTheModel(call.toolName, outcome));
+    const rewrite = rewriteInput ? await rewriteInput(call) : { kind: 'unchanged' as const };
+    if (rewrite.kind === 'refused') return deny(rewrite.reason);
+    return allow(rewrite.kind === 'rewritten' ? rewrite.input : null);
+  };
+}
+
+export function observeEveryToolResult(afterTool: AfterTool): HookCallback {
+  return (input) => {
+    if (input.hook_event_name !== 'PostToolUse') return Promise.resolve({});
+    const replaced = afterTool(
+      { toolName: input.tool_name, input: input.tool_input },
+      input.tool_response,
+    );
+    if (replaced === undefined) return Promise.resolve({});
+    return Promise.resolve({
+      hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput: replaced },
+    });
   };
 }
 

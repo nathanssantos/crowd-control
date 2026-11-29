@@ -10,11 +10,14 @@ import {
 } from '@anthropic-ai/claude-agent-sdk';
 import { probeEnvironment } from '@crowd-control/account-probe';
 import {
+  type AfterTool,
   type BeforeGate,
   type FactsOf,
   type GatePort,
   refuseEveryPrompt,
   refuseSkillShell,
+  observeEveryToolResult,
+  type RewriteInput,
   screenEveryToolCall,
 } from './guard.ts';
 import { settledMcpServers } from './connectors.ts';
@@ -46,6 +49,8 @@ export interface SessionSettings {
   gate: GatePort;
   factsOf: FactsOf | null;
   beforeGate?: BeforeGate | null;
+  rewriteInput?: RewriteInput | null;
+  afterTool?: AfterTool | null;
   parentEnvironment: NodeJS.ProcessEnv;
   resume: string | null;
   persistSession: boolean;
@@ -76,10 +81,18 @@ export function assistantSessionOptions(settings: SessionSettings): Options {
           timeout: GATE_HOOK_TIMEOUT_SECONDS,
           onFailure: 'block',
           hooks: [
-            screenEveryToolCall(settings.gate, settings.factsOf, settings.beforeGate ?? null),
+            screenEveryToolCall({
+              gate: settings.gate,
+              factsOf: settings.factsOf,
+              beforeGate: settings.beforeGate ?? null,
+              rewriteInput: settings.rewriteInput ?? null,
+            }),
           ],
         },
       ],
+      ...(settings.afterTool
+        ? { PostToolUse: [{ hooks: [observeEveryToolResult(settings.afterTool)] }] }
+        : {}),
       PreSkillShellCommand: [{ onFailure: 'block', hooks: [refuseSkillShell] }],
     },
     includePartialMessages: true,
@@ -130,6 +143,8 @@ export interface AssistantBrainOptions {
   gate: GatePort;
   factsOf?: FactsOf;
   beforeGate?: BeforeGate;
+  rewriteInput?: RewriteInput;
+  afterTool?: AfterTool;
   parentEnvironment?: NodeJS.ProcessEnv;
   resume?: string | null;
   persistSession?: boolean;
@@ -222,6 +237,8 @@ export function createAssistantBrain(options: AssistantBrainOptions): AssistantB
           gate,
           factsOf: options.factsOf ?? null,
           beforeGate: options.beforeGate ?? null,
+          rewriteInput: options.rewriteInput ?? null,
+          afterTool: options.afterTool ?? null,
           parentEnvironment: options.parentEnvironment ?? process.env,
           resume: sessionId,
           persistSession: options.persistSession ?? true,
