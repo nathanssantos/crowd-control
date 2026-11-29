@@ -156,6 +156,10 @@
     color: var(--color-ink);
   }
 
+  [data-radix-popper-content-wrapper]:has(> [data-tooltip-placement='over']) {
+    pointer-events: none;
+  }
+
   button:not(:disabled),
   summary,
   label[for],
