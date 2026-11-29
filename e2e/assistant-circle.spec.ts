@@ -198,18 +198,16 @@ test('the line fades before the edge of the circle, and a drawn sign gets the wi
   page,
 }) => {
   const widget = await openCircle(page, 'dark', BACKDROPS.dark);
-  const mask = () =>
-    widget.locator('canvas').evaluate((canvas) => {
+  const maskWith = (sign: 'none' | 'drawing') =>
+    widget.locator('canvas').evaluate((canvas, drawn) => {
+      canvas.setAttribute('data-sign', drawn);
       const holder = canvas.parentElement;
       if (holder === null) return '';
       const style = getComputedStyle(holder);
       return style.maskImage || style.getPropertyValue('-webkit-mask-image');
-    });
-  expect(await mask()).toMatch(/72%/);
-  await widget.locator('canvas').evaluate((canvas) => {
-    canvas.setAttribute('data-sign', 'drawing');
-  });
-  expect(await mask()).toMatch(/75%/);
+    }, sign);
+  expect(await maskWith('none')).toMatch(/72%/);
+  expect(await maskWith('drawing')).toMatch(/75%/);
 });
 
 test('the controls come with the pointer the window relays, leave with it, and show for the keyboard', async ({
