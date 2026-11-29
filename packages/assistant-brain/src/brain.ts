@@ -1,7 +1,9 @@
 import {
   BUILTIN_TOOL_NAMES,
+  type EffortLevel,
   type McpClaudeAIProxyServerConfig,
   type McpServerConfig,
+  type ModelInfo,
   type Options,
   query,
   type Query,
@@ -43,6 +45,7 @@ export interface SessionSettings {
   dataDirectory: string;
   configDirectory: string | null;
   model: string;
+  effort?: EffortLevel | null;
   persona: Persona;
   mcpServers: Record<string, AssistantMcpServer>;
   chrome: boolean;
@@ -64,6 +67,9 @@ export function assistantSessionOptions(settings: SessionSettings): Options {
       [TOOL_SEARCH_VARIABLE]: 'true',
     },
     model: settings.model,
+    ...(settings.effort === undefined || settings.effort === null
+      ? {}
+      : { effort: settings.effort }),
     systemPrompt: systemPrompt(settings.persona),
     tools: [TOOL_SEARCH],
     allowedTools: [],
@@ -130,6 +136,34 @@ export interface BrainHandlers {
   onFailed(message: string): void;
   onClosed(): void;
   onCompacted?(): void;
+  onModels?(models: readonly ModelChoice[]): void;
+  onWarning?(text: string): void;
+}
+
+export interface ModelChoice {
+  id: string;
+  label: string;
+  resolved: string | null;
+  effortLevels: readonly EffortLevel[];
+}
+
+function choiceOf(model: ModelInfo): ModelChoice {
+  return {
+    id: model.value,
+    label: model.displayName,
+    resolved: model.resolvedModel ?? null,
+    effortLevels: model.supportsEffort === true ? (model.supportedEffortLevels ?? []) : [],
+  };
+}
+
+export function acceptedEffort(
+  models: readonly ModelChoice[] | null,
+  model: string,
+  effort: EffortLevel | null,
+): EffortLevel | null {
+  if (effort === null || models === null) return null;
+  const choice = models.find((known) => known.id === model || known.resolved === model);
+  return choice?.effortLevels.includes(effort) === true ? effort : null;
 }
 
 export interface AssistantBrainOptions {
@@ -137,6 +171,8 @@ export interface AssistantBrainOptions {
   dataDirectory: string;
   configDirectory: string | null;
   model: string;
+  effort?: EffortLevel | null;
+  knownModels?: readonly ModelChoice[] | null;
   persona: Persona;
   mcpServers?: Record<string, AssistantMcpServer>;
   chrome?: boolean;
@@ -162,6 +198,7 @@ export interface AssistantBrain {
   send(turn: AssistantTurn): void;
   cancel(): Promise<void>;
   changeModel(model: string): Promise<void>;
+  changeEffort(effort: EffortLevel | null): Promise<void>;
   changePersona(persona: Persona): void;
   changeAccount(account: AccountTools): void;
   close(): void;
@@ -208,6 +245,8 @@ export function createAssistantBrain(options: AssistantBrainOptions): AssistantB
   const { handlers, gate } = options;
   let persona = options.persona;
   let model = options.model;
+  let wantedEffort = options.effort ?? null;
+  let models: readonly ModelChoice[] | null = options.knownModels ?? null;
   let account: AccountTools = {
     configDirectory: options.configDirectory,
     mcpServers: options.mcpServers ?? {},
@@ -231,6 +270,7 @@ export function createAssistantBrain(options: AssistantBrainOptions): AssistantB
           dataDirectory: options.dataDirectory,
           configDirectory: account.configDirectory,
           model,
+          effort: effortFor(model),
           persona,
           mcpServers: account.mcpServers,
           chrome: account.chrome,
@@ -295,6 +335,27 @@ export function createAssistantBrain(options: AssistantBrainOptions): AssistantB
     }
   }
 
+  function effortFor(chosenModel: string): EffortLevel | null {
+    const accepted = acceptedEffort(models, chosenModel, wantedEffort);
+    if (accepted === null && wantedEffort !== null && models !== null) {
+      handlers.onWarning?.(
+        `The model ${chosenModel} does not accept the effort ${wantedEffort}; the model default is used.`,
+      );
+    }
+    return accepted;
+  }
+
+  async function listModels(running: Query): Promise<void> {
+    const listed = (await running.supportedModels().catch(() => null))?.map(choiceOf) ?? null;
+    if (listed === null || closed) return;
+    const firstList = models === null;
+    models = listed;
+    handlers.onModels?.(listed);
+    if (firstList && wantedEffort !== null) {
+      await running.applyFlagSettings({ effortLevel: effortFor(model) }).catch(() => undefined);
+    }
+  }
+
   function handle(message: SDKMessage): void {
     if (message.type === 'system' && message.subtype === 'compact_boundary') {
       handlers.onCompacted?.();
@@ -302,6 +363,7 @@ export function createAssistantBrain(options: AssistantBrainOptions): AssistantB
     }
     if (message.type === 'system' && message.subtype === 'init') {
       sessionId = message.session_id;
+      void listModels(current.running);
       handlers.onInit({
         sessionId: message.session_id,
         model: message.model,
@@ -380,7 +442,15 @@ export function createAssistantBrain(options: AssistantBrainOptions): AssistantB
     },
     async changeModel(next) {
       model = next;
-      if (!closed) await current.running.setModel(next);
+      if (closed) return;
+      await current.running.setModel(next);
+      if (wantedEffort !== null) {
+        await current.running.applyFlagSettings({ effortLevel: effortFor(next) });
+      }
+    },
+    async changeEffort(next) {
+      wantedEffort = next;
+      if (!closed) await current.running.applyFlagSettings({ effortLevel: effortFor(model) });
     },
     changePersona(next) {
       persona = next;

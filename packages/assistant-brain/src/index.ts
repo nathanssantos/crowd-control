@@ -1,4 +1,5 @@
 export {
+  acceptedEffort,
   type AccountTools,
   type AssistantBrain,
   type AssistantBrainOptions,
@@ -10,6 +11,7 @@ export {
   type BrainTurnResult,
   type ContextUsage,
   createAssistantBrain,
+  type ModelChoice,
   type SessionSettings,
 } from './brain.ts';
 export {
