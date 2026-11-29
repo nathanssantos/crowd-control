@@ -98,7 +98,7 @@ const WATERMARK_WIDTH = 68;
 const WATERMARK_HEIGHT = 42;
 const WATERMARK_LARGEST_PX = 96;
 const DEFAULT_EFFORT = 'default';
-const NOT_SEEN_YET = 'not-seen-yet';
+const NOT_READ_YET = 'not-read-yet';
 const FADES_IN = 'transition-opacity duration-150 group-focus-within:opacity-100';
 const ICON_HALO =
   '[&_svg]:[filter:drop-shadow(0_0_1px_var(--color-canvas))_drop-shadow(0_0_3px_var(--color-canvas))]';
@@ -396,7 +396,7 @@ function useModelChoice({ settings, attached, saver, actions }: ModelChoiceSourc
   return {
     ...options,
     models,
-    modelLabel: options.currentModel?.label ?? options.model ?? words.notSeenYet,
+    modelLabel: options.currentModel?.label ?? options.model ?? words.notReadYet,
     saving: options.target === 'settings' && saver.saving,
     readOnlyReason: options.target === 'read_only' ? words.optionsReadOnly : null,
     save: (patch: OptionsPatch) => {
@@ -408,7 +408,7 @@ function useModelChoice({ settings, attached, saver, actions }: ModelChoiceSourc
 function effortLabelOf(choice: ModelChoice): string {
   const unseen = choice.target !== 'settings' && choice.model === null;
   return unseen && choice.effortShown === null
-    ? words.notSeenYet
+    ? words.notReadYet
     : effortNameOf(choice.effortShown);
 }
 
@@ -647,7 +647,7 @@ function EffortSelect({ choice }: ChoiceControlProps) {
 
 function ModelSelect({ choice }: ChoiceControlProps) {
   const { models, currentModel, modelLabel } = choice;
-  const shown = choice.model ?? NOT_SEEN_YET;
+  const shown = choice.model ?? NOT_READ_YET;
   return (
     <Select
       label={controlNameOf(choice, words.modelLabel)}
@@ -841,6 +841,7 @@ function ConversationTooltip({
   const attached = status.projectConversation;
   return (
     <Tooltip
+      placement="over"
       disabled={attached === null}
       content={
         attached === null ? null : <ConversationSummary attached={attached} choice={choice} />

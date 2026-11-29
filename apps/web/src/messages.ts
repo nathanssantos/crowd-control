@@ -656,7 +656,7 @@ export const messages = {
       max: 'Máximo',
     } as Record<string, string>,
     modelControl: (model: string) => `Modelo: ${model}`,
-    notSeenYet: 'ainda não visto',
+    notReadYet: 'ainda não lido',
     optionsReadOnly: 'Essa conversa roda fora do VS Code: o modelo e o esforço não mudam daqui.',
     readOnlyControl: (control: string, reason: string) => `${control}. ${reason}`,
     modelHint: (model: string, next: string) => `Modelo: ${model}. Clique para ${next}.`,

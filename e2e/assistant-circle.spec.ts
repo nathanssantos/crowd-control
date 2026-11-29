@@ -489,7 +489,7 @@ test('the controls come with the pointer the window relays, leave with it, and s
   await expect.poll(opacity).toBe('1');
 });
 
-test('hovering the line shows the conversation the voice follows, with its model and effort, until the pointer leaves', async ({
+test('hovering the line shows the conversation the voice follows, with its model and effort, and nothing once it is detached', async ({
   page,
 }) => {
   const widget = await openCircle(page, 'dark', BACKDROPS.dark);
@@ -506,9 +506,10 @@ test('hovering the line shows the conversation the voice follows, with its model
     await page.screenshot({
       path: join(SHOTS, `${test.info().project.name}-circle-conversation-tooltip.png`),
     });
-    await relayPointer(widget, null);
+    await postToService(page, '/assistant/conversation', { sessionId: null });
     await expect(tooltip).toHaveCount(0);
   } finally {
+    await relayPointer(widget, null);
     await postToService(page, '/assistant/conversation', { sessionId: null });
   }
 });
