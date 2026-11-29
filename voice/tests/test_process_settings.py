@@ -26,7 +26,7 @@ def test_glossary_and_utterance_terms_reach_the_request_prompt():
         ({"wakePhrases": ["ei você"]}, "wakePhrases"),
         ({"wakePhrases": []}, "wakePhrases"),
         ({"name": "!!"}, "name"),
-        ({"voice": "af_heart"}, "voice"),
+        ({"voice": "xx_nobody"}, "voice"),
         ({"playbackSampleRate": 44100}, "playbackSampleRate"),
         ({"followUpSeconds": 0}, "followUpSeconds"),
         ({"echoCancelled": "yes"}, "echoCancelled"),
@@ -66,3 +66,7 @@ def test_the_end_of_speech_silence_defaults_to_a_second_and_stays_within_bounds(
     for refused in (399, 3001, 1.5, True, "1000"):
         with pytest.raises(ConfigurationError):
             configure(BASE, {"endOfSpeechMs": refused})
+
+
+def test_an_english_voice_is_a_valid_voice():
+    assert configure(BASE, {"voice": "bm_george"}).voice == "bm_george"

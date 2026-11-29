@@ -40,6 +40,7 @@ class TranscriptionJob:
     end_time: float
     utterance_id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
     utterance_terms: tuple[str, ...] = ()
+    continuation: bool = False
 
 
 LITTLE_VOICE = "littleVoice"
@@ -59,6 +60,7 @@ class _PushToTalk:
     opened_at: float = 0.0
     timeout_seconds: float = DEFAULT_TAP_TIMEOUT_SECONDS
     end_of_speech_ms: int | None = None
+    continuation: bool = False
     started_speaking: bool = False
     voiced_frames: int = 0
     voiced_run: int = 0
@@ -248,6 +250,7 @@ class VoiceEngine:
         mode: str = HOLD_MODE,
         timeout_seconds: float = DEFAULT_TAP_TIMEOUT_SECONDS,
         end_of_speech_ms: int | None = None,
+        continuation: bool = False,
     ) -> None:
         if mode not in PUSH_TO_TALK_MODES:
             raise PushToTalkError(f"mode must be one of {list(PUSH_TO_TALK_MODES)}")
@@ -255,7 +258,14 @@ class VoiceEngine:
             if self._push_to_talk is not None:
                 raise PushToTalkError(f"push-to-talk {self._push_to_talk.utterance_id} is already open")
             self._push_to_talk = _PushToTalk(
-                utterance_id, self._received_samples, terms, mode, self._clock(), timeout_seconds, end_of_speech_ms
+                utterance_id,
+                self._received_samples,
+                terms,
+                mode,
+                self._clock(),
+                timeout_seconds,
+                end_of_speech_ms,
+                continuation,
             )
         self._preload_large()
 
@@ -268,6 +278,7 @@ class VoiceEngine:
             self.sample_time(end),
             utterance_id=opened.utterance_id,
             utterance_terms=opened.terms,
+            continuation=opened.continuation,
         )
 
     def _queue_push_to_talk(self, job: TranscriptionJob, opened: _PushToTalk) -> None:
@@ -387,7 +398,9 @@ class VoiceEngine:
         if rejected := screen_transcript(text):
             self._drop(job, text, rejected)
             return
-        request = request_from(text, self._settings.matcher, strip_name_alone=False)
+        request = request_from(
+            text, self._settings.matcher, strip_name_alone=False, continuation=job.continuation
+        )
         if request.dropped:
             if request.wake is not None:
                 self._emit_wake(job, request.wake, text, request_follows=False)

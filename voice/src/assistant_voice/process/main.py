@@ -21,7 +21,9 @@ from assistant_voice.process.runtime import READY, KokoroRuntime, WhisperRuntime
 from assistant_voice.process.server import ControlServer
 from assistant_voice.process.settings import ConfigurationError, end_of_speech_ms, utterance_terms
 from assistant_voice.process.timeline import PlaybackTimeline
+from assistant_voice.setup import TlsInterceptedError, install_voice
 from assistant_voice.vad import SileroVad
+from assistant_voice.voices import VOICE_CATALOG
 
 SOCKET_NAME = "voice.sock"
 IDLE_CHECK_SECONDS = 1.0
@@ -78,6 +80,17 @@ class VoiceProcess:
 
     def children(self) -> list[dict[str, object]]:
         return [{"model": model.name, "pid": pid} for model in (self.small, self.large) for pid in model.pids()]
+
+    def _install_voice(self, voice_id: str) -> None:
+        try:
+            result = install_voice(voice_id)
+        except TlsInterceptedError as error:
+            self.emit("error", {"code": "voice.installFailed", "message": str(error), "voice": voice_id, "tls": True})
+            return
+        except Exception as error:
+            self.emit("error", {"code": "voice.installFailed", "message": str(error), "voice": voice_id})
+            return
+        self.emit("voice.installed", {"id": voice_id, "sizeBytes": result["size_bytes"], "downloaded": result["downloaded"]})
 
     def models(self) -> dict[str, str]:
         return {"vad": READY, SMALL_MODEL: self.small.state, LARGE_MODEL: self.large.state, "kokoro": self.kokoro.state}
@@ -140,6 +153,7 @@ class VoiceProcess:
                     mode=str(mode),
                     timeout_seconds=float(timeout),
                     end_of_speech_ms=silence,
+                    continuation=params.get("continuation") is True,
                 )
             except ConfigurationError as error:
                 raise CommandError("param.invalid", str(error), param=error.field) from error
@@ -170,6 +184,14 @@ class VoiceProcess:
             start = _uptime_to_epoch(params.get("audibleFromUptimeNs"))
             end = _uptime_to_epoch(params.get("audibleUntilUptimeNs"))
             return {"corrected": self.timeline.correct(speech_id, start, end)}
+        if command.name == "voices.list":
+            return {"voices": [voice.describe() for voice in VOICE_CATALOG.values()]}
+        if command.name == "voice.install":
+            voice_id = params.get("id")
+            if not isinstance(voice_id, str) or voice_id not in VOICE_CATALOG:
+                raise CommandError("param.invalid", "id must be a voice of voices.list", param="id")
+            threading.Thread(target=self._install_voice, args=(voice_id,), name="voice-install", daemon=True).start()
+            return {"id": voice_id, "installed": VOICE_CATALOG[voice_id].installed}
         if command.name == "speak.stop":
             return {"stopped": self.player.stop()}
         if command.name == "model.load":

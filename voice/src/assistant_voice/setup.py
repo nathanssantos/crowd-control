@@ -5,12 +5,14 @@ import ssl
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
 from assistant_voice.checksums import digest_file, published_checksum_matches
 from assistant_voice.models import (
     ALL_MODEL_FILES,
+    KOKORO_VOICES,
     WHISPER_CPP_COMMIT,
     WHISPER_CPP_REPOSITORY,
     WHISPER_CPP_TAG,
@@ -19,6 +21,10 @@ from assistant_voice.models import (
 from assistant_voice.paths import models_dir, whisper_build_dir, whisper_server_binary, whisper_source_dir
 
 DOWNLOAD_CHUNK_BYTES = 4 * 1024 * 1024
+
+
+class TlsInterceptedError(RuntimeError):
+    pass
 MANIFEST_NAME = "manifest.json"
 
 
@@ -72,9 +78,11 @@ def _download(model: ModelFile) -> float:
     try:
         with urllib.request.urlopen(model.url, context=context) as response, partial.open("wb") as target:
             shutil.copyfileobj(response, target, DOWNLOAD_CHUNK_BYTES)
-    except ssl.SSLCertVerificationError as error:
+    except (ssl.SSLCertVerificationError, urllib.error.URLError) as error:
         partial.unlink(missing_ok=True)
-        raise SystemExit(
+        if not isinstance(getattr(error, "reason", error), ssl.SSLCertVerificationError):
+            raise
+        raise TlsInterceptedError(
             f"TLS certificate check failed for {model.url}. A VPN may be intercepting the connection. "
             "Certificate checks stay on: stop and report."
         ) from error
@@ -99,6 +107,19 @@ def fetch_models() -> None:
         manifest[model.key] = entry
         _write_manifest(manifest)
         print(f"          {elapsed:.1f} s, sha256 {entry['sha256']}")
+
+
+def install_voice(voice_id: str) -> dict[str, object]:
+    voice = KOKORO_VOICES[voice_id]
+    if voice.path.exists():
+        return {"id": voice_id, **_verify(voice, voice.path), "downloaded": False}
+    elapsed = _download(voice)
+    try:
+        verified = _verify(voice, voice.path)
+    except RuntimeError:
+        voice.path.unlink(missing_ok=True)
+        raise
+    return {"id": voice_id, **verified, "downloaded": True, "download_seconds": round(elapsed, 1)}
 
 
 def _run(command: list[str], cwd: Path | None = None) -> None:
@@ -146,6 +167,10 @@ def build_whisper_cpp() -> None:
 
 
 def main() -> None:
+    if len(sys.argv) > 2 and sys.argv[1] == "--voice":
+        for voice_id in sys.argv[2:]:
+            print(json.dumps(install_voice(voice_id)))
+        return
     fetch_models()
     build_whisper_cpp()
 
