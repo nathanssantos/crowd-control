@@ -26,7 +26,7 @@ import { settledMcpServers } from './connectors.ts';
 import { InputQueue } from './input-queue.ts';
 import type { StartQuery } from './start-query.ts';
 import { type AssistantTurn, type Persona, systemPrompt, turnText } from './prompt.ts';
-import { createSentenceCutter, cutSentences } from './sentences.ts';
+import { createSentenceCutter, cutSentences, type SentenceCutter } from './sentences.ts';
 
 const GATE_HOOK_TIMEOUT_SECONDS = 60 * 2; // 120 s
 const MAX_STDERR_CHARS = 4_000;
@@ -156,10 +156,14 @@ function choiceOf(model: ModelInfo): ModelChoice {
   };
 }
 
+interface WantedEffort {
+  model: string;
+  effort: EffortLevel | null;
+}
+
 export function acceptedEffort(
   models: readonly ModelChoice[] | null,
-  model: string,
-  effort: EffortLevel | null,
+  { model, effort }: WantedEffort,
 ): EffortLevel | null {
   if (effort === null || models === null) return null;
   const choice = models.find((known) => known.id === model || known.resolved === model);
@@ -240,231 +244,346 @@ function turnResultOf(message: Extract<SDKMessage, { type: 'result' }>): BrainTu
   };
 }
 
-export function createAssistantBrain(options: AssistantBrainOptions): AssistantBrain {
-  const startQuery = options.startQuery ?? query;
-  const { handlers, gate } = options;
-  let persona = options.persona;
-  let model = options.model;
-  let wantedEffort = options.effort ?? null;
-  let models: readonly ModelChoice[] | null = options.knownModels ?? null;
-  let account: AccountTools = {
-    configDirectory: options.configDirectory,
-    mcpServers: options.mcpServers ?? {},
-    chrome: options.chrome ?? false,
+type AssistantMessage = Extract<SDKMessage, { type: 'assistant' }>;
+type InitMessage = Extract<SDKMessage, { type: 'system'; subtype: 'init' }>;
+type ContextUsageReport = Awaited<ReturnType<Query['getContextUsage']>>;
+
+interface BrainSession {
+  input: InputQueue<SDKUserMessage>;
+  running: Query;
+  stderr: string;
+  replaced: boolean;
+}
+
+interface BrainState {
+  readonly options: AssistantBrainOptions;
+  readonly handlers: BrainHandlers;
+  readonly gate: GatePort;
+  readonly reportedText: Map<string, string>;
+  readonly cutter: SentenceCutter;
+  persona: Persona;
+  model: string;
+  wantedEffort: EffortLevel | null;
+  models: readonly ModelChoice[] | null;
+  account: AccountTools;
+  sessionId: string | null;
+  restartPending: boolean;
+  sawDeltas: boolean;
+  silenced: boolean;
+  closed: boolean;
+}
+
+function initialBrainState(options: AssistantBrainOptions): BrainState {
+  return {
+    options,
+    handlers: options.handlers,
+    gate: options.gate,
+    reportedText: new Map(),
+    cutter: createSentenceCutter(),
+    persona: options.persona,
+    model: options.model,
+    wantedEffort: options.effort ?? null,
+    models: options.knownModels ?? null,
+    account: {
+      configDirectory: options.configDirectory,
+      mcpServers: options.mcpServers ?? {},
+      chrome: options.chrome ?? false,
+    },
+    sessionId: options.resume ?? null,
+    restartPending: false,
+    sawDeltas: false,
+    silenced: false,
+    closed: false,
   };
-  let sessionId = options.resume ?? null;
-  const reportedText = new Map<string, string>();
-  let restartPending = false;
-  const cutter = createSentenceCutter();
-  let sawDeltas = false;
-  let silenced = false;
-  let closed = false;
-  let current = start();
+}
 
-  function start() {
-    const input = new InputQueue<SDKUserMessage>();
-    const running = startQuery({
-      prompt: input,
-      options: {
-        ...assistantSessionOptions({
-          dataDirectory: options.dataDirectory,
-          configDirectory: account.configDirectory,
-          model,
-          effort: effortFor(model),
-          persona,
-          mcpServers: account.mcpServers,
-          chrome: account.chrome,
-          gate,
-          factsOf: options.factsOf ?? null,
-          beforeGate: options.beforeGate ?? null,
-          rewriteInput: options.rewriteInput ?? null,
-          afterTool: options.afterTool ?? null,
-          parentEnvironment: options.parentEnvironment ?? process.env,
-          resume: sessionId,
-          persistSession: options.persistSession ?? true,
-        }),
-        stderr: (chunk) => {
-          session.stderr = (session.stderr + chunk).slice(-MAX_STDERR_CHARS);
-        },
-      },
-    });
-    const session = { input, running, stderr: '', replaced: false };
-    void consume(session);
-    handConnectorToolsToTheGate(session);
-    return session;
-  }
+function initOf(message: InitMessage): BrainInit {
+  return {
+    sessionId: message.session_id,
+    model: message.model,
+    tools: message.tools,
+    mcpServers: message.mcp_servers.map((server) => ({
+      name: server.name,
+      status: server.status,
+      source: server.source ?? null,
+    })),
+  };
+}
 
-  function newTextOf(message: Extract<SDKMessage, { type: 'assistant' }>): string | null {
-    const text = messageText(message);
-    const id = message.message.id as string | undefined;
-    if (text === null || id === undefined) return text;
-    const before = reportedText.get(id) ?? '';
-    reportedText.set(id, text);
-    const fresh = text.startsWith(before) ? text.slice(before.length) : text;
-    return fresh.length > 0 ? fresh : null;
-  }
+function contextUsageOf(usage: ContextUsageReport): ContextUsage {
+  return {
+    totalTokens: usage.totalTokens,
+    categories: usage.categories.map(({ name, tokens, kind }) => ({ name, tokens, kind })),
+    mcpTools: usage.mcpTools.map((tool) => ({
+      name: tool.name,
+      serverName: tool.serverName,
+      tokens: tool.tokens,
+      loaded: tool.isLoaded !== false,
+    })),
+  };
+}
 
-  function handConnectorToolsToTheGate(session: { running: Query; replaced: boolean }): void {
-    const connectors = Object.entries(account.mcpServers)
-      .filter(([, server]) => server.type !== 'sdk')
-      .map(([name]) => name);
-    gate.setConnectorTools(connectors, []);
-    if (connectors.length === 0) return;
-    settledMcpServers(session.running)
-      .then((servers) => {
-        if (!session.replaced && !closed) gate.setConnectorTools(connectors, servers);
-      })
-      .catch(() => undefined);
-  }
+function newTextOf(reportedText: Map<string, string>, message: AssistantMessage): string | null {
+  const text = messageText(message);
+  const id = message.message.id as string | undefined;
+  if (text === null || id === undefined) return text;
+  const before = reportedText.get(id) ?? '';
+  reportedText.set(id, text);
+  const fresh = text.startsWith(before) ? text.slice(before.length) : text;
+  return fresh.length > 0 ? fresh : null;
+}
 
-  async function consume(session: ReturnType<typeof start>): Promise<void> {
-    try {
-      for await (const message of session.running) handle(message);
-    } catch (error) {
-      if (!closed && !session.replaced) {
-        const reason = error instanceof Error ? error.message : String(error);
-        const detail = session.stderr.trim();
-        handlers.onFailed(detail ? `${reason}\n${detail}` : reason);
-      }
-    } finally {
-      session.input.end();
-      if (!session.replaced) {
-        closed = true;
-        handlers.onClosed();
-      }
-    }
-  }
+function speak(handlers: BrainHandlers, sentences: readonly string[]): void {
+  for (const sentence of sentences) handlers.onText({ kind: 'sentence', text: sentence });
+}
 
+function streamDelta(state: BrainState, message: Extract<SDKMessage, { type: 'stream_event' }>) {
+  const delta = textDelta(message);
+  if (delta === null || state.silenced) return;
+  state.sawDeltas = true;
+  state.handlers.onText({ kind: 'delta', text: delta });
+  speak(state.handlers, state.cutter.push(delta));
+}
+
+function assistantMessage(state: BrainState, message: AssistantMessage): void {
+  const text = newTextOf(state.reportedText, message);
+  if (text === null || state.silenced) return;
+  state.handlers.onText({ kind: 'message', text });
+  speak(state.handlers, state.sawDeltas ? state.cutter.flush() : cutSentences(text));
+  state.sawDeltas = false;
+}
+
+function turnEnded(state: BrainState, message: Extract<SDKMessage, { type: 'result' }>): void {
+  if (!state.silenced) speak(state.handlers, state.cutter.flush());
+  state.cutter.clear();
+  state.sawDeltas = false;
+  state.silenced = false;
+  state.handlers.onTurnEnd(turnResultOf(message));
+}
+
+function createEffort(state: BrainState) {
   function effortFor(chosenModel: string): EffortLevel | null {
-    const accepted = acceptedEffort(models, chosenModel, wantedEffort);
+    const { wantedEffort, models } = state;
+    const accepted = acceptedEffort(models, { model: chosenModel, effort: wantedEffort });
     if (accepted === null && wantedEffort !== null && models !== null) {
-      handlers.onWarning?.(
+      state.handlers.onWarning?.(
         `The model ${chosenModel} does not accept the effort ${wantedEffort}; the model default is used.`,
       );
     }
     return accepted;
   }
+  return {
+    effortFor,
+    listModels: async (running: Query): Promise<void> => {
+      const listed = (await running.supportedModels().catch(() => null))?.map(choiceOf) ?? null;
+      if (listed === null || state.closed) return;
+      const firstList = state.models === null;
+      state.models = listed;
+      state.handlers.onModels?.(listed);
+      if (firstList && state.wantedEffort !== null) {
+        await running
+          .applyFlagSettings({ effortLevel: effortFor(state.model) })
+          .catch(() => undefined);
+      }
+    },
+  };
+}
 
-  async function listModels(running: Query): Promise<void> {
-    const listed = (await running.supportedModels().catch(() => null))?.map(choiceOf) ?? null;
-    if (listed === null || closed) return;
-    const firstList = models === null;
-    models = listed;
-    handlers.onModels?.(listed);
-    if (firstList && wantedEffort !== null) {
-      await running.applyFlagSettings({ effortLevel: effortFor(model) }).catch(() => undefined);
-    }
-  }
+type BrainEffort = ReturnType<typeof createEffort>;
 
-  function handle(message: SDKMessage): void {
+interface MessageHandling {
+  state: BrainState;
+  effort: BrainEffort;
+  currentRunning: () => Query;
+}
+
+function createMessageHandler({ state, effort, currentRunning }: MessageHandling) {
+  return function handle(message: SDKMessage): void {
     if (message.type === 'system' && message.subtype === 'compact_boundary') {
-      handlers.onCompacted?.();
+      state.handlers.onCompacted?.();
       return;
     }
     if (message.type === 'system' && message.subtype === 'init') {
-      sessionId = message.session_id;
-      void listModels(current.running);
-      handlers.onInit({
-        sessionId: message.session_id,
-        model: message.model,
-        tools: message.tools,
-        mcpServers: message.mcp_servers.map((server) => ({
-          name: server.name,
-          status: server.status,
-          source: server.source ?? null,
-        })),
-      });
+      state.sessionId = message.session_id;
+      void effort.listModels(currentRunning());
+      state.handlers.onInit(initOf(message));
       return;
     }
     if (message.type === 'stream_event') {
-      const delta = textDelta(message);
-      if (delta === null || silenced) return;
-      sawDeltas = true;
-      handlers.onText({ kind: 'delta', text: delta });
-      speak(cutter.push(delta));
+      streamDelta(state, message);
       return;
     }
     if (message.type === 'assistant') {
-      const text = newTextOf(message);
-      if (text === null || silenced) return;
-      handlers.onText({ kind: 'message', text });
-      speak(sawDeltas ? cutter.flush() : cutSentences(text));
-      sawDeltas = false;
+      assistantMessage(state, message);
       return;
     }
-    if (message.type === 'result') {
-      if (!silenced) speak(cutter.flush());
-      cutter.clear();
-      sawDeltas = false;
-      silenced = false;
-      handlers.onTurnEnd(turnResultOf(message));
+    if (message.type === 'result') turnEnded(state, message);
+  };
+}
+
+function handConnectorToolsToTheGate(state: BrainState, session: BrainSession): void {
+  const { gate } = state;
+  const connectors = Object.entries(state.account.mcpServers)
+    .filter(([, server]) => server.type !== 'sdk')
+    .map(([name]) => name);
+  gate.setConnectorTools(connectors, []);
+  if (connectors.length === 0) return;
+  settledMcpServers(session.running)
+    .then((servers) => {
+      if (!session.replaced && !state.closed) gate.setConnectorTools(connectors, servers);
+    })
+    .catch(() => undefined);
+}
+
+interface SessionRun {
+  session: BrainSession;
+  handle: (message: SDKMessage) => void;
+}
+
+async function consume(state: BrainState, { session, handle }: SessionRun): Promise<void> {
+  try {
+    for await (const message of session.running) handle(message);
+  } catch (error) {
+    if (!state.closed && !session.replaced) {
+      const reason = error instanceof Error ? error.message : String(error);
+      const detail = session.stderr.trim();
+      state.handlers.onFailed(detail ? `${reason}\n${detail}` : reason);
+    }
+  } finally {
+    session.input.end();
+    if (!session.replaced) {
+      state.closed = true;
+      state.handlers.onClosed();
     }
   }
+}
 
-  function speak(sentences: readonly string[]): void {
-    for (const sentence of sentences) handlers.onText({ kind: 'sentence', text: sentence });
-  }
+function sessionSettingsOf(state: BrainState, effort: BrainEffort): SessionSettings {
+  const { options, account } = state;
+  return {
+    dataDirectory: options.dataDirectory,
+    configDirectory: account.configDirectory,
+    model: state.model,
+    effort: effort.effortFor(state.model),
+    persona: state.persona,
+    mcpServers: account.mcpServers,
+    chrome: account.chrome,
+    gate: state.gate,
+    factsOf: options.factsOf ?? null,
+    beforeGate: options.beforeGate ?? null,
+    rewriteInput: options.rewriteInput ?? null,
+    afterTool: options.afterTool ?? null,
+    parentEnvironment: options.parentEnvironment ?? process.env,
+    resume: state.sessionId,
+    persistSession: options.persistSession ?? true,
+  };
+}
 
-  function restart(): void {
-    const previous = current;
-    previous.replaced = true;
-    previous.input.end();
-    previous.running.close();
-    current = start();
-    restartPending = false;
-  }
+interface SessionStarting {
+  state: BrainState;
+  effort: BrainEffort;
+  handle: (message: SDKMessage) => void;
+}
 
+function createSessionStarter({ state, effort, handle }: SessionStarting) {
+  const startQuery = state.options.startQuery ?? query;
+  return function start(): BrainSession {
+    const input = new InputQueue<SDKUserMessage>();
+    const running = startQuery({
+      prompt: input,
+      options: {
+        ...assistantSessionOptions(sessionSettingsOf(state, effort)),
+        stderr: (chunk) => {
+          session.stderr = (session.stderr + chunk).slice(-MAX_STDERR_CHARS);
+        },
+      },
+    });
+    const session: BrainSession = { input, running, stderr: '', replaced: false };
+    void consume(state, { session, handle });
+    handConnectorToolsToTheGate(state, session);
+    return session;
+  };
+}
+
+function createSessionHolder(start: () => BrainSession) {
+  const holder = {
+    current: start(),
+    restart(): void {
+      const previous = holder.current;
+      previous.replaced = true;
+      previous.input.end();
+      previous.running.close();
+      holder.current = start();
+    },
+  };
+  return holder;
+}
+
+type BrainSessions = ReturnType<typeof createSessionHolder>;
+
+interface BrainControlParts {
+  state: BrainState;
+  effort: BrainEffort;
+  sessions: BrainSessions;
+}
+
+function createBrainControls({ state, effort, sessions }: BrainControlParts): AssistantBrain {
+  const running = () => sessions.current.running;
   return {
     send(turn) {
-      if (closed) return;
-      if (restartPending) restart();
-      gate.startTurn(turn.utterance, turn.typed ?? null);
-      current.input.push(userMessage(turnText(turn)));
+      if (state.closed) return;
+      if (state.restartPending) {
+        sessions.restart();
+        state.restartPending = false;
+      }
+      state.gate.startTurn(turn.utterance, turn.typed ?? null);
+      sessions.current.input.push(userMessage(turnText(turn)));
     },
-    async contextUsage() {
-      const usage = await current.running.getContextUsage();
-      return {
-        totalTokens: usage.totalTokens,
-        categories: usage.categories.map(({ name, tokens, kind }) => ({ name, tokens, kind })),
-        mcpTools: usage.mcpTools.map((tool) => ({
-          name: tool.name,
-          serverName: tool.serverName,
-          tokens: tool.tokens,
-          loaded: tool.isLoaded !== false,
-        })),
-      };
-    },
+    contextUsage: async () => contextUsageOf(await running().getContextUsage()),
     async cancel() {
-      if (closed) return;
-      cutter.clear();
-      silenced = true;
-      await current.running.interrupt();
+      if (state.closed) return;
+      state.cutter.clear();
+      state.silenced = true;
+      await running().interrupt();
     },
     async changeModel(next) {
-      model = next;
-      if (closed) return;
-      await current.running.setModel(next);
-      if (wantedEffort !== null) {
-        await current.running.applyFlagSettings({ effortLevel: effortFor(next) });
+      state.model = next;
+      if (state.closed) return;
+      await running().setModel(next);
+      if (state.wantedEffort !== null) {
+        await running().applyFlagSettings({ effortLevel: effort.effortFor(next) });
       }
     },
     async changeEffort(next) {
-      wantedEffort = next;
-      if (!closed) await current.running.applyFlagSettings({ effortLevel: effortFor(model) });
+      state.wantedEffort = next;
+      if (!state.closed)
+        await running().applyFlagSettings({ effortLevel: effort.effortFor(state.model) });
     },
     changePersona(next) {
-      persona = next;
-      restartPending = true;
+      state.persona = next;
+      state.restartPending = true;
     },
     changeAccount(next) {
-      account = next;
-      restartPending = true;
+      state.account = next;
+      state.restartPending = true;
     },
     close() {
-      if (closed) return;
-      closed = true;
-      current.input.end();
-      current.running.close();
+      if (state.closed) return;
+      state.closed = true;
+      sessions.current.input.end();
+      sessions.current.running.close();
     },
   };
+}
+
+export function createAssistantBrain(options: AssistantBrainOptions): AssistantBrain {
+  const state = initialBrainState(options);
+  const effort = createEffort(state);
+  const handle = createMessageHandler({
+    state,
+    effort,
+    currentRunning: () => sessions.current.running,
+  });
+  const sessions = createSessionHolder(createSessionStarter({ state, effort, handle }));
+  return createBrainControls({ state, effort, sessions });
 }

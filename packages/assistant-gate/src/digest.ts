@@ -74,7 +74,12 @@ function word(view: DataView, index: number): number {
   return view.getUint32(index * WORD_BYTES);
 }
 
-function compress(hash: DataView, message: DataView, offset: number): void {
+interface MessageBlock {
+  message: DataView;
+  offset: number;
+}
+
+function compress(hash: DataView, { message, offset }: MessageBlock): void {
   const schedule = new DataView(new ArrayBuffer(SCHEDULE_WORDS * WORD_BYTES));
   for (let index = 0; index < WORDS_PER_BLOCK; index += 1) {
     schedule.setUint32(index * WORD_BYTES, message.getUint32(offset + index * WORD_BYTES));
@@ -118,7 +123,7 @@ export function sha256Hex(text: string): string {
   const message = padded(utf8(text));
   const hash = wordsOf(INITIAL_HASH);
   for (let offset = 0; offset < message.byteLength; offset += BLOCK_BYTES) {
-    compress(hash, message, offset);
+    compress(hash, { message, offset });
   }
   return Array.from({ length: HASH_WORDS }, (_, at) =>
     word(hash, at).toString(16).padStart(8, '0'),

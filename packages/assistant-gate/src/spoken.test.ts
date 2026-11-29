@@ -108,9 +108,13 @@ describe('the voice never reads raw data', () => {
   });
 
   it.each(
-    [...connectorDeclarations(['playwright', 'figma', 'mail'], SERVERS, CONNECTOR_OVERRIDES)].map(
-      ([id, declaration]): [string, ToolDeclaration] => [id, declaration],
-    ),
+    [
+      ...connectorDeclarations({
+        allowed: ['playwright', 'figma', 'mail'],
+        servers: SERVERS,
+        overrides: CONNECTOR_OVERRIDES,
+      }),
+    ].map(([id, declaration]): [string, ToolDeclaration] => [id, declaration]),
   )('the spoken sentence of %s has no raw data', (_id, declaration) => {
     expect(declaration.speak(CONNECTOR_INPUT)).not.toMatch(RAW_DATA);
   });
@@ -119,7 +123,7 @@ describe('the voice never reads raw data', () => {
     'the spoken sentence of a change to %s has no raw data',
     (key) => {
       for (const value of [RAW, 296160542, [RAW], { [RAW]: RAW }, true, null]) {
-        expect(settingSpoken(key, value)).not.toMatch(RAW_DATA);
+        expect(settingSpoken({ key, after: value })).not.toMatch(RAW_DATA);
       }
     },
   );

@@ -62,23 +62,44 @@ function lastToken(text: string): string {
   return text.slice(start);
 }
 
-function nextCut(buffer: string): { end: number; rest: number } | null {
-  for (let index = 0; index < buffer.length; index += 1) {
-    const character = buffer.charAt(index);
-    if (character === '\n') {
-      if (buffer.slice(0, index).trim().length > 0) return { end: index, rest: index + 1 };
-      continue;
-    }
-    if (!ENDINGS.has(character)) continue;
-    let last = index;
-    while (ENDINGS.has(buffer.charAt(last + 1))) last += 1;
-    while (CLOSERS.has(buffer.charAt(last + 1))) last += 1;
-    if (last + 1 >= buffer.length) return null;
-    const single = character === '.' && last === index;
-    if (WHITESPACE.test(buffer.charAt(last + 1)) && !(single && dotDoesNotEnd(buffer, index))) {
-      return { end: last + 1, rest: last + 1 };
-    }
-    index = last;
+interface Cut {
+  end: number;
+  rest: number;
+}
+
+type CutStep = { cut: Cut | null } | { next: number };
+
+function lastMarkFrom(buffer: string, index: number): number {
+  let last = index;
+  while (ENDINGS.has(buffer.charAt(last + 1))) last += 1;
+  while (CLOSERS.has(buffer.charAt(last + 1))) last += 1;
+  return last;
+}
+
+function newlineStep(buffer: string, index: number): CutStep {
+  if (buffer.slice(0, index).trim().length > 0) return { cut: { end: index, rest: index + 1 } };
+  return { next: index + 1 };
+}
+
+function cutStepAt(buffer: string, index: number): CutStep {
+  const character = buffer.charAt(index);
+  if (character === '\n') return newlineStep(buffer, index);
+  if (!ENDINGS.has(character)) return { next: index + 1 };
+  const last = lastMarkFrom(buffer, index);
+  if (last + 1 >= buffer.length) return { cut: null };
+  const single = character === '.' && last === index;
+  if (WHITESPACE.test(buffer.charAt(last + 1)) && !(single && dotDoesNotEnd(buffer, index))) {
+    return { cut: { end: last + 1, rest: last + 1 } };
+  }
+  return { next: last + 1 };
+}
+
+function nextCut(buffer: string): Cut | null {
+  let index = 0;
+  while (index < buffer.length) {
+    const step = cutStepAt(buffer, index);
+    if ('cut' in step) return step.cut;
+    index = step.next;
   }
   return null;
 }

@@ -94,11 +94,13 @@ export function isValidSettingValue(key: AssistantSettingKey, value: unknown): b
   return assistantSettingSchemas[key].safeParse(value).success;
 }
 
-export function changesWithoutAuthorization(
-  key: AssistantSettingKey,
-  before: unknown,
-  after: unknown,
-): boolean {
+interface SettingTransition {
+  key: AssistantSettingKey;
+  before: unknown;
+  after: unknown;
+}
+
+export function changesWithoutAuthorization({ key, before, after }: SettingTransition): boolean {
   const rule = SETTING_RULES[key];
   return rule.free === true || (rule.hearsLess?.(before, after) ?? false);
 }
@@ -109,7 +111,7 @@ function shown(value: unknown): string {
   return canonicalJson(value);
 }
 
-export function settingSummary(key: AssistantSettingKey, before: unknown, after: unknown): string {
+export function settingSummary({ key, before, after }: SettingTransition): string {
   return `Mudar ${SETTING_RULES[key].label}: de ${shown(before)} para ${shown(after)}`;
 }
 
@@ -127,8 +129,7 @@ function spokenValue(value: unknown, language: SpeechLanguage): string | null {
 }
 
 export function settingSpoken(
-  key: AssistantSettingKey,
-  after: unknown,
+  { key, after }: Pick<SettingTransition, 'key' | 'after'>,
   language: SpeechLanguage = 'pt-BR',
 ): string {
   const value = spokenValue(after, language);

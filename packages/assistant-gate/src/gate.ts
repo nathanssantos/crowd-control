@@ -274,49 +274,165 @@ function lifeEnd(item: ProposalItem): string {
   return new Date(latest).toISOString();
 }
 
-export function createAssistantGate(dependencies: AssistantGateDependencies): AssistantGate {
-  const { judge, relay, checker, settings, record, now, newId } = dependencies;
-  const items = new Map<string, ProposalItem>();
-  const coveredValues = new Map<string, readonly string[]>();
-  const done: DoneAction[] = [];
-  const undoTargets = new Map<string, UndoEntry>();
-  let undoStack: UndoEntry[] = [];
-  const connectorOverrides = dependencies.connectorOverrides ?? CONNECTOR_OVERRIDES;
-  let connectorTools = new Map<string, ToolDeclaration>();
+function emptyAnswer(): AnswerOutcome {
+  return { refusal: null, approved: [], denied: [], reproposed: [], unclear: [] };
+}
 
-  function declarationOf(toolName: string): ToolDeclaration | undefined {
-    return TOOL_DECLARATIONS.get(toolName) ?? connectorTools.get(toolName);
+function clickRefusal(
+  item: ProposalItem | undefined,
+  capturedAt: number,
+): GateRefusalReason | null {
+  if (!item) return 'unknown_item';
+  if (item.state === 'expired') return 'expired';
+  if (!PRESENTABLE_STATES.has(item.state)) return 'already_used';
+  if (item.shownAt === null || capturedAt <= at(item.shownAt)) return 'before_shown';
+  if (answerWindowEnd(item, item.shownAt) <= capturedAt) return 'expired';
+  return null;
+}
+
+function voiceRefusal(items: Iterable<ProposalItem>, capturedAt: number): GateRefusalReason {
+  const readOut = [...items].filter((item) => item.readOutEndedAt !== null);
+  const waiting = readOut.filter((item) => item.state === 'read_out');
+  const voiceEnd = (item: ProposalItem) => answerWindowEnd(item, item.readOutEndedAt);
+  if (waiting.some((item) => item.gateClass === 'authorize' && voiceEnd(item) > capturedAt)) {
+    return 'before_read_out';
   }
-  let currentTurn: { utterance: UserUtterance | null } = { utterance: null };
-  const heard: UserUtterance[] = [];
-  const said: PersonWords[] = [];
-  let typedTurns = 0;
-
-  function keepSaid(words: PersonWords): void {
-    said.push(words);
-    if (said.length > UTTERANCES_KEPT) said.shift();
+  if (readOut.some((item) => item.state === 'expired' || voiceEnd(item) <= capturedAt)) {
+    return 'expired';
   }
+  if (waiting.length > 0) return 'voice_on_screen_only';
+  return 'not_awaiting';
+}
 
-  function speechLanguage(): SpeechLanguage {
-    return answerLanguageOf(settings.read('answerLanguage'), settings.read('voice'));
+function judgeItem({ id, toolName, summary, payload }: ProposalItem): JudgeItem {
+  return { id, toolName, summary, payload };
+}
+
+function voiceCandidates(items: Iterable<ProposalItem>, capturedAt: number): ProposalItem[] {
+  return [...items].filter(
+    (item) =>
+      item.state === 'read_out' &&
+      item.gateClass === 'authorize' &&
+      answerWindowEnd(item, item.readOutEndedAt) > capturedAt &&
+      capturedAt > at(item.readOutEndedAt ?? item.expiresAt),
+  );
+}
+
+interface GateState {
+  readonly dependencies: AssistantGateDependencies;
+  readonly connectorOverrides: ConnectorOverrides;
+  readonly items: Map<string, ProposalItem>;
+  readonly coveredValues: Map<string, readonly string[]>;
+  readonly done: DoneAction[];
+  readonly undoTargets: Map<string, UndoEntry>;
+  undoStack: UndoEntry[];
+  connectorTools: Map<string, ToolDeclaration>;
+  currentTurn: { utterance: UserUtterance | null };
+  readonly heard: UserUtterance[];
+  readonly said: PersonWords[];
+  typedTurns: number;
+}
+
+function initialGateState(dependencies: AssistantGateDependencies): GateState {
+  return {
+    dependencies,
+    connectorOverrides: dependencies.connectorOverrides ?? CONNECTOR_OVERRIDES,
+    items: new Map(),
+    coveredValues: new Map(),
+    done: [],
+    undoTargets: new Map(),
+    undoStack: [],
+    connectorTools: new Map(),
+    currentTurn: { utterance: null },
+    heard: [],
+    said: [],
+    typedTurns: 0,
+  };
+}
+
+interface TurnStart {
+  utterance: UserUtterance | null;
+  typed: string | null;
+}
+
+function keepSaid(said: PersonWords[], words: PersonWords): void {
+  said.push(words);
+  if (said.length > UTTERANCES_KEPT) said.shift();
+}
+
+function beginTurn(state: GateState, { utterance, typed }: TurnStart): void {
+  state.currentTurn = {
+    utterance: utterance === null ? null : userUtteranceSchema.parse(utterance),
+  };
+  if (typed !== null && typed.trim().length > 0) {
+    state.typedTurns += 1;
+    keepSaid(state.said, {
+      id: `typed-${String(state.typedTurns)}`,
+      source: 'typed',
+      text: typed,
+      at: state.dependencies.now().toISOString(),
+    });
   }
+  const spoken = state.currentTurn.utterance;
+  if (spoken?.source !== 'microphone' || spoken.overlapsAssistantSpeech) return;
+  state.heard.push(spoken);
+  if (state.heard.length > UTTERANCES_KEPT) state.heard.shift();
+  keepSaid(state.said, {
+    id: spoken.id,
+    source: 'microphone',
+    text: spoken.text,
+    at: spoken.capturedAt,
+  });
+}
 
-  function autonomy(): AssistantAutonomy {
-    return settings.read('autonomy') === 'auto' ? 'auto' : 'manual';
-  }
-
+function createGateReading(state: GateState) {
+  const { settings, now } = state.dependencies;
   function teamsSending(): boolean {
     return settings.read('teamsSending') === true;
   }
+  return {
+    declarationOf: (toolName: string): ToolDeclaration | undefined =>
+      TOOL_DECLARATIONS.get(toolName) ?? state.connectorTools.get(toolName),
+    speechLanguage: (): SpeechLanguage =>
+      answerLanguageOf(settings.read('answerLanguage'), settings.read('voice')),
+    autonomy: (): AssistantAutonomy => (settings.read('autonomy') === 'auto' ? 'auto' : 'manual'),
+    teamsSending,
+    isAvailable: (declaration: ToolDeclaration): boolean =>
+      declaration.availability === 'always' || teamsSending(),
+    presented: (item: ProposalItem): ProposalItem => {
+      const covered = state.coveredValues.get(item.id);
+      if (covered === undefined) return item;
+      return { ...item, payload: coverValue(item.payload, covered) as ProposalItem['payload'] };
+    },
+    inTheConversation: <T extends { at: string }>(entries: readonly T[]): T[] => {
+      const oldest = now().getTime() - CONVERSATION_WINDOW_MS;
+      return entries.filter((entry) => at(entry.at) >= oldest);
+    },
+    openItemFor: (held: HeldCall): ProposalItem | undefined => {
+      const digest = callDigest(held.toolName, held.payload);
+      const moment = now().getTime();
+      return [...state.items.values()].find(
+        (item) =>
+          item.payloadDigest === digest &&
+          item.gateClass === held.gateClass &&
+          OPEN_STATES.has(item.state) &&
+          at(item.expiresAt) > moment,
+      );
+    },
+  };
+}
 
-  function isAvailable(declaration: ToolDeclaration): boolean {
-    return declaration.availability === 'always' || teamsSending();
-  }
+type GateReading = ReturnType<typeof createGateReading>;
 
-  function refuse(
-    reason: GateRefusalReason,
-    detail: { toolName?: string; itemId?: string; utteranceId?: string },
-  ): void {
+interface RefusalDetail {
+  toolName?: string;
+  itemId?: string;
+  utteranceId?: string;
+}
+
+function createGateRecords(state: GateState) {
+  const { record, now } = state.dependencies;
+  function refuse(reason: GateRefusalReason, detail: RefusalDetail): void {
     record({
       type: 'assistant.gate.refused',
       payload: {
@@ -327,28 +443,120 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
       },
     });
   }
-
-  function refusedCall(toolName: string, reason: GateRefusalReason): ScreenOutcome {
-    refuse(reason, { toolName });
-    return { verdict: 'refused', reason };
-  }
-
   function replace(item: ProposalItem, changes: Partial<ProposalItem>): ProposalItem {
     const next = deepFreeze({ ...item, ...changes });
-    items.set(item.id, next);
+    state.items.set(item.id, next);
     return next;
   }
-
-  function sweep(): void {
-    const moment = now().getTime();
-    for (const item of items.values()) {
-      if (OPEN_STATES.has(item.state) && at(item.expiresAt) <= moment) {
-        replace(item, { state: 'expired' });
-        record({ type: 'assistant.gate.expired', payload: { itemId: item.id } });
+  return {
+    refuse,
+    refusedCall: (toolName: string, reason: GateRefusalReason): ScreenOutcome => {
+      refuse(reason, { toolName });
+      return { verdict: 'refused', reason };
+    },
+    replace,
+    sweep: (): void => {
+      const moment = now().getTime();
+      for (const item of state.items.values()) {
+        if (OPEN_STATES.has(item.state) && at(item.expiresAt) <= moment) {
+          replace(item, { state: 'expired' });
+          record({ type: 'assistant.gate.expired', payload: { itemId: item.id } });
+        }
       }
-    }
-  }
+    },
+  };
+}
 
+type GateRecords = ReturnType<typeof createGateRecords>;
+
+interface GateParts {
+  state: GateState;
+  reading: GateReading;
+  records: GateRecords;
+}
+
+interface ToolPayload {
+  toolName: string;
+  payload: unknown;
+}
+
+function createDoneLog({ state, reading }: GateParts) {
+  const { now } = state.dependencies;
+  function summaryForTheChecker({ toolName, payload }: ToolPayload, covered: readonly string[]) {
+    const plain = coverValue(withoutBrainText(payload), covered) as Record<string, unknown>;
+    return reading.declarationOf(toolName)?.summarize(plain) ?? toolName;
+  }
+  return function keepDone(call: ToolPayload, covered: readonly string[]): void {
+    state.done.push({
+      toolName: call.toolName,
+      summary: summaryForTheChecker(call, covered),
+      at: now().toISOString(),
+    });
+    const oldest = now().getTime() - CONVERSATION_WINDOW_MS;
+    while (state.done.length > 0 && at(state.done[0]?.at ?? '') < oldest) state.done.shift();
+  };
+}
+
+interface FreeRun {
+  toolName: string;
+  payload: unknown;
+  summary: string;
+  setting: SettingChange | null;
+}
+
+function createExecution(parts: GateParts) {
+  const { state, records } = parts;
+  const { record } = state.dependencies;
+  const keepDone = createDoneLog(parts);
+  function settle(itemId: string, setting: SettingChange | null): void {
+    const undone = state.undoTargets.get(itemId);
+    if (undone) {
+      state.undoStack = state.undoStack.filter((entry) => entry !== undone);
+      return;
+    }
+    if (setting) state.undoStack.push({ change: setting });
+  }
+  return {
+    keepDone,
+    execute: (item: ProposalItem): ScreenOutcome => {
+      records.replace(item, { state: 'executed' });
+      settle(item.id, item.setting);
+      keepDone(item, state.coveredValues.get(item.id) ?? []);
+      record({
+        type: 'assistant.gate.executed',
+        payload: {
+          itemId: item.id,
+          toolName: item.toolName,
+          gateClass: item.gateClass,
+          payloadDigest: item.payloadDigest,
+          summary: item.summary,
+          setting: item.setting,
+        },
+      });
+      return { verdict: 'run', gateClass: item.gateClass, itemId: item.id };
+    },
+    runFree: ({ toolName, payload, summary, setting }: FreeRun): ScreenOutcome => {
+      if (setting) state.undoStack.push({ change: setting });
+      record({
+        type: 'assistant.gate.executed',
+        payload: {
+          itemId: null,
+          toolName,
+          gateClass: 'free',
+          payloadDigest: callDigest(toolName, payload),
+          summary,
+          setting,
+        },
+      });
+      return { verdict: 'run', gateClass: 'free', itemId: null };
+    },
+  };
+}
+
+type GateExecution = ReturnType<typeof createExecution>;
+
+function createHolding({ state, reading, execution }: GateParts & { execution: GateExecution }) {
+  const { record, now, newId } = state.dependencies;
   function propose(held: HeldCall, replaces: ProposalItem | null): ProposalItem {
     const proposedAt = now();
     const ceilingAt = new Date(proposedAt.getTime() + ITEM_CEILING_MS).toISOString();
@@ -372,113 +580,31 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
       undo: held.undoOf !== null,
       ...(held.covered === undefined ? {} : { sensitive: true }),
     });
-    items.set(item.id, item);
-    if (held.undoOf) undoTargets.set(item.id, held.undoOf);
-    if (held.covered !== undefined) coveredValues.set(item.id, held.covered);
-    record({ type: 'assistant.gate.proposed', payload: { item: presented(item) } });
+    state.items.set(item.id, item);
+    if (held.undoOf) state.undoTargets.set(item.id, held.undoOf);
+    if (held.covered !== undefined) state.coveredValues.set(item.id, held.covered);
+    record({ type: 'assistant.gate.proposed', payload: { item: reading.presented(item) } });
     return item;
   }
+  return {
+    propose,
+    holdOrRun: (held: HeldCall, runsWhenApproved: boolean): ScreenOutcome => {
+      const open = reading.openItemFor(held);
+      if (open?.state === 'approved' && runsWhenApproved) return execution.execute(open);
+      return { verdict: 'held', item: open ?? propose(held, null) };
+    },
+  };
+}
 
-  function presented(item: ProposalItem): ProposalItem {
-    const covered = coveredValues.get(item.id);
-    if (covered === undefined) return item;
-    return { ...item, payload: coverValue(item.payload, covered) as ProposalItem['payload'] };
-  }
+type GateHolding = ReturnType<typeof createHolding>;
 
-  function summaryForTheChecker(toolName: string, payload: unknown, covered: readonly string[]) {
-    const plain = coverValue(withoutBrainText(payload), covered) as Record<string, unknown>;
-    return declarationOf(toolName)?.summarize(plain) ?? toolName;
-  }
+interface ActingParts extends GateParts {
+  execution: GateExecution;
+  holding: GateHolding;
+}
 
-  function keepDone(toolName: string, payload: unknown, covered: readonly string[]): void {
-    done.push({
-      toolName,
-      summary: summaryForTheChecker(toolName, payload, covered),
-      at: now().toISOString(),
-    });
-    const oldest = now().getTime() - CONVERSATION_WINDOW_MS;
-    while (done.length > 0 && at(done[0]?.at ?? '') < oldest) done.shift();
-  }
-
-  function execute(item: ProposalItem): ScreenOutcome {
-    replace(item, { state: 'executed' });
-    settle(item.id, item.setting);
-    keepDone(item.toolName, item.payload, coveredValues.get(item.id) ?? []);
-    record({
-      type: 'assistant.gate.executed',
-      payload: {
-        itemId: item.id,
-        toolName: item.toolName,
-        gateClass: item.gateClass,
-        payloadDigest: item.payloadDigest,
-        summary: item.summary,
-        setting: item.setting,
-      },
-    });
-    return { verdict: 'run', gateClass: item.gateClass, itemId: item.id };
-  }
-
-  function settle(itemId: string, setting: SettingChange | null): void {
-    const undone = undoTargets.get(itemId);
-    if (undone) {
-      undoStack = undoStack.filter((entry) => entry !== undone);
-      return;
-    }
-    if (setting) undoStack.push({ change: setting });
-  }
-
-  function runFree(
-    toolName: string,
-    payload: unknown,
-    summary: string,
-    setting: SettingChange | null,
-  ): ScreenOutcome {
-    if (setting) undoStack.push({ change: setting });
-    record({
-      type: 'assistant.gate.executed',
-      payload: {
-        itemId: null,
-        toolName,
-        gateClass: 'free',
-        payloadDigest: callDigest(toolName, payload),
-        summary,
-        setting,
-      },
-    });
-    return { verdict: 'run', gateClass: 'free', itemId: null };
-  }
-
-  function holdOrRun(held: HeldCall, runsWhenApproved: boolean): ScreenOutcome {
-    const open = openItemFor(held);
-    if (open?.state === 'approved' && runsWhenApproved) return execute(open);
-    return { verdict: 'held', item: open ?? propose(held, null) };
-  }
-
-  function screenSettingChange(payload: Record<string, unknown>): ScreenOutcome {
-    const key = payload.key as string;
-    if (!isSettingKey(key)) return refusedCall(SETTING_CHANGE_TOOL, 'unknown_setting');
-    if (!isValidSettingValue(key, payload.value)) {
-      return refusedCall(SETTING_CHANGE_TOOL, 'invalid_input');
-    }
-    const setting = settingChange(key, payload.value);
-    if (changesWithoutAuthorization(key, setting.before, setting.after)) {
-      return runFree(
-        SETTING_CHANGE_TOOL,
-        payload,
-        settingSummary(key, setting.before, setting.after),
-        setting,
-      );
-    }
-    return holdOrRun(settingCall(setting, null), true);
-  }
-
-  function screenSettingUndo(): ScreenOutcome {
-    const last = undoStack.at(-1);
-    if (!last) return refusedCall(SETTING_UNDO_TOOL, 'nothing_to_undo');
-    const key = last.change.key as AssistantSettingKey;
-    return holdOrRun(settingCall(settingChange(key, last.change.before), last), false);
-  }
-
+function createSettingScreening({ state, reading, records, execution, holding }: ActingParts) {
+  const { settings } = state.dependencies;
   function settingChange(key: AssistantSettingKey, after: unknown): SettingChange {
     return deepFreeze({
       key,
@@ -486,63 +612,184 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
       after: structuredClone(after) as SettingChange['after'],
     });
   }
-
   function settingCall(setting: SettingChange, undoOf: UndoEntry | null): HeldCall {
-    const key = setting.key as AssistantSettingKey;
+    const transition = { ...setting, key: setting.key as AssistantSettingKey };
     return {
       toolName: SETTING_CHANGE_TOOL,
-      payload: { key, value: setting.after },
+      payload: { key: transition.key, value: setting.after },
       gateClass: 'authorize',
-      summary: settingSummary(key, setting.before, setting.after),
-      spoken: settingSpoken(key, setting.after, speechLanguage()),
+      summary: settingSummary(transition),
+      spoken: settingSpoken(transition, reading.speechLanguage()),
       setting,
       undoOf,
     };
   }
+  return {
+    screenSettingChange: (payload: Record<string, unknown>): ScreenOutcome => {
+      const key = payload.key as string;
+      if (!isSettingKey(key)) return records.refusedCall(SETTING_CHANGE_TOOL, 'unknown_setting');
+      if (!isValidSettingValue(key, payload.value)) {
+        return records.refusedCall(SETTING_CHANGE_TOOL, 'invalid_input');
+      }
+      const setting = settingChange(key, payload.value);
+      const transition = { key, before: setting.before, after: setting.after };
+      if (changesWithoutAuthorization(transition)) {
+        const summary = settingSummary(transition);
+        return execution.runFree({ toolName: SETTING_CHANGE_TOOL, payload, summary, setting });
+      }
+      return holding.holdOrRun(settingCall(setting, null), true);
+    },
+    screenSettingUndo: (): ScreenOutcome => {
+      const last = state.undoStack.at(-1);
+      if (!last) return records.refusedCall(SETTING_UNDO_TOOL, 'nothing_to_undo');
+      const key = last.change.key as AssistantSettingKey;
+      return holding.holdOrRun(settingCall(settingChange(key, last.change.before), last), false);
+    },
+  };
+}
 
-  function classifyContext(facts: CallFacts): ClassifyContext {
+function createClassifyContext({ state, reading }: GateParts) {
+  const { relay } = state.dependencies;
+  return function classifyContext(facts: CallFacts): ClassifyContext {
     return {
       facts,
-      teamsSending: teamsSending(),
-      autonomy: autonomy(),
+      teamsSending: reading.teamsSending(),
+      autonomy: reading.autonomy(),
       relaysTheCurrentTurn: async (requestText) => {
-        const turn = currentTurn;
+        const turn = state.currentTurn;
         const { utterance } = turn;
         if (utterance?.source !== 'microphone' || utterance.overlapsAssistantSpeech) return false;
         const answer = await relay.isFaithfulRelay(utterance, requestText);
-        return answer === 'yes' && turn === currentTurn;
+        return answer === 'yes' && turn === state.currentTurn;
       },
       personSaid: (utteranceId, quote) => {
-        const said = heard.find((utterance) => utterance.id === utteranceId);
+        const said = state.heard.find((utterance) => utterance.id === utteranceId);
         const wanted = folded(quote);
         return said !== undefined && wanted.length > 0 && folded(said.text).includes(wanted);
       },
     };
-  }
+  };
+}
 
-  async function screen(call: ToolCall, facts: CallFacts = NO_FACTS): Promise<ScreenOutcome> {
-    sweep();
-    const { toolName } = call;
-    const declaration = declarationOf(toolName);
-    if (!declaration) return refusedCall(toolName, 'unknown_tool');
-    if (!isAvailable(declaration)) return refusedCall(toolName, 'tool_unavailable');
-    const payload = declaration.parse(call.input);
-    if (!payload) return refusedCall(toolName, 'invalid_input');
-    if (toolName === SETTING_CHANGE_TOOL) return screenSettingChange(payload);
-    if (toolName === SETTING_UNDO_TOOL) return screenSettingUndo();
-    const classification = await declaration.classify(payload, classifyContext(facts));
+type ClassifyContextOf = ReturnType<typeof createClassifyContext>;
+
+interface CheckedHold {
+  held: HeldCall;
+  declaration: ToolDeclaration;
+  facts: CallFacts;
+}
+
+interface CheckOutcome {
+  decision: CheckerDecision;
+  heldItemId: string | null;
+}
+
+function checkedEvent(held: HeldCall, { decision, heldItemId }: CheckOutcome): AssistantGateEvent {
+  const payloadDigest = callDigest(held.toolName, held.payload);
+  const { toolName, summary } = held;
+  return {
+    type: 'assistant.gate.checked',
+    payload: { toolName, payloadDigest, summary, decision, heldItemId },
+  };
+}
+
+function checkedRunEvent(held: HeldCall): AssistantGateEvent {
+  return {
+    type: 'assistant.gate.executed',
+    payload: {
+      itemId: null,
+      toolName: held.toolName,
+      gateClass: 'checked',
+      payloadDigest: callDigest(held.toolName, held.payload),
+      summary: held.summary,
+      setting: null,
+    },
+  };
+}
+
+function createCheckedScreening({ state, reading, execution, holding }: ActingParts) {
+  const { checker, record, now } = state.dependencies;
+  async function checkerDecision({ held, declaration, facts }: CheckedHold) {
+    const payload = withoutBrainText(held.payload) as Record<string, unknown>;
+    try {
+      const decision = await checker.check({
+        call: { toolName: held.toolName, payload, summary: declaration.summarize(payload), facts },
+        said: reading.inTheConversation(state.said),
+        done: reading.inTheConversation(state.done),
+        now: now().toISOString(),
+      });
+      return decision === 'allow' ? 'allow' : 'ask';
+    } catch {
+      return 'ask';
+    }
+  }
+  return async function screenChecked(hold: CheckedHold): Promise<ScreenOutcome> {
+    const { held } = hold;
+    if (reading.openItemFor(held) !== undefined) return holding.holdOrRun(held, true);
+    const decision = await checkerDecision(hold);
+    if (decision === 'ask') {
+      const outcome = holding.holdOrRun(held, true);
+      record(
+        checkedEvent(held, {
+          decision,
+          heldItemId: outcome.verdict === 'held' ? outcome.item.id : null,
+        }),
+      );
+      return outcome;
+    }
+    record(checkedEvent(held, { decision, heldItemId: null }));
+    execution.keepDone(held, []);
+    record(checkedRunEvent(held));
+    return { verdict: 'run', gateClass: 'checked', itemId: null };
+  };
+}
+
+interface DeclaredCall {
+  toolName: string;
+  payload: Record<string, unknown>;
+  declaration: ToolDeclaration;
+  facts: CallFacts;
+}
+
+interface SensitiveHold {
+  held: HeldCall;
+  declaration: ToolDeclaration;
+  sensitive: SensitiveTyping;
+}
+
+interface ScreeningParts extends ActingParts {
+  classifyContext: ClassifyContextOf;
+}
+
+function createClassifiedScreening(parts: ScreeningParts) {
+  const { state, reading, records, execution, holding } = parts;
+  const screenChecked = createCheckedScreening(parts);
+  function holdSensitive({ held, declaration, sensitive }: SensitiveHold): ScreenOutcome {
+    const covered = sensitive.kind === 'project_secret' ? [] : sensitive.values;
+    state.dependencies.protect?.(covered);
+    const summary = declaration.summarize(coverValue(held.payload, covered) as typeof held.payload);
+    const spoken = sensitiveSpoken(sensitive, reading.speechLanguage());
+    return holding.holdOrRun({ ...held, summary, spoken, covered }, true);
+  }
+  return function screenClassified(
+    call: DeclaredCall,
+    classification: Classification,
+  ): ScreenOutcome | Promise<ScreenOutcome> {
+    const { toolName, payload, declaration } = call;
     if (classification.gateClass === 'free') {
-      return runFree(toolName, payload, declaration.summarize(payload), null);
+      const summary = declaration.summarize(payload);
+      return execution.runFree({ toolName, payload, summary, setting: null });
     }
     if (classification.gateClass === 'never') {
-      return refusedCall(toolName, classification.reason ?? 'never');
+      return records.refusedCall(toolName, classification.reason ?? 'never');
     }
     if (classification.gateClass === 'screen_only' && classification.handOff) {
-      record({
+      const { handOff } = classification;
+      state.dependencies.record({
         type: 'assistant.gate.handed_off',
-        payload: { toolName, handOff: classification.handOff },
+        payload: { toolName, handOff },
       });
-      return { verdict: 'hand_off', handOff: classification.handOff };
+      return { verdict: 'hand_off', handOff };
     }
     const sensitive =
       classification.gateClass === 'authorize' ? classification.sensitive : undefined;
@@ -551,147 +798,84 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
       payload,
       gateClass: classification.gateClass === 'screen_only' ? 'screen_only' : 'authorize',
       summary: declaration.summarize(payload),
-      spoken: declaration.speak(payload, speechLanguage()),
+      spoken: declaration.speak(payload, reading.speechLanguage()),
       setting: null,
       undoOf: null,
     };
-    if (classification.gateClass === 'checked') return screenChecked(held, declaration, facts);
-    if (sensitive === undefined) return holdOrRun(held, true);
-    const covered = sensitive.kind === 'project_secret' ? [] : sensitive.values;
-    dependencies.protect?.(covered);
-    return holdOrRun(
-      {
-        ...held,
-        summary: declaration.summarize(coverValue(payload, covered) as typeof payload),
-        spoken: sensitiveSpoken(sensitive, speechLanguage()),
-        covered,
-      },
-      true,
-    );
-  }
-
-  function inTheConversation<T extends { at: string }>(entries: readonly T[]): T[] {
-    const oldest = now().getTime() - CONVERSATION_WINDOW_MS;
-    return entries.filter((entry) => at(entry.at) >= oldest);
-  }
-
-  function openItemFor(held: HeldCall): ProposalItem | undefined {
-    const digest = callDigest(held.toolName, held.payload);
-    const moment = now().getTime();
-    return [...items.values()].find(
-      (item) =>
-        item.payloadDigest === digest &&
-        item.gateClass === held.gateClass &&
-        OPEN_STATES.has(item.state) &&
-        at(item.expiresAt) > moment,
-    );
-  }
-
-  async function checkerDecision(
-    held: HeldCall,
-    declaration: ToolDeclaration,
-    facts: CallFacts,
-  ): Promise<CheckerDecision> {
-    const payload = withoutBrainText(held.payload) as Record<string, unknown>;
-    try {
-      const decision = await checker.check({
-        call: { toolName: held.toolName, payload, summary: declaration.summarize(payload), facts },
-        said: inTheConversation(said),
-        done: inTheConversation(done),
-        now: now().toISOString(),
-      });
-      return decision === 'allow' ? 'allow' : 'ask';
-    } catch {
-      return 'ask';
+    if (classification.gateClass === 'checked') {
+      return screenChecked({ held, declaration, facts: call.facts });
     }
-  }
+    if (sensitive === undefined) return holding.holdOrRun(held, true);
+    return holdSensitive({ held, declaration, sensitive });
+  };
+}
 
-  async function screenChecked(
-    held: HeldCall,
-    declaration: ToolDeclaration,
-    facts: CallFacts,
+function createScreening(parts: ScreeningParts) {
+  const { reading, records, classifyContext } = parts;
+  const settingScreening = createSettingScreening(parts);
+  const screenClassified = createClassifiedScreening(parts);
+  return async function screen(
+    call: ToolCall,
+    facts: CallFacts = NO_FACTS,
   ): Promise<ScreenOutcome> {
-    if (openItemFor(held) !== undefined) return holdOrRun(held, true);
-    const decision = await checkerDecision(held, declaration, facts);
-    const payloadDigest = callDigest(held.toolName, held.payload);
-    if (decision === 'ask') {
-      const outcome = holdOrRun(held, true);
-      record({
-        type: 'assistant.gate.checked',
-        payload: {
-          toolName: held.toolName,
-          payloadDigest,
-          summary: held.summary,
-          decision,
-          heldItemId: outcome.verdict === 'held' ? outcome.item.id : null,
-        },
-      });
-      return outcome;
-    }
-    record({
-      type: 'assistant.gate.checked',
-      payload: {
-        toolName: held.toolName,
-        payloadDigest,
-        summary: held.summary,
-        decision,
-        heldItemId: null,
-      },
-    });
-    keepDone(held.toolName, held.payload, []);
-    record({
-      type: 'assistant.gate.executed',
-      payload: {
-        itemId: null,
-        toolName: held.toolName,
-        gateClass: 'checked',
-        payloadDigest,
-        summary: held.summary,
-        setting: null,
-      },
-    });
-    return { verdict: 'run', gateClass: 'checked', itemId: null };
-  }
+    records.sweep();
+    const { toolName } = call;
+    const declaration = reading.declarationOf(toolName);
+    if (!declaration) return records.refusedCall(toolName, 'unknown_tool');
+    if (!reading.isAvailable(declaration)) return records.refusedCall(toolName, 'tool_unavailable');
+    const payload = declaration.parse(call.input);
+    if (!payload) return records.refusedCall(toolName, 'invalid_input');
+    if (toolName === SETTING_CHANGE_TOOL) return settingScreening.screenSettingChange(payload);
+    if (toolName === SETTING_UNDO_TOOL) return settingScreening.screenSettingUndo();
+    const classification = await declaration.classify(payload, classifyContext(facts));
+    return screenClassified({ toolName, payload, declaration, facts }, classification);
+  };
+}
 
+function createPresenting({ state, records }: GateParts) {
+  const { record } = state.dependencies;
   function present(
     itemIds: readonly string[],
     changes: (item: ProposalItem) => Partial<ProposalItem>,
   ): string[] {
-    sweep();
+    records.sweep();
     return itemIds.flatMap((itemId) => {
-      const item = items.get(itemId);
+      const item = state.items.get(itemId);
       if (!item || !PRESENTABLE_STATES.has(item.state)) return [];
       const presented = { ...item, ...changes(item) };
-      replace(item, { ...changes(item), expiresAt: lifeEnd(presented) });
+      records.replace(item, { ...changes(item), expiresAt: lifeEnd(presented) });
       return [itemId];
     });
   }
+  return {
+    markShown: (itemIds: readonly string[], shownAt: string): void => {
+      const shown = present(itemIds, (item) => ({
+        state: item.state === 'read_out' ? 'read_out' : 'shown',
+        shownAt,
+      }));
+      if (shown.length > 0) {
+        record({ type: 'assistant.gate.shown', payload: { itemIds: shown, shownAt } });
+      }
+    },
+    markReadOut: (itemIds: readonly string[], endedAt: string): void => {
+      const read = present(itemIds, () => ({ state: 'read_out', readOutEndedAt: endedAt }));
+      if (read.length > 0) {
+        record({ type: 'assistant.gate.read_out', payload: { itemIds: read, endedAt } });
+      }
+    },
+  };
+}
 
-  function markShown(itemIds: readonly string[], shownAt: string): void {
-    const shown = present(itemIds, (item) => ({
-      state: item.state === 'read_out' ? 'read_out' : 'shown',
-      shownAt,
-    }));
-    if (shown.length > 0) {
-      record({ type: 'assistant.gate.shown', payload: { itemIds: shown, shownAt } });
-    }
-  }
+interface Decision {
+  state: 'approved' | 'denied' | 'altered';
+  utterance: UserUtterance;
+  replacement: ProposalItem | null;
+}
 
-  function markReadOut(itemIds: readonly string[], endedAt: string): void {
-    const read = present(itemIds, () => ({ state: 'read_out', readOutEndedAt: endedAt }));
-    if (read.length > 0) {
-      record({ type: 'assistant.gate.read_out', payload: { itemIds: read, endedAt } });
-    }
-  }
-
-  function decide(
-    item: ProposalItem,
-    decision: 'approved' | 'denied' | 'altered',
-    utterance: UserUtterance,
-    replacement: ProposalItem | null,
-  ): ProposalItem {
-    const decided = replace(item, { state: decision });
-    record({
+function createDecisions({ state, records }: GateParts) {
+  function decide(item: ProposalItem, { state: decision, utterance, replacement }: Decision) {
+    const decided = records.replace(item, { state: decision });
+    state.dependencies.record({
       type: 'assistant.gate.decided',
       payload: {
         itemId: item.id,
@@ -703,154 +887,161 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
     });
     return decided;
   }
+  return {
+    decide,
+    answerByClick: (utterance: Extract<UserUtterance, { source: 'click' }>): AnswerOutcome => {
+      const item = state.items.get(utterance.itemId);
+      const reason = clickRefusal(item, at(utterance.capturedAt));
+      if (reason !== null || !item) {
+        records.refuse(reason ?? 'unknown_item', {
+          itemId: utterance.itemId,
+          utteranceId: utterance.id,
+        });
+        return refusedAnswer(reason ?? 'unknown_item');
+      }
+      const approved = utterance.decision === 'approve';
+      const decided = decide(item, {
+        state: approved ? 'approved' : 'denied',
+        utterance,
+        replacement: null,
+      });
+      return {
+        ...emptyAnswer(),
+        approved: approved ? [decided] : [],
+        denied: approved ? [] : [item.id],
+      };
+    },
+  };
+}
 
-  function clickRefusal(
-    item: ProposalItem | undefined,
-    capturedAt: number,
-  ): GateRefusalReason | null {
-    if (!item) return 'unknown_item';
-    if (item.state === 'expired') return 'expired';
-    if (!PRESENTABLE_STATES.has(item.state)) return 'already_used';
-    if (item.shownAt === null || capturedAt <= at(item.shownAt)) return 'before_shown';
-    if (answerWindowEnd(item, item.shownAt) <= capturedAt) return 'expired';
-    return null;
-  }
+type GateDecisions = ReturnType<typeof createDecisions>;
 
-  function answerByClick(utterance: Extract<UserUtterance, { source: 'click' }>): AnswerOutcome {
-    const item = items.get(utterance.itemId);
-    const reason = clickRefusal(item, at(utterance.capturedAt));
-    if (reason !== null || !item) {
-      refuse(reason ?? 'unknown_item', { itemId: utterance.itemId, utteranceId: utterance.id });
-      return refusedAnswer(reason ?? 'unknown_item');
-    }
-    const approved = utterance.decision === 'approve';
-    const decided = decide(item, approved ? 'approved' : 'denied', utterance, null);
-    return {
-      refusal: null,
-      approved: approved ? [decided] : [],
-      denied: approved ? [] : [item.id],
-      reproposed: [],
-      unclear: [],
-    };
-  }
+interface JudgedItem {
+  item: ProposalItem;
+  verdict: JudgeVerdict;
+  utterance: UserUtterance;
+  outcome: AnswerOutcome;
+}
 
-  function voiceRefusal(capturedAt: number): GateRefusalReason {
-    const readOut = [...items.values()].filter((item) => item.readOutEndedAt !== null);
-    const waiting = readOut.filter((item) => item.state === 'read_out');
-    const voiceEnd = (item: ProposalItem) => answerWindowEnd(item, item.readOutEndedAt);
-    if (waiting.some((item) => item.gateClass === 'authorize' && voiceEnd(item) > capturedAt)) {
-      return 'before_read_out';
-    }
-    if (readOut.some((item) => item.state === 'expired' || voiceEnd(item) <= capturedAt)) {
-      return 'expired';
-    }
-    if (waiting.length > 0) return 'voice_on_screen_only';
-    return 'not_awaiting';
-  }
+interface Alteration {
+  held: HeldCall;
+  declaration: ToolDeclaration;
+}
 
-  async function applyVerdict(
-    item: ProposalItem,
-    verdict: JudgeVerdict,
-    utterance: UserUtterance,
-    outcome: AnswerOutcome,
-  ): Promise<void> {
-    if (verdict.verdict === 'approve') {
-      outcome.approved.push(decide(item, 'approved', utterance, null));
-      return;
-    }
-    if (verdict.verdict === 'deny') {
-      decide(item, 'denied', utterance, null);
-      outcome.denied.push(item.id);
-      return;
-    }
-    const declaration = declarationOf(item.toolName);
+interface AnsweringParts extends ScreeningParts {
+  decisions: GateDecisions;
+}
+
+function createAlteration({ state, reading, classifyContext }: AnsweringParts) {
+  return async function alterationOf({ item, verdict }: JudgedItem): Promise<Alteration | null> {
+    const declaration = reading.declarationOf(item.toolName);
     const altered = verdict.verdict === 'alter' ? declaration?.parse(verdict.payload) : null;
-    if (!declaration || !altered || item.setting || coveredValues.has(item.id)) {
-      outcome.unclear.push(item.id);
-      return;
-    }
+    if (!declaration || !altered || item.setting || state.coveredValues.has(item.id)) return null;
     const reclassified = heldClassOf(
       await declaration.classify(altered, classifyContext(NO_FACTS)),
     );
-    if (reclassified === null) {
-      outcome.unclear.push(item.id);
-      return;
-    }
-    const gateClass = stricterHeld(item.gateClass, reclassified);
+    if (reclassified === null) return null;
     const held: HeldCall = {
       toolName: item.toolName,
       payload: altered,
-      gateClass,
+      gateClass: stricterHeld(item.gateClass, reclassified),
       summary: declaration.summarize(altered),
-      spoken: declaration.speak(altered, speechLanguage()),
+      spoken: declaration.speak(altered, reading.speechLanguage()),
       setting: null,
       undoOf: null,
     };
-    if (
-      gateClass === item.gateClass &&
-      narrows(item.payload, altered, declaration.shrinkableLists)
-    ) {
-      const narrowed = propose(held, item);
-      decide(item, 'altered', utterance, narrowed);
-      outcome.approved.push(decide(narrowed, 'approved', utterance, null));
+    return { held, declaration };
+  };
+}
+
+function createVerdicts(parts: AnsweringParts) {
+  const { holding, decisions } = parts;
+  const { decide } = decisions;
+  const alterationOf = createAlteration(parts);
+  async function alter(judged: JudgedItem): Promise<void> {
+    const { item, utterance, outcome } = judged;
+    const alteration = await alterationOf(judged);
+    if (alteration === null) {
+      outcome.unclear.push(item.id);
       return;
     }
-    const fresh = propose(held, null);
-    decide(item, 'altered', utterance, fresh);
+    const { held, declaration } = alteration;
+    const { shrinkableLists } = declaration;
+    if (
+      held.gateClass === item.gateClass &&
+      narrows({ original: item.payload, altered: held.payload, shrinkableLists })
+    ) {
+      const narrowed = holding.propose(held, item);
+      decide(item, { state: 'altered', utterance, replacement: narrowed });
+      outcome.approved.push(decide(narrowed, { state: 'approved', utterance, replacement: null }));
+      return;
+    }
+    const fresh = holding.propose(held, null);
+    decide(item, { state: 'altered', utterance, replacement: fresh });
     outcome.reproposed.push(fresh);
   }
+  return async function applyVerdict(judged: JudgedItem): Promise<void> {
+    const { item, verdict, utterance, outcome } = judged;
+    if (verdict.verdict === 'approve') {
+      outcome.approved.push(decide(item, { state: 'approved', utterance, replacement: null }));
+      return;
+    }
+    if (verdict.verdict === 'deny') {
+      decide(item, { state: 'denied', utterance, replacement: null });
+      outcome.denied.push(item.id);
+      return;
+    }
+    await alter(judged);
+  };
+}
 
-  async function answerByVoice(
-    utterance: Extract<UserUtterance, { source: 'microphone' }>,
-  ): Promise<AnswerOutcome> {
-    const capturedAt = at(utterance.capturedAt);
-    if (utterance.overlapsAssistantSpeech) {
-      refuse('own_voice', { utteranceId: utterance.id });
-      return refusedAnswer('own_voice');
-    }
-    const candidates = [...items.values()].filter(
-      (item) =>
-        item.state === 'read_out' &&
-        item.gateClass === 'authorize' &&
-        answerWindowEnd(item, item.readOutEndedAt) > capturedAt &&
-        capturedAt > at(item.readOutEndedAt ?? item.expiresAt),
-    );
-    if (candidates.length === 0) {
-      const reason = voiceRefusal(capturedAt);
-      refuse(reason, { utteranceId: utterance.id });
-      return refusedAnswer(reason);
-    }
+type MicrophoneUtterance = Extract<UserUtterance, { source: 'microphone' }>;
+
+interface Candidates {
+  utterance: MicrophoneUtterance;
+  candidates: ProposalItem[];
+}
+
+function createVoiceAnswers(parts: AnsweringParts) {
+  const { state, reading, records } = parts;
+  const { judge, record } = state.dependencies;
+  const applyVerdict = createVerdicts(parts);
+  async function judgedOutcome({ utterance, candidates }: Candidates): Promise<AnswerOutcome> {
     const verdicts = await judge.decide(
-      candidates.map(presented).map(({ id, toolName, summary, payload }) => ({
-        id,
-        toolName,
-        summary,
-        payload,
-      })),
+      candidates.map(reading.presented).map(judgeItem),
       utterance,
     );
-    const outcome: AnswerOutcome = {
-      refusal: null,
-      approved: [],
-      denied: [],
-      reproposed: [],
-      unclear: [],
-    };
+    const outcome = emptyAnswer();
     const judged = new Set<string>();
     for (const verdict of verdicts) {
-      const item = items.get(verdict.itemId);
+      const item = state.items.get(verdict.itemId);
       const isCandidate = candidates.some((candidate) => candidate.id === verdict.itemId);
       if (!item || !isCandidate || judged.has(item.id) || item.state !== 'read_out') {
         const reason = item?.gateClass === 'screen_only' ? 'voice_on_screen_only' : 'unknown_item';
-        refuse(reason, { itemId: verdict.itemId, utteranceId: utterance.id });
+        records.refuse(reason, { itemId: verdict.itemId, utteranceId: utterance.id });
         continue;
       }
       judged.add(item.id);
-      await applyVerdict(item, verdict, utterance, outcome);
+      await applyVerdict({ item, verdict, utterance, outcome });
     }
     for (const candidate of candidates) {
       if (!judged.has(candidate.id)) outcome.unclear.push(candidate.id);
     }
+    return outcome;
+  }
+  return async function answerByVoice(utterance: MicrophoneUtterance): Promise<AnswerOutcome> {
+    const capturedAt = at(utterance.capturedAt);
+    if (utterance.overlapsAssistantSpeech) {
+      records.refuse('own_voice', { utteranceId: utterance.id });
+      return refusedAnswer('own_voice');
+    }
+    const candidates = voiceCandidates(state.items.values(), capturedAt);
+    if (candidates.length === 0) {
+      const reason = voiceRefusal(state.items.values(), capturedAt);
+      records.refuse(reason, { utteranceId: utterance.id });
+      return refusedAnswer(reason);
+    }
+    const outcome = await judgedOutcome({ utterance, candidates });
     if (outcome.unclear.length > 0) {
       record({
         type: 'assistant.gate.unclear',
@@ -858,45 +1049,56 @@ export function createAssistantGate(dependencies: AssistantGateDependencies): As
       });
     }
     return outcome;
-  }
+  };
+}
 
-  async function answer(raw: UserUtterance): Promise<AnswerOutcome> {
-    sweep();
-    const utterance = userUtteranceSchema.parse(raw);
-    return utterance.source === 'click' ? answerByClick(utterance) : answerByVoice(utterance);
-  }
+function createGateParts(dependencies: AssistantGateDependencies): AnsweringParts {
+  const state = initialGateState(dependencies);
+  const base: GateParts = {
+    state,
+    reading: createGateReading(state),
+    records: createGateRecords(state),
+  };
+  const execution = createExecution(base);
+  const holding = createHolding({ ...base, execution });
+  const acting: ActingParts = { ...base, execution, holding };
+  return {
+    ...acting,
+    classifyContext: createClassifyContext(base),
+    decisions: createDecisions(base),
+  };
+}
 
+export function createAssistantGate(dependencies: AssistantGateDependencies): AssistantGate {
+  const parts = createGateParts(dependencies);
+  const { state, reading, records, decisions } = parts;
+  const answerByVoice = createVoiceAnswers(parts);
   return {
     availableTools: () =>
-      [...TOOL_DECLARATIONS.entries(), ...connectorTools.entries()]
-        .filter(([, declaration]) => isAvailable(declaration))
+      [...TOOL_DECLARATIONS.entries(), ...state.connectorTools.entries()]
+        .filter(([, declaration]) => reading.isAvailable(declaration))
         .map(([toolName]) => toolName),
     setConnectorTools: (allowed, servers) => {
-      connectorTools = connectorDeclarations(allowed, servers, connectorOverrides);
+      state.connectorTools = connectorDeclarations({
+        allowed,
+        servers,
+        overrides: state.connectorOverrides,
+      });
     },
     startTurn: (utterance, typed = null) => {
-      currentTurn = { utterance: utterance === null ? null : userUtteranceSchema.parse(utterance) };
-      if (typed !== null && typed.trim().length > 0) {
-        typedTurns += 1;
-        keepSaid({
-          id: `typed-${String(typedTurns)}`,
-          source: 'typed',
-          text: typed,
-          at: now().toISOString(),
-        });
-      }
-      const spoken = currentTurn.utterance;
-      if (spoken?.source !== 'microphone' || spoken.overlapsAssistantSpeech) return;
-      heard.push(spoken);
-      if (heard.length > UTTERANCES_KEPT) heard.shift();
-      keepSaid({ id: spoken.id, source: 'microphone', text: spoken.text, at: spoken.capturedAt });
+      beginTurn(state, { utterance, typed });
     },
-    screen,
-    markShown,
-    markReadOut,
-    answer,
-    items: () => [...items.values()],
-    presentedItems: () => [...items.values()].map(presented),
-    sweep,
+    screen: createScreening(parts),
+    ...createPresenting(parts),
+    answer: async (raw) => {
+      records.sweep();
+      const utterance = userUtteranceSchema.parse(raw);
+      return utterance.source === 'click'
+        ? decisions.answerByClick(utterance)
+        : answerByVoice(utterance);
+    },
+    items: () => [...state.items.values()],
+    presentedItems: () => [...state.items.values()].map(reading.presented),
+    sweep: records.sweep,
   };
 }

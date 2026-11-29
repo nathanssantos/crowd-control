@@ -6,11 +6,13 @@ function isNarrowerList(original: unknown[], altered: unknown[]): boolean {
   return new Set(chosen).size === chosen.length && chosen.every((member) => allowed.has(member));
 }
 
-export function narrows(
-  original: Readonly<Record<string, unknown>>,
-  altered: Readonly<Record<string, unknown>>,
-  shrinkableLists: readonly string[],
-): boolean {
+interface Alteration {
+  original: Readonly<Record<string, unknown>>;
+  altered: Readonly<Record<string, unknown>>;
+  shrinkableLists: readonly string[];
+}
+
+export function narrows({ original, altered, shrinkableLists }: Alteration): boolean {
   const keys = new Set([...Object.keys(original), ...Object.keys(altered)]);
   return [...keys].every((key) =>
     shrinkableLists.includes(key)
