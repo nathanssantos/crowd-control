@@ -178,6 +178,8 @@ private final class ShapeChecker {
         try checker.command(client, CommandName.windowState)
         try checker.command(client, CommandName.windowInspect)
         try checker.command(client, CommandName.testWindowPointer, ["kind": "moved", "x": 0.5, "y": 0.5])
+        try checker.command(client, CommandName.windowReplayDrag, ["x": 0.5, "y": 0.5])
+        try checker.command(client, CommandName.windowSetGlass, ["material": "hudWindow"])
         try checker.command(
             client, CommandName.windowSetMenu,
             [

@@ -45,14 +45,23 @@ describe('service configuration', () => {
     );
   });
 
-  it('the assistant home and the helper binary are only set when named', () => {
-    expect(configFromEnvironment({})).toMatchObject({ assistantHome: null, helperBinary: null });
+  it('the assistant home, the helper binary and its window state are only set when named', () => {
+    expect(configFromEnvironment({})).toMatchObject({
+      assistantHome: null,
+      helperBinary: null,
+      helperWindowState: null,
+    });
     expect(
       configFromEnvironment({
         CROWD_CONTROL_ASSISTANT_HOME: '/private/home',
         CROWD_CONTROL_HELPER_BINARY: '/build/helper',
+        CROWD_CONTROL_HELPER_WINDOW_STATE: '/repo/.local/assistant-live/window.json',
       }),
-    ).toMatchObject({ assistantHome: '/private/home', helperBinary: '/build/helper' });
+    ).toMatchObject({
+      assistantHome: '/private/home',
+      helperBinary: '/build/helper',
+      helperWindowState: '/repo/.local/assistant-live/window.json',
+    });
     expect(configFromEnvironment({ CROWD_CONTROL_ASSISTANT_HOME: '' }).assistantHome).toBeNull();
   });
 

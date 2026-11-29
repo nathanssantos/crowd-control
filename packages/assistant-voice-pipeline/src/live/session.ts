@@ -233,6 +233,11 @@ export async function runLiveSession(
       },
     });
     const hello = await helper.command('helper.hello');
+    if (options.glass !== null) {
+      const { glass } = await helper.command('window.setGlass', { material: options.glass });
+      print(`Vidro da janela compacta: ${glass.material}. Outros: ${glass.materials.join(', ')}.`);
+      log.entry('window.glass', { material: glass.material });
+    }
     const running: Running = {
       log,
       helper,

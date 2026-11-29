@@ -126,6 +126,7 @@ const assistant = createAssistantHost({
             settings,
             clock: realClock,
             ownerPid: process.pid,
+            ...(config.helperWindowState === null ? {} : { windowState: config.helperWindowState }),
             ...(config.helperBinary === null
               ? {}
               : { helper: { mode: 'child' as const, binary: config.helperBinary } }),

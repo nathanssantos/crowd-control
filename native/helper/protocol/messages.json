@@ -1081,20 +1081,100 @@
             "behindWindow": true,
             "material": "hudWindow",
             "masked": true,
-            "belowPage": true
+            "belowPage": true,
+            "emphasized": false,
+            "state": "active",
+            "alpha": 1,
+            "clipped": true,
+            "materials": [
+              "hudWindow",
+              "popover",
+              "menu",
+              "sidebar",
+              "sheet",
+              "headerView",
+              "titlebar",
+              "toolTip",
+              "fullScreenUI",
+              "underWindowBackground"
+            ]
           },
           "square": true,
-          "diameter": 168,
+          "diameter": 240,
           "hasShadow": true,
+          "edgeBand": { "insideOwnedShare": 0.25, "outsideOwnedShare": 0 },
           "menuForRightClick": [
             "Maximizar",
             "Tela cheia",
             "Tamanho compacto",
+            "Maior",
+            "Menor",
             "Sempre na frente",
             "-",
             "Ocultar"
           ],
-          "dragRequests": 0
+          "dragRequests": 0,
+          "pageLayout": { "dragAreas": 1, "controls": 2 }
+        }
+      }
+    },
+    "window.setGlass": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c96",
+        "command": "window.setGlass",
+        "params": {
+          "material": "popover",
+          "emphasized": false,
+          "state": "active",
+          "alpha": 1,
+          "clipped": true
+        }
+      },
+      "response": {
+        "id": "c96",
+        "ok": true,
+        "result": {
+          "glass": {
+            "present": true,
+            "behindWindow": true,
+            "material": "popover",
+            "masked": true,
+            "belowPage": true,
+            "emphasized": false,
+            "state": "active",
+            "alpha": 1,
+            "clipped": true,
+            "materials": [
+              "hudWindow",
+              "popover",
+              "menu",
+              "sidebar",
+              "sheet",
+              "headerView",
+              "titlebar",
+              "toolTip",
+              "fullScreenUI",
+              "underWindowBackground"
+            ]
+          }
+        }
+      }
+    },
+    "window.replayDrag": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c95",
+        "command": "window.replayDrag",
+        "params": { "x": 0.5, "y": 0.8, "dx": 120, "dy": -80, "steps": 8 }
+      },
+      "response": {
+        "id": "c95",
+        "ok": true,
+        "result": {
+          "before": { "x": 1176, "y": 24 },
+          "after": { "x": 1296, "y": -56 },
+          "reachedPage": false
         }
       }
     },

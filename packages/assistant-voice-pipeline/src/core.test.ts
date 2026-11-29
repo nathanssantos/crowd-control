@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { CONTINUE_WINDOW_MS } from '@crowd-control/assistant-runtime';
 import {
   CAPTURE_RETRY_DELAYS_MS,
   ECHO_TAIL_MS,
   FIRST_AUDIO_MS,
   WAKE_REQUEST_WAIT_MS,
+  LONGEST_TEXT_WAIT_MS,
   MICROPHONE_PERMISSION_REASON,
   PERMISSION_RECHECK_MS,
   SILENT_MICROPHONE_MS,
@@ -453,7 +455,7 @@ describe('levels, the microphone holder and the hotkey', () => {
     expect(pipeline.diagnostics().pushToTalk).toBe('none');
   });
 
-  it('a short press becomes a tap the voice process ends by itself', async () => {
+  it('a short press becomes a tap the voice process ends by itself, then a continuation tap', async () => {
     const { helper, voice, pipeline } = await started();
     helper.emit('hotkey.pressed', { hotkey: null });
     helper.emit('hotkey.released', { hotkey: null });
@@ -469,9 +471,16 @@ describe('levels, the microphone holder and the hotkey', () => {
     expect(pipeline.diagnostics().pushToTalk).toBe('tap');
     voice.emit({ name: 'ptt.closed', at: 2, data: { id: 'p1', reason: 'speechEnded' } });
     await settle();
+    expect(pipeline.diagnostics().pushToTalk).toBe('tap');
+    expect(voice.last('ptt.open')).toMatchObject({
+      mode: 'tap',
+      timeoutSeconds: CONTINUE_WINDOW_MS / 1000,
+    });
+    voice.emit({ name: 'ptt.closed', at: 3, data: { id: 'c1', reason: 'timeout' } });
+    await settle();
     expect(pipeline.diagnostics().pushToTalk).toBe('none');
     expect(helper.names().at(-1)).toBe('capture.stop');
-    voice.emit({ name: 'ptt.closed', at: 3, data: { id: 'p1', reason: 'timeout' } });
+    voice.emit({ name: 'ptt.closed', at: 4, data: { id: 'c1', reason: 'timeout' } });
     expect(pipeline.diagnostics().pushToTalk).toBe('none');
   });
 
@@ -550,7 +559,7 @@ describe('the talk and volume commands of the port', () => {
     outputLatencyNs: 0,
     clock: 'offlineRender' as const,
   });
-  const utterance = (source: 'wake' | 'pushToTalk', text: string) => ({
+  const utterance = (source: 'wake' | 'followUp' | 'pushToTalk', text: string) => ({
     name: 'utterance' as const,
     at: 4_000,
     data: {
@@ -562,8 +571,16 @@ describe('the talk and volume commands of the port', () => {
       overlappedOwnSpeech: false,
     },
   });
-  const opens = (voice: { names: () => string[] }) =>
-    voice.names().filter((name) => name === 'ptt.open').length;
+  const opens = (voice: FakeVoice) =>
+    voice.sent.filter(
+      (each) =>
+        each.name === 'ptt.open' && each.params?.timeoutSeconds !== CONTINUE_WINDOW_MS / 1000,
+    ).length;
+  const continuations = (voice: FakeVoice) =>
+    voice.sent.filter(
+      (each) =>
+        each.name === 'ptt.open' && each.params?.timeoutSeconds === CONTINUE_WINDOW_MS / 1000,
+    ).length;
 
   it('a follow-up listens as a tap for its seconds once the echo of the answer has passed, and null cancels it', async () => {
     const { voice, pipeline, clock } = await started();
@@ -601,7 +618,7 @@ describe('the talk and volume commands of the port', () => {
     clock.advance(ECHO_TAIL_MS);
     await settle();
     expect(opens(voice)).toBe(1);
-    expect(voice.names()).not.toContain('ptt.cancel');
+    expect(voice.names().filter((name) => name === 'ptt.cancel')).toHaveLength(1);
     clock.advance(19_000);
     voice.emit({ name: 'ptt.closed', at: 1, data: { id: 'p1', reason: 'timeout' } });
     clock.advance(ECHO_TAIL_MS);
@@ -644,6 +661,114 @@ describe('the talk and volume commands of the port', () => {
     clock.advance(ECHO_TAIL_MS);
     await settle();
     expect(opens(voice)).toBe(3);
+  });
+
+  it('a delivered request opens a tap for its continuation while the answer is thought', async () => {
+    const { voice, pipeline } = await started();
+    voice.emit(utterance('wake', 'abre o loop'));
+    await settle();
+    expect(continuations(voice)).toBe(1);
+    expect(voice.last('ptt.open')).toMatchObject({ mode: 'tap', timeoutSeconds: 4 });
+    expect(pipeline.diagnostics().pushToTalk).toBe('tap');
+    pipeline.send({ kind: 'speak', speechId: 'a1', text: 'Certo.', voice: 'pm_alex' });
+    await settle();
+    expect(voice.names().slice(-2)).toEqual(['ptt.cancel', 'speak']);
+    expect(pipeline.diagnostics().pushToTalk).toBe('none');
+  });
+
+  it('a continuation the person is already speaking in is not cut by the answer', async () => {
+    const { voice, pipeline, events } = await started();
+    voice.emit(utterance('wake', 'abre o loop'));
+    voice.emit({
+      name: 'speech.started',
+      at: 5_000,
+      data: { audioAt: 5_000, overAssistant: false },
+    });
+    pipeline.send({ kind: 'speak', speechId: 'a1', text: 'Certo.', voice: 'pm_alex' });
+    await settle();
+    expect(voice.names()).not.toContain('ptt.cancel');
+    expect(events.filter((event) => event.kind === 'speech_started')).toEqual([
+      { kind: 'speech_started', at: new Date(5_000).toISOString(), overlapsAssistant: false },
+    ]);
+  });
+
+  it('a request the person ended by releasing the key opens no continuation', async () => {
+    const { voice, helper, clock } = await started();
+    helper.emit('hotkey.pressed', { hotkey: null });
+    clock.advance(TAP_MS + 1);
+    helper.emit('hotkey.released', { hotkey: null });
+    await settle();
+    voice.emit(utterance('pushToTalk', 'pausa o loop'));
+    await settle();
+    expect(continuations(voice)).toBe(0);
+    voice.emit(utterance('wake', 'abre o loop'));
+    await settle();
+    expect(continuations(voice)).toBe(1);
+  });
+
+  it('a continuation that hears nothing hands over to the conversation window', async () => {
+    const { voice, pipeline, clock } = await started();
+    pipeline.send({ kind: 'follow_up', seconds: 30 });
+    voice.emit(utterance('followUp', 'abre o loop'));
+    await settle();
+    expect(continuations(voice)).toBe(1);
+    pipeline.send({ kind: 'follow_up', seconds: 30 });
+    clock.advance(ECHO_TAIL_MS);
+    await settle();
+    expect(opens(voice)).toBe(0);
+    voice.emit({ name: 'ptt.closed', at: 1, data: { id: 'c1', reason: 'timeout' } });
+    clock.advance(ECHO_TAIL_MS);
+    await settle();
+    expect(opens(voice)).toBe(1);
+  });
+
+  it('a follow-up asked to end quickly carries its silence to the tap, and only then', async () => {
+    const { voice, pipeline, clock } = await started();
+    pipeline.send({ kind: 'follow_up', seconds: 30, endOfSpeechMs: 400 });
+    clock.advance(ECHO_TAIL_MS);
+    await settle();
+    expect(voice.last('ptt.open')).toMatchObject({ mode: 'tap', endOfSpeechMs: 400 });
+    voice.emit({ name: 'ptt.closed', at: 1, data: { id: 'q1', reason: 'timeout' } });
+    pipeline.send({ kind: 'follow_up', seconds: 30 });
+    clock.advance(ECHO_TAIL_MS);
+    await settle();
+    expect(voice.last('ptt.open')).not.toHaveProperty('endOfSpeechMs');
+  });
+
+  it('a new speech that starts before the request is transcribed reaches the port right after the request', async () => {
+    const { voice, events } = await started();
+    voice.emit({ name: 'ptt.closed', at: 1, data: { id: 't1', reason: 'speechEnded' } });
+    await settle();
+    expect(continuations(voice)).toBe(1);
+    voice.emit({ name: 'speech.started', at: 2, data: { audioAt: 6_000, overAssistant: false } });
+    expect(events.filter((event) => event.kind === 'speech_started')).toEqual([]);
+    voice.emit(utterance('pushToTalk', 'abre o relatório'));
+    expect(events.map((event) => event.kind).slice(-2)).toEqual(['utterance', 'speech_started']);
+  });
+
+  it('a held speech start goes out anyway when the text never comes', async () => {
+    const { voice, events, clock } = await started();
+    voice.emit({ name: 'ptt.closed', at: 1, data: { id: 't1', reason: 'speechEnded' } });
+    voice.emit({ name: 'speech.started', at: 2, data: { audioAt: 6_000, overAssistant: false } });
+    clock.advance(LONGEST_TEXT_WAIT_MS);
+    expect(events.filter((event) => event.kind === 'speech_started')).toHaveLength(1);
+  });
+
+  it('a voice over the assistant is never held', async () => {
+    const { voice, events } = await started();
+    voice.emit({ name: 'ptt.closed', at: 1, data: { id: 't1', reason: 'speechEnded' } });
+    voice.emit({ name: 'speech.overAssistant', at: 2, data: { speechId: 's1', audioAt: 6_000 } });
+    expect(events.filter((event) => event.kind === 'speech_started')).toHaveLength(1);
+  });
+
+  it('a request that was only noise leaves no continuation open', async () => {
+    const { voice, pipeline } = await started();
+    voice.emit({ name: 'ptt.closed', at: 1, data: { id: 't1', reason: 'speechEnded' } });
+    await settle();
+    expect(pipeline.diagnostics().pushToTalk).toBe('tap');
+    voice.emit({ name: 'utterance.dropped', at: 2, data: { id: 't1', reason: 'notSpeech' } });
+    await settle();
+    expect(pipeline.diagnostics().pushToTalk).toBe('none');
   });
 
   it('a talk held while the follow-up waits for the echo is never replaced by a tap', async () => {

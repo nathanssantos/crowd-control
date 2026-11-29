@@ -30,6 +30,7 @@ export interface VoicePipelineOptions {
   hotkey?: Hotkey;
   helper?: HelperChoice;
   ownerPid?: number;
+  windowState?: string;
 }
 
 export interface RunningVoicePipeline {
@@ -128,6 +129,7 @@ export async function startVoicePipeline(
           launchScript: paths.launchScript,
           dataDirectory: paths.helperDirectory,
           ownerPid: options.ownerPid,
+          windowState: options.windowState,
         }
       : helperChoice.mode === 'child'
         ? {
@@ -135,12 +137,14 @@ export async function startVoicePipeline(
             binary: helperChoice.binary,
             dataDirectory: paths.helperDirectory,
             ownerPid: options.ownerPid,
+            windowState: options.windowState,
           }
         : {
             mode: 'test',
             binary: helperChoice.binary,
             dataDirectory: paths.helperDirectory,
             ownerPid: options.ownerPid,
+            windowState: options.windowState,
             captureFile: helperChoice.captureFile,
             playbackSink: helperChoice.playbackSink,
           };

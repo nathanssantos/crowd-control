@@ -22,6 +22,7 @@ export interface DaemonConfig {
   assistantBrain: AssistantBrainChoice;
   assistantHome: string | null;
   helperBinary: string | null;
+  helperWindowState: string | null;
   ownerPid: number | null;
   systemAlerts: boolean;
   watchesSources: boolean;
@@ -65,6 +66,7 @@ export function configFromEnvironment(environment: NodeJS.ProcessEnv): DaemonCon
     assistantBrain,
     assistantHome: optionalPath(environment.CROWD_CONTROL_ASSISTANT_HOME),
     helperBinary: optionalPath(environment.CROWD_CONTROL_HELPER_BINARY),
+    helperWindowState: optionalPath(environment.CROWD_CONTROL_HELPER_WINDOW_STATE),
     ownerPid: optionalPid(environment.CROWD_CONTROL_OWNER_PID),
     systemAlerts: environment.CROWD_CONTROL_SYSTEM_ALERTS !== 'off',
     watchesSources: environment.CROWD_CONTROL_SOURCE_WATCH !== 'off',

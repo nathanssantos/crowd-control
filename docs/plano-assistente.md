@@ -41,8 +41,8 @@ ajuste pela mesma rota. A tela de ajustes tem a seção "Assistente".
 | `stopPhrases` | `para`, `chega`, `quieto`, `silêncio` | O que faz ele calar enquanto fala (seção 10). A chamada também faz calar |
 | `home` | Vazio: `<pasta dos projetos>/assistant` | A casa do assistente: a personalidade, a memória e os cartões moram lá |
 | `personaPath` | Vazio: o `persona.md` da casa | O arquivo da personalidade. Caminho relativo fica dentro da casa; `~/` vale |
-| `model` | Sonnet | O modelo do cérebro |
-| `effort` | O padrão do modelo | O nível de esforço do raciocínio: baixo, médio, alto e os níveis acima, quando o modelo aceita. Mais esforço responde melhor e demora mais |
+| `model` | Opus | O modelo do cérebro. Era o Sonnet até 29/11/2026 |
+| `effort` | Médio | O nível de esforço do raciocínio: baixo, médio, alto e os níveis acima, quando o modelo aceita. Mais esforço responde melhor e demora mais |
 | `voice` | `pm_alex`, do Kokoro | A fala |
 | `voiceOn` | Ligada | Desligada, ele não manda nada para sintetizar e responde só na legenda. Mudar não pede autorização |
 | `speechVolume` | 80% | O volume da voz, de 0 a 100%. Em 0 é o mesmo que a voz desligada. Mudar não pede autorização |

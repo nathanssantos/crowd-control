@@ -8,11 +8,12 @@ import type {
   WindowMenuEntry,
   WindowState,
 } from '@crowd-control/assistant-helper-client';
-import type {
-  RuntimeClock,
-  VoiceCommand,
-  VoiceEvent,
-  VoicePipeline,
+import {
+  CONTINUE_WINDOW_MS,
+  type RuntimeClock,
+  type VoiceCommand,
+  type VoiceEvent,
+  type VoicePipeline,
 } from '@crowd-control/assistant-runtime';
 import { holderOf, isoFromEpochMs, utteranceFrom } from './mapping.ts';
 import {
@@ -116,6 +117,7 @@ export const TAP_MS = 350;
 export const TAP_TIMEOUT_SECONDS = 8;
 export const ECHO_TAIL_MS = 400;
 export const WAKE_REQUEST_WAIT_MS = 1000 * 8; // 8 s
+export const LONGEST_TEXT_WAIT_MS = 1000 * 15; // 15 s
 export const SHORTEST_FOLLOW_UP_MS = 1000;
 
 export type TalkAction = 'press' | 'release' | 'tap';
@@ -147,6 +149,12 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
   let cancelPermissionWatch: (() => void) | null = null;
   let followUpUntil: number | null = null;
   let followUpTap = false;
+  let followUpEndOfSpeechMs: number | undefined;
+  let continuationTap = false;
+  let closedByThePerson = false;
+  let awaitingText = false;
+  let heldSpeechStart: VoiceEvent | null = null;
+  let cancelTextWait: (() => void) | null = null;
   let cancelFollowUpOpen: (() => void) | null = null;
   let cancelWakeWait: (() => void) | null = null;
   let silentSince: number | null = null;
@@ -385,8 +393,20 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
         return;
       }
       followUpTap = true;
-      openPushToTalk('tap', Math.round(remainingMs / 100) / 10);
+      openPushToTalk('tap', Math.round(remainingMs / 100) / 10, followUpEndOfSpeechMs);
     });
+  };
+
+  const openContinuation = () => {
+    if (muted || pushToTalk !== 'none' || pending.size > 0) return;
+    continuationTap = true;
+    openPushToTalk('tap', CONTINUE_WINDOW_MS / 1000);
+  };
+
+  const closeContinuation = () => {
+    if (!continuationTap) return;
+    continuationTap = false;
+    if (pushToTalk === 'tap' && !speechOpen) endPushToTalk('ptt.cancel');
   };
 
   const closeFollowUp = () => {
@@ -413,18 +433,30 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
     void reconcileCapture();
   };
 
-  const openPushToTalk = (mode: 'hold' | 'tap', timeoutSeconds = TAP_TIMEOUT_SECONDS) => {
+  const openPushToTalk = (
+    mode: 'hold' | 'tap',
+    timeoutSeconds = TAP_TIMEOUT_SECONDS,
+    endOfSpeechMs?: number,
+  ) => {
     pushToTalk = mode;
     const glossary = options.settings().glossary;
     void callVoice(
       'ptt.open',
-      mode === 'hold' ? { glossary, mode } : { glossary, mode, timeoutSeconds },
+      mode === 'hold'
+        ? { glossary, mode }
+        : {
+            glossary,
+            mode,
+            timeoutSeconds,
+            ...(endOfSpeechMs === undefined ? {} : { endOfSpeechMs }),
+          },
     );
     void reconcileCapture();
   };
 
   const holdStarted = () => {
     if (muted) return;
+    continuationTap = false;
     if (pushToTalk !== 'none') void callVoice('ptt.cancel');
     pressedAt = clock.now().getTime();
     openPushToTalk('hold');
@@ -437,6 +469,7 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
       openPushToTalk('tap');
       return;
     }
+    closedByThePerson = true;
     endPushToTalk('ptt.close');
   };
 
@@ -446,6 +479,7 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
       openPushToTalk('tap');
       return;
     }
+    closedByThePerson = true;
     endPushToTalk('ptt.close');
   };
 
@@ -465,10 +499,36 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
     holdEnded();
   };
 
+  const releaseSpeechStart = () => {
+    awaitingText = false;
+    cancelTextWait?.();
+    cancelTextWait = null;
+    const held = heldSpeechStart;
+    heldSpeechStart = null;
+    if (held !== null) emit(held);
+  };
+
+  const requestAudioEnded = () => {
+    awaitingText = true;
+    cancelTextWait?.();
+    cancelTextWait = clock.after(LONGEST_TEXT_WAIT_MS, releaseSpeechStart);
+    if (closedByThePerson) return;
+    openContinuation();
+  };
+
   const speechStarted = (audioAt: number, overlapsAssistant: boolean) => {
     if (speechOpen) return;
     speechOpen = true;
-    emit({ kind: 'speech_started', at: isoFromEpochMs(audioAt), overlapsAssistant });
+    const started: VoiceEvent = {
+      kind: 'speech_started',
+      at: isoFromEpochMs(audioAt),
+      overlapsAssistant,
+    };
+    if (awaitingText && !overlapsAssistant) {
+      heldSpeechStart = started;
+      return;
+    }
+    emit(started);
   };
 
   const onVoiceEvent = (event: VoiceProcessEvent) => {
@@ -489,6 +549,7 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
           phrase: event.data.phrase,
           at: isoFromEpochMs(event.data.audioEndAt ?? event.at),
         });
+        if (event.data.utteranceId !== undefined) requestAudioEnded();
         return;
       case 'speech.overAssistant':
         speechStarted(event.data.audioAt, true);
@@ -501,10 +562,15 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
         emit({ kind: 'speech_ended', at: isoFromEpochMs(event.data.audioEndAt) });
         return;
       case 'ptt.closed': {
-        const wasFollowUp = followUpTap;
+        const wasFollowUp = followUpTap || continuationTap;
         followUpTap = false;
+        continuationTap = false;
         if (pushToTalk === 'tap') endPushToTalk(null);
-        if (wasFollowUp && event.data.reason !== 'speechEnded') openFollowUp();
+        if (event.data.reason === 'speechEnded' || event.data.reason === 'maximumLength') {
+          requestAudioEnded();
+        } else if (wasFollowUp) {
+          openFollowUp();
+        }
         return;
       }
       case 'utterance':
@@ -512,21 +578,31 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
           cancelWakeWait?.();
           cancelWakeWait = null;
         }
-        if (event.data.source === 'pushToTalk' && event.data.text.trim() === '') {
-          openFollowUp();
+        if (event.data.text.trim() === '') {
+          closeContinuation();
+          if (event.data.source === 'pushToTalk') openFollowUp();
         } else {
           followUpUntil = null;
         }
         emit({ kind: 'utterance', utterance: utteranceFrom(event.data) });
+        if (event.data.text.trim() !== '') {
+          const ended = closedByThePerson && event.data.source === 'pushToTalk';
+          closedByThePerson = false;
+          if (!ended && !continuationTap) openContinuation();
+        }
+        releaseSpeechStart();
         return;
       case 'utterance.dropped':
+        closeContinuation();
         emit({ kind: 'utterance_dropped', reason: event.data.reason });
+        releaseSpeechStart();
         return;
       case 'speak.finished':
         if (event.data.reason !== 'done') finishSpeech(event.data.id, false);
         return;
       case 'error':
         if (event.data.speechId !== undefined) finishSpeech(event.data.speechId, false);
+        if (event.data.code === 'transcription.failed') releaseSpeechStart();
         return;
       case 'speak.started': {
         const speechId = event.data.id;
@@ -712,6 +788,7 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
         void reconcileCapture();
         return;
       case 'speak':
+        closeContinuation();
         pending.add(command.speechId);
         void voice
           .command('speak', { id: command.speechId, text: command.text, voice: command.voice })
@@ -739,6 +816,7 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
           return;
         }
         followUpUntil = clock.now().getTime() + command.seconds * 1000;
+        followUpEndOfSpeechMs = command.endOfSpeechMs;
         openFollowUp();
         return;
       case 'tone':
