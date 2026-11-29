@@ -122,6 +122,11 @@ class VoiceProcess:
                 "models": self.models(),
                 "settings": self.engine.settings.describe(),
                 "wakeListening": self.engine.wake_listening,
+                "wakeDiagnosticsUntilAt": (
+                    None
+                    if self.engine.wake_diagnostics_until is None
+                    else round(self.engine.wake_diagnostics_until * 1000)
+                ),
                 "captureConnected": self.capture.connected,
                 "children": self.children(),
             }
@@ -138,6 +143,12 @@ class VoiceProcess:
                     },
                 )
                 raise CommandError("param.invalid", str(error), param=error.field) from error
+        if command.name == "wake.diagnose":
+            enabled = params.get("enabled")
+            if not isinstance(enabled, bool):
+                raise CommandError("param.invalid", "enabled must be true or false", param="enabled")
+            until = self.engine.set_wake_diagnostics(enabled)
+            return {"enabled": enabled, "untilAt": None if until is None else round(until * 1000)}
         if command.name == "wake.set":
             enabled = params.get("enabled")
             if not isinstance(enabled, bool):

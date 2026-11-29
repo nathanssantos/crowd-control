@@ -18,16 +18,18 @@ class ScriptedTranscriber:
         self.name = name
         self.texts = texts
         self.prompts: list[str] = []
+        self.seconds: list[float] = []
 
     def transcribe(self, pcm: Pcm, *, prompt: str, language: str) -> Transcript:
         self.prompts.append(prompt)
+        self.seconds.append(pcm.seconds)
         if not self.texts:
             raise RuntimeError("no scripted transcript left")
         return Transcript(self.texts.pop(0), 0.1)
 
 
 class Rig:
-    def __init__(self, small: list[str] = (), large: list[str] = ()) -> None:
+    def __init__(self, small: list[str] = (), large: list[str] = (), padding_ms: int = 0) -> None:
         self.events: list[tuple[str, dict[str, object]]] = []
         self.small = ScriptedTranscriber("whisperSmall", list(small))
         self.large = ScriptedTranscriber("whisperLarge", list(large))
@@ -44,7 +46,7 @@ class Rig:
             emit=lambda name, data: self.events.append((name, data)),
             timeline=self.timeline,
             settings=VoiceSettings(name="Vega", wake_phrases=("ei {nome}", "ô {nome}"), end_of_speech_ms=CONVERSATION_SILENCE_MS),
-            segmenter_settings=SegmenterSettings(minimum_silence_ms=256, minimum_speech_ms=64, padding_ms=0),
+            segmenter_settings=SegmenterSettings(minimum_silence_ms=256, minimum_speech_ms=64, padding_ms=padding_ms),
             clock=lambda: self.now,
         )
         self.engine.wake_listening = True
@@ -470,3 +472,105 @@ def test_a_continuation_tap_drops_a_lone_filler_and_a_plain_tap_keeps_it():
     rig.engine.process_pending()
     assert rig.data("utterance.dropped") == {"id": "cont", "source": "pushToTalk", "reason": "fillerOnly", "rawText": "Um."}
     assert rig.data("utterance")["id"] == "plain"
+
+
+def test_wake_diagnostics_are_off_by_default_and_say_nothing():
+    rig = Rig(small=["O build passou."])
+    rig.feed(1.0)
+    rig.engine.process_pending()
+    assert "wake.heard" not in rig.names()
+
+
+def test_wake_diagnostics_say_what_was_heard_and_why_it_did_not_wake():
+    rig = Rig(small=["E está.", "Ei, Vega."])
+    rig.engine.set_wake_diagnostics(True)
+    rig.feed(1.0)
+    rig.engine.process_pending()
+    rig.feed(1.0)
+    rig.engine.process_pending()
+    heard = [data for name, data in rig.events if name == "wake.heard"]
+    assert [(item["outcome"], item["text"]) for item in heard] == [("noWakePhrase", "E está."), ("woke", "Ei, Vega.")]
+    assert heard[0]["seconds"] > 0.9
+
+
+def test_wake_diagnostics_report_speech_the_detector_threw_away():
+    rig = Rig()
+    rig.engine.set_wake_diagnostics(True)
+    rig.feed(0.032)
+    assert [data["outcome"] for name, data in rig.events if name == "wake.heard"] == ["tooLittleVoice"]
+    assert rig.data("wake.heard")["text"] is None
+
+
+def test_wake_diagnostics_turn_themselves_off_after_five_minutes():
+    rig = Rig(small=["O build passou.", "O build passou."])
+    until = rig.engine.set_wake_diagnostics(True)
+    assert until == START + 300
+    rig.now = START + 301
+    rig.feed(1.0)
+    rig.engine.process_pending()
+    assert ("wake.diagnostics", {"enabled": False, "reason": "expired"}) in rig.events
+    assert "wake.heard" not in rig.names()
+    assert rig.engine.wake_diagnostics_until is None
+
+
+def test_wake_diagnostics_can_be_turned_off_by_hand():
+    rig = Rig(small=["O build passou."])
+    rig.engine.set_wake_diagnostics(True)
+    assert rig.engine.set_wake_diagnostics(False) is None
+    rig.feed(1.0)
+    rig.engine.process_pending()
+    assert "wake.heard" not in rig.names()
+
+
+QUIET_EDGES_MS = 150
+
+
+def test_a_short_lone_phrase_the_small_whisper_missed_is_heard_again_with_the_phrases_as_prompt():
+    rig = Rig(small=["E está.", "Ei, Vega."], padding_ms=QUIET_EDGES_MS)
+    rig.feed(0.0, 0.3)
+    rig.feed(0.6)
+    rig.engine.process_pending()
+    assert rig.names() == ["wake"]
+    assert rig.data("wake")["text"] == "Ei, Vega."
+    assert rig.small.prompts == [rig.engine.settings.wake_prompt, "Ei, Vega. Ô, Vega."]
+
+
+def test_the_phrase_prompt_echoed_twice_does_not_wake():
+    rig = Rig(small=["E está.", "Ei, Vega. Ô, Vega."], padding_ms=QUIET_EDGES_MS)
+    rig.feed(0.0, 0.3)
+    rig.feed(0.6)
+    rig.engine.process_pending()
+    assert "wake" not in rig.names()
+
+
+def test_speech_that_runs_on_past_its_edges_is_not_heard_again():
+    rig = Rig(small=["E está."], padding_ms=0)
+    rig.feed(0.6)
+    rig.engine.process_pending()
+    assert len(rig.small.prompts) == 1 and "wake" not in rig.names()
+
+
+def test_a_long_utterance_without_the_phrase_is_not_heard_again():
+    rig = Rig(small=["O build passou e o deploy também."], padding_ms=QUIET_EDGES_MS)
+    rig.feed(0.0, 0.3)
+    rig.feed(1.6)
+    rig.engine.process_pending()
+    assert len(rig.small.prompts) == 1
+
+
+def test_a_lone_reply_word_is_not_heard_again_as_a_wake_phrase():
+    rig = Rig(small=["Ok."], padding_ms=QUIET_EDGES_MS)
+    rig.feed(0.0, 0.3)
+    rig.feed(0.5)
+    rig.engine.process_pending()
+    assert len(rig.small.prompts) == 1 and "wake" not in rig.names()
+
+
+def test_wake_diagnostics_show_the_second_hearing_of_a_lone_phrase():
+    rig = Rig(small=["Opsar.", "Ô, Vega."], padding_ms=QUIET_EDGES_MS)
+    rig.engine.set_wake_diagnostics(True)
+    rig.feed(0.0, 0.3)
+    rig.feed(0.6)
+    rig.engine.process_pending()
+    heard = rig.data("wake.heard")
+    assert (heard["outcome"], heard["text"], heard["lonePhraseText"]) == ("woke", "Opsar.", "Ô, Vega.")
