@@ -11,18 +11,18 @@ interface Bump {
 
 const BUMPS: Record<Exclude<SpectrumPreset, 'none'>, Bump[]> = {
   lowVoice: [
-    { band: 5, height: 0.85, spread: 2.5 },
-    { band: 9, height: 0.5, spread: 1.5 },
+    { band: 1, height: 0.85, spread: 1.5 },
+    { band: 4, height: 0.55, spread: 2 },
   ],
   sharp: [
-    { band: 20, height: 0.9, spread: 2 },
-    { band: 3, height: 0.1, spread: 2 },
+    { band: 21, height: 0.9, spread: 1.8 },
+    { band: 2, height: 0.1, spread: 2 },
   ],
   music: [
-    { band: 2, height: 0.8, spread: 1.5 },
-    { band: 9, height: 0.6, spread: 2 },
-    { band: 15, height: 0.55, spread: 1.5 },
-    { band: 21, height: 0.4, spread: 1.5 },
+    { band: 0, height: 0.8, spread: 1.5 },
+    { band: 7, height: 0.6, spread: 2 },
+    { band: 14, height: 0.55, spread: 1.5 },
+    { band: 20, height: 0.4, spread: 1.5 },
   ],
   silence: [],
 };
