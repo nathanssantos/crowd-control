@@ -1,7 +1,7 @@
 import { type Canvas, trembleOf } from './signLayout.ts';
 import { PATH_POINTS } from './signResample.ts';
 
-export const CHUNK_POINTS = 16;
+export const CHUNK_POINTS = 8;
 export const PATH_CHUNKS = PATH_POINTS / CHUNK_POINTS;
 export const GLOW_REACH_PX = 120;
 export const COLUMNS_PER_PIXEL = 2;

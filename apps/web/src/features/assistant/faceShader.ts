@@ -172,34 +172,47 @@ vec4 columnsAt(float texel) {
   return mix(left, right, part);
 }
 
+float chunkBound(vec2 p, vec4 chunk) {
+  return length(p - chunk.xy) - chunk.z;
+}
+
 vec4 nearestOnPath(vec2 p) {
-  float best = 1e9;
-  float along = 0.0;
-  float across = 0.0;
-  float ink = 0.0;
+  float likeliest = 1e9;
+  int first = 0;
   for (int c = 0; c < CHUNKS; c++) {
-    vec4 chunk = u_chunks[c];
-    if (length(p - chunk.xy) - chunk.z > min(best, u_cutoff)) continue;
-    for (int j = 0; j < CHUNK; j++) {
-      int i = c * CHUNK + j;
-      if (i >= LAST_POINT) break;
-      vec4 a = u_path[c * CHUNK + j];
-      vec4 b = u_path[c * CHUNK + j + 1];
-      vec2 ab = b.xy - a.xy;
-      vec2 ap = p - a.xy;
-      float lengthSquared = dot(ab, ab);
-      float h = lengthSquared > 0.0 ? clamp(dot(ap, ab) / lengthSquared, 0.0, 1.0) : 0.0;
-      float gap = length(ap - ab * h);
-      float penalized = gap + (1.0 - a.z) * u_cutoff;
-      if (penalized < best) {
-        best = penalized;
-        along = (float(i) + h) / float(LAST_POINT);
-        across = ab.x * ap.y - ab.y * ap.x < 0.0 ? -gap : gap;
-        ink = a.z;
+    float bound = chunkBound(p, u_chunks[c]);
+    if (bound < likeliest) {
+      likeliest = bound;
+      first = c;
+    }
+  }
+  vec4 nearest = vec4(1e9, 0.0, 0.0, 0.0);
+  if (likeliest > u_cutoff) return nearest;
+  for (int pass = 0; pass < 2; pass++) {
+    for (int c = 0; c < CHUNKS; c++) {
+      bool visit = pass == 0
+        ? c == first
+        : c != first && chunkBound(p, u_chunks[c]) <= min(nearest.x, u_cutoff);
+      if (!visit) continue;
+      for (int j = 0; j < CHUNK; j++) {
+        int i = c * CHUNK + j;
+        if (i >= LAST_POINT) break;
+        vec4 a = u_path[c * CHUNK + j];
+        vec4 b = u_path[c * CHUNK + j + 1];
+        vec2 ab = b.xy - a.xy;
+        vec2 ap = p - a.xy;
+        float lengthSquared = dot(ab, ab);
+        float h = lengthSquared > 0.0 ? clamp(dot(ap, ab) / lengthSquared, 0.0, 1.0) : 0.0;
+        float gap = length(ap - ab * h);
+        float penalized = gap + (1.0 - a.z) * u_cutoff;
+        if (penalized < nearest.x) {
+          float across = ab.x * ap.y - ab.y * ap.x < 0.0 ? -gap : gap;
+          nearest = vec4(penalized, (float(i) + h) / float(LAST_POINT), across, a.z);
+        }
       }
     }
   }
-  return vec4(best, along, across, ink);
+  return nearest;
 }
 
 vec2 lineOf(vec4 mask, vec4 here, vec4 ahead, vec4 behind, vec4 n0, vec4 n1, vec4 n3, vec4 n4, float py, float middle, float width) {
