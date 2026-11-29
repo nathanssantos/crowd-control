@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SPECTRUM_BANDS } from './faceMotion.ts';
-import { SPECTRUM_FRAME_MS, spectrumOf } from './spectrumPresets.ts';
+import { recordedLevelOf, SPECTRUM_FRAME_MS, spectrumOf } from './spectrumPresets.ts';
 
 function loudest(bands: number[] | null): number {
   const values = bands ?? [];
@@ -47,5 +47,10 @@ describe('the spectra the gallery can feed', () => {
     const low = (bands: number[] | null) => (bands ?? []).slice(0, 6).reduce((a, b) => a + b, 0);
     const consonant = spectrumOf('consonant', 0);
     expect(high(consonant)).toBeGreaterThan(low(consonant));
+  });
+
+  it('a recording carries its own level, and a drawn spectrum has none', () => {
+    expect(recordedLevelOf('assistantSpeaking', 0)).toBeGreaterThan(0);
+    expect(recordedLevelOf('lowVoice', 0)).toBeNull();
   });
 });

@@ -68,12 +68,21 @@ const BUMPS: Record<Drawn, Bump[]> = {
   silence: [],
 };
 
+export function recordedLevelOf(preset: SpectrumPreset, elapsedMs: number): number | null {
+  if (!isRecorded(preset)) return null;
+  const { frames } = FIXTURE.recordings[preset];
+  return frames[frameIndex(frames.length, elapsedMs)]?.level ?? null;
+}
+
+function frameIndex(count: number, elapsedMs: number): number {
+  return Math.floor(Math.max(elapsedMs, 0) / SPECTRUM_FRAME_MS) % count;
+}
+
 export function spectrumOf(preset: SpectrumPreset, elapsedMs = 0): number[] | null {
   if (preset === 'none') return null;
   if (isRecorded(preset)) {
     const { frames } = FIXTURE.recordings[preset];
-    const index = Math.floor(Math.max(elapsedMs, 0) / SPECTRUM_FRAME_MS) % frames.length;
-    return frames[index]?.bands ?? null;
+    return frames[frameIndex(frames.length, elapsedMs)]?.bands ?? null;
   }
   return Array.from({ length: SPECTRUM_BANDS }, (_, band) =>
     Math.min(

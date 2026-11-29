@@ -20,6 +20,7 @@ import {
 } from './signsGalleryQuery.ts';
 import {
   SPECTRUM_FRAME_MS,
+  recordedLevelOf,
   SPECTRUM_PRESETS,
   type SpectrumPreset,
   spectrumOf,
@@ -80,9 +81,10 @@ export function SignsGalleryPage() {
       const elapsedMs =
         asked.stillAt === null ? performance.now() - started : asked.stillAt * MS_PER_SECOND;
       const bands = spectrumOf(spectrum, elapsedMs);
+      const heard = recordedLevelOf(spectrum, elapsedMs) ?? level;
       levels.current = {
-        input: level,
-        output: level,
+        input: heard,
+        output: heard,
         at: 0,
         ...(bands === null ? {} : { inputBands: bands, outputBands: bands }),
       };
