@@ -1118,19 +1118,107 @@ describe('dictation into a session', () => {
 });
 
 describe('the conversation opened in Claude Code and the window', () => {
-  it('handed over, the state says so and talking is refused until it comes back', () => {
+  function terminalBrain() {
+    const listeners: ((event: BrainEvent) => void)[] = [];
+    const sent: string[] = [];
+    const brain: Brain = {
+      listen: (listener) => {
+        listeners.push(listener);
+        return () => undefined;
+      },
+      send: (turn) => sent.push(turn.text),
+      interrupt: () => undefined,
+    };
+    const emit = (event: BrainEvent) => {
+      for (const listener of listeners) listener(event);
+    };
+    return { brain, emit, sent };
+  }
+
+  it('handed over, the status names the terminal and talking still works', () => {
     const rig = bench();
     askAndHearTheStory(rig);
     rig.runtime.setHandedOver('terminal-1');
-    expect(rig.runtime.status()).toMatchObject({
-      state: 'handed_over',
-      handedOverTo: 'terminal-1',
-    });
+    expect(rig.runtime.status()).toMatchObject({ state: 'idle', handedOverTo: 'terminal-1' });
     expect(rig.kinds()).toContain('stop_speaking');
-    expect(rig.runtime.talk('tap')).toBe('handed_over');
-    rig.runtime.setHandedOver(null);
-    expect(rig.runtime.status()).toMatchObject({ state: 'idle', handedOverTo: null });
     expect(rig.runtime.talk('tap')).toBe('accepted');
+    rig.runtime.setHandedOver(null);
+    expect(rig.runtime.status()).toMatchObject({ handedOverTo: null });
+  });
+
+  it('a turn typed in the terminal shows the typed words, thinks, speaks and ends without listening after', () => {
+    const raw = rawVoice();
+    const { brain, emit } = terminalBrain();
+    const rig = bench({}, { voice: raw, brain });
+    rig.runtime.setHandedOver('terminal-1');
+    emit({ kind: 'started', turnId: 'typed-1', text: 'qual o status do build?', source: 'typed' });
+    expect(rig.heard()).toEqual(['qual o status do build?']);
+    expect(rig.state()).toBe('thinking');
+    emit({ kind: 'piece', turnId: 'typed-1', text: 'O build passou.' });
+    expect(rig.state()).toBe('speaking');
+    const speak = raw.voice.commands().find((command) => command.kind === 'speak');
+    emit({ kind: 'done', turnId: 'typed-1', waitsForYou: false });
+    raw.emit({
+      kind: 'spoken',
+      speechId: speak?.kind === 'speak' ? speak.speechId : '',
+      completed: true,
+    });
+    expect(rig.said().at(-1)).toMatchObject({ text: 'O build passou.', outcome: 'done' });
+    expect(rig.state()).toBe('idle');
+    expect(
+      raw.voice
+        .commands()
+        .some((command) => command.kind === 'follow_up' && command.seconds !== null),
+    ).toBe(false);
+  });
+
+  it('a notice the service typed shows no words of the person, and the answer is still spoken', () => {
+    const raw = rawVoice();
+    const { brain, emit } = terminalBrain();
+    const rig = bench({}, { voice: raw, brain });
+    emit({
+      kind: 'started',
+      turnId: 'service-1',
+      text: '[Aviso do serviço] o deploy terminou',
+      source: 'service',
+    });
+    expect(rig.heard()).toEqual([]);
+    emit({ kind: 'piece', turnId: 'service-1', text: 'O deploy terminou.' });
+    expect(raw.voice.commands().some((command) => command.kind === 'speak')).toBe(true);
+  });
+
+  it('with the voice off, a typed turn is only text', () => {
+    const raw = rawVoice();
+    const { brain, emit } = terminalBrain();
+    const rig = bench({ voiceOn: false }, { voice: raw, brain });
+    emit({ kind: 'started', turnId: 'typed-1', text: 'oi', source: 'typed' });
+    emit({ kind: 'piece', turnId: 'typed-1', text: 'Oi.' });
+    emit({ kind: 'done', turnId: 'typed-1', waitsForYou: false });
+    expect(raw.voice.commands().some((command) => command.kind === 'speak')).toBe(false);
+    expect(rig.said().at(-1)).toMatchObject({ text: 'Oi.', outcome: 'done' });
+    expect(rig.state()).toBe('idle');
+  });
+
+  it('a typed turn replaces the one in progress, and the same turn started twice opens once', () => {
+    const raw = rawVoice();
+    const { brain, emit } = terminalBrain();
+    const rig = bench({}, { voice: raw, brain });
+    emit({ kind: 'started', turnId: 'typed-1', text: 'um', source: 'typed' });
+    emit({ kind: 'piece', turnId: 'typed-1', text: 'Primeiro.' });
+    emit({ kind: 'started', turnId: 'typed-2', text: 'dois', source: 'typed' });
+    emit({ kind: 'started', turnId: 'typed-2', text: 'dois', source: 'typed' });
+    expect(rig.heard()).toEqual(['um', 'dois']);
+    expect(raw.voice.commands().map((command) => command.kind)).toContain('stop_speaking');
+    expect(rig.state()).toBe('thinking');
+  });
+
+  it('while unavailable, a started turn is ignored', () => {
+    const raw = rawVoice();
+    const { brain, emit } = terminalBrain();
+    const rig = bench({}, { voice: raw, brain });
+    rig.runtime.setVoiceProblem('voice_start_failed');
+    emit({ kind: 'started', turnId: 'typed-1', text: 'oi', source: 'typed' });
+    expect(rig.heard()).toEqual([]);
   });
 
   it('the native window, available or not, shown or not, is part of the status', () => {
