@@ -92,6 +92,18 @@
         "icon": "$(bell)"
       },
       {
+        "command": "crowdControl.turnAlertsOff",
+        "title": "Desligar os avisos",
+        "category": "Crowd Control",
+        "icon": "$(bell)"
+      },
+      {
+        "command": "crowdControl.turnAlertsOn",
+        "title": "Ligar os avisos",
+        "category": "Crowd Control",
+        "icon": "$(bell-slash)"
+      },
+      {
         "command": "crowdControl.toggleAccountSwitching",
         "title": "Ligar ou desligar a troca automática de conta",
         "category": "Crowd Control"
@@ -264,12 +276,25 @@
         {
           "command": "crowdControl.talkThroughAssistant",
           "when": "false"
+        },
+        {
+          "command": "crowdControl.turnAlertsOff",
+          "when": "false"
+        },
+        {
+          "command": "crowdControl.turnAlertsOn",
+          "when": "false"
         }
       ],
       "view/title": [
         {
-          "command": "crowdControl.toggleAlerts",
-          "when": "view == crowdControl.needsYou",
+          "command": "crowdControl.turnAlertsOff",
+          "when": "view == crowdControl.needsYou && crowdControl.alertsOn",
+          "group": "navigation"
+        },
+        {
+          "command": "crowdControl.turnAlertsOn",
+          "when": "view == crowdControl.needsYou && !crowdControl.alertsOn",
           "group": "navigation"
         },
         {

@@ -111,6 +111,12 @@ export function nodeCommands(
         actions.setAlerts(!(hub.supervisor.snapshot().workspace?.settings.alertsEnabled ?? true)),
       ),
     ),
+    vscode.commands.registerCommand('crowdControl.turnAlertsOff', () =>
+      withService((actions) => actions.setAlerts(false)),
+    ),
+    vscode.commands.registerCommand('crowdControl.turnAlertsOn', () =>
+      withService((actions) => actions.setAlerts(true)),
+    ),
     vscode.commands.registerCommand('crowdControl.dismiss', (node: ViewNode) =>
       withService((actions) =>
         node.waitingKey === undefined ? Promise.resolve() : actions.dismiss(node.waitingKey),

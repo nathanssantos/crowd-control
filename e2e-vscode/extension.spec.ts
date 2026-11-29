@@ -204,6 +204,20 @@ test('with the alerts off, a question raises no notification', async () => {
   await expect(needsYou().getByRole('treeitem')).toHaveCount(0);
 });
 
+test('the bell on the needs-you view shows whether the alerts are on, and turns them off and on', async () => {
+  const heading = window().getByRole('heading', { level: 3, name: 'Precisa de você' });
+  await heading.hover();
+  await expect(window().getByRole('button', { name: 'Ligar os avisos' })).toHaveCount(0);
+  await window().getByRole('button', { name: 'Desligar os avisos' }).click();
+  await expect(statusItem()).toHaveAccessibleName(
+    'Crowd Control: Nada espera por você. Avisos desligados.',
+  );
+  await heading.hover();
+  await expect(window().getByRole('button', { name: 'Desligar os avisos' })).toHaveCount(0);
+  await window().getByRole('button', { name: 'Ligar os avisos' }).click();
+  await expect(statusItem()).toHaveAccessibleName('Crowd Control: Nada espera por você.');
+});
+
 test('a pending is dismissed and restored from Precisa de você', async () => {
   await checkPendings(projectId);
   const rejected = needsYou().getByRole('treeitem', { name: 'Card rejeitado: Tax field, SHOP-5' });

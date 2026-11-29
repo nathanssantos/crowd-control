@@ -129,6 +129,8 @@ function showUsageBar(usageBar: vscode.StatusBarItem, shown: UsageBarView | null
   usageBar.show();
 }
 
+const ALERTS_ON_CONTEXT = 'crowdControl.alertsOn';
+
 function renderScreen(view: ScreenView, snapshot: Snapshot): void {
   view.renderAssistant();
   const screen = screenOf({
@@ -144,6 +146,7 @@ function renderScreen(view: ScreenView, snapshot: Snapshot): void {
   view.trees.sessions.show(screen.sessions);
   view.trees.loops.show(screen.loops);
   showUsageBar(view.usageBar, screen.usageBar);
+  void vscode.commands.executeCommand('setContext', ALERTS_ON_CONTEXT, screen.alertsEnabled);
 }
 
 function dataFolderFrom(settings: Settings): () => string {
