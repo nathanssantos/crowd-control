@@ -803,6 +803,7 @@ describe('own settings', () => {
     expect(Object.keys(assistantSettingSchemas).sort()).toEqual([
       'allowedConnectors',
       'allowedMcpServers',
+      'answerLanguage',
       'autonomy',
       'claudeInChrome',
       'closingPhrases',

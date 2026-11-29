@@ -57,6 +57,34 @@ export const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 export type EffortLevel = (typeof EFFORT_LEVELS)[number];
 
 export const ASSISTANT_MODELS_ROUTE = '/api/assistant/models';
+export const ASSISTANT_VOICES_ROUTE = '/api/assistant/voices';
+
+export function voiceInstallPath(voiceId: string): string {
+  return `${ASSISTANT_VOICES_ROUTE}/${encodeURIComponent(voiceId)}/install`;
+}
+
+export const VOICE_LANGUAGES = ['pt-BR', 'en-US', 'en-GB'] as const;
+export type VoiceLanguage = (typeof VOICE_LANGUAGES)[number];
+
+export const assistantVoiceSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  language: z.enum(VOICE_LANGUAGES),
+  accent: z.string(),
+  gender: z.string(),
+  grade: z.string().nullable(),
+  installed: z.boolean(),
+  sizeBytes: z.number().int().nonnegative(),
+});
+export type AssistantVoice = z.infer<typeof assistantVoiceSchema>;
+
+export const assistantVoicesResponseSchema = z.object({ voices: z.array(assistantVoiceSchema) });
+
+export const VOICE_INSTALL_REFUSALS = ['tls', 'checksum', 'network', 'unknown_voice'] as const;
+export type VoiceInstallRefusal = (typeof VOICE_INSTALL_REFUSALS)[number];
+
+export const ANSWER_LANGUAGES = ['voice', 'pt-BR', 'en'] as const;
+export type AnswerLanguage = (typeof ANSWER_LANGUAGES)[number];
 
 export const assistantModelSchema = z.object({
   id: z.string().min(1),
@@ -115,6 +143,7 @@ export const assistantSettingsObjectSchema = z.object({
   secretFiles: z.record(z.string().trim().min(1).max(PHRASE_LENGTH), z.enum(SECRET_FILE_MODES)),
   color: z.string().trim().min(1).max(PHRASE_LENGTH).nullable(),
   effort: z.enum(EFFORT_LEVELS).nullable(),
+  answerLanguage: z.enum(ANSWER_LANGUAGES),
 });
 
 function fromStored(value: unknown): unknown {
@@ -422,6 +451,7 @@ export type IdentityPatch = z.infer<typeof identityPatchSchema>;
 
 export const announceBodySchema = z.object({
   text: z.string().trim().min(1).max(ANNOUNCEMENT_LENGTH),
+  voice: z.string().min(1).optional(),
 });
 export type AnnounceBody = z.infer<typeof announceBodySchema>;
 

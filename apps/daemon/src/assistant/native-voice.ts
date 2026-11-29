@@ -4,7 +4,12 @@ import type {
   VoicePipelineController,
   WindowEvent,
 } from '@crowd-control/assistant-voice-pipeline';
-import type { AssistantModel, AssistantWindowStatus, VoiceProblem } from '@crowd-control/protocol';
+import type {
+  AssistantModel,
+  AssistantVoice,
+  AssistantWindowStatus,
+  VoiceProblem,
+} from '@crowd-control/protocol';
 
 export type NativeWindowState = Extract<WindowEvent, { kind: 'changed' }>['state'];
 type MenuEntries = Parameters<VoicePipelineController['setWindowMenu']>[0];
@@ -76,6 +81,7 @@ export function deferredVoice(): DeferredVoice {
 export const MODEL_MENU_PREFIX = 'assistant.model:';
 export const EFFORT_MENU_PREFIX = 'assistant.effort:';
 export const DEFAULT_EFFORT_MENU_ID = `${EFFORT_MENU_PREFIX}default`;
+export const VOICE_MENU_PREFIX = 'assistant.voice:';
 
 const EFFORT_WORDS: Readonly<Record<string, string>> = {
   low: 'Baixo',
@@ -90,6 +96,8 @@ export interface MenuChoices {
   model: string;
   effort: string | null;
   handedOver: boolean;
+  voices: readonly AssistantVoice[];
+  voice: string;
 }
 
 export const OPEN_IN_CLAUDE_CODE_MENU_ID = 'assistant.openInClaudeCode';
@@ -137,6 +145,17 @@ export function windowMenu(state: NativeWindowState | null, choices: MenuChoices
         })),
       ],
     },
+    {
+      label: 'Voz',
+      enabled: choices.voices.some((each) => each.installed),
+      items: choices.voices
+        .filter((each) => each.installed)
+        .map((each) => ({
+          id: `${VOICE_MENU_PREFIX}${each.id}`,
+          label: `${each.label} · ${each.accent}`,
+          checked: each.id === choices.voice,
+        })),
+    },
     { separator: true },
     choices.handedOver
       ? { id: TAKE_BACK_MENU_ID, label: 'Fechar a conversa no Claude Code' }
@@ -146,8 +165,11 @@ export function windowMenu(state: NativeWindowState | null, choices: MenuChoices
   ];
 }
 
-export function chosenFromMenu(id: string): { model: string } | { effort: string | null } | null {
+export function chosenFromMenu(
+  id: string,
+): { model: string } | { effort: string | null } | { voice: string } | null {
   if (id.startsWith(MODEL_MENU_PREFIX)) return { model: id.slice(MODEL_MENU_PREFIX.length) };
+  if (id.startsWith(VOICE_MENU_PREFIX)) return { voice: id.slice(VOICE_MENU_PREFIX.length) };
   if (id === DEFAULT_EFFORT_MENU_ID) return { effort: null };
   if (id.startsWith(EFFORT_MENU_PREFIX)) return { effort: id.slice(EFFORT_MENU_PREFIX.length) };
   return null;
@@ -172,5 +194,7 @@ export function menuSignature(state: NativeWindowState, choices: MenuChoices): s
     choices.model,
     choices.effort,
     choices.handedOver,
+    choices.voice,
+    choices.voices.filter((each) => each.installed).map((each) => each.id),
   ]);
 }
