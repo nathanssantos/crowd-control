@@ -2110,20 +2110,57 @@ describe('the microphone permission and the speech that does not need it', () =>
   };
   const asks = (rig: Bench) => rig.kinds().filter((kind) => kind === 'ask_microphone').length;
 
-  it('only an action of the person asks for the microphone: talking, turning the call by voice on, attaching a conversation', () => {
+  it('only the person asks for the microphone: wake listening on, a call, a press, attaching a conversation', () => {
     const raw = rawVoice();
-    const rig = bench({ wakeByVoice: true }, { voice: raw });
+    const rig = bench({}, { voice: raw });
     expect(asks(rig)).toBe(0);
     rig.runtime.talk('tap');
     expect(asks(rig)).toBe(1);
     rig.runtime.talk('tap');
     expect(asks(rig)).toBe(1);
-    rig.change({ wakeByVoice: false });
-    rig.change({ wakeByVoice: true });
+    rig.runtime.talk('press');
     expect(asks(rig)).toBe(2);
+    rig.change({ wakeByVoice: true });
+    rig.change({ wakeByVoice: true });
+    expect(asks(rig)).toBe(3);
     rig.runtime.setProjectConversation(PROJECT);
     rig.runtime.setProjectConversation({ ...PROJECT, title: 'outro título' });
-    expect(asks(rig)).toBe(3);
+    expect(asks(rig)).toBe(4);
+  });
+
+  it('wake listening on at start asks for the microphone and listens for the wake phrase, with no talk action', () => {
+    const raw = rawVoice();
+    const rig = bench({ wakeByVoice: true }, { voice: raw });
+    const sent = rig.commands().map((command) => command.kind);
+    expect(sent).not.toContain('talk');
+    expect(sent.indexOf('ask_microphone')).toBeGreaterThanOrEqual(0);
+    expect(sent.indexOf('ask_microphone')).toBeLessThan(sent.indexOf('open_microphone'));
+    expect(rig.commands()).toContainEqual({
+      kind: 'wake_by_voice',
+      enabled: true,
+      phrases: ['ei Case', 'oi Case', 'ô Case'],
+    });
+    expect(rig.runtime.status()).toMatchObject({ microphoneOpen: true, muted: false });
+  });
+
+  it('wake listening asks for the microphone again whenever the voice comes back, right before it opens it', () => {
+    const raw = rawVoice();
+    const rig = bench({ wakeByVoice: true }, { voice: raw });
+    rig.runtime.setVoiceProblem('voice_starting');
+    const before = rig.commands().length;
+    rig.runtime.setVoiceProblem(null);
+    expect(rig.commands().slice(before)).toEqual([
+      { kind: 'ask_microphone' },
+      { kind: 'wake_by_voice', enabled: true, phrases: ['ei Case', 'oi Case', 'ô Case'] },
+      { kind: 'open_microphone', glossary: [] },
+    ]);
+  });
+
+  it('with wake listening off nothing asks for the microphone at start', () => {
+    const raw = rawVoice();
+    const rig = bench({}, { voice: raw });
+    expect(asks(rig)).toBe(0);
+    expect(rig.kinds()).not.toContain('open_microphone');
   });
 
   it('the dialog waiting for an answer has its own reason, and a permission never asked blocks nothing', () => {

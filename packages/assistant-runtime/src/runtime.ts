@@ -187,6 +187,7 @@ interface Core {
   turn: Turn | null;
   publishedStatus: string;
   wakeSent: string;
+  wakeListenerOn: boolean;
   microphoneSent: string;
   volumeSent: number | null;
   dictation: Dictation | null;
@@ -194,7 +195,6 @@ interface Core {
   handedOverTo: string | null;
   terminalPermissionMode: string | null;
   projectConversation: ProjectConversation | null;
-  wokeByVoice: boolean;
   pendingRequest: PendingRequest | null;
   queued: QueuedRequest[];
   typedAhead: TypedAhead[];
@@ -229,6 +229,7 @@ function createCore(options: AssistantRuntimeOptions): Core {
     turn: null,
     publishedStatus: '',
     wakeSent: '',
+    wakeListenerOn: false,
     microphoneSent: '',
     volumeSent: null,
     dictation: null,
@@ -236,7 +237,6 @@ function createCore(options: AssistantRuntimeOptions): Core {
     handedOverTo: null,
     terminalPermissionMode: null,
     projectConversation: null,
-    wokeByVoice: options.settings().wakeByVoice,
     pendingRequest: null,
     queued: [],
     typedAhead: [],
@@ -300,6 +300,8 @@ function syncWake(core: Core): void {
   const phrases = wakePhrasesOf(core.options.settings());
   const signature = JSON.stringify([enabled, phrases]);
   if (signature === core.wakeSent) return;
+  if (enabled && !core.wakeListenerOn) send(core, { kind: 'ask_microphone' });
+  core.wakeListenerOn = enabled;
   core.wakeSent = signature;
   send(core, { kind: 'wake_by_voice', enabled, phrases });
 }
@@ -1488,9 +1490,6 @@ function startRuntime(core: Core): void {
 }
 
 function followSettings(core: Core): void {
-  const wakesByVoice = core.options.settings().wakeByVoice;
-  if (wakesByVoice && !core.wokeByVoice) send(core, { kind: 'ask_microphone' });
-  core.wokeByVoice = wakesByVoice;
   refreshHours(core);
   if (!speaksAloud(core.options.settings()) && core.phase === 'speaking') leaveConversation(core);
   if (core.phase === 'listening' && core.talk === 'none' && !wakeAllowed(core)) {
