@@ -26,6 +26,7 @@ Arguments of the binary:
 |---|---|
 | `--data-dir <folder>` | Required. Holds the sockets and the lock |
 | `--owner-pid <pid>` | Exit when this process exits |
+| `--window-state <file>` | Where the window's mode, frames and glass are kept (default `<data-dir>/window.json`). The live tool keeps it in `.local/assistant-live/window.json`, so the window opens where it was left |
 | `--test-mode` | WAV in place of the microphone, offline rendering in place of the speakers, no permission dialog ever, `test.*` commands on |
 | `--capture-file <wav>` | Test mode only. The WAV that `capture.start` plays as if it were the microphone (16-bit or 24-bit PCM, or 32-bit float; any rate; any channel count) |
 | `--playback-sink <wav>` | Test mode only. Writes everything the offline output renders (48 kHz mono, 16-bit) |
@@ -156,7 +157,9 @@ prompting, and fails with `permission.missing` when it is not granted. Only `per
 | `window.perform` | `action`: one of the built-in menu ids | — | `performed`, `reason` (when not performed), `state` |
 | `window.setMenu` | `items`: the menu (below) | — | the window state. Replaces the whole menu |
 | `window.state` | — | — | `visible` (asked to show), `onScreen` (AppKit says the window is ordered in), `mode`, `frame` {`x`, `y`, `width`, `height`}, `interactive`, `alwaysOnTop`, `fullScreen`, `url` (without the fragment), `offscreen`, `menu` |
-| `window.inspect` | — | — | What decides the mouse, measured on the real objects: `windowUnderCenter` and `windowUnderCorner` (is the widget the window macOS would hit at the center and at a corner of its square), `hitCenterIsPage`, `hitCornerIsNothing`, `ignoresMouseEvents`, `canBecomeKey`, `acceptsFirstMouse`, `acceptsMouseMovedEvents`, `tracksHoverWhenInactive`, `glass` {`present`, `behindWindow`, `material`, `masked`, `belowPage`}, `square`, `diameter`, `hasShadow`, `menuForRightClick` (the titles of the menu a right click in the middle opens), `dragRequests` |
+| `window.inspect` | — | — | What decides the mouse, measured on the real objects: `windowUnderCenter` and `windowUnderCorner` (is the widget the window macOS would hit at the center and at a corner of its square), `hitCenterIsPage`, `hitCornerIsNothing`, `ignoresMouseEvents`, `canBecomeKey`, `acceptsFirstMouse`, `acceptsMouseMovedEvents`, `tracksHoverWhenInactive`, `glass` (as `window.setGlass` returns it), `square`, `diameter`, `hasShadow`, `edgeBand` {`insideOwnedShare`, `outsideOwnedShare`} (the share of 96 points 2 pt inside and 2 pt outside the square's edge where macOS would hit the widget), `menuForRightClick` (the titles of the menu a right click in the middle opens), `dragRequests` (presses that started a drag), `pageLayout` {`dragAreas`, `controls`} (how many rectangles the page last reported) |
+| `window.setGlass` | any of `material` (one of the list below), `emphasized` bool, `state` (`active`, `inactive` or `followsWindow`), `alpha` (0 to 1), `clipped` bool | — | `glass` {`present`, `behindWindow`, `material`, `masked`, `belowPage`, `emphasized`, `state`, `alpha`, `clipped`, `materials`}. Changes the compact window's glass at once and keeps it in the window state. See "The glass" |
+| `window.replayDrag` | `x`, `y` (fractions of the page, default 0.5), `dx`, `dy` (points, default 0), `steps` (1 to 200, default 8) | — | `before`, `after` {`x`, `y`} (the widget's origin), `reachedPage` (the press went to the page). Builds a press, the drags and a release inside the app and sends them through its own event path to the compact window. For the devices test |
 | `test.windowPointer` | `kind`: `moved`, `down`, `up` or `rightDown`; `x`, `y`: fractions of the page (0 to 1, from the top left, default 0.5) | — | `sent`. Test mode only: a mouse event built for that point. `down`, `up` and `rightDown` go through the window, as a click would; `moved` goes to the page, as the hover tracking delivers it |
 | `test.menuSelect` | `id` | — | `selected`. Test mode only: the same path as a click on that menu item. Fails with `window.menuItemUnknown` or `window.menuItemDisabled` |
 | `test.windowScript` | `script` | — | `result` (a string or null). Test mode only: runs JavaScript in the page |
@@ -309,7 +312,7 @@ sends its own with `test.windowPointer`.
 | Focus | Clicking it does not take the focus from the app the person types in | Activates like any app. The app shows in the Dock and in Cmd+Tab while this mode is on |
 | Shape | A circle: a square frame (kept square when resized) with the content, the glass and the shadow masked to a circle | A rectangle |
 | Background | Glass: the blur of what is behind it (`NSVisualEffectView`, `hudWindow`, behind the window, following the system appearance), under a transparent page | The page's, opaque |
-| Default size | 168 pt across (120 to 360) | 960 × 640 |
+| Default size | 240 pt across (160 to 480); `window.larger` and `window.smaller` step it by 40 pt | 960 × 640 |
 | Moving | By any part of the page marked `data-window-drag` | By the title bar |
 
 - **The page and the token.** `window.show` loads `url` with the token in the fragment (`#token=…`). The token goes
@@ -321,14 +324,18 @@ sends its own with `test.windowPointer`.
   mouse movement reach it while another app is in front (a tracking area that is always active). A click in a corner
   of the square, outside the circle, passes to what is behind. A right click anywhere in the circle opens the menu
   below, never the web view's own menu.
-- **Dragging.** The helper adds a script to the page: a primary-button press on an element inside
-  `[data-window-drag]` moves the window, unless the element is a control (`button`, `a`, `input`, `textarea`,
-  `select`, `[contenteditable]`) or sits inside `[data-window-no-drag]`. The page marks the regions; the helper moves
-  the window.
-- **A widget stored by an older helper** (a rectangle) comes back as a square: the shorter side, kept within the
-  limits, anchored at the same bottom right corner.
-- **Memory.** Mode, size and position of each mode, and always-on-top, go to `<data-dir>/window.json` and come back
-  on the next start.
+- **Dragging.** The helper adds a script to the page that reports, whenever the page changes, the rectangles of
+  `[data-window-drag]` and of the controls inside them (`button`, `a`, `input`, `textarea`, `select`,
+  `[contenteditable]` and anything inside `[data-window-no-drag]`). At the press, the helper decides from those
+  rectangles, without waiting for the page: a press on a control goes to the page; a press elsewhere in a drag area
+  moves the window with the mouse, and a press and release without moving 3 pt goes to the page as a click.
+- **Resizing.** The circle touches its square only at four points, and the corners outside it pass the clicks, so
+  the edge cannot be grabbed in practice. The size changes with `window.larger` and `window.smaller` (in the menu),
+  or with `window.setFrame`.
+- **A widget stored by an older helper** comes back as a square: the shorter side, kept within the limits, anchored at
+  the same bottom right corner. A widget stored at 168 pt, the old default, comes back at the new default.
+- **Memory.** Mode, size and position of each mode, always-on-top and the glass go to the window state file and come
+  back on the next start. A frame whose center is on no screen comes back in the default corner, with its size.
 - **Voice does not depend on the window.** Showing, hiding and changing mode change nothing in capture and playback.
 
 ### The menu
@@ -350,9 +357,27 @@ The right-click menu is data. The service sends it with `window.setMenu` and may
 - A click sends `window.menuSelected` with the item's `id`. A disabled item cannot be chosen.
 - These ids are built in: the helper also executes them on its own, so the menu works when the service is slow:
   `window.maximize` (to window mode, zoomed), `window.fullScreen` (to window mode, macOS full screen), `window.compact`
-  (back to the widget, leaving full screen first), `window.toggleAlwaysOnTop` (its check mark follows the real state),
-  `window.hide`. Any other id is only passed on.
+  (back to the widget, leaving full screen first), `window.larger` and `window.smaller` (the compact circle, 40 pt at
+  a time, kept at the same bottom right corner; in window mode they do nothing and answer `notCompact`),
+  `window.toggleAlwaysOnTop` (its check mark follows the real state), `window.hide`. Any other id is only passed on.
 - Until the service sends a menu, the helper shows a fallback with the built-in ids and labels in Portuguese.
+
+### The glass
+
+The compact window's glass is an `NSVisualEffectView` behind the window, masked to the circle with `maskImage`, in the
+active state, so a panel that never becomes key keeps the active look. `window.setGlass` changes it while the window
+is open, to choose by eye. The default is `hudWindow`.
+
+- `material`: the system's materials whose AppKit description is not opaque. `hudWindow` (heads-up display
+  windows), `popover`, `menu`, `sidebar` (window sidebars), `sheet`, `headerView` (in-line header and footer views),
+  `titlebar`, `toolTip`, `fullScreenUI` (full-screen modal interface) and `underWindowBackground` (under window
+  backgrounds). Left out: `windowBackground` and `contentBackground` (opaque, in AppKit's words), `selection` (the
+  selection highlight) and `underPageBackground` (behind document pages).
+- `emphasized`: AppKit's emphasized look. Only some materials change with it.
+- `state`: `active` (the default), `inactive` or `followsWindow`.
+- `alpha`: how much of the glass is drawn, 1 by default.
+- `clipped`: whether the page's container is also clipped to the circle (on by default). AppKit documents the mask
+  of the glass; it does not say whether an ancestor's clipping changes the blending, so this decides it by eye.
 
 ## The hotkey
 

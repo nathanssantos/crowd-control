@@ -275,7 +275,7 @@ As medidas estão em `docs/assistente/medicoes-ajudante.md`, seção "Rodada 8".
 - **A dica chega pela ponte do ajudante.** Com a janela fora de foco, o ajudante entrega a posição do mouse à página
   e dispara os eventos de entrada e saída. A página usa `data-window-hover`, nunca `:hover`, para o que precisa
   aparecer no widget.
-- **Compacta, é um círculo:** quadro quadrado, de 168 pt (120 a 360), com o vidro (`hudWindow`, desfoque do que está
+- **Compacta, é um círculo:** quadro quadrado, de 168 pt (120 a 360; 240 pt, de 160 a 480, desde a rodada 12), com o vidro (`hudWindow`, desfoque do que está
   atrás, seguindo a aparência do sistema), a página e a sombra recortados no círculo. Um retângulo guardado por um
   ajudante antigo volta quadrado. Maximizada e em tela cheia, ela fica opaca, com o fundo da página: o vidro foi
   pedido para o widget, e o texto longo lê melhor sobre fundo firme.
@@ -306,3 +306,20 @@ As medidas estão em `docs/assistente/medicoes-ajudante.md`, seção "Rodada 11"
 - **Uma captura nova começa um trecho de fala novo.** O serviço manda `capture.reset` ao processo de voz antes de cada
   `capture.start`. Antes, uma fala cortada pelo fim de uma captura engolia o começo da fala seguinte, e a pessoa
   falando por cima do assistente se perdia.
+
+## Rodada 12: arrastar pelo rosto, um círculo maior e o vidro de escolha
+
+Decidido:
+
+- **O arrasto não espera a página.** Antes, a página avisava o ajudante de forma assíncrona, e ele chamava
+  `performDrag` com um clique que o web view já tinha tomado. Na janela de verdade o círculo não saía do lugar. Agora a
+  página informa os retângulos das áreas de arrasto e dos controles a cada mudança. No clique, o ajudante decide na
+  hora e acompanha o mouse. Um clique num controle, ou sem mover, chega à página.
+- **A posição fica.** A janela guarda o lugar a cada arrasto. Um lugar fora de toda tela volta ao canto padrão. A
+  ferramenta ao vivo guarda o estado da janela em `.local/assistant-live/window.json`.
+- **O círculo compacto tem 240 pt** (de 160 a 480). Um tamanho guardado igual ao padrão antigo (168) vira o novo
+  padrão; outro tamanho fica, dentro dos limites.
+- **Maior e Menor no menu** (`window.larger` e `window.smaller`, de 40 em 40 pt). Pela borda não dá: o círculo só toca o
+  quadrado em quatro pontos, e os cantos deixam o clique passar.
+- **O vidro se escolhe com a janela aberta** (`window.setGlass`, e `--glass` na ferramenta ao vivo). A lista tem só os
+  materiais do sistema que o AppKit não descreve como opacos. O padrão segue `hudWindow` até a escolha de olho.
