@@ -103,14 +103,13 @@ describe('the assistant in the editor', () => {
     );
   });
 
-  it('talking is refused when muted, unavailable or without the service, and the notice uses the name', () => {
+  it('talking is refused only when unavailable or without the service, never for the mute, and the notice uses the name', () => {
     expect(talkRefusal(workspaceWith({}))).toBeNull();
-    expect(talkRefusal(workspaceWith({ muted: true, state: 'muted' }))).toBe('muted');
+    expect(talkRefusal(workspaceWith({ muted: true, state: 'muted' }))).toBeNull();
     expect(talkRefusal(workspaceWith({ state: 'unavailable', reason: 'no_brain' }))).toBe(
       'unavailable',
     );
     expect(talkRefusal(null)).toBe('offline');
-    expect(talkRefusedNotice(NAME, 'muted')).toBe('Case está no mudo. Tire do mudo para falar.');
     expect(talkRefusedNotice(NAME, 'unavailable')).toBe(
       'Case ainda não está disponível nesta máquina.',
     );
