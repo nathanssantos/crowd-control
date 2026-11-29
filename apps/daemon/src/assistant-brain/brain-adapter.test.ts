@@ -37,7 +37,8 @@ function item(id: string, state: ProposalItem['state']): ProposalItem {
     gateClass: 'authorize',
     payload: {},
     payloadDigest: 'x'.repeat(64),
-    summary: `Mesclar ${id}`,
+    summary: `Mesclar ${id}: {"pullRequest":"#4821","tabId":296160542}`,
+    spoken: `Mesclar ${id}`,
     state,
     proposedAt: '2026-11-28T12:00:00.000Z',
     shownAt: null,
@@ -146,7 +147,7 @@ describe('the real brain behind the runtime port', () => {
       mcpServers: { assistant: { type: 'http', url: 'http://tools' } },
       resume: null,
     });
-    expect(brains[0]!.sent[0]).toMatchObject({ utterance: SAID, notice: null });
+    expect(brains[0]!.sent[0]).toMatchObject({ utterance: SAID, notice: null, typed: null });
   });
 
   it('the situation of the projects is never pushed; the context goes first and again only when it changed', async () => {
@@ -327,6 +328,7 @@ describe('the real brain behind the runtime port', () => {
     expect(brains[0]!.sent[0]).toMatchObject({
       utterance: null,
       notice: 'A pessoa pediu, por escrito: "digitado"',
+      typed: 'digitado',
     });
   });
 
