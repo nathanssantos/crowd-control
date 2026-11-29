@@ -25,7 +25,7 @@ import {
   writeBodySchema,
   type AssistantConversations,
 } from '@crowd-control/protocol';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { AssistantHost } from './assistant-host.ts';
 import type { PendingRequestPort } from './pending-request-port.ts';
 import type { ProjectConversationChoice } from './project-conversation-choice.ts';
@@ -64,26 +64,27 @@ const ANNOUNCE_REFUSALS = {
   voice_off: 'The voice is off, so nothing is spoken.',
 } as const;
 
-export function registerAssistantRoutes(
+export interface AssistantRoutes {
+  assistant: AssistantHost;
+  projects: ProjectConversationChoice | null;
+  pendingRequests?: PendingRequestPort;
+}
+
+function refused(reply: FastifyReply, body: ErrorResponse) {
+  return reply.code(409).send(body);
+}
+
+function registerIdentityRoutes(
   server: FastifyInstance,
-  assistant: AssistantHost,
-  projects?: ProjectConversationChoice,
-  pendingRequests?: PendingRequestPort,
+  { assistant, pendingRequests }: AssistantRoutes,
 ): void {
   server.post(ASSISTANT_PENDING_REQUEST_ROUTE, async (request, reply) => {
     const { action } = pendingRequestBodySchema.parse(request.body);
     if (pendingRequests?.act(action) !== 'done') {
-      const body: ErrorResponse = { error: 'none', message: NO_PENDING_REQUEST };
-      return reply.code(409).send(body);
+      return refused(reply, { error: 'none', message: NO_PENDING_REQUEST });
     }
     return { status: assistant.snapshot().view.status };
   });
-
-  const projectFolder = () => assistant.windowFolder() ?? assistant.conversations().folder;
-  const conversations = (): AssistantConversations => {
-    const known = assistant.conversations();
-    return projects ? { ...known, project: projects.list(projectFolder()) } : known;
-  };
 
   server.get(ASSISTANT_ROUTE, () => assistant.snapshot());
 
@@ -98,104 +99,41 @@ export function registerAssistantRoutes(
     const patch = identityPatchSchema.parse(request.body);
     const refusal = patch.voice === undefined ? null : assistant.voiceRefusal(patch.voice);
     if (refusal !== null) {
-      const body: ErrorResponse = { error: VOICE_NOT_INSTALLED, message: refusal };
-      return reply.code(409).send(body);
+      return refused(reply, { error: VOICE_NOT_INSTALLED, message: refusal });
     }
     return { persona: assistant.changeIdentity(patch) };
   });
 
+  server.get(`${ASSISTANT_ROUTE}/persona`, () => assistant.persona());
+
+  server.post(`${ASSISTANT_ROUTE}/persona/restore`, () => assistant.restorePersona());
+}
+
+function registerSpeechRoutes(server: FastifyInstance, assistant: AssistantHost): void {
   server.post(`${ASSISTANT_ROUTE}/talk`, async (request, reply) => {
     const outcome = assistant.talk(talkBodySchema.parse(request.body).action);
     if (outcome === 'accepted') return reply.code(204).send();
-    const body: ErrorResponse = { error: outcome, message: REFUSALS[outcome] };
-    return reply.code(409).send(body);
+    return refused(reply, { error: outcome, message: REFUSALS[outcome] });
   });
 
   server.post(ASSISTANT_ANNOUNCE_ROUTE, async (request, reply) => {
     const { text, voice } = announceBodySchema.parse(request.body);
     const outcome = assistant.announce(text, voice);
     if (outcome === 'spoken') return reply.code(204).send();
-    const body: ErrorResponse = { error: outcome, message: ANNOUNCE_REFUSALS[outcome] };
-    return reply.code(409).send(body);
-  });
-
-  server.get(ASSISTANT_VOICES_ROUTE, async (_request, reply) => {
-    const voices = assistant.voices();
-    if (voices === null) {
-      const body: ErrorResponse = { error: 'unavailable', message: NO_VOICES };
-      return reply.code(409).send(body);
-    }
-    return { voices };
-  });
-
-  server.post<OfVoice>(`${ASSISTANT_VOICES_ROUTE}/:voiceId/install`, async (request, reply) => {
-    const outcome = await assistant.installVoice(request.params.voiceId);
-    if (outcome === null) {
-      const body: ErrorResponse = { error: 'unavailable', message: NO_VOICES };
-      return reply.code(409).send(body);
-    }
-    if (outcome.kind === 'installed') return { voice: outcome.voice };
-    const body: ErrorResponse = {
-      error: outcome.reason,
-      message: VOICE_INSTALL_REFUSAL_MESSAGES[outcome.reason],
-    };
-    return reply.code(409).send(body);
-  });
-
-  server.get(ASSISTANT_CONVERSATION_ROUTE, () => conversations());
-
-  server.post(ASSISTANT_CONVERSATION_ROUTE, async (request, reply) => {
-    const choice = conversationChoiceBodySchema.parse(request.body);
-    if ('project' in choice) {
-      if (!projects) {
-        const body: ErrorResponse = { error: 'unavailable', message: NO_PROJECT_CONVERSATIONS };
-        return reply.code(409).send(body);
-      }
-      const outcome = await projects.attach(projectFolder(), {
-        sessionId: choice.project.sessionId,
-        reopen: choice.project.reopen === true,
-      });
-      if ('refused' in outcome) {
-        const body: ErrorResponse = { error: outcome.refused, message: outcome.message };
-        return reply.code(409).send(body);
-      }
-      return { ...conversations(), opened: outcome.opened };
-    }
-    const outcome = assistant.chooseConversation(choice.sessionId);
-    if (outcome === 'chosen') {
-      projects?.detach(projectFolder(), 'asked');
-      return conversations();
-    }
-    const body: ErrorResponse = { error: outcome, message: CONVERSATION_REFUSALS[outcome] };
-    return reply.code(409).send(body);
+    return refused(reply, { error: outcome, message: ANNOUNCE_REFUSALS[outcome] });
   });
 
   server.post(ASSISTANT_WRITE_ROUTE, async (request, reply) => {
     const outcome = assistant.write(writeBodySchema.parse(request.body).text);
     if (outcome === 'sent') return reply.code(204).send();
-    const body: ErrorResponse = { error: outcome, message: REFUSALS.unavailable };
-    return reply.code(409).send(body);
+    return refused(reply, { error: outcome, message: REFUSALS.unavailable });
   });
 
   server.post(ASSISTANT_DICTATE_ROUTE, async (request, reply) => {
     const { action, sessionId } = dictateBodySchema.parse(request.body);
     const outcome = assistant.dictate(action, sessionId);
     if (outcome === 'accepted') return reply.code(204).send();
-    const body: ErrorResponse = { error: outcome, message: REFUSALS[outcome] };
-    return reply.code(409).send(body);
-  });
-
-  server.post(ASSISTANT_WINDOW_ROUTE, async (request, reply) => {
-    const { visible, format, action } = windowBodySchema.parse(request.body);
-    const outcome = assistant.showWindow(visible, {
-      ...(format === undefined ? {} : { format }),
-      ...(action === undefined ? {} : { action }),
-    });
-    if (outcome === 'unavailable') {
-      const body: ErrorResponse = { error: 'unavailable', message: NO_WINDOW };
-      return reply.code(409).send(body);
-    }
-    return { status: assistant.snapshot().view.status };
+    return refused(reply, { error: outcome, message: REFUSALS[outcome] });
   });
 
   server.post(`${ASSISTANT_ROUTE}/mute`, (request) => ({
@@ -206,10 +144,91 @@ export function registerAssistantRoutes(
     assistant.stopSpeaking();
     return reply.code(204).send();
   });
+}
 
-  server.get(`${ASSISTANT_ROUTE}/persona`, () => assistant.persona());
+function registerVoiceRoutes(server: FastifyInstance, assistant: AssistantHost): void {
+  server.get(ASSISTANT_VOICES_ROUTE, async (_request, reply) => {
+    const voices = assistant.voices();
+    if (voices === null) return refused(reply, { error: 'unavailable', message: NO_VOICES });
+    return { voices };
+  });
 
-  server.post(`${ASSISTANT_ROUTE}/persona/restore`, () => assistant.restorePersona());
+  server.post<OfVoice>(`${ASSISTANT_VOICES_ROUTE}/:voiceId/install`, async (request, reply) => {
+    const outcome = await assistant.installVoice(request.params.voiceId);
+    if (outcome === null) return refused(reply, { error: 'unavailable', message: NO_VOICES });
+    if (outcome.kind === 'installed') return { voice: outcome.voice };
+    return refused(reply, {
+      error: outcome.reason,
+      message: VOICE_INSTALL_REFUSAL_MESSAGES[outcome.reason],
+    });
+  });
+}
+
+function registerConversationRoutes(
+  server: FastifyInstance,
+  { assistant, projects }: AssistantRoutes,
+): void {
+  const projectFolder = () => assistant.windowFolder() ?? assistant.conversations().folder;
+  const conversations = (): AssistantConversations => {
+    const known = assistant.conversations();
+    return projects ? { ...known, project: projects.list(projectFolder()) } : known;
+  };
+
+  server.get(ASSISTANT_CONVERSATION_ROUTE, () => conversations());
+
+  server.post(ASSISTANT_CONVERSATION_ROUTE, async (request, reply) => {
+    const choice = conversationChoiceBodySchema.parse(request.body);
+    if ('project' in choice) {
+      if (!projects) {
+        return refused(reply, { error: 'unavailable', message: NO_PROJECT_CONVERSATIONS });
+      }
+      const outcome = await projects.attach(projectFolder(), {
+        sessionId: choice.project.sessionId,
+        reopen: choice.project.reopen === true,
+      });
+      if ('refused' in outcome) {
+        return refused(reply, { error: outcome.refused, message: outcome.message });
+      }
+      return { ...conversations(), opened: outcome.opened };
+    }
+    const outcome = assistant.chooseConversation(choice.sessionId);
+    if (outcome === 'chosen') {
+      projects?.detach(projectFolder(), 'asked');
+      return conversations();
+    }
+    return refused(reply, { error: outcome, message: CONVERSATION_REFUSALS[outcome] });
+  });
+}
+
+function registerWindowRoutes(server: FastifyInstance, assistant: AssistantHost): void {
+  server.post(ASSISTANT_WINDOW_ROUTE, async (request, reply) => {
+    const { visible, format, action } = windowBodySchema.parse(request.body);
+    const outcome = assistant.showWindow(visible, {
+      ...(format === undefined ? {} : { format }),
+      ...(action === undefined ? {} : { action }),
+    });
+    if (outcome === 'unavailable') {
+      return refused(reply, { error: 'unavailable', message: NO_WINDOW });
+    }
+    return { status: assistant.snapshot().view.status };
+  });
+
+  server.get(ASSISTANT_LEVELS_SOCKET_PATH, { websocket: true }, (socket) => {
+    const unsubscribe = assistant.levels.subscribe((frame) => {
+      if (socket.readyState === SOCKET_OPEN) socket.send(JSON.stringify(frame));
+    });
+    socket.on('close', unsubscribe);
+    socket.on('error', unsubscribe);
+  });
+}
+
+export function registerAssistantRoutes(server: FastifyInstance, routes: AssistantRoutes): void {
+  const { assistant } = routes;
+  registerIdentityRoutes(server, routes);
+  registerSpeechRoutes(server, assistant);
+  registerVoiceRoutes(server, assistant);
+  registerConversationRoutes(server, routes);
+  registerWindowRoutes(server, assistant);
 
   assistant.scriptedService?.register(server);
 
@@ -219,12 +238,4 @@ export function registerAssistantRoutes(
       simulate(simulateBodySchema.parse(request.body)),
     );
   }
-
-  server.get(ASSISTANT_LEVELS_SOCKET_PATH, { websocket: true }, (socket) => {
-    const unsubscribe = assistant.levels.subscribe((frame) => {
-      if (socket.readyState === SOCKET_OPEN) socket.send(JSON.stringify(frame));
-    });
-    socket.on('close', unsubscribe);
-    socket.on('error', unsubscribe);
-  });
 }

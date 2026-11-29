@@ -390,12 +390,14 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
   }
 
   if (dependencies.assistant) {
-    registerAssistantRoutes(
-      server,
-      dependencies.assistant,
-      dependencies.assistantBrain?.projects ?? dependencies.assistant.scriptedProjects ?? undefined,
-      dependencies.assistant.pendingRequests,
-    );
+    registerAssistantRoutes(server, {
+      assistant: dependencies.assistant,
+      projects:
+        dependencies.assistantBrain?.projects ??
+        dependencies.assistant.scriptedProjects ??
+        undefined,
+      pendingRequests: dependencies.assistant.pendingRequests,
+    });
   }
   if (dependencies.assistantBrain) {
     registerAssistantBrainRoutes(server, dependencies.assistantBrain);

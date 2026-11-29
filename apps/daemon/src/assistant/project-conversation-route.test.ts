@@ -54,7 +54,10 @@ function setup(withProjects = true) {
       return true;
     },
   };
-  registerAssistantRoutes(server, host, withProjects ? projects : undefined);
+  registerAssistantRoutes(server, {
+    assistant: host,
+    projects: withProjects ? projects : null,
+  });
   const post = (payload: object) =>
     server.inject({ method: 'POST', url: ASSISTANT_CONVERSATION_ROUTE, payload });
   return { server, calls, post };
