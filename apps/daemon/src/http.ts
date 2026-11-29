@@ -42,7 +42,7 @@ import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { registerAdapterRoutes } from './adapter-routes.ts';
 import type { AssistantHost } from './assistant/assistant-host.ts';
-import { registerAssistantRoutes } from './assistant/assistant-routes.ts';
+import { registerAssistantRoutes, VOICE_NOT_INSTALLED } from './assistant/assistant-routes.ts';
 import {
   type AssistantBrainRoutes,
   registerAssistantBrainRoutes,
@@ -287,9 +287,17 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
     },
   );
 
-  server.post(`${API_PREFIX}/settings`, (request) => ({
-    settings: manager.updateSettings(settingsBodySchema.parse(request.body)),
-  }));
+  server.post(`${API_PREFIX}/settings`, async (request, reply) => {
+    const body = settingsBodySchema.parse(request.body);
+    const voice = body.assistant?.voice;
+    const refusal =
+      voice === undefined ? null : (dependencies.assistant?.voiceRefusal(voice) ?? null);
+    if (refusal !== null) {
+      const refused: ErrorResponse = { error: VOICE_NOT_INSTALLED, message: refusal };
+      return reply.code(409).send(refused);
+    }
+    return { settings: manager.updateSettings(body) };
+  });
 
   server.post(`${API_PREFIX}/alerts/test`, async (_request, reply) => {
     manager.testAlert();
@@ -379,7 +387,14 @@ export async function buildServer(dependencies: ServerDependencies): Promise<Fas
     registerSetupRoutes(server, { manager, services: dependencies.setupServices });
   }
 
-  if (dependencies.assistant) registerAssistantRoutes(server, dependencies.assistant);
+  if (dependencies.assistant) {
+    registerAssistantRoutes(
+      server,
+      dependencies.assistant,
+      dependencies.assistantBrain?.projects ?? dependencies.assistant.scriptedProjects ?? undefined,
+      dependencies.assistant.scriptedPendingRequests ?? undefined,
+    );
+  }
   if (dependencies.assistantBrain) {
     registerAssistantBrainRoutes(server, dependencies.assistantBrain);
   }

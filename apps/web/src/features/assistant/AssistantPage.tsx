@@ -8,13 +8,17 @@ import {
   type AssistantSettings,
   type AssistantState,
   type AssistantStatus,
+  type AssistantConversations,
   type AssistantView,
+  type PendingRequestAction,
   speaksAloud,
   type TalkAction,
   wakePhrasesOf,
+  WINDOW_ACTION_PARAMETER,
 } from '@crowd-control/protocol';
 import {
   Banner,
+  Button,
   cx,
   FOCUS_RING,
   IconButton,
@@ -50,6 +54,8 @@ import {
   useRef,
   useState,
 } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import { ApiError } from '../../api/errors.ts';
 import { FailureNotice } from '../../components/FailureNotice.tsx';
 import { useDocumentTitle } from '../../lib/useDocumentTitle.ts';
 import { messages } from '../../messages.ts';
@@ -60,11 +66,20 @@ import { OscilloscopeLine } from './OscilloscopeLine.tsx';
 import { THEME_LINE_COLOR } from './tokenColors.ts';
 import { useSurface } from './useSurface.ts';
 import { useAssistantLevels } from './useAssistantLevels.ts';
+import {
+  PendingAnnouncement,
+  PendingRequest,
+  PendingRequestInTheCircle,
+} from './PendingRequest.tsx';
+import { SpeechRateSlider } from './SpeechRateSlider.tsx';
 import { useOpenInClaudeCode } from './useOpenInClaudeCode.ts';
+import { VoiceChoice } from './VoiceChoice.tsx';
 import { useReducedMotion } from './useReducedMotion.ts';
 import {
   chosenConversationOf,
   NEW_CONVERSATION,
+  NEW_PROJECT_CONVERSATION,
+  projectValueOf,
   useAssistantConversations,
 } from './useAssistantConversations.ts';
 import { effortAccepted, useAssistantModels } from './useAssistantModels.ts';
@@ -122,6 +137,7 @@ function StateLine({
   state,
   conversation,
   statusText,
+  where = null,
   onGlass = false,
   className,
 }: {
@@ -129,6 +145,7 @@ function StateLine({
   state: AssistantState;
   conversation: AssistantStatus['conversation'];
   statusText: StatusText;
+  where?: string | null;
   onGlass?: boolean;
   className?: string;
 }) {
@@ -151,6 +168,7 @@ function StateLine({
       )}
       <span className="sr-only">{`${name}:`}</span>{' '}
       {open ? words.conversationOpen : words.states[state]}
+      {where === null ? null : <span className="sr-only">{`, ${where}`}</span>}
     </p>
   );
 }
@@ -169,6 +187,52 @@ function Watermark({ name }: { name: string }) {
     >
       {name}
     </span>
+  );
+}
+
+function ReopenHere({
+  sessionId,
+  onOpened,
+}: {
+  sessionId: string;
+  onOpened: (opened: AssistantConversations['opened']) => void;
+}) {
+  const client = useApiClient();
+  const reopen = useMutation({
+    mutationFn: () => client.assistantReopenProjectConversation(sessionId),
+    onSuccess: (answer) => {
+      onOpened(answer.opened);
+    },
+  });
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-xs text-pretty text-ink-muted">{words.cannotTypeHere}</p>
+        <Button
+          size="sm"
+          disabled={reopen.isPending}
+          onClick={() => {
+            reopen.mutate();
+          }}
+        >
+          {words.reopenHere}
+        </Button>
+      </div>
+      {reopen.isError ? (
+        <p role="alert" className="text-xs text-pretty text-danger-ink">
+          {reopen.error instanceof ApiError ? reopen.error.message : words.reopenFailed}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function folderName(path: string): string {
+  return (
+    path
+      .split('/')
+      .filter((part) => part !== '')
+      .at(-1) ?? path
   );
 }
 
@@ -223,13 +287,19 @@ function CaptionLine({ caption, name }: { caption: AssistantCaption; name: strin
   const said = caption.text.slice(0, caption.voiced);
   const rest = caption.text.slice(caption.voiced);
   const voiceCut = caption.role === 'assistant' && caption.cut;
+  const notSent = caption.role === 'person' && caption.outcome === 'canceled';
   return (
     <li className="flex flex-col gap-0.5" data-role={caption.role}>
       <span className="text-xs font-medium text-ink-muted">
         {caption.role === 'person' ? words.you : name}
       </span>
       {caption.text === '' ? null : (
-        <p className="text-sm text-pretty wrap-break-word">
+        <p
+          className={cx(
+            'text-sm text-pretty wrap-break-word',
+            notSent && 'text-ink-muted line-through',
+          )}
+        >
           {voiceCut ? (
             <>
               {said}
@@ -245,7 +315,7 @@ function CaptionLine({ caption, name }: { caption: AssistantCaption; name: strin
         <p className="text-xs text-danger-ink">{words.failed}</p>
       ) : null}
       {caption.outcome === 'canceled' ? (
-        <p className="text-xs text-ink-muted">{words.canceled}</p>
+        <p className="text-xs text-ink-muted">{notSent ? words.notSent : words.canceled}</p>
       ) : null}
     </li>
   );
@@ -305,6 +375,18 @@ function useAssistantActions() {
     stop: () => {
       send(() => client.assistantStop());
     },
+    openInTheLargerWindow: () => {
+      send(() =>
+        client.assistantShowWindow({
+          visible: true,
+          format: 'window',
+          action: 'open_in_claude_code',
+        }),
+      );
+    },
+    pendingRequest: (action: PendingRequestAction) => {
+      send(() => client.assistantPendingRequest(action));
+    },
     write: (text: string, onSent: () => void) => {
       send(async () => {
         await client.assistantWrite(text);
@@ -312,6 +394,24 @@ function useAssistantActions() {
       });
     },
   };
+}
+
+function useOpenAskedByTheWindow(compact: boolean, open: () => void) {
+  const asked = useRef(false);
+  useEffect(() => {
+    if (compact || asked.current) return;
+    const parameters = new URLSearchParams(window.location.search);
+    if (parameters.get(WINDOW_ACTION_PARAMETER) !== 'open_in_claude_code') return;
+    asked.current = true;
+    parameters.delete(WINDOW_ACTION_PARAMETER);
+    const query = parameters.toString();
+    window.history.replaceState(
+      null,
+      '',
+      `${window.location.pathname}${query === '' ? '' : `?${query}`}${window.location.hash}`,
+    );
+    open();
+  }, [compact, open]);
 }
 
 function WriteBox({
@@ -365,35 +465,44 @@ function VolumePanel({
   const [moving, setMoving] = useState<number | null>(null);
   const percent = Math.round((moving ?? settings.speechVolume) * WHOLE);
   return (
-    <div id={id} className="flex items-end gap-2 rounded-lg bg-surface px-3 py-3">
-      <Slider
-        size="sm"
-        className="min-w-0 flex-1"
-        label={words.volume}
-        value={percent}
-        valueText={words.percent(percent)}
-        disabled={saving}
-        onValueChange={(value) => {
-          setMoving(value / WHOLE);
-        }}
-        onValueCommit={(value) => {
-          setMoving(null);
-          save({ speechVolume: value / WHOLE });
+    <div id={id} className="flex flex-col gap-3 rounded-lg bg-surface px-3 py-3">
+      <div className="flex items-end gap-2">
+        <Slider
+          size="sm"
+          className="min-w-0 flex-1"
+          label={words.volume}
+          value={percent}
+          valueText={words.percent(percent)}
+          disabled={saving}
+          onValueChange={(value) => {
+            setMoving(value / WHOLE);
+          }}
+          onValueCommit={(value) => {
+            setMoving(null);
+            save({ speechVolume: value / WHOLE });
+          }}
+        />
+        <IconButton
+          label={words.voiceOn}
+          tooltip={words.voiceOnDescription}
+          size="sm"
+          className={PRESSED}
+          aria-pressed={settings.voiceOn}
+          disabled={saving}
+          onClick={() => {
+            save({ voiceOn: !settings.voiceOn });
+          }}
+        >
+          {settings.voiceOn ? <VoiceIcon /> : <VoiceOffIcon />}
+        </IconButton>
+      </div>
+      <SpeechRateSlider
+        rate={settings.speechRate}
+        saving={saving}
+        onSave={(speechRate) => {
+          save({ speechRate });
         }}
       />
-      <IconButton
-        label={words.voiceOn}
-        tooltip={words.voiceOnDescription}
-        size="sm"
-        className={PRESSED}
-        aria-pressed={settings.voiceOn}
-        disabled={saving}
-        onClick={() => {
-          save({ voiceOn: !settings.voiceOn });
-        }}
-      >
-        {settings.voiceOn ? <VoiceIcon /> : <VoiceOffIcon />}
-      </IconButton>
     </div>
   );
 }
@@ -434,6 +543,10 @@ export function AssistantPage() {
   const { status } = view;
   const blocked = status.muted || status.reason !== null;
   const compact = surface === 'widget-compact';
+  useOpenAskedByTheWindow(compact, () => {
+    if (status.handedOverTo === null) handOver.open();
+    else handOver.showCommand(status.handedOverTo);
+  });
   const statusText = statusTextOf(window.location.search);
   const changeNotice = changeNoticeOf(view);
   const silent = !speaksAloud(settings);
@@ -559,7 +672,7 @@ export function AssistantPage() {
     </IconButton>
   );
   const modelAndEffort = (
-    <div className="flex items-center gap-1">
+    <div className="flex flex-wrap items-center gap-1">
       <Select
         label={words.modelLabel}
         labelHidden
@@ -590,32 +703,108 @@ export function AssistantPage() {
           });
         }}
       />
+      <VoiceChoice
+        name={settings.name}
+        current={settings.voice}
+        saving={saver.saving}
+        onChoose={(voice) => {
+          save({ voice });
+        }}
+      />
     </div>
   );
-  const chosenConversation = conversations === null ? null : chosenConversationOf(conversations);
-  const conversationChoice =
-    conversations === null || chosenConversation === null ? null : (
-      <Select
-        label={words.conversationLabel}
-        labelHidden
-        size="sm"
-        value={chosenConversation}
-        disabled={choose.isPending || status.handedOverTo !== null}
-        options={[
-          { value: NEW_CONVERSATION, label: words.newConversation },
+  const attachedProject = status.projectConversation;
+  const projectName = folderName(attachedProject?.folder ?? conversations?.project?.folder ?? '');
+  const whereTheVoiceIs =
+    attachedProject === null
+      ? null
+      : words.onProjectConversation(
+          projectName,
+          attachedProject.title ?? words.newProjectConversation,
+        );
+  const pending = status.pendingRequest;
+  const pendingDestination = words.pendingTo(projectName, attachedProject?.title ?? null);
+  const sendPending = () => {
+    actions.pendingRequest('send');
+  };
+  const cancelPending = () => {
+    actions.pendingRequest('cancel');
+  };
+  const chosenConversation =
+    conversations === null
+      ? null
+      : attachedProject === null
+        ? chosenConversationOf(conversations)
+        : projectValueOf(attachedProject.sessionId);
+  const projectSessions = conversations?.project?.sessions ?? [];
+  const conversationOptions =
+    conversations === null || chosenConversation === null
+      ? []
+      : [
+          {
+            value: NEW_CONVERSATION,
+            label: words.newConversation,
+            group: words.assistantConversations,
+          },
           ...conversations.conversations.map((each) => ({
             value: each.sessionId,
             label: words.conversationFrom(each.startedAt),
+            group: words.assistantConversations,
           })),
-          ...(chosenConversation === NEW_CONVERSATION ||
-          conversations.conversations.some((each) => each.sessionId === chosenConversation)
+          ...(conversations.project === undefined
             ? []
-            : [{ value: chosenConversation, label: words.olderConversation }]),
-        ]}
-        onValueChange={(value) => {
-          choose.mutate(value);
-        }}
-      />
+            : [
+                {
+                  value: NEW_PROJECT_CONVERSATION,
+                  label: words.newProjectConversation,
+                  group: words.projectPlaces.vscode(projectName),
+                },
+                ...(['vscode', 'elsewhere', 'history'] as const).flatMap((place) =>
+                  projectSessions
+                    .filter((each) => each.place === place)
+                    .map((each) => ({
+                      value: projectValueOf(each.sessionId),
+                      label: words.projectSession(
+                        projectName,
+                        each.title ?? words.conversationFrom(each.lastActivityAt),
+                      ),
+                      group: words.projectPlaces[place](projectName),
+                    })),
+                ),
+              ]),
+        ];
+  const conversationChoice =
+    chosenConversation === null ? null : (
+      <div className="flex flex-col gap-1">
+        <Select
+          label={words.conversationLabel}
+          labelHidden
+          size="sm"
+          value={chosenConversation}
+          disabled={choose.isPending || status.handedOverTo !== null}
+          options={[
+            ...conversationOptions,
+            ...(conversationOptions.some((option) => option.value === chosenConversation)
+              ? []
+              : [{ value: chosenConversation, label: words.olderConversation }]),
+          ]}
+          onValueChange={(value) => {
+            choose.mutate(value, {
+              onSuccess: (answer) => {
+                handOver.showOpened(answer.opened);
+              },
+            });
+          }}
+        />
+        {attachedProject?.canType === false && attachedProject.sessionId !== null ? (
+          <ReopenHere
+            sessionId={attachedProject.sessionId}
+            onOpened={(opened) => {
+              handOver.showOpened(opened);
+            }}
+          />
+        ) : null}
+      </div>
     );
   const failures = (
     <>
@@ -634,6 +823,7 @@ export function AssistantPage() {
       state={status.state}
       conversation={status.conversation}
       statusText={statusText}
+      where={whereTheVoiceIs}
       className="min-w-0 truncate text-base font-semibold tracking-title"
     />
   );
@@ -641,8 +831,11 @@ export function AssistantPage() {
     <div className="flex items-center gap-2">
       <span className={cx(FADES_IN, pointerInside ? 'opacity-100' : 'opacity-0')}>
         <OpenInClaudeCodeButton
-          onOpen={handOver.open}
-          disabled={handOver.opening.kind === 'opening' || status.handedOverTo !== null}
+          onOpen={() => {
+            handOver.open();
+          }}
+          disabled={status.handedOverTo !== null}
+          waiting={handOver.opening.kind === 'opening'}
         />
       </span>
     </div>
@@ -685,35 +878,58 @@ export function AssistantPage() {
                 state={status.state}
                 conversation={status.conversation}
                 statusText={statusText}
+                where={whereTheVoiceIs}
                 onGlass
                 className="truncate text-sm font-semibold"
               />
             </div>
-            <div
-              data-window-no-drag=""
-              data-controls-top=""
-              className={cx(
-                'absolute top-[16%] flex items-center gap-0.5 rounded-full transition-opacity duration-150 group-focus-within:opacity-100',
-                CONTROLS_BACKING,
-                pointerInside ? 'opacity-100' : 'opacity-0',
-              )}
-            >
-              {modelCycle}
-              {effortCycle}
-            </div>
-            <div
-              data-window-no-drag=""
-              data-controls=""
-              className={cx(
-                'absolute bottom-[18%] flex items-center gap-0.5 rounded-full transition-opacity duration-150 group-focus-within:opacity-100',
-                CONTROLS_BACKING,
-                pointerInside ? 'opacity-100' : 'opacity-0',
-              )}
-            >
-              {talkButton}
-              {muteButton}
-              {modeButton}
-            </div>
+            {pending === null ? (
+              <>
+                <div
+                  data-window-no-drag=""
+                  data-controls-top=""
+                  className={cx(
+                    'absolute top-[16%] flex items-center gap-0.5 rounded-full transition-opacity duration-150 group-focus-within:opacity-100',
+                    CONTROLS_BACKING,
+                    pointerInside ? 'opacity-100' : 'opacity-0',
+                  )}
+                >
+                  {modelCycle}
+                  {effortCycle}
+                  <OpenInClaudeCodeButton
+                    onOpen={() => {
+                      handOver.open(actions.openInTheLargerWindow);
+                    }}
+                    disabled={status.handedOverTo !== null}
+                    waiting={handOver.opening.kind === 'opening'}
+                    tooltip={status.handedOverTo === null ? undefined : words.handedOver}
+                  />
+                </div>
+                <div
+                  data-window-no-drag=""
+                  data-controls=""
+                  className={cx(
+                    'absolute bottom-[18%] flex items-center gap-0.5 rounded-full transition-opacity duration-150 group-focus-within:opacity-100',
+                    CONTROLS_BACKING,
+                    pointerInside ? 'opacity-100' : 'opacity-0',
+                  )}
+                >
+                  {talkButton}
+                  {muteButton}
+                  {modeButton}
+                </div>
+              </>
+            ) : (
+              <PendingRequestInTheCircle
+                pending={pending}
+                destination={pendingDestination}
+                delayMs={settings.projectRequestDelayMs}
+                reducedMotion={reducedMotion}
+                onSend={sendPending}
+                onCancel={cancelPending}
+              />
+            )}
+            <PendingAnnouncement pending={pending} destination={pendingDestination} />
             {modeAnnouncement}
           </div>
         </div>
@@ -761,6 +977,17 @@ export function AssistantPage() {
               <div className="absolute top-2 right-2">{cornerControls}</div>
             )}
           </div>
+          {pending === null ? null : (
+            <PendingRequest
+              pending={pending}
+              destination={pendingDestination}
+              delayMs={settings.projectRequestDelayMs}
+              reducedMotion={reducedMotion}
+              onSend={sendPending}
+              onCancel={cancelPending}
+            />
+          )}
+          <PendingAnnouncement pending={pending} destination={pendingDestination} />
           {changeNotice === null ? null : (
             <Banner tone="accent" icon={<WarningIcon />}>
               {changeNotice}

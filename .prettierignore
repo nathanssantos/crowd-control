@@ -7,7 +7,7 @@ pnpm-lock.yaml
 playwright-report
 test-results
 **/*.md
-docs/assistente/sim.json
+docs/assistant/sim.json
 eslint-suppressions.json
 tools/static-analysis/gitleaks-baseline.json
 tools/static-analysis/periphery-baseline.json

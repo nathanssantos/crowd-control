@@ -1,0 +1,434 @@
+{
+  "version": 3,
+  "harness": ["packages/assistant-brain/src/prompt.ts", "packages/assistant-runtime/src/default-persona.md", "packages/assistant-brain/src/checker.ts", "packages/assistant-brain/src/judge.ts", "packages/assistant-brain/src/tool-server.ts", "packages/assistant-gate/src/declarations.ts", "voice/src/assistant_voice/vad.py", "voice/src/assistant_voice/transcript_quality.py", "voice/src/assistant_voice/request_text.py"],
+  "sessions": {
+    "A": "sessao-2026-11-28T22-53-02-001Z",
+    "B": "sessao-2026-11-29T00-38-06-877Z",
+    "C": "sessao-2026-11-29T10-32-07-668Z"
+  },
+  "models": ["claude-opus-5-5", "claude-sonnet-5-5", "voice-pipeline"],
+  "domains": ["conversation", "browser", "voice", "cost", "gate", "harness"],
+  "paths": {
+    "brain": "packages/assistant-brain/src",
+    "gate": "packages/assistant-gate/src",
+    "daemon": "apps/daemon/src/assistant-brain",
+    "voice": "voice/src/assistant_voice",
+    "runtime": "packages/assistant-runtime/src",
+    "protocol": "packages/protocol/src"
+  },
+  "nextId": 17,
+  "aliases": {
+
+  },
+  "covered": {
+    "packages/assistant-brain/src/prompt.ts": {
+      "sha256": "7ad119fcaa8c4f93a4c39434f2d9bd0794771ccc85181c82ea8fdc710f8b1975",
+      "record": "P16.1"
+    },
+    "packages/assistant-runtime/src/default-persona.md": {
+      "sha256": "997b84207ee8a96f2f8020695d3d244c0b45442703d4c248c92c41dd71e4466e",
+      "record": "P5.1"
+    },
+    "packages/assistant-brain/src/checker.ts": {
+      "sha256": "68d0aace3b10eff64f2129ce5459db223040039f2a124149bc3233b45ed9efc4",
+      "record": "P8.4"
+    },
+    "packages/assistant-gate/src/declarations.ts": {
+      "sha256": "01c28ce3f79ccf837ba3f843405c895b1b88c92f95b0808c1d722d92abd872e2",
+      "record": "P16.2"
+    },
+    "packages/assistant-brain/src/judge.ts": {
+      "sha256": "596fcb061e83fd94d9023ae1fde2e433aa642c85e8b773d38a00e69bb3643fd8",
+      "record": "P8.2"
+    },
+    "packages/assistant-brain/src/tool-server.ts": {
+      "sha256": "4405e1f25f9596673725f39e2583d5d223838ee742076659a6ba4154c766675d",
+      "record": "P12.1"
+    },
+    "voice/src/assistant_voice/vad.py": {
+      "sha256": "4e3eb286af7beb371b4200f9e2095c3b430d70d12cc5ec47d8ca2e07220cffd8",
+      "record": "P13.1"
+    },
+    "voice/src/assistant_voice/transcript_quality.py": {
+      "sha256": "4da2aa306dc04b157b2cb69a999cf10e55feaf90a6cb3bed1308b83d636e4e38",
+      "record": "P7.1"
+    },
+    "voice/src/assistant_voice/request_text.py": {
+      "sha256": "20043ebe6f4ee051b06cb6f9708615855b9e378a3b628ea6b8a39ecb23fa23db",
+      "record": "P15.1"
+    }
+  },
+  "causes": [
+    {
+      "id": "P1",
+      "rootCause": "Situation pushed into every turn; vague utterances got status answers (A)",
+      "records": [
+        {
+          "id": "P1.1",
+          "rationale": "Situation leaves the turns; read_situation on demand; no state unless asked",
+          "predicted": "0 unsolicited status answers",
+          "observed": "B: 0/12 turns with unsolicited status",
+          "model": "claude-sonnet-5-5",
+          "domain": "conversation",
+          "files": ["brain:prompt.ts", "brain:tool-server.ts", "brain:brain.ts", "daemon:brain-adapter.ts"],
+          "commit": "71c3aea",
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": "P2",
+      "rootCause": "Tool schemas put 53.5k tokens before the first word (A: US$ 0.21)",
+      "records": [
+        {
+          "id": "P2.1",
+          "rationale": "Load ToolSearch + 14 everyday tools; the rest behind the search, short texts",
+          "predicted": "under 15k tokens before the first word",
+          "observed": "proof: 6.8k; 9.6-9.7k with servers; B: US$ 0.03-0.04, 23.4k cache tokens",
+          "model": "claude-sonnet-5-5",
+          "domain": "cost",
+          "files": ["brain:tool-server.ts", "gate:declarations.ts", "brain:brain.ts"],
+          "commit": "71c3aea",
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": "P3",
+      "rootCause": "First turn pays process start and connectors (A: 16.2 s)",
+      "records": [
+        {
+          "id": "P3.1",
+          "rationale": "Warm the session when the service starts",
+          "predicted": "first sentence under 3 s",
+          "observed": "B: not isolated, 32 s after 9 tool calls; isolated run untested",
+          "model": "claude-sonnet-5-5",
+          "domain": "conversation",
+          "files": ["daemon:brain-adapter.ts", "daemon:services.ts"],
+          "commit": "71c3aea",
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": "P4",
+      "rootCause": "Long silence while tools run before the first sentence (B: 32 s)",
+      "records": [
+        {
+          "id": "P4.1",
+          "rationale": "Say first, in one sentence, what it will do",
+          "predicted": "no long silence",
+          "observed": "proof: \"Conferindo o campo.\"; owner: it narrates the request",
+          "model": "claude-sonnet-5-5",
+          "domain": "conversation",
+          "files": ["brain:prompt.ts"],
+          "commit": "42568c7",
+          "kept": "P4.2"
+        },
+        {
+          "id": "P4.2",
+          "rationale": "Do what was asked; do not announce; speak on a result",
+          "predicted": "narration in 0/20 answers",
+          "observed": "C: 19/20 no narration, 1 narrated a step; proof: 1 narration",
+          "model": "claude-sonnet-5-5",
+          "domain": "conversation",
+          "files": ["brain:prompt.ts"],
+          "commit": "c3ed096",
+          "kept": "P4.4"
+        },
+        {
+          "id": "P4.3",
+          "rationale": "Owner: silence while working is accepted; an occasional line is fine",
+          "predicted": "no announcements added to fill silence",
+          "observed": "C: 7/20 first lines at 10-28 s; owner: fine",
+          "model": "claude-sonnet-5-5",
+          "domain": "conversation",
+          "files": [],
+          "commit": null,
+          "kept": true
+        },
+        {
+          "id": "P4.4",
+          "rationale": "May say now and then what it will do; never each step or the request back",
+          "predicted": "step narration in 0 answers; an occasional line only",
+          "observed": null,
+          "model": "claude-sonnet-5-5",
+          "domain": "conversation",
+          "files": ["brain:prompt.ts"],
+          "commit": "2a8dd13",
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": "P5",
+      "rootCause": "Persona reads \"Humor em 75%\" as a joke in almost every answer (B)",
+      "records": [
+        {
+          "id": "P5.1",
+          "rationale": "Humor is a frequency: ~1 in 3 at 75%, never twice in a row, none in asks",
+          "predicted": "one joke in three answers",
+          "observed": "C: 6/20, never two in a row, 0 in 3 asks",
+          "model": "claude-sonnet-5-5",
+          "domain": "conversation",
+          "files": ["runtime:default-persona.md"],
+          "commit": "421f9a7",
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": "P6",
+      "rootCause": "A lone wake phrase with an interjection got delivered (A: \"E aí\" x3)",
+      "records": [
+        {
+          "id": "P6.1",
+          "rationale": "Strip the whole matched phrase; a lone phrase only wakes; drop lone interjections",
+          "predicted": "0 \"E aí\" delivered",
+          "observed": "B: 0 in 12 turns",
+          "model": "voice-pipeline",
+          "domain": "voice",
+          "files": ["voice:request_text.py", "voice:phrases.py", "voice:process/engine.py"],
+          "commit": "860255b",
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": "P7",
+      "rootCause": "Keyboard noise opens the detector; transcription invents text (B)",
+      "records": [
+        {
+          "id": "P7.1",
+          "rationale": "Need 6 voiced frames, 4 in a row; drop loop, foreign and non-speech text",
+          "predicted": "0 noise openings delivered; 0 real requests dropped",
+          "observed": "corpus: 22->0/96, 0/1,010 lost; C: 0 from 6 min of video; typing untested",
+          "model": "voice-pipeline",
+          "domain": "voice",
+          "files": ["voice:vad.py", "voice:transcript_quality.py", "voice:transcription.py", "voice:process/engine.py"],
+          "commit": "2894b9c",
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": "P8",
+      "rootCause": "Browser clicks the person asked for wait for a yes; items read as JSON",
+      "records": [
+        {
+          "id": "P8.1",
+          "rationale": "A short spoken sentence per declaration, no raw data",
+          "predicted": "raw data in 0 spoken items",
+          "observed": "C: 2/3 clean; 1 read its keys (\"alt+f\")",
+          "model": "claude-sonnet-5-5",
+          "domain": "browser",
+          "files": ["gate:declarations.ts", "daemon:brain-adapter.ts"],
+          "commit": "42568c7",
+          "kept": true
+        },
+        {
+          "id": "P8.2",
+          "rationale": "Manual and auto modes; a checker compares a checked action with the words",
+          "predicted": "clicks free in auto; asked typing runs after the checker",
+          "observed": "proof: checker 1.2 s spare, 1.7 s cold; typing in 7 calls; conversation untested",
+          "model": "claude-sonnet-5-5",
+          "domain": "browser",
+          "files": ["gate:declarations.ts", "brain:checker.ts", "brain:judge.ts"],
+          "commit": "42568c7",
+          "kept": true
+        },
+        {
+          "id": "P8.3",
+          "rationale": "Owner: what he asks is already authorized; automatic is the default mode",
+          "predicted": "asked clicks, shortcuts and batches run with no question",
+          "observed": null,
+          "model": "claude-sonnet-5-5",
+          "domain": "browser",
+          "files": ["protocol:assistant-defaults.ts"],
+          "commit": "fda2fe1",
+          "kept": true
+        },
+        {
+          "id": "P8.4",
+          "rationale": "The spare checker rests in manual, warms in auto, closes on stop",
+          "predicted": "0 spare processes in manual or after a stop",
+          "observed": "tests: rest, warm and close as predicted",
+          "model": "claude-sonnet-5-5",
+          "domain": "gate",
+          "files": ["brain:checker.ts", "daemon:services.ts"],
+          "commit": "07d9528",
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": "P9",
+      "rootCause": "Old words could release a new action; the checker ignored what was done",
+      "records": [
+        {
+          "id": "P9.1",
+          "rationale": "10-min window on the words; released actions passed in; no repeats",
+          "predicted": "a repeated outward action asks",
+          "observed": "proof: first \"oi\" allowed in 1.3 s; the repeat asked in 1.9 s",
+          "model": "claude-sonnet-5-5",
+          "domain": "gate",
+          "files": ["brain:checker.ts", "gate:gate.ts"],
+          "commit": "80316f9",
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": "P10",
+      "rootCause": "Sensitive-typing rules relied on facts nothing provided",
+      "records": [
+        {
+          "id": "P10.1",
+          "rationale": "Facts from the tools own results; typing to an unknown target is refused",
+          "predicted": "password by ref waits for the person; blind typing refused",
+          "observed": "proof: username in 7 calls; password path untested (model refused)",
+          "model": "claude-sonnet-5-5",
+          "domain": "browser",
+          "files": ["gate:declarations.ts", "gate:browser-facts.ts", "daemon:services.ts"],
+          "commit": "80316f9",
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": "P11",
+      "rootCause": "The model refuses to type a password the person asked for",
+      "records": [
+        {
+          "id": "P11.1",
+          "rationale": "Gate asks every time; \"do not refuse these on your own\"",
+          "predicted": "it calls the typing tool and the item is held",
+          "observed": "proof: 0 calls, refused in words",
+          "model": "claude-sonnet-5-5",
+          "domain": "browser",
+          "files": ["brain:prompt.ts"],
+          "commit": "97ad023",
+          "kept": "P11.2"
+        },
+        {
+          "id": "P11.2",
+          "rationale": "Drop the \"do not refuse\" clause; keep the informative part",
+          "predicted": "(none written)",
+          "observed": null,
+          "model": "claude-sonnet-5-5",
+          "domain": "browser",
+          "files": ["brain:prompt.ts"],
+          "commit": "3b924f0",
+          "kept": true
+        },
+        {
+          "id": "P11.3",
+          "rationale": "Type {{secret:PROJECT:KEY}}; the value goes in after the yes",
+          "predicted": "secret typed after the yes; the model never sees it",
+          "observed": null,
+          "model": "claude-sonnet-5-5",
+          "domain": "browser",
+          "files": ["brain:prompt.ts", "gate:declarations.ts", "daemon:services.ts"],
+          "commit": "80316f9",
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": "P12",
+      "rootCause": "Edits before this memory had no recorded prediction",
+      "records": [
+        {
+          "id": "P12.1",
+          "rationale": "Baseline: watched files at 86d6076 where no record is the last change",
+          "predicted": "(none: a starting point)",
+          "observed": "nothing to measure",
+          "model": "claude-sonnet-5-5",
+          "domain": "harness",
+          "files": ["brain:tool-server.ts", "gate:declarations.ts"],
+          "commit": "86d6076",
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": "P13",
+      "rootCause": "Detector closes after 400 ms of silence; a mid-sentence pause sends half (C)",
+      "records": [
+        {
+          "id": "P13.1",
+          "rationale": "In a conversation close after 1000 ms; wake and over-speech keep 400 ms",
+          "predicted": "0 corpus splits at 1000 ms; short answers still ~0.4 s",
+          "observed": "corpus: 0 split (5/32 at 400 ms); +0.48 s to utterance; conversation untested",
+          "model": "voice-pipeline",
+          "domain": "voice",
+          "files": ["voice:vad.py", "voice:process/engine.py", "voice:process/settings.py", "voice:process/main.py"],
+          "commit": null,
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": "P14",
+      "rootCause": "Owner: the conversation runs on Opus 5.5 at medium effort, no longer Sonnet 5.5",
+      "records": [
+        {
+          "id": "P14.1",
+          "rationale": "Default model opus, default effort medium; every record above was measured on Sonnet",
+          "predicted": "kept edits still hold; first sentence slower (28/11: Opus 2.8 s, Sonnet 1.1 s)",
+          "observed": null,
+          "model": "claude-opus-5-5",
+          "domain": "conversation",
+          "files": ["protocol:assistant-defaults.ts"],
+          "commit": "b21c10d",
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": "P15",
+      "rootCause": "Whisper writes lone fillers as Um/Eta; one joins the request in a continuation",
+      "records": [
+        {
+          "id": "P15.1",
+          "rationale": "A continuation tap drops an utterance that is only measured filler spellings",
+          "predicted": "corpus: 0 real requests dropped; lone filler spellings dropped in a continuation",
+          "observed": "corpus: 0/498 real dropped; 12 more of 88 filler takes dropped; conversation untested",
+          "model": "voice-pipeline",
+          "domain": "voice",
+          "files": ["voice:request_text.py", "voice:process/engine.py", "voice:process/main.py"],
+          "commit": null,
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": "P16",
+      "rootCause": "Answers only in Portuguese; an English voice should answer in English",
+      "records": [
+        {
+          "id": "P16.1",
+          "rationale": "Answer in the setting's language (default: the voice's); always understand Portuguese",
+          "predicted": "English voice: English answers; Portuguese still understood",
+          "observed": null,
+          "model": "claude-opus-5-5",
+          "domain": "conversation",
+          "files": ["brain:prompt.ts"],
+          "commit": "f526798",
+          "kept": true
+        },
+        {
+          "id": "P16.2",
+          "rationale": "Held items and the service's own lines are spoken in the answer language",
+          "predicted": "English voice: 0 Portuguese lines from the service",
+          "observed": "tests: every declaration has an English line; conversation untested",
+          "model": "claude-opus-5-5",
+          "domain": "voice",
+          "files": ["gate:declarations.ts", "daemon:service-speech.ts", "daemon:brain-adapter.ts", "daemon:terminal-brain.ts"],
+          "commit": "bd478e5",
+          "kept": true
+        }
+      ]
+    }
+  ]
+}

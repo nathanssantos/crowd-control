@@ -1,5 +1,4 @@
 export const SPOKEN_BUDGET = 400;
-export const REST_ON_SCREEN = 'O resto está na tela.';
 
 const FENCE = /```[\s\S]*?(?:```|$)/gu;
 const INLINE_CODE = /`[^`\n]*`/gu;

@@ -12,6 +12,7 @@ import {
   reconnectDelay,
 } from '@crowd-control/assistant-helper-client';
 import type { PipelineLogger, VoiceProcessPort } from './core.ts';
+import { VoiceCommandError } from './voiceCommandError.ts';
 import {
   parseVoiceLine,
   type VoiceProcessCommand,
@@ -24,18 +25,6 @@ export interface VoiceProcessLaunch {
   helperDirectory: string;
   modelsDirectory: string;
   ownerPid?: number;
-}
-
-export class VoiceCommandError extends Error {
-  override readonly name = 'VoiceCommandError';
-
-  constructor(
-    readonly command: string,
-    readonly code: string,
-    message: string,
-  ) {
-    super(`${command}: ${code}: ${message}`);
-  }
 }
 
 const SOCKET_NAME = 'voice.sock';

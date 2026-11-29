@@ -78,6 +78,8 @@ export class FakeHelper implements HelperPort {
 export class FakeVoice implements VoiceProcessPort {
   readonly sent: SentCommand[] = [];
   readonly failures = new Set<string>();
+  readonly results = new Map<string, unknown>();
+  readonly errors = new Map<string, Error>();
   captureConnected = true;
   stopped: string[] = [];
   private readonly listeners = new Set<(event: VoiceProcessEvent) => void>();
@@ -86,6 +88,9 @@ export class FakeVoice implements VoiceProcessPort {
   command(name: VoiceProcessCommand, params?: Record<string, unknown>): Promise<unknown> {
     this.sent.push({ name, params });
     if (this.failures.has(name)) return Promise.reject(new Error(`${name} failed`));
+    const error = this.errors.get(name);
+    if (error !== undefined) return Promise.reject(error);
+    if (this.results.has(name)) return Promise.resolve(this.results.get(name));
     if (name === 'voice.hello') {
       return Promise.resolve({
         protocolVersion: 1,

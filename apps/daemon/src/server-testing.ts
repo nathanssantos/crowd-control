@@ -44,6 +44,7 @@ function testConfig(bench: TestBench, extra: Partial<DaemonConfig> = {}): Daemon
     assistant: 'scripted',
     assistantBrain: 'real',
     assistantHome: null,
+    assistantSimulation: 'off',
     helperBinary: null,
     helperWindowState: null,
     ownerPid: null,

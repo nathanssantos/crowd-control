@@ -94,3 +94,51 @@ describe('one conversation, led by the service or by the terminal', () => {
     expect(calls).toEqual(['service:left', 'terminal:left']);
   });
 });
+
+describe('a project conversation attached to the window', () => {
+  it('takes the turns and the interrupt before anyone else, and its busy counts', () => {
+    const calls: string[] = [];
+    const service = {
+      ...part('service', calls),
+      release: () => undefined,
+      resume: () => undefined,
+      released: () => false,
+      lastPersona: () => null,
+      warm: () => Promise.resolve(),
+    };
+    const terminal = part('terminal', calls);
+    const project = { ...part('project', calls), busy: () => true };
+    let attached = true;
+    const fanOut = new Set<(event: BrainEvent) => void>();
+    const brain = createSyncedBrain({
+      service,
+      terminal: terminal as unknown as TerminalBrain,
+      inTerminal: () => false,
+      project: () => (attached ? (project as unknown as TerminalBrain) : null),
+      projects: {
+        listen: (listener) => {
+          fanOut.add(listener);
+          return () => fanOut.delete(listener);
+        },
+      },
+    });
+    const heard: BrainEvent[] = [];
+    brain.listen((event) => heard.push(event));
+    brain.send(TURN);
+    brain.interrupt('turn-1');
+    expect(brain.busy()).toBe(true);
+    expect(brain.serviceTurn('aviso')).toBe(true);
+    for (const listener of fanOut) listener({ kind: 'done', turnId: 'p-1', waitsForYou: false });
+    attached = false;
+    brain.send(TURN);
+    expect(calls).toEqual([
+      'project:send',
+      'project:interrupt:turn-1',
+      'terminal:interrupt:turn-1',
+      'service:interrupt:turn-1',
+      'service:notice',
+      'service:send',
+    ]);
+    expect(heard).toEqual([{ kind: 'done', turnId: 'p-1', waitsForYou: false }]);
+  });
+});

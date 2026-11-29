@@ -45,7 +45,7 @@ function repository(memory: Partial<HarnessMemory> = {}) {
   const root = mkdtempSync(join(tmpdir(), 'harness-memory-'));
   mkdirSync(join(root, 'packages/brain'), { recursive: true });
   mkdirSync(join(root, 'packages/runtime'), { recursive: true });
-  mkdirSync(join(root, 'docs/assistente'), { recursive: true });
+  mkdirSync(join(root, 'docs/assistant'), { recursive: true });
   writeFileSync(join(root, PROMPT), 'rules v1\n');
   writeFileSync(join(root, PERSONA), 'persona v1\n');
   const full: HarnessMemory = {

@@ -1,5 +1,9 @@
 import { wakePhraseIsShort } from '@crowd-control/assistant-runtime';
 import {
+  ANSWER_LANGUAGES,
+  LONGEST_PROJECT_REQUEST_DELAY_MS,
+  PROJECT_REQUEST_DELAY_STEP_MS,
+  type AnswerLanguage,
   type AssistantSettings as Settings,
   type AssistantSettingsPatch,
   phraseWithName,
@@ -20,16 +24,15 @@ import {
 } from '@crowd-control/ui';
 import { type KeyboardEvent, useState } from 'react';
 import { messages } from '../../messages.ts';
+import { SpeechRateSlider } from '../assistant/SpeechRateSlider.tsx';
+import { VoiceList } from '../assistant/VoiceList.tsx';
 
 const words = messages.settings;
+const voiceWords = messages.voices;
 const MODELS = [
   { value: 'opus', label: 'Opus' },
   { value: 'sonnet', label: 'Sonnet' },
   { value: 'haiku', label: 'Haiku' },
-];
-const VOICES = [
-  { value: 'pm_alex', label: 'pm_alex' },
-  { value: 'pm_santa', label: 'pm_santa' },
 ];
 const HALF_HOURS = Array.from({ length: 48 }, (_, index) => {
   const hours = String(Math.floor(index / 2)).padStart(2, '0');
@@ -157,6 +160,39 @@ function VolumeSlider({
         save({ speechVolume: value / WHOLE });
       }}
     />
+  );
+}
+
+function RequestDelaySlider({
+  delayMs,
+  saving,
+  save,
+}: {
+  delayMs: number;
+  saving: boolean;
+  save: (patch: AssistantSettingsPatch) => void;
+}) {
+  const [moving, setMoving] = useState<number | null>(null);
+  const shown = moving ?? delayMs;
+  return (
+    <div className="flex flex-col gap-1">
+      <Slider
+        size="sm"
+        label={words.requestDelay}
+        value={shown}
+        valueText={words.requestDelayValue(shown)}
+        min={0}
+        max={LONGEST_PROJECT_REQUEST_DELAY_MS}
+        step={PROJECT_REQUEST_DELAY_STEP_MS}
+        disabled={saving}
+        onValueChange={setMoving}
+        onValueCommit={(value) => {
+          setMoving(null);
+          save({ projectRequestDelayMs: value });
+        }}
+      />
+      <p className="text-xs text-pretty text-ink-muted">{words.requestDelayHint}</p>
+    </div>
   );
 }
 
@@ -295,6 +331,14 @@ export function AssistantSettings({ settings, projects, saving, save }: Assistan
         }}
       />
       <VolumeSlider volume={settings.speechVolume} saving={saving} save={save} />
+      <SpeechRateSlider
+        rate={settings.speechRate}
+        saving={saving}
+        onSave={(speechRate) => {
+          save({ speechRate });
+        }}
+      />
+      <RequestDelaySlider delayMs={settings.projectRequestDelayMs} saving={saving} save={save} />
       <Select
         size="sm"
         label={words.model}
@@ -305,14 +349,27 @@ export function AssistantSettings({ settings, projects, saving, save }: Assistan
           save({ model });
         }}
       />
-      <Select
-        size="sm"
-        label={words.voice}
-        value={settings.voice}
+      <div className="flex flex-col gap-1">
+        <VoiceList
+          name={settings.name}
+          current={settings.voice}
+          saving={saving}
+          onChoose={(voice) => {
+            save({ voice });
+          }}
+        />
+        <p className="text-xs text-pretty text-ink-muted">{voiceWords.screenStaysPortuguese}</p>
+      </div>
+      <SegmentedRadio
+        label={voiceWords.answerLanguage}
+        value={settings.answerLanguage}
         disabled={saving}
-        options={withOption(VOICES, settings.voice)}
-        onValueChange={(voice) => {
-          save({ voice });
+        segments={ANSWER_LANGUAGES.map((language) => ({
+          value: language,
+          label: voiceWords.answerLanguages[language],
+        }))}
+        onValueChange={(answerLanguage) => {
+          save({ answerLanguage: answerLanguage as AnswerLanguage });
         }}
       />
       <CommitField

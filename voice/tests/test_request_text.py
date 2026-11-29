@@ -60,3 +60,17 @@ def test_reply_words_never_count_as_interjections():
 def test_a_long_run_of_interjections_is_not_taken_for_one():
     assert not only_interjections("oi oi oi oi oi", UNITS)
     assert only_interjections("oi oi", UNITS)
+
+
+@pytest.mark.parametrize("heard", ["Um.", "Um...", "Umu.", "Eta.", "Ehm.", "Ehhh.", "Eeeeee", "Ahn."])
+def test_a_lone_filler_spelling_is_dropped_in_a_continuation(heard):
+    assert request_from(heard, MATCHER, continuation=True).dropped == "fillerOnly"
+
+
+def test_outside_a_continuation_a_lone_um_is_still_an_answer():
+    assert request_from("Um.", MATCHER).text == "Um."
+
+
+@pytest.mark.parametrize("heard", ["Um minuto.", "Um card novo.", "É.", "Tá.", "Bom.", "Abre o loop."])
+def test_a_real_um_or_a_reply_in_a_continuation_passes(heard):
+    assert request_from(heard, MATCHER, continuation=True).text == heard

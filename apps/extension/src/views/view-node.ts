@@ -18,6 +18,7 @@ export interface ViewNode {
   role?: NodeRole;
   action?: NodeAction;
   speakTo?: string;
+  assistantTarget?: { sessionId: string; directory: string };
   waitingKey?: string;
   collapsed?: boolean;
 }
@@ -61,12 +62,22 @@ function dayOf(at: Date, clock: Clock): string {
 
 const SPEAKABLE = 'speakable';
 const RECORDING = 'recording';
+const ASSISTANT_TARGET = 'assistant_target';
+
+function insideAny(directory: string, folders: readonly string[]): boolean {
+  return folders.some((folder) => directory === folder || directory.startsWith(`${folder}/`));
+}
 
 export function contextValueOf(
   node: ViewNode,
   recordingSessionId: string | null,
+  windowFolders: readonly string[] = [],
 ): string | undefined {
   const marks = [
+    ...(node.assistantTarget !== undefined &&
+    insideAny(node.assistantTarget.directory, windowFolders)
+      ? [ASSISTANT_TARGET]
+      : []),
     ...(node.role ? [node.role] : []),
     ...(node.speakTo === undefined ? [] : [SPEAKABLE]),
     ...(node.speakTo !== undefined && node.speakTo === recordingSessionId ? [RECORDING] : []),

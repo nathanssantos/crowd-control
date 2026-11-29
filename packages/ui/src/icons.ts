@@ -14,6 +14,7 @@ import {
   CircleIcon as CircleGlyph,
   CircleDashedIcon as CircleDashedGlyph,
   CircleNotchIcon as CircleNotchGlyph,
+  CloudArrowDownIcon as CloudArrowDownGlyph,
   ClockIcon as ClockGlyph,
   CloudSlashIcon as CloudSlashGlyph,
   DotsThreeIcon as DotsThreeGlyph,
@@ -24,6 +25,7 @@ import {
   GaugeIcon as GaugeGlyph,
   HandPalmIcon as HandPalmGlyph,
   HardDriveIcon as HardDriveGlyph,
+  HeadphonesIcon as HeadphonesGlyph,
   KeyIcon as KeyGlyph,
   LightningIcon as LightningGlyph,
   ListChecksIcon as ListChecksGlyph,
@@ -31,6 +33,7 @@ import {
   MicrophoneIcon as MicrophoneGlyph,
   MicrophoneSlashIcon as MicrophoneSlashGlyph,
   PackageIcon as PackageGlyph,
+  PaperPlaneRightIcon as PaperPlaneRightGlyph,
   PlugsIcon as PlugsGlyph,
   RepeatIcon as RepeatGlyph,
   SlidersHorizontalIcon as SlidersHorizontalGlyph,
@@ -311,6 +314,22 @@ export function ModelIcon(props: IconProps) {
 
 export function EffortIcon(props: IconProps) {
   return createElement(Drawn, { glyph: GaugeGlyph, ...props });
+}
+
+export function SendNowIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: PaperPlaneRightGlyph, ...props });
+}
+
+export function CancelRequestIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: XGlyph, ...props });
+}
+
+export function PreviewVoiceIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: HeadphonesGlyph, ...props });
+}
+
+export function InstallVoiceIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: CloudArrowDownGlyph, ...props });
 }
 
 export function AutoModeIcon(props: IconProps) {

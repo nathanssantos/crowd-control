@@ -5,6 +5,7 @@ from functools import cache
 
 MINIMUM_COMPOUND_PART = 3
 LEXICON_FILES = ("us_gold.json", "us_silver.json")
+BRITISH_LEXICON_FILES = ("gb_gold.json", "gb_silver.json")
 
 
 def _entry_phonemes(entry: object) -> str | None:
@@ -18,13 +19,22 @@ def _entry_phonemes(entry: object) -> str | None:
     return None
 
 
-@cache
-def american_lexicon() -> Mapping[str, object]:
+def _merged(files: tuple[str, ...]) -> Mapping[str, object]:
     merged: dict[str, object] = {}
     data = importlib.resources.files("misaki.data")
-    for name in reversed(LEXICON_FILES):
+    for name in reversed(files):
         merged.update(json.loads(data.joinpath(name).read_text()))
     return merged
+
+
+@cache
+def american_lexicon() -> Mapping[str, object]:
+    return _merged(LEXICON_FILES)
+
+
+@cache
+def british_lexicon() -> Mapping[str, object]:
+    return _merged(BRITISH_LEXICON_FILES)
 
 
 class EnglishPhonemes:

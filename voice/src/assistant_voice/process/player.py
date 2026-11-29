@@ -11,6 +11,8 @@ from assistant_voice.audio import Pcm, resample
 from assistant_voice.process.runtime import KokoroRuntime
 from assistant_voice.process.settings import VoiceSettings
 from assistant_voice.process.timeline import PlaybackTimeline
+from assistant_voice.speech import VoiceNotInstalledError
+from assistant_voice.voices import engine_speed
 
 Emit = Callable[[str, dict[str, object]], None]
 KOKORO_READY_TIMEOUT_SECONDS = 60.0
@@ -31,6 +33,7 @@ class SpeechRequest:
     speech_id: str
     text: str
     voice: str
+    rate: float | None = None
 
 
 class _Stopped(Exception):
@@ -98,6 +101,9 @@ class SpeechPlayer:
                 reason = "done"
             except _Stopped:
                 reason = "stopped"
+            except VoiceNotInstalledError as error:
+                reason = "failed"
+                self._emit("error", {"code": "voice.notInstalled", "message": str(error), "speechId": request.speech_id})
             except Exception as error:
                 reason = "failed"
                 self._emit("error", {"code": "speech.failed", "message": str(error), "speechId": request.speech_id})
@@ -121,7 +127,13 @@ class SpeechPlayer:
         rate = settings.playback_sample_rate
         connection: socket.socket | None = None
         sentences = speaker.speak(
-            request.text, voice=request.voice, english_terms=settings.english_terms, keep_words=(settings.name,)
+            request.text,
+            voice=request.voice,
+            foreign_terms=settings.foreign_terms_for(request.voice),
+            keep_words=(settings.name,),
+            speed=lambda: engine_speed(
+                request.voice, request.rate if request.rate is not None else self._settings().speech_rate
+            ),
         )
         for index, spoken in enumerate(sentences):
             self._check(generation)

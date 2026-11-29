@@ -15,6 +15,21 @@ export interface SelectOption {
   value: string;
   label: string;
   disabled?: boolean;
+  group?: string;
+  detail?: string;
+}
+
+function groupsOf(
+  options: readonly SelectOption[],
+): { name: string | null; options: SelectOption[] }[] {
+  const groups: { name: string | null; options: SelectOption[] }[] = [];
+  for (const option of options) {
+    const name = option.group ?? null;
+    const last = groups.at(-1);
+    if (last?.name === name) last.options.push(option);
+    else groups.push({ name, options: [option] });
+  }
+  return groups;
 }
 
 export type SelectSize = ControlSize;
@@ -99,23 +114,39 @@ export function Select({
             )}
           >
             <RadixSelect.Viewport className="p-1">
-              {options.map((option) => (
-                <RadixSelect.Item
-                  key={option.value}
-                  value={option.value}
-                  disabled={option.disabled === true}
-                  className={cx(
-                    'flex min-h-9 items-center justify-between gap-3 rounded-sm px-2 text-sm select-none max-shell:min-h-11',
-                    'data-disabled:opacity-60 data-highlighted:bg-accent-soft data-highlighted:text-accent-ink',
-                    'data-highlighted:outline-none',
-                  )}
-                >
-                  <RadixSelect.ItemText>{option.label}</RadixSelect.ItemText>
-                  <RadixSelect.ItemIndicator>
-                    <CheckIcon />
-                  </RadixSelect.ItemIndicator>
-                </RadixSelect.Item>
-              ))}
+              {groupsOf(options).map((group) => {
+                const items = group.options.map((option) => (
+                  <RadixSelect.Item
+                    key={option.value}
+                    value={option.value}
+                    disabled={option.disabled === true}
+                    className={cx(
+                      'flex min-h-9 items-center justify-between gap-3 rounded-sm px-2 text-sm select-none max-shell:min-h-11',
+                      'data-disabled:opacity-60 data-highlighted:bg-accent-soft data-highlighted:text-accent-ink',
+                      'data-highlighted:outline-none',
+                    )}
+                  >
+                    <span className="flex min-w-0 items-baseline gap-2">
+                      <RadixSelect.ItemText>{option.label}</RadixSelect.ItemText>
+                      {option.detail === undefined ? null : (
+                        <span className="truncate text-xs text-ink-muted">{option.detail}</span>
+                      )}
+                    </span>
+                    <RadixSelect.ItemIndicator>
+                      <CheckIcon />
+                    </RadixSelect.ItemIndicator>
+                  </RadixSelect.Item>
+                ));
+                if (group.name === null) return items;
+                return (
+                  <RadixSelect.Group key={group.name}>
+                    <RadixSelect.Label className="px-2 pt-2 pb-1 text-xs font-semibold text-ink-muted">
+                      {group.name}
+                    </RadixSelect.Label>
+                    {items}
+                  </RadixSelect.Group>
+                );
+              })}
             </RadixSelect.Viewport>
           </RadixSelect.Content>
         </RadixSelect.Portal>

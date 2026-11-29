@@ -1,8 +1,10 @@
 import { closeSync, existsSync, openSync, readSync, statSync } from 'node:fs';
 import type { Brain, BrainEvent, BrainTurn } from '@crowd-control/assistant-runtime';
+import type { SpeechLanguage } from '@crowd-control/assistant-gate';
 import type { AssistantCommand, ProposalItem, UserUtterance } from '@crowd-control/protocol';
 import type { CommandChannel } from './command-channel.ts';
-import { REST_ON_SCREEN, spokenPart } from './spoken-answer.ts';
+import { heldSentence, restOnScreen } from './service-speech.ts';
+import { spokenPart } from './spoken-answer.ts';
 
 export const TERMINAL_CLOSED = 'O terminal da conversa fechou no meio da resposta.';
 export const NOT_TYPED = 'A fala não chegou ao terminal da conversa.';
@@ -30,8 +32,18 @@ export interface TerminalSeen {
   permissionMode?: string;
 }
 
+export type TypingTarget =
+  | { kind: 'terminal'; terminalId: string }
+  | { kind: 'session'; sessionId: string }
+  | { kind: 'unreachable'; message: string };
+
+export function terminalTarget(terminalId: string | null): TypingTarget | null {
+  return terminalId === null ? null : { kind: 'terminal', terminalId };
+}
+
 export interface TerminalBrainOptions {
-  terminalId: () => string | null;
+  target: () => TypingTarget | null;
+  language?: () => SpeechLanguage;
   commands: CommandChannel;
   gate: {
     startTurn: (utterance: UserUtterance | null, typed?: string | null) => void;
@@ -172,6 +184,7 @@ function sameWords(left: string, right: string): boolean {
 export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrain {
   const listeners = new Set<(event: BrainEvent) => void>();
   const mask = options.mask ?? ((text: string) => text);
+  const language = options.language ?? ((): SpeechLanguage => 'pt-BR');
   const every = options.every ?? interval;
   const typedVoice: { turnId: string; text: string }[] = [];
   const typedNotices: string[] = [];
@@ -230,12 +243,18 @@ export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrai
     emit({ kind: 'failed', turnId, reason: mask(reason) });
   };
 
+  const typedInto = (target: TypingTarget | null, text: string) => {
+    if (target === null) return Promise.resolve({ outcome: 'failed' as const, message: NOT_TYPED });
+    if (target.kind === 'unreachable') {
+      return Promise.resolve({ outcome: 'failed' as const, message: target.message });
+    }
+    return target.kind === 'terminal'
+      ? run({ kind: 'type_into_terminal', terminalId: target.terminalId, text })
+      : run({ kind: 'type_into_session', sessionId: target.sessionId, text });
+  };
+
   const typeIn = async (text: string, turnId: string | null) => {
-    const terminalId = options.terminalId();
-    const result =
-      terminalId === null
-        ? { outcome: 'failed' as const, message: NOT_TYPED }
-        : await run({ kind: 'type_into_terminal', terminalId, text });
+    const result = await typedInto(options.target(), text);
     if (result.outcome !== 'done' && turnId !== null) {
       const index = typedVoice.findIndex((each) => each.turnId === turnId);
       if (index >= 0) typedVoice.splice(index, 1);
@@ -251,8 +270,8 @@ export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrai
     const proposed = options.gate
       .items()
       .filter((item) => item.state === 'proposed' && !open.heldBefore.has(item.id));
-    for (const item of proposed) speak(open, `Espera sua autorização: ${item.summary}.`);
-    if (open.leftOut) speak(open, REST_ON_SCREEN);
+    for (const item of proposed) speak(open, heldSentence(item.spoken, language()));
+    if (open.leftOut) speak(open, restOnScreen(language()));
     turn = null;
     emit({ kind: 'done', turnId: open.id, waitsForYou: options.waitsForYou() });
   };
@@ -294,9 +313,13 @@ export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrai
       void typeIn(brainTurn.text, brainTurn.turnId);
     },
     interrupt: (turnId) => {
-      const terminalId = options.terminalId();
-      if (turn?.id !== turnId || terminalId === null) return;
-      void run({ kind: 'interrupt_terminal', terminalId });
+      const target = options.target();
+      if (turn?.id !== turnId || target === null || target.kind === 'unreachable') return;
+      void run(
+        target.kind === 'terminal'
+          ? { kind: 'interrupt_terminal', terminalId: target.terminalId }
+          : { kind: 'interrupt_session', sessionId: target.sessionId },
+      );
     },
     prompted: async ({ prompt, transcriptPath, ...reported }) => {
       report(reported);
@@ -343,7 +366,8 @@ export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrai
       lastContext = null;
     },
     serviceTurn: (notice) => {
-      if (options.terminalId() === null) return false;
+      const target = options.target();
+      if (target === null || target.kind === 'unreachable') return false;
       const text = `${SERVICE_MARK} ${notice}`;
       typedNotices.push(text);
       void typeIn(text, null);

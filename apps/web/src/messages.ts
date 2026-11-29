@@ -22,6 +22,12 @@ function plural(count: number, one: string, many: string): string {
   return count === 1 ? `1 ${one}` : `${count} ${many}`;
 }
 
+const BYTES_PER_MEGABYTE = 1000 * 1000;
+
+function megabytes(bytes: number): string {
+  return `${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(bytes / BYTES_PER_MEGABYTE)} MB`;
+}
+
 export const messages = {
   productName: 'Crowd Control',
   close: 'Fechar',
@@ -493,6 +499,13 @@ export const messages = {
     cautionTerms:
       'Os termos do Claude não tratam da troca de conta ao atingir um limite. Ligar a troca automática é uma decisão sua.',
     assistantTitle: 'Assistente',
+    requestDelay: 'Espera antes de mandar um pedido ao projeto',
+    requestDelayValue: (ms: number) =>
+      ms === 0
+        ? 'na hora'
+        : `${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(ms / 1000)} s`,
+    requestDelayHint:
+      'O pedido aparece no rosto e vai sozinho depois desse tempo, a não ser que você diga "não" ou corrija.',
     assistantName: 'Nome',
     assistantNameHint: 'Como ele se apresenta. Muda a aba, o botão da barra de status e os avisos.',
     wakePhrases: 'Formas de chamar',
@@ -541,6 +554,46 @@ export const messages = {
     weekdaysLabel: 'Dias da semana',
   },
 
+  voices: {
+    control: (voice: string) => `Voz: ${voice}`,
+    preview: (voice: string) => `Ouvir a voz ${voice}`,
+    listLabel: 'Voz',
+    listen: 'Ouvir',
+    download: 'Baixar',
+    installingShort: 'Baixando…',
+    install: (voice: string, bytes: number) => `Baixar a voz ${voice} (${megabytes(bytes)})`,
+    languages: {
+      'pt-BR': 'Português (Brasil)',
+      'en-US': 'Inglês (Estados Unidos)',
+      'en-GB': 'Inglês (Reino Unido)',
+    },
+    accents: {
+      'pt-BR': 'brasileiro',
+      'en-US': 'americano',
+      'en-GB': 'britânico',
+    },
+    grade: (grade: string) => `nota ${grade}`,
+    toDownload: (bytes: number) => `baixar ${megabytes(bytes)}`,
+    installing: (voice: string, bytes: number) => `Baixando a voz ${voice} (${megabytes(bytes)})…`,
+    refusals: {
+      tls: 'A voz não baixou: o certificado da conexão foi recusado. Confira se a VPN está ligada e tente de novo.',
+      checksum: 'A voz baixada veio diferente do esperado e foi descartada. Tente de novo.',
+      network:
+        'A voz não baixou: o servidor das vozes não respondeu. Confira a conexão e tente de novo.',
+      unknown_voice: 'Essa voz não está mais no catálogo.',
+      other: 'A voz não baixou. Tente de novo.',
+    },
+    samplePortuguese: (name: string) => `Olá, eu sou ${name}. É assim que eu falo.`,
+    sampleEnglish: (name: string) => `Hello, I'm ${name}. This is how I sound.`,
+    answerLanguage: 'Língua das respostas',
+    answerLanguages: {
+      voice: 'A mesma da voz',
+      'pt-BR': 'Sempre em português',
+      en: 'Sempre em inglês',
+    },
+    screenStaysPortuguese:
+      'Com uma voz em inglês, as respostas e a legenda vêm em inglês. Os textos da tela continuam em português.',
+  },
   assistant: {
     states: {
       idle: 'Pronto',
@@ -598,8 +651,12 @@ export const messages = {
     voiceOnDescription: 'Desligada, ele responde só em texto. Nada é sintetizado.',
     voiceOff: 'Sem voz: a resposta vem só em texto.',
     openInClaudeCode: 'Abrir no Claude Code',
+    openInClaudeCodeFromCircle: 'Abrir no Claude Code',
+    openingInClaudeCode: 'Abrindo no Claude Code…',
     openInClaudeCodeFailed: 'A conversa não abriu no Claude Code.',
     runInTerminal: 'Rode este comando num terminal para abrir a conversa:',
+    noVsCodeWindow:
+      'Nenhuma janela do VS Code com a extensão respondeu. Rode este comando num terminal para abrir a conversa:',
     handedOver: 'Também aberta no Claude Code. O que você fala ou digita aparece nos dois lugares.',
     handedOverBack: 'Fechar o terminal não perde nada: a conversa continua aqui.',
     showTerminal: 'Mostrar o terminal',
@@ -622,6 +679,38 @@ export const messages = {
     writePlaceholder: 'Escreva um pedido e aperte Enter',
     conversationLabel: 'Conversa',
     newConversation: 'Conversa nova',
+    assistantConversations: 'Conversas do assistente',
+    newProjectConversation: 'Conversa nova no projeto',
+    projectPlaces: {
+      vscode: (project: string) => `Projeto ${project}: abertas no VS Code`,
+      elsewhere: (project: string) => `Projeto ${project}: abertas fora do VS Code`,
+      history: (project: string) => `Projeto ${project}: histórico`,
+    },
+    projectSession: (project: string, title: string) => `${project} · ${title}`,
+    onProjectConversation: (project: string, title: string) =>
+      `na conversa ${title} do projeto ${project}`,
+    pendingTitle: 'Pedido esperando',
+    sendNow: 'Mandar agora',
+    sendNowHint: 'Mandar agora (Enter)',
+    cancelRequest: 'Cancelar o pedido',
+    cancelRequestHint: 'Cancelar o pedido (Esc)',
+    pendingTo: (project: string, title: string | null) =>
+      title === null
+        ? `para o projeto ${project}`
+        : `para a conversa ${title} do projeto ${project}`,
+    pendingAnnounced: (text: string, destination: string) =>
+      `Pedido esperando, ${destination}: ${text}. Vai sozinho em instantes. Enter manda agora, Esc cancela.`,
+    pendingInTheCircle: (text: string, destination: string) =>
+      `Pedido esperando, ${destination}: ${text}`,
+    reopenHere: 'Reabrir aqui',
+    notSent: 'Não enviado',
+    pendingCorrected: (text: string) => `Pedido corrigido: ${text}`,
+    reopenFailed: 'A conversa não reabriu aqui.',
+    speechRate: 'Ritmo da fala',
+    speechRateHint: '1,00×: o ritmo da própria voz',
+    speechRateValue: (rate: number) =>
+      `${new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(rate)}×`,
+    cannotTypeHere: 'Essa conversa está aberta fora do VS Code: daqui não dá para digitar nela.',
     olderConversation: 'Conversa mais antiga',
     conversationFrom: (startedAt: string) =>
       `Conversa de ${new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(startedAt))}`,

@@ -41,7 +41,8 @@ export {
 } from './desktop.ts';
 export { createEchoBrain, echoAnswer } from './live/echoBrain.ts';
 export { holderOf, isoFromEpochMs, utteranceFrom } from './mapping.ts';
-export { VoiceCommandError, VoiceProcessClient, type VoiceProcessLaunch } from './voiceProcess.ts';
+export { VoiceCommandError } from './voiceCommandError.ts';
+export { VoiceProcessClient, type VoiceProcessLaunch } from './voiceProcess.ts';
 export {
   parseVoiceLine,
   type VoiceProcessCommand,

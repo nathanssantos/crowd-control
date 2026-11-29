@@ -41,13 +41,30 @@ import {
   type TalkAction,
   wakePhrasesOf,
   type AssistantConversations,
+  type ProjectConversation,
+  WINDOW_ACTION_PARAMETER,
+  type WindowAction,
+  type AssistantVoice,
 } from '@crowd-control/protocol';
 import type { EventStore } from '../event-store.ts';
 import type { WorkspaceManager } from '../workspace-manager.ts';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { assistantHomeOf } from '../assistant-home.ts';
+import type { ProjectConversationChoice } from './project-conversation-choice.ts';
 import { conversationsOf } from './conversations.ts';
+import { createScriptedProjectConversations } from './scripted-project-conversations.ts';
+import type { PendingRequestPort } from './pending-request-port.ts';
+import {
+  createScriptedPendingRequests,
+  type ScriptedPendingRequests,
+} from './scripted-pending-requests.ts';
+import {
+  createScriptedVoiceCatalog,
+  type VoiceCatalog,
+  type VoiceInstallOutcome,
+} from './voice-catalog.ts';
 import { dictationGlossary, generalGlossary } from './glossary.ts';
+import { createPipelineVoiceCatalog, voiceRefusal } from './pipeline-voice-catalog.ts';
 import { createLevelsBroadcast, type LevelsBroadcast } from './levels-broadcast.ts';
 import { folderAssistants } from './folder-assistants.ts';
 import { createPersonaFile, type PersonaFile } from './persona-file.ts';
@@ -59,6 +76,8 @@ import {
   type NativeVoiceStart,
   type NativeWindowState,
   voiceProblemOf,
+  OPEN_IN_CLAUDE_CODE_MENU_ID,
+  TAKE_BACK_MENU_ID,
   windowMenu,
   windowStatusOf,
 } from './native-voice.ts';
@@ -72,10 +91,15 @@ export interface AssistantHost {
   snapshot: () => AssistantSnapshot;
   talk: (action: TalkAction) => TalkOutcome;
   dictate: (action: TalkAction, sessionId: string) => TalkOutcome;
-  announce: (text: string) => AnnounceOutcome;
+  announce: (text: string, voice?: string) => AnnounceOutcome;
   write: (text: string) => WriteOutcome;
-  showWindow: (visible: boolean) => WindowOutcome;
+  showWindow: (
+    visible: boolean,
+    shown?: { format?: 'widget' | 'window'; action?: WindowAction },
+  ) => WindowOutcome;
   handOver: (terminalId: string | null) => void;
+  setProjectConversation: (conversation: ProjectConversation | null) => void;
+  setPendingRequest: (pending: AssistantStatus['pendingRequest']) => void;
   home: () => string;
   setMuted: (muted: boolean) => AssistantStatus;
   stopSpeaking: () => void;
@@ -87,7 +111,14 @@ export interface AssistantHost {
   changeIdentity: (patch: IdentityPatch) => PersonaView;
   assistants: () => FolderAssistant[];
   windowAssistant: (folders: readonly string[], windowId: string | null) => FolderAssistant | null;
+  windowFolder: () => string | null;
   conversations: () => AssistantConversations;
+  voices: () => readonly AssistantVoice[] | null;
+  voiceRefusal: (voiceId: string) => string | null;
+  voice: () => string;
+  scriptedProjects: ProjectConversationChoice | null;
+  scriptedPendingRequests: PendingRequestPort | null;
+  installVoice: (voiceId: string) => Promise<VoiceInstallOutcome | null>;
   chooseConversation: (sessionId: string | null) => ChooseConversationOutcome;
   levels: Pick<LevelsBroadcast, 'subscribe'>;
   start: () => void;
@@ -110,6 +141,10 @@ export interface AssistantHostOptions {
   defaultPersona?: string;
   brain?: Brain | null;
   takeUtterance?: (utterance: MicrophoneUtterance) => boolean;
+  takeBack?: () => boolean;
+  scriptedVoice?: boolean;
+  openInClaudeCode?: () => Promise<{ opened: { inVsCode: boolean } }>;
+  voiceCatalog?: VoiceCatalog;
 }
 
 const OWNER_ONLY_DIRECTORY = 0o700;
@@ -147,15 +182,44 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
   const stored = () => assistantSettingsOf(manager.snapshot().settings);
   const levels = options.levels ?? createLevelsBroadcast();
   const scripted = options.mode === 'scripted';
-  const voice: ScriptedVoice | null = scripted ? createScriptedVoice({ clock, newId }) : null;
+  const voice: ScriptedVoice | null =
+    scripted || options.scriptedVoice === true ? createScriptedVoice({ clock, newId }) : null;
   const scriptedService = scripted ? createScriptedService({ manager, newId, now }) : null;
-  const deferred = !scripted && options.startVoice !== undefined ? deferredVoice() : null;
+  const scriptedPendingRequests: ScriptedPendingRequests | null = scripted
+    ? createScriptedPendingRequests({
+        clock,
+        newId,
+        delayMs: () => settings().projectRequestDelayMs,
+        show: (pending) => {
+          runtime.setPendingRequest(pending);
+        },
+        send: (text) => {
+          runtime.write(text);
+        },
+        drop: (text) => {
+          manager.recordAssistantCaption({
+            id: newId(),
+            assistantId: runtime.status().assistantId,
+            role: 'person',
+            text,
+            at: now().toISOString(),
+            voiced: 0,
+            cut: false,
+            outcome: 'canceled',
+          });
+        },
+      })
+    : null;
+  let voiceCatalog: VoiceCatalog | null =
+    options.voiceCatalog ?? (scripted ? createScriptedVoiceCatalog() : null);
+  const deferred = voice === null && options.startVoice !== undefined ? deferredVoice() : null;
   const log = options.log ?? ((message: string) => process.stderr.write(`${message}\n`));
   let native: NativeVoice | null = null;
   let stopped = false;
   let windowStatus: AssistantWindowStatus = NO_WINDOW;
   let nativeWindow: NativeWindowState | null = null;
   let menuSent = '';
+  let windowFolders: readonly string[] = [];
   const home = () => {
     const workspaceSettings = manager.snapshot().settings;
     const folder = assistantHomeOf({
@@ -264,6 +328,9 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     models: FALLBACK_ASSISTANT_MODELS,
     model: settings().model,
     effort: settings().effort,
+    handedOver: runtime.status().handedOverTo !== null,
+    voices: voiceCatalog?.list() ?? [],
+    voice: settings().voice,
   });
 
   const sendMenu = (state: NativeWindowState | null) => {
@@ -275,10 +342,38 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
   };
 
   const chooseFromMenu = (id: string) => {
+    if (id === OPEN_IN_CLAUDE_CODE_MENU_ID) {
+      const showTheCommand = () => {
+        if (native === null) return;
+        void showNativeWindow(native, true, {
+          format: 'window',
+          action: 'open_in_claude_code',
+        }).catch(warn('window'));
+      };
+      if (options.openInClaudeCode === undefined) {
+        showTheCommand();
+        return;
+      }
+      void options
+        .openInClaudeCode()
+        .then(({ opened }) => {
+          if (!opened.inVsCode) showTheCommand();
+        })
+        .catch(warn('open in Claude Code'));
+      return;
+    }
+    if (id === TAKE_BACK_MENU_ID) {
+      options.takeBack?.();
+      return;
+    }
     const chosen = chosenFromMenu(id);
     if (chosen === null) return;
     if ('model' in chosen && persona.identity().model !== undefined) {
       changeIdentity({ model: chosen.model });
+      return;
+    }
+    if ('voice' in chosen && persona.identity().voice !== undefined) {
+      changeIdentity({ voice: chosen.voice });
       return;
     }
     manager.updateSettings({ assistant: chosen as AssistantSettingsPatch });
@@ -295,14 +390,24 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
       }
     });
 
-  const showNativeWindow = async (voiceRunning: NativeVoice, visible: boolean) => {
+  const showNativeWindow = async (
+    voiceRunning: NativeVoice,
+    visible: boolean,
+    shown: { format?: 'widget' | 'window'; action?: WindowAction } = {},
+  ) => {
     if (!visible) {
       await voiceRunning.hideWindow();
       return;
     }
     const address = options.faceAddress?.();
     if (address === undefined) return;
-    await voiceRunning.showWindow({ url: address.url, token: address.token });
+    const url = new URL(address.url);
+    if (shown.action !== undefined) url.searchParams.set(WINDOW_ACTION_PARAMETER, shown.action);
+    await voiceRunning.showWindow({
+      url: url.toString(),
+      token: address.token,
+      ...(shown.format === undefined ? {} : { mode: shown.format }),
+    });
     if (nativeWindow === null) await voiceRunning.setWindowInteractive(true);
     menuSent = '';
     sendMenu(nativeWindow);
@@ -332,6 +437,13 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
       return;
     }
     native = started.voice;
+    if (voiceCatalog === null) {
+      const catalog = createPipelineVoiceCatalog(started.voice, () => {
+        if (nativeWindow !== null) sendMenu(nativeWindow);
+      });
+      voiceCatalog = catalog;
+      void catalog.refresh().catch(warn('voices'));
+    }
     deferred?.attach(started.voice);
     stopFollowingWindow = followWindow(started.voice);
     runtime.setVoiceProblem(null);
@@ -389,6 +501,9 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
         case 'helper':
           setWindow({ ...windowStatus, available: body.installed, visible: false });
           return { heard: true };
+        case 'pending_request':
+          scriptedPendingRequests?.hold(body.text);
+          return { heard: true };
       }
     };
   let stopWatching: () => void = () => undefined;
@@ -416,18 +531,24 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
       };
     },
     talk: (action) => runtime.talk(action),
-    announce: (text) => runtime.announce(text),
+    announce: (text, voice) => runtime.announce(text, voice),
     write: (text) => runtime.write(text),
     dictate: (action, sessionId) =>
       runtime.dictate(action, {
         sessionId,
         glossary: dictationGlossary(manager.snapshot(), sessionId),
       }),
-    showWindow: (visible) => {
+    showWindow: (visible, shown = {}) => {
       if (!windowStatus.available) return 'unavailable';
       if (native === null) setWindow({ ...windowStatus, visible });
-      else void showNativeWindow(native, visible).catch(warn('window'));
+      else void showNativeWindow(native, visible, shown).catch(warn('window'));
       return visible ? 'shown' : 'hidden';
+    },
+    setProjectConversation: (conversation) => {
+      runtime.setProjectConversation(conversation);
+    },
+    setPendingRequest: (pending) => {
+      runtime.setPendingRequest(pending);
     },
     handOver: (terminalId) => {
       runtime.setHandedOver(terminalId);
@@ -446,7 +567,9 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     personaForTurn: () => persona.current(),
     restorePersona: () => persona.restore(),
     changeIdentity,
+    windowFolder: () => windowFolders[0] ?? null,
     windowAssistant: (folders, windowId) => {
+      windowFolders = folders;
       const found = assistantOfWindow(listAssistants(), {
         workspaceFolders: folders,
         rootId: ROOT_ASSISTANT_ID,
@@ -461,6 +584,22 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
       return found;
     },
     assistants: listAssistants,
+    voices: () => voiceCatalog?.list() ?? null,
+    voiceRefusal: (voiceId) => voiceRefusal(voiceCatalog?.list() ?? [], voiceId),
+    voice: () => settings().voice,
+    scriptedPendingRequests,
+    scriptedProjects: scripted
+      ? createScriptedProjectConversations((conversation) => {
+          runtime.setProjectConversation(conversation);
+        })
+      : null,
+    installVoice: async (voiceId) => {
+      if (voiceCatalog === null) return null;
+      const outcome = await voiceCatalog.install(voiceId);
+      menuSent = '';
+      sendMenu(nativeWindow);
+      return outcome;
+    },
     conversations: () =>
       conversationsOf(
         options.store.readStream(ASSISTANT_STREAM, 0),

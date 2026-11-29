@@ -13,6 +13,8 @@ export { DEFAULT_PORT, LOOPBACK_HOST } from '@crowd-control/protocol';
 const ENGINES = ['claude-code', 'scripted'] as const;
 export type Engine = (typeof ENGINES)[number];
 const ASSISTANT_BRAINS = ['real', 'echo'] as const;
+const ASSISTANT_SIMULATIONS = ['off', 'voice-and-models'] as const;
+export type AssistantSimulation = (typeof ASSISTANT_SIMULATIONS)[number];
 export type AssistantBrainChoice = (typeof ASSISTANT_BRAINS)[number];
 
 export interface DaemonConfig {
@@ -21,6 +23,7 @@ export interface DaemonConfig {
   assistant: AssistantMode;
   assistantBrain: AssistantBrainChoice;
   assistantHome: string | null;
+  assistantSimulation: AssistantSimulation;
   helperBinary: string | null;
   helperWindowState: string | null;
   ownerPid: number | null;
@@ -59,11 +62,18 @@ export function configFromEnvironment(environment: NodeJS.ProcessEnv): DaemonCon
       `CROWD_CONTROL_ASSISTANT_BRAIN is not one of ${ASSISTANT_BRAINS.join(', ')}: ${assistantBrain}`,
     );
   }
+  const assistantSimulation = environment.CROWD_CONTROL_ASSISTANT_SIMULATION ?? 'off';
+  if (!(ASSISTANT_SIMULATIONS as readonly string[]).includes(assistantSimulation)) {
+    throw new Error(
+      `CROWD_CONTROL_ASSISTANT_SIMULATION is not one of ${ASSISTANT_SIMULATIONS.join(', ')}: ${assistantSimulation}`,
+    );
+  }
   return {
     port,
     engine,
     assistant,
     assistantBrain,
+    assistantSimulation: assistantSimulation as AssistantSimulation,
     assistantHome: optionalPath(environment.CROWD_CONTROL_ASSISTANT_HOME),
     helperBinary: optionalPath(environment.CROWD_CONTROL_HELPER_BINARY),
     helperWindowState: optionalPath(environment.CROWD_CONTROL_HELPER_WINDOW_STATE),

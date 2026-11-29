@@ -188,21 +188,21 @@ describe('the credential folders of the home', () => {
 describe('the harness memory', () => {
   function withMemory() {
     const { root, files } = setup();
-    mkdirSync(join(root, 'shop', 'docs', 'assistente'), { recursive: true });
+    mkdirSync(join(root, 'shop', 'docs', 'assistant'), { recursive: true });
     writeFileSync(
-      join(root, 'shop', 'docs', 'assistente', 'sim.json'),
+      join(root, 'shop', 'docs', 'assistant', 'sim.json'),
       '{"problems":"a rule that fixed it"}\n',
     );
-    writeFileSync(join(root, 'shop', 'docs', 'assistente', 'notas.md'), 'a rule that fixed it\n');
+    writeFileSync(join(root, 'shop', 'docs', 'assistant', 'notas.md'), 'a rule that fixed it\n');
     return { root, files };
   }
 
   it('is never read by the assistant, and the refusal says why', () => {
     const { files } = withMemory();
-    expect(() => files.readFile({ path: 'shop/docs/assistente/sim.json' })).toThrow(
+    expect(() => files.readFile({ path: 'shop/docs/assistant/sim.json' })).toThrow(
       HARNESS_MEMORY_REFUSED,
     );
-    expect(files.readFile({ path: 'shop/docs/assistente/notas.md' })).toContain('a rule');
+    expect(files.readFile({ path: 'shop/docs/assistant/notas.md' })).toContain('a rule');
   });
 
   it('is left out of a content search, and other files are still found', () => {

@@ -63,7 +63,7 @@ export interface ProjectFiles {
   envNames: (project: string) => string;
 }
 
-const HARNESS_MEMORY = join('docs', 'assistente', 'sim.json');
+const HARNESS_MEMORY = join('docs', 'assistant', 'sim.json');
 export const HARNESS_MEMORY_REFUSED =
   'Este arquivo é a memória de quem edita o assistente: o que cada mudança nas regras dele previu e mediu. O próprio assistente não lê, para não ajustar o que faz pelo que mediram dele.';
 

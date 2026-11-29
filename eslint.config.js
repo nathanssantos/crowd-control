@@ -39,7 +39,7 @@ const OTHER_ICON_FAMILIES = {
     '@remixicon/*',
   ],
   message:
-    'One icon family for the whole panel: Phosphor, through @crowd-control/ui (docs/desenho.md).',
+    'One icon family for the whole panel: Phosphor, through @crowd-control/ui (docs/design.md).',
 };
 
 const VSCODE_OUTSIDE_THE_ADAPTER = {

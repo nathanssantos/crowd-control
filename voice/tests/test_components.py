@@ -7,7 +7,7 @@ from assistant_voice.audio import SPEECH_SAMPLE_RATE, Pcm, concatenate, read_wav
 from assistant_voice.glossary import build_initial_prompt
 from assistant_voice.models import WHISPER_SMALL
 from assistant_voice.phrases import WakePhraseMatcher, expand_wake_phrases
-from assistant_voice.speakable import speakable_segments
+from assistant_voice.speakable import SpeechSegment, speakable_segments
 from assistant_voice.speech import KOKORO_SAMPLE_RATE, KokoroSpeaker
 from assistant_voice.transcription import WhisperServer
 from assistant_voice.vad import SileroVad, detect_utterances
@@ -105,7 +105,7 @@ def speaker():
 def test_english_terms_keep_english_phonemes_inside_the_portuguese_sentence(speaker):
     segments = speakable_segments("Faz o deploy da release.", ("deploy", "release"))
     assert speaker.phonemes(segments) == "faz ʊ dəplˈY da ɹəlˈis."
-    assert "dəplˈY" not in speaker.phonemes(segments, english_pronunciation=False)
+    assert "dəplˈY" not in speaker.phonemes(segments, foreign_pronunciation=False)
 
 
 def test_a_sentence_that_already_has_the_placeholder_word_still_gets_english_phonemes(speaker):
@@ -123,3 +123,31 @@ def test_an_upper_case_name_is_spoken_as_a_word_not_spelled(speaker):
     as_word = speaker.phonemes(speakable_segments("Diga ei EVA.", (), keep_words=("EVA",)))
     assert "ˈɛvæ" in as_word
     assert "ˈɛvæ" not in spelled
+
+
+def test_an_english_sentence_gets_english_phonemes_and_a_portuguese_name_keeps_portuguese_ones(speaker):
+    segments = speakable_segments("Good evening. It rains in São Paulo.", (), language="en")
+    phonemes = speaker.phonemes(segments, language="en")
+    assert "ɡˈʊd ˈivnɪŋ" in phonemes
+    assert speaker.phonemes([SpeechSegment("São Paulo")]) in phonemes
+    assert speaker.phonemes(segments, language="en", british=True) != phonemes
+
+
+def test_an_english_voice_speaks_the_speakable_english_form(speaker, tmp_path, monkeypatch):
+    from assistant_voice.models import KOKORO_VOICES
+
+    standing_in = tmp_path / "kokoro" / "voices"
+    standing_in.mkdir(parents=True)
+    (standing_in / "bm_george.pt").write_bytes(KOKORO_VOICES["pm_alex"].path.read_bytes())
+    monkeypatch.setenv("ASSISTANT_VOICE_MODELS", str(tmp_path))
+    spoken = list(speaker.speak("Open PR #480 at 14:30.", voice="bm_george"))
+    assert [item.spoken for item in spoken] == ["Open P R four hundred and eighty at fourteen thirty."]
+    assert spoken[0].pcm.seconds > 1.0
+
+
+def test_a_voice_that_is_not_installed_is_refused(speaker, tmp_path, monkeypatch):
+    from assistant_voice.speech import VoiceNotInstalledError
+
+    monkeypatch.setenv("ASSISTANT_VOICE_MODELS", str(tmp_path))
+    with pytest.raises(VoiceNotInstalledError):
+        list(speaker.speak("Hello.", voice="am_puck"))

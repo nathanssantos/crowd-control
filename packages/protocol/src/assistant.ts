@@ -12,6 +12,8 @@ import {
   ASSISTANT_ITEMS_ROUTE,
   assistantCommandSchema,
   type ItemAnswerBody,
+  openedConversationSchema,
+  projectConversationSchema,
 } from './assistant-service.ts';
 
 export const ASSISTANT_NAME_PLACEHOLDER = '{nome}';
@@ -24,6 +26,10 @@ export const ASSISTANT_DICTATE_ROUTE = '/api/assistant/dictate';
 export const ASSISTANT_ANNOUNCE_ROUTE = '/api/assistant/announce';
 export const ASSISTANT_WRITE_ROUTE = '/api/assistant/write';
 export const ASSISTANT_CONVERSATION_ROUTE = '/api/assistant/conversation';
+export const ASSISTANT_PENDING_REQUEST_ROUTE = '/api/assistant/pending-request';
+export const PENDING_REQUEST_ACTIONS = ['send', 'cancel'] as const;
+export type PendingRequestAction = (typeof PENDING_REQUEST_ACTIONS)[number];
+export const pendingRequestBodySchema = z.object({ action: z.enum(PENDING_REQUEST_ACTIONS) });
 export const ASSISTANTS_ROUTE = '/api/assistants';
 export const ASSISTANT_IDENTITY_ROUTE = '/api/assistant/identity';
 export const ASSISTANT_OF_WINDOW_ROUTE = '/api/assistant/window-assistant';
@@ -52,11 +58,44 @@ const MIN_CONVERSATION_SECONDS = 5;
 const MAX_CONVERSATION_SECONDS = 600;
 const SHORTEST_END_OF_SPEECH_MS = 400;
 const LONGEST_END_OF_SPEECH_MS = 3000;
+export const SLOWEST_SPEECH_RATE = 0.7;
+export const FASTEST_SPEECH_RATE = 1.3;
+export const SPEECH_RATE_STEP = 0.05;
+export const LONGEST_PROJECT_REQUEST_DELAY_MS = 10000;
+export const PROJECT_REQUEST_DELAY_STEP_MS = 500;
 
 export const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 export type EffortLevel = (typeof EFFORT_LEVELS)[number];
 
 export const ASSISTANT_MODELS_ROUTE = '/api/assistant/models';
+export const ASSISTANT_VOICES_ROUTE = '/api/assistant/voices';
+
+export function voiceInstallPath(voiceId: string): string {
+  return `${ASSISTANT_VOICES_ROUTE}/${encodeURIComponent(voiceId)}/install`;
+}
+
+export const VOICE_LANGUAGES = ['pt-BR', 'en-US', 'en-GB'] as const;
+export type VoiceLanguage = (typeof VOICE_LANGUAGES)[number];
+
+export const assistantVoiceSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  language: z.enum(VOICE_LANGUAGES),
+  accent: z.string(),
+  gender: z.string(),
+  grade: z.string().nullable(),
+  installed: z.boolean(),
+  sizeBytes: z.number().int().nonnegative(),
+});
+export type AssistantVoice = z.infer<typeof assistantVoiceSchema>;
+
+export const assistantVoicesResponseSchema = z.object({ voices: z.array(assistantVoiceSchema) });
+
+export const VOICE_INSTALL_REFUSALS = ['tls', 'checksum', 'network', 'unknown_voice'] as const;
+export type VoiceInstallRefusal = (typeof VOICE_INSTALL_REFUSALS)[number];
+
+export const ANSWER_LANGUAGES = ['voice', 'pt-BR', 'en'] as const;
+export type AnswerLanguage = (typeof ANSWER_LANGUAGES)[number];
 
 export const assistantModelSchema = z.object({
   id: z.string().min(1),
@@ -115,6 +154,9 @@ export const assistantSettingsObjectSchema = z.object({
   secretFiles: z.record(z.string().trim().min(1).max(PHRASE_LENGTH), z.enum(SECRET_FILE_MODES)),
   color: z.string().trim().min(1).max(PHRASE_LENGTH).nullable(),
   effort: z.enum(EFFORT_LEVELS).nullable(),
+  answerLanguage: z.enum(ANSWER_LANGUAGES),
+  speechRate: z.number().min(SLOWEST_SPEECH_RATE).max(FASTEST_SPEECH_RATE),
+  projectRequestDelayMs: z.number().int().min(0).max(LONGEST_PROJECT_REQUEST_DELAY_MS),
 });
 
 function fromStored(value: unknown): unknown {
@@ -220,6 +262,11 @@ export const assistantStatusSchema = z.object({
   handedOverTo: z.string().nullable(),
   autonomy: z.enum(ASSISTANT_AUTONOMY_MODES).default('auto'),
   terminalPermissionMode: z.string().nullable().default(null),
+  projectConversation: projectConversationSchema.nullable().default(null),
+  pendingRequest: z
+    .object({ id: z.string().min(1), text: z.string(), sendsAt: z.iso.datetime() })
+    .nullable()
+    .default(null),
   window: z.object({
     available: z.boolean(),
     visible: z.boolean(),
@@ -259,6 +306,8 @@ export const STARTING_ASSISTANT_STATUS: AssistantStatus = {
   handedOverTo: null,
   autonomy: 'auto',
   terminalPermissionMode: null,
+  projectConversation: null,
+  pendingRequest: null,
   window: NO_WINDOW,
 };
 
@@ -395,7 +444,15 @@ export type TalkAction = TalkBody['action'];
 export const muteBodySchema = z.object({ muted: z.boolean() });
 export type MuteBody = z.infer<typeof muteBodySchema>;
 
-export const windowBodySchema = z.object({ visible: z.boolean() });
+export const WINDOW_ACTIONS = ['open_in_claude_code'] as const;
+export type WindowAction = (typeof WINDOW_ACTIONS)[number];
+export const WINDOW_ACTION_PARAMETER = 'action';
+
+export const windowBodySchema = z.object({
+  visible: z.boolean(),
+  format: z.enum(['widget', 'window']).optional(),
+  action: z.enum(WINDOW_ACTIONS).optional(),
+});
 export type WindowBody = z.infer<typeof windowBodySchema>;
 
 export const windowFoldersBodySchema = z.object({
@@ -414,6 +471,7 @@ export type IdentityPatch = z.infer<typeof identityPatchSchema>;
 
 export const announceBodySchema = z.object({
   text: z.string().trim().min(1).max(ANNOUNCEMENT_LENGTH),
+  voice: z.string().min(1).optional(),
 });
 export type AnnounceBody = z.infer<typeof announceBodySchema>;
 
@@ -422,10 +480,36 @@ export const writeBodySchema = z.object({
 });
 export type WriteBody = z.infer<typeof writeBodySchema>;
 
-export const conversationChoiceBodySchema = z.object({
+export const assistantConversationChoiceSchema = z.object({
   sessionId: z.string().min(1).nullable(),
 });
+export const projectConversationChoiceSchema = z.object({
+  project: z.object({
+    sessionId: z.string().min(1).nullable(),
+    reopen: z.boolean().optional(),
+  }),
+});
+export const conversationChoiceBodySchema = z.union([
+  projectConversationChoiceSchema,
+  assistantConversationChoiceSchema,
+]);
 export type ConversationChoiceBody = z.infer<typeof conversationChoiceBodySchema>;
+
+export const PROJECT_SESSION_PLACES = ['vscode', 'elsewhere', 'history'] as const;
+export const projectSessionSchema = z.object({
+  sessionId: z.string().min(1),
+  title: z.string().nullable(),
+  lastActivityAt: z.string(),
+  place: z.enum(PROJECT_SESSION_PLACES),
+});
+export type ProjectSession = z.infer<typeof projectSessionSchema>;
+
+export const projectConversationsSchema = z.object({
+  folder: z.string(),
+  attached: projectConversationSchema.nullable(),
+  sessions: z.array(projectSessionSchema),
+});
+export type ProjectConversations = z.infer<typeof projectConversationsSchema>;
 
 export const pastConversationSchema = z.object({
   sessionId: z.string().min(1),
@@ -438,6 +522,8 @@ export const assistantConversationsSchema = z.object({
   chosen: z.object({ sessionId: z.string().nullable() }).nullable(),
   current: z.string().nullable(),
   conversations: z.array(pastConversationSchema),
+  project: projectConversationsSchema.optional(),
+  opened: openedConversationSchema.nullable().optional(),
 });
 export type AssistantConversations = z.infer<typeof assistantConversationsSchema>;
 
@@ -480,6 +566,14 @@ export const simulateBodySchema = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('hand_over'), terminalId: z.string().min(1).nullable() }),
   z.object({ kind: z.literal('helper'), installed: z.boolean() }),
+  z.object({
+    kind: z.literal('pending_request'),
+    text: z
+      .string()
+      .trim()
+      .min(1)
+      .max(PHRASE_LENGTH * 4),
+  }),
   z.object({ kind: z.literal('command'), command: assistantCommandSchema }),
 ]);
 export type SimulateBody = z.infer<typeof simulateBodySchema>;

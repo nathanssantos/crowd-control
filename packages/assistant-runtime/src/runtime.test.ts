@@ -1192,6 +1192,29 @@ describe('the conversation opened in Claude Code and the window', () => {
     expect(rig.runtime.status().terminalPermissionMode).toBeNull();
   });
 
+  it('a project conversation attached shows in the status, with its terminal mode', () => {
+    const rig = bench();
+    const conversation = {
+      folder: '/dev/shop',
+      sessionId: 'session-1',
+      terminalId: 'terminal-1',
+      origin: 'opened' as const,
+      title: 'Corrige o frete',
+      canType: true,
+    };
+    rig.runtime.setProjectConversation(conversation);
+    rig.runtime.setTerminalPermissionMode('auto');
+    expect(rig.runtime.status()).toMatchObject({
+      projectConversation: conversation,
+      terminalPermissionMode: 'auto',
+    });
+    rig.runtime.setProjectConversation(null);
+    expect(rig.runtime.status()).toMatchObject({
+      projectConversation: null,
+      terminalPermissionMode: null,
+    });
+  });
+
   it('a turn typed in the terminal shows the typed words, thinks, speaks and ends without listening after', () => {
     const raw = rawVoice();
     const { brain, emit } = terminalBrain();
@@ -1444,6 +1467,17 @@ describe('an announcement spoken through the assistant', () => {
     raw.emit({ kind: 'spoken', speechId: speak.speechId, completed: true });
     expect(rig.state()).toBe('idle');
     expect(rig.captions()).toEqual([]);
+  });
+
+  it('an announcement can be spoken in another voice, for a preview, without changing the setting', () => {
+    const raw = rawVoice();
+    const rig = bench({}, { voice: raw });
+    expect(rig.runtime.announce('Hello, I am Case.', 'bf_emma')).toBe('spoken');
+    expect(rig.commands().find((command) => command.kind === 'speak')).toMatchObject({
+      text: 'Hello, I am Case.',
+      voice: 'bf_emma',
+    });
+    expect(rig.changes).toEqual([]);
   });
 
   it('with the voice off, muted or unavailable it says why and speaks nothing', () => {

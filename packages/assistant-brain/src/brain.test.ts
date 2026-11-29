@@ -23,7 +23,7 @@ import {
   createAssistantBrain,
 } from './brain.ts';
 import { messageForTheModel } from './guard.ts';
-import { FIXED_RULES, type Persona, turnText } from './prompt.ts';
+import { FIXED_RULES, type Persona, systemPrompt, turnText } from './prompt.ts';
 import { createFakeTransport, flush, sdk, sentTexts } from './testing/fake-query.ts';
 
 const PERSONA: Persona = {
@@ -810,6 +810,30 @@ describe('the fixed rules', () => {
     expect(FIXED_RULES).toContain('working quietly is fine');
     expect(FIXED_RULES).not.toContain('first say in one short sentence what you are going to do');
     expect(FIXED_RULES).not.toContain('never as a habit');
+  });
+});
+
+describe('the language of the answer', () => {
+  it('follows the persona: English answers when asked, Portuguese otherwise, and Portuguese is always heard', () => {
+    const english = systemPrompt({ ...PERSONA, answerLanguage: 'en' })[0];
+    const portuguese = systemPrompt(PERSONA)[0];
+    expect(english).toContain('about anything, in English, in one or two short sentences');
+    expect(english).not.toContain('in Brazilian Portuguese, in one or two');
+    expect(portuguese).toContain('about anything, in Brazilian Portuguese, in one or two');
+    for (const rules of [english, portuguese]) {
+      expect(rules).toContain(
+        'The person speaks Brazilian Portuguese: understand it as said, whatever language you answer in.',
+      );
+    }
+  });
+
+  it('a new answer language restarts the session with the new rules', async () => {
+    const { brain, transport } = startBrain();
+    brain.changePersona({ ...PERSONA, answerLanguage: 'en' });
+    brain.send({ context: null, utterance: SAID, notice: null });
+    await flush();
+    expect(transport.runs).toHaveLength(2);
+    expect((transport.last().options.systemPrompt as string[])[0]).toContain('in English');
   });
 });
 

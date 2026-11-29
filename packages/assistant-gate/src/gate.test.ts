@@ -770,10 +770,8 @@ describe('own settings', () => {
 
   it('a setting never seen before shows as null', async () => {
     const harness = createManualHarness();
-    const item = heldItem(
-      await harness.screen('setting_change', { key: 'voice', value: 'pm_alex' }),
-    );
-    expect(item.summary).toBe('Mudar a voz: de null para “pm_alex”');
+    const item = heldItem(await harness.screen('setting_change', { key: 'color', value: 'blue' }));
+    expect(item.summary).toBe('Mudar a cor da linha: de null para “blue”');
   });
 
   it.each([
@@ -803,6 +801,7 @@ describe('own settings', () => {
     expect(Object.keys(assistantSettingSchemas).sort()).toEqual([
       'allowedConnectors',
       'allowedMcpServers',
+      'answerLanguage',
       'autonomy',
       'claudeInChrome',
       'closingPhrases',
@@ -817,7 +816,9 @@ describe('own settings', () => {
       'personaPath',
       'personaText',
       'personaTraits',
+      'projectRequestDelayMs',
       'secretFiles',
+      'speechRate',
       'speechVolume',
       'stopPhrases',
       'teamsSending',

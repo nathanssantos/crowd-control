@@ -12,7 +12,9 @@ import {
   type RewriteInput,
 } from '@crowd-control/assistant-brain';
 import type { Brain, BrainEvent, BrainTurn } from '@crowd-control/assistant-runtime';
+import type { SpeechLanguage } from '@crowd-control/assistant-gate';
 import type { EffortLevel, ProposalItem, UserUtterance } from '@crowd-control/protocol';
+import { heldSentence } from './service-speech.ts';
 
 export const RELEASED = 'A conversa do assistente está aberta no Claude Code.';
 const HONESTY = 'honestidade';
@@ -60,6 +62,7 @@ export interface SessionExtras {
   warn: (text: string) => void;
   rewriteInput: RewriteInput;
   afterTool: AfterTool;
+  answerLanguage?: () => SpeechLanguage;
 }
 
 interface Running {
@@ -77,11 +80,12 @@ interface OpenTurn {
   heldBefore: ReadonlySet<string>;
 }
 
-function personaOf(turn: BrainTurn): Persona {
+function personaOf(turn: BrainTurn, answerLanguage: SpeechLanguage): Persona {
   return {
     name: turn.name,
     text: turn.persona.prompt,
     traits: { [HONESTY]: turn.persona.honesty, [HUMOR]: turn.persona.humor },
+    answerLanguage,
   };
 }
 
@@ -96,6 +100,7 @@ function heldIds(items: readonly ProposalItem[]): Set<string> {
 export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
   const listeners = new Set<(event: BrainEvent) => void>();
   const mask = options.mask ?? ((text: string) => text);
+  const language = (): SpeechLanguage => options.session?.answerLanguage?.() ?? 'pt-BR';
   let lastContext: string | null = null;
   let running: Running | null = null;
   let released = false;
@@ -120,7 +125,7 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
     const proposed = options.gate
       .items()
       .filter((item) => item.state === 'proposed' && !open.heldBefore.has(item.id));
-    for (const item of proposed) piece(`Espera sua autorização: ${item.spoken}.`);
+    for (const item of proposed) piece(heldSentence(item.spoken, language()));
     turn = null;
     emit({ kind: 'done', turnId: open.id, waitsForYou: options.waitsForYou() });
   };
@@ -272,7 +277,7 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
       };
     },
     send: (brainTurn) => {
-      const persona = personaOf(brainTurn);
+      const persona = personaOf(brainTurn, language());
       lastPersona = persona;
       lastModel = brainTurn.model;
       const utterance = options.utteranceFor(brainTurn.text);
@@ -314,7 +319,7 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
     },
     released: () => released,
     warm: async (shape) => {
-      const persona = personaOf({ ...shape, turnId: '', text: '' });
+      const persona = personaOf({ ...shape, turnId: '', text: '' }, language());
       lastPersona = persona;
       lastModel = shape.model;
       if (released) return;

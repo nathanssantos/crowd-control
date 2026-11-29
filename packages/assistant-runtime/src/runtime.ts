@@ -4,6 +4,7 @@ import {
   type AssistantSettingsPatch,
   type AssistantStatus,
   NO_WINDOW,
+  type ProjectConversation,
   type SoundLevels,
   ROOT_ASSISTANT_ID,
   speaksAloud,
@@ -110,11 +111,13 @@ export interface AssistantRuntime {
   setMuted: (muted: boolean) => void;
   setHandedOver: (terminalId: string | null) => void;
   setTerminalPermissionMode: (mode: string | null) => void;
+  setProjectConversation: (conversation: ProjectConversation | null) => void;
+  setPendingRequest: (pending: AssistantStatus['pendingRequest']) => void;
   setWindow: (window: AssistantStatus['window']) => void;
   setVoiceProblem: (problem: VoiceProblem | null) => void;
   setConversationTitle: (title: string | null) => void;
   stopSpeaking: () => void;
-  announce: (text: string) => AnnounceOutcome;
+  announce: (text: string, voice?: string) => AnnounceOutcome;
   write: (text: string) => WriteOutcome;
   settingsChanged: () => void;
   status: () => AssistantStatus;
@@ -161,6 +164,8 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
   let awaitingDictation: string | null = null;
   let handedOverTo: string | null = null;
   let terminalPermissionMode: string | null = null;
+  let projectConversation: ProjectConversation | null = null;
+  let pendingRequest: AssistantStatus['pendingRequest'] = null;
   let windowState: AssistantStatus['window'] = NO_WINDOW;
   const timers = new Map<string, () => void>();
   const subscriptions: (() => void)[] = [];
@@ -242,6 +247,8 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
     handedOverTo,
     autonomy: settings().autonomy,
     terminalPermissionMode,
+    projectConversation,
+    pendingRequest,
     window: windowState,
   });
 
@@ -871,20 +878,29 @@ export function createAssistantRuntime(options: AssistantRuntimeOptions): Assist
       publish();
     },
     setTerminalPermissionMode: (mode) => {
-      terminalPermissionMode = handedOverTo === null ? null : mode;
+      terminalPermissionMode = handedOverTo === null && projectConversation === null ? null : mode;
+      publish();
+    },
+    setPendingRequest: (pending) => {
+      pendingRequest = pending;
+      publish();
+    },
+    setProjectConversation: (conversation) => {
+      projectConversation = conversation;
+      if (conversation === null && handedOverTo === null) terminalPermissionMode = null;
       publish();
     },
     setWindow: (next) => {
       windowState = next;
       publish();
     },
-    announce: (text) => {
+    announce: (text, voice) => {
       if (reason !== null) return 'unavailable';
       if (muted) return 'muted';
       if (!speaksAloud(settings())) return 'voice_off';
       const speechId = options.newId();
       announcements.add(speechId);
-      send({ kind: 'speak', speechId, text, voice: settings().voice });
+      send({ kind: 'speak', speechId, text, voice: voice ?? settings().voice });
       if (phase === 'idle') phase = 'speaking';
       publish();
       return 'spoken';

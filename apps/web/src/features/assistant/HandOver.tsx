@@ -10,12 +10,25 @@ const words = messages.assistant;
 export function OpenInClaudeCodeButton({
   onOpen,
   disabled,
+  waiting = false,
+  tooltip,
 }: {
   onOpen: () => void;
   disabled: boolean;
+  waiting?: boolean;
+  tooltip?: string;
 }) {
   return (
-    <IconButton label={words.openInClaudeCode} size="sm" disabled={disabled} onClick={onOpen}>
+    <IconButton
+      label={words.openInClaudeCode}
+      tooltip={waiting ? words.openingInClaudeCode : (tooltip ?? true)}
+      size="sm"
+      disabled={disabled || waiting}
+      aria-busy={waiting}
+      onClick={() => {
+        onOpen();
+      }}
+    >
       <CommandIcon />
     </IconButton>
   );
@@ -28,8 +41,8 @@ export function OpeningNotice({ opening }: { opening: Opening }) {
   if (opening.kind !== 'to_run') return null;
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-sm">{words.runInTerminal}</p>
-      <CommandToCopy command={opening.terminal.command} />
+      <p className="text-sm">{words.noVsCodeWindow}</p>
+      <CommandToCopy command={opening.command} />
     </div>
   );
 }

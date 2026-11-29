@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { TERMINALS_STREAM } from '@crowd-control/protocol';
+import { TERMINALS_STREAM, type TerminalPurpose } from '@crowd-control/protocol';
 import type { DaemonConfig } from './config.ts';
 import type { AccountFolders } from './account-folders.ts';
 import { type ConnectionsReader, createConnections } from './connections.ts';
@@ -32,6 +32,9 @@ export interface SetupServicesOptions {
   now: () => Date;
   runProgram?: RunProgram;
   assistantConversation?: () => Promise<TerminalCommand>;
+  projectConversation?: (
+    purpose: Extract<TerminalPurpose, { kind: 'project_conversation' }>,
+  ) => TerminalCommand;
 }
 
 export function createSetupServices(options: SetupServicesOptions): SetupServices {
@@ -71,6 +74,9 @@ export function createSetupServices(options: SetupServicesOptions): SetupService
         loginDirectory: join(config.dataDirectory, 'terminal'),
         ...(options.assistantConversation
           ? { assistantConversation: options.assistantConversation }
+          : {}),
+        ...(options.projectConversation
+          ? { projectConversation: options.projectConversation }
           : {}),
       }),
       newId: options.newId,

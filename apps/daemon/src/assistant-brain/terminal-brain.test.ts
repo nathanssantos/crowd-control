@@ -5,7 +5,7 @@ import type { BrainEvent, BrainTurn } from '@crowd-control/assistant-runtime';
 import type { AssistantCommand, ProposalItem, UserUtterance } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import type { CommandResult } from './command-channel.ts';
-import { REST_ON_SCREEN } from './spoken-answer.ts';
+import { restOnScreen } from './service-speech.ts';
 import {
   createTerminalBrain,
   mainThreadModel,
@@ -14,6 +14,7 @@ import {
   SERVICE_MARK,
   TERMINAL_CLOSED,
   type TerminalBrainOptions,
+  terminalTarget,
 } from './terminal-brain.ts';
 
 const TURN: Omit<BrainTurn, 'turnId' | 'text'> = {
@@ -55,7 +56,7 @@ function rig(overrides: Partial<TerminalBrainOptions> = {}) {
   let outcome: CommandResult = { outcome: 'done', message: null };
   let poll: () => void = () => undefined;
   const brain = createTerminalBrain({
-    terminalId: () => terminal,
+    target: () => terminalTarget(terminal),
     commands: {
       run: (command) => {
         commands.push(command);
@@ -189,12 +190,37 @@ describe('the conversation open in the terminal, by voice', () => {
     expect(await brain.prompted({ prompt: SAID.text, transcriptPath: transcript })).toBe(
       `A pessoa aprovou: mesclar.\n\nCartão para: ${SAID.text}`,
     );
-    items.push({ id: 'i1', state: 'proposed', summary: 'Publicar' } as ProposalItem);
+    items.push({
+      id: 'i1',
+      state: 'proposed',
+      summary: 'Publicar: {"projectId":"shop-4821"}',
+      spoken: 'Publicar',
+    } as ProposalItem);
     write(assistantText('a1', 'Preciso da sua autorização.'));
     brain.stopped({ transcriptPath: transcript });
     expect(events.map((event) => (event.kind === 'piece' ? event.text : event.kind))).toEqual([
       'Preciso da sua autorização.',
       ' Espera sua autorização: Publicar.',
+      'done',
+    ]);
+  });
+
+  it('in English the held item and the rest on the screen are said in English', async () => {
+    const { brain, transcript, events, items, write } = rig({ language: () => 'en' });
+    brain.send({ ...TURN, turnId: 'turn-1', text: SAID.text });
+    await brain.prompted({ prompt: SAID.text, transcriptPath: transcript });
+    items.push({
+      id: 'i1',
+      state: 'proposed',
+      summary: 'x',
+      spoken: 'Publish the report',
+    } as ProposalItem);
+    write(assistantText('a1', 'The build passed.\n\n```\npnpm gate\n```'));
+    brain.stopped({ transcriptPath: transcript });
+    expect(events.map((event) => (event.kind === 'piece' ? event.text : event.kind))).toEqual([
+      'The build passed.',
+      ' Waiting for your approval: Publish the report.',
+      ' The rest is on the screen.',
       'done',
     ]);
   });
@@ -207,7 +233,7 @@ describe('the conversation open in the terminal, by voice', () => {
     brain.stopped({ transcriptPath: transcript });
     expect(events).toEqual([
       { kind: 'piece', turnId: 'turn-1', text: 'O build passou.' },
-      { kind: 'piece', turnId: 'turn-1', text: ` ${REST_ON_SCREEN}` },
+      { kind: 'piece', turnId: 'turn-1', text: ` ${restOnScreen('pt-BR')}` },
       { kind: 'done', turnId: 'turn-1', waitsForYou: false },
     ]);
   });
@@ -356,5 +382,36 @@ describe('a notice of the service while the conversation is in the terminal', ()
       source: 'service',
     });
     expect(started).toEqual([[null, null]]);
+  });
+});
+
+describe('a conversation the service did not open', () => {
+  it('a spoken request is typed into the running session, and stop interrupts that session', async () => {
+    const { brain, commands, settle, transcript } = rig({
+      target: () => ({ kind: 'session', sessionId: 'session-7' }),
+    });
+    brain.send({ ...TURN, turnId: 'voice-1', text: 'abre o relatório' });
+    await settle();
+    expect(commands).toEqual([
+      { kind: 'type_into_session', sessionId: 'session-7', text: 'abre o relatório' },
+    ]);
+    await brain.prompted({ prompt: 'abre o relatório', transcriptPath: transcript });
+    brain.interrupt('voice-1');
+    expect(commands.at(-1)).toEqual({ kind: 'interrupt_session', sessionId: 'session-7' });
+  });
+
+  it('a session it cannot reach fails the turn with the reason, and types nothing', async () => {
+    const { brain, commands, events, settle } = rig({
+      target: () => ({ kind: 'unreachable', message: 'Fora do VS Code.' }),
+    });
+    brain.send({ ...TURN, turnId: 'voice-1', text: 'abre o relatório' });
+    await settle();
+    expect(commands).toEqual([]);
+    expect(events.at(-1)).toEqual({
+      kind: 'failed',
+      turnId: 'voice-1',
+      reason: 'Fora do VS Code.',
+    });
+    expect(brain.serviceTurn('aviso')).toBe(false);
   });
 });

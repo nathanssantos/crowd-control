@@ -15,7 +15,14 @@ import {
   type VoiceEvent,
   type VoicePipeline,
 } from '@crowd-control/assistant-runtime';
+import {
+  type AssistantVoice,
+  assistantVoiceSchema,
+  type VoiceInstallRefusal,
+} from '@crowd-control/protocol';
+import { z } from 'zod';
 import { holderOf, isoFromEpochMs, utteranceFrom } from './mapping.ts';
+import { VoiceCommandError } from './voiceCommandError.ts';
 import {
   speakStopSchema,
   type VoiceProcessCommand,
@@ -108,6 +115,8 @@ export interface VoicePipelineController extends VoicePipeline {
   listenWindow: (listener: (event: WindowEvent) => void) => () => void;
   setSpeechVolume: (volume: number) => Promise<void>;
   settingsChanged: () => void;
+  voices: () => Promise<AssistantVoice[]>;
+  installVoice: (id: string) => Promise<VoiceInstallResult>;
   diagnostics: () => PipelineDiagnostics;
   dispose: () => void;
 }
@@ -121,6 +130,29 @@ export const LONGEST_TEXT_WAIT_MS = 1000 * 15; // 15 s
 const SHORTEST_FOLLOW_UP_MS = 1000;
 
 export type TalkAction = 'press' | 'release' | 'tap';
+
+export type VoiceInstallResult =
+  { installed: true; sizeBytes: number } | { installed: false; reason: VoiceInstallRefusal };
+
+export const VOICE_INSTALL_WAIT_MS = 1000 * 120; // 2 min
+const UNKNOWN_VOICE_CODE = 'param.invalid';
+const INSTALL_FAILED_CODE = 'voice.installFailed';
+const CHECKSUM_FAILURE = /\b(?:sha256|size|checksum)\b/u;
+const voicesResultSchema = z.object({ voices: z.array(assistantVoiceSchema) });
+
+function installRefusalOf(data: {
+  message: string;
+  tls?: boolean | undefined;
+}): VoiceInstallRefusal {
+  if (data.tls === true) return 'tls';
+  return CHECKSUM_FAILURE.test(data.message) ? 'checksum' : 'network';
+}
+
+interface TapOptions {
+  timeoutSeconds?: number;
+  endOfSpeechMs?: number;
+  continuation?: boolean;
+}
 export const NOISE_FLOOR_DBFS = -110;
 export const MICROPHONE_SILENT_REASON = 'the microphone delivers only silence';
 export const MICROPHONE_WENT_SILENT_REASON = 'the microphone went silent';
@@ -393,14 +425,17 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
         return;
       }
       followUpTap = true;
-      openPushToTalk('tap', Math.round(remainingMs / 100) / 10, followUpEndOfSpeechMs);
+      openPushToTalk('tap', {
+        timeoutSeconds: Math.round(remainingMs / 100) / 10,
+        ...(followUpEndOfSpeechMs === undefined ? {} : { endOfSpeechMs: followUpEndOfSpeechMs }),
+      });
     });
   };
 
   const openContinuation = () => {
     if (muted || pushToTalk !== 'none' || pending.size > 0) return;
     continuationTap = true;
-    openPushToTalk('tap', CONTINUE_WINDOW_MS / 1000);
+    openPushToTalk('tap', { timeoutSeconds: CONTINUE_WINDOW_MS / 1000, continuation: true });
   };
 
   const closeContinuation = () => {
@@ -433,13 +468,10 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
     void reconcileCapture();
   };
 
-  const openPushToTalk = (
-    mode: 'hold' | 'tap',
-    timeoutSeconds = TAP_TIMEOUT_SECONDS,
-    endOfSpeechMs?: number,
-  ) => {
+  const openPushToTalk = (mode: 'hold' | 'tap', tap: TapOptions = {}) => {
     pushToTalk = mode;
     const glossary = options.settings().glossary;
+    const { timeoutSeconds = TAP_TIMEOUT_SECONDS, endOfSpeechMs, continuation = false } = tap;
     void callVoice(
       'ptt.open',
       mode === 'hold'
@@ -449,6 +481,7 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
             mode,
             timeoutSeconds,
             ...(endOfSpeechMs === undefined ? {} : { endOfSpeechMs }),
+            ...(continuation ? { continuation } : {}),
           },
     );
     void reconcileCapture();
@@ -531,6 +564,31 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
     emit(started);
   };
 
+  const installs = new Map<string, ((result: VoiceInstallResult) => void)[]>();
+
+  const settleInstall = (id: string, result: VoiceInstallResult) => {
+    const waiting = installs.get(id) ?? [];
+    installs.delete(id);
+    for (const resolve of waiting) resolve(result);
+  };
+
+  const installVoice = (id: string): Promise<VoiceInstallResult> =>
+    new Promise((resolve) => {
+      let cancelTimeout: () => void = () => undefined;
+      const done = (result: VoiceInstallResult) => {
+        cancelTimeout();
+        resolve(result);
+      };
+      installs.set(id, [...(installs.get(id) ?? []), done]);
+      cancelTimeout = clock.after(VOICE_INSTALL_WAIT_MS, () => {
+        settleInstall(id, { installed: false, reason: 'network' });
+      });
+      voice.command('voice.install', { id }).catch((error: unknown) => {
+        const unknown = error instanceof VoiceCommandError && error.code === UNKNOWN_VOICE_CODE;
+        settleInstall(id, { installed: false, reason: unknown ? 'unknown_voice' : 'network' });
+      });
+    });
+
   const onVoiceEvent = (event: VoiceProcessEvent) => {
     switch (event.name) {
       case 'audio.capture':
@@ -600,7 +658,16 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
       case 'speak.finished':
         if (event.data.reason !== 'done') finishSpeech(event.data.id, false);
         return;
+      case 'voice.installed':
+        settleInstall(event.data.id, { installed: true, sizeBytes: event.data.sizeBytes });
+        return;
       case 'error':
+        if (event.data.code === INSTALL_FAILED_CODE && event.data.voice !== undefined) {
+          settleInstall(event.data.voice, {
+            installed: false,
+            reason: installRefusalOf(event.data),
+          });
+        }
         if (event.data.speechId !== undefined) finishSpeech(event.data.speechId, false);
         if (event.data.code === 'transcription.failed') releaseSpeechStart();
         return;
@@ -867,6 +934,8 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
     settingsChanged: () => {
       void configureVoice();
     },
+    voices: async () => voicesResultSchema.parse(await voice.command('voices.list')).voices,
+    installVoice,
     diagnostics: () => ({
       microphoneWanted,
       muted,

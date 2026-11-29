@@ -83,13 +83,42 @@ KOKORO_CONFIG = _kokoro(
     "5abb01e2403b072bf03d04fde160443e209d7a0dad49a423be15196b9b43c17f",
     "git-blob-sha1:14a726edd3718279eac426630879ff743955b16a",
 )
+VOICE_CATALOG_ROWS: tuple[tuple[str, str, int, str], ...] = (
+    ("af_alloy", "C", 523425, "6d877149dd8b348fbad12e5845b7e43d975390e9f3b68a811d1d86168bef5aa3"),
+    ("af_aoede", "C+", 523425, "c03bd1a4c3716c2d8eaa3d50022f62d5c31cfbd6e15933a00b17fefe13841cc4"),
+    ("af_bella", "A-", 523425, "8cb64e02fcc8de0327a8e13817e49c76c945ecf0052ceac97d3081480e8e48d6"),
+    ("af_heart", "A", 523425, "0ab5709b8ffab19bfd849cd11d98f75b60af7733253ad0d67b12382a102cb4ff"),
+    ("af_jessica", "D", 523435, "cdfdccb8cc975aa34ee6b89642963b0064237675de0e41a30ae64cc958dd4e87"),
+    ("af_kore", "C+", 523420, "8bfbc512321c3db49dff984ac675fa5ac7eaed5a96cc31104d3a9080e179d69d"),
+    ("af_nicole", "B-", 523430, "c5561808bcf5250fe8c5f5de32caf2d94f27e57e95befdb098c5c85991d4c5da"),
+    ("af_nova", "C", 523420, "e0233676ddc21908c37a1f102f6b88a59e4e5c1bd764983616eb9eda629dbcd2"),
+    ("af_river", "D", 523425, "e149459bd9c084416b74756b9bd3418256a8b839088abb07d463730c369dab8f"),
+    ("af_sarah", "C+", 523425, "49bd364ea3be9eb3e9685e8f9a15448c4883112a7c0ff7ab139fa4088b08cef9"),
+    ("af_sky", "C-", 523351, "c799548aed06e0cb0d655a85a01b48e7f10484d71663f9a3045a5b9362e8512c"),
+    ("am_adam", "F+", 523420, "ced7e284aba12472891be1da3ab34db84cc05cc02b5889535796dbf2d8b0cb34"),
+    ("am_echo", "D", 523420, "8bcfdc852bc985fb45c396c561e571ffb9183930071f962f1b50df5c97b161e8"),
+    ("am_eric", "D", 523420, "ada66f0eefff34ec921b1d7474d7ac8bec00cd863c170f1c534916e9b8212aae"),
+    ("am_fenrir", "C+", 523430, "98e507eca1db08230ae3b6232d59c10aec9630022d19accac4f5d12fcec3c37a"),
+    ("am_liam", "D", 523420, "c82550757ddb31308b97f30040dda8c2d609a9e2de6135848d0a948368138518"),
+    ("am_michael", "C+", 523435, "9a443b79a4b22489a5b0ab7c651a0bcd1a30bef675c28333f06971abbd47bd37"),
+    ("am_onyx", "D", 523420, "e8452be16cd0f6da7b4579eaf7b1e4506e92524882053d86d72b96b9a7fed584"),
+    ("am_puck", "C+", 523420, "dd1d8973f4ce4b7d8ae407c77a435f485dabc052081b80ea75c4f30b84f36223"),
+    ("am_santa", "D-", 523425, "7f2f7582fa2b1f160e90aafe6d0b442a685e773608b6667e545d743b073e97a7"),
+    ("bf_alice", "D", 523425, "d292651b6af6c0d81705c2580dcb4463fccc0ff7b8d618a471dbb4e45655b3f3"),
+    ("bf_emma", "B-", 523420, "d0a423deabf4a52b4f49318c51742c54e21bb89bbbe9a12141e7758ddb5da701"),
+    ("bf_isabella", "C", 523440, "cdd4c37003805104d1d08fb1e05855c8fb2c68de24ca6e71f264a30aaa59eefd"),
+    ("bf_lily", "D", 523420, "6e09c2e481e2d53004d7e5ae7d3a325369e130a6f45c35a6002de75084be9285"),
+    ("bm_daniel", "D", 523430, "fc3fce4e9c12ed4dbc8fa9680cfe51ee190a96444ce7c3ad647549a30823fc5d"),
+    ("bm_fable", "C", 523425, "d44935f3135257a9064df99f007fc1342ff1aa767552b4a4fa4c3b2e6e59079c"),
+    ("bm_george", "C", 523430, "f1bc812213dc59774769e5c80004b13eeb79bd78130b11b2d7f934542dab811b"),
+    ("bm_lewis", "D+", 523425, "b5204750dcba01029d2ac9cec17aec3b20a6d64073c579d694a23cb40effbd0e"),
+    ("pf_dora", "", 523425, "07e4ff987c5d5a8c3995efd15cc4f0db7c4c15e881b198d8ab7f67ecf51f5eb7"),
+    ("pm_alex", "", 523425, "cf0ba8c573c2480fc54123683a35cf1e2ae130428e441eb91f9149bdb188a526"),
+    ("pm_santa", "", 523430, "d42103169c5c872abbafb9129133af7e942bb9d272c3cc3b95c203e7d7198c29"),
+)
 KOKORO_VOICES = {
     name: _kokoro(f"voices/{name}.pt", size_bytes, sha256, f"sha256:{sha256}")
-    for name, size_bytes, sha256 in (
-        ("pm_alex", 523425, "cf0ba8c573c2480fc54123683a35cf1e2ae130428e441eb91f9149bdb188a526"),
-        ("pm_santa", 523430, "d42103169c5c872abbafb9129133af7e942bb9d272c3cc3b95c203e7d7198c29"),
-        ("pf_dora", 523425, "07e4ff987c5d5a8c3995efd15cc4f0db7c4c15e881b198d8ab7f67ecf51f5eb7"),
-    )
+    for name, _grade, size_bytes, sha256 in VOICE_CATALOG_ROWS
 }
 OPEN_WAKE_WORD_MELSPECTROGRAM = _open_wake_word(
     "melspectrogram.onnx", 1087958, "ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f"
@@ -109,12 +138,11 @@ SILERO_VAD = ModelFile(
     published_checksums=("git-blob-sha1:f3aa68d990e039c19832edc9c04f79e473bf71b3",),
 )
 
-ALL_MODEL_FILES: tuple[ModelFile, ...] = (
+ENGINE_MODEL_FILES: tuple[ModelFile, ...] = (
     WHISPER_LARGE,
     WHISPER_SMALL,
     KOKORO_CONFIG,
     KOKORO_WEIGHTS,
-    *KOKORO_VOICES.values(),
     OPEN_WAKE_WORD_MELSPECTROGRAM,
     OPEN_WAKE_WORD_EMBEDDING,
     OPEN_WAKE_WORD_STOCK_MODEL,

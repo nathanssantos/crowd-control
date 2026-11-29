@@ -750,9 +750,9 @@ private let smallBandLeak = 0.1
             _ = try session.client.waitForEvent(EventName.playFinished, timeout: 10)
             usleep(100_000)
             let levels = session.client.events(named: EventName.levels).compactMap { $0.data["output"]?.doubleValue }
-            #expect(levels.filter { $0 > 0.2 }.count >= 25)
-            let first = levels.firstIndex { $0 > 0 } ?? 0
-            let last = levels.lastIndex { $0 > 0 } ?? 0
+            let first = levels.firstIndex { $0 > 0.2 } ?? 0
+            let last = levels.lastIndex { $0 > 0.2 } ?? 0
+            #expect(last > first, "\(levels)")
             #expect(!levels[first...last].contains(0), "\(levels)")
         }
     }

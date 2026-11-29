@@ -9,7 +9,7 @@ import {
   UNTESTED,
 } from './schema.ts';
 
-export const MEMORY_FILE = 'docs/assistente/sim.json';
+export const MEMORY_FILE = 'docs/assistant/sim.json';
 const INDENT = 2;
 const PATH_IN_TEXT = /\.jsonl|\.local\//u;
 

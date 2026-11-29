@@ -187,6 +187,15 @@ function setup(
     });
   };
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  bench.store.subscribe((event) => {
+    if (event.type !== 'assistant.command_requested') return;
+    if (event.payload.command.kind !== 'open_terminal') return;
+    const { commandId } = event.payload;
+    queueMicrotask(() => {
+      services.commands.claim(commandId, 'window-1');
+      services.commands.finish(commandId, { windowId: 'window-1', ok: true, message: null });
+    });
+  });
   const server = Fastify();
   registerAssistantBrainRoutes(server, services.routes);
   return {
@@ -377,7 +386,11 @@ describe('the assistant brain, wired in the service', () => {
       mcpServers: [],
     });
     const opened = await server.inject({ method: 'POST', url: OPEN_IN_CLAUDE_CODE_ROUTE });
-    expect(opened.json()).toEqual({ terminalId: 'terminal-1', sessionId: 'claude-7' });
+    expect(opened.json()).toEqual({
+      terminalId: 'terminal-1',
+      sessionId: 'claude-7',
+      opened: { terminalId: 'terminal-1', inVsCode: true, command: '' },
+    });
     expect(terminals).toEqual([{ kind: 'assistant_conversation' }]);
     expect((await server.inject({ method: 'GET', url: OPEN_IN_CLAUDE_CODE_ROUTE })).json()).toEqual(
       {
