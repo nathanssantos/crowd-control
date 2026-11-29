@@ -1,32 +1,35 @@
-# ADR-0004 — Fonte de tarefa é conector, e o primeiro é a ponte para as skills
+# ADR-0004 — A task source is a connector, and the first one is the bridge to the skills
 
-- **Estado:** aceita
-- **Data:** 25/11/2026
+- **Status:** accepted
+- **Date:** 25/11/2026
 
-## Contexto
+## Context
 
-Os afazeres vêm de boards, de hospedagem de código e de chat, e novas fontes vão aparecer. O painel roda sem endereço
-público. Os projetos já têm scripts que leem essas fontes e resolvem as regras de status de cada time.
+To-dos come from boards, from code hosting and from chat, and new sources will appear. The panel runs without a public
+address. The projects already have scripts that read these sources and resolve each team's status rules.
 
-## Decisão
+## Decision
 
-1. Toda fonte entra por um **conector** com contrato único: manifesto com esquema de configuração, teste de conexão,
-   sincronização com cursor e ações opcionais. O serviço local guarda as credenciais.
-2. Todo conector funciona por **consulta periódica**. Webhook não é requisito.
-3. O primeiro conector é a **ponte para as skills**: ele chama os scripts de coleta dos projetos e converte a saída.
-4. Conector nativo só nasce para o que a ponte não alcança. O primeiro é o do Microsoft Teams.
+1. Every source comes in through a **connector** with a single contract: a manifest with a configuration schema, a
+   connection test, sync with a cursor and optional actions. The local service keeps the credentials.
+2. Every connector works by **periodic polling**. Webhooks are not a requirement.
+3. The first connector is the **bridge to the skills**: it calls the projects' collection scripts and converts their
+   output.
+4. A native connector is only born for what the bridge does not reach. The first one is Microsoft Teams.
 
-## Consequências
+## Consequences
 
-- Registrar um projeto já traz as fontes dele, sem configurar nada no painel.
-- O painel e a skill de fila mostram a mesma coisa, porque usam o mesmo código.
-- Fonte nova não muda tela: o passo do assistente e os controles nascem do manifesto.
-- Um afazer leva até dois minutos para aparecer. Pergunta de agente não passa por conector e chega na hora.
-- A ponte depende do formato de saída dos scripts, que por isso ganha número de versão.
+- Registering a project already brings its sources, without configuring anything in the panel.
+- The panel and the queue skill show the same thing, because they use the same code.
+- A new source does not change the screen: the assistant step and the controls are born from the manifest.
+- A to-do takes up to two minutes to appear. An agent's question does not go through a connector and arrives right
+  away.
+- The bridge depends on the scripts' output format, which therefore gets a version number.
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- **Webhooks.** Pedem endereço público em todas as fontes pesquisadas.
-- **Servidores MCP oficiais como conector.** Foram feitos para um modelo chamar, não para sincronizar com cursor, e
-  alguns só aceitam OAuth. Continuam sendo o caminho do agente dentro da sessão.
-- **Conectores nativos para tudo desde o início.** Duplicaria as regras que o adaptador de cada projeto já resolve.
+- **Webhooks.** They require a public address in every source researched.
+- **Official MCP servers as connectors.** They were made for a model to call, not to sync with a cursor, and some only
+  accept OAuth. They remain the agent's path inside the session.
+- **Native connectors for everything from the start.** It would duplicate the rules that each project's adapter already
+  resolves.

@@ -1,57 +1,58 @@
-# ADR-0006 — Base técnica
+# ADR-0006 — Technical base
 
-- **Estado:** aceita, com dois itens a confirmar na fase 0
-- **Data:** 25/11/2026
+- **Status:** accepted, with two items to confirm in phase 0
+- **Date:** 25/11/2026
 
-## Contexto
+## Context
 
-O painel precisa de uma base que um escritório consiga manter: uma linguagem só, bibliotecas mantidas e acessibilidade
-sem trabalho extra. O front com Tailwind e Radix foi pedido do projeto.
+The panel needs a base that an office can maintain: a single language, maintained libraries and accessibility without
+extra work. The front with Tailwind and Radix was a request of the project.
 
-## Decisão
+## Decision
 
-| Camada | Escolha |
+| Layer | Choice |
 |---|---|
-| Linguagem | TypeScript estrito, no painel e no serviço |
-| Repositório | pnpm e Turborepo |
-| Serviço | Node com Fastify |
-| Banco | SQLite com `better-sqlite3` e Drizzle, atrás de uma porta |
-| Painel | React, Vite, Tailwind v4 |
-| Componentes | Radix Primitives, embrulhado em `packages/ui` |
-| Kanban | dnd-kit, mais o menu "Mover para…" |
-| Árvore | React Aria Tree, isolada em `packages/ui` (a confirmar) |
-| Grafo de fluxo | React Flow (`@xyflow/react`) com elkjs |
-| Fontes | Geist e Geist Mono, embutidas no painel (`docs/desenho.md`) |
-| Ícones | Phosphor, uma família só, por `packages/ui` |
-| Lint e formatação | ESLint tipado e estrito, e Prettier (`docs/qualidade.md`) |
-| Formulários | React Hook Form e Zod |
-| Terminal | xterm.js e node-pty |
-| Segredos | `@napi-rs/keyring` (a confirmar) |
-| Testes | Vitest, Playwright e testes de contrato |
+| Language | Strict TypeScript, in the panel and in the service |
+| Repository | pnpm and Turborepo |
+| Service | Node with Fastify |
+| Database | SQLite with `better-sqlite3` and Drizzle, behind a port |
+| Panel | React, Vite, Tailwind v4 |
+| Components | Radix Primitives, wrapped in `packages/ui` |
+| Kanban | dnd-kit, plus the "Mover para…" ("Move to…") menu |
+| Tree | React Aria Tree, isolated in `packages/ui` (to confirm) |
+| Flow graph | React Flow (`@xyflow/react`) with elkjs |
+| Fonts | Geist and Geist Mono, embedded in the panel (`docs/desenho.md`) |
+| Icons | Phosphor, a single family, through `packages/ui` |
+| Lint and formatting | Typed, strict ESLint, and Prettier (`docs/qualidade.md`) |
+| Forms | React Hook Form and Zod |
+| Terminal | xterm.js and node-pty |
+| Secrets | `@napi-rs/keyring` (to confirm) |
+| Tests | Vitest, Playwright and contract tests |
 
-As telas importam só de `packages/ui`. Nenhuma importa Radix, dnd-kit, React Aria, React Flow ou a biblioteca de
-ícones direto.
+The screens import only from `packages/ui`. None imports Radix, dnd-kit, React Aria, React Flow or the icon library
+directly.
 
-## Consequências
+## Consequences
 
-- Trocar a biblioteca de componentes, se um dia for preciso, fica dentro de um pacote.
-- Trocar o banco é escrever outra implementação da porta. O esquema do Drizzle para Postgres é um segundo arquivo.
-- Duas bibliotecas de componentes sem estilo convivem (Radix e React Aria). O pacote `ui` esconde isso.
-- Peças nativas (terminal, cofre, banco) pedem binário por sistema. A prova em Windows está na fase 3.
+- Swapping the component library, if it is ever needed, stays inside one package.
+- Swapping the database means writing another implementation of the port. The Drizzle schema for Postgres is a second
+  file.
+- Two unstyled component libraries live side by side (Radix and React Aria). The `ui` package hides this.
+- Native pieces (terminal, vault, database) need a binary per system. The proof on Windows is in phase 3.
 
-## A confirmar na fase 0
+## To confirm in phase 0
 
-- A manutenção do `@napi-rs/keyring`.
-- Se a árvore do React Aria atende o volume e o desenho, com um protótipo.
+- The maintenance of `@napi-rs/keyring`.
+- Whether the React Aria tree handles the volume and the design, with a prototype.
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- **shadcn/ui pronto.** O padrão dele passou a ser Base UI. O projeto pediu Radix, que segue mantido. Os componentes
-  ficam nossos, num pacote.
-- **Biblioteca de arrastar da Atlassian.** Deixa teclado e leitor de tela por conta de quem usa.
-- **`node:sqlite`.** Ainda é candidato a estável.
-- **O agregador react-icons.** Traz dezenas de famílias no mesmo pacote e convida a misturá-las. Uma família
-  instalada direto é mais leve e dá acesso aos pesos dela.
-- **dagre para posicionar o grafo.** A documentação do React Flow registra um defeito aberto com grupos ligados a nós
-  de fora. O loop tem exatamente esse desenho.
-- **Banco Postgres embutido desde o início.** Só compensa se o servidor de time for certo, e ele não é.
+- **Ready-made shadcn/ui.** Its default became Base UI. The project asked for Radix, which is still maintained. The
+  components stay ours, in a package.
+- **Atlassian's drag-and-drop library.** It leaves keyboard and screen reader up to whoever uses it.
+- **`node:sqlite`.** It is still a release candidate for stable.
+- **The react-icons aggregator.** It brings dozens of families in the same package and invites mixing them. A single
+  family installed directly is lighter and gives access to its weights.
+- **dagre to position the graph.** The React Flow documentation records an open defect with groups linked to outside
+  nodes. The loop has exactly this design.
+- **Embedded Postgres database from the start.** It only pays off if the team server is certain, and it is not.

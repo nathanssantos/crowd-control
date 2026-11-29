@@ -1,38 +1,40 @@
-# ADR-0001 — O motor é o Claude Code, dirigido pelo Agent SDK
+# ADR-0001 — The engine is Claude Code, driven by the Agent SDK
 
-- **Estado:** aceita
-- **Não vale neste repositório desde a ADR-0029**
-- **Data:** 25/11/2026
+- **Status:** accepted
+- **Does not apply in this repository since ADR-0029**
+- **Date:** 25/11/2026
 
-## Contexto
+## Context
 
-O painel precisa do mesmo poder que o terminal dá hoje: as skills do projeto, os agentes revisores, os hooks, os
-servidores MCP, os subagentes e as perguntas com opções. Reimplementar isso seria refazer o Claude Code, e ficaria
-sempre atrás dele.
+The panel needs the same power the terminal gives today: the project's skills, the reviewer agents, the hooks, the
+MCP servers, the subagents and the questions with options. Reimplementing this would mean redoing Claude Code, and it
+would always lag behind it.
 
-## Decisão
+## Decision
 
-Todo agente do Crowd Control é uma sessão do Claude Code. O serviço local cria e conduz as sessões pelo Claude Agent
-SDK para TypeScript, que embute o próprio Claude Code e lê a mesma configuração que o CLI.
+Every Crowd Control agent is a Claude Code session. The local service creates and drives the sessions through the
+Claude Agent SDK for TypeScript, which embeds Claude Code itself and reads the same configuration as the CLI.
 
-Só um pacote importa o SDK (`packages/agent-runtime`). Ele converte as mensagens do SDK em eventos do Crowd Control.
-O resto do sistema não conhece o SDK.
+Only one package imports the SDK (`packages/agent-runtime`). It converts the SDK's messages into Crowd Control events.
+The rest of the system does not know the SDK.
 
-## Consequências
+## Consequences
 
-- Skills, agentes, regras e hooks de um projeto funcionam sem adaptação.
-- Pergunta e permissão chegam como chamada de função, com dados estruturados. A tela não interpreta texto de terminal.
-- O painel herda as mudanças do Claude Code a cada versão, para o bem e para o mal. A versão do SDK fica fixada, e
-  subir de versão roda os testes de contrato.
-- A forma de autenticação do Claude segue em aberto ([ADR-0007](adr-0007-autenticacao-do-claude.md)).
+- A project's skills, agents, rules and hooks work without adaptation.
+- Questions and permissions arrive as function calls, with structured data. The screen does not parse terminal text.
+- The panel inherits Claude Code's changes with each version, for better and for worse. The SDK version stays pinned,
+  and a version bump runs the contract tests.
+- How Claude authenticates is still open ([ADR-0007](adr-0007-autenticacao-do-claude.md)).
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- **Embrulhar o terminal** (ler e escrever num pseudo-terminal). Dá paridade total, mas a tela teria que interpretar
-  texto colorido para achar pergunta, permissão e subagente. Quebra a cada mudança visual do CLI. Fica só como saída
-  de emergência, no terminal embutido.
-- **CLI sem interface, com entrada e saída em JSON** (`claude -p`). Outras ferramentas fazem assim. A aprovação passa
-  por um protocolo que a documentação cita sem especificar, e o resto (interromper, trocar modo, listar sessões) teria
-  que ser refeito. A documentação aponta o SDK para controle programático completo.
-- **Motor próprio sobre a API de mensagens.** Seria outro produto, sem as skills e sem os agentes que já existem.
-- **Só observar o CLI por hooks.** Mostra, mas não conduz. Vira o modo de observação, que complementa o motor.
+- **Wrapping the terminal** (reading and writing a pseudo-terminal). It gives full parity, but the screen would have to
+  parse colored text to find questions, permissions and subagents. It breaks with every visual change in the CLI. It
+  stays only as an emergency exit, in the embedded terminal.
+- **Headless CLI, with JSON input and output** (`claude -p`). Other tools do it this way. Approval goes through a
+  protocol the documentation mentions without specifying, and the rest (interrupting, changing mode, listing sessions)
+  would have to be redone. The documentation points to the SDK for full programmatic control.
+- **Our own engine on top of the messages API.** It would be another product, without the skills and agents that
+  already exist.
+- **Only observing the CLI through hooks.** It shows, but does not drive. It becomes the observation mode, which
+  complements the engine.

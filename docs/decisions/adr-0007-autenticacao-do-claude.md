@@ -1,40 +1,39 @@
-# ADR-0007 — Autenticação do Claude
+# ADR-0007 — Claude authentication
 
-- **Estado:** proposta. A decisão para o escritório está em aberto
-- **Data:** 25/11/2026
+- **Status:** proposed. The decision for the office is open
+- **Date:** 25/11/2026
 
-## Contexto
+## Context
 
-O painel inicia o Claude Code pelo Agent SDK. As fontes oficiais, conferidas em 25/11/2026, dizem:
+The panel starts Claude Code through the Agent SDK. The official sources, checked on 25/11/2026, say:
 
-- Quem constrói produto sobre o SDK deve usar chave de API. Terceiros não podem oferecer login do claude.ai nos seus
-  produtos, nem rotear requisições pelas credenciais de plano em nome dos usuários.
-- Isso não impede uma pessoa de usar o Claude Code, sem modificação, com a própria assinatura.
-- A separação do uso do SDK, prevista para junho de 2026, está pausada. O SDK com login de plano segue consumindo os
-  limites da assinatura. Os planos Max, Ultra e Team incluem créditos mensais de API.
+- Whoever builds a product on the SDK must use an API key. Third parties cannot offer claude.ai login in their
+  products, nor route requests through plan credentials on behalf of users.
+- This does not stop a person from using Claude Code, unmodified, with their own subscription.
+- The separation of SDK usage, planned for June 2026, is paused. The SDK with plan login still draws on the
+  subscription's limits. The Max, Ultra and Team plans include monthly API credits.
 
-Nenhuma delas trata, com essas palavras, de uma ferramenta interna que cada dev instala na própria máquina.
+None of them addresses, in these words, an internal tool that each dev installs on their own machine.
 
-## Decisão
+## Decision
 
-1. **O painel nunca lida com credencial do Claude.** Ele não pede login, não guarda token e não repassa requisição. A
-   autenticação é a que já está configurada na máquina. Com mais de uma conta, cada uma é uma pasta de configuração
-   do Claude Code, e o login continua sendo feito pela pessoa, no fluxo oficial (ADR-0018).
-2. **No uso próprio, vale o login de plano.** É o que as fontes descrevem como funcionando hoje.
-3. **Para o escritório, a escolha fica em aberto** até o piloto da fase 6: login de plano de cada dev, ou chave de API.
-   Ela se decide com a regra conferida de novo na época e, na dúvida, com resposta escrita da Anthropic.
-4. **Para terceiros, só chave de API.**
+1. **The panel never handles a Claude credential.** It does not ask for login, does not keep a token and does not relay
+   requests. The authentication is the one already configured on the machine. With more than one account, each one is
+   a Claude Code configuration folder, and login is still done by the person, in the official flow (ADR-0018).
+2. **For own use, plan login applies.** It is what the sources describe as working today.
+3. **For the office, the choice stays open** until the phase 6 pilot: each dev's plan login, or an API key. It is
+   decided with the rule checked again at that time and, when in doubt, with a written answer from Anthropic.
+4. **For third parties, only an API key.**
 
-## Consequências
+## Consequences
 
-- Trocar de login de plano para chave de API não muda código. Muda a configuração da máquina.
-- O assistente de setup mostra a autenticação ativa, para ninguém usar uma sem saber.
-- Com login de plano, vários agentes em paralelo consomem o limite da pessoa mais rápido. O painel mostra o aviso de
-  limite.
-- Com chave de API, o custo passa a ser por uso, e o painel precisa mostrar o gasto por sessão e por projeto.
+- Switching from plan login to an API key does not change code. It changes the machine's configuration.
+- The setup assistant shows the active authentication, so nobody uses one without knowing.
+- With plan login, several agents in parallel use up the person's limit faster. The panel shows the limit warning.
+- With an API key, the cost becomes per use, and the panel needs to show the spending per session and per project.
 
-## O que reabre esta decisão
+## What reopens this decision
 
-- A separação do uso do SDK voltar a valer.
-- O painel passar a ser distribuído para fora do escritório.
-- O piloto da fase 6.
+- The separation of SDK usage coming back into effect.
+- The panel starting to be distributed outside the office.
+- The phase 6 pilot.

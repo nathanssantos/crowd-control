@@ -1,65 +1,69 @@
-# ADR-0013 — Modo automático como padrão, e o que o classificador barra vira pedido de autorização
+# ADR-0013 — Automatic mode as the default, and what the classifier blocks becomes an approval request
 
-- **Estado:** aceita
-- **Não vale neste repositório desde a ADR-0029**
-- **Data:** 25/11/2026
+- **Status:** accepted
+- **Does not apply in this repository since ADR-0029**
+- **Date:** 25/11/2026
 
-## Contexto
+## Context
 
-O Claude Code tem um modo automático: um classificador aprova ou nega cada ação, sem perguntar. Quem deixa vários
-agentes rodando quer esse modo ligado sempre. O problema é o que acontece quando o classificador nega: no terminal, a
-ação é barrada, o agente é avisado e segue por outro caminho, ou para. A pessoa só descobre depois.
+Claude Code has an automatic mode: a classifier approves or denies each action, without asking. Whoever leaves several
+agents running wants this mode always on. The problem is what happens when the classifier denies: in the terminal, the
+action is blocked, the agent is told and goes another way, or stops. The person only finds out later.
 
-O SDK, no modo automático, tem três desfechos para uma ação:
+The SDK, in automatic mode, has three outcomes for an action:
 
-1. o classificador aprova, e a ação roda;
-2. o classificador não consegue decidir, e o SDK pergunta ao programa hospedeiro, pela função de permissão;
-3. o classificador nega. O SDK avisa por um hook (`PermissionDenied`), que pode devolver "pode tentar de novo".
+1. the classifier approves, and the action runs;
+2. the classifier cannot decide, and the SDK asks the host program, through the permission function;
+3. the classifier denies. The SDK reports it through a hook (`PermissionDenied`), which can return "you may retry".
 
-Experimento de 25/11/2026, com o Claude Code 2.1.332: o hook de negação pode ficar esperando, e, se devolver "tentar
-de novo", o agente repete a mesma chamada. Um hook `PreToolUse` que aprova essa chamada faz ela passar.
+Experiment of 25/11/2026, with Claude Code 2.1.332: the denial hook can keep waiting, and, if it returns "retry", the
+agent repeats the same call. A `PreToolUse` hook that approves this call lets it through.
 
-## Decisão
+## Decision
 
-1. **O modo padrão dos agentes é uma configuração do painel.** Quem escolhe "Automático" tem toda sessão nova, e as
-   que já existem, nesse modo. O padrão de fábrica continua "Perguntar antes de agir".
-2. **O que o classificador não decide** chega como pendência comum. Isso já é do SDK.
-3. **O que o classificador nega também vira pendência,** e o agente fica esperando. A pendência mostra a ação exata e
-   o motivo do classificador.
-4. **Aprovar libera aquela ação, uma vez.** A aprovação vale para a mesma ferramenta com a mesma entrada, serve a uma
-   única tentativa e some no fim do turno. Não vira regra.
-5. **Negar mantém o bloqueio.** O foco inicial do cartão fica em negar, e ele não oferece "permitir sempre".
-6. **Regra de negação do projeto não tem aprovação.** Só o que veio do classificador vira pendência. O que uma regra
-   barrou continua barrado, e o painel não pergunta.
-7. **O mesmo pedido não é feito duas vezes.** Se a mesma ação for barrada de novo, o bloqueio fica.
+1. **The agents' default mode is a panel setting.** Whoever chooses "Automático" ("Automatic") has every new session,
+   and the ones that already exist, in this mode. The factory default is still "Perguntar antes de agir" ("Ask before
+   acting").
+2. **What the classifier does not decide** arrives as an ordinary pending item. This already belongs to the SDK.
+3. **What the classifier denies also becomes a pending item,** and the agent keeps waiting. The pending item shows the
+   exact action and the classifier's reason.
+4. **Approving releases that action, once.** The approval applies to the same tool with the same input, serves a
+   single attempt and disappears at the end of the turn. It does not become a rule.
+5. **Denying keeps the block.** The card's initial focus is on deny, and it does not offer "always allow".
+6. **A project deny rule has no approval.** Only what came from the classifier becomes a pending item. What a rule
+   blocked stays blocked, and the panel does not ask.
+7. **The same request is not made twice.** If the same action is blocked again, the block stays.
 
-## Consequências
+## Consequences
 
-- Dá para deixar os agentes no automático sem perder o controle: nada que o classificador barrou roda sem o sim da
-  pessoa, e nada fica barrado em silêncio.
-- A aprovação da pessoa passa por cima do classificador naquela chamada, inclusive de um bloqueio rígido. Isso equivale
-  a aprovar a mesma ação no modo manual: a pessoa viu o comando exato e disse sim.
-- O agente fica parado enquanto a pessoa não responde. O hook espera até 12 horas. Depois disso o bloqueio fica.
-- A aprovação depende de o agente repetir a chamada idêntica. Se ele mudar o comando, o classificador julga de novo.
+- The agents can be left in automatic without losing control: nothing the classifier blocked runs without the person's
+  yes, and nothing stays blocked in silence.
+- The person's approval overrides the classifier for that call, including a hard block. This is equivalent to approving
+  the same action in manual mode: the person saw the exact command and said yes.
+- The agent stays stopped while the person does not answer. The hook waits up to 12 hours. After that the block stays.
+- The approval depends on the agent repeating the identical call. If it changes the command, the classifier judges
+  again.
 
-## Troca de modo no meio de um turno
+## Changing mode in the middle of a turn
 
-Medido em 25/11/2026, no motor real: a pessoa trocou a sessão para o automático enquanto o agente trabalhava.
+Measured on 25/11/2026, on the real engine: the person switched the session to automatic while the agent was working.
 
-- O motor confirmou o modo novo na hora.
-- A chamada de ferramenta que o modelo já estava escrevendo ainda seguiu o modo antigo, e pediu permissão.
-- A chamada seguinte já passou pelo automático, sem pedido.
+- The engine confirmed the new mode right away.
+- The tool call the model was already writing still followed the old mode, and asked for permission.
+- The next call already went through automatic, without a request.
 
-Por isso a tela avisa, ao trocar o modo com o agente trabalhando: "Vale a partir do próximo passo do agente." O
-pedido que ainda chegar traz o motivo que o motor deu, e a pessoa responde como qualquer outro.
+That is why the screen warns, when the mode is changed while the agent is working: "Vale a partir do próximo passo do
+agente." ("Applies from the agent's next step.") A request that still arrives carries the reason the engine gave, and
+the person answers it like any other.
 
-O serviço grava o modo que o motor diz estar em vigor, não o modo pedido. Se os dois diferem, a sessão ganha um
-aviso.
+The service records the mode the engine says is in effect, not the requested mode. If the two differ, the session gets
+a warning.
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- **Só registrar a negação.** É o comportamento do terminal, e é o que a pessoa não quer: descobrir depois.
-- **Mudar a sessão para o modo manual a cada negação.** Tira o agente do automático por causa de uma ação.
-- **Criar uma regra de permissão ao aprovar.** A aprovação é para uma ação vista pela pessoa, não para uma classe de
-  ações.
-- **Afrouxar o classificador pela configuração.** Mexe no critério de segurança de todas as ações.
+- **Only logging the denial.** It is the terminal's behavior, and it is what the person does not want: to find out
+  later.
+- **Switching the session to manual mode at each denial.** It takes the agent out of automatic because of one action.
+- **Creating a permission rule on approval.** The approval is for one action the person saw, not for a class of
+  actions.
+- **Loosening the classifier through configuration.** It changes the security criterion of every action.

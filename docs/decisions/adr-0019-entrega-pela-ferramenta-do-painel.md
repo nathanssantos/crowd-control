@@ -1,64 +1,65 @@
-# ADR-0019 — O agente entrega pela ferramenta do painel, e a entrega aparece na conversa
+# ADR-0019 — The agent delivers through the panel's tool, and the delivery appears in the conversation
 
-- **Estado:** aceita
-- **Não vale neste repositório desde a ADR-0029**
-- **Data:** 25/11/2026
+- **Status:** accepted
+- **Does not apply in this repository since ADR-0029**
+- **Date:** 25/11/2026
 
-## Contexto
+## Context
 
-Um pedido costuma terminar em algo feito para a pessoa abrir: um relatório, uma planilha, uma página, uma revisão.
-Na aba de entregáveis isso já aparecia, mas só para dois casos que o painel reconhece sozinho: a página publicada
-pela ferramenta de páginas e a revisão aberta pela linha de comando. No meio da conversa não aparecia nada.
+A request usually ends in something made for the person to open: a report, a spreadsheet, a page, a review. The
+deliverables tab already showed this, but only for two cases the panel recognizes on its own: the page published by
+the pages tool and the review opened through the command line. Nothing appeared in the middle of the conversation.
 
-Para um arquivo não existe sinal seguro. O agente escreve dezenas de arquivos num pedido, e quase todos são código.
-Adivinhar pelo tipo do arquivo erra para os dois lados: um `.md` pode ser documentação do projeto ou o relatório
-pedido. O Claude Code também não tem uma ferramenta de "entregar arquivo" no terminal.
+For a file there is no reliable signal. The agent writes dozens of files in a request, and almost all of them are code.
+Guessing by file type errs in both directions: a `.md` can be project documentation or the requested report. Claude
+Code also has no "deliver file" tool in the terminal.
 
-## Decisão
+## Decision
 
-1. **O painel dá ao agente uma ferramenta de entregar.** Ela recebe um título e um caminho de arquivo ou um endereço.
-   O agente chama uma vez por coisa, quando ela está pronta. É a única ferramenta que o painel acrescenta ao Claude
-   Code, e ela não faz nada além de registrar a entrega.
-2. **Quem decide o que é entregável é o agente,** porque só ele sabe para quem o arquivo foi feito. As instruções do
-   painel dizem quando entregar e o que não entregar: arquivo de código editado não é entregável.
-3. **O que o painel já reconhecia continua automático:** página publicada e revisão aberta não precisam da
-   ferramenta.
-4. **Toda entrega vira um cartão na conversa,** no ponto em que aconteceu, com o link. Ela também entra na aba de
-   entregáveis. A entrega de um subagente aparece na conversa da sessão, fora do bloco dele.
-5. **A mesma coisa entregue de novo atualiza a entrada.** Uma página publicada outra vez no mesmo endereço, ou o mesmo
-   arquivo, não vira um segundo entregável. A conversa mostra a atualização.
-6. **A ferramenta confere antes de aceitar.** Arquivo que não existe, pasta, ou endereço que não é `http` é recusado,
-   com a razão, para o agente corrigir. Uma entrega recusada não aparece.
-7. **O painel serve o arquivo entregue,** pelo identificador da chamada que o entregou. Nenhum caminho vem da tela.
+1. **The panel gives the agent a deliver tool.** It receives a title and a file path or an address. The agent calls it
+   once per thing, when it is ready. It is the only tool the panel adds to Claude Code, and it does nothing beyond
+   recording the delivery.
+2. **The agent decides what is a deliverable,** because only it knows who the file was made for. The panel's
+   instructions say when to deliver and what not to deliver: an edited code file is not a deliverable.
+3. **What the panel already recognized stays automatic:** a published page and an opened review do not need the tool.
+4. **Every delivery becomes a card in the conversation,** at the point where it happened, with the link. It also goes
+   into the deliverables tab. A subagent's delivery appears in the session's conversation, outside its block.
+5. **The same thing delivered again updates the entry.** A page published again at the same address, or the same file,
+   does not become a second deliverable. The conversation shows the update.
+6. **The tool checks before accepting.** A file that does not exist, a folder, or an address that is not `http` is
+   refused, with the reason, for the agent to fix. A refused delivery does not appear.
+7. **The panel serves the delivered file,** by the identifier of the call that delivered it. No path comes from the
+   screen.
 
-## Como o arquivo é servido
+## How the file is served
 
-- Só abre o que um agente entregou. Um identificador que não é de uma entrega não acha nada.
-- Pede o cookie da instalação, como toda a API.
-- Página e desenho que o agente escreveu (`.html`, `.svg`) abrem sem poder rodar script nem falar com o painel. É a
-  defesa contra uma página feita pelo agente comandar o serviço com a sessão da pessoa.
-- Texto abre como texto. Imagem, PDF e vídeo abrem no navegador. O resto é baixado, com o nome do arquivo.
-- Nada da pasta de dados do painel é servido, nem das pastas de chave do usuário (`.ssh`, `.aws` e parecidas).
+- It only opens what an agent delivered. An identifier that does not belong to a delivery finds nothing.
+- It requires the installation cookie, like the whole API.
+- Pages and drawings the agent wrote (`.html`, `.svg`) open without being able to run scripts or talk to the panel. It
+  is the defense against a page made by the agent commanding the service with the person's session.
+- Text opens as text. Images, PDFs and videos open in the browser. The rest is downloaded, with the file's name.
+- Nothing from the panel's data folder is served, nor from the user's key folders (`.ssh`, `.aws` and similar).
 
-## Consequências
+## Consequences
 
-- O painel passa a ter uma ferramenta própria no motor. Ela não muda o que o agente pode fazer: não lê, não escreve
-  e não sai da máquina. A chamada não pede permissão.
-- Uma conversa iniciada no terminal não tem a ferramenta. Ali vale só o que o painel reconhece sozinho.
-- Um relatório em HTML com gráfico feito por script abre sem o gráfico. O jeito de ver inteiro é abrir o arquivo
-  pelo sistema. Um botão para isso fica para depois.
+- The panel now has its own tool in the engine. It does not change what the agent can do: it does not read, does not
+  write and does not leave the machine. The call does not ask for permission.
+- A conversation started in the terminal does not have the tool. There, only what the panel recognizes on its own
+  applies.
+- An HTML report with a chart made by a script opens without the chart. The way to see it whole is to open the file
+  through the system. A button for this is left for later.
 
-## O que foi provado
+## What was proven
 
-| Ponto | Situação |
+| Point | Status |
 |---|---|
-| O agente entrega sozinho um arquivo feito para a pessoa, sem o pedido mandar | Provado com o Claude Code real em 25/11/2026 (`pnpm proof:engine deliver`): escreveu o relatório, entregou e não pediu permissão |
-| O painel serve o arquivo entregue | Provado na mesma rodada, e por testes do serviço |
-| O cartão na conversa e a aba | Núcleo testado. A tela tem o teste de ponta a ponta `e2e/deliverables.spec.ts` |
+| The agent delivers on its own a file made for the person, without the request telling it to | Proven with the real Claude Code on 25/11/2026 (`pnpm proof:engine deliver`): it wrote the report, delivered it and did not ask for permission |
+| The panel serves the delivered file | Proven in the same round, and by the service's tests |
+| The card in the conversation and the tab | Core tested. The screen has the end-to-end test `e2e/deliverables.spec.ts` |
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- **Reconhecer arquivo pelo tipo.** Erra para os dois lados e enche a conversa: um revisor de tela tira mais de cem
-  capturas numa rodada.
-- **Ler os links da resposta final do agente.** É texto livre. Qualquer link citado viraria entregável.
-- **Abrir o arquivo como `file://`.** O navegador recusa, a partir de uma página do painel.
+- **Recognizing a file by type.** It errs in both directions and floods the conversation: a screen reviewer takes more
+  than a hundred screenshots in a round.
+- **Reading the links in the agent's final answer.** It is free text. Any link mentioned would become a deliverable.
+- **Opening the file as `file://`.** The browser refuses it, from a panel page.

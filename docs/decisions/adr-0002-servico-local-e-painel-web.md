@@ -1,41 +1,41 @@
-# ADR-0002 — Serviço local separado do painel web
+# ADR-0002 — Local service separate from the web panel
 
-- **Estado:** aceita
-- **Data:** 25/11/2026
+- **Status:** accepted
+- **Date:** 25/11/2026
 
-## Contexto
+## Context
 
-Os agentes rodam por minutos ou horas e precisam continuar quando a janela fecha. Eles usam os repositórios, as
-ferramentas e as credenciais da máquina de quem pediu. O painel precisa servir, mais tarde, a outros devs e a quem não
-programa.
+The agents run for minutes or hours and need to keep going when the window closes. They use the repositories, the
+tools and the credentials of the machine of whoever asked. Later, the panel needs to serve other devs and people who
+do not program.
 
-## Decisão
+## Decision
 
-O Crowd Control tem duas peças, na máquina de cada pessoa:
+Crowd Control has two pieces, on each person's machine:
 
-- um **serviço local** em Node, dono das sessões, dos dados e das conexões;
-- um **painel web**, aberto no navegador, que só desenha e envia comandos.
+- a **local service** in Node, owner of the sessions, the data and the connections;
+- a **web panel**, opened in the browser, that only draws and sends commands.
 
-O serviço escuta apenas em `127.0.0.1`.
+The service listens only on `127.0.0.1`.
 
-A instalação fácil vem de uma **casca em Electron**, que entra na fase 3: instalador, ícone na bandeja, e nada mais.
-Ela sobe o serviço como processo à parte e abre o painel. O Electron foi escolhido para a casca porque já traz o
-Node, que o Agent SDK exige.
+Easy installation comes from an **Electron shell**, which arrives in phase 3: installer, tray icon, and nothing more.
+It starts the service as a separate process and opens the panel. Electron was chosen for the shell because it already
+ships Node, which the Agent SDK requires.
 
-## Consequências
+## Consequences
 
-- Fechar ou recarregar o painel não derruba agente nenhum.
-- O Agent SDK roda no ambiente dele, um processo Node, sem adaptação.
-- Até a casca existir, a instalação é coisa de dev: Node e um comando.
-- As peças nativas (banco e terminal) precisam ser recompiladas para o Electron, e o aplicativo passa de 100 MB.
-- Instalar sem aviso de segurança pede aplicativo assinado. Isso fica para a fase 6.
-- Um serviço local que roda comandos é alvo. Os controles de `docs/seguranca.md` entram na primeira fase.
+- Closing or reloading the panel does not bring down any agent.
+- The Agent SDK runs in its own environment, a Node process, without adaptation.
+- Until the shell exists, installation is a dev thing: Node and a command.
+- The native pieces (database and terminal) have to be rebuilt for Electron, and the app goes past 100 MB.
+- Installing without a security warning requires a signed app. This is left for phase 6.
+- A local service that runs commands is a target. The controls in `docs/seguranca.md` come in the first phase.
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- **Aplicativo Tauri desde o início.** O SDK exige Node, que no Tauri vira um binário auxiliar. O guia oficial só cobre
-  processo de vida curta, e manter agentes vivos ali seria trabalho nosso.
-- **Aplicativo Electron com tudo dentro do processo principal.** Amarra o ciclo de vida dos agentes ao da janela. O
-  Electron fica como casca, com o serviço num processo à parte.
-- **Servidor compartilhado que roda os agentes.** Os agentes precisam da máquina de cada pessoa. Um servidor que
-  comanda máquinas alheias também quebra a regra de segurança do projeto.
+- **Tauri app from the start.** The SDK requires Node, which in Tauri becomes a sidecar binary. The official guide only
+  covers short-lived processes, and keeping agents alive there would be our work.
+- **Electron app with everything inside the main process.** It ties the agents' lifecycle to the window's. Electron
+  stays as the shell, with the service in a separate process.
+- **Shared server that runs the agents.** The agents need each person's machine. A server that commands other people's
+  machines also breaks the project's security rule.

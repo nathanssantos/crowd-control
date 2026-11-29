@@ -1,45 +1,46 @@
-# ADR-0014 — Retomar uma conversa existente: continuar ou copiar
+# ADR-0014 — Resuming an existing conversation: continue or copy
 
-- **Estado:** aceita
-- **Não vale neste repositório desde a ADR-0029**
-- **Data:** 25/11/2026
+- **Status:** accepted
+- **Does not apply in this repository since ADR-0029**
+- **Date:** 25/11/2026
 
-## Contexto
+## Context
 
-Quem já usa o Claude Code no terminal tem conversas longas por repositório, com dias de contexto. O painel precisa
-continuar essas conversas, como o `/resume` do terminal, em vez de obrigar a começar do zero.
+Whoever already uses Claude Code in the terminal has long conversations per repository, with days of context. The
+panel needs to continue these conversations, like the terminal's `/resume`, instead of forcing a start from scratch.
 
-O SDK lista as conversas de uma pasta e retoma qualquer uma pelo identificador. Ele também sabe bifurcar: abrir uma
-conversa nova que começa com a história da antiga.
+The SDK lists the conversations of a folder and resumes any of them by identifier. It can also fork: open a new
+conversation that starts with the old one's history.
 
-Uma conversa é um arquivo de histórico. Dois processos escrevendo nele ao mesmo tempo, o terminal e o painel,
-embaralham a história.
+A conversation is a history file. Two processes writing to it at the same time, the terminal and the panel, scramble
+the history.
 
-## Decisão
+## Decision
 
-1. **Cada projeto tem um histórico de conversas no painel,** lido da pasta do projeto pela API do SDK.
-2. **Uma conversa entra no painel de dois jeitos,** e a pessoa escolhe:
-   - **continuar:** o painel segue a mesma conversa, com todo o contexto. Ela precisa estar fechada no terminal;
-   - **copiar:** o painel abre uma bifurcação. A original fica intacta.
-3. **A conversa retomada pode virar o agente do projeto.**
-4. **O painel avisa quando a conversa parece aberta em outro lugar.** O sinal é o arquivo ter mudado nos últimos dois
-   minutos. Nesse caso a opção sugerida é copiar.
-5. **O painel importa só as mensagens recentes** (as últimas 300), para a tela, e diz quantas ficaram de fora. O
-   agente continua com o contexto inteiro, que é do Claude Code.
-6. **Continuar a mesma conversa duas vezes abre a mesma sessão do painel.**
+1. **Each project has a conversation history in the panel,** read from the project's folder through the SDK's API.
+2. **A conversation enters the panel in two ways,** and the person chooses:
+   - **continue:** the panel follows the same conversation, with all the context. It needs to be closed in the
+     terminal;
+   - **copy:** the panel opens a fork. The original stays intact.
+3. **The resumed conversation can become the project's agent.**
+4. **The panel warns when the conversation seems open somewhere else.** The signal is the file having changed in the
+   last two minutes. In that case the suggested option is copy.
+5. **The panel imports only the recent messages** (the last 300), for the screen, and says how many were left out. The
+   agent keeps the whole context, which belongs to Claude Code.
+6. **Continuing the same conversation twice opens the same panel session.**
 
-## Consequências
+## Consequences
 
-- O primeiro uso do painel não joga fora o que a pessoa já construiu no terminal.
-- A pessoa vai e volta: o que o painel fizer fica na mesma conversa, que o terminal retoma depois.
-- O painel não consegue provar que uma conversa está fechada no terminal. O aviso é por indício, e a decisão é da
-  pessoa.
-- Importar o histórico de uma conversa muito grande leva alguns segundos (cerca de 10 s num arquivo de 1,6 GB,
-  medido em 25/11/2026).
+- The first use of the panel does not throw away what the person already built in the terminal.
+- The person goes back and forth: what the panel does stays in the same conversation, which the terminal resumes later.
+- The panel cannot prove that a conversation is closed in the terminal. The warning is by indication, and the decision
+  is the person's.
+- Importing the history of a very large conversation takes a few seconds (about 10 s for a 1.6 GB file, measured on
+  25/11/2026).
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- **Sempre copiar.** Evita o risco, mas a pessoa perde a continuidade com o terminal.
-- **Sempre continuar, sem aviso.** Embaralha a conversa de quem esqueceu o terminal aberto.
-- **Ler o arquivo de histórico direto.** O formato não é documentado. O painel usa só a API do SDK.
-- **Importar a conversa inteira.** Pesa na tela e não muda o que o agente sabe.
+- **Always copy.** It avoids the risk, but the person loses continuity with the terminal.
+- **Always continue, without a warning.** It scrambles the conversation of whoever forgot the terminal open.
+- **Reading the history file directly.** The format is not documented. The panel uses only the SDK's API.
+- **Importing the whole conversation.** It weighs on the screen and does not change what the agent knows.

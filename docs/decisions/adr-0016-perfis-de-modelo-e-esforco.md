@@ -1,72 +1,73 @@
-# ADR-0016 — Perfis de tarefa: qual modelo e qual esforço
+# ADR-0016 — Task profiles: which model and which effort
 
-- **Estado:** aceita
-- **Não vale neste repositório desde a ADR-0029**
-- **Data:** 25/11/2026
+- **Status:** accepted
+- **Does not apply in this repository since ADR-0029**
+- **Date:** 25/11/2026
 
-## Contexto
+## Context
 
-Modelo e esforço decidem a qualidade, a velocidade e o gasto de um agente. No terminal isso se escolhe com um comando,
-sessão por sessão, e o padrão vem da configuração da máquina. Num painel com vários agentes, a pessoa precisa de uma
-regra simples e visível: tarefa pesada no máximo, tarefa pequena sem desperdício.
+Model and effort decide an agent's quality, speed and spending. In the terminal this is chosen with a command, session
+by session, and the default comes from the machine's configuration. In a panel with several agents, the person needs a
+simple, visible rule: heavy tasks at the maximum, small tasks without waste.
 
-O SDK aceita o modelo e o esforço ao iniciar uma sessão e permite trocar os dois no meio dela. Ele também informa os
-modelos disponíveis e os níveis de esforço que cada um aceita.
+The SDK accepts the model and the effort when starting a session and allows changing both in the middle of it. It also
+reports the available models and the effort levels each one accepts.
 
-Prova de 25/11/2026: com os perfis padrão, o agente principal lançou dois subagentes sem que o pedido dissesse o
-nível. Ele pediu esforço `medium` para ler um título e `xhigh` para avaliar um documento.
+Proof of 25/11/2026: with the default profiles, the main agent launched two subagents without the request stating the
+level. It asked for `medium` effort to read a title and `xhigh` to evaluate a document.
 
-## Decisão
+## Decision
 
-1. **Dois perfis de tarefa,** guardados na configuração do painel:
+1. **Two task profiles,** kept in the panel's configuration:
 
-   | Perfil | Modelo | Esforço |
+   | Profile | Model | Effort |
    |---|---|---|
-   | Tarefa complexa | Opus | `high` |
-   | Tarefa simples | Opus | `medium` |
+   | "Tarefa complexa" ("Complex task") | Opus | `high` |
+   | "Tarefa simples" ("Simple task") | Opus | `medium` |
 
-   Os dois são editáveis. O perfil padrão de um pedido novo é o complexo.
-2. **Quem diz o motor é o pedido, e há um controle só.** Ele fica na caixa de escrever e no novo pedido: um botão
-   que mostra o modelo e o esforço do próximo pedido, com um menu de esforço e um de modelo. Os níveis que são os dos
-   dois perfis levam a etiqueta "tarefa complexa" e "tarefa simples". Um pedido sem escolha mantém o que a sessão já
-   tem. O cabeçalho da sessão só mostra o que está em uso. Em 25/11/2026 um segundo controle no cabeçalho, que fazia a
-   mesma coisa, saiu.
-3. **A sessão lembra a última escolha.** Mudar o perfil no meio troca o modelo e o esforço antes de entregar o pedido.
-4. **Qualquer par continua possível:** o menu escolhe o modelo e o esforço à mão. Quando o par é o de um perfil, a
-   sessão volta a seguir aquele perfil, e muda junto se o perfil mudar nas configurações.
-5. **O painel não adivinha a complexidade.** Ele não classifica o texto do pedido. Mais adiante, o botão de cada skill
-   poderá declarar o perfil dele (`docs/skills-e-setup.md`): lançar horas nasce simples, implementar nasce complexo.
-6. **O agente do projeto escolhe o nível de cada subagente.** No início da sessão, o painel entrega os dois perfis
-   ao agente principal, como instrução acrescentada ao fim das instruções do Claude Code. A cada subagente que
-   lança, ele decide se a tarefa delegada é complexa ou simples e passa o modelo e o esforço na chamada. É o que a
-   thread principal já faz no terminal.
-7. **O arquivo do tipo de agente vence o perfil.** Quando a definição em `.claude/agents` já fixa o modelo ou o
-   esforço, o agente principal mantém a definição.
-8. **O que vale é o observado.** A linha de identidade mostra o modelo e o esforço que o motor informou. Se o motor
-   reduzir o esforço pedido, a tela mostra o que está em uso e o que foi pedido.
+   Both are editable. The default profile of a new request is the complex one.
+2. **The request says the engine, and there is a single control.** It sits in the writing box and in the new request:
+   a button that shows the model and the effort of the next request, with an effort menu and a model menu. The levels
+   that are those of the two profiles carry the label "tarefa complexa" and "tarefa simples". A request without a
+   choice keeps what the session already has. The session header only shows what is in use. On 25/11/2026 a second
+   control in the header, which did the same thing, was removed.
+3. **The session remembers the last choice.** Changing the profile midway switches the model and the effort before
+   delivering the request.
+4. **Any pair is still possible:** the menu picks the model and the effort by hand. When the pair is that of a profile,
+   the session goes back to following that profile, and changes along with it if the profile changes in the settings.
+5. **The panel does not guess the complexity.** It does not classify the request's text. Later on, each skill's button
+   may declare its profile (`docs/skills-e-setup.md`): logging hours is born simple, implementing is born complex.
+6. **The project's agent chooses the level of each subagent.** At the start of the session, the panel hands the two
+   profiles to the main agent, as an instruction appended to the end of Claude Code's instructions. For each subagent
+   it launches, it decides whether the delegated task is complex or simple and passes the model and the effort in the
+   call. It is what the main thread already does in the terminal.
+7. **The agent type's file wins over the profile.** When the definition in `.claude/agents` already pins the model or
+   the effort, the main agent keeps the definition.
+8. **What counts is what is observed.** The identity line shows the model and the effort the engine reported. If the
+   engine lowers the requested effort, the screen shows what is in use and what was requested.
 
-## Consequências
+## Consequences
 
-- O gasto fica previsível: a pessoa sabe o que cada pedido vai usar antes de enviar.
-- Mudar o que um perfil significa alcança, na resposta seguinte, as sessões que rodam nele.
-- A escolha depende de a pessoa marcar o pedido. Um pedido pequeno enviado como complexo gasta mais do que precisava.
-- A escolha do nível de cada subagente é do agente principal. O painel mostra o que foi pedido e o que o motor
-  informou, e a pessoa vê quando um subagente rodou num nível que ela não esperava.
-- A instrução dos níveis entra quando a sessão inicia. Mudar os perfis alcança o agente principal na resposta
-  seguinte, e a escolha dos subagentes quando a sessão for retomada.
-- O padrão do painel passa por cima do modelo padrão da máquina. Para usar o padrão do Claude Code, o perfil aceita
-  "sem modelo definido".
+- The spending becomes predictable: the person knows what each request will use before sending it.
+- Changing what a profile means reaches, on the next answer, the sessions running on it.
+- The choice depends on the person marking the request. A small request sent as complex spends more than it needed.
+- The choice of each subagent's level belongs to the main agent. The panel shows what was requested and what the
+  engine reported, and the person sees when a subagent ran at a level they did not expect.
+- The levels instruction comes in when the session starts. Changing the profiles reaches the main agent on the next
+  answer, and the subagents' choice when the session is resumed.
+- The panel's default overrides the machine's default model. To use Claude Code's default, the profile accepts
+  "sem modelo definido" ("no model set").
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- **Um modelo só para tudo.** Ou gasta demais nas tarefas pequenas, ou entrega menos nas grandes.
-- **Classificar o pedido automaticamente.** Seria uma chamada de modelo fora do Claude Code, ou um palpite por tamanho
-  de texto. Um palpite errado custa caro nos dois sentidos, e a pessoa não veria por quê.
-- **Só o seletor de modelo e esforço, sem perfis.** Obriga a pensar em dois campos a cada pedido.
-- **O painel fixar o modelo e o esforço de cada tipo de subagente.** Criaria uma segunda fonte para o que os arquivos
-  do projeto já definem, e tiraria do agente principal a decisão que é dele.
+- **A single model for everything.** Either it spends too much on the small tasks, or it delivers less on the big ones.
+- **Classifying the request automatically.** It would be a model call outside Claude Code, or a guess by text length. A
+  wrong guess costs a lot in both directions, and the person would not see why.
+- **Only the model and effort selector, without profiles.** It forces thinking about two fields on every request.
+- **The panel pinning the model and the effort of each subagent type.** It would create a second source for what the
+  project's files already define, and it would take from the main agent the decision that is its own.
 
-## Mudança em 25/11/2026
+## Change on 25/11/2026
 
-O esforço padrão da tarefa complexa passou de `xhigh` para `high`. Quem quer mais esforço num pedido escolhe no botão do
-motor. As provas de antes desta data citam `xhigh`, que era o padrão então.
+The complex task's default effort went from `xhigh` to `high`. Whoever wants more effort on a request chooses it on the
+engine button. The proofs before this date mention `xhigh`, which was the default then.

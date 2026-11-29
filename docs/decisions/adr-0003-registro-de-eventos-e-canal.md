@@ -1,36 +1,37 @@
-# ADR-0003 — Registro de eventos como fonte do estado da tela
+# ADR-0003 — Event log as the source of the screen's state
 
-- **Estado:** aceita
-- **Data:** 25/11/2026
+- **Status:** accepted
+- **Date:** 25/11/2026
 
-## Contexto
+## Context
 
-O estado do painel muda o tempo todo e vem de vários lados: sessões, subagentes, fontes de tarefa. O painel abre e
-fecha, e pode haver várias abas. A tela não pode depender de ter estado aberta quando algo aconteceu.
+The panel's state changes all the time and comes from several sides: sessions, subagents, task sources. The panel
+opens and closes, and there can be several tabs. The screen cannot depend on having been open when something happened.
 
-## Decisão
+## Decision
 
-Todo fato vira um evento, gravado em ordem e nunca alterado. As telas são projeções desse registro.
+Every fact becomes an event, written in order and never changed. The screens are projections of this log.
 
-- O painel pede o retrato atual por HTTP e depois recebe os eventos novos por **WebSocket**, a partir do último que
-  viu.
-- Os comandos vão por **HTTP**.
-- A conversa completa de uma sessão não é copiada. Ela é lida do armazenamento do próprio Claude Code, pela API do
-  SDK. O registro guarda o que é do painel: estado, árvore, pendências, auditoria e uso.
+- The panel asks for the current snapshot over HTTP and then receives the new events over **WebSocket**, starting from
+  the last one it saw.
+- Commands go over **HTTP**.
+- A session's full conversation is not copied. It is read from Claude Code's own storage, through the SDK's API. The
+  log keeps what belongs to the panel: state, tree, pending items, audit and usage.
 
-## Consequências
+## Consequences
 
-- Recarregar, reconectar e abrir outra aba dão sempre a mesma tela.
-- Um fluxo gravado serve de teste, sem gastar token.
-- A auditoria já está no registro.
-- O registro cresce. Ele precisa de prazo de retenção e de compactação.
-- Ler a conversa pela API do SDK depende de ela devolver também as mensagens dos subagentes. Isso se confere na fase
-  0. Se não devolver, o registro passa a guardar uma cópia compacta.
+- Reloading, reconnecting and opening another tab always give the same screen.
+- A recorded flow serves as a test, without spending tokens.
+- The audit is already in the log.
+- The log grows. It needs a retention period and compaction.
+- Reading the conversation through the SDK's API depends on it also returning the subagents' messages. This is checked in phase
+  0. If it does not, the log starts keeping a compact copy.
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- **Estado só em memória, empurrado para a tela.** Perde tudo ao recarregar e não tem auditoria.
-- **Eventos por SSE.** Mais simples, e já traz retomada. Mas, sobre HTTP/1.1, o navegador limita a 6 conexões por
-  domínio. Com um fluxo aberto por aba, seis abas travariam os comandos. O terminal embutido também já pede WebSocket.
-- **Banco de tabelas mutáveis, sem registro.** Resolve a tela, mas perde a história, a auditoria e o teste por fluxo
-  gravado.
+- **State only in memory, pushed to the screen.** It loses everything on reload and has no audit.
+- **Events over SSE.** Simpler, and it already brings resumption. But over HTTP/1.1 the browser limits connections to 6
+  per domain. With one stream open per tab, six tabs would block the commands. The embedded terminal also already asks
+  for WebSocket.
+- **Database of mutable tables, without a log.** It solves the screen, but loses the history, the audit and the test by
+  recorded flow.

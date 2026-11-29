@@ -1,39 +1,41 @@
-# ADR-0012 — Guias: passos declarados, que conduzem a pessoa pela própria interface
+# ADR-0012 — Guides: declared steps that lead the person through the interface itself
 
-- **Estado:** aceita
-- **Não vale neste repositório desde a ADR-0029**
-- **Data:** 25/11/2026
+- **Status:** accepted
+- **Does not apply in this repository since ADR-0029**
+- **Date:** 25/11/2026
 
-## Contexto
+## Context
 
-O painel é para quem hoje usa o terminal e, mais tarde, para quem não programa. Uma tela com muitas áreas precisa
-ensinar a si mesma: onde pedir, onde responder, onde acompanhar. Um texto de ajuda separado não resolve, porque a
-pessoa tem que voltar à tela e achar o controle.
+The panel is for people who use the terminal today and, later, for people who do not program. A screen with many areas
+needs to teach itself: where to ask, where to answer, where to follow along. A separate help text does not solve it,
+because the person has to go back to the screen and find the control.
 
-## Decisão
+## Decision
 
-1. **Um botão "?" no cabeçalho** abre um menu com o que o painel faz. Cada entrada inicia um guia.
-2. **Um guia conduz pela interface real,** passo a passo, até a pessoa disparar a função que escolheu. Cada passo
-   aponta um controle de verdade e escurece o resto.
-3. **O passo avança quando a pessoa faz a coisa.** A tela emite um sinal no caminho real do código (o diálogo abriu, o
-   anexo entrou, o pedido foi enviado), e o guia escuta. O guia nunca age pela pessoa nem envia nada sozinho.
-4. **Guia é dado.** Um guia é uma lista de passos declarada num arquivo. Guia novo não pede código de tela.
-5. **Na primeira execução,** o guia "Primeiros passos" se oferece sozinho, uma vez.
-6. **O motor do guia é próprio,** sobre os componentes de `packages/ui`. Não entra biblioteca de tour.
+1. **A "?" button in the header** opens a menu with what the panel does. Each entry starts a guide.
+2. **A guide leads through the real interface,** step by step, until the person triggers the function they chose. Each
+   step points at a real control and darkens the rest.
+3. **The step advances when the person does the thing.** The screen emits a signal on the real code path (the dialog
+   opened, the attachment went in, the request was sent), and the guide listens. The guide never acts for the person
+   nor sends anything on its own.
+4. **A guide is data.** A guide is a list of steps declared in a file. A new guide does not ask for screen code.
+5. **On the first run,** the "Primeiros passos" ("First steps") guide offers itself on its own, once.
+6. **The guide engine is our own,** on top of the components of `packages/ui`. No tour library comes in.
 
-## Consequências
+## Consequences
 
-- A ajuda e a função são a mesma tela. Quem termina o guia já fez o que queria.
-- Os guias quebram se um controle some. O alvo de cada passo é um atributo próprio no elemento, e um teste percorre os
-  guias principais.
-- O motor é mais um pedaço de código para manter, pequeno: uma função pura de passos e um componente de destaque.
-- Os guias funcionam no modo de demonstração, que é onde são testados.
+- The help and the function are the same screen. Whoever finishes the guide has already done what they wanted.
+- The guides break if a control disappears. The target of each step is a dedicated attribute on the element, and a
+  test walks through the main guides.
+- The engine is one more piece of code to maintain, a small one: a pure function of steps and a highlight component.
+- The guides work in demo mode, which is where they are tested.
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- **Biblioteca de tour pronta.** Traz folha de estilo própria, fora dos tokens do painel, e o controle de foco e de
-  leitor de tela fica por conta dela. Algumas das mais conhecidas têm licença que não serve.
-- **Página de ajuda com texto e imagens.** Envelhece a cada mudança de tela e não conduz ninguém.
-- **Tour que só mostra balões, com "próximo" em todo passo.** A pessoa chega ao fim sem ter feito nada.
-- **Assistente que executa a ação pela pessoa.** Esconde o controle que ela precisa aprender, e mandar um pedido em
-  nome dela não é papel de um guia.
+- **Ready-made tour library.** It brings its own stylesheet, outside the panel's tokens, and focus and screen reader
+  control is left to it. Some of the best known have a license that does not fit.
+- **Help page with text and images.** It ages with every screen change and leads nobody.
+- **A tour that only shows balloons, with "next" on every step.** The person reaches the end without having done
+  anything.
+- **An assistant that performs the action for the person.** It hides the control they need to learn, and sending a
+  request on their behalf is not a guide's role.

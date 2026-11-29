@@ -1,64 +1,65 @@
-# ADR-0017 — O loop é lido por uma ponte, com o código da própria skill
+# ADR-0017 — The loop is read by a bridge, with the skill's own code
 
-- **Estado:** aceita, provisória
-- **Data:** 25/11/2026
+- **Status:** accepted, provisional
+- **Date:** 25/11/2026
 
-## Contexto
+## Context
 
-O loop é o fluxo que mais importa mostrar. O registro dele já tem tudo: itens, raia, dependências, estado, modo e
-perguntas. Mas o script do loop só responde em texto para pessoas. A saída em JSON é uma melhoria pedida no
-repositório das skills (`docs/skills-e-setup.md`), e ainda não existe.
+The loop is the flow that matters most to show. Its record already has everything: items, lane, dependencies, state,
+mode and questions. But the loop's script only answers in text for people. JSON output is an improvement requested in
+the skills repository (`docs/skills-e-setup.md`), and it does not exist yet.
 
-A regra da ADR-0005 proíbe o painel de reimplementar o que um script de skill faz. Ler o arquivo do registro por
-conta própria quebraria essa regra em dois pontos: o formato da tabela e a decisão do que pode começar agora, que
-depende do modo e do limite por raia.
+The rule of ADR-0005 forbids the panel from reimplementing what a skill's script does. Reading the record file on its
+own would break this rule at two points: the table format and the decision of what can start now, which depends on
+the mode and on the limit per lane.
 
-## Decisão
+## Decision
 
-1. **Uma ponte pequena, em Python, dentro do serviço** (`apps/daemon/bridge/loop_ledger.py`). Ela carrega o
-   `ledger.py` da skill instalada e chama as funções dele: ler o registro, listar os itens, dizer o que pode começar,
-   o que está travado e qual é o modo. A ponte só converte a resposta em JSON.
-2. **A skill usada é a mesma que o Claude Code usa:** a cópia pessoal, se existir, senão a do projeto.
-3. **Nenhuma regra do loop mora no painel.** O que pode começar agora vem de `ready_items`, da skill.
-4. **A ponte lê, e escreve só o que a pessoa clicou.** Dar um item como concluído, reabrir ou descartar um item usa o
-   comando `mark` da skill. Dar o loop inteiro como concluído grava `status: DONE` e a hora do fim com as funções de
-   escrita da própria skill; reabrir grava `PAUSED`. O painel nunca edita o arquivo por conta própria. Pausar com
-   pergunta, retomar e trocar o modo passaram para a tela, com a mesma trava, na
+1. **A small bridge, in Python, inside the service** (`apps/daemon/bridge/loop_ledger.py`). It loads the installed
+   skill's `ledger.py` and calls its functions: read the record, list the items, say what can start, what is blocked
+   and what the mode is. The bridge only converts the answer into JSON.
+2. **The skill used is the same one Claude Code uses:** the personal copy, if it exists, otherwise the project's.
+3. **No loop rule lives in the panel.** What can start now comes from `ready_items`, from the skill.
+4. **The bridge reads, and writes only what the person clicked.** Marking an item as done, reopening or discarding an
+   item uses the skill's `mark` command. Marking the whole loop as done writes `status: DONE` and the end time with
+   the skill's own write functions; reopening writes `PAUSED`. The panel never edits the file on its own. Pausing with
+   a question, resuming and changing the mode moved to the screen, with the same lock, in
    [ADR-0021](adr-0021-pausar-retomar-e-trocar-o-modo-pela-tela.md).
-5. **Loop que está rodando não se altera pela tela.** Se a última batida é recente, pelo limite que a skill declara, o
-   painel recusa a mudança: há uma sessão conduzindo aquele registro.
-6. **O serviço lê de novo só quando um registro muda.** A lista fica guardada por nome, data e tamanho de cada arquivo.
-7. **Quando a skill ganhar a saída em JSON, a ponte sai.** O contrato (`loopLedgerSchema`) fica igual.
+5. **A loop that is running is not changed from the screen.** If the last heartbeat is recent, by the limit the skill
+   declares, the panel refuses the change: there is a session driving that record.
+6. **The service reads again only when a record changes.** The list is kept by the name, date and size of each file.
+7. **When the skill gets JSON output, the bridge goes away.** The contract (`loopLedgerSchema`) stays the same.
 
-A única leitura que a ponte faz por conta própria é a tabela de perguntas, que a skill não expõe em função.
+The only reading the bridge does on its own is the questions table, which the skill does not expose as a function.
 
-## O estado de um loop, como a tela mostra
+## A loop's state, as the screen shows it
 
-O campo `status` do registro não basta: um loop largado sem fechar continua dizendo `RUNNING` por semanas. A regra,
-numa função só (`loopStatus`, em `packages/core`), usada pela lista, pela tela do loop e pelo vigia:
+The record's `status` field is not enough: a loop abandoned without closing keeps saying `RUNNING` for weeks. The rule,
+in a single function (`loopStatus`, in `packages/core`), used by the list, the loop screen and the watcher:
 
-| No registro | Na tela |
+| In the record | On the screen |
 |---|---|
-| `RUNNING` com batida dentro do limite da skill (6 minutos) | Rodando |
-| `RUNNING` sem batida recente | Parado, com a data da última batida |
-| `PAUSED` mexido nos últimos 14 dias | Pausado, espera você |
-| `PAUSED` mais antigo | Pausado, com a data |
-| `DONE`, com ou sem texto depois | Concluído |
-| `PLANEJADO` ou `PLANNED` | Planejado |
-| Sem o campo | Sem estado |
-| Qualquer outro texto | O texto, só com a primeira letra maiúscula |
+| `RUNNING` with a heartbeat within the skill's limit (6 minutes) | "Rodando" ("Running") |
+| `RUNNING` without a recent heartbeat | "Parado" ("Stopped"), with the date of the last heartbeat |
+| `PAUSED` touched in the last 14 days | "Pausado, espera você" ("Paused, waiting for you") |
+| `PAUSED` older | "Pausado" ("Paused"), with the date |
+| `DONE`, with or without text after it | "Concluído" ("Done") |
+| `PLANEJADO` or `PLANNED` | "Planejado" ("Planned") |
+| Without the field | "Sem estado" ("No state") |
+| Any other text | The text, with only the first letter capitalized |
 
-## Consequências
+## Consequences
 
-- O grafo do loop funciona hoje, sem mudar o repositório das skills.
-- A ponte depende do nome de doze funções e de duas constantes do `ledger.py`. Se a skill renomear uma, a ponte falha com erro claro, e a
-  tela mostra "a skill do loop não respondeu como esperado". Ela nunca mostra dado errado em silêncio.
-- O serviço passa a precisar de `python3`, que a própria skill já exige.
-- Medido no projeto de referência: 47 loops listados em 0,15 s.
+- The loop's graph works today, without changing the skills repository.
+- The bridge depends on the names of twelve functions and two constants of `ledger.py`. If the skill renames one, the bridge fails with a clear error, and the
+  screen shows "a skill do loop não respondeu como esperado" ("the loop skill did not answer as expected"). It never
+  shows wrong data in silence.
+- The service now needs `python3`, which the skill itself already requires.
+- Measured on the reference project: 47 loops listed in 0.15 s.
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- **Ler o arquivo do registro no serviço.** Duplica o formato e a regra do que pode começar.
-- **Esperar a saída em JSON da skill.** Deixa o fluxo mais pedido sem tela, por uma mudança que depende de outro
-  repositório.
-- **Ler a saída de texto do script.** O texto é para pessoas e muda sem aviso.
+- **Reading the record file in the service.** It duplicates the format and the rule of what can start.
+- **Waiting for the skill's JSON output.** It leaves the most requested flow without a screen, for a change that
+  depends on another repository.
+- **Reading the script's text output.** The text is for people and changes without warning.

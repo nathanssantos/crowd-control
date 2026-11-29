@@ -1,47 +1,50 @@
-# ADR-0008 — Vários projetos numa máquina: isolamento por projeto, arbitragem pela máquina
+# ADR-0008 — Several projects on one machine: isolation per project, arbitration by the machine
 
-- **Estado:** aceita. O mecanismo da fila se confirma na fase 0
-- **Data:** 25/11/2026
+- **Status:** accepted. The queue mechanism is confirmed in phase 0
+- **Date:** 25/11/2026
 
-## Contexto
+## Context
 
-O painel orquestra vários projetos ao mesmo tempo. Cada projeto tem as suas skills, as suas regras e as suas fontes.
-Todos disputam a mesma máquina e o mesmo plano do Claude: dois portões inteiros juntos deixam a máquina lenta, dois
-testes de ponta a ponta podem usar as mesmas portas, e todas as sessões gastam o mesmo limite.
+The panel orchestrates several projects at the same time. Each project has its own skills, its own rules and its own
+sources. They all compete for the same machine and the same Claude plan: two full gates together make the machine
+slow, two end-to-end tests can use the same ports, and every session spends the same limit.
 
-O modo de um loop já limita os agentes dentro daquele loop. Nada limita a soma entre projetos.
+A loop's mode already limits the agents inside that loop. Nothing limits the sum across projects.
 
-## Decisão
+## Decision
 
-1. **Isolamento por projeto.** Toda sessão nasce no diretório de um projeto e carrega só a configuração dele. Política
-   de permissão, fontes, ações, loops e worktrees são do projeto.
-2. **Uma visão para todos.** A caixa de atenção, a árvore de agentes, a lista de tarefas e o plano são únicos. Todo
-   item diz de que projeto vem.
-3. **Orçamento da máquina.** Há um teto de sessões e de agentes ao mesmo tempo, somando todos os projetos. Ele vale por
-   cima do modo de cada loop.
-4. **Fila de trabalho pesado.** Os comandos pesados vêm do adaptador de cada projeto. O projeto declara os recursos
-   exclusivos de cada um (portas, contêineres). O serviço local segura a chamada até o recurso ficar livre.
+1. **Isolation per project.** Every session is born in a project's directory and loads only its configuration.
+   Permission policy, sources, actions, loops and worktrees belong to the project.
+2. **One view for all.** The attention box, the agent tree, the task list and the plan are single. Every item says
+   which project it comes from.
+3. **Machine budget.** There is a ceiling of sessions and agents at the same time, summing all projects. It applies on
+   top of each loop's mode.
+4. **Heavy work queue.** The heavy commands come from each project's adapter. The project declares the exclusive
+   resources of each one (ports, containers). The local service holds the call until the resource is free.
 
-## Consequências
+## Consequences
 
-- Dá para tocar vários projetos sem um derrubar o teste do outro.
-- O tempo medido de um portão volta a ser confiável, porque ele não divide a máquina com outro.
-- Uma sessão na fila parece parada. A árvore precisa dizer "na fila da máquina", com o que ela espera.
-- Sessão aberta no terminal fica fora da fila. O painel só avisa quando ela colide com outra.
-- O projeto precisa declarar os recursos exclusivos. Sem a declaração, a fila usa a regra padrão: um trabalho pesado
-  por vez.
+- Several projects can run without one bringing down the other's test.
+- A gate's measured time becomes reliable again, because it does not share the machine with another.
+- A session in the queue looks stopped. The tree needs to say "na fila da máquina" ("in the machine's queue"), with
+  what it is waiting for.
+- A session open in the terminal stays outside the queue. The panel only warns when it collides with another.
+- The project needs to declare the exclusive resources. Without the declaration, the queue uses the default rule: one
+  heavy job at a time.
 
-## A confirmar na fase 0
+## To confirm in phase 0
 
-A chamada fica presa na função de permissão (`canUseTool`), que a documentação diz poder ficar pendente sem prazo. As
-funções de hook têm prazo e não servem para segurar. Falta confirmar:
+The call is held in the permission function (`canUseTool`), which the documentation says can stay pending with no
+deadline. Hook functions have a deadline and cannot be used to hold. Still to confirm:
 
-- Se um hook `PreToolUse` consegue mandar para a função de permissão um comando que uma regra do projeto já
-  liberou. Se não conseguir, a alternativa é negar a chamada com a mensagem "na fila", e avisar a sessão quando o
-  recurso ficar livre.
+- Whether a `PreToolUse` hook can send to the permission function a command that a project rule already allowed. If it
+  cannot, the alternative is to deny the call with the message "na fila" ("in the queue"), and notify the session when
+  the resource is free.
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- **Um serviço local por projeto.** Isola bem, mas ninguém enxerga a soma. A colisão entre projetos seguiria sem dono.
-- **Só avisar da colisão, sem fila.** Mais simples, mas deixa para a pessoa o trabalho que o painel existe para tirar.
-- **Deixar o limite só com o modo do loop.** O modo não sabe que existe outro projeto rodando.
+- **One local service per project.** It isolates well, but nobody sees the sum. The collision between projects would
+  remain without an owner.
+- **Only warning about the collision, without a queue.** Simpler, but it leaves to the person the work the panel exists
+  to take away.
+- **Leaving the limit only to the loop's mode.** The mode does not know another project is running.
