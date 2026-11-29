@@ -495,6 +495,9 @@ accessibility and automation (apps and windows), screen recording (only if it ne
   microphone used to stay open even with the wake phrase off. Now it is open only while one of the two says so.
   - **"Escutar o Ei {nome}"** (wake listening) is the `wakeByVoice` setting. On, the microphone is open only to wait for
     the wake phrase. Off, the microphone is closed, unless a call is on.
+  - On, the wake listener runs from service start, with no click and no face open. The service asks for the microphone
+    each time the listener starts: at start, when the voice comes back, when the hours begin. Before this, only a click
+    asked, and a permission never granted (a new helper build loses it) left the listener waiting in silence.
   - **"Ligação"** (the call) is the open conversation. You speak freely, with no wake phrase, and the answers are
     spoken. It turns on by a tap, or by itself when the wake phrase is heard. It ends after the silence of the
     conversation (`conversationIdleSeconds`), with a closing phrase, or with another tap. Holding the button speaks one
