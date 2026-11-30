@@ -5,11 +5,11 @@ import {
   DEFAULT_ASSISTANT_SETTINGS,
 } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
-import type { Brain, BrainEvent, BrainTurn, VoiceCommand } from './ports.ts';
+import type { VoiceCommand } from './ports.ts';
 import { createAssistantRuntime } from './runtime.ts';
 import { createScriptedVoice } from './scripted.ts';
 import { createSharedVoice } from './shared-voice.ts';
-import { manualClock, sequentialIds } from './testing.ts';
+import { manualClock, recordingBrain, sequentialIds } from './testing.ts';
 
 const SHOP = 'shop';
 const DOCS = 'docs';
@@ -17,35 +17,13 @@ const THINKING = 600;
 const SAYING = 900;
 const LONG_ANSWER = 'Esta é uma resposta longa o bastante para ainda estar sendo falada.';
 
-function manualBrain() {
-  const listeners = new Set<(event: BrainEvent) => void>();
-  const sent: BrainTurn[] = [];
-  const brain: Brain = {
-    listen: (listener) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    send: (turn) => sent.push(turn),
-    interrupt: () => undefined,
-  };
-  return {
-    brain,
-    sent,
-    emit: (event: BrainEvent) => {
-      for (const listener of [...listeners]) listener(event);
-    },
-  };
-}
-
 function twoWindows() {
   const clock = manualClock();
   const voice = createScriptedVoice({ clock, newId: sequentialIds('heard') });
   const shared = createSharedVoice(voice, { firstOwner: SHOP });
   const newId = sequentialIds('id');
   const face = (laneId: string, settings: AssistantSettings) => {
-    const brain = manualBrain();
+    const brain = recordingBrain();
     const statuses: AssistantStatus[] = [];
     const captions = new Map<string, AssistantCaption>();
     const runtime = createAssistantRuntime({

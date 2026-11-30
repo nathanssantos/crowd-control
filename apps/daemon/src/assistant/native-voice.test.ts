@@ -1,12 +1,9 @@
 import {
-  type Brain,
-  type BrainEvent,
-  type BrainTurn,
   createScriptedBrain,
   type VoiceCommand,
   type VoiceEvent,
 } from '@crowd-control/assistant-runtime';
-import { manualClock } from '@crowd-control/assistant-runtime/testing';
+import { manualClock, recordingBrain } from '@crowd-control/assistant-runtime/testing';
 import type {
   PipelineSettings,
   WakeDiagnosticsEvent,
@@ -642,28 +639,6 @@ describe('the real voice pipeline in the native mode', () => {
   });
 });
 
-function manualBrain() {
-  const listeners = new Set<(event: BrainEvent) => void>();
-  const sent: BrainTurn[] = [];
-  const brain: Brain = {
-    listen: (listener) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    send: (turn) => sent.push(turn),
-    interrupt: () => undefined,
-  };
-  return {
-    brain,
-    sent,
-    emit: (event: BrainEvent) => {
-      for (const listener of [...listeners]) listener(event);
-    },
-  };
-}
-
 function heardFromThePerson(text: string): VoiceEvent {
   return {
     kind: 'utterance',
@@ -680,7 +655,7 @@ function heardFromThePerson(text: string): VoiceEvent {
 describe('one face per VS Code window', () => {
   async function twoWindows() {
     const voice = fakeVoice();
-    const brain = manualBrain();
+    const brain = recordingBrain();
     const bench = createTestBench();
     const shop = join(bench.projectPath, 'shop');
     const garage = join(bench.projectPath, 'garage');

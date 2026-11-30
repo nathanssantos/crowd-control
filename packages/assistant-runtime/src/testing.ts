@@ -1,4 +1,4 @@
-import type { RuntimeClock } from './ports.ts';
+import type { Brain, BrainEvent, BrainTurn, RuntimeClock } from './ports.ts';
 
 export interface ManualClock extends RuntimeClock {
   advance: (milliseconds: number) => void;
@@ -49,5 +49,33 @@ export function sequentialIds(prefix = 'id'): () => string {
   return () => {
     count += 1;
     return `${prefix}-${String(count)}`;
+  };
+}
+
+export interface RecordingBrain {
+  brain: Brain;
+  sent: BrainTurn[];
+  emit: (event: BrainEvent) => void;
+}
+
+export function recordingBrain(): RecordingBrain {
+  const listeners = new Set<(event: BrainEvent) => void>();
+  const sent: BrainTurn[] = [];
+  const brain: Brain = {
+    listen: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    send: (turn) => sent.push(turn),
+    interrupt: () => undefined,
+  };
+  return {
+    brain,
+    sent,
+    emit: (event) => {
+      for (const listener of [...listeners]) listener(event);
+    },
   };
 }
