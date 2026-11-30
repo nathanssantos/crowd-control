@@ -1,6 +1,6 @@
 import { captureLevel, reconcileCapture, setMicrophone, setOutput } from './capture.ts';
 import { holderOf } from './mapping.ts';
-import { type PipelineContext, VOICE_PROCESSING } from './pipelineContext.ts';
+import { type AudioDevices, type PipelineContext, VOICE_PROCESSING } from './pipelineContext.ts';
 import { DUCK_LEVEL, type WindowEvent } from './pipelineTypes.ts';
 import { abandonSpeeches, finishSpeech, pressed, released } from './talk.ts';
 
@@ -18,6 +18,17 @@ function relayTiming(context: PipelineContext, { speech, from, until }: Playback
   void context.callVoice('playback.timing', body);
 }
 
+function describeDevice(device: AudioDevices['input']): string {
+  return device === null ? 'none' : `${device.name} (${device.transport})`;
+}
+
+function audioDevicesChanged(context: PipelineContext, devices: AudioDevices): void {
+  context.state.audioDevices = devices;
+  context.options.logger.info?.(
+    `audio devices: input ${describeDevice(devices.input)}, output ${describeDevice(devices.output)}`,
+  );
+}
+
 export async function applyHelperState(context: PipelineContext): Promise<void> {
   const { state, options, callHelper } = context;
   const hello = await callHelper('helper.hello');
@@ -33,6 +44,8 @@ export async function applyHelperState(context: PipelineContext): Promise<void> 
   await callHelper('play.setVolume', { volume: state.speechVolume });
   if (state.ducked) await callHelper('play.duck', { level: DUCK_LEVEL });
   await callHelper('capture.setVoiceProcessing', { voiceProcessing: VOICE_PROCESSING });
+  const devices = await callHelper('audio.devices');
+  if (devices !== undefined) audioDevicesChanged(context, devices);
 }
 
 function emitWindow({ windowListeners }: PipelineContext, event: WindowEvent): void {
@@ -67,6 +80,9 @@ function windowAndInputSubscriptions(context: PipelineContext): (() => void)[] {
       context.emit(
         next === null ? { kind: 'microphone_released' } : { kind: 'microphone_taken', by: next },
       );
+    }),
+    helper.on('audio.devicesChanged', (devices) => {
+      audioDevicesChanged(context, devices);
     }),
     helper.on('hotkey.pressed', () => {
       pressed(context);

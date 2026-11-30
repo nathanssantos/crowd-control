@@ -38,6 +38,7 @@ export interface PipelineSettings {
 
 export interface PipelineLogger {
   warn(message: string): void;
+  info?(message: string): void;
 }
 
 export interface Hotkey {
@@ -63,6 +64,8 @@ export interface PipelineDiagnostics {
   pushToTalk: 'none' | 'hold' | 'tap';
   pendingSpeeches: string[];
   playbackSampleRate: number;
+  inputDevice: string | null;
+  outputDevice: string | null;
 }
 
 export interface ShowWindow {

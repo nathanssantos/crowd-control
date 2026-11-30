@@ -3,6 +3,8 @@ import type {
   CommandParams,
   CommandResult,
 } from '@crowd-control/assistant-helper-client';
+
+export type AudioDevices = CommandResult<'audio.devices'>;
 import type { VoiceEvent } from '@crowd-control/assistant-runtime';
 import type {
   HealthEvent,
@@ -59,6 +61,7 @@ export interface PipelineState {
   pressedAt: number;
   speechOpen: boolean;
   holder: string | null;
+  audioDevices: AudioDevices | null;
   playbackSampleRate: number;
   configured: string;
   captureChain: Promise<void>;
@@ -124,6 +127,7 @@ function initialState(): PipelineState {
     pressedAt: 0,
     speechOpen: false,
     holder: null,
+    audioDevices: null,
     playbackSampleRate: 16_000,
     configured: '',
     captureChain: Promise.resolve(),
