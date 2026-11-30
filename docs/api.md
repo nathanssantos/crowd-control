@@ -61,7 +61,7 @@ accounts and settings, observes the terminal sessions, reads loops and sources a
 | `POST /api/terminal-sessions/:terminalId/account-changed` | `AccountChangedBody`: `{ fromAccountId, toAccountId, reason }` | 204. The extension says it reopened the session on another account. Records `terminal.account_changed`, which shows on the session and never plays an alert. 404 for a target account that does not exist |
 | `POST /api/events/ticket` | — | `EventsTicket`: `{ ticket, expiresAt }`. A ticket to open the event channel once, within 30 seconds |
 | `POST /api/terminals/:terminalId/closed` | `CloseTerminalBody`: `{ end: 'exited', exitCode }` or `{ end: 'panel_closed' }` | 204. Records `terminal.closed`. 404 for a terminal that was not opened, 400 for one that already ended |
-| `POST /api/assistant/talk` | `TalkBody`: `{ action }`, `press`, `release` or `tap` | 204. 409 with `error: 'unavailable'` without the voice or the brain. The call button. A `tap`, or a `release` less than 350 ms after the `press`, turns the call on or hangs it up: on, the conversation is open and the microphone hears anything said. A held `press` speaks one phrase, with or without a call: the microphone opens for it and, with no call and wake listening off, closes again once it is heard. The answer is spoken |
+| `POST /api/assistant/talk` | `TalkBody`: `{ action }`, `press`, `release` or `tap` | 204. 409 with `error: 'unavailable'` without the voice or the brain. The call button. A `tap`, or a `release` less than 350 ms after the `press`, turns the call on or hangs it up: on, the conversation is open and the microphone hears anything said. Hanging up closes the microphone at once, but what was already said is still finished, captioned and answered, once; nothing said after it is heard. A held `press` speaks one phrase, with or without a call: the microphone opens for it and, with no call and wake listening off, closes again once it is heard. The answer is spoken |
 | `POST /api/assistant/mute` | `MuteBody`: `{ muted }` | `{ status }`. Closes the microphone: `muted: true` turns wake listening (`wakeByVoice`) off, hangs up the call, silences the voice and drops the requests waiting for the turn; `muted: false` turns wake listening on. Talking and dictating still work on a closed microphone |
 | `POST /api/assistant/stop` | — | 204. Silences the voice. The rest of the answer goes to the caption |
 | `POST /api/assistant/interrupt` | — | 204. While the assistant's own turn runs (no project conversation attached), silences the voice, interrupts that turn and drops what waited for it. Otherwise it only silences the voice, like `stop` |
@@ -109,6 +109,10 @@ reports it through the port's `microphone_health` event. Without the brain, the 
 - **The call button** holds the voice's push-to-talk through the port's `talk` command. A quick press is a call tap:
   the runtime sends `cancel_hold`, and the voice drops the hold without closing it as a phrase. The helper's global
   shortcut holds the same way, without going through the service.
+- **A hang-up** sends `follow_up` with `seconds: null` and `keepCapturedSpeech: true`. The voice closes a tap the person
+  is speaking in with `ptt.close` instead of `ptt.cancel`, and opens no continuation for what is still being
+  transcribed. The runtime takes an utterance after the hang-up only when its speech ended before it. Muting keeps
+  dropping it.
 - **The microphone is open only** while wake listening is on, a call is on, or a hold or a dictation lasts. A running
   turn alone does not open it. The runtime never sends `mute` to the voice: a closed microphone is `close_microphone`.
 - **The volume** (`speechVolume`, from 0 to 1) goes to the voice through the `volume` command. With the voice off

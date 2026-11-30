@@ -19,6 +19,10 @@ interface PushToTalkOpening {
   continuation?: boolean;
 }
 
+interface FollowUpClosing {
+  keepCapturedSpeech?: boolean;
+}
+
 export function endPushToTalk(
   context: PipelineContext,
   command: 'ptt.close' | 'ptt.cancel' | null,
@@ -38,6 +42,7 @@ function openPushToTalk(
   }: PushToTalkOpening,
 ): void {
   context.state.pushToTalk = mode;
+  context.state.hungUp = false;
   const glossary = context.options.settings().glossary;
   void context.callVoice(
     'ptt.open',
@@ -96,7 +101,7 @@ export function openFollowUp(context: PipelineContext): void {
 
 export function openContinuation(context: PipelineContext): void {
   const { state, pending } = context;
-  if (state.muted || state.pushToTalk !== 'none' || pending.size > 0) return;
+  if (state.hungUp || state.muted || state.pushToTalk !== 'none' || pending.size > 0) return;
   state.continuationTap = true;
   openPushToTalk(context, {
     mode: 'tap',
@@ -119,11 +124,27 @@ export function pauseFollowUpForSpeech(context: PipelineContext): void {
   if (state.pushToTalk === 'tap') endPushToTalk(context, 'ptt.cancel');
 }
 
-export function closeFollowUp(context: PipelineContext): void {
+function hangUp(context: PipelineContext): void {
+  const { state } = context;
+  const listening = (state.followUpTap || state.continuationTap) && state.pushToTalk === 'tap';
+  state.hungUp = true;
+  state.followUpTap = false;
+  state.continuationTap = false;
+  if (listening) endPushToTalk(context, state.speechOpen ? 'ptt.close' : 'ptt.cancel');
+}
+
+export function closeFollowUp(
+  context: PipelineContext,
+  { keepCapturedSpeech = false }: FollowUpClosing = {},
+): void {
   const { state } = context;
   state.followUpUntil = null;
   state.cancelFollowUpOpen?.();
   state.cancelFollowUpOpen = null;
+  if (keepCapturedSpeech) {
+    hangUp(context);
+    return;
+  }
   if (state.followUpTap && state.pushToTalk === 'tap') endPushToTalk(context, 'ptt.cancel');
   state.followUpTap = false;
 }

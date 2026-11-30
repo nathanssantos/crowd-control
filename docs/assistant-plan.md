@@ -502,7 +502,8 @@ accessibility and automation (apps and windows), screen recording (only if it ne
   - **"Ligação"** (the call) is the open conversation. You speak freely, with no wake phrase, and the answers are
     spoken. It turns on by a tap, or by itself when the wake phrase is heard. It ends after the silence of the
     conversation (`conversationIdleSeconds`), with a closing phrase, or with another tap. Holding the button speaks one
-    phrase and lets go, with or without a call.
+    phrase and lets go, with or without a call. A tap that hangs up keeps what was already said: it is transcribed and
+    answered, even when the call was opened only to say it.
   - After the call, the microphone follows wake listening: only the wake phrase, or closed.
   - There is no mute control anymore. The status `muted` means nothing keeps the microphone open. The mute route and
     the assistant's own "stop hearing" tool turn wake listening off and hang up.

@@ -41,6 +41,7 @@ export const HEARD_NOTHING_MS = 2500;
 export const CONTINUE_WINDOW_MS = 1000 * 4; // 4 s
 export const QUICK_ANSWER_END_OF_SPEECH_MS = 400;
 export const HOURS_CHECK_MS = 1000 * 60; // 1 min
+export const HANG_UP_AUDIO_SLACK_MS = 1000;
 const VOLUME_STEP = 0.2;
 const VOLUME_STEPS = 100;
 
@@ -178,6 +179,7 @@ interface Core {
   talk: Talk;
   conversation: Conversation;
   conversationTitle: string | null;
+  hungUpAt: number | null;
   beforeSpeech: Phase | null;
   continuable: Continuable | null;
   continuing: boolean;
@@ -223,6 +225,7 @@ function createCore(options: AssistantRuntimeOptions): Core {
     talk: 'none',
     conversation: 'asleep',
     conversationTitle: null,
+    hungUpAt: null,
     beforeSpeech: null,
     continuable: null,
     continuing: false,
@@ -511,15 +514,22 @@ function keepListeningThroughTheTurn(core: Core): void {
 
 function openConversation(core: Core): void {
   core.conversation = 'open';
+  core.hungUpAt = null;
   armWindow(core);
 }
 
-function fallAsleep(core: Core, sleep: { tone: boolean }): void {
+function fallAsleep(core: Core, sleep: { tone: boolean; keepCapturedSpeech?: boolean }): void {
   if (core.conversation !== 'open') return;
+  const keepCapturedSpeech = sleep.keepCapturedSpeech === true;
   core.conversation = 'asleep';
   core.noticeWindow = null;
+  if (keepCapturedSpeech) core.hungUpAt = core.options.clock.now().getTime();
   cancelTimer(core, 'conversation');
-  send(core, { kind: 'follow_up', seconds: null });
+  send(core, {
+    kind: 'follow_up',
+    seconds: null,
+    ...(keepCapturedSpeech ? { keepCapturedSpeech } : {}),
+  });
   if (core.phase === 'listening' && core.talk === 'none') leaveListening(core);
   if (sleep.tone && speaksAloud(core.options.settings()))
     send(core, { kind: 'tone', tone: 'asleep' });
@@ -943,18 +953,24 @@ function backAfterIgnored(core: Core, before: Phase | null): void {
   else leaveListening(core);
 }
 
+function capturedBeforeTheHangUp(core: Core, heard: HeardUtterance): boolean {
+  if (core.hungUpAt === null) return false;
+  const capturedAt = Date.parse(heard.at);
+  return !Number.isNaN(capturedAt) && capturedAt <= core.hungUpAt + HANG_UP_AUDIO_SLACK_MS;
+}
+
 function addressedKind(
   core: Core,
   utterance: { heard: HeardUtterance; before: Phase | null },
 ): Addressed | null {
   const { heard, before } = utterance;
-  const listeningOpen =
-    core.conversation === 'open' && core.phase !== 'speaking' && core.talk === 'none';
+  const inTheCall = core.conversation === 'open' || capturedBeforeTheHangUp(core, heard);
+  const listeningOpen = inTheCall && core.phase !== 'speaking' && core.talk === 'none';
   if (listeningOpen && heard.overlapsOwnVoice) {
     backAfterIgnored(core, before);
     return null;
   }
-  const addressed = core.phase !== 'idle' || core.talk !== 'none' || core.conversation === 'open';
+  const addressed = core.phase !== 'idle' || core.talk !== 'none' || inTheCall;
   if (!addressed || core.reason !== null) return null;
   const current = core.options.settings();
   const kind = interruptionOf(heard.text, {
@@ -1432,7 +1448,7 @@ interface TalkStep {
 function hangUp(core: Core, sleep: { tone: boolean }): void {
   if (!turnRunning(core)) interruptTurn(core);
   leaveConversation(core);
-  fallAsleep(core, sleep);
+  fallAsleep(core, { ...sleep, keepCapturedSpeech: true });
 }
 
 function startCall(core: Core): void {
@@ -1486,6 +1502,7 @@ function stopListening(core: Core): void {
 }
 
 function leaveForGood(core: Core): void {
+  core.hungUpAt = null;
   dropQueuedRequests(core);
   leaveConversation(core);
   fallAsleep(core, { tone: false });
