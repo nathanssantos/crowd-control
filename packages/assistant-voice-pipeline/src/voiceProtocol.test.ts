@@ -31,6 +31,29 @@ describe('lines from the voice process', () => {
     expect(parsed).toMatchObject({ kind: 'event', event: { data: { text: 'faz o merge' } } });
   });
 
+  it('a wake phrase said alone, which the voice process sends with a null utterance id, is typed', () => {
+    const line = JSON.stringify({
+      event: 'wake',
+      at: 1_000,
+      data: {
+        phrase: 'ei Vega',
+        text: 'Ei, Vega.',
+        heard: 'ei vega',
+        confidence: 0.9,
+        source: 'wake',
+        audioStartAt: 500,
+        audioEndAt: 1_000,
+        overAssistant: false,
+        utteranceId: null,
+        awaitingRequestUntil: 9_000,
+      },
+    });
+    expect(parseVoiceLine(line)).toMatchObject({
+      kind: 'event',
+      event: { name: 'wake', data: { phrase: 'ei Vega', utteranceId: null } },
+    });
+  });
+
   it('a wake.heard thrown away before any transcription is typed with no text', () => {
     const line = JSON.stringify({
       event: 'wake.heard',

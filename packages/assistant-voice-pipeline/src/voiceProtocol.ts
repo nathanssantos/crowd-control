@@ -15,7 +15,7 @@ const voiceEventSchemas = {
     audioEndAt: epochMs.optional(),
     text: z.string().optional(),
     confidence: z.number().optional(),
-    utteranceId: z.string().optional(),
+    utteranceId: z.string().nullable().optional(),
   }),
   'speech.overAssistant': z.object({ speechId: z.string(), audioAt: epochMs }),
   'speech.started': z.object({ audioAt: epochMs, overAssistant: z.boolean() }),

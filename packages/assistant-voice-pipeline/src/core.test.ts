@@ -243,9 +243,11 @@ describe('the wake phrase', () => {
       data: { phrase: 'ei Vega', audioEndAt: 2_000, utteranceId: 'u1' },
     });
     voice.emit({ name: 'wake', at: 3_000, data: { phrase: 'ô Vega' } });
+    voice.emit({ name: 'wake', at: 4_000, data: { phrase: 'oi Vega', utteranceId: null } });
     expect(events.filter((event) => event.kind === 'wake')).toEqual([
       { kind: 'wake', phrase: 'ei Vega', at: new Date(2_000).toISOString(), requestFollows: true },
       { kind: 'wake', phrase: 'ô Vega', at: new Date(3_000).toISOString() },
+      { kind: 'wake', phrase: 'oi Vega', at: new Date(4_000).toISOString() },
     ]);
   });
 

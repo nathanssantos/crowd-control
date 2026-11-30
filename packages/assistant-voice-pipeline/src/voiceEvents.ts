@@ -58,13 +58,14 @@ function wakeHeard(context: PipelineContext, event: VoiceEventOf<'wake'>): void 
     state.cancelWakeWait = null;
     openFollowUp(context);
   });
+  const requestFollows = (event.data.utteranceId ?? null) !== null;
   context.emit({
     kind: 'wake',
     phrase: event.data.phrase,
     at: isoFromEpochMs(event.data.audioEndAt ?? event.at),
-    ...(event.data.utteranceId === undefined ? {} : { requestFollows: true }),
+    ...(requestFollows ? { requestFollows: true } : {}),
   });
-  if (event.data.utteranceId !== undefined) requestAudioEnded(context);
+  if (requestFollows) requestAudioEnded(context);
 }
 
 function pushToTalkClosed(context: PipelineContext, event: VoiceEventOf<'ptt.closed'>): void {
