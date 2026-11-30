@@ -1272,6 +1272,40 @@ describe('the native window of the helper', () => {
     expect(screen.getByRole('button', { name: 'Abrir no Claude Code' })).toBeDisabled();
   });
 
+  const ATTACHED_TO_STORE = {
+    folder: '/projects/store-front/',
+    sessionId: 'p-9',
+    terminalId: null,
+    origin: 'running' as const,
+    title: 'Ajustar o carrinho',
+    canType: true,
+    model: 'sonnet',
+    effort: 'high',
+    optionsControl: 'typed' as const,
+  };
+  const projectMark = () => document.querySelector('[data-project-mark]');
+
+  it('in the circle, attached to a project conversation, the folder name marks the circle', () => {
+    resizeTo(240, 240);
+    renderFace({ status: { projectConversation: ATTACHED_TO_STORE } });
+    expect(projectMark()).toHaveTextContent(/^store-front$/u);
+    expect(screen.getByRole('status')).toHaveTextContent('store-front');
+  });
+
+  it('in the circle, with no project conversation attached, there is no project mark', () => {
+    resizeTo(240, 240);
+    renderFace({ status: { projectConversation: null } });
+    expect(document.documentElement.dataset.surface).toBe('widget-compact');
+    expect(projectMark()).toBeNull();
+  });
+
+  it('in the tab, attached to a project conversation, there is no project mark', () => {
+    window.history.replaceState(null, '', '/assistant');
+    resizeTo(300, 500);
+    renderFace({ status: { projectConversation: ATTACHED_TO_STORE } });
+    expect(projectMark()).toBeNull();
+  });
+
   it('the larger window asked to show the command reads it once, without opening again, and the request leaves the address', async () => {
     window.history.replaceState(null, '', '/assistant?surface=widget&action=open_in_claude_code');
     resizeTo(1280, 800);
