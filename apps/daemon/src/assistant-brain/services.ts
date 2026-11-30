@@ -81,7 +81,12 @@ import {
   type SessionExtras,
 } from './brain-adapter.ts';
 import { createSyncedBrain } from './synced-brain.ts';
-import { createTerminalBrain, type TerminalBrain, terminalTarget } from './terminal-brain.ts';
+import {
+  createTerminalBrain,
+  type TerminalBrain,
+  type TerminalSeen,
+  terminalTarget,
+} from './terminal-brain.ts';
 import { transcriptPathOf, transcriptShowsTurnEnded } from './transcript-tail.ts';
 import { createTypingHold, type TypingHold } from './typing-hold.ts';
 import { TERMINAL_RULES } from './terminal-prompts.ts';
@@ -991,6 +996,32 @@ function windowFolderOf(context: ServiceContext): string {
   return host.windowFolder?.() ?? host.conversations?.().folder ?? context.home();
 }
 
+function projectTranscripts({
+  context,
+  directoryOf,
+}: {
+  context: ServiceContext;
+  directoryOf: (folder: string) => string | null;
+}): Pick<ProjectConversationsOptions, 'history' | 'transcriptOf'> {
+  const { manager, config } = context.options;
+  return {
+    history: (folder) =>
+      projectHistory(
+        { configDirectory: directoryOf(folder) ?? config.claudeConfigDirectory, folder },
+        SESSIONS_LISTED,
+      ),
+    transcriptOf: ({ folder, sessionId }) =>
+      transcriptPathOf(
+        manager.snapshot().terminals[sessionId] ?? {
+          id: sessionId,
+          directory: folder,
+          configDirectory: directoryOf(folder),
+        },
+        config.claudeConfigDirectory,
+      ),
+  };
+}
+
 function createProjectSide(parts: WiringParts) {
   const { context, knowledge, commands } = parts;
   const { options } = context;
@@ -1021,11 +1052,7 @@ function createProjectSide(parts: WiringParts) {
     },
     sessions: () => Object.values(options.manager.snapshot().terminals),
     isAlive,
-    history: (folder) =>
-      projectHistory(
-        { configDirectory: directoryOf(folder) ?? config.claudeConfigDirectory, folder },
-        SESSIONS_LISTED,
-      ),
+    ...projectTranscripts({ context, directoryOf }),
     brainFor: (links) => projectTerminalBrain(parts, links),
     seen: (folder, seen) => {
       if (sameFolderAsWindow(folder)) projectSettings.seen(seen);
@@ -1049,10 +1076,19 @@ interface ProjectOptionsParts extends Pick<WiringParts, 'context' | 'commands'> 
   currentProject: () => AttachedProject | null;
 }
 
-function typedOptionLines(patch: ProjectOptionsBody): string[] {
+interface TypedOption {
+  text: string;
+  seen: TerminalSeen;
+}
+
+function typedOptionLines(patch: ProjectOptionsBody): TypedOption[] {
   return [
-    ...(patch.model === undefined ? [] : [`${MODEL_COMMAND} ${patch.model}`]),
-    ...(patch.effort === undefined ? [] : [`${EFFORT_COMMAND} ${patch.effort}`]),
+    ...(patch.model === undefined
+      ? []
+      : [{ text: `${MODEL_COMMAND} ${patch.model}`, seen: { model: patch.model } }]),
+    ...(patch.effort === undefined
+      ? []
+      : [{ text: `${EFFORT_COMMAND} ${patch.effort}`, seen: { effort: patch.effort } }]),
   ];
 }
 
@@ -1069,8 +1105,14 @@ function typeWhenIdle(
       return;
     }
     void typedOptionLines(patch).reduce<Promise<unknown>>(
-      (previous, text) =>
-        previous.then(() => commands.run({ kind: 'type_into_session', sessionId, text })),
+      (previous, { text, seen }) =>
+        previous.then(async () => {
+          const typed = await commands.run({ kind: 'type_into_session', sessionId, text });
+          const now = projects.current(folder);
+          if (typed.outcome === 'done' && now?.conversation.sessionId === sessionId) {
+            now.optionsSeen(seen);
+          }
+        }),
       Promise.resolve(),
     );
   };

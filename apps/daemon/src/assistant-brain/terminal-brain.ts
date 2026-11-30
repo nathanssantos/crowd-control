@@ -110,6 +110,7 @@ interface TranscriptLine {
 }
 
 const STILL_WORKING = 'tool_use';
+const NO_MODEL_ANSWERED = '<synthetic>';
 
 function mainThreadTurnEnded(line: string): boolean {
   try {
@@ -127,7 +128,7 @@ export function mainThreadModel(line: string): string | null {
     const entry = JSON.parse(line) as TranscriptLine;
     if (entry.type !== 'assistant' || entry.isSidechain === true) return null;
     const model = entry.message?.model;
-    return typeof model === 'string' && model !== '' ? model : null;
+    return typeof model === 'string' && model !== '' && model !== NO_MODEL_ANSWERED ? model : null;
   } catch {
     return null;
   }

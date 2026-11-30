@@ -810,6 +810,45 @@ describe('the assistant brain, wired in the service', () => {
     services.stop();
   });
 
+  it('a model or effort typed into the attached conversation shows on it once the typing is done, and not when it failed', async () => {
+    const { services, manager, projects, server, commandsSent, settle } = setup();
+    await services.start();
+    const folder = join(projects, 'assistant');
+    manager.recordTerminal({
+      id: 'session-running',
+      projectId: null,
+      directory: folder,
+      title: 'Corrige o frete',
+      state: 'idle',
+      waiting: null,
+      agents: [],
+      startedAt: '2026-11-28T11:00:00.000Z',
+      lastActivityAt: '2026-11-28T11:00:00.000Z',
+      termProgram: 'vscode',
+    });
+    await services.projects.attach(folder, { sessionId: 'session-running' });
+    const conversation = () => services.projects.current(folder)?.conversation;
+    const asked = async (payload: object) => {
+      await server.inject({ method: 'POST', url: ASSISTANT_PROJECT_OPTIONS_ROUTE, payload });
+      await settle();
+      const sent = commandsSent().at(-1);
+      expect(sent?.payload.command.kind).toBe('type_into_session');
+      return sent?.payload.commandId ?? '';
+    };
+    const typed = async ({ commandId, ok }: { commandId: string; ok: boolean }) => {
+      services.commands.claim(commandId, 'window-1');
+      services.commands.finish(commandId, { windowId: 'window-1', ok, message: null });
+      await settle();
+    };
+    const modelTyping = await asked({ model: 'sonnet' });
+    expect(conversation()?.model ?? null).toBeNull();
+    await typed({ commandId: modelTyping, ok: true });
+    expect(conversation()?.model).toBe('sonnet');
+    await typed({ commandId: await asked({ effort: 'low' }), ok: false });
+    expect(conversation()?.effort ?? null).toBeNull();
+    services.stop();
+  });
+
   it('closed in Claude Code, asking to open it waits for the answer to end, then opens', async () => {
     const { services, sessions, settle, terminals, run } = setup();
     await services.start();
