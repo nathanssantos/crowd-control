@@ -7,14 +7,13 @@ and one face, shown in every window. Following a project conversation (ADR-0042,
 folder, and a folder stays held after its window loses focus. The window folder is posted only by the window that gets
 focus.
 
-On the owner's machine, a prompt went into a Claude Code session of another project, in a window without focus. Its
-transcript records it as a prompt submitted in that terminal, not by the service. The held conversation of that folder
-sent its turn to the assistant like a turn of the window in front. The face showed the prompt as a line of the person
-and stayed `thinking`, while the owner talked to the assistant in the window in front. No `Stop` hook ever came for
-that turn, which is what Claude Code does when a turn is interrupted. So the face stayed `thinking` until the next
-request.
+On the owner's machine, the owner typed a prompt by mistake into a Claude Code session of another project, then
+cancelled it in the terminal. The held conversation of that folder sent its turn to the assistant like a turn of the
+window in front. The face showed the prompt as a line of the person and stayed `thinking`, while the owner talked to
+the assistant in the window in front. Claude Code sends no `Stop` hook for a turn the person interrupts, so the turn
+never ended in the service.
 
-Three defects sat behind it:
+Four defects sat behind it:
 
 - Every held conversation sent its turn events to the assistant, whatever window was in front.
 - Focusing a window whose folder already held a conversation told the assistant nothing. The assistant kept the
@@ -22,6 +21,8 @@ Three defects sat behind it:
   its terminal.
 - The turn ids of the conversations were counted per conversation (`terminal-typed-1` in each), so two folders could
   give the assistant the same id.
+- A turn ended only on a `Stop` hook, the next prompt or the end of the session. A turn the person interrupted, or one
+  that failed on the API side (`StopFailure`), stayed open, and its conversation counted as busy.
 
 ## Decision
 
@@ -42,6 +43,10 @@ Three defects sat behind it:
    happens once per change of folder.
 6. **The turn ids of each held conversation are its own** (`project-<n>-typed-<k>`). Stopping a turn reaches the
    conversation that runs it, whatever window is in front.
+7. **A turn ends without a word when it was cut short.** That is when its transcript records the person's interrupt (a
+   main thread `user` entry whose text starts with `[Request interrupted by user`), when the face's stop reached the
+   terminal, or when Claude Code reports the turn failed (`StopFailure`, which now also goes to the conversations the
+   service opens). An interrupt the transcript records in a subagent does not end the turn.
 
 ## Alternatives set aside
 
@@ -58,8 +63,10 @@ Three defects sat behind it:
 
 - ADR-0042 and ADR-0043 hold: they decide which conversation each folder follows. This decision decides which of the
   held conversations owns the face.
-- A turn interrupted in a terminal still sends no `Stop` hook. Its conversation counts as busy until the next prompt
-  there. With this decision, it only shows on the face when that window is in front.
+- An interrupt that leaves no trace still keeps the turn open. On 2026-11-30 the cancelled prompt left nothing in the
+  transcript after the request and sent no hook, not even the idle notification. That turn ends at the next prompt,
+  stop or end of that session, or with the face's stop. With this decision, it only shows on the face when that window
+  is in front.
 - While the face follows a turn of the folder that lost focus, a request spoken in the window in front is a request
   made during a turn. It is typed ahead into the conversation in front when that one can be typed into, and otherwise
   it waits for the turn to end.
