@@ -83,6 +83,7 @@ interface ScreenView {
   statusBar: vscode.StatusBarItem;
   usageBar: vscode.StatusBarItem;
   renderAssistant: () => void;
+  faceFolder: () => string | null;
 }
 
 interface SupervisorHooks {
@@ -142,6 +143,7 @@ function renderScreen(view: ScreenView, snapshot: Snapshot): void {
     clock: { now: new Date() },
     log: view.log,
     folders: workspaceFolders(),
+    faceFolder: view.faceFolder(),
     setupNeeds: view.state.setupNeeds,
     loops: view.state.loops,
   });
@@ -257,6 +259,9 @@ function startAssistantPieces(
     withService,
     openings,
     log,
+    screenChanged: () => {
+      hub.render(supervisor.snapshot());
+    },
   });
   const dictation = startDictation({
     workspace,
@@ -267,6 +272,7 @@ function startAssistantPieces(
   const commands = startAssistantCommands({ presence, workspace, openings, withService, log });
   return {
     disposables: [dictation, assistant],
+    faceFolder: assistant.faceFolder,
     render: () => {
       assistant.render();
       dictation.render();
@@ -307,6 +313,7 @@ function createScreenView(log: vscode.LogOutputChannel): ScreenView {
     statusBar: createStatusBar(),
     usageBar: createUsageBar(),
     renderAssistant: () => undefined,
+    faceFolder: () => null,
   };
 }
 
@@ -387,6 +394,7 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
   });
   const assistant = startAssistantPieces(hub, { ...windowPieces, trees: view.trees });
   view.renderAssistant = assistant.render;
+  view.faceFolder = assistant.faceFolder;
   hooks.onEvent = (event) => {
     if (event.type === 'loop.changed') refreshLoops(hub);
     assistant.onEvent(event);

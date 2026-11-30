@@ -25,8 +25,8 @@ function bar(connection: ConnectionState, waiting: number, alertsEnabled = true)
   return statusBarOf({ connection, waiting, alertsEnabled, clock: CLOCK });
 }
 
-function screenFor(snapshot: Snapshot, folders: string[] = []) {
-  return screenOf({ snapshot, clock: CLOCK, log: silentLog, folders });
+function screenFor(snapshot: Snapshot, folders: string[] = [], faceFolder: string | null = null) {
+  return screenOf({ snapshot, clock: CLOCK, log: silentLog, folders, faceFolder });
 }
 
 describe('the status bar item', () => {
@@ -256,7 +256,7 @@ describe('the whole screen', () => {
     });
   });
 
-  it('each window marks the session attached to the face of its own folder, and the front one without a folder', () => {
+  it('each window marks the session attached to the face of its front folder (its focused terminal, else its own folder), and the front one without a folder', () => {
     const attachedTo = (folder: string, sessionId: string) => ({
       ...STARTING_ASSISTANT_STATUS,
       projectConversation: {
@@ -290,17 +290,23 @@ describe('the whole screen', () => {
             captions: [],
             projectVoice: null,
           },
+          '/work/blog': {
+            status: attachedTo('/work/blog', 'session-blog'),
+            captions: [],
+            projectVoice: null,
+          },
         },
         status: attachedTo('/work/blog', 'session-blog'),
       },
     };
-    const marked = (folders: string[]) =>
-      screenFor({ connection: CONNECTED, workspace }, folders)
+    const marked = (folders: string[], faceFolder: string | null = null) =>
+      screenFor({ connection: CONNECTED, workspace }, folders, faceFolder)
         .sessions.nodes.flatMap((node) => node.children)
         .map((node) => node.label)
         .filter((label) => label.startsWith('Nina · '));
     expect(marked(['/work/loja'])).toEqual(['Nina · Loja']);
     expect(marked([])).toEqual(['Nina · Blog']);
+    expect(marked(['/work/loja'], '/work/blog')).toEqual(['Nina · Blog']);
   });
 
   it('says the views are empty when connected and nothing is there', () => {

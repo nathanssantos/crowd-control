@@ -37,6 +37,7 @@ export interface ScreenInput {
   clock: Clock;
   log: Warner;
   folders: readonly string[];
+  faceFolder?: string | null;
   setupNeeds?: SetupNeeds;
   loops?: readonly ProjectLoops[] | null;
 }
@@ -55,11 +56,11 @@ function treesOf(
     log,
     setupNeeds,
     loops,
-    windowFolder,
+    faceFolder,
   }: Pick<ScreenInput, 'clock' | 'log'> & {
     setupNeeds: SetupNeeds;
     loops: readonly ProjectLoops[] | null;
-    windowFolder: string | null;
+    faceFolder: string | null;
   },
 ): FeatureTrees {
   const needsYouOn = workspace !== null && featureOn(workspace, 'needsYou');
@@ -72,7 +73,7 @@ function treesOf(
       ? sessionsNodes(workspace, {
           clock,
           log,
-          attachedTo: attachedSessionOf(workspaceOfWindow(workspace, windowFolder) ?? workspace),
+          attachedTo: attachedSessionOf(workspaceOfWindow(workspace, faceFolder) ?? workspace),
         })
       : [],
     loopNodes: loopsOn ? loopsNodes(loops, { now: clock.now, log }) : [],
@@ -84,6 +85,7 @@ export function screenOf({
   clock,
   log,
   folders,
+  faceFolder = null,
   setupNeeds = {},
   loops = null,
 }: ScreenInput): Screen {
@@ -93,7 +95,7 @@ export function screenOf({
     log,
     setupNeeds,
     loops,
-    windowFolder: folders[0] ?? null,
+    faceFolder: faceFolder ?? folders[0] ?? null,
   });
   const alertsEnabled = workspace?.settings.alertsEnabled ?? true;
   return {

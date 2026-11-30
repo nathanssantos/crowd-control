@@ -44,10 +44,12 @@ export interface AssistantFaceOptions {
   withService: (act: (actions: ServiceActions) => Promise<void>) => Promise<void>;
   openings: Pick<TerminalOpenings, 'open' | 'show'>;
   log: vscode.LogOutputChannel;
+  screenChanged: () => void;
 }
 
 export interface AssistantFace {
   render: () => void;
+  faceFolder: () => string | null;
   dispose: () => void;
 }
 
@@ -294,13 +296,13 @@ async function focusedTerminal(): Promise<FocusedTerminal | null> {
   };
 }
 
-function followFocus(context: FaceContext, bar: vscode.StatusBarItem): void {
+function followFocus(context: FaceContext): void {
   const { options, state } = context;
   options.log.info(
     `A cara da janela segue ${faceFolder(options.focus) ?? 'a pasta dos projetos'}.`,
   );
   if (state.view !== null) fill(options, state.view.webview);
-  renderFace(context, bar);
+  options.screenChanged();
   tellWindowFace(options);
 }
 
@@ -341,7 +343,7 @@ export function startAssistantFace(serviceOptions: AssistantFaceOptions): Assist
     workspace: serviceOptions.workspace,
     parents: parentsFromOneTable,
     focusMoved: () => {
-      followFocus(context, bar);
+      followFocus(context);
     },
   });
   const context = faceContextOf(serviceOptions, focus);
@@ -367,6 +369,7 @@ export function startAssistantFace(serviceOptions: AssistantFaceOptions): Assist
   focus.settle();
   return {
     render,
+    faceFolder: () => faceFolder(focus),
     dispose: () => {
       for (const disposable of disposables) disposable.dispose();
     },
