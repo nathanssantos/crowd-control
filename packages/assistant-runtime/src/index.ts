@@ -20,12 +20,15 @@ export type {
   VoiceEvent,
   VoicePipeline,
 } from './ports.ts';
+export { type BrainRouting, createBrainRouting, type RoutedFace } from './brain-routing.ts';
+export { createSharedVoice, type SharedVoice } from './shared-voice.ts';
 export {
   type AssistantRuntime,
   CONTINUE_WINDOW_MS,
   createAssistantRuntime,
   type DictationHeard,
   type DictationTarget,
+  type MicrophoneHandOver,
   type AnnounceOutcome,
   type TalkOutcome,
   QUICK_ANSWER_END_OF_SPEECH_MS,

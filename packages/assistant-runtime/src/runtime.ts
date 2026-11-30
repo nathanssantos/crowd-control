@@ -119,6 +119,11 @@ export interface AssistantRuntimeOptions {
   changeSettings: (patch: AssistantSettingsPatch) => void;
   onDictation: (heard: DictationHeard) => void;
   takeUtterance?: (utterance: MicrophoneUtterance) => boolean;
+  ownsMicrophone?: boolean;
+}
+
+export interface MicrophoneHandOver {
+  inCall: boolean;
 }
 
 export interface AssistantRuntime {
@@ -136,6 +141,8 @@ export interface AssistantRuntime {
   setConversationTitle: (title: string | null) => void;
   stopSpeaking: () => void;
   interruptRootTurn: () => void;
+  yieldMicrophone: () => MicrophoneHandOver;
+  takeMicrophone: (handOver: MicrophoneHandOver) => void;
   announce: (text: string, voice?: string) => AnnounceOutcome;
   settingsChanged: () => void;
   status: () => AssistantStatus;
@@ -207,6 +214,7 @@ interface Core {
   typedAhead: TypedAhead[];
   windowState: AssistantStatus['window'];
   noticeWindow: string | null;
+  ownsMicrophone: boolean;
 }
 
 function createCore(options: AssistantRuntimeOptions): Core {
@@ -253,6 +261,7 @@ function createCore(options: AssistantRuntimeOptions): Core {
     typedAhead: [],
     windowState: NO_WINDOW,
     noticeWindow: null,
+    ownsMicrophone: options.ownsMicrophone ?? true,
   };
 }
 
@@ -295,6 +304,7 @@ function arm(core: Core, timer: { name: string; delayMs: number; task: () => voi
 
 function wakeAllowed(core: Core): boolean {
   return (
+    core.ownsMicrophone &&
     core.reason === null &&
     core.options.settings().wakeByVoice &&
     core.takenBy === null &&
@@ -318,7 +328,7 @@ function syncWake(core: Core): void {
 }
 
 function microphoneWanted(core: Core): boolean {
-  if (core.reason !== null) return false;
+  if (core.reason !== null || !core.ownsMicrophone) return false;
   return (
     core.talk !== 'none' ||
     core.phase === 'listening' ||
@@ -1417,7 +1427,7 @@ function dictateFrom(
   request: { action: TalkAction; target: DictationTarget },
 ): TalkOutcome {
   const { action, target } = request;
-  if (core.reason !== null) return 'unavailable';
+  if (core.reason !== null || !core.ownsMicrophone) return 'unavailable';
   const now = core.options.clock.now().getTime();
   const start = (mode: Dictation['mode']) => {
     if (core.phase === 'speaking') leaveConversation(core);
@@ -1470,7 +1480,8 @@ function holdBecameATap(core: Core): void {
 }
 
 function talkFrom(core: Core, action: TalkAction): TalkStep {
-  if (core.reason !== null) return { outcome: 'unavailable', capture: null };
+  if (core.reason !== null || !core.ownsMicrophone)
+    return { outcome: 'unavailable', capture: null };
   const now = core.options.clock.now().getTime();
   if (action === 'press') {
     send(core, { kind: 'ask_microphone' });
@@ -1510,6 +1521,26 @@ function leaveForGood(core: Core): void {
   core.awaitingDictation = null;
 }
 
+function yieldMicrophone(core: Core): MicrophoneHandOver {
+  const inCall = core.conversation === 'open';
+  core.talk = 'none';
+  if (core.phase === 'listening' && core.beforeSpeech !== null) backFromSpeech(core);
+  stopListening(core);
+  fallAsleep(core, { tone: false });
+  unduck(core);
+  cancelTimer(core, 'turn_listening');
+  core.ownsMicrophone = false;
+  core.personSpeaking = false;
+  publish(core);
+  return { inCall };
+}
+
+function takeMicrophone(core: Core, { inCall }: MicrophoneHandOver): void {
+  core.ownsMicrophone = true;
+  if (inCall && core.reason === null) startCall(core);
+  publish(core);
+}
+
 type LifecycleControls = Pick<
   AssistantRuntime,
   | 'start'
@@ -1520,6 +1551,8 @@ type LifecycleControls = Pick<
   | 'setMuted'
   | 'stopSpeaking'
   | 'interruptRootTurn'
+  | 'yieldMicrophone'
+  | 'takeMicrophone'
 >;
 
 function startRuntime(core: Core): void {
@@ -1589,6 +1622,10 @@ function lifecycleControls(core: Core): LifecycleControls {
     },
     settingsChanged: () => {
       followSettings(core);
+    },
+    yieldMicrophone: () => yieldMicrophone(core),
+    takeMicrophone: (handOver) => {
+      takeMicrophone(core, handOver);
     },
     status: () => statusOf(core),
     dispose: () => {
