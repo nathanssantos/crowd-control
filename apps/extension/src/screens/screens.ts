@@ -1,3 +1,5 @@
+import { FACE_FOLDER_PARAMETER } from '@crowd-control/protocol';
+
 export type Screen =
   | { kind: 'loops'; projectId: string }
   | { kind: 'loop'; projectId: string; scope: string }
@@ -76,8 +78,12 @@ export function embeddedUrl(options: {
   screen: Screen;
   theme: Theme;
   token: string;
+  faceFolder?: string | null;
 }): string {
   const query = new URLSearchParams({ theme: options.theme });
+  if (options.faceFolder !== undefined && options.faceFolder !== null) {
+    query.set(FACE_FOLDER_PARAMETER, options.faceFolder);
+  }
   const fragment = new URLSearchParams({ token: options.token });
   return `${options.origin}${screenPath(options.screen)}?${query.toString()}#${fragment.toString()}`;
 }

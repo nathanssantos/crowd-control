@@ -234,6 +234,8 @@ describe('the whole screen', () => {
         items: [],
         assistantChange: null,
         projectVoice: null,
+        front: null,
+        windows: {},
         status: {
           ...STARTING_ASSISTANT_STATUS,
           projectConversation: {

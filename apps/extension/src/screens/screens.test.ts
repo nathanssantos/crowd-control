@@ -69,6 +69,19 @@ describe('the address the panel loads', () => {
     const parsed = new URL(url);
     expect(parsed.search).not.toContain('token');
   });
+
+  it('the face of a window carries the folder of that window, so it shows its own assistant', () => {
+    const url = new URL(
+      embeddedUrl({
+        origin: ORIGIN,
+        screen: { kind: 'assistant' },
+        theme: 'dark',
+        token: 't',
+        faceFolder: '/dev/my shop',
+      }),
+    );
+    expect(url.searchParams.get('folder')).toBe('/dev/my shop');
+  });
 });
 
 describe('a terminal asked by the embedded page', () => {

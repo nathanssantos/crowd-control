@@ -17,6 +17,7 @@ import {
   talkRefusedNotice,
   wakeListeningNotice,
   wakePhraseOf,
+  workspaceOfWindow,
 } from '../assistant/assistant.ts';
 import {
   embeddedUrl,
@@ -49,6 +50,10 @@ export interface AssistantFace {
   dispose: () => void;
 }
 
+function windowFolder(): string | null {
+  return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null;
+}
+
 function faceHtml(address: ServiceAddress, title: string): string {
   const origin = originOf(address.port);
   const theme = themeOfColorKind(vscode.window.activeColorTheme.kind);
@@ -57,7 +62,13 @@ function faceHtml(address: ServiceAddress, title: string): string {
     title,
     nonce: randomBytes(16).toString('base64url'),
     theme,
-    frameUrl: embeddedUrl({ origin, screen: { kind: 'assistant' }, theme, token: address.token }),
+    frameUrl: embeddedUrl({
+      origin,
+      screen: { kind: 'assistant' },
+      theme,
+      token: address.token,
+      faceFolder: windowFolder(),
+    }),
   });
 }
 
@@ -198,7 +209,7 @@ function faceWindowCommands(options: AssistantFaceOptions): vscode.Disposable[] 
     ),
     vscode.commands.registerCommand('crowdControl.assistant.talk', () => talk(options, 'tap')),
     vscode.commands.registerCommand('crowdControl.assistant.stop', () =>
-      options.withService((actions) => actions.assistantStop()),
+      options.withService((actions) => actions.assistantStop(windowFolder())),
     ),
   ];
 }
@@ -248,7 +259,11 @@ function faceSettingCommands(options: AssistantFaceOptions): vscode.Disposable[]
   ];
 }
 
-export function startAssistantFace(options: AssistantFaceOptions): AssistantFace {
+export function startAssistantFace(serviceOptions: AssistantFaceOptions): AssistantFace {
+  const options: AssistantFaceOptions = {
+    ...serviceOptions,
+    workspace: () => workspaceOfWindow(serviceOptions.workspace(), windowFolder()),
+  };
   const context: FaceContext = {
     options,
     state: {
@@ -268,6 +283,8 @@ export function startAssistantFace(options: AssistantFaceOptions): AssistantFace
       if (state.focused) tellWindowFolders(options);
     }),
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
+      if (context.state.view !== null) fill(options, context.state.view.webview);
+      render();
       if (vscode.window.state.focused) tellWindowFolders(options);
     }),
     provideFaceView(context),

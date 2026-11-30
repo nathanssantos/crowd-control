@@ -20,6 +20,8 @@ import {
   talkRefusedNotice,
   wakeListeningNotice,
   wakePhraseOf,
+  workspaceOfWindow,
+  assistantStatusOf,
 } from './assistant.ts';
 
 const NAME = 'Case';
@@ -36,6 +38,8 @@ function workspaceWith(status: Partial<AssistantStatus>, name = NAME): Workspace
       items: [],
       assistantChange: null,
       projectVoice: null,
+      front: null,
+      windows: {},
     },
   };
 }
@@ -214,5 +218,36 @@ describe('the mode of the assistant', () => {
     expect(assistantBar(manual).tooltip).toBe(
       'Case: pronto. Modo manual. Clique para abrir a cara.',
     );
+  });
+});
+
+describe('the assistant of each VS Code window', () => {
+  const SHOP = '/dev/shop';
+
+  it('the bar of a window shows the state of the face of its folder, not the window in front', () => {
+    const base = workspaceWith({ state: 'listening' });
+    const workspace: WorkspaceState = {
+      ...base,
+      assistant: {
+        ...base.assistant!,
+        windows: {
+          [SHOP]: {
+            status: { ...STARTING_ASSISTANT_STATUS, state: 'thinking', reason: null },
+            captions: [],
+            projectVoice: null,
+          },
+        },
+      },
+    };
+    expect(assistantStatusOf(workspaceOfWindow(workspace, SHOP)).state).toBe('thinking');
+    expect(assistantStatusOf(workspaceOfWindow(workspace, null)).state).toBe('listening');
+  });
+
+  it('a window whose face the service has not started yet rests, and never listens', () => {
+    const workspace = workspaceWith({ state: 'listening', microphoneOpen: true });
+    expect(assistantStatusOf(workspaceOfWindow(workspace, SHOP))).toMatchObject({
+      state: 'idle',
+      microphoneOpen: false,
+    });
   });
 });

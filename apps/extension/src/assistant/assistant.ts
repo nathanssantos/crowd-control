@@ -1,5 +1,6 @@
 import {
   assistantViewOf,
+  assistantViewOfWindow,
   effectiveAssistantSettings,
   type WorkspaceState,
 } from '@crowd-control/core';
@@ -53,6 +54,14 @@ export function assistantNameOf(workspace: WorkspaceState | null): string {
   return workspace === null
     ? DEFAULT_ASSISTANT_SETTINGS.name
     : effectiveAssistantSettings(workspace).name;
+}
+
+export function workspaceOfWindow(
+  workspace: WorkspaceState | null,
+  folder: string | null,
+): WorkspaceState | null {
+  if (workspace === null || folder === null) return workspace;
+  return { ...workspace, assistant: assistantViewOfWindow(workspace, folder) };
 }
 
 export function assistantStatusOf(workspace: WorkspaceState | null): AssistantStatus {
