@@ -383,6 +383,30 @@ describe('the mode of the assistant', () => {
   });
 });
 
+const ENGLISH_SAMPLE = `Hello, I'm ${NAME}. This is how I sound.`;
+const PORTUGUESE_SAMPLE = `Olá, eu sou ${NAME}. É assim que eu falo.`;
+const SAMPLE_WINDOW_MS = 400;
+
+function previewSpy() {
+  return vi.fn<ApiClient['assistantPreviewVoice']>().mockResolvedValue(undefined);
+}
+
+async function chooseVoice(
+  user: ReturnType<typeof userEvent.setup>,
+  { from, to }: { from: string; to: RegExp },
+) {
+  const choice = await screen.findByRole('combobox', { name: `Voz: ${from}` });
+  await waitFor(() => {
+    expect(choice).toBeEnabled();
+  });
+  await user.click(choice);
+  await user.click(screen.getByRole('option', { name: to }));
+}
+
+function sampleWindowPasses() {
+  return act(() => new Promise((resolve) => setTimeout(resolve, SAMPLE_WINDOW_MS)));
+}
+
 describe('choosing the voice in the face', () => {
   it('lists the voices by language with their accent and grade, and an installed one is chosen at once', async () => {
     const { updateSettings, user } = renderFace({
@@ -430,19 +454,88 @@ describe('choosing the voice in the face', () => {
     expect(updateSettings).not.toHaveBeenCalledWith({ assistant: { voice: 'bf_emma' } });
   });
 
-  it('the preview speaks a short sentence in the current voice, in its language', async () => {
-    const assistantPreviewVoice = vi
-      .fn<ApiClient['assistantPreviewVoice']>()
-      .mockResolvedValue(undefined);
-    const { user } = renderFace({
+  it('has no button to hear the voice next to the choice', async () => {
+    renderFace({
+      settings: { voice: 'pm_alex' },
+      client: { assistantVoices: () => Promise.resolve(VOICES) },
+    });
+    await screen.findByRole('combobox', { name: 'Voz: Alex' });
+    expect(screen.queryByRole('button', { name: /^Ouvir a voz/ })).not.toBeInTheDocument();
+  });
+
+  it('choosing another voice speaks the short sentence once, in that voice and its language, after it is saved', async () => {
+    const assistantPreviewVoice = previewSpy();
+    const { updateSettings, user } = renderFace({
       settings: { voice: 'af_heart' },
       client: { assistantVoices: () => Promise.resolve(VOICES), assistantPreviewVoice },
     });
-    await user.click(await screen.findByRole('button', { name: 'Ouvir a voz Heart' }));
-    expect(assistantPreviewVoice).toHaveBeenCalledWith(
-      'af_heart',
-      `Hello, I'm ${NAME}. This is how I sound.`,
+    await chooseVoice(user, { from: 'Heart', to: /Alex/ });
+    await waitFor(() => {
+      expect(assistantPreviewVoice).toHaveBeenCalledWith('pm_alex', PORTUGUESE_SAMPLE);
+    });
+    await sampleWindowPasses();
+    expect(assistantPreviewVoice).toHaveBeenCalledTimes(1);
+    expect(updateSettings.mock.invocationCallOrder[0]).toBeLessThan(
+      assistantPreviewVoice.mock.invocationCallOrder[0]!,
     );
+  });
+
+  it('choosing the voice already chosen speaks nothing', async () => {
+    const assistantPreviewVoice = previewSpy();
+    const { updateSettings, user } = renderFace({
+      settings: { voice: 'pm_alex' },
+      client: { assistantVoices: () => Promise.resolve(VOICES), assistantPreviewVoice },
+    });
+    await chooseVoice(user, { from: 'Alex', to: /Alex/ });
+    await sampleWindowPasses();
+    expect(updateSettings).not.toHaveBeenCalled();
+    expect(assistantPreviewVoice).not.toHaveBeenCalled();
+  });
+
+  it('a voice the service refuses to save speaks nothing', async () => {
+    const assistantPreviewVoice = previewSpy();
+    const updateSettings = vi
+      .fn<ApiClient['updateSettings']>()
+      .mockRejectedValue(new ApiError({ status: 422, code: 'voice_not_installed', message: 'no' }));
+    const { user } = renderFace({
+      settings: { voice: 'pm_alex' },
+      client: {
+        assistantVoices: () => Promise.resolve(VOICES),
+        assistantPreviewVoice,
+        updateSettings,
+      },
+    });
+    await chooseVoice(user, { from: 'Alex', to: /Heart/ });
+    await waitFor(() => {
+      expect(updateSettings).toHaveBeenCalledWith({ assistant: { voice: 'af_heart' } });
+    });
+    await sampleWindowPasses();
+    expect(assistantPreviewVoice).not.toHaveBeenCalled();
+  });
+
+  it('two quick changes speak only the last voice chosen', async () => {
+    const assistantPreviewVoice = previewSpy();
+    const assistantInstallVoice = vi
+      .fn<ApiClient['assistantInstallVoice']>()
+      .mockResolvedValue({ ...VOICES[1]!, installed: true });
+    const { updateSettings, user } = renderFace({
+      settings: { voice: 'pm_alex' },
+      client: {
+        assistantVoices: () => Promise.resolve(VOICES),
+        assistantPreviewVoice,
+        assistantInstallVoice,
+      },
+    });
+    await chooseVoice(user, { from: 'Alex', to: /Heart/ });
+    await chooseVoice(user, { from: 'Alex', to: /Emma/ });
+    await waitFor(() => {
+      expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { voice: 'bf_emma' } });
+    });
+    await waitFor(() => {
+      expect(assistantPreviewVoice).toHaveBeenCalledWith('bf_emma', ENGLISH_SAMPLE);
+    });
+    await sampleWindowPasses();
+    expect(assistantPreviewVoice).toHaveBeenCalledTimes(1);
   });
 });
 

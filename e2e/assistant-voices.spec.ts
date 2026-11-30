@@ -29,7 +29,7 @@ test.afterAll(async ({ browser }) => {
   await page.close();
 });
 
-test('in the tab, an installed voice is chosen from the list grouped by language', async ({
+test('in the tab, an installed voice is chosen from the list grouped by language, and its sentence is heard', async ({
   page,
 }) => {
   await page.setViewportSize(TAB);
@@ -37,13 +37,23 @@ test('in the tab, an installed voice is chosen from the list grouped by language
   await page.locator('main').hover();
   const choice = page.getByRole('combobox', { name: 'Voz: Alex' });
   await expect(choice).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Ouvir a voz/ })).toHaveCount(0);
   await choice.click();
   await expect(page.getByRole('group', { name: 'Inglês (Reino Unido)' })).toBeVisible();
   await waitUntilAnimationsEnd(page.locator('html'));
   mkdirSync(SHOTS, { recursive: true });
   await page.screenshot({ path: join(SHOTS, 'voices-tab-list.png') });
+  const sample = page.waitForRequest(
+    (request) =>
+      request.url().endsWith('/assistant/announce') &&
+      (request.postDataJSON() as { voice?: string }).voice === 'pf_dora',
+  );
   await page.getByRole('option', { name: /Dora/ }).click();
   await expect.poll(() => voiceSetting(page)).toBe('pf_dora');
+  expect((await sample).postDataJSON()).toEqual({
+    voice: 'pf_dora',
+    text: `Olá, eu sou ${NAME}. É assim que eu falo.`,
+  });
   await expect(page.getByRole('combobox', { name: 'Voz: Dora' })).toBeVisible();
 });
 

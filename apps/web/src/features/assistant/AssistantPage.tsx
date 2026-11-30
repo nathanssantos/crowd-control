@@ -46,7 +46,7 @@ import { FailureNotice } from '../../components/FailureNotice.tsx';
 import { useDocumentTitle } from '../../lib/useDocumentTitle.ts';
 import { messages } from '../../messages.ts';
 import { useApiClient, usePanelStore } from '../../panelContext.ts';
-import { useSaveSettings } from '../settings/useSaveSettings.ts';
+import { type SaveOptions, useSaveSettings } from '../settings/useSaveSettings.ts';
 import { OpeningNotice, OpenInClaudeCodeButton } from './HandOver.tsx';
 import { OscilloscopeLine } from './OscilloscopeLine.tsx';
 import { THEME_LINE_COLOR } from './tokenColors.ts';
@@ -295,7 +295,7 @@ type Settings = ReturnType<typeof effectiveAssistantSettings>;
 type Saver = ReturnType<typeof useSaveSettings>;
 type Actions = ReturnType<typeof useAssistantActions>;
 type HandOver = ReturnType<typeof useOpenInClaudeCode>;
-type Save = (patch: Partial<AssistantSettings>) => void;
+type Save = (patch: Partial<AssistantSettings>, options?: SaveOptions) => void;
 
 interface SettingControlProps {
   settings: Settings;
@@ -675,8 +675,8 @@ function ModelAndEffort({
         name={settings.name}
         current={settings.voice}
         saving={saving}
-        onChoose={(voice) => {
-          save({ voice });
+        onChoose={(voice, options) => {
+          save({ voice }, options);
         }}
       />
     </div>
@@ -1190,8 +1190,8 @@ export function AssistantPage() {
     inTab: surface === 'tab',
     blocked,
     talkPress,
-    save: (assistant) => {
-      saver.save({ assistant });
+    save: (assistant, options) => {
+      saver.save({ assistant }, options);
     },
   };
   if (compact) return <CompactAssistant {...layout} />;

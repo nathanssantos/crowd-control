@@ -4,8 +4,12 @@ import { useMutation } from '@tanstack/react-query';
 import { useRef } from 'react';
 import { useApiClient, usePanelStore } from '../../panelContext.ts';
 
+export interface SaveOptions {
+  onSaved?: () => void;
+}
+
 export interface SettingsSaver {
-  save: (body: SettingsBody) => void;
+  save: (body: SettingsBody, options?: SaveOptions) => void;
   saving: boolean;
   failed: boolean;
   error: unknown;
@@ -58,10 +62,10 @@ export function useSaveSettings(onSaved?: (body: SettingsBody) => void): Setting
     },
   });
 
-  const save = (body: SettingsBody) => {
+  const save = (body: SettingsBody, options: SaveOptions = {}) => {
     if (requestInFlight.current) return;
     requestInFlight.current = true;
-    saving.mutate(body);
+    saving.mutate(body, { onSuccess: () => options.onSaved?.() });
   };
 
   return { save, saving: saving.isPending, failed: saving.isError, error: saving.error };
