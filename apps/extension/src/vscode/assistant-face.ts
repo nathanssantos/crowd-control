@@ -13,10 +13,13 @@ import {
   faceButtonAction,
   modeNotice,
   restoredPersonaNotice,
+  type ServiceTold,
   talkRefusal,
+  tellsTheServiceNow,
   talkRefusedNotice,
   wakeListeningNotice,
   wakePhraseOf,
+  windowFaceTelling,
   workspaceOfWindow,
 } from '../assistant/assistant.ts';
 import {
@@ -76,6 +79,7 @@ interface FaceState {
   view: vscode.WebviewView | null;
   shownAt: string;
   shownTheme: Theme;
+  serviceTold: ServiceTold;
 }
 
 interface FaceContext {
@@ -111,11 +115,21 @@ function tellWindowFolders(options: AssistantFaceOptions): void {
   void options.withService((actions) => actions.windowAssistant(folders, options.windowId));
 }
 
+function tellWindowFace(options: AssistantFaceOptions): void {
+  const folder = windowFolder();
+  const telling = windowFaceTelling({ focused: vscode.window.state.focused, folder });
+  if (telling === 'claim_the_front') tellWindowFolders(options);
+  if (telling === 'place_behind' && folder !== null) {
+    void options.withService((actions) => actions.placeWindowFace(folder));
+  }
+}
+
 function renderFace(context: FaceContext, bar: vscode.StatusBarItem): void {
   const { options, state } = context;
   if (!featureOn(options.workspace(), 'assistant')) {
     bar.hide();
     state.shownAt = '';
+    state.serviceTold.told = false;
     return;
   }
   bar.show();
@@ -132,8 +146,8 @@ function renderFace(context: FaceContext, bar: vscode.StatusBarItem): void {
   if (at !== state.shownAt && address !== null) {
     state.shownAt = at;
     if (state.view !== null) fill(options, state.view.webview);
-    if (vscode.window.state.focused) tellWindowFolders(options);
   }
+  if (tellsTheServiceNow(state.serviceTold, address !== null)) tellWindowFace(options);
 }
 
 function talk(options: AssistantFaceOptions, action: TalkAction): Promise<void> {
@@ -270,6 +284,7 @@ export function startAssistantFace(serviceOptions: AssistantFaceOptions): Assist
       view: null,
       shownAt: '',
       shownTheme: themeOfColorKind(vscode.window.activeColorTheme.kind),
+      serviceTold: { told: false },
     },
   };
   const bar = createBar();
@@ -285,7 +300,7 @@ export function startAssistantFace(serviceOptions: AssistantFaceOptions): Assist
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
       if (context.state.view !== null) fill(options, context.state.view.webview);
       render();
-      if (vscode.window.state.focused) tellWindowFolders(options);
+      tellWindowFace(options);
     }),
     provideFaceView(context),
     ...faceWindowCommands(options),

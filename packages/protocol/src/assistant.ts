@@ -37,6 +37,7 @@ export const FACE_FOLDER_PARAMETER = 'folder';
 export const ASSISTANTS_ROUTE = '/api/assistants';
 export const ASSISTANT_IDENTITY_ROUTE = '/api/assistant/identity';
 export const ASSISTANT_OF_WINDOW_ROUTE = '/api/assistant/window-assistant';
+export const ASSISTANT_WINDOW_FACE_ROUTE = '/api/assistant/window-face';
 export const ASSISTANT_HOME_FOLDER = 'assistant';
 export const ASSISTANT_FILE_FOLDER = '.claude';
 export const ASSISTANT_FILE = 'assistant.md';
@@ -519,6 +520,9 @@ export const windowFoldersBodySchema = z.object({
   windowId: z.string().min(1).nullable().default(null),
 });
 export type WindowFoldersBody = z.infer<typeof windowFoldersBodySchema>;
+
+export const windowFaceBodySchema = z.object({ folder: z.string().min(1) });
+export type WindowFaceBody = z.infer<typeof windowFaceBodySchema>;
 
 export const assistantsResponseSchema = z.object({ assistants: z.array(folderAssistantSchema) });
 export type AssistantsResponse = z.infer<typeof assistantsResponseSchema>;

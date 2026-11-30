@@ -1057,7 +1057,7 @@ function createProjectSide(parts: WiringParts) {
     seen: (folder, seen) => {
       if (sameFolderAsWindow(folder)) projectSettings.seen(seen);
     },
-    frontChanged: (folder, conversation) => {
+    folderShown: (folder, conversation) => {
       context.options.host().setFolderConversation?.(folder, conversation);
     },
     now: options.now,

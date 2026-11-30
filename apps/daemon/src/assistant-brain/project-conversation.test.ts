@@ -78,7 +78,7 @@ function bench(
   const commands: AssistantCommand[] = [];
   const brainEvents: BrainEvent[] = [];
   const eventFolders: string[] = [];
-  const fronts: { folder: string; conversation: ProjectConversation | null }[] = [];
+  const shownFolders: { folder: string; conversation: ProjectConversation | null }[] = [];
   const result: CommandResult =
     options.claimed === false
       ? { outcome: 'expired', message: null }
@@ -126,7 +126,7 @@ function bench(
         every: () => () => undefined,
       }),
     newToken: () => 'token-1',
-    frontChanged: (folder, conversation) => fronts.push({ folder, conversation }),
+    folderShown: (folder, conversation) => shownFolders.push({ folder, conversation }),
     ...(options.now === undefined ? {} : { now: options.now }),
     ...(transcripts === undefined
       ? {}
@@ -157,7 +157,7 @@ function bench(
     commands,
     brainEvents,
     eventFolders,
-    fronts,
+    shownFolders,
     settle,
     command: () => lastCommand,
     watchTranscripts: () => {
@@ -1062,7 +1062,7 @@ describe('several VS Code windows, one in front', () => {
   });
 
   it('bringing a window to the front tells its folder and the conversation it follows, once per change', () => {
-    const { projects, fronts } = bench({
+    const { projects, shownFolders } = bench({
       sessions: [session({ id: 'shop-session', directory: SHOP })],
     });
     projects.follow(SHOP);
@@ -1070,10 +1070,32 @@ describe('several VS Code windows, one in front', () => {
     projects.follow(BLOG);
     projects.follow(SHOP);
     expect(
-      fronts.map(({ folder, conversation }) => [folder, conversation?.sessionId ?? null]),
+      shownFolders.map(({ folder, conversation }) => [folder, conversation?.sessionId ?? null]),
     ).toEqual([
       [SHOP, 'shop-session'],
       [BLOG, null],
+      [SHOP, 'shop-session'],
+    ]);
+  });
+
+  it('a window placed behind follows the live conversation of its folder and shows it, leaving the front where it was', () => {
+    const { projects, shownFolders } = bench({
+      sessions: [
+        session({ id: 'shop-session', directory: SHOP }),
+        session({ id: 'blog-session', directory: BLOG }),
+      ],
+    });
+    projects.follow(BLOG);
+    projects.followBehind(SHOP);
+    projects.follow(BLOG);
+    expect(projects.current(SHOP)?.conversation).toMatchObject({
+      sessionId: 'shop-session',
+      origin: 'running',
+    });
+    expect(
+      shownFolders.map(({ folder, conversation }) => [folder, conversation?.sessionId ?? null]),
+    ).toEqual([
+      [BLOG, 'blog-session'],
       [SHOP, 'shop-session'],
     ]);
   });

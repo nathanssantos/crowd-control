@@ -400,6 +400,28 @@ describe('the routes of the assistant', () => {
     expect(host.snapshot().view.status.state).toBe('idle');
   });
 
+  it('a window placed behind on load shows its own face at once, and the window in front keeps the front', async () => {
+    const { post, config, store } = await start();
+    const shop = join(config.browseRoot, 'shop');
+    const garage = join(config.browseRoot, 'garage');
+    mkdirSync(shop, { recursive: true });
+    mkdirSync(garage, { recursive: true });
+    const placedFirst = await post('/api/assistant/window-face', { folder: shop });
+    expect(placedFirst.json()).toMatchObject({ face: { status: { conversation: 'asleep' } } });
+    await post('/api/assistant/window-assistant', { folders: [garage] });
+    await post('/api/assistant/window-face', { folder: shop });
+    const view = (await post('/api/assistant/window-face', { folder: shop })).json<{
+      face: { status: { microphoneOpen: boolean } } | null;
+    }>();
+    expect(view.face?.status.microphoneOpen).toBe(false);
+    const fronts = store
+      .readAfter(0)
+      .flatMap((event) =>
+        event.type === 'assistant.front_window_changed' ? [event.payload.folder] : [],
+      );
+    expect(fronts).toEqual([null, garage]);
+  });
+
   it('the stop of a face names its window folder and never cuts the speech of another window', async () => {
     const { post, config, say, clock, host } = await start();
     const shop = join(config.browseRoot, 'shop');

@@ -157,3 +157,27 @@ export function restoredPersonaNotice(name: string, backup: string | null): stri
     ? `A personalidade de ${name} voltou ao padrão.`
     : `A personalidade de ${name} voltou ao padrão. O seu texto ficou em ${backup}.`;
 }
+
+export type WindowFaceTelling = 'claim_the_front' | 'place_behind' | 'nothing';
+
+export function windowFaceTelling(window: {
+  focused: boolean;
+  folder: string | null;
+}): WindowFaceTelling {
+  if (window.focused) return 'claim_the_front';
+  return window.folder === null ? 'nothing' : 'place_behind';
+}
+
+export interface ServiceTold {
+  told: boolean;
+}
+
+export function tellsTheServiceNow(serviceTold: ServiceTold, connected: boolean): boolean {
+  if (!connected) {
+    serviceTold.told = false;
+    return false;
+  }
+  if (serviceTold.told) return false;
+  serviceTold.told = true;
+  return true;
+}

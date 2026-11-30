@@ -1,6 +1,7 @@
 import {
   ASSISTANT_CONVERSATION_ROUTE,
   ASSISTANT_OF_WINDOW_ROUTE,
+  ASSISTANT_WINDOW_FACE_ROUTE,
   type AssistantConversations,
   type ProjectConversations,
 } from '@crowd-control/protocol';
@@ -35,6 +36,10 @@ function setup(withProjects = true) {
       window.folder = folders[0] ?? FOLDER;
       return null;
     },
+    placeWindowFace: (folder: string) => {
+      calls.push(`place:${folder}`);
+    },
+    snapshot: () => ({ view: { windows: {} } }),
     conversations: () => ({ ...OWN, folder: '/dev' }),
     chooseConversation: (sessionId: string | null) => {
       calls.push(`assistant:${String(sessionId)}`);
@@ -61,6 +66,9 @@ function setup(withProjects = true) {
     },
     follow: (folder) => {
       calls.push(`follow:${folder}`);
+    },
+    followBehind: (folder) => {
+      calls.push(`follow-behind:${folder}`);
     },
   };
   registerAssistantRoutes(server, {
@@ -122,6 +130,16 @@ describe('choosing the conversation of a folder', () => {
       payload: { folders: ['/dev/blog'], windowId: null },
     });
     expect(calls).toEqual(['follow:/dev/blog']);
+  });
+
+  it('a window placed behind gets its face and follows the live conversation of its folder, without the front', async () => {
+    const { server, calls } = setup();
+    await server.inject({
+      method: 'POST',
+      url: ASSISTANT_WINDOW_FACE_ROUTE,
+      payload: { folder: '/dev/blog' },
+    });
+    expect(calls).toEqual(['place:/dev/blog', 'follow-behind:/dev/blog']);
   });
 
   it('without the assistant brain, a project conversation is refused', async () => {

@@ -18,8 +18,10 @@ import {
   restoredPersonaNotice,
   talkRefusal,
   talkRefusedNotice,
+  tellsTheServiceNow,
   wakeListeningNotice,
   wakePhraseOf,
+  windowFaceTelling,
   workspaceOfWindow,
   assistantStatusOf,
 } from './assistant.ts';
@@ -249,5 +251,20 @@ describe('the assistant of each VS Code window', () => {
       state: 'idle',
       microphoneOpen: false,
     });
+  });
+
+  it('only the focused window claims the front; a window behind with a folder places its face, and one without a folder tells nothing', () => {
+    expect(windowFaceTelling({ focused: true, folder: SHOP })).toBe('claim_the_front');
+    expect(windowFaceTelling({ focused: true, folder: null })).toBe('claim_the_front');
+    expect(windowFaceTelling({ focused: false, folder: SHOP })).toBe('place_behind');
+    expect(windowFaceTelling({ focused: false, folder: null })).toBe('nothing');
+  });
+
+  it('the window tells the service once per connection, and again after the service comes back', () => {
+    const serviceTold = { told: false };
+    expect(tellsTheServiceNow(serviceTold, true)).toBe(true);
+    expect(tellsTheServiceNow(serviceTold, true)).toBe(false);
+    expect(tellsTheServiceNow(serviceTold, false)).toBe(false);
+    expect(tellsTheServiceNow(serviceTold, true)).toBe(true);
   });
 });

@@ -766,6 +766,53 @@ describe('one face per VS Code window', () => {
     expect(voice.sent.at(-1)).toEqual({ kind: 'stop_speaking' });
   });
 
+  it('a window placed behind shows its own face at once, and neither takes the front nor hears the voice', async () => {
+    const { voice, brain, shop, garage, running, view } = await twoWindows();
+    running.windowAssistant([garage], 'w2');
+    running.placeWindowFace(shop);
+    expect(view().front).toBe(garage);
+    expect(view().windows[shop]?.status).toMatchObject({
+      state: 'idle',
+      conversation: 'asleep',
+      microphoneOpen: false,
+    });
+    expect(view().windows[shop]?.projectVoice).toEqual({ folder: shop, voice: 'pf_dora' });
+    running.setFolderConversation(shop, {
+      folder: shop,
+      sessionId: 'shop-session',
+      terminalId: 'terminal-1',
+      origin: 'running',
+      title: 'Corrige o frete',
+      canType: true,
+    });
+    expect(view().windows[shop]?.status.projectConversation).toMatchObject({
+      sessionId: 'shop-session',
+    });
+    expect(view().status.projectConversation).toBeNull();
+    running.talk('tap');
+    voice.hear(heardFromThePerson('abre o painel'));
+    expect(brain.sent.map((turn) => turn.text)).toEqual(['abre o painel']);
+    expect(view().windows[garage]?.captions[0]).toMatchObject({ text: 'abre o painel' });
+    expect(view().windows[shop]?.captions).toEqual([]);
+  });
+
+  it('a window placed behind before any window comes to the front leaves the front to the window that claims it', async () => {
+    const { voice, brain, shop, running, view } = await twoWindows();
+    running.placeWindowFace(shop);
+    expect(view().front).toBeNull();
+    expect(view().windows[shop]?.status.conversation).toBe('asleep');
+    running.windowAssistant([shop], 'w1');
+    expect(view().front).toBe(shop);
+    expect(view().projectVoice).toEqual({ folder: shop, voice: 'pf_dora' });
+    running.talk('tap');
+    voice.hear(heardFromThePerson('qual o status'));
+    expect(brain.sent.map((turn) => turn.text)).toEqual(['qual o status']);
+    expect(view().status.state).toBe('thinking');
+    running.handOver(null);
+    expect(view().status.state).toBe('thinking');
+    expect(view().captions.map((caption) => caption.text)).toEqual(['qual o status']);
+  });
+
   it('an answer of the window behind waits for the speech of the window in front to end', async () => {
     const { voice, brain, garage, running, speeches, askInShop } = await twoWindows();
     const asked = askInShop();
