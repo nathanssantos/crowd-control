@@ -745,6 +745,10 @@ export const messages = {
     pendingCorrected: (text: string) => `Pedido corrigido: ${text}`,
     speechRate: 'Ritmo da fala',
     speechRateHint: '1,00×: o ritmo da própria voz',
+    inputDevice: 'Entrada',
+    outputDevice: 'Saída',
+    automaticDevice: 'Automático (padrão do Mac)',
+    unavailableDevice: (name: string) => `${name} (indisponível)`,
     speechRateValue: (rate: number) =>
       `${new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(rate)}×`,
     unavailable: {

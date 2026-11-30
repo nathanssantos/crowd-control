@@ -49,6 +49,7 @@ interface Scene {
   items?: ProposalItem[];
   assistantChange?: AssistantView['assistantChange'];
   windows?: AssistantView['windows'];
+  audioDevices?: AssistantView['audioDevices'];
   client?: Partial<ApiClient>;
 }
 
@@ -73,6 +74,7 @@ function renderFace(scene: Scene = {}) {
       items: scene.items ?? [],
       assistantChange: scene.assistantChange ?? null,
       windows: scene.windows ?? {},
+      audioDevices: scene.audioDevices ?? null,
     },
   });
   const assistantTalk = vi.fn<ApiClient['assistantTalk']>().mockResolvedValue(undefined);
@@ -1044,6 +1046,89 @@ describe('the volume and the voice', () => {
       expect(screen.getByText('Sem voz: a resposta vem só em texto.')).toBeInTheDocument();
     },
   );
+});
+
+const BUILT_IN_MIC = { id: 'built-in-mic', name: 'MacBook Microphone' };
+const DESK_MIC = { id: 'usb-mic', name: 'Desk Microphone' };
+const SPEAKERS = { id: 'speakers', name: 'MacBook Speakers' };
+const HEADPHONES = { id: 'headphones', name: 'Desk Headphones' };
+const DESK: NonNullable<AssistantView['audioDevices']> = {
+  input: BUILT_IN_MIC,
+  output: SPEAKERS,
+  inputs: [BUILT_IN_MIC, DESK_MIC],
+  outputs: [SPEAKERS, HEADPHONES],
+};
+
+async function openVolume(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: 'Volume e voz' }));
+}
+
+function optionNames(): string[] {
+  return screen.getAllByRole('option').map((option) => option.textContent);
+}
+
+describe('the audio devices of the assistant', () => {
+  it('the volume panel has an input and an output choice, each starting with the Mac default', async () => {
+    const { user } = renderFace({ audioDevices: DESK });
+    await openVolume(user);
+    const input = screen.getByRole('combobox', { name: 'Entrada' });
+    expect(input).toHaveTextContent('Automático (padrão do Mac)');
+    await user.click(input);
+    expect(optionNames()).toEqual([
+      'Automático (padrão do Mac)',
+      'MacBook Microphone',
+      'Desk Microphone',
+    ]);
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('combobox', { name: 'Saída' }));
+    expect(optionNames()).toEqual([
+      'Automático (padrão do Mac)',
+      'MacBook Speakers',
+      'Desk Headphones',
+    ]);
+  });
+
+  it('choosing a device saves it with its name, and Automático saves null', async () => {
+    const { updateSettings, user } = renderFace({
+      audioDevices: DESK,
+      settings: { outputDevice: HEADPHONES },
+    });
+    await openVolume(user);
+    await user.click(screen.getByRole('combobox', { name: 'Entrada' }));
+    await user.click(screen.getByRole('option', { name: 'Desk Microphone' }));
+    expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { inputDevice: DESK_MIC } });
+    const output = screen.getByRole('combobox', { name: 'Saída' });
+    expect(output).toHaveTextContent('Desk Headphones');
+    await user.click(output);
+    await user.click(screen.getByRole('option', { name: 'Automático (padrão do Mac)' }));
+    expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { outputDevice: null } });
+  });
+
+  it('a chosen device that is not connected stays chosen and is marked unavailable', async () => {
+    const { user } = renderFace({
+      audioDevices: { ...DESK, inputs: [BUILT_IN_MIC] },
+      settings: { inputDevice: DESK_MIC },
+    });
+    await openVolume(user);
+    const input = screen.getByRole('combobox', { name: 'Entrada' });
+    expect(input).toHaveTextContent('Desk Microphone (indisponível)');
+    await user.click(input);
+    expect(optionNames()).toEqual([
+      'Automático (padrão do Mac)',
+      'MacBook Microphone',
+      'Desk Microphone (indisponível)',
+    ]);
+  });
+
+  it('before the voice lists the devices, both choices show what is saved and cannot change', async () => {
+    const { user } = renderFace({ settings: { inputDevice: DESK_MIC } });
+    await openVolume(user);
+    const input = screen.getByRole('combobox', { name: 'Entrada' });
+    expect(input).toHaveTextContent('Desk Microphone');
+    expect(input).not.toHaveTextContent('indisponível');
+    expect(input).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: 'Saída' })).toBeDisabled();
+  });
 });
 
 describe('the items that wait for authorization', () => {

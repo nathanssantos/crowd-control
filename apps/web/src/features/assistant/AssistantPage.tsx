@@ -5,6 +5,7 @@ import {
   effectiveAssistantSettings,
 } from '@crowd-control/core';
 import {
+  type AssistantAudioDevices,
   type AssistantSettings,
   type AssistantState,
   type AssistantStatus,
@@ -64,6 +65,7 @@ import { useOpenInClaudeCode } from './useOpenInClaudeCode.ts';
 import { VoiceChoice } from './VoiceChoice.tsx';
 import { useReducedMotion } from './useReducedMotion.ts';
 import { useAssistantModels } from './useAssistantModels.ts';
+import { AudioDeviceSelects } from './AudioDeviceSelects.tsx';
 import {
   type AttachedConversation,
   type OptionsChoice,
@@ -367,7 +369,12 @@ function VoiceOnButton({ settings, saving, save }: SettingControlProps) {
   );
 }
 
-function VolumePanel({ id, ...control }: SettingControlProps & { id: string }) {
+interface VolumePanelProps extends SettingControlProps {
+  id: string;
+  audioDevices: AssistantAudioDevices | null;
+}
+
+function VolumePanel({ id, audioDevices, ...control }: VolumePanelProps) {
   const { settings, saving, save } = control;
   const [moving, setMoving] = useState<number | null>(null);
   const percent = Math.round((moving ?? settings.speechVolume) * WHOLE);
@@ -397,6 +404,12 @@ function VolumePanel({ id, ...control }: SettingControlProps & { id: string }) {
         onSave={(speechRate) => {
           save({ speechRate });
         }}
+      />
+      <AudioDeviceSelects
+        audioDevices={audioDevices}
+        settings={settings}
+        saving={saving}
+        save={save}
       />
     </div>
   );
@@ -1096,7 +1109,13 @@ function FullBelowControls(props: AssistantLayoutProps & VolumeToggle) {
       <ModeAnnouncement heard={heard} />
       {props.volumeOpen ? (
         <div className={cx(FADES_IN, controlsShown)}>
-          <VolumePanel id={props.volumeId} settings={settings} saving={saver.saving} save={save} />
+          <VolumePanel
+            id={props.volumeId}
+            audioDevices={view.audioDevices}
+            settings={settings}
+            saving={saver.saving}
+            save={save}
+          />
         </div>
       ) : null}
       {silent ? <p className="text-xs text-pretty text-ink-muted">{words.voiceOff}</p> : null}
