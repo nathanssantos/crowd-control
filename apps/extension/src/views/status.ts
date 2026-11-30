@@ -1,5 +1,5 @@
 import { SERVICE_FILE, TOKEN_FILE } from '@crowd-control/protocol';
-import { attachedSessionOf } from '../assistant/assistant.ts';
+import { attachedSessionOf, workspaceOfWindow } from '../assistant/assistant.ts';
 import { featureOn } from '../features/feature-switches.ts';
 import { originOf } from '../service/service-client.ts';
 import type { ConnectionState, Problem, Snapshot } from '../service/supervisor.ts';
@@ -55,9 +55,11 @@ function treesOf(
     log,
     setupNeeds,
     loops,
+    windowFolder,
   }: Pick<ScreenInput, 'clock' | 'log'> & {
     setupNeeds: SetupNeeds;
     loops: readonly ProjectLoops[] | null;
+    windowFolder: string | null;
   },
 ): FeatureTrees {
   const needsYouOn = workspace !== null && featureOn(workspace, 'needsYou');
@@ -67,7 +69,11 @@ function treesOf(
     needsYou: needsYouOn ? needsYouNodes(workspace, { log, setupNeeds }) : [],
     waiting: needsYouOn ? waitingCount(workspace, setupNeeds) : 0,
     sessions: sessionsOn
-      ? sessionsNodes(workspace, { clock, log, attachedTo: attachedSessionOf(workspace) })
+      ? sessionsNodes(workspace, {
+          clock,
+          log,
+          attachedTo: attachedSessionOf(workspaceOfWindow(workspace, windowFolder) ?? workspace),
+        })
       : [],
     loopNodes: loopsOn ? loopsNodes(loops, { now: clock.now, log }) : [],
   };
@@ -87,6 +93,7 @@ export function screenOf({
     log,
     setupNeeds,
     loops,
+    windowFolder: folders[0] ?? null,
   });
   const alertsEnabled = workspace?.settings.alertsEnabled ?? true;
   return {

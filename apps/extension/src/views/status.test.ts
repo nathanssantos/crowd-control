@@ -256,6 +256,53 @@ describe('the whole screen', () => {
     });
   });
 
+  it('each window marks the session attached to the face of its own folder, and the front one without a folder', () => {
+    const attachedTo = (folder: string, sessionId: string) => ({
+      ...STARTING_ASSISTANT_STATUS,
+      projectConversation: {
+        folder,
+        sessionId,
+        terminalId: null,
+        origin: 'running' as const,
+        title: null,
+        canType: true,
+      },
+    });
+    const base = workspaceWith({
+      terminals: [
+        terminal({ id: 'session-shop', title: 'Loja', directory: '/work/loja', state: 'idle' }),
+        terminal({ id: 'session-blog', title: 'Blog', directory: '/work/blog', state: 'idle' }),
+      ],
+    });
+    const workspace = {
+      ...base,
+      settings: { ...base.settings, assistant: { ...DEFAULT_ASSISTANT_SETTINGS, name: 'Nina' } },
+      assistant: {
+        captions: [],
+        persona: null,
+        items: [],
+        assistantChange: null,
+        projectVoice: null,
+        front: '/work/blog',
+        windows: {
+          '/work/loja': {
+            status: attachedTo('/work/loja', 'session-shop'),
+            captions: [],
+            projectVoice: null,
+          },
+        },
+        status: attachedTo('/work/blog', 'session-blog'),
+      },
+    };
+    const marked = (folders: string[]) =>
+      screenFor({ connection: CONNECTED, workspace }, folders)
+        .sessions.nodes.flatMap((node) => node.children)
+        .map((node) => node.label)
+        .filter((label) => label.startsWith('Nina · '));
+    expect(marked(['/work/loja'])).toEqual(['Nina · Loja']);
+    expect(marked([])).toEqual(['Nina · Blog']);
+  });
+
   it('says the views are empty when connected and nothing is there', () => {
     const screen = screenFor({ connection: CONNECTED, workspace: workspaceWith({}) });
     expect(screen.needsYou.message).toBe('Nada espera por você.');
