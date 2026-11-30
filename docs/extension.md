@@ -168,6 +168,8 @@ as a session of its own, and other sessions cannot list it or send it a message.
   asks for, the session the assistant opens and the reopen after an account switch. The command runs behind
   `env -u <variable>` for each one. The list is `INHERITED_SESSION_VARIABLES`, in
   `apps/extension/src/terminals/inherited-session.ts`.
+- The service the extension starts also starts without them, so the `claude` its assistant session spawns is a
+  session of its own too.
 - The list holds only variables that Claude Code sets for its child processes. It never holds a setting of the person.
   `CLAUDE_CONFIG_DIR`, `ANTHROPIC_*`, a proxy, a model, `CLAUDE_CODE_EFFORT_LEVEL` and
   `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` stay.

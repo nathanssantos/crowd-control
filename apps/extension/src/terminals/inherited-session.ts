@@ -37,6 +37,11 @@ export function inheritedSessionOf(environment: Environment): string[] {
   return INHERITED_SESSION_VARIABLES.filter((variable) => environment[variable] !== undefined);
 }
 
+export function environmentWithoutInheritedSession(environment: Environment): Environment {
+  const inherited: ReadonlySet<string> = new Set(INHERITED_SESSION_VARIABLES);
+  return Object.fromEntries(Object.entries(environment).filter(([name]) => !inherited.has(name)));
+}
+
 export function emptyInheritedSession(
   collection: VariableMutators,
   environment: Environment,

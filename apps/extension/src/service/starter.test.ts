@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { INHERITED_SESSION_VARIABLES } from '../terminals/inherited-session.ts';
 import { spawnDetached, startService, type StartRequest } from './starter.ts';
 
 function sandbox(): string {
@@ -37,6 +38,33 @@ describe('starting the service', () => {
     expect(home).toBe(folder);
     expect(directory?.endsWith(folder.split('/').at(-1) ?? '')).toBe(true);
     await expect.poll(() => readFileSync(logFile, 'utf8')).toBe('started\n');
+  });
+
+  it('starts the service without the variables of a Claude Code session the window inherited', async () => {
+    const folder = sandbox();
+    const proof = join(folder, 'environment.txt');
+    const parentSession = Object.fromEntries(
+      INHERITED_SESSION_VARIABLES.map((variable) => [variable, 'from-the-parent']),
+    );
+    spawnDetached(
+      {
+        command: 'printenv > environment.txt.part && mv environment.txt.part environment.txt',
+        folder,
+        environment: {
+          PATH: process.env.PATH,
+          ...parentSession,
+          CLAUDE_CONFIG_DIR: '/accounts/work',
+          ANTHROPIC_BASE_URL: 'https://gateway.example',
+        },
+      },
+      join(folder, 'service.log'),
+    );
+    await expect.poll(() => existsSync(proof)).toBe(true);
+    const names = readFileSync(proof, 'utf8')
+      .split('\n')
+      .map((line) => line.slice(0, line.indexOf('=')));
+    expect(names.filter((name) => name in parentSession)).toEqual([]);
+    expect(names).toEqual(expect.arrayContaining(['CLAUDE_CONFIG_DIR', 'ANTHROPIC_BASE_URL']));
   });
 
   it('writes into the log why the command could not even start', async () => {
