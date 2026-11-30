@@ -804,6 +804,18 @@ function CircleCenter(props: AssistantLayoutProps) {
   );
 }
 
+function ProjectMark({ projectName }: { projectName: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      data-project-mark=""
+      className="pointer-events-none absolute bottom-[6%] max-w-[45%] truncate text-xs text-ink-muted/70 select-none"
+    >
+      {projectName}
+    </span>
+  );
+}
+
 function CompactAssistant(props: AssistantLayoutProps) {
   const { view, settings, place, face, heard, pointerInside, onPointerInside } = props;
   return (
@@ -832,6 +844,9 @@ function CompactAssistant(props: AssistantLayoutProps) {
           </div>
           <h1 className="sr-only">{settings.name}</h1>
           <CircleCenter {...props} />
+          {view.status.projectConversation === null ? null : (
+            <ProjectMark projectName={place.projectName} />
+          )}
           <PendingAnnouncement
             pending={view.status.pendingRequest}
             destination={place.pendingDestination}

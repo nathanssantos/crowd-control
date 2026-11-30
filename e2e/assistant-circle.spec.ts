@@ -13,6 +13,7 @@ const SMALL_CONTROL_PX = 32;
 const LINE_CLEARANCE_PX = 8;
 const GLASS_ALPHA = 0.2;
 const BACKDROPS = { dark: '#0b0d12', light: '#f4f1ea' } as const;
+const FACE_FADE_CLEAR = 0.72;
 const LUMINANCE_WEIGHTS = [0.2126, 0.7152, 0.0722];
 
 test.describe.configure({ mode: 'serial' });
@@ -606,5 +607,77 @@ test('the page lets the glass show: no layer paints more than the light tint, th
       });
       await page.unrouteAll({ behavior: 'ignoreErrors' });
     }
+  }
+});
+
+test('attached to a project conversation, the folder name marks the bottom of the circle, clear of the controls and the line', async ({
+  page,
+}) => {
+  await postToService(page, '/assistant/conversation', {
+    project: { sessionId: 'scripted-vscode' },
+  });
+  try {
+    const answer = await page.request.get(`${E2E_ORIGIN}/api/assistant`, {
+      headers: { origin: E2E_ORIGIN },
+    });
+    const { folder } = (
+      (await answer.json()) as { view: { status: { projectConversation: { folder: string } } } }
+    ).view.status.projectConversation;
+    const projectName =
+      folder
+        .split('/')
+        .filter((part) => part !== '')
+        .at(-1) ?? folder;
+    const widget = await openCircle(page, 'dark', BACKDROPS.dark);
+    const mark = widget.locator('[data-project-mark]');
+    await expect(mark).toHaveText(projectName);
+    await expect(mark).toBeVisible();
+    await relayPointer(widget, 'h1');
+    await expect.poll(opacityOf(widget)).toBe('1');
+    await waitUntilAnimationsEnd(widget.locator('html'));
+    const circle = widget.locator('[data-window-drag]');
+    const [markBox = null, controls = null, faceLine = null] = await boxesIn(circle, [
+      '[data-project-mark]',
+      '[data-controls]',
+      '[data-face-line]',
+    ]);
+    if (markBox === null || controls === null || faceLine === null) {
+      throw new Error('a part of the circle is missing');
+    }
+    const centre = CIRCLE.width / 2;
+    const radius = CIRCLE.width / 2;
+    expect(markBox.top).toBeGreaterThanOrEqual(controls.bottom);
+    const faceLineMiddle = (faceLine.top + faceLine.bottom) / 2;
+    const faceFullyFadedBelow =
+      faceLineMiddle + ((faceLine.bottom - faceLine.top) / 2) * FACE_FADE_CLEAR;
+    expect(markBox.top).toBeGreaterThanOrEqual(faceFullyFadedBelow);
+    expect(markBox.top).toBeGreaterThan(CIRCLE.height * 0.75);
+    expect(Math.abs((markBox.left + markBox.right) / 2 - centre)).toBeLessThanOrEqual(1);
+    for (const [x, y] of [
+      [markBox.left, markBox.bottom],
+      [markBox.right, markBox.bottom],
+    ] as const) {
+      expect(Math.hypot(x - centre, y - centre)).toBeLessThanOrEqual(radius);
+    }
+    const look = await mark.evaluate((element) => ({
+      pointerEvents: getComputedStyle(element).pointerEvents,
+      fontSize: getComputedStyle(element).fontSize,
+      color: getComputedStyle(element).color,
+    }));
+    expect(look.pointerEvents).toBe('none');
+    expect(Number.parseFloat(look.fontSize)).toBeLessThan(13);
+    test.info().annotations.push({
+      type: 'project mark',
+      description: `mark ${JSON.stringify(markBox)}, controls ${JSON.stringify(controls)}, ${JSON.stringify(look)}`,
+    });
+    mkdirSync(SHOTS, { recursive: true });
+    await page.screenshot({ path: join(SHOTS, 'circle-project-mark-pointer.png') });
+    await relayPointer(widget, null);
+    await expect.poll(opacityOf(widget)).toBe('0');
+    await waitUntilAnimationsEnd(widget.locator('html'));
+    await page.screenshot({ path: join(SHOTS, 'circle-project-mark-rest.png') });
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  } finally {
+    await postToService(page, '/assistant/conversation', { sessionId: null });
   }
 });
