@@ -151,6 +151,50 @@ describe('Sessões', () => {
     ]);
   });
 
+  it('appends the assistant name only to the session the assistant is attached to', () => {
+    const workspace = workspaceWith({
+      terminals: [
+        terminal({
+          id: 'attached',
+          title: 'Ligada',
+          state: 'idle',
+          lastActivityAt: '2026-11-27T14:30:00.000Z',
+        }),
+        terminal({
+          id: 'other',
+          title: 'Outra',
+          state: 'working',
+          lastActivityAt: '2026-11-27T10:00:00.000Z',
+        }),
+      ],
+    });
+    const [shop] = sessionsNodes(workspace, {
+      clock: CLOCK,
+      log: silentLog,
+      attachedTo: { sessionId: 'attached', assistantName: 'Nina' },
+    });
+    expect(shop?.description).toBe('2 sessões');
+    expect(shop?.children.map((node) => [node.label, node.description, node.icon])).toEqual([
+      ['Ligada', 'Pronta · 14:30 · Nina', 'check'],
+      ['Outra', 'Trabalhando · 10:00', 'sync~spin'],
+    ]);
+    expect(shop?.children[0]?.accessibleLabel).toBe(
+      'Ligada. Pronta. Última atividade 14:30. Ligada a Nina.',
+    );
+    expect(shop?.children[1]?.accessibleLabel).toBe('Outra. Trabalhando. Última atividade 10:00.');
+  });
+
+  it('marks no session when the assistant is attached to none', () => {
+    const workspace = workspaceWith({
+      terminals: [terminal({ id: 'only', title: 'Única', state: 'idle' })],
+    });
+    const [session] =
+      sessionsNodes(workspace, { clock: CLOCK, log: silentLog, attachedTo: null })[0]?.children ??
+      [];
+    expect(session?.description).toBe('Pronta · 12:05');
+    expect(session?.accessibleLabel).toBe('Única. Pronta. Última atividade 12:05.');
+  });
+
   it('is empty without sessions', () => {
     expect(sessionsNodes(workspaceWith({}), { clock: CLOCK, log: silentLog })).toEqual([]);
   });

@@ -19,9 +19,15 @@ const STATE_ICONS: Readonly<Record<TerminalSession['state'], string>> = {
   unknown: 'question',
 };
 
+export interface AttachedSession {
+  sessionId: string;
+  assistantName: string;
+}
+
 export interface SessionsContext {
   clock: Clock;
   log: Warner;
+  attachedTo?: AttachedSession | null;
 }
 
 export function sessionsNodes(workspace: SessionsState, context: SessionsContext): ViewNode[] {
@@ -60,7 +66,7 @@ function moveOf({ session, workspace }: SessionInWorkspace, now: Date): string[]
 
 function sessionNode(entry: SessionInWorkspace, context: SessionsContext): ViewNode {
   const { session } = entry;
-  const { clock, log } = context;
+  const { clock, log, attachedTo = null } = context;
   const state = lookUp({
     labels: SESSION_STATES,
     value: session.state,
@@ -72,10 +78,11 @@ function sessionNode(entry: SessionInWorkspace, context: SessionsContext): ViewN
   const when = clockTime(session.lastActivityAt, clock);
   const agents = session.agents.length > 0 ? [TEXTS.subagents(session.agents.length)] : [];
   const waiting = session.waiting ? [session.waiting.text] : [];
+  const attachedName = attachedTo?.sessionId === session.id ? [attachedTo.assistantName] : [];
   return {
     id: `session:${session.id}`,
     label: title,
-    description: [state, when, ...agents, ...move].join(' · '),
+    description: [state, when, ...agents, ...move, ...attachedName].join(' · '),
     tooltip: [
       title,
       [state, ...agents, ...move].join(' · '),
@@ -90,6 +97,7 @@ function sessionNode(entry: SessionInWorkspace, context: SessionsContext): ViewN
       `${TEXTS.lastActivity} ${when}`,
       ...agents,
       ...move,
+      ...attachedName.map((name) => TEXTS.attachedTo(name)),
     ]),
     icon: lookUp({ labels: STATE_ICONS, value: session.state, fallback: STATE_ICONS.unknown, log }),
     children: [],

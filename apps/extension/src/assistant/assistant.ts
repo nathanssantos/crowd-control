@@ -10,6 +10,7 @@ import {
   STARTING_ASSISTANT_STATUS,
   wakePhrasesOf,
 } from '@crowd-control/protocol';
+import type { AttachedSession } from '../views/sessions.ts';
 
 export type FaceButtonAction = { kind: 'focus_view' } | { kind: 'toggle_window'; visible: boolean };
 export type TalkRefusal = 'unavailable' | 'offline';
@@ -56,6 +57,11 @@ export function assistantNameOf(workspace: WorkspaceState | null): string {
 
 export function assistantStatusOf(workspace: WorkspaceState | null): AssistantStatus {
   return workspace === null ? STARTING_ASSISTANT_STATUS : assistantViewOf(workspace).status;
+}
+
+export function attachedSessionOf(workspace: WorkspaceState): AttachedSession | null {
+  const sessionId = assistantStatusOf(workspace).projectConversation?.sessionId ?? null;
+  return sessionId === null ? null : { sessionId, assistantName: assistantNameOf(workspace) };
 }
 
 function connectedConversationWords(conversation: AssistantStatus['projectConversation']): string {

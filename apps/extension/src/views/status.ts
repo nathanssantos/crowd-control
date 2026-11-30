@@ -1,4 +1,5 @@
 import { SERVICE_FILE, TOKEN_FILE } from '@crowd-control/protocol';
+import { attachedSessionOf } from '../assistant/assistant.ts';
 import { featureOn } from '../features/feature-switches.ts';
 import { originOf } from '../service/service-client.ts';
 import type { ConnectionState, Problem, Snapshot } from '../service/supervisor.ts';
@@ -65,7 +66,9 @@ function treesOf(
   return {
     needsYou: needsYouOn ? needsYouNodes(workspace, { log, setupNeeds }) : [],
     waiting: needsYouOn ? waitingCount(workspace, setupNeeds) : 0,
-    sessions: sessionsOn ? sessionsNodes(workspace, { clock, log }) : [],
+    sessions: sessionsOn
+      ? sessionsNodes(workspace, { clock, log, attachedTo: attachedSessionOf(workspace) })
+      : [],
     loopNodes: loopsOn ? loopsNodes(loops, { now: clock.now, log }) : [],
   };
 }

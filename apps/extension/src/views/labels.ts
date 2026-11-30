@@ -47,6 +47,7 @@ export const TEXTS = {
   starting: 'Subindo o serviço…',
   disconnected: 'Sem conexão com o serviço.',
   subagents: (count: number) => plural(count, { one: 'subagente', many: 'subagentes' }),
+  attachedTo: (assistantName: string) => `Ligada a ${assistantName}`,
   waitingInPlace: (count: number) => (count === 1 ? '1 espera' : `${String(count)} esperam`),
   sessionsInPlace: (count: number) => plural(count, { one: 'sessão', many: 'sessões' }),
   waitingCount: (count: number) =>

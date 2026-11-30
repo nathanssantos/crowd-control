@@ -1,4 +1,8 @@
-import { PROTOCOL_VERSION } from '@crowd-control/protocol';
+import {
+  DEFAULT_ASSISTANT_SETTINGS,
+  PROTOCOL_VERSION,
+  STARTING_ASSISTANT_STATUS,
+} from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import type { FoundService } from '../service/locate.ts';
 import type { ConnectionState, Problem, Snapshot } from '../service/supervisor.ts';
@@ -215,6 +219,33 @@ describe('the whole screen', () => {
     expect(screen.needsYou.nodes).toHaveLength(1);
     expect(screen.sessions.message).toBeUndefined();
     expect(screen.sessions.nodes).toHaveLength(1);
+  });
+
+  it('marks the session the assistant is attached to with the configured name', () => {
+    const base = workspaceWith({ terminals: [terminal({ id: 'session-7', state: 'idle' })] });
+    const workspace = {
+      ...base,
+      settings: { ...base.settings, assistant: { ...DEFAULT_ASSISTANT_SETTINGS, name: 'Nina' } },
+      assistant: {
+        captions: [],
+        persona: null,
+        items: [],
+        assistantChange: null,
+        status: {
+          ...STARTING_ASSISTANT_STATUS,
+          projectConversation: {
+            folder: '/work/loja',
+            sessionId: 'session-7',
+            terminalId: null,
+            origin: 'running' as const,
+            title: null,
+            canType: true,
+          },
+        },
+      },
+    };
+    const screen = screenFor({ connection: CONNECTED, workspace });
+    expect(screen.sessions.nodes[0]?.children[0]?.description).toBe('Pronta · 12:05 · Nina');
   });
 
   it('says the views are empty when connected and nothing is there', () => {

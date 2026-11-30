@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ALSO_IN_CLAUDE_CODE,
   assistantBar,
+  attachedSessionOf,
   UNTITLED_PROJECT_CONVERSATION,
   modeNotice,
   modeWords,
@@ -135,6 +136,27 @@ describe('the assistant in the editor', () => {
     expect(untitled.accessibleLabel).toBe(
       `Case, pronto. Conversa ligada: ${UNTITLED_PROJECT_CONVERSATION}. Abrir a cara.`,
     );
+  });
+
+  it('names the attached session with the configured assistant name, and none without a known session', () => {
+    const attached = {
+      folder: '/dev/loja',
+      sessionId: 'session-7',
+      terminalId: null,
+      origin: 'running' as const,
+      title: null,
+      canType: true,
+    };
+    expect(attachedSessionOf(workspaceWith({ projectConversation: attached }, 'Nina'))).toEqual({
+      sessionId: 'session-7',
+      assistantName: 'Nina',
+    });
+    expect(
+      attachedSessionOf(
+        workspaceWith({ projectConversation: { ...attached, sessionId: null, origin: 'opened' } }),
+      ),
+    ).toBeNull();
+    expect(attachedSessionOf(workspaceWith({ projectConversation: null }))).toBeNull();
   });
 
   it('talking is refused only when unavailable or without the service, never for a closed microphone, and the notice uses the name', () => {
