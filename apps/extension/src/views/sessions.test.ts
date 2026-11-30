@@ -151,7 +151,7 @@ describe('Sessões', () => {
     ]);
   });
 
-  it('appends the assistant name only to the session the assistant is attached to', () => {
+  it('puts the assistant name before the title only of the session the assistant is attached to', () => {
     const workspace = workspaceWith({
       terminals: [
         terminal({
@@ -175,7 +175,7 @@ describe('Sessões', () => {
     });
     expect(shop?.description).toBe('2 sessões');
     expect(shop?.children.map((node) => [node.label, node.description, node.icon])).toEqual([
-      ['Ligada', 'Pronta · 14:30 · Nina', 'check'],
+      ['Nina · Ligada', 'Pronta · 14:30', 'check'],
       ['Outra', 'Trabalhando · 10:00', 'sync~spin'],
     ]);
     expect(shop?.children[0]?.accessibleLabel).toBe(
@@ -191,7 +191,7 @@ describe('Sessões', () => {
     const [session] =
       sessionsNodes(workspace, { clock: CLOCK, log: silentLog, attachedTo: null })[0]?.children ??
       [];
-    expect(session?.description).toBe('Pronta · 12:05');
+    expect([session?.label, session?.description]).toEqual(['Única', 'Pronta · 12:05']);
     expect(session?.accessibleLabel).toBe('Única. Pronta. Última atividade 12:05.');
   });
 

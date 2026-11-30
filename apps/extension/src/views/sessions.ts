@@ -81,8 +81,8 @@ function sessionNode(entry: SessionInWorkspace, context: SessionsContext): ViewN
   const attachedName = attachedTo?.sessionId === session.id ? [attachedTo.assistantName] : [];
   return {
     id: `session:${session.id}`,
-    label: title,
-    description: [state, when, ...agents, ...move, ...attachedName].join(' · '),
+    label: [...attachedName, title].join(' · '),
+    description: [state, when, ...agents, ...move].join(' · '),
     tooltip: [
       title,
       [state, ...agents, ...move].join(' · '),

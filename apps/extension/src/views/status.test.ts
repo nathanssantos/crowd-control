@@ -222,7 +222,9 @@ describe('the whole screen', () => {
   });
 
   it('marks the session the assistant is attached to with the configured name', () => {
-    const base = workspaceWith({ terminals: [terminal({ id: 'session-7', state: 'idle' })] });
+    const base = workspaceWith({
+      terminals: [terminal({ id: 'session-7', title: null, state: 'idle' })],
+    });
     const workspace = {
       ...base,
       settings: { ...base.settings, assistant: { ...DEFAULT_ASSISTANT_SETTINGS, name: 'Nina' } },
@@ -245,7 +247,10 @@ describe('the whole screen', () => {
       },
     };
     const screen = screenFor({ connection: CONNECTED, workspace });
-    expect(screen.sessions.nodes[0]?.children[0]?.description).toBe('Pronta · 12:05 · Nina');
+    expect(screen.sessions.nodes[0]?.children[0]).toMatchObject({
+      label: 'Nina · Sessão sem título',
+      description: 'Pronta · 12:05',
+    });
   });
 
   it('says the views are empty when connected and nothing is there', () => {
