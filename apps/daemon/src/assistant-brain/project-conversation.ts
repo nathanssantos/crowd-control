@@ -97,6 +97,7 @@ export interface ProjectConversationsService {
   attach: (folder: string, choice: AttachChoice) => Promise<AttachOutcome>;
   detach: (folder: string, reason: End) => boolean;
   follow: (folder: string) => void;
+  followSession: (focused: FocusedSession) => void;
   followBehind: (folder: string) => void;
   commandFor: (
     purpose: Extract<TerminalPurpose, { kind: 'project_conversation' }>,
@@ -110,6 +111,11 @@ export interface ProjectConversationsService {
 }
 
 export type FolderListener = (event: BrainEvent, folder: string) => void;
+
+export interface FocusedSession {
+  folder: string;
+  sessionId: string;
+}
 
 interface Held extends AttachedProject {
   token: string | null;
@@ -551,6 +557,16 @@ function followTheFolder(core: Conversations, folder: string): void {
   }
 }
 
+function attachFocused(core: Conversations, { folder, sessionId }: FocusedSession): void {
+  const live = liveSession(core.options, sessionId);
+  if (live?.termProgram !== 'vscode' || waitsForItsOwnSession(core, folder)) return;
+  markChosen(core, folder);
+  if (core.lastUsed.of(folder)?.sessionId !== sessionId) rememberUse(core, { folder, sessionId });
+  if (core.held.get(core.keyOf(folder))?.conversation.sessionId === sessionId) return;
+  core.detach(folder, 'replaced');
+  attachRunning(core, { folder, sessionId, live });
+}
+
 function endAndFollow(core: Conversations, key: string): void {
   core.detach(key, 'session_ended');
   followTheFolder(core, key);
@@ -710,6 +726,10 @@ export function createProjectConversations(
     },
     follow: (folder) => {
       bringToFront(core, folder);
+    },
+    followSession: (focused) => {
+      attachFocused(core, focused);
+      bringToFront(core, focused.folder);
     },
     followBehind: (folder) => {
       followBehind(core, folder);

@@ -67,6 +67,9 @@ function setup(withProjects = true) {
     follow: (folder) => {
       calls.push(`follow:${folder}`);
     },
+    followSession: ({ folder, sessionId }) => {
+      calls.push(`follow-session:${folder}:${sessionId}`);
+    },
     followBehind: (folder) => {
       calls.push(`follow-behind:${folder}`);
     },
@@ -130,6 +133,16 @@ describe('choosing the conversation of a folder', () => {
       payload: { folders: ['/dev/blog'], windowId: null },
     });
     expect(calls).toEqual(['follow:/dev/blog']);
+  });
+
+  it("a window whose focused terminal runs a session follows that session in the session's folder", async () => {
+    const { server, calls } = setup();
+    await server.inject({
+      method: 'POST',
+      url: ASSISTANT_OF_WINDOW_ROUTE,
+      payload: { folders: ['/dev/garage'], windowId: 'w1', sessionId: 'session-garage' },
+    });
+    expect(calls).toEqual(['follow-session:/dev/garage:session-garage']);
   });
 
   it('a window placed behind gets its face and follows the live conversation of its folder, without the front', async () => {

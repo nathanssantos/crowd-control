@@ -95,9 +95,12 @@ function registerIdentityRoutes(
   server.get(ASSISTANTS_ROUTE, () => ({ assistants: assistant.assistants() }));
 
   server.post(ASSISTANT_OF_WINDOW_ROUTE, (request) => {
-    const { folders, windowId } = windowFoldersBodySchema.parse(request.body);
+    const { folders, windowId, sessionId } = windowFoldersBodySchema.parse(request.body);
     const windowAssistant = assistant.windowAssistant(folders, windowId);
-    projects?.follow?.(projectFolderOf(assistant));
+    const folder = projectFolderOf(assistant);
+    if (sessionId !== null && projects?.followSession !== undefined) {
+      projects.followSession({ folder, sessionId });
+    } else projects?.follow?.(folder);
     return { assistant: windowAssistant };
   });
 

@@ -891,6 +891,33 @@ describe('one face per VS Code window', () => {
     expect(view().windows[shop]?.captions).toEqual([]);
   });
 
+  it('one window whose focused terminal moves between two projects hands the one microphone over, and its turns stay with their project', async () => {
+    const { voice, brain, shop, garage, running, view, askInShop } = await twoWindows();
+    const asked = askInShop();
+    running.windowAssistant([garage], 'w1');
+    expect(view().front).toBe(garage);
+    expect(view().windows[shop]?.status).toMatchObject({
+      state: 'thinking',
+      microphoneOpen: false,
+    });
+    voice.hear(heardFromThePerson('e a garagem'));
+    expect(brain.sent.map((turn) => turn.text)).toEqual(['qual o status', 'e a garagem']);
+    expect(view().windows[garage]?.captions.map((caption) => caption.text)).toEqual([
+      'e a garagem',
+    ]);
+    running.windowAssistant([shop], 'w1');
+    expect(view().windows[garage]?.status.microphoneOpen).toBe(false);
+    brain.emit({ kind: 'piece', turnId: asked, text: 'Tudo verde.' });
+    brain.emit({ kind: 'done', turnId: asked, waitsForYou: false });
+    expect(view().captions.map((caption) => caption.text)).toEqual([
+      'qual o status',
+      'Tudo verde.',
+    ]);
+    expect(view().windows[garage]?.captions.map((caption) => caption.text)).toEqual([
+      'e a garagem',
+    ]);
+  });
+
   it('an answer of the window behind waits for the speech of the window in front to end', async () => {
     const { voice, brain, garage, running, speeches, askInShop } = await twoWindows();
     const asked = askInShop();

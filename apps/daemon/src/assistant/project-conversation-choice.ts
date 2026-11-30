@@ -1,4 +1,5 @@
 import type { OpenedConversation, ProjectConversations } from '@crowd-control/protocol';
+import type { FocusedSession } from '../assistant-brain/project-conversation.ts';
 
 export interface ProjectConversationChoice {
   list: (folder: string) => ProjectConversations;
@@ -10,5 +11,6 @@ export interface ProjectConversationChoice {
   >;
   detach: (folder: string, reason: 'asked') => boolean;
   follow?: (folder: string) => void;
+  followSession?: (focused: FocusedSession) => void;
   followBehind?: (folder: string) => void;
 }

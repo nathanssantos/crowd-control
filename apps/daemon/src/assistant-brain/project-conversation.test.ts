@@ -811,6 +811,81 @@ describe('following the live conversation of the folder', () => {
   });
 });
 
+describe('following the session of the focused terminal', () => {
+  const FOLDER = '/dev/garage';
+  const attachedIds = (events: DomainEvent[]) =>
+    events.flatMap((event) =>
+      event.type === 'assistant.project_conversation_attached' ? [event.payload.sessionId] : [],
+    );
+  const inGarage = (overrides: Partial<TerminalSession>) =>
+    session({ directory: FOLDER, ...overrides });
+
+  it('attaches that session by its id, not the one of the folder with the newest activity, and brings its folder to the front', () => {
+    const sessions = [
+      inGarage({ id: 'newest', lastActivityAt: '2026-11-29T10:09:00.000Z' }),
+      inGarage({ id: 'focused', lastActivityAt: '2026-11-29T10:01:00.000Z' }),
+    ];
+    const { projects, events, shownFolders } = bench({ sessions });
+    projects.followSession({ folder: FOLDER, sessionId: 'focused' });
+    expect(projects.current(FOLDER)?.conversation).toMatchObject({
+      sessionId: 'focused',
+      origin: 'running',
+      canType: true,
+    });
+    expect(attachedIds(events)).toEqual(['focused']);
+    expect(shownFolders.map((shown) => shown.conversation?.sessionId)).toEqual(['focused']);
+  });
+
+  it('keeps it against newer activity in the folder, and focusing it again records nothing', () => {
+    const sessions = [
+      inGarage({ id: 'newest', lastActivityAt: '2026-11-29T10:09:00.000Z' }),
+      inGarage({ id: 'focused', lastActivityAt: '2026-11-29T10:01:00.000Z' }),
+    ];
+    const { projects, events } = bench({ sessions });
+    projects.followSession({ folder: FOLDER, sessionId: 'focused' });
+    projects.followSession({ folder: FOLDER, sessionId: 'focused' });
+    sessions[0] = inGarage({ id: 'newest', lastActivityAt: '2026-11-29T10:12:00.000Z' });
+    projects.follow(FOLDER);
+    expect(projects.current(FOLDER)?.conversation.sessionId).toBe('focused');
+    expect(attachedIds(events)).toEqual(['focused']);
+  });
+
+  it('focusing another session of the folder replaces the attached one', () => {
+    const sessions = [inGarage({ id: 'first' }), inGarage({ id: 'second' })];
+    const { projects, events } = bench({ sessions });
+    projects.followSession({ folder: FOLDER, sessionId: 'first' });
+    projects.followSession({ folder: FOLDER, sessionId: 'second' });
+    expect(projects.current(FOLDER)?.conversation.sessionId).toBe('second');
+    expect(attachedIds(events)).toEqual(['first', 'second']);
+  });
+
+  it('a session that no longer runs, or runs outside VS Code, is never opened again: the folder follows as before', async () => {
+    const sessions = [
+      inGarage({ id: 'dead', pid: 999 }),
+      inGarage({ id: 'iterm', termProgram: 'iTerm.app' }),
+      inGarage({ id: 'alive', lastActivityAt: '2026-11-29T10:01:00.000Z' }),
+    ];
+    const { projects, purposes, settle } = bench({ sessions, alive: (pid) => pid !== 999 });
+    projects.followSession({ folder: FOLDER, sessionId: 'dead' });
+    projects.followSession({ folder: FOLDER, sessionId: 'iterm' });
+    await settle();
+    expect(purposes).toEqual([]);
+    expect(projects.current(FOLDER)?.conversation.sessionId).toBe('alive');
+  });
+
+  it('a conversation the service opened is not replaced while it waits to learn its session', async () => {
+    const sessions: TerminalSession[] = [];
+    const { projects } = bench({ sessions });
+    await projects.attach(FOLDER, { sessionId: null });
+    sessions.push(inGarage({ id: 'other' }));
+    projects.followSession({ folder: FOLDER, sessionId: 'other' });
+    expect(projects.current(FOLDER)?.conversation).toMatchObject({
+      origin: 'opened',
+      sessionId: null,
+    });
+  });
+});
+
 describe('the session last used in a folder', () => {
   const FOLDER = '/dev/shop';
   const clockAt = (iso: string) => {
