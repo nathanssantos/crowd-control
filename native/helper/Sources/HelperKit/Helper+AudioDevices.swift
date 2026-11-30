@@ -4,6 +4,7 @@ import HelperProtocol
 extension Helper {
     static let simulatedSampleRates = 8_000...192_000
     static let simulatedChannelCounts = 1...8
+    static let simulatedStartMilliseconds = 0...60_000
 
     func registerAudioDeviceHandlers() {
         handlers[CommandName.audioDevices] = { [unowned self] _, respond in
@@ -19,7 +20,9 @@ extension Helper {
                 input: try Helper.simulatedDevice(request.params["input"], param: "input"),
                 output: try Helper.simulatedDevice(request.params["output"], param: "output"))
             testBackend.simulateRouteChange(
-                from: simulated.current, to: next, inputFormat: try Helper.simulatedInputFormat(request))
+                from: simulated.current, to: next,
+                input: SimulatedInput(
+                    format: try Helper.simulatedInputFormat(request), start: try Helper.simulatedInputStart(request)))
             simulated.replace(with: next)
             respond(.success(next.json))
         }
@@ -41,6 +44,22 @@ extension Helper {
         default:
             throw ControlFailure.invalidParam(param, "must be an object or null")
         }
+    }
+
+    private static func simulatedInputStart(_ request: ControlRequest) throws -> SimulatedInputStart {
+        let firstAudio = try simulatedMilliseconds(request, "inputFirstAudioAfterMs") ?? 0
+        let silent = try request.bool("inputSilent") ?? false
+        return SimulatedInputStart(
+            firstAudioAfterNanoseconds: silent ? nil : firstAudio,
+            profileSwitchAfterNanoseconds: try simulatedMilliseconds(request, "inputProfileSwitchAfterMs"))
+    }
+
+    private static func simulatedMilliseconds(_ request: ControlRequest, _ name: String) throws -> UInt64? {
+        guard let milliseconds = try request.integer(name) else { return nil }
+        guard simulatedStartMilliseconds.contains(milliseconds) else {
+            throw ControlFailure.invalidParam(name, "must be between 0 and 60000")
+        }
+        return UInt64(milliseconds) * 1_000_000
     }
 
     private static func simulatedInputFormat(_ request: ControlRequest) throws -> SimulatedInputFormat? {

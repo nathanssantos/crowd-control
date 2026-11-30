@@ -67,13 +67,6 @@ const voiceProcessingParams = z.strictObject({
   advancedDucking: z.boolean().optional(),
 });
 
-const captureDescription = z.strictObject({
-  source: z.enum(['microphone', 'file']),
-  voiceProcessing,
-  startedAtUptimeNs: nanoseconds.nullable(),
-  format: audioFormat,
-});
-
 const playbackDescription = z.strictObject({
   speechVolume: z.number(),
   playing: z.boolean(),
@@ -118,6 +111,21 @@ const audioDevice = z.strictObject({
 const audioRoute = z.strictObject({
   input: audioDevice.nullable(),
   output: audioDevice.nullable(),
+});
+
+const firstAudio = z.strictObject({
+  afterMs: z.number().nonnegative(),
+  attempts: z.number(),
+  engineRestarts: z.number(),
+  input: audioDevice.nullable(),
+});
+
+const captureDescription = z.strictObject({
+  source: z.enum(['microphone', 'file']),
+  voiceProcessing,
+  startedAtUptimeNs: nanoseconds.nullable(),
+  firstAudio: firstAudio.nullable(),
+  format: audioFormat,
 });
 
 const simulatedDevice = z.strictObject({
@@ -265,6 +273,7 @@ export const commandSchemas = {
     result: captureDescription.extend({
       capturing: z.boolean(),
       captureClients: z.number(),
+      engineRebuilds: z.number(),
       heldByThisProcess: z.boolean(),
     }),
   },
@@ -486,6 +495,9 @@ export const commandSchemas = {
       output: simulatedDevice.nullable().optional(),
       inputSampleRate: z.number().optional(),
       inputChannels: z.number().optional(),
+      inputFirstAudioAfterMs: z.number().optional(),
+      inputProfileSwitchAfterMs: z.number().optional(),
+      inputSilent: z.boolean().optional(),
     }),
     result: audioRoute,
   },

@@ -126,9 +126,9 @@ prompting, and fails with `permission.missing` when it is not granted. Only `per
 |---|---|---|---|
 | `helper.hello` | — | — | `name` (`"Crowd Control"`), `version`, `protocolVersion`, `pid`, `mode` (`live` or `test`), `bundleIdentifier` (null outside the bundle), `executable`, `sockets` {`control`, `capture`, `playback`}, `audioFormat` {`encoding`, `sampleRate`, `channels`} (the capture format and the default playback format), `playbackSampleRates` (`[16000, 24000]`: a client checks it before sending the header), `commands` |
 | `helper.quit` | — | — | `{"quitting": true}`. The helper exits 0.1 s later and removes its sockets |
-| `capture.start` | `voiceProcessing` bool, `otherAudioDuckingLevel` `default`/`min`/`mid`/`max`, `advancedDucking` bool, all optional | microphone (live mode) | `source` (`microphone` or `file`), `voiceProcessing`, `startedAtUptimeNs`, `format`. Fails with `capture.alreadyRunning`, `capture.noSource` (test mode without a file) or `capture.failed` |
+| `capture.start` | `voiceProcessing` bool, `otherAudioDuckingLevel` `default`/`min`/`mid`/`max`, `advancedDucking` bool, all optional | microphone (live mode) | `source` (`microphone` or `file`), `voiceProcessing`, `startedAtUptimeNs`, `firstAudio`, `format`. `firstAudio` is {`afterMs` (from the command to the first sound), `attempts`, `engineRestarts`, `input` (the device, as in `audio.devices`)}, or null when no capture runs. See "Starting the capture". Fails with `capture.alreadyRunning`, `capture.noSource` (test mode without a file) or `capture.failed` |
 | `capture.stop` | — | — | `wasCapturing`, `heldByThisProcess`, `released`. Releases the device completely: the system's orange indicator turns off. Waits up to 1 s for Core Audio to confirm |
-| `capture.status` | — | — | `capturing`, `source`, `voiceProcessing`, `startedAtUptimeNs`, `format`, `captureClients`, `heldByThisProcess` (from Core Audio, not from the helper's own state) |
+| `capture.status` | — | — | `capturing`, `source`, `voiceProcessing`, `startedAtUptimeNs`, `firstAudio`, `format`, `captureClients`, `engineRebuilds` (how many times the helper rebuilt its audio engines since it started, see "Audio devices"), `heldByThisProcess` (from Core Audio, not from the helper's own state) |
 | `capture.setVoiceProcessing` | same as `capture.start` | microphone | `voiceProcessing`, `appliedToRunningCapture`, `source`. Stored for the next `capture.start`; applied at once to a running microphone capture (the audio engine restarts, a short gap) |
 | `play.stop` | — | — | `wasPlaying`, `silencedAfterMs`, `method`, `droppedStream`, plus details. See below |
 | `play.duck` | `level` 0…1, default 0.25 | — | `playing`, `streamOpen`, `queuedMs`, `volume` (the duck level), `ducked`, `speechVolume`. The volume changes at once |
@@ -151,7 +151,7 @@ prompting, and fails with `permission.missing` when it is not granted. Only `per
 | `permissions.request` | `which`: `microphone`, `accessibility`, `automation`, `screenRecording`, `notifications`; `automationTarget` | — | `permission`, `result`. **Shows the system dialog.** Refused in test mode |
 | `test.injectHotkey` | `phase`: `pressed` or `released` | — | `injected`. Test mode only: sends a synthetic hotkey event through the same handler as the real key |
 | `test.setCaptureFile` | `path`, `atNextStart` bool (default false) | — | `captureFile`. Test mode only: the next `capture.start` plays this WAV. Fails with `capture.alreadyRunning` while a capture runs, unless `atNextStart` is true: then the running capture goes on and the next start plays the new WAV |
-| `test.setAudioDevices` | `input`, `output` ({`id`, `name`, `transport`} or null; missing means null), `inputSampleRate` (8000 to 192000), `inputChannels` (1 to 8, default 1) | — | `input`, `output`, as in `audio.devices`. Test mode only: makes these the default devices, as if the person had switched them. A change stops the running capture or output, as a real device change does, and the helper rebuilds it on the new devices. With `inputSampleRate`, the capture file is heard at that rate and channel count |
+| `test.setAudioDevices` | `input`, `output` ({`id`, `name`, `transport`} or null; missing means null), `inputSampleRate` (8000 to 192000), `inputChannels` (1 to 8, default 1), `inputFirstAudioAfterMs` (0 to 60000, default 0), `inputProfileSwitchAfterMs` (0 to 60000), `inputSilent` bool | — | `input`, `output`, as in `audio.devices`. Test mode only: makes these the default devices, as if the person had switched them. A change stops the running capture or output, as a real device change does, and the helper rebuilds it on the new devices. With `inputSampleRate`, the capture file is heard at that rate and channel count. The last three say how the input behaves at each `capture.start`: its first sound comes `inputFirstAudioAfterMs` after it opens; with `inputProfileSwitchAfterMs` its engine stops once at that time, as a headset that switches to its call profile; with `inputSilent` it never delivers audio |
 | `window.show` | `url` (absolute), `token` (optional), `mode` (optional: `widget` or `window`) | — | the window state. Loads the page with `#token=<token>` and shows the window. See "The assistant window" |
 | `window.hide` | — | — | the window state |
 | `window.setFrame` | any of `x`, `y`, `width`, `height` (points, origin at the bottom left of the main screen) | — | the window state. Applies to the current mode and is remembered |
@@ -255,6 +255,25 @@ while it runs (ADR-0047).
 - `audio.devicesChanged` comes after the move, so it names the devices in use. A move that fails is retried with the
   same waits, and the helper writes the reason to its standard error.
 
+### Starting the capture
+
+`capture.start` answers once the microphone delivers its first sound (a buffer that is not all zeros).
+
+- **The wait depends on the device.** The helper waits up to 0.8 s after the audio engine starts. When the engine
+  opens a Bluetooth device (the input, or with voice processing on, the output too), it waits up to 4 s: the headset
+  first has to switch to its call profile, which takes one to three seconds, and delivers nothing meanwhile.
+- **An engine that stops while it waits is restarted in place.** The switch to the call profile changes the device's
+  format, and macOS stops the engine. The helper puts a new input tap on the same engine, in the new format, and starts
+  it again at once, so the microphone stays claimed and the headset keeps its call profile. Each restart gives a fresh
+  wait, up to 1.6 s in all (6 s with Bluetooth), and three restarts at most.
+- **A real failure fails with the device and the time.** For instance: "The microphone (Built-in Microphone, builtIn)
+  started but delivered no audio in 0.8 s." The helper then tries a new engine, as before, but starts no new attempt
+  10 s after the first one, so the command answers well within the client's 20 s.
+- **`firstAudio` says how long it took.** The voice pipeline writes one line per capture start to the service log:
+  `capture started: first audio after 1834 ms, input Office Headset (bluetooth), attempts 1, engine restarts 1`.
+- The notices of the engine's own restarts reach the device follower while the capture starts; it waits for the start
+  to end and then finds the engine running, so they cause no rebuild.
+
 ### Voice processing
 
 In live mode the capture always runs through the macOS voice-processing I/O, and playback goes through the same audio
@@ -269,7 +288,7 @@ What the real devices showed (`pnpm helper:devices:test`, see `docs/assistant/he
 
 - `capture.start` answers when the microphone delivers its first buffer: about 1.7 s, and about 2.9 s when it comes
   right after a `capture.stop` (the devices need about 1.1 s to settle after the unit stops). A start that delivers no
-  audio is retried inside the helper.
+  audio is retried inside the helper (see "Starting the capture").
 - Starting the capture during a speech pauses that speech for about 0.6 s: macOS reconfigures the output device when the
   voice-processing unit starts. Nothing of the speech is lost; it goes on where it stopped. Starting a speech during a
   capture, and switching `voiceProcessing`, cause no pause.

@@ -30,6 +30,7 @@ extension Helper {
             description["capturing"] = .bool(self.backend.isCapturing)
             description["heldByThisProcess"] = .bool(self.processMonitor.ownProcessHoldsInput())
             description["captureClients"] = .number(self.captureStream?.clientCount ?? 0)
+            description["engineRebuilds"] = .number(Double(self.routeFollower.rebuilds))
             respond(.success(.object(description)))
         }
         registerVoiceProcessingHandler()
@@ -113,6 +114,7 @@ extension Helper {
             "source": .string(backend.captureSource),
             "voiceProcessing": voiceProcessing.json,
             "startedAtUptimeNs": backend.captureStartedAtUptimeNanoseconds.map { .number(Double($0)) } ?? .null,
+            "firstAudio": backend.captureFirstAudio?.json ?? .null,
             "format": StreamFormat.json,
         ]
     }

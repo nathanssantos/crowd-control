@@ -7,12 +7,12 @@ final class LiveAudioBackend: AudioBackend {
     static let markPollMilliseconds = 5
     static let startRetryDelaysMilliseconds: [UInt32] = [0, 150, 300, 600, 1_000]
     static let settleAfterVoiceStopNanoseconds: UInt64 = 1_200_000_000
-    static let firstBufferWaitNanoseconds: UInt64 = 800_000_000
 
     let captureSource = "microphone"
     let speech = SpeechSource()
     var onSpeechMarks: (([SpeechMark]) -> Void)?
     var onEngineInterrupted: (() -> Void)?
+    var currentRoute: () -> AudioRoute = { AudioRoute(input: nil, output: nil) }
     let queue: DispatchQueue
     private let setupQueue = DispatchQueue(label: "crowd-control.helper.audio-setup")
     let meter: LevelMeter
@@ -22,6 +22,7 @@ final class LiveAudioBackend: AudioBackend {
     private var captureSettings: VoiceProcessingSettings?
     private var captureSink: CaptureSink?
     private(set) var captureStartedAtUptimeNanoseconds: UInt64?
+    private(set) var captureFirstAudio: CaptureFirstAudio?
     private var volume: Float = 1
     private var idleCheck: DispatchWorkItem?
     private var markTimer: DispatchSourceTimer?
@@ -68,6 +69,7 @@ final class LiveAudioBackend: AudioBackend {
     }
 
     func startCapture(_ request: CaptureRequest, completion: @escaping (ControlFailure?) -> Void) {
+        let requestedAt = uptimeNanoseconds()
         captureSettings = request.settings
         captureSink = request.sink
         reconcile { [weak self] failure in
@@ -79,6 +81,7 @@ final class LiveAudioBackend: AudioBackend {
                 return
             }
             self.captureStartedAtUptimeNanoseconds = uptimeNanoseconds()
+            self.captureFirstAudio = (self.voice ?? self.input)?.firstAudio(requestedAt: requestedAt)
             completion(nil)
         }
     }
@@ -104,6 +107,7 @@ final class LiveAudioBackend: AudioBackend {
         captureSettings = nil
         captureSink = nil
         captureStartedAtUptimeNanoseconds = nil
+        captureFirstAudio = nil
         reconcile { _ in completion() }
     }
 
@@ -145,6 +149,7 @@ final class LiveAudioBackend: AudioBackend {
     private struct ReconcileRun {
         let target: Wanted
         let sink: CaptureSink?
+        let route: AudioRoute
         let current: Engines
         let volume: Float
         var speaking: RunningEngine?
@@ -155,8 +160,8 @@ final class LiveAudioBackend: AudioBackend {
 
     private func reconcile(_ completion: @escaping (ControlFailure?) -> Void) {
         let start = ReconcileRun(
-            target: wanted(), sink: captureSink, current: Engines(output: output, input: input, voice: voice),
-            volume: volume)
+            target: wanted(), sink: captureSink, route: currentRoute(),
+            current: Engines(output: output, input: input, voice: voice), volume: volume)
         reconcilesInFlight += 1
         setupQueue.async { [weak self] in
             guard let self else { return }
@@ -188,7 +193,8 @@ final class LiveAudioBackend: AudioBackend {
     private func speakingEngine(for run: ReconcileRun) throws -> RunningEngine? {
         if let settings = run.target.voice, let sink = run.sink {
             if let running = run.current.voice { return running }
-            return try startWithRetries { try self.buildVoice(settings: settings, sink: sink, volume: run.volume) }
+            let request = VoiceEngineRequest(settings: settings, sink: sink, volume: run.volume, route: run.route)
+            return try startWithRetries { try self.buildVoice(request) }
         }
         guard run.target.output else { return nil }
         if let running = run.current.output { return running }
@@ -241,7 +247,7 @@ final class LiveAudioBackend: AudioBackend {
         guard run.target.plainInput, current.input == nil || run.retired.contains(where: { $0 === current.input }),
             let sink = run.sink
         else { return nil }
-        return try startWithRetries { try self.buildInput(sink: sink) }
+        return try startWithRetries { try self.buildInput(sink: sink, route: run.route) }
     }
 
     private func finish(_ run: ReconcileRun) {
