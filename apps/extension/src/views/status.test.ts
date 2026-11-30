@@ -233,6 +233,7 @@ describe('the whole screen', () => {
         persona: null,
         items: [],
         assistantChange: null,
+        projectVoice: null,
         status: {
           ...STARTING_ASSISTANT_STATUS,
           projectConversation: {
