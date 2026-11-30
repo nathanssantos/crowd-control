@@ -121,7 +121,7 @@ function renderFace(context: FaceContext, bar: vscode.StatusBarItem): void {
   if (at !== state.shownAt && address !== null) {
     state.shownAt = at;
     if (state.view !== null) fill(options, state.view.webview);
-    tellWindowFolders(options);
+    if (vscode.window.state.focused) tellWindowFolders(options);
   }
 }
 
@@ -268,7 +268,7 @@ export function startAssistantFace(options: AssistantFaceOptions): AssistantFace
       if (state.focused) tellWindowFolders(options);
     }),
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
-      tellWindowFolders(options);
+      if (vscode.window.state.focused) tellWindowFolders(options);
     }),
     provideFaceView(context),
     ...faceWindowCommands(options),
