@@ -15,6 +15,7 @@ import {
   type Snapshot,
   type SupervisorDependencies,
 } from '../service/supervisor.ts';
+import { emptyInheritedSession, inheritedSessionWarning } from '../terminals/inherited-session.ts';
 import { screenOf, type StatusBarView } from '../views/status.ts';
 import type { UsageBarView } from '../views/usage.ts';
 import { startAccountMoves } from './account-moves.ts';
@@ -362,7 +363,17 @@ function subscribeAll(
   );
 }
 
+function protectTerminalsFromInheritedSession(
+  context: vscode.ExtensionContext,
+  log: vscode.LogOutputChannel,
+): void {
+  const inherited = emptyInheritedSession(context.environmentVariableCollection, process.env);
+  const warning = inheritedSessionWarning(inherited);
+  if (warning !== null) log.warn(warning);
+}
+
 function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): void {
+  protectTerminalsFromInheritedSession(context, log);
   const view = createScreenView(log);
   const hooks: SupervisorHooks = { onEvent: () => undefined, onChange: () => undefined };
   const hub = createHub(context, { view, hooks });

@@ -3,6 +3,10 @@ import { STARTING_ASSISTANT_STATUS } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import { terminal, workspaceWith } from '../testing/workspaces.ts';
 import { dictatingFor, dictationBar } from './dictation.ts';
+import {
+  INHERITED_SESSION_VARIABLES,
+  withoutInheritedSession,
+} from '../terminals/inherited-session.ts';
 import { newSessionCommand } from './session-command.ts';
 import { pastedText } from './terminal-text.ts';
 
@@ -60,7 +64,9 @@ describe('a session the assistant opens', () => {
   it('runs claude with the request as its first prompt, in the config folder of that account', () => {
     expect(newSessionCommand(workspace, { ...asked, accountId: 'work' })).toEqual({
       kind: 'ready',
-      command: `CLAUDE_CONFIG_DIR='/data/conta d'\\''água' claude -- 'corrige o '\\''total'\\'''`,
+      command: withoutInheritedSession(
+        `CLAUDE_CONFIG_DIR='/data/conta d'\\''água' claude -- 'corrige o '\\''total'\\'''`,
+      ),
       directory: '/work/loja',
       name: 'Loja',
     });
@@ -68,8 +74,20 @@ describe('a session the assistant opens', () => {
 
   it('the account of the machine runs with no config folder inherited from the window', () => {
     expect(newSessionCommand(workspace, { ...asked, accountId: 'default' })).toMatchObject({
-      command: `env -u CLAUDE_CONFIG_DIR claude -- 'corrige o '\\''total'\\'''`,
+      command: withoutInheritedSession(
+        `env -u CLAUDE_CONFIG_DIR claude -- 'corrige o '\\''total'\\'''`,
+      ),
     });
+  });
+
+  it('starts as a session of its own, without the variables of a Claude Code session the window inherited', () => {
+    const opened = newSessionCommand(workspace, { ...asked, accountId: 'work' });
+    const command = opened.kind === 'ready' ? opened.command : '';
+    const beforeClaude = command.slice(0, command.indexOf(' claude '));
+    for (const variable of INHERITED_SESSION_VARIABLES) {
+      expect(beforeClaude).toContain(`-u ${variable} `);
+    }
+    expect(beforeClaude).not.toContain('-u CLAUDE_CONFIG_DIR');
   });
 
   it('a project it does not know still opens in the folder asked, and an unknown account is refused', () => {
@@ -83,7 +101,9 @@ describe('a session the assistant opens', () => {
       newSessionCommand(workspace, { ...asked, projectId: null, accountId: null }),
     ).toMatchObject({
       name: 'Claude Code',
-      command: `env -u CLAUDE_CONFIG_DIR claude -- 'corrige o '\\''total'\\'''`,
+      command: withoutInheritedSession(
+        `env -u CLAUDE_CONFIG_DIR claude -- 'corrige o '\\''total'\\'''`,
+      ),
     });
   });
 });

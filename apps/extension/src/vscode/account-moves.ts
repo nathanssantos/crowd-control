@@ -4,13 +4,13 @@ import * as vscode from 'vscode';
 import {
   continuationOf,
   COPY_COMMAND,
+  editorReopenCommand,
   limitKey,
   limitNotice,
   limitStarted,
   moveAction,
   moveKey,
   outsideNotice,
-  reopenCommand,
 } from '../accounts/moves.ts';
 import { type ReopenDependencies, reopenSession } from '../accounts/reopen.ts';
 import { claimAlert, decideAlert } from '../alerts/window-registry.ts';
@@ -88,7 +88,7 @@ async function reopen(
       session,
       move,
       shellPid: shell.shellPid,
-      command: reopenCommand(session.id, target),
+      command: editorReopenCommand(session.id, target),
       continuation: continuationOf(session, move),
     },
     reopenDependencies(options, shell),

@@ -11,7 +11,7 @@ import {
   webviewHtml,
 } from './screens.ts';
 import { missingInSetup } from './setup-needs.ts';
-import { closeBodyOf, openingShellArgs } from './terminal-opening.ts';
+import { closeBodyOf } from './terminal-opening.ts';
 
 const ORIGIN = 'http://127.0.0.1:4341';
 
@@ -216,13 +216,6 @@ describe('how a terminal opened for the service ended', () => {
     expect(closeBodyOf({ code: undefined, reason: 2 })).toEqual({ end: 'exited', exitCode: null });
     expect(closeBodyOf({ code: undefined, reason: 3 })).toEqual({ end: 'panel_closed' });
     expect(closeBodyOf(undefined)).toEqual({ end: 'panel_closed' });
-  });
-
-  it('runs the command of the service through the shell, as given', () => {
-    expect(openingShellArgs("CLAUDE_CONFIG_DIR='/a b' claude")).toEqual([
-      '-c',
-      "CLAUDE_CONFIG_DIR='/a b' claude",
-    ]);
   });
 });
 

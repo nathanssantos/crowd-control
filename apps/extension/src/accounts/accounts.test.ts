@@ -14,6 +14,7 @@ import {
 import {
   CONTINUE_AFTER_THE_LIMIT,
   continuationOf,
+  editorReopenCommand,
   limitKey,
   limitNotice,
   limitStarted,
@@ -22,6 +23,7 @@ import {
   outsideNotice,
   reopenCommand,
 } from './moves.ts';
+import { INHERITED_SESSION_VARIABLES } from '../terminals/inherited-session.ts';
 import { quotedForShell } from './shell.ts';
 import { environmentDescription, terminalEnvironmentFor } from './terminal-account.ts';
 
@@ -153,6 +155,19 @@ describe('the move of a session, as the core decides it', () => {
       "env -u CLAUDE_CONFIG_DIR claude --resume 'abc-1'",
     );
     expect(quotedForShell('plain')).toBe("'plain'");
+  });
+
+  it('reopens in the editor as a session of its own, the copied command outside it stays short', () => {
+    const reopened = editorReopenCommand('abc-1', { configDirectory: '/accounts/work' });
+    expect(reopened.endsWith(`CLAUDE_CONFIG_DIR='/accounts/work' claude --resume 'abc-1'`)).toBe(
+      true,
+    );
+    for (const variable of INHERITED_SESSION_VARIABLES) {
+      expect(reopened).toContain(`-u ${variable} `);
+    }
+    expect(reopenCommand('abc-1', { configDirectory: '/accounts/work' })).not.toContain(
+      'CLAUDECODE',
+    );
   });
 
   it('asks to continue only after a turn that stopped at the limit, and says what stopped', () => {

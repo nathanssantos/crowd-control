@@ -1,5 +1,6 @@
 import type { WorkspaceState } from '@crowd-control/core';
 import { quotedForShell } from '../accounts/shell.ts';
+import { withoutInheritedSession } from '../terminals/inherited-session.ts';
 
 const CLAUDE = 'claude';
 
@@ -26,7 +27,9 @@ export function newSessionCommand(
     command.projectId === null ? undefined : workspace.projects[command.projectId]?.name;
   return {
     kind: 'ready',
-    command: `${configuration} ${CLAUDE} -- ${quotedForShell(command.request)}`,
+    command: withoutInheritedSession(
+      `${configuration} ${CLAUDE} -- ${quotedForShell(command.request)}`,
+    ),
     directory: command.directory,
     name: project ?? 'Claude Code',
   };

@@ -11,6 +11,7 @@ import { placeOfSession } from '../views/places.ts';
 import { accountName } from '../views/usage.ts';
 import { type Clock, clockTime } from '../views/view-node.ts';
 import { quotedForShell } from './shell.ts';
+import { withoutInheritedSession } from '../terminals/inherited-session.ts';
 import { CONFIG_FOLDER_VARIABLE } from './terminal-account.ts';
 
 const VSCODE_TERM_PROGRAM = 'vscode';
@@ -55,6 +56,13 @@ export function reopenCommand(
   return account.configDirectory === null
     ? `env -u ${CONFIG_FOLDER_VARIABLE} ${resume}`
     : `${CONFIG_FOLDER_VARIABLE}=${quotedForShell(account.configDirectory)} ${resume}`;
+}
+
+export function editorReopenCommand(
+  sessionId: string,
+  account: Pick<Account, 'configDirectory'>,
+): string {
+  return withoutInheritedSession(reopenCommand(sessionId, account));
 }
 
 export const CONTINUE_AFTER_THE_LIMIT =

@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { closeBodyOf, OPENING_SHELL, openingShellArgs } from '../screens/terminal-opening.ts';
+import { closeBodyOf, OPENING_PROGRAM, openingArguments } from '../screens/terminal-opening.ts';
 import type { ServiceActions } from '../service/actions.ts';
 import { messageOf } from '../service/service-client.ts';
 
@@ -53,8 +53,8 @@ export function startTerminalOpenings(options: TerminalOpeningsOptions): Termina
     const terminal = vscode.window.createTerminal({
       name: 'Crowd Control',
       cwd: found.directory,
-      shellPath: OPENING_SHELL,
-      shellArgs: openingShellArgs(found.command),
+      shellPath: OPENING_PROGRAM,
+      shellArgs: openingArguments(found.command),
     });
     opened.set(terminal, found.terminalId);
     terminal.show();

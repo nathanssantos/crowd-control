@@ -157,6 +157,27 @@ applies to the window's project. For this machine's account, it removes the vari
 When the account in use changes, only new terminals change. A terminal already open stays as it was, and VS Code marks
 on its tab that its environment is stale. With no account that has headroom, terminals stay as they are.
 
+### A terminal never inherits another Claude Code session
+
+A VS Code window opened with `code` from a shell inside a running Claude Code session inherits that session's
+variables. Claude Code sets them for its own child processes: `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID`, the messaging
+socket and token, and others. A `claude` started with them believes it is a child of that session. It does not register
+as a session of its own, and other sessions cannot list it or send it a message.
+
+- Every terminal the extension opens for a Claude session starts without them. That covers the opening the service
+  asks for, the session the assistant opens and the reopen after an account switch. The command runs behind
+  `env -u <variable>` for each one. The list is `INHERITED_SESSION_VARIABLES`, in
+  `apps/extension/src/terminals/inherited-session.ts`.
+- The list holds only variables that Claude Code sets for its child processes. It never holds a setting of the person.
+  `CLAUDE_CONFIG_DIR`, `ANTHROPIC_*`, a proxy, a model, `CLAUDE_CODE_EFFORT_LEVEL` and
+  `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` stay.
+- In the window's other terminals, the extension empties these variables. It cannot remove them. The environment
+  collection of VS Code only replaces, appends or prepends, and its `delete` drops the extension's own change, not the
+  variable. So a `claude` started by hand in such a window sees each variable empty, not absent. To be rid of them, open
+  VS Code from a shell outside Claude Code.
+- The extension touches the window's terminals only when it inherited the variables itself. Then it writes a warning in
+  its output, with their names.
+
 ### The switch reopens the conversation
 
 When the rule tells a session to switch accounts, the window that owns its terminal acts:
@@ -167,7 +188,7 @@ When the rule tells a session to switch accounts, the window that owns its termi
    receives a signal.
 3. It types into the same terminal `CLAUDE_CONFIG_DIR='<pasta>' claude --resume <sessão>`. For this machine's account,
    it types `env -u CLAUDE_CONFIG_DIR claude --resume <sessão>`, so as not to inherit any variable the terminal already
-   has.
+   has. Both go behind `env -u` for the variables of an inherited Claude Code session.
 4. When the session comes back with the new process, it tells the service
    (`POST /api/terminal-sessions/:id/account-changed`).
 5. If the turn had stopped at the limit, it types "A conta anterior chegou ao limite. Continue de onde parou." ("The
@@ -249,7 +270,8 @@ Signing in to an account and fixing a setup item run in a VS Code terminal:
 2. The panel only forwards a message that comes from the service's origin. The extension checks the origin and the shape
    of the id again.
 3. The extension fetches the opening (`GET /api/terminals/:terminalId`): the command and the folder. It opens a VS Code
-   terminal in that folder, running that command through `/bin/sh -c`.
+   terminal in that folder, running that command through `/bin/sh -c`, started by `/usr/bin/env` without the variables
+   of an inherited Claude Code session.
 4. When the terminal closes, the extension tells the service (`POST /api/terminals/:terminalId/closed`): `exited`, with
    the code, when the command finished; `panel_closed` when the person closed the terminal.
 

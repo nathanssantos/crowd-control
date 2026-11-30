@@ -1,7 +1,9 @@
 import type { CloseTerminalBody } from '@crowd-control/protocol';
+import { ENV_PROGRAM, unsetInheritedSessionArguments } from '../terminals/inherited-session.ts';
 
 const PROCESS_EXIT_REASON = 2;
-export const OPENING_SHELL = '/bin/sh';
+export const OPENING_PROGRAM = ENV_PROGRAM;
+const OPENING_SHELL = '/bin/sh';
 
 export interface ExitStatusSeen {
   code: number | undefined;
@@ -13,6 +15,6 @@ export function closeBodyOf(status: ExitStatusSeen | undefined): CloseTerminalBo
   return { end: 'exited', exitCode: status.code ?? null };
 }
 
-export function openingShellArgs(command: string): string[] {
-  return ['-c', command];
+export function openingArguments(command: string): string[] {
+  return [...unsetInheritedSessionArguments(), OPENING_SHELL, '-c', command];
 }
