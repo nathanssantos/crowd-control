@@ -372,6 +372,32 @@ def test_a_tap_sends_only_the_speech_not_the_wait_before_it():
     assert job.pcm.seconds < 2.0
 
 
+def test_closing_a_tap_mid_speech_sends_only_that_speech_and_never_hears_it_again():
+    rig = Rig(small=["e fecha a aba."], large=["Abre o painel."])
+    rig.engine.open_push_to_talk(PushToTalkRequest("tap-closed", (), mode="tap"))
+    rig.feed(0.0, silence_seconds=3.0)
+    rig.feed(1.0, silence_seconds=0.0)
+    assert rig.engine.close_push_to_talk() == "tap-closed"
+    rig.feed(1.0)
+    rig.engine.process_pending()
+    assert rig.names() == ["speech.started", "speech.ended", "utterance"]
+    assert rig.data("speech.ended")["voiced"] is False
+    assert rig.data("utterance")["text"] == "Abre o painel."
+    assert rig.large.seconds == [pytest.approx(1.0, abs=0.05)]
+    assert rig.small.seconds == [pytest.approx(1.0, abs=0.05)]
+
+
+def test_closing_a_hold_mid_speech_still_sends_everything_since_the_press():
+    rig = Rig(large=["Abre o painel."])
+    rig.engine.open_push_to_talk(PushToTalkRequest("hold-closed", ()))
+    rig.feed(0.0, silence_seconds=1.0)
+    rig.feed(1.0, silence_seconds=0.0)
+    rig.engine.close_push_to_talk()
+    rig.engine.process_pending()
+    assert rig.data("utterance")["text"] == "Abre o painel."
+    assert rig.large.seconds == [pytest.approx(2.0, abs=0.05)]
+
+
 def test_a_hold_with_almost_no_voice_is_dropped_before_the_whisper():
     rig = Rig()
     rig.engine.open_push_to_talk(PushToTalkRequest("hold-n", ()))

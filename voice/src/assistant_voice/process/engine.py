@@ -408,13 +408,24 @@ class VoiceEngine:
         else:
             self._drop(job, "", LITTLE_VOICE)
 
+    def _open_speech_of_the_tap(self, opened: _PushToTalk) -> int | None:
+        speech_start = self._segmenter.speech_start_sample
+        if opened.mode != TAP_MODE or not opened.started_speaking or speech_start is None:
+            return None
+        settings = self._segmenter_settings
+        padding = round(settings.padding_ms * settings.sample_rate / 1000)
+        return self._segmenter_base + max(0, speech_start - padding)
+
     def close_push_to_talk(self) -> str:
         with self._lock:
             opened = self._push_to_talk
             if opened is None:
                 raise PushToTalkError("no push-to-talk is open")
             self._push_to_talk = None
-            job = self._job_for(opened, self._received_samples)
+            speech_start = self._open_speech_of_the_tap(opened)
+            job = self._job_for(opened, self._received_samples, speech_start)
+            if speech_start is not None:
+                self.reset_stream()
         self._queue_push_to_talk(job, opened)
         return opened.utterance_id
 
