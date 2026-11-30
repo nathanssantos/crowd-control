@@ -89,6 +89,20 @@ async function callOpen(): Promise<void> {
   await expect.poll(async () => (await assistantOf(TARGET)).view.status.conversation).toBe('open');
 }
 
+async function cancelaWhileItWorks(slow: string): Promise<void> {
+  await callOpen();
+  await simulate(TARGET, { kind: 'say', text: slow });
+  await expect.poll(() => ofTheConversation('prompted').map((entry) => entry.text)).toContain(slow);
+  await callOpen();
+  await simulate(TARGET, { kind: 'say', text: 'cancela' });
+  await expect
+    .poll(() => ofTheConversation('answered').map((entry) => entry.text), {
+      timeout: ANSWER_SPOKEN_MS,
+    })
+    .toContain(fakeAnswerTo(slow));
+  expect(ofTheConversation('interrupted')).toHaveLength(0);
+}
+
 test.beforeAll(async () => {
   editor = await launchEditor({
     folder: PROJECT_CONVERSATION_PROJECT,
@@ -198,17 +212,7 @@ test('a prompt typed in the terminal is captioned and spoken', async () => {
 
 test('"cancela" said while Claude Code works sends no Escape: the answer arrives, and the word waits to be typed after it', async () => {
   const slow = `abre o painel ${SLOW_WORD}`;
-  await callOpen();
-  await simulate(TARGET, { kind: 'say', text: slow });
-  await expect.poll(() => ofTheConversation('prompted').map((entry) => entry.text)).toContain(slow);
-  await callOpen();
-  await simulate(TARGET, { kind: 'say', text: 'cancela' });
-  await expect
-    .poll(() => ofTheConversation('answered').map((entry) => entry.text), {
-      timeout: ANSWER_SPOKEN_MS,
-    })
-    .toContain(fakeAnswerTo(slow));
-  expect(ofTheConversation('interrupted')).toHaveLength(0);
+  await cancelaWhileItWorks(slow);
   await expect
     .poll(() => ofTheConversation('input').map((entry) => entry.text), {
       timeout: ANSWER_SPOKEN_MS,
@@ -255,17 +259,7 @@ test('a session already running in a terminal of this window is listed, followed
 
 test('"cancela" said while the running session works sends it no Escape, and the word waits for its answer', async () => {
   const slow = `refaz o build ${SLOW_WORD}`;
-  await callOpen();
-  await simulate(TARGET, { kind: 'say', text: slow });
-  await expect.poll(() => ofTheConversation('prompted').map((entry) => entry.text)).toContain(slow);
-  await callOpen();
-  await simulate(TARGET, { kind: 'say', text: 'cancela' });
-  await expect
-    .poll(() => ofTheConversation('answered').map((entry) => entry.text), {
-      timeout: ANSWER_SPOKEN_MS,
-    })
-    .toContain(fakeAnswerTo(slow));
-  expect(ofTheConversation('interrupted')).toHaveLength(0);
+  await cancelaWhileItWorks(slow);
 });
 
 test('the Sessions view attaches the voice to a session of this window through the assistant', async () => {
