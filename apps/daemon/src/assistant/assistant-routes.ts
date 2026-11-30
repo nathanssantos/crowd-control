@@ -16,6 +16,7 @@ import {
   identityPatchSchema,
   windowFoldersBodySchema,
   dictateBodySchema,
+  faceFolderBodySchema,
   type ErrorResponse,
   muteBodySchema,
   simulateBodySchema,
@@ -80,8 +81,8 @@ function registerIdentityRoutes(
   { assistant, pendingRequests, projects }: AssistantRoutes,
 ): void {
   server.post(ASSISTANT_PENDING_REQUEST_ROUTE, async (request, reply) => {
-    const { action } = pendingRequestBodySchema.parse(request.body);
-    if (pendingRequests?.act(action) !== 'done') {
+    const { action, folder } = pendingRequestBodySchema.parse(request.body);
+    if (pendingRequests?.act(action, folder) !== 'done') {
       return refused(reply, { error: 'none', message: NO_PENDING_REQUEST });
     }
     return { status: assistant.snapshot().view.status };
@@ -137,13 +138,13 @@ function registerSpeechRoutes(server: FastifyInstance, assistant: AssistantHost)
     status: assistant.setMuted(muteBodySchema.parse(request.body).muted),
   }));
 
-  server.post(`${ASSISTANT_ROUTE}/stop`, async (_request, reply) => {
-    assistant.stopSpeaking();
+  server.post(`${ASSISTANT_ROUTE}/stop`, async (request, reply) => {
+    assistant.stopSpeaking(faceFolderBodySchema.parse(request.body ?? {}).folder);
     return reply.code(204).send();
   });
 
-  server.post(`${ASSISTANT_ROUTE}/interrupt`, async (_request, reply) => {
-    assistant.interruptRootTurn();
+  server.post(`${ASSISTANT_ROUTE}/interrupt`, async (request, reply) => {
+    assistant.interruptRootTurn(faceFolderBodySchema.parse(request.body ?? {}).folder);
     return reply.code(204).send();
   });
 }

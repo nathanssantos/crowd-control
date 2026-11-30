@@ -6,7 +6,7 @@ import type { TerminalBrain } from './terminal-brain.ts';
 
 type Listener = (event: BrainEvent) => void;
 
-function spokenByTheRoot(
+export function spokenByTheRoot(
   listener: Listener,
   { attached, language }: { attached: () => boolean; language: () => SpeechLanguage },
 ): Listener {
@@ -31,10 +31,7 @@ export interface SyncedBrainParts {
   terminal: TerminalBrain;
   inTerminal: () => boolean;
   project?: () => TerminalBrain | null;
-  projects?: {
-    listen: (listener: Listener) => () => void;
-    interrupt: (turnId: string) => void;
-  };
+  projects?: { interrupt: (turnId: string) => void };
   language?: () => SpeechLanguage;
 }
 
@@ -51,11 +48,9 @@ export function createSyncedBrain(parts: SyncedBrainParts): BrainAdapter {
     listen: (listener: Listener) => {
       const leaveService = service.listen(spokenByTheRoot(listener, root));
       const leaveTerminal = terminal.listen(spokenByTheRoot(listener, root));
-      const leaveProjects = parts.projects?.listen(listener) ?? (() => undefined);
       return () => {
         leaveService();
         leaveTerminal();
-        leaveProjects();
       };
     },
     send: (turn) => {

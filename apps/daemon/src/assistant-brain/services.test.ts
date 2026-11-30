@@ -95,7 +95,7 @@ function setup(
   const projectVoice = { active: false, saved: [] as string[] };
   const frontWindow = {
     folder: null as string | null,
-    conversations: [] as (ProjectConversation | null)[],
+    conversations: [] as { folder: string; conversation: ProjectConversation | null }[],
   };
   const persona = {
     text: 'Você é {nome}.',
@@ -172,7 +172,8 @@ function setup(
       changePersona: (change) => persona.changes.push(change),
       wakeDiagnostics: () => WAKE_DIAGNOSTICS_ON,
       windowFolder: () => frontWindow.folder,
-      setProjectConversation: (conversation) => frontWindow.conversations.push(conversation),
+      setFolderConversation: (folder, conversation) =>
+        frontWindow.conversations.push({ folder, conversation }),
     }),
     now: () => new Date(clock.at),
     newId: () => `id-${String(nextId())}`,
@@ -762,8 +763,8 @@ describe('the assistant brain, wired in the service', () => {
     services.stop();
   });
 
-  it('with two VS Code windows, the face follows only the conversation of the window in front', async () => {
-    const { services, manager, projects, frontWindow, events, settle } = setup();
+  it('with two VS Code windows, each face follows only the conversation of its own folder', async () => {
+    const { services, manager, projects, frontWindow, settle } = setup();
     const shop = join(projects, 'shop');
     const blog = join(projects, 'blog');
     for (const [id, directory] of [
@@ -784,25 +785,62 @@ describe('the assistant brain, wired in the service', () => {
       });
     }
     await services.start();
+    const faceOf = (folder: string) => {
+      const heard: BrainEvent[] = [];
+      services
+        .brainFor({ folder: () => folder, front: () => frontWindow.folder === folder })
+        .listen((event) => heard.push(event));
+      return heard;
+    };
+    const shopFace = faceOf(shop);
+    const blogFace = faceOf(blog);
     const bringToFront = (folder: string) => {
       frontWindow.folder = folder;
       services.projects.follow(folder);
     };
     bringToFront(shop);
     bringToFront(blog);
-    expect(frontWindow.conversations.at(-1)?.sessionId).toBe('blog-session');
+    expect(frontWindow.conversations.at(-1)).toMatchObject({
+      folder: blog,
+      conversation: { sessionId: 'blog-session' },
+    });
     services.projects.observed({
       hook_event_name: 'UserPromptSubmit',
       session_id: 'shop-session',
       prompt: 'claude',
     });
     await settle();
-    expect(events.filter((event) => event.kind === 'started')).toEqual([]);
-    bringToFront(shop);
-    expect(frontWindow.conversations.at(-1)?.sessionId).toBe('shop-session');
-    expect(events.filter((event) => event.kind === 'started')).toMatchObject([
+    expect(shopFace.filter((event) => event.kind === 'started')).toMatchObject([
       { text: 'claude', source: 'typed' },
     ]);
+    expect(blogFace).toEqual([]);
+    bringToFront(shop);
+    expect(shopFace.filter((event) => event.kind === 'started')).toHaveLength(1);
+    services.stop();
+  });
+
+  it('a project conversation attached or detached in a folder behind reaches the face of that folder', async () => {
+    const { services, manager, projects, frontWindow } = setup();
+    const shop = join(projects, 'shop');
+    manager.recordTerminal({
+      id: 'shop-session',
+      projectId: null,
+      directory: shop,
+      title: 'shop',
+      state: 'idle',
+      waiting: null,
+      agents: [],
+      startedAt: '2026-11-28T11:00:00.000Z',
+      lastActivityAt: '2026-11-28T11:00:00.000Z',
+      termProgram: 'vscode',
+    });
+    await services.start();
+    frontWindow.folder = shop;
+    services.projects.follow(shop);
+    frontWindow.folder = join(projects, 'blog');
+    services.projects.follow(join(projects, 'blog'));
+    services.projects.detach(shop, 'asked');
+    expect(frontWindow.conversations.at(-1)).toEqual({ folder: shop, conversation: null });
     services.stop();
   });
 
@@ -1618,6 +1656,29 @@ describe('the assistant speaks first only for something new', () => {
     status('waiting');
     await settle();
     expect(sessions[0]!.sent).toHaveLength(1);
+  });
+
+  it('a notice follows the face of the window in front: a window behind that speaks does not hold it back', async () => {
+    const { services, sessions, seeSession, settle, bench } = setup();
+    const { store } = bench;
+    await services.warm(PERSONA_SHAPE);
+    await services.start();
+    const faceStatus = (folder: string, state: AssistantState) => {
+      store.append({
+        type: 'assistant.status_changed',
+        payload: { status: { ...STARTING_ASSISTANT_STATUS, state, reason: null }, folder },
+      });
+    };
+    faceStatus('/dev/blog', 'speaking');
+    faceStatus('/dev/shop', 'speaking');
+    store.append({ type: 'assistant.front_window_changed', payload: { folder: '/dev/shop' } });
+    seeSession(waiting('new', '2026-11-28T11:59:00.000Z'));
+    await settle();
+    expect(sessions[0]!.sent).toEqual([]);
+    faceStatus('/dev/shop', 'idle');
+    await settle();
+    expect(sessions[0]!.sent).toHaveLength(1);
+    expect(sessions[0]!.sent[0]!.notice).toContain('Trabalho new');
   });
 
   it('a notice waits while a turn is running', async () => {

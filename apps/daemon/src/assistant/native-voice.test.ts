@@ -1,4 +1,7 @@
 import {
+  type Brain,
+  type BrainEvent,
+  type BrainTurn,
   createScriptedBrain,
   type VoiceCommand,
   type VoiceEvent,
@@ -636,5 +639,151 @@ describe('the real voice pipeline in the native mode', () => {
     leave();
     voice.hear({ kind: 'microphone_released' });
     expect(heard).toEqual([{ kind: 'microphone_released' }]);
+  });
+});
+
+function manualBrain() {
+  const listeners = new Set<(event: BrainEvent) => void>();
+  const sent: BrainTurn[] = [];
+  const brain: Brain = {
+    listen: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    send: (turn) => sent.push(turn),
+    interrupt: () => undefined,
+  };
+  return {
+    brain,
+    sent,
+    emit: (event: BrainEvent) => {
+      for (const listener of [...listeners]) listener(event);
+    },
+  };
+}
+
+function heardFromThePerson(text: string): VoiceEvent {
+  return {
+    kind: 'utterance',
+    utterance: {
+      id: `heard-${text}`,
+      text,
+      capturedAt: '',
+      source: 'microphone',
+      overlapsAssistantSpeech: false,
+    },
+  };
+}
+
+describe('one face per VS Code window', () => {
+  async function twoWindows() {
+    const voice = fakeVoice();
+    const brain = manualBrain();
+    const bench = createTestBench();
+    const shop = join(bench.projectPath, 'shop');
+    const garage = join(bench.projectPath, 'garage');
+    mkdirSync(shop, { recursive: true });
+    mkdirSync(garage, { recursive: true });
+    const voices = createProjectVoices({ dataDirectory: join(bench.projectPath, 'data') });
+    voices.keep(shop, 'pf_dora');
+    const { manager, host: running } = startWith(
+      () => Promise.resolve({ available: true, voice }),
+      {
+        hostOptions: { browseRoot: bench.projectPath, projectVoices: voices, brain: brain.brain },
+      },
+    );
+    await settle();
+    const view = () => assistantViewOf(manager.snapshot());
+    const speeches = () =>
+      voice.sent.filter(
+        (command): command is Extract<VoiceCommand, { kind: 'speak' }> => command.kind === 'speak',
+      );
+    const askInShop = () => {
+      running.windowAssistant([shop], 'w1');
+      running.talk('tap');
+      voice.hear(heardFromThePerson('qual o status'));
+      return brain.sent.at(-1)?.turnId ?? '';
+    };
+    return { voice, brain, shop, garage, running, view, speeches, askInShop };
+  }
+
+  it('a turn asked in one window runs to its end on the face of that window, in its voice, after another window comes to the front', async () => {
+    const { brain, shop, garage, running, view, speeches, askInShop } = await twoWindows();
+    const asked = askInShop();
+    running.windowAssistant([garage], 'w2');
+    expect(view().front).toBe(garage);
+    expect(view().windows[shop]?.status).toMatchObject({
+      state: 'thinking',
+      microphoneOpen: false,
+    });
+    expect(view().status).toMatchObject({ state: 'idle', conversation: 'open' });
+    brain.emit({ kind: 'piece', turnId: asked, text: 'Tudo verde.' });
+    brain.emit({ kind: 'done', turnId: asked, waitsForYou: false });
+    expect(speeches().at(-1)).toMatchObject({ text: 'Tudo verde.', voice: 'pf_dora' });
+    expect(view().windows[shop]?.captions.map((caption) => caption.text)).toEqual([
+      'qual o status',
+      'Tudo verde.',
+    ]);
+    expect(view().captions).toEqual([]);
+    expect(view().windows[garage]?.status.state).toBe('idle');
+  });
+
+  it('only the face of the window in front listens; the face behind never shows listening', async () => {
+    const { voice, brain, shop, garage, running, view } = await twoWindows();
+    running.windowAssistant([shop], 'w1');
+    running.windowAssistant([garage], 'w2');
+    running.talk('tap');
+    voice.hear(heardFromThePerson('abre o painel'));
+    expect(brain.sent.map((turn) => turn.text)).toEqual(['abre o painel']);
+    expect(view().windows[garage]?.captions[0]).toMatchObject({ text: 'abre o painel' });
+    expect(view().windows[shop]?.captions).toEqual([]);
+    expect(view().windows[shop]?.status).toMatchObject({
+      microphoneOpen: false,
+      conversation: 'asleep',
+      talk: 'none',
+    });
+    expect(running.talk('press')).toBe('accepted');
+    expect(view().windows[shop]?.status.state).not.toBe('listening');
+    expect(view().status.state).toBe('listening');
+  });
+
+  it('coming back to a window shows its own state, not the turn of the window it left', async () => {
+    const { shop, garage, running, view, askInShop } = await twoWindows();
+    askInShop();
+    running.windowAssistant([garage], 'w2');
+    expect(view().status.state).toBe('idle');
+    running.windowAssistant([shop], 'w1');
+    expect(view().status.state).toBe('thinking');
+    expect(view().captions.map((caption) => caption.text)).toEqual(['qual o status']);
+  });
+
+  it('the stop on the face of one window acts on that window only', async () => {
+    const { voice, brain, shop, garage, running, askInShop } = await twoWindows();
+    const asked = askInShop();
+    running.windowAssistant([garage], 'w2');
+    brain.emit({ kind: 'piece', turnId: asked, text: 'Tudo verde.' });
+    running.stopSpeaking(garage);
+    expect(voice.sent.some((command) => command.kind === 'stop_speaking')).toBe(false);
+    running.stopSpeaking(shop);
+    expect(voice.sent.at(-1)).toEqual({ kind: 'stop_speaking' });
+  });
+
+  it('an answer of the window behind waits for the speech of the window in front to end', async () => {
+    const { voice, brain, garage, running, speeches, askInShop } = await twoWindows();
+    const asked = askInShop();
+    running.windowAssistant([garage], 'w2');
+    running.announce('Um aviso longo da janela da frente.');
+    brain.emit({ kind: 'piece', turnId: asked, text: 'Tudo verde.' });
+    expect(speeches().map((speech) => speech.text)).toEqual([
+      'Um aviso longo da janela da frente.',
+    ]);
+    const first = speeches()[0]?.speechId ?? '';
+    voice.hear({ kind: 'spoken', speechId: first, completed: true });
+    expect(speeches().map((speech) => [speech.text, speech.voice])).toEqual([
+      ['Um aviso longo da janela da frente.', DEFAULT_ASSISTANT_SETTINGS.voice],
+      ['Tudo verde.', 'pf_dora'],
+    ]);
   });
 });

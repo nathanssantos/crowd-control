@@ -408,7 +408,6 @@ describe('a turn the person interrupts in the terminal', () => {
       { kind: 'done', turnId: 'terminal-typed-1', waitsForYou: false },
     ]);
     expect(brain.busy()).toBe(false);
-    expect(brain.openTurn()).toBeNull();
   });
 
   it('ends without a word when the interrupt comes in the middle of tool work, and a late stop changes nothing', async () => {

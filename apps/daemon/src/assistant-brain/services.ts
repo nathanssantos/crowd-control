@@ -1,3 +1,4 @@
+import type { Brain } from '@crowd-control/assistant-runtime';
 import {
   accountConfigFile,
   allowedConnectors,
@@ -81,6 +82,7 @@ import {
   type SessionExtras,
 } from './brain-adapter.ts';
 import { createSyncedBrain } from './synced-brain.ts';
+import { createFaceBrains, type FaceOfWindow } from './face-brains.ts';
 import {
   createTerminalBrain,
   type TerminalBrain,
@@ -160,7 +162,7 @@ export interface AssistantBrainServicesOptions {
     changeIdentity: (patch: IdentityPatch) => unknown;
     conversations?: () => { folder: string };
     windowFolder?: () => string | null;
-    setProjectConversation?: (conversation: ProjectConversation | null) => void;
+    setFolderConversation?: (folder: string, conversation: ProjectConversation | null) => void;
     voiceRefusal?: (voiceId: string) => string | null;
     saveProjectVoice?: (voice: string) => boolean;
     voice?: () => string;
@@ -188,6 +190,7 @@ export interface AssistantBrainServicesOptions {
 
 export interface AssistantBrainServices {
   brain: BrainAdapter;
+  brainFor: (face: FaceOfWindow) => Brain;
   flow: AuthorizationFlow;
   gate: AssistantGate;
   handOver: HandOverService;
@@ -904,15 +907,11 @@ function followProjectEvent(parts: ProjectEventParts, event: Recorded): void {
     if (event.payload.sessionId !== null) {
       lastProjectSession.set(event.payload.folder, event.payload.sessionId);
     }
-    if (sameFolderAsWindow(event.payload.folder)) {
-      projectSettings.opened();
-      context.options.host().setProjectConversation?.(event.payload);
-    }
+    if (sameFolderAsWindow(event.payload.folder)) projectSettings.opened();
+    context.options.host().setFolderConversation?.(event.payload.folder, event.payload);
   }
   if (event.type !== 'assistant.project_conversation_detached') return;
-  if (sameFolderAsWindow(event.payload.folder)) {
-    context.options.host().setProjectConversation?.(null);
-  }
+  context.options.host().setFolderConversation?.(event.payload.folder, null);
   if (event.payload.reason === 'terminal_closed' && projectSettings.reopenAfterClose()) {
     const sessionToResume = lastProjectSession.get(event.payload.folder) ?? null;
     setTimeout(() => {
@@ -1058,8 +1057,8 @@ function createProjectSide(parts: WiringParts) {
     seen: (folder, seen) => {
       if (sameFolderAsWindow(folder)) projectSettings.seen(seen);
     },
-    frontChanged: (conversation) => {
-      context.options.host().setProjectConversation?.(conversation);
+    frontChanged: (folder, conversation) => {
+      context.options.host().setFolderConversation?.(folder, conversation);
     },
     now: options.now,
   });
@@ -1251,6 +1250,7 @@ interface Running {
   followWindow: () => void;
   typingHold: TypingHold;
   notices: Notices;
+  frontFace: FrontFace;
   terminalSettings: TerminalSettings;
   projectSettings: TerminalSettings;
 }
@@ -1281,11 +1281,44 @@ function followTheMode({ context, checker }: Running): void {
   else checker.rest?.();
 }
 
+interface FrontFace {
+  follow: (
+    event: Extract<
+      EventEnvelope,
+      { type: 'assistant.status_changed' | 'assistant.front_window_changed' }
+    >,
+  ) => AssistantState | null;
+}
+
+function createFrontFace(): FrontFace {
+  const states = new Map<string, AssistantState>();
+  let front: string | null = null;
+  return {
+    follow: (event) => {
+      if (event.type === 'assistant.front_window_changed') {
+        front = event.payload.folder;
+        if (front === null) states.clear();
+        return front === null ? null : (states.get(front) ?? null);
+      }
+      const { folder } = event.payload;
+      const { state } = event.payload.status;
+      if (folder === undefined) return front === null ? state : null;
+      states.set(folder, state);
+      return folder === front ? state : null;
+    },
+  };
+}
+
 function followEvent(running: Running, event: EventEnvelope): void {
   const { state, brain, notices } = running;
-  if (event.type === 'assistant.status_changed') {
-    running.authorization.statusChanged(event.payload.status.state);
-    notices.stateChanged(event.payload.status.state);
+  if (
+    event.type === 'assistant.status_changed' ||
+    event.type === 'assistant.front_window_changed'
+  ) {
+    const state = running.frontFace.follow(event);
+    if (state === null) return;
+    running.authorization.statusChanged(state);
+    notices.stateChanged(state);
     notices.check();
     return;
   }
@@ -1439,11 +1472,18 @@ function createBrains(wiring: WiringParts, gate: AssistantGate) {
   const followWindow = () => {
     projects.follow(windowFolderOf(wiring.context));
   };
+  const inTerminal = () => handedOverTerminal(wiring.state) !== null;
   const brain = createSyncedBrain({
     service: serviceBrain,
     terminal: terminalBrain,
-    inTerminal: () => handedOverTerminal(wiring.state) !== null,
+    inTerminal,
     project: () => currentProject()?.brain ?? null,
+    projects,
+    language: wiring.context.answerLanguage,
+  });
+  const brainFor = createFaceBrains({
+    root: rootConversation({ serviceBrain, terminalBrain, inTerminal }),
+    projectOf: (folder) => projects.current(folder)?.brain ?? null,
     projects,
     language: wiring.context.answerLanguage,
   });
@@ -1457,6 +1497,36 @@ function createBrains(wiring: WiringParts, gate: AssistantGate) {
     projectOptions,
     followWindow,
     brain,
+    brainFor,
+  };
+}
+
+function rootConversation({
+  serviceBrain,
+  terminalBrain,
+  inTerminal,
+}: {
+  serviceBrain: BrainAdapter;
+  terminalBrain: TerminalBrain;
+  inTerminal: () => boolean;
+}): Brain {
+  return {
+    listen: (listener) => {
+      const leaveService = serviceBrain.listen(listener);
+      const leaveTerminal = terminalBrain.listen(listener);
+      return () => {
+        leaveService();
+        leaveTerminal();
+      };
+    },
+    send: (turn) => {
+      if (inTerminal()) terminalBrain.send(turn);
+      else serviceBrain.send(turn);
+    },
+    interrupt: (turnId) => {
+      terminalBrain.interrupt(turnId);
+      serviceBrain.interrupt(turnId);
+    },
   };
 }
 
@@ -1527,9 +1597,11 @@ export function createAssistantBrainServices(
     handOver,
     typingHold,
     notices: createNotices(context, brain),
+    frontFace: createFrontFace(),
   };
   return {
     brain,
+    brainFor: brains.brainFor,
     flow: authorization,
     gate,
     handOver,

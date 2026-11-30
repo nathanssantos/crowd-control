@@ -109,27 +109,17 @@ describe('a project conversation attached to the window', () => {
     const terminal = part('terminal', calls);
     const project = { ...part('project', calls), busy: () => true };
     let attached = true;
-    const fanOut = new Set<(event: BrainEvent) => void>();
     const brain = createSyncedBrain({
       service,
       terminal: terminal as unknown as TerminalBrain,
       inTerminal: () => false,
       project: () => (attached ? (project as unknown as TerminalBrain) : null),
-      projects: {
-        listen: (listener) => {
-          fanOut.add(listener);
-          return () => fanOut.delete(listener);
-        },
-        interrupt: (turnId) => calls.push(`projects:interrupt:${turnId}`),
-      },
+      projects: { interrupt: (turnId) => calls.push(`projects:interrupt:${turnId}`) },
     });
-    const heard: BrainEvent[] = [];
-    brain.listen((event) => heard.push(event));
     brain.send(TURN);
     brain.interrupt('turn-1');
     expect(brain.busy()).toBe(true);
     expect(brain.serviceTurn('aviso')).toBe(true);
-    for (const listener of fanOut) listener({ kind: 'done', turnId: 'p-1', waitsForYou: false });
     attached = false;
     brain.send(TURN);
     expect(calls).toEqual([
@@ -140,7 +130,6 @@ describe('a project conversation attached to the window', () => {
       'service:notice',
       'service:send',
     ]);
-    expect(heard).toEqual([{ kind: 'done', turnId: 'p-1', waitsForYou: false }]);
   });
 });
 

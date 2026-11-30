@@ -77,7 +77,8 @@ function bench(
   const purposes: TerminalPurpose[] = [];
   const commands: AssistantCommand[] = [];
   const brainEvents: BrainEvent[] = [];
-  const fronts: (ProjectConversation | null)[] = [];
+  const eventFolders: string[] = [];
+  const fronts: { folder: string; conversation: ProjectConversation | null }[] = [];
   const result: CommandResult =
     options.claimed === false
       ? { outcome: 'expired', message: null }
@@ -125,7 +126,7 @@ function bench(
         every: () => () => undefined,
       }),
     newToken: () => 'token-1',
-    frontChanged: (conversation) => fronts.push(conversation),
+    frontChanged: (folder, conversation) => fronts.push({ folder, conversation }),
     ...(options.now === undefined ? {} : { now: options.now }),
     ...(transcripts === undefined
       ? {}
@@ -140,7 +141,10 @@ function bench(
           },
         }),
   });
-  projects.listen((event) => brainEvents.push(event));
+  projects.listen((event, folder) => {
+    brainEvents.push(event);
+    eventFolders.push(folder);
+  });
   const settle = () =>
     new Promise((resolve) => {
       setImmediate(resolve);
@@ -152,6 +156,7 @@ function bench(
     purposes,
     commands,
     brainEvents,
+    eventFolders,
     fronts,
     settle,
     command: () => lastCommand,
@@ -957,34 +962,24 @@ describe('several VS Code windows, one in front', () => {
     });
   };
 
-  it('a prompt typed into the conversation of a window that is not in front never reaches the face', async () => {
-    const { projects, brainEvents, settle } = twoWindows();
+  it('a prompt typed into the conversation of a window behind reaches the face of its own folder only', async () => {
+    const { projects, brainEvents, eventFolders, settle } = twoWindows();
     projects.follow(SHOP);
     projects.follow(BLOG);
     typedInto(projects, { sessionId: 'shop-session', prompt: 'claude' });
     await settle();
     stopped(projects, { sessionId: 'shop-session', answer: 'Oi.' });
     await settle();
-    expect(brainEvents).toEqual([]);
-    expect(projects.current(SHOP)?.brain.busy()).toBe(false);
-  });
-
-  it('a turn the face already shows runs to its end after another window comes to the front', async () => {
-    const { projects, brainEvents, settle } = twoWindows();
-    projects.follow(SHOP);
-    typedInto(projects, { sessionId: 'shop-session', prompt: 'e o deploy?' });
-    await settle();
-    projects.follow(BLOG);
-    stopped(projects, { sessionId: 'shop-session', answer: 'Está no ar.' });
     expect(brainEvents).toEqual([
-      { kind: 'started', turnId: 'project-1-typed-1', text: 'e o deploy?', source: 'typed' },
-      { kind: 'piece', turnId: 'project-1-typed-1', text: 'Está no ar.' },
+      { kind: 'started', turnId: 'project-1-typed-1', text: 'claude', source: 'typed' },
+      { kind: 'piece', turnId: 'project-1-typed-1', text: 'Oi.' },
       { kind: 'done', turnId: 'project-1-typed-1', waitsForYou: false },
     ]);
+    expect(new Set(eventFolders)).toEqual(new Set([SHOP]));
   });
 
-  it('the answer to a spoken request still reaches the face when the person moves to another window before it lands', async () => {
-    const { projects, brainEvents, settle } = twoWindows();
+  it('the answer to a spoken request goes to the face of its folder when the person moved to another window', async () => {
+    const { projects, brainEvents, eventFolders, settle } = twoWindows();
     projects.follow(SHOP);
     projects.current(SHOP)?.brain.send({ ...TURN, turnId: 'voice-1', text: 'roda os testes' });
     await settle();
@@ -996,16 +991,15 @@ describe('several VS Code windows, one in front', () => {
       { kind: 'piece', turnId: 'voice-1', text: 'Passaram.' },
       { kind: 'done', turnId: 'voice-1', waitsForYou: false },
     ]);
+    expect(new Set(eventFolders)).toEqual(new Set([SHOP]));
   });
 
-  it('coming back to a window whose conversation is in the middle of a turn shows that turn, then its answer', async () => {
+  it('coming back to a window does not repeat the turn its face already follows', async () => {
     const { projects, brainEvents, settle } = twoWindows();
     projects.follow(SHOP);
     projects.follow(BLOG);
     typedInto(projects, { sessionId: 'shop-session', prompt: 'e o deploy?' });
     await settle();
-    expect(brainEvents).toEqual([]);
-    projects.follow(SHOP);
     projects.follow(SHOP);
     stopped(projects, { sessionId: 'shop-session', answer: 'Está no ar.' });
     expect(brainEvents).toEqual([
@@ -1015,32 +1009,18 @@ describe('several VS Code windows, one in front', () => {
     ]);
   });
 
-  it('coming back does not show the turn of that window while the face still follows a turn of another one', async () => {
-    const { projects, brainEvents, settle } = twoWindows();
-    projects.follow(SHOP);
-    projects.follow(BLOG);
-    typedInto(projects, { sessionId: 'shop-session', prompt: 'e o deploy?' });
-    typedInto(projects, { sessionId: 'blog-session', prompt: 'publica o post' });
-    await settle();
-    projects.follow(SHOP);
-    expect(brainEvents).toEqual([
-      { kind: 'started', turnId: 'project-2-typed-1', text: 'publica o post', source: 'typed' },
-    ]);
-  });
-
   it('the turns of two windows never share an id', async () => {
-    const { projects, brainEvents, settle } = twoWindows();
+    const { projects, brainEvents, eventFolders, settle } = twoWindows();
     projects.follow(SHOP);
     projects.follow(BLOG);
     typedInto(projects, { sessionId: 'blog-session', prompt: 'publica o post' });
-    await settle();
-    projects.follow(SHOP);
     typedInto(projects, { sessionId: 'shop-session', prompt: 'e o deploy?' });
     await settle();
     expect(brainEvents.map((event) => event.turnId)).toEqual([
       'project-2-typed-1',
       'project-1-typed-1',
     ]);
+    expect(eventFolders).toEqual([BLOG, SHOP]);
   });
 
   it('a turn of a followed session that ends in an API failure closes, though no stop hook comes', async () => {
@@ -1081,7 +1061,7 @@ describe('several VS Code windows, one in front', () => {
     expect(commands.at(-1)).toEqual({ kind: 'interrupt_session', sessionId: 'shop-session' });
   });
 
-  it('bringing a window to the front tells which conversation it follows, once per change', () => {
+  it('bringing a window to the front tells its folder and the conversation it follows, once per change', () => {
     const { projects, fronts } = bench({
       sessions: [session({ id: 'shop-session', directory: SHOP })],
     });
@@ -1089,10 +1069,12 @@ describe('several VS Code windows, one in front', () => {
     projects.follow(SHOP);
     projects.follow(BLOG);
     projects.follow(SHOP);
-    expect(fronts.map((conversation) => conversation?.sessionId ?? null)).toEqual([
-      'shop-session',
-      null,
-      'shop-session',
+    expect(
+      fronts.map(({ folder, conversation }) => [folder, conversation?.sessionId ?? null]),
+    ).toEqual([
+      [SHOP, 'shop-session'],
+      [BLOG, null],
+      [SHOP, 'shop-session'],
     ]);
   });
 });

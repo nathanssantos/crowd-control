@@ -363,8 +363,8 @@ describe('the routes of the assistant', () => {
     ]);
   });
 
-  it('a window on another folder changes the assistant, and the change waits for the end of a turn', async () => {
-    const { post, config, store, say, clock } = await start();
+  it('a window on another folder changes the assistant at once, while the turn of the other window goes on', async () => {
+    const { post, config, store, say, clock, host } = await start();
     const project = join(config.browseRoot, 'oficina');
     mkdirSync(join(project, '.claude'), { recursive: true });
     writeFileSync(
@@ -392,12 +392,33 @@ describe('the routes of the assistant', () => {
     await say('conta uma história');
     clock.advance(1000);
     await post('/api/assistant/window-assistant', { folders: [project] });
-    expect(changes()).toHaveLength(1);
-    clock.advance(LONG);
     expect(changes()).toEqual([
       ['Oficina', DEFAULT_NAME],
       [DEFAULT_NAME, 'Oficina'],
     ]);
+    expect(host.snapshot().view.windows[config.browseRoot]?.status.state).toBe('speaking');
+    expect(host.snapshot().view.status.state).toBe('idle');
+  });
+
+  it('the stop of a face names its window folder and never cuts the speech of another window', async () => {
+    const { post, config, say, clock, host } = await start();
+    const shop = join(config.browseRoot, 'shop');
+    const garage = join(config.browseRoot, 'garage');
+    mkdirSync(shop, { recursive: true });
+    mkdirSync(garage, { recursive: true });
+    await post('/api/assistant/window-assistant', { folders: [shop] });
+    await post('/api/assistant/talk', { action: 'tap' });
+    await say('conta uma história');
+    clock.advance(1000);
+    await post('/api/assistant/window-assistant', { folders: [garage] });
+    const shopState = () => host.snapshot().view.windows[shop]?.status.state;
+    expect(shopState()).toBe('speaking');
+    expect((await post('/api/assistant/stop', { folder: garage })).statusCode).toBe(204);
+    expect((await post('/api/assistant/stop')).statusCode).toBe(204);
+    expect(shopState()).toBe('speaking');
+    await post('/api/assistant/stop', { folder: shop });
+    expect(shopState()).not.toBe('speaking');
+    expect(host.snapshot().view.windows[shop]?.captions.at(-1)).toMatchObject({ cut: true });
   });
 
   it('an announcement is spoken through the assistant and shows as speaking until it ends', async () => {
@@ -886,7 +907,7 @@ describe('the voice kept per project', () => {
   });
 
   it('follows the focused window: the project voice in its window, the assistant voice elsewhere', async () => {
-    const { post, host, shop, garage, focus, faceVoice, config, store } = await startWithProjects();
+    const { post, host, shop, garage, focus, faceVoice, config } = await startWithProjects();
     await focus([shop]);
     await post('/api/settings', { assistant: { voice: PROJECT_VOICE } });
     const voices = () => [host.voice(), faceVoice()];
@@ -898,15 +919,10 @@ describe('the voice kept per project', () => {
     expect(voices()).toEqual([PROJECT_VOICE, PROJECT_VOICE]);
     await focus([]);
     expect(voices()).toEqual([ASSISTANT_VOICE, ASSISTANT_VOICE]);
-    expect(
-      store
-        .readAfter(0)
-        .flatMap((event) =>
-          event.type === 'assistant.project_voice_changed'
-            ? [event.payload.projectVoice?.voice ?? null]
-            : [],
-        ),
-    ).toEqual([PROJECT_VOICE, null, PROJECT_VOICE, null]);
+    const { windows } = host.snapshot().view;
+    expect(windows[shop]?.projectVoice?.voice).toBe(PROJECT_VOICE);
+    expect(windows[garage]?.projectVoice).toBeNull();
+    expect(windows[config.browseRoot]?.projectVoice).toBeNull();
   });
 
   it('in the root folder or a folder with its own assistant file, the voice changes as before', async () => {

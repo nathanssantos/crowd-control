@@ -57,6 +57,7 @@ type AssistantDomainEvent = Extract<
       | 'assistant.terminal_seen'
       | 'assistant.window_assistant_changed'
       | 'assistant.project_voice_changed'
+      | 'assistant.front_window_changed'
       | 'assistant.conversation_chosen';
   }
 >;
@@ -128,13 +129,21 @@ export class WorkspaceManager {
     return settings;
   }
 
-  recordAssistantStatus(status: AssistantStatus): void {
-    if (sameJson(assistantViewOf(this.workspace).status, status)) return;
-    this.emit({ type: 'assistant.status_changed', payload: { status } });
+  recordAssistantStatus(status: AssistantStatus, folder: string | null = null): void {
+    const view = assistantViewOf(this.workspace);
+    const shown = folder === null ? view.status : view.windows[folder]?.status;
+    if (sameJson(shown, status)) return;
+    this.emit({
+      type: 'assistant.status_changed',
+      payload: { status, ...(folder === null ? {} : { folder }) },
+    });
   }
 
-  recordAssistantCaption(caption: AssistantCaption): void {
-    this.emit({ type: 'assistant.caption', payload: { caption } });
+  recordAssistantCaption(caption: AssistantCaption, folder: string | null = null): void {
+    this.emit({
+      type: 'assistant.caption',
+      payload: { caption, ...(folder === null ? {} : { folder }) },
+    });
   }
 
   recordDictation(heard: { sessionId: string; utteranceId: string; text: string }): void {

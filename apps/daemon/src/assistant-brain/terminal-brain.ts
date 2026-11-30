@@ -84,19 +84,12 @@ export interface TerminalBrainOptions {
   turnIdPrefix?: string;
 }
 
-export interface OpenTurnView {
-  id: string;
-  text: string;
-  source: Origin;
-}
-
 export interface TerminalBrain extends Brain {
   prompted: (prompt: TerminalPrompt) => Promise<string | null>;
   stopped: (stop: TerminalStop) => void;
   closed: () => void;
   serviceTurn: (notice: string) => boolean;
   busy: () => boolean;
-  openTurn: () => OpenTurnView | null;
 }
 
 type Origin = 'voice' | 'typed' | 'service';
@@ -614,10 +607,6 @@ function createStopped(
   };
 }
 
-function openTurnOf({ turn }: TerminalState): OpenTurnView | null {
-  return turn === null ? null : { id: turn.id, text: turn.text, source: turn.origin };
-}
-
 function interruptTarget(target: TypingTarget | null): AssistantCommand | null {
   if (target === null || target.kind === 'unreachable') return null;
   return target.kind === 'terminal'
@@ -676,7 +665,6 @@ export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrai
       void typeIn(text, null);
       return true;
     },
-    openTurn: () => openTurnOf(state),
     busy: () =>
       state.turn !== null ||
       state.summarizing.size > 0 ||
