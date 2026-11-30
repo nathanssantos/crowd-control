@@ -37,6 +37,7 @@ describe('what the extension asks the service to change', () => {
     await actions.dictate('s1', 'tap');
     await actions.showAssistantWindow(true);
     await actions.windowAssistant(['/dev/oficina'], 'w1');
+    await actions.placeWindowFace('/dev/garagem');
     expect(await actions.openInClaudeCode()).toEqual({ terminalId: 't1', sessionId: 's1' });
     expect(await actions.claimCommand('c 1', 'w1')).toBe(true);
     fake.answers['/api/assistant/commands/c2/claim'] = { refused: true };
@@ -49,6 +50,7 @@ describe('what the extension asks the service to change', () => {
         path: '/api/assistant/window-assistant',
         body: { folders: ['/dev/oficina'], windowId: 'w1' },
       },
+      { path: '/api/assistant/window-face', body: { folder: '/dev/garagem' } },
       { path: '/api/assistant/open-in-claude-code', body: null },
       { path: '/api/assistant/commands/c%201/claim', body: { windowId: 'w1' } },
       { path: '/api/assistant/commands/c2/claim', body: { windowId: 'w1' } },

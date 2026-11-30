@@ -2,6 +2,7 @@ import {
   ASSISTANT_ANNOUNCE_ROUTE,
   ASSISTANT_IDENTITY_ROUTE,
   ASSISTANT_OF_WINDOW_ROUTE,
+  ASSISTANT_WINDOW_FACE_ROUTE,
   ASSISTANTS_ROUTE,
   ASSISTANT_DICTATE_ROUTE,
   ASSISTANT_LEVELS_SOCKET_PATH,
@@ -15,6 +16,7 @@ import {
   announceBodySchema,
   identityPatchSchema,
   windowFoldersBodySchema,
+  windowFaceBodySchema,
   dictateBodySchema,
   faceFolderBodySchema,
   type ErrorResponse,
@@ -97,6 +99,13 @@ function registerIdentityRoutes(
     const windowAssistant = assistant.windowAssistant(folders, windowId);
     projects?.follow?.(projectFolderOf(assistant));
     return { assistant: windowAssistant };
+  });
+
+  server.post(ASSISTANT_WINDOW_FACE_ROUTE, (request) => {
+    const { folder } = windowFaceBodySchema.parse(request.body);
+    assistant.placeWindowFace(folder);
+    projects?.followBehind?.(folder);
+    return { face: assistant.snapshot().view.windows[folder] ?? null };
   });
 
   server.post(ASSISTANT_IDENTITY_ROUTE, async (request, reply) => {

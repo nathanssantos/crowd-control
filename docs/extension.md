@@ -107,7 +107,7 @@ A piece shared by several features keeps running while any of them is on.
 | Assistant | service | the persona file read every 400 ms, the helper app with the microphone and the face window, the voice process with its whisper servers, the Claude session and the spare checker session | assistant |
 | Loops refresh | extension | a 1 min read of the loops of every project | Loops |
 | Window alert | extension | a notification when a session starts waiting | Needs you |
-| Assistant face | extension | the status bar item, the view and the window's folders sent to the service on focus | assistant |
+| Assistant face | extension | the status bar item, the view, and the window's folders sent to the service on focus and on each connection: the focused window brings its face to the front, any other window places its face behind | assistant |
 
 The rest is not a feature and keeps running: the connection to the service, the account usage reading (every 5 min and
 after a turn, only for registered accounts), the window presence, the owner watch and the hooks installed in Claude

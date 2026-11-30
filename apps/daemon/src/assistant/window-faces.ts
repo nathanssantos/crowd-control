@@ -42,6 +42,7 @@ export interface WindowFaces {
   all: () => WindowFace[];
   find: (folder: string) => WindowFace | null;
   bringToFront: (folder: string) => FrontChange;
+  placeBehind: (folder: string) => WindowFace;
   start: () => void;
   stop: () => void;
 }
@@ -85,14 +86,26 @@ function handTheMicrophone(state: Faces, { from, to }: { from: WindowFace; to: W
   to.runtime.takeMicrophone(handOver);
 }
 
+function faceOf(state: Faces, folder: string): WindowFace | null {
+  return (
+    state.faces.find((face) => face.folder !== null && sameFolder(face.folder, folder)) ?? null
+  );
+}
+
+function placeBehind(state: Faces, folder: string): WindowFace {
+  const found = faceOf(state, folder);
+  if (found !== null) return found;
+  const face = makeFace(state, { folder, ownsMicrophone: false });
+  if (state.started) face.runtime.start();
+  return face;
+}
+
 function bringToFront(state: Faces, folder: string): FrontChange {
-  const found = state.faces.find((face) => face.folder !== null && sameFolder(face.folder, folder));
-  if (found === undefined && state.front.folder === null) {
+  if (faceOf(state, folder) === null && state.front.folder === null) {
     state.front.folder = folder;
     return { face: state.front, moved: true };
   }
-  const face = found ?? makeFace(state, { folder, ownsMicrophone: false });
-  if (found === undefined && state.started) face.runtime.start();
+  const face = placeBehind(state, folder);
   if (face === state.front) return { face, moved: false };
   handTheMicrophone(state, { from: state.front, to: face });
   return { face, moved: true };
@@ -114,9 +127,9 @@ export function createWindowFaces(options: WindowFacesOptions): WindowFaces {
   return {
     front: () => state.front,
     all: () => [...state.faces],
-    find: (folder) =>
-      state.faces.find((face) => face.folder !== null && sameFolder(face.folder, folder)) ?? null,
+    find: (folder) => faceOf(state, folder),
     bringToFront: (folder) => bringToFront(state, folder),
+    placeBehind: (folder) => placeBehind(state, folder),
     start: () => {
       state.started = true;
       for (const face of state.faces) face.runtime.start();

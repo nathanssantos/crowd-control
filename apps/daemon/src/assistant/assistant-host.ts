@@ -123,6 +123,7 @@ export interface AssistantHost {
   changePersona: (change: PersonaChange) => PersonaView;
   assistants: () => FolderAssistant[];
   windowAssistant: (folders: readonly string[], windowId: string | null) => FolderAssistant | null;
+  placeWindowFace: (folder: string) => void;
   windowFolder: () => string | null;
   conversations: () => AssistantConversations;
   voices: () => readonly AssistantVoice[] | null;
@@ -361,6 +362,10 @@ function createHostFaces(basics: HostBasics, faceSettings: (link: FaceLink) => A
   });
 }
 
+function showsOnAFace(link: Pick<FaceLink, 'folder' | 'front'>): boolean {
+  return link.folder() !== null || link.front();
+}
+
 interface FaceRuntimeOptions extends FaceRuntimeParts {
   brainFor: (link: FaceLink) => Brain | null;
   faceSettings: (link: FaceLink) => AssistantSettings;
@@ -381,10 +386,12 @@ function createFaceRuntime(basics: HostBasics, parts: FaceRuntimeOptions): Assis
     clock,
     newId: options.newId,
     onStatus: (status) => {
+      if (!showsOnAFace(link)) return;
       manager.recordAssistantStatus(status, link.folder());
       if (link.front() && !MID_TURN.has(status.state)) announceChange(basics);
     },
     onCaption: (caption) => {
+      if (!showsOnAFace(link)) return;
       manager.recordAssistantCaption(caption, link.folder());
     },
     onLevels: (frame) => {
@@ -498,9 +505,13 @@ function refreshFaceVoice(parts: HostParts, face: WindowFace): void {
   if (changed) face.runtime.settingsChanged();
 }
 
+function facesShown(faces: WindowFaces): WindowFace[] {
+  return faces.all().filter((face) => face.folder !== null || face === faces.front());
+}
+
 function refreshProjectVoice(parts: HostParts): void {
   const { state, faces } = parts;
-  for (const face of faces.all()) refreshFaceVoice(parts, face);
+  for (const face of facesShown(faces)) refreshFaceVoice(parts, face);
   const next = faces.front().projectVoice;
   const changed = !sameProjectVoice(state.projectVoice, next);
   state.projectVoice = next;
@@ -788,6 +799,12 @@ function bringFaceToFront(parts: HostParts, folder: string): void {
   });
 }
 
+function placeWindowFaceOf(parts: HostParts, folder: string): void {
+  const face = parts.faces.placeBehind(folder);
+  parts.options.manager.recordAssistantStatus(face.runtime.status(), face.folder);
+  refreshProjectVoice(parts);
+}
+
 function adoptWindowAssistant(
   parts: HostParts,
   { folders, windowId }: { folders: readonly string[]; windowId: string | null },
@@ -1063,6 +1080,9 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     scriptedService: parts.scriptedService,
     windowFolder: () => state.windowFolders[0] ?? null,
     windowAssistant: (folders, windowId) => windowAssistantOf(parts, { folders, windowId }),
+    placeWindowFace: (folder) => {
+      placeWindowFaceOf(parts, folder);
+    },
     assistants: parts.listAssistants,
     scriptedProjects: parts.scripted
       ? createScriptedProjectConversations((conversation) => {

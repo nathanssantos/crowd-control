@@ -4,6 +4,7 @@ import {
   ASSISTANT_DICTATE_ROUTE,
   ASSISTANT_CONVERSATION_ROUTE,
   ASSISTANT_OF_WINDOW_ROUTE,
+  ASSISTANT_WINDOW_FACE_ROUTE,
   ASSISTANT_WINDOW_ROUTE,
   type AssistantSettingsPatch,
   type Feature,
@@ -66,6 +67,7 @@ export interface ServiceActions {
   dictate: (sessionId: string, action: TalkAction) => Promise<void>;
   showAssistantWindow: (visible: boolean) => Promise<void>;
   windowAssistant: (folders: string[], windowId: string) => Promise<void>;
+  placeWindowFace: (folder: string) => Promise<void>;
   openInClaudeCode: () => Promise<HandOver>;
   talkThroughAssistant: (sessionId: string) => Promise<void>;
   claimCommand: (commandId: string, windowId: string) => Promise<boolean>;
@@ -157,6 +159,7 @@ function assistantActions({ post, ask, statusOf }: ServiceCalls): AssistantActio
     showAssistantWindow: (visible) => post(underApi(ASSISTANT_WINDOW_ROUTE), { visible }),
     windowAssistant: (folders, windowId) =>
       post(underApi(ASSISTANT_OF_WINDOW_ROUTE), { folders, windowId }),
+    placeWindowFace: (folder) => post(underApi(ASSISTANT_WINDOW_FACE_ROUTE), { folder }),
     talkThroughAssistant: (sessionId) =>
       post(underApi(ASSISTANT_CONVERSATION_ROUTE), { project: { sessionId } }),
     openInClaudeCode: async () =>

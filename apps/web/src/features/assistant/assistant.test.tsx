@@ -790,6 +790,11 @@ describe('the change of the assistant of the window', () => {
   const FROM = { id: 'root', name: 'Mestre', folder: '/dev' };
   const TO = { id: 'p1', name: 'Oficina', folder: '/dev/oficina' };
 
+  afterEach(() => {
+    window.localStorage.clear();
+    window.history.replaceState(null, '', '/');
+  });
+
   it('the face says who it talks to now and who it was, until the next conversation', () => {
     renderFace({ assistantChange: { from: FROM, to: TO, windowId: null, at: AT } });
     expect(
@@ -797,6 +802,38 @@ describe('the change of the assistant of the window', () => {
         'Você passa a conversar com Oficina, de /dev/oficina. Antes era Mestre, de /dev.',
       ),
     ).toBeInTheDocument();
+  });
+
+  it('the X closes it, and it stays closed when the face opens again', async () => {
+    const change = { from: FROM, to: TO, windowId: null, at: AT };
+    const { user, unmount } = renderFace({ assistantChange: change });
+    await user.click(screen.getByRole('button', { name: 'Fechar aviso' }));
+    expect(screen.queryByText(/Você passa a conversar com/)).toBeNull();
+    unmount();
+    renderFace({ assistantChange: change });
+    expect(screen.queryByText(/Você passa a conversar com/)).toBeNull();
+  });
+
+  it('a later change shows again after an earlier one was closed', async () => {
+    const { user, unmount } = renderFace({
+      assistantChange: { from: FROM, to: TO, windowId: null, at: AT },
+    });
+    await user.click(screen.getByRole('button', { name: 'Fechar aviso' }));
+    unmount();
+    renderFace({
+      assistantChange: { from: TO, to: FROM, windowId: null, at: '2026-11-28T12:01:00.000Z' },
+    });
+    expect(
+      screen.getByText(
+        'Você passa a conversar com Mestre, de /dev. Antes era Oficina, de /dev/oficina.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('the face of a VS Code window never shows a change of the window in front', () => {
+    window.history.replaceState(null, '', `/assistant?folder=${encodeURIComponent('/dev/shop')}`);
+    renderFace({ assistantChange: { from: FROM, to: TO, windowId: null, at: AT } });
+    expect(screen.queryByText(/Você passa a conversar com/)).toBeNull();
   });
 
   it('a caption after the change hides it', () => {

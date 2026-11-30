@@ -10,4 +10,5 @@ export interface ProjectConversationChoice {
   >;
   detach: (folder: string, reason: 'asked') => boolean;
   follow?: (folder: string) => void;
+  followBehind?: (folder: string) => void;
 }

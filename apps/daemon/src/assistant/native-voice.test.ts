@@ -189,7 +189,7 @@ function startWith(
   });
   host.start();
   const status = () => assistantViewOf(manager.snapshot()).status;
-  return { host, manager, status, logged };
+  return { host, manager, status, logged, store: bench.store };
 }
 
 describe('the real voice pipeline in the native mode', () => {
@@ -664,12 +664,13 @@ describe('one face per VS Code window', () => {
     const voices = createProjectVoices({ dataDirectory: join(bench.projectPath, 'data') });
     voices.keep(shop, 'pf_dora');
     voices.keep(garage, 'pm_santa');
-    const { manager, host: running } = startWith(
-      () => Promise.resolve({ available: true, voice }),
-      {
-        hostOptions: { browseRoot: bench.projectPath, projectVoices: voices, brain: brain.brain },
-      },
-    );
+    const {
+      manager,
+      host: running,
+      store,
+    } = startWith(() => Promise.resolve({ available: true, voice }), {
+      hostOptions: { browseRoot: bench.projectPath, projectVoices: voices, brain: brain.brain },
+    });
     await settle();
     const view = () => assistantViewOf(manager.snapshot());
     const speeches = () =>
@@ -687,7 +688,7 @@ describe('one face per VS Code window', () => {
       voice.hear(heardFromThePerson('e a garagem'));
       return brain.sent.at(-1)?.turnId ?? '';
     };
-    return { voice, brain, shop, garage, running, view, speeches, askInShop, askInGarage };
+    return { voice, brain, shop, garage, running, view, speeches, askInShop, askInGarage, store };
   }
 
   it('a turn asked in one window runs to its end on the face of that window, in its voice, after another window comes to the front', async () => {
@@ -764,6 +765,72 @@ describe('one face per VS Code window', () => {
     expect(voice.sent.some((command) => command.kind === 'stop_speaking')).toBe(false);
     running.stopSpeaking(shop);
     expect(voice.sent.at(-1)).toEqual({ kind: 'stop_speaking' });
+  });
+
+  it('a window placed behind shows its own face at once, and neither takes the front nor hears the voice', async () => {
+    const { voice, brain, shop, garage, running, view } = await twoWindows();
+    running.windowAssistant([garage], 'w2');
+    running.placeWindowFace(shop);
+    expect(view().front).toBe(garage);
+    expect(view().windows[shop]?.status).toMatchObject({
+      state: 'idle',
+      conversation: 'asleep',
+      microphoneOpen: false,
+    });
+    expect(view().windows[shop]?.projectVoice).toEqual({ folder: shop, voice: 'pf_dora' });
+    running.setFolderConversation(shop, {
+      folder: shop,
+      sessionId: 'shop-session',
+      terminalId: 'terminal-1',
+      origin: 'running',
+      title: 'Corrige o frete',
+      canType: true,
+    });
+    expect(view().windows[shop]?.status.projectConversation).toMatchObject({
+      sessionId: 'shop-session',
+    });
+    expect(view().status.projectConversation).toBeNull();
+    running.talk('tap');
+    voice.hear(heardFromThePerson('abre o painel'));
+    expect(brain.sent.map((turn) => turn.text)).toEqual(['abre o painel']);
+    expect(view().windows[garage]?.captions[0]).toMatchObject({ text: 'abre o painel' });
+    expect(view().windows[shop]?.captions).toEqual([]);
+  });
+
+  it('a window placed behind before any window comes to the front leaves the front to the window that claims it', async () => {
+    const { voice, brain, shop, running, view, store } = await twoWindows();
+    running.placeWindowFace(shop);
+    expect(view().front).toBeNull();
+    expect(view().windows[shop]?.status.conversation).toBe('asleep');
+    running.windowAssistant([shop], 'w1');
+    expect(view().front).toBe(shop);
+    expect(view().projectVoice).toEqual({ folder: shop, voice: 'pf_dora' });
+    running.talk('tap');
+    voice.hear(heardFromThePerson('qual o status'));
+    expect(brain.sent.map((turn) => turn.text)).toEqual(['qual o status']);
+    expect(view().status.state).toBe('thinking');
+    const claimed = store.readAfter(0).at(-1)?.id ?? 0;
+    running.handOver('terminal-1');
+    running.handOver(null);
+    const statusesWithoutAFolder = store
+      .readAfter(claimed)
+      .filter((event) => event.type === 'assistant.status_changed' && !('folder' in event.payload));
+    expect(statusesWithoutAFolder).toEqual([]);
+    expect(view().captions.map((caption) => caption.text)).toEqual(['qual o status']);
+  });
+
+  it('an answer the first face gives after a placed window claims the front never shows on the face in front', async () => {
+    const { voice, brain, shop, running, view } = await twoWindows();
+    running.placeWindowFace(shop);
+    running.talk('tap');
+    voice.hear(heardFromThePerson('antes de qualquer janela'));
+    const asked = brain.sent.at(-1)?.turnId ?? '';
+    running.windowAssistant([shop], 'w1');
+    brain.emit({ kind: 'piece', turnId: asked, text: 'Resposta sem janela.' });
+    brain.emit({ kind: 'done', turnId: asked, waitsForYou: false });
+    expect(view().front).toBe(shop);
+    expect(view().captions.map((caption) => caption.text)).not.toContain('Resposta sem janela.');
+    expect(view().windows[shop]?.captions).toEqual([]);
   });
 
   it('an answer of the window behind waits for the speech of the window in front to end', async () => {

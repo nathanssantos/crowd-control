@@ -69,7 +69,7 @@ export interface ProjectConversationsOptions {
     turnIdPrefix: string;
   }) => TerminalBrain;
   seen?: (folder: string, seen: TerminalSeen) => void;
-  frontChanged?: (folder: string, conversation: ProjectConversation | null) => void;
+  folderShown?: (folder: string, conversation: ProjectConversation | null) => void;
   transcriptOf?: (session: { folder: string; sessionId: string }) => string;
   every?: (delayMs: number, task: () => void) => () => void;
   newToken?: () => string;
@@ -96,6 +96,7 @@ export interface ProjectConversationsService {
   attach: (folder: string, choice: AttachChoice) => Promise<AttachOutcome>;
   detach: (folder: string, reason: End) => boolean;
   follow: (folder: string) => void;
+  followBehind: (folder: string) => void;
   commandFor: (
     purpose: Extract<TerminalPurpose, { kind: 'project_conversation' }>,
   ) => TerminalCommand;
@@ -283,7 +284,16 @@ function bringToFront(core: Conversations, folder: string): void {
   core.front = folder;
   followTheFolder(core, folder);
   if (!moved) return;
-  core.options.frontChanged?.(folder, core.held.get(core.keyOf(folder))?.conversation ?? null);
+  showTheFolder(core, folder);
+}
+
+function showTheFolder(core: Conversations, folder: string): void {
+  core.options.folderShown?.(folder, core.held.get(core.keyOf(folder))?.conversation ?? null);
+}
+
+function followBehind(core: Conversations, folder: string): void {
+  followTheFolder(core, folder);
+  showTheFolder(core, folder);
 }
 
 function watchTheTranscript(
@@ -697,6 +707,9 @@ export function createProjectConversations(
     },
     follow: (folder) => {
       bringToFront(core, folder);
+    },
+    followBehind: (folder) => {
+      followBehind(core, folder);
     },
     commandFor: (purpose) => conversationCommand(core, purpose),
     current: (folder) => core.held.get(core.keyOf(folder)) ?? null,
