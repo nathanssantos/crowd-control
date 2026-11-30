@@ -17,6 +17,7 @@ import {
   type RestoredPersona,
   restoredPersonaSchema,
   type TalkAction,
+  type WindowFoldersBody,
   type AccountSwitching,
   type CloseTerminalBody,
   loopResponseSchema,
@@ -66,7 +67,7 @@ export interface ServiceActions {
   setAssistant: (patch: AssistantSettingsPatch) => Promise<void>;
   dictate: (sessionId: string, action: TalkAction) => Promise<void>;
   showAssistantWindow: (visible: boolean) => Promise<void>;
-  windowAssistant: (folders: string[], windowId: string) => Promise<void>;
+  windowAssistant: (window: WindowFoldersBody) => Promise<void>;
   placeWindowFace: (folder: string) => Promise<void>;
   openInClaudeCode: () => Promise<HandOver>;
   talkThroughAssistant: (sessionId: string) => Promise<void>;
@@ -157,8 +158,7 @@ function assistantActions({ post, ask, statusOf }: ServiceCalls): AssistantActio
     setAssistant: (patch) => post('/settings', { assistant: patch }),
     dictate: (sessionId, action) => post(underApi(ASSISTANT_DICTATE_ROUTE), { sessionId, action }),
     showAssistantWindow: (visible) => post(underApi(ASSISTANT_WINDOW_ROUTE), { visible }),
-    windowAssistant: (folders, windowId) =>
-      post(underApi(ASSISTANT_OF_WINDOW_ROUTE), { folders, windowId }),
+    windowAssistant: (window) => post(underApi(ASSISTANT_OF_WINDOW_ROUTE), window),
     placeWindowFace: (folder) => post(underApi(ASSISTANT_WINDOW_FACE_ROUTE), { folder }),
     talkThroughAssistant: (sessionId) =>
       post(underApi(ASSISTANT_CONVERSATION_ROUTE), { project: { sessionId } }),

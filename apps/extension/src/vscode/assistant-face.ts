@@ -6,6 +6,8 @@ import {
 } from '@crowd-control/core';
 import type { EventEnvelope, TalkAction } from '@crowd-control/protocol';
 import * as vscode from 'vscode';
+import { createFocusFollower, type FocusFollower } from '../assistant/focus-follower.ts';
+import { faceFolderOf, type FocusedTerminal, windowFrontOf } from '../assistant/focused-session.ts';
 import {
   assistantBar,
   assistantNameOf,
@@ -32,6 +34,8 @@ import {
 import { featureOn } from '../features/feature-switches.ts';
 import type { ServiceActions } from '../service/actions.ts';
 import { originOf, type ServiceAddress } from '../service/service-client.ts';
+import { cwdOfTerminal } from '../terminals/match.ts';
+import { parentsFromOneTable } from '../terminals/process-chain.ts';
 import type { TerminalOpenings } from './terminal-openings.ts';
 
 const ASSISTANT_VIEW = 'crowdControl.assistant';
@@ -57,12 +61,18 @@ function windowFolder(): string | null {
   return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null;
 }
 
-function faceHtml(address: ServiceAddress, title: string): string {
+type FaceOptions = AssistantFaceOptions & { focus: Pick<FocusFollower, 'session'> };
+
+function faceFolder(focus: Pick<FocusFollower, 'session'>): string | null {
+  return faceFolderOf({ windowFolder: windowFolder(), focusedSession: focus.session() });
+}
+
+function faceHtml(address: ServiceAddress, view: { title: string; folder: string | null }): string {
   const origin = originOf(address.port);
   const theme = themeOfColorKind(vscode.window.activeColorTheme.kind);
   return webviewHtml({
     origin,
-    title,
+    title: view.title,
     nonce: randomBytes(16).toString('base64url'),
     theme,
     frameUrl: embeddedUrl({
@@ -70,7 +80,7 @@ function faceHtml(address: ServiceAddress, title: string): string {
       screen: { kind: 'assistant' },
       theme,
       token: address.token,
-      faceFolder: windowFolder(),
+      faceFolder: view.folder,
     }),
   });
 }
@@ -83,7 +93,7 @@ interface FaceState {
 }
 
 interface FaceContext {
-  options: AssistantFaceOptions;
+  options: FaceOptions;
   state: FaceState;
 }
 
@@ -103,20 +113,25 @@ function createBar(): vscode.StatusBarItem {
   return bar;
 }
 
-function fill(options: AssistantFaceOptions, webview: vscode.Webview): void {
+function fill(options: FaceOptions, webview: vscode.Webview): void {
   const address = options.address();
   if (address === null) return;
-  webview.html = faceHtml(address, nameOf(options));
+  webview.html = faceHtml(address, { title: nameOf(options), folder: faceFolder(options.focus) });
 }
 
-function tellWindowFolders(options: AssistantFaceOptions): void {
+function tellWindowFolders(options: FaceOptions): void {
   if (!featureOn(options.workspace(), 'assistant')) return;
-  const folders = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
-  void options.withService((actions) => actions.windowAssistant(folders, options.windowId));
+  const front = windowFrontOf({
+    workspaceFolders: (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath),
+    focusedSession: options.focus.session(),
+  });
+  void options.withService((actions) =>
+    actions.windowAssistant({ ...front, windowId: options.windowId }),
+  );
 }
 
-function tellWindowFace(options: AssistantFaceOptions): void {
-  const folder = windowFolder();
+function tellWindowFace(options: FaceOptions): void {
+  const folder = faceFolder(options.focus);
   const telling = windowFaceTelling({ focused: vscode.window.state.focused, folder });
   if (telling === 'claim_the_front') tellWindowFolders(options);
   if (telling === 'place_behind' && folder !== null) {
@@ -204,7 +219,7 @@ function provideFaceView(context: FaceContext): vscode.Disposable {
   );
 }
 
-function faceWindowCommands(options: AssistantFaceOptions): vscode.Disposable[] {
+function faceWindowCommands(options: FaceOptions): vscode.Disposable[] {
   return [
     vscode.commands.registerCommand('crowdControl.assistant.openFace', async () => {
       tellWindowFolders(options);
@@ -223,7 +238,7 @@ function faceWindowCommands(options: AssistantFaceOptions): vscode.Disposable[] 
     ),
     vscode.commands.registerCommand('crowdControl.assistant.talk', () => talk(options, 'tap')),
     vscode.commands.registerCommand('crowdControl.assistant.stop', () =>
-      options.withService((actions) => actions.assistantStop(windowFolder())),
+      options.withService((actions) => actions.assistantStop(faceFolder(options.focus))),
     ),
   ];
 }
@@ -273,13 +288,37 @@ function faceSettingCommands(options: AssistantFaceOptions): vscode.Disposable[]
   ];
 }
 
-export function startAssistantFace(serviceOptions: AssistantFaceOptions): AssistantFace {
-  const options: AssistantFaceOptions = {
-    ...serviceOptions,
-    workspace: () => workspaceOfWindow(serviceOptions.workspace(), windowFolder()),
+async function focusedTerminal(): Promise<FocusedTerminal | null> {
+  const terminal = vscode.window.activeTerminal;
+  if (terminal === undefined) return null;
+  const created = (terminal.creationOptions as vscode.TerminalOptions).cwd;
+  return {
+    processId: (await terminal.processId) ?? null,
+    cwd: cwdOfTerminal({
+      live: terminal.shellIntegration?.cwd?.fsPath ?? null,
+      created: typeof created === 'string' ? created : (created?.fsPath ?? null),
+      workspaceFolder: windowFolder(),
+    }),
   };
-  const context: FaceContext = {
-    options,
+}
+
+function followFocus(context: FaceContext, bar: vscode.StatusBarItem): void {
+  const { options, state } = context;
+  options.log.info(
+    `A cara da janela segue ${faceFolder(options.focus) ?? 'a pasta dos projetos'}.`,
+  );
+  if (state.view !== null) fill(options, state.view.webview);
+  renderFace(context, bar);
+  tellWindowFace(options);
+}
+
+function faceContextOf(serviceOptions: AssistantFaceOptions, focus: FocusFollower): FaceContext {
+  return {
+    options: {
+      ...serviceOptions,
+      focus,
+      workspace: () => workspaceOfWindow(serviceOptions.workspace(), faceFolder(focus)),
+    },
     state: {
       view: null,
       shownAt: '',
@@ -287,13 +326,11 @@ export function startAssistantFace(serviceOptions: AssistantFaceOptions): Assist
       serviceTold: { told: false },
     },
   };
-  const bar = createBar();
-  const render = () => {
-    renderFace(context, bar);
-  };
-  const disposables: { dispose: () => unknown }[] = [
-    bar,
-    watchTheme(context),
+}
+
+function watchWindow(context: FaceContext, render: () => void): vscode.Disposable[] {
+  const { options } = context;
+  return [
     vscode.window.onDidChangeWindowState((state) => {
       if (state.focused) tellWindowFolders(options);
     }),
@@ -302,12 +339,40 @@ export function startAssistantFace(serviceOptions: AssistantFaceOptions): Assist
       render();
       tellWindowFace(options);
     }),
+  ];
+}
+
+export function startAssistantFace(serviceOptions: AssistantFaceOptions): AssistantFace {
+  const bar = createBar();
+  const focus = createFocusFollower({
+    focusedTerminal,
+    workspace: serviceOptions.workspace,
+    parents: parentsFromOneTable,
+    focusMoved: () => {
+      followFocus(context, bar);
+    },
+  });
+  const context = faceContextOf(serviceOptions, focus);
+  const { options } = context;
+  const render = () => {
+    renderFace(context, bar);
+    focus.workspaceChanged();
+  };
+  const disposables: { dispose: () => unknown }[] = [
+    bar,
+    focus,
+    watchTheme(context),
+    vscode.window.onDidChangeActiveTerminal(() => {
+      focus.settle();
+    }),
+    ...watchWindow(context, render),
     provideFaceView(context),
     ...faceWindowCommands(options),
     ...faceSettingCommands(options),
   ];
 
   render();
+  focus.settle();
   return {
     render,
     onEvent: (event) => {
