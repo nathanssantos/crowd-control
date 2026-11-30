@@ -281,7 +281,7 @@ test('after the call the conversation stays open: a second phrase needs no name,
   await changeAssistant(TARGET, { wakeByVoice: false, conversationIdleSeconds: 30 });
 });
 
-test('using the assistant from a window on another folder says it changed, in VS Code and on the face', async () => {
+test('using the assistant from a window on another folder says it changed in VS Code, never on the face of a window', async () => {
   if (!editor) throw new Error('the editor did not open');
   mkdirSync(join(PROJECT, '.claude'), { recursive: true });
   writeFileSync(
@@ -298,9 +298,7 @@ test('using the assistant from a window on another folder says it changed, in VS
   await otherButton.click();
   await assistantButton().click();
   await expect(notice('Info', 'Você passa a conversar com Estúdio')).toBeVisible();
-  await expect(
-    face().getByText(/Você passa a conversar com Estúdio, de .*\. Antes era Case/),
-  ).toBeVisible();
+  await expect(face().getByText(/Você passa a conversar com/)).toHaveCount(0);
   await saveShot(window(), 'assistant-changed');
   await otherButton.click();
   await expect(
