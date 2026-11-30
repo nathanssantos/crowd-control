@@ -281,7 +281,7 @@ test('after the call the conversation stays open: a second phrase needs no name,
   await changeAssistant(TARGET, { wakeByVoice: false, conversationIdleSeconds: 30 });
 });
 
-test('using the assistant from a window on another folder says it changed in VS Code, never on the face of a window', async () => {
+test('using the assistant from a window on another folder moves the front with no notice of the change, in VS Code or on the face', async () => {
   if (!editor) throw new Error('the editor did not open');
   mkdirSync(join(PROJECT, '.claude'), { recursive: true });
   writeFileSync(
@@ -291,23 +291,22 @@ test('using the assistant from a window on another folder says it changed in VS 
   await expect
     .poll(async () => (await assistantsOf(TARGET)).map((each) => each.name))
     .toContain('Estúdio');
+  const changed = /Você passa a conversar com/;
+  const front = async () => (await assistantOf(TARGET)).view.front;
   const opened = editor.app.waitForEvent('window');
   await command('New Window');
   const other = await opened;
   const otherButton = other.getByRole('button', { name: new RegExp(`^${NAME}, `) });
   await otherButton.click();
+  await expect.poll(front).not.toBe(PROJECT);
   await assistantButton().click();
-  await expect(notice('Info', 'Você passa a conversar com Estúdio')).toBeVisible();
-  await expect(face().getByText(/Você passa a conversar com/)).toHaveCount(0);
+  await expect.poll(front).toBe(PROJECT);
+  await expect(window().getByText(changed)).toHaveCount(0);
+  await expect(face().getByText(changed)).toHaveCount(0);
   await saveShot(window(), 'assistant-changed');
   await otherButton.click();
-  await expect(
-    other
-      .getByRole('dialog', { name: /^Info: Você passa a conversar com Case/ })
-      .or(other.getByRole('alert').filter({ hasText: /Você passa a conversar com Case/ }))
-      .first(),
-  ).toBeVisible();
-  await expect(notice('Info', 'Você passa a conversar com Case')).toHaveCount(0);
+  await expect.poll(front).not.toBe(PROJECT);
+  await expect(other.getByText(changed)).toHaveCount(0);
   await other.close();
 });
 

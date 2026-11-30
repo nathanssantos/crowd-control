@@ -19,11 +19,3 @@ export function assistantOfWindow(
   }
   return assistants.find((each) => each.id === window.rootId) ?? null;
 }
-
-export function assistantChangeNotice(
-  before: FolderAssistant,
-  after: FolderAssistant,
-): string | null {
-  if (before.id === after.id) return null;
-  return `Você passa a conversar com ${after.name}, de ${after.folder}. Antes era ${before.name}, de ${before.folder}.`;
-}

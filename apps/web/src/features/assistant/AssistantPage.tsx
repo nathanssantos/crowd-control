@@ -1,5 +1,4 @@
 import {
-  assistantChangeNotice,
   assistantViewOf,
   assistantViewOfWindow,
   effectiveAssistantSettings,
@@ -23,7 +22,6 @@ import {
   IconButton,
   CallIcon,
   CallOpenIcon,
-  CloseIcon,
   AutoModeIcon,
   EffortIcon,
   ListeningIcon,
@@ -185,58 +183,6 @@ function folderName(path: string): string {
       .split('/')
       .filter((part) => part !== '')
       .at(-1) ?? path
-  );
-}
-
-function changeNoticeOf(view: AssistantView): string | null {
-  const change = view.assistantChange;
-  if (change === null) return null;
-  if (view.captions.some((caption) => caption.at > change.at)) return null;
-  return assistantChangeNotice(change.from, change.to);
-}
-
-const DISMISSED_CHANGE_KEY = 'crowd-control:assistant-change-dismissed';
-
-function readDismissedChange(): string | null {
-  try {
-    return window.localStorage.getItem(DISMISSED_CHANGE_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function rememberDismissedChange(at: string): void {
-  try {
-    window.localStorage.setItem(DISMISSED_CHANGE_KEY, at);
-  } catch {
-    return;
-  }
-}
-
-function ChangeNotice({ view }: { view: AssistantView }) {
-  const [dismissedAt, setDismissedAt] = useState(readDismissedChange);
-  const notice = changeNoticeOf(view);
-  const changedAt = view.assistantChange?.at ?? null;
-  if (notice === null || changedAt === null || changedAt === dismissedAt) return null;
-  return (
-    <Banner
-      tone="accent"
-      icon={<WarningIcon />}
-      action={
-        <IconButton
-          size="sm"
-          label={words.closeNotice}
-          onClick={() => {
-            rememberDismissedChange(changedAt);
-            setDismissedAt(changedAt);
-          }}
-        >
-          <CloseIcon />
-        </IconButton>
-      }
-    >
-      {notice}
-    </Banner>
   );
 }
 
@@ -1021,7 +967,6 @@ function FullNotices(props: AssistantLayoutProps) {
         />
       )}
       <PendingAnnouncement pending={pending} destination={place.pendingDestination} />
-      <ChangeNotice view={view} />
       <Notices status={status} wakeByVoice={settings.wakeByVoice} />
       <OpeningNotice opening={handOver.opening} />
     </>

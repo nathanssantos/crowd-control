@@ -68,9 +68,14 @@ describe('event store', () => {
     const { database, store } = newStore();
     insertRow(database, 'request.created', { request: { id: 'r1' } });
     insertRow(database, 'future.event', {});
+    insertRow(database, 'assistant.window_assistant_changed', {
+      from: { id: 'root', name: 'Mestre', folder: '/dev' },
+      to: { id: 'p1', name: 'Oficina', folder: '/dev/oficina' },
+      windowId: 'w1',
+    });
     store.append(restored('a'));
     expect(store.readAfter(0).map((event) => [event.id, event.type])).toEqual([
-      [3, 'waiting.restored'],
+      [4, 'waiting.restored'],
     ]);
   });
 });

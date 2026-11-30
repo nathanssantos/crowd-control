@@ -422,13 +422,13 @@ describe('the real voice pipeline in the native mode', () => {
     );
     await settle();
     voice.window({ kind: 'changed', state: windowState() });
-    running.windowAssistant([shop], null);
+    running.windowAssistant([shop]);
     const toldBefore = voice.calls.filter((call) => call === 'settingsChanged').length;
     voice.window({ kind: 'menu_selected', id: 'assistant.voice:pf_dora' });
     expect(voices.voiceOf(shop)).toBe('pf_dora');
     expect(manager.snapshot().settings.assistant?.voice).toBeUndefined();
     expect(seen.settings?.().voice).toBe('pf_dora');
-    running.windowAssistant([], null);
+    running.windowAssistant([]);
     expect(seen.settings?.().voice).toBe(DEFAULT_ASSISTANT_SETTINGS.voice);
     expect(voice.calls.filter((call) => call === 'settingsChanged')).toHaveLength(toldBefore + 2);
   });
@@ -736,13 +736,13 @@ describe('one face per VS Code window', () => {
         (command): command is Extract<VoiceCommand, { kind: 'speak' }> => command.kind === 'speak',
       );
     const askInShop = () => {
-      running.windowAssistant([shop], 'w1');
+      running.windowAssistant([shop]);
       running.talk('tap');
       voice.hear(heardFromThePerson('qual o status'));
       return brain.sent.at(-1)?.turnId ?? '';
     };
     const askInGarage = () => {
-      running.windowAssistant([garage], 'w2');
+      running.windowAssistant([garage]);
       voice.hear(heardFromThePerson('e a garagem'));
       return brain.sent.at(-1)?.turnId ?? '';
     };
@@ -752,7 +752,7 @@ describe('one face per VS Code window', () => {
   it('a turn asked in one window runs to its end on the face of that window, in its voice, after another window comes to the front', async () => {
     const { brain, shop, garage, running, view, speeches, askInShop } = await twoWindows();
     const asked = askInShop();
-    running.windowAssistant([garage], 'w2');
+    running.windowAssistant([garage]);
     expect(view().front).toBe(garage);
     expect(view().windows[shop]?.status).toMatchObject({
       state: 'thinking',
@@ -787,8 +787,8 @@ describe('one face per VS Code window', () => {
 
   it('only the face of the window in front listens; the face behind never shows listening', async () => {
     const { voice, brain, shop, garage, running, view } = await twoWindows();
-    running.windowAssistant([shop], 'w1');
-    running.windowAssistant([garage], 'w2');
+    running.windowAssistant([shop]);
+    running.windowAssistant([garage]);
     running.talk('tap');
     voice.hear(heardFromThePerson('abre o painel'));
     expect(brain.sent.map((turn) => turn.text)).toEqual(['abre o painel']);
@@ -807,9 +807,9 @@ describe('one face per VS Code window', () => {
   it('coming back to a window shows its own state, not the turn of the window it left', async () => {
     const { shop, garage, running, view, askInShop } = await twoWindows();
     askInShop();
-    running.windowAssistant([garage], 'w2');
+    running.windowAssistant([garage]);
     expect(view().status.state).toBe('idle');
-    running.windowAssistant([shop], 'w1');
+    running.windowAssistant([shop]);
     expect(view().status.state).toBe('thinking');
     expect(view().captions.map((caption) => caption.text)).toEqual(['qual o status']);
   });
@@ -817,7 +817,7 @@ describe('one face per VS Code window', () => {
   it('the stop on the face of one window acts on that window only', async () => {
     const { voice, brain, shop, garage, running, askInShop } = await twoWindows();
     const asked = askInShop();
-    running.windowAssistant([garage], 'w2');
+    running.windowAssistant([garage]);
     brain.emit({ kind: 'piece', turnId: asked, text: 'Tudo verde.' });
     running.stopSpeaking(garage);
     expect(voice.sent.some((command) => command.kind === 'stop_speaking')).toBe(false);
@@ -827,7 +827,7 @@ describe('one face per VS Code window', () => {
 
   it('a window placed behind shows its own face at once, and neither takes the front nor hears the voice', async () => {
     const { voice, brain, shop, garage, running, view } = await twoWindows();
-    running.windowAssistant([garage], 'w2');
+    running.windowAssistant([garage]);
     running.placeWindowFace(shop);
     expect(view().front).toBe(garage);
     expect(view().windows[shop]?.status).toMatchObject({
@@ -860,7 +860,7 @@ describe('one face per VS Code window', () => {
     running.placeWindowFace(shop);
     expect(view().front).toBeNull();
     expect(view().windows[shop]?.status.conversation).toBe('asleep');
-    running.windowAssistant([shop], 'w1');
+    running.windowAssistant([shop]);
     expect(view().front).toBe(shop);
     expect(view().projectVoice).toEqual({ folder: shop, voice: 'pf_dora' });
     running.talk('tap');
@@ -883,7 +883,7 @@ describe('one face per VS Code window', () => {
     running.talk('tap');
     voice.hear(heardFromThePerson('antes de qualquer janela'));
     const asked = brain.sent.at(-1)?.turnId ?? '';
-    running.windowAssistant([shop], 'w1');
+    running.windowAssistant([shop]);
     brain.emit({ kind: 'piece', turnId: asked, text: 'Resposta sem janela.' });
     brain.emit({ kind: 'done', turnId: asked, waitsForYou: false });
     expect(view().front).toBe(shop);
@@ -894,7 +894,7 @@ describe('one face per VS Code window', () => {
   it('one window whose focused terminal moves between two projects hands the one microphone over, and its turns stay with their project', async () => {
     const { voice, brain, shop, garage, running, view, askInShop } = await twoWindows();
     const asked = askInShop();
-    running.windowAssistant([garage], 'w1');
+    running.windowAssistant([garage]);
     expect(view().front).toBe(garage);
     expect(view().windows[shop]?.status).toMatchObject({
       state: 'thinking',
@@ -905,7 +905,7 @@ describe('one face per VS Code window', () => {
     expect(view().windows[garage]?.captions.map((caption) => caption.text)).toEqual([
       'e a garagem',
     ]);
-    running.windowAssistant([shop], 'w1');
+    running.windowAssistant([shop]);
     expect(view().windows[garage]?.status.microphoneOpen).toBe(false);
     brain.emit({ kind: 'piece', turnId: asked, text: 'Tudo verde.' });
     brain.emit({ kind: 'done', turnId: asked, waitsForYou: false });
@@ -921,7 +921,7 @@ describe('one face per VS Code window', () => {
   it('an answer of the window behind waits for the speech of the window in front to end', async () => {
     const { voice, brain, garage, running, speeches, askInShop } = await twoWindows();
     const asked = askInShop();
-    running.windowAssistant([garage], 'w2');
+    running.windowAssistant([garage]);
     running.announce('Um aviso longo da janela da frente.');
     brain.emit({ kind: 'piece', turnId: asked, text: 'Tudo verde.' });
     expect(speeches().map((speech) => speech.text)).toEqual([

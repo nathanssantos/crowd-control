@@ -123,7 +123,7 @@ export interface AssistantHost {
   personaText: () => string;
   changePersona: (change: PersonaChange) => PersonaView;
   assistants: () => FolderAssistant[];
-  windowAssistant: (folders: readonly string[], windowId: string | null) => FolderAssistant | null;
+  windowAssistant: (folders: readonly string[]) => FolderAssistant | null;
   placeWindowFace: (folder: string) => void;
   windowFolder: () => string | null;
   conversations: () => AssistantConversations;
@@ -166,7 +166,6 @@ export interface AssistantHostOptions {
 }
 
 const OWNER_ONLY_DIRECTORY = 0o700;
-const MID_TURN: ReadonlySet<string> = new Set(['thinking', 'speaking']);
 const SIMULATED_SESSION = 'simulated';
 
 export const realClock: RuntimeClock = timerClock(() => new Date());
@@ -196,12 +195,6 @@ function timerClock(now: () => Date): RuntimeClock {
 
 type WindowShown = NonNullable<Parameters<AssistantHost['showWindow']>[1]>;
 
-interface AssistantChange {
-  from: FolderAssistant;
-  to: FolderAssistant;
-  windowId: string | null;
-}
-
 interface HostState {
   native: NativeVoice | null;
   stopped: boolean;
@@ -214,7 +207,6 @@ interface HostState {
   wakeDiagnostics: WakeDiagnostics | null;
   activeAssistant: FolderAssistant | null;
   projectVoice: ProjectVoice | null;
-  changeWaiting: AssistantChange | null;
   stopWatching: () => void;
   stopListening: () => void;
   stopFollowingWindow: () => void;
@@ -260,7 +252,6 @@ function initialHostState(options: AssistantHostOptions, scripted: boolean): Hos
     wakeDiagnostics: null,
     activeAssistant: null,
     projectVoice: null,
-    changeWaiting: null,
     stopWatching: () => undefined,
     stopListening: () => undefined,
     stopFollowingWindow: () => undefined,
@@ -338,16 +329,6 @@ function createHostBasics(options: AssistantHostOptions): HostBasics {
   };
 }
 
-function announceChange({ options, state }: HostBasics): void {
-  if (state.changeWaiting === null) return;
-  const change = state.changeWaiting;
-  state.changeWaiting = null;
-  options.manager.recordAssistantEvent({
-    type: 'assistant.window_assistant_changed',
-    payload: change,
-  });
-}
-
 function faceBrains(basics: HostBasics): (link: FaceLink) => Brain | null {
   const { options, clock } = basics;
   if (options.brainFor !== undefined) return options.brainFor;
@@ -391,7 +372,6 @@ function createFaceRuntime(basics: HostBasics, parts: FaceRuntimeOptions): Assis
     onStatus: (status) => {
       if (!showsOnAFace(link)) return;
       manager.recordAssistantStatus(status, link.folder());
-      if (link.front() && !MID_TURN.has(status.state)) announceChange(basics);
     },
     onCaption: (caption) => {
       if (!showsOnAFace(link)) return;
@@ -787,12 +767,9 @@ function watchPersona({ persona, state }: HostParts): void {
   persona.reload();
 }
 
-function windowAssistantOf(
-  parts: HostParts,
-  window: { folders: readonly string[]; windowId: string | null },
-): FolderAssistant | null {
-  bringFaceToFront(parts, window.folders[0] ?? parts.projectsFolder());
-  const found = adoptWindowAssistant(parts, window);
+function windowAssistantOf(parts: HostParts, folders: readonly string[]): FolderAssistant | null {
+  bringFaceToFront(parts, folders[0] ?? parts.projectsFolder());
+  const found = adoptWindowAssistant(parts, folders);
   refreshProjectVoice(parts);
   return found;
 }
@@ -816,21 +793,15 @@ function placeWindowFaceOf(parts: HostParts, folder: string): void {
 
 function adoptWindowAssistant(
   parts: HostParts,
-  { folders, windowId }: { folders: readonly string[]; windowId: string | null },
+  folders: readonly string[],
 ): FolderAssistant | null {
-  const { state, runtime } = parts;
+  const { state } = parts;
   state.windowFolders = folders;
   const found = assistantOfWindow(parts.listAssistants(), {
     workspaceFolders: folders,
     rootId: ROOT_ASSISTANT_ID,
   });
-  if (found === null) return null;
-  const before = state.activeAssistant;
-  state.activeAssistant = found;
-  if (before === null || before.id === found.id) return found;
-  state.changeWaiting = { from: state.changeWaiting?.from ?? before, to: found, windowId };
-  if (state.changeWaiting.from.id === found.id) state.changeWaiting = null;
-  else if (!MID_TURN.has(runtime.status().state)) announceChange(parts);
+  if (found !== null) state.activeAssistant = found;
   return found;
 }
 
@@ -1091,7 +1062,7 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     simulate: parts.voice === null ? null : simulateWith(parts, parts.voice),
     scriptedService: parts.scriptedService,
     windowFolder: () => state.windowFolders[0] ?? null,
-    windowAssistant: (folders, windowId) => windowAssistantOf(parts, { folders, windowId }),
+    windowAssistant: (folders) => windowAssistantOf(parts, folders),
     placeWindowFace: (folder) => {
       placeWindowFaceOf(parts, folder);
     },

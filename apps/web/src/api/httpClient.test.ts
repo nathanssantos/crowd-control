@@ -587,7 +587,6 @@ describe('http client of the local service', () => {
         captions: [],
         persona: null,
         items: [],
-        assistantChange: null,
         projectVoice: null,
         audioDevices: null,
         front: null,

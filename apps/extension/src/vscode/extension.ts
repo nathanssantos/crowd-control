@@ -256,7 +256,6 @@ function startAssistantPieces(
     workspace,
     withService,
     openings,
-    windowId: presence.windowId,
     log,
   });
   const dictation = startDictation({
@@ -273,7 +272,6 @@ function startAssistantPieces(
       dictation.render();
     },
     onEvent: (event: EventEnvelope) => {
-      assistant.onEvent(event);
       dictation.onEvent(event);
       commands.onEvent(event);
     },

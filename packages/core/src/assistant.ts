@@ -22,7 +22,6 @@ export function emptyAssistantView(): AssistantView {
     captions: [],
     persona: null,
     items: [],
-    assistantChange: null,
     projectVoice: null,
     audioDevices: null,
     front: null,
@@ -114,7 +113,7 @@ function withWindowFace(
 }
 
 function frontWindowChanged(view: AssistantView, folder: string | null): AssistantView {
-  if (folder === null) return { ...view, front: null, windows: {}, assistantChange: null };
+  if (folder === null) return { ...view, front: null, windows: {} };
   const face = view.windows[folder];
   const moved = { ...view, front: folder };
   return face === undefined ? moved : shownFace(moved, face);
@@ -177,10 +176,7 @@ export function assistantViewOfWindow(
   if (folder === null) return view;
   const known = viewsOfWindows.get(view)?.get(folder);
   if (known !== undefined) return known;
-  const shown = {
-    ...shownFace(view, view.windows[folder] ?? restingFace(view)),
-    assistantChange: null,
-  };
+  const shown = shownFace(view, view.windows[folder] ?? restingFace(view));
   const views = viewsOfWindows.get(view) ?? new Map<string, AssistantView>();
   views.set(folder, shown);
   viewsOfWindows.set(view, views);
@@ -197,8 +193,6 @@ export function applyToAssistant(view: AssistantView, event: EventEnvelope): Ass
       return frontWindowChanged(view, event.payload.folder);
     case 'assistant.persona_loaded':
       return { ...view, persona: event.payload.persona };
-    case 'assistant.window_assistant_changed':
-      return { ...view, assistantChange: { ...event.payload, at: event.at } };
     case 'assistant.project_voice_changed':
       return projectVoiceChanged(view, event.payload);
     case 'assistant.audio_devices_changed':

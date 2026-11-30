@@ -38,7 +38,6 @@ function workspaceWith(status: Partial<AssistantStatus>, name = NAME): Workspace
       captions: [],
       persona: null,
       items: [],
-      assistantChange: null,
       projectVoice: null,
       audioDevices: null,
       front: null,

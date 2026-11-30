@@ -11,7 +11,7 @@ const GARAGE = join(E2E_PROJECTS, 'garagem');
 const EARLIER_TESTS = join(E2E_PROJECTS, 'testes-anteriores');
 const BEHIND = join(E2E_PROJECTS, 'deposito');
 const STUDIO = join(E2E_PROJECTS, 'estudio');
-const CHANGED_TO_STUDIO = /Você passa a conversar com Estúdio/;
+const CHANGED_ASSISTANT = /Você passa a conversar com/;
 const CALL_OPEN = 'Em conversa, pode falar';
 const A_STORY_IS_TOLD_MS = 1000 * 20; // 20 s
 
@@ -31,10 +31,7 @@ async function heard(page: Page, text: string): Promise<boolean> {
 }
 
 async function leaveWhatEarlierTestsLeft(page: Page): Promise<void> {
-  await postToService(page, '/assistant/window-assistant', {
-    folders: [EARLIER_TESTS],
-    windowId: 'w0',
-  });
+  await postToService(page, '/assistant/window-assistant', { folders: [EARLIER_TESTS] });
   await postToService(page, '/assistant/simulate', { kind: 'hand_over', terminalId: null });
   await postToService(page, '/assistant/mute', { muted: true });
   await expect.poll(async () => (await snapshotOf(page)).view.status.conversation).toBe('asleep');
@@ -57,11 +54,11 @@ test('each VS Code window shows the assistant of its own folder, and its stop ac
     assistant: { name: NAME, wakeByVoice: false, voiceOn: true, speechVolume: 0.8 },
   });
   await leaveWhatEarlierTestsLeft(page);
-  await postToService(page, '/assistant/window-assistant', { folders: [SHOP], windowId: 'w1' });
+  await postToService(page, '/assistant/window-assistant', { folders: [SHOP] });
   await postToService(page, '/assistant/talk', { action: 'tap' });
   expect(await heard(page, 'conta uma história')).toBe(true);
   await expect.poll(async () => (await snapshotOf(page)).view.status.state).toBe('speaking');
-  await postToService(page, '/assistant/window-assistant', { folders: [GARAGE], windowId: 'w2' });
+  await postToService(page, '/assistant/window-assistant', { folders: [GARAGE] });
 
   await openFaceOf(page, GARAGE);
   await expect(stateLine(page)).toContainText(CALL_OPEN);
@@ -88,7 +85,7 @@ test('a window behind shows its own face as soon as it loads, and the window in 
   await signIn(page);
   await postToService(page, '/settings', { assistant: { name: NAME, wakeByVoice: false } });
   await leaveWhatEarlierTestsLeft(page);
-  await postToService(page, '/assistant/window-assistant', { folders: [GARAGE], windowId: 'w2' });
+  await postToService(page, '/assistant/window-assistant', { folders: [GARAGE] });
   await postToService(page, '/assistant/window-face', { folder: BEHIND });
 
   const { view } = await snapshotOf(page);
@@ -101,7 +98,7 @@ test('a window behind shows its own face as soon as it loads, and the window in 
   await expect(stateLine(page)).toContainText('Pronto');
 });
 
-test('the change of assistant closes with its X on the face without a folder, and never shows on the face of a window', async ({
+test('a change of assistant shows no notice, on the face without a folder or on the face of a window', async ({
   page,
 }) => {
   mkdirSync(join(STUDIO, '.claude'), { recursive: true });
@@ -119,18 +116,15 @@ test('the change of assistant closes with its X on the face without a folder, an
   expect(registered.ok()).toBe(true);
   const { project } = (await registered.json()) as { project: { id: string } };
   try {
-    await postToService(page, '/assistant/window-assistant', { folders: [STUDIO], windowId: 'w3' });
+    await postToService(page, '/assistant/window-assistant', { folders: [STUDIO] });
+    await expect.poll(async () => (await snapshotOf(page)).view.front).toBe(STUDIO);
 
     await openFaceOf(page, STUDIO);
-    await expect(page.getByText(CHANGED_TO_STUDIO)).toHaveCount(0);
+    await expect(page.getByText(CHANGED_ASSISTANT)).toHaveCount(0);
 
     await page.goto('/assistant');
-    await expect(page.getByText(CHANGED_TO_STUDIO)).toBeVisible();
-    await page.getByRole('button', { name: 'Fechar aviso' }).click();
-    await expect(page.getByText(CHANGED_TO_STUDIO)).toHaveCount(0);
-    await page.reload();
     await expect(stateLine(page)).toBeVisible();
-    await expect(page.getByText(CHANGED_TO_STUDIO)).toHaveCount(0);
+    await expect(page.getByText(CHANGED_ASSISTANT)).toHaveCount(0);
   } finally {
     await page.request.delete(`${E2E_ORIGIN}/api/projects/${project.id}`, {
       headers: { origin: E2E_ORIGIN },

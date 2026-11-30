@@ -1,10 +1,6 @@
 import { randomBytes } from 'node:crypto';
-import {
-  assistantChangeNotice,
-  effectiveAssistantSettings,
-  type WorkspaceState,
-} from '@crowd-control/core';
-import type { EventEnvelope, TalkAction } from '@crowd-control/protocol';
+import { effectiveAssistantSettings, type WorkspaceState } from '@crowd-control/core';
+import type { TalkAction } from '@crowd-control/protocol';
 import * as vscode from 'vscode';
 import { createFocusFollower, type FocusFollower } from '../assistant/focus-follower.ts';
 import { faceFolderOf, type FocusedTerminal, windowFrontOf } from '../assistant/focused-session.ts';
@@ -47,13 +43,11 @@ export interface AssistantFaceOptions {
   workspace: () => WorkspaceState | null;
   withService: (act: (actions: ServiceActions) => Promise<void>) => Promise<void>;
   openings: Pick<TerminalOpenings, 'open' | 'show'>;
-  windowId: string;
   log: vscode.LogOutputChannel;
 }
 
 export interface AssistantFace {
   render: () => void;
-  onEvent: (event: EventEnvelope) => void;
   dispose: () => void;
 }
 
@@ -125,9 +119,7 @@ function tellWindowFolders(options: FaceOptions): void {
     workspaceFolders: (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath),
     focusedSession: options.focus.session(),
   });
-  void options.withService((actions) =>
-    actions.windowAssistant({ ...front, windowId: options.windowId }),
-  );
+  void options.withService((actions) => actions.windowAssistant(front));
 }
 
 function tellWindowFace(options: FaceOptions): void {
@@ -375,12 +367,6 @@ export function startAssistantFace(serviceOptions: AssistantFaceOptions): Assist
   focus.settle();
   return {
     render,
-    onEvent: (event) => {
-      if (event.type !== 'assistant.window_assistant_changed') return;
-      if (event.payload.windowId !== options.windowId) return;
-      const notice = assistantChangeNotice(event.payload.from, event.payload.to);
-      if (notice !== null) void vscode.window.showInformationMessage(notice);
-    },
     dispose: () => {
       for (const disposable of disposables) disposable.dispose();
     },

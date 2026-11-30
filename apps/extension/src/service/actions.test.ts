@@ -36,11 +36,7 @@ describe('what the extension asks the service to change', () => {
     const actions = serviceActions({ port: fake.port, token: TOKEN }, fetch);
     await actions.dictate('s1', 'tap');
     await actions.showAssistantWindow(true);
-    await actions.windowAssistant({
-      folders: ['/dev/oficina'],
-      windowId: 'w1',
-      sessionId: 'session-oficina',
-    });
+    await actions.windowAssistant({ folders: ['/dev/oficina'], sessionId: 'session-oficina' });
     await actions.placeWindowFace('/dev/garagem');
     expect(await actions.openInClaudeCode()).toEqual({ terminalId: 't1', sessionId: 's1' });
     expect(await actions.claimCommand('c 1', 'w1')).toBe(true);
@@ -52,7 +48,7 @@ describe('what the extension asks the service to change', () => {
       { path: '/api/assistant/window', body: { visible: true } },
       {
         path: '/api/assistant/window-assistant',
-        body: { folders: ['/dev/oficina'], windowId: 'w1', sessionId: 'session-oficina' },
+        body: { folders: ['/dev/oficina'], sessionId: 'session-oficina' },
       },
       { path: '/api/assistant/window-face', body: { folder: '/dev/garagem' } },
       { path: '/api/assistant/open-in-claude-code', body: null },

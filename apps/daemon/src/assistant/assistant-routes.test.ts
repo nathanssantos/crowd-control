@@ -363,7 +363,7 @@ describe('the routes of the assistant', () => {
     ]);
   });
 
-  it('a window on another folder changes the assistant at once, while the turn of the other window goes on', async () => {
+  it('a window on another folder changes the assistant at once, with no notice of the change, while the turn of the other window goes on', async () => {
     const { post, config, store, say, clock, host } = await start();
     const project = join(config.browseRoot, 'oficina');
     mkdirSync(join(project, '.claude'), { recursive: true });
@@ -372,32 +372,21 @@ describe('the routes of the assistant', () => {
       '---\nname: Oficina\nhonestidade: 90\nhumor: 75\n---\n',
     );
     await post('/api/projects', { path: project });
-    const changes = () =>
-      store
-        .readAfter(0)
-        .flatMap((event) =>
-          event.type === 'assistant.window_assistant_changed'
-            ? [[event.payload.from.name, event.payload.to.name]]
-            : [],
-        );
-    const first = await post('/api/assistant/window-assistant', { folders: [project] });
-    expect(first.json()).toMatchObject({ assistant: { name: 'Oficina', folder: project } });
-    expect(changes()).toEqual([]);
-    await post('/api/assistant/window-assistant', { folders: [], windowId: 'w2' });
-    expect(changes()).toEqual([['Oficina', DEFAULT_NAME]]);
-    expect(
-      store.readAfter(0).findLast((event) => event.type === 'assistant.window_assistant_changed'),
-    ).toMatchObject({ payload: { windowId: 'w2' } });
+    const assistantOf = async (folders: string[]) =>
+      (await post('/api/assistant/window-assistant', { folders })).json<{
+        assistant: { name: string };
+      }>().assistant.name;
+    expect(await assistantOf([project])).toBe('Oficina');
+    expect(await assistantOf([])).toBe(DEFAULT_NAME);
     await post('/api/assistant/talk', { action: 'tap' });
     await say('conta uma história');
     clock.advance(1000);
-    await post('/api/assistant/window-assistant', { folders: [project] });
-    expect(changes()).toEqual([
-      ['Oficina', DEFAULT_NAME],
-      [DEFAULT_NAME, 'Oficina'],
-    ]);
+    expect(await assistantOf([project])).toBe('Oficina');
     expect(host.snapshot().view.windows[config.browseRoot]?.status.state).toBe('speaking');
     expect(host.snapshot().view.status.state).toBe('idle');
+    expect(store.readAfter(0).map((event) => event.type)).not.toContain(
+      'assistant.window_assistant_changed',
+    );
   });
 
   it('a window placed behind on load shows its own face at once, and the window in front keeps the front', async () => {
@@ -1001,7 +990,7 @@ describe('the voice kept per project', () => {
     again.start();
     expect(again.voice()).toBe(ASSISTANT_VOICE);
     expect(effectiveAssistantSettings(manager.snapshot()).voice).toBe(ASSISTANT_VOICE);
-    again.windowAssistant([shop], null);
+    again.windowAssistant([shop]);
     expect(again.voice()).toBe(PROJECT_VOICE);
     void again.stop();
   });

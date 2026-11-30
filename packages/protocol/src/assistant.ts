@@ -456,11 +456,6 @@ export const assistantEventPayloadSchemas = {
     utteranceId: z.string(),
     text: z.string(),
   }),
-  'assistant.window_assistant_changed': z.object({
-    from: folderAssistantSchema,
-    to: folderAssistantSchema,
-    windowId: z.string().nullable().default(null),
-  }),
   'assistant.conversation_chosen': z.object({
     folder: z.string().min(1),
     sessionId: z.string().min(1).nullable(),
@@ -489,15 +484,6 @@ export const assistantViewSchema = z.object({
   captions: z.array(assistantCaptionSchema),
   persona: personaViewSchema.nullable(),
   items: z.array(proposalItemSchema),
-  assistantChange: z
-    .object({
-      from: folderAssistantSchema,
-      to: folderAssistantSchema,
-      windowId: z.string().nullable().default(null),
-      at: z.string(),
-    })
-    .nullable()
-    .default(null),
   projectVoice: projectVoiceSchema.nullable().default(null),
   audioDevices: assistantAudioDevicesSchema.nullable().default(null),
   front: z.string().nullable().default(null),
@@ -537,7 +523,6 @@ export type WindowBody = z.infer<typeof windowBodySchema>;
 
 export const windowFoldersBodySchema = z.object({
   folders: z.array(z.string().min(1)),
-  windowId: z.string().min(1).nullable().default(null),
   sessionId: z.string().min(1).nullable().default(null),
 });
 export type WindowFoldersBody = z.infer<typeof windowFoldersBodySchema>;
