@@ -55,6 +55,7 @@ describe('the view of the assistant', () => {
       persona: null,
       items: [],
       assistantChange: null,
+      projectVoice: null,
     });
   });
 
@@ -251,6 +252,47 @@ describe('the settings the assistant really has', () => {
     const first = effectiveAssistantSettings(named);
     expect(first).toMatchObject({ name: 'Oficina', voice: 'pm_santa' });
     expect(effectiveAssistantSettings(named)).toBe(first);
+  });
+
+  it('the voice of the project in the window goes over the stored voice and the voice of the file', () => {
+    const settings = { ...emptyWorkspace().settings };
+    const projectVoice = { folder: '/dev/shop', voice: 'pf_dora' };
+    expect(effectiveAssistantSettings({ settings, assistant: { projectVoice } }).voice).toBe(
+      'pf_dora',
+    );
+    const declared = {
+      settings,
+      assistant: {
+        persona: { ...persona, identity: { name: 'Oficina', voice: 'pm_santa' } },
+        projectVoice,
+      },
+    };
+    expect(effectiveAssistantSettings(declared)).toMatchObject({
+      name: 'Oficina',
+      voice: 'pf_dora',
+    });
+    expect(
+      effectiveAssistantSettings({
+        ...declared,
+        assistant: { ...declared.assistant, projectVoice: null },
+      }).voice,
+    ).toBe('pm_santa');
+  });
+});
+
+describe('the voice of the project in the window', () => {
+  it('is kept in the view until the window leaves the project', () => {
+    const projectVoice = { folder: '/dev/shop', voice: 'pf_dora' };
+    const shown = applyToWorkspace(
+      emptyWorkspace(),
+      envelope(3, { type: 'assistant.project_voice_changed', payload: { projectVoice } }),
+    );
+    expect(assistantViewOf(shown).projectVoice).toEqual(projectVoice);
+    const left = applyToWorkspace(
+      shown,
+      envelope(4, { type: 'assistant.project_voice_changed', payload: { projectVoice: null } }),
+    );
+    expect(assistantViewOf(left).projectVoice).toBeNull();
   });
 });
 

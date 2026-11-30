@@ -91,6 +91,7 @@ function setup(
   const gitCalls: string[][] = [];
   const muted = { count: 0 };
   const identities: IdentityPatch[] = [];
+  const projectVoice = { active: false, saved: [] as string[] };
   const persona = {
     text: 'Você é {nome}.',
     view: {
@@ -156,6 +157,10 @@ function setup(
       changeIdentity: (patch) => {
         identities.push(patch);
         Object.assign(persona.view.identity, patch);
+      },
+      saveProjectVoice: (voice) => {
+        if (projectVoice.active) projectVoice.saved.push(voice);
+        return projectVoice.active;
       },
       persona: () => persona.view,
       personaText: () => persona.text,
@@ -267,6 +272,7 @@ function setup(
     storedServers,
     checkerLife,
     identities,
+    projectVoice,
     persona,
     registerShop: () => manager.registerProject(join(projects, 'shop'), 'shop').id,
     seeSession: (event: { payload: { session: Parameters<typeof manager.recordTerminal>[0] } }) => {
@@ -1200,6 +1206,16 @@ describe('memory, cards, files and secrets, wired in the service', () => {
     expect(identities).toEqual([{ name: 'Outro' }]);
     expect(assistantSettingsOf(manager.snapshot().settings).voice).toBe('pm_alex');
     expect(persona.changes).toEqual([{ traits: { humor: 40 } }]);
+  });
+
+  it('a voice changed by the brain with a project window is kept for the project, not in the identity or the settings', async () => {
+    const { run, identities, manager, projectVoice } = setup();
+    const before = assistantSettingsOf(manager.snapshot().settings).voice;
+    projectVoice.active = true;
+    await run('setting_change', { key: 'voice', value: 'pf_dora' });
+    expect(projectVoice.saved).toEqual(['pf_dora']);
+    expect(identities).toEqual([]);
+    expect(assistantSettingsOf(manager.snapshot().settings).voice).toBe(before);
   });
 
   it('the brain reads the wake diagnostics of the service voice', async () => {

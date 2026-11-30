@@ -56,6 +56,7 @@ type AssistantDomainEvent = Extract<
       | 'assistant.taken_back'
       | 'assistant.terminal_seen'
       | 'assistant.window_assistant_changed'
+      | 'assistant.project_voice_changed'
       | 'assistant.conversation_chosen';
   }
 >;

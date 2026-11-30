@@ -16,10 +16,13 @@ import {
   DEFAULT_ASSISTANT_SETTINGS,
   FALLBACK_ASSISTANT_MODELS,
 } from '@crowd-control/protocol';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { counter, createTestBench } from '../testing.ts';
 import { type AssistantHost, createAssistantHost } from './assistant-host.ts';
 import { createScriptedVoiceCatalog } from './voice-catalog.ts';
+import { createProjectVoices } from './project-voices.ts';
 import {
   deferredVoice,
   type NativeVoice,
@@ -387,6 +390,33 @@ describe('the real voice pipeline in the native mode', () => {
     voice.window({ kind: 'changed', state: windowState() });
     voice.window({ kind: 'menu_selected', id: 'assistant.voice:pf_dora' });
     expect(manager.snapshot().settings.assistant?.voice).toBe('pf_dora');
+  });
+
+  it('a voice chosen in the menu with a project window is kept for the project, and the voice is told when the window changes', async () => {
+    const voice = fakeVoice();
+    const seen: { settings: (() => PipelineSettings) | null } = { settings: null };
+    const bench = createTestBench();
+    const shop = join(bench.projectPath, 'shop');
+    mkdirSync(shop, { recursive: true });
+    const voices = createProjectVoices({ dataDirectory: join(bench.projectPath, 'data') });
+    const { manager, host: running } = startWith(
+      (settings) => {
+        seen.settings = settings;
+        return Promise.resolve({ available: true, voice });
+      },
+      { hostOptions: { browseRoot: bench.projectPath, projectVoices: voices } },
+    );
+    await settle();
+    voice.window({ kind: 'changed', state: windowState() });
+    running.windowAssistant([shop], null);
+    const toldBefore = voice.calls.filter((call) => call === 'settingsChanged').length;
+    voice.window({ kind: 'menu_selected', id: 'assistant.voice:pf_dora' });
+    expect(voices.voiceOf(shop)).toBe('pf_dora');
+    expect(manager.snapshot().settings.assistant?.voice).toBeUndefined();
+    expect(seen.settings?.().voice).toBe('pf_dora');
+    running.windowAssistant([], null);
+    expect(seen.settings?.().voice).toBe(DEFAULT_ASSISTANT_SETTINGS.voice);
+    expect(voice.calls.filter((call) => call === 'settingsChanged')).toHaveLength(toldBefore + 2);
   });
 
   it('the menu opens in Claude Code from any format, and offers to close it there once it is open', () => {

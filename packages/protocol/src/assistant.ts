@@ -392,6 +392,19 @@ export function settingsWithIdentity(
   };
 }
 
+export const projectVoiceSchema = z.object({
+  folder: z.string().min(1),
+  voice: z.string().min(1),
+});
+export type ProjectVoice = z.infer<typeof projectVoiceSchema>;
+
+export function settingsWithProjectVoice(
+  settings: AssistantSettings,
+  projectVoice: ProjectVoice | null,
+): AssistantSettings {
+  return projectVoice === null ? settings : { ...settings, voice: projectVoice.voice };
+}
+
 export const personaViewSchema = z.object({
   path: z.string(),
   honesty: z.number().int().min(0).max(100),
@@ -427,6 +440,7 @@ export const assistantEventPayloadSchemas = {
     folder: z.string().min(1),
     sessionId: z.string().min(1).nullable(),
   }),
+  'assistant.project_voice_changed': z.object({ projectVoice: projectVoiceSchema.nullable() }),
 } as const;
 
 export const ASSISTANT_MODES = ['scripted', 'native'] as const;
@@ -446,6 +460,7 @@ export const assistantViewSchema = z.object({
     })
     .nullable()
     .default(null),
+  projectVoice: projectVoiceSchema.nullable().default(null),
 });
 export type AssistantView = z.infer<typeof assistantViewSchema>;
 

@@ -5,6 +5,8 @@ import {
   type AssistantSettings,
   assistantSettingsOf,
   settingsWithIdentity,
+  settingsWithProjectVoice,
+  type ProjectVoice,
   type WorkspaceSettings,
   type AssistantView,
   type EventEnvelope,
@@ -19,6 +21,7 @@ export function emptyAssistantView(): AssistantView {
     persona: null,
     items: [],
     assistantChange: null,
+    projectVoice: null,
   };
 }
 
@@ -35,7 +38,8 @@ export function assistantViewOf(state: { assistant?: Partial<AssistantView> }): 
 
 interface EffectiveMemo {
   stored: AssistantSettings;
-  identity: AssistantIdentity;
+  identity: AssistantIdentity | undefined;
+  projectVoice: ProjectVoice | null;
   result: AssistantSettings;
 }
 
@@ -47,12 +51,19 @@ export function effectiveAssistantSettings(state: {
 }): AssistantSettings {
   const stored = assistantSettingsOf(state.settings);
   const identity = state.assistant?.persona?.identity;
-  if (identity === undefined || Object.keys(identity).length === 0) return stored;
-  if (lastEffective?.stored === stored && lastEffective.identity === identity) {
+  const projectVoice = state.assistant?.projectVoice ?? null;
+  const declaresIdentity = identity !== undefined && Object.keys(identity).length > 0;
+  if (!declaresIdentity && projectVoice === null) return stored;
+  if (
+    lastEffective?.stored === stored &&
+    lastEffective.identity === identity &&
+    lastEffective.projectVoice === projectVoice
+  ) {
     return lastEffective.result;
   }
-  const result = settingsWithIdentity(stored, identity);
-  lastEffective = { stored, identity, result };
+  const withIdentity = declaresIdentity ? settingsWithIdentity(stored, identity) : stored;
+  const result = settingsWithProjectVoice(withIdentity, projectVoice);
+  lastEffective = { stored, identity, projectVoice, result };
   return result;
 }
 
@@ -80,6 +91,8 @@ export function applyToAssistant(view: AssistantView, event: EventEnvelope): Ass
       return { ...view, persona: event.payload.persona };
     case 'assistant.window_assistant_changed':
       return { ...view, assistantChange: { ...event.payload, at: event.at } };
+    case 'assistant.project_voice_changed':
+      return { ...view, projectVoice: event.payload.projectVoice };
     case 'assistant.gate.proposed':
       return {
         ...view,

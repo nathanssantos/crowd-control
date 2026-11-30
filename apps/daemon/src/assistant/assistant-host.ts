@@ -30,6 +30,8 @@ import {
   FALLBACK_ASSISTANT_MODELS,
   NO_WINDOW,
   settingsWithIdentity,
+  settingsWithProjectVoice,
+  type ProjectVoice,
   ROOT_ASSISTANT_ID,
   type FolderAssistant,
   type IdentityPatch,
@@ -65,6 +67,8 @@ import { createPipelineVoiceCatalog, voiceRefusal } from './pipeline-voice-catal
 import { createLevelsBroadcast, type LevelsBroadcast } from './levels-broadcast.ts';
 import { folderAssistants } from './folder-assistants.ts';
 import { createPersonaFile, type PersonaChange, type PersonaFile } from './persona-file.ts';
+import type { ProjectVoices } from './project-voices.ts';
+import { sameFolder } from '../assistant-brain/project-conversation.ts';
 import {
   deferredVoice,
   chosenFromMenu,
@@ -120,6 +124,7 @@ export interface AssistantHost {
   installVoice: (voiceId: string) => Promise<VoiceInstallOutcome | null>;
   wakeDiagnostics: () => WakeDiagnostics | null;
   chooseConversation: (sessionId: string | null) => ChooseConversationOutcome;
+  saveProjectVoice: (voice: string) => boolean;
   levels: Pick<LevelsBroadcast, 'subscribe'>;
   start: () => void;
   stop: () => Promise<void>;
@@ -145,6 +150,7 @@ export interface AssistantHostOptions {
   scriptedVoice?: boolean;
   openInClaudeCode?: () => Promise<{ opened: { inVsCode: boolean } }>;
   voiceCatalog?: VoiceCatalog;
+  projectVoices?: ProjectVoices;
 }
 
 const OWNER_ONLY_DIRECTORY = 0o700;
@@ -195,6 +201,7 @@ interface HostState {
   voiceCatalog: VoiceCatalog | null;
   wakeDiagnostics: WakeDiagnostics | null;
   activeAssistant: FolderAssistant | null;
+  projectVoice: ProjectVoice | null;
   changeWaiting: AssistantChange | null;
   stopWatching: () => void;
   stopListening: () => void;
@@ -236,6 +243,7 @@ function initialHostState(options: AssistantHostOptions, scripted: boolean): Hos
     voiceCatalog: options.voiceCatalog ?? (scripted ? createScriptedVoiceCatalog() : null),
     wakeDiagnostics: null,
     activeAssistant: null,
+    projectVoice: null,
     changeWaiting: null,
     stopWatching: () => undefined,
     stopListening: () => undefined,
@@ -288,12 +296,16 @@ function createHostBasics(options: AssistantHostOptions): HostBasics {
   const voices = hostVoices(options, clock);
   const projectsFolder = () => manager.snapshot().settings.projectsFolder ?? options.browseRoot;
   const persona = hostPersona(options, projectsFolder);
+  const state = initialHostState(options, voices.scripted);
   const settings = () =>
-    settingsWithIdentity(assistantSettingsOf(manager.snapshot().settings), persona.identity());
+    settingsWithProjectVoice(
+      settingsWithIdentity(assistantSettingsOf(manager.snapshot().settings), persona.identity()),
+      state.projectVoice,
+    );
   return {
     options,
     ...voices,
-    state: initialHostState(options, voices.scripted),
+    state,
     clock,
     levels: options.levels ?? createLevelsBroadcast(),
     log: options.log ?? ((message: string) => process.stderr.write(`${message}\n`)),
@@ -402,8 +414,62 @@ function sendMenu(parts: HostParts, windowState: NativeWindowState | null): void
     .catch(parts.warn('window menu'));
 }
 
+function projectFolderOfWindow({ state, projectsFolder }: HostBasics): string | null {
+  const folder = state.windowFolders[0];
+  if (folder === undefined || state.activeAssistant?.id !== ROOT_ASSISTANT_ID) return null;
+  return sameFolder(folder, projectsFolder()) ? null : folder;
+}
+
+function projectVoiceNow(basics: HostBasics): ProjectVoice | null {
+  const folder = projectFolderOfWindow(basics);
+  if (folder === null) return null;
+  const voice = basics.options.projectVoices?.voiceOf(folder) ?? null;
+  return voice === null ? null : { folder, voice };
+}
+
+function sameProjectVoice(left: ProjectVoice | null, right: ProjectVoice | null): boolean {
+  return left?.folder === right?.folder && left?.voice === right?.voice;
+}
+
+function recordProjectVoice({ options }: HostBasics, projectVoice: ProjectVoice | null): void {
+  const shown = assistantViewOf(options.manager.snapshot()).projectVoice;
+  if (sameProjectVoice(shown, projectVoice)) return;
+  options.manager.recordAssistantEvent({
+    type: 'assistant.project_voice_changed',
+    payload: { projectVoice },
+  });
+}
+
+function refreshProjectVoice(parts: HostParts): void {
+  const { state, runtime } = parts;
+  const next = projectVoiceNow(parts);
+  const changed = !sameProjectVoice(state.projectVoice, next);
+  state.projectVoice = next;
+  recordProjectVoice(parts, next);
+  if (!changed) return;
+  runtime.settingsChanged();
+  state.native?.settingsChanged();
+  sendMenu(parts, state.nativeWindow);
+}
+
+function saveProjectVoiceOf(parts: HostParts, voice: string): boolean {
+  const folder = projectFolderOfWindow(parts);
+  const voices = parts.options.projectVoices;
+  if (folder === null || voices === undefined) return false;
+  voices.keep(folder, voice);
+  refreshProjectVoice(parts);
+  return true;
+}
+
 function changeIdentityOf(parts: HostParts, patch: IdentityPatch): PersonaView {
+  const { voice, ...withoutVoice } = patch;
+  const savedForProject = voice !== undefined && saveProjectVoiceOf(parts, voice);
+  return writeIdentity(parts, savedForProject ? withoutVoice : patch);
+}
+
+function writeIdentity(parts: HostParts, patch: IdentityPatch): PersonaView {
   const { persona, runtime, state } = parts;
+  if (Object.keys(patch).length === 0) return persona.reload();
   persona.reload();
   const file = persona.path();
   writeFileSync(file, withFrontMatter(readFileSync(file, 'utf8'), frontMatterOf(patch)));
@@ -491,6 +557,7 @@ function chooseFromMenu(parts: HostParts, id: string): void {
     changeIdentityOf(parts, { model: chosen.model });
     return;
   }
+  if ('voice' in chosen && saveProjectVoiceOf(parts, chosen.voice)) return;
   if ('voice' in chosen && persona.identity().voice !== undefined) {
     changeIdentityOf(parts, { voice: chosen.voice });
     return;
@@ -635,6 +702,15 @@ function watchPersona({ persona, state }: HostParts): void {
 
 function windowAssistantOf(
   parts: HostParts,
+  window: { folders: readonly string[]; windowId: string | null },
+): FolderAssistant | null {
+  const found = adoptWindowAssistant(parts, window);
+  refreshProjectVoice(parts);
+  return found;
+}
+
+function adoptWindowAssistant(
+  parts: HostParts,
   { folders, windowId }: { folders: readonly string[]; windowId: string | null },
 ): FolderAssistant | null {
   const { state, runtime } = parts;
@@ -701,6 +777,7 @@ function startHost(parts: HostParts): void {
     if (event.type === 'workspace.settings_changed') followSettings(parts);
   });
   runtime.start();
+  refreshProjectVoice(parts);
   const lastHandOver = options.store
     .readStream(ASSISTANT_STREAM, 0)
     .filter(
@@ -861,6 +938,7 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     conversations: () =>
       conversationsOf(options.store.readStream(ASSISTANT_STREAM, 0), conversationFolder(parts)),
     chooseConversation: (sessionId) => chooseConversationOf(parts, sessionId),
+    saveProjectVoice: (voice) => saveProjectVoiceOf(parts, voice),
     levels: parts.levels,
     start: () => {
       startHost(parts);

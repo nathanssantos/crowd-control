@@ -35,6 +35,7 @@ function workspaceWith(status: Partial<AssistantStatus>, name = NAME): Workspace
       persona: null,
       items: [],
       assistantChange: null,
+      projectVoice: null,
     },
   };
 }

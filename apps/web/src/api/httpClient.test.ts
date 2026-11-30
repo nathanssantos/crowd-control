@@ -582,7 +582,14 @@ describe('http client of the local service', () => {
       mode: 'scripted',
       settings: DEFAULT_ASSISTANT_SETTINGS,
       wakePhrases: ['ei Case'],
-      view: { status, captions: [], persona: null, items: [], assistantChange: null },
+      view: {
+        status,
+        captions: [],
+        persona: null,
+        items: [],
+        assistantChange: null,
+        projectVoice: null,
+      },
     };
     const client = createHttpClient({ onUnauthorized });
     fetchMock.mockResolvedValueOnce(answer(snapshot));

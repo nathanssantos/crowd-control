@@ -6,6 +6,7 @@ import type { AccountProbe } from '@crowd-control/account-probe';
 import Database from 'better-sqlite3';
 import { createAccountFolders } from './account-folders.ts';
 import { createAssistantHost, realClock } from './assistant/assistant-host.ts';
+import { createProjectVoices } from './assistant/project-voices.ts';
 import type { AssistantDesktop } from './assistant-brain/desktop.ts';
 import type { AssistantBrainServices } from './assistant-brain/services.ts';
 import { createSystemAlerter, silentAlerter } from './alerter.ts';
@@ -161,6 +162,7 @@ const assistant = createAssistantHost({
   ...(config.assistantSimulation === 'voice-and-models' ? { scriptedVoice: true } : {}),
   ...(assistantBrain ? { takeUtterance: assistantBrain.flow.takeUtterance } : {}),
   takeBack: () => assistantBrain?.handOver.takeBack('asked') ?? false,
+  projectVoices: createProjectVoices({ dataDirectory: config.dataDirectory }),
   ...(assistantBrain ? { openInClaudeCode: assistantBrain.handOver.open } : {}),
 });
 const server = await buildServer({

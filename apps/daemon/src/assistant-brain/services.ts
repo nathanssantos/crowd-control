@@ -157,6 +157,7 @@ export interface AssistantBrainServicesOptions {
     windowFolder?: () => string | null;
     setProjectConversation?: (conversation: ProjectConversation | null) => void;
     voiceRefusal?: (voiceId: string) => string | null;
+    saveProjectVoice?: (voice: string) => boolean;
     voice?: () => string;
     persona?: () => PersonaView;
     personaText?: () => string;
@@ -663,6 +664,7 @@ function hostActions({ options }: ServiceContext) {
       options.host().changeIdentity(patch);
     },
     voiceRefusal: (voiceId: string) => options.host().voiceRefusal?.(voiceId) ?? null,
+    saveProjectVoice: (voice: string) => options.host().saveProjectVoice?.(voice) ?? false,
     changePersona: (change: PersonaChange) => {
       const host = options.host();
       if (host.changePersona === undefined) throw new Error('the persona file cannot change here');
