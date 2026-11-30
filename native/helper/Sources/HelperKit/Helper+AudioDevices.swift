@@ -8,7 +8,14 @@ extension Helper {
 
     func registerAudioDeviceHandlers() {
         handlers[CommandName.audioDevices] = { [unowned self] _, respond in
-            respond(.success(self.routeFollower.route.json))
+            respond(.success(self.routeFollower.view.json))
+        }
+        handlers[CommandName.audioSetPreferredDevices] = { [unowned self] request, respond in
+            let preference = AudioDevicePreference(
+                input: try Helper.preferredDeviceID(request, param: "input"),
+                output: try Helper.preferredDeviceID(request, param: "output"))
+            self.routeFollower.prefer(preference)
+            respond(.success(self.routeFollower.view.json))
         }
         handlers[CommandName.testSetAudioDevices] = { [unowned self] request, respond in
             guard let simulated = self.routeWatcher as? SimulatedRouteWatcher,
@@ -16,15 +23,39 @@ extension Helper {
             else {
                 throw ControlFailure(code: ErrorCode.testModeOnly, message: "Only test mode simulates audio devices.")
             }
-            let next = AudioRoute(
+            let defaults = AudioRoute(
                 input: try Helper.simulatedDevice(request.params["input"], param: "input"),
                 output: try Helper.simulatedDevice(request.params["output"], param: "output"))
+            let catalog = AudioDeviceCatalog(
+                defaults: defaults, inputs: try Helper.simulatedDevices(request, param: "inputs"),
+                outputs: try Helper.simulatedDevices(request, param: "outputs"))
+            let previous = self.routeFollower.choice
             testBackend.simulateRouteChange(
-                from: simulated.current, to: next,
+                SimulatedRouteChange(
+                    previous: previous,
+                    next: AudioDeviceChoice(catalog: catalog, preference: self.routeFollower.preference),
+                    present: catalog),
                 input: SimulatedInput(
                     format: try Helper.simulatedInputFormat(request), start: try Helper.simulatedInputStart(request)))
-            simulated.replace(with: next)
-            respond(.success(next.json))
+            simulated.replace(with: catalog)
+            respond(.success(defaults.json))
+        }
+    }
+
+    private static func preferredDeviceID(_ request: ControlRequest, param: String) throws -> String? {
+        guard let id = try request.string(param) else { return nil }
+        guard !id.isEmpty else { throw ControlFailure.invalidParam(param, "must be a non-empty device id or null") }
+        return id
+    }
+
+    private static func simulatedDevices(_ request: ControlRequest, param: String) throws -> [AudioDevice] {
+        switch request.params[param] {
+        case nil, .some(.null):
+            return []
+        case .some(.array(let items)):
+            return try items.compactMap { try simulatedDevice($0, param: param) }
+        default:
+            throw ControlFailure.invalidParam(param, "must be a list of devices")
         }
     }
 

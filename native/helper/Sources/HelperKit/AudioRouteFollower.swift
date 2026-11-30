@@ -5,9 +5,10 @@ final class AudioRouteFollower {
     private let queue: DispatchQueue
     private let watcher: AudioRouteWatcher
     private let backend: AudioBackend
-    var onRouteChanged: ((AudioRoute) -> Void)?
+    var onDevicesChanged: ((AudioDevicesView) -> Void)?
     private var builtOn: AudioRoute
-    private var published: AudioRoute
+    private var published: AudioDevicesView
+    private(set) var preference = AudioDevicePreference.followDefaults
     private var pacing = RebuildPacing()
     private var pendingCheck: DispatchWorkItem?
     private var rebuilding = false
@@ -18,11 +19,14 @@ final class AudioRouteFollower {
         self.queue = queue
         self.watcher = watcher
         self.backend = backend
-        builtOn = watcher.current
-        published = builtOn
+        let catalog = watcher.catalog
+        builtOn = AudioDeviceChoice(catalog: catalog, preference: .followDefaults).route
+        published = AudioDevicesView(route: builtOn, catalog: catalog, preference: .followDefaults)
     }
 
-    var route: AudioRoute { published }
+    var view: AudioDevicesView { published }
+
+    var choice: AudioDeviceChoice { AudioDeviceChoice(catalog: watcher.catalog, preference: preference) }
 
     func start() {
         watcher.start { [weak self] in self?.routeMayHaveChanged() }
@@ -36,8 +40,15 @@ final class AudioRouteFollower {
         pendingCheck = nil
     }
 
+    func prefer(_ next: AudioDevicePreference) {
+        guard next != preference else { return }
+        preference = next
+        announce(published.route)
+        routeMayHaveChanged()
+    }
+
     private func routeMayHaveChanged() {
-        schedule(routeChanged: watcher.current != published)
+        schedule(routeChanged: choice.route != published.route)
     }
 
     private func schedule(routeChanged: Bool) {
@@ -57,7 +68,7 @@ final class AudioRouteFollower {
             checkAfterRebuild = true
             return
         }
-        let now = watcher.current
+        let now = choice.route
         let use = backend.engineUse
         switch RouteFollowCheck(builtOn: builtOn, now: now, use: use).step {
         case .checkAgainLater:
@@ -89,17 +100,19 @@ final class AudioRouteFollower {
                 self.builtOn = now
             }
             self.announce(now)
-            if self.checkAfterRebuild || self.watcher.current != now {
+            let current = self.choice.route
+            if self.checkAfterRebuild || current != now {
                 self.checkAfterRebuild = false
-                self.schedule(routeChanged: self.watcher.current != now)
+                self.schedule(routeChanged: current != now)
             }
         }
     }
 
     private func announce(_ route: AudioRoute) {
-        guard route != published else { return }
-        published = route
-        onRouteChanged?(route)
+        let next = AudioDevicesView(route: route, catalog: watcher.catalog, preference: preference)
+        guard next != published else { return }
+        published = next
+        onDevicesChanged?(next)
     }
 
     private static func nowSeconds() -> Double {

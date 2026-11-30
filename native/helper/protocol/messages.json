@@ -328,7 +328,86 @@
             "id": "00-11-22-33-44-55:output",
             "name": "AirPods Pro",
             "transport": "bluetooth"
-          }
+          },
+          "inputs": [
+            {
+              "id": "BuiltInMicrophoneDevice",
+              "name": "MacBook Pro Microphone",
+              "transport": "builtIn"
+            },
+            {
+              "id": "00-11-22-33-44-55:input",
+              "name": "AirPods Pro",
+              "transport": "bluetooth"
+            }
+          ],
+          "outputs": [
+            {
+              "id": "BuiltInSpeakerDevice",
+              "name": "MacBook Pro Speakers",
+              "transport": "builtIn"
+            },
+            {
+              "id": "00-11-22-33-44-55:output",
+              "name": "AirPods Pro",
+              "transport": "bluetooth"
+            }
+          ],
+          "preferredInput": null,
+          "preferredOutput": null
+        }
+      }
+    },
+    "audio.setPreferredDevices": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c99",
+        "command": "audio.setPreferredDevices",
+        "params": {
+          "input": "BuiltInMicrophoneDevice",
+          "output": null
+        }
+      },
+      "response": {
+        "id": "c99",
+        "ok": true,
+        "result": {
+          "input": {
+            "id": "BuiltInMicrophoneDevice",
+            "name": "MacBook Pro Microphone",
+            "transport": "builtIn"
+          },
+          "output": {
+            "id": "00-11-22-33-44-55:output",
+            "name": "AirPods Pro",
+            "transport": "bluetooth"
+          },
+          "inputs": [
+            {
+              "id": "BuiltInMicrophoneDevice",
+              "name": "MacBook Pro Microphone",
+              "transport": "builtIn"
+            },
+            {
+              "id": "00-11-22-33-44-55:input",
+              "name": "AirPods Pro",
+              "transport": "bluetooth"
+            }
+          ],
+          "outputs": [
+            {
+              "id": "BuiltInSpeakerDevice",
+              "name": "MacBook Pro Speakers",
+              "transport": "builtIn"
+            },
+            {
+              "id": "00-11-22-33-44-55:output",
+              "name": "AirPods Pro",
+              "transport": "bluetooth"
+            }
+          ],
+          "preferredInput": "BuiltInMicrophoneDevice",
+          "preferredOutput": null
         }
       }
     },
@@ -663,7 +742,15 @@
           "inputChannels": 1,
           "inputFirstAudioAfterMs": 1500,
           "inputProfileSwitchAfterMs": 300,
-          "inputSilent": false
+          "inputSilent": false,
+          "inputs": [
+            {
+              "id": "usb-mic",
+              "name": "Desk Microphone",
+              "transport": "usb"
+            }
+          ],
+          "outputs": []
         }
       },
       "response": {
@@ -1187,7 +1274,10 @@
           "square": true,
           "diameter": 240,
           "hasShadow": true,
-          "edgeBand": { "insideOwnedShare": 0.25, "outsideOwnedShare": 0 },
+          "edgeBand": {
+            "insideOwnedShare": 0.25,
+            "outsideOwnedShare": 0
+          },
           "menuForRightClick": [
             "Maximizar",
             "Tela cheia",
@@ -1199,7 +1289,10 @@
             "Ocultar"
           ],
           "dragRequests": 0,
-          "pageLayout": { "dragAreas": 1, "controls": 2 }
+          "pageLayout": {
+            "dragAreas": 1,
+            "controls": 2
+          }
         }
       }
     },
@@ -1251,14 +1344,26 @@
       "request": {
         "id": "c95",
         "command": "window.replayDrag",
-        "params": { "x": 0.5, "y": 0.8, "dx": 120, "dy": -80, "steps": 8 }
+        "params": {
+          "x": 0.5,
+          "y": 0.8,
+          "dx": 120,
+          "dy": -80,
+          "steps": 8
+        }
       },
       "response": {
         "id": "c95",
         "ok": true,
         "result": {
-          "before": { "x": 1176, "y": 24 },
-          "after": { "x": 1296, "y": -56 },
+          "before": {
+            "x": 1176,
+            "y": 24
+          },
+          "after": {
+            "x": 1296,
+            "y": -56
+          },
           "reachedPage": false
         }
       }
@@ -1499,7 +1604,33 @@
             "id": "00-11-22-33-44-55:output",
             "name": "AirPods Pro",
             "transport": "bluetooth"
-          }
+          },
+          "inputs": [
+            {
+              "id": "BuiltInMicrophoneDevice",
+              "name": "MacBook Pro Microphone",
+              "transport": "builtIn"
+            },
+            {
+              "id": "00-11-22-33-44-55:input",
+              "name": "AirPods Pro",
+              "transport": "bluetooth"
+            }
+          ],
+          "outputs": [
+            {
+              "id": "BuiltInSpeakerDevice",
+              "name": "MacBook Pro Speakers",
+              "transport": "builtIn"
+            },
+            {
+              "id": "00-11-22-33-44-55:output",
+              "name": "AirPods Pro",
+              "transport": "bluetooth"
+            }
+          ],
+          "preferredInput": null,
+          "preferredOutput": "00-11-22-33-44-55:output"
         }
       }
     },

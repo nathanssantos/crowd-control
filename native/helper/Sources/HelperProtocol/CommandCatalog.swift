@@ -48,6 +48,7 @@ public enum CommandName {
     public static let playSetVolume = "play.setVolume"
     public static let playTone = "play.tone"
     public static let audioDevices = "audio.devices"
+    public static let audioSetPreferredDevices = "audio.setPreferredDevices"
     public static let testSetAudioDevices = "test.setAudioDevices"
     public static let urlOpen = "url.open"
     public static let micUsers = "mic.users"
@@ -118,6 +119,7 @@ public enum CommandCatalog {
         CommandDescriptor(CommandName.playSetVolume),
         CommandDescriptor(CommandName.playTone),
         CommandDescriptor(CommandName.audioDevices),
+        CommandDescriptor(CommandName.audioSetPreferredDevices),
         CommandDescriptor(CommandName.testSetAudioDevices, testModeOnly: true),
         CommandDescriptor(CommandName.urlOpen),
         CommandDescriptor(CommandName.micUsers),

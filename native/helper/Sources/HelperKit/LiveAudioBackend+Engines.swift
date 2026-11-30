@@ -6,7 +6,7 @@ struct VoiceEngineRequest {
     let settings: VoiceProcessingSettings
     let sink: CaptureSink
     let volume: Float
-    let route: AudioRoute
+    let choice: AudioDeviceChoice
 }
 
 final class RunningEngine {
@@ -53,6 +53,21 @@ extension LiveAudioBackend {
     static func failure(_ error: Error) -> ControlFailure {
         error as? ControlFailure
             ?? ControlFailure(code: ErrorCode.captureFailed, message: "The audio engine did not start: \(error)")
+    }
+
+    static func pin(_ node: AVAudioIONode, to device: AudioDevice?) throws {
+        guard let device else { return }
+        guard let object = CoreAudioRouteWatcher.audioObject(forDeviceID: device.id) else {
+            throw ControlFailure(
+                code: ErrorCode.captureFailed, message: "The chosen device (\(device.name)) is not connected.")
+        }
+        do {
+            try node.auAudioUnit.setDeviceID(object)
+        } catch {
+            throw ControlFailure(
+                code: ErrorCode.captureFailed,
+                message: "The audio engine did not take the chosen device (\(device.name)): \(error)")
+        }
     }
 
     func observeConfiguration(of running: RunningEngine) -> RunningEngine {
@@ -180,12 +195,13 @@ extension LiveAudioBackend {
             })
     }
 
-    func buildInput(sink: CaptureSink, route: AudioRoute) throws -> RunningEngine {
+    func buildInput(sink: CaptureSink, choice: AudioDeviceChoice) throws -> RunningEngine {
         let engine = AVAudioEngine()
         let running = RunningEngine(role: .input, engine: engine, sourceNode: nil, generation: nil, hasInputTap: true)
-        running.route = route
+        running.route = choice.route
         let input = InputTap(sink: sink)
         do {
+            try LiveAudioBackend.pin(engine.inputNode, to: choice.pinned.input)
             try tap(engine, input: input)
             engine.prepare()
             _ = observeConfiguration(of: running)
@@ -198,8 +214,9 @@ extension LiveAudioBackend {
         return running
     }
 
-    func buildOutput(volume: Float) throws -> RunningEngine {
+    func buildOutput(volume: Float, pinned: AudioDevice?) throws -> RunningEngine {
         let engine = AVAudioEngine()
+        try LiveAudioBackend.pin(engine.outputNode, to: pinned)
         let (node, generation) = attachSpeech(to: engine, volume: volume)
         engine.prepare()
         do {
@@ -218,10 +235,12 @@ extension LiveAudioBackend {
         let (node, generation) = attachSpeech(to: engine, volume: request.volume)
         let running = RunningEngine(
             role: .voice, engine: engine, sourceNode: node, generation: generation, hasInputTap: true)
-        running.route = request.route
+        running.route = request.choice.route
         let input = InputTap(sink: request.sink)
         do {
             try engine.inputNode.setVoiceProcessingEnabled(true)
+            try LiveAudioBackend.pin(engine.inputNode, to: request.choice.pinned.input)
+            try LiveAudioBackend.pin(engine.outputNode, to: request.choice.pinned.output)
             LiveAudioBackend.configure(engine.inputNode, settings: request.settings)
             try tap(engine, input: input)
             engine.prepare()

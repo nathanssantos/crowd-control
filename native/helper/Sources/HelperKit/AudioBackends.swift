@@ -28,7 +28,7 @@ protocol AudioBackend: AnyObject {
     var isCapturing: Bool { get }
     var captureStartedAtUptimeNanoseconds: UInt64? { get }
     var captureFirstAudio: CaptureFirstAudio? { get }
-    var currentRoute: () -> AudioRoute { get set }
+    var currentChoice: () -> AudioDeviceChoice { get set }
     var inputLatencyNanoseconds: UInt64 { get }
     var outputLatencyNanoseconds: UInt64 { get }
     var speech: SpeechSource { get }

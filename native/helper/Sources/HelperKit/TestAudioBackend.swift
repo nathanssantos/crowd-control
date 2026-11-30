@@ -12,7 +12,7 @@ final class TestAudioBackend: AudioBackend {
     let speech = SpeechSource()
     var onSpeechMarks: (([SpeechMark]) -> Void)?
     var onEngineInterrupted: (() -> Void)?
-    var currentRoute: () -> AudioRoute = { AudioRoute(input: nil, output: nil) }
+    var currentChoice: () -> AudioDeviceChoice = { .none }
     let inputLatencyNanoseconds: UInt64 = 0
     let outputLatencyNanoseconds: UInt64 = 0
     private let queue: DispatchQueue
@@ -64,7 +64,7 @@ final class TestAudioBackend: AudioBackend {
 
     func startCapture(_ request: CaptureRequest, completion: @escaping (ControlFailure?) -> Void) {
         let requestedAt = uptimeNanoseconds()
-        let route = currentRoute()
+        let route = currentChoice().route
         let wait = FirstSoundWait(route: route, opensOutput: request.settings.enabled)
         let opening = SimulatedInputOpening(start: input.start) { [weak self] in
             self?.queue.async { self?.onEngineInterrupted?() }
@@ -268,6 +268,22 @@ final class TestAudioBackend: AudioBackend {
     }
 }
 
+struct SimulatedRouteChange {
+    let previous: AudioDeviceChoice
+    let next: AudioDeviceChoice
+    let present: AudioDeviceCatalog
+
+    var inputEngineStops: Bool {
+        guard let pinned = previous.pinned.input else { return previous.route.input?.id != next.route.input?.id }
+        return !present.inputs.contains { $0.id == pinned.id }
+    }
+
+    var outputEngineStops: Bool {
+        guard let pinned = previous.pinned.output else { return previous.route.output?.id != next.route.output?.id }
+        return !present.outputs.contains { $0.id == pinned.id }
+    }
+}
+
 struct SimulatedInputFormat: Equatable {
     let sampleRate: Int
     let channels: Int
@@ -281,16 +297,16 @@ extension TestAudioBackend {
             settling: pendingStart != nil)
     }
 
-    func simulateRouteChange(from previous: AudioRoute, to next: AudioRoute, input simulated: SimulatedInput) {
-        let inputMoved = previous.input?.id != next.input?.id || simulated.format != input.format
+    func simulateRouteChange(_ change: SimulatedRouteChange, input simulated: SimulatedInput) {
+        let inputStops = change.inputEngineStops || simulated.format != input.format
         input = simulated
         var interrupted = false
-        if inputMoved, let feeder = captureFeeder, !inputHalted {
+        if inputStops, let feeder = captureFeeder, !inputHalted {
             feeder.stop()
             inputHalted = true
             interrupted = true
         }
-        if previous.output?.id != next.output?.id, isRendering {
+        if change.outputEngineStops, isRendering {
             stopRendering()
             outputHalted = true
             interrupted = true

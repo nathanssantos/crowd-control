@@ -108,6 +108,7 @@ private func exerciseDesktopCommands(_ checker: ShapeChecker, _ client: HelperCl
     try checker.command(client, CommandName.permissionsStatus)
     try checker.command(client, CommandName.micUsers)
     try checker.command(client, CommandName.audioDevices)
+    try checker.command(client, CommandName.audioSetPreferredDevices, ["input": "test-microphone", "output": .null])
     try checker.command(client, CommandName.windowList)
     let front = try checker.command(client, CommandName.appFrontmost)
     let pid = try #require(front["app"]?["pid"]?.intValue)
@@ -134,6 +135,7 @@ private func exerciseCapture(_ checker: ShapeChecker, _ client: HelperClient, wa
         [
             "input": ["id": "headset-1", "name": "Office Headset", "transport": "bluetooth"],
             "output": ["id": "test-speakers", "name": "Test Speakers", "transport": "builtIn"],
+            "inputs": [["id": "usb-mic", "name": "Desk Microphone", "transport": "usb"]], "outputs": [],
             "inputSampleRate": 16_000, "inputChannels": 1,
         ])
     try checker.event(try client.waitForEvent(EventName.audioDevicesChanged, timeout: 2))

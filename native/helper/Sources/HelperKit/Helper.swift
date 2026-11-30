@@ -64,9 +64,9 @@ public final class Helper {
             backend = LiveAudioBackend(queue: queue, meter: meter)
             routeWatcher = CoreAudioRouteWatcher(queue: queue)
         }
-        let watcher = routeWatcher
-        backend.currentRoute = { watcher.current }
-        routeFollower = AudioRouteFollower(watcher: routeWatcher, backend: backend, queue: queue)
+        let follower = AudioRouteFollower(watcher: routeWatcher, backend: backend, queue: queue)
+        backend.currentChoice = { [weak follower] in follower?.choice ?? .none }
+        routeFollower = follower
         registerHandlers()
     }
 
@@ -94,8 +94,8 @@ public final class Helper {
                     }
                 ))
             backend.onSpeechMarks = { [weak self] marks in self?.handleSpeechMarks(marks) }
-            routeFollower.onRouteChanged = { [weak self] route in
-                self?.broadcast(EventName.audioDevicesChanged, route.json)
+            routeFollower.onDevicesChanged = { [weak self] view in
+                self?.broadcast(EventName.audioDevicesChanged, view.json)
             }
             routeFollower.start()
             processMonitor.start { [weak self] processes in

@@ -12,7 +12,7 @@ final class LiveAudioBackend: AudioBackend {
     let speech = SpeechSource()
     var onSpeechMarks: (([SpeechMark]) -> Void)?
     var onEngineInterrupted: (() -> Void)?
-    var currentRoute: () -> AudioRoute = { AudioRoute(input: nil, output: nil) }
+    var currentChoice: () -> AudioDeviceChoice = { .none }
     let queue: DispatchQueue
     private let setupQueue = DispatchQueue(label: "crowd-control.helper.audio-setup")
     let meter: LevelMeter
@@ -149,7 +149,7 @@ final class LiveAudioBackend: AudioBackend {
     private struct ReconcileRun {
         let target: Wanted
         let sink: CaptureSink?
-        let route: AudioRoute
+        let choice: AudioDeviceChoice
         let current: Engines
         let volume: Float
         var speaking: RunningEngine?
@@ -160,7 +160,7 @@ final class LiveAudioBackend: AudioBackend {
 
     private func reconcile(_ completion: @escaping (ControlFailure?) -> Void) {
         let start = ReconcileRun(
-            target: wanted(), sink: captureSink, route: currentRoute(),
+            target: wanted(), sink: captureSink, choice: currentChoice(),
             current: Engines(output: output, input: input, voice: voice), volume: volume)
         reconcilesInFlight += 1
         setupQueue.async { [weak self] in
@@ -193,12 +193,12 @@ final class LiveAudioBackend: AudioBackend {
     private func speakingEngine(for run: ReconcileRun) throws -> RunningEngine? {
         if let settings = run.target.voice, let sink = run.sink {
             if let running = run.current.voice { return running }
-            let request = VoiceEngineRequest(settings: settings, sink: sink, volume: run.volume, route: run.route)
+            let request = VoiceEngineRequest(settings: settings, sink: sink, volume: run.volume, choice: run.choice)
             return try startWithRetries { try self.buildVoice(request) }
         }
         guard run.target.output else { return nil }
         if let running = run.current.output { return running }
-        return try startWithRetries { try self.buildOutput(volume: run.volume) }
+        return try startWithRetries { try self.buildOutput(volume: run.volume, pinned: run.choice.pinned.output) }
     }
 
     private func adopt(_ run: ReconcileRun) -> ReconcileRun {
@@ -247,7 +247,7 @@ final class LiveAudioBackend: AudioBackend {
         guard run.target.plainInput, current.input == nil || run.retired.contains(where: { $0 === current.input }),
             let sink = run.sink
         else { return nil }
-        return try startWithRetries { try self.buildInput(sink: sink, route: run.route) }
+        return try startWithRetries { try self.buildInput(sink: sink, choice: run.choice) }
     }
 
     private func finish(_ run: ReconcileRun) {
