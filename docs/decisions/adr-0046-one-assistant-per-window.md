@@ -83,12 +83,15 @@ a time (a request must never go to two). Apart from that they must work individu
 - ADR-0045 item 3 no longer holds: a turn stays on the face of its own window. Items 2 and 4 change: a turn of another
   folder is no longer hidden, it shows on the face of its own window, and coming back to a window shows the state its
   runtime already has. Items 1, 5, 6 and 7 hold.
-- A change of assistant between windows (`assistant.window_assistant_changed`) is announced at once when the runtime in
-  front is not in the middle of a turn, even while the window that lost the front still has one.
+- No notice says the assistant changed (amended on 2026-11-30). A change of front, between windows or between two
+  terminals of one window, changes the name, the color and the voice on the faces, and nothing else announces it: no
+  VS Code notification and no banner on any face. The event `assistant.window_assistant_changed` is no longer
+  recorded, and rows of it left in the event store are skipped when read. `POST /api/assistant/window-assistant` no
+  longer takes `windowId`, which only served that notice.
 - While a runtime waits for the voice, its face already says "Falando" ("Speaking").
 - The VS Code Sessions view of each window marks the session attached to the face of its own folder, and the one of
-  the face in front when the window has no folder. It keeps the window's own folder when the front follows a terminal
-  of another project.
+  the face in front when the window has no folder. When the front follows a terminal of another project, it marks the
+  session attached to that project's face.
 - The live diagnostic log (`pnpm assistant:live`) follows only the face in front: it drops the events of another
   folder, and takes the status of a folder when it comes to the front.
 - Focusing the editor does not change the front. VS Code exposes no terminal focus, only the active terminal, which
@@ -96,5 +99,3 @@ a time (a request must never go to two). Apart from that they must work individu
   terminal becomes active. A terminal without a Claude Code session gives the front back to the window's folder.
 - Item 6 now reads "the face selects the window's front folder": the extension reloads its face when that folder
   changes. A window behind, on load, places the face of that folder behind.
-- A change of front between two terminals of one window announces the change of assistant as a change of window does
-  (`assistant.window_assistant_changed`).

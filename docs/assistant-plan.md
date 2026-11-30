@@ -975,14 +975,12 @@ O texto daqui para baixo é a personalidade: como ele fala e para que serve.
   project never shows on this window's face. Only the window in front has the microphone, and the voice speaks one
   assistant at a time: an answer of a window behind is spoken in its project's voice after the speech in progress.
 
-**Changing folders changes the assistant, and it warns you (decided).**
+**Changing folders changes the assistant, without a notice (decided; the notice was removed on 2026-11-30,
+[ADR-0046](decisions/adr-0046-one-assistant-per-window.md)).**
 
-- If the VS Code folder changes with an assistant active, a notice appears: you are now talking to another assistant,
-  because of the folder change. The notice gives the name of both and the folder of each.
-- The switch never happens in the middle of a turn. The previous assistant finishes speaking, or you silence it.
-- The face and the standalone window change the name and the color. A short sentence out loud says who you are talking
-  to now.
-- The same holds when focus moves to another VS Code window, from another folder.
+- When the folder in front changes (another VS Code window, or a terminal of another project in the same window), the
+  face and the standalone window change the name, the color and the voice. No notification or banner announces it.
+- The switch never cuts a turn: the turn of the previous assistant runs to its end on the face of its own folder.
 
 **How the rest works (proposed):**
 
