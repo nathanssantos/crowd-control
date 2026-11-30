@@ -230,6 +230,11 @@ The helper always uses the macOS default input device and the default output dev
 speakers, a Bluetooth headset (AirPods, for instance), a USB device or any other device macOS can use. It follows them
 while it runs (ADR-0047).
 
+- **Input and output are followed apart.** The capture uses the default input, and the speech uses the default output,
+  each on its own. Headphones without a microphone become only the default output: the speech moves to them, and the
+  capture stays on the default input (the built-in microphone, for instance). A headset with a microphone moves both
+  sides when macOS makes it the default for both.
+
 - **It watches the defaults.** When the person picks another device (in System Settings or the menu bar), or connects or
   disconnects one, macOS changes the default, and the helper moves the running capture and the running output to the
   new device. The service keeps running, the capture keeps its clients and its frame count, and a speech goes on where

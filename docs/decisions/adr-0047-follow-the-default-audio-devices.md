@@ -25,8 +25,10 @@ microphone. In automatic mode it preferred the built-in microphone to a Bluetoot
 
 ## Decision
 
-1. **The helper always uses the default input and output devices**, and follows them. It never picks a device of its
-   own. The person picks the device the way they do for any Mac app.
+1. **The helper always uses the default input and output devices**, and follows each one on its own. It never picks a
+   device of its own. The person picks the device the way they do for any Mac app. Headphones without a microphone
+   take only the speech, and the capture stays on the default input. A headset with a microphone takes both sides when
+   macOS makes it the default for both.
 2. **It watches the defaults and its own engines.** Core Audio tells it when the default input, the default output or
    the device list changes. Each engine tells it when macOS stopped it (`AVAudioEngineConfigurationChange`).
 3. **It decides on the facts, after a short wait.** 0.25 s after the last notice, the helper compares the devices its
@@ -56,6 +58,9 @@ microphone. In automatic mode it preferred the built-in microphone to a Bluetoot
 
 ## Consequences
 
+- With voice processing on, the capture and the speech run in one engine, so that the echo cancellation hears the
+  speech. A change of the output alone rebuilds that engine too: the capture stays on the same input device, but has
+  the same short gap.
 - A device change costs a short gap in the capture: the rebuild, and about 1.2 s more when the voice unit restarts
   (the devices need that time after it stops). The audio of the gap is lost. A speech only pauses.
 - The device names reach no screen yet. The face and the diagnostics view would need a design for that.
