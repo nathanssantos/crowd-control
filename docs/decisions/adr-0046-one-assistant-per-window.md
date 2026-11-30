@@ -65,4 +65,7 @@ a time (a request must never go to two). Apart from that they must work individu
 - A change of assistant between windows (`assistant.window_assistant_changed`) is announced at once when the runtime in
   front is not in the middle of a turn, even while the window that lost the front still has one.
 - While a runtime waits for the voice, its face already says "Falando" ("Speaking").
-- The VS Code Sessions view still marks one attached session, the one of the face in front.
+- The VS Code Sessions view of each window marks the session attached to the face of its own folder, and the one of
+  the face in front when the window has no folder.
+- The live diagnostic log (`pnpm assistant:live`) follows only the face in front: it drops the events of another
+  folder, and takes the status of a folder when it comes to the front.
