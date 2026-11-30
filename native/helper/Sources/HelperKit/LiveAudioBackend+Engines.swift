@@ -2,6 +2,13 @@ import AVFoundation
 import Foundation
 import HelperProtocol
 
+struct VoiceEngineRequest {
+    let settings: VoiceProcessingSettings
+    let sink: CaptureSink
+    let volume: Float
+    let route: AudioRoute
+}
+
 final class RunningEngine {
     enum Role {
         case output
@@ -15,6 +22,9 @@ final class RunningEngine {
     let generation: Int?
     let hasInputTap: Bool
     var configurationObserver: NSObjectProtocol?
+    var route = AudioRoute(input: nil, output: nil)
+    var startAttempts = 1
+    var firstSound: FirstSoundReport?
 
     init(role: Role, engine: AVAudioEngine, sourceNode: AVAudioSourceNode?, generation: Int?, hasInputTap: Bool) {
         self.role = role
@@ -22,6 +32,12 @@ final class RunningEngine {
         self.sourceNode = sourceNode
         self.generation = generation
         self.hasInputTap = hasInputTap
+    }
+
+    func firstAudio(requestedAt: UInt64) -> CaptureFirstAudio {
+        CaptureFirstAudio(
+            afterNanoseconds: uptimeNanoseconds() - requestedAt, attempts: startAttempts,
+            engineRestarts: firstSound?.engineRestarts ?? 0, input: route.input)
     }
 
     func stop() {
@@ -61,12 +77,18 @@ extension LiveAudioBackend {
     }
 
     func startWithRetries(_ build: () throws -> RunningEngine) throws -> RunningEngine {
+        let firstAttemptAt = uptimeNanoseconds()
         var lastError: Error?
-        for delay in LiveAudioBackend.startRetryDelaysMilliseconds {
+        for (index, delay) in LiveAudioBackend.startRetryDelaysMilliseconds.enumerated() {
+            let withinBudget = EngineStartAttempts.mayBegin(
+                firstAttemptAtNanoseconds: firstAttemptAt, nowNanoseconds: uptimeNanoseconds())
+            guard index == 0 || withinBudget else { break }
             if delay > 0 { usleep(delay * 1_000) }
             settleAfterVoiceStop()
             do {
-                return try build()
+                let running = try build()
+                running.startAttempts = index + 1
+                return running
             } catch {
                 lastError = error
             }
@@ -114,12 +136,19 @@ extension LiveAudioBackend {
         }
     }
 
-    private func tap(_ engine: AVAudioEngine, sink: CaptureSink, firstBuffer: FirstBuffer) throws {
+    private struct InputTap {
+        let sink: CaptureSink
+        let firstBuffer = FirstBuffer()
+    }
+
+    private func tap(_ engine: AVAudioEngine, input tapped: InputTap) throws {
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else {
             throw ControlFailure(code: ErrorCode.captureFailed, message: "There is no input device.")
         }
+        let sink = tapped.sink
+        let firstBuffer = tapped.firstBuffer
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, time in
             firstBuffer.received(sound: LiveAudioBackend.carriesSound(buffer))
             let heardAt =
@@ -134,34 +163,39 @@ extension LiveAudioBackend {
         return UnsafeBufferPointer(start: channels[0], count: Int(buffer.frameLength)).contains { $0 != 0 }
     }
 
-    private func awaitSound(_ firstBuffer: FirstBuffer) throws {
-        let deadline = uptimeNanoseconds() + LiveAudioBackend.firstBufferWaitNanoseconds
-        while !firstBuffer.hasArrived, uptimeNanoseconds() < deadline { usleep(10_000) }
-        guard firstBuffer.hasArrived else {
-            throw ControlFailure(
-                code: ErrorCode.captureFailed,
-                message: firstBuffer.anyBuffer
-                    ? "The microphone started but delivered only silence."
-                    : "The microphone started but delivered no audio."
-            )
-        }
+    private func awaitSound(_ running: RunningEngine, input: InputTap) throws -> FirstSoundReport {
+        let engine = running.engine
+        return try FirstSoundWait(route: running.route, opensOutput: running.role == .voice).run(
+            signals: {
+                FirstSoundSignals(
+                    soundArrived: input.firstBuffer.hasArrived, anyBuffer: input.firstBuffer.anyBuffer,
+                    engineStopped: !engine.isRunning)
+            },
+            restartEngine: {
+                engine.inputNode.removeTap(onBus: 0)
+                engine.stop()
+                try self.tap(engine, input: input)
+                engine.prepare()
+                try engine.start()
+            })
     }
 
-    func buildInput(sink: CaptureSink) throws -> RunningEngine {
+    func buildInput(sink: CaptureSink, route: AudioRoute) throws -> RunningEngine {
         let engine = AVAudioEngine()
-        let firstBuffer = FirstBuffer()
-        try tap(engine, sink: sink, firstBuffer: firstBuffer)
-        engine.prepare()
+        let running = RunningEngine(role: .input, engine: engine, sourceNode: nil, generation: nil, hasInputTap: true)
+        running.route = route
+        let input = InputTap(sink: sink)
         do {
+            try tap(engine, input: input)
+            engine.prepare()
+            _ = observeConfiguration(of: running)
             try engine.start()
-            try awaitSound(firstBuffer)
+            running.firstSound = try awaitSound(running, input: input)
         } catch {
-            engine.inputNode.removeTap(onBus: 0)
-            engine.stop()
+            running.stop()
             throw error
         }
-        return observeConfiguration(
-            of: RunningEngine(role: .input, engine: engine, sourceNode: nil, generation: nil, hasInputTap: true))
+        return running
     }
 
     func buildOutput(volume: Float) throws -> RunningEngine {
@@ -179,28 +213,26 @@ extension LiveAudioBackend {
                 role: .output, engine: engine, sourceNode: node, generation: generation, hasInputTap: false))
     }
 
-    func buildVoice(settings: VoiceProcessingSettings, sink: CaptureSink, volume: Float) throws -> RunningEngine {
+    func buildVoice(_ request: VoiceEngineRequest) throws -> RunningEngine {
         let engine = AVAudioEngine()
-        let (node, generation) = attachSpeech(to: engine, volume: volume)
-        let input = engine.inputNode
+        let (node, generation) = attachSpeech(to: engine, volume: request.volume)
+        let running = RunningEngine(
+            role: .voice, engine: engine, sourceNode: node, generation: generation, hasInputTap: true)
+        running.route = request.route
+        let input = InputTap(sink: request.sink)
         do {
-            try input.setVoiceProcessingEnabled(true)
-            LiveAudioBackend.configure(input, settings: settings)
-            let firstBuffer = FirstBuffer()
-            try tap(engine, sink: sink, firstBuffer: firstBuffer)
+            try engine.inputNode.setVoiceProcessingEnabled(true)
+            LiveAudioBackend.configure(engine.inputNode, settings: request.settings)
+            try tap(engine, input: input)
             engine.prepare()
+            _ = observeConfiguration(of: running)
             try engine.start()
-            try awaitSound(firstBuffer)
+            running.firstSound = try awaitSound(running, input: input)
         } catch {
-            engine.mainMixerNode.removeTap(onBus: 0)
-            input.removeTap(onBus: 0)
-            engine.stop()
+            running.stop()
             lastVoiceStopUptime = uptimeNanoseconds()
             throw error
         }
-        return observeConfiguration(
-            of: RunningEngine(
-                role: .voice, engine: engine, sourceNode: node, generation: generation, hasInputTap: true))
+        return running
     }
-
 }

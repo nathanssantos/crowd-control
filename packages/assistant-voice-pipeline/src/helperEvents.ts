@@ -1,6 +1,11 @@
 import { captureLevel, reconcileCapture, setMicrophone, setOutput } from './capture.ts';
 import { holderOf } from './mapping.ts';
-import { type AudioDevices, type PipelineContext, VOICE_PROCESSING } from './pipelineContext.ts';
+import {
+  type AudioDevices,
+  describeDevice,
+  type PipelineContext,
+  VOICE_PROCESSING,
+} from './pipelineContext.ts';
 import { DUCK_LEVEL, type WindowEvent } from './pipelineTypes.ts';
 import { abandonSpeeches, finishSpeech, pressed, released } from './talk.ts';
 
@@ -16,10 +21,6 @@ function relayTiming(context: PipelineContext, { speech, from, until }: Playback
   if (from != null) body.audibleFromUptimeNs = Math.round(from);
   if (until != null) body.audibleUntilUptimeNs = Math.round(until);
   void context.callVoice('playback.timing', body);
-}
-
-function describeDevice(device: AudioDevices['input']): string {
-  return device === null ? 'none' : `${device.name} (${device.transport})`;
 }
 
 function audioDevicesChanged(context: PipelineContext, devices: AudioDevices): void {

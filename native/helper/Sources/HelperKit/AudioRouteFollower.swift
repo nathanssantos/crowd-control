@@ -12,6 +12,7 @@ final class AudioRouteFollower {
     private var pendingCheck: DispatchWorkItem?
     private var rebuilding = false
     private var checkAfterRebuild = false
+    private(set) var rebuilds = 0
 
     init(watcher: AudioRouteWatcher, backend: AudioBackend, queue: DispatchQueue) {
         self.queue = queue
@@ -75,6 +76,7 @@ final class AudioRouteFollower {
 
     private func rebuild(on now: AudioRoute) {
         rebuilding = true
+        rebuilds += 1
         pacing.rebuilt(atSeconds: AudioRouteFollower.nowSeconds())
         backend.rebuildEngines { [weak self] failure in
             guard let self else { return }

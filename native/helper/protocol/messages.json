@@ -84,6 +84,16 @@
             }
           },
           "startedAtUptimeNs": 123456789012,
+          "firstAudio": {
+            "afterMs": 1834,
+            "attempts": 1,
+            "engineRestarts": 1,
+            "input": {
+              "id": "headset-1",
+              "name": "Office Headset",
+              "transport": "bluetooth"
+            }
+          },
           "format": {
             "encoding": "s16le",
             "sampleRate": 16000,
@@ -130,12 +140,23 @@
             }
           },
           "startedAtUptimeNs": 123456789012,
+          "firstAudio": {
+            "afterMs": 1834,
+            "attempts": 1,
+            "engineRestarts": 1,
+            "input": {
+              "id": "headset-1",
+              "name": "Office Headset",
+              "transport": "bluetooth"
+            }
+          },
           "format": {
             "encoding": "s16le",
             "sampleRate": 16000,
             "channels": 1
           },
           "captureClients": 1,
+          "engineRebuilds": 0,
           "heldByThisProcess": false
         }
       }
@@ -639,7 +660,10 @@
             "transport": "builtIn"
           },
           "inputSampleRate": 16000,
-          "inputChannels": 1
+          "inputChannels": 1,
+          "inputFirstAudioAfterMs": 1500,
+          "inputProfileSwitchAfterMs": 300,
+          "inputSilent": false
         }
       },
       "response": {
@@ -1309,6 +1333,16 @@
             }
           },
           "startedAtUptimeNs": 123456789012,
+          "firstAudio": {
+            "afterMs": 1834,
+            "attempts": 1,
+            "engineRestarts": 1,
+            "input": {
+              "id": "headset-1",
+              "name": "Office Headset",
+              "transport": "bluetooth"
+            }
+          },
           "format": {
             "encoding": "s16le",
             "sampleRate": 16000,

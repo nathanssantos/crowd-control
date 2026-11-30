@@ -64,6 +64,8 @@ public final class Helper {
             backend = LiveAudioBackend(queue: queue, meter: meter)
             routeWatcher = CoreAudioRouteWatcher(queue: queue)
         }
+        let watcher = routeWatcher
+        backend.currentRoute = { watcher.current }
         routeFollower = AudioRouteFollower(watcher: routeWatcher, backend: backend, queue: queue)
         registerHandlers()
     }

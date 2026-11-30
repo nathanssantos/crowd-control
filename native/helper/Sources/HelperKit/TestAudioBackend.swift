@@ -12,10 +12,12 @@ final class TestAudioBackend: AudioBackend {
     let speech = SpeechSource()
     var onSpeechMarks: (([SpeechMark]) -> Void)?
     var onEngineInterrupted: (() -> Void)?
+    var currentRoute: () -> AudioRoute = { AudioRoute(input: nil, output: nil) }
     let inputLatencyNanoseconds: UInt64 = 0
     let outputLatencyNanoseconds: UInt64 = 0
     private let queue: DispatchQueue
     private let captureQueue: DispatchQueue
+    private let startQueue = DispatchQueue(label: "crowd-control.helper.test-capture-start")
     var captureFile: URL?
     private let meter: LevelMeter
     private let engine = AVAudioEngine()
@@ -31,7 +33,9 @@ final class TestAudioBackend: AudioBackend {
     private var idleCheck: DispatchWorkItem?
     private var inputHalted = false
     private var outputHalted = false
-    private var inputFormat: SimulatedInputFormat?
+    private var input = SimulatedInput(format: nil, start: .immediate)
+    private var pendingStart: Int?
+    private var startCount = 0
 
     init(queue: DispatchQueue, captureQueue: DispatchQueue, captureFile: URL?, playbackSink: URL?, meter: LevelMeter)
         throws
@@ -51,21 +55,48 @@ final class TestAudioBackend: AudioBackend {
         }
     }
 
-    var isCapturing: Bool { captureFeeder != nil }
+    var isCapturing: Bool { captureFeeder != nil || pendingStart != nil }
 
     private var isRendering: Bool { renderTimer != nil }
 
     private(set) var captureStartedAtUptimeNanoseconds: UInt64?
+    private(set) var captureFirstAudio: CaptureFirstAudio?
 
     func startCapture(_ request: CaptureRequest, completion: @escaping (ControlFailure?) -> Void) {
-        do {
-            try startFileCapture(request, fromSeconds: 0)
-            captureStartedAtUptimeNanoseconds = captureFeeder?.startedAtUptimeNanoseconds
-            completion(nil)
-        } catch let failure as ControlFailure {
-            completion(failure)
-        } catch {
-            completion(ControlFailure(code: ErrorCode.captureFailed, message: "\(error)"))
+        let requestedAt = uptimeNanoseconds()
+        let route = currentRoute()
+        let wait = FirstSoundWait(route: route, opensOutput: request.settings.enabled)
+        let opening = SimulatedInputOpening(start: input.start) { [weak self] in
+            self?.queue.async { self?.onEngineInterrupted?() }
+        }
+        startCount += 1
+        let token = startCount
+        pendingStart = token
+        startQueue.async { [weak self] in
+            let heard = Result { try wait.run(signals: opening.signals, restartEngine: opening.restart) }
+            self?.queue.async {
+                guard let self else { return }
+                guard self.pendingStart == token else {
+                    return completion(
+                        ControlFailure(
+                            code: ErrorCode.captureFailed,
+                            message: "The capture stopped before the microphone delivered audio."))
+                }
+                self.pendingStart = nil
+                do {
+                    let report = try heard.get()
+                    try self.startFileCapture(request, fromSeconds: 0)
+                    self.captureStartedAtUptimeNanoseconds = self.captureFeeder?.startedAtUptimeNanoseconds
+                    self.captureFirstAudio = CaptureFirstAudio(
+                        afterNanoseconds: uptimeNanoseconds() - requestedAt, attempts: 1,
+                        engineRestarts: report.engineRestarts, input: route.input)
+                    completion(nil)
+                } catch let failure as ControlFailure {
+                    completion(failure)
+                } catch {
+                    completion(ControlFailure(code: ErrorCode.captureFailed, message: "\(error)"))
+                }
+            }
         }
     }
 
@@ -80,7 +111,7 @@ final class TestAudioBackend: AudioBackend {
         } catch {
             throw ControlFailure(code: ErrorCode.captureFailed, message: "The capture file cannot be read: \(error)")
         }
-        let audio = inputFormat.map { parsed.heard(through: $0) } ?? parsed
+        let audio = input.format.map { parsed.heard(through: $0) } ?? parsed
         let chunkFrames = max(1, Int((Double(audio.sampleRate) * 1024 / 48_000).rounded()))
         var created: WAVCaptureFeeder?
         let sink = request.sink
@@ -96,6 +127,7 @@ final class TestAudioBackend: AudioBackend {
                     self.captureFeeder = nil
                     self.captureRequest = nil
                     self.captureStartedAtUptimeNanoseconds = nil
+                    self.captureFirstAudio = nil
                     ended()
                 }
             }
@@ -120,7 +152,9 @@ final class TestAudioBackend: AudioBackend {
         captureFeeder?.stop()
         captureFeeder = nil
         captureRequest = nil
+        pendingStart = nil
         captureStartedAtUptimeNanoseconds = nil
+        captureFirstAudio = nil
         inputHalted = false
     }
 
@@ -242,14 +276,14 @@ struct SimulatedInputFormat: Equatable {
 extension TestAudioBackend {
     var engineUse: EngineUse {
         EngineUse(
-            input: EngineSideUse(wanted: captureFeeder != nil, running: captureFeeder != nil && !inputHalted),
-            output: EngineSideUse(wanted: isRendering || outputHalted, running: isRendering))
+            input: EngineSideUse(wanted: isCapturing, running: captureFeeder != nil && !inputHalted),
+            output: EngineSideUse(wanted: isRendering || outputHalted, running: isRendering),
+            settling: pendingStart != nil)
     }
 
-    func simulateRouteChange(from previous: AudioRoute, to next: AudioRoute, inputFormat format: SimulatedInputFormat?)
-    {
-        let inputMoved = previous.input?.id != next.input?.id || format != inputFormat
-        inputFormat = format
+    func simulateRouteChange(from previous: AudioRoute, to next: AudioRoute, input simulated: SimulatedInput) {
+        let inputMoved = previous.input?.id != next.input?.id || simulated.format != input.format
+        input = simulated
         var interrupted = false
         if inputMoved, let feeder = captureFeeder, !inputHalted {
             feeder.stop()
