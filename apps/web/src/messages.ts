@@ -645,6 +645,7 @@ export const messages = {
       'Com uma voz em inglês, as respostas e a legenda vêm em inglês. Os textos da tela continuam em português.',
   },
   assistant: {
+    closeNotice: 'Fechar aviso',
     states: {
       idle: 'Pronto',
       listening: 'Ouvindo',

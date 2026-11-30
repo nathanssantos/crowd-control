@@ -312,6 +312,37 @@ describe('the change of the assistant of the window', () => {
     );
     expect(view.assistantChange).toEqual({ from, to, windowId: 'w1', at: AT });
   });
+
+  it('a window face never shows it, and a face without a folder still does', () => {
+    const from = { id: 'root', name: 'Mestre', folder: '/dev' };
+    const to = { id: 'p1', name: 'Oficina', folder: '/dev/oficina' };
+    const view = applyToAssistant(
+      emptyAssistantView(),
+      envelope(9, {
+        type: 'assistant.window_assistant_changed',
+        payload: { from, to, windowId: 'w1' },
+      }),
+    );
+    expect(assistantViewOfWindow({ assistant: view }, '/dev/oficina').assistantChange).toBeNull();
+    expect(assistantViewOfWindow({ assistant: view }, null).assistantChange).not.toBeNull();
+  });
+
+  it('the start of the service forgets the change of its previous run', () => {
+    const from = { id: 'root', name: 'Mestre', folder: '/dev' };
+    const to = { id: 'p1', name: 'Oficina', folder: '/dev/oficina' };
+    const changed = applyToAssistant(
+      emptyAssistantView(),
+      envelope(9, {
+        type: 'assistant.window_assistant_changed',
+        payload: { from, to, windowId: 'w1' },
+      }),
+    );
+    const restarted = applyToAssistant(
+      changed,
+      envelope(10, { type: 'assistant.front_window_changed', payload: { folder: null } }),
+    );
+    expect(restarted.assistantChange).toBeNull();
+  });
 });
 
 const SHOP = '/dev/shop';

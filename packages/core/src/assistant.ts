@@ -113,7 +113,7 @@ function withWindowFace(
 }
 
 function frontWindowChanged(view: AssistantView, folder: string | null): AssistantView {
-  if (folder === null) return { ...view, front: null, windows: {} };
+  if (folder === null) return { ...view, front: null, windows: {}, assistantChange: null };
   const face = view.windows[folder];
   const moved = { ...view, front: folder };
   return face === undefined ? moved : shownFace(moved, face);
@@ -176,7 +176,10 @@ export function assistantViewOfWindow(
   if (folder === null) return view;
   const known = viewsOfWindows.get(view)?.get(folder);
   if (known !== undefined) return known;
-  const shown = shownFace(view, view.windows[folder] ?? restingFace(view));
+  const shown = {
+    ...shownFace(view, view.windows[folder] ?? restingFace(view)),
+    assistantChange: null,
+  };
   const views = viewsOfWindows.get(view) ?? new Map<string, AssistantView>();
   views.set(folder, shown);
   viewsOfWindows.set(view, views);
