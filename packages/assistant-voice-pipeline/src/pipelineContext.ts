@@ -5,6 +5,20 @@ import type {
 } from '@crowd-control/assistant-helper-client';
 
 export type AudioDevices = CommandResult<'audio.devices'>;
+type FirstAudio = CommandResult<'capture.start'>['firstAudio'];
+
+export function describeDevice(device: AudioDevices['input']): string {
+  return device === null ? 'none' : `${device.name} (${device.transport})`;
+}
+
+export function describeFirstAudio(firstAudio: FirstAudio): string | null {
+  if (firstAudio == null) return null;
+  const { afterMs, attempts, engineRestarts, input } = firstAudio;
+  return (
+    `capture started: first audio after ${String(afterMs)} ms, input ${describeDevice(input)}, ` +
+    `attempts ${String(attempts)}, engine restarts ${String(engineRestarts)}`
+  );
+}
 import type { VoiceEvent } from '@crowd-control/assistant-runtime';
 import type {
   HealthEvent,

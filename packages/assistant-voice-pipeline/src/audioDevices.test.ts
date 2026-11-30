@@ -66,6 +66,27 @@ describe('the audio devices the helper follows', () => {
     ]);
   });
 
+  it('each capture start logs how long the microphone took to deliver its first audio, on which device', async () => {
+    const infos: string[] = [];
+    const { helper, pipeline } = await started({
+      warn: () => undefined,
+      info: (line) => infos.push(line),
+    });
+    helper.results.set('capture.start', {
+      firstAudio: { afterMs: 1834, attempts: 1, engineRestarts: 1, input: HEADSET.input },
+    });
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
+    await settle();
+    pipeline.send({ kind: 'close_microphone' });
+    await settle();
+    helper.results.set('capture.start', { firstAudio: null });
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
+    await settle();
+    expect(infos.slice(1)).toEqual([
+      'capture started: first audio after 1834 ms, input Office Headset (bluetooth), attempts 1, engine restarts 1',
+    ]);
+  });
+
   it('are still kept when the logger only takes warnings', async () => {
     const warnings: string[] = [];
     const { helper, pipeline } = await started({ warn: (line) => warnings.push(line) });

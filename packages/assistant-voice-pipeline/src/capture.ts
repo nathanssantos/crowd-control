@@ -4,7 +4,7 @@ import {
   type MicrophoneStatus,
   microphoneStatus,
 } from './microphone-permission.ts';
-import { type PipelineContext, VOICE_PROCESSING } from './pipelineContext.ts';
+import { describeFirstAudio, type PipelineContext, VOICE_PROCESSING } from './pipelineContext.ts';
 import {
   CAPTURE_RETRY_DELAYS_MS,
   FIRST_AUDIO_MS,
@@ -239,7 +239,11 @@ function awaitVoiceCapture(context: PipelineContext): void {
 function captureStartFailure(context: PipelineContext): Promise<string | null> {
   return context.options.helper
     .command('capture.start', { voiceProcessing: VOICE_PROCESSING })
-    .then(() => null)
+    .then((started) => {
+      const line = describeFirstAudio(started.firstAudio);
+      if (line !== null) context.options.logger.info?.(line);
+      return null;
+    })
     .catch((error: unknown) => {
       const code = (error as { code?: string }).code;
       if (code === 'capture.alreadyRunning') return null;
