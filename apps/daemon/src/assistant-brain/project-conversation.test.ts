@@ -463,7 +463,13 @@ describe('the model and effort of an attached conversation', () => {
       transcripts,
     });
     attachedFrom(await projects.attach('/dev/shop', { sessionId: 'session-running' }));
-    const turn = async ({ answerLandsAfterTheStop }: { answerLandsAfterTheStop: string }) => {
+    const turn = async ({
+      answer,
+      landsAfterTheStop,
+    }: {
+      answer: string;
+      landsAfterTheStop: boolean;
+    }) => {
       projects.observed({
         hook_event_name: 'UserPromptSubmit',
         session_id: 'session-running',
@@ -471,18 +477,19 @@ describe('the model and effort of an attached conversation', () => {
         transcript_path: transcript,
       });
       await settle();
+      if (!landsAfterTheStop) appendFileSync(transcript, answer);
       projects.observed({
         hook_event_name: 'Stop',
         session_id: 'session-running',
         last_assistant_message: 'Pronto.',
         transcript_path: transcript,
       });
-      appendFileSync(transcript, answerLandsAfterTheStop);
+      if (landsAfterTheStop) appendFileSync(transcript, answer);
       watchTranscripts();
     };
-    await turn({ answerLandsAfterTheStop: answeredBy('claude-opus-5-5') });
+    await turn({ answer: answeredBy('claude-opus-5-5'), landsAfterTheStop: false });
     expect(projects.current('/dev/shop')?.conversation.model).toBe('opus');
-    await turn({ answerLandsAfterTheStop: answeredBy('claude-sonnet-5-5') });
+    await turn({ answer: answeredBy('claude-sonnet-5-5'), landsAfterTheStop: true });
     expect(projects.current('/dev/shop')?.conversation.model).toBe('sonnet');
     expect(optionsRecorded(events).at(-1)).toEqual({ model: 'sonnet', effort: null });
   });
