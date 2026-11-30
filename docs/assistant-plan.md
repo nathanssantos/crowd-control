@@ -60,6 +60,8 @@ removing a connector, turning a switch off) is free. "Takes effect" says when th
 | `voiceOn` | On | When it is off, it sends nothing to synthesize and answers only in the caption | free | now |
 | `speechVolume` | 80% | The voice volume, from 0 to 100%. At 0 it is the same as the voice turned off | free | the next sentence |
 | `speechRate` | 1 | The speed of the speech, from 0.7 to 1.3 | free | the next sentence |
+| `inputDevice` | Empty: the Mac default | The microphone of the assistant only, `{id, name}`. A chosen device that is not connected falls back to the Mac default until it comes back ([ADR-0048](decisions/adr-0048-choose-the-assistant-audio-devices.md)) | free | now |
+| `outputDevice` | Empty: the Mac default | The sound output of the assistant only, `{id, name}`, with the same fallback | free | now |
 | `projectRequestDelayMs` | 3000 | The wait before a spoken request goes to the project conversation | free | now |
 | `nameWatermark` | Off | The name in the background of the face | free | now |
 | `color` | Empty: the default | The line color of the face | free | now |

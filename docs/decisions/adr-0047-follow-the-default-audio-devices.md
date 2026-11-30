@@ -1,6 +1,7 @@
 # ADR-0047: the helper follows the macOS default audio devices
 
-- **Status:** accepted. The check with a real Bluetooth headset is left for the attended session
+- **Status:** accepted. The check with a real Bluetooth headset is left for the attended session. ADR-0048 adds a
+  choice of the assistant's own devices on top of this decision; "Automático" keeps this behaviour
 - **Date:** 30/11/2026
 
 ## Context

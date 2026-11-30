@@ -137,7 +137,8 @@ prompting, and fails with `permission.missing` when it is not granted. Only `per
 | `play.tone` | `tone`: `asleep` (the default) | — | `speech` (`tone-<n>`), `tone`, `durationMs`. A short, soft sound made on the spot (two notes, 240 ms), at the speech volume, with the usual `play.started` and `play.finished`. Fails with `play.busy` while a speech plays |
 | `play.status` | — | — | same as `play.duck` |
 | `mic.users` | — | — | `processes`: [{`pid`, `bundleId`, `executable`}] of the **other** processes capturing audio input now, and `excludesPid` (the helper) |
-| `audio.devices` | — | — | `input`, `output`: the default input and output devices the helper follows, each {`id`, `name`, `transport`} or null. See "Audio devices" |
+| `audio.devices` | — | — | `input`, `output`: the input and output devices the helper uses, each {`id`, `name`, `transport`} or null; `inputs`, `outputs`: every input and output device present, in the same shape; `preferredInput`, `preferredOutput`: the device ids chosen with `audio.setPreferredDevices`, or null. See "Audio devices" |
+| `audio.setPreferredDevices` | `input`, `output`: a device id, or null to follow the macOS default; missing means null | — | as `audio.devices`, with the new preference. The helper uses each preferred device while it is present, and the macOS default otherwise. It never changes the macOS default. When the choice moves a running capture or output, `audio.devicesChanged` follows after the move. See "Choosing the devices" |
 | `hotkey.set` | `key`, `modifiers` (list of `command`, `option`, `control`, `shift`) | — | `hotkey` {`key`, `modifiers`}, `registered`. Replaces the previous hotkey |
 | `hotkey.clear` | — | — | `cleared` (false when none was set) |
 | `app.open` | `bundleId`, `path` or `name` (the app's file name or its name in the person's language, without case or accents, looked up in the application folders), `activate` bool (default true) | — | `pid`, `bundleId`, `name`, `executable`, `active` |
@@ -151,7 +152,7 @@ prompting, and fails with `permission.missing` when it is not granted. Only `per
 | `permissions.request` | `which`: `microphone`, `accessibility`, `automation`, `screenRecording`, `notifications`; `automationTarget` | — | `permission`, `result`. **Shows the system dialog.** Refused in test mode |
 | `test.injectHotkey` | `phase`: `pressed` or `released` | — | `injected`. Test mode only: sends a synthetic hotkey event through the same handler as the real key |
 | `test.setCaptureFile` | `path`, `atNextStart` bool (default false) | — | `captureFile`. Test mode only: the next `capture.start` plays this WAV. Fails with `capture.alreadyRunning` while a capture runs, unless `atNextStart` is true: then the running capture goes on and the next start plays the new WAV |
-| `test.setAudioDevices` | `input`, `output` ({`id`, `name`, `transport`} or null; missing means null), `inputSampleRate` (8000 to 192000), `inputChannels` (1 to 8, default 1), `inputFirstAudioAfterMs` (0 to 60000, default 0), `inputProfileSwitchAfterMs` (0 to 60000), `inputSilent` bool | — | `input`, `output`, as in `audio.devices`. Test mode only: makes these the default devices, as if the person had switched them. A change stops the running capture or output, as a real device change does, and the helper rebuilds it on the new devices. With `inputSampleRate`, the capture file is heard at that rate and channel count. The last three say how the input behaves at each `capture.start`: its first sound comes `inputFirstAudioAfterMs` after it opens; with `inputProfileSwitchAfterMs` its engine stops once at that time, as a headset that switches to its call profile; with `inputSilent` it never delivers audio |
+| `test.setAudioDevices` | `input`, `output` ({`id`, `name`, `transport`} or null; missing means null), `inputs`, `outputs` (lists of devices also present; the defaults are always present), `inputSampleRate` (8000 to 192000), `inputChannels` (1 to 8, default 1), `inputFirstAudioAfterMs` (0 to 60000, default 0), `inputProfileSwitchAfterMs` (0 to 60000), `inputSilent` bool | — | `input`, `output`: the simulated defaults. Test mode only: makes these the default devices and the lists the devices present, as if the person had switched or plugged them. A change stops the running capture or output when it followed the default and the default moved, or when its chosen device left, as a real device change does, and the helper rebuilds it on the devices it now uses. With `inputSampleRate`, the capture file is heard at that rate and channel count. The last three say how the input behaves at each `capture.start`: its first sound comes `inputFirstAudioAfterMs` after it opens; with `inputProfileSwitchAfterMs` its engine stops once at that time, as a headset that switches to its call profile; with `inputSilent` it never delivers audio |
 | `window.show` | `url` (absolute), `token` (optional), `mode` (optional: `widget` or `window`) | — | the window state. Loads the page with `#token=<token>` and shows the window. See "The assistant window" |
 | `window.hide` | — | — | the window state |
 | `window.setFrame` | any of `x`, `y`, `width`, `height` (points, origin at the bottom left of the main screen) | — | the window state. Applies to the current mode and is remembered |
@@ -253,7 +254,23 @@ while it runs (ADR-0047).
 - `transport` is `builtIn`, `bluetooth`, `usb`, `virtual`, `aggregate`, `hdmi`, `displayPort`, `airPlay` or `other`.
   `id` is the Core Audio device UID: it stays the same when the device comes back.
 - `audio.devicesChanged` comes after the move, so it names the devices in use. A move that fails is retried with the
-  same waits, and the helper writes the reason to its standard error.
+  same waits, and the helper writes the reason to its standard error. It also comes when only the list of devices
+  present or the preference changed.
+
+### Choosing the devices
+
+A client can choose the input and the output the assistant uses, apart from the macOS default (ADR-0048).
+
+- `audio.setPreferredDevices` takes a device id per side, or null for "follow the macOS default". The preference lives
+  in the helper's memory only: the client sends it again after every connection.
+- **A preferred device is used while it is present.** For each side, the helper uses the preferred device when the list
+  of devices present has it, and the macOS default otherwise. Everything above (the waits, the rebuilds, the Bluetooth
+  wait at capture start) works on the devices in use, so a preferred device that leaves moves that side to the default,
+  and one that comes back moves it back. While a preferred device is in use, a new macOS default does not move that
+  side.
+- **The macOS default never changes.** Only the helper's own engines are bound to the preferred device.
+- `inputs` and `outputs` list the devices with input or output streams, without the hidden ones. The defaults are always
+  listed. `id` is the same Core Audio UID as in `input` and `output`.
 
 ### Starting the capture
 
@@ -307,7 +324,7 @@ What the real devices showed (`pnpm helper:devices:test`, see `docs/assistant/he
 | `play.refused` | `reason` (`busy` or `invalidHeader`) | A playback connection was closed without playing |
 | `levels` | `input`, `output` (RMS, 0…1), `inputDbfs`, `outputDbfs` (−120 for silence), `inputBands`, `outputBands` (24 numbers each, 0…1; see "The spectrum") | About 30 times per second while capture or playback is active, and once more after both end |
 | `mic.usersChanged` | `processes`, as in `mic.users` | The set of other processes capturing audio input changed |
-| `audio.devicesChanged` | as the `audio.devices` result | The default input or output device changed, and the capture and the output already moved to it |
+| `audio.devicesChanged` | as the `audio.devices` result | The devices in use, the devices present or the preference changed. When a device in use changed, the capture and the output already moved to it |
 | `hotkey.pressed`, `hotkey.released` | `hotkey` {`key`, `modifiers`} | The push-to-talk key went down or up, in any app |
 | `window.changed` | the window state | The window was shown, hidden, moved, resized, changed mode, entered or left full screen, or got a new menu |
 | `window.menuSelected` | `id` | The person chose a menu item. Sent for every id, built-in or not |
