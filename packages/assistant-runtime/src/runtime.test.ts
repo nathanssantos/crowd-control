@@ -23,6 +23,7 @@ import {
   CONTINUE_WINDOW_MS,
   createAssistantRuntime,
   type DictationHeard,
+  HANG_UP_AUDIO_SLACK_MS,
   HEALTH_SETTLE_MS,
   HEARD_NOTHING_MS,
   HOURS_CHECK_MS,
@@ -199,6 +200,20 @@ function heard(text: string): VoiceEvent {
   };
 }
 
+function heardAt(text: string, capturedAt: Date): VoiceEvent {
+  heardCount += 1;
+  return {
+    kind: 'utterance',
+    utterance: {
+      id: `heard-${String(heardCount)}`,
+      text,
+      capturedAt: capturedAt.toISOString(),
+      source: 'microphone',
+      overlapsAssistantSpeech: false,
+    },
+  };
+}
+
 function askAndHearTheStory(rig: Bench) {
   rig.runtime.talk('tap');
   rig.say('conta uma história');
@@ -362,10 +377,96 @@ describe('the call button', () => {
       muted: true,
     });
     expect(rig.commands().slice(-2)).toEqual([
-      { kind: 'follow_up', seconds: null },
+      { kind: 'follow_up', seconds: null, keepCapturedSpeech: true },
       { kind: 'close_microphone' },
     ]);
     expect(rig.say('oi')).toBe(false);
+  });
+
+  it('what the person is still saying when the call is hung up is answered, with the microphone closed', () => {
+    const rig = bench();
+    rig.runtime.talk('tap');
+    rig.voice.simulate({ kind: 'say', text: 'abre o painel', durationMs: 3000 });
+    rig.clock.advance(1000);
+    rig.runtime.talk('tap');
+    expect(rig.heard()).toEqual(['abre o painel']);
+    expect(rig.runtime.status()).toMatchObject({
+      conversation: 'asleep',
+      microphoneOpen: false,
+      muted: true,
+    });
+    rig.clock.advance(THINKING);
+    expect(rig.commands()).toContainEqual(
+      expect.objectContaining({ kind: 'speak', text: 'Ouvi: abre o painel.' }),
+    );
+    rig.clock.advance(LONG);
+    expect(rig.runtime.status()).toMatchObject({ conversation: 'asleep', microphoneOpen: false });
+    expect(rig.say('mais uma')).toBe(false);
+  });
+
+  it('a transcript that arrives after the hang-up is sent on when its speech was captured before it', () => {
+    const voice = rawVoice();
+    const manual = manualBrain();
+    const rig = bench({}, { voice, brain: manual.brain });
+    rig.runtime.talk('tap');
+    voice.emit({
+      kind: 'speech_started',
+      at: rig.clock.now().toISOString(),
+      overlapsAssistant: false,
+    });
+    rig.clock.advance(800);
+    const endOfSpeech = rig.clock.now();
+    rig.runtime.talk('tap');
+    rig.clock.advance(4000);
+    voice.emit(heardAt('manda o relatório', endOfSpeech));
+    expect(manual.sent.map((turn) => turn.text)).toEqual(['manda o relatório']);
+    expect(rig.heard()).toEqual(['manda o relatório']);
+    expect(rig.runtime.status()).toMatchObject({ conversation: 'asleep', microphoneOpen: false });
+  });
+
+  it('speech captured after the hang-up is never taken, even with the microphone open for the wake phrase', () => {
+    const voice = rawVoice();
+    const manual = manualBrain();
+    const rig = bench({ wakeByVoice: true }, { voice, brain: manual.brain });
+    rig.runtime.talk('tap');
+    const hungUpAt = rig.clock.now().getTime();
+    rig.runtime.talk('tap');
+    expect(rig.runtime.status()).toMatchObject({ conversation: 'asleep', microphoneOpen: true });
+    rig.clock.advance(3000);
+    voice.emit(heardAt('vamos almoçar', new Date(hungUpAt + HANG_UP_AUDIO_SLACK_MS + 1)));
+    expect(manual.sent).toEqual([]);
+    expect(rig.heard()).toEqual([]);
+  });
+
+  it('muting right after the hang-up drops what was still being transcribed', () => {
+    const voice = rawVoice();
+    const manual = manualBrain();
+    const rig = bench({}, { voice, brain: manual.brain });
+    rig.runtime.talk('tap');
+    const endOfSpeech = rig.clock.now();
+    rig.runtime.talk('tap');
+    rig.runtime.setMuted(true);
+    voice.emit(heardAt('manda o relatório', endOfSpeech));
+    expect(manual.sent).toEqual([]);
+    expect(rig.heard()).toEqual([]);
+  });
+
+  it('holding after a hang-up still speaks one phrase, and the microphone closes after', () => {
+    const rig = bench();
+    rig.runtime.talk('tap');
+    rig.runtime.talk('tap');
+    rig.clock.advance(LONG);
+    rig.runtime.talk('press');
+    rig.voice.simulate({ kind: 'say', text: 'oi', durationMs: 2000 });
+    rig.clock.advance(TAP_MS + 100);
+    rig.runtime.talk('release');
+    expect(rig.heard()).toEqual(['oi']);
+    expect(rig.runtime.status()).toMatchObject({
+      state: 'thinking',
+      conversation: 'asleep',
+      microphoneOpen: false,
+    });
+    expect(rig.say('mais uma')).toBe(false);
   });
 
   it('a press released at once is a tap: it turns the call on and the pipeline drops its hold', () => {
