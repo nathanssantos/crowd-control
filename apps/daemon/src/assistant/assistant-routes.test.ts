@@ -17,7 +17,7 @@ import { FROM_THE_PANEL, SIGNED_IN, startTestServer } from '../server-testing.ts
 import { counter, createTestBench } from '../testing.ts';
 import { type AssistantHost, createAssistantHost } from './assistant-host.ts';
 import { createLevelsBroadcast } from './levels-broadcast.ts';
-import { createProjectChoices } from './project-choices.ts';
+import { createProjectVoices } from './project-voices.ts';
 
 const DEFAULT_PERSONA = '---\nhonestidade: 90\nhumor: 75\n---\nVocê é {nome}.\n';
 const LONG = 1000 * 60; // 1 min
@@ -52,7 +52,7 @@ async function start(mode: 'scripted' | 'native' = 'scripted') {
           },
         }),
         defaultPersona: DEFAULT_PERSONA,
-        projectChoices: createProjectChoices({ dataDirectory: settings.dataDirectory }),
+        projectVoices: createProjectVoices({ dataDirectory: settings.dataDirectory }),
       });
       built.push(host);
       return host;
@@ -833,20 +833,20 @@ describe('the voice kept per project', () => {
       personaFile,
       personaBefore: readFileSync(personaFile, 'utf8'),
       focus: (folders: string[]) => post('/api/assistant/window-assistant', { folders }),
-      savedFor: (folder: string) =>
-        createProjectChoices({ dataDirectory: config.dataDirectory }).of(folder),
+      keptFor: (folder: string) =>
+        createProjectVoices({ dataDirectory: config.dataDirectory }).voiceOf(folder),
       storedVoice: () => assistantSettingsOf(manager.snapshot().settings).voice,
       faceVoice: () => effectiveAssistantSettings(manager.snapshot()).voice,
     };
   }
 
   it('chosen in the settings with a project window, it is kept for that project, and the settings and the persona stay', async () => {
-    const { post, host, shop, focus, savedFor, storedVoice, faceVoice, ...files } =
+    const { post, host, shop, focus, keptFor, storedVoice, faceVoice, ...files } =
       await startWithProjects();
     await focus([shop]);
     const answer = await post('/api/settings', { assistant: { voice: PROJECT_VOICE } });
     expect(answer.statusCode).toBe(200);
-    expect(savedFor(shop)).toEqual({ folder: shop, voice: PROJECT_VOICE });
+    expect(keptFor(shop)).toBe(PROJECT_VOICE);
     expect(host.voice()).toBe(PROJECT_VOICE);
     expect(host.snapshot().settings.voice).toBe(PROJECT_VOICE);
     expect(faceVoice()).toBe(PROJECT_VOICE);
@@ -855,22 +855,22 @@ describe('the voice kept per project', () => {
   });
 
   it('chosen with other settings, only the voice goes to the project', async () => {
-    const { post, shop, focus, savedFor, storedVoice, manager } = await startWithProjects();
+    const { post, shop, focus, keptFor, storedVoice, manager } = await startWithProjects();
     await focus([shop]);
     await post('/api/settings', { assistant: { voice: PROJECT_VOICE, wakeByVoice: true } });
-    expect(savedFor(shop)?.voice).toBe(PROJECT_VOICE);
+    expect(keptFor(shop)).toBe(PROJECT_VOICE);
     expect(storedVoice()).toBe(ASSISTANT_VOICE);
     expect(assistantSettingsOf(manager.snapshot().settings).wakeByVoice).toBe(true);
   });
 
   it('declared in the persona and changed through the identity, it is kept for the project and the persona is not rewritten', async () => {
-    const { post, shop, focus, savedFor, personaFile } = await startWithProjects();
+    const { post, shop, focus, keptFor, personaFile } = await startWithProjects();
     writeFileSync(personaFile, '---\nvoice: pm_santa\nhonestidade: 90\nhumor: 75\n---\nOi.\n');
     const declared = readFileSync(personaFile, 'utf8');
     await focus([shop]);
     const answer = await post('/api/assistant/identity', { voice: PROJECT_VOICE, name: 'Nina' });
     expect(answer.statusCode).toBe(200);
-    expect(savedFor(shop)?.voice).toBe(PROJECT_VOICE);
+    expect(keptFor(shop)).toBe(PROJECT_VOICE);
     const after = readFileSync(personaFile, 'utf8');
     expect(after).toContain('voice: pm_santa');
     expect(after).toContain('name: Nina');
@@ -878,11 +878,11 @@ describe('the voice kept per project', () => {
   });
 
   it('a voice that is not installed is still refused, and nothing is kept for the project', async () => {
-    const { post, shop, focus, savedFor } = await startWithProjects();
+    const { post, shop, focus, keptFor } = await startWithProjects();
     await focus([shop]);
     expect((await post('/api/settings', { assistant: { voice: 'bf_emma' } })).statusCode).toBe(409);
     expect((await post('/api/assistant/identity', { voice: 'bf_emma' })).statusCode).toBe(409);
-    expect(savedFor(shop)).toBeNull();
+    expect(keptFor(shop)).toBeNull();
   });
 
   it('follows the focused window: the project voice in its window, the assistant voice elsewhere', async () => {
@@ -910,7 +910,7 @@ describe('the voice kept per project', () => {
   });
 
   it('in the root folder or a folder with its own assistant file, the voice changes as before', async () => {
-    const { post, host, focus, savedFor, storedVoice, config } = await startWithProjects();
+    const { post, host, focus, keptFor, storedVoice, config } = await startWithProjects();
     const workshop = join(config.browseRoot, 'workshop');
     mkdirSync(join(workshop, '.claude'), { recursive: true });
     writeFileSync(
@@ -920,11 +920,11 @@ describe('the voice kept per project', () => {
     await post('/api/projects', { path: workshop });
     await focus([workshop]);
     await post('/api/settings', { assistant: { voice: PROJECT_VOICE } });
-    expect(savedFor(workshop)).toBeNull();
+    expect(keptFor(workshop)).toBeNull();
     expect(storedVoice()).toBe(PROJECT_VOICE);
     await focus([config.browseRoot]);
     await post('/api/settings', { assistant: { voice: 'pm_santa' } });
-    expect(savedFor(config.browseRoot)).toBeNull();
+    expect(keptFor(config.browseRoot)).toBeNull();
     expect(storedVoice()).toBe('pm_santa');
     expect(host.voice()).toBe('pm_santa');
   });
@@ -944,7 +944,7 @@ describe('the voice kept per project', () => {
       now: clock.now,
       clock,
       defaultPersona: DEFAULT_PERSONA,
-      projectChoices: createProjectChoices({ dataDirectory: config.dataDirectory }),
+      projectVoices: createProjectVoices({ dataDirectory: config.dataDirectory }),
     });
     again.start();
     expect(again.voice()).toBe(ASSISTANT_VOICE);

@@ -69,8 +69,8 @@ accounts and settings, observes the terminal sessions, reads loops and sources a
 | `POST /api/assistant/simulate` | `SimulateBody`: `wake`, `say` (`text`, `durationMs`), `noise`, `microphone_taken` (`by`), `microphone_released`, `key` (`pressed`), `propose` (`summary`, `gateClass`, `setting`), `hand_over` (`terminalId` or `null`), `helper` (`installed`) or `command` (`command`) | `{ heard }`. Only exists in simulated mode. It makes the fake microphone hear, puts an item in the queue, opens or closes the conversation in the terminal, fakes the Mac helper or sends a command to the windows. With the microphone closed, `heard` is `false` and nothing happens |
 | `POST /api/assistant/dictate` | `DictateBody`: `{ sessionId, action }` | 204. A session's dictation: the next sentence goes to its terminal, without Enter, and records `assistant.dictation_heard`. 409 with `error: 'unavailable'` or `'handed_over'`. A closed microphone does not refuse it: the press opens it |
 | `GET /api/assistants` | — | `{ assistants }`: the assistant of the projects folder and one per project that has `.claude/assistant.md` or `.claude/assistant.local.md`, with `id`, `name` and `folder` |
-| `POST /api/assistant/identity` | `IdentityPatch`: `name`, `wakePhrases`, `voice`, `color`, `model` | `{ persona }`. Writes to the assistant file's header and leaves the rest of the file as it was. With a project window active, the `voice` is kept for that project instead ([ADR-0044](decisions/adr-0044-project-choices.md)) |
-| `POST /api/assistant/window-assistant` | `{ folders, windowId }`: the window's folders | `{ assistant }`: that window's assistant. If it changed, records `assistant.window_assistant_changed`, never in the middle of an utterance. When the voice in use changes with the window, records `assistant.project_voice_changed` with `{ projectVoice }`: `{ folder, voice }` or `null` ([ADR-0044](decisions/adr-0044-project-choices.md)) |
+| `POST /api/assistant/identity` | `IdentityPatch`: `name`, `wakePhrases`, `voice`, `color`, `model` | `{ persona }`. Writes to the assistant file's header and leaves the rest of the file as it was. With a project window active, the `voice` is kept for that project instead ([ADR-0044](decisions/adr-0044-project-voices.md)) |
+| `POST /api/assistant/window-assistant` | `{ folders, windowId }`: the window's folders | `{ assistant }`: that window's assistant. If it changed, records `assistant.window_assistant_changed`, never in the middle of an utterance. When the voice in use changes with the window, records `assistant.project_voice_changed` with `{ projectVoice }`: `{ folder, voice }` or `null` ([ADR-0044](decisions/adr-0044-project-voices.md)) |
 | `POST /api/assistant/announce` | `{ text }` | 204. Speaks the text in the assistant's voice, and the face shows "Falando" ("Speaking"). 409 with `voice_off` or `unavailable`. A closed microphone does not stop it |
 | `POST /api/assistant/window` | `WindowBody`: `{ visible }` | `{ status }`. Shows or hides the face's native window. 409 with `error: 'unavailable'` without the Mac helper |
 | `GET /api/assistant/items` | — | `{ items }`: the gate items, with state, summary, content and deadlines. Only in `native` mode |
@@ -120,9 +120,8 @@ reports it through the port's `microphone_health` event. Without the brain, the 
 
 - **The settings** live in `settings.assistant` and change through `POST /api/settings` with `{ assistant: { … } }`,
   with only the fields that change. The list is in section 2 of `docs/assistant-plan.md`. With a project window
-  active, a `voice` sent there is kept for that project, in `project-choices.json` of the data directory, and the rest
-  goes to the settings ([ADR-0044](decisions/adr-0044-project-choices.md)). The same file keeps the model and effort
-  chosen for each project conversation.
+  active, a `voice` sent there is kept for that project, in `project-voices.json` of the data directory, and the rest
+  goes to the settings ([ADR-0044](decisions/adr-0044-project-voices.md)).
 - **The assistant file** is `<pasta dos projetos>/.claude/assistant.md`, or the `assistant.local.md` next to it, which
   applies first, or the one from `personaPath`. The header carries `name`, `wake`, `voice`, `color`, `model`,
   `conversation` (`pinned`, `latest`, `new` or a session id), `runs` (`service` or `terminal`) and the personality

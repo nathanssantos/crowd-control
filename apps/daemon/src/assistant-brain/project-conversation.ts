@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
-import { chmodSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { chmodSync, existsSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import type { BrainEvent } from '@crowd-control/assistant-runtime';
 import type {
   DomainEvent,
@@ -15,7 +15,6 @@ import type {
 } from '@crowd-control/protocol';
 import { PROJECT_CONVERSATION_ENDS } from '@crowd-control/protocol';
 import { Refused } from '../errors.ts';
-import { sameFolder } from '../same-folder.ts';
 import type { TerminalCommand } from '../terminals.ts';
 import type { CommandChannel } from './command-channel.ts';
 import { createLastUsedSessions, type LastUsedSessions } from './last-used-sessions.ts';
@@ -116,6 +115,11 @@ interface Observed {
   prompt?: unknown;
   permission_mode?: unknown;
   effort?: unknown;
+}
+
+export function sameFolder(left: string, right: string): boolean {
+  const real = (path: string) => (existsSync(path) ? realpathSync(path) : resolve(path));
+  return real(left) === real(right);
 }
 
 const textOf = (value: unknown): string | null => (typeof value === 'string' ? value : null);

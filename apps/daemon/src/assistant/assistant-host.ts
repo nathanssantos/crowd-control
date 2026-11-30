@@ -67,8 +67,8 @@ import { createPipelineVoiceCatalog, voiceRefusal } from './pipeline-voice-catal
 import { createLevelsBroadcast, type LevelsBroadcast } from './levels-broadcast.ts';
 import { folderAssistants } from './folder-assistants.ts';
 import { createPersonaFile, type PersonaChange, type PersonaFile } from './persona-file.ts';
-import type { ProjectChoices } from './project-choices.ts';
-import { sameFolder } from '../same-folder.ts';
+import type { ProjectVoices } from './project-voices.ts';
+import { sameFolder } from '../assistant-brain/project-conversation.ts';
 import {
   deferredVoice,
   chosenFromMenu,
@@ -150,7 +150,7 @@ export interface AssistantHostOptions {
   scriptedVoice?: boolean;
   openInClaudeCode?: () => Promise<{ opened: { inVsCode: boolean } }>;
   voiceCatalog?: VoiceCatalog;
-  projectChoices?: ProjectChoices;
+  projectVoices?: ProjectVoices;
 }
 
 const OWNER_ONLY_DIRECTORY = 0o700;
@@ -423,8 +423,8 @@ function projectFolderOfWindow({ state, projectsFolder }: HostBasics): string | 
 function projectVoiceNow(basics: HostBasics): ProjectVoice | null {
   const folder = projectFolderOfWindow(basics);
   if (folder === null) return null;
-  const voice = basics.options.projectChoices?.of(folder)?.voice;
-  return voice === undefined ? null : { folder, voice };
+  const voice = basics.options.projectVoices?.voiceOf(folder) ?? null;
+  return voice === null ? null : { folder, voice };
 }
 
 function sameProjectVoice(left: ProjectVoice | null, right: ProjectVoice | null): boolean {
@@ -454,9 +454,9 @@ function refreshProjectVoice(parts: HostParts): void {
 
 function saveProjectVoiceOf(parts: HostParts, voice: string): boolean {
   const folder = projectFolderOfWindow(parts);
-  const choices = parts.options.projectChoices;
-  if (folder === null || choices === undefined) return false;
-  choices.choose(folder, { voice });
+  const voices = parts.options.projectVoices;
+  if (folder === null || voices === undefined) return false;
+  voices.keep(folder, voice);
   refreshProjectVoice(parts);
   return true;
 }

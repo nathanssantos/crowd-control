@@ -37,15 +37,12 @@ import {
   STARTING_ASSISTANT_STATUS,
   TAKE_BACK_ROUTE,
   type TerminalPurpose,
-  type OpenedTerminal,
-  DEFAULT_ASSISTANT_SETTINGS,
   ASSISTANT_TOOLS_SECRET_FILE,
   TOKEN_SCHEME,
 } from '@crowd-control/protocol';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 import { counter, createTestBench, type TestBench } from '../testing.ts';
-import { createProjectChoices } from '../assistant/project-choices.ts';
 import type { WorkspaceManager } from '../workspace-manager.ts';
 import { registerAssistantBrainRoutes } from './routes.ts';
 import { WAIT_BEFORE_CALLING_MS } from '../observation/terminal-watch.ts';
@@ -314,22 +311,12 @@ function terminalHookOf({
 
 function restartedServices(
   store: TestBench['store'],
-  {
-    manager,
-    browseRoot,
-    dataDirectory = mkdtempSync(join(tmpdir(), 'crowd-control-data-')),
-    openTerminal,
-  }: {
-    manager: WorkspaceManager;
-    browseRoot: string;
-    dataDirectory?: string;
-    openTerminal?: (purpose: TerminalPurpose) => Promise<OpenedTerminal>;
-  },
+  { manager, browseRoot }: { manager: WorkspaceManager; browseRoot: string },
 ) {
   const unused = () => Promise.reject(new Error('unused'));
   return createAssistantBrainServices({
     config: {
-      dataDirectory,
+      dataDirectory: mkdtempSync(join(tmpdir(), 'crowd-control-data-')),
       port: 4999,
       browseRoot,
       claudeConfigDirectory: '/no/claude',
@@ -337,7 +324,7 @@ function restartedServices(
     manager,
     store,
     loops: { list: unused, read: unused, pause: unused, resume: unused, setMode: unused },
-    openTerminal: openTerminal ?? unused,
+    openTerminal: unused,
     userServerDefinitions: () => ({}),
     host: () => ({
       setMuted: () => STARTING_ASSISTANT_STATUS,
@@ -820,75 +807,6 @@ describe('the assistant brain, wired in the service', () => {
       text: '/exit',
     });
     expect(manager.snapshot().settings.assistant).toEqual(before);
-    services.stop();
-  });
-
-  it('a model and effort chosen for a project are kept on this machine, and a service started again opens the project with them', async () => {
-    const { services, manager, projects, server, dataDirectory, bench, settle } = setup();
-    await services.start();
-    const folder = join(projects, 'assistant');
-    await services.projects.attach(folder, { sessionId: null });
-    const reply = await server.inject({
-      method: 'POST',
-      url: ASSISTANT_PROJECT_OPTIONS_ROUTE,
-      payload: { model: 'haiku', effort: 'low' },
-    });
-    expect(reply.json()).toEqual({ control: 'restart' });
-    services.stop();
-    const commands: string[] = [];
-    const again = restartedServices(bench.store, {
-      manager,
-      browseRoot: projects,
-      dataDirectory,
-      openTerminal: (purpose) => {
-        if (purpose.kind === 'project_conversation') {
-          commands.push(again.projects.commandFor(purpose).command);
-        }
-        return Promise.resolve({ terminalId: 'terminal-2', command: '', directory: '' });
-      },
-    });
-    bench.store.subscribe((event) => {
-      if (event.type !== 'assistant.command_requested') return;
-      const { commandId } = event.payload;
-      queueMicrotask(() => {
-        again.commands.claim(commandId, 'window-2');
-        again.commands.finish(commandId, { windowId: 'window-2', ok: true, message: null });
-      });
-    });
-    await again.projects.attach(folder, { sessionId: null });
-    await settle();
-    expect(commands.at(-1)).toContain("--model 'haiku' --effort 'low'");
-    expect(assistantSettingsOf(manager.snapshot().settings)).toMatchObject({
-      model: DEFAULT_ASSISTANT_SETTINGS.model,
-      effort: DEFAULT_ASSISTANT_SETTINGS.effort,
-    });
-    again.stop();
-  });
-
-  it('a model typed into a project session in VS Code is also kept for the next session of the project', async () => {
-    const { services, manager, projects, server, dataDirectory } = setup();
-    await services.start();
-    const folder = join(projects, 'assistant');
-    manager.recordTerminal({
-      id: 'session-running',
-      projectId: null,
-      directory: folder,
-      title: 'Corrige o frete',
-      state: 'working',
-      waiting: null,
-      agents: [],
-      startedAt: '2026-11-28T11:00:00.000Z',
-      lastActivityAt: '2026-11-28T11:00:00.000Z',
-      termProgram: 'vscode',
-    });
-    await services.projects.attach(folder, { sessionId: 'session-running' });
-    const reply = await server.inject({
-      method: 'POST',
-      url: ASSISTANT_PROJECT_OPTIONS_ROUTE,
-      payload: { effort: 'high' },
-    });
-    expect(reply.json()).toEqual({ control: 'typed' });
-    expect(createProjectChoices({ dataDirectory }).of(folder)).toMatchObject({ effort: 'high' });
     services.stop();
   });
 

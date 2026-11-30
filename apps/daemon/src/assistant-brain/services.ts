@@ -106,13 +106,12 @@ import {
   createProjectConversations,
   type ProjectConversationsOptions,
   type ProjectConversationsService,
+  sameFolder,
   SESSIONS_LISTED,
 } from './project-conversation.ts';
 import { projectHistory } from './project-history.ts';
 import { createMemory } from './memory.ts';
 import { realpathSync, existsSync } from 'node:fs';
-import { sameFolder } from '../same-folder.ts';
-import { createProjectChoices, type ProjectChoices } from '../assistant/project-choices.ts';
 import {
   claudeMemoryIndex,
   claudeMemoryNote,
@@ -180,7 +179,6 @@ export interface AssistantBrainServicesOptions {
   writeOwnerCard?: OwnerCardWriter;
   summarizeAnswer?: SummarizeAnswer;
   desktop?: () => AssistantDesktop | null;
-  projectChoices?: ProjectChoices;
 }
 
 export interface AssistantBrainServices {
@@ -956,21 +954,15 @@ interface ProjectWanted {
 }
 
 function createProjectWanted(context: ServiceContext): ProjectWanted {
-  const { options } = context;
-  const choices =
-    options.projectChoices ?? createProjectChoices({ dataDirectory: options.config.dataDirectory });
+  const wanted = new Map<string, SessionValues>();
   const valuesFor = (folder: string): SessionValues => {
-    const global = globalSessionValues(context);
-    const chosen = choices.of(folder);
-    return {
-      model: chosen?.model ?? global.model,
-      effort: chosen?.effort === undefined ? global.effort : chosen.effort,
-    };
+    const chosen = [...wanted].find(([key]) => sameFolder(key, folder))?.[1];
+    return chosen ?? globalSessionValues(context);
   };
   return {
     valuesFor,
     choose: (folder, patch) => {
-      choices.choose(folder, { ...valuesFor(folder), ...patch });
+      wanted.set(folder, { ...valuesFor(folder), ...patch });
     },
   };
 }
@@ -1097,7 +1089,6 @@ function changeProjectOptions(
     return { outcome: 'applied', control: 'restart' };
   }
   if (conversation.optionsControl === 'typed' && conversation.sessionId !== null) {
-    parts.wanted.choose(conversation.folder, patch);
     typeWhenIdle(parts, { folder: conversation.folder, sessionId: conversation.sessionId, patch });
     return { outcome: 'applied', control: 'typed' };
   }
