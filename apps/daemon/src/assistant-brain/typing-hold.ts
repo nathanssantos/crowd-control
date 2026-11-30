@@ -23,7 +23,7 @@ interface HeldTyping {
   settle: (result: CommandResult) => void;
 }
 
-const READY_FOR_TEXT: ReadonlySet<TerminalState> = new Set(['idle', 'failed']);
+const READY_FOR_TEXT: ReadonlySet<TerminalState> = new Set(['idle', 'failed', 'working']);
 const UNKNOWN_STATE: TerminalState = 'unknown';
 
 const SESSIONS_MOVED: ReadonlySet<string> = new Set([

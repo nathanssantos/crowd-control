@@ -763,18 +763,18 @@ conversation, and not while listening for the wake word.
   - After that, a new request does not interrupt the work. In TARS's own conversation it waits, and goes when the turn
     ends. Everything said during one turn goes together, in order, as one request. If the turn fails, what waited goes
     anyway.
-  - In a project conversation that takes text, the request also waits. The service types it into the terminal only
-    when the session is idle, with no open question, permission or form. Requests go one by one, in order. The answer
-    under way is still followed and spoken. A conversation that cannot take text holds it like TARS does.
-  - **Typing into a working session is gone, for safety (decided 29/11/2026).** Until then the request was typed at
-    once, into Claude Code's own queue. A queued text can answer a question that opens later in the same turn. On
-    29/11/2026 "Boa." was typed at 21:44:29, while the session worked, and went into Claude Code's queue. A question
-    opened at 21:44:31. It was answered at 21:44:34 with its first option, and the queued "Boa." left the queue 42 ms
-    later. Every text the service types (a request, a service notice, `/exit`) now waits for the idle session. Only an
-    answer the assistant gives to an open question, through `agent_answer`, goes into that question.
+  - In a project conversation that takes text, the request is typed at once, into Claude Code's own queue, like text
+    the owner types while the agent works (the owner's call, 29/11/2026, night). Claude Code hands it to the agent after
+    the current tool calls. The answer under way is still followed and spoken. Only an open question, permission or
+    form holds the text, until it is answered. A conversation that cannot take text holds it like TARS does.
+  - **The known cost of typing into a working session.** A queued text can answer a question that opens later in the
+    same turn: on 29/11/2026 "Boa." was typed at 21:44:29, a question opened at 21:44:31 and was answered at 21:44:34
+    with its first option, and the queued "Boa." left the queue 42 ms later. Text typed by hand in Claude Code carries
+    the same risk. For a few hours that day the service typed only into an idle session; the owner found the
+    requests piling up until the end of the turn strange and asked for the queue back.
   - A new request said over its voice stops the voice, as in section 10. The work goes on, and the request waits.
   - The caption shows each waiting request as your line, still open. It closes when the request goes, or, in a project
-    conversation, when the request lands in the idle session. A request that never reached the terminal shows as
+    conversation, when Claude Code takes it. A request that never reached the terminal shows as
     failed.
   - Nothing said aloud kills the turn. An order to stop, end or pause the work, in any words, goes through the same
     queue and reaches the agent when the turn ends, in TARS's own conversation and in a project conversation. The

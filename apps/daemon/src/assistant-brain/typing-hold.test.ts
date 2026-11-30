@@ -70,8 +70,8 @@ function bench() {
   return { hold, sessions, requested, event, see, settle, transcriptsThatEnded };
 }
 
-describe('typing into a session only when it is ready for a new request', () => {
-  it('waits while the question is open and the turn it answered goes on, and is typed when the session is idle', async () => {
+describe('typing into a session whenever no question or permission is open', () => {
+  it('waits while the question is open, and is typed as soon as it was answered, while the turn goes on', async () => {
     const { hold, requested, see, settle } = bench();
     see(asking(SESSION, '2026-11-29T21:08:56.474Z'));
     let result: CommandResult | null = null;
@@ -85,28 +85,16 @@ describe('typing into a session only when it is ready for a new request', () => 
     expect(result).toBeNull();
     see(working(SESSION, '2026-11-29T21:09:13.661Z'));
     await settle();
-    expect(requested).toEqual([]);
-    see(ready(SESSION, '2026-11-29T21:09:43.208Z'));
-    await settle();
     expect(requested).toEqual([
       { kind: 'type_into_session', sessionId: SESSION, text: 'Obrigado.' },
     ]);
     expect(result).toEqual(DONE);
   });
 
-  it('a text said while the session works never reaches a question that opens before the turn ends', async () => {
+  it('a text said while the session works is typed at once, into the queue of Claude Code, like typed text', async () => {
     const { hold, requested, see, settle } = bench();
     see(working(SESSION, '2026-11-29T21:44:20.246Z'));
     void hold.commands.run({ kind: 'type_into_session', sessionId: SESSION, text: 'Boa.' });
-    await settle();
-    expect(requested).toEqual([]);
-    see(asking(SESSION, '2026-11-29T21:44:31.785Z'));
-    await settle();
-    expect(requested).toEqual([]);
-    see(working(SESSION, '2026-11-29T21:44:34.264Z'));
-    await settle();
-    expect(requested).toEqual([]);
-    see(ready(SESSION, '2026-11-29T21:48:07.405Z'));
     await settle();
     expect(requested).toEqual([{ kind: 'type_into_session', sessionId: SESSION, text: 'Boa.' }]);
   });
@@ -203,7 +191,7 @@ describe('typing into a session only when it is ready for a new request', () => 
         canType: true,
       },
     });
-    see(working(SESSION, '2026-11-29T21:40:02.573Z'));
+    see(asking(SESSION, '2026-11-29T21:40:02.573Z'));
     void hold.commands.run({ kind: 'type_into_terminal', terminalId: 'terminal-7', text: '/exit' });
     await settle();
     expect(requested).toEqual([]);

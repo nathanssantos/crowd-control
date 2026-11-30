@@ -1395,18 +1395,20 @@ describe('typing into a session only when it is ready, wired in the service', ()
     });
   }
 
-  it('a text for a working session waits through the question it opens, until the session is idle', async () => {
+  it('a text for a working session is typed at once, and a text for a session with an open question waits', async () => {
     const { services, seeSession, commandsSent, settle } = setup();
     await services.start();
     seeSession(hubSession({ state: 'working', at: '2026-11-29T21:44:20.246Z' }));
     void services.commands.run({ kind: 'type_into_session', sessionId: 'hub', text: 'Boa.' });
-    seeSession(hubSession({ state: 'waiting', at: '2026-11-29T21:44:31.785Z' }));
-    seeSession(hubSession({ state: 'working', at: '2026-11-29T21:44:34.264Z' }));
-    await settle();
-    expect(typedTexts(commandsSent())).toEqual([]);
-    seeSession(hubSession({ state: 'idle', at: '2026-11-29T21:48:07.405Z' }));
     await settle();
     expect(typedTexts(commandsSent())).toEqual(['Boa.']);
+    seeSession(hubSession({ state: 'waiting', at: '2026-11-29T21:44:31.785Z' }));
+    void services.commands.run({ kind: 'type_into_session', sessionId: 'hub', text: 'Segue.' });
+    await settle();
+    expect(typedTexts(commandsSent())).toEqual(['Boa.']);
+    seeSession(hubSession({ state: 'working', at: '2026-11-29T21:44:34.264Z' }));
+    await settle();
+    expect(typedTexts(commandsSent())).toEqual(['Boa.', 'Segue.']);
     services.stop();
   });
 
