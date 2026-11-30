@@ -1,0 +1,182 @@
+import Foundation
+import HelperClient
+import HelperProtocol
+import Testing
+
+private let captureBytesPerSecond = 32_000
+private let toneFrequency = 440.0
+private let toneAmplitude: Float = 0.5
+
+private let headset: JSONValue = ["id": "headset-1", "name": "Office Headset", "transport": "bluetooth"]
+private let builtInMicrophone: JSONValue = [
+    "id": "built-in-mic", "name": "Built-in Microphone", "transport": "builtIn",
+]
+private let speakers: JSONValue = ["id": "test-speakers", "name": "Test Speakers", "transport": "builtIn"]
+private let headphones: JSONValue = ["id": "headphones-1", "name": "Desk Headphones", "transport": "usb"]
+
+private func code(_ reply: ControlReply) -> String? { reply.failure?.code }
+
+private func toneFile(seconds: Double) -> (URL) throws -> [String] {
+    { directory in
+        let tone = SineTone(frequency: toneFrequency, amplitude: toneAmplitude).samples(
+            seconds: seconds, sampleRate: 48_000)
+        return [
+            "--capture-file",
+            try writeWAV(WAVAudio(sampleRate: 48_000, channels: 1, interleavedSamples: tone), into: directory),
+        ]
+    }
+}
+
+private func toneAmplitudeHeard(in capture: Data, fromSecond start: Double, toSecond end: Double) -> Double {
+    let samples = PCM.floats(fromInt16LittleEndian: capture)
+    let first = min(samples.count, Int(start * 16_000))
+    let last = min(samples.count, Int(end * 16_000))
+    return Goertzel.amplitude(of: toneFrequency, in: samples[first..<last], sampleRate: 16_000)
+}
+
+private func expectWholeCapture(_ reader: CaptureReader, seconds: Double, session: Session) throws {
+    let expectedBytes = Int(seconds * Double(captureBytesPerSecond))
+    reader.read(for: seconds + 3) { $0.count >= expectedBytes - 1_600 }
+    let stopped = try session.client.waitForEvent(EventName.captureStopped, timeout: 3)
+    #expect(stopped.data["reason"] == "sourceEnded")
+    reader.read(for: 0.2)
+    #expect(abs(reader.data.count - expectedBytes) < 1_600)
+}
+
+@Suite(.serialized) struct HelperFollowsTheAudioDevices {
+    @Test func audioDevicesNamesTheSimulatedDefaultsAndTheSettingRoundTrips() throws {
+        try withHelper("devices") { session throws in
+            let initial = try session.client.send(CommandName.audioDevices).unwrap()
+            #expect(initial["input"]?["name"] == "Test Microphone")
+            #expect(initial["output"]?["name"] == "Test Speakers")
+            let set = try session.client.send(
+                CommandName.testSetAudioDevices, ["input": headset, "output": headphones]
+            ).unwrap()
+            #expect(set["input"]?["transport"] == "bluetooth")
+            let changed = try session.client.waitForEvent(EventName.audioDevicesChanged, timeout: 2)
+            #expect(changed.data["input"]?["name"] == "Office Headset")
+            #expect(changed.data["output"]?["name"] == "Desk Headphones")
+            #expect(try session.client.send(CommandName.audioDevices).unwrap()["output"]?["id"] == "headphones-1")
+            try session.client.send(CommandName.testSetAudioDevices, ["input": .null, "output": headphones]).unwrap()
+            let lost = try session.client.waitForEvent(EventName.audioDevicesChanged, timeout: 2)
+            #expect(lost.data["input"] == .null)
+        }
+    }
+
+    @Test func badSimulatedDevicesAreRefused() throws {
+        try withHelper("baddevices") { session throws in
+            let client = session.client
+            #expect(code(try client.send(CommandName.testSetAudioDevices, ["input": "mic"])) == ErrorCode.invalidParam)
+            #expect(
+                code(try client.send(CommandName.testSetAudioDevices, ["input": ["name": "no id"]]))
+                    == ErrorCode.invalidParam)
+            #expect(
+                code(try client.send(CommandName.testSetAudioDevices, ["input": ["id": "x", "transport": "radio"]]))
+                    == ErrorCode.invalidParam)
+            #expect(
+                code(try client.send(CommandName.testSetAudioDevices, ["inputSampleRate": 4_000]))
+                    == ErrorCode.invalidParam)
+            #expect(
+                code(try client.send(CommandName.testSetAudioDevices, ["inputSampleRate": 16_000, "inputChannels": 9]))
+                    == ErrorCode.invalidParam)
+            #expect(
+                code(try client.send(CommandName.testSetAudioDevices, ["inputChannels": 2])) == ErrorCode.missingParam)
+        }
+    }
+
+    @Test func liveModeReportsItsDevicesAndRefusesToSimulateThem() throws {
+        try withHelper("livedevices", testMode: false) { session throws in
+            let devices = try session.client.send(CommandName.audioDevices).unwrap()
+            #expect(devices.objectValue?.keys.sorted() == ["input", "output"])
+            #expect(
+                code(try session.client.send(CommandName.testSetAudioDevices, ["input": headset]))
+                    == ErrorCode.testModeOnly)
+        }
+    }
+
+    @Test func aNewDefaultInputMidCaptureRebuildsTheCaptureAndTheWholeRecordingArrives() throws {
+        try withHelper("switchinput", files: toneFile(seconds: 2)) { session throws in
+            let reader = try CaptureReader(path: session.process.capturePath)
+            defer { reader.close() }
+            usleep(50_000)
+            try session.client.send(CommandName.captureStart).unwrap()
+            reader.read(for: 0.5)
+            try session.client.send(CommandName.testSetAudioDevices, ["input": headset, "output": speakers]).unwrap()
+            let changed = try session.client.waitForEvent(EventName.audioDevicesChanged, timeout: 2)
+            #expect(changed.data["input"]?["id"] == "headset-1")
+            #expect(try session.client.send(CommandName.captureStatus).unwrap()["capturing"] == true)
+            try expectWholeCapture(reader, seconds: 2, session: session)
+        }
+    }
+
+    @Test func aHeadsetThatDisappearsFallsBackToTheNewDefaultAndNoInputAtAllWaitsForOne() throws {
+        try withHelper("fallback", files: toneFile(seconds: 2.5)) { session throws in
+            let client = session.client
+            try client.send(CommandName.testSetAudioDevices, ["input": headset, "output": speakers]).unwrap()
+            _ = try client.waitForEvent(EventName.audioDevicesChanged, timeout: 2)
+            let reader = try CaptureReader(path: session.process.capturePath)
+            defer { reader.close() }
+            usleep(50_000)
+            try client.send(CommandName.captureStart).unwrap()
+            reader.read(for: 0.4)
+            try client.send(CommandName.testSetAudioDevices, ["input": builtInMicrophone, "output": speakers]).unwrap()
+            let fallback = try client.waitForEvent(EventName.audioDevicesChanged, timeout: 2)
+            #expect(fallback.data["input"]?["id"] == "built-in-mic")
+            reader.read(for: 0.4)
+            try client.send(CommandName.testSetAudioDevices, ["input": .null, "output": speakers]).unwrap()
+            _ = try client.waitForEvent(EventName.audioDevicesChanged, timeout: 2) { $0.data["input"] == .null }
+            reader.read(for: 0.3)
+            let heardBeforeTheGap = reader.data.count
+            reader.read(for: 0.6)
+            #expect(reader.data.count == heardBeforeTheGap)
+            #expect(try client.send(CommandName.captureStatus).unwrap()["capturing"] == true)
+            try client.send(CommandName.testSetAudioDevices, ["input": builtInMicrophone, "output": speakers]).unwrap()
+            try expectWholeCapture(reader, seconds: 2.5, session: session)
+        }
+    }
+
+    @Test func aNarrowbandHeadsetAndAStereoInterfaceAreBothResampledToSixteenKilohertzMono() throws {
+        try withHelper("resample", files: toneFile(seconds: 3)) { session throws in
+            let client = session.client
+            let reader = try CaptureReader(path: session.process.capturePath)
+            defer { reader.close() }
+            usleep(50_000)
+            try client.send(CommandName.captureStart).unwrap()
+            reader.read(for: 0.5)
+            try client.send(
+                CommandName.testSetAudioDevices,
+                ["input": headset, "output": speakers, "inputSampleRate": 8_000, "inputChannels": 1]
+            ).unwrap()
+            reader.read(for: 1.0)
+            let interface: JSONValue = ["id": "interface-1", "name": "Studio Interface", "transport": "usb"]
+            try client.send(
+                CommandName.testSetAudioDevices,
+                ["input": interface, "output": speakers, "inputSampleRate": 44_100, "inputChannels": 2]
+            ).unwrap()
+            try expectWholeCapture(reader, seconds: 3, session: session)
+            let narrowband = toneAmplitudeHeard(in: reader.data, fromSecond: 1.0, toSecond: 1.4)
+            let stereo = toneAmplitudeHeard(in: reader.data, fromSecond: 2.3, toSecond: 2.9)
+            #expect(abs(narrowband - Double(toneAmplitude)) < 0.05)
+            #expect(abs(stereo - Double(toneAmplitude)) < 0.05)
+        }
+    }
+
+    @Test func aNewDefaultOutputMidSpeechKeepsPlayingThatSpeechToTheEnd() throws {
+        try withHelper("switchoutput") { session throws in
+            let tone = SineTone(frequency: toneFrequency, amplitude: toneAmplitude).samples(
+                seconds: 1.5, sampleRate: 16_000)
+            let writer = try PlaybackWriter.stream(tone, to: session.process.playbackPath)
+            defer { writer.close() }
+            _ = try session.client.waitForEvent(EventName.playStarted, timeout: 3)
+            usleep(400_000)
+            try session.client.send(
+                CommandName.testSetAudioDevices, ["input": builtInMicrophone, "output": headphones]
+            ).unwrap()
+            let changed = try session.client.waitForEvent(EventName.audioDevicesChanged, timeout: 2)
+            #expect(changed.data["output"]?["name"] == "Desk Headphones")
+            let finished = try session.client.waitForEvent(EventName.playFinished, timeout: 4)
+            let played = try #require(finished.data["playedMs"]?.doubleValue)
+            #expect(abs(played - 1_500) < 30)
+        }
+    }
+}

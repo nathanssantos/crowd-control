@@ -287,6 +287,30 @@
         }
       }
     },
+    "audio.devices": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c97",
+        "command": "audio.devices",
+        "params": {}
+      },
+      "response": {
+        "id": "c97",
+        "ok": true,
+        "result": {
+          "input": {
+            "id": "BuiltInMicrophoneDevice",
+            "name": "MacBook Pro Microphone",
+            "transport": "builtIn"
+          },
+          "output": {
+            "id": "00-11-22-33-44-55:output",
+            "name": "AirPods Pro",
+            "transport": "bluetooth"
+          }
+        }
+      }
+    },
     "hotkey.set": {
       "realInTestMode": true,
       "request": {
@@ -595,6 +619,43 @@
         "ok": true,
         "result": {
           "captureFile": "/tmp/cc/input.wav"
+        }
+      }
+    },
+    "test.setAudioDevices": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c98",
+        "command": "test.setAudioDevices",
+        "params": {
+          "input": {
+            "id": "headset-1",
+            "name": "Office Headset",
+            "transport": "bluetooth"
+          },
+          "output": {
+            "id": "test-speakers",
+            "name": "Test Speakers",
+            "transport": "builtIn"
+          },
+          "inputSampleRate": 16000,
+          "inputChannels": 1
+        }
+      },
+      "response": {
+        "id": "c98",
+        "ok": true,
+        "result": {
+          "input": {
+            "id": "headset-1",
+            "name": "Office Headset",
+            "transport": "bluetooth"
+          },
+          "output": {
+            "id": "test-speakers",
+            "name": "Test Speakers",
+            "transport": "builtIn"
+          }
         }
       }
     },
@@ -1386,6 +1447,25 @@
               "executable": null
             }
           ]
+        }
+      }
+    },
+    "audio.devicesChanged": {
+      "realInTestMode": true,
+      "line": {
+        "event": "audio.devicesChanged",
+        "uptimeNs": 123456789012,
+        "data": {
+          "input": {
+            "id": "00-11-22-33-44-55:input",
+            "name": "AirPods Pro",
+            "transport": "bluetooth"
+          },
+          "output": {
+            "id": "00-11-22-33-44-55:output",
+            "name": "AirPods Pro",
+            "transport": "bluetooth"
+          }
         }
       }
     },

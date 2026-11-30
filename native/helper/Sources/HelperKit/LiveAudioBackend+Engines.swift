@@ -14,6 +14,7 @@ final class RunningEngine {
     let sourceNode: AVAudioSourceNode?
     let generation: Int?
     let hasInputTap: Bool
+    var configurationObserver: NSObjectProtocol?
 
     init(role: Role, engine: AVAudioEngine, sourceNode: AVAudioSourceNode?, generation: Int?, hasInputTap: Bool) {
         self.role = role
@@ -24,6 +25,8 @@ final class RunningEngine {
     }
 
     func stop() {
+        if let configurationObserver { NotificationCenter.default.removeObserver(configurationObserver) }
+        configurationObserver = nil
         if hasInputTap { engine.inputNode.removeTap(onBus: 0) }
         if sourceNode != nil { engine.mainMixerNode.removeTap(onBus: 0) }
         engine.stop()
@@ -34,6 +37,16 @@ extension LiveAudioBackend {
     static func failure(_ error: Error) -> ControlFailure {
         error as? ControlFailure
             ?? ControlFailure(code: ErrorCode.captureFailed, message: "The audio engine did not start: \(error)")
+    }
+
+    func observeConfiguration(of running: RunningEngine) -> RunningEngine {
+        running.configurationObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: running.engine, queue: nil
+        ) { [weak self] _ in
+            guard let self else { return }
+            self.queue.async { self.onEngineInterrupted?() }
+        }
+        return running
     }
 
     func stopOnSetupQueue(_ engine: RunningEngine) {
@@ -147,7 +160,8 @@ extension LiveAudioBackend {
             engine.stop()
             throw error
         }
-        return RunningEngine(role: .input, engine: engine, sourceNode: nil, generation: nil, hasInputTap: true)
+        return observeConfiguration(
+            of: RunningEngine(role: .input, engine: engine, sourceNode: nil, generation: nil, hasInputTap: true))
     }
 
     func buildOutput(volume: Float) throws -> RunningEngine {
@@ -160,8 +174,9 @@ extension LiveAudioBackend {
             engine.mainMixerNode.removeTap(onBus: 0)
             throw error
         }
-        return RunningEngine(
-            role: .output, engine: engine, sourceNode: node, generation: generation, hasInputTap: false)
+        return observeConfiguration(
+            of: RunningEngine(
+                role: .output, engine: engine, sourceNode: node, generation: generation, hasInputTap: false))
     }
 
     func buildVoice(settings: VoiceProcessingSettings, sink: CaptureSink, volume: Float) throws -> RunningEngine {
@@ -183,7 +198,9 @@ extension LiveAudioBackend {
             lastVoiceStopUptime = uptimeNanoseconds()
             throw error
         }
-        return RunningEngine(role: .voice, engine: engine, sourceNode: node, generation: generation, hasInputTap: true)
+        return observeConfiguration(
+            of: RunningEngine(
+                role: .voice, engine: engine, sourceNode: node, generation: generation, hasInputTap: true))
     }
 
 }

@@ -1,0 +1,63 @@
+# ADR-0047: the helper follows the macOS default audio devices
+
+- **Status:** accepted. The check with a real Bluetooth headset is left for the attended session
+- **Date:** 30/11/2026
+
+## Context
+
+The owner asked: "Make it work with Bluetooth headsets and others. And when the active device changes on the Mac, it
+must switch along automatically."
+
+Until now the helper (ADR-0036) built an `AVAudioEngine` for each capture or speech. A new engine takes the default
+input and output devices of that moment, and the capture converted whatever the device gave to 16 kHz mono. So a
+headset that was already the default worked. But nothing watched the devices after that:
+
+- macOS stops an `AVAudioEngine` when its device changes format or goes away, and posts
+  `AVAudioEngineConfigurationChange`. Nobody restarted it. The capture stayed "on" and delivered nothing, and a speech
+  stopped in the middle, until the service restarted.
+- A new default device (picked in System Settings or the menu bar, or a headset that connects) was used only by the
+  next engine, and an engine lives as long as the call.
+- A Bluetooth headset changes format on its own: it leaves its music profile (A2DP) for its call profile (HFP, 8 or
+  16 kHz) when its microphone opens, and comes back when the microphone closes. Each switch stops the engines.
+
+A branch put on hold (`front/assistant-helper`, commit 8bb718d) listed the input devices and let a setting pick the
+microphone. In automatic mode it preferred the built-in microphone to a Bluetooth default.
+
+## Decision
+
+1. **The helper always uses the default input and output devices**, and follows them. It never picks a device of its
+   own. The person picks the device the way they do for any Mac app.
+2. **It watches the defaults and its own engines.** Core Audio tells it when the default input, the default output or
+   the device list changes. Each engine tells it when macOS stopped it (`AVAudioEngineConfigurationChange`).
+3. **It decides on the facts, after a short wait.** 0.25 s after the last notice, the helper compares the devices its
+   engines were built on with the current defaults, and checks whether a wanted engine stopped. It rebuilds only when
+   one of the two is true, so a notice caused by its own engines changes nothing. While the engines keep stopping with
+   the same devices, each wait doubles, up to 8 s. A real change of device, or 10 s without a rebuild, starts over at
+   0.25 s. This keeps a headset that flips between profiles from rebuilding in a loop.
+4. **A rebuild keeps the state.** It stops the engines and builds new ones on the current defaults. The capture keeps
+   its clients, its frame count and its clock; a speech goes on where it stopped; the call, the hold to talk and the
+   echo cancellation (the voice unit plays the speech it hears) stay as they were. With no input device at all, the
+   capture stays on, sends nothing, and goes on when a device comes back.
+5. **The helper says which devices it uses.** `audio.devices` and the event `audio.devicesChanged` name the input and
+   the output ({`id`, `name`, `transport`}). The event comes after the move. The voice pipeline logs each change and
+   keeps the names in its diagnostics (`inputDevice`, `outputDevice`).
+6. **Test mode simulates the devices.** `test.setAudioDevices` changes the default devices and the format of the input.
+   Like a real device change, it stops the running capture and output, and the same code rebuilds them. The tests prove
+   with it that the capture and the speech go on, that a missing device falls back to the new default, and that 8 kHz
+   mono and 44.1 kHz stereo both arrive as 16 kHz mono with the right pitch.
+
+## Alternatives
+
+- **Restart the same engine** after `AVAudioEngineConfigurationChange`. Its input tap keeps the old format, and a tap
+  whose format no longer matches the device makes `AVAudioEngine` throw. A new engine reads the new format.
+- **Let a setting pick the microphone** (the branch on hold). The owner asked to follow the Mac, and preferring the
+  built-in microphone to a Bluetooth default goes against "make it work with Bluetooth headsets". The branch stays on
+  hold. A setting can come back on top of this decision, if the owner wants it.
+
+## Consequences
+
+- A device change costs a short gap in the capture: the rebuild, and about 1.2 s more when the voice unit restarts
+  (the devices need that time after it stops). The audio of the gap is lost. A speech only pauses.
+- The device names reach no screen yet. The face and the diagnostics view would need a design for that.
+- Whether the voice unit cancels the echo as well on a Bluetooth headset as on the built-in devices is for the attended
+  session to measure.

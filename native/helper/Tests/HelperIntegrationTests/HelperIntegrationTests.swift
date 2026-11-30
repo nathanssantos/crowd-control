@@ -13,7 +13,7 @@ private let commandsCoveredHere: Set<String> = [
     CommandName.playStop, CommandName.playDuck, CommandName.playUnduck, CommandName.playStatus,
     CommandName.playSetVolume,
     CommandName.playTone, CommandName.urlOpen,
-    CommandName.testSetCaptureFile,
+    CommandName.testSetCaptureFile, CommandName.audioDevices, CommandName.testSetAudioDevices,
     CommandName.windowShow, CommandName.windowHide, CommandName.windowSetFrame, CommandName.windowSetMode,
     CommandName.windowSetInteractive, CommandName.windowPerform, CommandName.windowSetMenu, CommandName.windowState,
     CommandName.windowReplayDrag, CommandName.windowSetGlass,

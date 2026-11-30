@@ -32,7 +32,8 @@ Arguments of the binary:
 | `--playback-sink <wav>` | Test mode only. Writes everything the offline output renders (48 kHz mono, 16-bit) |
 | `--deny-all-permissions` | Test mode only. Every permission reads as `denied`, so the refusal paths can be tested |
 
-In test mode the helper never touches the microphone or the speakers.
+In test mode the helper never touches the microphone or the speakers. Its default devices are "Test Microphone" and
+"Test Speakers", and `test.setAudioDevices` changes them.
 
 ## The three sockets
 
@@ -136,6 +137,7 @@ prompting, and fails with `permission.missing` when it is not granted. Only `per
 | `play.tone` | `tone`: `asleep` (the default) | — | `speech` (`tone-<n>`), `tone`, `durationMs`. A short, soft sound made on the spot (two notes, 240 ms), at the speech volume, with the usual `play.started` and `play.finished`. Fails with `play.busy` while a speech plays |
 | `play.status` | — | — | same as `play.duck` |
 | `mic.users` | — | — | `processes`: [{`pid`, `bundleId`, `executable`}] of the **other** processes capturing audio input now, and `excludesPid` (the helper) |
+| `audio.devices` | — | — | `input`, `output`: the default input and output devices the helper follows, each {`id`, `name`, `transport`} or null. See "Audio devices" |
 | `hotkey.set` | `key`, `modifiers` (list of `command`, `option`, `control`, `shift`) | — | `hotkey` {`key`, `modifiers`}, `registered`. Replaces the previous hotkey |
 | `hotkey.clear` | — | — | `cleared` (false when none was set) |
 | `app.open` | `bundleId`, `path` or `name` (the app's file name or its name in the person's language, without case or accents, looked up in the application folders), `activate` bool (default true) | — | `pid`, `bundleId`, `name`, `executable`, `active` |
@@ -149,6 +151,7 @@ prompting, and fails with `permission.missing` when it is not granted. Only `per
 | `permissions.request` | `which`: `microphone`, `accessibility`, `automation`, `screenRecording`, `notifications`; `automationTarget` | — | `permission`, `result`. **Shows the system dialog.** Refused in test mode |
 | `test.injectHotkey` | `phase`: `pressed` or `released` | — | `injected`. Test mode only: sends a synthetic hotkey event through the same handler as the real key |
 | `test.setCaptureFile` | `path`, `atNextStart` bool (default false) | — | `captureFile`. Test mode only: the next `capture.start` plays this WAV. Fails with `capture.alreadyRunning` while a capture runs, unless `atNextStart` is true: then the running capture goes on and the next start plays the new WAV |
+| `test.setAudioDevices` | `input`, `output` ({`id`, `name`, `transport`} or null; missing means null), `inputSampleRate` (8000 to 192000), `inputChannels` (1 to 8, default 1) | — | `input`, `output`, as in `audio.devices`. Test mode only: makes these the default devices, as if the person had switched them. A change stops the running capture or output, as a real device change does, and the helper rebuilds it on the new devices. With `inputSampleRate`, the capture file is heard at that rate and channel count |
 | `window.show` | `url` (absolute), `token` (optional), `mode` (optional: `widget` or `window`) | — | the window state. Loads the page with `#token=<token>` and shows the window. See "The assistant window" |
 | `window.hide` | — | — | the window state |
 | `window.setFrame` | any of `x`, `y`, `width`, `height` (points, origin at the bottom left of the main screen) | — | the window state. Applies to the current mode and is remembered |
@@ -221,6 +224,32 @@ measures the real loop from the speaker to the microphone and compares it with t
 A gap in a stream (the writer slower than real time) plays silence and does not end the speech: the window stays open
 until the stream ends or stops.
 
+### Audio devices
+
+The helper always uses the macOS default input device and the default output device: the built-in microphone and
+speakers, a Bluetooth headset (AirPods, for instance), a USB device or any other device macOS can use. It follows them
+while it runs (ADR-0047).
+
+- **It watches the defaults.** When the person picks another device (in System Settings or the menu bar), or connects or
+  disconnects one, macOS changes the default, and the helper moves the running capture and the running output to the
+  new device. The service keeps running, the capture keeps its clients and its frame count, and a speech goes on where
+  it stopped. Nothing of the speech is lost.
+- **It rebuilds what stopped.** macOS stops an audio engine when its device changes format or goes away. That happens,
+  for instance, when a Bluetooth headset switches between its music profile and its call profile (A2DP and HFP), which
+  it does when its microphone opens or closes. The helper rebuilds the engine on the current defaults.
+- **It waits a moment before rebuilding.** A device change sends several notices in a row. The helper acts 0.25 s after
+  the last one. When the engines keep stopping without the defaults changing, it waits longer each time (0.5 s, 1 s,
+  2 s, 4 s, then 8 s), until a real change of device, or 10 s without a rebuild, starts over.
+- **A capture with no input device waits.** When no input device is left, the capture stays on, sends nothing, and
+  `audio.devicesChanged` has `input: null`. It goes on as soon as an input device comes back. The same holds for the
+  output and a speech.
+- **Any format is resampled.** Capture is always 16 kHz mono, whatever the device gives: 8 or 16 kHz from a headset in
+  its call profile, 44.1 or 48 kHz, one channel or several. Playback is resampled to the output device.
+- `transport` is `builtIn`, `bluetooth`, `usb`, `virtual`, `aggregate`, `hdmi`, `displayPort`, `airPlay` or `other`.
+  `id` is the Core Audio device UID: it stays the same when the device comes back.
+- `audio.devicesChanged` comes after the move, so it names the devices in use. A move that fails is retried with the
+  same waits, and the helper writes the reason to its standard error.
+
 ### Voice processing
 
 In live mode the capture always runs through the macOS voice-processing I/O, and playback goes through the same audio
@@ -254,6 +283,7 @@ What the real devices showed (`pnpm helper:devices:test`, see `docs/assistant/he
 | `play.refused` | `reason` (`busy` or `invalidHeader`) | A playback connection was closed without playing |
 | `levels` | `input`, `output` (RMS, 0…1), `inputDbfs`, `outputDbfs` (−120 for silence), `inputBands`, `outputBands` (24 numbers each, 0…1; see "The spectrum") | About 30 times per second while capture or playback is active, and once more after both end |
 | `mic.usersChanged` | `processes`, as in `mic.users` | The set of other processes capturing audio input changed |
+| `audio.devicesChanged` | as the `audio.devices` result | The default input or output device changed, and the capture and the output already moved to it |
 | `hotkey.pressed`, `hotkey.released` | `hotkey` {`key`, `modifiers`} | The push-to-talk key went down or up, in any app |
 | `window.changed` | the window state | The window was shown, hidden, moved, resized, changed mode, entered or left full screen, or got a new menu |
 | `window.menuSelected` | `id` | The person chose a menu item. Sent for every id, built-in or not |

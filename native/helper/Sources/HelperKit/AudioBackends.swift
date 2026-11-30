@@ -31,6 +31,8 @@ protocol AudioBackend: AnyObject {
     var outputLatencyNanoseconds: UInt64 { get }
     var speech: SpeechSource { get }
     var onSpeechMarks: (([SpeechMark]) -> Void)? { get set }
+    var onEngineInterrupted: (() -> Void)? { get set }
+    var engineUse: EngineUse { get }
     func startCapture(_ request: CaptureRequest, completion: @escaping (ControlFailure?) -> Void)
     func applyVoiceProcessing(_ settings: VoiceProcessingSettings, completion: @escaping (ControlFailure?) -> Void)
     func stopCapture(completion: @escaping () -> Void)
@@ -38,6 +40,7 @@ protocol AudioBackend: AnyObject {
     func stopPlayback(completion: @escaping (PlaybackStopReport) -> Void)
     func setVolume(_ volume: Float)
     func scheduleIdleCheck()
+    func rebuildEngines(completion: @escaping (ControlFailure?) -> Void)
     func shutdown()
 }
 

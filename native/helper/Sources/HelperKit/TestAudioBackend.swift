@@ -11,6 +11,7 @@ final class TestAudioBackend: AudioBackend {
     let captureSource = "file"
     let speech = SpeechSource()
     var onSpeechMarks: (([SpeechMark]) -> Void)?
+    var onEngineInterrupted: (() -> Void)?
     let inputLatencyNanoseconds: UInt64 = 0
     let outputLatencyNanoseconds: UInt64 = 0
     private let queue: DispatchQueue
@@ -26,7 +27,11 @@ final class TestAudioBackend: AudioBackend {
     private var renderedFrames = 0
     private var silenceProbe: (startedAt: UInt64, completion: (PlaybackStopReport) -> Void)?
     private var captureFeeder: WAVCaptureFeeder?
+    private var captureRequest: CaptureRequest?
     private var idleCheck: DispatchWorkItem?
+    private var inputHalted = false
+    private var outputHalted = false
+    private var inputFormat: SimulatedInputFormat?
 
     init(queue: DispatchQueue, captureQueue: DispatchQueue, captureFile: URL?, playbackSink: URL?, meter: LevelMeter)
         throws
@@ -48,11 +53,14 @@ final class TestAudioBackend: AudioBackend {
 
     var isCapturing: Bool { captureFeeder != nil }
 
-    var captureStartedAtUptimeNanoseconds: UInt64? { captureFeeder?.startedAtUptimeNanoseconds }
+    private var isRendering: Bool { renderTimer != nil }
+
+    private(set) var captureStartedAtUptimeNanoseconds: UInt64?
 
     func startCapture(_ request: CaptureRequest, completion: @escaping (ControlFailure?) -> Void) {
         do {
-            try startFileCapture(sink: request.sink, ended: request.ended)
+            try startFileCapture(request, fromSeconds: 0)
+            captureStartedAtUptimeNanoseconds = captureFeeder?.startedAtUptimeNanoseconds
             completion(nil)
         } catch let failure as ControlFailure {
             completion(failure)
@@ -61,19 +69,22 @@ final class TestAudioBackend: AudioBackend {
         }
     }
 
-    private func startFileCapture(sink: CaptureSink, ended: @escaping () -> Void) throws {
+    private func startFileCapture(_ request: CaptureRequest, fromSeconds offset: Double) throws {
         guard let captureFile else {
             throw ControlFailure(
                 code: ErrorCode.captureNoSource, message: "Test mode was started without --capture-file.")
         }
-        let audio: WAVAudio
+        let parsed: WAVAudio
         do {
-            audio = try WAVAudio.parse(Data(contentsOf: captureFile))
+            parsed = try WAVAudio.parse(Data(contentsOf: captureFile))
         } catch {
             throw ControlFailure(code: ErrorCode.captureFailed, message: "The capture file cannot be read: \(error)")
         }
+        let audio = inputFormat.map { parsed.heard(through: $0) } ?? parsed
         let chunkFrames = max(1, Int((Double(audio.sampleRate) * 1024 / 48_000).rounded()))
         var created: WAVCaptureFeeder?
+        let sink = request.sink
+        let ended = request.ended
         let capture = WAVCaptureFeeder(
             audio: audio,
             chunkFrames: chunkFrames,
@@ -83,13 +94,17 @@ final class TestAudioBackend: AudioBackend {
                 self?.queue.async {
                     guard let self, let created, self.captureFeeder === created else { return }
                     self.captureFeeder = nil
+                    self.captureRequest = nil
+                    self.captureStartedAtUptimeNanoseconds = nil
                     ended()
                 }
             }
         )
         created = capture
         captureFeeder = capture
-        capture.start()
+        captureRequest = request
+        inputHalted = false
+        capture.start(fromSeconds: offset)
     }
 
     func applyVoiceProcessing(_ settings: VoiceProcessingSettings, completion: @escaping (ControlFailure?) -> Void) {
@@ -104,11 +119,18 @@ final class TestAudioBackend: AudioBackend {
     private func stopFileCapture() {
         captureFeeder?.stop()
         captureFeeder = nil
+        captureRequest = nil
+        captureStartedAtUptimeNanoseconds = nil
+        inputHalted = false
     }
 
     func playbackDemanded() throws {
         idleCheck?.cancel()
-        guard renderTimer == nil else { return }
+        guard renderTimer == nil, !outputHalted else { return }
+        try startRendering()
+    }
+
+    private func startRendering() throws {
         try engine.start()
         renderStartUptime = uptimeNanoseconds()
         renderedFrames = 0
@@ -152,6 +174,7 @@ final class TestAudioBackend: AudioBackend {
     private func idleIfPossible() {
         guard !speech.isActive, silenceProbe == nil else { return }
         stopRendering()
+        outputHalted = false
     }
 
     private func stopRendering() {
@@ -208,5 +231,94 @@ final class TestAudioBackend: AudioBackend {
                 ]
             ))
         scheduleIdleCheck()
+    }
+}
+
+struct SimulatedInputFormat: Equatable {
+    let sampleRate: Int
+    let channels: Int
+}
+
+extension TestAudioBackend {
+    var engineUse: EngineUse {
+        EngineUse(
+            input: EngineSideUse(wanted: captureFeeder != nil, running: captureFeeder != nil && !inputHalted),
+            output: EngineSideUse(wanted: isRendering || outputHalted, running: isRendering))
+    }
+
+    func simulateRouteChange(from previous: AudioRoute, to next: AudioRoute, inputFormat format: SimulatedInputFormat?)
+    {
+        let inputMoved = previous.input?.id != next.input?.id || format != inputFormat
+        inputFormat = format
+        var interrupted = false
+        if inputMoved, let feeder = captureFeeder, !inputHalted {
+            feeder.stop()
+            inputHalted = true
+            interrupted = true
+        }
+        if previous.output?.id != next.output?.id, isRendering {
+            stopRendering()
+            outputHalted = true
+            interrupted = true
+        }
+        if interrupted { onEngineInterrupted?() }
+    }
+
+    func rebuildEngines(completion: @escaping (ControlFailure?) -> Void) {
+        do {
+            if let feeder = captureFeeder, let request = captureRequest {
+                let position = feeder.deliveredSeconds
+                feeder.stop()
+                try startFileCapture(request, fromSeconds: position)
+            }
+            if outputHalted || isRendering {
+                stopRendering()
+                outputHalted = false
+                try startRendering()
+            }
+            completion(nil)
+        } catch let failure as ControlFailure {
+            completion(failure)
+        } catch {
+            completion(ControlFailure(code: ErrorCode.captureFailed, message: "\(error)"))
+        }
+    }
+}
+
+extension WAVAudio {
+    func heard(through format: SimulatedInputFormat) -> WAVAudio {
+        let mono = (0..<frameCount).map { frame in
+            (0..<channels).reduce(Float(0)) { $0 + interleavedSamples[frame * channels + $1] } / Float(channels)
+        }
+        let resampled = WAVAudio.resample(mono, from: sampleRate, to: format.sampleRate)
+        return WAVAudio(
+            sampleRate: format.sampleRate, channels: format.channels,
+            interleavedSamples: resampled.flatMap { Array(repeating: $0, count: format.channels) })
+    }
+
+    private static func resample(_ samples: [Float], from inputRate: Int, to outputRate: Int) -> [Float] {
+        guard inputRate != outputRate, !samples.isEmpty,
+            let input = AVAudioFormat(standardFormatWithSampleRate: Double(inputRate), channels: 1),
+            let output = AVAudioFormat(standardFormatWithSampleRate: Double(outputRate), channels: 1),
+            let converter = AVAudioConverter(from: input, to: output),
+            let source = AVAudioPCMBuffer(pcmFormat: input, frameCapacity: AVAudioFrameCount(samples.count))
+        else { return samples }
+        source.frameLength = AVAudioFrameCount(samples.count)
+        samples.withUnsafeBufferPointer { source.floatChannelData![0].update(from: $0.baseAddress!, count: $0.count) }
+        let capacity = AVAudioFrameCount(Double(samples.count) * Double(outputRate) / Double(inputRate)) + 1024
+        guard let destination = AVAudioPCMBuffer(pcmFormat: output, frameCapacity: capacity) else { return samples }
+        var supplied = false
+        var error: NSError?
+        converter.convert(to: destination, error: &error) { _, status in
+            guard !supplied else {
+                status.pointee = .endOfStream
+                return nil
+            }
+            supplied = true
+            status.pointee = .haveData
+            return source
+        }
+        guard error == nil, let channel = destination.floatChannelData else { return samples }
+        return Array(UnsafeBufferPointer(start: channel[0], count: Int(destination.frameLength)))
     }
 }

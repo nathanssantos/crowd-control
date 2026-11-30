@@ -27,6 +27,8 @@ public final class Helper {
     let hotkeys = HotkeyRegistrar()
     let processMonitor: AudioProcessMonitor
     let backend: AudioBackend
+    let routeWatcher: AudioRouteWatcher
+    let routeFollower: AudioRouteFollower
     var control: ControlServer?
     var captureStream: CaptureStreamServer?
     var playbackStream: PlaybackStreamServer?
@@ -57,9 +59,12 @@ public final class Helper {
                 playbackSink: options.playbackSink,
                 meter: meter
             )
+            routeWatcher = SimulatedRouteWatcher()
         } else {
             backend = LiveAudioBackend(queue: queue, meter: meter)
+            routeWatcher = CoreAudioRouteWatcher(queue: queue)
         }
+        routeFollower = AudioRouteFollower(watcher: routeWatcher, backend: backend, queue: queue)
         registerHandlers()
     }
 
@@ -87,6 +92,10 @@ public final class Helper {
                     }
                 ))
             backend.onSpeechMarks = { [weak self] marks in self?.handleSpeechMarks(marks) }
+            routeFollower.onRouteChanged = { [weak self] route in
+                self?.broadcast(EventName.audioDevicesChanged, route.json)
+            }
+            routeFollower.start()
             processMonitor.start { [weak self] processes in
                 self?.broadcast(EventName.micUsersChanged, ["processes": .array(processes.map(\.json))])
             }
@@ -137,6 +146,7 @@ public final class Helper {
         guard !terminating else { return }
         terminating = true
         FileHandle.standardError.write(Data("crowd-control-helper: stopping (\(reason))\n".utf8))
+        routeFollower.stop()
         backend.shutdown()
         processMonitor.stop()
         control?.stop()
@@ -228,6 +238,7 @@ public final class Helper {
         }
         registerCaptureHandlers()
         registerPlaybackHandlers()
+        registerAudioDeviceHandlers()
         registerSystemHandlers()
         registerPermissionHandlers()
         registerWindowHandlers()
