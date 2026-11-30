@@ -121,7 +121,7 @@ function frontWindowChanged(view: AssistantView, folder: string | null): Assista
 
 function statusChanged(
   view: AssistantView,
-  { status, folder }: { status: AssistantStatus; folder?: string | undefined },
+  { status, folder }: { status: AssistantStatus; folder?: string },
 ): AssistantView {
   if (folder === undefined) return { ...view, status };
   return withWindowFace(view, { folder, change: () => ({ status }) });
@@ -129,7 +129,7 @@ function statusChanged(
 
 function captionShown(
   view: AssistantView,
-  { caption, folder }: { caption: AssistantCaption; folder?: string | undefined },
+  { caption, folder }: { caption: AssistantCaption; folder?: string },
 ): AssistantView {
   if (folder === undefined) return { ...view, captions: withCaption(view.captions, caption) };
   return withWindowFace(view, {
@@ -140,7 +140,7 @@ function captionShown(
 
 function projectVoiceChanged(
   view: AssistantView,
-  { projectVoice, folder }: { projectVoice: ProjectVoice | null; folder?: string | undefined },
+  { projectVoice, folder }: { projectVoice: ProjectVoice | null; folder?: string },
 ): AssistantView {
   if (folder === undefined) return { ...view, projectVoice };
   return withWindowFace(view, { folder, change: () => ({ projectVoice }) });
