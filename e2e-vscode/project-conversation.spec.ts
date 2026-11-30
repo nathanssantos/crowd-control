@@ -30,6 +30,11 @@ const CONVERSATION_ROUTE = '/api/assistant/conversation';
 const SPOKEN = 'roda os testes da vitrine';
 const TYPED = 'e o deploy?';
 const ANSWER_SPOKEN_MS = 1000 * 30; // 30 s
+const PARENT_SESSION = {
+  CLAUDECODE: '1',
+  CLAUDE_CODE_SESSION_ID: 'parent-session',
+  CLAUDE_PID: '4242',
+};
 
 test.describe.configure({ mode: 'serial' });
 
@@ -106,7 +111,7 @@ async function cancelaWhileItWorks(slow: string): Promise<void> {
 test.beforeAll(async () => {
   editor = await launchEditor({
     folder: PROJECT_CONVERSATION_PROJECT,
-    environment: { CROWD_CONTROL_HOME: PROJECT_CONVERSATION_HOME },
+    environment: { CROWD_CONTROL_HOME: PROJECT_CONVERSATION_HOME, ...PARENT_SESSION },
   });
 });
 
@@ -136,6 +141,10 @@ test('a new project conversation opens as Claude Code in the folder, in a termin
     (entry) => entry.event === 'started' && entry.directory === PROJECT_CONVERSATION_PROJECT,
   );
   fakePid = started?.pid ?? 0;
+  expect(started?.claudeVariables).toBeDefined();
+  for (const inherited of Object.keys(PARENT_SESSION)) {
+    expect(started?.claudeVariables).not.toContain(inherited);
+  }
   expect(started?.argv).toContain('--append-system-prompt');
   expect(started?.argv).not.toContain('--mcp-config');
   await expect(window().getByRole('textbox', { name: /Crowd Control/ })).toBeVisible();

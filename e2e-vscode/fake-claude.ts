@@ -11,6 +11,7 @@ export interface FakeClaudeRecord {
   sessionId: string;
   argv?: string[];
   configDirectory?: string | null;
+  claudeVariables?: string[];
   directory?: string;
   text?: string;
   signal?: string;
@@ -147,7 +148,8 @@ function interrupt(): void {
   void finished();
 }
 
-record({ event: 'started', argv, configDirectory, directory: process.cwd() });
+const claudeVariables = Object.keys(process.env).filter((name) => name.startsWith('CLAUDE'));
+record({ event: 'started', argv, configDirectory, claudeVariables, directory: process.cwd() });
 await sendStep(target, session, 'start');
 process.stdout.write(`fake claude ${sessionId} > `);
 const ENTER = '\r';
