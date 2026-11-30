@@ -643,6 +643,91 @@ describe('the talk and volume commands of the port', () => {
     expect(pipeline.diagnostics().pushToTalk).toBe('none');
   });
 
+  const hangUp = { kind: 'follow_up', seconds: null, keepCapturedSpeech: true } as const;
+  const personStartsSpeaking = (voice: FakeVoice) => {
+    voice.emit({
+      name: 'speech.started',
+      at: 5_000,
+      data: { audioAt: 5_000, overAssistant: false },
+    });
+  };
+  const listenInTheCall = async (
+    voice: FakeVoice,
+    pipeline: Awaited<ReturnType<typeof started>>['pipeline'],
+    clock: Awaited<ReturnType<typeof started>>['clock'],
+  ) => {
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
+    pipeline.send({ kind: 'follow_up', seconds: 30 });
+    clock.advance(ECHO_TAIL_MS);
+    await settle();
+    expect(voice.last('ptt.open')).toMatchObject({ mode: 'tap' });
+  };
+
+  it('hanging up while the person speaks closes the tap so the speech is transcribed, and listens to nothing after', async () => {
+    const { voice, helper, pipeline, clock, events } = await started();
+    await listenInTheCall(voice, pipeline, clock);
+    personStartsSpeaking(voice);
+    pipeline.send(hangUp);
+    pipeline.send({ kind: 'close_microphone' });
+    await settle();
+    expect(voice.names()).toContain('ptt.close');
+    expect(voice.names()).not.toContain('ptt.cancel');
+    expect(pipeline.diagnostics().pushToTalk).toBe('none');
+    expect(helper.names().at(-1)).toBe('capture.stop');
+    const capturesBefore = helper.names().filter((name) => name === 'capture.start').length;
+    voice.emit(utterance('pushToTalk', 'abre o painel'));
+    clock.advance(LONGEST_TEXT_WAIT_MS);
+    await settle();
+    expect(events.filter((event) => event.kind === 'utterance')).toHaveLength(1);
+    expect(continuations(voice)).toBe(0);
+    expect(helper.names().filter((name) => name === 'capture.start')).toHaveLength(capturesBefore);
+  });
+
+  it('hanging up a silent tap cancels it, and a hang-up that keeps nothing cancels even a spoken one', async () => {
+    const first = await started();
+    await listenInTheCall(first.voice, first.pipeline, first.clock);
+    first.pipeline.send(hangUp);
+    await settle();
+    expect(first.voice.names().at(-1)).toBe('ptt.cancel');
+    const second = await started();
+    await listenInTheCall(second.voice, second.pipeline, second.clock);
+    personStartsSpeaking(second.voice);
+    second.pipeline.send({ kind: 'follow_up', seconds: null });
+    await settle();
+    expect(second.voice.names()).toContain('ptt.cancel');
+    expect(second.voice.names()).not.toContain('ptt.close');
+  });
+
+  it('a request still being transcribed at the hang-up arrives, and its continuation stays closed', async () => {
+    const { voice, pipeline, clock, events } = await started();
+    await listenInTheCall(voice, pipeline, clock);
+    voice.emit({ name: 'ptt.closed', at: 1, data: { id: 'p1', reason: 'speechEnded' } });
+    await settle();
+    expect(continuations(voice)).toBe(1);
+    pipeline.send(hangUp);
+    await settle();
+    expect(voice.names().at(-1)).toBe('ptt.cancel');
+    voice.emit(utterance('pushToTalk', 'manda o relatório'));
+    await settle();
+    expect(events.filter((event) => event.kind === 'utterance')).toHaveLength(1);
+    expect(continuations(voice)).toBe(1);
+    expect(pipeline.diagnostics().pushToTalk).toBe('none');
+  });
+
+  it('after a hang-up, a wake phrase with its request in one breath still opens its continuation', async () => {
+    const { voice, pipeline, clock } = await started();
+    await listenInTheCall(voice, pipeline, clock);
+    pipeline.send(hangUp);
+    await settle();
+    voice.emit({
+      name: 'wake',
+      at: 6_000,
+      data: { phrase: 'ei Vega', audioEndAt: 6_000, utteranceId: 'u2' },
+    });
+    await settle();
+    expect(continuations(voice)).toBe(1);
+  });
+
   it('the window opened at the call waits for the answer, and restarts when the answer ends', async () => {
     const { voice, helper, pipeline, clock } = await started();
     voice.emit({ name: 'wake', at: 1_000, data: { phrase: 'ei Vega' } });

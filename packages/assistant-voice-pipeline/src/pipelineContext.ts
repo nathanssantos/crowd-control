@@ -38,6 +38,7 @@ export interface PipelineState {
   followUpTap: boolean;
   followUpEndOfSpeechMs: number | undefined;
   continuationTap: boolean;
+  hungUp: boolean;
   closedByThePerson: boolean;
   awaitingText: boolean;
   heldSpeechStart: VoiceEvent | null;
@@ -102,6 +103,7 @@ function initialState(): PipelineState {
     followUpTap: false,
     followUpEndOfSpeechMs: undefined,
     continuationTap: false,
+    hungUp: false,
     closedByThePerson: false,
     awaitingText: false,
     heldSpeechStart: null,

@@ -53,6 +53,7 @@ export function configureVoice(
 
 function wakeHeard(context: PipelineContext, event: VoiceEventOf<'wake'>): void {
   const { state, options } = context;
+  state.hungUp = false;
   state.cancelWakeWait?.();
   state.cancelWakeWait = options.clock.after(WAKE_REQUEST_WAIT_MS, () => {
     state.cancelWakeWait = null;

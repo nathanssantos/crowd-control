@@ -54,7 +54,7 @@ function speak(context: PipelineContext, command: VoiceCommandOf<'speak'>): void
 
 function followUp(context: PipelineContext, command: VoiceCommandOf<'follow_up'>): void {
   if (command.seconds === null) {
-    closeFollowUp(context);
+    closeFollowUp(context, { keepCapturedSpeech: command.keepCapturedSpeech === true });
     return;
   }
   context.state.followUpUntil = context.options.clock.now().getTime() + command.seconds * 1000;
